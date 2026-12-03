@@ -63,10 +63,7 @@ pub struct MixedPart {
 )]
 pub enum DragPayloadView {
     /// 真实本地文件/文件夹（可含目录）。`paths` 是唯一会进入文件操作的类型。
-    LocalFiles {
-        paths: Vec<String>,
-        count: usize,
-    },
+    LocalFiles { paths: Vec<String>, count: usize },
     /// Windows OLE 虚拟文件（邮件附件等），已流式落成暂存副本。
     VirtualFiles {
         items: Vec<PayloadItemView>,
@@ -92,14 +89,9 @@ pub enum DragPayloadView {
         image_url: Option<String>,
     },
     /// 纯文本（选中文本、代码片段、Markdown）。
-    Text {
-        text_preview: String,
-        chars: usize,
-    },
+    Text { text_preview: String, chars: usize },
     /// 同一拖放里同时有多种可投递内容，需要用户/落点决定怎么处理。
-    Mixed {
-        parts: Vec<MixedPart>,
-    },
+    Mixed { parts: Vec<MixedPart> },
     /// 明确不支持：带错误码，前台必须如实拒绝，不得静默丢弃。
     Unsupported {
         formats: Vec<String>,
@@ -146,9 +138,9 @@ impl DragPayloadView {
             DragPayloadView::LocalFiles { .. }
             | DragPayloadView::VirtualFiles { .. }
             | DragPayloadView::Image { .. } => true,
-            DragPayloadView::Mixed { parts } => parts.iter().any(|p| {
-                matches!(p.kind.as_str(), "local-files" | "virtual-files" | "image")
-            }),
+            DragPayloadView::Mixed { parts } => parts
+                .iter()
+                .any(|p| matches!(p.kind.as_str(), "local-files" | "virtual-files" | "image")),
             _ => false,
         }
     }
@@ -276,9 +268,7 @@ pub fn finalize_view(
             .map(|f| f.reason.clone())
             .unwrap_or_else(|| codes::message(codes::DRAG_NO_READABLE_CONTENT).into());
         DragPayloadView::Unsupported {
-            formats: base
-                .formats_of()
-                .unwrap_or_default(),
+            formats: base.formats_of().unwrap_or_default(),
             reason,
             code,
         }
@@ -544,7 +534,10 @@ mod tests {
                 "没有本地字节的 URL/HTML 不能走严格提交路径"
             );
         }
-        assert!(url_img.can_save_to_directory(), "图片链接可由后端下载后落盘");
+        assert!(
+            url_img.can_save_to_directory(),
+            "图片链接可由后端下载后落盘"
+        );
         assert!(
             url_file.can_save_to_directory(),
             "明确带文件后缀的链接同样可以下载后落盘"

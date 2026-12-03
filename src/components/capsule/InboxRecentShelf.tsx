@@ -13,6 +13,7 @@ import {
   clipboardCopyText,
   shelfCopyFiles,
   shelfCopyPaths,
+  shelfDragOut,
   shelfGetItem,
   shelfOpenItem,
   shelfReadText,
@@ -124,6 +125,7 @@ export default function InboxRecentShelf({
 
   const drag = useShelfDragOut({
     enabled: true,
+    dragOut: shelfDragOut,
     resolveIds: () => {
       const item = dragItemRef.current;
       if (!item || !isPhysical(item) || item.exists_state === "missing") {

@@ -7,14 +7,40 @@
  *
  * 约束：
  * - 只在 `.novel-sp-root` 下生效，不影响时间线 / 伏笔等复用 `.novel-planning-body` 的页面；
- * - 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - 响应式只查询祖先 `.ui-page`（container-name: ui-page），不写视口断点；
  * - 颜色、间距、圆角全部使用语义 Token，不硬编码。
  */
 
-/* 内容区占满可用宽度（覆盖 novel.css 的 1120px 上限）。 */
+.novel-sp-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* 骨架子项（页头 / 横幅 / 状态条 / 页签条）不参与列向收缩。
+   根节点是固定高度的列向 flex 容器：若允许收缩，作为滚动容器的页签条
+   （滚动容器自动最小高度为 0）会被 flex 负空间压成一条，再被自身
+   overflow 竖向裁切，表现为标题下方一行半透明重影。只有子视图面板
+   承担剩余空间，超出部分由根节点 `overflow: auto` 滚动。 */
+.novel-sp-root > .ui-page-header,
+.novel-sp-root > .novel-banner,
+.novel-sp-root > .novel-load-error,
+.novel-sp-root > .ws-state,
+.novel-sp-root > .section-nav {
+  flex: 0 0 auto;
+}
+
+.novel-sp-root > [role="tabpanel"] {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 内容区占满可用宽度（覆盖 novel.css 的 1120px 上限与顶部 margin）。 */
 .novel-sp-root .novel-planning-body {
   width: 100%;
   min-width: 0;
+  margin-top: 0;
 }
 
 /* 企划：可读上限 + 居中。宽窗口两侧留白对称，不靠贴左制造空白。 */
@@ -28,7 +54,7 @@
   grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
 }
 
-/* 子级树：虚线描边表达层级；缩进仍由节点内联 padding 控制。 */
+/* 子级树：虚线描边表达层级；缩进由节点 --spo-depth 推导。 */
 .novel-sp-root .novel-planning-tree .novel-planning-tree {
   margin-left: var(--space-2);
   border-left: 1px dashed var(--border-subtle);

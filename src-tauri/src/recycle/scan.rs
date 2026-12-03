@@ -121,17 +121,25 @@ struct DirSnapshot {
     data_entries: HashMap<String, bool>,
 }
 
-fn snapshot_dir(root: &Path, cancel: &AtomicBool, progress: &dyn Fn(usize)) -> std::io::Result<DirSnapshot> {
+fn snapshot_dir(
+    root: &Path,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(usize),
+) -> std::io::Result<DirSnapshot> {
     let mut meta_files = HashMap::new();
     let mut data_entries = HashMap::new();
     let mut enumerated = 0;
     progress(0);
     for entry in fs::read_dir(root)? {
-        if cancel.load(Ordering::Relaxed) { break; }
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
         // 不完整枚举不能拿去做差集删除：任一读取失败均保留旧索引等待下一轮。
         let entry = entry?;
         enumerated += 1;
-        if enumerated % PROGRESS_STEP == 0 { progress(enumerated); }
+        if enumerated % PROGRESS_STEP == 0 {
+            progress(enumerated);
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
         if let Some(suffix) = name.strip_prefix("$I") {
             // `$I` 必须是普通文件；目录/重解析点不是元数据记录。
@@ -165,7 +173,11 @@ fn snapshot_dir(root: &Path, cancel: &AtomicBool, progress: &dyn Fn(usize)) -> s
 /// 整卷清空成功后，把 Shell 留下的孤立元数据与清理索引一起提交。
 pub fn reconcile_empty(conn: &Connection, volume: &BinVolume) -> AppResult<()> {
     let snapshot = snapshot_dir(&volume.root, &AtomicBool::new(false), &|_| {})?;
-    if snapshot.meta_files.keys().any(|key| snapshot.data_entries.contains_key(key)) {
+    if snapshot
+        .meta_files
+        .keys()
+        .any(|key| snapshot.data_entries.contains_key(key))
+    {
         return Err(AppError::Conflict("回收站仍有条目，请重新同步".into()));
     }
     let bin_root = volume.root.to_string_lossy();
@@ -188,11 +200,21 @@ pub fn reconcile_empty(conn: &Connection, volume: &BinVolume) -> AppResult<()> {
         }
     }
     index::clear_volume(&tx, &bin_root)?;
-    index::set_state(&tx, &bin_root, &volume.volume, "ok", 0, 0, 0, None,
-        chrono::Utc::now().timestamp_millis())?;
+    index::set_state(
+        &tx,
+        &bin_root,
+        &volume.volume,
+        "ok",
+        0,
+        0,
+        0,
+        None,
+        chrono::Utc::now().timestamp_millis(),
+    )?;
     tx.execute(
         "UPDATE recycle_volume_state SET system_items = NULL, system_bytes = NULL,
-         system_checked_ms = NULL WHERE bin_root = ?1", [bin_root.as_ref()],
+         system_checked_ms = NULL WHERE bin_root = ?1",
+        [bin_root.as_ref()],
     )?;
     tx.commit()?;
     Ok(())
@@ -235,10 +257,17 @@ pub fn scan_volume(
     index::mark_scanning(conn, &bin_root, &label)?;
 
     let tombstones = index::tombstone_fingerprints(conn, &bin_root)?;
-    let snapshot = match snapshot_dir(&volume.root, cancel, &|done| progress(ScanProgress {
-        volume: label.clone(), phase: ScanPhase::Enumerating, done, total: 0,
-        added: 0, updated: 0, removed: 0,
-    })) {
+    let snapshot = match snapshot_dir(&volume.root, cancel, &|done| {
+        progress(ScanProgress {
+            volume: label.clone(),
+            phase: ScanPhase::Enumerating,
+            done,
+            total: 0,
+            added: 0,
+            updated: 0,
+            removed: 0,
+        })
+    }) {
         Ok(snapshot) => snapshot,
         Err(e) => {
             let code = if e.kind() == std::io::ErrorKind::NotFound {
@@ -252,7 +281,11 @@ pub fn scan_volume(
                 conn,
                 &bin_root,
                 &label,
-                if code == "NOT_FOUND" { "offline" } else { "error" },
+                if code == "NOT_FOUND" {
+                    "offline"
+                } else {
+                    "error"
+                },
                 0,
                 0,
                 0,
@@ -518,7 +551,8 @@ pub fn scan_volume(
             .cloned()
             .collect();
         removed = index::delete_records(conn, &bin_root, &stale)?;
-        let expired = tombstones.iter()
+        let expired = tombstones
+            .iter()
             .filter(|(key, fingerprint)| {
                 // (0,0) 是「只有 `$R` 的孤儿被用户从索引移除」留下的墓碑：它没有 `$I`
                 // 可比对指纹，一旦丢弃，下一轮扫描就会把孤儿重新写回索引。
@@ -532,7 +566,13 @@ pub fn scan_volume(
         index::forget_tombstones(conn, &bin_root, expired)?;
     }
 
-    let (items, known_bytes, unknown_size, unreadable_count, missing_count): (i64, i64, i64, i64, i64) = conn.query_row(
+    let (items, known_bytes, unknown_size, unreadable_count, missing_count): (
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+    ) = conn.query_row(
         "SELECT COUNT(*), \
          COALESCE(SUM(CASE WHEN size_known = 1 THEN size ELSE 0 END), 0), \
          COALESCE(SUM(CASE WHEN size_known = 0 THEN 1 ELSE 0 END), 0), \
@@ -540,7 +580,15 @@ pub fn scan_volume(
          COALESCE(SUM(CASE WHEN state = 'missing_data' THEN 1 ELSE 0 END), 0) \
          FROM recycle_index WHERE bin_root = ?1",
         rusqlite::params![bin_root],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        },
     )?;
     unreadable = unreadable_count as usize;
     missing_data = missing_count as usize;
@@ -626,15 +674,23 @@ mod perf_tests {
         fs::create_dir(&root).unwrap();
         fs::write(root.join("$Itest"), []).unwrap();
         fs::write(root.join("$Rtest"), []).unwrap();
-        let volume = BinVolume { volume: "T:".into(), root: root.clone(), drive_root: "T:\\".into() };
+        let volume = BinVolume {
+            volume: "T:".into(),
+            root: root.clone(),
+            drive_root: "T:\\".into(),
+        };
         let conn = Connection::open_in_memory().unwrap();
         index::init_schema(&conn).unwrap();
         let bin_root = root.to_str().unwrap();
         assert!(reconcile_empty(&conn, &volume).is_err());
-        assert!(index::tombstone_fingerprints(&conn, bin_root).unwrap().is_empty());
+        assert!(index::tombstone_fingerprints(&conn, bin_root)
+            .unwrap()
+            .is_empty());
         fs::remove_file(root.join("$Rtest")).unwrap();
         reconcile_empty(&conn, &volume).unwrap();
-        assert!(index::tombstone_fingerprints(&conn, bin_root).unwrap().contains_key("test"));
+        assert!(index::tombstone_fingerprints(&conn, bin_root)
+            .unwrap()
+            .contains_key("test"));
         let outcome = scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(outcome.items, 0);
         fs::remove_file(root.join("$Itest")).unwrap();
@@ -645,28 +701,54 @@ mod perf_tests {
     fn backend_round2_cancel_during_enumeration_keeps_old_index() {
         let root = std::env::temp_dir().join(format!("td-recycle-enum-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
-        for i in 0..(PROGRESS_STEP + 10) { fs::write(root.join(format!("entry-{i}")), []).unwrap(); }
+        for i in 0..(PROGRESS_STEP + 10) {
+            fs::write(root.join(format!("entry-{i}")), []).unwrap();
+        }
         let conn = Connection::open_in_memory().unwrap();
         index::init_schema(&conn).unwrap();
         let bin_root = root.to_string_lossy().into_owned();
-        index::upsert_items(&conn, &bin_root, &[IndexItem {
-            record_key: "old".into(), data_name: "$Rold".into(), volume: "T:".into(),
-            original_path: "T:\\original.txt".into(), file_name: "original.txt".into(),
-            is_dir: false, size: 3, size_known: true, deleted_ms: 1,
-            state: STATE_PRESENT.into(), anomaly: None, meta_len: 0, meta_mtime_ms: 0,
-        }]).unwrap();
-        let volume = BinVolume { volume: "T:".into(), root: root.clone(), drive_root: "T:\\".into() };
+        index::upsert_items(
+            &conn,
+            &bin_root,
+            &[IndexItem {
+                record_key: "old".into(),
+                data_name: "$Rold".into(),
+                volume: "T:".into(),
+                original_path: "T:\\original.txt".into(),
+                file_name: "original.txt".into(),
+                is_dir: false,
+                size: 3,
+                size_known: true,
+                deleted_ms: 1,
+                state: STATE_PRESENT.into(),
+                anomaly: None,
+                meta_len: 0,
+                meta_mtime_ms: 0,
+            }],
+        )
+        .unwrap();
+        let volume = BinVolume {
+            volume: "T:".into(),
+            root: root.clone(),
+            drive_root: "T:\\".into(),
+        };
         let cancel = AtomicBool::new(false);
         let outcome = scan_volume(&conn, &volume, &cancel, &|p| {
             if p.phase == ScanPhase::Enumerating && p.done >= PROGRESS_STEP {
                 cancel.store(true, Ordering::SeqCst);
             }
-        }).unwrap();
+        })
+        .unwrap();
         assert!(cancel.load(Ordering::SeqCst));
         assert_eq!(outcome.state, "partial");
         assert_eq!(outcome.removed, 0);
         assert_eq!(outcome.items, 1);
-        assert_eq!(index::page(&conn, &index::RecycleQuery::default()).unwrap().total, 1);
+        assert_eq!(
+            index::page(&conn, &index::RecycleQuery::default())
+                .unwrap()
+                .total,
+            1
+        );
         assert!(root.starts_with(std::env::temp_dir()));
         fs::remove_dir_all(root).unwrap();
     }
@@ -814,13 +896,7 @@ mod perf_tests {
         use windows_sys::Win32::System::Threading::GetCurrentProcess;
         let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
         counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-        let ok = unsafe {
-            GetProcessMemoryInfo(
-                GetCurrentProcess(),
-                &mut counters,
-                counters.cb,
-            )
-        };
+        let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
         if ok == 0 {
             0
         } else {
@@ -859,7 +935,11 @@ mod perf_tests {
         for index in 0..count {
             let key = format!("S{index:07}");
             let original = format!(r"D:\scale\目录{index}\文件{index}.bin");
-            fs::write(root.join(format!("$I{key}")), meta_bytes(&original, 4096, now_ms - index as i64 * 1000)).unwrap();
+            fs::write(
+                root.join(format!("$I{key}")),
+                meta_bytes(&original, 4096, now_ms - index as i64 * 1000),
+            )
+            .unwrap();
             fs::write(root.join(format!("$R{key}")), []).unwrap();
         }
         root
@@ -957,9 +1037,17 @@ mod perf_tests {
     fn scan_reconciles_stale_index_after_missing_cache_write() {
         let root = std::env::temp_dir().join(format!("td-reconcile-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("$Ikeep"), meta_bytes(r"D:\keep\a.txt", 5, 1_700_000_000_000)).unwrap();
+        fs::write(
+            root.join("$Ikeep"),
+            meta_bytes(r"D:\keep\a.txt", 5, 1_700_000_000_000),
+        )
+        .unwrap();
         fs::write(root.join("$Rkeep"), b"hello").unwrap();
-        let volume = BinVolume { volume: "T:".into(), root: root.clone(), drive_root: "T:\\".into() };
+        let volume = BinVolume {
+            volume: "T:".into(),
+            root: root.clone(),
+            drive_root: "T:\\".into(),
+        };
         let conn = Connection::open_in_memory().unwrap();
         index::init_schema(&conn).unwrap();
         let first = scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
@@ -980,9 +1068,17 @@ mod perf_tests {
     fn scan_ignores_stale_snapshot_for_tombstoned_entry() {
         let root = std::env::temp_dir().join(format!("td-stale-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("$Igone"), meta_bytes(r"D:\gone\a.txt", 5, 1_700_000_000_000)).unwrap();
+        fs::write(
+            root.join("$Igone"),
+            meta_bytes(r"D:\gone\a.txt", 5, 1_700_000_000_000),
+        )
+        .unwrap();
         fs::write(root.join("$Rgone"), b"hello").unwrap();
-        let volume = BinVolume { volume: "T:".into(), root: root.clone(), drive_root: "T:\\".into() };
+        let volume = BinVolume {
+            volume: "T:".into(),
+            root: root.clone(),
+            drive_root: "T:\\".into(),
+        };
         let conn = Connection::open_in_memory().unwrap();
         index::init_schema(&conn).unwrap();
         scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
@@ -992,7 +1088,12 @@ mod perf_tests {
         // 旧快照仍带着同一个 `$I` 指纹（模拟扫描先于操作开始、写入晚于操作）。
         let again = scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(again.items, 0, "墓碑命中的旧快照不得写回索引");
-        assert_eq!(index::page(&conn, &index::RecycleQuery::default()).unwrap().total, 0);
+        assert_eq!(
+            index::page(&conn, &index::RecycleQuery::default())
+                .unwrap()
+                .total,
+            0
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1001,9 +1102,17 @@ mod perf_tests {
     fn scan_rebuilds_index_from_real_meta_after_cache_loss() {
         let root = std::env::temp_dir().join(format!("td-rebuild-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("$Iabc"), meta_bytes(r"D:\dir\季度 报告.docx", 128, 1_700_000_000_000)).unwrap();
+        fs::write(
+            root.join("$Iabc"),
+            meta_bytes(r"D:\dir\季度 报告.docx", 128, 1_700_000_000_000),
+        )
+        .unwrap();
         fs::write(root.join("$Rabc"), []).unwrap();
-        let volume = BinVolume { volume: "T:".into(), root: root.clone(), drive_root: "T:\\".into() };
+        let volume = BinVolume {
+            volume: "T:".into(),
+            root: root.clone(),
+            drive_root: "T:\\".into(),
+        };
         let conn = Connection::open_in_memory().unwrap();
         index::init_schema(&conn).unwrap();
         scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
@@ -1028,7 +1137,11 @@ mod perf_tests {
             meta_bytes(r"D:\lost\a.txt", 12, 1_700_000_000_000),
         )
         .unwrap();
-        let volume = BinVolume { volume: "T:".into(), root: root.clone(), drive_root: "T:\\".into() };
+        let volume = BinVolume {
+            volume: "T:".into(),
+            root: root.clone(),
+            drive_root: "T:\\".into(),
+        };
         let conn = Connection::open_in_memory().unwrap();
         index::init_schema(&conn).unwrap();
         let first = scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
@@ -1044,7 +1157,10 @@ mod perf_tests {
         );
         // 永久删除路径对 missing_data 的真实处置：写墓碑 + 移除索引行，不碰磁盘。
         index::mark_removed_batch(&conn, &[(bin_root, "orphan".into())]).unwrap();
-        assert_eq!(index::page(&conn, &RecycleQuery::default()).unwrap().total, 0);
+        assert_eq!(
+            index::page(&conn, &RecycleQuery::default()).unwrap().total,
+            0
+        );
         for _ in 0..2 {
             let again = scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
             assert_eq!(again.items, 0, "已从索引移除的 missing_data 不得复活");
@@ -1059,7 +1175,11 @@ mod perf_tests {
         let root = std::env::temp_dir().join(format!("td-orphan-data-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("$Rlost.txt"), b"payload").unwrap();
-        let volume = BinVolume { volume: "T:".into(), root: root.clone(), drive_root: "T:\\".into() };
+        let volume = BinVolume {
+            volume: "T:".into(),
+            root: root.clone(),
+            drive_root: "T:\\".into(),
+        };
         let conn = Connection::open_in_memory().unwrap();
         index::init_schema(&conn).unwrap();
         let first = scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
@@ -1075,7 +1195,10 @@ mod perf_tests {
             let again = scan_volume(&conn, &volume, &AtomicBool::new(false), &|_| {}).unwrap();
             assert_eq!(again.items, 0, "已隐藏的孤儿数据不得被下一轮扫描写回");
         }
-        assert!(root.join("$Rlost.txt").exists(), "只隐藏索引，绝不删除 $R 数据");
+        assert!(
+            root.join("$Rlost.txt").exists(),
+            "只隐藏索引，绝不删除 $R 数据"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1091,10 +1214,8 @@ mod perf_tests {
         }
         for count in [10_000usize, 40_000usize, 100_000usize] {
             let tag = format!("{count}");
-            let db_path = std::env::temp_dir().join(format!(
-                "taskdock-scale-{count}-{}.db",
-                std::process::id()
-            ));
+            let db_path = std::env::temp_dir()
+                .join(format!("taskdock-scale-{count}-{}.db", std::process::id()));
             let _ = fs::remove_file(&db_path);
             let _ = fs::remove_file(db_path.with_extension("db-wal"));
             let _ = fs::remove_file(db_path.with_extension("db-shm"));

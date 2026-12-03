@@ -47,7 +47,22 @@ export interface DevPageProps {
   onOpenDevWorkbench?: (devProjectId: string) => void;
   onNavigateWorkbench: () => void;
   openFolder: (path: string) => Promise<void>;
-  addItem: (input: { title: string; stage: string }) => Promise<WorkspaceActionResult>;
+  addItem: (input: { title: string; stage: string; parentId?: string | null }) => Promise<WorkspaceActionResult>;
+  saveItem: (input: {
+    id?: string | null;
+    parentId?: string | null;
+    title: string;
+    stage?: string | null;
+    status?: WorkspaceItemStatus | null;
+    sortOrder?: number | null;
+    metadataJson?: string | null;
+    expectedRevision?: number | null;
+  }) => Promise<WorkspaceActionResult>;
+  updateItem: (
+    item: WorkspaceItem,
+    patch: Partial<Pick<WorkspaceItem, "title" | "stage" | "status" | "parentId" | "sortOrder">>,
+  ) => Promise<WorkspaceActionResult>;
+  actionError: string | null;
   cycleItemStatus: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
   removeItem: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
 }

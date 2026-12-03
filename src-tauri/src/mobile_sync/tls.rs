@@ -106,9 +106,8 @@ pub fn load_or_create(data_dir: &Path) -> Result<TlsIdentity, String> {
         );
     }
 
-    let (cert_pem, key_pem) = generate_self_signed().map_err(|e| {
-        format!("生成自签证书失败: {e}")
-    })?;
+    let (cert_pem, key_pem) =
+        generate_self_signed().map_err(|e| format!("生成自签证书失败: {e}"))?;
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("创建 TLS 证书目录失败（{}）: {e}", dir.display()))?;
     // 先写证书再写密钥：两步之间失败会留下没有私钥的证书，下次整体重建。
@@ -123,7 +122,10 @@ pub fn load_or_create(data_dir: &Path) -> Result<TlsIdentity, String> {
 
     let identity =
         identity_from_pem(&cert_pem, &key_pem).map_err(|e| format!("新证书不可用: {e}"))?;
-    tracing::info!("手机接入 TLS：已生成自签证书，SPKI 指纹 {}", identity.fingerprint());
+    tracing::info!(
+        "手机接入 TLS：已生成自签证书，SPKI 指纹 {}",
+        identity.fingerprint()
+    );
     Ok(identity)
 }
 
@@ -163,8 +165,8 @@ fn generate_self_signed() -> Result<(String, String), String> {
         serial_bytes[0] = 0x01;
     }
 
-    let subject = Name::from_str("CN=TaskDock Mobile Sync")
-        .map_err(|e| format!("构造证书主体失败: {e}"))?;
+    let subject =
+        Name::from_str("CN=TaskDock Mobile Sync").map_err(|e| format!("构造证书主体失败: {e}"))?;
     let validity = Validity::from_now(Duration::from_secs(CERT_LIFETIME_DAYS * 24 * 3600))
         .map_err(|e| format!("构造证书有效期失败: {e}"))?;
 
@@ -211,8 +213,8 @@ pub fn spki_fingerprint(spki_der: &[u8]) -> String {
 }
 
 fn spki_fingerprint_from_cert_pem(cert_pem: &str) -> Result<String, String> {
-    let cert =
-        x509_cert::Certificate::from_pem(cert_pem).map_err(|e| format!("证书 PEM 解析失败: {e}"))?;
+    let cert = x509_cert::Certificate::from_pem(cert_pem)
+        .map_err(|e| format!("证书 PEM 解析失败: {e}"))?;
     let spki = &cert.tbs_certificate.subject_public_key_info;
     let spki_der = spki
         .to_der()
@@ -280,8 +282,7 @@ mod tests {
     fn fingerprint_matches_spki_of_signing_key() {
         let dir = temp_dir("spki");
         let identity = load_or_create(&dir).unwrap();
-        let cert_pem =
-            std::fs::read_to_string(dir.join(TLS_DIR_NAME).join(CERT_FILE)).unwrap();
+        let cert_pem = std::fs::read_to_string(dir.join(TLS_DIR_NAME).join(CERT_FILE)).unwrap();
         // 独立路径：从证书解析 SPKI，重算指纹，必须与身份上的指纹一致。
         let cert = x509_cert::Certificate::from_pem(&cert_pem).unwrap();
         let spki = &cert.tbs_certificate.subject_public_key_info;
@@ -328,7 +329,10 @@ mod tests {
             key_usage.expect("KeyUsage 扩展").digital_signature(),
             "TLS 叶证书必须含 digitalSignature"
         );
-        assert!(!basic.expect("BasicConstraints 扩展").ca, "TLS 叶证书不能是 CA");
+        assert!(
+            !basic.expect("BasicConstraints 扩展").ca,
+            "TLS 叶证书不能是 CA"
+        );
     }
 
     #[test]

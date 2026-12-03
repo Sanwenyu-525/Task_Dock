@@ -113,7 +113,9 @@ pub fn collab_issue_archive(
     expected_revision: i64,
 ) -> AppResult<Issue> {
     let actor = Actor::ui();
-    ui_write(&db, |core| core.archive_issue(&actor, &id, expected_revision))
+    ui_write(&db, |core| {
+        core.archive_issue(&actor, &id, expected_revision)
+    })
 }
 
 #[tauri::command]
@@ -199,7 +201,9 @@ pub fn collab_evidence_attach(
     input: EvidenceInput,
 ) -> AppResult<Evidence> {
     let actor = Actor::ui();
-    ui_write(&db, |core| core.attach_evidence_path(&actor, &project_id, &input))
+    ui_write(&db, |core| {
+        core.attach_evidence_path(&actor, &project_id, &input)
+    })
 }
 
 #[tauri::command]
@@ -209,7 +213,9 @@ pub fn collab_evidence_attach_text(
     input: EvidenceInput,
 ) -> AppResult<Evidence> {
     let actor = Actor::ui();
-    ui_write(&db, |core| core.attach_evidence_text(&actor, &project_id, &input))
+    ui_write(&db, |core| {
+        core.attach_evidence_text(&actor, &project_id, &input)
+    })
 }
 
 #[tauri::command]
@@ -235,10 +241,7 @@ pub fn collab_evidence_list(
 }
 
 #[tauri::command]
-pub fn collab_plan_create_from_issue(
-    db: State<'_, Arc<Db>>,
-    issue_id: String,
-) -> AppResult<Plan> {
+pub fn collab_plan_create_from_issue(db: State<'_, Arc<Db>>, issue_id: String) -> AppResult<Plan> {
     let actor = Actor::ui();
     ui_write(&db, |core| core.create_plan_from_issue(&actor, &issue_id))
 }
@@ -296,13 +299,7 @@ pub fn collab_plan_review(
 ) -> AppResult<Plan> {
     let actor = Actor::ui();
     ui_write(&db, |core| {
-        core.review_plan(
-            &actor,
-            &id,
-            expected_revision,
-            &decision,
-            note.as_deref(),
-        )
+        core.review_plan(&actor, &id, expected_revision, &decision, note.as_deref())
     })
 }
 
@@ -317,10 +314,7 @@ pub fn collab_plan_link_visual(
 }
 
 #[tauri::command]
-pub fn collab_plan_create_tasks(
-    db: State<'_, Arc<Db>>,
-    id: String,
-) -> AppResult<PlanTasksResult> {
+pub fn collab_plan_create_tasks(db: State<'_, Arc<Db>>, id: String) -> AppResult<PlanTasksResult> {
     let actor = Actor::ui();
     ui_write(&db, |core| core.create_tasks_from_plan(&actor, &id))
 }
@@ -396,7 +390,9 @@ pub fn collab_visual_versions(
     page_size: Option<i64>,
 ) -> AppResult<Page<VisualVersion>> {
     let actor = Actor::ui();
-    ui_call(&db, |core| core.visual_versions(&actor, &id, page, page_size))
+    ui_call(&db, |core| {
+        core.visual_versions(&actor, &id, page, page_size)
+    })
 }
 
 #[tauri::command]
@@ -547,10 +543,7 @@ pub fn collab_renderers(db: State<'_, Arc<Db>>) -> AppResult<Value> {
 }
 
 #[tauri::command]
-pub fn collab_prototype_state(
-    db: State<'_, Arc<Db>>,
-    id: String,
-) -> AppResult<PrototypeState> {
+pub fn collab_prototype_state(db: State<'_, Arc<Db>>, id: String) -> AppResult<PrototypeState> {
     let actor = Actor::ui();
     ui_call(&db, |core| core.prototype_state(&actor, &id))
 }
@@ -617,10 +610,7 @@ pub fn collab_visual_asset_list(
 }
 
 #[tauri::command]
-pub fn collab_visual_asset_archive(
-    db: State<'_, Arc<Db>>,
-    id: String,
-) -> AppResult<VisualAsset> {
+pub fn collab_visual_asset_archive(db: State<'_, Arc<Db>>, id: String) -> AppResult<VisualAsset> {
     let actor = Actor::ui();
     ui_write(&db, |core| core.archive_visual_asset(&actor, &id))
 }
@@ -642,13 +632,7 @@ pub fn collab_ai_modify(
     let actor = Actor::ui();
     let selection = selection.unwrap_or_default();
     ui_write(&db, |core| {
-        core.propose_visual_modification(
-            &actor,
-            &id,
-            page_id.as_deref(),
-            &instruction,
-            &selection,
-        )
+        core.propose_visual_modification(&actor, &id, page_id.as_deref(), &instruction, &selection)
     })
 }
 

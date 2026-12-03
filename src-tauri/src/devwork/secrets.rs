@@ -6,9 +6,9 @@
 //! - 占位符排除：`${VAR}`、`***`、`<placeholder>` 这类文档常见写法不误报；
 //! - 通用赋值规则复用剪贴板引擎同族正则（clipboard::engine），语义一致。
 
+use regex::Regex;
 use serde::Serialize;
 use std::sync::OnceLock;
-use regex::Regex;
 
 /// 单条命中：只含位置与类型，不含原文。
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -126,7 +126,8 @@ mod tests {
 
     #[test]
     fn detects_private_key_blocks() {
-        let out = scan(&["-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----".into()]);
+        let out =
+            scan(&["-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----".into()]);
         assert_eq!(out.findings.len(), 1);
         assert_eq!(out.findings[0].kind, "private_key");
         assert_eq!(out.findings[0].line, 1);
@@ -159,7 +160,9 @@ mod tests {
         assert_eq!(out.findings[0].kind, "aws_key_id");
         // 长度/字符集不符不得误报
         assert!(scan(&["AKIAshort".to_string()]).findings.is_empty());
-        assert!(scan(&["AKIAIOSFODNN7EXAMPL3x".to_string()]).findings.is_empty());
+        assert!(scan(&["AKIAIOSFODNN7EXAMPL3x".to_string()])
+            .findings
+            .is_empty());
     }
 
     #[test]
@@ -251,7 +254,8 @@ mod tests {
     fn multi_text_indices_and_line_numbers_are_correct() {
         let texts = vec![
             "safe line\npassword=abcdef12345\nstill safe".to_string(),
-            "jwt: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpM".to_string(),
+            "jwt: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpM"
+                .to_string(),
         ];
         let out = scan(&texts);
         assert_eq!(out.findings.len(), 2);

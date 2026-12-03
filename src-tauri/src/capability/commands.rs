@@ -22,7 +22,8 @@ use super::external_mcp::{
 use super::knowledge::{
     self, DeleteDocReport, DeleteKbReport, DocumentPage, ImportReport, KnowledgeBacklink,
     KnowledgeBase, KnowledgeBaseDetail, KnowledgeBaseInput, KnowledgeBasePatch, KnowledgeDocument,
-    KnowledgeDocumentDetail, KnowledgeLink, KnowledgeSearchPage, KnowledgeStats, RebuildReport,
+    KnowledgeDocumentChunkPage, KnowledgeDocumentDetail, KnowledgeLink, KnowledgeSearchPage,
+    KnowledgeStats, RebuildReport,
 };
 use super::recipes::{
     self, Recipe, RecipeApprovalInput, RecipeInput, RecipeRun, RecipeRunPage, RecipeRunPlan,
@@ -147,6 +148,24 @@ pub fn capability_document_get(
     project_id: Option<String>,
 ) -> AppResult<KnowledgeDocumentDetail> {
     knowledge::get_document_impl(&db, &id, project_id.as_deref())
+}
+
+/// 只读分块诊断：纯 SQLite 查询，不需要 AppHandle/data_dir。
+#[tauri::command]
+pub fn capability_document_chunks(
+    db: State<'_, Arc<Db>>,
+    doc_id: String,
+    project_id: Option<String>,
+    offset: Option<usize>,
+    limit: Option<usize>,
+) -> AppResult<KnowledgeDocumentChunkPage> {
+    knowledge::get_document_chunks_impl(
+        &db,
+        &doc_id,
+        project_id.as_deref(),
+        offset.unwrap_or(0),
+        limit.unwrap_or(50),
+    )
 }
 
 #[tauri::command]
@@ -421,9 +440,7 @@ pub async fn capability_skill_delete(
 // ── 外部 MCP ──────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn capability_mcp_servers_list(
-    db: State<'_, Arc<Db>>,
-) -> AppResult<Vec<ExternalMcpServer>> {
+pub fn capability_mcp_servers_list(db: State<'_, Arc<Db>>) -> AppResult<Vec<ExternalMcpServer>> {
     external_mcp::list_servers_impl(&db)
 }
 
@@ -636,10 +653,7 @@ pub fn capability_recipe_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<Re
 }
 
 #[tauri::command]
-pub fn capability_recipe_save(
-    db: State<'_, Arc<Db>>,
-    input: RecipeInput,
-) -> AppResult<Recipe> {
+pub fn capability_recipe_save(db: State<'_, Arc<Db>>, input: RecipeInput) -> AppResult<Recipe> {
     recipes::save_impl(&db, input)
 }
 
@@ -688,10 +702,7 @@ pub async fn capability_recipe_run(
 }
 
 #[tauri::command]
-pub fn capability_recipe_cancel(
-    db: State<'_, Arc<Db>>,
-    run_id: String,
-) -> AppResult<RecipeRun> {
+pub fn capability_recipe_cancel(db: State<'_, Arc<Db>>, run_id: String) -> AppResult<RecipeRun> {
     recipes::cancel_impl(&db, &run_id)
 }
 

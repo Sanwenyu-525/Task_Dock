@@ -11,6 +11,8 @@ const bridgeMocks = vi.hoisted(() => ({
 vi.mock("../../lib/bridge", () => bridgeMocks);
 
 import {
+  DIR_LOAD_LIMIT,
+  ensureDir,
   getDirState,
   loadDir,
   loadMore,
@@ -65,8 +67,7 @@ function listing(path: string, names: string[], hasMore = false, nextOffset?: nu
   };
 }
 
-describe("loadDir 乱序裁决", () => {
-  it("force 重载后旧响应后到不覆盖新列表（P0 乱序钉）", async () => {
+describe("loadDir 乱序裁决", () => {  it("force 重载后旧响应后到不覆盖新列表（P0 乱序钉）", async () => {
     const path = "D:\\order-test";
     loadDir(path, false);
     expect(pending).toHaveLength(1);
@@ -305,5 +306,163 @@ describe("loadAllDir（Ctrl+A 全目录）", () => {
     await expect(loadAllDir(path, false)).rejects.toThrow("access denied");
     expect(getDirState(path, false).error).toBe("access denied");
     expect(getDirState(path, false).listing).toBeNull();
+  });
+});
+
+/** 等微任务/一次宏任务，让 promise 链（then/catch/finally）全部走完。 */
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** 先落地一页有 hasMore 的列表，作为后续竞态测试的基线。 */
+async function seedFirstPage(path: string, hasMore = true, nextOffset = 1): Promise<void> {
+  loadDir(path, false);
+  pending.shift()!.resolve(listing(path, ["seed"], hasMore, nextOffset));
+  await vi.waitFor(() => expect(getDirState(path, false).listing).not.toBeNull());
+}
+
+describe("请求进行期间的状态裁决（2026-12-01 专项）", () => {
+  it("A 在途时 B 强制刷新，A 先返回不得清掉 B 的 loading/inflight，loadMore 不发第三个请求", async () => {
+    const path = "D:\\race-inflight";
+    await seedFirstPage(path);
+
+    loadDir(path, false, true); // A
+    loadDir(path, false, true); // B
+    expect(pending).toHaveLength(2);
+
+    // A 先返回：列表与加载态都必须仍属于 B。
+    pending[0].resolve(listing(path, ["stale-a"], true, 2));
+    await flush();
+    const state = getDirState(path, false);
+    expect(state.loading).toBe(true);
+    expect(state.listing?.map((e) => e.name)).toEqual(["seed"]);
+
+    // B 仍在途：不允许再发起分页请求。
+    const calls = bridgeMocks.fsListDir.mock.calls.length;
+    loadMore(path, false);
+    await flush();
+    expect(bridgeMocks.fsListDir.mock.calls.length).toBe(calls);
+
+    // B 完成才更新列表并结束 loading。
+    pending[1].resolve(listing(path, ["fresh-b"], false));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+    expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["fresh-b"]);
+  });
+
+  it("旧 loadMore 晚于新 refresh 返回，不清除新 refresh 的 loading 与列表", async () => {
+    const path = "D:\\race-loadmore-refresh";
+    await seedFirstPage(path, true, 1);
+
+    loadMore(path, false); // 旧分页请求
+    expect(pending).toHaveLength(1);
+    loadDir(path, false, true); // 新刷新
+    expect(pending).toHaveLength(2);
+
+    // 旧分页先回：既不能追加条目，也不能清 loading。
+    pending[0].resolve(listing(path, ["stale-page"], true, 2));
+    await flush();
+    const state = getDirState(path, false);
+    expect(state.loading).toBe(true);
+    expect(state.listing?.map((e) => e.name)).toEqual(["seed"]);
+
+    pending[1].resolve(listing(path, ["fresh"], false));
+    await vi.waitFor(() => expect(state.loading).toBe(false));
+    expect(state.listing?.map((e) => e.name)).toEqual(["fresh"]);
+  });
+
+  it("连续多次强制刷新只由最新请求决定最终状态", async () => {
+    const path = "D:\\race-many-force";
+    await seedFirstPage(path);
+
+    loadDir(path, false, true); // 旧 1
+    loadDir(path, false, true); // 旧 2
+    loadDir(path, false, true); // 最新
+    expect(pending).toHaveLength(3);
+
+    // 中间请求先回：被序号丢弃。
+    pending[1].resolve(listing(path, ["middle"], false));
+    await flush();
+    expect(getDirState(path, false).loading).toBe(true);
+    expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["seed"]);
+
+    // 最新请求落地。
+    pending[2].resolve(listing(path, ["latest"], false));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+    expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["latest"]);
+
+    // 最早请求最后回来：不得覆盖，也不得重新打开 loading。
+    pending[0].resolve(listing(path, ["oldest"], true, 9));
+    await flush();
+    expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["latest"]);
+    expect(getDirState(path, false).loading).toBe(false);
+  });
+
+  it("强制刷新失败保留已有列表，只写错误（不清空、不进入空目录）", async () => {
+    const path = "D:\\force-refresh-fail";
+    await seedFirstPage(path);
+
+    loadDir(path, false, true);
+    pending[0].reject(new Error("磁盘暂时不可用"));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+
+    const state = getDirState(path, false);
+    expect(state.listing?.map((e) => e.name)).toEqual(["seed"]);
+    expect(state.error).toContain("磁盘暂时不可用");
+    expect(state.hasMore).toBe(true);
+  });
+
+  it("loadMore 同步进入 loading 并通知订阅者，失败保留已加载条目", async () => {
+    const path = "D:\\loadmore-sync";
+    await seedFirstPage(path, true, 1);
+
+    const loadingSeen: boolean[] = [];
+    const unsub = subscribeDir(path, false, (state) => loadingSeen.push(state.loading));
+    loadMore(path, false);
+    // 请求发出前（同步阶段）就应可观察：UI 的加载态不依赖响应回包。
+    expect(getDirState(path, false).loading).toBe(true);
+    expect(loadingSeen).toContain(true);
+
+    pending[0].reject(new Error("access denied"));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+
+    const state = getDirState(path, false);
+    expect(state.listing?.map((e) => e.name)).toEqual(["seed"]);
+    expect(state.error).toContain("access denied");
+    unsub();
+  });
+
+  it("ensureDir 在 TTL 内复用已加载分页，不重新请求第一页", async () => {
+    const path = "D:\\ensure-reuse";
+    loadDir(path, false);
+    pending.shift()!.resolve(listing(path, ["a"], true, 1));
+    await vi.waitFor(() => expect(getDirState(path, false).listing?.length).toBe(1));
+    loadMore(path, false);
+    pending.shift()!.resolve(listing(path, ["b"], false, 2));
+    await vi.waitFor(() => expect(getDirState(path, false).listing?.length).toBe(2));
+
+    const calls = bridgeMocks.fsListDir.mock.calls.length;
+    ensureDir(path, false);
+    await flush();
+    expect(bridgeMocks.fsListDir.mock.calls.length).toBe(calls);
+    expect(getDirState(path, false).listing?.map((e) => e.name)).toEqual(["a", "b"]);
+  });
+
+  it("达到前端安全上限后停止翻页、保留已加载条目并给出明确错误码", async () => {
+    const path = "D:\\load-limit";
+    await seedFirstPage(path, true, 2);
+
+    // 上限注入为 2：本页 2 条只接收 1 条，其余不静默丢弃而是停止并提示。
+    loadMore(path, false, 2);
+    pending[0].resolve(listing(path, ["b", "c"], true, 4));
+    await vi.waitFor(() => expect(getDirState(path, false).loading).toBe(false));
+
+    const state = getDirState(path, false);
+    expect(state.listing?.map((e) => e.name)).toEqual(["seed", "b"]);
+    expect(state.limitReached).toBe(true);
+    expect(state.error).toBe(DIR_LOAD_LIMIT);
+    expect(state.hasMore).toBe(true);
+
+    const calls = bridgeMocks.fsListDir.mock.calls.length;
+    loadMore(path, false, 2);
+    await flush();
+    expect(bridgeMocks.fsListDir.mock.calls.length).toBe(calls);
   });
 });

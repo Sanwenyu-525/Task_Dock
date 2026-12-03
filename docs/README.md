@@ -48,7 +48,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 组件库可视化与管理 | [专题索引](component-library/README.md)：README + 01–15（产品需求、现状审计与目标架构、数据模型与契约、UI 规范、安全与预览隔离、路线图与验收、Agent 只读检索、交互式预览、资产自动发现、工作台交互、V3 验收、V3.1 纠偏、V3.1.1 修复、V3.1.2 隔离与生命周期治理）；Active；P1 已实施、V3 资产工作台已实施、V3.1.2 定向修复已实施；Props 事实表仍以 [ui-themes/19](ui-themes/19-ui-component-library.md) 为准 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
-| 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)、[2026-12-01 专项修复记录](files-workspace/remediation-2026-12-01/README.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |
+| 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)、[测试](testing/files-workspace.md)、[Windows 系统能力集成规范](files-workspace/windows-integration/README.md)、[2026-12-01 专项修复记录](files-workspace/remediation-2026-12-01/README.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |
 | 候选包构建、安装包载荷一致性 | [说明](architecture/candidate-build-payload-consistency.md)；命令 `npm run build:candidate` / `verify:candidate` |
 | 剪贴板 | [剪贴板文档总入口](clipboard/README.md)（产品定位、架构、数据模型、安全/授权、UI、IPC、测试、已知问题、文档索引）；安全专项见 `clipboard/security-governance/` |
 | 应用与浏览器 | 应用库沿用 `src/components/apps/AppsPanel.tsx` 与既有导航文档；浏览器（常用网址管理、外部浏览器启动、Favicon）见 [浏览器应用文档](apps/browser/README.md)，含架构、数据模型、UI、图标、安全与验收 |

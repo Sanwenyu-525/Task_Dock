@@ -13,11 +13,13 @@ import { useShelfStore } from "../store/useShelfStore";
 
 export function useShelfCollected(
   onResult?: (event: ShelfCollectedEvent) => void,
+  enabled = true,
 ): void {
   const handler = useRef(onResult);
   handler.current = onResult;
 
   useEffect(() => {
+    if (!enabled) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     try {
@@ -40,5 +42,5 @@ export function useShelfCollected(
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [enabled]);
 }

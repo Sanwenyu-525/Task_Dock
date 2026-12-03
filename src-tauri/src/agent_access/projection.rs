@@ -18,7 +18,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::store;
-use super::{service, workspace, Source, Principal, MAX_EXPORT_FILES};
+use super::{service, workspace, Principal, Source, MAX_EXPORT_FILES};
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct ExportReport {
@@ -208,23 +208,24 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
             return Ok(());
         }
         match write_tracked(
-            db,
-            &row.id,
-            &root,
-            rel,
-            kind,
-            id,
-            revision,
-            updated_at,
-            &content,
+            db, &row.id, &root, rel, kind, id, revision, updated_at, &content,
         ) {
             Ok("skipped") => report.skipped += 1,
             Ok(_) => report.written += 1,
             Err(err) => {
                 report.failed += 1;
                 workspace::log_event(
-                    db, &row.id, "export", "write_error", rel, kind, id, "failed",
-                    &err.user_message(), Some(revision), "",
+                    db,
+                    &row.id,
+                    "export",
+                    "write_error",
+                    rel,
+                    kind,
+                    id,
+                    "failed",
+                    &err.user_message(),
+                    Some(revision),
+                    "",
                 );
                 return Ok(());
             }
@@ -236,7 +237,14 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
     // manifest 永远是第一份文件（Agent 的入口）。
     let manifest = workspace::manifest_value(db, row)?;
     let manifest_text = format!("{}\n", serde_json::to_string_pretty(&manifest)?);
-    write("manifest.json", "manifest", &row.workspace_id, 0, "", manifest_text)?;
+    write(
+        "manifest.json",
+        "manifest",
+        &row.workspace_id,
+        0,
+        "",
+        manifest_text,
+    )?;
 
     let local = Principal::local(Source::System);
 
@@ -254,8 +262,9 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
                 .ok()
                 .flatten())
         })?;
-        let plans =
-            db.with_read(|conn| crate::project_hub::service::list_plan_summaries(conn, &project_id))?;
+        let plans = db.with_read(|conn| {
+            crate::project_hub::service::list_plan_summaries(conn, &project_id)
+        })?;
         let summary = super::service::ProjectSummary {
             id: project.id.clone(),
             name: project.name.clone(),
@@ -417,7 +426,15 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
     write("tasks/completed.md", "task", "", 0, "", completed)?;
     for task in tasks.iter().take(200) {
         write(
-            &format!("tasks/{}/{}.md", if task.status == "completed" { "completed" } else { "active" }, task.id),
+            &format!(
+                "tasks/{}/{}.md",
+                if task.status == "completed" {
+                    "completed"
+                } else {
+                    "active"
+                },
+                task.id
+            ),
             "task",
             &task.id,
             revision(task),
@@ -430,7 +447,10 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
     let bases = kb::list_bases_impl(db, None, None)?;
     let mut index = String::from("# 知识索引\n\n");
     for base in &bases {
-        index.push_str(&format!("- {}（`{}`，{} 篇）\n", base.name, base.id, base.doc_count));
+        index.push_str(&format!(
+            "- {}（`{}`，{} 篇）\n",
+            base.name, base.id, base.doc_count
+        ));
         write(
             &format!("knowledge/documents/_bases/{}.md", base.id),
             "knowledge",
@@ -560,7 +580,11 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
     for record in activity {
         recent.push_str(&format!(
             "- {} · {} {} · {}（{}）\n",
-            record.created_at, record.agent_id, record.action, record.resource_kind, record.interface
+            record.created_at,
+            record.agent_id,
+            record.action,
+            record.resource_kind,
+            record.interface
         ));
     }
     write("context/recent.md", "context", "", 0, "", recent)?;
@@ -682,4 +706,3 @@ pub fn export_knowledge_snapshot(db: &Db) -> AppResult<serde_json::Value> {
         "documents": docs,
     }))
 }
-

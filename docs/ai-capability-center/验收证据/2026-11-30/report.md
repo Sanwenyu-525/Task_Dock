@@ -1,19 +1,19 @@
 # 2026-11-30 能力中心验收证据报告
 
 > 文档状态：Active（子任务证据汇总，不等于能力中心整体验收通过）\
-> 汇总时间：2026-11-30（Asia/Shanghai）\
-> 汇总范围：任务开始时已有的四份子任务日志，以及执行中新增的 E1 后端日志\
-> 核对基准：`main@8a725dd`（任务单基线 `b9c878d` 后前进）；v118 仍是工作区未提交修改
-> 当前结论：见第 10 节（2026-12-01 第五轮）；第 9.5/9.6 的“0 用例执行 / NOT VERIFIED”是 2026-11-30 00:35 的历史时点，已被 116/116 取代。
+> 汇总时间：2026-11-30（Asia/Shanghai）；最终复验追加：2026-12-01\
+> 汇总范围：2026-11-30 子任务日志、第三轮文档治理、第四/五轮能力中心整改；以及 2026-12-01 最终复验\
+> 核对基准：历史复验 `main@17f3fd5`（第 11 节）；文档治理第三轮最终收敛实际 HEAD `main@44c6cc4`（第 12 节；并行 Agent 仍可能继续前进）\
+> 当前结论：以第 12 节（2026-12-01 最终收敛）为准；第 11 节保留 `17f3fd5` 时点的历史复验结果，不当作当前 HEAD 的结论。第 10 节 116/116 仍是隔离副本库级结果，不等于原生验收。
 
 ## 1. 本报告的性质
 
 本报告只汇总 `验收证据/2026-11-30/logs/` 下已经落盘的子任务日志，并核对 README 指向的 09 台账。它不是对能力中心五个工作台的整体 PASS 判决，也不把历史日志改写成“本轮全通过”。
 
 - 日志中的命令、退出码、通过/失败数是子任务执行时点的快照。
-- 本报告没有重新运行这些 Vitest 或 Cargo 用例；`docs-check` 的专项测试与门禁结果是另一项本轮任务，单独记录。
-- 本报告没有截图：`验收证据/2026-11-30/screenshots/` 不存在；任何“已提供截图”的表述都不成立。
-- v118 迁移与能力中心源码/文档仍在工作区，不能写成已提交、已集成或已发布。
+- 第 1–8 节是 2026-11-30 与第三轮时点的历史正文，没有重新运行其中的 Vitest/Cargo 用例；第 10 节另记 2026-12-01 隔离副本的 116/116，第 11 节记最终复验，二者不合并。
+- 第 1–8 节所述“无截图”是当时事实；第 9 节已新增 10 张通道 B（React 组件 + IPC 夹具）截图，仍不等于原生 Tauri/WebView2 验收。
+- 第 1–8 节所述“v118 未提交”是当时事实；v118/v119 已随 `d3374df` 进入 HEAD；此后 HEAD 继续前进，本报告第 12 节记录文档治理收敛时实际读取的 HEAD；这不等于已集成或已发布。
 
 ## 2. 日志与真实结果
 
@@ -97,7 +97,7 @@ README 原先把本目录描述为“命令日志、截图与逐项验收结论�
 
 ### 8.1 现场与 Git 前置检查
 
-- 执行窗口：2026-11-30 23:10–23:33（UTC+8）。
+- 执行窗口：2026-11-30 23:10–23:37（UTC+8；strict 日志结束于 23:37:42）。
 - 第三轮开始时 HEAD：`8a725dd`；执行过程中其他 Agent 继续提交，最终复核 HEAD：`8559ddc`。本任务未提交 Git。
 - 开始时本任务工作树：`M scripts/docs-check.mjs`、`M scripts/docs-check.test.mjs`、`M docs/architecture/DATABASE_ARCHITECTURE.md`、`M docs/engineering/DOCUMENTATION_GOVERNANCE.md`、`M docs/ai-capability-center/README.md`；未跟踪 `09-功能实现矩阵（四态台账）.md` 与 `2026-11-30/report.md`。`git diff --cached` 为空，无 `UU/AA/DD/AU/UA/DU/UD` 冲突条目。
 - 未执行 `reset`、`clean`、`restore`、`stash`；未修改任何 Rust 迁移或业务源码；未提交 Git。执行期间其他并行 Agent 对工作区有大量未提交改动，本报告只声明本任务文件的改动，不对其他 Agent 的文件作归属或清理。
@@ -154,12 +154,12 @@ README 原先把本目录描述为“命令日志、截图与逐项验收结论�
 | # | 完整命令 | 执行时间（UTC+8） | 退出码 | 通过/失败 | 日志路径 |
 |---|---|---|---|---|---|
 | 1 | `node --test scripts/docs-check.test.mjs` | 2026-11-30 23:22:46–23:22:56 | 0 | 40/40，0 失败 | `docs/ai-capability-center/验收证据/2026-11-30/logs/R3-docs-check-tests.log` |
-| 2 | `npm run docs:check:strict` | 2026-11-30 23:24:28–23:24:30 | 1 | Errors 1；外部坏链 1；Warnings 63 | `docs/ai-capability-center/验收证据/2026-11-30/logs/R3-docs-strict.log` |
+| 2 | `npm run docs:check:strict` | 2026-11-30 23:37:37–23:37:42 | 1 | Errors 1；外部坏链 1；Warnings 63 | `docs/ai-capability-center/验收证据/2026-11-30/logs/R3-docs-strict.log` |
 | 3 | `npm run test:scripts` | 2026-11-30 23:24:41–23:32:25 | 0 | 179/179，0 失败（`duration_ms 463591.4989`） | `docs/ai-capability-center/验收证据/2026-11-30/logs/R3-test-scripts.log` |
 | 4 | `git diff --check` | 2026-11-30 23:24:58–23:24:59 | 2 | 8 个外部文件 EOF 空行，见 8.5 | `docs/ai-capability-center/验收证据/2026-11-30/logs/R3-git-diff-check-global.log` |
 | 5 | `git diff --check -- scripts/docs-check.mjs scripts/docs-check.test.mjs docs/architecture/DATABASE_ARCHITECTURE.md docs/engineering/DOCUMENTATION_GOVERNANCE.md docs/ai-capability-center/README.md` | 2026-11-30 23:25:06 | 0 | 0 个空白错误 | `docs/ai-capability-center/验收证据/2026-11-30/logs/R3-git-diff-check-scoped.log` |
 
-第三轮 strict 详细统计：Markdown 529、本地链接 1517（锚点未校验 112）、坏链 1、历史坏链 34、npm 命令 831（verified 831）、pending 0、Errors 1、Warnings 63；治理项：Core entries 10/10、Metadata docs 4/4、ADR 25/26 + 1 例外（26 行）、Database facts HEAD v117（115 条，缺口 87/110）、worktree v119（117 条）、mobile v12、backup 210、Prompt authorization 10/10。
+第三轮 strict 详细统计：Markdown 529、本地链接 1517（锚点未校验 112）、坏链 1、历史坏链 34、npm 命令 833（verified 833）、pending 0、Errors 1、Warnings 63；治理项：Core entries 10/10、Metadata docs 4/4、ADR 25/26 + 1 例外（26 行）、Database facts HEAD v117（115 条，缺口 87/110）、worktree v119（117 条）、mobile v12、backup 210、Prompt authorization 10/10。
 
 第三轮专项测试 40 个，全仓脚本测试 179 个；上一轮报告中的 36/175 保留为历史结果，不替代本轮计数。
 
@@ -302,7 +302,7 @@ README 原先把本目录描述为“命令日志、截图与逐项验收结论�
 - **真实文件系统未验**：Skill 文件索引与知识路径用例使用临时目录；权限不足、超大目录、取消中断未做真机探针。
 - **集成链路未验**：Agent × Knowledge/Skill/Context、Recipe × MCP/Notes、项目切换、重启恢复均无执行记录。
 - **窄窗未全覆盖**：1024 仅 Skill；820 未截图。
-- **外部阻塞仍在**：全量 `tsc` 的 2 个错误在文件工作区 `WorkspaceFoldersDialog.tsx`；strict 文档检查 4 个错误，2 个是数据库架构文档的 HEAD 迁移事实未随 `d3374df` 更新（该文件属并行 DB 治理任务，工作区已被他人改写），2 个是未跟踪的组件库 `13-V3.1纠偏与验收报告.md` 指向缺失的 `evidence-v31/`；均非本任务文档。
+- **外部阻塞仍在（第五轮时点）**：全量 `tsc` 的 2 个错误在文件工作区 `WorkspaceFoldersDialog.tsx`；strict 文档检查 4 个错误，2 个是数据库架构文档的 HEAD 迁移事实未随 `d3374df` 更新（该文件属并行 DB 治理任务，工作区已被他人改写），2 个是未跟踪的组件库 `13-V3.1纠偏与验收报告.md` 指向缺失的 `evidence-v31/`；均非本任务文档。第 11 节记录 2026-12-01 最终复验的当前状态，不沿用本时点结论。
 
 ### 10.6 本轮判定
 
@@ -310,3 +310,137 @@ README 原先把本目录描述为“命令日志、截图与逐项验收结论�
 - **P0 安全**：策略/令牌/路径等分支已由库测试真实执行，但**没有真实子进程/真实文件系统端到端证据**，不得写“P0 端到端通过”。
 - **五工作台 UI**：仍为 `CONDITIONAL PASS`（jsdom 43/43 + 10 张通道 B 截图）。
 - **能力中心整体**：仍为 `CONDITIONAL / INCOMPLETE`，不得写成 PASS、已集成或已发布。
+
+## 11. 2026-12-01 最终复验（当前基线）
+
+### 11.1 基线与工作树
+
+> 历史时点说明：以下第 11 节是 `main@17f3fd5` 时点的复验记录，保留原文；收敛后的实际 HEAD、四项硬门禁与外部阻塞见第 12 节。第 11 节的“当前 HEAD”只在该时点成立。
+
+- 当前 HEAD：`17f3fd5af5366b33c69f3c9c5064a78bda6aa910`（短哈希 `17f3fd5`）；分支 `main`，上游 `origin/main`，`git rev-list --left-right --count '@{u}...HEAD'` = `0 42`，即本地领先 42、落后 0。
+- 任务单参考 HEAD `f3d9cc2` 存在，距当前 HEAD 2 个提交；本次以实际 HEAD `17f3fd5` 为准，不把参考基线与当前 HEAD 混写。
+- 前置复核：`git diff --cached` 为空，`git diff --name-only --diff-filter=U` 为空，未发现未合并冲突。
+- 本次复验开始时 `docs/` 曾被外部操作整体清空：1594 个受跟踪文件显示为 `D`，目录内 0 个文件；本任务遵守约束，未执行 `reset`、`clean`、`restore`、`stash`，未删除其他 Agent 的未跟踪文件。12:10–12:35 期间外部进程恢复文档树；最终 `docs/` 的受跟踪删除为 0，1594 个受跟踪文件回到工作树。
+- 外部恢复期间曾出现未跟踪的组件库 `13-V3.1纠偏与验收报告.md`、`14-V3.1.1 修复验收报告.md` 及部分乱码文件名副本；这些文件随后被外部清理移走。本任务没有创建、改写或删除它们，因此不把 `13` 的内容写成已验证。
+- 本任务实际修改：`docs/ai-capability-center/验收证据/2026-11-30/report.md`（本报告第 8 节校正与本节追加）、`docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/09-功能实现矩阵（四态台账）.md`（证据链校正）、`docs/architecture/DATABASE_ARCHITECTURE.md`（v119/117 事实同步）、`scripts/docs-check.mjs` 与其回归测试既有修复保持不变；未改其他业务代码和文档，未提交 Git。
+
+### 11.2 检查器回归
+
+- `scripts/docs-check.mjs` 的 ADR 检查仍按真实表头定位“状态”/`Status` 列，只读取该列；无状态列时 `indexStatus = null`；`0001` 例外单独计数，普通 ADR 不继承例外。
+- 桌面迁移检查仍分别对 HEAD 和工作区计算 `entries === unique`，重复版本分别报“桌面迁移 HEAD 版本唯一性”/“桌面迁移工作区版本唯一性”；v87、v110 历史缺口保留。
+- `node --test scripts/docs-check.test.mjs`：2026-12-01 12:10:13–12:10:24，exit 0，40/40 通过，0 失败；ADR A–E、迁移重复 A–F、备份数量/名称、移动端连续性、no-git 降级、`migrations.rs`/`backup/schema.rs` 拆分识别均通过。日志：`docs/ai-capability-center/验收证据/2026-11-30/logs/F1-docs-check-tests.log`。
+- `npm run test:scripts`：见 11.3 的完整重跑记录；第一次尝试在 `taskdock-integration` 的 Git 子进程处挂起，只完成 150/179，已停止并按环境阻塞处理，不计为通过。
+
+### 11.3 全仓脚本测试
+
+| 项 | 结果 |
+|---|---|
+| 完整命令 | `npm run test:scripts` |
+| 重跑日志 | `docs/ai-capability-center/验收证据/2026-11-30/logs/F2c-test-scripts-clean-gitconfig.log` |
+| 执行时间 | 2026-12-01 12:33:55 启动；日志最后写入 12:34:26，测试进程未正常收尾 |
+| 退出码 | **无最终退出码**（环境阻塞；后台进程已停止） |
+| 通过/失败 | 已记录 119/179、0 失败；随后停在 `task verify` 的 Git 子进程，未完成全量，不得算通过 |
+
+第一次尝试日志 `F2-test-scripts-partial-150.log` 保留为失败/环境阻塞证据：它在第 150 项后停在 `taskdock-integration` 的 Git 子进程，未产生最终退出码。第二次尝试也停在该项；第三次用空的 `GIT_CONFIG_GLOBAL` 重跑，`F2c-test-scripts-clean-gitconfig.log` 记录 119/179、0 失败后再次停在 `task verify` 的 Git 子进程（`node taskdock-integration.mjs task verify` 拉起的 `git` 不返回）。这是测试临时仓库的嵌套 Git 进程/本机 Git 环境阻塞，不是文档治理代码的断言失败。
+
+### 11.4 全仓 strict 文档检查
+
+`npm run docs:check:strict` 最终在工作树执行：2026-12-01 12:39:02–12:39:06，exit 0；日志：`docs/ai-capability-center/验收证据/2026-11-30/logs/F15-docs-strict-final2.log`。
+
+- Markdown 529，本地链接 1522（锚点未校验 112），坏链 0，历史坏链 34，npm 命令 828（verified 828），pending 0，invalid 0，Errors 0，Warnings 63。
+- 治理项：Core entries 10/10；Metadata docs 4/4；ADR 25/26 status matched，1 个 0001 例外（26 行）；Database facts HEAD v119（117 条，缺口 87/110）、worktree v119（117 条）、mobile v12、backup 210；Prompt authorization 10/10。
+- 修正前 `docs/architecture/DATABASE_ARCHITECTURE.md` 仍写 HEAD v117/115，而实际 HEAD 与工作区均为 v119/117；strict 在 12:20 的恢复后快照报 4 个 `database_fact_mismatch`（见 `F6-docs-strict-after-restore-pre-fix.log`）。本任务把该治理文档的事实表与叙述同步到 v119/117，最终 0 个 database fact 错误。
+- `docs/component-library/13-V3.1纠偏与验收报告.md` 最终不在工作树，README 也没有它的链接；`F6` 时该外部未跟踪文件曾造成 52 个坏链（`evidence-v31/` 等），随后被外部清理移走，最终 strict 为 0 坏链。不能把这次外部移除解释成“13 报告已通过”；13 的内容未验证，若组件库负责人要求保留该报告，应由其在正确路径创建并补齐 `evidence-v31/` 后再验收。
+- `docs/component-library/README.md` 当前 20 个本地链接均由 strict 解析，无 broken_link；旧版 `12:24` 指向 `13-V3.1...` 的坏链已不再是当前工作树状态。README 链接通过不等于 13 报告本身通过。
+- 中间快照 `F5-docs-strict-actual-worktree.log`（恢复前，84 errors）、`F6`（恢复后、修正前，56 errors）和 `F7-docs-strict-fatal-transient.log`（外部并发改名造成的 ENOENT，exit 2）均保留，不用它们冒充最终结果；最终以 F15 为准（F12 是路径修订前的同计数预跑，仅作历史）。
+
+### 11.5 全仓空白检查
+
+- `git diff --check` 在 2026-12-01 12:12:37–12:12:55 曾 exit 0（`F4-git-diff-check-global.log`）；但该结果早于外部 collection 文档的最新修改，不能作为最终全仓结论。
+- 最终全仓 `git diff --check`：2026-12-01 12:38:18–12:38:19，exit 2；唯一错误为 `docs/collection/ACCEPTANCE_MATRIX.md:175` 的 `new blank line at EOF`（见 `F14-git-diff-check-global-final.log`）。该文件是 collection Agent 的受跟踪修改，最近提交 `851fa01`，本任务未修改；其他行均是 LF/CRLF 转换 warning。
+- 任务范围 `git diff --check` 复跑：2026-12-01 12:39:02 后，exit 0，0 个空白错误；覆盖 `scripts/docs-check.mjs`、`scripts/docs-check.test.mjs`、`docs/architecture/DATABASE_ARCHITECTURE.md`、`docs/engineering/DOCUMENTATION_GOVERNANCE.md`、`docs/ai-capability-center/README.md`、本报告与 09 台账。日志：`F16-git-diff-check-scoped-final2.log`。
+- 对未跟踪 Markdown 单独做只读扫描（`F20-untracked-md-whitespace-final.log`）：根 `SKILL.md` 与 `docs/acceptance/collection-notes-remediation-2026-11-30/report.md`、`...2026-12-01/plan.md`、`...2026-12-01/report.md` 共 4 个文件，行尾空白 0、EOF 空行 0；均为外部/既有未跟踪文件，本任务未创建、修改或删除。`docs/` 下没有本任务新增的未跟踪 Markdown；外部恢复期间的 74 个未跟踪 Markdown（含 13 的 4 个行尾空格、2 个 EOF 空行）已随外部清理移走，未由本任务修改或删除。
+
+### 11.6 09 能力台账同步
+
+- `09-功能实现矩阵（四态台账）.md` 的核对基准更新为 `main@17f3fd5`；K-01 证据路径从仅 `cargo check` 改为 `[116 日志]`，M-01、R-03、X-01 的“后端库级 116/116”补上同一份 116 日志链接。
+- 116/116 仍是**隔离副本的进程内库测试**，不等于原生 Tauri、真实 MCP 子进程、真实文件系统或集成链路通过；没有把仅有编译证据的后端功能写成“已验证”。
+- 能力中心整体仍保持第四轮/第五轮的 `CONDITIONAL / INCOMPLETE`，不因本次文档治理检查或 116/116 改成 PASS、已集成或已发布。
+
+### 11.7 最终判定
+
+- 本任务文档治理第三轮：**CONDITIONAL PASS**。专项测试 40/40、strict exit 0、任务范围空白检查 exit 0；但全仓脚本测试未完成 179/179（三次运行均在 `taskdock-integration` 的嵌套 Git 子进程中挂起，仅有 150/179、119/179 的中间记录，0 个 `not ok`，无最终退出码），全仓 `git diff --check` 仍因 collection Agent 的 `docs/collection/ACCEPTANCE_MATRIX.md:175` EOF 空行 exit 2。四项硬门禁未全部 exit 0，不能宣布全仓 PASS。
+- 剩余外部责任：`taskdock-integration` 测试临时仓库/本机 Git 子进程（测试环境阻塞）；collection 文档 `docs/collection/ACCEPTANCE_MATRIX.md`（collection Agent 修改，最近提交 `851fa01`，本任务不修改）。
+- 能力中心整体：**CONDITIONAL / INCOMPLETE**，保留第四轮独立验收结论；组件库 13 报告内容未验证，不能作为能力中心或文档治理的通过证据。
+- 未提交 Git；未执行 `reset`、`clean`、`restore`、`stash`；未改其他 Agent 业务代码/文档；未删其他 Agent 未跟踪文件。
+
+## 12. 文档治理第三轮最终收敛（2026-12-01 追加，当前结论）
+
+> 本节是文档治理第三轮的最终收敛记录；第 11 节保留 `main@17f3fd5` 时点原文，两者不混写。
+
+### 12.1 基线与并发工作区
+
+- 开工参考基线 `d551288`（任务书参考值）；收敛期间实际 HEAD 已被并行 Agent 推进：`fe1fbba` → `44c6cc4`。本节写入前实际读取 HEAD：`44c6cc4bfa08601bc772f75e4a938a9195fe9799`（短哈希 `44c6cc4`），分支 `main`。
+- 开工时工作区约 170 个修改、145 个未跟踪；收敛期间其他 Agent 继续写入（20:15 复核为 178 个修改、138 个未跟踪），暂存区为空，未发现未合并冲突。并发提交仍可能继续前进，HEAD 事实以本节记录的实际读取值为准。
+- 本任务未执行 `git reset`、`git clean`、`git restore`、`git stash`；未提交 Git；未删除或覆盖其他 Agent 的修改与未跟踪文件。
+
+### 12.2 `task verify` 测试挂起：根因与修复
+
+**根因链**
+
+1. `scripts/taskdock-integration.mjs` 的 `task verify` 默认 `--timeout 0`，此时 `runToLog` 的 `spawnSync` 没有超时，命令不返回就无限等待。
+2. `scripts/taskdock-integration.test.mjs` 中 14 处 `task verify` 调用均未显式传 `--timeout`；`run`、`runJson`、`runAsync` 三个测试辅助函数也没有超时。历史运行 `F2`（150/179）与 `F2c`（119/179）都停在集成测试的嵌套 Git 子进程，未产生最终退出码。
+3. Windows 上 `spawnSync` 的 `timeout` 只终止直接子进程 `cmd.exe`，它拉起的 `node`/`git` 孙进程仍会存活并可能继续持有仓库锁；即使将来给 verify 设超时，也不足以保证不留 Git 子进程。
+4. 挂起是间歇性的：修复前单独运行 `node --test scripts/taskdock-integration.test.mjs` 一次为 51/51 通过（312.3s），说明不是固定断言失败，而是子进程等待条件偶发成立。
+
+**修复（测试专用超时，不改变生产默认行为）**
+
+- 生产侧：新增 `runToLogWithTreeKill`（异步 `spawn` + 超时后 `taskkill /T /F`，POSIX 用进程组 `SIGKILL`），仅 `task verify` 在显式传入 `--timeout` 时使用；默认仍为 0（不设限）。超时会写入 `timedOut: true`、真实退出码，并在日志追加 `[timeout] 执行超时（Ns），已终止进程树 pid=…`。CLI 入口改为 Promise 包装后设置 `process.exitCode`，同步命令行为不变。
+- 测试侧：`task verify` 的 14 处调用全部补 `--timeout 120`；`run`/`runJson` 增加 300s 的 `spawnSync` 超时并在输出中标注 `[spawn …]`；`runAsync` 增加 300s 超时，超时用 `taskkill /T /F` 终止整棵进程树。
+- Worktree 身份与清理：`task verify` 的工作区仍由 `tmp/integration/worktrees/verify.json` 身份记录保护，超时后不自动删除或重建工作区，也不触碰其他 Agent 的 Worktree；下一次执行仍按“身份校验 → 清洁检查 → 切换提交”的顺序拒绝异常现场。
+- 未跳过任何 `task verify` 用例，未降低真实集成流程的检查强度；`docs/INTEGRATION_BUILD.md` 已同步 `--timeout` 的进程树终止与 `timedOut` 语义。
+
+**超时路径实测（一次性临时仓库）**
+
+- 命令：`node scripts/taskdock-integration.mjs task verify --id alpha --commit <c> --cmd "node slow.js" --timeout 3`（`slow.js` 为不退出进程）。
+- 结果：总耗时 4.0s 返回；exit 2；台账 `timedOut=true`、`exitCode=1`、`durationMs=3467`；日志含 `[timeout]` 标记；1s 后复查无残留 `slow.js` 的 node 进程（`orphanSlow=0`）。
+- 修复后单文件：`node --test scripts/taskdock-integration.test.mjs`，51/51 通过、0 失败、274.4s。
+
+### 12.3 四项硬门禁真实结果
+
+| 检查 | 命令 | 执行时间（UTC+8） | 退出码 | 结果 | 证据 |
+|---|---|---|---|---|---|
+| 文档治理专项测试 | `node --test scripts/docs-check.test.mjs` | 2026-12-01 20:15 | **0** | **40/40，0 失败，6.84s** | `logs/F28-docs-check-tests-final.log` |
+| 全仓脚本测试 | `npm run test:scripts` | 2026-12-01 20:09–20:14 | **0** | **179/179，0 失败，325.5s** | `logs/F24-test-scripts-final.log` |
+| Strict 文档检查 | `node scripts/docs-check.mjs --strict` | 2026-12-01 20:17 | **1** | **FAIL：17 个错误，全部位于外部未跟踪文档 `docs/component-library/13-V3.1纠偏与验收报告.md`**（`evidence-v31/` 目录无入口文件及 16 个缺失目标） | `logs/F30-docs-strict-final-attempt.log` |
+| 全仓空白检查 | `git diff --check` | 2026-12-01 20:18 | **2** | **FAIL：4 个外部文件、5 处**——`docs/collection/ACCEPTANCE_MATRIX.md:230`、`docs/collection/CAPTURE_INTERACTIONS.md:173`（EOF 空行）、`docs/novel-workspace/ui-governance/01-目标架构与布局契约.md:3`、`docs/novel-workspace/ui-governance/README.md:3,5`（行尾空白）；输出其余为 LF→CRLF 转换 warning | `logs/F31-git-diff-check-global-final-attempt.log` |
+
+- 两项通过、两项被外部 Agent 文档阻塞，未达到“四项全部 exit 0”，因此不能宣布全仓 PASS。
+- Strict 统计：Markdown 542，本地链接 1620（锚点未校验 **116**），坏链 17（均为上述外部报告），历史坏链 34，npm 命令 844（verified 844），pending 0，Warnings 63；Core entries 10/10、Metadata 4/4、ADR 25/26 + 1 个 0001 例外、Database facts HEAD v119（117 条，缺口 87/110）、worktree v120（118 条）、mobile v12、backup 210。最终尝试耗时约 1–2s。
+- 外部责任：`docs/collection/*` 由 Collection Agent 负责（最近写入 20:02）；`13-V3.1纠偏与验收报告.md` 与 `evidence-v31/` 由组件库负责人负责；`01-目标架构与布局契约.md` 由小说工作区负责人负责（最近写入 20:08）。本任务未修改、删除或改写这些文件。
+
+### 12.4 验收基线漂移与数据库事实重读
+
+- 历史复验基线 `main@17f3fd5` 的 116/116 保留为**隔离副本的进程内库测试**，不是当前 HEAD `main@44c6cc4` 的原生验证；本轮未重跑 116/116、迁移回放或备份/恢复测试。
+- 当前 HEAD 重新读取：桌面 `MIGRATIONS` 117 条、最新 **v119**；v118/v119 注册位置为 HEAD `src-tauri/src/db/mod.rs` 的 `crate::capability::schema::MIGRATION_118/119`。
+- 当前工作区（并行 DB 拆分）：`src-tauri/src/db/migrations.rs` 118 条、最新 **v120**（`crate::navigation::MIGRATION_120`，`navigation_targets.browser_target_id`，纯追加列）；v118/v119 在第 2395/2398 行，v120 在第 2401 行。
+- `BACKUP_TABLES` 210 条（HEAD 与工作区一致）；移动端 `apps/mobile/src/db/schema.ts` 的 `MIGRATIONS` 为 v1–v12 共 12 条。`44c6cc4` 之前的并行提交未触及数据库迁移。
+- `docs/architecture/DATABASE_ARCHITECTURE.md` 已同步为“实际 HEAD `44c6cc4` + 历史复验 `17f3fd5`”双基线表述；09 台账同步更新。
+
+### 12.5 证据收敛规则
+
+- 历史失败与中间日志保留原文：`F1`、`F2`、`F2c`、`F14`、`F19`、`F23` 等，不用它们冒充新结果。
+- 本轮新增实际执行日志：`F24`（179/179）、`F28`（40/40）；`F25`/`F30`（strict 两次实际尝试，均失败）、`F26`/`F31`（全仓空白两次实际尝试，均失败）；`F27`（未跟踪 Markdown 只读空白扫描，15 个文件，问题 1 个、行尾空白 4 处，均为外部组件库 13 报告）、`F29`（任务范围空白检查 exit 0）。
+- 未把 150/179、119/179 等中间记录写成最终结果；未把旧 `F15/F21` 写成当前 HEAD 的 strict 结果。
+
+### 12.6 剩余 Warning 与未验证项
+
+- 锚点未校验 **116** 个（上一轮记录为 112，新增来自并行新增文档）；历史坏链 34 个不阻断严格门禁；Warnings 63 项主要是历史归档文档失效链接与注释中的 npm 命令未执行验证。
+- 外部阻塞随并行写入变化：Collection 两份文档 EOF 空行；组件库 13 报告 17 个坏链（`evidence-v31/` 目录缺入口文件、多个缺失目标）；小说工作区 `ui-governance/01-目标架构与布局契约.md:3` 与 `ui-governance/README.md:3,5` 行尾空白（最终检查时点）。
+- 能力中心整体仍为 **CONDITIONAL / INCOMPLETE**；116/116、40/40、179/179 均不等于原生 Tauri、真实 MCP 子进程、真实文件系统或集成链路通过。
+
+### 12.7 最终判定
+
+- 本任务（文档治理第三轮最终收敛）：**CONDITIONAL PASS**。`task verify` 挂起根因已修复并取证；专项 40/40 与全仓脚本 179/179 均 exit 0；Strict 与全仓空白检查未通过，阻塞全部来自其他 Agent 的未跟踪/未提交文档，本任务无权限也不应在未协调的情况下修改。
+- 若外部责任方修复上述 4 个文档并重跑 `node scripts/docs-check.mjs --strict` 与 `git diff --check` 均为 0，可将本任务升级为 PASS；在此之前保留 CONDITIONAL PASS，不用任务范围通过替代全仓结论。
+- 未提交 Git；未执行 `reset`、`clean`、`restore`、`stash`；未覆盖其他 Agent 修改。文档治理第三轮就此冻结，不再进行无必要的架构重构。

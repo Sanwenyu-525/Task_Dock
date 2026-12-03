@@ -208,6 +208,15 @@ describe("DevHandoffSection · 初始预填", () => {
     });
   });
 
+  it("D1 显式 devProjectId 可在 projectId 为空时预填项目背景，不回退全局项目", async () => {
+    render(<DevHandoffSection taskId="t1" projectId={null} devProjectId="p1" />);
+    const bg = (await screen.findByLabelText("项目背景")) as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(bg.value).toContain("项目：Task Dock");
+      expect(bg.value).toContain("路径：D:\\code\\task-dock");
+    });
+  });
+
   it("关联功能的验收标准预填到「验收标准」节", async () => {
     listTaskLinks.mockResolvedValue([
       {

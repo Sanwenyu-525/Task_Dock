@@ -18,8 +18,24 @@ pub struct HtmlExtract {
 
 /// 块级标签：出现时补一个换行，避免整段粘成一行。
 const BLOCK_TAGS: [&str; 18] = [
-    "p", "div", "br", "li", "tr", "td", "th", "ul", "ol", "table", "section", "article", "header",
-    "footer", "blockquote", "pre", "h1", "hr",
+    "p",
+    "div",
+    "br",
+    "li",
+    "tr",
+    "td",
+    "th",
+    "ul",
+    "ol",
+    "table",
+    "section",
+    "article",
+    "header",
+    "footer",
+    "blockquote",
+    "pre",
+    "h1",
+    "hr",
 ];
 
 fn is_block_tag(tag: &str) -> bool {
@@ -162,10 +178,7 @@ fn decode_entities(raw: &str) -> String {
         let tail = &rest[pos..];
         // 实体名最长 10 个字符；找不到 `;` 或名字不认识就原样保留 `&`
         // （绝不二次解码，避免 `&amp;lt;` 变成 `<`）。
-        let entity_end = tail[1..]
-            .find(';')
-            .map(|p| p + 1)
-            .filter(|p| *p <= 10);
+        let entity_end = tail[1..].find(';').map(|p| p + 1).filter(|p| *p <= 10);
         match entity_end.and_then(|end| decode_one(&tail[1..end]).map(|rep| (rep, end))) {
             Some((rep, end)) => {
                 out.push_str(rep);
@@ -248,8 +261,20 @@ pub fn is_image_ext(ext: &str) -> bool {
     let e = ext.trim_start_matches('.').to_ascii_lowercase();
     matches!(
         e.as_str(),
-        "png" | "jpg" | "jpeg" | "jpe" | "jfif" | "gif" | "webp" | "bmp" | "avif" | "ico"
-            | "tif" | "tiff" | "heic" | "heif"
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "jpe"
+            | "jfif"
+            | "gif"
+            | "webp"
+            | "bmp"
+            | "avif"
+            | "ico"
+            | "tif"
+            | "tiff"
+            | "heic"
+            | "heif"
     )
 }
 
@@ -387,17 +412,14 @@ fn last_path_segment(raw: &str) -> String {
 const DOWNLOAD_EXTS: &[&str] = &[
     // 文档 / 表格 / 演示 / 电子书
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "txt", "md",
-    "csv", "tsv", "epub", "mobi", "azw3",
-    // 压缩包 / 镜像
-    "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "iso",
-    // 音视频
+    "csv", "tsv", "epub", "mobi", "azw3", // 压缩包 / 镜像
+    "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "iso", // 音视频
     "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "mp4", "mkv", "mov", "avi", "webm", "wmv",
     // 数据 / 代码 / 日志
     "json", "xml", "yaml", "yml", "toml", "sql", "py", "js", "mjs", "ts", "tsx", "jsx", "rs",
     "java", "kt", "c", "h", "cpp", "hpp", "go", "rb", "sh", "ps1", "bat", "cmd", "log", "ipynb",
     // 字体
-    "ttf", "otf", "woff", "woff2",
-    // 安装包（只保存，不执行）
+    "ttf", "otf", "woff", "woff2", // 安装包（只保存，不执行）
     "exe", "msi", "msix", "dmg", "pkg", "deb", "rpm", "apk",
 ];
 
@@ -446,9 +468,18 @@ mod tests {
             Some("https://a.example/p.png".into())
         );
         // blob / data / file 都不是可读来源
-        assert_eq!(extract_html(r#"<img src="blob:https://a.example/123">"#).image_url, None);
-        assert_eq!(extract_html(r#"<img src="data:image/png;base64,AAA">"#).image_url, None);
-        assert_eq!(extract_html(r#"<img src="file:///C:/a.png">"#).image_url, None);
+        assert_eq!(
+            extract_html(r#"<img src="blob:https://a.example/123">"#).image_url,
+            None
+        );
+        assert_eq!(
+            extract_html(r#"<img src="data:image/png;base64,AAA">"#).image_url,
+            None
+        );
+        assert_eq!(
+            extract_html(r#"<img src="file:///C:/a.png">"#).image_url,
+            None
+        );
         // 单引号与无引号
         assert_eq!(
             extract_html("<img src='https://b.example/q.jpg'>").image_url,
@@ -505,7 +536,10 @@ mod tests {
             looks_like_image_url(url),
             "rscd 里的 filename 是来源声明的可验证语义"
         );
-        assert_eq!(filename_hint(url).as_deref(), Some("DALL·E 2026-01-01 01.02.30.webp"));
+        assert_eq!(
+            filename_hint(url).as_deref(),
+            Some("DALL·E 2026-01-01 01.02.30.webp")
+        );
 
         // S3 的 response-content-disposition 同理。
         let s3 = "https://bucket.example/file-xyz?response-content-disposition=\
@@ -530,8 +564,7 @@ attachment%3B%20filename%3Dreport.pdf&X-Amz-Signature=1";
             Some("资料.pdf")
         );
         assert_eq!(
-            filename_from_disposition("attachment; filename=\"..\\\\..\\\\evil.zip\"")
-                .as_deref(),
+            filename_from_disposition("attachment; filename=\"..\\\\..\\\\evil.zip\"").as_deref(),
             Some("evil.zip")
         );
         assert_eq!(

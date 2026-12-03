@@ -46,6 +46,84 @@ export interface FsPlace {
   path: string;
   /** fixed | removable | network | optical | ram | unknown */
   driveKind: string;
+  /** folder = 系统目录；volume = 磁盘卷。旧后端可能不返回。 */
+  entryKind?: "folder" | "volume";
+  /** 卷稳定身份（Volume GUID / 合成 ID）。 */
+  volumeId?: string;
+  /** ready | not_ready | offline | access_denied | unknown */
+  volumeStatus?: FsVolumeStatus;
+  totalBytes?: number | null;
+  availableBytes?: number | null;
+  /** 卷标 / 文件系统 / 缓存态；目录项若归属某卷也可能携带。 */
+  volumeLabel?: string | null;
+  volumeFileSystem?: string | null;
+  volumeStale?: boolean;
+  /** 卷不可用时仍展示但禁止点击；旧后端缺省视为可用。 */
+  available?: boolean;
+  errorCode?: string | null;
+}
+
+export type FsKnownFolderKind =
+  | "desktop"
+  | "documents"
+  | "downloads"
+  | "pictures"
+  | "music"
+  | "videos"
+  | "links"
+  | "saved_games";
+
+export interface FsKnownFolder {
+  id: string;
+  kind: FsKnownFolderKind;
+  displayName: string;
+  /** API 失败或不可解析时为 null；不回落到猜测路径。 */
+  path: string | null;
+  exists: boolean;
+  available: boolean;
+  source: "windows_known_folder";
+  errorCode?: string | null;
+}
+
+export type FsDriveType =
+  | "fixed"
+  | "removable"
+  | "remote"
+  | "optical"
+  | "ramdisk"
+  | "unknown";
+
+export type FsVolumeStatus =
+  | "ready"
+  | "not_ready"
+  | "offline"
+  | "access_denied"
+  | "unknown";
+
+export interface FsVolumeCapabilities {
+  canRead: boolean | null;
+  canWrite: boolean | null;
+  canEject: boolean | null;
+  isRemovable: boolean;
+  isRemote: boolean;
+}
+
+export interface FsVolumeSnapshot {
+  /** Volume GUID 或网络盘稳定合成 ID；不以盘符作为唯一身份。 */
+  id: string;
+  label: string | null;
+  fileSystem: string | null;
+  driveType: FsDriveType;
+  status: FsVolumeStatus;
+  driveLetters: string[];
+  mountPaths: string[];
+  /** 不可读时为 null，禁止用 0 伪装空盘。 */
+  totalBytes: number | null;
+  availableBytes: number | null;
+  capabilities: FsVolumeCapabilities;
+  capturedAt: number;
+  stale: boolean;
+  errorCode?: string | null;
 }
 
 export interface FsEntryReport {

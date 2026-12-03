@@ -25,9 +25,7 @@ pub fn validate_text(value: &str, field: &str, max: usize, required: bool) -> Ap
         return Err(AppError::Validation(format!("{field}不能为空")));
     }
     if trimmed.chars().count() > max {
-        return Err(AppError::Validation(format!(
-            "{field}超过 {max} 字符上限"
-        )));
+        return Err(AppError::Validation(format!("{field}超过 {max} 字符上限")));
     }
     Ok(trimmed.to_string())
 }
@@ -50,9 +48,7 @@ pub fn validate_string_list(
     max_len: usize,
 ) -> AppResult<Vec<String>> {
     if items.len() > max_items {
-        return Err(AppError::Validation(format!(
-            "{field} 最多 {max_items} 条"
-        )));
+        return Err(AppError::Validation(format!("{field} 最多 {max_items} 条")));
     }
     let mut out = Vec::with_capacity(items.len());
     for item in items {

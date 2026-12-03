@@ -5,7 +5,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Users } from "lucide-react";
-import { ConfirmDialog, EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
+import {
+  ConfirmDialog,
+  EmptyState,
+  PageHeader,
+  SearchField,
+  Select,
+  WorkspaceState,
+  type SelectOption,
+} from "../../../components/ui";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
@@ -122,7 +130,13 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         offset: 0,
       });
       if (!mountedRef.current || token !== characterListSeqRef.current) return;
-      const rows = result.characters ?? [];
+      // 兑现 null/undefined 或缺 characters 字段：按列表失败处理，落局部错误与重试，
+      // 不用空数组冒充成功空态，也不解引用空值。
+      if (!result || !Array.isArray(result.characters)) {
+        setLoadError("人物列表返回为空");
+        return;
+      }
+      const rows = result.characters;
       setCharacters(rows);
       setTotal(typeof result.total === "number" ? result.total : null);
       setTruncated(Boolean(result.truncated));
@@ -149,7 +163,11 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         offset,
       });
       if (!mountedRef.current || token !== moreSeqRef.current) return;
-      const rows = result.characters ?? [];
+      if (!result || !Array.isArray(result.characters)) {
+        setMoreError("人物分页返回为空");
+        return;
+      }
+      const rows = result.characters;
       setCharacters((prev) => {
         const seen = new Set(prev.map((item) => item.id));
         const appended = rows.filter((item) => !seen.has(item.id));
@@ -226,13 +244,15 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
             : "empty";
 
   // 人数口径：优先后端全量 total；total 缺失时明确标注「已加载」，不静默当全量。
-  // 首屏失败且尚无已加载数据时不展示「0 人」，避免把失败误读为空集合。
+  // 首载中尚无数据、首屏失败且尚无已加载数据时不展示「0 人」，避免把加载中 / 失败误读为空集合。
   const countLabel =
     total !== null
       ? `${total} 人`
       : loadError !== null && characters.length === 0
         ? "读取失败"
-        : `已加载 ${characters.length} 人`;
+        : loading && characters.length === 0
+          ? "读取中…"
+          : `已加载 ${characters.length} 人`;
 
   const saveCharacter = editor.save;
   const requestDeleteCharacter = editor.requestDelete;
@@ -249,7 +269,13 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
       .join(" · ");
 
   return (
-    <div className="novel-split-root characters-profile">
+    <section className="novel-split-root characters-profile" aria-label="人物档案">
+      <PageHeader
+        title="人物档案"
+        subtitle="记录角色姓名、阵营、性格与动机，维护人物关系与出场章节。"
+        testId="characters-header"
+      />
+      {archived && <ArchivedBanner />}
       <WorkspaceSplit
         id="novel-characters"
         sidebarLabel="人物列表"
@@ -263,13 +289,11 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
               <span className="novel-count cp-sidebar-count">{countLabel}</span>
             </div>
             <div className="novel-toolbar">
-              <input
-                type="search"
-                className="novel-input novel-search"
-                placeholder="搜索人物（名称、别名、标签…）"
-                aria-label="搜索人物"
+              <SearchField
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={setSearch}
+                ariaLabel="搜索人物"
+                placeholder="搜索人物（名称、别名、标签…）"
               />
               {listState !== "empty" && (
                 <button
@@ -329,6 +353,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
               <button
                 type="button"
                 className={`novel-list-row${character.id === selectedId ? " is-active" : ""}`}
+                aria-pressed={character.id === selectedId}
                 onClick={() => selectCharacter(character)}
               >
                 <span className="novel-row-avatar" aria-hidden="true">
@@ -398,8 +423,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         }
       >
         <div className="novel-detail" ref={detailRef}>
-        {archived && <ArchivedBanner />}
-
         {!editorOpen && saveError && <p className="novel-inline-error" role="alert">{saveError}</p>}
         {/*
           右侧只负责「当前人物详情」状态。集合为空 / 搜索无结果 / 列表失败
@@ -698,7 +721,12 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 />
               )}
               {!relationLoading && !relationError && relations.length === 0 && (
-                <p className="novel-empty-hint">还没有关系记录。可把当前人物与其他人物关联，关系会双向可查。</p>
+                <WorkspaceState
+                  kind="no-data"
+                  density="inline"
+                  title="还没有关系记录"
+                  hint="可把当前人物与其他人物关联，关系会双向可查。"
+                />
               )}
               {relations.length > 0 && (
                 <ul className="novel-ref-list">
@@ -792,6 +820,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         onCancel={editor.cancelDelete}
         onConfirm={() => void removeCharacter()}
       />
-    </div>
+    </section>
   );
 }

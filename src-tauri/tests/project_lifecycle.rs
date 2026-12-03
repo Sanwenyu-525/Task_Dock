@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use task_dock_lib::commands::planning::{
     archive_project_impl, create_project_impl, create_project_tx, delete_project_impl,
-    list_projects_impl, update_plan_impl, update_plan_tx, update_project_root_impl,
-    PlanPatch, ProjectInput,
+    list_projects_impl, update_plan_impl, update_plan_tx, update_project_root_impl, PlanPatch,
+    ProjectInput,
 };
 use task_dock_lib::commands::project_workspace::{
     workspace_project_delete_impl, workspace_project_list_impl, workspace_project_save_impl,
@@ -21,9 +21,9 @@ use task_dock_lib::db::Db;
 use task_dock_lib::error::AppError;
 use task_dock_lib::project_hub::service::{
     activate_plan, archive_plan, create_project, create_project_plan, delete_plan, delete_project,
-    get_project, get_snapshot, list_projects, validate_project_integrity, CreateCapabilityInput, CreateFeatureInput,
-    CreateGoalInput, CreatePhaseInput, CreatePlanInput, CreateProjectInput, CreateProjectRootInput,
-    CreateTaskInput, ProjectRootPatch as RootPatch, ProjectSummary,
+    get_project, get_snapshot, list_projects, validate_project_integrity, CreateCapabilityInput,
+    CreateFeatureInput, CreateGoalInput, CreatePhaseInput, CreatePlanInput, CreateProjectInput,
+    CreateProjectRootInput, CreateTaskInput, ProjectRootPatch as RootPatch, ProjectSummary,
 };
 
 fn memdb() -> Db {
@@ -176,10 +176,17 @@ fn project_hub_create_project_has_root_and_active_plan() {
     let db = memdb();
     let snapshot = create_project(&db, rich_input("root-1")).unwrap();
     let report = validate_project_integrity(&db, &snapshot.project.id).unwrap();
-    assert!(report.ok, "新建项目必须通过完整性校验: {:?}", report.blocking);
+    assert!(
+        report.ok,
+        "新建项目必须通过完整性校验: {:?}",
+        report.blocking
+    );
     assert_eq!(report.plan_count, 1);
     assert_eq!(report.active_plan_count, 1);
-    assert!(snapshot.plan_id.is_some(), "新建项目必须返回 active 计划 ID");
+    assert!(
+        snapshot.plan_id.is_some(),
+        "新建项目必须返回 active 计划 ID"
+    );
 }
 
 #[test]
@@ -224,9 +231,13 @@ fn project_update_only_changes_requested_fields() {
         },
     )
     .unwrap();
-    assert!(cleared.target_date.is_none(), "target_date 三态清空必须生效");
+    assert!(
+        cleared.target_date.is_none(),
+        "target_date 三态清空必须生效"
+    );
 
-    let archived = task_dock_lib::project_hub::service::archive_project(&db, &summary.id, true).unwrap();
+    let archived =
+        task_dock_lib::project_hub::service::archive_project(&db, &summary.id, true).unwrap();
     assert_eq!(archived.status, "archived");
     assert_eq!(
         count(
@@ -280,10 +291,18 @@ fn planning_update_splits_project_fields_and_plan_status() {
     assert_eq!(root_outcome.plan.name, "改名");
     assert_eq!(root_outcome.plan.description, "新描述");
     assert_eq!(root_outcome.plan.target_date.as_deref(), Some("2026-12-01"));
-    assert_eq!(root_outcome.plan.revision, plan.revision, "根写不得推进计划 revision");
+    assert_eq!(
+        root_outcome.plan.revision, plan.revision,
+        "根写不得推进计划 revision"
+    );
 
     // 执行状态 → 计划（不碰项目根）
-    let updated = update_plan_impl(&db, plan.id.clone(), plan_patch(Some("in_progress"), plan.revision)).unwrap();
+    let updated = update_plan_impl(
+        &db,
+        plan.id.clone(),
+        plan_patch(Some("in_progress"), plan.revision),
+    )
+    .unwrap();
     assert_eq!(updated.name, "改名");
     assert_eq!(updated.description, "新描述");
     assert_eq!(updated.status, "in_progress");
@@ -525,10 +544,7 @@ fn integrity_detects_archived_active_plan() {
     let report = validate_project_integrity(&db, &project_id).unwrap();
     assert!(!report.ok, "完整性校验必须发现 archived active 计划");
     assert!(
-        report
-            .blocking
-            .iter()
-            .any(|item| item.contains("archived")),
+        report.blocking.iter().any(|item| item.contains("archived")),
         "阻塞原因必须指出 archived 状态: {:?}",
         report.blocking
     );
@@ -579,7 +595,10 @@ fn delete_active_plan_promotes_only_unarchived_successor() {
     assert_eq!(
         count(
             &db,
-            &format!("SELECT COUNT(*) FROM planning_projects WHERE id = '{}'", plan.id)
+            &format!(
+                "SELECT COUNT(*) FROM planning_projects WHERE id = '{}'",
+                plan.id
+            )
         ),
         1,
         "被拒绝的删除不得落库"
@@ -591,7 +610,10 @@ fn planning_delete_project_never_deletes_project_root() {
     let db = memdb();
     let plan = create_project_impl(&db, proj_input("保留项目根")).unwrap();
     let err = delete_project_impl(&db, plan.id.clone()).unwrap_err();
-    assert!(err.to_string().contains("最后一个计划"), "必须拒绝删除最后一个计划: {err}");
+    assert!(
+        err.to_string().contains("最后一个计划"),
+        "必须拒绝删除最后一个计划: {err}"
+    );
     assert_eq!(count(&db, "SELECT COUNT(*) FROM workspace_projects"), 1);
     assert_eq!(count(&db, "SELECT COUNT(*) FROM planning_projects"), 1);
 }
@@ -621,7 +643,13 @@ fn mcp_write_path_keeps_working() {
 
     // 计划执行状态：走事务内内核，只推进计划 revision。
     let updated = db
-        .with_transaction(|conn| update_plan_tx(conn, &plan.id, plan_patch(Some("in_progress"), plan.revision)))
+        .with_transaction(|conn| {
+            update_plan_tx(
+                conn,
+                &plan.id,
+                plan_patch(Some("in_progress"), plan.revision),
+            )
+        })
         .unwrap();
     assert_eq!(updated.name, "MCP 改名");
     assert_eq!(updated.status, "in_progress");
@@ -802,7 +830,11 @@ fn delete_project_keeps_tasks_and_shared_resources() {
 
     assert_eq!(count(&db, "SELECT COUNT(*) FROM workspace_projects"), 0);
     assert_eq!(count(&db, "SELECT COUNT(*) FROM planning_projects"), 0);
-    assert_eq!(count(&db, "SELECT COUNT(*) FROM tasks"), 1, "全局任务不得删除");
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM tasks"),
+        1,
+        "全局任务不得删除"
+    );
     assert_eq!(count(&db, "SELECT COUNT(*) FROM task_plan_links"), 0);
     assert_eq!(count(&db, "SELECT COUNT(*) FROM workspace_task_links"), 0);
     assert_eq!(
@@ -814,24 +846,31 @@ fn delete_project_keeps_tasks_and_shared_resources() {
     assert_eq!(count(&db, "SELECT COUNT(*) FROM capability_skills"), 1);
     let kb_project: Option<String> = db
         .with_conn(|c| {
-            c.query_row("SELECT project_id FROM knowledge_bases WHERE id = 'kb-1'", [], |r| {
-                r.get(0)
-            })
+            c.query_row(
+                "SELECT project_id FROM knowledge_bases WHERE id = 'kb-1'",
+                [],
+                |r| r.get(0),
+            )
             .map_err(AppError::from)
         })
         .unwrap();
     assert!(kb_project.is_none(), "共享资源只解除关联");
     let skill_project: Option<String> = db
         .with_conn(|c| {
-            c.query_row("SELECT project_id FROM capability_skills WHERE id = 'sk-1'", [], |r| {
-                r.get(0)
-            })
+            c.query_row(
+                "SELECT project_id FROM capability_skills WHERE id = 'sk-1'",
+                [],
+                |r| r.get(0),
+            )
             .map_err(AppError::from)
         })
         .unwrap();
     assert!(skill_project.is_none());
     assert_eq!(
-        count(&db, "SELECT COUNT(*) FROM application_settings WHERE key = 'workspace_active_project'"),
+        count(
+            &db,
+            "SELECT COUNT(*) FROM application_settings WHERE key = 'workspace_active_project'"
+        ),
         0,
         "删除项目必须清除活跃项目键"
     );
@@ -854,7 +893,11 @@ fn workspace_project_save_creates_plan_and_keeps_environment_fields() {
     assert_eq!(saved.root_path, root);
     assert_eq!(saved.note, "备注");
     let report = validate_project_integrity(&db, &saved.id).unwrap();
-    assert!(report.ok, "工作空间新建必须同时有合法计划: {:?}", report.blocking);
+    assert!(
+        report.ok,
+        "工作空间新建必须同时有合法计划: {:?}",
+        report.blocking
+    );
     assert_eq!(report.plan_count, 1);
 
     let updated = workspace_project_save_impl(
@@ -1024,7 +1067,10 @@ fn delete_then_update_returns_not_found_and_leaves_no_half_data() {
         },
     )
     .unwrap_err();
-    assert!(err.to_string().contains("不存在"), "删除后更新必须失败: {err}");
+    assert!(
+        err.to_string().contains("不存在"),
+        "删除后更新必须失败: {err}"
+    );
     assert_eq!(count(&db, "SELECT COUNT(*) FROM workspace_projects"), 0);
     assert_eq!(count(&db, "SELECT COUNT(*) FROM planning_projects"), 0);
 
@@ -1193,7 +1239,10 @@ fn deleting_plan_cleans_weak_references_and_keeps_business_entities() {
 
     // 弱引用清理：A 的阶段依赖、阶段归属全部清空；任务/交付物/项目根保留。
     assert_eq!(
-        count(&db, "SELECT COUNT(*) FROM plan_dependencies WHERE project_id = 'x' OR id = 'dep-a'"),
+        count(
+            &db,
+            "SELECT COUNT(*) FROM plan_dependencies WHERE project_id = 'x' OR id = 'dep-a'"
+        ),
         0,
         "计划依赖必须随计划删除"
     );
@@ -1223,7 +1272,10 @@ fn deleting_plan_cleans_weak_references_and_keeps_business_entities() {
         "交付物保留实体但阶段归属清空，不得静默删除"
     );
     assert_eq!(
-        count(&db, "SELECT COUNT(*) FROM project_deliverables WHERE id = 'del-a'"),
+        count(
+            &db,
+            "SELECT COUNT(*) FROM project_deliverables WHERE id = 'del-a'"
+        ),
         1
     );
     assert_eq!(
@@ -1319,7 +1371,10 @@ fn deleting_active_plan_switches_to_successor_and_cleans_task_links() {
         0
     );
     assert_eq!(
-        count(&db, "SELECT COUNT(*) FROM tasks WHERE title = '写世界观大纲'"),
+        count(
+            &db,
+            "SELECT COUNT(*) FROM tasks WHERE title = '写世界观大纲'"
+        ),
         1
     );
     assert_eq!(
@@ -1332,7 +1387,10 @@ fn deleting_active_plan_switches_to_successor_and_cleans_task_links() {
 
     // B 阶段不受影响。
     assert_eq!(
-        count(&db, "SELECT COUNT(*) FROM planning_milestones WHERE id = 'phase-b2'"),
+        count(
+            &db,
+            "SELECT COUNT(*) FROM planning_milestones WHERE id = 'phase-b2'"
+        ),
         1
     );
 }

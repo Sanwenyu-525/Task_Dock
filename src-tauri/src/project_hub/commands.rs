@@ -32,9 +32,7 @@ fn notify_projects_changed(app: &tauri::AppHandle, window: &tauri::WebviewWindow
 }
 
 #[tauri::command]
-pub async fn project_hub_list_projects(
-    db: State<'_, Arc<Db>>,
-) -> AppResult<Vec<ProjectSummary>> {
+pub async fn project_hub_list_projects(db: State<'_, Arc<Db>>) -> AppResult<Vec<ProjectSummary>> {
     let db = db.inner().clone();
     tauri::async_runtime::spawn_blocking(move || service::list_projects(db.as_ref()))
         .await
@@ -117,9 +115,8 @@ pub async fn project_create(
     };
     let policy = match input.agent_access_policy.as_deref().map(str::trim) {
         None | Some("") => super::creation::AgentAccessPolicy::None,
-        Some(raw) => super::creation::AgentAccessPolicy::parse(raw).ok_or_else(|| {
-            AppError::Validation(format!("未知的 agentAccessPolicy：{raw}"))
-        })?,
+        Some(raw) => super::creation::AgentAccessPolicy::parse(raw)
+            .ok_or_else(|| AppError::Validation(format!("未知的 agentAccessPolicy：{raw}")))?,
     };
     let draft = input.initial_plan.unwrap_or_default();
     let request = super::creation::CreateProjectRequest {
@@ -158,7 +155,6 @@ pub async fn project_create(
     notify_projects_changed(&app, &window);
     Ok(created)
 }
-
 
 #[tauri::command]
 pub async fn project_hub_create_project(
@@ -215,11 +211,9 @@ pub async fn project_hub_resource_link(
     input: ResourceLinkInput,
 ) -> AppResult<CapabilityResourceLink> {
     let db = db.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        resources::link(db.as_ref(), &project_id, input)
-    })
-    .await
-    .map_err(|error| background_error("项目资源关联失败", error))?
+    tauri::async_runtime::spawn_blocking(move || resources::link(db.as_ref(), &project_id, input))
+        .await
+        .map_err(|error| background_error("项目资源关联失败", error))?
 }
 
 /// 解除资源关联（只删关联，不删资源本体）。
@@ -367,7 +361,12 @@ mod tests {
 
     #[test]
     fn workspace_path_illegal_chars_rejected() {
-        for raw in [r"C:\work\a?b", r"C:\work\a<b", r"C:\work\a|b", "C:\\work\\a\u{1}b"] {
+        for raw in [
+            r"C:\work\a?b",
+            r"C:\work\a<b",
+            r"C:\work\a|b",
+            "C:\\work\\a\u{1}b",
+        ] {
             let result = workspace_path_check_impl(raw);
             assert_eq!(result.status, "invalid", "{raw}");
             assert_eq!(result.reason.as_deref(), Some("illegal-char"), "{raw}");
@@ -380,7 +379,10 @@ mod tests {
         let target = dir.join("not-created");
         let result = workspace_path_check_impl(target.to_string_lossy().as_ref());
         assert_eq!(result.status, "offline");
-        assert_eq!(result.path.as_deref(), Some(target.to_string_lossy().as_ref()));
+        assert_eq!(
+            result.path.as_deref(),
+            Some(target.to_string_lossy().as_ref())
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

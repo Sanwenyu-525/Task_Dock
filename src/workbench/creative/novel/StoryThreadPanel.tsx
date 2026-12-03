@@ -5,12 +5,21 @@
 //! 不会自动把条目改成已回收——状态只能由作者在表单里显式保存。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Link2, Plus, Search, Trash2 } from "lucide-react";
-import { ConfirmDialog, EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
-import type { CreativeModuleProps } from "../types";
+import { AlertTriangle, Link2, Plus, Trash2 } from "lucide-react";
 import {
-  novelCharacterList,
-} from "./ipc";
+  ConfirmDialog,
+  EmptyState,
+  PageHeader,
+  SearchField,
+  Select,
+  StatusBadge,
+  WorkspaceState,
+  type SelectOption,
+  type StatusTone,
+} from "../../../components/ui";
+import WorkspaceSplit from "../../WorkspaceSplit";
+import type { CreativeModuleProps } from "../types";
+import { novelCharacterList } from "./ipc";
 import type { NovelCharacter } from "./types";
 import type {
   ArcFieldErrors,
@@ -59,6 +68,16 @@ const IMPORTANCE_OPTIONS: SelectOption<string>[] = ["1", "2", "3", "4", "5"].map
   label: `${value} 级`,
 }));
 
+/** 业务状态 → 徽标语义色；颜色只作辅助，文字标签始终可见。 */
+const STATUS_TONES: Record<ThreadStatus, StatusTone> = {
+  planned: "neutral",
+  planted: "info",
+  active: "info",
+  partially_resolved: "warning",
+  resolved: "success",
+  abandoned: "neutral",
+};
+
 /** 失败的辅助组（顺序稳定，供状态提示文案使用）。 */
 function failedThreadRefGroups(errors: ThreadRefErrors): ThreadRefGroup[] {
   return (Object.keys(THREAD_REF_GROUP_LABELS) as ThreadRefGroup[]).filter(
@@ -101,6 +120,19 @@ function threadTargetOptions(
     default:
       return data.events.map((item) => ({ id: item.id, name: item.title }));
   }
+}
+
+/** 关联条目按角色解析展示名；失效目标保留证据名并显式标注。 */
+function linkLabel(link: NovelStoryThreadSnapshot["links"][number]): string {
+  return `${link.targetName || link.targetId.slice(0, 8)}${link.invalid ? "（目标已失效）" : ""}`;
+}
+
+/** 某角色下的关联名拼接；无关联时返回空串，由调用方给占位文案。 */
+function namesForRole(links: NovelStoryThreadSnapshot["links"], role: ThreadLinkRole): string {
+  return links
+    .filter((link) => link.role === role)
+    .map(linkLabel)
+    .join("、");
 }
 
 /** 人物关联候选单页条数：超过即提示继续输入关键词，不一次性铺开全量目录。 */
@@ -437,18 +469,13 @@ function ThreadLinksEditor({
                   <div key={targetType} className="novel-thread-link-type">
                     <strong>{THREAD_TARGET_TYPE_LABELS[targetType]}</strong>
                     {isCharacter && (
-                      <div className="novel-thread-search">
-                        <Search size={13} />
-                        <input
-                          type="search"
-                          className="novel-input"
-                          value={charSearch.keyword}
-                          disabled={archived || saving}
-                          placeholder="搜索姓名 / 别名 / 标签"
-                          aria-label="搜索关联人物"
-                          onChange={(event) => charSearch.setKeyword(event.target.value)}
-                        />
-                      </div>
+                      <SearchField
+                        value={charSearch.keyword}
+                        onChange={charSearch.setKeyword}
+                        ariaLabel="搜索关联人物"
+                        placeholder="搜索姓名 / 别名 / 标签"
+                        disabled={archived || saving}
+                      />
                     )}
                     {isCharacter && charSearch.state.status === "loading" && (
                       <span className="novel-muted">正在搜索…</span>
@@ -594,7 +621,10 @@ function ThreadHistory({ thread, data }: { thread: NovelStoryThread; data: Threa
   );
 }
 
-/** 回收状态摘要：状态、重要度、设置位置与预计/实际回收（文本 + 已关联位置）。 */
+/**
+ * 回收链路摘要：埋设位置 → 预期回收 → 实际回收，按业务时序横向排列；
+ * 状态徽标与重要度、失效关联单独成行。未回收不会显示为已回收。
+ */
 function ThreadPayoff({
   thread,
   data,
@@ -603,156 +633,50 @@ function ThreadPayoff({
   data: ThreadDataState;
 }) {
   const links = data.links.filter((link) => link.threadId === thread.id);
-  const namesFor = (role: ThreadLinkRole) =>
-    links
-      .filter((link) => link.role === role)
-      .map(
-        (link) =>
-          `${link.targetName || link.targetId.slice(0, 8)}${link.invalid ? "（目标已失效）" : ""}`,
-      )
-      .join("、");
-  const setup = namesFor("setup");
-  const expectedTargets = namesFor("expected_payoff");
-  const actualTargets = namesFor("actual_payoff");
+  const setup = namesForRole(links, "setup");
+  const expectedTargets = namesForRole(links, "expected_payoff");
+  const actualTargets = namesForRole(links, "actual_payoff");
   const invalidCount = links.filter((link) => link.invalid).length;
 
   return (
     <section className="novel-thread-payoff" aria-label="回收状态">
-      <dl className="novel-thread-payoff-list">
-        <div className="novel-thread-payoff-row">
-          <dt>回收状态</dt>
-          <dd>
-            <span className="novel-row-status" data-status={thread.status}>
-              {THREAD_STATUS_LABELS[thread.status]}
-            </span>
-            <span className="novel-meta"> · 重要度 {thread.importance} 级</span>
-            {invalidCount > 0 && (
-              <span className="novel-thread-payoff-invalid"> · {invalidCount} 条关联目标已失效</span>
-            )}
-          </dd>
-        </div>
-        <div className="novel-thread-payoff-row">
-          <dt>设置位置</dt>
-          <dd className={setup ? "" : "is-empty"}>{setup || "未关联章节或场景"}</dd>
-        </div>
-        <div className="novel-thread-payoff-row">
-          <dt>预计回收</dt>
-          <dd className={thread.expectedPayoff || expectedTargets ? "" : "is-empty"}>
+      <div className="novel-thread-payoff-head">
+        <StatusBadge tone={STATUS_TONES[thread.status]} size="sm">
+          {THREAD_STATUS_LABELS[thread.status]}
+        </StatusBadge>
+        <span className="novel-meta">重要度 {thread.importance} 级</span>
+        {invalidCount > 0 && (
+          <span className="novel-thread-payoff-invalid" role="status">
+            {invalidCount} 条关联目标已失效
+          </span>
+        )}
+      </div>
+      <ol className="novel-thread-chain" aria-label="埋设与回收链路">
+        <li className="novel-thread-chain-node">
+          <span className="novel-thread-chain-label">埋设位置</span>
+          <div className={setup ? "" : "is-empty"}>{setup || "未关联章节或场景"}</div>
+        </li>
+        <li className="novel-thread-chain-arrow" aria-hidden="true">
+          →
+        </li>
+        <li className="novel-thread-chain-node">
+          <span className="novel-thread-chain-label">预期回收</span>
+          <div className={thread.expectedPayoff || expectedTargets ? "" : "is-empty"}>
             {thread.expectedPayoff || "未填写说明"}
             {expectedTargets ? ` · 关联：${expectedTargets}` : ""}
-          </dd>
-        </div>
-        <div className="novel-thread-payoff-row">
-          <dt>实际回收</dt>
-          <dd className={thread.actualPayoff || actualTargets ? "" : "is-empty"}>
+          </div>
+        </li>
+        <li className="novel-thread-chain-arrow" aria-hidden="true">
+          →
+        </li>
+        <li className="novel-thread-chain-node">
+          <span className="novel-thread-chain-label">实际回收</span>
+          <div className={thread.actualPayoff || actualTargets ? "" : "is-empty"}>
             {thread.actualPayoff || "未填写说明"}
             {actualTargets ? ` · 关联：${actualTargets}` : ""}
-          </dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
-
-function ThreadList({
-  threads,
-  total,
-  hasFilters,
-  selectedId,
-  onSelect,
-  onCreate,
-  onDelete,
-  onClearFilters,
-  archived,
-  busy,
-}: {
-  threads: NovelStoryThread[];
-  total: number;
-  hasFilters: boolean;
-  selectedId: string | null;
-  onSelect: (thread: NovelStoryThread) => void;
-  onCreate: () => void;
-  onDelete: (thread: NovelStoryThread) => void;
-  onClearFilters: () => void;
-  archived: boolean;
-  busy: boolean;
-}) {
-  return (
-    <section className="novel-thread-list" aria-label="伏笔与线索列表">
-      <header className="novel-arc-list-head">
-        <div>
-          <h2>伏笔与线索</h2>
-          <p className="novel-meta">伏笔 / 线索 / 悬念 / 未收束剧情分开记录。</p>
-        </div>
-        <button
-          type="button"
-          className="novel-btn novel-btn-primary"
-          disabled={archived || busy}
-          onClick={onCreate}
-        >
-          <Plus size={13} /> 新建
-        </button>
-      </header>
-      {threads.length === 0 ? (
-        total > 0 ? (
-          <WorkspaceState
-            kind="no-results"
-            title="没有匹配筛选条件的条目"
-            hint={`已记录 ${total} 条线索，当前类型 / 状态 / 重要度 / 搜索条件命中为 0。`}
-            action={
-              <button
-                type="button"
-                className="novel-btn-ghost"
-                disabled={busy}
-                onClick={onClearFilters}
-              >
-                清除筛选
-              </button>
-            }
-          />
-        ) : (
-          <p className="novel-muted">正在新建条目…</p>
-        )
-      ) : (
-        <ul className="novel-thread-rows">
-          {threads.map((thread) => (
-            <li key={thread.id}>
-              <button
-                type="button"
-                className={`novel-thread-row${selectedId === thread.id ? " is-selected" : ""}`}
-                aria-label={`线索条目 ${thread.title}`}
-                onClick={() => onSelect(thread)}
-              >
-                <span className={`novel-thread-kind kind-${thread.threadKind}`}>
-                  {THREAD_KIND_LABELS[thread.threadKind]}
-                </span>
-                <span>
-                  <strong>{thread.title}</strong>
-                  <span className="novel-meta">
-                    {THREAD_STATUS_LABELS[thread.status]} · {thread.importance} 级
-                    {thread.expectedPayoff ? ` · ${thread.expectedPayoff}` : ""}
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                className="novel-icon-btn"
-                aria-label={`删除线索条目 ${thread.title}`}
-                data-tip="删除条目"
-                disabled={archived || busy}
-                onClick={() => onDelete(thread)}
-              >
-                <Trash2 size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {hasFilters && threads.length > 0 && (
-        <button type="button" className="novel-btn-ghost" onClick={onClearFilters}>
-          清除筛选（{total} 条中的 {threads.length} 条）
-        </button>
-      )}
+          </div>
+        </li>
+      </ol>
     </section>
   );
 }
@@ -763,7 +687,6 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
   const [status, setStatus] = useState<ThreadStatus | "all">("all");
   const [importance, setImportance] = useState<string>("all");
   const [query, setQuery] = useState("");
-
 
   const kindOptions = useMemo<SelectOption<ThreadKind | "all">[]>(
     () => [
@@ -793,8 +716,24 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
   const hasFilters =
     kind !== "all" || status !== "all" || importance !== "all" || query.trim() !== "";
   const editor = useThreadEditor({ projectId, archived, onNotice }, data, filtered);
-  const { selectedId, selected, creating, draft, links, saving, saveError, deleteTarget,
-    setDraft, setLinks, setDeleteTarget, startCreate, selectThread, saveThread, saveLinks, deleteThread } = editor;
+  const {
+    selectedId,
+    selected,
+    creating,
+    draft,
+    links,
+    saving,
+    saveError,
+    deleteTarget,
+    setDraft,
+    setLinks,
+    setDeleteTarget,
+    startCreate,
+    selectThread,
+    saveThread,
+    saveLinks,
+    deleteThread,
+  } = editor;
   useProjectOperationRefresh(projectId, THREAD_OPERATION_KINDS, () => { void data.reload(); }, saving || data.loading);
 
   /** 清除视图筛选条件：条目数据不变，选中项交给自动选择恢复。 */
@@ -821,12 +760,18 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
   const failedRefsHaveData = failedThreadRefsHaveData(data.refErrors, data);
 
   return (
-    <div className="novel-planning-root novel-thread-root">
+    <section className="novel-split-root novel-thread-root" aria-label="伏笔与线索">
+      <PageHeader
+        title="伏笔与线索"
+        subtitle="登记伏笔、线索、悬念与未收束剧情：追踪埋设位置、预期回收与实际回收；状态只由作者显式保存。"
+        testId="story-thread-header"
+      />
       {archived && (
         <div className="novel-banner novel-banner-archived" role="status">
           项目已归档，伏笔与线索只读；恢复为进行中后才能新增、编辑、关联或删除。
         </div>
       )}
+
       {phase === "loading" && (
         <WorkspaceState
           kind="loading"
@@ -850,6 +795,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
           }
         />
       )}
+
       {phase === "ready" && (
         <>
           {staleError && (
@@ -892,6 +838,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
               }
             />
           )}
+
           {data.threads.length === 0 && !creating && !selected ? (
             <EmptyState
               size="lg"
@@ -911,164 +858,254 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
               }
             />
           ) : (
-          <div className="novel-thread-layout">
-            <section className="novel-thread-filters" aria-label="线索筛选">
-              <div className="novel-thread-filter-grid">
-                <Field label="类型">
-                  <Select
-                    ariaLabel="线索类型筛选"
-                    value={kind}
-                    options={kindOptions}
-                    disabled={saving}
-                    onChange={(value) => {
-                      setKind(value);
-                      editor.clearSelection();
-
-                    }}
-                  />
-                </Field>
-                <Field label="状态">
-                  <Select
-                    ariaLabel="线索状态筛选"
-                    value={status}
-                    options={statusOptions}
-                    disabled={saving}
-                    onChange={(value) => {
-                      setStatus(value);
-                      editor.clearSelection();
-
-                    }}
-                  />
-                </Field>
-                <Field label="重要度">
-                  <Select
-                    ariaLabel="线索重要度筛选"
-                    value={importance}
-                    options={importanceOptions}
-                    disabled={saving}
-                    onChange={(value) => {
-                      setImportance(value);
-                      editor.clearSelection();
-
-                    }}
-                  />
-                </Field>
-                <Field label="搜索" htmlFor="thread-query">
-                  <div className="novel-thread-search">
-                    <Search size={13} />
-                    <input
-                      id="thread-query"
-                      className="novel-input"
+            <WorkspaceSplit
+              id="novel-threads"
+              sidebarLabel="伏笔与线索列表"
+              defaultWidth={300}
+              minWidth={240}
+              maxWidth={380}
+              sidebar={
+                <div className="novel-sidebar thread-sidebar">
+                  <div className="novel-sidebar-head">
+                    <strong>伏笔与线索</strong>
+                    <span className="novel-count">{data.threads.length} 条</span>
+                  </div>
+                  <div className="novel-toolbar">
+                    <SearchField
                       value={query}
-                      disabled={saving}
+                      onChange={setQuery}
+                      ariaLabel="搜索伏笔与线索"
                       placeholder="标题 / 说明 / 预期回收"
-                      onChange={(event) => setQuery(event.target.value)}
                     />
-                  </div>
-                </Field>
-              </div>
-            </section>
-            <ThreadList
-              threads={filtered}
-              total={data.threads.length}
-              hasFilters={hasFilters}
-              selectedId={selectedId}
-              onSelect={selectThread}
-              onCreate={startCreate}
-              onDelete={setDeleteTarget}
-              onClearFilters={clearFilters}
-              archived={archived}
-              busy={saving}
-            />
-            {(selected || creating) && (
-              <aside className="novel-thread-detail" aria-label="线索详情">
-                <header className="novel-arc-detail-head">
-                  <div>
-                    <p className="novel-meta">{creating ? "新建伏笔/线索" : "条目详情"}</p>
-                    <h2>{creating ? "未命名条目" : selected?.title ?? "选择条目"}</h2>
-                    {selected && (
-                      <p className="novel-meta">
-                        {THREAD_KIND_LABELS[selected.threadKind]} ·{" "}
-                        {THREAD_STATUS_LABELS[selected.status]} · {selected.importance} 级
-                      </p>
-                    )}
-                  </div>
-                </header>
-                {saveError && (
-                  <div className="novel-banner novel-banner-error" role="alert">
-                    {saveError}
-                  </div>
-                )}
-                {editor.missing && <WorkspaceState kind="stale-error" density="inline"
-                  title="条目已被删除，草稿仍保留"
-                  hint="可复制未保存内容；放弃草稿后可重新选择条目。" />}
-                {(editor.dirty || saveError || editor.missing) && <button type="button" className="novel-btn-ghost"
-                  disabled={saving} onClick={editor.discard}>放弃草稿并读取最新</button>}
-                {selected && !creating && <ThreadPayoff thread={selected} data={data} />}
-                <FormSection title="条目定义">
-                  <ThreadFields
-                    draft={draft}
-                    setDraft={setDraft}
-                    archived={archived}
-                    saving={saving}
-                    errors={errors}
-                  />
-                  <div className="novel-form-actions">
                     <button
                       type="button"
-                      className="novel-btn novel-btn-primary"
-                      disabled={archived || saving || editor.missing}
-                      onClick={() => void saveThread()}
+                      className="novel-btn novel-new-btn"
+                      disabled={archived || saving}
+                      onClick={startCreate}
                     >
-                      {saving ? "保存中…" : creating ? "创建条目" : "保存条目"}
+                      <Plus size={13} aria-hidden="true" /> 新建
                     </button>
-                    {!creating && selected && (
+                  </div>
+                  <div className="thread-filters">
+                    <Field label="类型">
+                      <Select
+                        ariaLabel="线索类型筛选"
+                        value={kind}
+                        options={kindOptions}
+                        disabled={saving}
+                        onChange={(value) => {
+                          setKind(value);
+                          editor.clearSelection();
+                        }}
+                      />
+                    </Field>
+                    <Field label="状态">
+                      <Select
+                        ariaLabel="线索状态筛选"
+                        value={status}
+                        options={statusOptions}
+                        disabled={saving}
+                        onChange={(value) => {
+                          setStatus(value);
+                          editor.clearSelection();
+                        }}
+                      />
+                    </Field>
+                    <Field label="重要度">
+                      <Select
+                        ariaLabel="线索重要度筛选"
+                        value={importance}
+                        options={importanceOptions}
+                        disabled={saving}
+                        onChange={(value) => {
+                          setImportance(value);
+                          editor.clearSelection();
+                        }}
+                      />
+                    </Field>
+                  </div>
+
+                  {filtered.length === 0 ? (
+                    creating ? (
+                      <p className="novel-muted">正在新建条目…</p>
+                    ) : (
+                      <WorkspaceState
+                        kind="no-results"
+                        title="没有匹配筛选条件的条目"
+                        hint={`已记录 ${data.threads.length} 条线索，当前类型 / 状态 / 重要度 / 搜索条件命中为 0。`}
+                        action={
+                          <button
+                            type="button"
+                            className="novel-btn-ghost"
+                            disabled={saving}
+                            onClick={clearFilters}
+                          >
+                            清除筛选
+                          </button>
+                        }
+                      />
+                    )
+                  ) : (
+                    <ul className="novel-list thread-list">
+                      {filtered.map((thread) => {
+                        const threadLinks = data.links.filter((link) => link.threadId === thread.id);
+                        const setup = namesForRole(threadLinks, "setup");
+                        const actual = namesForRole(threadLinks, "actual_payoff");
+                        const isSelected = selectedId === thread.id;
+                        return (
+                          <li key={thread.id} className="thread-list-item">
+                            <button
+                              type="button"
+                              className={`novel-list-row${isSelected ? " is-active" : ""}`}
+                              aria-current={isSelected ? "true" : undefined}
+                              aria-pressed={isSelected}
+                              onClick={() => selectThread(thread)}
+                            >
+                              <span className="novel-row-main">
+                                <span className="novel-row-line">
+                                  <span className={`novel-thread-kind kind-${thread.threadKind}`}>
+                                    {THREAD_KIND_LABELS[thread.threadKind]}
+                                  </span>
+                                  <span className="novel-row-name">{thread.title}</span>
+                                  <span className="novel-row-status" data-status={thread.status}>
+                                    {THREAD_STATUS_LABELS[thread.status]}
+                                  </span>
+                                </span>
+                                <span className="novel-row-meta">
+                                  重要度 {thread.importance} 级 · 埋设 {setup || "未埋设"} · 回收{" "}
+                                  {actual || "未回收"}
+                                </span>
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              className="novel-icon-btn"
+                              aria-label={`删除线索条目 ${thread.title}`}
+                              data-tip="删除条目"
+                              disabled={archived || saving}
+                              onClick={() => setDeleteTarget(thread)}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {hasFilters && filtered.length > 0 && (
+                    <button
+                      type="button"
+                      className="novel-btn-ghost"
+                      onClick={clearFilters}
+                    >
+                      清除筛选（{data.threads.length} 条中的 {filtered.length} 条）
+                    </button>
+                  )}
+                </div>
+              }
+            >
+              <div className="novel-detail thread-detail">
+                {(selected || creating) ? (
+                  <>
+                    <header className="novel-detail-head">
+                      <div>
+                        <p className="novel-meta">{creating ? "新建伏笔/线索" : "条目详情"}</p>
+                        <h2>{creating ? "未命名条目" : selected?.title ?? "选择条目"}</h2>
+                        {selected && (
+                          <p className="novel-meta">
+                            {THREAD_KIND_LABELS[selected.threadKind]} ·{" "}
+                            {THREAD_STATUS_LABELS[selected.status]} · {selected.importance} 级
+                          </p>
+                        )}
+                      </div>
+                    </header>
+                    {saveError && (
+                      <div className="novel-banner novel-banner-error" role="alert">
+                        {saveError}
+                      </div>
+                    )}
+                    {editor.missing && (
+                      <WorkspaceState
+                        kind="stale-error"
+                        density="inline"
+                        title="条目已被删除，草稿仍保留"
+                        hint="可复制未保存内容；放弃草稿后可重新选择条目。"
+                      />
+                    )}
+                    {(editor.dirty || saveError || editor.missing) && (
                       <button
                         type="button"
-                        className="novel-btn novel-btn-danger"
-                        disabled={archived || saving || editor.missing}
-                        onClick={() => setDeleteTarget(selected)}
+                        className="novel-btn-ghost"
+                        disabled={saving}
+                        onClick={editor.discard}
                       >
-                        删除条目
+                        放弃草稿并读取最新
                       </button>
                     )}
-                  </div>
-                </FormSection>
-                {selected && !creating && (
-                  <>
-                    <ThreadWarnings thread={selected} data={data} />
-                    <ThreadLinksEditor
-                      projectId={projectId}
-                      thread={selected}
-                      links={links}
-                      setLinks={setLinks}
-                      data={data}
-                      archived={archived}
-                      saving={saving || editor.missing}
-                      onSave={() => void saveLinks()}
-                    />
-                    <ThreadHistory thread={selected} data={data} />
+                    {selected && !creating && <ThreadPayoff thread={selected} data={data} />}
+                    <FormSection title="条目定义">
+                      <ThreadFields
+                        draft={draft}
+                        setDraft={setDraft}
+                        archived={archived}
+                        saving={saving}
+                        errors={errors}
+                      />
+                      <div className="novel-form-actions">
+                        <button
+                          type="button"
+                          className="novel-btn novel-btn-primary"
+                          disabled={archived || saving || editor.missing}
+                          onClick={() => void saveThread()}
+                        >
+                          {saving ? "保存中…" : creating ? "创建条目" : "保存条目"}
+                        </button>
+                        {!creating && selected && (
+                          <button
+                            type="button"
+                            className="novel-btn novel-btn-danger"
+                            disabled={archived || saving || editor.missing}
+                            onClick={() => setDeleteTarget(selected)}
+                          >
+                            删除条目
+                          </button>
+                        )}
+                      </div>
+                    </FormSection>
+                    {selected && !creating && (
+                      <>
+                        <ThreadWarnings thread={selected} data={data} />
+                        <ThreadLinksEditor
+                          projectId={projectId}
+                          thread={selected}
+                          links={links}
+                          setLinks={setLinks}
+                          data={data}
+                          archived={archived}
+                          saving={saving || editor.missing}
+                          onSave={() => void saveLinks()}
+                        />
+                        <ThreadHistory thread={selected} data={data} />
+                      </>
+                    )}
                   </>
+                ) : (
+                  <WorkspaceState
+                    kind="no-selection"
+                    title="选择一个条目查看详情"
+                    hint={
+                      filtered.length > 0
+                        ? "从左侧列表选择条目，查看回收状态、埋设位置、回收关联与状态历史。"
+                        : "当前筛选没有命中条目；可清除筛选后在左侧选择。"
+                    }
+                  />
                 )}
-              </aside>
-            )}
-            {!selected && !creating && (
-              <aside className="novel-thread-detail novel-thread-placeholder" aria-label="线索详情占位">
-                <WorkspaceState
-                  kind="no-selection"
-                  title="选择一个条目查看详情"
-                  hint={
-                    filtered.length > 0
-                      ? "从左侧列表选择条目，查看回收状态、设置位置、回收关联与状态历史。"
-                      : "当前筛选没有命中条目；可清除筛选后在左侧选择。"
-                  }
-                />
-              </aside>
-            )}
-          </div>
+              </div>
+            </WorkspaceSplit>
           )}
         </>
       )}
+
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="删除伏笔/线索？"
@@ -1085,6 +1122,6 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
       <div className="novel-thread-footnote novel-meta">
         <Link2 size={12} /> 关联目标被删除后保留证据行并标记缺失；章节写完只提示，不自动回收。
       </div>
-    </div>
+    </section>
   );
 }

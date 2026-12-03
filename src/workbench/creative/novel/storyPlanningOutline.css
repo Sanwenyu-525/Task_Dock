@@ -1,44 +1,210 @@
-/*! 故事规划 · 故事大纲（outline）tab 专属样式。
+/*! 故事大纲子页：左侧层级树 + 中间节点编辑 + 右侧上下文。
  *
- * 约束：
- * - 只作用于 `.novel-spo-*` 前缀，不污染企划（novel-spb-*）/ 剧情线两个 tab；
- * - 颜色、圆角、间距、阴影全部复用 Design System 语义 Token，不硬编码；
- * - 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
- * - 复用 novel.css 既有输入 / 按钮基元（novel-btn / novel-btn-ghost / novel-chip 等）。
- *
- * 2026-11-29：空态改为统一 `EmptyState size="lg"`，删除三卡片空态与伪能力展示后，
- * 本文件只保留工具条与说明行；列表 / 编辑区宽度分配见 `storyPlanning.css`。
+ * 背景：09 §7.3 / 05 §5.4；本文件只覆盖大纲子页，不与剧情线看板共用样式。
+ * 响应式只查询祖先 `.ui-page`；颜色、间距、圆角走语义 Token。
  */
 
 .novel-spo-root {
   display: flex;
   flex-direction: column;
-  gap: var(--card-gap, var(--space-4));
+  gap: var(--space-4);
   min-width: 0;
 }
-
-/* ── 工具条：搜索占满剩余宽度，右侧主按钮 ─────────────────────────────── */
 
 .novel-spo-toolbar {
   display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
   flex-wrap: wrap;
-  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .novel-spo-search {
-  flex: 1 1 auto;
-  min-width: 180px;
-}
-
-.novel-spo-toolbar .novel-btn {
-  flex: 0 0 auto;
+  flex: 1 1 minmax(200px, 320px);
 }
 
 .novel-spo-lead {
   margin: 0;
-  font-size: var(--font-size-caption);
-  line-height: 1.6;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* ── 上下文统计：章节数 / 总字数 / 未归入大纲，口径来自章节列表真实求和 ── */
+
+.novel-spo-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+/* ── 两栏：大纲树（窄轨） + 节点编辑 ────────────────────────────────── */
+
+.novel-planning-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.novel-outline-pane {
+  min-width: 0;
+  max-height: 520px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  padding: var(--space-2);
+}
+
+.novel-planning-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.novel-planning-node {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  padding-left: calc(var(--space-2) + var(--spo-depth, 0) * var(--space-4));
+}
+
+.novel-planning-node.is-active {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.novel-planning-node.is-drop-target {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-spo-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--layout-hit-target);
+  height: var(--layout-hit-target);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.novel-spo-collapse:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-spo-collapse.is-placeholder {
+  cursor: default;
+}
+
+.novel-planning-node-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-planning-node-main:hover {
+  background: var(--surface-hover);
+}
+
+.novel-planning-node-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-planning-node-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-medium);
+}
+
+.novel-planning-node-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ── 节点编辑 ───────────────────────────────────────────────────────── */
+
+.novel-outline-editor {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  padding: var(--space-3);
+}
+
+.novel-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.novel-outline-plotlines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.novel-outline-plotlines legend {
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.novel-outline-sort-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* ── 窄内容区降级 ────────────────────────────────────────────────────── */
+
+@container ui-page (max-width: 900px) {
+  .novel-planning-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ui-page (max-width: 900px) {
+  .novel-spo-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container ui-page (max-width: 559px) {
+  .novel-spo-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

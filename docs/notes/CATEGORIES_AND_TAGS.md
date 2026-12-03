@@ -25,35 +25,30 @@
 
 不把分类做成无限层级文件夹，不把标签做成另一个分区系统。
 
-## 2. 当前事实
+## 2. 当前事实（2026-12-03 源码核对）
 
-当前 Notes：
-- `notes` 表没有 category_id 或 tags；
-- UI 有全部/置顶/收藏筛选；
-- 列表按置顶和最近更新排序；
-- `NoteSummary` / `Note` 没有分类与标签字段；
-- 任务和工作现场关系独立；
-- `workspace_id` 指向工作现场快照，不是 project_id；
-- 移动端只同步基础笔记字段；
-- MCP 读取受 `notes.read` 和笔记所有权/授权约束。
+- `notes` 已有 nullable `category_id`（FK → `note_categories`，`ON DELETE SET NULL`）；
+- `note_categories`、`note_tags` 已由 v121 建立，列表/详情已返回 `category_id` 与 `tags`；
+- `notes_list` 已支持 `category_id` 与 `tag`（大小写不敏感精确匹配）过滤，总数来自后端 COUNT；
+- 列表/详情标签由聚合子查询一次带出，没有逐条 IPC 的 N+1；
+- 元数据写入（分类、标签、置顶/收藏、任务/工作现场关联）不递增正文 `revision`；
+- 移动端仍只同步基础笔记字段；
+- MCP 读取仍受 `notes.read` 和笔记所有权/授权约束；
+- **全局标签重命名（跨笔记合并）本轮未实现**，UI 只支持单篇笔记内的标签增删与按标签筛选。
 
-## 3. 数据模型
+## 3. 数据模型（v121 实际 DDL）
 
 ### 3.1 分类表
-
-建议新增 `note_categories`：
 
 ```sql
 CREATE TABLE note_categories (
   id TEXT PRIMARY KEY NOT NULL,
   name TEXT NOT NULL COLLATE NOCASE,
-  icon_key TEXT NOT NULL DEFAULT 'folder',
   color_token TEXT NOT NULL DEFAULT 'neutral',
+  icon_key TEXT NOT NULL DEFAULT 'tag',
   sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  created_at TEXT NOT NULL
 );
-
 CREATE UNIQUE INDEX idx_note_categories_name
   ON note_categories(name COLLATE NOCASE);
 ```
@@ -69,13 +64,11 @@ category_id TEXT REFERENCES note_categories(id) ON DELETE SET NULL
 - 不创建必须存在的“未分类”行。
 - 删除分类时笔记归入未分类，不删除笔记。
 - 分类无层级。
-- 名称 1–40 字符。
+- 名称 1–40 字符（`MAX_CATEGORY_NAME = 40`），`COLLATE NOCASE` 全局唯一。
 - `icon_key`、`color_token` 使用白名单，不接受任意 SVG 或 CSS。
-- 分类排序使用 `sort_order`，重排由后端一次事务更新。
+- 分类排序使用 `sort_order`，重排由后端一次事务更新；前端乐观更新失败时恢复原本地顺序。
 
 ### 3.2 标签关系表
-
-建议新增 `note_tags`：
 
 ```sql
 CREATE TABLE note_tags (
@@ -84,18 +77,16 @@ CREATE TABLE note_tags (
   created_at TEXT NOT NULL,
   PRIMARY KEY (note_id, tag)
 );
-
-CREATE INDEX idx_note_tags_tag ON note_tags(tag COLLATE NOCASE);
+CREATE INDEX idx_note_tags_tag ON note_tags(tag COLLATE NOCASE, note_id);
 ```
 
 规则：
-- 一篇笔记最多 20 个标签。
-- 单个标签 1–32 字符。
-- trim、拒绝控制字符。
-- 大小写不敏感去重。
+- 一篇笔记最多 20 个标签（`MAX_TAGS_PER_NOTE = 20`）。
+- 单个标签 1–32 字符（`MAX_TAG_CHARS = 32`）。
+- trim、拒绝控制字符；大小写不敏感去重，保留用户首次输入的大小写。
 - 标签删除只删除关系，不删除笔记。
-- 标签重命名应在事务中处理冲突：若目标标签已存在，合并关系，不产生重复。
-- 最近标签通过关系表聚合，不维护第二份可漂移的标签字典表。
+- 最近标签/标签浏览都由关系表聚合，不维护第二份可漂移的标签字典表。
+- 全局标签重命名（目标已存在时合并关系）尚未实现；若后续实现必须在单事务内合并去重。
 
 ## 4. revision 语义
 
@@ -110,31 +101,26 @@ CREATE INDEX idx_note_tags_tag ON note_tags(tag COLLATE NOCASE);
 
 如果未来要支持跨端元数据并发，应新增独立 metadata revision，不复用正文 revision。
 
-## 5. API 草案
+## 5. 实际 API（与草案的差异）
 
 | 命令 | 用途 |
 |---|---|
-| `notes_categories_list` | 读取分类及计数 |
+| `notes_categories` | 读取分类及计数 |
 | `notes_category_create` | 新建分类 |
-| `notes_category_rename` | 重命名分类 |
-| `notes_category_update_appearance` | 修改 icon/color token |
+| `notes_category_update` | 名称 / 图标 / 颜色 |
 | `notes_category_reorder` | 原子重排 |
 | `notes_category_delete` | 删除分类，笔记变未分类 |
 | `notes_set_category` | 设置/清除笔记分类 |
-| `notes_tags_for_note` | 读取单篇笔记标签 |
-| `notes_tags_update` | 批量添加/移除标签 |
-| `notes_tags_recent` | 最近使用标签 |
-| `notes_tag_rename` | 全局重命名并合并冲突 |
+| `notes_tags` | 全量标签聚合（浏览/筛选/补全共用） |
+| `notes_set_tags` | 覆盖单篇笔记标签 |
+| `notes_tag_rename` | **未实现**（全局重命名待后续迭代） |
 
-列表过滤扩展：
-- `categoryId?`
-- `tag?`
-- 原有 `query / pinnedOnly / favoriteOnly / taskId / workspaceId / limit / offset` 保持兼容。
+列表过滤扩展已经落地：
+- `category_id?`
+- `tag?`（`COLLATE NOCASE` 精确匹配）
+- 原有 `query / pinned_only / favorite_only / task_id / workspace_id / limit / offset` 保持兼容。
 
-返回类型建议：
-- `NoteSummary` 增加 `category_id`、`category_name`、`tag_count`；
-- `Note` 详情增加 `category_id` 和 `tags`；
-- 不在列表中为每条笔记单独 IPC 查询标签，避免 N+1。
+返回类型：`NoteSummary` / `Note` 增加 `category_id`、`category_name`、`tags`。
 
 ## 6. UI 结构
 

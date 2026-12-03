@@ -63,7 +63,7 @@ describe("ShelfDuplicateDialog", () => {
       unreadable: [],
       truncated: false,
     });
-    render(<ShelfDuplicateDialog open ids={["a", "b"]} onClose={() => {}} />);
+    render(<ShelfDuplicateDialog open ids={["a", "b"]} onClose={() => {}} store={useShelfStore} />);
 
     await screen.findByText(DEDUP_KIND_LABELS.exact);
     expect(screen.getByText(DEDUP_KIND_LABELS.same_path)).toBeTruthy();
@@ -81,7 +81,7 @@ describe("ShelfDuplicateDialog", () => {
       unreadable: [{ item_id: "x", code: "SHELF_HASH_UNREADABLE", reason: "读取失败" }],
       truncated: true,
     });
-    render(<ShelfDuplicateDialog open onClose={() => {}} />);
+    render(<ShelfDuplicateDialog open onClose={() => {}} store={useShelfStore} />);
 
     await screen.findByText("未发现重复内容");
     expect(screen.getByText(/1 项内容暂时无法读取/)).toBeTruthy();
@@ -93,7 +93,7 @@ describe("ShelfDuplicateDialog", () => {
     api.shelfDuplicateScan
       .mockRejectedValueOnce(new Error("db busy"))
       .mockResolvedValueOnce({ scanned: 0, hashed: 0, groups: [], unreadable: [], truncated: false });
-    render(<ShelfDuplicateDialog open onClose={() => {}} />);
+    render(<ShelfDuplicateDialog open onClose={() => {}} store={useShelfStore} />);
 
     expect((await screen.findByRole("alert")).textContent).toContain("检测失败");
     const { fireEvent } = await import("@testing-library/react");

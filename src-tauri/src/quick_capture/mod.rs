@@ -591,6 +591,61 @@ pub fn quick_capture_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<store:
 }
 
 #[tauri::command]
+pub fn quick_capture_focus_page(
+    db: State<'_, Arc<Db>>,
+    status: Option<String>,
+    kind: Option<String>,
+    query: Option<String>,
+    limit: Option<u32>,
+    cursor: Option<String>,
+    session_token: Option<String>,
+) -> AppResult<store::CaptureFocusPage> {
+    store::focus_page(
+        &db,
+        status.as_deref(),
+        kind.as_deref(),
+        query.as_deref(),
+        limit,
+        cursor.as_deref(),
+        session_token.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn quick_capture_batch_mark_handled(
+    db: State<'_, Arc<Db>>,
+    ids: Vec<String>,
+) -> AppResult<store::CaptureBatchReport> {
+    store::batch_mark_handled(&db, &ids)
+}
+
+#[tauri::command]
+pub fn quick_capture_batch_convert_to_task(
+    db: State<'_, Arc<Db>>,
+    ids: Vec<String>,
+) -> AppResult<store::CaptureBatchReport> {
+    store::batch_convert_to_task(&db, &ids)
+}
+
+#[tauri::command]
+pub fn quick_capture_shelf_deliver(
+    db: State<'_, Arc<Db>>,
+    capture_id: String,
+    group_id: String,
+) -> AppResult<store::CaptureShelfDelivery> {
+    store::deliver_to_shelf(&db, &capture_id, &group_id)
+}
+
+#[tauri::command]
+pub fn quick_capture_batch_deliver(
+    db: State<'_, Arc<Db>>,
+    ids: Vec<String>,
+    group_id: String,
+) -> AppResult<store::CaptureBatchDeliveryReport> {
+    store::batch_deliver_to_shelf(&db, &ids, &group_id)
+}
+
+#[tauri::command]
 pub fn quick_capture_mark_handled(
     db: State<'_, Arc<Db>>,
     id: String,
@@ -635,9 +690,9 @@ pub async fn quick_capture_show(app: AppHandle) -> AppResult<QuickCaptureShowRes
 /// 只做激活（前端在窗口已显示但未获得键盘焦点时调用，例如用户点击输入区）。
 #[tauri::command]
 pub async fn quick_capture_focus(app: AppHandle) -> AppResult<bool> {
-    let win = capture_window(&app).ok_or_else(|| AppError::NotFound("快速捕获窗口不存在".into()))?;
-    let hwnd =
-        hwnd_of(&win).ok_or_else(|| AppError::Unavailable("无法获取窗口句柄".into()))?;
+    let win =
+        capture_window(&app).ok_or_else(|| AppError::NotFound("快速捕获窗口不存在".into()))?;
+    let hwnd = hwnd_of(&win).ok_or_else(|| AppError::Unavailable("无法获取窗口句柄".into()))?;
     if !win.is_visible().unwrap_or(false) {
         return Ok(false);
     }
@@ -674,11 +729,9 @@ pub async fn quick_capture_add_attachment(
 ) -> AppResult<attachments::CaptureAttachment> {
     let db = Arc::clone(&db);
     let files = Arc::clone(&files);
-    tauri::async_runtime::spawn_blocking(move || {
-        attachments::add(&db, &files, &data_base64, &mime)
-    })
-    .await
-    .map_err(|e| AppError::Unavailable(format!("图片处理线程异常: {e}")))?
+    tauri::async_runtime::spawn_blocking(move || attachments::add(&db, &files, &data_base64, &mime))
+        .await
+        .map_err(|e| AppError::Unavailable(format!("图片处理线程异常: {e}")))?
 }
 
 #[tauri::command]
@@ -887,6 +940,11 @@ mod tests {
         assert_eq!(state.phase, Phase::AwaitingFocus);
         let (next, action) = lifecycle::step(state, Signal::Dismiss);
         assert_eq!(next.phase, Phase::Closing);
-        assert_eq!(action, Action::Hide { restore_focus: true });
+        assert_eq!(
+            action,
+            Action::Hide {
+                restore_focus: true
+            }
+        );
     }
 }

@@ -110,7 +110,20 @@ function statusToneClass(letter: string): "success" | "warning" | "danger" | "in
   return "neutral";
 }
 
-const SEVERITY_LABEL: Record<string, string> = { warn: "高", info: "提示" };
+const SEVERITY_LABEL: Record<string, string> = {
+  blocker: "阻断",
+  high: "高",
+  medium: "中",
+  low: "低",
+  info: "提示",
+  unknown: "未知",
+};
+
+type RiskBucket = "all" | "blocker" | "high" | "medium" | "low" | "info" | "unknown";
+
+function riskBucket(severity: string | undefined): Exclude<RiskBucket, "all"> {
+  return severity && severity in SEVERITY_LABEL ? (severity as Exclude<RiskBucket, "all">) : "unknown";
+}
 
 /** 探测降级原因：与 DevGitStatus 一一对应，不把「非仓库」写成「没有改动」。 */
 function degradeReason(status: string | undefined, exists: boolean | undefined): string {
@@ -128,14 +141,18 @@ function formatTime(iso: string): string {
 }
 
 function riskRows(risks: DwsRiskFlag[]) {
-  return risks.map((flag, index) => ({
-    id: `${flag.code}:${index}`,
-    level: flag.level === "warn" ? "high" : "low",
-    severity: SEVERITY_LABEL[flag.level] ?? flag.level,
-    title: flag.message,
-    code: flag.code,
-    files: flag.files,
-  }));
+  return risks.map((flag, index) => {
+    const bucket = riskBucket(flag.severity);
+    return {
+      id: `${flag.code}:${index}`,
+      bucket,
+      level: bucket === "blocker" || bucket === "high" ? "high" : bucket === "medium" ? "medium" : "low",
+      severity: SEVERITY_LABEL[bucket] ?? bucket,
+      title: flag.message,
+      code: flag.code,
+      files: flag.files,
+    };
+  });
 }
 
 export default function RepoRiskPanel({
@@ -157,7 +174,7 @@ export default function RepoRiskPanel({
   const [tab, setTab] = useState<TabKey>("files");
   const [repoIndex, setRepoIndex] = useState(0);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [riskFilter, setRiskFilter] = useState<"all" | "high" | "low">("all");
+  const [riskFilter, setRiskFilter] = useState<RiskBucket>("all");
   const [selectedRiskId, setSelectedRiskId] = useState<string | null>(null);
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -221,9 +238,27 @@ export default function RepoRiskPanel({
     });
     return riskRows(unique);
   }, [risks, repo]);
-  const highRisks = allRisks.filter((r) => r.level === "high");
-  const lowRisks = allRisks.filter((r) => r.level === "low");
-  const visibleRisks = riskFilter === "all" ? allRisks : allRisks.filter((r) => r.level === riskFilter);
+  const riskCounts = useMemo(() => {
+    const counts: Record<Exclude<RiskBucket, "all">, number> = {
+      blocker: 0,
+      high: 0,
+      medium: 0,
+      low: 0,
+      info: 0,
+      unknown: 0,
+    };
+    for (const risk of allRisks) counts[risk.bucket] += 1;
+    return counts;
+  }, [allRisks]);
+  const visibleRisks = riskFilter === "all" ? allRisks : allRisks.filter((r) => r.bucket === riskFilter);
+  const riskFilters: Array<{ key: RiskBucket; label: string }> = [
+    { key: "all", label: `全部 ${allRisks.length}` },
+    { key: "blocker", label: `阻断 ${riskCounts.blocker}` },
+    { key: "high", label: `高 ${riskCounts.high}` },
+    { key: "medium", label: `中 ${riskCounts.medium}` },
+    { key: "info", label: `提示 ${riskCounts.info}` },
+    { key: "unknown", label: `未知 ${riskCounts.unknown}` },
+  ];
   const selectedRisk = allRisks.find((r) => r.id === (selectedRiskId ?? allRisks[0]?.id ?? null)) ?? null;
   const selectedFile = repo?.changedFiles.find((f) => f.path === selectedPath) ?? null;
 
@@ -403,10 +438,19 @@ export default function RepoRiskPanel({
 
         <D1Card ariaLabel="风险待处理" pad="tight" title="风险待处理" icon={AlertTriangle}>
           <span className="d1-stat-value" style={{ fontSize: 26 }}>{allRisks.length} 项</span>
-          <div className="d1-card-sub">{highRisks.length > 0 ? "存在需要人工确认的高风险项" : "没有高危命中"}</div>
+          <div className="d1-card-sub">
+            {riskCounts.blocker > 0
+              ? "存在必须先处理的阻断项"
+              : riskCounts.high + riskCounts.medium > 0
+                ? "存在需要人工确认的高/中风险项"
+                : "没有高危命中"}
+          </div>
           <div className="d1-toolbar" style={{ gap: 5 }}>
-            <D1Chip tone="danger" size="sm">高 {highRisks.length}</D1Chip>
-            <D1Chip tone="warning" size="sm">提示 {lowRisks.length}</D1Chip>
+            {riskCounts.blocker > 0 ? <D1Chip tone="danger" size="sm">阻断 {riskCounts.blocker}</D1Chip> : null}
+            <D1Chip tone="danger" size="sm">高 {riskCounts.high}</D1Chip>
+            <D1Chip tone="warning" size="sm">中 {riskCounts.medium}</D1Chip>
+            <D1Chip tone="info" size="sm">提示 {riskCounts.info}</D1Chip>
+            {riskCounts.unknown > 0 ? <D1Chip tone="neutral" size="sm">未知 {riskCounts.unknown}</D1Chip> : null}
           </div>
         </D1Card>
       </div>
@@ -601,11 +645,7 @@ export default function RepoRiskPanel({
             }
           >
             <div className="d1-toolbar" style={{ gap: "var(--space-1-5)" }}>
-              {[
-                { key: "all" as const, label: `全部 ${allRisks.length}` },
-                { key: "high" as const, label: `高 ${highRisks.length}` },
-                { key: "low" as const, label: `提示 ${lowRisks.length}` },
-              ].map((item) => (
+              {riskFilters.map((item) => (
                 <button
                   key={item.key}
                   type="button"
@@ -635,7 +675,7 @@ export default function RepoRiskPanel({
                     onClick={() => setSelectedRiskId(risk.id)}
                     aria-pressed={selectedRisk?.id === risk.id}
                   >
-                    <span className="d1-sev" data-level={risk.level === "high" ? "high" : "low"}>{risk.severity}</span>
+                    <span className="d1-sev" data-level={risk.bucket === "blocker" || risk.bucket === "high" ? "high" : risk.bucket === "medium" ? "mid" : "low"}>{risk.severity}</span>
                     <span className="d1-flag-main">
                       <span className="d1-flag-title">{risk.title}</span>
                       <span className="d1-flag-sub">
@@ -654,7 +694,7 @@ export default function RepoRiskPanel({
             {selectedRisk ? (
               <>
                 <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
-                  <D1Chip tone={selectedRisk.level === "high" ? "danger" : "info"} size="sm">{selectedRisk.severity}风险</D1Chip>
+                  <D1Chip tone={selectedRisk.bucket === "blocker" || selectedRisk.bucket === "high" ? "danger" : selectedRisk.bucket === "medium" ? "warning" : "info"} size="sm">{selectedRisk.severity}风险</D1Chip>
                   <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>规则 {selectedRisk.code}</span>
                 </div>
                 <div style={{ fontSize: "var(--font-size-secondary)", lineHeight: 1.7, color: "var(--color-text-secondary)" }}>{selectedRisk.title}</div>

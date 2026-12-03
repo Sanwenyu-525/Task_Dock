@@ -2,7 +2,10 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.get(1).is_some_and(|arg| arg == "--recycle-empty-worker") {
+    if args
+        .get(1)
+        .is_some_and(|arg| arg == "--recycle-empty-worker")
+    {
         std::process::exit(task_dock_lib::recycle::volume::run_empty_worker(&args[2..]));
     }
     if args.len() >= 2 && args[1] == "--agentctl" {

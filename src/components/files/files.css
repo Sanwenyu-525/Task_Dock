@@ -2603,6 +2603,42 @@ html[data-theme="light"] .fw-root {
   flex: 0 0 auto;
 }
 
+.fw-dir-row-main:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+
+.fw-dir-row-main:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.fw-dir-row-main-wrap {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 1px;
+}
+
+.fw-dir-row-main-wrap .fw-dir-row-detail {
+  flex: 1 0 100%;
+  max-width: none;
+  padding-left: 19px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.fw-dir-row-detail {
+  flex: 0 1 auto;
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
 .fw-drawer-hint {
   margin: 0;
   font-size: 11px;
@@ -4315,6 +4351,14 @@ html[data-theme="light"] .fw-root {
 .fw-preview-pane-head-main {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* 头部动作永不压缩：窄面板下标题可省略，入口与关闭按钮必须保持可点。 */
+.fw-preview-pane-head-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .fw-preview-pane-title {

@@ -17,7 +17,6 @@ import {
   Pencil,
   Play,
   Plus,
-  Route,
   Sparkles,
   Trash2,
   Workflow as WorkflowIcon,
@@ -35,7 +34,7 @@ import { onWorkflowRunProgress } from "../../lib/bridge";
 import { useWorkflowsStore } from "../../store/useWorkflowsStore";
 import { errorMessage } from "../../lib/errors";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
-import { ConfirmDialog, DropdownMenu, EmptyState, SearchField } from "../ui";
+import { ConfirmDialog, DropdownMenu, EmptyState, SearchField, WorkflowRouteIcon } from "../ui";
 import { deriveRunDisplay, runStatusKind, stepParamsSummary } from "./display";
 import { WORKFLOW_TEMPLATES } from "./templates";
 import WorkflowEditorView from "./WorkflowEditorView";
@@ -341,7 +340,7 @@ export default function WorkflowsPanel() {
         <>
       {/* 页面级页头（2026-11-15 统一）：图标 + 标题 + 副标题，四个创建入口收进右侧动作区。 */}
       <WorkbenchPageHeader
-        icon={Route}
+        icon={WorkflowRouteIcon}
         title={tr("workflows.title")}
         subtitle={tr("workflows.subtitle")}
         actions={

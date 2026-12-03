@@ -143,7 +143,8 @@ describe("CharactersPanel", () => {
     api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
     fireEvent.click(screen.getByRole("button", { name: "解除关系" }));
     await waitFor(() => expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("r1", 2));
-    await screen.findByText("还没有关系记录。可把当前人物与其他人物关联，关系会双向可查。");
+    await screen.findByText("还没有关系记录");
+    expect(screen.getByText("可把当前人物与其他人物关联，关系会双向可查。")).toBeTruthy();
     expect(screen.getByDisplayValue("未提交关系描述")).toBeTruthy();
   });
 
@@ -167,6 +168,7 @@ describe("CharactersPanel", () => {
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findByText("林雷");
+    expect(screen.getByTestId("characters-header")).toBeTruthy();
     expect(screen.getByText("艾米")).toBeTruthy();
 
     screen.getByText("林雷").click();
@@ -180,6 +182,17 @@ describe("CharactersPanel", () => {
     expect((await screen.findAllByText("第一卷 / 第一章")).length).toBeGreaterThan(0);
     // 出现类型既有行内标签，也有新增区的下拉回显，这里只要求至少出现一次。
     expect(screen.getAllByText("实际出场").length).toBeGreaterThan(0);
+  });
+
+  it("首次加载挂起时展示加载态，不出现空列表或 0 人", async () => {
+    const pending = new Promise<CharacterListResult>(() => {});
+    api.novelCharacterList.mockImplementationOnce(() => pending);
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findAllByText("正在加载人物…");
+    expect(screen.getByText("读取中…")).toBeTruthy();
+    expect(screen.queryByText("还没有人物")).toBeNull();
+    expect(screen.queryByText(/0 人/)).toBeNull();
   });
 
   it("集合为空时只有一处创建入口，右侧给完整创建引导", async () => {
@@ -273,6 +286,22 @@ describe("CharactersPanel", () => {
     expect(screen.getByText("从左侧选择人物，查看资料、关系与出场章节。")).toBeTruthy();
   });
 
+  it("列表返回 null：左侧局部失败与重试，右侧不误判为空集合", async () => {
+    api.novelCharacterList
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({ characters: [charA] });
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("人物列表返回为空");
+    });
+    expect(screen.getByText(/档案暂时无法打开/)).toBeTruthy();
+    expect(screen.queryByText(/还没有人物/)).toBeNull();
+
+    screen.getByRole("button", { name: "重试" }).click();
+    expect(await screen.findByText("林雷")).toBeTruthy();
+  });
+
   it("归档项目：新建/保存/删除入口全部置灰并展示只读原因", async () => {
     render(<CharactersPanel {...base} archived onNotice={vi.fn()} />);
     await screen.findByText("林雷");
@@ -281,6 +310,15 @@ describe("CharactersPanel", () => {
       (screen.getByRole("button", { name: "新建人物" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.getByText(/项目已归档/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText("林雷"));
+    await screen.findByDisplayValue("林雷");
+    expect(
+      (screen.getByRole("button", { name: "保存人物" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "删除人物" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 
   it("归档且集合为空时不存在可点击的创建入口", async () => {
@@ -540,11 +578,54 @@ describe("CharactersPanel", () => {
     screen.getByText("林雷").click();
     await screen.findByDisplayValue("林雷");
 
+    // 危险删除先走 ConfirmDialog：列出人物名称与影响范围，确认后才调删除接口。
     screen.getByRole("button", { name: "删除人物" }).click();
-    const confirm = within(await screen.findByRole("dialog", { name: "删除人物？" })).getByRole("button", { name: "删除人物" });
-    confirm.click();
-    await waitFor(() => expect(api.novelCharacterDelete).toHaveBeenCalledWith("ca", { expectedRevision: 1, previewHash: "preview-original" }));
-    await waitFor(() => expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS));
+    const dialog = await screen.findByRole("dialog", { name: "删除人物？" });
+    expect(within(dialog).getByText(/林雷/)).toBeTruthy();
+    within(dialog).getByRole("button", { name: "删除人物" }).click();
+
+    await waitFor(() => {
+      expect(api.novelCharacterDelete).toHaveBeenCalledWith("ca", { expectedRevision: 1, previewHash: "preview-original" });
+    });
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
+    });
+  });
+
+  it("删除确认框取消后不调用删除接口，人物保留", async () => {
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("林雷");
+    screen.getByText("林雷").click();
+    await screen.findByDisplayValue("林雷");
+
+    screen.getByRole("button", { name: "删除人物" }).click();
+    const dialog = await screen.findByRole("dialog", { name: "删除人物？" });
+    within(dialog).getByRole("button", { name: "取消" }).click();
+
+    expect(api.novelCharacterDelete).not.toHaveBeenCalled();
+    // 取消后详情仍保留当前人物。
+    expect(await screen.findByDisplayValue("林雷")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("删除失败时错误可见、人物保留，不静默吞错", async () => {
+    api.novelCharacterDelete.mockRejectedValueOnce(new Error("删除失败"));
+    const onNotice = vi.fn();
+    render(<CharactersPanel {...base} archived={false} onNotice={onNotice} />);
+    await screen.findByText("林雷");
+    screen.getByText("林雷").click();
+    await screen.findByDisplayValue("林雷");
+
+    screen.getByRole("button", { name: "删除人物" }).click();
+    const dialog = await screen.findByRole("dialog", { name: "删除人物？" });
+    within(dialog).getByRole("button", { name: "删除人物" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("删除失败");
+    });
+    expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("删除失败"));
+    // 目标人物未被删除，详情仍在。
+    expect(screen.getByDisplayValue("林雷")).toBeTruthy();
   });
 
   // ── 分页、全量总数与失败降级 ────────────────────────────────────────────

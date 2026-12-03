@@ -15,8 +15,8 @@
 
 use crate::dragdrop::payload::{DragPayloadView, MixedPart, PayloadItemView};
 use crate::dragdrop::text::{
-    extract_html, is_memory_only_url, looks_like_download_url, looks_like_image_url, normalize_text,
-    preview, single_url_in_text,
+    extract_html, is_memory_only_url, looks_like_download_url, looks_like_image_url,
+    normalize_text, preview, single_url_in_text,
 };
 use crate::dragdrop::{codes, MAX_TEXT_BYTES};
 
@@ -33,9 +33,13 @@ pub enum ImageSource {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Classification {
     /// 真实本地路径（文件或文件夹），沿用既有引用/托管语义。
-    LocalFiles { paths: Vec<String> },
+    LocalFiles {
+        paths: Vec<String>,
+    },
     /// OLE 虚拟文件描述符，条数已知，内容稍后从流里读。
-    VirtualFiles { count: usize },
+    VirtualFiles {
+        count: usize,
+    },
     Image(ImageSource),
     /// 网页链接。`is_image` / `is_file` 只是分类提示：图片与显式文件后缀
     /// 在拖到目录时允许后端下载一次（不代表已经有字节）。
@@ -44,14 +48,20 @@ pub enum Classification {
         is_image: bool,
         is_file: bool,
     },
-    Html { text: String, image_url: Option<String> },
+    Html {
+        text: String,
+        image_url: Option<String>,
+    },
     Text(String),
     /// 同一拖放确实包含多种可投递类型（例如「本地文件 + 虚拟文件」）。
     Mixed {
         local_paths: Vec<String>,
         virtual_count: usize,
     },
-    Unsupported { reason: String, code: &'static str },
+    Unsupported {
+        reason: String,
+        code: &'static str,
+    },
 }
 
 impl Classification {
@@ -233,8 +243,7 @@ pub fn classify(facts: &DragFacts) -> Classification {
                 // 只有 uri-list 指向的正是 HTML 里的图片时，才允许用图片语义
                 // 顶替无扩展名地址；uri-list 是别的链接（HTML 里另有 <a>）时，
                 // 仍然是用户拖的链接，不能换成预览图。
-                let html_image_matches_url =
-                    extract.image_url.as_deref() == Some(url.as_str());
+                let html_image_matches_url = extract.image_url.as_deref() == Some(url.as_str());
                 if extract.text.trim().is_empty()
                     || (html_image_matches_url && !has_plain_selection_text)
                 {
@@ -243,8 +252,9 @@ pub fn classify(facts: &DragFacts) -> Classification {
                         // 后端拿不到字节，前端也不该发起一次注定失败的下载。
                         if is_memory_only_url(&img) {
                             return Classification::Unsupported {
-                                reason: "来源只提供页面内存里的图片（blob:/data:），无法读取原图字节"
-                                    .into(),
+                                reason:
+                                    "来源只提供页面内存里的图片（blob:/data:），无法读取原图字节"
+                                        .into(),
                                 code: codes::DRAG_FORMAT_UNSUPPORTED,
                             };
                         }
@@ -332,7 +342,13 @@ pub fn classify(facts: &DragFacts) -> Classification {
         reason: format!(
             "来源提供了 {} 种格式（{}），但都不是可读取的内容类型",
             facts.formats.len(),
-            facts.formats.iter().take(3).cloned().collect::<Vec<_>>().join("、")
+            facts
+                .formats
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("、")
         ),
         code: codes::DRAG_FORMAT_UNSUPPORTED,
     }
@@ -365,7 +381,11 @@ mod tests {
     fn 资源管理器拖文件时压制路径文本旁路() {
         // 真实场景：CF_HDROP + CF_UNICODETEXT(路径) + FileNameW
         let f = DragFacts {
-            formats: vec!["CF_HDROP".into(), "CF_UNICODETEXT".into(), "FileNameW".into()],
+            formats: vec![
+                "CF_HDROP".into(),
+                "CF_UNICODETEXT".into(),
+                "FileNameW".into(),
+            ],
             hdrop_paths: vec!["C:\\a\\报表.pdf".into()],
             text: Some("C:\\a\\报表.pdf".into()),
             ..facts()
@@ -380,7 +400,11 @@ mod tests {
     fn 浏览器图片拖拽按_HTML_而不是拖拽预览_DIB() {
         // 真实场景：text/html + text/uri-list + CF_DIB(预览图)。DIB 不得抢占。
         let f = DragFacts {
-            formats: vec!["HTML Format".into(), "text/uri-list".into(), "CF_DIB".into()],
+            formats: vec![
+                "HTML Format".into(),
+                "text/uri-list".into(),
+                "CF_DIB".into(),
+            ],
             html: Some(r#"<img src="https://cdn.example/cat.png" width="120">"#.into()),
             url: Some("https://cdn.example/cat.png".into()),
             has_dib: true,

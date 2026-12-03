@@ -92,7 +92,9 @@ fn status_of(diag: &Diagnostics) -> DiagnosticsStatus {
         skipped_lines: counters[6],
         degraded: diag.is_disabled(),
         last_error: diag.last_writer_error(),
-        last_failure_kind: diag.last_failure_kind().map(|kind| kind.as_str().to_string()),
+        last_failure_kind: diag
+            .last_failure_kind()
+            .map(|kind| kind.as_str().to_string()),
     }
 }
 
@@ -216,7 +218,14 @@ pub async fn diagnostics_export(
         // 先刷盘并取得**可信结果**：无法确认时报告里如实标记，不伪装完整。
         let flush = diag.flush_blocking();
         let dir = diag.dir().to_path_buf();
-        query::export_with_db(&dir, &diag, &filter, flush, include_security_audit, Some(db.as_ref()))
+        query::export_with_db(
+            &dir,
+            &diag,
+            &filter,
+            flush,
+            include_security_audit,
+            Some(db.as_ref()),
+        )
     })
     .await
     .map_err(|e| AppError::Agent(format!("诊断导出任务失败: {e}")))?

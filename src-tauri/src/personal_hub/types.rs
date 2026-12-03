@@ -41,7 +41,9 @@ pub enum HubState {
     Running,
     Stopping,
     /// 异常失败，可由 `recover_after_failure` 尝试重建管道。
-    Failed { reason: String },
+    Failed {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

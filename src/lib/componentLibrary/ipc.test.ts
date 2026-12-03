@@ -10,6 +10,7 @@ vi.mock("../errors", () => ({
 }));
 
 import {
+  cancelComponentScan,
   listComponentSources,
   prepareComponentScan,
   listScannedComponents,
@@ -26,11 +27,16 @@ describe("componentLibrary IPC 项目作用域", () => {
     expect(invoke).toHaveBeenLastCalledWith("component_library_source_list", { projectId: "project-1" });
 
     invoke.mockResolvedValueOnce({});
-    await prepareComponentScan("source-1", "project-1");
+    await prepareComponentScan("source-1", "project-1", "scan-1");
     expect(invoke).toHaveBeenLastCalledWith("component_library_scan_prepare", {
       sourceId: "source-1",
       projectId: "project-1",
+      scanId: "scan-1",
     });
+
+    invoke.mockResolvedValueOnce(true);
+    await cancelComponentScan("scan-1");
+    expect(invoke).toHaveBeenLastCalledWith("component_library_scan_cancel", { scanId: "scan-1" });
 
     invoke.mockResolvedValueOnce([]);
     await listScannedComponents("source-1", "project-1");

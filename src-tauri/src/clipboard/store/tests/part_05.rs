@@ -15,8 +15,7 @@ fn paste_job_records_per_item_state_and_uncertain_bucket() {
     record_paste_item_state(&db, &job, &a.item.id, "preparing", None).unwrap();
     record_paste_item_state(&db, &job, &a.item.id, "input_sent", None).unwrap();
     record_paste_item_state(&db, &job, &a.item.id, "unverified", Some("无接收信号")).unwrap();
-    record_paste_item_state(&db, &job, &b.item.id, "uncertain", Some("按键发送失败"))
-        .unwrap();
+    record_paste_item_state(&db, &job, &b.item.id, "uncertain", Some("按键发送失败")).unwrap();
     let rows = list_paste_items(&db, &job).unwrap();
     assert_eq!(rows.len(), 2, "每个条目都要有独立状态行");
     assert_eq!(rows[0].position, 0, "原始顺序必须保留");
@@ -79,10 +78,7 @@ fn dispatching_items_survive_crash_as_uncertain_and_never_auto_resend() {
     .unwrap();
     let row = &list_paste_items(&db, &job).unwrap()[0];
     assert_eq!(row.state, "dispatching");
-    assert!(
-        !row.retry_safe,
-        "正在发送的条目绝不能标成可安全重试"
-    );
+    assert!(!row.retry_safe, "正在发送的条目绝不能标成可安全重试");
     assert!(
         row.dispatch_started_at.is_some(),
         "必须记下投递时刻，崩溃后据此判断可能已送达"
@@ -125,17 +121,7 @@ fn finish_paste_job_merges_historical_uncertain_instead_of_overwriting() {
     )
     .unwrap();
     // 第二轮续跑：只剩第 2 项，本轮没有新的不确定项。
-    let total = finish_paste_job(
-        &db,
-        &job,
-        "completed",
-        1,
-        &[],
-        &[],
-        "续跑完成",
-        false,
-    )
-    .unwrap();
+    let total = finish_paste_job(&db, &job, "completed", 1, &[], &[], "续跑完成", false).unwrap();
     let row = get_paste_job(&db, &job).unwrap();
     assert_eq!(
         row.uncertain_items,
@@ -171,7 +157,10 @@ fn resolve_uncertain_resend_restores_original_order() {
     resolve_uncertain_item(&db, &job, &a.item.id, "resend").unwrap();
     let row = get_paste_job(&db, &job).unwrap();
     assert!(row.uncertain_items.is_empty());
-    assert_eq!(row.remaining_items, vec![a.item.id.clone(), b.item.id.clone()]);
+    assert_eq!(
+        row.remaining_items,
+        vec![a.item.id.clone(), b.item.id.clone()]
+    );
     assert_eq!(row.status, "paused", "重发需要用户再点继续，不自动开跑");
 
     // 未在不确定集合里的条目不能被当成不确定项处置。
@@ -187,9 +176,8 @@ fn html_raw_is_preserved_while_preview_stays_clean() {
     let s = settings();
     let mut p = text_payload("正文");
     p.kind = "html".into();
-    p.html =
-        "<div onclick=\"x()\">正文<script>alert(1)</script><style>.a{color:red}</style></div>"
-            .into();
+    p.html = "<div onclick=\"x()\">正文<script>alert(1)</script><style>.a{color:red}</style></div>"
+        .into();
     let a = record_capture(&db, &root.0, &p, &s).unwrap();
     // 原文原样保留：复制富文本要还原用户当时复制到的格式，采集侧不做破坏性改写
     assert!(a.item.html.contains("<script"), "原始 HTML 必须原样保留");

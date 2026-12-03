@@ -7,7 +7,7 @@
 //!
 //! 两类条目共用同一组件与同一位置，不再为文件操作另建独立页面。
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, Loader2, Pause, Play, RotateCcw, X } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import {
@@ -98,9 +98,15 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
   useEffect(() => subscribeQueue(setEntries), []);
   useEffect(() => subscribeFileJobs(setJobs), []);
 
-  // 结果提示统一走全局 toast（`useUiStore.showToast` → 底部居中胶囊，4s/8s 自动消失、
-  // 悬停暂停、可关闭）：本面板只在还有「进行中」或「失败待处理」任务时出现，
-  // 成功完成后立即收起，不再自建一套结果条样式（2026-11-29 用户反馈）。
+  /**
+   * 同一任务 ID 只能展示一次：后端 JobSnapshot 是 job-backed 操作的唯一权威，
+   * 历史遗留的本地队列条目若与某个任务同 ID，必须让位给后端快照。
+   */
+  const jobIds = useMemo(() => new Set(jobs.map((job) => job.id)), [jobs]);
+
+  // 结果提示统一走全局 toast（`useUiStore.showToast` → 视觉中心上方的浮动胶囊，
+  // 4s/8s 自动消失、悬停暂停、可关闭）：本面板只在还有「进行中」或「失败待处理」
+  // 任务时出现，成功完成后立即收起，不再自建一套结果条样式（2026-11-29 用户反馈）。
   useEffect(() => {
     if (!onNotice) return;
     const fresh: Array<{ id: string; text: string; kind: "success" | "warning" }> = [];
@@ -126,6 +132,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
       );
     }
     for (const entry of entries) {
+      if (jobIds.has(entry.id)) continue;
       if (entry.status === "running" || announcedRef.current.has(entry.id)) continue;
       if (entry.status === "failed" || entry.failed > 0 || entry.skipped > 0 || entry.partial > 0) {
         continue;
@@ -144,7 +151,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
     }
     // 一次变更最多播报 3 条，避免批量操作刷屏。
     for (const item of fresh.slice(0, 3)) onNotice(item.text, item.kind);
-  }, [jobs, entries, onNotice, t]);
+  }, [jobs, entries, jobIds, onNotice, t]);
 
   // 后端的暂停/继续/取消状态回传后解除 pending；任务结束也解除。
   useEffect(() => {
@@ -188,11 +195,12 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
   const visibleJobs = expanded ? allJobs : allJobs.slice(0, 2);
   const attentionEntries = entries.filter(
     (entry) =>
-      entry.status === "running" ||
-      entry.status === "failed" ||
-      entry.failed > 0 ||
-      entry.skipped > 0 ||
-      entry.partial > 0,
+      !jobIds.has(entry.id) &&
+      (entry.status === "running" ||
+        entry.status === "failed" ||
+        entry.failed > 0 ||
+        entry.skipped > 0 ||
+        entry.partial > 0),
   );
   const visibleLocal = expanded
     ? [...attentionEntries].reverse()

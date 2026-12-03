@@ -7,25 +7,36 @@
 //!   失焦、切换章节与组件卸载时立即落盘；
 //! - 所有异步结果都校验「仍是当前项目」，切换项目后不把旧项目结果写进新项目。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   AlertCircle,
+  Archive,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  GripVertical,
   Info,
+  Layers,
   Loader2,
+  MapPin,
+  MoreHorizontal,
+  MousePointerClick,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
   Pencil,
   Plus,
+  Search,
   Trash2,
+  Users,
+  X,
 } from "lucide-react";
 
-import { ConfirmDialog, EmptyState } from "../components/ui";
+import { ConfirmDialog, DropdownMenu, EmptyState, WorkspaceState, type DropdownMenuItem } from "../components/ui";
 import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import "./creative/novel/manuscript.css";
@@ -58,6 +69,50 @@ import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh"
 
 const AUTOSAVE_MS = 900;
 const EXTERNAL_KINDS = ["novel.volume", "novel.chapter"];
+const INSPECTOR_MIN_WIDTH = 260;
+const INSPECTOR_MAX_WIDTH = 380;
+const INSPECTOR_DEFAULT_WIDTH = 300;
+/** 正文与资料栏之间的拖拽命中带宽度；宽度预算必须扣除它才是真实正文列。 */
+const INSPECTOR_RESIZER_WIDTH = 6;
+const INSPECTOR_BODY_MIN_WIDTH = 520;
+const INSPECTOR_WIDTH_STORAGE_KEY = "taskdock.novel.manuscript.inspectorWidth";
+const RESIZE_STEP = 8;
+
+/** 当前 frame 宽度下资料栏的真实上限：扣除 6px 分隔条，正文至少保留 520px。 */
+function inspectorMaxForFrame(frameWidth: number): number {
+  if (frameWidth <= 0) return INSPECTOR_MAX_WIDTH;
+  return Math.min(
+    INSPECTOR_MAX_WIDTH,
+    Math.max(
+      INSPECTOR_MIN_WIDTH,
+      frameWidth - INSPECTOR_BODY_MIN_WIDTH - INSPECTOR_RESIZER_WIDTH,
+    ),
+  );
+}
+
+function readInspectorWidth(): number {
+  if (typeof window === "undefined") return INSPECTOR_DEFAULT_WIDTH;
+  try {
+    const raw = window.localStorage.getItem(INSPECTOR_WIDTH_STORAGE_KEY);
+    const value = raw ? Number(raw) : Number.NaN;
+    if (!Number.isFinite(value)) return INSPECTOR_DEFAULT_WIDTH;
+    return Math.min(INSPECTOR_MAX_WIDTH, Math.max(INSPECTOR_MIN_WIDTH, Math.round(value)));
+  } catch {
+    return INSPECTOR_DEFAULT_WIDTH;
+  }
+}
+
+function persistInspectorWidth(width: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      INSPECTOR_WIDTH_STORAGE_KEY,
+      String(Math.round(Math.min(INSPECTOR_MAX_WIDTH, Math.max(INSPECTOR_MIN_WIDTH, width)))),
+    );
+  } catch {
+    // 宽度记忆失败不阻断布局使用。
+  }
+}
 
 // 自动保存 / 纯文本说明：不占正文视觉流，收进底部状态条右侧图标的 data-tip。
 const EDITOR_HINT =
@@ -87,6 +142,11 @@ export interface NovelManuscriptPanelProps {
   initialChapterId?: string | null;
   /** 已消费 initialChapterId；父级据此清掉暂存的章节 ID，避免下次进入反复跳转。 */
   onInitialChapterApplied?: () => void;
+  /**
+   * 壳层沉浸模式：进入时自动收起目录与资料栏，退出时恢复进入前状态。
+   * 不改变项目 key 与保存事务，组件不重挂。
+   */
+  immersiveMode?: boolean;
 }
 
 function byOrder<T extends { sortOrder: number; createdAt: string; id: string }>(a: T, b: T) {
@@ -128,6 +188,7 @@ export default function NovelManuscriptPanel({
   registerFlush,
   initialChapterId,
   onInitialChapterApplied,
+  immersiveMode = false,
 }: NovelManuscriptPanelProps) {
   const [volumes, setVolumes] = useState<NovelVolume[]>([]);
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
@@ -157,29 +218,66 @@ export default function NovelManuscriptPanel({
   const [confirmReloadOpen, setConfirmReloadOpen] = useState(false);
 
   /**
-   * 右侧「本章资料」检查器：默认展开，窄容器由 CSS 转为下方抽屉。
+   * 右侧「本章资料」检查器：普通工作台默认展开，窄容器由 CSS 转为覆盖式抽屉。
    * 不改变正文保存状态机——面板只读章节 ID，不参与 flush 决策。
    */
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(!immersiveMode);
   /**
-   * 窄容器（≤560px 容器宽度，约 800px 窗口）下检查器改为覆盖式抽屉并默认收起，
-   * 避免 800px 窗口里资料栏把正文压到约 107px。用户手动开关后不再自动改回。
+   * 窄容器（workbench ≤820px）下检查器改为覆盖式抽屉并默认收起。
+   * 该阈值必须与 manuscript.css 的 `@container manuscript-workbench (max-width:820.5px)`
+   * 一致；用户在当前档位手动开关后，重复 ResizeObserver 回调不覆盖其选择。
    */
   const [narrowLayout, setNarrowLayout] = useState(false);
   /**
-   * 正文列阅读宽度档位：comfort = 舒适（约 46 汉字/行），wide = 宽屏（约 58 汉字/行）。
-   * 只影响正文列最大宽度，不改变编辑器结构与保存状态机；上限由 CSS 变量控制，
-   * 宽屏也不会随窗口无限扩张。
+   * 左侧卷章目录折叠：收起后由根节点 CSS 释放整个 WorkspaceSplit 列，
+   * 工作台内保留 28px 展开轨；不改变 WorkspaceSplit 的宽度记忆。
+   */
+  const [treeCollapsed, setTreeCollapsed] = useState(immersiveMode);
+  /** 右侧资料栏可调宽度：普通宽档参与 flex，窄档覆盖抽屉不消费该值。 */
+  const [inspectorWidth, setInspectorWidth] = useState(readInspectorWidth);
+  /** 由真实 frame 宽度推导的资料栏上限；随容器变化更新，渲染时再夹住记忆宽度。 */
+  const [inspectorMaxWidth, setInspectorMaxWidth] = useState(INSPECTOR_MAX_WIDTH);
+  const [inspectorResizing, setInspectorResizing] = useState(false);
+  const inspectorResizeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startWidth: number;
+    maxWidth: number;
+  } | null>(null);
+  const inspectorWidthRef = useRef(inspectorWidth);
+  const treeCollapsedRef = useRef(treeCollapsed);
+  const focusModeRef = useRef(immersiveMode);
+  /**
+   * 专注前的普通工作台快照：只在「普通 → 专注」时写入。
+   * 首次挂载即专注时没有真实历史，保持 null；退出按当前窄/宽档默认值恢复，
+   * 不能凭空假设目录展开、资料栏打开。
+   */
+  const focusPrevRef = useRef<{ treeCollapsed: boolean; inspectorOpen: boolean } | null>(null);
+  /** 卷节点折叠只影响目录可见性，不改变章节数据与当前选中。 */
+  const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(() => new Set());
+  /** 拖拽中的章节与目标行：只做视觉反馈，真实排序在 drop 后一次提交。 */
+  const [draggingChapterId, setDraggingChapterId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
+  /**
+   * 正文列阅读宽度档位：comfort = 舒适（约 46 汉字/行），wide = 宽屏（占满编辑列）。
+   * 只影响正文列最大宽度，不改变编辑器结构与保存状态机。
    */
   const [readingWidth, setReadingWidth] = useState<"comfort" | "wide">("comfort");
+  /**
+   * 卷章目录的本地搜索（导航层过滤，不新增 IPC、不读正文）。
+   * 只过滤卷名 / 章节名；不改变真实排序、不改变当前章节，也不参与保存决策。
+   */
+  const [treeQuery, setTreeQuery] = useState("");
   /**
    * 空白章节引导：选中章节但正文为空时，先显示「开始写这一章」的大空态；
    * 用户点击后才渲染 textarea 并聚焦。只影响首次落笔，不参与保存状态机。
    */
   const [editorEngaged, setEditorEngaged] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const treeScrollRef = useRef<HTMLDivElement | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
-  const inspectorUserToggledRef = useRef(false);
+  /** 上一次观察到的布局档位；只在宽/窄档位真正切换时重置抽屉默认态。 */
+  const lastNarrowRef = useRef<boolean | null>(null);
   const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
     EMPTY_CHAPTER_REF_COUNTS,
   );
@@ -221,13 +319,37 @@ export default function NovelManuscriptPanel({
   draftRef.current = draft;
   archivedRef.current = archived;
   deleteTargetRef.current = deleteTarget;
+  treeCollapsedRef.current = treeCollapsed;
+  inspectorWidthRef.current = inspectorWidth;
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      document.body.classList.remove("ui-resizer-dragging");
+      delete document.body.dataset.resizeAxis;
     };
   }, []);
+
+  /**
+   * 专注写作：由壳层 immersiveMode 驱动。进入时记录普通工作台开合状态并收起两侧；
+   * 退出时恢复。依赖里带 tree/inspector 是为了拿到进入瞬间的真实状态，守卫 ref
+   * 保证状态变化不会反复触发。组件不重挂，草稿与保存事务不受影响。
+   */
+  useEffect(() => {
+    if (focusModeRef.current === immersiveMode) return;
+    focusModeRef.current = immersiveMode;
+    if (immersiveMode) {
+      focusPrevRef.current = { treeCollapsed, inspectorOpen };
+      setTreeCollapsed(true);
+      setInspectorOpen(false);
+      return;
+    }
+    const previous = focusPrevRef.current;
+    focusPrevRef.current = null;
+    setTreeCollapsed(previous?.treeCollapsed ?? false);
+    setInspectorOpen(previous?.inspectorOpen ?? !narrowLayout);
+  }, [immersiveMode, treeCollapsed, inspectorOpen, narrowLayout]);
 
   /**
    * 删除前读取后端影响快照：章节与整卷分别请求对应命令。
@@ -274,21 +396,164 @@ export default function NovelManuscriptPanel({
   }, [deleteTarget, projectId, loadDeleteImpact]);
 
   /**
-   * 容器宽度监听：宽度 ≤720px 时资料检查器变成抽屉，并且**首次进入**默认收起。
+   * 容器宽度监听：workbench ≤820px 时资料检查器变成覆盖式抽屉，且首次进入
+   * 窄档位默认收起；宽档位默认展开。只在档位切换时重置，重复回调不覆盖用户手动开关。
    * jsdom 没有 ResizeObserver：测试环境保持默认展开，真实桌面由这里接管。
    */
-  useEffect(() => {
+  useLayoutEffect(() => {
     const frame = workbenchFrameRef.current;
     if (!frame || typeof ResizeObserver === "undefined") return;
+    const applyWidth = (width: number) => {
+      // CSS 容器查询按 820.5px 收口：WebView2 在 125% DPI 下容器常出现 820.4px
+      // 这类亚像素宽度，820px 整数阈值会让 React 与 CSS 在边界各判一边。
+      const nextNarrow = width <= 820.5;
+      setNarrowLayout(nextNarrow);
+      setInspectorMaxWidth(inspectorMaxForFrame(width));
+      if (lastNarrowRef.current === nextNarrow) return;
+      lastNarrowRef.current = nextNarrow;
+      // 进入窄档一定收起；回到宽档只有在普通工作台且目录展开时才默认打开。
+      // 目录折叠/专注模式本身会改变 workbench 宽度，不能因此把用户已收起的资料栏又弹开。
+      setInspectorOpen(
+        nextNarrow ? false : !treeCollapsedRef.current && !focusModeRef.current,
+      );
+    };
+    applyWidth(frame.clientWidth);
     const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? frame.clientWidth;
-      const narrow = width <= 560;
-      setNarrowLayout(narrow);
-      if (!inspectorUserToggledRef.current) setInspectorOpen(!narrow);
+      applyWidth(entries[0]?.contentRect.width ?? frame.clientWidth);
     });
     observer.observe(frame);
     return () => observer.disconnect();
   }, []);
+
+  // 项目切换后目录筛选必须回到完整树；搜索只是导航层，不跨项目保留。
+  useEffect(() => {
+    setTreeQuery("");
+  }, [projectId]);
+
+  // 筛选结果集中时，旧的滚动位置可能把命中的卷标题滚出视口；每次查询变化
+  // 都把目录回到顶部，让用户先看到「哪一卷命中了」。
+  useEffect(() => {
+    if (treeScrollRef.current) treeScrollRef.current.scrollTop = 0;
+  }, [treeQuery, projectId]);
+
+  /**
+   * 切章后自动展开当前章节所在卷（用户手动折叠当前卷时不强行展开，因为
+   * selectedId 未变，本 effect 不会重跑），并让当前行滚动到目录可视区。
+   */
+  useEffect(() => {
+    const volumeId = chapters.find((item) => item.id === selectedId)?.volumeId;
+    if (!volumeId) return;
+    setCollapsedVolumes((previous) => {
+      if (!previous.has(volumeId)) return previous;
+      const next = new Set(previous);
+      next.delete(volumeId);
+      return next;
+    });
+  }, [selectedId, chapters]);
+
+  useEffect(() => {
+    if (!selectedId || typeof window.requestAnimationFrame !== "function") return;
+    const frame = window.requestAnimationFrame(() => {
+      const container = treeScrollRef.current;
+      const active = container?.querySelector<HTMLElement>(".manuscript-chapter.is-active");
+      if (active?.scrollIntoView) active.scrollIntoView({ block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedId, collapsedVolumes, treeQuery]);
+
+  /** 资料栏宽度上限随 frame 实际宽度收缩，保证正文至少保留 520px 可读列。 */
+  const maxInspectorWidth = useCallback(() => {
+    const frameWidth = workbenchFrameRef.current?.clientWidth ?? 0;
+    return inspectorMaxForFrame(frameWidth);
+  }, []);
+
+  const commitInspectorWidth = useCallback(
+    (next: number) => {
+      const value = Math.min(maxInspectorWidth(), Math.max(INSPECTOR_MIN_WIDTH, Math.round(next)));
+      inspectorWidthRef.current = value;
+      setInspectorWidth(value);
+      persistInspectorWidth(value);
+      return value;
+    },
+    [maxInspectorWidth],
+  );
+
+  const finishInspectorResize = useCallback(() => {
+    const session = inspectorResizeRef.current;
+    if (!session) return;
+    inspectorResizeRef.current = null;
+    setInspectorResizing(false);
+    document.body.classList.remove("ui-resizer-dragging");
+    delete document.body.dataset.resizeAxis;
+    persistInspectorWidth(inspectorWidthRef.current);
+  }, []);
+
+  const beginInspectorResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || inspectorResizeRef.current) return;
+      event.preventDefault();
+      const width = Math.min(
+        maxInspectorWidth(),
+        Math.max(INSPECTOR_MIN_WIDTH, inspectorWidthRef.current),
+      );
+      inspectorResizeRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startWidth: width,
+        maxWidth: maxInspectorWidth(),
+      };
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // 指针捕获不可用时仍允许拖动；pointerup 仍由元素自身接收。
+      }
+      document.body.classList.add("ui-resizer-dragging");
+      document.body.dataset.resizeAxis = "x";
+      setInspectorResizing(true);
+    },
+    [maxInspectorWidth],
+  );
+
+  const moveInspectorResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const session = inspectorResizeRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    const next = session.startWidth - (event.clientX - session.startX);
+    const value = Math.min(session.maxWidth, Math.max(INSPECTOR_MIN_WIDTH, Math.round(next)));
+    inspectorWidthRef.current = value;
+    setInspectorWidth(value);
+  }, []);
+
+  const endInspectorResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (inspectorResizeRef.current?.pointerId !== event.pointerId) return;
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      } catch {
+        // 已释放或浏览器不支持时忽略。
+      }
+      finishInspectorResize();
+    },
+    [finishInspectorResize],
+  );
+
+  const onInspectorResizerKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      commitInspectorWidth(inspectorWidth + RESIZE_STEP);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      commitInspectorWidth(inspectorWidth - RESIZE_STEP);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      commitInspectorWidth(INSPECTOR_MIN_WIDTH);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      commitInspectorWidth(maxInspectorWidth());
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      commitInspectorWidth(INSPECTOR_DEFAULT_WIDTH);
+    }
+  };
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -454,6 +719,17 @@ export default function NovelManuscriptPanel({
                       }
                     : c,
                 ),
+              );
+              // 已打开的章节对象也要同步落库时间，否则底部「自动保存于」会停留在
+              // 本次编辑会话开始前的旧 updatedAt。
+              setChapter((prev) =>
+                prev && prev.id === chapterId
+                  ? {
+                      ...prev,
+                      wordCount: result.chapter.wordCount,
+                      updatedAt: result.chapter.updatedAt,
+                    }
+                  : prev,
               );
               setSaveState(draftRef.current === content ? "saved" : "pending");
             }
@@ -791,7 +1067,57 @@ export default function NovelManuscriptPanel({
     () => chapters.reduce((sum, c) => sum + c.wordCount, 0),
     [chapters],
   );
-  const visibleChapters = chapters.filter((c) => c.volumeId === null || volumes.some((v) => v.id === c.volumeId));
+  /** 全书是否有任何结构；决定右侧是「开始」还是「选择/补齐」。 */
+  const hasContent = sortedVolumes.length > 0 || chapters.length > 0;
+  /**
+   * 目录搜索（纯前端）：卷名命中显示整卷，章节名命中显示所属卷与匹配章节。
+   * 过滤结果不参与任何数据排序或选择状态；清除搜索即恢复完整树。
+   */
+  const normalizedTreeQuery = treeQuery.trim().toLocaleLowerCase();
+  const treeFiltering = normalizedTreeQuery.length > 0;
+  const matchesTreeQuery = (title: string) =>
+    title.toLocaleLowerCase().includes(normalizedTreeQuery);
+  const filteredVolumes = treeFiltering
+    ? sortedVolumes
+        .map((volume) => {
+          const rows = chaptersOf(volume.id);
+          const selfMatch = matchesTreeQuery(volume.title);
+          return {
+            volume,
+            rows: selfMatch ? rows : rows.filter((row) => matchesTreeQuery(row.title)),
+            selfMatch,
+          };
+        })
+        .filter((group) => group.selfMatch || group.rows.length > 0)
+    : [];
+  const filteredUnfiled = treeFiltering
+    ? unfiledChapters.filter((row) => matchesTreeQuery(row.title))
+    : [];
+  const treeNoResults =
+    treeFiltering && filteredVolumes.length === 0 && filteredUnfiled.length === 0;
+  const currentTreeTitle =
+    selectedId !== null ? chapters.find((row) => row.id === selectedId)?.title ?? null : null;
+  /**
+   * 当前章节是否被筛选隐藏：卷名命中时该卷全部章节可见，因此必须按可见结果判断，
+   * 不能只看章节标题是否命中。隐藏时编辑器保持当前章节，只给提示与清除入口。
+   */
+  const currentTreeHidden =
+    treeFiltering &&
+    currentTreeTitle !== null &&
+    !filteredVolumes.some((group) => group.rows.some((row) => row.id === selectedId)) &&
+    !filteredUnfiled.some((row) => row.id === selectedId);
+  /**
+   * 未选中章节时的快捷入口：按最近更新时间取前 6 章。
+   * 删除当前章后 `selectedId` 会归 null，但其余章节仍在；此时必须让用户直接
+   * 选择已有章节，而不是把他推向「新建第一章」。
+   */
+  const recentChapters = useMemo(
+    () =>
+      [...chapters]
+        .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
+        .slice(0, 6),
+    [chapters],
+  );
   const currentWordCount = chapterLoading ? (chapter?.wordCount ?? 0) : countWords(draft);
 
   // 章节位置（卷 / 第 N 章）：页头只表达所在位置，章名只在正文大标题出现一次。
@@ -822,10 +1148,12 @@ export default function NovelManuscriptPanel({
   // 胶囊文案由真实保存状态 / 归档 / 读取中派生，不展示未接入的目标或进度环。
 
   const savedAt = formatSavedAt(chapter?.updatedAt);
-  // 仅在草稿已落库（已保存 / 干净空闲）时展示保存时间；待保存 / 保存中 / 失败时
-  // 不把陈旧的 updatedAt 当成「刚刚自动保存」。
+  // 仅在草稿已落库时展示保存时间：已保存态，或初始加载的非空正文（其 updatedAt 即为上次落库时间）。
+  // 空白章节 created/updatedAt 只是建档时间，不能伪装成「自动保存于」；待保存 / 保存中 / 失败同样隐藏。
   const showSavedAt =
-    Boolean(savedAt) && !archived && (saveState === "saved" || saveState === "idle");
+    Boolean(savedAt) &&
+    !archived &&
+    (saveState === "saved" || (saveState === "idle" && draft.trim().length > 0 && draft === savedRef.current));
 
   // 切章/切项目后先清零，等资料面板重新上报，避免把上一章的人数带到新章节。
   // 同时收起上一章的「开始写这一章」引导：新章节若为空需要重新给一次入口。
@@ -1031,19 +1359,9 @@ export default function NovelManuscriptPanel({
     [sortedVolumes, projectId, runBusy, onNotice, loadTree, archived],
   );
 
-  const reorderChapters = useCallback(
-    async (chapterId: string, delta: number) => {
-      if (archived) return;
-      const item = chapters.find((c) => c.id === chapterId);
-      if (!item) return;
-      // 只调整同一卷（或未分卷桶）内顺序，跨卷移动不在 B1 范围。
-      const bucket = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
-      const index = bucket.findIndex((c) => c.id === chapterId);
-      const target = index + delta;
-      if (index < 0 || target < 0 || target >= bucket.length) return;
-      const rows = [...bucket];
-      const [moved] = rows.splice(index, 1);
-      rows.splice(target, 0, moved);
+  /** 同一卷（或未分卷桶）内顺序落库：只在真正变化时调用，避免拖拽空提交。 */
+  const persistChapterOrder = useCallback(
+    async (rows: NovelChapterSummary[]) => {
       await runBusy(async () => {
         try {
           const updated: NovelChapterSummary[] = [];
@@ -1074,8 +1392,61 @@ export default function NovelManuscriptPanel({
         }
       });
     },
-    [chapters, chaptersOf, unfiledChapters, projectId, runBusy, onNotice, loadTree, archived],
+    [projectId, runBusy, onNotice, loadTree],
   );
+
+  const reorderChapters = useCallback(
+    async (chapterId: string, delta: number) => {
+      if (archived) return;
+      const item = chapters.find((c) => c.id === chapterId);
+      if (!item) return;
+      // 只调整同一卷（或未分卷桶）内顺序，跨卷移动不在 B1 范围。
+      const bucket = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
+      const index = bucket.findIndex((c) => c.id === chapterId);
+      const target = index + delta;
+      if (index < 0 || target < 0 || target >= bucket.length) return;
+      const rows = [...bucket];
+      const [moved] = rows.splice(index, 1);
+      rows.splice(target, 0, moved);
+      await persistChapterOrder(rows);
+    },
+    [chapters, chaptersOf, unfiledChapters, archived, persistChapterOrder],
+  );
+
+  /** 拖拽到目标行上方/下方：重组同桶数组后一次性落库，不跨卷移动。 */
+  const moveChapterTo = useCallback(
+    async (chapterId: string, targetId: string, after: boolean) => {
+      if (archived || chapterId === targetId) return;
+      const item = chapters.find((c) => c.id === chapterId);
+      const target = chapters.find((c) => c.id === targetId);
+      if (!item || !target || item.volumeId !== target.volumeId) return;
+      const bucket =
+        item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
+      const originalIndex = bucket.findIndex((row) => row.id === chapterId);
+      const targetIndex = bucket.findIndex((row) => row.id === targetId);
+      if (originalIndex < 0 || targetIndex < 0) return;
+      const remaining = bucket.filter((row) => row.id !== chapterId);
+      const insertAt = remaining.findIndex((row) => row.id === targetId) + (after ? 1 : 0);
+      const rows = [...remaining];
+      rows.splice(insertAt, 0, item);
+      if (rows.every((row, index) => row.id === bucket[index]?.id)) return;
+      await persistChapterOrder(rows);
+    },
+    [archived, chapters, chaptersOf, unfiledChapters, persistChapterOrder],
+  );
+
+  const toggleVolumeCollapsed = useCallback((volumeId: string) => {
+    setCollapsedVolumes((previous) => {
+      const next = new Set(previous);
+      if (next.has(volumeId)) next.delete(volumeId);
+      else next.add(volumeId);
+      return next;
+    });
+  }, []);
+
+  const toggleTreeCollapsed = useCallback(() => {
+    setTreeCollapsed((value) => !value);
+  }, []);
 
   const settleInFlight = useCallback(async () => {
     clearTimer();
@@ -1217,21 +1588,76 @@ export default function NovelManuscriptPanel({
     ],
   );
 
-  const renderChapterRow = (item: NovelChapterSummary) => {
+  const renderChapterRow = (item: NovelChapterSummary, options: { searching?: boolean } = {}) => {
+    const searching = options.searching ?? false;
     const isSelected = selectedId === item.id;
     const isRenaming = renaming === item.id;
-    const bucketSize = (item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId)).length;
-    const bucketIndex = (item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId)).findIndex(
-      (c) => c.id === item.id,
-    );
+    const isDragging = draggingChapterId === item.id;
+    const dropState =
+      dropTarget?.id === item.id && !isDragging ? (dropTarget.after ? "after" : "before") : null;
+    const bucketRows = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
+    const bucketSize = bucketRows.length;
+    const bucketIndex = bucketRows.findIndex((c) => c.id === item.id);
+    const canDrag = !searching && !archived && !busy;
+    const chapterMenuItems: DropdownMenuItem[] = [
+      {
+        key: "rename",
+        label: "重命名",
+        icon: <Pencil size={13} />,
+        disabled: busy || archived,
+        onSelect: () => startRename(item.id, item.title),
+      },
+      {
+        key: "move-up",
+        label: "上移一位",
+        icon: <ChevronUp size={13} />,
+        disabled: busy || archived || bucketIndex <= 0,
+        onSelect: () => void reorderChapters(item.id, -1),
+      },
+      {
+        key: "move-down",
+        label: "下移一位",
+        icon: <ChevronDown size={13} />,
+        disabled: busy || archived || bucketIndex < 0 || bucketIndex >= bucketSize - 1,
+        onSelect: () => void reorderChapters(item.id, 1),
+      },
+      { key: "separator", separator: true },
+      {
+        key: "delete",
+        label: "删除章节",
+        icon: <Trash2 size={13} />,
+        danger: true,
+        disabled: busy || archived || chapterLoading,
+        onSelect: () => requestDeleteChapter(item),
+      },
+    ];
     return (
       <div
         key={item.id}
-        className={`manuscript-chapter ${isSelected ? "is-active" : ""}`}
+        className={`manuscript-chapter ${isSelected ? "is-active" : ""} ${
+          searching ? "is-filtered" : ""
+        } ${isDragging ? "is-dragging" : ""} ${dropState ? `is-drop-${dropState}` : ""}`}
+        onDragOver={(event) => {
+          if (!draggingChapterId || draggingChapterId === item.id) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          const rect = event.currentTarget.getBoundingClientRect();
+          const after = event.clientY > rect.top + rect.height / 2;
+          setDropTarget({ id: item.id, after });
+        }}
+        onDrop={(event) => {
+          if (!draggingChapterId) return;
+          event.preventDefault();
+          const dragged = draggingChapterId;
+          const drop = dropTarget;
+          setDraggingChapterId(null);
+          setDropTarget(null);
+          if (drop?.id === item.id) void moveChapterTo(dragged, item.id, drop.after);
+        }}
       >
         {isRenaming ? (
           <input
-            className="ws-input ws-flex manuscript-rename-input"
+            className="ws-input manuscript-rename-input"
             value={renameDraft}
             autoFocus
             onChange={(e) => setRenameDraft(e.target.value)}
@@ -1250,157 +1676,234 @@ export default function NovelManuscriptPanel({
           />
         ) : (
           <>
-            {/* 章序号与卷徽标一起构成「卷 / 章 / 未分卷章」三级可辨的树形层级。 */}
-            <span className="manuscript-chapter-index" aria-hidden="true">
-              {bucketIndex >= 0 ? bucketIndex + 1 : "·"}
-            </span>
-            <button
-              type="button"
-              className="manuscript-chapter-title"
-              onClick={() => void selectChapter(item.id)}
-              aria-current={isSelected ? "true" : undefined}
-            >
-              {item.title}
-            </button>
+            {/* 第一行只放序号与标题；字数与操作下沉为次级行，标题不被按钮挤占。 */}
+            <div className="manuscript-chapter-main">
+              {canDrag && (
+                <span
+                  className="manuscript-drag-handle"
+                  draggable
+                  data-tip="拖动调整同卷章节顺序"
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", item.id);
+                    setDraggingChapterId(item.id);
+                    setDropTarget(null);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingChapterId(null);
+                    setDropTarget(null);
+                  }}
+                  aria-hidden="true"
+                >
+                  <GripVertical size={11} />
+                </span>
+              )}
+              {!searching && (
+                <span className="manuscript-chapter-index" aria-hidden="true">
+                  {bucketIndex >= 0 ? bucketIndex + 1 : "·"}
+                </span>
+              )}
+              <button
+                type="button"
+                className="manuscript-chapter-title"
+                onClick={() => void selectChapter(item.id)}
+                aria-current={isSelected ? "true" : undefined}
+                data-tip={item.title}
+              >
+                {item.title}
+              </button>
+            </div>
+            <div className="manuscript-chapter-sub">
+              <span className="manuscript-count">{item.wordCount} 字</span>
+              {!searching && (
+                <span className="manuscript-row-actions">
+                  <DropdownMenu
+                    menuLabel={`章节「${item.title}」更多操作`}
+                    items={chapterMenuItems}
+                    side="bottom"
+                    alignment="end"
+                    trigger={({ ref, expanded, onClick, onKeyDown }) => (
+                      <button
+                        ref={(el) => ref(el)}
+                        type="button"
+                        className="ws-btn ws-btn-quiet"
+                        aria-label={`章节「${item.title}」更多操作`}
+                        aria-haspopup="menu"
+                        aria-expanded={expanded}
+                        disabled={busy || archived || chapterLoading}
+                        onClick={onClick}
+                        onKeyDown={onKeyDown}
+                      >
+                        <MoreHorizontal size={12} />
+                      </button>
+                    )}
+                  />
+                </span>
+              )}
+            </div>
           </>
-        )}
-        <span className="manuscript-count">{item.wordCount} 字</span>
-        {!isRenaming && (
-          <span className="manuscript-row-actions">
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              aria-label={`重命名章节「${item.title}」`}
-              disabled={busy || archived}
-              onClick={() => startRename(item.id, item.title)}
-            >
-              <Pencil size={11} />
-            </button>
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              aria-label={`上移章节「${item.title}」`}
-              disabled={busy || archived || bucketIndex <= 0}
-              onClick={() => void reorderChapters(item.id, -1)}
-            >
-              <ChevronUp size={11} />
-            </button>
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              aria-label={`下移章节「${item.title}」`}
-              disabled={busy || archived || bucketIndex < 0 || bucketIndex >= bucketSize - 1}
-              onClick={() => void reorderChapters(item.id, 1)}
-            >
-              <ChevronDown size={11} />
-            </button>
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              aria-label={`删除章节「${item.title}」`}
-              disabled={busy || archived || chapterLoading}
-              onClick={() => requestDeleteChapter(item)}
-            >
-              <Trash2 size={11} />
-            </button>
-          </span>
         )}
       </div>
     );
   };
 
-  const renderVolumeBlock = (volume: NovelVolume | null) => {
+  const renderVolumeBlock = (
+    volume: NovelVolume | null,
+    rowsOverride?: NovelChapterSummary[],
+    searching = false,
+  ) => {
     const key = volume ? volume.id : "unfiled";
     const title = volume ? volume.title : "未分卷";
-    const rows = volume ? chaptersOf(volume.id) : unfiledChapters;
-    const words = rows.reduce((sum, c) => sum + c.wordCount, 0);
+    /* 卷字数永远按完整章节数据统计；搜索只收窄可见行，不得改变统计口径。 */
+    const allRows = volume ? chaptersOf(volume.id) : unfiledChapters;
+    const visibleRows = rowsOverride ?? allRows;
+    const words = allRows.reduce((sum, c) => sum + c.wordCount, 0);
     const isRenaming = volume ? renaming === volume.id : false;
     const index = volume ? sortedVolumes.findIndex((v) => v.id === volume.id) : -1;
+    const containsSelected = visibleRows.some((row) => row.id === selectedId);
+    const collapsed = Boolean(volume && !searching && collapsedVolumes.has(volume.id));
+    const volumeMenuItems: DropdownMenuItem[] = volume
+      ? [
+          {
+            key: "rename",
+            label: "重命名卷",
+            icon: <Pencil size={13} />,
+            disabled: archived,
+            onSelect: () => startRename(volume.id, volume.title),
+          },
+          {
+            key: "move-up",
+            label: "上移一卷",
+            icon: <ChevronUp size={13} />,
+            disabled: busy || archived || index <= 0,
+            onSelect: () => void reorderVolumes(volume.id, -1),
+          },
+          {
+            key: "move-down",
+            label: "下移一卷",
+            icon: <ChevronDown size={13} />,
+            disabled: busy || archived || index < 0 || index >= sortedVolumes.length - 1,
+            onSelect: () => void reorderVolumes(volume.id, 1),
+          },
+          { key: "separator", separator: true },
+          {
+            key: "delete",
+            label: "删除卷及章节",
+            icon: <Trash2 size={13} />,
+            danger: true,
+            disabled: busy || archived || chapterLoading,
+            onSelect: () => requestDeleteVolume(volume),
+          },
+        ]
+      : [];
     return (
-      <section className="manuscript-volume" key={key} aria-label={title}>
+      <section
+        className={`manuscript-volume ${containsSelected ? "is-current" : ""} ${
+          searching ? "is-filtered" : ""
+        } ${collapsed ? "is-collapsed" : ""}`}
+        key={key}
+        aria-label={title}
+      >
         <header className="manuscript-volume-head">
-          <span
-            className="manuscript-node-kind"
-            data-kind={volume ? "volume" : "unfiled"}
-            aria-hidden="true"
-          >
-            {volume ? "卷" : "章"}
-          </span>
-          {isRenaming && volume ? (
-            <input
-              className="ws-input ws-flex manuscript-rename-input"
-              value={renameDraft}
-              autoFocus
-              onChange={(e) => setRenameDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  void submitRename();
-                  skipRenameBlurRef.current = true;
-                }
-                if (e.key === "Escape") {
-                  skipRenameBlurRef.current = true;
-                  setRenaming(null);
-                }
-              }}
-              onBlur={() => void submitRename()}
-              aria-label="卷标题"
-            />
-          ) : (
-            <button
-              type="button"
-              className="manuscript-volume-title"
-              onClick={() => volume && startRename(volume.id, volume.title)}
-              disabled={!volume || archived}
-              data-tip={volume ? "点击重命名" : undefined}
+          <div className="manuscript-volume-head-main">
+            {volume && (
+              <button
+                type="button"
+                className="manuscript-volume-collapse"
+                aria-label={`${collapsed ? "展开" : "折叠"}卷「${volume.title}」`}
+                aria-expanded={!collapsed}
+                onClick={() => toggleVolumeCollapsed(volume.id)}
+              >
+                {collapsed ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+              </button>
+            )}
+            <span
+              className="manuscript-node-kind"
+              data-kind={volume ? "volume" : "unfiled"}
+              aria-hidden="true"
             >
-              {title}
-            </button>
-          )}
-          <span className="manuscript-count">{words} 字</span>
-          {volume && !isRenaming && (
-            <span className="manuscript-row-actions">
-              <button
-                type="button"
-                className="ws-btn ws-btn-quiet"
-                aria-label={`上移卷「${volume.title}」`}
-                disabled={busy || archived || index <= 0}
-                onClick={() => void reorderVolumes(volume.id, -1)}
-              >
-                <ChevronUp size={11} />
-              </button>
-              <button
-                type="button"
-                className="ws-btn ws-btn-quiet"
-                aria-label={`下移卷「${volume.title}」`}
-                disabled={busy || archived || index < 0 || index >= sortedVolumes.length - 1}
-                onClick={() => void reorderVolumes(volume.id, 1)}
-              >
-                <ChevronDown size={11} />
-              </button>
-              <button
-                type="button"
-                className="ws-btn ws-btn-quiet"
-                aria-label={`删除卷「${volume.title}」及其章节`}
-                disabled={busy || archived || chapterLoading}
-                onClick={() => requestDeleteVolume(volume)}
-              >
-                <Trash2 size={11} />
-              </button>
+              {volume ? "卷" : "章"}
             </span>
-          )}
+            {isRenaming && volume ? (
+              <input
+                className="ws-input manuscript-rename-input"
+                value={renameDraft}
+                autoFocus
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    void submitRename();
+                    skipRenameBlurRef.current = true;
+                  }
+                  if (e.key === "Escape") {
+                    skipRenameBlurRef.current = true;
+                    setRenaming(null);
+                  }
+                }}
+                onBlur={() => void submitRename()}
+                aria-label="卷标题"
+              />
+            ) : (
+              <button
+                type="button"
+                className="manuscript-volume-title"
+                onClick={() => volume && startRename(volume.id, volume.title)}
+                disabled={!volume || archived}
+                data-tip={volume ? "点击重命名" : undefined}
+              >
+                {title}
+              </button>
+            )}
+          </div>
+          <div className="manuscript-volume-head-sub">
+            <span className="manuscript-count">{words} 字</span>
+            {volume && !isRenaming && !searching && (
+              <span className="manuscript-row-actions manuscript-volume-actions">
+                <DropdownMenu
+                  menuLabel={`卷「${volume.title}」更多操作`}
+                  items={volumeMenuItems}
+                  side="bottom"
+                  alignment="end"
+                  trigger={({ ref, expanded, onClick, onKeyDown }) => (
+                    <button
+                      ref={(el) => ref(el)}
+                      type="button"
+                      className="ws-btn ws-btn-quiet"
+                      aria-label={`卷「${volume.title}」更多操作`}
+                      aria-haspopup="menu"
+                      aria-expanded={expanded}
+                      disabled={busy || archived || chapterLoading}
+                      onClick={onClick}
+                      onKeyDown={onKeyDown}
+                    >
+                      <MoreHorizontal size={12} />
+                    </button>
+                  )}
+                />
+              </span>
+            )}
+          </div>
         </header>
-        {rows.length === 0 && <div className="manuscript-empty-row">本卷还没有章节</div>}
-        {rows.map(renderChapterRow)}
-        <div className="manuscript-add">
-          <button
-            type="button"
-            className="ws-btn manuscript-add-btn"
-            disabled={busy || archived}
-            onClick={() => void addChapter(volume ? volume.id : null)}
-          >
-            <Plus size={11} /> 新建章节
-          </button>
-        </div>
+        {!collapsed && (
+          <>
+            {!searching && visibleRows.length === 0 && (
+              <div className="manuscript-empty-row">本卷还没有章节</div>
+            )}
+            {visibleRows.map((row) => renderChapterRow(row, { searching }))}
+            {!searching && (
+              <div className="manuscript-add">
+                <button
+                  type="button"
+                  className="ws-btn manuscript-add-btn"
+                  disabled={busy || archived}
+                  onClick={() => void addChapter(volume ? volume.id : null)}
+                >
+                  <Plus size={11} /> 新建章节
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </section>
     );
   };
@@ -1469,67 +1972,357 @@ export default function NovelManuscriptPanel({
     deleteImpactState === "loading" ||
     deleteImpactState === "error";
 
+  const volumeTitleFor = (volumeId: string | null) =>
+    volumes.find((volume) => volume.id === volumeId)?.title ?? "未分卷";
+  const firstVolumeTitle = sortedVolumes[0]?.title ?? "第一卷";
+
+  const archivedEmptyState = (
+    <WorkspaceState
+      kind="archived"
+      density="block"
+      className="manuscript-editor-state"
+      icon={<Archive size={18} aria-hidden="true" />}
+      title="项目已归档，暂无正文"
+      hint="恢复为进行中后才能建立卷与章节；已有章节仍可从左侧选择查看。"
+      testId="manuscript-archived-empty"
+    />
+  );
+
+  const loadingEmptyState = (
+    <WorkspaceState
+      kind="loading"
+      density="block"
+      className="manuscript-editor-state"
+      title="正在读取卷与章节…"
+      hint="读取完成后会显示卷章结构或第一段写作引导。"
+      testId="manuscript-editor-loading"
+    />
+  );
+
+  const errorEmptyState = (
+    <WorkspaceState
+      kind="error"
+      density="block"
+      className="manuscript-editor-state"
+      title="章节结构读取失败"
+      hint={error || "暂时无法读取本书的卷与章节。"}
+      action={
+        <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void loadTree()}>
+          重试
+        </button>
+      }
+      testId="manuscript-editor-error"
+    />
+  );
+
+  const welcomeEmptyState = (
+    <EmptyState
+      size="fill"
+      className="manuscript-welcome"
+      icon={<BookOpen size={24} />}
+      title="从第一句话开始"
+      hint={
+        <>
+          <span className="manuscript-welcome-lead">
+            这本书还没有卷与章节。先建立第一卷来组织故事，或跳过卷直接写第一章；正文按章自动保存到本地数据库。
+          </span>
+          <ol className="manuscript-welcome-steps" aria-label="写作流程">
+            <li>
+              <span className="manuscript-welcome-step-index" aria-hidden="true">1</span>
+              <span className="manuscript-welcome-step-copy">
+                <strong>建立卷</strong>
+                <small>按阶段组织章节</small>
+              </span>
+            </li>
+            <li>
+              <span className="manuscript-welcome-step-index" aria-hidden="true">2</span>
+              <span className="manuscript-welcome-step-copy">
+                <strong>写第一章</strong>
+                <small>从空白正文开始</small>
+              </span>
+            </li>
+            <li>
+              <span className="manuscript-welcome-step-index" aria-hidden="true">3</span>
+              <span className="manuscript-welcome-step-copy">
+                <strong>自动保存</strong>
+                <small>停止输入约 1 秒落盘</small>
+              </span>
+            </li>
+          </ol>
+        </>
+      }
+      action={
+        <button
+          type="button"
+          className="ws-btn ws-btn-primary"
+          disabled={busy}
+          onClick={() => void addFirstVolume()}
+        >
+          <Plus size={12} /> 新建第一卷
+        </button>
+      }
+      secondaryAction={
+        <button
+          type="button"
+          className="ws-btn ws-btn-quiet"
+          disabled={busy}
+          onClick={() => void addChapter(null)}
+        >
+          直接写第一章
+        </button>
+      }
+      testId="manuscript-welcome"
+    />
+  );
+
+  const volumeEmptyState = (
+    <EmptyState
+      size="fill"
+      className="manuscript-stage-empty"
+      icon={<Layers size={22} />}
+      title={`「${firstVolumeTitle}」还没有章节`}
+      hint="在左侧这一卷下新建章节后，编辑器会在这里打开。章节按顺序排列，可以随时重命名或调整位置。"
+      testId="manuscript-volume-empty"
+    >
+      <div className="manuscript-next-step" aria-label="下一步">
+        <span className="manuscript-eyebrow">下一步</span>
+        <span>
+          左侧「{firstVolumeTitle}」<ChevronRight size={12} aria-hidden="true" />「新建章节」
+        </span>
+      </div>
+    </EmptyState>
+  );
+
+  const chapterSelectState = (
+    <EmptyState
+      size="fill"
+      className="manuscript-chapter-select"
+      icon={<MousePointerClick size={22} />}
+      title="选择一章继续写"
+      hint={
+        archived
+          ? "项目已归档：仍可从左侧或下面的最近章节选择查看，恢复为进行中后才能继续编辑。"
+          : "左侧按卷展开章节；选中后正文会在工作区打开，保存状态也会随之恢复。"
+      }
+      testId="manuscript-select-chapter"
+    >
+      <div className="manuscript-chapter-picker" aria-label="最近章节">
+        {recentChapters.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="manuscript-picker-item"
+            onClick={() => void selectChapter(item.id)}
+          >
+            <span className="manuscript-picker-path">{volumeTitleFor(item.volumeId)}</span>
+            <span className="manuscript-picker-title">{item.title}</span>
+            <span className="manuscript-picker-meta">{item.wordCount} 字</span>
+          </button>
+        ))}
+      </div>
+    </EmptyState>
+  );
+
+  const blankEditor = loading
+    ? loadingEmptyState
+    : error
+      ? errorEmptyState
+      : !hasContent
+        ? archived
+          ? archivedEmptyState
+          : welcomeEmptyState
+        : sortedVolumes.length > 0 && chapters.length === 0
+          ? archived
+            ? archivedEmptyState
+            : volumeEmptyState
+          : chapterSelectState;
+
+  /** 记忆宽度可能大于当前 frame 允许值；渲染时夹住，不让旧宽度把正文压到 520px 以下。 */
+  const renderedInspectorWidth = Math.min(inspectorWidth, inspectorMaxWidth);
+
   return (
-    <div className="manuscript-root novel-msx-root" data-reading-width={readingWidth}>
+    <div
+      className={`manuscript-root novel-msx-root${treeCollapsed ? " is-tree-collapsed" : ""}${
+        immersiveMode ? " is-focus-mode" : ""
+      }`}
+      data-reading-width={readingWidth}
+    >
       <WorkspaceSplit
         id="novel-manuscript"
-        sidebarLabel="卷与章节"
+        sidebarLabel="卷章目录"
         defaultWidth={280}
-        minWidth={240}
-        maxWidth={360}
+        minWidth={260}
+        maxWidth={320}
         sidebar={
           <div className="manuscript-tree">
             <div className="manuscript-tree-head">
-              <span className="manuscript-eyebrow">正文</span>
-              <strong>卷与章节</strong>
-              <span className="ws-meta">
-                全书 {totalWords} 字 · {chapters.length} 章
-              </span>
-            </div>
-            <div className="manuscript-toolbar">
-              <input
-                className="ws-input manuscript-volume-input"
-                placeholder="新建卷标题"
-                aria-label="新建卷标题"
-                value={newVolumeTitle}
-                disabled={archived || busy}
-                onChange={(e) => setNewVolumeTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void addVolume();
-                }}
-              />
+              <div className="manuscript-tree-head-copy">
+                <strong>卷章目录</strong>
+                <span className="ws-meta">
+                  全书 {totalWords} 字 · {chapters.length} 章 · {sortedVolumes.length} 卷
+                </span>
+              </div>
               <button
                 type="button"
-                className="ws-btn ws-btn-primary manuscript-new-volume"
-                disabled={archived || busy || !newVolumeTitle.trim()}
-                onClick={() => void addVolume()}
+                className="ws-btn ws-btn-quiet manuscript-tree-collapse"
+                aria-label="收起卷章目录"
+                data-tip="收起目录，把空间还给正文"
+                onClick={toggleTreeCollapsed}
               >
-                <Plus size={11} /> 新建卷
+                <PanelLeftClose size={12} aria-hidden="true" />
               </button>
             </div>
-            {error && (
-              <div className="ws-notice" data-tone="error" role="alert">
-                <AlertCircle size={13} />
-                <span>读取章节树失败：{error}</span>
-                <button type="button" className="ws-btn" onClick={() => void loadTree()}>
-                  重试
+            {/* 全书为空时不在树里再放一份创建入口：右侧大空态是唯一第一步。
+                有结构后才显示「新建卷」工具条，避免同一动作出现两次。 */}
+            {!loading && !error && hasContent && (
+              <div className="manuscript-toolbar">
+                <input
+                  className="ws-input manuscript-volume-input"
+                  placeholder="新建卷标题"
+                  aria-label="新建卷标题"
+                  value={newVolumeTitle}
+                  disabled={archived || busy}
+                  onChange={(e) => setNewVolumeTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void addVolume();
+                  }}
+                />
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-primary manuscript-new-volume"
+                  disabled={archived || busy || !newVolumeTitle.trim()}
+                  onClick={() => void addVolume()}
+                >
+                  <Plus size={11} /> 新建卷
                 </button>
               </div>
             )}
-            <div className="manuscript-tree-scroll">
+            {/* 目录搜索只过滤卷名/章节名：纯前端、无 IPC、不读正文，也不改变选中章节。 */}
+            {!loading && !error && hasContent && (
+              <div className="manuscript-tree-search">
+                <Search size={13} className="manuscript-tree-search-icon" aria-hidden="true" />
+                <input
+                  type="search"
+                  className="ws-input"
+                  value={treeQuery}
+                  placeholder="搜索卷名或章节名"
+                  aria-label="搜索卷名或章节名"
+                  onChange={(e) => setTreeQuery(e.target.value)}
+                />
+                {treeQuery.length > 0 && (
+                  <button
+                    type="button"
+                    className="manuscript-tree-search-clear"
+                    aria-label="清除目录搜索"
+                    onClick={() => setTreeQuery("")}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
+            {!loading && !error && hasContent && currentTreeHidden && !treeNoResults && (
+              <div className="manuscript-search-note" role="status">
+                <Info size={11} aria-hidden="true" />
+                <span>
+                  当前章节「{currentTreeTitle}」不在筛选结果中，正文继续保留。
+                </span>
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-quiet"
+                  onClick={() => setTreeQuery("")}
+                >
+                  清除筛选
+                </button>
+              </div>
+            )}
+            <div className="manuscript-tree-scroll" ref={treeScrollRef}>
               {loading ? (
-                <div className="ws-state" data-tone="muted">
-                  <Loader2 size={12} className="ws-spin" /> 正在读取卷与章节…
+                <WorkspaceState
+                  kind="loading"
+                  density="inline"
+                  className="manuscript-tree-state"
+                  title="正在读取卷与章节…"
+                  testId="manuscript-tree-loading"
+                />
+              ) : error ? (
+                <WorkspaceState
+                  kind="error"
+                  density="block"
+                  className="manuscript-tree-state"
+                  title="读取章节树失败"
+                  hint={error}
+                  action={
+                    <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void loadTree()}>
+                      重试
+                    </button>
+                  }
+                  testId="manuscript-tree-error"
+                />
+              ) : !hasContent ? (
+                <div className="manuscript-tree-placeholder" data-testid="manuscript-tree-empty">
+                  <span className="manuscript-eyebrow">结构</span>
+                  <p className="manuscript-tree-placeholder-title">卷与章节会显示在这里</p>
+                  <p className="ws-meta">
+                    {archived
+                      ? "项目已归档：恢复为进行中后才能建立卷与章节。"
+                      : "先在右侧建立第一卷，或直接写第一章。"}
+                  </p>
                 </div>
+              ) : treeFiltering ? (
+                treeNoResults ? (
+                  <WorkspaceState
+                    kind="no-results"
+                    density="block"
+                    className="manuscript-tree-state"
+                    title="没有匹配的卷或章节"
+                    hint={`没有找到与「${treeQuery.trim()}」匹配的结果。`}
+                    action={
+                      <button
+                        type="button"
+                        className="ws-btn ws-btn-quiet"
+                        onClick={() => setTreeQuery("")}
+                      >
+                        清除搜索
+                      </button>
+                    }
+                    testId="manuscript-tree-no-results"
+                  />
+                ) : (
+                  <>
+                    {filteredVolumes.map(({ volume, rows }) =>
+                      renderVolumeBlock(volume, rows, true),
+                    )}
+                    {filteredUnfiled.length > 0
+                      ? renderVolumeBlock(null, filteredUnfiled, true)
+                      : null}
+                  </>
+                )
               ) : (
                 <>
                   {sortedVolumes.map((volume) => renderVolumeBlock(volume))}
-                  {renderVolumeBlock(null)}
-                  {sortedVolumes.length === 0 && visibleChapters.length === 0 && (
-                    <div className="manuscript-empty-tree">
-                      还没有内容。先新建一卷，或直接在「未分卷」下写第一章。
-                    </div>
-                  )}
+                  {unfiledChapters.length > 0 ? (
+                    renderVolumeBlock(null)
+                  ) : sortedVolumes.length > 0 ? (
+                    /* 保留「未分卷章节」能力，但不再展开一整块空态/大按钮：
+                       一行紧凑入口，避免和卷下的「新建章节」抢注意力。 */
+                    <section className="manuscript-unfiled-row" aria-label="未分卷">
+                      <span className="manuscript-node-kind" data-kind="unfiled" aria-hidden="true">
+                        章
+                      </span>
+                      <span className="manuscript-unfiled-title">未分卷</span>
+                      <span className="manuscript-count">0 字</span>
+                      <button
+                        type="button"
+                        className="ws-btn ws-btn-quiet manuscript-unfiled-add"
+                        aria-label="在未分卷下新建章节"
+                        disabled={busy || archived}
+                        onClick={() => void addChapter(null)}
+                      >
+                        <Plus size={11} aria-hidden="true" />
+                      </button>
+                    </section>
+                  ) : null}
                 </>
               )}
             </div>
@@ -1539,55 +2332,28 @@ export default function NovelManuscriptPanel({
         {/* 右侧：中央正文 + 本章资料检查器（同层 flex，不再嵌套 WorkspaceSplit）。
             容器查询放在外层 frame：CSS 容器不能查询自身，把 container-type 写在本层
             会导致 flex-direction 永远停在 row（1280 下正文被压到 76px）。 */}
-        <div className="manuscript-workbench-frame" ref={workbenchFrameRef}>
+        <div
+          className="manuscript-workbench-frame"
+          ref={workbenchFrameRef}
+          style={{ "--msx-inspector-w": `${renderedInspectorWidth}px` } as CSSProperties}
+        >
         <div className="manuscript-workbench">
+        {treeCollapsed && (
+          <div className="manuscript-tree-rail">
+            <button
+              type="button"
+              className="manuscript-tree-rail-btn"
+              aria-label="展开卷章目录"
+              data-tip="展开目录"
+              onClick={toggleTreeCollapsed}
+            >
+              <PanelLeftOpen size={13} aria-hidden="true" />
+              <span>目录</span>
+            </button>
+          </div>
+        )}
         <section className="manuscript-editor" aria-label="正文编辑器">
-          {!selectedId && !chapterLoading && (
-            <EmptyState
-              size="fill"
-              icon={<BookOpen size={22} />}
-              title="还没有选中的章节"
-              hint={
-                archived
-                  ? "正文按章保存到本地数据库，不写入外部文件。项目已归档：恢复为进行中后才能新建或编辑章节。"
-                  : "正文按章保存到本地数据库，不写入外部文件。可以在左侧新建一卷再在卷下新建章节，或直接在「未分卷」下写第一章。"
-              }
-              action={
-                sortedVolumes.length === 0 && chapters.length === 0 ? (
-                  <button
-                    type="button"
-                    className="ws-btn ws-btn-primary"
-                    disabled={archived || busy}
-                    onClick={() => void addFirstVolume()}
-                  >
-                    <Plus size={12} /> 新建第一卷
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="ws-btn ws-btn-primary"
-                    disabled={archived || busy}
-                    onClick={() => void addChapter(sortedVolumes[0]?.id ?? null)}
-                  >
-                    <Plus size={12} /> 新建第一章
-                  </button>
-                )
-              }
-              secondaryAction={
-                sortedVolumes.length === 0 && chapters.length === 0 ? (
-                  <button
-                    type="button"
-                    className="ws-btn"
-                    disabled={archived || busy}
-                    onClick={() => void addChapter(null)}
-                  >
-                    新建第一章
-                  </button>
-                ) : undefined
-              }
-              testId="manuscript-no-selection"
-            />
-          )}
+          {!selectedId && !chapterLoading && blankEditor}
           {selectedId && chapterLoading && (
             <div className="ws-state" data-tone="muted">
               <Loader2 size={12} className="ws-spin" /> 正在读取正文…
@@ -1616,7 +2382,12 @@ export default function NovelManuscriptPanel({
                   )}
                 </nav>
                 <div className="novel-msx-head-right">
-                  <span className="novel-msx-pill" data-tone={savePill.tone}>
+                  <span
+                    className="novel-msx-pill"
+                    data-tone={savePill.tone}
+                    role="status"
+                    aria-live="polite"
+                  >
                     {saveState === "saved" && <CheckCircle2 size={12} />}
                     {savePill.tone === "error" && <AlertCircle size={12} />}
                     {(saveState === "pending" || saveState === "saving") && (
@@ -1671,10 +2442,7 @@ export default function NovelManuscriptPanel({
                     aria-expanded={inspectorOpen}
                     aria-controls="manuscript-chapter-context"
                     data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
-                    onClick={() => {
-                      inspectorUserToggledRef.current = true;
-                      setInspectorOpen((value) => !value);
-                    }}
+                    onClick={() => setInspectorOpen((value) => !value)}
                   >
                     {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
                     本章资料
@@ -1682,27 +2450,25 @@ export default function NovelManuscriptPanel({
                 </div>
               </header>
               <div className="manuscript-editor-heading">
-                <h2 className="manuscript-editor-title">
+                <h2 className="manuscript-editor-title" data-tip={chapter?.title}>
                   {chapter?.title ?? "（章节已删除）"}
                 </h2>
-                <div className="manuscript-editor-stats">
-                  <span>本章 {currentWordCount} 字</span>
-                  <span aria-hidden="true">·</span>
-                  <span>全书 {totalWords} 字</span>
-                </div>
               </div>
               {archived && (
-                <div className="ws-notice" data-tone="info">
+                <div className="ws-notice manuscript-archived-note" data-tone="info">
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
                 </div>
               )}
               {conflictOpen && !archived && (
-                <div className="ws-notice" data-tone="error" role="alert">
+                <div className="ws-notice manuscript-conflict-note" data-tone="error" role="alert">
                   <AlertCircle size={13} />
-                  <span>
-                    正文冲突：本章正文已在其他窗口或 Agent 中被修改。本地草稿已保留，
-                    请选择如何处理。
-                  </span>
+                  <div className="manuscript-conflict-copy">
+                    <strong>正文冲突，草稿已保留</strong>
+                    <span>
+                      本章正文已在其他窗口或 Agent 中被修改。请选择载入最新正文，
+                      或保存我的版本覆盖远端。
+                    </span>
+                  </div>
                   <div className="ws-resource-toolbar">
                     <button
                       type="button"
@@ -1734,6 +2500,7 @@ export default function NovelManuscriptPanel({
               {draft.length === 0 && !archived && !editorEngaged ? (
                 <EmptyState
                   size="fill"
+                  className="manuscript-blank-chapter"
                   icon={<Pencil size={22} />}
                   title="这一章还没有正文"
                   hint="从第一句话开始；停止输入约 1 秒后自动保存到本地数据库，也可以随时手动切换章节。"
@@ -1765,20 +2532,43 @@ export default function NovelManuscriptPanel({
               )}
               <div className="novel-msx-footer">
                 <div className="novel-msx-footer-group">
-                  {showSavedAt && (
+                  {showSavedAt ? (
+                    <span className="novel-msx-footer-item" data-tone="saved">
+                      <CheckCircle2 size={12} /> 最近保存 {savedAt}
+                    </span>
+                  ) : savePill.tone === "saving" ? (
+                    <span className="novel-msx-footer-item" data-tone="saving">
+                      <span className="manuscript-save-dot" aria-hidden="true" /> 正在写入
+                    </span>
+                  ) : savePill.tone === "error" ? (
+                    <span className="novel-msx-footer-item" data-tone="error">
+                      <AlertCircle size={12} /> 写入失败
+                    </span>
+                  ) : (
                     <span className="novel-msx-footer-item">
-                      <CheckCircle2 size={12} /> 自动保存于 {savedAt}
+                      <span className="manuscript-save-dot" aria-hidden="true" /> 等待自动保存
                     </span>
                   )}
+                  <span className="novel-msx-footer-item manuscript-editor-stats">
+                    <span>本章 {currentWordCount} 字</span>
+                    <span aria-hidden="true">·</span>
+                    <span>全书 {totalWords} 字</span>
+                  </span>
                   <span className="manuscript-editor-facts">
                     <span
                       className="manuscript-fact"
                       data-tip={`本章 ${chapterCounts.characters} 位人物（实际出场 ${chapterCounts.onStage}，仅提及 ${chapterCounts.mentioned}）`}
                     >
-                      人物 {chapterCounts.characters}
+                      <Users size={11} aria-hidden="true" />
+                      <span>
+                        人物 <strong>{chapterCounts.characters}</strong>
+                      </span>
                     </span>
                     <span className="manuscript-fact" data-tip={`本章 ${chapterCounts.locations} 处地点`}>
-                      地点 {chapterCounts.locations}
+                      <MapPin size={11} aria-hidden="true" />
+                      <span>
+                        地点 <strong>{chapterCounts.locations}</strong>
+                      </span>
                     </span>
                   </span>
                 </div>
@@ -1823,25 +2613,47 @@ export default function NovelManuscriptPanel({
           本章资料检查器：选中章节后才挂载；折叠用 hidden 而不是卸载，
           这样头部计数与面板状态保持一致，重新展开也不会重复读库。
         */}
+        {selectedId && inspectorOpen && !narrowLayout && (
+          <div
+            className={`ui-resizer ui-resizer--edge-end manuscript-inspector-resizer${
+              inspectorResizing ? " is-dragging" : ""
+            }`}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调整本章资料宽度"
+            aria-controls="manuscript-chapter-context"
+            aria-valuemin={INSPECTOR_MIN_WIDTH}
+            aria-valuemax={inspectorMaxWidth}
+            aria-valuenow={renderedInspectorWidth}
+            tabIndex={0}
+            data-tip="拖动调整资料栏宽度；方向键微调，双击恢复默认"
+            onPointerDown={beginInspectorResize}
+            onPointerMove={moveInspectorResize}
+            onPointerUp={endInspectorResize}
+            onPointerCancel={endInspectorResize}
+            onLostPointerCapture={() => {
+              if (inspectorResizeRef.current) finishInspectorResize();
+            }}
+            onKeyDown={onInspectorResizerKeyDown}
+            onDoubleClick={() => commitInspectorWidth(INSPECTOR_DEFAULT_WIDTH)}
+          />
+        )}
         {selectedId && (
           <aside
             id="manuscript-chapter-context"
             className="manuscript-inspector"
+            data-drawer={narrowLayout ? "true" : undefined}
             aria-label="本章资料"
             hidden={!inspectorOpen}
           >
-            {/* 窄容器下检查器是覆盖式抽屉：必须自带关闭入口，否则头部切换按钮被盖住。 */}
+            {/* 窄容器下检查器是覆盖式抽屉：关闭入口浮在右上角，标题仍由资料面板提供，避免重复标题。 */}
             {narrowLayout && (
               <div className="manuscript-inspector-drawer-head">
-                <span className="novel-eyebrow">本章资料</span>
                 <button
                   type="button"
                   className="ws-btn ws-btn-quiet"
                   aria-label="收起本章资料"
-                  onClick={() => {
-                    inspectorUserToggledRef.current = true;
-                    setInspectorOpen(false);
-                  }}
+                  onClick={() => setInspectorOpen(false)}
                 >
                   <PanelRightClose size={12} /> 收起
                 </button>

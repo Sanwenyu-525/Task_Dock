@@ -207,7 +207,8 @@ impl VaultState {
         use crate::clipboard::platform::{try_scrub_text_if_digest, ScrubOutcome};
         match try_scrub_text_if_digest(&ticket.digest, &runtime.self_write) {
             ScrubOutcome::Cleared => {
-                let _ = self.with_store(|s| s.audit("clipboard_clear", "ok", Some("lock_scrub"), None));
+                let _ =
+                    self.with_store(|s| s.audit("clipboard_clear", "ok", Some("lock_scrub"), None));
                 ScrubAttempt::Done
             }
             ScrubOutcome::NothingToClear => ScrubAttempt::Done,
@@ -235,11 +236,10 @@ impl VaultState {
                 if Instant::now() >= ticket.deadline {
                     break;
                 }
-                let still_mine = state
-                    .scrub
-                    .lock()
-                    .as_ref()
-                    .is_some_and(|t| t.digest == ticket.digest && t.deadline == ticket.deadline);
+                let still_mine =
+                    state.scrub.lock().as_ref().is_some_and(|t| {
+                        t.digest == ticket.digest && t.deadline == ticket.deadline
+                    });
                 if !still_mine {
                     return;
                 }

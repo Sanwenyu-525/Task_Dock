@@ -1,0 +1,14 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/component-library/preview/adapters/ShelfPanelAdapter.isolation.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 3026[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfPanel 预览安全隔离（V3.1.2）[2m > [22m空态与填充态：条目、筛选、添加、粘贴、删除、清空都只改预览 Store [33m 1146[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfPanel 预览安全隔离（V3.1.2）[2m > [22m批量关联/标签/重复检测保留完整交互，只走内存实现 [33m 567[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfPanel 预览安全隔离（V3.1.2）[2m > [22m批量文件复制使用演示最近目录，不调用真实文件操作 [33m 341[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfPanel 预览安全隔离（V3.1.2）[2m > [22m批量文件移动使用内存 runFileOp，不调用真实文件操作 [33m 337[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m8 passed[39m[22m[90m (8)[39m
+[2m   Start at [22m 21:37:28
+[2m   Duration [22m 32.69s[2m (transform 3.59s, setup 66ms, collect 10.39s, tests 3.03s, environment 17.96s, prepare 590ms)[22m
+

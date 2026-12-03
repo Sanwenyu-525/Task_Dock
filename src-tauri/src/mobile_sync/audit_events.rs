@@ -101,16 +101,7 @@ pub fn minimize_peer_ip(raw: &str) -> Option<String> {
     if let Ok(ip) = raw.parse::<std::net::Ipv6Addr>() {
         let segments = ip.segments();
         // /48 = 前 3 组 16 bit；其余清零后由标准压缩格式输出（如 2001:db8:1122::）。
-        let prefix = [
-            segments[0],
-            segments[1],
-            segments[2],
-            0,
-            0,
-            0,
-            0,
-            0,
-        ];
+        let prefix = [segments[0], segments[1], segments[2], 0, 0, 0, 0, 0];
         return Some(format!("{}/48", std::net::Ipv6Addr::from(prefix)));
     }
     None
@@ -171,7 +162,12 @@ pub fn record(db: &Db, event: AuditEvent, high_risk: bool) {
 pub(crate) fn pairing_requested(db: &Db) {
     record(
         db,
-        AuditEvent::new(CATEGORY_PAIRING, EVENT_PAIRING_REQUESTED, "start_pairing", RESULT_OK),
+        AuditEvent::new(
+            CATEGORY_PAIRING,
+            EVENT_PAIRING_REQUESTED,
+            "start_pairing",
+            RESULT_OK,
+        ),
         false,
     );
 }
@@ -180,7 +176,12 @@ pub(crate) fn pairing_requested(db: &Db) {
 pub(crate) fn pairing_succeeded(db: &Db, device_id: &str) {
     let event = AuditEvent {
         subject: Some(device_id.to_string()),
-        ..AuditEvent::new(CATEGORY_PAIRING, EVENT_PAIRING_SUCCEEDED, "complete_pairing", RESULT_OK)
+        ..AuditEvent::new(
+            CATEGORY_PAIRING,
+            EVENT_PAIRING_SUCCEEDED,
+            "complete_pairing",
+            RESULT_OK,
+        )
     };
     record(db, event, true);
 }
@@ -190,7 +191,12 @@ pub(crate) fn pairing_failed(db: &Db, reason: &str, peer_ip: Option<&str>) {
     let event = AuditEvent {
         subject: minimize_peer_ip(peer_ip.unwrap_or("")),
         reason_code: Some(reason.to_string()),
-        ..AuditEvent::new(CATEGORY_PAIRING, EVENT_PAIRING_FAILED, "complete_pairing", RESULT_FAILED)
+        ..AuditEvent::new(
+            CATEGORY_PAIRING,
+            EVENT_PAIRING_FAILED,
+            "complete_pairing",
+            RESULT_FAILED,
+        )
     };
     record(db, event, false);
 }
@@ -199,7 +205,12 @@ pub(crate) fn pairing_failed(db: &Db, reason: &str, peer_ip: Option<&str>) {
 pub(crate) fn device_revoked(db: &Db, device_id: &str) {
     let event = AuditEvent {
         subject: Some(device_id.to_string()),
-        ..AuditEvent::new(CATEGORY_AUTH, EVENT_DEVICE_REVOKED, "revoke_device", RESULT_OK)
+        ..AuditEvent::new(
+            CATEGORY_AUTH,
+            EVENT_DEVICE_REVOKED,
+            "revoke_device",
+            RESULT_OK,
+        )
     };
     record(db, event, true);
 }
@@ -209,7 +220,12 @@ pub(crate) fn auth_failed(db: &Db, peer_ip: Option<&str>) {
     let event = AuditEvent {
         subject: minimize_peer_ip(peer_ip.unwrap_or("")),
         reason_code: Some("unauthorized".to_string()),
-        ..AuditEvent::new(CATEGORY_AUTH, EVENT_AUTH_FAILED, "authenticate_device", RESULT_DENIED)
+        ..AuditEvent::new(
+            CATEGORY_AUTH,
+            EVENT_AUTH_FAILED,
+            "authenticate_device",
+            RESULT_DENIED,
+        )
     };
     record(db, event, false);
 }
@@ -247,7 +263,12 @@ mod tests {
             subject: Some("0f8fad5b-d9cb-469f-a165-70867728950e".into()),
             reason_code: Some("invalid_code".into()),
             correlation_id: Some("req-1".into()),
-            ..AuditEvent::new(CATEGORY_PAIRING, EVENT_PAIRING_FAILED, "complete_pairing", RESULT_FAILED)
+            ..AuditEvent::new(
+                CATEGORY_PAIRING,
+                EVENT_PAIRING_FAILED,
+                "complete_pairing",
+                RESULT_FAILED,
+            )
         };
         db.with_conn(|conn| insert_event(conn, &event)).unwrap();
         let stored = rows(&db);
@@ -268,13 +289,27 @@ mod tests {
         // 写入失败不影响业务：模拟方式是构造无法写入的场景——直接复用正常库
         // 验证 record() 成功路径；失败路径的容错在 insert_event 的 Result 语义中。
         let db = Db::open_in_memory().unwrap();
-        record(&db, AuditEvent::new(CATEGORY_AUTH, EVENT_AUTH_FAILED, "authenticate_device", RESULT_DENIED), false);
+        record(
+            &db,
+            AuditEvent::new(
+                CATEGORY_AUTH,
+                EVENT_AUTH_FAILED,
+                "authenticate_device",
+                RESULT_DENIED,
+            ),
+            false,
+        );
         assert_eq!(rows(&db).len(), 1);
     }
 
     #[test]
     fn event_id_and_created_at_shape() {
-        let event = AuditEvent::new(CATEGORY_MCP, EVENT_MCP_HIGH_RISK_CALL, "taskdock_update_project", RESULT_OK);
+        let event = AuditEvent::new(
+            CATEGORY_MCP,
+            EVENT_MCP_HIGH_RISK_CALL,
+            "taskdock_update_project",
+            RESULT_OK,
+        );
         assert_eq!(event.id.len(), 36);
         assert!(uuid::Uuid::parse_str(&event.id).is_ok());
         assert!(chrono::DateTime::parse_from_rfc3339(&event.created_at).is_ok());

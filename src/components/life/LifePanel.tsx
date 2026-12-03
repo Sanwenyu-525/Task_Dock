@@ -53,6 +53,7 @@ import {
   shelfGetItem,
   shelfList,
   shelfOpenItem,
+  shelfReadImage,
   toggleTask,
   type ShelfItem,
   type Task,
@@ -1487,7 +1488,11 @@ export default function LifePanel() {
         </div>
       )}
       {previewShelf && (
-        <ShelfImageLightbox item={previewShelf} onClose={() => setPreviewShelf(null)} />
+        <ShelfImageLightbox
+          item={previewShelf}
+          imageSource={{ readImage: shelfReadImage }}
+          onClose={() => setPreviewShelf(null)}
+        />
       )}
     </div>
   );

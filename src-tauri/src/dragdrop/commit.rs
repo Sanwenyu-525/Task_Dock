@@ -51,7 +51,7 @@ impl Drop for CommitGuard<'_> {
 }
 
 /// 目录落点拒绝非文件类型时的稳定文案（不含任何来源内容）。
-const DIR_UNSUPPORTED_MSG: &str = 
+const DIR_UNSUPPORTED_MSG: &str =
     "此内容不能直接投递到文件夹：链接与文本不会自动生成文件。请先拖入最近暂存";
 
 /// 统一提交报告：暂存架与目录卡片共用一份结构，前端按 `kind` 分流展示。
@@ -190,8 +190,7 @@ pub(crate) fn commit_to_shelf_with(
                     StagedKind::Image => Some(name.as_str()),
                     StagedKind::VirtualFile => Some(name.as_str()),
                 };
-                match shelf::add_managed_from(db, root, path, display, "drag", group_id)
-                {
+                match shelf::add_managed_from(db, root, path, display, "drag", group_id) {
                     Ok(item) => added.push(item),
                     Err(e) => failed.push(failed_entry(name.clone(), &e)),
                 }
@@ -282,12 +281,9 @@ fn commit_to_target(
         .as_ref()
         .map(|v| v.can_drop_to_directory())
         .unwrap_or(false)
-        || items.iter().any(|i| {
-            matches!(
-                i,
-                StagedItem::LocalPath { .. } | StagedItem::Staged { .. }
-            )
-        });
+        || items
+            .iter()
+            .any(|i| matches!(i, StagedItem::LocalPath { .. } | StagedItem::Staged { .. }));
     if phase == OpPhase::Failed && items.is_empty() {
         stage::remove_dir(&op.dir);
         return Err(AppError::Validation(format!(
@@ -478,8 +474,7 @@ mod tests {
             commit_to_shelf_with(&db, &root, &gate, &ds, &op_id, "reference", None).unwrap();
         assert_eq!(report.added.len(), 1, "{:?}", report.failed);
         assert_eq!(report.added[0].kind, KIND_TEXT);
-        let (read, truncated) =
-            crate::shelf::read_text(&db, &root, &report.added[0].id).unwrap();
+        let (read, truncated) = crate::shelf::read_text(&db, &root, &report.added[0].id).unwrap();
         assert_eq!(read, text);
         assert!(!truncated);
     }
@@ -492,7 +487,9 @@ mod tests {
         let gate = Arc::new(CopyGate::new());
         let ds = DragDropState::new(tmp.path().join("incoming"));
         let png = crate::clipboard::image::encode_png(
-            &[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255],
+            &[
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+            ],
             2,
             2,
         )

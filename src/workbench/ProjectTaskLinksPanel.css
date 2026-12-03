@@ -34,6 +34,10 @@
   min-width: 0;
 }
 
+.ws-links-refresh {
+  flex: 0 0 auto;
+}
+
 .ws-links-banner .ws-badge {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -46,12 +50,8 @@
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
   min-width: 0;
-  /* 2026-11-29：表格列宽与卡片自身宽度相关，不跟页面走。
-     1280 沉浸态内容列 733px、双卡各约 350px，旧规则仍按页面 >900 套五列，
-     表头「任务名称」被挤成竖排、行内容溢出卡片边框（实测 scrollW 358 / clientW 322）。
-     把卡片声明为容器，表格在窄卡里改用两行式布局。 */
-  container-type: inline-size;
-  container-name: ws-task-card;
+  /* 响应式只查询正式宿主 ui-page（内容列宽度）；卡片自身不再声明容器名，
+     避免出现第三种容器查询宿主。窄布局规则见文件末尾的 @container ui-page 块。 */
 }
 
 .ws-task-card-head {
@@ -125,8 +125,7 @@
 }
 
 .ws-task-search {
-  width: 240px;
-  height: 30px;
+  flex: 0 1 240px;
   min-width: 160px;
 }
 
@@ -228,9 +227,55 @@
   white-space: nowrap;
 }
 
+/* 字段名仅在窄容器信息卡模式下随行展示；宽屏由表头承担字段名。 */
+.ws-task-field-label {
+  display: none;
+}
+
 .ws-task-table-row > span:last-child {
   display: flex;
   justify-content: flex-end;
+}
+
+/* D1 统一任务来源表：在同一任务卡内并排展示三来源与计划阶段归属。 */
+.ws-task-source-row {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) 76px 106px 108px;
+}
+
+.ws-task-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.ws-task-source-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  white-space: nowrap;
+}
+
+.ws-task-source-chip[data-state="done"] {
+  color: var(--color-success);
+  border-color: color-mix(in srgb, var(--color-success) 32%, transparent);
+}
+
+.ws-task-source-chip[data-state="missing"] {
+  color: var(--color-error);
+  border-color: color-mix(in srgb, var(--color-error) 32%, transparent);
+}
+
+.ws-links-source-note {
+  margin: var(--space-2) var(--space-1) 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
 }
 
 .ws-task-footer {
@@ -241,25 +286,38 @@
   margin-top: var(--space-2-5);
 }
 
-@container ws-task-card (max-width: 900px) {
+/* 中档（ui-page ≤1100px）：双栏收窄，压缩固定列宽，搜索框让位；
+   来源表隐藏计划阶段列，避免五列挤在半幅卡片里。 */
+@container ui-page (max-width: 1100px) {
   .ws-task-table-head,
   .ws-task-table-row {
-    grid-template-columns: minmax(0, 1fr) 84px 150px 92px;
+    grid-template-columns: minmax(0, 1fr) 52px 76px 110px 88px;
   }
 
   .ws-task-search {
-    width: 200px;
+    flex-basis: 200px;
+  }
+
+  .ws-task-table-head.ws-task-source-row,
+  .ws-task-table-row.ws-task-source-row {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 72px 96px;
+  }
+
+  .ws-task-source-row > span:nth-child(4) {
+    display: none;
   }
 }
 
-@container ws-task-card (max-width: 700px) {
+/* 窄容器（ui-page ≤760px）：表格转为字段信息卡，字段名随行展示；
+   标题可换行，操作保留在卡片内，不产生横向滚动。 */
+@container ui-page (max-width: 760px) {
   .ws-task-table-head {
     display: none;
   }
 
   .ws-task-table-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px var(--space-2);
+    gap: var(--space-1) var(--space-2);
   }
 
   .ws-task-name {
@@ -267,24 +325,67 @@
     grid-row: 1;
   }
 
-  .ws-task-table-row > span:nth-child(2) {
+  .ws-task-table-row > span:last-child {
     grid-column: 2;
     grid-row: 1;
     justify-content: flex-end;
   }
 
-  .ws-task-date {
+  /* 常规行：优先级 / 状态落第二行，截止 / 更新落第三行。 */
+  .ws-task-table-row > span:nth-child(2) {
     grid-column: 1;
     grid-row: 2;
   }
 
-  .ws-task-table-row > span:last-child {
+  .ws-task-table-row > span:nth-child(3) {
     grid-column: 2;
     grid-row: 2;
+    justify-content: flex-end;
+  }
+
+  .ws-task-date {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .ws-task-name > span:last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ws-task-field-label {
+    display: inline;
+    margin-right: var(--space-1);
+    font-size: var(--font-size-micro);
+    color: var(--color-text-muted);
   }
 
   .ws-task-search {
-    width: 100%;
+    flex-basis: 100%;
+  }
+
+  /* 来源行：计划阶段在窄档恢复显示，与来源 / 状态分两行排布。 */
+  .ws-task-source-row > span:nth-child(4) {
+    display: revert;
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .ws-task-source-row > span:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .ws-task-source-row > span:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-end;
+  }
+
+  .ws-task-source-row > span:last-child {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: flex-end;
   }
 }
 

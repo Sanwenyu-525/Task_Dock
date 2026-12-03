@@ -256,7 +256,8 @@ impl UserJunkState {
 
         let created = chrono::Utc::now();
         let expires = created
-            + chrono::Duration::from_std(PREVIEW_TTL).unwrap_or_else(|_| chrono::Duration::minutes(5));
+            + chrono::Duration::from_std(PREVIEW_TTL)
+                .unwrap_or_else(|_| chrono::Duration::minutes(5));
         let id = Uuid::new_v4().to_string();
         let mut state = self
             .previews
@@ -638,7 +639,12 @@ fn execute_files(category: JunkCategory, planned: &PlannedJunk) -> JunkCategoryR
     let candidates = planned.candidates.len() as u64;
     let estimated_bytes = planned.candidates.iter().map(|c| c.size).sum::<u64>();
     let roots = roots_for(category)
-        .map(|roots| roots.iter().map(|root| normalized_path(root)).collect::<Vec<_>>())
+        .map(|roots| {
+            roots
+                .iter()
+                .map(|root| normalized_path(root))
+                .collect::<Vec<_>>()
+        })
         .unwrap_or_default();
     let now = SystemTime::now();
     let mut deleted = 0u64;
@@ -731,7 +737,8 @@ fn overall_junk_status(results: &[JunkCategoryResult]) -> &'static str {
     }
 }
 
-fn file_error_code(error: &std::io::Error) -> &'static str {    #[cfg(windows)]
+fn file_error_code(error: &std::io::Error) -> &'static str {
+    #[cfg(windows)]
     if matches!(error.raw_os_error(), Some(32 | 33)) {
         return "FILE_IN_USE";
     }
@@ -880,28 +887,28 @@ fn execute_recycle_bin(
         skipped: planned.skipped_files,
         incomplete: planned.incomplete,
     };
-    let submitted = match crate::fsops::start_empty(
-        app,
-        crate::fsops::EmptyRequest { volumes: None },
-        None,
-    ) {
-        Ok(snapshot) => snapshot,
-        Err(error) => {
-            tracing::warn!(error_code = %error.code(), "回收站清空任务提交失败");
-            return JunkCategoryResult {
-                category: JunkCategory::RecycleBin,
-                status: "failed".into(),
-                candidates: planned.recycle_items,
-                estimated_bytes: planned.estimated_bytes,
-                freed_bytes: 0,
-                deleted_files: 0,
-                skipped_files: 0,
-                failed_files: 1,
-                error_code: Some("SHELL_FAILED".into()),
-                error_message: Some(format!("无法启动清空回收站任务：{}", error.user_message())),
-            };
-        }
-    };
+    let submitted =
+        match crate::fsops::start_empty(app, crate::fsops::EmptyRequest { volumes: None }, None) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                tracing::warn!(error_code = %error.code(), "回收站清空任务提交失败");
+                return JunkCategoryResult {
+                    category: JunkCategory::RecycleBin,
+                    status: "failed".into(),
+                    candidates: planned.recycle_items,
+                    estimated_bytes: planned.estimated_bytes,
+                    freed_bytes: 0,
+                    deleted_files: 0,
+                    skipped_files: 0,
+                    failed_files: 1,
+                    error_code: Some("SHELL_FAILED".into()),
+                    error_message: Some(format!(
+                        "无法启动清空回收站任务：{}",
+                        error.user_message()
+                    )),
+                };
+            }
+        };
     use tauri::Manager;
     let handle = app
         .state::<std::sync::Arc<crate::fsops::JobRegistry>>()
@@ -916,14 +923,11 @@ fn execute_recycle_bin(
         return recycle_timeout_result(planned);
     }
     let after = match planned.source {
-        "index" => recycle
-            .stats()
-            .ok()
-            .map(|stats| RecycleTotals {
-                items: stats.items.max(0) as u64,
-                bytes: stats.known_bytes.max(0) as u64,
-                ..RecycleTotals::default()
-            }),
+        "index" => recycle.stats().ok().map(|stats| RecycleTotals {
+            items: stats.items.max(0) as u64,
+            bytes: stats.known_bytes.max(0) as u64,
+            ..RecycleTotals::default()
+        }),
         _ => recycle_bin_roots()
             .ok()
             .map(|roots| recycle_totals_for(&roots)),
@@ -971,9 +975,7 @@ fn stable_snapshot_code(snapshot: &crate::fsops::JobSnapshot) -> Option<String> 
     snapshot
         .message
         .as_deref()?
-        .split(|ch: char| {
-            !(ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-        })
+        .split(|ch: char| !(ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_'))
         .find(|token| token.len() >= 4 && is_stable_code(token))
         .map(str::to_string)
 }
@@ -1238,10 +1240,7 @@ fn recycle_bin_roots() -> Result<Vec<PathBuf>, (String, String)> {
 
 #[cfg(not(windows))]
 fn recycle_bin_roots() -> Result<Vec<PathBuf>, (String, String)> {
-    Err((
-        "UNSUPPORTED".into(),
-        "当前平台不支持回收站清理".into(),
-    ))
+    Err(("UNSUPPORTED".into(), "当前平台不支持回收站清理".into()))
 }
 
 #[cfg(windows)]
@@ -1257,9 +1256,7 @@ impl Drop for TokenGuard {
 /// 当前进程用户的 SID 字符串（`S-1-5-21-...`），用于定位各卷的回收站目录。
 #[cfg(windows)]
 fn current_user_sid() -> Option<String> {
-    use windows_sys::Win32::Security::{
-        GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER,
-    };
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     let mut token = std::ptr::null_mut();
@@ -1313,9 +1310,9 @@ fn sid_bytes_to_string(bytes: &[u8]) -> Option<String> {
     if count > 15 || bytes.len() < 8 + count * 4 {
         return None;
     }
-    let authority = bytes[2..8]
-        .iter()
-        .fold(0u64, |accumulated, byte| (accumulated << 8) | u64::from(*byte));
+    let authority = bytes[2..8].iter().fold(0u64, |accumulated, byte| {
+        (accumulated << 8) | u64::from(*byte)
+    });
     let mut text = format!("S-{revision}-{authority}");
     for index in 0..count {
         let offset = 8 + index * 4;
@@ -1399,7 +1396,10 @@ mod tests {
         let shallow = scan_roots(
             &[root.clone()],
             JunkCategory::UserTemp,
-            Limits { depth: 1, ..Limits::default() },
+            Limits {
+                depth: 1,
+                ..Limits::default()
+            },
         );
         assert_eq!(shallow.candidates.len(), 0);
         let _ = fs::remove_dir_all(root);
@@ -1416,7 +1416,10 @@ mod tests {
         let planned = scan_roots(
             &[root.clone()],
             JunkCategory::UserTemp,
-            Limits { entries: 3, ..Limits::default() },
+            Limits {
+                entries: 3,
+                ..Limits::default()
+            },
         );
         assert!(planned.incomplete);
         assert_eq!(planned.error_code.as_deref(), Some("SCAN_LIMIT_REACHED"));
@@ -1431,7 +1434,10 @@ mod tests {
         let planned = scan_roots(
             &[root.clone()],
             JunkCategory::UserTemp,
-            Limits { budget: Duration::ZERO, ..Limits::default() },
+            Limits {
+                budget: Duration::ZERO,
+                ..Limits::default()
+            },
         );
         // 空目录可能来不及进入循环；关键是绝不把「没扫完」报告成完整结果。
         assert!(planned.incomplete || planned.candidates.is_empty());
@@ -1458,8 +1464,9 @@ mod tests {
         let other = root.join("other");
         fs::create_dir_all(&other).unwrap();
         let roots = vec![normalized_path(&other)];
-        assert!(!roots.iter().any(|prefix| normalized_path(&candidate.path)
-            .starts_with(&format!("{prefix}\\"))));
+        assert!(!roots
+            .iter()
+            .any(|prefix| normalized_path(&candidate.path).starts_with(&format!("{prefix}\\"))));
         assert!(outside.exists());
         let _ = fs::remove_dir_all(root);
     }
@@ -1573,7 +1580,10 @@ mod tests {
     fn sid_binary_is_rendered_like_windows() {
         // S-1-5-18（LocalSystem）
         let local_system = [1u8, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0];
-        assert_eq!(sid_bytes_to_string(&local_system).as_deref(), Some("S-1-5-18"));
+        assert_eq!(
+            sid_bytes_to_string(&local_system).as_deref(),
+            Some("S-1-5-18")
+        );
         // S-1-5-21-1-2-3
         let user = [
             1u8, 4, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0,
@@ -1679,7 +1689,10 @@ mod tests {
     fn stale_or_unusable_recycle_index_falls_back() {
         let now = 10 * RECYCLE_INDEX_MAX_AGE_MS;
         let stale = stats("ready", 5, 1, 0, now - RECYCLE_INDEX_MAX_AGE_MS - 1, 1);
-        assert!(recycle_plan_from_stats(Some(&stale), now).is_none(), "过期索引必须回退");
+        assert!(
+            recycle_plan_from_stats(Some(&stale), now).is_none(),
+            "过期索引必须回退"
+        );
 
         // 恰好 10 分钟仍可用，超过即回退。
         let boundary = stats("ready", 5, 1, 0, now - RECYCLE_INDEX_MAX_AGE_MS, 1);

@@ -76,7 +76,13 @@ pub fn create(db: &Db, new: NewBatch<'_>) -> AppResult<String> {
 }
 
 /// 任务全部提交成功后回填 jobIds 并切换状态（预建批次的第二步）。
-pub fn attach_jobs(db: &Db, id: &str, job_ids: &[String], status: &str, message: &str) -> AppResult<()> {
+pub fn attach_jobs(
+    db: &Db,
+    id: &str,
+    job_ids: &[String],
+    status: &str,
+    message: &str,
+) -> AppResult<()> {
     let job_ids_json = serde_json::to_string(job_ids).unwrap_or_else(|_| "[]".into());
     db.with_conn(|conn| {
         let changed = conn.execute(

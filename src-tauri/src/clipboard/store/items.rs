@@ -41,7 +41,9 @@ pub fn rename_item(db: &Db, item_id: &str, title: &str) -> AppResult<ClipboardIt
     };
     let stored_title = secure::encrypt_for_write(
         db,
-        Settings::load_clipboard(db).settings.clipboard_encrypt_history,
+        Settings::load_clipboard(db)
+            .settings
+            .clipboard_encrypt_history,
         &secure::item_field_aad(item_id, "title"),
         &new_title,
     )?;
@@ -93,10 +95,16 @@ pub fn get_items_by_ids(db: &Db, ids: &[String]) -> AppResult<Vec<ClipboardItem>
 /// 固定多选粘贴计划的顺序和总数：失效项仍入计划，由执行器记录 skipped，不能静默裁剪。
 pub fn prepare_paste_selection(db: &Db, ids: &[String]) -> AppResult<Vec<String>> {
     if ids.is_empty() || ids.len() > 1000 || ids.iter().any(|id| id.is_empty() || id.len() > 128) {
-        return Err(AppError::Validation("逐项粘贴需要 1–1000 个有效条目标识".into()));
+        return Err(AppError::Validation(
+            "逐项粘贴需要 1–1000 个有效条目标识".into(),
+        ));
     }
     let mut seen = HashSet::new();
-    let selected: Vec<String> = ids.iter().filter(|id| seen.insert(id.as_str())).cloned().collect();
+    let selected: Vec<String> = ids
+        .iter()
+        .filter(|id| seen.insert(id.as_str()))
+        .cloned()
+        .collect();
     if get_items_by_ids(db, &selected)?.is_empty() {
         return Err(AppError::Validation("所选条目不存在或已删除".into()));
     }
@@ -134,4 +142,3 @@ pub fn toggle_group_flag(db: &Db, group_id: &str, flag: &str) -> AppResult<Clipb
     })?;
     get_group(db, group_id)
 }
-

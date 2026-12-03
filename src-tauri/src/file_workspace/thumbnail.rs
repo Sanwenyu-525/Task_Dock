@@ -137,27 +137,33 @@ fn shell_thumbnail(path: &Path, max_px: u32) -> Option<Vec<u8>> {
     use windows::core::PCWSTR;
     use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP};
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
-    use windows::Win32::UI::Shell::{SHCreateItemFromParsingName, IShellItemImageFactory, SIIGBF_BIGGERSIZEOK, SIIGBF_THUMBNAILONLY};
+    use windows::Win32::UI::Shell::{
+        IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK,
+        SIIGBF_THUMBNAILONLY,
+    };
 
     if !path.is_file() {
         return None;
     }
     // COM 初始化：S_OK=本线程首次初始化（需要 Uninitialize）；S_FALSE=已初始化（不能动）。
     let com_owned = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let _com_guard = ComGuard { owned: com_owned.is_ok() };
+    let _com_guard = ComGuard {
+        owned: com_owned.is_ok(),
+    };
 
     let wide: Vec<u16> = path
         .to_string_lossy()
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
-    let item: IShellItemImageFactory = unsafe {
-        SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None)
-    }
-    .ok()?;
+    let item: IShellItemImageFactory =
+        unsafe { SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None) }.ok()?;
     let size = max_px as i32;
     let hbmp: HBITMAP = unsafe {
-        item.GetImage(windows::Win32::Foundation::SIZE { cx: size, cy: size }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK)
+        item.GetImage(
+            windows::Win32::Foundation::SIZE { cx: size, cy: size },
+            SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK,
+        )
     }
     .ok()?;
     let result = hbmp_to_png(hbmp);

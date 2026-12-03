@@ -150,7 +150,9 @@ pub fn should_use_side_layout(
     let needed = side_client_width(video, client.h, dpi);
     let fits_window = client.w + f64::MAX * 0.0 >= needed * MODE_HYSTERESIS;
     let fits_monitor = max_client_w.map(|max| needed <= max).unwrap_or(true);
-    fits_window && fits_monitor && video_width_at_height(video, client.h) >= MIN_VIDEO_SIDE_LOGICAL * dpi_scale(dpi)
+    fits_window
+        && fits_monitor
+        && video_width_at_height(video, client.h) >= MIN_VIDEO_SIDE_LOGICAL * dpi_scale(dpi)
 }
 
 /// Bottom 是否适用：宽度不足以走 Side，但高度还有增长空间
@@ -192,11 +194,7 @@ pub fn bottom_client_height(video: LayoutSize, client_w: f64, dpi: u32) -> f64 {
 }
 
 /// Side 模式窗口目标尺寸（含边框估算）：宽度吸附为精确值，高度保留用户值。
-pub fn calculate_side_window_size(
-    client: LayoutSize,
-    video: LayoutSize,
-    dpi: u32,
-) -> LayoutSize {
+pub fn calculate_side_window_size(client: LayoutSize, video: LayoutSize, dpi: u32) -> LayoutSize {
     let scale = dpi_scale(dpi);
     LayoutSize {
         w: side_client_width(video, client.h, dpi) + FRAME_W_LOGICAL * scale,
@@ -205,11 +203,7 @@ pub fn calculate_side_window_size(
 }
 
 /// Bottom 模式窗口目标尺寸：高度吸附为精确值，宽度保留用户值。
-pub fn calculate_bottom_window_size(
-    client: LayoutSize,
-    video: LayoutSize,
-    dpi: u32,
-) -> LayoutSize {
+pub fn calculate_bottom_window_size(client: LayoutSize, video: LayoutSize, dpi: u32) -> LayoutSize {
     let scale = dpi_scale(dpi);
     LayoutSize {
         w: client.w + FRAME_W_LOGICAL * scale,
@@ -306,7 +300,12 @@ pub fn calculate_projection_layout(
 /// Side 模式宽度由布局吸附保证视频满高，这里用于 Bottom/Compact 的任意过渡态。
 fn fit_centered(video: LayoutSize, client: LayoutSize) -> LayoutRect {
     if video.w <= 0.0 || video.h <= 0.0 || client.w <= 0.0 || client.h <= 0.0 {
-        return LayoutRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+        return LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        };
     }
     let scale = (client.w / video.w).min(client.h / video.h);
     let w = video.w * scale;
@@ -325,4 +324,3 @@ pub struct ProjectionLayoutConstraints {
     pub max_client_w: Option<f64>,
     pub max_client_h: Option<f64>,
 }
-

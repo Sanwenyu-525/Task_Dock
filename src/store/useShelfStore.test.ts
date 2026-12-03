@@ -94,6 +94,22 @@ vi.mock("../lib/bridge", () => {
         item_count: mockShelf.server.length,
       },
     ]),
+    shelfUngroupedStats: vi.fn(async () => {
+      const ungrouped = mockShelf.server.filter((item) => item.group_id === null);
+      return {
+        total: ungrouped.length,
+        file_count: ungrouped.filter((item) => item.kind !== "folder").length,
+        folder_count: ungrouped.filter((item) => item.kind === "folder").length,
+      };
+    }),
+    shelfGroupReorder: vi.fn(async () => undefined),
+    shelfGroupAssignMany: vi.fn(async (ids: string[], groupId: string | null) => {
+      const gid = groupId ?? null;
+      mockShelf.server = mockShelf.server.map((item) =>
+        ids.includes(item.id) ? { ...item, group_id: gid } : item,
+      );
+      return { assigned: ids.length, rejected: [] };
+    }),
     shelfAddPaths: vi.fn(async (paths: string[]) => {
       const added = paths.map((p) => makeItem(p, { display_name: p }));
       mockShelf.server = [...added, ...mockShelf.server];
@@ -179,6 +195,9 @@ import {
   shelfCheckExists,
   shelfDelete,
   shelfCleanup,
+  shelfUngroupedStats,
+  shelfGroupReorder,
+  shelfGroupAssignMany,
   dragPayloadCommitShelf,
   type ShelfItem,
 } from "../lib/bridge";
@@ -217,6 +236,7 @@ describe("useShelfStore", () => {
       total: 0,
       groups: [],
       stats: null,
+      ungrouped: { total: 0, file_count: 0, folder_count: 0 },
       filter: { search: "", kind: "all", group_id: "all", favorite_only: false },
       loading: false,
       error: null,
@@ -931,6 +951,56 @@ describe("useShelfStore", () => {
     await first;
     expect(shelfCleanup).toHaveBeenCalledTimes(1);
     expect(useShelfStore.getState().cleanupBusy).toBe(false);
+  });
+
+  it("分区排序失败时恢复原始顺序并重新抛出，不留半成功本地态", async () => {
+    const groups = [
+      { id: "shelf-default", name: "默认暂存", builtin: true, sort_order: 0, item_count: 1, icon_key: "folder" as const, color_token: "neutral" as const, file_count: 1, folder_count: 0 },
+      { id: "g1", name: "分组一", builtin: false, sort_order: 1, item_count: 0, icon_key: "star" as const, color_token: "accent" as const, file_count: 0, folder_count: 0 },
+      { id: "g2", name: "分组二", builtin: false, sort_order: 2, item_count: 0, icon_key: "tag" as const, color_token: "blue" as const, file_count: 0, folder_count: 0 },
+    ];
+    useShelfStore.setState({ groups });
+    (shelfGroupReorder as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("默认分区必须留在第一位"));
+
+    await expect(useShelfStore.getState().reorderGroups(["g1", "g2", "shelf-default"])).rejects.toThrow(
+      "默认分区必须留在第一位",
+    );
+    expect(useShelfStore.getState().groups.map((g) => g.id)).toEqual([
+      "shelf-default",
+      "g1",
+      "g2",
+    ]);
+  });
+
+  it("moveToGroup 先剔除文件夹：folder 不发给后端，进入 rejected，普通文件正常归组", async () => {
+    const file = makeItem("a");
+    const folder = makeItem("f", { kind: "folder", display_name: "文件夹 f" });
+    mockShelf.server = [file, folder];
+    useShelfStore.setState({ items: [file, folder], selectedIds: [] });
+
+    const report = await useShelfStore.getState().moveToGroup(["a", "f"], "g1");
+
+    expect(shelfGroupAssignMany).toHaveBeenCalledWith(["a"], "g1");
+    expect(report.assigned).toBe(1);
+    expect(report.rejected).toEqual([{ id: "f", reason: "文件夹不参与归组，固定显示在固定文件夹区" }]);
+    const after = useShelfStore.getState().items;
+    expect(after.find((i) => i.id === "a")?.group_id).toBe("g1");
+    expect(after.find((i) => i.id === "f")?.group_id).toBe("shelf-default");
+  });
+
+  it("refreshUngrouped 从库内读取未分组真实统计，不从首屏列表推算", async () => {
+    mockShelf.server = [
+      makeItem("u1", { group_id: null }),
+      makeItem("u2", { kind: "folder", group_id: null }),
+      makeItem("g1-item", { group_id: "g1" }),
+    ];
+    await useShelfStore.getState().refreshUngrouped();
+    expect(shelfUngroupedStats).toHaveBeenCalled();
+    expect(useShelfStore.getState().ungrouped).toEqual({
+      total: 2,
+      file_count: 1,
+      folder_count: 1,
+    });
   });
 });
 

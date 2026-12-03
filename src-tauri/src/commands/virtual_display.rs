@@ -380,7 +380,10 @@ fn find_adb() -> Option<PathBuf> {
     }
     let base = local_app_data()?;
     for candidate in [
-        base.join("Android").join("Sdk").join("platform-tools").join("adb.exe"),
+        base.join("Android")
+            .join("Sdk")
+            .join("platform-tools")
+            .join("adb.exe"),
         base.join("Android").join("platform-tools").join("adb.exe"),
     ] {
         if candidate.is_file() {
@@ -398,7 +401,11 @@ fn find_scrcpy() -> Option<PathBuf> {
         return Some(p);
     }
     let base = local_app_data()?;
-    let links = base.join("Microsoft").join("WinGet").join("Links").join("scrcpy.exe");
+    let links = base
+        .join("Microsoft")
+        .join("WinGet")
+        .join("Links")
+        .join("scrcpy.exe");
     if links.is_file() {
         return Some(links);
     }
@@ -412,7 +419,9 @@ fn find_scrcpy() -> Option<PathBuf> {
             continue;
         }
         let dir = entry.path();
-        let Ok(inner) = std::fs::read_dir(&dir) else { continue };
+        let Ok(inner) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for sub in inner.flatten() {
             let exe = sub.path().join("scrcpy.exe");
             if exe.is_file() {
@@ -476,7 +485,11 @@ fn scrcpy_supports(scrcpy: &Path, flag: &str) -> bool {
 
 // ── ADB 查询 ────────────────────────────────────────────────
 
-fn adb_output(adb: &Path, args: &[&str], timeout: Duration) -> Result<std::process::Output, String> {
+fn adb_output(
+    adb: &Path,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<std::process::Output, String> {
     let mut cmd = winproc::hidden(adb);
     cmd.args(args);
     winproc::output_with_timeout(&mut cmd, timeout)
@@ -514,10 +527,15 @@ fn tcp_uid(adb: &Path, serial: &str) -> Option<String> {
             }
         }
     }
-    let value = adb_shell(adb, serial, &["getprop", "ro.serialno"], Duration::from_secs(5))
-        .ok()
-        .map(|text| text.trim().to_string())
-        .filter(|text| !text.is_empty() && text.len() <= 64);
+    let value = adb_shell(
+        adb,
+        serial,
+        &["getprop", "ro.serialno"],
+        Duration::from_secs(5),
+    )
+    .ok()
+    .map(|text| text.trim().to_string())
+    .filter(|text| !text.is_empty() && text.len() <= 64);
     let mut cache = tcp_serial_cache().lock().expect("vd tcp cache");
     if cache.len() > 32 {
         cache.clear();
@@ -817,9 +835,8 @@ fn fetch_app_meta(
 
     let (local_dex, icon_dir) = appmeta_local_paths(uid);
     ensure_appmeta_helper(adb, serial, &local_dex)?;
-    let command = format!(
-        "CLASSPATH={APPMETA_REMOTE_DEX} app_process /system/bin com.taskdock.appmeta.Main"
-    );
+    let command =
+        format!("CLASSPATH={APPMETA_REMOTE_DEX} app_process /system/bin com.taskdock.appmeta.Main");
     let stdout = adb_shell(adb, serial, &[&command], Duration::from_secs(40))
         .map_err(|err| format!("读取应用元数据失败：{err}"))?;
 
@@ -864,19 +881,34 @@ fn fetch_app_meta(
 }
 
 fn fetch_apps(adb: &Path, serial: &str, uid: &str) -> Result<(Vec<VdApp>, bool), String> {
-    let user = adb_shell(adb, serial, &["pm", "list", "packages", "-3"], Duration::from_secs(20))
-        .map(|out| parse_pm_packages(&out))
-        .unwrap_or_default();
-    let system = adb_shell(adb, serial, &["pm", "list", "packages", "-s"], Duration::from_secs(20))
-        .map(|out| parse_pm_packages(&out))
-        .unwrap_or_default();
+    let user = adb_shell(
+        adb,
+        serial,
+        &["pm", "list", "packages", "-3"],
+        Duration::from_secs(20),
+    )
+    .map(|out| parse_pm_packages(&out))
+    .unwrap_or_default();
+    let system = adb_shell(
+        adb,
+        serial,
+        &["pm", "list", "packages", "-s"],
+        Duration::from_secs(20),
+    )
+    .map(|out| parse_pm_packages(&out))
+    .unwrap_or_default();
     let mut all: HashSet<String> = HashSet::new();
     all.extend(user.iter().cloned());
     all.extend(system.iter().cloned());
     if all.is_empty() {
         // 兼容极老设备：不带过滤的列表至少能给出包名。
-        let plain = adb_shell(adb, serial, &["pm", "list", "packages"], Duration::from_secs(20))
-            .map(|out| parse_pm_packages(&out))?;
+        let plain = adb_shell(
+            adb,
+            serial,
+            &["pm", "list", "packages"],
+            Duration::from_secs(20),
+        )
+        .map(|out| parse_pm_packages(&out))?;
         if plain.is_empty() {
             return Err("设备未返回任何应用包名".to_string());
         }
@@ -894,7 +926,9 @@ fn fetch_apps(adb: &Path, serial: &str, uid: &str) -> Result<(Vec<VdApp>, bool),
             let is_launchable = meta
                 .map(|entry| entry.launchable)
                 .or_else(|| launchable.as_ref().map(|set| set.contains(&package)));
-            let is_system = meta.map(|entry| entry.system).unwrap_or_else(|| system.contains(&package));
+            let is_system = meta
+                .map(|entry| entry.system)
+                .unwrap_or_else(|| system.contains(&package));
             let label = meta.map(|entry| entry.label.clone());
             let icon = meta.and_then(|entry| entry.icon.clone());
             let reason = match is_launchable {
@@ -920,11 +954,7 @@ fn fetch_apps(adb: &Path, serial: &str, uid: &str) -> Result<(Vec<VdApp>, bool),
     Ok((apps, launchable_known))
 }
 
-fn cached_apps(
-    adb: &Path,
-    serial: &str,
-    uid: &str,
-) -> Result<(Vec<VdApp>, bool), String> {
+fn cached_apps(adb: &Path, serial: &str, uid: &str) -> Result<(Vec<VdApp>, bool), String> {
     const TTL: Duration = Duration::from_secs(60);
     {
         let cache = app_cache().lock().expect("vd app cache");
@@ -1039,7 +1069,9 @@ fn check_mode(mode: &str) -> AppResult<&'static str> {
     match mode.trim() {
         MODE_MIRROR => Ok(MODE_MIRROR),
         MODE_VIRTUAL => Ok(MODE_VIRTUAL),
-        _ => Err(AppError::Validation("投屏模式无效（应为 mirror 或 virtual）".into())),
+        _ => Err(AppError::Validation(
+            "投屏模式无效（应为 mirror 或 virtual）".into(),
+        )),
     }
 }
 
@@ -1067,7 +1099,9 @@ fn check_size(size: Option<&str>) -> AppResult<String> {
         None => 384,
     };
     if !(200..=4096).contains(&width) || !(200..=4096).contains(&height) {
-        return Err(AppError::Validation("虚拟屏分辨率需在 200–4096 之间".into()));
+        return Err(AppError::Validation(
+            "虚拟屏分辨率需在 200–4096 之间".into(),
+        ));
     }
     if !(120..=640).contains(&dpi) {
         return Err(AppError::Validation("虚拟屏 DPI 需在 120–640 之间".into()));
@@ -1210,12 +1244,18 @@ pub fn vd_start(
             let warning = if scrcpy_supports(&scrcpy, "--display-ime-policy") {
                 None
             } else {
-                Some("当前 scrcpy 不支持 --display-ime-policy：虚拟屏输入法可能出现在手机实体屏".to_string())
+                Some(
+                    "当前 scrcpy 不支持 --display-ime-policy：虚拟屏输入法可能出现在手机实体屏"
+                        .to_string(),
+                )
             };
             (Some(package), Some(size), warning)
         }
         _ => {
-            if package.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+            if package
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty())
+            {
                 return Err(AppError::Validation("屏幕镜像模式不接受应用包名".into()));
             }
             (None, None, None)
@@ -1228,7 +1268,9 @@ pub fn vd_start(
         .find(|device| device.serial == serial || device.transports.iter().any(|t| t == &serial))
         .ok_or_else(|| AppError::Unavailable("设备已离线，请刷新设备列表".into()))?;
     if device.state != "device" {
-        return Err(AppError::Unavailable(device_state_message(&device.state).into()));
+        return Err(AppError::Unavailable(
+            device_state_message(&device.state).into(),
+        ));
     }
     // 固定使用后端选定的 transport，避免 mDNS/直连重复 transport 导致 scrcpy 报多设备。
     let transport = device.serial.clone();
@@ -1252,8 +1294,11 @@ pub fn vd_start(
         }
     }
 
-    let app_label = resolved_app_label
-        .or_else(|| package.as_deref().and_then(|pkg| known_app_label(&device.uid, pkg)));
+    let app_label = resolved_app_label.or_else(|| {
+        package
+            .as_deref()
+            .and_then(|pkg| known_app_label(&device.uid, pkg))
+    });
     let title = crate::commands::projection_window::build_projection_window_title(
         device.model.as_deref().unwrap_or("Android"),
         if mode == MODE_VIRTUAL {
@@ -1358,10 +1403,7 @@ pub fn vd_nav(session_id: String, action: String) -> AppResult<VdNav> {
         Duration::from_secs(8),
     )
     .map_err(|err| AppError::Unavailable(format!("发送 Android 导航键失败：{err}")))?;
-    Ok(VdNav {
-        action,
-        display_id,
-    })
+    Ok(VdNav { action, display_id })
 }
 
 /// 会话列表（含刚结束的短保留窗口，便于前端展示错误原因）。
@@ -1395,7 +1437,12 @@ pub fn vd_diagnostics(serial: String) -> AppResult<VdDiagnostics> {
     let adb = find_adb().ok_or_else(|| AppError::Unavailable("未找到 adb".into()))?;
     let owned = process::manager().active_count_for_serial(&serial);
     let mut stale = Vec::new();
-    if let Ok(stdout) = adb_shell(&adb, &serial, &["dumpsys", "display"], Duration::from_secs(10)) {
+    if let Ok(stdout) = adb_shell(
+        &adb,
+        &serial,
+        &["dumpsys", "display"],
+        Duration::from_secs(10),
+    ) {
         let mut seen = HashSet::new();
         for line in stdout.lines() {
             let line = line.trim();
@@ -1575,7 +1622,8 @@ not a component\n";
 
     #[test]
     fn appmeta_parser_keeps_labels_and_valid_icons_only() {
-        let dir = std::env::temp_dir().join(format!("taskdock-appmeta-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("taskdock-appmeta-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("com.android.settings.png"), b"png").unwrap();
         let stdout = "com.android.settings\t设置\t1\t1\t/data/local/tmp/taskdock-appmeta/com.android.settings.png\n\

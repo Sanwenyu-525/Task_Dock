@@ -1,82 +1,143 @@
-/*! 伏笔与线索页面级布局（2026-11-29，09 §7 / 02 §11）。
+/*! 伏笔与线索页面级布局（Master-Detail：左侧列表 + 右侧详情）。
  *
- * 左列表 + 右详情，详情是主体：
- * - 列表轨道固定 240–300px，不随窗口无限拉宽；详情占满剩余宽度；
- * - 回收状态摘要与失效关联提示只在详情内出现，不挤压列表；
- * - 900 以下沿用 novel.css 的上下分区，不新增断点；
+ * - 双栏由公共 WorkspaceSplit 承担：侧栏宽度可拖拽/键盘调整并持久化，窄容器自动上下分区；
+ * - 回收链路按「埋设位置 → 预期回收 → 实际回收」时序排列，节点并列对照，预期与实际不混淆；
+ * - 响应式只查询正式容器 `ui-page` / `workspace-split`，不使用视口 @media 断点；
  * - 颜色、间距、圆角全部使用语义 Token，不硬编码。
  */
 
-.novel-thread-root .novel-thread-layout {
-  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+/* ── 页面骨架：根容器必须纵向排列，页头/提示/分栏/脚注自上而下 ──────────
+ * `.novel-split-root` 基类是 row 方向 flex；这里显式覆盖为 column，
+ * 否则页头与分栏框架并排，框架按固有宽度塌陷，容器查询误判为窄容器。 */
+.novel-thread-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 
-/* 未选中条目的详情占位：状态块居中，不留空白面板。 */
-.novel-thread-root .novel-thread-placeholder {
-  justify-content: center;
-  min-height: 180px;
+.novel-thread-root .workspace-split-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 
-/* ── 回收状态摘要（状态 / 重要度 / 设置位置 / 预计与实际回收） ───────── */
+.novel-thread-root .workspace-split {
+  min-width: 0;
+}
+
+/* ── 侧栏：筛选与列表 ─────────────────────────────────────────────── */
+
+.thread-sidebar {
+  gap: var(--space-2-5);
+}
+
+.thread-filters {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.thread-list-item {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.thread-list-item .novel-list-row {
+  flex: 1 1 auto;
+}
+
+/* ── 回收链路摘要（状态 / 重要度 / 埋设 → 预期 → 实际） ─────────────── */
 
 .novel-thread-payoff {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--surface-base) 45%, transparent);
-}
-
-.novel-thread-payoff-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  margin: 0;
-  min-width: 0;
-}
-
-.novel-thread-payoff-row {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface-secondary);
 }
 
-.novel-thread-payoff-row dt {
-  color: var(--text-secondary);
-  font-size: var(--font-size-caption);
+.novel-thread-payoff-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-.novel-thread-payoff-row dd {
+.novel-thread-payoff-invalid {
+  color: var(--color-error);
+  font-size: var(--font-size-micro);
+}
+
+.novel-thread-chain {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
   margin: 0;
-  color: var(--text-primary);
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.novel-thread-chain-node {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.novel-thread-chain-label {
+  color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
-  line-height: 1.6;
+}
+
+.novel-thread-chain-node > div {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-body);
   overflow-wrap: anywhere;
   min-width: 0;
 }
 
-.novel-thread-payoff-row dd.is-empty {
-  color: var(--text-tertiary);
+.novel-thread-chain-node .is-empty {
+  color: var(--color-text-muted);
 }
 
-.novel-thread-payoff-invalid {
-  color: var(--status-error);
-  font-size: var(--font-size-micro);
+.novel-thread-chain-arrow {
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--color-text-muted);
 }
 
 /* 辅助数据失败时的选择器降级提示（非空集合，避免误报「暂无可选」）。 */
 .novel-thread-unavailable {
-  color: var(--status-warning, var(--text-secondary));
+  color: var(--color-warning);
   font-size: var(--font-size-caption);
-  line-height: 1.6;
+  line-height: var(--line-height-body);
 }
 
-@container ui-page (max-width: 900px) {
-  .novel-thread-root .novel-thread-layout {
-    grid-template-columns: minmax(0, 1fr);
+/* ── 窄容器：链路纵向堆叠，箭头顺势旋转（分栏上下分区由 WorkspaceSplit 承担） ── */
+
+@container workspace-split (max-width: 559px) {
+  .novel-thread-chain {
+    flex-direction: column;
+  }
+
+  .novel-thread-chain-arrow {
+    transform: rotate(90deg);
   }
 }

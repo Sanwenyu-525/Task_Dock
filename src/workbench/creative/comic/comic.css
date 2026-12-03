@@ -2654,3 +2654,13 @@ button.comic-list-row:hover {
     grid-row: 3;
   }
 }
+
+/* 沉浸态工作空间（2026-11-29 布局契约，见 docs/ui-responsive-layout.md §12）：
+   主列 `.wb-project-main` 已是唯一页面滚动容器，且高度确定；本容器若继续
+   `height:100% + overflow-y:auto`，会比主列多出一个页头高度并各自滚一条。
+   改为按内容高度生长，滚动只保留主列一条。Global 模式不受影响。 */
+.wb-project-immersive .comic-workspace {
+  height: auto;
+  min-height: 100%;
+  overflow-y: visible;
+}

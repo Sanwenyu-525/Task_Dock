@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 
-use crate::audio::voice_packs::{self, VoiceAssetImportResult, VoiceClip, VoiceDeleteResult, VoicePackView};
+use crate::audio::voice_packs::{
+    self, VoiceAssetImportResult, VoiceClip, VoiceDeleteResult, VoicePackView,
+};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 

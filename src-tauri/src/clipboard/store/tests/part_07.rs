@@ -72,16 +72,8 @@ fn readonly_db_rejects_paste_step_and_keeps_previous_state() {
     .unwrap();
 
     // 模拟「只读库上执行 dispatching 落库」：必须拿到 Err，而不是静默成功。
-    let err = record_paste_step(
-        &db,
-        &job,
-        1,
-        &[],
-        &item,
-        "dispatching",
-        Some("写入应失败"),
-    )
-    .expect_err("只读库必须报错");
+    let err = record_paste_step(&db, &job, 1, &[], &item, "dispatching", Some("写入应失败"))
+        .expect_err("只读库必须报错");
     assert!(
         !err.to_string().is_empty(),
         "错误必须带可读原因，便于诊断中心定位"
@@ -117,7 +109,10 @@ fn full_disk_simulation_returns_error_instead_of_fake_progress() {
     let db = Db::open(&db_path).unwrap();
     // 磁盘空间不足的等价模拟：把 max_page_count 压到当前页数，再写入必然 SQLITE_FULL。
     let pages: i64 = db
-        .with_read(|conn| conn.query_row("PRAGMA page_count", [], |r| r.get(0)).map_err(AppError::from))
+        .with_read(|conn| {
+            conn.query_row("PRAGMA page_count", [], |r| r.get(0))
+                .map_err(AppError::from)
+        })
         .unwrap();
     db.with_conn(|conn| {
         conn.pragma_update(None, "max_page_count", pages)?;
@@ -131,9 +126,7 @@ fn full_disk_simulation_returns_error_instead_of_fake_progress() {
         .expect_err("空间不足必须报错");
     let text = err.to_string();
     assert!(
-        text.to_lowercase().contains("full")
-            || text.contains("空间")
-            || text.contains("disk"),
+        text.to_lowercase().contains("full") || text.contains("空间") || text.contains("disk"),
         "错误信息应能看出是空间问题，实际：{text}"
     );
     let row = get_paste_job(&db, &job).unwrap();
@@ -200,11 +193,22 @@ fn startup_recovery_merges_dispatching_into_historical_uncertain() {
     )
     .unwrap();
     // 恢复前把任务拨回 running（模拟上一轮进程退出时仍在运行），保留历史 uncertain。
-    set_job_row(&db, &job, "running", 0, &ids, &[ids[1].clone()], "2026-01-01T00:00:00Z");
+    set_job_row(
+        &db,
+        &job,
+        "running",
+        0,
+        &ids,
+        &[ids[1].clone()],
+        "2026-01-01T00:00:00Z",
+    );
     record_paste_step(&db, &job, 0, &ids, &ids[0], "dispatching", None).unwrap();
     interrupt_stale_paste_jobs(&db).unwrap();
     let row = get_paste_job(&db, &job).unwrap();
-    assert!(row.uncertain_items.contains(&ids[0]), "崩溃锚点必须并入 uncertain");
+    assert!(
+        row.uncertain_items.contains(&ids[0]),
+        "崩溃锚点必须并入 uncertain"
+    );
     assert!(
         row.uncertain_items.contains(&ids[1]),
         "历史 uncertain 不得被覆盖"
@@ -216,15 +220,8 @@ fn startup_recovery_keeps_input_sent_item_out_of_uncertain() {
     let root = TempRoot::new();
     let s = settings();
     let (ids, job) = seed_job_with_items(&db, &root.0, &s, &["一", "二"], "");
-    record_paste_input_sent_step(
-        &db,
-        &job,
-        1,
-        std::slice::from_ref(&ids[1]),
-        &ids[0],
-        None,
-    )
-    .unwrap();
+    record_paste_input_sent_step(&db, &job, 1, std::slice::from_ref(&ids[1]), &ids[0], None)
+        .unwrap();
     interrupt_stale_paste_jobs(&db).unwrap();
     let row = get_paste_job(&db, &job).unwrap();
     assert!(

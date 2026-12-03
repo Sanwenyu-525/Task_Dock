@@ -4,6 +4,7 @@
 //! 设定关系总览面板：真实计数、faction 精确匹配、人物关系标签、未接入项禁用、
 //! 三视图切换、空态、失败重试、路径诚实文案、详情统计不臆造。
 
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -288,7 +289,7 @@ describe("SettingsGraphPanel", () => {
     expect(await screen.findByRole("table")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "关系图" }));
-    expect(await screen.findByRole("img", { name: /为中心的关系图/ })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: /为中心的关系网络/ })).toBeTruthy();
   });
 
   it("无任何人物与关系：页面级空态给出人物/世界观入口，不画假节点", async () => {
@@ -298,8 +299,8 @@ describe("SettingsGraphPanel", () => {
     api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
     render(<SettingsGraphPanel {...props({ switchModule })} />);
 
-    expect(await screen.findByText("还没有人物与关系")).toBeTruthy();
-    expect(screen.queryByRole("img", { name: /为中心的关系图/ })).toBeNull();
+    expect(await screen.findByText("还没有人物与设定条目")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /为中心的关系网络/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "打开人物档案" }));
     expect(switchModule).toHaveBeenCalledWith("characters");
@@ -316,11 +317,11 @@ describe("SettingsGraphPanel", () => {
       fireEvent.click(checkbox);
     }
 
-    expect(await screen.findByText("当前筛选下没有可绘制的节点")).toBeTruthy();
-    expect(screen.queryByText("还没有人物与关系")).toBeNull();
+    expect(await screen.findByText("当前筛选或检索下没有可绘制的节点")).toBeTruthy();
+    expect(screen.queryByText("还没有人物与设定条目")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
-    expect(await screen.findByRole("img", { name: /为中心的关系图/ })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: /为中心的关系网络/ })).toBeTruthy();
   });
 
   it("画布是主视觉：路径分析位于右侧详情节，中栏不再堆放底部卡片", async () => {
@@ -348,6 +349,22 @@ describe("SettingsGraphPanel", () => {
     expect(await screen.findByRole("heading", { name: "林森" })).toBeTruthy();
   });
 
+  it("主请求返回 null：页面级错误与重试，不画空节点也不解引用空值", async () => {
+    api.novelCharacterList.mockResolvedValue(null);
+    api.novelWorldviewList.mockResolvedValue(null);
+    api.novelCharacterRelationList.mockResolvedValue(null);
+    render(<SettingsGraphPanel {...props()} />);
+
+    const retry = await screen.findByRole("button", { name: "重试" });
+    expect(screen.getByRole("alert").textContent).toContain("关系图谱数据返回为空");
+
+    api.novelCharacterList.mockResolvedValue({ characters: CHARACTERS });
+    api.novelWorldviewList.mockResolvedValue({ entries: ENTRIES, total: ENTRIES.length });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: RELATIONS });
+    fireEvent.click(retry);
+    expect(await screen.findByRole("heading", { name: "林森" })).toBeTruthy();
+  });
+
   it("孤立节点没有两跳内可达路径时显示诚实文案", async () => {
     render(<SettingsGraphPanel {...props()} />);
     await screen.findByRole("heading", { name: "林森" });
@@ -356,7 +373,7 @@ describe("SettingsGraphPanel", () => {
     const tree = await screen.findByRole("group", { name: "层级图" });
     fireEvent.click(within(tree).getByRole("button", { name: /苏晚晴/ }));
 
-    expect(await screen.findByText("暂未提供可核对路径。")).toBeTruthy();
+    expect(await screen.findByText("当前可见子图中暂未找到两跳内可达路径")).toBeTruthy();
   });
 
   it("详情只展示可核对统计，地点/物品/规则/事件不出现臆造计数", async () => {
@@ -382,7 +399,7 @@ describe("SettingsGraphPanel", () => {
     await waitFor(() => {
       expect(api.novelEntityRefList).toHaveBeenCalledWith("p1", "character", "c1");
     });
-    expect(screen.getByText(/共 1 章：第一章 开场/)).toBeTruthy();
+    expect(screen.getByText("第一章 开场")).toBeTruthy();
 
     // 主要关联列出真实邻接边
     const related = screen.getByRole("region", { name: "主要关联（部分）" });
@@ -539,7 +556,7 @@ describe("SettingsGraphPanel", () => {
     expect(await screen.findByText("暂无可核对的关系边")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "关系图" }));
-    expect(await screen.findByText("暂未提供可核对路径。")).toBeTruthy();
+    expect(await screen.findByText("当前可见子图中暂未找到两跳内可达路径")).toBeTruthy();
   });
 
   // ── C. 分页加载与截断口径 ────────────────────────────────────────────
@@ -573,11 +590,11 @@ describe("SettingsGraphPanel", () => {
     render(<SettingsGraphPanel {...props()} />);
     await screen.findByRole("heading", { name: "林森" });
 
-    const banner = screen.getByRole("status");
-    expect(banner.textContent).toMatch(/当前为已加载子图/);
-    expect(banner.textContent).toMatch(/人物 4 \/ 共 10/);
-    expect(banner.textContent).toMatch(/设定 6 \/ 共 20/);
-    expect(banner.textContent).toMatch(/路径与计数不代表全量/);
+    const banner = document.querySelector(".novel-graph-subgraph");
+    expect(banner?.textContent).toMatch(/当前为已加载子图/);
+    expect(banner?.textContent).toMatch(/人物 4 \/ 共 10/);
+    expect(banner?.textContent).toMatch(/设定 6 \/ 共 20/);
+    expect(banner?.textContent).toMatch(/路径与计数不代表全量/);
 
     const overview = screen.getByRole("region", { name: "关系网络概览" });
     expect(within(overview).getByText(/已加载节点 10 \/ 后端共 30/)).toBeTruthy();
@@ -708,7 +725,7 @@ describe("SettingsGraphPanel", () => {
     });
     api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
     rerender(<SettingsGraphPanel {...props({ projectId: "p2" })} />);
-    await screen.findByText("还没有人物与关系");
+    await screen.findByText("还没有人物与设定条目");
 
     p1MoreChars.resolve({
       characters: [character({ id: "c9", name: "旧分页残留" })],
@@ -720,7 +737,7 @@ describe("SettingsGraphPanel", () => {
     await waitFor(() => {
       expect(screen.queryByText("旧分页残留")).toBeNull();
     });
-    expect(screen.getByText("还没有人物与关系")).toBeTruthy();
+    expect(screen.getByText("还没有人物与设定条目")).toBeTruthy();
   });
 
   it("加载更多失败：已加载节点/边与图谱仍可查看，出现局部错误与重试入口", async () => {
@@ -736,7 +753,7 @@ describe("SettingsGraphPanel", () => {
 
     // 已加载内容与辐射图未被清空，图谱可继续查看。
     expect(screen.getByRole("heading", { name: "林森" })).toBeTruthy();
-    expect(screen.getByRole("img", { name: /为中心的关系图/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: /为中心的关系网络/ })).toBeTruthy();
 
     const retry = screen.getByRole("button", { name: "加载更多失败，重试" });
     api.novelCharacterList.mockResolvedValue({ characters: [], total: 10, truncated: false });
@@ -899,7 +916,7 @@ describe("SettingsGraphPanel", () => {
     // 没有任何可核对边：列表为空态，且不经过误挂势力形成路径。
     fireEvent.click(screen.getByRole("tab", { name: "列表图" }));
     expect(await screen.findByText("暂无可核对的关系边")).toBeTruthy();
-    expect(screen.getByText("暂未提供可核对路径。")).toBeTruthy();
+    expect(screen.getByText("当前可见子图中暂未找到两跳内可达路径")).toBeTruthy();
   });
 
   it("势力名称唯一匹配：所属/成员边正常生成", async () => {
@@ -924,5 +941,181 @@ describe("SettingsGraphPanel", () => {
     // 表头 1 行 + 1 条成员边
     expect(rows).toHaveLength(2);
     expect(within(table).getAllByText("所属/成员")).toHaveLength(1);
+  });
+
+  // ── 后台刷新：refreshing 保留旧数据；stale-error 保留旧数据并给重试 ──
+
+  it("后台刷新中：旧图谱保留，出现 refreshing 轻提示，不出现 alert", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    api.novelCharacterList.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("正在更新关系图谱…")).toBeTruthy();
+    });
+    // 旧数据未被清空
+    expect(screen.getByRole("heading", { name: "林森" })).toBeTruthy();
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  it("刷新失败：保留旧图谱，展示 stale-error 提示与重试，不降级为空态", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    api.novelCharacterList.mockRejectedValueOnce(new Error("刷新时数据库不可用"));
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("更新失败，正在显示上次读取的图谱")).toBeTruthy();
+    });
+    expect(screen.getByText("刷新时数据库不可用")).toBeTruthy();
+    // 旧图谱与旧详情仍在 DOM：中心节点 + 邻接节点都未被清空
+    expect(screen.getByRole("heading", { name: "林森" })).toBeTruthy();
+    const group = await screen.findByRole("group", { name: /为中心的关系网络/ });
+    expect(within(group).getByRole("button", { name: /陈默/ })).toBeTruthy();
+    // 未退化成整页首载错误态，也不是空图/空列表
+    expect(screen.queryByText("关系图谱读取失败")).toBeNull();
+    expect(screen.queryByText("还没有人物与设定条目")).toBeNull();
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+
+    api.novelCharacterList.mockResolvedValue({ characters: CHARACTERS });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByRole("heading", { name: "林森" });
+  });
+
+  // ── 局部辅助数据失败：章节关联单独报错并可重试，不伪装成暂无关联 ──
+
+  it("章节关联读取失败：局部错误提示 + 重试，不显示为暂无关联章节", async () => {
+    api.novelEntityRefList.mockRejectedValueOnce(new Error("引用接口拒绝"));
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    await waitFor(() => {
+      expect(screen.getByText("章节关联读取失败")).toBeTruthy();
+    });
+    expect(screen.getByText("引用接口拒绝")).toBeTruthy();
+    expect(screen.queryByText("暂无关联章节")).toBeNull();
+
+    api.novelEntityRefList.mockResolvedValue(defaultRefs());
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => {
+      expect(screen.getByText("第一章 开场")).toBeTruthy();
+    });
+  });
+
+  // ── 无障碍：SVG 为可交互组，节点可键盘选择，方向键在邻接间移动 ──
+
+  it("图谱外层是 group 而非静态 img；节点可访问名包含类型与名称", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    const group = await screen.findByRole("group", { name: /为中心的关系网络/ });
+    expect(group.tagName.toLowerCase()).toBe("svg");
+
+    const neighbor = within(group).getByRole("button", { name: /陈默/ });
+    expect(neighbor.getAttribute("aria-label")).toContain("人物");
+    const factionNode = within(group).getByRole("button", { name: /江城篮球队/ });
+    expect(factionNode.getAttribute("aria-label")).toContain("组织/势力");
+  });
+
+  it("节点 Enter/Space 选择与鼠标一致；方向键在邻接节点间移动", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    const group = await screen.findByRole("group", { name: /为中心的关系网络/ });
+
+    const neighbor = within(group).getByRole("button", { name: /陈默/ });
+    fireEvent.keyDown(neighbor, { key: "Enter" });
+    const detail = screen.getByTestId("graph-detail");
+    expect(await within(detail).findByRole("heading", { name: "陈默" })).toBeTruthy();
+
+    // 中心节点变为陈默；方向键应把选中移动到它的下一个邻接节点
+    const center = within(group).getByRole("button", { name: /陈默/ });
+    fireEvent.keyDown(center, { key: "ArrowRight" });
+    await waitFor(() => {
+      const heading = detail.querySelector(".novel-graph-detail-head h3");
+      expect(["江城篮球队", "林森"]).toContain(heading?.textContent);
+    });
+  });
+
+  // ── 检索与空态区分 ──
+
+  it("关键词检索按名称/别名/标签收窄实体，清空后恢复", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "层级图" }));
+    const tree = await screen.findByRole("group", { name: "层级图" });
+
+    fireEvent.change(screen.getByLabelText(/检索实体名称/), {
+      target: { value: "苏晚晴" },
+    });
+    await waitFor(() => {
+      expect(within(tree).queryByText("林森")).toBeNull();
+      expect(within(tree).getByText("苏晚晴")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "清空" }));
+    await waitFor(() => {
+      expect(within(tree).getByText("林森")).toBeTruthy();
+    });
+  });
+
+  it("有节点但没有真实关系边：关系图给出独立无关系边提示，不冒充空项目", async () => {
+    const soloCharacters = [character({ id: "c1", name: "林森", faction: "" })];
+    api.novelCharacterList.mockResolvedValue({
+      characters: soloCharacters,
+      total: 1,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      truncated: false,
+      kindCounts: EMPTY_COUNTS,
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    expect(await screen.findByText("当前子图中还没有可核对的关系边")).toBeTruthy();
+    // 不是页面级「还没有人物与设定条目」空态
+    expect(screen.queryByText("还没有人物与设定条目")).toBeNull();
+  });
+
+  it("页头通栏位于三栏之前：根容器首个元素子节点，不被网格排到侧栏/主区/详情之后", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    const header = await screen.findByTestId("settings-graph-header");
+    const root = document.querySelector(".novel-graph-shell");
+    const side = screen.getByTestId("graph-filters");
+
+    // 页头是根容器的首个元素子节点
+    expect(root?.firstElementChild).toBe(header);
+    // DOM 顺序上页头先于三栏网格项（筛选侧栏），避免被自动放置到三栏之后的隐式行
+    expect(header.compareDocumentPosition(side) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("CSS 契约：页头显式落到 header 区域/首行，不与三栏同行", () => {
+    const css = readFileSync(
+      "src/workbench/creative/novel/settingsGraph.css",
+      "utf8",
+    );
+
+    // ① 页头规则显式分配 grid-area: header（或显式 grid-row: 1）；
+    //    只加 grid-column 而无行/区域分配，网格自动放置仍会把它排到三栏之后。
+    const headerRule = css.match(/\.ui-page-header\s*{[^}]*}/)?.[0] ?? "";
+    expect(/grid-area:\s*header/.test(headerRule) || /grid-row:\s*1\b/.test(headerRule)).toBe(true);
+
+    // ② 主区模板至少含一个 header 行
+    expect(/grid-template-areas\s*:[\s\S]*?"header/.test(css)).toBe(true);
+
+    // ③ 三栏自成一行，且与页头行是不同的模板行（base 两行区域同时存在）
+    expect(css).toContain('"header header header"');
+    expect(css).toContain('"side main detail"');
+
+    // 窄档单列区域同样给页头分配独立行，避免窄档错位
+    const narrowBlock = css.split("@container ui-page (max-width: 760px)")[1] ?? "";
+    expect(narrowBlock).toContain('"header"');
+    expect(narrowBlock).not.toContain('"header main side detail"');
   });
 });

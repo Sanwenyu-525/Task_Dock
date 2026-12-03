@@ -82,10 +82,26 @@ function report(over: Partial<ShelfOpReport> = {}): ShelfOpReport {
 
 function renderPanel(op: "move" | "copy", items: ShelfItem[], excluded = 0) {
   const onClose = vi.fn();
+  const files = {
+    recentDirectories: {
+      list: api.shelfRecentDirs,
+      pin: api.shelfRecentDirPin,
+      remove: api.shelfRecentDirRemove,
+      clearUnpinned: async () => {
+        const list = await api.shelfRecentDirs();
+        for (const dir of list) {
+          if (!dir.pinned) await api.shelfRecentDirRemove(dir.path);
+        }
+      },
+    },
+    pickDirectory: dialog.open,
+  };
   render(
     <ShelfFileOpPanel
       request={{ op, ids: items.map((i) => i.id), items, excluded }}
       onClose={onClose}
+      store={useShelfStore}
+      files={files}
     />,
   );
   return { onClose };

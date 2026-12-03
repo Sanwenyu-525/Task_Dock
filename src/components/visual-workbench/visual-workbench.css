@@ -83,18 +83,6 @@
   flex: 1 1 auto;
 }
 
-.vwb-grid.is-left-collapsed {
-  grid-template-columns: 34px minmax(0, 1fr) 260px;
-}
-
-.vwb-grid.is-right-collapsed {
-  grid-template-columns: 240px minmax(0, 1fr) 34px;
-}
-
-.vwb-grid.is-left-collapsed.is-right-collapsed {
-  grid-template-columns: 34px minmax(0, 1fr) 34px;
-}
-
 .vwb-side {
   display: flex;
   flex-direction: column;
@@ -178,27 +166,6 @@
   color: var(--text-tertiary);
   font-size: var(--font-size-caption);
   min-height: 120px;
-}
-
-.vwb-resource-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: var(--space-1-5);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.vwb-resource {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1) var(--space-1-5);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-tertiary);
-  text-align: left;
-  cursor: not-allowed;
 }
 
 .vwb-main {
@@ -337,72 +304,31 @@
   margin: 0;
 }
 
-/*
- * 窄容器：属性栏自动收起（组件未折叠时只剩左栏 + 主区两列，不留空列）；
- * 已在 JSX 中折叠属性栏时保留 34px 竖轨，可手动展开。
- */
-@container vwb (max-width: 1120px) {
-  .vwb-grid:not(.is-right-collapsed) {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-
-  .vwb-grid.is-left-collapsed:not(.is-right-collapsed) {
-    grid-template-columns: 34px minmax(0, 1fr);
-  }
-
-  .vwb-grid.is-right-collapsed {
-    grid-template-columns: 220px minmax(0, 1fr) 34px;
-  }
-
-  .vwb-grid.is-left-collapsed.is-right-collapsed {
-    grid-template-columns: 34px minmax(0, 1fr) 34px;
-  }
-
-  .vwb-right:not(.vwb-rail) {
-    display: none;
-  }
+.vwb-catalog {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
-/* 更窄：画布栏压缩到 150–190px；属性栏仍自动收起。 */
-@container vwb (max-width: 760px) {
-  .vwb-grid:not(.is-left-collapsed):not(.is-right-collapsed) {
-    grid-template-columns: minmax(150px, 190px) minmax(0, 1fr);
-  }
-
-  .vwb-grid.is-left-collapsed:not(.is-right-collapsed) {
-    grid-template-columns: 34px minmax(0, 1fr);
-  }
-
-  .vwb-grid:not(.is-left-collapsed).is-right-collapsed {
-    grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) 34px;
-  }
-
-  .vwb-grid.is-left-collapsed.is-right-collapsed {
-    grid-template-columns: 34px minmax(0, 1fr) 34px;
-  }
+.vwb-catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
 }
 
-/* 320–520px：画布栏自动隐藏，主区独占；已折叠时仍保留 34px 竖轨。 */
-@container vwb (max-width: 520px) {
-  .vwb-grid:not(.is-left-collapsed):not(.is-right-collapsed) {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.vwb-catalog .vwb-doc-list {
+  max-height: 13rem;
+  overflow: auto;
+}
 
-  .vwb-grid:not(.is-left-collapsed).is-right-collapsed {
-    grid-template-columns: minmax(0, 1fr) 34px;
-  }
+.vwb-catalog pre {
+  max-height: 11rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
 
-  .vwb-grid.is-left-collapsed:not(.is-right-collapsed) {
-    grid-template-columns: 34px minmax(0, 1fr);
-  }
-
-  .vwb-grid.is-left-collapsed.is-right-collapsed {
-    grid-template-columns: 34px minmax(0, 1fr) 34px;
-  }
-
-  .vwb-left:not(.vwb-rail) {
-    display: none;
-  }
+.vwb-catalog code {
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -412,4 +338,206 @@
       background-color 120ms ease,
       border-color 120ms ease;
   }
+}
+
+/* Workbench surfaces: a calm shell around the diagram, using shared theme tokens. */
+.vwb {
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.vwb-head { padding: var(--space-1) 0; gap: var(--space-3); }
+.vwb-title { flex-wrap: nowrap; }
+.vwb-title-icon, .vwb-doc-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-control);
+}
+.vwb-title-icon { width: 40px; height: 40px; }
+.vwb-title-text, .vwb-doc-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.vwb-title-text strong { font-size: var(--font-size-title-sm); line-height: 1.2; }
+.vwb-actions { flex-wrap: wrap; }
+.vwb-grid {
+  --vwb-left-size: clamp(192px, 19cqw, 238px);
+  --vwb-right-size: clamp(230px, 21cqw, 286px);
+  position: relative;
+  gap: var(--space-3);
+  grid-template-columns: var(--vwb-left-size) minmax(0, 1fr) var(--vwb-right-size);
+}
+.vwb-grid.is-left-collapsed:not([data-compact-panel="list"]) { --vwb-left-size: 34px; }
+.vwb-grid.is-right-collapsed:not([data-compact-panel="details"]) { --vwb-right-size: 34px; }
+.vwb-side { padding: var(--space-3); gap: var(--space-2-5); }
+.vwb-side-head { min-height: 34px; }
+.vwb-side-head > button { margin-inline-start: auto; }
+.vwb-count, .vwb-chip {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: var(--radius-control);
+  padding: 2px var(--space-1-5);
+  color: var(--text-secondary);
+  background: var(--surface-sunken);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vwb-count { margin-inline-start: var(--space-1); }
+.vwb-left .vwb-doc {
+  display: grid;
+  grid-template-columns: 32px minmax(0,1fr) 14px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.vwb-doc-icon { width: 32px; height: 32px; }
+.vwb-doc-check { color: var(--accent); }
+.vwb-doc.is-selected { border-color: color-mix(in srgb, var(--accent), transparent 56%); }
+.vwb-main { background: var(--surface-raised); }
+.vwb-main > .collab-visual-viewer { gap: 0; }
+.vwb-main .collab-visual-head {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.vwb-main .collab-visual-body { display: flex; flex-direction: column; }
+.vwb-main .collab-graph-fit {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+.vwb-main .collab-viewer-toolbar { padding: var(--space-2) var(--space-3); }
+.vwb-main .collab-zoom-action { padding-inline: var(--space-1-5); }
+.vwb-main .collab-zoom-action svg { display: block; flex: none; }
+.vwb-main .collab-graph-fit .collab-graph-scroll {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: none;
+  border-radius: 0;
+  border-width: 1px 0 0;
+  background-color: var(--surface-sunken);
+  background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px);
+  background-size: 17px 17px;
+}
+.vwb-main .collab-graph-fit svg.collab-graph {
+  display: block;
+  margin-inline: auto;
+}
+.vwb-main-state { flex: 1 1 auto; }
+.vwb-inspector-heading {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+.vwb-props { align-items: center; row-gap: var(--space-2); }
+.vwb-origin-card {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-base);
+  font-size: var(--font-size-caption);
+}
+.vwb-origin-card .vwb-origin-action {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  white-space: normal;
+  justify-content: space-between;
+  padding-inline: var(--space-1);
+  text-align: start;
+}
+.vwb-origin-action > span:first-child { overflow-wrap: anywhere; }
+.vwb-compact-controls { display: none; }
+@container vwb (max-width: 1040px) {
+  .vwb-grid { grid-template-columns: var(--vwb-left-size) minmax(0, 1fr); }
+  .vwb-compact-controls { display: flex; gap: var(--space-1); }
+  .vwb-compact-list, .vwb-rail-right, .vwb-right { display: none; }
+  .vwb-grid[data-compact-panel="details"] .vwb-right {
+    display: flex;
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(310px, 88%);
+    z-index: 2;
+    box-shadow: var(--shadow-overlay);
+  }
+}
+@container vwb (max-width: 690px) {
+  .vwb-actions { margin-inline-start: 0; }
+  .vwb-grid { grid-template-columns: minmax(0, 1fr); }
+  .vwb-compact-list { display: inline-flex; }
+  .vwb-left, .vwb-rail-left { display: none; }
+  .vwb-grid[data-compact-panel="list"] .vwb-left {
+    display: flex;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(290px, 88%);
+    z-index: 2;
+    box-shadow: var(--shadow-overlay);
+  }
+}
+.vwb-catalog-toolbar, .vwb-catalog-intro, .vwb-catalog-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.vwb-catalog-intro > p, .vwb-catalog-detail :is(h3,p) { margin: 0; }
+.vwb-catalog-intro > p, .vwb-catalog-detail > p { color: var(--text-secondary); font-size: var(--font-size-body-sm); }
+.vwb-catalog-search { display: flex; gap: var(--space-1); align-items: center; flex: 1 1 180px; color: var(--text-tertiary); }
+.vwb-catalog-search svg { flex: none; }
+.vwb-catalog-search input { flex: 1 1 auto; min-width: 0; }
+.vwb-catalog-split {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--space-3);
+}
+.vwb-catalog-results { min-width: 0; }
+.vwb-catalog-browser .vwb-doc-list {
+  max-height: 23rem;
+  padding: var(--space-1);
+}
+.vwb-catalog-browser .vwb-doc {
+  border-color: var(--border-subtle);
+  padding: var(--space-2);
+}
+.vwb-catalog-browser .vwb-doc.is-selected { border-color: var(--accent); }
+.vwb-catalog-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 15rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+.vwb-catalog-placeholder { align-items: center; justify-content: center; color: var(--text-secondary); }
+.vwb-catalog-id { color: var(--text-secondary); font-size: var(--font-size-caption); overflow-wrap: anywhere; }
+.vwb-resource-technical { font-size: var(--font-size-caption); }
+.vwb-resource-technical > summary { cursor: pointer; }
+.vwb-resource-technical[open] > p { margin-top: var(--space-1-5); }
+.vwb-catalog-create {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.vwb-catalog-create > label { display: grid; gap: var(--space-1); font-size: var(--font-size-body-sm); }
+@media (max-width: 620px) {
+  .vwb-catalog-split { grid-template-columns: minmax(0, 1fr); }
+  .vwb-catalog-browser .vwb-doc-list { max-height: 11rem; min-height: 0; }
+  .vwb-catalog-detail { min-height: 8rem; }
 }

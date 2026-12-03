@@ -39,12 +39,18 @@ fn clipboard_root(app: &AppHandle) -> PathBuf {
 }
 
 #[tauri::command]
-pub fn transfer_add(db: State<'_, Arc<Db>>, items: Vec<TransferItemInput>) -> AppResult<TransferAddReport> {
+pub fn transfer_add(
+    db: State<'_, Arc<Db>>,
+    items: Vec<TransferItemInput>,
+) -> AppResult<TransferAddReport> {
     store::add_items(&db, items)
 }
 
 #[tauri::command]
-pub fn transfer_list(db: State<'_, Arc<Db>>, filter: Option<TransferFilter>) -> AppResult<TransferPage> {
+pub fn transfer_list(
+    db: State<'_, Arc<Db>>,
+    filter: Option<TransferFilter>,
+) -> AppResult<TransferPage> {
     store::list(&db, &filter.unwrap_or_default())
 }
 
@@ -63,7 +69,10 @@ pub fn transfer_update(
 }
 
 #[tauri::command]
-pub fn transfer_remove(db: State<'_, Arc<Db>>, ids: Vec<String>) -> AppResult<TransferRemoveReport> {
+pub fn transfer_remove(
+    db: State<'_, Arc<Db>>,
+    ids: Vec<String>,
+) -> AppResult<TransferRemoveReport> {
     let ids = ids_or_err(ids)?;
     Ok(TransferRemoveReport {
         removed: store::remove(&db, &ids)?,
@@ -77,7 +86,11 @@ pub fn transfer_reorder(db: State<'_, Arc<Db>>, ids: Vec<String>) -> AppResult<(
 }
 
 #[tauri::command]
-pub fn transfer_pin(db: State<'_, Arc<Db>>, item_id: String, pinned: bool) -> AppResult<TransferItem> {
+pub fn transfer_pin(
+    db: State<'_, Arc<Db>>,
+    item_id: String,
+    pinned: bool,
+) -> AppResult<TransferItem> {
     store::pin(&db, &item_id, pinned)
 }
 
@@ -106,13 +119,7 @@ pub fn transfer_preview(
 ) -> AppResult<TransferPreview> {
     let ids = ids_or_err(ids)?;
     let root = clipboard_root(&app);
-    execute::preview(
-        &db,
-        &root,
-        &ids,
-        &target,
-        &options.unwrap_or_default(),
-    )
+    execute::preview(&db, &root, &ids, &target, &options.unwrap_or_default())
 }
 
 #[tauri::command]
@@ -141,7 +148,10 @@ pub fn transfer_batch(app: AppHandle, batch_id: String) -> AppResult<TransferBat
 }
 
 #[tauri::command]
-pub fn transfer_batches(db: State<'_, Arc<Db>>, limit: Option<usize>) -> AppResult<Vec<TransferBatch>> {
+pub fn transfer_batches(
+    db: State<'_, Arc<Db>>,
+    limit: Option<usize>,
+) -> AppResult<Vec<TransferBatch>> {
     batches::list(&db, limit.unwrap_or(20))
 }
 

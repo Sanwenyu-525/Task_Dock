@@ -303,6 +303,19 @@ describe("ProjectSettingsPanel · 项目目标资料", () => {
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await screen.findByText("写完第一卷");
   });
+
+  it("根快照返回 null：局部失败与重试，不解引用空值、不冒充空资料", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(null);
+    render(<ProjectSettingsPanel {...props()} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("项目根快照返回为空");
+    expect(screen.queryByText("写完第一卷")).toBeNull();
+
+    bridge.projectHubGetProject.mockResolvedValue({ project: makeRootSnapshot() });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByText("写完第一卷");
+  });
 });
 
 describe("ProjectSettingsPanel · 成员与仓库目录", () => {

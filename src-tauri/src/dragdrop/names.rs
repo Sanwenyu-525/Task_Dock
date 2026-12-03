@@ -41,15 +41,10 @@ pub fn sanitize_file_name(raw: &str, fallback: &str) -> String {
     // 2) 去掉非法与控制字符。
     let cleaned: String = last
         .chars()
-        .filter(|c| {
-            !c.is_control() && !matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*')
-        })
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
         .collect();
     // 3) 折叠空白、去首尾空白与尾部点号。
-    let mut name = cleaned
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let mut name = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     while name.ends_with('.') || name.ends_with(' ') {
         name.pop();
     }
@@ -106,7 +101,10 @@ mod tests {
 
     #[test]
     fn 路径分隔与上跳只保留文件名() {
-        assert_eq!(sanitize_file_name(r"C:\Users\a\报表.pdf", "x.pdf"), "报表.pdf");
+        assert_eq!(
+            sanitize_file_name(r"C:\Users\a\报表.pdf", "x.pdf"),
+            "报表.pdf"
+        );
         assert_eq!(sanitize_file_name("../../etc/passwd", "x"), "passwd");
         assert_eq!(sanitize_file_name(r"..\..\evil.exe", "x"), "evil.exe");
     }
@@ -120,8 +118,14 @@ mod tests {
 
     #[test]
     fn 非法与控制字符被剔除() {
-        assert_eq!(sanitize_file_name("a<b>c:d\"e|f?g*h.txt", "x"), "abcdefgh.txt");
-        assert_eq!(sanitize_file_name("bad\u{0007}name.txt", "x"), "badname.txt");
+        assert_eq!(
+            sanitize_file_name("a<b>c:d\"e|f?g*h.txt", "x"),
+            "abcdefgh.txt"
+        );
+        assert_eq!(
+            sanitize_file_name("bad\u{0007}name.txt", "x"),
+            "badname.txt"
+        );
     }
 
     #[test]
@@ -143,7 +147,11 @@ mod tests {
     fn 超长名截断且保留扩展名() {
         let raw = format!("{}.png", "很".repeat(300));
         let got = sanitize_file_name(&raw, "x");
-        assert!(got.chars().count() <= MAX_NAME_CHARS, "{}", got.chars().count());
+        assert!(
+            got.chars().count() <= MAX_NAME_CHARS,
+            "{}",
+            got.chars().count()
+        );
         assert!(got.ends_with(".png"));
     }
 

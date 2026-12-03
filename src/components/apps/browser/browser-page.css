@@ -1,0 +1,238 @@
+/*! 浏览器工作页：常用网址卡片 + 左栏视图 + 编辑弹层。
+    只使用语义 Token（间距/字号/圆角/颜色），不引入第二套视觉语言。 */
+
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.browser-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.browser-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.browser-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.browser-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.browser-count {
+  flex: 0 0 auto;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.browser-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+
+.browser-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+
+.browser-card:hover,
+.browser-card:focus-within {
+  background: var(--surface-hover);
+}
+
+.browser-card.is-launching {
+  opacity: 0.72;
+}
+
+.browser-card-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.browser-card-open:disabled {
+  cursor: progress;
+}
+
+.browser-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.browser-card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.browser-card-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+
+.browser-card-browser {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.browser-card-browser.is-bad {
+  color: var(--status-warning);
+}
+
+.browser-card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}
+
+.browser-footnote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+
+/* ── 网站图标 ── */
+
+.website-favicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  object-fit: contain;
+}
+
+.website-favicon.is-ready {
+  background: transparent;
+}
+
+.website-favicon.is-loading {
+  animation: browser-favicon-pulse 1.2s ease-in-out infinite;
+}
+
+.website-favicon.is-fallback {
+  color: var(--text-tertiary);
+}
+
+@keyframes browser-favicon-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .website-favicon.is-loading {
+    animation: none;
+  }
+}
+
+/* ── 编辑弹层 ── */
+
+.browser-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.browser-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.browser-field-label {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.browser-field-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+
+.browser-field-error {
+  font-size: var(--font-size-caption);
+  color: var(--status-error);
+}
+
+.browser-dialog-hint {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+
+.browser-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.browser-confirm-url {
+  display: block;
+  margin-top: var(--space-1);
+  word-break: break-all;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .browser-grid {
+    grid-template-columns: 1fr;
+  }
+}

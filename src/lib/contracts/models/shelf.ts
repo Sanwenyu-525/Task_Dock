@@ -46,6 +46,14 @@ export interface ShelfGroup {
   builtin: boolean;
   sort_order: number;
   item_count: number;
+  /** 分区图标语义键（白名单由后端校验）。 */
+  icon_key: "folder" | "inbox" | "briefcase" | "image" | "link" | "star" | "archive" | "tag" | "bookmark";
+  /** 分区颜色语义键，映射到主题 token，不持久化具体色值。 */
+  color_token: "neutral" | "accent" | "green" | "amber" | "red" | "blue";
+  /** 非文件夹条目数（文件 / 图片 / 链接 / 文本）。 */
+  file_count: number;
+  /** 文件夹条目数；文件夹固定显示在「固定文件夹」区。 */
+  folder_count: number;
 }
 
 export interface ShelfPage {
@@ -256,4 +264,61 @@ export interface ShelfBatchLinkReport {
   success: boolean;
   partial: boolean;
   code: string | null;
+}
+
+/** 批量归组的被拒绝条目：文件夹不参与分区归组，必须逐项说明原因。 */
+export interface GroupAssignRejection {
+  id: string;
+  reason: string;
+}
+
+/**
+ * 批量归组报告。普通文件/图片/链接/文本正常归组；文件夹与失效条目被拒绝，
+ * 混合选择不整体失败，也不静默忽略。
+ */
+export interface GroupAssignReport {
+  assigned: number;
+  rejected: GroupAssignRejection[];
+}
+
+/** 分区级投递预览的逐项判定；reason 只给稳定原因，不回显敏感正文。 */
+export interface GroupDeliveryPreviewEntry {
+  id: string;
+  display_name: string;
+  kind: string;
+  /** reference / managed */
+  storage_mode: string;
+  eligible: boolean;
+  reason: string | null;
+}
+
+/**
+ * 分区级投递预览。目标目录只由后端按 target_id 解析，前端拿不到可写回的路径。
+ * `over_batch_limit=true` 时整批拒绝，不做静默截断。
+ */
+export interface GroupDeliveryPreview {
+  group_id: string;
+  group_name: string;
+  target_id: string;
+  target_name: string;
+  /** 仅用于界面展示「目标目录」，执行时后端会重新解析。 */
+  target_path: string;
+  available: boolean;
+  operation: "copy" | "move";
+  conflict_strategy: "skip" | "rename";
+  total: number;
+  eligible: number;
+  unsupported: number;
+  missing: number;
+  managed_move_blocked: number;
+  over_batch_limit: boolean;
+  max_batch: number;
+  entries: GroupDeliveryPreviewEntry[];
+}
+
+/** 未分组区域的真实统计（不从全局第一页推算）。 */
+export interface ShelfGroupCounts {
+  total: number;
+  file_count: number;
+  folder_count: number;
 }

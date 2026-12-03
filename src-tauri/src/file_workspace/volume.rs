@@ -25,7 +25,11 @@ fn volume_key_from_path(path: &Path) -> Option<String> {
         GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
     };
 
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let mut mount = [0u16; 260];
     let ok = unsafe { GetVolumePathNameW(wide.as_ptr(), mount.as_mut_ptr(), mount.len() as u32) };
     if ok == 0 {
@@ -33,7 +37,10 @@ fn volume_key_from_path(path: &Path) -> Option<String> {
     }
     let mount_len = mount.iter().position(|c| *c == 0).unwrap_or(mount.len());
     let mount_path = String::from_utf16_lossy(&mount[..mount_len]);
-    let mount_wide: Vec<u16> = mount_path.encode_utf16().chain(std::iter::once(0)).collect();
+    let mount_wide: Vec<u16> = mount_path
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
     let mut guid = [0u16; 260];
     let ok = unsafe {
         GetVolumeNameForVolumeMountPointW(mount_wide.as_ptr(), guid.as_mut_ptr(), guid.len() as u32)
@@ -61,7 +68,11 @@ fn fallback_key(raw: &str) -> Option<String> {
         return Some(format!("{}:\\", (bytes[0] as char).to_ascii_lowercase()));
     }
     if text.starts_with("\\\\") {
-        let parts: Vec<&str> = text.trim_start_matches('\\').split('\\').filter(|p| !p.is_empty()).collect();
+        let parts: Vec<&str> = text
+            .trim_start_matches('\\')
+            .split('\\')
+            .filter(|p| !p.is_empty())
+            .collect();
         if parts.len() >= 2 {
             return Some(format!("\\\\{}\\{}", parts[0], parts[1]).to_ascii_lowercase());
         }

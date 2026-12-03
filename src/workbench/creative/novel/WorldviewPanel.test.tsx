@@ -57,8 +57,7 @@ function makeCharacter(id: string, name: string, faction: string): NovelCharacte
     background: "",
     motivation: "",
     faction,
-    revision: 1,
-    status: "unknown",
+    revision: 1,    status: "unknown",
     notes: "",
     tags: [],
     sortOrder: 0,
@@ -406,7 +405,25 @@ describe("WorldviewPanel", () => {
 
     screen.getByRole("button", { name: "重试" }).click();
     expect(await screen.findByText("艾尔王国")).toBeTruthy();
-    expect(screen.getByText("从左侧选择地点、势力或规则条目查看详情。")).toBeTruthy();
+    expect(screen.getByText(/从左侧选择地点、势力、物品、规则能力或历史事件/)).toBeTruthy();
+  });
+
+  it("列表返回 null：左侧局部失败与重试，右侧不误判为空集合", async () => {
+    api.novelWorldviewList.mockResolvedValue(null);
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    const listAlert = await waitFor(() =>
+      screen
+        .getAllByRole("alert")
+        .find((node) => node.textContent?.includes("世界观列表返回为空")),
+    );
+    expect(listAlert).toBeTruthy();
+    expect(screen.getByText(/设定详情暂时无法打开/)).toBeTruthy();
+    expect(screen.queryByText("还没有世界观设定")).toBeNull();
+
+    api.novelWorldviewList.mockResolvedValue(worldviewResult([kingdom]));
+    within(listAlert!).getByRole("button", { name: "重试" }).click();
+    expect(await screen.findByText("艾尔王国")).toBeTruthy();
   });
 
   it("归档项目：新建/保存/删除入口置灰并展示只读原因", async () => {
@@ -428,6 +445,107 @@ describe("WorldviewPanel", () => {
     const entries = createEntries();
     expect(entries).toHaveLength(1);
     expect(entries.filter((entry) => !(entry as HTMLButtonElement).disabled)).toHaveLength(0);
+  });
+
+  it("渲染统一页头标题，不重复项目上下文", async () => {
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("艾尔王国");
+
+    expect(screen.getByTestId("worldview-header")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "世界观资料" })).toBeTruthy();
+  });
+
+  it("保存失败时页内可见错误提示，已填草稿保留不被清空", async () => {
+    api.novelWorldviewSave.mockRejectedValueOnce(new Error("网络异常"));
+    const onNotice = vi.fn();
+    render(<WorldviewPanel {...base} archived={false} onNotice={onNotice} />);
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+    fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
+    const nameInput = await screen.findByLabelText("名称");
+    fireEvent.change(nameInput, { target: { value: "改名草稿" } });
+
+    screen.getByRole("button", { name: "保存设定" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("网络异常");
+    });
+    expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("网络异常"));
+    // 失败不清空草稿：已填名称仍在表单中。
+    expect((screen.getByLabelText("名称") as HTMLInputElement).value).toBe("改名草稿");
+  });
+
+  it("删除先打开危险确认框：取消不调删除接口，条目保留", async () => {
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+    fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
+    await screen.findByLabelText("名称");
+
+    screen.getByRole("button", { name: "删除设定" }).click();
+    const dialog = await screen.findByRole("dialog", { name: "删除设定？" });
+    expect(within(dialog).getByText(/艾尔王国/)).toBeTruthy();
+
+    within(dialog).getByRole("button", { name: "取消" }).click();
+    expect(api.novelWorldviewDelete).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByDisplayValue("艾尔王国")).toBeTruthy();
+  });
+
+  it("确认删除后调用删除接口并提示成功", async () => {
+    const onNotice = vi.fn();
+    render(<WorldviewPanel {...base} archived={false} onNotice={onNotice} />);
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+    fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
+    await screen.findByLabelText("名称");
+
+    screen.getByRole("button", { name: "删除设定" }).click();
+    const dialog = await screen.findByRole("dialog", { name: "删除设定？" });
+    within(dialog).getByRole("button", { name: "删除设定" }).click();
+
+    await waitFor(() => {
+      expect(api.novelWorldviewDelete).toHaveBeenCalledWith("w1", { expectedRevision: 1, previewHash: "preview-original" });
+    });
+    await waitFor(() => {
+      expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("已删除"));
+    });
+  });
+
+  it("删除失败时错误可见、确认失效，条目未被删除", async () => {
+    api.novelWorldviewDelete.mockRejectedValueOnce(new Error("删除失败"));
+    const onNotice = vi.fn();
+    render(<WorldviewPanel {...base} archived={false} onNotice={onNotice} />);
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+    fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
+    await screen.findByLabelText("名称");
+
+    screen.getByRole("button", { name: "删除设定" }).click();
+    const dialog = await screen.findByRole("dialog", { name: "删除设定？" });
+    within(dialog).getByRole("button", { name: "删除设定" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("删除失败");
+    });
+    expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("删除失败"));
+    // 失败后保留条目，旧确认失效，必须重新预览再删除。
+    expect(screen.queryByRole("dialog", { name: "删除设定？" })).toBeNull();
+    expect(screen.getByDisplayValue("艾尔王国")).toBeTruthy();
+  });
+
+  it("归档项目：编辑入口置灰，不进入可删除表单", async () => {
+    render(<WorldviewPanel {...base} archived onNotice={vi.fn()} />);
+    await screen.findByText("艾尔王国");
+
+    screen.getByText("艾尔王国").click();
+    await screen.findByText("北部强权");
+    expect((await screen.findByRole("button", { name: /编辑/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "删除设定" })).toBeNull();
   });
 });
 

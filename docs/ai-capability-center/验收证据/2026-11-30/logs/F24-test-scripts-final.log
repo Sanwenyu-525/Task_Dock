@@ -1,0 +1,1186 @@
+
+> task-dock@0.5.0 test:scripts
+> node --test --test-concurrency=1 scripts/build-guard.test.mjs scripts/worktree-guard.test.mjs scripts/dev-launch.test.mjs scripts/dev-slot.test.mjs scripts/taskdock-integration.test.mjs scripts/build-candidate.test.mjs scripts/docs-check.test.mjs scripts/architecture/architecture-guard.test.mjs scripts/architecture/size-guard.test.mjs scripts/close-metrics.test.mjs scripts/styles-guard.test.mjs
+
+TAP version 13
+# warning: in the working copy of 'src-tauri/components/Sample.ts', LF will be replaced by CRLF the next time Git touches it
+# Subtest: 规则配置结构合法
+ok 1 - 规则配置结构合法
+  ---
+  duration_ms: 2.5638
+  type: 'test'
+  ...
+# Subtest: 每个例外都有退出条件（禁无理由忽略）
+ok 2 - 每个例外都有退出条件（禁无理由忽略）
+  ---
+  duration_ms: 0.5068
+  type: 'test'
+  ...
+# Subtest: 守卫 --json 产出稳定结构且退出码 0
+ok 3 - 守卫 --json 产出稳定结构且退出码 0
+  ---
+  duration_ms: 1561.9405
+  type: 'test'
+  ...
+# Subtest: 诊断基础设施不再与业务 bridge 形成依赖环或保留旧环豁免
+ok 4 - 诊断基础设施不再与业务 bridge 形成依赖环或保留旧环豁免
+  ---
+  duration_ms: 469.1116
+  type: 'test'
+  ...
+# Subtest: 守卫报告模式包含关键规则
+ok 5 - 守卫报告模式包含关键规则
+  ---
+  duration_ms: 1146.5527
+  type: 'test'
+  ...
+# Subtest: UI-IMPORT-001 能单独运行并识别公共组件绕过出口
+ok 6 - UI-IMPORT-001 能单独运行并识别公共组件绕过出口
+  ---
+  duration_ms: 390.7463
+  type: 'test'
+  ...
+# Subtest: --rule 只跑指定规则
+ok 7 - --rule 只跑指定规则
+  ---
+  duration_ms: 200.9058
+  type: 'test'
+  ...
+# Subtest: 重复源码检测区分未跟踪与已跟踪平行树，不依赖真实仓库历史
+ok 8 - 重复源码检测区分未跟踪与已跟踪平行树，不依赖真实仓库历史
+  ---
+  duration_ms: 381.7846
+  type: 'test'
+  ...
+# Subtest: 依赖图产出合法 JSON 与图结构
+ok 9 - 依赖图产出合法 JSON 与图结构
+  ---
+  duration_ms: 264.3529
+  type: 'test'
+  ...
+# Subtest: 所有脚本为只读（不含写源码调用）
+ok 10 - 所有脚本为只读（不含写源码调用）
+  ---
+  duration_ms: 1.6216
+  type: 'test'
+  ...
+# Subtest: 规模规则配置合法且阈值有序
+ok 11 - 规模规则配置合法且阈值有序
+  ---
+  duration_ms: 1.5702
+  type: 'test'
+  ...
+# Subtest: 物理行数统一处理 LF/CRLF/无末尾换行
+ok 12 - 物理行数统一处理 LF/CRLF/无末尾换行
+  ---
+  duration_ms: 0.2191
+  type: 'test'
+  ...
+# Subtest: 新增文件按 400/401/500/501 边界判定
+ok 13 - 新增文件按 400/401/500/501 边界判定
+  ---
+  duration_ms: 0.258
+  type: 'test'
+  ...
+# Subtest: 历史超限文件不增长不报错，净增长才阻断
+ok 14 - 历史超限文件不增长不报错，净增长才阻断
+  ---
+  duration_ms: 0.1257
+  type: 'test'
+  ...
+# Subtest: 净减少与跨 500 阈值分别判定
+ok 15 - 净减少与跨 500 阈值分别判定
+  ---
+  duration_ms: 0.169
+  type: 'test'
+  ...
+# Subtest: 有效例外只对具体文件降级，过期例外按违规处理
+ok 16 - 有效例外只对具体文件降级，过期例外按违规处理
+  ---
+  duration_ms: 0.2824
+  type: 'test'
+  ...
+# Subtest: 例外配置拒绝 ALL/通配/目录并强制 reason、exitWhen、approvedBy
+ok 17 - 例外配置拒绝 ALL/通配/目录并强制 reason、exitWhen、approvedBy
+  ---
+  duration_ms: 0.7212
+  type: 'test'
+  ...
+# Subtest: 文件枚举纳入测试源码并排除生成/构建/vendor 目录
+ok 18 - 文件枚举纳入测试源码并排除生成/构建/vendor 目录
+  ---
+  duration_ms: 12.2221
+  type: 'test'
+  ...
+# Subtest: 路径规范化兼容 Windows 分隔符与绝对路径
+ok 19 - 路径规范化兼容 Windows 分隔符与绝对路径
+  ---
+  duration_ms: 0.4407
+  type: 'test'
+  ...
+# Subtest: --changed-file 只检查指定文件并保留 Windows 路径输入
+ok 20 - --changed-file 只检查指定文件并保留 Windows 路径输入
+  ---
+  duration_ms: 163.8922
+  type: 'test'
+  ...
+# Subtest: JSON 输出除 generatedAt 外可重复
+ok 21 - JSON 输出除 generatedAt 外可重复
+  ---
+  duration_ms: 350.2221
+  type: 'test'
+  ...
+# Subtest: 报告模式输出不阻断声明且退出码 0
+ok 22 - 报告模式输出不阻断声明且退出码 0
+  ---
+  duration_ms: 769.1894
+  type: 'test'
+  ...
+# Subtest: 基线结构合法且记录 >400 行文件
+ok 23 - 基线结构合法且记录 >400 行文件
+  ---
+  duration_ms: 1.1418
+  type: 'test'
+  ...
+# Subtest: 基线缺失时明确阻塞（退出码 2）
+ok 24 - 基线缺失时明确阻塞（退出码 2）
+  ---
+  duration_ms: 100.802
+  type: 'test'
+  ...
+# Subtest: base SHA 必须配合 --changed-file 且无效 SHA 阻塞
+ok 25 - base SHA 必须配合 --changed-file 且无效 SHA 阻塞
+  ---
+  duration_ms: 265.1984
+  type: 'test'
+  ...
+# Subtest: --base 读取指定提交的文件行数并与工作树比较
+ok 26 - --base 读取指定提交的文件行数并与工作树比较
+  ---
+  duration_ms: 353.0669
+  type: 'test'
+  ...
+# Subtest: --source index 读取暂存内容而非工作树
+ok 27 - --source index 读取暂存内容而非工作树
+  ---
+  duration_ms: 770.5806
+  type: 'test'
+  ...
+# Subtest: size:guard:staged 无暂存改动通过，暂存超限跨阈值阻断
+ok 28 - size:guard:staged 无暂存改动通过，暂存超限跨阈值阻断
+  ---
+  duration_ms: 780.0764
+  type: 'test'
+  ...
+# Subtest: --source index 必须配合 --changed-file
+ok 29 - --source index 必须配合 --changed-file
+  ---
+  duration_ms: 148.7584
+  type: 'test'
+  ...
+# Subtest: CI 入口无改动时跳过，跨阈值提交按 merge-base 阻断
+ok 30 - CI 入口无改动时跳过，跨阈值提交按 merge-base 阻断
+  ---
+  duration_ms: 1129.7144
+  type: 'test'
+  ...
+# Subtest: CI 入口阻断新增超限文件并接受零 SHA 的父提交回退
+ok 31 - CI 入口阻断新增超限文件并接受零 SHA 的父提交回退
+  ---
+  duration_ms: 1094.2536
+  type: 'test'
+  ...
+# Subtest: CI 入口对无效 base 明确阻塞
+ok 32 - CI 入口对无效 base 明确阻塞
+  ---
+  duration_ms: 473.033
+  type: 'test'
+  ...
+# Subtest: 安装包载荷一致时通过
+ok 33 - 安装包载荷一致时通过
+  ---
+  duration_ms: 0.8252
+  type: 'test'
+  ...
+# Subtest: NSIS 与 MSI 内嵌二进制不同必须失败
+ok 34 - NSIS 与 MSI 内嵌二进制不同必须失败
+  ---
+  duration_ms: 0.1367
+  type: 'test'
+  ...
+# Subtest: 记录值与载荷不一致必须失败
+ok 35 - 记录值与载荷不一致必须失败
+  ---
+  duration_ms: 0.0936
+  type: 'test'
+  ...
+# Subtest: 有期望值但未解包任何载荷时判定失败
+ok 36 - 有期望值但未解包任何载荷时判定失败
+  ---
+  duration_ms: 0.0794
+  type: 'test'
+  ...
+# Subtest: 无期望值且未解包载荷时保持未知但不失败
+ok 37 - 无期望值且未解包载荷时保持未知但不失败
+  ---
+  duration_ms: 0.1503
+  type: 'test'
+  ...
+# Subtest: 只有单一载荷被解包时判定为部分完成而非完全通过
+ok 38 - 只有单一载荷被解包时判定为部分完成而非完全通过
+  ---
+  duration_ms: 0.0868
+  type: 'test'
+  ...
+# Subtest: bundle-type 3/4 字节差异被归零，其余差异仍保留
+ok 39 - bundle-type 3/4 字节差异被归零，其余差异仍保留
+  ---
+  duration_ms: 26.0303
+  type: 'test'
+  ...
+# Subtest: discoverTargetDirs 只返回 target-* 普通目录
+ok 40 - discoverTargetDirs 只返回 target-* 普通目录
+  ---
+  duration_ms: 5.224
+  type: 'test'
+  ...
+# Subtest: 成功关闭：一笔事务、命中销毁、flush 有耗时样本
+ok 41 - 成功关闭：一笔事务、命中销毁、flush 有耗时样本
+  ---
+  duration_ms: 3.8565
+  type: 'test'
+  ...
+# Subtest: 旧故障签名：连续 CLOSE_REQUESTED 且无任何后续解释
+ok 42 - 旧故障签名：连续 CLOSE_REQUESTED 且无任何后续解释
+  ---
+  duration_ms: 0.3971
+  type: 'test'
+  ...
+# Subtest: 超时后重试：第一笔带原因失败，第二笔成功，成功率按事务计
+ok 43 - 超时后重试：第一笔带原因失败，第二笔成功，成功率按事务计
+  ---
+  duration_ms: 0.3736
+  type: 'test'
+  ...
+# Subtest: 正文保存：成功/失败分别统计，持续时间按样本汇总
+ok 44 - 正文保存：成功/失败分别统计，持续时间按样本汇总
+  ---
+  duration_ms: 0.3856
+  type: 'test'
+  ...
+# Subtest: 末尾未终结的请求算进行中，不误报为无解释
+ok 45 - 末尾未终结的请求算进行中，不误报为无解释
+  ---
+  duration_ms: 0.241
+  type: 'test'
+  ...
+# Subtest: parseProcessList: 只接受 pid|path 行，忽略噪声与无效 PID
+ok 46 - parseProcessList: 只接受 pid|path 行，忽略噪声与无效 PID
+  ---
+  duration_ms: 2.0394
+  type: 'test'
+  ...
+# Subtest: parseProcessList: 空输出不产生任何进程
+ok 47 - parseProcessList: 空输出不产生任何进程
+  ---
+  duration_ms: 0.1804
+  type: 'test'
+  ...
+# Subtest: isOwnDebugExe: 大小写/分隔符不敏感，只认本仓库调试程序
+ok 48 - isOwnDebugExe: 大小写/分隔符不敏感，只认本仓库调试程序
+  ---
+  duration_ms: 0.2892
+  type: 'test'
+  ...
+# Subtest: instanceIdentifier: 与 Rust instance_identifier_for 的基准值逐字节一致
+ok 49 - instanceIdentifier: 与 Rust instance_identifier_for 的基准值逐字节一致
+  ---
+  duration_ms: 0.5302
+  type: 'test'
+  ...
+# Subtest: instanceIdentifier: 没有数据目录时沿用原应用标识
+ok 50 - instanceIdentifier: 没有数据目录时沿用原应用标识
+  ---
+  duration_ms: 0.1716
+  type: 'test'
+  ...
+# Subtest: identityHash: 只折叠 ASCII 大写，非 ASCII 字节保持原样
+ok 51 - identityHash: 只折叠 ASCII 大写，非 ASCII 字节保持原样
+  ---
+  duration_ms: 0.209
+  type: 'test'
+  ...
+# Subtest: resolveInstanceIdentity: TASK_DOCK_DATA_DIR 优先，隔离实例自成身份
+ok 52 - resolveInstanceIdentity: TASK_DOCK_DATA_DIR 优先，隔离实例自成身份
+  ---
+  duration_ms: 0.4499
+  type: 'test'
+  ...
+# Subtest: resolveInstanceIdentity: 未指定数据目录时落到 dev-instance 子目录
+ok 53 - resolveInstanceIdentity: 未指定数据目录时落到 dev-instance 子目录
+  ---
+  duration_ms: 0.3421
+  type: 'test'
+  ...
+# Subtest: resolveInstanceIdentity: 缺少 APPDATA 时退回原标识
+ok 54 - resolveInstanceIdentity: 缺少 APPDATA 时退回原标识
+  ---
+  duration_ms: 0.424
+  type: 'test'
+  ...
+# Subtest: instanceMutexName: 单实例互斥量按实例身份命名
+ok 55 - instanceMutexName: 单实例互斥量按实例身份命名
+  ---
+  duration_ms: 1.1584
+  type: 'test'
+  ...
+# Subtest: parseMutexProbe: 只认 EXISTS/ABSENT，其余按 unknown
+ok 56 - parseMutexProbe: 只认 EXISTS/ABSENT，其余按 unknown
+  ---
+  duration_ms: 0.2699
+  type: 'test'
+  ...
+# Subtest: planDevReuse: 同身份才唤醒，身份不同照常启动
+ok 57 - planDevReuse: 同身份才唤醒，身份不同照常启动
+  ---
+  duration_ms: 0.1753
+  type: 'test'
+  ...
+# Subtest: priorityTargetDir: 优先级构建目录固定为 src-tauri/target-dev-prio
+ok 58 - priorityTargetDir: 优先级构建目录固定为 src-tauri/target-dev-prio
+  ---
+  duration_ms: 0.1857
+  type: 'test'
+  ...
+# Subtest: parseLockProbe: 只认 LOCKED/FREE/MISSING，探测失败按 unknown
+ok 59 - parseLockProbe: 只认 LOCKED/FREE/MISSING，探测失败按 unknown
+  ---
+  duration_ms: 0.1083
+  type: 'test'
+  ...
+# Subtest: parseBuildHolders: 解析占用者清单，忽略噪声行
+ok 60 - parseBuildHolders: 解析占用者清单，忽略噪声行
+  ---
+  duration_ms: 0.3069
+  type: 'test'
+  ...
+# Subtest: planBuildChannel: 共享 target 被锁时转优先级目录，显式开关优先
+ok 61 - planBuildChannel: 共享 target 被锁时转优先级目录，显式开关优先
+  ---
+  duration_ms: 0.1636
+  type: 'test'
+  ...
+# Subtest: devServerOverride: devUrl、Vite 命令与开发期 CSP 同步换端口
+ok 62 - devServerOverride: devUrl、Vite 命令与开发期 CSP 同步换端口
+  ---
+  duration_ms: 0.3093
+  type: 'test'
+  ...
+# Subtest: devServerOverride: 配置形态不安全时返回 null，交给 Tauri 自己报错
+ok 63 - devServerOverride: 配置形态不安全时返回 null，交给 Tauri 自己报错
+  ---
+  duration_ms: 0.1769
+  type: 'test'
+  ...
+# Subtest: slotPaths：Worktree 在仓库同级，构建/数据目录在仓库内受控位置
+ok 64 - slotPaths：Worktree 在仓库同级，构建/数据目录在仓库内受控位置
+  ---
+  duration_ms: 1.1917
+  type: 'test'
+  ...
+# Subtest: slotPaths：支持自定义 Worktree 根
+ok 65 - slotPaths：支持自定义 Worktree 根
+  ---
+  duration_ms: 0.1886
+  type: 'test'
+  ...
+# Subtest: parseWorktreeList：解析 main / 槽位两条记录
+ok 66 - parseWorktreeList：解析 main / 槽位两条记录
+  ---
+  duration_ms: 0.2812
+  type: 'test'
+  ...
+# Subtest: parseWorktreeList：空输入返回空数组
+ok 67 - parseWorktreeList：空输入返回空数组
+  ---
+  duration_ms: 0.7046
+  type: 'test'
+  ...
+# Subtest: findWorktree：Windows 语义下大小写/分隔符不敏感
+ok 68 - findWorktree：Windows 语义下大小写/分隔符不敏感
+  ---
+  duration_ms: 0.2631
+  type: 'test'
+  ...
+# Subtest: needsCheckout：提交一致时不再 checkout
+ok 69 - needsCheckout：提交一致时不再 checkout
+  ---
+  duration_ms: 0.1487
+  type: 'test'
+  ...
+# Subtest: sameManifest：只有行尾差异时视为同一份依赖清单
+ok 70 - sameManifest：只有行尾差异时视为同一份依赖清单
+  ---
+  duration_ms: 0.1397
+  type: 'test'
+  ...
+# Subtest: parsePreferredPort：只认合法端口号
+ok 71 - parsePreferredPort：只认合法端口号
+  ---
+  duration_ms: 0.1495
+  type: 'test'
+  ...
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# Subtest: valid local links, external links, Chinese path, URL-encoded path and image
+ok 72 - valid local links, external links, Chinese path, URL-encoded path and image
+  ---
+  duration_ms: 128.326
+  type: 'test'
+  ...
+# Subtest: reference-style links and definitions are validated
+ok 73 - reference-style links and definitions are validated
+  ---
+  duration_ms: 89.9239
+  type: 'test'
+  ...
+# Subtest: missing reference definition is a warning, not a fake link error
+ok 74 - missing reference definition is a warning, not a fake link error
+  ---
+  duration_ms: 105.9763
+  type: 'test'
+  ...
+# Subtest: link destinations with spaces, balanced parentheses, titles and escapes
+ok 75 - link destinations with spaces, balanced parentheses, titles and escapes
+  ---
+  duration_ms: 108.1454
+  type: 'test'
+  ...
+# Subtest: multi-backtick inline code and longer fences are masked
+ok 76 - multi-backtick inline code and longer fences are masked
+  ---
+  duration_ms: 96.1998
+  type: 'test'
+  ...
+# Subtest: broken file and directory without an entry are reported
+ok 77 - broken file and directory without an entry are reported
+  ---
+  duration_ms: 164.7764
+  type: 'test'
+  ...
+# Subtest: HTML links and heading anchors are counted as unsupported, not validated
+ok 78 - HTML links and heading anchors are counted as unsupported, not validated
+  ---
+  duration_ms: 113.1607
+  type: 'test'
+  ...
+# Subtest: npm script names with dots, slashes, scopes and run-script are extracted
+ok 79 - npm script names with dots, slashes, scopes and run-script are extracted
+  ---
+  duration_ms: 183.5877
+  type: 'test'
+  ...
+# Subtest: npm --prefix and prefix shorthand are scoped; other npm subcommands are ignored
+ok 80 - npm --prefix and prefix shorthand are scoped; other npm subcommands are ignored
+  ---
+  duration_ms: 163.2585
+  type: 'test'
+  ...
+# Subtest: unresolvable npm --prefix is pending and strict fails
+ok 81 - unresolvable npm --prefix is pending and strict fails
+  ---
+  duration_ms: 94.6988
+  type: 'test'
+  ...
+# Subtest: a line containing 不存在 only ignores the adjacent command
+ok 82 - a line containing 不存在 only ignores the adjacent command
+  ---
+  duration_ms: 86.0283
+  type: 'test'
+  ...
+# Subtest: root and mobile npm scopes are not merged
+ok 83 - root and mobile npm scopes are not merged
+  ---
+  duration_ms: 200.9284
+  type: 'test'
+  ...
+# Subtest: cd to a directory without package.json is pending and strict fails
+ok 84 - cd to a directory without package.json is pending and strict fails
+  ---
+  duration_ms: 191.9097
+  type: 'test'
+  ...
+# Subtest: missing docs directory is a configuration error, not a clean result
+ok 85 - missing docs directory is a configuration error, not a clean result
+  ---
+  duration_ms: 81.0384
+  type: 'test'
+  ...
+# Subtest: missing or invalid root package.json is a configuration error
+ok 86 - missing or invalid root package.json is a configuration error
+  ---
+  duration_ms: 174.846
+  type: 'test'
+  ...
+# Subtest: strict mode exits 1 with errors and 0 when clean
+ok 87 - strict mode exits 1 with errors and 0 when clean
+  ---
+  duration_ms: 180.6587
+  type: 'test'
+  ...
+# Subtest: archived documents keep historical links and commands out of strict failures
+ok 88 - archived documents keep historical links and commands out of strict failures
+  ---
+  duration_ms: 86.9417
+  type: 'test'
+  ...
+# Subtest: JSON output is structured and deterministic
+ok 89 - JSON output is structured and deterministic
+  ---
+  duration_ms: 173.5848
+  type: 'test'
+  ...
+# Subtest: checker is read-only
+ok 90 - checker is read-only
+  ---
+  duration_ms: 117.5921
+  type: 'test'
+  ...
+# Subtest: root entry documents are checked with paths relative to the repository root
+ok 91 - root entry documents are checked with paths relative to the repository root
+  ---
+  duration_ms: 109.458
+  type: 'test'
+  ...
+# Subtest: empty docs directory is clean
+ok 92 - empty docs directory is clean
+  ---
+  duration_ms: 77.1703
+  type: 'test'
+  ...
+# Subtest: governance: valid core entries, metadata, ADR index and database facts pass
+ok 93 - governance: valid core entries, metadata, ADR index and database facts pass
+  ---
+  duration_ms: 121.0854
+  type: 'test'
+  ...
+# Subtest: governance: missing core entry and metadata field fail strict mode
+ok 94 - governance: missing core entry and metadata field fail strict mode
+  ---
+  duration_ms: 113.3824
+  type: 'test'
+  ...
+# Subtest: governance: metadata date without commit baseline is an error
+ok 95 - governance: metadata date without commit baseline is an error
+  ---
+  duration_ms: 106.8615
+  type: 'test'
+  ...
+# Subtest: governance: ADR index and body status mismatch fail strict mode
+ok 96 - governance: ADR index and body status mismatch fail strict mode
+  ---
+  duration_ms: 136.9511
+  type: 'test'
+  ...
+# Subtest: governance: ADR 0001 historical no-status exception is counted separately
+ok 97 - governance: ADR 0001 historical no-status exception is counted separately
+  ---
+  duration_ms: 113.4609
+  type: 'test'
+  ...
+# Subtest: governance: new ADR with missing body or index status fails strict mode
+ok 98 - governance: new ADR with missing body or index status fails strict mode
+  ---
+  duration_ms: 226.0058
+  type: 'test'
+  ...
+# Subtest: governance: all applicable ADR statuses match while 0001 stays an exception
+ok 99 - governance: all applicable ADR statuses match while 0001 stays an exception
+  ---
+  duration_ms: 117.6108
+  type: 'test'
+  ...
+# Subtest: governance: ADR status is read only from the real status column
+ok 100 - governance: ADR status is read only from the real status column
+  ---
+  duration_ms: 302.3732
+  type: 'test'
+  ...
+# Subtest: governance: ADR 0001 exception does not inherit to a normal no-status table
+ok 101 - governance: ADR 0001 exception does not inherit to a normal no-status table
+  ---
+  duration_ms: 99.2657
+  type: 'test'
+  ...
+# Subtest: governance: database fact mismatch and extraction failure are reported, never 0
+ok 102 - governance: database fact mismatch and extraction failure are reported, never 0
+  ---
+  duration_ms: 163.3814
+  type: 'test'
+  ...
+# Subtest: governance: HEAD and worktree database facts are distinguished
+ok 103 - governance: HEAD and worktree database facts are distinguished
+  ---
+  duration_ms: 878.0824
+  type: 'test'
+  ...
+# Subtest: governance: desktop migration entries must be unique
+ok 104 - governance: desktop migration entries must be unique
+  ---
+  duration_ms: 274.7735
+  type: 'test'
+  ...
+# Subtest: governance: HEAD and worktree migration duplicates are reported separately
+ok 105 - governance: HEAD and worktree migration duplicates are reported separately
+  ---
+  duration_ms: 1138.9005
+  type: 'test'
+  ...
+# Subtest: governance: split migration and backup modules are resolved
+ok 106 - governance: split migration and backup modules are resolved
+  ---
+  duration_ms: 91.7754
+  type: 'test'
+  ...
+# Subtest: governance: mobile HEAD and worktree migration sequences must agree
+ok 107 - governance: mobile HEAD and worktree migration sequences must agree
+  ---
+  duration_ms: 679.4126
+  type: 'test'
+  ...
+# Subtest: governance: backup HEAD and worktree rule counts must agree
+ok 108 - governance: backup HEAD and worktree rule counts must agree
+  ---
+  duration_ms: 606.7788
+  type: 'test'
+  ...
+# Subtest: governance: backup rule names are compared even when counts match
+ok 109 - governance: backup rule names are compared even when counts match
+  ---
+  duration_ms: 642.3764
+  type: 'test'
+  ...
+# Subtest: governance: no Git degrades mobile and backup checks to worktree with a warning
+ok 110 - governance: no Git degrades mobile and backup checks to worktree with a warning
+  ---
+  duration_ms: 101.0925
+  type: 'test'
+  ...
+# Subtest: governance: prompt authorization marker is required
+ok 111 - governance: prompt authorization marker is required
+  ---
+  duration_ms: 104.4444
+  type: 'test'
+  ...
+# Subtest: Token、0px、1px 边框都不计字面值
+ok 112 - Token、0px、1px 边框都不计字面值
+  ---
+  duration_ms: 3.9989
+  type: 'test'
+  ...
+# Subtest: 布局字面值按声明逐条计数，含小数与 calc 内的 px
+ok 113 - 布局字面值按声明逐条计数，含小数与 calc 内的 px
+  ---
+  duration_ms: 0.9087
+  type: 'test'
+  ...
+# Subtest: z-index 0 与非数字值不计；自定义属性完全不计
+ok 114 - z-index 0 与非数字值不计；自定义属性完全不计
+  ---
+  duration_ms: 0.2696
+  type: 'test'
+  ...
+# Subtest: 页面 .btn 覆写计入，.btn-primary 与全局组件文件不计
+ok 115 - 页面 .btn 覆写计入，.btn-primary 与全局组件文件不计
+  ---
+  duration_ms: 0.3541
+  type: 'test'
+  ...
+# Subtest: 页面 .btn 的排版/定位属性不算外观覆写
+ok 116 - 页面 .btn 的排版/定位属性不算外观覆写
+  ---
+  duration_ms: 0.2381
+  type: 'test'
+  ...
+# Subtest: 棘轮比较只拦增加，允许减少
+ok 117 - 棘轮比较只拦增加，允许减少
+  ---
+  duration_ms: 1.0291
+  type: 'test'
+  ...
+# Subtest: TSX 内联 hex：只计 style 对象字面量里写死的颜色
+ok 118 - TSX 内联 hex：只计 style 对象字面量里写死的颜色
+  ---
+  duration_ms: 0.4975
+  type: 'test'
+  ...
+# Subtest: TSX 棘轮只拦新增，动态值减少也算通过
+ok 119 - TSX 棘轮只拦新增，动态值减少也算通过
+  ---
+  duration_ms: 0.2255
+  type: 'test'
+  ...
+# Subtest: 任务交付必须带通过检查，未就绪不得进入集成
+ok 120 - 任务交付必须带通过检查，未就绪不得进入集成
+  ---
+  duration_ms: 3435.0271
+  type: 'test'
+  ...
+# Subtest: 快照只包含选中任务的声明路径，正在开发任务的未提交改动不进入快照
+ok 121 - 快照只包含选中任务的声明路径，正在开发任务的未提交改动不进入快照
+  ---
+  duration_ms: 5395.5402
+  type: 'test'
+  ...
+# Subtest: 两个任务声明同一文件时拒绝同批集成
+ok 122 - 两个任务声明同一文件时拒绝同批集成
+  ---
+  duration_ms: 5968.9105
+  type: 'test'
+  ...
+# Subtest: 交付提交包含未声明路径时拒绝，显式放行后真正应用并记录 includedExtraPaths
+ok 123 - 交付提交包含未声明路径时拒绝，显式放行后真正应用并记录 includedExtraPaths
+  ---
+  duration_ms: 3781.9092
+  type: 'test'
+  ...
+# Subtest: 集成工作区路径被非工作区目录占用时拒绝（不覆盖现场）
+ok 124 - 集成工作区路径被非工作区目录占用时拒绝（不覆盖现场）
+  ---
+  duration_ms: 2280.6011
+  type: 'test'
+  ...
+# Subtest: 构建在干净快照工作区执行，并记录提交、任务与产物校验值
+ok 125 - 构建在干净快照工作区执行，并记录提交、任务与产物校验值
+  ---
+  duration_ms: 4296.7054
+  type: 'test'
+  ...
+# Subtest: 相同代码快照与配置复用已有构建，不重复执行
+ok 126 - 相同代码快照与配置复用已有构建，不重复执行
+  ---
+  duration_ms: 4623.4272
+  type: 'test'
+  ...
+# Subtest: 集成构建工作区不干净时构建拒绝执行
+ok 127 - 集成构建工作区不干净时构建拒绝执行
+  ---
+  duration_ms: 4658.834
+  type: 'test'
+  ...
+# Subtest: dry-run 只输出计划，不切换工作区、不写记录
+ok 128 - dry-run 只输出计划，不切换工作区、不写记录
+  ---
+  duration_ms: 6114.8017
+  type: 'test'
+  ...
+# Subtest: 多个 Agent 基于同一构建各自验收，结论互不覆盖；失败必须写原因
+ok 129 - 多个 Agent 基于同一构建各自验收，结论互不覆盖；失败必须写原因
+  ---
+  duration_ms: 9539.1333
+  type: 'test'
+  ...
+# Subtest: 验收失败后修复 → 增量集成 → 新构建 → 复验通过（旧构建记录保留）
+ok 130 - 验收失败后修复 → 增量集成 → 新构建 → 复验通过（旧构建记录保留）
+  ---
+  duration_ms: 11813.4893
+  type: 'test'
+  ...
+# Subtest: 基线快照只登记稳定提交，不叠加任务；后续快照以它为基线
+ok 131 - 基线快照只登记稳定提交，不叠加任务；后续快照以它为基线
+  ---
+  duration_ms: 5072.0813
+  type: 'test'
+  ...
+# Subtest: 基线构建失败且无任务集成时，可 --force 重新登记基线（旧记录保留）
+ok 132 - 基线构建失败且无任务集成时，可 --force 重新登记基线（旧记录保留）
+  ---
+  duration_ms: 3076.9447
+  type: 'test'
+  ...
+# Subtest: 零产物构建记为失败，任务不会进入待验收
+ok 133 - 零产物构建记为失败，任务不会进入待验收
+  ---
+  duration_ms: 4454.579
+  type: 'test'
+  ...
+# Subtest: 失败构建不能写 pass/fail，且 dry-run 不创建构建工作区
+ok 134 - 失败构建不能写 pass/fail，且 dry-run 不创建构建工作区
+  ---
+  duration_ms: 7146.5925
+  type: 'test'
+  ...
+# Subtest: 同一类集成操作受锁保护，dry-run 不受锁影响
+ok 135 - 同一类集成操作受锁保护，dry-run 不受锁影响
+  ---
+  duration_ms: 1773.6726
+  type: 'test'
+  ...
+# Subtest: 快照失败保留失败记录，不写入快照台账也不推进分支
+ok 136 - 快照失败保留失败记录，不写入快照台账也不推进分支
+  ---
+  duration_ms: 5678.6318
+  type: 'test'
+  ...
+# Subtest: 写入范围变更后旧交付提交不能直接重新进入待集成
+ok 137 - 写入范围变更后旧交付提交不能直接重新进入待集成
+  ---
+  duration_ms: 3290.4993
+  type: 'test'
+  ...
+# Subtest: needs 依赖先于被依赖任务应用
+ok 138 - needs 依赖先于被依赖任务应用
+  ---
+  duration_ms: 6190.8388
+  type: 'test'
+  ...
+# Subtest: status --json 汇总任务、快照、构建与验收记录
+ok 139 - status --json 汇总任务、快照、构建与验收记录
+  ---
+  duration_ms: 4833.8829
+  type: 'test'
+  ...
+# Subtest: 已集成任务没有新交付提交时不重复集成
+ok 140 - 已集成任务没有新交付提交时不重复集成
+  ---
+  duration_ms: 3511.6835
+  type: 'test'
+  ...
+# Subtest: 工具工作区缺少身份记录 / 被篡改 / 非工具 Worktree 时拒绝，且不重置现场
+ok 141 - 工具工作区缺少身份记录 / 被篡改 / 非工具 Worktree 时拒绝，且不重置现场
+  ---
+  duration_ms: 6962.9712
+  type: 'test'
+  ...
+# Subtest: 预设路径被普通 Agent Worktree 占用时拒绝，不切分支不清理
+ok 142 - 预设路径被普通 Agent Worktree 占用时拒绝，不切分支不清理
+  ---
+  duration_ms: 2841.6744
+  type: 'test'
+  ...
+# Subtest: 构建工作区缺身份记录时拒绝构建；adopt 后可继续，旧产物保留
+ok 143 - 构建工作区缺身份记录时拒绝构建；adopt 后可继续，旧产物保留
+  ---
+  duration_ms: 6408.7289
+  type: 'test'
+  ...
+# Subtest: 依赖一致才复用 junction；主工作区 lock 变化后已存在 junction 仍被重新校验拒绝
+ok 144 - 依赖一致才复用 junction；主工作区 lock 变化后已存在 junction 仍被重新校验拒绝
+  ---
+  duration_ms: 2720.3475
+  type: 'test'
+  ...
+# Subtest: 移动端依赖与桌面依赖分别校验，不共用同一个指纹
+ok 145 - 移动端依赖与桌面依赖分别校验，不共用同一个指纹
+  ---
+  duration_ms: 2018.1003
+  type: 'test'
+  ...
+# Subtest: 任务锁 fail-closed：死亡进程锁可回收，活跃进程的旧锁绝不按时间回收
+ok 146 - 任务锁 fail-closed：死亡进程锁可回收，活跃进程的旧锁绝不按时间回收
+  ---
+  duration_ms: 2723.2959
+  type: 'test'
+  ...
+# Subtest: 五进程同时更新五个不同任务，记录与修订号不丢失
+ok 147 - 五进程同时更新五个不同任务，记录与修订号不丢失
+  ---
+  duration_ms: 1335.9267
+  type: 'test'
+  ...
+# Subtest: 两进程同时更新同一任务：串行化且不丢修订
+ok 148 - 两进程同时更新同一任务：串行化且不丢修订
+  ---
+  duration_ms: 2563.2811
+  type: 'test'
+  ...
+# Subtest: 五进程并发写同一任务的检查记录：任务锁串行，不丢任何一条
+ok 149 - 五进程并发写同一任务的检查记录：任务锁串行，不丢任何一条
+  ---
+  duration_ms: 5709.0262
+  type: 'test'
+  ...
+# Subtest: task update 与 snapshot create 竞争：锁内重新读取，任务状态与备注不被旧快照覆盖
+ok 150 - task update 与 snapshot create 竞争：锁内重新读取，任务状态与备注不被旧快照覆盖
+  ---
+  duration_ms: 3764.0082
+  type: 'test'
+  ...
+# Subtest: 两个进程并发构建同一快照：只产生一个构建，第二个复用
+ok 151 - 两个进程并发构建同一快照：只产生一个构建，第二个复用
+  ---
+  duration_ms: 4210.0803
+  type: 'test'
+  ...
+# Subtest: task verify 真实执行并绑定提交；失败命令写记录但不得 ready
+ok 152 - task verify 真实执行并绑定提交；失败命令写记录但不得 ready
+  ---
+  duration_ms: 2593.7034
+  type: 'test'
+  ...
+# Subtest: task verify 拒绝与任务当前交付提交不一致的提交
+ok 153 - task verify 拒绝与任务当前交付提交不一致的提交
+  ---
+  duration_ms: 2168.1208
+  type: 'test'
+  ...
+# Subtest: --allow-extra-paths 的额外路径参与交集判定，并进入快照与构建溯源
+ok 154 - --allow-extra-paths 的额外路径参与交集判定，并进入快照与构建溯源
+  ---
+  duration_ms: 5447.0091
+  type: 'test'
+  ...
+# Subtest: 复用键覆盖依赖/工具链指纹；旧记录或产物被改都不复用
+ok 155 - 复用键覆盖依赖/工具链指纹；旧记录或产物被改都不复用
+  ---
+  duration_ms: 7843.6755
+  type: 'test'
+  ...
+# Subtest: build-guard register 失败时拒绝构建并保留错误
+ok 156 - build-guard register 失败时拒绝构建并保留错误
+  ---
+  duration_ms: 5297.2104
+  type: 'test'
+  ...
+# Subtest: batch plan 只读、按 min-ready 合批，不创建快照/构建
+ok 157 - batch plan 只读、按 min-ready 合批，不创建快照/构建
+  ---
+  duration_ms: 8023.0236
+  type: 'test'
+  ...
+# Subtest: batch plan 标记同一路径冲突，冲突任务不进入可合批集合
+ok 158 - batch plan 标记同一路径冲突，冲突任务不进入可合批集合
+  ---
+  duration_ms: 3879.6813
+  type: 'test'
+  ...
+# Subtest: 六 Agent 一次合批：六任务同快照、一次正式构建、六份共享 buildId 验收
+ok 159 - 六 Agent 一次合批：六任务同快照、一次正式构建、六份共享 buildId 验收
+  ---
+  duration_ms: 15416.416
+  type: 'test'
+  ...
+# Subtest: 分批完成：A/B/C 先批构建，D/E/F 后批增量，新构建累计六任务
+ok 160 - 分批完成：A/B/C 先批构建，D/E/F 后批增量，新构建累计六任务
+  ---
+  duration_ms: 19725.2625
+  type: 'test'
+  ...
+# Subtest: 五进程同时请求同一快照构建：只实际构建一次，其余复用同一 buildId
+ok 161 - 五进程同时请求同一快照构建：只实际构建一次，其余复用同一 buildId
+  ---
+  duration_ms: 8439.5804
+  type: 'test'
+  ...
+# Subtest: 一个修复批次：两个验收失败任务一次增量快照/一次构建，旧失败记录保留
+ok 162 - 一个修复批次：两个验收失败任务一次增量快照/一次构建，旧失败记录保留
+  ---
+  duration_ms: 13974.7078
+  type: 'test'
+  ...
+# Subtest: 移动端任务不能用桌面/Web 构建验收（平台独立合批）
+ok 163 - 移动端任务不能用桌面/Web 构建验收（平台独立合批）
+  ---
+  duration_ms: 5793.7087
+  type: 'test'
+  ...
+# Subtest: 旧任务可以在包含其代码的新构建上验收，旧构建记录保留且标记 regression
+ok 164 - 旧任务可以在包含其代码的新构建上验收，旧构建记录保留且标记 regression
+  ---
+  duration_ms: 16762.464
+  type: 'test'
+  ...
+# Subtest: 同一 buildId+taskId 重复验收保留 revision/history，不覆盖旧结论
+ok 165 - 同一 buildId+taskId 重复验收保留 revision/history，不覆盖旧结论
+  ---
+  duration_ms: 5965.4434
+  type: 'test'
+  ...
+# Subtest: 构建失败按日志分类为 resource-error，不自动重复执行
+ok 166 - 构建失败按日志分类为 resource-error，不自动重复执行
+  ---
+  duration_ms: 4612.6386
+  type: 'test'
+  ...
+# Subtest: 集成验证、静态检查和构建直接执行，不调用遗留调度器
+ok 167 - 集成验证、静态检查和构建直接执行，不调用遗留调度器
+  ---
+  duration_ms: 5229.2853
+  type: 'test'
+  ...
+# Subtest: 旧快照没有 typecheck 脚本时回退本地 typescript tsc --noEmit，不执行 Vite 打包
+ok 168 - 旧快照没有 typecheck 脚本时回退本地 typescript tsc --noEmit，不执行 Vite 打包
+  ---
+  duration_ms: 3287.7776
+  type: 'test'
+  ...
+# Subtest: 未收尾构建（仅 build.log）与损坏 JSON 分别告警；中断记录不混入成功构建
+ok 169 - 未收尾构建（仅 build.log）与损坏 JSON 分别告警；中断记录不混入成功构建
+  ---
+  duration_ms: 607.7948
+  type: 'test'
+  ...
+# Subtest: 运行中骨架不会被复用；成功构建把骨架覆盖为 succeeded
+ok 170 - 运行中骨架不会被复用；成功构建把骨架覆盖为 succeeded
+  ---
+  duration_ms: 5198.796
+  type: 'test'
+  ...
+# Subtest: status 以 Git 登记为准，识别主工作区与任意目录名的 Worktree
+ok 171 - status 以 Git 登记为准，识别主工作区与任意目录名的 Worktree
+  ---
+  duration_ms: 1110.2433
+  type: 'test'
+  ...
+# Subtest: create 从指定基准创建，重复任务名/已存在目录/非法参数均拒绝且不覆盖
+ok 172 - create 从指定基准创建，重复任务名/已存在目录/非法参数均拒绝且不覆盖
+  ---
+  duration_ms: 1980.8136
+  type: 'test'
+  ...
+# Subtest: 两个 Worktree 的未提交修改互相隔离，主工作区内容保持不变
+ok 173 - 两个 Worktree 的未提交修改互相隔离，主工作区内容保持不变
+  ---
+  duration_ms: 1703.1895
+  type: 'test'
+  ...
+# Subtest: node_modules 仅在依赖清单一致时建立共享 junction
+ok 174 - node_modules 仅在依赖清单一致时建立共享 junction
+  ---
+  duration_ms: 1133.4387
+  type: 'test'
+  ...
+# Subtest: check 识别合并冲突、目标未提交重叠与源未提交内容
+ok 175 - check 识别合并冲突、目标未提交重叠与源未提交内容
+  ---
+  duration_ms: 2670.7122
+  type: 'test'
+  ...
+# Subtest: cleanup 拒绝脏/未合入/锁定/缺失目录，合入后才允许清理
+ok 176 - cleanup 拒绝脏/未合入/锁定/缺失目录，合入后才允许清理
+  ---
+  duration_ms: 3012.8079
+  type: 'test'
+  ...
+# Subtest: cleanup 拒绝主工作区，状态检查不把 locked 当作活跃证据
+ok 177 - cleanup 拒绝主工作区，状态检查不把 locked 当作活跃证据
+  ---
+  duration_ms: 1192.7084
+  type: 'test'
+  ...
+# Subtest: 在 linked Worktree 内执行 status/create 仍以主仓库为公共根
+ok 178 - 在 linked Worktree 内执行 status/create 仍以主仓库为公共根
+  ---
+  duration_ms: 1535.9007
+  type: 'test'
+  ...
+# Subtest: cleanup 在分支删除失败时返回 5，Worktree 已移除但分支保留
+ok 179 - cleanup 在分支删除失败时返回 5，Worktree 已移除但分支保留
+  ---
+  duration_ms: 1967.1553
+  type: 'test'
+  ...
+1..179
+# tests 179
+# suites 0
+# pass 179
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 325520.7509
+EXITCODE=0

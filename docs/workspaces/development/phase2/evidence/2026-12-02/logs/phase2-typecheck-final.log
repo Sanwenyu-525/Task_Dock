@@ -1,0 +1,19 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/components/notes/NoteEditor.test.tsx(160,7): error TS2322: Type '{ note_id: string; shelf_item_id: string; state: string; kind: string; display_name: string; exists_state: string; group_id: string; group_name: string; created_at: string; updated_at: string; }' is not assignable to type 'never'.
+src/components/notes/NoteEditor.test.tsx(172,7): error TS2322: Type '{ note_id: string; shelf_item_id: string; state: string; kind: string; display_name: string; exists_state: string; group_id: null; group_name: null; created_at: string; updated_at: string; }' is not assignable to type 'never'.
+src/components/ui/NavIcons.test.tsx(49,46): error TS6133: 'token' is declared but its value is never read.
+src/workbench/creative/novel/PublishOverviewPanel.tsx(256,11): error TS6133: 'hadData' is declared but its value is never read.
+src/workbench/creative/novel/ReviewPanel.test.tsx(46,17): error TS2345: Argument of type 'Element' is not assignable to parameter of type 'HTMLElement'.
+  Type 'Element' is missing the following properties from type 'HTMLElement': accessKey, accessKeyLabel, autocapitalize, autocorrect, and 129 more.
+src/workbench/creative/novel/ReviewPanel.test.tsx(232,11): error TS2740: Type '{ id: string; resourceKind: string; projectId: string; status: "committed"; }' is missing the following properties from type 'AgentOperation': agentId, actorKind, interface, action, and 7 more.
+src/workbench/creative/novel/ReviewPanel.test.tsx(259,43): error TS2339: Property 'disabled' does not exist on type 'HTMLElement'.
+src/workbench/creative/novel/ReviewPanel.test.tsx(260,43): error TS2339: Property 'disabled' does not exist on type 'HTMLElement'.
+src/workbench/creative/novel/ReviewPanel.test.tsx(261,43): error TS2339: Property 'disabled' does not exist on type 'HTMLElement'.
+src/workbench/creative/novel/SettingsGraphPanel.test.tsx(578,12): error TS18047: 'banner' is possibly 'null'.
+src/workbench/creative/novel/SettingsGraphPanel.test.tsx(579,12): error TS18047: 'banner' is possibly 'null'.
+src/workbench/creative/novel/SettingsGraphPanel.test.tsx(580,12): error TS18047: 'banner' is possibly 'null'.
+src/workbench/creative/novel/SettingsGraphPanel.tsx(1112,68): error TS18047: 'selected' is possibly 'null'.
+src/workbench/GenericItemsPanel.test.tsx(54,3): error TS2741: Property 'chapterId' is missing in type '{ title: string; volumeTitle: string; wordCount: number; updatedAt: string; }' but required in type 'NovelLastChapter'.

@@ -3,11 +3,12 @@
 //! 直接使用真实 DatePicker / DateTimePicker；展开、选择、清除全部走真实 Popover。
 
 import type { PreviewScenario } from "../types";
+import { PREVIEW_COMPONENT_ID } from "../componentIds";
 
 const context = ["theme", "portal", "overlay-stack", "locale"] as const;
 
 export const dateScenarios: Record<string, PreviewScenario[]> = {
-  DatePicker: [
+  [PREVIEW_COMPONENT_ID.DatePicker]: [
     {
       scenarioId: "selected",
       title: "已选日期",
@@ -58,7 +59,7 @@ export const dateScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  DateTimePicker: [
+  [PREVIEW_COMPONENT_ID.DateTimePicker]: [
     {
       scenarioId: "selected",
       title: "已选时间",

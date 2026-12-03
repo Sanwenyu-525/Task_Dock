@@ -118,7 +118,13 @@ where
                 return Err(AppError::Conflict("缓存的幂等结果不是成功响应".into()));
             }
             super::policy::read_snapshot(db, |conn| {
-                super::policy::authorize_write_replay(conn, principal, project_id, def, &payload["input"])
+                super::policy::authorize_write_replay(
+                    conn,
+                    principal,
+                    project_id,
+                    def,
+                    &payload["input"],
+                )
             })?;
             return serde_json::from_str::<T>(&response_json).map_err(|_| {
                 AppError::Conflict(
@@ -141,7 +147,13 @@ where
             // 业务已提交、响应未写：只重建，绝不重新执行。
             // 授权检查与恢复读取同快照；recover 内部含业务行 + revision 多条读语句。
             let recovered = super::policy::read_snapshot(db, |conn| {
-                super::policy::authorize_write_replay(conn, principal, project_id, def, &payload["input"])?;
+                super::policy::authorize_write_replay(
+                    conn,
+                    principal,
+                    project_id,
+                    def,
+                    &payload["input"],
+                )?;
                 recover(conn, &operation_kind, &committed_operation_id)
             });
             let value = recovered.map_err(|err| {
@@ -173,48 +185,59 @@ where
         }
     };
 
-    let operation = if principal.identity == Identity::RegisteredAgent
-        && principal.source == Source::Cli
-    {
-        let project_root = db
-            .with_read(|conn| crate::agent_access::permissions::resolve_project_root(conn, project_id))
-            .ok()
-            .flatten();
-        let target = if matches!(def.resource_kind, "novel.entity_refs" | "novel.scene" | "novel.timeline" | "novel.outline" | "novel.plotlines" | "novel.story_brief" | "novel.continuity" | "novel.project_goal") {
-            project_root.as_deref().or(Some(project_id))
-        } else { match operation_id {
-            "novel.chapter.content.update" => payload["chapterId"].as_str(),
-            "comic.media.update" | "comic.media.adopt" => payload["mediaId"].as_str(),
-            "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm" => {
-                payload["input"]["id"].as_str()
-            }
-            _ => payload["input"]["id"].as_str(),
-        }};
-        operations::try_start(
-            db,
-            principal,
-            &operations::OperationInput {
-                action: operation_id,
-                resource_kind: def.resource_kind,
-                resource_id: target.unwrap_or(""),
-                project_id: project_root.as_deref().unwrap_or(""),
-                request_id,
-                detail: "",
-            },
-        )
-    } else {
-        None
-    };
+    let operation =
+        if principal.identity == Identity::RegisteredAgent && principal.source == Source::Cli {
+            let project_root = db
+                .with_read(|conn| {
+                    crate::agent_access::permissions::resolve_project_root(conn, project_id)
+                })
+                .ok()
+                .flatten();
+            let target = if matches!(
+                def.resource_kind,
+                "novel.entity_refs"
+                    | "novel.scene"
+                    | "novel.timeline"
+                    | "novel.outline"
+                    | "novel.plotlines"
+                    | "novel.story_brief"
+                    | "novel.continuity"
+                    | "novel.project_goal"
+            ) {
+                project_root.as_deref().or(Some(project_id))
+            } else {
+                match operation_id {
+                    "novel.chapter.content.update" => payload["chapterId"].as_str(),
+                    "comic.media.update" | "comic.media.adopt" => payload["mediaId"].as_str(),
+                    "general.milestone.save"
+                    | "general.material.save"
+                    | "game.asset.save"
+                    | "game.facts.confirm" => payload["input"]["id"].as_str(),
+                    _ => payload["input"]["id"].as_str(),
+                }
+            };
+            operations::try_start(
+                db,
+                principal,
+                &operations::OperationInput {
+                    action: operation_id,
+                    resource_kind: def.resource_kind,
+                    resource_id: target.unwrap_or(""),
+                    project_id: project_root.as_deref().unwrap_or(""),
+                    request_id,
+                    detail: "",
+                },
+            )
+        } else {
+            None
+        };
     let operation_guard = operations::OperationGuard::new(
-        operation.as_ref().map(|op| op.id.clone()).unwrap_or_default(),
+        operation
+            .as_ref()
+            .map(|op| op.id.clone())
+            .unwrap_or_default(),
     );
-    let claim_guard = RequestCacheGuard::new(
-        &agent_row_id,
-        interface,
-        request_id,
-        &fp,
-        attempt,
-    );
+    let claim_guard = RequestCacheGuard::new(&agent_row_id, interface, request_id, &fp, attempt);
     let stacked = StackedGuard {
         cache: &claim_guard,
         outer: guard,
@@ -254,14 +277,7 @@ where
             if let Some(op) = &operation {
                 let _ = operations::fail(db, &op.id, &err);
             }
-            let _ = store::cache_fail(
-                db,
-                &agent_row_id,
-                interface,
-                request_id,
-                &fp,
-                attempt,
-            );
+            let _ = store::cache_fail(db, &agent_row_id, interface, request_id, &fp, attempt);
             Err(err)
         }
     }
@@ -295,7 +311,11 @@ mod tests {
 
     fn operation_count(db: &Db) -> i64 {
         db.with_read(|conn| {
-            Ok(conn.query_row("SELECT COUNT(*) FROM agent_operations", [], |row| row.get(0))?)
+            Ok(
+                conn.query_row("SELECT COUNT(*) FROM agent_operations", [], |row| {
+                    row.get(0)
+                })?,
+            )
         })
         .unwrap()
     }
@@ -318,9 +338,7 @@ mod tests {
                 request_id,
                 &payload,
                 &store::NoGuard,
-                |_conn, _kind, _id| {
-                    Err(AppError::Conflict("no committed pointer in test".into()))
-                },
+                |_conn, _kind, _id| Err(AppError::Conflict("no committed pointer in test".into())),
                 move |_conn, _guard| {
                     calls.fetch_add(1, Ordering::Relaxed);
                     Ok((format!("write-{result_value}"), result_value))
@@ -335,7 +353,11 @@ mod tests {
         assert_eq!(operation_count(&db), 1, "完成重放不能创建第二条 Operation");
         assert!(run("idem-1", 2, 2).is_err());
         assert_eq!(calls.load(Ordering::Relaxed), 1);
-        assert_eq!(operation_count(&db), 1, "requestId 内容冲突不能创建 Operation");
+        assert_eq!(
+            operation_count(&db),
+            1,
+            "requestId 内容冲突不能创建 Operation"
+        );
     }
 
     #[test]
@@ -347,7 +369,15 @@ mod tests {
         let fp = fingerprint("novel.chapter.content.update", &payload);
         assert!(matches!(
             store::cache_claim(
-                &db, "ar1", "cli", "idem-inflight", &fp, "", "novel.chapter.content.update", 300, 24,
+                &db,
+                "ar1",
+                "cli",
+                "idem-inflight",
+                &fp,
+                "",
+                "novel.chapter.content.update",
+                300,
+                24,
             )
             .unwrap(),
             store::CacheClaim::Acquired { .. }
@@ -385,7 +415,10 @@ mod tests {
             &store::NoGuard,
             |_, _, _| panic!("首次请求不能恢复响应"),
             |conn, _| {
-                conn.execute("UPDATE workspace_projects SET note='须回滚' WHERE id='p1'", [])?;
+                conn.execute(
+                    "UPDATE workspace_projects SET note='须回滚' WHERE id='p1'",
+                    [],
+                )?;
                 Err(AppError::Conflict("业务版本冲突".into()))
             },
         )
@@ -398,13 +431,28 @@ mod tests {
                     [],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                 )?;
-                let claims: i64 = conn.query_row("SELECT COUNT(*) FROM agent_request_cache", [], |row| row.get(0))?;
-                let note: String = conn.query_row("SELECT note FROM workspace_projects WHERE id='p1'", [], |row| row.get(0))?;
+                let claims: i64 =
+                    conn.query_row("SELECT COUNT(*) FROM agent_request_cache", [], |row| {
+                        row.get(0)
+                    })?;
+                let note: String = conn.query_row(
+                    "SELECT note FROM workspace_projects WHERE id='p1'",
+                    [],
+                    |row| row.get(0),
+                )?;
                 Ok((operation, claims, note))
             })
             .unwrap();
         assert_eq!(operation_count(&db), 1);
-        assert_eq!(result.0, ("conflict".into(), "ch-1".into(), "p1".into(), "idem-failed".into()));
+        assert_eq!(
+            result.0,
+            (
+                "conflict".into(),
+                "ch-1".into(),
+                "p1".into(),
+                "idem-failed".into()
+            )
+        );
         assert_eq!(result.1, 0, "业务回滚后释放占位");
         assert_eq!(result.2, "", "业务失败不能提交部分写入");
     }
@@ -481,7 +529,11 @@ mod tests {
         .unwrap();
         assert_eq!(recovered, ("recovered".to_string(), 9));
         assert_eq!(calls.load(Ordering::Relaxed), 1, "恢复不得重新执行业务");
-        assert_eq!(operation_count(&db), 1, "Committed 恢复不能创建新的 Operation");
+        assert_eq!(
+            operation_count(&db),
+            1,
+            "Committed 恢复不能创建新的 Operation"
+        );
         let _ = fp;
     }
 }

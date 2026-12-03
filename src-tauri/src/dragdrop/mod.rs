@@ -37,10 +37,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-#[cfg(windows)]
-pub mod commit;
 pub mod classify;
 pub mod codes;
+#[cfg(windows)]
+pub mod commit;
 pub mod names;
 pub mod observe;
 pub mod payload;
@@ -148,7 +148,9 @@ pub const EVENT_PAYLOAD: &str = "taskdock://drag-payload";
 #[derive(Debug, Clone)]
 pub enum StagedItem {
     /// 真实本地文件/文件夹：不做复制，保持既有「引用 or 托管」语义。
-    LocalPath { path: String },
+    LocalPath {
+        path: String,
+    },
     /// 已落到暂存区的独立副本（虚拟文件、图片字节）。
     Staged {
         path: PathBuf,
@@ -159,8 +161,14 @@ pub enum StagedItem {
         width: Option<u32>,
         height: Option<u32>,
     },
-    Text { text: String, from_html: bool },
-    Url { url: String, is_image: bool },
+    Text {
+        text: String,
+        from_html: bool,
+    },
+    Url {
+        url: String,
+        is_image: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,7 +251,14 @@ impl StagedOp {
         self.phase() == OpPhase::Reading
     }
 
-    pub fn snapshot(&self) -> (OpPhase, Vec<StagedItem>, Vec<PayloadFailure>, Option<DragPayloadView>) {
+    pub fn snapshot(
+        &self,
+    ) -> (
+        OpPhase,
+        Vec<StagedItem>,
+        Vec<PayloadFailure>,
+        Option<DragPayloadView>,
+    ) {
         let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         (
             guard.phase.clone(),
@@ -255,10 +270,7 @@ impl StagedOp {
 
     /// 拖入阶段被忽略的条目数（超量/无法读取/目录项），提交报告要如实带上。
     pub fn skipped(&self) -> usize {
-        self.inner
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .skipped
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).skipped
     }
 
     /// 收尾：写入真实条目/失败并生成最终视图。
@@ -270,15 +282,16 @@ impl StagedOp {
         if guard.phase != OpPhase::Reading {
             return;
         }
-        let base = guard.base_view.clone().unwrap_or(DragPayloadView::Unsupported {
-            formats: Vec::new(),
-            reason: codes::message(codes::DRAG_NO_READABLE_CONTENT).into(),
-            code: codes::DRAG_NO_READABLE_CONTENT.into(),
-        });
+        let base = guard
+            .base_view
+            .clone()
+            .unwrap_or(DragPayloadView::Unsupported {
+                formats: Vec::new(),
+                reason: codes::message(codes::DRAG_NO_READABLE_CONTENT).into(),
+                code: codes::DRAG_NO_READABLE_CONTENT.into(),
+            });
         let view = payload::finalize_view(&base, &items, &failures);
-        guard.phase = if matches!(view, DragPayloadView::Unsupported { .. })
-            && items.is_empty()
-        {
+        guard.phase = if matches!(view, DragPayloadView::Unsupported { .. }) && items.is_empty() {
             OpPhase::Failed
         } else {
             OpPhase::Ready

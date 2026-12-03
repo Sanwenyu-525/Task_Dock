@@ -293,3 +293,35 @@ describe("与快速预览弹窗互斥", () => {
     expect(document.querySelectorAll(".fw-preview-text")).toHaveLength(1);
   });
 });
+
+describe("面板 → 独立预览窗口", () => {
+  it("面板有目标时提供入口；打开弹窗后挂起，返回面板恢复同一文件", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(screen.getByText("fw.inspector.toggle")).toBeTruthy());
+    fireEvent.click(screen.getByText("fw.inspector.toggle"));
+    publish({ target, summary: singleSummary });
+    await waitFor(() =>
+      expect(document.querySelector(".fw-preview-code")?.textContent).toContain("a = 1;"),
+    );
+
+    fireEvent.click(screen.getByLabelText("fw.inspector.openWindow"));
+    await waitFor(() => expect(screen.getByText("fw.inspector.suspended")).toBeTruthy());
+    // 面板内容卸载，弹窗成为唯一活动实例（不出现两个播放器/文本）。
+    expect(document.querySelectorAll(".fw-preview-text")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "fw.preview.backToPanel" }));
+    await waitFor(() => expect(screen.queryByText("fw.inspector.suspended")).toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector(".fw-preview-code")?.textContent).toContain("a = 1;"),
+    );
+    expect(useFilesWorkspaceStore.getState().previewPaneOpen).toBe(true);
+  });
+
+  it("多选/无目标时不渲染放大入口", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(screen.getByText("fw.inspector.toggle")).toBeTruthy());
+    fireEvent.click(screen.getByText("fw.inspector.toggle"));
+    publish({ target: null, summary: multiSummary });
+    expect(screen.queryByLabelText("fw.inspector.openWindow")).toBeNull();
+  });
+});

@@ -110,10 +110,7 @@ fn is_public_v6(v6: std::net::Ipv6Addr) -> bool {
         return is_public_v4(embedded);
     }
     // NAT64 64:ff9b::/96（最后 32 位是 IPv4）。
-    if segs[0] == 0x0064
-        && segs[1] == 0xff9b
-        && segs[2..6].iter().all(|s| *s == 0)
-    {
+    if segs[0] == 0x0064 && segs[1] == 0xff9b && segs[2..6].iter().all(|s| *s == 0) {
         let embedded = Ipv4Addr::new(o[12], o[13], o[14], o[15]);
         return is_public_v4(embedded);
     }
@@ -132,9 +129,7 @@ fn is_public_v6(v6: std::net::Ipv6Addr) -> bool {
         let server = Ipv4Addr::new(o[4], o[5], o[6], o[7]);
         let client = Ipv4Addr::new(o[12], o[13], o[14], o[15]);
         let client_inverted = Ipv4Addr::new(!o[12], !o[13], !o[14], !o[15]);
-        return is_public_v4(server)
-            && is_public_v4(client)
-            && is_public_v4(client_inverted);
+        return is_public_v4(server) && is_public_v4(client) && is_public_v4(client_inverted);
     }
     true
 }
@@ -219,14 +214,16 @@ fn resolve_target(url: &reqwest::Url, what: &str) -> AppResult<Target> {
 }
 
 fn blocked_target(what: &str) -> AppError {
-    AppError::Validation(format!(
-        "{what}地址指向本机或内网，出于安全考虑已拒绝下载"
-    ))
+    AppError::Validation(format!("{what}地址指向本机或内网，出于安全考虑已拒绝下载"))
 }
 
 /// 构造本次请求的客户端：禁用自动重定向（由调用方逐跳校验），
 /// 并把 DNS 结果钉扎到已校验的地址上。
-fn build_client(target: &Target, timeout: Duration, what: &str) -> AppResult<reqwest::blocking::Client> {
+fn build_client(
+    target: &Target,
+    timeout: Duration,
+    what: &str,
+) -> AppResult<reqwest::blocking::Client> {
     let mut builder = reqwest::blocking::Client::builder()
         .timeout(timeout)
         .connect_timeout(CONNECT_TIMEOUT.min(timeout))
@@ -237,7 +234,12 @@ fn build_client(target: &Target, timeout: Duration, what: &str) -> AppResult<req
         .no_proxy()
         .user_agent(USER_AGENT);
     // 域名才需要覆盖解析；IP 字面量本身已是钉扎目标。
-    if target.host.trim_matches(['[', ']']).parse::<IpAddr>().is_err() {
+    if target
+        .host
+        .trim_matches(['[', ']'])
+        .parse::<IpAddr>()
+        .is_err()
+    {
         builder = builder.resolve_to_addrs(&target.host, &target.addrs);
     }
     builder
@@ -345,8 +347,10 @@ pub fn get(url: &reqwest::Url, accept: &str, max_bytes: u64, what: &str) -> AppR
     }
 }
 
-
-fn header_string(response: &reqwest::blocking::Response, name: reqwest::header::HeaderName) -> Option<String> {
+fn header_string(
+    response: &reqwest::blocking::Response,
+    name: reqwest::header::HeaderName,
+) -> Option<String> {
     response
         .headers()
         .get(name)
@@ -399,10 +403,7 @@ pub fn commit_bytes(
     bytes: &[u8],
     kind: &str,
 ) -> AppResult<DropReport> {
-    let temp = TempDir(std::env::temp_dir().join(format!(
-        "taskdock-{kind}-{}",
-        Uuid::new_v4()
-    )));
+    let temp = TempDir(std::env::temp_dir().join(format!("taskdock-{kind}-{}", Uuid::new_v4())));
     std::fs::create_dir_all(&temp.0)?;
     let file = temp.0.join(name);
     std::fs::write(&file, bytes)?;

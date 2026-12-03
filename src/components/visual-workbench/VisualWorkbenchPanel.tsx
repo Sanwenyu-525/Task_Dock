@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ChevronLeft, ChevronRight, FileImage, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Loader2, PanelsTopLeft, Plus, RefreshCw, X } from "lucide-react";
 import { EmptyState, StatusBadge } from "../ui";
 import VisualViewer from "../collab/VisualViewer";
 import { graphTemplate, type GraphKind } from "../collab/editors/graph-types";
@@ -27,10 +27,13 @@ import {
   type VisualScope,
 } from "../../lib/collab";
 import { errorMessage } from "../../lib/errors";
+import { collabVisualWorkspaceCreateFromTemplate, type VisualResourceSummary } from "../../lib/collabResources";
+import VisualResourceCatalogDialog from "./VisualResourceCatalogDialog";
 import VisualCanvasSidebar from "./VisualCanvasSidebar";
 import VisualPropertiesPanel from "./VisualPropertiesPanel";
 import VisualCreateDialog from "./VisualCreateDialog";
 import { KIND_LABEL, type CreateKind } from "./visual-workbench-model";
+import "../collab/collab.css";
 import "./visual-workbench.css";
 
 export interface VisualWorkbenchPanelProps {
@@ -58,7 +61,9 @@ export default function VisualWorkbenchPanel({
   const [search, setSearch] = useState("");
   const [collapsedLeft, setCollapsedLeft] = useState(false);
   const [collapsedRight, setCollapsedRight] = useState(false);
+  const [compactPanel, setCompactPanel] = useState<"list" | "details" | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [createKind, setCreateKind] = useState<CreateKind>("flowchart");
   const [createTitle, setCreateTitle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,6 +84,9 @@ export default function VisualWorkbenchPanel({
     selectSeq.current += 1;
     listSeq.current += 1;
     setScope(null);
+    setCompactPanel(null);
+    setBusy(false);
+    setCatalogOpen(false);
     setDocuments([]);
     setSelected(null);
     setLinks([]);
@@ -203,6 +211,28 @@ export default function VisualWorkbenchPanel({
     }
   };
 
+  const createFromCatalog = async (resource: VisualResourceSummary, title: string) => {
+    if (!scope || scope.workspaceProjectId !== workspaceProjectId || archived || busy || loading) {
+      throw new Error("当前工作空间不可创建画布");
+    }
+    const gen = generation.current;
+    const { document: doc } = await collabVisualWorkspaceCreateFromTemplate(workspaceProjectId, {
+      templateId: resource.id,
+      version: resource.version,
+      title: title || undefined,
+    });
+    if (gen !== generation.current) return;
+    ++listSeq.current;
+    ++selectSeq.current;
+    setBusy(false);
+    setKindFilter("");
+    setSearch("");
+    setDocuments((current) => [doc, ...current.filter((item) => item.id !== doc.id)]);
+    setSelected(doc);
+    setLinks([]);
+    setCatalogOpen(false);
+  };
+
   const importImage = async (kind: "static_image" | "bug_annotation") => {
     if (!scope || archived || busy) return;
     setError("");
@@ -303,11 +333,16 @@ export default function VisualWorkbenchPanel({
   }
 
   return (
-    <section className="vwb" aria-label="可视化工作台">
+    <section className="vwb" aria-label="可视化工作台" onKeyDown={(event) => {
+      if (event.key === "Escape" && !event.defaultPrevented) setCompactPanel(null);
+    }}>
       <header className="vwb-head">
         <div className="vwb-title">
-          <strong>可视化工作台</strong>
-          {projectName ? <span className="vwb-muted">{projectName}</span> : null}
+          <span className="vwb-title-icon" aria-hidden="true"><PanelsTopLeft size={20} /></span>
+          <div className="vwb-title-text">
+            <strong>可视化工作台</strong>
+            {projectName ? <span className="vwb-muted">{projectName}</span> : null}
+          </div>
           {scope ? (
             <StatusBadge tone={archived ? "neutral" : "info"} size="sm">
               {archived ? "归档只读" : `计划 ${scope.planningProjectId}`}
@@ -315,6 +350,9 @@ export default function VisualWorkbenchPanel({
           ) : null}
         </div>
         <div className="vwb-actions">
+          <button className="btn ghost small" type="button" onClick={() => setCatalogOpen(true)}>
+            <LibraryBig size={14} aria-hidden="true" /> 资源库
+          </button>
           <button
             className="btn ghost small"
             onClick={() => void refreshList()}
@@ -325,7 +363,7 @@ export default function VisualWorkbenchPanel({
             <RefreshCw size={14} />
           </button>
           <button
-            className="btn small"
+            className="btn primary small"
             onClick={() => setCreateOpen(true)}
             disabled={archived || !scope || busy}
           >
@@ -356,12 +394,19 @@ export default function VisualWorkbenchPanel({
         </div>
       ) : null}
 
+      <div className="vwb-compact-controls" role="group" aria-label="工作台面板">
+        <button type="button" className="btn ghost small vwb-compact-list"
+          aria-expanded={compactPanel === "list"} onClick={() => setCompactPanel(compactPanel === "list" ? null : "list")}>画布列表</button>
+        <button type="button" className="btn ghost small vwb-compact-details"
+          aria-expanded={compactPanel === "details"} onClick={() => setCompactPanel(compactPanel === "details" ? null : "details")}>对象属性</button>
+      </div>
       <div
         className={`vwb-grid${collapsedLeft ? " is-left-collapsed" : ""}${
           collapsedRight ? " is-right-collapsed" : ""
         }`}
+        data-compact-panel={compactPanel ?? undefined}
       >
-        {!collapsedLeft ? (
+        {(!collapsedLeft || compactPanel === "list") ? (
           <VisualCanvasSidebar
             documents={documents}
             filteredDocuments={filteredDocuments}
@@ -371,8 +416,8 @@ export default function VisualWorkbenchPanel({
             kindFilter={kindFilter}
             onSearch={setSearch}
             onKindFilter={setKindFilter}
-            onSelect={(id) => void selectDocument(id)}
-            onCollapse={() => setCollapsedLeft(true)}
+            onSelect={(id) => { setCompactPanel(null); void selectDocument(id); }}
+            onCollapse={() => compactPanel === "list" ? setCompactPanel(null) : setCollapsedLeft(true)}
           />
         ) : (
           <button
@@ -386,7 +431,7 @@ export default function VisualWorkbenchPanel({
 
         <main className="vwb-main">
           {selected ? (
-            <VisualViewer doc={selected} onUpdate={onSaved} readOnly={archived} />
+            <VisualViewer doc={selected} onUpdate={onSaved} readOnly={archived} fitGraphPreview />
           ) : loading ? (
             <div className="vwb-main-state">
               <Loader2 size={20} className="spin" /> 正在读取可视化工作台…
@@ -408,7 +453,7 @@ export default function VisualWorkbenchPanel({
           )}
         </main>
 
-        {!collapsedRight ? (
+        {(!collapsedRight || compactPanel === "details") ? (
           <VisualPropertiesPanel
             selected={selected}
             links={links}
@@ -422,7 +467,7 @@ export default function VisualWorkbenchPanel({
             onLinkRelation={setLinkRelation}
             onAddLink={() => void addLink()}
             onRemoveLink={(id) => void removeLink(id)}
-            onCollapse={() => setCollapsedRight(true)}
+            onCollapse={() => compactPanel === "details" ? setCompactPanel(null) : setCollapsedRight(true)}
           />
         ) : (
           <button
@@ -435,6 +480,13 @@ export default function VisualWorkbenchPanel({
         )}
       </div>
 
+      {catalogOpen && (
+        <VisualResourceCatalogDialog
+          key={workspaceProjectId}
+          onClose={() => setCatalogOpen(false)}
+          onCreate={scope && !archived && !busy && !loading ? createFromCatalog : undefined}
+        />
+      )}
       <VisualCreateDialog
         open={createOpen}
         createKind={createKind}

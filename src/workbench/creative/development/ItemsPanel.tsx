@@ -10,7 +10,7 @@
 //! - 写操作只复用既有 `addItem` / `cycleItemStatus` / `removeItem`：
 //!   没有「指定状态新建」「批量操作」「拖拽排序」「甘特排期」接口，对应入口保持禁用并给出原因。
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
   AlertCircle,
@@ -85,6 +85,8 @@ export default function ItemsPanel({
   reload,
   onNotice,
   addItem,
+  updateItem,
+  actionError,
   cycleItemStatus,
   removeItem,
 }: DevPageProps) {
@@ -96,10 +98,15 @@ export default function ItemsPanel({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 详情栏默认展示第一条事项（与效果图一致）；手动关闭后不再自动占位。 */
   const [drawerClosed, setDrawerClosed] = useState(false);
-  const [composer, setComposer] = useState<{ open: boolean; title: string; stage: string; lane: string }>(
-    { open: false, title: "", stage: "", lane: "todo" },
+  const [composer, setComposer] = useState<{ open: boolean; title: string; stage: string; lane: string; parentId: string | null }>(
+    { open: false, title: "", stage: "", lane: "todo", parentId: null },
   );
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editStage, setEditStage] = useState("");
+  const [editStatus, setEditStatus] = useState<WorkspaceItem["status"]>("todo");
+  const [editError, setEditError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const stageOptions = useMemo(() => {
@@ -138,6 +145,30 @@ export default function ItemsPanel({
     );
   }, [items, query, stageFilter, statusFilter, sort]);
 
+  const treeRows = useMemo(() => {
+    const visibleIds = new Set(visible.map((item) => item.id));
+    const byParent = new Map<string, WorkspaceItem[]>();
+    for (const item of visible) {
+      if (!item.parentId || !visibleIds.has(item.parentId)) continue;
+      const list = byParent.get(item.parentId);
+      if (list) list.push(item);
+      else byParent.set(item.parentId, [item]);
+    }
+    const rows: Array<{ item: WorkspaceItem; depth: number }> = [];
+    const visited = new Set<string>();
+    const walk = (item: WorkspaceItem, depth: number) => {
+      if (visited.has(item.id)) return;
+      visited.add(item.id);
+      rows.push({ item, depth });
+      for (const child of byParent.get(item.id) ?? []) walk(child, depth + 1);
+    };
+    const roots = visible.filter((item) => !item.parentId || !visibleIds.has(item.parentId));
+    for (const root of roots) walk(root, 0);
+    // 防御循环父子关系：未访问到的节点仍以根级展示，不能从列表消失。
+    for (const item of visible) if (!visited.has(item.id)) walk(item, 0);
+    return rows;
+  }, [visible]);
+
   const lanes = useMemo(() => {
     return ITEM_BOARD_LANES.map((status) => {
       const laneItems = visible.filter((item) => item.status === status);
@@ -167,8 +198,54 @@ export default function ItemsPanel({
 
   const selectedChildren = selected ? childrenByParent.get(selected.id) ?? [] : [];
 
-  const openComposer = useCallback((lane: string) => {
-    setComposer({ open: true, title: "", stage: "", lane });
+  // 切换事项时丢弃上一条的编辑草稿，避免把 A 的输入写到 B（后端仍会按 revision 校验）。
+  useEffect(() => {
+    setEditing(false);
+    setEditError(null);
+  }, [selected?.id]);
+
+  const beginEdit = useCallback((item: WorkspaceItem) => {
+    setEditTitle(item.title);
+    setEditStage(item.stage);
+    setEditStatus(item.status);
+    setEditError(null);
+    setEditing(true);
+  }, []);
+
+  const saveEdit = useCallback(async () => {
+    if (!selected || busy) return;
+    const title = editTitle.trim();
+    if (!title) {
+      setEditError("事项标题不能为空");
+      return;
+    }
+    setBusy(true);
+    setEditError(null);
+    try {
+      const result = await updateItem(selected, {
+        title,
+        stage: editStage.trim(),
+        status: editStatus,
+      });
+      if (result === "ok") {
+        setEditing(false);
+        onNotice("ok", `已保存事项「${title}」`);
+      } else if (result === "failed") {
+        // 草稿不落地；具体错误（含 revision 冲突）由 actionError 展示，用户可重新加载或保留草稿。
+        setEditError("保存失败，草稿仍保留");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, editStage, editStatus, editTitle, onNotice, selected, updateItem]);
+
+  const revisionConflict =
+    editing &&
+    Boolean(editError) &&
+    /revision|版本|冲突|conflict/i.test(`${editError} ${actionError ?? ""}`);
+
+  const openComposer = useCallback((lane: string, parentId: string | null = null) => {
+    setComposer({ open: true, title: "", stage: "", lane, parentId });
     window.setTimeout(() => titleRef.current?.focus(), 0);
   }, []);
 
@@ -177,10 +254,14 @@ export default function ItemsPanel({
     if (!title || busy) return;
     setBusy(true);
     try {
-      const result = await addItem({ title, stage: composer.stage.trim() });
+      const result = await addItem({
+        title,
+        stage: composer.stage.trim(),
+        parentId: composer.parentId,
+      });
       if (result === "ok") {
-        setComposer({ open: false, title: "", stage: "", lane: "todo" });
-        onNotice("ok", "已新增开发事项（新事项默认进入「待办」泳道）");
+        setComposer({ open: false, title: "", stage: "", lane: "todo", parentId: null });
+        onNotice("ok", composer.parentId ? "已新增子事项" : "已新增开发事项（新事项默认进入「待办」泳道）");
       } else if (result === "failed") {
         onNotice("error", "新增事项失败，请重试");
       }
@@ -201,6 +282,22 @@ export default function ItemsPanel({
   const remove = useCallback(
     async (item: WorkspaceItem) => {
       if (archived) return;
+      // 删除父项前显式说明级联范围；不能静默连带删除子事项。
+      const descendants: WorkspaceItem[] = [];
+      const queue = [item.id];
+      while (queue.length > 0) {
+        const parent = queue.shift()!;
+        for (const child of childrenByParent.get(parent) ?? []) {
+          descendants.push(child);
+          queue.push(child.id);
+        }
+      }
+      if (descendants.length > 0) {
+        const ok = window.confirm(
+          `删除「${item.title}」将级联删除 ${descendants.length} 个子事项（后端 parent_id 级联）。确定继续？`,
+        );
+        if (!ok) return;
+      }
       const result = await removeItem(item);
       if (result === "ok") {
         if (selectedId === item.id) setSelectedId(null);
@@ -209,7 +306,7 @@ export default function ItemsPanel({
         onNotice("error", `删除「${item.title}」失败`);
       }
     },
-    [archived, onNotice, removeItem, selectedId],
+    [archived, childrenByParent, onNotice, removeItem, selectedId],
   );
 
   const stagePercent = useMemo(() => {
@@ -437,7 +534,7 @@ export default function ItemsPanel({
                           aria-label="新事项标题"
                           onKeyDown={(e) => {
                             if (e.key === "Enter") void submitComposer();
-                            if (e.key === "Escape") setComposer({ open: false, title: "", stage: "", lane: "todo" });
+                            if (e.key === "Escape") setComposer({ open: false, title: "", stage: "", lane: "todo", parentId: null });
                           }}
                         />
                         <input
@@ -463,7 +560,7 @@ export default function ItemsPanel({
                             type="button"
                             className="d1-btn"
                             data-size="sm"
-                            onClick={() => setComposer({ open: false, title: "", stage: "", lane: "todo" })}
+                            onClick={() => setComposer({ open: false, title: "", stage: "", lane: "todo", parentId: null })}
                           >
                             取消
                           </button>
@@ -502,7 +599,97 @@ export default function ItemsPanel({
                 setDrawerClosed(true);
               }}
             >
-              <h2 className="d1-drawer-title">{selected.title}</h2>
+              {editing ? (
+                <div className="d1-drawer-section" aria-label="编辑事项">
+                  <input
+                    className="d1-search"
+                    style={{ padding: "0 var(--space-2)", height: 32, width: "100%" }}
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    aria-label="事项标题"
+                    placeholder="事项标题"
+                  />
+                  <input
+                    className="d1-search"
+                    style={{ padding: "0 var(--space-2)", height: 32, width: "100%", marginTop: "var(--space-1-5)" }}
+                    value={editStage}
+                    onChange={(e) => setEditStage(e.target.value)}
+                    aria-label="事项阶段"
+                    placeholder="阶段标签（可留空，多个用 / 分隔）"
+                  />
+                  <div style={{ display: "flex", gap: "var(--space-1-5)", marginTop: "var(--space-1-5)", alignItems: "center" }}>
+                    <Select
+                      value={editStatus}
+                      onChange={(value) => setEditStatus(value as WorkspaceItem["status"])}
+                      options={ITEM_BOARD_LANES.map((status) => ({
+                        value: status,
+                        label: ITEM_STATUS_META[status].label,
+                      }))}
+                      ariaLabel="事项状态"
+                      size="sm"
+                    />
+                    <button
+                      type="button"
+                      className="d1-btn"
+                      data-size="sm"
+                      data-variant="primary"
+                      onClick={() => void saveEdit()}
+                      disabled={busy || archived || !editTitle.trim()}
+                    >
+                      {busy ? <Loader2 size={12} /> : <Check size={12} />} 保存
+                    </button>
+                    <button
+                      type="button"
+                      className="d1-btn"
+                      data-size="sm"
+                      onClick={() => {
+                        setEditing(false);
+                        setEditError(null);
+                      }}
+                    >
+                      取消
+                    </button>
+                  </div>
+                  {editError ? (
+                    <D1Note tone="danger" icon={AlertCircle}>
+                      {actionError ?? editError}
+                      {revisionConflict ? (
+                        <div style={{ display: "flex", gap: "var(--space-1-5)", marginTop: "var(--space-1-5)" }}>
+                          <button
+                            type="button"
+                            className="d1-btn"
+                            data-size="sm"
+                            onClick={() => {
+                              void reload();
+                              setEditing(false);
+                              setEditError(null);
+                            }}
+                          >
+                            重新加载并放弃草稿
+                          </button>
+                          <button type="button" className="d1-btn" data-size="sm" onClick={() => setEditError(null)}>
+                            保留草稿继续编辑
+                          </button>
+                        </div>
+                      ) : null}
+                    </D1Note>
+                  ) : null}
+                </div>
+              ) : (
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)" }}>
+                  <h2 className="d1-drawer-title" style={{ flex: "1 1 auto" }}>{selected.title}</h2>
+                  <button
+                    type="button"
+                    className="d1-icon-btn"
+                    aria-label="编辑事项"
+                    disabled={archived}
+                    data-tip={archived ? "项目已归档，恢复后可编辑" : "编辑标题、阶段与状态"}
+                    onClick={() => beginEdit(selected)}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -591,15 +778,61 @@ export default function ItemsPanel({
                     type="button"
                     className="d1-icon-btn"
                     aria-label="新增子任务"
-                    disabled
-                    data-tip="新建子事项需要父事项字段，本轮未开放写入口"
+                    disabled={archived}
+                    data-tip={archived ? "项目已归档，恢复后可新建子事项" : "以当前事项为父项新增子事项"}
+                    onClick={() => openComposer("todo", selected.id)}
                   >
                     <Plus size={14} />
                   </button>
                 </span>
+                {composer.open && composer.parentId === selected.id ? (
+                  <div className="d1-task-card" style={{ cursor: "default", marginBottom: "var(--space-2)" }}>
+                    <input
+                      ref={titleRef}
+                      className="d1-search"
+                      style={{ padding: "0 var(--space-2)", height: 30, width: "100%" }}
+                      value={composer.title}
+                      onChange={(e) => setComposer((prev) => ({ ...prev, title: e.target.value }))}
+                      placeholder="子事项标题"
+                      aria-label="新子事项标题"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void submitComposer();
+                        if (e.key === "Escape") setComposer({ open: false, title: "", stage: "", lane: "todo", parentId: null });
+                      }}
+                    />
+                    <input
+                      className="d1-search"
+                      style={{ padding: "0 var(--space-2)", height: 30, width: "100%" }}
+                      value={composer.stage}
+                      onChange={(e) => setComposer((prev) => ({ ...prev, stage: e.target.value }))}
+                      placeholder="阶段标签（可留空）"
+                      aria-label="新子事项阶段"
+                    />
+                    <div style={{ display: "flex", gap: "var(--space-1-5)" }}>
+                      <button
+                        type="button"
+                        className="d1-btn"
+                        data-size="sm"
+                        data-variant="primary"
+                        onClick={() => void submitComposer()}
+                        disabled={busy || !composer.title.trim()}
+                      >
+                        {busy ? <Loader2 size={12} /> : <Plus size={12} />} 添加子事项
+                      </button>
+                      <button
+                        type="button"
+                        className="d1-btn"
+                        data-size="sm"
+                        onClick={() => setComposer({ open: false, title: "", stage: "", lane: "todo", parentId: null })}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 {selectedChildren.length === 0 ? (
                   <span style={{ fontSize: "var(--font-size-12-5)", color: "var(--color-text-muted)" }}>
-                    没有子事项。父子关系来自 `parent_id`，本轮不提供新建入口。
+                    没有子事项。点击右上角「+」以当前事项为父项新建。
                   </span>
                 ) : (
                   selectedChildren.map((child) => (
@@ -664,11 +897,13 @@ export default function ItemsPanel({
               <span>更新时间</span>
               <span>操作</span>
             </div>
-            {visible.map((item) => {
+            {treeRows.map(({ item, depth }) => {
               const children = childrenByParent.get(item.id) ?? [];
               return (
                 <div key={item.id} className="d1-table-row" role="row" style={{ "--d1-cols": "minmax(0,1fr) 130px 104px 88px 132px 84px" } as CSSProperties}>
-                  <span className="d1-cell" title={item.title}>{item.title}</span>
+                  <span className="d1-cell" title={item.title} style={{ paddingLeft: depth > 0 ? `${depth * 16}px` : undefined }}>
+                    {depth > 0 ? "↳ " : ""}{item.title}
+                  </span>
                   <span className="d1-cell" style={{ display: "flex", gap: "var(--space-1)", flexWrap: "wrap" }}>
                     {itemTags(item).length === 0 ? (
                       <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-caption)" }}>未分阶段</span>

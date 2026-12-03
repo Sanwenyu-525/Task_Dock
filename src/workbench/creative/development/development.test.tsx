@@ -313,7 +313,7 @@ describe("GitRiskPanel", () => {
             changedFiles: [],
             truncated: false,
             changedFilesKnown: false,
-            risks: [{ level: "info", code: "not_a_repo", message: "目录不是 Git 仓库", files: [] }],
+            risks: [{ level: "info", severity: "info", code: "not_a_repo", message: "目录不是 Git 仓库", files: [] }],
           },
         ],
         risks: [],
@@ -331,7 +331,7 @@ describe("GitRiskPanel", () => {
     // 改动清单未读取 ≠ 零改动。
     expect(screen.getByText("改动文件（未读取）")).toBeTruthy();
     expect(screen.queryByText("改动文件（0）")).toBeNull();
-    // 后端只有 info/warn 两级；info 不得被写成没有契约的「中风险」。
+    // 严重程度由风险码映射（not_a_repo → info），不能直接拿旧 level 当「中风险」。
     expect(screen.getByText("提示")).toBeTruthy();
     expect(screen.queryByText("中")).toBeNull();
     // 探测成功但快照落库失败必须可见，且不能冒充验收历史。
@@ -354,6 +354,7 @@ describe("GitRiskPanel", () => {
             risks: [
               {
                 level: "warn",
+                severity: "unknown",
                 code: "git_status_timeout",
                 message: "git status 超时，改动清单未读取；这不代表没有改动。",
                 files: [],
@@ -494,7 +495,7 @@ describe("GitRiskPanel", () => {
             truncated: false,
             changedFilesKnown: false,
             risks: [
-              { level: "warn", code: "path_missing", message: "仓库目录不存在", files: [] },
+              { level: "warn", severity: "unknown", code: "path_missing", message: "仓库目录不存在", files: [] },
             ],
           },
         ],

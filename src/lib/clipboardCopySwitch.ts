@@ -62,13 +62,13 @@ export interface CopySwitchResult {
   failure: { stage: CopySwitchFailureStage; error: unknown } | null;
 }
 
-/** `CopyReport` → 是否部分成功（与既有单条复制提示同一口径；兼容旧后端缺省字段）。 */
+/** `CopyReport` → 是否部分成功（与 `copyReportStatus` 同一口径；兼容旧后端缺省字段）。 */
 export function isPartialCopy(report: CopyReport | null): boolean {
   return (
     !!report &&
     (report.outcome === "partial" ||
       report.stats_recorded === false ||
-      report.warnings.length > 0 ||
+      (report.warnings?.length ?? 0) > 0 ||
       (report.image_failed ?? 0) > 0 ||
       (report.degraded_formats?.length ?? 0) > 0)
   );
@@ -79,7 +79,7 @@ export function copyPartialDetail(report: CopyReport | null): string | null {
   if (!report) return null;
   const detail = [
     ...(report.stats_recorded === false ? ["使用次数未记录"] : []),
-    ...report.warnings,
+    ...(report.warnings ?? []),
   ].join("；");
   if (detail) return detail;
   return isPartialCopy(report) ? "部分内容未完成" : null;

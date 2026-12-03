@@ -109,7 +109,10 @@ pub fn fs_delete_job_start(
 }
 
 #[tauri::command]
-pub fn fs_job_status(registry: State<'_, Arc<JobRegistry>>, job_id: String) -> AppResult<JobSnapshot> {
+pub fn fs_job_status(
+    registry: State<'_, Arc<JobRegistry>>,
+    job_id: String,
+) -> AppResult<JobSnapshot> {
     registry
         .get(&job_id)
         .map(|handle| handle.snapshot())
@@ -122,7 +125,8 @@ pub fn fs_job_report(
     registry: State<'_, Arc<JobRegistry>>,
     job_id: String,
 ) -> AppResult<Option<crate::file_workspace::FsOpReport>> {
-    let handle = registry.get(&job_id)
+    let handle = registry
+        .get(&job_id)
         .ok_or_else(|| AppError::NotFound("任务不存在或已过期".into()))?;
     Ok(handle.report())
 }
@@ -144,16 +148,23 @@ pub async fn fs_drag_out(app: AppHandle, paths: Vec<String>) -> AppResult<()> {
     }
     let protected = protected_dirs(&app);
     let paths = tauri::async_runtime::spawn_blocking(move || {
-        paths.iter().map(|raw| {
-            let path = crate::file_workspace::validate_abs_path(raw)?;
-            crate::file_workspace::ensure_not_protected(&path, &protected)?;
-            if path.parent().is_none() || crate::recycle::volume::is_under_recycle_bin(&path) {
-                return Err(AppError::Validation("不支持拖出卷根目录或回收站内容".into()));
-            }
-            std::fs::metadata(&path)?;
-            Ok(path)
-        }).collect::<AppResult<Vec<_>>>()
-    }).await.map_err(|e| AppError::Unavailable(format!("校验拖出路径失败: {e}")))??;
+        paths
+            .iter()
+            .map(|raw| {
+                let path = crate::file_workspace::validate_abs_path(raw)?;
+                crate::file_workspace::ensure_not_protected(&path, &protected)?;
+                if path.parent().is_none() || crate::recycle::volume::is_under_recycle_bin(&path) {
+                    return Err(AppError::Validation(
+                        "不支持拖出卷根目录或回收站内容".into(),
+                    ));
+                }
+                std::fs::metadata(&path)?;
+                Ok(path)
+            })
+            .collect::<AppResult<Vec<_>>>()
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("校验拖出路径失败: {e}")))??;
     crate::shelf::drag_out::drag_on_main_thread(&app, paths, false).await?;
     Ok(())
 }
@@ -330,9 +341,9 @@ mod trace_wiring_tests {
     fn invalid_trace_is_dropped_and_regenerated() {
         let cases = [
             "0123456789ABCDEF", // 大写非法
-            "not-a-trace!!",   // 非 hex
-            "0123456789abcde", // 长度不足
-            "",                // 空串
+            "not-a-trace!!",    // 非 hex
+            "0123456789abcde",  // 长度不足
+            "",                 // 空串
         ];
         for bad in cases {
             let resolved = resolve_external_trace(&Some(bad.to_string()))

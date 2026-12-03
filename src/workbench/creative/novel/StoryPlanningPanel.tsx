@@ -1,4 +1,4 @@
-//! 小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个页签。
+//! 小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个子视图。
 //!
 //! 约束：
 //! - 只读快照来自 `novel_story_planning_snapshot`，不在前端拼跨项目数据；
@@ -7,9 +7,17 @@
 //! - 大纲父链循环、跨项目父节点、章节弱引用都由后端事务校验，前端只做即时提示；
 //! - 大纲与正文互不覆盖：节点只保存计划字段，不写 `novel_chapters.content`。
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+} from "react";
 import {
   BookOpenText,
+  ChevronDown,
+  ChevronRight,
   ListTree,
   Plus,
   Route,
@@ -17,9 +25,13 @@ import {
 } from "lucide-react";
 import {
   ConfirmDialog,
+  DataCard,
   EmptyState,
+  PageHeader,
   SearchField,
+  SectionTabs,
   Select,
+  WorkspaceState,
   type SelectOption,
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
@@ -47,10 +59,10 @@ import "./storyPlanningOutline.css";
 
 type PlanningTab = "brief" | "outline" | "plotlines";
 
-const TABS: Array<{ id: PlanningTab; label: string; icon: ReactNode }> = [
-  { id: "brief", label: "企划", icon: <BookOpenText size={15} /> },
-  { id: "outline", label: "大纲", icon: <ListTree size={15} /> },
-  { id: "plotlines", label: "剧情线", icon: <Route size={15} /> },
+const TABS: Array<{ id: PlanningTab; label: string; icon: ComponentType<{ size?: number }> }> = [
+  { id: "brief", label: "企划", icon: BookOpenText },
+  { id: "outline", label: "大纲", icon: ListTree },
+  { id: "plotlines", label: "剧情线", icon: Route },
 ];
 
 function StoryArchivedBanner() {
@@ -85,8 +97,6 @@ function descendantIds(nodes: NovelOutlineNode[], nodeId: string): Set<string> {
   }
   return result;
 }
-
-// ── 企划表单 ────────────────────────────────────────────────────────
 
 // ── 大纲 ────────────────────────────────────────────────────────────
 
@@ -148,6 +158,8 @@ function OutlineBoard({
   }, [nodes, query]);
   const tree = useMemo(() => buildOutlineTree(visibleNodes), [visibleNodes]);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(new Set());
 
   const parentOptions: SelectOption<string>[] = useMemo(() => {
     const excluded = selectedId ? descendantIds(nodes, selectedId) : new Set<string>();
@@ -172,27 +184,64 @@ function OutlineBoard({
 
   const hasEditor = Boolean(draft);
 
+  function toggleCollapse(id: string) {
+    setCollapsedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   function renderNode(node: NovelOutlineNode, depth: number) {
     const childCount = nodes.filter((item) => item.parentId === node.id).length;
     const children = treeCycleChildren(tree, node.id);
+    const collapsed = collapsedIds.has(node.id);
+    const isDropTarget = dropTargetId === node.id;
     return (
       <li key={node.id}>
         <div
-          className={`novel-planning-node${node.id === selectedId ? " is-active" : ""}`}
-          style={{ paddingLeft: `${8 + depth * 16}px` }}
+          className={`novel-planning-node${node.id === selectedId ? " is-active" : ""}${
+            isDropTarget ? " is-drop-target" : ""
+          }`}
+          style={{ "--spo-depth": depth } as CSSProperties}
           draggable={!actionBlocked}
           onDragStart={() => setDragId(node.id)}
-          onDragEnd={() => setDragId(null)}
+          onDragEnd={() => {
+            setDragId(null);
+            setDropTargetId(null);
+          }}
+          onDragLeave={() => {
+            if (dropTargetId === node.id) setDropTargetId(null);
+          }}
           onDragOver={(event) => {
-            if (!actionBlocked && dragId && dragId !== node.id) event.preventDefault();
+            if (!actionBlocked && dragId && dragId !== node.id) {
+              event.preventDefault();
+              setDropTargetId(node.id);
+            }
           }}
           onDrop={(event) => {
             event.preventDefault();
-            if (!dragId || dragId === node.id) return;
-            void moveNode(dragId, node.parentId, node.sortOrder);
+            const dragged = dragId;
             setDragId(null);
+            setDropTargetId(null);
+            if (!dragged || dragged === node.id) return;
+            void moveNode(dragged, node.parentId, node.sortOrder);
           }}
         >
+          {children.length > 0 ? (
+            <button
+              type="button"
+              className="novel-spo-collapse"
+              aria-expanded={!collapsed}
+              aria-label={`${collapsed ? "展开" : "收起"}子项：${node.title}`}
+              onClick={() => toggleCollapse(node.id)}
+            >
+              {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+            </button>
+          ) : (
+            <span className="novel-spo-collapse is-placeholder" aria-hidden="true" />
+          )}
           <button type="button" className="novel-planning-node-main" disabled={saving || dirty || conflict} onClick={() => select(node)}>
             <span className="novel-planning-node-head">
               <span className="novel-planning-node-title">{node.title}</span>
@@ -206,7 +255,7 @@ function OutlineBoard({
             </span>
           </button>
         </div>
-        {children.length > 0 && (
+        {children.length > 0 && !collapsed && (
           <ul className="novel-planning-tree">
             {children.map((child) => renderNode(child.node, depth + 1))}
           </ul>
@@ -284,177 +333,221 @@ function OutlineBoard({
           }
         />
       ) : (
-        <div className="novel-planning-grid">
-          <div className="novel-outline-pane" aria-label="大纲树">
-            {nodes.length === 0 ? (
-              <p className="novel-muted">正在编辑新节点…</p>
-            ) : (
-              <ul className="novel-planning-tree">
-                {tree.roots.map((root) => renderNode(root.node, 0))}
-              </ul>
-            )}
-          </div>
-          {hasEditor && draft && (
-            <div className="novel-outline-editor">
-              <div className="novel-section-head">
-                <h3 className="novel-section-title">{creating ? "新建节点" : "编辑节点"}</h3>
-              </div>
-              <Field label="标题" htmlFor="outline-title">
-                <input
-                  id="outline-title"
-                  className="novel-input"
-                  value={draft.title}
-                  disabled={archived || saving}
-                  aria-invalid={Boolean(errors.title)}
-                  onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+        <>
+          {nodes.length > 0 && (
+            <div className="novel-spo-stats" aria-label="大纲上下文统计">
+              <DataCard
+                label="章节数"
+                value={chapters.length}
+                description="章节列表中的章节总数"
+              />
+              <DataCard
+                label="总字数"
+                value={totalWords.toLocaleString("zh-CN")}
+                description="章节正文字数合计"
+              />
+              <DataCard
+                label="未归入大纲"
+                value={unassignedChapterCount}
+                description="未被大纲节点引用的章节"
+              />
+            </div>
+          )}
+          <div className="novel-planning-grid">
+            <div className="novel-outline-pane" aria-label="大纲树">
+              {nodes.length === 0 ? (
+                <p className="novel-muted">正在编辑新节点…</p>
+              ) : visibleNodes.length === 0 ? (
+                <WorkspaceState
+                  kind="no-results"
+                  title="没有匹配的大纲节点"
+                  hint="调整关键词；标题与摘要都会参与匹配。"
+                  action={
+                    <button
+                      type="button"
+                      className="novel-btn-ghost"
+                      onClick={() => setQuery("")}
+                    >
+                      清空搜索
+                    </button>
+                  }
                 />
-                {errors.title && <span className="novel-field-error">{errors.title}</span>}
-              </Field>
-              <div className="novel-field-grid">
-                <Field label="节点类型">
-                  <Select
-                    ariaLabel="节点类型"
-                    value={draft.nodeKind}
-                    options={KIND_OPTIONS}
-                    disabled={archived || saving}
-                    onChange={(nodeKind) => setDraft({ ...draft, nodeKind })}
-                  />
-                </Field>
-                <Field label="状态">
-                  <Select
-                    ariaLabel="节点状态"
-                    value={draft.status}
-                    options={NODE_STATUS_OPTIONS}
-                    disabled={archived || saving}
-                    onChange={(status) => setDraft({ ...draft, status })}
-                  />
-                </Field>
-              </div>
-              <Field label="父级">
-                <Select
-                  ariaLabel="父级节点"
-                  value={draft.parentId ?? ""}
-                  options={parentOptions}
-                  disabled={archived || saving}
-                  onChange={(parentId) => {
-                    const parent = parentId || null;
-                    const siblings = nodes.filter((node) => node.parentId === parent);
-                    setDraft({ ...draft, parentId: parent, sortOrder: siblings.length });
-                  }}
-                />
-              </Field>
-              <Field label="目标章节" hint="弱引用；章节删除后这里会自动变为未关联">
-                <Select
-                  ariaLabel="目标章节"
-                  value={draft.targetChapterId ?? ""}
-                  options={chapterOptions}
-                  disabled={archived || saving}
-                  onChange={(value) => setDraft({ ...draft, targetChapterId: value || null })}
-                />
-              </Field>
-              <Field label="摘要" htmlFor="outline-summary">
-                <textarea
-                  id="outline-summary"
-                  className="novel-textarea novel-textarea-lg"
-                  value={draft.summary}
-                  disabled={archived || saving}
-                  onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
-                />
-              </Field>
-              {plotlines.length > 0 ? (
-                <fieldset className="novel-outline-plotlines">
-                  <legend>关联剧情线</legend>
-                  {plotlines.map((plotline) => (
-                    <label key={plotline.id} className="novel-check-row">
-                      <input
-                        type="checkbox"
-                        checked={plotlineIds.includes(plotline.id)}
-                        disabled={archived || saving}
-                        onChange={(event) => {
-                          setPlotlineIds((current) =>
-                            event.target.checked
-                              ? [...current, plotline.id]
-                              : current.filter((id) => id !== plotline.id),
-                          );
-                        }}
-                      />
-                      <span>{plotline.name}</span>
-                      <span className="novel-chip">{PLOTLINE_KIND_LABELS[plotline.kind]}</span>
-                    </label>
-                  ))}
-                </fieldset>
               ) : (
-                <p className="novel-spo-lead">
-                  还没有剧情线可关联；在「剧情线」页签创建后可回到这里勾选。
-                </p>
+                <ul className="novel-planning-tree">
+                  {tree.roots.map((root) => renderNode(root.node, 0))}
+                </ul>
               )}
-              <div className="novel-form-actions">
+            </div>
+            {hasEditor && draft && (
+              <div className="novel-outline-editor">
+                <div className="novel-section-head">
+                  <h3 className="novel-section-title">{creating ? "新建节点" : "编辑节点"}</h3>
+                </div>
+                <Field label="标题" htmlFor="outline-title">
+                  <input
+                    id="outline-title"
+                    className="novel-input"
+                    value={draft.title}
+                    disabled={archived || saving}
+                    aria-invalid={Boolean(errors.title)}
+                    onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                  />
+                  {errors.title && <span className="novel-field-error">{errors.title}</span>}
+                </Field>
+                <div className="novel-field-grid">
+                  <Field label="节点类型">
+                    <Select
+                      ariaLabel="节点类型"
+                      value={draft.nodeKind}
+                      options={KIND_OPTIONS}
+                      disabled={archived || saving}
+                      onChange={(nodeKind) => setDraft({ ...draft, nodeKind })}
+                    />
+                  </Field>
+                  <Field label="状态">
+                    <Select
+                      ariaLabel="节点状态"
+                      value={draft.status}
+                      options={NODE_STATUS_OPTIONS}
+                      disabled={archived || saving}
+                      onChange={(status) => setDraft({ ...draft, status })}
+                    />
+                  </Field>
+                </div>
+                <Field label="父级">
+                  <Select
+                    ariaLabel="父级节点"
+                    value={draft.parentId ?? ""}
+                    options={parentOptions}
+                    disabled={archived || saving}
+                    onChange={(parentId) => {
+                      const parent = parentId || null;
+                      const siblings = nodes.filter((node) => node.parentId === parent);
+                      setDraft({ ...draft, parentId: parent, sortOrder: siblings.length });
+                    }}
+                  />
+                </Field>
+                <Field label="目标章节" hint="弱引用；章节删除后这里会自动变为未关联">
+                  <Select
+                    ariaLabel="目标章节"
+                    value={draft.targetChapterId ?? ""}
+                    options={chapterOptions}
+                    disabled={archived || saving}
+                    onChange={(value) => setDraft({ ...draft, targetChapterId: value || null })}
+                  />
+                </Field>
+                <Field label="摘要" htmlFor="outline-summary">
+                  <textarea
+                    id="outline-summary"
+                    className="novel-textarea novel-textarea-lg"
+                    value={draft.summary}
+                    disabled={archived || saving}
+                    onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
+                  />
+                </Field>
+                {plotlines.length > 0 ? (
+                  <fieldset className="novel-outline-plotlines">
+                    <legend>关联剧情线</legend>
+                    {plotlines.map((plotline) => (
+                      <label key={plotline.id} className="novel-check-row">
+                        <input
+                          type="checkbox"
+                          checked={plotlineIds.includes(plotline.id)}
+                          disabled={archived || saving}
+                          onChange={(event) => {
+                            setPlotlineIds((current) =>
+                              event.target.checked
+                                ? [...current, plotline.id]
+                                : current.filter((id) => id !== plotline.id),
+                            );
+                          }}
+                        />
+                        <span>{plotline.name}</span>
+                        <span className="novel-chip">{PLOTLINE_KIND_LABELS[plotline.kind]}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : (
+                  <p className="novel-spo-lead">
+                    还没有剧情线可关联；在「剧情线」页签创建后可回到这里勾选。
+                  </p>
+                )}
+                <div className="novel-form-actions">
                   <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardOutlineEdits}>放弃修改</button>
-                <button type="button" className="novel-btn" disabled={blocked || conflict} onClick={() => void save()}>
-                  {saving ? "保存中…" : creating ? "创建节点" : "保存节点"}
-                </button>
-                {!creating && selected && (
-                  <>
+                  <button type="button" className="novel-btn" disabled={blocked || conflict} onClick={() => void save()}>
+                    {saving ? "保存中…" : creating ? "创建节点" : "保存节点"}
+                  </button>
+                  {!creating && selected && (
+                    <>
+                      <button
+                        type="button"
+                        className="novel-btn-ghost"
+                        disabled={actionBlocked}
+                        onClick={() => startNew(selected.parentId)}
+                      >
+                        同级节点
+                      </button>
+                      <button
+                        type="button"
+                        className="novel-btn-ghost"
+                        disabled={actionBlocked}
+                        onClick={() => startNew(selected.id)}
+                      >
+                        新建子节点
+                      </button>
+                      <button
+                        type="button"
+                        className="novel-btn-ghost is-danger"
+                        disabled={actionBlocked}
+                        onClick={() => void askDelete(selected.id)}
+                      >
+                        <Trash2 size={14} /> 删除
+                      </button>
+                    </>
+                  )}
+                </div>
+                {!creating && selected && selected.parentId && (
+                  <div className="novel-outline-sort-actions">
                     <button
                       type="button"
                       className="novel-btn-ghost"
                       disabled={actionBlocked}
-                      onClick={() => startNew(selected.id)}
+                      onClick={() => {
+                        const siblings = nodes
+                          .filter((node) => node.parentId === selected.parentId)
+                          .sort((a, b) => a.sortOrder - b.sortOrder);
+                        const index = siblings.findIndex((node) => node.id === selected.id);
+                        if (index <= 0) return;
+                        const ordered = siblings.map((node) => node.id);
+                        [ordered[index - 1], ordered[index]] = [ordered[index], ordered[index - 1]];
+                        void reorder(selected.parentId, ordered);
+                      }}
                     >
-                      新建子节点
+                      上移
                     </button>
                     <button
                       type="button"
-                      className="novel-btn-ghost is-danger"
+                      className="novel-btn-ghost"
                       disabled={actionBlocked}
-                      onClick={() => void askDelete(selected.id)}
+                      onClick={() => {
+                        const siblings = nodes
+                          .filter((node) => node.parentId === selected.parentId)
+                          .sort((a, b) => a.sortOrder - b.sortOrder);
+                        const index = siblings.findIndex((node) => node.id === selected.id);
+                        if (index < 0 || index >= siblings.length - 1) return;
+                        const ordered = siblings.map((node) => node.id);
+                        [ordered[index], ordered[index + 1]] = [ordered[index + 1], ordered[index]];
+                        void reorder(selected.parentId, ordered);
+                      }}
                     >
-                      <Trash2 size={14} /> 删除
+                      下移
                     </button>
-                  </>
+                  </div>
                 )}
               </div>
-              {!creating && selected && selected.parentId && (
-                <div className="novel-outline-sort-actions">
-                  <button
-                    type="button"
-                    className="novel-btn-ghost"
-                    disabled={actionBlocked}
-                    onClick={() => {
-                      const siblings = nodes
-                        .filter((node) => node.parentId === selected.parentId)
-                        .sort((a, b) => a.sortOrder - b.sortOrder);
-                      const index = siblings.findIndex((node) => node.id === selected.id);
-                      if (index <= 0) return;
-                      const ordered = siblings.map((node) => node.id);
-                      [ordered[index - 1], ordered[index]] = [ordered[index], ordered[index - 1]];
-                      void reorder(selected.parentId, ordered);
-                    }}
-                  >
-                    上移
-                  </button>
-                  <button
-                    type="button"
-                    className="novel-btn-ghost"
-                    disabled={actionBlocked}
-                    onClick={() => {
-                      const siblings = nodes
-                        .filter((node) => node.parentId === selected.parentId)
-                        .sort((a, b) => a.sortOrder - b.sortOrder);
-                      const index = siblings.findIndex((node) => node.id === selected.id);
-                      if (index < 0 || index >= siblings.length - 1) return;
-                      const ordered = siblings.map((node) => node.id);
-                      [ordered[index], ordered[index + 1]] = [ordered[index + 1], ordered[index]];
-                      void reorder(selected.parentId, ordered);
-                    }}
-                  >
-                    下移
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </>
       )}
       <ConfirmDialog
         open={Boolean(deleteTarget) && !saving}
@@ -487,8 +580,6 @@ function treeCycleChildren(
   return [];
 }
 
-// ── 剧情线 ──────────────────────────────────────────────────────────
-
 // ── 主面板 ──────────────────────────────────────────────────────────
 
 export function StoryPlanningPanel({ projectId, projectName, archived, onNotice }: CreativeModuleProps) {
@@ -497,46 +588,68 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
   const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>("brief");
   const { snapshot, chapters, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
-  useEffect(() => { setTab("brief"); setBriefDirty(false); setPlotlineDirty(false); setOutlineDirty(false); }, [projectId]);
+  useEffect(() => {
+    setTab("brief");
+    setBriefDirty(false);
+    setPlotlineDirty(false); setOutlineDirty(false);
+  }, [projectId]);
+
+  const firstLoadFailed = Boolean(loadError) && snapshot === null;
+  const staleRefreshFailed = Boolean(loadError) && snapshot !== null;
+  const tabsLocked = briefDirty || plotlineDirty || outlineDirty;
 
   return (
-    <div className="novel-planning-root novel-sp-root">
-      <div className="novel-planning-tabs" role="tablist" aria-label="故事规划">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            disabled={(briefDirty || plotlineDirty || outlineDirty) && item.id !== tab}
-            data-tip={(briefDirty || plotlineDirty || outlineDirty) && item.id !== tab ? "请先保存或放弃当前修改" : undefined}
-            aria-selected={tab === item.id}
-            className={`novel-planning-tab${tab === item.id ? " is-active" : ""}`}
-            onClick={() => setTab(item.id)}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-            {snapshot && (
-              <span className="novel-count">
-                {item.id === "brief"
-                  ? snapshot.brief
-                    ? "已建立"
-                    : "未建立"
-                  : item.id === "outline"
-                    ? snapshot.nodes.length
-                    : snapshot.plotlines.length}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+    <section className="novel-planning-root novel-sp-root" aria-label="故事规划">
+      <PageHeader
+        title="故事规划"
+        subtitle="故事企划、大纲结构与剧情线：创作定位、层级节点与叙事轨迹统一维护；大纲是创作计划，不改写正文。"
+        testId="story-planning-header"
+      />
 
       {archived && <StoryArchivedBanner />}
-      {loadError && <LoadError message={loadError} onRetry={() => void load()} />}
-      {loading && !snapshot && <p className="novel-muted">加载故事规划…</p>}
 
-      {snapshot && (
+      {firstLoadFailed ? (
+        <LoadError message={loadError ?? "读取失败"} onRetry={() => void load()} />
+      ) : !snapshot ? (
+        <WorkspaceState kind="loading" title="正在读取故事规划…" />
+      ) : (
         <>
-          <div hidden={tab !== "brief"}>
+          {staleRefreshFailed && (
+            <WorkspaceState
+              kind="stale-error"
+              title="更新失败，正在显示上次数据"
+              hint={loadError ?? undefined}
+              action={
+                <button type="button" className="novel-btn" onClick={() => void refresh()}>
+                  重新读取
+                </button>
+              }
+              testId="sp-stale-error"
+            />
+          )}
+          {loading && !staleRefreshFailed && (
+            <WorkspaceState kind="refreshing" density="inline" title="正在更新…" />
+          )}
+
+          <SectionTabs
+            items={TABS.map((item) => ({
+              id: item.id,
+              label: item.label,
+              icon: item.icon,
+              disabled: tabsLocked && item.id !== tab,
+            }))}
+            activeId={tab}
+            onChange={(id) => setTab(id as PlanningTab)}
+            aria-label="故事规划子视图"
+            idPrefix="sp"
+          />
+
+          <div
+            id="sp-panel-brief"
+            role="tabpanel"
+            aria-labelledby="sp-tab-brief"
+            hidden={tab !== "brief"}
+          >
             <BriefForm
               key={projectId}
               projectId={projectId}
@@ -550,34 +663,35 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
             />
           </div>
           {tab === "outline" && (
-            <OutlineBoard
-              key={projectId}
-              onDirtyChange={setOutlineDirty}
-              projectId={projectId}
-              snapshot={snapshot}
-              chapters={chapters}
-              archived={archived}
-              refresh={async () => {
-                await refresh();
-              }}
-              onNotice={onNotice}
-              onGoPlotlines={() => setTab("plotlines")}
-            />
+            <div id="sp-panel-outline" role="tabpanel" aria-labelledby="sp-tab-outline">
+              <OutlineBoard
+                key={projectId}
+                onDirtyChange={setOutlineDirty}
+                projectId={projectId}
+                snapshot={snapshot}
+                chapters={chapters}
+                archived={archived}
+                refresh={refresh}
+                onNotice={onNotice}
+                onGoPlotlines={() => setTab("plotlines")}
+              />
+            </div>
           )}
           {tab === "plotlines" && (
-            <PlotlineBoard
-              key={projectId}
-              onDirtyChange={setPlotlineDirty}
-              projectId={projectId}
-              snapshot={snapshot}
-              archived={archived}
-              refresh={refresh}
-              onNotice={onNotice}
-            />
+            <div id="sp-panel-plotlines" role="tabpanel" aria-labelledby="sp-tab-plotlines">
+              <PlotlineBoard
+                key={projectId}
+                onDirtyChange={setPlotlineDirty}
+                projectId={projectId}
+                snapshot={snapshot}
+                archived={archived}
+                refresh={refresh}
+                onNotice={onNotice}
+              />
+            </div>
           )}
         </>
       )}
-    </div>
+    </section>
   );
 }
-

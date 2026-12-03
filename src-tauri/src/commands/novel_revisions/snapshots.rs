@@ -28,16 +28,20 @@ pub fn review_snapshot_filtered_in_conn(
         let mut stmt =
             conn.prepare("SELECT id, title, volume_id FROM novel_chapters WHERE project_id = ?1")?;
         let rows = stmt.query_map(params![project_id], |row| {
-            Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,Option<String>>(2)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
         })?;
         let mut map = HashMap::new();
-        let mut chapter_volumes=HashMap::new();
+        let mut chapter_volumes = HashMap::new();
         for row in rows {
             let (id, title, volume) = row?;
-            chapter_volumes.insert(id.clone(),volume);
+            chapter_volumes.insert(id.clone(), volume);
             map.insert(id, title);
         }
-        (map,chapter_volumes)
+        (map, chapter_volumes)
     };
     let scenes = {
         let mut stmt = conn.prepare(
@@ -102,7 +106,10 @@ pub fn review_snapshot_filtered_in_conn(
         issue_filter,
     )?;
     let mut issues = read_issues(conn, project_id, round_filter, issue_filter)?;
-    let round_scopes:HashMap<_,_>=rounds.iter().map(|round|(round.id.as_str(),round)).collect();
+    let round_scopes: HashMap<_, _> = rounds
+        .iter()
+        .map(|round| (round.id.as_str(), round))
+        .collect();
 
     let issue_chapters: HashSet<String> = issues
         .iter()
@@ -145,7 +152,14 @@ pub fn review_snapshot_filtered_in_conn(
             .revision_id
             .as_deref()
             .and_then(|id| revision_map.get(id).map(|(_, no, _)| *no));
-        issue.location_state=if round_scopes.get(issue.round_id.as_str()).is_some_and(|round|issue_in_round_scope(round,issue,&chapter_volumes)){issue_location_state(issue,&scenes,&current_hash_by_chapter,&revision_map)}else{"stale".into()};
+        issue.location_state = if round_scopes
+            .get(issue.round_id.as_str())
+            .is_some_and(|round| issue_in_round_scope(round, issue, &chapter_volumes))
+        {
+            issue_location_state(issue, &scenes, &current_hash_by_chapter, &revision_map)
+        } else {
+            "stale".into()
+        };
     }
 
     let history = read_issue_history(conn, project_id, round_filter, issue_filter)?;

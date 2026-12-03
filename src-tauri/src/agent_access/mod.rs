@@ -12,12 +12,12 @@
 
 pub mod cli;
 pub mod commands;
-pub mod domains;
+pub mod context;
 pub mod domain_cli;
 pub mod domain_import;
 pub mod domain_mcp;
 pub mod domain_rest;
-pub mod context;
+pub mod domains;
 pub mod handoff;
 pub mod mcp_tools;
 pub mod operations;
@@ -32,6 +32,10 @@ pub mod sync;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_domain;
+#[cfg(test)]
+mod tests_domain_snapshot;
+#[cfg(test)]
 mod tests_v82_context;
 #[cfg(test)]
 mod tests_v82_handoff;
@@ -39,10 +43,6 @@ mod tests_v82_handoff;
 mod tests_v82_import;
 #[cfg(test)]
 mod tests_v82_rest;
-#[cfg(test)]
-mod tests_domain;
-#[cfg(test)]
-mod tests_domain_snapshot;
 pub mod watch;
 pub mod workspace;
 
@@ -280,7 +280,10 @@ impl Principal {
 
     /// 只有显式可信本机身份才拥有内部特权；不再用 `!is_agent()` 推断。
     pub fn is_trusted_local(&self) -> bool {
-        matches!(self.identity, Identity::LocalHuman | Identity::SystemInternal)
+        matches!(
+            self.identity,
+            Identity::LocalHuman | Identity::SystemInternal
+        )
     }
 }
 

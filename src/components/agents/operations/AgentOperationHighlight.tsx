@@ -34,6 +34,7 @@ type HostProps = {
   className?: string;
   children?: ReactNode;
   "data-agent-op"?: string;
+  "data-agent-op-status"?: AgentOperation["status"];
 };
 
 export function AgentOperationHighlight({
@@ -45,7 +46,7 @@ export function AgentOperationHighlight({
   indicatorMax = 2,
   className,
 }: AgentOperationHighlightProps) {
-  const { operations, hasRunning } = useResourceOperations(
+  const { operations, surfaceProps } = useAgentOperationSurface(
     resourceKind,
     resourceId,
     projectId,
@@ -56,15 +57,9 @@ export function AgentOperationHighlight({
   }
 
   const host = children as ReactElement<HostProps>;
-  const surface = [
-    "agent-op-surface",
-    hasRunning ? "agent-op-surface--running" : "",
-    operations.length > 0 ? "agent-op-surface--settled" : "",
-    className ?? "",
-  ]
+  const mergedClass = [host.props.className, surfaceProps.className, className]
     .filter(Boolean)
     .join(" ");
-  const mergedClass = [host.props.className, surface].filter(Boolean).join(" ");
   const badge =
     showIndicator && operations.length > 0 ? (
       <AgentOperationIndicator
@@ -75,8 +70,8 @@ export function AgentOperationHighlight({
     ) : null;
 
   return cloneElement(host, {
+    ...surfaceProps,
     className: mergedClass,
-    "data-agent-op": operations.length > 0 ? (hasRunning ? "running" : "settled") : undefined,
     children: badge ? (
       <>
         {host.props.children}
@@ -91,6 +86,7 @@ export function AgentOperationHighlight({
 export interface AgentOperationSurfaceProps {
   className: string;
   "data-agent-op"?: "running" | "settled";
+  "data-agent-op-status"?: AgentOperation["status"];
 }
 
 /** 供非 React 宿主（如 <tr>）判断是否需要加类名时复用同一查询。 */
@@ -103,18 +99,17 @@ export function useAgentOperationSurface(
   hasRunning: boolean;
   surfaceProps: AgentOperationSurfaceProps;
 } {
-  const { operations, hasRunning } = useResourceOperations(
+  const { operations, hasRunning, primary } = useResourceOperations(
     resourceKind,
     resourceId,
     projectId,
   );
   const surfaceProps: AgentOperationSurfaceProps =
-    operations.length > 0
+    primary
       ? {
-          className: hasRunning
-            ? "agent-op-surface agent-op-surface--running"
-            : "agent-op-surface agent-op-surface--settled",
+          className: `agent-op-surface agent-op-surface--${primary.status}${hasRunning ? "" : " agent-op-surface--settled"}`,
           "data-agent-op": hasRunning ? "running" : "settled",
+          "data-agent-op-status": primary.status,
         }
       : { className: "" };
   return { operations, hasRunning, surfaceProps };

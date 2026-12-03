@@ -9,19 +9,25 @@
 
 use task_dock_lib::commands::projection_layout::{
     bottom_bar_physical, bottom_client_height, calculate_min_projection_window_size,
-    calculate_projection_layout, nav_webview_physical, should_use_side_layout,
-    side_client_width, video_height_at_width, video_width_at_height, FRAME_H_LOGICAL,
-    FRAME_W_LOGICAL, MIN_VIDEO_SIDE_LOGICAL, ProjectionLayoutConstraints, ProjectionLayoutMode,
-    ProjectionLayoutCapabilities, LayoutSize,
+    calculate_projection_layout, nav_webview_physical, should_use_side_layout, side_client_width,
+    video_height_at_width, video_width_at_height, LayoutSize, ProjectionLayoutCapabilities,
+    ProjectionLayoutConstraints, ProjectionLayoutMode, FRAME_H_LOGICAL, FRAME_W_LOGICAL,
+    MIN_VIDEO_SIDE_LOGICAL,
 };
 
 /// 1080×2400 视频（竖屏手机）。
 fn portrait() -> LayoutSize {
-    LayoutSize { w: 1080.0, h: 2400.0 }
+    LayoutSize {
+        w: 1080.0,
+        h: 2400.0,
+    }
 }
 /// 2400×1080（横屏）。
 fn landscape() -> LayoutSize {
-    LayoutSize { w: 2400.0, h: 1080.0 }
+    LayoutSize {
+        w: 2400.0,
+        h: 1080.0,
+    }
 }
 fn caps() -> ProjectionLayoutCapabilities {
     ProjectionLayoutCapabilities {
@@ -38,7 +44,10 @@ fn test_projection_layout_side() {
     // 高度 1282（与真机测量一致）时 Side 需要的宽度 = 视频宽 + 2×导航 WebView。
     let client_h = 1282.0;
     let needed = side_client_width(portrait(), client_h, 120);
-    let client = LayoutSize { w: needed, h: client_h };
+    let client = LayoutSize {
+        w: needed,
+        h: client_h,
+    };
     let layout = calculate_projection_layout(
         client,
         portrait(),
@@ -53,7 +62,10 @@ fn test_projection_layout_side() {
     // 视频居中：左右黑边相等。
     let left_gap = layout.video_rect.x;
     let right_gap = client.w - layout.video_rect.right();
-    assert!((left_gap - right_gap).abs() < 1.0, "left={left_gap} right={right_gap}");
+    assert!(
+        (left_gap - right_gap).abs() < 1.0,
+        "left={left_gap} right={right_gap}"
+    );
     // 导航列贴右缘、满高，且不与视频重叠。
     assert!((layout.navigation_rect.right() - client.w).abs() < 0.5);
     assert!(layout.navigation_rect.x >= layout.video_rect.right() - 0.5);
@@ -87,7 +99,10 @@ fn test_projection_layout_bottom_settled_no_overlap() {
     // watcher 完成高度吸附后的稳定态：视频满宽 + 导航条在视频下方，互不重叠。
     let client_w = 620.0;
     let needed_h = bottom_client_height(portrait(), client_w, 120);
-    let client = LayoutSize { w: client_w, h: needed_h };
+    let client = LayoutSize {
+        w: client_w,
+        h: needed_h,
+    };
     let layout = calculate_projection_layout(
         client,
         portrait(),
@@ -122,7 +137,10 @@ fn test_projection_layout_compact() {
 #[test]
 fn test_projection_video_aspect_ratio() {
     let layout = calculate_projection_layout(
-        LayoutSize { w: 700.0, h: 1500.0 },
+        LayoutSize {
+            w: 700.0,
+            h: 1500.0,
+        },
         portrait(),
         96,
         caps(),
@@ -131,14 +149,20 @@ fn test_projection_video_aspect_ratio() {
     let rendered = layout.video_rect.w / layout.video_rect.h;
     assert!((rendered - 0.45).abs() < 0.005, "rendered={rendered}");
     let land = calculate_projection_layout(
-        LayoutSize { w: 1600.0, h: 900.0 },
+        LayoutSize {
+            w: 1600.0,
+            h: 900.0,
+        },
         landscape(),
         96,
         caps(),
         ProjectionLayoutConstraints::default(),
     );
     let rendered_land = land.video_rect.w / land.video_rect.h;
-    assert!((rendered_land - 2400.0 / 1080.0).abs() < 0.01, "rendered={rendered_land}");
+    assert!(
+        (rendered_land - 2400.0 / 1080.0).abs() < 0.01,
+        "rendered={rendered_land}"
+    );
 }
 
 #[test]
@@ -146,7 +170,10 @@ fn test_projection_navigation_bounds() {
     // 任意输入下：导航矩形必须完整落在 ClientRect 内（无横向/纵向溢出）。
     for client_w in [420.0f64, 700.0, 1160.0, 2400.0] {
         for client_h in [500.0, 1282.0, 2200.0] {
-            let client = LayoutSize { w: client_w, h: client_h };
+            let client = LayoutSize {
+                w: client_w,
+                h: client_h,
+            };
             for dpi in [96u32, 120, 144, 192] {
                 let layout = calculate_projection_layout(
                     client,
@@ -196,10 +223,18 @@ fn test_projection_min_window_size_not_fixed_per_device() {
     // 不同纵横比设备的最小高度不同（不是固定值）。
     let portrait_min = calculate_min_projection_window_size(portrait(), 120);
     let square_min = calculate_min_projection_window_size(
-        LayoutSize { w: 1600.0, h: 1600.0 },
+        LayoutSize {
+            w: 1600.0,
+            h: 1600.0,
+        },
         120,
     );
-    assert!(square_min.h < portrait_min.h, "square={:?} portrait={:?}", square_min, portrait_min);
+    assert!(
+        square_min.h < portrait_min.h,
+        "square={:?} portrait={:?}",
+        square_min,
+        portrait_min
+    );
 }
 
 #[test]
@@ -207,7 +242,10 @@ fn test_projection_side_requires_enough_width() {
     // 略窄于需求 → 不再是 Side（迟滞系数下）。
     let client_h = 1282.0;
     let needed = side_client_width(portrait(), client_h, 120);
-    let narrow = LayoutSize { w: needed * 0.9, h: client_h };
+    let narrow = LayoutSize {
+        w: needed * 0.9,
+        h: client_h,
+    };
     assert!(!should_use_side_layout(narrow, portrait(), 120, None));
 }
 

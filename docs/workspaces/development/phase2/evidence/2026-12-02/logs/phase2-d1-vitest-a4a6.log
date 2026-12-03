@@ -1,0 +1,25 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/workbench/creative/development/development.test.tsx [2m([22m[2m41 tests[22m[2m)[22m[33m 12317[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m展示仓库分支 / 提交 / 改动文件与风险建议 [33m 1891[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m非 Git 目录如实降级，不伪造分支与提交 [33m 858[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m改动清单读取失败（超时）不显示为零改动 [33m 304[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m探测失败可见错误与重试，重试后恢复 [33m 927[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m壳层回调抛错时给出可见反馈 [33m 304[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m打开仓库目录失败时给出可见反馈 [33m 325[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m目录失效时如实降级，按钮置灰且不展示假 Git 状态 [33m 1108[2mms[22m[39m
+   [33m[2m✓[22m[39m GitRiskPanel[2m > [22m展示本机探测快照，并声明其口径 [33m 464[2mms[22m[39m
+   [33m[2m✓[22m[39m AgentsPanel[2m > [22m区分 Agent 自述完成与人工验收结论，不自动判通过 [33m 950[2mms[22m[39m
+   [33m[2m✓[22m[39m AgentsPanel[2m > [22m切换任务立即清空旧交接，不短暂展示旧记录 [33m 560[2mms[22m[39m
+   [33m[2m✓[22m[39m AgentsPanel[2m > [22m快速连续切换时旧请求返回不覆盖新任务数据 [33m 410[2mms[22m[39m
+   [33m[2m✓[22m[39m AgentsPanel[2m > [22m当前任务被解除关联后不再显示其旧交接信息 [33m 424[2mms[22m[39m
+   [33m[2m✓[22m[39m AgentsPanel[2m > [22m任务被移除后自动选中列表中的第一个有效任务 [33m 579[2mms[22m[39m
+   [33m[2m✓[22m[39m BuildTracePanel[2m > [22msummary 加载失败不再静默：错误可见且可重试 [33m 401[2mms[22m[39m
+   [33m[2m✓[22m[39m BuildTracePanel[2m > [22m保存关联给出输入校验反馈 [33m 333[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m41 passed[39m[22m[90m (41)[39m
+[2m   Start at [22m 12:01:53
+[2m   Duration [22m 39.80s[2m (transform 6.81s, setup 115ms, collect 14.93s, tests 12.32s, environment 10.60s, prepare 464ms)[22m
+

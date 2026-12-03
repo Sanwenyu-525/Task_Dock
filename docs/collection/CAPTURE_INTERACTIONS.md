@@ -1,7 +1,9 @@
 # 收集界面与交互规范（Capture Interactions）
 
 > 文档生命周期：Accepted（2026-11-29）｜实现状态：implemented（交互已落地；真实窗口/DPI 仍待验收）｜
-> 验证证据：`test_executed`（组件测试 + store 测试）；真实窗口/DPI 证据 `runtime_verified` 待 UI 验收补
+> 验证证据：自动化 `test_executed`（组件测试 + store 测试；2026-12-03 核对：`cargo test --lib quick_capture`
+> 62 passed，定向 vitest 76 passed，`tsc --noEmit` 仅剩外部 `NavIcons.test.tsx:49` TS6133）；真实 Tauri 窗口/DPI
+> 证据 `runtime_verified` **未验证**，待 UI 验收补
 >
 > 本文是**收集箱/捕获窗口**的 UI 契约；字段与状态语义见 [CAPTURE_DATA_MODEL](CAPTURE_DATA_MODEL.md)、
 > [CAPTURE_LIFECYCLE](CAPTURE_LIFECYCLE.md)。
@@ -51,8 +53,8 @@
 
 - 详情与卡片共用同一批回调，不写第二套转换逻辑。
 - 图片附件在详情全部展示；点击打开大图对话框，支持左右切换、Esc 关一层；原图按需读取。
-- 底部主操作与行内一致；`converted` 不显示「转任务」，`handled` 可显示转任务（后端允许）
-  但要在文案上说明会重新转为 converted（目标行为，当前 UI 未暴露）。
+- 底部主操作与行内一致；`converted` 不显示「转任务」，也不再提供「标记已处理」；
+  `handled` 只读展示，不重复标记。只有 `inbox` 可转任务/标记已处理。
 - 附件说明常驻：「图片不随转换迁移」。
 
 ## 4. 空态矩阵（已实现）
@@ -103,12 +105,20 @@ useCaptureStore.refreshAfterCreated(inboxVisible)
 | 转任务 | 已转为任务（附件提示） | 「查看任务」→ 任务列表；不自动跳走 |
 | 转笔记 | 已转为笔记 / 已存在对应笔记 | 「查看」→ 收集与暂存/笔记，并定位 |
 | 转暂存 | 已添加到文件暂存（独立副本） | 「查看」→ 暂存架 |
-| 标记已处理 | 已标记为已处理 | 「查看全部」→ 切 all；不假装删除 |
+| 标记已处理 | 仅 `inbox`；已处理/已转任务不显示成功 | 「查看全部」→ 切 all；不假装删除 |
 | 删除 | 已删除捕获记录 | 不提供撤销（当前无回收站）；明确不可恢复 |
 
 - 所有转换保留原记录；Toast 不能写「已移动」。
+- 只有 `status=inbox` 可「标记已处理」；`handled`/`converted` 禁止，行内与详情栏
+  使用同一判断（2026-12-01 第三轮规则）。转任务后记录为 `converted`，只保留
+  「查看任务」，不再提供标记动作。
 - 失败 Toast 必须带真实错误文本，不吞异常。
 - 连点用单条 `busyId` 守卫；转换成功后清理 busy。
+- **附件国际化（2026-12-01 第三轮）**：`CaptureAttachmentStrip` 接入 `useLocale()`，
+  图片数量、缩略图/更多 aria 与 data-tip、预览标题与序号、上一张/下一张、
+  「保存到暂存架」「正在保存」「正在读取原图」「原图不存在」、保存成功/失败 Toast、
+  图片 alt 全部使用 `inbox.attachment.*`；zh-CN 与 en-US 词条一一对应。
+  动态错误可保留真实详情，但前缀必须国际化；不增加第二套 i18n 机制。
 
 ## 8. 响应式与 Token
 
@@ -132,4 +142,83 @@ useCaptureStore.refreshAfterCreated(inboxVisible)
 | 转笔记反馈 | Toast +「查看」，区分重复转换 |
 | 转暂存反馈 | Toast +「查看」 |
 | 标记已处理反馈 | Toast +「查看全部」 |
-| 批量操作 | 本轮不实施（future） |
+| 批量操作 | 批量多选、批量转任务（区分新建/已存在）、批量投递（逐条结果 + 失败子集重试）已实现；运行态未验证 |
+
+> 更正（2026-12-03）：本表早前标注「批量操作本轮不实施（future）」；第二轮已落地批量选择、
+> 批量转任务报告 `created`/`existing` 计数与批量投递对话框，口径见 §11。
+
+## 10. 快速记录提交反馈与可见性（2026-12-01）
+
+### 10.1 契约
+
+1. 成功文案只在 `quick_capture_submit` 返回后出现：
+   - `task`/`todo`：「已保存 · 任务已创建」；
+   - `idea`/`text`/`link`：「已保存 · 已加入收集箱」。
+2. 提交成功后窗口约 500ms 自动收起；收起失败必须显示可操作错误，不允许静默。
+3. 提交失败：保留输入、保留草稿、保留同一 `client_id`，显示真实原因并允许重试。
+4. 自动收起前用户继续输入：视为下一条内容，下一次保存不得静默无响应。
+
+### 10.2 可见性
+
+- `task`/`todo` 的记录状态是 `converted`，**按设计不出现在收集箱「未处理」**；
+  用户若在收集箱找不到，界面必须能引导到任务页，而不是让用户以为「没有保存」。
+- 主窗收到 `quick-capture-created` 且带 `task_id` 时：
+  - 刷新任务列表（已有行为）；
+  - 显示一条成功 Toast「已创建任务「…」」，并提供「查看」动作；
+  - 「查看」= 切到任务页 + 复位筛选到「全部/待办」+ 定位并高亮该任务（复用
+    `pendingLocate` 一次性意图，不新建定位机制）。
+- 事件载荷不含正文；Toast 标题来自 `fetch_task` 的真实任务，不拼前端缓存。
+- 该 Toast 只作提示，不自动切页：用户可能正在其他页面操作。
+
+### 10.3 幂等与重试
+
+- 同一 `client_id` 重复提交返回 `duplicate`，界面提示「重复提交已忽略」，不建第二个任务；
+- 重试复用 `client_id`，成功后重置；
+- 事务内清草稿；失败或 duplicate 都不得删除用户后来改写的新草稿。
+
+## 11. 专注模式与批量处理（2026-12-03 核对）
+
+### 11.1 专注会话快照（后端口径）
+
+- 会话开始时高水位取 `MAX(quick_capture_items.ingest_seq)`（迁移 v123：`ingest_seq` 不可复用、
+  `capture_ingest_counter` 只增不减、AFTER INSERT 触发器在同一事务内分配序号、唯一索引）；
+  total 计数与分页两处过滤均为 `ingest_seq <= 上限`。逐页游标仍用 `(created_at, id)`。
+- `session_token` 格式 `v2:{upper}`；`parse_focus_session_token` 只接受 v2 前缀，v1 token 视为
+  无效并要求重新开始会话。
+- `submit` 在同一事务内读回 `ingest_seq` 并断言非空，缺失返回可操作错误。
+
+### 11.2 专注页状态机与焦点
+
+- 进度状态只有一份状态源：`currentIndex / viewedIds / processedIds / skippedIds`；序号由位置与
+  集合推导，不再用多个累计计数器相加。
+- 动作统一走单一入口：`goNext`（跳过/下一条）、`goPrev`、`recordSuccess`、`runAction`；退出走
+  `exitFocus`。Esc 与退出按钮调用同一 `exitFocus` 流程，不另设退出路径。
+- 退出后焦点归还：父组件持有启动按钮 `focusStartRef`；`exitFocus` 在卸载后 `setTimeout(0)` 归还
+  焦点，`button && button.isConnected` 守卫——ref 空或元素已卸载时不抢焦点。
+
+### 11.3 模式互斥
+
+- 进入专注模式自动退出批量模式并清空旧批量选择（含 anchor / 单选）；专注期间批量工具条不渲染；
+  退出专注后恢复正常列表交互与选择能力。
+
+### 11.4 批量投递与批量转任务
+
+- 后端 `batch_deliver_to_shelf(db, ids, group_id)` 逐条复用 `deliver_to_shelf`：新建落架
+  `delivered`、已投递过 `duplicate`、单条失败 `failed` + reason；空列表 / 超 100 条 / 空分区
+  明确报错。每条回填 `capture_id / status / target_id / reason / shelf_item_id`。
+- 命令入口 `quick_capture_batch_deliver`。
+- 前端 `CaptureDeliveryDialog` 合并多次投递报告，结果按新建 / 已存在 / 失败分区展示；「重试」
+  只重发失败子集，已成功项不重跑。
+- 批量投递为**逐条独立结果**，**没有整批原子回滚**；不得写成整批回滚语义。附件仍留在原收集
+  条目，不随投递迁移。
+- `batch_convert_to_task` 报告在既有 `succeeded / failed` 之外新增 `created`（本次新建任务）/
+  `existing`（命中已有任务，不计失败）两个计数，前端分区展示。
+
+### 11.5 证据口径
+
+- 自动化：`cargo test --lib quick_capture` 62 passed；前端 `useCaptureStore / CaptureFocusPane /
+  CaptureDeliveryDialog / CaptureInboxPanel` 定向 vitest 76 passed；`tsc --noEmit` 仅剩外部
+  `NavIcons.test.tsx:49` TS6133（不修）。
+- 本轮**未做**真实 Tauri 窗口 UI 验收；运行态（真实窗口、真实文件系统 / 附件生命周期）一律记
+  「未验证」。其他验收计数见 2026-12-03 验收报告 §5。
+

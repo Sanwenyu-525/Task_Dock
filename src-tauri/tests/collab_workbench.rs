@@ -4,8 +4,8 @@
 //! 只链接公开的 `task_dock_lib`，验证图表坐标、原型页面 Patch 原子性、创作来源、
 //! AI 修改提案不落库、图片资产导入/去重/受控读取/归档。
 
-use std::sync::Once;
 use std::sync::Arc;
+use std::sync::Once;
 
 use rusqlite::Connection;
 
@@ -20,10 +20,8 @@ static ENV_INIT: Once = Once::new();
 
 fn isolate_data_dir() {
     ENV_INIT.call_once(|| {
-        let dir = std::env::temp_dir().join(format!(
-            "taskdock-collab-workbench-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("taskdock-collab-workbench-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("临时数据目录");
         std::env::set_var("TASK_DOCK_DATA_DIR", dir);
     });
@@ -256,7 +254,10 @@ fn authoring_mode_and_ai_proposal_require_confirmation() {
         .iter()
         .filter_map(|n| n.get("label").and_then(|v| v.as_str()))
         .collect();
-    assert!(labels.contains(&"审阅方案"), "用户指令必须进入生成结果：{labels:?}");
+    assert!(
+        labels.contains(&"审阅方案"),
+        "用户指令必须进入生成结果：{labels:?}"
+    );
 
     let edited = db
         .with_transaction(|conn| {
@@ -476,9 +477,7 @@ fn mcp_tool_registry_exposes_generic_visual_creation() {
         .find(|d| d.name == "taskdock_collab_create_visualization")
         .expect("工具存在");
     assert!(tool.write);
-    let required = tool.input_schema["required"]
-        .as_array()
-        .expect("required");
+    let required = tool.input_schema["required"].as_array().expect("required");
     let required: Vec<&str> = required.iter().filter_map(|v| v.as_str()).collect();
     assert!(required.contains(&"project_id"));
     assert!(required.contains(&"kind"));

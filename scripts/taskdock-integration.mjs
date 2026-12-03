@@ -37,7 +37,7 @@
 //!   - 目标工作区目录已存在但未被 Git 登记、或不属于本仓库时一律拒绝，绝不覆盖；
 //!   - 冲突/路径越界/工作区不干净时拒绝执行并保留现场（除工具自有工作区内的失败清理）。
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
@@ -1160,7 +1160,7 @@ function dirtyEntries(wt) {
 // 真实模块检查：task verify 不只记录退出码，它在干净的隔离工作区里 checkout 到指定提交、
 // 按该提交核对依赖、直接真实执行命令，并把日志/提交/退出码一起写回任务台账。
 // 这是进入「待集成」的可信检查来源；task check 的手动登记只作外部证据。
-function cmdTaskVerify(args) {
+async function cmdTaskVerify(args) {
   const id = str(args, "id");
   const cmdText = str(args, "cmd");
   if (!id || !cmdText) {
@@ -1217,11 +1217,12 @@ function cmdTaskVerify(args) {
 
   console.log(`task verify ${id}：在隔离工作区 ${wt} 执行「${cmdText}」（commit ${commit.slice(0, 7)}）`);
   const startedMs = Date.now();
-  const run = runToLog(["cmd.exe", "/d", "/s", "/c", cmdText], {
+  const run = await runToLogWithTreeKill(["cmd.exe", "/d", "/s", "/c", cmdText], {
     cwd: wt, logPath, env: { ...process.env }, timeoutMs: timeoutSec > 0 ? timeoutSec * 1000 : 0,
   });
   const durationMs = Date.now() - startedMs;
   const exitCode = Number.isInteger(run.status) ? run.status : -1;
+  if (run.timedOut) console.log(`  超时：命令在 ${timeoutSec}s 内未结束，已终止进程树（含 Git 子进程）`);
 
   let recorded = true;
   try {
@@ -1508,6 +1509,59 @@ function runToLog(command, { cwd, env, logPath, timeoutMs = 0 }) {
   } finally {
     try { closeSync(fd); } catch { /* ignore */ }
   }
+}
+
+// 终止整棵进程树：spawnSync 的 timeout 只结束直接子进程（cmd.exe），
+// 它拉起的 node/npm/git 仍会继续运行并占住仓库锁；这里显式按 PID 终止后代。
+function killProcessTree(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    return;
+  }
+  try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch { /* 已退出 */ } }
+}
+
+// task verify 专用：带超时的真实执行。超时必须终止整棵进程树（含 Git 子进程），
+// 并让调用方拿到 timedOut/退出码/日志；timeoutMs=0 表示不设超时，与 runToLog 一致。
+function runToLogWithTreeKill(command, { cwd, env, logPath, timeoutMs = 0 }) {
+  mkdirSync(dirname(logPath), { recursive: true });
+  const fd = openSync(logPath, "a");
+  const raw = command[0] === "node" ? process.execPath : command[0];
+  const useShell = process.platform === "win32" && ["npm", "npx"].includes(raw);
+  return new Promise((resolve) => {
+    let settled = false;
+    let timedOut = false;
+    let timer = null;
+    const child = spawn(raw, command.slice(1), {
+      cwd,
+      env,
+      stdio: ["ignore", fd, fd],
+      windowsHide: true,
+      detached: process.platform !== "win32",
+      ...(useShell ? { shell: true } : {}),
+    });
+    const finish = (status, error) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (timedOut) {
+        try {
+          writeSync(fd, `\n[timeout] 执行超时（${Math.round(timeoutMs / 1000)}s），已终止进程树 pid=${child.pid ?? "?"}\n`);
+        } catch { /* 日志写入失败不掩盖主结果 */ }
+      }
+      try { closeSync(fd); } catch { /* ignore */ }
+      resolve({ status: Number.isInteger(status) ? status : -1, error: error ?? null, logPath, timedOut });
+    };
+    child.on("error", (err) => finish(-1, err));
+    child.on("exit", (code) => finish(code, null));
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        timedOut = true;
+        killProcessTree(child.pid);
+      }, timeoutMs);
+    }
+  });
 }
 
 function logTail(logPath, lines = 30) {
@@ -3057,16 +3111,20 @@ function isDirectRun() {
 }
 
 if (isDirectRun()) {
-  try {
-    process.exit(main(process.argv.slice(2)));
-  } catch (err) {
-    if (err instanceof Fail) {
-      console.error(err.message);
-      process.exit(err.code);
-    }
-    console.error(err?.stack ?? String(err));
-    process.exit(EXIT.state);
-  }
+  // task verify 需要异步执行才能按进程树超时终止；统一用 Promise 包装，
+  // 其余同步命令仍在同一轮事件循环内返回，行为不变。
+  Promise.resolve()
+    .then(() => main(process.argv.slice(2)))
+    .then((code) => { process.exitCode = code; })
+    .catch((err) => {
+      if (err instanceof Fail) {
+        console.error(err.message);
+        process.exitCode = err.code;
+        return;
+      }
+      console.error(err?.stack ?? String(err));
+      process.exitCode = EXIT.state;
+    });
 }
 
 export { pathCovered, normalizeRepoPath, expandPattern, dirDigest };

@@ -109,6 +109,16 @@ pub(crate) fn import_parsed_with(
             ] {
                 conn.execute(&format!("DELETE FROM {}", table), [])?;
             }
+            // 收集箱核心表不在扩展 registry，但属于完整业务数据；先清附件再清条目。
+            if parsed.extended.active {
+                for table in [
+                    "quick_capture_attachments",
+                    "quick_capture_draft",
+                    "quick_capture_items",
+                ] {
+                    conn.execute(&format!("DELETE FROM {}", table), [])?;
+                }
+            }
 
             // 来源：upsert（保留库内已有、文件内未覆盖的注册项）
             for s in &parsed.sources {
@@ -278,6 +288,18 @@ pub(crate) fn import_parsed_with(
                     rusqlite::params![k, serde_json::to_string(v)?, now],
                 )?;
             }
+            // 收集箱核心表：必须在扩展表（尤其 capture_shelf_deliveries）之前恢复。
+            if parsed.extended.active {
+                for table in [
+                    "quick_capture_items",
+                    "quick_capture_draft",
+                    "quick_capture_attachments",
+                ] {
+                    if let Some(rows) = parsed.quick_capture_tables.get(table) {
+                        insert_extended_rows(conn, table, rows)?;
+                    }
+                }
+            }
             // v6：扩展模块（依赖顺序由 backup::EXTENDED_TABLES 保证）
             if parsed.extended.active {
                 for table in crate::commands::backup::EXTENDED_TABLES {
@@ -340,6 +362,25 @@ pub(crate) fn import_parsed_with(
                     "导入后存在 {} 处外键引用不一致，已整体回滚（原数据未改动）",
                     violations
                 )));
+            }
+            // v123：quick_capture_items.ingest_seq 随备份行一起恢复，但本机单调计数器
+            // capture_ingest_counter 不进入 bundle。导入后必须把计数器抬到恢复数据最大
+            // 序号之上，否则下一次插入会撞 ingest_seq 唯一索引，收集箱将不可写。
+            // 旧 bundle 没有 ingest_seq 列时触发器已逐行分配，此语句是幂等兜底。
+            let has_counter: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_master \
+                 WHERE type = 'table' AND name = 'capture_ingest_counter'",
+                [],
+                |r| r.get(0),
+            )?;
+            if has_counter > 0 {
+                conn.execute(
+                    "UPDATE capture_ingest_counter \
+                     SET next_seq = MAX(next_seq, \
+                         (SELECT COALESCE(MAX(ingest_seq), 0) + 1 FROM quick_capture_items)) \
+                     WHERE id = 1",
+                    [],
+                )?;
             }
             Ok(())
         })();
@@ -428,4 +469,3 @@ pub(super) fn import_bundle_from(data_dir: &Path, db: &Db, source: &Path) -> App
     )?;
     Ok(())
 }
-

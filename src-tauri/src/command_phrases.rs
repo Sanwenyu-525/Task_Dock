@@ -432,11 +432,7 @@ pub fn resolve(db: &Db, raw: &str) -> AppResult<Option<PhraseResolution>> {
     }
     match intent {
         Intent::Complete { target } => Ok(Some(PhraseResolution::Complete(build_write(
-            db,
-            target,
-            None,
-            false,
-            None,
+            db, target, None, false, None,
         )?))),
         Intent::Reschedule { target, time_text } => {
             let parsed = nlp::parse(&time_text);
@@ -638,7 +634,11 @@ mod tests {
         let db = db();
         let past = (Utc::now() - Duration::hours(2)).to_rfc3339();
         create(&db, "已逾期任务", Some(past));
-        create(&db, "未来任务", Some((Utc::now() + Duration::hours(2)).to_rfc3339()));
+        create(
+            &db,
+            "未来任务",
+            Some((Utc::now() + Duration::hours(2)).to_rfc3339()),
+        );
         let res = resolve(&db, "逾期任务").unwrap().unwrap();
         let PhraseResolution::Query(query) = res else {
             panic!("应为查询");

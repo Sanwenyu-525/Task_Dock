@@ -1,0 +1,50 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/components/ui/NavIcons.test.tsx(49,46): error TS6133: 'token' is declared but its value is never read.
+src/workbench/ProjectManagementPanel.test.tsx(216,61): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(217,56): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(218,56): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(219,56): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(221,41): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(229,19): error TS2339: Property 'toHaveAttribute' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(230,19): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(244,61): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(248,19): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(250,41): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(259,61): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(277,49): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement | null>'.
+src/workbench/ProjectManagementPanel.test.tsx(293,58): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(296,47): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(297,40): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(306,58): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(309,56): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(342,58): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(343,36): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(344,38): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(345,37): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(346,37): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(347,37): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(359,20): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(362,29): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(374,58): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(396,58): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(416,58): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(418,56): error TS2339: Property 'toBeDisabled' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(419,56): error TS2339: Property 'toBeDisabled' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(420,56): error TS2339: Property 'toBeDisabled' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(431,58): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.test.tsx(432,71): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement | null>'.
+src/workbench/ProjectManagementPanel.test.tsx(445,73): error TS2339: Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/ProjectManagementPanel.tsx(208,10): error TS6133: 'snapshot' is declared but its value is never read.
+src/workbench/ProjectManagementPanel.tsx(314,18): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(315,22): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(316,20): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(328,12): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(409,23): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(410,46): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(421,23): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(422,46): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(431,23): error TS2304: Cannot find name 'active'.
+src/workbench/ProjectManagementPanel.tsx(432,46): error TS2304: Cannot find name 'active'.

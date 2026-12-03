@@ -92,19 +92,22 @@ fn row_from(r: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceRow> {
     })
 }
 
-const SELECT_ROW: &str = "SELECT id, workspace_id, name, root_path, protocol_version, schema_version,
+const SELECT_ROW: &str =
+    "SELECT id, workspace_id, name, root_path, protocol_version, schema_version,
     enabled, watch_enabled, last_export_at, last_scan_at, last_import_at, created_at, updated_at
     FROM agent_workspaces";
 
 pub fn active(db: &Db) -> AppResult<Option<WorkspaceRow>> {
-    db.with_read(|conn| match conn.query_row(
-        &format!("{SELECT_ROW} WHERE enabled = 1 ORDER BY updated_at DESC LIMIT 1"),
-        [],
-        row_from,
-    ) {
-        Ok(row) => Ok(Some(row)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(err) => Err(AppError::from(err)),
+    db.with_read(|conn| {
+        match conn.query_row(
+            &format!("{SELECT_ROW} WHERE enabled = 1 ORDER BY updated_at DESC LIMIT 1"),
+            [],
+            row_from,
+        ) {
+            Ok(row) => Ok(Some(row)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(err) => Err(AppError::from(err)),
+        }
     })
 }
 
@@ -149,9 +152,8 @@ pub fn init(db: &Db, path: Option<&str>, name: Option<&str>) -> AppResult<Worksp
     }
     let marker = root.join(WORKSPACE_MARKER);
     if root.exists() && !marker.exists() {
-        let mut entries = fs::read_dir(&root).map_err(|e| {
-            AppError::Validation(format!("目录不可读: {}（{e}）", root.display()))
-        })?;
+        let mut entries = fs::read_dir(&root)
+            .map_err(|e| AppError::Validation(format!("目录不可读: {}（{e}）", root.display())))?;
         if entries.next().is_some() {
             return Err(validation(format!(
                 "目录非空且不是 Task Dock 工作空间，拒绝初始化以避免污染: {}",
@@ -160,9 +162,8 @@ pub fn init(db: &Db, path: Option<&str>, name: Option<&str>) -> AppResult<Worksp
         }
     }
     for dir in DIRS {
-        fs::create_dir_all(root.join(dir)).map_err(|e| {
-            AppError::Validation(format!("创建目录失败: {}（{e}）", dir))
-        })?;
+        fs::create_dir_all(root.join(dir))
+            .map_err(|e| AppError::Validation(format!("创建目录失败: {}（{e}）", dir)))?;
     }
 
     let now = crate::agents::now_iso();
@@ -248,12 +249,10 @@ pub fn write_json_text(path: &Path, text: &str) -> AppResult<()> {
         })?;
     }
     let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text).map_err(|e| {
-        AppError::Validation(format!("写入文件失败: {}（{e}）", tmp.display()))
-    })?;
-    fs::rename(&tmp, path).map_err(|e| {
-        AppError::Validation(format!("替换文件失败: {}（{e}）", path.display()))
-    })?;
+    fs::write(&tmp, text)
+        .map_err(|e| AppError::Validation(format!("写入文件失败: {}（{e}）", tmp.display())))?;
+    fs::rename(&tmp, path)
+        .map_err(|e| AppError::Validation(format!("替换文件失败: {}（{e}）", path.display())))?;
     Ok(())
 }
 
@@ -428,7 +427,11 @@ pub fn set_watch(db: &Db, workspace_row_id: &str, enabled: bool) -> AppResult<()
     db.with_conn(|conn| {
         conn.execute(
             "UPDATE agent_workspaces SET watch_enabled=?2, updated_at=?3 WHERE id=?1",
-            rusqlite::params![workspace_row_id, if enabled { 1 } else { 0 }, crate::agents::now_iso()],
+            rusqlite::params![
+                workspace_row_id,
+                if enabled { 1 } else { 0 },
+                crate::agents::now_iso()
+            ],
         )?;
         Ok(())
     })

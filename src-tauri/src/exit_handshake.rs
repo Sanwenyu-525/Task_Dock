@@ -29,7 +29,9 @@ impl ExitHandshake {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Pending>> {
-        self.pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// 开始一次握手；已有未完成请求时拒绝，避免两个退出流程并行。
@@ -82,11 +84,7 @@ impl ExitHandshake {
     }
 
     /// 有界等待回执；超时返回 `Timeout`，不会无限阻塞退出流程。
-    pub async fn wait(
-        &self,
-        request_id: u64,
-        timeout: Duration,
-    ) -> Result<bool, WaitError> {
+    pub async fn wait(&self, request_id: u64, timeout: Duration) -> Result<bool, WaitError> {
         let deadline = Instant::now() + timeout;
         loop {
             if let Some(ok) = self.take_result(request_id) {

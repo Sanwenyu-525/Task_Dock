@@ -162,6 +162,7 @@ mod tests {
             content["stylePreset"] = style;
         }
         VisualDocument {
+            template_origin: None,
             id: "vd_test".into(),
             project_id: "pp_test".into(),
             workspace_project_id: "wp_test".into(),

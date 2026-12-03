@@ -1,0 +1,30 @@
+/* 真实窗口会裁剪窗外像素，呼吸边光只画在窗口内沿。
+   同源继承宿主圆角/连续曲线，最大化与胶囊状态由外壳维护。 */
+.agent-op-window-feedback {
+  --agent-op-edge-width: 2px;
+  --agent-op-glow-near: 12px;
+  --agent-op-glow-far: 24px;
+  --agent-op-breath-duration: 2.6s;
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-sticky);
+  border: var(--agent-op-edge-width) solid var(--color-agent-operation);
+  border-radius: inherit;
+  corner-shape: inherit;
+  box-sizing: border-box;
+  box-shadow:
+    inset 0 0 var(--agent-op-glow-near) color-mix(in srgb, var(--color-agent-operation) 70%, transparent),
+    inset 0 0 var(--agent-op-glow-far) color-mix(in srgb, var(--color-agent-operation) 24%, transparent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .agent-op-window-feedback {
+    animation: agent-op-window-breathe var(--agent-op-breath-duration) ease-in-out infinite;
+  }
+}
+
+@keyframes agent-op-window-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.08; }
+}

@@ -842,11 +842,16 @@ mod tests {
         assert!(snapshot.preview.kinds.contains(&KIND_IMAGE.to_string()));
         assert!(snapshot.preview.includes_task_context);
         assert_eq!(snapshot.signature.len(), 64);
-        assert!(!snapshot.signature.contains("预览正文哨兵"), "指纹不得包含正文");
-        assert!(!preview_snapshot(&db, "group", &g.id, Some("missing"))
-            .unwrap()
-            .preview
-            .includes_task_context);
+        assert!(
+            !snapshot.signature.contains("预览正文哨兵"),
+            "指纹不得包含正文"
+        );
+        assert!(
+            !preview_snapshot(&db, "group", &g.id, Some("missing"))
+                .unwrap()
+                .preview
+                .includes_task_context
+        );
     }
 
     #[test]

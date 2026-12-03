@@ -3,6 +3,20 @@
 //! 只做类型与 IPC 参数映射；manifest、版本与 SHA-256 全部由 Rust 侧返回。
 
 import { invokeCommand as invoke } from "./errors";
+import type { VisualDocument } from "./collab";
+
+export interface TemplateCanvasInput {
+  templateId: string;
+  version: string;
+  title?: string;
+}
+
+export const collabVisualWorkspaceCreateFromTemplate = (
+  workspaceProjectId: string,
+  input: TemplateCanvasInput,
+) => invoke<{ document: VisualDocument; template: VisualResourceSummary }>(
+  "collab_visual_workspace_create_from_template", { workspaceProjectId, input },
+);
 
 export type VisualResourceKind =
   | "style_preset"

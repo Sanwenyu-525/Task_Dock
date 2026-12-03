@@ -36,7 +36,12 @@ export interface DwsTaskRef {
   status: string;
   priority: number;
   dueAt: string | null;
-  linkOrigin: "workspace_link" | "manual" | string;
+  /** 兼容字段：首个来源；新逻辑读 linkOrigins。 */
+  linkOrigin: "plan" | "workspace_link" | "manual" | string;
+  /** 全部真实来源；同一 taskId 只出现一次。 */
+  linkOrigins: Array<"plan" | "workspace_link" | "manual" | string>;
+  planPhaseId: string | null;
+  planPhaseCurrent: boolean;
 }
 
 export interface DwsDevelopmentSummary {
@@ -191,7 +196,10 @@ export interface DwsChangedFile {
 }
 
 export interface DwsRiskFlag {
+  /** 兼容字段：warn / info；不直接等于严重程度。 */
   level: "info" | "warn" | string;
+  /** 由风险码稳定映射：blocker / high / medium / low / info / unknown。 */
+  severity: "blocker" | "high" | "medium" | "low" | "info" | "unknown" | string;
   code: string;
   message: string;
   files: string[];

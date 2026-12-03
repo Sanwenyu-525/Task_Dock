@@ -1,11 +1,13 @@
-//! 右栏：文档阅读、索引诊断与关联来源追踪。
+//! 右栏：文档工作区（内容预览 / 索引诊断 / 关联资源）。
 //!
-//! - 元信息：来源路径、mime、大小、哈希、更新时间；
-//! - 索引诊断：状态、失败原因、分块数、索引时间、检索分块定位；
-//! - 关联：任务/项目/笔记/会话/工作流/文件的既有关联与移除，新增走搜索选择器；
-//! - 重建索引、删除（仅索引/受管副本，原文件保留）。
+//! - 只有存在选中文档时才由父级渲染本列；无文档不保留空详情列；
+//! - 加载中与失败不展示上一篇正文；失败提供重试，关闭详情由父级使旧请求失效；
+//! - 内容预览消费数据库正文（KnowledgeDocumentReader），不读磁盘；
+//! - 索引诊断展示真实元信息与分块（KnowledgeChunkList，按需加载）；
+//! - 关联继续复用 LinkPickerField，不提供手输内部 ID。
 
-import { Link2, RefreshCw, Trash2, X } from "lucide-react";
+import { useLayoutEffect, useState } from "react";
+import { ArrowLeft, Link2, RefreshCw, Trash2, X } from "lucide-react";
 import { EmptyState, StatusBadge } from "../../ui";
 import type {
   KnowledgeBase,
@@ -21,67 +23,111 @@ import {
   type Translator,
 } from "./shared";
 import LinkPickerField from "./LinkPickerField";
+import KnowledgeDocumentReader from "./KnowledgeDocumentReader";
+import KnowledgeChunkList from "./KnowledgeChunkList";
 import { formatCapabilityTime } from "../formatTime";
+
+export type KnowledgeDetailTab = "content" | "diagnostics" | "links";
 
 interface DocDetailColumnProps {
   t: Translator;
   doc: KnowledgeDocumentDetail | null;
+  loading: boolean;
+  error: string | null;
   base: KnowledgeBase | null;
   projectId: string | null;
-  busy: boolean;
+  docBusy: boolean;
+  linksBusy: boolean;
   lastHitOffset: number | null;
-  collapsed: boolean;
-  onToggleCollapse: () => void;
   onClose: () => void;
+  onBackToList: () => void;
+  onRetry: () => void;
   onReindex: () => void;
   onDelete: () => void;
   onRemoveLink: (linkId: string) => void;
-  onAddLink: (kind: KnowledgeLink["targetKind"], targetId: string, label: string) => void;
+  onAddLink: (kind: KnowledgeLink["targetKind"], targetId: string, label: string) => Promise<boolean>;
+  onNotice?: (message: string) => void;
 }
+
+const TAB_LABEL_KEY: Record<
+  KnowledgeDetailTab,
+  "cap.kb.detail.tab.content" | "cap.kb.detail.tab.diagnostics" | "cap.kb.detail.tab.links"
+> = {
+  content: "cap.kb.detail.tab.content",
+  diagnostics: "cap.kb.detail.tab.diagnostics",
+  links: "cap.kb.detail.tab.links",
+};
 
 export default function DocDetailColumn({
   t,
   doc,
+  loading,
+  error,
   base,
   projectId,
-  busy,
+  docBusy,
+  linksBusy,
   lastHitOffset,
-  collapsed,
-  onToggleCollapse,
   onClose,
+  onBackToList,
+  onRetry,
   onReindex,
   onDelete,
   onRemoveLink,
   onAddLink,
+  onNotice,
 }: DocDetailColumnProps) {
-  if (!doc) {
-    return (
-      <div className="cap-col">
-        <div className="cap-col-head">
-          <span>{t("cap.doc.detailTitle")}</span>
-        </div>
-        <EmptyState title={t("cap.doc.select")} hint={t("cap.doc.selectHint")} />
-      </div>
-    );
-  }
+  const [tab, setTab] = useState<KnowledgeDetailTab>("content");
+
+  // 文档切换（含加载中置空）时在提交阶段回到内容 Tab，
+  // 避免旧文档的诊断/关联状态在新文档首帧短暂显示。
+  useLayoutEffect(() => {
+    setTab("content");
+  }, [doc?.id]);
+
+  const stable = !!doc && !loading && !error;
+  const actionsDisabled = !stable || docBusy;
 
   return (
-    <div className={`cap-col kb-detail${collapsed ? " collapsed" : ""}`}>
+    <div className="cap-col kb-detail">
       <div className="cap-col-head">
-        <span className="cap-ellipsis">{doc.title}</span>
+        <span className="cap-ellipsis">{doc?.title ?? t("cap.doc.detailTitle")}</span>
         <span className="cap-inline">
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label={collapsed ? t("cap.kb.expand") : t("cap.kb.collapse")}
-            onClick={onToggleCollapse}
-          >
-            {collapsed ? "›" : "‹"}
+          <button type="button" className="btn xs kb-back" onClick={onBackToList}>
+            <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToList")}
           </button>
+          {stable ? (
+            <>
+              <button
+                type="button"
+                className="icon-btn sm"
+                aria-label={t("cap.doc.reindex")}
+                title={t("cap.doc.reindex")}
+                disabled={actionsDisabled}
+                onClick={onReindex}
+              >
+                <RefreshCw size={12} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn sm"
+                aria-label={t("cap.delete")}
+                title={t("cap.delete")}
+                disabled={actionsDisabled}
+                onClick={() => {
+                  if (!stable) return;
+                  onDelete();
+                }}
+              >
+                <Trash2 size={12} />
+              </button>
+            </>
+          ) : null}
           <button
             type="button"
             className="icon-btn sm"
             aria-label={t("common.close")}
+            title={t("common.close")}
             onClick={onClose}
           >
             <X size={13} />
@@ -89,104 +135,150 @@ export default function DocDetailColumn({
         </span>
       </div>
 
-      <div className="cap-detail">
-        <div className="cap-card">
-          <div className="cap-card-title">
+      {loading ? (
+        <EmptyState role="status" title={t("cap.kb.loading")} />
+      ) : error ? (
+        <EmptyState
+          role="alert"
+          title={t("cap.kb.detailLoadError")}
+          hint={error}
+          action={
+            <div className="cap-inline">
+              <button type="button" className="btn sm" onClick={onRetry}>
+                {t("common.retry")}
+              </button>
+              <button type="button" className="btn sm" onClick={onBackToList}>
+                {t("cap.kb.backToList")}
+              </button>
+            </div>
+          }
+        />
+      ) : doc ? (
+        <>
+          <div className="kb-detail-meta">
             <StatusBadge tone={statusTone(doc.status)} size="sm">
               {t(`cap.doc.status.${doc.status}` as "cap.doc.status.indexed")}
             </StatusBadge>
-            <span className="cap-ellipsis">{doc.title}</span>
+            <span className="cap-muted">
+              {sourceLabel(t, doc.sourceKind)} · {modeLabel(t, doc.sourceMode)}
+            </span>
+            <span className="cap-muted">{doc.mime || "—"}</span>
           </div>
-          <dl className="cap-kv">
-            <dt>{t("cap.doc.sourceTitle")}</dt>
-            <dd data-tip={doc.sourcePath ?? undefined}>
-              {sourceLabel(t, doc.sourceKind)} · {doc.sourcePath ?? t("cap.doc.inline")}
-            </dd>
-            <dt>{t("cap.doc.modeTitle")}</dt>
-            <dd>{modeLabel(t, doc.sourceMode)}</dd>
-            <dt>{t("cap.kb.detail.mime")}</dt>
-            <dd>{doc.mime || "—"}</dd>
-            <dt>{t("cap.doc.size")}</dt>
-            <dd>{formatSize(doc.sizeBytes)}</dd>
-            <dt>{t("cap.kb.detail.hash")}</dt>
-            <dd className="kb-hash">{doc.contentHash || "—"}</dd>
-            <dt>{t("cap.kb.detail.updatedAt")}</dt>
-            <dd>{formatCapabilityTime(doc.updatedAt)}</dd>
-            {base ? (
-              <>
-                <dt>{t("cap.kb.binding")}</dt>
-                <dd>
-                  {t(`cap.kb.kind.${base.kind}` as "cap.kb.kind.personal")}
-                  {base.projectId ? ` · ${base.projectId}` : ""}
-                </dd>
-              </>
+
+          <div className="kb-detail-tabs" role="tablist" aria-label={t("cap.doc.detailTitle")}>
+            {(Object.keys(TAB_LABEL_KEY) as KnowledgeDetailTab[]).map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={tab === item}
+                className={`btn xs${tab === item ? " primary" : ""}`}
+                onClick={() => setTab(item)}
+              >
+                {t(TAB_LABEL_KEY[item])}
+              </button>
+            ))}
+          </div>
+
+          <div className="kb-detail-body" role="tabpanel">
+            {tab === "content" ? (
+              <KnowledgeDocumentReader doc={doc} onNotice={onNotice} />
             ) : null}
-          </dl>
-          <div className="cap-inline">
-            <button type="button" className="btn xs" disabled={busy} onClick={onReindex}>
-              <RefreshCw size={12} aria-hidden="true" /> {t("cap.doc.reindex")}
-            </button>
-            <button type="button" className="btn xs" onClick={onDelete}>
-              <Trash2 size={12} aria-hidden="true" /> {t("cap.delete")}
-            </button>
-          </div>
-        </div>
 
-        <div className="cap-card">
-          <div className="cap-card-title">{t("cap.kb.detail.diagnostics")}</div>
-          <dl className="cap-kv">
-            <dt>{t("cap.doc.chunks")}</dt>
-            <dd>{doc.chunkCount}</dd>
-            <dt>{t("cap.doc.indexedAt")}</dt>
-            <dd>{formatCapabilityTime(doc.indexedAt)}</dd>
-          </dl>
-          <p className="cap-muted">
-            {lastHitOffset !== null
-              ? t("cap.kb.detail.chunkLocate", { offset: lastHitOffset })
-              : t("cap.kb.detail.noChunkLocate")}
-          </p>
-          {doc.error ? (
-            <p className="cap-danger" role="alert">
-              {doc.error}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="cap-card">
-          <div className="cap-card-title">{t("cap.doc.content")}</div>
-          <pre className="cap-content">{doc.content || t("cap.doc.noContent")}</pre>
-          {doc.truncated ? <span className="cap-muted">{t("cap.doc.contentTruncated")}</span> : null}
-        </div>
-
-        <div className="cap-card">
-          <div className="cap-card-title">
-            <Link2 size={12} aria-hidden="true" /> {t("cap.doc.links")}
-          </div>
-          {doc.links.length === 0 ? (
-            <p className="cap-muted">{t("cap.doc.selectHint")}</p>
-          ) : (
-            <div className="kb-link-list">
-              {doc.links.map((link) => (
-                <div key={link.id} className="cap-inline">
-                  <span className="cap-muted">
-                    {linkKindLabel(t, link.targetKind)}
-                    {link.label ? ` · ${link.label}` : ""}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn sm"
-                    aria-label={t("cap.doc.removeLink")}
-                    onClick={() => onRemoveLink(link.id)}
-                  >
-                    <X size={12} />
-                  </button>
+            {tab === "diagnostics" ? (
+              <div className="cap-detail kb-detail-diagnostics">
+                <div className="cap-card">
+                  <div className="cap-card-title">{t("cap.kb.detail.diagnostics")}</div>
+                  <dl className="cap-kv">
+                    <dt>{t("cap.doc.chunks")}</dt>
+                    <dd>{doc.chunkCount}</dd>
+                    <dt>{t("cap.doc.indexedAt")}</dt>
+                    <dd>{formatCapabilityTime(doc.indexedAt)}</dd>
+                    <dt>{t("cap.kb.detail.updatedAt")}</dt>
+                    <dd>{formatCapabilityTime(doc.updatedAt)}</dd>
+                    <dt>{t("cap.doc.size")}</dt>
+                    <dd>{formatSize(doc.sizeBytes)}</dd>
+                    <dt>{t("cap.kb.detail.hash")}</dt>
+                    <dd className="kb-hash">{doc.contentHash || "—"}</dd>
+                    <dt>{t("cap.doc.sourceTitle")}</dt>
+                    <dd data-tip={doc.sourcePath ?? undefined}>
+                      {doc.sourcePath ?? t("cap.doc.inline")}
+                    </dd>
+                    {base ? (
+                      <>
+                        <dt>{t("cap.kb.binding")}</dt>
+                        <dd>
+                          {t(`cap.kb.kind.${base.kind}` as "cap.kb.kind.personal")}
+                          {base.projectId ? ` · ${base.projectId}` : ""}
+                        </dd>
+                      </>
+                    ) : null}
+                  </dl>
+                  <p className="cap-muted">
+                    {lastHitOffset !== null
+                      ? t("cap.kb.detail.chunkLocate", { offset: lastHitOffset })
+                      : t("cap.kb.detail.noChunkLocate")}
+                  </p>
+                  {doc.error ? (
+                    <p className="cap-danger" role="alert">
+                      {doc.error}
+                    </p>
+                  ) : null}
                 </div>
-              ))}
-            </div>
-          )}
-          <LinkPickerField t={t} projectId={projectId} disabled={busy} onAdd={onAddLink} />
-        </div>
-      </div>
+
+                <div className="cap-card">
+                  <div className="cap-card-title">{t("cap.kb.detail.chunks")}</div>
+                  <KnowledgeChunkList
+                    key={doc.id}
+                    docId={doc.id}
+                    projectId={projectId}
+                    lastHitOffset={lastHitOffset}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {tab === "links" ? (
+              <div className="cap-detail kb-detail-links">
+                <div className="cap-card">
+                  <div className="cap-card-title">
+                    <Link2 size={12} aria-hidden="true" /> {t("cap.doc.links")}
+                  </div>
+                  {doc.links.length === 0 ? (
+                    <p className="cap-muted">{t("cap.kb.link.emptyHint")}</p>
+                  ) : (
+                    <div className="kb-link-list">
+                      {doc.links.map((link) => (
+                        <div key={link.id} className="cap-inline">
+                          <span className="cap-muted">
+                            {linkKindLabel(t, link.targetKind)}
+                            {link.label ? ` · ${link.label}` : ""}
+                          </span>
+                          <button
+                            type="button"
+                            className="icon-btn sm"
+                            aria-label={t("cap.doc.removeLink")}
+                            disabled={linksBusy}
+                            onClick={() => onRemoveLink(link.id)}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <LinkPickerField
+                    t={t}
+                    projectId={projectId}
+                    disabled={linksBusy}
+                    onAdd={onAddLink}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

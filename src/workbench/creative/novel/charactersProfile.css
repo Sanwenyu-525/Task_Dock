@@ -31,6 +31,12 @@
   font-size: var(--font-size-11-5);
 }
 
+/* 侧栏工具栏：搜索框占满剩余宽度，可收缩不撑破侧栏；新建按钮保持固定宽度。 */
+.characters-profile .novel-toolbar .search-box {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* 原型列表行为方角头像占位；无头像字段，首字占位沿用既有约定。 */
 .characters-profile .novel-row-avatar {
   width: 38px;

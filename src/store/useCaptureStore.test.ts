@@ -17,9 +17,11 @@ vi.mock("../lib/bridge", () => ({
 }));
 
 import {
+  quickCaptureConvertToTask,
   quickCaptureDelete,
   quickCaptureGet,
   quickCaptureList,
+  quickCaptureMarkHandled,
   quickCaptureState,
 } from "../lib/bridge";
 
@@ -27,6 +29,8 @@ const listMock = vi.mocked(quickCaptureList);
 const getMock = vi.mocked(quickCaptureGet);
 const stateMock = vi.mocked(quickCaptureState);
 const deleteMock = vi.mocked(quickCaptureDelete);
+const convertMock = vi.mocked(quickCaptureConvertToTask);
+const markMock = vi.mocked(quickCaptureMarkHandled);
 
 function item(id: string, kind: CaptureItem["kind"] = "text"): CaptureItem {
   return {
@@ -314,6 +318,275 @@ describe("收集箱搜索/类型与定位", () => {
     expect(useCaptureStore.getState().items).toHaveLength(0);
     await useCaptureStore.getState().ensureItem("far");
     expect(getMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("转换/处理/删除后的定位一致性", () => {
+  it("全部筛选下转任务保留原记录并更新 converted 状态", async () => {
+    const a = item("a");
+    useCaptureStore.setState({ filter: "all", items: [a, item("b")], inboxCount: 2 });
+    convertMock.mockResolvedValue({ ...a, status: "converted", task_id: "task-1" });
+    const updated = await useCaptureStore.getState().convertToTask("a");
+
+    expect(updated.status).toBe("converted");
+    expect(useCaptureStore.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect(useCaptureStore.getState().items[0].status).toBe("converted");
+    expect(useCaptureStore.getState().inboxCount).toBe(1);
+  });
+
+  it("转任务失败不改动原记录与列表", async () => {
+    const a = item("a");
+    useCaptureStore.setState({ filter: "all", items: [a], inboxCount: 1 });
+    convertMock.mockRejectedValue(new Error("数据库忙"));
+
+    await expect(useCaptureStore.getState().convertToTask("a")).rejects.toThrow();
+    expect(useCaptureStore.getState().items).toEqual([a]);
+    expect(useCaptureStore.getState().inboxCount).toBe(1);
+  });
+
+  it("目标就是越页定位条目时，转任务同步 locateItem 状态而不是清空", async () => {
+    const far = item("far");
+    useCaptureStore.setState({ filter: "all", items: [], locateItem: far });
+    convertMock.mockResolvedValue({ ...far, status: "converted" });
+
+    await useCaptureStore.getState().convertToTask("far");
+    expect(useCaptureStore.getState().locateItem?.status).toBe("converted");
+  });
+
+  it("标记已处理：converted 记录不调用 IPC、不扣计数，定位条目保持 converted", async () => {
+    const converted = { ...item("c"), status: "converted" as const, task_id: "t" };
+    useCaptureStore.setState({
+      filter: "all",
+      items: [converted],
+      locateItem: converted,
+      inboxCount: 5,
+    });
+    markMock.mockResolvedValue(converted);
+
+    await useCaptureStore.getState().markHandled("c");
+    expect(markMock).not.toHaveBeenCalled();
+    expect(useCaptureStore.getState().items[0].status).toBe("converted");
+    expect(useCaptureStore.getState().locateItem?.status).toBe("converted");
+    expect(useCaptureStore.getState().inboxCount).toBe(5);
+  });
+
+  it("删除定位中的记录会清掉 locateItem，不留下幽灵条目", async () => {
+    const far = item("far");
+    useCaptureStore.setState({ items: [far], locateItem: far });
+    deleteMock.mockResolvedValue(undefined);
+
+    await useCaptureStore.getState().remove("far");
+    expect(useCaptureStore.getState().items).toEqual([]);
+    expect(useCaptureStore.getState().locateItem).toBeNull();
+  });
+
+  it("越页 locateItem：markHandled 从 inbox 扣一次计数", async () => {
+    const far = item("far");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [],
+      locateItem: far,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    markMock.mockResolvedValue({ ...far, status: "handled" });
+
+    await useCaptureStore.getState().markHandled("far");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+    expect(useCaptureStore.getState().totalCount).toBe(9);
+    expect(useCaptureStore.getState().locateItem).toMatchObject({
+      id: "far",
+      status: "handled",
+    });
+  });
+
+  it("越页 locateItem：convertToTask 从 inbox 扣一次计数", async () => {
+    const far = item("far");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [],
+      locateItem: far,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    convertMock.mockResolvedValue({ ...far, status: "converted", task_id: "t1" });
+
+    await useCaptureStore.getState().convertToTask("far");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+    expect(useCaptureStore.getState().totalCount).toBe(9);
+    expect(useCaptureStore.getState().locateItem?.status).toBe("converted");
+  });
+
+  it("越页 locateItem：remove 从 inbox 扣一次且只减 totalCount 一次", async () => {
+    const far = item("far");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [],
+      locateItem: far,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    deleteMock.mockResolvedValue(undefined);
+
+    await useCaptureStore.getState().remove("far");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+    expect(useCaptureStore.getState().totalCount).toBe(8);
+    expect(useCaptureStore.getState().locateItem).toBeNull();
+  });
+
+  it("items 与 locateItem 同 ID：三个操作都只扣一次", async () => {
+    // markHandled
+    let record = item("same");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [record],
+      locateItem: record,
+      inboxCount: 5,
+    });
+    markMock.mockResolvedValue({ ...record, status: "handled" });
+    await useCaptureStore.getState().markHandled("same");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+
+    // convertToTask
+    reset();
+    record = item("same");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [record],
+      locateItem: record,
+      inboxCount: 5,
+    });
+    convertMock.mockResolvedValue({ ...record, status: "converted" });
+    await useCaptureStore.getState().convertToTask("same");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+
+    // remove
+    reset();
+    record = item("same");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [record],
+      locateItem: record,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    deleteMock.mockResolvedValue(undefined);
+    await useCaptureStore.getState().remove("same");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+    expect(useCaptureStore.getState().totalCount).toBe(8);
+  });
+
+  it("handled/converted 记录不扣 inboxCount，删除非 inbox 只减 totalCount", async () => {
+    const handled = { ...item("h"), status: "handled" as const };
+    useCaptureStore.setState({
+      filter: "all",
+      items: [handled],
+      locateItem: handled,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    markMock.mockResolvedValue(handled);
+    await useCaptureStore.getState().markHandled("h");
+    expect(markMock).not.toHaveBeenCalled();
+    expect(useCaptureStore.getState().inboxCount).toBe(5);
+
+    reset();
+    const converted = { ...item("c"), status: "converted" as const };
+    useCaptureStore.setState({
+      filter: "all",
+      items: [converted],
+      locateItem: converted,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    convertMock.mockResolvedValue(converted);
+    await useCaptureStore.getState().convertToTask("c");
+    expect(useCaptureStore.getState().inboxCount).toBe(5);
+
+    reset();
+    const converted2 = { ...item("c2"), status: "converted" as const };
+    useCaptureStore.setState({
+      filter: "all",
+      items: [converted2],
+      locateItem: converted2,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    deleteMock.mockResolvedValue(undefined);
+    await useCaptureStore.getState().remove("c2");
+    expect(useCaptureStore.getState().inboxCount).toBe(5);
+    expect(useCaptureStore.getState().totalCount).toBe(8);
+  });
+
+  it("失败操作不扣计数；删除失败保留 locateItem", async () => {
+    const far = item("far");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [],
+      locateItem: far,
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    markMock.mockRejectedValueOnce(new Error("忙"));
+    await expect(useCaptureStore.getState().markHandled("far")).rejects.toThrow();
+    expect(useCaptureStore.getState().inboxCount).toBe(5);
+    expect(useCaptureStore.getState().locateItem?.status).toBe("inbox");
+
+    convertMock.mockRejectedValueOnce(new Error("忙"));
+    await expect(useCaptureStore.getState().convertToTask("far")).rejects.toThrow();
+    expect(useCaptureStore.getState().inboxCount).toBe(5);
+    expect(useCaptureStore.getState().locateItem?.status).toBe("inbox");
+
+    deleteMock.mockRejectedValueOnce(new Error("忙"));
+    await expect(useCaptureStore.getState().remove("far")).rejects.toThrow();
+    expect(useCaptureStore.getState().inboxCount).toBe(5);
+    expect(useCaptureStore.getState().totalCount).toBe(9);
+    expect(useCaptureStore.getState().locateItem?.id).toBe("far");
+  });
+
+  it("重复 mark/convert 不重复扣减；第二次删除失败不再减 totalCount", async () => {
+    const same = item("same");
+    useCaptureStore.setState({ filter: "all", items: [same], inboxCount: 5 });
+    markMock.mockResolvedValueOnce({ ...same, status: "handled" });
+    await useCaptureStore.getState().markHandled("same");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+    await useCaptureStore.getState().markHandled("same");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+    expect(markMock).toHaveBeenCalledTimes(1);
+
+    reset();
+    const same2 = item("same2");
+    useCaptureStore.setState({ filter: "all", items: [same2], inboxCount: 5 });
+    convertMock.mockResolvedValueOnce({ ...same2, status: "converted" });
+    await useCaptureStore.getState().convertToTask("same2");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+    convertMock.mockResolvedValueOnce({ ...same2, status: "converted" });
+    await useCaptureStore.getState().convertToTask("same2");
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
+
+    reset();
+    const same3 = item("same3");
+    useCaptureStore.setState({
+      filter: "all",
+      items: [same3],
+      inboxCount: 5,
+      totalCount: 9,
+      totalCountLoaded: true,
+    });
+    deleteMock.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("已不存在"));
+    await useCaptureStore.getState().remove("same3");
+    expect(useCaptureStore.getState().totalCount).toBe(8);
+    await expect(useCaptureStore.getState().remove("same3")).rejects.toThrow();
+    expect(useCaptureStore.getState().totalCount).toBe(8);
+    expect(useCaptureStore.getState().inboxCount).toBe(4);
   });
 });
 

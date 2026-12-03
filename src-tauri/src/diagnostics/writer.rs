@@ -214,10 +214,7 @@ impl Writer {
         // 降级期内按退避窗口节流：窗口未到则跳过 rotate 判断，
         // 消除「每写一条就重试一次 rename」的失败风暴。
         let exceeds_limit = self.bytes_in_file > 0
-            && self
-                .bytes_in_file
-                .saturating_add(line.len() as u64)
-                > self.cfg.max_file_bytes;
+            && self.bytes_in_file.saturating_add(line.len() as u64) > self.cfg.max_file_bytes;
         if exceeds_limit && self.rotate_retry_due() {
             self.rotate();
         }
@@ -332,7 +329,9 @@ impl Writer {
                 self.rotate_failures = self.rotate_failures.saturating_add(1);
                 let backoff = self.rotate_backoff();
                 self.rotate_retry_at = Some(Instant::now() + backoff);
-                self.counters.rotate_failures.fetch_add(1, Ordering::Relaxed);
+                self.counters
+                    .rotate_failures
+                    .fetch_add(1, Ordering::Relaxed);
                 self.fail_io(
                     format!(
                         "日志轮转失败（进入降级，{} 后重试）: {e}",

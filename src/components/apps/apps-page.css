@@ -1,31 +1,31 @@
 /*
- * 应用中心「页面态」栅格（2026-11-15 视觉对齐；2026-11-17 响应式修订）。
+ * 应用中心「页面态」栅格（2026-11-15 视觉对齐；2026-12-01 三列密度修订）。
  *
- * 列数由 auto-fill 按网格自身宽度自然算出：卡片最小宽 190px，宽屏单卡由
- * 本页 250px 上限封顶；不写死固定列数、不按窗口宽度断档。
+ * 列数由 auto-fit 按网格自身宽度自然算出：最小列宽 145px、单卡上限 250px。
+ * 主区内容宽约 460px 即可排三列（3×145 + 2×8 间距；已计入 6px 自定义
+ * 滚动条占位），不再固定两列把单卡拉到 250px 浪费卡内空间。列数不写死、
+ * 不按窗口宽度断档。
+ * 单卡上限 + `justify-self: center` 沿用全局自适应网格口径
+ * （docs/ui-responsive-layout.md §2、styles-responsive-gutter.test.ts）：
+ * 行未放满时余量在轨道内两侧均分，不会全部落到右侧。
  * 查询容器为最近祖先 `.workspace-split-frame`（WorkspaceSplit 提供），
  * 被查询元素是后代网格/卡片——容器与被查询者不是同一元素，不构成自引用。
  */
-
-/* 列数按内容区自身宽度计算：容器查询的容器是 workspace-split-frame（含左栏），
-   用它判断会把 500px 的主区当成 640px，挤出三列 150px 的窄卡。这里直接给页面
-   网格一个无条件的最小列宽，主区窄时自动回到两列，名字不被压成省略号。 */
 .apps-panel .apps-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
-  gap: var(--space-2);
+  --ui-card-min: 145px;
+  --ui-card-max: 250px;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ui-card-min), 100%), 1fr));
+  gap: var(--layout-gap, var(--space-2));
+}
+
+/* 卡片吃满轨道；超过单卡上限时在轨道内居中，左右余量相等。 */
+.apps-panel .apps-tile {
+  width: 100%;
+  max-width: var(--ui-card-max);
+  justify-self: center;
 }
 
 @container (min-width: 560px) {
-  .apps-panel .apps-grid {
-    /* 列数由上面的无条件规则按网格自身宽度计算；这里只保留卡片上限。
-       （容器查询的容器是含左栏的 split 帧，不能用来决定主区列数。） */
-    --apps-card-max: 250px;
-  }
-
-  .apps-panel .apps-tile {
-    max-width: var(--apps-card-max);
-  }
-
   .apps-panel .apps-tile {
     min-height: 92px;
   }
@@ -330,6 +330,9 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  /* 页面水平留白走全局唯一 Token（左右同值、随内容区收敛）；卡片网格
+     不再贴死分栏边缘。 */
+  padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
   /* 滚动终点留白：滚到底时最后一行磁贴不贴死工作区卡底边。 */
   padding-bottom: var(--space-2-5);
 }

@@ -11,8 +11,8 @@
 //!
 //! 安全原则：日志只记录类型/大小/计数，绝不记录内容；剪贴板正文只存在于本地库。
 
-pub mod agent_bridge;
 pub mod acl;
+pub mod agent_bridge;
 pub mod backup_crypto;
 pub mod consent;
 pub mod engine;
@@ -743,12 +743,7 @@ impl ClipboardRuntime {
     /// 停用也走异步采集回收：设置命令是同步 IPC，不能因为采集线程正在解码大图
     /// 而 join 阻塞 UI；粘贴取消本身只置取消位，不等待线程结束。真正需要等待
     /// 线程收尾的只有应用退出（`shutdown`），那里仍走同步 `stop()`。
-    pub fn apply_config(
-        self: &Arc<Self>,
-        capture_allowed: bool,
-        enabled: bool,
-        paused: bool,
-    ) {
+    pub fn apply_config(self: &Arc<Self>, capture_allowed: bool, enabled: bool, paused: bool) {
         if !enabled {
             self.stop_capture();
             self.paste.cancel_all();

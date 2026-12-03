@@ -25,42 +25,60 @@ use super::revision::{bump_revision_from, read_revision_snapshot};
 const MAX_CHAPTER_BYTES: usize = 256 * 1024;
 
 mod deletion;
-pub use deletion::{preview_deletion, delete_resource, DeleteInput, DeleteKind};
+pub use deletion::{delete_resource, preview_deletion, DeleteInput, DeleteKind};
 mod objects;
-pub use objects::{get_character, get_worldview, save_character, save_worldview, SaveCharacterInput, SaveWorldviewInput};
+pub use objects::{
+    get_character, get_worldview, save_character, save_worldview, SaveCharacterInput,
+    SaveWorldviewInput,
+};
 mod structure;
-pub use structure::{get_volume, list_volumes, save_volume, save_chapter, SaveVolumeInput, SaveChapterInput};
+pub use structure::{
+    get_volume, list_volumes, save_chapter, save_volume, SaveChapterInput, SaveVolumeInput,
+};
 mod overview;
 pub use overview::{overview_stats, save_goal, SaveGoalInput};
 
 mod plotlines;
-pub use plotlines::{get_plotline, save_plotline, reorder_plotlines, SavePlotlineInput, ReorderPlotlinesInput};
+pub use plotlines::{
+    get_plotline, reorder_plotlines, save_plotline, ReorderPlotlinesInput, SavePlotlineInput,
+};
 mod plotline_deletion;
-pub use plotline_deletion::{preview_plotline_deletion, delete_plotline};
+pub use plotline_deletion::{delete_plotline, preview_plotline_deletion};
 mod outline;
-pub use outline::{get_outline_node,save_outline_node,move_outline_node,reorder_outline,set_outline_plotlines,SaveOutlineInput,MoveOutlineInput,ReorderOutlineInput,SetOutlinePlotlinesInput};
+pub use outline::{
+    get_outline_node, move_outline_node, reorder_outline, save_outline_node, set_outline_plotlines,
+    MoveOutlineInput, ReorderOutlineInput, SaveOutlineInput, SetOutlinePlotlinesInput,
+};
 mod outline_deletion;
-pub use outline_deletion::{preview_outline_deletion,delete_outline_node,DeleteOutlineInput};
+pub use outline_deletion::{delete_outline_node, preview_outline_deletion, DeleteOutlineInput};
 mod brief;
 pub use brief::{get_brief, save_brief, SaveBriefInput};
-mod operations;
 mod manuscripts;
-pub use manuscripts::{list_manuscripts,get_manuscript,diff_manuscript,create_manuscript,CreateManuscriptInput};
+mod operations;
+pub use manuscripts::{
+    create_manuscript, diff_manuscript, get_manuscript, list_manuscripts, CreateManuscriptInput,
+};
 mod manuscript_actions;
-pub use manuscript_actions::{preview_manuscript_action,restore_manuscript,delete_manuscript,ManuscriptAction,RestoreManuscriptInput};
+pub use manuscript_actions::{
+    delete_manuscript, preview_manuscript_action, restore_manuscript, ManuscriptAction,
+    RestoreManuscriptInput,
+};
 mod threads;
-pub use threads::{get_thread, save_thread, set_thread_links, SaveThreadInput, SetThreadLinksInput};
+pub use threads::{
+    get_thread, save_thread, set_thread_links, SaveThreadInput, SetThreadLinksInput,
+};
 mod thread_deletion;
-pub use thread_deletion::{preview_thread_deletion, delete_thread};
 pub use operations::OPERATIONS;
+pub use thread_deletion::{delete_thread, preview_thread_deletion};
 
 mod chapter_reads;
 use chapter_reads::chapter_dto;
-pub use chapter_reads::{AgentChapterSummary, AgentChapterContent, list_chapters, get_chapter, read_chapter_content};
+pub use chapter_reads::{
+    get_chapter, list_chapters, read_chapter_content, AgentChapterContent, AgentChapterSummary,
+};
 
 mod queries;
-pub use queries::{list_characters, list_worldview, list_refs};
-
+pub use queries::{list_characters, list_refs, list_worldview};
 
 /// 正文更新（REST / 独立调用）：入口已持有守卫，本函数负责唯一业务事务。
 pub fn update_chapter_content_with_guard(
@@ -156,12 +174,7 @@ fn recover_update(
         resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
     let summary = read_chapter_summary_in_project(conn, &project, chapter_id)
         .map_err(hide_missing_resource)?;
-    let snapshot = read_revision_snapshot(
-        conn,
-        "novel.chapter",
-        chapter_id,
-        &summary.updated_at,
-    )?;
+    let snapshot = read_revision_snapshot(conn, "novel.chapter", chapter_id, &summary.updated_at)?;
     Ok((
         AgentChapterSummary {
             chapter: summary,
@@ -246,31 +259,42 @@ pub fn chapter_revision(
 #[cfg(test)]
 mod tests;
 
-mod snapshots;
-mod reviews;
 mod continuity;
-pub use continuity::{RunContinuityInput, ImportContinuityInput, UpdateContinuityInput, run_continuity, import_continuity, update_continuity_finding, get_continuity_finding};
+mod reviews;
+mod snapshots;
+pub use continuity::{
+    get_continuity_finding, import_continuity, run_continuity, update_continuity_finding,
+    ImportContinuityInput, RunContinuityInput, UpdateContinuityInput,
+};
 mod continuity_deletion;
-pub use continuity_deletion::{preview_continuity_finding_deletion, delete_continuity_finding};
-pub use reviews::{ReviewKind, SaveReviewInput, get_review, save_review};
+pub use continuity_deletion::{delete_continuity_finding, preview_continuity_finding_deletion};
+pub use reviews::{get_review, save_review, ReviewKind, SaveReviewInput};
 mod review_deletion;
-pub use review_deletion::{preview_review_deletion, delete_review};
+pub use review_deletion::{delete_review, preview_review_deletion};
 pub use snapshots::{read_project_snapshot, SnapshotKind};
 mod relations;
 pub use relations::{get_relation, list_relations, save_relation, SaveRelationInput};
 mod relation_deletion;
-pub use relation_deletion::{preview_relation_deletion, delete_relation};
+pub use relation_deletion::{delete_relation, preview_relation_deletion};
 mod arc_resources;
-pub use arc_resources::{ArcResourceKind, SaveArcResourceInput, get_arc_resource, save_arc_resource};
+pub use arc_resources::{
+    get_arc_resource, save_arc_resource, ArcResourceKind, SaveArcResourceInput,
+};
 mod arc_deletion;
-pub use arc_deletion::{preview_arc_resource_deletion, delete_arc_resource};
+pub use arc_deletion::{delete_arc_resource, preview_arc_resource_deletion};
 
-mod timeline;
 mod scenes;
+mod timeline;
 pub use scenes::*;
-pub use timeline::{TimelineResourceKind,SaveTimelineInput,SaveTimelineEventInput,SetTimelineLinksInput,get_timeline_resource,save_timeline_event,save_timeline_relation,save_event_presentation,set_timeline_event_links};
+pub use timeline::{
+    get_timeline_resource, save_event_presentation, save_timeline_event, save_timeline_relation,
+    set_timeline_event_links, SaveTimelineEventInput, SaveTimelineInput, SetTimelineLinksInput,
+    TimelineResourceKind,
+};
 mod timeline_deletion;
-pub use timeline_deletion::{DeleteTimelineInput,preview_timeline_deletion,delete_timeline_resource};
+pub use timeline_deletion::{
+    delete_timeline_resource, preview_timeline_deletion, DeleteTimelineInput,
+};
 
 mod entity_refs;
 pub use entity_refs::*;

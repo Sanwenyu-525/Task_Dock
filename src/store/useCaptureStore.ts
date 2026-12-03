@@ -69,8 +69,9 @@ interface CaptureStore {
   refreshAfterCreated: (inboxVisible: boolean) => Promise<void>;
   /** 全局搜索定位：复位到全部状态/全部类型/无搜索后只加载一次 */
   resetFiltersAndLoad: () => Promise<void>;
-  /** 定位越页：按 ID 取单条并插入列表；已存在则只返回已有项 */
-  ensureItem: (id: string) => Promise<CaptureItem | null>;
+  /** 定位越页：按 ID 取单条并写入 `locateItem`；已存在则只返回已有项。
+   *  `isCurrent` 可选：调用方传定位 token 判定，迟到结果返回 null 且不写 store。 */
+  ensureItem: (id: string, isCurrent?: () => boolean) => Promise<CaptureItem | null>;
   markHandled: (id: string) => Promise<CaptureItem>;
   convertToTask: (id: string) => Promise<CaptureItem>;
   remove: (id: string) => Promise<void>;
@@ -83,6 +84,18 @@ let liteSeq = 0;
 
 function isInbox(item: CaptureItem): boolean {
   return item.status === "inbox";
+}
+
+/**
+ * 操作前的真实记录查找：列表优先，越页定位条目兜底。
+ * 同一 ID 同时出现在两处时只返回一份，调用方据此只扣一次计数。
+ */
+function findCaptureRecord(
+  items: CaptureItem[],
+  locateItem: CaptureItem | null,
+  id: string,
+): CaptureItem | null {
+  return items.find((item) => item.id === id) ?? (locateItem?.id === id ? locateItem : null);
 }
 
 export const useCaptureStore = create<CaptureStore>((set, get) => ({
@@ -273,31 +286,42 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
     await get().load();
   },
 
-  ensureItem: async (id) => {
-    const existing =
-      get().items.find((item) => item.id === id) ??
-      (get().locateItem?.id === id ? get().locateItem : null);
+  ensureItem: async (id, isCurrent) => {
+    const existing = findCaptureRecord(get().items, get().locateItem, id);
     if (existing) return existing;
     const item = await quickCaptureGet(id);
+    // 定位 token 已变化（更新的一次定位已消费）：迟到结果不落库，避免覆盖新定位。
+    if (isCurrent && !isCurrent()) return null;
     set({ locateItem: item });
     return item;
   },
 
   markHandled: async (id) => {
+    const before = findCaptureRecord(get().items, get().locateItem, id);
+    // 只有 inbox 能进入 handled；converted/handled 的重复标记后端不会改状态，
+    // 前端也不应发无效 IPC 或弹成功。
+    if (before && !isInbox(before)) return before;
     // 删除/处理会改变列表长度与 offset；在途续页已不再对应这个列表，作废它。
     if (get().loading || get().loadingMore) {
       loadSeq += 1;
       set({ loading: false, loadingMore: false });
     }
     const updated = await quickCaptureMarkHandled(id);
-    const wasInbox = get().items.some((item) => item.id === id && isInbox(item));
+    const wasInbox = before ? isInbox(before) : false;
     set((state) => {
       const items =
         state.filter === "inbox"
           ? state.items.filter((item) => item.id !== id)
           : state.items.map((item) => (item.id === id ? updated : item));
+      // 定位条目不能变成幽灵：仍在新列表里就同步最新状态，否则一并清掉。
+      const locateItem =
+        state.locateItem?.id !== id
+          ? state.locateItem
+          : (items.find((item) => item.id === id) ??
+            (state.filter === "all" ? updated : null));
       return {
         items,
+        locateItem,
         inboxCount: wasInbox ? Math.max(0, state.inboxCount - 1) : state.inboxCount,
       };
     });
@@ -305,19 +329,26 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   },
 
   convertToTask: async (id) => {
+    const before = findCaptureRecord(get().items, get().locateItem, id);
     if (get().loading || get().loadingMore) {
       loadSeq += 1;
       set({ loading: false, loadingMore: false });
     }
     const updated = await quickCaptureConvertToTask(id);
-    const wasInbox = get().items.some((item) => item.id === id && isInbox(item));
+    const wasInbox = before ? isInbox(before) : false;
     set((state) => {
       const items =
         state.filter === "inbox"
           ? state.items.filter((item) => item.id !== id)
           : state.items.map((item) => (item.id === id ? updated : item));
+      const locateItem =
+        state.locateItem?.id !== id
+          ? state.locateItem
+          : (items.find((item) => item.id === id) ??
+            (state.filter === "all" ? updated : null));
       return {
         items,
+        locateItem,
         inboxCount: wasInbox ? Math.max(0, state.inboxCount - 1) : state.inboxCount,
       };
     });
@@ -325,14 +356,16 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   },
 
   remove: async (id) => {
+    const before = findCaptureRecord(get().items, get().locateItem, id);
     if (get().loading || get().loadingMore) {
       loadSeq += 1;
       set({ loading: false, loadingMore: false });
     }
-    const wasInbox = get().items.some((item) => item.id === id && isInbox(item));
+    const wasInbox = before ? isInbox(before) : false;
     await quickCaptureDelete(id);
     set((state) => ({
       items: state.items.filter((item) => item.id !== id),
+      locateItem: state.locateItem?.id === id ? null : state.locateItem,
       inboxCount: wasInbox ? Math.max(0, state.inboxCount - 1) : state.inboxCount,
       totalCount: state.totalCountLoaded
         ? Math.max(0, state.totalCount - 1)

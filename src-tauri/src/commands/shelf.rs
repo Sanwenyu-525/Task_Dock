@@ -13,8 +13,8 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::clipboard::platform::ClipboardPayload;
 use crate::db::Settings;
-use crate::diagnostics::{self, DiagLevel, DiagStatus, Diagnostics};
 use crate::diagnostics::trace;
+use crate::diagnostics::{self, DiagLevel, DiagStatus, Diagnostics};
 use crate::error::{AppError, AppResult};
 use crate::shelf::{self, ShelfState};
 
@@ -131,18 +131,29 @@ fn record_op_report(
         diag,
         trace,
         diagnostics::event(
-            if failed > 0 { DiagLevel::Error } else { DiagLevel::Info },
+            if failed > 0 {
+                DiagLevel::Error
+            } else {
+                DiagLevel::Info
+            },
             "file",
             action,
             if failed > 0 { "failed" } else { "success" },
         )
-        .status(if failed > 0 { DiagStatus::Failed } else { DiagStatus::Success })
+        .status(if failed > 0 {
+            DiagStatus::Failed
+        } else {
+            DiagStatus::Success
+        })
         .stage("persist")
         .duration_ms(elapsed)
         .metadata("success", serde_json::json!(report.success))
         .metadata("skipped", serde_json::json!(report.skipped))
         .metadata("failed", serde_json::json!(failed))
-        .metadata("partial", serde_json::json!(failed > 0 && report.success > 0)),
+        .metadata(
+            "partial",
+            serde_json::json!(failed > 0 && report.success > 0),
+        ),
     );
 }
 
@@ -205,6 +216,78 @@ pub fn shelf_group_delete(state: State<'_, Arc<ShelfState>>, id: String) -> AppR
     shelf::group_delete(&rt(&state).db, &id)
 }
 
+#[tauri::command]
+pub fn shelf_group_update_appearance(
+    state: State<'_, Arc<ShelfState>>,
+    id: String,
+    icon_key: String,
+    color_token: String,
+) -> AppResult<()> {
+    shelf::group_update_appearance(&rt(&state).db, &id, &icon_key, &color_token)
+}
+
+#[tauri::command]
+pub fn shelf_group_reorder(state: State<'_, Arc<ShelfState>>, ids: Vec<String>) -> AppResult<()> {
+    shelf::group_reorder(&rt(&state).db, &ids)
+}
+
+#[tauri::command]
+pub fn shelf_group_assign_many(
+    state: State<'_, Arc<ShelfState>>,
+    ids: Vec<String>,
+    group_id: Option<String>,
+) -> AppResult<shelf::GroupAssignReport> {
+    shelf::group_assign_many(&rt(&state).db, &ids, group_id.as_deref())
+}
+
+/// 未分组区域真实统计：不从全局第一页推算，供未分组看板独立分页使用。
+#[tauri::command]
+pub fn shelf_ungrouped_stats(
+    state: State<'_, Arc<ShelfState>>,
+) -> AppResult<shelf::ShelfGroupCounts> {
+    shelf::ungrouped_stats(&rt(&state).db)
+}
+
+/// 分区级投递预览：逐项判定可投递性与批次上限，不执行任何文件操作。
+#[tauri::command]
+pub async fn shelf_group_delivery_preview(
+    state: State<'_, Arc<ShelfState>>,
+    group_id: String,
+    target_id: String,
+) -> AppResult<shelf::GroupDeliveryPreview> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        shelf::group_delivery::preview(&st.db, &st.root, &group_id, &target_id)
+    })
+    .await
+    .map_err(|e| AppError::Agent(format!("分区投递预览失败: {e}")))?
+}
+
+/// 分区级投递执行：目标按 id 重新解析，模式与冲突策略来自目标配置；不接受前端路径/策略。
+#[tauri::command]
+pub async fn shelf_group_deliver(
+    state: State<'_, Arc<ShelfState>>,
+    diag: State<'_, Arc<Diagnostics>>,
+    group_id: String,
+    target_id: String,
+    ids: Option<Vec<String>>,
+) -> AppResult<shelf::fsops::ShelfOpReport> {
+    let diag = diag.inner().clone();
+    let started = std::time::Instant::now();
+    let st = state.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let _permit = st.acquire_copy_permit();
+        shelf::group_delivery::deliver(&st.db, &st.root, &group_id, &target_id, ids)
+    })
+    .await
+    .map_err(|e| AppError::Agent(format!("分区投递任务失败: {e}")))?;
+    if let Ok(report) = &result {
+        let elapsed = started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+        record_op_report(&diag, &None, "shelf_group_deliver", report, elapsed);
+    }
+    result
+}
+
 // ── 添加 ────────────────────────────────────────────────────
 
 /// 批量添加文件/文件夹（拖入、文件选择器共用）。
@@ -244,7 +327,10 @@ pub async fn shelf_add_paths(
     };
 
     if paths.is_empty() {
-        return Err(reject_validation("SHELF_ADD_NO_INPUT", "未提供任何路径".into()));
+        return Err(reject_validation(
+            "SHELF_ADD_NO_INPUT",
+            "未提供任何路径".into(),
+        ));
     }
     if paths.len() > 500 {
         return Err(reject_validation(
@@ -316,12 +402,20 @@ pub async fn shelf_add_paths(
         &diag,
         &trace,
         diagnostics::event(
-            if failed == 0 { DiagLevel::Info } else { DiagLevel::Error },
+            if failed == 0 {
+                DiagLevel::Info
+            } else {
+                DiagLevel::Error
+            },
             "file",
             "shelf_add_paths",
             if failed == 0 { "success" } else { "failed" },
         )
-        .status(if failed == 0 { DiagStatus::Success } else { DiagStatus::Failed })
+        .status(if failed == 0 {
+            DiagStatus::Success
+        } else {
+            DiagStatus::Failed
+        })
         .stage("persist")
         .duration_ms(elapsed)
         .metadata("count", serde_json::json!(added + failed))
@@ -950,8 +1044,7 @@ pub async fn shelf_drag_out(
     }
     let modes: Vec<&str> = resolved.iter().map(|(_, mode, _)| mode.as_str()).collect();
     let allow_move = shelf::drag_out::allow_move_for(&modes);
-    let paths: Vec<std::path::PathBuf> =
-        resolved.iter().map(|(_, _, path)| path.clone()).collect();
+    let paths: Vec<std::path::PathBuf> = resolved.iter().map(|(_, _, path)| path.clone()).collect();
     let id_by_path: std::collections::HashMap<std::path::PathBuf, String> = resolved
         .into_iter()
         .map(|(id, _, path)| (path, id))
@@ -961,11 +1054,7 @@ pub async fn shelf_drag_out(
     let missing_ids = outcome
         .missing_paths
         .iter()
-        .filter_map(|path| {
-            id_by_path
-                .get(std::path::Path::new(path))
-                .cloned()
-        })
+        .filter_map(|path| id_by_path.get(std::path::Path::new(path)).cloned())
         .collect();
     Ok(ShelfDragOutResult {
         effect: outcome.effect,
@@ -1077,7 +1166,10 @@ pub fn shelf_recent_tags(
     state: State<'_, Arc<ShelfState>>,
     limit: Option<usize>,
 ) -> AppResult<Vec<shelf::tags::RecentTag>> {
-    shelf::tags::recent_tags(&rt(&state).db, limit.unwrap_or(shelf::tags::MAX_RECENT_TAGS))
+    shelf::tags::recent_tags(
+        &rt(&state).db,
+        limit.unwrap_or(shelf::tags::MAX_RECENT_TAGS),
+    )
 }
 
 /// 重复内容检测：只提示，不自动合并/删除；结果写回哈希供下次复用。
@@ -1761,9 +1853,9 @@ mod trace_wiring_tests {
     fn invalid_trace_is_dropped_and_regenerated() {
         let cases = [
             "0123456789ABCDEF", // 大写非法
-            "not-a-trace!!",   // 非 hex
-            "0123456789abcde", // 长度不足
-            "",                // 空串
+            "not-a-trace!!",    // 非 hex
+            "0123456789abcde",  // 长度不足
+            "",                 // 空串
         ];
         for bad in cases {
             let resolved = resolve_external_trace(&Some(bad.to_string()))

@@ -125,6 +125,26 @@ export interface KnowledgeSearchPage {
   hasMore: boolean;
 }
 
+/**
+ * 文档索引分块（只读诊断）。
+ *
+ * `startOffset` 是原文字符偏移，不是 Token 数量；`content` 是 1200 字符窗口，
+ * 相邻块有 200 字符重叠。
+ */
+export interface KnowledgeDocumentChunk {
+  ordinal: number;
+  startOffset: number;
+  content: string;
+}
+
+export interface KnowledgeDocumentChunkPage {
+  chunks: KnowledgeDocumentChunk[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+}
+
 export interface SkillRiskNote {
   kind: string;
   detail: string;

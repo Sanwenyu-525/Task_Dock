@@ -71,7 +71,10 @@ fn project_links_filter_groups_and_cascade() {
     // 删除项目：级联清掉关联行，剪贴板内容与分组都不受影响。
     crate::project_hub::service::delete_project(&db, "p-a").unwrap();
     assert!(project_links(&db, "item", &linked.id).unwrap().is_empty());
-    assert!(get_item(&db, &linked.id).is_ok(), "删除项目不得删除剪贴板内容");
+    assert!(
+        get_item(&db, &linked.id).is_ok(),
+        "删除项目不得删除剪贴板内容"
+    );
     assert!(get_group(&db, &group.id).is_ok(), "删除项目不得删除分组");
 }
 #[test]
@@ -248,7 +251,10 @@ fn encrypt_history_on_encrypts_image_assets_and_reads_them_back() {
         "密文不得被当作合法 PNG"
     );
     let raw_thumb = std::fs::read(root.join("thumbs").join(format!("{id}.png"))).unwrap();
-    assert!(secure::is_encrypted_blob(&raw_thumb), "缩略图必须为密文容器");
+    assert!(
+        secure::is_encrypted_blob(&raw_thumb),
+        "缩略图必须为密文容器"
+    );
 
     // 读取路径透明解密：字节可解码，data URL 可用。
     let png = image_png(&db, &root, &id).expect("原图必须可读");
@@ -308,7 +314,9 @@ fn preview_cache_is_encrypted_and_reused() {
     let out = record_capture(&db, &root, &solid_image([90, 120, 150, 255], 40, 30), &s).unwrap();
     let id = out.item.id.clone();
 
-    let first = preview_data_url(&db, &root, &id, true).unwrap().expect("应有预览");
+    let first = preview_data_url(&db, &root, &id, true)
+        .unwrap()
+        .expect("应有预览");
     let cache = root
         .join("thumbs")
         .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
@@ -320,7 +328,9 @@ fn preview_cache_is_encrypted_and_reused() {
         b"\x89PNG",
         "加密缓存不能被识别成普通 PNG"
     );
-    let second = preview_data_url(&db, &root, &id, true).unwrap().expect("缓存应可读");
+    let second = preview_data_url(&db, &root, &id, true)
+        .unwrap()
+        .expect("缓存应可读");
     assert_eq!(first, second, "密文缓存解密后必须与首次结果一致");
 }
 /// 加密开启但密钥不可用：只返回内存预览，绝不写明文缓存。
@@ -341,10 +351,7 @@ fn preview_cache_never_falls_back_to_plaintext_when_encryption_required() {
     let cache = root
         .join("thumbs")
         .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
-    assert!(
-        !cache.exists(),
-        "密钥不可用时不得把明文派生缓存写入磁盘"
-    );
+    assert!(!cache.exists(), "密钥不可用时不得把明文派生缓存写入磁盘");
 }
 /// 加密开启后，历史遗留的明文预览缓存必须被视为过期并删除。
 #[cfg(windows)]
@@ -358,7 +365,9 @@ fn stale_plaintext_preview_cache_is_dropped_once_encryption_is_required() {
     let s = settings();
     let out = record_capture(&db, &root, &solid_image([40, 60, 80, 255], 36, 24), &s).unwrap();
     let id = out.item.id.clone();
-    preview_data_url(&db, &root, &id, false).unwrap().expect("明文缓存应生成");
+    preview_data_url(&db, &root, &id, false)
+        .unwrap()
+        .expect("明文缓存应生成");
     let cache = root
         .join("thumbs")
         .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
@@ -380,7 +389,9 @@ fn deleting_an_item_removes_its_preview_cache_immediately() {
     let s = settings();
     let out = record_capture(&db, &root, &solid_image([1, 2, 3, 255], 20, 20), &s).unwrap();
     let id = out.item.id.clone();
-    preview_data_url(&db, &root, &id, false).unwrap().expect("预览");
+    preview_data_url(&db, &root, &id, false)
+        .unwrap()
+        .expect("预览");
     let cache = root
         .join("thumbs")
         .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));

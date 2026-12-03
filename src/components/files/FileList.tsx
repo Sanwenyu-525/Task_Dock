@@ -49,6 +49,7 @@ import { peekThumbnail, requestThumbnail } from "./preview/thumbnails";
 import { useFilesWorkspaceStore, type GridSize, type SortField } from "../../store/useFilesWorkspaceStore";
 
 const LIST_ROW_H = 26;
+export { LIST_ROW_H };
 /** 吸顶表头高度（与 .fw-list-head CSS 高度一致；虚拟化 headOffset 按此计入）。 */
 const LIST_HEAD_H = 26;
 /** 表头可拖拽的列边界（分隔线随光标移动，两侧列互补增减，其余列不动）。 */
@@ -398,6 +399,8 @@ interface EntryRowProps {
   cut: boolean;
   index: number;
   thumbnails: boolean;
+  /** 缩略图显式失效代次（仅网格卡片使用）。 */
+  thumbnailEpoch?: number;
   /** 悬停删除按钮文案（locale key 已在 FileList 层翻译）；缺省不渲染按钮。 */
   deleteLabel?: string;
   /** 行尾部空白带的「等同空白」语义回调（仅列表行提供；见 TRAIL_PAD）。 */
@@ -524,6 +527,7 @@ const GridCell = memo(function GridCell({
   cut,
   index,
   thumbnails,
+  thumbnailEpoch = 0,
   grid,
   deleteLabel,
   onPointerDown,
@@ -539,13 +543,23 @@ const GridCell = memo(function GridCell({
   /* 文档/音频使用更小的图标容器；文件夹用固定的较大视觉区域（§15.4）；
      只有图片/视频把真实缩略图当卡片主体。 */
   const artSize = folder ? grid.folderThumb : media ? grid.thumb : grid.docThumb;
+  // 缩略图版本 = 文件修改时间 + 大小：列表刷新得到新版本即换缓存键，旧图不再命中。
+  const thumbVersion = useMemo(
+    () => ({ modifiedMs: entry.modifiedMs, size: entry.size }),
+    [entry.modifiedMs, entry.size],
+  );
   const [thumb, setThumb] = useState<string | null>(
-    thumbnails && media ? (peekThumbnail(path, grid.thumbRequest) ?? null) : null,
+    thumbnails && media ? (peekThumbnail(path, grid.thumbRequest, thumbVersion) ?? null) : null,
   );
   useEffect(() => {
-    if (!thumbnails || !media) return;
-    return requestThumbnail(path, grid.thumbRequest, setThumb);
-  }, [thumbnails, path, media, grid.thumbRequest]);
+    if (!thumbnails || !media) {
+      setThumb(null);
+      return;
+    }
+    // 版本变化立即清掉旧图：绝不让上一版内容继续冒充最新缩略图。
+    setThumb(peekThumbnail(path, grid.thumbRequest, thumbVersion) ?? null);
+    return requestThumbnail(path, grid.thumbRequest, setThumb, thumbVersion);
+  }, [thumbnails, path, media, grid.thumbRequest, thumbVersion, thumbnailEpoch]);
   return (
     <div
       className={`fw-cell${selected ? " is-selected" : ""}${active ? " is-active" : ""}${isDropTarget ? " is-drop-folder" : ""}${cut ? " is-cut" : ""}`}
@@ -624,6 +638,11 @@ export interface FileListProps {
    */
   cutPaths?: ReadonlySet<string>;
   thumbnails: boolean;
+  /**
+   * 缩略图显式失效代次：手动刷新成功后由调用方递增，强制已挂载卡片重新解码
+   * （覆盖 mtime+size 未变但内容被替换的极端情况）。缺省 0 = 不额外失效。
+   */
+  thumbnailEpoch?: number;
   onEntryPointerDown: (e: React.PointerEvent, entry: FsEntry, index: number) => void;
   onEntryActivate: (entry: FsEntry) => void;
   onEntryContextMenu: (e: React.MouseEvent, entry: FsEntry) => void;
@@ -672,6 +691,7 @@ export default function FileList({
   dropTargetPath,
   cutPaths,
   thumbnails,
+  thumbnailEpoch = 0,
   onEntryPointerDown,
   onEntryActivate,
   onEntryContextMenu,
@@ -1408,6 +1428,7 @@ export default function FileList({
               isDropTarget={dropTargetPath === path && entry.kind === "dir"}
               dropLabel={dropTargetPath === path ? dropLabel : undefined}
               thumbnails={thumbnails}
+              thumbnailEpoch={thumbnailEpoch}
               grid={grid}
               deleteLabel={deleteLabel}
               onPointerDown={onEntryPointerDown}

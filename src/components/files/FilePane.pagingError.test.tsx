@@ -35,6 +35,7 @@ const bridgeMocks = vi.hoisted(() => ({
 const dirCacheStub = vi.hoisted(() => ({
   state: null as unknown,
   loadDir: vi.fn(),
+  ensureDir: vi.fn(),
   loadMore: vi.fn(),
   reloadIfChanged: vi.fn(),
 }));
@@ -47,9 +48,12 @@ vi.mock("../../lib/filesWorkspace/dirCache", () => ({
   getDirState: () => dirCacheStub.state,
   subscribeDir: () => () => undefined,
   loadDir: dirCacheStub.loadDir,
+  ensureDir: dirCacheStub.ensureDir,
   loadMore: dirCacheStub.loadMore,
   reloadIfChanged: dirCacheStub.reloadIfChanged,
   PAGING_STALLED: "PAGING_STALLED",
+  DIR_LOAD_LIMIT: "DIR_LOAD_LIMIT_REACHED",
+  DIR_LOAD_MAX_ENTRIES: 100_000,
 }));
 
 import FilePane from "./FilePane";
@@ -68,6 +72,7 @@ function stalledState(over: Partial<DirState>): DirState {
     listing: null,
     truncated: false,
     hasMore: false,
+    limitReached: false,
     diskScanned: null,
     loading: false,
     error: "PAGING_STALLED",

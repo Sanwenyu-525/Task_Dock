@@ -326,7 +326,11 @@ fn transition(
     };
     let detail = format!("交接状态 → {next}");
     db.with_transaction(|conn| {
-        if let Some(row_id) = principal.agent_row_id.as_deref().filter(|_| principal.is_agent()) {
+        if let Some(row_id) = principal
+            .agent_row_id
+            .as_deref()
+            .filter(|_| principal.is_agent())
+        {
             let root = perms::resolve_project_root(conn, &current.project_id)?
                 .unwrap_or_else(|| current.project_id.clone());
             perms::require_agent_in_conn(conn, row_id, Capability::HandoffsWrite, &root)?;
@@ -356,7 +360,14 @@ fn transition(
                rejection_reason = CASE WHEN ?1 = 'rejected' THEN ?4 ELSE rejection_reason END,
                completed_at = CASE WHEN ?1 = 'completed' THEN ?3 ELSE completed_at END
              WHERE id = ?5 AND revision = ?6",
-            rusqlite::params![next, next_revision, now, reason.unwrap_or(""), id, base_revision],
+            rusqlite::params![
+                next,
+                next_revision,
+                now,
+                reason.unwrap_or(""),
+                id,
+                base_revision
+            ],
         )?;
         if affected != 1 {
             return Err(AppError::Conflict(
@@ -586,11 +597,7 @@ fn ensure_report_participant(principal: &Principal, handoff: &store::Handoff) ->
 /// - **项目范围**：按交接真实归属的项目根判定——全局授权可覆盖任何项目，
 ///   项目授权只能覆盖同一项目；无项目（全局）交接只接受全局授权；
 ///   历史行仍以计划 ID 归属时先解析到项目根。
-fn ensure_report_access(
-    db: &Db,
-    principal: &Principal,
-    handoff: &store::Handoff,
-) -> AppResult<()> {
+fn ensure_report_access(db: &Db, principal: &Principal, handoff: &store::Handoff) -> AppResult<()> {
     let project_root = handoff_project_root(db, &handoff.project_id)?;
     match principal.identity {
         Identity::RegisteredAgent => {
@@ -649,7 +656,10 @@ pub fn create_report_guarded(
         return Err(validation("evidence 最多 50 条"));
     }
     let result = input.result.unwrap_or_else(|| "completed".into());
-    if !matches!(result.as_str(), "completed" | "partial" | "blocked" | "failed") {
+    if !matches!(
+        result.as_str(),
+        "completed" | "partial" | "blocked" | "failed"
+    ) {
         return Err(validation(format!("非法 result: {result}")));
     }
     // 1) 报告必须关联真实存在的交接。

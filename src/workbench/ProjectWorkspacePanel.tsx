@@ -76,6 +76,7 @@ import type { DwsTaskRef } from "./creative/development/types";
 import { TASK_LINK_SUBJECT } from "./projectPanelText";
 import { ProjectProgressCard } from "../workspace/ProjectWorkspaceExtras";
 import {
+  WORKBENCH_NAV_LABELS_COMPACT_BELOW_WIDTH,
   WORKSPACE_NAV_WIDTH_EXPANDED,
   WORKSPACE_NAV_WIDTH_RAIL,
   setWorkbenchWorkspaceNavCollapsed,
@@ -896,16 +897,25 @@ export default function ProjectWorkspacePanel({
     removeItem: ctx.removeItem,
   };
 
+  // 展开态跟随全局导航的宽度偏好，但收在「名称仍放得下」的下限 180px
+  // 与专属导航上限 216px 之间；图标轨固定 72px。低于 180 时全局导航已经
+  // 收成图标轨，专属导航若跟着收窄会隐藏名称却没有 collapsed 的 tooltip。
+  const workspaceNavWidth = navCollapsed
+    ? WORKSPACE_NAV_WIDTH_RAIL
+    : Math.min(
+        Math.max(workbenchLayout.navWidth, WORKBENCH_NAV_LABELS_COMPACT_BELOW_WIDTH),
+        WORKSPACE_NAV_WIDTH_EXPANDED,
+      );
+
   return (
     <section
-      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}`}
+      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}${profile.kind === "novel" ? " wb-project-novel" : ""}${profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-novel-manuscript" : ""}${immersiveMode && profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-focus-novel" : ""}`}
       aria-label="项目工作空间"
       aria-busy={ctx.status === "loading"}
-      // 宽度只有两档固定值：Grid 只消费这个变量，不再用百分比列宽（见 06 §12）。
       style={
         immersiveMode
           ? ({
-              "--ws-nav-width": `${navCollapsed ? WORKSPACE_NAV_WIDTH_RAIL : WORKSPACE_NAV_WIDTH_EXPANDED}px`,
+              "--ws-nav-width": `${workspaceNavWidth}px`,
             } as CSSProperties)
           : undefined
       }
@@ -954,6 +964,14 @@ export default function ProjectWorkspacePanel({
         loadError={ctx.error}
         onReload={() => void context.reload()}
         onNavigateWorkbench={onNavigateWorkbench}
+        onOpenSettings={() => void switchModule("settings")}
+        onOpenRootFolder={
+          project.rootPath
+            ? () => {
+                if (project.rootPath) void openFolder(project.rootPath);
+              }
+            : undefined
+        }
       />
 
       {/* 导航语义：一级是分组（或平铺模块）入口，二级是组内模块入口，选中态用
@@ -1053,7 +1071,9 @@ export default function ProjectWorkspacePanel({
         (profile.kind === "novel" ? (
           renderNovelOverview()
         ) : profile.kind === "development" ? (
-          <OverviewPanel {...devPageProps} />
+          // 项目身份作为组件身份：切项目立即销毁旧概览的风险/构建/交接/计划本地状态，
+          // 首帧不会展示上一项目数据；请求代次保护仍在 OverviewPanel 内保留。
+          <OverviewPanel key={`dev-overview:${devPageProps.projectId}`} {...devPageProps} />
         ) : (
           <>
             <section className="ws-overview" aria-label="项目概览与快捷入口">
@@ -1186,7 +1206,9 @@ export default function ProjectWorkspacePanel({
 
       {activeModule === "items" &&
         (profile.kind === "development" ? (
-          <ItemsPanel {...devPageProps} />
+          // 切项目重建事项面板：清空旧项目的选中、搜索、筛选、创建/编辑草稿，
+          // 避免旧事项 ID 在新项目里形成空白详情或跨项目写入。
+          <ItemsPanel key={`dev-items:${devPageProps.projectId}`} {...devPageProps} />
         ) : (
           <GenericItemsPanel
             items={ctx.items}
@@ -1218,6 +1240,7 @@ export default function ProjectWorkspacePanel({
           registerFlush={registerManuscriptFlush}
           initialChapterId={pendingManuscriptChapterId}
           onInitialChapterApplied={() => setPendingManuscriptChapterId(null)}
+          immersiveMode={immersiveMode}
         />
       )}
 

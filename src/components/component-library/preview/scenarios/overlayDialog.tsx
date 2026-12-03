@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ConfirmDialog, Dialog, Popover } from "../../../ui";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
+import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import { DemoButton, DemoNote, DemoStatus } from "../demoKit";
 
 function useControlledOpen(
@@ -164,7 +165,7 @@ const longBody = (
 );
 
 export const overlayDialogScenarios: Record<string, PreviewScenario[]> = {
-  Dialog: [
+  [PREVIEW_COMPONENT_ID.Dialog]: [
     {
       scenarioId: "closed",
       title: "默认关闭",
@@ -239,7 +240,7 @@ export const overlayDialogScenarios: Record<string, PreviewScenario[]> = {
       mode: "interactive",
     },
   ],
-  ConfirmDialog: [
+  [PREVIEW_COMPONENT_ID.ConfirmDialog]: [
     {
       scenarioId: "closed",
       title: "默认关闭",
@@ -299,7 +300,7 @@ export const overlayDialogScenarios: Record<string, PreviewScenario[]> = {
       mode: "interactive",
     },
   ],
-  Popover: [
+  [PREVIEW_COMPONENT_ID.Popover]: [
     {
       scenarioId: "closed",
       title: "默认关闭",

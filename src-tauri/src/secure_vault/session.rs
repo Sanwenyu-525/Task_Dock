@@ -391,7 +391,10 @@ mod tests {
     fn lock_now_ignores_already_locked_session_without_vault() {
         let mut s = VaultSession::default();
         let generation = s.generation;
-        assert!(matches!(s.lock_now(LockReason::Idle), LockTransition::Ignored));
+        assert!(matches!(
+            s.lock_now(LockReason::Idle),
+            LockTransition::Ignored
+        ));
         assert_eq!(s.generation, generation);
     }
 

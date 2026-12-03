@@ -117,9 +117,7 @@ impl Fixture {
     fn decision_count(&self) -> i64 {
         self.db
             .with_read(|conn| {
-                Ok(conn.query_row("SELECT COUNT(*) FROM agent_decisions", [], |r| {
-                    r.get(0)
-                })?)
+                Ok(conn.query_row("SELECT COUNT(*) FROM agent_decisions", [], |r| r.get(0))?)
             })
             .unwrap_or(0)
     }
@@ -127,9 +125,7 @@ impl Fixture {
     fn knowledge_count(&self) -> i64 {
         self.db
             .with_read(|conn| {
-                Ok(conn.query_row("SELECT COUNT(*) FROM knowledge_documents", [], |r| {
-                    r.get(0)
-                })?)
+                Ok(conn.query_row("SELECT COUNT(*) FROM knowledge_documents", [], |r| r.get(0))?)
             })
             .unwrap_or(0)
     }
@@ -465,9 +461,7 @@ fn import_writes_project_root_for_task_and_decision() {
         .with_read(|conn| {
             let mut stmt =
                 conn.prepare("SELECT task_id FROM workspace_task_links WHERE project_id = ?1")?;
-            let rows = stmt.query_map(rusqlite::params!["proj-root"], |r| {
-                r.get::<_, String>(0)
-            })?;
+            let rows = stmt.query_map(rusqlite::params!["proj-root"], |r| r.get::<_, String>(0))?;
             let mut out = Vec::new();
             for row in rows {
                 out.push(row?);
@@ -869,7 +863,13 @@ fn claimed_agent_identity_must_match_bound_agent() {
     let fx = Fixture::new("a2-agent-identity");
     let (row_id, agent_id) = make_agent(&fx.db, "agent-bound");
     grant_capability(&fx.db, &row_id, "tasks.write");
-    fx.policy_bound("inbox", ImportMode::Trusted, PROJECT_SCOPED_CAPS, "", &row_id);
+    fx.policy_bound(
+        "inbox",
+        ImportMode::Trusted,
+        PROJECT_SCOPED_CAPS,
+        "",
+        &row_id,
+    );
 
     // 文件自称另一个 Agent → 冒充，拒绝。
     fx.write_import(
@@ -903,7 +903,13 @@ fn revoked_bound_agent_is_rejected_even_with_matching_identity() {
     let fx = Fixture::new("a2-revoked-identity");
     let (row_id, agent_id) = make_agent(&fx.db, "agent-bound-revoked");
     grant_capability(&fx.db, &row_id, "tasks.write");
-    fx.policy_bound("inbox", ImportMode::Trusted, PROJECT_SCOPED_CAPS, "", &row_id);
+    fx.policy_bound(
+        "inbox",
+        ImportMode::Trusted,
+        PROJECT_SCOPED_CAPS,
+        "",
+        &row_id,
+    );
 
     mcp_auth::revoke_agent(&fx.db, &row_id).expect("撤销 Agent");
 
@@ -931,7 +937,10 @@ fn missing_capability_is_rejected() {
         r#"{"schema":"taskdock.import/1","kind":"decision.create","payload":{"title":"越权决策","decision":"x"}}"#,
     );
     let report = fx.scan();
-    assert_eq!(report.imported, 0, "缺少 decisions.write 必须被拒：{report:?}");
+    assert_eq!(
+        report.imported, 0,
+        "缺少 decisions.write 必须被拒：{report:?}"
+    );
     assert_eq!(report.failed, 1, "{report:?}");
     assert_eq!(fx.decision_count(), 0, "不得写决策表");
 
@@ -939,13 +948,22 @@ fn missing_capability_is_rejected() {
     let fx2 = Fixture::new("a2-agent-no-capability");
     let (row_id, _agent_id) = make_agent(&fx2.db, "agent-readonly-cap");
     grant_capability(&fx2.db, &row_id, "tasks.read");
-    fx2.policy_bound("inbox", ImportMode::Trusted, PROJECT_SCOPED_CAPS, "", &row_id);
+    fx2.policy_bound(
+        "inbox",
+        ImportMode::Trusted,
+        PROJECT_SCOPED_CAPS,
+        "",
+        &row_id,
+    );
     fx2.write_import(
         "a.json",
         r#"{"schema":"taskdock.import/1","kind":"task.create","payload":{"title":"无能力"}}"#,
     );
     let report = fx2.scan();
-    assert_eq!(report.imported, 0, "Agent 没有 tasks.write 必须被拒：{report:?}");
+    assert_eq!(
+        report.imported, 0,
+        "Agent 没有 tasks.write 必须被拒：{report:?}"
+    );
     assert_eq!(fx2.task_count(), 0);
 }
 
@@ -954,7 +972,12 @@ fn missing_capability_is_rejected() {
 fn nonexistent_project_is_rejected() {
     let fx = Fixture::new("a2-ghost-project");
     // 授权指向一个不存在的项目 → 不得放行。
-    fx.policy("inbox", ImportMode::Trusted, PROJECT_SCOPED_CAPS, "ghost-project");
+    fx.policy(
+        "inbox",
+        ImportMode::Trusted,
+        PROJECT_SCOPED_CAPS,
+        "ghost-project",
+    );
     fx.write_import(
         "a.json",
         r#"{"schema":"taskdock.import/1","kind":"task.create","project_id":"ghost-project","payload":{"title":"幽灵"}}"#,
@@ -1037,15 +1060,29 @@ fn concurrent_claims_on_two_connections_have_exactly_one_winner() {
     let handle_a = std::thread::spawn(move || {
         bar_a.wait();
         store::claim_import_lease(
-            &db_a, &ws_a, "race-key", "inbox/a.json", "task.create", "same-hash", "file-import",
-            "owner-a", 300,
+            &db_a,
+            &ws_a,
+            "race-key",
+            "inbox/a.json",
+            "task.create",
+            "same-hash",
+            "file-import",
+            "owner-a",
+            300,
         )
     });
     let handle_b = std::thread::spawn(move || {
         bar_b.wait();
         store::claim_import_lease(
-            &db_b, &ws_b, "race-key", "inbox/a.json", "task.create", "same-hash", "file-import",
-            "owner-b", 300,
+            &db_b,
+            &ws_b,
+            "race-key",
+            "inbox/a.json",
+            "task.create",
+            "same-hash",
+            "file-import",
+            "owner-b",
+            300,
         )
     });
 
@@ -1056,14 +1093,15 @@ fn concurrent_claims_on_two_connections_have_exactly_one_winner() {
         .iter()
         .filter(|claim| matches!(claim, store::LeaseClaim::Acquired(_)))
         .count();
-    assert_eq!(winners, 1, "同一个 claim_key 只能有一个 owner：{claim_a:?} / {claim_b:?}");
+    assert_eq!(
+        winners, 1,
+        "同一个 claim_key 只能有一个 owner：{claim_a:?} / {claim_b:?}"
+    );
 
     let loser = [&claim_a, &claim_b]
         .into_iter()
         .find_map(|claim| match claim {
-            store::LeaseClaim::InProgress { owner, until } => {
-                Some((owner.clone(), until.clone()))
-            }
+            store::LeaseClaim::InProgress { owner, until } => Some((owner.clone(), until.clone())),
             _ => None,
         })
         .expect("失败方必须给出「进行中」结论");
@@ -1318,7 +1356,11 @@ fn failed_scan_releases_lease_and_allows_retry() {
     assert_eq!(report.imported, 0, "{report:?}");
     assert_eq!(report.failed, 1, "{report:?}");
     assert_eq!(fx.task_count(), 0, "失败不得留半条数据");
-    assert_eq!(fx.lease_count(), 0, "失败必须释放租约（行被删除，不得卡 inflight）");
+    assert_eq!(
+        fx.lease_count(),
+        0,
+        "失败必须释放租约（行被删除，不得卡 inflight）"
+    );
 
     // 重试同一份文件：租约可以重新认领（而不是被上一次的残留挡住）。
     let report = fx.scan();

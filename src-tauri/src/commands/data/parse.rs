@@ -194,7 +194,10 @@ pub(super) fn parse_extended(
                 .filter_map(|r| r.get("table").and_then(|t| t.as_str()).map(String::from))
                 .collect()
         });
-    let manifest_version = data.get("manifest_version").and_then(|v| v.as_i64()).unwrap_or(0);
+    let manifest_version = data
+        .get("manifest_version")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
     let required: Vec<&'static str> = match &registry_tables {
         Some(names) => crate::commands::backup::EXTENDED_TABLES
             .iter()
@@ -202,8 +205,9 @@ pub(super) fn parse_extended(
             .filter(|t| names.iter().any(|n| n == *t))
             // v1/v2 的 writer 曾只登记这些表，没有写对应 section。
             .filter(|t| {
-                manifest_version >= 3 || crate::commands::backup::table_rule(t)
-                    .is_some_and(|rule| !(770..=800).contains(&rule.restore_order))
+                manifest_version >= 3
+                    || crate::commands::backup::table_rule(t)
+                        .is_some_and(|rule| !(770..=800).contains(&rule.restore_order))
             })
             .collect(),
         None => crate::commands::backup::PRE_PLANNING_EXTENDED_TABLES.to_vec(),
@@ -334,6 +338,17 @@ pub(super) fn parse_and_validate_src(
             .cloned()
             .unwrap_or_default(),
         extended: parse_extended(db, data, src)?,
+        quick_capture_tables: {
+            let mut tables = std::collections::BTreeMap::new();
+            for table in [
+                "quick_capture_items",
+                "quick_capture_draft",
+                "quick_capture_attachments",
+            ] {
+                tables.insert(table, table_rows(src, table)?);
+            }
+            tables
+        },
     };
 
     // 既有来源（导入采用 upsert 合并，文件来源可与库内共存）
@@ -745,4 +760,3 @@ pub(crate) fn validate_bundle(
 pub(super) fn parse_and_validate(db: &Db, data: &serde_json::Value) -> AppResult<ParsedImport> {
     parse_and_validate_src(db, data, SectionSource::Value(data))
 }
-

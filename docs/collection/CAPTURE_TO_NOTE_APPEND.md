@@ -4,9 +4,9 @@
 > 文档类型：Feature / Data Contract / Transaction Design
 > 责任模块：Collection / Notes
 > 维护角色：Notes Maintainer（主）+ Capture Maintainer
-> 最后更新：2026-12-02
-> 最后源码核对：2026-12-02
-> 核对基准：`b7b7fd0` + 当前未提交工作树
+> 最后更新：2026-12-03
+> 最后源码核对：2026-12-03
+> 核对基准：`82ca810` + 当前未提交工作树
 > 适用范围：Desktop
 > 实现状态：partial（P1–P6 代码已落地；P7 运行态与集成验收未完成）
 > 验证证据：`docs/acceptance/collection-notes-v2-2026-12-02/report.md`（定向自动化与静态检查；运行态未执行）
@@ -30,21 +30,21 @@
 
 单字段 `source_capture_id` 无法表达“一篇笔记追加多条捕获”。
 
-## 3. 来源关系表
-
-建议新增 `note_capture_sources`：
+## 3. 来源关系表（v121 实际 DDL）
 
 ```sql
 CREATE TABLE note_capture_sources (
   note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
   capture_id TEXT NOT NULL,
   relation_kind TEXT NOT NULL
-    CHECK (relation_kind IN ('converted_from', 'appended_from')),
-  position INTEGER NOT NULL DEFAULT 0,
+    CHECK (relation_kind IN ('converted_from', 'appended')),
+  position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
   created_at TEXT NOT NULL,
   PRIMARY KEY (note_id, capture_id)
 );
 
+CREATE UNIQUE INDEX idx_note_capture_sources_position
+  ON note_capture_sources(note_id, position);
 CREATE INDEX idx_note_capture_sources_capture
   ON note_capture_sources(capture_id);
 ```
@@ -53,21 +53,20 @@ CREATE INDEX idx_note_capture_sources_capture
 - `note_id` 是强关系，删除笔记时删除来源关系。
 - `capture_id` 是弱关系，不建立 FK；捕获被硬删除后仍保留来源历史，UI 显示“来源已删除”。
 - 同一捕获可以追加到多篇笔记。
-- 同一捕获不能重复追加到同一篇笔记，唯一键保证幂等。
-- `relation_kind` 区分“由捕获转换创建”与“追加来源”。
+- 同一捕获不能重复追加到同一篇笔记，复合主键保证幂等。
+- `relation_kind` 只有两个值：`converted_from`（由捕获转换创建）与 **`appended`**（追加来源）。草案里的 `appended_from` 是错误写法，已被实际 DDL 取代。
+- `(note_id, position)` 唯一索引保证同一笔记内的来源位置不重复。
 - 现有 `source_capture_id` 保留为兼容字段，继续服务旧 UI/旧调用方；新建转换时同时写入 `note_capture_sources`。
 - 迁移时从现有 `notes.source_capture_id` 回填 `converted_from` 关系。
 - 不把 `source_capture_id` 改成 JSON 数组。
 
-## 4. 追加 API
-
-建议新增：
+## 4. 追加 API（实际签名）
 
 ```ts
 notes_append_captures({
-  noteId: string,
+  id: string,                    // 目标笔记 id
   captureIds: string[],
-  expectedRevision: number
+  expectedRevision?: number,     // 有新增内容时必填；纯重复调用可省略
 }) -> AppendCapturesResult
 ```
 
@@ -75,21 +74,19 @@ notes_append_captures({
 ```ts
 type AppendCapturesResult = {
   note: Note;
-  appendedIds: string[];
-  duplicateIds: string[];
-  appendedCount: number;
-  duplicateCount: number;
+  appended: number;
+  skipped: number;
 };
 ```
 
 约束：
-- `captureIds` 去重，最多 20 条。
-- `expectedRevision` 必须提供。
+- `captureIds` 先去重，最多 20 条（`MAX_APPEND_CAPTURES`）。
+- **实际有新增内容时 `expectedRevision` 必须提供**，缺失返回 Validation；纯重复（无新增）保持幂等。
 - 目标笔记必须存在。
 - 全部捕获必须存在；若有缺失，整批拒绝并返回可识别错误。
-- 同一来源关系已存在时视为 duplicate，不重复追加正文。
+- 同一来源关系（含历史 `source_capture_id`）已存在时视为 skipped，不重复追加正文。
 - 仅对新来源生成正文块。
-- 追加后的正文长度不得超过现有 `MAX_CONTENT=200_000`。
+- 追加后的正文长度不得超过 `MAX_CONTENT=200_000`。
 - 全部正文拼接、revision 更新、关系写入在一个事务内完成。
 - 任何校验失败或 revision 冲突，整批不写入。
 
@@ -109,7 +106,7 @@ BEGIN
            revision = revision + 1,
            updated_at = now
        WHERE id = noteId AND revision = expectedRevision
-  → INSERT note_capture_sources (appended_from)
+  → INSERT note_capture_sources (relation_kind = 'appended')
 COMMIT
 ```
 

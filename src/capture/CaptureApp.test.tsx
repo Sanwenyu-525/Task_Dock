@@ -428,6 +428,20 @@ describe("CaptureApp / 提交", () => {
     );
   });
 
+  it("成功后窗口未收起时继续输入：再次保存发出新请求，不静默丢弃", async () => {
+    await renderCapture();
+    fireEvent.change(textarea(), { target: { value: "第一条" } });
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(bridge.quickCaptureSubmit).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(textarea().value).toBe(""));
+
+    // 自动收起前（或收起失败时）用户继续输入：这是新的一条，必须真的再提交。
+    fireEvent.change(textarea(), { target: { value: "第二条" } });
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(bridge.quickCaptureSubmit).toHaveBeenCalledTimes(2));
+    expect((bridge.quickCaptureSubmit.mock.calls[1][0] as SubmitInputLike).content).toBe("第二条");
+  });
+
   it("提交期间输入的下一条不被旧响应清空，也不自动藏窗", async () => {
     const pending = deferred<SubmitResultLike>();
     bridge.quickCaptureSubmit.mockReturnValueOnce(pending.promise);

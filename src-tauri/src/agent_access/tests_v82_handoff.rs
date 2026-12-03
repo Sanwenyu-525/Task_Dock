@@ -117,10 +117,14 @@ impl Fixture {
 
     /// 以给定主体提交一条工作报告，返回报告 ID。
     fn report(&self, principal: &Principal, handoff_id: &str, summary: &str) -> String {
-        handoff::create_report(&self.db, principal, report_input(None, Some(handoff_id), summary))
-            .expect("提交报告")
-            .report
-            .id
+        handoff::create_report(
+            &self.db,
+            principal,
+            report_input(None, Some(handoff_id), summary),
+        )
+        .expect("提交报告")
+        .report
+        .id
     }
 
     /// 查库：某交接上的报告条数（验证追加式写入，而不是只看返回值）。
@@ -155,9 +159,8 @@ impl Fixture {
             .with_read(|conn| {
                 let mut stmt =
                     conn.prepare("SELECT result FROM agent_work_reports WHERE handoff_id = ?1")?;
-                let rows = stmt.query_map(rusqlite::params![handoff_id], |r| {
-                    r.get::<_, String>(0)
-                })?;
+                let rows =
+                    stmt.query_map(rusqlite::params![handoff_id], |r| r.get::<_, String>(0))?;
                 let mut out = Vec::new();
                 for row in rows {
                     out.push(row?);
@@ -286,8 +289,8 @@ fn revoked_agent_and_file_import_cannot_transition() {
     };
     let import = Principal::file_import_granted(grant, "");
     assert_eq!(import.identity, Identity::FileImport);
-    let err = handoff::accept_handoff(&fx.db, &import, &id, rev)
-        .expect_err("文件导入不能改交接状态");
+    let err =
+        handoff::accept_handoff(&fx.db, &import, &id, rev).expect_err("文件导入不能改交接状态");
     assert_eq!(error_code(&err), "FORBIDDEN", "{err:?}");
     assert_eq!(fx.handoff_state(&id), ("pending".to_string(), rev));
 }
@@ -452,33 +455,22 @@ fn handoff_create_requires_capability_and_project_grant_on_target_project() {
     // 只授权项目 A：创建项目 B 的交接 → 能力层拦截。
     fx.grant(&row, "handoffs.write", "ho-auth-a");
     fx.grant_project(&row, "ho-auth-a");
-    let err = handoff::create_handoff(
-        &fx.db,
-        &creator,
-        handoff_input_for("ho-auth-b", &target),
-    )
-    .unwrap_err();
+    let err = handoff::create_handoff(&fx.db, &creator, handoff_input_for("ho-auth-b", &target))
+        .unwrap_err();
     assert_eq!(error_code(&err), "FORBIDDEN", "{err:?}");
     assert_eq!(fx.handoff_total(), 0, "被拒交接不得落库");
 
     // 再补项目 B 的能力但无 grant → grant 层拦截。
     fx.grant(&row, "handoffs.write", "ho-auth-b");
-    let err = handoff::create_handoff(
-        &fx.db,
-        &creator,
-        handoff_input_for("ho-auth-b", &target),
-    )
-    .unwrap_err();
+    let err = handoff::create_handoff(&fx.db, &creator, handoff_input_for("ho-auth-b", &target))
+        .unwrap_err();
     assert_eq!(error_code(&err), "FORBIDDEN", "{err:?}");
     assert_eq!(fx.handoff_total(), 0, "被拒交接不得落库");
 
     // 同项目（已授权）创建仍然成功。
-    let created = handoff::create_handoff(
-        &fx.db,
-        &creator,
-        handoff_input_for("ho-auth-a", &target),
-    )
-    .expect("已授权项目可创建交接");
+    let created =
+        handoff::create_handoff(&fx.db, &creator, handoff_input_for("ho-auth-a", &target))
+            .expect("已授权项目可创建交接");
     assert_eq!(created.handoff.project_id, "ho-auth-a");
 }
 
@@ -551,17 +543,19 @@ fn report_pagination_filters_before_paging() {
     fx.grant_project(&r_row, "proj-page-a");
     let reader = fx.agent_principal(&r_row, &r_id);
 
-    let (first, page0) =
-        handoff::list_reports(&fx.db, &reader, None, None, 2, 0).expect("第一页");
+    let (first, page0) = handoff::list_reports(&fx.db, &reader, None, None, 2, 0).expect("第一页");
     assert_eq!(page0.total, 3, "total 只计本项目：{page0:?}");
     assert_eq!(first.len(), 2);
-    assert!(first.iter().all(|report| report.project_id == "proj-page-a"));
+    assert!(first
+        .iter()
+        .all(|report| report.project_id == "proj-page-a"));
 
-    let (second, page1) =
-        handoff::list_reports(&fx.db, &reader, None, None, 2, 2).expect("第二页");
+    let (second, page1) = handoff::list_reports(&fx.db, &reader, None, None, 2, 2).expect("第二页");
     assert_eq!(page1.total, 3, "total 只计本项目：{page1:?}");
     assert_eq!(second.len(), 1);
-    assert!(second.iter().all(|report| report.project_id == "proj-page-a"));
+    assert!(second
+        .iter()
+        .all(|report| report.project_id == "proj-page-a"));
     assert!(
         first.iter().all(|a| second.iter().all(|b| a.id != b.id)),
         "两页不应重复"
@@ -656,7 +650,10 @@ fn report_is_append_only_and_never_decision_status() {
     assert_eq!(results.len(), 2);
     for result in &results {
         assert!(
-            matches!(result.as_str(), "completed" | "partial" | "blocked" | "failed"),
+            matches!(
+                result.as_str(),
+                "completed" | "partial" | "blocked" | "failed"
+            ),
             "report.result 只能是工作结果: {result}"
         );
         assert!(
@@ -670,8 +667,8 @@ fn report_is_append_only_and_never_decision_status() {
 
     let mut decision_like = report_input(None, Some(&created.handoff.id), "决策态");
     decision_like.result = Some("accepted".into());
-    let err = handoff::create_report(&fx.db, &local, decision_like)
-        .expect_err("result 不能是决策状态");
+    let err =
+        handoff::create_report(&fx.db, &local, decision_like).expect_err("result 不能是决策状态");
     assert_eq!(error_code(&err), "VALIDATION", "{err:?}");
     assert_eq!(fx.report_count(&created.handoff.id), 2, "被拒报告不得落库");
 }

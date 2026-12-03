@@ -4,6 +4,7 @@
 //! 回调不允许为空：每次选择/输入都会写事件日志。
 
 import type { PreviewScenario } from "../types";
+import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import type { SelectOption } from "../../../ui";
 
 const DIMENSION_OPTIONS: SelectOption[] = [
@@ -328,12 +329,12 @@ function iconScenarios(label: string): PreviewScenario[] {
 }
 
 export const basicScenarios: Record<string, PreviewScenario[]> = {
-  Select: selectScenarios,
-  Combobox: comboboxScenarios,
-  NumberInput: numberInputScenarios,
-  SearchField: searchFieldScenarios,
-  Checkbox: checkboxScenarios,
-  Switch: switchScenarios,
-  AgentIcon: iconScenarios("AgentIcon"),
-  PointerClickIcon: iconScenarios("PointerClickIcon"),
+  [PREVIEW_COMPONENT_ID.Select]: selectScenarios,
+  [PREVIEW_COMPONENT_ID.Combobox]: comboboxScenarios,
+  [PREVIEW_COMPONENT_ID.NumberInput]: numberInputScenarios,
+  [PREVIEW_COMPONENT_ID.SearchField]: searchFieldScenarios,
+  [PREVIEW_COMPONENT_ID.Checkbox]: checkboxScenarios,
+  [PREVIEW_COMPONENT_ID.Switch]: switchScenarios,
+  [PREVIEW_COMPONENT_ID.AgentIcon]: iconScenarios("AgentIcon"),
+  [PREVIEW_COMPONENT_ID.PointerClickIcon]: iconScenarios("PointerClickIcon"),
 };

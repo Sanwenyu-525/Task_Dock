@@ -265,7 +265,17 @@ pub fn start_run(db: Arc<Db>, app: AppHandle, workflow_id: &str) -> AppResult<St
     let desktop = desktop_ops::global().clone();
     let desktop_wait = STEP_WAIT_TIMEOUT;
     tauri::async_runtime::spawn_blocking(move || {
-        run_engine(&desktop, desktop_wait, db2, sink, executor, run_id2, wf_id, steps, control);
+        run_engine(
+            &desktop,
+            desktop_wait,
+            db2,
+            sink,
+            executor,
+            run_id2,
+            wf_id,
+            steps,
+            control,
+        );
     });
     Ok(run_id)
 }
@@ -439,7 +449,11 @@ pub(crate) fn run_engine(
 
         // ── 取消边界：本步与后续全部 cancelled ──
         if control.is_cancelled() {
-            log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+            log_write(
+                store::cancel_pending_steps(&db, &run_id),
+                "取消待执行步骤",
+                &run_id,
+            );
             outcome = Some(("cancelled", Some("用户取消".into())));
             break 'outer;
         }
@@ -531,7 +545,11 @@ pub(crate) fn run_engine(
             );
             emit_progress(&db, sink.as_ref(), &run_id);
             if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                log_write(
+                    store::cancel_pending_steps(&db, &run_id),
+                    "取消待执行步骤",
+                    &run_id,
+                );
                 outcome = Some(("failed", Some(reason)));
                 break 'outer;
             }
@@ -573,7 +591,11 @@ pub(crate) fn run_engine(
                         "取消步骤回执写入",
                         &run_id,
                     );
-                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                    log_write(
+                        store::cancel_pending_steps(&db, &run_id),
+                        "取消待执行步骤",
+                        &run_id,
+                    );
                     outcome = Some(("cancelled", Some("用户取消".into())));
                     break 'outer;
                 }
@@ -615,7 +637,11 @@ pub(crate) fn run_engine(
                     );
                     emit_progress(&db, sink.as_ref(), &run_id);
                     if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                        log_write(
+                            store::cancel_pending_steps(&db, &run_id),
+                            "取消待执行步骤",
+                            &run_id,
+                        );
                         outcome = Some(("failed", Some(reason)));
                         break 'outer;
                     }
@@ -694,7 +720,11 @@ pub(crate) fn run_engine(
                         let reason = format!("步骤回执写入失败，结果未知（已记入诊断日志）: {e}");
                         tracing::error!(run_id = %run_id, step_id = %step.id, "{}", reason);
                         persist_notes.push(reason.clone());
-                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                        log_write(
+                            store::cancel_pending_steps(&db, &run_id),
+                            "取消待执行步骤",
+                            &run_id,
+                        );
                         outcome = Some(("failed", Some(reason)));
                         emit_progress(&db, sink.as_ref(), &run_id);
                         break 'outer;
@@ -702,9 +732,17 @@ pub(crate) fn run_engine(
                 }
                 if let Some((status, reason)) = run_stop {
                     if receipt_outcome == Some("cancelled") {
-                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                        log_write(
+                            store::cancel_pending_steps(&db, &run_id),
+                            "取消待执行步骤",
+                            &run_id,
+                        );
                     } else if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                        log_write(
+                            store::cancel_pending_steps(&db, &run_id),
+                            "取消待执行步骤",
+                            &run_id,
+                        );
                     }
                     outcome = Some((status, Some(reason)));
                     emit_progress(&db, sink.as_ref(), &run_id);
@@ -732,13 +770,21 @@ pub(crate) fn run_engine(
                     &run_id,
                 );
                 if was_cancelled {
-                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                    log_write(
+                        store::cancel_pending_steps(&db, &run_id),
+                        "取消待执行步骤",
+                        &run_id,
+                    );
                     outcome = Some(("cancelled", Some(reason)));
                     emit_progress(&db, sink.as_ref(), &run_id);
                     break 'outer;
                 }
                 if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                    log_write(
+                        store::cancel_pending_steps(&db, &run_id),
+                        "取消待执行步骤",
+                        &run_id,
+                    );
                     outcome = Some(("failed", Some(reason)));
                     emit_progress(&db, sink.as_ref(), &run_id);
                     break 'outer;
@@ -765,7 +811,11 @@ pub(crate) fn run_engine(
                     &run_id,
                 );
                 if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                    log_write(
+                        store::cancel_pending_steps(&db, &run_id),
+                        "取消待执行步骤",
+                        &run_id,
+                    );
                     outcome = Some(("failed", Some(reason)));
                     emit_progress(&db, sink.as_ref(), &run_id);
                     break 'outer;

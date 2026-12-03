@@ -558,8 +558,7 @@ fn recover_delivery(
     project_ref: &str,
     id: &str,
 ) -> AppResult<serde_json::Value> {
-    let project =
-        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
     let report = get_delivery_report_in_conn(conn, &project, id)?;
     Ok(serde_json::to_value(report)?)
 }
@@ -588,13 +587,8 @@ pub fn submit_delivery_with_request(
             recover_delivery(conn, principal, project_ref, id)
         },
         |conn, stacked| {
-            let project = resolve_authorized_project(
-                conn,
-                principal,
-                project_ref,
-                DomainKind::Game,
-                true,
-            )?;
+            let project =
+                resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
             let command = delivery_command_input(&project, principal, request_id, input);
             validate_payload(&command)?;
             let report = create_delivery_in_conn(conn, command)?;
@@ -614,14 +608,8 @@ pub fn submit_delivery_with_guard(
 ) -> AppResult<serde_json::Value> {
     db.with_transaction(|conn| {
         guard.check(conn)?;
-        let value = submit_delivery_in_conn(
-            conn,
-            principal,
-            project_ref,
-            input,
-            request_id,
-            guard,
-        )?;
+        let value =
+            submit_delivery_in_conn(conn, principal, project_ref, input, request_id, guard)?;
         guard.complete(conn)?;
         Ok(value)
     })
@@ -635,8 +623,7 @@ pub fn submit_delivery_in_conn(
     request_id: &str,
     guard: &dyn WriteGuard,
 ) -> AppResult<serde_json::Value> {
-    let project =
-        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
     let command = delivery_command_input(&project, principal, request_id, input);
     validate_payload(&command)?;
     let report = create_delivery_in_conn(conn, command)?;
@@ -755,8 +742,7 @@ fn recover_facts(
     id: &str,
 ) -> AppResult<AgentGameFact> {
     // 恢复的是已授权写入的响应，沿用原写操作的能力。
-    let project =
-        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
     let row = game_project_facts_get_in_conn(conn, &project)?
         .filter(|row| row.id == id)
         .ok_or_else(resource_access_error)?;
@@ -1147,21 +1133,15 @@ pub fn rebuild_committed(
             .optional()?
             .ok_or_else(resource_access_error)?;
         let recovered = match operation_id {
-            "game.facts.confirm" => {
-                recover_facts(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
-            }
-            "game.asset.save" => {
-                recover_asset(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
-            }
-            "game.build.create" => {
-                recover_build(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
-            }
-            "game.test.create" => {
-                recover_test(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
-            }
-            "game.delivery.create" => {
-                recover_delivery(conn, principal, &project, resource_id)
-            }
+            "game.facts.confirm" => recover_facts(conn, principal, &project, resource_id)
+                .map(|row| serde_json::json!(row)),
+            "game.asset.save" => recover_asset(conn, principal, &project, resource_id)
+                .map(|row| serde_json::json!(row)),
+            "game.build.create" => recover_build(conn, principal, &project, resource_id)
+                .map(|row| serde_json::json!(row)),
+            "game.test.create" => recover_test(conn, principal, &project, resource_id)
+                .map(|row| serde_json::json!(row)),
+            "game.delivery.create" => recover_delivery(conn, principal, &project, resource_id),
             _ => unreachable!(),
         };
         resource_owner_scope(recovered)
@@ -1975,10 +1955,7 @@ mod tests {
         assert_eq!(context["status"], "ready");
         assert_eq!(context["objectId"], object.id);
         assert_eq!(context["taskItemId"], item.id);
-        assert_eq!(
-            context["contextSnapshot"]["constraints"]["noShell"],
-            true
-        );
+        assert_eq!(context["contextSnapshot"]["constraints"]["noShell"], true);
 
         let input = SubmitDeliveryInput {
             handoff_id: handoff.id.clone(),

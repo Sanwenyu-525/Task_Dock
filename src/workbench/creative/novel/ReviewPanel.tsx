@@ -4,20 +4,32 @@
 //! 问题只在状态真变化时写历史并要求原因；绑定正文快照后，正文改动会让定位
 //! 显示「失效」，但不会自动关闭问题——审校结论始终由作者确认。
 //!
-//! 2026-11-29 布局收口：左轮次列表，右「问题列表 / 问题详情」分层。核心数据
-//! （审校快照）失败给整页错误与重试；章节/场景/卷只是辅助选择器，读取失败时
-//! 局部降级，不拖垮轮次与问题。
+//! 布局：左侧审校轮次（WorkspaceSplit 侧栏），主区上下分层为问题清单与问题
+//! 详情。核心数据（审校快照）失败给整页错误与重试；章节/场景/卷只是辅助
+//! 选择器，读取失败时局部降级，不拖垮轮次与问题。
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronRight, Plus, ShieldAlert, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  CircleAlert,
+  Info,
+  Plus,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
+  PageHeader,
+  SearchField,
   Select,
   WorkspacePanel,
   WorkspaceState,
   type SelectOption,
 } from "../../../components/ui";
+import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import { novelManuscriptRevisionList } from "./ipc";
 import { useReviewData } from "./useReviewData";
@@ -103,9 +115,16 @@ const STATUS_TONE: Record<ReviewIssueStatus, string> = {
   false_positive: "is-muted",
 };
 
-/** 稳定的空轮次数组：首屏 snapshot 未到时不能每次渲染都新建引用，否则选中效应会反复写同一草稿。 */
-const REVIEW_OPERATION_KINDS = ["novel.review_round", "novel.review_issue", "novel.manuscript_revision", "novel.chapter", "novel.volume", "novel.scene"] as const;
+const REVIEW_OPERATION_KINDS = [
+  "novel.review_round",
+  "novel.review_issue",
+  "novel.manuscript_revision",
+  "novel.chapter",
+  "novel.volume",
+  "novel.scene",
+] as const;
 
+/** 稳定的空轮次数组：首屏 snapshot 未到时不能每次渲染都新建引用。 */
 const EMPTY_ROUNDS: NovelReviewRound[] = [];
 
 function stamp(iso: string): string {
@@ -115,6 +134,21 @@ function stamp(iso: string): string {
 
 function roundStatusClass(status: ReviewRoundStatus): string {
   return status === "active" ? "is-active" : status === "completed" ? "is-done" : "";
+}
+
+/** 严重度图标：与文字、边框色共同表达，不只靠颜色区分。 */
+function SeverityIcon({ severity, size = 12 }: { severity: ReviewIssueSeverity; size?: number }) {
+  const props = { size, "aria-hidden": true } as const;
+  switch (severity) {
+    case "critical":
+      return <ShieldAlert {...props} />;
+    case "high":
+      return <AlertTriangle {...props} />;
+    case "medium":
+      return <CircleAlert {...props} />;
+    default:
+      return <Info {...props} />;
+  }
 }
 
 export function ReviewPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
@@ -129,6 +163,10 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const [roundDeleteTarget, setRoundDeleteTarget] = useState<NovelReviewRound | null>(null);
 
   const [issueFilter, setIssueFilter] = useState<IssueFilter>("open");
+  const [keyword, setKeyword] = useState("");
+  const [severityFilter, setSeverityFilter] = useState<ReviewIssueSeverity | "">("");
+  const [sourceFilter, setSourceFilter] = useState<ReviewIssueSource | "">("");
+  const [chapterFilter, setChapterFilter] = useState("");
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [issueDraft, setIssueDraft] = useState<NovelReviewIssueDraft>(() => emptyIssueDraft(""));
   const [issueEditing, setIssueEditing] = useState(false);
@@ -136,6 +174,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const [issueDeleteTarget, setIssueDeleteTarget] = useState<NovelReviewIssue | null>(null);
   const [issueRevisions, setIssueRevisions] = useState<NovelManuscriptRevision[]>([]);
   const [revisionListError, setRevisionListError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const revSeqRef = useRef(0);
   useEffect(() => {
@@ -146,6 +185,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     setRoundDraft(emptyRoundDraft()); setIssueDraft(emptyIssueDraft(""));
     setRoundDeleteTarget(null); setIssueDeleteTarget(null);
     setRoundErrors({}); setIssueErrors({}); setIssueRevisions([]); setRevisionListError(false);
+    setIssueFilter("open"); setKeyword(""); setSeverityFilter(""); setSourceFilter(""); setChapterFilter("");
   }, [projectId, data.epoch]);
 
   const rounds = snapshot?.rounds ?? EMPTY_ROUNDS;
@@ -181,17 +221,47 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
         }),
     [snapshot?.issues, selectedRoundId],
   );
-  const visibleIssues = useMemo(
-    () =>
-      roundIssues.filter((issue) => {
-        if (issueFilter === "open") return issueIsOpen(issue);
-        if (issueFilter === "fixed") return issue.status === "fixed";
-        return true;
-      }),
-    [roundIssues, issueFilter],
-  );
-  const selectedIssue =
-    snapshot?.issues.find((issue) => issue.id === selectedIssueId) ?? null;
+
+  const chapterFilterOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const issue of roundIssues) {
+      if (issue.chapterId && !seen.has(issue.chapterId)) {
+        seen.set(issue.chapterId, issue.chapterTitle || "未绑定章节");
+      }
+    }
+    return [...seen].map(([value, label]) => ({ value, label }));
+  }, [roundIssues]);
+
+  const visibleIssues = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    return roundIssues.filter((issue) => {
+      if (issueFilter === "open") {
+        if (!issueIsOpen(issue)) return false;
+      } else if (issueFilter === "fixed") {
+        if (issue.status !== "fixed") return false;
+      }
+      if (severityFilter && issue.severity !== severityFilter) return false;
+      if (sourceFilter && issue.source !== sourceFilter) return false;
+      if (chapterFilter && issue.chapterId !== chapterFilter) return false;
+      if (kw) {
+        const haystack = [issue.title, issue.description, issue.evidence, issue.suggestedAction]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(kw)) return false;
+      }
+      return true;
+    });
+  }, [roundIssues, issueFilter, severityFilter, sourceFilter, chapterFilter, keyword]);
+
+  const clearIssueFilters = useCallback(() => {
+    setIssueFilter("all");
+    setSeverityFilter("");
+    setSourceFilter("");
+    setChapterFilter("");
+    setKeyword("");
+  }, []);
+
+  const selectedIssue = snapshot?.issues.find((issue) => issue.id === selectedIssueId) ?? null;
   const issueHistory = useMemo(
     () =>
       (snapshot?.history ?? [])
@@ -314,6 +384,19 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     };
   }, [projectId, data.epoch, data.current, issueEditing, issueDraft.chapterId]);
 
+  /** 后台刷新包装：保留旧数据可见，期间给刷新中指示；失败由数据层保留旧快照。 */
+  const reload = useCallback(
+    async (showSpinner = false) => {
+      setRefreshing(true);
+      try {
+        await load(showSpinner);
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [load],
+  );
+
   function selectRound(round: NovelReviewRound) {
     if (busy || !data.current()) return;
     if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
@@ -322,6 +405,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     setRoundDraft(roundDraftFrom(round));
     setIssueEditing(false);
     setIssueErrors({});
+    setSeverityFilter(""); setSourceFilter(""); setChapterFilter(""); setKeyword("");
   }
 
   function startNewRound() {
@@ -397,7 +481,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     onRoundDeleted: () => { setRoundDeleteTarget(null); setSelectedRoundId(null); setRoundEditing(false); },
     onIssueDeleted: () => { setIssueDeleteTarget(null); setSelectedIssueId(null); setIssueEditing(false); },
   });
-  useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, () => { void load(); }, busy || loading);
+  useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, () => { void reload(); }, busy || loading);
   useModuleGuard({ id: `novel-review:${projectId}`, label: "审校草稿", dirty: roundEditing || issueEditing || busy,
     discard: () => { if (busy) return; setRoundEditing(false); setIssueEditing(false); setRoundDeleteTarget(null); setIssueDeleteTarget(null); },
   });
@@ -410,34 +494,21 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const canAddIssue = Boolean(selectedRound && canCreateIssue(selectedRound));
 
   return (
-    <div className="novel-review-shell">
+    <section className="novel-review-shell" aria-label="修订与审校">
       {archived && <ArchivedBanner />}
       {(roundMissing || issueMissing || parentMissing) && (roundEditing || issueEditing) && (
         <p className="novel-field-error" role="alert">编辑对象或所属轮次已删除，草稿已保留，请复制内容后取消编辑。</p>
       )}
 
-      <header className="novel-review-head">
-        <div>
-          <h2>修订与审校</h2>
-          <p className="novel-meta">
-            按轮次定义范围与维度；问题记录证据与建议，状态变化留历史，正文改动只提示定位失效。
-          </p>
-        </div>
-        <div className="novel-review-summary" aria-label="审校摘要">
-          <span>{summary?.rounds ?? 0} 轮</span>
-          <span>{summary?.unresolved ?? 0} 未关闭</span>
-          <span>{summary?.fixed ?? 0} 已修复</span>
-          {(summary?.high ?? 0) > 0 && (
-            <span className="is-high">
-              <ShieldAlert size={12} /> {summary?.high} 高风险
-            </span>
-          )}
-        </div>
-      </header>
+      <PageHeader
+        title="修订与审校"
+        subtitle="按轮次定义检查范围与维度；问题记录证据与建议，状态变化留历史，正文改动只提示定位失效。"
+        testId="review-header"
+      />
 
       {risks.length > 0 && (
         <div className="novel-review-risks" role="status">
-          <AlertTriangle size={14} /> {risks.join(" · ")}
+          <AlertTriangle size={14} aria-hidden="true" /> {risks.join(" · ")}
         </div>
       )}
 
@@ -448,7 +519,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
           hint="读取轮次、问题与状态历史；章节/场景仅用于位置选择。"
         />
       ) : loadError && !snapshot ? (
-        <LoadError message={loadError} onRetry={() => void load(true)} />
+        <LoadError message={loadError} onRetry={() => void reload(true)} />
       ) : (
         <>
           {/* 刷新失败：保留已加载内容，明确说明显示的是上次数据。 */}
@@ -458,7 +529,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
               title="审校数据刷新失败，正在显示上次加载的结果"
               hint={loadError}
               action={
-                <button type="button" className="novel-btn" onClick={() => void load(true)}>
+                <button type="button" className="novel-btn" onClick={() => void reload(true)}>
                   重试
                 </button>
               }
@@ -466,278 +537,297 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
           )}
           {auxError && (
             <WorkspaceState
-              kind="stale-error"
+              kind="error"
               density="inline"
               title="辅助选择器已降级"
               hint={auxError}
               action={
-                <button type="button" className="novel-btn" onClick={() => void load()}>
+                <button type="button" className="novel-btn" onClick={() => void reload()}>
                   重新读取
                 </button>
               }
             />
           )}
+          {refreshing && snapshot && (
+            <WorkspaceState
+              kind="refreshing"
+              density="inline"
+              title="正在更新审校数据…"
+            />
+          )}
           {actionError && !issueEditing && !roundEditing && (
-            <p className="novel-review-error">{actionError}</p>
+            <WorkspaceState
+              kind="error"
+              density="inline"
+              title={actionError}
+            />
           )}
 
-          <div className="novel-review-grid">
-            <WorkspacePanel
-              className="novel-rv-rounds"
-              title="审校轮次"
-              subtitle="范围决定问题可挂到哪些章节 / 场景"
-              actions={
-                <>
-                  {selectedRound && !roundEditing && (
-                    <button
-                      type="button"
-                      className="novel-btn"
-                      disabled={archived || busy || loading}
-                      onClick={startEditRound}
-                    >
-                      编辑轮次
-                    </button>
-                  )}
-                  {rounds.length > 0 && (
-                    <button
-                      type="button"
-                      className="novel-btn novel-btn-primary"
-                      disabled={archived || busy || loading}
-                      onClick={startNewRound}
-                    >
-                      <Plus size={13} /> 新建轮次
-                    </button>
-                  )}
-                </>
-              }
-              bodyClassName="novel-rv-rounds-body"
-            >
-              {rounds.length === 0 ? (
-                <EmptyState
-                  size="lg"
-                  title="还没有审校轮次"
-                  hint="先定义一轮检查（例如「第一章连续性」），再逐条登记问题；问题不会改动正文。"
-                  action={
-                    <button
-                      type="button"
-                      className="novel-btn novel-btn-primary"
-                      disabled={archived || busy || loading}
-                      onClick={startNewRound}
-                    >
-                      <Plus size={13} /> 新建轮次
-                    </button>
-                  }
-                />
-              ) : (
-                <ul className="novel-review-round-rows">
-                  {rounds.map((round) => (
-                    <li key={round.id}>
+          <WorkspaceSplit
+            id="novel-review"
+            sidebarLabel="审校轮次"
+            defaultWidth={300}
+            minWidth={240}
+            maxWidth={320}
+            sidebar={
+              <WorkspacePanel
+                className="novel-rv-rounds"
+                title="审校轮次"
+                subtitle="范围决定问题可挂到哪些章节 / 场景"
+                actions={
+                  <>
+                    {selectedRound && !roundEditing && (
                       <button
                         type="button"
-                        className={`novel-review-round-row${
-                          round.id === selectedRoundId && !roundEditing ? " is-selected" : ""
-                        } ${roundStatusClass(round.status)}`}
-                        aria-label={`审校轮次 ${round.name}`}
-                        onClick={() => selectRound(round)}
+                        className="novel-btn"
+                        disabled={archived || busy || loading}
+                        onClick={startEditRound}
                       >
-                        <span className="novel-review-round-no">#{round.roundNo}</span>
-                        <span>
-                          <strong>{round.name}</strong>
-                          <span className="novel-meta">
-                            {REVIEW_ROUND_STATUS_LABELS[round.status]} · {roundScopeText(round)}
-                          </span>
-                        </span>
-                        <span className="novel-review-counts">
-                          <span>{round.unresolvedCount} 未关闭</span>
-                          {round.highCount > 0 && (
-                            <span className="is-high">{round.highCount} 高</span>
-                          )}
-                        </span>
+                        编辑轮次
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {roundEditing && (
-                <FormSection title={roundBase ? "编辑轮次" : "新建审校轮次"}>
-                  <Field label="轮次名称" htmlFor="review-round-name">
-                    <input
-                      id="review-round-name"
-                      className="novel-input"
-                      value={roundDraft.name}
-                      maxLength={160}
-                      disabled={archived || busy}
-                      aria-invalid={Boolean(roundErrors.name)}
-                      onChange={(event) =>
-                        setRoundDraft({ ...roundDraft, name: event.target.value })
-                      }
-                    />
-                    {roundErrors.name && <span className="novel-field-error">{roundErrors.name}</span>}
-                  </Field>
-                  <Field label="本轮目标" htmlFor="review-round-goal">
-                    <textarea
-                      id="review-round-goal"
-                      className="novel-textarea"
-                      rows={2}
-                      value={roundDraft.goal}
-                      disabled={archived || busy}
-                      onChange={(event) =>
-                        setRoundDraft({ ...roundDraft, goal: event.target.value })
-                      }
-                    />
-                  </Field>
-                  <div className="novel-field-grid">
-                    <Field label="审校范围">
-                      <Select
-                        ariaLabel="审校范围"
-                        value={roundDraft.scopeKind}
-                        options={ROUND_SCOPE_OPTIONS}
-                        disabled={archived || busy}
-                        onChange={(value) =>
-                          setRoundDraft({
-                            ...roundDraft,
-                            scopeKind: value as ReviewRoundScope,
-                            scopeVolumeId: null,
-                            scopeChapterId: null,
-                            scopeSceneId: null,
-                          })
-                        }
-                      />
-                    </Field>
-                    <Field label="轮次状态">
-                      <Select
-                        ariaLabel="轮次状态"
-                        value={roundDraft.status}
-                        options={
-                          roundBase
-                            ? [roundBase.status, ...roundStatusTransitions(roundBase.status)].map(
-                                (item) => ({
-                                  value: item,
-                                  label: REVIEW_ROUND_STATUS_LABELS[item],
-                                }),
-                              )
-                            : ROUND_STATUS_OPTIONS.filter(
-                                (option) => option.value === "planned" || option.value === "active",
-                              )
-                        }
-                        disabled={archived || busy}
-                        onChange={(value) =>
-                          setRoundDraft({ ...roundDraft, status: value as ReviewRoundStatus })
-                        }
-                      />
-                    </Field>
-                    {roundDraft.scopeKind === "volume" && (
-                      <Field label="审校卷">
-                        <Select
-                          ariaLabel="审校卷"
-                          value={roundDraft.scopeVolumeId ?? ""}
-                          options={volumeOptions}
-                          placeholder="选择卷"
-                          disabled={archived || busy}
-                          onChange={(value) =>
-                            setRoundDraft({ ...roundDraft, scopeVolumeId: value || null })
-                          }
-                        />
-                      </Field>
                     )}
-                    {(roundDraft.scopeKind === "chapter" || roundDraft.scopeKind === "scene") && (
-                      <Field label="审校章节">
+                    {rounds.length > 0 && (
+                      <button
+                        type="button"
+                        className="novel-btn novel-btn-primary"
+                        disabled={archived || busy || loading}
+                        onClick={startNewRound}
+                      >
+                        <Plus size={13} aria-hidden="true" /> 新建轮次
+                      </button>
+                    )}
+                  </>
+                }
+                bodyClassName="novel-rv-rounds-body"
+              >
+                {rounds.length === 0 ? (
+                  <EmptyState
+                    size="lg"
+                    title="还没有审校轮次"
+                    hint="先定义一轮检查（例如「第一章连续性」），再逐条登记问题；问题不会改动正文。"
+                    action={
+                      <button
+                        type="button"
+                        className="novel-btn novel-btn-primary"
+                        disabled={archived || busy || loading}
+                        onClick={startNewRound}
+                      >
+                        <Plus size={13} aria-hidden="true" /> 新建轮次
+                      </button>
+                    }
+                  />
+                ) : (
+                  <ul className="novel-review-round-rows">
+                    {rounds.map((round) => (
+                      <li key={round.id}>
+                        <button
+                          type="button"
+                          className={`novel-review-round-row${
+                            round.id === selectedRoundId && !roundEditing ? " is-selected" : ""
+                          } ${roundStatusClass(round.status)}`}
+                          aria-label={`审校轮次 ${round.name}`}
+                          aria-current={round.id === selectedRoundId && !roundEditing ? "true" : undefined}
+                          onClick={() => selectRound(round)}
+                        >
+                          <span className="novel-review-round-no">#{round.roundNo}</span>
+                          <span className="novel-review-round-main">
+                            <strong>{round.name}</strong>
+                            <span className="novel-meta">
+                              {REVIEW_ROUND_STATUS_LABELS[round.status]} · {roundScopeText(round)}
+                            </span>
+                          </span>
+                          <span className="novel-review-counts">
+                            <span>{round.unresolvedCount} 未关闭</span>
+                            {round.highCount > 0 && (
+                              <span className="is-high">{round.highCount} 高</span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {roundEditing && (
+                  <FormSection title={roundBase ? "编辑轮次" : "新建审校轮次"}>
+                    <Field label="轮次名称" htmlFor="review-round-name">
+                      <input
+                        id="review-round-name"
+                        className="novel-input"
+                        value={roundDraft.name}
+                        maxLength={160}
+                        disabled={archived || busy}
+                        aria-invalid={Boolean(roundErrors.name)}
+                        onChange={(event) =>
+                          setRoundDraft({ ...roundDraft, name: event.target.value })
+                        }
+                      />
+                      {roundErrors.name && <span className="novel-field-error">{roundErrors.name}</span>}
+                    </Field>
+                    <Field label="本轮目标" htmlFor="review-round-goal">
+                      <textarea
+                        id="review-round-goal"
+                        className="novel-textarea"
+                        rows={2}
+                        value={roundDraft.goal}
+                        disabled={archived || busy}
+                        onChange={(event) =>
+                          setRoundDraft({ ...roundDraft, goal: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <div className="novel-field-grid">
+                      <Field label="审校范围">
                         <Select
-                          ariaLabel="审校章节"
-                          value={roundDraft.scopeChapterId ?? ""}
-                          options={chapterOptions}
-                          placeholder="选择章节"
+                          ariaLabel="审校范围"
+                          value={roundDraft.scopeKind}
+                          options={ROUND_SCOPE_OPTIONS}
                           disabled={archived || busy}
                           onChange={(value) =>
                             setRoundDraft({
                               ...roundDraft,
-                              scopeChapterId: value || null,
+                              scopeKind: value as ReviewRoundScope,
+                              scopeVolumeId: null,
+                              scopeChapterId: null,
                               scopeSceneId: null,
                             })
                           }
                         />
                       </Field>
-                    )}
-                    {roundDraft.scopeKind === "scene" && (
-                      <Field label="审校场景">
+                      <Field label="轮次状态">
                         <Select
-                          ariaLabel="审校场景"
-                          value={roundDraft.scopeSceneId ?? ""}
-                          options={scopeSceneOptions}
-                          placeholder="选择场景"
+                          ariaLabel="轮次状态"
+                          value={roundDraft.status}
+                          options={
+                            roundBase
+                              ? [roundBase.status, ...roundStatusTransitions(roundBase.status)].map(
+                                  (item) => ({
+                                    value: item,
+                                    label: REVIEW_ROUND_STATUS_LABELS[item],
+                                  }),
+                                )
+                              : ROUND_STATUS_OPTIONS.filter(
+                                  (option) => option.value === "planned" || option.value === "active",
+                                )
+                          }
                           disabled={archived || busy}
                           onChange={(value) =>
-                            setRoundDraft({ ...roundDraft, scopeSceneId: value || null })
+                            setRoundDraft({ ...roundDraft, status: value as ReviewRoundStatus })
                           }
                         />
                       </Field>
+                      {roundDraft.scopeKind === "volume" && (
+                        <Field label="审校卷">
+                          <Select
+                            ariaLabel="审校卷"
+                            value={roundDraft.scopeVolumeId ?? ""}
+                            options={volumeOptions}
+                            placeholder="选择卷"
+                            disabled={archived || busy}
+                            onChange={(value) =>
+                              setRoundDraft({ ...roundDraft, scopeVolumeId: value || null })
+                            }
+                          />
+                        </Field>
+                      )}
+                      {(roundDraft.scopeKind === "chapter" || roundDraft.scopeKind === "scene") && (
+                        <Field label="审校章节">
+                          <Select
+                            ariaLabel="审校章节"
+                            value={roundDraft.scopeChapterId ?? ""}
+                            options={chapterOptions}
+                            placeholder="选择章节"
+                            disabled={archived || busy}
+                            onChange={(value) =>
+                              setRoundDraft({
+                                ...roundDraft,
+                                scopeChapterId: value || null,
+                                scopeSceneId: null,
+                              })
+                            }
+                          />
+                        </Field>
+                      )}
+                      {roundDraft.scopeKind === "scene" && (
+                        <Field label="审校场景">
+                          <Select
+                            ariaLabel="审校场景"
+                            value={roundDraft.scopeSceneId ?? ""}
+                            options={scopeSceneOptions}
+                            placeholder="选择场景"
+                            disabled={archived || busy}
+                            onChange={(value) =>
+                              setRoundDraft({ ...roundDraft, scopeSceneId: value || null })
+                            }
+                          />
+                        </Field>
+                      )}
+                    </div>
+                    {roundErrors.scope && <span className="novel-field-error">{roundErrors.scope}</span>}
+                    <Field label="检查维度" hint="逗号分隔，最多 8 个">
+                      <TagEditor
+                        tags={roundDraft.dimensions}
+                        disabled={archived || busy}
+                        placeholder="结构，语言，连续性"
+                        onChange={(tags) => setRoundDraft({ ...roundDraft, dimensions: tags })}
+                      />
+                    </Field>
+                    {roundErrors.dimensions && (
+                      <span className="novel-field-error">{roundErrors.dimensions}</span>
                     )}
-                  </div>
-                  {roundErrors.scope && <span className="novel-field-error">{roundErrors.scope}</span>}
-                  <Field label="检查维度" hint="逗号分隔，最多 8 个">
-                    <TagEditor
-                      tags={roundDraft.dimensions}
-                      disabled={archived || busy}
-                      placeholder="结构，语言，连续性"
-                      onChange={(tags) => setRoundDraft({ ...roundDraft, dimensions: tags })}
-                    />
-                  </Field>
-                  {roundErrors.dimensions && (
-                    <span className="novel-field-error">{roundErrors.dimensions}</span>
-                  )}
-                  {roundDraft.scopeKind === "book" && (
-                    <p className="novel-meta">全书范围不限制问题所属章节；章节/场景仍可空。</p>
-                  )}
-                  {roundDraft.dimensions.length > 0 && (
-                    <p className="novel-meta">当前维度：{roundDraft.dimensions.join(" / ")}</p>
-                  )}
-                  <div className="novel-form-actions">
-                    <button
-                      type="button"
-                      className="novel-btn novel-btn-primary"
-                      disabled={archived || busy || roundMissing}
-                      onClick={() => void saveRound()}
-                    >
-                      {busy ? "保存中…" : roundBase ? "保存轮次" : "创建轮次"}
-                    </button>
-                    {selectedRound && (
+                    {roundDraft.scopeKind === "book" && (
+                      <p className="novel-meta">全书范围不限制问题所属章节；章节/场景仍可空。</p>
+                    )}
+                    {roundDraft.dimensions.length > 0 && (
+                      <p className="novel-meta">当前维度：{roundDraft.dimensions.join(" / ")}</p>
+                    )}
+                    <div className="novel-form-actions">
                       <button
                         type="button"
-                        className="novel-btn novel-btn-danger"
-                        disabled={archived || busy}
-                        onClick={() => setRoundDeleteTarget(selectedRound)}
+                        className="novel-btn novel-btn-primary"
+                        disabled={archived || busy || roundMissing}
+                        onClick={() => void saveRound()}
                       >
-                        <Trash2 size={12} /> 删除轮次
+                        {busy ? "保存中…" : roundBase ? "保存轮次" : "创建轮次"}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="novel-btn"
-                      disabled={busy}
-                      onClick={() => {
-                        setRoundEditing(false);
-                        setRoundErrors({});
-                        setRoundDraft(
-                          selectedRound ? roundDraftFrom(selectedRound) : emptyRoundDraft(),
-                        );
-                      }}
-                    >
-                      取消
-                    </button>
-                  </div>
-                  {actionError && <p className="novel-field-error">{actionError}</p>}
-                </FormSection>
-              )}
+                      {selectedRound && (
+                        <button
+                          type="button"
+                          className="novel-btn novel-btn-danger"
+                          disabled={archived || busy}
+                          onClick={() => setRoundDeleteTarget(selectedRound)}
+                        >
+                          <Trash2 size={12} aria-hidden="true" /> 删除轮次
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="novel-btn"
+                        disabled={busy}
+                        onClick={() => {
+                          setRoundEditing(false);
+                          setRoundErrors({});
+                          setRoundDraft(
+                            selectedRound ? roundDraftFrom(selectedRound) : emptyRoundDraft(),
+                          );
+                        }}
+                      >
+                        取消
+                      </button>
+                    </div>
+                    {actionError && <p className="novel-field-error">{actionError}</p>}
+                  </FormSection>
+                )}
 
-              {selectedRound && !roundEditing && (
-                <p className="novel-meta">
-                  <ChevronRight size={12} /> 当前轮次「{selectedRound.name}」：
-                  {roundScopeText(selectedRound)} · {selectedRound.dimensions.join(" / ") || "未设维度"}
-                </p>
-              )}
-            </WorkspacePanel>
-
+                {selectedRound && !roundEditing && (
+                  <p className="novel-meta novel-rv-round-summary">
+                    <ChevronRight size={12} aria-hidden="true" /> 当前轮次「{selectedRound.name}」：
+                    {roundScopeText(selectedRound)} · {selectedRound.dimensions.join(" / ") || "未设维度"}
+                  </p>
+                )}
+              </WorkspacePanel>
+            }
+          >
             <div className="novel-rv-issue-column">
               <WorkspacePanel
                 className="novel-rv-issues"
@@ -755,33 +845,66 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                       disabled={archived || busy || !canAddIssue}
                       onClick={startNewIssue}
                     >
-                      <Plus size={13} /> 记录问题
+                      <Plus size={13} aria-hidden="true" /> 记录问题
                     </button>
                   ) : undefined
                 }
                 toolbar={
                   selectedRound ? (
-                    <div className="novel-review-filters" role="group" aria-label="问题状态筛选">
-                      {(
-                        [
-                          ["open", "未关闭"],
-                          ["fixed", "已修复"],
-                          ["all", "全部"],
-                        ] as Array<[IssueFilter, string]>
-                      ).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          className={`novel-filter-chip${issueFilter === value ? " is-active" : ""}`}
-                          aria-pressed={issueFilter === value}
-                          onClick={() => {
-                            setIssueFilter(value);
-                            setIssueEditing(false);
-                          }}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                    <div className="novel-review-filters" role="group" aria-label="问题筛选">
+                      <SearchField
+                        value={keyword}
+                        onChange={setKeyword}
+                        ariaLabel="搜索问题标题、描述或证据"
+                        placeholder="搜索问题…"
+                        size="compact"
+                      />
+                      <Select
+                        ariaLabel="按严重度筛选"
+                        value={severityFilter}
+                        options={ISSUE_SEVERITY_OPTIONS}
+                        placeholder="全部严重度"
+                        disabled={archived || busy}
+                        onChange={(value) => setSeverityFilter(value as ReviewIssueSeverity | "")}
+                      />
+                      <Select
+                        ariaLabel="按来源筛选"
+                        value={sourceFilter}
+                        options={ISSUE_SOURCE_OPTIONS}
+                        placeholder="全部来源"
+                        disabled={archived || busy}
+                        onChange={(value) => setSourceFilter(value as ReviewIssueSource | "")}
+                      />
+                      <Select
+                        ariaLabel="按章节筛选"
+                        value={chapterFilter}
+                        options={chapterFilterOptions}
+                        placeholder="全部章节"
+                        disabled={archived || busy}
+                        onChange={(value) => setChapterFilter(value)}
+                      />
+                      <div className="novel-review-filter-chips" role="group" aria-label="问题状态筛选">
+                        {(
+                          [
+                            ["open", "未关闭"],
+                            ["fixed", "已修复"],
+                            ["all", "全部"],
+                          ] as Array<[IssueFilter, string]>
+                        ).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={`novel-filter-chip${issueFilter === value ? " is-active" : ""}`}
+                            aria-pressed={issueFilter === value}
+                            onClick={() => {
+                              setIssueFilter(value);
+                              setIssueEditing(false);
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : undefined
                 }
@@ -808,7 +931,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                             disabled={archived || busy}
                             onClick={startNewIssue}
                           >
-                            <Plus size={13} /> 登记问题
+                            <Plus size={13} aria-hidden="true" /> 登记问题
                           </button>
                         ) : undefined
                       }
@@ -817,12 +940,12 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                     <WorkspaceState
                       kind="no-results"
                       title="当前筛选没有问题"
-                      hint={`已按「${issueFilter === "open" ? "未关闭" : issueFilter === "fixed" ? "已修复" : "全部"}」筛选；清除筛选可查看全部问题。`}
+                      hint="调整关键词、严重度、来源、章节或状态筛选条件；清除筛选可查看全部问题。"
                       action={
                         <button
                           type="button"
                           className="novel-btn"
-                          onClick={() => setIssueFilter("all")}
+                          onClick={clearIssueFilters}
                         >
                           显示全部
                         </button>
@@ -845,9 +968,10 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                           onClick={() => selectIssue(issue)}
                         >
                           <span className={`novel-rv-sev is-${issue.severity}`}>
+                            <SeverityIcon severity={issue.severity} />
                             {REVIEW_ISSUE_SEVERITY_LABELS[issue.severity]}
                           </span>
-                          <span>
+                          <span className="novel-review-issue-main">
                             <strong>{issue.title}</strong>
                             <span className="novel-meta">
                               {REVIEW_ISSUE_TYPE_LABELS[issue.issueType]}
@@ -855,12 +979,14 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                               {issue.revisionNo ? ` · 第 ${issue.revisionNo} 版` : ""}
                             </span>
                           </span>
-                          <span className={`novel-rv-status ${STATUS_TONE[issue.status]}`}>
-                            {REVIEW_ISSUE_STATUS_LABELS[issue.status]}
+                          <span className="novel-rv-row-side">
+                            {issue.locationState === "stale" && (
+                              <span className="novel-rv-status is-warn">定位失效</span>
+                            )}
+                            <span className={`novel-rv-status ${STATUS_TONE[issue.status]}`}>
+                              {REVIEW_ISSUE_STATUS_LABELS[issue.status]}
+                            </span>
                           </span>
-                          {issue.locationState === "stale" && (
-                            <span className="novel-rv-status is-warn">定位失效</span>
-                          )}
                         </button>
                       </li>
                     ))}
@@ -1129,7 +1255,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                           disabled={archived || busy}
                           onClick={() => setIssueDeleteTarget(selectedIssue)}
                         >
-                          <Trash2 size={12} /> 删除问题
+                          <Trash2 size={12} aria-hidden="true" /> 删除问题
                         </button>
                       )}
                       <button
@@ -1149,37 +1275,44 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                   </FormSection>
                 ) : selectedIssue ? (
                   <div className="novel-rv-detail-text">
+                    <h4 className="novel-rv-detail-title">{selectedIssue.title}</h4>
                     <div className="novel-review-issue-meta">
+                      <span className={`novel-rv-sev is-${selectedIssue.severity}`}>
+                        <SeverityIcon severity={selectedIssue.severity} />
+                        {REVIEW_ISSUE_SEVERITY_LABELS[selectedIssue.severity]}
+                      </span>
+                      <span className={`novel-rv-status ${STATUS_TONE[selectedIssue.status]}`}>
+                        {REVIEW_ISSUE_STATUS_LABELS[selectedIssue.status]}
+                      </span>
                       <span>{issueLocationLabel(selectedIssue)}</span>
                       {selectedIssue.chapterTitle && <span>{selectedIssue.chapterTitle}</span>}
                       {selectedIssue.sceneTitle && <span>{selectedIssue.sceneTitle}</span>}
-                      {selectedIssue.source !== "human" && (
-                        <span>
-                          {REVIEW_ISSUE_SOURCE_LABELS[selectedIssue.source]}
-                          {selectedIssue.sourceDetail ? ` · ${selectedIssue.sourceDetail}` : ""}
-                        </span>
-                      )}
+                      <span>
+                        {REVIEW_ISSUE_TYPE_LABELS[selectedIssue.issueType]} ·{" "}
+                        {REVIEW_ISSUE_SOURCE_LABELS[selectedIssue.source]}
+                        {selectedIssue.sourceDetail ? ` · ${selectedIssue.sourceDetail}` : ""}
+                      </span>
                     </div>
                     {selectedIssue.description ? (
-                      <p>{selectedIssue.description}</p>
+                      <p className="novel-rv-detail-desc">{selectedIssue.description}</p>
                     ) : (
                       <p className="novel-meta">这条问题还没有补充描述。</p>
                     )}
                     {selectedIssue.evidence && (
-                      <p>
-                        <strong>证据：</strong>
-                        {selectedIssue.evidence}
-                      </p>
+                      <div className="novel-rv-evidence">
+                        <span className="novel-rv-evidence-label">证据</span>
+                        <p>{selectedIssue.evidence}</p>
+                      </div>
                     )}
                     {selectedIssue.suggestedAction && (
-                      <p>
-                        <strong>建议：</strong>
-                        {selectedIssue.suggestedAction}
-                      </p>
+                      <div className="novel-rv-action">
+                        <span className="novel-rv-action-label">建议处理</span>
+                        <p>{selectedIssue.suggestedAction}</p>
+                      </div>
                     )}
                     {selectedIssue.status === "fixed" && (
                       <p className="novel-meta">
-                        <CheckCircle2 size={12} /> 已修复；正文不会被自动改写。
+                        <CheckCircle2 size={12} aria-hidden="true" /> 已修复；正文不会被自动改写。
                       </p>
                     )}
                     {issueHistory.length > 0 && (
@@ -1221,7 +1354,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                 )}
               </WorkspacePanel>
             </div>
-          </div>
+          </WorkspaceSplit>
         </>
       )}
 
@@ -1251,6 +1384,6 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
         onCancel={() => setIssueDeleteTarget(null)}
         onConfirm={() => void deleteIssue()}
       />
-    </div>
+    </section>
   );
 }

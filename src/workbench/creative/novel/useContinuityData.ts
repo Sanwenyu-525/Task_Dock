@@ -32,13 +32,26 @@ export function useContinuityData(projectId: string) {
       Promise.allSettled([novelChapterList(projectId), novelScenePlanningSnapshot(projectId)]),
     ]);
     if (!current() || token !== seq.current) return;
-    if (core.ok) setSnapshot(core.value); else setLoadError(errorText(core.error));
+    // 核心快照兑现 null/undefined：按主数据失败分流，落页面级错误与重试。
+    if (core.ok) {
+      if (core.value == null) setLoadError("连续性快照返回为空");
+      else setSnapshot(core.value);
+    } else setLoadError(errorText(core.error));
     const [chapterResult, sceneResult] = aux;
     const failed: string[] = [], notes: string[] = [];
-    if (chapterResult.status === "fulfilled") setChapters(chapterResult.value.chapters);
-    else { failed.push("章节"); notes.push(errorText(chapterResult.reason)); }
-    if (sceneResult.status === "fulfilled") setScenes(sceneResult.value.scenes);
-    else { failed.push("场景"); notes.push(errorText(sceneResult.reason)); }
+    // 辅助组兑现 null/缺数组：归入该组局部失败，保留旧列表，不用空数组冒充成功空态。
+    if (chapterResult.status === "fulfilled" && Array.isArray(chapterResult.value?.chapters)) {
+      setChapters(chapterResult.value.chapters);
+    } else {
+      failed.push("章节");
+      notes.push(chapterResult.status === "fulfilled" ? "章节数据返回为空" : errorText(chapterResult.reason));
+    }
+    if (sceneResult.status === "fulfilled" && Array.isArray(sceneResult.value?.scenes)) {
+      setScenes(sceneResult.value.scenes);
+    } else {
+      failed.push("场景");
+      notes.push(sceneResult.status === "fulfilled" ? "场景数据返回为空" : errorText(sceneResult.reason));
+    }
     setAuxError(failed.length ? `${failed.join("、")}列表读取失败：${notes.join("；")}。范围选择已降级；Finding 与证据不受影响。` : null);
     setLoading(false);
   }, [projectId, epoch, current]);

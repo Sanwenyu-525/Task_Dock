@@ -1,0 +1,24 @@
+{
+  "project": "Task Dock 桌面端开发",
+  "mode": "immersive",
+  "theme": "dark",
+  "navs": [
+    "概览",
+    "项目管理",
+    "开发事项",
+    "仓库与风险",
+    "Agent 接续",
+    "构建与验收",
+    "任务关联",
+    "设置",
+    "可视化"
+  ],
+  "active": [
+    "Agent 接续"
+  ],
+  "innerWidth": 1440,
+  "docScrollWidth": 1440,
+  "bodyScrollWidth": 1440,
+  "overflowX": false,
+  "body": "TaskDock 工作空间 Task Dock 桌面端 开发 退出沉浸 全局功能 搜索当前项目内的任务、文件、现场与规划… Ctrl+Shift+F 快速创建 概览 项目管理 开发事项 仓库与风险 Agent 接续 构建与验收 任务关联 设置 可视化 导航布局 Task Dock 桌面端 开发 进行中 目标：主工作区，含调度器与集成台账 工作目录：D:\\Develop\\task_dock 开发工作台 运行中 Agent 0 等待调度 0 待处理交接 0 人工验收记录 2 协作任务：重构工作台拖拽排序的落盘逻辑 开发中 工作空间关联 开发手工关联 刷新 重构工作台拖拽排序的落盘逻辑 修复资源面板在高 DPI 下的错位 任务拆分 1 个交接包 2 并行执行 无 Agent 轮次 交接汇总 已登记 1 个包 主 Agent 集成验收 通过 该任务还没有可核对的 Agent 轮次候选（会话与轮次都来自本机 Agent 记录）。 待接续 / 需要关注 0 没有失败轮次或未验收的自述完成。注意：未读取到记录不等于没有问题。 交接包清单 包 调度器台账残留修复 — 交付包 v1 来自 未绑定会话 · 18 天前 交接包：调度器台账残留修复 — 交付包 v1 绑定会话 未绑定 创建时间 2026-11-15 16:30 敏感扫描 {\"hits\": 0} ## 结论 相位=queued 的台账需在 owner 死亡后 30s 回收。 ## 风险 缩短宽限可能放大误回收。 交接包正文是 Markdown 原文；「修改文件 / 接口变更 / 未解决问题」没有结构化字段， 本页不拆假分区。需要核对文件范围请到「仓库与风险」。 主 Agent 验收记录 1 条 通过 拖拽落盘改为单事务，200 次拖拽无丢行 2026-11-15 16:30 · 证据 1 项 记录口径 验收结论只认人工验收记录（`latestAcceptanceVerdict`）。Agent 完成轮次不等于验收通过：Agent 自述完成、构建成功、检查通过都不能替代人工验收。 去构建与验收 打开开发工作台 任务交接包 关联当前任务 编辑 调度器台账残留修复 — 交付包v1 会话：sess-seed-1 · 会话已失效18 天前 结论风险 按固定模板整理交接信息；留空的节不会写入 Markdown。 交接包标题 执行 Agent 会话（可选） 只登记这个交接包要交给哪个会话；不会自动执行，也不会自动生成验收记录。 搜索 默认列出最近 20 个会话；可搜索更早的标题或 ID。 项目背景 任务目标 当前实现情况 修改范围 展开其余 8 节（可选） 资料选择 全选 清空 勾选要带入交接包的笔记 / 暂存架条目；只写条目名，不带入正文。 快速笔记 巧 review 暂存架条目 TaskDock-Visual-Workbench-Engineering-Docs-v0.1.zip TaskDock_Collection_Notes_Docs_2026-12-02.zip 小说工作空间 TaskDock_外部Agent访问体系权限治理与能力集成开发执行提示词_v1.0.md TaskDock_外部Agent访问体系与能力中心集成治理规范_v1.0.md ADR-0027-project-workspace-single-lifecycle-entry.md TaskDock-project-hub-retirement-agent-prompt.md TaskDock_Development_Workspace_Phase2_Docs.zip 11-知识库工作台专家开发执行提示词.md 10-知识库工作台专项设计与实施规范.md c602bd00-055e-4f90-8b45-f74a709ef5ca.png 3c530815-6e75-474c-b5d6-d1fc03ab2b49.png 052d9ed9-d0aa-424b-965a-8c8edb99f4e8.png dcb315a2-235e-46fd-ae6c-4125a728f967.png a3ccb090-d663-4d25-b7a5-9e8dcf2b8aa9.png b41a1a4a-2aef-45ea-baec-11c10c7d7134.png 沈文源-全栈开发.pdf %E5%98%B4%E8%B4%AB%E5%B0%8F%E7%99%BD%E7%8C%AB_%E7%AC%AC%E4%B8%80%E5%BC%B9_24%E5%BC%A0%E5%AE%8C%E6%95%B4%E9%80%8F%E6%98%8E%E8%A1%A8%E6%83%85%E5%8C%85.zip %E5%98%B4%E8%B4%AB%E5%B0%8F%E7%99%BD%E7%8C%AB_%E7%AC%AC%E4%BA%8C%E5%BC%B9_%E9%98%B4%E9%98%B3%E6%80%AA%E6%B0%94%E7%AF%87_24%E5%BC%A0%E9%80%8F%E6%98%8EPNG.zip Markdown 预览 # 任务交接包：重构工作台拖拽排序的落盘逻辑 ## 项目背景 项目：Task Dock 路径：D:\\Develop\\task_dock 分支：main · 未提交 978 处 ## 任务目标 重构工作台拖拽排序的落盘逻辑 把 sort_order 的批量写入合并成一次事务，避免拖拽过程中频繁落盘。 扫描敏感内容 复制 Markdown 保存版本 版本记录（最近 5 版） v1 · 调度器台账残留修复 — 交付包 会话：sess-seed-1 · 会话已失效18 天前 查看 ⧉ × 验收工作台 验收通过 边界：Agent 完成状态 ≠ 验收通过；自动化测试通过 ≠ 人工验收通过。 关联规划功能查询失败：feature detail query failed 任务：重构工作台拖拽排序的落盘逻辑 验收标准 关联功能未填写验收标准；可手动添加（仅本页草稿）。 添加 Agent 已完成轮次 0 Agent 完成一轮不等于验收通过：这里只列出可核对的轮次，结论必须由人工选择。 当前任务没有已完成的 Agent 轮次（需要先建立任务 ↔ Agent 会话关联）。 验收结论摘要（必填） 登记证据 尚未登记证据（可选）。 验收通过 验收不通过 阻塞 未验证 验收结论摘要必填；为空时验收动作不可用。 验收记录（追加式，不可修改） 1 验收通过 拖拽落盘改为单事务，200 次拖拽无丢行 关联 Agent 轮次：run-seed-1 证据1： tmp/acceptance/seed/report.md 18 天前 Task Dock 桌面端 · 已读取 2 / 2 个关联任务 Agent 0 个会话 构建 82ca810（构建时未提交） · debug · 12-03 20:20 v0.5.0"
+}

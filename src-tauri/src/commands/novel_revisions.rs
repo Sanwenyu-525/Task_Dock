@@ -20,9 +20,7 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::agents::now_iso;
-use crate::commands::project_workspace::{
-    novel_chapter_save_content_in_conn,
-};
+use crate::commands::project_workspace::novel_chapter_save_content_in_conn;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
@@ -834,7 +832,13 @@ pub fn novel_manuscript_revision_restore(
     expected_content_sha256: String,
     expected_revision: Option<i64>,
 ) -> AppResult<NovelRevisionRestoreResult> {
-    revision_restore_checked_impl(&db, &project_id, &revision_id, &expected_content_sha256, expected_revision)
+    revision_restore_checked_impl(
+        &db,
+        &project_id,
+        &revision_id,
+        &expected_content_sha256,
+        expected_revision,
+    )
 }
 
 #[tauri::command]
@@ -845,7 +849,13 @@ pub fn novel_manuscript_revision_delete(
     expected_revision: Option<i64>,
     expected_history_revision: Option<i64>,
 ) -> AppResult<NovelRevisionReviewOk> {
-    revision_delete_checked_impl(&db, &project_id, &revision_id, expected_revision, expected_history_revision)?;
+    revision_delete_checked_impl(
+        &db,
+        &project_id,
+        &revision_id,
+        expected_revision,
+        expected_history_revision,
+    )?;
     Ok(NovelRevisionReviewOk { ok: true })
 }
 
@@ -903,8 +913,8 @@ pub fn novel_review_issue_delete(
 
 #[cfg(test)]
 mod tests {
-    use crate::commands::project_workspace::novel_chapter_get_impl;
     use super::*;
+    use crate::commands::project_workspace::novel_chapter_get_impl;
     use crate::commands::project_workspace::{
         novel_chapter_save_content_impl, novel_chapter_save_impl, novel_volume_save_impl,
         workspace_project_save_impl, WorkspaceProject,
@@ -1365,4 +1375,6 @@ mod tests {
 }
 
 mod snapshots;
-pub use snapshots::{review_snapshot_impl, review_snapshot_in_conn, review_snapshot_filtered_in_conn};
+pub use snapshots::{
+    review_snapshot_filtered_in_conn, review_snapshot_impl, review_snapshot_in_conn,
+};

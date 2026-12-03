@@ -14,8 +14,8 @@
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
-use crate::agent_access::{permissions as access_permissions, service};
 use crate::agent_access::store::{self, ActivityEntry};
+use crate::agent_access::{permissions as access_permissions, service};
 use crate::agent_access::{Principal, Source};
 use crate::commands::tasks::{
     create_task_tx, get_task_in_conn, list_tasks_inner, update_task_in_conn, TaskFilter, TaskInput,
@@ -23,7 +23,9 @@ use crate::commands::tasks::{
 use crate::db::{Db, Task};
 use crate::error::AppError;
 use crate::mcp::permissions::{self, Capability};
-use crate::mcp::tools::{arg_str, outcome, require_str, schema, CallOutcome, ToolCtx, ToolDef, ToolError};
+use crate::mcp::tools::{
+    arg_str, outcome, require_str, schema, CallOutcome, ToolCtx, ToolDef, ToolError,
+};
 use crate::mcp::PlanningChanged;
 
 fn agent_principal(ctx: &ToolCtx) -> Principal {
@@ -354,7 +356,10 @@ pub(crate) fn authorize_replay(
             let project = require_str(args, "project_id")?;
             let task = require_str(args, "task_id")?;
             access_permissions::authorize_project_task_write(
-                conn, &agent_principal(ctx), &project, &task,
+                conn,
+                &agent_principal(ctx),
+                &project,
+                &task,
             )
             .map_err(ToolError::Failed)?;
             Ok(true)
@@ -386,8 +391,16 @@ fn authorize_create_project(
 fn filter_from_args(args: &Value) -> Result<TaskFilter, ToolError> {
     let view = arg_str(args, "view").map(str::to_string);
     if let Some(view) = &view {
-        if !["today", "tomorrow", "week", "all", "overdue", "due_today", "scheduled"]
-            .contains(&view.as_str())
+        if ![
+            "today",
+            "tomorrow",
+            "week",
+            "all",
+            "overdue",
+            "due_today",
+            "scheduled",
+        ]
+        .contains(&view.as_str())
         {
             return Err(ToolError::Failed(AppError::Validation(format!(
                 "非法 view: {view}"
@@ -421,10 +434,7 @@ fn filter_from_args(args: &Value) -> Result<TaskFilter, ToolError> {
             .map(|v| v.min(3) as u8),
         search: arg_str(args, "search").map(str::to_string),
         sort,
-        limit: args
-            .get("limit")
-            .and_then(|v| v.as_u64())
-            .map(|v| v as u32),
+        limit: args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32),
     })
 }
 
@@ -451,9 +461,7 @@ fn input_from_args(args: &Value, require_title: bool) -> Result<TaskInput, ToolE
             .map(|v| v.min(3) as u8),
         category: arg_str(args, "category").map(str::to_string),
         tags,
-        due_at: args
-            .get("due_at")
-            .map(|v| v.as_str().map(str::to_string)),
+        due_at: args.get("due_at").map(|v| v.as_str().map(str::to_string)),
         remind_at: None,
         advance_minutes: None,
         recurrence: None,
@@ -473,13 +481,31 @@ pub(crate) fn call(
             if args.get("project_id").is_some() {
                 let project = require_str(args, "project_id")?;
                 let filter = filter_from_args(args)?;
-                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as u32;
-                let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0).min(10_000) as u32;
+                let limit = args
+                    .get("limit")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(50)
+                    .clamp(1, 200) as u32;
+                let offset = args
+                    .get("offset")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    .min(10_000) as u32;
                 let (items, page) = service::list_project_tasks(
-                    db, &agent_principal(ctx), &project, filter, limit, offset,
+                    db,
+                    &agent_principal(ctx),
+                    &project,
+                    filter,
+                    limit,
+                    offset,
                 )
                 .map_err(ToolError::Failed)?;
-                return Ok(Some(outcome(json!({ "items": items, "page": page }), "task", String::new(), None)));
+                return Ok(Some(outcome(
+                    json!({ "items": items, "page": page }),
+                    "task",
+                    String::new(),
+                    None,
+                )));
             }
             ensure_read_global(ctx)?;
             let filter = filter_from_args(args)?;
@@ -544,22 +570,26 @@ pub(crate) fn call(
             let input = input_from_args(args, true)?;
             let task_id = create_task_tx(conn, input).map_err(ToolError::Failed)?;
             if let Some(root) = &project {
-                crate::commands::project_workspace::workspace_task_link_add_tx(conn, root, &task_id)
-                    .map_err(ToolError::Failed)?;
+                crate::commands::project_workspace::workspace_task_link_add_tx(
+                    conn, root, &task_id,
+                )
+                .map_err(ToolError::Failed)?;
             }
             let mut task = get_task_in_conn(conn, &task_id).map_err(ToolError::Failed)?;
             let principal = agent_principal(ctx);
-            let revision = store::bump_revision(
-                conn,
-                "task",
-                &task_id,
-                &principal,
-                &task.updated_at,
-                "",
-            )
-            .map_err(ToolError::Failed)?;
+            let revision =
+                store::bump_revision(conn, "task", &task_id, &principal, &task.updated_at, "")
+                    .map_err(ToolError::Failed)?;
             task.revision = Some(revision);
-            log_task_activity(conn, ctx, "task.create", &task_id, revision, "创建任务", project.as_deref().unwrap_or(""));
+            log_task_activity(
+                conn,
+                ctx,
+                "task.create",
+                &task_id,
+                revision,
+                "创建任务",
+                project.as_deref().unwrap_or(""),
+            );
             let value = serde_json::to_value(&task).map_err(AppError::from)?;
             Ok(Some(outcome(
                 value,
@@ -580,7 +610,11 @@ pub(crate) fn call(
             let project = require_str(args, "project_id")?;
             let task = require_str(args, "task_id")?;
             let link = service::set_project_task_link_in_conn(
-                conn, &agent_principal(ctx), &project, &task, name == "taskdock_link_project_task",
+                conn,
+                &agent_principal(ctx),
+                &project,
+                &task,
+                name == "taskdock_link_project_task",
             )
             .map_err(ToolError::Failed)?;
             Ok(Some(outcome(
@@ -626,15 +660,9 @@ pub(crate) fn call(
             }
             let mut task = update_task_in_conn(conn, &task_id, input).map_err(ToolError::Failed)?;
             let principal = agent_principal(ctx);
-            let revision = store::bump_revision(
-                conn,
-                "task",
-                &task_id,
-                &principal,
-                &task.updated_at,
-                "",
-            )
-            .map_err(ToolError::Failed)?;
+            let revision =
+                store::bump_revision(conn, "task", &task_id, &principal, &task.updated_at, "")
+                    .map_err(ToolError::Failed)?;
             task.revision = Some(revision);
             log_task_activity(conn, ctx, "task.update", &task_id, revision, "更新任务", "");
             let value = serde_json::to_value(&task).map_err(AppError::from)?;

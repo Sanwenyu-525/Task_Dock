@@ -107,7 +107,8 @@ pub fn decrypt_envelope(key: &[u8; 32], aad: &str, envelope: &Value) -> Result<V
         .and_then(Value::as_str)
         .and_then(|value| STANDARD.decode(value).ok())
         .ok_or_else(|| "envelope_payload_invalid".to_string())?;
-    let cipher = XSalsa20Poly1305::new_from_slice(key).map_err(|_| "envelope_key_invalid".to_string())?;
+    let cipher =
+        XSalsa20Poly1305::new_from_slice(key).map_err(|_| "envelope_key_invalid".to_string())?;
     let plaintext = cipher
         .decrypt(Nonce::from_slice(&nonce), ciphertext.as_ref())
         .map_err(|_| "envelope_decrypt_failed".to_string())?;
@@ -236,9 +237,7 @@ pub fn pull_with_trace(
                 "life_item" => life_sync::load_life_item_change(conn, &id, seq)?,
                 "life_event" => life_sync::load_life_event_change(conn, &id, seq)?,
                 "life_event_item" => life_sync::load_life_event_item_change(conn, &id, seq)?,
-                "life_document_link" => {
-                    life_sync::load_life_document_link_change(conn, &id, seq)?
-                }
+                "life_document_link" => life_sync::load_life_document_link_change(conn, &id, seq)?,
                 // 未知实体（未来扩展）跳过但推进游标，避免阻塞已知实体同步。
                 _ => continue,
             };
@@ -320,10 +319,26 @@ pub fn apply_push_with_trace(
                 "task" => apply_task_op(&tx, device_id, op, &mut ack, &mut conflicts),
                 "note" => apply_note_op(&tx, device_id, op, &mut ack, &mut conflicts),
                 "capture" => apply_capture_op(&tx, device_id, op, &mut ack, &mut conflicts),
-                "life_item" => life_sync::apply_life_item_op(&tx, device_id, op, &mut ack, &mut conflicts),
-                "life_event" => life_sync::apply_life_event_op(&tx, device_id, op, &mut ack, &mut conflicts),
-                "life_event_item" => life_sync::apply_life_event_item_op(&tx, device_id, op, &mut ack, &mut conflicts),
-                "life_document_link" => life_sync::apply_life_document_link_op(&tx, device_id, op, &mut ack, &mut conflicts),
+                "life_item" => {
+                    life_sync::apply_life_item_op(&tx, device_id, op, &mut ack, &mut conflicts)
+                }
+                "life_event" => {
+                    life_sync::apply_life_event_op(&tx, device_id, op, &mut ack, &mut conflicts)
+                }
+                "life_event_item" => life_sync::apply_life_event_item_op(
+                    &tx,
+                    device_id,
+                    op,
+                    &mut ack,
+                    &mut conflicts,
+                ),
+                "life_document_link" => life_sync::apply_life_document_link_op(
+                    &tx,
+                    device_id,
+                    op,
+                    &mut ack,
+                    &mut conflicts,
+                ),
                 _ => {
                     conflicts.push(conflict(op, "invalid_patch", None));
                     Ok(())
@@ -347,9 +362,15 @@ pub fn apply_push_with_trace(
         })
     });
     match &result {
-        Ok(_) => crate::diagnostics::metrics::record_duration_async("mobile_sync", "apply_push", started),
+        Ok(_) => {
+            crate::diagnostics::metrics::record_duration_async("mobile_sync", "apply_push", started)
+        }
         Err(e) => {
-            crate::diagnostics::metrics::record_duration_async("mobile_sync", "apply_push", started);
+            crate::diagnostics::metrics::record_duration_async(
+                "mobile_sync",
+                "apply_push",
+                started,
+            );
             crate::diagnostics::metrics::record_failure("mobile_sync", "apply_push", e);
         }
     }
@@ -364,12 +385,7 @@ fn conflict(op: &SyncOp, reason: &str, server_record: Option<SyncChange>) -> Syn
     }
 }
 
-fn ack_op(
-    conn: &Connection,
-    device_id: &str,
-    op: &SyncOp,
-    ack: &mut Vec<String>,
-) -> AppResult<()> {
+fn ack_op(conn: &Connection, device_id: &str, op: &SyncOp, ack: &mut Vec<String>) -> AppResult<()> {
     record_op(conn, &op.op_id, device_id)?;
     ack.push(op.op_id.clone());
     Ok(())
@@ -486,7 +502,10 @@ fn apply_capture_op(
                     conflicts.push(conflict(op, "revision_mismatch", Some(server)));
                 } else {
                     // 桌面端已 handled/converted 的行同样按删除处理：手机端本来也不再展示。
-                    conn.execute("DELETE FROM quick_capture_items WHERE id = ?1", params![op.id])?;
+                    conn.execute(
+                        "DELETE FROM quick_capture_items WHERE id = ?1",
+                        params![op.id],
+                    )?;
                     ack_op(conn, device_id, op, ack)?;
                 }
             }
@@ -969,7 +988,11 @@ fn insert_task_from_patch(conn: &Connection, op: &SyncOp) -> AppResult<()> {
     Ok(())
 }
 
-fn update_task_from_patch(conn: &Connection, current: &SyncChange, patch: &Map<String, Value>) -> AppResult<()> {
+fn update_task_from_patch(
+    conn: &Connection,
+    current: &SyncChange,
+    patch: &Map<String, Value>,
+) -> AppResult<()> {
     let id = &current.id;
     let row = load_task_row(conn, id)?
         .ok_or_else(|| AppError::Validation("任务在更新过程中消失".into()))?;
@@ -1058,7 +1081,9 @@ fn update_task_from_patch(conn: &Connection, current: &SyncChange, patch: &Map<S
 fn validate_status(value: &str) -> AppResult<String> {
     match value {
         "pending" | "completed" => Ok(value.to_string()),
-        _ => Err(AppError::Validation("任务状态必须是 pending 或 completed".into())),
+        _ => Err(AppError::Validation(
+            "任务状态必须是 pending 或 completed".into(),
+        )),
     }
 }
 
@@ -1077,7 +1102,11 @@ fn apply_recurrence_patch(
         Value::String(text) if text.trim().is_empty() => return Ok(None),
         Value::String(text) => serde_json::from_str::<Value>(text)
             .map_err(|_| AppError::Validation("recurrenceRule 不是合法 JSON".into()))?,
-        _ => return Err(AppError::Validation("recurrenceRule 必须是字符串或 null".into())),
+        _ => {
+            return Err(AppError::Validation(
+                "recurrenceRule 必须是字符串或 null".into(),
+            ))
+        }
     };
     let freq = rule
         .get("freq")
@@ -1113,7 +1142,15 @@ fn apply_recurrence_patch(
                 SET freq = ?1, interval = ?2, by_weekday = ?3, by_monthday = ?4,
                     by_setpos = ?5, anchor = ?6
               WHERE id = ?7",
-            params![freq, interval, weekdays_json, by_monthday, by_setpos, anchor, rule_id],
+            params![
+                freq,
+                interval,
+                weekdays_json,
+                by_monthday,
+                by_setpos,
+                anchor,
+                rule_id
+            ],
         )?;
         return Ok(Some(rule_id.to_string()));
     }
@@ -1396,7 +1433,9 @@ mod tests {
         let db = test_db();
         insert_task(&db, "t1", "写日志");
         let seq1: i64 = db
-            .with_conn(|conn| Ok(conn.query_row("SELECT MAX(seq) FROM sync_changes", [], |r| r.get(0))?))
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT MAX(seq) FROM sync_changes", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert!(seq1 > 0);
 
@@ -1406,7 +1445,9 @@ mod tests {
         })
         .unwrap();
         let seq2: i64 = db
-            .with_conn(|conn| Ok(conn.query_row("SELECT MAX(seq) FROM sync_changes", [], |r| r.get(0))?))
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT MAX(seq) FROM sync_changes", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert!(seq2 > seq1);
 
@@ -1453,9 +1494,11 @@ mod tests {
 
         let row: (String, i64) = db
             .with_conn(|conn| {
-                Ok(conn.query_row("SELECT title, priority FROM tasks WHERE id='t1'", [], |r| {
-                    Ok((r.get(0)?, r.get(1)?))
-                })?)
+                Ok(
+                    conn.query_row("SELECT title, priority FROM tasks WHERE id='t1'", [], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?,
+                )
             })
             .unwrap();
         assert_eq!(row, ("手机创建".into(), 1));
@@ -1504,10 +1547,15 @@ mod tests {
         .unwrap();
         assert_eq!(result.conflicts.len(), 1);
         assert_eq!(result.conflicts[0].reason, "revision_mismatch");
-        assert_eq!(result.conflicts[0].server_record.as_ref().unwrap().fields["title"], "桌面新文");
+        assert_eq!(
+            result.conflicts[0].server_record.as_ref().unwrap().fields["title"],
+            "桌面新文"
+        );
 
         let title: String = db
-            .with_conn(|conn| Ok(conn.query_row("SELECT title FROM tasks WHERE id='t1'", [], |r| r.get(0))?))
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT title FROM tasks WHERE id='t1'", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert_eq!(title, "桌面新文");
     }
@@ -1529,7 +1577,9 @@ mod tests {
         assert_eq!(result.ack, vec!["op-del"]);
 
         let exists: i64 = db
-            .with_conn(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM tasks WHERE id='t1'", [], |r| r.get(0))?))
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT COUNT(*) FROM tasks WHERE id='t1'", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert_eq!(exists, 0);
 
@@ -1603,7 +1653,10 @@ mod tests {
             .unwrap()
             .rev;
         let update = op_for("note", "op-n2", "n1", rev, json!({"body": "新正文"}));
-        assert_eq!(apply_push(&db, "device-1", &[update]).unwrap().ack, vec!["op-n2"]);
+        assert_eq!(
+            apply_push(&db, "device-1", &[update]).unwrap().ack,
+            vec!["op-n2"]
+        );
         let (content, revision): (String, i64) = db
             .with_conn(|conn| {
                 Ok(conn.query_row(
@@ -1633,7 +1686,9 @@ mod tests {
             "桌面新标题"
         );
         let title: String = db
-            .with_conn(|conn| Ok(conn.query_row("SELECT title FROM notes WHERE id='n1'", [], |r| r.get(0))?))
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT title FROM notes WHERE id='n1'", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert_eq!(title, "桌面新标题");
 
@@ -1647,9 +1702,14 @@ mod tests {
             .rev;
         let mut delete = op_for("note", "op-n4", "n1", latest, json!({}));
         delete.deleted = true;
-        assert_eq!(apply_push(&db, "device-1", &[delete]).unwrap().ack, vec!["op-n4"]);
+        assert_eq!(
+            apply_push(&db, "device-1", &[delete]).unwrap().ack,
+            vec!["op-n4"]
+        );
         let exists: i64 = db
-            .with_conn(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM notes WHERE id='n1'", [], |r| r.get(0))?))
+            .with_conn(|conn| {
+                Ok(conn.query_row("SELECT COUNT(*) FROM notes WHERE id='n1'", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert_eq!(exists, 0);
         let tombstone = pull(&db, 0, 500)
@@ -1713,7 +1773,10 @@ mod tests {
             })
             .unwrap();
         assert_eq!(row, ("client-1".into(), "手机收集".into(), "inbox".into()));
-        assert_eq!(apply_push(&db, "device-1", &[create]).unwrap().ack, vec!["op-c1"]);
+        assert_eq!(
+            apply_push(&db, "device-1", &[create]).unwrap().ack,
+            vec!["op-c1"]
+        );
 
         // 不同 id 复用同一 client_id：拒绝而不是撞唯一索引
         let duplicate = op_for(
@@ -1736,7 +1799,10 @@ mod tests {
             .rev;
         let mut delete = op_for("capture", "op-c3", "c1", rev, json!({}));
         delete.deleted = true;
-        assert_eq!(apply_push(&db, "device-1", &[delete]).unwrap().ack, vec!["op-c3"]);
+        assert_eq!(
+            apply_push(&db, "device-1", &[delete]).unwrap().ack,
+            vec!["op-c3"]
+        );
         let exists: i64 = db
             .with_conn(|conn| {
                 Ok(conn.query_row(
@@ -1815,11 +1881,7 @@ mod tests {
         assert_eq!(result.conflicts.len(), 1);
         assert_eq!(result.conflicts[0].reason, "life_item_name_conflict");
         assert_eq!(
-            result.conflicts[0]
-                .server_record
-                .as_ref()
-                .unwrap()
-                .id,
+            result.conflicts[0].server_record.as_ref().unwrap().id,
             "item-desk"
         );
         let name: String = db

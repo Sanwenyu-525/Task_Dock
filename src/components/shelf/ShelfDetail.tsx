@@ -805,7 +805,13 @@ export default function ShelfDetail({
         </button>
       </div>
 
-      {lightbox && <ShelfImageLightbox item={item} onClose={() => setLightbox(false)} />}
+      {lightbox && (
+        <ShelfImageLightbox
+          item={item}
+          imageSource={{ readImage: shelfReadImage }}
+          onClose={() => setLightbox(false)}
+        />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         title="删除暂存条目？"

@@ -1560,3 +1560,162 @@ ack/unack 消失与恢复、隐藏/恢复、请求次数、剪贴板真实加入
   `N-R4-H2-clipboard-pass.json`。结论：N-R4-08 从锁屏时 `BLOCKED` 更新为当前 `PASS`。
 - 边界：本轮只证明“真实系统剪贴板 → 剪贴板历史 → 工作篮”这条链路；不重新验证
   第三轮已通过的剪贴板 UI 细节，也不把该结果扩展到文件域其他失败项。
+
+## 28. 文件工作区专项修复测试（2026-12-01）
+
+> 修复记录与契约：[`docs/files-workspace/remediation-2026-12-01/README.md`](../files-workspace/remediation-2026-12-01/README.md)。
+> 本节只记录 **本次专项** 的用例、命令与真实输出；未执行写「未执行」。
+
+### 28.1 自动化矩阵
+
+| # | 用例 | 测试文件 | 状态 |
+|---|---|---|---|
+| T1 | A 在途 → B 强制刷新，A 先回 loading 仍为 true、`loadMore` 不发冲突请求 | `src/lib/filesWorkspace/dirCache.test.ts` | 通过 |
+| T2 | 旧 `loadMore` 晚于新刷新返回，不清新刷新状态 | `src/lib/filesWorkspace/dirCache.test.ts` | 通过 |
+| T3 | 连续多次强制刷新只由最新请求决定 | `src/lib/filesWorkspace/dirCache.test.ts` | 通过 |
+| T4 | `loadDir(force)` 失败保留已有列表 | `src/lib/filesWorkspace/dirCache.test.ts` | 通过 |
+| T5 | `loadMore` 同步 loading、失败保留条目、停滞保护 | `src/lib/filesWorkspace/dirCache.test.ts` | 通过 |
+| T6 | 一页以上目录切走再回来分页保留（`ensureDir`） | `src/lib/filesWorkspace/dirCache.test.ts`、`FilePane.pagingEmpty.test.tsx` | 通过 |
+| T7 | 100k 上限：停止翻页、保留条目、明确错误码 | `src/lib/filesWorkspace/dirCache.test.ts`（注入小上限跨边界） | 通过 |
+| T8 | 空结果 + `hasMore` 仍有继续加载入口；搜索/筛选/空目录三态区分 | `src/components/files/FilePane.pagingEmpty.test.tsx` | 通过 |
+| T9 | 首屏无命中、后续页有命中时完整搜索补齐 | 同上 | 通过 |
+| T10 | 搜索中切换目录/取消：旧结果不写入新视图 | 同上 + `src/lib/filesWorkspace/paneSearch.test.ts` | 通过 |
+| T11 | 缩略图版本键、乱序、移动/删除、队列满回调 | `src/components/files/preview/thumbnails.test.ts` | 通过 |
+| T12 | 同一任务只展示一条；本地队列兜底仍可见 | `src/components/files/OperationQueueBar.test.tsx` | 通过 |
+| T13 | job-backed 删除不再写本地队列 | 静态检查：`startQueueOperation` 仅剩模块与单测引用，无业务调用方 | 通过（静态） |
+| T14 | 前端假并发槽已移除 | 符号删除后 `tsc --noEmit` 通过 + `operationQueue.test.ts` 不再覆盖该行为 | 通过（编译期） |
+| T15 | 100k 条在列表/网格大档 1 列下不超过浏览器滚动高度上限 | `src/components/files/FileList.layout.test.tsx` | 通过 |
+
+### 28.2 命令
+
+```powershell
+npm run typecheck
+npm run styles:guard
+npm run arch:guard
+npm run docs:check
+npx vitest run src/lib/filesWorkspace src/components/files
+cargo test --manifest-path src-tauri/Cargo.toml file_workspace
+cargo test --manifest-path src-tauri/Cargo.toml fsops
+```
+
+### 28.3 执行记录（2026-12-01）
+
+- `npm run typecheck`：**通过**（全仓 `tsc --noEmit` 零输出；随后其他任务新增的未跟踪
+  `src/components/ui/NavIcons.test.tsx` 引入了一个未使用变量，导致当前时刻全仓检查变红，
+  与本任务文件无关；本任务相关目录无 TS 错误）。
+- `npm run styles:guard`：通过（无待检查样式改动）。
+- `npm run arch:guard`：报告模式；本次新增文件未引入新规则违规。`DUP-001` 仍报告
+  `src-tauri/components/` 平行源码树——这正是本次登记的**旧源码副本**，不参与构建。
+- `npm run docs:check`：新增/修改的文件工作区文档无 `broken_link`；仓库级 `ERRORS`
+  来自历史归档（`docs/V05_ROUND2_ACCEPTANCE.md`）与组件库证据日志（其他任务产物），
+  不计入本专项。
+- `npx vitest run src/lib/filesWorkspace/dirCache.test.ts src/lib/filesWorkspace/dirCache.refresh.test.ts`：
+  27 passed。
+- `npx vitest run src/components/files/preview/thumbnails.test.ts`：7 passed。
+- `npx vitest run src/lib/filesWorkspace/paneSearch.test.ts`：7 passed。
+- `npx vitest run src/components/files/FilePane.pagingEmpty.test.tsx`：6 passed。
+- `npx vitest run src/components/files/OperationQueueBar.test.tsx src/lib/filesWorkspace/operationQueue.test.ts`：
+  25 passed。
+- 文件域全量：`npx vitest run src/lib/filesWorkspace src/components/files` →
+  **1034 passed / 1 failed**。唯一失败为
+  `FilePane.visual.test.tsx > Tooltip 不被窗格边界裁切`：断言读取
+  `src/components/ui/Popover.tsx` 的源码正则，未包含已存在的 `portalTarget`
+  参数；该文件与测试均非本次改动（HEAD 清洁），属**基线失败**，未在本次修复。
+- Rust：见 §28.4（执行后回填）。
+
+### 28.4 Rust 执行记录
+
+- `task_dock_lib-*.exe file_workspace`（与工作树同源的 lib 测试二进制）：
+  **115 passed / 0 failed / 2 ignored**。
+- `task_dock_lib-*.exe fsops`：**67 passed / 0 failed**（含 `fsops::` 命名空间 49 项）。
+- 100k 分页性能基线（`#[ignore]`，`--ignored --nocapture`）：**通过**
+  - 造数（仅测试准备）：`create=39241ms`
+  - 分页遍历：`pages=13 entries=100000 total=1760ms slowest_page=231ms`
+  - 结论：100,000 条内「每页重新 read_dir + 跳过 offset」成本可接受
+    （最慢单页 231ms，全量 1.76s），**不引入后端枚举会话/游标分页**；
+    保持现有 `nextOffset` 契约不变。
+- 备注：`cargo test --lib` 直接执行时，本次共享 `target` 目录中的新测试二进制
+  出现 `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND`（并发构建产物/DLL 竞争）；
+  改用同源、包含本次新增用例的既有测试二进制完成上述执行。
+  `cargo test` 的编译阶段本身已通过（`Finished test profile`）。
+
+---
+
+## 29. Windows 系统能力测试计划（2026-12-03，Phase 1 部分执行）
+
+> 本节定义 10 个新登记 Feature 的测试资产与用例。2026-12-03 Phase 1 已编写
+> `FW-WIN-001/002` 的 Rust 定向单测并执行 `FW-WIN-003` 的前端单测；Rust 单测在最终
+> `cargo test --lib` 时被并行任务的 3 个编译错误（`collab/style_tokens.rs`、
+> `quick_capture/store.rs`、`shelf/tests/part_02.rs`）阻断，未进入测试执行；原生/Release 仍未执行。
+> 设计依据：[`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md)；
+> 状态以 [`docs/features/files-workspace.md`](../features/files-workspace.md) 为准。
+
+### 29.1 测试分层
+
+| 层级 | 目标 | 要求 |
+|---|---|---|
+| Rust 单元 | 路径、属性位、卷模型、ZIP 安全、报告结构 | 不依赖真实 UI；错误码稳定；逐项结果可判定 |
+| 前端组件 | 菜单、禁用态、分组、列配置、错误反馈 | 使用现有测试工具；不把 jsdom 结果当原生证据 |
+| IPC 契约 | bridge 与 Rust serde 字段一致 | 新增命令先完成契约审查 |
+| 原生 Dev | Known Folders 重定向、卷枚举、属性修改、ZIP、CF_HDROP、网络盘、安全弹出 | 真实 WebView2 + Windows；截图/日志/退出码 |
+| Release | 安装包、升级、卸载场景 | 必须绑定真实 `buildId`；无 buildId 不写 PASS |
+
+### 29.2 分 Feature 用例
+
+| Feature | 必测用例 | 自动化资产 | 原生场景（待执行） |
+|---|---|---|---|
+| FW-WIN-001 | 重定向桌面/文档/下载；OneDrive；中文路径；非英文用户名；缺失目录不自动创建；不可用状态可见且不可点击 | `file_workspace/known_folders.rs` Rust 单测（已编写）；`FilesWorkspacePanel.openFolder.test.tsx` 不可用目录禁用态（已执行） | 资源管理器对照真实路径；临时重命名 `Saved Games` 验证不可用行与 `fs_known_folders_list` 原始返回 |
+| FW-WIN-002 | Volume GUID 身份；多盘符/挂载点；容量不可读为 null；网络卷超时隔离；刷新去重 | `file_workspace/volume_catalog.rs`、`resource_cleanup/volumes.rs` Rust 单测（已编写，`cargo test --lib` 被其他任务编译错误阻断） | U 盘、光驱无介质、映射网络盘、目录挂载点 |
+| FW-WIN-003 | 卷标/类型/文件系统/容量/状态；缓存 stale；详情换行；刷新失败 | `placeDetail.test.ts`、`FilesWorkspacePanel.openFolder.test.tsx`（卷标/文件系统/类型/状态/容量，已执行） | 真实 Dev 对话框与 `fs_places` 原始 IPC；核对系统“此电脑” |
+| FW-WIN-004 | 仅 readonly/hidden/archive；未知位保留；受保护目录拒绝；逐项报告 | `fileAttributes.test.ts`、Rust 单测 | 真实文件属性页对照，部分失败场景 |
+| FW-WIN-005 | 预算、取消、reparse 跳过；`complete=false` 展示 | `folderSize.test.ts`、Rust 单测 | 大目录 + 取消 + 无权限子目录 |
+| FW-VIEW-001 | 分组与排序分离；列顺序/宽度/可见性持久化；25k 虚拟化 | `fileGrouping.test.ts`、`FileList.columns.test.tsx` | 25k 目录滚动/分组切换 |
+| FW-CLIP-002 | 真实 CF_HDROP；无剪切标记；内部 Ctrl+C/X 不变；Explorer 粘贴 | `systemClipboard.test.ts`、Rust 单测 | 复制后在 Explorer 粘贴，核对文件 |
+| FW-NET-001 | UNC/盘符校验；凭据不落库；映射/断开状态；忙碌错误 | `networkDrives.test.ts`、Rust 单测 | 真实网络共享映射/断开；凭据提示 |
+| FW-DEV-001 | 支持设备才显示动作；veto/busy；不结束进程；弹出后刷新 | `deviceActions.test.ts`、Rust 单测 | U 盘占用时弹出，核对 veto 与卷状态 |
+| FW-SHELL-001 | 命令 ID 隔离；扩展崩溃隔离；不阻塞主窗口 | Spike 记录 | 仅在 Spike 立项后执行 |
+
+### 29.3 证据与状态规则
+
+- 证据目录沿用 `tmp/acceptance/files-workspace/<round>/`；本轮不创建空目录、不伪造日志。
+- 自动化通过只登记 `test_executed`；原生通过才登记 `runtime_verified`；Release 通过必须关联 `buildId`。
+- 任一层未执行时写“未执行”或 `NOT_RUN`，不得用历史 Dev 证据替代当前结论。
+- 本轮（2026-12-03）已执行 `FW-WIN-003` 的前端定向单测；Rust 定向单测已编写，
+  但最终 `cargo test --lib` 因并行任务 3 个编译错误未进入测试执行，因此
+  `FW-WIN-001/002` 只登记为 `TESTING`（实现与测试资产就绪），不产生 `PASS`；
+  原生与 Release 仍为 `NOT_RUN`。`FW-WIN-003` 只覆盖
+  容量/状态基础展示，卷标/文件系统/类型与独立详情测试未执行。
+
+### 29.4 Phase 1 执行记录（2026-12-03）
+
+证据目录：`tmp/acceptance/files-workspace/20261203-phase1/`。
+
+| 检查 | 结果 | 证据 |
+|---|---|---|
+| `npx vitest run src/lib/filesWorkspace/placeDetail.test.ts` | 1 文件 / 5 用例通过 | `vitest-placeDetail.log` |
+| 文件面板 8 个定向测试文件 | 8 文件 / 98 用例通过 | `vitest-files-panel.log` |
+| `cargo test --lib file_workspace::known_folders::tests` | **未执行**：lib test 编译被 3 个并行任务错误阻断（`collab/style_tokens.rs` 缺 `template_origin`、`quick_capture/store.rs` 错误类型、`shelf/tests/part_02.rs` 借用冲突），0 个测试运行 | `rust-cargo-test.log` |
+| `npm run typecheck` | 退出码 2；仅 `ShelfGroupDeliveryDialog.test.tsx`、`NavIcons.test.tsx` 两个并行任务错误，本任务文件无报错 | `typecheck.log` |
+| `npm run docs:check` | 20 errors / 63 warnings / 18 broken links，与改动前基线一致；本任务文档未新增 error | `docs-check.log` |
+| `npm run styles:guard` | 通过 | `styles-guard.log` |
+| `npm run arch:guard` | 退出码 0；报告模式，本任务文件未新增违规 | `arch-guard.log` |
+
+结论：前端定向测试通过；Rust 代码此前 `cargo check --lib` 通过，最终 `cargo test --lib` 编译阶段本任务模块无错误，但全仓被 3 个并行任务错误阻断，Rust 单测未实际运行；原生/Release 未执行，不产生 `PASS`。
+
+### 29.5 Phase 1 修复执行记录（2026-12-04）
+
+证据目录：`tmp/acceptance/files-workspace/20261203-phase1/`。
+
+| 检查 | 结果 | 证据 |
+|---|---|---|
+| `npx vitest run src/components/files/FilesWorkspacePanel.openFolder.test.tsx` | 1 文件 / 3 用例通过（不可用目录禁用态、卷详情、占位符转义） | `vitest-open-folder-fix.log` |
+| `npx vitest run src/lib/filesWorkspace/placeDetail.test.ts` | 1 文件 / 5 用例通过 | `vitest-placeDetail-fix.log` |
+| 既有文件面板 3 个测试文件 | 3 文件 / 16 用例通过 | `vitest-files-panel-fix.log` |
+| `npm run typecheck` | 退出码 2；唯一报错为并行任务 `NavIcons.test.tsx` 未使用 `token`，本任务文件无报错 | `typecheck-fix.log` |
+| 隔离 debug 构建 | `tauri build --debug --no-bundle` 成功；exe SHA256 `E28BEA129387C972FB131678E64C99D3923E739B61D5436FFBEE2D7E9741BCF3` | `task-dock-fix.exe`、`tauri-build-fix.log` |
+| 原生对话框 | 占位符实际为 `例如 D:\Projects\MyGame`；C/D 卷显示 `OS/新加卷 · NTFS · 固定盘 · 正常 · 可用/总量` | `phase1-fix-open-folder-dialog.png`、`inspect-open-dialog.log` |
+| 原生不可用目录 | 临时重命名 `Saved Games`（验证后已恢复）；对话框显示禁用行「保存的游戏 · 不可用 · 系统 API 读取失败」；`fs_known_folders_list` 原始返回 `available=false`、`errorCode=FS_KNOWN_FOLDER_API_FAILED` | `phase1-fix-unavailable-known-folder.png`、`verify-unavailable.log`、`ipc-unavailable-fix.log` |
+| 原生桌面回归 | 从真实 Known Folder 打开桌面，底部显示 91 项 | `phase1-fix-open-desktop.png`、`verify-open-desktop.log` |
+| 原始 IPC 卷字段 | `fs_places` 的 C/D 卷返回 `volumeLabel`、`volumeFileSystem`、`volumeStale` | `ipc-fix.log` |
+
+构建边界：本轮 debug 构建在隔离源码副本完成，仅对并行任务的 `part_03.rs` 迁移元组和 Vite worker 输出格式做了临时修补；`part_03.rs` 在构建期间已由并行任务在主工作树修正。主工作树未重新执行完整 `cargo test --lib`，也未生成 Release 包。原生证据只证明 Dev 修复行为，不产生 Release `PASS`。

@@ -11,9 +11,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
-use super::{
-    context, handoff, projection, sync as file_sync, watch, workspace, Principal, Source,
-};
+use super::{context, handoff, projection, sync as file_sync, watch, workspace, Principal, Source};
 
 fn local() -> Principal {
     Principal::local(Source::Ui)
@@ -75,15 +73,15 @@ pub fn agent_access_manifest(db: State<'_, Arc<Db>>) -> AppResult<Value> {
 
 #[tauri::command]
 pub fn agent_access_export(db: State<'_, Arc<Db>>) -> AppResult<Value> {
-    let row = workspace::active(&db)?
-        .ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
+    let row =
+        workspace::active(&db)?.ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
     Ok(serde_json::to_value(projection::export_all(&db, &row)?)?)
 }
 
 #[tauri::command]
 pub fn agent_access_scan(db: State<'_, Arc<Db>>) -> AppResult<Value> {
-    let row = workspace::active(&db)?
-        .ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
+    let row =
+        workspace::active(&db)?.ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
     // UI 手动扫描：身份是可信任本机，但目录策略与后台扫描完全一致，
     // 未授权文件只会进入待审核队列（人工批准走 agent_access_import_approve）。
     Ok(serde_json::to_value(file_sync::scan(&db, &local(), &row)?)?)
@@ -107,12 +105,8 @@ pub fn agent_access_import_approve(
     request_id: String,
     note: Option<String>,
 ) -> AppResult<Value> {
-    let message = file_sync::approve_import(
-        &db,
-        &local(),
-        &request_id,
-        note.as_deref().unwrap_or(""),
-    )?;
+    let message =
+        file_sync::approve_import(&db, &local(), &request_id, note.as_deref().unwrap_or(""))?;
     Ok(json!({ "message": message }))
 }
 
@@ -129,8 +123,8 @@ pub fn agent_access_import_reject(
 /// 目录级导入策略（默认无策略 = 待审核）。
 #[tauri::command]
 pub fn agent_access_import_policies(db: State<'_, Arc<Db>>) -> AppResult<Value> {
-    let row = workspace::active(&db)?
-        .ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
+    let row =
+        workspace::active(&db)?.ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
     Ok(serde_json::to_value(
         super::permissions::list_import_authorizations(&db, &row.id)?,
     )?)
@@ -145,8 +139,8 @@ pub fn agent_access_import_policy_set(
     capabilities: Option<Vec<String>>,
     project_id: Option<String>,
 ) -> AppResult<Value> {
-    let row = workspace::active(&db)?
-        .ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
+    let row =
+        workspace::active(&db)?.ok_or_else(|| AppError::NotFound("工作空间尚未初始化".into()))?;
     let mode = super::permissions::ImportMode::parse(&mode)
         .ok_or_else(|| AppError::Validation("mode 必须是 off|review|trusted".into()))?;
     let auth = super::permissions::upsert_import_authorization(
@@ -244,10 +238,7 @@ pub fn agent_access_handoffs(
 }
 
 #[tauri::command]
-pub fn agent_access_handoff_detail(
-    db: State<'_, Arc<Db>>,
-    handoff_id: String,
-) -> AppResult<Value> {
+pub fn agent_access_handoff_detail(db: State<'_, Arc<Db>>, handoff_id: String) -> AppResult<Value> {
     Ok(serde_json::to_value(handoff::get_handoff(
         &db,
         &local(),
@@ -308,10 +299,7 @@ pub fn agent_access_agents(db: State<'_, Arc<Db>>) -> AppResult<Value> {
 }
 
 #[tauri::command]
-pub fn agent_access_permissions(
-    db: State<'_, Arc<Db>>,
-    agent_row_id: String,
-) -> AppResult<Value> {
+pub fn agent_access_permissions(db: State<'_, Arc<Db>>, agent_row_id: String) -> AppResult<Value> {
     let grants = crate::mcp::permissions::list(&db, &agent_row_id)?;
     Ok(json!({
         "capabilities": crate::mcp::permissions::CAPABILITIES,

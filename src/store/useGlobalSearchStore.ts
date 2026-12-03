@@ -751,12 +751,14 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
   consumeLocate: () => set({ pendingLocate: null }),
 
   requestLocate: (intent) =>
-    set((s) => ({
+    set({
       pendingLocate: {
         ...intent,
-        token: (s.pendingLocate?.token ?? 0) + 1,
+        // 所有定位入口共用同一模块级单调序列；consumeLocate 清空 pendingLocate
+        // 不能让下一次定位从 1 重来，否则已消费但仍在途的旧请求会与新请求同 token。
+        token: ++locateSeq,
       },
-    })),
+    }),
 
   requestShelfLocate: (id, kind) =>
     set({
@@ -806,4 +808,6 @@ export function resetGlobalSearchTimers() {
   clearPhraseDebounce();
   searchSeq += 1;
   phraseSeq += 1;
+  // 测试隔离：定位 token 是模块级全局序列，重置避免用例间继承。
+  locateSeq = 0;
 }

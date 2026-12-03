@@ -1,0 +1,92 @@
+[
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "概览",
+    "file": "27-narrow-global-light-overview.png",
+    "active": "概览",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "项目管理",
+    "file": "28-narrow-global-light-project-management.png",
+    "active": "项目管理,目标与计划",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "可视化",
+    "file": "29-narrow-global-light-visuals.png",
+    "active": "可视化",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "开发事项",
+    "file": "30-narrow-global-light-items.png",
+    "active": "开发事项",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "仓库与风险",
+    "file": "31-narrow-global-light-git-risk.png",
+    "active": "仓库与风险",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "Agent 接续",
+    "file": "32-narrow-global-light-agents.png",
+    "active": "Agent 接续",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "构建与验收",
+    "file": "33-narrow-global-light-builds.png",
+    "active": "构建与验收",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "任务关联",
+    "file": "34-narrow-global-light-links.png",
+    "active": "任务关联",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "global",
+    "theme": "light",
+    "module": "设置",
+    "file": "35-narrow-global-light-settings.png",
+    "active": "设置",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  }
+]

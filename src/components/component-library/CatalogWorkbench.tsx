@@ -2,23 +2,24 @@
 //!
 //! 预览只走已注册静态白名单；未注册资产显示元数据与原因，不执行用户代码。
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronLeft, Copy, Layers, List, Network, PanelLeft, Rows3, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Boxes, FolderTree, Layers, List, Network, Rows3, SlidersHorizontal } from "lucide-react";
 
 import { t, type MessageKey } from "../../i18n";
 import type { CatalogAsset } from "./catalogModel";
-import { buildUsageExample } from "./catalogModel";
 import { previewEntryForAsset } from "./preview/registry";
 import ComponentPreview from "./ComponentPreview";
-import PreviewWorkbench from "./preview/PreviewWorkbench";
-import StorybookPreviewPanel from "./StorybookPreviewPanel";
+import FocusWorkbench from "./FocusWorkbench";
 import StyleAssetPreview from "./StyleAssetPreview";
-import { EmptyState, SearchField, StatusBadge } from "../ui";
+import VirtualRows from "./VirtualRows";
+import { EmptyState, SearchField } from "../ui";
 
-export type CatalogView = "grid" | "list" | "tree";
+export type CatalogView = "grid" | "list" | "tree" | "group";
 
 export interface CatalogWorkbenchProps {
   assets: CatalogAsset[];
+  scope?: "reusable" | "engineering";
+  defaultView?: CatalogView;
   onNotice: (tone: "success" | "warning" | "error", text: string) => void;
 }
 
@@ -26,6 +27,7 @@ const VIEWS: Array<{ id: CatalogView; label: string; icon: typeof Rows3 }> = [
   { id: "grid", label: "cl.view.grid", icon: Rows3 },
   { id: "list", label: "cl.view.list", icon: List },
   { id: "tree", label: "cl.view.tree", icon: Network },
+  { id: "group", label: "cl.view.group", icon: Boxes },
 ];
 
 function statusKey(prefix: string, value: string): MessageKey {
@@ -38,13 +40,6 @@ function typeLabel(asset: CatalogAsset): string {
 
 function previewLabel(asset: CatalogAsset): string {
   return t(statusKey("cl.asset.preview", asset.previewCapability));
-}
-
-function toneForPreview(asset: CatalogAsset): "success" | "info" | "warning" | "neutral" {
-  if (asset.previewCapability === "interactive") return "success";
-  if (asset.previewCapability === "display") return "info";
-  if (asset.previewCapability === "host-required") return "warning";
-  return "neutral";
 }
 
 async function copyText(value: string): Promise<boolean> {
@@ -65,7 +60,7 @@ function AssetCard({
   selected: boolean;
   onOpen: () => void;
 }) {
-  const entry = asset.builtin ? previewEntryForAsset(asset.id, asset.name) : null;
+  const entry = asset.builtin ? previewEntryForAsset(asset.id, asset.modulePath) : null;
   const showPreview = Boolean(entry?.cardPreview || asset.style);
   return (
     <div className={`cl-card ${selected ? "is-selected" : ""}`} data-asset-id={asset.id}>
@@ -103,19 +98,29 @@ function VirtualAssetGrid({
   assets,
   selectedKey,
   onOpen,
+  initialScrollTop = 0,
+  onScrollTopChange,
 }: {
   assets: CatalogAsset[];
   selectedKey: string | null;
   onOpen: (asset: CatalogAsset) => void;
+  initialScrollTop?: number;
+  onScrollTopChange?: (top: number) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState({ width: 900, height: 520, top: 0 });
+  const onScrollTopRef = useRef(onScrollTopChange);
+  onScrollTopRef.current = onScrollTopChange;
+  const [viewport, setViewport] = useState({ width: 900, height: 520, top: initialScrollTop });
 
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
     const update = () => setViewport((prev) => ({ ...prev, width: el.clientWidth || 900, height: el.clientHeight || 520, top: el.scrollTop }));
-    const onScroll = () => setViewport((prev) => ({ ...prev, top: el.scrollTop }));
+    const onScroll = () => {
+      setViewport((prev) => ({ ...prev, top: el.scrollTop }));
+      onScrollTopRef.current?.(el.scrollTop);
+    };
+    if (initialScrollTop > 0) el.scrollTop = initialScrollTop;
     update();
     if (typeof ResizeObserver === "undefined") {
       el.addEventListener("scroll", onScroll, { passive: true });
@@ -128,7 +133,7 @@ function VirtualAssetGrid({
       observer.disconnect();
       el.removeEventListener("scroll", onScroll);
     };
-  }, []);
+  }, [initialScrollTop]);
 
   const rowHeight = 262;
   const gap = 12;
@@ -167,59 +172,118 @@ function VirtualAssetGrid({
   );
 }
 
+function dirOf(path: string): string {
+  const parts = path.split("/");
+  return parts.slice(0, -1).join("/") || ".";
+}
+
 function TreeView({
   assets,
   selectedKey,
   onOpen,
+  initialScrollTop = 0,
+  onScrollTopChange,
 }: {
   assets: CatalogAsset[];
   selectedKey: string | null;
   onOpen: (asset: CatalogAsset) => void;
+  initialScrollTop?: number;
+  onScrollTopChange?: (top: number) => void;
 }) {
-  const modules = useMemo(() => {
-    const map = new Map<string, CatalogAsset[]>();
-    for (const asset of assets) {
-      const list = map.get(asset.moduleGroup) ?? [];
-      list.push(asset);
-      map.set(asset.moduleGroup, list);
-    }
-    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([module, list]) => [module, list.sort((a, b) => a.name.localeCompare(b.name))] as const);
-  }, [assets]);
-  const [open, setOpen] = useState<Set<string>>(() => new Set(["ui"]));
+  const hostRef = useRef<HTMLDivElement>(null);
+  const onScrollTopRef = useRef(onScrollTopChange);
+  onScrollTopRef.current = onScrollTopChange;
 
-  const toggle = (module: string) => {
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(module)) next.delete(module);
-      else next.add(module);
-      return next;
-    });
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    if (initialScrollTop > 0) el.scrollTop = initialScrollTop;
+    const onScroll = () => onScrollTopRef.current?.(el.scrollTop);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [initialScrollTop]);
+  const modules = useMemo(() => {
+    const map = new Map<string, Map<string, CatalogAsset[]>>();
+    for (const asset of assets) {
+      const dirs = map.get(asset.moduleGroup) ?? new Map<string, CatalogAsset[]>();
+      const dir = dirOf(asset.modulePath);
+      const list = dirs.get(dir) ?? [];
+      list.push(asset);
+      dirs.set(dir, list);
+      map.set(asset.moduleGroup, dirs);
+    }
+    return [...map.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([module, dirs]) => [
+        module,
+        [...dirs.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([dir, list]) => [dir, list.sort((a, b) => a.name.localeCompare(b.name))] as const),
+      ] as const);
+  }, [assets]);
+  const selected = assets.find((asset) => asset.key === selectedKey);
+  const [openModules, setOpenModules] = useState<Set<string>>(() => new Set([selected?.moduleGroup ?? "ui"]));
+  const [openDirs, setOpenDirs] = useState<Set<string>>(() =>
+    new Set(selected ? [`${selected.moduleGroup}::${dirOf(selected.modulePath)}`] : []),
+  );
+
+  const toggle = (set: Set<string>, value: string): Set<string> => {
+    const next = new Set(set);
+    if (next.has(value)) next.delete(value);
+    else next.add(value);
+    return next;
   };
 
   return (
-    <div className="cl-tree" role="tree" aria-label={t("cl.tree.modules")}>
-      {modules.map(([module, list]) => {
-        const expanded = open.has(module);
+    <div className="cl-tree cl-tree-three" role="tree" aria-label={t("cl.tree.modules")} ref={hostRef}>
+      {modules.map(([module, dirs]) => {
+        const moduleOpen = openModules.has(module);
+        const count = dirs.reduce((sum, [, list]) => sum + list.length, 0);
         return (
-          <div className="cl-tree-group" key={module} role="treeitem" aria-expanded={expanded}>
-            <button type="button" className="cl-tree-toggle" onClick={() => toggle(module)}>
+          <div key={module} className="cl-tree-group" role="treeitem" aria-expanded={moduleOpen}>
+            <button type="button" className="cl-tree-toggle" onClick={() => setOpenModules((prev) => toggle(prev, module))}>
               <Layers size={13} aria-hidden="true" />
               <span>{module}</span>
-              <span className="cl-tree-count">{list.length}</span>
+              <span className="cl-tree-count">{count}</span>
             </button>
-            {expanded ? (
-              <div className="cl-tree-items">
-                {list.map((asset) => (
-                  <button
-                    type="button"
-                    key={asset.key}
-                    className={`cl-tree-item ${asset.key === selectedKey ? "is-active" : ""}`}
-                    onClick={() => onOpen(asset)}
-                  >
-                    <span className="cl-tree-name">{asset.name}</span>
-                    <span className="cl-tree-meta">{previewLabel(asset)}</span>
-                  </button>
-                ))}
+            {moduleOpen ? (
+              <div className="cl-tree-dirs">
+                {dirs.map(([dir, list]) => {
+                  const dirKey = `${module}::${dir}`;
+                  const dirOpen = openDirs.has(dirKey);
+                  return (
+                    <div key={dirKey} className="cl-tree-dir" role="treeitem" aria-expanded={dirOpen}>
+                      <button
+                        type="button"
+                        className="cl-tree-toggle is-dir"
+                        onClick={() => setOpenDirs((prev) => toggle(prev, dirKey))}
+                      >
+                        <FolderTree size={12} aria-hidden="true" />
+                        <span title={dir}>{dir.replace(/^src\//, "")}</span>
+                        <span className="cl-tree-count">{list.length}</span>
+                      </button>
+                      {dirOpen ? (
+                        <VirtualRows
+                          items={list}
+                          rowHeight={34}
+                          maxHeight={Math.min(420, (list.length + 1) * 34)}
+                          label={dir}
+                          className="cl-tree-items"
+                          renderRow={(asset) => (
+                            <button
+                              type="button"
+                              className={`cl-tree-item ${asset.key === selectedKey ? "is-active" : ""}`}
+                              onClick={() => onOpen(asset)}
+                            >
+                              <span className="cl-tree-name">{asset.name}</span>
+                              <span className="cl-tree-meta">{previewLabel(asset)}</span>
+                            </button>
+                          )}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             ) : null}
           </div>
@@ -229,172 +293,90 @@ function TreeView({
   );
 }
 
-function AssetDetail({
-  asset,
-  focused,
-  onBack,
-  onCopy,
+function GroupView({
+  assets,
+  selectedKey,
+  onOpen,
 }: {
-  asset: CatalogAsset;
-  focused: boolean;
-  onBack: () => void;
-  onCopy: (value: string, successMessage: string) => void;
+  assets: CatalogAsset[];
+  selectedKey: string | null;
+  onOpen: (asset: CatalogAsset) => void;
 }) {
-  const builtin = asset.builtin;
-  const entry = builtin ? previewEntryForAsset(builtin.id, builtin.name) : null;
-  const example = buildUsageExample(asset);
-  const [events, setEvents] = useState<string[]>([]);
-  const log = (message: string) => setEvents((prev) => [message, ...prev].slice(0, 5));
+  const [groupBy, setGroupBy] = useState<"module" | "type" | "layer">("module");
+  const groups = useMemo(() => {
+    const map = new Map<string, CatalogAsset[]>();
+    for (const asset of assets) {
+      const key =
+        groupBy === "module"
+          ? asset.moduleGroup
+          : groupBy === "type"
+            ? (asset.style ? "style" : asset.assetType)
+            : asset.layer;
+      const list = map.get(key) ?? [];
+      list.push(asset);
+      map.set(key, list);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [assets, groupBy]);
 
   return (
-    <section className="cl-detail" aria-label={t("cl.detail.aria", { name: asset.name })}>
-      <header className="cl-detail-head">
-        <div className="cl-detail-title">
-          {focused ? (
-            <button type="button" className="btn sm cl-ghost" onClick={onBack}>
-              <ChevronLeft size={14} aria-hidden="true" />
-              {t("cl.view.back")}
-            </button>
-          ) : null}
-          <h3>{asset.name}</h3>
-          <StatusBadge tone={toneForPreview(asset)} size="sm">
-            {previewLabel(asset)}
-          </StatusBadge>
-        </div>
-        <p className="cl-detail-desc">{asset.description || t("cl.detail.noDescription")}</p>
-        <div className="cl-detail-meta">
-          <span className="cl-chip">{typeLabel(asset)}</span>
-          <span className="cl-chip">{t(statusKey("cl.asset.layer", asset.layer))}</span>
-          <span className="cl-chip">{t(statusKey("cl.asset.visibility", asset.visibility))}</span>
-          <span className="cl-chip">{asset.modulePath}</span>
-        </div>
-      </header>
-
-      <section className="cl-detail-section">
-        <header className="cl-section-head">
-          <h4>{t("cl.detail.preview")}</h4>
-          {focused ? <StatusBadge tone="info" size="sm">{t("cl.focus.title")}</StatusBadge> : null}
-        </header>
-        {builtin && entry ? (
-          <PreviewWorkbench component={builtin} entry={entry} />
-        ) : asset.style ? (
-          <StyleAssetPreview asset={asset.style} interactive onAction={log} />
-        ) : (
-          <div className="cl-preview cl-preview--detail cl-preview--empty">
-            <span className="cl-preview-note">{t("cl.detail.noPreview")}</span>
-            <p>{asset.previewReason ?? t("cl.detail.metadataHint")}</p>
-            {!builtin ? (
-              <StorybookPreviewPanel sourceId={asset.sourceId} componentName={asset.name} modulePath={asset.modulePath} />
-            ) : null}
-          </div>
-        )}
-        {events.length > 0 ? (
-          <ul className="cl-preview-feedback-list" aria-live="polite">
-            {events.map((message, index) => (
-              <li key={`${message}-${index}`}>{message}</li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <section className="cl-detail-section">
-        <header className="cl-section-head">
-          <h4>
-            {t("cl.detail.props")} <span className="cl-count">{asset.props.length}</span>
-          </h4>
-        </header>
-        {asset.props.length === 0 ? (
-          <p className="cl-muted">{t("cl.detail.noPropsHint")}</p>
-        ) : (
-          <div className="cl-props">
-            {asset.props.map((prop) => (
-              <div className="cl-prop-row" key={prop.name}>
-                <div className="cl-prop-name">
-                  <code>{prop.name}</code>
-                  {prop.required ? <span className="cl-required">{t("cl.detail.required")}</span> : null}
-                </div>
-                <code className="cl-prop-type" title={prop.type}>
-                  {prop.type}
-                </code>
-                {prop.defaultValue ? (
-                  <span className="cl-prop-default" title={prop.defaultValue}>
-                    {t("cl.detail.default")}: {prop.defaultValue}
-                  </span>
-                ) : null}
-                {prop.description ? <p className="cl-prop-desc">{prop.description}</p> : null}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="cl-detail-section">
-        <header className="cl-section-head">
-          <h4>{t("cl.detail.example")}</h4>
-          <button type="button" className="btn sm cl-ghost" onClick={() => onCopy(example, t("cl.copied"))}>
-            <Copy size={14} aria-hidden="true" />
-            {t("cl.detail.copyImport")}
+    <div className="cl-group-view">
+      <div className="cl-group-bar" role="group" aria-label={t("cl.group.by")}>
+        {(["module", "type", "layer"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={`cl-chip-btn ${groupBy === id ? "is-active" : ""}`}
+            aria-pressed={groupBy === id}
+            onClick={() => setGroupBy(id)}
+          >
+            {t(`cl.group.${id}` as MessageKey)}
           </button>
-        </header>
-        <pre className="cl-code">{example}</pre>
-      </section>
-
-      <section className="cl-detail-section">
-        <header className="cl-section-head">
-          <h4>{t("cl.detail.source")}</h4>
-          <button type="button" className="btn sm cl-ghost" onClick={() => onCopy(asset.modulePath, t("cl.copied"))}>
-            <Copy size={14} aria-hidden="true" />
-            {t("cl.detail.copyPath")}
-          </button>
-        </header>
-        <code className="cl-path">{asset.modulePath}</code>
-      </section>
-
-      <section className="cl-detail-section">
-        <header className="cl-section-head">
-          <h4>{t("cl.detail.usageLocations")}</h4>
-        </header>
-        {asset.usageLocations.length === 0 ? (
-          <p className="cl-muted">{t("cl.detail.noUsage")}</p>
-        ) : (
-          <ul className="cl-usage-list">
-            {asset.usageLocations.slice(0, 8).map((location) => (
-              <li key={`${location.path}:${location.line}`}>
-                <code className="cl-path">{location.path}</code>
-                <span className="cl-muted">:{location.line}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="cl-detail-section">
-        <header className="cl-section-head">
-          <h4>{t("cl.detail.dependencies")}</h4>
-        </header>
-        {asset.dependencyModules.length === 0 ? (
-          <p className="cl-muted">{t("cl.detail.noDeps")}</p>
-        ) : (
-          <div className="cl-chipset">
-            {asset.dependencyModules.map((dependency) => (
-              <span className="cl-chip" key={dependency}>{dependency}</span>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {asset.previewReason ? (
-        <section className="cl-detail-section">
-          <header className="cl-section-head"><h4>{t("cl.detail.previewReason")}</h4></header>
-          <p className="cl-muted">{asset.previewReason}</p>
+        ))}
+      </div>
+      {groups.map(([group, list]) => (
+        <section key={group} className="cl-group-section">
+          <h3>
+            {groupBy === "type"
+              ? t(statusKey("cl.asset.type", group))
+              : groupBy === "layer"
+                ? t(statusKey("cl.asset.layer", group))
+                : group}
+            <span className="cl-count">{list.length}</span>
+          </h3>
+          <VirtualRows
+            items={list}
+            rowHeight={36}
+            maxHeight={Math.min(420, (list.length + 1) * 36)}
+            label={group}
+            className="cl-asset-list"
+            renderRow={(asset) => (
+              <button
+                type="button"
+                className={`cl-asset-row ${asset.key === selectedKey ? "is-selected" : ""}`}
+                onClick={() => onOpen(asset)}
+              >
+                <span className="cl-asset-row-name">{asset.name}</span>
+                <span className="cl-asset-row-module">{asset.moduleGroup}</span>
+                <span className="cl-asset-row-layer">{t(statusKey("cl.asset.layer", asset.layer))}</span>
+                <span className="cl-asset-row-preview">{previewLabel(asset)}</span>
+                <span className="cl-asset-row-path">{asset.modulePath}</span>
+              </button>
+            )}
+          />
         </section>
-      ) : null}
-    </section>
+      ))}
+    </div>
   );
 }
 
-export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchProps) {
-  const [view, setView] = useState<CatalogView>("grid");
+export default function CatalogWorkbench({
+  assets,
+  scope = "reusable",
+  defaultView = "grid",
+  onNotice,
+}: CatalogWorkbenchProps) {
+  const [view, setView] = useState<CatalogView>(defaultView);
   const [query, setQuery] = useState("");
   const [moduleFilter, setModuleFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -404,26 +386,21 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
   const [parseFilter, setParseFilter] = useState("all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
-  const [treeCollapsed, setTreeCollapsed] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 1000,
-  );
-  const [treeWidth, setTreeWidth] = useState(220);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const catalogRef = useRef<HTMLElement | null>(null);
+  const scrollTopsRef = useRef<Record<CatalogView, number>>({ grid: 0, list: 0, tree: 0, group: 0 });
 
-  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = treeWidth;
-    const move = (next: PointerEvent) => {
-      setTreeWidth(Math.min(380, Math.max(168, startWidth + next.clientX - startX)));
-    };
-    const stop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-  };
+  useEffect(() => {
+    if (focused) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (view === "group" && catalogRef.current) catalogRef.current.scrollTop = scrollTopsRef.current.group;
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [focused, view]);
+
+  useEffect(() => {
+    setView(defaultView);
+  }, [defaultView, scope]);
 
   const modules = useMemo(() => [...new Set(assets.map((asset) => asset.moduleGroup))].sort(), [assets]);
   const types = useMemo(() => [...new Set(assets.map((asset) => (asset.style ? "style" : asset.assetType)))].sort(), [assets]);
@@ -447,8 +424,8 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
   }, [assets, moduleFilter, typeFilter, layerFilter, visibilityFilter, previewFilter, parseFilter, query]);
 
   useEffect(() => {
-    if (!selectedKey || !filtered.some((asset) => asset.key === selectedKey)) {
-      setSelectedKey((filtered.find((asset) => asset.builtin && asset.name === "Select") ?? filtered[0])?.key ?? null);
+    if (selectedKey && !filtered.some((asset) => asset.key === selectedKey)) {
+      setSelectedKey(null);
       setFocused(false);
     }
   }, [filtered, selectedKey]);
@@ -507,26 +484,17 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
           <SearchField value={query} onChange={setQuery} placeholder={t("cl.search.placeholder")} ariaLabel={t("cl.search.aria")} size="compact" />
         </div>
         <span className="cl-muted">{t("cl.filter.count", { count: filtered.length })}</span>
-        <button
-          type="button"
-          className="btn sm cl-ghost cl-filter-toggle"
-          onClick={() => setFiltersOpen((prev) => !prev)}
-          aria-pressed={filtersOpen}
-        >
-          <SlidersHorizontal size={14} aria-hidden="true" />
-          {filtersOpen ? t("cl.filter.hide") : t("cl.filter.toggle")}
-        </button>
-        {focused ? (
+        {focused ? null : (
           <button
             type="button"
-            className="btn sm cl-ghost cl-focus-tree-toggle"
-            onClick={() => setTreeCollapsed((prev) => !prev)}
-            aria-pressed={!treeCollapsed}
+            className="btn sm cl-ghost cl-filter-toggle"
+            onClick={() => setFiltersOpen((prev) => !prev)}
+            aria-pressed={filtersOpen}
           >
-            <PanelLeft size={14} aria-hidden="true" />
-            {treeCollapsed ? t("cl.focus.expandTree") : t("cl.focus.collapseTree")}
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            {filtersOpen ? t("cl.filter.hide") : t("cl.filter.toggle")}
           </button>
-        ) : null}
+        )}
       </div>
 
       <div className={`cl-filterbar ${filtersOpen ? "is-open" : ""}`}>
@@ -580,29 +548,15 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
       </div>
 
       {focused && selected ? (
-        <div
-          className={`cl-focus-layout ${treeCollapsed ? "is-tree-collapsed" : ""}`}
-          style={{ "--cl-focus-tree-width": `${treeWidth}px` } as CSSProperties}
-        >
-          {!treeCollapsed ? (
-            <>
-              <aside className="cl-focus-tree">
-                <h3>{t("cl.tree.modules")}</h3>
-                <TreeView assets={filtered} selectedKey={selectedKey} onOpen={(asset) => setSelectedKey(asset.key)} />
-              </aside>
-              <div
-                className="cl-focus-splitter"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label={t("cl.focus.resizeTree")}
-                onPointerDown={startResize}
-              />
-            </>
-          ) : null}
-          <div className="cl-focus-main">
-            <AssetDetail asset={selected} focused onBack={() => setFocused(false)} onCopy={(value, message) => void copy(value, message)} />
-          </div>
-        </div>
+        <FocusWorkbench
+          key={selected.key}
+          asset={selected}
+          assets={filtered}
+          selectedKey={selected.key}
+          onSelect={(asset) => setSelectedKey(asset.key)}
+          onBack={() => setFocused(false)}
+          onCopy={(value, message) => void copy(value, message)}
+        />
       ) : (
         <div className="cl-body">
           <nav className="cl-categories" aria-label={t("cl.tree.modules")}>
@@ -629,7 +583,14 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
             ))}
           </nav>
 
-          <section className="cl-catalog" aria-label={t("cl.tab.components")}>
+          <section
+            className="cl-catalog"
+            aria-label={t("cl.tab.components")}
+            ref={catalogRef}
+            onScroll={() => {
+              if (view === "group") scrollTopsRef.current.group = catalogRef.current?.scrollTop ?? 0;
+            }}
+          >
             {filtered.length === 0 ? (
               <EmptyState
                 title={t("cl.tree.empty")}
@@ -640,7 +601,13 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
               />
             ) : view === "grid" ? (
               filtered.length > 120 ? (
-                <VirtualAssetGrid assets={filtered} selectedKey={selectedKey} onOpen={openAsset} />
+                <VirtualAssetGrid
+                  assets={filtered}
+                  selectedKey={selectedKey}
+                  onOpen={openAsset}
+                  initialScrollTop={scrollTopsRef.current.grid}
+                  onScrollTopChange={(top) => { scrollTopsRef.current.grid = top; }}
+                />
               ) : (
                 <div className="cl-grid">
                   {filtered.map((asset) => (
@@ -649,12 +616,16 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
                 </div>
               )
             ) : view === "list" ? (
-              <div className="cl-asset-list" role="list">
-                {filtered.map((asset) => (
+              <VirtualRows
+                items={filtered}
+                rowHeight={44}
+                label={t("cl.view.list")}
+                className="cl-asset-list"
+                initialScrollTop={scrollTopsRef.current.list}
+                onScrollTopChange={(top) => { scrollTopsRef.current.list = top; }}
+                renderRow={(asset) => (
                   <button
                     type="button"
-                    role="listitem"
-                    key={asset.key}
                     className={`cl-asset-row ${asset.key === selectedKey ? "is-selected" : ""}`}
                     onClick={() => openAsset(asset)}
                   >
@@ -664,20 +635,20 @@ export default function CatalogWorkbench({ assets, onNotice }: CatalogWorkbenchP
                     <span className="cl-asset-row-preview">{previewLabel(asset)}</span>
                     <span className="cl-asset-row-path">{asset.modulePath}</span>
                   </button>
-                ))}
-              </div>
+                )}
+              />
+            ) : view === "tree" ? (
+              <TreeView
+                assets={filtered}
+                selectedKey={selectedKey}
+                onOpen={openAsset}
+                initialScrollTop={scrollTopsRef.current.tree}
+                onScrollTopChange={(top) => { scrollTopsRef.current.tree = top; }}
+              />
             ) : (
-              <TreeView assets={filtered} selectedKey={selectedKey} onOpen={openAsset} />
+              <GroupView assets={filtered} selectedKey={selectedKey} onOpen={openAsset} />
             )}
           </section>
-
-          {selected ? (
-            <AssetDetail asset={selected} focused={false} onBack={() => undefined} onCopy={(value, message) => void copy(value, message)} />
-          ) : (
-            <aside className="cl-detail cl-detail--empty" aria-label={t("cl.detail.preview")}>
-              <EmptyState title={t("cl.state.empty")} hint={t("cl.state.emptyHint")} size="sm" role="status" />
-            </aside>
-          )}
         </div>
       )}
     </div>

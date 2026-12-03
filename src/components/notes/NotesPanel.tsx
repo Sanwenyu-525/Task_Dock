@@ -5,13 +5,15 @@
 //! 窄窗下自动改为上下布局，列表限高，编辑器保证可读。
 //! 所有可见文案走 `notes.*` 词条，时间用本地化格式化，不硬编码中文。
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   FileText,
   Loader2,
   Pin,
   Plus,
+  Settings2,
   Star,
+  Tag,
 } from "lucide-react";
 
 import { useLocale } from "../../hooks/useLocale";
@@ -26,6 +28,7 @@ import {
 import { locateElement } from "../global-search/locate";
 import { SearchField } from "../ui";
 import NoteEditor from "./NoteEditor";
+import NoteCategoryManager from "./NoteCategoryManager";
 import { AgentOperationHighlight } from "../agents/operations/AgentOperationHighlight";
 import "./notes.css";
 
@@ -43,6 +46,19 @@ export default function NotesPanel() {
   const locateItem = useNotesStore((s) => s.locateItem);
   const query = useNotesStore((s) => s.query);
   const filter = useNotesStore((s) => s.filter);
+  const categoryId = useNotesStore((s) => s.categoryId);
+  const categories = useNotesStore((s) => s.categories);
+  const tags = useNotesStore((s) => s.tags);
+  const tagFilter = useNotesStore((s) => s.tagFilter);
+  const loadTaxonomy = useNotesStore((s) => s.loadTaxonomy);
+  const setCategoryFilter = useNotesStore((s) => s.setCategoryFilter);
+  const setTagFilter = useNotesStore((s) => s.setTagFilter);
+  const createCategory = useNotesStore((s) => s.createCategory);
+  const updateCategory = useNotesStore((s) => s.updateCategory);
+  const deleteCategory = useNotesStore((s) => s.deleteCategory);
+  const reorderCategories = useNotesStore((s) => s.reorderCategories);
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
+  const [showAllTags, setShowAllTags] = useState(false);
   const loading = useNotesStore((s) => s.loading);
   const loadingMore = useNotesStore((s) => s.loadingMore);
   const hasMore = useNotesStore((s) => s.hasMore);
@@ -67,7 +83,8 @@ export default function NotesPanel() {
     void load();
     void loadTemplates();
     void loadLinkOptions();
-  }, [load, loadTemplates, loadLinkOptions]);
+    void loadTaxonomy();
+  }, [load, loadTemplates, loadLinkOptions, loadTaxonomy]);
 
   // 笔记面板独立打开时注册全局 planning-changed 监听，MCP 写笔记后按事件刷新。
   useEffect(() => {
@@ -127,6 +144,9 @@ export default function NotesPanel() {
     ["pinned", t("notes.filter.pinned")],
     ["favorite", t("notes.filter.favorite")],
   ];
+  const categoryById = new Map(categories.map((category) => [category.id, category]));
+  // 标签筛选默认收起前 8 个；可展开全部标签，避免长尾标签无法选中过滤。
+  const visibleTags = showAllTags ? tags : tags.slice(0, 8);
   const untitled = t("notes.untitled");
   const displayItems =
     locateItem && !items.some((item) => item.id === locateItem.id)
@@ -209,6 +229,69 @@ export default function NotesPanel() {
           ))}
         </div>
 
+        <div className="notes-taxonomy-filters">
+          <div className="notes-category-filter-row">
+            <select
+              className="input sm notes-category-filter"
+              value={categoryId}
+              aria-label={t("notes.category.filterAria")}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+            >
+              <option value="all">{t("notes.category.all")}</option>
+              <option value="none">{t("notes.category.placeholder")}</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}（{category.note_count}）
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="icon-btn sm"
+              data-tip={t("notes.category.manageAria")}
+              aria-label={t("notes.category.manageAria")}
+              onClick={() => setCategoryManagerOpen(true)}
+            >
+              <Settings2 size={12} aria-hidden="true" />
+            </button>
+          </div>
+          {tags.length > 0 && (
+            <div className="notes-tag-filter" role="group" aria-label={t("notes.tag.filterGroupAria")}>
+              {visibleTags.map((tag) => (
+                <button
+                  key={tag.tag}
+                  type="button"
+                  className={`notes-tag-chip${tagFilter === tag.tag ? " is-active" : ""}`}
+                  aria-pressed={tagFilter === tag.tag}
+                  onClick={() => setTagFilter(tagFilter === tag.tag ? null : tag.tag)}
+                >
+                  <Tag size={10} aria-hidden="true" />
+                  {tag.tag}
+                  <span>{tag.note_count}</span>
+                </button>
+              ))}
+              {tags.length > 8 && (
+                <button
+                  type="button"
+                  className="notes-tag-chip is-clear"
+                  onClick={() => setShowAllTags((value) => !value)}
+                >
+                  {showAllTags ? t("notes.tag.collapse") : t("notes.tag.expandAll")}
+                </button>
+              )}
+              {tagFilter && (
+                <button
+                  type="button"
+                  className="notes-tag-chip is-clear"
+                  onClick={() => setTagFilter(null)}
+                >
+                  {t("notes.tag.clear")}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
         {listError && (
           <div className="notes-error" role="alert">
             <span>{listError}</span>
@@ -272,6 +355,19 @@ export default function NotesPanel() {
                   </span>
                   <span className="notes-item-meta">
                     <span>{formatLocalizedRelative(item.updated_at)}</span>
+                    {item.category_id && categoryById.has(item.category_id) && (
+                      <span className="notes-item-tag notes-item-category">
+                        {categoryById.get(item.category_id)?.name}
+                      </span>
+                    )}
+                    {(item.tags ?? []).slice(0, 3).map((tag) => (
+                      <span key={tag} className="notes-item-tag notes-item-tag-label">
+                        #{tag}
+                      </span>
+                    ))}
+                    {(item.tags ?? []).length > 3 && (
+                      <span className="notes-item-tag">+{(item.tags ?? []).length - 3}</span>
+                    )}
                     {item.task_id && (
                       <span className="notes-item-tag">{t("notes.tag.task")}</span>
                     )}
@@ -333,6 +429,27 @@ export default function NotesPanel() {
           )}
         </section>
       )}
+      <NoteCategoryManager
+        open={categoryManagerOpen}
+        categories={categories}
+        onClose={() => setCategoryManagerOpen(false)}
+        onCreate={async (name, iconKey, colorToken) => {
+          await createCategory(name, iconKey, colorToken);
+          await loadTaxonomy();
+        }}
+        onRename={async (id, name, iconKey, colorToken) => {
+          await updateCategory(id, name, iconKey, colorToken);
+          await loadTaxonomy();
+        }}
+        onDelete={async (id) => {
+          await deleteCategory(id);
+          await loadTaxonomy();
+        }}
+        onReorder={async (ids) => {
+          await reorderCategories(ids);
+          await loadTaxonomy();
+        }}
+      />
     </div>
   );
 }

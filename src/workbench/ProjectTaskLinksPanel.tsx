@@ -14,14 +14,36 @@ import type {
   TaskPickerStatus,
   WorkspaceLoadStatus,
 } from "../workspace/useWorkspaceProjectContext";
-import { WorkspaceState } from "../components/ui";
+import { SearchField, WorkspaceState } from "../components/ui";
 import { formatTaskDay, taskPriorityLabel } from "./projectPanelText";
 import "./ProjectTaskLinksPanel.css";
 
 type LinkAction = "add" | "remove";
 
+/** D1 统一任务来源行：由开发工作空间摘要提供，结构兼容 DwsTaskRef。 */
+export interface ProjectTaskSourceRow {
+  taskId: string;
+  title: string;
+  status: string;
+  priority: number;
+  dueAt: string | null;
+  linkOrigins: string[];
+  planPhaseId: string | null;
+  planPhaseCurrent: boolean;
+}
+
+const TASK_SOURCE_LABELS: Record<string, string> = {
+  plan: "计划关联",
+  workspace_link: "工作空间",
+  manual: "D1 证据",
+};
+
 export interface ProjectTaskLinksPanelProps {
   links: WorkspaceTaskLink[];
+  /** D1 专用：三来源统一后的项目任务集合；其他工作空间不传。 */
+  sourceTasks?: ProjectTaskSourceRow[];
+  sourceStatus?: WorkspaceLoadStatus;
+  sourceError?: string | null;
   /** 可关联任务选择器（父级持有查询窗口，保证切页/切项目时统一取消）。 */
   picker: TaskPickerState;
   /** 项目上下文读取状态：失败且无缓存时显示错误态，不显示 0 计数。 */
@@ -38,6 +60,9 @@ export interface ProjectTaskLinksPanelProps {
 
 export default function ProjectTaskLinksPanel({
   links,
+  sourceTasks,
+  sourceStatus,
+  sourceError,
   picker,
   status,
   error,
@@ -56,7 +81,6 @@ export default function ProjectTaskLinksPanel({
     title: string;
   } | null>(null);
   const pickerSearchRef = useRef<HTMLInputElement>(null);
-  const pendingRef = useRef(false);
 
   /** 读取失败且没有缓存数据：不能把「0 项 / 未关联」当成真实结果。 */
   const linkLoadFailed = status === "error" && links.length === 0;
@@ -64,19 +88,24 @@ export default function ProjectTaskLinksPanel({
   /** 首次读取 / 刷新且没有缓存时，计数未知，不能显示 0。 */
   const linkCountPending = linkLoadFailed || (status === "loading" && links.length === 0);
 
+  /** 顶部刷新：重读已关联任务上下文，并重新查询可关联任务窗口。 */
+  function refreshAll() {
+    onRetry?.();
+    picker.reload();
+  }
+
   async function runLinkAction(
     taskId: string,
     action: LinkAction,
     title: string,
     run: () => Promise<void> | void,
   ) {
-    if (pendingRef.current) return;
-    pendingRef.current = true;
+    // 防重复提交：同一行在途时不重复触发；只禁用当前行，其他行仍可操作。
+    if (pendingLink?.taskId === taskId && pendingLink.action === action) return;
     setPendingLink({ taskId, action, title });
     try {
       await run();
     } finally {
-      pendingRef.current = false;
       setPendingLink(null);
     }
   }
@@ -106,14 +135,39 @@ export default function ProjectTaskLinksPanel({
     return { all: links.length, completed, pending: links.length - completed };
   }, [links]);
 
+  const sourceRows = sourceTasks ?? [];
+  const sourceLoadFailed = sourceStatus === "error" && sourceRows.length === 0;
+  const sourcePending = sourceStatus === "loading" && sourceRows.length === 0;
+  const sourceCounts = useMemo(() => {
+    let plan = 0;
+    let workspace = 0;
+    let manual = 0;
+    for (const task of sourceRows) {
+      if (task.linkOrigins.includes("plan")) plan += 1;
+      if (task.linkOrigins.includes("workspace_link")) workspace += 1;
+      if (task.linkOrigins.includes("manual")) manual += 1;
+    }
+    return { all: sourceRows.length, plan, workspace, manual };
+  }, [sourceRows]);
+
   return (
-    <div className="ws-links-page">
+    <section className="ws-links-page" aria-label="任务关联">
           <div className="ws-links-banner">
             <Info size={15} aria-hidden="true" />
             <span>
               将{subjectLabel}与项目中的任务建立关联，便于统一跟踪进度；关联不会复制原任务，
               仍由原任务所在项目统一管理。
             </span>
+            <button
+              type="button"
+              className="ws-btn ws-btn-quiet ws-links-refresh"
+              disabled={linkCountPending || picker.loading}
+              onClick={refreshAll}
+              data-tip="重新读取已关联任务与可关联任务"
+            >
+              <RefreshCw size={12} aria-hidden="true" />
+              {linkCountPending || picker.loading ? "刷新中…" : "刷新"}
+            </button>
           </div>
 
           <div className="ws-links-stats">
@@ -147,6 +201,122 @@ export default function ProjectTaskLinksPanel({
               testId="links-stat-available"
             />
           </div>
+
+          {sourceStatus !== undefined && (
+            <section className="ws-card ws-task-card" aria-label="项目任务来源">
+              <header className="ws-task-card-head">
+                <div className="ws-task-card-title">
+                  <h3>项目任务来源</h3>
+                  <span className="ws-meta">
+                    {sourcePending
+                      ? "正在读取计划 / 工作空间 / D1 证据三来源…"
+                      : sourceLoadFailed
+                        ? "统一任务来源读取失败，数量未知"
+                        : `共 ${sourceCounts.all} 项：计划 ${sourceCounts.plan} · 工作空间 ${sourceCounts.workspace} · D1 证据 ${sourceCounts.manual}`}
+                  </span>
+                </div>
+              </header>
+              <div className="ws-task-table" role="list" aria-label="统一项目任务来源列表">
+                {sourcePending && (
+                  <WorkspaceState kind="loading" density="inline" title="正在读取统一任务来源…" />
+                )}
+                {sourceStatus === "error" && sourceRows.length > 0 && (
+                  <WorkspaceState
+                    kind="stale-error"
+                    density="inline"
+                    title="更新失败，显示上次统一任务来源"
+                    hint={sourceError ?? "重新读取后会替换为最新结果。"}
+                    action={
+                      onRetry ? (
+                        <button type="button" className="ws-btn" onClick={onRetry}>
+                          重试
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                )}
+                {sourceLoadFailed && (
+                  <WorkspaceState
+                    kind="error"
+                    density="inline"
+                    title="统一任务来源读取失败"
+                    hint={sourceError ?? "无法确认计划、工作空间与 D1 证据关联。"}
+                    action={
+                      onRetry ? (
+                        <button type="button" className="ws-btn" onClick={onRetry}>
+                          重试
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                )}
+                {!sourcePending && !sourceLoadFailed && sourceRows.length === 0 && (
+                  <WorkspaceState
+                    kind="no-data"
+                    density="inline"
+                    title="还没有任何来源的项目任务"
+                    hint="计划关联、工作空间关联和 D1 证据关联都为空。"
+                  />
+                )}
+                {sourceRows.length > 0 && (
+                  <>
+                    <div className="ws-task-table-head ws-task-source-row" aria-hidden="true">
+                      <span>任务名称</span>
+                      <span>来源</span>
+                      <span>状态</span>
+                      <span>计划阶段</span>
+                      <span>优先级 / 截止</span>
+                    </div>
+                    {sourceRows.map((task) => {
+                      const missing = task.status === "missing";
+                      return (
+                        <div
+                          key={task.taskId}
+                          className="ws-task-table-row ws-task-source-row"
+                          role="listitem"
+                        >
+                          <span className="ws-task-name" data-tip={task.title}>
+                            <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
+                            <span>{missing ? `任务已删除（${task.taskId}）` : task.title}</span>
+                          </span>
+                          <span className="ws-task-sources">
+                            <span className="ws-task-field-label" aria-hidden="true">来源</span>
+                            {task.linkOrigins.map((origin) => (
+                              <span className="ws-task-source-chip" key={origin}>
+                                {TASK_SOURCE_LABELS[origin] ?? origin}
+                              </span>
+                            ))}
+                          </span>
+                          <span>
+                            <span className="ws-task-field-label" aria-hidden="true">状态</span>
+                            <span className="ws-task-source-chip" data-state={missing ? "missing" : task.status === "completed" ? "done" : "pending"}>
+                              {missing ? "任务缺失" : task.status === "completed" ? "已完成" : "待办"}
+                            </span>
+                          </span>
+                          <span className="ws-meta" data-tip={task.planPhaseId ?? undefined}>
+                            <span className="ws-task-field-label" aria-hidden="true">计划阶段</span>
+                            {task.planPhaseId
+                              ? task.planPhaseCurrent
+                                ? "当前计划阶段"
+                                : "历史计划阶段"
+                              : "—"}
+                          </span>
+                          <span className="ws-task-date">
+                            <span className="ws-task-field-label" aria-hidden="true">优先级 / 截止</span>
+                            {taskPriorityLabel(task.priority)}
+                            {task.dueAt ? ` · ${formatTaskDay(task.dueAt)}` : ""}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+              <p className="ws-links-source-note">
+                同一 taskId 只显示一行；计划来源的解除需回到规划系统，本页只处理工作空间关联与研发证据关系。
+              </p>
+            </section>
+          )}
 
           {pendingLink && (
             <p className="ws-links-feedback" role="status" aria-live="polite">
@@ -192,12 +362,13 @@ export default function ProjectTaskLinksPanel({
                     </button>
                   ))}
                 </div>
-                <input
-                  className="ws-input ws-task-search"
-                  placeholder="在已关联任务中搜索…"
-                  aria-label="搜索已关联任务"
+                <SearchField
                   value={linkQuery}
-                  onChange={(e) => setLinkQuery(e.target.value)}
+                  onChange={setLinkQuery}
+                  ariaLabel="搜索已关联任务"
+                  placeholder="在已关联任务中搜索…"
+                  disabled={archived}
+                  className="ws-task-search"
                 />
               </div>
             </header>
@@ -233,21 +404,24 @@ export default function ProjectTaskLinksPanel({
                 const removing = pendingLink?.taskId === link.taskId && pendingLink.action === "remove";
                 return (
                   <div key={link.taskId} className="ws-task-table-row" role="listitem" aria-busy={removing || undefined}>
-                    <span className="ws-task-name" title={link.title}>
+                    <span className="ws-task-name" data-tip={link.title}>
                       <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
                       <span>{link.title}</span>
                     </span>
                     <span>
+                      <span className="ws-task-field-label" aria-hidden="true">优先级</span>
                       <span className="ws-task-priority" data-level={link.priority}>
                         {taskPriorityLabel(link.priority)}
                       </span>
                     </span>
                     <span>
+                      <span className="ws-task-field-label" aria-hidden="true">状态</span>
                       <span className="ws-task-status" data-status={link.status}>
                         {link.status === "completed" ? "已完成" : link.status === "pending" ? "待办" : link.status}
                       </span>
                     </span>
                     <span className="ws-task-date">
+                      <span className="ws-task-field-label" aria-hidden="true">截止 / 更新</span>
                       {link.dueAt ? `截止 ${formatTaskDay(link.dueAt)}` : `更新 ${formatTaskDay(link.createdAt)}`}
                     </span>
                     <span>
@@ -257,7 +431,7 @@ export default function ProjectTaskLinksPanel({
                         onClick={() =>
                           void runLinkAction(link.taskId, "remove", link.title, () => onRemoveLink(link.taskId))
                         }
-                        disabled={archived || removing || (pendingLink !== null && !removing)}
+                        disabled={archived || removing}
                         data-tip={archived ? "项目已归档，恢复后可解除关联" : "只解除关联，不会删除原任务"}
                       >
                         <Link2 size={12} /> {removing ? "解除中…" : "解除关联"}
@@ -294,7 +468,9 @@ export default function ProjectTaskLinksPanel({
                     <button
                       type="button"
                       className="ws-btn"
+                      disabled={archived}
                       onClick={() => pickerSearchRef.current?.focus()}
+                      data-tip={archived ? "项目已归档，恢复后可关联任务" : "在右侧可关联任务中选择"}
                     >
                       去选择任务
                     </button>
@@ -344,13 +520,14 @@ export default function ProjectTaskLinksPanel({
                     </button>
                   ))}
                 </div>
-                <input
-                  ref={pickerSearchRef}
-                  className="ws-input ws-task-search"
-                  placeholder="搜索可关联任务（标题）"
-                  aria-label="搜索可关联任务"
+                <SearchField
+                  inputRef={pickerSearchRef}
                   value={picker.query}
-                  onChange={(e) => picker.setQuery(e.target.value)}
+                  onChange={picker.setQuery}
+                  ariaLabel="搜索可关联任务"
+                  placeholder="搜索可关联任务（标题）"
+                  disabled={archived}
+                  className="ws-task-search"
                 />
               </div>
             </header>
@@ -400,21 +577,24 @@ export default function ProjectTaskLinksPanel({
                 const adding = pendingLink?.taskId === t.id && pendingLink.action === "add";
                 return (
                   <div key={t.id} className="ws-task-table-row" role="listitem" aria-busy={adding || undefined}>
-                    <span className="ws-task-name" title={t.title}>
+                    <span className="ws-task-name" data-tip={t.title}>
                       <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
                       <span>{t.title}</span>
                     </span>
                     <span>
+                      <span className="ws-task-field-label" aria-hidden="true">优先级</span>
                       <span className="ws-task-priority" data-level={t.priority}>
                         {taskPriorityLabel(t.priority)}
                       </span>
                     </span>
                     <span>
+                      <span className="ws-task-field-label" aria-hidden="true">状态</span>
                       <span className="ws-task-status" data-status={t.status}>
                         {t.status === "completed" ? "已完成" : "待办"}
                       </span>
                     </span>
                     <span className="ws-task-date">
+                      <span className="ws-task-field-label" aria-hidden="true">截止 / 更新</span>
                       {t.due_at ? `截止 ${formatTaskDay(t.due_at)}` : `更新 ${formatTaskDay(t.updated_at)}`}
                     </span>
                     <span>
@@ -422,7 +602,7 @@ export default function ProjectTaskLinksPanel({
                         type="button"
                         className="ws-btn ws-task-action"
                         onClick={() => void runLinkAction(t.id, "add", t.title, () => onAddLink(t.id))}
-                        disabled={archived || adding || (pendingLink !== null && !adding)}
+                        disabled={archived || adding}
                         data-tip={archived ? "项目已归档，恢复后可关联任务" : "只建立关联，不复制原任务"}
                       >
                         <Plus size={12} /> {adding ? "关联中…" : "关联"}
@@ -493,6 +673,6 @@ export default function ProjectTaskLinksPanel({
               </div>
             </div>
           </section>
-        </div>
+    </section>
   );
 }

@@ -169,7 +169,10 @@ mod tests {
         let row_id = agent(&db, "nocap", "project_rw", &[]);
         let error = create_for_agent(&db, &row_id, request("无能力", "req-nocap")).unwrap_err();
         assert!(matches!(error, AppError::Agent(_)), "{error:?}");
-        assert!(error.user_message().contains("projects.create"), "{error:?}");
+        assert!(
+            error.user_message().contains("projects.create"),
+            "{error:?}"
+        );
     }
 
     #[test]
@@ -200,12 +203,10 @@ mod tests {
         // 自动授权只落项目根（CreatorProject 语义），无计划级授权。
         let grants: Vec<String> = db
             .with_read(|conn| {
-                let mut stmt = conn.prepare(
-                    "SELECT project_id FROM mcp_agent_grants WHERE agent_row_id = ?1",
-                )?;
+                let mut stmt = conn
+                    .prepare("SELECT project_id FROM mcp_agent_grants WHERE agent_row_id = ?1")?;
                 let rows = stmt.query_map(rusqlite::params![row_id], |r| r.get(0))?;
-                rows.collect::<Result<Vec<_>, _>>()
-                    .map_err(AppError::from)
+                rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
             })
             .unwrap();
         assert_eq!(grants, vec![root_id], "只授予项目根");
@@ -231,7 +232,12 @@ mod tests {
             "usecase-reader".to_string(),
             crate::agent_access::Source::Mcp,
         );
-        crate::agent_access::permissions::require(db, &principal, Capability::ProjectsRead, project_id)
+        crate::agent_access::permissions::require(
+            db,
+            &principal,
+            Capability::ProjectsRead,
+            project_id,
+        )
     }
 
     /// (项目根数, 计划数, 授权行数, 幂等归属行数)。
@@ -244,7 +250,9 @@ mod tests {
             let grants: i64 =
                 conn.query_row("SELECT COUNT(*) FROM mcp_agent_grants", [], |r| r.get(0))?;
             let idempotency: i64 =
-                conn.query_row("SELECT COUNT(*) FROM project_create_requests", [], |r| r.get(0))?;
+                conn.query_row("SELECT COUNT(*) FROM project_create_requests", [], |r| {
+                    r.get(0)
+                })?;
             Ok((projects, plans, grants, idempotency))
         })
         .unwrap()
@@ -332,7 +340,8 @@ mod tests {
         let revs = revisions(&db, &root, &plan);
 
         for _ in 0..3 {
-            let replay = create_for_agent(&db, &row_id, request("连续重放", "req-replay3")).unwrap();
+            let replay =
+                create_for_agent(&db, &row_id, request("连续重放", "req-replay3")).unwrap();
             assert!(!replay.created);
             assert_eq!(replay.project.id, root);
             assert_eq!(replay.active_plan.id, plan);
@@ -378,7 +387,8 @@ mod tests {
         })
         .unwrap();
 
-        let error = create_for_agent(&db, &row_id, request("授权失败", "req-grant-fail")).unwrap_err();
+        let error =
+            create_for_agent(&db, &row_id, request("授权失败", "req-grant-fail")).unwrap_err();
         assert!(
             matches!(error, AppError::Db(_)),
             "授权写入失败必须向上返回错误：{error:?}"
@@ -401,7 +411,8 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        let created = create_for_agent(&db, &row_id, request("授权失败", "req-grant-fail")).unwrap();
+        let created =
+            create_for_agent(&db, &row_id, request("授权失败", "req-grant-fail")).unwrap();
         assert!(created.created, "回滚后同一请求 ID 仍可首次创建");
         assert_eq!(aggregate_counts(&db), (1, 1, 1, 1));
     }
@@ -473,6 +484,10 @@ mod tests {
         };
         assert_eq!(counts(&db, &root), (1, 1), "删除前 grant 与归属行各一条");
         crate::project_hub::service::delete_project(&db, &root).unwrap();
-        assert_eq!(counts(&db, &root), (0, 0), "项目删除必须级联清理授权与幂等归属");
+        assert_eq!(
+            counts(&db, &root),
+            (0, 0),
+            "项目删除必须级联清理授权与幂等归属"
+        );
     }
 }

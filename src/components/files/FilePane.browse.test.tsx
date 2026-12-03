@@ -40,6 +40,7 @@ import {
   bindSettingsStore,
   __flushFilesWorkspaceWrites,
 } from "../../lib/filesWorkspace/persist";
+import { __resetDirCacheForTests } from "../../lib/filesWorkspace/dirCache";
 
 const memSettings: { settings: Record<string, unknown>; update: (patch: Record<string, unknown>) => Promise<void> } = {
   settings: {},
@@ -78,6 +79,7 @@ function hydrateEmpty(): void {
 }
 
 beforeEach(() => {
+  __resetDirCacheForTests();
   dialogMock.open.mockReset();
   bridgeMocks.fsStat.mockReset();
   memSettings.settings = {};

@@ -1,0 +1,5 @@
+warning: in the working copy of 'docs/ai-capability-center/验收证据/2026-11-30/report.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/docs-check.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/docs-check.test.mjs', LF will be replaced by CRLF the next time Git touches it
+
+EXIT=0 START=2026-12-01 12:37:06 END=2026-12-01 12:37:07

@@ -134,9 +134,7 @@ pub(crate) fn safe_asset_rel(rel: &str) -> AppResult<&Path> {
         for part in &comps[1..] {
             let text = part.as_os_str().to_string_lossy();
             if text.is_empty() || text == "." || text == ".." || text.len() > 128 {
-                return Err(AppError::Validation(format!(
-                    "协作资产路径结构非法: {rel}"
-                )));
+                return Err(AppError::Validation(format!("协作资产路径结构非法: {rel}")));
             }
         }
         return Ok(path);

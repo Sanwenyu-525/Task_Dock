@@ -288,9 +288,9 @@ fn dpapi_unprotect(ciphertext: &[u8]) -> AppResult<Zeroizing<Vec<u8>>> {
     if output.pbData.is_null() || output.cbData == 0 {
         return Err(AppError::Unavailable("剪贴板密钥解封装返回空明文".into()));
     }
-    let plain = Zeroizing::new(
-        unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec() },
-    );
+    let plain = Zeroizing::new(unsafe {
+        std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec()
+    });
     unsafe {
         LocalFree(output.pbData as *mut core::ffi::c_void);
     }
@@ -466,12 +466,7 @@ pub fn decrypt_if_encrypted(aad: &str, stored: &str) -> AppResult<String> {
 /// 写入侧加密：开关关闭时保持明文（迁移前行为）；开启时缺信封会先创建 CEK。
 ///
 /// 创建/解封装失败一律向上返回，调用方不得降级为明文落库。
-pub fn encrypt_for_write(
-    db: &Db,
-    enabled: bool,
-    aad: &str,
-    plaintext: &str,
-) -> AppResult<String> {
+pub fn encrypt_for_write(db: &Db, enabled: bool, aad: &str, plaintext: &str) -> AppResult<String> {
     if !enabled {
         return Ok(plaintext.to_string());
     }
@@ -617,7 +612,10 @@ pub fn crypto_status(db: &Db) -> AppResult<CryptoSelfCheckReport> {
             .as_ref()
             .map(|e| e.kek.clone())
             .unwrap_or_else(|| KEK_KIND_DPAPI_USER.to_string()),
-        version: envelope.as_ref().map(|e| e.version).unwrap_or(ENVELOPE_VERSION),
+        version: envelope
+            .as_ref()
+            .map(|e| e.version)
+            .unwrap_or(ENVELOPE_VERSION),
         created_at: envelope.as_ref().map(|e| e.created_at.clone()),
         recovery_issued_at: iso_setting(db, RECOVERY_ISSUED_KEY)?,
         recovery_risk_acked_at: iso_setting(db, RECOVERY_RISK_ACK_KEY)?,
@@ -758,7 +756,10 @@ mod tests {
         let db = Db::open(&tmp.0.join("app.db")).unwrap();
         let first = ensure_envelope(&db).unwrap();
         let second = ensure_envelope(&db).unwrap();
-        assert_eq!(first.ciphertext_b64, second.ciphertext_b64, "并发创建必须复用同一 CEK");
+        assert_eq!(
+            first.ciphertext_b64, second.ciphertext_b64,
+            "并发创建必须复用同一 CEK"
+        );
         assert_eq!(first.format, ENVELOPE_FORMAT);
         assert_eq!(first.version, ENVELOPE_VERSION);
         assert_eq!(first.kek, KEK_KIND_DPAPI_USER);
@@ -805,7 +806,10 @@ mod tests {
         db.set_setting(ENVELOPE_SETTING_KEY, serde_json::json!({"format":"wrong"}))
             .unwrap();
         reset_cache();
-        assert!(load_envelope(&db).is_err(), "损坏信封必须报错，不得静默重建");
+        assert!(
+            load_envelope(&db).is_err(),
+            "损坏信封必须报错，不得静默重建"
+        );
         assert!(cek(&db).is_err());
     }
 }

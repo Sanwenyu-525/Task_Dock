@@ -1,0 +1,480 @@
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+warning: unused import: `OptionalExtension`
+  --> src\agent_access\project_creation.rs:13:28
+   |
+13 | use rusqlite::{Connection, OptionalExtension};
+   |                            ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:19:5
+   |
+19 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:26:67
+   |
+26 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window.rs:30:56
+   |
+30 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused import: `crate::mcp::auth::McpScope`
+  --> src\mcp\knowledge_tools.rs:21:5
+   |
+21 | use crate::mcp::auth::McpScope;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PathBuf`
+  --> src\recycle\scan.rs:17:23
+   |
+17 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+
+warning: unused import: `SystemTime`
+  --> src\recycle\scan.rs:19:26
+   |
+19 | use std::time::{Instant, SystemTime, UNIX_EPOCH};
+   |                          ^^^^^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:399:5
+    |
+399 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+400 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:341:13
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:341:29
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1931:45
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1931:51
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:208:17
+    |
+208 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:246:9
+    |
+246 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: value assigned to `item_ref` is never read
+   --> src\commands\scenario.rs:985:40
+    |
+985 |     let mut item_ref: Option<String> = None;
+    |                                        ^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: unused variable: `item`
+    --> src\file_workspace\mod.rs:2729:17
+     |
+2729 |             for item in read {
+     |                 ^^^^ help: if this is intentional, prefix it with an underscore: `_item`
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:626:13
+    |
+626 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: type `LayoutCache` is more private than the item `ProjectionWindowRegistry::layout_cache`
+   --> src\commands\projection_window.rs:531:5
+    |
+531 |     pub fn layout_cache(&self, session_id: &str) -> LayoutCache {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `ProjectionWindowRegistry::layout_cache` is reachable at visibility `pub`
+    |
+note: but type `LayoutCache` is only usable at visibility `pub(self)`
+   --> src\commands\projection_window.rs:206:1
+    |
+206 | struct LayoutCache {
+    | ^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `LayoutCache` is more private than the item `ProjectionWindowRegistry::set_layout_cache`
+   --> src\commands\projection_window.rs:540:5
+    |
+540 |     pub fn set_layout_cache(&self, session_id: &str, cache: LayoutCache) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `ProjectionWindowRegistry::set_layout_cache` is reachable at visibility `pub`
+    |
+note: but type `LayoutCache` is only usable at visibility `pub(self)`
+   --> src\commands\projection_window.rs:206:1
+    |
+206 | struct LayoutCache {
+    | ^^^^^^^^^^^^^^^^^^
+
+warning: type `ScanTask` is more private than the item `prepare_scan_impl_with_task`
+   --> src\component_library\mod.rs:824:1
+    |
+824 | / pub fn prepare_scan_impl_with_task(
+825 | |     db: &Db,
+826 | |     source_id: &str,
+827 | |     project_id: Option<&str>,
+828 | |     scan_id: &str,
+829 | |     task: Option<&ScanTask>,
+830 | | ) -> AppResult<ScanPrepareResult> {
+    | |_________________________________^ function `prepare_scan_impl_with_task` is reachable at visibility `pub`
+    |
+note: but type `ScanTask` is only usable at visibility `pub(self)`
+   --> src\component_library\mod.rs:235:1
+    |
+235 | struct ScanTask {
+    | ^^^^^^^^^^^^^^^
+
+warning: type `creation::Prepared` is more private than the item `creation::create_in_conn`
+    --> src\project_hub\creation.rs:1354:1
+     |
+1354 | / pub fn create_in_conn(
+1355 | |     conn: &Connection,
+1356 | |     prepared: &Prepared,
+1357 | |     directory: &DirectoryPlan,
+1358 | | ) -> AppResult<ProjectCreateResult> {
+     | |___________________________________^ function `creation::create_in_conn` is reachable at visibility `pub`
+     |
+note: but type `creation::Prepared` is only usable at visibility `pub(self)`
+    --> src\project_hub\creation.rs:303:1
+     |
+ 303 | struct Prepared {
+     | ^^^^^^^^^^^^^^^
+
+warning: type `DirectoryPlan` is more private than the item `creation::create_in_conn`
+    --> src\project_hub\creation.rs:1354:1
+     |
+1354 | / pub fn create_in_conn(
+1355 | |     conn: &Connection,
+1356 | |     prepared: &Prepared,
+1357 | |     directory: &DirectoryPlan,
+1358 | | ) -> AppResult<ProjectCreateResult> {
+     | |___________________________________^ function `creation::create_in_conn` is reachable at visibility `pub`
+     |
+note: but type `DirectoryPlan` is only usable at visibility `pub(self)`
+    --> src\project_hub\creation.rs:577:1
+     |
+ 577 | struct DirectoryPlan {
+     | ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `execute` is never used
+   --> src\agent_access\cli.rs:400:4
+    |
+400 | fn execute(
+    |    ^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `project_markdown` is never used
+   --> src\agent_access\projection.rs:112:4
+    |
+112 | fn project_markdown(db: &Db, id: &str, name: &str, kind: &str) -> AppResult<String> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: field `port` is never read
+   --> src\agent_access\rest.rs:243:5
+    |
+241 | struct RestState {
+    |        --------- field in this struct
+242 |     db: Arc<Db>,
+243 |     port: u16,
+    |     ^^^^
+
+warning: field `port` is never read
+   --> src\agent_access\rest.rs:249:5
+    |
+248 | struct RunningRest {
+    |        ----------- field in this struct
+249 |     port: u16,
+    |     ^^^^
+
+warning: function `active_task_count` is never used
+   --> src\agent_access\rest.rs:409:15
+    |
+409 | pub(crate) fn active_task_count() -> usize {
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: field `removed_files` is never read
+   --> src\audio\voice_packs.rs:124:9
+    |
+123 | pub(crate) struct CleanupReport {
+    |                   ------------- field in this struct
+124 |     pub removed_files: u64,
+    |         ^^^^^^^^^^^^^
+    |
+    = note: `CleanupReport` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `is_minimized` is never used
+    --> src\commands\projection_window.rs:1491:12
+     |
+1491 |     pub fn is_minimized(hwnd: isize) -> bool {
+     |            ^^^^^^^^^^^^
+
+warning: function `parent_of` is never used
+    --> src\commands\projection_window.rs:1511:12
+     |
+1511 |     pub fn parent_of(hwnd: isize) -> Option<isize> {
+     |            ^^^^^^^^^
+
+warning: function `get_projection_window_icon` is never used
+    --> src\commands\projection_window.rs:1876:12
+     |
+1876 |     pub fn get_projection_window_icon() -> Option<(HICON, HICON)> {
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `export` is never used
+   --> src\diagnostics\query.rs:909:8
+    |
+909 | pub fn export(
+    |        ^^^^^^
+
+warning: function `export_with_options` is never used
+   --> src\diagnostics\query.rs:922:8
+    |
+922 | pub fn export_with_options(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `tmp_display_name` is never used
+   --> src\file_workspace\mod.rs:934:4
+    |
+934 | fn tmp_display_name(tmp: &Path) -> String {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `count_pending` is never used
+   --> src\mcp\task_tools.rs:585:15
+    |
+585 | pub(crate) fn count_pending(conn: &Connection) -> Result<i64, AppError> {
+    |               ^^^^^^^^^^^^^
+
+warning: field `source_kind` is never read
+   --> src\capability\skill_files.rs:356:9
+    |
+352 | struct InstallRow {
+    |        ---------- field in this struct
+...
+356 |     pub source_kind: String,
+    |         ^^^^^^^^^^^
+
+warning: function `walk_dir` is never used
+   --> src\component_library\mod.rs:568:4
+    |
+568 | fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut WalkOutcome) {
+    |    ^^^^^^^^
+
+warning: function `optional_text` is never used
+   --> src\mobile_sync\life_sync.rs:608:4
+    |
+608 | fn optional_text(patch: &Map<String, Value>, key: &str, max: usize) -> AppResult<Option<String>> {
+    |    ^^^^^^^^^^^^^
+
+warning: field `status` is never read
+    --> src\project_hub\service.rs:1781:5
+     |
+1774 | struct PlanRow {
+     |        ------- field in this struct
+...
+1781 |     status: String,
+     |     ^^^^^^
+
+warning: function `frame_key` is never used
+   --> src\project_workspace_window.rs:115:4
+    |
+115 | fn frame_key(radius: f64, width: u32, height: u32, scale: f64, maximized: bool) -> u64 {
+    |    ^^^^^^^^^
+
+warning: function `enqueue_workbench_nav` is never used
+   --> src\project_workspace_window.rs:400:4
+    |
+400 | fn enqueue_workbench_nav(
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `take_pending_workbench_nav` is never used
+   --> src\project_workspace_window.rs:418:4
+    |
+418 | fn take_pending_workbench_nav() -> Option<WorkbenchNavRequest> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `clear_workbench_nav_queue` is never used
+   --> src\project_workspace_window.rs:495:4
+    |
+495 | fn clear_workbench_nav_queue() {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `TokenGuard` is never constructed
+    --> src\resource_cleanup\user_junk.rs:1248:8
+     |
+1248 | struct TokenGuard(windows_sys::Win32::Foundation::HANDLE);
+     |        ^^^^^^^^^^
+
+warning: function `current_user_sid` is never used
+    --> src\resource_cleanup\user_junk.rs:1259:4
+     |
+1259 | fn current_user_sid() -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: function `sid_bytes_to_string` is never used
+    --> src\resource_cleanup\user_junk.rs:1307:4
+     |
+1307 | fn sid_bytes_to_string(bytes: &[u8]) -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `be32` is never used
+   --> src\shelf\url_image.rs:105:4
+    |
+105 | fn be32(bytes: &[u8], offset: usize) -> Option<u32> {
+    |    ^^^^
+
+warning: fields `label`, `is_dir`, and `size` are never read
+   --> src\transfer\execute.rs:114:5
+    |
+112 | struct PlannedPath {
+    |        ----------- fields in this struct
+113 |     item_id: String,
+114 |     label: String,
+    |     ^^^^^
+115 |     path: String,
+116 |     is_dir: bool,
+    |     ^^^^^^
+117 |     size: u64,
+    |     ^^^^
+    |
+    = note: `PlannedPath` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: structure field `pendingBefore` should have a snake case name
+  --> src\clipboard\secure_migration.rs:76:9
+   |
+76 |     pub pendingBefore: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `pending_before`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `encryptedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:77:9
+   |
+77 |     pub encryptedItems: i64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `encrypted_items`
+
+warning: structure field `verifiedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:78:9
+   |
+78 |     pub verifiedItems: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `verified_items`
+
+warning: structure field `walCheckpointed` should have a snake case name
+  --> src\clipboard\secure_migration.rs:80:9
+   |
+80 |     pub walCheckpointed: bool,
+   |         ^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `wal_checkpointed`
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:342:30
+    |
+342 |         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
+    |                              ^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+    = note: `#[warn(improper_ctypes)]` on by default
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:343:34
+    |
+343 |         fn TranslateMessage(msg: *const Msg) -> i32;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:344:34
+    |
+344 |         fn DispatchMessageW(msg: *const Msg) -> isize;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: unused `BOOL` that must be used
+   --> src\file_workspace\thumbnail.rs:170:14
+    |
+170 |     unsafe { DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)) };
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+170 |     unsafe { let _ = DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)); };
+    |              +++++++                                                             +
+
+warning: `task-dock` (lib) generated 60 warnings (run `cargo fix --lib -p task-dock` to apply 17 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 59.17s

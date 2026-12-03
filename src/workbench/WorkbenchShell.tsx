@@ -3038,30 +3038,9 @@ export default function WorkbenchShell() {
               视觉状态按有效沉浸态；点击「进入」会同时把用户带到项目工作空间。 */}
           {selected !== null && (
             <div className="wb-topbar-mode" data-tauri-drag-region="false">
-              {effectiveImmersive && (
-                <DropdownMenu
-                  menuLabel={t("workbench.globalFeaturesAria")}
-                  placement="bottom-start"
-                  trigger={({ ref, expanded, onClick, onKeyDown }) => (
-                    <button
-                      ref={ref}
-                      type="button"
-                      className="wb-global-features"
-                      aria-haspopup="menu"
-                      aria-expanded={expanded}
-                      aria-label={t("workbench.globalFeaturesAria")}
-                      onClick={onClick}
-                      onKeyDown={onKeyDown}
-                    >
-                      <LayoutGrid size={14} aria-hidden="true" />
-                      <span className="wb-global-features-label">
-                        {t("workbench.globalFeatures")}
-                      </span>
-                    </button>
-                  )}
-                  items={globalFeatureItems}
-                />
-              )}
+              {/* 模式开关固定在项目选择器右侧：沉浸态的「全部功能」排在它后面。
+                  这样 Global / Immersive 切换时，模式按钮不会因为前置菜单出现/消失
+                  而横向跳动；两种模式的按钮顺序也保持一致。 */}
               <button
                 type="button"
                 className={`wb-mode-btn${effectiveImmersive ? " is-on" : ""}`}
@@ -3090,6 +3069,30 @@ export default function WorkbenchShell() {
                     : t("workbench.immersiveEnter")}
                 </span>
               </button>
+              {effectiveImmersive && (
+                <DropdownMenu
+                  menuLabel={t("workbench.globalFeaturesAria")}
+                  placement="bottom-start"
+                  trigger={({ ref, expanded, onClick, onKeyDown }) => (
+                    <button
+                      ref={ref}
+                      type="button"
+                      className="wb-global-features"
+                      aria-haspopup="menu"
+                      aria-expanded={expanded}
+                      aria-label={t("workbench.globalFeaturesAria")}
+                      onClick={onClick}
+                      onKeyDown={onKeyDown}
+                    >
+                      <LayoutGrid size={14} aria-hidden="true" />
+                      <span className="wb-global-features-label">
+                        {t("workbench.globalFeatures")}
+                      </span>
+                    </button>
+                  )}
+                  items={globalFeatureItems}
+                />
+              )}
             </div>
           )}
           <div className="wb-topbar-actions">

@@ -33,7 +33,10 @@ pub(crate) fn collect_asset_paths(conn: &Connection, ids: &[String]) -> AppResul
 }
 
 /// 删除条目（显式操作）：级联清掉分组条目与任务关联；空分组一并清理。
-pub(crate) fn delete_items_conn(conn: &Connection, ids: &[String]) -> AppResult<(i64, Vec<String>)> {
+pub(crate) fn delete_items_conn(
+    conn: &Connection,
+    ids: &[String],
+) -> AppResult<(i64, Vec<String>)> {
     if ids.is_empty() {
         return Ok((0, Vec::new()));
     }
@@ -497,4 +500,3 @@ pub fn merge_groups(db: &Db, group_ids: &[String], name: &str) -> AppResult<Clip
 }
 
 // ── 任务关联 ────────────────────────────────────────────────
-

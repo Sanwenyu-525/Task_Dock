@@ -161,7 +161,11 @@ impl RecycleService {
     ///
     /// 已有扫描在运行时不会并发启动第二个扫描，而是登记「收尾后补扫」，
     /// 保证本轮扫描结束后待对账卷最终得到一次**有效**同步。
-    pub fn request_reconcile(self: &Arc<Self>, app: &AppHandle, targets: &[ReconcileTarget]) -> usize {
+    pub fn request_reconcile(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        targets: &[ReconcileTarget],
+    ) -> usize {
         let marked = self.mark_reconcile(targets);
         if marked > 0 {
             let _ = self.start_sync(app, true);
@@ -174,7 +178,10 @@ impl RecycleService {
         self.start_sync(app, true)
     }
     pub fn sync_status(&self) -> SyncStatus {
-        self.status.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn cancel_sync(&self) {
@@ -188,7 +195,9 @@ impl RecycleService {
     /// 准入、取消和收尾共用状态锁，避免重复扫描及旧一轮收尾覆盖新一轮。
     fn reserve_sync(&self, force: bool, now: i64) -> SyncAdmission {
         let mut status = self.status.lock().unwrap_or_else(|e| e.into_inner());
-        let last_activity = self.last_start_ms.load(Ordering::Relaxed)
+        let last_activity = self
+            .last_start_ms
+            .load(Ordering::Relaxed)
             .max(self.last_finish_ms.load(Ordering::Relaxed));
         if self.running.load(Ordering::Relaxed) {
             return SyncAdmission::Running;
@@ -196,7 +205,11 @@ impl RecycleService {
         if !force && now - last_activity < SYNC_THROTTLE_MS {
             return SyncAdmission::Throttled;
         }
-        *status = SyncStatus { running: true, started_ms: now, ..SyncStatus::default() };
+        *status = SyncStatus {
+            running: true,
+            started_ms: now,
+            ..SyncStatus::default()
+        };
         self.cancel.store(false, Ordering::SeqCst);
         self.last_start_ms.store(now, Ordering::SeqCst);
         self.running.store(true, Ordering::SeqCst);
@@ -248,7 +261,10 @@ impl RecycleService {
         let volumes = match volume::bin_volumes() {
             Ok(volumes) => volumes,
             Err((code, message)) => {
-                self.finish_sync(chrono::Utc::now().timestamp_millis(), Some(format!("{code}: {message}")));
+                self.finish_sync(
+                    chrono::Utc::now().timestamp_millis(),
+                    Some(format!("{code}: {message}")),
+                );
                 return self.sync_status();
             }
         };
@@ -263,7 +279,10 @@ impl RecycleService {
             .name("recycle-sync".into())
             .spawn(move || service.run_sync(app, volumes, known));
         if let Err(e) = spawn {
-            self.finish_sync(chrono::Utc::now().timestamp_millis(), Some(format!("无法启动同步线程: {e}")));
+            self.finish_sync(
+                chrono::Utc::now().timestamp_millis(),
+                Some(format!("无法启动同步线程: {e}")),
+            );
             return self.sync_status();
         }
         self.sync_status()
@@ -490,15 +509,18 @@ mod tests {
     fn backend_continuation_sync_admission_is_exclusive() {
         let service = RecycleService::new(Arc::new(Db::open_in_memory().unwrap()));
         let barrier = Arc::new(std::sync::Barrier::new(8));
-        let threads: Vec<_> = (0..8).map(|_| {
-            let service = service.clone();
-            let barrier = barrier.clone();
-            std::thread::spawn(move || {
-                barrier.wait();
-                service.reserve_sync(true, 100_000)
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                let service = service.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    service.reserve_sync(true, 100_000)
+                })
             })
-        }).collect();
-        let admitted = threads.into_iter()
+            .collect();
+        let admitted = threads
+            .into_iter()
             .map(|t| usize::from(t.join().unwrap() == SyncAdmission::Admitted))
             .sum::<usize>();
         assert_eq!(admitted, 1);
@@ -507,8 +529,14 @@ mod tests {
         assert_eq!(service.reserve_sync(true, 100_001), SyncAdmission::Running);
         assert!(service.sync_status().cancel_requested);
         service.finish_sync(200_000, None);
-        assert_eq!(service.reserve_sync(false, 200_001), SyncAdmission::Throttled);
-        assert_eq!(service.reserve_sync(false, 208_000), SyncAdmission::Admitted);
+        assert_eq!(
+            service.reserve_sync(false, 200_001),
+            SyncAdmission::Throttled
+        );
+        assert_eq!(
+            service.reserve_sync(false, 208_000),
+            SyncAdmission::Admitted
+        );
         assert!(!service.sync_status().cancel_requested);
     }
 
@@ -557,7 +585,10 @@ mod tests {
         let stats = service.stats().unwrap();
         assert_eq!(stats.state, "partial");
         assert_eq!(stats.volumes[0].state, "stale");
-        assert_eq!(stats.volumes[0].error_code.as_deref(), Some("EMPTY_UNVERIFIED"));
+        assert_eq!(
+            stats.volumes[0].error_code.as_deref(),
+            Some("EMPTY_UNVERIFIED")
+        );
         assert_eq!(stats.indexed_at_ms, 0, "stale 卷不得带「最新同步时间」");
     }
 
@@ -601,10 +632,7 @@ mod tests {
     /// 跨卷删除各自标记，卷名不得串台。
     #[test]
     fn deleted_paths_on_multiple_volumes_are_marked_separately() {
-        let paths = vec![
-            r"C:\tmp\a.txt".to_string(),
-            r"D:\tmp\b.txt".to_string(),
-        ];
+        let paths = vec![r"C:\tmp\a.txt".to_string(), r"D:\tmp\b.txt".to_string()];
         let targets = targets_for(&paths, |drive| {
             Some(std::path::PathBuf::from(format!(
                 "{}$Recycle.Bin\\S-1",
@@ -620,7 +648,10 @@ mod tests {
     /// 解析不到 bin_root（网络共享 / 卷根不存在）时跳过：不伪造一个假卷去扫描。
     #[test]
     fn unresolved_volumes_are_skipped() {
-        let paths = vec![r"\\server\share\dir\a.txt".to_string(), "relative.txt".to_string()];
+        let paths = vec![
+            r"\\server\share\dir\a.txt".to_string(),
+            "relative.txt".to_string(),
+        ];
         let targets = targets_for(&paths, |_| None);
         assert!(targets.is_empty(), "{targets:?}");
     }

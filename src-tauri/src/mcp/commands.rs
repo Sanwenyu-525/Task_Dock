@@ -202,10 +202,7 @@ pub fn mcp_agent_revoke_capability(
 }
 
 #[tauri::command]
-pub fn mcp_workspace_roots(
-    db: State<'_, Arc<Db>>,
-    id: String,
-) -> AppResult<Vec<WorkspaceRoot>> {
+pub fn mcp_workspace_roots(db: State<'_, Arc<Db>>, id: String) -> AppResult<Vec<WorkspaceRoot>> {
     permissions::list_roots(&db, &id)
 }
 

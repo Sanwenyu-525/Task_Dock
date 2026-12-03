@@ -2,13 +2,13 @@
 
 | 字段 | 值 |
 |---|---|
-| 文档状态 | Current（第三轮查询契约与错误态收口后） |
+| 文档状态 | Current（九模块导航与项目切换隔离后） |
 | 文档类型 | Architecture |
 | 责任模块 | Development Workspace（D1）+ Workbench Integration |
-| 最后更新 | 2026-11-26 |
-| 最后源码核对 | 2026-11-26 |
-| 核对基准 | `main@aee6171`（第三轮代码提交） |
-| 关联决策 | ADR-0013（沉浸式专业工作空间模式） |
+| 最后更新 | 2026-12-03 |
+| 最后源码核对 | 2026-12-03 |
+| 核对基准 | `main@0e83188`（本轮工作树基线；含其他并行任务未提交改动） |
+| 关联决策 | ADR-0013（沉浸式专业工作空间模式）、ADR-0027（公共项目管理模块） |
 
 ## 1. 架构结论
 
@@ -47,13 +47,22 @@ WorkbenchShell
         ├── Global: horizontal SectionNavigation
         ├── Immersive: WorkspaceNavigation
         └── ExistingWorkspaceContent
-            ├── Overview / Items / Links / Settings
+            ├── 公共模块（BUILTIN_MODULES，壳层直接装配）
+            │   ├── ProjectManagementPanel（key={project.id}）
+            │   └── VisualWorkbenchPanel（key={project.id}）
+            ├── D1 直接页面
+            │   ├── OverviewPanel（key=dev-overview:{projectId}）
+            │   ├── ItemsPanel（key=dev-items:{projectId}）
+            │   ├── ProjectTaskLinksPanel
+            │   └── ProjectSettingsPanel
             └── CreativeModuleHost
                 └── DEV_CREATIVE_MODULES
                     ├── GitRiskPanel
                     ├── AgentsPanel
                     └── BuildTracePanel
 ```
+
+九模块入口由 `workspaceProfiles.ts` 的 `DEV_MODULES` 声明：概览、项目管理、可视化、开发事项、仓库与风险、Agent 接续、构建与验收、任务关联、设置。`ProjectWorkspacePanel` 的 `BUILTIN_MODULES` 只包含壳层直接渲染的入口（`overview`、`projectManagement`、`visuals`、`manuscript`、`items`、`links`、`settings`）；`DEV_CREATIVE_MODULES` 只注册 `git`、`agents`、`builds` 三个 D1 专业模块。公共项目管理与可视化不得下放为 D1 专业模块。
 
 ## 3. 状态所有权
 
@@ -68,6 +77,8 @@ WorkbenchShell
 | 全局导航排序/显隐 | `navigationRegistry` + `navigation_layout` | GlobalFeatureLauncher 自维护另一份配置 |
 | 正文草稿 | 正文编辑器和既有 flush/save 链 | 导航组件缓存正文 |
 | D1 项目上下文 | `useWorkspaceProjectContext`（items / links / instance / status / error） | 卡片自行发起第二套读取 |
+| D1 概览本地快照 | `OverviewPanel`（按 `projectId` 重挂） | 跨项目复用同一实例或全局缓存 |
+| D1 事项本地编辑态 | `ItemsPanel`（按 `projectId` 重挂） | 跨项目保留选中、筛选、编辑或创建草稿 |
 | D1 业务事实 | D1 后端、DevWorkbench 服务、只读台账 | 前端生成假状态 |
 
 `WorkbenchShell` 只拥有工作台外壳与路由状态；`ProjectWorkspacePanel` 拥有 D1 业务状态和模块切换事务；`WorkspaceNavigation` 是纯 UI，不拥有 `activeModule`、不读写 SQLite、不调用 IPC。
@@ -216,7 +227,29 @@ D1 evidence association     -> dws_task_links       -> repo/task/handoff/build/a
 
 重试只允许调用 `context.reload()`；不得新增独立查询、缓存或错误恢复服务。
 
-## 8. 共享文件修改边界
+## 8. 项目切换状态隔离
+
+### 8.1 组件身份规则
+
+项目切换时，跨项目业务状态必须随项目身份销毁，而不是等待下一次请求返回再覆盖：
+
+- `OverviewPanel`：`key={`dev-overview:${devPageProps.projectId}`}`。
+- `ItemsPanel`：`key={`dev-items:${devPageProps.projectId}`}`。
+- 公共 `ProjectManagementPanel` / `VisualWorkbenchPanel`：`key={project.id}`。
+
+key 只负责销毁组件实例和本地状态，不替代请求代次保护。`OverviewPanel` 的 `seqRef` 与 `mountedRef` 继续保留，用于拦截同一实例内的迟到响应；项目归属校验（`plan.project.id !== projectId`）继续作为第二道防线。
+
+### 8.2 OverviewPanel 数据源状态
+
+Git、构建、交接、项目计划等数据源各自持有 `loading / error / data`，不得共用一个 loading 或错误字符串。切项目后旧快照在新请求完成前必须为空，而不是继续展示。
+
+无关联任务时，handoff 查询不再直接 `return`，而是清空 `handoff`、`loadingHandoff` 和 `errorHandoff`；从有任务切到无任务、或解除关联后，首帧不得显示旧交接包。失败状态必须保留错误原因；不得用空数组或上一项目数据伪装成「暂无」。
+
+### 8.3 ItemsPanel 本地状态
+
+`ItemsPanel` 的 `selectedId / query / stageFilter / statusFilter / sort / drawerClosed / composer / editing / editTitle / editStage / editStatus` 均为项目内 UI 状态。切项目必须清空，避免旧项目事项 ID 在新项目形成空白详情、旧创建表单进入新项目或跨项目写入。事项模型、revision、父子关系和保存服务不变。
+
+## 9. 共享文件修改边界
 
 D1 自有文件优先：
 
@@ -243,7 +276,7 @@ D1 自有文件优先：
 
 除非本轮确认存在共享层缺陷，否则 D1 修复不应顺手重构这些文件。
 
-## 9. 架构红线
+## 10. 架构红线
 
 1. 不创建五套工作空间外壳。
 2. 不在 Shell 复制 `activeModule`。
@@ -255,3 +288,5 @@ D1 自有文件优先：
 8. 不把 Agent completed 等同于人工验收通过。
 9. 不把 Git 风险提示转成未经定义的风险评分。
 10. 不将部分/失败数据伪装为完整、零值或「暂无数据」。
+11. 不在项目切换后复用上一项目的概览快照、事项选择或编辑草稿。
+12. 不新增跨项目共享的 D1 前端全局缓存。

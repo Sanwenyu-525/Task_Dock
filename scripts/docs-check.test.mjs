@@ -87,6 +87,14 @@ const DESKTOP_SOURCE = `pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
 ];
 `;
 
+function desktopSource(versions) {
+  return `pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
+${versions.map((version) => `    (${version}, r#"CREATE TABLE t${version};"#),`).join("\n")}
+];
+`;
+}
+
+
 const BACKUP_SOURCE = `pub const BACKUP_TABLES: &[BackupRule] = &[
     rule!("table_a"),
     rule!("table_b"),
@@ -143,6 +151,16 @@ function addGovernanceFixture(root) {
   write(root, "src-tauri/src/db/mod.rs", DESKTOP_SOURCE);
   write(root, "src-tauri/src/commands/backup.rs", BACKUP_SOURCE);
   write(root, "apps/mobile/src/db/schema.ts", MOBILE_SOURCE);
+}
+
+function commitFixture(root, message = "fixture") {
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync(
+    "git",
+    ["-c", "user.email=docs-check@example.com", "-c", "user.name=docs-check", "commit", "-q", "-m", message],
+    { cwd: root },
+  );
 }
 
 test("valid local links, external links, Chinese path, URL-encoded path and image", () => {
@@ -622,6 +640,9 @@ test("governance: valid core entries, metadata, ADR index and database facts pas
     assert.equal(data.governance.databaseFacts.desktopHead.status, "no_git");
     assert.equal(data.governance.databaseFacts.desktopWorktree.latest, 2);
     assert.equal(data.governance.databaseFacts.backupWorktree.rules, 2);
+    assert.equal(data.governance.databaseFacts.degraded, true);
+    assert.equal(data.governance.databaseFacts.mobileHead.status, "no_git");
+    assert.equal(data.governance.databaseFacts.backupHead.status, "no_git");
     assert.equal(data.governance.databaseFacts.ok, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -691,6 +712,168 @@ test("governance: ADR index and body status mismatch fail strict mode", () => {
   }
 });
 
+test("governance: ADR 0001 historical no-status exception is counted separately", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "docs/adr/0001-demo.md", "# ADR-0001\n\n这是历史决策正文，没有状态标记。\n");
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| 编号 | 标题 | 路径 |\n|---|---|---|\n| 0001 | Demo | [0001-demo.md](0001-demo.md)（正文未标注决策状态） |\n`,
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.governance.adr.rows, 1);
+    assert.equal(data.governance.adr.matched, 0);
+    assert.equal(data.governance.adr.files, 1);
+    assert.equal(data.governance.adr.exceptions, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: new ADR with missing body or index status fails strict mode", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "docs/adr/0002-demo.md", "# ADR-0002\n\n正文没有状态段。\n");
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| ADR | 标题 | 状态 |\n|---|---|---|\n| [0002](0002-demo.md) | Demo | Accepted |\n`,
+    );
+    const missingBody = jsonCli(root, ["--strict"]);
+    assert.equal(missingBody.result.status, 1);
+    assert.equal(
+      missingBody.data.errors.some(
+        (error) => error.kind === "adr_status_missing" && error.adr === "0002",
+      ),
+      true,
+    );
+
+    write(root, "docs/adr/0002-demo.md", "# ADR-0002\n\n## 状态\n\nProposed\n");
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| ADR | 标题 | 状态 |\n|---|---|---|\n| [0002](0002-demo.md) | Demo | 未登记 |\n`,
+    );
+    const missingIndex = jsonCli(root, ["--strict"]);
+    assert.equal(missingIndex.result.status, 1);
+    assert.equal(
+      missingIndex.data.errors.some(
+        (error) => error.kind === "adr_index_status_missing" && error.adr === "0002",
+      ),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: all applicable ADR statuses match while 0001 stays an exception", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "docs/adr/0001-demo.md", "# ADR-0001\n\n历史正文没有状态标记。\n");
+    write(root, "docs/adr/0002-demo.md", "# ADR-0002\n\n## 状态\n\nProposed\n");
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| 编号 | 标题 | 状态 |\n|---|---|---|\n| 0001 | Demo | [0001-demo.md](0001-demo.md)（正文未标注决策状态） |\n| [0002](0002-demo.md) | Demo | Proposed |\n`,
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.governance.adr.rows, 2);
+    assert.equal(data.governance.adr.matched, 1);
+    assert.equal(data.governance.adr.files, 2);
+    assert.equal(data.governance.adr.exceptions, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: ADR status is read only from the real status column", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "docs/adr/0002-demo.md", "# ADR-0002\n\n## 状态\n\nAccepted\n");
+
+    // A. 标题含 Accepted，状态列为空 → 缺索引状态。
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| 编号 | 标题 | 状态 |\n|---|---|---|\n| [0002](0002-demo.md) | Accepted 决策 |  |\n`,
+    );
+    const missing = jsonCli(root, ["--strict"]);
+    assert.equal(missing.result.status, 1);
+    assert.equal(
+      missing.data.errors.some(
+        (error) => error.kind === "adr_index_status_missing" && error.adr === "0002",
+      ),
+      true,
+    );
+
+    // B. 标题含 Proposed，状态列为 Accepted，正文 Accepted → 只读状态列并通过。
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| 编号 | 标题 | 状态 |\n|---|---|---|\n| [0002](0002-demo.md) | Proposed 决策 | Accepted |\n`,
+    );
+    const matching = jsonCli(root, ["--strict"]);
+    assert.equal(matching.result.status, 0);
+    assert.equal(matching.data.governance.adr.matched, 1);
+
+    // C. 标题含 Rejected，状态列为 Accepted，正文 Proposed → 正文/状态列不一致。
+    write(root, "docs/adr/0002-demo.md", "# ADR-0002\n\n## 状态\n\nProposed\n");
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| 编号 | 标题 | 状态 |\n|---|---|---|\n| [0002](0002-demo.md) | Rejected 决策 | Accepted |\n`,
+    );
+    const mismatch = jsonCli(root, ["--strict"]);
+    assert.equal(mismatch.result.status, 1);
+    assert.equal(
+      mismatch.data.errors.some(
+        (error) => error.kind === "adr_status_mismatch" && error.adr === "0002",
+      ),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: ADR 0001 exception does not inherit to a normal no-status table", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "docs/adr/0001-demo.md", "# ADR-0001\n\n历史正文没有状态标记。\n");
+    write(root, "docs/adr/0002-demo.md", "# ADR-0002\n\n## 状态\n\nAccepted\n");
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| 编号 | 标题 | 路径 |\n|---|---|---|\n| 0001 | Accepted 历史决策 | [0001-demo.md](0001-demo.md)（正文未标注决策状态） |\n| 0002 | 普通决策 | [0002-demo.md](0002-demo.md) |\n`,
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(
+      data.errors.some(
+        (error) => error.kind === "adr_index_status_missing" && error.adr === "0002",
+      ),
+      true,
+    );
+    assert.equal(
+      data.errors.some((error) => error.adr === "0001"),
+      false,
+    );
+    assert.equal(data.governance.adr.exceptions, 1);
+    assert.equal(data.governance.adr.matched, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("governance: database fact mismatch and extraction failure are reported, never 0", () => {
   const root = fixture();
   try {
@@ -733,13 +916,7 @@ test("governance: HEAD and worktree database facts are distinguished", () => {
       "src-tauri/src/db/mod.rs",
       `pub(crate) const MIGRATIONS: &[(i64, &str)] = &[\n    (1, r#"CREATE TABLE a;"#),\n];\n`,
     );
-    execFileSync("git", ["init", "-q"], { cwd: root });
-    execFileSync("git", ["add", "."], { cwd: root });
-    execFileSync(
-      "git",
-      ["-c", "user.email=docs-check@example.com", "-c", "user.name=docs-check", "commit", "-q", "-m", "fixture"],
-      { cwd: root },
-    );
+    commitFixture(root);
     write(root, "src-tauri/src/db/mod.rs", DESKTOP_SOURCE);
     write(
       root,
@@ -752,6 +929,253 @@ test("governance: HEAD and worktree database facts are distinguished", () => {
     assert.equal(data.governance.databaseFacts.desktopHead.entries, 1);
     assert.equal(data.governance.databaseFacts.desktopWorktree.latest, 2);
     assert.equal(data.governance.databaseFacts.desktopWorktree.entries, 2);
+    assert.equal(data.governance.databaseFacts.mobileConsistent, true);
+    assert.equal(data.governance.databaseFacts.backupConsistent, true);
+    assert.equal(data.governance.databaseFacts.degraded, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: desktop migration entries must be unique", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+
+    // A. 正常 v1/v2/v3 通过。
+    write(root, "src-tauri/src/db/mod.rs", desktopSource([1, 2, 3]));
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc({ headLatest: 3, headEntries: 3, worktreeLatest: 3, worktreeEntries: 3 }),
+    );
+    const normal = jsonCli(root, ["--strict"]);
+    assert.equal(normal.result.status, 0);
+
+    // B. 工作区重复 v1/v1/v2 失败。
+    write(root, "src-tauri/src/db/mod.rs", desktopSource([1, 1, 2]));
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc({ headLatest: 2, headEntries: 3, worktreeLatest: 2, worktreeEntries: 3 }),
+    );
+    const duplicatePair = jsonCli(root, ["--strict"]);
+    assert.equal(duplicatePair.result.status, 1);
+    assert.equal(
+      duplicatePair.data.errors.some(
+        (error) =>
+          error.kind === "database_migration_duplicate" &&
+          error.field === "桌面迁移工作区版本唯一性",
+      ),
+      true,
+    );
+
+    // C. 工作区重复 v1/v2/v2/v3 失败。
+    write(root, "src-tauri/src/db/mod.rs", desktopSource([1, 2, 2, 3]));
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc({ headLatest: 3, headEntries: 4, worktreeLatest: 3, worktreeEntries: 4 }),
+    );
+    const duplicateMiddle = jsonCli(root, ["--strict"]);
+    assert.equal(duplicateMiddle.result.status, 1);
+    assert.equal(
+      duplicateMiddle.data.errors.some(
+        (error) =>
+          error.kind === "database_migration_duplicate" &&
+          error.field === "桌面迁移工作区版本唯一性",
+      ),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: HEAD and worktree migration duplicates are reported separately", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+
+    // D. HEAD 正常，工作区重复 → 指向工作区。
+    write(root, "src-tauri/src/db/mod.rs", desktopSource([1, 2, 3]));
+    commitFixture(root);
+    write(root, "src-tauri/src/db/mod.rs", desktopSource([1, 1, 2]));
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc({ headLatest: 3, headEntries: 3, worktreeLatest: 2, worktreeEntries: 3 }),
+    );
+    const worktreeDuplicate = jsonCli(root, ["--strict"]);
+    assert.equal(worktreeDuplicate.result.status, 1);
+    assert.equal(
+      worktreeDuplicate.data.errors.some(
+        (error) =>
+          error.kind === "database_migration_duplicate" &&
+          error.field === "桌面迁移工作区版本唯一性",
+      ),
+      true,
+    );
+    assert.equal(
+      worktreeDuplicate.data.errors.some(
+        (error) =>
+          error.kind === "database_migration_duplicate" &&
+          error.field === "桌面迁移 HEAD 版本唯一性",
+      ),
+      false,
+    );
+
+    // E. HEAD 重复，工作区正常 → 指向 HEAD。
+    write(root, "src-tauri/src/db/mod.rs", desktopSource([1, 1, 2]));
+    commitFixture(root, "duplicate-head");
+    write(root, "src-tauri/src/db/mod.rs", desktopSource([1, 2, 3]));
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc({ headLatest: 2, headEntries: 3, worktreeLatest: 3, worktreeEntries: 3 }),
+    );
+    const headDuplicate = jsonCli(root, ["--strict"]);
+    assert.equal(headDuplicate.result.status, 1);
+    assert.equal(
+      headDuplicate.data.errors.some(
+        (error) =>
+          error.kind === "database_migration_duplicate" &&
+          error.field === "桌面迁移 HEAD 版本唯一性",
+      ),
+      true,
+    );
+    assert.equal(
+      headDuplicate.data.errors.some(
+        (error) =>
+          error.kind === "database_migration_duplicate" &&
+          error.field === "桌面迁移工作区版本唯一性",
+      ),
+      false,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: split migration and backup modules are resolved", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "src-tauri/src/db/mod.rs", "pub(crate) use migrations::MIGRATIONS;\n");
+    write(root, "src-tauri/src/db/migrations.rs", DESKTOP_SOURCE);
+    write(root, "src-tauri/src/commands/backup.rs", "pub use schema::BACKUP_TABLES;\n");
+    write(root, "src-tauri/src/commands/backup/schema.rs", BACKUP_SOURCE);
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(
+      data.governance.databaseFacts.desktopWorktree.path,
+      "src-tauri/src/db/migrations.rs",
+    );
+    assert.equal(
+      data.governance.databaseFacts.backupWorktree.path,
+      "src-tauri/src/commands/backup/schema.rs",
+    );
+    assert.equal(data.governance.databaseFacts.desktopWorktree.latest, 2);
+    assert.equal(data.governance.databaseFacts.backupWorktree.rules, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: mobile HEAD and worktree migration sequences must agree", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(
+      root,
+      "apps/mobile/src/db/schema.ts",
+      `export const MIGRATIONS = [\n  { version: 1, sql: MIGRATION_1 },\n];\n`,
+    );
+    commitFixture(root);
+    write(root, "apps/mobile/src/db/schema.ts", MOBILE_SOURCE);
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(data.governance.databaseFacts.mobileConsistent, false);
+    assert.equal(
+      data.errors.some(
+        (error) =>
+          error.kind === "database_fact_mismatch" &&
+          error.field === "移动端迁移 HEAD/工作区版本序列",
+      ),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: backup HEAD and worktree rule counts must agree", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(
+      root,
+      "src-tauri/src/commands/backup.rs",
+      `pub const BACKUP_TABLES: &[BackupRule] = &[\n    rule!("table_a"),\n];\n`,
+    );
+    commitFixture(root);
+    write(root, "src-tauri/src/commands/backup.rs", BACKUP_SOURCE);
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(data.governance.databaseFacts.backupConsistent, false);
+    assert.equal(
+      data.errors.some(
+        (error) =>
+          error.kind === "database_fact_mismatch" &&
+          error.field === "备份规则 HEAD/工作区数量",
+      ),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: backup rule names are compared even when counts match", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(
+      root,
+      "src-tauri/src/commands/backup.rs",
+      `pub const BACKUP_TABLES: &[BackupRule] = &[\n    rule!("table_a"),\n    rule!("table_c"),\n];\n`,
+    );
+    commitFixture(root);
+    write(root, "src-tauri/src/commands/backup.rs", BACKUP_SOURCE);
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(data.governance.databaseFacts.backupConsistent, false);
+    assert.equal(
+      data.errors.some(
+        (error) =>
+          error.kind === "database_fact_mismatch" &&
+          error.field === "备份规则 HEAD/工作区名称",
+      ),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: no Git degrades mobile and backup checks to worktree with a warning", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.governance.databaseFacts.degraded, true);
+    assert.equal(data.governance.databaseFacts.mobileConsistent, null);
+    assert.equal(data.governance.databaseFacts.backupConsistent, null);
+    assert.equal(
+      data.warnings.some((warning) => warning.message.includes("回退到工作区并明确标记")),
+      true,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

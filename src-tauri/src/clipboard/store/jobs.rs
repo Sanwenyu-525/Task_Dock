@@ -3,7 +3,6 @@
 
 use super::*;
 
-
 // ── 粘贴任务审计 ────────────────────────────────────────────
 
 /// 粘贴任务审计行。
@@ -183,10 +182,7 @@ pub fn finish_paste_job(
 /// `cancelled`；uncertain 已全部解决；剩余条目在「底层条目已不存在」过滤后为空
 /// 且无 unresolved uncertain 的任务。
 pub(crate) fn job_is_resumable(job: &PasteJob) -> bool {
-    if !matches!(
-        job.status.as_str(),
-        "paused" | "interrupted" | "failed"
-    ) {
+    if !matches!(job.status.as_str(), "paused" | "interrupted" | "failed") {
         return false;
     }
     !job.remaining_items.is_empty() || !job.uncertain_items.is_empty()
@@ -202,10 +198,7 @@ pub(crate) fn reconcile_remaining(conn: &Connection, job: &mut PasteJob) {
 ///
 /// 与旧的单值查询不同：旧任务不会被更新的新任务静默覆盖。`group_id` 为 `None`
 /// 时返回全部分组；传入则只返回该分组。返回前每个任务都收敛一次剩余队列。
-pub fn resumable_paste_jobs(
-    db: &Db,
-    group_id: Option<&str>,
-) -> AppResult<Vec<PasteJob>> {
+pub fn resumable_paste_jobs(db: &Db, group_id: Option<&str>) -> AppResult<Vec<PasteJob>> {
     db.with_conn(|conn| {
         let mut sql = String::from(
             "SELECT id, group_id, target_title, target_exe, status, total, sent, started_at,

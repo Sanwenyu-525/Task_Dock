@@ -1,0 +1,3412 @@
+
+> task-dock@0.5.0 cargo
+> cd src-tauri && cargo test commands::development_workspace::tests::part_04 --lib
+
+    Blocking waiting for file lock on artifact directory
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+error[E0425]: cannot find function `shell_recycle_call_count_bump` in this scope
+   --> src\file_workspace\recycle.rs:153:5
+    |
+153 |     shell_recycle_call_count_bump();
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+    |
+note: function `crate::file_workspace::move_ops::shell_seam::shell_recycle_call_count_bump` exists but is inaccessible
+   --> src\file_workspace\move_ops.rs:357:5
+    |
+357 |     pub(crate) fn shell_recycle_call_count_bump() {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not accessible
+
+error[E0425]: cannot find function `run_shell_recycle_mock` in this scope
+   --> src\file_workspace\recycle.rs:155:25
+    |
+155 |     if let Some(code) = run_shell_recycle_mock(paths) {
+    |                         ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+    |
+note: function `crate::file_workspace::move_ops::shell_seam::run_shell_recycle_mock` exists but is inaccessible
+   --> src\file_workspace\move_ops.rs:378:5
+    |
+378 |     pub(crate) fn run_shell_recycle_mock(paths: &[PathBuf]) -> Option<u32> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not accessible
+
+error[E0425]: cannot find function `shell_recycle_mock_aborted` in this scope
+   --> src\file_workspace\recycle.rs:156:52
+    |
+156 |         return verify_recycled(paths, code as i32, shell_recycle_mock_aborted());
+    |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+    |
+note: function `crate::file_workspace::move_ops::shell_seam::shell_recycle_mock_aborted` exists but is inaccessible
+   --> src\file_workspace\move_ops.rs:373:5
+    |
+373 |     pub(crate) fn shell_recycle_mock_aborted() -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not accessible
+
+warning: unused import: `crate::commands::novel_revisions as business`
+ --> src\agent_access\cli_novel_manuscript_tests.rs:4:5
+  |
+4 | use crate::commands::novel_revisions as business;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:19:5
+   |
+19 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:26:67
+   |
+26 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Mutex`
+ --> src\agent_access\tests_domain.rs:4:22
+  |
+4 | use std::sync::{Arc, Mutex};
+  |                      ^^^^^
+
+warning: unused import: `development`
+  --> src\agent_access\tests_domain.rs:18:29
+   |
+18 | use super::domains::{comic, development, manifest, novel, registry};
+   |                             ^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `crate::clipboard::CapturedImage`
+ --> src\clipboard\store\tests\mod.rs:4:5
+  |
+4 | use crate::clipboard::CapturedImage;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window.rs:30:56
+   |
+30 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused imports: `run_shell_recycle_mock`, `set_shell_recycle_aborted`, `set_shell_recycle_mock`, `shell_recycle_call_count_bump`, `shell_recycle_call_count`, and `shell_recycle_mock_aborted`
+   --> src\file_workspace\move_ops.rs:388:5
+    |
+388 |     run_shell_recycle_mock, set_shell_recycle_aborted, set_shell_recycle_mock,
+    |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^
+389 |     shell_recycle_call_count, shell_recycle_call_count_bump, shell_recycle_mock_aborted,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::mcp::auth::McpScope`
+  --> src\mcp\knowledge_tools.rs:21:5
+   |
+21 | use crate::mcp::auth::McpScope;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `std::path::PathBuf`
+    --> src\mobile_sync\server.rs:1371:9
+     |
+1371 |     use std::path::PathBuf;
+     |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `HWND`
+    --> src\navigation\window_manager.rs:1570:46
+     |
+1570 |         use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+     |                                              ^^^^
+
+warning: unused imports: `HWND`, `LPARAM`, and `WPARAM`
+    --> src\navigation\window_manager.rs:1773:46
+     |
+1773 |         use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+     |                                              ^^^^  ^^^^^^  ^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:399:5
+    |
+399 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+400 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:24:53
+    |
+ 24 |             Conflict::Skip => return Err(FsFailure::new(FS_OP_CONFLICT, "prepare", "目标已存在")),
+    |                                                     ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:26:39
+    |
+ 26 |                 return Err(FsFailure::new(
+    |                                       ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:33:77
+    |
+ 33 |                 let meta = fs::symlink_metadata(dst).map_err(|e| FsFailure::io("prepare", &e))?;
+    |                                                                             ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: method `mark_partial` is private
+   --> src\file_workspace\move_ops.rs:38:57
+    |
+ 38 |                         return Err(transfer_cancelled().mark_partial());
+    |                                                         ^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:194:5
+    |
+194 |     fn mark_partial(mut self) -> Self {
+    |     --------------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:41:47
+    |
+ 41 |                         return Err(FsFailure::new(
+    |                                               ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: method `mark_partial` is private
+   --> src\file_workspace\move_ops.rs:46:26
+    |
+ 46 |                         .mark_partial());
+    |                          ^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:194:5
+    |
+194 |     fn mark_partial(mut self) -> Self {
+    |     --------------------------------- private method defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:59:28
+    |
+ 59 |             Err(FsFailure::io("transfer", &e))
+    |                            ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:63:73
+    |
+ 63 |             let meta = fs::symlink_metadata(src).map_err(|e| FsFailure::io("transfer", &e))?;
+    |                                                                         ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: method `mark_partial` is private
+   --> src\file_workspace\move_ops.rs:67:53
+    |
+ 67 |                     return Err(transfer_cancelled().mark_partial());
+    |                                                     ^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:194:5
+    |
+194 |     fn mark_partial(mut self) -> Self {
+    |     --------------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:71:43
+    |
+ 71 |                     return Err(FsFailure::new(
+    |                                           ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: method `mark_partial` is private
+   --> src\file_workspace\move_ops.rs:79:22
+    |
+ 79 |                     .mark_partial());
+    |                      ^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:194:5
+    |
+194 |     fn mark_partial(mut self) -> Self {
+    |     --------------------------------- private method defined here
+
+error[E0624]: method `mark_partial` is private
+   --> src\file_workspace\move_ops.rs:84:53
+    |
+ 84 |                     return Err(transfer_cancelled().mark_partial());
+    |                                                     ^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:194:5
+    |
+194 |     fn mark_partial(mut self) -> Self {
+    |     --------------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:88:43
+    |
+ 88 |                     return Err(FsFailure::new(
+    |                                           ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: method `mark_partial` is private
+   --> src\file_workspace\move_ops.rs:93:22
+    |
+ 93 |                     .mark_partial());
+    |                      ^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:194:5
+    |
+194 |     fn mark_partial(mut self) -> Self {
+    |     --------------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:105:35
+    |
+105 |             return Err(FsFailure::new(
+    |                                   ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:111:70
+    |
+111 |         let meta = fs::symlink_metadata(path).map_err(|e| FsFailure::io("transfer", &e))?;
+    |                                                                      ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:119:32
+    |
+119 |                     FsFailure::new(
+    |                                ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:128:66
+    |
+128 |             let read = fs::read_dir(path).map_err(|e| FsFailure::io("transfer", &e))?;
+    |                                                                  ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:132:43
+    |
+132 |                     return Err(FsFailure::new(
+    |                                           ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:141:57
+    |
+141 |             fs::remove_dir(path).map_err(|e| FsFailure::io("transfer", &e))?;
+    |                                                         ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:143:58
+    |
+143 |             fs::remove_file(path).map_err(|e| FsFailure::io("transfer", &e))?;
+    |                                                          ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `empty` is private
+   --> src\file_workspace\move_ops.rs:187:34
+    |
+187 |     let mut report = FsOpReport::empty().with_operation(operation_id);
+    |                                  ^^^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:232:5
+    |
+232 |     fn empty() -> Self {
+    |     ------------------ private associated function defined here
+
+error[E0624]: method `with_operation` is private
+   --> src\file_workspace\move_ops.rs:187:42
+    |
+187 |     let mut report = FsOpReport::empty().with_operation(operation_id);
+    |                                          ^^^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:243:5
+    |
+243 |     fn with_operation(mut self, operation_id: Option<String>) -> Self {
+    |     ----------------------------------------------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:207:28
+    |
+207 |                 FsFailure::new(FS_OP_VALIDATION, "prepare", error.to_string()),
+    |                            ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:228:28
+    |
+228 |                 FsFailure::new(FS_OP_SOURCE_MISSING, "prepare", "源不存在或已被移动"),
+    |                            ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:235:28
+    |
+235 |                 FsFailure::new(FS_OP_VALIDATION, "prepare", "不能把目录移动到其自身内部"),
+    |                            ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\move_ops.rs:246:32
+    |
+246 |                     FsFailure::new(FS_OP_VALIDATION, "prepare", "源路径缺少文件名"),
+    |                                ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\move_ops.rs:254:57
+    |
+254 |                 report.push(fail_report(src, FsFailure::io("prepare", &e)));
+    |                                                         ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `empty` is private
+   --> src\file_workspace\ops_preview.rs:299:34
+    |
+299 |     let mut report = FsOpReport::empty().with_operation(operation_id);
+    |                                  ^^^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:232:5
+    |
+232 |     fn empty() -> Self {
+    |     ------------------ private associated function defined here
+
+error[E0624]: method `with_operation` is private
+   --> src\file_workspace\ops_preview.rs:299:42
+    |
+299 |     let mut report = FsOpReport::empty().with_operation(operation_id);
+    |                                          ^^^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:243:5
+    |
+243 |     fn with_operation(mut self, operation_id: Option<String>) -> Self {
+    |     ----------------------------------------------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\recycle.rs:98:32
+    |
+ 98 |                 Err(FsFailure::new(
+    |                                ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\recycle.rs:109:32
+    |
+109 |                 Err(FsFailure::new(FS_OP_CANCELLED, "recycle", "操作被系统中止"))
+    |                                ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\recycle.rs:112:32
+    |
+112 |                 Err(FsFailure::new(
+    |                                ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\recycle.rs:118:32
+    |
+118 |                 Err(FsFailure::new(
+    |                                ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\recycle.rs:125:48
+    |
+125 |         SourceState::Unknown => Err(FsFailure::new(
+    |                                                ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `empty` is private
+   --> src\file_workspace\recycle.rs:222:34
+    |
+222 |     let mut report = FsOpReport::empty().with_operation(operation_id);
+    |                                  ^^^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:232:5
+    |
+232 |     fn empty() -> Self {
+    |     ------------------ private associated function defined here
+
+error[E0624]: method `with_operation` is private
+   --> src\file_workspace\recycle.rs:222:42
+    |
+222 |     let mut report = FsOpReport::empty().with_operation(operation_id);
+    |                                          ^^^^^^^^^^^^^^ private method
+    |
+   ::: src\file_workspace\transfer.rs:243:5
+    |
+243 |     fn with_operation(mut self, operation_id: Option<String>) -> Self {
+    |     ----------------------------------------------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\recycle.rs:232:28
+    |
+232 |                 FsFailure::new(FS_OP_SOURCE_MISSING, "prepare", "路径不存在"),
+    |                            ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\file_workspace\recycle.rs:242:28
+    |
+242 |                 FsFailure::new(FS_OP_VALIDATION, "prepare", "不允许删除盘符根目录或共享根"),
+    |                            ^^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:175:5
+    |
+175 |     fn new(code: &'static str, stage: &'static str, reason: impl Into<String>) -> Self {
+    |     ---------------------------------------------------------------------------------- private associated function defined here
+
+error[E0624]: associated function `io` is private
+   --> src\file_workspace\recycle.rs:257:62
+    |
+257 |                 fs::remove_file(&src).map_err(|e| FsFailure::io("transfer", &e))
+    |                                                              ^^ private associated function
+    |
+   ::: src\file_workspace\transfer.rs:185:5
+    |
+185 |     fn io(stage: &'static str, err: &std::io::Error) -> Self {
+    |     -------------------------------------------------------- private associated function defined here
+
+error[E0063]: missing fields `category_id` and `tag` in initializer of `notes::store::ListFilter`
+   --> src\mcp\note_tools.rs:246:26
+    |
+246 |             let filter = ListFilter {
+    |                          ^^^^^^^^^^ missing `category_id` and `tag`
+
+error[E0063]: missing field `category_id` in initializer of `notes::store::CreateNoteInput`
+   --> src\mcp\note_tools.rs:288:25
+    |
+288 |             let input = CreateNoteInput {
+    |                         ^^^^^^^^^^^^^^^ missing `category_id`
+
+error[E0063]: missing field `category_id` in initializer of `notes::store::CreateNoteInput`
+   --> src\mcp\note_tools.rs:386:17
+    |
+386 |                 CreateNoteInput {
+    |                 ^^^^^^^^^^^^^^^ missing `category_id`
+
+error[E0063]: missing field `category_id` in initializer of `notes::store::CreateNoteInput`
+   --> src\capability\steps.rs:165:17
+    |
+165 |                 crate::notes::store::CreateNoteInput {
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `category_id`
+
+error[E0063]: missing field `category_id` in initializer of `notes::store::CreateNoteInput`
+    --> src\notes\store.rs:1298:13
+     |
+1298 |             CreateNoteInput {
+     |             ^^^^^^^^^^^^^^^ missing `category_id`
+
+error[E0063]: missing field `category_id` in initializer of `notes::store::CreateNoteInput`
+    --> src\notes\store.rs:1383:13
+     |
+1383 |             CreateNoteInput {
+     |             ^^^^^^^^^^^^^^^ missing `category_id`
+
+error[E0063]: missing field `category_id` in initializer of `notes::store::CreateNoteInput`
+    --> src\notes\store.rs:1394:13
+     |
+1394 |             CreateNoteInput {
+     |             ^^^^^^^^^^^^^^^ missing `category_id`
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_01.rs:63:25
+   |
+63 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_01.rs:68:34
+   |
+68 |     let item = add_ref(&db, &tmp.shelf(), &file);
+   |                                  ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_01.rs:74:14
+   |
+74 |         &tmp.shelf(),
+   |              ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:102:25
+    |
+102 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:107:41
+    |
+107 |     let folder_item = add_ref(&db, &tmp.shelf(), &folder);
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:108:40
+    |
+108 |     let child_item = add_ref(&db, &tmp.shelf(), &child);
+    |                                        ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:110:39
+    |
+110 |     let duplicate = add_ref(&db, &tmp.shelf(), &child);
+    |                                       ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:116:14
+    |
+116 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:139:25
+    |
+139 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:144:34
+    |
+144 |     let item = add_ref(&db, &tmp.shelf(), &file);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:147:14
+    |
+147 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:165:41
+    |
+165 |     let folder_item = add_ref(&db, &tmp.shelf(), &folder);
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:168:14
+    |
+168 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:182:14
+    |
+182 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:190:14
+    |
+190 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:213:25
+    |
+213 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:221:32
+    |
+221 |     let ia = add_ref(&db, &tmp.shelf(), &a);
+    |                                ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:222:32
+    |
+222 |     let ib = add_ref(&db, &tmp.shelf(), &b);
+    |                                ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:242:14
+    |
+242 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:256:14
+    |
+256 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:284:25
+    |
+284 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:290:41
+    |
+290 |     let folder_item = add_ref(&db, &tmp.shelf(), &folder);
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:295:42
+    |
+295 |     let missing_item = add_ref(&db, &tmp.shelf(), &missing);
+    |                                          ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:302:14
+    |
+302 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:324:25
+    |
+324 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:327:41
+    |
+327 |     let managed = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "picker", None).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:328:28
+    |
+328 |     let managed_file = tmp.shelf().join(managed.managed_path.as_deref().unwrap());
+    |                            ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:334:14
+    |
+334 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:352:14
+    |
+352 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:369:25
+    |
+369 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:372:34
+    |
+372 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:377:14
+    |
+377 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:393:25
+    |
+393 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:396:34
+    |
+396 |     let item = add_ref(&db, &tmp.shelf(), &old);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:411:39
+    |
+411 |     let file_item = add_ref(&db, &tmp.shelf(), &new);
+    |                                       ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:417:14
+    |
+417 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:429:25
+    |
+429 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:432:34
+    |
+432 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:463:25
+    |
+463 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:517:25
+    |
+517 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:520:34
+    |
+520 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:527:41
+    |
+527 |     let report = delete_items(&db, &tmp.shelf(), &[item.id.clone()], false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:539:25
+    |
+539 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:543:40
+    |
+543 |     let item = add_reference(&db, &tmp.shelf(), &dir.to_string_lossy(), "drag", None).unwrap();
+    |                                        ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:546:39
+    |
+546 |     let err = add_reference(&db, &tmp.shelf(), "D:\\不存在\\x.txt", "picker", None);
+    |                                       ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:549:37
+    |
+549 |     assert!(add_reference(&db, &tmp.shelf(), "x.txt", "picker", None).is_err());
+    |                                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:599:25
+    |
+599 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:602:38
+    |
+602 |     let item = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "drag", None).unwrap();
+    |                                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:606:27
+    |
+606 |     let managed_abs = tmp.shelf().join(&rel);
+    |                           ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:614:28
+    |
+614 |     delete_items(&db, &tmp.shelf(), &[item.id.clone()], false).unwrap();
+    |                            ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:624:25
+    |
+624 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:627:38
+    |
+627 |     let item = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "drag", None).unwrap();
+    |                                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:629:17
+    |
+629 |     assert!(tmp.shelf().join(format!("thumbs/{}.png", item.id)).exists());
+    |                 ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:630:45
+    |
+630 |     let url = read_image_data_url(&db, &tmp.shelf(), &item.id, false).unwrap();
+    |                                             ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:636:25
+    |
+636 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:640:37
+    |
+640 |     let err = add_managed(&db, &tmp.shelf(), &dir.to_string_lossy(), "drag", None).unwrap_err();
+    |                                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:649:25
+    |
+649 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:654:37
+    |
+654 |     let err = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "drag", None).unwrap_err();
+    |                                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:656:21
+    |
+656 |     let files = tmp.shelf().join("files");
+    |                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_01.rs:663:25
+    |
+663 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:664:21
+    |
+664 |     let files = tmp.shelf().join("files");
+    |                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_01.rs:668:27
+    |
+668 |     purge_part_files(&tmp.shelf()).unwrap();
+    |                           ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_02.rs:68:25
+   |
+68 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_02.rs:71:38
+   |
+71 |     let item = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "drag", None).unwrap();
+   |                                      ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_02.rs:82:36
+   |
+82 |     let r = delete_items(&db, &tmp.shelf(), &[item.id.clone()], false).unwrap();
+   |                                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_02.rs:87:37
+   |
+87 |     let r2 = delete_items(&db, &tmp.shelf(), &[item.id.clone()], true).unwrap();
+   |                                     ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_02.rs:94:25
+   |
+94 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:123:41
+    |
+123 |     let report = delete_items(&db, &tmp.shelf(), &ids, false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:134:14
+    |
+134 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:141:32
+    |
+141 |     assert_eq!(stats(&db, &tmp.shelf()).unwrap().total, 0);
+    |                                ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:146:25
+    |
+146 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:169:34
+    |
+169 |     let report = clear(&db, &tmp.shelf(), false).unwrap();
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:172:32
+    |
+172 |     assert_eq!(stats(&db, &tmp.shelf()).unwrap().total, 3);
+    |                                ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:178:37
+    |
+178 |     let confirmed = clear(&db, &tmp.shelf(), true).unwrap();
+    |                                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:181:32
+    |
+181 |     assert_eq!(stats(&db, &tmp.shelf()).unwrap().total, 0);
+    |                                ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:186:25
+    |
+186 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:189:40
+    |
+189 |     let empty = delete_items(&db, &tmp.shelf(), &[], false).unwrap();
+    |                                        ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:193:42
+    |
+193 |     let missing = delete_items(&db, &tmp.shelf(), &["missing-id".into()], false).unwrap();
+    |                                          ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:199:32
+    |
+199 |         delete_items(&db, &tmp.shelf(), &[one.id.clone(), one.id.clone()], false).unwrap();
+    |                                ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:210:40
+    |
+210 |     let large = delete_items(&db, &tmp.shelf(), &ids, false).unwrap();
+    |                                        ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:213:32
+    |
+213 |     assert_eq!(stats(&db, &tmp.shelf()).unwrap().total, 0);
+    |                                ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:218:25
+    |
+218 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:221:38
+    |
+221 |     let item = add_managed(&db, &tmp.shelf(), &source.to_string_lossy(), "drag", None).unwrap();
+    |                                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:222:23
+    |
+222 |     let managed = tmp.shelf().join(item.managed_path.as_deref().unwrap());
+    |                       ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:226:41
+    |
+226 |     let report = delete_items(&db, &tmp.shelf(), &[item.id.clone()], false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:241:25
+    |
+241 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:266:45
+    |
+266 |     let preview = cleanup_expired(&db, &tmp.shelf(), &settings, true, false).unwrap();
+    |                                             ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:272:41
+    |
+272 |     let run = cleanup_expired(&db, &tmp.shelf(), &settings, false, false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:278:42
+    |
+278 |     let run2 = cleanup_expired(&db, &tmp.shelf(), &settings, false, true).unwrap();
+    |                                          ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:286:25
+    |
+286 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:308:45
+    |
+308 |     let preview = cleanup_expired(&db, &tmp.shelf(), &settings, true, false).unwrap();
+    |                                             ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:312:41
+    |
+312 |     let run = cleanup_expired(&db, &tmp.shelf(), &settings, false, false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:327:25
+    |
+327 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:330:38
+    |
+330 |     let item = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "picker", None).unwrap();
+    |                                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:332:10
+    |
+332 |         .shelf()
+    |          ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:345:41
+    |
+345 |     let report = delete_items(&db, &tmp.shelf(), &[item.id.clone()], false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:352:41
+    |
+352 |     let forced = delete_items(&db, &tmp.shelf(), &[item.id.clone()], true).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:362:25
+    |
+362 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:368:38
+    |
+368 |     let item = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "picker", None).unwrap();
+    |                                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:370:10
+    |
+370 |         .shelf()
+    |          ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:400:45
+    |
+400 |     let preview = cleanup_expired(&db, &tmp.shelf(), &settings, true, false).unwrap();
+    |                                             ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:404:41
+    |
+404 |     let run = cleanup_expired(&db, &tmp.shelf(), &settings, false, false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:413:43
+    |
+413 |     let after = cleanup_expired(&db, &tmp.shelf(), &settings, false, false).unwrap();
+    |                                           ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:422:25
+    |
+422 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:436:41
+    |
+436 |     let run = cleanup_expired(&db, &tmp.shelf(), &settings, false, false).unwrap();
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:445:25
+    |
+445 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:448:38
+    |
+448 |     let item = add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "drag", None).unwrap();
+    |                                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:450:22
+    |
+450 |     let orphan = tmp.shelf().join("files/deadbeef.bin");
+    |                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:452:22
+    |
+452 |     let images = tmp.shelf().join("images");
+    |                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:456:47
+    |
+456 |     let report = purge_orphan_files(&db, &tmp.shelf()).unwrap();
+    |                                               ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:468:13
+    |
+468 |         tmp.shelf().join(&rel).exists(),
+    |             ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:475:25
+    |
+475 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:490:22
+    |
+490 |     let images = tmp.shelf().join("images");
+    |                      ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:495:44
+    |
+495 |     let report = cleanup_expired(&db, &tmp.shelf(), &settings, false, false).unwrap();
+    |                                            ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:503:25
+    |
+503 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:505:21
+    |
+505 |     let files = tmp.shelf().join("files");
+    |                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:518:47
+    |
+518 |     let result = purge_orphan_files(&db, &tmp.shelf());
+    |                                               ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:526:25
+    |
+526 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:528:21
+    |
+528 |     let files = tmp.shelf().join("files");
+    |                     ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:546:47
+    |
+546 |     let result = purge_orphan_files(&db, &tmp.shelf());
+    |                                               ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_02.rs:554:25
+    |
+554 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_02.rs:556:20
+    |
+556 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+ --> src\shelf\tests\part_03.rs:8:25
+  |
+8 |     let tmp = TempRoot::new();
+  |                         ^^^ private associated function
+  |
+ ::: src\shelf\tests\common.rs:8:5
+  |
+8 |     fn new() -> Self {
+  |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:15:26
+   |
+15 |     create_junction(&tmp.shelf(), &outside);
+   |                          ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:17:47
+   |
+17 |     let result = purge_orphan_files(&db, &tmp.shelf());
+   |                                               ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:20:29
+   |
+20 |     std::fs::remove_dir(tmp.shelf()).unwrap();
+   |                             ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_03.rs:26:25
+   |
+26 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:28:20
+   |
+28 |     let root = tmp.shelf();
+   |                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_03.rs:45:25
+   |
+45 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:51:26
+   |
+51 |     create_junction(&tmp.shelf(), &outside);
+   |                          ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:53:35
+   |
+53 |     assert!(purge_part_files(&tmp.shelf()).is_err());
+   |                                   ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:58:29
+   |
+58 |     std::fs::remove_dir(tmp.shelf()).unwrap();
+   |                             ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:60:20
+   |
+60 |     let root = tmp.shelf();
+   |                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_03.rs:75:25
+   |
+75 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:78:34
+   |
+78 |     let item = add_ref(&db, &tmp.shelf(), &src);
+   |                                  ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:80:42
+   |
+80 |     let reports = check_exists(&db, &tmp.shelf(), &[item.id.clone()]).unwrap();
+   |                                          ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_03.rs:86:37
+   |
+86 |     let lr = check_exists(&db, &tmp.shelf(), &[link.id]).unwrap();
+   |                                     ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_03.rs:94:25
+   |
+94 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:193:25
+    |
+193 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:196:27
+    |
+196 |     add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "drag", None).unwrap();
+    |                           ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:198:27
+    |
+198 |     add_managed(&db, &tmp.shelf(), &png_src.to_string_lossy(), "drag", None).unwrap();
+    |                           ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:206:34
+    |
+206 |             shelf_dir: Some(&tmp.shelf()),
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:233:25
+    |
+233 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:236:27
+    |
+236 |     add_managed(&db, &tmp.shelf(), &src.to_string_lossy(), "drag", None).unwrap();
+    |                           ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:257:25
+    |
+257 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:263:34
+    |
+263 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:271:14
+    |
+271 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:305:25
+    |
+305 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:310:34
+    |
+310 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:317:14
+    |
+317 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:342:25
+    |
+342 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:348:34
+    |
+348 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:356:14
+    |
+356 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:388:25
+    |
+388 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:394:34
+    |
+394 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:402:14
+    |
+402 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:424:25
+    |
+424 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:427:34
+    |
+427 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:435:14
+    |
+435 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:456:25
+    |
+456 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:459:34
+    |
+459 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:467:14
+    |
+467 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:494:25
+    |
+494 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:503:34
+    |
+503 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:518:25
+    |
+518 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:523:34
+    |
+523 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:535:25
+    |
+535 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:540:41
+    |
+540 |     let folder_item = add_ref(&db, &tmp.shelf(), &folder);
+    |                                         ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:541:40
+    |
+541 |     let child_item = add_ref(&db, &tmp.shelf(), &child);
+    |                                        ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:548:14
+    |
+548 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:575:25
+    |
+575 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:578:31
+    |
+578 |     let a = add_ref(&db, &tmp.shelf(), &src);
+    |                               ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:579:31
+    |
+579 |     let b = add_ref(&db, &tmp.shelf(), &src);
+    |                               ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:585:14
+    |
+585 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:609:25
+    |
+609 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:614:34
+    |
+614 |     let item = add_ref(&db, &tmp.shelf(), &folder);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:619:18
+    |
+619 |             &tmp.shelf(),
+    |                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:642:25
+    |
+642 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:645:34
+    |
+645 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:653:14
+    |
+653 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_03.rs:672:25
+    |
+672 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:675:34
+    |
+675 |     let item = add_ref(&db, &tmp.shelf(), &src);
+    |                                  ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_03.rs:682:14
+    |
+682 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+ --> src\shelf\tests\part_04.rs:7:25
+  |
+7 |     let tmp = TempRoot::new();
+  |                         ^^^ private associated function
+  |
+ ::: src\shelf\tests\common.rs:8:5
+  |
+8 |     fn new() -> Self {
+  |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_04.rs:9:20
+   |
+ 9 |     let root = tmp.shelf();
+   |                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_04.rs:87:25
+   |
+87 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_04.rs:89:20
+   |
+89 |     let root = tmp.shelf();
+   |                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:132:25
+    |
+132 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:134:20
+    |
+134 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:167:25
+    |
+167 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:169:20
+    |
+169 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:211:25
+    |
+211 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:213:20
+    |
+213 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:275:25
+    |
+275 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:277:20
+    |
+277 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:303:25
+    |
+303 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:305:20
+    |
+305 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:336:25
+    |
+336 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:338:20
+    |
+338 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:398:25
+    |
+398 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:433:20
+    |
+433 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:477:25
+    |
+477 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:479:20
+    |
+479 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_04.rs:663:25
+    |
+663 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_04.rs:665:20
+    |
+665 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+ --> src\shelf\tests\part_05.rs:7:25
+  |
+7 |     let tmp = TempRoot::new();
+  |                         ^^^ private associated function
+  |
+ ::: src\shelf\tests\common.rs:8:5
+  |
+8 |     fn new() -> Self {
+  |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_05.rs:9:20
+   |
+ 9 |     let root = tmp.shelf();
+   |                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_05.rs:39:25
+   |
+39 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_05.rs:41:20
+   |
+41 |     let root = tmp.shelf();
+   |                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+  --> src\shelf\tests\part_05.rs:70:25
+   |
+70 |     let tmp = TempRoot::new();
+   |                         ^^^ private associated function
+   |
+  ::: src\shelf\tests\common.rs:8:5
+   |
+ 8 |     fn new() -> Self {
+   |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+  --> src\shelf\tests\part_05.rs:72:20
+   |
+72 |     let root = tmp.shelf();
+   |                    ^^^^^ private method
+   |
+  ::: src\shelf\tests\common.rs:13:5
+   |
+13 |     fn shelf(&self) -> PathBuf {
+   |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:129:25
+    |
+129 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:131:20
+    |
+131 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:190:25
+    |
+190 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:192:20
+    |
+192 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:235:25
+    |
+235 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:237:20
+    |
+237 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:266:25
+    |
+266 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:268:20
+    |
+268 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:307:25
+    |
+307 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:309:20
+    |
+309 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:330:25
+    |
+330 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:333:49
+    |
+333 |     assert!(drop_targets::resolve_dir(&db, &tmp.shelf(), "no-such-id").is_err());
+    |                                                 ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:338:25
+    |
+338 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:340:20
+    |
+340 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:399:25
+    |
+399 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:401:20
+    |
+401 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:419:25
+    |
+419 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:421:20
+    |
+421 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:440:25
+    |
+440 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:442:20
+    |
+442 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:475:25
+    |
+475 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:477:20
+    |
+477 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:492:25
+    |
+492 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:531:25
+    |
+531 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:538:36
+    |
+538 |         old.push(add_ref(&db, &tmp.shelf(), &src));
+    |                                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:555:14
+    |
+555 |         &tmp.shelf(),
+    |              ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+error[E0624]: associated function `new` is private
+   --> src\shelf\tests\part_05.rs:624:25
+    |
+624 |     let tmp = TempRoot::new();
+    |                         ^^^ private associated function
+    |
+   ::: src\shelf\tests\common.rs:8:5
+    |
+  8 |     fn new() -> Self {
+    |     ---------------- private associated function defined here
+
+error[E0624]: method `shelf` is private
+   --> src\shelf\tests\part_05.rs:626:20
+    |
+626 |     let root = tmp.shelf();
+    |                    ^^^^^ private method
+    |
+   ::: src\shelf\tests\common.rs:13:5
+    |
+ 13 |     fn shelf(&self) -> PathBuf {
+    |     -------------------------- private method defined here
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:341:13
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:341:29
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1931:45
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1931:51
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: unused variable: `other`
+   --> src\clipboard\resolve.rs:761:13
+    |
+761 |             other => panic!("files 条目解析错误：{}", group.items[3].kind),
+    |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_other`
+
+warning: unused variable: `other`
+   --> src\clipboard\resolve.rs:908:13
+    |
+908 |             other => panic!("HTML 条目解析错误：{}", item.kind),
+    |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_other`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:208:17
+    |
+208 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+memory allocation of 2097152 bytes failed
+stack backtrace:
+   0:     0x7ffee6c43d70 - std::sys::backtrace::impl$0::print::impl$0::fmt
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\backtrace.rs:44
+   1:     0x7ffee6c6bc61 - core::fmt::write
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\core\src\fmt\mod.rs:0
+   2:     0x7ffee6c540e4 - std::io::Write::write_fmt<std::sys::stdio::windows::Stderr>
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\io\mod.rs:1994
+   3:     0x7ffee6c36f22 - std::alloc::default_alloc_error_hook
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:397
+   4:     0x7ffee6c1ca8c - std::alloc::rust_oom::closure$0
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:428
+   5:     0x7ffee6c1a14f - std::sys::backtrace::__rust_end_short_backtrace<std::alloc::rust_oom::closure_env$0,never$>
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\backtrace.rs:182
+   6:     0x7ffee6c36fbb - std::alloc::rust_oom
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:424
+   7:     0x7ffee6c1d9e8 - std::alloc::_::__rust_alloc_error_handler
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:423
+   8:     0x7ffeeaed4a69 - alloc::alloc::handle_alloc_error
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\alloc\src\alloc.rs:537
+   9:     0x7ffeeaed4a83 - alloc::raw_vec::handle_error
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\alloc\src\raw_vec\mod.rs:888
+  10:     0x7ffee8394b40 - <rustc_arena[fee581958cca9725]::DroplessArena>::grow
+  11:     0x7ffee8251669 - <rustc_middle[508bed62f7e3701]::ty::context::CtxtInterners>::intern_predicate
+  12:     0x7ffee7e4dc58 - <rustc_infer[b45a7fc8706c17a2]::infer::resolve::OpportunisticVarResolver as rustc_type_ir[b983a86ba3b65ef9]::fold::TypeFolder<rustc_middle[508bed62f7e3701]::ty::context::TyCtxt>>::fold_predicate
+  13:     0x7ffee7ca8b86 - <rustc_trait_selection[1efb29698e4eb8c6]::traits::engine::ObligationCtxt<rustc_trait_selection[1efb29698e4eb8c6]::traits::FulfillmentError>>::new_with_diagnostics
+  14:     0x7ffee7d22c7a - <rustc_trait_selection[1efb29698e4eb8c6]::traits::select::SelectionContext>::evaluate_root_obligation
+  15:     0x7ffee7d083be - <rustc_trait_selection[1efb29698e4eb8c6]::traits::select::SelectionContext>::evaluate_root_obligation
+  16:     0x7ffee751f1bd - rustc_traits[e4ff2158e3f6ad4a]::evaluate_obligation::evaluate_obligation
+  17:     0x7ffee7ade48c - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  18:     0x7ffee7a66828 - RINvMs6_NtCsmxeZUtwRFb_9hashbrown3rawINtB6_8RawTableTINtNtCsfVugF0hdaZx_13rustc_type_ir14predicate_kind13PredicateKindNtNtNtCsqNoC513Zhl_12rustc_middle2ty7context6TyCtxtEjEE14reserve_rehashNCINvNtB8_3map11make_hasherBP_jNtCs4ZHkamydDb0_10rustc_hash13FxBuil
+  19:     0x7ffee7ade362 - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  20:     0x7ffee7d31b31 - rustc_trait_selection[1efb29698e4eb8c6]::traits::type_known_to_meet_bound_modulo_regions
+  21:     0x7ffee7985821 - rustc_ty_utils[6b5c08bf4099cddc]::common_traits::is_copy_raw
+  22:     0x7ffee7ad562b - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  23:     0x7ffee7a42505 - RINvMs6_NtCsmxeZUtwRFb_9hashbrown3rawINtB6_8RawTableTINtNtCsfVugF0hdaZx_13rustc_type_ir14predicate_kind13PredicateKindNtNtNtCsqNoC513Zhl_12rustc_middle2ty7context6TyCtxtEjEE14reserve_rehashNCINvNtB8_3map11make_hasherBP_jNtCs4ZHkamydDb0_10rustc_hash13FxBuil
+  24:     0x7ffee7ad5508 - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  25:     0x7ffee8212750 - <rustc_middle[508bed62f7e3701]::ty::context::TyCtxt>::type_is_copy_modulo_regions
+  26:     0x7ffee7982624 - rustc_ty_utils[6b5c08bf4099cddc]::needs_drop::needs_drop_raw
+  27:     0x7ffee7ada26b - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  28:     0x7ffee7a423ad - RINvMs6_NtCsmxeZUtwRFb_9hashbrown3rawINtB6_8RawTableTINtNtCsfVugF0hdaZx_13rustc_type_ir14predicate_kind13PredicateKindNtNtNtCsqNoC513Zhl_12rustc_middle2ty7context6TyCtxtEjEE14reserve_rehashNCINvNtB8_3map11make_hasherBP_jNtCs4ZHkamydDb0_10rustc_hash13FxBuil
+  29:     0x7ffee7ada148 - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  30:     0x7ffee72d7b46 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  31:     0x7ffee73245a0 - <rustc_arena[fee581958cca9725]::TypedArena<rustc_pattern_analysis[e3824a32a71a035b]::pat::DeconstructedPat<rustc_pattern_analysis[e3824a32a71a035b]::rustc::RustcPatCtxt>>>::grow
+  32:     0x7ffee7324158 - <rustc_arena[fee581958cca9725]::TypedArena<rustc_pattern_analysis[e3824a32a71a035b]::pat::DeconstructedPat<rustc_pattern_analysis[e3824a32a71a035b]::rustc::RustcPatCtxt>>>::grow
+  33:     0x7ffee730288f - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  34:     0x7ffee72d76e7 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  35:     0x7ffee730f297 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  36:     0x7ffee730f1b3 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  37:     0x7ffee72e4eae - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  38:     0x7ffee72e8f5e - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  39:     0x7ffee7301ffa - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  40:     0x7ffee730417b - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  41:     0x7ffee7300de2 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  42:     0x7ffee72eadc1 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  43:     0x7ffee7302c50 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  44:     0x7ffee7300de2 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  45:     0x7ffee7303d96 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  46:     0x7ffee72d76e7 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  47:     0x7ffee730f297 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  48:     0x7ffee730f1b3 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  49:     0x7ffee72e4eae - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  50:     0x7ffee72e8f5e - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  51:     0x7ffee7301ffa - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  52:     0x7ffee7300de2 - core[609a1634e86a911f]::slice::sort::stable::quicksort::quicksort::<(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock), <(rustc_mir_build[e3ee9c25ce08d5dc]::builder::scope::DropIdx, rustc_middle[508bed62f7e3701]::mir::BasicBlock) as core[609a1634e86a911f]::cmp::PartialOrd>::lt>
+  53:     0x7ffee733bd2c - rustc_mir_build[e3ee9c25ce08d5dc]::builder::build_mir_inner_impl
+  54:     0x7ffee7147d24 - rustc_mir_transform[c6c7a08a6da9bb4]::mir_built
+  55:     0x7ffee7ae780b - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  56:     0x7ffee79f5e21 - RINvMs6_NtCsmxeZUtwRFb_9hashbrown3rawINtB6_8RawTableTINtNtCsfVugF0hdaZx_13rustc_type_ir14predicate_kind13PredicateKindNtNtNtCsqNoC513Zhl_12rustc_middle2ty7context6TyCtxtEjEE14reserve_rehashNCINvNtB8_3map11make_hasherBP_jNtCs4ZHkamydDb0_10rustc_hash13FxBuil
+  57:     0x7ffee6759105 - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  58:     0x7ffee7337bca - rustc_mir_build[e3ee9c25ce08d5dc]::check_unsafety::check_unsafety
+  59:     0x7ffee7ad912a - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  60:     0x7ffee65f80d0 - <<rustc_ty_utils[6b5c08bf4099cddc]::opaque_types::OpaqueTypeCollector>::collect_taits_declared_in_body::TaitInBodyFinder as rustc_hir[2574b6166bceac22]::intravisit::Visitor>::visit_nested_item
+  61:     0x7ffee67396b7 - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  62:     0x7ffee6c9cf8f - rustc_interface[f424b11e141aa742]::passes::analysis
+  63:     0x7ffee6757f9a - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  64:     0x7ffee661bda2 - <<rustc_ty_utils[6b5c08bf4099cddc]::opaque_types::OpaqueTypeCollector>::collect_taits_declared_in_body::TaitInBodyFinder as rustc_hir[2574b6166bceac22]::intravisit::Visitor>::visit_nested_item
+  65:     0x7ffee6757ecf - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  66:     0x7ffee3f5ada7 - std[d99d321fffadf0e]::sys::backtrace::__rust_begin_short_backtrace::<std[d99d321fffadf0e]::thread::lifecycle::spawn_unchecked<ctrlc[8d4ba2a38fd62187]::set_handler_inner<rustc_driver_impl[ec820b8c445af180]::install_ctrlc_handler::{closure#0}>::{closure#0}, ()>::{closure#1}::{closure#0}::{closure#0}, ()>
+  67:     0x7ffee3f54cb1 - RINvNtNtCs1aoCESei0z2_3std3sys9backtrace28___rust_begin_short_backtraceNCNCINvNtCskXzi1fhPsgo_15rustc_interface4util26run_in_thread_with_globalsNCINvB1e_31run_in_thread_pool_with_globalsNCINvNtB1g_9interface12run_compileruNCNvCskiVrmKtmSOG_17rustc_driver_i
+  68:     0x7ffee3f5fc1a - std[d99d321fffadf0e]::sys::backtrace::__rust_begin_short_backtrace::<std[d99d321fffadf0e]::thread::lifecycle::spawn_unchecked<ctrlc[8d4ba2a38fd62187]::set_handler_inner<rustc_driver_impl[ec820b8c445af180]::install_ctrlc_handler::{closure#0}>::{closure#0}, ()>::{closure#1}::{closure#0}::{closure#0}, ()>
+  69:     0x7ffee6c4109c - std::sys::thread::windows::impl$0::new::thread_start
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\thread\windows.rs:58
+  70:     0x7ffffaaf259d - BaseThreadInitThunk
+  71:     0x7ffffae6af58 - <unknown>
+warning: `task-dock` (lib test) generated 24 warnings
+error: could not compile `task-dock` (lib test) due to 289 previous errors; 24 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `C:\Users\ASUS\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe --crate-name task_dock_lib --edition=2021 src\lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=line-tables-only --test --check-cfg cfg(docsrs,test) --check-cfg "cfg(feature, values())" -C metadata=5dc89b13c6734de6 -C extra-filename=-bfcab5485cff9e31 --out-dir D:\Develop\task_dock\src-tauri\target\debug\deps -C incremental=D:\Develop\task_dock\src-tauri\target\debug\incremental -L dependency=D:\Develop\task_dock\src-tauri\target\debug\deps --extern aes_gcm=D:\Develop\task_dock\src-tauri\target\debug\deps\libaes_gcm-8764b20fafd712cd.rlib --extern argon2=D:\Develop\task_dock\src-tauri\target\debug\deps\libargon2-5b96b4aa595e5df7.rlib --extern base32=D:\Develop\task_dock\src-tauri\target\debug\deps\libbase32-e36a87781fdd0f15.rlib --extern base64=D:\Develop\task_dock\src-tauri\target\debug\deps\libbase64-310fcf894b4fa0e9.rlib --extern bytes=D:\Develop\task_dock\src-tauri\target\debug\deps\libbytes-0e2de250d6907bc0.rlib --extern chrono=D:\Develop\task_dock\src-tauri\target\debug\deps\libchrono-3fca7b342cc987df.rlib --extern ed25519_dalek=D:\Develop\task_dock\src-tauri\target\debug\deps\libed25519_dalek-5ac7a2b5db38c941.rlib --extern hkdf=D:\Develop\task_dock\src-tauri\target\debug\deps\libhkdf-0ea08a2c94d94569.rlib --extern hmac=D:\Develop\task_dock\src-tauri\target\debug\deps\libhmac-7906225d811140e2.rlib --extern http_body_util=D:\Develop\task_dock\src-tauri\target\debug\deps\libhttp_body_util-5ce4f2caecda0cdc.rlib --extern hyper=D:\Develop\task_dock\src-tauri\target\debug\deps\libhyper-d31693d0443c08aa.rlib --extern hyper_util=D:\Develop\task_dock\src-tauri\target\debug\deps\libhyper_util-c172ad4ac7633b68.rlib --extern lnk=D:\Develop\task_dock\src-tauri\target\debug\deps\liblnk-9e87b06276e639a1.rlib --extern native_tls=D:\Develop\task_dock\src-tauri\target\debug\deps\libnative_tls-f425d6aae3835ea9.rlib --extern parking_lot=D:\Develop\task_dock\src-tauri\target\debug\deps\libparking_lot-3ed0d7471b7c64c3.rlib --extern percent_encoding=D:\Develop\task_dock\src-tauri\target\debug\deps\libpercent_encoding-95cdb10e8c797c51.rlib --extern png=D:\Develop\task_dock\src-tauri\target\debug\deps\libpng-70c4c8b57fad6cbd.rlib --extern rand=D:\Develop\task_dock\src-tauri\target\debug\deps\librand-1b63dc34514e56d4.rlib --extern regex=D:\Develop\task_dock\src-tauri\target\debug\deps\libregex-06d2c8251be9134e.rlib --extern reqwest=D:\Develop\task_dock\src-tauri\target\debug\deps\libreqwest-fd6fd1fb24860850.rlib --extern rsa=D:\Develop\task_dock\src-tauri\target\debug\deps\librsa-86913e44b42969de.rlib --extern rusqlite=D:\Develop\task_dock\src-tauri\target\debug\deps\librusqlite-09f4f926a3373270.rlib --extern serde=D:\Develop\task_dock\src-tauri\target\debug\deps\libserde-9da6290f347b6f57.rlib --extern serde_json=D:\Develop\task_dock\src-tauri\target\debug\deps\libserde_json-7865f278770ee68c.rlib --extern sha2=D:\Develop\task_dock\src-tauri\target\debug\deps\libsha2-cf63a0cf1268b7eb.rlib --extern symphonia=D:\Develop\task_dock\src-tauri\target\debug\deps\libsymphonia-afde275552a50013.rlib --extern tauri=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri-b0cf7a58888f0999.rlib --extern tauri_plugin_autostart=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_autostart-06ec504e903c32fb.rlib --extern tauri_plugin_dialog=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_dialog-e91f775f90fa728c.rlib --extern tauri_plugin_global_shortcut=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_global_shortcut-1500a2bee1097efe.rlib --extern tauri_plugin_notification=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_notification-b1fd3e7ed8107462.rlib --extern tauri_plugin_opener=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_opener-6be378b94155f41b.rlib --extern tauri_plugin_single_instance=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_single_instance-a4652cb2c9f24a22.rlib --extern tauri_winrt_notification=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_winrt_notification-6bd8b2e62f4b03f7.rlib --extern thiserror=D:\Develop\task_dock\src-tauri\target\debug\deps\libthiserror-e6b0e42766c4c0dc.rlib --extern tiny_http=D:\Develop\task_dock\src-tauri\target\debug\deps\libtiny_http-5aff63fe1aaa0221.rlib --extern tokio=D:\Develop\task_dock\src-tauri\target\debug\deps\libtokio-80ccfea43086d0a4.rlib --extern tokio_native_tls=D:\Develop\task_dock\src-tauri\target\debug\deps\libtokio_native_tls-7a77973581e3faf9.rlib --extern tracing=D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing-e554ccbc079b89ab.rlib --extern tracing_subscriber=D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing_subscriber-c87585da14b8a695.rlib --extern unicode_normalization=D:\Develop\task_dock\src-tauri\target\debug\deps\libunicode_normalization-94a4144a6f47d003.rlib --extern uuid=D:\Develop\task_dock\src-tauri\target\debug\deps\libuuid-2179599cd9ee83a9.rlib --extern window_vibrancy=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindow_vibrancy-18983b07dd53e41c.rlib --extern windows=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows-5a413a795a10bc45.rlib --extern windows_core=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_core-c11ee2b85cc73b6f.rlib --extern windows_future=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_future-b02306c3c1ef7925.rlib --extern windows_sys=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_sys-25d651855b9cefa8.rlib --extern winreg=D:\Develop\task_dock\src-tauri\target\debug\deps\libwinreg-9a3b60fe3f13112f.rlib --extern x509_cert=D:\Develop\task_dock\src-tauri\target\debug\deps\libx509_cert-72a6e00430bfdeeb.rlib --extern xsalsa20poly1305=D:\Develop\task_dock\src-tauri\target\debug\deps\libxsalsa20poly1305-2c7d471b99d68032.rlib --extern zeroize=D:\Develop\task_dock\src-tauri\target\debug\deps\libzeroize-a4967b4ccffe1745.rlib -L native=D:\Develop\task_dock\src-tauri\target\debug\build\libsqlite3-sys-79a80ea8a533d45d\out -L native=D:\Develop\task_dock\src-tauri\target\debug\build\webview2-com-sys-f8c8b68c11eea8f4\out\x64 -L native=C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\windows_x86_64_msvc-0.53.1\lib -L native=C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\windows_x86_64_msvc-0.52.6\lib -C link-arg=/NODEFAULTLIB:libvcruntimed.lib -C link-arg=/NODEFAULTLIB:vcruntime.lib -C link-arg=/NODEFAULTLIB:vcruntimed.lib -C link-arg=/NODEFAULTLIB:libcmtd.lib -C link-arg=/NODEFAULTLIB:msvcrt.lib -C link-arg=/NODEFAULTLIB:msvcrtd.lib -C link-arg=/NODEFAULTLIB:libucrt.lib -C link-arg=/NODEFAULTLIB:libucrtd.lib -C link-arg=/DEFAULTLIB:libcmt.lib -C link-arg=/DEFAULTLIB:libvcruntime.lib -C link-arg=/DEFAULTLIB:ucrt.lib --cfg desktop --cfg dev --check-cfg cfg(desktop) --check-cfg cfg(mobile) --check-cfg cfg(dev)` (exit code: 0xc0000409, STATUS_STACK_BUFFER_OVERRUN)

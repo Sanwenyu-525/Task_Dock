@@ -16,7 +16,11 @@ use crate::shelf::ShelfState;
 
 /// 扫描类命令统一收尾：成败各记一次耗时，失败额外记失败计数；阈值表按 module 命中。
 /// 入参已在调用侧展平为单层 `Result<T, AppError>`（线程异常与业务错误同源映射）。
-fn observe_scan<T>(action: &str, started: std::time::Instant, result: AppResult<T>) -> AppResult<T> {
+fn observe_scan<T>(
+    action: &str,
+    started: std::time::Instant,
+    result: AppResult<T>,
+) -> AppResult<T> {
     match &result {
         Ok(_) => crate::diagnostics::metrics::record_duration_async("resource", action, started),
         Err(e) => {
@@ -39,11 +43,10 @@ pub async fn resource_snapshot(
     let shelf = Arc::clone(&shelf);
     let audio = Arc::clone(&audio);
     let started = std::time::Instant::now();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        state.snapshot(&clipboard, &shelf, &audio)
-    })
-    .await
-    .map_err(|error| AppError::Unavailable(format!("资源快照线程异常: {error}")));
+    let result =
+        tauri::async_runtime::spawn_blocking(move || state.snapshot(&clipboard, &shelf, &audio))
+            .await
+            .map_err(|error| AppError::Unavailable(format!("资源快照线程异常: {error}")));
     observe_scan("snapshot", started, result)
 }
 
@@ -121,12 +124,11 @@ pub async fn resource_disk_usage(
 #[tauri::command]
 pub async fn resource_disk_analyze(path: String) -> AppResult<DiskScanReport> {
     let started = std::time::Instant::now();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        crate::resource_cleanup::analyze_disk(&path)
-    })
-    .await
-    .map_err(|error| AppError::Unavailable(format!("空间分析线程异常: {error}")))
-    .and_then(std::convert::identity);
+    let result =
+        tauri::async_runtime::spawn_blocking(move || crate::resource_cleanup::analyze_disk(&path))
+            .await
+            .map_err(|error| AppError::Unavailable(format!("空间分析线程异常: {error}")))
+            .and_then(std::convert::identity);
     observe_scan("disk_analyze", started, result)
 }
 

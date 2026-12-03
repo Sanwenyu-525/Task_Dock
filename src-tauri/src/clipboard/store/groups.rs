@@ -62,18 +62,18 @@ pub(crate) fn list_groups_with_scan(
             let needle = q.to_lowercase();
             let ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
             let mut member_of_match: HashSet<String> = HashSet::new();
-            let mut stmt =
-                conn.prepare("SELECT group_id, item_id FROM clipboard_group_items")?;
-            let rows = stmt.query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })?;
+            let mut stmt = conn.prepare("SELECT group_id, item_id FROM clipboard_group_items")?;
+            let rows =
+                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
             for row in rows {
                 let (group_id, item_id) = row?;
                 if ids.contains(item_id.as_str()) {
                     member_of_match.insert(group_id);
                 }
             }
-            out.retain(|g| g.name.to_lowercase().contains(&needle) || member_of_match.contains(&g.id));
+            out.retain(|g| {
+                g.name.to_lowercase().contains(&needle) || member_of_match.contains(&g.id)
+            });
             out.truncate(filter.limit.unwrap_or(100).clamp(1, 200) as usize);
         }
         enrich_groups(conn, &mut out)?;
@@ -360,4 +360,3 @@ pub fn view(db: &Db, filter: &ClipboardFilter, settings: &Settings) -> AppResult
 }
 
 // ── 资产文件 ────────────────────────────────────────────────
-

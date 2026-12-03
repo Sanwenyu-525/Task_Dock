@@ -295,7 +295,10 @@ mod tests {
         // 汇总 + 1 条明细。
         assert_eq!(out.len(), 2);
         let summary = &out[0];
-        assert!(matches!(summary.level, DiagLevel::Warn), "部分成功不能记成全部成功");
+        assert!(
+            matches!(summary.level, DiagLevel::Warn),
+            "部分成功不能记成全部成功"
+        );
         assert_eq!(summary.event, "op_partial");
         assert_eq!(summary.error_code.as_deref(), Some("FS_OP_ACCESS_DENIED"));
         assert_eq!(

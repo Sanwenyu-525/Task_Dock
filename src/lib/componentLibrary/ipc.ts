@@ -12,6 +12,18 @@ export interface ScanFilePayload {
   contentHash: string;
 }
 
+/** 真实技术栈探测结果：UI 在接入确认前展示，扫描/提交由 Rust 再次校验。 */
+export interface FrameworkProbe {
+  framework: string;
+  frameworks: string[];
+  language: string;
+  confidence: string;
+  packageJsonStatus: string;
+  evidence: string[];
+  supported: boolean;
+  reason: string;
+}
+
 export interface ScanPrepareResult {
   scanId: string;
   sourceId: string;
@@ -71,6 +83,13 @@ export function listComponentSources(projectId?: string | null): Promise<Compone
   });
 }
 
+/** 只读探测目录技术栈；不添加组件源、不扫描文件内容。 */
+export function probeProjectFramework(rootPath: string): Promise<FrameworkProbe> {
+  return invokeCommand<FrameworkProbe>("component_library_probe_framework", {
+    path: rootPath,
+  });
+}
+
 export function addComponentSource(input: {
   rootPath: string;
   scope: "global" | "project";
@@ -94,12 +113,28 @@ export function removeComponentSource(sourceId: string, projectId?: string | nul
 
 export function prepareComponentScan(
   sourceId: string,
-  projectId?: string | null,
+  projectId: string | null | undefined,
+  scanId: string,
 ): Promise<ScanPrepareResult> {
   return invokeCommand<ScanPrepareResult>("component_library_scan_prepare", {
     sourceId,
     projectId: projectId ?? null,
+    scanId,
   });
+}
+
+/** 取消 prepare/parse 阶段；commit 开始后原生侧返回 false，不再假装可取消。 */
+export function cancelComponentScan(scanId: string): Promise<boolean> {
+  return invokeCommand<boolean>("component_library_scan_cancel", { scanId });
+}
+
+/**
+ * 释放原生扫描任务（幂等）。
+ * 取消、Worker 异常、TypeScript 加载失败、commit 失败后必须调用，
+ * 不能只依赖调用方记得注册/清理。
+ */
+export function finishComponentScan(scanId: string): Promise<boolean> {
+  return invokeCommand<boolean>("component_library_scan_finish", { scanId });
 }
 
 export function commitComponentScan(payload: ScanCommitPayload): Promise<ScanCommitResult> {

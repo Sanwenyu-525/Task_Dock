@@ -587,7 +587,9 @@ fn prune_audit(conn: &Connection) -> Result<(), VaultError> {
     let cutoff = chrono::Utc::now() - chrono::Duration::days(AUDIT_MAX_AGE_DAYS);
     let stale: Vec<i64> = {
         let mut stmt = conn.prepare("SELECT id, at FROM audit")?;
-        let rows = stmt.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
         let mut stale = Vec::new();
         for row in rows {
             let (id, at) = row?;
@@ -770,8 +772,8 @@ mod tests {
     #[test]
     fn audit_time_cap_deletes_rows_older_than_window() {
         let store = temp_store("time");
-        let old_at = (chrono::Utc::now() - chrono::Duration::days(AUDIT_MAX_AGE_DAYS + 5))
-            .to_rfc3339();
+        let old_at =
+            (chrono::Utc::now() - chrono::Duration::days(AUDIT_MAX_AGE_DAYS + 5)).to_rfc3339();
         {
             let conn = store.conn.lock();
             for _ in 0..5 {

@@ -233,6 +233,21 @@ describe("项目管理页", () => {
     expect(bridge.projectHubGetProject).toHaveBeenCalledTimes(2);
   });
 
+  it("快照返回 null：归入页面错误态与重试，不解引用空值、不冒充空快照", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(null);
+    bridge.projectHubResourceLinks.mockResolvedValue([]);
+    bridge.projectHubResourceCandidates.mockResolvedValue([]);
+    renderPanel();
+
+    const state = await screen.findByTestId("pm-snapshot-error");
+    expect(state.getAttribute("role")).toBe("alert");
+    expect(state.textContent ?? "").toContain("项目快照返回为空");
+    expect(screen.queryByText("完成第一卷长篇")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(bridge.projectHubGetProject).toHaveBeenCalledTimes(2);
+  });
+
   it("后台刷新失败：保留上次成功数据，只叠加 stale-error 提示", async () => {
     bridge.projectHubGetProject
       .mockResolvedValueOnce(makeSnapshot())

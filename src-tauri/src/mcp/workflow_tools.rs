@@ -74,7 +74,9 @@ pub(crate) fn defs() -> Vec<ToolDef> {
 fn ensure_read_global(ctx: &ToolCtx) -> Result<(), ToolError> {
     let ok = ctx
         .db
-        .with_read(|conn| permissions::has_global(conn, &ctx.agent.row_id, Capability::WorkflowsRead))
+        .with_read(|conn| {
+            permissions::has_global(conn, &ctx.agent.row_id, Capability::WorkflowsRead)
+        })
         .map_err(ToolError::Failed)?;
     if ok {
         Ok(())
@@ -182,12 +184,9 @@ pub(crate) fn call(
             let mut checked = 0usize;
             for step in &steps {
                 checked += 1;
-                if let Err(error) = crate::workflows::validate_step(
-                    db,
-                    &step.step_type,
-                    &step.params,
-                    true,
-                ) {
+                if let Err(error) =
+                    crate::workflows::validate_step(db, &step.step_type, &step.params, true)
+                {
                     blockers.push(json!({
                         "stepId": step.id,
                         "order": step.display_order,

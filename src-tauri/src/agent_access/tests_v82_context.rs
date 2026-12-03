@@ -148,9 +148,7 @@ impl Fixture {
         .expect("创建任务");
         if let Some(project_id) = project {
             crate::commands::project_workspace::workspace_task_link_add_impl(
-                &self.db,
-                project_id,
-                &task.id,
+                &self.db, project_id, &task.id,
             )
             .expect("关联任务");
         }
@@ -307,7 +305,9 @@ fn default_context_omits_resources_without_capability() {
     );
 
     assert!(
-        ctx.items.iter().any(|i| i.kind == "task" && i.source_id == task_id),
+        ctx.items
+            .iter()
+            .any(|i| i.kind == "task" && i.source_id == task_id),
         "持有 TasksRead 就必须返回任务"
     );
     assert!(
@@ -324,7 +324,10 @@ fn default_context_omits_resources_without_capability() {
     );
     let authorized = ctx.scope.get("authorized_kinds").cloned().unwrap();
     assert_eq!(authorized.get("task").and_then(|v| v.as_bool()), Some(true));
-    assert_eq!(authorized.get("decision").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(
+        authorized.get("decision").and_then(|v| v.as_bool()),
+        Some(false)
+    );
     assert_eq!(
         authorized.get("knowledge").and_then(|v| v.as_bool()),
         Some(false)
@@ -379,7 +382,10 @@ fn project_capability_does_not_grant_tasks() {
     );
     assert!(ctx.items.iter().all(|i| i.kind != "task"));
     let authorized = ctx.scope.get("authorized_kinds").cloned().unwrap();
-    assert_eq!(authorized.get("task").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(
+        authorized.get("task").and_then(|v| v.as_bool()),
+        Some(false)
+    );
     assert_eq!(authorized.get("plan").and_then(|v| v.as_bool()), Some(true));
 }
 
@@ -662,7 +668,9 @@ fn recent_changes_exclude_unauthorized_resources() {
         "有权限的变更必须保留"
     );
     assert!(
-        ctx.recent_changes.iter().all(|i| i.source_id != decision_id),
+        ctx.recent_changes
+            .iter()
+            .all(|i| i.source_id != decision_id),
         "没有 DecisionsRead 不得返回决策变更：{:?}",
         ctx.recent_changes
     );
@@ -696,9 +704,7 @@ fn recent_changes_use_real_task_project_link() {
     );
 
     assert!(
-        ctx.recent_changes
-            .iter()
-            .any(|i| i.source_id == task_id),
+        ctx.recent_changes.iter().any(|i| i.source_id == task_id),
         "按真实关联（workspace_task_links）判定后，任务变更必须出现"
     );
     assert!(
@@ -750,10 +756,7 @@ fn recent_changes_resolve_report_ownership_through_handoff() {
         "报告必须按其交接的项目归属返回：{:?}",
         ctx.recent_changes
     );
-    assert_ne!(
-        report_id, handoff_id,
-        "报告与交接是两种 ID，不能互相顶替"
-    );
+    assert_ne!(report_id, handoff_id, "报告与交接是两种 ID，不能互相顶替");
 }
 
 // ── 检索、去重 ────────────────────────────────────────────────────
@@ -964,8 +967,10 @@ fn markdown_and_json_describe_same_items() {
             item.source_id
         );
         assert!(
-            json_items.iter().any(|v| v.get("source_id").and_then(|s| s.as_str())
-                == Some(item.source_id.as_str())),
+            json_items
+                .iter()
+                .any(|v| v.get("source_id").and_then(|s| s.as_str())
+                    == Some(item.source_id.as_str())),
             "条目必须出现在 JSON 里：{}",
             item.source_id
         );
@@ -980,12 +985,7 @@ fn empty_context_reports_bounded_estimate_without_fabrication() {
     let (row_id, agent_id) = fx.agent("ctx-empty");
     fx.grant(&row_id, "context.read", "");
 
-    let ctx = build(
-        &fx,
-        &row_id,
-        &agent_id,
-        ContextRequest::default(),
-    );
+    let ctx = build(&fx, &row_id, &agent_id, ContextRequest::default());
 
     assert!(ctx.items.is_empty(), "没有任何授权资源时不得返回条目");
     assert!(ctx.recent_changes.is_empty(), "空上下文不得编造近期变更");
@@ -1067,7 +1067,10 @@ fn tasks_read_only_context_hides_project_metadata_and_plans() {
         ctx.items.iter().all(|i| i.source_id != task_b),
         "不得返回其它项目的任务"
     );
-    assert!(ctx.project_name.is_empty(), "没有 projects.read 不得拿到项目名称");
+    assert!(
+        ctx.project_name.is_empty(),
+        "没有 projects.read 不得拿到项目名称"
+    );
     assert!(
         !ctx.objective.contains("推进功能") && !ctx.objective.contains("保密功能"),
         "没有 plans.read 不得把规划功能当 objective：{}",
@@ -1158,8 +1161,8 @@ fn recent_activity_is_scoped_to_authorized_projects() {
     activity(&fx, &local, "proj-a", &task_a);
     activity(&fx, &local, "proj-b", &task_b);
 
-    let items = context::recent(&fx.db, &agent_principal(&row_id, &agent_id), 50)
-        .expect("近期活动");
+    let items =
+        context::recent(&fx.db, &agent_principal(&row_id, &agent_id), 50).expect("近期活动");
 
     assert!(
         items.iter().any(|i| i.project_id == "proj-a"),

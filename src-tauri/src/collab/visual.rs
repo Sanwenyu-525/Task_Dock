@@ -50,6 +50,7 @@ const ASSET_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
 
 pub(crate) fn map_doc_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VisualDocument> {
     Ok(VisualDocument {
+        template_origin: None,
         id: r.get(0)?,
         project_id: r.get(1)?,
         workspace_project_id: r.get(2)?,
@@ -998,6 +999,7 @@ fn create_document_at(
     let now = now_iso();
     let authoring_mode = resolve_authoring_mode(actor, input.authoring_mode.as_deref())?;
     let doc = VisualDocument {
+        template_origin: None,
         id: new_id("vd"),
         project_id: expected_planning
             .unwrap_or(&scope.planning_project_id)
@@ -1272,13 +1274,17 @@ pub fn update_document(
 }
 
 pub fn load_document(conn: &Connection, id: &str) -> AppResult<VisualDocument> {
-    conn.query_row(
-        &format!("SELECT {COLS} FROM collab_visual_docs WHERE id=?1"),
-        rusqlite::params![id],
-        map_doc_row,
-    )
-    .optional()?
-    .ok_or_else(|| AppError::NotFound("可视化文档不存在".to_string()))
+    let mut document = conn
+        .query_row(
+            &format!("SELECT {COLS} FROM collab_visual_docs WHERE id=?1"),
+            rusqlite::params![id],
+            map_doc_row,
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("可视化文档不存在".to_string()))?;
+    document.template_origin =
+        super::visual_resources::create::load_template_origin(conn, &document)?;
+    Ok(document)
 }
 
 pub fn get_document(conn: &Connection, actor: &Actor, id: &str) -> AppResult<VisualDocument> {

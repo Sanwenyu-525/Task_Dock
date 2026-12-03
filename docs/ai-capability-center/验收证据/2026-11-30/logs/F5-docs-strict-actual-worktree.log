@@ -1,0 +1,105 @@
+
+> task-dock@0.5.0 docs:check:strict
+> node scripts/docs-check.mjs --strict
+
+Task Dock Documentation Check
+  root: D:/Develop/task_dock
+  docs: docs
+  Markdown files: 35
+  Local links: 117 (anchor fragments not validated: 7)
+  Broken links: 84
+  Historical broken links: 0
+  npm commands: 22 (verified: 22)
+  npm scope pending: 0
+  Invalid npm commands: 0
+  Errors: 84
+  Warnings: 1
+  Governance checks: skipped (not_a_governance_repo)
+  [error] AGENTS.md:12:17 broken_link: docs/README.md
+  [error] AGENTS.md:27:21 broken_link: docs/DEVELOPMENT.md#86-冲突与共享文件
+  [error] AGENTS.md:29:41 broken_link: docs/DEVELOPMENT.md#八多-agent-并行协作与-worktree-隔离
+  [error] AGENTS.md:30:34 broken_link: docs/INTEGRATION_BUILD.md
+  [error] AGENTS.md:34:40 broken_link: docs/ARCHITECTURE.md#开发边界
+  [error] AGENTS.md:36:17 broken_link: docs/engineering/CODING_STANDARDS.md#11-代码规模与模块拆分
+  [error] AGENTS.md:37:3 broken_link: docs/engineering/QUALITY_GATES.md#7-代码规模与模块拆分门禁
+  [error] AGENTS.md:41:25 broken_link: docs/DEVELOPMENT.md
+  [error] AGENTS.md:42:11 broken_link: docs/DEVELOPMENT.md#23-dev-功能验收操作规范
+  [error] AGENTS.md:43:18 broken_link: docs/INTEGRATION_BUILD.md
+  [error] AGENTS.md:44:5 broken_link: docs/ACCEPTANCE_ROUTING.md
+  [error] AGENTS.md:50:8 broken_link: docs/architecture/FRONTEND_ARCHITECTURE.md
+  [error] AGENTS.md:52:21 broken_link: docs/AGENT_SKILL_ROUTING.md
+  [error] AGENTS.md:57:7 broken_link: docs/README.md#维护与文档影响检查
+  [error] R12_PREVIEW_DELIVERY_REPORT.md:5:8 broken_link: docs/features/files-workspace.md
+  [error] R12_PREVIEW_DELIVERY_REPORT.md:6:6 broken_link: docs/architecture/files-workspace.md
+  [error] R12_PREVIEW_DELIVERY_REPORT.md:7:8 broken_link: docs/acceptance/files-workspace.md
+  [error] R12_PREVIEW_DELIVERY_REPORT.md:8:8 broken_link: docs/testing/files-workspace.md
+  [error] README.md:20:1 broken_link: docs/screenshots/readme-20261122/01-home.png
+  [error] README.md:24:3 broken_link: docs/screenshots/readme-20261122/02-tasks.png
+  [error] README.md:24:60 broken_link: docs/screenshots/readme-20261122/07-tasks-dark.png
+  [error] README.md:26:3 broken_link: docs/screenshots/readme-20261122/03-agents.png
+  [error] README.md:26:65 broken_link: docs/screenshots/readme-20261122/04-clipboard.png
+  [error] README.md:28:3 broken_link: docs/screenshots/readme-20261122/05-workflows.png
+  [error] README.md:28:63 broken_link: docs/screenshots/readme-20261122/06-settings.png
+  [error] README.md:31:3 broken_link: docs/screenshots/readme-20261122/README.md
+  [error] README.md:109:3 broken_link: docs/README.md
+  [error] README.md:110:3 broken_link: docs/ARCHITECTURE.md
+  [error] README.md:110:50 broken_link: docs/DEVELOPMENT.md
+  [error] README.md:111:3 broken_link: docs/ROADMAP.md
+  [error] README.md:116:64 broken_link: docs/THIRD_PARTY.md
+  [error] V04_DELIVERY_REPORT.md:108:1 broken_link: docs/TESTING.md
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:6:54 broken_link: evidence-v31/
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:22:15 broken_link: evidence-v31/
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:42:80 broken_link: evidence-v31/screenshots/browse-grid-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:43:62 broken_link: evidence-v31/screenshots/boundary-engineering-711-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:44:76 broken_link: evidence-v31/screenshots/boundary-design-system-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:55:4 broken_link: ../src/components/component-library/preview/registry.ts
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:62:6 broken_link: ../src/components/component-library/preview/previewIdentity.test.ts
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:71:33 broken_link: evidence-v31/logs/vitest-component-library.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:104:87 broken_link: evidence-v31/scenario-smoke.json
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:104:147 broken_link: evidence-v31/logs/scenario-smoke.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:106:3 broken_link: evidence-v31/screenshots/business-clipboard-item-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:107:3 broken_link: evidence-v31/screenshots/business-clipboard-group-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:108:3 broken_link: evidence-v31/screenshots/business-shelf-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:109:3 broken_link: evidence-v31/screenshots/business-navigation-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:110:3 broken_link: evidence-v31/screenshots/business-toast-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:111:3 broken_link: evidence-v31/screenshots/business-theme-menu-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:112:3 broken_link: evidence-v31/screenshots/business-theme-menu-open-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:144:4 broken_link: evidence-v31/scroll-restore.json
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:144:65 broken_link: evidence-v31/screenshots/focus-select-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:144:126 broken_link: evidence-v31/screenshots/focus-inspector-dependencies-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:144:221 broken_link: evidence-v31/screenshots/focus-select-1280-inspector-collapsed-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:144:308 broken_link: evidence-v31/screenshots/focus-select-760-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:144:370 broken_link: evidence-v31/screenshots/focus-select-1024-tree-open-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:144:446 broken_link: evidence-v31/screenshots/browse-return-search-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:158:4 broken_link: ../scripts/cl-v31-performance.mjs
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:159:4 broken_link: evidence-v31/performance.json
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:172:4 broken_link: evidence-v31/screenshots/synthetic-grid-3000.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:172:64 broken_link: evidence-v31/screenshots/synthetic-list-3000.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:172:124 broken_link: evidence-v31/screenshots/synthetic-tree-3000.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:172:184 broken_link: evidence-v31/screenshots/synthetic-group-3000.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:172:245 broken_link: evidence-v31/screenshots/boundary-engineering-711-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:176:6 broken_link: ../scripts/component-discovery.mjs
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:176:78 broken_link: ../src/lib/componentLibrary/scanner.ts
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:188:124 broken_link: evidence-v31/logs/manifest-check.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:202:4 broken_link: ../src/components/component-library/ComponentSourceDialog.test.tsx
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:207:4 broken_link: evidence-v31/logs/source-dialog-test.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:228:26 broken_link: evidence-v31/screenshots/focus-select-1440-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:229:25 broken_link: evidence-v31/screenshots/focus-select-1280-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:229:92 broken_link: evidence-v31/screenshots/focus-select-1280-inspector-collapsed-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:230:26 broken_link: evidence-v31/screenshots/focus-select-1024-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:230:93 broken_link: evidence-v31/screenshots/focus-select-1024-tree-open-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:231:25 broken_link: evidence-v31/screenshots/browse-760-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:231:85 broken_link: evidence-v31/screenshots/focus-select-760-light.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:237:62 broken_link: evidence-v31/screenshots/theme-isolation-dialog-root-light-preview-dark-1440.png
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:276:55 broken_link: evidence-v31/logs/tsc.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:277:130 broken_link: evidence-v31/logs/vitest-component-library.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:278:77 broken_link: evidence-v31/scenario-smoke.json
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:278:135 broken_link: evidence-v31/logs/scenario-smoke.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:279:83 broken_link: evidence-v31/performance.json
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:280:80 broken_link: evidence-v31/screenshots.json
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:281:103 broken_link: evidence-v31/logs/manifest-check.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:282:101 broken_link: evidence-v31/logs/cargo-test-component-library.log
+  [warn] docs/component-library/08-交互式预览规范.md:229 非执行性命令引用（未按可执行命令校验）: npm run storybook
+  Result: FAIL (strict)
+
+EXIT=1 START=2026-12-01 12:17:16 END=2026-12-01 12:17:19 CWD=D:\Develop\task_dock

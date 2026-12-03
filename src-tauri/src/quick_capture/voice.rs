@@ -115,9 +115,7 @@ impl SessionEnd {
         match self {
             Self::Completed | Self::Canceled => None,
             Self::Timeout => Some("较长时间未检测到语音，语音输入已结束"),
-            Self::Network => {
-                Some("语音识别需要网络连接，请检查网络或系统的在线语音识别设置")
-            }
+            Self::Network => Some("语音识别需要网络连接，请检查网络或系统的在线语音识别设置"),
             Self::Microphone => Some("无法访问麦克风，请检查 Windows 隐私设置中的麦克风权限"),
             Self::AudioQuality => Some("音频质量不足，语音输入已结束"),
             Self::Language => Some("系统语音识别语言不可用，请在 Windows 设置中安装语音包"),
@@ -196,12 +194,11 @@ impl VoiceInput {
             })
             .map_err(|e| match e {
                 TrySendError::Full(_) => VoiceError::Busy,
-                TrySendError::Disconnected(_) => {
-                    VoiceError::Failed("语音输入线程已停止".into())
-                }
+                TrySendError::Disconnected(_) => VoiceError::Failed("语音输入线程已停止".into()),
             })?;
         // 不持锁等待：窗口隐藏时的 stop_async 不能被启动过程阻塞。
-        rx.recv_timeout(CALL_WAIT).map_err(|_| VoiceError::Timeout)?
+        rx.recv_timeout(CALL_WAIT)
+            .map_err(|_| VoiceError::Timeout)?
     }
 
     /// 停止听写并等待会话关闭；返回停止收尾期间才定稿的片段
@@ -218,9 +215,7 @@ impl VoiceInput {
             .try_send(Job::Stop { reply: Some(tx) })
             .map_err(|e| match e {
                 TrySendError::Full(_) => VoiceError::Busy,
-                TrySendError::Disconnected(_) => {
-                    VoiceError::Failed("语音输入线程已停止".into())
-                }
+                TrySendError::Disconnected(_) => VoiceError::Failed("语音输入线程已停止".into()),
             })?;
         rx.recv_timeout(CALL_WAIT)
             .map_err(|_| VoiceError::Timeout)?
@@ -235,7 +230,10 @@ impl VoiceInput {
             return;
         }
         if let Err(TrySendError::Full(_)) = sender.try_send(Job::Stop { reply: None }) {
-            tracing::warn!(window = WINDOW_LABEL, "语音输入停止任务队列已满，等待工作线程自行排空");
+            tracing::warn!(
+                window = WINDOW_LABEL,
+                "语音输入停止任务队列已满，等待工作线程自行排空"
+            );
         }
     }
 
@@ -279,14 +277,18 @@ impl VoiceInput {
     /// 只复制发送端与初始化状态，不把锁带出函数。
     fn worker_sender(&self) -> Result<(SyncSender<Job>, Option<String>), VoiceError> {
         if self.stopping.load(Ordering::SeqCst) {
-            return Err(VoiceError::Unsupported("应用正在退出，无法启动语音输入".into()));
+            return Err(VoiceError::Unsupported(
+                "应用正在退出，无法启动语音输入".into(),
+            ));
         }
         let mut guard = self
             .worker
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if self.stopping.load(Ordering::SeqCst) {
-            return Err(VoiceError::Unsupported("应用正在退出，无法启动语音输入".into()));
+            return Err(VoiceError::Unsupported(
+                "应用正在退出，无法启动语音输入".into(),
+            ));
         }
         if guard.is_none() {
             *guard = Some(spawn_worker()?);
@@ -329,9 +331,7 @@ fn spawn_worker() -> Result<Worker, VoiceError> {
             };
             #[cfg(not(windows))]
             {
-                let _ = init_tx.send(Err(
-                    "当前平台暂未实现语音输入（仅支持 Windows）".into()
-                ));
+                let _ = init_tx.send(Err("当前平台暂未实现语音输入（仅支持 Windows）".into()));
             }
 
             #[cfg(windows)]
@@ -452,13 +452,8 @@ fn start_session(
 
 /// 听写语言：优先中文（产品中文优先），系统没有中文识别包时回退系统语音语言。
 #[cfg(windows)]
-fn create_recognizer() -> Result<
-    (
-        windows::Media::SpeechRecognition::SpeechRecognizer,
-        String,
-    ),
-    VoiceError,
-> {
+fn create_recognizer(
+) -> Result<(windows::Media::SpeechRecognition::SpeechRecognizer, String), VoiceError> {
     use windows::Media::SpeechRecognition::SpeechRecognizer;
 
     if let Ok(languages) = SpeechRecognizer::SupportedTopicLanguages() {
@@ -478,8 +473,7 @@ fn create_recognizer() -> Result<
             }
         }
     }
-    let recognizer =
-        SpeechRecognizer::new().map_err(|e| engine_error("系统语音识别不可用", e))?;
+    let recognizer = SpeechRecognizer::new().map_err(|e| engine_error("系统语音识别不可用", e))?;
     let tag = recognizer
         .CurrentLanguage()
         .ok()
@@ -567,7 +561,9 @@ fn start_engine(
         .Status()
         .map_err(|e| VoiceError::Unsupported(format!("读取编译状态失败: {e}")))?;
     if compile_status != SpeechRecognitionResultStatus::Success {
-        return Err(VoiceError::Unsupported(start_failure_message(compile_status)));
+        return Err(VoiceError::Unsupported(start_failure_message(
+            compile_status,
+        )));
     }
 
     if let Ok(timeouts) = recognizer.Timeouts() {
@@ -885,7 +881,10 @@ mod tests {
         assert_eq!(classify_end(Status::Success), SessionEnd::Completed);
         assert_eq!(classify_end(Status::UserCanceled), SessionEnd::Canceled);
         assert_eq!(classify_end(Status::TimeoutExceeded), SessionEnd::Timeout);
-        assert_eq!(classify_end(Status::PauseLimitExceeded), SessionEnd::Timeout);
+        assert_eq!(
+            classify_end(Status::PauseLimitExceeded),
+            SessionEnd::Timeout
+        );
         assert_eq!(classify_end(Status::NetworkFailure), SessionEnd::Network);
         assert_eq!(
             classify_end(Status::MicrophoneUnavailable),

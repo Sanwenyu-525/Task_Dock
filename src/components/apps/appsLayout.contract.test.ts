@@ -64,3 +64,23 @@ describe("APPS-LAYOUT-03：左栏分组标题加大加粗", () => {
     expect(railLabel).not.toMatch(/font-size:\s*var\(--font-size-10\)/);
   });
 });
+
+describe("APPS-LAYOUT-04：网格三列密度与左右余量", () => {
+  const grid = declarationBlock(appsCss, ".apps-panel .apps-grid");
+  const tile = declarationBlock(appsCss, ".apps-panel .apps-tile");
+
+  it("auto-fit 按最小列宽算列数：主区约 460px 可排三列，不再固定两列", () => {
+    expect(grid).toMatch(/--ui-card-min:\s*145px/);
+    expect(grid).toMatch(/grid-template-columns:\s*repeat\(\s*auto-fit,/);
+    expect(grid).toMatch(/minmax\(min\(var\(--ui-card-min\),\s*100%\),\s*1fr\)/);
+    expect(grid).not.toMatch(/auto-fill/);
+    expect(grid).toMatch(/gap:\s*var\(--layout-gap/);
+  });
+
+  it("单卡上限 + 轨道内居中：行未放满时左右余量均分", () => {
+    expect(grid).toMatch(/--ui-card-max:\s*250px/);
+    expect(tile).toMatch(/width:\s*100%/);
+    expect(tile).toMatch(/max-width:\s*var\(--ui-card-max\)/);
+    expect(tile).toMatch(/justify-self:\s*center/);
+  });
+});

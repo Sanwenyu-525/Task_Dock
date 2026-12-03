@@ -115,6 +115,9 @@ mod tests {
         let audio = AudioService::new(None);
         let report = release(&audio);
         assert_eq!(report.released_bytes, 0);
-        assert!(report.sources.iter().all(|s| s.entries == 0 && s.bytes == 0));
+        assert!(report
+            .sources
+            .iter()
+            .all(|s| s.entries == 0 && s.bytes == 0));
     }
 }

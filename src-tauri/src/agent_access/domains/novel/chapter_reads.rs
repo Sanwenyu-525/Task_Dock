@@ -19,9 +19,11 @@ pub struct AgentChapterContent {
     pub updated_at: String,
 }
 
-pub(super) fn chapter_dto(conn: &Connection, chapter: NovelChapterSummary) -> AppResult<AgentChapterSummary> {
-    let snapshot =
-        read_revision_snapshot(conn, "novel.chapter", &chapter.id, &chapter.updated_at)?;
+pub(super) fn chapter_dto(
+    conn: &Connection,
+    chapter: NovelChapterSummary,
+) -> AppResult<AgentChapterSummary> {
+    let snapshot = read_revision_snapshot(conn, "novel.chapter", &chapter.id, &chapter.updated_at)?;
     Ok(AgentChapterSummary {
         chapter,
         revision: snapshot.revision,
@@ -42,8 +44,7 @@ pub fn list_chapters(
     read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        let (rows, total) =
-            novel_chapter_list_page_in_conn(conn, &project, limit, offset)?;
+        let (rows, total) = novel_chapter_list_page_in_conn(conn, &project, limit, offset)?;
         let items = rows
             .into_iter()
             .map(|row| chapter_dto(conn, row))
@@ -80,8 +81,8 @@ pub fn read_chapter_content(
     read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        let chapter = read_chapter_in_project(conn, &project, chapter_id)
-            .map_err(hide_missing_resource)?;
+        let chapter =
+            read_chapter_in_project(conn, &project, chapter_id).map_err(hide_missing_resource)?;
         let snapshot = read_revision_snapshot(
             conn,
             "novel.chapter",

@@ -80,10 +80,10 @@ use self::restore::*;
 use self::snapshot::*;
 
 // 对外公开面：拆分后仍需从 `commands::data` 直接可达的名字（保持原有可见性）。
-pub use self::restore::{import_value, import_value_with};
-pub use self::snapshot::auto_backup_if_needed_inner;
 pub(crate) use self::parse::{validate_bundle, validate_import};
 pub(crate) use self::restore::import_parsed_with;
+pub use self::restore::{import_value, import_value_with};
+pub use self::snapshot::auto_backup_if_needed_inner;
 
 // ── 导出行结构（强类型：导出与导入共用，字段与列一一对应）────────
 
@@ -392,6 +392,8 @@ pub(crate) struct ParsedImport {
     settings: serde_json::Map<String, serde_json::Value>,
     /// v6：剪贴板 / 工作现场 / 行动中心（旧备份没有该模块时必须保留现有数据）
     extended: ExtendedModules,
+    /// 收集箱核心表（非扩展 registry）：恢复时须在 capture_shelf_deliveries 之前导入。
+    quick_capture_tables: BTreeMap<&'static str, Vec<serde_json::Map<String, serde_json::Value>>>,
 }
 
 #[derive(Debug, Default)]
@@ -540,8 +542,8 @@ pub async fn backup_now(
     tauri::async_runtime::spawn_blocking(move || {
         backup_now_inner(&app, &db, kind, passphrase.as_deref())
     })
-        .await
-        .map_err(|e| AppError::Agent(format!("备份任务中断: {}", e)))?
+    .await
+    .map_err(|e| AppError::Agent(format!("备份任务中断: {}", e)))?
 }
 
 /// 加密备份返回：`recoveryCode` 只在本次返回中出现一次，界面需提示用户自行保管。
@@ -567,14 +569,8 @@ pub async fn backup_now_encrypted(
     tauri::async_runtime::spawn_blocking(move || {
         let data_dir = app_data(&app)?;
         let dir = backup_dir(&app)?;
-        let (path, _result, recovery_code) = backup_to_dir(
-            &data_dir,
-            &dir,
-            &db,
-            kind,
-            Some(&passphrase),
-            with_recovery,
-        )?;
+        let (path, _result, recovery_code) =
+            backup_to_dir(&data_dir, &dir, &db, kind, Some(&passphrase), with_recovery)?;
         prune_backups(&app, &db)?;
         Ok(EncryptedBackupResult {
             path,

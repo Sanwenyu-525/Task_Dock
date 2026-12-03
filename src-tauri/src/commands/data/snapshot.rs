@@ -16,7 +16,11 @@ pub(super) fn backup_to_dir(
     kind: BackupKind,
     passphrase: Option<&str>,
     with_recovery: bool,
-) -> AppResult<(String, crate::commands::backup::BackupWriteResult, Option<String>)> {
+) -> AppResult<(
+    String,
+    crate::commands::backup::BackupWriteResult,
+    Option<String>,
+)> {
     use crate::commands::backup::BackupSources;
     std::fs::create_dir_all(dir)?;
     let path = backup_file_path(dir, kind);
@@ -44,7 +48,10 @@ pub(super) fn backup_to_dir(
             crate::commands::backup::write_bundle_sealed(db, sources, &path, kind, secret)?,
             None,
         ),
-        None => (crate::commands::backup::write_bundle(db, sources, &path, kind)?, None),
+        None => (
+            crate::commands::backup::write_bundle(db, sources, &path, kind)?,
+            None,
+        ),
     };
     Ok((path.to_string_lossy().to_string(), result, recovery_code))
 }
@@ -69,7 +76,6 @@ pub(super) fn backup_now_inner(
     );
     Ok(path)
 }
-
 
 pub(super) fn prune_backups(app: &tauri::AppHandle, db: &Db) -> AppResult<()> {
     let settings = crate::db::Settings::load(db)?;
@@ -122,4 +128,3 @@ pub fn auto_backup_if_needed_inner(app: &tauri::AppHandle, db: &Db) -> AppResult
     }
     Ok(None)
 }
-

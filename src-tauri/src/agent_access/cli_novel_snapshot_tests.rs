@@ -71,11 +71,13 @@ fn snapshots_match_ipc_and_deny_other_projects() {
                 )
                 .unwrap()
             ),
-            "continuity" => json!(crate::commands::novel_continuity::continuity_versioned_snapshot_impl(
-                &db,
-                "cli-novel"
-            )
-            .unwrap()),
+            "continuity" => json!(
+                crate::commands::novel_continuity::continuity_versioned_snapshot_impl(
+                    &db,
+                    "cli-novel"
+                )
+                .unwrap()
+            ),
             "review" => json!(crate::commands::novel_revisions::review_snapshot_impl(
                 &db,
                 "cli-novel"

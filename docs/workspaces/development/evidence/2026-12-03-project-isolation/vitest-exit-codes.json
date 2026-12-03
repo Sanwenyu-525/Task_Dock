@@ -1,0 +1,32 @@
+[
+  {
+    "case": "development-test",
+    "command": "npx vitest run src/workbench/creative/development/development.test.tsx",
+    "exitCode": 0,
+    "tail": "   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m AgentsPanel\u001b[2m > \u001b[22m切换任务立即清空旧交接，不短暂展示旧记录 \u001b[33m 358\u001b[2mms\u001b[22m\u001b[39m\n   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m AgentsPanel\u001b[2m > \u001b[22m任务被移除后自动选中列表中的第一个有效任务 \u001b[33m 343\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m1 passed\u001b[39m\u001b[22m\u001b[90m (1)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m41 passed\u001b[39m\u001b[22m\u001b[90m (41)\u001b[39m\n\u001b[2m   Start at \u001b[22m 22:11:12\n\u001b[2m   Duration \u001b[22m 60.50s\u001b[2m (transform 5.08s, setup 160ms, collect 16.02s, tests 5.38s, environment 36.01s, prepare 684ms)\u001b[22m\n"
+  },
+  {
+    "case": "project-switch-isolation-test",
+    "command": "npx vitest run src/workbench/creative/development/projectSwitchIsolation.test.tsx",
+    "exitCode": 0,
+    "tail": "   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m ItemsPanel 项目切换隔离\u001b[2m > \u001b[22m切项目清空搜索、选中与编辑草稿，B 默认展示自己的第一条事项 \u001b[33m 555\u001b[2mms\u001b[22m\u001b[39m\n   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m ItemsPanel 项目切换隔离\u001b[2m > \u001b[22m切项目清空创建草稿，B 没有事项时显示真实空态且不写入 A 草稿 \u001b[33m 519\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m1 passed\u001b[39m\u001b[22m\u001b[90m (1)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m7 passed\u001b[39m\u001b[22m\u001b[90m (7)\u001b[39m\n\u001b[2m   Start at \u001b[22m 22:12:22\n\u001b[2m   Duration \u001b[22m 139.63s\u001b[2m (transform 14.53s, setup 893ms, collect 97.84s, tests 2.95s, environment 35.57s, prepare 914ms)\u001b[22m\n"
+  },
+  {
+    "case": "project-workspace-nav-test",
+    "command": "npx vitest run src/workbench/ProjectWorkspacePanel.nav.test.tsx",
+    "exitCode": 0,
+    "tail": "   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m 模块级未保存离开保护\u001b[2m > \u001b[22m脏时 switchModule 被拦截：取消保留原模块，确认后丢弃并放行 \u001b[33m 399\u001b[2mms\u001b[22m\u001b[39m\n   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m 模块级未保存离开保护\u001b[2m > \u001b[22m项目切换前同样询问脏模块：取消返回 false，确认丢弃后返回 true \u001b[33m 339\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m1 passed\u001b[39m\u001b[22m\u001b[90m (1)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m79 passed\u001b[39m\u001b[22m\u001b[90m (79)\u001b[39m\n\u001b[2m   Start at \u001b[22m 22:14:49\n\u001b[2m   Duration \u001b[22m 52.04s\u001b[2m (transform 6.72s, setup 80ms, collect 19.58s, tests 18.26s, environment 11.61s, prepare 903ms)\u001b[22m\n"
+  },
+  {
+    "case": "project-management-test",
+    "command": "npx vitest run src/workbench/ProjectManagementPanel.test.tsx",
+    "exitCode": 0,
+    "tail": "   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m 项目管理页\u001b[2m > \u001b[22m编辑模式复用 PlanningWorkspace，不另建表单 \u001b[33m 470\u001b[2mms\u001b[22m\u001b[39m\n   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m 项目管理页\u001b[2m > \u001b[22m能力与资源：可用 / 部分可用 / 不可用 / 已失效 / 未校验 为不同状态 \u001b[33m 316\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m1 passed\u001b[39m\u001b[22m\u001b[90m (1)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m14 passed\u001b[39m\u001b[22m\u001b[90m (14)\u001b[39m\n\u001b[2m   Start at \u001b[22m 22:15:48\n\u001b[2m   Duration \u001b[22m 33.01s\u001b[2m (transform 4.37s, setup 77ms, collect 10.27s, tests 2.74s, environment 17.76s, prepare 583ms)\u001b[22m\n"
+  },
+  {
+    "case": "visual-workbench-test",
+    "command": "npx vitest run src/components/visual-workbench/VisualWorkbenchPanel.test.tsx",
+    "exitCode": 0,
+    "tail": " \u001b[32m✓\u001b[39m src/components/visual-workbench/VisualWorkbenchPanel.test.tsx \u001b[2m(\u001b[22m\u001b[2m12 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[33m 2326\u001b[2mms\u001b[22m\u001b[39m\n   \u001b[33m\u001b[2m✓\u001b[22m\u001b[39m VisualWorkbenchPanel · 工作空间入口\u001b[2m > \u001b[22m用目录的固定版本创建并打开新画布，不向后端发送模板正文 \u001b[33m 824\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m1 passed\u001b[39m\u001b[22m\u001b[90m (1)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m12 passed\u001b[39m\u001b[22m\u001b[90m (12)\u001b[39m\n\u001b[2m   Start at \u001b[22m 22:16:26\n\u001b[2m   Duration \u001b[22m 60.92s\u001b[2m (transform 3.64s, setup 317ms, collect 13.53s, tests 2.33s, environment 39.75s, prepare 650ms)\u001b[22m\n"
+  }
+]

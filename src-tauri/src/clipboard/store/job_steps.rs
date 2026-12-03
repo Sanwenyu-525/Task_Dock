@@ -3,7 +3,6 @@
 
 use super::*;
 
-
 pub(crate) fn get_item_quiet(conn: &Connection, id: &str) -> Option<String> {
     conn.query_row(
         "SELECT id FROM clipboard_items WHERE id = ?1",
@@ -103,7 +102,8 @@ pub(crate) fn promote_dispatching_items(
 
 /// 续跑前/打开页面时调用：把崩溃锚点收敛成 uncertain 并并入任务集合。
 /// 幂等：没有 `dispatching` 条目时返回历史累计数量。
-pub fn reconcile_dispatching_items(db: &Db, job_id: &str) -> AppResult<usize> {    db.with_transaction(|conn| {
+pub fn reconcile_dispatching_items(db: &Db, job_id: &str) -> AppResult<usize> {
+    db.with_transaction(|conn| {
         let now = crate::agents::now_iso();
         let promoted = promote_dispatching_items(conn, job_id, &now)?;
         let existing: String = conn.query_row(
@@ -130,12 +130,7 @@ pub fn reconcile_dispatching_items(db: &Db, job_id: &str) -> AppResult<usize> { 
 /// - `resend`：用户确认没收到、明确要求重发 → 放回待处理队列（按原始 position 排序），
 ///   并从不确定集合移除。
 /// 任何情况下都不允许自动把 uncertain 变成 pending——那正是重复粘贴的来源。
-pub fn resolve_uncertain_item(
-    db: &Db,
-    job_id: &str,
-    item_id: &str,
-    action: &str,
-) -> AppResult<()> {
+pub fn resolve_uncertain_item(db: &Db, job_id: &str, item_id: &str, action: &str) -> AppResult<()> {
     if !matches!(action, "received" | "resend") {
         return Err(AppError::Validation(
             "action 必须是 received 或 resend".into(),
@@ -188,8 +183,7 @@ pub fn resolve_uncertain_item(
             })?
             .collect::<Result<Vec<_>, _>>()?;
         drop(stmt);
-        let order: std::collections::HashMap<String, i64> =
-            positions.into_iter().collect();
+        let order: std::collections::HashMap<String, i64> = positions.into_iter().collect();
         remaining.sort_by_key(|id| order.get(id).copied().unwrap_or(i64::MAX));
         conn.execute(
             "UPDATE clipboard_paste_jobs SET remaining_items = ?1, status = 'paused' WHERE id = ?2",
@@ -432,4 +426,3 @@ pub fn list_paste_items(db: &Db, job_id: &str) -> AppResult<Vec<PasteItemRow>> {
 }
 
 // ── 清理与维护 ──────────────────────────────────────────────
-

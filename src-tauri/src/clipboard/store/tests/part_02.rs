@@ -20,7 +20,9 @@ fn deleting_a_group_clears_only_its_deleted_previews() {
         .item
         .id;
     for id in [&a, &b] {
-        preview_data_url(&db, &root, id, false).unwrap().expect("预览");
+        preview_data_url(&db, &root, id, false)
+            .unwrap()
+            .expect("预览");
     }
     let cache_a = root
         .join("thumbs")
@@ -48,7 +50,9 @@ fn clear_history_removes_images_thumbs_previews_and_transient() {
     let s = settings();
     let out = record_capture(&db, &root, &solid_image([9, 9, 9, 255], 32, 18), &s).unwrap();
     let id = out.item.id.clone();
-    preview_data_url(&db, &root, &id, false).unwrap().expect("预览");
+    preview_data_url(&db, &root, &id, false)
+        .unwrap()
+        .expect("预览");
     // 模拟 OCR/另存留下的明文派生文件。
     let transient = root.join("transient");
     std::fs::create_dir_all(&transient).unwrap();
@@ -77,7 +81,9 @@ fn orphan_scan_keeps_preview_cache_of_live_items() {
     let cache = root
         .join("thumbs")
         .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
-    preview_data_url(&db, &root, &id, false).unwrap().expect("预览");
+    preview_data_url(&db, &root, &id, false)
+        .unwrap()
+        .expect("预览");
     assert!(cache.exists(), "前置：预览缓存应已写入");
 
     cleanup_orphan_files(&db, &root).unwrap();

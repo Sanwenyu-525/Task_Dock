@@ -30,7 +30,7 @@ vi.mock("../../hooks/useLocale", () => ({
   }),
 }));
 
-import FileList, { BOTTOM_PAD, GRID_METRICS, TOP_PAD, type FileListProps } from "./FileList";
+import FileList, { BOTTOM_PAD, GRID_METRICS, LIST_ROW_H, TOP_PAD, type FileListProps } from "./FileList";
 import type { FsEntry } from "../../lib/bridge";
 
 const css = readFileSync("src/components/files/files.css", "utf8");
@@ -845,5 +845,34 @@ describe("行尾空白带等同目录空白（2026-11-29 验收补充）", () =>
     // jsdom rect 宽 0：clientX 无论多少都不落入空白带。
     fireEvent.contextMenu(row, { clientX: 290, clientY: 13 });
     expect(onEntryContextMenu).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("大目录虚拟内容高度（2026-12-01 专项）", () => {
+  /**
+   * Chromium/WebView2 单个可滚动元素的高度上限约 2^25px（33,554,428）。
+   * 前端加载上限 100,000 条；这里直接按最坏情况（网格大档、1 列）核算，
+   * 防止「DOM 已虚拟化 = 没有滚动高度风险」的错误假设。
+   */
+  const MAX_SCROLL_HEIGHT = 33_554_428;
+  const MAX_ENTRIES = 100_000;
+
+  it("100,000 条在列表与网格大档 1 列下都不超过浏览器滚动高度上限", () => {
+    const listHeight = TOP_PAD + MAX_ENTRIES * LIST_ROW_H + BOTTOM_PAD;
+    const largeGrid = GRID_METRICS.large;
+    const gridHeight = TOP_PAD + MAX_ENTRIES * (largeGrid.height + largeGrid.gap) + BOTTOM_PAD;
+    expect(listHeight).toBeLessThan(MAX_SCROLL_HEIGHT);
+    expect(gridHeight).toBeLessThan(MAX_SCROLL_HEIGHT);
+  });
+
+  it("网格中/小档位的高度不超过大档（大档是唯一需要关注的上界）", () => {
+    for (const size of ["small", "medium"] as const) {
+      const grid = GRID_METRICS[size];
+      const height = TOP_PAD + MAX_ENTRIES * (grid.height + grid.gap) + BOTTOM_PAD;
+      expect(height).toBeLessThan(MAX_SCROLL_HEIGHT);
+      expect(grid.height + grid.gap).toBeLessThanOrEqual(
+        GRID_METRICS.large.height + GRID_METRICS.large.gap,
+      );
+    }
   });
 });

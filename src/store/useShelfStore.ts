@@ -24,6 +24,9 @@ import {
   shelfRelocateItem,
   shelfGroupCreate,
   shelfGroupDelete,
+  shelfGroupAssignMany,
+  shelfGroupReorder,
+  shelfGroupUpdateAppearance,
   shelfGroups,
   shelfGroupRename,
   shelfList,
@@ -35,7 +38,9 @@ import {
   shelfTrashRestore,
   shelfUnlinkTask,
   shelfUpdate,
+  shelfUngroupedStats,
   type ShelfCleanupReport,
+  type ShelfGroupCounts,
   type ShelfConflictStrategy,
   type ShelfDeleteReport,
   type ShelfFailedEntry,
@@ -43,6 +48,7 @@ import {
   type ShelfItem,
   type ShelfKind,
   type ShelfAddReport,
+  type GroupAssignReport,
   type ShelfBatchLinkReport,
   type ShelfDedupReport,
   type ShelfPasteReport,
@@ -74,11 +80,18 @@ export interface ShelfFilter {
   favorite_only: boolean;
 }
 
-interface ShelfState {
+/** 批量归组报告别名：便于组件从 store 侧引用。 */
+export type ShelfGroupAssignReport = GroupAssignReport;
+/** 批量归组被拒绝条目别名。 */
+export type ShelfGroupAssignRejection = GroupAssignReport["rejected"][number];
+
+export interface ShelfState {
   items: ShelfItem[];
   total: number;
   groups: ShelfGroup[];
   stats: ShelfStats | null;
+  /** 未分组区域真实统计（独立于全局第一页，供未分组看板独立分页）。 */
+  ungrouped: ShelfGroupCounts | null;
   filter: ShelfFilter;
   loading: boolean;
   error: string | null;
@@ -168,7 +181,16 @@ interface ShelfState {
   createGroup: (name: string) => Promise<void>;
   renameGroup: (id: string, name: string) => Promise<void>;
   removeGroup: (id: string) => Promise<void>;
-  moveToGroup: (ids: string[], groupId: string) => Promise<void>;
+  updateGroupAppearance: (
+    id: string,
+    iconKey: ShelfGroup["icon_key"],
+    colorToken: ShelfGroup["color_token"],
+  ) => Promise<void>;
+  reorderGroups: (ids: string[]) => Promise<void>;
+  /** 批量归组单事务；null = 未分组。文件夹在调用侧与后端都被拒绝并进入 rejected 报告。 */
+  moveToGroup: (ids: string[], groupId: string | null) => Promise<ShelfGroupAssignReport>;
+  /** 拉取未分组区域真实统计（独立分页用）。 */
+  refreshUngrouped: () => Promise<void>;
   /** 文件操作：move=移动原文件，copy=复制到目录/导出托管副本。 */
   runFileOp: (
     op: "move" | "copy",
@@ -245,6 +267,21 @@ export function __resetShelfRecentCache(): void {
   recentSeq += 1;
   recentVersion += 1;
   recentLoadedAt = 0;
+}
+
+/**
+ * 归一化归组报告：bridge 当前仍把返回值类型标成 number（待主 Agent 同步为
+ * ShelfGroupAssignReport），运行态后端返回结构体；这里两种形态都兼容。
+ */
+function normalizeAssignReport(raw: unknown): ShelfGroupAssignReport {
+  if (raw && typeof raw === "object" && "assigned" in (raw as Record<string, unknown>)) {
+    const r = raw as Partial<ShelfGroupAssignReport>;
+    return {
+      assigned: Number(r.assigned) || 0,
+      rejected: Array.isArray(r.rejected) ? r.rejected : [],
+    };
+  }
+  return { assigned: typeof raw === "number" ? raw : 0, rejected: [] };
 }
 
 function sortItems(items: ShelfItem[]): ShelfItem[] {
@@ -435,6 +472,7 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
   total: 0,
   groups: [],
   stats: null,
+  ungrouped: null,
   filter: { search: "", kind: "all", group_id: "all", favorite_only: false },
   loading: false,
   error: null,
@@ -578,12 +616,25 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
 
   refreshMeta: async () => {
     try {
-      const [groups, stats] = await Promise.all([shelfGroups(), shelfStats()]);
-      set({ groups, stats });
+      const [groups, stats, ungrouped] = await Promise.all([
+        shelfGroups(),
+        shelfStats(),
+        shelfUngroupedStats().catch(() => null),
+      ]);
+      set({ groups, stats, ungrouped });
       return true;
     } catch (e) {
       set({ error: String(e) });
       return false;
+    }
+  },
+
+  refreshUngrouped: async () => {
+    try {
+      const ungrouped = await shelfUngroupedStats();
+      set({ ungrouped });
+    } catch {
+      // 统计是展示辅助：失败不阻断主列表，保留上一次结果。
     }
   },
 
@@ -1074,6 +1125,29 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
     await get().refreshMeta();
   },
 
+  updateGroupAppearance: async (id, iconKey, colorToken) => {
+    await shelfGroupUpdateAppearance(id, iconKey, colorToken);
+    await get().refreshMeta();
+  },
+
+  reorderGroups: async (ids) => {
+    // 乐观更新：先按新顺序调整本地分区；失败时恢复原始快照顺序并抛出明确错误，
+    // 避免本地状态与库不一致（后端已独立校验默认分区必须留在第一位）。
+    const snapshot = get().groups;
+    const order = new Map(ids.map((id, index) => [id, index]));
+    const optimistic = [...snapshot]
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+      .map((group, index) => ({ ...group, sort_order: index + 1 }));
+    set({ groups: optimistic });
+    try {
+      await shelfGroupReorder(ids);
+      await get().refreshMeta();
+    } catch (e) {
+      set({ groups: snapshot });
+      throw e;
+    }
+  },
+
   removeGroup: async (id) => {
     await shelfGroupDelete(id);
     // 分组删除后条目归位默认分组；筛选停在被删分组时回退到全部
@@ -1086,18 +1160,36 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
   },
 
   moveToGroup: async (ids, groupId) => {
+    if (ids.length === 0) return { assigned: 0, rejected: [] };
+    // 文件夹固定在固定文件夹区，不参与归组：调用侧先拦截，后端报告再复核一次。
+    const known = new Map(get().items.map((item) => [item.id, item]));
+    const folderIds: string[] = [];
+    const targetIds: string[] = [];
     for (const id of ids) {
-      await shelfUpdate(id, { group_id: groupId });
+      if (known.get(id)?.kind === "folder") folderIds.push(id);
+      else targetIds.push(id);
     }
+    const rejected: ShelfGroupAssignRejection[] = folderIds.map((id) => ({
+      id,
+      reason: "文件夹不参与归组，固定显示在固定文件夹区",
+    }));
+    if (targetIds.length === 0) return { assigned: 0, rejected };
+
+    // 单事务批量归组：不再逐条 shelfUpdate，避免中途失败留下半组状态。
+    const raw = await shelfGroupAssignMany(targetIds, groupId);
+    const report = normalizeAssignReport(raw);
+    const mergedRejected = [...rejected, ...report.rejected];
+    const rejectedIds = new Set(mergedRejected.map((r) => r.id));
     set((s) => ({
       items: s.items.map((i) =>
-        ids.includes(i.id)
-          ? { ...i, group_id: groupId === "none" ? null : groupId }
-          : i,
+        ids.includes(i.id) && !rejectedIds.has(i.id) ? { ...i, group_id: groupId } : i,
       ),
       selectedIds: [],
     }));
     void get().refreshMeta();
+    // 归组可能改变当前筛选/列表覆盖范围，静默刷新以服务端为准。
+    void get().load({ silent: true });
+    return { assigned: report.assigned, rejected: mergedRejected };
   },
 
   runFileOp: async (op, ids, targetDir, strategy, removeAfter) => {

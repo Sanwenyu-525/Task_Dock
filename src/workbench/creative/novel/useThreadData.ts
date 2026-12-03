@@ -88,6 +88,11 @@ export function useThreadData(projectId: string) {
       if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
         return;
       }
+      // 核心快照兑现 null/undefined：按主数据失败分流，落页面级错误与重试，不解引用空值。
+      if (snapshot == null) {
+        setLoadError("线索快照返回为空");
+        return;
+      }
       setCore({
         threads: snapshot.threads,
         links: snapshot.links,
@@ -123,26 +128,31 @@ export function useThreadData(projectId: string) {
     }
     const [chapterResult, sceneResult, timelineResult, planningResult] = results;
     const next = buildRefErrors();
-    if (chapterResult.status === "fulfilled") {
+    // 辅助组兑现 null/缺数组：归入该组局部错误，保留上次成功数据，不用空数组冒充成功空态。
+    if (chapterResult.status === "fulfilled" && Array.isArray(chapterResult.value?.chapters)) {
       setChapters(chapterResult.value.chapters);
     } else {
-      next.chapters = errorText(chapterResult.reason);
+      next.chapters =
+        chapterResult.status === "fulfilled" ? "章节数据返回为空" : errorText(chapterResult.reason);
     }
-    if (sceneResult.status === "fulfilled") {
+    if (sceneResult.status === "fulfilled" && Array.isArray(sceneResult.value?.scenes)) {
       setScenes(sceneResult.value.scenes);
     } else {
-      next.scenes = errorText(sceneResult.reason);
+      next.scenes =
+        sceneResult.status === "fulfilled" ? "场景数据返回为空" : errorText(sceneResult.reason);
     }
-    if (timelineResult.status === "fulfilled") {
+    if (timelineResult.status === "fulfilled" && Array.isArray(timelineResult.value?.events)) {
       setEvents(timelineResult.value.events);
     } else {
-      next.timeline = errorText(timelineResult.reason);
+      next.timeline =
+        timelineResult.status === "fulfilled" ? "时间线数据返回为空" : errorText(timelineResult.reason);
     }
-    if (planningResult.status === "fulfilled") {
+    if (planningResult.status === "fulfilled" && Array.isArray(planningResult.value?.plotlines) && Array.isArray(planningResult.value?.nodes)) {
       setPlotlines(planningResult.value.plotlines);
       setOutlineNodes(planningResult.value.nodes);
     } else {
-      next.storyPlanning = errorText(planningResult.reason);
+      next.storyPlanning =
+        planningResult.status === "fulfilled" ? "剧情线 / 大纲数据返回为空" : errorText(planningResult.reason);
     }
     setRefErrors(next);
     setRefsLoading(false);

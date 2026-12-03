@@ -260,7 +260,12 @@ fn scheme_of(raw: &str) -> Option<String> {
     let lower = trimmed.to_ascii_lowercase();
     for scheme in ["https://", "http://", "blob:", "data:", "file:", "ftp://"] {
         if lower.starts_with(scheme) {
-            return Some(scheme.trim_end_matches("://").trim_end_matches(':').to_string());
+            return Some(
+                scheme
+                    .trim_end_matches("://")
+                    .trim_end_matches(':')
+                    .to_string(),
+            );
         }
     }
     if trimmed.is_empty() {
@@ -366,7 +371,9 @@ pub fn build(
 
 /// 是否开启结构性观测（只认精确值 `1`，避免误把任意非空值当成开启）。
 pub fn enabled() -> bool {
-    std::env::var("TASKDOCK_DRAG_OBSERVE").map(|v| v == "1").unwrap_or(false)
+    std::env::var("TASKDOCK_DRAG_OBSERVE")
+        .map(|v| v == "1")
+        .unwrap_or(false)
 }
 
 fn data_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -380,7 +387,9 @@ fn data_dir(app: &AppHandle) -> Option<PathBuf> {
 
 /// 落盘（仅 `TASKDOCK_DRAG_OBSERVE=1`）。失败静默：诊断不能影响拖放本身。
 pub fn record(app: &AppHandle, observation: &DragObservation) {
-    let enabled = std::env::var("TASKDOCK_DRAG_OBSERVE").map(|v| v == "1").unwrap_or(false);
+    let enabled = std::env::var("TASKDOCK_DRAG_OBSERVE")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     if !enabled {
         return;
     }
@@ -485,7 +494,12 @@ mod tests {
 
     #[test]
     fn 图片分类标记图片但不标记文件() {
-        let obs = build(&facts(), &Classification::Image(ImageSource::Png), Vec::new(), "t".into());
+        let obs = build(
+            &facts(),
+            &Classification::Image(ImageSource::Png),
+            Vec::new(),
+            "t".into(),
+        );
         assert_eq!(obs.kind, "image");
         assert!(obs.is_image);
         assert!(!obs.is_file);
@@ -508,18 +522,16 @@ mod tests {
                 bytes: 0,
                 code: Some(codes::DRAG_PAYLOAD_INVALID),
             });
-            o.set_decode(
-                "PNG",
-                0,
-                None,
-                None,
-                Some(codes::DRAG_NO_READABLE_CONTENT),
-            );
+            o.set_decode("PNG", 0, None, None, Some(codes::DRAG_NO_READABLE_CONTENT));
             o.set_staging(0, &[], 0);
             o
         };
         assert_eq!(obs.formats[0].tymed, vec!["HGLOBAL", "ISTREAM"], "声明支持");
-        assert_eq!(obs.reads[0].returned.as_deref(), Some("ISTREAM"), "实际返回");
+        assert_eq!(
+            obs.reads[0].returned.as_deref(),
+            Some("ISTREAM"),
+            "实际返回"
+        );
         assert_eq!(obs.reads[0].code, Some(codes::DRAG_PAYLOAD_INVALID));
         let json = serde_json::to_string(&obs).unwrap();
         assert!(json.contains("\"staging\":{"), "{json}");

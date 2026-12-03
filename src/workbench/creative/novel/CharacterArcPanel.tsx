@@ -11,11 +11,14 @@
 //!   allSettled 结算，单组失败只降级对应选择器，不拖垮整页；
 //! - 空态按「未创建 / 未选人物 / 无结果 / 失败」区分，不用「暂无内容」兜底。
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { GitBranch, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { GitBranch, Plus, Trash2 } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
+  PageHeader,
+  SearchField,
+  SectionTabs,
   Select,
   WorkspacePanel,
   WorkspaceState,
@@ -565,6 +568,7 @@ function ArcList({
     onKeywordChange: (value: string) => void;
     state: CharacterCandidateState;
     onRetry: () => void;
+    inputRef?: RefObject<HTMLInputElement | null>;
   };
   arcs: NovelCharacterArc[];
   selectedId: string | null;
@@ -601,19 +605,14 @@ function ArcList({
       testId="arc-list-panel"
     >
       <Field label="选择人物">
-        <div className="novel-thread-search">
-          <Search size={13} />
-          <input
-            id="arc-character-search"
-            type="search"
-            className="novel-input"
-            value={search.keyword}
-            disabled={busy}
-            placeholder="输入姓名 / 别名 / 标签搜索"
-            aria-label="搜索人物"
-            onChange={(event) => search.onKeywordChange(event.target.value)}
-          />
-        </div>
+        <SearchField
+          value={search.keyword}
+          onChange={search.onKeywordChange}
+          ariaLabel="搜索人物"
+          placeholder="输入姓名 / 别名 / 标签搜索"
+          disabled={busy}
+          inputRef={search.inputRef}
+        />
         {search.state.status === "loading" && (
           <WorkspaceState kind="loading" density="inline" title="正在搜索人物…" />
         )}
@@ -1034,7 +1033,12 @@ function RelationStagePanel({
       setSelectedId(saved.id);
       await data.reload();
     } catch (error) {
-      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
+      if (ticket.current()) {
+        const message = errorText(error);
+        setSaveError(message);
+        onNotice("error", `保存关系阶段失败：${message}`);
+        await data.reload();
+      }
     } finally {
       if (ticket.finish()) setSaving(false);
     }
@@ -1054,7 +1058,12 @@ function RelationStagePanel({
       setDeleteTarget(null);
       await data.reload();
     } catch (error) {
-      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
+      if (ticket.current()) {
+        const message = errorText(error);
+        setSaveError(message);
+        onNotice("error", `删除关系阶段失败：${message}`);
+        await data.reload();
+      }
     } finally {
       if (ticket.finish()) setSaving(false);
     }
@@ -1100,7 +1109,7 @@ function RelationStagePanel({
             </Field>
             <header className="novel-arc-section-head">
               <div>
-                <h2>阶段历史</h2>
+                <h3>阶段历史</h3>
                 <p className="novel-meta">
                   {relation ? `${relation.fromName} → ${relation.toName}` : ""}
                 </p>
@@ -1121,7 +1130,12 @@ function RelationStagePanel({
               </button>
             </header>
             {stages.length === 0 ? (
-              <p className="novel-muted">还没有阶段。第一个阶段用于记录关系开始时的状态。</p>
+              <WorkspaceState
+                kind="no-data"
+                density="inline"
+                title="还没有阶段"
+                hint="第一个阶段用于记录关系开始时的状态。"
+              />
             ) : (
               <ul className="novel-stage-rows">
                 {stages.map((stage) => (
@@ -1367,6 +1381,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   const [deleteNodeTarget, setDeleteNodeTarget] = useState<NovelCharacterArcNode | null>(null);
   const writeSession = useArcWriteSession(projectId, archived);
   const arcRevision = useRef<number | undefined>(undefined);
+  const characterSearchRef = useRef<HTMLInputElement | null>(null);
   const nodeRevision = useRef<number | undefined>(undefined);
   const nodeEditorArc = useRef<string | null>(null);
   const selectedCache = useRef<NovelCharacterArc | null>(null);
@@ -1565,7 +1580,12 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
       setBaseline(next);
       await data.reload();
     } catch (error) {
-      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
+      if (ticket.current()) {
+        const message = errorText(error);
+        setSaveError(message);
+        onNotice("error", `保存弧光失败：${message}`);
+        await data.reload();
+      }
     } finally {
       if (ticket.finish()) setSaving(false);
     }
@@ -1590,7 +1610,12 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
       }
       await data.reload();
     } catch (error) {
-      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
+      if (ticket.current()) {
+        const message = errorText(error);
+        setSaveError(message);
+        onNotice("error", `删除弧光失败：${message}`);
+        await data.reload();
+      }
     } finally {
       if (ticket.finish()) setSaving(false);
     }
@@ -1618,7 +1643,12 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
       setNodeBaseline(emptyArcNodeDraft());
       await data.reload();
     } catch (error) {
-      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
+      if (ticket.current()) {
+        const message = errorText(error);
+        setSaveError(message);
+        onNotice("error", `保存节点失败：${message}`);
+        await data.reload();
+      }
     } finally {
       if (ticket.finish()) setSaving(false);
     }
@@ -1639,7 +1669,12 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
       if (nodeTarget === target.id) setNodeTarget(null);
       await data.reload();
     } catch (error) {
-      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
+      if (ticket.current()) {
+        const message = errorText(error);
+        setSaveError(message);
+        onNotice("error", `删除节点失败：${message}`);
+        await data.reload();
+      }
     } finally {
       if (ticket.finish()) setSaving(false);
     }
@@ -1648,7 +1683,12 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   const characterSelected = Boolean(resolvedCharacterId);
 
   return (
-    <div className="novel-planning-root novel-arc-root">
+    <section className="novel-planning-root novel-arc-root" aria-label="人物弧光">
+      <PageHeader
+        title="人物弧光"
+        subtitle="记录人物从初始信念到终局状态的变化轨迹；关系阶段独立呈现人物关系随故事发展的阶段变化，两套记录互不混用。"
+        testId="character-arcs-header"
+      />
       {data.refreshError && (
         <WorkspaceState kind="stale-error" density="inline" title="人物弧光刷新失败"
           hint={data.refreshError} action={<RetryButton onClick={() => void data.reload()} />} />
@@ -1673,24 +1713,22 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
         />
       ) : (
         <>
-          <div className="novel-planning-tabs" role="tablist" aria-label="弧光与关系阶段">
-            {[
+          <SectionTabs
+            items={[
               { id: "arcs" as const, label: "人物弧光" },
               { id: "stages" as const, label: "关系阶段" },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                className={`novel-planning-tab${tab === item.id ? " is-active" : ""}`}
-                onClick={() => setTab(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          {tab === "arcs" ? (
+            ]}
+            activeId={tab}
+            onChange={(id) => setTab(id)}
+            aria-label="弧光与关系阶段"
+            idPrefix="arc"
+          />
+          <div
+            id="arc-panel-arcs"
+            role="tabpanel"
+            aria-labelledby="arc-tab-arcs"
+            hidden={tab !== "arcs"}
+          >
             <div className="novel-arc-workbench">
               <ArcList
                 characterId={resolvedCharacterId}
@@ -1707,6 +1745,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
                   onKeywordChange: characterSearch.setKeyword,
                   state: characterSearch.state,
                   onRetry: characterSearch.retry,
+                  inputRef: characterSearchRef,
                 }}
                 arcs={characterArcs}
                 selectedId={resolvedSelectedId}
@@ -1780,7 +1819,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
                     <button
                       type="button"
                       className="novel-btn novel-btn-ghost"
-                      onClick={() => document.getElementById("arc-character-search")?.focus()}
+                      onClick={() => characterSearchRef.current?.focus()}
                     >
                       去左侧搜索人物
                     </button>
@@ -1859,13 +1898,20 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
                 </WorkspacePanel>
               )}
             </div>
-          ) : (
-            <RelationStagePanel
-              projectId={projectId}
-              data={data}
-              archived={archived}
-              onNotice={onNotice}
-            />
+          </div>
+          {tab === "stages" && (
+            <div
+              id="arc-panel-stages"
+              role="tabpanel"
+              aria-labelledby="arc-tab-stages"
+            >
+              <RelationStagePanel
+                projectId={projectId}
+                data={data}
+                archived={archived}
+                onNotice={onNotice}
+              />
+            </div>
           )}
         </>
       )}
@@ -1895,6 +1941,6 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
         onCancel={() => setDeleteNodeTarget(null)}
         onConfirm={() => void deleteNode()}
       />
-    </div>
+    </section>
   );
 }

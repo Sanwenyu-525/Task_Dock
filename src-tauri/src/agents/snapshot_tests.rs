@@ -875,13 +875,30 @@ fn snapshot_perf_measurement_10k_history_1k_live() {
     db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
         for i in 0..10_000 {
-            insert_session(&tx, &format!("hist-{i:05}"), "completed", "2026-11-06T00:00:00+00:00")?;
+            insert_session(
+                &tx,
+                &format!("hist-{i:05}"),
+                "completed",
+                "2026-11-06T00:00:00+00:00",
+            )?;
         }
         for i in 0..500 {
-            insert_session_for_source(&tx, "codex", &format!("live-codex-{i:03}"), "running", "2026-11-06T00:00:00+00:00")?;
+            insert_session_for_source(
+                &tx,
+                "codex",
+                &format!("live-codex-{i:03}"),
+                "running",
+                "2026-11-06T00:00:00+00:00",
+            )?;
         }
         for i in 0..500 {
-            insert_session_for_source(&tx, "trae", &format!("live-trae-{i:03}"), "waiting", "2026-11-06T00:00:00+00:00")?;
+            insert_session_for_source(
+                &tx,
+                "trae",
+                &format!("live-trae-{i:03}"),
+                "waiting",
+                "2026-11-06T00:00:00+00:00",
+            )?;
         }
         tx.commit()?;
         Ok(())
@@ -921,10 +938,37 @@ fn snapshot_perf_measurement_10k_history_1k_live() {
         eprintln!("[PERF] {label}: n={iters} p50={p50:.2}ms p95={p95:.2}ms max={max:.2}ms");
     }
 
-    measure_ms("snapshot_query_10k_hist_1k_live", 20, || snapshot_query(&db));
-    measure_ms("history_sessions_first_page", 20, || history::query_sessions(&db, &history::AgentSessionHistoryQuery { limit: Some(10), ..Default::default() }));
-    measure_ms("history_sessions_live_only_first", 20, || history::query_sessions(&db, &history::AgentSessionHistoryQuery { live_only: Some(true), limit: Some(100), ..Default::default() }));
-    measure_ms("history_groups_codex", 10, || history::query_groups(&db, &history::AgentHistoryGroupQuery { source_id: Some("codex".to_string()), ..Default::default() }));
+    measure_ms("snapshot_query_10k_hist_1k_live", 20, || {
+        snapshot_query(&db)
+    });
+    measure_ms("history_sessions_first_page", 20, || {
+        history::query_sessions(
+            &db,
+            &history::AgentSessionHistoryQuery {
+                limit: Some(10),
+                ..Default::default()
+            },
+        )
+    });
+    measure_ms("history_sessions_live_only_first", 20, || {
+        history::query_sessions(
+            &db,
+            &history::AgentSessionHistoryQuery {
+                live_only: Some(true),
+                limit: Some(100),
+                ..Default::default()
+            },
+        )
+    });
+    measure_ms("history_groups_codex", 10, || {
+        history::query_groups(
+            &db,
+            &history::AgentHistoryGroupQuery {
+                source_id: Some("codex".to_string()),
+                ..Default::default()
+            },
+        )
+    });
 
     let snapshot = snapshot_query(&db).unwrap();
     assert_eq!(snapshot.live_summary.session_total, 1000);
@@ -932,6 +976,13 @@ fn snapshot_perf_measurement_10k_history_1k_live() {
     assert!(snapshot.live_summary.sessions_truncated);
     let hist = history::query_sessions(&db, &history::AgentSessionHistoryQuery::default()).unwrap();
     assert_eq!(hist.total, 10_000);
-    let live = history::query_sessions(&db, &history::AgentSessionHistoryQuery { live_only: Some(true), ..Default::default() }).unwrap();
+    let live = history::query_sessions(
+        &db,
+        &history::AgentSessionHistoryQuery {
+            live_only: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(live.total, 1000);
 }

@@ -18,6 +18,7 @@ import {
 } from "../../lib/bridge";
 import { formatError } from "../../capture/captureUtils";
 import { useUiStore } from "../../store/useUiStore";
+import { useLocale } from "../../hooks/useLocale";
 
 /** 缩略图缓存上限：超过后整体清空，避免长期运行无限增长。 */
 const THUMB_CACHE_LIMIT = 240;
@@ -102,6 +103,7 @@ export default function CaptureAttachmentStrip({
   const [savingId, setSavingId] = useState<string | null>(null);
   const showToast = useUiStore((s) => s.showToast);
   const setTab = useUiStore((s) => s.setTab);
+  const { t } = useLocale();
   const [preview, setPreview] = useState<{
     id: string;
     url: string | null;
@@ -160,7 +162,7 @@ export default function CaptureAttachmentStrip({
         setPreview({
           id: item.id,
           url,
-          error: url ? null : "原图不存在",
+          error: url ? null : t("inbox.attachment.previewMissing"),
           loading: false,
         });
       })
@@ -171,7 +173,7 @@ export default function CaptureAttachmentStrip({
     return () => {
       cancelled = true;
     };
-  }, [viewer, attachments]);
+  }, [viewer, attachments, t]);
 
   // 左右切换；Escape 由 Dialog 的弹层栈处理（先关预览，不影响下层页面）
   useEffect(() => {
@@ -204,12 +206,14 @@ export default function CaptureAttachmentStrip({
     setSavingId(current.id);
     try {
       await saveAttachmentOnce(current.id);
-      showToast("已保存到暂存架（原收集箱条目保留）", {
+      showToast(t("inbox.attachment.saveSuccess"), {
         kind: "success",
-        action: { label: "查看", run: () => setTab("shelf") },
+        action: { label: t("inbox.action.view"), run: () => setTab("shelf") },
       });
     } catch (error) {
-      showToast(`保存到暂存架失败：${formatError(error)}`, { kind: "error" });
+      showToast(t("inbox.attachment.saveFailed", { error: formatError(error) }), {
+        kind: "error",
+      });
     } finally {
       setSavingId(null);
     }
@@ -220,7 +224,7 @@ export default function CaptureAttachmentStrip({
       <div
         className={`inbox-attachments is-${variant}`}
         role="group"
-        aria-label={`图片附件（${attachments.length} 张）`}
+        aria-label={t("inbox.attachment.groupAria", { count: attachments.length })}
       >
         {shown.map((item, index) => {
           const thumb = thumbs[item.id];
@@ -229,12 +233,17 @@ export default function CaptureAttachmentStrip({
               key={item.id}
               type="button"
               className={`inbox-attachment${thumb ? "" : " is-pending"}`}
-              aria-label={`查看第 ${index + 1} 张图片大图`}
-              data-tip={`第 ${index + 1} 张 · 点击查看大图`}
+              aria-label={t("inbox.attachment.thumbAria", { index: index + 1 })}
+              data-tip={t("inbox.attachment.thumbTip", { index: index + 1 })}
               onClick={() => setViewer(index)}
             >
               {thumb ? (
-                <img src={thumb} alt="" draggable={false} loading="lazy" />
+                <img
+                  src={thumb}
+                  alt={t("inbox.attachment.imageAlt", { index: index + 1 })}
+                  draggable={false}
+                  loading="lazy"
+                />
               ) : (
                 <ImageOff size={13} aria-hidden="true" />
               )}
@@ -245,7 +254,7 @@ export default function CaptureAttachmentStrip({
           <button
             type="button"
             className="inbox-attachment-more"
-            aria-label={`查看全部 ${attachments.length} 张图片`}
+            aria-label={t("inbox.attachment.moreAria", { count: attachments.length })}
             onClick={() => setViewer(shown.length)}
           >
             +{hidden}
@@ -257,52 +266,63 @@ export default function CaptureAttachmentStrip({
         open={viewer !== null}
         onClose={closeViewer}
         size="lg"
-        ariaLabel="图片预览"
+        ariaLabel={t("inbox.attachment.previewAria")}
         panelClassName="inbox-image-dialog"
-        title={`图片 ${(viewer ?? 0) + 1} / ${attachments.length}`}
+        title={t("inbox.attachment.previewTitle", {
+          index: (viewer ?? 0) + 1,
+          count: attachments.length,
+        })}
         footer={
           <div className="inbox-image-nav">
             <button
               type="button"
               className="btn sm"
-              aria-label="上一张"
+              aria-label={t("inbox.attachment.prev")}
               disabled={(viewer ?? 0) <= 0}
               onClick={() => setViewer((current) => Math.max(0, (current ?? 0) - 1))}
             >
               <ChevronLeft size={13} aria-hidden="true" />
-              上一张
+              {t("inbox.attachment.prev")}
             </button>
             <button
               type="button"
               className="btn sm"
-              aria-label="下一张"
+              aria-label={t("inbox.attachment.next")}
               disabled={(viewer ?? 0) >= attachments.length - 1}
               onClick={() =>
                 setViewer((current) => Math.min(attachments.length - 1, (current ?? 0) + 1))
               }
             >
-              下一张
+              {t("inbox.attachment.next")}
               <ChevronRight size={13} aria-hidden="true" />
             </button>
             <span className="flex-spacer" />
             <button
               type="button"
               className="btn sm primary"
-              aria-label="保存当前图片到暂存架"
+              aria-label={t("inbox.attachment.saveAria")}
               disabled={!!savingId}
               onClick={() => void saveCurrentToShelf()}
             >
               <FolderPlus size={13} aria-hidden="true" />
-              {savingId ? "正在保存…" : "保存到暂存架"}
+              {savingId
+                ? t("inbox.attachment.saving")
+                : t("inbox.attachment.save")}
             </button>
           </div>
         }
       >
         <div className="inbox-image-stage">
-          {preview.loading && <span className="inbox-image-hint">正在读取原图…</span>}
+          {preview.loading && (
+            <span className="inbox-image-hint">{t("inbox.attachment.previewLoading")}</span>
+          )}
           {preview.error && <span className="inbox-image-hint is-error">{preview.error}</span>}
           {preview.url && (
-            <img src={preview.url} alt={`附件 ${(viewer ?? 0) + 1}`} draggable={false} />
+            <img
+              src={preview.url}
+              alt={t("inbox.attachment.imageAlt", { index: (viewer ?? 0) + 1 })}
+              draggable={false}
+            />
           )}
         </div>
       </Dialog>

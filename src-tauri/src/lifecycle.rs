@@ -139,10 +139,7 @@ fn clipboard_status(app: &AppHandle, db: &Db) -> ModuleRuntimeStatus {
     let enabled = config.error.is_none() && config.settings.clipboard_enabled;
     let paused = config.error.is_some() || config.settings.clipboard_paused;
     let runtime = app.try_state::<std::sync::Arc<crate::clipboard::ClipboardRuntime>>();
-    let monitoring = runtime
-        .as_ref()
-        .map(|rt| rt.monitoring())
-        .unwrap_or(false);
+    let monitoring = runtime.as_ref().map(|rt| rt.monitoring()).unwrap_or(false);
     let maintenance = runtime
         .as_ref()
         .map(|rt| rt.maintenance_running())
@@ -250,10 +247,7 @@ pub(crate) fn shelf_effective_state(enabled: bool, running: bool) -> &'static st
     }
 }
 
-fn shelf_status(
-    app: &AppHandle,
-    settings: &Result<Settings, String>,
-) -> ModuleRuntimeStatus {
+fn shelf_status(app: &AppHandle, settings: &Result<Settings, String>) -> ModuleRuntimeStatus {
     let state = app.try_state::<std::sync::Arc<crate::shelf::ShelfState>>();
     let running = state
         .as_ref()
@@ -419,10 +413,7 @@ fn agents_status(app: &AppHandle) -> ModuleRuntimeStatus {
     // Hub 只是落库接口；真正接收关键事件的是有界接入管线的唯一消费者线程。
     // 仅凭 Hub 已创建就报 running，会在管线启动失败时误报“正常接收”。
     let pipeline = app.try_state::<std::sync::Arc<crate::agents::pipeline::IngestPipeline>>();
-    let pipeline_running = pipeline
-        .as_ref()
-        .map(|p| p.is_running())
-        .unwrap_or(false);
+    let pipeline_running = pipeline.as_ref().map(|p| p.is_running()).unwrap_or(false);
     let state = if hub_ready && pipeline_running {
         STATE_RUNNING
     } else {
@@ -474,14 +465,15 @@ fn diagnostics_status() -> ModuleRuntimeStatus {
 }
 
 fn hotkeys_status(settings: &Result<Settings, String>) -> ModuleRuntimeStatus {
-    let enabled = settings
-        .as_ref()
-        .map(|s| s.hotkey_enabled)
-        .unwrap_or(false);
+    let enabled = settings.as_ref().map(|s| s.hotkey_enabled).unwrap_or(false);
     status(
         "hotkeys",
         CATEGORY_SHARED,
-        if enabled { STATE_RUNNING } else { STATE_STOPPED },
+        if enabled {
+            STATE_RUNNING
+        } else {
+            STATE_STOPPED
+        },
         if enabled { "running" } else { "stopped" },
         false,
         if enabled {
@@ -592,7 +584,10 @@ fn backup_status(settings: &Result<Settings, String>) -> ModuleRuntimeStatus {
 }
 
 fn workspace_status(settings: &Result<Settings, String>) -> ModuleRuntimeStatus {
-    let enabled = settings.as_ref().map(|s| s.workspace_enabled).unwrap_or(false);
+    let enabled = settings
+        .as_ref()
+        .map(|s| s.workspace_enabled)
+        .unwrap_or(false);
     status(
         "workspace",
         CATEGORY_TASK,
@@ -644,7 +639,11 @@ fn apps_status() -> ModuleRuntimeStatus {
     status(
         "apps",
         CATEGORY_ONDEMAND,
-        if scanning > 0 { STATE_RUNNING } else { STATE_IDLE },
+        if scanning > 0 {
+            STATE_RUNNING
+        } else {
+            STATE_IDLE
+        },
         "running",
         false,
         if scanning > 0 {
@@ -735,7 +734,10 @@ mod tests {
     fn actions_pause_and_disable_are_distinct_states() {
         let mut settings = Settings::default();
         let normal = actions_status(&Ok(settings.clone()));
-        assert_eq!(normal.state, STATE_IDLE, "无消费者时按需运行，不谎报常驻线程");
+        assert_eq!(
+            normal.state, STATE_IDLE,
+            "无消费者时按需运行，不谎报常驻线程"
+        );
         assert_eq!(normal.intent, "running");
         assert!(normal.controllable);
 
@@ -747,7 +749,10 @@ mod tests {
         settings.actions_enabled = false;
         let disabled = actions_status(&Ok(settings));
         assert_eq!(disabled.state, STATE_STOPPED);
-        assert_eq!(disabled.intent, "stopped", "停用优先于暂停，不能被恢复按钮误导");
+        assert_eq!(
+            disabled.intent, "stopped",
+            "停用优先于暂停，不能被恢复按钮误导"
+        );
     }
 
     #[test]

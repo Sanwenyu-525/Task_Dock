@@ -48,6 +48,8 @@ pub struct NavTargetRow {
     pub shortcut_kind: String,
     /// 指定窗口快捷方式的稳定身份（类名+标题+exe，不含 HWND）；普通应用为 null。
     pub bound_window_identity: Option<WindowMemory>,
+    /// 仅 url 目标：指定浏览器（application 目标 id）；None = 跟随全局默认。
+    pub browser_target_id: Option<String>,
 }
 
 /// 保存/更新目标的输入（target_type 决定校验哪些字段）。
@@ -85,6 +87,10 @@ pub struct TargetInput {
     /// 真正修改配置必须走 `update_target` 的显式补丁。
     #[serde(default)]
     pub overwrite_config: bool,
+    /// 仅 url 目标：指定浏览器（application 目标 id）。None = 不修改现有覆盖；
+    /// 空字符串 = 清除覆盖（跟随全局默认）。
+    #[serde(default)]
+    pub browser_target_id: Option<String>,
 }
 
 /// 任务 ↔ 目标关联（带目标明细与实时运行状态）。
@@ -118,7 +124,7 @@ pub struct NavLogRow {
     pub created_at: String,
 }
 
-const TARGET_COLS: &str = "id, display_name, target_type, app_key, exe_path, launch_args, working_dir, app_user_model_id, url, path, agent_source_id, agent_session_id, window_title_hint, icon, category, favorite, hidden, last_used_at, use_count, created_at, updated_at, shortcut_kind, bound_window_identity";
+const TARGET_COLS: &str = "id, display_name, target_type, app_key, exe_path, launch_args, working_dir, app_user_model_id, url, path, agent_source_id, agent_session_id, window_title_hint, icon, category, favorite, hidden, last_used_at, use_count, created_at, updated_at, shortcut_kind, bound_window_identity, browser_target_id";
 
 fn row_to_target(r: &rusqlite::Row<'_>) -> rusqlite::Result<NavTargetRow> {
     Ok(NavTargetRow {
@@ -152,7 +158,57 @@ fn row_to_target(r: &rusqlite::Row<'_>) -> rusqlite::Result<NavTargetRow> {
                 serde_json::from_str(&raw).ok()
             }
         },
+        browser_target_id: r
+            .get::<_, Option<String>>(23)?
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty()),
     })
+}
+
+/// 校验单网址覆盖浏览器：仅 url 目标可设置；目标必须是已登记 application 且
+/// exe 仍通过安全校验（路径绝对、存在、非解释器）。空值表示清除覆盖。
+fn validate_browser_target(
+    db: &Db,
+    target_type: &str,
+    browser_target_id: Option<&str>,
+) -> AppResult<()> {
+    db.with_conn(|conn| validate_browser_target_conn(conn, target_type, browser_target_id))
+}
+
+/// 连接级版本：供已持有写连接的 `update_target` 复用，避免同库二次加锁。
+fn validate_browser_target_conn(
+    conn: &rusqlite::Connection,
+    target_type: &str,
+    browser_target_id: Option<&str>,
+) -> AppResult<()> {
+    let id = match browser_target_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => id,
+        None => return Ok(()),
+    };
+    if target_type != "url" {
+        return Err(AppError::Validation("只有网址目标可以指定浏览器".into()));
+    }
+    let row = conn
+        .query_row(
+            "SELECT target_type, exe_path FROM navigation_targets WHERE id = ?1",
+            rusqlite::params![id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()
+        .map_err(AppError::from)?;
+    let Some((kind, exe)) = row else {
+        return Err(AppError::Validation(
+            "指定的浏览器已不存在，请重新选择".into(),
+        ));
+    };
+    if kind != "application" {
+        return Err(AppError::Validation(
+            "指定的目标不是应用，不能作为浏览器".into(),
+        ));
+    }
+    validate_exe_path(&exe)
+        .map_err(|_| AppError::Validation("指定的浏览器不可用（程序路径失效）".into()))?;
+    Ok(())
 }
 
 /// 按类型完整校验并计算稳定 app_key。
@@ -258,6 +314,7 @@ fn validate_input(db: &Db, input: &TargetInput) -> AppResult<(String, String)> {
     if name.chars().count() > 120 {
         return Err(AppError::Validation("目标名称超过 120 字符".into()));
     }
+    validate_browser_target(db, &input.target_type, input.browser_target_id.as_deref())?;
     Ok((key, name))
 }
 
@@ -265,6 +322,13 @@ fn validate_input(db: &Db, input: &TargetInput) -> AppResult<(String, String)> {
 pub fn save_target(db: &Db, input: &TargetInput) -> AppResult<NavTargetRow> {
     let (app_key, name) = validate_input(db, input)?;
     let now = now_iso();
+    // Some("") = 显式清除覆盖；None = 不修改已有覆盖（重复登记同一网址不丢配置）。
+    let browser_set = input.browser_target_id.is_some();
+    let browser_value = input
+        .browser_target_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     db.with_conn(|conn| {
         let existing: Option<String> = conn
             .query_row(
@@ -287,6 +351,7 @@ pub fn save_target(db: &Db, input: &TargetInput) -> AppResult<NavTargetRow> {
                    icon = CASE WHEN ?16 THEN ?12 ELSE icon END,
                    category = CASE WHEN ?16 THEN ?13 ELSE category END,
                    agent_source_id = ?14, agent_session_id = ?15,
+                   browser_target_id = CASE WHEN ?17 THEN ?18 ELSE browser_target_id END,
                    updated_at = ?1
                  WHERE id = ?2",
                 rusqlite::params![
@@ -306,6 +371,8 @@ pub fn save_target(db: &Db, input: &TargetInput) -> AppResult<NavTargetRow> {
                     input.agent_source_id.trim(),
                     input.agent_session_id.trim(),
                     input.overwrite_config,
+                    browser_set,
+                    browser_value,
                 ],
             )?;
         } else {
@@ -314,8 +381,8 @@ pub fn save_target(db: &Db, input: &TargetInput) -> AppResult<NavTargetRow> {
                    (id, display_name, target_type, app_key, exe_path, launch_args, working_dir,
                     app_user_model_id, url, path, agent_source_id, agent_session_id,
                     window_title_hint, icon, category, favorite, hidden, use_count, created_at, updated_at,
-                    shortcut_kind)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0, 0, 0, ?16, ?16, 'app')",
+                    shortcut_kind, browser_target_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0, 0, 0, ?16, ?16, 'app', ?17)",
                 rusqlite::params![
                     id,
                     name,
@@ -333,6 +400,7 @@ pub fn save_target(db: &Db, input: &TargetInput) -> AppResult<NavTargetRow> {
                     input.icon.trim(),
                     input.category.trim(),
                     now,
+                    browser_value,
                 ],
             )?;
         }
@@ -501,7 +569,10 @@ pub fn running_states_by_id(
     let keys: Vec<String> = apps.iter().map(|t| t.app_key.clone()).collect();
     let running = super::app_discovery::running_states(&keys);
     for t in apps {
-        out.insert(t.id.clone(), effective_running_state(t, &running).to_string());
+        out.insert(
+            t.id.clone(),
+            effective_running_state(t, &running).to_string(),
+        );
     }
     Ok(out)
 }
@@ -520,8 +591,8 @@ fn effective_running_state(
         Some(super::app_discovery::RunningState::HasWindow) => "has_window",
         Some(super::app_discovery::RunningState::ProcessOnly) => "process_only",
         _ => {
-            let exe_gone = !target.exe_path.is_empty()
-                && !std::path::Path::new(&target.exe_path).exists();
+            let exe_gone =
+                !target.exe_path.is_empty() && !std::path::Path::new(&target.exe_path).exists();
             if exe_gone {
                 "unavailable"
             } else {
@@ -586,9 +657,8 @@ pub fn close_windows_for_target(
     db: &Db,
     target_id: &str,
 ) -> AppResult<(usize, usize, Vec<String>)> {
-    let t = get_target(db, target_id)?.ok_or_else(|| AppError::NotFound(format!(
-        "导航目标 {target_id} 不存在"
-    )))?;
+    let t = get_target(db, target_id)?
+        .ok_or_else(|| AppError::NotFound(format!("导航目标 {target_id} 不存在")))?;
     validate_actionable(&t, "关闭")?;
     let windows = windows_of_target(&t);
     let requested = windows.len();
@@ -609,9 +679,8 @@ pub fn close_windows_for_target(
 /// 不走应用的退出/保存流程，未保存数据会丢失）。调用方必须先取得用户确认。
 /// 返回 (匹配进程数, 已结束数, 结束失败的 PID)。
 pub fn kill_target_processes(db: &Db, target_id: &str) -> AppResult<(usize, usize, Vec<u32>)> {
-    let t = get_target(db, target_id)?.ok_or_else(|| AppError::NotFound(format!(
-        "导航目标 {target_id} 不存在"
-    )))?;
+    let t = get_target(db, target_id)?
+        .ok_or_else(|| AppError::NotFound(format!("导航目标 {target_id} 不存在")))?;
     validate_actionable(&t, "结束")?;
     let pids = action_pids(&t);
     let matched = pids.len();
@@ -631,13 +700,9 @@ pub fn kill_target_processes(db: &Db, target_id: &str) -> AppResult<(usize, usiz
 /// 「退出」命令——保存配置、移除托盘图标后正常结束）。**不是** TerminateProcess；
 /// 不配合的进程如实报未退出，由用户决定是否改用强制结束。
 /// 返回 (参与进程数, 已确认退出数, 成功投递线程数)。
-pub fn quit_target_processes(
-    db: &Db,
-    target_id: &str,
-) -> AppResult<(usize, usize, usize)> {
-    let t = get_target(db, target_id)?.ok_or_else(|| AppError::NotFound(format!(
-        "导航目标 {target_id} 不存在"
-    )))?;
+pub fn quit_target_processes(db: &Db, target_id: &str) -> AppResult<(usize, usize, usize)> {
+    let t = get_target(db, target_id)?
+        .ok_or_else(|| AppError::NotFound(format!("导航目标 {target_id} 不存在")))?;
     validate_actionable(&t, "退出")?;
     let pids = action_pids(&t);
     let report = super::window_manager::request_processes_quit(&pids);
@@ -661,6 +726,9 @@ pub struct TargetPatch {
     pub launch_args: Option<String>,
     /// 显式修改工作目录（空字符串表示清空）
     pub working_dir: Option<String>,
+    /// 仅 url 目标：指定浏览器（application 目标 id；空字符串 = 清除覆盖）。
+    /// 不传 = 不修改；传值会在同一写连接内校验目标存在且 exe 可用。
+    pub browser_target_id: Option<String>,
 }
 
 pub fn update_target(db: &Db, id: &str, patch: &TargetPatch) -> AppResult<()> {
@@ -684,6 +752,23 @@ pub fn update_target(db: &Db, id: &str, patch: &TargetPatch) -> AppResult<()> {
         }
     }
     db.with_conn(|conn| {
+        if let Some(browser) = &patch.browser_target_id {
+            let current_type: String = conn
+                .query_row(
+                    "SELECT target_type FROM navigation_targets WHERE id = ?1",
+                    rusqlite::params![id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or_else(|| AppError::NotFound(format!("目标不存在: {}", id)))?;
+            validate_browser_target_conn(conn, &current_type, Some(browser))?;
+        }
+        let browser_set = patch.browser_target_id.is_some();
+        let browser_value = patch
+            .browser_target_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         let n = conn.execute(
             "UPDATE navigation_targets SET
                display_name = COALESCE(?1, display_name),
@@ -694,6 +779,7 @@ pub fn update_target(db: &Db, id: &str, patch: &TargetPatch) -> AppResult<()> {
                category = COALESCE(?6, category),
                launch_args = COALESCE(?9, launch_args),
                working_dir = COALESCE(?10, working_dir),
+               browser_target_id = CASE WHEN ?11 THEN ?12 ELSE browser_target_id END,
                updated_at = ?7
              WHERE id = ?8",
             rusqlite::params![
@@ -711,6 +797,8 @@ pub fn update_target(db: &Db, id: &str, patch: &TargetPatch) -> AppResult<()> {
                 id,
                 patch.launch_args.as_deref().map(str::trim),
                 patch.working_dir.as_deref().map(str::trim),
+                browser_set,
+                browser_value,
             ],
         )?;
         if n == 0 {

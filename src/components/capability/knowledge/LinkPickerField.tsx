@@ -17,6 +17,7 @@ import {
   workspaceProjectList,
   type KnowledgeLink,
 } from "../../../lib/bridge";
+import { errorMessage } from "../../../lib/errors";
 import type { Translator } from "./shared";
 
 type TargetKind = KnowledgeLink["targetKind"];
@@ -49,7 +50,8 @@ interface LinkPickerFieldProps {
   t: Translator;
   projectId?: string | null;
   disabled?: boolean;
-  onAdd: (kind: TargetKind, targetId: string, label: string) => void;
+  /** 返回 true 表示父组件已完成添加；失败保留用户当前选择。 */
+  onAdd: (kind: TargetKind, targetId: string, label: string) => Promise<boolean>;
 }
 
 export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkPickerFieldProps) {
@@ -58,6 +60,8 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
   const [label, setLabel] = useState("");
   const [options, setOptions] = useState<PickerOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const supported = SUPPORTED_KINDS.includes(kind);
 
@@ -65,10 +69,12 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
     if (disabled) return;
     if (!supported) {
       setOptions([]);
+      setOptionsError(null);
       return;
     }
     let cancelled = false;
     setLoadingOptions(true);
+    setOptionsError(null);
     void (async () => {
       try {
         let next: PickerOption[] = [];
@@ -98,8 +104,11 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
           }));
         }
         if (!cancelled) setOptions(next);
-      } catch {
-        if (!cancelled) setOptions([]);
+      } catch (e) {
+        if (!cancelled) {
+          setOptions([]);
+          setOptionsError(errorMessage(e));
+        }
       } finally {
         if (!cancelled) setLoadingOptions(false);
       }
@@ -110,16 +119,32 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
   }, [kind, projectId, disabled, supported]);
 
   function handleKindChange(next: string) {
+    if (submitting) return;
     setKind(next as TargetKind);
     setTargetId("");
     setLabel("");
+    setOptions([]);
+    setOptionsError(null);
   }
 
-  function submit() {
-    if (!supported || !targetId) return;
-    onAdd(kind, targetId, label.trim());
-    setTargetId("");
-    setLabel("");
+  async function submit() {
+    if (disabled || submitting) return;
+    if (!supported) return;
+    const target = targetId.trim();
+    if (!target) return;
+    setSubmitting(true);
+    try {
+      // 等待父组件真实完成添加：成功才清空，失败（false/抛出）保留选择与 label。
+      const ok = await onAdd(kind, target, label.trim());
+      if (ok) {
+        setTargetId("");
+        setLabel("");
+      }
+    } catch {
+      // 父组件已负责错误 Toast；这里只保证选择不被清空。
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -134,6 +159,7 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
           onChange={handleKindChange}
           ariaLabel={t("cap.doc.linkTarget")}
           size="sm"
+          disabled={disabled || submitting}
         />
         <Combobox
           value={targetId}
@@ -143,7 +169,7 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
           searchPlaceholder={t("cap.kb.link.pickerPlaceholder")}
           ariaLabel={t("cap.kb.link.pickerPlaceholder")}
           size="sm"
-          disabled={disabled || !supported}
+          disabled={disabled || submitting || !supported}
         />
       </div>
       {!supported ? (
@@ -152,6 +178,10 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
         </p>
       ) : loadingOptions ? (
         <p className="cap-muted">{t("cap.kb.link.optionsLoading")}</p>
+      ) : optionsError ? (
+        <p className="cap-warning" role="alert">
+          {t("cap.kb.link.optionsError")}: {optionsError}
+        </p>
       ) : null}
       <label>
         {t("cap.doc.linkLabel")}
@@ -160,15 +190,17 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
           value={label}
           onChange={(event) => setLabel(event.target.value)}
           placeholder={t("cap.doc.linkLabel")}
+          disabled={disabled || submitting}
         />
       </label>
       <button
         type="button"
         className="btn sm"
-        disabled={disabled || !supported || !targetId}
-        onClick={submit}
+        disabled={disabled || submitting || !supported || !targetId.trim()}
+        onClick={() => void submit()}
       >
-        <Link2 size={12} aria-hidden="true" /> {t("cap.doc.addLink")}
+        <Link2 size={12} aria-hidden="true" />
+        {submitting ? t("cap.kb.link.adding") : t("cap.doc.addLink")}
       </button>
     </div>
   );

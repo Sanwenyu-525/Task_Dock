@@ -87,8 +87,14 @@ const PROMPT_DOCS = [
 ];
 
 const DATABASE_DOC = "docs/architecture/DATABASE_ARCHITECTURE.md";
-const DESKTOP_DB_SOURCE = "src-tauri/src/db/mod.rs";
-const BACKUP_SOURCE = "src-tauri/src/commands/backup.rs";
+const DESKTOP_DB_SOURCES = [
+  "src-tauri/src/db/mod.rs",
+  "src-tauri/src/db/migrations.rs",
+];
+const BACKUP_SOURCES = [
+  "src-tauri/src/commands/backup.rs",
+  "src-tauri/src/commands/backup/schema.rs",
+];
 const MOBILE_DB_SOURCE = "apps/mobile/src/db/schema.ts";
 const GOVERNANCE_MARKER = "docs/engineering/DOCUMENTATION_GOVERNANCE.md";
 const GIT_HEAD_SOURCE_LABEL = "git HEAD";
@@ -977,28 +983,53 @@ function extractAdrStatus(source) {
 
 function checkAdrIndex(rootDir, errors) {
   const indexPath = join(rootDir, "docs/adr/README.md");
-  if (!existsSync(indexPath)) return { rows: 0, matched: 0, files: 0 };
+  if (!existsSync(indexPath)) return { rows: 0, matched: 0, files: 0, exceptions: 0 };
   const indexSource = readFileSync(indexPath, "utf8");
   const rows = [];
-  let indexLine = 0;
-  for (const line of indexSource.split("\n")) {
-    indexLine += 1;
+  const splitRow = (line) =>
+    line
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim());
+  const separator = (line) => {
+    const cells = splitRow(line);
+    return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+  };
+  const lines = indexSource.split("\n");
+  let tableHeader = null;
+  let statusColumn = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line.trim().startsWith("|")) {
+      tableHeader = null;
+      statusColumn = -1;
+      continue;
+    }
+    const next = lines[i + 1] ?? "";
+    if (separator(next.trim())) {
+      tableHeader = splitRow(line).map((cell) => cell.replace(/[*_`]/g, "").trim());
+      statusColumn = tableHeader.findIndex((cell) => /^(状态|Status)$/i.test(cell));
+      i += 1; // 跳过分隔行
+      continue;
+    }
+    if (!tableHeader) continue;
     const linkMatch = line.match(/\[(\d{4})[^\]]*\]\(([^)]+)\)/);
     if (!linkMatch) continue;
-    const cells = line
-      .split("|")
-      .map((cell) => cell.trim())
-      .filter((cell, index, array) => index > 0 && index < array.length - 1);
-    const statusCell =
-      cells.find((cell) => /Accepted|Proposed|Rejected|Superseded|Deferred/.test(cell)) ?? "";
+    const cells = splitRow(line);
+    const statusText = statusColumn >= 0 ? (cells[statusColumn] ?? "") : "";
     rows.push({
       number: linkMatch[1],
       link: linkMatch[2],
-      statusText: statusCell,
-      line: indexLine,
+      statusText,
+      statusColumnPresent: statusColumn >= 0,
+      line: i + 1,
+      raw: line,
     });
   }
   let matched = 0;
+  let exceptions = 0;
   const referenced = new Set();
   for (const row of rows) {
     const target = resolve(dirname(indexPath), row.link);
@@ -1009,7 +1040,38 @@ function checkAdrIndex(rootDir, errors) {
       /Accepted|Proposed|Rejected|Superseded|Deferred/,
     );
     const indexStatus = indexStatusMatch ? indexStatusMatch[0] : null;
-    if (!bodyStatus || !indexStatus) continue;
+    if (!bodyStatus || !indexStatus) {
+      const registeredException =
+        row.number === "0001" &&
+        !bodyStatus &&
+        !indexStatus &&
+        /正文未标注决策状态/.test(row.raw);
+      if (registeredException) {
+        exceptions += 1;
+        continue;
+      }
+      if (!bodyStatus) {
+        errors.push({
+          kind: "adr_status_missing",
+          file: target,
+          line: 1,
+          column: 1,
+          adr: row.number,
+          message: "ADR 正文缺少可识别的决策状态",
+        });
+      }
+      if (!indexStatus) {
+        errors.push({
+          kind: "adr_index_status_missing",
+          file: "docs/adr/README.md",
+          line: row.line,
+          column: 1,
+          adr: row.number,
+          message: "ADR 索引行缺少可识别的决策状态",
+        });
+      }
+      continue;
+    }
     if (bodyStatus !== indexStatus) {
       errors.push({
         kind: "adr_status_mismatch",
@@ -1040,7 +1102,7 @@ function checkAdrIndex(rootDir, errors) {
       });
     }
   }
-  return { rows: rows.length, matched, files: files.length };
+  return { rows: rows.length, matched, files: files.length, exceptions };
 }
 
 function readHeadFile(rootDir, relativePath) {
@@ -1062,24 +1124,60 @@ function readHeadFile(rootDir, relativePath) {
   }
 }
 
-function readDesktopMigrationFacts(rootDir, source = "worktree") {
-  const path = join(rootDir, DESKTOP_DB_SOURCE);
-  let text;
+function readSourceForCheck(rootDir, candidates, source, marker) {
   if (source === "head") {
-    const head = readHeadFile(rootDir, DESKTOP_DB_SOURCE);
-    if (head.status !== "ok") return { status: head.status, path: DESKTOP_DB_SOURCE, reason: head.reason };
-    text = head.text;
-  } else {
-    if (!existsSync(path)) return { status: "source_missing", path: DESKTOP_DB_SOURCE };
-    text = readFileSync(path, "utf8");
+    let lastFailure = null;
+    for (const relativePath of candidates) {
+      const head = readHeadFile(rootDir, relativePath);
+      if (head.status === "no_git") return { status: "no_git", path: relativePath, reason: head.reason };
+      if (head.status === "ok" && head.text.includes(marker)) {
+        return { status: "ok", path: relativePath, text: head.text };
+      }
+      lastFailure = {
+        status: "git_unavailable",
+        path: relativePath,
+        reason: head.reason ?? `HEAD:${relativePath} 中未找到 ${marker}`,
+      };
+    }
+    return lastFailure;
   }
+
+  let existingPath = null;
+  for (const relativePath of candidates) {
+    const absolute = join(rootDir, relativePath);
+    if (!existsSync(absolute)) continue;
+    existingPath = relativePath;
+    const text = readFileSync(absolute, "utf8");
+    if (text.includes(marker)) return { status: "ok", path: relativePath, text };
+  }
+  if (existingPath) {
+    return {
+      status: "parse_error",
+      path: existingPath,
+      reason: `${existingPath} 中未找到 ${marker}`,
+    };
+  }
+  return { status: "source_missing", path: candidates[0] };
+}
+
+function readDesktopMigrationFacts(rootDir, source = "worktree") {
+  const sourceResult = readSourceForCheck(
+    rootDir,
+    DESKTOP_DB_SOURCES,
+    source,
+    "pub(crate) const MIGRATIONS",
+  );
+  if (sourceResult.status !== "ok") {
+    return { status: sourceResult.status, path: sourceResult.path, reason: sourceResult.reason };
+  }
+  const text = sourceResult.text;
   const start = text.indexOf("pub(crate) const MIGRATIONS");
   if (start < 0) {
-    return { status: "parse_error", path: DESKTOP_DB_SOURCE, reason: "未找到 MIGRATIONS" };
+    return { status: "parse_error", path: sourceResult.path, reason: "未找到 MIGRATIONS" };
   }
   const endMatch = text.slice(start).match(/\n\];/);
   if (!endMatch) {
-    return { status: "parse_error", path: DESKTOP_DB_SOURCE, reason: "未找到 MIGRATIONS 闭合" };
+    return { status: "parse_error", path: sourceResult.path, reason: "未找到 MIGRATIONS 闭合" };
   }
   const block = text.slice(start, start + endMatch.index);
   const entries = [];
@@ -1088,7 +1186,7 @@ function readDesktopMigrationFacts(rootDir, source = "worktree") {
     entries.push(Number(match[1] ?? match[2]));
   }
   if (entries.length === 0) {
-    return { status: "parse_error", path: DESKTOP_DB_SOURCE, reason: "MIGRATIONS 解析为 0 条" };
+    return { status: "parse_error", path: sourceResult.path, reason: "MIGRATIONS 解析为 0 条" };
   }
   const unique = [...new Set(entries)].sort((a, b) => a - b);
   const latest = unique[unique.length - 1];
@@ -1100,12 +1198,16 @@ function readDesktopMigrationFacts(rootDir, source = "worktree") {
   for (let i = 1; i < entries.length; i += 1) {
     if (entries[i] < entries[i - 1]) orderViolations.push(entries[i]);
   }
+  const duplicateVersions = [
+    ...new Set(entries.filter((version, index) => entries.indexOf(version) !== index)),
+  ].sort((a, b) => a - b);
   return {
     status: "ok",
-    path: DESKTOP_DB_SOURCE,
+    path: sourceResult.path,
     source,
     entries: entries.length,
     unique: unique.length,
+    duplicateVersions,
     latest,
     missing,
     orderViolations,
@@ -1146,29 +1248,30 @@ function readMobileMigrationFacts(rootDir, source = "worktree") {
     path: MOBILE_DB_SOURCE,
     source,
     entries: versions.length,
+    versions,
     latest,
     contiguous,
   };
 }
 
 function readBackupFacts(rootDir, source = "worktree") {
-  const path = join(rootDir, BACKUP_SOURCE);
-  let text;
-  if (source === "head") {
-    const head = readHeadFile(rootDir, BACKUP_SOURCE);
-    if (head.status !== "ok") return { status: head.status, path: BACKUP_SOURCE, reason: head.reason };
-    text = head.text;
-  } else {
-    if (!existsSync(path)) return { status: "source_missing", path: BACKUP_SOURCE };
-    text = readFileSync(path, "utf8");
+  const sourceResult = readSourceForCheck(
+    rootDir,
+    BACKUP_SOURCES,
+    source,
+    "pub const BACKUP_TABLES",
+  );
+  if (sourceResult.status !== "ok") {
+    return { status: sourceResult.status, path: sourceResult.path, reason: sourceResult.reason };
   }
+  const text = sourceResult.text;
   const start = text.indexOf("pub const BACKUP_TABLES");
   if (start < 0) {
-    return { status: "parse_error", path: BACKUP_SOURCE, reason: "未找到 BACKUP_TABLES" };
+    return { status: "parse_error", path: sourceResult.path, reason: "未找到 BACKUP_TABLES" };
   }
   const endMatch = text.slice(start).match(/\n\];/);
   if (!endMatch) {
-    return { status: "parse_error", path: BACKUP_SOURCE, reason: "未找到 BACKUP_TABLES 闭合" };
+    return { status: "parse_error", path: sourceResult.path, reason: "未找到 BACKUP_TABLES 闭合" };
   }
   const block = text.slice(start, start + endMatch.index);
   const names = [...block.matchAll(/^\s{4}rule!\s*\(\s*"([^"]+)"/gm)].map(
@@ -1177,17 +1280,18 @@ function readBackupFacts(rootDir, source = "worktree") {
   if (names.length === 0) {
     return {
       status: "parse_error",
-      path: BACKUP_SOURCE,
+      path: sourceResult.path,
       reason: "BACKUP_TABLES 解析为 0 条",
     };
   }
   const duplicates = names.filter((name, index) => names.indexOf(name) !== index);
   return {
     status: "ok",
-    path: BACKUP_SOURCE,
+    path: sourceResult.path,
     source,
     rules: names.length,
-    duplicates,
+    names: [...names].sort(),
+    duplicates: [...new Set(duplicates)].sort(),
   };
 }
 
@@ -1293,8 +1397,34 @@ function checkDatabaseFacts(rootDir, errors, warnings) {
 
   const effectiveDesktopHead =
     desktopHead.status === "ok" ? desktopHead : desktopWorktree;
-  const effectiveMobileHead = mobileHead.status === "ok" ? mobileHead : mobileWorktree;
-  const effectiveBackupHead = backupHead.status === "ok" ? backupHead : backupWorktree;
+  const degraded =
+    !hasGit ||
+    desktopHead.status !== "ok" ||
+    mobileHead.status !== "ok" ||
+    backupHead.status !== "ok";
+
+  if (desktopHead.status === "ok" && desktopHead.entries !== desktopHead.unique) {
+    errors.push({
+      kind: "database_migration_duplicate",
+      file: desktopHead.path,
+      line: 1,
+      column: 1,
+      source: "HEAD",
+      field: "桌面迁移 HEAD 版本唯一性",
+      message: `HEAD 迁移版本重复: ${desktopHead.duplicateVersions.join(", ")}（entries ${desktopHead.entries}, unique ${desktopHead.unique}）`,
+    });
+  }
+  if (desktopWorktree.status === "ok" && desktopWorktree.entries !== desktopWorktree.unique) {
+    errors.push({
+      kind: "database_migration_duplicate",
+      file: desktopWorktree.path,
+      line: 1,
+      column: 1,
+      source: "worktree",
+      field: "桌面迁移工作区版本唯一性",
+      message: `工作区迁移版本重复: ${desktopWorktree.duplicateVersions.join(", ")}（entries ${desktopWorktree.entries}, unique ${desktopWorktree.unique}）`,
+    });
+  }
 
   if (
     effectiveDesktopHead.status !== "ok" ||
@@ -1310,6 +1440,9 @@ function checkDatabaseFacts(rootDir, errors, warnings) {
       backupHead,
       backupWorktree,
       doc,
+      degraded,
+      mobileConsistent: null,
+      backupConsistent: null,
       ok: false,
     };
   }
@@ -1331,6 +1464,74 @@ function checkDatabaseFacts(rootDir, errors, warnings) {
 
   const listsEqual = (a, b) =>
     a.length === b.length && a.every((value, index) => value === b[index]);
+
+  let mobileConsistent = null;
+  if (mobileHead.status === "ok") {
+    mobileConsistent = [
+      compare(
+        "移动端迁移 HEAD/工作区版本序列",
+        mobileHead.versions,
+        mobileWorktree.versions,
+        listsEqual,
+      ),
+      compare("移动端迁移 HEAD/工作区最新版本", mobileHead.latest, mobileWorktree.latest),
+      compare("移动端迁移 HEAD/工作区登记条目", mobileHead.entries, mobileWorktree.entries),
+      compare(
+        "移动端迁移 HEAD/工作区连续性",
+        mobileHead.contiguous,
+        mobileWorktree.contiguous,
+      ),
+    ].every(Boolean);
+  }
+  if (mobileHead.status === "ok" && !mobileHead.contiguous) {
+    errors.push({
+      kind: "database_fact_mismatch",
+      file: DATABASE_DOC,
+      line: 1,
+      column: 1,
+      field: "移动端迁移 HEAD 编号连续性",
+      message: `HEAD 版本序列不连续: ${JSON.stringify(mobileHead.versions)}`,
+    });
+  }
+  if (!mobileWorktree.contiguous) {
+    errors.push({
+      kind: "database_fact_mismatch",
+      file: DATABASE_DOC,
+      line: 1,
+      column: 1,
+      field: "移动端迁移工作区编号连续性",
+      message: `工作区版本序列不连续: ${JSON.stringify(mobileWorktree.versions)}`,
+    });
+  }
+
+  let backupConsistent = null;
+  if (backupHead.status === "ok") {
+    backupConsistent = [
+      compare("备份规则 HEAD/工作区数量", backupHead.rules, backupWorktree.rules),
+      compare("备份规则 HEAD/工作区名称", backupHead.names, backupWorktree.names, listsEqual),
+    ].every(Boolean);
+  }
+  if (backupHead.status === "ok" && backupHead.duplicates.length > 0) {
+    errors.push({
+      kind: "database_fact_mismatch",
+      file: DATABASE_DOC,
+      line: 1,
+      column: 1,
+      field: "备份规则 HEAD 重复",
+      message: `HEAD 存在重复规则: ${JSON.stringify(backupHead.duplicates)}`,
+    });
+  }
+  if (backupWorktree.duplicates.length > 0) {
+    errors.push({
+      kind: "database_fact_mismatch",
+      file: DATABASE_DOC,
+      line: 1,
+      column: 1,
+      field: "备份规则工作区重复",
+      message: `工作区存在重复规则: ${JSON.stringify(backupWorktree.duplicates)}`,
+    });
+  }
+
   const ok = [
     compare("桌面迁移最新版本", effectiveDesktopHead.latest, doc.desktopLatest),
     compare("桌面迁移注册条目", effectiveDesktopHead.entries, doc.desktopEntries),
@@ -1360,7 +1561,19 @@ function checkDatabaseFacts(rootDir, errors, warnings) {
     backupHead,
     backupWorktree,
     doc,
-    ok,
+    degraded,
+    mobileConsistent,
+    backupConsistent,
+    ok:
+      ok &&
+      (desktopHead.status !== "ok" || desktopHead.entries === desktopHead.unique) &&
+      desktopWorktree.entries === desktopWorktree.unique &&
+      mobileConsistent !== false &&
+      backupConsistent !== false &&
+      (mobileHead.status !== "ok" || mobileHead.contiguous) &&
+      mobileWorktree.contiguous &&
+      (backupHead.status !== "ok" || backupHead.duplicates.length === 0) &&
+      backupWorktree.duplicates.length === 0,
   };
 }
 
@@ -1747,11 +1960,13 @@ function printHuman(result, strict) {
     console.log("  Governance checks: enabled");
     console.log(`    Core entries: ${g.coreEntries.present}/${g.coreEntries.total}`);
     console.log(`    Metadata docs: ${g.metadataDocs.length}/${METADATA_DOCS.length}`);
-    console.log(`    ADR index: ${g.adr.matched}/${g.adr.files} status matched (rows ${g.adr.rows})`);
+    console.log(
+      `    ADR index: ${g.adr.matched}/${g.adr.files} status matched, ${g.adr.exceptions} registered exception(s) (rows ${g.adr.rows})`,
+    );
     const db = g.databaseFacts;
     if (db.doc?.status === "ok") {
       console.log(
-        `    Database facts: HEAD v${db.desktopHead.latest} (${db.desktopHead.entries} entries, missing ${db.desktopHead.missing.join(",") || "none"}), worktree v${db.desktopWorktree.latest} (${db.desktopWorktree.entries} entries), mobile v${db.mobileWorktree.latest}, backup ${db.backupWorktree.rules}`,
+        `    Database facts: HEAD v${db.desktopHead.latest} (${db.desktopHead.entries} entries, missing ${(db.desktopHead.missing || []).join(",") || "none"}), worktree v${db.desktopWorktree.latest} (${db.desktopWorktree.entries} entries), mobile v${db.mobileWorktree.latest}, backup ${db.backupWorktree.rules}`,
       );
     } else {
       console.log(`    Database facts: ${db.doc?.status ?? "unavailable"}`);

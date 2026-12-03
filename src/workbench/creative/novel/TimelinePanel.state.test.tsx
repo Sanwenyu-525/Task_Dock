@@ -176,6 +176,22 @@ describe("TimelinePanel · 加载状态机", () => {
     expect(screen.queryByText("选择一个事件查看详情")).toBeNull();
   });
 
+  it("核心快照返回 null：页面错误与重试，不出现原始 TypeError、不停在加载态", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(null);
+    render(<TimelinePanel {...props()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("时间线读取失败");
+    });
+    expect(screen.getByRole("alert").textContent).toContain("时间线快照返回为空");
+    expect(screen.getByRole("alert").textContent).not.toContain("Cannot read properties");
+    expect(screen.queryByText("还没有时间线事件")).toBeNull();
+
+    api.novelTimelineSnapshot.mockResolvedValue(snapshot([event({ id: "ev-1", title: "入学与相识" })]));
+    fireEvent.click(screen.getByRole("button", { name: "重试加载" }));
+    expect((await screen.findAllByText("入学与相识")).length).toBeGreaterThan(0);
+  });
+
   it("首次加载失败后重试成功进入时间线", async () => {
     api.novelTimelineSnapshot
       .mockRejectedValueOnce(new Error("读取失败"))

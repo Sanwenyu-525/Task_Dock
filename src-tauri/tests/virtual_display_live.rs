@@ -29,7 +29,9 @@ fn test_app() -> tauri::AppHandle {
 
 fn online_device() -> Option<vd::VdDevice> {
     let list = vd::vd_devices().expect("vd_devices");
-    list.devices.into_iter().find(|device| device.state == "device")
+    list.devices
+        .into_iter()
+        .find(|device| device.state == "device")
 }
 
 fn wait_for(id: &str, wanted: &[&str], timeout: Duration) -> vd::VdSession {
@@ -42,7 +44,10 @@ fn wait_for(id: &str, wanted: &[&str], timeout: Duration) -> vd::VdSession {
             if wanted.contains(&session.status.as_str()) {
                 return session.clone();
             }
-            if matches!(session.status.as_str(), "error" | "disconnected" | "stopped") {
+            if matches!(
+                session.status.as_str(),
+                "error" | "disconnected" | "stopped"
+            ) {
                 panic!("会话提前结束: {session:?}");
             }
         }
@@ -140,7 +145,9 @@ fn live_mirror_and_virtual_session_roundtrip() {
     let device = online_device().expect("没有在线的 ADB 设备");
     eprintln!(
         "设备: model={:?} connection={} transports={}",
-        device.model, device.connection, device.transports.len()
+        device.model,
+        device.connection,
+        device.transports.len()
     );
     let app = test_app();
 
@@ -283,7 +290,10 @@ fn live_mirror_and_virtual_session_roundtrip() {
             .find(|session| session.id == second.id)
             .expect("第二个会话不应被连带关闭");
         assert!(
-            matches!(remaining.status.as_str(), "running" | "starting" | "stopping"),
+            matches!(
+                remaining.status.as_str(),
+                "running" | "starting" | "stopping"
+            ),
             "第二个会话状态异常: {remaining:?}"
         );
 

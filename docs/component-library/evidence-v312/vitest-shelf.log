@@ -1,0 +1,53 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/shelf/shelfDeleteFeedback.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/components/shelf/shelfCleanupFeedback.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfImageLightbox.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 676[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfDuplicateDialog.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 601[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfDuplicateDialog[2m > [22m按四类分组展示，并声明不会自动合并/删除 [33m 403[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfTagDialog.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 955[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfTagDialog[2m > [22m展示最近标签并批量添加 [33m 484[2mms[22m[39m
+ [32m✓[39m src/components/shelf/DropTargetManager.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 1074[2mms[22m[39m
+   [33m[2m✓[22m[39m DropTargetManager 编辑已有目标[2m > [22m点击编辑 → 表单带出当前名称与目录，保存只提交表单字段 [33m 704[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfItemCard.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 134[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfFileOpEligibility.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfBatchLinkDialog.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 1050[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfBatchLinkDialog[2m > [22m加载项目并批量关联，成功后关闭并清空多选 [33m 570[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfRulesDialog.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 1193[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfRulesDialog[2m > [22m新建规则默认关闭，启用并保存后写入设置 [33m 648[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfDetail.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 2083[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfDetail 任务关联选择器[2m > [22m加载中显示占位且不可展开 [33m 390[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfDetail 任务关联选择器[2m > [22m选中任务后调用原有 shelfLinkTask IPC，并在成功后清空选择 [33m 312[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfFileOpPanel.test.tsx [2m([22m[2m20 tests[22m[2m)[22m[33m 3420[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfFileOpPanel 入口文案[2m > [22m移动引用文件显示「移动原文件到…」 [33m 420[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfFileOpPanel 执行与结果[2m > [22m执行使用所选目录、同名策略与移除选项 [33m 468[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfWorkspace.interaction.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 4587[2mms[22m[39m
+   [33m[2m✓[22m[39m 缩略图与灯箱[2m > [22m点击图片缩略图直接打开灯箱；点击名称仍打开详情 [33m 1001[2mms[22m[39m
+   [33m[2m✓[22m[39m 缩略图与灯箱[2m > [22m灯箱按当前顺序左右切换，并显示序号 [33m 475[2mms[22m[39m
+   [33m[2m✓[22m[39m 多选语义[2m > [22mCtrl+点击切换单项，Shift+点击从锚点连选 [33m 384[2mms[22m[39m
+   [33m[2m✓[22m[39m 多选语义[2m > [22mDelete 打开确认框，确认后软删除并提供撤销 [33m 456[2mms[22m[39m
+   [33m[2m✓[22m[39m 框选[2m > [22m从空白处拖出矩形，实时选中相交条目并在松手后提交 [33m 314[2mms[22m[39m
+   [33m[2m✓[22m[39m 右键菜单与键盘[2m > [22m已选集合上右键，菜单作用于整个选择集 [33m 315[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfWorkspace.drop.test.tsx [2m([22m[2m48 tests[22m[2m)[22m[33m 9120[2mms[22m[39m
+   [33m[2m✓[22m[39m 完整暂存架拖入 · 真实事件链[2m > [22m'单个 PNG'：enter → over → drop 后真实 store 出现条目 [33m 375[2mms[22m[39m
+   [33m[2m✓[22m[39m 完整暂存架拖入 · 真实事件链[2m > [22m'多文件'：enter → over → drop 后真实 store 出现条目 [33m 301[2mms[22m[39m
+   [33m[2m✓[22m[39m 完整暂存架拖入 · 真实事件链[2m > [22m切到「投递目标管理」后清整页高亮、订阅保留（投递区仍按落点路由） [33m 464[2mms[22m[39m
+   [33m[2m✓[22m[39m 完整暂存架拖入 · 真实事件链[2m > [22m引用/托管模式切换：传给后端正确的 storageMode [33m 345[2mms[22m[39m
+ [32m✓[39m src/components/shelf/ShelfWorkspace.test.tsx [2m([22m[2m44 tests[22m[2m)[22m[33m 9699[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m提供文件暂存架对应的上下文教程入口 [33m 492[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m清空提示按后端报告显示保留内容，并刷新为权威列表 [33m 670[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m详情删除受保护条目前明确说明收藏与置顶会一并删除 [33m 430[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m场景引用的条目删除前明确说明场景会失去文件引用 [33m 310[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m有未保存的目标表单时，返回暂存架必须先确认 [33m 324[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m目标管理视图中定位：自动退出视图并打开详情（条目不在当前页也能读） [33m 339[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m编辑目标时定位：取消保留表单；确认后放弃输入并定位 [33m 395[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 内容视图分离[2m > [22m只打开表单但未修改：外部定位直接切换，不弹放弃确认 [33m 302[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 手动过期清理[2m > [22m清理成功后列表、统计与最近暂存同步，筛选与滚动位置保留 [33m 420[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfWorkspace 工具条与拖出[2m > [22m筛选浮层设置类型/收藏，并可用摘要移除 [33m 364[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m15 passed[39m[22m[90m (15)[39m
+[2m      Tests [22m [1m[32m186 passed[39m[22m[90m (186)[39m
+[2m   Start at [22m 21:23:44
+[2m   Duration [22m 21.27s[2m (transform 7.82s, setup 656ms, collect 57.94s, tests 34.61s, environment 69.66s, prepare 6.15s)[22m
+

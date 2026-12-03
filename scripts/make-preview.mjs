@@ -153,6 +153,16 @@ const shim = `
   // 开发工作空间（D1）视觉走查：?dev=1 打开 wp3，?module=items|git|agents|builds|links|settings 指定页签。
   const DEV = q.get("dev") === "1";
   const DEV_MODULE = q.get("module") || "overview";
+  // 沉浸态导航/滚动走查（2026-11-29）：?immersive=1 生效沉浸态，?novel=1 选中小说项目 wp4，
+  // ?module=<id> 指定初始模块，?rail=1 以折叠（图标轨）状态启动。
+  const IMMERSIVE = q.get("immersive") === "1";
+  const NOVEL = q.get("novel") === "1";
+  // 正文工作台空态走查（2026-11-30）：?novelState=empty|volume|full。
+  // empty：无卷无章；volume：一卷零章；full：三卷十二章（默认）。
+  const NOVEL_STATE = q.get("novelState") || "full";
+  const RAIL = q.get("rail") === "1";
+  // ?project=wp2 等：按 ID 指定走查项目（小说 wp4 也可直接用 ?project=wp4）。
+  const PROJECT_ID = q.get("project") || (NOVEL ? "wp4" : "wp1");
   const now = new Date();
   const iso = (minAgo) => new Date(now.getTime() - minAgo * 60000).toISOString();
 
@@ -167,12 +177,15 @@ const shim = `
     nav_remember_window: true, nav_default_browser: "", nav_workspace_max: 8,
     workbench_current_task: WB_CURRENT ? "t1" : "",
     // workbench-preview 走查：默认预选第一个示例项目；?dev=1 时落到开发项目 wp3。
-    workspace_active_project: PROJECTS_EMPTY ? "" : DEV ? "wp3" : "wp1",
+    workspace_active_project: PROJECTS_EMPTY ? "" : DEV ? "wp3" : PROJECT_ID,
     workbench_layout: {
-      version: 1, route: "workspace", projectId: DEV ? "wp3" : "wp1",
+      version: 2, route: "workspace", projectId: DEV ? "wp3" : PROJECT_ID,
       // 2026-11-15：与 workbenchLayout 的新默认（200 / 304）保持一致，
       // 否则走查图会固化成旧的 224 / 320，掩盖比例改动。
       detailOpen: true, navWidth: 200, detailWidth: 304,
+      // 2026-11-29：沉浸态与导航折叠走查开关（缺省 global/展开，保持旧走查图不变）。
+      workspacePresentation: IMMERSIVE ? "immersive" : "global",
+      workspaceNavCollapsed: RAIL,
     },
     ingest_queue_capacity: 1024, ingest_batch_size: 100, ingest_coalesce_ms: 250,
     agent_event_retention_days: 14, agent_event_max_rows: 20000, agent_event_archive: true,
@@ -1038,6 +1051,53 @@ const shim = `
     { id: "wp1", name: "产品研发工作空间", kind: "general", status: "active", rootPath: "", rootExists: false, devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 12, taskLinkCount: 5, createdAt: iso(600), updatedAt: iso(30) },
     { id: "wp2", name: "星港回响 · AI 漫剧", kind: "ai_comic", status: "active", rootPath: "D:\\\\Projects\\\\starlight", rootExists: true, devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 28, taskLinkCount: 9, createdAt: iso(1200), updatedAt: iso(90) },
   ];
+  // 小说工作空间（2026-11-29 导航/滚动走查）：?novel=1 时选中 wp4。
+  // 只提供布局需要的最小事实（项目 + 事项），模块内容仍由真实组件渲染。
+  const NOVEL_PROJECT = {
+    id: "wp4", name: "群生纪 · 小说", kind: "novel", status: "active",
+    rootPath: "", rootExists: false, devProjectId: null, devProjectExists: false,
+    devProjectName: null, note: "沉浸态导航与滚动走查项目", itemCount: 36, taskLinkCount: 0,
+    createdAt: iso(3000), updatedAt: iso(20),
+  };
+  const NOVEL_CHAPTER_NAMES = ["启程", "旧城的雨", "母亲的来信", "断桥", "夜航", "回声"];
+  const NOVEL_ITEMS = Array.from({ length: 36 }, (_, i) => ({
+    id: "nv-" + (i + 1), projectId: "wp4", parentId: null,
+    title: "第 " + (i + 1) + " 章 · " + NOVEL_CHAPTER_NAMES[i % NOVEL_CHAPTER_NAMES.length],
+    stage: i % 3 === 0 ? "章节" : "卷", status: i % 4 === 0 ? "done" : "doing",
+    sortOrder: i, metadataJson: JSON.stringify({ note: "走查夹具" }),
+    createdAt: iso(600), updatedAt: iso(30),
+  }));
+  // 正文页真实形状夹具（2026-11-30）：IPC 不再返回 null，空态/有卷无章/正常
+  // 三种截图由 ?novelState 控制；内容只用于视觉走查，不代表真实作品。
+  const NOVEL_VOLUMES = [
+    { id: "nvol-1", projectId: "wp4", title: "第一卷 · 出生长夜", sortOrder: 0, createdAt: iso(3200), updatedAt: iso(26) },
+    { id: "nvol-2", projectId: "wp4", title: "第二卷 · 断桥以北", sortOrder: 1, createdAt: iso(2600), updatedAt: iso(18) },
+    { id: "nvol-3", projectId: "wp4", title: "第三卷 · 回声之外", sortOrder: 2, createdAt: iso(1800), updatedAt: iso(9) },
+  ];
+  const NOVEL_CH_TITLES = ["启程", "旧城的雨", "母亲的来信", "断桥", "夜航", "回声", "灯下的名字", "北岸", "无声的渡口", "最后一封信", "雪停之前", "归途"];
+  const NOVEL_CHAPTERS = NOVEL_CH_TITLES.map((title, i) => ({
+    id: "nch-" + (i + 1),
+    projectId: "wp4",
+    volumeId: NOVEL_VOLUMES[Math.floor(i / 4)].id,
+    title,
+    wordCount: 1800 + i * 137,
+    sortOrder: i % 4,
+    createdAt: iso(2800 - i * 60),
+    updatedAt: iso(24 - i),
+  }));
+  const NOVEL_BODY = [
+    "夜色从旧城的屋檐上落下来。",
+    "她站在渡口，听见远处铁桥被风撞出低低的回声。",
+    "母亲的信还在口袋里，纸角已经被摩挲得发软。",
+    "这一刻，她终于明白自己要去的不是北方，而是那封没有寄出的回信。"
+  ].join("\\n\\n");
+  const NOVEL_DELETE_IMPACT = {
+    targetKind: "chapter", chapterCount: 1, wordCount: 0,
+    cascade: { revisions: 0, revisionWordCount: 0, scenes: 0, sceneLinks: 0, presentations: 0, entityRefs: 0, entityRefsCharacter: 0, entityRefsWorldview: 0 },
+    nulled: { reviewIssues: 0, reviewRounds: 0, arcNodes: 0, relationStages: 0, outlineNodes: 0, threadStatusHistory: 0, continuityFindingScopes: 0 },
+    weakInvalid: { storyThreadLinks: 0, storyThreadLinkChapters: 0, storyThreadLinkScenes: 0, continuityFindingTargets: 0, continuityEvidence: 0, continuityRuns: 0 },
+    preserved: { timelineEvents: 0, timelineEventLinks: 0 },
+  };
   // 开发工作空间（D1）走查夹具：?dev=1 时把 wp3 设为当前项目，?module=<tab> 指定初始页签。
   // 只用于视觉走查，数值与记录都是构造出来的，不代表真实项目状态。
   const DEV_PROJECT = {
@@ -1494,7 +1554,81 @@ const shim = `
       case "get_settings": return settings;
       case "update_settings": return { ...settings, ...(args?.patch || {}) };
       // ── 统一工作台外壳（workspace.html）走查：Shell 启动门 + 首页/状态栏最小数据 ──
-      case "workspace_project_list": return { projects: PROJECTS_EMPTY ? [] : DEV ? [...WORKBENCH_PROJECTS, DEV_PROJECT] : WORKBENCH_PROJECTS };
+      case "workspace_project_list": return { projects: PROJECTS_EMPTY ? [] : DEV ? [...WORKBENCH_PROJECTS, NOVEL_PROJECT, DEV_PROJECT] : NOVEL ? [...WORKBENCH_PROJECTS, NOVEL_PROJECT] : WORKBENCH_PROJECTS };
+      // 工作空间上下文（2026-11-29 走查）：实例 + 事项 + 任务关联，缺一个面板就会落错误态。
+      case "workspace_instance_get":
+        // activeModule 的权威来源是 layoutJson（instance.activeModule 只是镜像）：
+        // 只改镜像会被 parseWorkspaceLayout 回退到 profile 默认模块。
+        return { instance: { projectId: args?.projectId ?? "wp1", activeModule: DEV_MODULE, layoutJson: JSON.stringify({ version: 1, moduleOrder: [], hiddenModules: [], activeModule: DEV_MODULE }), lastOpenedAt: iso(3) } };
+      case "workspace_instance_save":
+        return { instance: { projectId: args?.projectId, activeModule: args?.activeModule ?? "overview", layoutJson: args?.layoutJson ?? "{}", lastOpenedAt: iso(0) } };
+      case "workspace_item_list":
+        return { items: args?.projectId === "wp4" ? NOVEL_ITEMS : [] };
+      case "workspace_task_link_list": return { links: [] };
+      case "novel_overview_stats":
+        return { volumes: 3, chapters: 12, words: 128000, characters: 9, locations: 6, worldviews: 4, recentChapters: 3, recentWords: 9800, lastChapter: null, targetWords: 300000, targetUpdatedAt: iso(30) };
+      case "novel_volume_list":
+        return {
+          volumes: NOVEL_STATE === "empty" ? [] : NOVEL_STATE === "volume" ? [NOVEL_VOLUMES[0]] : NOVEL_VOLUMES,
+          truncated: false,
+        };
+      case "novel_chapter_list":
+        return {
+          chapters: NOVEL_STATE === "empty" || NOVEL_STATE === "volume" ? [] : NOVEL_CHAPTERS,
+          truncated: false,
+        };
+      case "novel_chapter_get": {
+        const target = NOVEL_CHAPTERS.find((c) => c.id === args?.id) ?? NOVEL_CHAPTERS[0];
+        return { chapter: { ...target, content: NOVEL_BODY } };
+      }
+      case "novel_chapter_save_content": {
+        const target = NOVEL_CHAPTERS.find((c) => c.id === args?.id) ?? NOVEL_CHAPTERS[0];
+        return { chapter: { ...target, wordCount: (args?.content || "").replace(/\\s/g, "").length } };
+      }
+      case "novel_chapter_save": {
+        const next = {
+          id: "nch-new-" + NOVEL_CHAPTERS.length,
+          projectId: "wp4",
+          volumeId: args?.volumeId ?? null,
+          title: args?.title ?? "新章节",
+          wordCount: 0,
+          sortOrder: NOVEL_CHAPTERS.length,
+          createdAt: iso(0),
+          updatedAt: iso(0),
+        };
+        NOVEL_CHAPTERS.push(next);
+        return { chapter: next };
+      }
+      case "novel_volume_save": {
+        const next = {
+          id: "nvol-new-" + NOVEL_VOLUMES.length,
+          projectId: "wp4",
+          title: args?.title ?? "新卷",
+          sortOrder: NOVEL_VOLUMES.length,
+          createdAt: iso(0),
+          updatedAt: iso(0),
+        };
+        NOVEL_VOLUMES.push(next);
+        return { volume: next };
+      }
+      case "novel_entity_ref_list":
+        return { refs: [] };
+      case "novel_character_list":
+        return { characters: [], total: 0, limit: 20, offset: 0, truncated: false };
+      case "novel_worldview_list":
+        return { entries: [], total: 0, filteredTotal: 0, limit: 20, offset: 0, truncated: false, kindCounts: {} };
+      case "novel_story_planning_snapshot":
+        return { brief: null, nodes: [], plotlines: [], nodePlotlines: [] };
+      case "novel_timeline_snapshot":
+        return { events: [], relations: [], presentations: [], eventLinks: [] };
+      case "novel_scene_planning_snapshot":
+        return { scenes: [], links: [] };
+      case "novel_chapter_delete_impact":
+      case "novel_volume_delete_impact":
+        return NOVEL_DELETE_IMPACT;
+      case "novel_chapter_delete":
+      case "novel_volume_delete":
+        return { ok: true };
       case "dev_project_list":
         if (DEV) return { projects: [{ id: "dv1", name: "task_dock", rootPath: "D:\\\\Develop\\\\task_dock", note: "主仓库", createdAt: iso(4000), updatedAt: iso(18), exists: true }] };
         return { projects: [] };

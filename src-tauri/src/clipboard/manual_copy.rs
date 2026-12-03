@@ -14,7 +14,7 @@ use crate::error::{AppError, AppResult};
 use super::engine;
 use super::platform::{self, ClipboardPayload, WriteOutcome};
 use super::resolve::{
-    self, ResolvedContent, ResolvedGroup, ResolvePolicy, EMBED_MAX_CF_HTML_BYTES,
+    self, ResolvePolicy, ResolvedContent, ResolvedGroup, EMBED_MAX_CF_HTML_BYTES,
 };
 use super::{ClipboardItem, CopyReport, GroupKindCounts, KIND_IMAGE};
 
@@ -134,10 +134,7 @@ fn finish_report(
         }
     };
 
-    let html_written = matches!(
-        &effective,
-        ClipboardPayload::Text { html: Some(_), .. }
-    );
+    let html_written = matches!(&effective, ClipboardPayload::Text { html: Some(_), .. });
     let mut warnings = doc.warnings;
     let mut notices = doc.notices;
     if !html_written {
@@ -163,8 +160,7 @@ fn finish_report(
     }
     if image_copied > 0 {
         notices.push(
-            "已写入富文本；目标应用若不支持 HTML 将退回纯文本，图片是否显示由目标应用决定"
-                .into(),
+            "已写入富文本；目标应用若不支持 HTML 将退回纯文本，图片是否显示由目标应用决定".into(),
         );
     }
     if notices.is_empty() {
@@ -223,14 +219,14 @@ fn build_document(group: &ResolvedGroup, embed_images: bool) -> RichDocument {
                 success_items += 1;
             }
             Some(ResolvedContent::Html {
-                html, text, downgraded, ..
+                html,
+                text,
+                downgraded,
+                ..
             }) => {
                 // 设计 8.1：预算降级必须留痕，不能静默把富文本换成文本。
                 if *downgraded {
-                    warnings.push(format!(
-                        "第 {} 项富文本过大，已降级为文本",
-                        item.index + 1
-                    ));
+                    warnings.push(format!("第 {} 项富文本过大，已降级为文本", item.index + 1));
                     partial = true;
                 }
                 let cleaned = if html.trim().is_empty() {
@@ -416,11 +412,13 @@ mod tests {
     use zeroize::Zeroizing;
 
     use crate::clipboard::image::encode_png;
-    use crate::clipboard::resolve::{self, ResolveIssue, ResolvedContent, ResolvedItem, ResolveStats};
+    use crate::clipboard::resolve::{
+        self, ResolveIssue, ResolveStats, ResolvedContent, ResolvedItem,
+    };
     use crate::clipboard::store;
     use crate::clipboard::{
-        CapturedContent, CapturedImage, ClipboardItem, KIND_FILES, KIND_HTML, KIND_IMAGE, KIND_TEXT,
-        KIND_URL,
+        CapturedContent, CapturedImage, ClipboardItem, KIND_FILES, KIND_HTML, KIND_IMAGE,
+        KIND_TEXT, KIND_URL,
     };
     use crate::db::{Db, Settings};
 
@@ -466,9 +464,7 @@ mod tests {
             item_id: format!("text-{index}"),
             kind: KIND_TEXT.into(),
             preview: text.into(),
-            content: Some(ResolvedContent::Text {
-                text: text.into(),
-            }),
+            content: Some(ResolvedContent::Text { text: text.into() }),
             issue: None,
         }
     }
@@ -531,7 +527,11 @@ mod tests {
         );
         assert!(doc.html.contains("[图片未复制："), "失败项必须有明确占位");
         // warnings 是中文文案（不含错误码/路径）；具体原因必须出现在报告里
-        assert!(doc.warnings.iter().any(|w| w.contains("图片资产不存在")), "{:?}", doc.warnings);
+        assert!(
+            doc.warnings.iter().any(|w| w.contains("图片资产不存在")),
+            "{:?}",
+            doc.warnings
+        );
         assert!(doc.plain.contains("[图片："), "纯文本降级仍是占位符");
     }
 
@@ -733,7 +733,11 @@ mod tests {
         let db = Db::open(&root.0.join("app.db")).unwrap();
         let items = vec![
             e2e_capture(&db, &root, e2e_image(50, 30)),
-            e2e_capture(&db, &root, e2e_text(KIND_URL, "https://example.com/a?b=1", "")),
+            e2e_capture(
+                &db,
+                &root,
+                e2e_text(KIND_URL, "https://example.com/a?b=1", ""),
+            ),
         ];
         let captured = RefCell::new(None);
         let report = copy_rich_with(
@@ -764,7 +768,11 @@ mod tests {
             e2e_capture(
                 &db,
                 &root,
-                e2e_text(KIND_HTML, "富文本文字", "<p>富文本<strong>内容</strong></p>"),
+                e2e_text(
+                    KIND_HTML,
+                    "富文本文字",
+                    "<p>富文本<strong>内容</strong></p>",
+                ),
             ),
             e2e_capture(&db, &root, e2e_image(50, 30)),
         ];
@@ -938,7 +946,9 @@ mod tests {
         let size = if a.byte_size > 0 {
             a.byte_size as usize
         } else {
-            std::fs::metadata(asset_path(&db, &root, &a.id)).unwrap().len() as usize
+            std::fs::metadata(asset_path(&db, &root, &a.id))
+                .unwrap()
+                .len() as usize
         };
         let mut policy = ResolvePolicy::MANUAL_COPY;
         policy.max_total_image_bytes = size + 1;
@@ -1137,13 +1147,8 @@ mod tests {
             e2e_capture(&db, &root, e2e_text(KIND_TEXT, "文字", "")),
             e2e_capture(&db, &root, e2e_image(160, 120)),
         ];
-        let resolved = resolve::resolve_group(
-            &db,
-            &root.0,
-            "g",
-            &items,
-            ResolvePolicy::MANUAL_COPY,
-        );
+        let resolved =
+            resolve::resolve_group(&db, &root.0, "g", &items, ResolvePolicy::MANUAL_COPY);
         let full = build_document(&resolved, true);
         let fallback = build_document(&resolved, false);
         let full_len = engine::cf_html(&full.html).len();
@@ -1189,13 +1194,8 @@ mod tests {
             e2e_capture(&db, &root, e2e_image(160, 120)),
             e2e_capture(&db, &root, e2e_image(160, 120)),
         ];
-        let resolved = resolve::resolve_group(
-            &db,
-            &root.0,
-            "g",
-            &items,
-            ResolvePolicy::MANUAL_COPY,
-        );
+        let resolved =
+            resolve::resolve_group(&db, &root.0, "g", &items, ResolvePolicy::MANUAL_COPY);
         let full_len = engine::cf_html(&build_document(&resolved, true).html).len();
         let fallback_len = engine::cf_html(&build_document(&resolved, false).html).len();
         assert!(fallback_len < full_len, "无图版本必须更小");

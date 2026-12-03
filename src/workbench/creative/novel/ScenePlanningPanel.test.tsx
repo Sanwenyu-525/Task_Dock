@@ -7,13 +7,14 @@
 //!    「effect 写 draft/links → 重新 render → memo 失效」的更新死循环。
 //! 3) 新建场景进入计划字段，归档态写入口禁用。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(),
   novelCharacterList: vi.fn(),
   novelSceneDelete: vi.fn(),
+  novelSceneDeleteImpact: vi.fn(),
   novelSceneLinksSet: vi.fn(),
   novelScenePlanningSnapshot: vi.fn(),
   novelSceneReorder: vi.fn(),
@@ -176,6 +177,177 @@ describe("ScenePlanningPanel", () => {
     expect(screen.getByRole("button", { name: "新建" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: /删除场景 北门夜战/ }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "保存场景" }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("ScenePlanningPanel · 状态矩阵与错误处理", () => {
+  it("首次加载中显示页面级 loading，不渲染空态或新建入口", () => {
+    api.novelScenePlanningSnapshot.mockReturnValue(new Promise(() => {}));
+    render(<ScenePlanningPanel {...props()} />);
+    expect(screen.getByText("正在读取场景规划")).toBeTruthy();
+    expect(screen.queryByText("还没有任何场景")).toBeNull();
+    expect(screen.queryByRole("button", { name: "新建" })).toBeNull();
+  });
+
+  it("首次读取失败显示错误与重试；重试成功后进入场景列表", async () => {
+    api.novelScenePlanningSnapshot.mockRejectedValue(new Error("场景读取失败"));
+    render(<ScenePlanningPanel {...props()} />);
+
+    await screen.findByText("场景规划读取失败");
+    expect(screen.getByText(/场景读取失败/)).toBeTruthy();
+    expect(screen.queryByText("还没有任何场景")).toBeNull();
+
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    fireEvent.click(screen.getByRole("button", { name: "重试加载" }));
+    await screen.findByRole("heading", { name: "北门夜战" });
+  });
+
+  it("核心快照返回 null：页面级错误与重试，不解引用空值、不冒充空场景", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue(null);
+    render(<ScenePlanningPanel {...props()} />);
+
+    await screen.findByText("场景规划读取失败");
+    expect(screen.getByText(/场景规划快照返回为空/)).toBeTruthy();
+    expect(screen.queryByText("还没有任何场景")).toBeNull();
+
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    fireEvent.click(screen.getByRole("button", { name: "重试加载" }));
+    await screen.findByRole("heading", { name: "北门夜战" });
+  });
+
+  it("辅助组兑现 null：只降级对应选择器，记录空载荷原因，不拖垮核心场景", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    api.novelCharacterList.mockResolvedValue(null);
+    render(<ScenePlanningPanel {...props()} />);
+
+    await screen.findByRole("heading", { name: "北门夜战" });
+    expect(screen.getByText(/人物数据返回为空/)).toBeTruthy();
+  });
+
+  it("后台刷新失败保留旧场景，并显示 stale-error 提示", async () => {
+    let snapshotCalls = 0;
+    api.novelScenePlanningSnapshot.mockImplementation(() => {
+      snapshotCalls += 1;
+      if (snapshotCalls === 1) return Promise.resolve({ sceneRevision: 1, scenes: [scene], links: [] });
+      return Promise.reject(new Error("刷新又失败了"));
+    });
+    api.novelSceneSave.mockResolvedValue({ ...scene, title: "北门夜战", revision: 2, links: [] });
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findByRole("heading", { name: "北门夜战" });
+
+    // 保存触发统一刷新；刷新接口失败时旧场景保留并出现 stale-error，不清空列表。
+    fireEvent.click(screen.getByRole("button", { name: "保存场景" }));
+    await screen.findByText("场景数据刷新失败，正在显示上次读取的结果");
+    expect(screen.getByRole("heading", { name: "北门夜战" })).toBeTruthy();
+  });
+
+  it("切换项目时旧场景不闪现，先回到加载态", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    const base = props();
+    const { rerender } = render(<ScenePlanningPanel {...base} />);
+    await screen.findByRole("heading", { name: "北门夜战" });
+
+    api.novelScenePlanningSnapshot.mockReturnValue(new Promise(() => {}));
+    rerender(<ScenePlanningPanel {...base} projectId="p2" />);
+
+    await waitFor(() => expect(screen.queryByText("北门夜战")).toBeNull());
+    expect(screen.getByText("正在读取场景规划")).toBeTruthy();
+  });
+
+  it("保存失败时保留已输入内容，并显示错误提示", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    api.novelSceneSave.mockRejectedValue(new Error("写入失败：磁盘只读"));
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findByRole("heading", { name: "北门夜战" });
+
+    fireEvent.change(screen.getByLabelText("场景标题"), { target: { value: "北门夜战（改）" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存场景" }));
+
+    await screen.findByText("写入失败：磁盘只读");
+    expect((screen.getByLabelText("场景标题") as HTMLInputElement).value).toBe("北门夜战（改）");
+  });
+
+  it("删除场景需二次确认：取消保留场景，确认后调用删除接口", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    api.novelSceneDelete.mockResolvedValue({ ok: true });
+    api.novelSceneDeleteImpact.mockResolvedValue({ projectId: "p1", target: { ...scene, revision: 1, links: [] }, previewHash: "scene-preview", impact: { scenesDeleted: 1, sceneLinksRemoved: 0, chaptersDeleted: 0, presentationsDetached: 0, arcNodesDetached: 0, relationStagesDetached: 0, threadHistoryDetached: 0, reviewIssuesDetached: 0, reviewRoundsTouched: 0, findingsDetached: 0, weakThreadLinksPreserved: 0, weakFindingsPreserved: 0, weakEvidencePreserved: 0, weakRunsPreserved: 0 } });
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findByRole("heading", { name: "北门夜战" });
+
+    fireEvent.click(screen.getByRole("button", { name: /删除场景 北门夜战/ }));
+    const dialog = await screen.findByRole("dialog", { name: "删除场景？" });
+    expect(dialog).toBeTruthy();
+    expect(within(dialog).getByText(/北门夜战/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(api.novelSceneDelete).not.toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: /删除场景 北门夜战/ }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "删除场景？" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "删除场景" }));
+    await waitFor(() => expect(api.novelSceneDelete).toHaveBeenCalledWith("p1", "s1", 1, "scene-preview"));
+  });
+
+  it("页签与面板通过 aria-labelledby 正确关联", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findByRole("heading", { name: "北门夜战" });
+
+    const fieldsPanel = screen.getByRole("tabpanel", { name: "场景信息" });
+    expect(fieldsPanel.id).toBe("scene-panel-fields");
+
+    fireEvent.click(screen.getByRole("tab", { name: "关联" }));
+    const linksPanel = await screen.findByRole("tabpanel", { name: "关联" });
+    expect(linksPanel.id).toBe("scene-panel-links");
+  });
+
+  it("关联为空时右栏按分组显示空态与计数徽标", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findByRole("heading", { name: "北门夜战" });
+
+    expect(screen.getByText("还没有关联人物。")).toBeTruthy();
+    expect(screen.getByText("还没有关联剧情线。")).toBeTruthy();
+    expect(screen.getByText("还没有关联大纲节点。")).toBeTruthy();
+    expect(screen.getByText("还没有关联时间事件。")).toBeTruthy();
+  });
+
+  it("已关联人物按真实名称回显在右栏分组内", async () => {
+    const linkedCharacter: NovelCharacter = {
+      id: "c-linked",
+      projectId: "p1",
+      name: "林夜",
+      aliases: "",
+      intro: "",
+      appearance: "",
+      background: "",
+      motivation: "",
+      faction: "",
+      status: "active",
+      notes: "",
+      tags: [],
+      sortOrder: 0,
+      createdAt: "2026-11-26T09:00:00+00:00",
+      updatedAt: "2026-11-26T09:00:00+00:00",
+    };
+    api.novelScenePlanningSnapshot.mockResolvedValue({
+      sceneRevision: 1, scenes: [scene],
+      links: [
+        {
+          sceneId: "s1",
+          entityType: "character",
+          entityId: "c-linked",
+          role: "",
+          note: "",
+        },
+      ],
+    });
+    api.novelCharacterList.mockResolvedValue({ characters: [linkedCharacter] });
+
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findByRole("heading", { name: "北门夜战" });
+
+    expect(await screen.findByText("林夜")).toBeTruthy();
   });
 });
 

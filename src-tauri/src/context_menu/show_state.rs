@@ -182,7 +182,10 @@ mod tests {
         let moved = ScreenRect { x: 40, ..rect };
         assert!(!same_target(
             Target::Tab { tab: rect, edge: 1 },
-            Target::Tab { tab: moved, edge: 1 }
+            Target::Tab {
+                tab: moved,
+                edge: 1
+            }
         ));
         // 托盘锚点与标签菜单不是同一目标：变体切换必须重定位
         assert!(!same_target(

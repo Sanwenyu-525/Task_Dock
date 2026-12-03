@@ -3,16 +3,20 @@
 //! 只写标签关系，不移动文件、不改分组；超限或重复以计数反馈。
 
 import { useEffect, useState } from "react";
+import type { StoreApi } from "zustand";
+import { useStore } from "zustand";
 import { Loader2, Tag } from "lucide-react";
-import { useShelfStore } from "../../store/useShelfStore";
 import { useUiStore } from "../../store/useUiStore";
 import { errorMessage } from "../../lib/errors";
-import type { ShelfTagChangeReport } from "../../lib/bridge";
+import type { ShelfTagChangeReport } from "../../lib/contracts/models";
+import type { ShelfState } from "../../store/useShelfStore";
 import { Dialog } from "../ui/Dialog";
 
 export interface ShelfTagDialogProps {
   open: boolean;
   ids: string[];
+  /** 注入 Store：生产为全局 useShelfStore，预览为内存 Store。 */
+  store: StoreApi<ShelfState>;
   onClose: () => void;
   onDone?: (report: ShelfTagChangeReport) => void;
 }
@@ -25,10 +29,10 @@ export function splitTagInput(raw: string): string[] {
     .filter(Boolean);
 }
 
-export default function ShelfTagDialog({ open, ids, onClose, onDone }: ShelfTagDialogProps) {
+export default function ShelfTagDialog({ open, ids, store, onClose, onDone }: ShelfTagDialogProps) {
   const showToast = useUiStore((s) => s.showToast);
-  const tagItems = useShelfStore((s) => s.tagItems);
-  const recentTags = useShelfStore((s) => s.recentTags);
+  const tagItems = useStore(store, (s) => s.tagItems);
+  const recentTags = useStore(store, (s) => s.recentTags);
   const [mode, setMode] = useState<"add" | "remove">("add");
   const [input, setInput] = useState("");
   const [recent, setRecent] = useState<string[]>([]);

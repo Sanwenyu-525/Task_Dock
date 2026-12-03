@@ -57,7 +57,13 @@ pub struct WatchStatus {
 pub fn status() -> WatchStatus {
     let (last_tick_at, last_ok_at, last_error) = state()
         .lock()
-        .map(|s| (s.last_tick_at.clone(), s.last_ok_at.clone(), s.last_error.clone()))
+        .map(|s| {
+            (
+                s.last_tick_at.clone(),
+                s.last_ok_at.clone(),
+                s.last_error.clone(),
+            )
+        })
         .unwrap_or((None, None, None));
     WatchStatus {
         running: running(),

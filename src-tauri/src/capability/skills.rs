@@ -90,7 +90,9 @@ pub fn parse_skill_md(raw: &str) -> (String, String, String, String, bool) {
     let mut body = text;
     let mut format_ok = false;
     if let Some(rest) = text.strip_prefix("---") {
-        let rest = rest.strip_prefix('\n').or_else(|| rest.strip_prefix("\r\n"));
+        let rest = rest
+            .strip_prefix('\n')
+            .or_else(|| rest.strip_prefix("\r\n"));
         if let Some(rest) = rest {
             if let Some(end) = rest.find("\n---") {
                 let header = &rest[..end];
@@ -100,7 +102,11 @@ pub fn parse_skill_md(raw: &str) -> (String, String, String, String, bool) {
                         continue;
                     };
                     let key = key.trim().to_ascii_lowercase();
-                    let value = value.trim().trim_matches('"').trim_matches('\'').to_string();
+                    let value = value
+                        .trim()
+                        .trim_matches('"')
+                        .trim_matches('\'')
+                        .to_string();
                     if !key.is_empty() {
                         fields.insert(key, value);
                     }
@@ -116,7 +122,13 @@ pub fn parse_skill_md(raw: &str) -> (String, String, String, String, bool) {
         .cloned()
         .or_else(|| fields.get("metadata.version").cloned())
         .unwrap_or_default();
-    (name, description, version, body.trim_start().to_string(), format_ok)
+    (
+        name,
+        description,
+        version,
+        body.trim_start().to_string(),
+        format_ok,
+    )
 }
 
 fn fallback_name(dir_name: &str, body: &str) -> String {
@@ -175,7 +187,11 @@ pub(crate) fn scan_risk(dir: &Path, skill_md: &str) -> (String, Vec<RiskNote>) {
             ext.as_str(),
             "ps1" | "bat" | "cmd" | "sh" | "py" | "js" | "mjs" | "vbs" | "exe" | "dll" | "com"
         ) {
-            push("script", "Skill 包含可执行脚本或二进制文件，TaskDock 不会自动执行", rel);
+            push(
+                "script",
+                "Skill 包含可执行脚本或二进制文件，TaskDock 不会自动执行",
+                rel,
+            );
         }
     }
 
@@ -183,10 +199,9 @@ pub(crate) fn scan_risk(dir: &Path, skill_md: &str) -> (String, Vec<RiskNote>) {
         r"(?i)https?://|curl\s|wget\s|Invoke-WebRequest|Invoke-RestMethod|fetch\(",
     )
     .unwrap();
-    let credential = regex::Regex::new(
-        r"(?i)(password|passwd|api[_-]?key|secret|credential|access[_-]?token)",
-    )
-    .unwrap();
+    let credential =
+        regex::Regex::new(r"(?i)(password|passwd|api[_-]?key|secret|credential|access[_-]?token)")
+            .unwrap();
     let destructive = regex::Regex::new(
         r"(?i)(rm\s+-rf|Remove-Item|del\s+/[sfq]|format\s+[a-z]:|drop\s+table|shutil\.rmtree)",
     )
@@ -415,7 +430,10 @@ pub fn scan_with_roots(
     }
 
     // 只在本次扫描的根目录范围内标记 missing，避免未扫描的项目 Skill 被误标。
-    let root_strs: Vec<String> = roots.iter().map(|p| p.to_string_lossy().to_string()).collect();
+    let root_strs: Vec<String> = roots
+        .iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
     let mut missing = 0usize;
     let existing: Vec<(String, String)> = db.with_read(|conn| {
         let mut stmt = conn.prepare("SELECT id, source_path FROM capability_skills")?;
@@ -609,7 +627,9 @@ pub fn get_impl(db: &Db, id: &str) -> AppResult<SkillDetail> {
         collect_skill_files(&dir, 0, &mut rels);
         for rel in rels {
             let path = dir.join(&rel);
-            let size = std::fs::metadata(&path).map(|m| m.len() as i64).unwrap_or(0);
+            let size = std::fs::metadata(&path)
+                .map(|m| m.len() as i64)
+                .unwrap_or(0);
             let is_dir = path.is_dir();
             files.push(SkillFile {
                 path: rel,
@@ -678,7 +698,9 @@ pub fn set_scope_impl(
             "agent" => {
                 let agent = agent_id.map(str::trim).filter(|v| !v.is_empty());
                 let Some(agent) = agent else {
-                    return Err(AppError::Validation("Agent 级 Skill 必须选择真实 Agent".into()));
+                    return Err(AppError::Validation(
+                        "Agent 级 Skill 必须选择真实 Agent".into(),
+                    ));
                 };
                 let exists: bool = conn.query_row(
                     "SELECT EXISTS(SELECT 1 FROM mcp_agents WHERE id=?1 AND revoked_at IS NULL)",
@@ -704,7 +726,12 @@ pub fn set_scope_impl(
 }
 
 /// 覆盖 SKILL.md 正文（frontmatter 由用户自行维护）；写入后重新解析与风险扫描。
-pub fn save_content_impl(db: &Db, data_dir: &Path, id: &str, content: &str) -> AppResult<SkillSummary> {
+pub fn save_content_impl(
+    db: &Db,
+    data_dir: &Path,
+    id: &str,
+    content: &str,
+) -> AppResult<SkillSummary> {
     if content.len() > MAX_SKILL_BYTES {
         return Err(AppError::Validation("SKILL.md 超过 512 KiB".into()));
     }
@@ -795,7 +822,8 @@ pub fn import_impl(
     workspace_id: Option<&str>,
     agent_id: Option<&str>,
 ) -> AppResult<SkillDetail> {
-    let src = crate::file_workspace::validate_dir(&crate::file_workspace::validate_abs_path(raw_path)?)?;
+    let src =
+        crate::file_workspace::validate_dir(&crate::file_workspace::validate_abs_path(raw_path)?)?;
     if !src.join("SKILL.md").is_file() {
         return Err(AppError::Validation(
             "所选目录不是 Skill：缺少 SKILL.md".into(),
@@ -829,9 +857,13 @@ pub fn import_impl(
         .optional()
         .map_err(AppError::from)
     })?;
-    let target = existing_path
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join(format!("{}-{}", slugify(&name), &uuid::Uuid::new_v4().to_string()[..8])));
+    let target = existing_path.map(PathBuf::from).unwrap_or_else(|| {
+        root.join(format!(
+            "{}-{}",
+            slugify(&name),
+            &uuid::Uuid::new_v4().to_string()[..8]
+        ))
+    });
     if target.exists() {
         std::fs::remove_dir_all(&target)?;
     }
@@ -901,15 +933,9 @@ pub fn is_applicable(
 ) -> bool {
     match scope {
         "global" => true,
-        "project" => {
-            access.project_id.is_some() && skill_project_id == access.project_id
-        }
-        "workspace" => {
-            access.workspace_id.is_some() && skill_workspace_id == access.workspace_id
-        }
-        "agent" => {
-            access.agent_row_id.is_some() && skill_agent_id == access.agent_row_id
-        }
+        "project" => access.project_id.is_some() && skill_project_id == access.project_id,
+        "workspace" => access.workspace_id.is_some() && skill_workspace_id == access.workspace_id,
+        "agent" => access.agent_row_id.is_some() && skill_agent_id == access.agent_row_id,
         _ => false,
     }
 }
@@ -985,7 +1011,8 @@ mod tests {
         let root = temp_dir("root");
         let skill = write_skill(&root, "risky", "风险技能", "运行脚本");
         std::fs::write(skill.join("run.ps1"), "Remove-Item C:\\tmp\\x").unwrap();
-        let report = scan_with_roots(&db, &data, &[root.to_string_lossy().to_string()], false).unwrap();
+        let report =
+            scan_with_roots(&db, &data, &[root.to_string_lossy().to_string()], false).unwrap();
         assert_eq!(report.discovered, 1);
         let skills = list_impl(&db, None, None, None, None).unwrap();
         assert_eq!(skills.len(), 1);
@@ -1005,7 +1032,8 @@ mod tests {
         write_skill(&root, "a", "A", "内容");
         scan_with_roots(&db, &data, &[root.to_string_lossy().to_string()], false).unwrap();
         std::fs::remove_dir_all(root.join("a")).unwrap();
-        let report = scan_with_roots(&db, &data, &[root.to_string_lossy().to_string()], false).unwrap();
+        let report =
+            scan_with_roots(&db, &data, &[root.to_string_lossy().to_string()], false).unwrap();
         assert_eq!(report.missing, 1);
         let skills = list_impl(&db, None, None, None, None).unwrap();
         assert!(skills[0].missing);
@@ -1020,17 +1048,38 @@ mod tests {
         let root = temp_dir("root3");
         let src = write_skill(&root, "b", "B 技能", "正文");
         std::fs::write(src.join("extra.md"), "资源").unwrap();
-        let detail = import_impl(&db, &data, src.to_str().unwrap(), Some("global"), None, None, None).unwrap();
+        let detail = import_impl(
+            &db,
+            &data,
+            src.to_str().unwrap(),
+            Some("global"),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(detail.summary.name, "B 技能");
         assert_eq!(detail.summary.source_kind, "imported");
         assert!(detail.files.iter().any(|f| f.path == "SKILL.md"));
         assert!(detail.files.iter().any(|f| f.path == "extra.md"));
         // 再次导入不产生重复记录
-        import_impl(&db, &data, src.to_str().unwrap(), Some("global"), None, None, None).unwrap();
+        import_impl(
+            &db,
+            &data,
+            src.to_str().unwrap(),
+            Some("global"),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(list_impl(&db, None, None, None, None).unwrap().len(), 1);
         delete_impl(&db, &data, &detail.summary.id).unwrap();
         assert!(list_impl(&db, None, None, None, None).unwrap().is_empty());
-        assert!(src.join("SKILL.md").exists(), "删除受管副本不得删除来源目录");
+        assert!(
+            src.join("SKILL.md").exists(),
+            "删除受管副本不得删除来源目录"
+        );
         std::fs::remove_dir_all(root).ok();
         std::fs::remove_dir_all(data).ok();
     }
@@ -1055,7 +1104,9 @@ mod tests {
         let root = temp_dir("root5");
         write_skill(&root, "d", "D", "正文");
         scan_with_roots(&db, &data, &[root.to_string_lossy().to_string()], false).unwrap();
-        let id = list_impl(&db, None, None, None, None).unwrap()[0].id.clone();
+        let id = list_impl(&db, None, None, None, None).unwrap()[0]
+            .id
+            .clone();
         assert!(set_scope_impl(&db, &id, "project", None, None, None).is_err());
         assert!(set_scope_impl(&db, &id, "project", Some("missing"), None, None).is_err());
         assert!(set_scope_impl(&db, &id, "workspace", None, None, None).is_err());
@@ -1106,9 +1157,22 @@ mod tests {
         ("p-a".into(), "p-b".into(), "row-a".into())
     }
 
-    fn seed_skill(db: &Db, root: &Path, dir: &str, name: &str, scope: &str, target: Option<&str>) -> String {
+    fn seed_skill(
+        db: &Db,
+        root: &Path,
+        dir: &str,
+        name: &str,
+        scope: &str,
+        target: Option<&str>,
+    ) -> String {
         let path = write_skill(root, dir, name, "正文");
-        scan_with_roots(db, &temp_dir("data-scope"), &[root.to_string_lossy().to_string()], false).unwrap();
+        scan_with_roots(
+            db,
+            &temp_dir("data-scope"),
+            &[root.to_string_lossy().to_string()],
+            false,
+        )
+        .unwrap();
         let id: String = db
             .with_read(|conn| {
                 Ok(conn.query_row(
@@ -1156,9 +1220,18 @@ mod tests {
             .map(|s| s.id)
             .collect();
         assert!(ids.contains(&global), "global_skill_visible");
-        assert!(ids.contains(&project_skill), "project_skill_visible_in_own_project");
-        assert!(ids.contains(&agent_skill), "agent_skill_visible_to_own_agent");
-        assert!(!ids.contains(&project_b_skill), "project_skill_only_visible_in_project");
+        assert!(
+            ids.contains(&project_skill),
+            "project_skill_visible_in_own_project"
+        );
+        assert!(
+            ids.contains(&agent_skill),
+            "agent_skill_visible_to_own_agent"
+        );
+        assert!(
+            !ids.contains(&project_b_skill),
+            "project_skill_only_visible_in_project"
+        );
         assert!(!ids.contains(&disabled), "disabled_skill_not_loaded");
         assert!(!ids.contains(&missing), "missing_skill_not_loaded");
 

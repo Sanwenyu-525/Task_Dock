@@ -292,10 +292,9 @@ pub fn run(
     });
 
     let transport = transport_path(app_data);
-    let parsed: Result<McpTransport, _> =
-        std::fs::read_to_string(&transport)
-            .map_err(|e| e.to_string())
-            .and_then(|body| serde_json::from_str(&body).map_err(|e| e.to_string()));
+    let parsed: Result<McpTransport, _> = std::fs::read_to_string(&transport)
+        .map_err(|e| e.to_string())
+        .and_then(|body| serde_json::from_str(&body).map_err(|e| e.to_string()));
     match &parsed {
         Ok(cfg) => {
             if !cfg.enabled {
@@ -346,7 +345,11 @@ pub fn run(
                             "ok",
                             format!(
                                 "HTTP 200 + JSON-RPC 响应（未携带 Agent token，鉴权层{}）",
-                                if unauthorized { "按预期拒绝" } else { "已进入协议处理" }
+                                if unauthorized {
+                                    "按预期拒绝"
+                                } else {
+                                    "已进入协议处理"
+                                }
                             ),
                             None,
                         ));

@@ -108,7 +108,10 @@ fn link_resource_is_idempotent_and_keeps_resource_body() {
         "不得产生重复链接"
     );
     assert_eq!(
-        count(&db, "SELECT COUNT(*) FROM knowledge_bases WHERE id = 'kb-1'"),
+        count(
+            &db,
+            "SELECT COUNT(*) FROM knowledge_bases WHERE id = 'kb-1'"
+        ),
         1,
         "资源本体不得被复制或删除"
     );
@@ -184,9 +187,15 @@ fn unlink_only_removes_association() {
     .unwrap();
     resources::unlink(&db, &project_id, &link.id).unwrap();
 
-    assert_eq!(count(&db, "SELECT COUNT(*) FROM capability_resource_links"), 0);
     assert_eq!(
-        count(&db, "SELECT COUNT(*) FROM knowledge_bases WHERE id = 'kb-1'"),
+        count(&db, "SELECT COUNT(*) FROM capability_resource_links"),
+        0
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT COUNT(*) FROM knowledge_bases WHERE id = 'kb-1'"
+        ),
         1,
         "解除关联不得删除资源本体"
     );
@@ -325,9 +334,15 @@ fn same_capability_across_projects_keeps_private_resources_isolated() {
 
     // B 不能解除、也不能校验 A 的私有绑定。
     let unlink_err = resources::unlink(&db, &b_id, &link_a.id).unwrap_err();
-    assert!(matches!(unlink_err, AppError::Forbidden(_)), "{unlink_err:?}");
+    assert!(
+        matches!(unlink_err, AppError::Forbidden(_)),
+        "{unlink_err:?}"
+    );
     let validate_err = resources::validate(&db, &b_id, &link_a.id).unwrap_err();
-    assert!(matches!(validate_err, AppError::Forbidden(_)), "{validate_err:?}");
+    assert!(
+        matches!(validate_err, AppError::Forbidden(_)),
+        "{validate_err:?}"
+    );
 
     // A 仍可正常查询、校验、解除。
     let a_links = resources::links(&db, &a_id).unwrap();

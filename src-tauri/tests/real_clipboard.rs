@@ -620,7 +620,10 @@ fn real_clipboard_roundtrip_keeps_order_alpha_and_user_content() {
         return;
     };
     let original = snapshot.payload.clone();
-    let original_desc = original.as_ref().map(describe).unwrap_or_else(|| "空".into());
+    let original_desc = original
+        .as_ref()
+        .map(describe)
+        .unwrap_or_else(|| "空".into());
     println!("开始真机验收；用户原剪贴板={original_desc}");
 
     let tmp = TempRoot::new("roundtrip");
@@ -670,8 +673,12 @@ fn real_clipboard_roundtrip_keeps_order_alpha_and_user_content() {
     // ── 2. 逐条写入真实剪贴板并回读校验像素/文本 ───────────────────
     let watermark = AtomicU32::new(0);
     // 快照已确认可恢复；守卫从这里接管生命周期，panic 时由 Drop 尽力恢复。
-    let mut restore_guard =
-        ClipboardRestoreGuard::new(snapshot, Box::new(PlatformRestorer { self_write: &watermark }));
+    let mut restore_guard = ClipboardRestoreGuard::new(
+        snapshot,
+        Box::new(PlatformRestorer {
+            self_write: &watermark,
+        }),
+    );
     for (idx, item) in group.items.iter().enumerate() {
         let label = format!("第 {} 项({})", idx + 1, item.kind);
         let payload = payload_for_item(&db, &root, item)
@@ -947,8 +954,12 @@ fn real_failed_write_restores_previous_content() {
     println!("开始写入失败恢复验证；用户剪贴板={}", describe(&previous));
     // 快照可恢复；若「无效文件载荷」意外写入成功并触发断言 panic，由守卫恢复用户内容。
     let watermark = AtomicU32::new(0);
-    let mut restore_guard =
-        ClipboardRestoreGuard::new(snapshot, Box::new(PlatformRestorer { self_write: &watermark }));
+    let mut restore_guard = ClipboardRestoreGuard::new(
+        snapshot,
+        Box::new(PlatformRestorer {
+            self_write: &watermark,
+        }),
+    );
 
     // 全部路径都无效的文件载荷：守卫放行后 EmptyClipboard 已执行，
     // write_formats 必然失败——这正是「清空成功、写入失败」的真实窗口。
@@ -1039,7 +1050,9 @@ impl RestoreBackend for FakeRestorer {
         snapshot: &Snapshot,
         last_written: &ClipboardPayload,
     ) -> AppResult<RestoreOutcome> {
-        self.clip.restore_calls.set(self.clip.restore_calls.get() + 1);
+        self.clip
+            .restore_calls
+            .set(self.clip.restore_calls.get() + 1);
         if self.clip.panic_on_restore.get() {
             panic!("模拟恢复过程 panic（必须由 Drop 吞掉）");
         }
@@ -1541,7 +1554,9 @@ fn snapshot_probe_refuses_whitelisted_but_unreconstructible_clipboard() {
             state: SnapshotState::Captured,
         }),
         unsupported_formats: vec![],
-        reconstruction: Err("剪贴板同时含文本与图片：单一载荷只能保留图片，文本会在恢复时丢失".into()),
+        reconstruction: Err(
+            "剪贴板同时含文本与图片：单一载荷只能保留图片，文本会在恢复时丢失".into(),
+        ),
     };
     let reason = probe_refusal(&probe).expect("载荷无法重建整份内容时必须拒绝");
     assert!(

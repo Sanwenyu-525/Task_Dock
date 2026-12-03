@@ -35,6 +35,30 @@ export function sourceLabel(t: Translator, kind: KnowledgeSourceKind): string {
   return t(SOURCE_LABEL_KEY[kind]);
 }
 
+/**
+ * 检索 rank → 匹配类别文案。
+ *
+ * 后端 rank 是匹配类别（0 标题完全 / 1 标题前缀 / 2 标题包含 / 3 正文命中），
+ * 不是名次、相似度或向量分数；UI 只按此映射展示。
+ */
+const MATCH_LABEL_KEY: Record<
+  0 | 1 | 2 | 3,
+  | "cap.kb.match.titleExact"
+  | "cap.kb.match.titlePrefix"
+  | "cap.kb.match.titleContains"
+  | "cap.kb.match.body"
+> = {
+  0: "cap.kb.match.titleExact",
+  1: "cap.kb.match.titlePrefix",
+  2: "cap.kb.match.titleContains",
+  3: "cap.kb.match.body",
+};
+
+export function searchMatchLabel(t: Translator, rank: number): string {
+  const normalized = Math.min(Math.max(Math.trunc(rank) || 0, 0), 3) as 0 | 1 | 2 | 3;
+  return t(MATCH_LABEL_KEY[normalized]);
+}
+
 const MODE_LABEL_KEY: Record<KnowledgeSourceMode, MessageKey> = {
   reference: "cap.doc.mode.reference",
   imported: "cap.doc.mode.imported",

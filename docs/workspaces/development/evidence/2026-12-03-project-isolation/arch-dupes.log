@@ -1,0 +1,12 @@
+
+> task-dock@0.5.0 arch:dupes
+> node scripts/architecture/duplicate-source-check.mjs
+
+
+重复源码检测
+   src-tauri/components vs src/components: A=204 B=542 同名=undefined 仅A=undefined git跟踪(A)=204
+      已跟踪，需人工比对
+   src-tauri/boot vs src/boot: A=1 B=3 同名=undefined 仅A=undefined git跟踪(A)=1
+      已跟踪，需人工比对
+只读报告：不删除任何文件。
+EXITCODE=0

@@ -1,34 +1,34 @@
 //! 显式指定当前构建的 CLI 后，验证独立进程及持久数据库链路。
 use super::*;
 use std::process::Command;
-#[path="cli_novel_projection_process.rs"]
-mod projection_process;
-#[path="cli_novel_chapter_placement_process.rs"]
+#[path = "cli_novel_arc_process.rs"]
+mod arc_process;
+#[path = "cli_novel_brief_process.rs"]
+mod brief_process;
+#[path = "cli_novel_chapter_placement_process.rs"]
 mod chapter_placement_process;
-#[path="cli_novel_entity_process.rs"]
+#[path = "cli_novel_continuity_process.rs"]
+mod continuity_process;
+#[path = "cli_novel_entity_process.rs"]
 mod entity_process;
-#[path = "cli_novel_scene_process.rs"]
-mod scene_process;
-#[path = "cli_novel_timeline_process.rs"]
-mod timeline_process;
+#[path = "cli_novel_manuscript_process.rs"]
+mod manuscript_process;
 #[path = "cli_novel_outline_process.rs"]
 mod outline_process;
 #[path = "cli_novel_plotline_process.rs"]
 mod plotline_process;
-#[path = "cli_novel_brief_process.rs"]
-mod brief_process;
+#[path = "cli_novel_projection_process.rs"]
+mod projection_process;
 #[path = "cli_novel_relation_process.rs"]
 mod relation_process;
-#[path = "cli_novel_arc_process.rs"]
-mod arc_process;
-#[path = "cli_novel_thread_process.rs"]
-mod thread_process;
-#[path = "cli_novel_manuscript_process.rs"]
-mod manuscript_process;
 #[path = "cli_novel_review_process.rs"]
 mod review_process;
-#[path = "cli_novel_continuity_process.rs"]
-mod continuity_process;
+#[path = "cli_novel_scene_process.rs"]
+mod scene_process;
+#[path = "cli_novel_thread_process.rs"]
+mod thread_process;
+#[path = "cli_novel_timeline_process.rs"]
+mod timeline_process;
 
 #[test]
 #[ignore = "需要 TASKDOCK_TEST_CLI_BIN 指向本轮构建的 taskdock 可执行文件"]
@@ -196,27 +196,70 @@ fn registered_objects_through_real_cli_processes() {
             }
         }
     }
-    let overview_args = |project: &str| vec!["novel".into(), "overview".into(), "stats".into(),
-        "--project-id".into(), project.into()];
-    let goal_args = |words: i64, revision: i64, request: &str| vec![
-        "novel".into(), "goal".into(), "save".into(), "--project-id".into(), "cli-novel".into(),
-        "--payload".into(), json!({"targetWords":words,"expectedRevision":revision}).to_string(),
-        "--request-id".into(), request.into()];
-    assert_eq!(invoke(overview_args("cli-novel"), 0)["data"]["goalRevision"], 0);
+    let overview_args = |project: &str| {
+        vec![
+            "novel".into(),
+            "overview".into(),
+            "stats".into(),
+            "--project-id".into(),
+            project.into(),
+        ]
+    };
+    let goal_args = |words: i64, revision: i64, request: &str| {
+        vec![
+            "novel".into(),
+            "goal".into(),
+            "save".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--payload".into(),
+            json!({"targetWords":words,"expectedRevision":revision}).to_string(),
+            "--request-id".into(),
+            request.into(),
+        ]
+    };
+    assert_eq!(
+        invoke(overview_args("cli-novel"), 0)["data"]["goalRevision"],
+        0
+    );
     invoke(overview_args("other-novel"), 6);
     let target = invoke(goal_args(100000, 0, "goal-create"), 0);
     assert_eq!(target["data"]["targetWords"], 100000);
-    assert_eq!(invoke(goal_args(100000, 0, "goal-create"), 0)["data"], target["data"]);
+    assert_eq!(
+        invoke(goal_args(100000, 0, "goal-create"), 0)["data"],
+        target["data"]
+    );
     invoke(goal_args(200000, 0, "goal-stale"), 5);
     let clear = invoke(goal_args(0, 1, "goal-clear"), 0);
     assert!(clear["data"]["targetWords"].is_null());
     assert_eq!(clear["data"]["goalRevision"], 2);
     invoke(goal_args(300000, 2, "goal-recreate"), 0);
-    assert_eq!(invoke(goal_args(0, 1, "goal-clear"), 0)["data"], clear["data"]);
-    assert_eq!(invoke(overview_args("cli-novel"), 0)["data"]["targetWords"], 300000);
-    for sub in ["planning", "arc", "thread", "timeline", "scene", "continuity", "review"] {
-        let args = |project: &str| vec!["novel".into(), sub.into(), "snapshot".into(),
-            "--project-id".into(), project.into()];
+    assert_eq!(
+        invoke(goal_args(0, 1, "goal-clear"), 0)["data"],
+        clear["data"]
+    );
+    assert_eq!(
+        invoke(overview_args("cli-novel"), 0)["data"]["targetWords"],
+        300000
+    );
+    for sub in [
+        "planning",
+        "arc",
+        "thread",
+        "timeline",
+        "scene",
+        "continuity",
+        "review",
+    ] {
+        let args = |project: &str| {
+            vec![
+                "novel".into(),
+                sub.into(),
+                "snapshot".into(),
+                "--project-id".into(),
+                project.into(),
+            ]
+        };
         assert!(invoke(args("cli-novel"), 0)["data"].is_object(), "{sub}");
         invoke(args("other-novel"), 6);
     }
@@ -225,7 +268,7 @@ fn registered_objects_through_real_cli_processes() {
     outline_process::verify_outline(&db, &invoke, &dir);
     timeline_process::verify_timeline(&db, &invoke, &dir);
     scene_process::verify_scenes(&db, &invoke, &dir);
-    entity_process::verify_entities(&db,&invoke);
+    entity_process::verify_entities(&db, &invoke);
     relation_process::verify_relations(&db, &invoke);
     arc_process::verify_arcs(&db, &invoke);
     thread_process::verify_threads(&db, &invoke, &dir);
@@ -233,20 +276,91 @@ fn registered_objects_through_real_cli_processes() {
     review_process::verify_reviews(&db, &invoke);
     let continuity_finding = continuity_process::verify_continuity(&db, &invoke, &dir);
     chapter_placement_process::verify_chapter_placement(&invoke);
-    projection_process::verify_projections(&db,&invoke);
+    projection_process::verify_projections(&db, &invoke);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
     projection_process::verify_revoked(&invoke);
-    invoke(vec!["novel".into(),"continuity-finding".into(),"get".into(),"--project-id".into(),"cli-novel".into(),"--finding-id".into(),continuity_finding],6);
-    invoke(vec!["novel".into(),"continuity".into(),"ai-import".into(),"--project-id".into(),"cli-novel".into(),"--payload-file".into(),dir.join("continuity-ai.json").to_str().unwrap().into(),"--request-id".into(),"continuity-process-import".into()],6);
-    invoke(vec!["novel".into(), "brief".into(), "save".into(), "--project-id".into(), "cli-novel".into(), "--payload-file".into(), dir.join("brief-large.json").to_str().unwrap().into(), "--request-id".into(), "brief-process-create".into()], 6);
-    invoke(vec!["novel".into(),"plotline".into(),"save".into(),"--project-id".into(),"cli-novel".into(),"--payload-file".into(),dir.join("plotline-large.json").to_str().unwrap().into(),"--request-id".into(),"plotline-process-create".into()],6);
+    invoke(
+        vec![
+            "novel".into(),
+            "continuity-finding".into(),
+            "get".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--finding-id".into(),
+            continuity_finding,
+        ],
+        6,
+    );
+    invoke(
+        vec![
+            "novel".into(),
+            "continuity".into(),
+            "ai-import".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--payload-file".into(),
+            dir.join("continuity-ai.json").to_str().unwrap().into(),
+            "--request-id".into(),
+            "continuity-process-import".into(),
+        ],
+        6,
+    );
+    invoke(
+        vec![
+            "novel".into(),
+            "brief".into(),
+            "save".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--payload-file".into(),
+            dir.join("brief-large.json").to_str().unwrap().into(),
+            "--request-id".into(),
+            "brief-process-create".into(),
+        ],
+        6,
+    );
+    invoke(
+        vec![
+            "novel".into(),
+            "plotline".into(),
+            "save".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--payload-file".into(),
+            dir.join("plotline-large.json").to_str().unwrap().into(),
+            "--request-id".into(),
+            "plotline-process-create".into(),
+        ],
+        6,
+    );
     invoke(overview_args("cli-novel"), 6);
     invoke(goal_args(400000, 3, "goal-denied"), 6);
-    invoke(vec!["novel".into(),"revision".into(),"list".into(),"--project-id".into(),"cli-novel".into(),
-        "--chapter-id".into(),manuscript_chapter],6);
-    invoke(vec!["novel".into(),"thread".into(),"save".into(),"--project-id".into(),"cli-novel".into(),
-        "--payload".into(),json!({"draft":{"threadKind":"clue","title":"撤权后不能创建"}}).to_string(),
-        "--request-id".into(),"thread-revoked".into()],6);
+    invoke(
+        vec![
+            "novel".into(),
+            "revision".into(),
+            "list".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--chapter-id".into(),
+            manuscript_chapter,
+        ],
+        6,
+    );
+    invoke(
+        vec![
+            "novel".into(),
+            "thread".into(),
+            "save".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--payload".into(),
+            json!({"draft":{"threadKind":"clue","title":"撤权后不能创建"}}).to_string(),
+            "--request-id".into(),
+            "thread-revoked".into(),
+        ],
+        6,
+    );
     invoke(
         vec![
             "novel".into(),

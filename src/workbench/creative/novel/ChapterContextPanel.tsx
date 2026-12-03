@@ -8,8 +8,23 @@
 //!
 //! 引用快照、备注版本和跨卸载写锁见 useChapterRefEditor；候选搜索仍按页面作用域隔离。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  Bookmark,
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Flag,
+  Loader2,
+  MapPin,
+  Package,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 
 import { LoadError, errorText } from "./shared";
 import { useChapterRefEditor, type ChapterRefAddInput } from "./useChapterRefEditor";
@@ -94,6 +109,9 @@ function emptySearch<T>(key = "", items: T[] = []): CandidateSearch<T> {
 
 /** 服务端搜索防抖：连续输入只发最后一次，避免每个按键都打一次 IPC。 */
 const SEARCH_DEBOUNCE_MS = 300;
+
+/** 资料分类页签：全部 / 人物 / 地点 / 其他设定；只影响可见分组，不重建数据。 */
+type ContextCategory = "all" | "characters" | "locations" | "other";
 
 /** 添加表单与展开状态：按作用域存放，切章节后自然回到默认空表单。 */
 interface ScopedForm {
@@ -187,6 +205,7 @@ export function ChapterContextPanel({
     emptySearch("", EMPTY_WORLDVIEW),
   );
   const [formState, setFormState] = useState<ScopedForm>(() => defaultForm(scope.key));
+  const [category, setCategory] = useState<ContextCategory>("all");
 
   const mountedRef = useRef(true);
   const charSeqRef = useRef(0);
@@ -479,10 +498,28 @@ export function ChapterContextPanel({
       isCharacter && ref.appearanceType
         ? APPEARANCE_TYPE_LABELS[ref.appearanceType as AppearanceType]
         : null;
+    const kindIcon = isCharacter ? (
+      <UserRound size={12} aria-hidden="true" />
+    ) : ref.entityKind === "location" ? (
+      <MapPin size={12} aria-hidden="true" />
+    ) : ref.entityKind === "faction" ? (
+      <Flag size={12} aria-hidden="true" />
+    ) : ref.entityKind === "event" ? (
+      <CalendarClock size={12} aria-hidden="true" />
+    ) : ref.entityKind === "item" ? (
+      <Package size={12} aria-hidden="true" />
+    ) : ref.entityKind === "ability" ? (
+      <Sparkles size={12} aria-hidden="true" />
+    ) : (
+      <Bookmark size={12} aria-hidden="true" />
+    );
     const notePreview = noteValue(ref);
     return (
       <li key={ref.id} className="chapter-context-row">
+        {/* 第一行只放类型图标、名称与语义标签；排序/删除等操作下沉到备注行，
+            名称不再被操作按钮挤占。 */}
         <div className="chapter-context-row-head">
+          <span className="chapter-context-kind-icon">{kindIcon}</span>
           <span className="chapter-context-name" data-tip={ref.entityName}>
             {ref.entityName || "（已删除）"}
           </span>
@@ -496,6 +533,29 @@ export function ChapterContextPanel({
               {appearanceLabel}
             </span>
           )}
+        </div>
+        <div className="chapter-context-row-sub">
+          {/* 备注默认折叠：30 人以上的章节里，常驻输入框会把检查器撑成几百行。 */}
+          <button
+            type="button"
+            className="chapter-context-note-toggle"
+            aria-expanded={expanded}
+            aria-label={
+              expanded
+                ? `收起「${ref.entityName}」的${isCharacter ? "出现类型与本章备注" : "本章备注"}`
+                : `展开「${ref.entityName}」的${isCharacter ? "出现类型与本章备注" : "本章备注"}`
+            }
+            onClick={() => toggleNote(ref)}
+          >
+            {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            <span className={notePreview ? "is-filled" : ""} data-tip={notePreview || undefined}>
+              {notePreview
+                ? truncate(notePreview)
+                : isCharacter
+                  ? "记录本章表现"
+                  : "记录本章用途"}
+            </span>
+          </button>
           <span className="chapter-context-order">
             <button
               type="button"
@@ -526,27 +586,6 @@ export function ChapterContextPanel({
             </button>
           </span>
         </div>
-        {/* 备注默认折叠：30 人以上的章节里，常驻输入框会把检查器撑成几百行。 */}
-        <button
-          type="button"
-          className="chapter-context-note-toggle"
-          aria-expanded={expanded}
-          aria-label={
-            expanded
-              ? `收起「${ref.entityName}」的${isCharacter ? "出现类型与本章备注" : "本章备注"}`
-              : `展开「${ref.entityName}」的${isCharacter ? "出现类型与本章备注" : "本章备注"}`
-          }
-          onClick={() => toggleNote(ref)}
-        >
-          {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-          <span className={notePreview ? "is-filled" : ""} data-tip={notePreview || undefined}>
-            {notePreview
-              ? truncate(notePreview)
-              : isCharacter
-                ? "记录本章表现"
-                : "记录本章用途"}
-          </span>
-        </button>
         {expanded && (
           <div className="chapter-context-note-body">
             {refEditor.noteConflict(ref) && <p className="novel-inline-error" role="alert">备注基于旧版本，草稿仍保留；请重新读取核对，放弃修改后采用最新备注。</p>}
@@ -610,7 +649,12 @@ export function ChapterContextPanel({
       return <p className="chapter-context-hint">{hints.initial}</p>;
     }
     if (candidates.status === "loading") {
-      return <p className="chapter-context-hint">正在搜索…</p>;
+      return (
+        <p className="chapter-context-hint chapter-context-search-state" role="status">
+          <Loader2 size={11} className="ws-spin" aria-hidden="true" />
+          <span>正在搜索…</span>
+        </p>
+      );
     }
     if (candidates.status === "error") {
       return (
@@ -665,6 +709,43 @@ export function ChapterContextPanel({
     rows: otherRefs.filter((ref) => ref.entityKind === kind),
   })).filter((group) => group.rows.length > 0);
 
+  const categoryTabs: Array<{ id: ContextCategory; label: string; count: number }> = [
+    { id: "all", label: "全部", count: charRefs.length + locationRefs.length + otherRefs.length },
+    { id: "characters", label: "人物", count: charRefs.length },
+    { id: "locations", label: "地点", count: locationRefs.length },
+    { id: "other", label: "其他", count: otherRefs.length },
+  ];
+
+  const selectCategory = (next: ContextCategory) => {
+    setCategory(next);
+    // 「其他」页签展开时同时打开其内部分组，避免切了页签仍看到折叠标题。
+    if (next === "other" && !form.otherOpen) {
+      patchForm(scopeRef.current.key, { otherOpen: true });
+    }
+  };
+
+  /** 键盘页签切换：只改分类并移动焦点，不重建面板、不触发任何 IPC。 */
+  const activateCategoryAt = (index: number) => {
+    const next = categoryTabs[index];
+    if (!next) return;
+    selectCategory(next.id);
+    document.getElementById(`chapter-context-tab-${next.id}`)?.focus();
+  };
+
+  const onCategoryKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let target = -1;
+    if (event.key === "ArrowLeft") target = (index - 1 + categoryTabs.length) % categoryTabs.length;
+    else if (event.key === "ArrowRight") target = (index + 1) % categoryTabs.length;
+    else if (event.key === "Home") target = 0;
+    else if (event.key === "End") target = categoryTabs.length - 1;
+    if (target < 0) return;
+    event.preventDefault();
+    activateCategoryAt(target);
+  };
+
   const charCandidateView = {
     status: charCandidates.status,
     query: charCandidates.query,
@@ -702,22 +783,75 @@ export function ChapterContextPanel({
     error: otherCandidates.error,
   };
 
+  // 出现类型共五种（出场 / 仅提及 / 画外 / 声音 / 回忆），计数行只展开前两种；
+  // 剩余类型合并为「其他」，保证「人物 N」与分项数字可对上，不把未知当 0。
+  const otherAppearances = Math.max(
+    0,
+    counts.characters - counts.onStage - counts.mentioned,
+  );
+
   return (
-    <div className="chapter-context" aria-label="本章资料">
+    <div className="chapter-context" aria-label="本章资料" data-context-category={category}>
       <header className="chapter-context-head">
-        <div className="chapter-context-title">
-          <span className="novel-eyebrow">本章资料</span>
-          <strong data-tip={chapterLabel}>{chapterLabel}</strong>
+        <div className="chapter-context-head-main">
+          <div className="chapter-context-title">
+            <h4 className="chapter-context-title-main">本章资料</h4>
+            <strong data-tip={chapterLabel}>{chapterLabel}</strong>
+          </div>
+          <button
+            type="button"
+            className="chapter-context-refresh"
+            aria-label="重新读取本章资料"
+            disabled={busy}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => void refEditor.load()}
+          >
+            <RefreshCw size={11} aria-hidden="true" /> 重新读取
+          </button>
         </div>
         <span className="chapter-context-counts">
-          {refsFailed
-            ? "本章资料读取失败"
-            : refsLoading
-              ? "正在读取本章资料…"
-              : `出场 ${counts.onStage} · 仅提及 ${counts.mentioned} · 地点 ${counts.locations}`}
+          {refsFailed ? (
+            "本章资料读取失败"
+          ) : refsLoading ? (
+            "正在读取本章资料…"
+          ) : (
+            <>
+              <span>人物 {counts.characters}</span>
+              <span className="chapter-context-count-sep" aria-hidden="true">
+                ·
+              </span>
+              <span>{`出场 ${counts.onStage} · 仅提及 ${counts.mentioned} · 地点 ${counts.locations}${otherAppearances > 0 ? ` · 其他 ${otherAppearances}` : ""}`}</span>
+            </>
+          )}
         </span>
       </header>
 
+      <nav className="chapter-context-tabs" role="tablist" aria-label="本章资料分类">
+        {categoryTabs.map((tab, index) => (
+          <button
+            key={tab.id}
+            id={`chapter-context-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={category === tab.id}
+            aria-controls="chapter-context-panel"
+            tabIndex={category === tab.id ? 0 : -1}
+            className="chapter-context-tab"
+            onClick={() => selectCategory(tab.id)}
+            onKeyDown={(event) => onCategoryKeyDown(event, index)}
+          >
+            <span>{tab.label}</span>
+            <span className="chapter-context-tab-count">{tab.count}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div
+        className="chapter-context-scroll"
+        id="chapter-context-panel"
+        role="tabpanel"
+        aria-labelledby={`chapter-context-tab-${category}`}
+      >
       {archived && (
         <p className="chapter-context-hint is-warn">项目已归档，本章资料只读；恢复为进行中后才能修改。</p>
       )}
@@ -734,7 +868,6 @@ export function ChapterContextPanel({
       )}
 
       {refEditor.writeError && <p className="novel-inline-error" role="alert">{refEditor.writeError}</p>}
-      <button type="button" className="novel-btn-ghost" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => void refEditor.load()}>重新读取本章资料</button>
       {refEditor.orphanNotes.map(([id, note]) => <div key={id} role="status">
         <p>「{note.name}」的引用已被移除，未保存备注仍保留，可复制后放弃。</p>
         <textarea readOnly aria-label={`已移除引用「${note.name}」的备注草稿`} value={note.value} />
@@ -742,12 +875,13 @@ export function ChapterContextPanel({
       </div>)}
 
       {/* A. 人物 */}
-      <section className="chapter-context-group" aria-label="本章人物">
+      <section className="chapter-context-group chapter-context-group-characters" aria-label="本章人物">
         <header className="chapter-context-group-head">
           <h4>人物</h4>
           <span className="novel-count">
             {counts.characters} 人 · 实际出场 {counts.onStage}
             {counts.mentioned > 0 ? ` · 仅提及 ${counts.mentioned}` : ""}
+            {otherAppearances > 0 ? ` · 其他 ${otherAppearances}` : ""}
           </span>
         </header>
 
@@ -839,7 +973,7 @@ export function ChapterContextPanel({
       </section>
 
       {/* B. 地点 */}
-      <section className="chapter-context-group" aria-label="本章地点">
+      <section className="chapter-context-group chapter-context-group-locations" aria-label="本章地点">
         <header className="chapter-context-group-head">
           <h4>地点</h4>
           <span className="novel-count">{counts.locations} 处</span>
@@ -930,7 +1064,7 @@ export function ChapterContextPanel({
       </section>
 
       {/* C. 其他世界观引用：默认折叠，避免把正文挤走。 */}
-      <section className="chapter-context-group" aria-label="其他世界观引用">
+      <section className="chapter-context-group chapter-context-group-other" aria-label="其他世界观引用">
         <button
           type="button"
           className="chapter-context-collapse"
@@ -950,9 +1084,12 @@ export function ChapterContextPanel({
             ) : (
               otherGroups.map((group) => (
                 <div key={group.kind} className="chapter-context-subgroup">
-                  <span className="chapter-context-subtitle">
-                    {WORLDVIEW_KIND_LABELS[group.kind]}
-                  </span>
+                  <div className="chapter-context-sub-head">
+                    <span className="chapter-context-subtitle">
+                      {WORLDVIEW_KIND_LABELS[group.kind]}
+                    </span>
+                    <span className="chapter-context-subcount">{group.rows.length}</span>
+                  </div>
                   <ul className="chapter-context-list">
                     {group.rows.map((ref) => renderRow(ref, group.rows))}
                   </ul>
@@ -1050,6 +1187,7 @@ export function ChapterContextPanel({
           正在写入本章资料，完成前不能重复提交。
         </p>
       )}
+      </div>
     </div>
   );
 }

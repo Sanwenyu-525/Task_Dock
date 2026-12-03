@@ -27,9 +27,8 @@ interface ImportDialogProps {
   open: boolean;
   kind: ImportKind;
   kbId: string | null;
-  busy: boolean;
   onClose: () => void;
-  onSubmitted: () => void;
+  onSubmitted: (report: KnowledgeImportReport) => void;
 }
 
 const ITEM_STATUS_TONE: Record<KnowledgeImportItem["status"], "success" | "warning" | "neutral" | "danger"> = {
@@ -55,7 +54,6 @@ export default function ImportDialog({
   open,
   kind,
   kbId,
-  busy,
   onClose,
   onSubmitted,
 }: ImportDialogProps) {
@@ -122,13 +120,31 @@ export default function ImportDialog({
     }
   }
 
+  /** 提交前按来源类型做最小必填校验，避免把空参数送给后端。 */
+  function validate(): string | null {
+    if (kind === "file" || kind === "folder") {
+      return path.trim() ? null : t("cap.kb.import.needPath");
+    }
+    if (kind === "note") return noteId ? null : t("cap.kb.import.needNote");
+    if (kind === "capture") return captureId ? null : t("cap.kb.import.needCapture");
+    if (kind === "text") {
+      return title.trim() && text.trim() ? null : t("cap.kb.import.needText");
+    }
+    return null;
+  }
+
   async function submit() {
+    const validation = validate();
+    if (validation) {
+      setImportError(validation);
+      return;
+    }
     setRunning(true);
     setImportError(null);
     try {
       const result = await runImport({ kind, path, mode, title, noteId, captureId, text });
       setReport(result);
-      onSubmitted();
+      onSubmitted(result);
     } catch (e) {
       setImportError(errorMessage(e));
     } finally {
@@ -150,7 +166,7 @@ export default function ImportDialog({
         text,
       });
       setReport(result);
-      onSubmitted();
+      onSubmitted(result);
     } catch (e) {
       setImportError(errorMessage(e));
     } finally {
@@ -186,7 +202,7 @@ export default function ImportDialog({
             ? "cap.kb.addText"
             : "cap.kb.importFile";
 
-  const busyNow = busy || running;
+  const busyNow = running;
 
   return (
     <Dialog
@@ -318,6 +334,15 @@ export default function ImportDialog({
               <span>{t("cap.kb.import.item.duplicate")}: {report.duplicates}</span>
               <span>{t("cap.kb.import.item.failed")}: {report.failed}</span>
             </div>
+            {report.imported + report.skipped + report.duplicates + report.failed >
+            report.items.length ? (
+              <p className="cap-muted">
+                {t("cap.kb.import.itemsTruncated", {
+                  shown: report.items.length,
+                  total: report.imported + report.skipped + report.duplicates + report.failed,
+                })}
+              </p>
+            ) : null}
             {report.items.length > 0 ? (
               <ul className="kb-import-items">
                 {report.items.map((item, index) => (

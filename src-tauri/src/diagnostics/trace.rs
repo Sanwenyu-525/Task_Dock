@@ -36,10 +36,7 @@ pub fn validate_external_id(raw: &str) -> Option<String> {
     if bytes.len() != TRACE_ID_LEN {
         return None;
     }
-    if bytes
-        .iter()
-        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    {
+    if bytes.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         Some(raw.to_string())
     } else {
         None
@@ -101,7 +98,10 @@ mod tests {
 
     #[test]
     fn validate_rejects_ill_formed_external_ids() {
-        assert_eq!(validate_external_id("0123456789abcdef").as_deref(), Some("0123456789abcdef"));
+        assert_eq!(
+            validate_external_id("0123456789abcdef").as_deref(),
+            Some("0123456789abcdef")
+        );
         // 大写：非法（丢弃并重新生成，不透传）
         assert!(validate_external_id("0123456789ABCDEF").is_none());
         // 超长 / 不足：长度硬上限 16

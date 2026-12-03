@@ -43,6 +43,7 @@ import FilePane from "./FilePane";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { bindSettingsStore, __flushFilesWorkspaceWrites } from "../../lib/filesWorkspace/persist";
 import { clearFwClipboard } from "../../lib/filesWorkspace/interactions";
+import { __resetDirCacheForTests } from "../../lib/filesWorkspace/dirCache";
 
 const memSettings = {
   settings: {} as Record<string, unknown>,
@@ -125,6 +126,7 @@ function pane(paneId = "pane-1") {
 const refreshButton = () => screen.getByLabelText("fw.pane.refresh");
 
 beforeEach(() => {
+  __resetDirCacheForTests();
   memSettings.settings = {};
   pending = [];
   clearFwClipboard();

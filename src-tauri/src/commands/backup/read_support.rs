@@ -170,7 +170,14 @@ pub fn ingest_asset_chunk(
 /// 读取并校验备份；归档与剪贴板资产写入 `staging_dir`（只有对应记录时才创建），
 /// 业务表行按表写入 `staging_dir/rows/`（JSONL），内存中只保留元信息与设置。
 pub fn read_bundle(path: &Path, staging_dir: &Path) -> AppResult<ReadBackup> {
-    read_bundle_impl(path, staging_dir, &staging_dir.join("rows"), true, None, None)
+    read_bundle_impl(
+        path,
+        staging_dir,
+        &staging_dir.join("rows"),
+        true,
+        None,
+        None,
+    )
 }
 
 /// 带备份口令读取：备份含加密剪贴板段时必须使用；未加密的旧备份传 `None` 即可。

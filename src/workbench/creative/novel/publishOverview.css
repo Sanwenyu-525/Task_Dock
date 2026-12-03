@@ -1,14 +1,14 @@
 /*
  * 小说「出版与交付 / 出版总览」面板样式（类名前缀 novel-pub-）。
  *
- * 布局（2026-11-29 UI 治理）：两列主网格——左工具列（作品信息 / 目录编排 /
- * 出版准备进度）+ 右侧主区（排版预览 + 下方操作区）。预览吃满主列剩余宽度，
- * 不再和四列工具卡平分横向空间；目录列表在卡片内独立滚动，工具列不随页面
- * 拉宽。操作区（格式导出 / 出版方案 / 发布与交付 / 版本管理）按可用宽度
- * 自动排布，避免窄列挤压格式选项。
+ * 布局（2026-12-02 UI 治理）：
+ * - 顶部作品概况全宽；
+ * - 主体 Master-Detail：WorkspaceSplit 左侧卷章目录（导航辅助、侧栏内滚动），
+ *   右侧正文预览占据主列主要面积，预览区独立滚动；
+ * - 次级栏：出版准备清单 / 版本快照 / 未接入的导出交付目标，宽三列、中两列、
+ *   窄容器单列。
  *
- * 响应式走祖先 `.ui-page-frame`（container-name: ui-page）容器查询：
- * 1180 以下收窄工具列，960 以下单列，760 以下操作区与信息卡单列。
+ * 响应式只走祖先容器查询（ui-page / workspace-split），不写视口断点；
  * 颜色 / 圆角 / 间距全部走语义 Token，不硬编码色板、不写裸 z-index。
  */
 
@@ -17,66 +17,93 @@
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  min-height: 0;
+  /* 参与宿主纵向 flex 分配；本页在 Global 模式下由 `.tab-content` 承担整页滚动，
+     分栏高度按内容生长，不依赖视口定高的内部滚动（见下方分栏覆盖规则）。 */
+  flex: 1 1 auto;
 }
 
-.novel-pub-loading {
-  padding: var(--space-4) 0;
-}
+/* ── 顶部作品概况 ──────────────────────────────────────────────── */
 
-/* ── 主网格：左工具列 + 右侧主区 ─────────────────────────────────── */
-
-.novel-pub-grid {
-  display: grid;
-  /* 工具列有上限，预览列吃满剩余宽度；最小宽合计不超出常见内容区。 */
-  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-  min-width: 0;
-}
-
-.novel-pub-col {
+.novel-pub-info {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-4);
-  min-width: 0;
 }
 
-/* 操作区：主区下方，按可用宽度自动排布（宽 4 列 / 中 2 列 / 窄 1 列）。 */
-.novel-pub-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-4);
-  align-items: start;
-  min-width: 0;
-}
-
-/* ── 页面专属面板（目录编排 / 排版预览）─────────────────────────── */
-
-.novel-pub-panel {
+.novel-pub-cover {
+  flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3-5) var(--space-4);
-  border: 1px solid var(--border-subtle);
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
   border-radius: var(--radius-card);
-  background: var(--surface-raised);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
+
+.novel-pub-cover-char {
+  font-size: var(--font-size-page-title);
+  font-weight: 650;
+}
+
+.novel-pub-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  gap: var(--space-3) var(--space-4);
+}
+
+.novel-pub-field-label {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.novel-pub-field-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text-primary);
+}
+
+.novel-pub-field-value--strong {
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.novel-pub-rate {
+  color: var(--accent);
+  font-size: var(--font-size-12-5);
+}
+
+.novel-pub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--font-size-12-5);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* ── 面板标题公共件 ───────────────────────────────────────────── */
 
 .novel-pub-panel-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2-5);
-  min-width: 0;
+  gap: var(--space-2);
 }
 
 .novel-pub-panel-heading {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -88,257 +115,88 @@
 }
 
 .novel-pub-panel-subtitle {
-  margin: 0;
-  font-size: var(--font-size-caption);
-  line-height: 1.5;
-  color: var(--text-tertiary);
-  overflow-wrap: anywhere;
-}
-
-.novel-pub-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-micro);
-  line-height: 1.6;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-/* ── 作品信息 ──────────────────────────────────────────────────── */
-
-.novel-pub-info {
-  display: flex;
-  gap: var(--space-3-5);
-  min-width: 0;
-}
-
-.novel-pub-cover {
-  flex: 0 0 auto;
-  width: 72px;
-  aspect-ratio: 5 / 7;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-raised));
-}
-
-.novel-pub-cover-char {
-  font-size: var(--font-size-page-title);
-  font-weight: 700;
-  color: var(--accent);
-  line-height: 1;
-}
-
-.novel-pub-fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-}
-
-.novel-pub-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.novel-pub-field-label {
-  font-size: var(--font-size-caption);
-  color: var(--text-tertiary);
-}
-
-.novel-pub-field-value {
-  margin: 0;
-  font-size: var(--font-size-secondary);
-  line-height: 1.5;
-  color: var(--text-primary);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.novel-pub-field-value--strong {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  font-weight: 600;
-}
-
-.novel-pub-rate {
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-}
-
-/* ── 出版准备进度 ─────────────────────────────────────────────── */
-
-.novel-pub-readiness {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.novel-pub-ready {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  column-gap: var(--space-2-5);
-  min-height: var(--space-8);
-  padding: var(--space-1) 0;
-}
-
-.novel-pub-ready-icon {
-  flex: 0 0 auto;
-}
-
-.novel-pub-ready.is-done .novel-pub-ready-icon {
-  color: var(--status-success);
-}
-
-.novel-pub-ready.is-error .novel-pub-ready-icon,
-.novel-pub-ready.is-error .novel-pub-ready-state {
-  color: var(--status-error);
-}
-
-.novel-pub-ready.is-open .novel-pub-ready-icon,
-.novel-pub-ready.is-pending .novel-pub-ready-icon {
-  color: var(--text-tertiary);
-}
-
-.novel-pub-ready-label {
-  min-width: 0;
-  font-size: var(--font-size-secondary);
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.novel-pub-ready-state {
-  flex: 0 0 auto;
-  min-width: 52px;
-  font-size: var(--font-size-secondary);
-  text-align: right;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.novel-pub-ready.is-done .novel-pub-ready-state {
-  color: var(--status-success);
-}
-
-/* 未接入原因：单独一行，避免被读成「没有数据」。 */
-.novel-pub-ready-note {
-  grid-column: 2 / -1;
-  font-size: var(--font-size-11-5);
-  line-height: 1.5;
-  color: var(--text-tertiary);
-  overflow-wrap: anywhere;
-}
-
-/* ── 出版方案 ──────────────────────────────────────────────────── */
-
-.novel-pub-schemes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.novel-pub-scheme {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  min-width: 0;
-  padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-base);
-  color: var(--text-primary);
-  text-align: left;
-  cursor: not-allowed;
-}
-
-.novel-pub-scheme-title {
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.novel-pub-scheme-sub {
+  margin: var(--space-1) 0 0;
   font-size: var(--font-size-micro);
   color: var(--text-tertiary);
-  white-space: nowrap;
 }
 
-.novel-pub-scheme .novel-pub-tag {
-  margin-left: auto;
-}
+/* ── 左侧卷章目录（WorkspaceSplit 侧栏内） ─────────────────────── */
 
-/* ── 目录编排 ──────────────────────────────────────────────────── */
+.novel-pub-toc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+}
 
 .novel-pub-toc {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3-5);
-  min-width: 0;
-  /* 目录独立滚动：长目录不把出版准备进度和预览推出视口。 */
-  max-height: 420px;
-  overflow: auto;
-  padding-right: var(--space-1);
-}
-
-.novel-pub-toc:focus-visible {
-  outline: 2px solid var(--accent);
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  min-height: 0;
+  /* 页面滚动宿主：目录随内容生长，不在侧栏内部二次滚动。 */
+  overflow-y: visible;
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 .novel-pub-toc-note {
-  margin: 0;
   padding: var(--space-1) 0;
 }
 
 .novel-pub-volume {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
-  min-width: 0;
+  gap: var(--space-1);
 }
 
 .novel-pub-volume-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+  gap: var(--space-1-5);
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--text-secondary);
+  font-size: var(--font-size-secondary);
+  cursor: pointer;
+}
+
+.novel-pub-volume-head--static {
+  cursor: default;
+}
+
+.novel-pub-volume-head:hover {
+  background: var(--surface-hover);
+}
+
+.novel-pub-volume-chevron {
+  flex: 0 0 auto;
+  transition: transform 150ms ease;
+}
+
+.novel-pub-volume-chevron.is-collapsed {
+  transform: rotate(-90deg);
 }
 
 .novel-pub-volume-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 500;
 }
 
 .novel-pub-volume-meta {
   flex: 0 0 auto;
-  font-size: var(--font-size-11-5);
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -347,33 +205,38 @@
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 var(--space-3);
   list-style: none;
+}
+
+.novel-pub-empty-note {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
 }
 
 .novel-pub-chapter {
   display: flex;
   align-items: center;
-  gap: var(--space-2-5);
+  gap: var(--space-1-5);
   width: 100%;
-  min-height: var(--btn-height);
-  padding: var(--space-2) var(--space-2-5);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font-size: var(--font-size-secondary);
   text-align: left;
-  cursor: pointer;
 }
 
 .novel-pub-chapter:hover {
-  background: var(--surface-base);
+  background: var(--surface-hover);
 }
 
 .novel-pub-chapter.is-selected {
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
   background: var(--accent-soft);
+  color: var(--text-primary);
 }
 
 .novel-pub-chapter-title {
@@ -386,25 +249,19 @@
 
 .novel-pub-chapter-words {
   flex: 0 0 auto;
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
-}
-
-.novel-pub-empty-note {
-  margin: 0;
-  padding: var(--space-1) 0;
 }
 
 .novel-pub-add {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   min-height: var(--btn-height);
-  padding: 0 var(--space-3);
   border: 1px dashed var(--border-subtle);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   font-size: var(--font-size-secondary);
@@ -412,225 +269,198 @@
 }
 
 .novel-pub-add:disabled {
-  color: var(--text-tertiary);
   cursor: not-allowed;
-  opacity: 0.6;
+  color: var(--text-tertiary);
 }
 
-/* ── 排版预览 ──────────────────────────────────────────────────── */
+/* ── 分栏高度：覆盖共享 WorkspaceSplit 的视口定高假设 ───────────────
+   共享组件按「定高工作台」设计：frame/grid 用 flex:1 + 1fr 轨道，子区
+   min-height:0 并内部滚动。本页所在的 Global 工作区由 `.tab-content`
+   承担整页滚动，祖先高度是内容驱动而非视口定高；若沿用 1fr 轨道，
+   分栏会在纵向 flex 收缩竞争中被次级栏（min-height:auto 不可压）挤成 0。
+   这里把本页子树内的分栏改为内容驱动高度：轨道 auto、子区可见溢出，
+   目录与正文按各自内容生长，整页统一滚动。 */
+
+.novel-pub .workspace-split-frame {
+  flex: 0 0 auto;
+  height: auto;
+}
+
+.novel-pub .workspace-split {
+  height: auto;
+  grid-template-rows: auto;
+}
+
+.novel-pub .workspace-split__sidebar {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.novel-pub .workspace-split__main {
+  overflow: visible;
+}
+
+/* ── 右侧正文预览 ──────────────────────────────────────────────── */
 
 .novel-pub-preview {
-  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
 }
 
 .novel-pub-preview-head {
-  flex-wrap: wrap;
-}
-
-.novel-pub-preview-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2-5);
-  min-width: 0;
-}
-
-.novel-pub-view-tabs {
-  display: inline-flex;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-base);
-}
-
-.novel-pub-view {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-height: var(--space-7);
-  padding: 0 var(--space-2-5);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-size-12-5);
-  cursor: not-allowed;
-}
-
-.novel-pub-view.is-active {
-  background: var(--accent);
-  color: var(--accent-text-on);
-}
-
-.novel-pub-tool-icons {
-  display: inline-flex;
-  gap: var(--space-1);
-}
-
-.novel-pub-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-7);
-  height: var(--space-7);
-  padding: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: not-allowed;
+  flex: 0 0 auto;
 }
 
 .novel-pub-preview-body {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
-  justify-content: center;
   gap: var(--space-2-5);
-  min-width: 0;
-  min-height: 320px;
-  padding: var(--space-2) 0;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: visible;
 }
 
 .novel-pub-preview-chapter-title {
   margin: 0;
-  font-size: var(--font-size-section-title);
-  font-weight: 600;
+  font-size: var(--font-size-card-title);
+  font-weight: 650;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
 }
 
 .novel-pub-preview-meta {
   margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.novel-pub-prose {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-2) 0;
+  outline-offset: 2px;
+}
+
+.novel-pub-prose p {
+  margin: 0 0 var(--space-2-5);
+  font-size: var(--font-size-body);
+  line-height: 1.7;
+  color: var(--text-primary);
+  text-wrap: pretty;
 }
 
 .novel-pub-preview-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2-5);
-  margin-top: auto;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border-subtle);
+  gap: var(--space-2);
+  flex: 0 0 auto;
 }
 
 .novel-pub-nav {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1-5);
-  min-height: var(--btn-height);
-  padding: 0 var(--space-2-5);
+  gap: var(--space-1);
+  min-height: var(--btn-height-sm);
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
   color: var(--text-secondary);
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 
 .novel-pub-nav:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  color: var(--text-tertiary);
 }
 
 .novel-pub-nav-meta {
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
 
-/* ── 格式导出 ──────────────────────────────────────────────────── */
+/* ── 次级栏：准备清单 / 版本快照 / 未接入导出目标 ──────────────── */
 
-.novel-pub-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--accent);
-  font-size: var(--font-size-12-5);
-  cursor: not-allowed;
+.novel-pub-secondary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
 }
 
-.novel-pub-formats {
+.novel-pub-readiness {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.novel-pub-format-label {
+.novel-pub-ready {
   display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  min-height: 44px;
-  padding: var(--space-2) var(--space-2-5);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-base);
-  cursor: not-allowed;
-}
-
-.novel-pub-format-label input[type="checkbox"] {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.novel-pub-format-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.novel-pub-format-title {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-1-5);
   font-size: var(--font-size-secondary);
-  font-weight: 600;
+}
+
+.novel-pub-ready-icon {
+  flex: 0 0 auto;
+  margin-top: var(--space-1);
+}
+
+.novel-pub-ready-label {
+  flex: 1 1 auto;
   color: var(--text-primary);
 }
 
-.novel-pub-format-desc {
-  font-size: var(--font-size-11-5);
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.novel-pub-ready-state {
+  flex: 0 0 auto;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
-.novel-pub-export-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: var(--btn-height);
-  padding: 0 var(--space-3-5);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-  color: var(--accent-text-on);
-  font-size: var(--font-size-secondary);
-  font-weight: 500;
-  cursor: not-allowed;
+.novel-pub-ready-note {
+  flex-basis: 100%;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
 }
 
-.novel-pub-export-btn:disabled {
-  opacity: 0.6;
+.novel-pub-ready.is-done .novel-pub-ready-icon,
+.novel-pub-ready.is-done .novel-pub-ready-state {
+  color: var(--status-success);
 }
 
-.novel-pub-export-btn .novel-pub-tag {
-  background: color-mix(in srgb, var(--accent-text-on) 18%, transparent);
-  border-color: transparent;
-  color: var(--accent-text-on);
+.novel-pub-ready.is-error .novel-pub-ready-icon,
+.novel-pub-ready.is-error .novel-pub-ready-state {
+  color: var(--status-error);
 }
 
-/* ── 版本管理 ──────────────────────────────────────────────────── */
+.novel-pub-ready.is-open .novel-pub-ready-icon {
+  color: var(--text-tertiary);
+}
+
+.novel-pub-ready.is-open .novel-pub-ready-state {
+  color: var(--text-secondary);
+}
+
+.novel-pub-ready.is-pending .novel-pub-ready-icon,
+.novel-pub-ready.is-pending .novel-pub-ready-state {
+  color: var(--text-tertiary);
+}
 
 .novel-pub-revisions {
   display: flex;
@@ -643,120 +473,129 @@
 
 .novel-pub-revision {
   display: flex;
-  gap: var(--space-2-5);
-  min-width: 0;
+  align-items: flex-start;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-sm);
   background: var(--surface-base);
-  color: var(--text-secondary);
 }
 
 .novel-pub-revision-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .novel-pub-revision-title-row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+  gap: var(--space-1-5);
 }
 
 .novel-pub-revision-title {
   font-size: var(--font-size-secondary);
-  font-weight: 600;
   color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .novel-pub-badge {
   flex: 0 0 auto;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1-5);
   border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+
+.novel-pub-revision-meta {
+  margin: var(--space-1) 0 0;
+}
+
+.novel-pub-targets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1-5);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-pub-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+}
+
+.novel-pub-target-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-pub-target-title {
+  font-size: var(--font-size-secondary);
+  color: var(--text-primary);
+}
+
+.novel-pub-target-desc {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.novel-pub-tag {
+  flex: 0 0 auto;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
   font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
-.novel-pub-revision-meta {
-  margin: 0;
-  font-size: var(--font-size-11-5);
-}
-
-/* ── 发布与交付 ────────────────────────────────────────────────── */
-
-.novel-pub-publish {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.novel-pub-publish-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  min-height: 48px;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-base);
-  color: var(--text-primary);
-  font-size: var(--font-size-secondary);
-  text-align: left;
-  cursor: not-allowed;
-}
-
-.novel-pub-publish-btn .novel-pub-tag {
-  margin-left: auto;
-}
-
-.novel-pub-publish-btn:disabled {
-  opacity: 0.7;
-}
-
-/* ── 响应式：容器查询 ──────────────────────────────────────────── */
+/* ── 响应式：容器查询 ─────────────────────────────────────────── */
 
 @container ui-page (max-width: 1180px) {
-  .novel-pub-grid {
-    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-  }
-
-  .novel-pub-toc {
-    max-height: 360px;
-  }
-}
-
-@container ui-page (max-width: 960px) {
-  .novel-pub-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .novel-pub-preview {
-    min-height: 420px;
-  }
-
-  .novel-pub-toc {
-    max-height: 320px;
+  .novel-pub-secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @container ui-page (max-width: 760px) {
-  .novel-pub-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .novel-pub-info {
     flex-direction: column;
   }
 
-  .novel-pub-preview-footer {
-    flex-wrap: wrap;
+  .novel-pub-secondary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-pub-targets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 中间档（560–879px 分栏内部宽度）：目录在上、正文在下，不再左右挤压；
+   轨道按内容生长，避免 42%/1fr 这类视口比例轨道在页面滚动宿主里塌陷。 */
+@container workspace-split (min-width: 560px) and (max-width: 879px) {
+  .novel-pub .workspace-split:not(.is-single) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  .novel-pub .workspace-split__sidebar {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+}
+
+/* 窄档（<560px）：共享组件已切上下分区；这里把比例轨道改为内容轨道，
+   目录与正文都按自身内容展开，不被 42% 轨道裁掉。 */
+@container workspace-split (max-width: 559px) {
+  .novel-pub .workspace-split:not(.is-single) {
+    grid-template-rows: auto auto;
   }
 }

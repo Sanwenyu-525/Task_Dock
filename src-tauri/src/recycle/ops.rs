@@ -265,22 +265,21 @@ mod platform {
     use std::os::windows::ffi::OsStrExt;
     use std::sync::{Arc, Mutex};
 
-    use windows::core::{implement, PCWSTR, PWSTR, Ref};
+    use windows::core::{implement, Ref, PCWSTR, PWSTR};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx, CLSCTX_ALL,
         COINIT_APARTMENTTHREADED,
     };
-    use windows::Win32::UI::Shell::{
-        FileOperation, IEnumIDList, IFileOperation, IFileOperationProgressSink,
-        IFileOperationProgressSink_Impl, IShellFolder, IShellItem, IShellItemArray, ILClone,
-        ILCombine, SHCreateItemFromParsingName, SHCreateItemWithParent,
-        SHCreateShellItemArrayFromIDLists, SHGetDesktopFolder, SHGetKnownFolderIDList,
-        SHCONTF_FOLDERS, SHCONTF_INCLUDEHIDDEN, SHCONTF_NONFOLDERS,
-        SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_FILESYSPATH, FOLDERID_RecycleBinFolder,
-        FOF_NOERRORUI, FOF_NOCONFIRMATION, FOF_SILENT,
-    };
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_RecycleBinFolder, FileOperation, IEnumIDList, IFileOperation,
+        IFileOperationProgressSink, IFileOperationProgressSink_Impl, ILClone, ILCombine,
+        IShellFolder, IShellItem, IShellItemArray, SHCreateItemFromParsingName,
+        SHCreateItemWithParent, SHCreateShellItemArrayFromIDLists, SHGetDesktopFolder,
+        SHGetKnownFolderIDList, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHCONTF_FOLDERS,
+        SHCONTF_INCLUDEHIDDEN, SHCONTF_NONFOLDERS, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_FILESYSPATH,
+    };
 
     fn wide(value: &str) -> Vec<u16> {
         OsStr::new(value)
@@ -466,8 +465,7 @@ mod platform {
         let mut map = HashMap::new();
         unsafe {
             let mut list: Option<IEnumIDList> = None;
-            let flags =
-                (SHCONTF_FOLDERS.0 | SHCONTF_NONFOLDERS.0 | SHCONTF_INCLUDEHIDDEN.0) as u32;
+            let flags = (SHCONTF_FOLDERS.0 | SHCONTF_NONFOLDERS.0 | SHCONTF_INCLUDEHIDDEN.0) as u32;
             if namespace
                 .folder
                 .EnumObjects(HWND(std::ptr::null_mut()), flags, &mut list)
@@ -538,11 +536,7 @@ mod platform {
             // 传 `None` 会让 `SHCreateItemWithParent` 失败并触发整仓枚举回退
             // （实测 27 万项时数分钟），这也是快路径必须带父 PIDL 的原因。
             unsafe {
-                SHCreateItemWithParent(
-                    Some(self.namespace.root.0),
-                    &self.namespace.folder,
-                    pidl.0,
-                )
+                SHCreateItemWithParent(Some(self.namespace.root.0), &self.namespace.folder, pidl.0)
             }
             .ok()
         }
@@ -734,11 +728,9 @@ mod platform {
     fn apply_verdict(slots: &mut OutcomeSlots, index: usize, name: &str, verdict: ItemVerdict) {
         let outcome = match verdict {
             ItemVerdict::Ok => NativeOutcome::ok(name),
-            ItemVerdict::Cancelled => NativeOutcome::failed(
-                name,
-                RECYCLE_OP_CANCELLED,
-                "系统已中止操作，该项未执行",
-            ),
+            ItemVerdict::Cancelled => {
+                NativeOutcome::failed(name, RECYCLE_OP_CANCELLED, "系统已中止操作，该项未执行")
+            }
             ItemVerdict::ShellFailed(message) => {
                 NativeOutcome::failed(name, RECYCLE_OP_SHELL_FAILED, message)
             }
@@ -764,19 +756,21 @@ mod platform {
                 CoCreateInstance(&FileOperation, None::<&windows::core::IUnknown>, CLSCTX_ALL)
                     .map_err(|e| AppError::Unavailable(format!("IFileOperation 不可用: {e}")))?;
             let flags = FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
-            op.SetOperationFlags(flags).map_err(|e| {
-                AppError::Unavailable(format!("设置文件操作参数失败: {e}"))
-            })?;
+            op.SetOperationFlags(flags)
+                .map_err(|e| AppError::Unavailable(format!("设置文件操作参数失败: {e}")))?;
             Ok(op)
         }
     }
-
 
     /// 目标目录是否可用（存在且是目录）。
     fn parent_ready(path: &str) -> Result<std::path::PathBuf, NativeOutcome> {
         let target = Path::new(path);
         let Some(parent) = target.parent() else {
-            return Err(NativeOutcome::failed(path, RECYCLE_OP_SOURCE_MISSING, "原始路径无效"));
+            return Err(NativeOutcome::failed(
+                path,
+                RECYCLE_OP_SOURCE_MISSING,
+                "原始路径无效",
+            ));
         };
         if !parent.is_dir() {
             return Err(NativeOutcome::failed(
@@ -843,7 +837,10 @@ mod platform {
     /// 逐项成功条件：`PostMoveItem` 的 HRESULT 成功 **且** 恢复后的目标路径存在；
     /// 任一不成立即如实失败（系统报成功但复核不成立 → `RECYCLE_VERIFY_FAILED`）。
     /// **契约：返回结果与输入同序、等长**，调用方按下标映射，不得按名称猜测。
-    pub fn restore_batch(targets: &[NativeTarget], conflict: RestoreConflict) -> Vec<NativeOutcome> {
+    pub fn restore_batch(
+        targets: &[NativeTarget],
+        conflict: RestoreConflict,
+    ) -> Vec<NativeOutcome> {
         let mut slots = OutcomeSlots::new(targets.len());
         if let Err(message) = ensure_com() {
             fail_all(&mut slots, targets, RECYCLE_OP_COM_UNAVAILABLE, &message);
@@ -852,14 +849,24 @@ mod platform {
         let namespace = match bin_namespace() {
             Ok(namespace) => namespace,
             Err(error) => {
-                fail_all(&mut slots, targets, RECYCLE_OP_SHELL_FAILED, &error.to_string());
+                fail_all(
+                    &mut slots,
+                    targets,
+                    RECYCLE_OP_SHELL_FAILED,
+                    &error.to_string(),
+                );
                 return slots.finish(targets);
             }
         };
         let operation = match file_operation() {
             Ok(op) => op,
             Err(error) => {
-                fail_all(&mut slots, targets, RECYCLE_OP_SHELL_FAILED, &error.to_string());
+                fail_all(
+                    &mut slots,
+                    targets,
+                    RECYCLE_OP_SHELL_FAILED,
+                    &error.to_string(),
+                );
                 return slots.finish(targets);
             }
         };
@@ -952,21 +959,12 @@ mod platform {
             let (sink, slot) = new_sink();
             let name_wide = wide(&final_name);
             // 入队后 `IFileOperation` 自己持有 item/sink 的引用，局部变量释放不影响执行。
-            if let Err(error) = unsafe {
-                operation.MoveItem(
-                    &item,
-                    &dest,
-                    PCWSTR(name_wide.as_ptr()),
-                    Some(&sink),
-                )
-            } {
+            if let Err(error) =
+                unsafe { operation.MoveItem(&item, &dest, PCWSTR(name_wide.as_ptr()), Some(&sink)) }
+            {
                 slots.set(
                     index,
-                    NativeOutcome::failed(
-                        &target.name,
-                        RECYCLE_OP_SHELL_FAILED,
-                        error.to_string(),
-                    ),
+                    NativeOutcome::failed(&target.name, RECYCLE_OP_SHELL_FAILED, error.to_string()),
                 );
                 continue;
             }
@@ -1027,14 +1025,24 @@ mod platform {
         let namespace = match bin_namespace() {
             Ok(namespace) => namespace,
             Err(error) => {
-                fail_all(&mut slots, targets, RECYCLE_OP_SHELL_FAILED, &error.to_string());
+                fail_all(
+                    &mut slots,
+                    targets,
+                    RECYCLE_OP_SHELL_FAILED,
+                    &error.to_string(),
+                );
                 return slots.finish(targets);
             }
         };
         let operation = match file_operation() {
             Ok(op) => op,
             Err(error) => {
-                fail_all(&mut slots, targets, RECYCLE_OP_SHELL_FAILED, &error.to_string());
+                fail_all(
+                    &mut slots,
+                    targets,
+                    RECYCLE_OP_SHELL_FAILED,
+                    &error.to_string(),
+                );
                 return slots.finish(targets);
             }
         };
@@ -1071,11 +1079,7 @@ mod platform {
             if let Err(error) = unsafe { operation.DeleteItem(&item, Some(&sink)) } {
                 slots.set(
                     index,
-                    NativeOutcome::failed(
-                        &target.name,
-                        RECYCLE_OP_SHELL_FAILED,
-                        error.to_string(),
-                    ),
+                    NativeOutcome::failed(&target.name, RECYCLE_OP_SHELL_FAILED, error.to_string()),
                 );
                 continue;
             }
@@ -1135,8 +1139,9 @@ mod platform {
         if paths.is_empty() {
             return Ok(());
         }
-        ensure_com()
-            .map_err(|message| AppError::Unavailable(format!("{RECYCLE_OP_COM_UNAVAILABLE}: {message}")))?;
+        ensure_com().map_err(|message| {
+            AppError::Unavailable(format!("{RECYCLE_OP_COM_UNAVAILABLE}: {message}"))
+        })?;
         let namespace = bin_namespace()?;
         let mut locator = Locator::new(&namespace);
         let batch_size = batch_size.max(1);
@@ -1346,10 +1351,8 @@ mod platform {
                 let Ok(bytes) = std::fs::read(meta.path()) else {
                     continue;
                 };
-                let parsed = crate::recycle::meta::parse_meta(
-                    &bytes,
-                    chrono::Utc::now().timestamp_millis(),
-                );
+                let parsed =
+                    crate::recycle::meta::parse_meta(&bytes, chrono::Utc::now().timestamp_millis());
                 if normalize_shell_path(&parsed.original_path) != wanted {
                     continue;
                 }
@@ -1409,7 +1412,8 @@ mod platform {
             let skipped = restore_batch(std::slice::from_ref(&conflicting), RestoreConflict::Skip);
             assert_eq!(skipped[0].status, "skipped");
             assert_eq!(std::fs::read(&file).unwrap(), b"keep".to_vec());
-            let renamed = restore_batch(std::slice::from_ref(&conflicting), RestoreConflict::Rename);
+            let renamed =
+                restore_batch(std::slice::from_ref(&conflicting), RestoreConflict::Rename);
             assert_eq!(renamed[0].status, "ok", "{}", renamed[0].code);
             assert_eq!(std::fs::read(&file).unwrap(), b"keep".to_vec());
 
@@ -1444,9 +1448,9 @@ mod platform {
 }
 
 #[cfg(windows)]
-pub use platform::{init_com, purge_batch, restore_batch};
-#[cfg(windows)]
 pub(crate) use platform::purge_volume_batches;
+#[cfg(windows)]
+pub use platform::{init_com, purge_batch, restore_batch};
 
 #[cfg(not(windows))]
 pub fn restore_batch(_targets: &[NativeTarget], _conflict: RestoreConflict) -> Vec<NativeOutcome> {
@@ -1472,7 +1476,10 @@ mod tests {
 
     #[test]
     fn parse_conflict_policy() {
-        assert_eq!(parse_restore_conflict("skip").unwrap(), RestoreConflict::Skip);
+        assert_eq!(
+            parse_restore_conflict("skip").unwrap(),
+            RestoreConflict::Skip
+        );
         assert_eq!(parse_restore_conflict("").unwrap(), RestoreConflict::Skip);
         assert_eq!(
             parse_restore_conflict("rename").unwrap(),
@@ -1614,4 +1621,3 @@ mod tests {
         assert_ne!(RECYCLE_OP_VERIFY_FAILED, RECYCLE_OP_SHELL_FAILED);
     }
 }
-

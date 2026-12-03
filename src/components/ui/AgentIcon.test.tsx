@@ -50,15 +50,21 @@ describe("AgentIcon（智能体核心）", () => {
     expect(svg.getAttribute("role")).toBeNull();
   });
 
-  it("图形契约：六边形内核 + 双眼 + 口线，不再使用机械头/轨道弧", () => {
+  it("图形契约：六边形内核 + 「AI」字标，不再使用拟人五官", () => {
     const svg = svgOf(<AgentIcon />);
     expect(svg.getAttribute("data-agent-icon")).toBe("core");
-    // 六边形轮廓与口线各一条 path；没有 Lucide Bot 的头部矩形。
-    expect(svg.querySelectorAll("path")).toHaveLength(2);
+    // 六边形轮廓 1 条 + A 折线 / A 横梁 / I 竖线 3 条，共 4 条 path。
+    expect(svg.querySelectorAll("path")).toHaveLength(4);
     expect(svg.querySelectorAll("rect")).toHaveLength(0);
-    // 双眼：两个等半径圆
-    const circles = Array.from(svg.querySelectorAll("circle"));
-    expect(circles).toHaveLength(2);
-    expect(circles[0].getAttribute("r")).toBe(circles[1].getAttribute("r"));
+    // 不再有双眼/口线的圆与额外线条。
+    expect(svg.querySelectorAll("circle")).toHaveLength(0);
+  });
+
+  it("AI 字标使用主题 Token --icon-accent，六边形仍跟随 currentColor", () => {
+    const svg = svgOf(<AgentIcon />);
+    const accented = svg.querySelectorAll("[style*='--icon-accent']");
+    // 3 条字标 path 都复用全局图标强调色 Token，不写死品牌色。
+    expect(accented).toHaveLength(3);
+    expect(svg.getAttribute("stroke")).toBe("currentColor");
   });
 });

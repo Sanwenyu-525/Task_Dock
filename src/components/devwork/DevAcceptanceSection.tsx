@@ -152,11 +152,17 @@ function sortRecordsDesc(records: DevAcceptanceRecord[]): DevAcceptanceRecord[] 
   );
 }
 
-export default function DevAcceptanceSection() {
+export interface DevAcceptanceSectionProps {
+  /** 显式任务上下文；省略时沿用 DevWorkbench 全局当前任务。null = 明确无任务。 */
+  taskId?: string | null;
+}
+
+export default function DevAcceptanceSection({ taskId: explicitTaskId }: DevAcceptanceSectionProps = {}) {
   const { t } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
   const setTab = useUiStore((s) => s.setTab);
-  const taskId = useSettingsStore((s) => s.settings?.workbench_current_task ?? "") || null;
+  const storeTaskId = useSettingsStore((s) => s.settings?.workbench_current_task ?? "") || null;
+  const taskId = explicitTaskId !== undefined ? explicitTaskId : storeTaskId;
 
   const [task, setTask] = useState<Task | null>(null);
   const [taskMissing, setTaskMissing] = useState(false);

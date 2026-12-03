@@ -6,8 +6,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
 import type { CaptureAttachment } from "../../lib/bridge";
 import { useUiStore } from "../../store/useUiStore";
+import { __resetLocaleForTests, setLocalePreference } from "../../i18n";
 
 const bridge = vi.hoisted(() => ({
   quickCaptureAttachmentThumb: vi.fn(),
@@ -28,6 +30,7 @@ function attachment(id: string): CaptureAttachment {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  __resetLocaleForTests();
   bridge.quickCaptureAttachmentThumb.mockImplementation(async (id: string) => `data:image/png;base64,${id}`);
   bridge.quickCaptureAttachmentPreview.mockImplementation(
     async (id: string) => `data:image/png;base64,full-${id}`,
@@ -36,7 +39,10 @@ beforeEach(() => {
   useUiStore.setState({ toasts: [] });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  __resetLocaleForTests();
+});
 
 describe("收集箱图片附件", () => {
   it("空数组不渲染任何东西（旧记录保持原样）", () => {
@@ -199,6 +205,93 @@ describe("收集箱图片附件", () => {
     release("data:image/png;base64,x");
     await waitFor(() =>
       expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalledTimes(8),
+    );
+  });
+});
+
+describe("CaptureAttachmentStrip · en-US", () => {
+  beforeEach(() => {
+    setLocalePreference("en-US");
+  });
+
+  it("缩略图、预览、导航、保存与成功 Toast 全部使用英文且无中文静态文案", async () => {
+    const list = ["a", "b", "c", "d", "e", "f"].map((id) => attachment(`en-${id}`));
+    render(<CaptureAttachmentStrip attachments={list} />);
+
+    const thumbs = await screen.findAllByRole("button", { name: /View image \d at full size/ });
+    expect(thumbs).toHaveLength(4);
+    expect(thumbs[0].getAttribute("data-tip")).toBe("Image 1 · click to view");
+    expect(screen.getByRole("button", { name: "View all 6 images" }).textContent).toBe("+2");
+
+    fireEvent.click(thumbs[0]);
+    expect(await screen.findByRole("dialog", { name: "Image preview" })).toBeTruthy();
+    expect(await screen.findByText("Image 1 / 6")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Image 2 / 6")).toBeTruthy();
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentPreview).toHaveBeenLastCalledWith("en-b"),
+    );
+
+    let release!: () => void;
+    bridge.quickCaptureAttachmentToShelf.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save current image to shelf" }));
+    const save = screen.getByRole("button", { name: "Save current image to shelf" });
+    expect(save.textContent).toContain("Saving…");
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(
+        useUiStore
+          .getState()
+          .toasts.some((t) => t.message === "Saved to shelf (original capture kept)"),
+      ).toBe(true),
+    );
+
+    const bodyText = document.body.textContent ?? "";
+    expect(bodyText).not.toMatch(/图片|预览|上一张|下一张|保存到暂存架|正在读取/);
+  });
+
+  it("加载原图时显示英文 loading 状态", async () => {
+    let resolvePreview!: (value: string | null) => void;
+    bridge.quickCaptureAttachmentPreview.mockImplementationOnce(
+      () => new Promise<string | null>((resolve) => (resolvePreview = resolve)),
+    );
+    render(<CaptureAttachmentStrip attachments={[attachment("en-loading")]} />);
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalledWith("en-loading"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "View image 1 at full size" }));
+    expect(await screen.findByText("Loading original image…")).toBeTruthy();
+    await act(async () => {
+      resolvePreview("data:image/png;base64,full");
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Loading original image…")).toBeNull(),
+    );
+  });
+
+  it("原图不存在与保存失败都使用英文提示，保留真实错误详情", async () => {
+    bridge.quickCaptureAttachmentPreview.mockResolvedValueOnce(null);
+    bridge.quickCaptureAttachmentToShelf.mockRejectedValueOnce(new Error("disk full"));
+    render(<CaptureAttachmentStrip attachments={[attachment("en-error")]} />);
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalledWith("en-error"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "View image 1 at full size" }));
+    expect(await screen.findByText("Original image not found")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save current image to shelf" }));
+    await waitFor(() =>
+      expect(
+        useUiStore.getState().toasts.some((t) => t.message === "Could not save to shelf: disk full"),
+      ).toBe(true),
     );
   });
 });

@@ -188,23 +188,154 @@ function controlFor(typeText, values) {
   return "readonly";
 }
 
-function collectDefaults(file) {
+function collectDefaults(node) {
   const defaults = new Map();
-  const visit = (node) => {
-    if (ts.isFunctionLike(node)) {
-      const param = node.parameters?.[0];
-      if (param && ts.isObjectBindingPattern(param.name)) {
-        for (const element of param.name.elements) {
-          if (!element.initializer) continue;
-          const key = element.propertyName ?? element.name;
-          if (ts.isIdentifier(key)) defaults.set(key.text, element.initializer.getText());
+  const collectFromFunction = (fn) => {
+    if (!fn || !ts.isFunctionLike(fn)) return;
+    const param = fn.parameters?.[0];
+    if (!param || !ts.isObjectBindingPattern(param.name)) return;
+    for (const element of param.name.elements) {
+      if (!element.initializer) continue;
+      const key = element.propertyName ?? element.name;
+      if (ts.isIdentifier(key)) defaults.set(key.text, element.initializer.getText());
+    }
+  };
+  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
+    collectFromFunction(node);
+  } else if (ts.isVariableDeclaration(node)) {
+    const initializer = node.initializer;
+    if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) {
+      collectFromFunction(initializer);
+    } else if (ts.isCallExpression(initializer)) {
+      // memo(...) / forwardRef(...)：只认内部函数参数，不回退到整文件。
+      for (const arg of initializer.arguments) {
+        if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) {
+          collectFromFunction(arg);
+          break;
         }
       }
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
+  }
   return defaults;
+}
+
+function importBindingsOf(file) {
+  const bindings = new Map();
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const spec = statement.moduleSpecifier;
+    if (!ts.isStringLiteral(spec)) continue;
+    const clause = statement.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+    if (clause.name) bindings.set(clause.name.text, { module: spec.text, name: "default" });
+    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      for (const element of clause.namedBindings.elements) {
+        if (element.isTypeOnly) continue;
+        bindings.set(element.name.text, { module: spec.text, name: element.propertyName?.text ?? element.name.text });
+      }
+    } else if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+      bindings.set(clause.namedBindings.name.text, { module: spec.text, name: "*" });
+    }
+  }
+  return bindings;
+}
+
+/**
+ * 组件声明级依赖：只收集该声明体内实际引用的 import 绑定。
+ * 整个文件的 import 不能冒充组件依赖；无法建立引用的绑定不会被计入。
+ */
+function dependencyAnalysisOf(node, bindings) {
+  const modules = new Set();
+  const usedBindings = new Set();
+  const visit = (child) => {
+    if (ts.isImportDeclaration(child)) return;
+    if (ts.isIdentifier(child)) {
+      const parent = child.parent;
+      // 属性名 / 对象键 / 声明名不是对绑定的运行时引用。
+      if (parent && ts.isPropertyAccessExpression(parent) && parent.name === child) return;
+      if (parent && ts.isPropertyAssignment(parent) && parent.name === child) return;
+      if (parent && ts.isJsxAttribute(parent) && parent.name === child) return;
+      const binding = bindings.get(child.text);
+      if (binding) {
+        modules.add(binding.module);
+        usedBindings.add(child.text);
+      }
+    }
+    ts.forEachChild(child, visit);
+  };
+  visit(node);
+  return {
+    modules: [...modules].sort().slice(0, 20),
+    usedBindings: [...usedBindings].sort(),
+    scope: "declaration",
+  };
+}
+
+function classifyLayer(rel, name, visibility, moduleGroup, category) {
+  if (moduleGroup === "ui") {
+    if (!visibility || visibility === "private") return "internal";
+    if (CURATED_PRIMITIVE.has(name) || category === "basic") return "primitive";
+    if (CURATED_COMPOSITE.has(name) || category === "composite") return "composite";
+    return "composite";
+  }
+  if (/Page$|View$|WorkbenchShell|ComponentLibraryPanel/.test(name)) return "page";
+  if (visibility === "private") return "internal";
+  return "business";
+}
+
+function categoryOf(name, moduleGroup, configured) {
+  if (configured) return { category: configured, origin: "configured" };
+  if (CURATED_PRIMITIVE.has(name)) return { category: "basic", origin: "configured" };
+  if (CURATED_COMPOSITE.has(name)) return { category: "composite", origin: "configured" };
+  // 不按名称或模块批量猜业务语义；无法确认保留 unknown。
+  return { category: "unknown", origin: "detected" };
+}
+
+function catalogOf(stableKey, visibility, layer, moduleGroup) {
+  const configuredGroup = COMPONENT_LIBRARY_CONFIG.reusableCatalog?.[stableKey];
+  if (configuredGroup) {
+    return {
+      catalogScope: "reusable",
+      reuseGroup: configuredGroup,
+      catalogOrigin: "configured",
+    };
+  }
+  if (visibility === "public" && layer !== "page") {
+    if (layer === "business") {
+      return { catalogScope: "reusable", reuseGroup: "business", catalogOrigin: "detected" };
+    }
+    return {
+      catalogScope: "reusable",
+      reuseGroup: layer === "composite" ? "composite" : moduleGroup === "workbench" ? "workspace-shared" : "public-ui",
+      catalogOrigin: "detected",
+    };
+  }
+  // module/private/page 未显式登记时不进入默认可复用目录。
+  return { catalogScope: "engineering", reuseGroup: "none", catalogOrigin: "detected" };
+}
+
+function previewCapabilityFor(name, dependency, isPublic, stableKey) {
+  // 自动发现只能给出能力标签；代码执行权只属于 publicIndexes 的静态白名单
+  // 与显式登记的受控业务预览，不能仅凭名称或整文件文本命中。
+  const controlled = COMPONENT_LIBRARY_CONFIG.controlledPreviews?.[stableKey];
+  if (controlled) return { capability: controlled.capability, reason: controlled.reason ?? null };
+  if (isPublic && PREVIEW_INTERACTIVE.has(name)) return { capability: "interactive", reason: null };
+  if (isPublic && PREVIEW_DISPLAY.has(name)) return { capability: "display", reason: null };
+  const hostBinding = dependency.usedBindings.some((binding) => /^use[A-Za-z]+Store$/.test(binding));
+  const hostModule = dependency.modules.some(
+    (module) =>
+      module.startsWith("@tauri-apps/") ||
+      /\/store\/(use|create)/.test(module) ||
+      /\/lib\/bridge$/.test(module) ||
+      /\/ipc$/.test(module),
+  );
+  if (hostBinding || hostModule) {
+    return { capability: "host-required", reason: "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器" };
+  }
+  return {
+    capability: "metadata-only",
+    reason: isPublic ? "未登记静态预览白名单" : "模块内部组件，未登记预览",
+  };
 }
 
 function hasJsx(node) {
@@ -443,43 +574,6 @@ function buildAliasMap(checker, sourceFiles) {
   return aliases;
 }
 
-function classifyLayer(rel, name, visibility, moduleGroup) {
-  if (moduleGroup === "ui") {
-    if (!visibility || visibility === "private") return "internal";
-    if (CURATED_PRIMITIVE.has(name)) return "primitive";
-    if (CURATED_COMPOSITE.has(name)) return "composite";
-    return "composite";
-  }
-  if (/Page$|View$|WorkbenchShell|ComponentLibraryPanel/.test(name)) return "page";
-  if (visibility === "private") return "internal";
-  return "business";
-}
-
-function dependencyModulesOf(file) {
-  const modules = [];
-  for (const statement of file.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    const spec = statement.moduleSpecifier;
-    if (ts.isStringLiteral(spec)) modules.push(spec.text);
-  }
-  return [...new Set(modules)].sort().slice(0, 20);
-}
-
-function previewCapabilityFor(name, fileText, isPublic, stableKey) {
-  // 自动发现只能给出能力标签；代码执行权只属于 publicIndexes 的静态白名单
-  // 与显式登记的受控业务预览，不能仅凭名称或文本命中。
-  const controlled = COMPONENT_LIBRARY_CONFIG.controlledPreviews?.[stableKey];
-  if (controlled) return { capability: controlled.capability, reason: controlled.reason ?? null };
-  if (isPublic && PREVIEW_INTERACTIVE.has(name)) return { capability: "interactive", reason: null };
-  if (isPublic && PREVIEW_DISPLAY.has(name)) return { capability: "display", reason: null };
-  const hostImports = /use[A-Za-z]+Store|@tauri-apps|invokeCommand|from ["']\.\/.*ipc|from ["']\.\.\/.*ipc/.test(fileText);
-  if (hostImports) return { capability: "host-required", reason: "依赖 Store/IPC/文件系统，需受控宿主适配器" };
-  return {
-    capability: isPublic ? "metadata-only" : "metadata-only",
-    reason: isPublic ? "未登记静态预览白名单" : "模块内部组件，未登记预览",
-  };
-}
-
 function buildUsageMap(checker, files) {
   const usage = new Map();
   const add = (target, file, line) => {
@@ -542,13 +636,17 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
     const type = componentTypeOf(checker, target, decl);
     const signature = signatureOf(checker, type);
     const { props, propsTypeName } = propsOfSignature(checker, signature, decl);
-    const defaults = collectDefaults(declFile);
+    const defaults = collectDefaults(decl);
     const withDefaults = props.map((prop) => ({ ...prop, defaultValue: defaults.get(prop.name) ?? null }));
     const text = readText(declFile.fileName);
     const description = jsDocText(decl).split("\n")[0]?.trim() || headerSummary(text);
     const declName = declarationName(decl);
     const stableKey = `${rel}#${declName}`;
-    const preview = previewCapabilityFor(displayName, text, visibility === "public", stableKey);
+    const categoryInfo = categoryOf(displayName, moduleGroup, COMPONENT_LIBRARY_CONFIG.categories?.[stableKey]);
+    const layer = classifyLayer(rel, displayName, visibility, moduleGroup, categoryInfo.category);
+    const dependency = dependencyAnalysisOf(decl, importBindingsOf(declFile));
+    const preview = previewCapabilityFor(displayName, dependency, visibility === "public", stableKey);
+    const catalog = catalogOf(stableKey, visibility, layer, moduleGroup);
     const usage = usageMap.get(key) ?? [];
     const aliases = [...new Set([displayName, ...publicAliases])].filter(Boolean);
     const record = {
@@ -562,12 +660,15 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
       moduleGroup,
       assetType,
       isReactComponent: true,
-      layer: classifyLayer(rel, displayName, visibility, moduleGroup),
+      layer,
       visibility,
+      catalogScope: catalog.catalogScope,
+      reuseGroup: catalog.reuseGroup,
+      catalogOrigin: catalog.catalogOrigin,
       previewCapability: preview.capability,
       previewReason: preview.reason,
-      category: "unknown",
-      categoryOrigin: "detected",
+      category: categoryInfo.category,
+      categoryOrigin: categoryInfo.origin,
       description,
       propsTypeName,
       props: withDefaults,
@@ -578,7 +679,7 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
       exportNames: aliases,
       usageLocations: usage.slice(0, 20),
       usageCount: usage.length,
-      dependencyModules: dependencyModulesOf(declFile),
+      dependencyModules: dependency.modules,
       declarationHash: hashText(text),
       lineStart: declarationLine(decl, declFile),
       lineEnd: declarationLine(decl, declFile),
@@ -653,6 +754,9 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
           moduleGroup: moduleGroupOf(rel),
           layer: "internal",
           visibility: "module",
+          catalogScope: "engineering",
+          reuseGroup: "none",
+          catalogOrigin: "detected",
           previewCapability: "metadata-only",
           parseStatus: "partial",
           description: jsDocText(decl).split("\n")[0] ?? "",
@@ -663,17 +767,6 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
 
   // 未导出但已识别的内部组件也进入 records；上面遍历已经覆盖同文件声明。
   const assets = [...records.values()];
-  for (const asset of assets) {
-    if (asset.category === "unknown") {
-      asset.category = CURATED_PRIMITIVE.has(asset.name)
-        ? "basic"
-        : CURATED_COMPOSITE.has(asset.name)
-          ? "composite"
-          : asset.moduleGroup === "ui"
-            ? "composite"
-            : "business";
-    }
-  }
   assets.sort((a, b) => a.modulePath.localeCompare(b.modulePath) || a.name.localeCompare(b.name));
 
   return {

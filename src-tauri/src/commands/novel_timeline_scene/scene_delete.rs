@@ -17,7 +17,9 @@ pub fn scene_delete_in_conn(
 ) -> AppResult<()> {
     ensure_novel_project(conn, project_id, true)?;
     read_scene(conn, project_id, id)?;
-    let versions = crate::commands::novel_arcs_threads::capture_scene_reference_versions(conn, project_id, id)?;
+    let versions = crate::commands::novel_arcs_threads::capture_scene_reference_versions(
+        conn, project_id, id,
+    )?;
     let before = crate::commands::novel_revisions::capture_review_references(
         conn,
         project_id,
@@ -28,7 +30,7 @@ pub fn scene_delete_in_conn(
         project_id,
         crate::commands::novel_continuity::ContinuityReferenceTarget::Scene(id),
     )?;
-    note_timeline_reference_delete(conn,project_id,TimelineReferenceTarget::Scene(id),actor)?;
+    note_timeline_reference_delete(conn, project_id, TimelineReferenceTarget::Scene(id), actor)?;
     let changed = conn.execute(
         "DELETE FROM novel_scene_plans WHERE id=?1 AND project_id=?2",
         params![id, project_id],

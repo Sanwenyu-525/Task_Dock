@@ -1,18 +1,26 @@
-//! 中栏：文档列表与真实检索结果。
+//! 中栏：文档列表与全文检索结果。
 //!
-//! - 列表走 `capabilityDocumentList`（query / status / sourceKind 过滤 + 分页）；
-//! - 检索走 `capabilityKnowledgeSearch`，展示 rank、片段高亮、知识库/文档来源、状态与分块偏移；
-//! - 命中项点击直接定位到对应文档；空态按场景给出可执行入口。
+//! - 普通列表走 `capabilityDocumentList`（status / sourceKind 过滤 + 分页），
+//!   输入搜索草稿不会触发列表请求；
+//! - 全文检索走 `capabilityKnowledgeSearch`，只在 Enter / 搜索按钮时提交，
+//!   仅覆盖已索引文档，status 筛选在检索模式隐藏；
+//! - rank 展示为匹配类别，不是名次或相似度；
+//! - 普通列表分页与检索分页是两个独立入口；头部统计按当前视图取 total。
+//! - 无库/空库都有固定层级的主区域引导，空库五种来源入口只出现一次。
 
 import {
+  ArrowLeft,
+  BookOpen,
   Download,
   FilePlus2,
+  FileText,
   FolderPlus,
   Pencil,
   RefreshCw,
   Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { EmptyState, SearchField, Select, StatusBadge } from "../../ui";
 import type {
@@ -24,7 +32,16 @@ import type {
   KnowledgeSourceKind,
 } from "../../../lib/bridge";
 import { AgentOperationHighlight } from "../../agents/operations/AgentOperationHighlight";
-import { highlightQuery, sourceLabel, statusTone, type ImportKind, type Translator } from "./shared";
+import {
+  highlightQuery,
+  modeLabel,
+  searchMatchLabel,
+  sourceLabel,
+  statusTone,
+  type ImportKind,
+  type Translator,
+} from "./shared";
+import { formatCapabilityTime } from "../formatTime";
 
 interface DocListColumnProps {
   t: Translator;
@@ -32,25 +49,40 @@ interface DocListColumnProps {
   docs: KnowledgeDocument[];
   total: number;
   hasMore: boolean;
-  loading: boolean;
+  docsLoading: boolean;
+  docsMoreBusy: boolean;
+  docsError: string | null;
+  listsLoading: boolean;
+  listsError: string | null;
+  globalKbCount: number | null;
+  onRetryLists: () => void;
+  onNewKb: () => void;
+  onRetryDocs: () => void;
   activeDocId: string | null;
+  searchDraft: string;
+  onSearchDraftChange: (value: string) => void;
+  activeSearchQuery: string | null;
   searchResult: KnowledgeSearchPage | null;
   searchBusy: boolean;
-  query: string;
-  onQueryChange: (value: string) => void;
+  searchMoreBusy: boolean;
+  searchError: string | null;
   onSearch: () => void;
   onClearSearch: () => void;
+  onLoadMoreSearch: () => void;
   status: "" | KnowledgeDocStatus;
   onStatusChange: (value: "" | KnowledgeDocStatus) => void;
   sourceKind: "" | KnowledgeSourceKind;
   onSourceKindChange: (value: "" | KnowledgeSourceKind) => void;
+  onClearFilters: () => void;
   onSelectDoc: (id: string, hit?: KnowledgeSearchHit) => void;
   onImport: (kind: ImportKind) => void;
   onRebuild: () => void;
+  rebuildBusy: boolean;
+  kbBusy: boolean;
   onEditKb: () => void;
   onDeleteKb: () => void;
-  busy: boolean;
   onLoadMore: () => void;
+  onBackToNav: () => void;
 }
 
 const SOURCE_KINDS: KnowledgeSourceKind[] = ["file", "folder", "note", "capture", "text"];
@@ -61,33 +93,82 @@ export default function DocListColumn({
   docs,
   total,
   hasMore,
-  loading,
+  docsLoading,
+  docsMoreBusy,
+  docsError,
+  listsLoading,
+  listsError,
+  globalKbCount,
+  onRetryLists,
+  onNewKb,
+  onRetryDocs,
   activeDocId,
+  searchDraft,
+  onSearchDraftChange,
+  activeSearchQuery,
   searchResult,
   searchBusy,
-  query,
-  onQueryChange,
+  searchMoreBusy,
+  searchError,
   onSearch,
   onClearSearch,
+  onLoadMoreSearch,
   status,
   onStatusChange,
   sourceKind,
   onSourceKindChange,
+  onClearFilters,
   onSelectDoc,
   onImport,
   onRebuild,
+  rebuildBusy,
+  kbBusy,
   onEditKb,
   onDeleteKb,
-  busy,
   onLoadMore,
+  onBackToNav,
 }: DocListColumnProps) {
   if (!base) {
+    const scopeEmpty = (globalKbCount ?? 0) > 0;
     return (
-      <div className="cap-col">
+      <div className="cap-col kb-docs">
         <div className="cap-col-head">
-          <span>{t("cap.kb.select")}</span>
+          <span>{t("cap.kb.listTitle")}</span>
+          <button type="button" className="btn xs kb-back" onClick={onBackToNav}>
+            <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToNav")}
+          </button>
         </div>
-        <EmptyState title={t("cap.kb.select")} hint={t("cap.kb.selectHint")} />
+        {listsLoading ? (
+          <EmptyState role="status" title={t("cap.kb.loading")} />
+        ) : listsError ? (
+          <EmptyState
+            role="alert"
+            title={t("cap.kb.listsLoadError")}
+            hint={listsError}
+            action={
+              <button type="button" className="btn sm" onClick={onRetryLists}>
+                {t("common.retry")}
+              </button>
+            }
+          />
+        ) : (
+          <div className="kb-main-empty kb-onboard">
+            <div className="kb-empty-icon" aria-hidden="true">
+              <BookOpen size={26} />
+            </div>
+            <h3>
+              {scopeEmpty
+                ? t("cap.kb.scopeEmpty.title")
+                : t("cap.kb.onboarding.title")}
+            </h3>
+            <p className="cap-muted">
+              {scopeEmpty ? t("cap.kb.scopeEmpty.hint") : t("cap.kb.onboarding.hint")}
+            </p>
+            <button type="button" className="btn primary" onClick={onNewKb}>
+              {t("cap.kb.onboarding.cta")}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -99,31 +180,73 @@ export default function DocListColumn({
     { kind: "capture", label: t("cap.kb.importCapture"), icon: Download },
     { kind: "text", label: t("cap.kb.addText"), icon: FilePlus2 },
   ];
+  const importHint: Record<ImportKind, string> = {
+    file: t("cap.kb.source.file"),
+    folder: t("cap.kb.source.folder"),
+    note: t("cap.kb.source.note"),
+    capture: t("cap.kb.source.capture"),
+    text: t("cap.kb.source.text"),
+  };
+
+  const searchMode = activeSearchQuery !== null;
+  const filtersActive = status !== "" || sourceKind !== "";
+  const emptyKb =
+    !searchMode &&
+    !filtersActive &&
+    !docsLoading &&
+    !docsError &&
+    docs.length === 0 &&
+    total === 0;
+  const draftQuery = searchDraft.trim();
+  const submittedQuery = activeSearchQuery ?? "";
+  const draftDirty = draftQuery !== submittedQuery;
+  const displayTotal = searchMode
+    ? searchResult
+      ? t("cap.kb.header.searchTotal", { total: searchResult.total })
+      : t("cap.kb.header.searchLoading")
+    : t("cap.kb.header.docTotal", { total });
 
   return (
     <div className="cap-col kb-docs">
       <div className="cap-col-head">
         <span className="cap-ellipsis">{base.name}</span>
-        <span className="cap-muted">{total}</span>
-      </div>
-
-      <div className="cap-toolbar">
-        {importActions.map((action) => (
-          <button
-            key={action.kind}
-            type="button"
-            className="btn xs"
-            onClick={() => onImport(action.kind)}
-          >
-            <action.icon size={12} aria-hidden="true" /> {action.label}
+        <span className="cap-inline">
+          <span className={`cap-muted kb-doc-total${searchMode ? " is-search" : ""}`}>
+            {displayTotal}
+          </span>
+          <button type="button" className="btn xs kb-back" onClick={onBackToNav}>
+            <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToNav")}
           </button>
-        ))}
+        </span>
       </div>
 
-      <div className="cap-toolbar">
+      {!emptyKb ? (
+        <div
+          className="cap-toolbar kb-toolbar-group kb-import-group"
+          role="group"
+          aria-label={t("cap.kb.group.import")}
+        >
+          {importActions.map((action) => (
+            <button
+              key={action.kind}
+              type="button"
+              className="btn xs"
+              onClick={() => onImport(action.kind)}
+            >
+              <action.icon size={12} aria-hidden="true" /> {action.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div
+        className="cap-toolbar kb-toolbar-group kb-query-group"
+        role="group"
+        aria-label={t("cap.kb.group.query")}
+      >
         <SearchField
-          value={query}
-          onChange={onQueryChange}
+          value={searchDraft}
+          onChange={onSearchDraftChange}
           ariaLabel={t("cap.doc.searchPlaceholder")}
           placeholder={t("cap.doc.searchPlaceholder")}
           size="compact"
@@ -135,18 +258,25 @@ export default function DocListColumn({
         <button type="button" className="btn xs" disabled={searchBusy} onClick={onSearch}>
           <Search size={12} aria-hidden="true" /> {t("cap.search")}
         </button>
-        <Select
-          value={status}
-          options={[
-            { value: "", label: t("common.all") },
-            { value: "indexed", label: t("cap.doc.status.indexed") },
-            { value: "pending", label: t("cap.doc.status.pending") },
-            { value: "failed", label: t("cap.doc.status.failed") },
-          ]}
-          onChange={(value) => onStatusChange(value as "" | KnowledgeDocStatus)}
-          ariaLabel={t("cap.doc.statusTitle")}
-          size="sm"
-        />
+        {searchMode ? (
+          <button type="button" className="btn xs" onClick={onClearSearch}>
+            <X size={12} aria-hidden="true" /> {t("cap.kb.search.clear")}
+          </button>
+        ) : null}
+        {!searchMode ? (
+          <Select
+            value={status}
+            options={[
+              { value: "", label: t("common.all") },
+              { value: "indexed", label: t("cap.doc.status.indexed") },
+              { value: "pending", label: t("cap.doc.status.pending") },
+              { value: "failed", label: t("cap.doc.status.failed") },
+            ]}
+            onChange={(value) => onStatusChange(value as "" | KnowledgeDocStatus)}
+            ariaLabel={t("cap.doc.statusTitle")}
+            size="sm"
+          />
+        ) : null}
         <Select
           value={sourceKind}
           options={[
@@ -157,62 +287,150 @@ export default function DocListColumn({
           ariaLabel={t("cap.kb.filter.source")}
           size="sm"
         />
-        <span className="cap-toolbar-spacer" />
-        <button type="button" className="btn xs" disabled={busy} onClick={onRebuild}>
-          <RefreshCw size={12} aria-hidden="true" /> {t("cap.kb.rebuild")}
+      </div>
+
+      {searchMode ? (
+        <div className="kb-search-state" role="status">
+          {draftDirty
+            ? t("cap.kb.search.draftChanged", { query: submittedQuery })
+            : t("cap.kb.search.active", { query: submittedQuery })}
+        </div>
+      ) : draftQuery ? (
+        <div className="kb-search-state is-draft" role="status">
+          {t("cap.kb.search.draft")}
+        </div>
+      ) : null}
+
+      <div
+        className="cap-toolbar kb-toolbar-group kb-manage-group"
+        role="group"
+        aria-label={t("cap.kb.group.manage")}
+      >
+        <button
+          type="button"
+          className="btn xs"
+          disabled={rebuildBusy || kbBusy}
+          onClick={onRebuild}
+        >
+          <RefreshCw size={12} aria-hidden="true" />
+          {rebuildBusy ? t("cap.kb.rebuilding") : t("cap.kb.rebuild")}
         </button>
-        <button type="button" className="btn xs" onClick={onEditKb}>
+        <button type="button" className="btn xs" disabled={kbBusy || rebuildBusy} onClick={onEditKb}>
           <Pencil size={12} aria-hidden="true" /> {t("cap.edit")}
         </button>
-        <button type="button" className="btn xs" onClick={onDeleteKb}>
+        <button
+          type="button"
+          className="btn xs"
+          disabled={kbBusy || rebuildBusy}
+          onClick={onDeleteKb}
+        >
           <Trash2 size={12} aria-hidden="true" /> {t("cap.delete")}
         </button>
       </div>
 
-      {searchResult ? (
-        <div className="cap-hits">
-          <div className="cap-muted">
-            {t("cap.search.summary", { total: searchResult.total, query: searchResult.query })}
-          </div>
-          {searchResult.hits.map((hit) => (
-            <button
-              key={`${hit.docId}-${hit.chunkOffset}`}
-              type="button"
-              className="cap-hit"
-              onClick={() => onSelectDoc(hit.docId, hit)}
-            >
-              <span className="cap-list-title">
-                <StatusBadge tone={statusTone(hit.status as KnowledgeDocStatus)} size="sm">
-                  {t(`cap.doc.status.${hit.status}` as "cap.doc.status.indexed")}
-                </StatusBadge>
-                <span className="cap-ellipsis">{hit.title}</span>
-                <span className="kb-hit-rank">
-                  {t("cap.kb.search.rank", { rank: hit.rank + 1 })}
-                </span>
-              </span>
-              <span className="cap-hit-snippet">
-                {highlightQuery(hit.snippet, searchResult.query)}
-              </span>
-              <span className="cap-muted">
-                {hit.kbName} · {sourceLabel(t, hit.sourceKind)} ·{" "}
-                {t("cap.search.offset", { offset: hit.chunkOffset })}
-              </span>
-            </button>
-          ))}
-          {searchResult.hits.length === 0 ? (
+      {searchMode ? (
+        <div className="cap-hits kb-search-results">
+          <p className="cap-muted">{t("cap.kb.search.scopeHint")}</p>
+
+          {searchBusy && !searchResult ? (
+            <EmptyState role="status" title={t("cap.kb.loading")} />
+          ) : null}
+
+          {!searchBusy && searchError && !searchResult ? (
             <EmptyState
-              title={t("cap.search.noResults")}
-              hint={t("cap.kb.search.noResultHint", { query: searchResult.query })}
+              role="alert"
+              title={t("cap.kb.search.error")}
+              hint={searchError}
+              action={
+                <button type="button" className="btn sm" onClick={onSearch}>
+                  {t("common.retry")}
+                </button>
+              }
             />
+          ) : null}
+
+          {searchResult ? (
+            <>
+              <div className="cap-muted">
+                {t("cap.search.summary", { total: searchResult.total, query: searchResult.query })}
+              </div>
+              {searchResult.hits.map((hit) => (
+                <button
+                  key={hit.docId}
+                  type="button"
+                  className="cap-hit"
+                  onClick={() => onSelectDoc(hit.docId, hit)}
+                >
+                  <span className="cap-list-title">
+                    <StatusBadge tone={statusTone(hit.status as KnowledgeDocStatus)} size="sm">
+                      {t(`cap.doc.status.${hit.status}` as "cap.doc.status.indexed")}
+                    </StatusBadge>
+                    <span className="cap-ellipsis">{hit.title}</span>
+                    <span className="kb-hit-rank">{searchMatchLabel(t, hit.rank)}</span>
+                  </span>
+                  <span className="cap-hit-snippet">
+                    {highlightQuery(hit.snippet, searchResult.query)}
+                  </span>
+                  <span className="cap-muted">
+                    {hit.kbName} · {sourceLabel(t, hit.sourceKind)} ·{" "}
+                    {t("cap.search.offset", { offset: hit.chunkOffset })}
+                  </span>
+                </button>
+              ))}
+              {searchResult.hits.length === 0 ? (
+                <EmptyState
+                  title={t("cap.search.noResults")}
+                  hint={t("cap.kb.search.noResultHint", { query: searchResult.query })}
+                  action={
+                    <button type="button" className="btn sm" onClick={onClearSearch}>
+                      {t("cap.kb.search.clear")}
+                    </button>
+                  }
+                />
+              ) : null}
+              {searchError ? (
+                <p className="cap-warning" role="alert">
+                  {t("cap.kb.search.moreError")}: {searchError}
+                </p>
+              ) : null}
+              {searchResult.hasMore ? (
+                <button
+                  type="button"
+                  className="btn xs kb-load-more"
+                  onClick={onLoadMoreSearch}
+                  disabled={searchMoreBusy}
+                >
+                  {searchMoreBusy ? t("cap.kb.loading") : t("cap.kb.more")}
+                </button>
+              ) : null}
+            </>
           ) : null}
         </div>
       ) : (
         <div className="cap-list">
+          {docsLoading && docs.length === 0 ? (
+            <EmptyState role="status" title={t("cap.kb.loading")} />
+          ) : null}
+
+          {!docsLoading && docsError && docs.length === 0 ? (
+            <EmptyState
+              role="alert"
+              title={t("cap.kb.docsLoadError")}
+              hint={docsError}
+              action={
+                <button type="button" className="btn sm" onClick={onRetryDocs}>
+                  {t("common.retry")}
+                </button>
+              }
+            />
+          ) : null}
+
           {docs.map((doc) => (
             <button
               key={doc.id}
               type="button"
               className={`cap-list-item${doc.id === activeDocId ? " active" : ""}`}
+              aria-pressed={doc.id === activeDocId}
               onClick={() => onSelectDoc(doc.id)}
             >
               <span className="cap-list-title">
@@ -223,41 +441,70 @@ export default function DocListColumn({
                 <AgentOperationHighlight resourceKind="knowledge" resourceId={doc.id} indicatorMax={1} />
               </span>
               <span className="cap-list-meta">
-                {sourceLabel(t, doc.sourceKind)} · {doc.chunkCount} {t("cap.doc.chunksUnit")}
+                {sourceLabel(t, doc.sourceKind)} · {modeLabel(t, doc.sourceMode)} ·{" "}
+                {doc.chunkCount} {t("cap.doc.chunksUnit")} · {formatCapabilityTime(doc.updatedAt)}
               </span>
               {doc.error ? <span className="cap-muted cap-danger">{doc.error}</span> : null}
             </button>
           ))}
 
-          {!loading && docs.length === 0 ? (
-            <EmptyState
-              title={t("cap.doc.empty")}
-              hint={t("cap.doc.emptyHint")}
-              icon={<Upload size={18} />}
-              action={
-                <div className="kb-empty-actions">
+          {!docsLoading && !docsError && docs.length === 0 ? (
+            filtersActive ? (
+              <EmptyState
+                title={t("cap.kb.filter.empty")}
+                hint={t("cap.kb.filter.emptyHint")}
+                action={
+                  <button type="button" className="btn sm" onClick={onClearFilters}>
+                    {t("cap.kb.filter.clear")}
+                  </button>
+                }
+              />
+            ) : (
+              <div className="kb-main-empty kb-doc-empty">
+                <div className="kb-empty-icon" aria-hidden="true">
+                  <FileText size={26} />
+                </div>
+                <h3>{t("cap.kb.emptyKb.title", { name: base.name })}</h3>
+                <span className="kb-empty-count">
+                  {t("cap.kb.emptyKb.count", { count: total })}
+                </span>
+                <p className="cap-muted">{t("cap.kb.emptyKb.hint")}</p>
+                <div className="kb-empty-sources" role="group" aria-label={t("cap.kb.group.import")}>
                   {importActions.map((action) => (
                     <button
                       key={action.kind}
                       type="button"
-                      className="btn xs"
+                      className="kb-source-card"
                       onClick={() => onImport(action.kind)}
                     >
-                      {action.label}
+                      <action.icon size={16} aria-hidden="true" />
+                      <span className="kb-source-label">{action.label}</span>
+                      <span className="kb-source-hint">{importHint[action.kind]}</span>
                     </button>
                   ))}
                 </div>
-              }
-            />
+              </div>
+            )
+          ) : null}
+
+          {docs.length > 0 && docsError ? (
+            <p className="cap-warning" role="alert">
+              {t("cap.kb.moreError")}: {docsError}
+            </p>
+          ) : null}
+
+          {hasMore ? (
+            <button
+              type="button"
+              className="btn xs kb-load-more"
+              onClick={onLoadMore}
+              disabled={docsLoading || docsMoreBusy}
+            >
+              {docsMoreBusy ? t("cap.kb.loading") : t("cap.kb.more")}
+            </button>
           ) : null}
         </div>
       )}
-
-      {hasMore && !searchResult ? (
-        <button type="button" className="btn xs" onClick={onLoadMore} disabled={loading}>
-          {t("cap.kb.more")}
-        </button>
-      ) : null}
     </div>
   );
 }

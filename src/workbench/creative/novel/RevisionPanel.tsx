@@ -12,7 +12,7 @@
 //! 快照正文只在按需预览时经 `novelManuscriptRevisionGet` 读取；删除只对非最新快照开放。
 //! 归档项目只读；快照、恢复等写入口在归档态置灰并说明原因。
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Check,
@@ -28,6 +28,7 @@ import {
 import {
   ConfirmDialog,
   EmptyState,
+  SearchField,
   Select,
   Switch,
   WorkspacePanel,
@@ -43,6 +44,7 @@ import {
   REVIEW_ISSUE_SEVERITY_LABELS,
   REVIEW_ISSUE_STATUS_LABELS,
   REVIEW_ISSUE_TYPE_LABELS,
+  diffStatsText,
   issueIsOpen,
   revisionLabel,
   revisionSourceLabel,
@@ -109,13 +111,18 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
   const { source, note, createOpen, restoreTarget, deleteTarget, setSource, setNote, setCreateOpen,
     setRestoreTarget, setDeleteTarget, createSnapshot, restore, deleteSnapshot } = actions;
   const busy = data.busy || actions.busy;
-  const actionError = actions.actionError ?? data.actionError;
+  /** 写操作失败提示（创建/恢复/删除）；diff 失败由 data.actionError 单独承担，二者不混用。 */
+  const writeError = actions.actionError;
+  const diffError = data.actionError;
   const [highlightChanges, setHighlightChanges] = useState(true);
   const [diffView, setDiffView] = useState<"diff" | "all">("diff");
   const [focusIndex, setFocusIndex] = useState(0);
   const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(new Set());
+  const [chapterQuery, setChapterQuery] = useState("");
+  const retryTimer = useRef<number | null>(null);
   useEffect(() => { setFocusIndex(0); }, [chapterId]);
-  useEffect(() => { setCollapsedVolumes(new Set()); }, [projectId]);
+  useEffect(() => { setCollapsedVolumes(new Set()); setChapterQuery(""); }, [projectId]);
+  useEffect(() => () => { if (retryTimer.current !== null) window.clearTimeout(retryTimer.current); }, []);
   useProjectOperationRefresh(projectId, REVISION_OPERATION_KINDS, () => { void data.reload(); },
     busy || createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || !data.initialLoaded);
 
@@ -147,7 +154,12 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
     return counts;
   }, [snapshot]);
 
-  const volumeGroups = useMemo(() => groupByVolume(chapters, volumes), [chapters, volumes]);
+  const query = chapterQuery.trim().toLowerCase();
+  const filteredChapters = useMemo(
+    () => (query ? chapters.filter((chapter) => chapter.title.toLowerCase().includes(query)) : chapters),
+    [chapters, query],
+  );
+  const volumeGroups = useMemo(() => groupByVolume(filteredChapters, volumes), [filteredChapters, volumes]);
 
   /** 差异行下标（仅非 equal），用于上一处/下一处定位。 */
   const changedIndexes = useMemo(
@@ -164,6 +176,18 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
       else next.add(volumeKey);
       return next;
     });
+  }
+
+  /**
+   * 重算当前对比：diff 请求由 hook 按选中版本/对比目标自动发起；这里先清空选中再在下一拍
+   * 恢复，触发 diff 效果重跑。旧请求受 hook 内序号与章节代次保护，不会覆盖新结果。
+   */
+  function retryDiff() {
+    if (!selected) return;
+    const targetId = selected.id;
+    setSelectedId(null);
+    if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
+    retryTimer.current = window.setTimeout(() => setSelectedId(targetId), 0);
   }
 
   function gotoIssueReview() {
@@ -186,6 +210,10 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
 
   const summary = snapshot?.summary;
   const stats = diff?.stats ?? { equal: 0, added: 0, removed: 0, changed: 0 };
+  const changedTotal = stats.added + stats.removed + stats.changed;
+  const diffConsistent = Boolean(diff) && changedTotal === 0;
+  const showDiffError = Boolean(selected) && !diff && Boolean(diffError) && !previewError;
+  const diffLoading = Boolean(selected) && !diff && !showDiffError && !previewError && data.busy;
   const previewReady = Boolean(preview && selected && preview.id === selected.id);
 
   return (
@@ -232,15 +260,38 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
           className="novel-rev-tree"
           title="章节列表"
           subtitle="按卷归组；选中章节查看本章快照"
+          toolbar={
+            <SearchField
+              value={chapterQuery}
+              onChange={setChapterQuery}
+              ariaLabel="搜索章节"
+              placeholder="搜索章节标题"
+              size="compact"
+            />
+          }
           bodyClassName="novel-rev-tree-body"
         >
           {volumeGroups.length === 0 ? (
-            <WorkspaceState
-              kind="no-data"
-              density="inline"
-              title="还没有章节"
-              hint="先在正文写作中创建章节，快照会按章节归档。"
-            />
+            chapters.length === 0 ? (
+              <WorkspaceState
+                kind="no-data"
+                density="inline"
+                title="还没有章节"
+                hint="先在正文写作中创建章节，快照会按章节归档。"
+              />
+            ) : (
+              <WorkspaceState
+                kind="no-results"
+                density="inline"
+                title="没有匹配的章节"
+                hint={`搜索「${chapterQuery.trim()}」未命中章节标题。`}
+                action={
+                  <button type="button" className="novel-rev-link" onClick={() => setChapterQuery("")}>
+                    清空搜索
+                  </button>
+                }
+              />
+            )
           ) : (
             <ul className="novel-rev-tree-list">
               {volumeGroups.map((group) => {
@@ -366,6 +417,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                           <span className="novel-rev-snap-title">
                             {revisionSourceLabel(revision.source)}
                           </span>
+                          {revision.note && (
+                            <span className="novel-rev-snap-note">{revision.note}</span>
+                          )}
                           <span className="novel-rev-meta">
                             {stamp(revision.createdAt)} · {revision.wordCount} 字
                           </span>
@@ -485,7 +539,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                       取消
                     </button>
                   </div>
-                  {actionError && <p className="novel-rev-error">{actionError}</p>}
+                  {writeError && <p className="novel-rev-error" role="alert">{writeError}</p>}
                 </div>
               )}
 
@@ -531,6 +585,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                       </span>
                     </div>
                     <div className="novel-rev-toolbar">
+                      <span className="novel-rev-badge" title={`基准版本：${revisionLabel(selected)}`}>
+                        基准：{revisionLabel(selected)}
+                      </span>
                       <Select
                         ariaLabel="对比目标版本"
                         value={compareId ?? ""}
@@ -575,68 +632,106 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                     </p>
                   )}
 
-                  <div className="novel-rev-cards">
-                    <article className="novel-rev-card" aria-label="原版本内容">
-                      <header className="novel-rev-card-head">
-                        <span className="novel-rev-card-title">
-                          <History size={13} aria-hidden="true" />
-                          原版本 <span className="novel-rev-ver">v{selected.revisionNo}</span>
-                        </span>
-                        <span className="novel-rev-meta">
-                          {stamp(selected.createdAt)} · {selected.wordCount} 字
-                        </span>
-                      </header>
-                      <div className="novel-rev-card-body">
-                        {(diff?.lines ?? []).map((line, index) => {
-                          if (diffView === "diff" && line.kind === "equal") return null;
-                          const active = index === focusLineIndex;
-                          const emphasis = highlightChanges && line.kind !== "equal";
-                          return (
-                            <p
-                              key={`old-${line.kind}-${index}`}
-                              className={`novel-rev-line is-${line.kind}${emphasis ? " is-emphasis" : ""}${active ? " is-active" : ""}`}
-                            >
-                              {line.kind === "changed" ? <del>{line.oldText || " "}</del> : line.oldText || " "}
-                            </p>
-                          );
-                        })}
-                      </div>
-                    </article>
-
-                    <article className="novel-rev-card" aria-label="修订版内容">
-                      <header className="novel-rev-card-head">
-                        <span className="novel-rev-card-title">
-                          <History size={13} aria-hidden="true" />
-                          修订版{" "}
-                          <span className="novel-rev-ver">
-                            {diff?.to.revisionNo != null ? `v${diff.to.revisionNo}` : "当前"}
+                  {showDiffError ? (
+                    <WorkspaceState
+                      kind="error"
+                      density="block"
+                      title="版本差异读取失败"
+                      hint={`${diffError}；差异未加载前不会判定为「没有变化」。`}
+                      action={
+                        <button type="button" className="novel-btn" disabled={busy} onClick={retryDiff}>
+                          重试
+                        </button>
+                      }
+                    />
+                  ) : diffLoading ? (
+                    <WorkspaceState
+                      kind="refreshing"
+                      density="block"
+                      title="正在读取版本差异…"
+                      hint="基准版本与对比目标确定后，行级差异在后台计算。"
+                    />
+                  ) : diffConsistent ? (
+                    <WorkspaceState
+                      kind="no-data"
+                      density="block"
+                      title="所选两个版本内容一致"
+                      hint={diffStatsText(stats)}
+                    />
+                  ) : (
+                    <div className="novel-rev-cards">
+                      <article className="novel-rev-card" aria-label="基准版本内容">
+                        <header className="novel-rev-card-head">
+                          <span className="novel-rev-card-title">
+                            <History size={13} aria-hidden="true" />
+                            基准{" "}
+                            <span className="novel-rev-ver">
+                              {diff?.from.revisionNo != null ? `v${diff.from.revisionNo}` : `v${selected.revisionNo}`}
+                            </span>
                           </span>
-                          {diff && diff.to.revisionId == null && (
-                            <span className="novel-rev-badge is-accent">当前</span>
-                          )}
-                        </span>
-                        <span className="novel-rev-meta">
-                          {diff?.to.wordCount ?? selected.wordCount} 字
-                        </span>
-                      </header>
-                      <div className="novel-rev-card-body">
-                        {(diff?.lines ?? []).map((line, index) => {
-                          if (diffView === "diff" && line.kind === "equal") return null;
-                          const active = index === focusLineIndex;
-                          const emphasis = highlightChanges && line.kind !== "equal";
-                          return (
-                            <p
-                              key={`new-${line.kind}-${index}`}
-                              className={`novel-rev-line is-${line.kind}${emphasis ? " is-emphasis" : ""}${active ? " is-active" : ""}`}
-                            >
-                              {line.kind === "changed" ? <ins>{line.newText || " "}</ins> : line.newText || " "}
-                            </p>
-                          );
-                        })}
-                      </div>
-                    </article>
-                  </div>
+                          <span className="novel-rev-meta">
+                            {diff?.from.label ?? revisionLabel(selected)} · {diff?.from.wordCount ?? selected.wordCount} 字
+                          </span>
+                        </header>
+                        <div className="novel-rev-card-body">
+                          {(diff?.lines ?? []).map((line, index) => {
+                            if (diffView === "diff" && line.kind === "equal") return null;
+                            const active = index === focusLineIndex;
+                            const emphasis = highlightChanges && line.kind !== "equal";
+                            return (
+                              <p
+                                key={`old-${line.kind}-${index}`}
+                                className={`novel-rev-line is-${line.kind}${emphasis ? " is-emphasis" : ""}${active ? " is-active" : ""}`}
+                              >
+                                <span className="novel-rev-ln" aria-hidden="true">{line.oldLine ?? ""}</span>
+                                <span className="novel-rev-line-text">
+                                  {line.kind === "changed" ? <del>{line.oldText || " "}</del> : line.oldText || " "}
+                                </span>
+                              </p>
+                            );
+                          })}
+                        </div>
+                      </article>
 
+                      <article className="novel-rev-card" aria-label="对比版本内容">
+                        <header className="novel-rev-card-head">
+                          <span className="novel-rev-card-title">
+                            <History size={13} aria-hidden="true" />
+                            对比{" "}
+                            <span className="novel-rev-ver">
+                              {diff?.to.revisionNo != null ? `v${diff.to.revisionNo}` : "当前"}
+                            </span>
+                            {diff && diff.to.revisionId == null && (
+                              <span className="novel-rev-badge is-accent">当前</span>
+                            )}
+                          </span>
+                          <span className="novel-rev-meta">
+                            {diff?.to.label ?? "当前正文"} · {diff?.to.wordCount ?? selected.wordCount} 字
+                          </span>
+                        </header>
+                        <div className="novel-rev-card-body">
+                          {(diff?.lines ?? []).map((line, index) => {
+                            if (diffView === "diff" && line.kind === "equal") return null;
+                            const active = index === focusLineIndex;
+                            const emphasis = highlightChanges && line.kind !== "equal";
+                            return (
+                              <p
+                                key={`new-${line.kind}-${index}`}
+                                className={`novel-rev-line is-${line.kind}${emphasis ? " is-emphasis" : ""}${active ? " is-active" : ""}`}
+                              >
+                                <span className="novel-rev-ln" aria-hidden="true">{line.newLine ?? ""}</span>
+                                <span className="novel-rev-line-text">
+                                  {line.kind === "changed" ? <ins>{line.newText || " "}</ins> : line.newText || " "}
+                                </span>
+                              </p>
+                            );
+                          })}
+                        </div>
+                      </article>
+                    </div>
+                  )}
+
+                  {diff && changedTotal > 0 && (
                   <div className="novel-rev-legend-row">
                     <div className="novel-rev-legend" aria-label="改动统计">
                       <span>
@@ -677,6 +772,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                       />
                     </div>
                   </div>
+                  )}
 
                   {previewOpen && previewReady && preview && (
                     <section className="novel-rev-preview-panel" aria-label="快照正文预览">

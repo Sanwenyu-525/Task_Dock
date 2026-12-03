@@ -118,7 +118,7 @@
   color: var(--accent);
 }
 
-/* ── 列表行摘要 ──────────────────────────────────────────────────── */
+/* 列表行摘要 ──────────────────────────────────────────────────────── */
 
 .novel-wvo-row-excerpt {
   font-size: var(--font-size-10-5);
@@ -127,6 +127,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 侧栏工具栏：搜索框占满剩余宽度，可收缩不撑破侧栏；新建按钮保持固定宽度。 */
+.novel-worldview-shell .novel-toolbar .search-box {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* 列表行：长名称 / 长类型标签单行省略，不把侧栏撑出横向滚动。 */

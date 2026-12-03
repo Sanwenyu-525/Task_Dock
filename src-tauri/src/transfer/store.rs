@@ -19,9 +19,9 @@ use crate::file_workspace as fw;
 
 use super::{
     content_hash, dedupe_key, is_allowed, TransferAddReport, TransferCounts, TransferFilter,
-    TransferItem, TransferItemInput, TransferItemPatch, TransferPage, TransferRejection, ITEM_TYPES,
-    MAX_ADD_BATCH, MAX_CONTENT, MAX_DESCRIPTION_CHARS, MAX_INLINE_CONTENT, MAX_LIST_LIMIT,
-    MAX_TITLE_CHARS, SOURCE_MODULES,
+    TransferItem, TransferItemInput, TransferItemPatch, TransferPage, TransferRejection,
+    ITEM_TYPES, MAX_ADD_BATCH, MAX_CONTENT, MAX_DESCRIPTION_CHARS, MAX_INLINE_CONTENT,
+    MAX_LIST_LIMIT, MAX_TITLE_CHARS, SOURCE_MODULES,
 };
 
 const COLUMNS: &str = "id, item_type, source_module, source_id, dedupe_key, title, description, \
@@ -247,7 +247,11 @@ struct Prepared {
     id: Option<String>,
 }
 
-fn reject(title: impl Into<String>, code: &str, message: impl Into<String>) -> Result<Prepared, TransferRejection> {
+fn reject(
+    title: impl Into<String>,
+    code: &str,
+    message: impl Into<String>,
+) -> Result<Prepared, TransferRejection> {
     Err(TransferRejection {
         title: title.into(),
         code: code.into(),
@@ -255,10 +259,17 @@ fn reject(title: impl Into<String>, code: &str, message: impl Into<String>) -> R
     })
 }
 
-fn prepare(conn: &Connection, input: &TransferItemInput) -> AppResult<Result<Prepared, TransferRejection>> {
+fn prepare(
+    conn: &Connection,
+    input: &TransferItemInput,
+) -> AppResult<Result<Prepared, TransferRejection>> {
     let item_type = input.item_type.trim();
     if !is_allowed(ITEM_TYPES, item_type) {
-        return Ok(reject(input.title.clone(), "validation", format!("未知内容类型: {item_type}")));
+        return Ok(reject(
+            input.title.clone(),
+            "validation",
+            format!("未知内容类型: {item_type}"),
+        ));
     }
     let source_module = input.source_module.trim();
     if !is_allowed(SOURCE_MODULES, source_module) {
@@ -281,7 +292,11 @@ fn prepare(conn: &Connection, input: &TransferItemInput) -> AppResult<Result<Pre
     match item_type {
         "text" | "richtext" | "url" => {
             if content.trim().is_empty() {
-                return Ok(reject(derive_title(input, &content), "validation", "内容为空"));
+                return Ok(reject(
+                    derive_title(input, &content),
+                    "validation",
+                    "内容为空",
+                ));
             }
             let title = derive_title(input, &content);
             if let Err(e) = validate_content_size(&content, &title) {
@@ -705,7 +720,9 @@ pub fn update(db: &Db, id: &str, patch: &TransferItemPatch) -> AppResult<Transfe
         }
         if let Some(status) = patch.status.as_deref() {
             if !matches!(status, "ready" | "expired") {
-                return Err(AppError::Validation("只能手动设置为 ready 或 expired".into()));
+                return Err(AppError::Validation(
+                    "只能手动设置为 ready 或 expired".into(),
+                ));
             }
             item.status = status.to_string();
         }
@@ -743,7 +760,9 @@ pub fn update(db: &Db, id: &str, patch: &TransferItemPatch) -> AppResult<Transfe
                 )
                 .optional()?
             {
-                return Err(AppError::Conflict(format!("内容已在工作篮中（条目 {other}）")));
+                return Err(AppError::Conflict(format!(
+                    "内容已在工作篮中（条目 {other}）"
+                )));
             }
             if item.content.len() > MAX_INLINE_CONTENT {
                 let cid = uuid::Uuid::new_v4().to_string();

@@ -1,0 +1,5 @@
+warning: in the working copy of 'docs/ai-capability-center/验收证据/2026-11-30/report.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/taskdock-integration.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/taskdock-integration.test.mjs', LF will be replaced by CRLF the next time Git touches it
+EXITCODE=0 AT=20:18:42

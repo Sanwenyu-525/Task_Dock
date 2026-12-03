@@ -24,6 +24,12 @@ export interface ShelfInternalDragOptions {
   /** 垃圾桶矩形（viewport 坐标）；返回 null 表示当前不可投放。 */
   getTrashRect: () => DOMRect | null;
   onDrop: (ids: string[]) => void;
+  /** Alt 拖动命中分区标题时的目标；返回 null 表示未命中。 */
+  getGroupTarget?: (x: number, y: number) => string | null;
+  /** `groupId=null` 表示未分组；与垃圾桶互斥，垃圾桶优先。 */
+  onGroupDrop?: (ids: string[], groupId: string | null) => void;
+  /** 判断条目是否为文件夹；文件夹不参与 Alt 拖动归组，启动前先拦截。 */
+  isFolder?: (id: string) => boolean;
   onCancel?: () => void;
 }
 
@@ -32,6 +38,8 @@ export interface ShelfInternalDragHandlers {
   start: (event: ReactPointerEvent<HTMLElement>, ids: string[]) => void;
   active: boolean;
   overTrash: boolean;
+  /** 当前悬停的分区 id；null 表示未悬停（与 overTrash 互斥）。 */
+  overGroupId: string | null;
   point: ShelfInternalDragPoint | null;
   /** 视为拖拽收尾的 click 应被吞掉，避免误触选择/详情。 */
   shouldSuppressClick: () => boolean;
@@ -44,6 +52,7 @@ interface Session {
   startY: number;
   active: boolean;
   overTrash: boolean;
+  overGroupId: string | null;
   detach: () => void;
 }
 
@@ -61,16 +70,36 @@ export function useShelfInternalDrag({
   enabled,
   getTrashRect,
   onDrop,
+  getGroupTarget,
+  onGroupDrop,
+  isFolder,
   onCancel,
 }: ShelfInternalDragOptions): ShelfInternalDragHandlers {
-  const optionsRef = useRef({ enabled, getTrashRect, onDrop, onCancel });
-  optionsRef.current = { enabled, getTrashRect, onDrop, onCancel };
+  const optionsRef = useRef({
+    enabled,
+    getTrashRect,
+    onDrop,
+    getGroupTarget,
+    onGroupDrop,
+    isFolder,
+    onCancel,
+  });
+  optionsRef.current = {
+    enabled,
+    getTrashRect,
+    onDrop,
+    getGroupTarget,
+    onGroupDrop,
+    isFolder,
+    onCancel,
+  };
 
   const sessionRef = useRef<Session | null>(null);
   const mountedRef = useRef(true);
   const suppressUntilRef = useRef(0);
   const [active, setActive] = useState(false);
   const [overTrash, setOverTrash] = useState(false);
+  const [overGroupId, setOverGroupId] = useState<string | null>(null);
   const [point, setPoint] = useState<ShelfInternalDragPoint | null>(null);
 
   const finish = useCallback((drop: boolean) => {
@@ -81,10 +110,23 @@ export function useShelfInternalDrag({
     if (!mountedRef.current) return;
     setActive(false);
     setOverTrash(false);
+    setOverGroupId(null);
     setPoint(null);
     if (drop && session.active && session.overTrash) {
       suppressUntilRef.current = Date.now() + CLICK_SUPPRESS_MS;
       optionsRef.current.onDrop(session.ids);
+      return;
+    }
+    if (drop && session.active && session.overGroupId !== null) {
+      suppressUntilRef.current = Date.now() + CLICK_SUPPRESS_MS;
+      // 文件夹固定在固定文件夹区，归组前剔除；垃圾桶路径不受此过滤影响。
+      const groupIds = session.ids.filter((id) => !optionsRef.current.isFolder?.(id));
+      if (groupIds.length > 0) {
+        optionsRef.current.onGroupDrop?.(
+          groupIds,
+          session.overGroupId === "__none__" ? null : session.overGroupId,
+        );
+      }
       return;
     }
     if (session.active) optionsRef.current.onCancel?.();
@@ -97,7 +139,8 @@ export function useShelfInternalDrag({
       const options = optionsRef.current;
       if (!options.enabled || event.button !== 0 || !event.altKey) return;
       if (ids.length === 0 || sessionRef.current) return;
-
+      // 文件夹仍可 Alt 拖到垃圾桶删除；只是不能归入分区（松手归组时再剔除）。
+      const movableIds = ids;
       const startX = event.clientX;
       const startY = event.clientY;
       const onMove = (move: PointerEvent) => {
@@ -111,10 +154,16 @@ export function useShelfInternalDrag({
           if (mountedRef.current) setActive(true);
         }
         const over = inside(optionsRef.current.getTrashRect(), move.clientX, move.clientY);
+        let groupId: string | null = null;
+        if (!over && optionsRef.current.getGroupTarget) {
+          groupId = optionsRef.current.getGroupTarget(move.clientX, move.clientY);
+        }
         session.overTrash = over;
+        session.overGroupId = over ? null : groupId;
         if (!mountedRef.current) return;
         setPoint({ x: move.clientX, y: move.clientY });
         setOverTrash(over);
+        setOverGroupId(session.overGroupId);
       };
 
       const onUp = (up: PointerEvent) => {
@@ -122,11 +171,15 @@ export function useShelfInternalDrag({
         if (!session || up.pointerId !== session.pointerId) return;
         // 松手瞬间重新命中：最后一次 pointermove 可能早于指针进入垃圾桶。
         if (session.active) {
-          session.overTrash = inside(
+          const overTrashNow = inside(
             optionsRef.current.getTrashRect(),
             up.clientX,
             up.clientY,
           );
+          session.overTrash = overTrashNow;
+          session.overGroupId = overTrashNow
+            ? null
+            : (optionsRef.current.getGroupTarget?.(up.clientX, up.clientY) ?? null);
         }
         finish(true);
       };
@@ -147,12 +200,13 @@ export function useShelfInternalDrag({
       };
 
       const session: Session = {
-        ids: [...new Set(ids)],
+        ids: [...new Set(movableIds)],
         pointerId: event.pointerId,
         startX,
         startY,
         active: false,
         overTrash: false,
+        overGroupId: null,
         detach: () => {
           document.removeEventListener("pointermove", onMove);
           document.removeEventListener("pointerup", onUp);
@@ -185,6 +239,7 @@ export function useShelfInternalDrag({
     start,
     active,
     overTrash,
+    overGroupId,
     point,
     shouldSuppressClick: () => Date.now() < suppressUntilRef.current,
   };

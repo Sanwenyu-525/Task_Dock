@@ -40,6 +40,8 @@ export interface TargetInput {
    * 扫描建议默认 false：重复关联同一软件时只复用现有目标，不静默覆盖。
    */
   overwrite_config?: boolean;
+  /** 仅 url 目标：指定浏览器（application 目标 id）；空字符串 = 清除覆盖 */
+  browser_target_id?: string;
 }
 
 export interface TargetPatch {
@@ -53,6 +55,8 @@ export interface TargetPatch {
   launch_args?: string;
   /** 显式修改工作目录（空字符串清空） */
   working_dir?: string;
+  /** 仅 url 目标：指定浏览器（application 目标 id；空字符串清除覆盖） */
+  browser_target_id?: string;
 }
 
 /** 任务关联行（含目标明细 + 实时运行状态）。 */
@@ -178,6 +182,24 @@ export const navAppIcon = (identity: {
     exePath: identity.exePath ?? null,
   });
 export const navListWindows = () => invoke<WindowInfo[]>("nav_list_windows");
+
+// ── 网站图标（真实 Favicon）──
+export interface WebsiteFaviconData {
+  /** data:image/...;base64,...，由后端安全抓取并缓存 */
+  data_url: string;
+  mime: string;
+  source_url: string;
+  fetched_at: string;
+  /** true = 命中 7 天本地缓存，本次未发起网络请求 */
+  cached: boolean;
+}
+/**
+ * 获取网站图标。后端只接受 http/https，私有/回环地址直接拒绝；
+ * `force=true` 跳过缓存（卡片菜单「刷新图标」）。
+ */
+export const navWebsiteFavicon = (url: string, force = false) =>
+  invoke<WebsiteFaviconData>("nav_website_favicon", { url, force });
+
 /** 某应用目标的候选窗口（后端按进程身份过滤，含微信/QQ 等多进程宿主的子窗口） */
 export const navListTargetWindows = (targetId: string) =>
   invoke<WindowInfo[]>("nav_list_target_windows", { targetId });

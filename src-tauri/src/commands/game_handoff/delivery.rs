@@ -7,8 +7,8 @@ use crate::error::{AppError, AppResult};
 
 use super::model::{
     clean_list, clean_optional, clean_required, now_iso, request_hash, validation,
-    GameDeliveryCreateInput, GameDeliveryReport, GameDeliveryVerification,
-    GameDeliveryVerifyInput, MAX_LIST_ITEMS, MAX_SUMMARY, MAX_TEXT,
+    GameDeliveryCreateInput, GameDeliveryReport, GameDeliveryVerification, GameDeliveryVerifyInput,
+    MAX_LIST_ITEMS, MAX_SUMMARY, MAX_TEXT,
 };
 use super::store::{load_design_meta, load_handoff, load_report, load_verification};
 
@@ -116,12 +116,20 @@ pub fn create_delivery_in_conn(
         "UPDATE game_handoffs
          SET status = 'delivered', revision = ?1, updated_at = ?2
          WHERE id = ?3 AND project_id = ?4 AND revision = ?5",
-        params![next_revision, now, handoff.id, handoff.project_id, handoff.revision],
+        params![
+            next_revision,
+            now,
+            handoff.id,
+            handoff.project_id,
+            handoff.revision
+        ],
     )?;
     load_report(conn, &handoff.project_id, &id)
 }
 
-fn normalize_delivery_input(mut input: GameDeliveryCreateInput) -> AppResult<GameDeliveryCreateInput> {
+fn normalize_delivery_input(
+    mut input: GameDeliveryCreateInput,
+) -> AppResult<GameDeliveryCreateInput> {
     input.project_id = input.project_id.trim().to_string();
     input.handoff_id = input.handoff_id.trim().to_string();
     input.request_id = clean_required(&input.request_id, "requestId", 128)?;
@@ -132,7 +140,9 @@ fn normalize_delivery_input(mut input: GameDeliveryCreateInput) -> AppResult<Gam
         input.result.as_str(),
         "completed" | "partial" | "blocked" | "failed"
     ) {
-        return Err(validation("回执结果必须是 completed/partial/blocked/failed"));
+        return Err(validation(
+            "回执结果必须是 completed/partial/blocked/failed",
+        ));
     }
     input.completed_items = clean_list(&input.completed_items, "完成项", MAX_LIST_ITEMS)?;
     input.changed_files = clean_list(&input.changed_files, "变更文件", MAX_LIST_ITEMS)?;
@@ -140,12 +150,10 @@ fn normalize_delivery_input(mut input: GameDeliveryCreateInput) -> AppResult<Gam
     input.test_commands = clean_list(&input.test_commands, "测试命令", MAX_LIST_ITEMS)?;
     input.test_results = clean_list(&input.test_results, "测试结果", MAX_LIST_ITEMS)?;
     input.evidence = clean_list(&input.evidence, "证据引用", MAX_LIST_ITEMS)?;
-    input.unverified_scope =
-        clean_optional(Some(&input.unverified_scope), "未验证范围", MAX_TEXT)?;
+    input.unverified_scope = clean_optional(Some(&input.unverified_scope), "未验证范围", MAX_TEXT)?;
     input.deviations = clean_optional(Some(&input.deviations), "偏差", MAX_TEXT)?;
     input.risks = clean_optional(Some(&input.risks), "剩余风险", MAX_TEXT)?;
-    input.rollback_plan =
-        clean_optional(Some(&input.rollback_plan), "回滚说明", MAX_TEXT)?;
+    input.rollback_plan = clean_optional(Some(&input.rollback_plan), "回滚说明", MAX_TEXT)?;
     if input.test_commands.len() != input.test_results.len() && !input.test_results.is_empty() {
         return Err(validation(
             "测试命令与测试结果条数不一致；请按命令逐条记录结果",

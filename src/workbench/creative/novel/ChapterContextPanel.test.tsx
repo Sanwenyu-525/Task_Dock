@@ -224,6 +224,79 @@ describe("ChapterContextPanel · 读取与计数", () => {
     expect(api.novelEntityRefList).not.toHaveBeenCalled();
   });
 
+  it("资料分类页签切换选中态，不改写引用数据与分组 DOM", async () => {
+    renderPanel();
+    await screen.findByText("林雷");
+    const panel = screen.getByLabelText("本章资料");
+    expect(panel.getAttribute("data-context-category")).toBe("all");
+    const tabpanel = screen.getByRole("tabpanel");
+    expect(tabpanel.id).toBe("chapter-context-panel");
+    expect(tabpanel.getAttribute("aria-labelledby")).toBe("chapter-context-tab-all");
+    const allTab = screen.getByRole("tab", { name: /全部/ });
+    const locationTab = screen.getByRole("tab", { name: /地点/ });
+    expect(allTab.getAttribute("aria-controls")).toBe("chapter-context-panel");
+    expect(allTab.getAttribute("tabindex")).toBe("0");
+    expect(locationTab.getAttribute("tabindex")).toBe("-1");
+
+    fireEvent.click(locationTab);
+    expect(panel.getAttribute("data-context-category")).toBe("locations");
+    expect(screen.getByRole("tab", { name: /地点/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: /全部/ }).getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("tab", { name: /地点/ }).getAttribute("tabindex")).toBe("0");
+    expect(screen.getByRole("tab", { name: /全部/ }).getAttribute("tabindex")).toBe("-1");
+    expect(tabpanel.getAttribute("aria-labelledby")).toBe("chapter-context-tab-locations");
+    // 只在 CSS 层切换可见性：人物分组的 DOM 仍在，切回全部不会重新拉取。
+    expect(screen.getByLabelText("本章人物")).toBeTruthy();
+    expect(api.novelEntityRefList.mock.calls.length).toBe(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: /全部/ }));
+    expect(panel.getAttribute("data-context-category")).toBe("all");
+    expect(screen.getByRole("tab", { name: /全部/ }).getAttribute("aria-selected")).toBe("true");
+    expect(api.novelEntityRefList.mock.calls.length).toBe(1);
+  });
+
+  it("页签支持 roving tabIndex 与方向键/Home/End，切分类不丢备注草稿与已有引用", async () => {
+    renderPanel();
+    await screen.findByText("林雷");
+    expandRow("林雷");
+    const note = screen.getByLabelText("「林雷」本章备注") as HTMLInputElement;
+    fireEvent.change(note, { target: { value: "切分类前写下的草稿" } });
+    const callsBefore = api.novelEntityRefList.mock.calls.length;
+
+    const allTab = screen.getByRole("tab", { name: /全部/ });
+    allTab.focus();
+    expect(document.activeElement).toBe(allTab);
+
+    fireEvent.keyDown(allTab, { key: "ArrowRight" });
+    const charactersTab = screen.getByRole("tab", { name: /人物/ });
+    expect(charactersTab.getAttribute("aria-selected")).toBe("true");
+    expect(charactersTab.getAttribute("tabindex")).toBe("0");
+    expect(allTab.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(charactersTab);
+
+    fireEvent.keyDown(charactersTab, { key: "ArrowLeft" });
+    expect(screen.getByRole("tab", { name: /全部/ }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: /全部/ }));
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: /全部/ }), { key: "End" });
+    const otherTab = screen.getByRole("tab", { name: /其他/ });
+    expect(otherTab.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(otherTab);
+
+    fireEvent.keyDown(otherTab, { key: "Home" });
+    const backToAll = screen.getByRole("tab", { name: /全部/ });
+    expect(backToAll.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(backToAll);
+
+    // 切页签只是可见性变化：面板不重挂、引用不丢、备注草稿保留、没有新增 IPC。
+    expect(screen.getByText("林雷")).toBeTruthy();
+    expect(screen.getByText("青云宗山门")).toBeTruthy();
+    expect(
+      (screen.getByLabelText("「林雷」本章备注") as HTMLInputElement).value,
+    ).toBe("切分类前写下的草稿");
+    expect(api.novelEntityRefList.mock.calls.length).toBe(callsBefore);
+  });
+
   it("切换章节瞬间计数清零，不用旧章节数字冒充新章节", async () => {
     const counts = vi.fn();
     const nextChapter = deferred<{ refsRevision: 1, refs: NovelEntityRef[] }>();

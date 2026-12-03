@@ -120,8 +120,7 @@ const OUTLINE_NODE_KINDS: &[&str] = &[
     "scene_ref",
     "note",
 ];
-const OUTLINE_NODE_STATUSES: &[&str] =
-    &["planned", "drafting", "written", "revised", "dropped"];
+const OUTLINE_NODE_STATUSES: &[&str] = &["planned", "drafting", "written", "revised", "dropped"];
 const PLOTLINE_KINDS: &[&str] = &["main", "sub", "romance", "mystery", "character", "other"];
 const PLOTLINE_STATUSES: &[&str] = &["planned", "active", "resolved", "abandoned"];
 const BRIEF_STATUSES: &[&str] = &["draft", "active", "locked"];
@@ -285,7 +284,11 @@ pub struct NovelOk {
 // ── 门禁与校验 ──────────────────────────────────────────────────────
 
 /// 小说专业命令统一门禁：读取允许归档项目，所有写入要求 `status=active`。
-fn ensure_novel_project(conn: &Connection, project_id: &str, require_active: bool) -> AppResult<()> {
+fn ensure_novel_project(
+    conn: &Connection,
+    project_id: &str,
+    require_active: bool,
+) -> AppResult<()> {
     let (kind, status): (String, String) = conn
         .query_row(
             "SELECT kind, status FROM workspace_projects WHERE id = ?1",
@@ -368,9 +371,7 @@ fn normalize_list(
         }
     }
     if seen.len() > max_items {
-        return Err(AppError::Validation(format!(
-            "{field}最多 {max_items} 项"
-        )));
+        return Err(AppError::Validation(format!("{field}最多 {max_items} 项")));
     }
     Ok(seen)
 }
@@ -577,10 +578,7 @@ fn query_plotlines(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelPl
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-fn query_links(
-    conn: &Connection,
-    project_id: &str,
-) -> AppResult<Vec<NovelNodePlotlineLink>> {
+fn query_links(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelNodePlotlineLink>> {
     let mut stmt = conn.prepare(
         "SELECT id, project_id, node_id, plotline_id, created_at
          FROM novel_outline_node_plotlines
@@ -646,10 +644,9 @@ fn sibling_ids(
          WHERE project_id = ?1 AND parent_id IS ?2 AND (?3 IS NULL OR id <> ?3)
          ORDER BY sort_order, created_at, id",
     )?;
-    let rows = stmt.query_map(
-        params![project_id, parent_id, exclude_id],
-        |row| row.get::<_, String>(0),
-    )?;
+    let rows = stmt.query_map(params![project_id, parent_id, exclude_id], |row| {
+        row.get::<_, String>(0)
+    })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
@@ -718,23 +715,7 @@ fn next_plotline_order(conn: &Connection, project_id: &str) -> AppResult<i64> {
 
 // ── Outline 节点 ────────────────────────────────────────────────────
 
-
-
-
-
-
-
-
-
 // ── 剧情线 ──────────────────────────────────────────────────────────
-
-
-
-
-
-
-
-
 
 // ── Tauri 薄包装 ────────────────────────────────────────────────────
 
@@ -745,7 +726,12 @@ pub fn novel_story_planning_snapshot(
     plotline_delete_id: Option<String>,
     outline_delete_id: Option<String>,
 ) -> AppResult<serde_json::Value> {
-    story_planning_read_with_outline_impl(&db, &project_id, plotline_delete_id.as_deref(), outline_delete_id.as_deref())
+    story_planning_read_with_outline_impl(
+        &db,
+        &project_id,
+        plotline_delete_id.as_deref(),
+        outline_delete_id.as_deref(),
+    )
 }
 
 /// 概览轻量入口：brief + 大纲/剧情线计数，不加载完整快照。
@@ -788,7 +774,14 @@ pub fn novel_outline_node_delete(
     expected_revision: Option<i64>,
     preview_hash: Option<String>,
 ) -> AppResult<NovelOk> {
-    outline_delete_checked_impl(&db, &project_id, &id, cascade_children, expected_revision, preview_hash.as_deref())?;
+    outline_delete_checked_impl(
+        &db,
+        &project_id,
+        &id,
+        cascade_children,
+        expected_revision,
+        preview_hash.as_deref(),
+    )?;
     Ok(NovelOk { ok: true })
 }
 
@@ -801,7 +794,14 @@ pub fn novel_outline_node_move(
     sort_order: i64,
     expected_revision: Option<i64>,
 ) -> AppResult<Vec<NovelOutlineNode>> {
-    outline_move_checked_impl(&db, &project_id, &node_id, parent_id, sort_order, expected_revision)
+    outline_move_checked_impl(
+        &db,
+        &project_id,
+        &node_id,
+        parent_id,
+        sort_order,
+        expected_revision,
+    )
 }
 
 #[tauri::command]
@@ -834,7 +834,13 @@ pub fn novel_plotline_delete(
     expected_revision: Option<i64>,
     preview_hash: Option<String>,
 ) -> AppResult<NovelOk> {
-    plotline_delete_checked_impl(&db, &project_id, &id, expected_revision, preview_hash.as_deref())?;
+    plotline_delete_checked_impl(
+        &db,
+        &project_id,
+        &id,
+        expected_revision,
+        preview_hash.as_deref(),
+    )?;
     Ok(NovelOk { ok: true })
 }
 
@@ -1038,13 +1044,8 @@ mod tests {
     fn outline_builds_tree_and_rejects_cycle() {
         let db = memdb();
         let project = novel_project(&db, "小说 A");
-        let root = outline_node_save_impl(
-            &db,
-            &project.id,
-            None,
-            node_draft("第一幕", None, 0),
-        )
-        .unwrap();
+        let root =
+            outline_node_save_impl(&db, &project.id, None, node_draft("第一幕", None, 0)).unwrap();
         let child = outline_node_save_impl(
             &db,
             &project.id,
@@ -1062,23 +1063,12 @@ mod tests {
         assert_eq!(child.parent_id.as_deref(), Some(root.id.as_str()));
         assert_eq!(grandchild.parent_id.as_deref(), Some(child.id.as_str()));
 
-        let err = outline_node_move_impl(
-            &db,
-            &project.id,
-            &root.id,
-            Some(grandchild.id.clone()),
-            0,
-        )
-        .unwrap_err();
+        let err =
+            outline_node_move_impl(&db, &project.id, &root.id, Some(grandchild.id.clone()), 0)
+                .unwrap_err();
         assert!(err.to_string().contains("子节点"));
-        let err = outline_node_move_impl(
-            &db,
-            &project.id,
-            &child.id,
-            Some(child.id.clone()),
-            0,
-        )
-        .unwrap_err();
+        let err = outline_node_move_impl(&db, &project.id, &child.id, Some(child.id.clone()), 0)
+            .unwrap_err();
         assert!(err.to_string().contains("自身"));
     }
 
@@ -1088,19 +1078,17 @@ mod tests {
         let a = novel_project(&db, "小说 A");
         let b = novel_project(&db, "小说 B");
         let chapter_b = make_chapter(&db, &b.id, "B 第一章");
-        let root_b = outline_node_save_impl(
-            &db,
-            &b.id,
-            None,
-            node_draft("B 根节点", None, 0),
-        )
-        .unwrap();
+        let root_b =
+            outline_node_save_impl(&db, &b.id, None, node_draft("B 根节点", None, 0)).unwrap();
 
         let mut draft = node_draft("A 节点", Some(root_b.id.clone()), 0);
         draft.target_chapter_id = Some(chapter_b.clone());
         let err = outline_node_save_impl(&db, &a.id, None, draft).unwrap_err();
         assert!(err.to_string().contains("不属于当前项目") || err.to_string().contains("父"));
-        assert!(story_planning_snapshot_impl(&db, &a.id).unwrap().nodes.is_empty());
+        assert!(story_planning_snapshot_impl(&db, &a.id)
+            .unwrap()
+            .nodes
+            .is_empty());
 
         let mut draft = node_draft("A 节点", None, 0);
         draft.target_chapter_id = Some(chapter_b);
@@ -1111,13 +1099,8 @@ mod tests {
     fn outline_delete_requires_confirm_and_cascades() {
         let db = memdb();
         let project = novel_project(&db, "小说 A");
-        let root = outline_node_save_impl(
-            &db,
-            &project.id,
-            None,
-            node_draft("第一幕", None, 0),
-        )
-        .unwrap();
+        let root =
+            outline_node_save_impl(&db, &project.id, None, node_draft("第一幕", None, 0)).unwrap();
         outline_node_save_impl(
             &db,
             &project.id,
@@ -1142,26 +1125,27 @@ mod tests {
         let b = outline_node_save_impl(&db, &project.id, None, node_draft("B", None, 1)).unwrap();
         let c = outline_node_save_impl(&db, &project.id, None, node_draft("C", None, 2)).unwrap();
 
-        let nodes =
-            outline_reorder_impl(&db, &project.id, None, vec![c.id.clone(), a.id.clone(), b.id.clone()])
-                .unwrap();
-        let order: Vec<&str> = nodes.iter().map(|node| node.title.as_str()).collect();
-        assert_eq!(order, vec!["C", "A", "B"]);
-
-        assert!(outline_reorder_impl(
+        let nodes = outline_reorder_impl(
             &db,
             &project.id,
             None,
-            vec![a.id.clone(), b.id.clone()]
+            vec![c.id.clone(), a.id.clone(), b.id.clone()],
         )
-        .is_err());
+        .unwrap();
+        let order: Vec<&str> = nodes.iter().map(|node| node.title.as_str()).collect();
+        assert_eq!(order, vec!["C", "A", "B"]);
+
+        assert!(
+            outline_reorder_impl(&db, &project.id, None, vec![a.id.clone(), b.id.clone()]).is_err()
+        );
     }
 
     #[test]
     fn plotlines_link_nodes_and_delete_only_links() {
         let db = memdb();
         let project = novel_project(&db, "小说 A");
-        let node = outline_node_save_impl(&db, &project.id, None, node_draft("节点", None, 0)).unwrap();
+        let node =
+            outline_node_save_impl(&db, &project.id, None, node_draft("节点", None, 0)).unwrap();
         let main = plotline_save_impl(&db, &project.id, None, plotline_draft("主线", 0)).unwrap();
         let sub = plotline_save_impl(&db, &project.id, None, plotline_draft("支线", 1)).unwrap();
 
@@ -1203,53 +1187,60 @@ mod tests {
         let db = memdb();
         let game = other_project(&db, "游戏", "game");
         assert!(story_brief_save_impl(&db, &game.id, brief_draft()).is_err());
-        assert!(outline_node_save_impl(
-            &db,
-            &game.id,
-            None,
-            node_draft("节点", None, 0)
-        )
-        .is_err());
-        assert!(plotline_save_impl(
-            &db,
-            &game.id,
-            None,
-            plotline_draft("主线", 0)
-        )
-        .is_err());
+        assert!(outline_node_save_impl(&db, &game.id, None, node_draft("节点", None, 0)).is_err());
+        assert!(plotline_save_impl(&db, &game.id, None, plotline_draft("主线", 0)).is_err());
     }
 }
 
 mod snapshots;
 pub use snapshots::{
-    story_planning_read_impl, story_planning_read_with_outline_impl,
-    story_planning_snapshot_impl, story_planning_snapshot_in_conn, story_planning_summary_impl,
-    story_planning_summary_in_conn,
+    story_planning_read_impl, story_planning_read_with_outline_impl, story_planning_snapshot_impl,
+    story_planning_snapshot_in_conn, story_planning_summary_impl, story_planning_summary_in_conn,
 };
 
 mod brief;
-pub use brief::{read_story_brief_in_conn, story_brief_save_impl, story_brief_save_checked_impl, story_brief_save_in_conn, story_brief_revision_in_conn};
+pub use brief::{
+    read_story_brief_in_conn, story_brief_revision_in_conn, story_brief_save_checked_impl,
+    story_brief_save_impl, story_brief_save_in_conn,
+};
 
 mod plotline_versions;
-use plotline_versions::{check_plotline_expected, touch_plotlines};
 pub use plotline_versions::plotline_revision_in_conn;
+use plotline_versions::{check_plotline_expected, touch_plotlines};
 mod plotline_writes;
-pub use plotline_writes::{plotline_save_impl, plotline_save_checked_impl, plotline_save_in_conn, plotline_delete_impl, plotline_delete_checked_impl, plotline_delete_in_conn, plotline_reorder_impl, plotline_reorder_checked_impl, plotline_reorder_in_conn};
+pub use plotline_writes::{
+    plotline_delete_checked_impl, plotline_delete_impl, plotline_delete_in_conn,
+    plotline_reorder_checked_impl, plotline_reorder_impl, plotline_reorder_in_conn,
+    plotline_save_checked_impl, plotline_save_impl, plotline_save_in_conn,
+};
 mod plotline_reads;
-pub use plotline_reads::{read_plotline_in_conn, plotline_delete_impact_in_conn};
+pub use plotline_reads::{plotline_delete_impact_in_conn, read_plotline_in_conn};
 
 mod node_plotlines;
 use node_plotlines::replace_node_plotlines_data;
-pub use node_plotlines::{node_plotlines_set_impl, node_plotlines_set_in_conn, node_plotlines_set_checked_impl};
+pub use node_plotlines::{
+    node_plotlines_set_checked_impl, node_plotlines_set_impl, node_plotlines_set_in_conn,
+};
 mod outline_deletion;
-pub use outline_deletion::{outline_node_delete_impl, outline_node_delete_in_conn, outline_delete_checked_impl, outline_delete_checked_in_conn};
+pub use outline_deletion::{
+    outline_delete_checked_impl, outline_delete_checked_in_conn, outline_node_delete_impl,
+    outline_node_delete_in_conn,
+};
 
 mod outline_versions;
-use outline_versions::{check_outline_expected, touch_outline, normalize_outline_ref};
-pub use outline_versions::{outline_revision_in_conn, note_outline_reference_delete, OutlineReferenceTarget};
+use outline_versions::{check_outline_expected, normalize_outline_ref, touch_outline};
+pub use outline_versions::{
+    note_outline_reference_delete, outline_revision_in_conn, OutlineReferenceTarget,
+};
 mod outline_writes;
-pub use outline_writes::{outline_node_save_impl, outline_node_save_in_conn, outline_save_in_conn, outline_save_checked_impl};
+pub use outline_writes::{
+    outline_node_save_impl, outline_node_save_in_conn, outline_save_checked_impl,
+    outline_save_in_conn,
+};
 mod outline_order;
-pub use outline_order::{outline_node_move_impl, outline_node_move_in_conn, outline_move_checked_impl, outline_reorder_impl, outline_reorder_in_conn, outline_reorder_checked_impl};
+pub use outline_order::{
+    outline_move_checked_impl, outline_node_move_impl, outline_node_move_in_conn,
+    outline_reorder_checked_impl, outline_reorder_impl, outline_reorder_in_conn,
+};
 mod outline_reads;
-pub use outline_reads::{outline_node_detail_in_conn, outline_delete_impact_in_conn};
+pub use outline_reads::{outline_delete_impact_in_conn, outline_node_detail_in_conn};

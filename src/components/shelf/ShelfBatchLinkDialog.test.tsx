@@ -60,11 +60,24 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+/** 测试关系 provider：复用既有 bridge mock，验证对话框只依赖接口。 */
+const relations = {
+  listProjects: async () =>
+    (await api.workspaceProjectList("active")).projects.map((p: { id: string; name: string }) => ({
+      id: p.id,
+      name: p.name,
+    })),
+  listTasks: async () =>
+    (await api.listTasks({ view: "all", limit: 200 })).map(
+      (t: { id: string; title: string }) => ({ id: t.id, name: t.title }),
+    ),
+};
+
 describe("ShelfBatchLinkDialog", () => {
   it("加载项目并批量关联，成功后关闭并清空多选", async () => {
     api.shelfBatchLink.mockResolvedValue(report());
     const onClose = vi.fn();
-    render(<ShelfBatchLinkDialog open ids={["a", "b"]} onClose={onClose} />);
+    render(<ShelfBatchLinkDialog open ids={["a", "b"]} onClose={onClose} store={useShelfStore} relations={relations} />);
 
     await screen.findByText("选择项目…");
     fireEvent.click(screen.getByRole("combobox", { name: "选择要关联的项目" }));
@@ -82,7 +95,7 @@ describe("ShelfBatchLinkDialog", () => {
       report({ target: "task", target_id: "t2", target_name: "整理素材", linked: 1 }),
     );
     const onClose = vi.fn();
-    render(<ShelfBatchLinkDialog open ids={["a"]} onClose={onClose} />);
+    render(<ShelfBatchLinkDialog open ids={["a"]} onClose={onClose} store={useShelfStore} relations={relations} />);
 
     await screen.findByText("选择项目…");
     fireEvent.click(screen.getByRole("button", { name: "任务" }));
@@ -106,7 +119,7 @@ describe("ShelfBatchLinkDialog", () => {
       }),
     );
     const onClose = vi.fn();
-    render(<ShelfBatchLinkDialog open ids={["a", "b"]} onClose={onClose} />);
+    render(<ShelfBatchLinkDialog open ids={["a", "b"]} onClose={onClose} store={useShelfStore} relations={relations} />);
 
     await screen.findByText("选择项目…");
     fireEvent.click(screen.getByRole("combobox", { name: "选择要关联的项目" }));
@@ -132,7 +145,7 @@ describe("ShelfBatchLinkDialog", () => {
       }),
     );
     const onClose = vi.fn();
-    render(<ShelfBatchLinkDialog open ids={["a"]} onClose={onClose} />);
+    render(<ShelfBatchLinkDialog open ids={["a"]} onClose={onClose} store={useShelfStore} relations={relations} />);
 
     await screen.findByText("选择项目…");
     fireEvent.click(screen.getByRole("combobox", { name: "选择要关联的项目" }));
@@ -147,7 +160,7 @@ describe("ShelfBatchLinkDialog", () => {
   it("列表加载失败时禁用提交", async () => {
     api.workspaceProjectList.mockRejectedValue(new Error("db locked"));
     api.listTasks.mockRejectedValue(new Error("db locked"));
-    render(<ShelfBatchLinkDialog open ids={["a"]} onClose={() => {}} />);
+    render(<ShelfBatchLinkDialog open ids={["a"]} onClose={() => {}} store={useShelfStore} relations={relations} />);
 
     expect((await screen.findByRole("alert")).textContent).toContain("列表加载失败");
     const submit = screen.getByRole("button", { name: /关联 1 项/ }) as HTMLButtonElement;

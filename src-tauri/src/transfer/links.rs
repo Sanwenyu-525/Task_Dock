@@ -251,14 +251,19 @@ pub fn batch_create(
     for input in inputs {
         match create_link(db, &input) {
             Ok(link) => created.push(link),
-            Err(e) => failed.push((format!("{}:{}", input.target_type, input.target_id), e.to_string())),
+            Err(e) => failed.push((
+                format!("{}:{}", input.target_type, input.target_id),
+                e.to_string(),
+            )),
         }
     }
     Ok((created, failed))
 }
 
 pub fn remove_link(db: &Db, id: &str) -> AppResult<bool> {
-    db.with_conn(|conn| Ok(conn.execute("DELETE FROM entity_links WHERE id = ?1", params![id])? > 0))
+    db.with_conn(|conn| {
+        Ok(conn.execute("DELETE FROM entity_links WHERE id = ?1", params![id])? > 0)
+    })
 }
 
 /// 按两端删除（幂等）。

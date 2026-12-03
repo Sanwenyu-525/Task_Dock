@@ -2,102 +2,102 @@
 
 use super::*;
 
-    pub(crate) const SCALE_SOURCE: &str = "scale-agent";
-    pub(crate) const SCALE_EVENTS: i64 = 100_000;
-    pub(crate) const SCALE_NOTIFICATIONS: i64 = 10_000;
-    pub(crate) const SCALE_CLIP_ITEMS: i64 = 5_000;
-    pub(crate) const SCALE_IMAGES: usize = 250;
-    pub(crate) const SCALE_WORKSPACES: i64 = 100;
-    pub(crate) const SCALE_SECRET: &str = "SCALE-SECRET-TOKEN-DO-NOT-EXPORT-7f3a";
-    pub(crate) const TARGET_LOCAL_TOKEN: &str = "TARGET-LOCAL-TOKEN-KEEP-ME";
+pub(crate) const SCALE_SOURCE: &str = "scale-agent";
+pub(crate) const SCALE_EVENTS: i64 = 100_000;
+pub(crate) const SCALE_NOTIFICATIONS: i64 = 10_000;
+pub(crate) const SCALE_CLIP_ITEMS: i64 = 5_000;
+pub(crate) const SCALE_IMAGES: usize = 250;
+pub(crate) const SCALE_WORKSPACES: i64 = 100;
+pub(crate) const SCALE_SECRET: &str = "SCALE-SECRET-TOKEN-DO-NOT-EXPORT-7f3a";
+pub(crate) const TARGET_LOCAL_TOKEN: &str = "TARGET-LOCAL-TOKEN-KEEP-ME";
 
-    pub(crate) struct ScaleSeed {
-        pub image_rels: Vec<String>,
-        pub archive_names: Vec<String>,
-        pub settings: Vec<(String, serde_json::Value)>,
+pub(crate) struct ScaleSeed {
+    pub image_rels: Vec<String>,
+    pub archive_names: Vec<String>,
+    pub settings: Vec<(String, serde_json::Value)>,
+}
+
+pub(crate) fn seed_full_scale(db: &Db, clipboard_root: &Path, archive_root: &Path) -> ScaleSeed {
+    std::fs::create_dir_all(clipboard_root.join("images")).unwrap();
+    std::fs::create_dir_all(clipboard_root.join("thumbs")).unwrap();
+    std::fs::create_dir_all(archive_root).unwrap();
+
+    let mut image_rels = Vec::with_capacity(SCALE_IMAGES * 2);
+    for i in 0..SCALE_IMAGES {
+        let mut rgba = vec![0u8; 96 * 96 * 4];
+        for (px, px4) in rgba.chunks_exact_mut(4).enumerate() {
+            let x = (px % 96) as u8;
+            let y = (px / 96) as u8;
+            px4[0] = x.wrapping_mul(3).wrapping_add(i as u8);
+            px4[1] = y.wrapping_mul(5).wrapping_add((i * 2) as u8);
+            px4[2] = x ^ y;
+            px4[3] = 255;
+        }
+        let png = crate::clipboard::image::encode_png(&rgba, 96, 96).unwrap();
+        let img_rel = format!("images/img-{i:03}.png");
+        std::fs::write(clipboard_root.join(&img_rel), &png).unwrap();
+
+        let mut thumb_rgba = vec![0u8; 32 * 32 * 4];
+        for (px, px4) in thumb_rgba.chunks_exact_mut(4).enumerate() {
+            let x = (px % 32) as u8;
+            let y = (px / 32) as u8;
+            px4[0] = x.wrapping_add(i as u8);
+            px4[1] = y;
+            px4[2] = (x ^ y).wrapping_add(1);
+            px4[3] = 255;
+        }
+        let thumb = crate::clipboard::image::encode_png(&thumb_rgba, 32, 32).unwrap();
+        let thumb_rel = format!("thumbs/img-{i:03}.png");
+        std::fs::write(clipboard_root.join(&thumb_rel), &thumb).unwrap();
+
+        image_rels.push(img_rel);
+        image_rels.push(thumb_rel);
     }
 
-    pub(crate) fn seed_full_scale(db: &Db, clipboard_root: &Path, archive_root: &Path) -> ScaleSeed {
-        std::fs::create_dir_all(clipboard_root.join("images")).unwrap();
-        std::fs::create_dir_all(clipboard_root.join("thumbs")).unwrap();
-        std::fs::create_dir_all(archive_root).unwrap();
-
-        let mut image_rels = Vec::with_capacity(SCALE_IMAGES * 2);
-        for i in 0..SCALE_IMAGES {
-            let mut rgba = vec![0u8; 96 * 96 * 4];
-            for (px, px4) in rgba.chunks_exact_mut(4).enumerate() {
-                let x = (px % 96) as u8;
-                let y = (px / 96) as u8;
-                px4[0] = x.wrapping_mul(3).wrapping_add(i as u8);
-                px4[1] = y.wrapping_mul(5).wrapping_add((i * 2) as u8);
-                px4[2] = x ^ y;
-                px4[3] = 255;
-            }
-            let png = crate::clipboard::image::encode_png(&rgba, 96, 96).unwrap();
-            let img_rel = format!("images/img-{i:03}.png");
-            std::fs::write(clipboard_root.join(&img_rel), &png).unwrap();
-
-            let mut thumb_rgba = vec![0u8; 32 * 32 * 4];
-            for (px, px4) in thumb_rgba.chunks_exact_mut(4).enumerate() {
-                let x = (px % 32) as u8;
-                let y = (px / 32) as u8;
-                px4[0] = x.wrapping_add(i as u8);
-                px4[1] = y;
-                px4[2] = (x ^ y).wrapping_add(1);
-                px4[3] = 255;
-            }
-            let thumb = crate::clipboard::image::encode_png(&thumb_rgba, 32, 32).unwrap();
-            let thumb_rel = format!("thumbs/img-{i:03}.png");
-            std::fs::write(clipboard_root.join(&thumb_rel), &thumb).unwrap();
-
-            image_rels.push(img_rel);
-            image_rels.push(thumb_rel);
+    let mut archive_names = Vec::new();
+    for (a, day) in [(0usize, 29u32), (1usize, 28u32)] {
+        let name = format!("events-2026-10-{day:02}.jsonl");
+        let file = File::create(archive_root.join(&name)).unwrap();
+        let mut out = BufWriter::new(file);
+        for i in 0..40_000 {
+            writeln!(
+                out,
+                "{{\"id\":\"arch-{a}-{i}\",\"state\":\"completed\",\"seq\":{i}}}"
+            )
+            .unwrap();
         }
+        out.flush().unwrap();
+        archive_names.push(name);
+    }
 
-        let mut archive_names = Vec::new();
-        for (a, day) in [(0usize, 29u32), (1usize, 28u32)] {
-            let name = format!("events-2026-10-{day:02}.jsonl");
-            let file = File::create(archive_root.join(&name)).unwrap();
-            let mut out = BufWriter::new(file);
-            for i in 0..40_000 {
-                writeln!(
-                    out,
-                    "{{\"id\":\"arch-{a}-{i}\",\"state\":\"completed\",\"seq\":{i}}}"
-                )
-                .unwrap();
-            }
-            out.flush().unwrap();
-            archive_names.push(name);
-        }
+    let settings: Vec<(String, serde_json::Value)> = vec![
+        ("theme", json!("dark")),
+        ("mode", json!("compact")),
+        ("material", json!("solid")),
+        ("auto_backup", json!(false)),
+        ("backup_retain_days", json!(30)),
+        ("clipboard_enabled", json!(true)),
+        ("clipboard_retention_days", json!(90)),
+        ("clipboard_max_items", json!(5_000)),
+        ("clipboard_max_storage_mb", json!(1_024)),
+        ("workspace_enabled", json!(true)),
+        ("actions_enabled", json!(true)),
+        ("notify_agent", json!(false)),
+        ("http_port", json!(47_654)),
+        ("nav_prefer_focus", json!(false)),
+        (
+            "window_rect",
+            json!({"x": 10, "y": 20, "width": 1280, "height": 800}),
+        ),
+        ("snap_state", json!({"edge": "right", "offset": 12})),
+        ("nav_window_memory", json!({"nav-000": {"x": 1, "y": 2}})),
+        ("autostart", json!(true)),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
 
-        let settings: Vec<(String, serde_json::Value)> = vec![
-            ("theme", json!("dark")),
-            ("mode", json!("compact")),
-            ("material", json!("solid")),
-            ("auto_backup", json!(false)),
-            ("backup_retain_days", json!(30)),
-            ("clipboard_enabled", json!(true)),
-            ("clipboard_retention_days", json!(90)),
-            ("clipboard_max_items", json!(5_000)),
-            ("clipboard_max_storage_mb", json!(1_024)),
-            ("workspace_enabled", json!(true)),
-            ("actions_enabled", json!(true)),
-            ("notify_agent", json!(false)),
-            ("http_port", json!(47_654)),
-            ("nav_prefer_focus", json!(false)),
-            (
-                "window_rect",
-                json!({"x": 10, "y": 20, "width": 1280, "height": 800}),
-            ),
-            ("snap_state", json!({"edge": "right", "offset": 12})),
-            ("nav_window_memory", json!({"nav-000": {"x": 1, "y": 2}})),
-            ("autostart", json!(true)),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v))
-        .collect();
-
-        db.with_conn(|c| {
+    db.with_conn(|c| {
             let now = now_iso();
             let tx = c.unchecked_transaction()?;
             tx.execute(
@@ -583,18 +583,18 @@ use super::*;
         })
         .unwrap();
 
-        ScaleSeed {
-            image_rels,
-            archive_names,
-            settings,
-        }
+    ScaleSeed {
+        image_rels,
+        archive_names,
+        settings,
     }
+}
 
-    pub(crate) fn seed_restore_target(db: &Db, clipboard_root: &Path) {
-        std::fs::create_dir_all(clipboard_root.join("images")).unwrap();
-        // 无资产表引用的旧文件：恢复提交时必须被同路径的新资产原子替换
-        std::fs::write(clipboard_root.join("images/img-000.png"), b"STALE-IMAGE").unwrap();
-        db.with_conn(|c| {
+pub(crate) fn seed_restore_target(db: &Db, clipboard_root: &Path) {
+    std::fs::create_dir_all(clipboard_root.join("images")).unwrap();
+    // 无资产表引用的旧文件：恢复提交时必须被同路径的新资产原子替换
+    std::fs::write(clipboard_root.join("images/img-000.png"), b"STALE-IMAGE").unwrap();
+    db.with_conn(|c| {
             let now = now_iso();
             c.execute(
                 "INSERT INTO tasks (id,title,description,priority,status,category,tags,advance_minutes,created_at,updated_at)
@@ -619,142 +619,142 @@ use super::*;
             Ok::<_, AppError>(())
         })
         .unwrap();
-    }
+}
 
-    #[derive(Default, Serialize, Clone)]
-    pub(crate) struct LatencyStats {
-        pub n: usize,
-        pub p50_us: u64,
-        pub p95_us: u64,
-        pub p99_us: u64,
-        pub max_us: u64,
-        pub errors: usize,
-    }
+#[derive(Default, Serialize, Clone)]
+pub(crate) struct LatencyStats {
+    pub n: usize,
+    pub p50_us: u64,
+    pub p95_us: u64,
+    pub p99_us: u64,
+    pub max_us: u64,
+    pub errors: usize,
+}
 
-    pub(crate) struct MonitorOutput {
-        pub stats: LatencyStats,
-        pub max_ws: usize,
-    }
+pub(crate) struct MonitorOutput {
+    pub stats: LatencyStats,
+    pub max_ws: usize,
+}
 
-    pub(crate) struct MonitorHandle {
-        stop: Arc<AtomicBool>,
-        handle: Option<JoinHandle<MonitorOutput>>,
-    }
+pub(crate) struct MonitorHandle {
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<MonitorOutput>>,
+}
 
-    pub(crate) fn percentile(sorted: &[u64], p: f64) -> u64 {
-        if sorted.is_empty() {
-            return 0;
+pub(crate) fn percentile(sorted: &[u64], p: f64) -> u64 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let idx = (((sorted.len() - 1) as f64) * p).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
+
+pub(crate) fn mem_snapshot() -> (usize, usize) {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::ProcessStatus::{
+            GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        let mut counters = PROCESS_MEMORY_COUNTERS {
+            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
+        if GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) != 0 {
+            return (counters.WorkingSetSize, counters.PeakWorkingSetSize);
         }
-        let idx = (((sorted.len() - 1) as f64) * p).round() as usize;
-        sorted[idx.min(sorted.len() - 1)]
+        (0, 0)
     }
+    #[cfg(not(windows))]
+    {
+        (0, 0)
+    }
+}
 
-    pub(crate) fn mem_snapshot() -> (usize, usize) {
-        #[cfg(windows)]
-        unsafe {
-            use windows_sys::Win32::System::ProcessStatus::{
-                GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
-            };
-            use windows_sys::Win32::System::Threading::GetCurrentProcess;
-            let mut counters = PROCESS_MEMORY_COUNTERS {
-                cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+impl MonitorHandle {
+    pub(crate) fn start(db: Arc<Db>) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let handle = std::thread::spawn(move || {
+            let baseline_ws = mem_snapshot().0;
+            let mut max_ws = baseline_ws;
+            let mut samples: Vec<u64> = Vec::new();
+            let mut errors = 0usize;
+            while !flag.load(AtomicOrdering::Relaxed) {
+                let (ws, _) = mem_snapshot();
+                max_ws = max_ws.max(ws);
+                let started = Instant::now();
+                let query = db.with_read(|c| {
+                    c.query_row(
+                        "SELECT COUNT(*) FROM tasks WHERE status='pending'",
+                        [],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .map_err(AppError::from)
+                });
+                match query {
+                    Ok(_) => samples.push(started.elapsed().as_micros() as u64),
+                    Err(_) => errors += 1,
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let mut stats = LatencyStats {
+                n: samples.len(),
+                errors,
                 ..Default::default()
             };
-            if GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) != 0 {
-                return (counters.WorkingSetSize, counters.PeakWorkingSetSize);
+            if !samples.is_empty() {
+                samples.sort_unstable();
+                stats.p50_us = percentile(&samples, 0.50);
+                stats.p95_us = percentile(&samples, 0.95);
+                stats.p99_us = percentile(&samples, 0.99);
+                stats.max_us = *samples.last().unwrap();
             }
-            (0, 0)
-        }
-        #[cfg(not(windows))]
-        {
-            (0, 0)
-        }
-    }
-
-    impl MonitorHandle {
-        pub(crate) fn start(db: Arc<Db>) -> Self {
-            let stop = Arc::new(AtomicBool::new(false));
-            let flag = stop.clone();
-            let handle = std::thread::spawn(move || {
-                let baseline_ws = mem_snapshot().0;
-                let mut max_ws = baseline_ws;
-                let mut samples: Vec<u64> = Vec::new();
-                let mut errors = 0usize;
-                while !flag.load(AtomicOrdering::Relaxed) {
-                    let (ws, _) = mem_snapshot();
-                    max_ws = max_ws.max(ws);
-                    let started = Instant::now();
-                    let query = db.with_read(|c| {
-                        c.query_row(
-                            "SELECT COUNT(*) FROM tasks WHERE status='pending'",
-                            [],
-                            |r| r.get::<_, i64>(0),
-                        )
-                        .map_err(AppError::from)
-                    });
-                    match query {
-                        Ok(_) => samples.push(started.elapsed().as_micros() as u64),
-                        Err(_) => errors += 1,
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let mut stats = LatencyStats {
-                    n: samples.len(),
-                    errors,
-                    ..Default::default()
-                };
-                if !samples.is_empty() {
-                    samples.sort_unstable();
-                    stats.p50_us = percentile(&samples, 0.50);
-                    stats.p95_us = percentile(&samples, 0.95);
-                    stats.p99_us = percentile(&samples, 0.99);
-                    stats.max_us = *samples.last().unwrap();
-                }
-                MonitorOutput { stats, max_ws }
-            });
-            Self {
-                stop,
-                handle: Some(handle),
-            }
-        }
-
-        pub(crate) fn stop(mut self) -> MonitorOutput {
-            self.stop.store(true, AtomicOrdering::Relaxed);
-            self.handle.take().unwrap().join().unwrap()
+            MonitorOutput { stats, max_ws }
+        });
+        Self {
+            stop,
+            handle: Some(handle),
         }
     }
 
-    pub(crate) fn query_i64(db: &Db, sql: &str) -> i64 {
-        db.with_read(|c| c.query_row(sql, [], |r| r.get(0)).map_err(AppError::from))
-            .unwrap()
+    pub(crate) fn stop(mut self) -> MonitorOutput {
+        self.stop.store(true, AtomicOrdering::Relaxed);
+        self.handle.take().unwrap().join().unwrap()
     }
+}
 
-    pub(crate) fn expect_str0(db: &Db, sql: &str) -> String {
-        db.with_read(|c| c.query_row(sql, [], |r| r.get(0)).map_err(AppError::from))
-            .unwrap()
-    }
-
-    pub(crate) fn expect_str1(db: &Db, sql: &str, p: &str) -> String {
-        db.with_read(|c| c.query_row(sql, [p], |r| r.get(0)).map_err(AppError::from))
-            .unwrap()
-    }
-
-    pub(crate) fn query_setting(db: &Db, key: &str) -> Option<serde_json::Value> {
-        db.with_read(|c| {
-            Ok(c.query_row(
-                "SELECT value FROM application_settings WHERE key = ?1",
-                [key],
-                |r| r.get::<_, String>(0),
-            )
-            .ok()
-            .and_then(|raw| serde_json::from_str(&raw).ok()))
-        })
+pub(crate) fn query_i64(db: &Db, sql: &str) -> i64 {
+    db.with_read(|c| c.query_row(sql, [], |r| r.get(0)).map_err(AppError::from))
         .unwrap()
-    }
+}
 
-    pub(crate) fn file_contains_line(path: &Path, needle: &str) -> bool {
-        let file = File::open(path).expect("打开备份文件");
-        BufReader::new(file)
-            .lines()
-            .any(|line| line.map(|l| l.contains(needle)).unwrap_or(false))
-    }
+pub(crate) fn expect_str0(db: &Db, sql: &str) -> String {
+    db.with_read(|c| c.query_row(sql, [], |r| r.get(0)).map_err(AppError::from))
+        .unwrap()
+}
+
+pub(crate) fn expect_str1(db: &Db, sql: &str, p: &str) -> String {
+    db.with_read(|c| c.query_row(sql, [p], |r| r.get(0)).map_err(AppError::from))
+        .unwrap()
+}
+
+pub(crate) fn query_setting(db: &Db, key: &str) -> Option<serde_json::Value> {
+    db.with_read(|c| {
+        Ok(c.query_row(
+            "SELECT value FROM application_settings WHERE key = ?1",
+            [key],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok()))
+    })
+    .unwrap()
+}
+
+pub(crate) fn file_contains_line(path: &Path, needle: &str) -> bool {
+    let file = File::open(path).expect("打开备份文件");
+    BufReader::new(file)
+        .lines()
+        .any(|line| line.map(|l| l.contains(needle)).unwrap_or(false))
+}

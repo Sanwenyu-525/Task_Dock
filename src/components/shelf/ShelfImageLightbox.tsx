@@ -13,7 +13,8 @@ import {
   ChevronLeft, ChevronRight, Copy, FolderOpen, Info, Loader2, Minus, Plus, RotateCcw,
   Scan, Star, Trash2, X,
 } from "lucide-react";
-import { shelfReadImage, type ShelfItem } from "../../lib/bridge";
+import type { ShelfItem } from "../../lib/contracts/models";
+import type { ShelfImageProvider } from "./shelfDependencyTypes";
 import { useFocusTrap, useOverlayLayer } from "../ui/overlay";
 import "./shelf-ui.css";
 
@@ -41,6 +42,8 @@ export interface ShelfImageLightboxProps {
   onClose: () => void;
   /** 当前筛选/排序下的图片序列（包含 item）；缺省为单图模式。 */
   images?: ShelfItem[];
+  /** 图片读取实现；预览注入演示图片，不直接调用文件桥。 */
+  imageSource: ShelfImageProvider;
   /** 上一张/下一张；在边界也调用，由调用方决定是否分页加载或提示。 */
   onNavigate?: (direction: -1 | 1) => void;
   onRequestDetail?: (id: string) => void;
@@ -56,6 +59,7 @@ export default function ShelfImageLightbox({
   item,
   onClose,
   images,
+  imageSource,
   onNavigate,
   onRequestDetail,
   onFavorite,
@@ -107,7 +111,8 @@ export default function ShelfImageLightbox({
     setUrl(null);
     setNatural(null);
     setView({ s: 1, x: 0, y: 0 });
-    shelfReadImage(item.id, true)
+    imageSource
+      .readImage(item.id, true)
       .then((u) => {
         if (!alive) return;
         if (u) {
@@ -121,7 +126,7 @@ export default function ShelfImageLightbox({
     return () => {
       alive = false;
     };
-  }, [item.id, reloadKey]);
+  }, [item.id, reloadKey, imageSource]);
 
   const fit = useCallback(() => {
     const stage = stageRef.current;

@@ -85,9 +85,8 @@ pub fn normalize_clipboard_for_restore(
                 if line.trim().is_empty() {
                     continue;
                 }
-                let mut row: serde_json::Value = serde_json::from_str(&line).map_err(|e| {
-                    AppError::Validation(format!("剪贴板条目暂存行损坏: {}", e))
-                })?;
+                let mut row: serde_json::Value = serde_json::from_str(&line)
+                    .map_err(|e| AppError::Validation(format!("剪贴板条目暂存行损坏: {}", e)))?;
                 report.rows += 1;
                 let id = row
                     .get("id")
@@ -119,9 +118,8 @@ pub fn normalize_clipboard_for_restore(
                     } else {
                         stored
                     };
-                    row[field] = serde_json::Value::String(secure::encrypt_field(
-                        &key, &aad, &plain,
-                    )?);
+                    row[field] =
+                        serde_json::Value::String(secure::encrypt_field(&key, &aad, &plain)?);
                 }
                 serde_json::to_writer(&mut out, &row).map_err(|e| {
                     AppError::Validation(format!("剪贴板条目暂存行写回失败: {}", e))
@@ -137,10 +135,7 @@ pub fn normalize_clipboard_for_restore(
     // 资产行给出 path → (item_id, role)，用于按 AAD 重加密暂存图片。
     let mut by_rel: HashMap<String, (String, String)> = HashMap::new();
     for_each_spilled_row(&read.rows_dir, "clipboard_assets", |_, row| {
-        let path = row
-            .get("path")
-            .and_then(|v| v.as_str())
-            .unwrap_or_default();
+        let path = row.get("path").and_then(|v| v.as_str()).unwrap_or_default();
         let item_id = row
             .get("item_id")
             .and_then(|v| v.as_str())

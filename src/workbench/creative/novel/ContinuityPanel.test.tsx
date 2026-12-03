@@ -3,8 +3,10 @@
  */
 //! Phase 5 连续性面板：空态运行、证据展示、状态动作必填原因。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
+import type { AgentOperation } from "../../../lib/bridge";
 
 const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(),
@@ -16,12 +18,14 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", () => api);
+vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 
 import { ContinuityPanel } from "./ContinuityPanel";
 import { props, finding, snapshot } from "./continuityCliFixtures";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  act(() => useAgentOperationsStore.setState({ recent: [] }));
   api.novelChapterList.mockResolvedValue({
     chapters: [
       {
@@ -211,10 +215,9 @@ describe("ContinuityPanel", () => {
       name: "线索「铜钥匙」已标记回收但没有实际位置",
     });
     expect(screen.getAllByText("暂未提供").length).toBeGreaterThan(0);
+    expect(screen.getByText("独立原因分析与一键修复暂未接入")).toBeTruthy();
     expect(
-      screen.getByText(
-        "暂未提供独立的原因分析与一键修复建议；请在「处理与记录」中确认接受、驳回或标记已修复。",
-      ),
+      screen.getByText("请在「处理与记录」中确认接受、驳回或标记已修复。"),
     ).toBeTruthy();
     expect(screen.queryByText(/通过率/)).toBeNull();
     expect(screen.queryByRole("button", { name: /一键应用/ })).toBeNull();
@@ -299,5 +302,168 @@ describe("ContinuityPanel", () => {
     expect(api.novelContinuitySnapshot).toHaveBeenCalledTimes(2);
     expect(api.novelChapterList).toHaveBeenCalledTimes(2);
     expect(api.novelScenePlanningSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("主快照返回 null：页面级错误与重试，不出现原始 TypeError、不停在加载态", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(null);
+    render(<ContinuityPanel {...props()} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("连续性快照返回为空");
+    expect(alert.textContent).not.toContain("Cannot read properties");
+    expect(screen.queryByText("正在加载连续性检查…")).toBeNull();
+
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot());
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("还没有检查结果")).toBeTruthy();
+  });
+
+  it("首次加载中只显示加载指示，不先渲染空列表或 0 统计", () => {
+    api.novelContinuitySnapshot.mockReturnValue(new Promise(() => {}));
+    render(<ContinuityPanel {...props()} />);
+
+    expect(screen.getByText("正在加载连续性检查…")).toBeTruthy();
+    expect(screen.queryByText("还没有检查结果")).toBeNull();
+    expect(screen.queryByText("总计 0")).toBeNull();
+  });
+
+  it("后台刷新保留旧数据：刷新中显示指示，失败后保留旧 Finding 并可重试", async () => {
+    let rejectSecond!: (reason?: unknown) => void;
+    const second = new Promise((_resolve, reject) => { rejectSecond = reject; });
+    api.novelContinuitySnapshot
+      .mockResolvedValueOnce(snapshot([finding()]))
+      .mockReturnValueOnce(second)
+      .mockResolvedValue(snapshot([finding()]));
+
+    render(<ContinuityPanel {...props()} />);
+    await screen.findByRole("heading", {
+      name: "线索「铜钥匙」已标记回收但没有实际位置",
+    });
+
+    act(() =>
+      useAgentOperationsStore.setState({
+        recent: [
+          { id: "op-refresh", resourceKind: "novel.continuity_finding", projectId: "p1", status: "committed" } as AgentOperation,
+        ],
+      }),
+    );
+
+    // 刷新中：旧 Finding 仍在，同时出现刷新指示，不替换成空白。
+    await screen.findByText("正在更新连续性数据…");
+    expect(
+      screen.getByRole("heading", { name: "线索「铜钥匙」已标记回收但没有实际位置" }),
+    ).toBeTruthy();
+
+    rejectSecond(new Error("快照刷新失败"));
+    expect(
+      await screen.findByText("连续性数据刷新失败，正在显示上次加载的结果"),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "线索「铜钥匙」已标记回收但没有实际位置" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(api.novelContinuitySnapshot).toHaveBeenCalledTimes(3));
+    expect(
+      screen.getByRole("heading", { name: "线索「铜钥匙」已标记回收但没有实际位置" }),
+    ).toBeTruthy();
+  });
+
+  it("筛选无结果时给出无结果态与清空入口，不退回首次创建引导", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(
+      snapshot([
+        finding({ id: "f-new", status: "new" }),
+        finding({ id: "f-fixed", status: "fixed", title: "已修复的旧问题" }),
+      ]),
+    );
+    render(<ContinuityPanel {...props()} />);
+    await screen.findByRole("button", {
+      name: "连续性问题 线索「铜钥匙」已标记回收但没有实际位置",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "已驳回" }));
+    expect(await screen.findByText("当前筛选没有问题")).toBeTruthy();
+    expect(screen.queryByText("还没有检查结果")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "显示全部" }));
+    expect(
+      await screen.findByRole("button", { name: "连续性问题 已修复的旧问题" }),
+    ).toBeTruthy();
+  });
+
+  it("切换项目后旧项目 Finding 不残留，请求按新项目发出", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding()]));
+    const view = render(<ContinuityPanel {...props({ projectId: "p1" })} />);
+    await screen.findByRole("heading", {
+      name: "线索「铜钥匙」已标记回收但没有实际位置",
+    });
+
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot());
+    view.rerender(<ContinuityPanel {...props({ projectId: "p2" })} />);
+    await waitFor(() => expect(api.novelContinuitySnapshot).toHaveBeenLastCalledWith("p2"));
+    await screen.findByText("还没有检查结果");
+    expect(
+      screen.queryByRole("heading", { name: "线索「铜钥匙」已标记回收但没有实际位置" }),
+    ).toBeNull();
+  });
+
+  it("状态更新失败时页内可见错误，原因草稿与选中 Finding 保留", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding()]));
+    api.novelContinuityFindingUpdate.mockRejectedValue(new Error("版本冲突"));
+    render(<ContinuityPanel {...props()} />);
+    await screen.findByRole("heading", {
+      name: "线索「铜钥匙」已标记回收但没有实际位置",
+    });
+
+    const reason = screen.getByLabelText(/处理原因/);
+    fireEvent.change(reason, { target: { value: "正在核对的原因" } });
+    fireEvent.click(screen.getByRole("button", { name: "接受" }));
+
+    expect(await screen.findByText("版本冲突")).toBeTruthy();
+    expect((screen.getByLabelText(/处理原因/) as HTMLTextAreaElement).value).toBe(
+      "正在核对的原因",
+    );
+    expect(
+      screen.getByRole("heading", { name: "线索「铜钥匙」已标记回收但没有实际位置" }),
+    ).toBeTruthy();
+    // 更新失败不串到删除通道：删除命令未被调用，也不出现删除侧提示。
+    expect(api.novelContinuityFindingDelete).not.toHaveBeenCalled();
+  });
+
+  it("删除 Finding 失败：错误提示可见，Finding 与详情保留；不串到更新通道，可再次重试", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(
+      snapshot([finding({ id: "f-del", status: "dismissed", title: "已驳回待删除的问题" })]),
+    );
+    api.novelContinuityFindingDelete.mockRejectedValueOnce(new Error("删除网络异常"));
+    render(<ContinuityPanel {...props()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "全部" }));
+    fireEvent.click(await screen.findByRole("button", { name: "连续性问题 已驳回待删除的问题" }));
+    fireEvent.click(await screen.findByRole("button", { name: /删除这条已处理问题/ }));
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除问题" }));
+
+    // 删除失败提示走页面级 alert；不伪装删除成功。
+    expect(await screen.findByText("删除网络异常")).toBeTruthy();
+    // Finding 列表与详情保留，未被清空。
+    expect(screen.getByRole("button", { name: "连续性问题 已驳回待删除的问题" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "已驳回待删除的问题" })).toBeTruthy();
+    // 不串到更新通道：更新命令未被调用。
+    expect(api.novelContinuityFindingUpdate).not.toHaveBeenCalled();
+
+    // 重试可用：确认框仍在，再次确认重新发起删除命令。
+    const retryDialog = await screen.findByRole("dialog");
+    fireEvent.click(within(retryDialog).getByRole("button", { name: "删除问题" }));
+    await waitFor(() => expect(api.novelContinuityFindingDelete).toHaveBeenCalledTimes(2));
+  });
+
+  it("归档项目空集合：运行入口禁用并展示只读原因", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot());
+    render(<ContinuityPanel {...props({ archived: true })} />);
+
+    const runButton = await screen.findByRole("button", { name: "运行检查" });
+    expect(runButton).toHaveProperty("disabled", true);
+    expect(screen.getByText(/项目已归档/)).toBeTruthy();
   });
 });

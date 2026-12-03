@@ -40,15 +40,15 @@
 
 ### 1.2 与唯一台账的对齐（2026-11-27 Phase 0）
 
-- 本矩阵现在覆盖唯一台账 `docs/features/files-workspace.md` 的全部 **52 个 Feature ID**（本轮补入
-  `FW-FILE-005` 一行）。ID 集合对齐，不等于状态对齐：台账记实现阶段
+- 本矩阵现在覆盖唯一台账 `docs/features/files-workspace.md` 的全部 **62 个 Feature ID**（2026-12-03
+  新增 10 个 Windows 能力项，见 §2.7）。ID 集合对齐，不等于状态对齐：台账记实现阶段
   （`TESTING/PARTIAL/PLANNED`），本矩阵记验收结论（`NOT EXECUTED/PARTIAL/PASS` 等）。
 - 状态**以台账为准**，本矩阵只记录证据与结论；两边不一致时先改台账，再改这里。
 - 历史轮次的 `PASS` 不继承：任何 `PASS` 必须绑定当时的 commit / buildId。
 
 ---
 
-## 2. 全量验收矩阵（52 项，一个都不能漏）
+## 2. 全量验收矩阵（62 项，一个都不能漏）
 
 > 「UI/API/自动化」列描述**当前代码是否存在入口/契约/测试文件**；
 > 「原生」列描述是否已有原生证据；「当前状态」是验收结论。
@@ -138,6 +138,27 @@
 | FW-RECYCLE-001 | 回收站索引视图 | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-COMPARE-001 | 文件夹对比 | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 
+### 2.7 Windows 系统能力（2026-12-03 登记；Phase 1 已实现三项，2026-12-04 修复）
+
+> 以下 10 项由 [`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md)
+> 并入后登记；2026-12-03 Phase 1 已实现 `FW-WIN-001/002` 与 `FW-WIN-003` 的基础展示，
+> 2026-12-04 完成三项修复并在隔离 Dev 实例复核；但正式 Release 验收仍未执行，
+> 故本矩阵保持 `NOT EXECUTED`/`NOT IMPLEMENTED`，Dev 证据不转 PASS。
+> 不继承任何历史证据。测试计划见 [`docs/testing/files-workspace.md §29`](../testing/files-workspace.md)。
+
+| Feature ID | 功能 | UI | API | 自动化 | 原生 | 本轮状态 |
+|---|---|---|---|---|---|---|
+| FW-WIN-001 | Windows Known Folders | 有（常用位置；不可用禁用行） | 有 | 有（Rust 单测 + 组件） | Dev 已验证 | NOT EXECUTED |
+| FW-WIN-002 | 统一 Volume Catalog | 无独立详情 | 有 | 有（Rust 单测） | Dev IPC 已验证 | NOT EXECUTED |
+| FW-WIN-003 | 卷详情与容量 UI | 有（卷标/文件系统/类型/状态/缓存/容量） | 有 | 有（前端） | Dev 已验证 | NOT EXECUTED |
+| FW-WIN-004 | 安全文件属性修改 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-WIN-005 | 文件夹大小分析 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-VIEW-001 | 分组与详细信息列增强 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-CLIP-002 | 文件工作区复制到系统剪贴板 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-NET-001 | 网络驱动器映射与断开 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-DEV-001 | 外接设备安全弹出 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+| FW-SHELL-001 | 可选 Windows Shell 原生更多菜单 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
+
 ---
 
 ## 3. 统计
@@ -147,18 +168,20 @@
 | `PASS` | **0** |
 | `FAIL` | **0** |
 | `PARTIAL` | **12** |
-| `NOT EXECUTED` | **29** |
-| `NOT IMPLEMENTED` | **11** |
+| `NOT EXECUTED` | **32** |
+| `NOT IMPLEMENTED` | **18** |
 | `BLOCKED` | **0** |
-| 合计 | **52** |
+| 合计 | **62** |
 
 > 12 个 `PARTIAL`：r8 的 8 项（FW-NAV-001、FW-NAV-002、FW-FILE-004、FW-INFO-001、FW-SYS-001、
 > FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002，证据见 §3.2），加上 Phase 0 补齐的 4 项预览
 > （FW-PREVIEW-002 有 R14.2.2 Dev 原生证据；FW-PREVIEW-003/004/005 只有自动化用例）。
 > `PARTIAL` ≠ 通过：上述各项的 Rust 单测、正式构建与原生验收均未闭环，不得标 PASS。
-> 29 个 `NOT EXECUTED` 为已实现但未在正式构建上验收的项（含本轮补入的 `FW-FILE-005`）；
-> r6/r7 历史结论只用于风险提示。
-> 11 个 `NOT IMPLEMENTED` 对应台账的 `PLANNED`。
+> 32 个 `NOT EXECUTED` 为已实现但未在正式构建上验收的项（含本轮补入的 `FW-FILE-005`
+> 与 Phase 1 的 `FW-WIN-001/002/003`）；r6/r7 历史结论只用于风险提示。
+> 18 个 `NOT IMPLEMENTED` 对应台账的 `PLANNED`：原 11 项 + 2026-12-03 新增 10 项 Windows
+> 能力中仍未实现的 7 项（`FW-WIN-004/005`、`FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、
+> `FW-DEV-001`、`FW-SHELL-001`）。
 > （Phase 1 基线统计为 0 PARTIAL / 36 NOT EXECUTED / 11 NOT IMPLEMENTED，见 §9 变更记录。）
 
 ### 3.0 PARTIAL 项明细（r8 证据映射）
@@ -297,7 +320,7 @@ r9 修复范围（对应 §3.2 的 r8 发现）：
 
 ---
 
-## 7. 最终报告必填项（所有 52 个 ID）
+## 7. 最终报告必填项（所有 62 个 ID）
 
 1. 任务范围、构建 ID、commit、快照、`dirty`、运行环境。
 2. 逐 Feature 结论：UI / API / 测试 / 原生 / 状态；未实现写 `NOT IMPLEMENTED`。
@@ -325,6 +348,9 @@ r9 修复范围（对应 §3.2 的 r8 发现）：
 | 2026-11-18（r9 校准） | 按 r8 证据把 8 项（FW-NAV-001/002、FW-FILE-004、FW-INFO-001、FW-SYS-001、FW-OPS-003、FW-SEARCH-001/002）从 NOT EXECUTED 更正为 PARTIAL；统计 0 PASS / 8 PARTIAL / 28 NOT EXECUTED / 11 NOT IMPLEMENTED；Phase 1 基线、Phase 2 批次 1 实现进度（§3.1）、r8 验收记录（§3.2）三个阶段明确区分 |
 | 2026-11-19（R10 方案） | 登记 §10 R10 验收方案（场景 A–E + 报告要求），FW-LAYOUT-001 扩展标签会话模型；本轮未执行任何测试/构建/原生验收，不产生 PASS |
 | 2026-11-27（Phase 0 对齐） | 矩阵从 47 行补齐到 **51 行**，新增 FW-PREVIEW-002（有 R14.2.2 Dev 原生证据）、FW-PREVIEW-003/004/005（仅自动化）；统计改为 0 PASS / 12 PARTIAL / 28 NOT EXECUTED / 11 NOT IMPLEMENTED / 合计 51；新增 §1.2 与台账的状态口径说明。本轮未执行任何测试，不产生 PASS，也不改写历史行 |
+| 2026-12-03（Windows 并入） | 新增 §2.7 与 §28，登记 10 个 Windows 能力（`FW-WIN-001`–`005`、`FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、`FW-DEV-001`、`FW-SHELL-001`）；全部 `NOT IMPLEMENTED`，未执行任何测试/原生/Release；统计更新为 0 PASS / 12 PARTIAL / 29 NOT EXECUTED / 21 NOT IMPLEMENTED / 合计 62。历史行与历史结论未改写 |
+| 2026-12-03（Windows Phase 1） | `FW-WIN-001/002` 已有 Rust 单测、`FW-WIN-003` 已有前端单测；三项仍无原生/Release 证据，矩阵转为 `NOT EXECUTED`，统计更新为 0 PASS / 12 PARTIAL / 32 NOT EXECUTED / 18 NOT IMPLEMENTED / 合计 62。本节不产生 PASS |
+| 2026-12-04（Phase 1 修复） | 修复三项 P2/P3：不可用 Known Folder 禁用态、卷标/文件系统/类型/状态/缓存态详情、路径占位符转义。组件测试 3/3、既有面板 16/16、`placeDetail` 5/5 通过；隔离 debug 构建与真实 Dev 对话框/IPC/桌面回归已验证。仍无正式 Release 构建，矩阵不转 PASS，统计不变 |
 
 ## 10. R10 验收方案（2026-11-19，未执行）
 
@@ -1523,3 +1549,104 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
   toast 显示“已加入工作篮 1 项”，工作篮页签从“待处理 1”变为“待处理 2”，并出现该文本条目。
 - 证据：`N-R4-H2-clipboard-added.png`、`N-R4-H2-clipboard-pass.json`；该结果将 N-R4-08
   从锁屏时 `BLOCKED` 更新为当前 `PASS`，不改变其他 P1 结论。
+
+## 27. 面板 → 独立预览窗口入口（Dev 自动化，2026-12-01）
+
+- 通道：Dev 功能验收（jsdom 组件测试）；**未执行** Windows 原生窗口走查与正式构建。
+- 契约：见 [architecture/files-workspace §14.14](../architecture/files-workspace.md)。
+- 实现：`FilePreviewPane` 头部新增「在独立窗口中打开」；`FilesWorkspacePanel` 复用
+  `PreviewRequest` / `QuickPreviewDialog`；弹窗 footer 提供「返回面板预览」。
+
+| # | 场景 | 结论 | 证据 |
+|---|---|---|---|
+| 1 | 面板有目标时显示放大入口 | Dev 通过 | `FilesWorkspacePanel.previewPane.test.tsx` |
+| 2 | 点击后弹窗打开、面板挂起（内容卸载） | Dev 通过 | 同上：`fw.inspector.suspended` + 仅一份 `.fw-preview-text` |
+| 3 | 「返回面板预览」关闭弹窗并恢复同一文件 | Dev 通过 | 同上：再次出现 `.fw-preview-code`，`previewPaneOpen=true` |
+| 4 | 多选/无目标不渲染入口 | Dev 通过 | 同上 |
+| 5 | 面板打开期间关闭弹窗（非返回）保持面板状态 | 未验证 | 与场景 3 同一状态路径，未单独断言 |
+| 6 | 原生窗口、窄面板与 Tooltip 视觉 | 未执行 | 需 Windows 桌面运行态证据 |
+| 7 | 文件被删除/不可读时从面板打开 | 未验证 | 复用既有弹窗错误态；本轮未新增原生用例 |
+
+- 自动化命令：`npx vitest run src/components/files/FilesWorkspacePanel.previewPane.test.tsx`
+- 结论：**Dev 自动化通过；原生部分未执行**，不标记整体 `PASS`。
+
+## 27. 文件工作区专项修复验收（2026-12-01）
+
+> 修复记录：[`docs/files-workspace/remediation-2026-12-01/README.md`](../files-workspace/remediation-2026-12-01/README.md)。
+> 本节只登记本次专项的验收状态；不继承历史结论，不把自动化结果当作原生验证。
+
+### 27.1 验收项与状态
+
+| # | 场景 | 通道 | 状态 | 证据 |
+|---|---|---|---|---|
+| 1 | 目录缓存并发竞态（请求期间状态） | Vitest | 已测试（通过） | `dirCache.test.ts` 新增 7 例 |
+| 2 | 空态分页与搜索完整性 | Vitest | 已测试（通过） | `FilePane.pagingEmpty.test.tsx` 6 例 + `paneSearch.test.ts` 7 例 |
+| 3 | 缩略图版本更新与队列满 | Vitest | 已测试（通过） | `thumbnails.test.ts` 7 例 |
+| 4 | 任务去重与单一报告 | Vitest | 已测试（通过） | `OperationQueueBar.test.tsx` 新增 2 例 |
+| 5 | 40,000 条目目录浏览 | 原生 Windows | 未执行 | — |
+| 6 | 100,000 条目安全上限提示 | 原生 Windows | 未执行 | — |
+| 7 | 搜索后续分页中的目标文件 | 原生 Windows | 未执行 | — |
+| 8 | 外部程序覆盖图片后缩略图更新 | 原生 Windows | 未执行 | — |
+| 9 | 多标签目录缓存复用 | 原生 Windows | 未执行 | — |
+| 10 | 连续刷新竞态 | 原生 Windows | 未执行 | — |
+| 11 | 同时执行两个文件任务 | 原生 Windows | 未执行 | — |
+| 12 | 批量复制/移动/删除 | 原生 Windows | 未执行 | — |
+| 13 | 列表/网格切换、360/440/560/720px | 原生 Windows | 未执行 | — |
+| 14 | 明暗主题、预览检查器与工作篮 | 原生 Windows | 未执行 | — |
+
+### 27.2 结论
+
+- 自动化：4 项已测试通过（用例与命令见
+  [`docs/testing/files-workspace.md §28`](../testing/files-workspace.md#28-文件工作区专项修复测试2026-12-01)）。
+- Rust：`file_workspace` 115 passed / 0 failed；`fsops` 67 passed / 0 failed；
+  100k 分页基线 `pages=13 total=1760ms slowest_page=231ms`。
+- 原生：10 项未执行，不标记整体 `PASS`。
+- 已知非本专项失败：`FilePane.visual.test.tsx` 的 Popover 源码正则断言（基线失败）。
+
+---
+
+## 28. Windows 系统能力并入验收登记（2026-12-03，未执行）
+
+> 本节只登记新增 10 项能力的验收状态，不继承历史结论，不把文档并入当成实现或通过。
+> 下表为当前状态；2026-12-03 Phase 1 的实现变化与未验收结论见 §28.3。
+> 设计依据：[`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md)；
+> 测试计划：[`docs/testing/files-workspace.md §29`](../testing/files-workspace.md)。
+
+### 28.1 验收项与状态
+
+| # | Feature | 通道 | 状态 | 证据 |
+|---|---|---|---|---|
+| 1 | FW-WIN-001 Known Folders | 自动化 + 原生 | 已实现；不可用禁用态与原因通过 Dev 原生验证；Rust 单测待执行；Release 未执行 | `tmp/acceptance/files-workspace/20261203-phase1/phase1-fix-unavailable-known-folder.png` |
+| 2 | FW-WIN-002 Volume Catalog | Rust 单测 + 原生 | 已实现；`fs_places` 卷字段 Dev IPC 验证；Rust 单测待执行；Release 未执行 | `tmp/acceptance/files-workspace/20261203-phase1/ipc-fix.log` |
+| 3 | FW-WIN-003 卷详情 UI | 组件 + 原生 | 卷标/文件系统/类型/状态/缓存态/容量通过组件与 Dev 原生验证；Release 未执行 | `tmp/acceptance/files-workspace/20261203-phase1/phase1-fix-open-folder-dialog.png` |
+| 4 | FW-WIN-004 属性修改 | Rust 单测 + 原生 | 未实现/未执行 | — |
+| 5 | FW-WIN-005 文件夹大小 | Rust 单测 + 原生 | 未实现/未执行 | — |
+| 6 | FW-VIEW-001 分组与列 | 组件 + 25k 原生 | 未实现/未执行 | — |
+| 7 | FW-CLIP-002 系统剪贴板导出 | Rust 单测 + Explorer 互通 | 未实现/未执行 | — |
+| 8 | FW-NET-001 网络驱动器 | Rust 单测 + 原生 | 未实现/未执行 | — |
+| 9 | FW-DEV-001 安全弹出 | Rust 单测 + 原生 | 未实现/未执行 | — |
+| 10 | FW-SHELL-001 可选 Shell 菜单 | Spike | 未立项/未执行 | — |
+
+### 28.2 结论
+
+- 并入时（2026-12-03）只做文档并入与台账校准，**未执行任何测试、原生验收或 Release 构建**。
+- 并入时 10 项全部 `NOT IMPLEMENTED`，没有 `test_executed`、`runtime_verified` 或 `buildId` 证据；Phase 1 更新见 §28.3。
+- 既有 `FW-SYS-001` 保持 `PARTIAL`，不因历史 Dev `run-20261128-160742` 升级；
+  `FW-SYS-002` 的过时缺口描述已校准，但状态不变。
+- 后续任何状态变化必须先更新唯一台账，再在本矩阵追加带日期的证据记录，不覆盖本节。
+
+### 28.3 Phase 1 实现更新（2026-12-03）
+
+- `FW-WIN-001`：已实现 `SHGetKnownFolderPath` 解析与 `fs_known_folders_list`；Rust 定向单测已编写并覆盖目录、普通文件、缺失路径，但最终 `cargo test --lib` 被并行任务的 3 个编译错误阻断，未进入测试执行；重定向/OneDrive/中文路径原生场景未执行。
+- `FW-WIN-002`：已实现 `VolumeCatalog`、`fs_volume_catalog_get/refresh`，`resource_cleanup` 通过适配器复用同一卷事实源；Rust 定向单测已编写并覆盖盘符/挂载点、状态映射、排序、路径归属、无假 0，但最终 `cargo test --lib` 被同一组编译错误阻断，未进入测试执行；网络卷/无盘符卷/光驱无介质原生场景未执行。
+- `FW-WIN-003`：打开文件夹对话框已展示系统目录与卷容量/在线状态；前端 `placeDetail` 5 用例与主面板 8 个测试文件 98 用例通过；卷标/文件系统/类型/独立详情未实现。
+- 三项均未执行正式构建、Windows 原生验收或 Release `buildId` 验证，因此矩阵保持 `NOT EXECUTED`，不产生 `PASS`。
+
+### 28.4 Phase 1 修复复核（2026-12-04）
+
+- `FW-WIN-001`：打开文件夹对话框消费 `fs_known_folders_list`；不可用目录以禁用行显示「不可用 · 原因」。隔离 Dev 实例临时重命名 `Saved Games`（已恢复），原始 IPC 返回 `available=false` + `FS_KNOWN_FOLDER_API_FAILED`，对话框按钮 `disabled=true`。证据：`phase1-fix-unavailable-known-folder.png`、`ipc-unavailable-fix.log`。
+- `FW-WIN-003`：`Place`/`FsPlace` 增加 `volumeLabel`/`volumeFileSystem`/`volumeStale`；卷行显示卷标、文件系统、类型、状态、缓存态与容量，窄宽度换行。真实对话框显示 `OS · NTFS · 固定盘 · 正常 · 6.9 GB 可用 / 共 476 GB`。证据：`phase1-fix-open-folder-dialog.png`、`ipc-fix.log`。
+- P3 占位符：运行时 `placeholder` 为 `例如 D:\Projects\MyGame`，组件测试直接断言 zh-CN/en-US locale 值。
+- 回归：真实桌面 Known Folder 打开 91 项（`phase1-fix-open-desktop.png`）。
+- 构建：隔离 debug 实例 SHA256 `E28BEA129387C972FB131678E64C99D3923E739B61D5436FFBEE2D7E9741BCF3`；主工作树未生成 Release，Rust 定向单测仍未执行，故矩阵不转 `PASS`。
+- 详细报告：`tmp/acceptance/files-workspace/20261203-phase1/fix-report.md`。

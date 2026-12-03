@@ -38,7 +38,11 @@ pub(super) fn clean_optional(value: Option<&str>, label: &str, max: usize) -> Ap
     Ok(value.to_string())
 }
 
-pub(super) fn clean_list(items: &[String], label: &str, max_items: usize) -> AppResult<Vec<String>> {
+pub(super) fn clean_list(
+    items: &[String],
+    label: &str,
+    max_items: usize,
+) -> AppResult<Vec<String>> {
     if items.len() > max_items {
         return Err(validation(format!("{label}最多 {max_items} 条")));
     }

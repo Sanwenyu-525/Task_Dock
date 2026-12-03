@@ -120,6 +120,10 @@ import type {
   TaskReminderLink,
   CaptureState,
   CaptureItem,
+  CaptureFocusPage,
+  CaptureBatchReport,
+  CaptureShelfDelivery,
+  CaptureBatchDeliveryReport,
   CaptureAttachment,
   SubmitCaptureInput,
   SubmitCaptureResult,
@@ -189,6 +193,9 @@ import type {
   ShelfDragOutResult,
   ShelfProjectLink,
   ShelfBatchLinkReport,
+  GroupAssignReport,
+  GroupDeliveryPreview,
+  ShelfGroupCounts,
   ShelfTagChangeReport,
   ShelfRecentTag,
   ShelfDedupReport,
@@ -271,6 +278,8 @@ import type {
   FsDirListing,
   FsDirSignature,
   FsPlace,
+  FsKnownFolder,
+  FsVolumeSnapshot,
   FsOpReport,
   FsStat,
   FsBatchRenameItem,
@@ -300,6 +309,7 @@ import type {
   KnowledgeDocumentPage,
   KnowledgeImportReport,
   KnowledgeSearchPage,
+  KnowledgeDocumentChunkPage,
   SkillSummary,
   SkillDetail,
   SkillAdapterInfo,
@@ -1178,6 +1188,46 @@ export const quickCaptureList = (
 /** 按 ID 读单条：全局搜索定位越页时补齐列表项，不伪造总数。 */
 export const quickCaptureGet = (id: string) =>
   invoke<CaptureItem>("quick_capture_get", { id });
+
+/** 专注处理页：keyset 分页；首次传 cursor=null，翻页原样回传 next_cursor。 */
+export const quickCaptureFocusPage = (opts?: {
+  status?: string | null;
+  kind?: string | null;
+  query?: string | null;
+  limit?: number;
+  cursor?: string | null;
+  sessionToken?: string | null;
+}) =>
+  invoke<CaptureFocusPage>("quick_capture_focus_page", {
+    status: opts?.status ?? null,
+    kind: opts?.kind ?? null,
+    query: opts?.query ?? null,
+    limit: opts?.limit ?? 30,
+    cursor: opts?.cursor ?? null,
+    sessionToken: opts?.sessionToken ?? null,
+  });
+
+/** 批量标记已处理：最多 100 条，converted 不降级，逐项报告失败。 */
+export const quickCaptureBatchMarkHandled = (ids: string[]) =>
+  invoke<CaptureBatchReport>("quick_capture_batch_mark_handled", { ids });
+
+/** 批量转任务：最多 100 条，单条失败不回滚其余成功项。 */
+export const quickCaptureBatchConvertToTask = (ids: string[]) =>
+  invoke<CaptureBatchReport>("quick_capture_batch_convert_to_task", { ids });
+
+/** 投递到暂存分区：同一条目 + 分区只创建一次，重复调用返回既有条目。 */
+export const quickCaptureShelfDeliver = (captureId: string, groupId: string) =>
+  invoke<CaptureShelfDelivery>("quick_capture_shelf_deliver", {
+    captureId,
+    groupId,
+  });
+
+/**
+ * 批量投递到暂存分区：统一后端命令，逐条返回状态（delivered / duplicate /
+ * failed / skipped）与原因；失败项可单独重试，已投递项不会重复创建。
+ */
+export const quickCaptureBatchDeliver = (ids: string[], groupId: string) =>
+  invoke<CaptureBatchDeliveryReport>("quick_capture_batch_deliver", { ids, groupId });
 export const quickCaptureMarkHandled = (id: string) =>
   invoke<CaptureItem>("quick_capture_mark_handled", { id });
 export const quickCaptureDelete = (id: string) => invoke<void>("quick_capture_delete", { id });
@@ -1744,6 +1794,50 @@ export const shelfGroupRename = (id: string, name: string) =>
   invoke<void>("shelf_group_rename", { id, name });
 
 export const shelfGroupDelete = (id: string) => invoke<void>("shelf_group_delete", { id });
+
+/** 更新分区图标 / 颜色语义键；名称与条目归属不变。 */
+export const shelfGroupUpdateAppearance = (
+  id: string,
+  iconKey: ShelfGroup["icon_key"],
+  colorToken: ShelfGroup["color_token"],
+) =>
+  invoke<void>("shelf_group_update_appearance", {
+    id,
+    iconKey,
+    colorToken,
+  });
+
+/** 完整重排分区：ids 必须覆盖当前全部分区且无重复。 */
+export const shelfGroupReorder = (ids: string[]) =>
+  invoke<void>("shelf_group_reorder", { ids });
+
+/** 批量归组：单事务、最多 200 条；group_id=null 表示移到未分组。文件夹被拒绝并回填原因。 */
+export const shelfGroupAssignMany = (ids: string[], groupId: string | null) =>
+  invoke<GroupAssignReport>("shelf_group_assign_many", {
+    ids,
+    groupId,
+  });
+
+/** 未分组区域的真实统计；不从全局第一页推算。 */
+export const shelfUngroupedStats = () => invoke<ShelfGroupCounts>("shelf_ungrouped_stats");
+
+/**
+ * 分区级投递预览：后端按 group_id + target_id 重新解析目标与条目，
+ * 返回操作模式、冲突策略与逐项可处理判定；不执行任何文件操作。
+ */
+export const shelfGroupDeliveryPreview = (groupId: string, targetId: string) =>
+  invoke<GroupDeliveryPreview>("shelf_group_delivery_preview", { groupId, targetId });
+
+/**
+ * 分区级投递执行：前端只提交分区与目标 id（可选 ids 子集，重试失败项用）。
+ * 目标路径、copy/move、冲突策略全部由后端按目标配置决定；`removeAfter` 固定 false。
+ */
+export const shelfGroupDeliver = (groupId: string, targetId: string, ids?: string[]) =>
+  invoke<ShelfOpReport>("shelf_group_deliver", {
+    groupId,
+    targetId,
+    ids: ids && ids.length > 0 ? ids : null,
+  });
 
 /**
  * 批量添加文件/文件夹（拖入与文件选择器共用）。
@@ -2433,6 +2527,8 @@ export const notesList = (opts?: {
   favoriteOnly?: boolean;
   taskId?: string | null;
   workspaceId?: string | null;
+  categoryId?: string | null;
+  tag?: string | null;
   limit?: number;
   offset?: number;
 }) =>
@@ -2442,6 +2538,8 @@ export const notesList = (opts?: {
     favoriteOnly: opts?.favoriteOnly ?? false,
     taskId: opts?.taskId ?? null,
     workspaceId: opts?.workspaceId ?? null,
+    categoryId: opts?.categoryId ?? null,
+    tag: opts?.tag ?? null,
     limit: opts?.limit ?? null,
     offset: opts?.offset ?? null,
   });
@@ -2904,6 +3002,15 @@ export const fsDirSignature = (path: string) =>
 
 export const fsPlaces = () => invoke<FsPlace[]>("fs_places");
 
+export const fsKnownFoldersList = () =>
+  invoke<FsKnownFolder[]>("fs_known_folders_list");
+
+export const fsVolumeCatalogGet = (force = false) =>
+  invoke<FsVolumeSnapshot[]>("fs_volume_catalog_get", { force });
+
+export const fsVolumeCatalogRefresh = () =>
+  invoke<FsVolumeSnapshot[]>("fs_volume_catalog_refresh");
+
 export const fsCreateDir = (parent: string, name: string) =>
   invoke<string>("fs_create_dir", { parent, name });
 
@@ -3190,6 +3297,19 @@ export const capabilityKnowledgeSearch = (
     offset?: number;
   } = {},
 ) => invoke<KnowledgeSearchPage>("capability_knowledge_search", { query, ...opts });
+/** 只读分块诊断：offset/limit 由后端 clamp，projectId 非空时执行项目可见性校验。 */
+export const capabilityDocumentChunks = (
+  docId: string,
+  projectId?: string,
+  offset = 0,
+  limit = 50,
+) =>
+  invoke<KnowledgeDocumentChunkPage>("capability_document_chunks", {
+    docId,
+    projectId,
+    offset,
+    limit,
+  });
 export const capabilityKnowledgeLinkAdd = (
   docId: string,
   targetKind: KnowledgeLink["targetKind"],

@@ -9,7 +9,7 @@
 //! - `source` 记录入口来源（当前固定 `capture`），供后续统计/排查，不含身份信息。
 
 use chrono::Utc;
-use rusqlite::OptionalExtension;
+use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
 use super::attachments::{self, CaptureAttachment, CaptureFiles};
@@ -92,6 +92,79 @@ pub struct CaptureState {
     /// 列表是分页的，前端不能拿已加载条数冒充总数。
     pub total_count: u32,
 }
+
+/// 专注处理页：keyset 分页，游标为上一页最后一条的 `(created_at, id)`。
+/// `session_token` 由首次调用生成并携带 rowid 高水位；前端翻页时原样回传，
+/// 用于冻结本次会话的条目集合与初始总数。
+#[derive(Debug, Clone, Serialize)]
+pub struct CaptureFocusPage {
+    pub items: Vec<CaptureItem>,
+    pub total: u32,
+    pub next_cursor: Option<String>,
+    pub has_more: bool,
+    pub session_token: String,
+}
+
+/// 批量操作失败项：`id` 与用户可读错误，不回显正文。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct CaptureBatchFailure {
+    pub id: String,
+    pub error: String,
+}
+
+/// 批量操作结果：成功 / 幂等跳过 / 失败逐项列出，不静默截断。
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct CaptureBatchReport {
+    pub requested: usize,
+    pub succeeded: usize,
+    pub skipped: usize,
+    pub succeeded_ids: Vec<String>,
+    pub failed: Vec<CaptureBatchFailure>,
+    /// 批量转任务：本次真正新建的任务数（其余 succeeded 为已存在任务）。
+    #[serde(default)]
+    pub created: Option<usize>,
+    /// 批量转任务：命中已有任务、只补标记的条数。
+    #[serde(default)]
+    pub existing: Option<usize>,
+}
+
+/// 收集箱 → 暂存分区投递结果。`duplicate = true` 表示同一条目已投递到该分区，
+/// 本次只返回既有暂存条目，不重复创建。
+#[derive(Debug, Clone, Serialize)]
+pub struct CaptureShelfDelivery {
+    pub capture_id: String,
+    pub group_id: String,
+    pub shelf_item_id: String,
+    pub delivery_count: i64,
+    pub duplicate: bool,
+}
+
+/// 批量投递单条结果：与前端 `CaptureBatchDeliveryItem` 契约一致。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct CaptureBatchDeliveryItem {
+    pub capture_id: String,
+    /// delivered（新建暂存条目）/ duplicate（已投递过）/ failed / skipped
+    pub status: String,
+    /// 目标暂存分区 id；失败项也回填请求的分区，便于重试。
+    pub target_id: String,
+    pub reason: Option<String>,
+    pub shelf_item_id: Option<String>,
+}
+
+/// 批量投递汇总：成功 / 已投递 / 失败分区，失败项保留原因可单独重试。
+#[derive(Debug, Clone, Serialize, Default, PartialEq, Eq)]
+pub struct CaptureBatchDeliveryReport {
+    pub requested: usize,
+    pub delivered: usize,
+    pub duplicate: usize,
+    pub failed: usize,
+    pub items: Vec<CaptureBatchDeliveryItem>,
+}
+
+/// 收集箱专注页 / 批量操作单次上限。
+pub const MAX_FOCUS_LIMIT: u32 = 100;
+/// 批量处理单次上限。
+pub const MAX_BATCH: usize = 100;
 
 /// 提交入参（前端每次打开窗口生成一个 `client_id`，重试复用同一个）。
 #[derive(Debug, Clone, Deserialize)]
@@ -432,7 +505,8 @@ pub fn state(db: &Db) -> AppResult<CaptureState> {
         Ok::<_, AppError>(n.max(0) as u32)
     })?;
     let total_count = db.with_read(|conn| {
-        let n: i64 = conn.query_row("SELECT COUNT(*) FROM quick_capture_items", [], |r| r.get(0))?;
+        let n: i64 =
+            conn.query_row("SELECT COUNT(*) FROM quick_capture_items", [], |r| r.get(0))?;
         Ok::<_, AppError>(n.max(0) as u32)
     })?;
     Ok(CaptureState {
@@ -581,6 +655,19 @@ pub fn submit(db: &Db, input: SubmitCaptureInput) -> AppResult<SubmitCaptureResu
         tx.execute("DELETE FROM quick_capture_draft WHERE id = 'active'", [])?;
         let item = find_by_id(&tx, &id)?
             .ok_or_else(|| AppError::NotFound("捕获记录不存在".into()))?;
+        // 触发器应在本事务内分配不可复用的 ingest_seq；读回断言非空，
+        // 缺失即说明序号分配链路异常，整体回滚而不是留下无序号记录。
+        let ingest_seq: Option<i64> = tx
+            .query_row(
+                "SELECT ingest_seq FROM quick_capture_items WHERE id = ?1",
+                params![id],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten();
+        if ingest_seq.is_none() {
+            return Err(AppError::Conflict("入库序号未分配，请重试".into()));
+        }
         tx.commit()?;
         Ok(to_submit_result(item, false))
     })
@@ -660,9 +747,446 @@ pub fn list(
 /// 按 ID 读单条捕获（全局搜索越页定位用；不伪造列表上下文）。
 pub fn get(db: &Db, id: &str) -> AppResult<CaptureItem> {
     db.with_read(|conn| {
-        find_by_id(conn, id)?
-            .ok_or_else(|| AppError::NotFound(format!("捕获记录不存在: {}", id)))
+        find_by_id(conn, id)?.ok_or_else(|| AppError::NotFound(format!("捕获记录不存在: {}", id)))
     })
+}
+
+fn focus_filters(
+    status: Option<&str>,
+    kind: Option<&str>,
+    query: Option<&str>,
+) -> AppResult<(Option<String>, Option<String>, Option<String>)> {
+    let status = match status.map(str::trim) {
+        None | Some("") | Some("all") => None,
+        Some(s) if is_status(s) => Some(s.to_string()),
+        Some(_) => return Err(AppError::Validation("未知的收集箱状态".into())),
+    };
+    let kind = match kind.map(str::trim) {
+        None | Some("") | Some("all") => None,
+        Some(k) if is_kind(k) => Some(k.to_string()),
+        Some(_) => return Err(AppError::Validation("未知的捕获类型".into())),
+    };
+    let pattern = query
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(|q| {
+            if q.chars().count() > MAX_SEARCH_CHARS {
+                Err(AppError::Validation(format!(
+                    "搜索词超过 {} 字符",
+                    MAX_SEARCH_CHARS
+                )))
+            } else {
+                Ok(like_pattern(q))
+            }
+        })
+        .transpose()?;
+    Ok((status, kind, pattern))
+}
+
+fn encode_focus_cursor(item: &CaptureItem) -> String {
+    format!("{}\u{1f}{}", item.created_at, item.id)
+}
+
+fn parse_focus_cursor(cursor: &str) -> AppResult<(String, String)> {
+    let (created_at, id) = cursor
+        .split_once('\u{1f}')
+        .ok_or_else(|| AppError::Validation("收集箱分页游标无效".into()))?;
+    if created_at.trim().is_empty() || id.trim().is_empty() {
+        return Err(AppError::Validation("收集箱分页游标无效".into()));
+    }
+    Ok((created_at.to_string(), id.to_string()))
+}
+
+fn parse_focus_session_token(token: &str) -> AppResult<i64> {
+    // v1 基于可复用的 rowid 高水位，已废弃；只接受 v2（ingest_seq 高水位）。
+    let raw = token
+        .strip_prefix("v2:")
+        .ok_or_else(|| AppError::Validation("收集箱会话已失效，请重新开始会话".into()))?;
+    raw.parse::<i64>()
+        .map_err(|_| AppError::Validation("收集箱会话 token 无效".into()))
+}
+
+/// 专注处理页：按 `(created_at DESC, id DESC)` keyset 分页。
+///
+/// 首次调用记录 `ingest_seq` 上界（高水位，只增不减、删除后不复用）并写入
+/// session token；后续请求只读取 `ingest_seq <= 上界` 的行，因此会话期间新
+/// 加入的捕获不会插入队列，初始总数也不会跳动。游标只负责在同一条时间线上
+/// 向更早的记录推进。
+pub fn focus_page(
+    db: &Db,
+    status: Option<&str>,
+    kind: Option<&str>,
+    query: Option<&str>,
+    limit: Option<u32>,
+    cursor: Option<&str>,
+    session_token: Option<&str>,
+) -> AppResult<CaptureFocusPage> {
+    let (status, kind, query) = focus_filters(status, kind, query)?;
+    let limit = limit.unwrap_or(30).clamp(1, MAX_FOCUS_LIMIT) as i64;
+    let cursor = cursor
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(parse_focus_cursor)
+        .transpose()?;
+    let provided_upper = session_token
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(parse_focus_session_token)
+        .transpose()?;
+
+    db.with_read(|conn| {
+        let upper = match provided_upper {
+            Some(upper) => upper,
+            None => conn.query_row(
+                "SELECT COALESCE(MAX(ingest_seq), 0) FROM quick_capture_items",
+                [],
+                |r| r.get::<_, i64>(0),
+            )?,
+        };
+        let total: u32 = conn.query_row(
+            "SELECT COUNT(*) FROM quick_capture_items
+             WHERE (?1 IS NULL OR status = ?1)
+               AND (?2 IS NULL OR kind = ?2)
+               AND (?3 IS NULL OR (
+                    content LIKE ?3 ESCAPE '\\' OR
+                    url LIKE ?3 ESCAPE '\\' OR
+                    note LIKE ?3 ESCAPE '\\'
+               ))
+               AND ingest_seq <= ?4",
+            params![status, kind, query, upper],
+            |r| r.get::<_, i64>(0).map(|n| n.max(0) as u32),
+        )?;
+
+        let mut sql = format!(
+            "SELECT {ITEM_COLUMNS} FROM quick_capture_items
+             WHERE (?1 IS NULL OR status = ?1)
+               AND (?2 IS NULL OR kind = ?2)
+               AND (?3 IS NULL OR (
+                    content LIKE ?3 ESCAPE '\\' OR
+                    url LIKE ?3 ESCAPE '\\' OR
+                    note LIKE ?3 ESCAPE '\\'
+               ))
+               AND ingest_seq <= ?4
+               AND (?5 IS NULL OR created_at < ?5 OR (created_at = ?5 AND id < ?6))
+             ORDER BY created_at DESC, id DESC
+             LIMIT ?7"
+        );
+        let (cursor_at, cursor_id) = match &cursor {
+            Some((at, id)) => (Some(at.clone()), Some(id.clone())),
+            None => (None, None),
+        };
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(
+            params![status, kind, query, upper, cursor_at, cursor_id, limit + 1],
+            row_to_item,
+        )?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        let has_more = items.len() as i64 > limit;
+        if has_more {
+            items.truncate(limit as usize);
+        }
+        let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+        let mut grouped = attachments::list_for_items(conn, &ids)?;
+        for item in &mut items {
+            if let Some(list) = grouped.remove(&item.id) {
+                item.attachments = list;
+            }
+        }
+        let next_cursor = if has_more {
+            items.last().map(encode_focus_cursor)
+        } else {
+            None
+        };
+        Ok(CaptureFocusPage {
+            items,
+            total,
+            next_cursor,
+            has_more,
+            session_token: format!("v2:{upper}"),
+        })
+    })
+}
+
+fn normalize_batch_ids(ids: &[String]) -> AppResult<Vec<String>> {
+    if ids.is_empty() {
+        return Err(AppError::Validation("至少选择 1 条收集记录".into()));
+    }
+    if ids.len() > MAX_BATCH {
+        return Err(AppError::Validation(format!(
+            "批量操作最多 {MAX_BATCH} 条，请分批处理"
+        )));
+    }
+    let mut seen = std::collections::HashSet::with_capacity(ids.len());
+    let unique: Vec<String> = ids
+        .iter()
+        .map(|id| id.trim())
+        .filter(|id| !id.is_empty() && seen.insert(*id))
+        .map(str::to_string)
+        .collect();
+    if unique.is_empty() {
+        return Err(AppError::Validation("收集记录 ID 不能为空".into()));
+    }
+    Ok(unique)
+}
+
+/// 批量标记已处理：converted 条目保持 converted（计入 skipped），不存在逐项报告。
+pub fn batch_mark_handled(db: &Db, ids: &[String]) -> AppResult<CaptureBatchReport> {
+    let unique = normalize_batch_ids(ids)?;
+    db.with_conn(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let mut report = CaptureBatchReport {
+            requested: unique.len(),
+            succeeded: 0,
+            skipped: 0,
+            succeeded_ids: Vec::new(),
+            failed: Vec::new(),
+            created: None,
+            existing: None,
+        };
+        let now = now_iso();
+        for id in &unique {
+            let item = match find_by_id(&tx, id) {
+                Ok(Some(item)) => item,
+                Ok(None) => {
+                    report.failed.push(CaptureBatchFailure {
+                        id: id.clone(),
+                        error: "收集记录不存在或已删除".into(),
+                    });
+                    continue;
+                }
+                Err(err) => {
+                    report.failed.push(CaptureBatchFailure {
+                        id: id.clone(),
+                        error: err.to_string(),
+                    });
+                    continue;
+                }
+            };
+            if item.status == "converted" {
+                report.skipped += 1;
+                continue;
+            }
+            if item.status == "handled" {
+                report.skipped += 1;
+                continue;
+            }
+            tx.execute(
+                "UPDATE quick_capture_items SET status = 'handled', updated_at = ?1 WHERE id = ?2",
+                params![now, id],
+            )?;
+            report.succeeded += 1;
+            report.succeeded_ids.push(id.clone());
+        }
+        tx.commit()?;
+        Ok(report)
+    })
+}
+
+/// 批量转任务：每条用 SAVEPOINT 隔离，单条失败不回滚其余成功项。
+/// 已 converted（命中已有任务）计入 `existing`，本次新建计入 `created`；
+/// existing 不算失败。
+pub fn batch_convert_to_task(db: &Db, ids: &[String]) -> AppResult<CaptureBatchReport> {
+    let unique = normalize_batch_ids(ids)?;
+    db.with_conn(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let mut report = CaptureBatchReport {
+            requested: unique.len(),
+            succeeded: 0,
+            skipped: 0,
+            succeeded_ids: Vec::new(),
+            failed: Vec::new(),
+            created: Some(0),
+            existing: Some(0),
+        };
+        for (index, id) in unique.iter().enumerate() {
+            let savepoint = format!("capture_batch_{index}");
+            tx.execute_batch(&format!("SAVEPOINT {savepoint}"))?;
+            // 转换前状态：已 converted 的条目没有新建任务，属于幂等命中。
+            let prior = find_by_id(&tx, id)?;
+            let prior_converted = prior
+                .as_ref()
+                .map(|p| p.status == "converted")
+                .unwrap_or(false);
+            match convert_to_task_tx(&tx, id) {
+                Ok(_) => {
+                    tx.execute_batch(&format!("RELEASE {savepoint}"))?;
+                    if prior_converted {
+                        report.existing = Some(report.existing.unwrap_or(0) + 1);
+                    } else {
+                        report.created = Some(report.created.unwrap_or(0) + 1);
+                    }
+                    report.succeeded += 1;
+                    report.succeeded_ids.push(id.clone());
+                }
+                Err(err) => {
+                    tx.execute_batch(&format!("ROLLBACK TO {savepoint}; RELEASE {savepoint}"))?;
+                    report.failed.push(CaptureBatchFailure {
+                        id: id.clone(),
+                        error: err.to_string(),
+                    });
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(report)
+    })
+}
+
+/// 把收集箱条目投递到暂存分区：同一条目 + 分区只创建一个暂存文本条目，
+/// 重复调用返回已有条目并累加 `delivery_count`（幂等但不丢操作次数）。
+pub fn deliver_to_shelf(
+    db: &Db,
+    capture_id: &str,
+    group_id: &str,
+) -> AppResult<CaptureShelfDelivery> {
+    let capture_id = capture_id.trim();
+    let group_id = group_id.trim();
+    if capture_id.is_empty() || group_id.is_empty() {
+        return Err(AppError::Validation("收集记录与目标分区不能为空".into()));
+    }
+    db.with_conn(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let item = find_by_id(&tx, capture_id)?
+            .ok_or_else(|| AppError::NotFound("收集记录不存在或已删除".into()))?;
+        let existing: Option<(Option<String>, i64)> = tx
+            .query_row(
+                "SELECT shelf_item_id, delivery_count FROM capture_shelf_deliveries \
+                 WHERE capture_id = ?1 AND group_id = ?2",
+                params![capture_id, group_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((Some(shelf_id), count)) = &existing {
+            let still_exists: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM shelf_items WHERE id = ?1",
+                [shelf_id],
+                |r| r.get(0),
+            )?;
+            if still_exists > 0 {
+                let now = now_iso();
+                tx.execute(
+                    "UPDATE capture_shelf_deliveries SET delivery_count = delivery_count + 1, \
+                     updated_at = ?1 WHERE capture_id = ?2 AND group_id = ?3",
+                    params![now, capture_id, group_id],
+                )?;
+                tx.commit()?;
+                return Ok(CaptureShelfDelivery {
+                    capture_id: capture_id.to_string(),
+                    group_id: group_id.to_string(),
+                    shelf_item_id: shelf_id.clone(),
+                    delivery_count: count + 1,
+                    duplicate: true,
+                });
+            }
+        }
+
+        let mut body = item.content.trim().to_string();
+        if let Some(url) = item.url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if !body.contains(url) {
+                body.push('\n');
+                body.push_str(url);
+            }
+        }
+        if let Some(note) = item
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            body.push_str("\n备注：");
+            body.push_str(note);
+        }
+        if body.trim().is_empty() {
+            return Err(AppError::Validation("收集记录没有可投递的正文".into()));
+        }
+        let shelf_item = crate::shelf::add_text_in_conn(&tx, &body, "manual", Some(group_id))?;
+        let now = now_iso();
+        if existing.is_some() {
+            tx.execute(
+                "UPDATE capture_shelf_deliveries SET shelf_item_id = ?1, \
+                 delivery_count = delivery_count + 1, updated_at = ?2 \
+                 WHERE capture_id = ?3 AND group_id = ?4",
+                params![shelf_item.id, now, capture_id, group_id],
+            )?;
+        } else {
+            tx.execute(
+                "INSERT INTO capture_shelf_deliveries \
+                 (capture_id, group_id, shelf_item_id, created_at, updated_at, delivery_count) \
+                 VALUES (?1, ?2, ?3, ?4, ?4, 1)",
+                params![capture_id, group_id, shelf_item.id, now],
+            )?;
+        }
+        let count = existing.map(|(_, n)| n + 1).unwrap_or(1);
+        tx.commit()?;
+        Ok(CaptureShelfDelivery {
+            capture_id: capture_id.to_string(),
+            group_id: group_id.to_string(),
+            shelf_item_id: shelf_item.id,
+            delivery_count: count,
+            duplicate: false,
+        })
+    })
+}
+
+/// 批量投递到暂存分区：逐条复用 `deliver_to_shelf` 的幂等投递。
+///
+/// - 新建成 → `delivered`；同一条目 + 分区已投递过 → `duplicate`；
+/// - 单条失败 → `failed` + `reason`，不整体失败，其余条目照常投递；
+/// - 空列表 / 超过 `MAX_BATCH`（100）明确报错；
+/// - 附件生命周期不变：仍留在原收集箱条目，不随投递迁移。
+pub fn batch_deliver_to_shelf(
+    db: &Db,
+    ids: &[String],
+    group_id: &str,
+) -> AppResult<CaptureBatchDeliveryReport> {
+    let group_id = group_id.trim().to_string();
+    if group_id.is_empty() {
+        return Err(AppError::Validation("目标分区不能为空".into()));
+    }
+    let unique = normalize_batch_ids(ids)?;
+    let mut report = CaptureBatchDeliveryReport {
+        requested: unique.len(),
+        ..Default::default()
+    };
+    for id in &unique {
+        match deliver_to_shelf(db, id, &group_id) {
+            Ok(delivery) => {
+                if delivery.duplicate {
+                    report.duplicate += 1;
+                    report.items.push(CaptureBatchDeliveryItem {
+                        capture_id: id.clone(),
+                        status: "duplicate".into(),
+                        target_id: group_id.clone(),
+                        reason: None,
+                        shelf_item_id: Some(delivery.shelf_item_id),
+                    });
+                } else {
+                    report.delivered += 1;
+                    report.items.push(CaptureBatchDeliveryItem {
+                        capture_id: id.clone(),
+                        status: "delivered".into(),
+                        target_id: group_id.clone(),
+                        reason: None,
+                        shelf_item_id: Some(delivery.shelf_item_id),
+                    });
+                }
+            }
+            Err(err) => {
+                report.failed += 1;
+                report.items.push(CaptureBatchDeliveryItem {
+                    capture_id: id.clone(),
+                    status: "failed".into(),
+                    target_id: group_id.clone(),
+                    reason: Some(err.to_string()),
+                    shelf_item_id: None,
+                });
+            }
+        }
+    }
+    Ok(report)
 }
 
 /// 标记已处理。已 converted 的条目保持 converted（任务已存在，不降级）。
@@ -710,27 +1234,33 @@ pub fn delete(db: &Db, id: &str, files: &CaptureFiles) -> AppResult<()> {
 pub fn convert_to_task(db: &Db, id: &str) -> AppResult<CaptureItem> {
     db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
-        let item = find_by_id(&tx, id)?
-            .ok_or_else(|| AppError::NotFound(format!("捕获记录不存在: {}", id)))?;
-        if item.status == "converted" {
-            return Ok(item);
-        }
-        let input = build_task_input("task", &item.content)?;
-        let task_id = create_task_tx(&tx, input)?;
-        let now = now_iso();
-        tx.execute(
-            "UPDATE quick_capture_items
-             SET status = 'converted', task_id = ?1, updated_at = ?2
-             WHERE id = ?3",
-            rusqlite::params![task_id, now, id],
-        )?;
+        let item = convert_to_task_tx(&tx, id)?;
         tx.commit()?;
-        Ok(CaptureItem {
-            status: "converted".into(),
-            task_id: Some(task_id),
-            updated_at: now,
-            ..item
-        })
+        Ok(item)
+    })
+}
+
+/// 在调用方事务内转任务；批量操作以 SAVEPOINT 包裹实现逐项成功/失败。
+fn convert_to_task_tx(tx: &Transaction<'_>, id: &str) -> AppResult<CaptureItem> {
+    let item =
+        find_by_id(tx, id)?.ok_or_else(|| AppError::NotFound(format!("捕获记录不存在: {}", id)))?;
+    if item.status == "converted" {
+        return Ok(item);
+    }
+    let input = build_task_input("task", &item.content)?;
+    let task_id = create_task_tx(tx, input)?;
+    let now = now_iso();
+    tx.execute(
+        "UPDATE quick_capture_items
+         SET status = 'converted', task_id = ?1, updated_at = ?2
+         WHERE id = ?3",
+        rusqlite::params![task_id, now, id],
+    )?;
+    Ok(CaptureItem {
+        status: "converted".into(),
+        task_id: Some(task_id),
+        updated_at: now,
+        ..item
     })
 }
 
@@ -1120,6 +1650,168 @@ mod tests {
     }
 
     #[test]
+    fn focus_page_keyset_keeps_same_timestamp_items_stable() {
+        let (dir, db) = temp_db("focus");
+        let created = "2026-12-02T01:00:00.000Z";
+        for (id, content) in [
+            ("f1", "第一条"),
+            ("f2", "第二条"),
+            ("f3", "第三条"),
+            ("f4", "第四条"),
+        ] {
+            db.with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO quick_capture_items \
+                     (id, client_id, kind, content, status, created_at, updated_at) \
+                     VALUES (?1, ?1, 'text', ?2, 'inbox', ?3, ?3)",
+                    params![id, content, created],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        }
+
+        let first = focus_page(&db, Some("inbox"), None, None, Some(2), None, None).unwrap();
+        assert_eq!(first.total, 4);
+        assert_eq!(first.items.len(), 2);
+        assert!(first.has_more);
+        assert!(first.next_cursor.is_some());
+        assert!(first.session_token.starts_with("v2:"));
+        // 会话开始后新加入的捕获（更高 rowid）不得进入本次会话，初始总数也不跳动。
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO quick_capture_items \
+                 (id, client_id, kind, content, status, created_at, updated_at) \
+                 VALUES ('late', 'late', 'text', '会话开始后新增', 'inbox', \
+                         '2026-12-02T02:00:00.000Z', '2026-12-02T02:00:00.000Z')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let second = focus_page(
+            &db,
+            Some("inbox"),
+            None,
+            None,
+            Some(2),
+            first.next_cursor.as_deref(),
+            Some(&first.session_token),
+        )
+        .unwrap();
+        assert_eq!(second.total, 4, "会话总数必须冻结");
+        assert_eq!(second.items.len(), 2);
+        assert!(!second.has_more);
+        let mut ids = first.items.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        ids.extend(second.items.iter().map(|i| i.id.clone()));
+        assert_eq!(ids.len(), 4);
+        assert_eq!(
+            ids.iter().collect::<std::collections::HashSet<_>>().len(),
+            4
+        );
+        assert!(!ids.iter().any(|id| id == "late"));
+        // v1（rowid 高水位）已废弃，必须按失效会话拒绝；v2 非数字同样拒绝。
+        assert!(
+            focus_page(
+                &db,
+                Some("inbox"),
+                None,
+                None,
+                Some(10),
+                None,
+                Some("v1:bad")
+            )
+            .is_err(),
+            "废弃的 v1 会话 token 必须拒绝"
+        );
+        assert!(
+            focus_page(
+                &db,
+                Some("inbox"),
+                None,
+                None,
+                Some(10),
+                None,
+                Some("v2:bad")
+            )
+            .is_err(),
+            "非法会话 token 必须拒绝"
+        );
+        assert!(
+            focus_page(&db, Some("bogus"), None, None, Some(10), None, None).is_err(),
+            "非法状态必须拒绝"
+        );
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn batch_actions_report_per_item_results() {
+        let (dir, db) = temp_db("batch");
+        for (id, status) in [
+            ("b1", "inbox"),
+            ("b2", "inbox"),
+            ("b3", "handled"),
+            ("b4", "converted"),
+        ] {
+            db.with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO quick_capture_items \
+                     (id, client_id, kind, content, status, created_at, updated_at) \
+                     VALUES (?1, ?1, 'text', ?1, ?2, '2026-12-02T01:00:00Z', '2026-12-02T01:00:00Z')",
+                    params![id, status],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        }
+
+        let report = batch_mark_handled(
+            &db,
+            &[
+                "b1".into(),
+                "b2".into(),
+                "b3".into(),
+                "b4".into(),
+                "missing".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(report.requested, 5);
+        assert_eq!(report.succeeded, 2);
+        assert_eq!(report.skipped, 2);
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.succeeded_ids.len(), 2);
+
+        let convert = batch_convert_to_task(&db, &["b1".into(), "missing".into()]).unwrap();
+        assert_eq!(convert.succeeded, 1);
+        assert_eq!(convert.failed.len(), 1);
+        assert!(batch_mark_handled(&db, &[]).is_err());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn deliver_to_shelf_is_idempotent_and_keeps_capture() {
+        let (dir, db) = temp_db("deliver");
+        let group = crate::shelf::group_create(&db, "收集投递").unwrap();
+        let capture = submit(&db, input("d1", "text", "投递正文")).unwrap();
+
+        let first = deliver_to_shelf(&db, &capture.id, &group.id).unwrap();
+        assert!(!first.duplicate);
+        assert_eq!(first.delivery_count, 1);
+        let second = deliver_to_shelf(&db, &capture.id, &group.id).unwrap();
+        assert!(second.duplicate);
+        assert_eq!(second.shelf_item_id, first.shelf_item_id);
+        assert_eq!(second.delivery_count, 2);
+
+        let item = get(&db, &capture.id).unwrap();
+        assert_eq!(item.status, "inbox", "投递不改变捕获状态");
+        assert_eq!(count_rows(&db, "shelf_items"), 1, "重复投递不重复创建");
+        assert_eq!(count_rows(&db, "capture_shelf_deliveries"), 1);
+        assert!(deliver_to_shelf(&db, "missing", &group.id).is_err());
+        cleanup(&dir);
+    }
+
+    #[test]
     fn submit_moves_draft_attachments_onto_the_item() {
         let (dir, db) = temp_db("att-submit");
         let files = files_for(&dir);
@@ -1157,7 +1849,9 @@ mod tests {
         assert_eq!(items.len(), 1, "不得新增条目");
         assert_eq!(items[0].attachments.len(), 1, "不得重复挂附件");
         // 文件只有一个
-        let count = std::fs::read_dir(files.root.join("images")).unwrap().count();
+        let count = std::fs::read_dir(files.root.join("images"))
+            .unwrap()
+            .count();
         assert_eq!(count, 1);
         drop(db);
         cleanup(&dir);
@@ -1231,4 +1925,165 @@ mod tests {
         cleanup(&dir);
     }
 
+    // ── ingest_seq 会话快照（v123）─────────────────────────────
+
+    fn read_ingest_seq(db: &Db, id: &str) -> Option<i64> {
+        db.with_read(|conn| {
+            let seq = conn
+                .query_row(
+                    "SELECT ingest_seq FROM quick_capture_items WHERE id = ?1",
+                    params![id],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()?;
+            Ok::<_, AppError>(seq)
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn ingest_seq_monotonic_and_assigned_within_submit_transaction() {
+        let (dir, db) = temp_db("seq-monotonic");
+        let a = submit(&db, input("seq-a", "idea", "甲条")).expect("提交甲");
+        let b = submit(&db, input("seq-b", "idea", "乙条")).expect("提交乙");
+        let seq_a = read_ingest_seq(&db, &a.id).expect("甲应有序号");
+        let seq_b = read_ingest_seq(&db, &b.id).expect("乙应有序号");
+        assert!(seq_b > seq_a, "序号必须单调递增，不得复用");
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn focus_session_excludes_late_capture_after_deleting_max_seq() {
+        let (dir, db) = temp_db("focus-del");
+        for (id, content) in [("d1", "第一条"), ("d2", "第二条"), ("d3", "第三条")] {
+            submit(&db, input(id, "idea", content)).expect("提交");
+        }
+        let first = focus_page(&db, Some("inbox"), None, None, Some(10), None, None).unwrap();
+        assert_eq!(first.total, 3);
+
+        // 记录并删除当前 ingest_seq 最大的那条。
+        let (deleted_id, deleted_seq): (String, i64) = db
+            .with_read(|conn| {
+                let row = conn.query_row(
+                    "SELECT id, ingest_seq FROM quick_capture_items \
+                     ORDER BY ingest_seq DESC LIMIT 1",
+                    [],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+                )?;
+                Ok::<_, AppError>(row)
+            })
+            .unwrap();
+        let files = files_for(&dir);
+        delete(&db, &deleted_id, &files).expect("删除应成功");
+
+        // 会话开始后新捕获：序号必须严格大于被删除序号，不复用被删序号。
+        let late = submit(&db, input("d-late", "idea", "会话后新增")).expect("提交迟到记录");
+        let late_seq = read_ingest_seq(&db, &late.id).expect("迟到记录应有序号");
+        assert!(late_seq > deleted_seq, "新记录序号不得复用被删除序号");
+
+        // 继续旧会话：迟到记录序号高于会话高水位，不得混入。被删除的最大序号条目
+        // 已不在库中，存活的会话内条目为 d1/d2 两条；迟到记录不得把总数抬高。
+        let second = focus_page(
+            &db,
+            Some("inbox"),
+            None,
+            None,
+            Some(10),
+            first.next_cursor.as_deref(),
+            Some(&first.session_token),
+        )
+        .unwrap();
+        assert_eq!(second.total, 2, "迟到记录不得计入旧会话总数");
+        let all_ids: Vec<String> = first
+            .items
+            .iter()
+            .chain(second.items.iter())
+            .map(|i| i.id.clone())
+            .collect();
+        assert!(!all_ids.contains(&"d-late".to_string()));
+        cleanup(&dir);
+    }
+
+    // ── 批量投递 / 批量转任务报告 ──────────────────────────────
+
+    #[test]
+    fn batch_deliver_partitions_delivered_duplicate_failed_and_validates_limits() {
+        let (dir, db) = temp_db("batch-deliver");
+        let group = crate::shelf::group_create(&db, "投递分区").unwrap();
+        let c1 = submit(&db, input("bd1", "text", "投递正文一")).unwrap();
+        let c2 = submit(&db, input("bd2", "text", "投递正文二")).unwrap();
+        // c1 已投递过一次：批量内第二次投递为 duplicate。
+        deliver_to_shelf(&db, &c1.id, &group.id).unwrap();
+
+        let report = batch_deliver_to_shelf(
+            &db,
+            &[c1.id.clone(), c2.id.clone(), "missing".into()],
+            &group.id,
+        )
+        .unwrap();
+        assert_eq!(report.requested, 3);
+        assert_eq!(report.delivered, 1);
+        assert_eq!(report.duplicate, 1);
+        assert_eq!(report.failed, 1);
+        let failed = report
+            .items
+            .iter()
+            .find(|i| i.status == "failed")
+            .expect("应有失败项");
+        assert_eq!(failed.capture_id, "missing");
+        assert!(failed.reason.is_some());
+        assert!(failed.shelf_item_id.is_none());
+        let dup = report
+            .items
+            .iter()
+            .find(|i| i.status == "duplicate")
+            .unwrap();
+        assert_eq!(dup.target_id, group.id);
+
+        // 空列表与超限（>100）明确报错；空分区报错。
+        assert!(batch_deliver_to_shelf(&db, &[], &group.id).is_err());
+        let too_many: Vec<String> = (0..=MAX_BATCH).map(|i| format!("x{i}")).collect();
+        assert!(batch_deliver_to_shelf(&db, &too_many, &group.id).is_err());
+        assert!(batch_deliver_to_shelf(&db, &[c2.id.clone()], "  ").is_err());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn batch_convert_reports_created_existing_and_failed() {
+        let (dir, db) = temp_db("batch-convert");
+        let a = submit(&db, input("bc1", "idea", "新建任务甲")).unwrap();
+        let b = submit(&db, input("bc2", "idea", "已有任务乙")).unwrap();
+        // b 先单独转一次：批量内属于命中已有任务（existing）。
+        convert_to_task(&db, &b.id).unwrap();
+
+        let report =
+            batch_convert_to_task(&db, &[a.id.clone(), b.id.clone(), "missing".into()]).unwrap();
+        assert_eq!(report.succeeded, 2);
+        assert_eq!(report.created, Some(1));
+        assert_eq!(report.existing, Some(1));
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].id, "missing");
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn batch_deliver_does_not_migrate_attachments() {
+        let (dir, db) = temp_db("batch-deliver-att");
+        let files = files_for(&dir);
+        let a = attachments::add(&db, &files, &png_base64(4, 4), "image/png").expect("添加图片");
+        let mut inp = input("bd-att-client", "idea", "带图条目");
+        inp.attachment_ids = vec![a.id.clone()];
+        let item = submit(&db, inp).expect("提交");
+        let group = crate::shelf::group_create(&db, "附件分区").unwrap();
+
+        let report = batch_deliver_to_shelf(&db, &[item.id.clone()], &group.id).unwrap();
+        assert_eq!(report.delivered, 1);
+
+        // 附件仍挂在原收集箱条目上，没有随投递迁走；原图文件仍在。
+        let after = get(&db, &item.id).expect("重读条目");
+        assert_eq!(after.attachments.len(), 1, "附件留在原条目");
+        assert!(files.image_abs(&a.id).is_file());
+        drop(db);
+        cleanup(&dir);
+    }
 }

@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { shelfDragOut, type ShelfDragOutResult } from "../lib/bridge";
+import type { ShelfDragOutResult } from "../lib/contracts/models";
 import { errorMessage } from "../lib/errors";
 
 /** 超过该位移才认为是拖拽，避免点击时抖动误触。 */
@@ -23,6 +23,8 @@ export interface ShelfDragOutOptions {
   resolveIds: () => string[];
   /** link/text/missing 条目必须为 false。 */
   enabled: boolean;
+  /** 原生 OLE 拖出实现；由依赖装配注入，Hook 不直接引用文件桥。 */
+  dragOut: (ids: string[]) => Promise<ShelfDragOutResult>;
   /**
    * 即将调用后端发起原生 OLE 拖出（左键已按住且位移超过阈值）。
    * 用于在拖拽真正开始前给出 UI 形态：`DoDragDrop` 在 UI 线程运行期间，
@@ -50,6 +52,7 @@ interface DragStart {
 export function useShelfDragOut({
   resolveIds,
   enabled,
+  dragOut,
   onDragStart,
   onSettled,
   onError,
@@ -64,6 +67,7 @@ export function useShelfDragOut({
   const mountedRef = useRef(true);
   const enabledRef = useRef(enabled);
   const resolveRef = useRef(resolveIds);
+  const dragOutRef = useRef(dragOut);
   const dragStartRef = useRef(onDragStart);
   const settledRef = useRef(onSettled);
   const errorRef = useRef(onError);
@@ -71,6 +75,7 @@ export function useShelfDragOut({
 
   enabledRef.current = enabled;
   resolveRef.current = resolveIds;
+  dragOutRef.current = dragOut;
   dragStartRef.current = onDragStart;
   settledRef.current = onSettled;
   errorRef.current = onError;
@@ -173,7 +178,8 @@ export function useShelfDragOut({
         // enter/over/drop 会被缓冲到拖拽结束，这是应用内拖出唯一的「已开始」时机。
         dragStartRef.current?.();
 
-        void shelfDragOut(ids)
+        void dragOutRef
+          .current(ids)
           .then((result) => {
             if (!mountedRef.current) return;
             suppressClick();

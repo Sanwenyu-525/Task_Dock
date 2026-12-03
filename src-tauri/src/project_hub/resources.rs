@@ -26,7 +26,13 @@ use crate::error::{AppError, AppResult};
 
 /// 资源类型：与 `capability_resource_links.resource_kind` 的 CHECK 约束一致。
 pub const RESOURCE_KINDS: &[&str] = &[
-    "knowledge", "skill", "mcp", "agent", "tool", "template", "workflow",
+    "knowledge",
+    "skill",
+    "mcp",
+    "agent",
+    "tool",
+    "template",
+    "workflow",
 ];
 
 const AVAILABILITY_VALUES: &[&str] = &["available", "partial", "unavailable", "unknown"];
@@ -130,7 +136,9 @@ pub fn list_candidates(
         Some(value) => Some(clean_kind(value)?),
         None => None,
     };
-    let needle = query.map(|q| q.trim().to_lowercase()).filter(|q| !q.is_empty());
+    let needle = query
+        .map(|q| q.trim().to_lowercase())
+        .filter(|q| !q.is_empty());
     let mut rows: Vec<ResourceCandidate> = Vec::new();
 
     let wants = |k: &str| wanted.as_deref().map(|w| w == k).unwrap_or(true);
@@ -155,7 +163,11 @@ pub fn list_candidates(
                 kind: "knowledge".into(),
                 id,
                 label: name,
-                scope: if scoped { "project".into() } else { "global".into() },
+                scope: if scoped {
+                    "project".into()
+                } else {
+                    "global".into()
+                },
                 availability: "available".into(),
                 detail: format!("知识库（{kind}）：数据库记录存在，未做正文可用性探测"),
             })
@@ -182,7 +194,10 @@ pub fn list_candidates(
             let format_ok: i64 = r.get(6)?;
             let source_path: String = r.get(7)?;
             let (availability, detail) = if missing != 0 {
-                ("unavailable".to_string(), "Skill 来源已标记缺失".to_string())
+                (
+                    "unavailable".to_string(),
+                    "Skill 来源已标记缺失".to_string(),
+                )
             } else if enabled == 0 {
                 ("unavailable".to_string(), "Skill 已禁用".to_string())
             } else {
@@ -257,9 +272,8 @@ pub fn list_candidates(
 
     // Agent 资源来自共享工作空间登记表；该表由独立任务维护，缺失时降级为空清单。
     if wants("agent") && table_exists(conn, "agent_workspaces")? {
-        let mut stmt = conn.prepare(
-            "SELECT id, name, root_path, enabled FROM agent_workspaces ORDER BY name",
-        )?;
+        let mut stmt = conn
+            .prepare("SELECT id, name, root_path, enabled FROM agent_workspaces ORDER BY name")?;
         let mapped = stmt.query_map([], |r| {
             let id: String = r.get(0)?;
             let name: String = r.get(1)?;
@@ -271,7 +285,10 @@ pub fn list_candidates(
                 name
             };
             let (availability, detail) = if enabled == 0 {
-                ("unavailable".to_string(), "Agent 工作空间已禁用".to_string())
+                (
+                    "unavailable".to_string(),
+                    "Agent 工作空间已禁用".to_string(),
+                )
             } else {
                 match file_state(&root) {
                     ("ok", _) => (
@@ -311,7 +328,11 @@ pub fn list_candidates(
                 id,
                 label: name,
                 scope: "global".into(),
-                availability: if enabled != 0 { "available".into() } else { "unavailable".into() },
+                availability: if enabled != 0 {
+                    "available".into()
+                } else {
+                    "unavailable".into()
+                },
                 detail: if enabled != 0 {
                     if description.trim().is_empty() {
                         "工作流已启用".to_string()
@@ -376,7 +397,9 @@ pub fn list_links(conn: &Connection, project_id: &str) -> AppResult<Vec<Capabili
             created_at: r.get(10)?,
         })
     })?;
-    let mut out = rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)?;
+    let mut out = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(AppError::from)?;
     for link in &mut out {
         link.detail = describe_link(conn, project_id, link)?;
     }
@@ -473,7 +496,11 @@ pub fn link_resource(
             ))
         })?;
 
-    let scope = if candidate.scope == "global" { "global" } else { "project" };
+    let scope = if candidate.scope == "global" {
+        "global"
+    } else {
+        "project"
+    };
     let now = now_iso();
     let link_id = uuid::Uuid::new_v4().to_string();
     conn.execute(
@@ -507,7 +534,14 @@ pub fn link_resource(
                     SET label = ?2, availability = ?3, last_checked_at = ?4
                   WHERE scope = 'global' AND capability_id = ?1
                     AND resource_kind = ?5 AND resource_id = ?6",
-                params![capability_id, candidate.label, candidate.availability, now, kind, resource_id],
+                params![
+                    capability_id,
+                    candidate.label,
+                    candidate.availability,
+                    now,
+                    kind,
+                    resource_id
+                ],
             )?;
             return Ok(0);
         }
@@ -524,8 +558,7 @@ pub fn link_resource(
         params![capability_id, kind, resource_id, project_id],
         |r| r.get(0),
     )?;
-    read_link(conn, &link_id)?
-        .ok_or_else(|| AppError::NotFound("资源关联写入后不可读".into()))
+    read_link(conn, &link_id)?.ok_or_else(|| AppError::NotFound("资源关联写入后不可读".into()))
 }
 
 fn is_unique_violation(err: &rusqlite::Error) -> bool {
@@ -539,11 +572,7 @@ fn is_unique_violation(err: &rusqlite::Error) -> bool {
 /// 解除关联：只删关联行，不删资源本体。
 ///
 /// 归属校验：只有关联所属项目能解除自己的绑定；共享关联合法可见但不允许他人解除。
-pub fn unlink_resource(
-    conn: &Connection,
-    project_id: &str,
-    link_id: &str,
-) -> AppResult<()> {
+pub fn unlink_resource(conn: &Connection, project_id: &str, link_id: &str) -> AppResult<()> {
     let link_id = clean_id(link_id, "关联 ID")?;
     let owner: Option<(String, String)> = conn
         .query_row(
@@ -578,8 +607,8 @@ pub fn validate_resource(
     link_id: &str,
 ) -> AppResult<CapabilityResourceLink> {
     let link_id = clean_id(link_id, "关联 ID")?;
-    let link = read_link(conn, &link_id)?
-        .ok_or_else(|| AppError::NotFound("资源关联不存在".into()))?;
+    let link =
+        read_link(conn, &link_id)?.ok_or_else(|| AppError::NotFound("资源关联不存在".into()))?;
     if link.project_id != project_id && link.scope != "global" {
         return Err(AppError::Forbidden(
             "该资源关联属于其他项目，拒绝校验".into(),
@@ -587,16 +616,17 @@ pub fn validate_resource(
     }
     require_capability_in_project(conn, project_id, &link.capability_id)?;
 
-    let (availability, detail) = match list_candidates(conn, project_id, Some(&link.resource_kind), None)?
-        .into_iter()
-        .find(|item| item.id == link.resource_id)
-    {
-        Some(item) => (item.availability, item.detail),
-        None => (
-            "unavailable".to_string(),
-            "资源不在当前项目可见范围内（可能已删除或作用域变化）".to_string(),
-        ),
-    };
+    let (availability, detail) =
+        match list_candidates(conn, project_id, Some(&link.resource_kind), None)?
+            .into_iter()
+            .find(|item| item.id == link.resource_id)
+        {
+            Some(item) => (item.availability, item.detail),
+            None => (
+                "unavailable".to_string(),
+                "资源不在当前项目可见范围内（可能已删除或作用域变化）".to_string(),
+            ),
+        };
     let availability = if AVAILABILITY_VALUES.contains(&availability.as_str()) {
         availability
     } else {
@@ -628,7 +658,11 @@ pub fn links(db: &Db, project_id: &str) -> AppResult<Vec<CapabilityResourceLink>
     db.with_read(|conn| list_links(conn, project_id))
 }
 
-pub fn link(db: &Db, project_id: &str, input: ResourceLinkInput) -> AppResult<CapabilityResourceLink> {
+pub fn link(
+    db: &Db,
+    project_id: &str,
+    input: ResourceLinkInput,
+) -> AppResult<CapabilityResourceLink> {
     db.with_transaction(|conn| link_resource(conn, project_id, &input))
 }
 

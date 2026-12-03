@@ -1,0 +1,224 @@
+{
+  "base": "http://localhost:5199/cl-preview.html",
+  "synthetic": {
+    "label": "synthetic-3000",
+    "assets": 3000,
+    "views": {
+      "grid": {
+        "switchMs": 356,
+        "cards": 28,
+        "virtualCards": 28,
+        "rows": 0,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 0,
+        "heapMB": 40
+      },
+      "list": {
+        "switchMs": 341,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 25,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 1,
+        "heapMB": 40
+      },
+      "tree": {
+        "switchMs": 339,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 0,
+        "treeGroups": 39,
+        "treeDirs": 2,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 0,
+        "heapMB": 40,
+        "expanded": {
+          "expandMs": 273,
+          "cards": 0,
+          "virtualCards": 0,
+          "rows": 0,
+          "treeGroups": 39,
+          "treeDirs": 2,
+          "treeItems": 19,
+          "groupSections": 0,
+          "scrollContainers": 1,
+          "heapMB": 40
+        }
+      },
+      "group": {
+        "switchMs": 463,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 603,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 39,
+        "scrollContainers": 20,
+        "heapMB": 40
+      }
+    },
+    "searchMs": [
+      58,
+      50,
+      51,
+      67,
+      49
+    ],
+    "searchP50Ms": 51
+  },
+  "failures": [],
+  "real": {
+    "label": "reusable-catalog",
+    "assets": 41,
+    "views": {
+      "grid": {
+        "switchMs": 308,
+        "cards": 47,
+        "virtualCards": 0,
+        "rows": 0,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 0,
+        "heapMB": 43
+      },
+      "list": {
+        "switchMs": 325,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 22,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 1,
+        "heapMB": 43
+      },
+      "tree": {
+        "switchMs": 325,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 0,
+        "treeGroups": 6,
+        "treeDirs": 2,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 0,
+        "heapMB": 43,
+        "expanded": {
+          "expandMs": 259,
+          "cards": 0,
+          "virtualCards": 0,
+          "rows": 0,
+          "treeGroups": 6,
+          "treeDirs": 2,
+          "treeItems": 9,
+          "groupSections": 0,
+          "scrollContainers": 0,
+          "heapMB": 43
+        }
+      },
+      "group": {
+        "switchMs": 328,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 25,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 6,
+        "scrollContainers": 2,
+        "heapMB": 43
+      }
+    },
+    "searchMs": [
+      39,
+      33,
+      34,
+      33,
+      32
+    ]
+  },
+  "engineering": {
+    "label": "engineering-catalog",
+    "assets": 711,
+    "views": {
+      "grid": {
+        "switchMs": 326,
+        "cards": 28,
+        "virtualCards": 28,
+        "rows": 0,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 0,
+        "heapMB": 43
+      },
+      "list": {
+        "switchMs": 294,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 22,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 1,
+        "heapMB": 43
+      },
+      "tree": {
+        "switchMs": 325,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 0,
+        "treeGroups": 39,
+        "treeDirs": 1,
+        "treeItems": 0,
+        "groupSections": 0,
+        "scrollContainers": 0,
+        "heapMB": 43,
+        "expanded": {
+          "expandMs": 262,
+          "cards": 0,
+          "virtualCards": 0,
+          "rows": 0,
+          "treeGroups": 39,
+          "treeDirs": 1,
+          "treeItems": 17,
+          "groupSections": 0,
+          "scrollContainers": 0,
+          "heapMB": 43
+        }
+      },
+      "group": {
+        "switchMs": 412,
+        "cards": 0,
+        "virtualCards": 0,
+        "rows": 404,
+        "treeGroups": 0,
+        "treeDirs": 0,
+        "treeItems": 0,
+        "groupSections": 39,
+        "scrollContainers": 10,
+        "heapMB": 43
+      }
+    },
+    "searchMs": [
+      47,
+      49,
+      34,
+      83,
+      49
+    ]
+  }
+}

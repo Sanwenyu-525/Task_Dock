@@ -198,7 +198,7 @@ flowchart TD
 
 - [ ] 复用了 `ui/index.ts` 既有基元；新基元有 `XxxProps` 导出、index 导出、测试、文档条目
 - [ ] ARIA 名来自 `aria-label`，装饰图标 `aria-hidden`
-- [ ] 禁用态对比度保留，加载态不改变宽度
+- [ ] 禁用态对比度保留，加载态不改变宽度；骨架与真实内容同构，切到数据态无布局跳动（[14 §15.1](14-enterprise-design-system.md)）
 - [ ] Props 变更向后兼容（旧字段 `@deprecated` 双写一版）
 
 弹层：

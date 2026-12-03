@@ -66,7 +66,11 @@ pub fn build_manifest(
             access: op.access.as_str().to_string(),
             resource_kind: op.resource_kind.to_string(),
             permission: op.permission.as_str().to_string(),
-            interfaces: op.interfaces.iter().map(|i| i.as_str().to_string()).collect(),
+            interfaces: op
+                .interfaces
+                .iter()
+                .map(|i| i.as_str().to_string())
+                .collect(),
             revision_required: op.revision_required,
             request_id_required: op.request_id_required,
             max_payload_bytes: op.max_payload_bytes,
@@ -164,9 +168,16 @@ mod tests {
         let registered: Vec<&str> = all_operations().iter().map(|op| op.id).collect();
         for domain in DomainKind::ALL {
             let m = build_manifest("p", domain.as_str(), domain, "active");
-            assert!(!m.operations.is_empty(), "{} 应有已注册操作", domain.as_str());
-            assert!(m.operations.iter().all(|op| registered.contains(&op.id.as_str())
-                && op.id.split('.').next() == Some(domain.as_str())));
+            assert!(
+                !m.operations.is_empty(),
+                "{} 应有已注册操作",
+                domain.as_str()
+            );
+            assert!(m
+                .operations
+                .iter()
+                .all(|op| registered.contains(&op.id.as_str())
+                    && op.id.split('.').next() == Some(domain.as_str())));
         }
     }
 }

@@ -13,8 +13,8 @@ use crate::error::{AppError, AppResult};
 use super::actor::{assert_project_scope, write_audit, Actor, ActorKind, Capability};
 use super::model::{
     page_args, Evidence, Issue, Page, Plan, PlanDetail, PlanPatch, PlanProgress, PlanTaskRef,
-    PlanTasksResult, TaskDraft, VisualDocument, PLAN_STATUSES, MAX_DESCRIPTION, MAX_SOLUTION,
-    MAX_TITLE, PAGE_MAX,
+    PlanTasksResult, TaskDraft, VisualDocument, MAX_DESCRIPTION, MAX_SOLUTION, MAX_TITLE, PAGE_MAX,
+    PLAN_STATUSES,
 };
 use super::util::{new_id, now_iso, validate_enum, validate_text};
 
@@ -56,13 +56,21 @@ pub fn load_plan(conn: &Connection, id: &str) -> AppResult<Plan> {
 fn clip_title(prefix: &str, title: &str) -> String {
     let mut out = String::with_capacity(prefix.len() + title.len());
     out.push_str(prefix);
-    out.extend(title.chars().take(MAX_TITLE.saturating_sub(prefix.chars().count())));
+    out.extend(
+        title
+            .chars()
+            .take(MAX_TITLE.saturating_sub(prefix.chars().count())),
+    );
     out
 }
 
 /// 从 Issue 创建方案时先落一份可执行的规则草案，避免“已批准但无任务可拆”。
 fn default_breakdown(issue: &Issue) -> Vec<TaskDraft> {
-    let action = if issue.kind == "bug" { "修复" } else { "实现" };
+    let action = if issue.kind == "bug" {
+        "修复"
+    } else {
+        "实现"
+    };
     let description = if issue.description.trim().is_empty() {
         format!("来自需求 {} 的方案拆解。", issue.id)
     } else {
@@ -88,18 +96,16 @@ fn default_breakdown(issue: &Issue) -> Vec<TaskDraft> {
     ]
 }
 
-pub fn create_plan_from_issue(
-    conn: &Connection,
-    actor: &Actor,
-    issue_id: &str,
-) -> AppResult<Plan> {
+pub fn create_plan_from_issue(conn: &Connection, actor: &Actor, issue_id: &str) -> AppResult<Plan> {
     actor.require(Capability::PlansWrite)?;
     let issue = super::issue::load_issue(conn, issue_id)?;
     assert_project_scope(conn, actor, &issue.project_id)?;
 
     let existing: Option<Plan> = conn
         .query_row(
-            &format!("SELECT {COLS} FROM collab_plans WHERE issue_id=?1 ORDER BY created_at LIMIT 1"),
+            &format!(
+                "SELECT {COLS} FROM collab_plans WHERE issue_id=?1 ORDER BY created_at LIMIT 1"
+            ),
             rusqlite::params![issue_id],
             map_row,
         )
@@ -208,9 +214,14 @@ pub fn update_plan(
             next.approved_by = actor.id.clone();
             next.approved_at = Some(now_iso());
         }
-        if status == "changes_requested" || (current.status == "accepting" && status == "developing") {
+        if status == "changes_requested"
+            || (current.status == "accepting" && status == "developing")
+        {
             next.review_note = validate_text(
-                patch.review_note.as_deref().unwrap_or_default(), "退回原因", MAX_DESCRIPTION, true,
+                patch.review_note.as_deref().unwrap_or_default(),
+                "退回原因",
+                MAX_DESCRIPTION,
+                true,
             )?;
         }
     }
@@ -268,7 +279,9 @@ pub fn update_plan(
     Ok(next)
 }
 
-fn normalize_breakdown(drafts: &[super::model::TaskDraft]) -> AppResult<Vec<super::model::TaskDraft>> {
+fn normalize_breakdown(
+    drafts: &[super::model::TaskDraft],
+) -> AppResult<Vec<super::model::TaskDraft>> {
     if drafts.len() > 50 {
         return Err(AppError::Validation("任务草案最多 50 条".to_string()));
     }
@@ -308,8 +321,10 @@ fn apply_status_transition(
             current.status, to
         )));
     }
-    if matches!(to.as_str(), "approved" | "changes_requested" | "completed" | "archived")
-        || (current.status == "accepting" && to == "developing")
+    if matches!(
+        to.as_str(),
+        "approved" | "changes_requested" | "completed" | "archived"
+    ) || (current.status == "accepting" && to == "developing")
     {
         actor.require_review()?;
     }
@@ -376,16 +391,23 @@ pub fn review_plan(
     let approving = match decision {
         "approve" => true,
         "reject" | "request_changes" => false,
-        _ => return Err(AppError::Validation("审批决定必须是 approve 或 reject".into())),
+        _ => {
+            return Err(AppError::Validation(
+                "审批决定必须是 approve 或 reject".into(),
+            ))
+        }
     };
     let status = match (current.status.as_str(), approving) {
         ("in_review", true) => "approved",
         ("in_review", false) => "changes_requested",
         ("accepting", true) => "completed",
         ("accepting", false) => "developing",
-        _ => return Err(AppError::Conflict(format!(
-            "只有待审阅或待验收的方案可以审批（当前 {}）", current.status,
-        ))),
+        _ => {
+            return Err(AppError::Conflict(format!(
+                "只有待审阅或待验收的方案可以审批（当前 {}）",
+                current.status,
+            )))
+        }
     };
     update_plan(
         conn,
@@ -536,7 +558,8 @@ pub fn create_tasks_from_plan(
         });
     }
 
-    let project_root = crate::project_hub::service::ensure_project_for_plan_tx(conn, &plan.project_id)?;
+    let project_root =
+        crate::project_hub::service::ensure_project_for_plan_tx(conn, &plan.project_id)?;
     let mut created = Vec::new();
     let now = now_iso();
     for draft in &plan.breakdown {
@@ -554,7 +577,11 @@ pub fn create_tasks_from_plan(
              VALUES (?1,?2,'task',?3,?4)",
             rusqlite::params![new_id("pl"), plan.id, task_id, now],
         )?;
-        crate::commands::project_workspace::workspace_task_link_add_tx(conn, &project_root, &task_id)?;
+        crate::commands::project_workspace::workspace_task_link_add_tx(
+            conn,
+            &project_root,
+            &task_id,
+        )?;
         created.push(task_id);
     }
 
@@ -640,21 +667,17 @@ pub fn list_plans(
     };
     let items = match status {
         Some(s) => conn
-            .prepare(
-                &format!(
-                    "SELECT {COLS} FROM collab_plans WHERE project_id=?1 AND status=?2 \
+            .prepare(&format!(
+                "SELECT {COLS} FROM collab_plans WHERE project_id=?1 AND status=?2 \
                      ORDER BY updated_at DESC LIMIT ?3 OFFSET ?4"
-                ),
-            )?
+            ))?
             .query_map(rusqlite::params![project_id, s, size, offset], map_row)?
             .collect::<Result<Vec<_>, _>>()?,
         None => conn
-            .prepare(
-                &format!(
-                    "SELECT {COLS} FROM collab_plans WHERE project_id=?1 \
+            .prepare(&format!(
+                "SELECT {COLS} FROM collab_plans WHERE project_id=?1 \
                      ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3"
-                ),
-            )?
+            ))?
             .query_map(rusqlite::params![project_id, size, offset], map_row)?
             .collect::<Result<Vec<_>, _>>()?,
     };

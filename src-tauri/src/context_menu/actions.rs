@@ -46,9 +46,8 @@ struct TabActionOutcome {
 /// 等待中的动作请求。oneshot 一对一：结果只能兑现一次，重复回执被忽略。
 fn pending_tab_actions(
 ) -> &'static Mutex<HashMap<u64, tokio::sync::oneshot::Sender<TabActionOutcome>>> {
-    static PENDING: OnceLock<
-        Mutex<HashMap<u64, tokio::sync::oneshot::Sender<TabActionOutcome>>>,
-    > = OnceLock::new();
+    static PENDING: OnceLock<Mutex<HashMap<u64, tokio::sync::oneshot::Sender<TabActionOutcome>>>> =
+        OnceLock::new();
     PENDING.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -109,14 +108,7 @@ async fn run_tab_action(app: &AppHandle, action: String) -> Result<(), String> {
         .unwrap_or_else(|e| e.into_inner())
         .insert(id, tx);
     let _inflight = TabActionInflight::new();
-    if let Err(e) = app.emit_to(
-        "main",
-        TAB_ACTION_EVENT,
-        TabActionRequest {
-            id,
-            action,
-        },
-    ) {
+    if let Err(e) = app.emit_to("main", TAB_ACTION_EVENT, TabActionRequest { id, action }) {
         take_pending_tab_action(id);
         tracing::warn!("转发极简标签菜单动作失败: {e}");
         return Err("主窗口未就绪，操作未执行".to_string());

@@ -9,6 +9,11 @@ const mockJobState = vi.hoisted(() => ({
   listeners: new Set<(jobs: unknown[]) => void>(),
 }));
 
+const mockQueueState = vi.hoisted(() => ({
+  value: [] as unknown[],
+  listeners: new Set<(items: unknown[]) => void>(),
+}));
+
 const job = {
   id: "job-1",
   kind: "copy" as const,
@@ -52,9 +57,12 @@ vi.mock("../../hooks/useLocale", () => ({
 
 vi.mock("../../lib/filesWorkspace/operationQueue", () => ({
   QUEUE_CANCEL_SUPPORTED: false,
-  subscribeQueue: (listener: (items: never[]) => void) => {
-    listener([]);
-    return () => {};
+  subscribeQueue: (listener: (items: unknown[]) => void) => {
+    mockQueueState.listeners.add(listener);
+    listener(mockQueueState.value);
+    return () => {
+      mockQueueState.listeners.delete(listener);
+    };
   },
 }));
 
@@ -91,10 +99,18 @@ function pushJobs(next: unknown[]) {
   for (const listener of mockJobState.listeners) listener(next);
 }
 
+/** 模拟历史遗留本地队列推送（job-backed 操作不应再产生）。 */
+function pushQueue(next: unknown[]) {
+  mockQueueState.value = next;
+  for (const listener of mockQueueState.listeners) listener(next);
+}
+
 afterEach(() => {
   cleanup();
   mockJobState.value = null;
   mockJobState.listeners.clear();
+  mockQueueState.value = [];
+  mockQueueState.listeners.clear();
   vi.useRealTimers();
   vi.mocked(cancelFileJob).mockReset();
   vi.mocked(pauseFileJob).mockReset();
@@ -375,5 +391,53 @@ describe("结果交给全局 toast，面板只留进行中/失败（2026-11-29 �
     expect(root).toContain("position: relative");
     // 全局 toast 是唯一的结果提示样式来源（本面板不复制 `.toast` 的胶囊视觉）。
     expect(block).not.toContain("border-radius: var(--radius-pill)");
+  });
+});
+
+describe("OperationQueueBar 单一任务事实源（2026-12-01 专项）", () => {
+  it("同一任务 ID 同时出现在后端任务与遗留本地队列时只展示一条", () => {
+    mockJobState.value = { ...job, id: "dup-1", status: "running" as const };
+    pushQueue([
+      {
+        id: "dup-1",
+        effect: "copy",
+        total: 3,
+        startedAt: 1,
+        finishedAt: null,
+        status: "running",
+        ok: 0,
+        failed: 0,
+        skipped: 0,
+        partial: 0,
+        error: null,
+      },
+    ]);
+
+    render(<OperationQueueBar />);
+
+    // 后端任务与本地条目都叫「复制」：去重后只应出现一次。
+    expect(screen.getAllByText("复制")).toHaveLength(1);
+  });
+
+  it("没有后端快照的遗留本地条目仍可展示（不只是后端任务）", () => {
+    mockJobState.value = [];
+    pushQueue([
+      {
+        id: "legacy-1",
+        effect: "copy",
+        total: 5,
+        startedAt: 1,
+        finishedAt: null,
+        status: "running",
+        ok: 0,
+        failed: 0,
+        skipped: 0,
+        partial: 0,
+        error: null,
+      },
+    ]);
+
+    render(<OperationQueueBar />);
+    expect(screen.getByText("复制")).toBeTruthy();
   });
 });

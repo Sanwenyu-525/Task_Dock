@@ -3,12 +3,14 @@
 //!
 //! 从 ProjectWorkspacePanel 拆出：输入与筛选状态由本组件持有；写操作经 props 回到父级，
 //! 父级继续负责 IPC 代次保护、归档拦截与错误提示。颜色沿用项目语义 Token。
+//!
+//! 多 kind 兼容：小说专属的「写作节奏与全书目标」卡片仅在 kind === "novel" 渲染；
+//! 其余结构、文案与状态分支对所有工作空间类型保持向后兼容。
 
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   ClipboardList,
-  Loader2,
   Plus,
   RefreshCw,
   Trash2,
@@ -16,11 +18,12 @@ import {
 
 import EmptyState from "../components/ui/EmptyState";
 import Select from "../components/ui/Select";
-import { WorkspaceState } from "../components/ui";
+import { ConfirmDialog, SearchField, WorkspaceState } from "../components/ui";
 import type { WorkspaceItem, WorkspaceKind } from "../lib/contracts/models";
 import type { WorkspaceLoadStatus } from "../workspace/useWorkspaceProjectContext";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import { ITEM_STATUS_LABEL, formatWordCount } from "./projectPanelText";
+import { useModuleGuard } from "../lib/moduleGuard";
 
 export interface GenericItemsPanelProps {
   items: WorkspaceItem[];
@@ -72,7 +75,28 @@ export default function GenericItemsPanel({
   const [itemStatusFilter, setItemStatusFilter] = useState("all");
   const [itemStageFilter, setItemStageFilter] = useState("all");
   const [itemQuery, setItemQuery] = useState("");
+  /** 新增在途：防止重复提交；在途期间输入与按钮置灰。 */
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
+  /** 待删除事项：危险操作先经确认框，确认后再调父级删除。 */
+  const [deleteTarget, setDeleteTarget] = useState<WorkspaceItem | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
+
+  /** 快速添加表单草稿：标题 / 阶段有未提交内容，或新增在途时视为脏。
+   *  注册进既有模块守卫（与其他页面同一套机制），由壳层在切模块 / 切项目前询问；
+   *  本页不自建拦截对话框。 */
+  const draftDirty = newItemTitle.trim() !== "" || newItemStage.trim() !== "" || adding;
+  useModuleGuard({
+    id: "workspace-items-quick",
+    label: `快速添加${itemsNoun}`,
+    dirty: draftDirty,
+    discard: () => {
+      if (adding) return;
+      setNewItemTitle("");
+      setNewItemStage("");
+    },
+  });
 
   function clearFilters() {
     setItemStatusFilter("all");
@@ -84,8 +108,10 @@ export default function GenericItemsPanel({
     titleInputRef.current?.focus();
   }
 
-  /** 读取失败且没有缓存数据：不能把「0 项」或空态当成真实结果。 */
+  /** 首次读取失败且没有缓存数据：不能把「0 项」或空态当成真实结果。 */
   const loadFailed = status === "error" && items.length === 0;
+  /** 已有事项的后台刷新失败：保留上次成功列表，给出 stale-error 提示与重试。 */
+  const staleError = status === "error" && items.length > 0;
 
   /** 阶段筛选候选只来自当前项目真实存在的阶段，不造预设阶段。 */
   const itemStageOptions = useMemo(() => {
@@ -153,13 +179,35 @@ export default function GenericItemsPanel({
     return Math.min(100, (novelStats.words / novelStats.targetWords) * 100);
   }, [novelStats]);
 
-  const submit = async () => {
-    const result = await onAddItem(newItemTitle, newItemStage);
-    if (result === "ok") {
-      setNewItemTitle("");
-      setNewItemStage("");
+  async function submit() {
+    if (addingRef.current || archived) return;
+    const title = newItemTitle.trim();
+    if (!title) return;
+    addingRef.current = true;
+    setAdding(true);
+    try {
+      const result = await onAddItem(newItemTitle, newItemStage);
+      // 仅在父级确认成功后清空草稿；失败 / 项目切换 / 归档拦截都保留已填内容。
+      if (result === "ok") {
+        setNewItemTitle("");
+        setNewItemStage("");
+      }
+    } finally {
+      addingRef.current = false;
+      setAdding(false);
     }
-  };
+  }
+
+  async function confirmRemove() {
+    if (!deleteTarget || removingId) return;
+    setRemovingId(deleteTarget.id);
+    try {
+      await onRemoveItem(deleteTarget);
+    } finally {
+      setRemovingId(null);
+      setDeleteTarget(null);
+    }
+  }
 
   return (
         <div className="ws-items-page">
@@ -179,7 +227,7 @@ export default function GenericItemsPanel({
                 aria-label={`${itemsNoun}标题`}
                 value={newItemTitle}
                 onChange={(e) => setNewItemTitle(e.target.value)}
-                disabled={archived}
+                disabled={archived || adding}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void submit();
                 }}
@@ -191,7 +239,7 @@ export default function GenericItemsPanel({
                 list="ws-item-stage-options"
                 value={newItemStage}
                 onChange={(e) => setNewItemStage(e.target.value)}
-                disabled={archived}
+                disabled={archived || adding}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void submit();
                 }}
@@ -205,10 +253,10 @@ export default function GenericItemsPanel({
                 type="button"
                 className="ws-btn ws-btn-primary ws-items-add"
                 onClick={() => void submit()}
-                disabled={archived || !newItemTitle.trim()}
+                disabled={archived || adding || !newItemTitle.trim()}
                 data-tip={archived ? "项目已归档，恢复后可新增事项" : "添加事项（Enter 也可提交）"}
               >
-                <Plus size={12} /> 添加
+                <Plus size={12} /> {adding ? "添加中…" : "添加"}
               </button>
             </div>
           </section>
@@ -245,15 +293,32 @@ export default function GenericItemsPanel({
                     onChange={setItemStageFilter}
                     ariaLabel="事项阶段筛选"
                   />
-                  <input
-                    className="ws-input ws-items-search"
-                    placeholder="搜索事项标题"
-                    aria-label="搜索事项"
+                  <SearchField
                     value={itemQuery}
-                    onChange={(e) => setItemQuery(e.target.value)}
+                    onChange={setItemQuery}
+                    ariaLabel="搜索事项"
+                    placeholder="搜索事项标题"
+                    className="ws-items-search"
                   />
                 </div>
               </header>
+
+              {staleError && (
+                <WorkspaceState
+                  kind="stale-error"
+                  density="inline"
+                  title="更新失败，正在显示上次数据"
+                  hint={error ?? "重新读取后会替换为最新结果。"}
+                  action={
+                    onRetry ? (
+                      <button type="button" className="ws-btn" onClick={onRetry}>
+                        <RefreshCw size={11} /> 重试
+                      </button>
+                    ) : undefined
+                  }
+                  testId="workspace-items-stale"
+                />
+              )}
 
               <div className="ws-items-table" role="list">
                 {itemGroups.length > 0 && (
@@ -277,7 +342,7 @@ export default function GenericItemsPanel({
                     </div>
                     {group.items.map((it) => (
                       <div key={it.id} className="ws-items-table-row" role="listitem">
-                        <span className="ws-items-col-title" title={it.title}>{it.title}</span>
+                        <span className="ws-items-col-title" data-tip={it.title}>{it.title}</span>
                         <span className="ws-items-col-stage">
                           {it.stage ? <span className="ws-badge ws-item-stage">{it.stage}</span> : <span className="ws-meta">未分阶段</span>}
                         </span>
@@ -305,8 +370,8 @@ export default function GenericItemsPanel({
                           <button
                             type="button"
                             className="ws-btn ws-btn-quiet"
-                            onClick={() => void onRemoveItem(it)}
-                            disabled={archived}
+                            onClick={() => setDeleteTarget(it)}
+                            disabled={archived || removingId !== null}
                             aria-label={`删除事项「${it.title}」`}
                             data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除事项"}
                           >
@@ -381,20 +446,23 @@ export default function GenericItemsPanel({
                     </button>
                   </header>
                   {novelStatsLoading && !novelStats ? (
-                    <div className="ws-items-goal-state">
-                      <Loader2 size={12} className="ws-spin" /> 正在读取全书统计…
-                    </div>
+                    <WorkspaceState kind="loading" density="inline" title="正在读取全书统计…" />
                   ) : novelStatsError ? (
-                    <div className="ws-items-goal-state" data-tone="error">
-                      <span title={novelStatsError}>全书统计读取失败</span>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet"
-                        onClick={onRetryNovelStats}
-                      >
-                        <RefreshCw size={11} /> 重试
-                      </button>
-                    </div>
+                    <WorkspaceState
+                      kind="error"
+                      density="inline"
+                      title="全书统计读取失败"
+                      hint={novelStatsError}
+                      action={
+                        <button
+                          type="button"
+                          className="ws-btn ws-btn-quiet"
+                          onClick={onRetryNovelStats}
+                        >
+                          <RefreshCw size={11} /> 重试
+                        </button>
+                      }
+                    />
                   ) : novelStats ? (
                     <>
                       <div className="ws-items-goal-figure">
@@ -440,7 +508,7 @@ export default function GenericItemsPanel({
                         {novelStats.lastChapter && (
                           <span
                             className="ws-items-goal-last"
-                            title={`${novelStats.lastChapter.volumeTitle ? `${novelStats.lastChapter.volumeTitle} / ` : ""}${novelStats.lastChapter.title}`}
+                            data-tip={`${novelStats.lastChapter.volumeTitle ? `${novelStats.lastChapter.volumeTitle} / ` : ""}${novelStats.lastChapter.title}`}
                           >
                             最近：{novelStats.lastChapter.title}
                           </span>
@@ -448,9 +516,7 @@ export default function GenericItemsPanel({
                       </div>
                     </>
                   ) : (
-                    <div className="ws-items-goal-state">
-                      <Loader2 size={12} className="ws-spin" /> 正在读取全书统计…
-                    </div>
+                    <WorkspaceState kind="loading" density="inline" title="正在读取全书统计…" />
                   )}
                 </section>
               )}
@@ -493,7 +559,7 @@ export default function GenericItemsPanel({
                     const share = itemMetrics.total > 0 ? (group.items.length / itemMetrics.total) * 100 : 0;
                     return (
                       <div className="ws-items-stage-bar" key={group.stage}>
-                        <span className="ws-items-stage-name" title={group.stage}>{group.stage}</span>
+                        <span className="ws-items-stage-name" data-tip={group.stage}>{group.stage}</span>
                         <span className="ws-items-stage-count">{group.items.length} 项</span>
                         <span className="ws-items-stage-track" aria-hidden="true">
                           <span
@@ -547,7 +613,7 @@ export default function GenericItemsPanel({
                     return openItems.map((item) => (
                       <div className="ws-items-focus-row" key={item.id}>
                         <span className="ws-items-focus-dot" data-status={item.status} aria-hidden="true" />
-                        <span className="ws-items-focus-title" title={item.title}>{item.title}</span>
+                        <span className="ws-items-focus-title" data-tip={item.title}>{item.title}</span>
                         <span className="ws-item-stage">{item.stage || "未分阶段"}</span>
                         <span className="ws-item-status-chip" data-status={item.status}>
                           {ITEM_STATUS_LABEL[item.status] ?? item.status}
@@ -560,6 +626,23 @@ export default function GenericItemsPanel({
               </section>
             </aside>
           </div>
+
+          <ConfirmDialog
+            open={deleteTarget !== null}
+            title="删除事项？"
+            danger
+            confirmLabel="删除事项"
+            detail={
+              deleteTarget
+                ? `「${deleteTarget.title}」将从${itemsNoun}中移除；不会删除关联章节、人物等其他资料。`
+                : undefined
+            }
+            busy={removingId !== null}
+            onCancel={() => {
+              if (removingId === null) setDeleteTarget(null);
+            }}
+            onConfirm={() => void confirmRemove()}
+          />
         </div>
   );
 }

@@ -67,11 +67,19 @@ pub struct DragEvent {
 
 impl DragEvent {
     pub fn start(generation: u64) -> Self {
-        Self { phase: DragPhase::Start, generation, token: None }
+        Self {
+            phase: DragPhase::Start,
+            generation,
+            token: None,
+        }
     }
 
     pub fn end(generation: u64) -> Self {
-        Self { phase: DragPhase::End, generation, token: None }
+        Self {
+            phase: DragPhase::End,
+            generation,
+            token: None,
+        }
     }
 
     /// 附上本次按下的会话身份；`None` 时保持缺省（旧协议/无身份循环）。
@@ -122,7 +130,13 @@ mod armed {
         let mut list = ARMED.lock().unwrap_or_else(|e| e.into_inner());
         prune(&mut list);
         list.retain(|(h, _)| *h != hwnd);
-        list.push((hwnd, ArmedToken { token, armed_at: Instant::now() }));
+        list.push((
+            hwnd,
+            ArmedToken {
+                token,
+                armed_at: Instant::now(),
+            },
+        ));
     }
 
     /// 取出并消费指定窗口的待用身份。
@@ -162,7 +176,10 @@ mod tests {
     fn token_is_attached_only_when_present() {
         assert_eq!(DragEvent::start(3).with_token(None).token, None);
         assert_eq!(
-            DragEvent::end(4).with_token(Some("a-1".to_string())).token.as_deref(),
+            DragEvent::end(4)
+                .with_token(Some("a-1".to_string()))
+                .token
+                .as_deref(),
             Some("a-1")
         );
     }

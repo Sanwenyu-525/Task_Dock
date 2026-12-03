@@ -5,6 +5,20 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  Archive,
+  BrainCircuit,
+  FolderKanban,
+  Zap,
+} from "lucide-react";
+import AgentIcon from "../components/ui/AgentIcon";
+import {
+  AppsBoxIcon,
+  ComponentHiveIcon,
+  WidgetCardsIcon,
+  WorkbenchWindowIcon,
+  WorkflowRouteIcon,
+} from "../components/ui/NavIcons";
+import {
   NAV_ENTRIES,
   allEntryIds,
   defaultVisibleIds,
@@ -82,6 +96,19 @@ describe("导航注册中心", () => {
           .join(" / ") || undefined;
       expect(entry.shortcut, `${entry.id} 快捷键展示漂移`).toBe(expected);
     }
+  });
+
+  it("核心导航图标与入口业务语义一致", () => {
+    expect(navEntry("workbench")?.icon).toBe(WorkbenchWindowIcon);
+    expect(navEntry("workspace")?.icon).toBe(FolderKanban);
+    expect(navEntry("apps")?.icon).toBe(AppsBoxIcon);
+    expect(navEntry("widgets")?.icon).toBe(WidgetCardsIcon);
+    expect(navEntry("component-library")?.icon).toBe(ComponentHiveIcon);
+    expect(navEntry("workflows")?.icon).toBe(WorkflowRouteIcon);
+    expect(navEntry("actions")?.icon).toBe(Zap);
+    expect(navEntry("collection")?.icon).toBe(Archive);
+    expect(navEntry("capability")?.icon).toBe(BrainCircuit);
+    expect(navEntry("agents")?.icon).toBe(AgentIcon);
   });
 
   it("按 ID 查询不会把未知入口当作已注册", () => {

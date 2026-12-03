@@ -19,28 +19,32 @@
 
 import {
   Activity,
-  AppWindow,
-  Blocks,
+  Archive,
+  BrainCircuit,
   CircleHelp,
   Clipboard,
+  FolderKanban,
   FolderOpen,
-  Gauge,
   HardDrive,
   History,
   Inbox,
   ListTodo,
-  LayoutGrid,
-  LibraryBig,
   Milestone,
-  PanelLeft,
-  Route,
   Settings as SettingsIcon,
   ShoppingBasket,
   Smartphone,
   ShieldCheck,
+  Zap,
 } from "lucide-react";
-import AgentIcon, { type IconComponent } from "../components/ui/AgentIcon";
-import PointerClickIcon from "../components/ui/PointerClickIcon";
+import {
+  AgentIcon,
+  AppsBoxIcon,
+  ComponentHiveIcon,
+  WidgetCardsIcon,
+  WorkbenchWindowIcon,
+  WorkflowRouteIcon,
+  type IconComponent,
+} from "../components/ui";
 import type { Tab } from "../store/useUiStore";
 import type { MessageKey, MessageParams } from "../i18n/messages";
 import type { CapsuleCategory } from "./capsuleModel";
@@ -136,9 +140,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.workbench",
     label: "工作台",
-    // 2026-11-24：原 LayoutDashboard（四分格分栏）与「应用」的 LayoutGrid 几乎同形；
-    // 换成仪表盘，表达工作台是全局控制台（首页/总览），而不是「布局」。
-    icon: Gauge,
+    // 2026-12-01：按图标重设计方案改为「工作台窗口」（标题栏控件 + 内容分块），
+    // 与「工作台首页」的房屋柱状图区分：这里表达主工作区，而不是全局总览。
+    icon: WorkbenchWindowIcon,
     tabs: ["workbench"],
     group: "core",
     badge: "intervention",
@@ -153,7 +157,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left", "capsule"],
     labelKey: "nav.workspace",
     label: "工作空间",
-    icon: PanelLeft,
+    icon: FolderKanban,
     tabs: ["workspace"],
     group: "core",
     directCapsule: true,
@@ -256,9 +260,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left", "capsule"],
     labelKey: "nav.apps",
     label: "应用",
-    // 2026-11-24：原 LayoutGrid 与「工作台」的 LayoutDashboard 几乎同形（都是分栏方块），
-    // 读起来是「布局」而不是「应用」；换成应用窗口（标题栏 + 两个窗口控件）。
-    icon: AppWindow,
+    // 2026-12-01：按图标重设计方案改为「带提手的应用箱」，与工作台窗口区分，
+    // 表达应用入口 / 工具集合，而不是浏览器窗口。
+    icon: AppsBoxIcon,
     tabs: ["apps"],
     group: "core",
     capsuleCategory: "apps",
@@ -273,7 +277,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.widgets",
     label: "微件",
-    icon: Blocks,
+    // 2026-12-01：前后两张卡片 + 迷你图表，表达小组件 / 桌面卡片。
+    icon: WidgetCardsIcon,
     tabs: ["widgets"],
     group: "core",
     defaults: {
@@ -287,7 +292,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.actions",
     label: "行动",
-    icon: PointerClickIcon,
+    icon: Zap,
     tabs: ["actions"],
     // 2026-11-14：与统一工作台信息架构对齐（效果图把行动中心/剪贴板归入
     // 「自动化与内容」组）；当前无消费方按 group 渲染，不影响显隐与排序。
@@ -336,7 +341,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.collection",
     label: "收集与暂存",
-    icon: Inbox,
+    icon: Archive,
     tabs: ["inbox", "shelf"],
     group: "capture",
     shortcut: "Ctrl+5 / Ctrl+6",
@@ -367,7 +372,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.workflows",
     label: "工作流",
-    icon: Route,
+    // 2026-12-01：S 形链路 + 两端节点，比通用 Route 更明确地表达流程编排。
+    icon: WorkflowRouteIcon,
     tabs: ["workflows"],
     group: "planning",
     shortcut: "Ctrl+7",
@@ -418,8 +424,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.capability",
     label: "能力中心",
-    // 2026-11-24：拼图在 18px 下偏糊（用户反馈），换回书架 LibraryBig。
-    icon: LibraryBig,
+    // 2026-11-29：能力中心聚合 AI 能力、Skill、MCP 与上下文资源，
+    // 使用 BrainCircuit 与知识库入口区分，表达智能能力而非资料存放。
+    icon: BrainCircuit,
     tabs: ["capability"],
     group: "planning",
     defaults: {
@@ -436,7 +443,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.componentLibrary",
     label: "组件库",
-    icon: LayoutGrid,
+    // 2026-12-01：六边形簇表达组件集合与可视复用，避免与「布局」类图标混淆。
+    icon: ComponentHiveIcon,
     tabs: ["component-library"],
     group: "planning",
     defaults: {

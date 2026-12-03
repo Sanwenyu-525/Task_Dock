@@ -157,11 +157,7 @@ const ALLOWED_KEYS: &[&str] = &[
 static SETTINGS_EVENT_REVISION: AtomicU64 = AtomicU64::new(1);
 
 /// 广播载荷只含键名、来源与修订号，**绝不携带值**（避免令牌/语音包等泄露）。
-fn settings_changed_payload(
-    keys: Vec<String>,
-    origin: &str,
-    revision: u64,
-) -> serde_json::Value {
+fn settings_changed_payload(keys: Vec<String>, origin: &str, revision: u64) -> serde_json::Value {
     serde_json::json!({
         "keys": keys,
         "origin": origin,
@@ -1061,7 +1057,9 @@ mod tests {
         assert!(validate_setting("clear_foreground", &serde_json::json!("system")).is_err());
         assert!(validate_setting("visual_preset", &serde_json::json!(null)).is_err());
         // 主界面关闭行为（2026-11-22）：只接受 close_window | quit_app
-        assert!(validate_setting("window_close_behavior", &serde_json::json!("close_window")).is_ok());
+        assert!(
+            validate_setting("window_close_behavior", &serde_json::json!("close_window")).is_ok()
+        );
         assert!(validate_setting("window_close_behavior", &serde_json::json!("quit_app")).is_ok());
         assert!(validate_setting("window_close_behavior", &serde_json::json!("exit")).is_err());
         assert!(validate_setting("window_close_behavior", &serde_json::json!(true)).is_err());
@@ -1156,13 +1154,11 @@ mod tests {
         }
         assert!(validate_setting("clipboard_encrypt_history", &serde_json::json!(true)).is_ok());
         assert!(validate_setting("clipboard_encrypt_history", &serde_json::json!(1)).is_err());
+        assert!(validate_setting("clipboard_export_auto_purge", &serde_json::json!(false)).is_ok());
         assert!(
-            validate_setting("clipboard_export_auto_purge", &serde_json::json!(false)).is_ok()
+            validate_setting("clipboard_export_auto_purge", &serde_json::json!("false")).is_err()
         );
-        assert!(validate_setting("clipboard_export_auto_purge", &serde_json::json!("false")).is_err());
-        assert!(
-            validate_setting("clipboard_export_retention_days", &serde_json::json!(7)).is_ok()
-        );
+        assert!(validate_setting("clipboard_export_retention_days", &serde_json::json!(7)).is_ok());
         assert!(
             validate_setting("clipboard_export_retention_days", &serde_json::json!(365)).is_ok()
         );
@@ -1177,7 +1173,8 @@ mod tests {
     /// 设置页「诊断与日志」可直接修改这四项；白名单缺失会让 update_settings 报
     /// “未知设置键”，并让诊断中心记录一次真实的 IPC 失败。
     #[test]
-    fn agent_retention_and_perf_settings_are_allowlisted() {        for key in [
+    fn agent_retention_and_perf_settings_are_allowlisted() {
+        for key in [
             "agent_event_retention_days",
             "agent_event_max_rows",
             "agent_event_archive",
@@ -1295,7 +1292,11 @@ mod tests {
         let max = "9".repeat(64);
         assert!(validate_setting("workbench_current_task", &serde_json::json!(max)).is_ok());
         assert!(
-            validate_setting("workbench_current_task", &serde_json::json!("bad\u{0007}id")).is_err(),
+            validate_setting(
+                "workbench_current_task",
+                &serde_json::json!("bad\u{0007}id")
+            )
+            .is_err(),
             "控制字符必须拒绝"
         );
         assert!(
@@ -1310,12 +1311,8 @@ mod tests {
     #[test]
     fn workbench_current_project_is_validated_and_allowlisted() {
         assert!(ALLOWED_KEYS.contains(&"workbench_current_project"));
-        assert!(
-            validate_setting("workbench_current_project", &serde_json::json!("")).is_ok()
-        );
-        assert!(
-            validate_setting("workbench_current_project", &serde_json::json!("42")).is_ok()
-        );
+        assert!(validate_setting("workbench_current_project", &serde_json::json!("")).is_ok());
+        assert!(validate_setting("workbench_current_project", &serde_json::json!("42")).is_ok());
         let long = "9".repeat(65);
         assert!(
             validate_setting("workbench_current_project", &serde_json::json!(long)).is_err(),
@@ -1389,7 +1386,9 @@ mod tests {
         .is_ok());
         // 非对象 / 缺版本 / 非法路由 / 越界宽度 / 非布尔右栏 一律拒绝
         assert!(validate_setting("workbench_layout", &serde_json::json!("x")).is_err());
-        assert!(validate_setting("workbench_layout", &serde_json::json!({ "route": "home" })).is_err());
+        assert!(
+            validate_setting("workbench_layout", &serde_json::json!({ "route": "home" })).is_err()
+        );
         assert!(validate_setting(
             "workbench_layout",
             &serde_json::json!({ "version": 1, "route": 42 })
@@ -1410,7 +1409,10 @@ mod tests {
             &serde_json::json!({ "version": 1, "route": "home", "projectId": "bad\u{0007}id" })
         )
         .is_err());
-        assert_eq!(Settings::default().workbench_layout, serde_json::Value::Null);
+        assert_eq!(
+            Settings::default().workbench_layout,
+            serde_json::Value::Null
+        );
     }
 
     /// 呈现模式（ADR-0013 / workbench_layout v2）：缺失兼容 v1，出现时只接受两个枚举。
@@ -1431,7 +1433,9 @@ mod tests {
         )
         .is_ok());
         for allowed in ["global", "immersive"] {
-            assert!(validate_setting("workbench_layout", &layout(serde_json::json!(allowed))).is_ok());
+            assert!(
+                validate_setting("workbench_layout", &layout(serde_json::json!(allowed))).is_ok()
+            );
         }
         // 大小写不符 / 空串 / 数字 / 布尔 / 对象 / 数组一律拒绝，且错误信息带字段路径。
         for invalid in [
@@ -1456,27 +1460,65 @@ mod tests {
     /// navWidth 72–320、detailWidth 260–480，两端点都必须接受。
     #[test]
     fn workbench_layout_width_ranges_are_per_field() {
-        let layout = |nav: serde_json::Value, detail: serde_json::Value| {
-            serde_json::json!({ "version": 1, "route": "home", "navWidth": nav, "detailWidth": detail })
-        };
+        let layout = |nav: serde_json::Value, detail: serde_json::Value| serde_json::json!({ "version": 1, "route": "home", "navWidth": nav, "detailWidth": detail });
 
         // navWidth 端点：72（图标轨）与 320 必须通过。
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(72), serde_json::json!(304))).is_ok());
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(320), serde_json::json!(304))).is_ok());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(72), serde_json::json!(304))
+        )
+        .is_ok());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(320), serde_json::json!(304))
+        )
+        .is_ok());
         // navWidth 越界：71 / 321 必须拒绝。
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(71), serde_json::json!(304))).is_err());
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(321), serde_json::json!(304))).is_err());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(71), serde_json::json!(304))
+        )
+        .is_err());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(321), serde_json::json!(304))
+        )
+        .is_err());
 
         // detailWidth 端点：260 与 480 必须通过。
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(200), serde_json::json!(260))).is_ok());
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(200), serde_json::json!(480))).is_ok());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(200), serde_json::json!(260))
+        )
+        .is_ok());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(200), serde_json::json!(480))
+        )
+        .is_ok());
         // detailWidth 越界：259 / 481 必须拒绝。
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(200), serde_json::json!(259))).is_err());
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(200), serde_json::json!(481))).is_err());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(200), serde_json::json!(259))
+        )
+        .is_err());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(200), serde_json::json!(481))
+        )
+        .is_err());
 
         // 两个字段互不串扰：navWidth 合法但 detailWidth 越界 → 仍然拒绝。
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(96), serde_json::json!(259))).is_err());
-        assert!(validate_setting("workbench_layout", &layout(serde_json::json!(321), serde_json::json!(480))).is_err());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(96), serde_json::json!(259))
+        )
+        .is_err());
+        assert!(validate_setting(
+            "workbench_layout",
+            &layout(serde_json::json!(321), serde_json::json!(480))
+        )
+        .is_err());
     }
 
     /// 工作台分栏宽度必须是非负整数：小数 / 负数 / 非数字一律拒绝。
@@ -1523,7 +1565,10 @@ mod tests {
         )
         .expect_err("navWidth=71 必须被拒绝");
         let nav_msg = nav_err.to_string();
-        assert!(nav_msg.contains("navWidth"), "错误信息必须点名字段：{nav_msg}");
+        assert!(
+            nav_msg.contains("navWidth"),
+            "错误信息必须点名字段：{nav_msg}"
+        );
         assert!(
             nav_msg.contains("72") && nav_msg.contains("320"),
             "错误信息必须写明范围：{nav_msg}"
@@ -1536,12 +1581,18 @@ mod tests {
         )
         .expect_err("detailWidth=259 必须被拒绝");
         let detail_msg = detail_err.to_string();
-        assert!(detail_msg.contains("detailWidth"), "错误信息必须点名字段：{detail_msg}");
+        assert!(
+            detail_msg.contains("detailWidth"),
+            "错误信息必须点名字段：{detail_msg}"
+        );
         assert!(
             detail_msg.contains("260") && detail_msg.contains("480"),
             "错误信息必须写明范围：{detail_msg}"
         );
-        assert!(!detail_msg.contains("120"), "不得残留旧范围 120：{detail_msg}");
+        assert!(
+            !detail_msg.contains("120"),
+            "不得残留旧范围 120：{detail_msg}"
+        );
     }
 
     /// 设置广播：只含键名/来源/修订号，不携带任何设置值。

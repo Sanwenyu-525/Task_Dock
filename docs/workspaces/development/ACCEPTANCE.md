@@ -2,14 +2,132 @@
 
 | 字段 | 值 |
 |---|---|
-| 文档状态 | Current（第三轮验收结果已回填） |
+| 文档状态 | Current（2026-12-03 项目切换隔离验收已回填） |
 | 文档类型 | Acceptance / Current Findings |
 | 责任模块 | Development Workspace（D1）+ Workbench Integration |
-| 最后更新 | 2026-11-26 |
-| 最后源码核对 | 2026-11-26 |
-| 核对基准 | `main@aee6171`（第三轮代码提交；第二轮修复提交 `8b72a21`、归档只读提交 `0ca22ca` 保留） |
+| 最后更新 | 2026-12-03 |
+| 最后源码核对 | 2026-12-03（九模块导航与项目切换隔离） |
+| 核对基准 | `main@0e83188`（本轮工作树基线；工作树含其他并行任务未提交改动） |
 
-## 1. 当前结论
+## 0. 2026-12-03 项目切换隔离验收（当前轮）
+
+**结论：D1 的 Overview / Items 项目切换隔离已定点修复并通过专项自动化与原生窗口验收；仓库级门禁因其他并行模块的类型检查与 Rust 编译错误保持 CONDITIONAL，D1 本轮改动本身未引入这些错误。**
+
+本轮范围只包含：
+
+1. 项目切换时 `OverviewPanel` 的异步快照与 handoff 状态隔离。
+2. 项目切换时 `ItemsPanel` 的本地选择、筛选与编辑/创建草稿隔离。
+3. 补齐项目切换专项测试。
+4. 将 D1 文档从七模块升级为真实九模块，并明确公共模块边界。
+5. 本轮真实 Tauri 窗口的双模式、九模块、切项目、归档与窄窗验收。
+
+不重构工作空间壳层、导航系统、事项模型、项目管理系统，不重新设计页面。
+
+### 0.1 实际根因
+
+- `ProjectWorkspacePanel` 在切项目时把同一个 `OverviewPanel` / `ItemsPanel` 组件实例复用于新项目。项目 ID 变化只触发 props 更新，不会销毁两个组件内部的 `useState` / `useRef`。
+- `OverviewPanel` 的风险、Git、构建快照与 handoff 都持有本地状态；旧项目的异步请求可以在新项目的首帧之后继续回填。原实现只有请求代次保护，没有项目身份边界。
+- handoff 的 effect 在 `firstTaskId` 为空时直接 `return`，旧交接包、loading 和 error 不会被清除。
+- `ItemsPanel` 的 `selectedId`、`query`、`stageFilter`、`statusFilter`、`sort`、`drawerClosed`、`composer`、`editing`、`editTitle`、`editStage`、`editStatus` 全部是组件本地状态，切项目后仍可能指向旧项目事项。
+- 导航实际已包含九个入口，但文档仍以七个 D1 专业模块描述，未区分公共项目管理/可视化与 D1 专业模块。
+
+### 0.2 修复后的隔离机制
+
+**组件身份隔离**
+
+- `ProjectWorkspacePanel` 以项目 ID 作为 React `key`：
+  - `dev-overview:${projectId}`
+  - `dev-items:${projectId}`
+- 项目 ID 变化时旧组件实例被卸载，旧项目的选中事项、编辑草稿、筛选、加载态与错误态随实例销毁。
+
+**Overview 数据源隔离**
+
+- 风险、Git、构建等快照继续以 `projectId` 为归属校验；旧请求晚到时，`plan.project.id !== projectId` 与 `seqRef` 代次保护共同丢弃结果。
+- handoff 无 `firstTaskId` 时显式清空 `handoff / loadingHandoff / errorHandoff`，不保留旧交接包。
+- 有关联任务时，先在当前代次内置空旧 handoff 并进入 loading，再加载新任务交接。
+- `mountedRef` 防止卸载后的异步 `setState`。
+- 每个数据源独立维护 `loading / error / data`，失败态不伪装成空数据。
+- 重试只重载当前项目的对应数据源，不复用旧项目请求。
+- 没有新增全局缓存。
+
+**Items 状态隔离**
+
+- 以 `dev-items:${projectId}` 作为实例身份，项目切换即清空旧选择、搜索、筛选、排序、抽屉、创建表单和编辑表单。
+- 不改变事项模型、revision、父子关系、保存/删除/归档服务；切项目后的默认选择仍由新项目自身的首条事项或真实空态决定。
+
+### 0.3 项目切换专项矩阵
+
+专项文件：`src/workbench/creative/development/projectSwitchIsolation.test.tsx`。
+
+| 场景 | 期望 | 结果 |
+|---|---|---|
+| A 有 Git / 构建 / 交接，切换到 B（无任务关联） | B 首帧不显示 A 的风险、构建、交接；B 不请求旧任务 handoff | 通过 |
+| A 请求未完成时快速切换 B | 旧请求结果不得覆盖 B | 通过 |
+| A → B → C 连续切换 | C 稳定显示自己的数据，不残留 A/B 状态 | 通过 |
+| B 查询失败 | 显示真实错误态与重试，不用空数据或 A 数据兜底 | 通过 |
+| 关联任务被移除 | 旧 handoff 立即清空，不展示已失效交接 | 通过 |
+| A 选中并搜索后切换 B（B 无事项） | B 搜索为空、无旧选择、显示 B 自己的真实空态 | 通过 |
+| A 打开创建/编辑草稿后切换 B | B 不出现 A 的草稿，不发生跨项目写入；B 默认首条事项或空态 | 通过 |
+
+首帧、旧请求晚到、失败态与 B 空态还通过错位 ID/延迟 Promise 做确定性断言；没有只依赖 `waitFor` 的时序偶然性。
+
+### 0.4 九模块双模式矩阵（真实原生窗口）
+
+窗口：工作台 WebView 物理 `1800×1000`，页面 CSS 视口 `1440×800`，系统 DPI 120（125%）。截图目录：`evidence/2026-12-03-project-isolation/curated/`。
+
+| 模块 | Global 亮色 | Immersive 深色 | 横向溢出 | 归属 |
+|---|---|---|---|---|
+| 概览 | 通过 | 通过 | 无 | D1 |
+| 项目管理 | 通过 | 通过 | 无 | 公共模块（壳层直接装配） |
+| 可视化 | 通过 | 通过 | 无 | 公共模块（壳层直接装配） |
+| 开发事项 | 通过 | 通过 | 无 | D1 |
+| 仓库与风险 | 通过 | 通过 | 无 | D1 |
+| Agent 接续 | 通过 | 通过 | 无 | D1 |
+| 构建与验收 | 通过 | 通过 | 无 | D1 |
+| 任务关联 | 通过 | 通过 | 无 | D1 |
+| 设置 | 通过 | 通过 | 无 | D1 |
+
+- Global 亮色九页：`01`–`09`；Immersive 深色九页：`10`–`18`。
+- 另采 Global 深色 `19` 一张模式×主题交叉对照；Immersive 亮色首采为空白窗口，已剔除，不作为证据。
+- 窄窗物理 `1200×750`、页面 CSS `960×600`：Global 亮色九页 `27`–`35`、Immersive 深色九页 `36`–`44`；18 个模块页均 `overflowX=false`。
+- 九个模块均通过真实导航按钮切换；每次记录 `active`、九项 `navs`、`overflowX=false`。
+- A 项目旧 `layout_json` 缺少 `visuals`，运行时把「可视化」补在末尾；B/C/D 新一轮布局按九模块 canonical 顺序。两种顺序都保留在证据中，不擅自改写用户主库。
+
+### 0.5 项目切换与归档原生验收
+
+| 场景 | 证据 | 结果 |
+|---|---|---|
+| A 项目搜索「调度器」并进入编辑态 | `21-a-items-search-edit-before-switch.png` | 旧查询与编辑表单可见 |
+| A → B（空项目） | `22-b-empty-overview.png` | B 首帧无 A 的 HEAD `a9ab13e`、`50 处`、风险或交接数据 |
+| B 开发事项 | `23-b-empty-items.png` | 搜索框为空、无编辑/保存表单、0 事项真实空态 |
+| B → C（多事项） | `24-c-items-first.png` | 默认选中 C 首条事项「C 项目首条事项」，无 A/B 残留 |
+| 归档 D 概览 | `25-d-archived-overview.png` | 已归档徽标与只读横幅 |
+| 归档 D 事项 | `26-d-archived-items.png` | 新建、添加、编辑、删除按钮全部 `disabled`，事项仍可读 |
+
+- B/C/D 均使用 canonical 九模块 `layout_json`；A 使用既有旧布局，运行时补齐可视化。
+- 公开模块「项目管理」「可视化」在 A/B/C/D 的 D1 开发工作空间中均可正常进入；未归入 `DEV_CREATIVE_MODULES`。
+
+### 0.6 本轮自动化命令与退出码
+
+见 §6.1；日志与 `vitest-exit-codes.json` 位于本轮证据目录，以日志末行 `EXITCODE=` 为准。
+
+### 0.7 文档同步
+
+- `README.md`：九模块定位、概念表、源码核对范围与当前验证声明。
+- `ARCHITECTURE.md`：九模块装配、公共/D1 模块边界、项目切换隔离章节。
+- `DOMAIN.md`：九模块职责表、公共模块边界、项目切换规则。
+- `phase2/README.md`：P2-A 已实施、P2-B/P2-C 后续；保留 P2-A 历史报告与 2026-12-02 证据。
+- 本轮新增 `evidence/2026-12-03-project-isolation/`，不覆盖历史 P2-A 报告与证据。
+
+### 0.8 剩余风险与未验证
+
+- 100% / 150% 系统 DPI 未覆盖；当前只有 125%。
+- 窄窗 Global 横向导航在 960 CSS 宽下只显示首屏入口，其余入口位于导航横向滚动区；文档级无横向溢出，9 个入口通过程序化点击逐个验证，未做滚轮/触屏逐项走查。
+- A 项目旧 `layout_json` 与 canonical 九模块顺序不同，属于既有项目布局迁移问题；本轮未改主库数据。
+- 全仓 `typecheck` 与 `cargo test` 被其他并行模块阻断；D1 前端专项用例通过，D1 Rust 定向用例未执行，不能据此宣称仓库整体通过。
+- 多仓库、Worktree、真实构建执行仍为后续阶段，未在本轮标记可用。
+
+## 1. 历史结论：第三轮
 
 **第三轮两个业务问题均已修复并通过自动化验证；正式结论仍为 CONDITIONAL PASS。**
 
@@ -171,7 +289,7 @@ ORDER BY created_at DESC, id ASC
 - `tmp/acceptance/development-workspace-round2/evidence/`
 - `tmp/acceptance/development-workspace-round2/D1-round2-evidence.zip`
 
-## 5. Global / Immersive 双模式验收矩阵
+## 5. 历史：第二轮 Global / Immersive 七模块矩阵
 
 第二轮真实窗口结果继续有效：
 
@@ -203,52 +321,80 @@ ORDER BY created_at DESC, id ASC
 
 ## 6. 自动化验证
 
-### 6.1 第三轮实际命令与结果
+### 6.1 2026-12-03 实际命令与结果
+
+```powershell
+npx vitest run src/workbench/creative/development/development.test.tsx
+# 1 file / 41 tests passed, exit 0
+
+npx vitest run src/workbench/creative/development/projectSwitchIsolation.test.tsx
+# 1 file / 7 tests passed, exit 0
+
+npx vitest run src/workbench/ProjectWorkspacePanel.nav.test.tsx
+# 1 file / 79 tests passed, exit 0
+
+npx vitest run src/workbench/ProjectManagementPanel.test.tsx
+# 1 file / 14 tests passed, exit 0
+
+npx vitest run src/components/visual-workbench/VisualWorkbenchPanel.test.tsx
+# 1 file / 12 tests passed, exit 0
+
+npm run typecheck
+# tsc --noEmit, exit 2；2 个非 D1 错误：
+#   src/components/shelf/ShelfGroupDeliveryDialog.test.tsx(112,15) TS2322
+#   src/components/ui/NavIcons.test.tsx(49,46) TS6133
+
+npm run cargo -- test commands::development_workspace --lib
+# exit 101；首次编译被非 D1 文件阻断：
+#   src/collab/visual_resources/style_tokens.rs:164 — missing field `template_origin`
+# 后续重跑 rustc 以 0xc0000409（STATUS_STACK_BUFFER_OVERRUN）崩溃；均未执行到 D1 测试
+
+npm run arch:boundary
+# features 文件 0 / 违规 0；报告模式，exit 0
+
+npm run arch:dupes
+# 2 组既有平行目录仅报告，exit 0
+
+npm run docs:check
+# report mode exit 0；20 条既有错误均在其他文档/迁移文件，D1 五份文档无新增错误
+```
+
+日志：`docs/workspaces/development/evidence/2026-12-03-project-isolation/`。前端计数以 `vitest-exit-codes.json` 为准；类型检查、Rust、架构和文档分别见 `typecheck.log`、`cargo-development-workspace-test.log`、`cargo-development-workspace-test-final.log`、`arch-boundary.log`、`arch-dupes.log`、`docs-check-final.log`，以日志末行 `EXITCODE=` 为准。
+
+### 6.2 第三轮历史命令
 
 ```powershell
 npx vitest run `
   src/workbench/creative/development/development.test.tsx `
   src/workbench/ProjectWorkspacePanel.nav.test.tsx
 # 2 files / 83 tests passed, exit 0
-# log: tmp/acceptance/development-workspace-round3/evidence/frontend-targeted-round3.log
 
 npm run typecheck
 # tsc --noEmit, exit 0
-# log: tmp/acceptance/development-workspace-round3/evidence/typecheck-round3.log
 
 npm run cargo -- test --lib development_workspace
 # 19 passed / 0 failed / 0 ignored, exit 0
-# log: tmp/acceptance/development-workspace-round3/evidence/rust-development-tests-round3.log
 
 npm run cargo -- test --lib commands::dev_workbench
 # 19 passed / 0 failed / 0 ignored, exit 0
-# log: tmp/acceptance/development-workspace-round3/evidence/rust-devworkbench-tests-round3.log
 
 npm run cargo -- check --lib
 # Finished dev profile, exit 0
-# log: tmp/acceptance/development-workspace-round3/evidence/rust-check-lib-round3.log
 
 npm run cargo -- check --bins --tests
-# Finished dev profile, exit 0（覆盖应用 bin 与 tests，不包含 examples）
-# log: tmp/acceptance/development-workspace-round3/evidence/rust-check-bins-tests.log
-# final recheck: tmp/acceptance/development-workspace-round3/evidence/rust-check-bins-tests-final.log
-
-npm run arch:guard    # exit 0，报告模式：31 条报告 / 有效 10 / 例外 21；本轮未新增
-npm run arch:boundary # exit 0，features 文件 0 / 违规 0
-npm run arch:dupes    # exit 0，2 组既有平行目录待人工比对
-# logs: tmp/acceptance/development-workspace-round3/evidence/arch-*.log
+# Finished dev profile, exit 0
 ```
 
-架构守卫为报告模式，exit 0 不等于仓库零违规。`arch:guard` 仍报告 10 条有效既有违规，本轮只确认 D1 改动未新增违规；`arch:dupes` 的 2 组目录为历史遗留，未删除任何文件。
+日志：`tmp/acceptance/development-workspace-round3/evidence/`。
 
-### 6.2 第二轮历史基线
+### 6.3 第二轮历史基线
 
 - 前端完整回归：6 文件 / 170 项通过。
 - Rust D1：16 项通过。
 - `typecheck`、`cargo check --lib`、`cargo check --bins --tests` 均通过。
 - 历史日志位于 `tmp/acceptance/development-workspace-round2/evidence/`。
 
-## 7. 真实桌面验收
+## 7. 历史：第二轮真实桌面验收
 
 必须使用真实 Tauri 窗口；浏览器 mock、Storybook 或效果图不能替代。
 
@@ -273,7 +419,7 @@ npm run arch:dupes    # exit 0，2 组既有平行目录待人工比对
 | 错误态 UI 真实运行截图 | **NOT VERIFIED** | 未在真实 Tauri 窗口重新注入读取失败 |
 | 100% / 150% 系统 DPI | **NOT VERIFIED** | 当前环境 DPI 120（125%） |
 
-## 8. PASS 条件与本轮判定
+## 8. 历史：第三轮 PASS 条件与判定
 
 只有同时满足以下条件才可 PASS：
 

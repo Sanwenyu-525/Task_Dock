@@ -18,15 +18,14 @@ use crate::db::Db;
 use crate::error::AppResult;
 
 pub use model::{
-    GameDeliveryCreateInput, GameDeliveryReport, GameDeliveryVerification,
-    GameDeliveryVerifyInput, GameHandoff, GameHandoffAuthorizedRef, GameHandoffCancelInput,
-    GameHandoffCreateInput, GameHandoffOverview,
+    GameDeliveryCreateInput, GameDeliveryReport, GameDeliveryVerification, GameDeliveryVerifyInput,
+    GameHandoff, GameHandoffAuthorizedRef, GameHandoffCancelInput, GameHandoffCreateInput,
+    GameHandoffOverview,
 };
 pub use store::{get_delivery_report_in_conn, get_handoff_context_in_conn};
 
 pub use delivery::{
-    create_delivery_in_conn, game_content_delivery_create_impl,
-    game_content_delivery_verify_impl,
+    create_delivery_in_conn, game_content_delivery_create_impl, game_content_delivery_verify_impl,
 };
 pub use pack::{
     game_content_handoff_cancel_impl, game_content_handoff_create_impl,
@@ -173,7 +172,6 @@ pub fn game_content_delivery_verify(
 ) -> AppResult<GameDeliveryVerification> {
     game_content_delivery_verify_impl(&db, input)
 }
-
 
 #[cfg(test)]
 mod tests;

@@ -5,13 +5,13 @@ use super::*;
 
 /// 行映射内的字段解密：失败转换成 rusqlite 错误，让查询整体 fail-closed，
 /// 绝不把密文当正文返回给界面。AAD 绑定条目 UUID 与字段名。
-pub(crate) fn decrypt_item_field(item_id: &str, field: &str, raw: String) -> rusqlite::Result<String> {
+pub(crate) fn decrypt_item_field(
+    item_id: &str,
+    field: &str,
+    raw: String,
+) -> rusqlite::Result<String> {
     decrypt_item_field_app(item_id, field, raw).map_err(|e| {
-        rusqlite::Error::FromSqlConversionFailure(
-            0,
-            rusqlite::types::Type::Text,
-            Box::new(e),
-        )
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
     })
 }
 
@@ -226,7 +226,8 @@ pub struct ClipboardFilter {
 
 pub(crate) fn item_filters(filter: &ClipboardFilter) -> (String, Vec<Value>) {
     let mut sql = String::from(" WHERE 1=1");
-    let mut args: Vec<Value> = Vec::new();    if let Some(kind) = filter
+    let mut args: Vec<Value> = Vec::new();
+    if let Some(kind) = filter
         .kind
         .as_deref()
         .filter(|k| !k.is_empty() && *k != "all")
@@ -320,7 +321,10 @@ pub(crate) fn item_matches_search(item: &ClipboardItem, needle: &str) -> bool {
 }
 
 /// 按 SQL 的既有排序读取候选页字段，再在 Rust 内解密过滤来源与搜索词。
-pub(crate) fn scan_filtered_items(db: &Db, filter: &ClipboardFilter) -> AppResult<Vec<ClipboardItem>> {
+pub(crate) fn scan_filtered_items(
+    db: &Db,
+    filter: &ClipboardFilter,
+) -> AppResult<Vec<ClipboardItem>> {
     let mut base = filter.clone();
     base.search = None;
     base.source_app = None;
@@ -358,7 +362,10 @@ pub(crate) fn scan_filtered_items(db: &Db, filter: &ClipboardFilter) -> AppResul
     Ok(items)
 }
 
-pub(crate) fn paginate_items(items: Vec<ClipboardItem>, filter: &ClipboardFilter) -> Vec<ClipboardItem> {
+pub(crate) fn paginate_items(
+    items: Vec<ClipboardItem>,
+    filter: &ClipboardFilter,
+) -> Vec<ClipboardItem> {
     let offset = filter.offset.unwrap_or(0).max(0) as usize;
     let limit = filter.limit.unwrap_or(80).clamp(1, 200) as usize;
     items.into_iter().skip(offset).take(limit).collect()
@@ -449,5 +456,3 @@ pub fn list_source_apps(db: &Db, limit: i64) -> AppResult<Vec<ClipboardSourceOpt
     out.truncate(limit as usize);
     Ok(out)
 }
-
-

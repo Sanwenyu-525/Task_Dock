@@ -171,7 +171,9 @@ pub fn execute(
     for candidate in analyzed {
         if let Some(reason) = candidate.reason.clone() {
             report.skipped += 1;
-            report.entries.push(report_entry(&candidate, "skipped", Some(reason)));
+            report
+                .entries
+                .push(report_entry(&candidate, "skipped", Some(reason)));
             continue;
         }
         let Some(meta) = candidate.meta.as_ref() else {
@@ -232,7 +234,8 @@ pub fn execute(
             },
             Err(error) => {
                 report.failed += 1;
-                report.entries
+                report
+                    .entries
                     .push(report_entry(&candidate, "failed", Some(error.to_string())));
             }
         }
@@ -279,21 +282,13 @@ fn analyze(raw_paths: &[String], protected: &[PathBuf]) -> Vec<Candidate> {
     let mut order: Vec<usize> = (0..candidates.len())
         .filter(|index| candidates[*index].meta.is_some())
         .collect();
-    order.sort_by_key(|index| {
-        (
-            candidates[*index].tree_key.matches('\\').count(),
-            *index,
-        )
-    });
+    order.sort_by_key(|index| (candidates[*index].tree_key.matches('\\').count(), *index));
     let mut kept: Vec<String> = Vec::new();
     for index in order {
         let tree_key = candidates[index].tree_key.clone();
         if kept.iter().any(|key| key == &tree_key) {
             candidates[index].reason = Some("重复路径".into());
-        } else if kept
-            .iter()
-            .any(|key| is_descendant_key(&tree_key, key))
-        {
+        } else if kept.iter().any(|key| is_descendant_key(&tree_key, key)) {
             candidates[index].reason = Some("父目录已在删除列表".into());
         } else {
             kept.push(tree_key);
@@ -423,7 +418,12 @@ fn protected_dirs(extra: &[PathBuf]) -> ProtectedDirs {
             }
         }
     }
-    roots.extend(extra.iter().filter(|path| !path.as_os_str().is_empty()).cloned());
+    roots.extend(
+        extra
+            .iter()
+            .filter(|path| !path.as_os_str().is_empty())
+            .cloned(),
+    );
 
     let mut self_only: Vec<PathBuf> = Vec::new();
     for variable in ["USERPROFILE", "PUBLIC"] {
@@ -693,11 +693,7 @@ mod tests {
         };
 
         let report = execute(&[entry.path.clone()], &[expectation], &[]).expect("execute");
-        assert_eq!(
-            report.deleted, 1,
-            "回收站删除未成功: {:?}",
-            report.entries
-        );
+        assert_eq!(report.deleted, 1, "回收站删除未成功: {:?}", report.entries);
         assert_eq!(report.entries[0].status, "ok");
         assert!(!file.exists(), "文件应已移入回收站");
 

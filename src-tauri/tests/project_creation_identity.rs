@@ -41,10 +41,8 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "taskdock-it-{tag}-{}-{nanos}",
-        std::process::id()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("taskdock-it-{tag}-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("创建临时目录失败");
     dir
 }
@@ -308,7 +306,10 @@ fn grants_are_stored_on_project_root_and_survive_plan_ids() {
     assert_eq!(grants, vec![created.project.id.clone()], "授权只能挂项目根");
     // 外键必须指向项目根：删除项目时授权跟着清理。
     db.with_transaction(|conn| {
-        conn.execute("DELETE FROM workspace_projects WHERE id = ?1", [&created.project.id])?;
+        conn.execute(
+            "DELETE FROM workspace_projects WHERE id = ?1",
+            [&created.project.id],
+        )?;
         Ok::<_, task_dock_lib::error::AppError>(())
     })
     .unwrap();
@@ -337,22 +338,18 @@ fn agent_lists_one_row_per_project_and_plan_id_maps_to_root() {
         "codex".into(),
         task_dock_lib::agent_access::Source::Cli,
     );
-    let (projects, page) = task_dock_lib::agent_access::service::list_projects(
-        &db, &principal, None, None, 50, 0,
-    )
-    .unwrap();
+    let (projects, page) =
+        task_dock_lib::agent_access::service::list_projects(&db, &principal, None, None, 50, 0)
+            .unwrap();
     assert_eq!(page.total, 2, "同一项目不得返回两行");
     assert_eq!(projects.len(), 2);
     assert!(projects.iter().any(|p| p.id == a.project.id));
     assert!(projects.iter().any(|p| p.id == b.project.id));
 
     // 用计划 ID 取详情：返回的 projectId 必须是项目根，planId 是计划。
-    let detail = task_dock_lib::agent_access::service::get_project(
-        &db,
-        &principal,
-        &a.active_plan.id,
-    )
-    .unwrap();
+    let detail =
+        task_dock_lib::agent_access::service::get_project(&db, &principal, &a.active_plan.id)
+            .unwrap();
     assert_eq!(detail.project_id, a.project.id);
     assert_eq!(detail.plan_id.as_deref(), Some(a.active_plan.id.as_str()));
     assert_eq!(
@@ -382,8 +379,8 @@ fn cross_project_read_is_denied_even_with_plan_grants() {
     assert!(
         task_dock_lib::agent_access::service::get_project(&db, &principal, &a.project.id).is_ok()
     );
-    let denied =
-        task_dock_lib::agent_access::service::get_project(&db, &principal, &b.project.id).unwrap_err();
+    let denied = task_dock_lib::agent_access::service::get_project(&db, &principal, &b.project.id)
+        .unwrap_err();
     assert!(
         matches!(
             denied,
@@ -427,7 +424,12 @@ fn create_new_replay_is_idempotent_and_keeps_directory() {
     let db = Db::open_in_memory().unwrap();
     let parent = temp_dir("replay-create-new");
     let target = parent.join("proj");
-    let input = request_with_dir("新目录重放", "it-replay-create-new", &target, DirectoryMode::CreateNew);
+    let input = request_with_dir(
+        "新目录重放",
+        "it-replay-create-new",
+        &target,
+        DirectoryMode::CreateNew,
+    );
     let first = create(&db, input.clone()).unwrap();
     assert!(first.created);
     // 回归：旧实现走完目录初始化才判幂等，第二次相同请求会因目录已存在返回 Conflict。
@@ -445,9 +447,19 @@ fn create_new_replay_with_changed_parameters_conflicts() {
     let db = Db::open_in_memory().unwrap();
     let parent = temp_dir("replay-conflict");
     let target = parent.join("proj");
-    let input = request_with_dir("原项目", "it-replay-conflict", &target, DirectoryMode::CreateNew);
+    let input = request_with_dir(
+        "原项目",
+        "it-replay-conflict",
+        &target,
+        DirectoryMode::CreateNew,
+    );
     create(&db, input).unwrap();
-    let changed = request_with_dir("改名项目", "it-replay-conflict", &target, DirectoryMode::CreateNew);
+    let changed = request_with_dir(
+        "改名项目",
+        "it-replay-conflict",
+        &target,
+        DirectoryMode::CreateNew,
+    );
     let error = create(&db, changed).unwrap_err();
     assert!(
         matches!(error, task_dock_lib::error::AppError::Conflict(_)),
@@ -463,7 +475,12 @@ fn attach_replay_survives_offline_directory() {
     let dir = temp_dir("replay-attach");
     let target = dir.join("ws");
     std::fs::create_dir_all(&target).unwrap();
-    let input = request_with_dir("关联重放", "it-replay-attach", &target, DirectoryMode::AttachExisting);
+    let input = request_with_dir(
+        "关联重放",
+        "it-replay-attach",
+        &target,
+        DirectoryMode::AttachExisting,
+    );
     let first = create(&db, input.clone()).unwrap();
     assert_eq!(first.provisioning_status, "attached");
     std::fs::remove_dir(&target).unwrap();
@@ -507,9 +524,14 @@ fn concurrent_same_request_id_creates_one_project() {
 #[test]
 fn unc_relative_and_verbatim_paths_are_rejected() {
     let db = Db::open_in_memory().unwrap();
-    for (index, raw) in [r"\\server\share\proj", r"\\?\C:/proj", r"relative\dir", r"C:proj"]
-        .iter()
-        .enumerate()
+    for (index, raw) in [
+        r"\\server\share\proj",
+        r"\\?\C:/proj",
+        r"relative\dir",
+        r"C:proj",
+    ]
+    .iter()
+    .enumerate()
     {
         let mut input = request("路径项目", &format!("it-path-{index}"));
         input.root_path = Some((*raw).to_string());

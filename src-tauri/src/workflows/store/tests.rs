@@ -358,7 +358,10 @@ fn scene_workflow_depth_rejects_whichever_edge_closes_fourth_layer() {
     assert_eq!(list_steps(&db, &wf[1].id).unwrap().len(), 1);
     // s0 仍在，且未因上一次失败被改写
     let after = crate::commands::scenario::get(&db, &s0).unwrap();
-    assert_eq!(after.summary.linked_workflow_id.as_deref(), Some(wf[1].id.as_str()));
+    assert_eq!(
+        after.summary.linked_workflow_id.as_deref(),
+        Some(wf[1].id.as_str())
+    );
 }
 
 /// 运行前校验与保存校验共用同一函数：对历史/外部写入的超深图（绕过保存校验直插），
@@ -393,8 +396,9 @@ fn scene_workflow_depth_guard_also_covers_run_time_validation() {
     .unwrap();
 
     // 运行前校验（engine 直接调用同一函数）必须拒绝
-    let run_time = crate::workflows::validate_scene_graph_for_workflow(&db, &wf[1].id, &[s1.clone()])
-        .unwrap_err();
+    let run_time =
+        crate::workflows::validate_scene_graph_for_workflow(&db, &wf[1].id, &[s1.clone()])
+            .unwrap_err();
     assert!(
         run_time.to_string().contains("最大深度"),
         "运行前校验应拒绝历史超深图: {run_time}"
@@ -426,7 +430,10 @@ fn scene_workflow_shared_subgraph_allows_multiple_entries() {
     // 两个入口的深度各自独立为 2，互不影响；再读回仍是两条独立场景
     for id in [&entry_a, &entry_b] {
         let detail = crate::commands::scenario::get(&db, id).unwrap();
-        assert_eq!(detail.summary.linked_workflow_id.as_deref(), Some(hub.id.as_str()));
+        assert_eq!(
+            detail.summary.linked_workflow_id.as_deref(),
+            Some(hub.id.as_str())
+        );
     }
     let listed = crate::commands::scenario::list(&db).unwrap();
     assert!(listed.len() >= 3, "共享子图不应合并入口场景");

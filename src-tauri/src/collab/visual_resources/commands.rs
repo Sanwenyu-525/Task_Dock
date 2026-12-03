@@ -1,16 +1,26 @@
-//! 可视化资源 Catalog 的 IPC 入口（P1）。
-//!
-//! 只读、无数据库依赖；`workspace_project_id` 预留给后续项目级自定义资源过滤。
-
+//! 可视化资源目录与固定版本模板创建的 IPC 入口。
 use crate::collab::actor::Actor;
 use crate::db::Db;
 use std::sync::Arc;
 use tauri::State;
 
+use super::create::{TemplateCanvasInput, TemplateCanvasResult};
+use super::style_apply::{ApplyStyleInput, ApplyStyleResult};
+
 use crate::error::AppResult;
 
-use super::style_apply::{ApplyStyleInput, ApplyStyleResult};
 use super::{VisualResource, VisualResourceSummary};
+
+#[tauri::command]
+pub fn collab_visual_workspace_create_from_template(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    input: TemplateCanvasInput,
+) -> AppResult<TemplateCanvasResult> {
+    db.with_transaction(|conn| {
+        super::create::create_from_template(conn, &Actor::ui(), &workspace_project_id, &input)
+    })
+}
 
 #[tauri::command]
 pub fn collab_visual_apply_style(

@@ -18,10 +18,10 @@ use std::sync::Arc;
 use windows::core::{implement, Ref, Result as WinResult, BOOL, HRESULT, PCWSTR};
 use windows::Win32::Foundation::{DV_E_FORMATETC, HGLOBAL};
 use windows::Win32::System::Com::{
-    IAdviseSink, IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumFORMATETC_Impl,
-    IEnumSTATDATA, ISequentialStream_Impl, IStream, IStream_Impl, STATFLAG, STATSTG, STGC,
-    STGMEDIUM, STGMEDIUM_0, STGTY_STREAM, STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END,
-    STREAM_SEEK_SET, DVASPECT_CONTENT, FORMATETC, LOCKTYPE, TYMED_HGLOBAL, TYMED_ISTREAM,
+    IAdviseSink, IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumFORMATETC_Impl, IEnumSTATDATA,
+    ISequentialStream_Impl, IStream, IStream_Impl, DVASPECT_CONTENT, FORMATETC, LOCKTYPE, STATFLAG,
+    STATSTG, STGC, STGMEDIUM, STGMEDIUM_0, STGTY_STREAM, STREAM_SEEK, STREAM_SEEK_CUR,
+    STREAM_SEEK_END, STREAM_SEEK_SET, TYMED_HGLOBAL, TYMED_ISTREAM,
 };
 use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
@@ -143,12 +143,7 @@ struct TestStream {
 }
 
 impl ISequentialStream_Impl for TestStream_Impl {
-    fn Read(
-        &self,
-        pv: *mut core::ffi::c_void,
-        cb: u32,
-        pcbread: *mut u32,
-    ) -> HRESULT {
+    fn Read(&self, pv: *mut core::ffi::c_void, cb: u32, pcbread: *mut u32) -> HRESULT {
         let pos = self.pos.load(Ordering::SeqCst);
         let remaining = self.data.len().saturating_sub(pos);
         let n = remaining.min(cb as usize);
@@ -169,12 +164,7 @@ impl ISequentialStream_Impl for TestStream_Impl {
         HRESULT(0)
     }
 
-    fn Write(
-        &self,
-        _pv: *const core::ffi::c_void,
-        _cb: u32,
-        _pcbwritten: *mut u32,
-    ) -> HRESULT {
+    fn Write(&self, _pv: *const core::ffi::c_void, _cb: u32, _pcbwritten: *mut u32) -> HRESULT {
         E_NOTIMPL
     }
 }
@@ -361,9 +351,11 @@ impl IDataObject_Impl for TestDataObject_Impl {
             return DV_E_FORMATETC;
         }
         let fmt = unsafe { *pformatetc };
-        if self.entries.iter().any(|e| {
-            e.cf == fmt.cfFormat && e.lindex == fmt.lindex && (fmt.tymed & e.tymed()) != 0
-        }) {
+        if self
+            .entries
+            .iter()
+            .any(|e| e.cf == fmt.cfFormat && e.lindex == fmt.lindex && (fmt.tymed & e.tymed()) != 0)
+        {
             HRESULT(0)
         } else {
             DV_E_FORMATETC
@@ -440,11 +432,13 @@ pub fn text(text: &str) -> IDataObject {
 
 /// `HTML Format` 来源（带标准的 `Version:/StartHTML:` 头）。
 pub fn html(fragment: &str) -> IDataObject {
-    let body = format!("<html><body><!--StartFragment-->{fragment}<!--EndFragment--></body></html>");
+    let body =
+        format!("<html><body><!--StartFragment-->{fragment}<!--EndFragment--></body></html>");
     let header_len = "Version:0.9\r\nStartHTML:0000000000\r\nEndHTML:0000000000\r\nStartFragment:0000000000\r\nEndFragment:0000000000\r\n".len();
     let start_html = header_len;
     let end_html = header_len + body.len();
-    let start_fragment = header_len + body.find("<!--StartFragment-->").unwrap_or(0) + "<!--StartFragment-->".len();
+    let start_fragment =
+        header_len + body.find("<!--StartFragment-->").unwrap_or(0) + "<!--StartFragment-->".len();
     let end_fragment = start_fragment + fragment.len();
     let header = format!(
         "Version:0.9\r\nStartHTML:{start_html:010}\r\nEndHTML:{end_html:010}\r\nStartFragment:{start_fragment:010}\r\nEndFragment:{end_fragment:010}\r\n"
@@ -515,10 +509,7 @@ fn descriptor(name: &str, size: Option<u64>, directory: bool) -> Vec<u8> {
     fd.nFileSizeHigh = hi;
     fd.nFileSizeLow = lo;
     let mut name_units = [0u16; 260];
-    for (slot, unit) in name_units
-        .iter_mut()
-        .zip(name.encode_utf16().take(259))
-    {
+    for (slot, unit) in name_units.iter_mut().zip(name.encode_utf16().take(259)) {
         *slot = unit;
     }
     fd.cFileName = name_units;

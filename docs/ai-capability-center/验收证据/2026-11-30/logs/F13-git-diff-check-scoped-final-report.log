@@ -1,0 +1,4 @@
+warning: in the working copy of 'scripts/docs-check.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/docs-check.test.mjs', LF will be replaced by CRLF the next time Git touches it
+
+EXIT=0 START=2026-12-01 12:38:18 END=2026-12-01 12:38:18

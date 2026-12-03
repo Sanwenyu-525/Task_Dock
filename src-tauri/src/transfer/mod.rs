@@ -50,19 +50,45 @@ pub const MAX_FAILURES: usize = 200;
 
 /// 条目类型白名单（与迁移中的 CHECK 一致）。
 pub const ITEM_TYPES: &[&str] = &[
-    "text", "richtext", "image", "file", "directory", "url", "clipboard", "task", "project",
-    "planning", "knowledge", "capture",
+    "text",
+    "richtext",
+    "image",
+    "file",
+    "directory",
+    "url",
+    "clipboard",
+    "task",
+    "project",
+    "planning",
+    "knowledge",
+    "capture",
 ];
 
 /// 来源模块白名单。
 pub const SOURCE_MODULES: &[&str] = &[
-    "clipboard", "files", "tasks", "projects", "planning", "knowledge", "capture", "mobile",
-    "resource", "shelf", "tray", "manual",
+    "clipboard",
+    "files",
+    "tasks",
+    "projects",
+    "planning",
+    "knowledge",
+    "capture",
+    "mobile",
+    "resource",
+    "shelf",
+    "tray",
+    "manual",
 ];
 
 /// 目标模块白名单（文件目标之外目前由前端动作层执行）。
 pub const TARGET_MODULES: &[&str] = &[
-    "files", "tasks", "projects", "planning", "knowledge", "shelf", "capture",
+    "files",
+    "tasks",
+    "projects",
+    "planning",
+    "knowledge",
+    "shelf",
+    "capture",
 ];
 
 /// 实体类型白名单。

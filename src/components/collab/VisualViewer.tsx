@@ -65,11 +65,13 @@ export default function VisualViewer({
   doc,
   onUpdate,
   readOnly = false,
+  fitGraphPreview = false,
 }: {
   doc: VisualDocument;
   onUpdate?: (doc: VisualDocument) => void;
   /** 归档项目只读：隐藏编辑/恢复，仅保留预览、版本查看与导出。 */
   readOnly?: boolean;
+  fitGraphPreview?: boolean;
 }) {
   const [tab, setTab] = useState<"preview" | "edit" | "versions">("preview");
   const [versions, setVersions] = useState<VisualVersion[]>([]);
@@ -202,7 +204,7 @@ export default function VisualViewer({
       {tab === "preview" ? (
         <div className="collab-visual-body">
           {isGraph ? (
-            <GraphPreview graph={parseGraph(doc.sourceContent)} />
+            <GraphPreview key={doc.id} graph={parseGraph(doc.sourceContent)} fitContent={fitGraphPreview} />
           ) : isPrototype ? (
             <PrototypeInteractionSimulator
               docId={doc.id}

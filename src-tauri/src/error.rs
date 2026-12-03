@@ -524,7 +524,9 @@ fn redact_secrets(raw: &str) -> String {
                 },
                 _ => (
                     token_start,
-                    token_rest.find(is_value_delimiter).unwrap_or(token_rest.len()),
+                    token_rest
+                        .find(is_value_delimiter)
+                        .unwrap_or(token_rest.len()),
                 ),
             };
             if value_len < 6 {
@@ -540,10 +542,7 @@ fn redact_secrets(raw: &str) -> String {
         .query
         .replace_all(&out, "${1}<已隐藏>")
         .into_owned();
-    let out = patterns()
-        .sk
-        .replace_all(&out, "${1}<已隐藏>")
-        .into_owned();
+    let out = patterns().sk.replace_all(&out, "${1}<已隐藏>").into_owned();
     patterns().email.replace_all(&out, "<邮箱>").into_owned()
 }
 
@@ -631,7 +630,8 @@ mod tests {
 
     #[test]
     fn sanitize_redacts_password_and_secret_colon_variants() {
-        let e = AppError::Validation("登录失败 password: hunter2secret, secret: abcdef123456".into());
+        let e =
+            AppError::Validation("登录失败 password: hunter2secret, secret: abcdef123456".into());
         let msg = e.user_message();
         assert!(!msg.contains("hunter2secret"), "{msg}");
         assert!(!msg.contains("abcdef123456"), "{msg}");
@@ -691,7 +691,8 @@ mod tests {
 
     #[test]
     fn sanitize_redacts_quoted_debug_object_values() {
-        let e = AppError::Validation(r#"Request { token: "abc123", user: "bob" } 序列化失败"#.into());
+        let e =
+            AppError::Validation(r#"Request { token: "abc123", user: "bob" } 序列化失败"#.into());
         let msg = e.user_message();
         assert!(!msg.contains("abc123"), "{msg}");
         assert!(msg.contains(r#"user: "bob""#), "{msg}"); // 非敏感字段保留

@@ -4,16 +4,15 @@
 //! 失败呈现：目标不存在 = 整批失败；条目已删除等 = 部分失败明细。
 
 import { useEffect, useState } from "react";
+import type { StoreApi } from "zustand";
+import { useStore } from "zustand";
 import { Link2, Loader2 } from "lucide-react";
-import {
-  listTasks,
-  workspaceProjectList,
-  type ShelfBatchLinkReport,
-} from "../../lib/bridge";
+import type { ShelfBatchLinkReport } from "../../lib/contracts/models";
 import { errorMessage } from "../../lib/errors";
-import { useShelfStore } from "../../store/useShelfStore";
+import type { ShelfState } from "../../store/useShelfStore";
 import { useUiStore } from "../../store/useUiStore";
 import { Dialog, Select } from "../ui";
+import type { ShelfRelationProvider } from "./shelfDependencyTypes";
 
 type BatchLinkTarget = "project" | "task";
 type OptionsState = "loading" | "ready" | "error";
@@ -22,6 +21,10 @@ export interface ShelfBatchLinkDialogProps {
   open: boolean;
   ids: string[];
   onClose: () => void;
+  /** 注入 Store：生产为全局 useShelfStore，预览为内存 Store。 */
+  store: StoreApi<ShelfState>;
+  /** 项目/任务查询：生产走真实 IPC，预览为演示数据。 */
+  relations: ShelfRelationProvider;
   /** 部分失败需要外层展示详情时回调（成功时也会回调）。 */
   onDone?: (report: ShelfBatchLinkReport) => void;
 }
@@ -38,14 +41,16 @@ export default function ShelfBatchLinkDialog({
   open,
   ids,
   onClose,
+  store,
+  relations,
   onDone,
 }: ShelfBatchLinkDialogProps) {
   const showToast = useUiStore((s) => s.showToast);
-  const batchLink = useShelfStore((s) => s.batchLink);
+  const batchLink = useStore(store, (s) => s.batchLink);
   const [target, setTarget] = useState<BatchLinkTarget>("project");
   const [targetId, setTargetId] = useState("");
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
-  const [tasks, setTasks] = useState<{ id: string; title: string }[]>([]);
+  const [tasks, setTasks] = useState<{ id: string; name: string }[]>([]);
   const [state, setState] = useState<OptionsState>("loading");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,11 +62,11 @@ export default function ShelfBatchLinkDialog({
     setState("loading");
     setError("");
     let alive = true;
-    Promise.all([workspaceProjectList("active"), listTasks({ view: "all", limit: 200 })])
-      .then(([projectRes, taskList]) => {
+    Promise.all([relations.listProjects(), relations.listTasks()])
+      .then(([projects, tasks]) => {
         if (!alive) return;
-        setProjects(projectRes.projects.map((p) => ({ id: p.id, name: p.name })));
-        setTasks(taskList.map((t) => ({ id: t.id, title: t.title })));
+        setProjects(projects);
+        setTasks(tasks);
         setState("ready");
       })
       .catch((e) => {
@@ -175,7 +180,7 @@ export default function ShelfBatchLinkDialog({
           value={targetId}
           options={options.map((o) => ({
             value: o.id,
-            label: "name" in o ? o.name : o.title,
+            label: o.name,
           }))}
           onChange={setTargetId}
           placeholder={placeholder}

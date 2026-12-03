@@ -105,15 +105,13 @@ pub fn validate_json(value: &Value) -> AppResult<RuleSet> {
     if value.is_null() {
         return Ok(RuleSet::default());
     }
-    let set: RuleSet =
-        serde_json::from_value(value.clone()).map_err(|e| AppError::Validation(format!("收集规则格式无效: {e}")))?;
+    let set: RuleSet = serde_json::from_value(value.clone())
+        .map_err(|e| AppError::Validation(format!("收集规则格式无效: {e}")))?;
     if set.version == 0 || set.version > 100 {
         return Err(AppError::Validation("收集规则版本非法".into()));
     }
     if set.rules.len() > MAX_RULES {
-        return Err(AppError::Validation(format!(
-            "最多 {MAX_RULES} 条收集规则"
-        )));
+        return Err(AppError::Validation(format!("最多 {MAX_RULES} 条收集规则")));
     }
     let mut ids = HashSet::new();
     for (i, rule) in set.rules.iter().enumerate() {
@@ -132,9 +130,7 @@ pub fn validate_json(value: &Value) -> AppResult<RuleSet> {
             && m.name_contains.trim().is_empty()
             && m.source_kinds.is_empty();
         if criteria_empty {
-            return Err(AppError::Validation(format!(
-                "{label}至少需要一个匹配条件"
-            )));
+            return Err(AppError::Validation(format!("{label}至少需要一个匹配条件")));
         }
         if m.kinds.len() > 6 {
             return Err(AppError::Validation(format!("{label}类型条件过多")));
@@ -160,7 +156,9 @@ pub fn validate_json(value: &Value) -> AppResult<RuleSet> {
             return Err(AppError::Validation(format!("{label}名称关键词过长")));
         }
         if frame_has_control(&m.name_contains) {
-            return Err(AppError::Validation(format!("{label}名称关键词包含控制字符")));
+            return Err(AppError::Validation(format!(
+                "{label}名称关键词包含控制字符"
+            )));
         }
         if m.source_kinds.len() > 6 {
             return Err(AppError::Validation(format!("{label}来源条件过多")));
@@ -322,7 +320,11 @@ pub fn preview(db: &Db, override_rules: Option<&Value>) -> AppResult<RulePreview
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut matched_ids: HashSet<String> = HashSet::new();
     for item in &items {
-        let hits: Vec<&Rule> = rules.iter().copied().filter(|r| rule_matches(r, item)).collect();
+        let hits: Vec<&Rule> = rules
+            .iter()
+            .copied()
+            .filter(|r| rule_matches(r, item))
+            .collect();
         if hits.is_empty() {
             continue;
         }
@@ -403,7 +405,11 @@ pub fn apply(db: &Db, ids: Option<&[String]>) -> AppResult<RuleApplyReport> {
         ..Default::default()
     };
     for item in &items {
-        let hits: Vec<&Rule> = rules.iter().copied().filter(|r| rule_matches(r, item)).collect();
+        let hits: Vec<&Rule> = rules
+            .iter()
+            .copied()
+            .filter(|r| rule_matches(r, item))
+            .collect();
         if hits.is_empty() {
             continue;
         }
@@ -564,9 +570,15 @@ mod tests {
             source_kind: "manual".into(),
         };
         assert!(rule_matches(&rule, &hit));
-        let miss_kind = RuleItem { kind: "image".into(), ..hit.clone() };
+        let miss_kind = RuleItem {
+            kind: "image".into(),
+            ..hit.clone()
+        };
         assert!(!rule_matches(&rule, &miss_kind));
-        let miss_name = RuleItem { name: "发票.pdf".into(), ..hit };
+        let miss_name = RuleItem {
+            name: "发票.pdf".into(),
+            ..hit
+        };
         assert!(!rule_matches(&rule, &miss_name));
     }
 

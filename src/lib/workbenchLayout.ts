@@ -102,6 +102,12 @@ export interface WorkbenchLayout {
   detailWidth: number;
   /** 呈现模式偏好（v2）；缺失/非法按 `global` 兜底，老用户升级不改界面。 */
   workspacePresentation: WorkbenchPresentation;
+  /**
+   * 项目专属导航（沉浸态）是否折叠为图标轨（2026-11-29）。
+   *
+   * 只是界面偏好：不影响模块、路由与项目数据。缺失时按展开处理（老配置不改变观感）。
+   */
+  workspaceNavCollapsed: boolean;
 }
 
 /**
@@ -182,6 +188,18 @@ export function resolveWorkbenchNavWidth(width: number, labelFitWidth?: number |
 export const WORKBENCH_DETAIL_WIDTH_MIN = 260;
 export const WORKBENCH_DETAIL_WIDTH_MAX = 480;
 
+/**
+ * 项目专属导航（沉浸态）宽度档位（CSS px）。
+ *
+ * `WORKSPACE_NAV_WIDTH_EXPANDED` 是展开档上限与 CSS 兜底值；实际展开宽度跟随
+ * `WorkbenchLayout.navWidth`，在 180–216px 之间收敛。事实源仍在这里，
+ * `immersiveWorkspace.css` 只消费 `.wb-project` 上的 `--ws-nav-width` 内联变量；
+ * `@container ws-nav (max-width: 128px)` 阈值必须大于图标轨宽度、小于展开宽度
+ * 下限，否则会出现「文字没藏住」或「展开态也藏文字」。契约测试校验三者的关系。
+ */
+export const WORKSPACE_NAV_WIDTH_EXPANDED = 216;
+export const WORKSPACE_NAV_WIDTH_RAIL = 72;
+
 const DEFAULTS = {
   route: "home" as WorkbenchRoute,
   projectId: null as string | null,
@@ -192,6 +210,8 @@ const DEFAULTS = {
   detailWidth: 304,
   // 升级默认必须是 global：v1 老用户不应因为新增字段就突然看不到全局导航。
   workspacePresentation: "global" as WorkbenchPresentation,
+  // 2026-11-29：默认展开，老配置不会被折叠成图标轨。
+  workspaceNavCollapsed: false,
 };
 
 /**
@@ -306,6 +326,15 @@ export function normalizeWorkbenchLayout(raw: unknown): WorkbenchLayoutNormaliza
     dropped += 1;
   }
 
+  // 折叠偏好同属 v2 追加字段：缺失静默补 false（老配置首次读取不弹噪音），
+  // 只有显式写了非布尔值才计入 dropped。
+  let workspaceNavCollapsed = DEFAULTS.workspaceNavCollapsed;
+  if (typeof raw.workspaceNavCollapsed === "boolean") {
+    workspaceNavCollapsed = raw.workspaceNavCollapsed;
+  } else if (raw.workspaceNavCollapsed !== undefined) {
+    dropped += 1;
+  }
+
   return {
     config: {
       version: WORKBENCH_LAYOUT_VERSION,
@@ -325,6 +354,7 @@ export function normalizeWorkbenchLayout(raw: unknown): WorkbenchLayoutNormaliza
         WORKBENCH_DETAIL_WIDTH_MAX,
       ),
       workspacePresentation,
+      workspaceNavCollapsed,
     },
     migrated,
     dropped,
@@ -407,6 +437,18 @@ export function setWorkbenchPresentation(
   workspacePresentation: WorkbenchPresentation,
 ): Promise<void> {
   return persistWorkbenchLayout((current) => ({ ...current, workspacePresentation }));
+}
+
+/**
+ * 项目专属导航折叠偏好（2026-11-29）。
+ *
+ * 只改一个布尔字段：不改 route / 项目 / 宽度，也不写 `layout_json`。
+ * 失败直接抛错，由调用方回滚界面并提示，绝不显示「已折叠但没记住」的假成功。
+ */
+export function setWorkbenchWorkspaceNavCollapsed(
+  workspaceNavCollapsed: boolean,
+): Promise<void> {
+  return persistWorkbenchLayout((current) => ({ ...current, workspaceNavCollapsed }));
 }
 
 /**

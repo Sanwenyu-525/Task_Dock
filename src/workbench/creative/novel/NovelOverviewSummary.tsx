@@ -218,6 +218,33 @@ function ActivityIcon({ kind }: { kind: ActivityKind }) {
   }
 }
 
+/** 基于真实书稿数据的建议列表，与写作事项是两条独立通道。 */
+function FocusSuggestionList({ suggestions }: { suggestions: FocusSuggestion[] }) {
+  return (
+    <ul className="novel-ov-focus-list">
+      {suggestions.map((suggestion) => (
+        <li key={suggestion.id}>
+          <button
+            type="button"
+            className="novel-ov-focus-row"
+            data-state="suggested"
+            data-tip={suggestion.tip}
+            disabled={suggestion.disabled}
+            onClick={suggestion.run}
+          >
+            <span className="novel-ov-focus-mark" data-state="suggested" aria-hidden="true">
+              <Circle size={11} />
+            </span>
+            <span className="novel-ov-focus-title" title={suggestion.label}>
+              {suggestion.label}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function NovelOverviewSummary({
   projectId,
   projectName,
@@ -249,9 +276,14 @@ export function NovelOverviewSummary({
   const [recentChaptersError, setRecentChaptersError] = useState<string | null>(null);
   const [chaptersTruncated, setChaptersTruncated] = useState(false);
   const [storySummaryState, setStorySummaryState] = useState<LoadState>("loading");
-  const [extrasLoading, setExtrasLoading] = useState(true);
+  const [charactersState, setCharactersState] = useState<LoadState>("loading");
+  const [worldviewsState, setWorldviewsState] = useState<LoadState>("loading");
+  const [eventsState, setEventsState] = useState<LoadState>("loading");
+  const [storySummaryError, setStorySummaryError] = useState<string | null>(null);
+  const [charactersError, setCharactersError] = useState<string | null>(null);
+  const [worldviewsError, setWorldviewsError] = useState<string | null>(null);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [extrasFailed, setExtrasFailed] = useState<string[]>([]);
   const [expandedVolumes, setExpandedVolumes] = useState<Set<string>>(new Set());
   const [expandedChapterLists, setExpandedChapterLists] = useState<Set<string>>(new Set());
   const [showAllActivity, setShowAllActivity] = useState(false);
@@ -259,7 +291,8 @@ export function NovelOverviewSummary({
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
   const seqRef = useRef(0);
-  const detailSeqRef = useRef(0);
+  const structureSeqRef = useRef(0);
+  const activitySeqRef = useRef(0);
   const extrasSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const expansionInitializedRef = useRef(false);
@@ -270,7 +303,8 @@ export function NovelOverviewSummary({
       mountedRef.current = false;
       // 卸载即作废在途请求，避免 setState 打到已卸载组件。
       seqRef.current += 1;
-      detailSeqRef.current += 1;
+      structureSeqRef.current += 1;
+      activitySeqRef.current += 1;
       extrasSeqRef.current += 1;
     };
   }, []);
@@ -284,6 +318,7 @@ export function NovelOverviewSummary({
       if (!mountedRef.current || token !== seqRef.current || projectRef.current !== targetProject) {
         return;
       }
+      if (!result) throw new Error("统计接口返回为空");
       setStats(result);
     } catch (cause) {
       if (!mountedRef.current || token !== seqRef.current || projectRef.current !== targetProject) {
@@ -297,110 +332,206 @@ export function NovelOverviewSummary({
   }, []);
 
   /**
-   * 章节 / 分卷 / 最近章节三路独立：任一路失败都不清掉其它通道已成功的数据。
-   * 章节列表超过 5000 条时保留 `truncated`，全量完成度与近 7 天明细都不得用
-   * 部分列表冒充完整。
+   * 章节 / 分卷结构通道：两路请求各自结算、各自落状态。
+   * 任一路失败或缓慢都不影响另一路已返回的数据；刷新时由 structureSeqRef
+   * 作废旧代次响应，切项目后旧响应不写回。
    */
-  const loadDetails = useCallback(async (targetProject: string) => {
-    const token = ++detailSeqRef.current;
+  const loadStructure = useCallback((targetProject: string) => {
+    const token = ++structureSeqRef.current;
     setChaptersState("loading");
     setVolumesState("loading");
-    setRecentChaptersState("loading");
     setChaptersError(null);
     setVolumesError(null);
+    const stillCurrent = () =>
+      mountedRef.current &&
+      token === structureSeqRef.current &&
+      projectRef.current === targetProject;
+
+    void (async () => {
+      try {
+        const result = await novelChapterList(targetProject);
+        if (!stillCurrent()) return;
+        if (!result) {
+          setChaptersState("error");
+          setChaptersError("章节列表返回为空");
+          return;
+        }
+        setChapters(result.chapters ?? []);
+        setChaptersTruncated(Boolean(result.truncated));
+        setChaptersState("ready");
+      } catch (cause) {
+        if (!stillCurrent()) return;
+        setChaptersState("error");
+        setChaptersError(errorText(cause));
+      }
+    })();
+
+    void (async () => {
+      try {
+        const result = await novelVolumeList(targetProject);
+        if (!stillCurrent()) return;
+        if (!result) {
+          setVolumesState("error");
+          setVolumesError("分卷列表返回为空");
+          return;
+        }
+        setVolumes(
+          (result.volumes ?? []).map((volume) => ({
+            id: volume.id,
+            title: volume.title,
+            sortOrder: volume.sortOrder,
+          })),
+        );
+        setVolumesState("ready");
+      } catch (cause) {
+        if (!stillCurrent()) return;
+        setVolumesState("error");
+        setVolumesError(errorText(cause));
+      }
+    })();
+  }, []);
+
+  /** 最近章节独立通道：不与章节 / 分卷结构共用 loading，也不阻塞全新项目判断。 */
+  const loadActivity = useCallback((targetProject: string) => {
+    const token = ++activitySeqRef.current;
+    setRecentChaptersState("loading");
     setRecentChaptersError(null);
-    const [chapterResult, volumeResult, recentResult] = await Promise.allSettled([
-      novelChapterList(targetProject),
-      novelVolumeList(targetProject),
-      novelChapterRecentList(targetProject, RECENT_EDIT_CANDIDATE_LIMIT),
-    ]);
-    if (!mountedRef.current || token !== detailSeqRef.current || projectRef.current !== targetProject) {
-      return;
-    }
-    if (chapterResult.status === "fulfilled") {
-      setChapters(chapterResult.value.chapters ?? []);
-      setChaptersTruncated(Boolean(chapterResult.value.truncated));
-      setChaptersState("ready");
-    } else {
-      setChaptersState("error");
-      setChaptersError(errorText(chapterResult.reason));
-    }
-    if (volumeResult.status === "fulfilled") {
-      setVolumes(
-        (volumeResult.value.volumes ?? []).map((volume) => ({
-          id: volume.id,
-          title: volume.title,
-          sortOrder: volume.sortOrder,
-        })),
-      );
-      setVolumesState("ready");
-    } else {
-      setVolumesState("error");
-      setVolumesError(errorText(volumeResult.reason));
-    }
-    if (recentResult.status === "fulfilled") {
-      setRecentChapters(recentResult.value.chapters ?? []);
-      setRecentChaptersState("ready");
-    } else {
-      setRecentChaptersState("error");
-      setRecentChaptersError(errorText(recentResult.reason));
-    }
+
+    void (async () => {
+      try {
+        const result = await novelChapterRecentList(targetProject, RECENT_EDIT_CANDIDATE_LIMIT);
+        if (
+          !mountedRef.current ||
+          token !== activitySeqRef.current ||
+          projectRef.current !== targetProject
+        ) {
+          return;
+        }
+        if (!result) {
+          setRecentChaptersState("error");
+          setRecentChaptersError("最近章节返回为空");
+          return;
+        }
+        setRecentChapters(result.chapters ?? []);
+        setRecentChaptersState("ready");
+      } catch (cause) {
+        if (
+          !mountedRef.current ||
+          token !== activitySeqRef.current ||
+          projectRef.current !== targetProject
+        ) {
+          return;
+        }
+        setRecentChaptersState("error");
+        setRecentChaptersError(errorText(cause));
+      }
+    })();
   }, []);
 
   /**
-   * 故事企划摘要 + 人物 + 世界观 + 最近时间线事件：四路独立降级。
-   * 概览不加载完整大纲树/剧情线，也不加载时间线关系、展示与事件关联；
-   * 只读取标题、更新时间与必要的空项目计数。
+   * 故事企划摘要 + 人物 + 世界观 + 最近时间线事件：四路独立结算。
+   * 每个数据源返回即写自己的数据与状态，一路慢/失败不阻塞其他路；
+   * 概览不加载完整大纲树/剧情线，也不加载时间线关系、展示与事件关联。
    */
-  const loadExtras = useCallback(async (targetProject: string) => {
+  const loadExtras = useCallback((targetProject: string) => {
     const token = ++extrasSeqRef.current;
-    setExtrasLoading(true);
     setStorySummaryState("loading");
-    try {
-      const [briefResult, characterResult, worldviewResult, timelineResult] = await Promise.allSettled([
-        novelStoryPlanningSummary(targetProject),
-        novelCharacterList(targetProject, null, {
-          order: "updated",
-          limit: RECENT_EDIT_CANDIDATE_LIMIT,
-        }),
-        novelWorldviewList(targetProject, null, null, {
-          order: "updated",
-          limit: RECENT_EDIT_CANDIDATE_LIMIT,
-        }),
-        novelTimelineRecentEvents(targetProject, RECENT_EDIT_CANDIDATE_LIMIT),
-      ]);
-      if (!mountedRef.current || token !== extrasSeqRef.current || projectRef.current !== targetProject) {
-        return;
-      }
-      const failed: string[] = [];
-      if (briefResult.status === "fulfilled") {
-        setBrief(briefResult.value.brief);
-        setOutlineNodeCount(briefResult.value.outlineNodes ?? 0);
-        setPlotlineCount(briefResult.value.plotlines ?? 0);
+    setCharactersState("loading");
+    setWorldviewsState("loading");
+    setEventsState("loading");
+    setStorySummaryError(null);
+    setCharactersError(null);
+    setWorldviewsError(null);
+    setEventsError(null);
+    const stillCurrent = () =>
+      mountedRef.current &&
+      token === extrasSeqRef.current &&
+      projectRef.current === targetProject;
+
+    void (async () => {
+      try {
+        const result = await novelStoryPlanningSummary(targetProject);
+        if (!stillCurrent()) return;
+        if (!result) {
+          setStorySummaryState("error");
+          setStorySummaryError("故事企划摘要返回为空");
+          return;
+        }
+        setBrief(result.brief);
+        setOutlineNodeCount(result.outlineNodes ?? 0);
+        setPlotlineCount(result.plotlines ?? 0);
         setStorySummaryState("ready");
-      } else {
+      } catch (cause) {
+        if (!stillCurrent()) return;
         setStorySummaryState("error");
-        failed.push("故事企划");
+        setStorySummaryError(errorText(cause));
       }
-      if (characterResult.status === "fulfilled") {
-        setCharacters(characterResult.value.characters ?? []);
-      } else {
-        failed.push("人物档案");
+    })();
+
+    void (async () => {
+      try {
+        const result = await novelCharacterList(targetProject, null, {
+          order: "updated",
+          limit: RECENT_EDIT_CANDIDATE_LIMIT,
+        });
+        if (!stillCurrent()) return;
+        if (!result) {
+          setCharactersState("error");
+          setCharactersError("人物列表返回为空");
+          return;
+        }
+        setCharacters(result.characters ?? []);
+        setCharactersState("ready");
+      } catch (cause) {
+        if (!stillCurrent()) return;
+        setCharactersState("error");
+        setCharactersError(errorText(cause));
       }
-      if (worldviewResult.status === "fulfilled") {
-        setWorldviews(worldviewResult.value.entries ?? []);
-      } else {
-        failed.push("世界观设定");
+    })();
+
+    void (async () => {
+      try {
+        const result = await novelWorldviewList(targetProject, null, null, {
+          order: "updated",
+          limit: RECENT_EDIT_CANDIDATE_LIMIT,
+          // 概览只用条目做最近编辑，不需要六类 GROUP BY 计数。
+          includeKindCounts: false,
+        });
+        if (!stillCurrent()) return;
+        if (!result) {
+          setWorldviewsState("error");
+          setWorldviewsError("世界观列表返回为空");
+          return;
+        }
+        setWorldviews(result.entries ?? []);
+        setWorldviewsState("ready");
+      } catch (cause) {
+        if (!stillCurrent()) return;
+        setWorldviewsState("error");
+        setWorldviewsError(errorText(cause));
       }
-      if (timelineResult.status === "fulfilled") {
-        setEvents(timelineResult.value ?? []);
-      } else {
-        failed.push("时间线事件");
+    })();
+
+    void (async () => {
+      try {
+        const result = await novelTimelineRecentEvents(
+          targetProject,
+          RECENT_EDIT_CANDIDATE_LIMIT,
+        );
+        if (!stillCurrent()) return;
+        if (!result) {
+          setEventsState("error");
+          setEventsError("时间线返回为空");
+          return;
+        }
+        setEvents(result);
+        setEventsState("ready");
+      } catch (cause) {
+        if (!stillCurrent()) return;
+        setEventsState("error");
+        setEventsError(errorText(cause));
       }
-      setExtrasFailed(failed);
-    } finally {
-      if (mountedRef.current && token === extrasSeqRef.current) setExtrasLoading(false);
-    }
+    })();
   }, []);
 
   const { editing, targetInput, setTargetInput, goalError, savingGoal,
@@ -419,7 +550,6 @@ export function NovelOverviewSummary({
     setCharacters([]);
     setWorldviews([]);
     setEvents([]);
-    setExtrasFailed([]);
     setLoading(true);
     setChaptersState("loading");
     setVolumesState("loading");
@@ -429,21 +559,54 @@ export function NovelOverviewSummary({
     setRecentChaptersError(null);
     setChaptersTruncated(false);
     setStorySummaryState("loading");
+    setCharactersState("loading");
+    setWorldviewsState("loading");
+    setEventsState("loading");
+    setStorySummaryError(null);
+    setCharactersError(null);
+    setWorldviewsError(null);
+    setEventsError(null);
     setShowAllActivity(false);
     setExpandedVolumes(new Set());
     setExpandedChapterLists(new Set());
     expansionInitializedRef.current = false;
-    void load(projectId);
-    void loadDetails(projectId);
-    void loadExtras(projectId);
-  }, [load, loadDetails, loadExtras, projectId]);
+    load(projectId);
+    loadStructure(projectId);
+    loadActivity(projectId);
+    loadExtras(projectId);
+  }, [load, loadStructure, loadActivity, loadExtras, projectId]);
 
   const statsReady = stats !== null;
   const statsFailed = !statsReady && error !== null;
-  const detailLoading =
-    chaptersState === "loading" ||
-    volumesState === "loading" ||
-    recentChaptersState === "loading";
+  const structureLoading = chaptersState === "loading" || volumesState === "loading";
+  const extrasLoading =
+    storySummaryState === "loading" ||
+    charactersState === "loading" ||
+    worldviewsState === "loading" ||
+    eventsState === "loading";
+  /** 最近编辑流由最近章节 + 人物 / 世界观 / 时间线组成，不把故事企划算进活动加载。 */
+  const activityLoading =
+    recentChaptersState === "loading" ||
+    charactersState === "loading" ||
+    worldviewsState === "loading" ||
+    eventsState === "loading";
+  const extrasFailed = useMemo(
+    () =>
+      [
+        storySummaryState === "error" ? "故事企划" : null,
+        charactersState === "error" ? "人物档案" : null,
+        worldviewsState === "error" ? "世界观设定" : null,
+        eventsState === "error" ? "时间线事件" : null,
+      ].filter((source): source is string => source !== null),
+    [charactersState, eventsState, storySummaryState, worldviewsState],
+  );
+  const activityFailureDetail = [
+    charactersState === "error" ? `人物档案：${charactersError ?? "未知错误"}` : null,
+    worldviewsState === "error" ? `世界观设定：${worldviewsError ?? "未知错误"}` : null,
+    eventsState === "error" ? `时间线事件：${eventsError ?? "未知错误"}` : null,
+  ]
+    .filter(Boolean)
+    .join("；");
   const detailError = [chaptersError, volumesError].filter(Boolean).join("；") || null;
   const targetWords = stats?.targetWords && stats.targetWords > 0 ? stats.targetWords : null;
   const rate = useMemo(() => {
@@ -458,10 +621,13 @@ export function NovelOverviewSummary({
     [chapters],
   );
 
-  const canComputeCompletion =
+  /**
+   * 章节指标只看统计 + 完整章节列表：分卷是否成功、是否截断都不参与。
+   * 分卷指标再在章节指标之上要求分卷列表成功且数量与统计一致。
+   */
+  const chapterMetricsReady =
     statsReady &&
     chaptersState === "ready" &&
-    volumesState === "ready" &&
     !chaptersTruncated &&
     sortedChapters.length === stats.chapters;
 
@@ -469,6 +635,8 @@ export function NovelOverviewSummary({
     statsReady && volumesState === "ready" && volumes.length !== stats.volumes;
   const chaptersMismatch =
     statsReady && chaptersState === "ready" && chapters.length !== stats.chapters;
+  const volumeMetricsReady =
+    chapterMetricsReady && volumesState === "ready" && !volumesMismatch;
 
   const volumeRows = useMemo<VolumeRow[]>(() => {
     const rows = volumes
@@ -484,7 +652,7 @@ export function NovelOverviewSummary({
           words,
           written,
           completion:
-            canComputeCompletion && owned.length > 0 ? (written / owned.length) * 100 : null,
+            volumeMetricsReady && owned.length > 0 ? (written / owned.length) * 100 : null,
         };
       });
     const assigned = new Set(rows.flatMap((row) => row.chapters.map((chapter) => chapter.id)));
@@ -498,11 +666,11 @@ export function NovelOverviewSummary({
         chapters: loose,
         words: loose.reduce((sum, chapter) => sum + chapter.wordCount, 0),
         written,
-        completion: canComputeCompletion ? (written / loose.length) * 100 : null,
+        completion: volumeMetricsReady ? (written / loose.length) * 100 : null,
       });
     }
     return rows;
-  }, [canComputeCompletion, sortedChapters, volumes]);
+  }, [sortedChapters, volumeMetricsReady, volumes]);
 
   const currentVolume = useMemo(() => {
     if (!lastChapter) return null;
@@ -535,15 +703,15 @@ export function NovelOverviewSummary({
     // 07 口径：没有章节时完成度是「无法计算」，不是 0%。
     if (!statsReady || stats.chapters === 0) return null;
     // 列表被 5000 上限截断或与统计不一致时，不能用部分列表冒充全量完成度。
-    if (!canComputeCompletion) return null;
+    if (!chapterMetricsReady) return null;
     return (totalWrittenChapters / stats.chapters) * 100;
-  }, [canComputeCompletion, stats, statsReady, totalWrittenChapters]);
+  }, [chapterMetricsReady, stats, statsReady, totalWrittenChapters]);
 
   const overallPercent = rate ?? chapterCompletion;
   const overallLabel = rate !== null ? "整体进度" : "章节完成度";
 
   const weekly = useMemo(() => {
-    if (!canComputeCompletion) return null;
+    if (!chapterMetricsReady) return null;
     const now = new Date();
     const days = Array.from({ length: 7 }, (_, index) => {
       const date = new Date(now);
@@ -566,7 +734,7 @@ export function NovelOverviewSummary({
     }
     const max = Math.max(1, ...days.map((day) => day.chapters));
     return { days, max, totalChapters: days.reduce((sum, day) => sum + day.chapters, 0) };
-  }, [canComputeCompletion, chapters]);
+  }, [chapterMetricsReady, chapters]);
 
   const activityRows = useMemo<ActivityRow[]>(() => {
     const rows: ActivityRow[] = [];
@@ -663,15 +831,21 @@ export function NovelOverviewSummary({
     const fromNote = projectNote?.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
     if (fromNote) return fromNote;
     if (extrasLoading && !brief) return "正在读取故事企划…";
-    if (briefFailed) return "故事企划读取失败，可到「故事企划」重试或补全。";
+    if (briefFailed) {
+      return storySummaryError
+        ? `故事企划读取失败：${storySummaryError}`
+        : "故事企划读取失败，可到「故事企划」重试或补全。";
+    }
+    if (archived) return "项目已归档，故事企划暂未填写。";
     return "还没有故事企划。补一句话梗概，让概览先立住整本书的方向。";
-  }, [brief, briefFailed, extrasLoading, projectNote]);
+  }, [archived, brief, briefFailed, extrasLoading, projectNote, storySummaryError]);
 
   const stageLabel = useMemo(() => {
     if (!stats) return error ? "统计读取失败" : "读取中";
+    if (archived && stats.chapters === 0) return "已归档 · 无创作资料";
     if (stats.chapters === 0) return "筹备与设定";
     return currentVolume ? `正文创作 · ${currentVolume.title}` : "正文创作";
-  }, [currentVolume, error, stats]);
+  }, [archived, currentVolume, error, stats]);
 
   const focusItems = useMemo(() => {
     const rank: Record<string, number> = { doing: 0, blocked: 1, todo: 2, done: 3 };
@@ -737,17 +911,19 @@ export function NovelOverviewSummary({
 
     if (stats.chapters === 0) {
       push("first-chapter", "写下第一章正文", () => onOpenManuscript());
-    } else if (chaptersState === "ready" && volumesState === "ready" && !chaptersTruncated) {
-      const emptyVolumes = volumeRows.filter(
-        (volume) => volume.id !== "unfiled" && volume.chapters.length === 0,
-      );
-      const emptyVolume = emptyVolumes[0];
-      if (emptyVolume) {
-        pushModule(
-          `volume-${emptyVolume.id}`,
-          `为「${emptyVolume.title}」建立章节`,
-          "manuscript",
+    } else if (chapterMetricsReady) {
+      if (volumeMetricsReady) {
+        const emptyVolumes = volumeRows.filter(
+          (volume) => volume.id !== "unfiled" && volume.chapters.length === 0,
         );
+        const emptyVolume = emptyVolumes[0];
+        if (emptyVolume) {
+          pushModule(
+            `volume-${emptyVolume.id}`,
+            `为「${emptyVolume.title}」建立章节`,
+            "manuscript",
+          );
+        }
       }
       const zeroChapters = sortedChapters.filter((chapter) => chapter.wordCount === 0).slice(0, 2);
       for (const chapter of zeroChapters) {
@@ -776,9 +952,10 @@ export function NovelOverviewSummary({
 
   function refreshAll() {
     const targetProject = projectRef.current;
-    void load(targetProject);
-    void loadDetails(targetProject);
-    void loadExtras(targetProject);
+    load(targetProject);
+    loadStructure(targetProject);
+    loadActivity(targetProject);
+    loadExtras(targetProject);
   }
 
   function toggleVolume(volumeId: string) {
@@ -821,18 +998,20 @@ export function NovelOverviewSummary({
     );
   /**
    * 全新项目：所有必要来源都成功返回且确实为空时才显示完整引导。
-   * 写作事项是外层数据，也必须是「已读取且为空」；事项读取中/失败时
-   * 不能把「未读到」演成「没有事项」。
+   * 只依赖结构、扩展资料与事项，不依赖无关的最近章节 / 最近编辑请求；
+   * 事项读取中/失败时不能把「未读到」演成「没有事项」。
    */
-  const blankProject =
+  const creativeBlank =
     statsReady &&
     chaptersState === "ready" &&
     volumesState === "ready" &&
-    !detailLoading &&
+    !structureLoading &&
     !extrasLoading &&
     storySummaryState === "ready" &&
+    charactersState === "ready" &&
+    worldviewsState === "ready" &&
+    eventsState === "ready" &&
     extrasFailed.length === 0 &&
-    itemsStatus === "ready" &&
     stats.volumes === 0 &&
     stats.chapters === 0 &&
     stats.characters === 0 &&
@@ -844,11 +1023,18 @@ export function NovelOverviewSummary({
     characters.length === 0 &&
     worldviews.length === 0 &&
     events.length === 0 &&
-    items.length === 0 &&
     brief === null &&
     outlineNodeCount === 0 &&
     plotlineCount === 0;
-  const isRefreshing = loading || detailLoading || extrasLoading;
+  const itemsBlank = itemsStatus === "ready" && items.length === 0;
+  const blankProject = !archived && creativeBlank && itemsBlank;
+  /**
+   * 归档空项目不复用创建型引导，只提供已归档 + 无资料可浏览的只读说明。
+   * 写作事项不属于创作资料；归档项目即使仍有事项，也不能因此回退成完整概览。
+   */
+  const archivedEmptyProject = archived && creativeBlank;
+  const showFullOverview = !blankProject && !archivedEmptyProject;
+  const isRefreshing = loading || structureLoading || activityLoading || extrasLoading;
   const focusSuggestions = buildFocusSuggestions();
   const activityLimit = showAllActivity ? ACTIVITY_EXPANDED_LIMIT : ACTIVITY_PREVIEW_LIMIT;
   const visibleActivity = activityRows.slice(0, activityLimit);
@@ -856,8 +1042,7 @@ export function NovelOverviewSummary({
   const activityFailureSources = extrasFailed.filter((source) =>
     ["人物档案", "世界观设定", "时间线事件"].includes(source),
   );
-  const activitySourceLoading =
-    extrasLoading || recentChaptersState === "loading" || statsLoading;
+  const activitySourceLoading = activityLoading || statsLoading;
   const coverMark = (projectName?.trim()?.[0] ?? "书").toUpperCase();
   const rawTitle = projectName?.trim() || "未命名作品";
 
@@ -918,7 +1103,7 @@ export function NovelOverviewSummary({
               action={
                 <button type="button" className="ws-btn ws-btn-primary" onClick={() => onOpenManuscript()}>
                   <BookOpen size={13} aria-hidden="true" />
-                  {archived ? "查看正文" : "去写第一章"}
+                  去写第一章
                 </button>
               }
               secondaryAction={
@@ -929,10 +1114,40 @@ export function NovelOverviewSummary({
                   onClick={() => onOpenModule?.("characters")}
                 >
                   <Users size={13} aria-hidden="true" />
-                  {archived ? "查看人物档案" : "建立第一位人物"}
+                  建立第一位人物
                 </button>
               }
               testId="novel-overview-onboarding"
+            />
+          </section>
+        )}
+
+        {archivedEmptyProject && (
+          <section className="novel-ov-onboarding novel-ov-archived-empty" aria-label="归档项目只读说明">
+            <EmptyState
+              size="lg"
+              framed
+              icon={<BookOpen size={30} />}
+              title="项目已归档"
+              hint="当前没有可浏览的创作资料。仍可进入正文、人物档案、世界观等模块查看现有内容。"
+              action={
+                <button type="button" className="ws-btn ws-btn-primary" onClick={() => onOpenManuscript()}>
+                  <BookOpen size={13} aria-hidden="true" />
+                  查看正文
+                </button>
+              }
+              secondaryAction={
+                <button
+                  type="button"
+                  className="ws-btn"
+                  disabled={!onOpenModule}
+                  onClick={() => onOpenModule?.("characters")}
+                >
+                  <Users size={13} aria-hidden="true" />
+                  查看人物档案
+                </button>
+              }
+              testId="novel-overview-archived-empty"
             />
           </section>
         )}
@@ -1065,7 +1280,7 @@ export function NovelOverviewSummary({
           </section>
         )}
 
-        {!blankProject && (
+        {showFullOverview && (
           <>
 
         {/* ── 继续创作 + 创作进度 ──────────────────────────────────── */}
@@ -1305,15 +1520,15 @@ export function NovelOverviewSummary({
             {chaptersState === "error" && chapters.length === 0 ? (
               <div className="novel-ov-local-error" role="alert">
                 <span>章节明细读取失败：{chaptersError}</span>
-                <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void loadDetails(projectRef.current)}>
+                <button type="button" className="ws-btn ws-btn-quiet" onClick={() => loadStructure(projectRef.current)}>
                   重试
                 </button>
               </div>
-            ) : detailLoading && chaptersState !== "ready" && chapters.length === 0 ? (
+            ) : structureLoading && chaptersState !== "ready" && chapters.length === 0 ? (
               <p className="novel-ov-note">
                 <Loader2 size={11} className="ws-spin" /> 正在读取章节与分卷…
               </p>
-            ) : detailLoading && volumeRows.length === 0 ? (
+            ) : structureLoading && volumeRows.length === 0 ? (
               <p className="novel-ov-note">
                 <Loader2 size={11} className="ws-spin" /> 正在读取章节与分卷…
               </p>
@@ -1441,7 +1656,7 @@ export function NovelOverviewSummary({
                       ? `统计有 ${formatCount(stats?.volumes ?? 0)} 卷，当前分卷列表为 ${formatCount(volumes.length)} 卷；数量不一致时不判断为空。`
                       : "章节与分卷明细尚未成功读取，不能判断是否为空。"}
                 </span>
-                <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void loadDetails(projectRef.current)}>
+                <button type="button" className="ws-btn ws-btn-quiet" onClick={() => loadStructure(projectRef.current)}>
                   重试
                 </button>
               </div>
@@ -1473,7 +1688,7 @@ export function NovelOverviewSummary({
                 <button
                   type="button"
                   className="novel-ov-inline-link"
-                  onClick={() => void loadDetails(projectRef.current)}
+                  onClick={() => loadStructure(projectRef.current)}
                 >
                   重试
                 </button>
@@ -1583,8 +1798,9 @@ export function NovelOverviewSummary({
                     ...activityFailureSources,
                   ].join("、")}
                   {recentChaptersState === "error" && recentChaptersError
-                    ? `（${recentChaptersError}）`
+                    ? `（最近章节：${recentChaptersError}）`
                     : ""}
+                  {activityFailureDetail ? `（${activityFailureDetail}）` : ""}
                   。请重试。
                 </span>
                 <button type="button" className="ws-btn ws-btn-quiet" onClick={refreshAll}>
@@ -1621,7 +1837,7 @@ export function NovelOverviewSummary({
 
       {/* ── 右栏：辅助定位；全新项目时只保留项目简介与快捷操作 ──────── */}
       <aside className="novel-ov-aside" aria-label="创作焦点与项目信息">
-        {!blankProject && (
+        {showFullOverview && (
           <section className="novel-ov-card novel-ov-focus novel-ov-focus--primary" aria-label="下一步重点">
             <header className="novel-ov-card-head">
             <h3>
@@ -1690,6 +1906,14 @@ export function NovelOverviewSummary({
                   )}
                 </p>
               )}
+              {itemsStatus === "error" && statsReady && focusSuggestions.length > 0 && (
+                <>
+                  <p className="novel-ov-note">
+                    以下建议只基于已成功读取的书稿数据，与写作事项相互独立。
+                  </p>
+                  <FocusSuggestionList suggestions={focusSuggestions} />
+                </>
+              )}
               {itemsStatus === "ready" && focusSuggestions.length > 0 && (
                 <p className="novel-ov-note">
                   事项之外，概览还发现 {focusSuggestions.length} 条可推进的创作动作。
@@ -1697,19 +1921,26 @@ export function NovelOverviewSummary({
               )}
             </>
           ) : itemsStatus === "error" ? (
-            <div className="novel-ov-local-error" role="alert">
-              <span>
-                写作事项读取失败：{itemsError ?? "未知错误"}。
-                {focusSuggestions.length > 0
-                  ? "以下先按已读取的书稿数据给出建议。"
-                  : "重试后会恢复事项与建议。"}
-              </span>
-              {onReloadItems && (
-                <button type="button" className="ws-btn ws-btn-quiet" onClick={onReloadItems}>
-                  重试
-                </button>
+            <>
+              <div className="novel-ov-local-error" role="alert">
+                <span>
+                  写作事项读取失败：{itemsError ?? "未知错误"}。
+                  {statsReady && focusSuggestions.length > 0
+                    ? "以下先按已成功读取的书稿数据给出建议。"
+                    : statsReady
+                      ? "当前没有可推进的书稿建议；重试后会恢复写作事项。"
+                      : "统计数据尚未成功读取，暂时无法生成书稿建议；重试后会恢复写作事项。"}
+                </span>
+                {onReloadItems && (
+                  <button type="button" className="ws-btn ws-btn-quiet" onClick={onReloadItems}>
+                    重试
+                  </button>
+                )}
+              </div>
+              {statsReady && focusSuggestions.length > 0 && (
+                <FocusSuggestionList suggestions={focusSuggestions} />
               )}
-            </div>
+            </>
           ) : itemsStatus !== "ready" ? (
             <p className="novel-ov-note">
               <Loader2 size={11} className="ws-spin" /> 正在读取写作事项…
@@ -1726,27 +1957,7 @@ export function NovelOverviewSummary({
               <Loader2 size={11} className="ws-spin" /> 正在汇总全书数据…
             </p>
           ) : focusSuggestions.length > 0 ? (
-            <ul className="novel-ov-focus-list">
-              {focusSuggestions.map((suggestion) => (
-                <li key={suggestion.id}>
-                  <button
-                    type="button"
-                    className="novel-ov-focus-row"
-                    data-state="suggested"
-                    data-tip={suggestion.tip}
-                    disabled={suggestion.disabled}
-                    onClick={suggestion.run}
-                  >
-                    <span className="novel-ov-focus-mark" data-state="suggested" aria-hidden="true">
-                      <Circle size={11} />
-                    </span>
-                    <span className="novel-ov-focus-title" title={suggestion.label}>
-                      {suggestion.label}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <FocusSuggestionList suggestions={focusSuggestions} />
           ) : (
             <p className="novel-ov-note">
               {archived

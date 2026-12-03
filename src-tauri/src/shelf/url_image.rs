@@ -101,7 +101,6 @@ fn be16(bytes: &[u8], offset: usize) -> Option<u16> {
     ]))
 }
 
-
 fn be32(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_be_bytes([
         *bytes.get(offset)?,
@@ -141,7 +140,17 @@ fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         }
         if matches!(
             marker,
-            0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB | 0xCD | 0xCE
+            0xC0 | 0xC1
+                | 0xC2
+                | 0xC3
+                | 0xC5
+                | 0xC6
+                | 0xC7
+                | 0xC9
+                | 0xCA
+                | 0xCB
+                | 0xCD
+                | 0xCE
                 | 0xCF
         ) {
             let h = be16(bytes, i + 5)? as u32;
@@ -195,10 +204,7 @@ fn bmp_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     }
     let header = le32(bytes, 14)?;
     match header {
-        12 => Some((
-            u32::from(le16(bytes, 18)?),
-            u32::from(le16(bytes, 20)?),
-        )),
+        12 => Some((u32::from(le16(bytes, 18)?), u32::from(le16(bytes, 20)?))),
         _ if header >= 40 => {
             let w = le32(bytes, 18)? as i32;
             let h = le32(bytes, 22)? as i32;
@@ -246,7 +252,11 @@ fn tiff_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     }
     let read16 = |off: usize| -> Option<u16> {
         let raw = [*bytes.get(off)?, *bytes.get(off + 1)?];
-        Some(if le { u16::from_le_bytes(raw) } else { u16::from_be_bytes(raw) })
+        Some(if le {
+            u16::from_le_bytes(raw)
+        } else {
+            u16::from_be_bytes(raw)
+        })
     };
     let read32 = |off: usize| -> Option<u32> {
         let raw = [
@@ -255,7 +265,11 @@ fn tiff_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
             *bytes.get(off + 2)?,
             *bytes.get(off + 3)?,
         ];
-        Some(if le { u32::from_le_bytes(raw) } else { u32::from_be_bytes(raw) })
+        Some(if le {
+            u32::from_le_bytes(raw)
+        } else {
+            u32::from_be_bytes(raw)
+        })
     };
     let ifd = read32(4)? as usize;
     let count = read16(ifd)? as usize;
@@ -311,9 +325,7 @@ fn image_dimensions(ext: &str, bytes: &[u8]) -> Result<(u32, u32), &'static str>
         "bmp" => bmp_dimensions(bytes).ok_or("无法读取 BMP 尺寸（文件可能已损坏）")?,
         "ico" => ico_dimensions(bytes).ok_or("无法读取 ICO 尺寸（文件可能已损坏）")?,
         "tif" => tiff_dimensions(bytes).ok_or("无法读取 TIFF 尺寸（文件可能已损坏）")?,
-        "avif" | "heic" | "heif" => {
-            return Err("该图片格式暂不支持安全尺寸校验，已拒绝保存")
-        }
+        "avif" | "heic" | "heif" => return Err("该图片格式暂不支持安全尺寸校验，已拒绝保存"),
         _ => return Err("不支持的图片格式"),
     };
     if dims.0 == 0 || dims.1 == 0 || !within_limits(dims.0, dims.1) {
@@ -351,7 +363,11 @@ pub fn file_name_for(raw_segment: Option<&str>, ext: &str) -> String {
         .unwrap_or("image");
     let stem = strip_image_ext(raw);
     let cleaned = url_download::sanitize_component(stem, NAME_MAX_CHARS);
-    let stem = if cleaned.is_empty() { "image" } else { &cleaned };
+    let stem = if cleaned.is_empty() {
+        "image"
+    } else {
+        &cleaned
+    };
     format!("{stem}.{ext}")
 }
 
@@ -437,13 +453,7 @@ pub fn add_url_image(
     std::fs::create_dir_all(&temp)?;
     let file = temp.join(&name);
     std::fs::write(&file, &bytes)?;
-    let result = crate::shelf::add_managed(
-        db,
-        root,
-        &file.to_string_lossy(),
-        "url",
-        group_id,
-    );
+    let result = crate::shelf::add_managed(db, root, &file.to_string_lossy(), "url", group_id);
     let _ = std::fs::remove_dir_all(&temp);
     result
 }
@@ -452,8 +462,8 @@ pub fn add_url_image(
 mod tests {
     use super::*;
     use std::io::{Read, Write};
-    use uuid::Uuid;
     use std::net::TcpListener;
+    use uuid::Uuid;
 
     fn tiny_png() -> Vec<u8> {
         // 真实可解码的 PNG：尺寸校验会走完整解码，不能再只造魔数前缀。
@@ -582,10 +592,7 @@ mod tests {
 
     #[test]
     fn 文件名取_url_末段_扩展名以实际字节为准() {
-        assert_eq!(
-            file_name_for(Some("file-abc123"), "png"),
-            "file-abc123.png"
-        );
+        assert_eq!(file_name_for(Some("file-abc123"), "png"), "file-abc123.png");
         // URL 后缀与真实格式不一致时，以嗅探结果为准。
         assert_eq!(file_name_for(Some("cover.jpg"), "png"), "cover.png");
         assert_eq!(file_name_for(Some("photo.tiff"), "tif"), "photo.tif");

@@ -5,15 +5,18 @@
 import type {
   BuiltinComponentMeta,
   ComponentAssetMeta,
+  ComponentCatalogScope,
   ComponentLayer,
   ComponentPreviewCapability,
   ComponentPropMeta,
+  ComponentReuseGroup,
   ComponentVisibility,
+  CategoryOrigin,
   ScannedComponentMeta,
   StyleAssetMeta,
 } from "../../lib/componentLibrary/manifestTypes";
 
-export type CatalogAssetType = "react-component" | "style";
+export type CatalogAssetType = "react-component" | "style" | "hook";
 
 export interface CatalogAsset {
   key: string;
@@ -25,6 +28,9 @@ export interface CatalogAsset {
   moduleGroup: string;
   layer: ComponentLayer;
   visibility: ComponentVisibility;
+  catalogScope: ComponentCatalogScope;
+  reuseGroup: ComponentReuseGroup;
+  catalogOrigin: CategoryOrigin;
   previewCapability: ComponentPreviewCapability;
   previewReason: string | null;
   parseStatus: string;
@@ -71,6 +77,9 @@ export function builtinToCatalog(asset: ComponentAssetMeta): CatalogAsset {
     moduleGroup: asset.moduleGroup,
     layer: asset.layer,
     visibility: asset.visibility,
+    catalogScope: asset.catalogScope ?? (asset.visibility === "public" ? "reusable" : "engineering"),
+    reuseGroup: asset.reuseGroup ?? (asset.visibility === "public" ? "public-ui" : "none"),
+    catalogOrigin: asset.catalogOrigin ?? "detected",
     previewCapability: asset.previewCapability,
     previewReason: asset.previewReason,
     parseStatus: asset.parseStatus,
@@ -101,6 +110,9 @@ export function styleToCatalog(asset: StyleAssetMeta): CatalogAsset {
     moduleGroup: "ui",
     layer: "primitive",
     visibility: "public",
+    catalogScope: "reusable",
+    reuseGroup: "style",
+    catalogOrigin: "configured",
     previewCapability: "display",
     previewReason: null,
     parseStatus: "complete",
@@ -131,6 +143,9 @@ export function scannedToCatalog(asset: ScannedComponentMeta): CatalogAsset {
     moduleGroup: "external",
     layer: "business",
     visibility: "module",
+    catalogScope: "engineering",
+    reuseGroup: "none",
+    catalogOrigin: "detected",
     previewCapability: "metadata-only",
     previewReason: "外部项目条目未登记静态预览；可通过 Storybook 隔离预览",
     parseStatus: asset.parseStatus,
@@ -154,6 +169,69 @@ export function scannedToCatalog(asset: ScannedComponentMeta): CatalogAsset {
       aliases: [asset.name, asset.exportName],
       category: asset.category,
     }),
+  };
+}
+
+export function hookToCatalog(hook: Record<string, unknown>): CatalogAsset {
+  const name = String(hook.name ?? "Hook");
+  const modulePath = String(hook.modulePath ?? "");
+  const id = String(hook.id ?? `hook:${modulePath}#${name}`);
+  const description = String(hook.description ?? "");
+  const meta: BuiltinComponentMeta = {
+    id,
+    name,
+    exportName: name,
+    exportKind: "named",
+    modulePath,
+    moduleGroup: String(hook.moduleGroup ?? "other"),
+    assetType: "hook",
+    isReactComponent: false,
+    layer: "internal",
+    visibility: "module",
+    catalogScope: "engineering",
+    reuseGroup: "none",
+    catalogOrigin: "detected",
+    previewCapability: "metadata-only",
+    previewReason: "Hook 不创建视觉预览；请在真实 Provider/宿主内验证行为。",
+    category: "unknown",
+    categoryOrigin: "detected",
+    description,
+    props: [],
+    propsTypeName: null,
+    propsExtends: null,
+    parseStatus: "partial",
+    hasJSDoc: Boolean(description),
+    aliases: [name],
+  };
+  return {
+    key: id,
+    id,
+    name,
+    description,
+    assetType: "hook",
+    modulePath,
+    moduleGroup: meta.moduleGroup ?? "other",
+    layer: "internal",
+    visibility: "module",
+    catalogScope: "engineering",
+    reuseGroup: "none",
+    catalogOrigin: "detected",
+    previewCapability: "metadata-only",
+    previewReason: meta.previewReason ?? null,
+    parseStatus: "partial",
+    category: "unknown",
+    exportName: name,
+    exportKind: "named",
+    props: [],
+    propsTypeName: null,
+    aliases: [name],
+    usageLocations: [],
+    usageCount: 0,
+    dependencyModules: [],
+    sourceId: "builtin",
+    builtin: meta,
+    style: null,
+    searchText: makeSearchText({ name, description, modulePath, moduleGroup: meta.moduleGroup ?? "other", aliases: [name], category: "hook" }),
   };
 }
 

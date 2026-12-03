@@ -50,6 +50,7 @@ import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { bindSettingsStore, __flushFilesWorkspaceWrites } from "../../lib/filesWorkspace/persist";
 import { clearFwClipboard } from "../../lib/filesWorkspace/interactions";
+import { __resetDirCacheForTests } from "../../lib/filesWorkspace/dirCache";
 
 const memSettings: {
   settings: Record<string, unknown>;
@@ -126,6 +127,7 @@ function menuLabels(): string[] {
 }
 
 beforeEach(() => {
+  __resetDirCacheForTests();
   memSettings.settings = {};
   clearFwClipboard();
   bridgeMocks.fsListDir.mockReset();

@@ -28,19 +28,19 @@
 //! - 业务代码显式 `diagnostics::event(Info, ...)` 的关键操作里程碑始终落盘（数量受控）。
 //! - 详细诊断模式有超时（默认 30 分钟）并自动恢复；进程重启也回到正常模式。
 
-pub(crate) mod privacy;
-pub(crate) mod query;
-mod tracing_layer;
-mod writer;
-/// Rust panic 捕获（把崩溃现场写进诊断日志，见模块注释）。
-pub mod panic_hook;
 /// 批量文件操作的诊断事件构造（暂存架投递与文件工作区共用，见模块注释）。
 pub mod batch;
+/// 性能指标聚合：阈值触发 + 有界统计（设计文档 §4.5，见模块注释）。
+pub mod metrics;
+/// Rust panic 捕获（把崩溃现场写进诊断日志，见模块注释）。
+pub mod panic_hook;
+pub(crate) mod privacy;
+pub(crate) mod query;
 /// 跨模块/跨端追踪标识（trace_id）契约：生成、外部传入校验与线程局部上下文。
 /// 只用于诊断事件关联，**绝不参与认证/授权**（见模块注释）。
 pub mod trace;
-/// 性能指标聚合：阈值触发 + 有界统计（设计文档 §4.5，见模块注释）。
-pub mod metrics;
+mod tracing_layer;
+mod writer;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -54,16 +54,16 @@ use serde_json::{Map, Value};
 
 use crate::error::AppResult;
 
+/// 性能指标 API（阈值触发 + 有界聚合，与前端 `diagnostics.ts` 同名语义）。
+#[allow(unused_imports)]
+pub use metrics::{
+    measure_operation, record_duration, record_failure, record_slow_operation,
+    summary as metrics_summary, MetricsEntry, MetricsSummary,
+};
 pub use query::{DiagnosticPage, DiagnosticQuery, DiagnosticSummary};
 /// 业务侧生成 trace_id 的便捷 re-export（与 `trace::new_trace_id` 同一契约）。
 pub use trace::new_trace_id;
 pub use tracing_layer::DiagnosticsLayer;
-/// 性能指标 API（阈值触发 + 有界聚合，与前端 `diagnostics.ts` 同名语义）。
-#[allow(unused_imports)]
-pub use metrics::{
-    measure_operation, record_duration, record_failure, record_slow_operation, summary as metrics_summary,
-    MetricsEntry, MetricsSummary,
-};
 
 /// 单个日志文件上限（5 MB）。超过即轮转。
 pub const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;

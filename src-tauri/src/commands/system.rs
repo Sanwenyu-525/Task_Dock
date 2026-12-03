@@ -81,10 +81,7 @@ pub fn hide_main_window_inner<R: tauri::Runtime>(app: &AppHandle<R>) -> AppResul
 /// close_window：隐藏到托盘，进程/托盘/后台 Agent 继续运行；
 /// quit_app：转入 `request_exit`（正文保存握手 + 管线排空后退出）。
 #[tauri::command]
-pub fn request_main_window_close(
-    app: AppHandle,
-    db: State<'_, Arc<Db>>,
-) -> AppResult<()> {
+pub fn request_main_window_close(app: AppHandle, db: State<'_, Arc<Db>>) -> AppResult<()> {
     let quit = crate::commands::settings::window_close_behavior_is_quit(&db);
     let behavior = if quit { "quit_app" } else { "close_window" };
     tracing::info!(source = "command", behavior, "MAIN_CLOSE_REQUESTED");

@@ -163,7 +163,11 @@ fn enumerate_roots(db: &Db, request: &SkillScanRequest) -> AppResult<EnumeratedR
         }
         let project_path = PathBuf::from(project_root);
         for spec in &specs {
-            roots.extend(adapters::resolve_project_roots(spec, project_id, &project_path));
+            roots.extend(adapters::resolve_project_roots(
+                spec,
+                project_id,
+                &project_path,
+            ));
         }
     }
 
@@ -173,7 +177,11 @@ fn enumerate_roots(db: &Db, request: &SkillScanRequest) -> AppResult<EnumeratedR
             "SELECT id, path, enabled FROM capability_skill_custom_roots ORDER BY created_at",
         )?;
         let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
     })?;
@@ -229,7 +237,15 @@ fn upsert_candidate(
         Ok(bytes) => bytes,
         Err(e) => {
             stats.parse_failed += 1;
-            record_parse_failed(conn, root, &dir_name, &source_path, &format!("读取 SKILL.md 失败: {e}"), scan_id, &now);
+            record_parse_failed(
+                conn,
+                root,
+                &dir_name,
+                &source_path,
+                &format!("读取 SKILL.md 失败: {e}"),
+                scan_id,
+                &now,
+            );
             return CandidateState::ParseFailed;
         }
     };
@@ -341,9 +357,23 @@ fn upsert_candidate(
          parse_error=?11, manifest_hash=?12, package_hash=?13, file_count=?14, package_id=?15, \
          missing=0, last_seen_at=?16, updated_at=?16, last_scan_id=?17 WHERE id=?1",
         params![
-            installation_id, name, description, version, risk_level, risk_json, format_ok,
-            parsed.body, manifest_hash, frontmatter_json, parsed.parse_error, manifest_hash,
-            outcome.package_hash, outcome.file_count, outcome.package_hash, now, scan_id
+            installation_id,
+            name,
+            description,
+            version,
+            risk_level,
+            risk_json,
+            format_ok,
+            parsed.body,
+            manifest_hash,
+            frontmatter_json,
+            parsed.parse_error,
+            manifest_hash,
+            outcome.package_hash,
+            outcome.file_count,
+            outcome.package_hash,
+            now,
+            scan_id
         ],
     )
     .ok();
@@ -547,7 +577,13 @@ pub fn run_scan(
             }
         }
         let outcome = db.with_conn(|conn| {
-            Ok(process_root(conn, root, &scan_id, &managed_root, &mut stats))
+            Ok(process_root(
+                conn,
+                root,
+                &scan_id,
+                &managed_root,
+                &mut stats,
+            ))
         })?;
         if outcome.complete {
             complete_roots.push((root.clone(), outcome.seen_paths));
@@ -568,7 +604,9 @@ pub fn run_scan(
                 .query_map([root.agent_id.clone()], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<Result<Vec<_>, _>>()?;
             for (id, path) in existing {
-                let in_scope = path == prefix || path.starts_with(&format!("{prefix}\\")) || path.starts_with(&format!("{prefix}/"));
+                let in_scope = path == prefix
+                    || path.starts_with(&format!("{prefix}\\"))
+                    || path.starts_with(&format!("{prefix}/"));
                 if in_scope && !seen.contains(&path) {
                     let n = conn.execute(
                         "UPDATE capability_skills SET missing=1, updated_at=?2 WHERE id=?1",
@@ -603,7 +641,14 @@ pub fn run_scan(
         conn.execute(
             "UPDATE capability_skill_scan_runs SET finished_at=?2, status=?3, roots_json=?4, \
              stats_json=?5, diagnostics_json=?6 WHERE id=?1",
-            params![scan_id, finished_at, status, roots_json, stats_json, diagnostics_json],
+            params![
+                scan_id,
+                finished_at,
+                status,
+                roots_json,
+                stats_json,
+                diagnostics_json
+            ],
         )?;
         Ok::<_, AppError>(())
     })?;
@@ -699,7 +744,11 @@ mod tests {
         .unwrap();
     }
 
-    fn request(scan_all: bool, include_user: bool, projects: Option<Vec<String>>) -> SkillScanRequest {
+    fn request(
+        scan_all: bool,
+        include_user: bool,
+        projects: Option<Vec<String>>,
+    ) -> SkillScanRequest {
         SkillScanRequest {
             agent_ids: None,
             project_ids: projects,
@@ -727,7 +776,12 @@ mod tests {
         seed_project(&db, "p1", &p1);
         seed_project(&db, "p2", &p2);
 
-        write_skill(&p1, ".claude/skills/alpha", &md("Alpha", "项目 A 技能"), &[]);
+        write_skill(
+            &p1,
+            ".claude/skills/alpha",
+            &md("Alpha", "项目 A 技能"),
+            &[],
+        );
         write_skill(&p2, ".codex/skills/beta", &md("Beta", "项目 B 技能"), &[]);
 
         let report = run_scan(&db, &data, &request(true, false, None), None).unwrap();
@@ -745,8 +799,14 @@ mod tests {
             })
             .unwrap();
         // 项目来源：source_scope=project、scope=project、project_id 落库，不默认全局。
-        assert!(rows.iter().any(|(a, s, p, sc)| a == "claude-code" && s == "project" && p == &Some("p1".into()) && sc == "project"));
-        assert!(rows.iter().any(|(a, s, p, sc)| a == "codex" && s == "project" && p == &Some("p2".into()) && sc == "project"));
+        assert!(rows.iter().any(|(a, s, p, sc)| a == "claude-code"
+            && s == "project"
+            && p == &Some("p1".into())
+            && sc == "project"));
+        assert!(rows.iter().any(|(a, s, p, sc)| a == "codex"
+            && s == "project"
+            && p == &Some("p2".into())
+            && sc == "project"));
         assert!(rows.iter().all(|(_, _, _, sc)| *sc != "global"));
 
         std::fs::remove_dir_all(data).ok();
@@ -803,7 +863,12 @@ mod tests {
         for i in 0..6 {
             let root = temp_dir(&format!("proj{i}"));
             seed_project(&db, &format!("p{i}"), &root);
-            write_skill(&root, &format!(".codex/skills/p{i}"), &md(&format!("P{i}"), &format!("body {i}")), &[]);
+            write_skill(
+                &root,
+                &format!(".codex/skills/p{i}"),
+                &md(&format!("P{i}"), &format!("body {i}")),
+                &[],
+            );
             roots.push(root);
         }
         let report = run_scan(&db, &data, &request(true, false, None), None).unwrap();
@@ -829,7 +894,11 @@ mod tests {
         skill_files::add_custom_root(&db, &root.to_string_lossy()).unwrap();
         // Frontmatter 缺少闭合 ---：解析失败，但目录索引保留、不生成伪有效 Skill。
         std::fs::create_dir_all(root.join("broken")).unwrap();
-        std::fs::write(root.join("broken/SKILL.md"), "---\nname: broken\n没有闭合围栏").unwrap();
+        std::fs::write(
+            root.join("broken/SKILL.md"),
+            "---\nname: broken\n没有闭合围栏",
+        )
+        .unwrap();
 
         let report = run_scan(&db, &data, &request(false, false, None), None).unwrap();
         assert_eq!(report.stats.parse_failed, 1);
@@ -866,7 +935,11 @@ mod tests {
         assert_eq!(report.status, "cancelled");
         assert_eq!(report.stats.cancelled, 1);
 
-        let missing = count_rows(&db, "SELECT COUNT(*) FROM capability_skills WHERE missing=1", &[]);
+        let missing = count_rows(
+            &db,
+            "SELECT COUNT(*) FROM capability_skills WHERE missing=1",
+            &[],
+        );
         assert_eq!(missing, 0, "取消的扫描不得把既有安装标丢失");
 
         std::fs::remove_dir_all(data).ok();
@@ -885,7 +958,11 @@ mod tests {
         std::fs::remove_dir_all(root.join("gone")).unwrap();
         let report = run_scan(&db, &data, &request(false, false, None), None).unwrap();
         assert_eq!(report.stats.marked_missing, 1);
-        let missing = count_rows(&db, "SELECT COUNT(*) FROM capability_skills WHERE missing=1", &[]);
+        let missing = count_rows(
+            &db,
+            "SELECT COUNT(*) FROM capability_skills WHERE missing=1",
+            &[],
+        );
         assert_eq!(missing, 1);
 
         std::fs::remove_dir_all(data).ok();

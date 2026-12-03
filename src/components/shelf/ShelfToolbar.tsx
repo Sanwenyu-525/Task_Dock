@@ -6,7 +6,7 @@
 
 import { useRef, useState, type RefObject } from "react";
 import {
-  ClipboardPaste, CopyCheck, FolderInput, HardDrive, HelpCircle, LayoutGrid, List,
+  ClipboardPaste, CopyCheck, FolderCog, FolderInput, HardDrive, HelpCircle, LayoutGrid, List,
   Loader2, MoreHorizontal, Plus, Send, SlidersHorizontal, Trash2,
 } from "lucide-react";
 import { DropdownMenu, SearchField, SplitButton } from "../ui";
@@ -43,11 +43,17 @@ export interface ShelfToolbarProps {
   onAddText: () => void;
   onAddFromClipboard: () => void;
   onOpenTargets: () => void;
+  /** 分区管理：新建 / 重命名 / 删除 / 图标颜色 / 排序。 */
+  onOpenGroups: () => void;
+  /** 预览环境没有生产目标管理：菜单项禁用并说明原因。 */
+  targetsEditable?: boolean;
   onOpenCleanup: () => void;
   /** 全库重复内容检测（只提示，不合并/删除）。 */
   onOpenDedup: () => void;
   /** 可选收集规则（加标签/归组，默认关闭）。 */
   onOpenRules: () => void;
+  /** 预览环境不读写生产收集规则。 */
+  rulesEditable?: boolean;
   onClearShelf: () => void;
   /** 资源管理器右键「发送到 Task Dock」开关（HKCU 动词）。 */
   sendToEnabled: boolean;
@@ -89,9 +95,12 @@ export default function ShelfToolbar({
   onAddText,
   onAddFromClipboard,
   onOpenTargets,
+  onOpenGroups,
+  targetsEditable = true,
   onOpenCleanup,
   onOpenDedup,
   onOpenRules,
+  rulesEditable = true,
   onClearShelf,
   sendToEnabled,
   onToggleSendTo,
@@ -151,9 +160,17 @@ export default function ShelfToolbar({
 
   const overflowItems: DropdownMenuItem[] = [
     {
+      key: "groups",
+      label: "分区管理…",
+      icon: <FolderCog size={13} aria-hidden="true" />,
+      onSelect: onOpenGroups,
+    },
+    {
       key: "targets",
       label: "投递目标管理",
       icon: <FolderInput size={13} aria-hidden="true" />,
+      disabled: !targetsEditable,
+      description: targetsEditable ? undefined : "预览不读取真实目标目录",
       onSelect: onOpenTargets,
     },
     {
@@ -166,6 +183,8 @@ export default function ShelfToolbar({
       key: "rules",
       label: "收集规则…",
       icon: <SlidersHorizontal size={13} aria-hidden="true" />,
+      disabled: !rulesEditable,
+      description: rulesEditable ? undefined : "预览不读写真实设置",
       onSelect: onOpenRules,
     },
     {
@@ -317,9 +336,10 @@ export default function ShelfToolbar({
         </div>
 
         <DropdownMenu
-          trigger={(props) => (
+          trigger={({ expanded, ...props }) => (
             <button
               {...props}
+              aria-expanded={expanded}
               type="button"
               className="icon-btn sm shelf-overflow"
               aria-label="更多暂存架操作"

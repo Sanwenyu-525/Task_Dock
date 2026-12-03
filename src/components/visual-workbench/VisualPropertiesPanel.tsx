@@ -1,5 +1,6 @@
 import { ChevronRight, Trash2 } from "lucide-react";
-import { Select } from "../ui";
+import { Select, StatusBadge } from "../ui";
+import VisualTemplateOriginDetails from "./VisualTemplateOriginDetails";
 import type { VisualDocument, VisualLink } from "../../lib/collab";
 import {
   KIND_LABEL,
@@ -7,6 +8,14 @@ import {
   RELATION_LABEL,
   formatTime,
 } from "./visual-workbench-model";
+
+const statusLabels: Record<string, string> = {
+  draft: "草稿", published: "已发布", archived: "已归档",
+};
+const authorLabels: Record<string, string> = {
+  manual: "人工创作", ai_generated: "AI 生成", ai_assisted: "AI 辅助",
+  agent_authored: "Agent 创作", imported: "导入",
+};
 
 export interface VisualPropertiesPanelProps {
   selected: VisualDocument | null;
@@ -53,20 +62,33 @@ export default function VisualPropertiesPanel({
       </div>
       {selected ? (
         <>
+          <div className="vwb-inspector-heading">
+            <span className="vwb-muted">当前画布</span>
+            <strong>{selected.title}</strong>
+          </div>
           <dl className="vwb-props">
             <dt>类型</dt>
             <dd>{KIND_LABEL[selected.kind] ?? selected.kind}</dd>
             <dt>状态</dt>
-            <dd>{selected.status}</dd>
+            <dd><StatusBadge tone={selected.status === "published" ? "success" : "neutral"} size="sm">
+              {statusLabels[selected.status] ?? selected.status}
+            </StatusBadge></dd>
             <dt>版本</dt>
             <dd>
-              v{selected.version} · revision {selected.revision}
+              v{selected.version} · 修订 {selected.revision}
             </dd>
             <dt>来源</dt>
-            <dd>{selected.authoringMode}</dd>
+            <dd>{authorLabels[selected.authoringMode] ?? selected.authoringMode}</dd>
+
             <dt>更新</dt>
             <dd>{formatTime(selected.updatedAt)}</dd>
           </dl>
+          {selected.templateOrigin && (
+            <div className="vwb-origin-card">
+              <strong>创建模板</strong>
+              <VisualTemplateOriginDetails key={selected.id} origin={selected.templateOrigin} />
+            </div>
+          )}
           <div className="vwb-links-head">
             <strong>业务关联</strong>
             <span className="vwb-muted">{links.length}</span>

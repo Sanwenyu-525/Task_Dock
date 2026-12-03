@@ -24,7 +24,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
-  AlertTriangle, AppWindow, FolderOpen, Info, LayoutGrid, Link2, Loader2, MoreHorizontal, OctagonX, Pencil, Plus,
+  AlertTriangle, FolderOpen, Globe2, Info, LayoutGrid, Link2, Loader2, MoreHorizontal, OctagonX, Pencil, Plus,
   Power, RefreshCw, SquareX, Star, Trash2, EyeOff, Eye, X,
 } from "lucide-react";
 import { useUiStore } from "../../store/useUiStore";
@@ -49,9 +49,10 @@ import { onAppGridOrderApplied, schedulePreferencesMirror } from "../../lib/user
 import { useFullViewVisible } from "../../hooks/useMainUiVisible";
 import { clearTip, syncTruncatedTip } from "../../lib/nameTip";
 import AppIcon from "../ui/AppIcon";
-import { ConfirmDialog, DropdownMenu, EmptyState, SearchField } from "../ui";
+import { AppsBoxIcon, ConfirmDialog, DropdownMenu, EmptyState, SearchField } from "../ui";
 import AppPicker from "../navigation/AppPicker";
 import TargetEditForm from "./TargetEditForm";
+import BrowserWorkspace from "./browser/BrowserWorkspace";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
 import "./apps-ui.css";
@@ -113,6 +114,8 @@ export default function AppsPanel() {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<AppFilter>("all");
+  /** 同一 apps 路由内的视图切换：应用库 / 浏览器（不新增顶层 Tab）。 */
+  const [mode, setMode] = useState<"apps" | "browser">("apps");
   /** 组合场景：按真实 `category` 过滤；null = 不启用场景。 */
   const [sceneCategory, setSceneCategory] = useState<string | null>(null);
   /** 右栏详情只由显式「查看详情」触发，不让 hover/启动抢用户当前上下文。 */
@@ -1018,6 +1021,10 @@ export default function AppsPanel() {
 
   // 添加应用改为内容区子页面：不覆盖主内容、不弹大 Modal；本组件保持挂载，
   // 返回时筛选/搜索状态不丢失。
+  if (mode === "browser") {
+    return <BrowserWorkspace onBack={() => setMode("apps")} />;
+  }
+
   if (addOpen) {
     return <AppPicker standalone variant="page" onClose={() => setAddOpen(false)} />;
   }
@@ -1026,11 +1033,19 @@ export default function AppsPanel() {
     <div className="apps-panel page-fill">
       {/* 页面级页头（2026-11-15 统一）：主要操作进入页头右侧动作区。 */}
       <WorkbenchPageHeader
-        icon={AppWindow}
+        icon={AppsBoxIcon}
         title={tr("apps.title")}
         subtitle={tr("apps.subtitle")}
         actions={
           <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setMode("browser")}
+              data-tip={tr("browser.subtitle")}
+            >
+              <Globe2 size={13} aria-hidden="true" /> {tr("browser.title")}
+            </button>
             <button
               type="button"
               className="btn"

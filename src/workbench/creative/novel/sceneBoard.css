@@ -29,9 +29,9 @@
   display: grid;
   /* 主区（场景详情）吃满剩余宽度；左右只保留有上限的辅助轨道。 */
   grid-template-columns:
-    minmax(220px, 252px)
+    minmax(240px, 284px)
     minmax(0, 1fr)
-    minmax(240px, 292px);
+    minmax(250px, 300px);
   gap: var(--space-3, var(--space-3));
   align-items: start;
   min-width: 0;
@@ -67,18 +67,6 @@
 
 .novel-scb-rail-title svg {
   color: var(--accent);
-}
-
-.novel-scb-search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2, var(--space-2));
-  min-width: 0;
-}
-
-.novel-scb-search .novel-input {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 .novel-scb-count {
@@ -273,28 +261,6 @@
   min-width: 0;
 }
 
-/* 封面占位 2.25:1（原型 331×147）：align-self: center 防止被行高拉伸成竖块，
-   高度由 aspect-ratio 推导；右侧标题 / 状态 / 摘要与封面同排。 */
-.novel-scb-cover {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  width: 320px;
-  max-width: 42%;
-  aspect-ratio: 2.25 / 1;
-  flex: 0 0 auto;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-lg, 12px);
-  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
-  color: var(--accent);
-}
-
-.novel-scb-cover svg {
-  width: 28px;
-  height: 28px;
-}
-
 .novel-scb-hero-main {
   display: flex;
   flex-direction: column;
@@ -344,40 +310,11 @@
 
 /* ── 中栏：页签 ──────────────────────────────────────────────────── */
 
-.novel-scb-tabs {
+.novel-scb-tabpanel {
   display: flex;
-  align-items: center;
-  gap: var(--space-5, var(--space-5));
+  flex-direction: column;
+  gap: var(--space-3, var(--space-3));
   min-width: 0;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.novel-scb-tab {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: var(--space-2) 2px var(--space-2-5);
-  font-family: inherit;
-  font-size: var(--font-size-secondary, 13px);
-  color: var(--text-secondary);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.novel-scb-tab:hover:not(:disabled) {
-  color: var(--text-primary);
-}
-
-.novel-scb-tab.is-active {
-  color: var(--accent);
-  font-weight: var(--font-weight-medium, 500);
-  border-bottom-color: var(--accent);
-}
-
-.novel-scb-tab:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
 }
 
 /* ── 中栏：卡片与双列网格 ──────────────────────────────────────────── */
@@ -484,27 +421,24 @@
   color: var(--text-tertiary);
 }
 
-/* 关联内容行：标签列 + chips */
+/* 右栏关联分组：组标题 + 计数徽标，下方 chips 或空态提示。 */
 
-.novel-scb-link-rows {
+.novel-scb-aside-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.novel-scb-link-row {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
-  gap: var(--space-3);
+.novel-scb-aside-group-head {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.novel-scb-link-row-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
+.novel-scb-aside-group-label {
   font-size: var(--font-size-caption, 12px);
   color: var(--text-tertiary);
   min-width: 0;
@@ -550,16 +484,6 @@
 
 .novel-scb-aside .novel-scb-card {
   gap: var(--space-3, var(--space-3));
-}
-
-/* 目标 / 摘要类长文本：允许换行，不像统计值那样单行省略。 */
-.novel-scb-aside-text {
-  margin: 0;
-  font-size: var(--font-size-secondary);
-  line-height: 1.65;
-  color: var(--text-secondary);
-  overflow-wrap: break-word;
-  min-width: 0;
 }
 
 .novel-scb-aside-empty {
@@ -611,45 +535,12 @@
   min-width: 0;
 }
 
-.novel-scb-status {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: var(--space-1-5);
-  min-height: 28px;
-  padding: 0 var(--space-2-5);
-  border-radius: var(--radius-control, 8px);
-  font-size: var(--font-size-caption, 12px);
-  font-weight: var(--font-weight-medium, 500);
-}
-
-.novel-scb-status[data-tone="success"] {
-  background: var(--status-success-soft);
-  color: var(--color-success);
-}
-
-.novel-scb-status[data-tone="error"] {
-  background: var(--status-error-soft);
-  color: var(--color-error);
-}
-
-.novel-scb-status[data-tone="neutral"] {
-  background: var(--color-neutral-bg);
-  color: var(--text-secondary);
-}
-
-.novel-scb-cta {
-  width: 100%;
-  justify-content: center;
-  min-height: 40px;
-}
-
 /* ── 窄容器降级 ───────────────────────────────────────────────────── */
 
 @container ui-page (max-width: 1180px) {
   /* 两栏：先保住左列表 + 主详情；右栏摘要下沉为整行分组，不再挤压主区。 */
   .novel-scb-layout {
-    grid-template-columns: minmax(220px, 252px) minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 284px) minmax(0, 1fr);
   }
 
   .novel-scb-aside {
@@ -688,13 +579,7 @@
     flex-direction: column;
   }
 
-  .novel-scb-cover {
-    width: 100%;
-    max-width: 100%;
-  }
-
-  .novel-scb-fields,
-  .novel-scb-link-row {
+  .novel-scb-fields {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
   }

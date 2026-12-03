@@ -131,7 +131,8 @@ fn icon_cache() -> &'static Mutex<HashMap<String, CacheEntry>> {
 
 /// 容量到顶时淘汰最旧的一批（不是整体清空）。抽成独立函数便于单测：
 /// 清空策略会让界面上已显示的图标全部重新提取，滚动列表时形成 IPC 尖峰。
-fn evict_oldest_if_full(cache: &mut HashMap<String, CacheEntry>) {    if cache.len() < ICON_CACHE_LIMIT {
+fn evict_oldest_if_full(cache: &mut HashMap<String, CacheEntry>) {
+    if cache.len() < ICON_CACHE_LIMIT {
         return;
     }
     let mut by_age: Vec<(u64, String)> =
@@ -270,7 +271,8 @@ pub fn extract_icon_data_for_exe(exe_path: &str) -> Option<AppIconData> {
 }
 
 /// 带缓存的提取：缓存键 = 稳定身份；exe 额外按文件修改时间失效。
-fn extract_with_cache(source: &IconSource) -> Option<AppIconData> {    let cache_key = if !source.aumid.is_empty() {
+fn extract_with_cache(source: &IconSource) -> Option<AppIconData> {
+    let cache_key = if !source.aumid.is_empty() {
         format!("aumid:{}", source.aumid)
     } else {
         format!("exe:{}", source.exe_path.to_lowercase())
@@ -810,10 +812,7 @@ mod tests {
             ICON_CACHE_LIMIT - ICON_CACHE_EVICT,
             "只淘汰固定数量，不清空整体"
         );
-        assert!(
-            !cache.contains_key("exe:c:\\app\\0"),
-            "最旧条目必须被淘汰"
-        );
+        assert!(!cache.contains_key("exe:c:\\app\\0"), "最旧条目必须被淘汰");
         assert!(
             cache.contains_key(&format!("exe:c:\\app\\{}", ICON_CACHE_LIMIT - 1)),
             "最新条目必须保留"

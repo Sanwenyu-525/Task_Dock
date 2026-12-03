@@ -157,8 +157,8 @@ fn ensure_note_write(ctx: &ToolCtx, conn: &Connection, note_id: &str) -> Result<
             ctx.agent.scope.as_str()
         )));
     }
-    let ok = permissions::can_write_note(conn, &ctx.agent.row_id, note_id)
-        .map_err(ToolError::Failed)?;
+    let ok =
+        permissions::can_write_note(conn, &ctx.agent.row_id, note_id).map_err(ToolError::Failed)?;
     if ok {
         Ok(())
     } else {
@@ -255,8 +255,13 @@ pub(crate) fn call(
                     .unwrap_or(false),
                 task_id: string_arg(args, "task_id"),
                 workspace_id: None,
+                category_id: None,
+                tag: None,
                 limit: args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32),
-                offset: args.get("offset").and_then(|v| v.as_u64()).map(|v| v as u32),
+                offset: args
+                    .get("offset")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32),
             };
             let notes = list(db, &filter).map_err(ToolError::Failed)?;
             let value = serde_json::to_value(notes).map_err(AppError::from)?;
@@ -265,7 +270,9 @@ pub(crate) fn call(
         "taskdock_get_note" => {
             let id = require_str(args, "note_id")?;
             ensure_note_read(ctx, &id)?;
-            let note = db.with_read(|conn| get_in_conn(conn, &id)).map_err(ToolError::Failed)?;
+            let note = db
+                .with_read(|conn| get_in_conn(conn, &id))
+                .map_err(ToolError::Failed)?;
             let value = serde_json::to_value(note).map_err(AppError::from)?;
             Ok(Some(outcome(value, "note", id, None)))
         }
@@ -277,7 +284,8 @@ pub(crate) fn call(
                 .and_then(|v| v.as_u64())
                 .map(|v| v.clamp(1, 100) as u32)
                 .or(Some(50));
-            let notes = crate::notes::store::search(db, &query, limit).map_err(ToolError::Failed)?;
+            let notes =
+                crate::notes::store::search(db, &query, limit).map_err(ToolError::Failed)?;
             let value = serde_json::to_value(notes).map_err(AppError::from)?;
             Ok(Some(outcome(value, "note", String::new(), None)))
         }
@@ -288,6 +296,7 @@ pub(crate) fn call(
             let input = CreateNoteInput {
                 title: string_arg(args, "title"),
                 content: string_arg(args, "content"),
+                category_id: None,
             };
             let note = create_in_conn(conn, input).map_err(ToolError::Failed)?;
             permissions::record_note_owner(conn, &note.id, &ctx.agent.row_id)
@@ -386,6 +395,7 @@ pub(crate) fn call(
                 CreateNoteInput {
                     title: Some(title),
                     content: Some(message),
+                    category_id: None,
                 },
             )
             .map_err(ToolError::Failed)?;

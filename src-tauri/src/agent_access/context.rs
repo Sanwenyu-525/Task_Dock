@@ -363,7 +363,12 @@ fn resolve_context_scope(
         ),
         None => None,
     };
-    scope.task_id = req.task_id.as_deref().unwrap_or_default().trim().to_string();
+    scope.task_id = req
+        .task_id
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
     let task_projects: Vec<String> = if scope.task_id.is_empty() {
         Vec::new()
     } else {
@@ -389,13 +394,13 @@ fn resolve_context_scope(
                     return Err(AppError::Validation("任务未关联到指定项目".into()));
                 }
             }
-            let known = db.with_read(|conn| {
-                Ok(perms::resolve_project_root(conn, &project_id)?.is_some())
-            })?;
+            let known =
+                db.with_read(|conn| Ok(perms::resolve_project_root(conn, &project_id)?.is_some()))?;
             if !known {
                 return Err(AppError::NotFound(format!("项目不存在: {project_id}")));
             }
-            if !(task_linked && exact_task_read) && !project_read_scope_covers(&reads, &project_id) {
+            if !(task_linked && exact_task_read) && !project_read_scope_covers(&reads, &project_id)
+            {
                 return Err(AppError::Forbidden(format!(
                     "Agent 无权访问项目 {project_id}"
                 )));
@@ -410,7 +415,7 @@ fn resolve_context_scope(
             Some(project) => project,
             None if exact_task_read => String::new(),
             None => return Err(perms::denial(Capability::TasksRead)),
-        }
+        },
     };
     // 项目元数据（名称）**只认 `projects.read`**：其它资源读能力可以进入项目上下文，
     // 但拿不到项目名称/目标；没有元数据授权时保持空串，绝不回退到全局信息。
@@ -559,7 +564,11 @@ fn authorized_task_ids(
     let project_id = scope.project_id.trim();
     if project_id.is_empty() {
         return Ok(Some(
-            scope.objective_task.iter().map(|task| task.id.clone()).collect(),
+            scope
+                .objective_task
+                .iter()
+                .map(|task| task.id.clone())
+                .collect(),
         ));
     }
     let project_tasks = task_ids_for_project(db, project_id);
@@ -607,9 +616,7 @@ fn resolve_authorized_kinds(
     req: &ContextRequest,
     scope: &ContextScope,
 ) -> AppResult<AuthorizedContextKinds> {
-    let all = [
-        "plan", "task", "knowledge", "decision", "skill", "handoff",
-    ];
+    let all = ["plan", "task", "knowledge", "decision", "skill", "handoff"];
     let requested: Vec<&str> = if req.kinds.is_empty() {
         all.to_vec()
     } else {
@@ -657,11 +664,7 @@ fn task_ids_for_project(db: &Db, project_id: &str) -> HashSet<String> {
         .collect()
 }
 
-fn collect_plan(
-    db: &Db,
-    scope: &ContextScope,
-    items: &mut Vec<ContextItem>,
-) -> AppResult<()> {
+fn collect_plan(db: &Db, scope: &ContextScope, items: &mut Vec<ContextItem>) -> AppResult<()> {
     if scope.project_id.is_empty() {
         return Ok(());
     }
@@ -673,7 +676,10 @@ fn collect_plan(
         "{}：{} 个功能，{} 个进行中",
         project.name,
         features.len(),
-        features.iter().filter(|f| f.status == "in_progress").count()
+        features
+            .iter()
+            .filter(|f| f.status == "in_progress")
+            .count()
     );
     if let Some(target) = &project.target_date {
         summary.push_str(&format!("，目标日期 {target}"));
@@ -866,9 +872,7 @@ fn collect_knowledge(
 fn knowledge_base_projects(db: &Db) -> AppResult<HashMap<String, String>> {
     db.with_read(|conn| {
         let mut stmt = conn.prepare("SELECT id, COALESCE(project_id, '') FROM knowledge_bases")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         let mut out = HashMap::new();
         for row in rows {
             let (id, project_id) = row?;
@@ -924,11 +928,7 @@ fn knowledge_docs_for_project(
     })
 }
 
-fn collect_decisions(
-    db: &Db,
-    scope: &ContextScope,
-    items: &mut Vec<ContextItem>,
-) -> AppResult<()> {
+fn collect_decisions(db: &Db, scope: &ContextScope, items: &mut Vec<ContextItem>) -> AppResult<()> {
     // 项目隔离：只取本项目的决策；无项目时只取「无项目归属」的全局决策，
     // 绝不从其它项目回退到全局数据。
     let (decisions, _) = store::list_decisions(db, Some(scope.project_id.as_str()), None, 20, 0)?;
@@ -955,14 +955,14 @@ fn collect_decisions(
     Ok(())
 }
 
-fn collect_skills(
-    db: &Db,
-    scope: &ContextScope,
-    items: &mut Vec<ContextItem>,
-) -> AppResult<()> {
+fn collect_skills(db: &Db, scope: &ContextScope, items: &mut Vec<ContextItem>) -> AppResult<()> {
     let query = scope.keywords.first().map(String::as_str);
     let found = skills::list_impl(db, query, None, None, None)?;
-    for skill in found.into_iter().filter(|s| s.enabled && !s.missing).take(5) {
+    for skill in found
+        .into_iter()
+        .filter(|s| s.enabled && !s.missing)
+        .take(5)
+    {
         let mut relevance = 6;
         for k in &scope.keywords {
             relevance += score_title(&skill.name, k) + score_text(&skill.description, k);
@@ -982,11 +982,7 @@ fn collect_skills(
     Ok(())
 }
 
-fn collect_handoffs(
-    db: &Db,
-    scope: &ContextScope,
-    items: &mut Vec<ContextItem>,
-) -> AppResult<()> {
+fn collect_handoffs(db: &Db, scope: &ContextScope, items: &mut Vec<ContextItem>) -> AppResult<()> {
     // 项目隔离：只取本项目的交接（无项目时只取无项目归属的交接）。
     let (handoffs, _) = store::list_handoffs(db, None, Some(scope.project_id.as_str()), 20, 0)?;
     for handoff in handoffs {
@@ -1129,12 +1125,20 @@ fn fit_context(
     let mut truncated = false;
     'groups: for (index, group) in groups.into_iter().enumerate() {
         for item in group {
-            let target = if index == 2 { &mut ctx.recent_changes } else { &mut ctx.items };
+            let target = if index == 2 {
+                &mut ctx.recent_changes
+            } else {
+                &mut ctx.items
+            };
             target.push(item);
             ctx.kept_items = ctx.items.len() as u32;
             let next = output_cost(ctx, format)?;
             if next > ctx.budget_tokens {
-                let target = if index == 2 { &mut ctx.recent_changes } else { &mut ctx.items };
+                let target = if index == 2 {
+                    &mut ctx.recent_changes
+                } else {
+                    &mut ctx.items
+                };
                 target.pop();
                 ctx.kept_items = ctx.items.len() as u32;
                 truncated = true;
@@ -1215,9 +1219,7 @@ fn load_resource_owners(db: &Db) -> AppResult<ResourceOwners> {
         let mut owners = ResourceOwners::default();
 
         let mut stmt = conn.prepare("SELECT task_id, project_id FROM workspace_task_links")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             let (task_id, project_id) = row?;
             owners.tasks.entry(task_id).or_default().insert(project_id);
@@ -1227,27 +1229,21 @@ fn load_resource_owners(db: &Db) -> AppResult<ResourceOwners> {
             "SELECT d.id, COALESCE(b.project_id, '') FROM knowledge_documents d
              JOIN knowledge_bases b ON b.id = d.kb_id",
         )?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             let (doc_id, project_id) = row?;
             owners.knowledge.insert(doc_id, project_id);
         }
 
         let mut stmt = conn.prepare("SELECT id, project_id FROM agent_decisions")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             let (id, project_id) = row?;
             owners.decisions.insert(id, project_id);
         }
 
         let mut stmt = conn.prepare("SELECT id, project_id FROM agent_handoffs")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             let (id, project_id) = row?;
             owners.handoffs.insert(id, project_id);
@@ -1259,18 +1255,14 @@ fn load_resource_owners(db: &Db) -> AppResult<ResourceOwners> {
              FROM agent_work_reports r
              LEFT JOIN agent_handoffs h ON h.id = r.handoff_id",
         )?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             let (id, project_id) = row?;
             owners.reports.insert(id, project_id);
         }
 
         let mut stmt = conn.prepare("SELECT id, project_id FROM planning_features")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             let (id, project_id) = row?;
             owners.features.insert(id, project_id);
@@ -1515,7 +1507,12 @@ pub fn render_markdown(ctx: &AgentContext) -> String {
         for item in items {
             out.push_str(&format!(
                 "- **{}** — {} （来源 `{}`，更新 {}，相关性 {}，访问：{}）\n",
-                item.title, item.summary, item.source_id, item.updated_at, item.relevance, item.access
+                item.title,
+                item.summary,
+                item.source_id,
+                item.updated_at,
+                item.relevance,
+                item.access
             ));
         }
         out.push('\n');
@@ -1552,7 +1549,11 @@ pub fn render_markdown(ctx: &AgentContext) -> String {
         ctx.budget_tokens,
         ctx.estimated_tokens,
         ctx.kept_items,
-        if ctx.truncated { "，已按预算截断" } else { "" }
+        if ctx.truncated {
+            "，已按预算截断"
+        } else {
+            ""
+        }
     ));
     out
 }
@@ -1607,13 +1608,21 @@ fn handoff_activity(
                 r.detail,
                 r.agent_id,
                 r.interface,
-                if r.success { "成功" } else { r.error_code.as_str() }
+                if r.success {
+                    "成功"
+                } else {
+                    r.error_code.as_str()
+                }
             ),
             updated_at: r.created_at,
             relevance: 0,
             access: "taskdock status --json".into(),
             project_id: r.project_id,
-            status: if r.success { "ok".into() } else { "failed".into() },
+            status: if r.success {
+                "ok".into()
+            } else {
+                "failed".into()
+            },
         })
         .collect();
     Ok((items, page))
@@ -1673,7 +1682,10 @@ mod tests {
             objective: "修复导入边界".into(),
             scope: json!({"keywords": ["导入"]}),
             items: Vec::new(),
-            constraints: vec!["约束一：不得直接改库。".into(), "约束二：必须带版本。".into()],
+            constraints: vec![
+                "约束一：不得直接改库。".into(),
+                "约束二：必须带版本。".into(),
+            ],
             next_steps: vec!["下一步：补测试。".into()],
             recent_changes: Vec::new(),
             budget_tokens: 6000,

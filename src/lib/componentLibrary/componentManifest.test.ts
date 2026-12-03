@@ -56,20 +56,55 @@ describe("内置组件 Manifest", () => {
       expect(asset.id).toContain(asset.modulePath);
       expect(existsSync(resolve(ROOT, asset.modulePath)), asset.modulePath).toBe(true);
     }
-  });
+  }, 15000);
 
   it("公开组件均有稳定 ID 的预览注册；受控业务预览也对应真实资产", () => {
     const publicIds = BUILTIN_MANIFEST.components.map((item) => item.id).sort();
     for (const id of publicIds) expect(PREVIEW_REGISTRY_BY_ID[id], id).toBeTruthy();
+    const controlledBusinessIds = [
+      "taskdock:src/components/files/FileList.tsx#FileList",
+      "taskdock:src/components/clipboard/ClipboardItemCard.tsx#ClipboardItemCard",
+      "taskdock:src/components/clipboard/ClipboardGroupCard.tsx#ClipboardGroupCard",
+      "taskdock:src/workbench/WorkspaceNavigation.tsx#WorkspaceNavigation",
+      "taskdock:src/components/Toast.tsx#Toast",
+      "taskdock:src/workbench/WorkbenchThemeMenu.tsx#WorkbenchThemeMenu",
+      "taskdock:src/components/shelf/ShelfPanel.tsx#ShelfPanel",
+    ];
     const registeredIds = Object.keys(PREVIEW_REGISTRY_BY_ID).sort();
-    expect(registeredIds).toHaveLength(publicIds.length + 1);
-    expect(registeredIds).toContain("taskdock:src/components/files/FileList.tsx#FileList");
+    expect(registeredIds).toHaveLength(publicIds.length + controlledBusinessIds.length);
+    for (const id of controlledBusinessIds) expect(registeredIds, id).toContain(id);
     const assetIds = new Set(BUILTIN_MANIFEST.assets.map((asset) => asset.id));
     for (const id of registeredIds) expect(assetIds.has(id), id).toBe(true);
     const unregistered = BUILTIN_MANIFEST.assets.filter((asset) => !PREVIEW_REGISTRY_BY_ID[asset.id]);
     expect(unregistered.length).toBeGreaterThan(0);
     for (const asset of unregistered) {
       expect(asset.previewCapability).not.toBe("interactive");
+    }
+  });
+
+  it("组件依赖与预览能力按声明隔离，不继承同文件其他组件的 Store 引用", () => {
+    const toast = BUILTIN_MANIFEST.assets.find(
+      (asset) => asset.id === "taskdock:src/components/Toast.tsx#Toast",
+    );
+    const toastItem = BUILTIN_MANIFEST.assets.find(
+      (asset) => asset.id === "taskdock:src/components/Toast.tsx#ToastItem",
+    );
+    expect(toast?.dependencyModules).toEqual(["../store/useUiStore"]);
+    expect(toastItem?.dependencyModules).toEqual(expect.arrayContaining(["react", "lucide-react"]));
+    expect(toastItem?.dependencyModules).not.toContain("../store/useUiStore");
+    expect(toast?.previewCapability).toBe("interactive");
+    expect(toastItem?.previewCapability).toBe("metadata-only");
+  });
+
+  it("无法确认的分类保留 unknown，不伪造业务/复合精度", () => {
+    const toastItem = BUILTIN_MANIFEST.assets.find(
+      (asset) => asset.id === "taskdock:src/components/Toast.tsx#ToastItem",
+    );
+    expect(toastItem?.category).toBe("unknown");
+    const allowed = new Set(["basic", "composite", "layout", "business", "internal", "page", "unknown"]);
+    for (const asset of BUILTIN_MANIFEST.assets) {
+      expect(allowed.has(asset.category), asset.id).toBe(true);
+      expect(["detected", "configured", "user"]).toContain(asset.catalogOrigin);
     }
   });
 

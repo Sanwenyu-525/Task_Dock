@@ -31,6 +31,15 @@ export type ComponentModuleGroup =
   | "other";
 export type ComponentLayer = "primitive" | "composite" | "business" | "internal" | "page";
 export type ComponentVisibility = "public" | "module" | "private";
+/** 产品边界：默认浏览入口只消费 reusable；engineering 是高级工程索引。 */
+export type ComponentCatalogScope = "reusable" | "engineering" | "design-system";
+export type ComponentReuseGroup =
+  | "public-ui"
+  | "composite"
+  | "business"
+  | "workspace-shared"
+  | "style"
+  | "none";
 export type ComponentPreviewCapability =
   | "interactive"
   | "display"
@@ -47,6 +56,9 @@ export interface ComponentAssetMeta extends BuiltinComponentMeta {
   isReactComponent: boolean;
   layer: ComponentLayer;
   visibility: ComponentVisibility;
+  catalogScope: ComponentCatalogScope;
+  reuseGroup: ComponentReuseGroup;
+  catalogOrigin: CategoryOrigin;
   previewCapability: ComponentPreviewCapability;
   previewReason: string | null;
   unresolvedReason?: string | null;
@@ -103,6 +115,9 @@ export interface BuiltinComponentMeta {
   isReactComponent?: boolean;
   layer?: ComponentLayer;
   visibility?: ComponentVisibility;
+  catalogScope?: ComponentCatalogScope;
+  reuseGroup?: ComponentReuseGroup;
+  catalogOrigin?: CategoryOrigin;
   previewCapability?: ComponentPreviewCapability;
   previewReason?: string | null;
   categoryOrigin?: CategoryOrigin;
@@ -167,6 +182,8 @@ export interface BuiltinManifest {
       styleAssets: number;
       byModule: Record<string, number>;
       byLayer: Record<string, number>;
+      byCatalogScope?: Record<string, number>;
+      byReuseGroup?: Record<string, number>;
       byPreview: Record<string, number>;
       byParseStatus: Record<string, number>;
     };

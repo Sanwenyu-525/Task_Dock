@@ -711,11 +711,7 @@ fn shelf_drop_business_failure_reaches_anomaly_list_and_operation_chain() {
         skipped: 0,
         failed: 1,
         partial: 0,
-        entries: vec![entry(
-            "failed",
-            fsops::DROP_CODE_DB_SCHEMA,
-            "journal",
-        )],
+        entries: vec![entry("failed", fsops::DROP_CODE_DB_SCHEMA, "journal")],
     };
     for event in fsops::drop_diagnostic_events(&report, 12) {
         assert!(diag.record(event), "业务诊断事件必须被接收");
@@ -733,7 +729,11 @@ fn shelf_drop_business_failure_reaches_anomaly_list_and_operation_chain() {
         },
         &Counters::default(),
     );
-    assert_eq!(anomalies.matched, 2, "汇总 + 明细两条都要可见: {:?}", anomalies.items);
+    assert_eq!(
+        anomalies.matched, 2,
+        "汇总 + 明细两条都要可见: {:?}",
+        anomalies.items
+    );
     assert!(anomalies.items.iter().all(|e| e.module == "file"));
     assert!(anomalies.items.iter().all(|e| {
         e.operation_id.as_deref() == Some("batch-visible-1")
@@ -874,7 +874,14 @@ fn level_from_category_separates_real_failures_from_expected_rejections() {
     assert_eq!(DiagLevel::from_category("io").as_str(), "ERROR");
     assert_eq!(DiagLevel::from_category("integrity").as_str(), "ERROR");
     assert_eq!(DiagLevel::from_category("unknown").as_str(), "ERROR");
-    for category in ["permission", "validation", "conflict", "not_found", "unsupported", "expired"] {
+    for category in [
+        "permission",
+        "validation",
+        "conflict",
+        "not_found",
+        "unsupported",
+        "expired",
+    ] {
         assert_eq!(
             DiagLevel::from_category(category).as_str(),
             "WARN",
@@ -1030,7 +1037,10 @@ fn degraded_should_drop_enforces_hard_cap_and_level_policy() {
     use super::writer::{degraded_should_drop, ACTIVE_HARD_CAP_BYTES};
     // 低等级在降级期一律计数丢弃。
     for level in [DiagLevel::Trace, DiagLevel::Debug, DiagLevel::Info] {
-        assert!(degraded_should_drop(level, 0, 10), "{level:?} 在降级期必须丢弃");
+        assert!(
+            degraded_should_drop(level, 0, 10),
+            "{level:?} 在降级期必须丢弃"
+        );
     }
     // 高等级在硬上限之内保留（故障现场不能丢）。
     for level in [DiagLevel::Warn, DiagLevel::Error, DiagLevel::Critical] {
@@ -1064,22 +1074,12 @@ fn rotation_lock_enters_degradation_without_rename_storm() {
     let diag = Diagnostics::init_at(dir.clone(), rotation_trigger_config());
 
     // 1) 先把活动文件推过 1024 字节阈值（首条写入时 bytes=0，不触发轮转判断）。
-    diag.record(event(
-        DiagLevel::Info,
-        "probe",
-        "fill",
-        &"x".repeat(1100),
-    ));
+    diag.record(event(DiagLevel::Info, "probe", "fill", &"x".repeat(1100)));
     diag.flush_blocking();
 
     // 2) 真实占用活动日志（写共享放行、删除共享不放行）。
     let holder = hold_active_file_no_delete_share(&dir).expect("必须能以读共享方式占用活动日志");
-    diag.record(event(
-        DiagLevel::Warn,
-        "probe",
-        "trigger",
-        "占用下触发轮转",
-    ));
+    diag.record(event(DiagLevel::Warn, "probe", "trigger", "占用下触发轮转"));
     diag.flush_blocking();
     let after_first = diag.counters().snapshot();
     assert_eq!(
@@ -1108,10 +1108,7 @@ fn rotation_lock_enters_degradation_without_rename_storm() {
         during[7], 1,
         "退避窗口内不得重复尝试 rename（失败风暴必须被消除）: {during:?}"
     );
-    assert_eq!(
-        during[5], 1,
-        "failures 计数不得随写入次数膨胀: {during:?}"
-    );
+    assert_eq!(during[5], 1, "failures 计数不得随写入次数膨胀: {during:?}");
     // 降级策略：低等级计数丢弃、高等级逐条写入（fill + trigger + 20 条 Warn）。
     assert_eq!(during[1], 20, "20 条低等级事件必须全部计数丢弃: {during:?}");
     assert_eq!(during[0], 22, "Warn 必须继续写入: {during:?}");
@@ -1127,22 +1124,11 @@ fn rotation_lock_enters_degradation_without_rename_storm() {
     // 4) 释放占用 → 退避窗口过后重试 → 轮转恢复并退出降级。
     drop(holder);
     std::thread::sleep(Duration::from_millis(1200));
-    diag.record(event(
-        DiagLevel::Warn,
-        "probe",
-        "recover",
-        "占用释放后重试",
-    ));
+    diag.record(event(DiagLevel::Warn, "probe", "recover", "占用释放后重试"));
     diag.flush_blocking();
     let recovered = diag.counters().snapshot();
-    assert!(
-        recovered[4] >= 1,
-        "释放占用后必须成功轮转: {recovered:?}"
-    );
-    assert_eq!(
-        recovered[7], 1,
-        "恢复不得引入新的失败计数: {recovered:?}"
-    );
+    assert!(recovered[4] >= 1, "释放占用后必须成功轮转: {recovered:?}");
+    assert_eq!(recovered[7], 1, "恢复不得引入新的失败计数: {recovered:?}");
 
     // 5) 降级退出后低等级事件恢复写入（恢复正常轮转的直接证据）。
     diag.record(event(
@@ -1158,7 +1144,10 @@ fn rotation_lock_enters_degradation_without_rename_storm() {
             .iter()
             .any(|e| e.module == "probe" && e.action == "post"),
         "降级退出后低等级事件必须恢复写入: {:?}",
-        events.iter().map(|e| (&e.module, &e.action)).collect::<Vec<_>>()
+        events
+            .iter()
+            .map(|e| (&e.module, &e.action))
+            .collect::<Vec<_>>()
     );
     assert!(
         events
@@ -1203,7 +1192,10 @@ fn rotation_recovers_after_lock_released() {
             .iter()
             .any(|e| e.module == "diagnostics" && e.action == "rotate" && e.event == "recovered"),
         "恢复必须写 recovered 事件: {:?}",
-        events.iter().map(|e| (&e.module, &e.action, &e.event)).collect::<Vec<_>>()
+        events
+            .iter()
+            .map(|e| (&e.module, &e.action, &e.event))
+            .collect::<Vec<_>>()
     );
     diag.shutdown();
     std::fs::remove_dir_all(&dir).ok();
@@ -1269,8 +1261,7 @@ fn queue_overload_under_concurrency_keeps_accounting() {
     let dropped = snapshot[1];
     // 账目一致：接收（written）+ 拒收与写入期丢弃（dropped）= 尝试总数。
     assert_eq!(
-        attempted_total,
-        written,
+        attempted_total, written,
         "队列接收数必须等于写入数（本场景无写线程侧丢弃）: {snapshot:?}"
     );
     assert_eq!(

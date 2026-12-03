@@ -154,7 +154,10 @@ pub fn inbox_dir(root: &Path) -> PathBuf {
 pub fn recover_pending(db: &Db, root: &Path) -> AppResult<usize> {
     ensure_dirs(root)?;
     let removed = db.with_conn(|conn| {
-        let count = conn.execute("DELETE FROM mobile_files WHERE status = ?1", params![STATUS_PENDING])?;
+        let count = conn.execute(
+            "DELETE FROM mobile_files WHERE status = ?1",
+            params![STATUS_PENDING],
+        )?;
         Ok(count)
     })?;
     // tmp 只存半成品；进程启动时目录里不可能有正在使用的上传。
@@ -187,7 +190,9 @@ pub fn sanitize_file_name(raw: &str) -> String {
         if count >= MAX_NAME_CHARS {
             break;
         }
-        let mapped = if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+        let mapped = if ch.is_control()
+            || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+        {
             '_'
         } else {
             ch
@@ -212,9 +217,8 @@ pub fn sanitize_file_name(raw: &str) -> String {
         .to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ["COM", "LPT"].iter().any(|prefix| {
-            stem.strip_prefix(prefix).is_some_and(|rest| {
-                rest.len() == 1 && matches!(rest.as_bytes()[0], b'1'..=b'9')
-            })
+            stem.strip_prefix(prefix)
+                .is_some_and(|rest| rest.len() == 1 && matches!(rest.as_bytes()[0], b'1'..=b'9'))
         });
     if reserved {
         name = format!("_{name}");
@@ -348,7 +352,12 @@ pub fn list_for_device(db: &Db, device_id: &str) -> AppResult<Vec<MobileFile>> {
              ORDER BY created_at DESC LIMIT 200"
         ))?;
         let rows = statement.query_map(
-            params![DIRECTION_TO_PHONE, STATUS_READY, DIRECTION_TO_DESKTOP, device_id],
+            params![
+                DIRECTION_TO_PHONE,
+                STATUS_READY,
+                DIRECTION_TO_DESKTOP,
+                device_id
+            ],
             |row| MobileFile::from_row(row),
         )?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -434,9 +443,7 @@ pub fn create_upload(
             |row| row.get(0),
         )?;
         if pending >= MAX_PENDING_UPLOADS {
-            return Err(AppError::Conflict(
-                "同时进行的上传过多，请稍后重试".into(),
-            ));
+            return Err(AppError::Conflict("同时进行的上传过多，请稍后重试".into()));
         }
         conn.execute(
             "INSERT INTO mobile_files
@@ -583,12 +590,7 @@ pub fn complete_upload(db: &Db, root: &Path, device_id: &str, id: &str) -> AppRe
 
 /// 删除记录并清理磁盘文件。手机端只能删自己的上传或任意 `to_phone` 记录；
 /// 桌面端命令层传 `None`（本机 UI 拥有全部权限）。
-pub fn delete_file(
-    db: &Db,
-    root: &Path,
-    actor_device: Option<&str>,
-    id: &str,
-) -> AppResult<bool> {
+pub fn delete_file(db: &Db, root: &Path, actor_device: Option<&str>, id: &str) -> AppResult<bool> {
     let row = load_file(db, id)?;
     if let Some(device) = actor_device {
         let allowed = row.direction == DIRECTION_TO_PHONE
@@ -807,19 +809,20 @@ mod tests {
         (0..size).map(|index| (index % 251) as u8).collect()
     }
 
-    fn upload(
-        db: &Db,
-        root: &Path,
-        name: &str,
-        bytes: &[u8],
-    ) -> MobileFile {
+    fn upload(db: &Db, root: &Path, name: &str, bytes: &[u8]) -> MobileFile {
         let created = create_upload(db, root, "device-1", name, bytes.len() as u64).unwrap();
         let chunk_size = created.chunk_size as usize;
         for index in 0..created.chunks as usize {
             let start = index * chunk_size;
             let end = (start + chunk_size).min(bytes.len());
-            write_chunk(db, "device-1", &created.id, index as u64, &bytes[start..end])
-                .unwrap();
+            write_chunk(
+                db,
+                "device-1",
+                &created.id,
+                index as u64,
+                &bytes[start..end],
+            )
+            .unwrap();
         }
         complete_upload(db, root, "device-1", &created.id).unwrap()
     }
@@ -846,7 +849,10 @@ mod tests {
         assert_eq!(file.received_chunks, file.chunks);
         assert_eq!(file.size as usize, bytes.len());
         assert_eq!(file.chunks, 3);
-        assert_eq!(file.sha256, sha256_file(&PathBuf::from(&file.stored_path)).unwrap());
+        assert_eq!(
+            file.sha256,
+            sha256_file(&PathBuf::from(&file.stored_path)).unwrap()
+        );
 
         let stored = fs::read(&file.stored_path).unwrap();
         assert_eq!(stored, bytes);
@@ -867,9 +873,23 @@ mod tests {
 
         assert!(write_chunk(&db, "device-1", &created.id, 1, &payload(5)).is_err());
         assert!(write_chunk(&db, "device-1", &created.id, 0, &payload(10)).is_err());
-        write_chunk(&db, "device-1", &created.id, 0, &payload(CHUNK_BYTES as usize)).unwrap();
+        write_chunk(
+            &db,
+            "device-1",
+            &created.id,
+            0,
+            &payload(CHUNK_BYTES as usize),
+        )
+        .unwrap();
         // 重发上一块按幂等处理
-        write_chunk(&db, "device-1", &created.id, 0, &payload(CHUNK_BYTES as usize)).unwrap();
+        write_chunk(
+            &db,
+            "device-1",
+            &created.id,
+            0,
+            &payload(CHUNK_BYTES as usize),
+        )
+        .unwrap();
         let after_retry = load_file(&db, &created.id).unwrap();
         assert_eq!(after_retry.received_chunks, 1);
         // 未传完不能完成
@@ -1049,17 +1069,13 @@ mod tests {
         let item = shelf::item(&db, &item_id).unwrap();
         assert_eq!(item.storage_mode, shelf::MODE_MANAGED);
         assert_eq!(item.source_kind, "manual");
-        assert_eq!(
-            item.origin.as_deref(),
-            Some(SHELF_ORIGIN_MOBILE_CAPTURE)
-        );
+        assert_eq!(item.origin.as_deref(), Some(SHELF_ORIGIN_MOBILE_CAPTURE));
         assert_eq!(item.display_name, "照片.jpg");
         let managed = shelf_root.join(item.managed_path.as_deref().unwrap());
         assert_eq!(fs::read(&managed).unwrap(), bytes);
 
         // 幂等：重复导入只对应一个 ShelfItem。
-        let second =
-            import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap();
+        let second = import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap();
         assert_eq!(second.shelf_item_id.as_deref(), Some(item_id.as_str()));
         assert_eq!(shelf_item_count(&db), 1);
 
@@ -1079,8 +1095,7 @@ mod tests {
         let shelf_root = shelf_temp_root("device");
         let file = upload(&db, &root, "b.bin", &payload(8));
 
-        let err = import_to_shelf(&db, &root, &shelf_root, "device-2", &file.id, None)
-            .unwrap_err();
+        let err = import_to_shelf(&db, &root, &shelf_root, "device-2", &file.id, None).unwrap_err();
         assert!(matches!(err, AppError::NotFound(_)));
         assert_eq!(shelf_item_count(&db), 0);
 
@@ -1102,19 +1117,16 @@ mod tests {
         // 未完成的 pending 记录不可导入（409 语义）。
         let pending = create_upload(&db, &root, "device-1", "a.bin", 8).unwrap();
         let pending_err =
-            import_to_shelf(&db, &root, &shelf_root, "device-1", &pending.id, None)
-                .unwrap_err();
+            import_to_shelf(&db, &root, &shelf_root, "device-1", &pending.id, None).unwrap_err();
         assert!(matches!(pending_err, AppError::Conflict(_)));
 
         // to_phone 方向的记录不可导入。
         let source = root.join("source.txt");
         fs::write(&source, b"hello").unwrap();
-        let offers =
-            create_offers(&db, &root, &[source.to_string_lossy().to_string()]).unwrap();
+        let offers = create_offers(&db, &root, &[source.to_string_lossy().to_string()]).unwrap();
         let phone = &offers[0];
         assert_eq!(phone.direction, DIRECTION_TO_PHONE);
-        let phone_err =
-            import_to_shelf(&db, &root, &shelf_root, "", &phone.id, None).unwrap_err();
+        let phone_err = import_to_shelf(&db, &root, &shelf_root, "", &phone.id, None).unwrap_err();
         assert!(matches!(phone_err, AppError::NotFound(_)));
 
         assert_eq!(shelf_item_count(&db), 0);
@@ -1141,9 +1153,7 @@ mod tests {
         })
         .unwrap();
 
-        assert!(
-            import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).is_err()
-        );
+        assert!(import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).is_err());
         assert!(shelf::item(&db, &format!("mf-{}", file.id)).is_err());
         assert_eq!(count_part_files(&shelf_root), 0);
 
@@ -1159,8 +1169,7 @@ mod tests {
         let shelf_root = shelf_temp_root("reimport");
         let file = upload(&db, &root, "c.bin", &payload(32));
 
-        let first =
-            import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap();
+        let first = import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap();
         let item_id = first.shelf_item_id.clone().unwrap();
 
         // 用户从暂存架删除条目后，mobile_files 的引用必须同步清空，否则手机端
@@ -1173,8 +1182,7 @@ mod tests {
         assert!(after_delete.shelf_group_id.is_none());
         assert!(PathBuf::from(&after_delete.stored_path).exists());
 
-        let second =
-            import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap();
+        let second = import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap();
         assert_eq!(second.shelf_item_id.as_deref(), Some(item_id.as_str()));
         assert!(shelf::item_exists(&db, &item_id).unwrap());
 
@@ -1208,7 +1216,10 @@ mod tests {
         assert!(row.shelf_group_id.is_none());
         assert_eq!(row.status, STATUS_READY);
         assert!(PathBuf::from(&row.stored_path).exists());
-        assert_eq!(sha256_file(&PathBuf::from(&row.stored_path)).unwrap(), sha_before);
+        assert_eq!(
+            sha256_file(&PathBuf::from(&row.stored_path)).unwrap(),
+            sha_before
+        );
 
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&shelf_root);
@@ -1298,8 +1309,7 @@ mod tests {
         db.set_setting("shelf_max_storage_mb", serde_json::json!(0))
             .unwrap();
 
-        let err =
-            import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap_err();
+        let err = import_to_shelf(&db, &root, &shelf_root, "device-1", &file.id, None).unwrap_err();
         assert!(matches!(err, AppError::Validation(_)));
 
         assert_eq!(shelf_item_count(&db), 0);

@@ -99,6 +99,12 @@ export function useArcData(projectId: string) {
     try {
       const snapshot = await corePromise;
       if (!mountedRef.current || seq !== seqRef.current || currentProject.current !== projectId) return;
+      // 核心弧光快照兑现 null/undefined：按主数据失败分流，落页面级错误与重试，不解引用空值。
+      if (snapshot == null) {
+        setLoadError("弧光快照返回为空");
+        setLoading(false);
+        return;
+      }
       setCoreProject(projectId);
       const characterNames: Record<string, string> = {};
       for (const arc of snapshot.arcs) {
@@ -121,21 +127,27 @@ export function useArcData(projectId: string) {
 
     const [relations, chapters, scenes, timeline, planning] = await auxPromise;
     if (!mountedRef.current || seq !== seqRef.current || currentProject.current !== projectId) return;
+    // 辅助组兑现 null/缺数组：归入该组局部错误并保留上次成功数据，不用空数组冒充成功空态。
+    const relOk = relations.status === "fulfilled" && Array.isArray(relations.value?.relations);
+    const chapOk = chapters.status === "fulfilled" && Array.isArray(chapters.value?.chapters);
+    const sceneOk = scenes.status === "fulfilled" && Array.isArray(scenes.value?.scenes);
+    const eventOk = timeline.status === "fulfilled" && Array.isArray(timeline.value?.events);
+    const planningOk = planning.status === "fulfilled" && Array.isArray(planning.value?.plotlines) && Array.isArray(planning.value?.nodes);
     const nextErrors: ArcAuxErrors = {
-      relations: relations.status === "rejected" ? errorText(relations.reason) : null,
-      chapters: chapters.status === "rejected" ? errorText(chapters.reason) : null,
-      scenes: scenes.status === "rejected" ? errorText(scenes.reason) : null,
-      events: timeline.status === "rejected" ? errorText(timeline.reason) : null,
-      planning: planning.status === "rejected" ? errorText(planning.reason) : null,
+      relations: relOk ? null : relations.status === "fulfilled" ? "关联关系数据返回为空" : errorText(relations.reason),
+      chapters: chapOk ? null : chapters.status === "fulfilled" ? "章节数据返回为空" : errorText(chapters.reason),
+      scenes: sceneOk ? null : scenes.status === "fulfilled" ? "场景数据返回为空" : errorText(scenes.reason),
+      events: eventOk ? null : timeline.status === "fulfilled" ? "时间线数据返回为空" : errorText(timeline.reason),
+      planning: planningOk ? null : planning.status === "fulfilled" ? "剧情线 / 大纲数据返回为空" : errorText(planning.reason),
     };
     setData((prev) => ({
       ...prev,
-      relations: relations.status === "fulfilled" ? relations.value.relations : prev.relations,
-      chapters: chapters.status === "fulfilled" ? chapters.value.chapters : prev.chapters,
-      scenes: scenes.status === "fulfilled" ? scenes.value.scenes : prev.scenes,
-      events: timeline.status === "fulfilled" ? timeline.value.events : prev.events,
-      plotlines: planning.status === "fulfilled" ? planning.value.plotlines : prev.plotlines,
-      outlineNodes: planning.status === "fulfilled" ? planning.value.nodes : prev.outlineNodes,
+      relations: relOk ? relations.value.relations : prev.relations,
+      chapters: chapOk ? chapters.value.chapters : prev.chapters,
+      scenes: sceneOk ? scenes.value.scenes : prev.scenes,
+      events: eventOk ? timeline.value.events : prev.events,
+      plotlines: planningOk ? planning.value.plotlines : prev.plotlines,
+      outlineNodes: planningOk ? planning.value.nodes : prev.outlineNodes,
     }));
     setAuxErrors(nextErrors);
   }, [projectId]);

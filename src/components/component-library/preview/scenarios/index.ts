@@ -1,6 +1,7 @@
-//! 25 个内置组件的预览场景汇总。
+//! 内置组件的预览场景汇总。
 //!
-//! 这里只汇总受信任的场景定义；组件加载仍由 `../registry.ts` 的静态白名单负责。
+//! 场景文件直接以稳定组件 ID 为键；这里只做合并与重复校验，不维护名称映射。
+//! 组件加载仍由 `../registry.ts` 的静态白名单负责。
 
 import type { PreviewScenario } from "../types";
 import { basicScenarios } from "./basic";
@@ -8,15 +9,36 @@ import { businessScenarios } from "./business";
 import { dateScenarios } from "./date";
 import { displayScenarios } from "./display";
 import { navigationScenarios } from "./navigation";
+import { navIconScenarios } from "./navIcons";
 import { overlayDialogScenarios } from "./overlayDialog";
 import { overlayMenuScenarios } from "./overlayMenu";
 
-export const SCENARIOS: Record<string, PreviewScenario[]> = {
-  ...basicScenarios,
-  ...businessScenarios,
-  ...dateScenarios,
-  ...overlayDialogScenarios,
-  ...overlayMenuScenarios,
-  ...navigationScenarios,
-  ...displayScenarios,
-};
+/** 合并场景并校验：键必须是稳定 ID，重复 ID 直接失败。 */
+export function buildScenarioTable(
+  tables: Array<Record<string, PreviewScenario[]>>,
+): Record<string, PreviewScenario[]> {
+  const merged: Record<string, PreviewScenario[]> = {};
+  for (const table of tables) {
+    for (const [componentId, scenarios] of Object.entries(table)) {
+      if (!componentId.startsWith("taskdock:") || !componentId.includes("#")) {
+        throw new Error(`场景配置必须使用稳定组件 ID：${componentId}`);
+      }
+      if (merged[componentId]) {
+        throw new Error(`场景配置存在重复的稳定组件 ID：${componentId}`);
+      }
+      merged[componentId] = scenarios;
+    }
+  }
+  return merged;
+}
+
+export const SCENARIOS: Record<string, PreviewScenario[]> = buildScenarioTable([
+  basicScenarios,
+  businessScenarios,
+  dateScenarios,
+  overlayDialogScenarios,
+  overlayMenuScenarios,
+  navigationScenarios,
+  navIconScenarios,
+  displayScenarios,
+]);

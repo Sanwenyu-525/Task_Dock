@@ -226,10 +226,7 @@ mod tests {
         let report = save_url_file(&db, &root, &out.to_string_lossy(), &url2).unwrap();
         assert_eq!(report.success, 1, "{:?}", report.entries);
         assert_eq!(std::fs::read(&saved).unwrap(), body);
-        assert_eq!(
-            std::fs::read(out.join("季度报告 (1).pdf")).unwrap(),
-            body
-        );
+        assert_eq!(std::fs::read(out.join("季度报告 (1).pdf")).unwrap(), body);
     }
 
     #[test]
@@ -289,7 +286,12 @@ mod tests {
         assert!(err.to_string().contains("HTTP"), "{err}");
 
         // 动态地址没有文件后缀，也不给 Content-Disposition：明确拒绝而不是猜。
-        let dynamic = serve_path("/download?id=1", b"data".to_vec(), "application/octet-stream", "");
+        let dynamic = serve_path(
+            "/download?id=1",
+            b"data".to_vec(),
+            "application/octet-stream",
+            "",
+        );
         let err = save_url_file(&db, &root, &out.to_string_lossy(), &dynamic).unwrap_err();
         assert!(err.to_string().contains("文件扩展名"), "{err}");
 
@@ -322,7 +324,10 @@ mod tests {
             build_file_name("C:\\Users\\me\\报告.docx").as_deref(),
             Some("报告.docx")
         );
-        assert_eq!(build_file_name("archive.tar.gz").as_deref(), Some("archive.tar.gz"));
+        assert_eq!(
+            build_file_name("archive.tar.gz").as_deref(),
+            Some("archive.tar.gz")
+        );
         assert_eq!(build_file_name("page.html"), None);
         assert_eq!(build_file_name("download.php?id=1"), None);
         assert_eq!(build_file_name("no-ext"), None);

@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 
 use task_dock_lib::collab::actor::Actor;
-use task_dock_lib::collab::model::{IssueInput, VisualInput, VisualScope};
+use task_dock_lib::collab::model::{IssueInput, VisualInput, VisualPatch, VisualScope};
 use task_dock_lib::collab::service::Core;
 use task_dock_lib::db::Db;
 use task_dock_lib::error::AppError;
@@ -254,4 +254,260 @@ fn p0_agent_grant_is_checked_on_workspace_root() {
         })
         .expect_err("未授权必须拒绝");
     assert!(matches!(err, AppError::Forbidden(_)), "{err:?}");
+}
+
+#[test]
+fn catalog_mcp_checks_root_grant_and_pins_resource_versions() {
+    use serde_json::{json, Value};
+    use std::sync::Arc;
+    use task_dock_lib::mcp::protocol::ERR_FORBIDDEN;
+    use task_dock_lib::mcp::tools::{run_tool_call, tool_defs, ToolCtx};
+
+    const LIST: &str = "taskdock_collab_list_visual_resources";
+    const GET: &str = "taskdock_collab_get_visual_resource";
+    for name in [LIST, GET] {
+        let def = tool_defs().iter().find(|tool| tool.name == name).unwrap();
+        assert!(!def.write);
+    }
+
+    let db = Arc::new(setup());
+    let agent = McpAgentRow {
+        row_id: "catalog-readonly".into(),
+        agent_id: "catalog-reader".into(),
+        display_name: "Catalog reader".into(),
+        scope: McpScope::ReadOnly,
+    };
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO mcp_agents (id, agent_id, display_name, token_hash, scope, created_at, updated_at)
+             VALUES (?1,?2,?3,'hash','readonly','2026-01-01','2026-01-01')",
+            rusqlite::params![agent.row_id, agent.agent_id, agent.display_name],
+        )?;
+        conn.execute(
+            "INSERT INTO mcp_agent_grants (id, agent_row_id, project_id, created_at)
+             VALUES ('catalog-grant',?1,?2,'2026-01-01')",
+            rusqlite::params![agent.row_id, WS],
+        )?;
+        Ok(())
+    }).unwrap();
+    let ctx = ToolCtx {
+        db,
+        agent,
+        emit: Arc::new(|_| {}),
+    };
+    fn payload(result: &Value) -> Value {
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    }
+
+    let list = run_tool_call(
+        &ctx,
+        LIST,
+        &json!({
+            "workspace_project_id": WS, "kind": "template", "search": "bug-diagnosis",
+            "scope": "all", "page_size": 1
+        }),
+    )
+    .unwrap();
+    assert_eq!(list["isError"], false);
+    let list = payload(&list);
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["items"][0]["id"], "bug-diagnosis");
+    assert!(list["items"][0].get("content").is_none());
+
+    let resource = run_tool_call(
+        &ctx,
+        GET,
+        &json!({
+            "workspace_project_id": WS, "resource_id": "bug-diagnosis", "version": "1.0.0"
+        }),
+    )
+    .unwrap();
+    assert_eq!(resource["isError"], false);
+    let resource = payload(&resource);
+    assert_eq!(resource["content"]["kind"], "flowchart");
+    assert_eq!(resource["contentSha256"], list["items"][0]["contentSha256"]);
+
+    let wrong_version = run_tool_call(
+        &ctx,
+        GET,
+        &json!({
+            "workspace_project_id": WS, "resource_id": "bug-diagnosis", "version": "9.9.9"
+        }),
+    )
+    .unwrap();
+    assert_eq!(wrong_version["isError"], true);
+    assert!(payload(&wrong_version)["message"]
+        .as_str()
+        .unwrap()
+        .contains("RESOURCE_VERSION_NOT_FOUND"));
+
+    for root in [WS2, PLAN, "missing-workspace"] {
+        for name in [LIST, GET] {
+            let denied = run_tool_call(
+                &ctx,
+                name,
+                &json!({
+                    "workspace_project_id": root, "resource_id": "bug-diagnosis"
+                }),
+            )
+            .expect_err("other, missing and legacy roots must all be denied");
+            assert_eq!(denied.code, ERR_FORBIDDEN);
+        }
+    }
+}
+
+#[test]
+fn pinned_template_creation_is_audited_and_mcp_rechecks_replay_access() {
+    use serde_json::{json, Value};
+    use std::sync::Arc;
+    use task_dock_lib::collab::visual_resources::create::{
+        create_from_template, TemplateCanvasInput,
+    };
+    use task_dock_lib::mcp::protocol::ERR_FORBIDDEN;
+    use task_dock_lib::mcp::tools::{run_tool_call, ToolCtx};
+
+    const CREATE: &str = "taskdock_collab_create_visual_from_template";
+    let db = Arc::new(setup());
+    let agent = McpAgentRow {
+        row_id: "template-agent".into(),
+        agent_id: "template-agent-id".into(),
+        display_name: "Template agent".into(),
+        scope: McpScope::ProjectRw,
+    };
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO mcp_agents (id, agent_id, display_name, token_hash, scope, created_at, updated_at)
+             VALUES (?1,?2,?3,'hash','project_rw','2026-01-01','2026-01-01')",
+            rusqlite::params![agent.row_id, agent.agent_id, agent.display_name],
+        )?;
+        conn.execute(
+            "INSERT INTO mcp_agent_grants (id, agent_row_id, project_id, created_at)
+             VALUES ('template-grant',?1,?2,'2026-01-01')",
+            rusqlite::params![agent.row_id, WS],
+        )?;
+        Ok(())
+    }).unwrap();
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent,
+        emit: Arc::new(|_| {}),
+    };
+    let input = TemplateCanvasInput {
+        template_id: "product-dashboard-wireframe".into(),
+        version: "1.0.0".into(),
+        title: None,
+    };
+    let ui = db
+        .with_transaction(|conn| create_from_template(conn, &Actor::ui(), WS, &input))
+        .unwrap();
+    assert_eq!(ui.document.kind, "prototype");
+    assert_eq!(ui.document.title, ui.template.name);
+    assert_eq!(ui.document.workspace_project_id, WS);
+
+    let args = json!({"workspace_project_id":WS,"template_id":"bug-diagnosis","version":"1.0.0","title":"诊断","requestId":"create-once"});
+    let mut invalid = args.clone();
+    invalid["version"] = json!("9.9.9");
+    invalid["requestId"] = json!("invalid-version");
+    assert_eq!(
+        run_tool_call(&ctx, CREATE, &invalid).unwrap()["isError"],
+        true
+    );
+    let mut cross = args.clone();
+    cross["workspace_project_id"] = json!(WS2);
+    assert_eq!(
+        run_tool_call(&ctx, CREATE, &cross).unwrap_err().code,
+        ERR_FORBIDDEN
+    );
+
+    let fresh = run_tool_call(&ctx, CREATE, &args).unwrap();
+    assert_eq!(fresh["isError"], false, "{fresh}");
+    let replay = run_tool_call(&ctx, CREATE, &args).unwrap();
+    let parse = |result: &Value| -> Value {
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let result = parse(&fresh);
+    let id = result["document"]["id"].as_str().unwrap();
+    assert_eq!(parse(&replay)["document"]["id"], id);
+    assert_eq!(result["document"]["authoringMode"], "agent_authored");
+    assert_eq!(result["template"]["version"], "1.0.0");
+    let origin = json!({
+        "id": "bug-diagnosis",
+        "version": "1.0.0",
+        "sha256": result["template"]["contentSha256"],
+    });
+    assert_eq!(result["document"]["templateOrigin"], origin);
+    assert_eq!(parse(&replay)["document"]["templateOrigin"], origin);
+    let get_args = json!({"document_id": id});
+    let get = "taskdock_collab_get_visualization";
+    assert_eq!(
+        parse(&run_tool_call(&ctx, get, &get_args).unwrap())["templateOrigin"],
+        origin
+    );
+
+    db.with_transaction(|conn| {
+        let core = Core::new(conn);
+        let actor = Actor::ui();
+        let ui_read = core.get_visual_in_workspace(&actor, WS, &ui.document.id)?;
+        assert_eq!(
+            ui_read.template_origin.unwrap().sha256,
+            ui.template.content_sha256
+        );
+        assert!(core.get_visual_in_workspace(&actor, WS2, id).is_err());
+        let doc = core.get_visual_in_workspace(&actor, WS, id)?;
+        let patch = VisualPatch {
+            title: Some("edited".into()),
+            ..Default::default()
+        };
+        let edited = core.update_visual(&actor, id, doc.revision, &patch, "rename")?;
+        assert_eq!(serde_json::to_value(edited)?["templateOrigin"], origin);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        parse(&run_tool_call(&ctx, get, &get_args).unwrap())["templateOrigin"],
+        origin
+    );
+
+    db.with_transaction(|conn| {
+        let count: i64 = conn.query_row("SELECT count(*) FROM collab_visual_docs", [], |row| row.get(0))?;
+        assert_eq!(count, 2);
+        let audit: String = conn.query_row(
+            "SELECT detail_json FROM collab_audit WHERE entity_id=?1 AND action='create_from_template'",
+            [id], |row| row.get(0),
+        )?;
+        let audit: Value = serde_json::from_str(&audit)?;
+        assert_eq!(audit["templateId"], "bug-diagnosis");
+        assert_eq!(audit["contentSha256"], result["template"]["contentSha256"]);
+        conn.execute("UPDATE workspace_projects SET status='archived' WHERE id=?1", [WS])?;
+        Ok(())
+    }).unwrap();
+    assert_eq!(
+        run_tool_call(&ctx, CREATE, &args).unwrap_err().code,
+        ERR_FORBIDDEN
+    );
+
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET status='active' WHERE id=?1",
+            [WS],
+        )?;
+        let core = Core::new(conn);
+        let manual =
+            core.create_visual_in_workspace(&Actor::ui(), WS, Some(PLAN), &graphic("manual"))?;
+        let reopened = core.get_visual_in_workspace(&Actor::ui(), WS, &manual.id)?;
+        assert!(serde_json::to_value(reopened)?
+            .get("templateOrigin")
+            .is_none());
+        conn.execute("DELETE FROM mcp_agent_grants WHERE id='template-grant'", [])?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        run_tool_call(&ctx, CREATE, &args).unwrap_err().code,
+        ERR_FORBIDDEN
+    );
+    assert_eq!(
+        run_tool_call(&ctx, get, &get_args).unwrap_err().code,
+        ERR_FORBIDDEN
+    );
 }

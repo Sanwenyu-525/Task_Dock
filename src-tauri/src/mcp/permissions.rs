@@ -185,13 +185,21 @@ fn project_scoped(capability: Capability) -> bool {
     )
 }
 
-fn resource_exists(conn: &Connection, capability: Capability, resource_id: &str) -> AppResult<bool> {
+fn resource_exists(
+    conn: &Connection,
+    capability: Capability,
+    resource_id: &str,
+) -> AppResult<bool> {
     if resource_id.is_empty() {
         return Ok(true);
     }
     let (sql, what) = match capability {
-        Capability::TasksRead | Capability::TasksWrite => ("SELECT 1 FROM tasks WHERE id = ?1", "任务"),
-        Capability::NotesRead | Capability::NotesWrite => ("SELECT 1 FROM notes WHERE id = ?1", "笔记"),
+        Capability::TasksRead | Capability::TasksWrite => {
+            ("SELECT 1 FROM tasks WHERE id = ?1", "任务")
+        }
+        Capability::NotesRead | Capability::NotesWrite => {
+            ("SELECT 1 FROM notes WHERE id = ?1", "笔记")
+        }
         Capability::WorkflowsRead => ("SELECT 1 FROM workflows WHERE id = ?1", "工作流"),
         Capability::KnowledgeRead | Capability::KnowledgeWrite => {
             ("SELECT 1 FROM knowledge_bases WHERE id = ?1", "知识库")
@@ -208,9 +216,7 @@ fn resource_exists(conn: &Connection, capability: Capability, resource_id: &str)
         | Capability::HandoffsRead
         | Capability::HandoffsWrite => {
             if !project_exists(conn, resource_id)? {
-                return Err(AppError::Validation(format!(
-                    "项目不存在: {resource_id}"
-                )));
+                return Err(AppError::Validation(format!("项目不存在: {resource_id}")));
             }
             return Ok(true);
         }
@@ -246,7 +252,11 @@ pub fn has(
 }
 
 /// 是否持有全局能力（列表/搜索/统计类工具必须要求全局，避免逐条拼授权）。
-pub fn has_global(conn: &Connection, agent_row_id: &str, capability: Capability) -> AppResult<bool> {
+pub fn has_global(
+    conn: &Connection,
+    agent_row_id: &str,
+    capability: Capability,
+) -> AppResult<bool> {
     let n: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM mcp_agent_capabilities
@@ -291,7 +301,9 @@ pub fn grant(
             |r| r.get(0),
         )?;
         if !exists {
-            return Err(AppError::NotFound(format!("MCP Agent 不存在或已撤销: {agent_row_id}")));
+            return Err(AppError::NotFound(format!(
+                "MCP Agent 不存在或已撤销: {agent_row_id}"
+            )));
         }
         resource_exists(conn, capability, resource_id)?;
         conn.execute(
@@ -317,9 +329,8 @@ pub fn revoke(
     capability_raw: &str,
     resource_id: &str,
 ) -> AppResult<Vec<CapabilityGrant>> {
-    let capability = Capability::parse(capability_raw).ok_or_else(|| {
-        AppError::Validation(format!("未知能力: {capability_raw}"))
-    })?;
+    let capability = Capability::parse(capability_raw)
+        .ok_or_else(|| AppError::Validation(format!("未知能力: {capability_raw}")))?;
     let resource_id = resource_id.trim();
     check_resource(capability, resource_id)?;
     db.with_conn(|conn| {
@@ -383,11 +394,7 @@ pub fn list_in_conn(conn: &Connection, agent_row_id: &str) -> AppResult<Vec<Capa
 
 // ── 笔记归属 ─────────────────────────────────────────────────────────
 
-pub fn record_note_owner(
-    conn: &Connection,
-    note_id: &str,
-    agent_row_id: &str,
-) -> AppResult<()> {
+pub fn record_note_owner(conn: &Connection, note_id: &str, agent_row_id: &str) -> AppResult<()> {
     conn.execute(
         "INSERT OR IGNORE INTO mcp_note_ownership (note_id, agent_row_id, created_at)
          VALUES (?1, ?2, ?3)",
@@ -455,11 +462,12 @@ fn normalize_root(raw: &str) -> AppResult<std::path::PathBuf> {
     if raw.trim_start().starts_with("\\\\") {
         return Err(AppError::Validation("不支持网络共享路径（UNC）".into()));
     }
-    let canonical = std::fs::canonicalize(&path).map_err(|e| {
-        AppError::Validation(format!("工作区目录不可访问: {}", e))
-    })?;
+    let canonical = std::fs::canonicalize(&path)
+        .map_err(|e| AppError::Validation(format!("工作区目录不可访问: {}", e)))?;
     if !canonical.is_dir() {
-        return Err(AppError::Validation("工作区根目录必须是已存在的目录".into()));
+        return Err(AppError::Validation(
+            "工作区根目录必须是已存在的目录".into(),
+        ));
     }
     Ok(canonical)
 }
@@ -474,7 +482,9 @@ pub fn grant_root(db: &Db, agent_row_id: &str, raw_path: &str) -> AppResult<Vec<
             |r| r.get(0),
         )?;
         if !exists {
-            return Err(AppError::NotFound(format!("MCP Agent 不存在或已撤销: {agent_row_id}")));
+            return Err(AppError::NotFound(format!(
+                "MCP Agent 不存在或已撤销: {agent_row_id}"
+            )));
         }
         conn.execute(
             "INSERT OR IGNORE INTO mcp_workspace_roots (id, agent_row_id, root_path, created_at)

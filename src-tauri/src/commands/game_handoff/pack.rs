@@ -9,8 +9,7 @@ use crate::error::{AppError, AppResult};
 use super::model::{
     clean_list, clean_optional, clean_required, now_iso, request_hash, validation, DesignMeta,
     GameHandoff, GameHandoffAuthorizedRef, GameHandoffCancelInput, GameHandoffCreateInput,
-    GameHandoffOverview, ObjectMeta, TaskMeta, MAX_LIST_ITEMS, MAX_REPORTS, MAX_SUMMARY,
-    MAX_TEXT,
+    GameHandoffOverview, ObjectMeta, TaskMeta, MAX_LIST_ITEMS, MAX_REPORTS, MAX_SUMMARY, MAX_TEXT,
 };
 use super::store::{
     load_authorized_refs, load_design_meta, load_handoff, load_object_meta, load_report,
@@ -115,8 +114,7 @@ pub fn game_content_handoff_create_impl(
     let goals = clean_list(&input.goals, "目标", MAX_LIST_ITEMS)?;
     let non_goals = clean_list(&input.non_goals, "非目标", MAX_LIST_ITEMS)?;
     let allowed_scope = clean_list(&input.allowed_scope, "允许修改范围", MAX_LIST_ITEMS)?;
-    let acceptance_criteria =
-        clean_list(&input.acceptance_criteria, "验收标准", MAX_LIST_ITEMS)?;
+    let acceptance_criteria = clean_list(&input.acceptance_criteria, "验收标准", MAX_LIST_ITEMS)?;
     let forbidden_actions = clean_list(&input.forbidden_actions, "禁止操作", MAX_LIST_ITEMS)?;
     if acceptance_criteria.is_empty() {
         return Err(validation("交接必须至少包含 1 条验收标准"));
@@ -270,7 +268,14 @@ pub fn game_content_handoff_cancel_impl(
              SET status = 'cancelled', cancelled_at = ?1, cancel_reason = ?2,
                  revision = ?3, updated_at = ?1
              WHERE id = ?4 AND project_id = ?5 AND revision = ?6",
-            params![now, reason, next_revision, handoff_id, project_id, handoff.revision],
+            params![
+                now,
+                reason,
+                next_revision,
+                handoff_id,
+                project_id,
+                handoff.revision
+            ],
         )?;
         load_handoff(conn, &project_id, &handoff_id)
     })
@@ -359,7 +364,9 @@ fn build_context_snapshot(
             },
         )
         .optional()?
-        .unwrap_or_else(|| json!({"engine":"unknown","engineVersion":"","detectionMethod":"unknown"}));
+        .unwrap_or_else(
+            || json!({"engine":"unknown","engineVersion":"","detectionMethod":"unknown"}),
+        );
 
     // 预算只裁剪一跳关系；对象/任务/设计版本等必需字段不静默截断。
     let relation_limit = ((budget / 500).clamp(4, 40)) as i64;

@@ -62,7 +62,8 @@ LIMIT ?limit OFFSET ?offset
 - 不做 FTS；当前数据量下 `LIKE` 足够，且避免第二套索引。
 - 上限 200 字符：超过直接返回 `Validation`，不静默截断（`quick_capture/store.rs`）。
 - 返回数组仍为 `CaptureItem[]`；**不提供搜索结果总数**。面板显示「已加载 N 条」，
-  不写「共 N 条」；如未来需要精确总数再新增 `quick_capture_count`，不改本接口。
+  不写「共 N 条」。全仓没有 `quick_capture_count`；它不是现有接口，也不是本轮目标，
+  不新增该命令。
 
 ### 2.3 前端
 
@@ -102,6 +103,16 @@ LIMIT ?limit OFFSET ?offset
    写入 **`locateItem` 独立字段**（仅内存展示），不插入 `items`、不参与总数/offset。
 3. 面板把 `locateItem` 与 `items` 合并渲染并 `locateElement`；2.4s 后清除高亮。
 4. 切换筛选/刷新/搜索时清空 `locateItem`；不修改后端排序/分页。
+5. **Token 规则（2026-12-01）**：`useGlobalSearchStore` 所有定位入口共享模块级
+   `locateSeq`，每次 `requestLocate`/`openResult`/`requestShelfLocate`/
+   `requestPlanningFeatureLocate` 都 `token = ++locateSeq`，不依赖
+   `pendingLocate` 当前是否存在。目标页先 `consumeLocate()`，再在 load / `ensureItem`
+   前后比较 Token；过期结果不得写 `locateItem`、选中、滚动或高亮，失败也不得覆盖
+   新请求的成功状态。
+6. **越页计数规则（2026-12-01）**：`markHandled`/`convertToTask`/`remove` 操作前
+   按「`items` 优先、`locateItem` 兜底」查真实记录；只有 inbox 扣一次
+   `inboxCount`，同 ID 同时在两处不重复扣；失败不扣；删除成功才减 `totalCount`，
+   并清除同 ID `locateItem`。
 
 ## 5. 性能边界
 
@@ -127,3 +138,15 @@ CSF-10 改为 `Escape` 清空（当前实现）；输入法组合期间不发请
 | CSF-08 | 全局搜索定位越页 | 目标可见并高亮，总数不伪造 |
 | CSF-09 | 旧调用不传新参数 | 行为不变 |
 | CSF-10 | Escape / 清空入口 | 清空关键词并重载第一页 |
+
+## 7. 第三轮定位与计数验证（2026-12-01）
+
+- **Token**：`useGlobalSearchStore.test.ts` 40 例通过；覆盖首次 Token、`consumeLocate()`
+  后再次请求仍严格递增、不同/同一 capture ID 重复请求，以及只保留最新意图。
+- **并发**：`CaptureInboxPanel.test.tsx` 40 例通过；A 已消费但在途、B 后发完成、
+  A 迟到成功或失败均不得覆盖 B，也不得弹 A 的错误 Toast；测试全部经真实 Store
+  `requestLocate`/`consumeLocate`，未手写 Token。
+- **越页计数**：`useCaptureStore.test.ts` 26 例通过；`items` 与 `locateItem` 同 ID
+  只扣一次；handled/converted 不扣；失败不扣；删除成功才减 `totalCount` 并清
+  `locateItem`。
+- 运行态：Windows 会话锁屏（LogonUI），UI 连续定位证据 **BLOCKED**；不以历史截图替代。

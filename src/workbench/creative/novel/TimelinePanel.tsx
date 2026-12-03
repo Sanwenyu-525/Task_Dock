@@ -28,7 +28,9 @@ import {
 } from "lucide-react";
 import {
   EmptyState,
+  PageHeader,
   SearchField,
+  SectionTabs,
   Select,
   WorkspaceState,
   type SelectOption,
@@ -158,6 +160,9 @@ type TlxIcon = ComponentType<{
   className?: string;
 }>;
 
+/** SectionTabs 页签图标类型：与公共组件 icon 属性签名对齐。 */
+type TabIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+
 /** 时间类型 → 图标 / 图例示例文案；只映射真实 timeKind 字段，不伪造日期刻度。 */
 const TIME_KIND_META: Record<TimeKind, { icon: TlxIcon; hint: string }> = {
   absolute: { icon: CalendarClock, hint: "如：第三年春季" },
@@ -165,6 +170,13 @@ const TIME_KIND_META: Record<TimeKind, { icon: TlxIcon; hint: string }> = {
   relative: { icon: Hourglass, hint: "如：相对锚点事件三天后" },
   unknown: { icon: CircleHelp, hint: "暂未明确时间" },
 };
+
+/** 看板三视图：时间轴 / 泳道 / 列表，各自改变内容结构，不只是按钮态变化。 */
+const VIEW_TABS: Array<{ id: ViewMode; label: string; icon: TabIcon }> = [
+  { id: "timeline", label: "时间轴", icon: CalendarClock },
+  { id: "lanes", label: "泳道", icon: Rows3 },
+  { id: "list", label: "列表", icon: List },
+];
 
 function laneMeta(key: string): { icon: TlxIcon; sub: string } {
   if (key.startsWith("plotline:")) return { icon: Route, sub: "剧情线" };
@@ -700,33 +712,27 @@ function TimelineBoard({
   return (
     <section className="novel-timeline-board novel-tlx-board" aria-label="时间线事件列表">
       <header className="novel-tlx-board-head">
-        <div className="novel-planning-tabs novel-timeline-view-tabs" role="tablist" aria-label="时间线视图">
-          {[
-            { id: "timeline" as const, label: "时间轴", icon: <CalendarClock size={14} /> },
-            { id: "lanes" as const, label: "泳道", icon: <Rows3 size={14} /> },
-            { id: "list" as const, label: "列表", icon: <List size={14} /> },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={view === item.id}
-              className={`novel-planning-tab${view === item.id ? " is-active" : ""}`}
-              onClick={() => setView(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
+        <SectionTabs
+          items={VIEW_TABS.map((tab) => ({ id: tab.id, label: tab.label, icon: tab.icon }))}
+          activeId={view}
+          onChange={(id) => setView(id)}
+          aria-label="时间线视图"
+          idPrefix="tlx-view"
+          size="sm"
+        />
+        <div className="novel-tlx-head-actions">
+          <span className="novel-count" aria-label={`共 ${events.length} 个事件`}>
+            共 {events.length} 个事件
+          </span>
+          <button
+            type="button"
+            className="novel-btn novel-btn-primary"
+            disabled={archived}
+            onClick={onCreate}
+          >
+            <Plus size={14} /> 新建事件
+          </button>
         </div>
-        <button
-          type="button"
-          className="novel-btn novel-btn-primary"
-          disabled={archived}
-          onClick={onCreate}
-        >
-          <Plus size={14} /> 新建事件
-        </button>
       </header>
 
       {events.length === 0 ? (
@@ -746,7 +752,18 @@ function TimelineBoard({
             </button>
           }
         />
-      ) : view === "timeline" ? (
+      ) : visibleEvents.length === 0 ? (
+        <WorkspaceState
+          kind="no-results"
+          title="没有匹配筛选条件的事件"
+          hint={`当前条件：${filtersActive ? "搜索 / 剧情线 / 人物 / 势力 / 地点 / 时间精度" : "无"}。原始时间线仍有 ${events.length} 个事件，清除条件即可恢复。`}
+          action={
+            <button type="button" className="novel-btn-ghost" onClick={clearFilters}>
+              清除筛选
+            </button>
+          }
+        />
+      ) : (
         <>
           <div className="novel-tlx-toolbar">
             <SearchField
@@ -804,18 +821,8 @@ function TimelineBoard({
             </p>
           )}
 
-          {visibleEvents.length === 0 ? (
-            <WorkspaceState
-              kind="no-results"
-              title="没有匹配筛选条件的事件"
-              hint={`当前条件：${filtersActive ? "搜索 / 剧情线 / 人物 / 势力 / 地点 / 时间精度" : "无"}。原始时间线仍有 ${events.length} 个事件，清除条件即可恢复。`}
-              action={
-                <button type="button" className="novel-btn-ghost" onClick={clearFilters}>
-                  清除筛选
-                </button>
-              }
-            />
-          ) : (
+          {view === "timeline" && (
+          <div id="tlx-view-panel-timeline" role="tabpanel" aria-labelledby="tlx-view-tab-timeline">
             <div className="novel-tlx-axis" aria-label="时间轴分组">
               <div className="novel-tlx-axis-head" aria-hidden="true">
                 <div className="novel-tlx-row-label novel-tlx-axis-caption">
@@ -894,9 +901,8 @@ function TimelineBoard({
                 );
               })}
             </div>
-          )}
 
-          <footer className="novel-tlx-legend" role="note">
+            <footer className="novel-tlx-legend" role="note">
             <span className="novel-tlx-legend-title">时间类型图例：</span>
             {(Object.keys(TIME_KIND_META) as TimeKind[]).map((kind) => {
               const KindIcon = TIME_KIND_META[kind].icon;
@@ -914,68 +920,91 @@ function TimelineBoard({
               <Info size={13} aria-hidden />
               故事时间与章节叙事顺序分开管理
             </span>
-          </footer>
-        </>
-      ) : view === "lanes" ? (
-        <div className="novel-timeline-lanes">
-          {lanes.length === 0 ? (
-            <p className="novel-muted">事件尚未关联剧情线或人物；先保存事件关联后可生成泳道。</p>
-          ) : (
-            lanes.map((lane) => (
-              <section key={lane.key} className="novel-timeline-lane" aria-label={lane.label}>
-                <header>
-                  <span className="novel-meta">泳道</span>
-                  <h3>{lane.label}</h3>
-                  <span className="novel-count">{lane.events.length}</span>
-                </header>
-                <div className="novel-timeline-lane-events">
-                  {lane.events.map((event) => (
-                    <button
-                      key={event.id}
-                      type="button"
-                      className="novel-timeline-lane-chip"
-                      onClick={() => onSelect(event.id)}
-                    >
-                      {event.title}
-                      <span>{eventTimeLabel(event, null)}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))
+            </footer>
+          </div>
           )}
-        </div>
-      ) : (
-        <div className="novel-timeline-table-wrap">
-          <table className="novel-timeline-table">
-            <thead>
-              <tr>
-                <th>事件</th>
-                <th>时间</th>
-                <th>状态</th>
-                <th>呈现</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleEvents.map((event) => (
-                <tr
-                  key={event.id}
-                  className={selectedId === event.id ? "is-selected" : ""}
-                  onClick={() => onSelect(event.id)}
-                >
-                  <td>{event.title}</td>
-                  <td>{eventTimeLabel(event, null)}</td>
-                  <td>{EVENT_STATUS_LABELS[event.status]}</td>
-                  <td>
-                    {
-                      snapshot.presentations.filter((item) => item.eventId === event.id).length
-                    }
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+
+          {view === "lanes" && (
+          <div id="tlx-view-panel-lanes" role="tabpanel" aria-labelledby="tlx-view-tab-lanes">
+            <div className="novel-timeline-lanes">
+              {lanes.length === 0 ? (
+                <WorkspaceState
+                  kind="no-data"
+                  density="inline"
+                  title="事件尚未关联剧情线或人物"
+                  hint="保存事件关联后可按剧情线 / 人物生成泳道；未关联事件仍出现在时间轴与列表视图。"
+                />
+              ) : (
+                lanes.map((lane) => (
+                  <section key={lane.key} className="novel-timeline-lane" aria-label={lane.label}>
+                    <header>
+                      <span className="novel-meta">泳道</span>
+                      <h3>{lane.label}</h3>
+                      <span className="novel-count">{lane.events.length}</span>
+                    </header>
+                    <div className="novel-timeline-lane-events">
+                      {lane.events.map((event) => (
+                        <button
+                          key={event.id}
+                          type="button"
+                          className="novel-timeline-lane-chip"
+                          onClick={() => onSelect(event.id)}
+                        >
+                          {event.title}
+                          <span>{eventTimeLabel(event, anchorTitle(event))}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))
+              )}
+            </div>
+          </div>
+          )}
+
+          {view === "list" && (
+          <div id="tlx-view-panel-list" role="tabpanel" aria-labelledby="tlx-view-tab-list">
+            <div className="novel-timeline-table-wrap">
+              <table className="novel-timeline-table">
+                <thead>
+                  <tr>
+                    <th>事件</th>
+                    <th>时间</th>
+                    <th>状态</th>
+                    <th>呈现</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleEvents.map((event) => (
+                    <tr
+                      key={event.id}
+                      className={selectedId === event.id ? "is-selected" : ""}
+                      tabIndex={0}
+                      aria-selected={selectedId === event.id}
+                      onClick={() => onSelect(event.id)}
+                      onKeyDown={(eventRow) => {
+                        if (eventRow.key === "Enter" || eventRow.key === " ") {
+                          eventRow.preventDefault();
+                          onSelect(event.id);
+                        }
+                      }}
+                    >
+                      <td>{event.title}</td>
+                      <td>{eventTimeLabel(event, anchorTitle(event))}</td>
+                      <td>{EVENT_STATUS_LABELS[event.status]}</td>
+                      <td>
+                        {
+                          snapshot.presentations.filter((item) => item.eventId === event.id).length
+                        }
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          )}
+        </>
       )}
       {chapters.length === 0 && events.length > 0 && (
         <p className="novel-meta novel-timeline-hint">
@@ -2019,7 +2048,7 @@ function TimelineDetail({
     });
   }
 
-  const detailTabs: Array<{ id: DetailTab; label: string; icon: TlxIcon }> = [
+  const detailTabs: Array<{ id: DetailTab; label: string; icon: TabIcon }> = [
     { id: "fields", label: "事件详情", icon: CalendarClock },
     { id: "relations", label: "时间关系", icon: Anchor },
     { id: "links", label: "参与方", icon: Users },
@@ -2065,27 +2094,21 @@ function TimelineDetail({
         </div>
       )}
 
-      <div className="novel-tlx-detail-tabs" role="tablist" aria-label="事件详情页签">
-        {detailTabs.map((item) => {
-          const TabIcon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={`novel-tlx-detail-tab${tab === item.id ? " is-active" : ""}`}
-              disabled={editState.navigationLocked && item.id !== tab}
-              onClick={() => setTab(item.id)}
-            >
-              <TabIcon size={14} aria-hidden />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <SectionTabs
+        items={detailTabs.map((item) => ({ id: item.id, label: item.label, icon: item.icon, disabled: editState.navigationLocked && item.id !== tab }))}
+        activeId={tab}
+        onChange={setTab}
+        aria-label="事件详情页签"
+        idPrefix="tlx-detail"
+        size="sm"
+      />
 
       <div className="novel-tlx-detail-body">
+        <div
+          id={`tlx-detail-panel-${tab}`}
+          role="tabpanel"
+          aria-labelledby={`tlx-detail-tab-${tab}`}
+        >
         {tab === "fields" && (
           <>
             <TimelineFormNotice {...editState} saving={saving} onDiscard={editState.discardEventEdits} onReload={refresh} />
@@ -2189,6 +2212,7 @@ function TimelineDetail({
             onNotice={onNotice}
           />
         )}
+        </div>
 
         {!creating && selected && (
           <TimelineDetailRail
@@ -2258,7 +2282,15 @@ function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleP
   const refsRefreshingAfterFailure = refsLoading && failedRefs.length > 0;
 
   return (
-    <div className="novel-planning-root novel-timeline-root novel-tlx-root">
+    <section
+      className="novel-planning-root novel-timeline-root novel-tlx-root"
+      aria-label="故事时间线"
+    >
+      <PageHeader
+        title="故事时间线"
+        subtitle="按故事内时间组织事件顺序、参与方与叙事呈现；不确定的时间保留原始语义，不编造日期。"
+        testId="timeline-header"
+      />
       {archived && <ArchivedTimelineBanner />}
       {phase === "loading" && (
         <WorkspaceState
@@ -2396,7 +2428,7 @@ function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleP
         </>
       )}
       <TimelineDeleteConfirm preview={deleteTarget} group="timeline-event" onCancel={cancelDelete} onConfirm={() => void deleteEvent()} />
-    </div>
+    </section>
   );
 }
 

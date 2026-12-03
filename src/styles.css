@@ -4010,12 +4010,15 @@ code {
 
 /* ══ Toast ════════════════════════════════════════════════════ */
 
-/* 栈容器：队列化 Toast（容量上限见 useUiStore.TOAST_QUEUE_MAX） */
+/* 栈容器：队列化 Toast（容量上限见 useUiStore.TOAST_QUEUE_MAX）。
+   视觉锚点：窗口对角线交点（视口 50%）再上移 20% 视口高度 → top 30%。
+   translate 同时吃掉自身宽高的一半，队列整体的中心落在这个点：
+   单条居中于视觉中心上方，多条向上下对称展开，中心不随条数漂移。 */
 .toast-stack {
   position: fixed;
   left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
+  top: 30%;
+  transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4141,14 +4144,19 @@ code {
   outline-offset: 1px;
 }
 
-/* 胶囊停靠期：窗口被 Win32 区域裁成「轨道 +（展开时）面板」，默认的窗口底部居中
-   会被裁掉半截文字。这里把 Toast 收进面板可见区（不扩大窗口、不改区域）：
-   垂直停靠面板 340×440 贴窗口内边，水平停靠面板贴在轨道内侧。
+/* 胶囊停靠期：窗口被 Win32 区域裁成「轨道 +（展开时）面板」，默认的窗口几何锚点
+   会有一部分落在透明区外被区域裁掉。这里把 Toast 收进面板可见区（不扩大窗口、
+   不改区域）：横向按停靠边收拢（见下方 left 规则），纵向仍贴面板底边，不跟随
+   基准的「视觉中心」上移，避免在 440 高的面板里压住正在编辑的正文。
    收起态可见区域只有 56px 宽的轨道，容不下文案；且收起态没有触发 Toast 的操作
-   入口（复制/删除/保存都在面板内），因此收起时不绘制，展开后仍在队列中的提示会继续显示。 */
+   入口（复制/删除/保存都在面板内），因此收起时不绘制，展开后仍在队列中的提示
+   会继续显示。 */
 .dock-window.is-capsule .toast-stack {
   max-width: 316px;
+  /* 重置基准的视觉中心锚点：top + bottom 同时生效会把队列拉满窗口高度 */
+  top: auto;
   bottom: 18px;
+  transform: translateX(-50%);
 }
 /* 左停靠：面板 x=64…404，中心 234；右停靠：面板 x=0…340，中心 170 */
 .dock-window.is-capsule .capsule-dock.edge-left ~ .toast-stack {

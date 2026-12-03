@@ -65,14 +65,11 @@ mod imp {
         ConvertStringSidToSidW, SetNamedSecurityInfoW, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        AddAccessAllowedAceEx, GetLengthSid, GetTokenInformation, InitializeAcl, ACL,
-        ACCESS_ALLOWED_ACE, ACL_REVISION, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
+        AddAccessAllowedAceEx, GetLengthSid, GetTokenInformation, InitializeAcl, TokenUser,
+        ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
         OBJECT_INHERIT_ACE, PROTECTED_DACL_SECURITY_INFORMATION, PSID, TOKEN_QUERY, TOKEN_USER,
-        TokenUser,
     };
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ALL_ACCESS, FILE_ATTRIBUTE_REPARSE_POINT,
-    };
+    use windows_sys::Win32::Storage::FileSystem::{FILE_ALL_ACCESS, FILE_ATTRIBUTE_REPARSE_POINT};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     /// 需要递归加固的、可能承载剪贴板内容或明文派生物的目录。
@@ -173,9 +170,9 @@ mod imp {
                 self.report.applied += 1;
             } else {
                 self.report.failed += 1;
-                self.report
-                    .first_error
-                    .get_or_insert_with(|| format!("SetNamedSecurityInfoW 失败，Win32 错误 {result}"));
+                self.report.first_error.get_or_insert_with(|| {
+                    format!("SetNamedSecurityInfoW 失败，Win32 错误 {result}")
+                });
             }
         }
 
@@ -318,7 +315,10 @@ mod imp {
             let process = GetCurrentProcess();
             let mut token: HANDLE = ptr::null_mut();
             if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
-                return Err(format!("OpenProcessToken 失败，Win32 错误 {}", GetLastError()));
+                return Err(format!(
+                    "OpenProcessToken 失败，Win32 错误 {}",
+                    GetLastError()
+                ));
             }
             let mut needed: u32 = 0;
             let _ = GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut needed);
@@ -383,20 +383,16 @@ mod imp {
         use super::*;
         use std::path::PathBuf;
         use windows_sys::Win32::Foundation::LocalFree;
-        use windows_sys::Win32::Security::Authorization::{
-            GetNamedSecurityInfoW, SE_FILE_OBJECT,
-        };
+        use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
         use windows_sys::Win32::Security::{
-            GetAce, GetAclInformation, GetSecurityDescriptorControl,
-            ACCESS_ALLOWED_ACE, ACL_SIZE_INFORMATION, AclSizeInformation,
-            DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SE_DACL_PROTECTED,
+            AclSizeInformation, GetAce, GetAclInformation, GetSecurityDescriptorControl,
+            ACCESS_ALLOWED_ACE, ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION,
+            PSECURITY_DESCRIPTOR, SE_DACL_PROTECTED,
         };
 
         fn temp_data_dir() -> PathBuf {
-            let dir = std::env::temp_dir().join(format!(
-                "td-clipboard-acl-{}",
-                uuid::Uuid::new_v4()
-            ));
+            let dir =
+                std::env::temp_dir().join(format!("td-clipboard-acl-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(dir.join("clipboard/images")).unwrap();
             std::fs::create_dir_all(dir.join("backups")).unwrap();
             std::fs::write(dir.join("clipboard/images/a.png"), b"png").unwrap();
@@ -447,7 +443,9 @@ mod imp {
                 let allowed = unsafe { &*(ace as *const ACCESS_ALLOWED_ACE) };
                 let sid = &allowed.SidStart as *const u32 as PSID;
                 let sid_len = unsafe { GetLengthSid(sid) } as usize;
-                sids.push(unsafe { std::slice::from_raw_parts(sid as *const u8, sid_len) }.to_vec());
+                sids.push(
+                    unsafe { std::slice::from_raw_parts(sid as *const u8, sid_len) }.to_vec(),
+                );
             }
             unsafe { LocalFree(sd as HLOCAL) };
             (control & SE_DACL_PROTECTED != 0, sids)

@@ -61,7 +61,10 @@ afterEach(() => {
 
 async function renderLightbox() {
   const onClose = vi.fn();
-  const view = render(<ShelfImageLightbox item={ITEM} onClose={onClose} />);
+  const imageSource = { readImage: bridge.shelfReadImage };
+  const view = render(
+    <ShelfImageLightbox item={ITEM} imageSource={imageSource} onClose={onClose} />,
+  );
   // 灯箱走 createPortal 挂到 document.body，不在 render 容器内
   const img = await waitFor(() => {
     const el = document.querySelector<HTMLImageElement>(".shelf-lightbox-stage img");
@@ -158,6 +161,7 @@ describe("暂存架灯箱序列与恢复", () => {
       <ShelfImageLightbox
         item={a}
         images={[a, b]}
+        imageSource={{ readImage: bridge.shelfReadImage }}
         onNavigate={onNavigate}
         onClose={() => {}}
       />,
@@ -182,6 +186,7 @@ describe("暂存架灯箱序列与恢复", () => {
       <ShelfImageLightbox
         item={ITEM}
         images={[ITEM, { ...ITEM, id: "img-2", display_name: "二.png" }]}
+        imageSource={{ readImage: bridge.shelfReadImage }}
         onNavigate={onNavigate}
         onClose={() => {}}
       />,
@@ -200,7 +205,13 @@ describe("暂存架灯箱序列与恢复", () => {
     trigger.focus();
     expect(document.activeElement).toBe(trigger);
 
-    const view = render(<ShelfImageLightbox item={ITEM} onClose={() => {}} />);
+    const view = render(
+      <ShelfImageLightbox
+        item={ITEM}
+        imageSource={{ readImage: bridge.shelfReadImage }}
+        onClose={() => {}}
+      />,
+    );
     await screen.findByRole("dialog", { name: "图片预览：截图.png" });
     view.unmount();
     expect(document.activeElement).toBe(trigger);

@@ -619,7 +619,11 @@ pub fn write_events(writer: &mut BundleWriter, tx: &Connection, limit: i64) -> A
     }
 }
 
-pub fn write_notifications(writer: &mut BundleWriter, tx: &Connection, limit: i64) -> AppResult<usize> {
+pub fn write_notifications(
+    writer: &mut BundleWriter,
+    tx: &Connection,
+    limit: i64,
+) -> AppResult<usize> {
     let sql = if limit > 0 {
         "SELECT id, kind, title, body, ref_type, ref_id, occurrence, is_read, created_at, agent_origin FROM notification_history ORDER BY created_at DESC, id DESC LIMIT ?1"
     } else {

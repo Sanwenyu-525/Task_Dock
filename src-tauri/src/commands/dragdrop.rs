@@ -15,12 +15,12 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
-use crate::shelf::ShelfState;
 use crate::diagnostics::{self, DiagLevel, DiagStatus, Diagnostics};
 use crate::dragdrop::commit::{self, DragCommitReport};
 use crate::dragdrop::{bridge_active, codes, DragDropState};
 use crate::error::{AppError, AppResult};
 use crate::shelf::fsops::DropReport;
+use crate::shelf::ShelfState;
 
 /// 从 `AppError` 文本里取出拖入通道的稳定码（`DRAG_*`）。
 ///
@@ -157,10 +157,7 @@ pub async fn drag_payload_commit_shelf(
             .duration_ms(elapsed)
             .metadata("kind", serde_json::json!(report.kind))
             .metadata("added", serde_json::json!(report.added.len()))
-            .metadata(
-                "failed",
-                serde_json::json!(commit_failed + payload_failed),
-            )
+            .metadata("failed", serde_json::json!(commit_failed + payload_failed))
             .metadata("skipped", serde_json::json!(report.skipped))
             .metadata("failure_groups", serde_json::json!(codes.len()))
             // 部分成功：有成功项也有失败项，UI/统计据此区分「整批失败」与「部分失败」。
@@ -370,19 +367,16 @@ mod tests {
             stable_drag_code(&duplicate),
             Some(codes::DRAG_OPERATION_EXPIRED)
         );
-        let pending = AppError::Unavailable(format!(
-            "{}：仍在读取",
-            codes::DRAG_PAYLOAD_PENDING
-        ));
-        assert_eq!(stable_drag_code(&pending), Some(codes::DRAG_PAYLOAD_PENDING));
+        let pending = AppError::Unavailable(format!("{}：仍在读取", codes::DRAG_PAYLOAD_PENDING));
+        assert_eq!(
+            stable_drag_code(&pending),
+            Some(codes::DRAG_PAYLOAD_PENDING)
+        );
         // 没有拖入码时不得臆造：退回 None，由调用方使用 AppError 自己的码。
         let other = AppError::NotFound("普通错误".into());
         assert_eq!(stable_drag_code(&other), None);
         // 伪码：前缀相同但不是完整 token，不能匹配。
-        let fake = AppError::Conflict(format!(
-            "{}_FAKE：伪造",
-            codes::DRAG_OPERATION_EXPIRED
-        ));
+        let fake = AppError::Conflict(format!("{}_FAKE：伪造", codes::DRAG_OPERATION_EXPIRED));
         assert_eq!(stable_drag_code(&fake), None);
         let glued = AppError::Conflict(format!("{}foo", codes::DRAG_OPERATION_EXPIRED));
         assert_eq!(stable_drag_code(&glued), None);

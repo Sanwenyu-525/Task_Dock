@@ -818,6 +818,16 @@ describe("微件面板", () => {
     expect(grid!.classList.contains("ui-adaptive-grid")).toBe(true);
   });
 
+  it("微件库与布局设置使用各自语义图标", () => {
+    render(<WidgetsPanel />);
+
+    const libraryTab = screen.getByRole("tab", { name: "微件库" });
+    const layoutTab = screen.getByRole("tab", { name: "布局设置" });
+
+    expect(libraryTab.querySelector("svg")?.classList.contains("lucide-blocks")).toBe(true);
+    expect(layoutTab.querySelector("svg")?.classList.contains("lucide-sliders-horizontal")).toBe(true);
+  });
+
   it("注入 A/C 数据源后显示真实倒计时与统计，而不是占位", () => {
     enable("focus-timer", "efficiency");
     render(<WidgetsPanel sources={{ focus: makeFocusSource(), efficiency: EFFICIENCY_SOURCE }} />);

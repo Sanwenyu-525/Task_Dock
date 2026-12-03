@@ -12,9 +12,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::file_workspace as fw;
 use crate::mobile_sync::files::MobileFile;
-use crate::mobile_sync::{
-    self, MobileDevice, MobileSyncState, MobileSyncStatus, PairingOffer,
-};
+use crate::mobile_sync::{self, MobileDevice, MobileSyncState, MobileSyncStatus, PairingOffer};
 use crate::shelf::ShelfState;
 
 /// 状态快照：设置页打开时读取，配对弹层打开期间轮询（1s，组件卸载即停止）。
@@ -50,10 +48,7 @@ pub fn mobile_sync_list_devices(db: State<'_, Arc<Db>>) -> AppResult<Vec<MobileD
 
 /// 撤销设备令牌。记录保留（revoked_at）用于审计，令牌立即失效。
 #[tauri::command]
-pub fn mobile_sync_revoke_device(
-    db: State<'_, Arc<Db>>,
-    device_id: String,
-) -> AppResult<bool> {
+pub fn mobile_sync_revoke_device(db: State<'_, Arc<Db>>, device_id: String) -> AppResult<bool> {
     mobile_sync::revoke_device(&db, &device_id)
 }
 
@@ -142,13 +137,7 @@ pub async fn mobile_file_import_shelf(
     let root = state.files_root().to_path_buf();
     let shelf_root = shelf.root.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        mobile_sync::files::import_to_shelf_local(
-            &db,
-            &root,
-            &shelf_root,
-            &id,
-            group_id.as_deref(),
-        )
+        mobile_sync::files::import_to_shelf_local(&db, &root, &shelf_root, &id, group_id.as_deref())
     })
     .await
     .map_err(|error| AppError::Unavailable(format!("加入暂存架任务失败: {error}")))?

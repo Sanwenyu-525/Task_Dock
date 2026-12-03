@@ -681,9 +681,7 @@ fn run_with_first_value(outcome: &str, on_error: &str) -> (Arc<Db>, String, Vec<
     let (wf_id, mut steps) = setup(&db, "w", vec![task_step("a"), task_step("b")]);
     steps[0].on_error = on_error.to_string();
     let run = store::create_run(&db, &wf_id, "w", &steps).unwrap();
-    let executor = Box::new(
-        FakeExecutor::new().value_nth(1, scene_receipt_value(outcome)),
-    );
+    let executor = Box::new(FakeExecutor::new().value_nth(1, scene_receipt_value(outcome)));
     run_engine(
         &DesktopCoordinator::new(),
         Duration::from_millis(120),
@@ -704,8 +702,7 @@ fn scene_outcome_partial_fails_step_but_keeps_receipt() {
     let rs = run_steps(&db, &run_id);
     assert_eq!(rs[0].status, "failed", "partial 回执按失败落库");
     assert_eq!(rs[0].detail, "场景「晨间」已部分完成（outcome=partial）");
-    let result: serde_json::Value =
-        serde_json::from_str(rs[0].result.as_deref().unwrap()).unwrap();
+    let result: serde_json::Value = serde_json::from_str(rs[0].result.as_deref().unwrap()).unwrap();
     assert_eq!(result["outcome"], "partial", "失败也必须保留逐项回执");
     assert_eq!(result["items"].as_array().unwrap().len(), 2);
     assert_eq!(rs[1].status, "cancelled", "stop 策略取消后续步骤");
@@ -727,12 +724,8 @@ fn scene_outcome_cancelled_stops_run_and_keeps_receipt() {
     let (db, run_id, _) = run_with_first_value("cancelled", "continue");
     let rs = run_steps(&db, &run_id);
     assert_eq!(rs[0].status, "cancelled");
-    assert_eq!(
-        rs[0].detail,
-        "场景「晨间」已部分完成（outcome=cancelled）"
-    );
-    let result: serde_json::Value =
-        serde_json::from_str(rs[0].result.as_deref().unwrap()).unwrap();
+    assert_eq!(rs[0].detail, "场景「晨间」已部分完成（outcome=cancelled）");
+    let result: serde_json::Value = serde_json::from_str(rs[0].result.as_deref().unwrap()).unwrap();
     assert_eq!(result["outcome"], "cancelled", "取消回执保留已处理项");
     assert_eq!(rs[1].status, "cancelled");
     assert_eq!(run_status(&db, &run_id), "cancelled");
@@ -802,8 +795,15 @@ fn scene_enter_blocks_workflow_desktop_step() {
         "失败原因必须指明占用方: {}",
         rs[1].detail
     );
-    assert_eq!(run_status(&db, &run_id), "failed", "on_error=stop → 运行失败");
-    assert!(desktop.holder().is_some(), "模拟的场景进入仍持有槽（未被引擎驱逐）");
+    assert_eq!(
+        run_status(&db, &run_id),
+        "failed",
+        "on_error=stop → 运行失败"
+    );
+    assert!(
+        desktop.holder().is_some(),
+        "模拟的场景进入仍持有槽（未被引擎驱逐）"
+    );
 }
 
 /// 2. 工作流运行期间直接进场景：桌面步骤持有协调槽时，其他线程的场景进入被立即拒绝。
@@ -969,7 +969,9 @@ fn coordinator_released_after_step_panic_and_cancel() {
 
     // 取消路径：桌面等待期间置取消位 → 步骤 cancelled，槽不被引擎占用
     let (wf_id2, steps2) = setup(&db, "w2", vec![nav_step(&db, "url", "open_url")]);
-    let run_id2 = store::create_run(&db, &wf_id2, "w2", &steps2).unwrap().run_id;
+    let run_id2 = store::create_run(&db, &wf_id2, "w2", &steps2)
+        .unwrap()
+        .run_id;
     let desktop2 = DesktopCoordinator::new();
     let _busy = desktop2.begin_scene("scene-busy").unwrap();
     let control = Arc::new(RunControl::new());
@@ -1037,7 +1039,8 @@ const FAULT_STEP_FINISHED: &str =
      BEGIN SELECT RAISE(ABORT, 'injected fault: finished_at'); END;";
 
 fn arm(db: &Db, sql: &str) {
-    db.with_conn(|c| c.execute(sql, []).map_err(AppError::from)).unwrap();
+    db.with_conn(|c| c.execute(sql, []).map_err(AppError::from))
+        .unwrap();
 }
 
 /// 回执多字段写入单事务：后半个字段失败时，前面已执行的 status 更新必须整体回滚。
@@ -1089,12 +1092,19 @@ fn fault_pre_persist_failure_blocks_side_effect() {
         Arc::new(RunControl::new()),
     );
     let rs = run_steps(&db, &run_id);
-    assert_eq!(rs[0].status, "pending", "落库失败：步骤保持未开始（事务回滚）");
+    assert_eq!(
+        rs[0].status, "pending",
+        "落库失败：步骤保持未开始（事务回滚）"
+    );
     assert!(
         rs[0].operation_id.is_empty(),
         "落库失败不得留下 operation_id 审计假象"
     );
-    assert_eq!(run_status(&db, &run_id), "failed", "on_error=stop → 运行失败");
+    assert_eq!(
+        run_status(&db, &run_id),
+        "failed",
+        "on_error=stop → 运行失败"
+    );
     let err = store::get_run(&db, &run_id).unwrap().run.error;
     assert!(
         err.as_deref().is_some_and(|e| e.contains("落库失败")),
@@ -1129,7 +1139,11 @@ fn fault_pre_persist_failure_with_continue_skips_step_and_finishes() {
         steps,
         Arc::new(RunControl::new()),
     );
-    assert_eq!(run_status(&db, &run_id), "completed", "continue 策略 → 运行完成");
+    assert_eq!(
+        run_status(&db, &run_id),
+        "completed",
+        "continue 策略 → 运行完成"
+    );
     let err = store::get_run(&db, &run_id).unwrap().run.error;
     assert!(
         err.as_deref().is_some_and(|e| e.contains("落库失败")),
@@ -1163,8 +1177,15 @@ fn fault_receipt_write_failure_never_reports_success() {
         rs[0].status, "succeeded",
         "回执写入失败绝不能把未知结果标成功"
     );
-    assert_eq!(rs[0].status, "running", "started 已落库、回执写失败 → 保持 running");
-    assert_eq!(run_status(&db, &run_id), "failed", "状态不可信 → 运行按失败收尾");
+    assert_eq!(
+        rs[0].status, "running",
+        "started 已落库、回执写失败 → 保持 running"
+    );
+    assert_eq!(
+        run_status(&db, &run_id),
+        "failed",
+        "状态不可信 → 运行按失败收尾"
+    );
     let err = store::get_run(&db, &run_id).unwrap().run.error;
     assert!(
         err.as_deref().is_some_and(|e| e.contains("回执写入失败")),
@@ -1197,16 +1218,26 @@ fn fault_progress_and_finish_failures_degrade_gracefully() {
     );
     let rs = run_steps(&db, &run_id);
     assert_eq!(rs[0].status, "succeeded", "进度写失败不影响当前步骤完成");
-    assert_eq!(rs[1].status, "failed", "step2 副作用前落库失败 → 按失败处理");
-    assert_eq!(run_status(&db, &run_id), "running", "finish_run 失败 → 运行头保持 running");
+    assert_eq!(
+        rs[1].status, "failed",
+        "step2 副作用前落库失败 → 按失败处理"
+    );
+    assert_eq!(
+        run_status(&db, &run_id),
+        "running",
+        "finish_run 失败 → 运行头保持 running"
+    );
     let run_row = store::get_run(&db, &run_id).unwrap().run;
     assert!(
         run_row.finished_at.is_none(),
         "finish_run 失败不得写入 finished_at"
     );
     // 撤除故障注入后，启动恢复可把该运行收敛为 interrupted（绝不自动重放副作用）
-    db.with_conn(|c| c.execute("DROP TRIGGER wf_fault_runs", []).map_err(AppError::from))
-        .unwrap();
+    db.with_conn(|c| {
+        c.execute("DROP TRIGGER wf_fault_runs", [])
+            .map_err(AppError::from)
+    })
+    .unwrap();
     let recovered = store::recover_stale_runs(&db).unwrap();
     assert_eq!(recovered, 1);
     assert_eq!(run_status(&db, &run_id), "interrupted");

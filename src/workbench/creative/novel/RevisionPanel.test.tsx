@@ -220,6 +220,20 @@ describe("RevisionPanel 修订总览", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("初始快照返回 null：页面错误与重试，原因不泄漏原始 TypeError", async () => {
+    api.novelReviewSnapshot.mockResolvedValue(null);
+    render(<RevisionPanel {...props()} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("修订初始数据返回为空");
+    expect(alert.textContent).not.toContain("Cannot read properties");
+    expect(screen.queryByText("B 第一章")).toBeNull();
+
+    api.novelReviewSnapshot.mockResolvedValue({ rounds: [round], issues: [issue()] });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("button", { name: "B 第一章" })).toBeTruthy();
+  });
+
   it("章节已加载但版本列表失败时显示错误与重试，不伪装成没有快照", async () => {
     api.novelManuscriptRevisionList.mockRejectedValueOnce(new Error("版本表读取失败"));
     render(<RevisionPanel {...props()} />);
@@ -270,7 +284,9 @@ describe("RevisionPanel 快照列表与全文预览", () => {
     withRevisions();
     render(<RevisionPanel {...props()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "删除第 1 版快照" }));
+    const delBtn = (await screen.findByRole("button", { name: "删除第 1 版快照" })) as HTMLButtonElement;
+    await waitFor(() => expect(delBtn.disabled).toBe(false));
+    fireEvent.click(delBtn);
     expect(await screen.findByText("删除这个历史快照？")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "删除快照" }));
 
@@ -283,7 +299,12 @@ describe("RevisionPanel 快照列表与全文预览", () => {
     withRevisions();
     render(<RevisionPanel {...props()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "查看全文" }));
+    // 后台差异请求 busy 期间该入口处于禁用态；先等到按钮可用再点击，
+    // 避免点击禁用按钮成为 no-op（并发满载下 busy 回落被拉长，按钮虽已渲染但仍禁用）。
+    const viewBtn = (await screen.findByRole("button", { name: "查看全文" })) as HTMLButtonElement;
+    await waitFor(() => expect(viewBtn.disabled).toBe(false));
+    fireEvent.click(viewBtn);
+
     expect(await screen.findByText("这是第二版正文。")).toBeTruthy();
     expect(api.novelManuscriptRevisionGet).toHaveBeenCalledWith("p1", "rev-2");
     expect(screen.getByText("第 2 版全文（只读）")).toBeTruthy();
@@ -313,5 +334,141 @@ describe("RevisionPanel 快照列表与全文预览", () => {
     // 列表不清空，也不伪装成本章没有快照。
     expect(screen.getByRole("button", { name: "第 2 版快照" })).toBeTruthy();
     expect(screen.queryByText("本章暂无快照")).toBeNull();
+  });
+});
+
+describe("RevisionPanel 差异状态与版本信息", () => {
+  function listWithNotes() {
+    return {
+      chapter: {
+        revision: 7,
+        historyRevision: 3,
+        id: "ch1",
+        title: "B 第一章",
+        wordCount: 92,
+        charCount: 92,
+        contentSha256: "abc",
+        updatedAt: "2026-11-27T09:00:00+00:00",
+        revisionCount: 2,
+      },
+      revisions: [
+        revision({ id: "rev-2", revisionNo: 2, note: "第三章冲突改完" }),
+        revision({ id: "rev-1", revisionNo: 1, note: "初稿", matchesCurrent: false }),
+      ],
+    };
+  }
+
+  function changedDiff() {
+    return {
+      from: { revisionId: "rev-2", revisionNo: 2, label: "第 2 版 · 手动快照", wordCount: 92, charCount: 92, contentSha256: "abc" },
+      to: { revisionId: null, revisionNo: null, label: "当前正文", wordCount: 100, charCount: 100, contentSha256: "def" },
+      stats: { equal: 1, added: 1, removed: 1, changed: 1 },
+      lines: [
+        { kind: "equal", oldLine: 1, newLine: 1, oldText: "首行不变", newText: "首行不变" },
+        { kind: "changed", oldLine: 2, newLine: 2, oldText: "旧句", newText: "新句" },
+      ],
+    };
+  }
+
+  it("列表展示真实备注，对比行带对齐行号", async () => {
+    api.novelManuscriptRevisionList.mockResolvedValue(listWithNotes());
+    api.novelManuscriptRevisionDiff.mockResolvedValue(changedDiff());
+    render(<RevisionPanel {...props()} />);
+
+    const notes = await screen.findAllByText("第三章冲突改完");
+    expect(notes.length).toBeGreaterThan(0);
+    expect(screen.getByText("初稿")).toBeTruthy();
+
+    await screen.findByText("旧句");
+    expect(document.querySelectorAll(".novel-rev-ln").length).toBeGreaterThan(0);
+  });
+
+  it("两个版本一致时显示内容一致引导，不渲染空白对比卡片", async () => {
+    api.novelManuscriptRevisionList.mockResolvedValue(listWithNotes());
+    render(<RevisionPanel {...props()} />);
+
+    expect(await screen.findByText("所选两个版本内容一致")).toBeTruthy();
+    expect(screen.queryByRole("article", { name: "基准版本内容" })).toBeNull();
+  });
+
+  it("差异读取失败显示错误态与重试，不解释为没有变化", async () => {
+    api.novelManuscriptRevisionList.mockResolvedValue(listWithNotes());
+    api.novelManuscriptRevisionDiff.mockRejectedValueOnce(new Error("差异服务不可用"));
+    render(<RevisionPanel {...props()} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(/版本差异读取失败/)).toBeTruthy();
+    expect(within(alert).getByText(/差异服务不可用/)).toBeTruthy();
+    // 失败不得落到「内容一致」或空卡片。
+    expect(screen.queryByText("所选两个版本内容一致")).toBeNull();
+
+    fireEvent.click(within(alert).getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(api.novelManuscriptRevisionDiff).toHaveBeenCalledTimes(2));
+  });
+
+  it("Diff 失败后连续点击重试：调度收敛为一次重读，选中版本不被清空", async () => {
+    api.novelManuscriptRevisionList.mockResolvedValue(listWithNotes());
+    api.novelManuscriptRevisionDiff.mockRejectedValue(new Error("差异服务不可用"));
+    render(<RevisionPanel {...props()} />);
+
+    const alert = await screen.findByRole("alert");
+    const retryBtn = within(alert).getByRole("button", { name: "重试" });
+
+    // 快速连点三次重试：前两次的清空→恢复调度被最新一次覆盖，不堆积并发在途请求。
+    fireEvent.click(retryBtn);
+    fireEvent.click(retryBtn);
+    fireEvent.click(retryBtn);
+
+    // 除首次失败请求外，只收敛出一次重读，没有第三次及以上重复 diff 请求。
+    await waitFor(() => expect(api.novelManuscriptRevisionDiff).toHaveBeenCalledTimes(2));
+    expect(api.novelManuscriptRevisionDiff).toHaveBeenCalledTimes(2);
+    // 选中版本保持为第 2 版，未被清空或切走。
+    const selectedRow = screen.getByRole("button", { name: "第 2 版快照" });
+    expect(selectedRow.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("归档项目禁用新建、恢复与删除写入口", async () => {
+    api.novelManuscriptRevisionList.mockResolvedValue(listWithNotes());
+    render(<RevisionPanel {...props({ archived: true })} />);
+
+    const createBtn = (await screen.findByRole("button", { name: "新建快照" })) as HTMLButtonElement;
+    expect(createBtn.disabled).toBe(true);
+    const delBtn = screen.getByRole("button", { name: "删除第 1 版快照" }) as HTMLButtonElement;
+    expect(delBtn.disabled).toBe(true);
+    const restoreBtn = screen.getByRole("button", { name: /恢复到 v2/ }) as HTMLButtonElement;
+    expect(restoreBtn.disabled).toBe(true);
+  });
+});
+
+describe("RevisionPanel 章节搜索", () => {
+  function twoChapterList() {
+    const chapter = (id: string, title: string) => ({
+      id,
+      projectId: "p1",
+      volumeId: null,
+      title,
+      wordCount: 92,
+      sortOrder: 0,
+      createdAt: "2026-11-27T09:00:00+00:00",
+      updatedAt: "2026-11-27T09:00:00+00:00",
+    });
+    api.novelChapterList.mockResolvedValue({ chapters: [chapter("ch1", "第一章 启程"), chapter("ch2", "第二章 归途")] });
+  }
+
+  it("按标题过滤章节，无结果时可清除搜索", async () => {
+    twoChapterList();
+    render(<RevisionPanel {...props()} />);
+
+    const search = await screen.findByLabelText("搜索章节");
+    fireEvent.change(search, { target: { value: "归途" } });
+    expect(screen.queryByRole("button", { name: "第一章 启程" })).toBeNull();
+    expect(screen.getByRole("button", { name: "第二章 归途" })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "不存在的标题" } });
+    await screen.findByText("没有匹配的章节");
+
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(await screen.findByRole("button", { name: "第一章 启程" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "第二章 归途" })).toBeTruthy();
   });
 });

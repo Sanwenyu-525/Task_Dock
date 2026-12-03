@@ -37,7 +37,7 @@ flowchart TD
         RS["styles-resource.css<br/>@layer base + ui"]
     end
     subgraph COMP["React 组件体系"]
-        PRIM["ui 基元（24 个组件模块 / 26 个组件名）"]
+        PRIM["ui 基元（34 个源码模块 / 35 个组件名）"]
         LOCAL["组件共置 CSS<br/>section-navigation / tab-strip / workspace-state"]
         SHELL["workbench 外壳 / navigation / widgets"]
     end
@@ -74,11 +74,11 @@ base → theme → ui → menu → flat → tokens → components →（未分�
 
 ## 4. 组件库层次（按公开出口统计）
 
-`src/components/ui/` 共 **33 个源码模块**（含 `index.ts`；27 个 `.tsx` + 6 个 `.ts`），共 **29 个组件名**（25 个公开 + 4 个内部）；`ui/index.ts` 公开 **25 个组件 + 5 个 Hook + 1 个纯函数**（31 个值导出），另有 **43 个类型导出**。**[源码]**
+`src/components/ui/` 共 **34 个源码模块**（含 `index.ts`；28 个 `.tsx` + 6 个 `.ts`），共 **35 个组件名**（31 个公开 + 4 个内部）；`ui/index.ts` 公开 **31 个组件 + 5 个 Hook + 1 个纯函数**（37 个值导出），另有 **44 个类型导出**。**[源码]**
 
 | 层次 | 内容 | 是否经 `ui/index.ts` |
 |---|---|---|
-| 基元（公开） | Select / Combobox / NumberInput / SearchField / DatePicker / DateTimePicker / Checkbox / Switch / Popover / DropdownMenu / SplitButton / Dialog / ConfirmDialog / Tooltip / SectionTabs / SectionNavigation / StatusBadge / EmptyState / WorkspaceState / WorkspacePanel / CollapsibleSection / PageHeader / DataCard / AgentIcon / PointerClickIcon | ✓ |
+| 基元（公开） | Select / Combobox / NumberInput / SearchField / DatePicker / DateTimePicker / Checkbox / Switch / Popover / DropdownMenu / SplitButton / Dialog / ConfirmDialog / Tooltip / SectionTabs / SectionNavigation / StatusBadge / EmptyState / WorkspaceState / WorkspacePanel / CollapsibleSection / PageHeader / DataCard / AgentIcon / NavIcons（6 枚导航图标） / PointerClickIcon | ✓ |
 | 基元（内部/历史） | AppIcon、CalendarGrid、PointerMenu、TooltipLayer | ✗，按路径引入 |
 | Hook / 纯函数 | `useOverlayLayer` / `useFocusTrap` / `useFocusRestore` / `useTabStrip` / `useRovingRadioGroup`；`radioTabIndex` | ✓ |
 | 未进 barrel 的模块级导出 | `positioning.ts` 全部类型与函数、`overlay.ts` 的 `scrollIntoViewIfNeeded` / `focusableWithin` / `findOverlayPortal`、`sectionNavKeyboard.ts` | ✗，模块内部契约 |
@@ -162,3 +162,4 @@ flowchart LR
 
 - 2026-11-29：建立本文；按当前源码重新统计 30 个 ui 模块 / 26 个组件名 / 22 个公开组件 + 5 Hook + 1 纯函数，六入口矩阵与 17–21 阅读顺序；登记 context-menu / tab-hint 两入口未加载 tokens/ui 的现状。
 - 2026-11-29（统计复核）：以 `ui/index.ts` 的 AST 重新统计为 33 个模块 / 29 个组件名 / 25 个公开组件 + 5 Hook + 1 纯函数 / 43 个类型导出；公开基元表补 `WorkspacePanel`、`PageHeader`、`DataCard`。上一版把 `SectionTabs`/`SectionNavigation` 等已导出组件漏计，旧数 22 作废。**[源码]**
+- 2026-12-01：新增 `NavIcons.tsx`（6 枚导航核心图标）并统一导出；统计更新为 34 个模块 / 35 个组件名 / 31 个公开组件 + 5 Hook + 1 纯函数 / 37 个值导出 / 44 个类型导出。图标映射与主题约束见 [19 §3.E](19-ui-component-library.md#e-图标)。

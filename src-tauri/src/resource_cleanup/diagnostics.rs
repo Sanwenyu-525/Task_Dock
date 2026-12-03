@@ -267,18 +267,38 @@ fn classify(
             _ => false,
         };
         let verdict = if candidate.pid == self_pid {
-            Verdict { association: "self", basis: "self" }
-        } else if is_descendant(candidate.pid, self_pid, parents) || parents.get(&candidate.pid) == Some(&self_pid) {
-            Verdict { association: "managed_child", basis: "parent_chain" }
+            Verdict {
+                association: "self",
+                basis: "self",
+            }
+        } else if is_descendant(candidate.pid, self_pid, parents)
+            || parents.get(&candidate.pid) == Some(&self_pid)
+        {
+            Verdict {
+                association: "managed_child",
+                basis: "parent_chain",
+            }
         } else if in_project && dev_tool {
-            Verdict { association: "project_dev", basis: "image_path" }
+            Verdict {
+                association: "project_dev",
+                basis: "image_path",
+            }
         } else if in_project {
             // 路径在工程内但不是已知工具名：证据较强但仍不声称所有权。
-            Verdict { association: "unknown_owner", basis: "image_path" }
+            Verdict {
+                association: "unknown_owner",
+                basis: "image_path",
+            }
         } else if dev_tool && candidate.image_path.is_some() {
-            Verdict { association: "external_tool", basis: "name_and_path" }
+            Verdict {
+                association: "external_tool",
+                basis: "name_and_path",
+            }
         } else if dev_tool {
-            Verdict { association: "unknown_owner", basis: "unverified" }
+            Verdict {
+                association: "unknown_owner",
+                basis: "unverified",
+            }
         } else {
             continue;
         };
@@ -308,7 +328,10 @@ fn classify(
             if anchors.contains(&parent) {
                 verdicts.insert(
                     pid,
-                    Verdict { association: "project_dev", basis: "parent_chain" },
+                    Verdict {
+                        association: "project_dev",
+                        basis: "parent_chain",
+                    },
                 );
                 break;
             }
@@ -414,7 +437,9 @@ pub fn diagnostics(sampler: &CpuSampler) -> ProcessDiagnostics {
         .collect();
 
     let project_root = probes::project_root();
-    let project_root_text = project_root.as_ref().map(|path| path.to_string_lossy().to_string());
+    let project_root_text = project_root
+        .as_ref()
+        .map(|path| path.to_string_lossy().to_string());
     let candidate_pids = select_candidates(&table, self_pid);
 
     // 只对候选读取镜像路径：路径只用于归属判定，不返回、不落日志。
@@ -463,7 +488,7 @@ pub fn diagnostics(sampler: &CpuSampler) -> ProcessDiagnostics {
             {
                 readings.insert(pid, sample.0);
                 cpu.insert(pid, sample.1);
-                cpu_window_ms = cpu_window_ms.max(sample.1.1);
+                cpu_window_ms = cpu_window_ms.max(sample.1 .1);
             }
         }
     }
@@ -487,7 +512,8 @@ pub fn diagnostics(sampler: &CpuSampler) -> ProcessDiagnostics {
                 cpu_percent: percent,
                 working_set_bytes: metrics
                     .and_then(|m| (m.working_set_bytes > 0).then_some(m.working_set_bytes)),
-                private_bytes: metrics.and_then(|m| (m.private_bytes > 0).then_some(m.private_bytes)),
+                private_bytes: metrics
+                    .and_then(|m| (m.private_bytes > 0).then_some(m.private_bytes)),
                 uptime_secs: metrics.and_then(|m| uptime_secs(m, now_unix)),
                 status: row_status(metrics, percent, *pid).into(),
             })
@@ -533,8 +559,11 @@ pub fn diagnostics(sampler: &CpuSampler) -> ProcessDiagnostics {
 /// 分组封顶：外部工具与归属不明只保留前若干个，并如实报告被折叠的数量。
 /// 本应用、子进程与项目进程不受封顶影响。
 fn apply_display_caps(rows: Vec<ProcessRow>) -> (Vec<ProcessRow>, usize, usize) {
-    let (mut kept, mut externals, mut unknown): (Vec<ProcessRow>, Vec<ProcessRow>, Vec<ProcessRow>) =
-        (Vec::new(), Vec::new(), Vec::new());
+    let (mut kept, mut externals, mut unknown): (
+        Vec<ProcessRow>,
+        Vec<ProcessRow>,
+        Vec<ProcessRow>,
+    ) = (Vec::new(), Vec::new(), Vec::new());
     for row in rows {
         match row.association.as_str() {
             "external_tool" => externals.push(row),
@@ -593,9 +622,21 @@ mod tests {
             (300, 200, "node.exe"),
         ]);
         let candidates = vec![
-            Candidate { pid: 100, name: "task-dock.exe", image_path: None },
-            Candidate { pid: 200, name: "msedgewebview2.exe", image_path: None },
-            Candidate { pid: 300, name: "node.exe", image_path: Some("c:/program files/nodejs/node.exe") },
+            Candidate {
+                pid: 100,
+                name: "task-dock.exe",
+                image_path: None,
+            },
+            Candidate {
+                pid: 200,
+                name: "msedgewebview2.exe",
+                image_path: None,
+            },
+            Candidate {
+                pid: 300,
+                name: "node.exe",
+                image_path: Some("c:/program files/nodejs/node.exe"),
+            },
         ];
         let verdicts = classify(&candidates, &parents, 100, None);
         assert_eq!(verdicts[&100].association, "self");
@@ -613,7 +654,11 @@ mod tests {
             (701, 700, "node.exe"),
         ]);
         let candidates = vec![
-            Candidate { pid: 100, name: "task-dock.exe", image_path: None },
+            Candidate {
+                pid: 100,
+                name: "task-dock.exe",
+                image_path: None,
+            },
             Candidate {
                 pid: 700,
                 name: "vite.exe",
@@ -637,8 +682,16 @@ mod tests {
     fn name_match_alone_is_external_not_owned() {
         let (parents, _) = table(&[(100, 1, "task-dock.exe"), (900, 1, "node.exe")]);
         let candidates = vec![
-            Candidate { pid: 100, name: "task-dock.exe", image_path: None },
-            Candidate { pid: 900, name: "node.exe", image_path: Some("c:/other-project/node.exe") },
+            Candidate {
+                pid: 100,
+                name: "task-dock.exe",
+                image_path: None,
+            },
+            Candidate {
+                pid: 900,
+                name: "node.exe",
+                image_path: Some("c:/other-project/node.exe"),
+            },
         ];
         let verdicts = classify(&candidates, &parents, 100, Some("d:/develop/task_dock"));
         assert_eq!(verdicts[&900].association, "external_tool");
@@ -649,8 +702,16 @@ mod tests {
     fn unreadable_path_is_unknown_owner() {
         let (parents, _) = table(&[(100, 1, "task-dock.exe"), (901, 1, "node.exe")]);
         let candidates = vec![
-            Candidate { pid: 100, name: "task-dock.exe", image_path: None },
-            Candidate { pid: 901, name: "node.exe", image_path: None },
+            Candidate {
+                pid: 100,
+                name: "task-dock.exe",
+                image_path: None,
+            },
+            Candidate {
+                pid: 901,
+                name: "node.exe",
+                image_path: None,
+            },
         ];
         let verdicts = classify(&candidates, &parents, 100, Some("d:/develop/task_dock"));
         assert_eq!(verdicts[&901].association, "unknown_owner");
@@ -667,15 +728,26 @@ mod tests {
             "d:\\develop\\task_dock_other\\node.exe",
             "D:/Develop/task_dock"
         ));
-        assert!(!under_project("d:\\develop\\task_dock", "D:/Develop/task_dock"));
+        assert!(!under_project(
+            "d:\\develop\\task_dock",
+            "D:/Develop/task_dock"
+        ));
     }
 
     #[test]
     fn non_tool_process_outside_project_is_not_listed() {
         let (parents, _) = table(&[(100, 1, "task-dock.exe"), (902, 1, "explorer.exe")]);
         let candidates = vec![
-            Candidate { pid: 100, name: "task-dock.exe", image_path: None },
-            Candidate { pid: 902, name: "explorer.exe", image_path: Some("c:/windows/explorer.exe") },
+            Candidate {
+                pid: 100,
+                name: "task-dock.exe",
+                image_path: None,
+            },
+            Candidate {
+                pid: 902,
+                name: "explorer.exe",
+                image_path: Some("c:/windows/explorer.exe"),
+            },
         ];
         let verdicts = classify(&candidates, &parents, 100, Some("d:/develop/task_dock"));
         assert!(!verdicts.contains_key(&902));
@@ -685,8 +757,16 @@ mod tests {
     fn caregivers_are_not_promoted_without_anchor() {
         let (parents, _) = table(&[(100, 1, "task-dock.exe"), (903, 5555, "cargo.exe")]);
         let candidates = vec![
-            Candidate { pid: 100, name: "task-dock.exe", image_path: None },
-            Candidate { pid: 903, name: "cargo.exe", image_path: Some("c:/rust/cargo.exe") },
+            Candidate {
+                pid: 100,
+                name: "task-dock.exe",
+                image_path: None,
+            },
+            Candidate {
+                pid: 903,
+                name: "cargo.exe",
+                image_path: Some("c:/rust/cargo.exe"),
+            },
         ];
         let verdicts = classify(&candidates, &parents, 100, Some("d:/develop/task_dock"));
         assert_eq!(verdicts[&903].association, "external_tool");
@@ -694,11 +774,23 @@ mod tests {
 
     #[test]
     fn candidate_selection_is_bounded_and_deduplicated() {
-        let mut rows = vec![RawProcess { pid: 100, parent_pid: 1, name: "task-dock.exe".into() }];
+        let mut rows = vec![RawProcess {
+            pid: 100,
+            parent_pid: 1,
+            name: "task-dock.exe".into(),
+        }];
         for pid in 200..260 {
-            rows.push(RawProcess { pid, parent_pid: 1, name: "node.exe".into() });
+            rows.push(RawProcess {
+                pid,
+                parent_pid: 1,
+                name: "node.exe".into(),
+            });
         }
-        rows.push(RawProcess { pid: 300, parent_pid: 1, name: "explorer.exe".into() });
+        rows.push(RawProcess {
+            pid: 300,
+            parent_pid: 1,
+            name: "explorer.exe".into(),
+        });
         let pids = select_candidates(&rows, 100);
         assert!(pids.contains(&100));
         assert!(pids.contains(&200));
@@ -755,19 +847,28 @@ mod tests {
             "本应用行不得被封顶裁剪"
         );
         assert_eq!(
-            kept.iter().filter(|row| row.association == "managed_child").count(),
+            kept.iter()
+                .filter(|row| row.association == "managed_child")
+                .count(),
             12
         );
         assert_eq!(
-            kept.iter().filter(|row| row.association == "project_dev").count(),
+            kept.iter()
+                .filter(|row| row.association == "project_dev")
+                .count(),
             12
         );
         assert_eq!(
-            kept.iter().filter(|row| row.association == "external_tool").count(),
+            kept.iter()
+                .filter(|row| row.association == "external_tool")
+                .count(),
             MAX_EXTERNAL_TOOLS
         );
         // 本应用/子进程/项目进程排在外部工具之前
-        assert_eq!(kept.last().map(|row| row.association.as_str()), Some("external_tool"));
+        assert_eq!(
+            kept.last().map(|row| row.association.as_str()),
+            Some("external_tool")
+        );
     }
 }
 

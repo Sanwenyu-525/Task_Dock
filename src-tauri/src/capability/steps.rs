@@ -13,13 +13,17 @@ use serde_json::{json, Value};
 use crate::db::Db;
 use crate::error::AppResult;
 
-use super::{check_text, truncate_chars};
 use super::external_mcp::{self, McpSubject};
+use super::{check_text, truncate_chars};
 
 const MAX_STEP_OUTPUT_CHARS: usize = 8000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum CapabilityStep {
     KnowledgeSearch {
         #[serde(default)]
@@ -111,31 +115,33 @@ pub fn execute_step(
 ) -> AppResult<StepExecution> {
     let started = std::time::Instant::now();
     match step {
-        CapabilityStep::KnowledgeSearch { kb_ids, query, limit } => {
-            match super::knowledge::search_impl(db, query, kb_ids, None, None, *limit, 0) {
-                Ok(page) => Ok(StepExecution::succeeded(
-                    json!({
-                        "query": page.query,
-                        "total": page.total,
-                        "hits": page.hits.iter().map(|hit| json!({
-                            "docId": hit.doc_id,
-                            "kbId": hit.kb_id,
-                            "title": hit.title,
-                            "source": hit.source_path,
-                            "snippet": hit.snippet,
-                            "offset": hit.chunk_offset,
-                        })).collect::<Vec<_>>()
-                    }),
-                    started.elapsed().as_millis() as i64,
-                    "low",
-                )),
-                Err(error) => Ok(StepExecution::failed(
-                    truncate_chars(&error.to_string(), 500),
-                    started.elapsed().as_millis() as i64,
-                    "low",
-                )),
-            }
-        }
+        CapabilityStep::KnowledgeSearch {
+            kb_ids,
+            query,
+            limit,
+        } => match super::knowledge::search_impl(db, query, kb_ids, None, None, *limit, 0) {
+            Ok(page) => Ok(StepExecution::succeeded(
+                json!({
+                    "query": page.query,
+                    "total": page.total,
+                    "hits": page.hits.iter().map(|hit| json!({
+                        "docId": hit.doc_id,
+                        "kbId": hit.kb_id,
+                        "title": hit.title,
+                        "source": hit.source_path,
+                        "snippet": hit.snippet,
+                        "offset": hit.chunk_offset,
+                    })).collect::<Vec<_>>()
+                }),
+                started.elapsed().as_millis() as i64,
+                "low",
+            )),
+            Err(error) => Ok(StepExecution::failed(
+                truncate_chars(&error.to_string(), 500),
+                started.elapsed().as_millis() as i64,
+                "low",
+            )),
+        },
         CapabilityStep::McpTool {
             server_id,
             tool_name,
@@ -165,6 +171,7 @@ pub fn execute_step(
                 crate::notes::store::CreateNoteInput {
                     title: Some(check_text(title, "笔记标题", 200)?),
                     content: Some(content),
+                    category_id: None,
                 },
             ) {
                 Ok(note) => Ok(StepExecution::succeeded(
@@ -244,7 +251,9 @@ fn execute_mcp_step(
         "denied" => Ok(StepExecution {
             status: "blocked".into(),
             output: Value::Null,
-            error: outcome.error.or_else(|| Some("确认令牌无效、已过期或与本次调用不匹配".into())),
+            error: outcome
+                .error
+                .or_else(|| Some("确认令牌无效、已过期或与本次调用不匹配".into())),
             duration_ms,
             risk_level,
             approval: None,

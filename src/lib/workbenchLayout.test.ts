@@ -23,6 +23,8 @@ import {
   WORKBENCH_NAV_WIDTH_MAX,
   WORKBENCH_NAV_WIDTH_MIN,
   WORKBENCH_NAV_WIDTH_RAIL,
+  WORKSPACE_NAV_WIDTH_EXPANDED,
+  WORKSPACE_NAV_WIDTH_RAIL,
   __resetWorkbenchLayoutWritesForTests,
   defaultWorkbenchLayout,
   hasStoredWorkbenchLayout,
@@ -35,6 +37,7 @@ import {
   selectWorkbenchLayout,
   setWorkbenchNavWidth,
   setWorkbenchPresentation,
+  setWorkbenchWorkspaceNavCollapsed,
   shouldCompactWorkbenchNavLabels,
 } from "./workbenchLayout";
 import { useSettingsStore } from "../store/useSettingsStore";
@@ -68,6 +71,7 @@ describe("workbenchLayout", () => {
       navWidth: 260,
       detailWidth: 360,
       workspacePresentation: "global",
+      workspaceNavCollapsed: false,
     });
   });
 
@@ -262,6 +266,7 @@ describe("workspacePresentation（v2）", () => {
       navWidth: 264,
       detailWidth: 360,
       workspacePresentation: "global",
+      workspaceNavCollapsed: false,
     });
   });
 
@@ -308,6 +313,7 @@ describe("workspacePresentation（v2）", () => {
       navWidth: 264,
       detailWidth: 360,
       workspacePresentation: "global",
+      workspaceNavCollapsed: false,
     });
     await setWorkbenchPresentation("immersive");
     const layout = selectWorkbenchLayout(useSettingsStore.getState().settings);
@@ -354,5 +360,58 @@ describe("workspacePresentation（v2）", () => {
     expect(
       selectWorkbenchLayout(useSettingsStore.getState().settings).workspacePresentation,
     ).toBe("immersive");
+  });
+
+  it("LYT-10：折叠偏好缺失补 false 不计数，非布尔回退并计入 dropped", () => {
+    const legacy = normalizeWorkbenchLayout({ version: 2, route: "workspace" });
+    expect(legacy.config.workspaceNavCollapsed).toBe(false);
+    expect(legacy.dropped).toBe(0);
+
+    const explicit = normalizeWorkbenchLayout({
+      version: 2,
+      route: "workspace",
+      workspaceNavCollapsed: true,
+    });
+    expect(explicit.config.workspaceNavCollapsed).toBe(true);
+    expect(explicit.dropped).toBe(0);
+
+    const broken = normalizeWorkbenchLayout({
+      version: 2,
+      route: "workspace",
+      workspaceNavCollapsed: "yes",
+    });
+    expect(broken.config.workspaceNavCollapsed).toBe(false);
+    expect(broken.dropped).toBe(1);
+  });
+
+  it("LYT-11：setWorkbenchWorkspaceNavCollapsed 只改折叠字段", async () => {
+    seedLayout({
+      version: 2,
+      route: "workspace",
+      projectId: "p1",
+      detailOpen: false,
+      navWidth: 264,
+      detailWidth: 360,
+      workspacePresentation: "immersive",
+      workspaceNavCollapsed: false,
+    });
+    await setWorkbenchWorkspaceNavCollapsed(true);
+    const layout = selectWorkbenchLayout(useSettingsStore.getState().settings);
+    expect(layout.workspaceNavCollapsed).toBe(true);
+    expect(layout.workspacePresentation).toBe("immersive");
+    expect(layout.route).toBe("workspace");
+    expect(layout.projectId).toBe("p1");
+    expect(layout.detailOpen).toBe(false);
+    expect(layout.navWidth).toBe(264);
+    expect(layout.detailWidth).toBe(360);
+  });
+
+  it("LYT-12：两档导航宽度是固定值，图标轨必须窄于展开档", () => {
+    expect(WORKSPACE_NAV_WIDTH_RAIL).toBe(72);
+    expect(WORKSPACE_NAV_WIDTH_EXPANDED).toBe(216);
+    expect(WORKSPACE_NAV_WIDTH_RAIL).toBeLessThan(WORKSPACE_NAV_WIDTH_EXPANDED);
+    // 折叠阈值必须落在两档之间（immersiveWorkspace.css 的 @container 阈值 128）。
+    expect(WORKSPACE_NAV_WIDTH_RAIL).toBeLessThan(128);
+    expect(WORKSPACE_NAV_WIDTH_EXPANDED).toBeGreaterThan(128);
   });
 });

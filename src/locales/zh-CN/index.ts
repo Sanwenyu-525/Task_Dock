@@ -28,6 +28,7 @@ import { messages as filesNavigation } from "./files-navigation";
 import { messages as filesInspection } from "./files-inspection";
 import { messages as filesOperations } from "./files-operations";
 import { messages as capture } from "./capture";
+import { messages as inbox } from "./inbox";
 import { messages as transfer } from "./transfer";
 import { messages as componentLibrary } from "./component-library";
 import { messages as capabilityCenter } from "./capability-center";
@@ -60,6 +61,7 @@ export const zhCN = {
   ...filesInspection,
   ...filesOperations,
   ...capture,
+  ...inbox,
   ...transfer,
   ...componentLibrary,
   ...capabilityCenter,

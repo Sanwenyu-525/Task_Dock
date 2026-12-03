@@ -25,20 +25,24 @@
 - 迁移编号必须在实施时读取当前 migration tail 后确定；本方案不预占版本号。
 - 当前工作树 dirty，实施前必须检查迁移文件和 backup schema 的最新 diff，不能按旧 HEAD 直接追加。
 
-## 2. 预计数据库变化
+## 2. 实际数据库变化（v121 + v123）
 
-| 对象 | 变化 | 目的 |
-|---|---|---|
-| `shelf_groups` | 增加 `icon_key`、`color_token` | 分区外观 |
-| `shelf_groups` | 唯一名称索引（需先检测重复） | 防止并发重复创建 |
-| `notes` | 增加 nullable `category_id` | 一篇笔记一个分类 |
-| `note_categories` | 新表 | 分类元数据 |
-| `note_tags` | 新表 | 多对多标签 |
-| `note_capture_sources` | 新表 | 一篇笔记多个捕获来源 |
-| `note_shelf_links` | 新表 | 笔记引用暂存条目 |
-| `capture_shelf_deliveries` | 新表 | Capture → Shelf 投递幂等映射 |
+> 以 `src-tauri/src/db/migrations.rs` 的实际 DDL 为准；本节此前写的「唯一名称索引」「shelf_item_id NOT NULL」等草案已被实现取代。
 
-专注处理会话首期不新增持久表；游标和会话统计属于 UI 会话态。
+| 对象 | 实际变化 | 目的 | 版本 |
+|---|---|---|---|
+| `shelf_groups` | 增加 `icon_key TEXT NOT NULL DEFAULT 'folder'`、`color_token TEXT NOT NULL DEFAULT 'neutral'`；新增**非唯一**索引 `idx_shelf_groups_name(name COLLATE NOCASE)` | 分区外观；名称唯一性由应用层事务校验，历史重名库不被唯一索引阻断启动 | v121 |
+| `notes` | 增加 nullable `category_id`，FK → `note_categories(id) ON DELETE SET NULL`；部分索引 `idx_notes_category(category_id, updated_at DESC) WHERE category_id IS NOT NULL` | 一篇笔记一个分类 | v121 |
+| `note_categories` | `id` PK、`name TEXT COLLATE NOCASE`、`color_token`、`icon_key`、`sort_order`、`created_at`；唯一索引 `idx_note_categories_name(name COLLATE NOCASE)` | 分类元数据 | v121 |
+| `note_tags` | `note_id` FK → notes `ON DELETE CASCADE`、`tag TEXT COLLATE NOCASE`、`created_at`，PK `(note_id, tag)`；索引 `(tag COLLATE NOCASE, note_id)` | 多对多标签 | v121 |
+| `note_capture_sources` | `note_id` FK → notes CASCADE、`capture_id TEXT NOT NULL`（**无 FK**，弱引用）、`relation_kind CHECK IN ('converted_from','appended')`、`position INTEGER NOT NULL DEFAULT 0 CHECK(position>=0)`、`created_at`，PK `(note_id, capture_id)`；唯一索引 `(note_id, position)`；索引 `capture_id` | 一篇笔记多个捕获来源 | v121 |
+| `note_shelf_links` | `note_id` FK → notes CASCADE、`shelf_item_id TEXT NOT NULL`（**无 FK**，弱引用）、`created_at`、`updated_at`，PK `(note_id, shelf_item_id)`；索引 `shelf_item_id` | 笔记引用暂存条目 | v121 |
+| `capture_shelf_deliveries` | `capture_id` FK → quick_capture_items CASCADE、`group_id` FK → shelf_groups CASCADE、`shelf_item_id` **nullable** FK → shelf_items `ON DELETE SET NULL`、`created_at`、`updated_at`、`delivery_count INTEGER NOT NULL DEFAULT 1 CHECK(delivery_count>=1)`，PK `(capture_id, group_id)`；索引 `(group_id, updated_at DESC)` | Capture → Shelf 投递幂等映射与投递次数 | v121 |
+| `quick_capture_items` | 增加 nullable `ingest_seq INTEGER`；回填 `ingest_seq = rowid`；唯一索引 `idx_quick_capture_ingest_seq(ingest_seq)`；新表 `capture_ingest_counter(id=1, next_seq>=1)`；AFTER INSERT 触发器 `trg_quick_capture_ingest_seq` | 专注会话使用不可复用的入库序号 | v123 |
+
+`relation_kind` 只有两个合法值：`converted_from`（从捕获转为新笔记）与 `appended`（追加到已有笔记），由 CHECK 约束保证。
+
+专注处理会话的游标仍属于 UI 会话态；v123 只把「会话上界」落到不可复用的 `ingest_seq`，不新增会话表。
 
 批量归组、分区级投递首期不增加新的分区实体表。
 
@@ -71,20 +75,34 @@
 
 ### 3.5 `capture_shelf_deliveries`
 
-建议：
+实际实现（与草案的差异已标注）：
+
 ```sql
 CREATE TABLE capture_shelf_deliveries (
   capture_id TEXT NOT NULL REFERENCES quick_capture_items(id) ON DELETE CASCADE,
-  group_id TEXT NOT NULL,
-  shelf_item_id TEXT NOT NULL,
+  group_id TEXT NOT NULL REFERENCES shelf_groups(id) ON DELETE CASCADE,
+  shelf_item_id TEXT REFERENCES shelf_items(id) ON DELETE SET NULL, -- 可空：目标被删后保留投递历史
   created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  delivery_count INTEGER NOT NULL DEFAULT 1 CHECK (delivery_count >= 1),
   PRIMARY KEY (capture_id, group_id)
 );
 ```
 
-`group_id` 与 `shelf_item_id` 在该表中作为投递历史/幂等映射。写入前验证当前目标分区和 Shelf item；若 Shelf item 已不在 `shelf_items`，允许显式重试重建并更新映射。
+`delivery_count` 记录同一捕获重复投递到同一分区的次数（幂等但不丢操作次数）。
+`ON DELETE SET NULL` 与可空 `shelf_item_id` 取代了草案的 `NOT NULL`：暂存条目被永久清理后，
+投递记录保留为历史，再次投递时重新创建条目并更新映射。
 
-该表保证同一捕获投递到同一分区不会因重复点击而反复创建。若用户希望创建第二份，应提供显式复制动作。
+### 3.6 `quick_capture_items.ingest_seq`（v123）
+
+- `rowid` 会在删除当前最大 rowid 行后被复用，不能作为专注会话的固定上界；
+- 历史行按 `rowid` 回填，`capture_ingest_counter.next_seq = MAX(ingest_seq)+1`；
+- 计数器只增不减，删除记录不导致序号复用；
+- `trg_quick_capture_ingest_seq` 是 AFTER INSERT 触发器：在插入语句所在事务内把 `ingest_seq`
+  设为 `next_seq` 并自增计数器，覆盖快速捕获提交、笔记转换夹具、移动端同步等全部写入路径；
+- `ingest_seq` 唯一索引保证同一序号不会出现两次；
+- 唯一已知前置条件：恢复备份时不得直接复用旧 `ingest_seq` 值批量 INSERT（由恢复流程重建行，
+  触发器会分配新序号；恢复测试必须覆盖）。
 
 ## 4. 备份顺序
 

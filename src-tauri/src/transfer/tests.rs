@@ -98,9 +98,15 @@ fn long_text_spills_to_content_table_and_resolves() {
 #[test]
 fn reorder_moves_selection_without_losing_rows() {
     let db = db();
-    let a = store::add_items(&db, vec![text_input("A")]).unwrap().items[0].id.clone();
-    let b = store::add_items(&db, vec![text_input("B")]).unwrap().items[0].id.clone();
-    let c = store::add_items(&db, vec![text_input("C")]).unwrap().items[0].id.clone();
+    let a = store::add_items(&db, vec![text_input("A")]).unwrap().items[0]
+        .id
+        .clone();
+    let b = store::add_items(&db, vec![text_input("B")]).unwrap().items[0]
+        .id
+        .clone();
+    let c = store::add_items(&db, vec![text_input("C")]).unwrap().items[0]
+        .id
+        .clone();
 
     store::reorder(&db, &[c.clone(), a.clone(), b.clone()]).unwrap();
     let page = store::list(&db, &TransferFilter::default()).unwrap();
@@ -114,8 +120,14 @@ fn sweep_never_removes_pinned_or_ready_items() {
     let db = db();
     let mut pinned = text_input("固定内容");
     pinned.pinned = true;
-    let pinned_id = store::add_items(&db, vec![pinned]).unwrap().items[0].id.clone();
-    let ready_id = store::add_items(&db, vec![text_input("待处理")]).unwrap().items[0].id.clone();
+    let pinned_id = store::add_items(&db, vec![pinned]).unwrap().items[0]
+        .id
+        .clone();
+    let ready_id = store::add_items(&db, vec![text_input("待处理")])
+        .unwrap()
+        .items[0]
+        .id
+        .clone();
 
     let removed = store::sweep(&db, 0).unwrap();
     assert_eq!(removed, 0, "没有终态条目时不应删除任何内容");
@@ -183,13 +195,9 @@ fn preview_reports_target_and_planned_files_without_writing() {
     assert_eq!(preview.counts.text, 1);
     assert!(preview.planned_files >= 1, "文本应规划为一个新文件");
     assert!(preview.estimated_bytes > 0, "应估算正文大小");
-    assert!(
-        fs::read_dir(&dir).unwrap().next().is_none(),
-        "预览不能写盘"
-    );
+    assert!(fs::read_dir(&dir).unwrap().next().is_none(), "预览不能写盘");
     fs::remove_dir_all(&dir).ok();
 }
-
 
 #[test]
 fn file_and_directory_types_must_match_real_filesystem() {

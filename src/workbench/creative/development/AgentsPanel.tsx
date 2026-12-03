@@ -31,12 +31,25 @@ import {
   XCircle,
 } from "lucide-react";
 import type { CreativeModuleProps } from "../types";
+import DevHandoffSection from "../../../components/devwork/DevHandoffSection";
+import DevAcceptanceSection from "../../../components/devwork/DevAcceptanceSection";
 import { errorMessage } from "../../../lib/errors";
 import { dwsDevelopmentSummary, dwsTaskHandoff } from "./ipc";
 import type { DwsTaskHandoff, DwsTaskRef } from "./types";
 import { VERDICT_LABELS } from "./types";
 import { D1Card, D1Chip, D1Empty, D1Note, D1Stat, formatDateTime, relativeTime, verdictTone } from "./ui";
+import "../../../components/workbench/devWorkbenchPanel.css";
 import "./d1.css";
+
+const TASK_SOURCE_LABELS: Record<string, string> = {
+  plan: "计划阶段",
+  workspace_link: "工作空间关联",
+  manual: "开发手工关联",
+};
+
+function taskSourceLabel(origin: string): string {
+  return TASK_SOURCE_LABELS[origin] ?? origin;
+}
 
 /** 单页最多读取多少个任务的接续记录：超过上限时如实标注覆盖范围。 */
 const TASK_READ_CAP = 6;
@@ -76,6 +89,8 @@ export default function AgentsPanel({
   const [tasks, setTasks] = useState<DwsTaskRef[]>([]);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
+  const [readLimit, setReadLimit] = useState(TASK_READ_CAP);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [handoffs, setHandoffs] = useState<Record<string, HandoffState>>({});
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -100,6 +115,7 @@ export default function AgentsPanel({
       if (seq !== seqRef.current || !mountedRef.current) return;
       const list = summary.tasks ?? [];
       setTasks(list);
+      setReadLimit(TASK_READ_CAP);
       setTruncated(list.length > TASK_READ_CAP);
       setSelectedTaskId((prev) => (prev && list.some((t) => t.taskId === prev) ? prev : list[0]?.taskId ?? null));
 
@@ -157,6 +173,43 @@ export default function AgentsPanel({
     [projectId],
   );
 
+  /** 懒加载下一批任务接续：只读取新增窗口，不重拉已加载任务的交接包。 */
+  const loadMore = useCallback(async () => {
+    if (loadingMore || readLimit >= tasks.length) return;
+    const seq = seqRef.current;
+    const nextLimit = Math.min(tasks.length, readLimit + TASK_READ_CAP);
+    const slice = tasks.slice(readLimit, nextLimit);
+    setReadLimit(nextLimit);
+    setLoadingMore(true);
+    setHandoffs((prev) => {
+      const next = { ...prev };
+      for (const task of slice) next[task.taskId] = { loading: true, error: null, handoff: null };
+      return next;
+    });
+    try {
+      await Promise.allSettled(
+        slice.map(async (task) => {
+          try {
+            const { handoff } = await dwsTaskHandoff(projectId, task.taskId);
+            if (seq !== seqRef.current || !mountedRef.current) return;
+            setHandoffs((prev) => ({
+              ...prev,
+              [task.taskId]: { loading: false, error: null, handoff },
+            }));
+          } catch (e) {
+            if (seq !== seqRef.current || !mountedRef.current) return;
+            setHandoffs((prev) => ({
+              ...prev,
+              [task.taskId]: { loading: false, error: errorMessage(e), handoff: null },
+            }));
+          }
+        }),
+      );
+    } finally {
+      if (seq === seqRef.current && mountedRef.current) setLoadingMore(false);
+    }
+  }, [loadingMore, projectId, readLimit, tasks]);
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -196,13 +249,13 @@ export default function AgentsPanel({
   const pendingPacks = useMemo(() => {
     // 待处理交接 = 还没有人工验收结论的任务里的交接包（真实口径，不按包推送）。
     let count = 0;
-    for (const task of tasks.slice(0, TASK_READ_CAP)) {
+    for (const task of tasks.slice(0, readLimit)) {
       const state = handoffs[task.taskId];
       if (!state?.handoff) continue;
       if (!state.handoff.latestAcceptanceVerdict) count += state.handoff.packs.length;
     }
     return count;
-  }, [handoffs, tasks]);
+  }, [handoffs, readLimit, tasks]);
 
   const selectedPack = packs.find((pack) => pack.id === selectedPackId) ?? packs[0] ?? null;
 
@@ -244,7 +297,7 @@ export default function AgentsPanel({
 
   const attention = useMemo(() => {
     const items: Array<{ id: string; title: string; sub: string; tone: "danger" | "warning" | "info"; go?: () => void }> = [];
-    for (const task of tasks.slice(0, TASK_READ_CAP)) {
+    for (const task of tasks.slice(0, readLimit)) {
       const state = handoffs[task.taskId];
       if (!state) continue;
       if (state.error) {
@@ -277,7 +330,7 @@ export default function AgentsPanel({
       }
     }
     return items;
-  }, [handoffs, tasks]);
+  }, [handoffs, readLimit, tasks]);
 
   return (
     <div className="d1-page" aria-label="Agent 接续">
@@ -310,7 +363,14 @@ export default function AgentsPanel({
 
       {truncated ? (
         <D1Note tone="warning" icon={Info}>
-          关联任务超过 {TASK_READ_CAP} 个，本页只读取前 {TASK_READ_CAP} 个任务的接续记录；统计数值只覆盖已读取范围。
+          关联任务共 {tasks.length} 个，已读取 {Math.min(tasks.length, readLimit)} 个任务的接续记录；统计数值只覆盖已读取范围。
+          {readLimit < tasks.length ? (
+            <div style={{ marginTop: "var(--space-1-5)" }}>
+              <button type="button" className="d1-btn" data-size="sm" onClick={() => void loadMore()} disabled={loadingMore}>
+                {loadingMore ? <Loader2 size={12} /> : <ChevronRight size={12} />} 再加载 {TASK_READ_CAP} 个
+              </button>
+            </div>
+          ) : null}
         </D1Note>
       ) : null}
 
@@ -337,6 +397,14 @@ export default function AgentsPanel({
                   selectedTask ? (
                     <>
                       <D1Chip tone="neutral" plain size="sm">{selectedTask.status === "completed" ? "已完成" : "开发中"}</D1Chip>
+                      {(selectedTask.linkOrigins?.length ? selectedTask.linkOrigins : [selectedTask.linkOrigin]).map((origin) => (
+                        <D1Chip key={origin} tone="info" plain size="sm">{taskSourceLabel(origin)}</D1Chip>
+                      ))}
+                      {selectedTask.planPhaseId ? (
+                        <D1Chip tone={selectedTask.planPhaseCurrent ? "success" : "neutral"} size="sm">
+                          {selectedTask.planPhaseCurrent ? "当前计划阶段" : "历史计划阶段"}
+                        </D1Chip>
+                      ) : null}
                       {selected?.loading ? <D1Chip tone="info" size="sm">读取中</D1Chip> : null}
                     </>
                   ) : undefined
@@ -628,12 +696,31 @@ export default function AgentsPanel({
               </D1Card>
             </div>
           </div>
+
+          {archived ? (
+            <D1Note tone="warning" icon={Info}>
+              项目已归档：交接包与验收记录只读展示，登记写入口已关闭。
+            </D1Note>
+          ) : selectedTask ? (
+            <div className="d1-cols-12" aria-label="交接与验收操作">
+              <div className="d1-col-7">
+                <DevHandoffSection
+                  taskId={selectedTask.taskId}
+                  projectId={null}
+                  devProjectId={devProjectId ?? null}
+                />
+              </div>
+              <div className="d1-col-5">
+                <DevAcceptanceSection taskId={selectedTask.taskId} />
+              </div>
+            </div>
+          ) : null}
         </>
       )}
 
       {projectName ? (
         <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
-          {projectName} · 已读取 {Math.min(tasks.length, TASK_READ_CAP)} / {tasks.length} 个关联任务
+          {projectName} · 已读取 {Math.min(tasks.length, readLimit)} / {tasks.length} 个关联任务
         </span>
       ) : null}
     </div>

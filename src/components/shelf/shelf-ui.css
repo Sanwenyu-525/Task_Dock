@@ -1238,3 +1238,284 @@
     font-size: var(--font-size-10);
   }
 }
+
+/* ── 分区外观 / 管理对话框（收集与暂存 V2，2026-12-02）────────────
+   颜色只映射主题 token；分区徽标与分区标题共用，不持久化具体色值。 */
+.shelf-group-color-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  flex: 0 0 auto;
+}
+
+.shelf-group-color-dot.is-neutral { color: var(--text-secondary); background: var(--surface-sunken); }
+.shelf-group-color-dot.is-accent { color: var(--accent); background: var(--accent-soft, var(--color-info-bg)); }
+.shelf-group-color-dot.is-green { color: var(--color-success); background: var(--color-success-bg); }
+.shelf-group-color-dot.is-amber { color: var(--color-warning); background: var(--color-warning-bg); }
+.shelf-group-color-dot.is-red { color: var(--color-error); background: var(--color-error-bg); }
+.shelf-group-color-dot.is-blue { color: var(--color-info); background: var(--color-info-bg); }
+
+.shelf-group-color-fill {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.shelf-group-manager-dialog .ui-dialog-body {
+  padding-top: var(--space-2);
+}
+
+.shelf-group-manager {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.1fr) minmax(220px, 0.9fr);
+  gap: var(--space-4);
+  min-height: 320px;
+}
+
+.shelf-group-manager-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.shelf-group-manager-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+}
+
+.shelf-group-manager-count {
+  color: var(--text-tertiary);
+}
+
+.shelf-group-manager-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.shelf-group-manager-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 6px 6px 4px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+.shelf-group-manager-row:hover { background: var(--surface-hover); }
+.shelf-group-manager-row.is-active { background: var(--surface-raised); box-shadow: var(--inset-shadow-sm); }
+.shelf-group-manager-row.is-dragging { opacity: 0.5; }
+
+.shelf-group-manager-grip {
+  color: var(--text-tertiary);
+  cursor: grab;
+}
+
+.shelf-group-manager-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-12);
+}
+
+.shelf-group-builtin {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+}
+
+.shelf-group-manager-stat {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-group-manager-move {
+  display: flex;
+  gap: 1px;
+}
+
+.shelf-group-manager-add {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.shelf-group-manager-add .input { flex: 1 1 auto; min-width: 0; }
+
+.shelf-group-manager-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border);
+}
+
+.shelf-group-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.shelf-group-field > span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+}
+
+.shelf-group-name-edit {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.shelf-group-name-edit .input { flex: 1 1 auto; min-width: 0; }
+
+.shelf-group-icon-grid,
+.shelf-group-color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.shelf-group-icon-choice,
+.shelf-group-color-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.shelf-group-icon-choice:hover,
+.shelf-group-color-choice:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.shelf-group-icon-choice.is-active,
+.shelf-group-color-choice.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+  color: var(--accent);
+}
+
+.shelf-group-editor-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.shelf-group-editor-actions .btn { flex: 1 1 auto; justify-content: center; }
+
+.shelf-group-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.shelf-group-manager-empty {
+  padding: var(--space-6) var(--space-3);
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-12);
+}
+
+.shelf-group-manager-error {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-12);
+}
+
+@container shelf-panel (max-width: 520px) {
+  .shelf-group-manager { grid-template-columns: 1fr; }
+  .shelf-group-manager-editor { padding-left: 0; border-left: 0; border-top: 1px solid var(--border); padding-top: var(--space-3); }
+}
+
+/* 分区内容流：主区按分区展示；标题即 Alt 拖动投放命中区。 */
+.shelf-section--group {
+  border-radius: var(--radius-md);
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+
+.shelf-section--group.is-drop-target {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.shelf-group-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: 4px 2px;
+}
+
+.shelf-group-section-name {
+  font-weight: 600;
+  font-size: var(--font-size-13);
+  color: var(--text-primary);
+}
+
+.shelf-group-section-count {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-group-section-drop {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.shelf-group-section-head.is-drop-target .shelf-group-section-drop {
+  color: var(--accent);
+}
+
+.shelf-group-empty {
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-11-5);
+  text-align: center;
+}
+
+/* 分区看板独立分页提示（收集与暂存 V2，2026-12-02） */
+.shelf-group-section-more {
+  padding: 1px 6px;
+  font-size: 11px;
+}

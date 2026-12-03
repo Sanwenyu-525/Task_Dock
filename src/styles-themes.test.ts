@@ -416,6 +416,27 @@ describe("停靠态根窗口（胶囊模式）", () => {
   });
 });
 
+describe("Toast 视觉锚点", () => {
+  it("队列中心落在窗口对角线交点上方 20% 视口高度（top 30% + 自身居中）", () => {
+    const stack = /^\.toast-stack\s*\{([\s\S]*?)\}/m.exec(stripComments(appCss));
+    expect(stack, "styles.css 缺少 .toast-stack").toBeTruthy();
+    expect(stack![1]).toMatch(/top:\s*30%/);
+    expect(stack![1]).toMatch(/transform:\s*translate\(-50%,\s*-50%\)/);
+    // 旧的底部锚点必须移除，否则 top/bottom 同时生效会把队列拉满整个窗口
+    expect(stack![1]).not.toMatch(/bottom:\s*\d/);
+  });
+
+  it("胶囊停靠期重置视觉中心锚点，Toast 仍贴面板底边", () => {
+    const rule = /\.dock-window\.is-capsule\s+\.toast-stack\s*\{([\s\S]*?)\}/.exec(
+      stripComments(appCss),
+    );
+    expect(rule, "styles.css 缺少胶囊期 .toast-stack 覆盖规则").toBeTruthy();
+    expect(rule![1]).toMatch(/top:\s*auto/);
+    expect(rule![1]).toMatch(/bottom:\s*18px/);
+    expect(rule![1]).toMatch(/transform:\s*translateX\(-50%\)/);
+  });
+});
+
 describe("层叠上下文", () => {
   it("标题栏与内容区不再建立 z-index 上下文（浮层要能盖过模态遮罩）", () => {
     const block = /\.dock-window\s*>\s*\.titlebar,\s*\.dock-window\s*>\s*\.dock-body\s*\{([\s\S]*?)\}/.exec(
@@ -433,7 +454,7 @@ describe("层叠上下文", () => {
     expect(map.size).toBeGreaterThanOrEqual(5);
     // 层级意图（v0.7 通知整改后的语义）：对话框 > 菜单 > 提示条 > 模态/抽屉/吸顶/普通内容。
     // Toast 只作反馈：必须盖住普通内容层（--z-content）与模态内容，否则会被面板/遮罩挡住；
-    // 但不得压住菜单或对话框，否则底部居中的气泡会挡住确认框的「取消/继续」按钮。
+    // 但不得压住菜单或对话框：瞬时气泡即使从视觉中心浮出，也不能挡住确认框的「取消/继续」按钮。
     // 顺序取 Token 实际值比较，不写死像素数字。
     const order = [
       "--z-content",

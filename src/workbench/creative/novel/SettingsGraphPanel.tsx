@@ -1,4 +1,4 @@
-//! 小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。
+//! 小说工作空间「设定关系图谱」模块面板（三栏：筛选 · 关系图 · 选中详情）。
 //!
 //! ## 数据口径（只绘制本地可核对的两类关系，其余一律「未接入」）
 //! - 节点：人物（NovelCharacter）+ 世界观条目（六类 kind：location/faction/event/item/ability/custom）。
@@ -7,7 +7,7 @@
 //! - 边 2「人物关系」：NovelCharacterRelation 的 from→to，边标签取 RELATION_TYPE_LABELS。
 //! - 事件参与方、物品持有流转、地点归属、规则适用、因果影响等边本地无字段：不画、不计数。
 //!
-//! ## 分页与截断口径（P1-B / P2-1）
+//! ## 分页与截断口径
 //! - 人物 / 世界观各自分页加载：首屏 `limit=200, offset=0`；「加载更多子图」按已加载条数作
 //!   offset 追加下一页，不做无上限全量加载。
 //! - 首屏与分页使用各自独立代次：项目切换/重载递增首屏代次并作废旧首屏与旧分页在途响应，
@@ -16,18 +16,22 @@
 //! - `total` 为服务端口径（不再被 200 截断）；面板同时展示「已加载」与「后端 total」，
 //!   截断时明确标注当前为已加载子图，路径与计数不代表全量。
 //!
-//! ## 已知风险（P2-1）
-//! - 人物关系 `novelCharacterRelationList` 本轮仍为**全量快照、不分页**：图谱关系边受其影响，
-//!   一旦关系总量增大需同步分页口径；本面板不在 UI 上把它冒充分页数据。
-//!
-//! ## 同名势力歧义口径（P2-2）
-//! - faction 匹配先按 `name.trim()` 规范化分组统计：仅当名称唯一（1 条条目）才生成成员边；
-//!   多个同名（不同 id）时**不生成**该名称的成员边并在面板提示歧义，不取「第一个/最后一个」兜底。
-//! - 长期建议在数据层面对 faction 名称加唯一约束并提供归属消歧；本期不新增唯一约束、不做迁移。
+//! ## 状态与无障碍
+//! - 首次加载 / 首次失败 / 后台刷新保留旧数据（refreshing）/ 刷新失败保留旧数据（stale-error）
+//!   分别表达；失败不显示成空列表或 0。
+//! - 图谱 SVG 是可交互组（`role="group"`），不是静态图片；节点可 Tab 聚焦、Enter/Space 选择，
+//!   方向键在邻接节点间移动；层级图 / 列表图是等价的可读文本视图。
 //!
 //! 本面板全部为只读 IPC；归档项目仅展示归档只读说明，不提供任何写入口。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import {
   ArrowRight,
   Box,
@@ -41,7 +45,13 @@ import {
   Table2,
   Users,
 } from "lucide-react";
-import { EmptyState, WorkspacePanel, WorkspaceState } from "../../../components/ui";
+import {
+  EmptyState,
+  PageHeader,
+  SearchField,
+  WorkspacePanel,
+  WorkspaceState,
+} from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
   novelCharacterList,
@@ -179,6 +189,11 @@ function shortLabel(label: string, max = 8): string {
   return label.length > max ? `${label.slice(0, max)}…` : label;
 }
 
+/** 节点类型的可读名称（无障碍名与详情共用）。 */
+function kindLabelOf(node: GraphNode): string {
+  return node.kind === "character" ? "人物" : WORLDVIEW_KIND_LABELS[node.kind];
+}
+
 /**
  * 无向 BFS：从起点出发，逐层扩展、visited 防环，在 ≤`maxDepth` 跳内求最短路径。
  *
@@ -227,14 +242,17 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   const [charactersTruncated, setCharactersTruncated] = useState(false);
   const [entriesTruncated, setEntriesTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  /** 已有旧数据时的后台刷新：旧图谱保留，仅给轻提示，不整页 spinner。 */
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   /** 分页局部错误：失败时保留已加载人物/条目与图谱，仅在分页区展示错误与重试。 */
   const [moreError, setMoreError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [reloadCounter, setReloadCounter] = useState(0);
 
   const [view, setView] = useState<GraphView>("graph");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [kindChecked, setKindChecked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(KIND_FILTERS.map((item) => [item.key, true])),
   );
@@ -246,6 +264,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   const [refs, setRefs] = useState<NovelEntityRef[]>([]);
   const [refsLoading, setRefsLoading] = useState(false);
   const [refsError, setRefsError] = useState<string | null>(null);
+  const [refsReloadCounter, setRefsReloadCounter] = useState(0);
 
   const mountedRef = useRef(true);
   /** 首屏代次：项目切换/重载递增，作废旧首屏在途响应。 */
@@ -253,6 +272,13 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   /** 分页代次：与首屏独立；首屏重载/切项目时作废旧分页在途响应并复位忙碌态。 */
   const moreSeqRef = useRef(0);
   const refsSeqRef = useRef(0);
+  /**
+   * 是否仍保留上次成功读取的数据行（人物/条目任一非空）。
+   * 整页错误/首载 spinner 只在「无保留数据」时进入；刷新失败时旧图与旧详情保留，
+   * 仅在页面顶部给 stale-error 内联提示。该 ref 仅用于 effect 起始判断后台刷新，
+   * 渲染口径以实际行数据 `hasData` 为准，避免标记与数据失步。
+   */
+  const hasDataRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -260,6 +286,31 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
       mountedRef.current = false;
     };
   }, []);
+
+  // 项目切换：立即清空旧项目数据与选中态，防止旧项目图谱闪现到新项目；
+  // 同时作废旧首屏/分页在途响应。
+  useEffect(() => {
+    listSeqRef.current += 1;
+    moreSeqRef.current += 1;
+    refsSeqRef.current += 1;
+    setCharacters([]);
+    setEntries([]);
+    setRelations([]);
+    setCharactersTotal(0);
+    setEntriesTotal(0);
+    setCharactersTruncated(false);
+    setEntriesTruncated(false);
+    setSelectedId(null);
+    setRefs([]);
+    setRefsError(null);
+    setRefsLoading(false);
+    setLoadError(null);
+    setMoreError(null);
+    setLoadingMore(false);
+    hasDataRef.current = false;
+    setRefreshing(false);
+    setLoading(true);
+  }, [projectId]);
 
   // ── 主数据加载：人物 + 世界观 + 人物关系，seq token 防切项目/在途串数据 ──
   useEffect(() => {
@@ -269,7 +320,12 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     moreSeqRef.current += 1;
     setLoadingMore(false);
     setMoreError(null);
-    setLoading(true);
+    const background = hasDataRef.current;
+    if (background) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setLoadError(null);
     Promise.all([
       novelCharacterList(projectId, null, { limit: PAGE_LIMIT, offset: 0 }),
@@ -278,6 +334,12 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     ])
       .then(([charResult, worldResult, relationResult]) => {
         if (!mountedRef.current || token !== listSeqRef.current) return;
+        // 任一主请求兑现 null/undefined：整页图谱按加载失败处理，走页面级错误与重试，
+        // 不用空数组冒充空图谱，也不解引用空值。
+        if (!charResult || !worldResult || !relationResult) {
+          setLoadError("关系图谱数据返回为空");
+          return;
+        }
         const charList = charResult.characters ?? [];
         const entryList = worldResult.entries ?? [];
         setCharacters(charList);
@@ -287,14 +349,17 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         setEntriesTotal(worldResult.total ?? entryList.length);
         setCharactersTruncated(charResult.truncated ?? false);
         setEntriesTruncated(worldResult.truncated ?? false);
+        hasDataRef.current = charList.length + entryList.length > 0;
       })
       .catch((error) => {
         if (!mountedRef.current || token !== listSeqRef.current) return;
+        // 已有旧快照：保留旧数据，仅记录 stale-error；无旧快照才是首载失败。
         setLoadError(errorText(error));
       })
       .finally(() => {
         if (!mountedRef.current || token !== listSeqRef.current) return;
         setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       // 卸载即作废在途请求；切项目由 token 校验丢弃旧结果。
@@ -302,7 +367,6 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   }, [projectId, reloadCounter]);
 
   // ── 加载更多子图：仅对仍 truncated 的集合按已加载条数作 offset 追加下一页 ──
-  // 分页请求使用独立代次，不递增首屏代次；首屏在途期间禁止追加。
   const loadMore = useCallback(async () => {
     if (loading || loadingMore) return;
     const token = ++moreSeqRef.current;
@@ -331,6 +395,10 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         const result = results[cursor++] as Awaited<
           ReturnType<typeof novelCharacterList>
         >;
+        if (!result) {
+          setMoreError("人物分页返回为空");
+          return;
+        }
         const list = result.characters ?? [];
         // 按 id 去重追加：同 id 人物不重复入图。
         setCharacters((prev) => {
@@ -344,6 +412,10 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         const result = results[cursor] as Awaited<
           ReturnType<typeof novelWorldviewList>
         >;
+        if (!result) {
+          setMoreError("世界观分页返回为空");
+          return;
+        }
         const list = result.entries ?? [];
         // 按 id 去重追加：同 id 条目不重复入图。
         setEntries((prev) => {
@@ -482,10 +554,23 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
 
   const isSubgraph = charactersTruncated || entriesTruncated;
 
-  // ── 可见子图（类型 + 关系类型筛选）：边的两端必须都在可见节点内 ──────────
+  // ── 关键词检索（名称 / 别名 / 标签 / 类型副标） ──────────────────────
+  const keyword = search.trim().toLowerCase();
+  const matchesKeyword = useCallback(
+    (node: GraphNode) => {
+      if (!keyword) return true;
+      const haystack = [node.label, node.alias, node.sub, node.kind, ...node.tags]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(keyword);
+    },
+    [keyword],
+  );
+
+  // ── 可见子图（类型 + 关键词 + 关系类型筛选）：边的两端必须都在可见节点内 ──
   const visibleNodes = useMemo(
-    () => nodes.filter((node) => kindChecked[node.kind] !== false),
-    [nodes, kindChecked],
+    () => nodes.filter((node) => kindChecked[node.kind] !== false && matchesKeyword(node)),
+    [nodes, kindChecked, matchesKeyword],
   );
   const visibleNodeIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
   const visibleEdges = useMemo(
@@ -551,7 +636,9 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
       .finally(() => {
         if (mountedRef.current && token === refsSeqRef.current) setRefsLoading(false);
       });
-  }, [projectId, selected]);
+  }, [projectId, selected, refsReloadCounter]);
+
+  const reloadRefs = useCallback(() => setRefsReloadCounter((counter) => counter + 1), []);
 
   const chapterRefs = useMemo(() => {
     const seen = new Set<string>();
@@ -599,16 +686,22 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   function resetFilters() {
     setKindChecked(Object.fromEntries(KIND_FILTERS.map((item) => [item.key, true])));
     setEdgeChecked({ faction: true, relation: true });
+    setSearch("");
   }
 
   function toggleOverviewCard(key: GraphNodeKind) {
     setKindChecked((current) => ({ ...current, [key]: current[key] === false }));
   }
 
-  // ── 三态：加载 / 失败 / 内容 ─────────────────────────────────────────
-  if (loading) {
+  const reload = useCallback(() => setReloadCounter((counter) => counter + 1), []);
+
+  /** 是否仍保留上次成功读取的数据行：整页错误/spinner 仅在无保留数据时进入。 */
+  const hasData = characters.length > 0 || entries.length > 0;
+
+  // ── 三态：首载 / 首载失败 / 内容 ──────────────────────────────────────
+  if (loading && !hasData) {
     return (
-      <section className="novel-graph-shell" aria-label="设定关系总览">
+      <section className="novel-graph-shell" aria-label="设定关系图谱">
         <div className="novel-graph-page-state">
           <WorkspaceState
             kind="loading"
@@ -620,9 +713,9 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     );
   }
 
-  if (loadError) {
+  if (loadError && !hasData) {
     return (
-      <section className="novel-graph-shell" aria-label="设定关系总览">
+      <section className="novel-graph-shell" aria-label="设定关系图谱">
         <div className="novel-graph-page-state">
           <WorkspaceState
             kind="error"
@@ -645,13 +738,54 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
 
   const noNodes = nodes.length === 0;
   const noVisibleNodes = !noNodes && visibleNodes.length === 0;
+  const noVisibleEdges = visibleNodes.length > 0 && visibleEdges.length === 0;
 
   return (
-    <section className="novel-graph-shell" aria-label="设定关系总览">
+    <section className="novel-graph-shell" aria-label="设定关系图谱">
+      <PageHeader
+        title="设定关系图谱"
+        subtitle="围绕已有人物与世界观条目，核对本地可确认的所属/成员与人物关系；路径基于当前可见子图，不代表全量网络。"
+        testId="settings-graph-header"
+        secondary={
+          <button type="button" className="novel-btn novel-btn-ghost" onClick={reload}>
+            刷新
+          </button>
+        }
+      />
+
       {archived ? (
         <div className="novel-banner novel-banner-archived novel-graph-archive" role="status">
           项目已归档；本面板为只读视图，可查看人物、组织与已登记的人物关系，不能新增或编辑。
         </div>
+      ) : null}
+
+      {refreshing && hasData ? (
+        <WorkspaceState
+          kind="refreshing"
+          density="inline"
+          className="novel-graph-banner"
+          title="正在更新关系图谱…"
+          hint="已加载的节点与关系保留；更新完成后自动替换。"
+        />
+      ) : null}
+
+      {loadError && hasData ? (
+        <WorkspaceState
+          kind="stale-error"
+          density="inline"
+          className="novel-graph-banner"
+          title="更新失败，正在显示上次读取的图谱"
+          hint={loadError}
+          action={
+            <button
+              type="button"
+              className="novel-btn novel-btn-ghost"
+              onClick={() => setReloadCounter((counter) => counter + 1)}
+            >
+              重试
+            </button>
+          }
+        />
       ) : null}
 
       <div className="novel-banner novel-graph-subgraph" role="status">
@@ -676,7 +810,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
       <WorkspacePanel
         className="novel-graph-side"
         title="关系筛选"
-        subtitle="按设定类型与关系来源收窄可见子图。"
+        subtitle="按设定类型、关系来源与名称收窄可见子图。"
         actions={
           <button type="button" className="novel-btn novel-btn-ghost" onClick={resetFilters}>
             清空
@@ -684,6 +818,13 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         }
         testId="graph-filters"
       >
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          ariaLabel="检索实体名称、别名或标签"
+          placeholder="名称、别名或标签…"
+        />
+
         <fieldset className="novel-graph-filter-group" aria-label="范围筛选">
           <legend className="novel-graph-filter-legend">范围筛选</legend>
           {KIND_FILTERS.map((item) => (
@@ -762,7 +903,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
                 type="button"
                 className="novel-graph-nav-item"
                 disabled
-                title="该模块尚未接入本轮实现"
+                data-tip="该模块尚未接入本轮实现"
               >
                 <span>{item.label}</span>
                 <span className="novel-graph-pending">未接入</span>
@@ -775,12 +916,9 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
       {/* ── 中栏：视图切换 + 图区（占满剩余空间） ── */}
       <div className="novel-graph-main">
         <header className="novel-graph-main-head">
-          <div>
-            <h3>设定关系图谱</h3>
-            <p className="novel-meta">
-              当前只绘制本地可核对的两类关系：所属/成员（按人物档案「所属组织」精确匹配）与人物关系。
-            </p>
-          </div>
+          <p className="novel-meta novel-graph-main-note">
+            当前只绘制本地可核对的两类关系：所属/成员（按人物档案「所属组织」精确匹配）与人物关系。
+          </p>
           <div className="novel-graph-view-tabs" role="tablist" aria-label="图谱视图切换">
             {VIEW_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -790,6 +928,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
                   type="button"
                   role="tab"
                   aria-selected={view === tab.key}
+                  aria-controls="novel-graph-stage"
                   className={`novel-graph-view-tab${view === tab.key ? " is-active" : ""}`}
                   onClick={() => setView(tab.key)}
                 >
@@ -832,57 +971,67 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
           </div>
         ) : null}
 
-        {noNodes ? (
-          <div className="novel-graph-stage novel-graph-stage--empty">
-            <EmptyState
-              size="lg"
-              title="还没有人物与关系"
-              hint="关系图谱只绘制已有人物、世界观条目与人物关系；先创建人物与关系，再回到这里查看网络。"
-              action={
-                <button
-                  type="button"
-                  className="novel-btn novel-btn-primary"
-                  onClick={() => void switchModule("characters")}
-                >
-                  打开人物档案
-                </button>
-              }
-              secondaryAction={
-                <button
-                  type="button"
-                  className="novel-btn novel-btn-ghost"
-                  onClick={() => void switchModule("worldview")}
-                >
-                  打开世界观资料
-                </button>
-              }
+        <div id="novel-graph-stage" className="novel-graph-stage-wrap">
+          {noNodes ? (
+            <div className="novel-graph-stage novel-graph-stage--empty">
+              <EmptyState
+                size="lg"
+                title="还没有人物与设定条目"
+                hint="关系图谱只绘制已有人物、世界观条目与人物关系；先创建人物与设定，再回到这里查看网络。"
+                action={
+                  <button
+                    type="button"
+                    className="novel-btn novel-btn-primary"
+                    onClick={() => void switchModule("characters")}
+                  >
+                    打开人物档案
+                  </button>
+                }
+                secondaryAction={
+                  <button
+                    type="button"
+                    className="novel-btn novel-btn-ghost"
+                    onClick={() => void switchModule("worldview")}
+                  >
+                    打开世界观资料
+                  </button>
+                }
+              />
+            </div>
+          ) : noVisibleNodes ? (
+            <div className="novel-graph-stage novel-graph-stage--empty">
+              <WorkspaceState
+                kind="no-results"
+                title="当前筛选或检索下没有可绘制的节点"
+                hint="调整类型勾选、关系来源或检索关键词。"
+                action={
+                  <button type="button" className="novel-btn" onClick={resetFilters}>
+                    清除筛选
+                  </button>
+                }
+              />
+            </div>
+          ) : noVisibleEdges && view === "graph" ? (
+            <div className="novel-graph-stage novel-graph-stage--empty">
+              <WorkspaceState
+                kind="no-data"
+                title="当前子图中还没有可核对的关系边"
+                hint="图谱只绘制真实存在的所属/成员与人物关系；没有边不等于加载失败。可切换层级图或列表图浏览实体。"
+              />
+            </div>
+          ) : view === "graph" ? (
+            <GraphStage
+              edges={neighborEdges}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              nodeById={nodeById}
             />
-          </div>
-        ) : noVisibleNodes ? (
-          <div className="novel-graph-stage novel-graph-stage--empty">
-            <WorkspaceState
-              kind="no-results"
-              title="当前筛选下没有可绘制的节点"
-              hint="取消部分设定类型筛选，或清除全部筛选恢复默认视图。"
-              action={
-                <button type="button" className="novel-btn" onClick={resetFilters}>
-                  清除筛选
-                </button>
-              }
-            />
-          </div>
-        ) : view === "graph" ? (
-          <GraphStage
-            edges={neighborEdges}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            nodeById={nodeById}
-          />
-        ) : view === "tree" ? (
-          <TreeStage nodes={visibleNodes} selectedId={selectedId} onSelect={setSelectedId} />
-        ) : (
-          <ListStage edges={visibleEdges} nodeById={nodeById} onSelect={setSelectedId} />
-        )}
+          ) : view === "tree" ? (
+            <TreeStage nodes={visibleNodes} selectedId={selectedId} onSelect={setSelectedId} />
+          ) : (
+            <ListStage edges={visibleEdges} nodeById={nodeById} onSelect={setSelectedId} />
+          )}
+        </div>
       </div>
 
       {/* ── 右栏：选中节点详情（名称 / 类型 / 关系 / 路径分析） ── */}
@@ -901,6 +1050,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
             refs={chapterRefs}
             refsLoading={refsLoading}
             refsError={refsError}
+            onRetryRefs={reloadRefs}
             nodeById={nodeById}
             onSelect={setSelectedId}
             switchModule={switchModule}
@@ -956,7 +1106,12 @@ function GraphStage({ edges, selectedId, onSelect, nodeById }: GraphStageProps) 
   if (!selected) {
     return (
       <div className="novel-graph-stage">
-        <EmptyState title="暂无可绘制节点" hint="从左侧筛选中勾选设定类型。" />
+        <WorkspaceState
+          kind="no-selection"
+          density="inline"
+          title="从图谱中选择一个节点"
+          hint="层级图或列表视图也可以选择节点。"
+        />
       </div>
     );
   }
@@ -971,36 +1126,78 @@ function GraphStage({ edges, selectedId, onSelect, nodeById }: GraphStageProps) 
     });
   });
 
+  const currentId = selected.id;
+
+  function moveNeighbor(offset: number) {
+    if (neighbors.length === 0) return;
+    const currentIndex = neighbors.findIndex((node) => node.id === currentId);
+    const next =
+      neighbors[(currentIndex + offset + neighbors.length) % neighbors.length];
+    if (next) onSelect(next.id);
+  }
+
+  function handleNodeKeyDown(event: KeyboardEvent, node: GraphNode) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelect(node.id);
+      return;
+    }
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      event.preventDefault();
+      moveNeighbor(1);
+      return;
+    }
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      event.preventDefault();
+      moveNeighbor(-1);
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      const first = neighbors[0];
+      if (first) onSelect(first.id);
+      return;
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      const last = neighbors[neighbors.length - 1];
+      if (last) onSelect(last.id);
+    }
+  }
+
   return (
     <div className="novel-graph-stage">
       <svg
         className="novel-graph-svg"
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-        role="img"
-        aria-label={`以「${selected.label}」为中心的关系图`}
+        role="group"
+        aria-roledescription="关系图谱"
+        aria-label={`以「${selected.label}」为中心的关系网络，${total} 个邻接节点`}
       >
-        {neighborEdges.map((edge) => {
-          const neighbor = nodeById.get(edge.from === selected.id ? edge.to : edge.from);
-          if (!neighbor) return null;
-          const point = positions.get(neighbor.id);
-          if (!point) return null;
-          const midX = (SVG_CX + point.x) / 2;
-          const midY = (SVG_CY + point.y) / 2;
-          return (
-            <g key={edge.id}>
-              <line
-                className="novel-graph-edge"
-                x1={SVG_CX}
-                y1={SVG_CY}
-                x2={point.x}
-                y2={point.y}
-              />
-              <text className="novel-graph-edge-label" x={midX} y={midY} textAnchor="middle">
-                {edge.label}
-              </text>
-            </g>
-          );
-        })}
+        <g aria-hidden="true">
+          {neighborEdges.map((edge) => {
+            const neighbor = nodeById.get(edge.from === selected.id ? edge.to : edge.from);
+            if (!neighbor) return null;
+            const point = positions.get(neighbor.id);
+            if (!point) return null;
+            const midX = (SVG_CX + point.x) / 2;
+            const midY = (SVG_CY + point.y) / 2;
+            return (
+              <g key={edge.id}>
+                <line
+                  className="novel-graph-edge"
+                  x1={SVG_CX}
+                  y1={SVG_CY}
+                  x2={point.x}
+                  y2={point.y}
+                />
+                <text className="novel-graph-edge-label" x={midX} y={midY} textAnchor="middle">
+                  {edge.label}
+                </text>
+              </g>
+            );
+          })}
+        </g>
 
         {neighbors.map((node) => {
           const point = positions.get(node.id);
@@ -1014,17 +1211,41 @@ function GraphStage({ edges, selectedId, onSelect, nodeById }: GraphStageProps) 
               radius={24}
               selected={node.id === selectedId}
               onSelect={onSelect}
+              onKeyDown={handleNodeKeyDown}
             />
           );
         })}
 
-        <GraphNodeGroup node={selected} x={SVG_CX} y={SVG_CY} radius={30} selected onSelect={onSelect} />
+        <GraphNodeGroup
+          node={selected}
+          x={SVG_CX}
+          y={SVG_CY}
+          radius={30}
+          selected
+          onSelect={onSelect}
+          onKeyDown={handleNodeKeyDown}
+        />
       </svg>
       {total === 0 ? (
-        <p className="novel-meta novel-graph-stage-hint">该节点暂无可核对的邻接关系。</p>
+        <WorkspaceState
+          kind="no-data"
+          density="inline"
+          title="该节点暂无可核对的邻接关系"
+          hint="它与当前子图中的其他节点没有已登记的真实关系。"
+        />
       ) : null}
     </div>
   );
+}
+
+interface GraphNodeGroupProps {
+  node: GraphNode;
+  x: number;
+  y: number;
+  radius: number;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  onKeyDown: (event: KeyboardEvent, node: GraphNode) => void;
 }
 
 function GraphNodeGroup({
@@ -1034,28 +1255,20 @@ function GraphNodeGroup({
   radius,
   selected,
   onSelect,
-}: {
-  node: GraphNode;
-  x: number;
-  y: number;
-  radius: number;
-  selected: boolean;
-  onSelect: (id: string) => void;
-}) {
+  onKeyDown,
+}: GraphNodeGroupProps) {
+  const kindLabel = kindLabelOf(node);
+  const ariaLabel = `${kindLabel} ${node.label}${node.sub ? `，${node.sub}` : ""}${selected ? "，已选中" : ""}`;
   return (
     <g
       className={`novel-graph-node${selected ? " is-selected" : ""}`}
       data-kind={node.kind}
       role="button"
       tabIndex={0}
-      aria-label={`节点 ${node.label}`}
+      aria-label={ariaLabel}
+      aria-pressed={selected}
       onClick={() => onSelect(node.id)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onSelect(node.id);
-        }
-      }}
+      onKeyDown={(event) => onKeyDown(event, node)}
     >
       <circle className="novel-graph-node-circle" cx={x} cy={y} r={radius} />
       <text className="novel-graph-node-initial" x={x} y={y} textAnchor="middle" dominantBaseline="middle">
@@ -1099,6 +1312,7 @@ function TreeStage({
                   <button
                     type="button"
                     className={`novel-graph-row${node.id === selectedId ? " is-selected" : ""}`}
+                    aria-pressed={node.id === selectedId}
                     onClick={() => onSelect(node.id)}
                   >
                     <KindIcon node={node} />
@@ -1127,7 +1341,12 @@ function ListStage({
   if (edges.length === 0) {
     return (
       <div className="novel-graph-stage">
-        <EmptyState title="暂无可核对的关系边" hint="当前筛选下没有所属/成员或人物关系。" />
+        <WorkspaceState
+          kind="no-data"
+          density="inline"
+          title="暂无可核对的关系边"
+          hint="当前筛选下没有所属/成员或人物关系。"
+        />
       </div>
     );
   }
@@ -1193,6 +1412,7 @@ interface DetailPanelProps {
   refs: NovelEntityRef[];
   refsLoading: boolean;
   refsError: string | null;
+  onRetryRefs: () => void;
   nodeById: Map<string, GraphNode>;
   onSelect: (id: string) => void;
   switchModule: CreativeModuleProps["switchModule"];
@@ -1208,6 +1428,7 @@ function DetailPanel({
   refs,
   refsLoading,
   refsError,
+  onRetryRefs,
   nodeById,
   onSelect,
   switchModule,
@@ -1216,17 +1437,6 @@ function DetailPanel({
 }: DetailPanelProps) {
   const isCharacter = node.kind === "character";
   const factionText = isCharacter ? node.faction.trim() : "";
-
-  const chapterLine = refsLoading
-    ? "读取章节关联中…"
-    : refsError
-      ? "暂未提供"
-      : refs.length === 0
-        ? "暂无关联章节"
-        : `共 ${refs.length} 章：${refs
-            .slice(0, 3)
-            .map((ref) => ref.chapterTitle || ref.chapterId)
-            .join("、")}${refs.length > 3 ? ` 等 ${refs.length} 章` : ""}`;
 
   const related = incident
     .map((edge) => {
@@ -1267,7 +1477,9 @@ function DetailPanel({
             <dt>标签</dt>
             <dd>{node.tags.length > 0 ? node.tags.join("、") : "暂无标签"}</dd>
             <dt>出场章节</dt>
-            <dd>{chapterLine}</dd>
+            <dd>
+              <RefsBlock refs={refs} loading={refsLoading} error={refsError} onRetry={onRetryRefs} />
+            </dd>
           </dl>
         ) : (
           <dl className="novel-graph-fields">
@@ -1278,7 +1490,9 @@ function DetailPanel({
             <dt>标签</dt>
             <dd>{node.tags.length > 0 ? node.tags.join("、") : "暂无标签"}</dd>
             <dt>关联章节</dt>
-            <dd>{chapterLine}</dd>
+            <dd>
+              <RefsBlock refs={refs} loading={refsLoading} error={refsError} onRetry={onRetryRefs} />
+            </dd>
           </dl>
         )}
       </section>
@@ -1341,14 +1555,24 @@ function DetailPanel({
             </p>
           </>
         ) : (
-          <p className="novel-meta">暂未提供可核对路径。</p>
+          <WorkspaceState
+            kind="no-data"
+            density="inline"
+            title="当前可见子图中暂未找到两跳内可达路径"
+            hint="路径只基于已加载且当前可见的节点与边；加载更多子图后可能出现新路径。"
+          />
         )}
       </section>
 
       <section className="novel-graph-detail-section" aria-label="主要关联（部分）">
         <h4>主要关联（部分）</h4>
         {related.length === 0 ? (
-          <p className="novel-meta">暂无可核对的关联。</p>
+          <WorkspaceState
+            kind="no-data"
+            density="inline"
+            title="暂无可核对的关联"
+            hint="该节点与当前子图中的其他节点没有已登记的真实关系。"
+          />
         ) : (
           <ul className="novel-graph-related">
             {related.map(({ edge, target }) => (
@@ -1368,5 +1592,57 @@ function DetailPanel({
         )}
       </section>
     </div>
+  );
+}
+
+function RefsBlock({
+  refs,
+  loading,
+  error,
+  onRetry,
+}: {
+  refs: NovelEntityRef[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  if (loading) {
+    return <WorkspaceState kind="loading" density="inline" title="读取章节关联中…" />;
+  }
+  if (error) {
+    return (
+      <WorkspaceState
+        kind="error"
+        density="inline"
+        title="章节关联读取失败"
+        hint={error}
+        action={
+          <button type="button" className="novel-btn novel-btn-ghost" onClick={onRetry}>
+            重试
+          </button>
+        }
+      />
+    );
+  }
+  if (refs.length === 0) {
+    return (
+      <WorkspaceState
+        kind="no-data"
+        density="inline"
+        title="暂无关联章节"
+        hint="该实体尚未在章节中被引用。"
+      />
+    );
+  }
+  return (
+    <span className="novel-graph-refs">
+      <span>{`共 ${refs.length} 章：`}</span>
+      {refs.slice(0, 3).map((ref) => (
+        <span key={ref.id} className="novel-graph-refs-item">
+          {ref.chapterTitle || ref.chapterId}
+        </span>
+      ))}
+      {refs.length > 3 ? <span>等 {refs.length} 章</span> : null}
+    </span>
   );
 }

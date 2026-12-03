@@ -16,6 +16,7 @@
 pub mod agent_navigation;
 pub mod app_discovery;
 pub mod app_icons;
+pub mod favicon;
 pub mod router;
 pub mod target_resolver;
 pub mod window_manager;
@@ -23,6 +24,21 @@ pub mod window_manager;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
+
+/// v120（浏览器应用）：单网址覆盖浏览器。
+///
+/// 纯追加列，旧数据默认 NULL = 跟随全局默认；自引用外键在浏览器目标被删除时
+/// 置 NULL，不级联删除网址，也不复制浏览器配置。
+pub const MIGRATION_120: (i64, &'static str) = (
+    120,
+    r#"
+ALTER TABLE navigation_targets
+  ADD COLUMN browser_target_id TEXT
+  REFERENCES navigation_targets(id) ON DELETE SET NULL;
+CREATE INDEX idx_nav_targets_browser
+  ON navigation_targets(browser_target_id);
+"#,
+);
 
 /// 目标类型（与 navigation_targets.target_type 对应）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,0 +1,18 @@
+=== V3.1.2 tsc evidence ===
+Git HEAD: a7bb667de6e718e14160b926fc75d635fe6c8bf3
+Executed: 2026-12-01 21:49:56 (Asia/Shanghai)
+Command: npx tsc --noEmit
+ExitCode: 2
+--------------------------------------------------------------------------
+src/components/ui/NavIcons.test.tsx(49,46): error TS6133: 'token' is declared but its value is never read.
+src/workbench/creative/novel/NovelOverviewSummary.tsx(246,10): error TS6133: 'recentChaptersError' is declared but its value is never read.
+src/workbench/ProjectWorkspacePanel.tsx(770,13): error TS2322: Type '(chapterId: string | null) => void' is not assignable to type '(chapterId?: string | undefined) => void'.
+  Types of parameters 'chapterId' and 'chapterId' are incompatible.
+    Type 'string | undefined' is not assignable to type 'string | null'.
+      Type 'undefined' is not assignable to type 'string | null'.
+--------------------------------------------------------------------------
+范围核对：以上 3 个文件均不属于本任务（component-library / shelf / hooks / bridge 等），
+分别为其他 Agent 正在修改的 UI 图标测试、小说概览与工作区面板。
+本任务范围内 0 类型错误。
+前一次 21:49 之前的运行曾出现 13 个错误（同一批其他 Agent 文件，含 NovelOverviewSummary 多处未使用变量），
+错误集合随并发编辑变化；两次运行均未出现本任务文件路径。

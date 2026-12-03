@@ -248,7 +248,10 @@ pub fn parse_status_z(bytes: &[u8]) -> (Vec<GitStatusEntry>, bool) {
 ///
 /// `-uall` 把未跟踪目录展开成逐文件条目（默认折叠会把整个新目录记成一条
 /// `?? dir/`，丢失文件级判定所需的路径）。条目数与字节数双上限，超限如实标记。
-pub fn status_entries(root_path: &str, entry_cap: usize) -> Result<GitStatusSnapshot, GitReadError> {
+pub fn status_entries(
+    root_path: &str,
+    entry_cap: usize,
+) -> Result<GitStatusSnapshot, GitReadError> {
     let read = run_git("git", root_path, &["status", "--porcelain", "-z", "-uall"])?;
     if !read.success {
         return Err(GitReadError::CommandFailed);
@@ -433,8 +436,16 @@ fn probe_core(
     //    --path-format=absolute 需要 git >= 2.31；旧 git 上该参数报错，按非
     //    worktree 降级（is_worktree=false），不影响其余字段。
     let (is_worktree, main_repo_path) = match (
-        run_git(program, root_path, &["rev-parse", "--path-format=absolute", "--git-common-dir"]),
-        run_git(program, root_path, &["rev-parse", "--path-format=absolute", "--git-dir"]),
+        run_git(
+            program,
+            root_path,
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        ),
+        run_git(
+            program,
+            root_path,
+            &["rev-parse", "--path-format=absolute", "--git-dir"],
+        ),
     ) {
         (Ok(common), Ok(git_dir)) if common.success && git_dir.success => {
             let common = String::from_utf8_lossy(&common.stdout).trim().to_string();
@@ -654,7 +665,17 @@ mod tests {
         let main = temp_sub("wt-main");
         init_repo_with_commit(&main);
         let linked = temp_sub("wt-linked");
-        git_in(&main, &["worktree", "add", "-q", linked.to_str().unwrap(), "-b", "feature"]);
+        git_in(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                linked.to_str().unwrap(),
+                "-b",
+                "feature",
+            ],
+        );
 
         let info = probe(linked.to_str().unwrap());
         assert_eq!(info.status, DevGitStatus::Ok, "linked worktree 必须可探测");
@@ -664,9 +685,7 @@ mod tests {
             Some("feature"),
             "worktree 分支名必须正确"
         );
-        let main_path = info
-            .main_repo_path
-            .expect("worktree 必须给出主仓库路径");
+        let main_path = info.main_repo_path.expect("worktree 必须给出主仓库路径");
         assert_eq!(
             norm_path(&main_path),
             norm_path(main.to_str().unwrap()),
@@ -710,10 +729,8 @@ mod tests {
     #[test]
     fn git_run_reports_spawn_not_found_for_missing_executable() {
         // 用一个必然不存在的可执行名验证 spawn 失败路径（不依赖 git 是否安装）。
-        let mut cmd = crate::winproc::hidden(format!(
-            "td-no-such-bin-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let mut cmd =
+            crate::winproc::hidden(format!("td-no-such-bin-{}", uuid::Uuid::new_v4().simple()));
         cmd.args(["--version"]);
         match run_command(&mut cmd, STDOUT_BYTE_CAP) {
             Err(GitReadError::SpawnNotFound) => {}
@@ -783,9 +800,18 @@ mod tests {
         let snap = status_entries(dir.to_str().unwrap(), 50).expect("status 必须可读");
         assert!(!snap.truncated, "少量改动不应标记截断");
         let paths: Vec<&str> = snap.entries.iter().map(|e| e.path.as_str()).collect();
-        assert!(paths.contains(&" lead.txt"), "前导空格路径必须原样保留: {paths:?}");
-        assert!(paths.contains(&"中文 文件.txt"), "Unicode 路径必须原样保留: {paths:?}");
-        assert!(paths.contains(&"with space.txt"), "含空格路径必须原样保留: {paths:?}");
+        assert!(
+            paths.contains(&" lead.txt"),
+            "前导空格路径必须原样保留: {paths:?}"
+        );
+        assert!(
+            paths.contains(&"中文 文件.txt"),
+            "Unicode 路径必须原样保留: {paths:?}"
+        );
+        assert!(
+            paths.contains(&"with space.txt"),
+            "含空格路径必须原样保留: {paths:?}"
+        );
         let renamed = snap
             .entries
             .iter()
@@ -827,11 +853,17 @@ mod tests {
 
         let detailed = probe_detailed(dir.to_str().unwrap(), 50);
         assert_eq!(detailed.info.status, DevGitStatus::Ok);
-        assert!(detailed.status_error.is_none(), "正常仓库不应有 status 错误");
+        assert!(
+            detailed.status_error.is_none(),
+            "正常仓库不应有 status 错误"
+        );
         assert!(!detailed.status_truncated);
         let entries = detailed.status_entries.expect("展开模式必须给出条目");
         // `-uall` 展开未跟踪目录：newdir/ 必须变成 newdir/a.txt，而不是目录一条。
-        assert!(entries.iter().any(|e| e.path == "newdir/a.txt"), "{entries:?}");
+        assert!(
+            entries.iter().any(|e| e.path == "newdir/a.txt"),
+            "{entries:?}"
+        );
         assert_eq!(
             detailed.info.dirty_count,
             Some(entries.len() as i64),

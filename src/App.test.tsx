@@ -56,6 +56,35 @@ const actionsMock = vi.hoisted(() => ({
   load: vi.fn(),
 }));
 
+const tasksMock = vi.hoisted(() => ({ refresh: vi.fn() }));
+const navMock = vi.hoisted(() => ({
+  loadTaskLinks: vi.fn(),
+  loadTargets: vi.fn(),
+}));
+const captureMock = vi.hoisted(() => ({
+  refreshAfterCreated: vi.fn(async () => undefined),
+  state: { inboxCount: 0, inboxCountLoaded: false },
+}));
+const searchMock = vi.hoisted(() => ({
+  viewTaskFromQuickCapture: vi.fn(),
+}));
+const uiMock = vi.hoisted(() => ({
+  state: {
+    tab: "tasks" as string,
+    collectionSub: "inbox" as string,
+    bumpQuickAdd: vi.fn(),
+    showToast: vi.fn(),
+    setTab: vi.fn(),
+  },
+  reset() {
+    this.state.tab = "tasks";
+    this.state.collectionSub = "inbox";
+    this.state.bumpQuickAdd.mockClear();
+    this.state.showToast.mockClear();
+    this.state.setTab.mockClear();
+  },
+}));
+
 vi.mock("./lib/actionDataEvents", () => ({
   onActionsDataInvalidated: bridgeMock.listener("actions-data-invalidated"),
 }));
@@ -135,6 +164,7 @@ vi.mock("./lib/bridge", () => ({
   // 大型工作台启动失败提示（启动意图收敛）：外壳只订阅并弹提示，不在此测试打开窗口。
   onWorkbenchStartupFailed: bridgeMock.listener("workbench-startup-failed"),
   undoSnooze: async () => [0, 0],
+  fetchTask: async (id: string) => ({ id, title: "写周报" }),
 }));
 
 vi.mock("./hooks/useEdgeSnap", () => ({
@@ -176,7 +206,7 @@ vi.mock("./store/useSettingsStore", () => {
 });
 
 vi.mock("./store/useTasksStore", () => {
-  const state = { stats: null, refresh: () => undefined, loadStats: () => undefined };
+  const state = { stats: null, refresh: tasksMock.refresh, loadStats: vi.fn() };
   const useTasksStore = (sel: (s: typeof state) => unknown) => sel(state);
   (useTasksStore as unknown as { getState: () => typeof state }).getState = () => state;
   return { useTasksStore };
@@ -207,14 +237,31 @@ vi.mock("./store/useActionsStore", () => {
   };
 });
 
-vi.mock("./store/useUiStore", () => ({
-  useUiStore: (sel: (s: { bumpQuickAdd: () => undefined }) => unknown) =>
-    sel({ bumpQuickAdd: () => undefined }),
-}));
+vi.mock("./store/useUiStore", () => {
+  const useUiStore = (sel: (s: typeof uiMock.state) => unknown) => sel(uiMock.state);
+  (useUiStore as unknown as { getState: () => typeof uiMock.state }).getState = () =>
+    uiMock.state;
+  return { useUiStore };
+});
 
-vi.mock("./store/useNavigationStore", () => ({
-  useNavigationStore: (sel: (s: { loadTaskLinks: () => undefined; loadTargets: () => undefined }) => unknown) =>
-    sel({ loadTaskLinks: () => undefined, loadTargets: () => undefined }),
+vi.mock("./store/useCaptureStore", () => {
+  const useCaptureStore = (sel: (s: typeof captureMock.state) => unknown) =>
+    sel(captureMock.state);
+  (useCaptureStore as unknown as { getState: () => typeof captureMock }).getState = () =>
+    captureMock;
+  return { useCaptureStore };
+});
+
+vi.mock("./store/useNavigationStore", () => {
+  const state = { loadTaskLinks: navMock.loadTaskLinks, loadTargets: navMock.loadTargets };
+  const useNavigationStore = (sel: (s: typeof state) => unknown) => sel(state);
+  (useNavigationStore as unknown as { getState: () => typeof state }).getState = () => state;
+  return { useNavigationStore };
+});
+
+// 快速捕获建任务后的「查看」定位：只验证 App 把一次性意图交给既有通道。
+vi.mock("./lib/quickCaptureLocate", () => ({
+  viewTaskFromQuickCapture: searchMock.viewTaskFromQuickCapture,
 }));
 
 import App from "./App";
@@ -246,6 +293,12 @@ beforeEach(() => {
   bridgeMock.reset();
   settingsMock.reset();
   actionsMock.markExternalChange.mockClear();
+  tasksMock.refresh.mockClear();
+  navMock.loadTaskLinks.mockClear();
+  navMock.loadTargets.mockClear();
+  captureMock.refreshAfterCreated.mockClear();
+  searchMock.viewTaskFromQuickCapture.mockClear();
+  uiMock.reset();
   useEdgeSnapStore.getState().reset();
 });
 
@@ -407,6 +460,98 @@ describe("App · 行动数据跨窗口失效", () => {
     await renderApp();
     act(() => bridgeMock.emit("actions-data-invalidated", { operation: "ack", changed: 1 }));
     expect(actionsMock.markExternalChange).toHaveBeenCalledWith("list");
+  });
+});
+
+describe("App · 快速捕获事件（主窗口）", () => {
+  const quickCapturePayload = (kind: string, taskId: string | null) => ({
+    kind,
+    id: `cap-${kind}`,
+    task_id: taskId,
+    status: "inbox",
+  });
+
+  async function renderWithStartupCleared() {
+    const utils = await renderApp();
+    // App 启动自身会刷新任务与导航；事件断言只看事件增量。
+    tasksMock.refresh.mockClear();
+    navMock.loadTaskLinks.mockClear();
+    return utils;
+  }
+
+  async function waitForTaskRefreshWindow() {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+  }
+
+  it("普通文字 task_id=null：不刷新任务，只按收集箱可见性刷新计数", async () => {
+    await renderWithStartupCleared();
+    act(() => bridgeMock.emit("quick-capture-created", quickCapturePayload("text", null)));
+    await waitForTaskRefreshWindow();
+    expect(tasksMock.refresh).not.toHaveBeenCalled();
+    expect(navMock.loadTaskLinks).not.toHaveBeenCalled();
+    expect(captureMock.refreshAfterCreated).toHaveBeenCalledWith(false);
+  });
+
+  it("链接/想法 task_id=null：不刷新任务", async () => {
+    await renderWithStartupCleared();
+    act(() => bridgeMock.emit("quick-capture-created", quickCapturePayload("link", null)));
+    act(() => bridgeMock.emit("quick-capture-created", quickCapturePayload("idea", null)));
+    await waitForTaskRefreshWindow();
+    expect(tasksMock.refresh).not.toHaveBeenCalled();
+    expect(navMock.loadTaskLinks).not.toHaveBeenCalled();
+    expect(captureMock.refreshAfterCreated).toHaveBeenCalledTimes(2);
+    expect(captureMock.refreshAfterCreated).toHaveBeenLastCalledWith(false);
+  });
+
+  it("task_id 非空：400ms 合并窗口后刷新任务与导航", async () => {
+    await renderWithStartupCleared();
+    act(() => bridgeMock.emit("quick-capture-created", quickCapturePayload("task", "task-1")));
+    await waitFor(() => expect(tasksMock.refresh).toHaveBeenCalledTimes(1), { timeout: 1200 });
+    expect(navMock.loadTaskLinks).toHaveBeenCalledTimes(1);
+    expect(captureMock.refreshAfterCreated).toHaveBeenCalledWith(false);
+  });
+
+  it("task_id 非空：提示可定位的任务创建成功，「查看」走既有定位通道", async () => {
+    await renderWithStartupCleared();
+    act(() => bridgeMock.emit("quick-capture-created", quickCapturePayload("task", "task-1")));
+    await waitFor(() => expect(uiMock.state.showToast).toHaveBeenCalled());
+    const [message, options] = uiMock.state.showToast.mock.calls.at(-1) as [
+      string,
+      { action: { run: () => void } },
+    ];
+    expect(message).toContain("已创建任务");
+    options.action.run();
+    expect(searchMock.viewTaskFromQuickCapture).toHaveBeenCalledWith("task-1", "写周报");
+  });
+
+  it("收集箱可见：传完整刷新 true；不可见传 false", async () => {
+    await renderWithStartupCleared();
+    uiMock.state.tab = "inbox";
+    uiMock.state.collectionSub = "inbox";
+    act(() => bridgeMock.emit("quick-capture-created", quickCapturePayload("text", null)));
+    expect(captureMock.refreshAfterCreated).toHaveBeenLastCalledWith(true);
+
+    uiMock.state.tab = "notes";
+    uiMock.state.collectionSub = "notes";
+    act(() => bridgeMock.emit("quick-capture-created", quickCapturePayload("text", null)));
+    expect(captureMock.refreshAfterCreated).toHaveBeenLastCalledWith(false);
+  });
+
+  it("卸载释放 quick-capture 监听，事件不再送达", async () => {
+    const { unmount } = await renderWithStartupCleared();
+    expect(bridgeMock.subscriptions.filter((e) => e === "quick-capture-created")).toHaveLength(1);
+    unmount();
+    expect(bridgeMock.unlistened).toContain("quick-capture-created");
+    expect(bridgeMock.handlers.has("quick-capture-created")).toBe(false);
+  });
+
+  it("重复渲染不重复订阅同一事件", async () => {
+    const { rerender } = await renderWithStartupCleared();
+    expect(bridgeMock.subscriptions.filter((e) => e === "quick-capture-created")).toHaveLength(1);
+    rerender(<App />);
+    expect(bridgeMock.subscriptions.filter((e) => e === "quick-capture-created")).toHaveLength(1);
   });
 });
 

@@ -375,10 +375,8 @@ mod tests {
     use std::fs;
 
     fn temp_root(label: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "td-analysis-{label}-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("td-analysis-{label}-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         root
     }
@@ -405,7 +403,10 @@ mod tests {
         assert_eq!(report.folders[1].name, "beta");
         assert_eq!(report.folders[1].bytes, Some(50));
         assert!(!report.truncated);
-        assert_eq!(report.parent.as_deref(), Some(root.parent().unwrap().to_string_lossy().as_ref()));
+        assert_eq!(
+            report.parent.as_deref(),
+            Some(root.parent().unwrap().to_string_lossy().as_ref())
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -414,13 +415,23 @@ mod tests {
         let root = temp_root("largest");
         // 35 个文件 → 只返回最大的 30 个（1..=35 中的 6..=35）。
         for index in 1..=35u8 {
-            fs::write(root.join(format!("f{index:02}.bin")), vec![0u8; index as usize]).unwrap();
+            fs::write(
+                root.join(format!("f{index:02}.bin")),
+                vec![0u8; index as usize],
+            )
+            .unwrap();
         }
         let report = scan_with_limits(&root, 10_000, Duration::from_secs(5), 8).unwrap();
         assert_eq!(report.files.len(), MAX_FILES);
         assert_eq!(report.files.first().map(|f| f.bytes), Some(35));
-        assert_eq!(report.files.last().map(|f| f.bytes), Some(35 - (MAX_FILES as u64 - 1)));
-        assert!(report.files.windows(2).all(|pair| pair[0].bytes >= pair[1].bytes));
+        assert_eq!(
+            report.files.last().map(|f| f.bytes),
+            Some(35 - (MAX_FILES as u64 - 1))
+        );
+        assert!(report
+            .files
+            .windows(2)
+            .all(|pair| pair[0].bytes >= pair[1].bytes));
         fs::remove_dir_all(root).unwrap();
     }
 

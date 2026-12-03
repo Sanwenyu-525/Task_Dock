@@ -102,7 +102,9 @@ fn validate_shape(
     let mut shape = Vec::with_capacity(groups.len());
     for group in groups {
         if group.delete_paths.is_empty() {
-            return Err(invalid("每个重复组至少需要一个待删文件，且必须保留一个原文件"));
+            return Err(invalid(
+                "每个重复组至少需要一个待删文件，且必须保留一个原文件",
+            ));
         }
         // 零字节文件的 SHA-256 固定且可复核（e3b0c442…），不能仅因 size=0 就拒绝。
         if !is_sha256_hex(&group.expected_hash) {
@@ -159,7 +161,10 @@ pub fn plan(
     for (group, (keep_path, delete_paths)) in groups.iter().zip(shape.iter()) {
         let keep = by_path.get(&keep_path.to_lowercase());
         let keep_problem = match keep {
-            None => Some(("KEEP_UNVERIFIABLE", "没有取得保留文件的哈希结果".to_string())),
+            None => Some((
+                "KEEP_UNVERIFIABLE",
+                "没有取得保留文件的哈希结果".to_string(),
+            )),
             Some(item) if item.entry.error.is_some() => Some((
                 "KEEP_UNVERIFIABLE",
                 format!(
@@ -449,7 +454,10 @@ mod tests {
         assert_eq!(report.ok, 1, "{report:?}");
         assert_eq!(report.failed, 0, "{report:?}");
         assert!(Path::new(&keep).exists(), "保留文件不能被删除");
-        assert!(!Path::new(&delete).exists(), "待删文件应离开原路径（进入回收站）");
+        assert!(
+            !Path::new(&delete).exists(),
+            "待删文件应离开原路径（进入回收站）"
+        );
     }
 
     #[test]
@@ -561,7 +569,13 @@ mod tests {
         let keep = dir.write("keep.txt", b"0123456789");
         let delete = dir.write("delete.txt", b"0123456789");
         let mut last = None;
-        let planned = plan(&[group(&keep, &delete)], &[], &mut |p| last = Some(p), &|| false).unwrap();
+        let planned = plan(
+            &[group(&keep, &delete)],
+            &[],
+            &mut |p| last = Some(p),
+            &|| false,
+        )
+        .unwrap();
         assert_eq!(planned.groups.len(), 1);
         let last = last.expect("必须至少回调一次进度");
         assert_eq!(last.total, 2, "keep + delete 都要计入进度分母");

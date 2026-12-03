@@ -191,4 +191,3 @@ pub(super) fn write_json_atomic(path: &Path, content: &str) -> AppResult<()> {
     std::fs::write(&tmp, content)?;
     crate::commands::backup::commit_file(&tmp, path)
 }
-

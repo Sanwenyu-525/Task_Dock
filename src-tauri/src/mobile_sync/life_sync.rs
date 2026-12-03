@@ -170,10 +170,7 @@ struct LifeEventItemRow {
     updated_at: String,
 }
 
-fn load_life_event_item_row(
-    conn: &Connection,
-    id: &str,
-) -> AppResult<Option<LifeEventItemRow>> {
+fn load_life_event_item_row(conn: &Connection, id: &str) -> AppResult<Option<LifeEventItemRow>> {
     Ok(conn
         .query_row(
             "SELECT event_id, item_id, item_name_snapshot, quantity_value, quantity_unit,
@@ -411,11 +408,7 @@ pub(crate) fn apply_life_item_op(
                             let other_latest = latest_seq(conn, "life_item", &other_id)?;
                             let other_server =
                                 load_life_item_change(conn, &other_id, other_latest)?;
-                            conflicts.push(conflict(
-                                op,
-                                "life_item_name_conflict",
-                                other_server,
-                            ));
+                            conflicts.push(conflict(op, "life_item_name_conflict", other_server));
                             return Ok(());
                         }
                     }
@@ -593,7 +586,12 @@ fn soft_delete_event(conn: &Connection, event_id: &str) -> AppResult<()> {
 
 // ── 字段校验与写入 ──────────────────────────────────────────
 
-fn required_text(patch: &Map<String, Value>, key: &str, label: &str, max: usize) -> AppResult<String> {
+fn required_text(
+    patch: &Map<String, Value>,
+    key: &str,
+    label: &str,
+    max: usize,
+) -> AppResult<String> {
     let value = patch_string(patch, key)?.unwrap_or_default();
     let trimmed = value.trim().to_string();
     if trimmed.is_empty() {
@@ -621,15 +619,13 @@ fn optional_text_value(patch: &Map<String, Value>, key: &str) -> AppResult<Optio
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(value)) => Ok(Some(value.clone())),
         Some(Value::Number(value)) => Ok(Some(value.to_string())),
-        Some(_) => Err(AppError::Validation(format!(
-            "{key} 必须是字符串或 null"
-        ))),
+        Some(_) => Err(AppError::Validation(format!("{key} 必须是字符串或 null"))),
     }
 }
 
 fn patch_iso_required(patch: &Map<String, Value>, key: &str) -> AppResult<String> {
-    let ms = patch_ms(patch, key)?
-        .ok_or_else(|| AppError::Validation(format!("{key} 不能为空")))?;
+    let ms =
+        patch_ms(patch, key)?.ok_or_else(|| AppError::Validation(format!("{key} 不能为空")))?;
     if ms <= 0 {
         return Err(AppError::Validation(format!("{key} 非法")));
     }
@@ -662,18 +658,15 @@ fn patch_money(patch: &Map<String, Value>, key: &str) -> AppResult<Option<i64>> 
 
 fn patch_currency(patch: &Map<String, Value>) -> AppResult<String> {
     let text = patch_string(patch, "currency")?.unwrap_or_default();
-    normalize_currency(Some(text.as_str())).map_err(|_| {
-        AppError::Validation("currency 必须是三位字母代码或 null".into())
-    })
+    normalize_currency(Some(text.as_str()))
+        .map_err(|_| AppError::Validation("currency 必须是三位字母代码或 null".into()))
 }
 
 /// 兼容旧客户端：未带 amountScale 时按历史两位小数解释，绝不改变已有金额。
 fn patch_amount_scale(patch: &Map<String, Value>) -> AppResult<i64> {
     let scale = patch_i64(patch, "amountScale")?.unwrap_or(2);
     if !(0..=3).contains(&scale) {
-        return Err(AppError::Validation(
-            "amountScale 必须是 0–3 的整数".into(),
-        ));
+        return Err(AppError::Validation("amountScale 必须是 0–3 的整数".into()));
     }
     Ok(scale)
 }
@@ -702,7 +695,9 @@ fn patch_aliases(patch: &Map<String, Value>) -> AppResult<Option<Vec<String>>> {
             }
             Ok(Some(aliases))
         }
-        Some(_) => Err(AppError::Validation("aliases 必须是字符串数组或 null".into())),
+        Some(_) => Err(AppError::Validation(
+            "aliases 必须是字符串数组或 null".into(),
+        )),
     }
 }
 
@@ -718,14 +713,18 @@ fn validate_event_type(value: &str) -> AppResult<String> {
 fn validate_event_source(value: &str) -> AppResult<String> {
     match value {
         "manual" | "capture" => Ok(value.to_string()),
-        _ => Err(AppError::Validation("source 必须是 manual 或 capture".into())),
+        _ => Err(AppError::Validation(
+            "source 必须是 manual 或 capture".into(),
+        )),
     }
 }
 
 fn validate_link_owner_type(value: &str) -> AppResult<String> {
     match value {
         "event" | "item" => Ok(value.to_string()),
-        _ => Err(AppError::Validation("ownerType 必须是 event 或 item".into())),
+        _ => Err(AppError::Validation(
+            "ownerType 必须是 event 或 item".into(),
+        )),
     }
 }
 
@@ -743,10 +742,7 @@ fn validate_transfer_state(value: &str) -> AppResult<String> {
     }
 }
 
-fn ensure_life_item_target(
-    conn: &Connection,
-    item_id: Option<&str>,
-) -> AppResult<Option<String>> {
+fn ensure_life_item_target(conn: &Connection, item_id: Option<&str>) -> AppResult<Option<String>> {
     let Some(id) = item_id.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
@@ -793,8 +789,8 @@ fn insert_life_item_from_patch(conn: &Connection, op: &SyncOp) -> AppResult<()> 
         .to_string();
     let aliases = patch_aliases(&op.patch)?.unwrap_or_default();
     let created_at = patch_iso_optional(&op.patch, "createdAt")?.unwrap_or_else(now_iso);
-    let updated_at = patch_iso_optional(&op.patch, "updatedAt")?
-        .unwrap_or_else(|| created_at.clone());
+    let updated_at =
+        patch_iso_optional(&op.patch, "updatedAt")?.unwrap_or_else(|| created_at.clone());
     // 同名商品必须复用，不制造重复商品。
     let existing: Option<String> = conn
         .query_row(
@@ -895,8 +891,8 @@ fn insert_life_event_from_patch(conn: &Connection, op: &SyncOp) -> AppResult<()>
         .trim()
         .to_string();
     let created_at = patch_iso_optional(&op.patch, "createdAt")?.unwrap_or_else(now_iso);
-    let updated_at = patch_iso_optional(&op.patch, "updatedAt")?
-        .unwrap_or_else(|| created_at.clone());
+    let updated_at =
+        patch_iso_optional(&op.patch, "updatedAt")?.unwrap_or_else(|| created_at.clone());
     conn.execute(
         "INSERT INTO life_events
          (id, event_type, title, description, occurred_at, merchant, source, created_at, updated_at)
@@ -978,10 +974,7 @@ fn update_life_event_from_patch(
 fn insert_life_event_item_from_patch(conn: &Connection, op: &SyncOp) -> AppResult<()> {
     let event_id = required_text(&op.patch, "eventId", "eventId", 64)?;
     ensure_life_event_target(conn, &event_id)?;
-    let item_id = ensure_life_item_target(
-        conn,
-        patch_string(&op.patch, "itemId")?.as_deref(),
-    )?;
+    let item_id = ensure_life_item_target(conn, patch_string(&op.patch, "itemId")?.as_deref())?;
     let snapshot = required_text(&op.patch, "itemNameSnapshot", "商品名称快照", 80)?;
     let quantity = patch_quantity(&op.patch, "quantityValue")?;
     let unit = patch_string(&op.patch, "quantityUnit")?
@@ -997,8 +990,8 @@ fn insert_life_event_item_from_patch(conn: &Connection, op: &SyncOp) -> AppResul
         .trim()
         .to_string();
     let created_at = patch_iso_optional(&op.patch, "createdAt")?.unwrap_or_else(now_iso);
-    let updated_at = patch_iso_optional(&op.patch, "updatedAt")?
-        .unwrap_or_else(|| created_at.clone());
+    let updated_at =
+        patch_iso_optional(&op.patch, "updatedAt")?.unwrap_or_else(|| created_at.clone());
     conn.execute(
         "INSERT INTO life_event_items
          (id, event_id, item_id, item_name_snapshot, quantity_value, quantity_unit,
@@ -1111,11 +1104,7 @@ fn update_life_event_item_from_patch(
     Ok(())
 }
 
-fn ensure_link_owner(
-    conn: &Connection,
-    owner_type: &str,
-    owner_id: &str,
-) -> AppResult<()> {
+fn ensure_link_owner(conn: &Connection, owner_type: &str, owner_id: &str) -> AppResult<()> {
     let exists = match owner_type {
         "event" => conn
             .query_row(
@@ -1178,16 +1167,25 @@ fn ensure_link_unique(
 }
 
 fn insert_life_document_link_from_patch(conn: &Connection, op: &SyncOp) -> AppResult<()> {
-    let owner_type = validate_link_owner_type(
-        &required_text(&op.patch, "ownerType", "ownerType", 16)?,
-    )?;
+    let owner_type =
+        validate_link_owner_type(&required_text(&op.patch, "ownerType", "ownerType", 16)?)?;
     let owner_id = required_text(&op.patch, "ownerId", "ownerId", 64)?;
     ensure_link_owner(conn, &owner_type, &owner_id)?;
     let document_ref = required_text(&op.patch, "documentRef", "票据引用", 500)?;
-    let document_source = validate_link_source(
-        &required_text(&op.patch, "documentSource", "documentSource", 32)?,
+    let document_source = validate_link_source(&required_text(
+        &op.patch,
+        "documentSource",
+        "documentSource",
+        32,
+    )?)?;
+    ensure_link_unique(
+        conn,
+        &owner_type,
+        &owner_id,
+        &document_ref,
+        &document_source,
+        None,
     )?;
-    ensure_link_unique(conn, &owner_type, &owner_id, &document_ref, &document_source, None)?;
     let document_name = patch_string(&op.patch, "documentName")?
         .unwrap_or_default()
         .trim()
@@ -1211,7 +1209,9 @@ fn insert_life_document_link_from_patch(conn: &Connection, op: &SyncOp) -> AppRe
         Some(value) if !value.trim().is_empty() => {
             let trimmed = value.trim();
             if !matches!(trimmed, "shelf_item" | "file") {
-                return Err(AppError::Validation("remoteSource 只能是 shelf_item 或 file".into()));
+                return Err(AppError::Validation(
+                    "remoteSource 只能是 shelf_item 或 file".into(),
+                ));
             }
             Some(trimmed.to_string())
         }
@@ -1221,8 +1221,8 @@ fn insert_life_document_link_from_patch(conn: &Connection, op: &SyncOp) -> AppRe
         &patch_string(&op.patch, "transferState")?.unwrap_or_else(|| "metadata_only".to_string()),
     )?;
     let created_at = patch_iso_optional(&op.patch, "createdAt")?.unwrap_or_else(now_iso);
-    let updated_at = patch_iso_optional(&op.patch, "updatedAt")?
-        .unwrap_or_else(|| created_at.clone());
+    let updated_at =
+        patch_iso_optional(&op.patch, "updatedAt")?.unwrap_or_else(|| created_at.clone());
     conn.execute(
         "INSERT INTO life_document_links
          (id, owner_type, owner_id, document_ref, document_source, document_name, mime,
@@ -1377,9 +1377,12 @@ mod tests {
     fn patch_quantity_keeps_legacy_zero_without_accepting_garbage() {
         // 同步复制的是既有记录，不能因为输入层现在要求正数就让历史 0 卡住同步。
         assert_eq!(
-            patch_quantity(&patch("quantityValue", Value::String("0".into())), "quantityValue")
-                .unwrap()
-                .as_deref(),
+            patch_quantity(
+                &patch("quantityValue", Value::String("0".into())),
+                "quantityValue"
+            )
+            .unwrap()
+            .as_deref(),
             Some("0")
         );
         assert_eq!(

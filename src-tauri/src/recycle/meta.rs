@@ -339,9 +339,16 @@ mod tests {
 
     #[test]
     fn future_or_zero_time_is_rejected() {
-        assert_eq!(parse_meta(&build_v2(r"D:\a.txt", 1, 0, None), NOW).anomaly, Some(ANOMALY_BAD_TIME));
         assert_eq!(
-            parse_meta(&build_v2(r"D:\a.txt", 1, NOW + 1000 * 86_400_000, None), NOW).anomaly,
+            parse_meta(&build_v2(r"D:\a.txt", 1, 0, None), NOW).anomaly,
+            Some(ANOMALY_BAD_TIME)
+        );
+        assert_eq!(
+            parse_meta(
+                &build_v2(r"D:\a.txt", 1, NOW + 1000 * 86_400_000, None),
+                NOW
+            )
+            .anomaly,
             Some(ANOMALY_BAD_TIME)
         );
     }

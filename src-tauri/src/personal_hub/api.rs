@@ -153,9 +153,8 @@ impl HubApi {
         match method {
             "identity.get_public" => {
                 let identity = self.identity.load_identity()?;
-                Ok(serde_json::to_value(identity).map_err(|e| {
-                    HubError::Storage(format!("serialize identity failed: {}", e))
-                })?)
+                Ok(serde_json::to_value(identity)
+                    .map_err(|e| HubError::Storage(format!("serialize identity failed: {}", e)))?)
             }
             "pairing.create_invitation" => {
                 let ttl_seconds = match params.get("ttlSeconds") {
@@ -184,12 +183,13 @@ impl HubApi {
             }
             "pairing.decide" => {
                 let request_id = required_str(params, "requestId")?;
-                let approved = params
-                    .get("approved")
-                    .and_then(Value::as_bool)
-                    .ok_or_else(|| {
-                        HubError::InvalidInvitation("approved must be a boolean".into())
-                    })?;
+                let approved =
+                    params
+                        .get("approved")
+                        .and_then(Value::as_bool)
+                        .ok_or_else(|| {
+                            HubError::InvalidInvitation("approved must be a boolean".into())
+                        })?;
                 let decision = self.pairing.decide_pairing_request(request_id, approved)?;
                 Ok(serde_json::to_value(decision).map_err(|e| {
                     HubError::Storage(format!("serialize pairing decision failed: {}", e))
@@ -244,10 +244,7 @@ fn error_response(id: Option<Value>, code: &str, message: &str) -> String {
         out.insert("id".into(), id);
     }
     out.insert("ok".into(), Value::Bool(false));
-    out.insert(
-        "error".into(),
-        json!({ "code": code, "message": message }),
-    );
+    out.insert("error".into(), json!({ "code": code, "message": message }));
     Value::Object(out).to_string()
 }
 
@@ -260,7 +257,10 @@ fn error_code(err: &HubError) -> (&'static str, String) {
         HubError::InvalidSession(message) => ("INVALID_REQUEST", message.clone()),
         HubError::Network(message) => ("NETWORK_ERROR", message.clone()),
         HubError::Storage(message) => ("STORAGE_ERROR", message.clone()),
-        HubError::LocalAuthRequired => ("LOCAL_AUTH_REQUIRED", "local authentication required".into()),
+        HubError::LocalAuthRequired => (
+            "LOCAL_AUTH_REQUIRED",
+            "local authentication required".into(),
+        ),
         HubError::LocalAuthFailed(message) => ("LOCAL_AUTH_FAILED", message.clone()),
     }
 }
@@ -307,7 +307,10 @@ mod tests {
     #[test]
     fn identity_get_public_returns_no_private_material() {
         let f = fixture("identity");
-        let response = parse(&f.api.handle_request(r#"{"id":1,"method":"identity.get_public"}"#));
+        let response = parse(
+            &f.api
+                .handle_request(r#"{"id":1,"method":"identity.get_public"}"#),
+        );
         assert_eq!(response["ok"], true);
         assert_eq!(response["id"], 1);
         let result = &response["result"];

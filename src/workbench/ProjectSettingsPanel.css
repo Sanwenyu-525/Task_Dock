@@ -116,6 +116,25 @@
   min-width: 0;
 }
 
+/* 工作目录登记了路径但磁盘上不可读：如实标注，不提供打开入口。 */
+.ws-settings-path-invalid {
+  color: var(--color-warning);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+/* 目标资料保存失败的页内错误位（草稿保留，不清空表单）。 */
+.ws-settings-form-error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-body);
+}
+
 .ws-settings-inline-btn {
   flex: 0 0 auto;
   height: 26px;
@@ -236,52 +255,6 @@
   background: color-mix(in srgb, var(--surface-raised) 60%, transparent);
 }
 
-/* ── 成员与权限 ───────────────────────────────────────────────────── */
-.ws-settings-member-table {
-  display: flex;
-  flex-direction: column;
-}
-
-.ws-settings-member-head,
-.ws-settings-member-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 1.2fr) 84px minmax(0, 1.1fr) 84px;
-  gap: var(--space-2-5);
-  align-items: center;
-  font-size: var(--font-size-secondary);
-  min-width: 0;
-}
-
-.ws-settings-member-head {
-  padding: 0 0 var(--space-1-5);
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.ws-settings-member-row {
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.ws-settings-member-row[data-muted="true"] {
-  opacity: 0.72;
-}
-
-.ws-settings-member-name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.ws-settings-member-name strong {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ── 仓库与目录 ───────────────────────────────────────────────────── */
 .ws-settings-repo-actions {
   display: flex;
@@ -386,10 +359,6 @@
   height: 28px;
 }
 
-.ws-settings-danger-item .ws-confirm {
-  flex: 1 1 100%;
-}
-
 /* ── 项目资源卡（空状态收紧）────────────────────────────────────── */
 /* 空集合 / 筛选为空时不再渲染带大内边距的居中空态，只留一行说明；
    类型选择、笔记搜索与选择、Agent 会话选择、产物路径、关联按钮、筛选、总数、
@@ -451,19 +420,6 @@
 
   .ws-settings-facts .ws-fact > span:first-child {
     min-width: 0;
-  }
-
-  .ws-settings-member-head {
-    display: none;
-  }
-
-  .ws-settings-member-row {
-    grid-template-columns: minmax(0, 1fr) 84px;
-    gap: var(--space-1) var(--space-2);
-  }
-
-  .ws-settings-member-row > .ws-meta {
-    grid-column: 1 / -1;
   }
 
   .ws-settings-config-row,

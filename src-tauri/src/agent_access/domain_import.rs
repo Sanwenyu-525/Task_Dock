@@ -6,9 +6,7 @@ use serde_json::Value;
 
 use crate::agent_access::store::{self, WriteGuard};
 use crate::agent_access::{forbidden, permissions as perms, validation, Principal};
-use crate::commands::comic_workspace::{
-    owner_project_id, read_media, validate_media_meta,
-};
+use crate::commands::comic_workspace::{owner_project_id, read_media, validate_media_meta};
 use crate::commands::game_workspace::{
     game_asset_updated_at_in_conn, game_facts_updated_at_in_conn,
 };
@@ -20,17 +18,18 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
+use super::domains::policy::read_snapshot;
 use super::domains::{
     comic, development, game, general, novel, read_revision_snapshot, registry, DomainKind,
 };
-use super::domains::policy::read_snapshot;
 use super::sync::{ImportEnvelope, ParsedDocument};
 
 /// 正文上限：与单文件导入上限一致，不再额外放大。
 const MAX_TEXT_BYTES: usize = super::MAX_IMPORT_BYTES as usize;
 
 fn supports_file(op: &registry::DomainOperationDef) -> bool {
-    op.access == registry::OperationAccess::Write && op.interfaces.contains(&registry::Interface::File)
+    op.access == registry::OperationAccess::Write
+        && op.interfaces.contains(&registry::Interface::File)
 }
 
 fn file_operation(kind: &str) -> Option<&'static registry::DomainOperationDef> {
@@ -38,7 +37,10 @@ fn file_operation(kind: &str) -> Option<&'static registry::DomainOperationDef> {
 }
 
 pub(crate) fn kinds() -> impl Iterator<Item = &'static str> {
-    registry::all_operations().iter().filter(|op| supports_file(op)).map(|op| op.id)
+    registry::all_operations()
+        .iter()
+        .filter(|op| supports_file(op))
+        .map(|op| op.id)
 }
 
 pub fn is_domain_kind(kind: &str) -> bool {
@@ -72,9 +74,7 @@ pub fn validate_envelope(envelope: &ImportEnvelope) -> AppResult<()> {
                 .and_then(Value::as_str)
                 .ok_or_else(|| validation("payload 缺少字符串字段 content"))?;
             if content.len() > MAX_TEXT_BYTES {
-                return Err(validation(format!(
-                    "正文超过 {MAX_TEXT_BYTES} 字节上限"
-                )));
+                return Err(validation(format!("正文超过 {MAX_TEXT_BYTES} 字节上限")));
             }
         }
         "comic.media.update" => {
@@ -126,9 +126,15 @@ pub fn validate_envelope(envelope: &ImportEnvelope) -> AppResult<()> {
                 return Err(validation("创建类导入禁止提供 base_revision"));
             }
             match kind {
-                "game.build.create" => { read_payload::<game::CreateBuildInput>(envelope)?; }
-                "game.test.create" => { read_payload::<game::CreateTestInput>(envelope)?; }
-                _ => { read_payload::<development::CreateTaskLinkInput>(envelope)?; }
+                "game.build.create" => {
+                    read_payload::<game::CreateBuildInput>(envelope)?;
+                }
+                "game.test.create" => {
+                    read_payload::<game::CreateTestInput>(envelope)?;
+                }
+                _ => {
+                    read_payload::<development::CreateTaskLinkInput>(envelope)?;
+                }
             }
             return Ok(());
         }
@@ -152,25 +158,29 @@ fn read_payload<T: serde::de::DeserializeOwned>(envelope: &ImportEnvelope) -> Ap
 
 fn read_milestone_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMilestoneInput> {
     let mut input: general::SaveMilestoneInput = read_payload(envelope)?;
-    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    input.expected_revision =
+        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
     Ok(input)
 }
 
 fn read_material_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMaterialInput> {
     let mut input: general::SaveMaterialInput = read_payload(envelope)?;
-    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    input.expected_revision =
+        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
     Ok(input)
 }
 
 fn read_asset_input(envelope: &ImportEnvelope) -> AppResult<game::SaveAssetInput> {
     let mut input: game::SaveAssetInput = read_payload(envelope)?;
-    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    input.expected_revision =
+        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
     Ok(input)
 }
 
 fn read_facts_input(envelope: &ImportEnvelope) -> AppResult<game::ConfirmFactsInput> {
     let mut input: game::ConfirmFactsInput = read_payload(envelope)?;
-    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    input.expected_revision =
+        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
     Ok(input)
 }
 
@@ -185,16 +195,14 @@ fn envelope_revision(
     match (id, envelope.base_revision) {
         (None, None) => Ok(None),
         (Some(id), Some(revision)) if !id.trim().is_empty() && revision >= 0 => Ok(Some(revision)),
-        _ => Err(validation("创建时省略 id 与 base_revision，更新需同时提供两者")),
+        _ => Err(validation(
+            "创建时省略 id 与 base_revision，更新需同时提供两者",
+        )),
     }
 }
 
 /// 目标资源的真实项目归属（查不到返回 `None`，不猜、不读文件声明）。
-pub fn resource_project(
-    db: &Db,
-    kind: &str,
-    doc: &ParsedDocument,
-) -> AppResult<Option<String>> {
+pub fn resource_project(db: &Db, kind: &str, doc: &ParsedDocument) -> AppResult<Option<String>> {
     let id = resource_id_of(doc, kind);
     let Some(table) = resource_table(kind).filter(|_| !id.is_empty()) else {
         return Ok(None);
@@ -243,7 +251,10 @@ fn resource_id_of(doc: &ParsedDocument, kind: &str) -> String {
     let key = match kind {
         "novel.chapter.content.update" => "chapter_id",
         "comic.media.update" | "comic.media.adopt" => "media_id",
-        "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm" => "id",
+        "general.milestone.save"
+        | "general.material.save"
+        | "game.asset.save"
+        | "game.facts.confirm" => "id",
         _ => return String::new(),
     };
     doc.envelope
@@ -275,27 +286,30 @@ pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
             let id = field(doc, "media_id")?;
             read_snapshot(db, |conn| {
                 let media = read_media(conn, &id)?;
-                Ok(read_revision_snapshot(
-                    conn,
-                    "comic.media_version",
-                    &id,
-                    &media.updated_at,
-                )?
-                .revision)
+                Ok(
+                    read_revision_snapshot(conn, "comic.media_version", &id, &media.updated_at)?
+                        .revision,
+                )
             })
         }
         "general.milestone.save" => {
             let id = field(doc, "id")?;
             read_snapshot(db, |conn| {
                 let milestone = general_milestone_read_in_conn(conn, &id)?;
-                Ok(read_revision_snapshot(conn, "general.milestone", &id, &milestone.updated_at)?.revision)
+                Ok(
+                    read_revision_snapshot(conn, "general.milestone", &id, &milestone.updated_at)?
+                        .revision,
+                )
             })
         }
         "general.material.save" | "game.asset.save" => {
             let id = field(doc, "id")?;
             read_snapshot(db, |conn| {
                 let (kind, updated_at) = if doc.envelope.kind == "general.material.save" {
-                    ("general.material", general_material_updated_at_in_conn(conn, &id)?)
+                    (
+                        "general.material",
+                        general_material_updated_at_in_conn(conn, &id)?,
+                    )
                 } else {
                     ("game.asset", game_asset_updated_at_in_conn(conn, &id)?)
                 };
@@ -325,7 +339,8 @@ pub fn import_document_guarded(
     guard: &dyn WriteGuard,
 ) -> AppResult<String> {
     let kind = doc.envelope.kind.as_str();
-    let write = capability(kind).ok_or_else(|| validation(format!("未支持的领域导入类型: {kind}")))?;
+    let write =
+        capability(kind).ok_or_else(|| validation(format!("未支持的领域导入类型: {kind}")))?;
     validate_envelope(&doc.envelope)?;
     let base = doc.envelope.base_revision.unwrap_or(0);
     let project_id = project_id.trim();
@@ -338,7 +353,10 @@ pub fn import_document_guarded(
     perms::require(db, principal, write, project_id)?;
 
     if requires_project_policy(kind) {
-        let grant = principal.import.as_ref().ok_or_else(|| forbidden("领域写入缺少项目导入授权"))?;
+        let grant = principal
+            .import
+            .as_ref()
+            .ok_or_else(|| forbidden("领域写入缺少项目导入授权"))?;
         if grant.project_id.trim().is_empty()
             || grant.project_id.trim() != project_id
             || grant.authorization_id == "manual-approval"
@@ -412,12 +430,7 @@ pub fn import_document_guarded(
             let (media, revision) = db.with_transaction(|conn| {
                 guard.check(conn)?;
                 let out = comic::adopt_media_in_conn(
-                    conn,
-                    principal,
-                    project_id,
-                    &media_id,
-                    base,
-                    guard,
+                    conn, principal, project_id, &media_id, base, guard,
                 )?;
                 guard.complete(conn)?;
                 Ok(out)
@@ -440,8 +453,15 @@ pub fn import_document_guarded(
                 guard.complete(conn)?;
                 Ok(row)
             })?;
-            (format!("登记构建 {}（未独立验证，revision {}）", row.id, row.revision),
-                "game.build", row.id, Some(row.revision))
+            (
+                format!(
+                    "登记构建 {}（未独立验证，revision {}）",
+                    row.id, row.revision
+                ),
+                "game.build",
+                row.id,
+                Some(row.revision),
+            )
         }
         "game.test.create" => {
             let input = read_payload(&doc.envelope)?;
@@ -451,26 +471,45 @@ pub fn import_document_guarded(
                 guard.complete(conn)?;
                 Ok(row)
             })?;
-            (format!("登记测试 {}（未独立验证，revision {}）", row.id, row.revision),
-                "game.test", row.id, Some(row.revision))
+            (
+                format!(
+                    "登记测试 {}（未独立验证，revision {}）",
+                    row.id, row.revision
+                ),
+                "game.test",
+                row.id,
+                Some(row.revision),
+            )
         }
         "general.milestone.save" => {
             let input = read_milestone_input(&doc.envelope)?;
             let row = general::save_milestone_with_guard(db, principal, project_id, input, guard)?;
-            (format!("保存通用里程碑 {}（revision {}）", row.id, row.revision),
-                "general.milestone", row.id, Some(row.revision))
+            (
+                format!("保存通用里程碑 {}（revision {}）", row.id, row.revision),
+                "general.milestone",
+                row.id,
+                Some(row.revision),
+            )
         }
         "general.material.save" => {
             let input = read_material_input(&doc.envelope)?;
             let row = general::save_material_with_guard(db, principal, project_id, input, guard)?;
-            (format!("保存通用资料 {}（revision {}）", row.id, row.revision),
-                "general.material", row.id, Some(row.revision))
+            (
+                format!("保存通用资料 {}（revision {}）", row.id, row.revision),
+                "general.material",
+                row.id,
+                Some(row.revision),
+            )
         }
         "game.asset.save" => {
             let input = read_asset_input(&doc.envelope)?;
             let row = game::save_asset_with_guard(db, principal, project_id, input, guard)?;
-            (format!("保存游戏资源 {}（revision {}）", row.id, row.revision),
-                "game.asset", row.id, Some(row.revision))
+            (
+                format!("保存游戏资源 {}（revision {}）", row.id, row.revision),
+                "game.asset",
+                row.id,
+                Some(row.revision),
+            )
         }
         "game.facts.confirm" => {
             let input = read_facts_input(&doc.envelope)?;
@@ -484,10 +523,17 @@ pub fn import_document_guarded(
         }
         "development.task_link.create" => {
             let input = read_payload(&doc.envelope)?;
-            let link = development::create_task_link_with_guard(db, principal, project_id, input, guard)?;
-            let id = link["id"].as_str()
+            let link =
+                development::create_task_link_with_guard(db, principal, project_id, input, guard)?;
+            let id = link["id"]
+                .as_str()
                 .ok_or_else(|| AppError::Unavailable("缺少开发证据关联 ID".into()))?;
-            (format!("关联开发任务证据 {id}"), "development.task_link", id.to_string(), None)
+            (
+                format!("关联开发任务证据 {id}"),
+                "development.task_link",
+                id.to_string(),
+                None,
+            )
         }
         other => return Err(validation(format!("未支持的领域导入类型: {other}"))),
     };
@@ -541,9 +587,7 @@ fn content_field(doc: &ParsedDocument) -> AppResult<String> {
         .and_then(Value::as_str)
         .ok_or_else(|| validation("payload 缺少字符串字段 content"))?;
     if content.len() > MAX_TEXT_BYTES {
-        return Err(validation(format!(
-            "正文超过 {MAX_TEXT_BYTES} 字节上限"
-        )));
+        return Err(validation(format!("正文超过 {MAX_TEXT_BYTES} 字节上限")));
     }
     Ok(content.to_string())
 }
@@ -718,7 +762,10 @@ mod tests {
                         rusqlite::params![id],
                         |r| r.get(0),
                     )?;
-                    Ok(read_revision_snapshot(conn, "comic.media_version", id, &updated_at)?.revision)
+                    Ok(
+                        read_revision_snapshot(conn, "comic.media_version", id, &updated_at)?
+                            .revision,
+                    )
                 })
                 .expect("读素材版本")
         }
@@ -757,9 +804,14 @@ mod tests {
             );
             let op = super::super::domains::find_operation(kind)
                 .unwrap_or_else(|| panic!("注册中心缺少 {kind}"));
-            assert_eq!(op.revision_required, !requires_project_policy(kind), "{kind} 的固定 revision 要求不一致");
+            assert_eq!(
+                op.revision_required,
+                !requires_project_policy(kind),
+                "{kind} 的固定 revision 要求不一致"
+            );
             assert!(
-                op.interfaces.contains(&super::super::domains::Interface::File),
+                op.interfaces
+                    .contains(&super::super::domains::Interface::File),
                 "{kind} 的 Manifest 未声明 file 接口"
             );
             assert!(resource_table(kind).is_some(), "{kind} 缺少资源归属映射");
@@ -776,7 +828,10 @@ mod tests {
         assert_eq!(doc.envelope.kind, "novel.chapter.content.update");
         assert_eq!(doc.envelope.base_revision, Some(3));
         assert_eq!(
-            doc.envelope.payload.get("chapter_id").and_then(Value::as_str),
+            doc.envelope
+                .payload
+                .get("chapter_id")
+                .and_then(Value::as_str),
             Some("ch1")
         );
         assert_eq!(
@@ -788,16 +843,16 @@ mod tests {
     #[test]
     fn update_without_base_revision_is_rejected() {
         let raw = "---\nkind: novel.chapter.content.update\nchapter_id: ch1\n---\n正文\n";
-        let err = sync::parse_external_document(raw, std::path::Path::new("inbox/a.md"))
-            .unwrap_err();
+        let err =
+            sync::parse_external_document(raw, std::path::Path::new("inbox/a.md")).unwrap_err();
         assert!(err.user_message().contains("base_revision"), "{err:?}");
     }
 
     #[test]
     fn media_update_cannot_set_adopted() {
         let raw = r#"{"schema":"taskdock.import/1","kind":"comic.media.update","base_revision":0,"payload":{"media_id":"m1","version_label":"v2","status":"adopted"}}"#;
-        let err = sync::parse_external_document(raw, std::path::Path::new("inbox/a.json"))
-            .unwrap_err();
+        let err =
+            sync::parse_external_document(raw, std::path::Path::new("inbox/a.json")).unwrap_err();
         assert!(err.user_message().contains("comic.media.adopt"), "{err:?}");
     }
 
@@ -811,7 +866,10 @@ mod tests {
             &["projects.write"],
             &project,
         );
-        fx.write("a.md", &markdown_chapter("ch1", &project, 0, "导入后的正文"));
+        fx.write(
+            "a.md",
+            &markdown_chapter("ch1", &project, 0, "导入后的正文"),
+        );
 
         let report = fx.scan();
         assert_eq!(report.imported, 1, "{report:?}");
@@ -924,7 +982,8 @@ mod tests {
         serde_json::json!({
             "schema": "taskdock.import/1", "kind": kind,
             "project_id": project, "payload": payload,
-        }).to_string()
+        })
+        .to_string()
     }
 
     fn game_build_payload() -> Value {
@@ -932,22 +991,36 @@ mod tests {
     }
 
     fn game_counts(fx: &Fixture) -> (i64, i64) {
-        fx.db.with_read(|conn| Ok((
-            conn.query_row("SELECT COUNT(*) FROM game_builds", [], |r| r.get(0))?,
-            conn.query_row("SELECT COUNT(*) FROM game_tests", [], |r| r.get(0))?,
-        ))).unwrap()
+        fx.db
+            .with_read(|conn| {
+                Ok((
+                    conn.query_row("SELECT COUNT(*) FROM game_builds", [], |r| r.get(0))?,
+                    conn.query_row("SELECT COUNT(*) FROM game_tests", [], |r| r.get(0))?,
+                ))
+            })
+            .unwrap()
     }
 
     #[test]
     fn game_creation_defaults_to_review_and_approval_cannot_trust_file_project() {
         let fx = Fixture::new("game-review-default");
         let project = fx.project("game", "active");
-        let rel = fx.write("build.json", &game_envelope("game.build.create", Some(&project), game_build_payload()));
+        let rel = fx.write(
+            "build.json",
+            &game_envelope("game.build.create", Some(&project), game_build_payload()),
+        );
         let report = fx.scan();
         assert_eq!(report.pending_review, 1, "{report:?}");
         assert_eq!(game_counts(&fx), (0, 0));
-        let request = sync::list_import_requests(&fx.db, Some("pending")).unwrap().into_iter().find(|r| r.rel_path == rel).unwrap();
-        assert!(sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "批准").is_err());
+        let request = sync::list_import_requests(&fx.db, Some("pending"))
+            .unwrap()
+            .into_iter()
+            .find(|r| r.rel_path == rel)
+            .unwrap();
+        assert!(
+            sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "批准")
+                .is_err()
+        );
         assert_eq!(game_counts(&fx), (0, 0));
     }
 
@@ -955,14 +1028,30 @@ mod tests {
     fn game_review_approval_uses_bound_project_without_file_declaration() {
         let fx = Fixture::new("game-review-bound");
         let project = fx.project("game", "active");
-        fx.policy(permissions::ImportMode::Review, &["projects.write"], &project);
-        fx.write("build.json", &game_envelope("game.build.create", None, game_build_payload()));
+        fx.policy(
+            permissions::ImportMode::Review,
+            &["projects.write"],
+            &project,
+        );
+        fx.write(
+            "build.json",
+            &game_envelope("game.build.create", None, game_build_payload()),
+        );
         assert_eq!(fx.scan().pending_review, 1);
-        let request = sync::list_import_requests(&fx.db, Some("pending")).unwrap().remove(0);
-        let result = sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "确认登记").unwrap();
+        let request = sync::list_import_requests(&fx.db, Some("pending"))
+            .unwrap()
+            .remove(0);
+        let result = sync::approve_import(
+            &fx.db,
+            &Principal::local(Source::Ui),
+            &request.id,
+            "确认登记",
+        )
+        .unwrap();
         assert!(result.contains("未独立验证"));
         assert_eq!(game_counts(&fx), (1, 0));
-        let (builds, _) = game::list_builds(&fx.db, &Principal::local(Source::Ui), &project, None, None).unwrap();
+        let (builds, _) =
+            game::list_builds(&fx.db, &Principal::local(Source::Ui), &project, None, None).unwrap();
         assert_eq!(builds[0].project_id, project);
         assert_eq!(builds[0].note, "登记备注");
         assert_eq!(builds[0].source, "imported");
@@ -974,19 +1063,31 @@ mod tests {
     fn game_trusted_creation_round_trip_and_same_file_is_imported_once() {
         let fx = Fixture::new("game-trusted-roundtrip");
         let project = fx.project("game", "active");
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &project,
+        );
         let raw = game_envelope("game.build.create", None, game_build_payload());
         fx.write("build.json", &raw);
         let report = fx.scan();
         assert_eq!(report.imported, 1, "{report:?}");
-        let (builds, _) = game::list_builds(&fx.db, &Principal::local(Source::Ui), &project, None, None).unwrap();
+        let (builds, _) =
+            game::list_builds(&fx.db, &Principal::local(Source::Ui), &project, None, None).unwrap();
         fx.write("build.json", &raw);
         let duplicate = fx.scan();
         assert_eq!(duplicate.imported, 0, "{duplicate:?}");
         assert_eq!(duplicate.skipped, 1, "{duplicate:?}");
-        fx.write("test.json", &game_envelope("game.test.create", Some(&project), serde_json::json!({
-            "build_id": builds[0].id, "title": "首章回归", "result": "passed"
-        })));
+        fx.write(
+            "test.json",
+            &game_envelope(
+                "game.test.create",
+                Some(&project),
+                serde_json::json!({
+                    "build_id": builds[0].id, "title": "首章回归", "result": "passed"
+                }),
+            ),
+        );
         assert_eq!(fx.scan().imported, 1);
         assert_eq!(game_counts(&fx), (1, 1));
         fx.db.with_read(|conn| {
@@ -1019,19 +1120,43 @@ mod tests {
         let project = fx.project("game", "active");
         let other = fx.project("game", "active");
         fx.policy(permissions::ImportMode::Trusted, &["projects.write"], "");
-        fx.write("global.json", &game_envelope("game.build.create", Some(&project), game_build_payload()));
+        fx.write(
+            "global.json",
+            &game_envelope("game.build.create", Some(&project), game_build_payload()),
+        );
         assert_eq!(fx.scan().imported, 0);
         fs::remove_file(fx.root.join("inbox/global.json")).unwrap();
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
-        fx.write("wrong-project.json", &game_envelope("game.build.create", Some(&other), game_build_payload()));
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &project,
+        );
+        fx.write(
+            "wrong-project.json",
+            &game_envelope("game.build.create", Some(&other), game_build_payload()),
+        );
         assert_eq!(fx.scan().imported, 0);
         let wrong_kind = fx.project("general", "active");
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &wrong_kind);
-        fx.write("wrong-kind.json", &game_envelope("game.build.create", None, game_build_payload()));
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &wrong_kind,
+        );
+        fx.write(
+            "wrong-kind.json",
+            &game_envelope("game.build.create", None, game_build_payload()),
+        );
         assert_eq!(fx.scan().imported, 0);
         let archived = fx.project("game", "archived");
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &archived);
-        fx.write("archived.json", &game_envelope("game.build.create", None, game_build_payload()));
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &archived,
+        );
+        fx.write(
+            "archived.json",
+            &game_envelope("game.build.create", None, game_build_payload()),
+        );
         assert_eq!(fx.scan().imported, 0);
         assert_eq!(game_counts(&fx), (0, 0));
     }
@@ -1040,16 +1165,31 @@ mod tests {
     fn game_creation_rejects_base_revision_execution_fields_and_oversized_payload() {
         let fx = Fixture::new("game-invalid-inputs");
         let project = fx.project("game", "active");
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
-        let mut base: Value = serde_json::from_str(&game_envelope("game.build.create", Some(&project), game_build_payload())).unwrap();
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &project,
+        );
+        let mut base: Value = serde_json::from_str(&game_envelope(
+            "game.build.create",
+            Some(&project),
+            game_build_payload(),
+        ))
+        .unwrap();
         base["base_revision"] = serde_json::json!(0);
         fx.write("base.json", &base.to_string());
         let mut execution = game_build_payload();
         execution["command"] = serde_json::json!("do-not-run");
-        fx.write("execution.json", &game_envelope("game.build.create", Some(&project), execution));
+        fx.write(
+            "execution.json",
+            &game_envelope("game.build.create", Some(&project), execution),
+        );
         let mut oversize = game_build_payload();
         oversize["note"] = serde_json::json!("x".repeat(game::MAX_CREATE_PAYLOAD_BYTES));
-        fx.write("oversized.json", &game_envelope("game.build.create", Some(&project), oversize));
+        fx.write(
+            "oversized.json",
+            &game_envelope("game.build.create", Some(&project), oversize),
+        );
         let report = fx.scan();
         assert_eq!(report.failed, 3, "{report:?}");
         assert_eq!(report.imported, 0);
@@ -1060,32 +1200,65 @@ mod tests {
     fn game_review_rechecks_bound_agent_identity_capability_and_revocation() {
         let fx = Fixture::new("game-review-agent");
         let project = fx.project("game", "active");
-        let agent = crate::mcp::auth::create_agent(&fx.db, "game-file-agent", "文件导入测试").unwrap();
+        let agent =
+            crate::mcp::auth::create_agent(&fx.db, "game-file-agent", "文件导入测试").unwrap();
         crate::mcp::auth::set_agent_scope(&fx.db, &agent.info.id, "project_rw").unwrap();
         crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &project).unwrap();
         crate::mcp::permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
         let row = workspace::active(&fx.db).unwrap().unwrap();
-        permissions::upsert_import_authorization(&fx.db, &row.id, "inbox", permissions::ImportMode::Review,
-            Some(&agent.info.id), &["projects.write".to_string()], &project).unwrap();
-        let mut value: Value = serde_json::from_str(&game_envelope("game.build.create", None, game_build_payload())).unwrap();
+        permissions::upsert_import_authorization(
+            &fx.db,
+            &row.id,
+            "inbox",
+            permissions::ImportMode::Review,
+            Some(&agent.info.id),
+            &["projects.write".to_string()],
+            &project,
+        )
+        .unwrap();
+        let mut value: Value = serde_json::from_str(&game_envelope(
+            "game.build.create",
+            None,
+            game_build_payload(),
+        ))
+        .unwrap();
         value["agent_id"] = serde_json::json!("impersonated-agent");
         fx.write("impersonated.json", &value.to_string());
         assert_eq!(fx.scan().pending_review, 1);
-        let request = sync::list_import_requests(&fx.db, Some("pending")).unwrap().remove(0);
-        assert!(sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "").is_err());
+        let request = sync::list_import_requests(&fx.db, Some("pending"))
+            .unwrap()
+            .remove(0);
+        assert!(
+            sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "").is_err()
+        );
         value["agent_id"] = serde_json::json!(agent.info.agent_id);
         fx.write("valid.json", &value.to_string());
         assert_eq!(fx.scan().pending_review, 2);
-        let request = sync::list_import_requests(&fx.db, Some("pending")).unwrap().into_iter().find(|r| r.rel_path == "inbox/valid.json").unwrap();
+        let request = sync::list_import_requests(&fx.db, Some("pending"))
+            .unwrap()
+            .into_iter()
+            .find(|r| r.rel_path == "inbox/valid.json")
+            .unwrap();
         sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "").unwrap();
-        fx.db.with_conn(|conn| {
-            conn.execute("UPDATE mcp_agents SET revoked_at='2026-11-24' WHERE id=?1", [&agent.info.id])?;
-            Ok(())
-        }).unwrap();
+        fx.db
+            .with_conn(|conn| {
+                conn.execute(
+                    "UPDATE mcp_agents SET revoked_at='2026-11-24' WHERE id=?1",
+                    [&agent.info.id],
+                )?;
+                Ok(())
+            })
+            .unwrap();
         fx.write("revoked.json", &value.to_string());
         fx.scan();
-        let request = sync::list_import_requests(&fx.db, Some("pending")).unwrap().into_iter().find(|r| r.rel_path == "inbox/revoked.json").unwrap();
-        assert!(sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "").is_err());
+        let request = sync::list_import_requests(&fx.db, Some("pending"))
+            .unwrap()
+            .into_iter()
+            .find(|r| r.rel_path == "inbox/revoked.json")
+            .unwrap();
+        assert!(
+            sync::approve_import(&fx.db, &Principal::local(Source::Ui), &request.id, "").is_err()
+        );
         assert_eq!(game_counts(&fx), (1, 0));
     }
 
@@ -1093,7 +1266,11 @@ mod tests {
     fn general_milestone_file_create_update_and_conflict_resolution_use_real_revision() {
         let fx = Fixture::new("general-file");
         let project = fx.project("general", "active");
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &project,
+        );
         let principal = Principal::local(Source::Ui);
         let kind = "general.milestone.save";
         let mut doc = serde_json::json!({
@@ -1113,16 +1290,28 @@ mod tests {
         let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
         assert_eq!(conflict.resource_id, rows[0].id);
         assert_eq!(conflict.db_revision, 2);
-        fx.policy(permissions::ImportMode::Review, &["projects.write"], &project);
-        let agent = crate::mcp::auth::create_agent(&fx.db, "review-conflict-agent", "冲突审核").unwrap();
+        fx.policy(
+            permissions::ImportMode::Review,
+            &["projects.write"],
+            &project,
+        );
+        let agent =
+            crate::mcp::auth::create_agent(&fx.db, "review-conflict-agent", "冲突审核").unwrap();
         crate::mcp::auth::set_agent_scope(&fx.db, &agent.info.id, "project_rw").unwrap();
         crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &project).unwrap();
         crate::mcp::permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
         let external = Principal::agent(agent.info.id, agent.info.agent_id, Source::Rest);
-        assert!(sync::resolve_conflict(&fx.db, &external, &conflict.id, "file").is_err(), "外部 Agent 不能代替本机审核 review 策略");
-        assert_eq!(store::get_conflict(&fx.db, &conflict.id).unwrap().status, "open");
+        assert!(
+            sync::resolve_conflict(&fx.db, &external, &conflict.id, "file").is_err(),
+            "外部 Agent 不能代替本机审核 review 策略"
+        );
+        assert_eq!(
+            store::get_conflict(&fx.db, &conflict.id).unwrap().status,
+            "open"
+        );
         sync::resolve_conflict(&fx.db, &principal, &conflict.id, "file").unwrap();
-        let (final_rows, _) = general::list_milestones(&fx.db, &principal, &project, None, None).unwrap();
+        let (final_rows, _) =
+            general::list_milestones(&fx.db, &principal, &project, None, None).unwrap();
         assert_eq!(final_rows.len(), 1);
         assert_eq!(final_rows[0].revision, 3);
         assert_eq!(final_rows[0].title, "人工接受外部版本");
@@ -1131,21 +1320,41 @@ mod tests {
     #[test]
     fn asset_and_material_file_saves_replay_and_conflict_on_the_envelope_revision() {
         for (project_kind, kind, table, mut payload, label_key) in [
-            ("game", "game.asset.save", "game_assets", serde_json::json!({
-                "kind": "image", "name": "地形", "relative_path": "textures/terrain.png"
-            }), "name"),
-            ("general", "general.material.save", "general_materials", serde_json::json!({
-                "title": "设计资料", "url": "https://example.invalid/design"
-            }), "title"),
+            (
+                "game",
+                "game.asset.save",
+                "game_assets",
+                serde_json::json!({
+                    "kind": "image", "name": "地形", "relative_path": "textures/terrain.png"
+                }),
+                "name",
+            ),
+            (
+                "general",
+                "general.material.save",
+                "general_materials",
+                serde_json::json!({
+                    "title": "设计资料", "url": "https://example.invalid/design"
+                }),
+                "title",
+            ),
         ] {
             let fx = Fixture::new(project_kind);
             let project = fx.project(project_kind, "active");
-            fx.db.with_conn(|conn| {
-                conn.execute("UPDATE workspace_projects SET root_path=?1 WHERE id=?2",
-                    rusqlite::params![fx.root.to_str().unwrap(), project])?;
-                Ok(())
-            }).unwrap();
-            fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+            fx.db
+                .with_conn(|conn| {
+                    conn.execute(
+                        "UPDATE workspace_projects SET root_path=?1 WHERE id=?2",
+                        rusqlite::params![fx.root.to_str().unwrap(), project],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            fx.policy(
+                permissions::ImportMode::Trusted,
+                &["projects.write"],
+                &project,
+            );
             let mut doc = serde_json::json!({
                 "schema": "taskdock.import/1", "kind": kind, "payload": payload
             });
@@ -1155,10 +1364,13 @@ mod tests {
             assert_eq!(first.imported, 1, "{kind}: {first:?}");
             fx.write("create.json", &create);
             assert_eq!(fx.scan().skipped, 1);
-            let id: String = fx.db.with_read(|conn| {
-                let sql = format!("SELECT id FROM {table} WHERE project_id=?1");
-                Ok(conn.query_row(&sql, [&project], |row| row.get(0))?)
-            }).unwrap();
+            let id: String = fx
+                .db
+                .with_read(|conn| {
+                    let sql = format!("SELECT id FROM {table} WHERE project_id=?1");
+                    Ok(conn.query_row(&sql, [&project], |row| row.get(0))?)
+                })
+                .unwrap();
             payload["id"] = serde_json::json!(id);
             payload[label_key] = serde_json::json!("首次修改");
             doc["payload"] = payload;
@@ -1173,13 +1385,17 @@ mod tests {
             let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
             assert_eq!(conflict.resource_id, id);
             assert_eq!(conflict.db_revision, 2);
-            sync::resolve_conflict(&fx.db, &Principal::local(Source::Ui), &conflict.id, "file").unwrap();
-            fx.db.with_read(|conn| {
-                let sql = format!("SELECT {label_key} FROM {table} WHERE id=?1 AND project_id=?2");
-                let saved: String = conn.query_row(&sql, [&id, &project], |row| row.get(0))?;
-                assert_eq!(saved, "保留供审核的修改");
-                Ok(())
-            }).unwrap();
+            sync::resolve_conflict(&fx.db, &Principal::local(Source::Ui), &conflict.id, "file")
+                .unwrap();
+            fx.db
+                .with_read(|conn| {
+                    let sql =
+                        format!("SELECT {label_key} FROM {table} WHERE id=?1 AND project_id=?2");
+                    let saved: String = conn.query_row(&sql, [&id, &project], |row| row.get(0))?;
+                    assert_eq!(saved, "保留供审核的修改");
+                    Ok(())
+                })
+                .unwrap();
         }
     }
 
@@ -1245,42 +1461,98 @@ mod tests {
             }
         }
         for (kind, project_kind, payload) in [
-            ("game.facts.confirm", "game", serde_json::json!({"engine":"unity"})),
+            (
+                "game.facts.confirm",
+                "game",
+                serde_json::json!({"engine":"unity"}),
+            ),
             ("game.build.create", "game", game_build_payload()),
-            ("game.test.create", "game", serde_json::json!({"title":"回归","result":"passed"})),
-            ("game.asset.save", "game", serde_json::json!({"kind":"image","name":"地形","relative_path":"textures/terrain.png"})),
-            ("general.milestone.save", "general", serde_json::json!({"title":"里程碑"})),
-            ("general.material.save", "general", serde_json::json!({"title":"资料","url":"https://example.invalid/docs"})),
-            ("development.task_link.create", "development", serde_json::json!({"task_id":"task","acceptance_record_id":"record"})),
+            (
+                "game.test.create",
+                "game",
+                serde_json::json!({"title":"回归","result":"passed"}),
+            ),
+            (
+                "game.asset.save",
+                "game",
+                serde_json::json!({"kind":"image","name":"地形","relative_path":"textures/terrain.png"}),
+            ),
+            (
+                "general.milestone.save",
+                "general",
+                serde_json::json!({"title":"里程碑"}),
+            ),
+            (
+                "general.material.save",
+                "general",
+                serde_json::json!({"title":"资料","url":"https://example.invalid/docs"}),
+            ),
+            (
+                "development.task_link.create",
+                "development",
+                serde_json::json!({"task_id":"task","acceptance_record_id":"record"}),
+            ),
         ] {
             let fx = Fixture::new("policy-in-transaction");
             let project = fx.project(project_kind, "active");
-            fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+            fx.policy(
+                permissions::ImportMode::Trusted,
+                &["projects.write"],
+                &project,
+            );
             let row = workspace::active(&fx.db).unwrap().unwrap();
             let rel = "inbox/write.json";
             let principal = match permissions::authorize_file_import(
-                &fx.db, &row.id, rel, &permissions::ImportIdentity::Unknown,
-                Capability::ProjectsWrite, "",
-            ).unwrap() {
+                &fx.db,
+                &row.id,
+                rel,
+                &permissions::ImportIdentity::Unknown,
+                Capability::ProjectsWrite,
+                "",
+            )
+            .unwrap()
+            {
                 permissions::FileImportDecision::Allowed(principal) => principal,
                 decision => panic!("预授权失败: {decision:?}"),
             };
             let doc = sync::parse_external_document(
-                &game_envelope(kind, None, payload), Path::new("write.json"),
-            ).unwrap();
+                &game_envelope(kind, None, payload),
+                Path::new("write.json"),
+            )
+            .unwrap();
             let err = sync::import_file_document_guarded(
-                &fx.db, &principal, &doc, &row.id, rel, false, &RevokePolicy,
-            ).unwrap_err();
+                &fx.db,
+                &principal,
+                &doc,
+                &row.id,
+                rel,
+                false,
+                &RevokePolicy,
+            )
+            .unwrap_err();
             assert!(err.user_message().contains("策略已变化"), "{kind}: {err}");
-            fx.db.with_read(|conn| {
-                for table in ["game_project_facts", "game_builds", "game_tests", "general_milestones", "dws_task_links", "agent_resource_revisions"] {
-                    let count: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?;
-                    assert_eq!(count, 0, "{kind}: {table} 不得写入");
-                }
-                let mode: String = conn.query_row("SELECT mode FROM agent_import_policies", [], |r| r.get(0))?;
-                assert_eq!(mode, "trusted", "事务内策略变动也应回滚");
-                Ok(())
-            }).unwrap();
+            fx.db
+                .with_read(|conn| {
+                    for table in [
+                        "game_project_facts",
+                        "game_builds",
+                        "game_tests",
+                        "general_milestones",
+                        "dws_task_links",
+                        "agent_resource_revisions",
+                    ] {
+                        let count: i64 =
+                            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| {
+                                r.get(0)
+                            })?;
+                        assert_eq!(count, 0, "{kind}: {table} 不得写入");
+                    }
+                    let mode: String =
+                        conn.query_row("SELECT mode FROM agent_import_policies", [], |r| r.get(0))?;
+                    assert_eq!(mode, "trusted", "事务内策略变动也应回滚");
+                    Ok(())
+                })
+                .unwrap();
         }
     }
 
@@ -1334,19 +1606,40 @@ mod tests {
         crate::mcp::permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
         let row = workspace::active(&fx.db).unwrap().unwrap();
         permissions::upsert_import_authorization(
-            &fx.db, &row.id, "inbox", permissions::ImportMode::Trusted,
-            Some(&agent.info.id), &["projects.write".into()], &project,
-        ).unwrap();
+            &fx.db,
+            &row.id,
+            "inbox",
+            permissions::ImportMode::Trusted,
+            Some(&agent.info.id),
+            &["projects.write".into()],
+            &project,
+        )
+        .unwrap();
         let principal = permissions::explicit_domain_write_principal(
-            &fx.db, &row.id, "inbox/build.json", &permissions::ImportIdentity::Unknown,
-            Capability::ProjectsWrite, "", "policy",
-        ).unwrap();
+            &fx.db,
+            &row.id,
+            "inbox/build.json",
+            &permissions::ImportIdentity::Unknown,
+            Capability::ProjectsWrite,
+            "",
+            "policy",
+        )
+        .unwrap();
         let doc = sync::parse_external_document(
-            &game_envelope("game.build.create", None, game_build_payload()), Path::new("build.json"),
-        ).unwrap();
+            &game_envelope("game.build.create", None, game_build_payload()),
+            Path::new("build.json"),
+        )
+        .unwrap();
         assert!(sync::import_file_document_guarded(
-            &fx.db, &principal, &doc, &row.id, "inbox/build.json", false, &RevokeAgent,
-        ).is_err());
+            &fx.db,
+            &principal,
+            &doc,
+            &row.id,
+            "inbox/build.json",
+            false,
+            &RevokeAgent,
+        )
+        .is_err());
         assert_eq!(game_counts(&fx), (0, 0));
     }
 
@@ -1357,20 +1650,36 @@ mod tests {
             let own = fx.project("novel", "active");
             let other = fx.project("novel", "active");
             fx.chapter(&other, "chapter");
-            fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &other);
-            let rel = fx.write("chapter.md", &markdown_chapter("chapter", &other, 99, "外部正文"));
+            fx.policy(
+                permissions::ImportMode::Trusted,
+                &["projects.write"],
+                &other,
+            );
+            let rel = fx.write(
+                "chapter.md",
+                &markdown_chapter("chapter", &other, 99, "外部正文"),
+            );
             assert_eq!(fx.scan().conflicts, 1);
             let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
-            let agent = crate::mcp::auth::create_agent(&fx.db, "conflict-agent", "冲突测试").unwrap();
+            let agent =
+                crate::mcp::auth::create_agent(&fx.db, "conflict-agent", "冲突测试").unwrap();
             crate::mcp::auth::set_agent_scope(&fx.db, &agent.info.id, "project_rw").unwrap();
             crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &own).unwrap();
             crate::mcp::permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
-            let principal = Principal::agent(agent.info.id.clone(), agent.info.agent_id, Source::Rest);
+            let principal =
+                Principal::agent(agent.info.id.clone(), agent.info.agent_id, Source::Rest);
             // 伪造文件归属也不能把真实章节移入自己有权访问的项目。
-            fs::write(fx.root.join(&rel), markdown_chapter("chapter", &own, 99, "冒充归属")).unwrap();
+            fs::write(
+                fx.root.join(&rel),
+                markdown_chapter("chapter", &own, 99, "冒充归属"),
+            )
+            .unwrap();
             assert!(sync::resolve_conflict(&fx.db, &principal, &conflict.id, resolution).is_err());
             assert!(fx.root.join(&rel).exists(), "越权保留数据库不能删除文件");
-            assert_eq!(store::get_conflict(&fx.db, &conflict.id).unwrap().status, "open");
+            assert_eq!(
+                store::get_conflict(&fx.db, &conflict.id).unwrap().status,
+                "open"
+            );
             crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &other).unwrap();
             assert!(sync::resolve_conflict(&fx.db, &principal, &conflict.id, resolution).is_ok());
         }
@@ -1381,19 +1690,38 @@ mod tests {
         let fx = Fixture::new("local-deleted-conflict");
         let project = fx.project("novel", "active");
         fx.chapter(&project, "chapter");
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
-        let rel_path = fx.write("chapter.md", &markdown_chapter("chapter", &project, 99, "外部正文"));
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &project,
+        );
+        let rel_path = fx.write(
+            "chapter.md",
+            &markdown_chapter("chapter", &project, 99, "外部正文"),
+        );
         assert_eq!(fx.scan().conflicts, 1);
         let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
-        fx.db.with_conn(|conn| { conn.execute("DELETE FROM novel_chapters WHERE id='chapter'", [])?; Ok(()) }).unwrap();
+        fx.db
+            .with_conn(|conn| {
+                conn.execute("DELETE FROM novel_chapters WHERE id='chapter'", [])?;
+                Ok(())
+            })
+            .unwrap();
         let mut read_only = Principal::local(Source::Cli);
         read_only.read_only = true;
         for resolution in ["db", "file", "dismiss"] {
-            let error = sync::resolve_conflict(&fx.db, &read_only, &conflict.id, resolution).unwrap_err();
+            let error =
+                sync::resolve_conflict(&fx.db, &read_only, &conflict.id, resolution).unwrap_err();
             assert_eq!(super::super::error_code(&error), "FORBIDDEN");
         }
         assert!(fx.root.join(rel_path).is_file());
-        let result = sync::resolve_conflict(&fx.db, &Principal::local(Source::Ui), &conflict.id, "dismiss").unwrap();
+        let result = sync::resolve_conflict(
+            &fx.db,
+            &Principal::local(Source::Ui),
+            &conflict.id,
+            "dismiss",
+        )
+        .unwrap();
         assert_eq!(result.status, "dismissed");
     }
 
@@ -1412,7 +1740,11 @@ mod tests {
                 VALUES ('acceptance','task','task','pass','2026-11-24')", [])?;
             Ok(())
         }).unwrap();
-        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &project,
+        );
         let doc = serde_json::json!({
             "schema": "taskdock.import/1", "kind": "development.task_link.create",
             "payload": { "task_id": "task", "acceptance_record_id": "acceptance" }
@@ -1425,16 +1757,28 @@ mod tests {
         mcp_permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
         let workspace = workspace::active(&fx.db).unwrap().unwrap();
         permissions::upsert_import_authorization(
-            &fx.db, &workspace.id, "inbox", permissions::ImportMode::Trusted,
-            Some(&agent.info.id), &["projects.write".to_string()], &project,
-        ).unwrap();
+            &fx.db,
+            &workspace.id,
+            "inbox",
+            permissions::ImportMode::Trusted,
+            Some(&agent.info.id),
+            &["projects.write".to_string()],
+            &project,
+        )
+        .unwrap();
         assert_eq!(fx.scan().imported, 0);
         mcp_permissions::grant(&fx.db, &agent.info.id, "tasks.read", "task").unwrap();
         let report = fx.scan();
         assert_eq!(report.imported, 1, "{report:?}");
         let (items, _) = development::list_task_evidence(
-            &fx.db, &Principal::local(Source::Ui), &project, "task", None, None,
-        ).unwrap();
+            &fx.db,
+            &Principal::local(Source::Ui),
+            &project,
+            "task",
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(items[0]["linked"], true);
         assert_eq!(items[0]["verdict"], "pass");
     }

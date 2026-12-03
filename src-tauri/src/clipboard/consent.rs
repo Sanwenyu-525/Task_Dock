@@ -186,7 +186,11 @@ pub fn scopes_from_settings(settings: &Settings) -> ConsentScopes {
 }
 
 /// 构造「待确认」记录：来源与预填范围都来自真实配置，不猜测。
-pub fn pending_record(settings: &Settings, origin: Option<&str>, decided_at: Option<String>) -> ConsentRecord {
+pub fn pending_record(
+    settings: &Settings,
+    origin: Option<&str>,
+    decided_at: Option<String>,
+) -> ConsentRecord {
     let origin = origin.unwrap_or(crate::db::CLIPBOARD_ORIGIN_MISSING);
     let state = if origin == crate::db::CLIPBOARD_ORIGIN_FRESH {
         ConsentState::PendingNew
@@ -320,11 +324,7 @@ mod tests {
         let mut settings = settings_with(false, true, false);
         settings.clipboard_enabled = true;
         settings.clipboard_paused = true;
-        let record = pending_record(
-            &settings,
-            Some(crate::db::CLIPBOARD_ORIGIN_EXISTING),
-            None,
-        );
+        let record = pending_record(&settings, Some(crate::db::CLIPBOARD_ORIGIN_EXISTING), None);
         assert_eq!(record.state, ConsentState::PendingUpgrade);
         let prior = record.prior.unwrap();
         assert!(prior.enabled);

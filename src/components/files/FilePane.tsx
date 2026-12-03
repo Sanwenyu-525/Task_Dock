@@ -62,15 +62,27 @@ import { copyText } from "../../lib/clipboard";
 import { isLogged, logEvent, startOperation } from "../../lib/diagnostics";
 import { showDeleteJobOutcome } from "./fsOpFeedback";
 import {
-  loadDir,
+  DIR_LOAD_LIMIT,
+  DIR_LOAD_MAX_ENTRIES,
+  ensureDir,
   loadMore,
   refreshDir,
   reloadIfChanged,
   subscribeDir,
   getDirState,
   PAGING_STALLED,
+  type DirEntry,
   type DirState,
 } from "../../lib/filesWorkspace/dirCache";
+import {
+  matchesPaneEntry,
+  paneFilterActive,
+  searchPaneDirectory,
+  type PaneFilterInput,
+} from "../../lib/filesWorkspace/paneSearch";
+import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearchSession";
+import { FW_EVENT } from "../../lib/filesWorkspace/events";
+import { invalidateThumbnailDir } from "./preview/thumbnails";
 import { formatSize, CATEGORY_LABEL } from "../../lib/filesWorkspace/fileMeta";
 import {
   basename,
@@ -138,6 +150,27 @@ import { useUiStore } from "../../store/useUiStore";
 
 const POLL_INTERVAL_MS = 4000;
 const DRAG_THRESHOLD_PX = 6;
+
+/** 窗格完整目录搜索的 UI 状态：running 时先显示已加载部分的命中与扫描进度。 */
+interface PaneSearchUiState {
+  status: "idle" | "running" | "completed" | "failed";
+  entries: DirEntry[];
+  scanned: number;
+  hitCount: number;
+  truncated: boolean;
+  failedDirs: number;
+  error: string | null;
+}
+
+const IDLE_PANE_SEARCH: PaneSearchUiState = {
+  status: "idle",
+  entries: [],
+  scanned: 0,
+  hitCount: 0,
+  truncated: false,
+  failedDirs: 0,
+  error: null,
+};
 
 /** Windows 属性代码 → i18n 键；未知代码原样展示（后端只返回稳定代码）。 */
 const ATTRIBUTE_LABEL_KEYS = {
@@ -439,6 +472,8 @@ export default function FilePane({
   } | null>(null);
   /** 手动刷新中（只表示本窗格当前目录，不影响其他窗格/标签）。 */
   const [refreshing, setRefreshing] = useState(false);
+  /** 手动刷新成功后的缩略图显式失效代次（覆盖 mtime+size 未变的内容替换）。 */
+  const [thumbEpoch, setThumbEpoch] = useState(0);
   /** 手动刷新收尾提示：成功短暂显示「已更新」，失败保留列表并给出可重试错误条。 */
   const [refreshNote, setRefreshNote] = useState<{ kind: "updated" } | { kind: "error"; error: string } | null>(null);
   const refreshSeqRef = useRef(0);
@@ -448,6 +483,7 @@ export default function FilePane({
   const paneRef = useRef<HTMLElement>(null);
   /** 窗格主体（列表 + 内嵌检查器）容器：检查器宽度按这里的实测宽度收敛，不按整页宽度。 */
   const bodyRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
   const stackInspector = Boolean(renderInspector) && shouldStackPreviewPane(bodyWidth);
   const dragCandidate = useRef<{ x: number; y: number; entry: FsEntry | null; tabId: string | null; paneDrag: boolean } | null>(null);
@@ -489,7 +525,7 @@ export default function FilePane({
       setDirState(null);
       return;
     }
-    loadDir(dirPath, showHidden);
+    ensureDir(dirPath, showHidden);
     const unsub = subscribeDir(dirPath, showHidden, (state) => setDirState({ ...state }));
     setDirState({ ...getDirState(dirPath, showHidden) });
     return unsub;
@@ -517,6 +553,9 @@ export default function FilePane({
     if (seq !== refreshSeqRef.current) return;
     setRefreshing(false);
     if (ok) {
+      // 手动刷新是用户显式要求「以磁盘为准」：即使 mtime+size 未变也重解码缩略图。
+      invalidateThumbnailDir(targetPath);
+      setThumbEpoch((value) => value + 1);
       setRefreshNote({ kind: "updated" });
       refreshNoteTimer.current = window.setTimeout(() => {
         refreshNoteTimer.current = null;
@@ -599,45 +638,140 @@ export default function FilePane({
       if ((e as CustomEvent<string>).detail !== paneId) return;
       setPathEdit(dirPath);
     };
-    window.addEventListener("taskdock-fw-rename", onRename);
-    window.addEventListener("taskdock-fw-new-folder", onNewFolder);
-    window.addEventListener("taskdock-fw-focus-path", onFocusPath);
+    window.addEventListener(FW_EVENT.rename, onRename);
+    window.addEventListener(FW_EVENT.newFolder, onNewFolder);
+    window.addEventListener(FW_EVENT.focusPath, onFocusPath);
     return () => {
-      window.removeEventListener("taskdock-fw-rename", onRename);
-      window.removeEventListener("taskdock-fw-new-folder", onNewFolder);
-      window.removeEventListener("taskdock-fw-focus-path", onFocusPath);
+      window.removeEventListener(FW_EVENT.rename, onRename);
+      window.removeEventListener(FW_EVENT.newFolder, onNewFolder);
+      window.removeEventListener(FW_EVENT.focusPath, onFocusPath);
     };
   }, [paneId, dirPath, t]);
 
+  // ── 搜索 / 筛选：本地命中 + 完整目录补齐 ─────────────────────────────
+  // 已加载分页不完整（hasMore）时，本地过滤只能看到部分条目；此时必须扫描完整目录，
+  // 否则「没有匹配」可能是假的。全部载入后本地过滤即完整，不再额外扫描。
+  const searchText = tab?.search ?? "";
+  const activeFilter = tab?.filter ?? "all";
+  const paneFilter = useMemo<PaneFilterInput>(
+    () => ({ query: searchText, filter: activeFilter }),
+    [searchText, activeFilter],
+  );
+  const filterActive = paneFilterActive(paneFilter);
+  const needsFullDirSearch = filterActive && Boolean(dirState?.hasMore);
+
+  const [paneSearch, setPaneSearch] = useState<PaneSearchUiState>(IDLE_PANE_SEARCH);
+  const [paneSearchRetry, setPaneSearchRetry] = useState(0);
+  const paneSearchRef = useRef<FileSearchSessionController | null>(null);
+
+  useEffect(() => {
+    if (!dirPath || !needsFullDirSearch) {
+      paneSearchRef.current?.cancel();
+      paneSearchRef.current = null;
+      setPaneSearch(IDLE_PANE_SEARCH);
+      return;
+    }
+    let disposed = false;
+    const controller = new FileSearchSessionController();
+    paneSearchRef.current?.cancel();
+    paneSearchRef.current = controller;
+    setPaneSearch({ ...IDLE_PANE_SEARCH, status: "running" });
+    // 180ms 防抖：连续输入只跑最后一次；已发出的单页 IPC 不可抢占，
+    // 但 AbortSignal 会让构建器在页边界停止，晚到结果按代次丢弃。
+    const timer = window.setTimeout(() => {
+      void searchPaneDirectory(
+        {
+          path: dirPath,
+          showHidden,
+          query: searchText,
+          filter: activeFilter,
+          onProgress: (progress) => {
+            if (disposed) return;
+            setPaneSearch((current) =>
+              current.status === "running"
+                ? { ...current, scanned: progress.scanned, hitCount: progress.hits }
+                : current,
+            );
+          },
+        },
+        controller,
+      )
+        .then((result) => {
+          if (disposed || !result || result.cancelled) return;
+          setPaneSearch({
+            status: "completed",
+            entries: result.entries,
+            scanned: result.scanned,
+            hitCount: result.hitCount,
+            truncated: result.truncated,
+            failedDirs: result.failedDirs,
+            error: null,
+          });
+        })
+        .catch((error) => {
+          if (disposed) return;
+          setPaneSearch({
+            ...IDLE_PANE_SEARCH,
+            status: "failed",
+            error: errorMessage(error),
+          });
+        });
+    }, 180);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      controller.cancel();
+      if (paneSearchRef.current === controller) paneSearchRef.current = null;
+    };
+  }, [
+    dirPath,
+    showHidden,
+    needsFullDirSearch,
+    searchText,
+    activeFilter,
+    dirState?.fetchedAt,
+    paneSearchRetry,
+  ]);
+
   // ── 排序 / 筛选（内存完成，目录恒在前）──────────────────────────────
-  const visibleEntries = useMemo(() => {
-    if (!dirState?.listing) return [];
-    const entries = dirState.listing;
-    const search = tab?.search.trim().toLowerCase();
-    const filter = tab?.filter ?? "all";
+  const sortEntries = useCallback(
+    (entries: DirEntry[]) => {
+      const field = tab?.sortField ?? "name";
+      const asc = tab?.sortAsc ?? true;
+      return [...entries].sort((a, b) => {
+        const aDir = a.kind === "dir";
+        const bDir = b.kind === "dir";
+        if (aDir !== bDir) return aDir ? -1 : 1;
+        let cmp = 0;
+        if (field === "name") cmp = a.name.localeCompare(b.name, "zh-CN", { numeric: true });
+        else if (field === "modified") cmp = (a.modifiedMs ?? 0) - (b.modifiedMs ?? 0);
+        else if (field === "size") cmp = (a.size ?? 0) - (b.size ?? 0);
+        else cmp = (a.ext || "~").localeCompare(b.ext || "~") || a.name.localeCompare(b.name, "zh-CN");
+        return asc ? cmp : -cmp;
+      });
+    },
+    [tab?.sortField, tab?.sortAsc],
+  );
+
+  const localEntries = useMemo(() => {
+    const entries = dirState?.listing;
+    if (!entries) return [];
     const now = Date.now();
-    const filtered = entries.filter((entry) => {
-      const bySearch = !search || entry.name.toLowerCase().includes(search);
-      if (!bySearch) return false;
-      if (filter === "all") return true;
-      if (filter === "large") return entry.kind === "file" && (entry.size ?? 0) >= 50 * 1024 * 1024;
-      if (filter === "recent") return (entry.modifiedMs ?? 0) >= now - 7 * 24 * 60 * 60 * 1000;
-      return entry.category === filter;
-    });
-    const field = tab?.sortField ?? "name";
-    const asc = tab?.sortAsc ?? true;
-    return [...filtered].sort((a, b) => {
-      const aDir = a.kind === "dir";
-      const bDir = b.kind === "dir";
-      if (aDir !== bDir) return aDir ? -1 : 1;
-      let cmp = 0;
-      if (field === "name") cmp = a.name.localeCompare(b.name, "zh-CN", { numeric: true });
-      else if (field === "modified") cmp = (a.modifiedMs ?? 0) - (b.modifiedMs ?? 0);
-      else if (field === "size") cmp = (a.size ?? 0) - (b.size ?? 0);
-      else cmp = (a.ext || "~").localeCompare(b.ext || "~") || a.name.localeCompare(b.name, "zh-CN");
-      return asc ? cmp : -cmp;
-    });
-  }, [dirState?.listing, tab?.search, tab?.filter, tab?.sortField, tab?.sortAsc]);
+    return sortEntries(entries.filter((entry) => matchesPaneEntry(entry, paneFilter, now)));
+  }, [dirState?.listing, paneFilter, sortEntries]);
+
+  /**
+   * 展示列表：完整扫描完成前先显示已加载部分的命中（进度可见），
+   * 完成后与扫描结果按名称去重合并——结果是完整目录的真子集并集，不静默缺项。
+   */
+  const visibleEntries = useMemo(() => {
+    if (!needsFullDirSearch || paneSearch.status !== "completed") return localEntries;
+    const byName = new Map(localEntries.map((entry) => [entry.name, entry]));
+    for (const entry of paneSearch.entries) {
+      if (!byName.has(entry.name)) byName.set(entry.name, entry);
+    }
+    return sortEntries([...byName.values()]);
+  }, [needsFullDirSearch, paneSearch, localEntries, sortEntries]);
 
   const selectedSet = useMemo(() => new Set(selection?.paths ?? []), [selection?.paths]);
   const selectedPaths = useMemo(
@@ -1270,7 +1404,7 @@ export default function FilePane({
   const requestCrossPane = (effect: "copy" | "move", paths = selectedPaths) => {
     if (!paths.length) return;
     window.dispatchEvent(
-      new CustomEvent("taskdock-fw-request-transfer", {
+      new CustomEvent(FW_EVENT.requestTransfer, {
         detail: { effect, paths: [...paths], sourcePaneId: paneId },
       }),
     );
@@ -1296,7 +1430,7 @@ export default function FilePane({
   const previewSelected = (paths = selectedPaths) => {
     if (paths.length !== 1) return;
     window.dispatchEvent(
-      new CustomEvent("taskdock-fw-preview", {
+      new CustomEvent(FW_EVENT.preview, {
         detail: {
           paneId,
           path: paths[0],
@@ -1316,20 +1450,20 @@ export default function FilePane({
       if (selectedPaths.length !== 1 || selectedPaths[0] !== detail.path) return;
       previewSelected();
     };
-    window.addEventListener("taskdock-fw-preview-request", onPreviewRequest);
-    return () => window.removeEventListener("taskdock-fw-preview-request", onPreviewRequest);
+    window.addEventListener(FW_EVENT.previewRequest, onPreviewRequest);
+    return () => window.removeEventListener(FW_EVENT.previewRequest, onPreviewRequest);
   }, [paneId, selectedPaths, visibleEntries]);
 
   const batchRenameSelected = (paths = selectedPaths) => {
     if (paths.length < 2) return;
     window.dispatchEvent(
-      new CustomEvent("taskdock-fw-batch-rename", { detail: { paneId, paths: [...paths] } }),
+      new CustomEvent(FW_EVENT.batchRename, { detail: { paneId, paths: [...paths] } }),
     );
   };
 
   const compareSelected = () => {
     window.dispatchEvent(
-      new CustomEvent("taskdock-fw-compare", { detail: { paneId, paths: [...selectedPaths] } }),
+      new CustomEvent(FW_EVENT.compare, { detail: { paneId, paths: [...selectedPaths] } }),
     );
   };
 
@@ -1514,7 +1648,7 @@ export default function FilePane({
             const target = joinPath(dirPath, entry.name);
             if (target) {
               window.dispatchEvent(
-                new CustomEvent("taskdock-fw-transfer-to", { detail: { targetDir: target } }),
+                new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: target } }),
               );
             }
           },
@@ -1688,7 +1822,7 @@ export default function FilePane({
           if (dirPath) {
             // 复制/移动、来源决策、进度与剪切板收尾统一由面板执行；这里只交目标目录。
             window.dispatchEvent(
-              new CustomEvent("taskdock-fw-transfer-to", {
+              new CustomEvent(FW_EVENT.transferTo, {
                 detail: { targetDir: dirPath },
               }),
             );
@@ -1754,7 +1888,7 @@ export default function FilePane({
       label: t("fw.pane.inputPath"),
       icon: <FolderPlus size={13} />,
       onSelect: () =>
-        window.dispatchEvent(new CustomEvent("taskdock-fw-open-folder", { detail: paneId })),
+        window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId })),
     },
     ...(pane.tabs.length === 0
       ? [
@@ -1894,7 +2028,7 @@ export default function FilePane({
                 <button
                   type="button"
                   className="btn sm"
-                  onClick={() => window.dispatchEvent(new CustomEvent("taskdock-fw-open-folder", { detail: paneId }))}
+                  onClick={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
                 >
                   {t("fw.pane.inputPath")}
                 </button>
@@ -1948,6 +2082,32 @@ export default function FilePane({
     !pagingStalled &&
     (dirState?.error === "DIR_MISSING" || (Boolean(dirState?.error) && !dirState?.listing));
 
+  // 达到前端安全上限：非阻断，保留已加载条目并提供完整搜索入口。
+  const limitReached = Boolean(dirState?.limitReached || dirState?.error === DIR_LOAD_LIMIT);
+  const searchRunning =
+    needsFullDirSearch && paneSearch.status !== "completed" && paneSearch.status !== "failed";
+  const searchIncomplete =
+    needsFullDirSearch &&
+    paneSearch.status === "completed" &&
+    (paneSearch.truncated || paneSearch.failedDirs > 0);
+  const searchFailed = needsFullDirSearch && paneSearch.status === "failed";
+  /** 搜索/筛选结论已可信：完整扫描完成，或目录本来就已全部载入。 */
+  const searchSettled = !filterActive || !needsFullDirSearch || paneSearch.status === "completed";
+  const clearFilters = () =>
+    store.getState().patchTab(paneId, tab.tabId, { search: "", filter: "all" });
+  // 分页入口独立于结果列表：空结果/筛选无命中时仍必须能继续加载。
+  const pagingEntry =
+    dirState?.hasMore && !limitReached ? (
+      <button
+        type="button"
+        className="fw-load-more"
+        disabled={dirState.loading}
+        onClick={() => loadMore(dirPath, showHidden)}
+      >
+        {dirState.loading ? t("nav.loading") : t("fw.status.loadMore")}
+      </button>
+    ) : null;
+
   return (
     <section
       ref={paneRef}
@@ -1968,7 +2128,7 @@ export default function FilePane({
           className="fw-tab-add"
           aria-label={t("fw.tab.new")}
           data-tip={t("fw.tab.new")}
-          onClick={() => window.dispatchEvent(new CustomEvent("taskdock-fw-open-folder", { detail: paneId }))}
+          onClick={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
         >
           <Plus size={13} aria-hidden="true" />
         </button>
@@ -2134,6 +2294,7 @@ export default function FilePane({
         <div className="fw-searchbox">
           <Search size={12} aria-hidden="true" />
           <input
+            ref={searchInputRef}
             value={tab.search}
             placeholder={t("fw.pane.searchTip")}
             aria-label={t("fw.pane.searchAria")}
@@ -2346,7 +2507,7 @@ export default function FilePane({
                 label: t("fw.pane.openFolderMore"),
                 icon: <FolderPlus size={13} />,
                 onSelect: () =>
-                  window.dispatchEvent(new CustomEvent("taskdock-fw-open-folder", { detail: paneId })),
+                  window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId })),
               },
               { key: "newDir", label: t("fw.menu.newFolder"), onSelect: () => { setDialog({ kind: "newDir" }); setDialogInput(t("fw.menu.newFolderName")); } },
               { key: "newFile", label: t("fw.menu.newFile"), onSelect: () => { setDialog({ kind: "newFile" }); setDialogInput(t("fw.menu.newFileName")); } },
@@ -2403,6 +2564,61 @@ export default function FilePane({
             </div>
           )}
 
+          {/* 完整目录搜索状态：进行中给进度与取消；不完整/失败如实提示，绝不静默截断。 */}
+          {(searchRunning || searchIncomplete || searchFailed) && (
+            <div className="fw-paging-stalled" role="status" aria-live="polite">
+              <span className="fw-paging-stalled-text">
+                {searchFailed
+                  ? locale.startsWith("zh")
+                    ? `搜索未完成：${paneSearch.error ?? ""}`
+                    : `Search incomplete: ${paneSearch.error ?? ""}`
+                  : searchRunning
+                    ? locale.startsWith("zh")
+                      ? `正在搜索完整目录… 已扫描 ${paneSearch.scanned.toLocaleString()} 项`
+                      : `Searching the full folder… ${paneSearch.scanned.toLocaleString()} scanned`
+                    : locale.startsWith("zh")
+                      ? paneSearch.truncated
+                        ? `搜索结果不完整：已达到 ${paneSearch.hitCount.toLocaleString()} 条上限或目录未读完，请缩小搜索范围`
+                        : `搜索结果不完整：${paneSearch.failedDirs} 个目录读取失败`
+                      : paneSearch.truncated
+                        ? `Incomplete results: reached ${paneSearch.hitCount.toLocaleString()} limit or folder not fully read`
+                        : `Incomplete results: ${paneSearch.failedDirs} folders failed to read`}
+              </span>
+              <button
+                type="button"
+                className="fw-paging-stalled-refresh"
+                onClick={() => {
+                  if (searchFailed) setPaneSearchRetry((value) => value + 1);
+                  else clearFilters();
+                }}
+              >
+                {searchFailed
+                  ? t("common.retry")
+                  : locale.startsWith("zh")
+                    ? "取消搜索"
+                    : "Cancel search"}
+              </button>
+            </div>
+          )}
+
+          {/* 达到前端安全上限：已加载内容保持不变，提供完整目录搜索入口。 */}
+          {limitReached && (
+            <div className="fw-paging-stalled" role="status" aria-live="polite">
+              <span className="fw-paging-stalled-text">
+                {locale.startsWith("zh")
+                  ? `已加载 ${(dirState?.listing?.length ?? DIR_LOAD_MAX_ENTRIES).toLocaleString()} 项，达到前端安全上限；已加载内容保持不变，请用搜索查找其余文件。`
+                  : `Loaded ${(dirState?.listing?.length ?? DIR_LOAD_MAX_ENTRIES).toLocaleString()} entries (frontend limit); loaded items are kept — use search for the rest.`}
+              </span>
+              <button
+                type="button"
+                className="fw-paging-stalled-refresh"
+                onClick={() => searchInputRef.current?.focus()}
+              >
+                {locale.startsWith("zh") ? "搜索完整目录" : "Search this folder"}
+              </button>
+            </div>
+          )}
+
           {/* 手动刷新失败：保留已有列表，行内给出错误与重试（不整块报错、不变空目录）。 */}
           {refreshNote?.kind === "error" && (
             <div className="fw-refresh-error" role="alert">
@@ -2412,6 +2628,33 @@ export default function FilePane({
               </button>
             </div>
           )}
+
+          {/* 分页读取失败：列表保留已加载条目（与「确实没有结果」区分），提供重试。 */}
+          {refreshNote?.kind !== "error" &&
+            dirState?.listing &&
+            dirState.error &&
+            dirState.error !== PAGING_STALLED &&
+            dirState.error !== DIR_LOAD_LIMIT && (
+              <div className="fw-refresh-error" role="alert">
+                <span className="fw-refresh-error-text">
+                  {locale.startsWith("zh")
+                    ? `加载更多失败：${dirState.error}`
+                    : `Failed to load more: ${dirState.error}`}
+                </span>
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={dirState.loading}
+                  onClick={() => {
+                    // 分页失败继续翻页；首页/刷新失败才重新拉第一页。
+                    if (dirState.hasMore) loadMore(dirPath, showHidden);
+                    else void refreshActiveDir();
+                  }}
+                >
+                  {t("common.retry")}
+                </button>
+              </div>
+            )}
 
           {/* 内容区 */}
           {dirError ? (
@@ -2441,8 +2684,38 @@ export default function FilePane({
             // 空态操作（features §15.6）：空目录给 新建文件夹/粘贴/刷新；
             // 搜索无结果给「清空搜索」；筛选无结果给「清除筛选」（可同时出现）。
             <div className="fw-body-empty" onContextMenu={onBodyContextMenu}>
-              <p>{tab.search ? t("fw.pane.noMatch") : t("fw.pane.emptyDir")}</p>
+              <p>
+                {filterActive
+                  ? searchFailed
+                    ? locale.startsWith("zh")
+                      ? "搜索未完成，当前结果可能不完整"
+                      : "Search incomplete — results may be partial"
+                    : searchRunning
+                      ? locale.startsWith("zh")
+                        ? `正在搜索完整目录… 已扫描 ${paneSearch.scanned.toLocaleString()} 项`
+                        : `Searching the full folder… ${paneSearch.scanned.toLocaleString()} scanned`
+                      : searchSettled
+                        ? t("fw.pane.noMatch")
+                        : locale.startsWith("zh")
+                          ? "已加载的部分没有匹配；目录还有未加载内容"
+                          : "No match in loaded items; more entries are not loaded yet"
+                  : t("fw.pane.emptyDir")}
+              </p>
               <div className="fw-empty-dir-actions">
+                {searchRunning && (
+                  <button type="button" className="btn sm" onClick={clearFilters}>
+                    {locale.startsWith("zh") ? "取消搜索" : "Cancel search"}
+                  </button>
+                )}
+                {searchFailed && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => setPaneSearchRetry((value) => value + 1)}
+                  >
+                    {t("common.retry")}
+                  </button>
+                )}
                 {tab.search && (
                   <button
                     type="button"
@@ -2482,7 +2755,7 @@ export default function FilePane({
                         if (clip && dirPath) {
                           // 与空白菜单「粘贴」同一链路：只交目标目录，执行统一在面板。
                           window.dispatchEvent(
-                            new CustomEvent("taskdock-fw-transfer-to", {
+                            new CustomEvent(FW_EVENT.transferTo, {
                               detail: { targetDir: dirPath },
                             }),
                           );
@@ -2501,6 +2774,8 @@ export default function FilePane({
                   </>
                 )}
               </div>
+              {/* 空结果不等于目录读完：分页入口独立于结果列表。 */}
+              {pagingEntry}
             </div>
           ) : (
             <FileList
@@ -2533,6 +2808,7 @@ export default function FilePane({
               dropTargetPath={dropHint?.type === "folder" ? dropHint.path : null}
               cutPaths={cutPaths ?? undefined}
               thumbnails={tab.viewMode === "grid"}
+              thumbnailEpoch={thumbEpoch}
               onEntryPointerDown={onEntryPointerDown}
               onEntryActivate={onEntryActivate}
               onEntryContextMenu={onEntryContextMenu}
@@ -2554,16 +2830,7 @@ export default function FilePane({
               marqueeEnabled={!layoutEditMode}
             >
               {/* 超限目录翻页续拉（万级目录不再只能看前 8000 项）。 */}
-              {dirState?.hasMore && (
-                <button
-                  type="button"
-                  className="fw-load-more"
-                  disabled={dirState.loading}
-                  onClick={() => loadMore(dirPath, showHidden)}
-                >
-                  {dirState.loading ? t("nav.loading") : t("fw.status.loadMore")}
-                </button>
-              )}
+              {pagingEntry}
             </FileList>
           )}
         </div>

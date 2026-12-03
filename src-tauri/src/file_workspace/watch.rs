@@ -96,9 +96,12 @@ pub fn touch(app: &AppHandle, path: &Path) -> bool {
             return false;
         }
         let last_touch = Arc::new(AtomicU64::new(now));
-        map.insert(key.clone(), Watcher {
-            last_touch: Arc::clone(&last_touch),
-        });
+        map.insert(
+            key.clone(),
+            Watcher {
+                last_touch: Arc::clone(&last_touch),
+            },
+        );
         (last_touch, display)
     };
     let (last_touch, display) = spawn;
@@ -158,8 +161,8 @@ fn run(app: &AppHandle, display: &str, dir: &Path, last_touch: &AtomicU64) {
         FILE_NOTIFY_CHANGE_SIZE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
         OPEN_EXISTING,
     };
-    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
     use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
+    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
     const BUFFER_BYTES: usize = 16 * 1024;
     const FILTER: u32 = FILE_NOTIFY_CHANGE_FILE_NAME

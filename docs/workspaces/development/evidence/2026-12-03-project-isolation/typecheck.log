@@ -1,0 +1,9 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/components/shelf/ShelfGroupDeliveryDialog.test.tsx(112,15): error TS2322: Type '{ id: string; name: string; path: string; sort_order: number; show_in_capsule: boolean; op_mode: string; conflict: string; available: boolean; created_at: string; updated_at: string; }' is not assignable to type 'ShelfDropTarget'.
+  Types of property 'op_mode' are incompatible.
+    Type 'string' is not assignable to type 'DropTargetOpMode'.
+src/components/ui/NavIcons.test.tsx(49,46): error TS6133: 'token' is declared but its value is never read.
+EXITCODE=2

@@ -20,10 +20,8 @@ static ENV_INIT: Once = Once::new();
 
 fn isolate_data_dir() {
     ENV_INIT.call_once(|| {
-        let dir = std::env::temp_dir().join(format!(
-            "taskdock-collab-ai-context-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("taskdock-collab-ai-context-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("临时数据目录");
         std::env::set_var("TASK_DOCK_DATA_DIR", dir);
     });
@@ -134,13 +132,7 @@ fn ai_modify_never_falls_back_to_first_page_or_last_component() {
 
     let err = db
         .with_transaction(|conn| {
-            Core::new(conn).propose_visual_modification(
-                &ui,
-                &doc.id,
-                None,
-                "补充说明",
-                &[],
-            )
+            Core::new(conn).propose_visual_modification(&ui, &doc.id, None, "补充说明", &[])
         })
         .expect_err("缺少 pageId 必须拒绝");
     assert!(matches!(err, AppError::Validation(_)), "实际：{err}");
@@ -302,7 +294,10 @@ fn ai_proposal_applies_with_base_revision_and_conflicts_after_change() {
     let version = db
         .with_conn(|conn| Core::new(conn).visual_version(&ui, &doc.id, applied.version))
         .expect("版本快照");
-    assert!(version.snapshot.contains(&fresh.job.id), "版本快照必须记录 AI Job");
+    assert!(
+        version.snapshot.contains(&fresh.job.id),
+        "版本快照必须记录 AI Job"
+    );
 
     // 伪造/跨文档的 AI Job 不得被应用。
     let other = db

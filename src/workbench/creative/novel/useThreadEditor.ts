@@ -102,7 +102,11 @@ export function useThreadEditor(
       await data.reload();
     } catch (error) {
       if (!ticket.current()) return;
-      setSaveError(errorText(error)); await data.reloadCore();
+      const message = errorText(error);
+      setSaveError(message);
+      const objectName = creating ? draft.title.trim() || "新条目" : selected?.title ?? "条目";
+      onNotice("error", `保存条目「${objectName}」失败：${message}`);
+      await data.reloadCore();
     } finally { if (ticket.finish()) setSaving(false); }
   }
   async function saveLinks() {
@@ -121,7 +125,10 @@ export function useThreadEditor(
       await data.reload();
     } catch (error) {
       if (!ticket.current()) return;
-      setSaveError(errorText(error)); await data.reloadCore();
+      const message = errorText(error);
+      setSaveError(message);
+      onNotice("error", `保存「${selected.title}」位置与关联失败：${message}`);
+      await data.reloadCore();
     } finally { if (ticket.finish()) setSaving(false); }
   }
   async function deleteThread() {
@@ -136,7 +143,10 @@ export function useThreadEditor(
       onNotice("ok", `已删除「${target.title}」`); await data.reload();
     } catch (error) {
       if (!ticket.current()) return;
-      setSaveError(errorText(error)); await data.reloadCore();
+      const message = errorText(error);
+      setSaveError(message);
+      onNotice("error", `删除「${target.title}」失败：${message}`);
+      await data.reloadCore();
     } finally { if (ticket.finish()) setSaving(false); }
   }
   return {

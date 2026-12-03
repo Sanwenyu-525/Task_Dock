@@ -26,7 +26,8 @@ mod payload;
 use payload::parse_payload;
 
 fn to_value<T: Serialize>(value: T) -> AppResult<Value> {
-    serde_json::to_value(value).map_err(|err| AppError::Validation(format!("结果序列化失败：{err}")))
+    serde_json::to_value(value)
+        .map_err(|err| AppError::Validation(format!("结果序列化失败：{err}")))
 }
 
 fn usage(detail: &str) -> AppError {
@@ -148,8 +149,9 @@ pub fn execute(
             let page = |items, page| Ok((items, Some(page)));
             let unpaged = |data| Ok((data, None));
             match (group, sub, action.as_str()) {
-                ("game", "facts", "get") =>
-                    unpaged(to_value(game::get_facts(db, principal, &project)?)?),
+                ("game", "facts", "get") => {
+                    unpaged(to_value(game::get_facts(db, principal, &project)?)?)
+                }
                 ("game", "facts", "confirm") => {
                     let input = parse_payload(args, "game.facts.confirm")?;
                     unpaged(to_value(game::confirm_facts_with_request(
@@ -179,16 +181,20 @@ pub fn execute(
                     unpaged(game::get_handoff(db, principal, &project, &handoff_id)?)
                 }
                 ("general", "milestone", "list") => {
-                    let (items, info) = general::list_milestones(db, principal, &project, limit, offset)?;
+                    let (items, info) =
+                        general::list_milestones(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)
                 }
                 ("general", "material", "list") => {
-                    let (items, info) = general::list_materials(db, principal, &project, limit, offset)?;
+                    let (items, info) =
+                        general::list_materials(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)
                 }
                 ("general", "material", "get") => {
                     let id = required(args, "--material-id")?;
-                    unpaged(to_value(general::read_material(db, principal, &project, &id)?)?)
+                    unpaged(to_value(general::read_material(
+                        db, principal, &project, &id,
+                    )?)?)
                 }
                 ("general", "material", "save") => {
                     let input = parse_payload(args, "general.material.save")?;
@@ -196,22 +202,27 @@ pub fn execute(
                         db, principal, &project, input, request_id, guard,
                     )?)?)
                 }
-                ("general", "stats", "get") =>
-                    unpaged(to_value(general::read_stats(db, principal, &project)?)?),
-                ("development", "summary", "get") =>
-                    unpaged(development::get_summary(db, principal, &project)?),
-                ("development", "git-snapshot", "get") =>
-                    unpaged(development::get_git_snapshot(db, principal, &project)?),
+                ("general", "stats", "get") => {
+                    unpaged(to_value(general::read_stats(db, principal, &project)?)?)
+                }
+                ("development", "summary", "get") => {
+                    unpaged(development::get_summary(db, principal, &project)?)
+                }
+                ("development", "git-snapshot", "get") => {
+                    unpaged(development::get_git_snapshot(db, principal, &project)?)
+                }
                 ("development", "task-evidence", "list") => {
                     let task = required(args, "--task-id")?;
-                    let (items, info) =
-                        development::list_task_evidence(db, principal, &project, &task, limit, offset)?;
+                    let (items, info) = development::list_task_evidence(
+                        db, principal, &project, &task, limit, offset,
+                    )?;
                     page(to_value(items)?, info)
                 }
                 ("development", "build-trace", "list") => {
                     let task = required(args, "--task-id")?;
-                    let (items, info) =
-                        development::list_build_trace(db, principal, &project, &task, limit, offset)?;
+                    let (items, info) = development::list_build_trace(
+                        db, principal, &project, &task, limit, offset,
+                    )?;
                     page(to_value(items)?, info)
                 }
                 ("development", "item", "list") => {
@@ -356,19 +367,13 @@ fn execute_comic(
                 Some(path) => std::fs::read_to_string(&path).map_err(|err| {
                     AppError::Validation(format!("读取正文文件 {path} 失败：{err}"))
                 })?,
-                None => take_flag(args, "--content")
-                    .ok_or_else(|| usage("缺少 --content 或 --file"))?,
+                None => {
+                    take_flag(args, "--content").ok_or_else(|| usage("缺少 --content 或 --file"))?
+                }
             };
             let expected = optional_i64(args, "--expected-revision")?;
             let (episode, revision) = comic::update_episode_script_with_request(
-                db,
-                principal,
-                &project,
-                &id,
-                &content,
-                expected,
-                request_id,
-                guard,
+                db, principal, &project, &id, &content, expected, request_id, guard,
             )?;
             json!({ "episode": episode, "revision": revision })
         }
@@ -443,12 +448,7 @@ fn execute_comic(
                 note: take_flag(args, "--note").unwrap_or_default(),
             };
             to_value(comic::create_generation_with_request(
-                db,
-                principal,
-                &project,
-                input,
-                request_id,
-                guard,
+                db, principal, &project, input, request_id, guard,
             )?)?
         }
         ("shot", "list") => {
@@ -492,14 +492,7 @@ fn execute_comic(
                 note: take_flag(args, "--note"),
             };
             let (shot, revision) = comic::update_shot_with_request(
-                db,
-                principal,
-                &project,
-                &id,
-                patch,
-                expected,
-                request_id,
-                guard,
+                db, principal, &project, &id, patch, expected, request_id, guard,
             )?;
             json!({ "shot": shot, "revision": revision })
         }
@@ -543,13 +536,7 @@ fn execute_comic(
             let id = required(args, "--media-id")?;
             let expected = optional_i64(args, "--expected-revision")?;
             let (media, revision) = comic::adopt_media_with_request(
-                db,
-                principal,
-                &project,
-                &id,
-                expected,
-                request_id,
-                guard,
+                db, principal, &project, &id, expected, request_id, guard,
             )?;
             json!({ "media": media, "revision": revision })
         }

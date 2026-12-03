@@ -55,21 +55,45 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "continuity", Some("run")) => ("novel.continuity.run", "novel.continuity"),
-        ("novel", "continuity", Some("ai-import")) => ("novel.continuity.ai_import", "novel.continuity"),
-        ("novel", "continuity-finding", Some("update")) => ("novel.continuity_finding.update", "novel.continuity_finding"),
-        ("novel", "continuity-finding", Some("delete")) => ("novel.continuity_finding.delete", "novel.continuity_finding"),
-        ("novel", "timeline-event", Some("save")) => ("novel.timeline_event.save","novel.timeline"),
-        ("novel", "timeline-event", Some("delete")) => ("novel.timeline_event.delete","novel.timeline"),
-        ("novel", "timeline-event", Some("links-set")) => ("novel.timeline_event.links_set","novel.timeline"),
-        ("novel", "timeline-relation", Some("save")) => ("novel.timeline_relation.save","novel.timeline"),
-        ("novel", "timeline-relation", Some("delete")) => ("novel.timeline_relation.delete","novel.timeline"),
-        ("novel", "event-presentation", Some("save")) => ("novel.event_presentation.save","novel.timeline"),
-        ("novel", "event-presentation", Some("delete")) => ("novel.event_presentation.delete","novel.timeline"),
-        ("novel", "outline", Some("save")) => ("novel.outline_node.save","novel.outline"),
-        ("novel", "outline", Some("move")) => ("novel.outline_node.move","novel.outline"),
-        ("novel", "outline", Some("reorder")) => ("novel.outline.reorder","novel.outline"),
-        ("novel", "outline", Some("plotlines-set")) => ("novel.outline_node.plotlines_set","novel.outline"),
-        ("novel", "outline", Some("delete")) => ("novel.outline_node.delete","novel.outline"),
+        ("novel", "continuity", Some("ai-import")) => {
+            ("novel.continuity.ai_import", "novel.continuity")
+        }
+        ("novel", "continuity-finding", Some("update")) => (
+            "novel.continuity_finding.update",
+            "novel.continuity_finding",
+        ),
+        ("novel", "continuity-finding", Some("delete")) => (
+            "novel.continuity_finding.delete",
+            "novel.continuity_finding",
+        ),
+        ("novel", "timeline-event", Some("save")) => {
+            ("novel.timeline_event.save", "novel.timeline")
+        }
+        ("novel", "timeline-event", Some("delete")) => {
+            ("novel.timeline_event.delete", "novel.timeline")
+        }
+        ("novel", "timeline-event", Some("links-set")) => {
+            ("novel.timeline_event.links_set", "novel.timeline")
+        }
+        ("novel", "timeline-relation", Some("save")) => {
+            ("novel.timeline_relation.save", "novel.timeline")
+        }
+        ("novel", "timeline-relation", Some("delete")) => {
+            ("novel.timeline_relation.delete", "novel.timeline")
+        }
+        ("novel", "event-presentation", Some("save")) => {
+            ("novel.event_presentation.save", "novel.timeline")
+        }
+        ("novel", "event-presentation", Some("delete")) => {
+            ("novel.event_presentation.delete", "novel.timeline")
+        }
+        ("novel", "outline", Some("save")) => ("novel.outline_node.save", "novel.outline"),
+        ("novel", "outline", Some("move")) => ("novel.outline_node.move", "novel.outline"),
+        ("novel", "outline", Some("reorder")) => ("novel.outline.reorder", "novel.outline"),
+        ("novel", "outline", Some("plotlines-set")) => {
+            ("novel.outline_node.plotlines_set", "novel.outline")
+        }
+        ("novel", "outline", Some("delete")) => ("novel.outline_node.delete", "novel.outline"),
         ("novel", "plotline", Some("save")) => ("novel.plotline.save", "novel.plotlines"),
         ("novel", "plotline", Some("delete")) => ("novel.plotline.delete", "novel.plotlines"),
         ("novel", "plotline", Some("reorder")) => ("novel.plotline.reorder", "novel.plotlines"),
@@ -85,24 +109,56 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "scene", Some("links-set")) => ("novel.scene.links_set", "novel.scene"),
         ("novel", "brief", Some("save")) => ("novel.story_brief.save", "novel.story_brief"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
-        ("novel", "review-round", Some("save")) => ("novel.review_round.save", "novel.review_round"),
-        ("novel", "review-round", Some("delete")) => ("novel.review_round.delete", "novel.review_round"),
-        ("novel", "review-issue", Some("save")) => ("novel.review_issue.save", "novel.review_issue"),
-        ("novel", "review-issue", Some("delete")) => ("novel.review_issue.delete", "novel.review_issue"),
-        ("novel", "revision", Some("create")) => ("novel.manuscript_revision.create", "novel.manuscript_revision"),
-        ("novel", "revision", Some("restore")) => ("novel.manuscript_revision.restore", "novel.chapter"),
-        ("novel", "revision", Some("delete")) => ("novel.manuscript_revision.delete", "novel.manuscript_revision"),
+        ("novel", "review-round", Some("save")) => {
+            ("novel.review_round.save", "novel.review_round")
+        }
+        ("novel", "review-round", Some("delete")) => {
+            ("novel.review_round.delete", "novel.review_round")
+        }
+        ("novel", "review-issue", Some("save")) => {
+            ("novel.review_issue.save", "novel.review_issue")
+        }
+        ("novel", "review-issue", Some("delete")) => {
+            ("novel.review_issue.delete", "novel.review_issue")
+        }
+        ("novel", "revision", Some("create")) => (
+            "novel.manuscript_revision.create",
+            "novel.manuscript_revision",
+        ),
+        ("novel", "revision", Some("restore")) => {
+            ("novel.manuscript_revision.restore", "novel.chapter")
+        }
+        ("novel", "revision", Some("delete")) => (
+            "novel.manuscript_revision.delete",
+            "novel.manuscript_revision",
+        ),
         ("novel", "thread", Some("save")) => ("novel.story_thread.save", "novel.story_thread"),
-        ("novel", "thread", Some("links-set")) => ("novel.story_thread.links_set", "novel.story_thread"),
+        ("novel", "thread", Some("links-set")) => {
+            ("novel.story_thread.links_set", "novel.story_thread")
+        }
         ("novel", "thread", Some("delete")) => ("novel.story_thread.delete", "novel.story_thread"),
         ("novel", "arc", Some("save")) => ("novel.character_arc.save", "novel.character_arc"),
         ("novel", "arc", Some("delete")) => ("novel.character_arc.delete", "novel.character_arc"),
-        ("novel", "arc-node", Some("save")) => ("novel.character_arc_node.save", "novel.character_arc_node"),
-        ("novel", "arc-node", Some("delete")) => ("novel.character_arc_node.delete", "novel.character_arc_node"),
-        ("novel", "relation-stage", Some("save")) => ("novel.relation_stage.save", "novel.relation_stage"),
-        ("novel", "relation-stage", Some("delete")) => ("novel.relation_stage.delete", "novel.relation_stage"),
-        ("novel", "relation", Some("save")) => ("novel.character_relation.save", "novel.character_relation"),
-        ("novel", "relation", Some("delete")) => ("novel.character_relation.delete", "novel.character_relation"),
+        ("novel", "arc-node", Some("save")) => {
+            ("novel.character_arc_node.save", "novel.character_arc_node")
+        }
+        ("novel", "arc-node", Some("delete")) => (
+            "novel.character_arc_node.delete",
+            "novel.character_arc_node",
+        ),
+        ("novel", "relation-stage", Some("save")) => {
+            ("novel.relation_stage.save", "novel.relation_stage")
+        }
+        ("novel", "relation-stage", Some("delete")) => {
+            ("novel.relation_stage.delete", "novel.relation_stage")
+        }
+        ("novel", "relation", Some("save")) => {
+            ("novel.character_relation.save", "novel.character_relation")
+        }
+        ("novel", "relation", Some("delete")) => (
+            "novel.character_relation.delete",
+            "novel.character_relation",
+        ),
         ("novel", "volume", Some("delete")) => ("novel.volume.delete", "novel.volume"),
         ("novel", "character", Some("save")) => ("novel.character.save", "novel.character"),
         ("novel", "volume", Some("save")) => ("novel.volume.save", "novel.volume"),
@@ -126,10 +182,28 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
     };
     // 失败也要能落到具体资源上：领域写入的 ID 来自显式 flag，
     // 其他非创建类命令的位置参数才是目标 ID（不能把动作名当资源 ID）。
-    let target = if action == "novel.manuscript_revision.restore" || action == "novel.manuscript_revision.create" {
+    let target = if action == "novel.manuscript_revision.restore"
+        || action == "novel.manuscript_revision.create"
+    {
         // 目标章节/新快照 ID 由同事务业务结果填写，不能把输入快照 ID 当作章节 ID。
         String::new()
-    } else if action.starts_with("novel.ref.") || action.starts_with("novel.scene.") || action.starts_with("novel.outline") || action.starts_with("novel.timeline_event.") || action.starts_with("novel.timeline_relation.") || action.starts_with("novel.event_presentation.") || matches!(action, "novel.plotline.save" | "novel.plotline.delete" | "novel.plotline.reorder" | "novel.story_brief.save" | "novel.project_goal.save" | "novel.continuity.run" | "novel.continuity.ai_import") {
+    } else if action.starts_with("novel.ref.")
+        || action.starts_with("novel.scene.")
+        || action.starts_with("novel.outline")
+        || action.starts_with("novel.timeline_event.")
+        || action.starts_with("novel.timeline_relation.")
+        || action.starts_with("novel.event_presentation.")
+        || matches!(
+            action,
+            "novel.plotline.save"
+                | "novel.plotline.delete"
+                | "novel.plotline.reorder"
+                | "novel.story_brief.save"
+                | "novel.project_goal.save"
+                | "novel.continuity.run"
+                | "novel.continuity.ai_import"
+        )
+    {
         flag_value(args, "--project-id").unwrap_or_default()
     } else if action == "novel.chapter.content.update" {
         flag_value(args, "--chapter-id").unwrap_or_default()

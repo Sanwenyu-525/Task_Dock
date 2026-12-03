@@ -28,6 +28,7 @@ import {
   ConfirmDialog,
   DataCard,
   EmptyState,
+  PageHeader,
   Select,
   WorkspacePanel,
   WorkspaceState,
@@ -299,7 +300,12 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
           <h4>时间与状态分析</h4>
         </header>
         {timelineEvidence.length === 0 ? (
-          <p className="novel-meta">暂未提供时间线状态节点。</p>
+          <WorkspaceState
+            kind="no-data"
+            density="inline"
+            title="暂未提供时间线状态节点"
+            hint="仅在存在时间事件或时间关系证据时列出。"
+          />
         ) : (
           <ul className="novel-cnt-timeline-list">
             {timelineEvidence.map((item) => (
@@ -345,9 +351,12 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
         <header className="novel-cnt-section-head">
           <h4>可能原因与修复建议</h4>
         </header>
-        <p className="novel-meta">
-          暂未提供独立的原因分析与一键修复建议；请在「处理与记录」中确认接受、驳回或标记已修复。
-        </p>
+        <WorkspaceState
+          kind="unavailable"
+          density="inline"
+          title="独立原因分析与一键修复暂未接入"
+          hint="请在「处理与记录」中确认接受、驳回或标记已修复。"
+        />
       </section>
 
       <section className="novel-cnt-section novel-cnt-record" aria-label="处理与记录">
@@ -464,6 +473,16 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
 export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
   const data = useContinuityData(projectId);
   const { snapshot, chapters, scenes, loading, loadError, auxError, loadAll } = data;
+  const [refreshing, setRefreshing] = useState(false);
+  /** 后台刷新包裹层：保留旧数据可见，仅追加刷新中指示；不卸载列表。 */
+  async function refreshAll(showSpinner = false) {
+    setRefreshing(true);
+    try {
+      await loadAll(showSpinner);
+    } finally {
+      setRefreshing(false);
+    }
+  }
   const [reasonDraft, setReasonDraft] = useState<{ target: NovelContinuityFinding; value: string; epoch: number } | null>(null);
   const reasonView = reasonDraft?.epoch === data.epoch ? reasonDraft : null;
   const reasonDirty = Boolean(reasonView?.value.length);
@@ -545,24 +564,23 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
     if (reasonDirty) { setActionError("请先处理或放弃当前原因草稿。"); return; }
     setFilter(value);
   }
-  useProjectOperationRefresh(projectId, CONTINUITY_OPERATION_KINDS, () => { void loadAll(false); }, busy || loading);
+  useProjectOperationRefresh(projectId, CONTINUITY_OPERATION_KINDS, () => { void refreshAll(false); }, busy || loading);
   useModuleGuard({ id: `novel-continuity:${projectId}`, label: "连续性处理原因", dirty: reasonDirty || busy,
     discard: () => { if (!busy) { setReasonDraft(null); setDeleteTarget(null); } },
   });
 
   return (
     <section className="novel-review-shell novel-continuity novel-cnt-root" aria-label="连续性检查">
-      <header className="novel-review-head novel-cnt-head">
-        <div>
-          <h2>连续性检查</h2>
-          <p className="novel-meta">
-            规则只生成带证据的问题，不修改正文、时间线、人物、设定或线索；结论始终由作者确认。
-          </p>
-        </div>
-        <span className="novel-badge">
-          <ShieldCheck size={12} /> 不自动改事实
-        </span>
-      </header>
+      <PageHeader
+        title="连续性检查"
+        subtitle="规则只生成带证据的问题，不修改正文、时间线、人物、设定或线索；结论始终由作者确认。"
+        context={
+          <span className="novel-badge">
+            <ShieldCheck size={12} aria-hidden="true" /> 不自动改事实
+          </span>
+        }
+        testId="continuity-header"
+      />
 
       {archived && (
         <div className="novel-banner novel-banner-archived" role="status">
@@ -579,9 +597,18 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
           hint="读取规则、Finding、证据与最近运行记录。"
         />
       ) : loadError && !snapshot ? (
-        <LoadError message={loadError} onRetry={() => void loadAll()} />
+        <LoadError message={loadError} onRetry={() => void refreshAll(true)} />
       ) : snapshot ? (
         <>
+          {/* 后台刷新中：旧数据保留，仅追加刷新指示，不替换成空白。 */}
+          {refreshing && !loading && (
+            <WorkspaceState
+              kind="refreshing"
+              density="inline"
+              title="正在更新连续性数据…"
+            />
+          )}
+
           {/* 刷新失败：保留旧数据，明确说明展示的是上次结果。 */}
           {loadError && (
             <WorkspaceState
@@ -589,7 +616,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
               title="连续性数据刷新失败，正在显示上次加载的结果"
               hint={loadError}
               action={
-                <button type="button" className="novel-btn" onClick={() => void loadAll()}>
+                <button type="button" className="novel-btn" onClick={() => void refreshAll()}>
                   重试
                 </button>
               }
@@ -658,10 +685,15 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                 </header>
                 {snapshot.rules.length === 0 ? (
                   <WorkspaceState
-                    kind="stale-error"
+                    kind="error"
                     density="inline"
                     title="检查规则未加载"
                     hint="规则元数据为空，暂时无法运行检查；请重试。"
+                    action={
+                      <button type="button" className="novel-btn" onClick={() => void refreshAll()}>
+                        重新读取
+                      </button>
+                    }
                   />
                 ) : (
                   <ul className="novel-cnt-rule-list">
@@ -702,12 +734,12 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
 
               {auxError && (
                 <WorkspaceState
-                  kind="stale-error"
+                  kind="error"
                   density="inline"
                   title="范围选择器已降级"
                   hint={auxError}
                   action={
-                    <button type="button" className="novel-btn" onClick={() => void loadAll()}>
+                    <button type="button" className="novel-btn" onClick={() => void refreshAll()}>
                       重新读取
                     </button>
                   }

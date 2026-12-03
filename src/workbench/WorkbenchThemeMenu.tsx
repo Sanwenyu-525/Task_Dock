@@ -10,14 +10,30 @@
 //! 用工作台自己的 Toast 报出真实原因。菜单项的构造与「更多」收纳菜单共用
 //! `workbenchTitlebarItems.tsx`（2026-11-16）。
 
-import { DropdownMenu } from "../components/ui";
+import type { LucideIcon } from "lucide-react";
+import { DropdownMenu, type DropdownMenuItem } from "../components/ui";
 import { useLocale } from "../hooks/useLocale";
 import { useThemeMenuItems } from "./workbenchTitlebarItems";
 
-export default function WorkbenchThemeMenu() {
+export interface WorkbenchThemeMenuPreview {
+  items: DropdownMenuItem[];
+  currentLabel: string;
+  CurrentIcon: LucideIcon;
+  label: string;
+}
+
+export interface WorkbenchThemeMenuProps {
+  /** 仅组件库预览使用；生产不传，仍然读写真实设置。 */
+  preview?: WorkbenchThemeMenuPreview;
+}
+
+export default function WorkbenchThemeMenu({ preview }: WorkbenchThemeMenuProps = {}) {
   const { t } = useLocale();
-  const { items, currentLabel, CurrentIcon } = useThemeMenuItems();
-  const label = t("workbench.themeMenu", { theme: currentLabel });
+  const themeMenu = useThemeMenuItems();
+  const items = preview?.items ?? themeMenu.items;
+  const currentLabel = preview?.currentLabel ?? themeMenu.currentLabel;
+  const CurrentIcon = preview?.CurrentIcon ?? themeMenu.CurrentIcon;
+  const label = preview?.label ?? t("workbench.themeMenu", { theme: currentLabel });
 
   return (
     <DropdownMenu

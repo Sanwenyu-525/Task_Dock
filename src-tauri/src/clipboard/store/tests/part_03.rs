@@ -502,8 +502,7 @@ fn manual_grouping_clears_candidate_promotion() {
     let s = settings();
     let a = record_capture(&db, &root.0, &text_payload("候选内容"), &s).unwrap();
     assert!(a.group_id.is_none());
-    let manual =
-        create_manual_group(&db, "手动整理", std::slice::from_ref(&a.item.id)).unwrap();
+    let manual = create_manual_group(&db, "手动整理", std::slice::from_ref(&a.item.id)).unwrap();
     assert_eq!(manual.mode, "manual");
 
     let b = record_capture(&db, &root.0, &text_payload("后续内容"), &s).unwrap();

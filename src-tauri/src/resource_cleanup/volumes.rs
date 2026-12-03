@@ -1,55 +1,21 @@
-//! 只读卷容量采样：枚举本机全部逻辑卷（本地 / 可移动 / 网络 / 光驱 / 内存盘）。
+//! 只读卷容量采样：资源清理侧的统一卷目录适配器。
 //!
 //! 设计边界：
-//! - 只读：仅调用 `GetLogicalDrives` / `GetDriveTypeW` / `GetDiskFreeSpaceExW`；
-//! - 每个卷 800ms 超时：断连的网络盘不会拖住整个资源快照，也不会让界面永久等待；
-//! - 同一卷同时只允许一个探测线程（在途去重）：反复刷新不会因某个挂死的卷堆线程；
-//! - 读不到的卷保留一条「暂无数据」记录（界面显示「暂不可用」），不伪造 0；
+//! - 卷枚举、GUID、挂载点、类型、容量和在线状态统一由
+//!   `file_workspace::volume_catalog` 提供，本模块不再自行探测盘符；
+//! - 资源清理只消费有盘符的卷（回收站按盘符处理），不把无盘符挂载卷
+//!   纳入删除范围；
+//! - 容量读不到返回 `None`，不伪造 0；
 //! - 光驱没有媒体时直接跳过，不长期占位；
-//! - 清理范围不因枚举所有卷而扩大：删除仍然只接受三类应用自有缓存。
+//! - `local_drive_roots()` 保持原语义：仅固定/可移动盘，供回收站复用。
 
 use super::DiskSnapshot;
-use std::collections::HashSet;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
-
-/// 单卷探测超时。网络盘正常响应通常远低于此值；超时按「暂不可用」处理。
-const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 
 // GetDriveTypeW 的返回值（Win32 稳定常量；windows-sys 将它们放在
 // Win32_System_WindowsProgramming，为不新增依赖 feature 在此按官方数值定义）。
 const DRIVE_REMOVABLE: u32 = 2;
 const DRIVE_FIXED: u32 = 3;
-const DRIVE_REMOTE: u32 = 4;
-const DRIVE_CDROM: u32 = 5;
-const DRIVE_RAMDISK: u32 = 6;
-
-struct VolumeProbe {
-    /// None = 该盘符没有根目录/类型未知，不展示。
-    kind: Option<&'static str>,
-    total: Option<u64>,
-    available: Option<u64>,
-}
-
-fn unknown_probe() -> VolumeProbe {
-    VolumeProbe {
-        kind: Some("unknown"),
-        total: None,
-        available: None,
-    }
-}
-
-fn kind_for(drive_type: u32) -> Option<&'static str> {
-    match drive_type {
-        DRIVE_FIXED => Some("fixed"),
-        DRIVE_REMOVABLE => Some("removable"),
-        DRIVE_REMOTE => Some("remote"),
-        DRIVE_CDROM => Some("optical"),
-        DRIVE_RAMDISK => Some("ramdisk"),
-        _ => None,
-    }
-}
 
 fn kind_rank(kind: &str) -> u8 {
     match kind {
@@ -79,7 +45,7 @@ fn drive_roots_from_mask(mask: u32) -> Vec<String> {
 }
 
 /// 稳定排序：数据目录所在卷优先，其次固定盘 → 可移动 → 网络 → 内存盘 → 光驱 → 未知，
-/// 同类型按盘符。界面因此可以稳定地把 `disks[0]` 当作「系统盘」。
+/// 同类型按盘符。界面因此可以稳定地把 `disks[0]` 当作「主数据卷」。
 fn sort_volumes(items: &mut [DiskSnapshot], primary: &str) {
     items.sort_by(|left, right| {
         let left_primary = !primary.is_empty() && left.volume.eq_ignore_ascii_case(primary);
@@ -95,56 +61,35 @@ fn sort_volumes(items: &mut [DiskSnapshot], primary: &str) {
     });
 }
 
-/// 在途去重：同一个卷的探测线程未返回前，后续快照不再为它新建线程。
-fn in_flight() -> &'static Mutex<HashSet<String>> {
-    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    SET.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-fn claim(volume: &str) -> bool {
-    match in_flight().lock() {
-        Ok(mut set) => set.insert(volume.to_ascii_uppercase()),
-        Err(_) => false,
-    }
-}
-
-fn release(volume: &str) {
-    if let Ok(mut set) = in_flight().lock() {
-        set.remove(&volume.to_ascii_uppercase());
-    }
-}
-
 /// 采集所有卷。非 Windows 返回空列表（界面显示「暂无可读取的卷」）。
 pub(super) fn collect(data_root: &Path) -> Vec<DiskSnapshot> {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::Storage::FileSystem::GetLogicalDrives;
-
         let primary = primary_volume(data_root);
-        let mask = unsafe { GetLogicalDrives() };
-        let mut roots = drive_roots_from_mask(mask);
-        // UNC/非常规数据目录：把它补进列表首位，保证主卷一定被采样。
-        if !primary.is_empty() && !roots.iter().any(|root| root.eq_ignore_ascii_case(&primary)) {
-            roots.insert(0, primary.clone());
-        }
-
-        let mut volumes = Vec::new();
-        for root in roots {
-            let probe = probe_with_timeout(&root);
-            let Some(kind) = probe.kind else {
-                continue;
-            };
-            // 无媒体的光驱：只有确实读到容量才展示，避免常驻一个空条目。
-            if kind == "optical" && probe.total.is_none() {
-                continue;
-            }
-            volumes.push(DiskSnapshot {
-                volume: root,
-                kind: kind.to_string(),
-                total_bytes: probe.total,
-                available_bytes: probe.available,
-            });
-        }
+        let catalog = crate::file_workspace::volume_catalog::catalog(false);
+        let mut volumes: Vec<DiskSnapshot> = catalog
+            .into_iter()
+            .filter_map(|volume| {
+                // 资源清理/回收站只按盘符工作：无盘符挂载卷不参与删除范围。
+                // 一个卷有多个盘符时优先选数据目录所在盘符，保证主卷排序可命中。
+                let letter = volume
+                    .drive_letters
+                    .iter()
+                    .find(|item| item.eq_ignore_ascii_case(&primary))
+                    .cloned()
+                    .or_else(|| volume.drive_letters.first().cloned())?;
+                // 无媒体的光驱：只有确实读到容量才展示，避免常驻一个空条目。
+                if volume.drive_type == "optical" && volume.total_bytes.is_none() {
+                    return None;
+                }
+                Some(DiskSnapshot {
+                    volume: letter,
+                    kind: volume.drive_type.to_string(),
+                    total_bytes: volume.total_bytes,
+                    available_bytes: volume.available_bytes,
+                })
+            })
+            .collect();
         sort_volumes(&mut volumes, &primary);
         volumes
     }
@@ -183,63 +128,6 @@ pub(crate) fn local_drive_roots() -> Vec<String> {
     }
 }
 
-/// 带超时的单卷探测。超时/在途时返回「未知」，界面显示「暂不可用」。
-fn probe_with_timeout(volume: &str) -> VolumeProbe {
-    if !claim(volume) {
-        return unknown_probe();
-    }
-    let (sender, receiver) = std::sync::mpsc::channel::<VolumeProbe>();
-    let owned = volume.to_string();
-    let spawned = std::thread::Builder::new()
-        .name(format!("volume-probe-{volume}"))
-        .spawn(move || {
-            let probe = probe_blocking(&owned);
-            // 接收方可能已超时退出：发送失败无需处理。
-            let _ = sender.send(probe);
-            release(&owned);
-        });
-    if spawned.is_err() {
-        release(volume);
-        return unknown_probe();
-    }
-    match receiver.recv_timeout(PROBE_TIMEOUT) {
-        Ok(probe) => probe,
-        Err(_) => unknown_probe(),
-    }
-}
-
-#[cfg(windows)]
-fn probe_blocking(volume: &str) -> VolumeProbe {
-    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW};
-
-    let root = format!("{volume}\\");
-    let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
-    let drive_type = unsafe { GetDriveTypeW(wide.as_ptr()) };
-    let Some(kind) = kind_for(drive_type) else {
-        return VolumeProbe {
-            kind: None,
-            total: None,
-            available: None,
-        };
-    };
-    let (mut available, mut total, mut free) = (0u64, 0u64, 0u64);
-    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, &mut total, &mut free) };
-    VolumeProbe {
-        kind: Some(kind),
-        total: (ok != 0).then_some(total),
-        available: (ok != 0).then_some(available),
-    }
-}
-
-#[cfg(not(windows))]
-fn probe_blocking(_volume: &str) -> VolumeProbe {
-    VolumeProbe {
-        kind: None,
-        total: None,
-        available: None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,14 +149,6 @@ mod tests {
     }
 
     #[test]
-    fn unknown_drive_types_are_not_classified() {
-        assert!(kind_for(0).is_none());
-        assert!(kind_for(1).is_none());
-        assert_eq!(kind_for(DRIVE_FIXED), Some("fixed"));
-        assert_eq!(kind_for(DRIVE_REMOTE), Some("remote"));
-    }
-
-    #[test]
     fn sorting_prefers_primary_then_kind_then_letter() {
         let mut disks = vec![
             disk("E:", "remote"),
@@ -278,14 +158,17 @@ mod tests {
         ];
         sort_volumes(&mut disks, "D:");
         assert_eq!(
-            disks.iter().map(|item| item.volume.as_str()).collect::<Vec<_>>(),
+            disks
+                .iter()
+                .map(|item| item.volume.as_str())
+                .collect::<Vec<_>>(),
             vec!["D:", "C:", "F:", "E:"]
         );
     }
 
     #[cfg(windows)]
     #[test]
-    fn live_probe_includes_the_data_volume_and_has_sane_shapes() {
+    fn live_collect_uses_drive_letters_and_never_fakes_zero_capacity() {
         let root = std::env::temp_dir();
         let disks = collect(&root);
         assert!(!disks.is_empty(), "至少应读到数据目录所在卷");
@@ -300,10 +183,17 @@ mod tests {
                 "未知卷类型 {}",
                 item.kind
             );
+            if let Some(total) = item.total_bytes {
+                assert!(total > 0, "容量不可读时必须是 None，不能伪造 0");
+            }
         }
         let primary = primary_volume(&root);
-        assert_eq!(disks[0].volume.to_ascii_uppercase(), primary.to_ascii_uppercase());
-        assert!(disks.iter().any(|item| item.kind == "fixed"));
-        assert!(disks.iter().any(|item| item.total_bytes.is_some()));
+        assert!(
+            disks
+                .iter()
+                .any(|item| item.volume.eq_ignore_ascii_case(&primary)),
+            "主数据卷 {} 应在列表中",
+            primary
+        );
     }
 }

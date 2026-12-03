@@ -34,7 +34,6 @@ import type {
   WorkspaceNavGroupView,
   WorkspaceProfile,
 } from "../workspace/workspaceProfiles";
-import { workspaceProfileIcon } from "../workspace/workspaceProfileIcons";
 import {
   workspaceModuleIcon,
   workspaceNavGroupIcon,
@@ -85,7 +84,6 @@ export default function WorkspaceNavigation({
   collapsed,
   onToggleCollapsed,
 }: WorkspaceNavigationProps) {
-  const ProfileIcon = workspaceProfileIcon(profile.icon);
   // 紧凑态才给提示：展开态名称已完整显示，重复气泡只是噪声。
   const tip = (label: string) => (collapsed ? label : undefined);
 
@@ -245,13 +243,6 @@ export default function WorkspaceNavigation({
       data-collapsed={collapsed ? "true" : undefined}
       data-nav-status={navStatus}
     >
-      <header className="ws-nav-head">
-        <span className="ws-nav-head-icon" aria-hidden="true">
-          <ProfileIcon size={16} strokeWidth={1.8} />
-        </span>
-        <span className="ws-nav-head-label">{profile.label}工作空间</span>
-      </header>
-
       <div className="ws-nav-body" id="ws-nav-body">
         {!hasNavItems ? (
           <div className="ws-nav-state" data-testid="workspace-nav-state">
@@ -350,7 +341,7 @@ export default function WorkspaceNavigation({
                         }}
                       >
                         <GroupIcon
-                          size={collapsed ? 16 : 14}
+                          size={18}
                           strokeWidth={1.8}
                           className="ws-nav-icon"
                           aria-hidden="true"

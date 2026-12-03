@@ -3,7 +3,6 @@
 
 use super::*;
 
-
 /// 识别方式是否是有效快照：只有 `owner`（系统记录的剪贴板所有者）与
 /// `foreground`（前台窗口推断）能作为来源写入；`unknown`/空串不构成一次可信采集。
 pub(crate) fn source_kind_is_known(kind: &str) -> bool {
@@ -129,15 +128,11 @@ pub(crate) fn open_group(conn: &Connection) -> AppResult<Option<OpenGroup>> {
         return Ok(None);
     };
     let last_source = match (last_source_id.as_deref(), last_source) {
-        (Some(item_id), Some(raw)) => {
-            Some(decrypt_item_field_app(item_id, "source_app", raw)?)
-        }
+        (Some(item_id), Some(raw)) => Some(decrypt_item_field_app(item_id, "source_app", raw)?),
         _ => None,
     };
     let image_source = match (image_source_id.as_deref(), image_source) {
-        (Some(item_id), Some(raw)) => {
-            Some(decrypt_item_field_app(item_id, "source_app", raw)?)
-        }
+        (Some(item_id), Some(raw)) => Some(decrypt_item_field_app(item_id, "source_app", raw)?),
         _ => None,
     };
     let last_family = last_kind
@@ -398,7 +393,9 @@ pub(crate) fn candidate_topic(conn: &Connection, item_id: &str) -> AppResult<Opt
         (preview, "preview"),
     ]
     .into_iter()
-    .map(|(value, field)| secure::decrypt_if_encrypted(&secure::item_field_aad(item_id, field), &value))
+    .map(|(value, field)| {
+        secure::decrypt_if_encrypted(&secure::item_field_aad(item_id, field), &value)
+    })
     .collect::<AppResult<Vec<_>>>()?;
     Ok(decoded.into_iter().find_map(|s| engine::group_topic(&s)))
 }
@@ -487,7 +484,3 @@ pub(crate) fn append_group_item(
     }
     Ok(n > 0)
 }
-
-
-
-

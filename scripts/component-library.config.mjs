@@ -17,6 +17,43 @@ export const COMPONENT_LIBRARY_CONFIG = {
       capability: "interactive",
       reason: "受控宿主：内存演示数据，无文件系统/Store 写入",
     },
+    "src/components/clipboard/ClipboardItemCard.tsx#ClipboardItemCard": {
+      capability: "interactive",
+      reason: "受控宿主：演示 ClipboardItem，无剪贴板读取/写入",
+    },
+    "src/components/clipboard/ClipboardGroupCard.tsx#ClipboardGroupCard": {
+      capability: "interactive",
+      reason: "受控宿主：演示剪贴板分组，无剪贴板读取/写入",
+    },
+    "src/workbench/WorkspaceNavigation.tsx#WorkspaceNavigation": {
+      capability: "interactive",
+      reason: "受控宿主：纯 Props 演示工作空间导航",
+    },
+    "src/components/Toast.tsx#Toast": {
+      capability: "interactive",
+      reason: "受控宿主：挂载期间替换 Toast 快照，卸载恢复",
+    },
+    "src/workbench/WorkbenchThemeMenu.tsx#WorkbenchThemeMenu": {
+      capability: "interactive",
+      reason: "受控宿主：演示主题菜单项，不写设置",
+    },
+    "src/components/shelf/ShelfPanel.tsx#ShelfPanel": {
+      capability: "interactive",
+      reason: "受控宿主：内存 Shelf Store 快照，关闭自动加载与真实 IPC，卸载恢复",
+    },
+  },
+  /**
+   * 默认可复用目录（产品边界）。只有公共导出与这里显式登记的组件进入
+   * “可复用组件”默认入口；其他发现结果保留在工程资产索引。
+   */
+  reusableCatalog: {
+    "src/components/files/FileList.tsx#FileList": "business",
+    "src/components/clipboard/ClipboardItemCard.tsx#ClipboardItemCard": "business",
+    "src/components/clipboard/ClipboardGroupCard.tsx#ClipboardGroupCard": "business",
+    "src/workbench/WorkspaceNavigation.tsx#WorkspaceNavigation": "workspace-shared",
+    "src/components/Toast.tsx#Toast": "public-ui",
+    "src/workbench/WorkbenchThemeMenu.tsx#WorkbenchThemeMenu": "workspace-shared",
+    "src/components/shelf/ShelfPanel.tsx#ShelfPanel": "workspace-shared",
   },
   exclude: [
     "**/*.test.ts",

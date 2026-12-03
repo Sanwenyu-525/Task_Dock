@@ -182,6 +182,21 @@ describe("项目切换首渲染隔离", () => {
     expect(bridge.workspaceItemSave).not.toHaveBeenCalled();
   });
 
+  it("B 首帧不继承 A 的导航错误", async () => {
+    const { rerender } = render(<Harness pid="A" />);
+    await act(async () => {
+      bucket("A").inst.reject(new Error("A 实例读取失败"));
+      await flush();
+    });
+    expect(lastScoped?.navStatus).toBe("error");
+    expect(lastScoped?.navError).toContain("A 实例读取失败");
+
+    rerender(<Harness pid="B" />);
+    expect(lastScoped?.navStatus).toBe("loading");
+    expect(lastScoped?.navError).toBeNull();
+    expect(lastScoped?.error).toBeNull();
+  });
+
   it("A→B→A 快速切换：只显示最后一次选择的数据", async () => {
     const { rerender } = render(<Harness pid="A" />);
     await act(async () => {

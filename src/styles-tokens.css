@@ -240,6 +240,7 @@
     --accent-gradient: linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand) 100%);
     --icon-accent: var(--color-brand);
     --icon-violet: var(--ds-purple-600);
+    --color-agent-operation: var(--icon-violet);
     --icon-warn: var(--color-warning);
 
     --status-running: var(--color-info);

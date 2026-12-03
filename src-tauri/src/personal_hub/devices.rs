@@ -199,22 +199,15 @@ impl DeviceManager {
         match crypto::verify_ed25519(&public_key, payload, signature) {
             Ok(()) => Ok(()),
             Err(_) => {
-                self.audit_denied(
-                    device_id,
-                    &device.identity_fingerprint,
-                    "INVALID_SIGNATURE",
-                )?;
-                Err(HubError::Identity("device signature verification failed".into()))
+                self.audit_denied(device_id, &device.identity_fingerprint, "INVALID_SIGNATURE")?;
+                Err(HubError::Identity(
+                    "device signature verification failed".into(),
+                ))
             }
         }
     }
 
-    fn audit_denied(
-        &self,
-        device_id: &str,
-        fingerprint: &str,
-        code: &str,
-    ) -> HubResult<()> {
+    fn audit_denied(&self, device_id: &str, fingerprint: &str, code: &str) -> HubResult<()> {
         self.store.append_audit(
             "SECURITY_FAILURE",
             Some(device_id),

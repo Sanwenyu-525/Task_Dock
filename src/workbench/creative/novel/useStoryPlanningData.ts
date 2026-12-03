@@ -26,7 +26,13 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
       const [snapshot, chapters] = await Promise.all([
         novelStoryPlanningSnapshot(projectId), novelChapterList(projectId),
       ]);
-      if (valid()) setData({ projectId, snapshot, chapters: chapters.chapters });
+      if (!valid()) return;
+      // 主快照兑现 null，或章节辅助列表缺数组：按页面级失败分流（catch 落 loadError 与重试），
+      // 不解引用空值，也不用空数组冒充成功空态。
+      if (snapshot == null || !Array.isArray(chapters?.chapters)) {
+        throw new Error("故事规划快照返回为空");
+      }
+      setData({ projectId, snapshot, chapters: chapters.chapters });
     } catch (error) {
       if (valid()) {
         setLoadError(errorText(error));

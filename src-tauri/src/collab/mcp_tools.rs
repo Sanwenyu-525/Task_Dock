@@ -67,8 +67,8 @@ fn write<T>(
 where
     T: serde::Serialize,
 {
-    let conn = write_conn
-        .ok_or_else(|| ToolError::Failed(AppError::Validation("缺少写事务".into())))?;
+    let conn =
+        write_conn.ok_or_else(|| ToolError::Failed(AppError::Validation("缺少写事务".into())))?;
     let core = Core::new(conn);
     let value = f(&core).map_err(map_err)?;
     serde_json::to_value(value).map_err(|e| ToolError::Failed(AppError::from(e)))
@@ -358,8 +358,44 @@ pub fn definitions_for_registry() -> Vec<ToolDef> {
             write: true,
         },
         ToolDef {
+            name: "taskdock_collab_list_visual_resources",
+            description: "列出已授权工作空间可用的内置可视化资源；返回版本与内容哈希，不含资源正文。",
+            input_schema: schema(json!({
+                "workspace_project_id": {"type":"string","description":"工作空间项目根 ID（非规划项目 ID）"},
+                "kind": {"type":"string","enum":["style_preset","template","prompt_recipe","component_pack"]},
+                "compatible_kind": {"type":"string"},
+                "scope": {"type":"string","enum":["all","builtin","global","project"]},
+                "search": {"type":"string","maxLength":200},
+                "page": {"type":"integer","minimum":1},
+                "page_size": {"type":"integer","minimum":1,"maximum":50}
+            }), &["workspace_project_id"]),
+            write: false,
+        },
+        ToolDef {
+            name: "taskdock_collab_create_visual_from_template",
+            description: "在已授权的工作空间用固定版本的内置模板新建可编辑画布；不会覆盖已有画布。requestId 用于安全重试。",
+            input_schema: schema(json!({
+                "workspace_project_id": {"type":"string"},
+                "template_id": {"type":"string"},
+                "version": {"type":"string"},
+                "title": {"type":"string","maxLength":200},
+                "requestId": {"type":"string","maxLength":128}
+            }), &["workspace_project_id","template_id","version","requestId"]),
+            write: true,
+        },
+        ToolDef {
+            name: "taskdock_collab_get_visual_resource",
+            description: "读取已授权工作空间的一项内置资源。指定版本不存在时明确报错，不回退。",
+            input_schema: schema(json!({
+                "workspace_project_id": {"type":"string","description":"工作空间项目根 ID（非规划项目 ID）"},
+                "resource_id": {"type":"string"},
+                "version": {"type":"string"}
+            }), &["workspace_project_id","resource_id"]),
+            write: false,
+        },
+        ToolDef {
             name: "taskdock_collab_get_visualization",
-            description: "读取可视化文档（含结构化源内容、renderer、version/revision）。",
+            description: "读取可视化文档（含结构化源内容、renderer、version/revision；从模板创建时含 templateOrigin）。",
             input_schema: schema(
                 json!({ "document_id": { "type": "string" } }),
                 &["document_id"],
@@ -492,7 +528,11 @@ fn issue_input(args: &Value, kind: Option<&str>) -> Result<IssueInput, ToolError
     Ok(IssueInput {
         kind: kind
             .map(|s| s.to_string())
-            .or_else(|| args.get("kind").and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .or_else(|| {
+                args.get("kind")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            })
             .unwrap_or_else(|| "feature".to_string()),
         title,
         description: args
@@ -546,12 +586,18 @@ fn issue_input(args: &Value, kind: Option<&str>) -> Result<IssueInput, ToolError
 
 fn issue_patch(args: &Value) -> IssuePatch {
     IssuePatch {
-        title: args.get("title").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        title: args
+            .get("title")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
         description: args
             .get("description")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
-        impact: args.get("impact").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        impact: args
+            .get("impact")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
         priority: args
             .get("priority")
             .and_then(|v| v.as_str())
@@ -578,7 +624,10 @@ fn issue_patch(args: &Value) -> IssuePatch {
         related_files: args
             .get("related_files")
             .map(|_| arg_strings(args, "related_files")),
-        status: args.get("status").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        status: args
+            .get("status")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
         assignee: args
             .get("assignee")
             .and_then(|v| v.as_str())
@@ -590,18 +639,20 @@ fn breakdown(args: &Value) -> Option<Vec<TaskDraft>> {
     args.get("breakdown").and_then(|v| v.as_array()).map(|arr| {
         arr.iter()
             .filter_map(|item| {
-                item.get("title").and_then(|v| v.as_str()).map(|title| TaskDraft {
-                    title: title.to_string(),
-                    description: item
-                        .get("description")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    priority: item
-                        .get("priority")
-                        .and_then(|v| v.as_u64())
-                        .map(|p| p.min(3) as u8),
-                })
+                item.get("title")
+                    .and_then(|v| v.as_str())
+                    .map(|title| TaskDraft {
+                        title: title.to_string(),
+                        description: item
+                            .get("description")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        priority: item
+                            .get("priority")
+                            .and_then(|v| v.as_u64())
+                            .map(|p| p.min(3) as u8),
+                    })
             })
             .collect()
     })
@@ -640,16 +691,23 @@ fn call_owned(
         "taskdock_collab_list_issues" => {
             let project_id = require_str(args, "project_id")?;
             let filter = IssueFilter {
-                status: args.get("status").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                kind: args.get("kind").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                status: args
+                    .get("status")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                kind: args
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 priority: args
                     .get("priority")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string()),
-                search: args.get("search").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                include_archived: args
-                    .get("include_archived")
-                    .and_then(|v| v.as_bool()),
+                search: args
+                    .get("search")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                include_archived: args.get("include_archived").and_then(|v| v.as_bool()),
                 page: args.get("page").and_then(|v| v.as_i64()),
                 page_size: args.get("page_size").and_then(|v| v.as_i64()),
             };
@@ -690,9 +748,18 @@ fn call_owned(
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string(),
-                path: args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                text: args.get("text").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                mime: args.get("mime").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                path: args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                text: args
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                mime: args
+                    .get("mime")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 meta: None,
             };
             let has_path = input.path.is_some();
@@ -750,7 +817,10 @@ fn call_owned(
             let id = require_str(args, "plan_id")?;
             let expected = require_revision(args)?;
             let patch = PlanPatch {
-                title: args.get("title").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                title: args
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 summary: args
                     .get("summary")
                     .and_then(|v| v.as_str())
@@ -771,15 +841,28 @@ fn call_owned(
         "taskdock_collab_submit_plan" => {
             let id = require_str(args, "plan_id")?;
             let expected = require_revision(args)?;
-            let value = match args.get("stage").and_then(Value::as_str).unwrap_or("review") {
+            let value = match args
+                .get("stage")
+                .and_then(Value::as_str)
+                .unwrap_or("review")
+            {
                 "review" => write(write_conn, |core| core.submit_plan(&actor, &id, expected))?,
                 "acceptance" => write(write_conn, |core| {
-                    core.update_plan(&actor, &id, expected, &PlanPatch {
-                        status: Some("accepting".into()),
-                        ..Default::default()
-                    })
+                    core.update_plan(
+                        &actor,
+                        &id,
+                        expected,
+                        &PlanPatch {
+                            status: Some("accepting".into()),
+                            ..Default::default()
+                        },
+                    )
                 })?,
-                _ => return Err(ToolError::Failed(AppError::Validation("未知的方案提交阶段".into()))),
+                _ => {
+                    return Err(ToolError::Failed(AppError::Validation(
+                        "未知的方案提交阶段".into(),
+                    )))
+                }
             };
             Ok(outcome(value, "plan", id, None))
         }
@@ -801,7 +884,10 @@ fn call_owned(
                     .unwrap_or("json")
                     .to_string(),
                 source_content: require_str(args, "source_content")?,
-                plan_id: args.get("plan_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                plan_id: args
+                    .get("plan_id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 preview_asset: None,
                 authoring_mode: None,
             };
@@ -827,14 +913,7 @@ fn call_owned(
             let plan_id = args.get("plan_id").and_then(|v| v.as_str());
             let issue_id = args.get("issue_id").and_then(|v| v.as_str());
             let value = write(write_conn, |core| {
-                core.generate_visual(
-                    &actor,
-                    &project_id,
-                    plan_id,
-                    issue_id,
-                    "prototype",
-                    &prompt,
-                )
+                core.generate_visual(&actor, &project_id, plan_id, issue_id, "prototype", &prompt)
             })?;
             Ok(outcome(value, "ai_job", String::new(), None))
         }
@@ -842,7 +921,10 @@ fn call_owned(
             let id = require_str(args, "document_id")?;
             let expected = require_revision(args)?;
             let patch = VisualPatch {
-                title: args.get("title").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                title: args
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 description: None,
                 source_format: None,
                 source_content: args
@@ -881,6 +963,47 @@ fn call_owned(
             })?;
             Ok(outcome(value, "visual", id, None))
         }
+        "taskdock_collab_create_visual_from_template" => {
+            let root = require_str(args, "workspace_project_id")?;
+            let request_id = require_str(args, "requestId")?;
+            if request_id.chars().count() > 128 {
+                return Err(ToolError::Failed(AppError::Validation(
+                    "requestId 不得超过 128 字符".into(),
+                )));
+            }
+            let input = super::visual_resources::create::TemplateCanvasInput {
+                template_id: require_str(args, "template_id")?,
+                version: require_str(args, "version")?,
+                title: match args.get("title") {
+                    None => None,
+                    Some(Value::String(value)) => Some(value.clone()),
+                    _ => {
+                        return Err(ToolError::Failed(AppError::Validation(
+                            "title 必须是字符串".into(),
+                        )))
+                    }
+                },
+            };
+            let conn = write_conn
+                .ok_or_else(|| ToolError::Failed(AppError::Validation("缺少写事务".into())))?;
+            let result =
+                super::visual_resources::create::create_from_template(conn, &actor, &root, &input)
+                    .map_err(map_err)?;
+            let id = result.document.id.clone();
+            let value =
+                serde_json::to_value(result).map_err(|e| ToolError::Failed(AppError::from(e)))?;
+            Ok(outcome(value, "visual", id, None))
+        }
+        "taskdock_collab_list_visual_resources" | "taskdock_collab_get_visual_resource" => {
+            let root = require_str(args, "workspace_project_id")?;
+            let value = ctx
+                .db
+                .with_conn(|conn| {
+                    super::visual_resources::read_for_agent(conn, &actor, &root, name, args)
+                })
+                .map_err(map_err)?;
+            Ok(outcome(value, "visual_resource", root, None))
+        }
         "taskdock_collab_get_visualization" => {
             let id = require_str(args, "document_id")?;
             let value = read(ctx, |core| core.get_visual(&actor, &id))?;
@@ -910,7 +1033,9 @@ fn call_owned(
             let from = args
                 .get("from_version")
                 .and_then(|v| v.as_i64())
-                .ok_or_else(|| ToolError::Failed(AppError::Validation("缺少 from_version".into())))?;
+                .ok_or_else(|| {
+                    ToolError::Failed(AppError::Validation("缺少 from_version".into()))
+                })?;
             let to = args
                 .get("to_version")
                 .and_then(|v| v.as_i64())
@@ -925,9 +1050,7 @@ fn call_owned(
         }
         "taskdock_collab_create_tasks_from_plan" => {
             let id = require_str(args, "plan_id")?;
-            let value = write(write_conn, |core| {
-                core.create_tasks_from_plan(&actor, &id)
-            })?;
+            let value = write(write_conn, |core| core.create_tasks_from_plan(&actor, &id))?;
             Ok(outcome(value, "plan", id, None))
         }
         "taskdock_collab_plan_progress" => {

@@ -307,6 +307,15 @@
   white-space: nowrap;
 }
 
+.novel-rev-snap-note {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .novel-rev-snap-del {
   flex: 0 0 auto;
   display: inline-flex;
@@ -432,11 +441,30 @@
 }
 
 .novel-rev-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   margin: 0;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-xs);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* 行号槽：与文本基线对齐，等宽数字，不参与文本选择。 */
+.novel-rev-ln {
+  flex: 0 0 auto;
+  min-width: var(--space-6);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.novel-rev-line-text {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .novel-rev-line.is-equal {

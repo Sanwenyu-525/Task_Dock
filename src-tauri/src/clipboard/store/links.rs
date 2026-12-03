@@ -140,7 +140,9 @@ pub(crate) fn project_link_table(target_type: &str) -> AppResult<&'static str> {
     match target_type {
         "item" => Ok("clipboard_item_project_links"),
         "group" => Ok("clipboard_group_project_links"),
-        _ => Err(AppError::Validation("target_type 必须是 item 或 group".into())),
+        _ => Err(AppError::Validation(
+            "target_type 必须是 item 或 group".into(),
+        )),
     }
 }
 

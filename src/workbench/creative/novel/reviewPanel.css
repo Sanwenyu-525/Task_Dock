@@ -1,11 +1,46 @@
 /*
- * 小说「修订与审校」面板样式（ReviewPanel 独占，2026-11-29）。
+ * 小说「修订与审校」面板样式（ReviewPanel 独占）。
  *
- * 结构：左轮次列表 · 右「问题列表 / 问题详情」分层。面板外壳复用
- * `WorkspacePanel`；本文件只补审校语义的严重度 / 状态权重与滚动区尺寸。
- * 颜色、圆角、间距全部走语义 Token；不写视口断点，响应式只查询祖先
- * `.ui-page-frame`（container-name: ui-page）。
+ * 结构：WorkspaceSplit 左侧审校轮次，主区上下分层为问题清单与问题详情。
+ * 面板外壳复用 `WorkspacePanel`；本文件只补审校语义的严重度 / 状态权重、
+ * 证据与历史层级和容器查询降级。颜色、间距、圆角、字号全部走语义 Token；
+ * 不写视口断点、不写裸 z-index、不使用 vh 硬编码压缩内容。
  */
+
+.novel-review-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* ── 风险提示行 ────────────────────────────────────────────────────── */
+
+.novel-review-risks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-size: var(--font-size-secondary);
+}
+
+/* ── 主区分栏：问题清单 + 问题详情上下分层 ──────────────────────────── */
+
+.novel-rv-issue-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
 
 .novel-rv-rounds,
 .novel-rv-issues,
@@ -13,107 +48,290 @@
   min-width: 0;
 }
 
-/* 轮次与问题列表各自滚动，页面只保留一个主滚动条。 */
-.novel-rv-rounds-body,
-.novel-rv-list-body {
-  max-height: 34vh;
-  padding: var(--space-2);
+.novel-rv-rounds {
+  width: 100%;
+  flex: 1 1 auto;
 }
 
-.novel-rv-detail-body {
-  max-height: 52vh;
-  padding: var(--space-3-5);
-}
-
-.novel-rv-issue-column {
-  display: flex;
+/* 侧栏宽度有限：栏头纵向分层——标题占满整行，按钮组收到第二行并左对齐换行。
+   按钮自身 nowrap，换行交给动作容器；标题不收缩到单字宽，避免逐字竖排。 */
+.novel-rv-rounds .workspace-panel__head {
   flex-direction: column;
-  gap: var(--space-3);
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.novel-rv-rounds .workspace-panel__heading {
   min-width: 0;
 }
 
-/* ── 严重度徽标：低（建议）→ 中 → 高/严重，权重逐级增强 ─────────── */
+.novel-rv-rounds .workspace-panel__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.novel-rv-rounds .workspace-panel__actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.novel-rv-issues {
+  flex: 0 1 42%;
+  min-height: 0;
+}
+
+.novel-rv-detail {
+  flex: 1 1 58%;
+  min-height: 0;
+}
+
+.novel-rv-rounds-body,
+.novel-rv-list-body,
+.novel-rv-detail-body {
+  min-height: 0;
+}
+
+/* ── 轮次列表 ─────────────────────────────────────────────────────── */
+
+.novel-review-round-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-review-round-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-review-round-row:hover {
+  background: var(--color-bg-hover);
+}
+
+.novel-review-round-row.is-selected {
+  border-color: var(--color-brand);
+  background: var(--color-bg-selected);
+}
+
+.novel-review-round-row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-1);
+}
+
+.novel-review-round-no {
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.novel-review-round-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-review-round-main strong {
+  overflow-wrap: anywhere;
+}
+
+.novel-review-counts {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.novel-review-counts .is-high {
+  color: var(--color-error);
+  font-weight: var(--font-weight-semibold);
+}
+
+.novel-rv-round-summary {
+  margin-top: var(--space-2);
+}
+
+/* ── 筛选工具栏 ───────────────────────────────────────────────────── */
+
+.novel-review-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.novel-review-filters .search-box {
+  flex: 1 1 var(--layout-card-min);
+  min-width: 0;
+}
+
+.novel-review-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* ── 问题列表 ─────────────────────────────────────────────────────── */
+
+.novel-review-issue-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-review-issue-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-inline-start-width: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-review-issue-row:hover {
+  background: var(--color-bg-hover);
+}
+
+.novel-review-issue-row.is-selected {
+  border-color: var(--color-brand);
+  background: var(--color-bg-selected);
+}
+
+.novel-review-issue-row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-1);
+}
+
+.novel-review-issue-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-review-issue-main strong {
+  overflow-wrap: anywhere;
+}
+
+.novel-rv-row-side {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* 严重度徽标：图标 + 文字 + 边框色共同表达，不只靠颜色。 */
 
 .novel-rv-sev {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   flex: 0 0 auto;
   min-width: var(--space-8);
   padding: var(--space-1) var(--space-1-5);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-control);
-  color: var(--text-secondary);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
   text-align: center;
+  white-space: nowrap;
 }
 
 .novel-rv-sev.is-low {
-  color: var(--text-tertiary);
+  color: var(--color-text-muted);
 }
 
 .novel-rv-sev.is-medium {
-  border-color: color-mix(in srgb, var(--status-warning) 48%, transparent);
-  color: var(--status-warning);
+  border-color: color-mix(in srgb, var(--color-warning) 48%, transparent);
+  color: var(--color-warning);
   font-weight: var(--font-weight-medium);
 }
 
 .novel-rv-sev.is-high,
 .novel-rv-sev.is-critical {
-  border-color: color-mix(in srgb, var(--status-error) 52%, transparent);
-  color: var(--status-error);
+  border-color: color-mix(in srgb, var(--color-error) 52%, transparent);
+  color: var(--color-error);
   font-weight: var(--font-weight-semibold);
 }
 
-/* 行左侧色条让严重度在扫视列表时也成立，不只靠 11px 徽标。 */
-.novel-review-issue-row[class*="is-sev-"] {
-  border-inline-start-width: 2px;
-  border-inline-start-style: solid;
-  border-inline-start-color: transparent;
-}
+/* 行左侧色条让严重度在扫视列表时也成立，不只靠徽标。 */
 
 .novel-review-issue-row.is-sev-critical,
 .novel-review-issue-row.is-sev-high {
-  border-inline-start-color: var(--status-error);
+  border-inline-start-color: var(--color-error);
 }
 
 .novel-review-issue-row.is-sev-medium {
-  border-inline-start-color: var(--status-warning);
+  border-inline-start-color: var(--color-warning);
 }
 
 .novel-review-issue-row.is-sev-low {
-  border-inline-start-color: var(--border-subtle);
+  border-inline-start-color: var(--color-border-subtle);
 }
 
-/* ── 状态徽标：待确认 / 已确认 / 修改中 / 已修复 / 不修改 / 误报 ─── */
+/* ── 状态徽标 ──────────────────────────────────────────────────────── */
 
 .novel-rv-status {
-  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  color: var(--text-secondary);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
 .novel-rv-status.is-warn {
-  border-color: color-mix(in srgb, var(--status-warning) 48%, transparent);
-  color: var(--status-warning);
+  border-color: color-mix(in srgb, var(--color-warning) 48%, transparent);
+  color: var(--color-warning);
 }
 
 .novel-rv-status.is-accent {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--color-brand) 40%, transparent);
+  color: var(--color-brand-text);
 }
 
 .novel-rv-status.is-ok {
-  border-color: color-mix(in srgb, var(--status-success) 45%, transparent);
-  color: var(--status-success);
+  border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+  color: var(--color-success);
 }
 
 .novel-rv-status.is-muted {
-  color: var(--text-tertiary);
+  color: var(--color-text-muted);
 }
 
 /* ── 问题详情 ─────────────────────────────────────────────────────── */
@@ -123,33 +341,156 @@
   flex-direction: column;
   gap: var(--space-2-5);
   font-size: var(--font-size-caption);
-  line-height: 1.65;
+  line-height: var(--line-height-body);
 }
 
-.novel-rv-detail-text p {
+.novel-rv-detail-title {
   margin: 0;
-  color: var(--text-secondary);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-card-title);
+  color: var(--color-text-primary);
   overflow-wrap: anywhere;
 }
 
-.novel-rv-detail-text strong {
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
+.novel-review-issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
 }
 
-/* ── 响应式：容器查询（祖先 .ui-page-frame） ──────────────────────── */
+.novel-rv-detail-desc {
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.novel-rv-evidence,
+.novel-rv-action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-inline-start: var(--space-1) solid var(--color-brand);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+}
+
+.novel-rv-action {
+  border-inline-start-color: var(--color-success);
+}
+
+.novel-rv-evidence-label,
+.novel-rv-action-label {
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.novel-rv-evidence p,
+.novel-rv-action p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 状态历史：时间线式纵向列表。 */
+
+.novel-review-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.novel-review-history h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.novel-review-history ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.novel-review-history li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+}
+
+/* ── 响应式：容器查询（ui-page 内容列 / workspace-split 分栏内部宽度） ── */
 
 @container ui-page (max-width: 980px) {
-  /* 单列时轮次与问题列表保持有界滚动；详情交给页面主滚动。 */
-  .novel-rv-rounds-body {
-    max-height: 30vh;
+  .novel-review-filters {
+    gap: var(--space-1-5);
   }
 
-  .novel-rv-list-body {
-    max-height: 40vh;
+  .novel-rv-issues,
+  .novel-rv-detail {
+    flex-basis: auto;
+  }
+}
+
+@container ui-page (max-width: 760px) {
+  .novel-review-shell {
+    gap: var(--space-2);
   }
 
-  .novel-rv-detail-body {
-    max-height: none;
+  .novel-rv-issue-column {
+    gap: var(--space-2);
+  }
+
+  .novel-review-issue-row,
+  .novel-review-round-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .novel-rv-row-side {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* ── 分栏中等宽度（560–879px）：侧栏仍在左，但轨道被共享契约封顶 38%；
+   轮次行收成两列，计数落到第二行，不把主文字压到单字宽。 ── */
+@container workspace-split (min-width: 560px) and (max-width: 879px) {
+  .novel-review-round-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .novel-review-counts {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+}
+
+/* ── 窄容器（<559px）：共享分栏已把侧栏折为顶部区段；主区清单与详情上下分层，
+   搜索框整行，面板弹性基准回收，不再三栏挤压。 ── */
+@container workspace-split (max-width: 559px) {
+  .novel-review-filters .search-box {
+    flex-basis: 100%;
+  }
+
+  .novel-rv-issue-column {
+    gap: var(--space-2);
+  }
+
+  .novel-rv-issues,
+  .novel-rv-detail {
+    flex-basis: auto;
   }
 }

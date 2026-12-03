@@ -23,14 +23,18 @@ export function AgentOperationIndicator({
   className,
 }: AgentOperationIndicatorProps) {
   if (operations.length === 0) return null;
-  const shown = operations.slice(0, Math.max(1, max));
+  const primary = operations.find((op) => op.status === "running") ?? operations[0];
+  const ordered = primary === operations[0]
+    ? operations
+    : [primary, ...operations.filter((op) => op !== primary)];
+  const shown = ordered.slice(0, Math.max(1, max));
   const rest = operations.length - shown.length;
   const classes = ["agent-op-indicator", `agent-op-indicator--${variant}`, className]
     .filter(Boolean)
     .join(" ");
 
   return (
-    <span className={classes} data-agent-op-count={operations.length}>
+    <span className={classes} data-agent-op-count={operations.length} data-agent-op-status={primary.status}>
       {shown.map((op) => {
         const status = AGENT_OPERATION_STATUS_LABELS[op.status];
         const agent = agentLabel(op);

@@ -107,15 +107,15 @@ function installFakeBackend(initial: Note[]) {
         const input = args.input as {
           title: string;
           content: string;
-          expectedRevision?: number | null;
+          expected_revision?: number | null;
           force?: boolean;
         };
         const current = db.get(id);
         if (!current) throw { code: "NOT_FOUND", message: "笔记不存在" };
         if (
           !input.force &&
-          input.expectedRevision != null &&
-          input.expectedRevision !== current.revision
+          input.expected_revision != null &&
+          input.expected_revision !== current.revision
         ) {
           throw { code: "CONFLICT", message: "笔记已在其他位置更新" };
         }
@@ -280,7 +280,7 @@ describe("notes store 自动保存", () => {
         return { ...note({ revision: 9, content: "服务器较新内容" }) };
       }
       if (command === "notes_update") {
-        const input = rawArgs?.input as { force?: boolean; expectedRevision?: number | null };
+        const input = rawArgs?.input as { force?: boolean; expected_revision?: number | null };
         if (!input.force) throw { code: "CONFLICT", message: "笔记已在其他位置更新" };
         return { ...note({ revision: 10, title: "本地标题", content: "本地内容" }) };
       }
@@ -296,6 +296,14 @@ describe("notes store 自动保存", () => {
     expect(state.dirty).toBe(true);
     expect(state.draft?.content).toBe("本地内容");
 
+    // 锁定 IPC 协议：嵌套 input 必须使用 serde 字段名 expected_revision；
+    // 写成 expectedRevision 会被 Rust 的 #[serde(default)] 静默置空，CAS 失效。
+    const conflictCall = invoke.mock.calls.filter(([cmd]) => cmd === "notes_update").at(0);
+    const conflictInput = (conflictCall?.[1] as {
+      input: { expected_revision?: number | null };
+    }).input;
+    expect(conflictInput.expected_revision).toBe(1);
+
     // 冲突后继续输入只改内存，不再次自动写库
     const before = invoke.mock.calls.filter(([cmd]) => cmd === "notes_update").length;
     useNotesStore.getState().updateDraft({ content: "本地内容 + 新输入" });
@@ -306,10 +314,10 @@ describe("notes store 自动保存", () => {
     await useNotesStore.getState().retrySave(true);
     state = useNotesStore.getState();
     const forcedCall = invoke.mock.calls.filter(([cmd]) => cmd === "notes_update").at(-1);
-    const forcedInput = (forcedCall?.[1] as { input: { force?: boolean; expectedRevision?: number | null } })
+    const forcedInput = (forcedCall?.[1] as { input: { force?: boolean; expected_revision?: number | null } })
       .input;
     expect(forcedInput.force).toBe(true);
-    expect(forcedInput.expectedRevision).toBeNull();
+    expect(forcedInput.expected_revision).toBeNull();
     expect(state.saveState).toBe("saved");
   });
 

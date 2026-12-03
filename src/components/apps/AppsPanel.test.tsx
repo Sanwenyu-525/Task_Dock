@@ -58,6 +58,18 @@ vi.mock("../navigation/AppPicker", () => ({
   ),
 }));
 
+// 浏览器页有独立测试；这里只验证应用页入口与返回。
+vi.mock("./browser/BrowserWorkspace", () => ({
+  default: ({ onBack }: { onBack: () => void }) => (
+    <div>
+      <span>browser-workspace-stub</span>
+      <button type="button" onClick={onBack}>
+        stub-back
+      </button>
+    </div>
+  ),
+}));
+
 function targetFix(extra: Partial<NavTarget> = {}): NavTarget {
   return {
     id: "target-obs",
@@ -111,6 +123,15 @@ afterEach(() => {
 });
 
 describe("AppsPanel 应用中心", () => {
+  it("页头进入浏览器视图，并可返回应用库", () => {
+    seed([targetFix()]);
+    render(<AppsPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "浏览器" }));
+    expect(screen.getByText("browser-workspace-stub")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "stub-back" }));
+    expect(screen.getByRole("heading", { name: "应用" })).toBeTruthy();
+  });
+
   it("顶部标题/副标题与添加入口；点击添加打开独立配置选择器", async () => {
     seed([targetFix()]);
     render(<AppsPanel />);

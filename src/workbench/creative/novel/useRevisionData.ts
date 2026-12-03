@@ -56,6 +56,11 @@ export function useRevisionData(projectId: string) {
         novelChapterList(projectId), novelVolumeList(projectId), novelReviewSnapshot(projectId),
       ]);
       if (!projectCurrent() || token !== initialSeq.current) return;
+      // 任一初始主数据源兑现 null/缺数组：按页面级失败分流（catch 落 loadError 与重试），
+      // 不解引用空值，也不用空数组/空对象冒充成功空态。
+      if (!Array.isArray(chapterResult?.chapters) || !Array.isArray(volumeResult?.volumes) || reviewResult == null) {
+        throw new Error("修订初始数据返回为空");
+      }
       setChapters(chapterResult.chapters);
       setVolumes(volumeResult.volumes.map(({ id, title }) => ({ id, title })));
       setSnapshot(reviewResult);

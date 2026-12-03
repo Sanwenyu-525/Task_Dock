@@ -100,12 +100,16 @@ impl CaptureFiles {
     /// 原图绝对路径。`id` 只来自后端生成的 uuid（写入时）或数据库行（删除时），
     /// 不接受前端传入的任意路径；这里再做一次字符白名单校验，杜绝路径穿越。
     pub(crate) fn image_abs(&self, id: &str) -> PathBuf {
-        self.root.join(DIR_IMAGES).join(format!("{}.png", safe_id(id)))
+        self.root
+            .join(DIR_IMAGES)
+            .join(format!("{}.png", safe_id(id)))
     }
 
     /// 缩略图绝对路径（同上）。
     pub(crate) fn thumb_abs(&self, id: &str) -> PathBuf {
-        self.root.join(DIR_THUMBS).join(format!("{}.png", safe_id(id)))
+        self.root
+            .join(DIR_THUMBS)
+            .join(format!("{}.png", safe_id(id)))
     }
 }
 
@@ -245,8 +249,10 @@ pub fn list_for_items(
          ORDER BY position ASC, created_at ASC"
     );
     let mut stmt = conn.prepare(&sql)?;
-    let params: Vec<&dyn rusqlite::ToSql> =
-        item_ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
+    let params: Vec<&dyn rusqlite::ToSql> = item_ids
+        .iter()
+        .map(|id| id as &dyn rusqlite::ToSql)
+        .collect();
     let mut rows = stmt.query(params.as_slice())?;
     while let Some(row) = rows.next()? {
         let owner: String = row.get(0)?;
@@ -266,7 +272,10 @@ pub fn list_for_items(
 }
 
 /// 单条目附件（供 mark_handled / convert_to_task 的返回值使用）。
-pub fn list_for_item(conn: &rusqlite::Connection, item_id: &str) -> AppResult<Vec<CaptureAttachment>> {
+pub fn list_for_item(
+    conn: &rusqlite::Connection,
+    item_id: &str,
+) -> AppResult<Vec<CaptureAttachment>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {ATTACHMENT_COLUMNS} FROM quick_capture_attachments
          WHERE owner_kind = 'item' AND owner_id = ?1
@@ -283,7 +292,12 @@ pub fn list_for_item(conn: &rusqlite::Connection, item_id: &str) -> AppResult<Ve
 /// 添加一张粘贴图片：规范化 → 落盘 → 入库（同一连接内先查数量再插入）。
 ///
 /// 入库失败会删除刚写的两个文件，不留孤儿；数量超限在写文件之前就拒绝。
-pub fn add(db: &Db, files: &CaptureFiles, data_base64: &str, mime: &str) -> AppResult<CaptureAttachment> {
+pub fn add(
+    db: &Db,
+    files: &CaptureFiles,
+    data_base64: &str,
+    mime: &str,
+) -> AppResult<CaptureAttachment> {
     let mime = mime.trim().to_ascii_lowercase();
     if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
         return Err(AppError::Validation("只支持 PNG / JPEG / WebP 图片".into()));
@@ -602,9 +616,7 @@ mod tests {
         assert_eq!(a.mime, "image/png", "统一转存为 PNG");
         assert_eq!(a.width, Some(8));
 
-        let list = db
-            .with_read(|conn| list_draft(conn))
-            .expect("读取草稿附件");
+        let list = db.with_read(|conn| list_draft(conn)).expect("读取草稿附件");
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].id, a.id);
         assert_eq!(list[1].id, b.id);
@@ -645,7 +657,9 @@ mod tests {
         let err = add(&db, &files, &png_base64(2, 2), "image/png").unwrap_err();
         assert!(matches!(err, AppError::Validation(_)));
         // 超限请求不得留下多余文件
-        let images = std::fs::read_dir(files.root.join(DIR_IMAGES)).unwrap().count();
+        let images = std::fs::read_dir(files.root.join(DIR_IMAGES))
+            .unwrap()
+            .count();
         assert_eq!(images, MAX_ATTACHMENTS);
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
@@ -673,7 +687,10 @@ mod tests {
         // 再次转正同一 ID：0 行，幂等且不会重复挂到第二个条目
         db.with_conn(|conn| {
             let tx = conn.unchecked_transaction()?;
-            assert_eq!(transfer_to_item(&tx, std::slice::from_ref(&a.id), "item-2")?, 0);
+            assert_eq!(
+                transfer_to_item(&tx, std::slice::from_ref(&a.id), "item-2")?,
+                0
+            );
             tx.commit()?;
             Ok::<_, AppError>(())
         })
@@ -689,7 +706,10 @@ mod tests {
         remove_draft(&db, &files, &a.id).expect("删除");
         assert!(!files.image_abs(&a.id).exists());
         assert!(files.thumb_abs(&a.id).exists() == false);
-        assert!(remove_draft(&db, &files, &a.id).is_err(), "重复删除应报 NotFound");
+        assert!(
+            remove_draft(&db, &files, &a.id).is_err(),
+            "重复删除应报 NotFound"
+        );
 
         let b = add(&db, &files, &png_base64(4, 4), "image/png").expect("添加");
         assert_eq!(clear_draft(&db, &files).expect("清空"), 1);

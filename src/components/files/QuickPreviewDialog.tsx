@@ -10,7 +10,7 @@
 //! 与「两个播放器同时存在」。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, PanelRightOpen, RefreshCw } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { useLocale } from "../../hooks/useLocale";
 import { fsOpen, fsStat, type FsEntry } from "../../lib/bridge";
@@ -44,6 +44,11 @@ export type PreviewRequestDetail = Omit<PreviewRequest, "requestId">;
 interface Props {
   request: PreviewRequest | null;
   onClose: () => void;
+  /**
+   * 返回右侧面板预览：只有「从面板放大打开」时才提供。
+   * 关闭弹窗后由面板恢复同一目标的预览，不复制第二套请求。
+   */
+  onReturnToPanel?: () => void;
 }
 
 /** 键盘事件是否应归输入控件/媒体控件自己处理（预览不抢这些按键）。 */
@@ -55,7 +60,7 @@ function ownsKey(target: EventTarget | null): boolean {
   return Boolean(el.closest("video, audio, [role='slider']"));
 }
 
-export default function QuickPreviewDialog({ request, onClose }: Props) {
+export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }: Props) {
   const { t } = useLocale();
   const showToast = useUiStore((state) => state.showToast);
   /**
@@ -260,6 +265,12 @@ export default function QuickPreviewDialog({ request, onClose }: Props) {
           </div>
           <p className="fw-preview-hint">{t("fw.preview.hint")}</p>
           <div className="fw-preview-actions">
+            {onReturnToPanel ? (
+              <button type="button" className="btn" onClick={onReturnToPanel}>
+                <PanelRightOpen size={13} aria-hidden="true" />
+                {t("fw.preview.backToPanel")}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn"

@@ -1,0 +1,14 @@
+
+> task-dock@0.5.0 docs:check:strict
+> node scripts/docs-check.mjs --strict
+
+docs-check fatal: Error: ENOENT: no such file or directory, open 'D:\Develop\task_dock\docs\novel-workspace\ADR-NOVEL-007-澶х翰鑺傜偣妯″瀷涓庣珷鑺傚急寮曠敤.md'
+    at readFileSync (node:fs:440:20)
+    at checkDocs (file:///D:/Develop/task_dock/scripts/docs-check.mjs:1785:34)
+    at main (file:///D:/Develop/task_dock/scripts/docs-check.mjs:2040:14)
+    at file:///D:/Develop/task_dock/scripts/docs-check.mjs:2060:13
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+EXIT=2 START=2026-12-01 12:24:40 END=2026-12-01 12:24:52 CWD=D:\Develop\task_dock

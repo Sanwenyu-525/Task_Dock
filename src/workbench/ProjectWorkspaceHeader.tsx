@@ -2,12 +2,17 @@
 //! 与只读提示条（已归档、读取失败）。纯展示组件：不持有状态、不发 IPC，
 //! 归档判断、错误重试与导航仍由 ProjectWorkspacePanel 壳层负责。
 
-import { AlertCircle, ArrowUpRight, FolderOpen } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AlertCircle, ArrowUpRight, FolderOpen, MoreHorizontal, Settings } from "lucide-react";
 
+import DropdownMenu from "../components/ui/DropdownMenu";
 import type { WorkspaceProject } from "../lib/bridge";
 import { workspaceProfileIcon } from "../workspace/workspaceProfileIcons";
 import type { WorkspaceProfile } from "../workspace/workspaceProfiles";
 import WorkbenchPageHeader from "./WorkbenchPageHeader";
+
+/** 页头项目级操作在窄窗口收进「更多」菜单，避免按钮无限换行。 */
+const PROJECT_ACTIONS_COMPACT_BELOW = 900;
 
 export interface ProjectWorkspaceHeaderProps {
   project: WorkspaceProject;
@@ -18,6 +23,10 @@ export interface ProjectWorkspaceHeaderProps {
   loadError: string | null;
   onReload: () => void;
   onNavigateWorkbench: () => void;
+  /** 项目级设置入口：仅小说工作台页头使用，不改变其他工作空间的页头。 */
+  onOpenSettings?: () => void;
+  /** 已设置根目录时的真实打开入口。 */
+  onOpenRootFolder?: () => void;
 }
 
 export default function ProjectWorkspaceHeader({
@@ -29,7 +38,92 @@ export default function ProjectWorkspaceHeader({
   loadError,
   onReload,
   onNavigateWorkbench,
+  onOpenSettings,
+  onOpenRootFolder,
 }: ProjectWorkspaceHeaderProps) {
+  const [compactActions, setCompactActions] = useState(false);
+
+  useEffect(() => {
+    const read = () => setCompactActions(window.innerWidth <= PROJECT_ACTIONS_COMPACT_BELOW);
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+
+  const rootState: "missing" | "available" | "invalid" = !project.rootPath
+    ? "missing"
+    : project.rootExists
+      ? "available"
+      : "invalid";
+  const rootAction: ReactNode =
+    rootState === "available" && onOpenRootFolder ? (
+      <button
+        type="button"
+        className="ws-btn"
+        data-tip={project.rootPath}
+        onClick={onOpenRootFolder}
+      >
+        <FolderOpen size={12} /> 打开根目录
+      </button>
+    ) : onOpenSettings ? (
+      <button type="button" className="ws-btn" onClick={onOpenSettings}>
+        <FolderOpen size={12} /> {rootState === "invalid" ? "重新设置根目录" : "设置根目录"}
+      </button>
+    ) : null;
+  const settingsAction: ReactNode = onOpenSettings ? (
+    <button
+      type="button"
+      className="ws-btn ws-btn-quiet"
+      aria-label="打开项目设置"
+      onClick={onOpenSettings}
+    >
+      <Settings size={12} /> 项目设置
+    </button>
+  ) : null;
+  const hasSecondarySettings = rootState === "available" && Boolean(settingsAction);
+  const projectActions =
+    profile.kind === "novel" ? (
+      <div
+        className="wb-header-project-actions"
+        data-compact={compactActions ? "true" : undefined}
+        data-root-state={rootState}
+      >
+        {rootAction}
+        {hasSecondarySettings && !compactActions ? settingsAction : null}
+        {hasSecondarySettings && compactActions ? (
+          <DropdownMenu
+            menuLabel="更多项目操作"
+            trigger={({ ref, expanded, onClick, onKeyDown }) => (
+              <button
+                ref={ref}
+                type="button"
+                className="ws-btn ws-btn-quiet"
+                aria-label="更多项目操作"
+                aria-haspopup="menu"
+                aria-expanded={expanded}
+                onClick={onClick}
+                onKeyDown={onKeyDown}
+              >
+                <MoreHorizontal size={12} /> 更多
+              </button>
+            )}
+            items={[
+              {
+                key: "project-settings",
+                label: "项目设置",
+                icon: <Settings size={13} aria-hidden="true" />,
+                onSelect: onOpenSettings,
+              },
+            ]}
+          />
+        ) : null}
+      </div>
+    ) : project.devProjectId ? (
+      <button className="ws-btn" onClick={onNavigateWorkbench}>
+        <ArrowUpRight size={12} /> 开发工作台
+      </button>
+    ) : null;
+
   return (
     <>
       {/* 项目页头（2026-11-15 统一为 WorkbenchPageHeader）：项目名作标题、
@@ -62,9 +156,16 @@ export default function ProjectWorkspaceHeader({
           ) : (
             <>
               事项 {itemsCount} · 关联任务 {linksCount}
-              {project.rootPath ? (
+              {rootState === "available" ? (
                 <>
                   {" · 根目录 "}
+                  <span className="ws-header-path" data-tip={project.rootPath}>
+                    {project.rootPath}
+                  </span>
+                </>
+              ) : rootState === "invalid" ? (
+                <>
+                  {" · 根目录不存在 "}
                   <span className="ws-header-path" data-tip={project.rootPath}>
                     {project.rootPath}
                   </span>
@@ -75,13 +176,7 @@ export default function ProjectWorkspaceHeader({
             </>
           )
         }
-        actions={
-          project.devProjectId ? (
-            <button className="ws-btn" onClick={onNavigateWorkbench}>
-              <ArrowUpRight size={12} /> 开发工作台
-            </button>
-          ) : null
-        }
+        actions={projectActions}
       />
       {archived && (
         <div className="ws-notice" data-tone="info">

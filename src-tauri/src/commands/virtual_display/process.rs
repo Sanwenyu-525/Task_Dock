@@ -28,9 +28,7 @@ use std::time::{Duration, Instant};
 use chrono::Local;
 use uuid::Uuid;
 
-use super::{
-    remember_app_label, VdFocus, VdScreenshot, VdSession, VD_MAX_SESSIONS,
-};
+use super::{remember_app_label, VdFocus, VdScreenshot, VdSession, VD_MAX_SESSIONS};
 use crate::error::{AppError, AppResult};
 use crate::winproc;
 
@@ -135,8 +133,14 @@ fn status_is_ended(status: &str) -> bool {
 /// 从 scrcpy stderr 行提取可核验事实。放在纯函数里便于单测。
 #[derive(Debug, PartialEq, Eq)]
 enum LogSignal {
-    NewDisplay { display_id: Option<u32> },
-    StartingApp { package: String, label: Option<String>, display_id: Option<u32> },
+    NewDisplay {
+        display_id: Option<u32>,
+    },
+    StartingApp {
+        package: String,
+        label: Option<String>,
+        display_id: Option<u32>,
+    },
     Texture,
     DeviceDisconnected,
     Error(String),
@@ -145,10 +149,7 @@ enum LogSignal {
 
 fn parse_display_id(line: &str, marker: &str) -> Option<u32> {
     let rest = line.split_once(marker)?.1;
-    let digits: String = rest
-        .chars()
-        .take_while(|ch| ch.is_ascii_digit())
-        .collect();
+    let digits: String = rest.chars().take_while(|ch| ch.is_ascii_digit()).collect();
     if digits.is_empty() {
         return None;
     }
@@ -382,14 +383,9 @@ impl SessionManager {
         });
 
         // 三个线程全部成功才登记会话；任一失败先回收进程，不留孤儿会话。
-        if let Err(err) = spawn_session_threads(
-            &handle,
-            pid,
-            stdout,
-            stderr,
-            &log_path,
-            &req.serial,
-        ) {
+        if let Err(err) =
+            spawn_session_threads(&handle, pid, stdout, stderr, &log_path, &req.serial)
+        {
             let _ = {
                 let mut inner = handle.inner.lock().expect("vd session");
                 let _ = inner.child.kill();
@@ -538,11 +534,7 @@ impl SessionManager {
         let handle = self.handle(session_id)?;
         let (alive, pid, status) = {
             let inner = handle.inner.lock().expect("vd session");
-            (
-                inner.info.alive,
-                inner.info.pid,
-                inner.info.status.clone(),
-            )
+            (inner.info.alive, inner.info.pid, inner.info.status.clone())
         };
         if !alive || status_is_ended(&status) {
             return Err(AppError::Conflict("会话已结束，无法定位窗口".into()));
@@ -561,9 +553,7 @@ impl SessionManager {
             (inner.info.pid, inner.info.status.clone())
         };
         if status != STATUS_RUNNING {
-            return Err(AppError::Conflict(
-                "会话尚未就绪或已结束，无法截图".into(),
-            ));
+            return Err(AppError::Conflict("会话尚未就绪或已结束，无法截图".into()));
         }
         // 虚拟屏首帧可能只渲染出背景层（见 capture_window_png 的颜色采样）。
         // 用户主动截图时做 3 次有界重试：拿到信息量足够的帧即返回，否则返回最后一帧
@@ -768,11 +758,7 @@ where
 }
 
 fn build_args(req: &StartRequest) -> Vec<String> {
-    let mut args: Vec<String> = vec![
-        "-s".into(),
-        req.serial.clone(),
-        "--no-audio".into(),
-    ];
+    let mut args: Vec<String> = vec!["-s".into(), req.serial.clone(), "--no-audio".into()];
     if !req.clipboard_sync {
         args.push("--no-clipboard-autosync".into());
     }
@@ -801,12 +787,7 @@ fn redact_line(line: &str, serial: &str) -> String {
     }
 }
 
-fn read_logs<R: BufRead>(
-    handle: Arc<SessionHandle>,
-    reader: R,
-    log_path: PathBuf,
-    serial: String,
-) {
+fn read_logs<R: BufRead>(handle: Arc<SessionHandle>, reader: R, log_path: PathBuf, serial: String) {
     let mut log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -830,7 +811,9 @@ fn apply_line(handle: &SessionHandle, line: &str) {
     if inner.last_lines.len() >= 24 {
         inner.last_lines.pop_front();
     }
-    inner.last_lines.push_back(trimmed.chars().take(240).collect());
+    inner
+        .last_lines
+        .push_back(trimmed.chars().take(240).collect());
     if inner.finalized || status_is_ended(&inner.info.status) {
         return;
     }
@@ -1149,7 +1132,9 @@ fn capture_warning(rich: bool, width: u32, height: u32) -> Option<String> {
 fn verify_png_file(path: &Path) -> Result<(u32, u32), String> {
     let file = std::fs::File::open(path).map_err(|err| format!("打开失败：{err}"))?;
     let decoder = png::Decoder::new(std::io::BufReader::new(file));
-    let reader = decoder.read_info().map_err(|err| format!("PNG 头无效：{err}"))?;
+    let reader = decoder
+        .read_info()
+        .map_err(|err| format!("PNG 头无效：{err}"))?;
     let info = reader.info();
     if info.width == 0 || info.height == 0 {
         return Err("PNG 尺寸为 0".to_string());
@@ -1192,10 +1177,10 @@ mod win {
         OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GetClientRect, GetWindow, GetWindowLongW,
-        GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW,
-        SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, PW_RENDERFULLCONTENT,
-        SW_RESTORE, SW_SHOW, WM_CLOSE, WS_EX_TOOLWINDOW,
+        BringWindowToTop, EnumWindows, GetClientRect, GetWindow, GetWindowLongW, GetWindowRect,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SetForegroundWindow,
+        ShowWindow, GWL_EXSTYLE, GW_OWNER, PW_RENDERFULLCONTENT, SW_RESTORE, SW_SHOW, WM_CLOSE,
+        WS_EX_TOOLWINDOW,
     };
 
     static JOB: OnceLock<isize> = OnceLock::new();
@@ -1689,7 +1674,9 @@ mod tests {
             warning: None,
             title: "Task Dock · 手机屏幕".into(),
         };
-        let err = manager.start(req).expect_err("不存在的 scrcpy 必须启动失败");
+        let err = manager
+            .start(req)
+            .expect_err("不存在的 scrcpy 必须启动失败");
         assert!(
             err.to_string().contains("启动 scrcpy 失败"),
             "错误应可解释: {err}"

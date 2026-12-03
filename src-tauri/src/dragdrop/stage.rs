@@ -25,8 +25,7 @@ fn io_error(message: String) -> AppError {
 
 /// 创建本次会话的暂存目录。
 pub fn ensure_dir(dir: &Path) -> AppResult<()> {
-    std::fs::create_dir_all(dir)
-        .map_err(|e| io_error(format!("无法创建暂存目录: {e}")))
+    std::fs::create_dir_all(dir).map_err(|e| io_error(format!("无法创建暂存目录: {e}")))
 }
 
 /// 递归删除本次会话的暂存目录（失败只记 warn，不影响业务结果）。
@@ -199,17 +198,16 @@ mod tests {
         sweep_orphans(tmp.path(), &[active.clone()]);
         assert!(tmp.path().join(&active).exists(), "活跃会话必须保留");
         assert!(!tmp.path().join(&stale).exists(), "过期会话目录应被清除");
-        assert!(
-            tmp.path().join("用户目录").exists(),
-            "不认识的目录绝不能删"
-        );
+        assert!(tmp.path().join("用户目录").exists(), "不认识的目录绝不能删");
     }
 
     #[test]
     fn 清扫根目录下的分片残留() {
         let tmp = TempRoot::new();
         std::fs::create_dir_all(tmp.path()).unwrap();
-        let part = tmp.path().join(format!("x.{}.taskdock-part", uuid::Uuid::new_v4()));
+        let part = tmp
+            .path()
+            .join(format!("x.{}.taskdock-part", uuid::Uuid::new_v4()));
         std::fs::write(&part, b"x").unwrap();
         sweep_orphans(tmp.path(), &[]);
         assert!(!part.exists());

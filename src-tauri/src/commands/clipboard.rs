@@ -568,17 +568,28 @@ fn copy_rich_impl(
     group_id: &str,
     items: &[ClipboardItem],
 ) -> AppResult<CopyReport> {
-    crate::clipboard::manual_copy::copy_rich(
-        &rt.db,
-        &rt.root,
-        group_id,
-        items,
-        &rt.self_write,
-    )
+    crate::clipboard::manual_copy::copy_rich(&rt.db, &rt.root, group_id, items, &rt.self_write)
 }
 
-/// 文件列表批量复制共享实现：文件条目取原始路径、图片条目取本地缓存原图。
-fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<CopyReport> {
+/// 文件/图片扫描的纯逻辑结果：不触碰系统剪贴板，便于在临时文件/注入闭包下单测。
+struct FilesScan {
+    paths: Vec<String>,
+    warnings: Vec<String>,
+    skipped: bool,
+    image_total: i64,
+    image_copied: i64,
+    kind_counts: crate::clipboard::GroupKindCounts,
+}
+
+/// 扫描待复制条目：文件条目取原始路径，图片条目经注入闭包解析本地缓存原图；
+/// 其余类型（文字/链接/HTML 等）与缺失资产一律排除并记录 warning + `skipped`。
+///
+/// `resolve_image` 把图片条目解析为可写入 `CF_HDROP` 的绝对路径；生产闭包走
+/// `store::image_abs_path`，测试闭包返回预置路径，避免依赖真实资产库与系统剪贴板。
+fn scan_files_items<F>(items: &[ClipboardItem], resolve_image: F) -> FilesScan
+where
+    F: Fn(&ClipboardItem) -> Option<std::path::PathBuf>,
+{
     let mut paths: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut kind_counts = crate::clipboard::GroupKindCounts::default();
@@ -589,6 +600,12 @@ fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<
         kind_counts.add(&item.kind);
         match item.kind.as_str() {
             KIND_FILES => {
+                if item.file_paths.is_empty() {
+                    // 文件条目没有任何路径：必须记录跳过原因，不能静默排除。
+                    skipped = true;
+                    warnings.push(format!("第 {} 项文件条目没有有效文件路径", idx + 1));
+                    continue;
+                }
                 for p in &item.file_paths {
                     if std::path::Path::new(p).is_file() {
                         paths.push(p.clone());
@@ -600,7 +617,7 @@ fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<
             }
             KIND_IMAGE => {
                 image_total += 1;
-                match store::image_abs_path(&rt.db, &rt.root, &item.id) {
+                match resolve_image(item) {
                     Some(p) => {
                         paths.push(p.to_string_lossy().into_owned());
                         image_copied += 1;
@@ -611,37 +628,59 @@ fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<
                     }
                 }
             }
-            _ => warnings.push(format!(
-                "第 {} 项不是文件/图片，未包含在文件复制中",
-                idx + 1
-            )),
+            other => {
+                // 非文件/图片条目被排除：必须标记跳过，不能在 warnings 非空时仍报完全成功。
+                skipped = true;
+                warnings.push(format!(
+                    "第 {} 项不是文件/图片（{}），未包含在文件复制中",
+                    idx + 1,
+                    other
+                ));
+            }
         }
     }
-    if paths.is_empty() {
+    FilesScan {
+        paths,
+        warnings,
+        skipped,
+        image_total,
+        image_copied,
+        kind_counts,
+    }
+}
+
+/// 文件列表批量复制共享实现：文件条目取原始路径、图片条目取本地缓存原图。
+fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<CopyReport> {
+    let scan = scan_files_items(items, |item| {
+        store::image_abs_path(&rt.db, &rt.root, &item.id)
+    });
+    if scan.paths.is_empty() {
         return Err(AppError::Validation("没有可复制的文件或图片".into()));
     }
     let mut notices = Vec::new();
-    if image_copied > 0 {
+    if scan.image_copied > 0 {
         notices.push("图片使用 Task Dock 本地缓存路径，清理历史后该路径会失效".into());
     }
     let payload = ClipboardPayload::Files {
-        paths: paths.clone(),
+        paths: scan.paths.clone(),
     };
     let seq = platform::write_payload_notifying(&payload, &rt.self_write)?;
+    // 兜底：只要发生过跳过或存在 warning（真实失败/缺失/降级），就不得报完全成功。
+    let partial = scan.skipped || !scan.warnings.is_empty();
     Ok(CopyReport {
         mode: "files".into(),
-        bytes: paths.iter().map(|p| p.len()).sum::<usize>() as i64,
-        warnings,
+        bytes: scan.paths.iter().map(|p| p.len()).sum::<usize>() as i64,
+        warnings: scan.warnings,
         notices,
         sequence: seq,
-        item_count: paths.len() as i64,
+        item_count: scan.paths.len() as i64,
         // 批量复制不累加单条使用次数，不存在统计失败。
         stats_recorded: true,
-        outcome: if skipped { "partial" } else { "complete" }.into(),
-        kind_counts,
-        image_total,
-        image_copied,
-        image_failed: image_total - image_copied,
+        outcome: if partial { "partial" } else { "complete" }.into(),
+        kind_counts: scan.kind_counts,
+        image_total: scan.image_total,
+        image_copied: scan.image_copied,
+        image_failed: scan.image_total - scan.image_copied,
         degraded_formats: Vec::new(),
         order_preserved: true,
     })
@@ -1390,7 +1429,10 @@ pub fn clipboard_consent_decide(
             // 升级确认：恢复确认前的采集偏好（含暂停），不把暂停改成采集。
             let (enabled, paused) = if upgrade {
                 let prior = prior_record.as_ref().and_then(|r| r.prior);
-                (prior.map(|p| p.enabled).unwrap_or(true), prior.map(|p| p.paused).unwrap_or(false))
+                (
+                    prior.map(|p| p.enabled).unwrap_or(true),
+                    prior.map(|p| p.paused).unwrap_or(false),
+                )
             } else {
                 (enable.unwrap_or(true), false)
             };
@@ -1414,10 +1456,7 @@ pub fn clipboard_consent_decide(
             };
             (
                 record,
-                vec![
-                    ("clipboard_enabled", false),
-                    ("clipboard_paused", false),
-                ],
+                vec![("clipboard_enabled", false), ("clipboard_paused", false)],
             )
         }
         "revoke" => {
@@ -1431,10 +1470,7 @@ pub fn clipboard_consent_decide(
             };
             (
                 record,
-                vec![
-                    ("clipboard_enabled", false),
-                    ("clipboard_paused", false),
-                ],
+                vec![("clipboard_enabled", false), ("clipboard_paused", false)],
             )
         }
         "defer" => {
@@ -1452,10 +1488,7 @@ pub fn clipboard_consent_decide(
             }
             (
                 record,
-                vec![
-                    ("clipboard_enabled", false),
-                    ("clipboard_paused", false),
-                ],
+                vec![("clipboard_enabled", false), ("clipboard_paused", false)],
             )
         }
         other => {
@@ -2101,5 +2134,223 @@ mod tests {
         assert_eq!(states.len(), 200, "超过上限必须截断到 200 条");
         assert_eq!(states[0], "ok");
         assert_eq!(states[1], "missing");
+    }
+
+    // ── 第三轮：copy_files_impl 扫描纯逻辑（不触碰系统剪贴板） ──
+
+    fn test_item(kind: &str, file_paths: Vec<String>) -> ClipboardItem {
+        ClipboardItem {
+            id: format!("item-{}", kind),
+            kind: kind.into(),
+            text: String::new(),
+            html: String::new(),
+            preview: String::new(),
+            title: String::new(),
+            title_source: "none".into(),
+            byte_size: 0,
+            source_app: String::new(),
+            source_title: String::new(),
+            source_kind: String::new(),
+            image_width: None,
+            image_height: None,
+            file_paths,
+            favorite: false,
+            pinned: false,
+            copy_count: 0,
+            created_at: String::new(),
+            last_seen_at: String::new(),
+            has_image: false,
+            has_thumb: false,
+        }
+    }
+
+    /// 图片解析闭包：按 item.id 命中白名单返回临时文件路径，其余视为缺失。
+    fn image_resolver<'a>(
+        dir: &'a std::path::Path,
+        present: &'a [&'a str],
+    ) -> impl Fn(&ClipboardItem) -> Option<std::path::PathBuf> + 'a {
+        move |item| {
+            present
+                .iter()
+                .find(|id| **id == item.id)
+                .map(|_| dir.join(format!("{}.png", item.id)))
+        }
+    }
+
+    #[test]
+    fn files_scan_pure_files_all_exist_is_complete() {
+        let dir = TempDir::new("files-ok");
+        let a = dir.path.join("a.txt");
+        let b = dir.path.join("b.pdf");
+        std::fs::write(&a, b"x").unwrap();
+        std::fs::write(&b, b"y").unwrap();
+        let items = vec![
+            test_item(KIND_FILES, vec![a.display().to_string()]),
+            test_item(KIND_FILES, vec![b.display().to_string()]),
+        ];
+        let scan = scan_files_items(&items, |_| None);
+        assert_eq!(scan.paths.len(), 2);
+        assert!(!scan.skipped);
+        assert!(scan.warnings.is_empty());
+        assert_eq!(scan.image_total, 0);
+        assert_eq!(scan.image_copied, 0);
+        assert_eq!((scan.image_total - scan.image_copied), 0);
+    }
+
+    #[test]
+    fn files_scan_image_one_hit_one_missing_counts_failed() {
+        let dir = TempDir::new("files-img-ok");
+        std::fs::write(dir.path.join("item-image.png"), b"png").unwrap();
+        let mut missing = test_item(KIND_IMAGE, vec![]);
+        missing.id = "img-miss".into();
+        let items = vec![test_item(KIND_IMAGE, vec![]), missing];
+        // 第一条命中白名单，第二条 id 未命中按缺失处理；全部命中场景见下面的白名单用例。
+        let scan = scan_files_items(&items, image_resolver(&dir.path, &["item-image"]));
+        assert_eq!(scan.image_total, 2);
+        assert_eq!(scan.image_copied, 1);
+        assert_eq!((scan.image_total - scan.image_copied), 1);
+        assert_eq!(scan.paths.len(), 1);
+        assert!(scan.skipped);
+        assert!(scan.warnings.iter().any(|w| w.contains("图片文件缺失")));
+    }
+
+    #[test]
+    fn files_scan_image_all_hit_counts_copied() {
+        let dir = TempDir::new("files-img-all");
+        let mut items = Vec::new();
+        for i in 0..2 {
+            let mut it = test_item(KIND_IMAGE, vec![]);
+            it.id = format!("img-{i}");
+            std::fs::write(dir.path.join(format!("{}.png", it.id)), b"png").unwrap();
+            items.push(it);
+        }
+        let scan = scan_files_items(&items, image_resolver(&dir.path, &["img-0", "img-1"]));
+        assert_eq!(scan.image_total, 2);
+        assert_eq!(scan.image_copied, 2);
+        assert_eq!((scan.image_total - scan.image_copied), 0);
+        assert_eq!(scan.paths.len(), 2);
+        assert!(!scan.skipped);
+        assert!(scan.warnings.is_empty());
+    }
+
+    #[test]
+    fn files_scan_mixed_files_and_images_all_valid() {
+        let dir = TempDir::new("files-mixed-ok");
+        let f = dir.path.join("report.docx");
+        std::fs::write(&f, b"x").unwrap();
+        let mut img = test_item(KIND_IMAGE, vec![]);
+        img.id = "img-1".into();
+        std::fs::write(dir.path.join("img-1.png"), b"png").unwrap();
+        let items = vec![test_item(KIND_FILES, vec![f.display().to_string()]), img];
+        let scan = scan_files_items(&items, image_resolver(&dir.path, &["img-1"]));
+        assert_eq!(scan.paths.len(), 2);
+        assert_eq!(scan.image_copied, 1);
+        assert_eq!((scan.image_total - scan.image_copied), 0);
+        assert!(!scan.skipped);
+        assert!(scan.warnings.is_empty());
+    }
+
+    #[test]
+    fn files_scan_text_mixed_is_partial_and_skips_text() {
+        let dir = TempDir::new("files-text-mix");
+        let f = dir.path.join("a.txt");
+        std::fs::write(&f, b"x").unwrap();
+        let items = vec![
+            test_item(KIND_FILES, vec![f.display().to_string()]),
+            test_item("text", vec![]),
+        ];
+        let scan = scan_files_items(&items, |_| None);
+        assert_eq!(scan.paths.len(), 1, "只有有效文件计入");
+        assert!(scan.skipped);
+        assert!(scan.warnings.iter().any(|w| w.contains("不是文件/图片")));
+        let partial = scan.skipped || !scan.warnings.is_empty();
+        assert!(partial, "文本被排除时必须部分成功");
+    }
+
+    #[test]
+    fn files_scan_html_mixed_is_partial_and_skips_html() {
+        let dir = TempDir::new("files-html-mix");
+        let f = dir.path.join("a.txt");
+        std::fs::write(&f, b"x").unwrap();
+        let items = vec![
+            test_item(KIND_FILES, vec![f.display().to_string()]),
+            test_item("html", vec![]),
+        ];
+        let scan = scan_files_items(&items, |_| None);
+        assert_eq!(scan.paths.len(), 1);
+        assert!(scan.skipped);
+        assert!(scan.warnings.iter().any(|w| w.contains("不是文件/图片")));
+    }
+
+    #[test]
+    fn files_scan_partial_missing_paths_keep_valid() {
+        let dir = TempDir::new("files-partial");
+        let existing = dir.path.join("ok.txt");
+        std::fs::write(&existing, b"x").unwrap();
+        let missing = dir.path.join("gone.txt");
+        let items = vec![test_item(
+            KIND_FILES,
+            vec![
+                existing.display().to_string(),
+                missing.display().to_string(),
+            ],
+        )];
+        let scan = scan_files_items(&items, |_| None);
+        assert_eq!(scan.paths.len(), 1, "保留有效路径");
+        assert!(scan.skipped);
+        assert!(scan.warnings.iter().any(|w| w.contains("已不存在")));
+    }
+
+    #[test]
+    fn files_scan_empty_path_list_records_skip_reason() {
+        let items = vec![test_item(KIND_FILES, vec![])];
+        let scan = scan_files_items(&items, |_| None);
+        assert!(scan.paths.is_empty());
+        assert!(scan.skipped);
+        assert!(scan.warnings.iter().any(|w| w.contains("没有有效文件路径")));
+    }
+
+    #[test]
+    fn files_scan_all_invalid_returns_empty_for_err_branch() {
+        let missing = r"C:\definitely-missing\no-such-file.dat";
+        let items = vec![
+            test_item(KIND_FILES, vec![missing.into()]),
+            test_item(KIND_IMAGE, vec![]),
+        ];
+        let scan = scan_files_items(&items, |_| None);
+        assert!(
+            scan.paths.is_empty(),
+            "全部无效时上层返回 Err，不产生 Report"
+        );
+        assert_eq!(scan.image_total, 1);
+        assert_eq!(scan.image_copied, 0);
+        assert_eq!((scan.image_total - scan.image_copied), 1);
+    }
+
+    #[test]
+    fn files_scan_mixed_valid_and_invalid_counts_only_valid() {
+        let dir = TempDir::new("files-mixed-bad");
+        let f = dir.path.join("ok.txt");
+        std::fs::write(&f, b"x").unwrap();
+        let missing = dir.path.join("gone.txt");
+        let mut img = test_item(KIND_IMAGE, vec![]);
+        img.id = "img-miss".into();
+        let items = vec![
+            test_item(
+                KIND_FILES,
+                vec![f.display().to_string(), missing.display().to_string()],
+            ),
+            test_item("text", vec![]),
+            img,
+        ];
+        let scan = scan_files_items(&items, image_resolver(&dir.path, &[]));
+        assert_eq!(scan.paths.len(), 1, "只计入有效文件");
+        assert_eq!(scan.image_total, 1);
+        assert_eq!(scan.image_copied, 0);
+        assert_eq!((scan.image_total - scan.image_copied), 1);
+        assert!(scan.skipped);
+        assert_eq!(scan.warnings.len(), 3, "缺失文件 / 文本 / 缺失图片各一条");
+        let partial = scan.skipped || !scan.warnings.is_empty();
+        assert!(partial);
     }
 }

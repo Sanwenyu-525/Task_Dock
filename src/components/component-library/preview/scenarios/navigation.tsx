@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { CollapsibleSection, SectionNavigation, SectionTabs } from "../../../ui";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
+import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import { DemoNote, DemoStatus } from "../demoKit";
 
 function TabsAdapter({ props, log }: PreviewAdapterProps) {
@@ -114,7 +115,7 @@ const navItems = [
 ];
 
 export const navigationScenarios: Record<string, PreviewScenario[]> = {
-  SectionTabs: [
+  [PREVIEW_COMPONENT_ID.SectionTabs]: [
     {
       scenarioId: "default",
       title: "默认分页",
@@ -149,7 +150,7 @@ export const navigationScenarios: Record<string, PreviewScenario[]> = {
       mode: "interactive",
     },
   ],
-  SectionNavigation: [
+  [PREVIEW_COMPONENT_ID.SectionNavigation]: [
     {
       scenarioId: "horizontal",
       title: "水平导航",
@@ -184,7 +185,7 @@ export const navigationScenarios: Record<string, PreviewScenario[]> = {
       mode: "interactive",
     },
   ],
-  CollapsibleSection: [
+  [PREVIEW_COMPONENT_ID.CollapsibleSection]: [
     {
       scenarioId: "collapsed",
       title: "默认折叠",

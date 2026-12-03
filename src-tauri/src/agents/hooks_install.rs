@@ -1208,7 +1208,10 @@ mod tests {
         let exe = PathBuf::from(r"C:\Program Files\任务 坞 (x86)\task-dock.exe");
         let cmd = hook_command(&exe, "claude", "Stop").unwrap();
         assert!(cmd.starts_with('"'), "{cmd}");
-        assert!(cmd.contains(r"C:\Program Files\任务 坞 (x86)\task-dock.exe"), "{cmd}");
+        assert!(
+            cmd.contains(r"C:\Program Files\任务 坞 (x86)\task-dock.exe"),
+            "{cmd}"
+        );
         let cmd = codex_hook_command(&exe, "codex", "Stop").unwrap();
         assert!(
             cmd.contains(r#"call "C:\Program Files\任务 坞 (x86)\task-dock.exe""#),
@@ -1216,6 +1219,9 @@ mod tests {
         );
         let cmd = trae_hook_command(&exe, "trae", "Stop").unwrap();
         assert!(cmd.contains("/c call \""), "{cmd}");
-        assert!(cmd.contains("--agent-hook --source trae --event Stop"), "{cmd}");
+        assert!(
+            cmd.contains("--agent-hook --source trae --event Stop"),
+            "{cmd}"
+        );
     }
 }

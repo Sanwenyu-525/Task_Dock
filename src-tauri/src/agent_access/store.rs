@@ -61,11 +61,7 @@ pub fn check_items(field: &str, items: &[String]) -> AppResult<()> {
 // ── 资源版本 ─────────────────────────────────────────────────────
 
 /// 读取版本计数器（不存在返回 0/空）。
-pub fn read_revision(
-    conn: &Connection,
-    kind: &str,
-    id: &str,
-) -> AppResult<(i64, String, String)> {
+pub fn read_revision(conn: &Connection, kind: &str, id: &str) -> AppResult<(i64, String, String)> {
     let row = conn
         .query_row(
             "SELECT revision, updated_at, content_hash FROM agent_resource_revisions
@@ -550,7 +546,11 @@ fn decision_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Decision> {
     })
 }
 
-pub fn create_decision(db: &Db, principal: &Principal, input: DecisionInput) -> AppResult<Decision> {
+pub fn create_decision(
+    db: &Db,
+    principal: &Principal,
+    input: DecisionInput,
+) -> AppResult<Decision> {
     create_decision_guarded(db, principal, input, &NoGuard)
 }
 
@@ -1124,7 +1124,8 @@ pub fn list_reports_in_projects(
     let agent = agent_id.unwrap_or("");
     let handoff = handoff_id.unwrap_or("");
     db.with_read(|conn| {
-        let mut where_sql = String::from("(?1 = '' OR agent_id = ?1) AND (?2 = '' OR handoff_id = ?2)");
+        let mut where_sql =
+            String::from("(?1 = '' OR agent_id = ?1) AND (?2 = '' OR handoff_id = ?2)");
         let mut params: Vec<rusqlite::types::Value> = vec![
             rusqlite::types::Value::Text(agent.to_string()),
             rusqlite::types::Value::Text(handoff.to_string()),
@@ -1291,7 +1292,8 @@ pub struct SyncConflict {
     pub resolved_at: Option<String>,
 }
 
-const CONFLICT_COLS: &str = "id, rel_path, resource_kind, resource_id, db_revision, file_revision, \
+const CONFLICT_COLS: &str =
+    "id, rel_path, resource_kind, resource_id, db_revision, file_revision, \
      db_hash, file_hash, status, resolution, detail_json, detected_at, resolved_at";
 
 fn conflict_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SyncConflict> {
@@ -1582,11 +1584,9 @@ pub fn claim_import_lease(
             .optional()
             .map_err(AppError::from)?;
         Ok(match existing {
-            Some((status, _, updated_at, _)) if status == "ok" => {
-                LeaseClaim::AlreadyImported {
-                    finished_at: updated_at,
-                }
-            }
+            Some((status, _, updated_at, _)) if status == "ok" => LeaseClaim::AlreadyImported {
+                finished_at: updated_at,
+            },
             Some((_, owner, _, until)) => LeaseClaim::InProgress {
                 owner,
                 until: until.unwrap_or_default(),
@@ -1721,12 +1721,7 @@ pub struct ImportLeaseGuard {
 }
 
 impl ImportLeaseGuard {
-    pub fn new(
-        workspace_row_id: &str,
-        claim_key: &str,
-        owner: &str,
-        attempt: u32,
-    ) -> Self {
+    pub fn new(workspace_row_id: &str, claim_key: &str, owner: &str, attempt: u32) -> Self {
         Self {
             workspace_row_id: workspace_row_id.to_string(),
             claim_key: claim_key.to_string(),
@@ -2329,7 +2324,10 @@ mod tests {
             },
         )
         .expect("提交工作报告");
-        assert_eq!(report.report.project_id, "root-flow", "报告归属 = 交接项目根");
+        assert_eq!(
+            report.report.project_id, "root-flow",
+            "报告归属 = 交接项目根"
+        );
         let report_project: String = db
             .with_read(|conn| {
                 Ok(conn.query_row(

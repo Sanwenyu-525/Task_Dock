@@ -5,10 +5,11 @@
 //! `preview/registry`。
 
 export {
+  LEGACY_PREVIEW_MIGRATIONS,
   PREVIEW_REGISTRY,
   PREVIEW_REGISTRY_BY_ID,
   defaultScenario,
   findScenario,
-  previewEntryFor,
+  previewEntryForAsset,
   type PreviewRegistryEntry,
 } from "./preview/registry";

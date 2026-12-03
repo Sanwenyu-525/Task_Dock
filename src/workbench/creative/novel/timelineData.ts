@@ -254,6 +254,11 @@ export function useTimelineData(projectId: string): TimelineDataResult {
       if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
         return;
       }
+      // 核心快照兑现 null/undefined：按主数据失败分流，落页面级错误与重试，不解引用空值。
+      if (timeline == null) {
+        setLoadError("时间线快照返回为空");
+        return;
+      }
       setSnapshot({
         timelineRevision: timeline.timelineRevision,
         events: timeline.events,
@@ -303,43 +308,49 @@ export function useTimelineData(projectId: string): TimelineDataResult {
     const [chapterResult, characterResult, worldviewResult, planning, sceneResult] = results;
     const nextErrors = buildEmptyRefErrors();
 
-    if (chapterResult.status === "fulfilled") {
+    // 辅助组兑现 null/缺数组：归入该组局部错误，保留上次成功数据，不用空数组冒充成功空态。
+    if (chapterResult.status === "fulfilled" && Array.isArray(chapterResult.value?.chapters)) {
       setChapters(chapterResult.value.chapters);
     } else {
-      nextErrors.chapters = errorText(chapterResult.reason);
+      nextErrors.chapters =
+        chapterResult.status === "fulfilled" ? "章节数据返回为空" : errorText(chapterResult.reason);
     }
 
-    if (characterResult.status === "fulfilled") {
+    if (characterResult.status === "fulfilled" && Array.isArray(characterResult.value?.characters)) {
       setCharacters(characterResult.value.characters);
       setCharacterTotal(
         typeof characterResult.value.total === "number" ? characterResult.value.total : null,
       );
       setCharacterTruncated(Boolean(characterResult.value.truncated));
     } else {
-      nextErrors.characters = errorText(characterResult.reason);
+      nextErrors.characters =
+        characterResult.status === "fulfilled" ? "人物数据返回为空" : errorText(characterResult.reason);
     }
 
-    if (worldviewResult.status === "fulfilled") {
+    if (worldviewResult.status === "fulfilled" && Array.isArray(worldviewResult.value?.entries)) {
       setWorldviews(worldviewResult.value.entries);
       setWorldviewTotal(
         typeof worldviewResult.value.total === "number" ? worldviewResult.value.total : null,
       );
       setWorldviewTruncated(Boolean(worldviewResult.value.truncated));
     } else {
-      nextErrors.worldviews = errorText(worldviewResult.reason);
+      nextErrors.worldviews =
+        worldviewResult.status === "fulfilled" ? "世界观数据返回为空" : errorText(worldviewResult.reason);
     }
 
-    if (planning.status === "fulfilled") {
+    if (planning.status === "fulfilled" && Array.isArray(planning.value?.plotlines) && Array.isArray(planning.value?.nodes)) {
       setPlotlines(planning.value.plotlines);
       setNodes(planning.value.nodes);
     } else {
-      nextErrors.storyPlanning = errorText(planning.reason);
+      nextErrors.storyPlanning =
+        planning.status === "fulfilled" ? "剧情线 / 大纲数据返回为空" : errorText(planning.reason);
     }
 
-    if (sceneResult.status === "fulfilled") {
+    if (sceneResult.status === "fulfilled" && Array.isArray(sceneResult.value?.scenes)) {
       setScenes(sceneResult.value.scenes);
     } else {
-      nextErrors.scenePlanning = errorText(sceneResult.reason);
+      nextErrors.scenePlanning =
+        sceneResult.status === "fulfilled" ? "场景数据返回为空" : errorText(sceneResult.reason);
     }
 
     setRefErrors(nextErrors);

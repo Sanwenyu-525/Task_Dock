@@ -37,7 +37,9 @@ pub struct BatchLinkReport {
     pub code: Option<String>,
 }
 
-fn target_meta(target: &str) -> AppResult<(&'static str, &'static str, &'static str, &'static str)> {
+fn target_meta(
+    target: &str,
+) -> AppResult<(&'static str, &'static str, &'static str, &'static str)> {
     // (关联表, 目标列, 目标表, 目标名称列)
     match target {
         "project" => Ok((
@@ -96,7 +98,11 @@ pub fn link_many(
     let Some(target_name) = target_name else {
         return Err(AppError::NotFound(format!(
             "{}不存在或已删除",
-            if target == "project" { "项目" } else { "任务" }
+            if target == "project" {
+                "项目"
+            } else {
+                "任务"
+            }
         )));
     };
 
@@ -105,7 +111,9 @@ pub fn link_many(
     let existing: HashSet<String> = db.with_read(|conn| {
         let sql = format!("SELECT id FROM shelf_items WHERE id IN ({placeholders})");
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |r| r.get::<_, String>(0))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |r| {
+            r.get::<_, String>(0)
+        })?;
         let mut set = HashSet::new();
         for row in rows {
             set.insert(row?);
@@ -246,7 +254,9 @@ mod tests {
         let err = link_many(&db, &[a], "project", "nope").unwrap_err();
         assert!(matches!(err, AppError::NotFound(_)));
         let count: i64 = db
-            .with_read(|c| Ok(c.query_row("SELECT COUNT(*) FROM shelf_project_links", [], |r| r.get(0))?))
+            .with_read(|c| {
+                Ok(c.query_row("SELECT COUNT(*) FROM shelf_project_links", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert_eq!(count, 0);
     }
@@ -262,7 +272,9 @@ mod tests {
         assert_eq!(r.duplicates, 0);
         assert_eq!(r.target_name, "任务一");
         let count: i64 = db
-            .with_read(|c| Ok(c.query_row("SELECT COUNT(*) FROM shelf_task_links", [], |r| r.get(0))?))
+            .with_read(|c| {
+                Ok(c.query_row("SELECT COUNT(*) FROM shelf_task_links", [], |r| r.get(0))?)
+            })
             .unwrap();
         assert_eq!(count, 1);
     }

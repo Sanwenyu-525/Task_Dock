@@ -238,6 +238,11 @@ export default function ProjectManagementPanel({
     try {
       const next = await projectHubGetProject(id);
       if (!mountedRef.current || seq !== loadSeq.current || projectIdRef.current !== id) return;
+      // 命令兑现 null/undefined（或缺 project）：按主数据失败处理，交 catch 同一路径落错误与重试，
+      // 不解引用空值，也不用空对象冒充成功快照。
+      if (next == null || next.project == null) {
+        throw new Error("项目快照返回为空");
+      }
       if (next.project.id !== id) {
         // 一致性错误不落地：宁可如实报错，也不用错项目数据渲染。
         const message = "项目快照与请求的项目不一致，请重试";
@@ -941,6 +946,10 @@ function ResourceSection({
     try {
       const rows = await projectHubResourceLinks(projectId);
       if (seq !== linksSeq.current || projectIdRef.current !== projectId) return;
+      if (!Array.isArray(rows)) {
+        setLinksError("关联清单返回为空");
+        return;
+      }
       setLinks(rows);
     } catch (cause) {
       if (seq !== linksSeq.current || projectIdRef.current !== projectId) return;
@@ -958,6 +967,10 @@ function ResourceSection({
     try {
       const rows = await projectHubResourceCandidates(projectId, bindKind);
       if (seq !== candidatesSeq.current || projectIdRef.current !== projectId) return;
+      if (!Array.isArray(rows)) {
+        setCandidatesError("候选清单返回为空");
+        return;
+      }
       setCandidates(rows);
     } catch (cause) {
       if (seq !== candidatesSeq.current || projectIdRef.current !== projectId) return;

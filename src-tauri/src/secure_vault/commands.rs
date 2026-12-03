@@ -1655,10 +1655,7 @@ pub fn vault_copy_secret(
     // 移动而不是复制：明文只有一份，写完后显式清零。
     let text = std::mem::take(&mut *field.value);
     let digest = sha256(text.as_bytes());
-    let mut payload = ClipboardPayload::Text {
-        text,
-        html: None,
-    };
+    let mut payload = ClipboardPayload::Text { text, html: None };
     platform::write_payload_notifying(&payload, &rt.self_write)
         .map_err(|e| VaultError::io(format!("clipboard:{e}")))?;
 
@@ -1741,8 +1738,8 @@ pub fn vault_clipboard_clear_now(
     // 用户此时点「立即清除」应当立刻再试一次，而不是直接回答 nothing_pending。
     let ticket = state.scrub.lock().clone();
     if let Some(ticket) = ticket {
-        let rt = clipboard_runtime(&state.app)
-            .ok_or_else(|| VaultError::io("clipboard:unavailable"))?;
+        let rt =
+            clipboard_runtime(&state.app).ok_or_else(|| VaultError::io("clipboard:unavailable"))?;
         use crate::clipboard::platform::{try_scrub_text_if_digest, ScrubOutcome};
         let outcome = try_scrub_text_if_digest(&ticket.digest, &rt.self_write);
         if outcome != ScrubOutcome::Busy {

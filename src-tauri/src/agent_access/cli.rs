@@ -21,13 +21,14 @@ mod write_classification;
 use write_classification::classify_cli_write;
 
 use super::{
-    context, domain_cli, error_code, handoff, operations, permissions as perms, projection, service, store,
-    sync as file_sync, workspace, ActorKind, Envelope, Identity, Meta, Page, Principal, Source,
+    context, domain_cli, error_code, handoff, operations, permissions as perms, projection,
+    service, store, sync as file_sync, workspace, ActorKind, Envelope, Identity, Meta, Page,
+    Principal, Source,
 };
 
 #[path = "cli_help.rs"]
 mod help;
-pub use help::{USAGE, COMMANDS, describe_cli_commands, check_cli_documentation_contract};
+pub use help::{check_cli_documentation_contract, describe_cli_commands, COMMANDS, USAGE};
 
 #[cfg(test)]
 #[path = "cli_novel_tests.rs"]
@@ -125,7 +126,6 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
         .filter(|v| !v.starts_with("--"))
         .cloned()
 }
-
 
 /// 从 CLI 输出数据中提取真实资源指针（不猜：只认返回对象里明确存在的字段）。
 ///
@@ -230,9 +230,9 @@ pub fn main_entry(args: Vec<String>) -> i32 {
     // 已注册 Agent 的领域写入必须先取得幂等占位；领域封装在 Acquired 后
     // 创建并收尾 Operation，重放或占位冲突不能生成新的操作历史。
     let defer_operation = principal.identity == Identity::RegisteredAgent
-        && write_action.as_ref().is_some_and(|(action, _, _)| {
-            super::domains::find_operation(action).is_some()
-        });
+        && write_action
+            .as_ref()
+            .is_some_and(|(action, _, _)| super::domains::find_operation(action).is_some());
     // 操作终态提取需要写命令的资源类型：项目创建返回嵌套形状（project.id），
     // 与任务/决策等顶层 id 形状的提取路径不同。
     let write_kind = write_action
@@ -437,8 +437,20 @@ fn execute_inner(
     // 误当成子命令（表现为 VALIDATION: 缺少关键词）。
     let has_subcommand = matches!(
         group.as_str(),
-        "project" | "task" | "plan" | "knowledge" | "decision" | "context" | "agent" | "sync"
-            | "domain" | "novel" | "comic" | "game" | "general" | "development"
+        "project"
+            | "task"
+            | "plan"
+            | "knowledge"
+            | "decision"
+            | "context"
+            | "agent"
+            | "sync"
+            | "domain"
+            | "novel"
+            | "comic"
+            | "game"
+            | "general"
+            | "development"
     );
     let sub = if has_subcommand {
         match args.iter().position(|a| !a.starts_with("--")) {
@@ -448,7 +460,10 @@ fn execute_inner(
     } else {
         "list".to_string()
     };
-    if matches!(group.as_str(), "domain" | "novel" | "comic" | "game" | "general" | "development") {
+    if matches!(
+        group.as_str(),
+        "domain" | "novel" | "comic" | "game" | "general" | "development"
+    ) {
         let (data, page) = domain_cli::execute(
             db,
             principal,
@@ -560,9 +575,13 @@ fn execute_inner(
                         root_path.as_deref().unwrap_or_default(),
                     )
                 } else {
-                    crate::project_hub::creation::DirectoryMode::parse(&mode_raw).ok_or_else(|| {
-                        usage_err("--dir-mode 允许 metadata_only | attach_existing | create_new")
-                    })?
+                    crate::project_hub::creation::DirectoryMode::parse(&mode_raw).ok_or_else(
+                        || {
+                            usage_err(
+                                "--dir-mode 允许 metadata_only | attach_existing | create_new",
+                            )
+                        },
+                    )?
                 };
                 // 统一创建门禁（与 MCP/REST 同规则）：目录创建是文件系统副作用，
                 // 只能由人类在 UI 明确发起。判定依据是已解析的 principal.identity，
@@ -739,12 +758,15 @@ fn execute_inner(
                 let input = service::TaskCreateInput {
                     title,
                     description: take_flag(args, "--description").unwrap_or_default(),
-                    priority: take_flag(args, "--priority")
-                        .and_then(|v| v.parse::<u8>().ok()),
+                    priority: take_flag(args, "--priority").and_then(|v| v.parse::<u8>().ok()),
                     category: take_flag(args, "--category"),
                     tags: {
                         let tags = take_all(args, "--tag");
-                        if tags.is_empty() { None } else { Some(tags) }
+                        if tags.is_empty() {
+                            None
+                        } else {
+                            Some(tags)
+                        }
                     },
                     due_at: take_flag(args, "--due"),
                     remind_at: take_flag(args, "--remind"),
@@ -753,7 +775,11 @@ fn execute_inner(
                 };
                 validate_cli_arguments(args)?;
                 let task = service::create_task_guarded(
-                    db, principal, input, guard, project.as_deref().unwrap_or(""),
+                    db,
+                    principal,
+                    input,
+                    guard,
+                    project.as_deref().unwrap_or(""),
                 )?;
                 Ok(Outcome {
                     human: format!("创建任务 {} {}", task.id, task.title),
@@ -767,22 +793,34 @@ fn execute_inner(
                     .ok_or_else(|| usage_err("任务关联需要 --project"))?;
                 validate_cli_arguments(args)?;
                 let link = service::set_project_task_link(
-                    db, principal, &project, &id, sub == "link", guard,
+                    db,
+                    principal,
+                    &project,
+                    &id,
+                    sub == "link",
+                    guard,
                 )?;
                 let data = serde_json::to_value(link)?;
-                Ok(Outcome { human: serde_json::to_string_pretty(&data)?, data, page: None })
+                Ok(Outcome {
+                    human: serde_json::to_string_pretty(&data)?,
+                    data,
+                    page: None,
+                })
             }
             "update" => {
                 let id = require_positional(args, "task_id")?;
                 let patch = service::TaskPatch {
                     title: take_flag(args, "--title"),
                     description: take_flag(args, "--description"),
-                    priority: take_flag(args, "--priority")
-                        .and_then(|v| v.parse::<u8>().ok()),
+                    priority: take_flag(args, "--priority").and_then(|v| v.parse::<u8>().ok()),
                     category: take_flag(args, "--category"),
                     tags: {
                         let tags = take_all(args, "--tag");
-                        if tags.is_empty() { None } else { Some(tags) }
+                        if tags.is_empty() {
+                            None
+                        } else {
+                            Some(tags)
+                        }
                     },
                     due_at: take_flag(args, "--due"),
                     clear_due_at: take_flag(args, "--clear-due").is_some(),
@@ -791,8 +829,7 @@ fn execute_inner(
                     advance_minutes: take_flag(args, "--advance-minutes")
                         .and_then(|v| v.parse::<i64>().ok()),
                 };
-                let base = take_flag(args, "--base-revision")
-                    .and_then(|v| v.parse::<i64>().ok());
+                let base = take_flag(args, "--base-revision").and_then(|v| v.parse::<i64>().ok());
                 let task = service::update_task_guarded(db, principal, &id, patch, base, guard)?;
                 Ok(Outcome {
                     human: format!("更新任务 {} {}", task.id, task.title),
@@ -802,8 +839,7 @@ fn execute_inner(
             }
             "complete" => {
                 let id = require_positional(args, "task_id")?;
-                let base = take_flag(args, "--base-revision")
-                    .and_then(|v| v.parse::<i64>().ok());
+                let base = take_flag(args, "--base-revision").and_then(|v| v.parse::<i64>().ok());
                 let task = service::complete_task_guarded(db, principal, &id, base, guard)?;
                 Ok(Outcome {
                     human: format!("完成任务 {} 当前状态 {}", task.id, task.status),
@@ -816,13 +852,8 @@ fn execute_inner(
         "plan" => match sub.as_str() {
             "list" => {
                 let project = take_flag(args, "--project");
-                let (plans, page) = service::list_plans(
-                    db,
-                    principal,
-                    project.as_deref(),
-                    cli.limit,
-                    cli.offset,
-                )?;
+                let (plans, page) =
+                    service::list_plans(db, principal, project.as_deref(), cli.limit, cli.offset)?;
                 let human = plans
                     .iter()
                     .map(|p| {
@@ -881,8 +912,9 @@ fn execute_inner(
             "search" => {
                 let query = require_positional(args, "关键词")?;
                 let kb_ids = take_all(args, "--kb");
-                let (hits, page) =
-                    service::search_knowledge(db, principal, &query, &kb_ids, cli.limit, cli.offset)?;
+                let (hits, page) = service::search_knowledge(
+                    db, principal, &query, &kb_ids, cli.limit, cli.offset,
+                )?;
                 let human = hits
                     .iter()
                     .map(|h| format!("{}\t{}\t{}", h.doc_id, h.title, h.snippet))
@@ -909,9 +941,8 @@ fn execute_inner(
                 let content = match take_flag(args, "--content") {
                     Some(c) => c,
                     None => match take_flag(args, "--file") {
-                        Some(path) => std::fs::read_to_string(&path).map_err(|e| {
-                            AppError::Validation(format!("读取 --file 失败: {e}"))
-                        })?,
+                        Some(path) => std::fs::read_to_string(&path)
+                            .map_err(|e| AppError::Validation(format!("读取 --file 失败: {e}")))?,
                         None => return Err(usage_err("knowledge create 需要 --content 或 --file")),
                     },
                 };
@@ -923,23 +954,25 @@ fn execute_inner(
                 };
                 let doc = service::create_knowledge_guarded(db, principal, input, guard)?;
                 Ok(Outcome {
-                    human: format!("写入知识 {} {}（{} 分块）", doc.id, doc.title, doc.chunk_count),
+                    human: format!(
+                        "写入知识 {} {}（{} 分块）",
+                        doc.id, doc.title, doc.chunk_count
+                    ),
                     data: serde_json::to_value(&doc)?,
                     page: None,
                 })
             }
             "update" => {
                 let id = require_positional(args, "document_id")?;
-                let base = take_flag(args, "--base-revision")
-                    .and_then(|v| v.parse::<i64>().ok());
+                let base = take_flag(args, "--base-revision").and_then(|v| v.parse::<i64>().ok());
                 let patch = service::KnowledgePatch {
                     title: take_flag(args, "--title"),
                     content: take_flag(args, "--content").or_else(|| {
-                        take_flag(args, "--file")
-                            .and_then(|p| std::fs::read_to_string(p).ok())
+                        take_flag(args, "--file").and_then(|p| std::fs::read_to_string(p).ok())
                     }),
                 };
-                let doc = service::update_knowledge_guarded(db, principal, &id, patch, base, guard)?;
+                let doc =
+                    service::update_knowledge_guarded(db, principal, &id, patch, base, guard)?;
                 Ok(Outcome {
                     human: format!("更新知识 {} {}", doc.id, doc.title),
                     data: serde_json::to_value(&doc)?,
@@ -1010,13 +1043,16 @@ fn execute_inner(
             "get" | "export" => {
                 let format = take_flag(args, "--format").unwrap_or_else(|| "markdown".into());
                 // --json 的历史响应同时包含条目和 Markdown，compact_json 为显式精简模式。
-                let budget_format = if cli.json && format == "markdown" { "json" } else { &format };
+                let budget_format = if cli.json && format == "markdown" {
+                    "json"
+                } else {
+                    &format
+                };
                 let req = context::ContextRequest {
                     task: take_flag(args, "--task"),
                     task_id: take_flag(args, "--task-id"),
                     project_id: take_flag(args, "--project"),
-                    budget_tokens: take_flag(args, "--budget")
-                        .and_then(|v| v.parse::<u32>().ok()),
+                    budget_tokens: take_flag(args, "--budget").and_then(|v| v.parse::<u32>().ok()),
                     format: Some(budget_format.to_string()),
                     ..Default::default()
                 };
@@ -1064,7 +1100,12 @@ fn execute_inner(
                 let agents = handoff::list_agents(db, principal)?;
                 let human = agents
                     .iter()
-                    .map(|a| format!("{}\t{}\t{}\t{}", a.agent_id, a.scope, a.display_name, a.vendor))
+                    .map(|a| {
+                        format!(
+                            "{}\t{}\t{}\t{}",
+                            a.agent_id, a.scope, a.display_name, a.vendor
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join("\n");
                 Ok(Outcome {
@@ -1170,7 +1211,8 @@ fn execute_inner(
                         Ok(Outcome {
                             human: format!(
                                 "创建交接 {} {} → {}",
-                                created.handoff.id, created.handoff.from_agent_id,
+                                created.handoff.id,
+                                created.handoff.from_agent_id,
                                 created.handoff.to_agent_id
                             ),
                             data: serde_json::to_value(&created)?,
@@ -1412,8 +1454,16 @@ fn task_filter(args: &mut Vec<String>) -> AppResult<crate::commands::tasks::Task
     use crate::commands::tasks::TaskFilter;
     let view = take_flag(args, "--view");
     if let Some(view) = &view {
-        if !["today", "tomorrow", "week", "all", "overdue", "due_today", "scheduled"]
-            .contains(&view.as_str())
+        if ![
+            "today",
+            "tomorrow",
+            "week",
+            "all",
+            "overdue",
+            "due_today",
+            "scheduled",
+        ]
+        .contains(&view.as_str())
         {
             return Err(usage_err(&format!("非法 --view {view}")));
         }
@@ -1507,7 +1557,10 @@ mod operation_tests {
         );
         assert_eq!(classify_cli_write(&args(&["task", "list"])), None);
         assert_eq!(classify_cli_write(&args(&["status"])), None);
-        assert_eq!(classify_cli_write(&args(&["knowledge", "search", "kw"])), None);
+        assert_eq!(
+            classify_cli_write(&args(&["knowledge", "search", "kw"])),
+            None
+        );
     }
 
     #[test]
@@ -1541,7 +1594,11 @@ mod operation_tests {
                 "--media-id",
                 "m1",
             ])),
-            Some(("comic.media.update", "comic.media_version", "m1".to_string()))
+            Some((
+                "comic.media.update",
+                "comic.media_version",
+                "m1".to_string()
+            ))
         );
         assert_eq!(
             classify_cli_write(&args(&[
@@ -1553,15 +1610,17 @@ mod operation_tests {
                 "--media-id",
                 "m2",
             ])),
-            Some((
-                "comic.media.adopt",
-                "comic.media_version",
-                "m2".to_string()
-            ))
+            Some(("comic.media.adopt", "comic.media_version", "m2".to_string()))
         );
         // 缺失显式 flag 时保持空目标，不猜动作名。
         assert_eq!(
-            classify_cli_write(&args(&["novel", "chapter", "update-content", "--project-id", "p1"])),
+            classify_cli_write(&args(&[
+                "novel",
+                "chapter",
+                "update-content",
+                "--project-id",
+                "p1"
+            ])),
             Some((
                 "novel.chapter.content.update",
                 "novel.chapter",
@@ -1702,15 +1761,8 @@ mod create_gate_tests {
         )
         .expect("开始操作");
         let guard = operations::OperationGuard::new(operation.id.clone());
-        let outcome = execute_with_request(
-            &db,
-            &principal,
-            &cli(),
-            args,
-            "cli-novel-1",
-            &guard,
-        )
-        .expect("CLI 领域写成功");
+        let outcome = execute_with_request(&db, &principal, &cli(), args, "cli-novel-1", &guard)
+            .expect("CLI 领域写成功");
         assert_eq!(outcome.data["revision"], 1);
         assert_eq!(
             db.with_read(|conn| {
@@ -1730,9 +1782,8 @@ mod create_gate_tests {
                     "SELECT resource_kind, resource_id, project_id, status
                      FROM agent_operations WHERE action='novel.chapter.content.update'",
                 )?;
-                let rows = stmt.query_map([], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-                })?;
+                let rows =
+                    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
                 let mut out = Vec::new();
                 for row in rows {
                     out.push(row?);
@@ -1757,24 +1808,61 @@ mod create_gate_tests {
             conn.execute("INSERT INTO novel_worldview_entries (id,project_id,kind,name,created_at,updated_at) VALUES ('detail-worldview','detail-project','location','地点','2026-01-01','2026-01-01')", [])?;
             Ok(())
         }).unwrap();
-        let (reader, reader_id) = agent_principal(&db, "novel-detail-reader", &[("projects.read", "")]);
+        let (reader, reader_id) =
+            agent_principal(&db, "novel-detail-reader", &[("projects.read", "")]);
         let (denied, denied_id) = agent_principal(&db, "novel-detail-denied", &[]);
         for (sub, flag, id) in [
             ("character", "--character-id", "detail-character"),
             ("worldview", "--worldview-id", "detail-worldview"),
         ] {
-            let argv = args(&["novel", sub, "get", "--project-id", "detail-project", flag, id]);
-            assert!(execute_with_request(&db, &reader, &cli(), argv.clone(), "detail-no-project", &store::NoGuard).is_err());
+            let argv = args(&[
+                "novel",
+                sub,
+                "get",
+                "--project-id",
+                "detail-project",
+                flag,
+                id,
+            ]);
+            assert!(execute_with_request(
+                &db,
+                &reader,
+                &cli(),
+                argv.clone(),
+                "detail-no-project",
+                &store::NoGuard
+            )
+            .is_err());
             crate::mcp::auth::grant_project(&db, &reader_id, "detail-project").unwrap();
             crate::mcp::auth::grant_project(&db, &denied_id, "detail-project").unwrap();
-            assert!(execute_with_request(&db, &denied, &cli(), argv.clone(), "detail-no-capability", &store::NoGuard).is_err());
-            let result = execute_with_request(&db, &reader, &cli(), argv, "detail-read-ok", &store::NoGuard).unwrap();
+            assert!(execute_with_request(
+                &db,
+                &denied,
+                &cli(),
+                argv.clone(),
+                "detail-no-capability",
+                &store::NoGuard
+            )
+            .is_err());
+            let result = execute_with_request(
+                &db,
+                &reader,
+                &cli(),
+                argv,
+                "detail-read-ok",
+                &store::NoGuard,
+            )
+            .unwrap();
             assert_eq!(result.data["id"], id);
             // 下一轮再次测试无项目授权，避免仅第一种资源验证到此门禁。
             db.with_conn(|conn| {
-                conn.execute("DELETE FROM mcp_agent_grants WHERE agent_row_id=?1", [&reader_id])?;
+                conn.execute(
+                    "DELETE FROM mcp_agent_grants WHERE agent_row_id=?1",
+                    [&reader_id],
+                )?;
                 Ok(())
-            }).unwrap();
+            })
+            .unwrap();
         }
     }
 
@@ -1800,13 +1888,27 @@ mod create_gate_tests {
         .unwrap();
         crate::mcp::auth::grant_project(&db, &agent_row_id, "p-cli-replay").unwrap();
         let argv = args(&[
-            "novel", "chapter", "update-content", "--project-id", "p-cli-replay",
-            "--chapter-id", "ch-cli-replay", "--content", "注册 Agent 正文", "--expected-revision", "0",
+            "novel",
+            "chapter",
+            "update-content",
+            "--project-id",
+            "p-cli-replay",
+            "--chapter-id",
+            "ch-cli-replay",
+            "--content",
+            "注册 Agent 正文",
+            "--expected-revision",
+            "0",
         ]);
 
         let run = || {
             execute_with_request(
-                &db, &principal, &cli(), argv.clone(), "cli-novel-replay", &store::NoGuard,
+                &db,
+                &principal,
+                &cli(),
+                argv.clone(),
+                "cli-novel-replay",
+                &store::NoGuard,
             )
             .expect("领域 CLI 执行或重放")
         };
@@ -1826,18 +1928,23 @@ mod create_gate_tests {
             })
             .unwrap();
         assert_eq!(ops.0, 1, "重放不追加 Operation");
-        assert_eq!(ops.1, (
-            "committed".into(), "ch-cli-replay".into(), "p-cli-replay".into(), "cli-novel-replay".into(), 1,
-        ));
+        assert_eq!(
+            ops.1,
+            (
+                "committed".into(),
+                "ch-cli-replay".into(),
+                "p-cli-replay".into(),
+                "cli-novel-replay".into(),
+                1,
+            )
+        );
     }
 
     #[test]
     fn local_human_can_create_new_directory() {
         let db = Db::open_in_memory().expect("内存库");
-        let parent = std::env::temp_dir().join(format!(
-            "td-cli-create-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        let parent =
+            std::env::temp_dir().join(format!("td-cli-create-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&parent).expect("建立父目录");
         let target = parent.join("新目录");
 
@@ -1860,7 +1967,10 @@ mod create_gate_tests {
         .expect("本机用户允许 create_new");
 
         assert_eq!(outcome.data["created"], serde_json::json!(true));
-        assert_eq!(outcome.data["project"]["name"], serde_json::json!("本地创建"));
+        assert_eq!(
+            outcome.data["project"]["name"],
+            serde_json::json!("本地创建")
+        );
         assert_eq!(
             outcome.data["provisioningStatus"],
             serde_json::json!("created"),
@@ -1915,8 +2025,7 @@ mod create_gate_tests {
     #[test]
     fn registered_agent_can_attach_existing_with_capability_and_grant() {
         let db = Db::open_in_memory().expect("内存库");
-        let (principal, row_id) =
-            agent_principal(&db, "attach", &[("projects.create", "")]);
+        let (principal, row_id) = agent_principal(&db, "attach", &[("projects.create", "")]);
         // attach_existing 允许离线目录：路径不存在不是失败，而是 attached_offline。
         let missing = std::env::temp_dir()
             .join(format!("td-cli-offline-{}", uuid::Uuid::new_v4().simple()))
@@ -1981,7 +2090,10 @@ mod create_gate_tests {
         )
         .expect("有 projects.create 能力的 Agent 允许 metadata_only");
 
-        assert_eq!(outcome.data["project"]["name"], serde_json::json!("仅元数据"));
+        assert_eq!(
+            outcome.data["project"]["name"],
+            serde_json::json!("仅元数据")
+        );
         let status = outcome.data["provisioningStatus"].as_str().expect("状态");
         assert!(
             status == "metadata_only" || status == "none",
@@ -2063,14 +2175,30 @@ mod project_update_tests {
             &db,
             &Principal::local(Source::Cli),
             &cli(),
-            args(&["project", "update", &root, "--name", "更新后", "--base-revision", "1"]),
+            args(&[
+                "project",
+                "update",
+                &root,
+                "--name",
+                "更新后",
+                "--base-revision",
+                "1",
+            ]),
             &store::NoGuard,
         )
         .expect("本机用户更新项目");
 
-        assert_eq!(outcome.data["id"].as_str(), Some(root.as_str()), "data.id 是项目根");
+        assert_eq!(
+            outcome.data["id"].as_str(),
+            Some(root.as_str()),
+            "data.id 是项目根"
+        );
         assert_eq!(outcome.data["name"], serde_json::json!("更新后"));
-        assert_eq!(outcome.data["revision"], serde_json::json!(2), "更新后 revision 递增");
+        assert_eq!(
+            outcome.data["revision"],
+            serde_json::json!(2),
+            "更新后 revision 递增"
+        );
     }
 
     #[test]
@@ -2082,7 +2210,15 @@ mod project_update_tests {
             &db,
             &Principal::local(Source::Cli),
             &cli(),
-            args(&["project", "update", &root, "--name", "过期提交", "--base-revision", "99"]),
+            args(&[
+                "project",
+                "update",
+                &root,
+                "--name",
+                "过期提交",
+                "--base-revision",
+                "99",
+            ]),
             &store::NoGuard,
         ) {
             Err(err) => err,
@@ -2097,8 +2233,8 @@ mod project_update_tests {
         let db = Db::open_in_memory().expect("内存库");
         let (root, _) = create_human_project(&db, "他人项目");
         // project_rw + 全局 projects.write 能力，但没有该项目根的 grant（v92 第三层）。
-        let created =
-            crate::mcp::auth::create_agent(&db, "upd-no-grant", "无授权 Agent").expect("创建 Agent");
+        let created = crate::mcp::auth::create_agent(&db, "upd-no-grant", "无授权 Agent")
+            .expect("创建 Agent");
         crate::mcp::auth::set_agent_scope(&db, &created.info.id, "project_rw").expect("设置 scope");
         crate::mcp::permissions::grant(&db, &created.info.id, "projects.write", "")
             .expect("授予能力");
@@ -2158,8 +2294,7 @@ mod project_update_tests {
                     "SELECT name FROM planning_projects WHERE workspace_project_id = ?1",
                 )?;
                 let rows = stmt.query_map(rusqlite::params![root], |r| r.get(0))?;
-                rows.collect::<Result<Vec<_>, _>>()
-                    .map_err(AppError::from)
+                rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
             })
             .expect("查询计划镜像");
         assert_eq!(mirrored, vec!["归一根后".to_string()], "计划镜像名同步");
@@ -2217,15 +2352,7 @@ mod project_update_tests {
                     "SELECT status, resource_kind, resource_id, project_id, revision
                      FROM agent_operations WHERE id = ?1",
                     rusqlite::params![operation.id],
-                    |r| {
-                        Ok((
-                            r.get(0)?,
-                            r.get(1)?,
-                            r.get(2)?,
-                            r.get(3)?,
-                            r.get(4)?,
-                        ))
-                    },
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )?)
             })
             .expect("查询操作记录");

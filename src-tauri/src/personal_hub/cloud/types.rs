@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::personal_hub::crypto;
-use crate::personal_hub::devices::{DeviceRegistration, DEVICE_TYPE_ANDROID, DEVICE_TYPE_WINDOWS_HUB};
+use crate::personal_hub::devices::{
+    DeviceRegistration, DEVICE_TYPE_ANDROID, DEVICE_TYPE_WINDOWS_HUB,
+};
 use crate::personal_hub::error::{HubError, HubResult};
 
 /// 云端 `POST /v1/invitations/create` 的成功结果。

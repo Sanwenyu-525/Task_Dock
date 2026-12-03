@@ -23,7 +23,7 @@ export default function ComponentPreview({
   theme = "auto",
   showFeedback = variant !== "card",
 }: ComponentPreviewProps) {
-  const entry = previewEntryForAsset(component.id, component.name);
+  const entry = previewEntryForAsset(component.id, component.modulePath);
   if (!entry) return null;
   const scenario = defaultScenario(entry);
 

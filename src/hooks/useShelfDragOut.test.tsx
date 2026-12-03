@@ -48,7 +48,7 @@ beforeEach(() => {
 describe("useShelfDragOut", () => {
   it("低于阈值不发起拖出，点击仍是点击", () => {
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: true, resolveIds: () => ["a"] }),
+      useShelfDragOut({ enabled: true, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => ["a"] }),
     );
 
     act(() => {
@@ -62,7 +62,7 @@ describe("useShelfDragOut", () => {
 
   it("超过阈值只调用一次，并传入多选 ids", () => {
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: true, resolveIds: () => ["a", "b"] }),
+      useShelfDragOut({ enabled: true, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => ["a", "b"] }),
     );
 
     act(() => {
@@ -79,7 +79,7 @@ describe("useShelfDragOut", () => {
   it("发起原生拖出前只通知一次 onDragStart（DoDragDrop 期间的 UI 形态依赖它）", () => {
     const onDragStart = vi.fn();
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: true, resolveIds: () => ["a"], onDragStart }),
+      useShelfDragOut({ enabled: true, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => ["a"], onDragStart }),
     );
 
     act(() => {
@@ -97,7 +97,7 @@ describe("useShelfDragOut", () => {
   it("resolveIds 为空或未超过阈值时不通知 onDragStart", () => {
     const onDragStart = vi.fn();
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: true, resolveIds: () => [], onDragStart }),
+      useShelfDragOut({ enabled: true, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => [], onDragStart }),
     );
 
     act(() => {
@@ -116,7 +116,7 @@ describe("useShelfDragOut", () => {
     document.body.append(button);
 
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: true, resolveIds: () => ["a"] }),
+      useShelfDragOut({ enabled: true, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => ["a"] }),
     );
 
     act(() => {
@@ -129,7 +129,7 @@ describe("useShelfDragOut", () => {
 
   it("resolveIds 为空（link/text/missing）不发起拖出", () => {
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: true, resolveIds: () => [] }),
+      useShelfDragOut({ enabled: true, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => [] }),
     );
 
     act(() => {
@@ -142,7 +142,7 @@ describe("useShelfDragOut", () => {
 
   it("pointercancel 后在阈值前的移动不会再触发", () => {
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: true, resolveIds: () => ["a"] }),
+      useShelfDragOut({ enabled: true, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => ["a"] }),
     );
 
     act(() => {
@@ -158,6 +158,7 @@ describe("useShelfDragOut", () => {
     const { result } = renderHook(() =>
       useShelfDragOut({
         enabled: true,
+        dragOut: (ids: string[]) => dragOut(ids),
         resolveIds: () => ["a"],
         suppressMs: 100,
       }),
@@ -178,7 +179,7 @@ describe("useShelfDragOut", () => {
 
   it("enabled=false 时不监听", () => {
     const { result } = renderHook(() =>
-      useShelfDragOut({ enabled: false, resolveIds: () => ["a"] }),
+      useShelfDragOut({ enabled: false, dragOut: (ids: string[]) => dragOut(ids), resolveIds: () => ["a"] }),
     );
 
     act(() => {

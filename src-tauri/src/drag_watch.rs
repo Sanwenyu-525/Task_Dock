@@ -79,7 +79,9 @@ mod win {
                     // 前端在 pointerdown 预置的身份：与主窗同一契约，见 drag_signal。
                     let token = crate::drag_signal::take_token(hwnd as isize);
                     let generation = watch.generation;
-                    watch.tokens.retain(|(gen, _)| gen.saturating_add(8) > generation);
+                    watch
+                        .tokens
+                        .retain(|(gen, _)| gen.saturating_add(8) > generation);
                     watch.tokens.retain(|(gen, _)| *gen != generation);
                     watch.tokens.push((generation, token));
                     generation
@@ -168,7 +170,11 @@ mod win {
             return true;
         }
         let old = unsafe {
-            SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, watch_proc as *const () as usize as isize)
+            SetWindowLongPtrW(
+                hwnd as HWND,
+                GWLP_WNDPROC,
+                watch_proc as *const () as usize as isize,
+            )
         };
         if old == 0 {
             tracing::warn!(hwnd, "拖拽相位监视安装失败（SetWindowLongPtrW 返回 0）");

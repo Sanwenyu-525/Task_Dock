@@ -32,16 +32,16 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::db::Db;
 use crate::error::AppError;
 use crate::mobile_sync::files;
-use crate::shelf;
 use crate::mobile_sync::sync::{
     apply_push_with_trace, decrypt_envelope, derive_key, encrypt_envelope, pull_with_trace,
     PushRequest, AAD_PULL, AAD_PUSH, MAX_PULL_LIMIT, MAX_PUSH_OPS, SYNC_MAX_BODY,
 };
+use crate::mobile_sync::tls::TlsIdentity;
 use crate::mobile_sync::{
     authenticate_device, complete_pairing, hash_token, MobileDevice, MobileSyncState, PairFailure,
     PairRequest, API_VERSION,
 };
-use crate::mobile_sync::tls::TlsIdentity;
+use crate::shelf;
 
 /// 配对/探测请求体上限：只接受很小的 JSON，杜绝大包占用内存。
 const MAX_BODY: usize = 4 * 1024;
@@ -134,10 +134,7 @@ fn api_error(status: StatusCode, code: &str, message: &str) -> Response<Full<Byt
     json_response(status, json!({ "error": code, "message": message }))
 }
 
-async fn read_body(
-    req: Request<Incoming>,
-    max: usize,
-) -> Result<Vec<u8>, Response<Full<Bytes>>> {
+async fn read_body(req: Request<Incoming>, max: usize) -> Result<Vec<u8>, Response<Full<Bytes>>> {
     if let Some(len) = req
         .headers()
         .get("content-length")
@@ -190,7 +187,11 @@ async fn acquire_inflight(ctx: &ServerCtx) -> Result<OwnedSemaphorePermit, Respo
     })
 }
 
-async fn handle_pair(req: Request<Incoming>, ctx: Arc<ServerCtx>, peer: SocketAddr) -> Response<Full<Bytes>> {
+async fn handle_pair(
+    req: Request<Incoming>,
+    ctx: Arc<ServerCtx>,
+    peer: SocketAddr,
+) -> Response<Full<Bytes>> {
     let _permit = match acquire_inflight(&ctx).await {
         Ok(p) => p,
         Err(resp) => return resp,
@@ -211,16 +212,18 @@ async fn handle_pair(req: Request<Incoming>, ctx: Arc<ServerCtx>, peer: SocketAd
         }
     };
     if request.code.trim().len() != 6 {
-        return api_error(StatusCode::BAD_REQUEST, "invalid_request", "配对码必须是 6 位数字");
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "配对码必须是 6 位数字",
+        );
     }
 
     let db = ctx.db.clone();
     let state = ctx.state.clone();
     let peer_ip = Some(peer.ip().to_string());
-    let result = tokio::task::spawn_blocking(move || {
-        complete_pairing(&db, &state, request, peer_ip)
-    })
-    .await;
+    let result =
+        tokio::task::spawn_blocking(move || complete_pairing(&db, &state, request, peer_ip)).await;
 
     match result {
         Ok(Ok(outcome)) => json_response(
@@ -235,7 +238,11 @@ async fn handle_pair(req: Request<Incoming>, ctx: Arc<ServerCtx>, peer: SocketAd
         ),
         Ok(Err(PairFailure::InvalidCode)) => {
             tracing::info!("手机配对失败：配对码错误");
-            api_error(StatusCode::UNAUTHORIZED, "invalid_code", "配对码错误，请核对桌面端显示")
+            api_error(
+                StatusCode::UNAUTHORIZED,
+                "invalid_code",
+                "配对码错误，请核对桌面端显示",
+            )
         }
         Ok(Err(PairFailure::TooManyAttempts)) => {
             tracing::warn!("手机配对失败：尝试次数过多");
@@ -264,7 +271,11 @@ async fn handle_pair(req: Request<Incoming>, ctx: Arc<ServerCtx>, peer: SocketAd
     }
 }
 
-async fn handle_ping(req: Request<Incoming>, ctx: Arc<ServerCtx>, peer: SocketAddr) -> Response<Full<Bytes>> {
+async fn handle_ping(
+    req: Request<Incoming>,
+    ctx: Arc<ServerCtx>,
+    peer: SocketAddr,
+) -> Response<Full<Bytes>> {
     let _permit = match acquire_inflight(&ctx).await {
         Ok(p) => p,
         Err(resp) => return resp,
@@ -274,8 +285,8 @@ async fn handle_ping(req: Request<Incoming>, ctx: Arc<ServerCtx>, peer: SocketAd
     };
     let db = ctx.db.clone();
     let ip = Some(peer.ip().to_string());
-    let device = tokio::task::spawn_blocking(move || authenticate_device(&db, &token, ip.as_deref()))
-        .await;
+    let device =
+        tokio::task::spawn_blocking(move || authenticate_device(&db, &token, ip.as_deref())).await;
 
     match device {
         Ok(Ok(Some(device))) => json_response(
@@ -402,9 +413,10 @@ async fn handle_changes(
     let (since, limit) = parse_pull_query(req.uri().query());
     let db = ctx.db.clone();
     let trace_for_task = trace.clone();
-    let result =
-        tokio::task::spawn_blocking(move || pull_with_trace(&db, since, limit, Some(&trace_for_task)))
-            .await;
+    let result = tokio::task::spawn_blocking(move || {
+        pull_with_trace(&db, since, limit, Some(&trace_for_task))
+    })
+    .await;
     let key = derive_key(&token_hash);
 
     match result {
@@ -512,11 +524,7 @@ async fn handle_ops(
         Err(reason) => {
             // 不把解密失败细节回给客户端，只保留诊断日志（不含密文/密钥）。
             tracing::warn!("手机同步载荷解密失败: {reason}");
-            return api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_request",
-                "同步载荷无效",
-            );
+            return api_error(StatusCode::BAD_REQUEST, "invalid_request", "同步载荷无效");
         }
     };
     let request: PushRequest = match serde_json::from_value(data) {
@@ -537,11 +545,7 @@ async fn handle_ops(
         );
     }
     if request.ops.len() > MAX_PUSH_OPS {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_request",
-            "单批操作过多",
-        );
+        return api_error(StatusCode::BAD_REQUEST, "invalid_request", "单批操作过多");
     }
 
     // 鉴权与设备身份确认后才解析链路 trace：外部传入值经 validate_external_id
@@ -635,12 +639,24 @@ async fn handle_ops(
 enum FileRoute {
     List,
     Create,
-    DownloadChunk { id: String, index: u64 },
-    UploadChunk { id: String, index: u64 },
-    Complete { id: String },
-    Delete { id: String },
+    DownloadChunk {
+        id: String,
+        index: u64,
+    },
+    UploadChunk {
+        id: String,
+        index: u64,
+    },
+    Complete {
+        id: String,
+    },
+    Delete {
+        id: String,
+    },
     /// 把本设备已上传完成的文件以托管副本导入桌面暂存架。
-    Shelf { id: String },
+    Shelf {
+        id: String,
+    },
 }
 
 enum FileRouteMatch {
@@ -669,14 +685,24 @@ fn parse_file_route(method: &str, path: &str) -> Option<FileRouteMatch> {
         return Some(FileRouteMatch::NotFound);
     }
     let route = match (method, segments.as_slice()) {
-        ("GET", [_, "chunk", index]) => index
-            .parse::<u64>()
-            .ok()
-            .map(|index| FileRoute::DownloadChunk { id: id.to_string(), index }),
-        ("POST", [_, "chunk", index]) => index
-            .parse::<u64>()
-            .ok()
-            .map(|index| FileRoute::UploadChunk { id: id.to_string(), index }),
+        ("GET", [_, "chunk", index]) => {
+            index
+                .parse::<u64>()
+                .ok()
+                .map(|index| FileRoute::DownloadChunk {
+                    id: id.to_string(),
+                    index,
+                })
+        }
+        ("POST", [_, "chunk", index]) => {
+            index
+                .parse::<u64>()
+                .ok()
+                .map(|index| FileRoute::UploadChunk {
+                    id: id.to_string(),
+                    index,
+                })
+        }
         ("POST", [_, "complete"]) => Some(FileRoute::Complete { id: id.to_string() }),
         ("POST", [_, "delete"]) => Some(FileRoute::Delete { id: id.to_string() }),
         ("POST", [_, "shelf"]) => Some(FileRoute::Shelf { id: id.to_string() }),
@@ -844,9 +870,7 @@ async fn handle_file_create(
     })
     .await;
     match result {
-        Ok(Ok(file)) => {
-            encrypted_response(&key, files::AAD_FILE_CREATE, json!({ "file": file }))
-        }
+        Ok(Ok(file)) => encrypted_response(&key, files::AAD_FILE_CREATE, json!({ "file": file })),
         Ok(Err(error)) => file_error(error),
         Err(join_error) => {
             tracing::warn!("手机文件创建任务异常: {join_error}");
@@ -948,11 +972,19 @@ async fn handle_file_chunk_upload(
     let bytes = match STANDARD.decode(payload.data) {
         Ok(bytes) => bytes,
         Err(_) => {
-            return api_error(StatusCode::BAD_REQUEST, "invalid_request", "文件分块不是合法 base64")
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "文件分块不是合法 base64",
+            )
         }
     };
     if bytes.is_empty() || bytes.len() as u64 > files::CHUNK_BYTES {
-        return api_error(StatusCode::BAD_REQUEST, "invalid_request", "文件分块长度非法");
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "文件分块长度非法",
+        );
     }
 
     let db = ctx.db.clone();
@@ -1058,10 +1090,9 @@ async fn handle_file_delete(
     let db = ctx.db.clone();
     let root = ctx.state.files_root().to_path_buf();
     let device_id = device.id.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        files::delete_file(&db, &root, Some(&device_id), &id)
-    })
-    .await;
+    let result =
+        tokio::task::spawn_blocking(move || files::delete_file(&db, &root, Some(&device_id), &id))
+            .await;
     match result {
         Ok(Ok(deleted)) => encrypted_response(&key, &aad, json!({ "deleted": deleted })),
         Ok(Err(error)) => file_error(error),
@@ -1134,7 +1165,14 @@ async fn handle_file_shelf(
     let shelf_root = ctx.state.data_dir().join("shelf");
     let device_id = device.id.clone();
     let result = tokio::task::spawn_blocking(move || {
-        files::import_to_shelf(&db, &files_root, &shelf_root, &device_id, &id, group_id.as_deref())
+        files::import_to_shelf(
+            &db,
+            &files_root,
+            &shelf_root,
+            &device_id,
+            &id,
+            group_id.as_deref(),
+        )
     })
     .await;
     match result {
@@ -1213,9 +1251,7 @@ async fn route(
     if let Some(parsed) = parse_file_route(method.as_str(), &path) {
         let response = match parsed {
             FileRouteMatch::Route(route) => dispatch_file_route(route, req, ctx, peer).await,
-            FileRouteMatch::NotFound => {
-                api_error(StatusCode::NOT_FOUND, "not_found", "文件不存在")
-            }
+            FileRouteMatch::NotFound => api_error(StatusCode::NOT_FOUND, "not_found", "文件不存在"),
             FileRouteMatch::MethodNotAllowed => {
                 let mut resp = api_error(
                     StatusCode::METHOD_NOT_ALLOWED,
@@ -1239,7 +1275,11 @@ async fn route(
         ("POST", "/v1/ops") => handle_ops(req, ctx, peer).await,
         ("GET", "/v1/shelf/groups") => handle_shelf_groups(req, ctx, peer).await,
         ("GET" | "POST", "/v1/health" | "/v1/pair" | "/v1/ping" | "/v1/changes" | "/v1/ops") => {
-            let mut resp = api_error(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed", "方法不允许");
+            let mut resp = api_error(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "method_not_allowed",
+                "方法不允许",
+            );
             resp.headers_mut()
                 .insert(ALLOW, hyper::header::HeaderValue::from_static("GET, POST"));
             resp
@@ -1256,20 +1296,21 @@ async fn handle_conn(stream: TcpStream, peer: SocketAddr, ctx: Arc<ServerCtx>) {
     // 不发送任何 HTTP 响应，也不回退明文。
     // 握手必须有自己的超时：`accept()` 在客户端不发数据时会一直等待，
     // 而连接信号量是在这里持有时才释放——没有超时等于把额度交给对端控制。
-    let tls_stream = match tokio::time::timeout(HANDSHAKE_TIMEOUT, ctx.tls.acceptor().accept(stream))
-        .await
-    {
-        Ok(Ok(stream)) => stream,
-        Ok(Err(error)) => {
-            // 只记错误分类，不记对端提供的任何证书/主机名细节。
-            tracing::debug!("手机接入 TLS 握手失败（可能为明文客户端或扫描）: {error}");
-            return;
-        }
-        Err(_) => {
-            tracing::debug!("手机接入 TLS 握手超时（客户端未在限期内发送握手数据），已释放连接");
-            return;
-        }
-    };
+    let tls_stream =
+        match tokio::time::timeout(HANDSHAKE_TIMEOUT, ctx.tls.acceptor().accept(stream)).await {
+            Ok(Ok(stream)) => stream,
+            Ok(Err(error)) => {
+                // 只记错误分类，不记对端提供的任何证书/主机名细节。
+                tracing::debug!("手机接入 TLS 握手失败（可能为明文客户端或扫描）: {error}");
+                return;
+            }
+            Err(_) => {
+                tracing::debug!(
+                    "手机接入 TLS 握手超时（客户端未在限期内发送握手数据），已释放连接"
+                );
+                return;
+            }
+        };
     let service = service_fn(move |req: Request<Incoming>| {
         let ctx = ctx.clone();
         async move { route(req, ctx, peer).await }
@@ -1409,7 +1450,10 @@ mod tests {
 
     fn test_state() -> MobileSyncState {
         let db = crate::db::Db::open_in_memory().unwrap();
-        MobileSyncState::new(&db, std::env::temp_dir().join("taskdock-mobile-server-test-files"))
+        MobileSyncState::new(
+            &db,
+            std::env::temp_dir().join("taskdock-mobile-server-test-files"),
+        )
     }
 
     fn connector() -> tokio_native_tls::TlsConnector {
@@ -1439,7 +1483,8 @@ mod tests {
             .connect("localhost", tcp)
             .await
             .expect("TLS 握手应成功");
-        let mut request = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+        let mut request =
+            format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
         if let Some(token) = token {
             request.push_str(&format!("Authorization: Bearer {token}\r\n"));
         }
@@ -1537,9 +1582,7 @@ mod tests {
             std::fs::read_to_string(other_dir.join(tls::TLS_DIR_NAME).join(tls::CERT_FILE))
                 .unwrap();
         let builder = native_tls::TlsConnector::builder()
-            .add_root_certificate(
-                native_tls::Certificate::from_pem(other_pem.as_bytes()).unwrap(),
-            )
+            .add_root_certificate(native_tls::Certificate::from_pem(other_pem.as_bytes()).unwrap())
             .danger_accept_invalid_hostnames(true)
             .build()
             .unwrap();
@@ -1851,12 +1894,7 @@ mod tests {
 
         let key = derive_key(&hash_token(&token));
         let aad = files::aad_file_shelf(&file.id);
-        let envelope = encrypt_envelope(
-            &key,
-            &aad,
-            &json!({ "group_id": Value::Null }),
-        )
-        .unwrap();
+        let envelope = encrypt_envelope(&key, &aad, &json!({ "group_id": Value::Null })).unwrap();
         let body = serde_json::to_string(&envelope).unwrap();
 
         // 第一次导入：200，响应回传 shelf 三字段。
@@ -1899,7 +1937,11 @@ mod tests {
         assert_eq!(item_count, 1);
         let origin: Option<String> = db
             .with_conn(|conn| {
-                Ok(conn.query_row("SELECT origin FROM shelf_items WHERE id = ?1", [item_id], |r| r.get(0))?)
+                Ok(conn.query_row(
+                    "SELECT origin FROM shelf_items WHERE id = ?1",
+                    [item_id],
+                    |r| r.get(0),
+                )?)
             })
             .unwrap();
         assert_eq!(origin.as_deref(), Some(files::SHELF_ORIGIN_MOBILE_CAPTURE));

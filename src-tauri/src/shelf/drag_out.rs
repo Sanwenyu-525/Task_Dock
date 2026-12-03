@@ -109,34 +109,31 @@ mod windows_impl {
     use std::path::PathBuf;
     use std::sync::Mutex;
 
-    use windows::core::{implement, HSTRING, BOOL, HRESULT, Ref};
+    use windows::core::{implement, Ref, BOOL, HRESULT, HSTRING};
     use windows::Win32::Foundation::{
-        DATA_S_SAMEFORMATETC, DRAGDROP_S_CANCEL, DRAGDROP_S_DROP, DRAGDROP_S_USEDEFAULTCURSORS,
-        DV_E_FORMATETC, E_INVALIDARG, E_NOTIMPL, GlobalFree, S_OK, COLORREF, POINT, SIZE,
+        GlobalFree, COLORREF, DATA_S_SAMEFORMATETC, DRAGDROP_S_CANCEL, DRAGDROP_S_DROP,
+        DRAGDROP_S_USEDEFAULTCURSORS, DV_E_FORMATETC, E_INVALIDARG, E_NOTIMPL, POINT, SIZE, S_OK,
     };
     use windows::Win32::System::Com::{
-        CoCreateInstance, DATADIR_GET, DATADIR_SET, DVASPECT_CONTENT, FORMATETC, IAdviseSink,
-        IBindCtx, IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA, IStream,
-        STGMEDIUM, STGMEDIUM_0, TYMED_HGLOBAL, TYMED_ISTREAM, CLSCTX_INPROC_SERVER,
+        CoCreateInstance, IAdviseSink, IBindCtx, IDataObject, IDataObject_Impl, IEnumFORMATETC,
+        IEnumSTATDATA, IStream, CLSCTX_INPROC_SERVER, DATADIR_GET, DATADIR_SET, DVASPECT_CONTENT,
+        FORMATETC, STGMEDIUM, STGMEDIUM_0, TYMED_HGLOBAL, TYMED_ISTREAM,
     };
     use windows::Win32::System::Memory::{
         GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
     };
     use windows::Win32::System::Ole::{
         DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize, OleUninitialize,
-        ReleaseStgMedium, CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_MOVE,
-        DROPEFFECT_NONE,
+        ReleaseStgMedium, CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE,
     };
     use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
     use windows::Win32::UI::Shell::{
-        IDragSourceHelper, IShellItemImageFactory, SHCreateItemFromParsingName,
-        SHCreateMemStream, SHCreateStdEnumFmtEtc, SHDRAGIMAGE, CLSID_DragDropHelper,
+        CLSID_DragDropHelper, IDragSourceHelper, IShellItemImageFactory,
+        SHCreateItemFromParsingName, SHCreateMemStream, SHCreateStdEnumFmtEtc, SHDRAGIMAGE,
         SIIGBF_BIGGERSIZEOK,
     };
 
-    use super::{
-        effect_label, query_decision, AppError, AppResult, DragDecision, DragOutOutcome,
-    };
+    use super::{effect_label, query_decision, AppError, AppResult, DragDecision, DragOutOutcome};
 
     #[implement(IDropSource)]
     struct ShelfDropSource;
@@ -224,7 +221,8 @@ mod windows_impl {
     }
 
     unsafe fn istream_medium(bytes: &[u8]) -> windows::core::Result<STGMEDIUM> {
-        let stream = SHCreateMemStream(Some(bytes)).ok_or_else(windows::core::Error::from_thread)?;
+        let stream =
+            SHCreateMemStream(Some(bytes)).ok_or_else(windows::core::Error::from_thread)?;
         Ok(STGMEDIUM {
             tymed: TYMED_ISTREAM.0 as u32,
             u: STGMEDIUM_0 {
@@ -616,15 +614,15 @@ mod windows_tests {
     use windows::Win32::Foundation::{COLORREF, POINT, SIZE};
     use windows::Win32::Graphics::Gdi::HBITMAP;
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL,
-        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, IDataObject,
+        CoCreateInstance, CoInitializeEx, IDataObject, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL,
     };
-    use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
+    use windows::Win32::System::Ole::{ReleaseStgMedium, CF_HDROP};
     use windows::Win32::UI::Shell::{
-        DROPFILES, IDragSourceHelper, SHDRAGIMAGE, CLSID_DragDropHelper,
+        CLSID_DragDropHelper, IDragSourceHelper, DROPFILES, SHDRAGIMAGE,
     };
     use windows_sys::Win32::Graphics::Gdi::{
-        CreateDIBSection, DeleteObject, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS,
+        CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
     };
 
     use super::windows_impl::data_object_for;
@@ -645,10 +643,8 @@ mod windows_tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or_default();
-        let dir = std::env::temp_dir().join(format!(
-            "taskdock-drag-out-{}-{nonce}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("taskdock-drag-out-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create temp dir");
         let file = dir.join("拖拽 测试.txt");
         std::fs::write(&file, b"taskdock").expect("write temp file");
@@ -761,7 +757,8 @@ mod windows_tests {
         // 回读（否则 InitializeFromBitmap 会整体失败）。
         let ctx_name: Vec<u16> = "DragContext\0".encode_utf16().collect();
         let ctx_atom = unsafe {
-            windows_sys::Win32::System::DataExchange::RegisterClipboardFormatW(ctx_name.as_ptr()) as u16
+            windows_sys::Win32::System::DataExchange::RegisterClipboardFormatW(ctx_name.as_ptr())
+                as u16
         };
         let ctx_fmt = FORMATETC {
             cfFormat: ctx_atom,
@@ -773,7 +770,8 @@ mod windows_tests {
         let ctx_hr = unsafe { data.QueryGetData(&ctx_fmt) };
         assert!(ctx_hr.is_ok(), "QueryGetData(DragContext) hr={ctx_hr:?}");
         let mut ctx_medium = unsafe { data.GetData(&ctx_fmt) }.expect("GetData(DragContext)");
-        let ctx_size = unsafe { windows_sys::Win32::System::Memory::GlobalSize(ctx_medium.u.hGlobal.0) };
+        let ctx_size =
+            unsafe { windows_sys::Win32::System::Memory::GlobalSize(ctx_medium.u.hGlobal.0) };
         assert!(ctx_size > 0, "DragContext 应保留 helper 写入的流内容");
         unsafe { ReleaseStgMedium(&mut ctx_medium) };
 

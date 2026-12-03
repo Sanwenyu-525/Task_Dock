@@ -282,16 +282,28 @@ pub fn save_worldview(
     )
 }
 
-pub fn get_character(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
+pub fn get_character(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    id: &str,
+) -> AppResult<serde_json::Value> {
     read_snapshot(db, |conn| {
-        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
         character_value(conn, &project, id)
     })
 }
 
-pub fn get_worldview(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
+pub fn get_worldview(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    id: &str,
+) -> AppResult<serde_json::Value> {
     read_snapshot(db, |conn| {
-        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
         worldview_value(conn, &project, id)
     })
 }

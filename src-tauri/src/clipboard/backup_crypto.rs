@@ -121,9 +121,7 @@ impl BackupKeyEnvelope {
 
 fn check_slot(slot: &KeySlot, kdf_alg: &str, need_salt: bool) -> AppResult<()> {
     if slot.kdf.alg != kdf_alg || slot.wrap.alg != ALG_AES_GCM {
-        return Err(AppError::Validation(
-            "备份密钥信封槽位算法不受支持".into(),
-        ));
+        return Err(AppError::Validation("备份密钥信封槽位算法不受支持".into()));
     }
     if need_salt && slot.kdf.salt_b64.is_none() {
         return Err(AppError::Validation("备份口令槽位缺少盐值".into()));
@@ -225,9 +223,9 @@ fn password_kek(
     salt: &[u8; 16],
     params: &Argon2Params,
 ) -> AppResult<Zeroizing<[u8; 32]>> {
-    params.validate().map_err(|_| {
-        AppError::Validation("备份口令 KDF 参数超出范围".into())
-    })?;
+    params
+        .validate()
+        .map_err(|_| AppError::Validation("备份口令 KDF 参数超出范围".into()))?;
     let normalized = Zeroizing::new(kdf::normalize_password(passphrase));
     if normalized.chars().count() < MIN_PASSPHRASE_CHARS {
         return Err(AppError::Validation(format!(
@@ -382,9 +380,10 @@ pub fn unwrap_with_password(
     let mut salt = [0u8; 16];
     salt.copy_from_slice(&salt_bytes);
     let params = Argon2Params {
-        m_cost_kib: slot.kdf.m_cost_kib.ok_or_else(|| {
-            AppError::Validation("备份口令槽位缺少 KDF 参数".into())
-        })?,
+        m_cost_kib: slot
+            .kdf
+            .m_cost_kib
+            .ok_or_else(|| AppError::Validation("备份口令槽位缺少 KDF 参数".into()))?,
         t_cost: slot
             .kdf
             .t_cost
@@ -395,7 +394,12 @@ pub fn unwrap_with_password(
             .ok_or_else(|| AppError::Validation("备份口令槽位缺少 KDF 参数".into()))?,
     };
     let kek = password_kek(passphrase, &salt, &params)?;
-    let plain = open_with(&kek, &slot.wrap.nonce_b64, &slot.wrap.ct_b64, &slot.wrap.aad)?;
+    let plain = open_with(
+        &kek,
+        &slot.wrap.nonce_b64,
+        &slot.wrap.ct_b64,
+        &slot.wrap.aad,
+    )?;
     if plain.len() != 32 {
         return Err(AppError::Validation("备份密钥长度异常".into()));
     }
@@ -418,7 +422,12 @@ pub fn unwrap_with_recovery(
     let bytes = secret_bytes::parse_recovery(recovery_code)
         .map_err(|_| AppError::Validation("恢复密钥格式不正确".into()))?;
     let kek = recovery_kek(&bytes)?;
-    let plain = open_with(&kek, &slot.wrap.nonce_b64, &slot.wrap.ct_b64, &slot.wrap.aad)?;
+    let plain = open_with(
+        &kek,
+        &slot.wrap.nonce_b64,
+        &slot.wrap.ct_b64,
+        &slot.wrap.aad,
+    )?;
     if plain.len() != 32 {
         return Err(AppError::Validation("备份密钥长度异常".into()));
     }

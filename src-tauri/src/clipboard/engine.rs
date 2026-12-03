@@ -1031,9 +1031,19 @@ mod tests {
             let (sh, eh) = (get("StartHTML"), get("EndHTML"));
             let (sf, ef) = (get("StartFragment"), get("EndFragment"));
             // 实际字节切片断言（设计 5.4）
-            assert_eq!(&bytes[sf..ef], frag.as_bytes(), "fragment 切片必须逐字节相等");
-            assert!(bytes[sh..].starts_with(b"<html>"), "StartHTML 指向 <html> 首字节");
-            assert!(bytes[..eh].ends_with(b"</html>"), "EndHTML 指向文档末尾之后");
+            assert_eq!(
+                &bytes[sf..ef],
+                frag.as_bytes(),
+                "fragment 切片必须逐字节相等"
+            );
+            assert!(
+                bytes[sh..].starts_with(b"<html>"),
+                "StartHTML 指向 <html> 首字节"
+            );
+            assert!(
+                bytes[..eh].ends_with(b"</html>"),
+                "EndHTML 指向文档末尾之后"
+            );
             assert_eq!(eh, bytes.len(), "EndHTML 之后不应有其他字节");
             assert_eq!(ef, eh - "<!--EndFragment--></body></html>".len());
             assert_eq!(sf, sh + "<html><body><!--StartFragment-->".len());

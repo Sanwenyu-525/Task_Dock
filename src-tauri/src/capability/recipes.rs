@@ -16,10 +16,8 @@ use serde_json::Value;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
-use super::steps::{
-    cap_step_output, execute_step, CapabilityStep as RecipeStep,
-};
 use super::mcp_auth;
+use super::steps::{cap_step_output, execute_step, CapabilityStep as RecipeStep};
 use super::{check_project, check_text, now_iso, truncate_chars};
 
 const MAX_STEPS: usize = 20;
@@ -240,7 +238,11 @@ fn validate_steps(db: &Db, steps: &[RecipeStep]) -> AppResult<()> {
     db.with_read(|conn| {
         for step in steps {
             match step {
-                RecipeStep::KnowledgeSearch { kb_ids, query, limit } => {
+                RecipeStep::KnowledgeSearch {
+                    kb_ids,
+                    query,
+                    limit,
+                } => {
                     if query.trim().is_empty() || query.chars().count() > 200 {
                         return Err(AppError::Validation(
                             "知识检索步骤的查询词必须为 1~200 字符".into(),
@@ -260,9 +262,7 @@ fn validate_steps(db: &Db, steps: &[RecipeStep]) -> AppResult<()> {
                         }
                     }
                     if !(1..=20).contains(limit) {
-                        return Err(AppError::Validation(
-                            "知识检索条数必须在 1~20 之间".into(),
-                        ));
+                        return Err(AppError::Validation("知识检索条数必须在 1~20 之间".into()));
                     }
                 }
                 RecipeStep::McpTool {
@@ -569,19 +569,14 @@ fn inspect_step(
                     }
                     // 风险等级只读自 Server 快照；最终判定仍由策略入口统一处理。
                     let tools: Vec<Value> = serde_json::from_str(&tools_json).unwrap_or_default();
-                    let snapshot = tools
-                        .iter()
-                        .find(|t| t.get("name").and_then(Value::as_str) == Some(tool_name.as_str()));
+                    let snapshot = tools.iter().find(|t| {
+                        t.get("name").and_then(Value::as_str) == Some(tool_name.as_str())
+                    });
                     risk_level = snapshot
                         .and_then(|t| t.get("riskLevel").and_then(Value::as_str))
                         .map(str::to_string)
                         .unwrap_or_else(|| {
-                            super::external_mcp::assess_tool_risk(
-                                tool_name,
-                                "",
-                                &Value::Null,
-                            )
-                            .0
+                            super::external_mcp::assess_tool_risk(tool_name, "", &Value::Null).0
                         });
                     requires_confirmation = risk_level != "low";
                     if requires_confirmation {
@@ -608,11 +603,7 @@ fn inspect_step(
 }
 
 /// 运行前计划：校验作用域、可用性与参数合法性，返回步骤清单与阻断原因；不产生外部副作用。
-pub fn prepare_run_impl(
-    db: &Db,
-    id: &str,
-    project_id: Option<&str>,
-) -> AppResult<RecipeRunPlan> {
+pub fn prepare_run_impl(db: &Db, id: &str, project_id: Option<&str>) -> AppResult<RecipeRunPlan> {
     let recipe = get_impl(db, id)?;
     let effective = resolve_run_scope(&recipe, project_id)?;
 
@@ -671,7 +662,12 @@ pub fn prepare_run_impl(
     Ok(RecipeRunPlan {
         recipe_id: recipe.id,
         project_id: effective,
-        scope_kind: if recipe.project_id.is_some() { "project" } else { "global" }.into(),
+        scope_kind: if recipe.project_id.is_some() {
+            "project"
+        } else {
+            "global"
+        }
+        .into(),
         steps,
         blocked: !block_reasons.is_empty(),
         block_reasons,
@@ -976,7 +972,11 @@ mod tests {
             }
         )
         .is_err());
-        assert!(import_impl(&db, r#"{"version":1,"name":"x","steps":[{"type":"shell","command":"rm"}]}"#).is_err());
+        assert!(import_impl(
+            &db,
+            r#"{"version":1,"name":"x","steps":[{"type":"shell","command":"rm"}]}"#
+        )
+        .is_err());
     }
 
     #[test]
@@ -1024,7 +1024,11 @@ mod tests {
         assert_eq!(run.status, "succeeded");
         assert_eq!(run.steps.len(), 2);
         assert!(run.steps[0].output.to_string().contains("章节检查"));
-        let note_id = run.steps[1].output.get("noteId").and_then(Value::as_str).unwrap();
+        let note_id = run.steps[1]
+            .output
+            .get("noteId")
+            .and_then(Value::as_str)
+            .unwrap();
         let note = crate::notes::store::get(&db, note_id).unwrap();
         assert_eq!(note.title, "章节检查结果");
         assert!(note.content.contains("knowledge_search"));

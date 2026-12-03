@@ -68,7 +68,9 @@ pub fn load_issue(conn: &Connection, id: &str) -> AppResult<Issue> {
     .ok_or_else(|| AppError::NotFound("需求/Bug 不存在".to_string()))
 }
 
-fn validate_input(input: &IssueInput) -> AppResult<(
+fn validate_input(
+    input: &IssueInput,
+) -> AppResult<(
     String,
     String,
     String,
@@ -113,7 +115,9 @@ fn validate_input(input: &IssueInput) -> AppResult<(
 
 fn normalize_opt(value: Option<&str>, field: &str) -> AppResult<Option<String>> {
     match value {
-        Some(v) if !v.trim().is_empty() => Ok(Some(validate_text(v, field, MAX_DESCRIPTION, false)?)),
+        Some(v) if !v.trim().is_empty() => {
+            Ok(Some(validate_text(v, field, MAX_DESCRIPTION, false)?))
+        }
         _ => Ok(None),
     }
 }
@@ -154,8 +158,19 @@ pub fn create_issue(
         }
     }
 
-    let (kind, title, description, impact, priority, acceptance, steps, expected, actual, env, files) =
-        validate_input(input)?;
+    let (
+        kind,
+        title,
+        description,
+        impact,
+        priority,
+        acceptance,
+        steps,
+        expected,
+        actual,
+        env,
+        files,
+    ) = validate_input(input)?;
     let dedupe_key = normalize_key(&title);
     let candidates = detect_duplicates_conn(conn, project_id, &kind, &title, &description, 5)?;
 
@@ -624,7 +639,9 @@ pub fn resolve_bug(
     let current = load_issue(conn, id)?;
     assert_project_scope(conn, actor, &current.project_id)?;
     if current.kind != "bug" {
-        return Err(AppError::Validation("只有 Bug 可以执行解决动作".to_string()));
+        return Err(AppError::Validation(
+            "只有 Bug 可以执行解决动作".to_string(),
+        ));
     }
     if current.revision != expected_revision {
         return Err(AppError::Conflict(format!(
@@ -776,7 +793,10 @@ pub fn detect_duplicates_conn(
     let mut candidates = Vec::new();
     for row in rows {
         let (id, other_title, status, other_kind, other_desc) = row?;
-        let score = similarity(&format!("{title} {description}"), &format!("{other_title} {other_desc}"));
+        let score = similarity(
+            &format!("{title} {description}"),
+            &format!("{other_title} {other_desc}"),
+        );
         if score >= 0.25 {
             let reason = if score >= 0.6 {
                 "标题/描述高度相似"
@@ -793,7 +813,11 @@ pub fn detect_duplicates_conn(
             });
         }
     }
-    candidates.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    candidates.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     candidates.truncate(limit);
     Ok(candidates)
 }
@@ -812,7 +836,11 @@ pub fn detect_duplicates(
 }
 
 /// 读取某实体的全部证据（内部用，不重复鉴权）。
-pub fn evidence_for(conn: &Connection, subject_kind: &str, subject_id: &str) -> AppResult<Vec<Evidence>> {
+pub fn evidence_for(
+    conn: &Connection,
+    subject_kind: &str,
+    subject_id: &str,
+) -> AppResult<Vec<Evidence>> {
     let mut stmt = conn.prepare(
         "SELECT id, project_id, subject_kind, subject_id, kind, title, path, sha256, size_bytes,
                 mime, meta_json, created_by, source, created_at

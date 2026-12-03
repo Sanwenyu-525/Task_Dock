@@ -151,11 +151,26 @@ export function revealDevHandoff(): void {
   });
 }
 
-export default function DevHandoffSection() {
+export interface DevHandoffSectionProps {
+  /** 显式任务上下文；省略时沿用 DevWorkbench 全局当前任务。null = 明确无任务。 */
+  taskId?: string | null;
+  /** 显式项目上下文；省略时沿用全局当前项目。 */
+  projectId?: string | null;
+  /** 开发仓库（dev_projects.id）；只用于项目背景预填，不改变保存归属。 */
+  devProjectId?: string | null;
+}
+
+export default function DevHandoffSection({
+  taskId: explicitTaskId,
+  projectId: explicitProjectId,
+  devProjectId: explicitDevProjectId,
+}: DevHandoffSectionProps = {}) {
   const { t } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
-  const taskId = useSettingsStore((s) => s.settings?.workbench_current_task ?? "") || null;
-  const projectId = useSettingsStore((s) => s.settings?.workbench_current_project ?? "") || null;
+  const storeTaskId = useSettingsStore((s) => s.settings?.workbench_current_task ?? "") || null;
+  const storeProjectId = useSettingsStore((s) => s.settings?.workbench_current_project ?? "") || null;
+  const taskId = explicitTaskId !== undefined ? explicitTaskId : storeTaskId;
+  const projectId = explicitProjectId !== undefined ? explicitProjectId : storeProjectId;
 
   const [task, setTask] = useState<Task | null>(null);
   const [taskMissing, setTaskMissing] = useState(false);
@@ -368,13 +383,15 @@ export default function DevHandoffSection() {
   }, [task, applyPrefill]);
 
   // 当前项目 + Git 摘要到达：项目背景预填（名称 + 路径 + 分支/未提交摘要）
+  // D1 显式传入 devProjectId 时不回退全局 projectId，因此两者分别判断。
   useEffect(() => {
-    if (!projectId) return;
+    const lookupProjectId = explicitDevProjectId ?? projectId;
+    if (!lookupProjectId) return;
     let alive = true;
     fetchDevProjectListCached()
       .then((rows) => {
         if (!alive) return;
-        const p = rows.find((r) => r.id === projectId) ?? null;
+        const p = rows.find((r) => r.id === lookupProjectId) ?? null;
         setProject(p);
         if (!p) return;
         return probeDevGitCached(p.rootPath)
@@ -400,7 +417,7 @@ export default function DevHandoffSection() {
     return () => {
       alive = false;
     };
-  }, [projectId, applyPrefill]);
+  }, [explicitDevProjectId, projectId, applyPrefill]);
 
   // 关联功能到达：验收标准预填（取第一条非空 acceptance_criteria）
   useEffect(() => {

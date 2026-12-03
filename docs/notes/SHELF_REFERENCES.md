@@ -4,9 +4,9 @@
 > 文档类型：Feature / Data Model / API Contract
 > 责任模块：Notes / Shelf
 > 维护角色：Notes Maintainer（主）+ Shelf Maintainer
-> 最后更新：2026-12-02
-> 最后源码核对：2026-12-02
-> 核对基准：`b7b7fd0` + 当前未提交工作树
+> 最后更新：2026-12-03
+> 最后源码核对：2026-12-03
+> 核对基准：`82ca810` + 当前未提交工作树
 > 适用范围：Desktop
 > 实现状态：partial（P1–P6 代码已落地；P7 运行态与集成验收未完成）
 > 验证证据：`docs/acceptance/collection-notes-v2-2026-12-02/report.md`（定向自动化与静态检查；运行态未执行）
@@ -25,16 +25,14 @@
 
 引用只建立关系，不复制内容和文件。
 
-## 2. 数据模型
-
-建议新增 `note_shelf_links`：
+## 2. 数据模型（v121 实际 DDL）
 
 ```sql
 CREATE TABLE note_shelf_links (
   note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
   shelf_item_id TEXT NOT NULL,
-  position INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
   PRIMARY KEY (note_id, shelf_item_id)
 );
 
@@ -47,8 +45,9 @@ CREATE INDEX idx_note_shelf_links_shelf
 - `shelf_item_id` 不设 FK，作为弱引用保留历史。
 - 不保存 `original_path`、`managed_path`、磁盘路径或文件字节。
 - 一个 shelf item 可以被多篇笔记引用。
-- 同一笔记不能重复关联同一个 shelf item。
+- 同一笔记不能重复关联同一个 shelf item（复合主键）。
 - 同一个 Shelf item 被移动分区或重定位后，ID 不变，引用继续有效。
+- 显式顺序字段（草案的 `position`）未实现；引用按 `created_at` 展示。
 
 ## 3. 为什么是弱引用
 
@@ -66,14 +65,14 @@ Shelf 删除条目时会把条目行移入 `shelf_trash` 快照并从 `shelf_ite
 
 弱引用解析必须检查当前 `shelf_items` 是否存在。UUID ID 不应复用。
 
-## 4. API 草案
+## 4. 实际 API
 
 | 命令 | 用途 |
 |---|---|
-| `notes_shelf_links(note_id)` | 读取笔记引用及解析状态 |
-| `notes_link_shelf_item(note_id, shelf_item_id)` | 添加引用，写入前验证两端存在 |
-| `notes_unlink_shelf_item(note_id, shelf_item_id)` | 删除关系，即使目标 Shelf item 已失效也允许 |
-| `notes_reorder_shelf_links(note_id, ids)` | 原子更新显示顺序 |
+| `notes_shelf_links(note_id)` | 读取笔记引用及解析状态（存在性 + 安全显示名） |
+| `notes_link_shelf(note_id, shelf_item_id)` | 添加引用，写入前验证两端存在 |
+| `notes_unlink_shelf(note_id, shelf_item_id)` | 删除关系，即使目标 Shelf item 已失效也允许 |
+| `notes_reorder_shelf_links` | **未实现**（显式排序待后续迭代） |
 
 响应：
 ```ts
@@ -87,7 +86,7 @@ type NoteShelfLink = {
 };
 ```
 
-不返回完整磁盘路径。若详情需要展示路径，沿用 Shelf 自己的详情权限和脱敏策略。
+不返回完整磁盘路径，UI 只显示 `display_name` 与分区名；`exists_state=missing` 时展示为失效引用。
 
 ## 5. UI
 
@@ -103,7 +102,7 @@ NoteEditor 增加“关联暂存资料”区域：
 选择器：
 - 复用 Shelf 的搜索和类型过滤语义；
 - 支持多选；
-- 只列出当前可解析的条目；
+- `exists_state=missing` 的条目仍列出但禁用灰显并说明，不可作为有效引用选择；
 - 文件夹可作为引用，但 UI 必须区分文件夹和文件；
 - 不能把引用操作误显示为“上传附件”或“复制到笔记”。
 

@@ -1,0 +1,11 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/visual-workbench/VisualWorkbenchPanel.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 2326[2mms[22m[39m
+   [33m[2m✓[22m[39m VisualWorkbenchPanel · 工作空间入口[2m > [22m用目录的固定版本创建并打开新画布，不向后端发送模板正文 [33m 824[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m   Start at [22m 22:16:26
+[2m   Duration [22m 60.92s[2m (transform 3.64s, setup 317ms, collect 13.53s, tests 2.33s, environment 39.75s, prepare 650ms)[22m
+

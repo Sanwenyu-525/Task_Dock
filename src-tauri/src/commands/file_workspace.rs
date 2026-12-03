@@ -35,11 +35,10 @@ pub async fn fs_list_dir(
     let offset = offset.unwrap_or(0).min(fw::MAX_LIST_OFFSET);
     // 目录 IO 可能落在慢速/网络盘上：放到阻塞线程，避免占住 IPC 线程。
     let started = std::time::Instant::now();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        fw::list_dir(&path, show_hidden, offset)
-    })
-    .await
-    .map_err(|e| AppError::Agent(format!("列目录任务失败: {e}")));
+    let result =
+        tauri::async_runtime::spawn_blocking(move || fw::list_dir(&path, show_hidden, offset))
+            .await
+            .map_err(|e| AppError::Agent(format!("列目录任务失败: {e}")));
     match result {
         Ok(Ok(listing)) => {
             crate::diagnostics::metrics::record_duration_async("file", "list_dir", started);
@@ -67,17 +66,46 @@ pub async fn fs_dir_signature(app: AppHandle, path: String) -> AppResult<fw::Dir
 }
 
 #[tauri::command]
-pub fn fs_places() -> AppResult<Vec<fw::Place>> {
-    let mut places = fw::quick_places();
-    places.extend(fw::drives());
-    Ok(places)
+pub async fn fs_places() -> AppResult<Vec<fw::Place>> {
+    // 首次调用可能触发卷目录枚举（单卷 800ms 超时），放到阻塞线程避免占住 IPC 线程。
+    tauri::async_runtime::spawn_blocking(fw::places)
+        .await
+        .map_err(|error| AppError::Agent(format!("读取导航位置任务失败: {error}")))
+}
+
+/// Windows Known Folders 列表；不可用项也返回，由前端决定是否展示与原因。
+#[tauri::command]
+pub fn fs_known_folders_list() -> AppResult<Vec<fw::known_folders::KnownFolder>> {
+    Ok(fw::known_folders::list())
+}
+
+/// 统一只读卷目录；`force=false` 命中短缓存，避免 UI 每次渲染都枚举。
+#[tauri::command]
+pub async fn fs_volume_catalog_get(
+    force: Option<bool>,
+) -> AppResult<Vec<fw::volume_catalog::VolumeSnapshot>> {
+    let force = force.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || fw::volume_catalog::catalog(force))
+        .await
+        .map_err(|error| AppError::Agent(format!("读取卷目录任务失败: {error}")))
+}
+
+/// 强制刷新卷目录；与 `fs_volume_catalog_get(force=true)` 语义一致。
+#[tauri::command]
+pub async fn fs_volume_catalog_refresh() -> AppResult<Vec<fw::volume_catalog::VolumeSnapshot>> {
+    tauri::async_runtime::spawn_blocking(fw::volume_catalog::refresh)
+        .await
+        .map_err(|error| AppError::Agent(format!("刷新卷目录任务失败: {error}")))
 }
 
 /// 真实卷键（Volume GUID / 卷挂载根）；用于前端判断同卷默认移动、跨卷默认复制。
 #[tauri::command]
 pub fn fs_volume_keys(paths: Vec<String>) -> AppResult<Vec<Option<String>>> {
     if paths.len() > fw::MAX_OP_PATHS {
-        return Err(AppError::Validation(format!("单批最多 {} 项", fw::MAX_OP_PATHS)));
+        return Err(AppError::Validation(format!(
+            "单批最多 {} 项",
+            fw::MAX_OP_PATHS
+        )));
     }
     Ok(fw::volume::volume_keys(&paths))
 }
@@ -133,7 +161,12 @@ pub async fn fs_batch_rename(
             fw::batch_rename(&items, protected, operation_id.clone())
         }
     );
-    emit_op_diagnostics(&report, "workspace_batch_rename", "rename", started.elapsed());
+    emit_op_diagnostics(
+        &report,
+        "workspace_batch_rename",
+        "rename",
+        started.elapsed(),
+    );
     Ok(report)
 }
 
@@ -146,9 +179,11 @@ pub async fn fs_hash_files(app: AppHandle, paths: Vec<String>) -> AppResult<Vec<
             fw::MAX_OP_PATHS
         )));
     }
-    let result = fs_blocking!(app, paths, |paths: Vec<String>, protected: &Vec<PathBuf>| {
-        fw::hash_files(&paths, protected)
-    });
+    let result = fs_blocking!(
+        app,
+        paths,
+        |paths: Vec<String>, protected: &Vec<PathBuf>| { fw::hash_files(&paths, protected) }
+    );
     Ok(result)
 }
 
@@ -163,10 +198,13 @@ pub async fn fs_copy_paths(
     let target = fw::validate_abs_path(&target_dir)?;
     let conflict = fw::parse_conflict(&conflict)?;
     let started = std::time::Instant::now();
-    let report = fs_blocking!(app, paths, |paths: Vec<String>,
-                                                  protected: &Vec<PathBuf>| {
-        fw::copy_paths(&paths, &target, conflict, operation_id.clone(), protected)
-    })?;
+    let report = fs_blocking!(
+        app,
+        paths,
+        |paths: Vec<String>, protected: &Vec<PathBuf>| {
+            fw::copy_paths(&paths, &target, conflict, operation_id.clone(), protected)
+        }
+    )?;
     emit_op_diagnostics(&report, "workspace_copy", "copy", started.elapsed());
     Ok(report)
 }
@@ -182,10 +220,13 @@ pub async fn fs_move_paths(
     let target = fw::validate_abs_path(&target_dir)?;
     let conflict = fw::parse_conflict(&conflict)?;
     let started = std::time::Instant::now();
-    let report = fs_blocking!(app, paths, |paths: Vec<String>,
-                                                  protected: &Vec<PathBuf>| {
-        fw::move_paths(&paths, &target, conflict, operation_id.clone(), protected)
-    })?;
+    let report = fs_blocking!(
+        app,
+        paths,
+        |paths: Vec<String>, protected: &Vec<PathBuf>| {
+            fw::move_paths(&paths, &target, conflict, operation_id.clone(), protected)
+        }
+    )?;
     emit_op_diagnostics(&report, "workspace_move", "move", started.elapsed());
     Ok(report)
 }
@@ -198,10 +239,13 @@ pub async fn fs_delete_paths(
     operation_id: Option<String>,
 ) -> AppResult<FsOpReport> {
     let started = std::time::Instant::now();
-    let report = fs_blocking!(app, paths, |paths: Vec<String>,
-                                                protected: &Vec<PathBuf>| {
-        fw::delete_paths(&paths, permanent, operation_id.clone(), protected)
-    })?;
+    let report = fs_blocking!(
+        app,
+        paths,
+        |paths: Vec<String>, protected: &Vec<PathBuf>| {
+            fw::delete_paths(&paths, permanent, operation_id.clone(), protected)
+        }
+    )?;
     emit_op_diagnostics(
         &report,
         "workspace_delete",
@@ -391,8 +435,7 @@ mod sta_shell {
     type OleInitializeFn = unsafe extern "system" fn(*mut std::ffi::c_void) -> i32;
     type ShObjectPropertiesFn =
         unsafe extern "system" fn(isize, u32, *const u16, *const u16) -> i32;
-    type ShOpenWithDialogFn =
-        unsafe extern "system" fn(isize, *const OpenAsInfo) -> i32;
+    type ShOpenWithDialogFn = unsafe extern "system" fn(isize, *const OpenAsInfo) -> i32;
 
     /// 惰性启动常驻 STA 线程：初始化 COM STA 后循环消费任务并泵消息。
     fn sta_channel() -> &'static mpsc::Sender<StaJob> {
@@ -467,10 +510,7 @@ mod sta_shell {
         match action {
             ShellAction::Properties { target } => {
                 let Some(properties): Option<ShObjectPropertiesFn> =
-                    std::mem::transmute(GetProcAddress(
-                        shell32,
-                        b"SHObjectProperties\0".as_ptr(),
-                    ))
+                    std::mem::transmute(GetProcAddress(shell32, b"SHObjectProperties\0".as_ptr()))
                 else {
                     return 31;
                 };
@@ -566,11 +606,7 @@ mod sta_shell {
 /// 打开 Windows「打开方式」选择器。主线程的系统模态循环会冻结 WebView 消息泵，
 /// 所以先返回 IPC，再延迟投递到主线程；命令本身只做校验与调度。
 #[tauri::command]
-pub fn fs_open_with(
-    app: AppHandle,
-    window: tauri::Window,
-    path: String,
-) -> AppResult<()> {
+pub fn fs_open_with(app: AppHandle, window: tauri::Window, path: String) -> AppResult<()> {
     let target = crate::navigation::validate_local_path(&path)?;
     fw::ensure_not_protected(&target, &protected_dirs(&app))?;
     let owner = window.hwnd().map(|hwnd| hwnd.0 as isize).unwrap_or(0);
@@ -669,7 +705,11 @@ pub async fn fs_preview_image(app: AppHandle, path: String) -> AppResult<Option<
 
 /// 文本/代码只读预览（前 512 KiB，最多 2 MiB；二进制拒绝）。
 #[tauri::command]
-pub fn fs_read_text(app: AppHandle, path: String, max_bytes: Option<usize>) -> AppResult<fw::FsTextPreview> {
+pub fn fs_read_text(
+    app: AppHandle,
+    path: String,
+    max_bytes: Option<usize>,
+) -> AppResult<fw::FsTextPreview> {
     let path = fw::validate_abs_path(&path)?;
     fw::ensure_not_protected(&path, &protected_dirs(&app))?;
     fw::read_text_preview(&path, max_bytes.unwrap_or(512 * 1024))
@@ -678,7 +718,11 @@ pub fn fs_read_text(app: AppHandle, path: String, max_bytes: Option<usize>) -> A
 /// 原始字节只读预览（图片原图 / PDF；默认 32 MiB，上限 64 MiB）。
 /// 超限返回前缀字节并置 `truncated=true`，由前端决定是否放弃内嵌预览。
 #[tauri::command]
-pub fn fs_read_binary(app: AppHandle, path: String, max_bytes: Option<usize>) -> AppResult<fw::FsBinaryPreview> {
+pub fn fs_read_binary(
+    app: AppHandle,
+    path: String,
+    max_bytes: Option<usize>,
+) -> AppResult<fw::FsBinaryPreview> {
     let path = fw::validate_abs_path(&path)?;
     fw::ensure_not_protected(&path, &protected_dirs(&app))?;
     fw::read_binary_preview(&path, max_bytes.unwrap_or(32 * 1024 * 1024))

@@ -18,8 +18,7 @@ use super::{
     CaptureOutcome, CapturedContent, CleanupReport, ClearReport, ClipboardGroup,
     ClipboardGroupItemPosition, ClipboardGroupPage, ClipboardItem, ClipboardStats, ClipboardView,
     DeleteReport, GroupKindCounts, KIND_FILES, KIND_IMAGE, KIND_URL, MAX_AUTO_GROUP_ITEMS,
-    MAX_HTML_BYTES, MAX_TEXT_BYTES, PREVIEW_MAX_BYTES, PREVIEW_MAX_EDGE,
-    PREVIEW_MAX_SOURCE_PIXELS,
+    MAX_HTML_BYTES, MAX_TEXT_BYTES, PREVIEW_MAX_BYTES, PREVIEW_MAX_EDGE, PREVIEW_MAX_SOURCE_PIXELS,
 };
 use crate::db::{Db, Settings};
 use crate::error::{AppError, AppResult};
@@ -56,33 +55,31 @@ const GROUP_FIELDS: &str = "g.id, g.name, g.mode, g.status, g.favorite, g.pinned
  COALESCE((SELECT i.id FROM clipboard_group_items gi JOIN clipboard_items i ON i.id = gi.item_id
    WHERE gi.group_id = g.id ORDER BY gi.position LIMIT 1), '') AS preview_item_id";
 
-
-mod query;
-mod groups;
+mod asset_read;
 mod assets;
 mod capture;
-mod record;
-mod items;
-mod group_ops;
-mod links;
-mod jobs;
-mod job_steps;
 mod cleanup;
-mod asset_read;
+mod group_ops;
+mod groups;
+mod items;
+mod job_steps;
+mod jobs;
+mod links;
+mod query;
+mod record;
 
-pub use query::*;
-pub use groups::*;
+pub use asset_read::*;
 pub use assets::*;
 pub use capture::*;
-pub use record::*;
-pub use items::*;
-pub use group_ops::*;
-pub use links::*;
-pub use jobs::*;
-pub use job_steps::*;
 pub use cleanup::*;
-pub use asset_read::*;
+pub use group_ops::*;
+pub use groups::*;
+pub use items::*;
+pub use job_steps::*;
+pub use jobs::*;
+pub use links::*;
+pub use query::*;
+pub use record::*;
 
 #[cfg(test)]
 mod tests;
-

@@ -13,6 +13,7 @@ import {
   WorkspaceState,
 } from "../../../ui";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
+import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import { DemoButton, DemoNote, DemoStatus } from "../demoKit";
 
 function EmptyStateAdapter({ props, log }: PreviewAdapterProps) {
@@ -113,7 +114,7 @@ function DataCardAdapter({ props, log }: PreviewAdapterProps) {
 const ctx = ["theme", "locale"] as const;
 
 export const displayScenarios: Record<string, PreviewScenario[]> = {
-  StatusBadge: [
+  [PREVIEW_COMPONENT_ID.StatusBadge]: [
     {
       scenarioId: "tones",
       title: "语义色调",
@@ -151,7 +152,7 @@ export const displayScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  EmptyState: [
+  [PREVIEW_COMPONENT_ID.EmptyState]: [
     {
       scenarioId: "basic",
       title: "基础空态",
@@ -196,7 +197,7 @@ export const displayScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  WorkspaceState: [
+  [PREVIEW_COMPONENT_ID.WorkspaceState]: [
     {
       scenarioId: "no-data",
       title: "无数据",
@@ -243,7 +244,7 @@ export const displayScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  WorkspacePanel: [
+  [PREVIEW_COMPONENT_ID.WorkspacePanel]: [
     {
       scenarioId: "default",
       title: "默认内容",
@@ -289,7 +290,7 @@ export const displayScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  PageHeader: [
+  [PREVIEW_COMPONENT_ID.PageHeader]: [
     {
       scenarioId: "default",
       title: "默认页头",
@@ -337,7 +338,7 @@ export const displayScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  DataCard: [
+  [PREVIEW_COMPONENT_ID.DataCard]: [
     {
       scenarioId: "default",
       title: "默认数据卡",

@@ -520,6 +520,49 @@ pub(crate) fn navigate_application(
 
 // ── L3：网址 ────────────────────────────────────────────────
 
+/// 用已登记的应用目标打开网址：只接受通过 exe 安全校验的目标，
+/// 结构化参数（不拼 shell）。返回失败原因（用户可读，不含本地路径细节）。
+fn launch_url_with_browser(bt: &NavTargetRow, url: &str) -> Result<(), String> {
+    if bt.target_type != "application" {
+        return Err("指定的目标不是应用".into());
+    }
+    if super::validate_exe_path(&bt.exe_path).is_err() {
+        return Err("程序路径失效".into());
+    }
+    std::process::Command::new(&bt.exe_path)
+        .arg(url.trim())
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "启动失败".into())
+}
+
+/// 解析单网址覆盖浏览器：None = 未配置覆盖。
+/// Some(Ok) = 目标仍有效；Some(Err) = 配置失效（已删除/路径失效），调用方如实告知。
+fn resolve_override_browser(db: &Db, t: &NavTargetRow) -> Option<Result<NavTargetRow, String>> {
+    let browser_id = t
+        .browser_target_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    match target_resolver::get_target(db, browser_id).ok().flatten() {
+        Some(bt) if bt.target_type == "application" => {
+            if super::validate_exe_path(&bt.exe_path).is_ok() {
+                Some(Ok(bt))
+            } else {
+                Some(Err(format!(
+                    "指定浏览器「{}」不可用：程序路径失效",
+                    bt.display_name
+                )))
+            }
+        }
+        Some(bt) => Some(Err(format!(
+            "指定浏览器「{}」不可用：目标不是应用",
+            bt.display_name
+        ))),
+        None => Some(Err("指定浏览器已被删除".into())),
+    }
+}
+
 fn navigate_url(
     db: &Db,
     t: &NavTargetRow,
@@ -531,6 +574,47 @@ fn navigate_url(
     if let Err(e) = super::validate_url(&t.url) {
         return NavigationResult::failure(&t.id, ACTION_OPEN_URL, e.to_string());
     }
+    let allow_fallback = options.fallback.unwrap_or(settings.nav_fallback);
+    let url = t.url.trim();
+
+    // 1) 单网址覆盖：优先于全局默认；删除浏览器目标时外键会置空，因此这里只处理
+    //    「目标仍存在但不可用」与「目标已被删除」两种情况，且不静默换用其他 exe。
+    let override_id = t
+        .browser_target_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let mut reasons: Vec<String> = Vec::new();
+    if let Some(decision) = resolve_override_browser(db, t) {
+        match decision {
+            Ok(bt) => match launch_url_with_browser(&bt, url) {
+                Ok(()) => {
+                    return NavigationResult {
+                        success: true,
+                        requested_action: ACTION_OPEN_URL.into(),
+                        actual_action: Some(ACTION_OPEN_URL.into()),
+                        fallback_used: false,
+                        target_id: t.id.clone(),
+                        reason: Some(format!(
+                            "已通过 {} 打开（新标签是否置前由浏览器决定）",
+                            bt.display_name
+                        )),
+                        verification_level: VerificationLevel::ProcessSpawned.as_str().into(),
+                    }
+                }
+                Err(error) => reasons.push(format!(
+                    "指定浏览器「{}」不可用：{}",
+                    bt.display_name, error
+                )),
+            },
+            Err(reason) => reasons.push(reason),
+        }
+        if !allow_fallback {
+            return NavigationResult::failure(&t.id, ACTION_OPEN_URL, reasons.join("；"));
+        }
+    }
+
+    // 2) 全局默认浏览器（nav_default_browser 存 app_key，必须回查已登记目标）
     let browser_key = settings.nav_default_browser.trim().to_string();
     if !browser_key.is_empty() {
         // 指定浏览器也必须是已存且通过校验的目标（不信任自由字符串拼命令）
@@ -543,40 +627,55 @@ fn navigate_url(
             .filter(|x| super::validate_exe_path(&x.exe_path).is_ok());
         if let Some(bt) = browser_target {
             // 浏览器进程以 URL 参数再次启动 = 在既有实例中开新标签（原生行为）
-            if std::process::Command::new(&bt.exe_path)
-                .arg(t.url.trim())
-                .spawn()
-                .is_ok()
-            {
-                return NavigationResult {
-                    success: true,
-                    requested_action: ACTION_OPEN_URL.into(),
-                    actual_action: Some(ACTION_OPEN_URL.into()),
-                    fallback_used: false,
-                    target_id: t.id.clone(),
-                    reason: Some(format!(
-                        "已通过 {} 打开（新标签是否置前由浏览器决定）",
-                        bt.display_name
-                    )),
-                    verification_level: VerificationLevel::ProcessSpawned.as_str().into(),
-                };
+            match launch_url_with_browser(&bt, url) {
+                Ok(()) => {
+                    return NavigationResult {
+                        success: true,
+                        requested_action: ACTION_OPEN_URL.into(),
+                        actual_action: Some(ACTION_OPEN_URL.into()),
+                        fallback_used: !reasons.is_empty(),
+                        target_id: t.id.clone(),
+                        reason: Some(if reasons.is_empty() {
+                            format!(
+                                "已通过 {} 打开（新标签是否置前由浏览器决定）",
+                                bt.display_name
+                            )
+                        } else {
+                            format!(
+                                "{}；已通过 {} 打开（新标签是否置前由浏览器决定）",
+                                reasons.join("；"),
+                                bt.display_name
+                            )
+                        }),
+                        verification_level: VerificationLevel::ProcessSpawned.as_str().into(),
+                    };
+                }
+                Err(error) => reasons.push(format!(
+                    "全局默认浏览器「{}」不可用：{}",
+                    bt.display_name, error
+                )),
             }
-            if !options.fallback.unwrap_or(settings.nav_fallback) {
-                return NavigationResult::failure(&t.id, ACTION_OPEN_URL, "指定的浏览器启动失败");
+            if !allow_fallback {
+                return NavigationResult::failure(&t.id, ACTION_OPEN_URL, reasons.join("；"));
             }
+        } else {
+            reasons.push("全局默认浏览器已不可用".into());
         }
     }
-    // 系统默认浏览器（委托，无法核实结果，如实标注）
+    // 3) 系统默认浏览器（委托，无法核实结果，如实标注）
     use tauri_plugin_opener::OpenerExt;
-    match app.opener().open_url(t.url.trim(), None::<&str>) {
+    match app.opener().open_url(url, None::<&str>) {
         Ok(()) => NavigationResult {
             success: true,
             requested_action: ACTION_OPEN_URL.into(),
             actual_action: Some(ACTION_OPEN_URL.into()),
-            fallback_used: !browser_key.is_empty(),
+            fallback_used: !browser_key.is_empty() || override_id.is_some() || !reasons.is_empty(),
             target_id: t.id.clone(),
-            reason: (!browser_key.is_empty())
-                .then(|| "指定的浏览器不可用，已回退系统默认浏览器".into()),
+            reason: if reasons.is_empty() {
+                None
+            } else {
+                Some(format!("{}；已回退系统默认浏览器", reasons.join("；")))
+            },
             verification_level: VerificationLevel::Delegated.as_str().into(),
         },
         Err(e) => NavigationResult::failure(&t.id, ACTION_OPEN_URL, format!("打开网址失败: {}", e)),
@@ -735,6 +834,79 @@ mod tests {
 
     fn db() -> Db {
         Db::open_in_memory().unwrap()
+    }
+
+    /// 插入一个带单网址覆盖的 url 目标（浏览器 id 可为不存在的值，模拟脏数据）。
+    fn url_with_override(db: &Db, browser_id: &str) -> NavTargetRow {
+        let now = crate::agents::now_iso();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO navigation_targets
+                   (id, display_name, target_type, app_key, url, browser_target_id, created_at, updated_at)
+                 VALUES ('u1', '测试网址', 'url', 'https://example.com', 'https://example.com', ?1, ?2, ?2)",
+                rusqlite::params![browser_id, now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        target_resolver::get_target(db, "u1").unwrap().unwrap()
+    }
+
+    fn insert_app(db: &Db, id: &str, exe: &str) {
+        let now = crate::agents::now_iso();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO navigation_targets
+                   (id, display_name, target_type, app_key, exe_path, category, created_at, updated_at)
+                 VALUES (?1, '测试浏览器', 'application', ?2, ?3, 'browser', ?4, ?4)",
+                rusqlite::params![id, exe.to_ascii_lowercase(), exe, now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn url_override_missing_browser_is_reported() {
+        let d = db();
+        let t = url_with_override(&d, "missing-browser");
+        let decision = resolve_override_browser(&d, &t).expect("应返回覆盖决策");
+        let reason = decision.expect_err("不存在的浏览器必须返回失效原因");
+        assert!(reason.contains("已被删除"), "实际原因: {reason}");
+    }
+
+    #[test]
+    fn url_override_invalid_exe_is_unavailable() {
+        let d = db();
+        insert_app(&d, "b1", "C:\\definitely-missing\\chrome.exe");
+        let t = url_with_override(&d, "b1");
+        let reason = resolve_override_browser(&d, &t)
+            .expect("应返回覆盖决策")
+            .expect_err("失效 exe 必须返回不可用原因");
+        assert!(reason.contains("路径失效"), "实际原因: {reason}");
+    }
+
+    #[test]
+    fn url_override_valid_browser_is_selected() {
+        let exe = "C:\\Windows\\notepad.exe";
+        if !std::path::Path::new(exe).is_file() {
+            return; // 非 Windows/精简系统不伪造结论
+        }
+        let d = db();
+        insert_app(&d, "b2", exe);
+        let t = url_with_override(&d, "b2");
+        let browser = resolve_override_browser(&d, &t)
+            .expect("应返回覆盖决策")
+            .expect("有效浏览器应被选中");
+        assert_eq!(browser.id, "b2");
+        // 只验证选择与优先级数据，不启动真实程序（避免测试产生外部窗口）。
+    }
+
+    #[test]
+    fn url_without_override_has_no_decision() {
+        let d = db();
+        let t = url_with_override(&d, "");
+        assert!(resolve_override_browser(&d, &t).is_none());
     }
 
     // ── 测试进程安全（P1：绝不误伤用户进程）────────────────────

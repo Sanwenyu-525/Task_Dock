@@ -145,10 +145,31 @@ fn money_and_quantity_are_fixed_point() {
 #[test]
 fn purchase_history_sorts_by_occurred_at_not_created_at() {
     let db = Db::open_in_memory().unwrap();
-    insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     // 补录两条更早的记录：创建时间更新，但最近购买必须仍是 11-03。
-    insert_purchase(&db, "大米", "2026-10-04", Some("5"), Some("46"), Some("CNY"));
-    insert_purchase(&db, "大米", "2026-09-06", Some("10"), Some("90"), Some("CNY"));
+    insert_purchase(
+        &db,
+        "大米",
+        "2026-10-04",
+        Some("5"),
+        Some("46"),
+        Some("CNY"),
+    );
+    insert_purchase(
+        &db,
+        "大米",
+        "2026-09-06",
+        Some("10"),
+        Some("90"),
+        Some("CNY"),
+    );
 
     let items = db
         .with_read(|conn| list_life_items_inner(conn, &LifeItemFilter::default()))
@@ -157,7 +178,11 @@ fn purchase_history_sorts_by_occurred_at_not_created_at() {
     let summary = &items[0];
     assert_eq!(summary.purchase_count, 3);
     let last = summary.last_purchase_at.clone().unwrap();
-    assert_eq!(local_date(&last), "2026-11-03", "最近购买应为 11-03，实际 {last}");
+    assert_eq!(
+        local_date(&last),
+        "2026-11-03",
+        "最近购买应为 11-03，实际 {last}"
+    );
     assert_eq!(summary.interval_days, Some(30));
     assert_eq!(summary.last_total_price_minor, Some(4800));
 
@@ -174,13 +199,48 @@ fn purchase_history_sorts_by_occurred_at_not_created_at() {
 #[test]
 fn item_reuse_uses_normalized_name_without_merging_similar_names() {
     let db = Db::open_in_memory().unwrap();
-    insert_purchase(&db, "Milk", "2026-11-03", Some("1"), Some("12"), Some("CNY"));
-    insert_purchase(&db, "milk", "2026-10-04", Some("2"), Some("24"), Some("CNY"));
-    insert_purchase(&db, "大米", "2026-10-01", Some("5"), Some("48"), Some("CNY"));
+    insert_purchase(
+        &db,
+        "Milk",
+        "2026-11-03",
+        Some("1"),
+        Some("12"),
+        Some("CNY"),
+    );
+    insert_purchase(
+        &db,
+        "milk",
+        "2026-10-04",
+        Some("2"),
+        Some("24"),
+        Some("CNY"),
+    );
+    insert_purchase(
+        &db,
+        "大米",
+        "2026-10-01",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     // 全角空格按契约折叠为普通空格，但内部空格保留：`大 米` 与 `大米`
     // 是不同 normalized_name，不能为了“看起来像”强行合并。
-    insert_purchase(&db, "大　米", "2026-09-01", Some("5"), Some("46"), Some("CNY"));
-    insert_purchase(&db, "东北大米", "2026-08-01", Some("5"), Some("80"), Some("CNY"));
+    insert_purchase(
+        &db,
+        "大　米",
+        "2026-09-01",
+        Some("5"),
+        Some("46"),
+        Some("CNY"),
+    );
+    insert_purchase(
+        &db,
+        "东北大米",
+        "2026-08-01",
+        Some("5"),
+        Some("80"),
+        Some("CNY"),
+    );
 
     let items = db
         .with_read(|conn| list_life_items_inner(conn, &LifeItemFilter::default()))
@@ -206,7 +266,14 @@ fn item_reuse_uses_normalized_name_without_merging_similar_names() {
 #[test]
 fn quick_query_returns_real_latest_purchase() {
     let db = Db::open_in_memory().unwrap();
-    insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     let keyword = extract_query_keyword("上次什么时候买的大米？");
     assert_eq!(keyword, "大米");
     db.with_read(|conn| {
@@ -228,7 +295,14 @@ fn quick_query_returns_real_latest_purchase() {
 #[test]
 fn items_list_accepts_natural_language_queries() {
     let db = Db::open_in_memory().unwrap();
-    insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     let items = db
         .with_read(|conn| {
             list_life_items_inner(
@@ -287,7 +361,14 @@ fn amount_without_currency_and_default_requires_explicit_choice() {
 #[test]
 fn link_owner_validation_and_soft_delete_keep_original_event() {
     let db = Db::open_in_memory().unwrap();
-    let event_id = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    let event_id = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     let now = now_iso();
     db.with_transaction(|conn| {
         assert!(owner_exists(conn, "event", &event_id)?);
@@ -332,7 +413,14 @@ fn link_owner_validation_and_soft_delete_keep_original_event() {
 #[test]
 fn deleting_event_soft_deletes_event_and_removes_children_with_tombstones() {
     let db = Db::open_in_memory().unwrap();
-    let event_id = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    let event_id = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     let now = now_iso();
     db.with_transaction(|conn| {
         conn.execute(
@@ -388,7 +476,7 @@ fn currency_totals_respect_iso_precision_and_legacy_scales() {
 
     // 旧 JPY 行存在 0.5 日元这种 ISO 无法表示的精度：退到组内最大精度，原样展示，不四舍五入。
     let legacy_fraction =
-        group_currency_totals(&[(Some(50), "JPY".into(), 2), (Some(1), "JPY".into(), 0)]) .unwrap();
+        group_currency_totals(&[(Some(50), "JPY".into(), 2), (Some(1), "JPY".into(), 0)]).unwrap();
     assert_eq!(legacy_fraction[0].total_price_minor, 150);
     assert_eq!(legacy_fraction[0].amount_scale, 2);
 
@@ -399,9 +487,11 @@ fn currency_totals_respect_iso_precision_and_legacy_scales() {
     assert_eq!(kwd[0].amount_scale, 3);
 
     // 同一币种不同精度：CNY 2 位与 3 位可精确对齐到 ISO 2 位。
-    let cny =
-        group_currency_totals(&[(Some(10_000), "CNY".into(), 2), (Some(5_000), "CNY".into(), 3)])
-            .unwrap();
+    let cny = group_currency_totals(&[
+        (Some(10_000), "CNY".into(), 2),
+        (Some(5_000), "CNY".into(), 3),
+    ])
+    .unwrap();
     assert_eq!(cny[0].total_price_minor, 10_500);
     assert_eq!(cny[0].amount_scale, 2);
 }
@@ -602,9 +692,8 @@ fn contract_currency_normalization_and_precision() {
                 vector.input
             ),
             None => {
-                let message = validation_text(
-                    normalize_currency(Some(vector.input.as_str())).unwrap_err(),
-                );
+                let message =
+                    validation_text(normalize_currency(Some(vector.input.as_str())).unwrap_err());
                 assert!(
                     message.contains(vector.message_pattern.as_deref().unwrap_or("")),
                     "货币 {:?} 的错误信息不符：{message}",
@@ -803,7 +892,14 @@ fn link_count(db: &Db, owner_type: &str, owner_id: &str) -> i64 {
 #[test]
 fn document_link_create_returns_existing_row_on_duplicate() {
     let db = Db::open_in_memory().unwrap();
-    let event_id = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    let event_id = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     insert_shelf_item(&db, "si_receipt", "小票.jpg");
     let input = link_input("event", &event_id, "si_receipt", "shelf_item");
 
@@ -836,9 +932,19 @@ fn document_link_rejects_missing_and_deleted_owner() {
     let error = db
         .with_transaction(|conn| create_document_link_tx(conn, &missing, &now))
         .unwrap_err();
-    assert!(matches!(error, AppError::NotFound(_)), "悬空 owner 必须 NotFound");
+    assert!(
+        matches!(error, AppError::NotFound(_)),
+        "悬空 owner 必须 NotFound"
+    );
 
-    let event_id = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    let event_id = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     db.with_transaction(|conn| {
         conn.execute(
             "UPDATE life_events SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2",
@@ -851,7 +957,10 @@ fn document_link_rejects_missing_and_deleted_owner() {
     let error = db
         .with_transaction(|conn| create_document_link_tx(conn, &deleted, &now))
         .unwrap_err();
-    assert!(matches!(error, AppError::NotFound(_)), "已删除 owner 必须拒绝");
+    assert!(
+        matches!(error, AppError::NotFound(_)),
+        "已删除 owner 必须拒绝"
+    );
 
     // 非法 owner_type 属于校验错误，不是 NotFound。
     let mut bad_type = link_input("event", &event_id, "si_receipt", "shelf_item");
@@ -865,7 +974,14 @@ fn document_link_rejects_missing_and_deleted_owner() {
 #[test]
 fn document_link_rejects_missing_shelf_reference() {
     let db = Db::open_in_memory().unwrap();
-    let event_id = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    let event_id = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     let now = now_iso();
     let input = link_input("event", &event_id, "si_gone", "shelf_item");
     let error = db
@@ -886,7 +1002,14 @@ fn document_link_rejects_missing_shelf_reference() {
 #[test]
 fn document_link_rejects_invalid_size_state_and_reference() {
     let db = Db::open_in_memory().unwrap();
-    let event_id = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    let event_id = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     insert_shelf_item(&db, "si_receipt", "小票.jpg");
     let now = now_iso();
 
@@ -935,7 +1058,14 @@ fn document_link_rejects_invalid_size_state_and_reference() {
 #[test]
 fn document_link_delete_is_idempotent_and_keeps_source_file() {
     let db = Db::open_in_memory().unwrap();
-    let event_id = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
+    let event_id = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
     insert_shelf_item(&db, "si_receipt", "小票.jpg");
     let now = now_iso();
     let link_id = db
@@ -974,8 +1104,22 @@ fn document_link_delete_is_idempotent_and_keeps_source_file() {
 #[test]
 fn event_detail_includes_item_links_only_for_its_own_items() {
     let db = Db::open_in_memory().unwrap();
-    let event_a = insert_purchase(&db, "大米", "2026-11-03", Some("5"), Some("48"), Some("CNY"));
-    let event_b = insert_purchase(&db, "牛奶", "2026-11-04", Some("2"), Some("20"), Some("CNY"));
+    let event_a = insert_purchase(
+        &db,
+        "大米",
+        "2026-11-03",
+        Some("5"),
+        Some("48"),
+        Some("CNY"),
+    );
+    let event_b = insert_purchase(
+        &db,
+        "牛奶",
+        "2026-11-04",
+        Some("2"),
+        Some("20"),
+        Some("CNY"),
+    );
     insert_shelf_item(&db, "si_item_a", "大米小票.jpg");
     insert_shelf_item(&db, "si_item_b", "牛奶小票.jpg");
     insert_shelf_item(&db, "si_event_a", "整单小票.jpg");
@@ -1025,7 +1169,10 @@ fn event_detail_includes_item_links_only_for_its_own_items() {
             .map(|link| link.document_ref.as_str())
             .collect();
         assert!(refs.contains(&"si_event_a"), "事件级票据必须显示");
-        assert!(refs.contains(&"si_item_a"), "事件内商品的商品级票据必须显示");
+        assert!(
+            refs.contains(&"si_item_a"),
+            "事件内商品的商品级票据必须显示"
+        );
         assert!(
             !refs.contains(&"si_item_b"),
             "其它事件的商品票据不得串进来：{refs:?}"

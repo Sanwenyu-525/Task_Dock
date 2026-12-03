@@ -230,37 +230,35 @@ fn ensure_hash(db: &Db, root: &Path, row: &mut Row, failures: &mut Vec<DedupFail
     if row.content_hash.is_some() {
         return true;
     }
-    let computed: AppResult<Option<String>> = (|| {
-        match row.kind.as_str() {
-            "text" => {
-                let bytes = row.content.as_deref().unwrap_or("").as_bytes();
-                Ok(Some(sha256_bytes(bytes)))
-            }
-            "link" => {
-                let url = row.original_path.as_deref().unwrap_or("");
-                if url.is_empty() {
-                    Ok(None)
-                } else {
-                    Ok(Some(sha256_bytes(url.as_bytes())))
-                }
-            }
-            "file" | "image" => {
-                if row.exists_state == "missing" {
-                    return Ok(None);
-                }
-                let path: Option<PathBuf> = if row.storage_mode_managed() {
-                    row.managed_path
-                        .as_deref()
-                        .and_then(|rel| crate::shelf::safe_managed_rel(rel).ok())
-                        .map(|rel| root.join(rel))
-                } else {
-                    row.original_path.as_deref().map(PathBuf::from)
-                };
-                let Some(path) = path else { return Ok(None) };
-                sha256_file(&path)
-            }
-            _ => Ok(None),
+    let computed: AppResult<Option<String>> = (|| match row.kind.as_str() {
+        "text" => {
+            let bytes = row.content.as_deref().unwrap_or("").as_bytes();
+            Ok(Some(sha256_bytes(bytes)))
         }
+        "link" => {
+            let url = row.original_path.as_deref().unwrap_or("");
+            if url.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(sha256_bytes(url.as_bytes())))
+            }
+        }
+        "file" | "image" => {
+            if row.exists_state == "missing" {
+                return Ok(None);
+            }
+            let path: Option<PathBuf> = if row.storage_mode_managed() {
+                row.managed_path
+                    .as_deref()
+                    .and_then(|rel| crate::shelf::safe_managed_rel(rel).ok())
+                    .map(|rel| root.join(rel))
+            } else {
+                row.original_path.as_deref().map(PathBuf::from)
+            };
+            let Some(path) = path else { return Ok(None) };
+            sha256_file(&path)
+        }
+        _ => Ok(None),
     })();
     match computed {
         Ok(Some(hash)) => {
@@ -307,7 +305,9 @@ impl Row {
 
 fn compute_image_hash(root: &Path, row: &Row) -> Option<u64> {
     let path = if let Some(rel) = row.managed_path.as_deref() {
-        crate::shelf::safe_managed_rel(rel).ok().map(|r| root.join(r))?
+        crate::shelf::safe_managed_rel(rel)
+            .ok()
+            .map(|r| root.join(r))?
     } else {
         PathBuf::from(row.original_path.as_deref()?)
     };
@@ -366,7 +366,9 @@ pub fn scan(db: &Db, root: &Path, ids: Option<&[String]>) -> AppResult<DedupRepo
     // ── 相同原始路径（大小写与斜杠归一化）────────────────────
     let mut by_path: HashMap<String, Vec<&Row>> = HashMap::new();
     for row in &rows {
-        let Some(p) = row.original_path.as_deref() else { continue };
+        let Some(p) = row.original_path.as_deref() else {
+            continue;
+        };
         if p.trim().is_empty() {
             continue;
         }
@@ -583,7 +585,10 @@ mod tests {
         let a = seed_file(&db, &tmp.0, &dir, "a.txt", b"one");
         let b = seed_file(&db, &tmp.0, &dir, "b.txt", b"two");
         db.with_conn(|conn| {
-            conn.execute("UPDATE shelf_items SET display_name = 'same.txt' WHERE id IN (?1, ?2)", params![a, b])?;
+            conn.execute(
+                "UPDATE shelf_items SET display_name = 'same.txt' WHERE id IN (?1, ?2)",
+                params![a, b],
+            )?;
             Ok(())
         })
         .unwrap();

@@ -80,7 +80,11 @@ fn v78_backfills_plan_into_workspace_root_and_collab() {
     assert_eq!(collab_root, "p1");
 
     let phase_kind: String = conn
-        .query_row("SELECT kind FROM planning_milestones WHERE id='m1'", [], |r| r.get(0))
+        .query_row(
+            "SELECT kind FROM planning_milestones WHERE id='m1'",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
     assert_eq!(phase_kind, "milestone");
 }
@@ -177,7 +181,9 @@ fn v78_new_tables_use_workspace_root_and_cascade() {
         )
         .unwrap();
     let caps: i64 = conn
-        .query_row("SELECT COUNT(*) FROM project_capabilities", [], |r| r.get(0))
+        .query_row("SELECT COUNT(*) FROM project_capabilities", [], |r| {
+            r.get(0)
+        })
         .unwrap();
     assert_eq!(goals, 0);
     assert_eq!(reqs, 0);

@@ -55,7 +55,7 @@ describe("ShelfTagDialog", () => {
   it("展示最近标签并批量添加", async () => {
     api.shelfTagItems.mockResolvedValue(report());
     const onClose = vi.fn();
-    render(<ShelfTagDialog open ids={["a", "b"]} onClose={onClose} />);
+    render(<ShelfTagDialog open ids={["a", "b"]} onClose={onClose} store={useShelfStore} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "素材" }));
     expect((screen.getByLabelText("标签内容") as HTMLInputElement).value).toBe("素材");
@@ -72,7 +72,7 @@ describe("ShelfTagDialog", () => {
   it("切换移除模式并传入 remove", async () => {
     api.shelfTagItems.mockResolvedValue(report({ changed: 1 }));
     const onClose = vi.fn();
-    render(<ShelfTagDialog open ids={["a"]} onClose={onClose} />);
+    render(<ShelfTagDialog open ids={["a"]} onClose={onClose} store={useShelfStore} />);
 
     await screen.findByRole("button", { name: "素材" });
     fireEvent.click(screen.getByRole("button", { name: "移除" }));
@@ -97,7 +97,7 @@ describe("ShelfTagDialog", () => {
       }),
     );
     const onClose = vi.fn();
-    render(<ShelfTagDialog open ids={["a", "b"]} onClose={onClose} />);
+    render(<ShelfTagDialog open ids={["a", "b"]} onClose={onClose} store={useShelfStore} />);
 
     await screen.findByRole("button", { name: "素材" });
     fireEvent.change(screen.getByLabelText("标签内容"), { target: { value: "素材" } });
@@ -111,7 +111,7 @@ describe("ShelfTagDialog", () => {
   });
 
   it("空输入禁用提交", async () => {
-    render(<ShelfTagDialog open ids={["a"]} onClose={() => {}} />);
+    render(<ShelfTagDialog open ids={["a"]} onClose={() => {}} store={useShelfStore} />);
     await screen.findByRole("button", { name: "素材" });
     const submit = screen.getByRole("button", { name: /添加标签/ }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
@@ -124,7 +124,7 @@ describe("ShelfTagDialog", () => {
       report({ changed: 0, skipped: 1, success: false, code: "SHELF_TAG_NO_CHANGE" }),
     );
     const onClose = vi.fn();
-    render(<ShelfTagDialog open ids={["a"]} onClose={onClose} />);
+    render(<ShelfTagDialog open ids={["a"]} onClose={onClose} store={useShelfStore} />);
 
     await screen.findByRole("button", { name: "素材" });
     fireEvent.change(screen.getByLabelText("标签内容"), { target: { value: "素材" } });

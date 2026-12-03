@@ -20,8 +20,8 @@ export interface PreviewFixture {
 }
 
 export const PREVIEW_FIXTURES: Record<string, PreviewFixture> = Object.fromEntries(
-  Object.entries(PREVIEW_REGISTRY).map(([name, entry]) => {
+  Object.values(PREVIEW_REGISTRY).map((entry) => {
     const scenario = entry.scenarios[0];
-    return [name, { props: scenario?.initialProps ?? {}, Adapter: scenario?.Adapter }];
+    return [entry.name, { props: scenario?.initialProps ?? {}, Adapter: scenario?.Adapter }];
   }),
 );

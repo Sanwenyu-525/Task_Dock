@@ -2,13 +2,13 @@
 
 | 字段 | 值 |
 |---|---|
-| 文档状态 | Current（第三轮数据完整性收口后） |
+| 文档状态 | Current（九模块导航与项目切换隔离后） |
 | 文档类型 | Workspace Domain Specification |
 | 工作空间类型 | `development` |
 | 责任模块 | Development Workspace（D1） |
-| 最后更新 | 2026-11-26 |
-| 最后源码核对 | 2026-11-26 |
-| 核对基准 | `main@aee6171`（第三轮代码提交） |
+| 最后更新 | 2026-12-03 |
+| 最后源码核对 | 2026-12-03 |
+| 核对基准 | `main@0e83188`（本轮工作树基线；含其他并行任务未提交改动） |
 
 ## 1. 领域定位
 
@@ -51,19 +51,28 @@
 
 `workspace_task_links` 和 `dws_task_links` 都含 `task_id`，但前者是项目级通用关联，后者是 D1 证据链；不能合并，也不能用其中一张表推导另一张表的存在。
 
-## 3. 七个模块
+## 3. 九个导航模块
 
-| 顺序 | 模块 ID | 页面 | 主要职责 | 主要数据 |
-|---|---|---|---|---|
-| 1 | `overview` | 概览 | 汇总进度、事项、Git、Agent、构建和任务入口 | 项目上下文、事项、任务关联、探测/Agent 摘要 |
-| 2 | `items` | 开发事项 | 管理事项、阶段、状态、搜索与筛选 | `workspace_items` |
-| 3 | `git` | 仓库与风险 | 展示仓库、分支、HEAD、改动文件、Worktree 和风险提示 | `dev_projects`、Git 只读探测、`dws_workspace_probes` |
-| 4 | `agents` | Agent 接续 | 展示交接包、Agent 完成轮次和人工验收记录 | `dev_handoff_packs`、Agent 轮次、`dev_acceptance_records` |
-| 5 | `builds` | 构建与验收 | 只读展示构建台账、快照、日志、产物和人工验收 | `tmp/integration`、`dws_task_links`、`dev_acceptance_records` |
-| 6 | `links` | 任务关联 | 关联和解除关联全局任务 | `workspace_task_links`、任务系统 |
-| 7 | `settings` | 设置 | 编辑项目元数据、关联仓库、资源和能力说明，归档/删除项目 | `workspace_projects`、`dev_projects`、`workspace_resource_links` |
+D1 实际导航共九个入口。前三个中的「项目管理」「可视化」是五类 Profile 共用的公共模块，其余为 D1 专业或项目级页面；不能把九个入口都算作 D1 专业模块。
 
-`DEV_CREATIVE_MODULES` 当前注册 `git`、`agents`、`builds` 三个专业模块；概览、事项、任务关联和设置由 `ProjectWorkspacePanel` 承载。
+| 顺序 | 模块 ID | 页面 | 归属 | 主要职责 | 主要数据 |
+|---|---|---|---|---|---|
+| 1 | `overview` | 概览 | D1 直接页面 | 汇总进度、事项、Git、Agent、构建和任务入口 | 项目上下文、事项、任务关联、探测/Agent 摘要 |
+| 2 | `projectManagement` | 项目管理 | 公共模块 | 目标与计划、能力与资源、交付与验收三个子视图 | `ProjectHubSnapshot`、项目规划与资源 |
+| 3 | `visuals` | 可视化 | 公共模块 | 项目可视化工作台与画布入口 | 可视化文档、画布与产物 |
+| 4 | `items` | 开发事项 | D1 直接页面 | 管理事项、阶段、状态、搜索与筛选 | `workspace_items` |
+| 5 | `git` | 仓库与风险 | D1 专业模块 | 展示仓库、分支、HEAD、改动文件、Worktree 和风险提示 | `dev_projects`、Git 只读探测、`dws_workspace_probes` |
+| 6 | `agents` | Agent 接续 | D1 专业模块 | 展示交接包、Agent 完成轮次和人工验收记录 | `dev_handoff_packs`、Agent 轮次、`dev_acceptance_records` |
+| 7 | `builds` | 构建与验收 | D1 专业模块 | 只读展示构建台账、快照、日志、产物和人工验收 | `tmp/integration`、`dws_task_links`、`dev_acceptance_records` |
+| 8 | `links` | 任务关联 | D1 直接页面 | 关联和解除关联全局任务 | `workspace_task_links`、任务系统 |
+| 9 | `settings` | 设置 | D1 直接页面 | 编辑项目元数据、关联仓库、资源和能力说明，归档/删除项目 | `workspace_projects`、`dev_projects`、`workspace_resource_links` |
+
+装配边界以源码为准：
+
+- `workspaceProfiles.ts` 的 `DEV_MODULES` 声明上述九个入口及顺序。
+- `ProjectWorkspacePanel` 的 `BUILTIN_MODULES` 包含 `overview/projectManagement/visuals/manuscript/items/links/settings`；`manuscript` 属于小说 Profile，不在 D1 导航中。
+- 公共 `ProjectManagementPanel` 与 `VisualWorkbenchPanel` 由 `ProjectWorkspacePanel` 直接渲染，并使用 `key={project.id}`；它们不属于 `DEV_CREATIVE_MODULES`。
+- `DEV_CREATIVE_MODULES` 只注册 `git`、`agents`、`builds` 三个 D1 专业模块。
 
 ## 4. 关键业务规则
 
@@ -104,6 +113,15 @@
 - 单任务读取超过 100 条或全局聚合超过 100 条，`acceptanceRecordsTruncated` 都必须为 true。
 - `acceptanceTasksCovered` 表示成功读取的任务数；`acceptanceTasksTotal` 表示识别出的关联任务总数，二者不能因截断被伪造成相等。
 - 单个任务读取失败不能丢掉其他任务的可读记录，错误按 taskId 通过 `acceptanceError` 返回。
+
+### 4.5 项目切换隔离
+
+- 概览和事项面板以项目 ID 作为组件身份；切项目立即销毁旧本地状态，不等待新请求返回后覆盖。
+- 概览的 Git、构建、交接、计划各自管理 loading / error / data；旧项目请求不得覆盖新项目。
+- 无关联任务时，概览必须清空交接记录、加载态和错误；不能显示上一任务的交接包。
+- 查询失败必须显示失败原因，不能退化成「暂无」或沿用上一项目数据。
+- 事项面板切项目必须清空选中、搜索、筛选、排序、详情抽屉、创建表单和编辑草稿。
+- 不改变事项模型、revision、父子关系、保存/删除/归档服务，也不建立跨项目前端缓存。
 
 ## 5. 数据所有权
 

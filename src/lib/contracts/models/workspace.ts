@@ -250,6 +250,61 @@ export interface CaptureItem {
   attachments: CaptureAttachment[];
 }
 
+/** 专注处理页：keyset 分页；`session_token` 只在同一轮筛选/翻页中回传。 */
+export interface CaptureFocusPage {
+  items: CaptureItem[];
+  total: number;
+  next_cursor: string | null;
+  has_more: boolean;
+  session_token: string;
+}
+
+export interface CaptureBatchFailure {
+  id: string;
+  error: string;
+}
+
+/** 批量操作报告：逐项成功/跳过/失败，不静默截断。 */
+export interface CaptureBatchReport {
+  requested: number;
+  succeeded: number;
+  skipped: number;
+  succeeded_ids: string[];
+  failed: CaptureBatchFailure[];
+  /** 批量转任务：本次真正新建的任务数（其余 succeeded 为已存在任务）。 */
+  created?: number;
+  /** 批量转任务：命中已有任务、只补标记的条数。 */
+  existing?: number;
+}
+
+/** 收集箱 → 暂存分区投递：同一条目 + 分区幂等。 */
+export interface CaptureShelfDelivery {
+  capture_id: string;
+  group_id: string;
+  shelf_item_id: string;
+  delivery_count: number;
+  duplicate: boolean;
+}
+
+/** 批量投递的单条结果：成功项与已投递项分开，失败项保留原因可单独重试。 */
+export interface CaptureBatchDeliveryItem {
+  capture_id: string;
+  /** delivered（新建暂存条目）/ duplicate（已投递过）/ failed / skipped */
+  status: "delivered" | "duplicate" | "failed" | "skipped";
+  /** 目标暂存分区 id；失败项也回填请求的分区，便于重试。 */
+  target_id: string;
+  reason: string | null;
+  shelf_item_id: string | null;
+}
+
+export interface CaptureBatchDeliveryReport {
+  requested: number;
+  delivered: number;
+  duplicate: number;
+  failed: number;
+  items: CaptureBatchDeliveryItem[];
+}
+
 /** 提交载荷：client_id 供后端幂等去重（失败重试必须复用同一个）。 */
 export interface SubmitCaptureInput {
   client_id: string;

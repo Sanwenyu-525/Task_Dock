@@ -4,8 +4,9 @@
  *
  * 结构：左检查配置（范围 + 规则 + 运行）· 中结果统计与问题列表 · 右问题详情与
  * 证据定位。颜色、圆角、间距全部走 Design System v1.0 语义 Token；不写视口断点，
- * 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page）。面板外壳复用
- * `WorkspacePanel`；本文件只补结果分组、状态权重与详情排版。
+ * 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page）。页头由公共
+ * `PageHeader` 承担；面板外壳复用 `WorkspacePanel`；本文件只补结果分组、
+ * 状态权重与详情排版。
  */
 
 .novel-cnt-root {
@@ -56,12 +57,6 @@
 
 .novel-cnt-root .novel-badge.is-muted {
   color: var(--text-tertiary);
-}
-
-/* ── 页头 ─────────────────────────────────────────────────────── */
-
-.novel-cnt-head {
-  gap: var(--space-3);
 }
 
 /* ── 三栏网格：结果为主体 ─────────────────────────────────────── */

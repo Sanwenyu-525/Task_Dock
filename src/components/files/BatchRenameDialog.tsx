@@ -23,7 +23,6 @@ import {
 import { invalidateDirs } from "../../lib/filesWorkspace/dirCache";
 import { parentOf } from "../../lib/filesWorkspace/pathUtils";
 import { remainingSourcesAfterTransfer } from "../../lib/filesWorkspace/transfer";
-import { withFileOperationSlot } from "../../lib/filesWorkspace/operationQueue";
 import {
   cancelFileJob,
   finishFileJob,
@@ -134,11 +133,10 @@ export default function BatchRenameDialog({ request, onClose }: Props) {
     });
     try {
       op.stage("job");
-      const initial = await withFileOperationSlot(() =>
-        fsBatchRenameJobStart(
-          executable.map((item) => ({ path: item.path, newName: item.newName })),
-          op.id,
-        ),
+      // 后端 fsops 任务自带 2 个 worker 的真实并发约束；不再套只包 IPC 的前端槽。
+      const initial = await fsBatchRenameJobStart(
+        executable.map((item) => ({ path: item.path, newName: item.newName })),
+        op.id,
       );
       registerFileJob(initial);
       setJob(initial);

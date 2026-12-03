@@ -380,9 +380,8 @@ pub fn read_bundle_impl(
                     ));
                 }
                 sealed_seen = true;
-                let sealed_in: ClipboardSealedIn = serde_json::from_value(value).map_err(|e| {
-                    AppError::Validation(format!("剪贴板加密记录损坏: {}", e))
-                })?;
+                let sealed_in: ClipboardSealedIn = serde_json::from_value(value)
+                    .map_err(|e| AppError::Validation(format!("剪贴板加密记录损坏: {}", e)))?;
                 sealed_in.envelope.validate()?;
                 let bek = match (secret, recovery) {
                     (Some(password), _) => {
@@ -402,10 +401,8 @@ pub fn read_bundle_impl(
                     backup_crypto::SECTION_CLIPBOARD,
                 );
                 let plain = backup_crypto::open_section(&bek, &aad, &sealed_in.payload)?;
-                let payload: SealedClipboardPayload =
-                    serde_json::from_slice(&plain).map_err(|e| {
-                        AppError::Validation(format!("剪贴板加密段解析失败: {}", e))
-                    })?;
+                let payload: SealedClipboardPayload = serde_json::from_slice(&plain)
+                    .map_err(|e| AppError::Validation(format!("剪贴板加密段解析失败: {}", e)))?;
                 sealed_backup_id = Some(sealed_in.envelope.backup_id.clone());
                 sealed_bek = Some(bek);
                 std::fs::create_dir_all(rows_dir)?;
@@ -567,10 +564,7 @@ pub fn read_bundle_impl(
                     ))
                 })?;
             let path = row.get("path").and_then(|v| v.as_str()).ok_or_else(|| {
-                AppError::Validation(format!(
-                    "collab_visual_assets 第 {} 行缺少 path",
-                    index + 1
-                ))
+                AppError::Validation(format!("collab_visual_assets 第 {} 行缺少 path", index + 1))
             })?;
             let file = Path::new(path)
                 .file_name()
@@ -586,9 +580,9 @@ pub fn read_bundle_impl(
                 crate::collab::util::sanitize_filename(project),
                 file
             );
-            let asset = by_rel.get(&rel).ok_or_else(|| {
-                AppError::Validation(format!("备份缺少协作资产文件: {rel}"))
-            })?;
+            let asset = by_rel
+                .get(&rel)
+                .ok_or_else(|| AppError::Validation(format!("备份缺少协作资产文件: {rel}")))?;
             let expect_sha = row.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
             if expect_sha != asset.sha256 {
                 return Err(AppError::Validation(format!(
@@ -751,7 +745,9 @@ pub fn read_bundle_impl(
         // 这里同时接受该历史口径，避免旧备份在升级后被判损坏。
         let advertised = counts.get("assets").and_then(|v| v.as_i64()).unwrap_or(-1);
         let all_asset_count = (clip_assets.len() + shelf_staged.len() + voice_staged.len()) as i64;
-        if advertised >= 0 && advertised != clip_assets.len() as i64 && advertised != all_asset_count
+        if advertised >= 0
+            && advertised != clip_assets.len() as i64
+            && advertised != all_asset_count
         {
             return Err(AppError::Validation(format!(
                 "资产数量与完整性记录不一致：期望 {}，实际 {}",
@@ -873,13 +869,7 @@ pub fn clipboard_legacy_needs_migration(header: &serde_json::Value) -> bool {
     BACKUP_TABLES
         .iter()
         .filter(|rule| rule.class == "clipboard")
-        .any(|rule| {
-            counts
-                .get(rule.table)
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0)
-                > 0
-        })
+        .any(|rule| counts.get(rule.table).and_then(|v| v.as_i64()).unwrap_or(0) > 0)
 }
 
 /// 读取首行元信息（备份列表展示用；不校验整个文件）。

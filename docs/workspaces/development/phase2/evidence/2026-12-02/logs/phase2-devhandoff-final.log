@@ -1,0 +1,14 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/devwork/DevHandoffSection.test.tsx [2m([22m[2m28 tests[22m[2m)[22m[33m 6059[2mms[22m[39m
+   [33m[2m✓[22m[39m DevHandoffSection · 初始预填[2m > [22m任务标题/备注进「任务目标」，标题输入预填任务标题 [33m 334[2mms[22m[39m
+   [33m[2m✓[22m[39m DevHandoffSection · 敏感扫描[2m > [22m扫描最终 Markdown（含标题与追加资料块）：命中只显示「完整文档」+ 行号 + 类型 [33m 534[2mms[22m[39m
+   [33m[2m✓[22m[39m DevHandoffSection · 摘要/编辑两态（2026-11 治理）[2m > [22m关闭确认三选一：取消留在编辑态、收起并保留草稿、放弃修改清空草稿 [33m 545[2mms[22m[39m
+   [33m[2m✓[22m[39m DevHandoffSection · 摘要/编辑两态（2026-11 治理）[2m > [22m切换任务不静默清空草稿：新任务无未保存徽标，切回旧任务恢复草稿 [33m 323[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m28 passed[39m[22m[90m (28)[39m
+[2m   Start at [22m 13:33:29
+[2m   Duration [22m 28.67s[2m (transform 3.40s, setup 131ms, collect 8.95s, tests 6.06s, environment 12.14s, prepare 476ms)[22m
+

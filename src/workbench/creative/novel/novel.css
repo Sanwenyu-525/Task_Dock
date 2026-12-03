@@ -148,19 +148,10 @@
   background: var(--surface-hover);
 }
 
+/* 选中态统一走全局选中样式：只换底色与描边，不画页面私有左侧竖条。 */
 .novel-list-row.is-active {
   border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
-  background: var(--accent-soft);
-}
-
-.novel-list-row.is-active::before {
-  content: "";
-  position: absolute;
-  inset-block: 7px;
-  inset-inline-start: 3px;
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--color-bg-selected);
 }
 
 .novel-row-name {
@@ -695,12 +686,8 @@
 
 .novel-list-row.is-active {
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
-  background: color-mix(in srgb, var(--accent-soft) 78%, var(--surface-raised));
+  background: color-mix(in srgb, var(--color-bg-selected) 78%, var(--surface-raised));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent);
-}
-
-.novel-list-row.is-active::before {
-  inset-block: 12px;
 }
 
 .novel-row-avatar {

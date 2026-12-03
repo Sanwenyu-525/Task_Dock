@@ -103,7 +103,9 @@ fn relation_delete_confirms_full_stage_fingerprint_and_replays_without_deleting_
 fn relation_delete_response_failure_rolls_back_stages_revision_and_operation() {
     struct FailResponse;
     impl store::WriteGuard for FailResponse {
-        fn complete(&self, _: &rusqlite::Connection) -> AppResult<()> { Ok(()) }
+        fn complete(&self, _: &rusqlite::Connection) -> AppResult<()> {
+            Ok(())
+        }
         fn check(&self, _: &rusqlite::Connection) -> AppResult<()> {
             Ok(())
         }
@@ -141,9 +143,13 @@ fn relation_delete_requires_write_capability_and_active_project() {
     let agent = p.agent_row_id.as_deref().unwrap();
     crate::mcp::permissions::revoke(&db, agent, "projects.write", "").unwrap();
     let denied = remove(&db, &p, &payload(&preview), "relation-delete-no-write")
-        .err().expect("撤销写能力必须拒绝解除");
+        .err()
+        .expect("撤销写能力必须拒绝解除");
     assert_eq!(crate::agent_access::error_code(&denied), "FORBIDDEN");
-    assert_eq!(novel::get_relation(&db, &p, "cli-novel", &id).unwrap()["revision"], 1);
+    assert_eq!(
+        novel::get_relation(&db, &p, "cli-novel", &id).unwrap()["revision"],
+        1
+    );
     crate::mcp::permissions::grant(&db, agent, "projects.write", "").unwrap();
     db.with_transaction(|conn| {
         conn.execute(

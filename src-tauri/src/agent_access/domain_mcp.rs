@@ -12,9 +12,7 @@ use serde_json::{json, Value};
 
 use crate::agent_access::domains::{comic, development, game, general, manifest, novel, registry};
 use crate::error::{AppError, AppResult};
-use crate::mcp::tools::{
-    arg_str, outcome, schema, CallOutcome, ToolCtx, ToolDef, ToolError,
-};
+use crate::mcp::tools::{arg_str, outcome, schema, CallOutcome, ToolCtx, ToolDef, ToolError};
 use crate::mcp::PlanningChanged;
 
 use super::{Principal, Source};
@@ -25,7 +23,10 @@ const MANIFEST_TOOL: &str = "taskdock_get_project_domain_manifest";
 pub const OP_TOOLS: &[(&str, &str)] = &[
     ("novel.chapter.list", "taskdock_novel_list_chapters"),
     ("novel.chapter.get", "taskdock_novel_get_chapter"),
-    ("novel.chapter.content.read", "taskdock_novel_get_chapter_content"),
+    (
+        "novel.chapter.content.read",
+        "taskdock_novel_get_chapter_content",
+    ),
     (
         "novel.chapter.content.update",
         "taskdock_novel_update_chapter_content",
@@ -57,10 +58,7 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ),
     ("comic.shot.list", "taskdock_comic_list_shots"),
     ("comic.media.list", "taskdock_comic_list_media_versions"),
-    (
-        "comic.media.get",
-        "taskdock_comic_get_media_version",
-    ),
+    ("comic.media.get", "taskdock_comic_get_media_version"),
     ("comic.character.list", "taskdock_comic_list_characters"),
     ("comic.character.get", "taskdock_comic_get_character"),
     ("comic.scene.list", "taskdock_comic_list_scenes"),
@@ -81,17 +79,32 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("general.material.read", "taskdock_general_get_material"),
     ("general.material.save", "taskdock_general_save_material"),
     ("general.stats.read", "taskdock_general_get_stats"),
-    ("development.summary.get", "taskdock_development_get_summary"),
-    ("development.git.snapshot.get", "taskdock_development_get_git_snapshot"),
-    ("development.task_evidence.list", "taskdock_development_list_task_evidence"),
-    ("development.build_trace.list", "taskdock_development_list_build_trace"),
+    (
+        "development.summary.get",
+        "taskdock_development_get_summary",
+    ),
+    (
+        "development.git.snapshot.get",
+        "taskdock_development_get_git_snapshot",
+    ),
+    (
+        "development.task_evidence.list",
+        "taskdock_development_list_task_evidence",
+    ),
+    (
+        "development.build_trace.list",
+        "taskdock_development_list_build_trace",
+    ),
     ("development.item.list", "taskdock_development_list_items"),
     ("development.item.get", "taskdock_development_get_item"),
     ("development.item.save", "taskdock_development_save_item"),
     ("game.build.create", "taskdock_game_create_build"),
     ("game.test.create", "taskdock_game_create_test"),
     ("general.milestone.save", "taskdock_general_save_milestone"),
-    ("development.task_link.create", "taskdock_development_create_task_link"),
+    (
+        "development.task_link.create",
+        "taskdock_development_create_task_link",
+    ),
 ];
 
 fn tool_name(op_id: &str) -> Option<&'static str> {
@@ -109,8 +122,10 @@ fn op_id_of(tool: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn write_operation(tool: &str) -> Option<&'static registry::DomainOperationDef> {
-    registry::find_operation(op_id_of(tool)?)
-        .filter(|op| op.access == registry::OperationAccess::Write && op.interfaces.contains(&registry::Interface::Mcp))
+    registry::find_operation(op_id_of(tool)?).filter(|op| {
+        op.access == registry::OperationAccess::Write
+            && op.interfaces.contains(&registry::Interface::Mcp)
+    })
 }
 
 // ── 精确参数 Schema（每个操作只声明自己接受的字段） ─────────────────
@@ -121,7 +136,9 @@ fn str_prop(desc: &str, max_len: u32) -> Value {
 
 fn int_prop(desc: &str, minimum: i64, maximum: Option<i64>) -> Value {
     match maximum {
-        Some(max) => json!({ "type": "integer", "minimum": minimum, "maximum": max, "description": desc }),
+        Some(max) => {
+            json!({ "type": "integer", "minimum": minimum, "maximum": max, "description": desc })
+        }
         None => json!({ "type": "integer", "minimum": minimum, "description": desc }),
     }
 }
@@ -393,12 +410,7 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 "expected_revision": int_prop("必填：读取结果中的 revision；不匹配返回冲突", 0, None),
                 "requestId": request_id_prop(),
             }),
-            &[
-                "project_id",
-                "media_id",
-                "expected_revision",
-                "requestId",
-            ],
+            &["project_id", "media_id", "expected_revision", "requestId"],
         ),
         "comic.shot.update" => (
             json!({
@@ -428,23 +440,20 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 "expected_revision": int_prop("必填：读取结果中的 revision；不匹配返回冲突", 0, None),
                 "requestId": request_id_prop(),
             }),
-            &[
-                "project_id",
-                "shot_id",
-                "expected_revision",
-                "requestId",
-            ],
+            &["project_id", "shot_id", "expected_revision", "requestId"],
         ),
         "game.facts.get" => (json!({"project_id": project_prop()}), &["project_id"]),
-        "game.facts.confirm" => return Some(write_schema(
-            json!({
-                "id": str_prop("已有事实的 ID；首次确认时省略", 128),
-                "engine": enum_prop("确认的引擎", game::CONFIRMABLE_ENGINES),
-                "engine_version": str_prop("引擎版本，省略或为空表示未知", 500),
-                "expected_revision": int_prop("更新必填，首次确认时省略", 0, None),
-            }),
-            &["engine"],
-        )),
+        "game.facts.confirm" => {
+            return Some(write_schema(
+                json!({
+                    "id": str_prop("已有事实的 ID；首次确认时省略", 128),
+                    "engine": enum_prop("确认的引擎", game::CONFIRMABLE_ENGINES),
+                    "engine_version": str_prop("引擎版本，省略或为空表示未知", 500),
+                    "expected_revision": int_prop("更新必填，首次确认时省略", 0, None),
+                }),
+                &["engine"],
+            ))
+        }
         "game.asset.list" => (list_props(json!({})), &["project_id"]),
         "game.build.list" => (list_props(json!({})), &["project_id"]),
         "game.test.list" => (list_props(json!({})), &["project_id"]),
@@ -464,8 +473,10 @@ fn schema_for(op_id: &str) -> Option<Value> {
         "general.stats.read" => (json!({"project_id": project_prop()}), &["project_id"]),
         "development.summary.get" => (json!({"project_id": project_prop()}), &["project_id"]),
         "development.git.snapshot.get" => (json!({"project_id": project_prop()}), &["project_id"]),
-        "development.task_evidence.list" | "development.build_trace.list" =>
-            (list_props(json!({"task_id": str_prop("已关联到该项目的任务 ID", 128)})), &["project_id", "task_id"]),
+        "development.task_evidence.list" | "development.build_trace.list" => (
+            list_props(json!({"task_id": str_prop("已关联到该项目的任务 ID", 128)})),
+            &["project_id", "task_id"],
+        ),
         "development.item.list" => (
             list_props(json!({
                 "parent_id": str_prop("父事项 ID；省略表示不按父级筛选", 64),
@@ -481,127 +492,143 @@ fn schema_for(op_id: &str) -> Option<Value> {
             }),
             &["project_id", "item_id"],
         ),
-        "development.item.save" => return Some(write_schema(
-            json!({
-                "id": str_prop("更新时提供事项 ID，创建时省略", 64),
-                "title": str_prop("事项标题；创建必填", 240),
-                "stage": {
-                    "type": ["string", "null"],
-                    "maxLength": 64,
-                    "description": "阶段；null 表示清空，省略表示保持原值"
-                },
-                "status": enum_prop("事项状态", crate::commands::project_workspace::ITEM_STATUSES),
-                "sort_order": int_prop("排序值", -1_000_000, Some(1_000_000)),
-                "metadata_json": {
-                    "type": ["string", "null"],
-                    "maxLength": 65536,
-                    "description": "JSON 元数据对象字符串；null 或空串重置为 {}"
-                },
-                "parent_id": {
-                    "type": ["string", "null"],
-                    "maxLength": 64,
-                    "description": "父事项 ID；必须属于同一项目；null 表示解除父级"
-                },
-                "expected_revision": int_prop("更新必填，创建时省略", 0, None),
-            }),
-            &[],
-        )),
-        "game.asset.save" => return Some(write_schema(
-            json!({
-                "id": str_prop("更新时提供资源 ID，创建时省略", 128),
-                "kind": enum_prop("资源类型", &["image", "model", "audio", "animation", "scene", "config", "other"]),
-                "name": str_prop("资源名称", 240),
-                "relative_path": str_prop("项目内相对引用", 4096),
-                "item_id": str_prop("当前项目的事项 ID", 128),
-                "note": str_prop("备注", 2000),
-                "expected_revision": int_prop("更新必填，创建时省略", 0, None),
-            }),
-            &["kind", "name", "relative_path"],
-        )),
-        "general.material.save" => return Some(write_schema(
-            json!({
-                "id": str_prop("更新时提供资料 ID，创建时省略", 128),
-                "kind": str_prop("创建时可标记为 link；更新不可变更类型", 16),
-                "title": str_prop("资料标题，创建必填", 240),
-                "url": str_prop("无内嵌凭据的 HTTP(S) 链接，创建必填", 2048),
-                "note": str_prop("备注", 4000),
-                "expected_revision": int_prop("更新必填，创建时省略", 0, None),
-            }),
-            &[],
-        )),
-        "game.build.create" => return Some(write_schema(
-            json!({
-                "target": str_prop("构建目标", 500),
-                "status": enum_prop("登记的构建状态", &["planned", "success", "failed", "canceled", "unknown"]),
-                "engine": str_prop("引擎", 500),
-                "config": str_prop("构建配置", 500),
-                "built_at": str_prop("构建时间（ISO 8601）", 128),
-                "log_summary": str_prop("日志摘要", 2000),
-                "item_id": str_prop("当前项目的事项 ID", 128),
-                "note": str_prop("备注", 2000),
-            }),
-            &["target", "status"],
-        )),
-        "game.test.create" => return Some(write_schema(
-            json!({
-                "title": str_prop("测试标题", 240),
-                "result": enum_prop("登记的测试结果", &["passed", "failed", "blocked", "skipped", "unknown"]),
-                "build_id": str_prop("当前项目的构建 ID", 128),
-                "scope": str_prop("测试范围", 500),
-                "tested_at": str_prop("测试时间（ISO 8601）", 128),
-                "summary": str_prop("结果摘要", 2000),
-                "defect_count": int_prop("缺陷数量", 0, None),
-                "item_id": str_prop("当前项目的事项 ID", 128),
-                "note": str_prop("备注", 2000),
-            }),
-            &["title", "result"],
-        )),
-        "game.delivery.create" => return Some(write_schema(
-            json!({
-                "handoff_id": str_prop("对象交接包 ID", 128),
-                "expected_handoff_revision": int_prop("读取交接时的 revision", 1, None),
-                "result": enum_prop("自述结果；始终按 reported 记录", &["completed", "partial", "blocked", "failed"]),
-                "summary": str_prop("回执摘要", 2000),
-                "completed_items": string_list_prop("完成项", 30, 500),
-                "changed_files": string_list_prop("变更文件引用", 30, 500),
-                "commit_refs": string_list_prop("提交引用", 30, 500),
-                "test_commands": string_list_prop("测试命令", 30, 500),
-                "test_results": string_list_prop("逐条测试结果", 30, 500),
-                "evidence": string_list_prop("证据引用", 30, 500),
-                "unverified_scope": str_prop("未验证范围；completed 必填，没有写“无”", 4000),
-                "deviations": str_prop("与设计/目标的偏差", 4000),
-                "risks": str_prop("剩余风险", 4000),
-                "rollback_plan": str_prop("回滚说明", 4000),
-            }),
-            &[
-                "handoff_id",
-                "expected_handoff_revision",
-                "result",
-                "summary",
-                "unverified_scope",
-            ],
-        )),
-        "general.milestone.save" => return Some(write_schema(
-            json!({
-                "id": str_prop("更新时提供里程碑 ID，创建时省略", 128),
-                "title": str_prop("里程碑名称", 240),
-                "target_date": str_prop("目标日 YYYY-MM-DD，空串清除", 10),
-                "status": enum_prop("里程碑状态", &["open", "done", "skipped"]),
-                "note": str_prop("备注", 4000),
-                "sort_order": json!({ "type": "integer" }),
-                "expected_revision": int_prop("更新时必填，创建时省略", 0, None),
-            }),
-            &["title"],
-        )),
-        "development.task_link.create" => return Some(write_schema(
-            json!({
-                "task_id": str_prop("已关联到该项目的任务 ID", 128),
-                "handoff_pack_id": str_prop("该任务的开发交接包 ID", 128),
-                "acceptance_record_id": str_prop("该任务的人工验收记录 ID", 128),
-                "note": str_prop("关联备注", 500),
-            }),
-            &["task_id"],
-        )),
+        "development.item.save" => {
+            return Some(write_schema(
+                json!({
+                    "id": str_prop("更新时提供事项 ID，创建时省略", 64),
+                    "title": str_prop("事项标题；创建必填", 240),
+                    "stage": {
+                        "type": ["string", "null"],
+                        "maxLength": 64,
+                        "description": "阶段；null 表示清空，省略表示保持原值"
+                    },
+                    "status": enum_prop("事项状态", crate::commands::project_workspace::ITEM_STATUSES),
+                    "sort_order": int_prop("排序值", -1_000_000, Some(1_000_000)),
+                    "metadata_json": {
+                        "type": ["string", "null"],
+                        "maxLength": 65536,
+                        "description": "JSON 元数据对象字符串；null 或空串重置为 {}"
+                    },
+                    "parent_id": {
+                        "type": ["string", "null"],
+                        "maxLength": 64,
+                        "description": "父事项 ID；必须属于同一项目；null 表示解除父级"
+                    },
+                    "expected_revision": int_prop("更新必填，创建时省略", 0, None),
+                }),
+                &[],
+            ))
+        }
+        "game.asset.save" => {
+            return Some(write_schema(
+                json!({
+                    "id": str_prop("更新时提供资源 ID，创建时省略", 128),
+                    "kind": enum_prop("资源类型", &["image", "model", "audio", "animation", "scene", "config", "other"]),
+                    "name": str_prop("资源名称", 240),
+                    "relative_path": str_prop("项目内相对引用", 4096),
+                    "item_id": str_prop("当前项目的事项 ID", 128),
+                    "note": str_prop("备注", 2000),
+                    "expected_revision": int_prop("更新必填，创建时省略", 0, None),
+                }),
+                &["kind", "name", "relative_path"],
+            ))
+        }
+        "general.material.save" => {
+            return Some(write_schema(
+                json!({
+                    "id": str_prop("更新时提供资料 ID，创建时省略", 128),
+                    "kind": str_prop("创建时可标记为 link；更新不可变更类型", 16),
+                    "title": str_prop("资料标题，创建必填", 240),
+                    "url": str_prop("无内嵌凭据的 HTTP(S) 链接，创建必填", 2048),
+                    "note": str_prop("备注", 4000),
+                    "expected_revision": int_prop("更新必填，创建时省略", 0, None),
+                }),
+                &[],
+            ))
+        }
+        "game.build.create" => {
+            return Some(write_schema(
+                json!({
+                    "target": str_prop("构建目标", 500),
+                    "status": enum_prop("登记的构建状态", &["planned", "success", "failed", "canceled", "unknown"]),
+                    "engine": str_prop("引擎", 500),
+                    "config": str_prop("构建配置", 500),
+                    "built_at": str_prop("构建时间（ISO 8601）", 128),
+                    "log_summary": str_prop("日志摘要", 2000),
+                    "item_id": str_prop("当前项目的事项 ID", 128),
+                    "note": str_prop("备注", 2000),
+                }),
+                &["target", "status"],
+            ))
+        }
+        "game.test.create" => {
+            return Some(write_schema(
+                json!({
+                    "title": str_prop("测试标题", 240),
+                    "result": enum_prop("登记的测试结果", &["passed", "failed", "blocked", "skipped", "unknown"]),
+                    "build_id": str_prop("当前项目的构建 ID", 128),
+                    "scope": str_prop("测试范围", 500),
+                    "tested_at": str_prop("测试时间（ISO 8601）", 128),
+                    "summary": str_prop("结果摘要", 2000),
+                    "defect_count": int_prop("缺陷数量", 0, None),
+                    "item_id": str_prop("当前项目的事项 ID", 128),
+                    "note": str_prop("备注", 2000),
+                }),
+                &["title", "result"],
+            ))
+        }
+        "game.delivery.create" => {
+            return Some(write_schema(
+                json!({
+                    "handoff_id": str_prop("对象交接包 ID", 128),
+                    "expected_handoff_revision": int_prop("读取交接时的 revision", 1, None),
+                    "result": enum_prop("自述结果；始终按 reported 记录", &["completed", "partial", "blocked", "failed"]),
+                    "summary": str_prop("回执摘要", 2000),
+                    "completed_items": string_list_prop("完成项", 30, 500),
+                    "changed_files": string_list_prop("变更文件引用", 30, 500),
+                    "commit_refs": string_list_prop("提交引用", 30, 500),
+                    "test_commands": string_list_prop("测试命令", 30, 500),
+                    "test_results": string_list_prop("逐条测试结果", 30, 500),
+                    "evidence": string_list_prop("证据引用", 30, 500),
+                    "unverified_scope": str_prop("未验证范围；completed 必填，没有写“无”", 4000),
+                    "deviations": str_prop("与设计/目标的偏差", 4000),
+                    "risks": str_prop("剩余风险", 4000),
+                    "rollback_plan": str_prop("回滚说明", 4000),
+                }),
+                &[
+                    "handoff_id",
+                    "expected_handoff_revision",
+                    "result",
+                    "summary",
+                    "unverified_scope",
+                ],
+            ))
+        }
+        "general.milestone.save" => {
+            return Some(write_schema(
+                json!({
+                    "id": str_prop("更新时提供里程碑 ID，创建时省略", 128),
+                    "title": str_prop("里程碑名称", 240),
+                    "target_date": str_prop("目标日 YYYY-MM-DD，空串清除", 10),
+                    "status": enum_prop("里程碑状态", &["open", "done", "skipped"]),
+                    "note": str_prop("备注", 4000),
+                    "sort_order": json!({ "type": "integer" }),
+                    "expected_revision": int_prop("更新时必填，创建时省略", 0, None),
+                }),
+                &["title"],
+            ))
+        }
+        "development.task_link.create" => {
+            return Some(write_schema(
+                json!({
+                    "task_id": str_prop("已关联到该项目的任务 ID", 128),
+                    "handoff_pack_id": str_prop("该任务的开发交接包 ID", 128),
+                    "acceptance_record_id": str_prop("该任务的人工验收记录 ID", 128),
+                    "note": str_prop("关联备注", 500),
+                }),
+                &["task_id"],
+            ))
+        }
         _ => return None,
     };
     Some(schema(props, required))
@@ -614,14 +641,18 @@ pub fn definitions_for_registry() -> Vec<ToolDef> {
         input_schema: schema(json!({ "project_id": project_prop() }), &["project_id"]),
         write: false,
     }];
-    for op in registry::all_operations().into_iter().filter(|op| op.interfaces.contains(&registry::Interface::Mcp)) {
-        let Some(name) = tool_name(op.id) else { continue };
+    for op in registry::all_operations()
+        .into_iter()
+        .filter(|op| op.interfaces.contains(&registry::Interface::Mcp))
+    {
+        let Some(name) = tool_name(op.id) else {
+            continue;
+        };
         defs.push(ToolDef {
             name,
             description: op.id,
-            input_schema: schema_for(op.id).unwrap_or_else(|| {
-                panic!("领域操作 {} 缺少精确 MCP 参数 Schema", op.id)
-            }),
+            input_schema: schema_for(op.id)
+                .unwrap_or_else(|| panic!("领域操作 {} 缺少精确 MCP 参数 Schema", op.id)),
             write: op.access == registry::OperationAccess::Write,
         });
     }
@@ -629,9 +660,10 @@ pub fn definitions_for_registry() -> Vec<ToolDef> {
 }
 
 pub fn is_owned(name: &str) -> bool {
-    name == MANIFEST_TOOL || op_id_of(name)
-        .and_then(registry::find_operation)
-        .is_some_and(|op| op.interfaces.contains(&registry::Interface::Mcp))
+    name == MANIFEST_TOOL
+        || op_id_of(name)
+            .and_then(registry::find_operation)
+            .is_some_and(|op| op.interfaces.contains(&registry::Interface::Mcp))
 }
 
 fn need(args: &Value, key: &str) -> AppResult<String> {
@@ -668,7 +700,11 @@ fn need_request_id(args: &Value) -> AppResult<String> {
 }
 
 fn principal_of(ctx: &ToolCtx) -> Principal {
-    Principal::agent(ctx.agent.row_id.clone(), ctx.agent.agent_id.clone(), Source::Mcp)
+    Principal::agent(
+        ctx.agent.row_id.clone(),
+        ctx.agent.agent_id.clone(),
+        Source::Mcp,
+    )
 }
 
 fn page_list<T: serde::Serialize>(
@@ -692,8 +728,7 @@ pub(crate) fn call(
     let result = (|| -> AppResult<(Value, &'static str, String, Option<PlanningChanged>)> {
         if name == MANIFEST_TOOL {
             let raw = need(args, "project_id")?;
-            let value =
-                serde_json::to_value(manifest::build_for_principal(db, &principal, &raw)?)?;
+            let value = serde_json::to_value(manifest::build_for_principal(db, &principal, &raw)?)?;
             return Ok((value, "project", raw, None));
         }
         let op = op_id_of(name).ok_or_else(|| AppError::Validation("未知领域操作".into()))?;
@@ -714,19 +749,19 @@ pub(crate) fn call(
 
         let (value, id) = match op {
             "novel.chapter.list" => {
-                let (items, page) =
-                    novel::list_chapters(db, &principal, &raw_project, opt_i64(args, "limit"), opt_i64(args, "offset"))?;
+                let (items, page) = novel::list_chapters(
+                    db,
+                    &principal,
+                    &raw_project,
+                    opt_i64(args, "limit"),
+                    opt_i64(args, "offset"),
+                )?;
                 (page_list(items, page)?, raw_project.clone())
             }
             "novel.chapter.get" => {
                 let id = need(args, "chapter_id")?;
                 (
-                    serde_json::to_value(novel::get_chapter(
-                        db,
-                        &principal,
-                        &raw_project,
-                        &id,
-                    )?)?,
+                    serde_json::to_value(novel::get_chapter(db, &principal, &raw_project, &id)?)?,
                     id,
                 )
             }
@@ -743,9 +778,8 @@ pub(crate) fn call(
                 )
             }
             "novel.chapter.content.update" => {
-                let conn = conn.ok_or_else(|| {
-                    AppError::Unavailable("领域写操作缺少事务连接".into())
-                })?;
+                let conn =
+                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let id = need(args, "chapter_id")?;
                 let content = raw_text(args, "content")?;
                 let revision = need_i64(args, "expected_revision")?;
@@ -816,12 +850,7 @@ pub(crate) fn call(
             "comic.episode.get" => {
                 let id = need(args, "episode_id")?;
                 (
-                    serde_json::to_value(comic::get_episode(
-                        db,
-                        &principal,
-                        &raw_project,
-                        &id,
-                    )?)?,
+                    serde_json::to_value(comic::get_episode(db, &principal, &raw_project, &id)?)?,
                     id,
                 )
             }
@@ -840,9 +869,8 @@ pub(crate) fn call(
                 )
             }
             "comic.episode.script.update" => {
-                let conn = conn.ok_or_else(|| {
-                    AppError::Unavailable("领域写操作缺少事务连接".into())
-                })?;
+                let conn =
+                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let episode_id = need(args, "episode_id")?;
                 let content = raw_text(args, "content")?;
                 let revision = need_i64(args, "expected_revision")?;
@@ -863,7 +891,10 @@ pub(crate) fn call(
                     feature_id: None,
                     revision: Some(new_revision),
                 });
-                (json!({ "episode": episode, "revision": new_revision }), episode_id)
+                (
+                    json!({ "episode": episode, "revision": new_revision }),
+                    episode_id,
+                )
             }
             "comic.prompt.list" => {
                 let (items, page) = comic::list_prompts(
@@ -878,12 +909,7 @@ pub(crate) fn call(
             "comic.prompt.get" => {
                 let id = need(args, "prompt_version_id")?;
                 (
-                    serde_json::to_value(comic::get_prompt(
-                        db,
-                        &principal,
-                        &raw_project,
-                        &id,
-                    )?)?,
+                    serde_json::to_value(comic::get_prompt(db, &principal, &raw_project, &id)?)?,
                     id,
                 )
             }
@@ -923,9 +949,8 @@ pub(crate) fn call(
                 (page_list(items, page)?, raw_project.clone())
             }
             "comic.generation.create" => {
-                let conn = conn.ok_or_else(|| {
-                    AppError::Unavailable("领域写操作缺少事务连接".into())
-                })?;
+                let conn =
+                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let _request_id = need_request_id(args)?;
                 let input_media_ids = match args.get("input_media_ids") {
                     None | Some(Value::Null) => None,
@@ -954,9 +979,7 @@ pub(crate) fn call(
                     parameters_json: arg_str(args, "parameters_json").map(str::to_string),
                     seed: arg_str(args, "seed").unwrap_or("").to_string(),
                     input_media_ids,
-                    external_job_id: arg_str(args, "external_job_id")
-                        .unwrap_or("")
-                        .to_string(),
+                    external_job_id: arg_str(args, "external_job_id").unwrap_or("").to_string(),
                     note: arg_str(args, "note").unwrap_or("").to_string(),
                 };
                 let run = comic::create_generation_in_conn(
@@ -994,12 +1017,7 @@ pub(crate) fn call(
             "comic.media.get" => {
                 let id = need(args, "media_id")?;
                 (
-                    serde_json::to_value(comic::get_media(
-                        db,
-                        &principal,
-                        &raw_project,
-                        &id,
-                    )?)?,
+                    serde_json::to_value(comic::get_media(db, &principal, &raw_project, &id)?)?,
                     id,
                 )
             }
@@ -1016,12 +1034,7 @@ pub(crate) fn call(
             "comic.character.get" => {
                 let id = need(args, "character_id")?;
                 (
-                    serde_json::to_value(comic::get_character(
-                        db,
-                        &principal,
-                        &raw_project,
-                        &id,
-                    )?)?,
+                    serde_json::to_value(comic::get_character(db, &principal, &raw_project, &id)?)?,
                     id,
                 )
             }
@@ -1038,19 +1051,13 @@ pub(crate) fn call(
             "comic.scene.get" => {
                 let id = need(args, "scene_id")?;
                 (
-                    serde_json::to_value(comic::get_scene(
-                        db,
-                        &principal,
-                        &raw_project,
-                        &id,
-                    )?)?,
+                    serde_json::to_value(comic::get_scene(db, &principal, &raw_project, &id)?)?,
                     id,
                 )
             }
             "comic.media.update" => {
-                let conn = conn.ok_or_else(|| {
-                    AppError::Unavailable("领域写操作缺少事务连接".into())
-                })?;
+                let conn =
+                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let id = need(args, "media_id")?;
                 let label = need(args, "version_label")?;
                 let status = arg_str(args, "status").map(str::to_string);
@@ -1078,9 +1085,8 @@ pub(crate) fn call(
                 (json!({ "media": media, "revision": new_revision }), id)
             }
             "comic.media.adopt" => {
-                let conn = conn.ok_or_else(|| {
-                    AppError::Unavailable("领域写操作缺少事务连接".into())
-                })?;
+                let conn =
+                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let id = need(args, "media_id")?;
                 let revision = need_i64(args, "expected_revision")?;
                 let _request_id = need_request_id(args)?;
@@ -1102,9 +1108,8 @@ pub(crate) fn call(
                 (json!({ "media": media, "revision": new_revision }), id)
             }
             "comic.shot.update" => {
-                let conn = conn.ok_or_else(|| {
-                    AppError::Unavailable("领域写操作缺少事务连接".into())
-                })?;
+                let conn =
+                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let shot_id = need(args, "shot_id")?;
                 let revision = need_i64(args, "expected_revision")?;
                 let _request_id = need_request_id(args)?;
@@ -1122,12 +1127,13 @@ pub(crate) fn call(
                         ))
                     }
                 };
-                let duration_sec = match args.get("duration_sec") {
-                    None | Some(Value::Null) => None,
-                    Some(value) => Some(value.as_f64().ok_or_else(|| {
-                        AppError::Validation("duration_sec 必须是数字".into())
-                    })?),
-                };
+                let duration_sec =
+                    match args.get("duration_sec") {
+                        None | Some(Value::Null) => None,
+                        Some(value) => Some(value.as_f64().ok_or_else(|| {
+                            AppError::Validation("duration_sec 必须是数字".into())
+                        })?),
+                    };
                 let patch = crate::commands::comic_workspace::ComicShotPatch {
                     description: arg_str(args, "description").map(str::to_string),
                     character_ids,
@@ -1157,57 +1163,75 @@ pub(crate) fn call(
                 });
                 (json!({ "shot": shot, "revision": new_revision }), shot_id)
             }
-            "game.facts.get" => {
-                (serde_json::to_value(game::get_facts(db, &principal, &raw_project)?)?, raw_project.clone())
-            },
+            "game.facts.get" => (
+                serde_json::to_value(game::get_facts(db, &principal, &raw_project)?)?,
+                raw_project.clone(),
+            ),
             "game.asset.list" => {
                 let (items, page) = game::list_assets(db, &principal, &raw_project, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
-            },
+            }
             "game.build.list" => {
                 let (items, page) = game::list_builds(db, &principal, &raw_project, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
-            },
+            }
             "game.test.list" => {
                 let (items, page) = game::list_tests(db, &principal, &raw_project, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
-            },
+            }
             "game.handoff.get" => {
                 let id = need(args, "handoff_id")?;
                 (game::get_handoff(db, &principal, &raw_project, &id)?, id)
-            },
+            }
             "general.milestone.list" => {
-                let (items, page) = general::list_milestones(db, &principal, &raw_project, limit, offset)?;
+                let (items, page) =
+                    general::list_milestones(db, &principal, &raw_project, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
-            },
+            }
             "general.material.list" => {
-                let (items, page) = general::list_materials(db, &principal, &raw_project, limit, offset)?;
+                let (items, page) =
+                    general::list_materials(db, &principal, &raw_project, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
-            },
-            "general.stats.read" => {
-                (serde_json::to_value(general::read_stats(db, &principal, &raw_project)?)?, raw_project.clone())
-            },
+            }
+            "general.stats.read" => (
+                serde_json::to_value(general::read_stats(db, &principal, &raw_project)?)?,
+                raw_project.clone(),
+            ),
             "general.material.read" => {
                 let id = need(args, "material_id")?;
                 let item = general::read_material(db, &principal, &raw_project, &id)?;
                 (serde_json::to_value(item)?, id)
             }
-            "development.summary.get" => {
-                (serde_json::to_value(development::get_summary(db, &principal, &raw_project)?)?, raw_project.clone())
-            },
-            "development.git.snapshot.get" => {
-                (serde_json::to_value(development::get_git_snapshot(db, &principal, &raw_project)?)?, raw_project.clone())
-            },
+            "development.summary.get" => (
+                serde_json::to_value(development::get_summary(db, &principal, &raw_project)?)?,
+                raw_project.clone(),
+            ),
+            "development.git.snapshot.get" => (
+                serde_json::to_value(development::get_git_snapshot(db, &principal, &raw_project)?)?,
+                raw_project.clone(),
+            ),
             "development.task_evidence.list" => {
-                let (items, page) = development::list_task_evidence(db, &principal, &raw_project, &need(args, "task_id")?, limit, offset)?;
-                (page_list(items, page)?, raw_project.clone())
-            },
-            "development.build_trace.list" => {
-                let (items, page) = development::list_build_trace(
-                    db, &principal, &raw_project, &need(args, "task_id")?, limit, offset,
+                let (items, page) = development::list_task_evidence(
+                    db,
+                    &principal,
+                    &raw_project,
+                    &need(args, "task_id")?,
+                    limit,
+                    offset,
                 )?;
                 (page_list(items, page)?, raw_project.clone())
-            },
+            }
+            "development.build_trace.list" => {
+                let (items, page) = development::list_build_trace(
+                    db,
+                    &principal,
+                    &raw_project,
+                    &need(args, "task_id")?,
+                    limit,
+                    offset,
+                )?;
+                (page_list(items, page)?, raw_project.clone())
+            }
             "development.item.list" => {
                 let (items, page) = development::list_items(
                     db,
@@ -1220,46 +1244,94 @@ pub(crate) fn call(
                     offset,
                 )?;
                 (page_list(items, page)?, raw_project.clone())
-            },
+            }
             "development.item.get" => {
                 let item_id = need(args, "item_id")?;
                 let item = development::get_item(db, &principal, &raw_project, &item_id)?;
                 (serde_json::to_value(item)?, item_id)
-            },
-            "game.facts.confirm" | "game.build.create" | "game.test.create" | "game.asset.save"
+            }
+            "game.facts.confirm"
+            | "game.build.create"
+            | "game.test.create"
+            | "game.asset.save"
             | "game.delivery.create"
-            | "general.milestone.save" | "general.material.save" | "development.task_link.create"
+            | "general.milestone.save"
+            | "general.material.save"
+            | "development.task_link.create"
             | "development.item.save" => {
-                let conn = conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
+                let conn =
+                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let request_id = need_request_id(args)?;
-                let input = args.get("input").cloned().ok_or_else(|| AppError::Validation("缺少 input".into()))?;
+                let input = args
+                    .get("input")
+                    .cloned()
+                    .ok_or_else(|| AppError::Validation("缺少 input".into()))?;
                 registry::validate_payload_size(op, input.to_string().len())?;
                 let guard = crate::agent_access::store::NoGuard;
                 let value = match op {
                     "game.facts.confirm" => serde_json::to_value(game::confirm_facts_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
+                        conn,
+                        &principal,
+                        &raw_project,
+                        serde_json::from_value(input)?,
+                        &guard,
                     )?)?,
                     "game.build.create" => serde_json::to_value(game::create_build_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
+                        conn,
+                        &principal,
+                        &raw_project,
+                        serde_json::from_value(input)?,
+                        &guard,
                     )?)?,
                     "game.test.create" => serde_json::to_value(game::create_test_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
+                        conn,
+                        &principal,
+                        &raw_project,
+                        serde_json::from_value(input)?,
+                        &guard,
                     )?)?,
                     "game.delivery.create" => game::submit_delivery_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &request_id, &guard,
+                        conn,
+                        &principal,
+                        &raw_project,
+                        serde_json::from_value(input)?,
+                        &request_id,
+                        &guard,
                     )?,
                     "game.asset.save" => serde_json::to_value(game::save_asset_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
+                        conn,
+                        &principal,
+                        &raw_project,
+                        serde_json::from_value(input)?,
+                        &guard,
                     )?)?,
-                    "general.milestone.save" => serde_json::to_value(general::save_milestone_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
-                    )?)?,
-                    "general.material.save" => serde_json::to_value(general::save_material_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
-                    )?)?,
-                    "development.task_link.create" => serde_json::to_value(development::create_task_link_in_conn(
-                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
-                    )?)?,
+                    "general.milestone.save" => {
+                        serde_json::to_value(general::save_milestone_in_conn(
+                            conn,
+                            &principal,
+                            &raw_project,
+                            serde_json::from_value(input)?,
+                            &guard,
+                        )?)?
+                    }
+                    "general.material.save" => {
+                        serde_json::to_value(general::save_material_in_conn(
+                            conn,
+                            &principal,
+                            &raw_project,
+                            serde_json::from_value(input)?,
+                            &guard,
+                        )?)?
+                    }
+                    "development.task_link.create" => {
+                        serde_json::to_value(development::create_task_link_in_conn(
+                            conn,
+                            &principal,
+                            &raw_project,
+                            serde_json::from_value(input)?,
+                            &guard,
+                        )?)?
+                    }
                     "development.item.save" => {
                         let item = development::save_item_in_conn(
                             conn,
@@ -1269,7 +1341,7 @@ pub(crate) fn call(
                             &guard,
                         )?;
                         development::item_response(&item)?
-                    },
+                    }
                     _ => unreachable!(),
                 };
                 let id = need(&value, "id")?;

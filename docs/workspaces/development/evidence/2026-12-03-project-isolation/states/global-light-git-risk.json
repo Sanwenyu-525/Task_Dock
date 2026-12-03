@@ -1,0 +1,24 @@
+{
+  "project": "Task Dock 桌面端开发",
+  "mode": "global",
+  "theme": "light",
+  "navs": [
+    "概览",
+    "项目管理",
+    "开发事项",
+    "仓库与风险",
+    "Agent 接续",
+    "构建与验收",
+    "任务关联",
+    "设置",
+    "可视化"
+  ],
+  "active": [
+    "仓库与风险"
+  ],
+  "innerWidth": 1440,
+  "docScrollWidth": 1440,
+  "bodyScrollWidth": 1440,
+  "overflowX": false,
+  "body": "工作台首页 工作协同 工作台 文件工作区 能力中心 工作空间 收集与暂存 3 剪贴板 应用 组件库 自动化与内容 手机互传 任务 23 安全保险箱 项目与系统 资源管理 Agent 微件 行动 16 工作流 历史 更多 设置 TaskDock 工作空间 Task Dock 桌面端 开发 沉浸模式 搜索任务、项目、资源或输入指令… Ctrl+Shift+F 快速创建 Task Dock 桌面端 开发 进行中 目标：主工作区，含调度器与集成台账 工作目录：D:\\Develop\\task_dock 开发工作台 概览 项目管理 开发事项 仓库与风险 Agent 接续 构建与验收 任务关联 设置 可视化 布局 仓库状态 仓库 Task Dock 工作树 主工作树 HEAD a9ab13e3 探测于 22:00:38 工作区变更 50 个文件 已暂存 0 · 未暂存 50 · 未跟踪 0 已暂存 0 未暂存 50 未跟踪 0 分支同步 main upstream 领先 / 落后需要新的只读接口，本轮不猜数字 工作树 主 领先/落后 未读取 风险待处理 1 项 没有高危命中 高 0 中 0 提示 1 Git 工作区变更 改动文件（50） 重新探测 变更文件 提交历史 分支与 Worktree 全部 50 已暂存 0 未暂存 50 未跟踪 0 未暂存 (50) M docs/INTEGRATION_BUILD.md docs 修改 M docs/README.md docs 修改 M docs/acceptance/collection-notes-v2-2026-12-02/report.md docs 修改 M docs/acceptance/files-workspace.md docs 修改 M docs/adr/0028-external-agent-project-isolation.md docs 修改 M docs/agent-workspace/operation-visualization.md docs 修改 M docs/ai-capability-center/README.md docs 修改 M docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/03-五大工作台UI与交互规范.md docs 修改 M docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/05-安全与权限治理规范.md docs 修改 M docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/08-能力中心集成契约.md docs 修改 M docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/09-功能实现矩阵（四态台账）.md docs 修改 M docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/12-外部Agent访问体系与能力中心集成治理规范.md docs 修改 M docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/README.md docs 修改 M docs/ai-capability-center/验收证据/2026-11-30/report.md docs 修改 M docs/architecture/files-workspace.md docs 修改 M docs/collection/ACCEPTANCE_MATRIX.md docs 修改 M docs/collection/CAPTURE_INTEGRATION.md docs 修改 M docs/collection/CAPTURE_INTERACTIONS.md docs 修改 M docs/collection/CAPTURE_SEARCH_AND_FILTER.md docs 修改 M docs/collection/CONTENT_FLOW_V2.md docs 修改 M docs/collection/DATA_MIGRATION_AND_COMPATIBILITY.md docs 修改 M docs/collection/README.md docs 修改 M docs/component-library/03-数据模型与接口契约.md docs 修改 M docs/component-library/05-安全与预览隔离.md docs 修改 M docs/component-library/06-实施路线图与验收标准.md docs 修改 M docs/component-library/08-交互式预览规范.md docs 修改 M docs/component-library/11-组件库工作台交互与体验规范.md docs 修改 M docs/component-library/README.md docs 修改 M docs/features/files-workspace.md docs 修改 M docs/files-workspace/00-总览与开发路线图.md docs 修改 M docs/immersive-workspace/07-视觉与响应式规范.md docs 修改 M docs/notes/ACCEPTANCE_MATRIX.md docs 修改 M docs/notes/EDITOR_DESIGN.md docs 修改 M docs/novel-workspace/01-产品需求与写作工作流.md docs 修改 M docs/novel-workspace/07-概览指标与统计口径.md docs 修改 M docs/novel-workspace/09-UIUX与响应式规范.md docs 修改 M docs/novel-workspace/ui-governance/01-目标架构与布局契约.md docs 修改 M docs/novel-workspace/ui-governance/05-四模块样板设计规范与统一页面契约.md docs 修改 M docs/novel-workspace/ui-governance/README.md docs 修改 M docs/testing/files-workspace.md docs 修改 M docs/ui-themes/14-enterprise-design-system.md docs 修改 M docs/ui-themes/16-style-and-component-inventory.md docs 修改 M docs/ui-themes/21-style-component-governance.md docs 修改 M docs/visual-workbench/03-数据模型与迁移契约.md docs 修改 M docs/visual-workbench/06-MCP与外部Agent契约.md docs 修改 M docs/visual-workbench/09-开发计划与Agent协作边界.md docs 修改 M docs/workspaces/development/ARCHITECTURE.md docs 修改 M docs/workspaces/development/DOMAIN.md docs 修改 M docs/workspaces/development/README.md docs 修改 M scripts/component-discovery.mjs scripts 修改 改动条目超过探测上限，仅列出前 50 项；请以仓库内 `git status` 为准。 风险清单 1 项 重新扫描 全部 1 阻断 0 高 0 中 0 提示 1 未知 0 提示 工作区有 50 处未提交改动。 规则 dirty_tree 风险详情 提示风险 规则 dirty_tree 工作区有 50 处未提交改动。 查看变更文件 关联开发事项 本机探测快照（5） 只作核对 ok main · a9ab13e · 改动 50（改动已截断） · 收录仓库 1 个 刚刚 ok main · a9ab13e · 改动 50（改动已截断） · 收录仓库 1 个 刚刚 ok main · a9ab13e · 改动 50（改动已截断） · 收录仓库 1 个 刚刚 ok main · a9ab13e · 改动 50（改动已截断） · 收录仓库 1 个 刚刚 ok main · a9ab13e · 改动 50（改动已截断） · 收录仓库 1 个 5 分钟前 只反映本机当次探测，不跨机同步，也不作为验收依据。 安全检查 由独立工具执行 密钥泄漏扫描 D1 只登记入口；扫描由独立工具运行，不在本页触发 未接入 运行 依赖漏洞审计 D1 只登记入口；扫描由独立工具运行，不在本页触发 未接入 运行 许可证检查 D1 只登记入口；扫描由独立工具运行，不在本页触发 未接入 运行 本页只做只读探测。需要真实扫描时请在独立安全工具中执行，并把结论登记到「构建与验收」。 以上均为只读探测的事实提示；本工具不会自动执行 reset / stash / clean / checkout / merge / 强制推送。 存在冲突或公共文件改动时，请人工确认文件所有权后再提交，多任务并行时按集成台账的声明路径串行叠加。 打开仓库目录 打开开发工作台 探测于 22:00:38 · Task Dock 桌面端 Agent 0 个会话 构建 82ca810（构建时未提交） · debug · 12-03 20:20 v0.5.0"
+}

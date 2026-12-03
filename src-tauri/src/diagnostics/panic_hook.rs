@@ -24,8 +24,8 @@
 //! `docs/architecture/unified-observability-design.md` §4.3），本模块不越界实现。
 
 use std::any::Any;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
@@ -86,12 +86,7 @@ pub fn install(diag: Arc<Diagnostics>) {
 ///
 /// `location` 为 `(源文件路径, 行号)`；路径只取文件名部分。
 fn build_event(payload: &(dyn Any + Send), location: Option<(&str, u32)>) -> DiagnosticEvent {
-    let mut event = DiagnosticEvent::new(
-        DiagLevel::Error,
-        PANIC_MODULE,
-        PANIC_ACTION,
-        "failed",
-    );
+    let mut event = DiagnosticEvent::new(DiagLevel::Error, PANIC_MODULE, PANIC_ACTION, "failed");
     event.status = Some(DiagStatus::Failed);
     event.error_code = Some(PANIC_ERROR_CODE.to_string());
     event.error_category = Some("runtime".to_string());
@@ -203,7 +198,10 @@ mod tests {
         let event = build_event(&"boom", None);
         let meta = event.metadata.as_ref().expect("应带线程名");
         assert!(meta.contains_key("thread"), "{meta:?}");
-        let thread = meta.get("thread").and_then(|v| v.as_str()).unwrap_or_default();
+        let thread = meta
+            .get("thread")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         assert!(!thread.is_empty());
         // 线程名必须已归一（只含小写字母数字与 `_-.:`）。
         assert!(

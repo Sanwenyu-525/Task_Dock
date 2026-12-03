@@ -52,6 +52,8 @@ export interface PreviewScenario {
 export interface PreviewComponentEntry {
   /** 稳定组件 ID（source:path#symbol）；预览匹配以此为准。 */
   componentId: string;
+  /** 稳定 ID 对应的声明路径；用于旧 Manifest 迁移与身份校验。 */
+  modulePath: string;
   name: string;
   /** 只允许静态字面量 import；由 registry.ts 提供。 */
   load: () => Promise<{ default: ComponentType<any> }>;

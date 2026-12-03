@@ -14,8 +14,8 @@ use crate::agents::managed;
 use crate::agents::mock::{self, MockScenario};
 use crate::agents::{AgentHub, AgentSnapshot};
 use crate::db::{Db, NotificationRow};
-use crate::diagnostics::{self, DiagLevel, DiagStatus, Diagnostics};
 use crate::diagnostics::trace;
+use crate::diagnostics::{self, DiagLevel, DiagStatus, Diagnostics};
 use crate::error::{AppError, AppResult};
 
 /// 解析前端传入的可选 `trace_id`：合法沿用；非法丢弃并重新生成；None 不挂链路。

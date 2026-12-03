@@ -8,7 +8,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
-import type { ProjectTaskLinksPanelProps } from "./ProjectTaskLinksPanel";
+import type {
+  ProjectTaskLinksPanelProps,
+  ProjectTaskSourceRow,
+} from "./ProjectTaskLinksPanel";
 import type { TaskPickerState } from "../workspace/useWorkspaceProjectContext";
 import type { Task, WorkspaceTaskLink } from "../lib/contracts/models";
 
@@ -38,6 +41,23 @@ const link: WorkspaceTaskLink = {
   priority: 2,
   dueAt: null,
   createdAt: "2026-11-20T08:00:00+00:00",
+};
+
+const task2: Task = {
+  ...task,
+  id: "t2",
+  title: "撰写第三章正文",
+};
+
+const sourceRow: ProjectTaskSourceRow = {
+  taskId: "t1",
+  title: "整理第二卷大纲",
+  status: "pending",
+  priority: 2,
+  dueAt: null,
+  linkOrigins: ["plan", "workspace_link"],
+  planPhaseId: "ph1",
+  planPhaseCurrent: true,
 };
 
 function deferred() {
@@ -223,5 +243,199 @@ describe("ProjectTaskLinksPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
     expect(setQuery).toHaveBeenCalledWith("");
     expect(setStatus).toHaveBeenCalledWith("all");
+  });
+
+  it("后台刷新中保留旧已关联任务，并给出更新提示，不清空列表", async () => {
+    render(<ProjectTaskLinksPanel {...props({ links: [link], status: "loading" })} />);
+
+    await screen.findByText("整理第二卷大纲");
+    expect(screen.getByText("正在更新已关联任务…")).toBeTruthy();
+  });
+
+  it("可关联任务首次查询失败：可见错误与重新查询，不显示空列表", async () => {
+    const reload = vi.fn();
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ picker: picker({ error: "db down", tasks: [], reload }) })}
+      />,
+    );
+
+    await screen.findByText("查询任务失败");
+    expect(screen.getByText("db down")).toBeTruthy();
+    expect(screen.queryByTestId("workspace-picker-empty")).toBeNull();
+    fireEvent.click(
+      within(screen.getByTestId("workspace-picker-error")).getByRole("button", {
+        name: "重新查询",
+      }),
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("可关联任务刷新失败保留上次结果，提示展示的是上次查询结果", async () => {
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ picker: picker({ error: "refresh failed", tasks: [task] }) })}
+      />,
+    );
+
+    await screen.findByText("整理第二卷大纲");
+    expect(screen.getByText("更新失败，正在显示上次查询结果")).toBeTruthy();
+  });
+
+  it("归档项目：关联 / 解除写入口置灰，搜索框只读置灰，空态主操作不可点击", async () => {
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ archived: true, links: [link], picker: picker({ tasks: [task] }) })}
+      />,
+    );
+
+    await screen.findAllByText("整理第二卷大纲");
+    expect(
+      (screen.getByRole("button", { name: "解除关联" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect((screen.getByRole("button", { name: "关联" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByLabelText("搜索已关联任务") as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByLabelText("搜索可关联任务") as HTMLInputElement).disabled,
+    ).toBe(true);
+
+    cleanup();
+    render(<ProjectTaskLinksPanel {...props({ archived: true })} />);
+    expect(
+      (screen.getByRole("button", { name: "去选择任务" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("关联在途只禁用当前行，其他任务行的关联按钮仍可操作", async () => {
+    const pending = deferred();
+    const onAddLink = vi.fn(() => pending.promise);
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ picker: picker({ tasks: [task, task2] }), onAddLink })}
+      />,
+    );
+
+    const addButtons = await screen.findAllByRole("button", { name: "关联" });
+    fireEvent.click(addButtons[0]);
+    expect(await screen.findByRole("button", { name: /关联中…/ })).toBeTruthy();
+
+    const otherAdd = screen.getByRole("button", { name: "关联" });
+    expect((otherAdd as HTMLButtonElement).disabled).toBe(false);
+
+    pending.resolve();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "关联" })).toBeTruthy(),
+    );
+  });
+
+  it("关联完成后恢复按钮状态，不清空搜索与筛选条件", async () => {
+    const setQuery = vi.fn();
+    const onAddLink = vi.fn(async () => undefined);
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ picker: picker({ tasks: [task], setQuery }), onAddLink })}
+      />,
+    );
+
+    const search = screen.getByLabelText("搜索可关联任务");
+    fireEvent.change(search, { target: { value: "大纲" } });
+    fireEvent.click(await screen.findByRole("button", { name: "关联" }));
+
+    await waitFor(() => expect(onAddLink).toHaveBeenCalledWith("t1"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "关联" })).toBeTruthy(),
+    );
+    // 写操作不清空搜索条件：setQuery 未被回调到空串。
+    expect(setQuery).toHaveBeenLastCalledWith("大纲");
+  });
+
+  it("解除关联只调用解除接口，不触发关联接口", async () => {
+    const onRemoveLink = vi.fn(async () => undefined);
+    const onAddLink = vi.fn();
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ links: [link], onRemoveLink, onAddLink })}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "解除关联" }));
+    await waitFor(() => expect(onRemoveLink).toHaveBeenCalledWith("t1"));
+    expect(onAddLink).not.toHaveBeenCalled();
+  });
+
+  it("顶部刷新同时重读已关联上下文并重新查询可关联任务", () => {
+    const onRetry = vi.fn();
+    const reload = vi.fn();
+    render(<ProjectTaskLinksPanel {...props({ onRetry, picker: picker({ reload }) })} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("到达 200 条查询上限时明确标注查询范围", async () => {
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ picker: picker({ atWindowLimit: true, tasks: [task] }) })}
+      />,
+    );
+
+    await screen.findByText("整理第二卷大纲");
+    expect(screen.getByText(/已到 200 条查询上限/)).toBeTruthy();
+  });
+
+  it("来源表：渲染任务名称、来源徽标与计划阶段归属", async () => {
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ sourceTasks: [sourceRow], sourceStatus: "ready" })}
+      />,
+    );
+
+    expect(screen.getByLabelText("项目任务来源")).toBeTruthy();
+    expect(screen.getByText("计划关联")).toBeTruthy();
+    expect(screen.getByText("工作空间")).toBeTruthy();
+    expect(screen.getByText("当前计划阶段")).toBeTruthy();
+  });
+
+  it("来源表首次加载中显示加载提示，不提前出现空态", () => {
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ sourceTasks: [], sourceStatus: "loading" })}
+      />,
+    );
+
+    expect(screen.getByText("正在读取统一任务来源…")).toBeTruthy();
+    expect(screen.queryByText("还没有任何来源的项目任务")).toBeNull();
+  });
+
+  it("来源表读取失败：可见错误与重试，不冒充空数据", () => {
+    const onRetry = vi.fn();
+    render(
+      <ProjectTaskLinksPanel
+        {...props({
+          sourceTasks: [],
+          sourceStatus: "error",
+          sourceError: "source down",
+          onRetry,
+        })}
+      />,
+    );
+
+    expect(screen.getByText("统一任务来源读取失败")).toBeTruthy();
+    expect(screen.getByText("source down")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("来源表无数据：显示独立 no-data 空态", () => {
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ sourceTasks: [], sourceStatus: "ready" })}
+      />,
+    );
+
+    expect(screen.getByText("还没有任何来源的项目任务")).toBeTruthy();
   });
 });

@@ -25,24 +25,22 @@ use windows_sys::Win32::Foundation::{
     GENERIC_ALL, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Security::{
-    AddAccessAllowedAce, AllocateAndInitializeSid, EqualSid, FreeSid, GetAce, GetAclInformation,
-    GetLengthSid, GetSecurityDescriptorDacl, GetTokenInformation, InitializeAcl,
+    AclSizeInformation, AddAccessAllowedAce, AllocateAndInitializeSid, EqualSid, FreeSid, GetAce,
+    GetAclInformation, GetLengthSid, GetSecurityDescriptorDacl, GetTokenInformation, InitializeAcl,
     InitializeSecurityDescriptor, SetSecurityDescriptorDacl, SetSecurityDescriptorGroup,
-    SetSecurityDescriptorOwner, ACCESS_ALLOWED_ACE, AclSizeInformation, ACL, ACL_REVISION,
-    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SECURITY_NT_AUTHORITY,
-    SID, SID_IDENTIFIER_AUTHORITY, TOKEN_QUERY, TOKEN_USER, TokenUser, ACL_SIZE_INFORMATION,
+    SetSecurityDescriptorOwner, TokenUser, ACCESS_ALLOWED_ACE, ACL, ACL_REVISION,
+    ACL_SIZE_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR,
+    SECURITY_NT_AUTHORITY, SID, SID_IDENTIFIER_AUTHORITY, TOKEN_QUERY, TOKEN_USER,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FlushFileBuffers, ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, OPEN_EXISTING,
-    PIPE_ACCESS_DUPLEX,
+    CreateFileW, FlushFileBuffers, ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE,
+    OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
 };
 use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PeekNamedPipe, PIPE_READMODE_MESSAGE,
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
-use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcessToken, Sleep,
-};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken, Sleep};
 
 use crate::personal_hub::error::{HubError, HubResult};
 
@@ -124,9 +122,8 @@ struct SingleSidSecurity {
 impl SingleSidSecurity {
     fn new(sid: Vec<u8>, mask: u32) -> HubResult<Self> {
         // ACL 尺寸：ACL 头 + ACE(头+Mask+SidStart) + SID 长度 - SidStart 占位 u32。
-        let ace_size = std::mem::size_of::<ACCESS_ALLOWED_ACE>()
-            - std::mem::size_of::<u32>()
-            + sid.len();
+        let ace_size =
+            std::mem::size_of::<ACCESS_ALLOWED_ACE>() - std::mem::size_of::<u32>() + sid.len();
         let acl_len = std::mem::size_of::<ACL>() + ace_size;
         let acl_words = (acl_len + 7) / 8;
         let mut acl_buf = vec![0u64; acl_words];
@@ -138,8 +135,12 @@ impl SingleSidSecurity {
                     GetLastError()
                 )));
             }
-            if AddAccessAllowedAce(acl_ptr, ACL_REVISION, mask, sid.as_ptr() as *const SID as PSID)
-                == 0
+            if AddAccessAllowedAce(
+                acl_ptr,
+                ACL_REVISION,
+                mask,
+                sid.as_ptr() as *const SID as PSID,
+            ) == 0
             {
                 return Err(HubError::Storage(format!(
                     "AddAccessAllowedAce failed: {}",
@@ -204,7 +205,9 @@ impl SingleSidSecurity {
                 || present == 0
                 || dacl.is_null()
             {
-                return Err(HubError::Storage("DACL missing from security descriptor".into()));
+                return Err(HubError::Storage(
+                    "DACL missing from security descriptor".into(),
+                ));
             }
             let mut info: ACL_SIZE_INFORMATION = std::mem::zeroed();
             if GetAclInformation(
@@ -234,7 +237,9 @@ impl SingleSidSecurity {
                 return Err(HubError::Storage("ACE is not ACCESS_ALLOWED_ACE".into()));
             }
             if allowed.Mask != self.mask {
-                return Err(HubError::Storage("ACE mask does not match requested mask".into()));
+                return Err(HubError::Storage(
+                    "ACE mask does not match requested mask".into(),
+                ));
             }
             let ace_sid = &allowed.SidStart as *const u32 as *const SID as PSID;
             if EqualSid(ace_sid, self.sid.as_ptr() as *const SID as PSID) == 0 {
@@ -432,11 +437,7 @@ fn wake_accept_thread(pipe_name: &str) {
     }
 }
 
-fn accept_loop(
-    handle: isize,
-    shutdown: &AtomicBool,
-    handler: Option<Arc<dyn PipeHandler>>,
-) {
+fn accept_loop(handle: isize, shutdown: &AtomicBool, handler: Option<Arc<dyn PipeHandler>>) {
     unsafe {
         let h = handle as HANDLE;
         while !shutdown.load(Ordering::SeqCst) {
@@ -460,11 +461,7 @@ fn accept_loop(
 /// - PING -> PONG
 /// - STATUS -> RUNNING
 /// - STOP -> 返回 STOPPING（关闭由 service 层经 stop 命令处理）
-fn service_one_client(
-    h: HANDLE,
-    shutdown: &AtomicBool,
-    handler: Option<&dyn PipeHandler>,
-) {
+fn service_one_client(h: HANDLE, shutdown: &AtomicBool, handler: Option<&dyn PipeHandler>) {
     let request = match read_pipe_message(h, MAX_MESSAGE_BYTES, Duration::from_secs(2)) {
         Some(bytes) => bytes,
         None => return,
@@ -516,13 +513,7 @@ fn read_pipe_message(h: HANDLE, max: usize, timeout: Duration) -> Option<Vec<u8>
                 }
                 let mut buf = vec![0u8; avail as usize];
                 let mut read = 0u32;
-                if ReadFile(
-                    h,
-                    buf.as_mut_ptr(),
-                    avail,
-                    &mut read,
-                    ptr::null_mut(),
-                ) == 0
+                if ReadFile(h, buf.as_mut_ptr(), avail, &mut read, ptr::null_mut()) == 0
                     || read == 0
                 {
                     return None;
@@ -588,9 +579,7 @@ pub fn pipe_request(pipe_name: &str, command: &str) -> HubResult<String> {
         CloseHandle(h);
         match response {
             Some(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
-            None => Err(HubError::Network(
-                "read local pipe returned no data".into(),
-            )),
+            None => Err(HubError::Network("read local pipe returned no data".into())),
         }
     }
 }
@@ -627,7 +616,8 @@ mod tests {
                 0
             );
             let foreign_len = GetLengthSid(foreign) as usize;
-            let foreign_bytes = std::slice::from_raw_parts(foreign as *const u8, foreign_len).to_vec();
+            let foreign_bytes =
+                std::slice::from_raw_parts(foreign as *const u8, foreign_len).to_vec();
             FreeSid(foreign);
 
             assert_eq!(
@@ -699,7 +689,11 @@ mod tests {
             "a".repeat(1024)
         );
         let response = pipe_request(&name, &request).expect("long JSON round trip");
-        assert!(response.len() > 1024, "response was truncated: {}", response.len());
+        assert!(
+            response.len() > 1024,
+            "response was truncated: {}",
+            response.len()
+        );
         assert!(response.starts_with(r#"{"ok":true,"echo":"#));
 
         // P1 纯文本命令仍由管道层直接处理，不进入 P3 处理器。

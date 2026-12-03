@@ -452,6 +452,65 @@ describe("NovelOverviewSummary：错误态、归档与交互", () => {
     expect(await within(activity).findByText("第十二章 山门之变")).toBeTruthy();
   });
 
+  it("章节列表返回 null：章节明细就近失败并给原因，保留最近章节，不冒充空列表", async () => {
+    api.novelChapterList.mockResolvedValue(null);
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+
+    const structure = screen.getByLabelText("卷章结构");
+    const chapterError = within(structure).getByRole("alert");
+    expect(chapterError.textContent).toContain("章节明细读取失败");
+    expect(chapterError.textContent).toContain("章节列表返回为空");
+    expect(chapterError.textContent).not.toContain("Cannot read properties");
+    expect(within(structure).queryByText("还没有章节")).toBeNull();
+    expect(within(chapterError).getByRole("button", { name: "重试" })).toBeTruthy();
+
+    // 最近章节来自独立通道，仍保留；统计卡数量仍取统计通道，不用空列表冒充 0
+    const activity = screen.getByLabelText("最近编辑");
+    expect(await within(activity).findByText("第十二章 山门之变")).toBeTruthy();
+    expect(screen.getByTestId("novel-stat-chapters").querySelector(".ui-data-card__value")?.textContent).toBe("12章");
+  });
+
+  it("人物列表返回 null：人物源失败不冒充空态；其它 aux 保留，空馈时进入失败提示并标原因", async () => {
+    // 场景 A：人物源 null，章节 / 世界观 / 时间线已成功——成功条目保留，人物条目不出现，不显示「还没有资料变更」
+    api.novelCharacterList.mockResolvedValue(null);
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+
+    let activity = screen.getByLabelText("最近编辑");
+    expect(await within(activity).findByText("世界观：深空联盟")).toBeTruthy();
+    expect(await within(activity).findByText("时间线：深空会议")).toBeTruthy();
+    expect(within(activity).queryByText("人物：林澈")).toBeNull();
+    expect(within(activity).queryByText("还没有资料变更")).toBeNull();
+    // 统计卡人物数仍取统计通道，不用空列表冒充 0
+    expect(screen.getByTestId("novel-stat-characters").querySelector(".ui-data-card__value")?.textContent).toBe("18人");
+    cleanup();
+
+    // 场景 B：其余馈源也为空，人物源失败进入活动区失败提示；企划与统计仍保留
+    api.novelChapterRecentList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+      kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+    });
+    api.novelTimelineRecentEvents.mockResolvedValue([]);
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+
+    activity = screen.getByLabelText("最近编辑");
+    const activityError = await within(activity).findByRole("alert");
+    expect(activityError.textContent).toContain("最近编辑读取失败");
+    expect(activityError.textContent).toContain("人物档案");
+    expect(activityError.textContent).not.toContain("Cannot read properties");
+    expect(within(activity).queryByText("还没有资料变更")).toBeNull();
+    // 故事企划来自独立通道，仍保留
+    expect(screen.getByText("关于一群少年在球场上追赶自我、面对现实、突破极限的成长故事。")).toBeTruthy();
+  });
+
   it("全部统计读取失败：统计卡显示 —，继续创作/进度/下一步重点都不再显示加载文案", async () => {
     api.novelOverviewStats.mockRejectedValue(new Error("数据库忙"));
     render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);

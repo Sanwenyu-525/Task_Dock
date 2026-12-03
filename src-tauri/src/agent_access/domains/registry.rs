@@ -164,7 +164,9 @@ pub fn find_operation(id: &str) -> Option<&'static DomainOperationDef> {
 pub fn validate_payload_size(id: &str, bytes: usize) -> crate::error::AppResult<()> {
     if let Some(max) = find_operation(id).and_then(|op| op.max_payload_bytes) {
         if bytes > max {
-            return Err(crate::error::AppError::Validation(format!("业务载荷超过 {max} 字节")));
+            return Err(crate::error::AppError::Validation(format!(
+                "业务载荷超过 {max} 字节"
+            )));
         }
     }
     Ok(())
@@ -176,7 +178,10 @@ mod tests {
 
     #[test]
     fn domain_kind_maps_project_kind_explicitly() {
-        assert_eq!(DomainKind::parse("development"), Some(DomainKind::Development));
+        assert_eq!(
+            DomainKind::parse("development"),
+            Some(DomainKind::Development)
+        );
         assert_eq!(DomainKind::parse("general"), Some(DomainKind::General));
         assert_eq!(DomainKind::parse("novel"), Some(DomainKind::Novel));
         assert_eq!(DomainKind::parse("ai_comic"), Some(DomainKind::Comic));
@@ -195,7 +200,12 @@ mod tests {
             access: OperationAccess::Write,
             resource_kind: "novel.chapter",
             permission: Capability::ProjectsWrite,
-            interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest, Interface::File],
+            interfaces: &[
+                Interface::Cli,
+                Interface::Mcp,
+                Interface::Rest,
+                Interface::File,
+            ],
             revision_required: true,
             request_id_required: true,
             max_payload_bytes: Some(256 * 1024),
@@ -220,7 +230,8 @@ mod tests {
         let ops = all_operations();
         let mut ids = std::collections::HashSet::new();
         for op in ops {
-            op.validate().unwrap_or_else(|err| panic!("{} 非法：{err}", op.id));
+            op.validate()
+                .unwrap_or_else(|err| panic!("{} 非法：{err}", op.id));
             assert!(ids.insert(op.id), "操作 ID 重复：{}", op.id);
         }
         for domain in DomainKind::ALL {

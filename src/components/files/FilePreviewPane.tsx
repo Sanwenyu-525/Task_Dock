@@ -26,6 +26,7 @@ import {
   FolderOpen,
   FolderSearch,
   Info,
+  Maximize2,
   Pin,
   PinOff,
   Send,
@@ -68,6 +69,8 @@ export interface FilePreviewPaneProps {
   suspended: boolean;
   pageActive: boolean;
   onClose: () => void;
+  /** 在独立预览弹窗中打开当前目标；面板本身保持选中与布局不变。 */
+  onOpenWindow?: (target: FilePreviewTarget) => void;
   onCommitWidth: (width: number) => void;
   onNotice: (message: string, kind?: "info" | "success" | "error") => void;
 }
@@ -146,6 +149,7 @@ export default function FilePreviewPane({
   suspended,
   pageActive,
   onClose,
+  onOpenWindow,
   onCommitWidth,
   onNotice,
 }: FilePreviewPaneProps) {
@@ -620,15 +624,28 @@ export default function FilePreviewPane({
               </>
             )}
           </div>
-          <button
-            type="button"
-            className="icon-btn sm"
-            aria-label={t("fw.inspector.close")}
-            data-tip={t("fw.inspector.close")}
-            onClick={onClose}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
+          <div className="fw-preview-pane-head-actions">
+            {onOpenWindow && effectiveTarget && effectiveTarget.entry.kind !== "dir" ? (
+              <button
+                type="button"
+                className="icon-btn sm"
+                aria-label={t("fw.inspector.openWindow")}
+                data-tip={t("fw.inspector.openWindowTip")}
+                onClick={() => onOpenWindow(effectiveTarget)}
+              >
+                <Maximize2 size={13} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="icon-btn sm"
+              aria-label={t("fw.inspector.close")}
+              data-tip={t("fw.inspector.close")}
+              onClick={onClose}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
         </header>
 
         {hasContent && !contentSuspended && (

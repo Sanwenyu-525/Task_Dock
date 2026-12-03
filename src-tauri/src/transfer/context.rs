@@ -86,10 +86,12 @@ impl ContextState {
     /// 需要清空单个字段时由前端传空字符串（会被规范化为 `None`）。
     pub fn update(&self, window: &str, patch: TransferContext) -> TransferContext {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let entry = guard.entry(window.to_string()).or_insert_with(|| TransferContext {
-            window: window.to_string(),
-            ..Default::default()
-        });
+        let entry = guard
+            .entry(window.to_string())
+            .or_insert_with(|| TransferContext {
+                window: window.to_string(),
+                ..Default::default()
+            });
         if !patch.module.is_empty() {
             entry.module = patch.module.clone();
         }
@@ -135,10 +137,7 @@ impl ContextState {
 
     /// 诊断：当前持有上下文的窗口数量。
     pub fn window_count(&self) -> usize {
-        self.inner
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .len()
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 }
 

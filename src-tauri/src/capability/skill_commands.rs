@@ -24,7 +24,9 @@ fn data_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
 
 /// 版本化 Agent Skill Adapter 注册表；安装检测与 Task Dock 授权分离。
 #[tauri::command]
-pub fn capability_skill_adapters(db: State<'_, Arc<Db>>) -> AppResult<Vec<adapters::SkillAdapterInfo>> {
+pub fn capability_skill_adapters(
+    db: State<'_, Arc<Db>>,
+) -> AppResult<Vec<adapters::SkillAdapterInfo>> {
     adapters::list_adapter_infos(&db)
 }
 
@@ -107,10 +109,7 @@ pub fn capability_skill_custom_root_add(
 }
 
 #[tauri::command]
-pub fn capability_skill_custom_root_remove(
-    db: State<'_, Arc<Db>>,
-    id: String,
-) -> AppResult<bool> {
+pub fn capability_skill_custom_root_remove(db: State<'_, Arc<Db>>, id: String) -> AppResult<bool> {
     skill_files::remove_custom_root(&db, &id)
 }
 

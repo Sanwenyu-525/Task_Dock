@@ -121,17 +121,22 @@ fn probe_blocking(raw: &str) -> AppResult<StorybookIndexResult> {
     }
     if let Some(length) = response.content_length() {
         if length as usize > INDEX_MAX_BYTES {
-            return Err(AppError::Validation("index.json 超过 4 MiB，已拒绝读取".into()));
+            return Err(AppError::Validation(
+                "index.json 超过 4 MiB，已拒绝读取".into(),
+            ));
         }
     }
     let bytes = response
         .bytes()
         .map_err(|error| AppError::Unavailable(format!("读取 index.json 失败：{error}")))?;
     if bytes.len() > INDEX_MAX_BYTES {
-        return Err(AppError::Validation("index.json 超过 4 MiB，已拒绝读取".into()));
+        return Err(AppError::Validation(
+            "index.json 超过 4 MiB，已拒绝读取".into(),
+        ));
     }
-    let index: RawIndex = serde_json::from_slice(&bytes)
-        .map_err(|error| AppError::Validation(format!("index.json 不是合法的 Storybook v2 索引：{error}")))?;
+    let index: RawIndex = serde_json::from_slice(&bytes).map_err(|error| {
+        AppError::Validation(format!("index.json 不是合法的 Storybook v2 索引：{error}"))
+    })?;
 
     let mut stories: Vec<StorybookStory> = index
         .entries
@@ -180,7 +185,9 @@ fn validate_story_id(story_id: &str) -> AppResult<()> {
         .chars()
         .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
     {
-        return Err(AppError::Validation("Story ID 只能包含字母、数字、-、_、.".into()));
+        return Err(AppError::Validation(
+            "Story ID 只能包含字母、数字、-、_、.".into(),
+        ));
     }
     Ok(())
 }
@@ -198,7 +205,9 @@ pub(crate) fn story_url(base: &reqwest::Url, story_id: &str) -> AppResult<reqwes
 
 /// 读取用户 Storybook 的组件索引；只允许本机地址。
 #[tauri::command]
-pub async fn component_library_storybook_probe(base_url: String) -> AppResult<StorybookIndexResult> {
+pub async fn component_library_storybook_probe(
+    base_url: String,
+) -> AppResult<StorybookIndexResult> {
     tauri::async_runtime::spawn_blocking(move || probe_blocking(&base_url))
         .await
         .map_err(|error| AppError::Unavailable(format!("Storybook 探测任务失败：{error}")))?
@@ -218,9 +227,7 @@ pub fn component_library_storybook_open(
         .map_err(|_| AppError::Validation("无法构造预览窗口地址".into()))?;
 
     if let Some(existing) = app.get_webview_window(PREVIEW_LABEL) {
-        existing
-            .close()
-            .map_err(|error| AppError::Tauri(error))?;
+        existing.close().map_err(|error| AppError::Tauri(error))?;
     }
 
     let window_title = title
@@ -234,9 +241,7 @@ pub fn component_library_storybook_open(
         .min_inner_size(640.0, 480.0)
         .resizable(true)
         .build()?;
-    window
-        .set_focus()
-        .map_err(|error| AppError::Tauri(error))?;
+    window.set_focus().map_err(|error| AppError::Tauri(error))?;
     Ok(())
 }
 

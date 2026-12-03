@@ -124,13 +124,7 @@ pub fn issue(
     let mut gate = global_gate()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    Ok(gate.issue_at(
-        target_type,
-        target_id,
-        task_id,
-        signature,
-        Instant::now(),
-    ))
+    Ok(gate.issue_at(target_type, target_id, task_id, signature, Instant::now()))
 }
 
 /// 消费 token；目标、任务或内容指纹不匹配即失败，token 同时作废。
@@ -230,9 +224,11 @@ mod tests {
 
         gate.consume_at(&token, "item", "i1", Some("t1"), &sig, now)
             .expect("首次确认应通过");
-        assert!(gate
-            .consume_at(&token, "item", "i1", Some("t1"), &sig, now)
-            .is_err(), "token 必须单次使用");
+        assert!(
+            gate.consume_at(&token, "item", "i1", Some("t1"), &sig, now)
+                .is_err(),
+            "token 必须单次使用"
+        );
 
         let (expired, _) = gate.issue_at("item", "i1", None, &sig, now);
         assert!(gate
@@ -262,8 +258,15 @@ mod tests {
             ("item", "i1", Some("t1"), "changed"),
         ] {
             assert!(
-                gate.consume_at(token.as_str(), target_type, target_id, task_id, signature, now)
-                    .is_err(),
+                gate.consume_at(
+                    token.as_str(),
+                    target_type,
+                    target_id,
+                    task_id,
+                    signature,
+                    now
+                )
+                .is_err(),
                 "目标/任务/内容不匹配必须失败"
             );
         }

@@ -591,7 +591,6 @@ fn ensure_chapter(conn: &Connection, project_id: &str, id: &str) -> AppResult<()
     }
 }
 
-
 fn ensure_plotline(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> {
     let exists: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM novel_plotlines WHERE id = ?1 AND project_id = ?2)",
@@ -1376,7 +1375,10 @@ mod tests {
 }
 
 mod snapshots;
-pub use snapshots::{character_arc_snapshot_impl, character_arc_snapshot_in_conn, story_thread_snapshot_impl, story_thread_snapshot_in_conn};
+pub use snapshots::{
+    character_arc_snapshot_impl, character_arc_snapshot_in_conn, story_thread_snapshot_impl,
+    story_thread_snapshot_in_conn,
+};
 
 mod arc_outline_references;
 use arc_outline_references::ensure_outline_node;
@@ -1384,8 +1386,12 @@ pub use arc_outline_references::{capture_arc_outline_references, finish_arc_outl
 
 mod event_reference_versions;
 use event_reference_versions::ensure_timeline_event;
-pub use event_reference_versions::{capture_event_reference_versions,finish_event_reference_versions};
+pub use event_reference_versions::{
+    capture_event_reference_versions, finish_event_reference_versions,
+};
 
 pub(crate) mod scene_reference_versions;
 use scene_reference_versions::ensure_scene;
-pub use scene_reference_versions::{capture_scene_reference_versions, finish_scene_reference_versions};
+pub use scene_reference_versions::{
+    capture_scene_reference_versions, finish_scene_reference_versions,
+};

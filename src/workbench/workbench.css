@@ -62,6 +62,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 .wb-root {
+  position: relative;
   display: grid;
   /* 对照效果图的窗口构图：顶栏横跨整窗，左导航在顶栏之下，底部状态栏通栏。
      `.wb-main` 用 display:contents 把顶栏 / 工作区 / 状态栏提升为根网格项，
@@ -105,6 +106,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   min-height: 0;
   padding: var(--space-2-5) var(--space-2) var(--space-2);
   gap: 2px;
+  /* 导航面必须用抬升面而不是 `--surface-base`：后者是窗口渐变底，
+     在同一窗口底上再铺一次会把半透明渐变叠深、发灰（2026-12-03 实机反馈）。 */
   background: var(--surface-raised);
   /* 右边界细线由分栏拖拽条绘制（`.wb-resizer-nav`），避免 border 与 hover
      细线并排成两根竖线；极窄窗口隐藏拖拽条时由媒体查询补回这条边界。 */
@@ -202,9 +205,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--text-primary);
 }
 .wb-nav-item.active {
-  background: var(--accent-soft);
+  background: transparent;
   border-color: transparent;
-  color: var(--text-primary);
+  color: var(--accent);
   font-weight: 600;
 }
 .wb-nav-item.active .wb-nav-icon {
@@ -745,12 +748,16 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   padding: var(--space-4) var(--space-5);
 }
 
-/* 沉浸态工作空间（ADR-0013 / 2026-11-29 布局修复）：
+/* 沉浸态工作空间（ADR-0013 / 2026-11-29 布局修复 / 2026-12-03 贴边）：
    本层不再承担整页滚动——否则 `.wb-project` 被内容撑高、专属侧栏跟着滚走。
    高度交还给 `.wb-project-immersive`（固定行高的 Grid，侧栏与主列各自内部滚动）。
+   沉浸态同时取消内容宿主的 16/20 外边距，让专属侧栏与顶栏、状态栏、窗口左缘
+   连成一条完整导航轨（与全局导航同构）；主列自己的页面内边距移入
+   `.wb-project-main`，正文不会贴住侧栏。
    Global 模式不加这个属性，`.tab-content` 仍是页面滚动容器，结构不变。 */
 .wb-root[data-workspace-immersive="true"] .tab-content-workspace {
   overflow: hidden;
+  padding: 0;
 }
 
 /* 文件工作区是满幅工具页：页面画布直接铺到内容区边缘，不再由 `.tab-content`
@@ -1401,6 +1408,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   --ws-error: var(--status-error);
 }
 
+/* 小说正文页帧例外：统一停靠工作台在宽屏需要更多正文画布；上限 1600px，
+   仅作用于正文（manuscript）模块，小说概览、人物、世界观等仍沿用 1440px。
+   窄窗口由既有容器查询解除封顶。 */
+.wb-project.wb-project-novel-manuscript {
+  max-width: 1600px;
+}
+
 /* 开发工作台分层构图（2026-11-15 第二轮）：
    第一层「当前任务 + 项目/Git」；第二层「Agent / 交接包 / 验收」；
    第三层「需要处理 + 快速操作」；第四层「工作现场」满宽；第五层「最近待办」满宽。
@@ -2028,12 +2042,12 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-nav-grip:active {
   cursor: grabbing;
 }
-/* 被拖行：轻微浮起（背景 + 柔和阴影），不做缩放与旋转。 */
+/* 被拖行保留平面底色与描边反馈，不通过投影制造浮起效果。 */
 .wb-nav-item.is-dragging {
   z-index: var(--z-content);
   background: var(--surface-raised);
   border-color: color-mix(in srgb, var(--accent) 26%, transparent);
-  box-shadow: var(--shadow-overlay);
+  box-shadow: none;
   color: var(--text-primary);
   cursor: grabbing;
   transition: none;
@@ -2915,6 +2929,30 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+
+/* 小说页头右侧项目级操作：根目录状态 / 项目设置。真实入口，不摆统计填充。 */
+.wb-header-project-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  /* 操作组自身不换行：窄窗口由 ProjectWorkspaceHeader 收进「更多」菜单，
+     不靠 flex-wrap 把按钮堆成多行。 */
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wb-header-project-actions .ws-btn {
+  min-height: 28px;
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-11-5);
+  white-space: nowrap;
+}
+
+.wb-header-project-actions .ws-btn > svg {
+  flex: 0 0 auto;
+}
 /* 窄内容区（工作台默认 1180×760 且右栏展开时约 600px）：动作区换到下一行，
    标题与图标保持一行，不允许把内容挤出容器。 */
 @container wb-content (max-width: 720px) {
@@ -3139,6 +3177,35 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
    恢复 min(1440px, 100%)：宽屏不无限拉伸，窄窗仍以 100% 自适应。 */
 .wb-route > .wb-project {
   max-width: min(1440px, 100%);
+}
+
+/* 小说正文页帧例外：与上方同特异性且更靠后，宽屏放宽到 1600px；
+   只命中正文模块，小说其他模块与其他工作空间保持 1440px。 */
+.wb-route > .wb-project.wb-project-novel-manuscript {
+  max-width: min(1600px, 100%);
+}
+
+/* 正文精修专注写作：只在「小说项目 + 正文模块 + 沉浸态」成立时收起项目
+   导航与页头，把整窗宽度和高度交给正文工作台。退出沉浸即恢复，不换路由、
+   不重挂正文组件；其他模块的沉浸布局保持原样。 */
+.wb-route > .wb-project.wb-project-immersive.wb-project-focus-novel {
+  max-width: none;
+  margin-inline: 0;
+}
+
+.wb-project.wb-project-immersive.wb-project-focus-novel {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wb-project.wb-project-focus-novel .ws-nav,
+.wb-project.wb-project-focus-novel .wb-page-header {
+  display: none;
+}
+
+.wb-project.wb-project-immersive.wb-project-focus-novel > .wb-project-main {
+  grid-column: 1;
+  grid-row: 1;
+  padding: var(--space-2) var(--space-3);
 }
 /* 内容区里的媒体不撑破卡片：只限最大宽度，不改已有高度语义 */
 .wb-route :is(img, video, canvas) {

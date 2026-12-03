@@ -57,13 +57,16 @@ CREATE TABLE IF NOT EXISTS recycle_volume_state (
 );
 
 /// 让默认翻页读有序索引，让统计聚合只读窄列。
-pub const MIGRATION_70: (i64, &str) = (70, r#"
+pub const MIGRATION_70: (i64, &str) = (
+    70,
+    r#"
 DROP INDEX IF EXISTS recycle_idx_deleted;
 DROP INDEX IF EXISTS recycle_idx_volume_deleted;
 CREATE INDEX recycle_idx_deleted ON recycle_index(deleted_ms, record_key, bin_root);
 CREATE INDEX recycle_idx_volume_deleted ON recycle_index(volume, deleted_ms, record_key, bin_root);
 CREATE INDEX recycle_idx_volume_stats ON recycle_index(volume, is_dir, size_known, size);
-"#);
+"#,
+);
 
 /// 本应用成功移动/删除过的条目的墓碑（原「恢复后残留元数据」表）。
 ///
@@ -71,7 +74,9 @@ CREATE INDEX recycle_idx_volume_stats ON recycle_index(volume, is_dir, size_know
 /// 的操作中恢复或永久删除（指纹一致），必须抑制回写，不能让旧快照把刚完成的
 /// 真实操作结果覆盖回去。指纹变化说明键被系统复用，墓碑随即失效
 /// （见 `forget_tombstones`）。因此不新增迁移，直接把这张表用作统一墓碑。
-pub const MIGRATION_71: (i64, &str) = (71, r#"
+pub const MIGRATION_71: (i64, &str) = (
+    71,
+    r#"
 CREATE TABLE IF NOT EXISTS recycle_restored_metadata (
     bin_root TEXT NOT NULL,
     record_key TEXT NOT NULL,
@@ -79,7 +84,8 @@ CREATE TABLE IF NOT EXISTS recycle_restored_metadata (
     meta_mtime_ms INTEGER NOT NULL,
     PRIMARY KEY (bin_root, record_key)
 ) WITHOUT ROWID;
-"#);
+"#,
+);
 
 /// 单条索引记录在界面上的状态。
 pub const STATE_PRESENT: &str = "present";
@@ -289,7 +295,8 @@ pub fn page(conn: &Connection, query: &RecycleQuery) -> AppResult<RecyclePage> {
     let mut args: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
     if let Some(pattern) = like_pattern(&query.search) {
-        where_sql.push_str(" AND (file_name LIKE ? ESCAPE '\\' OR original_path LIKE ? ESCAPE '\\')");
+        where_sql
+            .push_str(" AND (file_name LIKE ? ESCAPE '\\' OR original_path LIKE ? ESCAPE '\\')");
         args.push(Box::new(pattern.clone()));
         args.push(Box::new(pattern));
     }
@@ -301,7 +308,12 @@ pub fn page(conn: &Connection, query: &RecycleQuery) -> AppResult<RecyclePage> {
         where_sql.push_str(" AND ");
         where_sql.push_str(clause);
     }
-    if let Some(volume) = query.volume.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+    if let Some(volume) = query
+        .volume
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
         where_sql.push_str(" AND volume = ?");
         args.push(Box::new(volume.to_string()));
     }
@@ -335,9 +347,17 @@ pub fn page(conn: &Connection, query: &RecycleQuery) -> AppResult<RecyclePage> {
         "DESC"
     };
 
-    let where_sql = if where_sql == " WHERE 1=1" { "" } else { where_sql.as_str() };
+    let where_sql = if where_sql == " WHERE 1=1" {
+        ""
+    } else {
+        where_sql.as_str()
+    };
     // 同方向次序允许正反扫描同一个索引。bin_root 让跨卷同名记录也有稳定次序。
-    let tie_direction = if order == "deleted_ms" { direction } else { "ASC" };
+    let tie_direction = if order == "deleted_ms" {
+        direction
+    } else {
+        "ASC"
+    };
     let total: i64 = {
         let sql = format!("SELECT COUNT(*) FROM recycle_index{where_sql}");
         let mut stmt = conn.prepare(&sql)?;
@@ -429,7 +449,13 @@ pub fn stats(conn: &Connection) -> AppResult<RecycleStats> {
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             let volume: String = row.get(0)?;
-            let counts = [row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?];
+            let counts = [
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+            ];
             for (total, count) in totals.iter_mut().zip(counts) {
                 *total = total.saturating_add(count);
             }
@@ -541,11 +567,7 @@ pub fn existing_fingerprints(
 /// 墓碑抑制：只要 `(bin_root, record_key)` 与墓碑指纹一致，任何状态的回写都被
 /// 丢弃（不仅是 `missing_data`）。这样「扫描快照早于操作、写入晚于操作」时，
 /// 旧快照不会把刚恢复/刚永久删除的条目重新写回索引。
-pub fn upsert_items(
-    conn: &Connection,
-    bin_root: &str,
-    items: &[IndexItem],
-) -> AppResult<usize> {
+pub fn upsert_items(conn: &Connection, bin_root: &str, items: &[IndexItem]) -> AppResult<usize> {
     if items.is_empty() {
         return Ok(0);
     }
@@ -601,9 +623,8 @@ pub fn delete_records(conn: &Connection, bin_root: &str, keys: &[String]) -> App
     for chunk in keys.chunks(400) {
         let tx = conn.unchecked_transaction()?;
         {
-            let mut stmt = tx.prepare(
-                "DELETE FROM recycle_index WHERE bin_root = ?1 AND record_key = ?2",
-            )?;
+            let mut stmt =
+                tx.prepare("DELETE FROM recycle_index WHERE bin_root = ?1 AND record_key = ?2")?;
             for key in chunk {
                 removed += stmt.execute(params![bin_root, key])?;
             }
@@ -638,9 +659,8 @@ pub fn mark_removed_batch(conn: &Connection, entries: &[(String, String)]) -> Ap
              SELECT bin_root, record_key, meta_len, meta_mtime_ms FROM recycle_index
              WHERE bin_root = ?1 AND record_key = ?2",
         )?;
-        let mut delete = tx.prepare_cached(
-            "DELETE FROM recycle_index WHERE bin_root = ?1 AND record_key = ?2",
-        )?;
+        let mut delete =
+            tx.prepare_cached("DELETE FROM recycle_index WHERE bin_root = ?1 AND record_key = ?2")?;
         for (bin_root, key) in entries {
             insert.execute(params![bin_root, key])?;
             removed += delete.execute(params![bin_root, key])?;
@@ -651,11 +671,16 @@ pub fn mark_removed_batch(conn: &Connection, entries: &[(String, String)]) -> Ap
 }
 
 /// 某卷全部墓碑指纹（键 → `$I` 指纹）。
-pub fn tombstone_fingerprints(conn: &Connection, bin_root: &str) -> AppResult<std::collections::HashMap<String, (i64, i64)>> {
+pub fn tombstone_fingerprints(
+    conn: &Connection,
+    bin_root: &str,
+) -> AppResult<std::collections::HashMap<String, (i64, i64)>> {
     let mut stmt = conn.prepare(
         "SELECT record_key, meta_len, meta_mtime_ms FROM recycle_restored_metadata WHERE bin_root = ?1",
     )?;
-    let rows = stmt.query_map([bin_root], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
+    let rows = stmt.query_map([bin_root], |row| {
+        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+    })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
@@ -684,7 +709,10 @@ pub fn forget_tombstones(
 
 /// 清空某卷索引（完整重建时使用；只影响缓存，不影响真实回收站）。
 pub fn clear_volume(conn: &Connection, bin_root: &str) -> AppResult<usize> {
-    let removed = conn.execute("DELETE FROM recycle_index WHERE bin_root = ?1", params![bin_root])?;
+    let removed = conn.execute(
+        "DELETE FROM recycle_index WHERE bin_root = ?1",
+        params![bin_root],
+    )?;
     Ok(removed)
 }
 
@@ -932,14 +960,20 @@ pub fn mark_reconcile_required(
          (bin_root, volume, last_sync_ms, last_attempt_ms, state, item_count, known_bytes, \
           unknown_size, error_code) VALUES (?1, ?2, 0, ?3, 'stale', 0, 0, 0, ?4) \
          ON CONFLICT(bin_root) DO UPDATE SET state = 'stale', error_code = excluded.error_code",
-        params![bin_root, volume, chrono::Utc::now().timestamp_millis(), reason],
+        params![
+            bin_root,
+            volume,
+            chrono::Utc::now().timestamp_millis(),
+            reason
+        ],
     )?;
     Ok(())
 }
 
 /// 需要重新对账的卷（`bin_root` 列表）。
 pub fn pending_reconcile(conn: &Connection) -> AppResult<Vec<String>> {
-    let mut stmt = conn.prepare("SELECT bin_root FROM recycle_volume_state WHERE state = 'stale'")?;
+    let mut stmt =
+        conn.prepare("SELECT bin_root FROM recycle_volume_state WHERE state = 'stale'")?;
     let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -1032,19 +1066,39 @@ mod tests {
             assert_eq!(page(conn, &RecycleQuery::default())?.total, 0);
             // 旧扫描快照（同一 `$I` 指纹、present）不得把记录写回。
             let stale = IndexItem {
-                record_key: "A".into(), data_name: "$RA".into(), volume: "D:".into(),
-                original_path: r"D:\dir\A".into(), file_name: "A".into(), is_dir: false,
-                size: 10, size_known: true, deleted_ms: 1, state: STATE_PRESENT.into(),
-                anomaly: None, meta_len: 100, meta_mtime_ms: 10,
+                record_key: "A".into(),
+                data_name: "$RA".into(),
+                volume: "D:".into(),
+                original_path: r"D:\dir\A".into(),
+                file_name: "A".into(),
+                is_dir: false,
+                size: 10,
+                size_known: true,
+                deleted_ms: 1,
+                state: STATE_PRESENT.into(),
+                anomaly: None,
+                meta_len: 100,
+                meta_mtime_ms: 10,
             };
-            assert_eq!(upsert_items(conn, bin_root, std::slice::from_ref(&stale))?, 0);
+            assert_eq!(
+                upsert_items(conn, bin_root, std::slice::from_ref(&stale))?,
+                0
+            );
             assert_eq!(page(conn, &RecycleQuery::default())?.total, 0);
             // 键被系统复用（指纹变化）：墓碑失效，新记录正常入库。
-            let reused = IndexItem { meta_len: 101, meta_mtime_ms: 11, ..stale };
-            assert_eq!(upsert_items(conn, bin_root, std::slice::from_ref(&reused))?, 1);
+            let reused = IndexItem {
+                meta_len: 101,
+                meta_mtime_ms: 11,
+                ..stale
+            };
+            assert_eq!(
+                upsert_items(conn, bin_root, std::slice::from_ref(&reused))?,
+                1
+            );
             assert_eq!(page(conn, &RecycleQuery::default())?.total, 1);
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
     }
 
     #[test]
@@ -1055,15 +1109,25 @@ mod tests {
             insert(conn, "A", "D:", "A", Some(10));
             mark_removed(conn, bin_root, "A")?;
             let orphan = IndexItem {
-                record_key: "A".into(), data_name: "$RA".into(), volume: "D:".into(),
-                original_path: r"D:\dir\A".into(), file_name: "A".into(), is_dir: false,
-                size: 10, size_known: true, deleted_ms: 1, state: STATE_MISSING_DATA.into(),
-                anomaly: None, meta_len: 100, meta_mtime_ms: 10,
+                record_key: "A".into(),
+                data_name: "$RA".into(),
+                volume: "D:".into(),
+                original_path: r"D:\dir\A".into(),
+                file_name: "A".into(),
+                is_dir: false,
+                size: 10,
+                size_known: true,
+                deleted_ms: 1,
+                state: STATE_MISSING_DATA.into(),
+                anomaly: None,
+                meta_len: 100,
+                meta_mtime_ms: 10,
             };
             assert_eq!(upsert_items(conn, bin_root, &[orphan])?, 0);
             assert_eq!(page(conn, &RecycleQuery::default())?.total, 0);
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
     }
 
     #[test]
@@ -1076,11 +1140,15 @@ mod tests {
             let stats = super::stats(conn)?;
             assert_eq!(stats.state, "partial");
             assert_eq!(stats.volumes[0].state, "stale");
-            assert_eq!(stats.volumes[0].error_code.as_deref(), Some("INDEX_UPDATE_FAILED"));
+            assert_eq!(
+                stats.volumes[0].error_code.as_deref(),
+                Some("INDEX_UPDATE_FAILED")
+            );
             set_state(conn, bin_root, "D:", "ok", 0, 0, 0, None, 123)?;
             assert!(pending_reconcile(conn)?.is_empty());
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
     }
 
     #[test]
@@ -1092,7 +1160,10 @@ mod tests {
             }
             for (dir, expected) in [("asc", ["A", "B", "C"]), ("desc", ["C", "B", "A"])] {
                 let mut query = RecycleQuery {
-                    dir: dir.into(), limit: 1, include_stats: true, ..Default::default()
+                    dir: dir.into(),
+                    limit: 1,
+                    include_stats: true,
+                    ..Default::default()
                 };
                 for (offset, expected_name) in expected.into_iter().enumerate() {
                     query.offset = offset;
@@ -1105,7 +1176,8 @@ mod tests {
                 assert!(page(conn, &query)?.items.is_empty());
             }
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
     }
 
     #[test]
@@ -1120,7 +1192,18 @@ mod tests {
         db.with_conn(|conn| {
             insert(conn, "A", "D:", "a.bin", Some(10));
             insert(conn, "B", "D:", "文件夹", None);
-            set_state(conn, r"D:\$Recycle.Bin\S-1", "D:", "ok", 2, 10, 1, None, 123).unwrap();
+            set_state(
+                conn,
+                r"D:\$Recycle.Bin\S-1",
+                "D:",
+                "ok",
+                2,
+                10,
+                1,
+                None,
+                123,
+            )
+            .unwrap();
             let stats = super::stats(conn).unwrap();
             assert_eq!(stats.items, 2);
             assert_eq!(stats.files, 1);
@@ -1152,7 +1235,7 @@ mod tests {
             insert(conn, "A", "D:", "a.txt", Some(1));
             let ids = vec![
                 "D:|A".to_string(),
-                "D:|A".to_string(),   // 重复
+                "D:|A".to_string(),         // 重复
                 "no-separator".to_string(), // 非法
                 "D:|MISSING".to_string(),   // 已消失
             ];

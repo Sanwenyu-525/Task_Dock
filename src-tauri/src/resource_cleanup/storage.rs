@@ -54,15 +54,60 @@ struct Spec {
 
 /// 只列出已知的应用自有目录；新增条目必须能说明归属与是否可重新生成。
 const SPECS: &[Spec] = &[
-    Spec { id: "tts_cache", relative: &[], kind: "regenerable", use_tts_root: true },
-    Spec { id: "clipboard_images", relative: &["clipboard", "images"], kind: "persistent", use_tts_root: false },
-    Spec { id: "clipboard_thumbs", relative: &["clipboard", "thumbs"], kind: "persistent", use_tts_root: false },
-    Spec { id: "shelf_files", relative: &["shelf", "files"], kind: "persistent", use_tts_root: false },
-    Spec { id: "shelf_images", relative: &["shelf", "images"], kind: "persistent", use_tts_root: false },
-    Spec { id: "shelf_thumbs", relative: &["shelf", "thumbs"], kind: "persistent", use_tts_root: false },
-    Spec { id: "agent_inbox", relative: &["agent-inbox"], kind: "persistent", use_tts_root: false },
-    Spec { id: "backups", relative: &["backups"], kind: "persistent", use_tts_root: false },
-    Spec { id: "diagnostics", relative: &["diagnostics"], kind: "persistent", use_tts_root: false },
+    Spec {
+        id: "tts_cache",
+        relative: &[],
+        kind: "regenerable",
+        use_tts_root: true,
+    },
+    Spec {
+        id: "clipboard_images",
+        relative: &["clipboard", "images"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
+    Spec {
+        id: "clipboard_thumbs",
+        relative: &["clipboard", "thumbs"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
+    Spec {
+        id: "shelf_files",
+        relative: &["shelf", "files"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
+    Spec {
+        id: "shelf_images",
+        relative: &["shelf", "images"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
+    Spec {
+        id: "shelf_thumbs",
+        relative: &["shelf", "thumbs"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
+    Spec {
+        id: "agent_inbox",
+        relative: &["agent-inbox"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
+    Spec {
+        id: "backups",
+        relative: &["backups"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
+    Spec {
+        id: "diagnostics",
+        relative: &["diagnostics"],
+        kind: "persistent",
+        use_tts_root: false,
+    },
 ];
 
 /// 独立根：数据根之外、但仍属应用自有的目录。
@@ -154,11 +199,20 @@ fn data_path(root: &Path, relative: &[&str]) -> std::path::PathBuf {
 }
 
 /// 扫描单个目录；不存在返回 None。符号链接/reparse point 直接跳过（不跟随）。
-fn scan_entry(path: &Path, started: Instant, budget: &mut usize) -> Option<Totals> {    let metadata = std::fs::symlink_metadata(path).ok()?;
+fn scan_entry(path: &Path, started: Instant, budget: &mut usize) -> Option<Totals> {
+    let metadata = std::fs::symlink_metadata(path).ok()?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
-        return Some(Totals { bytes: 0, files: 0, truncated: false });
+        return Some(Totals {
+            bytes: 0,
+            files: 0,
+            truncated: false,
+        });
     }
-    let mut totals = Totals { bytes: 0, files: 0, truncated: false };
+    let mut totals = Totals {
+        bytes: 0,
+        files: 0,
+        truncated: false,
+    };
     walk(path, 0, started, budget, &mut totals);
     Some(totals)
 }
@@ -205,10 +259,8 @@ mod tests {
     use std::fs;
 
     fn temp_root(label: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "td-storage-{label}-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("td-storage-{label}-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         root
     }
@@ -225,7 +277,10 @@ mod tests {
         fs::write(root.join("shelf/files/note.txt"), b"hello").unwrap();
         fs::write(root.join("task-dock.db"), vec![0u8; 8]).unwrap();
 
-        let breakdown = scan(Roots { data: &root, tts_cache: Some(&tts) });
+        let breakdown = scan(Roots {
+            data: &root,
+            tts_cache: Some(&tts),
+        });
         let by_id = |id: &str| breakdown.entries.iter().find(|e| e.id == id).unwrap();
         assert_eq!(by_id("tts_cache").bytes, 100);
         assert_eq!(by_id("tts_cache").kind, "regenerable");
@@ -257,8 +312,15 @@ mod tests {
                 return;
             }
         }
-        let breakdown = scan(Roots { data: &root, tts_cache: None });
-        let shelf_files = breakdown.entries.iter().find(|e| e.id == "shelf_files").unwrap();
+        let breakdown = scan(Roots {
+            data: &root,
+            tts_cache: None,
+        });
+        let shelf_files = breakdown
+            .entries
+            .iter()
+            .find(|e| e.id == "shelf_files")
+            .unwrap();
         assert_eq!(shelf_files.bytes, 0, "不得统计链接指向的外部数据");
         fs::remove_dir_all(root).ok();
         fs::remove_dir_all(outside).ok();

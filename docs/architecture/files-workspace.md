@@ -6,6 +6,7 @@
 - 既有实现细节：[docs/ARCHITECTURE.md 文件工作区章节](../ARCHITECTURE.md)、
   [docs/files-workspace-marquee-selection.md](../files-workspace-marquee-selection.md)、
   [docs/files-workspace-list-columns.md](../files-workspace-list-columns.md)（表头对齐与列宽拖拽）
+- Windows 系统能力目标设计：[docs/files-workspace/windows-integration/](../files-workspace/windows-integration/README.md)（Proposed，2026-12-03 并入）
 
 > 本文只描述架构、边界、接口与数据模型；功能状态与验收结论分别见功能台账与验收矩阵。
 > 任何实现与本文冲突时，以代码为准并更新本文。
@@ -1129,6 +1130,96 @@ SVG 安全：SVG 只以 `Blob(image/svg+xml)` 喂给 `<img>`；不在 DOM 注入
 - 两种模式都递增 `reqSeq`，旧响应晚到一律丢弃；
 - 返回 `true/false`；被更新请求取代时返回 `false`，调用方不得据此显示错误。
 
+### 14.14 右侧预览面板 ↔ 独立预览弹窗契约（2026-12-01）
+
+**唯一预览系统**：两种展示形态共用 `preview/FilePreviewContent` 与同一套类型渲染器；
+不允许为「面板 → 弹窗」再建第二套预览组件、第二套请求或第二套媒体会话。
+
+#### 形态与所有权
+
+| 形态 | 容器 | 数据来源 | 生命周期 |
+|---|---|---|---|
+| 右侧预览面板 | `FilePreviewPane`（工作区唯一实例） | 活动窗格选择 → `FilePreviewTarget` | 跟随工作区页面挂载 |
+| 独立预览弹窗 | `QuickPreviewDialog`（工作区唯一实例） | 唯一容器 `FilesWorkspacePanel` 生成的 `PreviewRequest` | 打开到关闭 |
+
+- 面板不自行生成弹窗请求，弹窗也不读 `useFilesWorkspaceStore.selection`；
+- 请求身份 `requestId` 由面板（唯一容器）生成，递增序号 + 时间戳；
+- 关闭后重开同一文件必须得到新的 `requestId`，不得复用上一次的浏览位置。
+
+#### 请求结构
+
+```ts
+interface PreviewRequest {
+  requestId: string;   // 每次发起预览唯一
+  paneId: string;      // 来源窗格，仅用于诊断/归属
+  path: string;        // 目标文件绝对路径
+  dir: string;         // 目标所在目录
+  entries: FsEntry[];  // 打开时的同目录可见条目快照
+}
+type PreviewRequestDetail = Omit<PreviewRequest, "requestId">;
+```
+
+- 从窗格发起（Space / 菜单）时由 `FilePane` 携带 `visibleEntries` 快照；
+- 从右侧面板发起时，`FilesWorkspacePanel` 先用 `previewSelection.target` 生成
+  `path/dir`，再从目录缓存读取同目录条目；缓存不可用时退化为 `[target.entry]`
+  （弹窗仍可展示当前文件，只是不能左右切换）；
+- 弹窗的「第 N / 共 M」与左右切换只基于 `entries` 快照，不隐式刷新目录。
+
+#### 面板 → 弹窗 → 返回
+
+1. 面板标题栏「在独立窗口中打开」只在有预览目标时出现（多选/空选不渲染）；
+2. 点击 → `onOpenWindow(target)` → 容器生成新请求并 `setPreviewRequest`；
+3. 面板进入 `suspended`：内容组件**卸载**（不是 CSS 隐藏），媒体暂停并释放 token、
+   PDF 销毁文档、图片吊销 Blob URL；头部与选择状态保留；
+4. 弹窗打开，使用同一 `FilePreviewContent`；
+5. 弹窗 footer「返回面板预览」或关闭按钮 → `setPreviewRequest(null)`；
+6. 面板恢复挂载，目标仍是原选择，文件列表滚动位置未受影响（列表从未卸载）。
+
+#### 状态归属
+
+| 状态 | 权威位置 | 说明 |
+|---|---|---|
+| 文件选择 / 活动窗格 | `useFilesWorkspaceStore` | 面板与弹窗都不复制选择 |
+| 面板预览目标 | `previewSelection`（由选择派生） | 多选/无选择为 `null` |
+| 弹窗当前索引 | `QuickPreviewDialog.nav`，绑定 `requestId` | 请求变化首次渲染即用新索引 |
+| 目录最新列表 | `dirCache` 订阅（弹窗） | 只用于「已修改」提示，不自动换内容 |
+| 显式刷新版本 | 弹窗 `overrides` | 用户点刷新才换 revision |
+| 面板宽度 | `previewPaneWidth`（持久化设置） | 打开弹窗不改宽度 |
+
+#### 元数据与资源生命周期
+
+- 面板「详细信息」按 `revisionKey(path+size+mtime)` 缓存 `fs_stat`（LRU 32 条），
+  外部改写后版本变化自然重取；
+- 图片：原始字节 → Blob URL，组件卸载/切换文件时吊销一次；
+- PDF：`loadingTask.destroy()` 释放文档与 worker；切页取消未完成的 `renderTask`；
+- 视频/音频：`useMediaPreviewUrl` 获取的媒体 URL 登记在同一 token 跟踪器，
+  释放恰好一次；`key={currentPath}` 保证切换文件先卸载旧实例；
+- 弹窗与面板同一时刻只有一个活动实例（面板挂起），因此不存在两个播放器同时播放；
+- 迟到的异步结果（图片/媒体/PDF/文本）在卸载后一律丢弃，不写入已卸载状态。
+
+#### 类型差异
+
+| 类型 | 面板 | 弹窗 | 特殊边界 |
+|---|---|---|---|
+| 图片 | 适应/缩放/1:1 | 同左，尺寸更大 | 大文件走 Shell 解码回退；SVG 仅 `<img>` |
+| 文本 | 行号 + 高亮 + 截断提示 | 同左，阅读布局 | >160k 字符关闭高亮；只读 |
+| PDF | 单页 + 翻页 + 适应 | 同左，宽松布局 | 每页取消前一渲染任务 |
+| 视频/音频 | 原生媒体控件 + 自定义音频条 | 同左 | 同时只允许一个活动播放器 |
+| 其他 | 不支持占位 | 同左 | 提供「用默认程序打开」 |
+
+#### 异常场景
+
+| 场景 | 行为 |
+|---|---|
+| 当前文件被删除 | 刷新时提示「文件已不存在」；不关闭面板/弹窗，保留错误与重试 |
+| 文件不可读 | 渲染器错误态 + 可操作指引；切到下一个文件可恢复 |
+| 预览失败 | 组件内错误态；`onNotice` 只提示一次（同一错误 2s 去重） |
+| 面板被关闭（弹窗打开期间） | 弹窗继续使用自身请求快照；关闭弹窗后不重新打开面板 |
+| 弹窗被关闭 | 面板恢复挂载；文件选择不变 |
+| 快速切换多个文件 | 请求身份/`key` 变化使旧实例卸载，旧异步结果丢弃 |
+| 多选导致主预览目标变化 | 面板显示统计空态；「在独立窗口中打开」入口消失，不会用旧目标打开弹窗 |
+| 目录事件更新 | 只显示「文件已修改」提示，用户点击刷新才换内容 |
+
 ---
 
 ## 11. 回收站可靠性收敛（2026-11-21）
@@ -1840,4 +1931,111 @@ interface FolderTab {
 - 选择从有到无时同步清空 roving focus；面板 Escape 与“取消选择”按钮同样清焦点，避免无选择时
   仍残留类似选中态的焦点轮廓。
 - 以上均为布局/视口行为，不读写业务数据，不改变选择状态、不新增滚动持久化字段。
+
+## 23. 文件工作区专项修复（2026-12-01）
+
+> 完整缺陷清单、取舍、风险与回滚见
+> [`docs/files-workspace/remediation-2026-12-01/README.md`](../files-workspace/remediation-2026-12-01/README.md)。
+> 本节只固化**数据契约**，供实现与评审对照；接口契约不变。
+
+### 23.1 目录分页与状态裁决
+
+- 后端 `fs_list_dir` 契约不变：`nextOffset` 是绝对偏移，`hasMore` 只表示
+  「因条数/扫描预算停止且目录尚有未读条目」；前端禁止 `offset + scanned` 累加。
+- 前端 `DirState` 新增 `limitReached`（达到 100,000 条安全上限，停止自动翻页），
+  其余字段语义不变；`loading` 只允许该键**最新 `reqSeq`** 清除。
+- 请求开始必须同步 `loading=true` 并通知订阅者；响应与 `finally` 一律按 `reqSeq` 裁决，
+  旧请求不得清除新请求的 `loading` / `inflight`，也不得写 `error`。
+- `loadMore` 失败保留已加载条目；`loadDir(force=true)` 失败保留已有 `listing`，
+  首次加载失败才进入整块错误态。
+- `ensureDir` 是窗格挂载/切标签的唯一入口：30s 内复用缓存，过期走签名探测，
+  不覆盖已加载分页；手动刷新与文件操作后的失效仍走 `refreshDir` / `invalidateDirs`。
+
+### 23.2 搜索完整性
+
+- 窗格搜索/筛选在 `hasMore=true` 时不得只过滤已加载分页：复用
+  `FileSearchSessionController` + `searchWorkspace`（当前目录、`maxDepth=0`、
+  `fs_list_dir` 分页遍历），支持取消与页级进度。
+- 结果达到 `PANE_SEARCH_MAX_RESULTS`（20,000）或存在失败目录时必须显示
+  「结果不完整」，禁止静默截断。
+- 职责边界：`dirCache` 只做列表缓存；`workspaceSearch` 是遍历/匹配唯一实现；
+  `FilePane` 只做条件映射与展示决策。
+
+### 23.3 缩略图版本键
+
+- 前端缓存键与后端缓存输入一致：`path + modifiedMs + size + maxPx`；
+  列表刷新得到新版本即自动换键，旧图不再命中。
+- 每键请求代次裁决乱序；显式失效入口 `invalidateThumbnail(path)` /
+  `invalidateThumbnailDir(dir)`，用于手动刷新与文件操作完成。
+- 队列满时丢弃最旧未执行任务必须回调一次 `null`（不写负缓存），
+  可见卡片不得永久停留在等待态。
+
+### 23.4 文件任务唯一事实源
+
+- 后端 `fsops::JobRegistry` 是 job-backed 操作唯一权威；`fileJobs.ts` 是唯一前端投影。
+- `OperationQueueBar` 按任务 ID 去重；本地 `operationQueue` 只服务无后端快照的遗留 IPC。
+- 高 IO 并发由 Rust 固定 2 worker 控制；移除只包住 `*_job_start` 的前端并发槽。
+
+### 23.5 事件与平台边界
+
+- `taskdock-fw-*` 事件名与 detail 类型统一收敛到 `src/lib/filesWorkspace/events.ts`。
+- `src-tauri/components/files/` 登记为旧源码副本（不参与构建、不再修改）；
+  `src/components/files/` 是当前唯一实现入口。
+- Windows 使用 `ReadDirectoryChangesW` 即时重载；非 Windows、监听预算耗尽或线程
+  创建失败时降级为签名轮询 + 手动刷新，功能不阻塞。
+
+### 23.6 后端分页性能结论（2026-12-01 实测）
+
+- 100,000 条目录、生产页大小 8,000：13 页读完，总耗时 **1,760ms**，
+  最慢单页 **231ms**（Windows 真机，测试临时目录）。
+- 被 `offset` 跳过的条目只做迭代、不取 metadata，因此重复 `read_dir` 的成本
+  在 100k 内可接受；**不引入**带 TTL/容量的后端枚举会话或游标分页。
+- 继续保留 `nextOffset` 绝对偏移契约；若未来前端上限提高或出现慢盘退化，
+  再以本基线为对照重新评估。
+
+---
+
+## 24. Windows 系统能力扩展（Proposed，2026-12-03）
+
+### 24.1 定位
+
+本章只登记目标设计与模块边界摘要，不改变 §1–§23 的现状事实。完整规范见
+[`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md)，
+状态为 `Proposed`；目标 API、类型和错误码均为拟议，不代表已存在。
+
+### 24.2 目标分层
+
+```text
+FilePane / FileList / Sidebar / Dialogs
+  → src/lib/filesWorkspace/* Facades
+  → bridge.ts（IPC 类型契约）
+  → Tauri commands（薄适配器）
+  → Rust 领域模块（known_folders / volume_catalog / attributes / folder_size / archive /
+     network_drive / device_eject）
+  → Windows Shell / COM / OLE / Win32 适配层
+```
+
+依赖方向不得反转：Rust 领域模块不依赖 React，Windows API 封装不依赖 UI，UI 不直接处理原生句柄。
+
+### 24.3 边界摘要
+
+- Known Folders 使用 `SHGetKnownFolderPath`，不以 `%USERPROFILE%` 拼接代替。
+- 卷身份以 Volume GUID 为主，盘符与 mount path 是可变映射；容量不可读返回 `null`。
+- 属性修改只开放 `readonly` / `hidden` / `archive`，逐项报告，不改 ACL。
+- 目录大小分析后台、有界、可取消；不完整结果标 `complete=false`。
+- ZIP 复用 `FW-ARCHIVE-001`，解压前预览，禁止 Zip Slip、解压炸弹和静默覆盖。
+- 网络驱动器与设备安全弹出不保存明文凭据、不强制卸载、不结束占用进程。
+- 系统剪贴板导出写真实 `CF_HDROP`，不改变工作区内部 `Ctrl+C` / `Ctrl+X` 语义。
+- 可选 Shell 原生菜单必须先 Spike，且不阻塞其他阶段。
+
+### 24.4 与现状的关系
+
+- 现有 `file_workspace`、`fsops`、`recycle`、`clipboard`、`shelf` 能力继续复用，不重建操作引擎。
+- 新增 10 个 Feature（`FW-WIN-001`–`005`、`FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、
+  `FW-DEV-001`、`FW-SHELL-001`）已在
+  [`docs/features/files-workspace.md`](../features/files-workspace.md) 登记；本章不重复状态表。
+- 2026-12-03 Phase 1 已落地 `file_workspace/known_folders.rs`、`file_workspace/volume_catalog.rs`
+  与 `fs_known_folders_list` / `fs_volume_catalog_get` / `fs_volume_catalog_refresh` 命令；
+  `resource_cleanup::volumes::collect` 通过适配器复用卷目录，文件工作区导航展示系统目录与
+  卷容量/在线状态。整体规范仍为 `Proposed`，Phase 1 未做原生或 Release 验收。
 

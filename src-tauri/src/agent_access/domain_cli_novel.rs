@@ -1,25 +1,25 @@
 //! 小说 CLI 静态分发，复用统一参数解析与领域用例。
 use super::*;
-#[path = "domain_cli_novel_refs.rs"]
-mod refs_cli;
-#[path = "domain_cli_novel_scenes.rs"]
-mod scenes_cli;
-#[path = "domain_cli_novel_timeline.rs"]
-mod timeline_cli;
+#[path = "domain_cli_novel_arcs.rs"]
+mod arcs_cli;
+#[path = "domain_cli_novel_continuity.rs"]
+mod continuity_cli;
+#[path = "domain_cli_novel_manuscripts.rs"]
+mod manuscripts_cli;
 #[path = "domain_cli_novel_outline.rs"]
 mod outline_cli;
 #[path = "domain_cli_novel_plotlines.rs"]
 mod plotlines_cli;
-#[path = "domain_cli_novel_arcs.rs"]
-mod arcs_cli;
-#[path = "domain_cli_novel_threads.rs"]
-mod threads_cli;
-#[path = "domain_cli_novel_manuscripts.rs"]
-mod manuscripts_cli;
+#[path = "domain_cli_novel_refs.rs"]
+mod refs_cli;
 #[path = "domain_cli_novel_reviews.rs"]
 mod reviews_cli;
-#[path = "domain_cli_novel_continuity.rs"]
-mod continuity_cli;
+#[path = "domain_cli_novel_scenes.rs"]
+mod scenes_cli;
+#[path = "domain_cli_novel_threads.rs"]
+mod threads_cli;
+#[path = "domain_cli_novel_timeline.rs"]
+mod timeline_cli;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn execute_novel(
@@ -34,43 +34,81 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
-    if sub == "ref" && action != "list" {return refs_cli::execute(db,principal,&project,&action,args,request_id,guard);}
-    if sub == "scene" && action != "snapshot" {return scenes_cli::execute(db,principal,&project,&action,args,request_id,guard);}
-    if sub == "outline" {return outline_cli::execute(db,principal,&project,&action,args,request_id,guard);}
+    if sub == "ref" && action != "list" {
+        return refs_cli::execute(db, principal, &project, &action, args, request_id, guard);
+    }
+    if sub == "scene" && action != "snapshot" {
+        return scenes_cli::execute(db, principal, &project, &action, args, request_id, guard);
+    }
+    if sub == "outline" {
+        return outline_cli::execute(db, principal, &project, &action, args, request_id, guard);
+    }
     if sub == "plotline" {
         return plotlines_cli::execute(db, principal, &project, &action, args, request_id, guard);
     }
     if sub == "continuity-finding" || (sub == "continuity" && action != "snapshot") {
-        return continuity_cli::execute(db, principal, &project, sub, &action, args, request_id, guard);
+        return continuity_cli::execute(
+            db, principal, &project, sub, &action, args, request_id, guard,
+        );
     }
     if let Some(kind) = novel::ReviewKind::from_cli(sub) {
-        return reviews_cli::execute(db, principal, &project, kind, &action, args, request_id, guard);
+        return reviews_cli::execute(
+            db, principal, &project, kind, &action, args, request_id, guard,
+        );
     }
     if sub == "revision" {
-        return manuscripts_cli::execute(db, principal, &project, &action, args, request_id, limit, offset, guard);
+        return manuscripts_cli::execute(
+            db, principal, &project, &action, args, request_id, limit, offset, guard,
+        );
     }
     if sub == "thread" && action != "snapshot" {
         return threads_cli::execute(db, principal, &project, &action, args, request_id, guard);
     }
     if action != "snapshot" {
         if let Some(kind) = novel::ArcResourceKind::from_cli(sub) {
-            return arcs_cli::execute(db, principal, &project, kind, &action, args, request_id, guard);
+            return arcs_cli::execute(
+                db, principal, &project, kind, &action, args, request_id, guard,
+            );
         }
     }
-    if let Some(kind)=novel::TimelineResourceKind::from_cli(sub) {return timeline_cli::execute(db,principal,&project,kind,&action,args,request_id,guard);}
+    if let Some(kind) = novel::TimelineResourceKind::from_cli(sub) {
+        return timeline_cli::execute(
+            db, principal, &project, kind, &action, args, request_id, guard,
+        );
+    }
     if let Some(kind) = crate::commands::novel_workspace::NovelEntityKind::from_cli(sub) {
         if action == "delete-impact" {
-            return Ok((novel::preview_entity_deletion(db,principal,&project,kind,&required(args,kind.flag())?)?,None));
+            return Ok((
+                novel::preview_entity_deletion(
+                    db,
+                    principal,
+                    &project,
+                    kind,
+                    &required(args, kind.flag())?,
+                )?,
+                None,
+            ));
         }
         if action == "delete" {
-            return Ok((novel::delete_entity(db,principal,&project,kind,parse_payload(args,kind.delete_operation())?,request_id,guard)?,None));
+            return Ok((
+                novel::delete_entity(
+                    db,
+                    principal,
+                    &project,
+                    kind,
+                    parse_payload(args, kind.delete_operation())?,
+                    request_id,
+                    guard,
+                )?,
+                None,
+            ));
         }
     }
     let mut page = None;
     let value = match (sub, action.as_str()) {
-        ("chapter","recent") => novel::recent_chapters(db,principal,&project,limit)?,
-        ("planning","summary") => novel::planning_summary(db,principal,&project)?,
-        ("timeline","recent") => novel::recent_timeline_events(db,principal,&project,limit)?,
+        ("chapter", "recent") => novel::recent_chapters(db, principal, &project, limit)?,
+        ("planning", "summary") => novel::planning_summary(db, principal, &project)?,
+        ("timeline", "recent") => novel::recent_timeline_events(db, principal, &project, limit)?,
 
         ("brief", "get") => novel::get_brief(db, principal, &project)?,
         ("brief", "save") => {
@@ -82,12 +120,20 @@ pub(super) fn execute_novel(
             novel::preview_relation_deletion(db, principal, &project, &id)?
         }
         ("relation", "delete") => {
-            let input = parse_payload::<novel::DeleteInput>(args, "novel.character_relation.delete")?;
+            let input =
+                parse_payload::<novel::DeleteInput>(args, "novel.character_relation.delete")?;
             novel::delete_relation(db, principal, &project, input, request_id, guard)?
         }
         ("relation", "list") => {
             let character = take_flag(args, "--character-id");
-            let (rows, p) = novel::list_relations(db, principal, &project, character.as_deref(), limit, offset)?;
+            let (rows, p) = novel::list_relations(
+                db,
+                principal,
+                &project,
+                character.as_deref(),
+                limit,
+                offset,
+            )?;
             page = Some(p);
             to_value(rows)?
         }
@@ -96,7 +142,8 @@ pub(super) fn execute_novel(
             novel::get_relation(db, principal, &project, &id)?
         }
         ("relation", "save") => {
-            let input = parse_payload::<novel::SaveRelationInput>(args, "novel.character_relation.save")?;
+            let input =
+                parse_payload::<novel::SaveRelationInput>(args, "novel.character_relation.save")?;
             novel::save_relation(db, principal, &project, input, request_id, guard)?
         }
         (_, "snapshot") => {
@@ -114,7 +161,15 @@ pub(super) fn execute_novel(
         }
         ("chapter", "delete") => {
             let input = parse_payload::<novel::DeleteInput>(args, "novel.chapter.delete")?;
-            novel::delete_resource(db, principal, &project, novel::DeleteKind::Chapter, input, request_id, guard)?
+            novel::delete_resource(
+                db,
+                principal,
+                &project,
+                novel::DeleteKind::Chapter,
+                input,
+                request_id,
+                guard,
+            )?
         }
         ("volume", "delete-impact") => {
             let id = required(args, "--volume-id")?;
@@ -122,7 +177,15 @@ pub(super) fn execute_novel(
         }
         ("volume", "delete") => {
             let input = parse_payload::<novel::DeleteInput>(args, "novel.volume.delete")?;
-            novel::delete_resource(db, principal, &project, novel::DeleteKind::Volume, input, request_id, guard)?
+            novel::delete_resource(
+                db,
+                principal,
+                &project,
+                novel::DeleteKind::Volume,
+                input,
+                request_id,
+                guard,
+            )?
         }
         ("volume", "list") => {
             let (items, p) = novel::list_volumes(db, principal, &project, limit, offset)?;

@@ -132,7 +132,9 @@ pub fn require_in_conn(
             };
             require_agent_in_conn(conn, row_id, capability, scope_resource)
         }
-        Identity::FileImport => require_file_import_in_conn(conn, principal, capability, resource_id),
+        Identity::FileImport => {
+            require_file_import_in_conn(conn, principal, capability, resource_id)
+        }
     }
 }
 
@@ -204,8 +206,15 @@ pub(crate) fn project_task_scope<'a>(
     match principal.identity {
         Identity::LocalHuman | Identity::SystemInternal => Ok((root, None)),
         Identity::RegisteredAgent if principal.import.is_none() => {
-            let row_id = principal.agent_row_id.as_deref().ok_or_else(|| forbidden("缺少 Agent 身份"))?;
-            let capability = if write { Capability::ProjectsWrite } else { Capability::ProjectsRead };
+            let row_id = principal
+                .agent_row_id
+                .as_deref()
+                .ok_or_else(|| forbidden("缺少 Agent 身份"))?;
+            let capability = if write {
+                Capability::ProjectsWrite
+            } else {
+                Capability::ProjectsRead
+            };
             require_agent_in_conn(conn, row_id, capability, &root)?;
             Ok((root, Some(row_id)))
         }
@@ -225,7 +234,6 @@ pub(crate) fn authorize_project_task_write(
     }
     Ok(root)
 }
-
 
 /// 该能力是否以**项目**为资源范围。
 ///
@@ -590,10 +598,7 @@ pub fn authorized_reads(db: &Db, principal: &Principal) -> AppResult<AuthorizedR
                     return Err(forbidden("Agent 已被禁用或撤销"));
                 }
                 if !scope.can_read() {
-                    return Err(forbidden(format!(
-                        "scope={} 不允许读取",
-                        scope.as_str()
-                    )));
+                    return Err(forbidden(format!("scope={} 不允许读取", scope.as_str())));
                 }
                 let mut out = AuthorizedReads::default();
                 let mut stmt = conn.prepare(
@@ -631,7 +636,12 @@ pub fn authorized_reads(db: &Db, principal: &Principal) -> AppResult<AuthorizedR
                 // `readonly` 与 `project_rw` 同一规则：全局读能力不能代替项目 Grant，
                 // 否则「全局只读」会重新变成跨项目读取例外。
                 let granted = granted_project_roots(conn, row_id)?;
-                for slot in [&mut out.projects, &mut out.plans, &mut out.decisions, &mut out.handoffs] {
+                for slot in [
+                    &mut out.projects,
+                    &mut out.plans,
+                    &mut out.decisions,
+                    &mut out.handoffs,
+                ] {
                     if slot.global {
                         slot.global = false;
                         slot.ids = granted.clone();
@@ -646,10 +656,12 @@ pub fn authorized_reads(db: &Db, principal: &Principal) -> AppResult<AuthorizedR
 }
 
 /// 该 Agent 已授权的项目根集合（`mcp_agent_grants`，v91 起外键指向项目根）。
-pub fn granted_project_roots(conn: &Connection, row_id: &str) -> AppResult<std::collections::HashSet<String>> {
-    let mut stmt = conn.prepare(
-        "SELECT project_id FROM mcp_agent_grants WHERE agent_row_id = ?1",
-    )?;
+pub fn granted_project_roots(
+    conn: &Connection,
+    row_id: &str,
+) -> AppResult<std::collections::HashSet<String>> {
+    let mut stmt =
+        conn.prepare("SELECT project_id FROM mcp_agent_grants WHERE agent_row_id = ?1")?;
     let rows = stmt.query_map(rusqlite::params![row_id], |r| r.get::<_, String>(0))?;
     let mut ids = std::collections::HashSet::new();
     for row in rows {
@@ -659,7 +671,11 @@ pub fn granted_project_roots(conn: &Connection, row_id: &str) -> AppResult<std::
 }
 
 /// 是否可读取项目元数据（名称/目标/规划）。**只认 `projects.read`**。
-pub fn can_read_project_metadata(db: &Db, principal: &Principal, project_id: &str) -> AppResult<bool> {
+pub fn can_read_project_metadata(
+    db: &Db,
+    principal: &Principal,
+    project_id: &str,
+) -> AppResult<bool> {
     if project_id.trim().is_empty() {
         return Ok(false);
     }
@@ -684,10 +700,7 @@ pub enum ImportIdentity {
     /// 文件声明了 agent_id，但无法在本机之外验证。
     ClaimedAgent(String),
     /// 由目录授权绑定的已注册 Agent。
-    BoundAgent {
-        row_id: String,
-        agent_id: String,
-    },
+    BoundAgent { row_id: String, agent_id: String },
 }
 
 impl ImportIdentity {
@@ -758,9 +771,15 @@ pub enum FileImportDecision {
     /// 允许执行，携带受限主体。
     Allowed(Principal),
     /// 需要人工批准；不写业务表。
-    NeedsReview { reason: String, authorization_id: String },
+    NeedsReview {
+        reason: String,
+        authorization_id: String,
+    },
     /// 明确拒绝；不写业务表。
-    Rejected { reason: String, authorization_id: String },
+    Rejected {
+        reason: String,
+        authorization_id: String,
+    },
 }
 
 impl FileImportDecision {
@@ -810,32 +829,32 @@ fn list_import_authorizations_in_conn(
     conn: &Connection,
     workspace_row_id: &str,
 ) -> AppResult<Vec<ImportAuthorization>> {
-        let mut stmt = conn.prepare(
-            "SELECT id, workspace_row_id, rel_dir, mode, agent_row_id, capabilities,
+    let mut stmt = conn.prepare(
+        "SELECT id, workspace_row_id, rel_dir, mode, agent_row_id, capabilities,
                     project_id, created_at, updated_at
              FROM agent_import_policies WHERE workspace_row_id = ?1
              ORDER BY rel_dir ASC, created_at ASC",
-        )?;
-        let rows = stmt.query_map(rusqlite::params![workspace_row_id], |r| {
-            let mode: String = r.get(3)?;
-            Ok(ImportAuthorization {
-                id: r.get(0)?,
-                workspace_row_id: r.get(1)?,
-                rel_dir: r.get(2)?,
-                mode: ImportMode::parse(&mode).unwrap_or(ImportMode::Review),
-                agent_row_id: r.get(4)?,
-                capabilities: serde_json::from_str::<Vec<String>>(&r.get::<_, String>(5)?)
-                    .unwrap_or_default(),
-                project_id: r.get(6)?,
-                created_at: r.get(7)?,
-                updated_at: r.get(8)?,
-            })
-        })?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row?);
-        }
-        Ok(out)
+    )?;
+    let rows = stmt.query_map(rusqlite::params![workspace_row_id], |r| {
+        let mode: String = r.get(3)?;
+        Ok(ImportAuthorization {
+            id: r.get(0)?,
+            workspace_row_id: r.get(1)?,
+            rel_dir: r.get(2)?,
+            mode: ImportMode::parse(&mode).unwrap_or(ImportMode::Review),
+            agent_row_id: r.get(4)?,
+            capabilities: serde_json::from_str::<Vec<String>>(&r.get::<_, String>(5)?)
+                .unwrap_or_default(),
+            project_id: r.get(6)?,
+            created_at: r.get(7)?,
+            updated_at: r.get(8)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
 }
 
 /// 写一条目录策略（插入或按 `(workspace, rel_dir)` 覆盖）。仅本机用户可调用。
@@ -923,11 +942,7 @@ pub fn remove_import_authorization(db: &Db, id: &str) -> AppResult<()> {
 }
 
 /// 读取对某条导入路径生效的策略：最长前缀优先，其次显式目录优先于全局。
-fn policy_for(
-    db: &Db,
-    workspace_row_id: &str,
-    rel_path: &str,
-) -> AppResult<Option<ImportPolicy>> {
+fn policy_for(db: &Db, workspace_row_id: &str, rel_path: &str) -> AppResult<Option<ImportPolicy>> {
     db.with_read(|conn| policy_for_in_conn(conn, workspace_row_id, rel_path))
 }
 
@@ -972,13 +987,15 @@ pub(crate) fn check_import_policy_in_conn(
     capability: Capability,
     allow_review: bool,
 ) -> AppResult<()> {
-    let grant = principal.import.as_ref()
+    let grant = principal
+        .import
+        .as_ref()
         .ok_or_else(|| forbidden("导入缺少显式授权上下文"))?;
     let policy = policy_for_in_conn(conn, &expected.workspace_row_id, rel_path)?
         .ok_or_else(|| forbidden("导入目录授权已撤销"))?;
     let auth = policy.authorization;
-    let mode_allowed = auth.mode == ImportMode::Trusted
-        || (allow_review && auth.mode == ImportMode::Review);
+    let mode_allowed =
+        auth.mode == ImportMode::Trusted || (allow_review && auth.mode == ImportMode::Review);
     if !mode_allowed
         || &auth != expected
         || auth.id != grant.authorization_id
@@ -987,8 +1004,14 @@ pub(crate) fn check_import_policy_in_conn(
         || auth.agent_row_id != grant.agent_row_id
         || auth.agent_row_id != principal.agent_row_id
         || !policy.capabilities.contains(&capability)
-        || policy.capabilities.iter().any(|cap| !grant.capabilities.contains(cap))
-        || grant.capabilities.iter().any(|cap| !policy.capabilities.contains(cap))
+        || policy
+            .capabilities
+            .iter()
+            .any(|cap| !grant.capabilities.contains(cap))
+        || grant
+            .capabilities
+            .iter()
+            .any(|cap| !policy.capabilities.contains(cap))
     {
         return Err(forbidden("导入目录策略已变化，请按当前授权重新处理"));
     }
@@ -1025,10 +1048,24 @@ impl<'a> ImportPolicyGuard<'a> {
             let expected = policy_for_in_conn(conn, workspace_row_id, rel_path)?
                 .ok_or_else(|| forbidden("导入目录授权已撤销"))?
                 .authorization;
-            check_import_policy_in_conn(conn, principal, &expected, rel_path, capability, allow_review)?;
+            check_import_policy_in_conn(
+                conn,
+                principal,
+                &expected,
+                rel_path,
+                capability,
+                allow_review,
+            )?;
             Ok(expected)
         })?;
-        Ok(Self { principal, expected, rel_path, capability, allow_review, inner })
+        Ok(Self {
+            principal,
+            expected,
+            rel_path,
+            capability,
+            allow_review,
+            inner,
+        })
     }
 }
 
@@ -1036,7 +1073,12 @@ impl super::store::WriteGuard for ImportPolicyGuard<'_> {
     fn check(&self, conn: &Connection) -> AppResult<()> {
         self.inner.check(conn)?;
         check_import_policy_in_conn(
-            conn, self.principal, &self.expected, self.rel_path, self.capability, self.allow_review,
+            conn,
+            self.principal,
+            &self.expected,
+            self.rel_path,
+            self.capability,
+            self.allow_review,
         )
     }
 
@@ -1150,9 +1192,7 @@ pub fn check_import_resource_scope(
     //    计划 ID 入参可解析到项目根即视为存在。
     let target = effective.trim();
     if !target.is_empty() {
-        let exists = db.with_read(|conn| {
-            Ok(resolve_project_root(conn, target)?.is_some())
-        })?;
+        let exists = db.with_read(|conn| Ok(resolve_project_root(conn, target)?.is_some()))?;
         if !exists {
             return Err(forbidden(format!(
                 "导入目标项目 {target} 不存在（项目已删除或从未存在）"
@@ -1389,7 +1429,11 @@ fn principal_for_import_policy(
     }
 }
 /// 人工批准单次导入：构造一次性授权主体（写能力仅限本次操作）。
-pub fn manual_import_grant(capability: Capability, project_id: &str, approved_by: &str) -> ImportGrant {
+pub fn manual_import_grant(
+    capability: Capability,
+    project_id: &str,
+    approved_by: &str,
+) -> ImportGrant {
     ImportGrant {
         authorization_id: "manual-approval".into(),
         capabilities: vec![capability],

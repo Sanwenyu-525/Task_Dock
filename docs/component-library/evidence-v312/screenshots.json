@@ -1,0 +1,146 @@
+{
+  "base": "http://localhost:5199/cl-preview.html",
+  "captured": [
+    {
+      "name": "browse-grid-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/browse-grid-1440-light.png"
+    },
+    {
+      "name": "browse-list-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/browse-list-1440-light.png"
+    },
+    {
+      "name": "browse-tree-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/browse-tree-1440-light.png"
+    },
+    {
+      "name": "browse-group-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/browse-group-1440-light.png"
+    },
+    {
+      "name": "focus-select-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-select-1440-light.png"
+    },
+    {
+      "name": "focus-inspector-dependencies-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-inspector-dependencies-1440-light.png"
+    },
+    {
+      "name": "full-preview-select-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/full-preview-select-1440-light.png"
+    },
+    {
+      "name": "focus-resized-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-resized-1440-light.png"
+    },
+    {
+      "name": "browse-return-search-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/browse-return-search-1440-light.png"
+    },
+    {
+      "name": "boundary-engineering-711-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/boundary-engineering-711-1440-light.png"
+    },
+    {
+      "name": "boundary-design-system-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/boundary-design-system-1440-light.png"
+    },
+    {
+      "name": "focus-select-1440-dark",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-select-1440-dark.png"
+    },
+    {
+      "name": "full-preview-select-1440-dark",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/full-preview-select-1440-dark.png"
+    },
+    {
+      "name": "focus-select-1280-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-select-1280-light.png"
+    },
+    {
+      "name": "focus-select-1280-inspector-collapsed-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-select-1280-inspector-collapsed-light.png"
+    },
+    {
+      "name": "business-clipboard-item-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/business-clipboard-item-1440-light.png"
+    },
+    {
+      "name": "business-clipboard-group-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/business-clipboard-group-1440-light.png"
+    },
+    {
+      "name": "business-navigation-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/business-navigation-1440-light.png"
+    },
+    {
+      "name": "business-toast-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/business-toast-1440-light.png"
+    },
+    {
+      "name": "business-theme-menu-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/business-theme-menu-1440-light.png"
+    },
+    {
+      "name": "business-theme-menu-open-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/business-theme-menu-open-1440-light.png"
+    },
+    {
+      "name": "business-shelf-1440-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/business-shelf-1440-light.png"
+    },
+    {
+      "name": "theme-isolation-dialog-root-light-preview-dark-1440",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/theme-isolation-dialog-root-light-preview-dark-1440.png"
+    },
+    {
+      "name": "browse-760-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/browse-760-light.png"
+    },
+    {
+      "name": "focus-select-760-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-select-760-light.png"
+    },
+    {
+      "name": "focus-select-1024-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-select-1024-light.png"
+    },
+    {
+      "name": "focus-select-1024-tree-open-light",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/focus-select-1024-tree-open-light.png"
+    },
+    {
+      "name": "synthetic-grid-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-grid-3000.png"
+    },
+    {
+      "name": "synthetic-list-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-list-3000.png"
+    },
+    {
+      "name": "synthetic-tree-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-tree-3000.png"
+    },
+    {
+      "name": "synthetic-group-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-group-3000.png"
+    },
+    {
+      "name": "synthetic-return-scroll-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-return-scroll-3000.png"
+    },
+    {
+      "name": "synthetic-list-return-scroll-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-list-return-scroll-3000.png"
+    },
+    {
+      "name": "synthetic-tree-return-scroll-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-tree-return-scroll-3000.png"
+    },
+    {
+      "name": "synthetic-group-return-scroll-3000",
+      "path": "D:/Develop/task_dock/docs/component-library/evidence-v312/screenshots/synthetic-group-return-scroll-3000.png"
+    }
+  ],
+  "failures": []
+}

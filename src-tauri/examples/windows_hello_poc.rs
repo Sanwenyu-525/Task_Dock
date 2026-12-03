@@ -33,15 +33,15 @@
 
 use core::ffi::c_void;
 
-use windows::core::{factory, GUID, HSTRING, IUnknown, Interface};
+use windows::core::{factory, IUnknown, Interface, GUID, HSTRING};
 use windows::Foundation::IAsyncOperation;
 use windows::Security::Credentials::UI::{
     UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
 };
 use windows::Win32::Foundation::{HRESULT, HWND};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, ShowWindow, CW_USEDEFAULT, SW_SHOWNORMAL, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW,
-    WS_VISIBLE,
+    CreateWindowExW, ShowWindow, CW_USEDEFAULT, SW_SHOWNORMAL, WINDOW_EX_STYLE,
+    WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_future::Async;
 
@@ -52,14 +52,20 @@ const IID_USER_CONSENT_VERIFIER_INTEROP: GUID =
 /// `IUserConsentVerifierInterop` 的 vtable：IInspectable 六槽 + 一个方法。
 #[repr(C)]
 struct InteropVtbl {
-    query_interface: unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
+    query_interface:
+        unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
     add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
     release: unsafe extern "system" fn(*mut c_void) -> u32,
     get_iids: unsafe extern "system" fn(*mut c_void, *mut u32, *mut *mut GUID) -> HRESULT,
     get_runtime_class_name: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> HRESULT,
     get_trust_level: unsafe extern "system" fn(*mut c_void, *mut i32) -> HRESULT,
-    request_verification_for_window_async:
-        unsafe extern "system" fn(*mut c_void, HWND, *mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
+    request_verification_for_window_async: unsafe extern "system" fn(
+        *mut c_void,
+        HWND,
+        *mut c_void,
+        *const GUID,
+        *mut *mut c_void,
+    ) -> HRESULT,
 }
 
 fn main() {
@@ -160,7 +166,9 @@ fn run() -> windows::core::Result<()> {
         UserConsentVerificationResult::Canceled => {
             println!("[PoC] canceled -> per baseline D11 the session MUST be refused")
         }
-        other => println!("[PoC] non-success {other:?} -> per baseline D11 the session MUST be refused"),
+        other => {
+            println!("[PoC] non-success {other:?} -> per baseline D11 the session MUST be refused")
+        }
     }
     Ok(())
 }

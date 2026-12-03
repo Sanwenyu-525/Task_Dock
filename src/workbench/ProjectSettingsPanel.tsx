@@ -126,6 +126,11 @@ export default function ProjectSettingsPanel({
       try {
         const snapshot = await projectHubGetProject(id);
         if (seq !== rootSeq.current) return;
+        // 兑现 null/undefined（或缺 project）：落局部错误与重试，不解引用空值、不用空对象冒充成功。
+        if (snapshot == null || snapshot.project == null) {
+          setRootInfoError("项目根快照返回为空");
+          return;
+        }
         if (snapshot.project.id !== id) {
           setRootInfoError("项目根快照与当前项目不一致，请重试");
           return;
@@ -265,7 +270,7 @@ export default function ProjectSettingsPanel({
       });
       // 写成功后重读快照，用后端权威值刷新 revision 与展示。
       const snapshot = await projectHubGetProject(project.id);
-      if (snapshot.project.id === project.id) setRootInfo(snapshot.project);
+      if (snapshot?.project?.id === project.id) setRootInfo(snapshot.project);
       setEditingRoot(false);
       if (!isCurrentProject()) {
         onNotice("info", "上一项目的目标资料已保存；当前已切换到其他项目");
@@ -280,7 +285,7 @@ export default function ProjectSettingsPanel({
       setRootSaveError(message);
       try {
         const refreshed = await projectHubGetProject(project.id);
-        if (refreshed.project.id === project.id) setRootInfo(refreshed.project);
+        if (refreshed?.project?.id === project.id) setRootInfo(refreshed.project);
       } catch {
         // 重读失败不覆盖已有快照，也不打断当前错误提示。
       }

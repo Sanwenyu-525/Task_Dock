@@ -11,10 +11,16 @@
 //! useNotesStore.test.ts 覆盖。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import type { Note, NoteDraft, NoteSummary, NotesFilter } from "../../store/useNotesStore";
+import type {
+  Note,
+  NoteCategory,
+  NoteDraft,
+  NoteSummary,
+  NotesFilter,
+} from "../../store/useNotesStore";
 
 const store = vi.hoisted(() => ({
   items: [] as NoteSummary[],
@@ -22,6 +28,10 @@ const store = vi.hoisted(() => ({
   locateItem: null as NoteSummary | null,
   query: "",
   filter: "all" as NotesFilter,
+  categoryId: "all" as string,
+  categories: [] as NoteCategory[],
+  tags: [] as Array<{ tag: string; note_count: number }>,
+  tagFilter: null as string | null,
   loading: false,
   loadingMore: false,
   hasMore: false,
@@ -38,6 +48,13 @@ const store = vi.hoisted(() => ({
   loadLinkOptions: vi.fn(async () => undefined),
   setQuery: vi.fn(),
   setFilter: vi.fn(),
+  setCategoryFilter: vi.fn(),
+  setTagFilter: vi.fn(),
+  loadTaxonomy: vi.fn(async () => undefined),
+  createCategory: vi.fn(async () => undefined),
+  updateCategory: vi.fn(async () => undefined),
+  deleteCategory: vi.fn(async () => undefined),
+  reorderCategories: vi.fn(async () => undefined),
   create: vi.fn(async () => ({ id: "new-note" })),
   select: vi.fn(async () => undefined),
   persistLocalDraft: vi.fn(),
@@ -115,6 +132,10 @@ beforeEach(() => {
     locateItem: null,
     query: "",
     filter: "all" as NotesFilter,
+    categoryId: "all",
+    categories: [],
+    tags: [],
+    tagFilter: null,
     loading: false,
     loadingMore: false,
     hasMore: false,
@@ -129,6 +150,55 @@ beforeEach(() => {
 });
 
 describe("NotesPanel", () => {
+  it("分类筛选与标签筛选接入 store，条目展示分类和标签", async () => {
+    const user = userEvent.setup();
+    store.categories = [
+      {
+        id: "cat-work",
+        name: "工作",
+        color_token: "blue",
+        icon_key: "work",
+        sort_order: 1,
+        note_count: 2,
+      },
+    ];
+    store.tags = [{ tag: "项目A", note_count: 3 }];
+    store.items = [
+      {
+        ...summary(),
+        category_id: "cat-work",
+        tags: ["项目A", "周报"],
+      },
+    ];
+    render(<NotesPanel />);
+
+    expect(await screen.findByText("周报草稿")).toBeTruthy();
+    expect(screen.getByText("工作")).toBeTruthy();
+    expect(screen.getByText("#项目A")).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText("按笔记分类筛选"), "cat-work");
+    expect(store.setCategoryFilter).toHaveBeenCalledWith("cat-work");
+
+    const tagGroup = screen.getByRole("group", { name: "按标签筛选" });
+    await user.click(within(tagGroup).getByRole("button", { name: /项目A/ }));
+    expect(store.setTagFilter).toHaveBeenCalledWith("项目A");
+  });
+
+  it("标签默认收起前 8 个，展开后可选择长尾标签", async () => {
+    const user = userEvent.setup();
+    store.items = [summary()];
+    store.tags = Array.from({ length: 9 }, (_, i) => ({
+      tag: `标签${i}`,
+      note_count: i + 1,
+    }));
+    render(<NotesPanel />);
+
+    expect(screen.queryByRole("button", { name: /标签8/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "展开全部标签" }));
+    await user.click(await screen.findByRole("button", { name: /标签8/ }));
+    expect(store.setTagFilter).toHaveBeenCalledWith("标签8");
+  });
+
   it("挂载时加载列表、模板与关联选项，并渲染条目标题与摘录", async () => {
     store.items = [summary()];
     render(<NotesPanel />);

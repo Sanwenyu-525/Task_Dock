@@ -15,18 +15,16 @@ import {
   BookOpen,
   ChevronRight,
   FileText,
-  Image as ImageIcon,
   Link2,
   PenLine,
   Plus,
-  Search,
-  Target,
   Trash2,
 } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
   SearchField,
+  SectionTabs,
   Select,
   WorkspaceState,
   type SelectOption,
@@ -76,13 +74,6 @@ function ArchivedSceneBanner() {
   );
 }
 
-
-/** 场景状态徽章语气：已写/已修订=成功，已删除=错误，其余=中性。 */
-function statusTone(status: SceneStatus): "success" | "error" | "neutral" {
-  if (status === "cut") return "error";
-  if (status === "written" || status === "revised") return "success";
-  return "neutral";
-}
 
 /** 只读时间格式化；空值 / 非法日期一律「暂未提供」，不伪造时间。 */
 function formatSceneTime(iso: string): string | null {
@@ -799,11 +790,17 @@ function SceneLinks({
   );
 }
 
-/* ── 右栏：按内容分组的场景摘要 ────────────────────────────────────── */
+/* ── 右栏：场景上下文（章节 / 顺序 / 已有关联） ──────────────────────── */
+
+interface AsideLinkGroup {
+  type: SceneLinkDraft["entityType"];
+  label: string;
+  available: boolean;
+  items: Array<{ id: string; name: string }>;
+}
 
 function SceneAside({
   selected,
-  draft,
   links,
   events,
   chapter,
@@ -811,9 +808,10 @@ function SceneAside({
   plotlines,
   nodes,
   availability,
+  sceneIndex,
+  sceneCount,
 }: {
   selected: NovelScenePlan | null;
-  draft: ScenePlanDraft;
   links: SceneLinkDraft[];
   events: NovelTimelineEvent[];
   chapter: NovelChapterSummary | null;
@@ -821,40 +819,79 @@ function SceneAside({
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
   availability: SceneAuxAvailability;
+  sceneIndex: number;
+  sceneCount: number;
 }) {
-  const eventLinks = links.filter((link) => link.entityType === "timeline_event");
-  const eventChips = eventLinks
-    .map((link) => events.find((event) => event.id === link.entityId)?.title ?? null)
-    .filter((title): title is string => Boolean(title));
-
-  const emotion = [draft.emotionalStart.trim(), draft.emotionalEnd.trim()]
-    .filter(Boolean)
-    .join(" → ");
-
-  const updated = selected ? formatSceneTime(selected.updatedAt) : null;
-
-  function linkEntityName(link: SceneLinkDraft): string {
+  const nameOf = (link: SceneLinkDraft): string => {
     switch (link.entityType) {
       case "character":
-        return characters.find((item) => item.id === link.entityId)?.name ?? "人物";
+        return (
+          characters.find((item) => item.id === link.entityId)?.name ??
+          `人物 ${link.entityId.slice(0, 8)}`
+        );
       case "plotline":
-        return plotlines.find((item) => item.id === link.entityId)?.name ?? "剧情线";
+        return (
+          plotlines.find((item) => item.id === link.entityId)?.name ??
+          `剧情线 ${link.entityId.slice(0, 8)}`
+        );
       case "outline_node":
-        return nodes.find((item) => item.id === link.entityId)?.title ?? "大纲节点";
+        return (
+          nodes.find((item) => item.id === link.entityId)?.title ??
+          `大纲节点 ${link.entityId.slice(0, 8)}`
+        );
       case "timeline_event":
-        return events.find((event) => event.id === link.entityId)?.title ?? "时间事件";
+        return (
+          events.find((event) => event.id === link.entityId)?.title ??
+          `时间事件 ${link.entityId.slice(0, 8)}`
+        );
     }
-  }
+  };
 
-  const otherLinks = links.filter((link) => link.entityType !== "timeline_event");
-  const otherTypes = ["character", "plotline", "outline_node"] as const;
+  const groups: AsideLinkGroup[] = [
+    {
+      type: "character",
+      label: SCENE_LINK_ENTITY_LABELS.character,
+      available: availability.characters,
+      items: links
+        .filter((link) => link.entityType === "character")
+        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+    },
+    {
+      type: "plotline",
+      label: SCENE_LINK_ENTITY_LABELS.plotline,
+      available: availability.plotlines,
+      items: links
+        .filter((link) => link.entityType === "plotline")
+        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+    },
+    {
+      type: "outline_node",
+      label: SCENE_LINK_ENTITY_LABELS.outline_node,
+      available: availability.nodes,
+      items: links
+        .filter((link) => link.entityType === "outline_node")
+        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+    },
+    {
+      type: "timeline_event",
+      label: SCENE_LINK_ENTITY_LABELS.timeline_event,
+      available: availability.events,
+      items: links
+        .filter((link) => link.entityType === "timeline_event")
+        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+    },
+  ];
+
+  const updated = selected ? formatSceneTime(selected.updatedAt) : null;
+  const orderLabel =
+    selected && sceneCount > 0 ? `第 ${sceneIndex + 1} / 共 ${sceneCount} 个场景` : null;
 
   return (
     <div className="novel-scb-aside-groups">
-      <section className="novel-scb-card" aria-label="场景基础信息">
+      <section className="novel-scb-card" aria-label="场景上下文">
         <header className="novel-scb-card-head">
           <h3 className="novel-scb-card-title">
-            <BookOpen size={14} /> 基础信息
+            <BookOpen size={14} /> 章节与顺序
           </h3>
         </header>
         <div className="novel-scb-stats">
@@ -863,49 +900,18 @@ function SceneAside({
             <span className="novel-scb-stat-value">{chapter?.title ?? <Placeholder />}</span>
           </div>
           <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">场景状态</span>
-            <span className="novel-scb-status" data-tone={statusTone(draft.status)}>
-              {SCENE_STATUS_LABELS[draft.status]}
-            </span>
-          </div>
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">章节结构位置</span>
-            <span className="novel-scb-stat-value">
-              <Placeholder />
-            </span>
-          </div>
-          <div className="novel-scb-stat">
             <span className="novel-scb-stat-label">本章字数</span>
             <span className="novel-scb-stat-value">
               {chapter ? `${chapter.wordCount.toLocaleString("zh-CN")} 字` : <Placeholder />}
             </span>
           </div>
           <div className="novel-scb-stat">
+            <span className="novel-scb-stat-label">章节内顺序</span>
+            <span className="novel-scb-stat-value">{orderLabel ?? <Placeholder />}</span>
+          </div>
+          <div className="novel-scb-stat">
             <span className="novel-scb-stat-label">更新时间</span>
             <span className="novel-scb-stat-value">{updated ?? <Placeholder />}</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="novel-scb-card" aria-label="场景目标">
-        <header className="novel-scb-card-head">
-          <h3 className="novel-scb-card-title">
-            <Target size={14} /> 目标
-          </h3>
-        </header>
-        <p className="novel-scb-aside-text">{draft.sceneGoal.trim() || <Placeholder />}</p>
-        <div className="novel-scb-stats">
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">预计字数</span>
-            <span className="novel-scb-stat-value">
-              {draft.targetWordCount > 0
-                ? `${draft.targetWordCount.toLocaleString("zh-CN")} 字`
-                : <Placeholder />}
-            </span>
-          </div>
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">情绪曲线</span>
-            <span className="novel-scb-stat-value">{emotion || <Placeholder />}</span>
           </div>
         </div>
       </section>
@@ -916,98 +922,32 @@ function SceneAside({
             <Link2 size={14} /> 关联
           </h3>
         </header>
-        <div className="novel-scb-stats">
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">时间线事件</span>
-            <span className="novel-scb-stat-value">
-              {!availability.events ? (
-                <Placeholder />
-              ) : eventChips.length > 0 ? (
-                `${eventChips.length} 个`
-              ) : (
-                <Placeholder />
-              )}
-            </span>
-          </div>
-        </div>
-        {!availability.events ? (
-          <WorkspaceState
-            kind="unavailable"
-            density="inline"
-            title="时间线关联暂不可用"
-            hint="时间线数据读取失败；已保存关联不会丢失，重试后恢复。"
-          />
-        ) : eventChips.length > 0 ? (
-          <div className="novel-scb-chips">
-            {eventChips.map((title, index) => (
-              <span key={`${title}-${index}`} className="novel-scb-chip">
-                {title}
-              </span>
-            ))}
-          </div>
-        ) : null}
-        {otherLinks.length > 0 ? (
-          <div className="novel-scb-link-rows">
-            {otherTypes.map((type) => {
-              const typeLinks = otherLinks.filter((link) => link.entityType === type);
-              if (typeLinks.length === 0) return null;
-              return (
-                <div key={type} className="novel-scb-link-row">
-                  <span className="novel-scb-link-row-label">
-                    {SCENE_LINK_ENTITY_LABELS[type]}
+        {groups.map((group) => (
+          <div key={group.type} className="novel-scb-aside-group">
+            <div className="novel-scb-aside-group-head">
+              <span className="novel-scb-aside-group-label">{group.label}</span>
+              <span className="novel-scb-badge">{group.items.length}</span>
+            </div>
+            {!group.available ? (
+              <WorkspaceState
+                kind="unavailable"
+                density="inline"
+                title={`${group.label}暂不可用`}
+                hint="辅助数据读取失败；已保存关联不会丢失，重试后恢复。"
+              />
+            ) : group.items.length === 0 ? (
+              <p className="novel-scb-aside-empty">还没有关联{group.label}。</p>
+            ) : (
+              <div className="novel-scb-chips">
+                {group.items.map((item) => (
+                  <span key={`${group.type}:${item.id}`} className="novel-scb-chip">
+                    {item.name}
                   </span>
-                  <div className="novel-scb-chips">
-                    {typeLinks.map((link) => (
-                      <span key={link.entityId} className="novel-scb-chip">
-                        {linkEntityName(link)}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            )}
           </div>
-        ) : (
-          <p className="novel-scb-aside-empty">还没有关联人物、剧情线或大纲节点。</p>
-        )}
-        {(!availability.characters ||
-          !availability.plotlines ||
-          !availability.nodes) && (
-          <WorkspaceState
-            kind="stale-error"
-            density="inline"
-            title="部分关联候选暂不可用"
-            hint="人物 / 剧情线 / 大纲数据读取失败；已保存关联仍会显示，重试后恢复编辑。"
-          />
-        )}
-      </section>
-
-      <section className="novel-scb-card" aria-label="叙事呈现">
-        <header className="novel-scb-card-head">
-          <h3 className="novel-scb-card-title">
-            <PenLine size={14} /> 叙事呈现
-          </h3>
-        </header>
-        <div className="novel-scb-stats">
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">冲突</span>
-            <span className="novel-scb-stat-value">
-              {draft.conflict.trim() || <Placeholder />}
-            </span>
-          </div>
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">主题</span>
-            <span className="novel-scb-stat-value">
-              <Placeholder />
-            </span>
-          </div>
-          <div className="novel-scb-stat">
-            <span className="novel-scb-stat-label">重点描写</span>
-            <span className="novel-scb-stat-value">
-              <Placeholder />
-            </span>
-          </div>
-        </div>
+        ))}
       </section>
     </div>
   );
@@ -1264,6 +1204,9 @@ function ScenePlanningContent({
   const coreFirstLoading = data.coreLoading && !data.coreLoaded;
   const coreFirstError = !data.coreLoaded && !data.coreLoading && data.coreError !== null;
   const coreStale = data.coreLoaded && data.coreError !== null;
+  // 已有数据时的后台刷新：旧内容保留，只叠加轻量刷新提示，不清空列表。
+  const coreRefreshing = data.coreLoaded && data.coreLoading;
+  const auxRefreshing = data.auxLoaded && data.auxLoading;
   const auxFailedGroups = SCENE_AUX_GROUPS.filter((group) => data.auxErrors[group] !== null);
   const auxHasCache =
     data.chapters.length +
@@ -1327,6 +1270,23 @@ function ScenePlanningContent({
               重试辅助数据
             </button>
           }
+        />
+      )}
+
+      {coreRefreshing && (
+        <WorkspaceState
+          kind="refreshing"
+          density="inline"
+          title="正在更新场景…"
+          hint="已加载的场景保留；更新完成后自动替换。"
+        />
+      )}
+      {auxRefreshing && (
+        <WorkspaceState
+          kind="refreshing"
+          density="inline"
+          title="正在更新章节、人物与关联…"
+          hint="已加载的辅助列表保留；更新完成后自动替换。"
         />
       )}
 
@@ -1408,16 +1368,13 @@ function ScenePlanningContent({
                   <Plus size={13} /> 新建
                 </button>
               </div>
-              <div className="novel-scb-search">
-                <Search size={14} />
-                <input
-                  className="novel-input"
-                  aria-label="搜索章节或场景"
-                  value={query}
-                  placeholder="搜索章节或场景…"
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
+              <SearchField
+                value={query}
+                onChange={setQuery}
+                placeholder="搜索章节或场景…"
+                ariaLabel="搜索章节或场景"
+                clearLabel="清除关键词"
+              />
               <div className="novel-scb-count">
                 <span>
                   共 {data.chapters.length} 章 · {data.scenes.length} 个场景
@@ -1514,9 +1471,6 @@ function ScenePlanningContent({
                   </div>
 
                   <section className="novel-scb-hero">
-                    <div className="novel-scb-cover" aria-hidden="true">
-                      <ImageIcon size={26} />
-                    </div>
                     <div className="novel-scb-hero-main">
                       <p className="novel-muted">{creating ? "新建场景" : "场景详情"}</p>
                       <h2 className="novel-scb-hero-title">
@@ -1533,23 +1487,16 @@ function ScenePlanningContent({
                     </div>
                   </section>
 
-                  <div className="novel-scb-tabs" role="tablist" aria-label="场景详情页签">
-                    {[
+                  <SectionTabs
+                    items={[
                       { id: "fields" as const, label: "场景信息" },
                       { id: "links" as const, label: "关联" },
-                    ].map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === item.id}
-                        className={`novel-scb-tab${tab === item.id ? " is-active" : ""}`}
-                        onClick={() => setTab(item.id)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
+                    ]}
+                    activeId={tab}
+                    onChange={(id) => setTab(id)}
+                    aria-label="场景详情页签"
+                    idPrefix="scene"
+                  />
 
                   {saveError && (
                     <div className="novel-banner novel-banner-error" role="alert">
@@ -1564,7 +1511,12 @@ function ScenePlanningContent({
                   )}
 
                   {tab === "fields" ? (
-                    <>
+                    <div
+                      id="scene-panel-fields"
+                      role="tabpanel"
+                      aria-labelledby="scene-tab-fields"
+                      className="novel-scb-tabpanel"
+                    >
                       <SceneFields
                         projectId={projectId}
                         draft={draft}
@@ -1596,9 +1548,14 @@ function ScenePlanningContent({
                           </button>
                         )}
                       </div>
-                    </>
+                    </div>
                   ) : (
-                    <>
+                    <div
+                      id="scene-panel-links"
+                      role="tabpanel"
+                      aria-labelledby="scene-tab-links"
+                      className="novel-scb-tabpanel"
+                    >
                       <SceneLinks
                         projectId={projectId}
                         selected={selected}
@@ -1624,16 +1581,15 @@ function ScenePlanningContent({
                           </button>
                         </div>
                       )}
-                    </>
+                    </div>
                   )}
                 </>
               )}
             </section>
 
-            <aside className="novel-scb-aside" aria-label="场景附属信息">
+            <aside className="novel-scb-aside" aria-label="场景上下文">
               <SceneAside
                 selected={selected}
-                draft={draft}
                 links={links}
                 events={data.events}
                 chapter={chapter}
@@ -1641,6 +1597,8 @@ function ScenePlanningContent({
                 plotlines={data.plotlines}
                 nodes={data.nodes}
                 availability={availability}
+                sceneIndex={selectedIndex}
+                sceneCount={chapterScenes.length}
               />
               {selected && !creating && (
                 <div className="novel-scb-actions">

@@ -105,7 +105,10 @@ fn create_project_persists_root_plan_phases_tasks_and_capability() {
 
     let project_id = snapshot.project.id.clone();
     let again = create_project(&db, input("req-1")).unwrap();
-    assert_eq!(again.project.id, project_id, "同一 clientRequestId 必须幂等");
+    assert_eq!(
+        again.project.id, project_id,
+        "同一 clientRequestId 必须幂等"
+    );
     assert_eq!(again.project.task_count, 2, "重复调用不得新增任务");
 
     let listed = list_projects(&db).unwrap();
@@ -185,7 +188,10 @@ fn feature_referencing_missing_phase_is_rejected() {
     let mut bad = input("req-bad-phase");
     bad.features[0].phase_index = Some(9);
     let error = create_project(&db, bad).unwrap_err();
-    assert!(error.to_string().contains("阶段"), "必须拒绝越界阶段: {error}");
+    assert!(
+        error.to_string().contains("阶段"),
+        "必须拒绝越界阶段: {error}"
+    );
     assert_eq!(
         count(&db, "SELECT COUNT(*) FROM workspace_projects"),
         0,
@@ -200,12 +206,19 @@ fn create_two_projects_are_independent_and_listed() {
     let second = create_project(&db, input("req-second")).unwrap();
     assert_ne!(first.project.id, second.project.id);
     assert_eq!(list_projects(&db).unwrap().len(), 2);
-    assert_eq!(get_snapshot(&db, &second.project.id).unwrap().project.task_count, 2);
+    assert_eq!(
+        get_snapshot(&db, &second.project.id)
+            .unwrap()
+            .project
+            .task_count,
+        2
+    );
 }
 
 #[test]
 fn file_database_supports_repeated_create_and_reads() {
-    let path = std::env::temp_dir().join(format!("task-dock-project-hub-{}.db", uuid::Uuid::new_v4()));
+    let path =
+        std::env::temp_dir().join(format!("task-dock-project-hub-{}.db", uuid::Uuid::new_v4()));
     let db = Db::open(&path).unwrap();
     let first = create_project(&db, input("req-file-first")).unwrap();
     assert_eq!(list_projects(&db).unwrap().len(), 1);
@@ -215,7 +228,13 @@ fn file_database_supports_repeated_create_and_reads() {
     let second = create_project(&db, input("req-file-second")).unwrap();
     assert_ne!(first.project.id, second.project.id);
     assert_eq!(list_projects(&db).unwrap().len(), 2);
-    assert_eq!(get_snapshot(&db, &second.project.id).unwrap().project.task_count, 2);
+    assert_eq!(
+        get_snapshot(&db, &second.project.id)
+            .unwrap()
+            .project
+            .task_count,
+        2
+    );
 
     drop(db);
     let _ = std::fs::remove_file(&path);
@@ -289,7 +308,10 @@ fn capability_phase_and_unassigned_task_persist_as_null_not_sentinel() {
         .iter()
         .find(|item| item.name == "全局能力")
         .expect("能力需求必须落库");
-    assert!(global.phase_id.is_none(), "未分配阶段必须是 NULL，不能是哨兵值");
+    assert!(
+        global.phase_id.is_none(),
+        "未分配阶段必须是 NULL，不能是哨兵值"
+    );
 
     let task = snapshot
         .tasks

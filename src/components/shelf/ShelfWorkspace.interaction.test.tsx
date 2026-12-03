@@ -47,6 +47,10 @@ vi.mock("../../lib/fileDrop", async (importOriginal) => {
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 
 import ShelfWorkspace from "./ShelfWorkspace";
+import { createProductionShelfDependencies } from "./shelfDependencies.production";
+
+/** 业务测试统一装配生产依赖；预览隔离由 ShelfPanelAdapter.isolation 专项覆盖。 */
+const shelfDependencies = createProductionShelfDependencies();
 import { useShelfStore } from "../../store/useShelfStore";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
@@ -244,7 +248,7 @@ afterEach(() => {
 async function renderWith(items: ReturnType<typeof row>[]) {
   api.shelfList.mockResolvedValue({ items, total: items.length });
   api.shelfStats.mockResolvedValue(stats(items.length));
-  render(<ShelfWorkspace active />);
+  render(<ShelfWorkspace active dependencies={shelfDependencies} />);
   await screen.findByText(items[0].display_name);
 }
 
@@ -573,7 +577,7 @@ describe("右键菜单与键盘", () => {
   it("空暂存架的空态区域右键同样能打开添加菜单", async () => {
     api.shelfList.mockResolvedValue({ items: [], total: 0 });
     api.shelfStats.mockResolvedValue(stats(0));
-    render(<ShelfWorkspace active />);
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
 
     const list = await screen.findByRole("list", { name: "暂存条目" });
     fireEvent.contextMenu(list, { clientX: 5, clientY: 5 });

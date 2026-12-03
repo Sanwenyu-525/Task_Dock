@@ -172,7 +172,10 @@ mod tests {
         // TOML basic string：反斜杠必须成对，双引号转义；literal string 会损坏路径
         assert!(s.contains(r#"command = "C:\\Program Files\\it's\\taskdock.exe""#));
         assert!(s.contains(r#"env = { "TASKDOCK_MCP_TOKEN" = "tdm_x" }"#));
-        assert!(!s.contains("command = '"), "不得使用无法转义的 literal string");
+        assert!(
+            !s.contains("command = '"),
+            "不得使用无法转义的 literal string"
+        );
     }
 
     #[test]
@@ -211,7 +214,10 @@ mod tests {
             );
         }
         let claude = config_hint("claude-code").unwrap();
-        assert!(claude.contains(".mcp.json") && claude.contains("共享"), "{claude}");
+        assert!(
+            claude.contains(".mcp.json") && claude.contains("共享"),
+            "{claude}"
+        );
         assert!(claude.contains("环境变量"), "{claude}");
     }
 }

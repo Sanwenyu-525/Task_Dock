@@ -11,8 +11,8 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::agent_access::store::{effective_revision, read_revision};
-use crate::error::{AppError, AppResult};
 use crate::agent_access::Principal;
+use crate::error::{AppError, AppResult};
 
 /// 读侧返回的版本快照（架构文档 §7.2 契约）。
 #[derive(Clone, Debug, Serialize)]
@@ -209,7 +209,9 @@ mod tests {
             .unwrap();
         assert_eq!(next, 1);
         let snap = db
-            .with_conn(|conn| read_revision_snapshot(conn, "novel.chapter", "ch-1", "2026-01-02T00:00:00Z"))
+            .with_conn(|conn| {
+                read_revision_snapshot(conn, "novel.chapter", "ch-1", "2026-01-02T00:00:00Z")
+            })
             .unwrap();
         assert_eq!(snap.revision, 1);
     }
@@ -270,7 +272,9 @@ mod tests {
         .unwrap();
         // UI 直接改了业务行：业务时间变了但计数器没动 → 有效版本 +1
         let snap = db
-            .with_conn(|conn| read_revision_snapshot(conn, "novel.chapter", "ch-1", "2026-01-05T00:00:00Z"))
+            .with_conn(|conn| {
+                read_revision_snapshot(conn, "novel.chapter", "ch-1", "2026-01-05T00:00:00Z")
+            })
             .unwrap();
         assert_eq!(snap.revision, 2);
     }
@@ -293,10 +297,14 @@ mod tests {
             )
         })
         .unwrap();
-        db.with_conn(|conn| ensure_baseline(conn, "novel.chapter", "ch-1", &p, "2026-03-01T00:00:00Z"))
-            .unwrap();
+        db.with_conn(|conn| {
+            ensure_baseline(conn, "novel.chapter", "ch-1", &p, "2026-03-01T00:00:00Z")
+        })
+        .unwrap();
         let snap = db
-            .with_conn(|conn| read_revision_snapshot(conn, "novel.chapter", "ch-1", "2026-01-02T00:00:00Z"))
+            .with_conn(|conn| {
+                read_revision_snapshot(conn, "novel.chapter", "ch-1", "2026-01-02T00:00:00Z")
+            })
             .unwrap();
         assert_eq!(snap.revision, 1, "已有版本记录时 baseline 不得重置版本");
     }

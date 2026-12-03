@@ -10,21 +10,20 @@
 //! - 成功但托管清理失败时保留真实结果，不误报为全部失败。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import type { StoreApi } from "zustand";
+import { useStore } from "zustand";
 import { AlertTriangle, FolderOpen, Loader2, Pin, PinOff, X } from "lucide-react";
-import {
-  shelfRecentDirPin,
-  shelfRecentDirRemove,
-  shelfRecentDirs,
-  type ShelfConflictStrategy,
-  type ShelfItem,
-  type ShelfOpEntry,
-  type ShelfOpReport,
-  type ShelfRecentDir,
-} from "../../lib/bridge";
+import type {
+  ShelfConflictStrategy,
+  ShelfItem,
+  ShelfOpEntry,
+  ShelfOpReport,
+  ShelfRecentDir,
+} from "../../lib/contracts/models";
 import { errorMessage } from "../../lib/errors";
-import { useShelfStore } from "../../store/useShelfStore";
+import type { ShelfState } from "../../store/useShelfStore";
 import { useUiStore } from "../../store/useUiStore";
+import type { ShelfFileOperations } from "./shelfDependencyTypes";
 import { Checkbox, Select } from "../ui";
 
 export interface ShelfFileOpRequest {
@@ -43,12 +42,18 @@ function dirName(path: string): string {
 export default function ShelfFileOpPanel({
   request,
   onClose,
+  store,
+  files,
 }: {
   request: ShelfFileOpRequest;
   onClose: () => void;
+  /** 注入 Store：生产为全局 useShelfStore，预览为内存 Store。 */
+  store: StoreApi<ShelfState>;
+  /** 文件能力：生产走 bridge，预览只改演示目录。 */
+  files: Pick<ShelfFileOperations, "recentDirectories" | "pickDirectory">;
 }) {
   const showToast = useUiStore((s) => s.showToast);
-  const runFileOp = useShelfStore((s) => s.runFileOp);
+  const runFileOp = useStore(store, (s) => s.runFileOp);
   const [dirs, setDirs] = useState<ShelfRecentDir[]>([]);
   const [dirsLoading, setDirsLoading] = useState(false);
   const [targetDir, setTargetDir] = useState("");
@@ -106,8 +111,8 @@ export default function ShelfFileOpPanel({
     const seq = ++dirsSeqRef.current;
     setDirsLoading(true);
     try {
-      const raw = await shelfRecentDirs();
-      // 预览 harness 尚未实现该命令时返回 null；按空列表兜底，不影响真实后端约定
+      const raw = await files.recentDirectories.list();
+      // 旧后端/预览 harness 缺省返回空列表，不影响真实后端约定
       const list: ShelfRecentDir[] = Array.isArray(raw) ? raw : [];
       if (!mountedRef.current || seq !== dirsSeqRef.current) return;
       setDirs(list);
@@ -119,7 +124,7 @@ export default function ShelfFileOpPanel({
     } finally {
       if (mountedRef.current && seq === dirsSeqRef.current) setDirsLoading(false);
     }
-  }, [showToast]);
+  }, [files, showToast]);
 
   useEffect(() => {
     // 切换批次：作废旧请求代号，重置本批次表单状态
@@ -143,12 +148,8 @@ export default function ShelfFileOpPanel({
   const browse = async () => {
     if (busyRef.current) return;
     try {
-      const picked = await openDialog({
-        directory: true,
-        multiple: false,
-        title: "选择目标目录",
-      });
-      if (typeof picked === "string") setTargetDir(picked);
+      const picked = await files.pickDirectory("选择目标目录");
+      if (picked) setTargetDir(picked);
     } catch (e) {
       if (!mountedRef.current) return;
       showToast(`选择目录失败：${errorMessage(e)}`, { kind: "error" });
@@ -160,7 +161,7 @@ export default function ShelfFileOpPanel({
     dirsBusyRef.current = true;
     setDirsBusy(true);
     try {
-      await shelfRecentDirPin(dir.path, !dir.pinned);
+      await files.recentDirectories.pin(dir.path, !dir.pinned);
       if (!mountedRef.current) return;
       await loadDirs();
     } catch (e) {
@@ -179,7 +180,7 @@ export default function ShelfFileOpPanel({
     dirsBusyRef.current = true;
     setDirsBusy(true);
     try {
-      await shelfRecentDirRemove(dir.path);
+      await files.recentDirectories.remove(dir.path);
       if (!mountedRef.current) return;
       if (targetDir === dir.path) setTargetDir("");
       await loadDirs();
@@ -201,20 +202,14 @@ export default function ShelfFileOpPanel({
     if (targets.length === 0) return;
     dirsBusyRef.current = true;
     setDirsBusy(true);
-    let failed = 0;
     try {
-      for (const d of targets) {
-        try {
-          await shelfRecentDirRemove(d.path);
-        } catch {
-          failed += 1;
-        }
-      }
+      await files.recentDirectories.clearUnpinned();
       if (!mountedRef.current) return;
       if (targetDir && targets.some((d) => d.path === targetDir)) setTargetDir("");
       await loadDirs();
-      if (failed > 0) {
-        showToast(`有 ${failed} 个最近目录未能移除，请稍后重试`, { kind: "warning" });
+    } catch (e) {
+      if (mountedRef.current) {
+        showToast(`清空最近目录失败：${errorMessage(e)}`, { kind: "warning" });
       }
     } finally {
       if (mountedRef.current) {

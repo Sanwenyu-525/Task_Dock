@@ -1,0 +1,80 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/lib/componentLibrary/previewState.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/lib/componentLibrary/scanWorkerClient.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/components/component-library/catalogModel.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/lib/componentLibrary/ipc.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/lib/componentLibrary/scanner.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 885[2mms[22m[39m
+   [33m[2m✓[22m[39m scanLocalProject V3[2m > [22m识别函数/箭头/memo/forwardRef/类组件，跨文件 Props 与 interface 交叉类型 [33m 728[2mms[22m[39m
+ [32m✓[39m src/components/component-library/preview/previewIdentity.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m src/lib/componentLibrary/storybook.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m src/lib/componentLibrary/componentManifest.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 524[2mms[22m[39m
+ [32m✓[39m src/components/component-library/StorybookPreviewPanel.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 459[2mms[22m[39m
+   [33m[2m✓[22m[39m StorybookPreviewPanel[2m > [22m连接成功后展示 Story 关联，并可断开 [33m 349[2mms[22m[39m
+ [32m✓[39m src/components/component-library/preview/previewRegistry.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 4389[2mms[22m[39m
+   [33m[2m✓[22m[39m Preview Scenario 完整性[2m > [22m所有组件加载的是真实模块（default 为组件函数） [33m 4332[2mms[22m[39m
+ [32m✓[39m src/components/component-library/ScanBanner.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 246[2mms[22m[39m
+ [32m✓[39m src/components/component-library/FocusWorkbench.assets.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 1579[2mms[22m[39m
+ [32m✓[39m src/components/component-library/preview/adapters/ShelfPanelAdapter.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 233[2mms[22m[39m
+ [32m✓[39m src/components/component-library/ComponentSourceDialog.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 2794[2mms[22m[39m
+   [33m[2m✓[22m[39m V3.1 组件源接入确认[2m > [22m先展示路径与扫描限制，确认前不添加、不扫描；无项目时项目源禁用 [33m 1458[2mms[22m[39m
+   [33m[2m✓[22m[39m V3.1 组件源接入确认[2m > [22mVue 项目展示真实探测结果并拒绝接入，不调用 add 或 scan [33m 718[2mms[22m[39m
+   [33m[2m✓[22m[39m V3.1 组件源接入确认[2m > [22m有项目上下文时默认项目源，确认后携带真实 projectId [33m 616[2mms[22m[39m
+ [32m✓[39m src/components/component-library/ComponentLibraryPanel.projectSwitch.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 3738[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel 项目切换[2m > [22mA → B → A：私有源不残留，无效 sourceId 回退 builtin，旧项目数据清空 [33m 1675[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel 项目切换[2m > [22m切换项目时正在加载的旧请求被取消，晚到的旧结果不能覆盖新项目 [33m 678[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel 项目切换[2m > [22mA 扫描中 → B：中止旧扫描、清除扫描 banner，不残留 loading [33m 480[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel 项目切换[2m > [22m切换过程中源被删除：回退 builtin，不显示旧私有源数据 [33m 416[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel 项目切换[2m > [22m新项目源列表加载失败：仍可浏览 builtin，不出现永久 loading [33m 488[2mms[22m[39m
+stderr | src/components/component-library/preview/previewInteractions.test.tsx > 预览错误隔离 > 一个预览抛错不会影响另一个预览
+Error: boom
+    at Boom (D:\Develop\task_dock\src\components\component-library\preview\previewInteractions.test.tsx:285:13)
+    at Object.react_stack_bottom_frame (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:28571:20)
+    at renderWithHooks (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:8030:22)
+    at updateFunctionComponent (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:10569:19)
+    at beginWork (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:12205:18)
+    at runWithFiberInDEV (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at performUnitOfWork (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:19176:22)
+    at workLoopSync (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:19004:41)
+    at renderRootSync (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:18094:35) {
+  [stack]: [Getter/Setter],
+  [message]: 'boom'
+}
+
+The above error occurred in the <Boom> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, PreviewErrorBoundary.
+
+
+ [32m✓[39m src/components/component-library/preview/previewInteractions.test.tsx [2m([22m[2m20 tests[22m[2m)[22m[33m 4410[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mSelect：展开、选择并写回受控值 [33m 629[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mCombobox：输入检索词后选择 [33m 402[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mNumberInput：加、减与范围边界 [33m 369[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mSearchField：输入后清空 [33m 373[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mDatePicker：展开真实日历并选择日期 [33m 528[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mDateTimePicker：展开真实面板并直接输入日期时间 [33m 439[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mCheckbox / Switch：切换并写回 checked [33m 682[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mTooltip：悬停显示，移出关闭；聚焦也可触发 [33m 383[2mms[22m[39m
+ [32m✓[39m src/components/component-library/ComponentLibraryPanel.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 4378[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22m默认渲染可复用组件目录，筛选默认收起且不叠放旧详情页 [33m 737[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22m搜索只保留命中的资产，并更新结果数量 [33m 390[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22m列表、树形、分组和专注模式可切换，卡片不再同时承担内部控件 [33m 739[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22m交互详情：切换场景、操作真实组件并进入完整预览 [33m 381[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22mProps Playground：修改立即反映，恢复默认回到真实默认值 [33m 456[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22m预览主题只作用于预览宿主，不污染应用根主题 [33m 352[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22m专注模式目录可折叠，完整预览与详情共享 Props、焦点可恢复 [33m 469[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel V3[2m > [22m设计规范页展示内置 Token，并可切换分类 [33m 853[2mms[22m[39m
+ [32m✓[39m src/components/component-library/preview/adapters/ShelfPanelAdapter.isolation.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 3044[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfPanel 预览安全隔离（V3.1.2）[2m > [22m空态与填充态：条目、筛选、添加、粘贴、删除、清空都只改预览 Store [33m 1277[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfPanel 预览安全隔离（V3.1.2）[2m > [22m批量关联/标签/重复检测保留完整交互，只走内存实现 [33m 544[2mms[22m[39m
+   [33m[2m✓[22m[39m ShelfPanel 预览安全隔离（V3.1.2）[2m > [22m批量文件移动使用内存 runFileOp，不调用真实文件操作 [33m 320[2mms[22m[39m
+ [32m✓[39m src/components/component-library/preview/previewScenarioSmoke.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 10368[2mms[22m[39m
+   [33m[2m✓[22m[39m V3.1 预览全场景回归[2m > [22m所有登记场景真实加载并可渲染，无错误边界 [33m 10363[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m19 passed[39m[22m[90m (19)[39m
+[2m      Tests [22m [1m[32m124 passed[39m[22m[90m (124)[39m
+[2m   Start at [22m 21:28:01
+[2m   Duration [22m 22.89s[2m (transform 12.68s, setup 1.17s, collect 72.05s, tests 37.12s, environment 69.86s, prepare 7.82s)[22m
+

@@ -64,6 +64,8 @@ import Popover from "../ui/Popover";
 import "./files.css";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
+import { formatBytes } from "../../lib/filesWorkspace/operationProgress";
+import { describePlaceVolume } from "../../lib/filesWorkspace/placeDetail";
 import { isLogged, startOperation, startTracedOperation } from "../../lib/diagnostics";
 import { showDeleteJobOutcome, showFileJobOutcome, showFsOpOutcome } from "./fsOpFeedback";
 import {
@@ -73,6 +75,7 @@ import {
   fsDeleteJobStart,
   fsDeleteVerifiedDuplicates,
   fsPlaces,
+  fsKnownFoldersList,
   projectFoldersList,
   fsStat,
   clipboardSequenceNow,
@@ -82,13 +85,14 @@ import {
   shelfDownloadImageToFolder,
   type FsOpReport,
   type FsPlace,
+  type FsKnownFolder,
   type VerifiedDuplicateDeleteGroup,
 } from "../../lib/bridge";
 import {
   finishFileJob,
   registerFileJob,
-  reportFromJob,
 } from "../../lib/filesWorkspace/fileJobs";
+import { FW_EVENT } from "../../lib/filesWorkspace/events";
 import {
   DirLoadAbortedError,
   DirLoadLimitError,
@@ -145,7 +149,7 @@ import { useSettingsStore } from "../../store/useSettingsStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
-import { parentOf, basename, joinPath, normalizePath } from "../../lib/filesWorkspace/pathUtils";
+import { parentOf, basename, joinPath, normalizePath, samePath } from "../../lib/filesWorkspace/pathUtils";
 import { pickFolder, validateFolderPath, type PickFolderResult } from "../../lib/filesWorkspace/folderPicker";
 import { openDirInFilesWorkspace } from "../../lib/filesWorkspace/reveal";
 import {
@@ -160,11 +164,6 @@ import {
   type TransferEffect,
   type TransferTarget,
 } from "../../lib/filesWorkspace/transfer";
-import {
-  finishQueueOperation,
-  startQueueOperation,
-  withFileOperationSlot,
-} from "../../lib/filesWorkspace/operationQueue";
 
 import OperationQueueBar from "./OperationQueueBar";
 import BatchRenameDialog, { type BatchRenameRequest } from "./BatchRenameDialog";
@@ -174,6 +173,7 @@ import FilePreviewPane from "./FilePreviewPane";
 import TrashDropTarget from "./TrashDropTarget";
 import {
   emptyPreviewSelection,
+  type FilePreviewTarget,
   type PreviewSelectionSnapshot,
 } from "../../lib/filesWorkspace/previewSelection";
 import {
@@ -675,24 +675,38 @@ function DirRow({
   path,
   name,
   pinned,
+  detail,
+  detailWrap = false,
+  disabled = false,
   onOpen,
   onPin,
 }: {
   path: string;
   name?: string;
   pinned: boolean;
+  detail?: string;
+  /** 卷详情/不可用原因需要完整展示时，让 detail 换到下一行。 */
+  detailWrap?: boolean;
+  disabled?: boolean;
   onOpen: () => void;
   onPin?: () => void;
 }) {
   const { t } = useLocale();
   return (
     <div className="fw-dir-row">
-      <button type="button" className="fw-dir-row-main" title={path} onClick={onOpen}>
+      <button
+        type="button"
+        className={`fw-dir-row-main${detailWrap ? " fw-dir-row-main-wrap" : ""}`}
+        title={detail ? (path ? `${path} · ${detail}` : detail) : path}
+        disabled={disabled}
+        onClick={onOpen}
+      >
         <FolderOpen size={13} aria-hidden="true" />
         <span className="fw-dir-row-name">{name || basename(path) || path}</span>
         <span className="fw-dir-row-path">{path}</span>
+        {detail && <span className="fw-dir-row-detail">{detail}</span>}
       </button>
-      {onPin && (
+      {onPin && !disabled && (
         <button
           type="button"
           className="fw-icon-btn fw-dir-row-pin"
@@ -743,6 +757,90 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const [pickBusy, setPickBusy] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [places, setPlaces] = useState<FsPlace[]>([]);
+  const [knownFolders, setKnownFolders] = useState<FsKnownFolder[]>([]);
+  const folderPlaces = places.filter((place) => place.entryKind !== "volume");
+  const unavailableKnownFolders = knownFolders.filter((folder) => !folder.available);
+  const volumePlaces = places.filter((place) => place.entryKind === "volume");
+  const volumeStatusText = (status?: FsPlace["volumeStatus"]): string | null => {
+    if (!status) return null;
+    switch (status) {
+      case "ready":
+        return t("fw.dialog.volumeReady");
+      case "not_ready":
+        return t("fw.dialog.volumeNotReady");
+      case "offline":
+        return t("fw.dialog.volumeOffline");
+      case "access_denied":
+        return t("fw.dialog.volumeAccessDenied");
+      default:
+        return t("fw.dialog.volumeUnknown");
+    }
+  };
+  const volumeTypeText = (kind?: string): string | null => {
+    switch (kind) {
+      case "fixed":
+        return t("fw.dialog.volumeTypeFixed");
+      case "removable":
+        return t("fw.dialog.volumeTypeRemovable");
+      case "network":
+        return t("fw.dialog.volumeTypeNetwork");
+      case "optical":
+        return t("fw.dialog.volumeTypeOptical");
+      case "ram":
+        return t("fw.dialog.volumeTypeRam");
+      default:
+        return kind ? t("fw.dialog.volumeTypeUnknown") : null;
+    }
+  };
+  const volumeMeta = (place: FsPlace): string | undefined => {
+    if (place.entryKind !== "volume") return undefined;
+    const parts = [
+      place.volumeLabel || undefined,
+      place.volumeFileSystem || undefined,
+      volumeTypeText(place.driveKind) || undefined,
+      volumeStatusText(place.volumeStatus) || undefined,
+      place.volumeStale ? t("fw.dialog.volumeStale") : undefined,
+    ].filter((item): item is string => Boolean(item));
+    return parts.length > 0 ? parts.join(" · ") : undefined;
+  };
+  const placeDetail = (place: FsPlace): string | undefined => {
+    const detail = describePlaceVolume(place);
+    const capacityText =
+      detail?.kind === "space"
+        ? t("fw.dialog.volumeSpace", {
+            available: formatBytes(detail.available),
+            total: formatBytes(detail.total),
+          })
+        : detail?.kind === "capacity_unknown"
+          ? t("fw.dialog.volumeCapacityUnknown")
+          : undefined;
+    if (place.entryKind === "volume") {
+      const parts = [volumeMeta(place), capacityText].filter(
+        (item): item is string => Boolean(item),
+      );
+      return parts.length > 0 ? parts.join(" · ") : undefined;
+    }
+    if (detail?.kind === "status") {
+      return volumeStatusText(detail.status) ?? t("fw.dialog.volumeUnknown");
+    }
+    return capacityText;
+  };
+  const knownFolderIssueText = (folder: FsKnownFolder): string => {
+    switch (folder.errorCode) {
+      case "FS_KNOWN_FOLDER_NOT_FOUND":
+        return t("fw.dialog.knownFolderNotFound");
+      case "FS_KNOWN_FOLDER_ACCESS_DENIED":
+        return t("fw.dialog.knownFolderAccessDenied");
+      case "FS_KNOWN_FOLDER_NOT_DIRECTORY":
+        return t("fw.dialog.knownFolderNotDirectory");
+      case "FS_KNOWN_FOLDER_API_FAILED":
+        return t("fw.dialog.knownFolderApiFailed");
+      case "FS_KNOWN_FOLDER_IO_ERROR":
+        return t("fw.dialog.knownFolderIoError");
+      default:
+        return t("fw.dialog.knownFolderUnavailable");
+    }
+  };
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [settingsRevision, setSettingsRevision] = useState(0);
@@ -787,6 +885,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const [compareRequest, setCompareRequest] = useState<CompareRequest | null>(null);
   /** 快速预览：同一目录的文件列表随请求携带，左右方向键切换。 */
   const [previewRequest, setPreviewRequest] = useState<PreviewRequest | null>(null);
+  /** 当前弹窗是否由右侧面板「在独立窗口中打开」发起：决定是否提供「返回面板预览」。 */
+  const [previewFromPanel, setPreviewFromPanel] = useState(false);
   /** 预览请求序号：每次用户发起预览都生成新的请求身份（关闭后重开不复用位置）。 */
   const previewRequestSeq = useRef(0);
   /** 右侧检查器：活动窗格的选择快照（唯一来源仍是 store.selection）。 */
@@ -1027,6 +1127,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     void fsPlaces()
       .then(setPlaces)
       .catch(() => setPlaces([]));
+    if (typeof fsKnownFoldersList === "function") {
+      void fsKnownFoldersList()
+        .then(setKnownFolders)
+        .catch(() => setKnownFolders([]));
+    }
   }, [openFolder]);
 
   // 「打开文件夹」事件（空窗格 / 标签栏 + / 窗格菜单）
@@ -1037,15 +1142,15 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       setPickError(null);
       setOpenFolder({ paneId, mode: "newTab" });
     };
-    window.addEventListener("taskdock-fw-open-folder", onOpen);
-    return () => window.removeEventListener("taskdock-fw-open-folder", onOpen);
+    window.addEventListener(FW_EVENT.openFolder, onOpen);
+    return () => window.removeEventListener(FW_EVENT.openFolder, onOpen);
   }, []);
 
   // 资源管理面板 / 其他入口：跳到回收站数据源（不新建窗口、不新增页面）。
   useEffect(() => {
     const onOpenRecycle = () => setSource("recycle");
-    window.addEventListener("taskdock-fw-open-recycle", onOpenRecycle);
-    return () => window.removeEventListener("taskdock-fw-open-recycle", onOpenRecycle);
+    window.addEventListener(FW_EVENT.openRecycle, onOpenRecycle);
+    return () => window.removeEventListener(FW_EVENT.openRecycle, onOpenRecycle);
   }, []);
 
   // 窗格右键「复制到…/移动到…」：文件名/数量与目标目录由统一选择器确认。
@@ -1064,8 +1169,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         sourcePaneId: detail.sourcePaneId ?? s.activePaneId,
       });
     };
-    window.addEventListener("taskdock-fw-request-transfer", onRequest);
-    return () => window.removeEventListener("taskdock-fw-request-transfer", onRequest);
+    window.addEventListener(FW_EVENT.requestTransfer, onRequest);
+    return () => window.removeEventListener(FW_EVENT.requestTransfer, onRequest);
   }, [store]);
 
   // 批量重命名：FilePane 右键/选中上下文只派发请求，对话框由面板统一持有。
@@ -1075,8 +1180,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       if (!detail?.paths || detail.paths.length < 2) return;
       setBatchRenameRequest({ paneId: detail.paneId, paths: [...detail.paths] });
     };
-    window.addEventListener("taskdock-fw-batch-rename", onBatch);
-    return () => window.removeEventListener("taskdock-fw-batch-rename", onBatch);
+    window.addEventListener(FW_EVENT.batchRename, onBatch);
+    return () => window.removeEventListener(FW_EVENT.batchRename, onBatch);
   }, []);
 
   // 文件夹对比：来源取当前目录（单选目录时取该目录），目标只列其他已打开窗格。
@@ -1112,8 +1217,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         setCompareRequest({ sourceDir, sourceLabel, targets });
       })();
     };
-    window.addEventListener("taskdock-fw-compare", onCompare);
-    return () => window.removeEventListener("taskdock-fw-compare", onCompare);
+    window.addEventListener(FW_EVENT.compare, onCompare);
+    return () => window.removeEventListener(FW_EVENT.compare, onCompare);
   }, [paneTargets, showToast, store, t]);
 
   // 快速预览：FilePane 携带当前目录的可见文件列表，方向键可安全切换。
@@ -1124,10 +1229,39 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       const detail = (e as CustomEvent<PreviewRequestDetail>).detail;
       if (!detail?.path || !detail.entries?.length) return;
       previewRequestSeq.current += 1;
+      setPreviewFromPanel(false);
       setPreviewRequest({ ...detail, requestId: `fw-preview-${previewRequestSeq.current}-${Date.now()}` });
     };
-    window.addEventListener("taskdock-fw-preview", onPreview);
-    return () => window.removeEventListener("taskdock-fw-preview", onPreview);
+    window.addEventListener(FW_EVENT.preview, onPreview);
+    return () => window.removeEventListener(FW_EVENT.preview, onPreview);
+  }, []);
+
+  /**
+   * 面板 → 独立预览弹窗：复用同一 `PreviewRequest` 契约与同一个弹窗容器，
+   * 不复制预览系统。目录条目优先取缓存快照；缓存不可用时至少带上当前文件，
+   * 保证「打开当前文件」可用（只是不能左右切换）。
+   */
+  const openPreviewFromPanel = useCallback((target: FilePreviewTarget) => {
+    const listing =
+      getDirState(target.dir, false).listing ?? getDirState(target.dir, true).listing ?? [];
+    const hasTarget = listing.some((entry) =>
+      samePath(joinPath(target.dir, entry.name), target.path),
+    );
+    const entries = (hasTarget ? listing : [target.entry, ...listing]).map((entry) => ({ ...entry }));
+    previewRequestSeq.current += 1;
+    setPreviewFromPanel(true);
+    setPreviewRequest({
+      requestId: `fw-preview-${previewRequestSeq.current}-${Date.now()}`,
+      paneId: target.paneId,
+      path: target.path,
+      dir: target.dir,
+      entries,
+    });
+  }, []);
+
+  const closePreview = useCallback(() => {
+    setPreviewRequest(null);
+    setPreviewFromPanel(false);
   }, []);
 
   // ── 右侧检查器：选择联动 ────────────────────────────────────────────
@@ -1187,12 +1321,13 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           suspended={previewRequest !== null}
           pageActive={pageActive}
           onClose={() => store.getState().setPreviewPaneOpen(false)}
+          onOpenWindow={openPreviewFromPanel}
           onCommitWidth={(width) => store.getState().setPreviewPaneWidth(width)}
           onNotice={(message, kind) => showToast(message, { kind: kind ?? "info" })}
         />
       );
     },
-    [activePreviewSelection, containerWidth, pageActive, previewPaneWidth, previewRequest, showToast, store],
+    [activePreviewSelection, containerWidth, pageActive, previewPaneWidth, previewRequest, showToast, store, openPreviewFromPanel],
   );
   /** 检查器只对「文件」数据源且开关打开时生效；回收站索引视图不挂检查器。 */
   const inspectorSlot = source === "files" && previewPaneOpen ? renderInspector : undefined;
@@ -1217,11 +1352,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       );
       try {
         op.stage("job");
-        const initial = await withFileOperationSlot(() =>
-          effect === "copy"
-            ? fsCopyJobStart(paths, targetDir, strategy, op.id, traceId)
-            : fsMoveJobStart(paths, targetDir, strategy, op.id, traceId),
-        );
+        // 后端是标准 fsops 任务：状态、进度与取消全部来自 JobRegistry / 事件；
+        // 外层不再套前端并发槽（它只约束 IPC 发起，约束不到真正在 worker 里执行的任务）。
+        const initial = await (effect === "copy"
+          ? fsCopyJobStart(paths, targetDir, strategy, op.id, traceId)
+          : fsMoveJobStart(paths, targetDir, strategy, op.id, traceId));
         // 即时快照只反映入队/预检结果：终态失败或取消如实归因；运行中不伪造成功或实时进度，
         // 业务终态由 Rust 按同一 operation_id 写入权威诊断。
         if (initial.status === "failed") {
@@ -1535,8 +1670,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       if (!detail?.targetDir) return;
       void resolvePasteSource(detail.targetDir);
     };
-    window.addEventListener("taskdock-fw-transfer-to", onTransferTo);
-    return () => window.removeEventListener("taskdock-fw-transfer-to", onTransferTo);
+    window.addEventListener(FW_EVENT.transferTo, onTransferTo);
+    return () => window.removeEventListener(FW_EVENT.transferTo, onTransferTo);
   }, [resolvePasteSource]);
 
   const revealSearchHit = useCallback(
@@ -1562,40 +1697,37 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         component: "文件工作区",
         metadata: { groups: groups.length, count: paths.length },
       });
-      startQueueOperation({ id: op.id, effect: "delete", total: paths.length });
       try {
         op.stage("ipc");
-        // 后端现在是标准 fsops 任务：先拿快照，再等终态（事件为主、轮询兜底），
-        // 取消走 `fs_job_cancel`，与复制/移动/删除完全一致。
-        const snapshot = await withFileOperationSlot(() =>
-          fsDeleteVerifiedDuplicates(groups, op.id),
-        );
+        // 后端是标准 fsops 任务：唯一权威状态与逐项报告都来自 JobRegistry。
+        // 不再写本地队列（否则同一任务会在任务条重复出现），也不再套前端并发槽。
+        const snapshot = await fsDeleteVerifiedDuplicates(groups, op.id);
         registerFileJob(snapshot);
         const { job, report } = await finishFileJob(snapshot.id);
         invalidateDirs(dirs);
-        if (!job) {
-          // 任务已不可追踪：绝不能当成成功，也不能清掉源选择。
-          finishQueueOperation(op.id, null, "任务状态不可追踪");
-          showToast(t("fw.duplicates.deleteUnknown"), { kind: "error" });
-          return { ok: 0, failed: paths.length, failedPaths: paths };
-        }
-        const finalReport = report ?? reportFromJob(job);
-        finishQueueOperation(op.id, finalReport);
-        const failedPaths = finalReport.entries
-          .filter((entry) => entry.status !== "ok")
-          .map((entry) => entry.source);
-        if (failedPaths.length > 0) {
-          showToast(
-            t("fw.duplicates.deletePartial", { ok: finalReport.ok, failed: failedPaths.length }),
-            { kind: "error" },
+        // 与右键/键盘/垃圾桶同一结果语义：成功判定、失败原因与剩余项口径一致。
+        const { outcome, succeeded } = showDeleteJobOutcome({
+          effect: "deleteRecycle",
+          job,
+          report,
+          requestedPaths: paths,
+          t,
+          showToast,
+        });
+        const failedPaths = paths.filter((path) => !succeeded.includes(path));
+        if (outcome === "ok") op.success({ metadata: { total: snapshot.total } });
+        else {
+          op.fail(
+            {
+              code: job?.failures[0]?.code ?? "FS_OP_CANCELLED",
+              message: t("fw.queue.unfinished"),
+            },
+            { stage: "job", severity: "WARN" },
           );
-        } else {
-          showToast(t("fw.duplicates.deleted", { count: finalReport.ok }), { kind: "success" });
         }
-        return { ok: finalReport.ok, failed: failedPaths.length, failedPaths };
+        return { ok: succeeded.length, failed: failedPaths.length, failedPaths };
       } catch (e) {
         if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
-        finishQueueOperation(op.id, null, errorMessage(e));
         showToast(errorMessage(e), { kind: "error" });
         return { ok: 0, failed: paths.length, failedPaths: paths };
       }
@@ -2111,7 +2243,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       }
       if (e.key === "F7") {
         e.preventDefault();
-        window.dispatchEvent(new CustomEvent("taskdock-fw-new-folder", { detail: store.getState().activePaneId }));
+        window.dispatchEvent(new CustomEvent(FW_EVENT.newFolder, { detail: store.getState().activePaneId }));
         return;
       }
       if (e.key === "F2") {
@@ -2120,7 +2252,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         if (current.length === 1) {
           e.preventDefault();
           window.dispatchEvent(
-            new CustomEvent("taskdock-fw-rename", { detail: { paneId: s0.activePaneId, path: current[0] } }),
+            new CustomEvent(FW_EVENT.rename, { detail: { paneId: s0.activePaneId, path: current[0] } }),
           );
           return;
         }
@@ -2135,7 +2267,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           const next = pane.tabs[(idx + step + pane.tabs.length) % pane.tabs.length];
           if (next) s0.setActiveTab(s0.activePaneId, next.tabId);
         } else if (e.key === "l" || e.key === "L") {
-          window.dispatchEvent(new CustomEvent("taskdock-fw-focus-path", { detail: s0.activePaneId }));
+          window.dispatchEvent(new CustomEvent(FW_EVENT.focusPath, { detail: s0.activePaneId }));
         }
         return;
       }
@@ -2146,7 +2278,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           e.preventDefault();
           // 由持有可见条目的 FilePane 补齐 entries 后再打开预览；面板本身不持有目录列表。
           window.dispatchEvent(
-            new CustomEvent("taskdock-fw-preview-request", {
+            new CustomEvent(FW_EVENT.previewRequest, {
               detail: { paneId: s0.activePaneId, path: current[0] },
             }),
           );
@@ -2213,7 +2345,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         void fsDeleteWithConfirm();
       } else if (e.key === "F2" && selection.length === 1) {
         e.preventDefault();
-        window.dispatchEvent(new CustomEvent("taskdock-fw-rename", { detail: { paneId, path: selection[0] } }));
+        window.dispatchEvent(new CustomEvent(FW_EVENT.rename, { detail: { paneId, path: selection[0] } }));
       } else if (e.key === "Backspace" && !inEditor) {
         e.preventDefault();
         s.navigate(paneId, "up");
@@ -2263,7 +2395,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   }, [showToast, t]);
 
   // 暂存架 → 文件工作区投递接收端（发送侧在暂存架 UI，其他会话所有，不并行重造）：
-  // window.dispatchEvent(new CustomEvent("taskdock-fw-deliver", { detail: { paths, mode } }))
+  // window.dispatchEvent(new CustomEvent(FW_EVENT.deliver, { detail: { paths, mode } }))
   // mode 缺省恒为 copy（外部来源绝不删用户源文件）；move 仅在发送端明确声明时执行。
   useEffect(() => {
     const onDeliver = (e: Event) => {
@@ -2279,8 +2411,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       }
       void requestTransfer(paths, dir, detail.mode === "move" ? "move" : "copy");
     };
-    window.addEventListener("taskdock-fw-deliver", onDeliver);
-    return () => window.removeEventListener("taskdock-fw-deliver", onDeliver);
+    window.addEventListener(FW_EVENT.deliver, onDeliver);
+    return () => window.removeEventListener(FW_EVENT.deliver, onDeliver);
   }, [requestTransfer, showToast, store, t]);
 
   // ── 布局动作 ────────────────────────────────────────────────────────
@@ -3163,20 +3295,59 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             </div>
           )}
 
-          {places.length > 0 && (
+          {(folderPlaces.length > 0 || unavailableKnownFolders.length > 0) && (
             <div className="fw-dir-section">
               <span className="fw-empty-label">{t("fw.dialog.quickPlaces")}</span>
-              {places.map((place) => (
+              {folderPlaces.map((place) => (
                 <DirRow
                   key={place.path}
                   path={place.path}
                   name={place.name}
                   pinned={pinnedDirs.some((p) => p.toLowerCase() === place.path.toLowerCase())}
+                  detail={placeDetail(place)}
                   onOpen={() => {
                     if (openFolder) openFolderAt(openFolder.paneId, place.path, openFolder.mode);
                     setOpenFolder(null);
                   }}
                   onPin={() => store.getState().togglePinnedDir(place.path)}
+                />
+              ))}
+              {unavailableKnownFolders.map((folder) => (
+                <DirRow
+                  key={folder.id}
+                  path={folder.path ?? ""}
+                  name={folder.displayName}
+                  pinned={false}
+                  detail={`${t("fw.dialog.knownFolderUnavailable")} · ${knownFolderIssueText(folder)}`}
+                  detailWrap
+                  disabled
+                  onOpen={() => {}}
+                />
+              ))}
+            </div>
+          )}
+
+          {volumePlaces.length > 0 && (
+            <div className="fw-dir-section">
+              <span className="fw-empty-label">{t("fw.dialog.volumes")}</span>
+              {volumePlaces.map((place) => (
+                <DirRow
+                  key={place.volumeId ?? place.path}
+                  path={place.path}
+                  name={place.name}
+                  pinned={pinnedDirs.some((p) => p.toLowerCase() === place.path.toLowerCase())}
+                  detail={placeDetail(place)}
+                  detailWrap
+                  disabled={place.available === false}
+                  onOpen={() => {
+                    if (openFolder) openFolderAt(openFolder.paneId, place.path, openFolder.mode);
+                    setOpenFolder(null);
+                  }}
+                  onPin={
+                    place.available === false
+                      ? undefined
+                      : () => store.getState().togglePinnedDir(place.path)
+                  }
                 />
               ))}
             </div>
@@ -3539,7 +3710,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         onClose={() => setCompareRequest(null)}
         onCopy={(paths, targetDir) => applyFileDrop(paths, targetDir, "copy", "rename")}
       />
-      <QuickPreviewDialog request={previewRequest} onClose={() => setPreviewRequest(null)} />
+      <QuickPreviewDialog
+        request={previewRequest}
+        onClose={closePreview}
+        onReturnToPanel={previewFromPanel && previewPaneOpen ? closePreview : undefined}
+      />
       <WorkspaceSearchDialog
         open={workspaceSearchOpen}
         sources={workspaceSearchSources}

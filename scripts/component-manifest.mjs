@@ -144,24 +144,33 @@ function controlFor(typeText, values) {
   return "readonly";
 }
 
-function collectDefaults(file) {
+function collectDefaults(node) {
   const defaults = new Map();
-  const visit = (node) => {
-    if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
-      const param = node.parameters?.[0];
-      if (param && ts.isObjectBindingPattern(param.name)) {
-        for (const element of param.name.elements) {
-          if (!element.initializer) continue;
-          const key = element.propertyName ?? element.name;
-          if (ts.isIdentifier(key)) {
-            defaults.set(key.text, element.initializer.getText());
-          }
+  const collectFromFunction = (fn) => {
+    if (!fn) return;
+    const param = fn.parameters?.[0];
+    if (!param || !ts.isObjectBindingPattern(param.name)) return;
+    for (const element of param.name.elements) {
+      if (!element.initializer) continue;
+      const key = element.propertyName ?? element.name;
+      if (ts.isIdentifier(key)) defaults.set(key.text, element.initializer.getText());
+    }
+  };
+  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
+    collectFromFunction(node);
+  } else if (ts.isVariableDeclaration(node) && node.initializer) {
+    const initializer = node.initializer;
+    if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) {
+      collectFromFunction(initializer);
+    } else if (ts.isCallExpression(initializer)) {
+      for (const arg of initializer.arguments) {
+        if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) {
+          collectFromFunction(arg);
+          break;
         }
       }
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
+  }
   return defaults;
 }
 
@@ -300,7 +309,8 @@ function buildComponents() {
     }
     const text = readSource(filePath);
     const file = createSourceFile(filePath, text);
-    const defaults = collectDefaults(file);
+    const exportNode = findExportedDeclaration(file, entry);
+    const defaults = collectDefaults(exportNode);
 
     // Props 类型：优先同名 `XProps`；`ConfirmDialog` → `ConfirmDialogProps` 等。
     const propsTypeName = `${entry.exportName}Props`;
@@ -312,7 +322,6 @@ function buildComponents() {
       defaultValue: defaults.get(prop.name) ?? null,
     }));
 
-    const exportNode = findExportedDeclaration(file, entry);
     const jsdoc = jsDocText(exportNode ?? propsDecl ?? file).trim();
     const description = jsdoc ? jsdoc.split("\n")[0].trim() : headerSummary(text);
 
@@ -471,6 +480,9 @@ function buildManifest() {
     isReactComponent: asset.isReactComponent,
     layer: asset.layer,
     visibility: asset.visibility,
+    catalogScope: asset.catalogScope,
+    reuseGroup: asset.reuseGroup,
+    catalogOrigin: asset.catalogOrigin,
     previewCapability: asset.previewCapability,
     previewReason: asset.previewReason,
     category: asset.category,
@@ -500,6 +512,8 @@ function buildManifest() {
     styleAssets: styleAssets.length,
     byModule: countBy(discovery.assets, (asset) => asset.moduleGroup),
     byLayer: countBy(discovery.assets, (asset) => asset.layer),
+    byCatalogScope: countBy(discovery.assets, (asset) => asset.catalogScope),
+    byReuseGroup: countBy(discovery.assets, (asset) => asset.reuseGroup),
     byPreview: countBy(discovery.assets, (asset) => asset.previewCapability),
     byParseStatus: countBy(discovery.assets, (asset) => asset.parseStatus),
   };

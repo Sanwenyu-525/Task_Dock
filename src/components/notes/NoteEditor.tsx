@@ -11,6 +11,7 @@ import {
   Eye,
   FileText,
   Link2,
+  Link2Off,
   Loader2,
   Monitor,
   Pencil,
@@ -18,15 +19,17 @@ import {
   RefreshCw,
   Save,
   Star,
+  Tag,
   Trash2,
   Undo2,
 } from "lucide-react";
 
 import { useLocale } from "../../hooks/useLocale";
+import type { MessageKey } from "../../i18n";
 import { formatLocalizedNumber, formatLocalizedRelative } from "../../i18n/format";
 import { Select, type SelectOption } from "../ui";
 import { useUiStore } from "../../store/useUiStore";
-import { useCaptureStore } from "../../store/useCaptureStore";
+import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import { errorMessage } from "../../lib/errors";
 import { openExternalUrl } from "../../lib/externalLinks";
 import MarkdownView from "../files/preview/FileMarkdownView";
@@ -34,16 +37,25 @@ import { parseMarkdown } from "../files/preview/markdownParse";
 import "../files/preview/preview.css";
 import {
   useNotesStore,
+  type NoteCaptureSource,
+  type NoteShelfLink,
   type SaveState,
 } from "../../store/useNotesStore";
+import NoteShelfLinkDialog from "./NoteShelfLinkDialog";
 
 const MAX_TITLE = 200;
 const MAX_CONTENT = 200_000;
+const MAX_TAGS = 20;
 /** 阅读态搜索定位：笔记编辑器不使用文件预览的命中渲染，传稳定空数组。 */
 const NO_MATCHES: [] = [];
 const NO_ACTIVE_MATCH = -1;
 
 type BodyMode = "edit" | "preview";
+
+/** 弱引用失效：条目行被清理（state=missing）或文件实体已缺失。 */
+function shelfLinkInvalid(link: NoteShelfLink): boolean {
+  return link.state === "missing" || link.exists_state === "missing";
+}
 
 function SaveIndicator({ state, text }: { state: SaveState; text: string }) {
   const icon =
@@ -77,6 +89,15 @@ export default function NoteEditor() {
   const templates = useNotesStore((s) => s.templates);
   const linkOptions = useNotesStore((s) => s.linkOptions);
   const linkOptionsLoading = useNotesStore((s) => s.linkOptionsLoading);
+  const categories = useNotesStore((s) => s.categories);
+  const allTags = useNotesStore((s) => s.tags) ?? [];
+  const captureSources = useNotesStore((s) => s.captureSources) ?? [];
+  const setActiveCategory = useNotesStore((s) => s.setActiveCategory);
+  const setActiveTags = useNotesStore((s) => s.setActiveTags);
+  const loadShelfLinks = useNotesStore((s) => s.loadShelfLinks);
+  const loadCaptureSources = useNotesStore((s) => s.loadCaptureSources);
+  const linkShelf = useNotesStore((s) => s.linkShelf);
+  const unlinkShelf = useNotesStore((s) => s.unlinkShelf);
 
   const updateDraft = useNotesStore((s) => s.updateDraft);
   const flushSave = useNotesStore((s) => s.flushSave);
@@ -94,6 +115,9 @@ export default function NoteEditor() {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [bodyMode, setBodyMode] = useState<BodyMode>("edit");
+  const [tagDraft, setTagDraft] = useState("");
+  const [shelfLinks, setShelfLinks] = useState<NoteShelfLink[]>([]);
+  const [shelfLinkOpen, setShelfLinkOpen] = useState(false);
 
   /** 标记/关联类写入失败必须反馈，不能被空 catch 吞掉。 */
   const reportActionFailure = (label: string) => (e: unknown) =>
@@ -102,7 +126,32 @@ export default function NoteEditor() {
   useEffect(() => {
     setConfirmDelete(false);
     setBodyMode("edit");
+    setTagDraft("");
+    setShelfLinkOpen(false);
   }, [active?.id]);
+
+  useEffect(() => {
+    if (!active?.id) {
+      setShelfLinks([]);
+      return;
+    }
+    let alive = true;
+    void loadShelfLinks(active.id)
+      .then((links) => {
+        if (alive) setShelfLinks(links);
+      })
+      .catch(() => {
+        if (alive) setShelfLinks([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [active?.id, loadShelfLinks]);
+
+  useEffect(() => {
+    if (!active?.id) return;
+    void loadCaptureSources?.(active.id);
+  }, [active?.id, loadCaptureSources]);
 
   useEffect(() => {
     if (!confirmDelete) return;
@@ -130,11 +179,44 @@ export default function NoteEditor() {
     [showToast, t],
   );
 
-  const openSourceCapture = () => {
-    const captureId = active?.source_capture_id;
+  const openSourceCapture = async (captureId: string) => {
     if (!captureId) return;
-    void useCaptureStore.getState().ensureItem(captureId);
-    useUiStore.getState().setTab("inbox");
+    try {
+      // 切页前先冲刷当前笔记：自动保存仍在后台按既有队列执行，这里只避免
+      // 带着未落盘内容离开；revision 冲突未解决时不跳走，防止用户丢失处理入口。
+      await useNotesStore.getState().flushSave();
+      const notes = useNotesStore.getState();
+      if (notes.saveState === "failed" && notes.conflict) {
+        showToast(t("notes.save.failedConflict"), { kind: "warning" });
+        return;
+      }
+      // 只下发一次性定位意图：筛选复位、首屏等待、越页补齐、选中与高亮都由
+      // CaptureInboxPanel 统一消费。这里不再直接 ensureItem/setTab，避免：
+      // - 与收集箱首屏 load 竞争，locateItem 被旧 load 清掉；
+      // - 已处理/已转任务记录被当前筛选挡住；
+      // - ensureItem 失败产生未处理的 Promise rejection。
+      const ui = useUiStore.getState();
+      ui.setTab("inbox");
+      ui.setCollectionSub("inbox");
+      useGlobalSearchStore.getState().requestLocate({
+        category: "capture",
+        id: captureId,
+        kind: "capture",
+        parentId: null,
+        keyword: "",
+      });
+    } catch (error) {
+      // flushSave 自身已把保存失败写入 store；这里补一条明确反馈，
+      // 绝不让异步失败变成 unhandled rejection。
+      showToast(errorMessage(error), { kind: "error" });
+    }
+  };
+
+  const sourceKindLabel = (kind: string | null) => {
+    if (!kind) return "";
+    const key = `inbox.kind.${kind}` as MessageKey;
+    const resolved = t(key);
+    return resolved === key ? kind : resolved;
   };
 
   if (!active || !draft) return null;
@@ -175,6 +257,34 @@ export default function NoteEditor() {
     value: item.id,
     label: item.name,
   }));
+  const categoryOptions: SelectOption<string>[] = [
+    { value: "", label: "未分类" },
+    ...categories.map((category) => ({
+      value: category.id,
+      label: category.name,
+    })),
+  ];
+  const activeTags = active?.tags ?? [];
+
+  const tagSuggestions = useMemo(() => {
+    const query = tagDraft.trim().toLowerCase();
+    return allTags
+      .map((item) => item.tag)
+      .filter(
+        (name) => !activeTags.some((tag) => tag.toLowerCase() === name.toLowerCase()),
+      )
+      .filter((name) => query === "" || name.toLowerCase().includes(query))
+      .slice(0, 8);
+  }, [allTags, activeTags, tagDraft]);
+
+  const sourceTitle = (source: NoteCaptureSource) => {
+    const relation =
+      source.relation_kind === "appended"
+        ? t("notes.source.appended")
+        : t("notes.source.convertedFrom");
+    const parts = [sourceKindLabel(source.kind), source.preview].filter(Boolean);
+    return parts.length > 0 ? `${relation} · ${parts.join(" · ")}` : relation;
+  };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
@@ -195,6 +305,51 @@ export default function NoteEditor() {
       const message = error instanceof Error ? error.message : String(error);
       useNotesStore.setState({ saveError: message, saveState: "failed" });
     }
+  };
+
+  const commitTag = () => {
+    const next = tagDraft.trim();
+    if (!next) return;
+    const exists = activeTags.some((tag) => tag.toLowerCase() === next.toLowerCase());
+    if (exists) {
+      setTagDraft("");
+      return;
+    }
+    void setActiveTags([...activeTags, next])
+      .then(() => setTagDraft(""))
+      .catch(reportActionFailure(t("notes.tag.addFailed")));
+  };
+
+  const removeTag = (tag: string) => {
+    void setActiveTags(activeTags.filter((item) => item !== tag)).catch(
+      reportActionFailure(t("notes.tag.removeFailed")),
+    );
+  };
+
+  const openShelfItem = async (link: NoteShelfLink) => {
+    if (shelfLinkInvalid(link)) {
+      showToast(t("notes.shelf.missingTip"), { kind: "warning" });
+      return;
+    }
+    try {
+      await useNotesStore.getState().flushSave();
+      useUiStore.getState().setTab("shelf");
+      useGlobalSearchStore.getState().requestLocate({
+        category: "shelf",
+        id: link.shelf_item_id,
+        kind: "shelf",
+        parentId: null,
+        keyword: "",
+      });
+    } catch (error) {
+      showToast(errorMessage(error), { kind: "error" });
+    }
+  };
+
+  const removeShelfLink = (link: NoteShelfLink) => {
+    void unlinkShelf(link.shelf_item_id)
+      .then(() => setShelfLinks((current) => current.filter((item) => item.shelf_item_id !== link.shelf_item_id)))
+      .catch(reportActionFailure("解除暂存引用"));
   };
 
   return (
@@ -267,12 +422,12 @@ export default function NoteEditor() {
 
       <div className="notes-meta-row">
         <SaveIndicator state={saveState} text={statusText} />
-        {active.source_capture_id && (
+        {active.source_capture_id && captureSources.length === 0 && (
           <button
             type="button"
             className="btn sm notes-source-link"
             data-tip={t("cap.doc.source.capture")}
-            onClick={openSourceCapture}
+            onClick={() => void openSourceCapture(active.source_capture_id!)}
           >
             <FileText size={12} aria-hidden="true" />
             {t("cap.doc.source.capture")}
@@ -387,6 +542,155 @@ export default function NoteEditor() {
         </label>
       </div>
 
+      <div className="notes-taxonomy-row">
+        <label className="notes-link-field notes-category-field">
+          <span>
+            <Tag size={12} aria-hidden="true" /> {t("notes.category.label")}
+          </span>
+          <Select
+            value={active.category_id ?? ""}
+            options={categoryOptions}
+            onChange={(id) =>
+              void setActiveCategory(id || null).catch(
+                reportActionFailure(t("notes.category.saveFailed")),
+              )
+            }
+            placeholder={t("notes.category.placeholder")}
+            ariaLabel={t("notes.category.aria")}
+            size="sm"
+            block
+          />
+        </label>
+        <div className="notes-tags-field">
+          <span className="notes-tags-label">
+            <Tag size={12} aria-hidden="true" />
+            {t("notes.tag.maxHint", { max: MAX_TAGS })}
+          </span>
+          <div className="notes-tags-editor">
+            {activeTags.map((tag) => (
+              <span key={tag} className="notes-tag-editable">
+                {tag}
+                <button
+                  type="button"
+                  aria-label={t("notes.tag.removeAria", { tag })}
+                  onClick={() => removeTag(tag)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <input
+              className="notes-tag-input"
+              value={tagDraft}
+              maxLength={32}
+              placeholder={
+                activeTags.length >= MAX_TAGS
+                  ? t("notes.tag.maxed")
+                  : t("notes.tag.inputPlaceholder")
+              }
+              disabled={activeTags.length >= MAX_TAGS}
+              aria-label={t("notes.tag.addAria")}
+              onChange={(event) => setTagDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === ",") {
+                  event.preventDefault();
+                  commitTag();
+                }
+              }}
+              onBlur={commitTag}
+            />
+          </div>
+          {tagSuggestions.length > 0 && (
+            <div className="notes-tags-editor" aria-label={t("notes.tag.suggestAria")}>
+              {tagSuggestions.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="notes-tag-chip"
+                  onClick={() => {
+                    void setActiveTags([...activeTags, name])
+                      .then(() => setTagDraft(""))
+                      .catch(reportActionFailure(t("notes.tag.addFailed")));
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {captureSources.length > 0 && (
+        <div className="notes-shelf-links">
+          <span className="notes-tags-label">{t("notes.source.title")}</span>
+          <div className="notes-shelf-link-chips">
+            {captureSources.map((source) => (
+              <span
+                key={source.capture_id}
+                className={`notes-shelf-link-chip${source.exists ? "" : " is-missing"}`}
+              >
+                <button
+                  type="button"
+                  className="notes-shelf-link-open"
+                  disabled={!source.exists}
+                  title={
+                    source.exists ? t("notes.source.locateTip") : t("notes.source.missingTip")
+                  }
+                  onClick={() => void openSourceCapture(source.capture_id)}
+                >
+                  {sourceTitle(source)}
+                  {source.exists ? "" : ` · ${t("notes.source.missing")}`}
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="notes-shelf-links">
+        <span className="notes-tags-label">
+          <Link2 size={12} aria-hidden="true" /> {t("notes.shelf.label")}
+        </span>
+        <div className="notes-shelf-link-chips">
+          {shelfLinks.map((link) => {
+            const invalid = shelfLinkInvalid(link);
+            return (
+            <span
+              key={link.shelf_item_id}
+              className={`notes-shelf-link-chip${invalid ? " is-missing" : ""}`}
+            >
+              <button
+                type="button"
+                className="notes-shelf-link-open"
+                data-tip={invalid ? t("notes.shelf.missingTip") : t("notes.shelf.locateTip")}
+                onClick={() => void openShelfItem(link)}
+              >
+                {link.display_name || link.shelf_item_id}
+                {link.group_name ? ` · ${link.group_name}` : ""}
+                {invalid ? ` · ${t("notes.shelf.missing")}` : ""}
+              </button>
+              <button
+                type="button"
+                className="notes-shelf-link-remove"
+                aria-label={t("notes.shelf.removeAria")}
+                onClick={() => removeShelfLink(link)}
+              >
+                {invalid ? <Link2Off size={11} /> : "×"}
+              </button>
+            </span>
+            );
+          })}
+          <button
+            type="button"
+            className="btn sm notes-shelf-link-add"
+            onClick={() => setShelfLinkOpen(true)}
+          >
+            <Link2 size={11} /> {t("notes.shelf.add")}
+          </button>
+        </div>
+      </div>
+
       <div className="notes-body-toolbar">
         <div
           className="seg-group subtle notes-body-mode"
@@ -440,6 +744,25 @@ export default function NoteEditor() {
           </div>
         )}
       </div>
+
+      <NoteShelfLinkDialog
+        open={shelfLinkOpen}
+        onClose={() => setShelfLinkOpen(false)}
+        onConfirm={async (shelfItemIds) => {
+          const failures: string[] = [];
+          for (const shelfItemId of shelfItemIds) {
+            try {
+              await linkShelf(shelfItemId);
+            } catch (err) {
+              failures.push(err instanceof Error ? err.message : String(err));
+            }
+          }
+          setShelfLinks(await loadShelfLinks(active.id));
+          if (failures.length > 0) {
+            useNotesStore.setState({ saveError: failures[0], saveState: "failed" });
+          }
+        }}
+      />
     </div>
   );
 }

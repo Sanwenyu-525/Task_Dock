@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use chrono::DateTime;
 use task_dock_lib::clipboard::store::{self, ClipboardFilter};
-use task_dock_lib::clipboard::{ClipboardItem, CapturedContent};
+use task_dock_lib::clipboard::{CapturedContent, ClipboardItem};
 use task_dock_lib::db::{Db, Settings};
 
 struct TempRoot(PathBuf);
@@ -106,13 +106,8 @@ fn source_snapshot_is_replaced_as_a_whole() {
     assert_eq!(same.item.source_title, "OpenCode Console");
 
     // Chrome → Snipaste，标题为空：不得保留 Chrome 的旧标题
-    let snip = store::record_capture(
-        &db,
-        &root,
-        &text("snipaste.exe", "", "owner"),
-        &settings,
-    )
-    .unwrap();
+    let snip =
+        store::record_capture(&db, &root, &text("snipaste.exe", "", "owner"), &settings).unwrap();
     assert_eq!(snip.item.source_app, "snipaste.exe");
     assert_eq!(snip.item.source_title, "");
     assert_consistent(&snip.item, "Chrome→Snipaste");
@@ -140,13 +135,8 @@ fn source_snapshot_is_replaced_as_a_whole() {
     assert_eq!(owner.item.source_kind, "owner");
 
     // 已知 → unknown：保留可信旧来源
-    let unknown = store::record_capture(
-        &db,
-        &root,
-        &text("unknown", "", "unknown"),
-        &settings,
-    )
-    .unwrap();
+    let unknown =
+        store::record_capture(&db, &root, &text("unknown", "", "unknown"), &settings).unwrap();
     assert_eq!(unknown.item.source_app, "chrome.exe");
     assert_eq!(unknown.item.source_title, "OpenCode Console");
     assert_eq!(unknown.item.source_kind, "owner");
@@ -168,13 +158,8 @@ fn source_snapshot_is_replaced_as_a_whole() {
     assert_eq!(edge.item.source_kind, "foreground");
 
     // 应用已知但识别方式缺失的半快照不得替换旧快照
-    let half = store::record_capture(
-        &db,
-        &root,
-        &text("notepad.exe", "记事本", ""),
-        &settings,
-    )
-    .unwrap();
+    let half =
+        store::record_capture(&db, &root, &text("notepad.exe", "记事本", ""), &settings).unwrap();
     assert_eq!(half.item.source_app, "msedge.exe");
     assert_eq!(half.item.source_kind, "foreground");
 
@@ -189,13 +174,9 @@ fn source_snapshot_is_replaced_as_a_whole() {
         Ok(())
     })
     .unwrap();
-    let legacy = store::record_capture(
-        &db,
-        &root,
-        &text("code.exe", "VS Code", "owner"),
-        &settings,
-    )
-    .unwrap();
+    let legacy =
+        store::record_capture(&db, &root, &text("code.exe", "VS Code", "owner"), &settings)
+            .unwrap();
     assert_eq!(legacy.item.source_app, "code.exe");
     assert_eq!(legacy.item.source_title, "VS Code");
     assert_eq!(legacy.item.source_kind, "owner");

@@ -70,13 +70,14 @@ pub fn identity_of_handle(file: &std::fs::File) -> std::io::Result<FileIdentity>
         };
 
         let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::zeroed();
-        let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, info.as_mut_ptr()) };
+        let ok =
+            unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, info.as_mut_ptr()) };
         if ok == 0 {
             return Err(std::io::Error::last_os_error());
         }
         let info = unsafe { info.assume_init() };
-        let modified_100ns =
-            ((info.ftLastWriteTime.dwHighDateTime as u128) << 32) | info.ftLastWriteTime.dwLowDateTime as u128;
+        let modified_100ns = ((info.ftLastWriteTime.dwHighDateTime as u128) << 32)
+            | info.ftLastWriteTime.dwLowDateTime as u128;
         Ok(FileIdentity {
             volume_serial: info.dwVolumeSerialNumber as u64,
             file_index: ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64,

@@ -235,6 +235,67 @@ describe("copyPreflight", () => {
     expect(p.totalBytes).toBe(0);
     expect(Number.isNaN(p.estimatedEmbedBytes)).toBe(false);
   });
+
+  it("2GB 文件只按文件名清单估算，本体字节不计入 CF_HTML 预算", () => {
+    const p = copyPreflight([
+      { kind: "files", byte_size: 2 * 1024 * MB, file_paths: ["D:/archive/超大文件报告.pdf"] },
+    ]);
+    // 资源统计仍如实展示文件本体大小……
+    expect(p.totalBytes).toBe(2 * 1024 * MB);
+    // ……但富文本载荷只含文件名，不得误报整份 CF_HTML 超限。
+    expect(p.payloadTooLarge).toBe(false);
+    expect(p.estimatedCfHtmlBytes).toBeLessThan(RICH_CF_HTML_BUDGET);
+  });
+
+  it("多个大文件的本体字节都不进入富文本载荷估算", () => {
+    const big = 500 * MB;
+    const p = copyPreflight([
+      { kind: "files", byte_size: big, file_paths: ["archive-a.zip"] },
+      { kind: "files", byte_size: big, file_paths: ["archive-b.zip"] },
+    ]);
+    expect(p.totalBytes).toBe(2 * big);
+    expect(p.payloadTooLarge).toBe(false);
+    expect(p.estimatedCfHtmlBytes).toBeLessThan(RICH_CF_HTML_BUDGET);
+  });
+
+  it("文件载荷估算与本体大小无关，只随文件名清单变化", () => {
+    const name = `a&b<c>d"e'f 中文😀.txt`;
+    const small = copyPreflight([
+      { kind: "files", byte_size: 100, file_paths: [`D:/dir/${name}`] },
+    ]);
+    const huge = copyPreflight([
+      { kind: "files", byte_size: 999_999_999, file_paths: [`D:/dir/${name}`] },
+    ]);
+    // 本体大小不同，CF_HTML 载荷估算必须一致（只由文件名 + 标签 + 头部决定）。
+    expect(small.estimatedCfHtmlBytes).toBe(huge.estimatedCfHtmlBytes);
+    // 特殊字符转义与中文/Emoji 多字节必须计入，估算不得明显低于文件名本身。
+    expect(small.estimatedCfHtmlBytes).toBeGreaterThan(name.length);
+  });
+
+  it("图片内嵌预算（12MB）与 CF_HTML 总预算（24MB）分别判定", () => {
+    // 13MB 单图：超 12MB 内嵌预算 → 部分占位；但 base64 后仍在 24MB 总预算内。
+    const mixed = copyPreflight([{ kind: "image", byte_size: 13 * MB }]);
+    expect(mixed.willEmbedAllImages).toBe(false);
+    expect(mixed.payloadTooLarge).toBe(false);
+    // 两张 6MB 图 + 8MB HTML + 4MB 文本：内嵌可容纳，组合后超 24MB 总预算。
+    const overAll = copyPreflight([
+      { kind: "image", byte_size: 6 * MB },
+      { kind: "image", byte_size: 6 * MB },
+      { kind: "html", byte_size: 8 * MB },
+      { kind: "text", byte_size: 4 * MB },
+    ]);
+    expect(overAll.willEmbedAllImages).toBe(true);
+    expect(overAll.payloadTooLarge).toBe(true);
+  });
+
+  it("文件条目非法大小按 0 处理，文件名估算不产生 NaN", () => {
+    const p = copyPreflight([
+      { kind: "files", byte_size: Number.NaN, file_paths: ["x.txt"] },
+    ]);
+    expect(p.totalBytes).toBe(0);
+    expect(Number.isNaN(p.estimatedCfHtmlBytes)).toBe(false);
+    expect(Number.isNaN(p.estimatedEmbedBytes)).toBe(false);
+  });
 });
 
 describe("urlDomain", () => {

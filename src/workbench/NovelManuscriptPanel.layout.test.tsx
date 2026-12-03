@@ -140,16 +140,165 @@ describe("NovelManuscriptPanel · 布局契约", () => {
     expect(root?.getAttribute("data-reading-width")).toBe("comfort");
   });
 
-  it("未选章节：EmptyState size=fill 撑满编辑器，主操作新建第一卷、次操作新建第一章", async () => {
+  it("未选章节（全书为空）：唯一创建入口在编辑器，左侧不再重复新建卷/新建章节", async () => {
     api.novelVolumeList.mockResolvedValue({ volumes: [] });
     api.novelChapterList.mockResolvedValue({ chapters: [] });
     renderPanel();
 
-    const empty = await screen.findByTestId("manuscript-no-selection");
+    const empty = await screen.findByTestId("manuscript-welcome");
     expect(empty.className).toContain("is-fill");
-    expect(within(empty).getByText("还没有选中的章节")).toBeTruthy();
+    expect(within(empty).getByText("从第一句话开始")).toBeTruthy();
     expect(within(empty).getByRole("button", { name: /新建第一卷/ })).toBeTruthy();
-    expect(within(empty).getByRole("button", { name: /新建第一章/ })).toBeTruthy();
+    expect(within(empty).getByRole("button", { name: "直接写第一章" })).toBeTruthy();
+    // 三步说明是业务引导，不是第二套空态皮肤。
+    expect(within(empty).getByRole("list", { name: "写作流程" })).toBeTruthy();
+
+    // 左侧只保留结构占位；同一功能按钮不得出现两次。
+    expect(screen.getByTestId("manuscript-tree-empty")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "新建卷" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "新建章节" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /新建第一卷/ })).toHaveLength(1);
+  });
+
+  it("空书点击「新建第一卷」：只发一次卷保存并进入新卷空态", async () => {
+    api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    const created = { ...volume, id: "v-new", title: "第 1 卷" };
+    api.novelVolumeSave.mockResolvedValue({ volume: created });
+    renderPanel();
+
+    const empty = await screen.findByTestId("manuscript-welcome");
+    fireEvent.click(within(empty).getByRole("button", { name: /新建第一卷/ }));
+
+    await waitFor(() =>
+      expect(api.novelVolumeSave).toHaveBeenCalledWith({ projectId: "p1", title: "第 1 卷" }),
+    );
+    expect(await screen.findByText("「第 1 卷」还没有章节")).toBeTruthy();
+    // 新卷出现后，左侧空卷头才有唯一的新建章节入口。
+    expect(screen.getAllByRole("button", { name: "新建章节" })).toHaveLength(1);
+  });
+
+  it("有卷无章点击「新建章节」：调用章保存并选中新章", async () => {
+    api.novelVolumeList.mockResolvedValue({ volumes: [volume] });
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    const created = { ...chapter, id: "c-new", title: "新章节", wordCount: 0 };
+    api.novelChapterSave.mockResolvedValue({ chapter: created });
+    api.novelChapterGet.mockResolvedValue({ chapter: { ...created, content: "" } });
+    renderPanel();
+
+    await screen.findByTestId("manuscript-volume-empty");
+    fireEvent.click(screen.getByRole("button", { name: "新建章节" }));
+
+    await waitFor(() =>
+      expect(api.novelChapterSave).toHaveBeenCalledWith({
+        projectId: "p1",
+        volumeId: "v1",
+        title: "新章节",
+        sortOrder: null,
+      }),
+    );
+    await waitFor(() => expect(api.novelChapterGet).toHaveBeenCalledWith("c-new"));
+    expect(await screen.findByRole("heading", { level: 2, name: "新章节" })).toBeTruthy();
+  });
+
+  it("有卷无章：左侧空卷头是唯一「新建章节」入口，右侧只解释下一步", async () => {
+    api.novelVolumeList.mockResolvedValue({ volumes: [volume] });
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    renderPanel();
+
+    const empty = await screen.findByTestId("manuscript-volume-empty");
+    expect(within(empty).getByText("「第一卷」还没有章节")).toBeTruthy();
+    expect(within(empty).queryByRole("button", { name: /新建/ })).toBeNull();
+    expect(within(empty).getByText(/左侧「第一卷」/)).toBeTruthy();
+
+    // 空卷头只有一个新建章节按钮；没有第二个「新建第一章」。
+    expect(screen.getAllByRole("button", { name: "新建章节" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /新建第一章/ })).toBeNull();
+  });
+
+  it("有章未选中（删除当前章后）：列出已有章节供选择，不再推「新建第一章」", async () => {
+    const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
+    api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });
+    api.novelChapterGet.mockImplementation(async (id: string) => ({
+      chapter: id === "c2" ? { ...second, content: "第二章正文" } : { ...chapter, content: "初稿内容" },
+    }));
+    api.novelChapterDeleteImpact.mockResolvedValue({
+      targetKind: "chapter",
+      chapterCount: 1,
+      wordCount: 4,
+      cascade: {
+        revisions: 0,
+        revisionWordCount: 0,
+        scenes: 0,
+        sceneLinks: 0,
+        presentations: 0,
+        entityRefs: 0,
+        entityRefsCharacter: 0,
+        entityRefsWorldview: 0,
+      },
+      nulled: {
+        reviewIssues: 0,
+        reviewRounds: 0,
+        arcNodes: 0,
+        relationStages: 0,
+        outlineNodes: 0,
+        threadStatusHistory: 0,
+        continuityFindingScopes: 0,
+      },
+      weakInvalid: {
+        storyThreadLinks: 0,
+        storyThreadLinkChapters: 0,
+        storyThreadLinkScenes: 0,
+        continuityFindingTargets: 0,
+        continuityEvidence: 0,
+        continuityRuns: 0,
+      },
+      preserved: { timelineEvents: 0, timelineEventLinks: 0 },
+    } as never);
+    renderPanel();
+
+    await screen.findByRole("heading", { level: 2, name: "第一章" }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: "章节「第一章」更多操作" }));
+    const menu = await screen.findByRole("menu", { name: "章节「第一章」更多操作" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "删除章节" }));
+    const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+    const confirm = within(dialog).getByRole("button", { name: "删除" });
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm);
+
+    const picker = await screen.findByTestId("manuscript-select-chapter");
+    expect(within(picker).getByText("第二章")).toBeTruthy();
+    expect(within(picker).getByText("第一卷")).toBeTruthy();
+    expect(within(picker).queryByRole("button", { name: /新建第一章/ })).toBeNull();
+
+    fireEvent.click(within(picker).getByRole("button", { name: /第二章/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "第二章" })).toBeTruthy(),
+    );
+  });
+
+  it("加载中：卷章树与编辑器都给出明确 loading，而不是空白或创建入口", async () => {
+    api.novelVolumeList.mockReturnValue(new Promise(() => undefined));
+    api.novelChapterList.mockReturnValue(new Promise(() => undefined));
+    renderPanel();
+
+    expect(await screen.findByTestId("manuscript-tree-loading")).toBeTruthy();
+    expect(await screen.findByTestId("manuscript-editor-loading")).toBeTruthy();
+    expect(screen.queryByTestId("manuscript-welcome")).toBeNull();
+    expect(screen.queryByRole("button", { name: /新建第一卷/ })).toBeNull();
+  });
+
+  it("加载失败：左右都给出错误与重试，不误显示「还没有内容」", async () => {
+    api.novelVolumeList.mockRejectedValue(new Error("db offline"));
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    renderPanel();
+
+    const treeError = await screen.findByTestId("manuscript-tree-error");
+    expect(within(treeError).getByText("读取章节树失败")).toBeTruthy();
+    const editorError = await screen.findByTestId("manuscript-editor-error");
+    expect(within(editorError).getByText("章节结构读取失败")).toBeTruthy();
+    expect(within(editorError).getByRole("button", { name: "重试" })).toBeTruthy();
+    expect(screen.queryByTestId("manuscript-welcome")).toBeNull();
   });
 
   it("空白章节：显示「开始写这一章」，点击后才渲染并聚焦正文", async () => {

@@ -22,9 +22,8 @@ interface KbEditDialogProps {
   base: KnowledgeBase | null;
   projects: ReadonlyArray<{ id: string; name: string }>;
   busy: boolean;
-  error: string | null;
   onClose: () => void;
-  onSubmit: (payload: KbEditPayload) => void;
+  onSubmit: (payload: KbEditPayload) => Promise<boolean>;
 }
 
 export default function KbEditDialog({
@@ -34,7 +33,6 @@ export default function KbEditDialog({
   base,
   projects,
   busy,
-  error,
   onClose,
   onSubmit,
 }: KbEditDialogProps) {
@@ -43,10 +41,12 @@ export default function KbEditDialog({
   const [kind, setKind] = useState<KnowledgeBaseKind>("personal");
   const [projectId, setProjectId] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
 
   // 打开时按目标对象回填；新建对话框清空上次残留。
   useEffect(() => {
     if (!open) return;
+    setFormError(null);
     if (mode === "edit" && base) {
       setName(base.name);
       setDescription(base.description);
@@ -64,13 +64,28 @@ export default function KbEditDialog({
 
   function handleKindChange(next: KnowledgeBaseKind) {
     setKind(next);
+    setFormError(null);
     if (next !== "project") setProjectId("");
     if (next !== "workspace") setWorkspaceId("");
   }
 
-  function submit() {
-    onSubmit({
-      name: name.trim(),
+  async function submit() {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setFormError(t("cap.kb.nameRequired"));
+      return;
+    }
+    if (kind === "project" && !projectId) {
+      setFormError(t("cap.kb.projectRequired"));
+      return;
+    }
+    if (kind === "workspace" && !workspaceId) {
+      setFormError(t("cap.kb.workspaceRequired"));
+      return;
+    }
+    setFormError(null);
+    await onSubmit({
+      name: trimmedName,
       description: description.trim(),
       kind,
       projectId: kind === "project" ? projectId || null : null,
@@ -89,7 +104,7 @@ export default function KbEditDialog({
           <button type="button" className="btn" onClick={onClose}>
             {t("common.cancel")}
           </button>
-          <button type="button" className="btn primary" disabled={busy} onClick={submit}>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void submit()}>
             {t("cap.save")}
           </button>
         </>
@@ -161,9 +176,9 @@ export default function KbEditDialog({
           </label>
         ) : null}
         {kind !== "personal" ? <p className="cap-muted">{t("cap.kb.bindingHint")}</p> : null}
-        {error ? (
+        {formError ? (
           <p className="cap-danger" role="alert">
-            {error}
+            {formError}
           </p>
         ) : null}
       </div>

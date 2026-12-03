@@ -85,10 +85,8 @@ impl PersonalHubService {
         let handler: Arc<dyn PipeHandler> = api;
         *self.handler.write() = Some(handler.clone());
 
-        let mut server = match NamedPipeServer::start_with_handler(
-            &config.pipe_name,
-            Some(handler),
-        ) {
+        let mut server = match NamedPipeServer::start_with_handler(&config.pipe_name, Some(handler))
+        {
             Ok(s) => s,
             Err(e) => {
                 let mut status = self.status.write();
@@ -226,10 +224,8 @@ impl PersonalHubService {
                 handler
             }
         };
-        let mut server = match NamedPipeServer::start_with_handler(
-            &config.pipe_name,
-            Some(handler),
-        ) {
+        let mut server = match NamedPipeServer::start_with_handler(&config.pipe_name, Some(handler))
+        {
             Ok(s) => s,
             Err(e) => {
                 let mut st = self.status.write();
@@ -294,7 +290,10 @@ mod tests {
         assert_eq!(svc.get_status().unwrap().state, HubState::Running);
 
         // 重复 start 幂等：返回当前状态，不重复创建管道。
-        assert_eq!(svc.start(test_config("lifecycle")).unwrap().state, HubState::Running);
+        assert_eq!(
+            svc.start(test_config("lifecycle")).unwrap().state,
+            HubState::Running
+        );
 
         svc.stop(StopReason::ExplicitUserRequest).unwrap();
         let stopped = svc.get_status().unwrap();

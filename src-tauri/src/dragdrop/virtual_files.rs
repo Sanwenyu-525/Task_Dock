@@ -75,9 +75,9 @@ impl DescError {
 }
 
 fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    bytes.get(at..at + 4).map(|s| {
-        u32::from_le_bytes([s[0], s[1], s[2], s[3]])
-    })
+    bytes
+        .get(at..at + 4)
+        .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
 /// 解析 `FileGroupDescriptorW`。
@@ -113,7 +113,9 @@ pub fn parse_file_group_descriptor_w(bytes: &[u8]) -> Result<FileGroup, DescErro
         let raw_name: Vec<u16> = (0..NAME_WCHARS)
             .filter_map(|w| {
                 let at = base + NAME_OFFSET + w * 2;
-                bytes.get(at..at + 2).map(|s| u16::from_le_bytes([s[0], s[1]]))
+                bytes
+                    .get(at..at + 2)
+                    .map(|s| u16::from_le_bytes([s[0], s[1]]))
             })
             .take_while(|u| *u != 0)
             .collect();
@@ -129,8 +131,7 @@ pub fn parse_file_group_descriptor_w(bytes: &[u8]) -> Result<FileGroup, DescErro
             skipped += 1;
             continue;
         }
-        let size = if (flags & FD_FILESIZE) != 0
-            && !(size_high == u32::MAX && size_low == u32::MAX)
+        let size = if (flags & FD_FILESIZE) != 0 && !(size_high == u32::MAX && size_low == u32::MAX)
         {
             let value = (u64::from(size_high) << 32) | u64::from(size_low);
             if value > MAX_VIRTUAL_FILE_BYTES {
@@ -160,8 +161,7 @@ mod tests {
     /// 构造一条描述符（只填本项目会读的字段）。
     fn descriptor(name: &str, size: Option<u64>, is_dir: bool) -> Vec<u8> {
         let mut buf = vec![0u8; FILEDESCRIPTORW_LEN];
-        let flags: u32 = 0x0000_0004
-            | if size.is_some() { FD_FILESIZE } else { 0 };
+        let flags: u32 = 0x0000_0004 | if size.is_some() { FD_FILESIZE } else { 0 };
         buf[0..4].copy_from_slice(&flags.to_le_bytes());
         let attrs: u32 = if is_dir { FILE_ATTRIBUTE_DIRECTORY } else { 0 };
         buf[36..40].copy_from_slice(&attrs.to_le_bytes());
@@ -252,7 +252,11 @@ mod tests {
 
     #[test]
     fn 单条超过虚拟文件上限被跳过() {
-        let bytes = group(&[descriptor("huge.bin", Some(MAX_VIRTUAL_FILE_BYTES + 1), false)]);
+        let bytes = group(&[descriptor(
+            "huge.bin",
+            Some(MAX_VIRTUAL_FILE_BYTES + 1),
+            false,
+        )]);
         let got = parse_file_group_descriptor_w(&bytes).unwrap();
         assert!(got.files.is_empty());
         assert_eq!(got.skipped, 1);
@@ -355,11 +359,17 @@ mod tests {
         let got = parse_file_group_descriptor_w(&bytes).unwrap();
         assert_eq!(got.files.len(), 3);
         assert_eq!(
-            got.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            got.files
+                .iter()
+                .map(|f| f.name.as_str())
+                .collect::<Vec<_>>(),
             ["one.bin", "two.bin", "three.bin"]
         );
         assert_eq!(
-            got.files.iter().map(|f| f.original_index).collect::<Vec<_>>(),
+            got.files
+                .iter()
+                .map(|f| f.original_index)
+                .collect::<Vec<_>>(),
             [0, 1, 2]
         );
     }

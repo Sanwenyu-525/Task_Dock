@@ -11,12 +11,12 @@ use crate::error::{AppError, AppResult};
 
 use super::actor::{assert_project_scope, Actor, Capability};
 use super::model::{
-    Evidence, EvidenceInput, Page, EVIDENCE_KINDS, MAX_EVIDENCE_BYTES,
-    MAX_TEXT_EVIDENCE_BYTES, PAGE_MAX,
+    Evidence, EvidenceInput, Page, EVIDENCE_KINDS, MAX_EVIDENCE_BYTES, MAX_TEXT_EVIDENCE_BYTES,
+    PAGE_MAX,
 };
 use super::util::{
-    assert_file_in_root, collab_evidence_root, new_id, now_iso, sanitize_filename,
-    sha256_bytes, sha256_file, validate_enum, validate_text,
+    assert_file_in_root, collab_evidence_root, new_id, now_iso, sanitize_filename, sha256_bytes,
+    sha256_file, validate_enum, validate_text,
 };
 
 const MAX_EVIDENCE_PER_SUBJECT: i64 = 50;
@@ -380,8 +380,7 @@ pub fn list_for_project(
 /// 校验证据文件仍存在且位于证据根目录内（读取前调用，防路径被替换）。
 pub fn assert_evidence_readable(evidence: &Evidence) -> AppResult<()> {
     let root = collab_evidence_root();
-    assert_file_in_root(Path::new(&evidence.path), &root, "证据文件")
-        .map(|_| ())
+    assert_file_in_root(Path::new(&evidence.path), &root, "证据文件").map(|_| ())
 }
 
 /// 供 MCP/前端展示证据时使用的安全路径（只返回文件名，不暴露绝对目录）。

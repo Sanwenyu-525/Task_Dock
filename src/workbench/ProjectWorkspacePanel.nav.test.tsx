@@ -90,6 +90,7 @@ const reloadApi = vi.hoisted(() => ({
 /** 折叠偏好：真实 setter 需要已加载的设置 store，这里用可控替身断言写入路径。 */
 const navLayoutApi = vi.hoisted(() => ({
   collapsed: false,
+  navWidth: 200,
   setCollapsed: vi.fn(async (value: boolean) => {
     navLayoutApi.collapsed = value;
   }),
@@ -102,6 +103,7 @@ vi.mock("../lib/workbenchLayout", async (importOriginal) => {
     // 只替换「读取偏好」与「写入偏好」，常量与纯函数保持真实实现。
     useWorkbenchLayout: () => ({
       ...actual.defaultWorkbenchLayout(),
+      navWidth: navLayoutApi.navWidth,
       workspaceNavCollapsed: navLayoutApi.collapsed,
     }),
     setWorkbenchWorkspaceNavCollapsed: navLayoutApi.setCollapsed,
@@ -469,6 +471,7 @@ beforeEach(() => {
   saveGate.seq = 0;
   saveGate.rejectNextModule = null;
   navLayoutApi.collapsed = false;
+  navLayoutApi.navWidth = 200;
   navLayoutApi.setCollapsed.mockImplementation(async (value: boolean) => {
     navLayoutApi.collapsed = value;
   });
@@ -784,7 +787,8 @@ describe("沉浸模式专属导航", () => {
     renderPanel({ immersiveMode: true });
 
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
-    expect(within(aside).getByText("小说工作空间")).toBeTruthy();
+    // 侧栏与全局导航同构：不设工作空间头部，首行直接是入口。
+    expect(within(aside).queryByText("小说工作空间")).toBeNull();
     // 横向一级模块条整体收起，不出现双导航。
     expect(screen.queryByRole("navigation", { name: "工作空间模块" })).toBeNull();
     // 一级分组仍固定在十个入口，默认概览。
@@ -804,6 +808,26 @@ describe("沉浸模式专属导航", () => {
     expect(currentOf(groups)).toEqual(["概览"]);
     // 专属侧栏的 nav 仍是纵向轨道（SectionNavigation vertical 契约）。
     expect(screen.queryByRole("navigation", { name: /子模块$/ })).toBeNull();
+  });
+
+  it("沉浸态展开宽度跟随全局导航宽度偏好", async () => {
+    navLayoutApi.navWidth = 186;
+    renderPanel({ immersiveMode: true });
+    const section = await screen.findByLabelText("项目工作空间");
+    expect(section.style.getPropertyValue("--ws-nav-width")).toBe("186px");
+  });
+
+  it("沉浸态展开宽度收敛在 180–216px，不跟随全局导航收成不可读的窄轨", async () => {
+    navLayoutApi.navWidth = 72;
+    renderPanel({ immersiveMode: true });
+    let section = await screen.findByLabelText("项目工作空间");
+    expect(section.style.getPropertyValue("--ws-nav-width")).toBe("180px");
+
+    cleanup();
+    navLayoutApi.navWidth = 320;
+    renderPanel({ immersiveMode: true });
+    section = await screen.findByLabelText("项目工作空间");
+    expect(section.style.getPropertyValue("--ws-nav-width")).toBe("216px");
   });
 
   it("NAV-2026-01：父子选中不叠加，分组用 contains-active，叶子全导航唯一 current", async () => {
@@ -1086,7 +1110,8 @@ describe("沉浸模式专属导航", () => {
   it("平铺 Profile（通用）沉浸态：一条纵向模块列表，无分组二级条", async () => {
     renderPanel({ kind: "general", immersiveMode: true });
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
-    expect(within(aside).getByText("通用工作空间")).toBeTruthy();
+    // 与分组侧栏同一构图：不设工作空间头部，首行直接是模块入口。
+    expect(within(aside).queryByText("通用工作空间")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "工作空间分组" })).toBeNull();
 
     const list = within(aside).getByRole("navigation", { name: "通用工作空间模块" });

@@ -5,7 +5,10 @@
 //! - 资源版本不可变；显式版本不存在必须报 RESOURCE_VERSION_NOT_FOUND，不静默换最新。
 //! - 前端 / MCP 只拿摘要或完整资源，不复制 manifest 内容。
 
+mod agent;
 pub mod commands;
+pub mod create;
+pub(crate) use agent::read_for_agent;
 mod manifest;
 pub mod style_apply;
 pub mod style_tokens;

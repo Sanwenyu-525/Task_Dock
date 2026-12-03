@@ -338,4 +338,3 @@ pub fn record_capture(
         skipped_reason: None,
     })
 }
-

@@ -91,7 +91,13 @@ fn insert_image_item(
         .id
 }
 
-fn recognize(service: &OcrService, db: &Db, root: &Path, id: &str, req: &str) -> task_dock_lib::clipboard::ocr::OcrReport {
+fn recognize(
+    service: &OcrService,
+    db: &Db,
+    root: &Path,
+    id: &str,
+    req: &str,
+) -> task_dock_lib::clipboard::ocr::OcrReport {
     service.recognize(db, root, id, req)
 }
 
@@ -327,7 +333,13 @@ fn non_image_item_is_unavailable() {
 fn missing_item_is_unavailable() {
     let root = TempRoot::new();
     let db = Db::open_in_memory().unwrap();
-    let report = recognize(&OcrService::new(), &db, root.path(), "no-such-id", "req-missing");
+    let report = recognize(
+        &OcrService::new(),
+        &db,
+        root.path(),
+        "no-such-id",
+        "req-missing",
+    );
     assert_eq!(report.status, STATUS_UNAVAILABLE);
 }
 
@@ -366,9 +378,7 @@ fn concurrent_request_gets_explicit_state_and_gate_recovers() {
         let service = service.clone();
         let root_path = root.path().to_path_buf();
         let big = big.clone();
-        std::thread::spawn(move || {
-            recognize(&service, &db, &root_path, &big, "req-first")
-        })
+        std::thread::spawn(move || recognize(&service, &db, &root_path, &big, "req-first"))
     };
     // 第二个请求在第一个进行中发出：并发上限保证它得到 busy，或第一个已结束而成功。
     let second = recognize(&service, &db, root.path(), &other, "req-second");
@@ -430,7 +440,10 @@ fn cancel_hits_running_task_and_releases_resources() {
     assert!(!service.cancel("req-other"), "错误 request_id 不应命中");
     // 正确 request_id 必须命中。
     let cancelled_at = Instant::now();
-    assert!(service.cancel("req-cancel"), "正确 request_id 必须命中运行中的任务");
+    assert!(
+        service.cancel("req-cancel"),
+        "正确 request_id 必须命中运行中的任务"
+    );
 
     let report = handle.join().expect("识别线程不应 panic");
     // 已开始后取消必须确定生效；不再接受 ok/empty 作为通过。
@@ -448,7 +461,10 @@ fn cancel_hits_running_task_and_releases_resources() {
     // 取消结果不缓存，配额与登记全部释放。
     assert_eq!(service.cached_entries(), 0, "取消结果不得写入缓存");
     assert!(!service.is_busy(), "取消后必须释放单任务配额");
-    assert!(service.active_request().is_none(), "取消后不得残留进行中任务");
+    assert!(
+        service.active_request().is_none(),
+        "取消后不得残留进行中任务"
+    );
 
     // 可立即开始下一次识别。
     let after = recognize(&service, &db, root.path(), &other, "req-after");
@@ -472,15 +488,15 @@ fn oversized_image_is_rejected_before_decode() {
     let mut huge = png[..24].to_vec();
     huge[16..20].copy_from_slice(&20_000u32.to_be_bytes());
     huge[20..24].copy_from_slice(&20_000u32.to_be_bytes());
-    std::fs::write(
-        root.path().join("images").join(format!("{id}.png")),
-        huge,
-    )
-    .unwrap();
+    std::fs::write(root.path().join("images").join(format!("{id}.png")), huge).unwrap();
 
     let service = OcrService::new();
     let report = recognize(&service, &db, root.path(), &id, "req-huge");
-    assert_eq!(report.status, STATUS_TOO_LARGE, "reason={:?}", report.reason);
+    assert_eq!(
+        report.status, STATUS_TOO_LARGE,
+        "reason={:?}",
+        report.reason
+    );
     assert_eq!(report.code, "image_too_large");
     assert_eq!((report.width, report.height), (20_000, 20_000));
     assert!(report.text.is_empty());
@@ -532,12 +548,12 @@ fn auto_expiry_cleanup_evicts_cache_entries() {
     let db = Db::open_in_memory().unwrap();
     let id = image_item(&db, root.path(), "zh.png");
     let service = OcrService::new();
-    assert!(
-        matches!(
-            recognize(&service, &db, root.path(), &id, "req-zh").status.as_str(),
-            STATUS_OK | STATUS_EMPTY
-        )
-    );
+    assert!(matches!(
+        recognize(&service, &db, root.path(), &id, "req-zh")
+            .status
+            .as_str(),
+        STATUS_OK | STATUS_EMPTY
+    ));
     assert_eq!(service.cached_entries(), 1);
 
     // 把条目的最后出现时间改到 100 天前，触发真实的自动过期清理（1 天保留期）。
@@ -581,12 +597,8 @@ fn delete_group_during_recognition_does_not_cache_late_result() {
     // 识别能完整走完引擎，才验证得到「迟到结果不写回」。
     let running = synthetic_image_item_with(&db, root.path(), 2400, 1800, &no_auto_group);
     let removed = image_item_with(&db, root.path(), "zh.png", &no_auto_group);
-    let group = store::create_manual_group(
-        &db,
-        "并发删除组",
-        &[running.clone(), removed.clone()],
-    )
-    .expect("建组成功");
+    let group = store::create_manual_group(&db, "并发删除组", &[running.clone(), removed.clone()])
+        .expect("建组成功");
     store::create_manual_group(&db, "共享组", &[running.clone()]).expect("共享组建立成功");
     let service = Arc::new(OcrService::new());
     assert_eq!(service.cached_entries(), 0, "用例前提：缓存为空");
@@ -622,7 +634,10 @@ fn delete_group_during_recognition_does_not_cache_late_result() {
     );
     assert_eq!(service.cached_entries(), 0, "迟到结果不得写回缓存");
     assert!(!service.is_busy(), "结束后必须释放单任务配额");
-    assert!(service.active_request().is_none(), "结束后不得残留进行中任务");
+    assert!(
+        service.active_request().is_none(),
+        "结束后不得残留进行中任务"
+    );
 }
 
 /// 过期清理发生在识别期间：清理删除了其他条目也必须推进代数。

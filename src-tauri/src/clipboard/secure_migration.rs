@@ -105,7 +105,10 @@ fn pending_where() -> &'static str {
 fn count_pending(db: &Db) -> AppResult<i64> {
     db.with_conn(|conn| {
         Ok(conn.query_row(
-            &format!("SELECT COUNT(*) FROM clipboard_items WHERE {}", pending_where()),
+            &format!(
+                "SELECT COUNT(*) FROM clipboard_items WHERE {}",
+                pending_where()
+            ),
             [],
             |r| r.get(0),
         )?)
@@ -467,9 +470,7 @@ pub fn scan_plaintext_needles(db: &Db, needles: &[&str]) -> AppResult<Vec<(Strin
             }
             let n: i64 = db.with_conn(|conn| {
                 Ok(conn.query_row(
-                    &format!(
-                        "SELECT COUNT(*) FROM {table} WHERE instr({column}, ?1) > 0"
-                    ),
+                    &format!("SELECT COUNT(*) FROM {table} WHERE instr({column}, ?1) > 0"),
                     params![needle],
                     |r| r.get(0),
                 )?)
@@ -606,8 +607,14 @@ mod tests {
                 store::record_capture(&db, &root, &p, &s).unwrap().item.id
             })
             .collect();
-        let img = store::record_capture(&db, &root, &image(), &s).unwrap().item.id;
-        assert!(raw_text(&db, &ids[0]).starts_with(sentinel), "迁移前必须是明文");
+        let img = store::record_capture(&db, &root, &image(), &s)
+            .unwrap()
+            .item
+            .id;
+        assert!(
+            raw_text(&db, &ids[0]).starts_with(sentinel),
+            "迁移前必须是明文"
+        );
 
         enable(&db, true);
         let report = encrypt_existing_history(&db).unwrap();
@@ -795,7 +802,9 @@ mod tests {
         let wal = PathBuf::from(format!("{}-wal", db_path.display()));
         if let Ok(bytes) = std::fs::read(&wal) {
             assert!(
-                !bytes.windows(sentinel.len()).any(|w| w == sentinel.as_bytes()),
+                !bytes
+                    .windows(sentinel.len())
+                    .any(|w| w == sentinel.as_bytes()),
                 "WAL 截断后不得残留明文哨兵"
             );
         }

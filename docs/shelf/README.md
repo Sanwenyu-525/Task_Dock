@@ -1,7 +1,7 @@
 # 文件暂存架（File Shelf）
 
-> 目标设计（Proposed，partial）：[自定义分区与跨分区拖拽](GROUPS_AND_DRAG.md)、
-> [分区级投递](GROUP_DELIVERY.md)。分区 CRUD、外观/排序、跨分区拖拽与投递已落地；真实运行态验收未完成，证据见 [V2 进展报告](../acceptance/collection-notes-v2-2026-12-02/report.md)。
+> 分区与投递能力：[自定义分区与跨分区拖拽](GROUPS_AND_DRAG.md)、
+> [分区级投递](GROUP_DELIVERY.md) 代码已落地（已实现）；真实 Tauri 运行态验收未完成（未验证），证据见 [V2 进展报告](../acceptance/collection-notes-v2-2026-12-02/report.md)。
 >
 > v0.8 新增模块。用户**主动**收纳临时资料的空间：文件、图片、截图、文档、文件夹、
 > 网页链接与文本片段；支持查看、整理、多选、删除、过期清理与任务关联。
@@ -54,6 +54,9 @@
 
 - `shelf_groups`：分组；三个内置分组（默认暂存/工作资料/图片截图）随迁移种子化；
   删除分组时条目归位默认分组，不删条目；
+- `group_id` 归属：新增条目未指定分区时写入默认分组 `shelf-default`（`items::resolve_group_id`）；
+  `NULL` 仅表示用户显式移出分区的「未分组」条目，未分组统计（`shelf_ungrouped_stats`）按
+  `group_id IS NULL` 拆分文件/文件夹计数，前端未分组看板据此独立分页。
 - `shelf_items`：`kind(file|folder|image|link|text)`、`storage_mode(reference|
   managed|link)`、`original_path`、`managed_path`（相对 shelf 根，仅
   `files|images|thumbs` 前缀）、`content`（link=URL ≤2048；text=正文 ≤512KB）、
@@ -927,8 +930,11 @@ Windows 回收站，不新建第二套文件管理或图片存储。
 
 - 完整暂存架列表拆成两个分区：`kind=folder` 进入「固定文件夹」大卡区（无复选、整宽文件夹图标、
   名称 + 当前已加载条目中的同目录项数 + 时间），其余 `file/image/link/text` 进入「文件」区；
-  两区计数来自当前筛选结果，与左侧栏统计同源。文件夹卡仍是原拖入落点（`data-shelf-folder`），
-  右键菜单、Alt 拖动与打开详情行为不变。
+  两区计数来自当前筛选结果，与左侧栏统计同源。文件夹卡仍是原拖入落点（`data-shelf-folder`）。
+  文件夹不参与归组：右键菜单不展示「移动到分组」，Alt 拖动归分区时先剔除文件夹；
+  Alt 拖入垃圾桶删除、打开详情行为不变。
+> 更正（2026-12-03）：此前表述「右键菜单、Alt 拖动行为不变」未区分归组与删除/详情；
+> 现按后端 `group_assign_many` 与前端过滤口径更正：文件夹仅被排除出归组入口，删除与详情手势不变。
 - 「文件」区排序按钮默认「最近插入」（按 `created_at` 倒序），可切到「置顶优先」（沿用后端
   默认排序）；偏好写入 `localStorage`（`taskdock.shelf.fileSort`），不改变后端数据。
 - 工具条并排两个视图按钮（网格 / 列表），当前视图浅紫底标识；偏好写入 `localStorage`

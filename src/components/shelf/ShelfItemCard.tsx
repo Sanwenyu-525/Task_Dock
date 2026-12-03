@@ -10,17 +10,14 @@
 
 import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
 import { FileQuestion, MoreHorizontal, Pin, Star } from "lucide-react";
-import {
-  shelfReadImage,
-  type ShelfDragOutResult,
-  type ShelfItem,
-} from "../../lib/bridge";
+import type { ShelfDragOutResult, ShelfItem } from "../../lib/contracts/models";
 import { clipboardTime, formatBytes } from "../../lib/clipboardUi";
 import { shelfFileTypeUi } from "../../lib/fileTypeUi";
 import { useLocale } from "../../hooks/useLocale";
 import { useShelfDragOut } from "../../hooks/useShelfDragOut";
 import { DropdownMenu } from "../ui";
 import type { DropdownMenuItem } from "../ui/DropdownMenu";
+import type { ShelfImageProvider } from "./shelfDependencyTypes";
 
 function sourceLabel(item: ShelfItem): string {
   switch (item.source_kind) {
@@ -53,6 +50,8 @@ export default function ShelfItemCard({
   childCount,
   thumbUrl,
   menuItems,
+  imageSource,
+  dragOut,
   onOpen,
   onToggleSelect,
   onPreview,
@@ -80,6 +79,10 @@ export default function ShelfItemCard({
   childCount?: number;
   thumbUrl: string | null;
   menuItems: DropdownMenuItem[];
+  /** 图片读取实现；预览注入演示图片，不直接调用文件桥。 */
+  imageSource: ShelfImageProvider;
+  /** 原生拖出实现；预览的 nativeDragOut 为 false，不会进入 OLE 流程。 */
+  dragOut: (ids: string[]) => Promise<ShelfDragOutResult>;
   onOpen: () => void;
   onToggleSelect: () => void;
   onPreview: () => void;
@@ -113,6 +116,7 @@ export default function ShelfItemCard({
   const drag = useShelfDragOut({
     enabled: dragEnabled,
     resolveIds: resolveDragIds ?? (() => []),
+    dragOut,
     onSettled: onDragSettled,
     onError: onDragError,
   });
@@ -137,13 +141,14 @@ export default function ShelfItemCard({
   useEffect(() => {
     if (thumbUrl || fallbackThumb || item.kind !== "image") return;
     let alive = true;
-    shelfReadImage(item.id, false)
+    imageSource
+      .readImage(item.id, false)
       .then((u) => alive && u && setFallbackThumb(u))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [thumbUrl, fallbackThumb, item.kind, item.id]);
+  }, [thumbUrl, fallbackThumb, item.kind, item.id, imageSource]);
 
   const thumb = thumbUrl ?? fallbackThumb;
 
@@ -285,9 +290,10 @@ export default function ShelfItemCard({
         {item.pinned && <Pin size={12} aria-hidden="true" className="flag-pin" />}
       </div>
       <DropdownMenu
-        trigger={(props) => (
+        trigger={({ expanded, ...props }) => (
           <button
             {...props}
+            aria-expanded={expanded}
             type="button"
             className="icon-btn sm shelf-more"
             aria-label={`更多操作：${item.display_name}`}

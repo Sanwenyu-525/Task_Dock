@@ -633,7 +633,18 @@ export default function CaptureApp() {
   );
 
   const submit = useCallback(async () => {
-    if (submitLockRef.current || successRef.current) return;
+    if (submitLockRef.current) return;
+    /**
+     * 上一条刚成功、窗口还没收起（自动收起失败，或用户在 500ms 内继续输入）：
+     * 这已经是新的一条内容，必须重置成功闸继续保存；不能静默 return，
+     * 否则保存按钮看起来可点却毫无反应，用户会误判为「没有保存」。
+     */
+    if (successRef.current) {
+      if (latestRef.current.content.trim() === "" && attachmentsRef.current.length === 0) return;
+      successRef.current = false;
+      setSubmitting(false);
+      clearHideTimer();
+    }
     if (previewIndexRef.current !== null) return; // 预览是模态层：先关预览再保存
     const current = latestRef.current;
     const ready = attachmentsRef.current.filter((item) => item.state === "ready");
@@ -662,7 +673,9 @@ export default function CaptureApp() {
       );
       clientIdRef.current = newClientId(); // 成功才重置，失败重试复用同一个
       const target =
-        result.kind === "task" || result.kind === "todo" ? "任务已创建" : "已加入收集箱";
+        result.kind === "task" || result.kind === "todo"
+          ? "任务已创建，可在任务页查看"
+          : "已加入收集箱";
       const next = latestRef.current;
       // 提交期间用户可能已经输入下一条（或仍在输入法组合态）：旧响应只能清空
       // 「与本次提交完全一致」的输入，不能把新草稿/组合候选清掉，也不能自动藏窗。
@@ -683,6 +696,13 @@ export default function CaptureApp() {
         return;
       }
       successRef.current = true;
+      /**
+       * 请求已完整结束：释放提交锁。此前只在「唤起」时释放，一旦自动收起失败
+       * 或用户在收起前继续输入，保存按钮/快捷键会被永久静默拦截——用户看到
+       * 的正是「新建任务没有保存」。successRef 仍负责阻止旧草稿回写与语音追加。
+       */
+      submitLockRef.current = false;
+      setSubmitting(false);
       setContent("");
       latestRef.current = { kind: current.kind, content: "" };
       lastSavedRef.current = { kind: current.kind, content: "" };

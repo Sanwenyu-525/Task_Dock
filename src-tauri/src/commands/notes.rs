@@ -10,7 +10,8 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::AppResult;
 use crate::notes::store::{
-    self, ConvertResult, CreateNoteInput, ListFilter, Note, NoteSummary, NoteTemplate,
+    self, AppendCapturesResult, ConvertResult, CreateNoteInput, ListFilter, Note,
+    NoteCaptureSource, NoteCategory, NoteShelfLinkView, NoteSummary, NoteTagCount, NoteTemplate,
     UpdateNoteInput,
 };
 
@@ -22,6 +23,8 @@ pub fn notes_list(
     favorite_only: Option<bool>,
     task_id: Option<String>,
     workspace_id: Option<String>,
+    category_id: Option<String>,
+    tag: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> AppResult<Vec<NoteSummary>> {
@@ -31,6 +34,8 @@ pub fn notes_list(
         favorite_only: favorite_only.unwrap_or(false),
         task_id,
         workspace_id,
+        category_id,
+        tag,
         limit,
         offset,
     };
@@ -45,6 +50,8 @@ pub fn notes_count(
     favorite_only: Option<bool>,
     task_id: Option<String>,
     workspace_id: Option<String>,
+    category_id: Option<String>,
+    tag: Option<String>,
 ) -> AppResult<u32> {
     let filter = ListFilter {
         query,
@@ -52,6 +59,8 @@ pub fn notes_count(
         favorite_only: favorite_only.unwrap_or(false),
         task_id,
         workspace_id,
+        category_id,
+        tag,
         limit: None,
         offset: None,
     };
@@ -126,4 +135,100 @@ pub fn notes_convert_capture(
     capture_id: String,
 ) -> AppResult<ConvertResult> {
     store::convert_capture(&db, &capture_id)
+}
+
+#[tauri::command]
+pub fn notes_categories(db: State<'_, Arc<Db>>) -> AppResult<Vec<NoteCategory>> {
+    store::list_categories(&db)
+}
+
+#[tauri::command]
+pub fn notes_category_create(
+    db: State<'_, Arc<Db>>,
+    name: String,
+    icon_key: String,
+    color_token: String,
+) -> AppResult<NoteCategory> {
+    store::create_category(&db, &name, &icon_key, &color_token)
+}
+
+#[tauri::command]
+pub fn notes_category_update(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    name: String,
+    icon_key: String,
+    color_token: String,
+) -> AppResult<()> {
+    store::update_category(&db, &id, &name, &icon_key, &color_token)
+}
+
+#[tauri::command]
+pub fn notes_category_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+    store::delete_category(&db, &id)
+}
+
+#[tauri::command]
+pub fn notes_category_reorder(db: State<'_, Arc<Db>>, ids: Vec<String>) -> AppResult<()> {
+    store::reorder_categories(&db, &ids)
+}
+
+#[tauri::command]
+pub fn notes_set_category(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    category_id: Option<String>,
+) -> AppResult<Note> {
+    store::set_note_category(&db, &id, category_id)
+}
+
+#[tauri::command]
+pub fn notes_tags(db: State<'_, Arc<Db>>) -> AppResult<Vec<NoteTagCount>> {
+    store::list_tags(&db)
+}
+
+#[tauri::command]
+pub fn notes_set_tags(db: State<'_, Arc<Db>>, id: String, tags: Vec<String>) -> AppResult<Note> {
+    store::set_note_tags(&db, &id, &tags)
+}
+
+#[tauri::command]
+pub fn notes_append_captures(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    capture_ids: Vec<String>,
+    expected_revision: Option<i64>,
+) -> AppResult<AppendCapturesResult> {
+    store::append_captures(&db, &id, &capture_ids, expected_revision)
+}
+
+#[tauri::command]
+pub fn notes_capture_sources(
+    db: State<'_, Arc<Db>>,
+    note_id: String,
+) -> AppResult<Vec<NoteCaptureSource>> {
+    store::list_capture_sources(&db, &note_id)
+}
+
+#[tauri::command]
+pub fn notes_shelf_links(db: State<'_, Arc<Db>>, id: String) -> AppResult<Vec<NoteShelfLinkView>> {
+    store::list_shelf_links(&db, &id)
+}
+
+#[tauri::command]
+pub fn notes_link_shelf(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    shelf_item_id: String,
+) -> AppResult<()> {
+    store::link_shelf(&db, &id, &shelf_item_id)
+}
+
+#[tauri::command]
+pub fn notes_unlink_shelf(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    shelf_item_id: String,
+) -> AppResult<bool> {
+    store::unlink_shelf(&db, &id, &shelf_item_id)
 }

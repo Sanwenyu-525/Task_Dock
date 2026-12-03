@@ -273,11 +273,7 @@ pub fn get_item(
     })
 }
 
-fn owned_item(
-    conn: &Connection,
-    project: &str,
-    item_id: &str,
-) -> AppResult<WorkspaceItem> {
+fn owned_item(conn: &Connection, project: &str, item_id: &str) -> AppResult<WorkspaceItem> {
     workspace_item_get_in_conn(conn, project, item_id).map_err(hide_missing_resource)
 }
 
@@ -440,11 +436,7 @@ pub fn item_response(item: &WorkspaceItem) -> AppResult<Value> {
     }))
 }
 
-pub fn rebuild_item_committed(
-    db: &Db,
-    principal: &Principal,
-    id: &str,
-) -> AppResult<Value> {
+pub fn rebuild_item_committed(db: &Db, principal: &Principal, id: &str) -> AppResult<Value> {
     read_snapshot(db, |conn| {
         let item = workspace_item_get_in_conn_for_recovery(conn, id)?;
         let project = resolve_authorized_project(
@@ -514,8 +506,13 @@ pub fn list_task_evidence(
     let (limit, offset) = page_window(limit, offset);
     // 授权、总数、页内容与每行「是否已关联」必须来自同一 SQLite 快照。
     read_snapshot(db, |conn| {
-        let project =
-            resolve_authorized_project(conn, principal, project_ref, DomainKind::Development, false)?;
+        let project = resolve_authorized_project(
+            conn,
+            principal,
+            project_ref,
+            DomainKind::Development,
+            false,
+        )?;
         let task = task.trim();
         require_project_task(conn, principal, &project, task)?;
         let total: u32 = conn.query_row(
@@ -566,8 +563,13 @@ pub fn list_build_trace(
     let (limit, offset) = page_window(limit, offset);
     let task = task.trim();
     let (links, total) = read_snapshot(db, |conn| {
-        let project =
-            resolve_authorized_project(conn, principal, project_ref, DomainKind::Development, false)?;
+        let project = resolve_authorized_project(
+            conn,
+            principal,
+            project_ref,
+            DomainKind::Development,
+            false,
+        )?;
         require_project_task(conn, principal, &project, task)?;
         let total = conn.query_row(
             "SELECT COUNT(*) FROM dws_task_links WHERE project_id = ?1 AND task_id = ?2 AND build_id <> ''",

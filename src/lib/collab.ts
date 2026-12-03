@@ -196,7 +196,15 @@ export const CREATABLE_VISUAL_KINDS: Exclude<VisualKind, "diff">[] = [
   "static_image",
 ];
 
+export interface VisualTemplateOrigin {
+  id: string;
+  version: string;
+  sha256: string;
+}
+
 export interface VisualDocument {
+  /** Fixed template used at creation; omitted for other canvases and list summaries. */
+  templateOrigin?: VisualTemplateOrigin;
   id: string;
   projectId: string;
   /** 项目根；旧文档/旧测试夹具可能没有，由后端按 projectId 反查。 */

@@ -37,9 +37,7 @@ impl Drop for TokenGuard {
 /// 当前进程用户的 SID 字符串（`S-1-5-21-...`）。
 #[cfg(windows)]
 pub fn current_user_sid() -> Option<String> {
-    use windows_sys::Win32::Security::{
-        GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER,
-    };
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     let mut token = std::ptr::null_mut();
@@ -98,9 +96,9 @@ pub fn sid_bytes_to_string(bytes: &[u8]) -> Option<String> {
     if count > 15 || bytes.len() < 8 + count * 4 {
         return None;
     }
-    let authority = bytes[2..8]
-        .iter()
-        .fold(0u64, |accumulated, byte| (accumulated << 8) | u64::from(*byte));
+    let authority = bytes[2..8].iter().fold(0u64, |accumulated, byte| {
+        (accumulated << 8) | u64::from(*byte)
+    });
     let mut text = format!("S-{revision}-{authority}");
     for index in 0..count {
         let offset = 8 + index * 4;
@@ -204,7 +202,11 @@ pub enum EmptyOutcome {
     /// Shell 明确失败（含「仍有配对条目」）。可能已删除一部分。
     Failed { code: String, message: String },
     /// 无法确认结果（子进程异常退出、复核失败、超时）。**绝不能当作成功**。
-    Unverified { code: String, message: String, batches: usize },
+    Unverified {
+        code: String,
+        message: String,
+        batches: usize,
+    },
 }
 
 impl EmptyOutcome {
@@ -236,7 +238,9 @@ impl EmptyOutcome {
     pub fn failure(&self) -> Option<(&str, &str)> {
         match self {
             EmptyOutcome::Failed { code, message }
-            | EmptyOutcome::Unverified { code, message, .. } => Some((code.as_str(), message.as_str())),
+            | EmptyOutcome::Unverified { code, message, .. } => {
+                Some((code.as_str(), message.as_str()))
+            }
             _ => None,
         }
     }
@@ -264,7 +268,8 @@ pub fn empty_recycle_bin(volume: &BinVolume, cancelled: impl Fn() -> bool) -> Em
     use std::time::{Duration, Instant};
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
 
     // 记录「执行指令是否已经下发给子进程」：这是启动前/启动后取消的唯一分界。
@@ -278,16 +283,24 @@ pub fn empty_recycle_bin(volume: &BinVolume, cancelled: impl Fn() -> bool) -> Em
         let job = unsafe { OwnedHandle::from_raw_handle(raw) };
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if unsafe { SetInformationJobObject(
-            job.as_raw_handle(), JobObjectExtendedLimitInformation,
-            std::ptr::from_ref(&info).cast(), std::mem::size_of_val(&info) as u32,
-        ) } == 0 {
+        if unsafe {
+            SetInformationJobObject(
+                job.as_raw_handle(),
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&info).cast(),
+                std::mem::size_of_val(&info) as u32,
+            )
+        } == 0
+        {
             return Err(io::Error::last_os_error());
         }
 
         let mut child = crate::winproc::hidden(std::env::current_exe()?)
             .args([EMPTY_WORKER, &volume.drive_root])
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
         if unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } == 0 {
             let error = io::Error::last_os_error();
             drop(child.stdin.take());
@@ -308,20 +321,22 @@ pub fn empty_recycle_bin(volume: &BinVolume, cancelled: impl Fn() -> bool) -> Em
         let heartbeat = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&batches);
         let signalled = Arc::clone(&heartbeat);
-        let reader = std::thread::Builder::new().name("recycle-clear-progress".into()).spawn(move || {
-            let mut buffer = [0; 64];
-            while let Ok(size) = pipe.read(&mut buffer) {
-                if size == 0 {
-                    break;
+        let reader = std::thread::Builder::new()
+            .name("recycle-clear-progress".into())
+            .spawn(move || {
+                let mut buffer = [0; 64];
+                while let Ok(size) = pipe.read(&mut buffer) {
+                    if size == 0 {
+                        break;
+                    }
+                    // 子进程每完成一批写一行；换行数即已确认批次数（不含条目名）。
+                    let lines = buffer[..size].iter().filter(|byte| **byte == b'\n').count();
+                    if lines > 0 {
+                        counter.fetch_add(lines, Ordering::Relaxed);
+                    }
+                    signalled.fetch_add(1, Ordering::Relaxed);
                 }
-                // 子进程每完成一批写一行；换行数即已确认批次数（不含条目名）。
-                let lines = buffer[..size].iter().filter(|byte| **byte == b'\n').count();
-                if lines > 0 {
-                    counter.fetch_add(lines, Ordering::Relaxed);
-                }
-                signalled.fetch_add(1, Ordering::Relaxed);
-            }
-        })?;
+            })?;
         let mut last_progress = Instant::now();
         let outcome = (|| loop {
             if let Some(status) = child.try_wait()? {
@@ -339,7 +354,10 @@ pub fn empty_recycle_bin(volume: &BinVolume, cancelled: impl Fn() -> bool) -> Em
                 last_progress = Instant::now();
             }
             if last_progress.elapsed() >= Duration::from_secs(900) {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "Windows 清空连续 15 分钟无批次进展"));
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "Windows 清空连续 15 分钟无批次进展",
+                ));
             }
             std::thread::sleep(Duration::from_millis(100));
         })();
@@ -356,29 +374,46 @@ pub fn empty_recycle_bin(volume: &BinVolume, cancelled: impl Fn() -> bool) -> Em
             code: "EMPTY_REMAINS".into(),
             message: "回收站仍有配对条目，请重新同步".into(),
         },
-        Ok(WorkerExit::Finished { code: Some(4), batches }) => EmptyOutcome::Unverified {
+        Ok(WorkerExit::Finished {
+            code: Some(4),
+            batches,
+        }) => EmptyOutcome::Unverified {
             code: "EMPTY_UNVERIFIED".into(),
             message: "无法核对清空结果，请重新同步".into(),
             batches,
         },
-        Ok(WorkerExit::Finished { code: Some(5), batches }) => EmptyOutcome::Unverified {
+        Ok(WorkerExit::Finished {
+            code: Some(5),
+            batches,
+        }) => EmptyOutcome::Unverified {
             code: "SHELL_FAILED".into(),
             message: "Windows 批量删除未完成，请重新同步后重试".into(),
             batches,
         },
-        Ok(WorkerExit::Finished { code: Some(code), batches }) => EmptyOutcome::Unverified {
+        Ok(WorkerExit::Finished {
+            code: Some(code),
+            batches,
+        }) => EmptyOutcome::Unverified {
             code: "SHELL_FAILED".into(),
             message: format!("清空回收站失败（Shell 返回 0x{code:08X}）"),
             batches,
         },
         // 子进程被系统终止（无退出码）：无法确认已完成/已删除多少。
-        Ok(WorkerExit::Finished { code: None, batches }) => EmptyOutcome::Unverified {
+        Ok(WorkerExit::Finished {
+            code: None,
+            batches,
+        }) => EmptyOutcome::Unverified {
             code: "EMPTY_UNVERIFIED".into(),
             message: "清空子进程异常退出，无法确认结果，请重新同步".into(),
             batches,
         },
         Err(err) if started.get() => EmptyOutcome::Unverified {
-            code: if err.kind() == io::ErrorKind::TimedOut { "SHELL_TIMEOUT" } else { "SHELL_FAILED" }.into(),
+            code: if err.kind() == io::ErrorKind::TimedOut {
+                "SHELL_TIMEOUT"
+            } else {
+                "SHELL_FAILED"
+            }
+            .into(),
             message: format!("清空任务未能核实结果，请重新同步：{err}"),
             batches: batches.load(Ordering::Relaxed),
         },
@@ -402,29 +437,52 @@ pub fn empty_recycle_bin(_volume: &BinVolume, _cancelled: impl Fn() -> bool) -> 
 pub fn run_empty_worker(args: &[String]) -> i32 {
     use std::io::{Read, Write};
     let [drive_root] = args else { return 2 };
-    let [letter, b':', b'\\'] = *drive_root.as_bytes() else { return 2 };
-    if !letter.is_ascii_alphabetic() { return 2; }
+    let [letter, b':', b'\\'] = *drive_root.as_bytes() else {
+        return 2;
+    };
+    if !letter.is_ascii_alphabetic() {
+        return 2;
+    }
     let mut ready = [0];
-    if std::io::stdin().read_exact(&mut ready).is_err() || ready != *b"1" { return 2; }
+    if std::io::stdin().read_exact(&mut ready).is_err() || ready != *b"1" {
+        return 2;
+    }
     let Ok(volumes) = bin_volumes() else { return 4 };
-    let Some(volume) = volumes.into_iter().find(|v| v.drive_root.eq_ignore_ascii_case(drive_root)) else { return 4 };
-    let Ok(paths) = paired_payloads(&volume.root) else { return 4 };
+    let Some(volume) = volumes
+        .into_iter()
+        .find(|v| v.drive_root.eq_ignore_ascii_case(drive_root))
+    else {
+        return 4;
+    };
+    let Ok(paths) = paired_payloads(&volume.root) else {
+        return 4;
+    };
     const BATCH_SIZE: usize = 1000;
-    let purge = |paths: &[PathBuf]| crate::recycle::ops::purge_volume_batches(paths, BATCH_SIZE, |timing| {
-        // 心跳仅携带批次计数和耗时，无条目名称或路径。
-        let mut progress = std::io::stdout().lock();
-        let _ = writeln!(progress, "{} {} {}", timing.items, timing.prepare.as_millis(), timing.perform.as_millis());
-        let _ = progress.flush();
-    });
+    let purge = |paths: &[PathBuf]| {
+        crate::recycle::ops::purge_volume_batches(paths, BATCH_SIZE, |timing| {
+            // 心跳仅携带批次计数和耗时，无条目名称或路径。
+            let mut progress = std::io::stdout().lock();
+            let _ = writeln!(
+                progress,
+                "{} {} {}",
+                timing.items,
+                timing.prepare.as_millis(),
+                timing.perform.as_millis()
+            );
+            let _ = progress.flush();
+        })
+    };
     let result = if paths.len() >= 2 * BATCH_SIZE {
         // 每个线程自己初始化 STA 和回收站 Shell 绑定，只处理不重叠的路径。
         let (first, second) = paths.split_at(paths.len() / 2);
         std::thread::scope(|scope| {
             let worker = scope.spawn(|| purge(first));
             let second = purge(second);
-            let first = worker.join().unwrap_or_else(|_| Err(crate::error::AppError::Unavailable(
-                "回收站删除线程异常退出".into(),
-            )));
+            let first = worker.join().unwrap_or_else(|_| {
+                Err(crate::error::AppError::Unavailable(
+                    "回收站删除线程异常退出".into(),
+                ))
+            });
             first.and(second)
         })
     } else {
@@ -441,7 +499,9 @@ pub fn run_empty_worker(args: &[String]) -> i32 {
 }
 
 #[cfg(not(windows))]
-pub fn run_empty_worker(_args: &[String]) -> i32 { 2 }
+pub fn run_empty_worker(_args: &[String]) -> i32 {
+    2
+}
 
 #[cfg(any(windows, test))]
 pub(crate) fn paired_payloads(root: &Path) -> std::io::Result<Vec<PathBuf>> {
@@ -460,7 +520,8 @@ pub(crate) fn paired_payloads(root: &Path) -> std::io::Result<Vec<PathBuf>> {
             payloads.push((key.to_lowercase(), entry.path()));
         }
     }
-    Ok(payloads.into_iter()
+    Ok(payloads
+        .into_iter()
         .filter_map(|(key, path)| metadata_keys.contains(&key).then_some(path))
         .collect())
 }
@@ -489,10 +550,7 @@ pub fn system_totals(drive_root: &str) -> Result<(u64, u64), (String, String)> {
             format!("系统回收站统计失败（Shell 返回 0x{rc:08X}）"),
         ));
     }
-    Ok((
-        info.i64NumItems.max(0) as u64,
-        info.i64Size.max(0) as u64,
-    ))
+    Ok((info.i64NumItems.max(0) as u64, info.i64Size.max(0) as u64))
 }
 
 #[cfg(not(windows))]
@@ -538,8 +596,7 @@ mod tests {
     fn sid_bytes_roundtrip() {
         // S-1-5-21-1-2-3-1001
         let bytes = [
-            1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0xE9, 3,
-            0, 0,
+            1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0xE9, 3, 0, 0,
         ];
         assert_eq!(
             sid_bytes_to_string(&bytes).as_deref(),
@@ -550,7 +607,10 @@ mod tests {
     #[test]
     fn volume_of_paths() {
         assert_eq!(volume_label_of_path(r"d:\dir\file.txt"), "D:");
-        assert_eq!(volume_label_of_path(r"\\server\share\dir"), r"\\server\share");
+        assert_eq!(
+            volume_label_of_path(r"\\server\share\dir"),
+            r"\\server\share"
+        );
         assert_eq!(drive_root_of("D:"), r"D:\");
         assert_eq!(drive_root_of("D:\\"), r"D:\");
     }
@@ -560,18 +620,24 @@ mod tests {
         assert!(is_under_recycle_bin(Path::new(
             r"D:\$Recycle.Bin\S-1-5-21-1\$RABC.txt"
         )));
-        assert!(!is_under_recycle_bin(Path::new(r"D:\work\$Recycle.Bin.txt")));
+        assert!(!is_under_recycle_bin(Path::new(
+            r"D:\work\$Recycle.Bin.txt"
+        )));
     }
 
     #[test]
     fn empty_verification_distinguishes_unpaired_metadata_from_live_entries() {
-        let root = std::env::temp_dir().join(format!("task-dock-empty-check-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("task-dock-empty-check-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&root).unwrap();
         std::fs::write(root.join("$Ikept.txt"), b"").unwrap();
         std::fs::write(root.join("$Runpaired.txt"), b"").unwrap();
         assert!(paired_payloads(&root).unwrap().is_empty());
         std::fs::write(root.join("$Rkept.txt"), b"").unwrap();
-        assert_eq!(paired_payloads(&root).unwrap(), vec![root.join("$Rkept.txt")]);
+        assert_eq!(
+            paired_payloads(&root).unwrap(),
+            vec![root.join("$Rkept.txt")]
+        );
         for name in ["$Ikept.txt", "$Runpaired.txt", "$Rkept.txt"] {
             std::fs::remove_file(root.join(name)).unwrap();
         }

@@ -38,7 +38,8 @@ use crate::error::{AppError, AppResult};
 /// 永久级联删除（既有 FK CASCADE）影响面。
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct NovelDeleteImpactCascade {    /// 被级联删除的 `novel_manuscript_revisions` 行数。
+pub struct NovelDeleteImpactCascade {
+    /// 被级联删除的 `novel_manuscript_revisions` 行数。
     pub revisions: i64,
     /// 被级联删除快照的 `word_count` 求和（与章节字数同口径：非空白字符数）。
     pub revision_word_count: i64,
@@ -257,17 +258,15 @@ pub fn novel_volume_delete_impact(
 mod tests {
     use super::*;
     use crate::agents::now_iso;
+    use crate::commands::novel_revisions::{revision_create_impl, NovelManuscriptRevisionDraft};
+    use crate::commands::novel_timeline_scene::{
+        event_presentation_save_impl, scene_save_impl, timeline_event_save_impl,
+        NovelEventPresentationDraft, NovelScenePlanDraft, NovelTimelineEventDraft,
+    };
     use crate::commands::project_workspace::{
         novel_chapter_delete_impl, novel_chapter_save_content_impl, novel_chapter_save_impl,
         novel_volume_delete_impl, novel_volume_save_impl, workspace_project_save_impl,
         workspace_project_set_status_impl, WorkspaceProject,
-    };
-    use crate::commands::novel_revisions::{
-        revision_create_impl, NovelManuscriptRevisionDraft,
-    };
-    use crate::commands::novel_timeline_scene::{
-        event_presentation_save_impl, scene_save_impl, timeline_event_save_impl,
-        NovelEventPresentationDraft, NovelScenePlanDraft, NovelTimelineEventDraft,
     };
 
     fn memdb() -> Db {
@@ -293,7 +292,13 @@ mod tests {
             .id
     }
 
-    fn make_chapter(db: &Db, project_id: &str, volume_id: &str, title: &str, content: &str) -> String {
+    fn make_chapter(
+        db: &Db,
+        project_id: &str,
+        volume_id: &str,
+        title: &str,
+        content: &str,
+    ) -> String {
         let chapter = novel_chapter_save_impl(
             db,
             None,
@@ -397,7 +402,14 @@ mod tests {
         .unwrap();
     }
 
-    fn insert_entity_ref(db: &Db, project_id: &str, id: &str, entity_type: &str, entity_id: &str, chapter_id: &str) {
+    fn insert_entity_ref(
+        db: &Db,
+        project_id: &str,
+        id: &str,
+        entity_type: &str,
+        entity_id: &str,
+        chapter_id: &str,
+    ) {
         let now = now_iso();
         db.with_conn(|conn| {
             conn.execute(
@@ -423,7 +435,10 @@ mod tests {
             &db,
             &project.id,
             &chapter,
-            NovelManuscriptRevisionDraft { source: "manual".into(), note: "初稿".into() },
+            NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: "初稿".into(),
+            },
         )
         .unwrap();
         novel_chapter_save_content_impl(&db, &chapter, "城门\n旧灯".to_string()).unwrap();
@@ -431,7 +446,10 @@ mod tests {
             &db,
             &project.id,
             &chapter,
-            NovelManuscriptRevisionDraft { source: "manual".into(), note: "二稿".into() },
+            NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: "二稿".into(),
+            },
         )
         .unwrap();
 
@@ -456,11 +474,19 @@ mod tests {
 
         novel_chapter_delete_impl(&db, &chapter).unwrap();
         assert_eq!(
-            count_table(&db, "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1", &project.id),
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1",
+                &project.id
+            ),
             0
         );
         assert_eq!(
-            count_table(&db, "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1", &project.id),
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+                &project.id
+            ),
             0
         );
     }
@@ -480,7 +506,10 @@ mod tests {
             &db,
             &project.id,
             &c1,
-            NovelManuscriptRevisionDraft { source: "manual".into(), note: "s1".into() },
+            NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: "s1".into(),
+            },
         )
         .unwrap();
         novel_chapter_save_content_impl(&db, &c1, "甲甲".to_string()).unwrap();
@@ -488,24 +517,36 @@ mod tests {
             &db,
             &project.id,
             &c1,
-            NovelManuscriptRevisionDraft { source: "manual".into(), note: "s2".into() },
+            NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: "s2".into(),
+            },
         )
         .unwrap();
         revision_create_impl(
             &db,
             &project.id,
             &c2,
-            NovelManuscriptRevisionDraft { source: "manual".into(), note: "s3".into() },
+            NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: "s3".into(),
+            },
         )
         .unwrap();
         // 场景：c1 1 个，c2 1 个，c3 1 个。
         for (idx, chapter) in [&c1, &c2, &c3].iter().enumerate() {
-            scene_save_impl(&db, &project.id, None, scene_draft(chapter, &format!("场景{idx}"), idx as i64))
-                .unwrap();
+            scene_save_impl(
+                &db,
+                &project.id,
+                None,
+                scene_draft(chapter, &format!("场景{idx}"), idx as i64),
+            )
+            .unwrap();
         }
         // 呈现：c1、c2 各 1 个事件呈现。
         for chapter in [&c1, &c2] {
-            let event = timeline_event_save_impl(&db, &project.id, None, event_draft("事件")).unwrap();
+            let event =
+                timeline_event_save_impl(&db, &project.id, None, event_draft("事件")).unwrap();
             insert_presentation(&db, &project.id, &event.id, chapter);
         }
         // 实体引用：c1 人物 1，c3 设定 1。
@@ -538,19 +579,35 @@ mod tests {
         // 卷删除后三章及其级联全部消失。
         novel_volume_delete_impl(&db, &volume).unwrap();
         assert_eq!(
-            count_table(&db, "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1", &project.id),
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+                &project.id
+            ),
             0
         );
         assert_eq!(
-            count_table(&db, "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1", &project.id),
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1",
+                &project.id
+            ),
             0
         );
         assert_eq!(
-            count_table(&db, "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1", &project.id),
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1",
+                &project.id
+            ),
             0
         );
         assert_eq!(
-            count_table(&db, "SELECT COUNT(*) FROM novel_event_presentations WHERE project_id = ?1", &project.id),
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_event_presentations WHERE project_id = ?1",
+                &project.id
+            ),
             0
         );
     }
@@ -670,47 +727,61 @@ mod tests {
 
         // 行保留，但定位列被置空。
         db.with_conn(|conn| {
-            let issue_chapter: Option<String> = conn.query_row(
-                "SELECT chapter_id FROM novel_review_issues WHERE id = 'issue-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let issue_chapter: Option<String> = conn
+                .query_row(
+                    "SELECT chapter_id FROM novel_review_issues WHERE id = 'issue-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert!(issue_chapter.is_none());
-            let round_chapter: Option<String> = conn.query_row(
-                "SELECT scope_chapter_id FROM novel_review_rounds WHERE id = 'round-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let round_chapter: Option<String> = conn
+                .query_row(
+                    "SELECT scope_chapter_id FROM novel_review_rounds WHERE id = 'round-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert!(round_chapter.is_none());
-            let node_chapter: Option<String> = conn.query_row(
-                "SELECT chapter_id FROM novel_character_arc_nodes WHERE id = 'node-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let node_chapter: Option<String> = conn
+                .query_row(
+                    "SELECT chapter_id FROM novel_character_arc_nodes WHERE id = 'node-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert!(node_chapter.is_none());
-            let stage_chapter: Option<String> = conn.query_row(
-                "SELECT chapter_id FROM novel_relation_stages WHERE id = 'stage-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let stage_chapter: Option<String> = conn
+                .query_row(
+                    "SELECT chapter_id FROM novel_relation_stages WHERE id = 'stage-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert!(stage_chapter.is_none());
-            let outline_chapter: Option<String> = conn.query_row(
-                "SELECT target_chapter_id FROM novel_outline_nodes WHERE id = 'outline-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let outline_chapter: Option<String> = conn
+                .query_row(
+                    "SELECT target_chapter_id FROM novel_outline_nodes WHERE id = 'outline-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert!(outline_chapter.is_none());
-            let hist_chapter: Option<String> = conn.query_row(
-                "SELECT chapter_id FROM novel_story_thread_status_history WHERE id = 'hist-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let hist_chapter: Option<String> = conn
+                .query_row(
+                    "SELECT chapter_id FROM novel_story_thread_status_history WHERE id = 'hist-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert!(hist_chapter.is_none());
-            let finding_scope: Option<String> = conn.query_row(
-                "SELECT scope_chapter_id FROM novel_continuity_findings WHERE id = 'finding-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let finding_scope: Option<String> = conn
+                .query_row(
+                    "SELECT scope_chapter_id FROM novel_continuity_findings WHERE id = 'finding-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert!(finding_scope.is_none());
             Ok::<_, AppError>(())
         })
@@ -782,36 +853,46 @@ mod tests {
 
         // 行仍保留，target_id / ref_id / scope_id 仍指向已删章节（失效可识别）。
         db.with_conn(|conn| {
-            let link_target: String = conn.query_row(
-                "SELECT target_id FROM novel_story_thread_links WHERE id = 'link-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let link_target: String = conn
+                .query_row(
+                    "SELECT target_id FROM novel_story_thread_links WHERE id = 'link-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert_eq!(link_target, chapter);
-            let finding_target: String = conn.query_row(
-                "SELECT target_id FROM novel_continuity_findings WHERE id = 'finding-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let finding_target: String = conn
+                .query_row(
+                    "SELECT target_id FROM novel_continuity_findings WHERE id = 'finding-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert_eq!(finding_target, chapter);
-            let ev_ref: String = conn.query_row(
-                "SELECT ref_id FROM novel_continuity_finding_evidence WHERE id = 'ev-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let ev_ref: String = conn
+                .query_row(
+                    "SELECT ref_id FROM novel_continuity_finding_evidence WHERE id = 'ev-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert_eq!(ev_ref, chapter);
-            let run_scope: String = conn.query_row(
-                "SELECT scope_id FROM novel_continuity_runs WHERE id = 'run-1'",
-                [],
-                |r| r.get(0),
-            ).unwrap();
+            let run_scope: String = conn
+                .query_row(
+                    "SELECT scope_id FROM novel_continuity_runs WHERE id = 'run-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
             assert_eq!(run_scope, chapter);
             Ok::<_, AppError>(())
         })
         .unwrap();
 
         // 线程快照把该关联标记为 invalid。
-        let snapshot = crate::commands::novel_arcs_threads::story_thread_snapshot_impl(&db, &project.id).unwrap();
+        let snapshot =
+            crate::commands::novel_arcs_threads::story_thread_snapshot_impl(&db, &project.id)
+                .unwrap();
         let link = snapshot.links.iter().find(|l| l.id == "link-1").unwrap();
         assert!(link.invalid);
     }
@@ -838,15 +919,31 @@ mod tests {
         .unwrap();
         insert_presentation(&db, &project.id, &event.id, &chapter);
 
-        let events_before = count_table(&db, "SELECT COUNT(*) FROM novel_timeline_events WHERE project_id = ?1", &project.id);
-        let links_before = count_table(&db, "SELECT COUNT(*) FROM novel_timeline_event_links WHERE project_id = ?1", &project.id);
+        let events_before = count_table(
+            &db,
+            "SELECT COUNT(*) FROM novel_timeline_events WHERE project_id = ?1",
+            &project.id,
+        );
+        let links_before = count_table(
+            &db,
+            "SELECT COUNT(*) FROM novel_timeline_event_links WHERE project_id = ?1",
+            &project.id,
+        );
         assert_eq!(events_before, 1);
         assert_eq!(links_before, 1);
 
         novel_chapter_delete_impl(&db, &chapter).unwrap();
 
-        let events_after = count_table(&db, "SELECT COUNT(*) FROM novel_timeline_events WHERE project_id = ?1", &project.id);
-        let links_after = count_table(&db, "SELECT COUNT(*) FROM novel_timeline_event_links WHERE project_id = ?1", &project.id);
+        let events_after = count_table(
+            &db,
+            "SELECT COUNT(*) FROM novel_timeline_events WHERE project_id = ?1",
+            &project.id,
+        );
+        let links_after = count_table(
+            &db,
+            "SELECT COUNT(*) FROM novel_timeline_event_links WHERE project_id = ?1",
+            &project.id,
+        );
         assert_eq!(events_after, events_before, "事件本体不得被级联删除");
         assert_eq!(links_after, links_before, "事件关联不得被级联删除");
     }
@@ -861,14 +958,17 @@ mod tests {
         let chapter_b = make_chapter(&db, &project.id, &volume, "第二章", "乙");
 
         // 事件 A：只在第一章呈现 → 删第一章后失去全部呈现。
-        let event_a = timeline_event_save_impl(&db, &project.id, None, event_draft("事件 A")).unwrap();
+        let event_a =
+            timeline_event_save_impl(&db, &project.id, None, event_draft("事件 A")).unwrap();
         insert_presentation(&db, &project.id, &event_a.id, &chapter_a);
         // 事件 B：第一章 + 第二章都有呈现 → 删第一章后仍有呈现。
-        let event_b = timeline_event_save_impl(&db, &project.id, None, event_draft("事件 B")).unwrap();
+        let event_b =
+            timeline_event_save_impl(&db, &project.id, None, event_draft("事件 B")).unwrap();
         insert_presentation(&db, &project.id, &event_b.id, &chapter_a);
         insert_presentation(&db, &project.id, &event_b.id, &chapter_b);
         // 事件 C：只在第二章呈现 → 不受第一章删除影响。
-        let event_c = timeline_event_save_impl(&db, &project.id, None, event_draft("事件 C")).unwrap();
+        let event_c =
+            timeline_event_save_impl(&db, &project.id, None, event_draft("事件 C")).unwrap();
         insert_presentation(&db, &project.id, &event_c.id, &chapter_b);
 
         let impact = novel_chapter_delete_impact_impl(&db, &project.id, &chapter_a).unwrap();
@@ -896,7 +996,11 @@ mod tests {
         assert!(present_events.contains(&event_c.id));
         // 事件本体与关联均保留。
         assert_eq!(
-            count_table(&db, "SELECT COUNT(*) FROM novel_timeline_events WHERE project_id = ?1", &project.id),
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_timeline_events WHERE project_id = ?1",
+                &project.id
+            ),
             3
         );
     }
@@ -919,10 +1023,12 @@ mod tests {
 
         // 项目甲内第二卷：卷删除 impact 不波及另一卷。
         let other_vol = make_volume(&db, &project.id, "第二卷");
-        let other_vol_chapter = make_chapter(&db, &project.id, &other_vol, "另一卷章", "另一卷正文");
+        let other_vol_chapter =
+            make_chapter(&db, &project.id, &other_vol, "另一卷章", "另一卷正文");
         let vol_impact = novel_volume_delete_impact_impl(&db, &project.id, &volume).unwrap();
         assert_eq!(vol_impact.chapter_count, 1);
-        let other_vol_impact = novel_volume_delete_impact_impl(&db, &project.id, &other_vol).unwrap();
+        let other_vol_impact =
+            novel_volume_delete_impact_impl(&db, &project.id, &other_vol).unwrap();
         assert_eq!(other_vol_impact.chapter_count, 1);
         assert_ne!(other_vol_chapter, chapter);
 
@@ -945,8 +1051,14 @@ mod tests {
         workspace_project_set_status_impl(&db, &project.id, "archived".into()).unwrap();
 
         let impact = novel_chapter_delete_impact_impl(&db, &project.id, &chapter).unwrap();
-        assert_eq!(impact.cascade.presentations, 1, "归档项目 impact 返回真实数字");
-        assert!(novel_chapter_delete_impl(&db, &chapter).is_err(), "归档项目删除仍被拒绝");
+        assert_eq!(
+            impact.cascade.presentations, 1,
+            "归档项目 impact 返回真实数字"
+        );
+        assert!(
+            novel_chapter_delete_impl(&db, &chapter).is_err(),
+            "归档项目删除仍被拒绝"
+        );
     }
 
     // 9. 查询失败 / 目标不存在不改任何行：前后关键表行数快照比对。
@@ -969,7 +1081,11 @@ mod tests {
         let before: Vec<(String, i64)> = tables
             .iter()
             .map(|t| {
-                let count = count_table(&db, &format!("SELECT COUNT(*) FROM {t} WHERE project_id = ?1"), &project.id);
+                let count = count_table(
+                    &db,
+                    &format!("SELECT COUNT(*) FROM {t} WHERE project_id = ?1"),
+                    &project.id,
+                );
                 ((*t).to_string(), count)
             })
             .collect();
@@ -979,7 +1095,13 @@ mod tests {
         assert!(missing.is_err());
         // 非小说项目路径。
         let other = workspace_project_save_impl(
-            &db, None, "普通项目".into(), "general".into(), None, None, None,
+            &db,
+            None,
+            "普通项目".into(),
+            "general".into(),
+            None,
+            None,
+            None,
         )
         .unwrap();
         assert!(novel_chapter_delete_impact_impl(&db, &other.id, &chapter).is_err());
@@ -987,7 +1109,11 @@ mod tests {
         let after: Vec<(String, i64)> = tables
             .iter()
             .map(|t| {
-                let count = count_table(&db, &format!("SELECT COUNT(*) FROM {t} WHERE project_id = ?1"), &project.id);
+                let count = count_table(
+                    &db,
+                    &format!("SELECT COUNT(*) FROM {t} WHERE project_id = ?1"),
+                    &project.id,
+                );
                 ((*t).to_string(), count)
             })
             .collect();
@@ -1005,10 +1131,14 @@ mod tests {
             &db,
             &project.id,
             &chapter,
-            NovelManuscriptRevisionDraft { source: "manual".into(), note: "s".into() },
+            NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: "s".into(),
+            },
         )
         .unwrap();
-        let scene = scene_save_impl(&db, &project.id, None, scene_draft(&chapter, "场景", 0)).unwrap();
+        let scene =
+            scene_save_impl(&db, &project.id, None, scene_draft(&chapter, "场景", 0)).unwrap();
         let event = timeline_event_save_impl(&db, &project.id, None, event_draft("事件")).unwrap();
         insert_presentation(&db, &project.id, &event.id, &chapter);
 
@@ -1025,17 +1155,47 @@ mod tests {
         assert!(novel_chapter_delete_impl(&db, &chapter).is_err());
 
         // 回滚：章节、快照、场景、呈现全部仍在。
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1", &project.id), 1);
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1", &project.id), 1);
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1", &project.id), 1);
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_event_presentations WHERE project_id = ?1", &project.id), 1);
-        assert!(db.with_conn(|conn| {
-            Ok(conn.query_row(
-                "SELECT 1 FROM novel_scene_plans WHERE id = ?1",
-                params![scene.id],
-                |_| Ok(1),
-            )?)
-        }).is_ok());
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_event_presentations WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
+        assert!(db
+            .with_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT 1 FROM novel_scene_plans WHERE id = ?1",
+                    params![scene.id],
+                    |_| Ok(1),
+                )?)
+            })
+            .is_ok());
 
         db.with_conn(|conn| {
             conn.execute("DROP TRIGGER rollback_chapter", [])?;
@@ -1054,10 +1214,38 @@ mod tests {
         })
         .unwrap();
         assert!(novel_volume_delete_impl(&db, &volume).is_err());
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1", &project.id), 1);
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1", &project.id), 1);
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1", &project.id), 1);
-        assert_eq!(count_table(&db, "SELECT COUNT(*) FROM novel_event_presentations WHERE project_id = ?1", &project.id), 1);
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
+        assert_eq!(
+            count_table(
+                &db,
+                "SELECT COUNT(*) FROM novel_event_presentations WHERE project_id = ?1",
+                &project.id
+            ),
+            1
+        );
     }
 
     // 11. scene_chapter_impact_impl 委托后返回值与 impact 的 scenes/presentations 对齐。
@@ -1074,8 +1262,12 @@ mod tests {
 
         let impact = novel_chapter_delete_impact_impl(&db, &project.id, &chapter).unwrap();
         let (scenes, presentations) =
-            crate::commands::novel_timeline_scene::scene_chapter_impact_impl(&db, &project.id, &chapter)
-                .unwrap();
+            crate::commands::novel_timeline_scene::scene_chapter_impact_impl(
+                &db,
+                &project.id,
+                &chapter,
+            )
+            .unwrap();
         assert_eq!(scenes, impact.cascade.scenes);
         assert_eq!(presentations, impact.cascade.presentations);
         assert_eq!((scenes, presentations), (2, 1));

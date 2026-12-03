@@ -136,6 +136,13 @@
   min-width: 0;
 }
 
+/* 业务适配器根节点：真实生产组件内部多依赖块级满宽布局。 */
+.cl-business-preview {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
 .cl-preview-loading {
   font-size: 12px;
   color: var(--text-tertiary);

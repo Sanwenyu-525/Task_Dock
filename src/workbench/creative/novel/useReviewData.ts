@@ -39,16 +39,32 @@ export function useReviewData(projectId: string) {
       Promise.allSettled([novelChapterList(projectId), novelScenePlanningSnapshot(projectId), novelVolumeList(projectId)]),
     ]);
     if (!current() || token !== seq.current) return;
-    if (core.ok) setSnapshot(core.value);
-    else setLoadError(errorText(core.error));
+    // 核心快照兑现 null/undefined：按主数据失败分流，落页面级错误与重试；不停在加载态、不渲染空正文。
+    if (core.ok) {
+      if (core.value == null) setLoadError("审校快照返回为空");
+      else setSnapshot(core.value);
+    } else setLoadError(errorText(core.error));
     const [chapterResult, sceneResult, volumeResult] = aux;
     const failed: string[] = [], notes: string[] = [];
-    if (chapterResult.status === "fulfilled") setChapters(chapterResult.value.chapters);
-    else { failed.push("章节"); notes.push(errorText(chapterResult.reason)); }
-    if (sceneResult.status === "fulfilled") setScenes(sceneResult.value.scenes);
-    else { failed.push("场景"); notes.push(errorText(sceneResult.reason)); }
-    if (volumeResult.status === "fulfilled") setVolumes(volumeResult.value.volumes.map(({ id, title }) => ({ id, title })));
-    else { failed.push("卷"); notes.push(errorText(volumeResult.reason)); }
+    // 辅助组兑现 null/缺数组：归入该组局部失败，保留旧列表，不用空数组冒充成功空态。
+    if (chapterResult.status === "fulfilled" && Array.isArray(chapterResult.value?.chapters)) {
+      setChapters(chapterResult.value.chapters);
+    } else {
+      failed.push("章节");
+      notes.push(chapterResult.status === "fulfilled" ? "章节数据返回为空" : errorText(chapterResult.reason));
+    }
+    if (sceneResult.status === "fulfilled" && Array.isArray(sceneResult.value?.scenes)) {
+      setScenes(sceneResult.value.scenes);
+    } else {
+      failed.push("场景");
+      notes.push(sceneResult.status === "fulfilled" ? "场景数据返回为空" : errorText(sceneResult.reason));
+    }
+    if (volumeResult.status === "fulfilled" && Array.isArray(volumeResult.value?.volumes)) {
+      setVolumes(volumeResult.value.volumes.map(({ id, title }) => ({ id, title })));
+    } else {
+      failed.push("卷");
+      notes.push(volumeResult.status === "fulfilled" ? "卷数据返回为空" : errorText(volumeResult.reason));
+    }
     setAuxError(failed.length ? `辅助数据（${failed.join("、")}）读取失败：${notes.join("；")}。位置选择已降级；轮次与问题不受影响。` : null);
     setLoading(false);
   }, [projectId, epoch, current]);

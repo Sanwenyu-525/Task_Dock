@@ -44,7 +44,9 @@ impl Fixture {
         let row = workspace::init(&db, Some(root.to_str().unwrap()), Some("测试工作空间"))
             .expect("初始化工作空间");
         // 目录结构与标记文件已由 init 写入。
-        assert!(PathBuf::from(&row.root_path).join(super::WORKSPACE_MARKER).exists());
+        assert!(PathBuf::from(&row.root_path)
+            .join(super::WORKSPACE_MARKER)
+            .exists());
         Self { db, root }
     }
 
@@ -62,15 +64,16 @@ impl Fixture {
     }
 
     fn scan(&self) -> sync::ScanReport {
-        let row = workspace::active(&self.db).expect("工作空间").expect("已初始化");
+        let row = workspace::active(&self.db)
+            .expect("工作空间")
+            .expect("已初始化");
         sync::scan(&self.db, &Principal::local(Source::Ui), &row).expect("扫描")
     }
 
     fn task_count(&self) -> i64 {
-        self.db.with_read(|conn| {
-            Ok(conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?)
-        })
-        .unwrap_or(0)
+        self.db
+            .with_read(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?))
+            .unwrap_or(0)
     }
 
     fn policy(&self, rel_dir: &str, mode: ImportMode, caps: &[&str], project: &str) {
@@ -144,7 +147,10 @@ fn unauthorized_import_keeps_file_and_records_reason() {
         r#"{"schema":"taskdock.import/1","kind":"task.create","payload":{"title":"外部任务"}}"#,
     );
     fx.scan();
-    assert!(fx.inbox().join("a.json").exists(), "未授权文件应保留在 Inbox");
+    assert!(
+        fx.inbox().join("a.json").exists(),
+        "未授权文件应保留在 Inbox"
+    );
     let requests = sync::list_import_requests(&fx.db, Some("pending")).expect("待审核列表");
     assert_eq!(requests.len(), 1);
     assert!(!requests[0].reason.is_empty(), "必须给出拒绝/待批原因");
@@ -248,8 +254,9 @@ fn failed_import_does_not_touch_business_tables() {
     assert_eq!(report.imported, 0);
     assert_eq!(report.failed, 1);
     assert_eq!(fx.task_count(), 0);
-    let events = super::store::list_sync_events(&fx.db, &workspace::active(&fx.db).unwrap().unwrap().id, 10)
-        .expect("同步事件");
+    let events =
+        super::store::list_sync_events(&fx.db, &workspace::active(&fx.db).unwrap().unwrap().id, 10)
+            .expect("同步事件");
     assert!(
         events.iter().any(|e| e.status == "failed"),
         "失败必须留下可追溯记录"
@@ -266,8 +273,13 @@ fn human_approval_applies_pending_import() {
     fx.scan();
     assert_eq!(fx.task_count(), 0);
     let requests = sync::list_import_requests(&fx.db, Some("pending")).unwrap();
-    let message = sync::approve_import(&fx.db, &Principal::local(Source::Ui), &requests[0].id, "人工确认")
-        .expect("批准导入");
+    let message = sync::approve_import(
+        &fx.db,
+        &Principal::local(Source::Ui),
+        &requests[0].id,
+        "人工确认",
+    )
+    .expect("批准导入");
     assert!(message.contains("创建任务"), "{message}");
     assert_eq!(fx.task_count(), 1, "批准后应写入业务表");
 }
@@ -342,8 +354,13 @@ fn claimed_agent_cannot_impersonate_bound_agent() {
 #[test]
 fn conflict_resolution_rejects_unknown_value() {
     let fx = Fixture::new("p1-resolution");
-    let err = sync::resolve_conflict(&fx.db, &Principal::local(Source::Ui), "missing", "keep_local")
-        .unwrap_err();
+    let err = sync::resolve_conflict(
+        &fx.db,
+        &Principal::local(Source::Ui),
+        "missing",
+        "keep_local",
+    )
+    .unwrap_err();
     assert!(matches!(err, AppError::Validation(_)), "{err:?}");
 }
 
@@ -473,8 +490,15 @@ fn context_returns_partial_results_for_partial_permissions() {
         ctx.items.iter().all(|item| item.kind != "knowledge"),
         "没有 KnowledgeRead 就不应返回知识"
     );
-    let authorized = ctx.scope.get("authorized_kinds").cloned().unwrap_or(serde_json::json!({}));
-    assert_eq!(authorized.get("knowledge").and_then(|v| v.as_bool()), Some(false));
+    let authorized = ctx
+        .scope
+        .get("authorized_kinds")
+        .cloned()
+        .unwrap_or(serde_json::json!({}));
+    assert_eq!(
+        authorized.get("knowledge").and_then(|v| v.as_bool()),
+        Some(false)
+    );
     assert_eq!(authorized.get("task").and_then(|v| v.as_bool()), Some(true));
 }
 
@@ -601,20 +625,12 @@ fn knowledge_index_and_document_follow_authorized_base_only() {
         },
     )
     .expect("创建 KB-B");
-    let (_, doc_a) = crate::capability::knowledge::create_text_impl(
-        &db,
-        &base_a.id,
-        "A 文档",
-        "KB-A 的正文",
-    )
-    .expect("写入 A 文档");
-    let (_, doc_b) = crate::capability::knowledge::create_text_impl(
-        &db,
-        &base_b.id,
-        "B 文档",
-        "KB-B 的正文",
-    )
-    .expect("写入 B 文档");
+    let (_, doc_a) =
+        crate::capability::knowledge::create_text_impl(&db, &base_a.id, "A 文档", "KB-A 的正文")
+            .expect("写入 A 文档");
+    let (_, doc_b) =
+        crate::capability::knowledge::create_text_impl(&db, &base_b.id, "B 文档", "KB-B 的正文")
+            .expect("写入 B 文档");
     let doc_a = doc_a.expect("A 文档 id");
     let doc_b = doc_b.expect("B 文档 id");
 
@@ -635,17 +651,25 @@ fn knowledge_index_and_document_follow_authorized_base_only() {
         .iter()
         .filter_map(|d| d["id"].as_str().map(str::to_string))
         .collect();
-    assert!(base_ids.contains(&base_a.id), "授权库必须出现：{base_ids:?}");
-    assert!(!base_ids.contains(&base_b.id), "未授权库不得出现：{base_ids:?}");
+    assert!(
+        base_ids.contains(&base_a.id),
+        "授权库必须出现：{base_ids:?}"
+    );
+    assert!(
+        !base_ids.contains(&base_b.id),
+        "未授权库不得出现：{base_ids:?}"
+    );
     assert!(doc_ids.contains(&doc_a), "授权库文档必须出现：{doc_ids:?}");
-    assert!(!doc_ids.contains(&doc_b), "未授权库文档不得出现：{doc_ids:?}");
+    assert!(
+        !doc_ids.contains(&doc_b),
+        "未授权库文档不得出现：{doc_ids:?}"
+    );
 
     assert!(
         service::get_knowledge(&db, &principal, &doc_a).is_ok(),
         "授权库文档应可读取"
     );
-    let err = service::get_knowledge(&db, &principal, &doc_b)
-        .expect_err("未授权库文档必须被拒绝");
+    let err = service::get_knowledge(&db, &principal, &doc_b).expect_err("未授权库文档必须被拒绝");
     assert!(matches!(err, AppError::Agent(_)), "{err:?}");
     assert_eq!(super::error_code(&err), "FORBIDDEN");
 }
@@ -660,7 +684,10 @@ fn context_read_alone_cannot_list_decisions_or_activity() {
 
     let decisions_err = service::list_decisions_authorized(&db, &principal, None, None, 50, 0)
         .expect_err("context.read 不能列出决策");
-    assert!(matches!(decisions_err, AppError::Agent(_)), "{decisions_err:?}");
+    assert!(
+        matches!(decisions_err, AppError::Agent(_)),
+        "{decisions_err:?}"
+    );
     assert_eq!(super::error_code(&decisions_err), "FORBIDDEN");
 
     let activity_err = service::list_activity_authorized(
@@ -675,7 +702,10 @@ fn context_read_alone_cannot_list_decisions_or_activity() {
         },
     )
     .expect_err("context.read 不能列出活动");
-    assert!(matches!(activity_err, AppError::Agent(_)), "{activity_err:?}");
+    assert!(
+        matches!(activity_err, AppError::Agent(_)),
+        "{activity_err:?}"
+    );
     assert_eq!(super::error_code(&activity_err), "FORBIDDEN");
 }
 
@@ -844,4 +874,3 @@ fn local_cli_principal_can_still_read_decisions() {
     );
     assert!(page.total >= 1, "分页 total 必须反映真实行数");
 }
-

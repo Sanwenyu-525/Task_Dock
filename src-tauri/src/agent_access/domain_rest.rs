@@ -88,7 +88,10 @@ fn parse<T: for<'de> Deserialize<'de>>(body: &[u8]) -> AppResult<T> {
     serde_json::from_slice(body).map_err(AppError::from)
 }
 
-pub(super) fn parse_sized<T: for<'de> Deserialize<'de>>(operation: &str, body: &[u8]) -> AppResult<T> {
+pub(super) fn parse_sized<T: for<'de> Deserialize<'de>>(
+    operation: &str,
+    body: &[u8],
+) -> AppResult<T> {
     registry::validate_payload_size(operation, body.len())?;
     serde_json::from_slice(body)
         .map_err(|_| AppError::Validation("请求体不符合该操作的 JSON 参数契约".into()))
@@ -141,7 +144,10 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "comic", "scenes"])
             | ("GET", ["projects", _, "comic", "scenes", _])
             | ("PUT", ["projects", _, "comic", "media-versions", _])
-            | ("POST", ["projects", _, "comic", "media-versions", _, "adopt"])
+            | (
+                "POST",
+                ["projects", _, "comic", "media-versions", _, "adopt"]
+            )
             | ("GET", ["projects", _, "game", "facts"])
             | ("POST", ["projects", _, "game", "facts"])
             | ("GET", ["projects", _, "game", "assets"])
@@ -174,67 +180,99 @@ pub(crate) fn handle(
         let limit = q_i64(query, "limit");
         let offset = q_i64(query, "offset");
         let value = match (method, rest) {
-            ("GET", ["projects", _, "game", "facts"]) => {
-                (serde_json::to_value(game::get_facts(db, principal, raw_project)?)?, None)
-            },
+            ("GET", ["projects", _, "game", "facts"]) => (
+                serde_json::to_value(game::get_facts(db, principal, raw_project)?)?,
+                None,
+            ),
             ("POST", ["projects", _, "game", "facts"]) => {
                 let input = parse_sized("game.facts.confirm", body)?;
-                let facts = game::confirm_facts_with_guard(db, principal, raw_project, input, guard)?;
+                let facts =
+                    game::confirm_facts_with_guard(db, principal, raw_project, input, guard)?;
                 (serde_json::to_value(facts)?, None)
             }
             ("GET", ["projects", _, "game", "assets"]) => {
                 let (items, page) = game::list_assets(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("POST", ["projects", _, "game", "assets"]) => {
                 let input = parse_sized("game.asset.save", body)?;
-                (serde_json::to_value(game::save_asset_with_guard(db, principal, raw_project, input, guard)?)?, None)
+                (
+                    serde_json::to_value(game::save_asset_with_guard(
+                        db,
+                        principal,
+                        raw_project,
+                        input,
+                        guard,
+                    )?)?,
+                    None,
+                )
             }
             ("GET", ["projects", _, "game", "builds"]) => {
                 let (items, page) = game::list_builds(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("GET", ["projects", _, "game", "tests"]) => {
                 let (items, page) = game::list_tests(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("GET", ["projects", _, "general", "milestones"]) => {
-                let (items, page) = general::list_milestones(db, principal, raw_project, limit, offset)?;
+                let (items, page) =
+                    general::list_milestones(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("GET", ["projects", _, "general", "materials"]) => {
-                let (items, page) = general::list_materials(db, principal, raw_project, limit, offset)?;
+                let (items, page) =
+                    general::list_materials(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("GET", ["projects", _, "general", "materials", id]) => (
                 serde_json::to_value(general::read_material(db, principal, raw_project, id)?)?,
                 None,
             ),
             ("POST", ["projects", _, "general", "materials"]) => {
                 let input = parse_sized("general.material.save", body)?;
-                (serde_json::to_value(general::save_material_with_guard(db, principal, raw_project, input, guard)?)?, None)
+                (
+                    serde_json::to_value(general::save_material_with_guard(
+                        db,
+                        principal,
+                        raw_project,
+                        input,
+                        guard,
+                    )?)?,
+                    None,
+                )
             }
-            ("GET", ["projects", _, "general", "stats"]) => {
-                (serde_json::to_value(general::read_stats(db, principal, raw_project)?)?, None)
-            },
-            ("GET", ["projects", _, "development", "summary"]) => {
-                (serde_json::to_value(development::get_summary(db, principal, raw_project)?)?, None)
-            },
-            ("GET", ["projects", _, "development", "git-snapshot"]) => {
-                (serde_json::to_value(development::get_git_snapshot(db, principal, raw_project)?)?, None)
-            },
+            ("GET", ["projects", _, "general", "stats"]) => (
+                serde_json::to_value(general::read_stats(db, principal, raw_project)?)?,
+                None,
+            ),
+            ("GET", ["projects", _, "development", "summary"]) => (
+                serde_json::to_value(development::get_summary(db, principal, raw_project)?)?,
+                None,
+            ),
+            ("GET", ["projects", _, "development", "git-snapshot"]) => (
+                serde_json::to_value(development::get_git_snapshot(db, principal, raw_project)?)?,
+                None,
+            ),
             ("GET", ["projects", _, "development", "task-evidence"]) => {
-                let (items, page) = development::list_task_evidence(db, principal, raw_project, q(query, "task_id").ok_or_else(|| AppError::Validation("缺少 task_id".into()))?, limit, offset)?;
+                let (items, page) = development::list_task_evidence(
+                    db,
+                    principal,
+                    raw_project,
+                    q(query, "task_id")
+                        .ok_or_else(|| AppError::Validation("缺少 task_id".into()))?,
+                    limit,
+                    offset,
+                )?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("GET", ["projects", _, "development", "build-trace"]) => {
                 let task = q(query, "task_id")
                     .ok_or_else(|| AppError::Validation("缺少 task_id".into()))?;
-                let (items, page) = development::list_build_trace(
-                    db, principal, raw_project, task, limit, offset,
-                )?;
+                let (items, page) =
+                    development::list_build_trace(db, principal, raw_project, task, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("GET", ["projects", _, "development", "items"]) => {
                 let (items, page) = development::list_items(
                     db,
@@ -247,56 +285,75 @@ pub(crate) fn handle(
                     offset,
                 )?;
                 (serde_json::to_value(items)?, Some(page))
-            },
+            }
             ("GET", ["projects", _, "development", "items", item]) => (
-                serde_json::to_value(development::get_item(
-                    db, principal, raw_project, item,
-                )?)?,
+                serde_json::to_value(development::get_item(db, principal, raw_project, item)?)?,
                 None,
             ),
             ("POST", ["projects", _, "development", "items"]) => {
-                let input: development::SaveItemInput =
-                    parse_sized("development.item.save", body)?;
+                let input: development::SaveItemInput = parse_sized("development.item.save", body)?;
                 if input.id.is_some() {
                     return Err(AppError::Validation(
                         "创建事项不接受 id；更新请使用 PUT".into(),
                     ));
                 }
-                let item = development::save_item_with_guard(
-                    db, principal, raw_project, input, guard,
-                )?;
+                let item =
+                    development::save_item_with_guard(db, principal, raw_project, input, guard)?;
                 (development::item_response(&item)?, None)
             }
             ("PUT", ["projects", _, "development", "items", item_id]) => {
                 let mut input: development::SaveItemInput =
                     parse_sized("development.item.save", body)?;
-                if input
-                    .id
-                    .as_deref()
-                    .is_some_and(|id| id.trim() != *item_id)
-                {
+                if input.id.as_deref().is_some_and(|id| id.trim() != *item_id) {
                     return Err(AppError::Validation(
                         "请求体 id 与路径事项 ID 不一致".into(),
                     ));
                 }
                 input.id = Some(item_id.to_string());
-                let item = development::save_item_with_guard(
-                    db, principal, raw_project, input, guard,
-                )?;
+                let item =
+                    development::save_item_with_guard(db, principal, raw_project, input, guard)?;
                 (development::item_response(&item)?, None)
             }
-            ("POST", ["projects", _, "game", "builds"]) => {
-                (serde_json::to_value(game::create_build_with_guard(db, principal, raw_project, parse_sized("game.build.create", body)?, guard)?)?, None)
-            },
-            ("POST", ["projects", _, "game", "tests"]) => {
-                (serde_json::to_value(game::create_test_with_guard(db, principal, raw_project, parse_sized("game.test.create", body)?, guard)?)?, None)
-            },
-            ("POST", ["projects", _, "general", "milestones"]) => {
-                (serde_json::to_value(general::save_milestone_with_guard(db, principal, raw_project, parse_sized("general.milestone.save", body)?, guard)?)?, None)
-            },
-            ("POST", ["projects", _, "development", "task-links"]) => {
-                (serde_json::to_value(development::create_task_link_with_guard(db, principal, raw_project, parse_sized("development.task_link.create", body)?, guard)?)?, None)
-            },
+            ("POST", ["projects", _, "game", "builds"]) => (
+                serde_json::to_value(game::create_build_with_guard(
+                    db,
+                    principal,
+                    raw_project,
+                    parse_sized("game.build.create", body)?,
+                    guard,
+                )?)?,
+                None,
+            ),
+            ("POST", ["projects", _, "game", "tests"]) => (
+                serde_json::to_value(game::create_test_with_guard(
+                    db,
+                    principal,
+                    raw_project,
+                    parse_sized("game.test.create", body)?,
+                    guard,
+                )?)?,
+                None,
+            ),
+            ("POST", ["projects", _, "general", "milestones"]) => (
+                serde_json::to_value(general::save_milestone_with_guard(
+                    db,
+                    principal,
+                    raw_project,
+                    parse_sized("general.milestone.save", body)?,
+                    guard,
+                )?)?,
+                None,
+            ),
+            ("POST", ["projects", _, "development", "task-links"]) => (
+                serde_json::to_value(development::create_task_link_with_guard(
+                    db,
+                    principal,
+                    raw_project,
+                    parse_sized("development.task_link.create", body)?,
+                    guard,
+                )?)?,
+                None,
+            ),
             ("GET", ["projects", _, "domain-manifest"]) => {
                 return Ok((
                     serde_json::to_value(manifest::build_for_principal(
@@ -313,12 +370,7 @@ pub(crate) fn handle(
                 (serde_json::to_value(items)?, Some(page))
             }
             ("GET", ["projects", _, "novel", "chapters", chapter]) => (
-                serde_json::to_value(novel::get_chapter(
-                    db,
-                    principal,
-                    raw_project,
-                    chapter,
-                )?)?,
+                serde_json::to_value(novel::get_chapter(db, principal, raw_project, chapter)?)?,
                 None,
             ),
             ("GET", ["projects", _, "novel", "chapters", chapter, "content"]) => (
@@ -384,12 +436,7 @@ pub(crate) fn handle(
                 (serde_json::to_value(items)?, Some(page))
             }
             ("GET", ["projects", _, "comic", "episodes", episode]) => (
-                serde_json::to_value(comic::get_episode(
-                    db,
-                    principal,
-                    raw_project,
-                    episode,
-                )?)?,
+                serde_json::to_value(comic::get_episode(db, principal, raw_project, episode)?)?,
                 None,
             ),
             ("GET", ["projects", _, "comic", "episodes", episode, "script"]) => (
@@ -404,8 +451,7 @@ pub(crate) fn handle(
                 None,
             ),
             ("PUT", ["projects", _, "comic", "episodes", episode, "script"]) => {
-                let input: ScriptUpdateBody =
-                    parse_sized("comic.episode.script.update", body)?;
+                let input: ScriptUpdateBody = parse_sized("comic.episode.script.update", body)?;
                 let (item, revision) = comic::update_episode_script_with_guard(
                     db,
                     principal,
@@ -418,8 +464,7 @@ pub(crate) fn handle(
                 (json!({ "episode": item, "revision": revision }), None)
             }
             ("GET", ["projects", _, "comic", "prompts"]) => {
-                let (items, page) =
-                    comic::list_prompts(db, principal, raw_project, limit, offset)?;
+                let (items, page) = comic::list_prompts(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             }
             ("GET", ["projects", _, "comic", "prompts", prompt_version]) => (
@@ -465,18 +510,17 @@ pub(crate) fn handle(
             }
             ("POST", ["projects", _, "comic", "generation-runs"]) => {
                 let mut value: Value = parse_sized("comic.generation.create", body)?;
-                let object = value.as_object_mut().ok_or_else(|| {
-                    AppError::Validation("生成记录请求体必须是 JSON 对象".into())
-                })?;
+                let object = value
+                    .as_object_mut()
+                    .ok_or_else(|| AppError::Validation("生成记录请求体必须是 JSON 对象".into()))?;
                 object.insert("projectId".into(), Value::String(raw_project.to_string()));
                 let input = serde_json::from_value::<
                     crate::commands::comic_workspace::ComicGenerationRecordInput,
                 >(value)?;
-                let run = comic::create_generation_with_guard(
-                    db, principal, raw_project, input, guard,
-                )?;
+                let run =
+                    comic::create_generation_with_guard(db, principal, raw_project, input, guard)?;
                 (serde_json::to_value(run)?, None)
-            },
+            }
             ("GET", ["projects", _, "comic", "shots"]) => {
                 let (items, page) = comic::list_shots(
                     db,
@@ -500,12 +544,7 @@ pub(crate) fn handle(
                 (serde_json::to_value(items)?, Some(page))
             }
             ("GET", ["projects", _, "comic", "media-versions", media]) => (
-                serde_json::to_value(comic::get_media(
-                    db,
-                    principal,
-                    raw_project,
-                    media,
-                )?)?,
+                serde_json::to_value(comic::get_media(db, principal, raw_project, media)?)?,
                 None,
             ),
             ("GET", ["projects", _, "comic", "characters"]) => {
@@ -514,26 +553,15 @@ pub(crate) fn handle(
                 (serde_json::to_value(items)?, Some(page))
             }
             ("GET", ["projects", _, "comic", "characters", character]) => (
-                serde_json::to_value(comic::get_character(
-                    db,
-                    principal,
-                    raw_project,
-                    character,
-                )?)?,
+                serde_json::to_value(comic::get_character(db, principal, raw_project, character)?)?,
                 None,
             ),
             ("GET", ["projects", _, "comic", "scenes"]) => {
-                let (items, page) =
-                    comic::list_scenes(db, principal, raw_project, limit, offset)?;
+                let (items, page) = comic::list_scenes(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             }
             ("GET", ["projects", _, "comic", "scenes", scene]) => (
-                serde_json::to_value(comic::get_scene(
-                    db,
-                    principal,
-                    raw_project,
-                    scene,
-                )?)?,
+                serde_json::to_value(comic::get_scene(db, principal, raw_project, scene)?)?,
                 None,
             ),
             ("PUT", ["projects", _, "comic", "shots", shot]) => {

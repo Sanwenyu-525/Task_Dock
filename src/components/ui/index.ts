@@ -43,6 +43,15 @@ export { useOverlayLayer, useFocusTrap, useFocusRestore } from "./overlay";
 export { default as AgentIcon, type AgentIconProps, type IconComponent } from "./AgentIcon";
 export { default as PointerClickIcon, type PointerClickIconProps } from "./PointerClickIcon";
 export {
+  HomeChartIcon,
+  WorkbenchWindowIcon,
+  AppsBoxIcon,
+  ComponentHiveIcon,
+  WidgetCardsIcon,
+  WorkflowRouteIcon,
+  type NavIconProps,
+} from "./NavIcons";
+export {
   default as CollapsibleSection,
   type CollapsibleSectionProps,
 } from "./CollapsibleSection";

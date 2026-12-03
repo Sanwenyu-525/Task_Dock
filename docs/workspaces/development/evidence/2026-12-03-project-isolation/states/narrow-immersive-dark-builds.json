@@ -1,0 +1,24 @@
+{
+  "project": "Task Dock 桌面端开发",
+  "mode": "immersive",
+  "theme": "dark",
+  "navs": [
+    "概览",
+    "项目管理",
+    "开发事项",
+    "仓库与风险",
+    "Agent 接续",
+    "构建与验收",
+    "任务关联",
+    "设置",
+    "可视化"
+  ],
+  "active": [
+    "构建与验收"
+  ],
+  "innerWidth": 960,
+  "docScrollWidth": 960,
+  "bodyScrollWidth": 960,
+  "overflowX": false,
+  "body": "工作空间 Task Dock 桌面端 开发 概览 项目管理 开发事项 仓库与风险 Agent 接续 构建与验收 任务关联 设置 可视化 导航布局 Task Dock 桌面端 开发 进行中 目标：主工作区，含调度器与集成台账 工作目录：D:\\Develop\\task_dock 开发工作台 构建次数 5 构建成功率 20% 1 / 5 检查通过率 80% 4 / 5（退出码口径） 最新验收 无记录 构建流水线 desktop 打开构建日志 重新构建 快照 snap-03 构建 失败 3 产物校验 无产物 人工验收 待验收 当前选中 b03-desktop-r2 · Task Dock · 提交 e782cb9 · 2026-11-24 18:59 构建历史 5 条 全部 5 成功 1 失败 4 进行中 0 验收通过 0 构建编号 来源仓库 状态 构建时间 耗时 验收结论 b03-desktop-r2 Task Dock 失败 2026-11-24 18:59 1m 14s 待验收 b03-desktop-r1 Task Dock 失败 2026-11-24 18:59 3s 待验收 b02-desktop-r2 Task Dock 成功 2026-11-21 17:20 13m 39s 待验收 b02-desktop-r1 Task Dock 失败 2026-11-21 17:18 56s 待验收 b01-desktop-r1 Task Dock 失败 2026-11-21 17:13 15s 待验收 集成快照（3） 按创建时间倒序 快照 分支 基准 / 任务 创建时间 snap-03 integration e782cb9 · 0 个任务 2026-11-24 18:58 snap-02 integration 253d677 · 0 个任务 2026-11-21 17:18 snap-01 integration 9de5346 · 0 个任务 2026-11-21 17:12 构建详情 b03-desktop-r2 快照 snap-03 退出码 1 平台 / 配置 desktop / release-nsis-msi 总耗时 1m 14s 提交版本 e782cb9 构建任务 未登记 工作区 干净 构建产物 (0) 没有登记产物。 打开日志 核对仓库 检查记录 4/5 失败 devwork-d1 · workspace 检查 2 次 · 通过 1 · 失败 1 · 最近 2026-11-24 20:48 通过 novel-workspace-ui · workspace 检查 1 次 · 通过 1 · 最近 2026-11-20 23:50 通过 recycle-p1 · recycle 检查 2 次 · 通过 2 · 最近 2026-11-20 22:47 人工验收记录 2 条 证据不足 高 DPI 环境缺失，未验证 2026-11-16 14:30 · 未登记证据 通过 拖拽落盘改为单事务，200 次拖拽无丢行 2026-11-15 16:30 · 证据 1 项 任务 ↔ 构建关联 1 条 任务 选择任务 构建编号 验收记录 备注 保存关联 构建编号与验收记录至少一项；同一键幂等更新。 任务 构建 验收结论 操作 重构工作台拖拽排序的落盘逻辑 重构落盘逻辑 — 通过 移除 台账来源（1） 打开开发工作台 Task Dock \\\\?\\D:\\Develop\\task_dock\\tmp\\integration · 任务 4 · 快照 3 · 构建 5 可读 台账根：\\\\?\\D:\\Develop\\task_dock\\tmp\\integration。D1 只读解析，构建与验收登记不在此页触发。 Task Dock 桌面端 · 5 条构建 · 3 个快照 · 4 个任务 Agent 0 个会话 构建 a9ab13e（构建时未提交） · debug · 12-03 21:54 v0.5.0"
+}

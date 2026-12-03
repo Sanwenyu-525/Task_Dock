@@ -114,7 +114,9 @@ impl PairingManager {
     }
 
     pub fn control_plane_url(&self) -> Option<String> {
-        self.cloud.as_ref().map(|cloud| cloud.base_url().to_string())
+        self.cloud
+            .as_ref()
+            .map(|cloud| cloud.base_url().to_string())
     }
 
     /// 创建邀请：云端发一次性 secret，本地签名二维码载荷。
@@ -181,8 +183,7 @@ impl PairingManager {
     /// 重新签名是确定性的（Ed25519），因此结果与创建时一致。
     pub fn render_qr_payload(&self, invitation: &PairingInvitation) -> HubResult<String> {
         let (signature, payload) = self.sign_qr_payload(invitation)?;
-        if !invitation.signature.is_empty()
-            && !crypto::ct_eq_str(&invitation.signature, &signature)
+        if !invitation.signature.is_empty() && !crypto::ct_eq_str(&invitation.signature, &signature)
         {
             return Err(HubError::InvalidInvitation(
                 "invitation signature does not match its fields".into(),
@@ -214,11 +215,9 @@ impl PairingManager {
         }
         let now = crypto::now_iso8601_millis();
         if crypto::is_expired(&stored.expires_at, &now) {
-            let _ = self.store.transition_invitation(
-                &stored.invitation_id,
-                INVITATION_EXPIRED,
-                None,
-            );
+            let _ =
+                self.store
+                    .transition_invitation(&stored.invitation_id, INVITATION_EXPIRED, None);
             let _ = self.store.append_audit(
                 "INVITATION_EXPIRED",
                 None,
@@ -231,7 +230,9 @@ impl PairingManager {
             return Err(HubError::InvalidInvitation("invitation expired".into()));
         }
         if !crypto::ct_eq_str(&stored.nonce, &invitation.nonce) {
-            return Err(HubError::InvalidInvitation("invitation nonce mismatch".into()));
+            return Err(HubError::InvalidInvitation(
+                "invitation nonce mismatch".into(),
+            ));
         }
         let secret = crypto::b64_decode(&invitation.invitation_secret)?;
         if secret.len() != 16
@@ -433,10 +434,7 @@ impl PairingManager {
     }
 
     /// 批准后写入本地 `ph_devices`；能力集固定，不接受任何外部扩大。
-    pub fn finalize_pairing(
-        &self,
-        request: &PendingPairingRequest,
-    ) -> HubResult<PairedDevice> {
+    pub fn finalize_pairing(&self, request: &PendingPairingRequest) -> HubResult<PairedDevice> {
         request.validate()?;
         if request.is_expired(&crypto::now_iso8601_millis()) {
             return Err(HubError::InvalidInvitation(
@@ -512,7 +510,10 @@ impl PairingManager {
         let mut fields = Map::new();
         fields.insert("v".into(), json!(PROTOCOL_VERSION));
         fields.insert("cp".into(), Value::String(invitation.control_plane.clone()));
-        fields.insert("iid".into(), Value::String(invitation.invitation_id.clone()));
+        fields.insert(
+            "iid".into(),
+            Value::String(invitation.invitation_id.clone()),
+        );
         fields.insert(
             "sec".into(),
             Value::String(invitation.invitation_secret.clone()),
@@ -529,10 +530,7 @@ impl PairingManager {
 
         let signable = crypto::canonical_json(&Value::Object(fields.clone()))?;
         let signature = self.identity.sign_payload(signable.as_bytes())?;
-        fields.insert(
-            "sig".into(),
-            Value::String(signature.to_base64()),
-        );
+        fields.insert("sig".into(), Value::String(signature.to_base64()));
         let payload = crypto::canonical_json(&Value::Object(fields))?;
         Ok((
             signature.to_base64(),
@@ -845,7 +843,11 @@ mod tests {
         // 篡改 Base64URL 载荷中的一个字符（保持长度）。
         let mut payload = invitation.qr_payload.clone();
         let index = payload.len() / 2;
-        let replacement = if payload.as_bytes()[index] == b'A' { 'B' } else { 'A' };
+        let replacement = if payload.as_bytes()[index] == b'A' {
+            'B'
+        } else {
+            'A'
+        };
         payload.replace_range(index..index + 1, &replacement.to_string());
         invitation.qr_payload = payload;
         assert!(matches!(
@@ -888,10 +890,7 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert!(!device.capabilities.iter().any(|c| c == "REMOTE_CONTROL"));
-        assert!(!decision
-            .capabilities
-            .iter()
-            .any(|c| c == "REMOTE_CONTROL"));
+        assert!(!decision.capabilities.iter().any(|c| c == "REMOTE_CONTROL"));
 
         let stored = h.devices.list_paired_devices().unwrap();
         assert_eq!(stored.len(), 1);

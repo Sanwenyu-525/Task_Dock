@@ -91,6 +91,19 @@ function saveResult(id: string, content: string) {
   };
 }
 
+/** 章节操作已收进“更多”菜单；测试统一从真实入口打开再点菜单项。 */
+async function clickChapterMenuAction(title: string, action: string) {
+  fireEvent.click(screen.getByRole("button", { name: `章节「${title}」更多操作` }));
+  const menu = await screen.findByRole("menu", { name: `章节「${title}」更多操作` });
+  fireEvent.click(within(menu).getByRole("menuitem", { name: action }));
+}
+
+async function clickVolumeMenuAction(title: string, action: string) {
+  fireEvent.click(screen.getByRole("button", { name: `卷「${title}」更多操作` }));
+  const menu = await screen.findByRole("menu", { name: `卷「${title}」更多操作` });
+  fireEvent.click(within(menu).getByRole("menuitem", { name: action }));
+}
+
 type ImpactFixture = {
   targetKind: "chapter" | "volume";
   chapterCount: number;
@@ -515,7 +528,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const textarea = await getPanel(flushRef);
       fireEvent.change(textarea, { target: { value: "未保存草稿" } });
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       expect(within(dialog).getByText("正在查询删除影响…")).toBeTruthy();
 
@@ -546,7 +559,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText(/删除影响查询失败/);
       expect(within(dialog).getByRole("button", { name: "重新查询影响" })).toBeTruthy();
@@ -568,7 +581,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText(/删除影响查询失败/);
 
@@ -617,7 +630,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText("永久删除");
 
@@ -667,7 +680,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除卷「第一卷」及其章节" }));
+      await clickVolumeMenuAction("第一卷", "删除卷及章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除卷" });
       await within(dialog).findByText("永久删除");
 
@@ -683,7 +696,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const textarea = await getPanel(flushRef);
       fireEvent.change(textarea, { target: { value: "先存失败再丢弃" } });
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText("永久删除");
 
@@ -704,7 +717,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       const textarea = await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText("永久删除");
       fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
@@ -722,7 +735,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText("永久删除");
       const remove = within(dialog).getByRole("button", { name: "删除" });
@@ -743,11 +756,11 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       await screen.findByLabelText("第一章正文");
 
       expect(
-        (screen.getByRole("button", { name: "删除章节「第一章」" }) as HTMLButtonElement)
+        (screen.getByRole("button", { name: "章节「第一章」更多操作" }) as HTMLButtonElement)
           .disabled,
       ).toBe(true);
       expect(
-        (screen.getByRole("button", { name: "删除卷「第一卷」及其章节" }) as HTMLButtonElement)
+        (screen.getByRole("button", { name: "卷「第一卷」更多操作" }) as HTMLButtonElement)
           .disabled,
       ).toBe(true);
       expect(api.novelChapterDelete).not.toHaveBeenCalled();
@@ -807,7 +820,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
 
       render(<ProjectHarness />);
       await screen.findByLabelText("第一章正文");
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       await screen.findByRole("dialog", { name: "确认删除章节" });
 
       // 正文干净：flush 直接通过后切换项目。
@@ -831,7 +844,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第二章」" }));
+      await clickChapterMenuAction("第二章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText("永久删除");
       fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
@@ -849,7 +862,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const textarea = await getPanel(flushRef);
       fireEvent.change(textarea, { target: { value: "删除前的最后草稿" } });
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText("永久删除");
       expect(within(dialog).getByText(/未保存草稿：有/)).toBeTruthy();
@@ -879,7 +892,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       });
       expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await clickChapterMenuAction("第一章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       await within(dialog).findByText("永久删除");
       fireEvent.click(within(dialog).getByRole("button", { name: "保存后删除" }));
@@ -901,7 +914,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除卷「第二卷」及其章节" }));
+      await clickVolumeMenuAction("第二卷", "删除卷及章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除卷" });
       await within(dialog).findByText("永久删除");
       fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
@@ -918,7 +931,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第二章」" }));
+      await clickChapterMenuAction("第二章", "删除章节");
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
 
@@ -1101,19 +1114,10 @@ describe("NovelManuscriptPanel · 归档只读", () => {
     expect((screen.getByRole("button", { name: "新建卷" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "第一卷" }) as HTMLButtonElement).disabled).toBe(true);
     expect(
-      (screen.getByRole("button", { name: "重命名章节「第一章」" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "章节「第一章」更多操作" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(
-      (screen.getByRole("button", { name: "上移章节「第一章」" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(
-      (screen.getByRole("button", { name: "下移章节「第一章」" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(
-      (screen.getByRole("button", { name: "删除章节「第一章」" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(
-      (screen.getByRole("button", { name: "删除卷「第一卷」及其章节" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "卷「第一卷」更多操作" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     screen.getAllByRole("button", { name: /新建章节/ }).forEach((button) => {
       expect((button as HTMLButtonElement).disabled).toBe(true);
@@ -1440,7 +1444,7 @@ describe("NovelManuscriptPanel · 概览最近章节精准跳转（第四轮）"
 });
 
 describe("NovelManuscriptPanel · 空态引导（2026-11-20）", () => {
-  it("没有卷与章节时展示完整引导，并可直接在未分卷下新建第一章", async () => {
+  it("没有卷与章节时只保留一个首次创建入口，并可直接在未分卷下写第一章", async () => {
     api.novelVolumeList.mockResolvedValue({ volumes: [] });
     api.novelChapterList.mockResolvedValue({ chapters: [] });
     api.novelChapterSave.mockResolvedValue({
@@ -1449,12 +1453,13 @@ describe("NovelManuscriptPanel · 空态引导（2026-11-20）", () => {
 
     renderPanel();
 
-    await screen.findByText("还没有选中的章节");
-    expect(screen.getByText(/正文按章保存到本地数据库/)).toBeTruthy();
-    expect(screen.getByText(/在左侧新建一卷/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "新建卷" })).toBeTruthy();
+    await screen.findByText("从第一句话开始");
+    expect(screen.getByText(/这本书还没有卷与章节/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /新建第一卷/ })).toBeTruthy();
+    // 左侧不再重复「新建卷」入口；空态主操作是唯一第一步。
+    expect(screen.queryByRole("button", { name: "新建卷" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /新建第一章/ }));
+    fireEvent.click(screen.getByRole("button", { name: "直接写第一章" }));
 
     await waitFor(() =>
       expect(api.novelChapterSave).toHaveBeenCalledWith({

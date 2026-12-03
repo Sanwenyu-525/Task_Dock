@@ -406,6 +406,9 @@ impl VisualScope {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisualDocument {
+    /// Immutable creation provenance; absent on blank canvases and list summaries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_origin: Option<VisualTemplateOrigin>,
     pub id: String,
     /// 旧语义：计划容器 `planning_projects.id`。
     pub project_id: String,
@@ -430,6 +433,14 @@ pub struct VisualDocument {
     pub updated_by: String,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisualTemplateOrigin {
+    pub id: String,
+    pub version: String,
+    pub sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

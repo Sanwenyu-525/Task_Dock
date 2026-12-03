@@ -18,7 +18,9 @@ use serde_json::{json, Value};
 
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::{self, Capability};
-use crate::mcp::tools::{arg_str, outcome, require_str, schema, CallOutcome, ToolCtx, ToolDef, ToolError};
+use crate::mcp::tools::{
+    arg_str, outcome, require_str, schema, CallOutcome, ToolCtx, ToolDef, ToolError,
+};
 
 const MAX_READ_BYTES: usize = 1024 * 1024;
 const SEARCH_MAX_DEPTH: usize = 8;
@@ -35,7 +37,8 @@ pub(crate) fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "taskdock_list_workspace_dir",
-            description: "列出已授权工作区内某个目录的条目（只读，分页）。路径必须位于已授权根目录内。",
+            description:
+                "列出已授权工作区内某个目录的条目（只读，分页）。路径必须位于已授权根目录内。",
             input_schema: schema(
                 json!({
                     "path": { "type": "string", "description": "绝对路径，必须位于已授权根目录内" },
@@ -54,7 +57,8 @@ pub(crate) fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "taskdock_search_workspace_files",
-            description: "在已授权工作区内按文件名搜索（有深度/条目/耗时上限，跳过 .git、node_modules 等）。",
+            description:
+                "在已授权工作区内按文件名搜索（有深度/条目/耗时上限，跳过 .git、node_modules 等）。",
             input_schema: schema(
                 json!({
                     "query": { "type": "string", "maxLength": 200 },
@@ -67,7 +71,8 @@ pub(crate) fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "taskdock_read_workspace_text",
-            description: "读取已授权工作区内文本文件内容（UTF-8；二进制拒绝；单次最多 1 MiB，超出截断）。",
+            description:
+                "读取已授权工作区内文本文件内容（UTF-8；二进制拒绝；单次最多 1 MiB，超出截断）。",
             input_schema: schema(
                 json!({
                     "path": { "type": "string" },
@@ -101,9 +106,7 @@ fn ensure_workspace_capability(ctx: &ToolCtx, conn: &Connection) -> AppResult<()
 fn reject_network_path(raw: &str) -> AppResult<()> {
     let trimmed = raw.trim();
     if trimmed.starts_with("\\\\") || trimmed.starts_with("//") {
-        return Err(AppError::Validation(
-            "不支持网络共享路径（UNC）".into(),
-        ));
+        return Err(AppError::Validation("不支持网络共享路径（UNC）".into()));
     }
     Ok(())
 }
@@ -175,18 +178,20 @@ fn denied_file_name(name: &str) -> bool {
         return true;
     }
     let ext = lower.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-    matches!(ext, "pem" | "key" | "pfx" | "p12" | "kdbx" | "jks" | "keystore" | "ovpn")
-        || matches!(
-            lower.as_str(),
-            "id_rsa"
-                | "id_dsa"
-                | "id_ecdsa"
-                | "id_ed25519"
-                | "credentials"
-                | ".npmrc"
-                | ".netrc"
-                | ".pgpass"
-        )
+    matches!(
+        ext,
+        "pem" | "key" | "pfx" | "p12" | "kdbx" | "jks" | "keystore" | "ovpn"
+    ) || matches!(
+        lower.as_str(),
+        "id_rsa"
+            | "id_dsa"
+            | "id_ecdsa"
+            | "id_ed25519"
+            | "credentials"
+            | ".npmrc"
+            | ".netrc"
+            | ".pgpass"
+    )
 }
 
 fn modified_ms(meta: &std::fs::Metadata) -> Option<i64> {
@@ -207,11 +212,8 @@ pub(crate) fn call(
             let roots = ctx
                 .db
                 .with_read(|conn| {
-                    if !permissions::has_global(
-                        conn,
-                        &ctx.agent.row_id,
-                        Capability::WorkspaceRead,
-                    )? {
+                    if !permissions::has_global(conn, &ctx.agent.row_id, Capability::WorkspaceRead)?
+                    {
                         return Ok(Vec::new());
                     }
                     permissions::list_roots_in_conn(conn, &ctx.agent.row_id)

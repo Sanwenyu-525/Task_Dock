@@ -1,0 +1,32 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/components/ui/NavIcons.test.tsx(49,46): error TS6133: 'token' is declared but its value is never read.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(189,44): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(200,22): error TS2322: Type 'null' is not assignable to type 'number | undefined'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(200,41): error TS2322: Type 'null' is not assignable to type '{ chapterId: string; title: string; volumeTitle: string; wordCount: number; updatedAt: string; } | undefined'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(217,25): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(218,25): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(219,25): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(225,29): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(226,29): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(227,29): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(247,35): error TS2353: Object literal may only specify known properties, and 'volumeId' does not exist in type 'Partial<{ id: string; title: string; wordCount: number; sortOrder: number; }>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(262,41): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(278,61): error TS2339: Property 'toBeDisabled' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(279,62): error TS2339: Property 'toBeEnabled' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(353,23): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLLIElement | null>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(362,39): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.test.tsx(398,41): error TS2339: Property 'toHaveTextContent' does not exist on type 'Assertion<HTMLElement>'.
+src/workbench/creative/novel/PublishOverviewPanel.tsx(256,11): error TS6133: 'hadData' is declared but its value is never read.
+src/workbench/creative/novel/ReviewPanel.test.tsx(46,17): error TS2345: Argument of type 'Element' is not assignable to parameter of type 'HTMLElement'.
+  Type 'Element' is missing the following properties from type 'HTMLElement': accessKey, accessKeyLabel, autocapitalize, autocorrect, and 129 more.
+src/workbench/creative/novel/ReviewPanel.test.tsx(232,11): error TS2740: Type '{ id: string; resourceKind: string; projectId: string; status: "committed"; }' is missing the following properties from type 'AgentOperation': agentId, actorKind, interface, action, and 7 more.
+src/workbench/creative/novel/ReviewPanel.test.tsx(259,43): error TS2339: Property 'disabled' does not exist on type 'HTMLElement'.
+src/workbench/creative/novel/ReviewPanel.test.tsx(260,43): error TS2339: Property 'disabled' does not exist on type 'HTMLElement'.
+src/workbench/creative/novel/ReviewPanel.test.tsx(261,43): error TS2339: Property 'disabled' does not exist on type 'HTMLElement'.
+src/workbench/creative/novel/SettingsGraphPanel.test.tsx(578,12): error TS18047: 'banner' is possibly 'null'.
+src/workbench/creative/novel/SettingsGraphPanel.test.tsx(579,12): error TS18047: 'banner' is possibly 'null'.
+src/workbench/creative/novel/SettingsGraphPanel.test.tsx(580,12): error TS18047: 'banner' is possibly 'null'.
+src/workbench/creative/novel/SettingsGraphPanel.tsx(1112,68): error TS18047: 'selected' is possibly 'null'.

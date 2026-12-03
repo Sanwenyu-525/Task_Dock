@@ -1,0 +1,24 @@
+{
+  "project": "Task Dock 桌面端开发",
+  "mode": "immersive",
+  "theme": "dark",
+  "navs": [
+    "概览",
+    "项目管理",
+    "开发事项",
+    "仓库与风险",
+    "Agent 接续",
+    "构建与验收",
+    "任务关联",
+    "设置",
+    "可视化"
+  ],
+  "active": [
+    "可视化"
+  ],
+  "innerWidth": 960,
+  "docScrollWidth": 960,
+  "bodyScrollWidth": 960,
+  "overflowX": false,
+  "body": "工作空间 Task Dock 桌面端 开发 概览 项目管理 开发事项 仓库与风险 Agent 接续 构建与验收 任务关联 设置 可视化 导航布局 Task Dock 桌面端 开发 进行中 目标：主工作区，含调度器与集成台账 工作目录：D:\\Develop\\task_dock 开发工作台 可视化工作台 Task Dock 桌面端 资源库 新建画布 导入图片 项目尚未选择活跃计划，无法定位可视化数据 画布列表 对象属性 从第一张画布开始 新建流程图、架构图、数据流图或交互原型；也可以导入图片做标注。 新建画布 Agent 0 个会话 构建 a9ab13e（构建时未提交） · debug · 12-03 21:54 v0.5.0"
+}

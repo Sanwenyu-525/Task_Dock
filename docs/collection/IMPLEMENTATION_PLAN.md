@@ -4,13 +4,13 @@
 > 文档类型：Implementation Plan
 > 责任模块：Collection / Shelf / Notes
 > 维护角色：Architecture Governance（总控）
-> 最后更新：2026-12-02
-> 最后源码核对：2026-12-02
-> 核对基准：`b7b7fd0` + 当前未提交工作树
+> 最后更新：2026-12-03
+> 最后源码核对：2026-12-03
+> 核对基准：`82ca810` + 当前未提交工作树
 > 适用范围：Shared
-> 实现状态：partial（P1–P6 代码已落地；P7 运行态与集成验收未完成）
-> 验证证据：`docs/acceptance/collection-notes-v2-2026-12-02/report.md`（定向自动化与静态检查；运行态未执行）
-> 验收结论：NOT_ASSESSED（待 P7 真实运行态验收）
+> 实现状态：implemented（P1–P6 代码与定向自动化已落地；P7 运行态与集成验收仍未完成）
+> 验证证据：`docs/acceptance/collection-notes-v2-2026-12-03/report.md`（第二轮修复后的定向 Rust/前端测试、tsc、docs 检查；真实 Tauri 运行态未执行）
+> 验收结论：CONDITIONAL_PASS（自动化层通过；运行态未验证，不得记为整体 PASS）
 > 替代关系：无
 
 ## 1. 总体原则

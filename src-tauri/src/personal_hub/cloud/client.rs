@@ -88,10 +88,7 @@ impl HttpControlPlane {
             "timestamp".into(),
             Value::String(crypto::now_iso8601_millis()),
         );
-        fields.insert(
-            "nonce".into(),
-            Value::String(Uuid::new_v4().to_string()),
-        );
+        fields.insert("nonce".into(), Value::String(Uuid::new_v4().to_string()));
         let signable = crypto::signable_payload(&fields)?;
         let signature = self.identity.sign_payload(signable.as_bytes())?;
         fields.insert("signature".into(), Value::String(signature.to_base64()));
@@ -334,8 +331,7 @@ mod tests {
     #[test]
     fn signed_body_is_verifiable_by_issuer_public_key() {
         let (identity, dir) = temp_identity("sign-body");
-        let client =
-            HttpControlPlane::new("https://hub.example.com", identity.clone()).unwrap();
+        let client = HttpControlPlane::new("https://hub.example.com", identity.clone()).unwrap();
         let mut fields = Map::new();
         fields.insert(
             "issuerDeviceId".into(),
@@ -345,7 +341,8 @@ mod tests {
         let map = body.as_object().unwrap().clone();
         assert!(map.contains_key("timestamp"));
         assert!(map.contains_key("nonce"));
-        let signature = crypto::b64_decode(map.get("signature").unwrap().as_str().unwrap()).unwrap();
+        let signature =
+            crypto::b64_decode(map.get("signature").unwrap().as_str().unwrap()).unwrap();
         let signable = crypto::signable_payload(&map).unwrap();
         let public_key = identity
             .load_identity()

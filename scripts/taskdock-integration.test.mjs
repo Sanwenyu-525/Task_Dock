@@ -37,6 +37,10 @@ function resolveGitBinary() {
 }
 
 const GIT = resolveGitBinary();
+// 单次 CLI 调用与 task verify 的测试专用超时：生产默认值保持不变（task verify 不传 --timeout 即不设限），
+// 测试必须限时，避免 Git/子进程卡住时整个测试进程无限等待。
+const RUN_TIMEOUT_MS = 300000;
+const VERIFY_TIMEOUT = "120";
 const ENV = {
   ...process.env,
   GIT_AUTHOR_NAME: "taskdock-test",
@@ -54,13 +58,18 @@ function git(repo, args) {
 }
 
 function run(repo, args, envExtra = {}) {
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: repo, encoding: "utf8", env: { ...ENV, ...envExtra } });
-  return { status: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+  const r = spawnSync(process.execPath, [TOOL, ...args], {
+    cwd: repo, encoding: "utf8", env: { ...ENV, ...envExtra }, timeout: RUN_TIMEOUT_MS,
+  });
+  const note = r.error ? `\n[spawn ${r.error.code ?? r.error.message}]` : "";
+  return { status: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}${note}` };
 }
 
 // 只读命令的告警走 stderr，解析 JSON 时只取 stdout，避免告警文本污染 JSON。
 function runJson(repo, args) {
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: repo, encoding: "utf8", env: ENV });
+  const r = spawnSync(process.execPath, [TOOL, ...args], {
+    cwd: repo, encoding: "utf8", env: ENV, timeout: RUN_TIMEOUT_MS,
+  });
   return { status: r.status, payload: JSON.parse(r.stdout), out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }
 
@@ -111,7 +120,7 @@ function addReadyTask(repo, id, paths, commit, from, extra = []) {
   const r1 = run(repo, ["task", "add", "--id", id, "--owner", `agent-${id}`, "--module", "测试模块", "--paths", paths.join(",")]);
   assert.equal(r1.status, 0, r1.out);
   // 正式集成资格必须来自真实执行（task verify），手动 task check 只作外部证据。
-  const r2 = run(repo, ["task", "verify", "--id", id, "--commit", commit, "--cmd", "node emit.mjs"]);
+  const r2 = run(repo, ["task", "verify", "--id", id, "--commit", commit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]);
   assert.equal(r2.status, 0, r2.out);
   const readyArgs = ["task", "ready", "--id", id, "--commit", commit, ...extra];
   if (from) readyArgs.push("--from", from);
@@ -137,9 +146,21 @@ function runAsync(repo, args, envExtra = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [TOOL, ...args], { cwd: repo, env: { ...ENV, ...envExtra }, windowsHide: true });
     let output = "";
+    let settled = false;
+    const finish = (status, note = "") => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ status, out: `${output}${note}` });
+    };
     child.stdout.on("data", (d) => { output += d; });
     child.stderr.on("data", (d) => { output += d; });
-    child.on("close", (status) => resolve({ status, out: output }));
+    child.on("close", (status) => finish(status));
+    // 并发用例同样必须限时：卡住时终止整棵进程树，避免测试进程无限等待。
+    const timer = setTimeout(() => {
+      const killed = spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      finish(null, `\n[timeout ${RUN_TIMEOUT_MS}ms]${killed.status === 0 ? " 已终止进程树" : " taskkill 未能终止"}`);
+    }, RUN_TIMEOUT_MS);
   });
 }
 
@@ -169,7 +190,7 @@ test("任务交付必须带通过检查，未就绪不得进入集成", () => {
     assert.equal(run(repo, ["task", "check", "--id", "alpha", "--cmd", "npm test", "--exit", "0", "--commit", commit]).status, 0);
     assert.equal(run(repo, ["task", "ready", "--id", "alpha", "--commit", commit]).status, 2);
     // 真实执行并绑定同一提交后才算可信检查。
-    assert.equal(run(repo, ["task", "verify", "--id", "alpha", "--commit", commit, "--cmd", "node emit.mjs"]).status, 0);
+    assert.equal(run(repo, ["task", "verify", "--id", "alpha", "--commit", commit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
     assert.equal(run(repo, ["task", "ready", "--id", "alpha", "--commit", commit]).status, 0);
     const show = run(repo, ["task", "show", "--id", "alpha", "--json"]);
     assert.equal(JSON.parse(show.out).status, "integration-ready");
@@ -397,7 +418,7 @@ test("验收失败后修复 → 增量集成 → 新构建 → 复验通过（�
     git(repo, ["add", "src/other.txt"]);
     git(repo, ["commit", "-q", "-m", "beta fix"]);
     const fix = git(repo, ["rev-parse", "HEAD"]);
-    assert.equal(run(repo, ["task", "verify", "--id", "beta", "--commit", fix, "--cmd", "node emit.mjs"]).status, 0);
+    assert.equal(run(repo, ["task", "verify", "--id", "beta", "--commit", fix, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
     const ready = run(repo, ["task", "ready", "--id", "beta", "--commit", fix, "--from", beta]);
     assert.equal(ready.status, 0, ready.out);
 
@@ -573,7 +594,7 @@ test("needs 依赖先于被依赖任务应用", () => {
     const add = (id, paths, commit, needs = []) => {
       const r = run(repo, ["task", "add", "--id", id, "--owner", id, "--module", "m", "--paths", paths, ...(needs.length ? ["--needs", needs.join(",")] : [])]);
       assert.equal(r.status, 0, r.out);
-      assert.equal(run(repo, ["task", "verify", "--id", id, "--commit", commit, "--cmd", "node emit.mjs"]).status, 0);
+      assert.equal(run(repo, ["task", "verify", "--id", id, "--commit", commit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
       assert.equal(run(repo, ["task", "ready", "--id", id, "--commit", commit]).status, 0);
     };
     add("alpha", "src/app.txt", alpha);
@@ -706,7 +727,7 @@ test("依赖一致才复用 junction；主工作区 lock 变化后已存在 junc
   try {
     const lockCommit = addNodeProject(repo, "lock-v1");
     assert.equal(run(repo, ["task", "add", "--id", "alpha", "--owner", "a", "--module", "m", "--paths", "src/app.txt"]).status, 0);
-    assert.equal(run(repo, ["task", "verify", "--id", "alpha", "--commit", lockCommit, "--cmd", "node emit.mjs"]).status, 0);
+    assert.equal(run(repo, ["task", "verify", "--id", "alpha", "--commit", lockCommit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
     const vwt = verifyWtPath(repo);
     const nm = join(vwt, "node_modules");
     assert.equal(existsSync(join(nm, "demo-dep", "index.js")), true);
@@ -714,7 +735,7 @@ test("依赖一致才复用 junction；主工作区 lock 变化后已存在 junc
 
     // 主工作区未提交地改了 lock：代码提交没变，但依赖已经不是同一套
     write(repo, "package-lock.json", '{"lockfileVersion":3,"dep":"lock-v2"}\n');
-    const r = run(repo, ["task", "verify", "--id", "alpha", "--commit", lockCommit, "--cmd", "node emit.mjs"]);
+    const r = run(repo, ["task", "verify", "--id", "alpha", "--commit", lockCommit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]);
     assert.equal(r.status, 2, r.out);
     assert.match(r.out, /依赖.*不一致/);
     assert.equal(existsSync(nm), true, "拒绝时必须保留已存在的依赖链接，不能静默删除");
@@ -724,7 +745,7 @@ test("依赖一致才复用 junction；主工作区 lock 变化后已存在 junc
     rmSync(nm, { recursive: true, force: true });
     mkdirSync(join(nm, "demo-dep"), { recursive: true });
     writeFileSync(join(nm, "demo-dep", "index.js"), "module.exports = 2;\n");
-    const independent = run(repo, ["task", "verify", "--id", "alpha", "--commit", lockCommit, "--cmd", "node emit.mjs"]);
+    const independent = run(repo, ["task", "verify", "--id", "alpha", "--commit", lockCommit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]);
     assert.equal(independent.status, 2, independent.out);
     assert.match(independent.out, /缺少匹配的安装记录/);
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -736,11 +757,11 @@ test("移动端依赖与桌面依赖分别校验，不共用同一个指纹", ()
     addNodeProject(repo, "root-v1");
     const mobileCommit = addNodeProject(repo, "mobile-v1", { mobile: true });
     assert.equal(run(repo, ["task", "add", "--id", "mobile", "--owner", "a", "--module", "m", "--paths", "src/app.txt"]).status, 0);
-    assert.equal(run(repo, ["task", "verify", "--id", "mobile", "--commit", mobileCommit, "--cmd", "node emit.mjs"]).status, 0);
+    assert.equal(run(repo, ["task", "verify", "--id", "mobile", "--commit", mobileCommit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
     assert.equal(existsSync(join(verifyWtPath(repo), "apps", "mobile", "node_modules", "demo-dep", "index.js")), true);
 
     write(repo, "apps/mobile/package-lock.json", '{"lockfileVersion":3,"dep":"mobile-v2"}\n');
-    const r = run(repo, ["task", "verify", "--id", "mobile", "--commit", mobileCommit, "--cmd", "node emit.mjs"]);
+    const r = run(repo, ["task", "verify", "--id", "mobile", "--commit", mobileCommit, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]);
     assert.equal(r.status, 2, r.out);
     assert.match(r.out, /apps\/mobile|（apps\/mobile）/);
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -861,7 +882,7 @@ test("task verify 真实执行并绑定提交；失败命令写记录但不得 r
       "fail-check.mjs": "process.exit(1);\n",
     }, "alpha");
     assert.equal(run(repo, ["task", "add", "--id", "alpha", "--owner", "a", "--module", "m", "--paths", "src/app.txt"]).status, 0);
-    const fail = run(repo, ["task", "verify", "--id", "alpha", "--commit", alpha, "--cmd", "node fail-check.mjs"]);
+    const fail = run(repo, ["task", "verify", "--id", "alpha", "--commit", alpha, "--cmd", "node fail-check.mjs", "--timeout", VERIFY_TIMEOUT]);
     assert.equal(fail.status, 2, fail.out);
     let task = JSON.parse(fsReadTask(repo, "alpha"));
     assert.equal(task.checks.at(-1).source, "executed");
@@ -869,7 +890,7 @@ test("task verify 真实执行并绑定提交；失败命令写记录但不得 r
     assert.match(task.checks.at(-1).logPath, /tmp\/integration\/logs\/verify-alpha-/);
     assert.equal(run(repo, ["task", "ready", "--id", "alpha", "--commit", alpha]).status, 2);
 
-    assert.equal(run(repo, ["task", "verify", "--id", "alpha", "--commit", alpha, "--cmd", "node emit.mjs"]).status, 0);
+    assert.equal(run(repo, ["task", "verify", "--id", "alpha", "--commit", alpha, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
     task = JSON.parse(fsReadTask(repo, "alpha"));
     assert.equal(task.checks.at(-1).exitCode, 0);
     assert.equal(task.checks.at(-1).commit, alpha);
@@ -883,7 +904,7 @@ test("task verify 拒绝与任务当前交付提交不一致的提交", () => {
     const alpha = commitFile(repo, { "src/app.txt": "app v2\n" }, "alpha");
     addReadyTask(repo, "alpha", ["src/app.txt"], alpha);
     const other = commitFile(repo, { "src/other.txt": "other v2\n" }, "other");
-    const r = run(repo, ["task", "verify", "--id", "alpha", "--commit", other, "--cmd", "node emit.mjs"]);
+    const r = run(repo, ["task", "verify", "--id", "alpha", "--commit", other, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]);
     assert.equal(r.status, 2, r.out);
     assert.match(r.out, /不一致/);
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -1117,9 +1138,9 @@ test("一个修复批次：两个验收失败任务一次增量快照/一次构�
 
     const a1 = commitFile(repo, { "src/app.txt": "app fixed\n" }, "a fix");
     const b1 = commitFile(repo, { "src/other.txt": "other fixed\n" }, "b fix");
-    assert.equal(run(repo, ["task", "verify", "--id", "fix-a", "--commit", a1, "--cmd", "node emit.mjs"]).status, 0);
+    assert.equal(run(repo, ["task", "verify", "--id", "fix-a", "--commit", a1, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
     assert.equal(run(repo, ["task", "ready", "--id", "fix-a", "--commit", a1, "--from", b0]).status, 0);
-    assert.equal(run(repo, ["task", "verify", "--id", "fix-b", "--commit", b1, "--cmd", "node emit.mjs"]).status, 0);
+    assert.equal(run(repo, ["task", "verify", "--id", "fix-b", "--commit", b1, "--cmd", "node emit.mjs", "--timeout", VERIFY_TIMEOUT]).status, 0);
     assert.equal(run(repo, ["task", "ready", "--id", "fix-b", "--commit", b1, "--from", a1]).status, 0);
     const snap2 = run(repo, ["snapshot", "create", "--tasks", "fix-a,fix-b", "--check", "none"]);
     assert.equal(snap2.status, 0, snap2.out);

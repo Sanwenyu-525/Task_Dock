@@ -3,7 +3,7 @@
  */
 //! 弧光面板人物候选回归：服务端搜索 + 单页上限 + 竞态代次 + 已选回显。
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -27,15 +27,19 @@ vi.mock("./ipc", () => api);
 import type { CreativeModuleProps } from "../types";
 import type { NovelCharacter } from "./types";
 import { CharacterArcPanel } from "./CharacterArcPanel";
-import { arc } from "./arcCliFixtures";
+import { arc, relation, stage } from "./arcCliFixtures";
 import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
+import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
+import type { AgentOperation } from "../../../lib/bridge";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function makeCharacter(index: number, name?: string): NovelCharacter {
@@ -261,6 +265,21 @@ describe("CharacterArcPanel · 成长轨迹与局部降级", () => {
     expect(await screen.findByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
   });
 
+  it("核心弧光快照返回 null：页面错误与重试，不出现原始 TypeError、不停在加载态", async () => {
+    api.novelCharacterArcSnapshot.mockResolvedValue(null);
+    render(<CharacterArcPanel {...props()} />);
+
+    expect(await screen.findByText("人物弧光读取失败")).toBeTruthy();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("弧光快照返回为空");
+    expect(alert.textContent).not.toContain("Cannot read properties");
+    expect(screen.queryByText("还没有人物弧光")).toBeNull();
+
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
+  });
+
   it("无任何弧光且未选人物：页面级空态给出人物模块入口，不假装可以新建", async () => {
     const switchModule = vi.fn();
     api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [], nodes: [], relationStages: [] });
@@ -323,5 +342,178 @@ describe("CharacterArcPanel · 成长轨迹与局部降级", () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/弧光名称/)).toHaveProperty("value", "从复仇到守城");
     });
+  });
+});
+
+describe("CharacterArcPanel · 骨架契约与状态矩阵", () => {
+  const nextArc = { ...arc, id: "arc-p2", projectId: "p2", title: "新项目弧光", characterName: "旁人" };
+
+  beforeEach(() => {
+    useAgentOperationsStore.setState({ recent: [] });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
+  });
+
+  it("首次加载中：可见加载状态，不先渲染空列表或空态引导", async () => {
+    const pending = deferred<{ arcs: typeof arc[]; nodes: []; relationStages: [] }>();
+    api.novelCharacterArcSnapshot.mockReturnValueOnce(pending.promise);
+    render(<CharacterArcPanel {...props()} />);
+
+    await screen.findByText("正在加载人物弧光…");
+    expect(screen.queryByText("还没有人物弧光")).toBeNull();
+    expect(screen.queryByRole("button", { name: /新建弧光/ })).toBeNull();
+
+    pending.resolve({ arcs: [arc], nodes: [], relationStages: [] });
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+  });
+
+  it("两个子视图通过 SectionTabs 切换，tab 与 tabpanel 的 ID/aria 关联正确", async () => {
+    render(<CharacterArcPanel {...props()} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+
+    const arcTab = screen.getByRole("tab", { name: "人物弧光" });
+    const stageTab = screen.getByRole("tab", { name: "关系阶段" });
+    expect(arcTab.getAttribute("aria-controls")).toBe("arc-panel-arcs");
+    expect(stageTab.getAttribute("aria-controls")).toBe("arc-panel-stages");
+
+    const arcPanel = screen.getByRole("tabpanel", { name: "人物弧光" });
+    expect(arcPanel.id).toBe("arc-panel-arcs");
+    expect(arcPanel.getAttribute("aria-labelledby")).toBe("arc-tab-arcs");
+    expect(arcPanel.hidden).toBe(false);
+
+    fireEvent.click(stageTab);
+    const stagePanel = await screen.findByRole("tabpanel", { name: "关系阶段" });
+    expect(stagePanel.id).toBe("arc-panel-stages");
+    expect(stagePanel.getAttribute("aria-labelledby")).toBe("arc-tab-stages");
+    expect(document.getElementById("arc-panel-arcs")?.hidden).toBe(true);
+  });
+
+  it("弧光保存失败：页内错误可见、onNotice 上报 error，已填草稿不被清空", async () => {
+    const onNotice = vi.fn();
+    api.novelCharacterArcSave.mockRejectedValue(new Error("保存冲突"));
+    render(<CharacterArcPanel {...props({ onNotice })} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+
+    fireEvent.click(screen.getByRole("button", { name: "编辑设定" }));
+    const input = await screen.findByLabelText(/弧光名称/);
+    fireEvent.change(input, { target: { value: "待保留的草稿标题" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存弧光" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("保存冲突");
+    });
+    expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("保存弧光失败"));
+    expect(screen.getByDisplayValue("待保留的草稿标题")).toBeTruthy();
+  });
+
+  it("删除弧光：取消不调删除接口；确认后携带版本调用删除接口", async () => {
+    render(<CharacterArcPanel {...props()} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+
+    fireEvent.click(screen.getByRole("button", { name: `删除弧光 ${arc.title}` }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(api.novelCharacterArcDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: `删除弧光 ${arc.title}` }));
+    const confirmed = await screen.findByRole("dialog");
+    fireEvent.click(within(confirmed).getByRole("button", { name: "删除弧光" }));
+    await waitFor(() => {
+      expect(api.novelCharacterArcDelete).toHaveBeenCalledWith("p1", arc.id, arc.revision);
+    });
+  });
+
+  it("关系阶段：无人物关系时展示前置空态，不出现阶段列表或保存入口", async () => {
+    render(<CharacterArcPanel {...props()} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+    fireEvent.click(screen.getByRole("tab", { name: "关系阶段" }));
+
+    await screen.findByText("还没有人物关系");
+    expect(screen.queryByRole("button", { name: "保存阶段" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "新增阶段" })).toBeNull();
+  });
+
+  it("关系阶段：有关系但无阶段时展示局部 no-data 空态，不退回创建引导", async () => {
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
+    render(<CharacterArcPanel {...props()} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+    fireEvent.click(screen.getByRole("tab", { name: "关系阶段" }));
+
+    await screen.findByText("还没有阶段");
+    expect(screen.getByRole("button", { name: "新增阶段" })).toBeTruthy();
+  });
+
+  it("关系阶段保存失败：页内错误 + onNotice error，草稿保留；不虚构亲密度或分数", async () => {
+    const onNotice = vi.fn();
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [stage] });
+    api.novelRelationStageSave.mockRejectedValue(new Error("阶段冲突"));
+    render(<CharacterArcPanel {...props({ onNotice })} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+    fireEvent.click(screen.getByRole("tab", { name: "关系阶段" }));
+
+    const labelInput = await screen.findByDisplayValue(stage.label);
+    fireEvent.change(labelInput, { target: { value: "待保留的阶段草稿" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存阶段" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("阶段冲突");
+    });
+    expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("保存关系阶段失败"));
+    expect(screen.getByDisplayValue("待保留的阶段草稿")).toBeTruthy();
+
+    for (const fabricated of ["亲密度", "好感度", "情感指数", "成长百分比"]) {
+      expect(screen.queryByText(fabricated)).toBeNull();
+    }
+  });
+
+  it("后台刷新失败保留旧数据并给出 stale-error 提示，重试后恢复", async () => {
+    render(<CharacterArcPanel {...props()} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+
+    api.novelCharacterArcSnapshot.mockRejectedValueOnce(new Error("暂时离线"));
+    act(() => {
+      useAgentOperationsStore.setState({
+        recent: [
+          { id: "arc-op-stale", projectId: "p1", resourceKind: "novel.character_arc", status: "committed" } as AgentOperation,
+        ],
+      });
+    });
+
+    await screen.findByText("人物弧光刷新失败");
+    expect(screen.getByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
+
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => {
+      expect(screen.queryByText("人物弧光刷新失败")).toBeNull();
+    });
+  });
+
+  it("切换项目后旧项目弧光不闪现，新项目数据正常落位", async () => {
+    api.novelCharacterArcSnapshot.mockImplementation(async (projectId: string) => ({
+      arcs: [projectId === "p1" ? arc : nextArc],
+      nodes: [],
+      relationStages: [],
+    }));
+    const { rerender } = render(<CharacterArcPanel {...props()} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+
+    rerender(<CharacterArcPanel {...props({ projectId: "p2" })} />);
+    await screen.findByRole("heading", { name: "新项目弧光" });
+    expect(screen.queryByRole("heading", { name: "从复仇到守城" })).toBeNull();
+  });
+
+  it("归档项目：关系阶段的新增与保存写入口全部置灰", async () => {
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [stage] });
+    render(<CharacterArcPanel {...props({ archived: true })} />);
+    await screen.findByText(/项目已归档，人物弧光与关系阶段只读/);
+    fireEvent.click(screen.getByRole("tab", { name: "关系阶段" }));
+
+    await screen.findByDisplayValue(stage.label);
+    expect(screen.getByRole("button", { name: "新增阶段" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "保存阶段" }).hasAttribute("disabled")).toBe(true);
   });
 });

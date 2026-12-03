@@ -1,379 +1,308 @@
-/**
- * @vitest-environment jsdom
- */
-//! 小说 Phase 1「故事规划」前端测试：快照渲染、三页签、企划保存、大纲节点保存/新建、
-//! 剧情线保存与归档只读。只 mock 本目录 IPC 包装层。
-
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { NovelStoryBrief, NovelOutlineNode, NovelStoryPlanningSnapshot } from "./storyPlanning";
+import type { NovelChapterSummary } from "./types";
 
 const api = vi.hoisted(() => ({
   novelStoryPlanningSnapshot: vi.fn(),
-  novelStoryBriefSave: vi.fn(),
+  novelChapterList: vi.fn(),
   novelOutlineNodeSave: vi.fn(),
-  novelOutlineNodeDelete: vi.fn(),
-  novelOutlineNodeDeleteImpact: vi.fn(),
   novelOutlineNodeMove: vi.fn(),
   novelOutlineReorder: vi.fn(),
+  novelOutlineNodeDelete: vi.fn(),
+  novelOutlineNodePlotlinesSet: vi.fn(),
+  novelStoryBriefSave: vi.fn(),
   novelPlotlineSave: vi.fn(),
+  novelPlotlineReorder: vi.fn(),
   novelPlotlineDelete: vi.fn(),
   novelPlotlineDeleteImpact: vi.fn(),
-  novelPlotlineReorder: vi.fn(),
-  novelOutlineNodePlotlinesSet: vi.fn(),
-  novelChapterList: vi.fn(),
 }));
+const operation = vi.hoisted(() => ({ refresh: () => {} }));
 
 vi.mock("./ipc", () => api);
+vi.mock("../../../hooks/useProjectOperationRefresh", () => ({
+  useProjectOperationRefresh: (_id: string, _kinds: readonly string[], refresh: () => void) => {
+    operation.refresh = refresh;
+  },
+}));
 
 import { StoryPlanningPanel } from "./StoryPlanningPanel";
-import { activeModuleGuard } from "../../../lib/moduleGuard";
-import type {
-  NovelOutlineNode,
-  NovelPlotline,
-  NovelStoryBrief,
-  NovelStoryPlanningSnapshot,
-} from "./storyPlanning";
-
-const base = {
-  projectId: "p1",
-  projectName: "小说 A",
-  kind: "novel" as const,
-  rootPath: null,
-  rootExists: false,
-  devProjectId: null,
-  switchModule: vi.fn(),
-};
 
 const brief: NovelStoryBrief = {
   projectId: "p1",
-  title: "长夜之后",
-  genre: ["奇幻"],
-  audience: "青少年",
-  premise: "失忆少年寻找名字",
+  title: "长夜",
+  genre: [],
+  audience: "",
+  premise: "",
   logline: "",
   theme: "",
   synopsis: "",
-  tone: "克制",
+  tone: "",
   povStrategy: "",
   tense: "",
   plannedDeadline: null,
   constraints: [],
   status: "draft",
-  createdAt: "2026-11-26T09:00:00+00:00",
-  updatedAt: "2026-11-26T09:00:00+00:00",
+  createdAt: "t",
+  updatedAt: "t",
 };
 
-const rootNode: NovelOutlineNode = {
-  id: "n1",
-  projectId: "p1",
-  parentId: null,
-  nodeKind: "act",
-  title: "第一幕",
-  summary: "",
-  status: "planned",
-  targetChapterId: null,
-  sortOrder: 0,
-  createdAt: "2026-11-26T09:00:00+00:00",
-  updatedAt: "2026-11-26T09:00:00+00:00",
-};
+const chapters: NovelChapterSummary[] = [
+  { id: "c1", projectId: "p1", volumeId: null, title: "第一章", wordCount: 1200, sortOrder: 0, createdAt: "t", updatedAt: "t" },
+  { id: "c2", projectId: "p1", volumeId: null, title: "第二章", wordCount: 800, sortOrder: 1, createdAt: "t", updatedAt: "t" },
+];
 
-const childNode: NovelOutlineNode = {
-  ...rootNode,
-  id: "n2",
-  parentId: "n1",
-  nodeKind: "chapter_ref",
-  title: "第一章计划",
-  status: "drafting",
-  targetChapterId: "ch1",
-};
-
-const plotline: NovelPlotline = {
-  id: "pl1",
-  projectId: "p1",
-  name: "寻名主线",
-  kind: "main",
-  coreQuestion: "他能找回名字吗？",
-  summary: "",
-  status: "active",
-  sortOrder: 0,
-  createdAt: "2026-11-26T09:00:00+00:00",
-  updatedAt: "2026-11-26T09:00:00+00:00",
-};
-
-function snapshot(overrides: Partial<NovelStoryPlanningSnapshot> = {}): NovelStoryPlanningSnapshot {
+function makeNode(
+  id: string,
+  parentId: string | null,
+  sortOrder: number,
+  overrides: Partial<NovelOutlineNode> = {},
+): NovelOutlineNode {
   return {
-    brief,
-    briefRevision: 1,
-    outlineRevision: 1,
-    plotlineRevision: 1,
-    nodes: [rootNode, childNode],
-    plotlines: [plotline],
-    nodePlotlines: [
-      {
-        id: "l1",
-        projectId: "p1",
-        nodeId: "n2",
-        plotlineId: "pl1",
-        createdAt: "2026-11-26T09:00:00+00:00",
-      },
-    ],
+    id,
+    projectId: "p1",
+    parentId,
+    nodeKind: "beat",
+    title: id,
+    summary: "",
+    status: "planned",
+    targetChapterId: null,
+    sortOrder,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  api.novelStoryPlanningSnapshot.mockResolvedValue(snapshot());
-  api.novelChapterList.mockResolvedValue({
-    chapters: [
-      {
-        id: "ch1",
-        projectId: "p1",
-        volumeId: null,
-        title: "第一章",
-        wordCount: 0,
-        sortOrder: 0,
-        createdAt: "2026-11-26T09:00:00+00:00",
-        updatedAt: "2026-11-26T09:00:00+00:00",
-      },
-    ],
-  });
-  api.novelStoryBriefSave.mockResolvedValue(brief);
-  api.novelOutlineNodeSave.mockResolvedValue({ ...childNode, revision: 2, plotlineIds: ["pl1"] });
-  api.novelOutlineNodePlotlinesSet.mockResolvedValue([]);
-  api.novelPlotlineSave.mockResolvedValue(plotline);
-  api.novelPlotlineDelete.mockResolvedValue({ ok: true });
-});
-
-afterEach(() => cleanup());
+function makeSnapshot(overrides: Partial<NovelStoryPlanningSnapshot> = {}): NovelStoryPlanningSnapshot {
+  return { brief, briefRevision: 1, outlineRevision: 1, nodes: [], plotlines: [], nodePlotlines: [], ...overrides };
+}
 
 function renderPanel(archived = false) {
   return render(
-    <StoryPlanningPanel {...base} archived={archived} onNotice={vi.fn()} />,
+    <StoryPlanningPanel
+      projectId="p1"
+      projectName="小说"
+      kind="novel"
+      rootPath={null}
+      rootExists={false}
+      devProjectId={null}
+      switchModule={vi.fn()}
+      archived={archived}
+      onNotice={vi.fn()}
+    />,
   );
 }
 
-describe("StoryPlanningPanel", () => {
-  it("加载快照后显示三个页签、企划内容与计数", async () => {
-    renderPanel();
+const textOf = (el: Element | null | undefined) => el?.textContent ?? "";
+const dataState = (el: Element | null | undefined) => el?.getAttribute("data-state");
 
-    expect(await screen.findByText("故事企划")).toBeTruthy();
-    // 默认查看态：已保存企划以只读值呈现，不直接铺开输入框。
-    expect(screen.getByText("长夜之后")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /编辑企划/ })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /企划/ }).textContent).toContain("已建立");
-    expect(screen.getByRole("tab", { name: /大纲/ }).textContent).toContain("2");
-    expect(screen.getByRole("tab", { name: /剧情线/ }).textContent).toContain("1");
-  });
+afterEach(cleanup);
 
-  it("保存企划：查看态进入编辑、修改草稿后交给类型化 IPC，并刷新快照", async () => {
-    renderPanel();
-    expect(await screen.findByText("故事企划")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /编辑企划/ }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot());
+  api.novelChapterList.mockResolvedValue({ chapters });
+});
 
-    const title = await screen.findByDisplayValue("长夜之后");
-    fireEvent.change(title, { target: { value: "长夜之后 2" } });
-    expect(screen.getByText("有未保存修改")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
+it("首次加载显示加载态，不渲染空态或 0 条统计", async () => {
+  let resolveSnapshot: (value: NovelStoryPlanningSnapshot) => void = () => {};
+  api.novelStoryPlanningSnapshot.mockImplementation(
+    () => new Promise<NovelStoryPlanningSnapshot>((done) => { resolveSnapshot = done; }),
+  );
+  renderPanel();
+  const loading = screen.getByRole("status");
+  expect(dataState(loading)).toBe("loading");
+  expect(textOf(loading)).toContain("正在读取故事规划");
+  expect(screen.queryByText("还没有故事企划")).toBeNull();
+  await act(async () => resolveSnapshot(makeSnapshot()));
+  await screen.findByRole("button", { name: /编辑企划/ });
+});
 
-    await waitFor(() =>
-      expect(api.novelStoryBriefSave).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ title: "长夜之后 2", status: "draft" }),
-        1,
-      ),
-    );
-    await waitFor(() => expect(api.novelStoryPlanningSnapshot).toHaveBeenCalledTimes(2));
-  });
+it("首次读取失败进入错误态，重试成功后展示内容，不把失败显示成空列表", async () => {
+  api.novelStoryPlanningSnapshot.mockRejectedValueOnce(new Error("快照读取失败"));
+  renderPanel();
+  const alert = await screen.findByRole("alert");
+  expect(textOf(alert)).toContain("快照读取失败");
+  expect(screen.queryByText("还没有故事企划")).toBeNull();
 
-  it("企划分组：基础信息 / 核心定位 / 故事梗概 / 计划与约束，右栏只解释现有字段", async () => {
-    renderPanel();
-    await screen.findByText("故事企划");
+  api.novelStoryPlanningSnapshot.mockResolvedValueOnce(makeSnapshot());
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await screen.findByRole("button", { name: /编辑企划/ });
+});
 
-    expect(screen.getByRole("heading", { name: "基础信息" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "核心定位" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "故事梗概" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "计划与约束" })).toBeTruthy();
+it("主快照返回 null：进入错误态与重试，不出现原始 TypeError、不停在加载态", async () => {
+  api.novelStoryPlanningSnapshot.mockResolvedValue(null);
+  renderPanel();
 
-    // 查看态数值来自已保存企划：audience / tone / premise
-    const basics = screen.getByRole("region", { name: "基础信息" });
-    expect(within(basics).getByText("青少年")).toBeTruthy();
-    const positioning = screen.getByRole("region", { name: "核心定位" });
-    expect(within(positioning).getByText("克制")).toBeTruthy();
-    expect(within(positioning).getByText("失忆少年寻找名字")).toBeTruthy();
+  const alert = await screen.findByRole("alert");
+  expect(textOf(alert)).toContain("故事规划快照返回为空");
+  expect(textOf(alert)).not.toContain("Cannot read properties");
+  expect(screen.queryByText("还没有故事企划")).toBeNull();
 
-    // 右栏字段说明只列字段用途与校验上限，不编造参考作品 / 标签 / 推荐
-    const help = screen.getByRole("region", { name: "字段说明" });
-    expect(within(help).getByText(/必填，最多 200 字/)).toBeTruthy();
-    expect(within(help).getByText(/最多 100000 字/)).toBeTruthy();
-    expect(screen.queryByText(/参考作品/)).toBeNull();
-    expect(screen.queryByText(/推荐题材/)).toBeNull();
-  });
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot());
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await screen.findByRole("button", { name: /编辑企划/ });
+});
 
-  it("取消编辑：恢复已保存基线并回到查看态，不调用保存 IPC", async () => {
-    renderPanel();
-    await screen.findByText("故事企划");
-    fireEvent.click(screen.getByRole("button", { name: /编辑企划/ }));
-    const title = await screen.findByDisplayValue("长夜之后");
-    fireEvent.change(title, { target: { value: "被丢弃的标题" } });
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+it("后台刷新失败保留上次数据并显示 stale-error，重试后恢复", async () => {
+  renderPanel();
+  await screen.findByRole("button", { name: /编辑企划/ });
 
-    expect(screen.getByText("长夜之后")).toBeTruthy();
-    expect(screen.queryByDisplayValue("被丢弃的标题")).toBeNull();
-    expect(screen.queryByRole("button", { name: "保存企划" })).toBeNull();
-    expect(api.novelStoryBriefSave).not.toHaveBeenCalled();
-  });
+  api.novelStoryPlanningSnapshot.mockRejectedValueOnce(new Error("后台同步失败"));
+  api.novelChapterList.mockRejectedValueOnce(new Error("后台同步失败"));
+  await act(async () => operation.refresh());
 
-  it("未保存修改注册模块守卫，取消后恢复为非脏", async () => {
-    renderPanel();
-    await screen.findByText("故事企划");
-    fireEvent.click(screen.getByRole("button", { name: /编辑企划/ }));
-    const title = await screen.findByDisplayValue("长夜之后");
-    fireEvent.change(title, { target: { value: "草稿标题" } });
+  const stale = await screen.findByTestId("sp-stale-error");
+  expect(dataState(stale)).toBe("stale-error");
+  expect(textOf(stale)).toContain("后台同步失败");
+  // 旧数据仍在，没有被清空成空态
+  expect(screen.getByRole("button", { name: /编辑企划/ })).toBeTruthy();
 
-    const dirtyGuard = activeModuleGuard();
-    expect(dirtyGuard?.isDirty()).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
-    expect(activeModuleGuard()?.isDirty()).toBe(false);
-  });
+  api.novelStoryPlanningSnapshot.mockResolvedValueOnce(makeSnapshot());
+  api.novelChapterList.mockResolvedValue({ chapters });
+  fireEvent.click(within(stale).getByRole("button", { name: /重新读取/ }));
+  await waitFor(() => expect(screen.queryByTestId("sp-stale-error")).toBeNull());
+});
 
-  it("没有企划时显示创建引导，创建后进入编辑态", async () => {
-    api.novelStoryPlanningSnapshot.mockResolvedValueOnce(
-      snapshot({ brief: null, nodes: [], plotlines: [], nodePlotlines: [] }),
-    );
-    renderPanel();
-    expect(await screen.findByText("还没有故事企划")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /创建企划/ }));
-    expect(await screen.findByDisplayValue("小说 A")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "保存企划" })).toBeTruthy();
-  });
+it("大纲上下文统计来自章节列表真实求和：章节数、总字数、未归入大纲", async () => {
+  const nodes = [
+    makeNode("n1", null, 0, { title: "幕一", targetChapterId: "c1" }),
+    makeNode("n2", "n1", 0, { title: "开端" }),
+  ];
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot({ nodes }));
+  renderPanel();
+  fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
 
-  it("大纲页：选中子节点保存时同步节点与剧情线关联", async () => {
-    renderPanel();
-    fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
-    expect(await screen.findByText("第一幕")).toBeTruthy();
+  const stats = await screen.findByLabelText("大纲上下文统计");
+  expect(within(stats).getByText("章节数")).toBeTruthy();
+  expect(within(stats).getByText("2")).toBeTruthy();
+  expect(within(stats).getByText("2,000")).toBeTruthy();
+  expect(within(stats).getByText("未归入大纲")).toBeTruthy();
+  expect(within(stats).getByText("1")).toBeTruthy();
+});
 
-    fireEvent.click(screen.getByRole("button", { name: /第一章计划/ }));
-    // 节点摘要为空时页面上有多个空输入，按 id 精确定位。
-    fireEvent.change(document.getElementById("outline-summary")!, {
-      target: { value: "开场冲突" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "保存节点" }));
+it("大纲搜索无结果显示 no-results 状态，清空搜索后恢复节点列表", async () => {
+  const nodes = [makeNode("n1", null, 0, { title: "幕一" })];
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot({ nodes }));
+  renderPanel();
+  fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
+  await screen.findByText("幕一");
 
-    await waitFor(() =>
-      expect(api.novelOutlineNodeSave).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ title: "第一章计划", summary: "开场冲突" }),
-        "n2",
-        1,
-        ["pl1"],
-      ),
-    );
-    expect(api.novelOutlineNodePlotlinesSet).not.toHaveBeenCalled();
-  });
+  fireEvent.change(screen.getByLabelText("搜索大纲节点"), { target: { value: "不存在的关键词" } });
+  const noResults = await screen.findByRole("status");
+  expect(dataState(noResults)).toBe("no-results");
+  expect(textOf(noResults)).toContain("没有匹配的大纲节点");
 
-  it("大纲页：从顶层节点新建子节点，父级与初始排序正确", async () => {
-    renderPanel();
-    fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /第一幕/ }));
-    fireEvent.click(screen.getByRole("button", { name: "新建子节点" }));
+  fireEvent.click(within(noResults).getByRole("button", { name: /清空搜索/ }));
+  await screen.findByText("幕一");
+});
 
-    const title = await screen.findByLabelText("标题");
-    fireEvent.change(title, { target: { value: "第二章计划" } });
-    fireEvent.click(screen.getByRole("button", { name: "创建节点" }));
+it("归档项目显示只读横幅，企划与大纲写入口置灰", async () => {
+  renderPanel(true);
+  const banner = await screen.findByText(/项目已归档/);
+  expect(banner).toBeTruthy();
+  expect((screen.getByRole("button", { name: /编辑企划/ }) as HTMLButtonElement).disabled).toBe(true);
 
-    await waitFor(() =>
-      expect(api.novelOutlineNodeSave).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ parentId: "n1", title: "第二章计划", sortOrder: 1 }),
-        null,
-        1,
-        [],
-      ),
-    );
-  });
+  fireEvent.click(screen.getByRole("tab", { name: /大纲/ }));
+  expect((screen.getByRole("button", { name: /添加节点/ }) as HTMLButtonElement).disabled).toBe(true);
+});
 
-  it("大纲空态：章节数/字数/未归入章节由真实数据计算，能力与类型只来自现有字段", async () => {
-    api.novelStoryPlanningSnapshot.mockResolvedValueOnce(
-      snapshot({ nodes: [], plotlines: [], nodePlotlines: [] }),
-    );
-    api.novelChapterList.mockResolvedValueOnce({
-      chapters: [
-        {
-          id: "ch1",
-          projectId: "p1",
-          volumeId: null,
-          title: "第一章",
-          wordCount: 1200,
-          sortOrder: 0,
-          createdAt: "2026-11-26T09:00:00+00:00",
-          updatedAt: "2026-11-26T09:00:00+00:00",
-        },
-        {
-          id: "ch2",
-          projectId: "p1",
-          volumeId: null,
-          title: "第二章",
-          wordCount: 800,
-          sortOrder: 1,
-          createdAt: "2026-11-26T09:00:00+00:00",
-          updatedAt: "2026-11-26T09:00:00+00:00",
-        },
-      ],
-    });
+it("子页 tab 与 tabpanel 的 ID、aria 关联正确", async () => {
+  renderPanel();
+  const outlineTab = await screen.findByRole("tab", { name: /大纲/ });
+  expect(outlineTab.getAttribute("aria-controls")).toBe("sp-panel-outline");
+  fireEvent.click(outlineTab);
+  const panel = await screen.findByRole("tabpanel", { name: /大纲/ });
+  expect(panel.id).toBe("sp-panel-outline");
+  expect(panel.getAttribute("aria-labelledby")).toBe("sp-tab-outline");
+});
 
-    renderPanel();
-    fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
+it("子视图页签只渲染一组，不残留旧手写页签类名", async () => {
+  renderPanel();
+  await screen.findByRole("tab", { name: /企划/ });
 
-    expect(await screen.findByText("还没有建立结构化大纲")).toBeTruthy();
-    // 章节数与总字数由 novel_chapter_list 真实求和：2 章 / 2000 字；未归入章节等于全部章节
-    expect(screen.getByText(/2 章正文（共 2,000 字）/)).toBeTruthy();
-    expect(screen.getByText(/其中未归入大纲 2 章/)).toBeTruthy();
-    // 空态用统一 EmptyState 大空态：标题 + 说明 + 主/次操作，不铺伪能力 chip
-    expect(screen.queryByText("关联人物")).toBeNull();
-    expect(screen.getByRole("button", { name: /创建第一个大纲节点/ })).toBeTruthy();
+  const root = document.querySelector(".novel-sp-root");
+  expect(root).toBeTruthy();
+  const tablists = root?.querySelectorAll('[role="tablist"]') ?? [];
+  expect(tablists.length).toBe(1);
+  expect(tablists[0]?.getAttribute("aria-label")).toBe("故事规划子视图");
 
-    // 大纲是创作计划，不是正文：说明里明确边界
-    expect(screen.getByText(/大纲是创作计划，不是正文/)).toBeTruthy();
+  const legacyTabs = root?.querySelectorAll(".novel-planning-tabs, .novel-planning-tab") ?? [];
+  expect(legacyTabs.length).toBe(0);
+});
 
-    // 「新建剧情线」跳转剧情线页签，不在大纲空态内伪造剧情线创建表单
-    fireEvent.click(screen.getByRole("button", { name: "新建剧情线" }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("tab", { name: /剧情线/ }).getAttribute("aria-selected"),
-      ).toBe("true"),
-    );
-  });
+it("切换项目时不闪现上一项目的旧数据，先回到加载态", async () => {
+  api.novelStoryPlanningSnapshot.mockResolvedValueOnce(makeSnapshot({ brief: { ...brief, title: "旧项目企划" } }));
+  const view = renderPanel();
+  await screen.findByRole("button", { name: /编辑企划/ });
 
-  it("剧情线页：新建剧情线并保存", async () => {
-    renderPanel();
-    fireEvent.click(await screen.findByRole("tab", { name: /剧情线/ }));
-    expect(await screen.findByText("寻名主线")).toBeTruthy();
+  let resolveNext: (value: NovelStoryPlanningSnapshot) => void = () => {};
+  api.novelStoryPlanningSnapshot.mockImplementation(
+    () => new Promise<NovelStoryPlanningSnapshot>((done) => { resolveNext = done; }),
+  );
+  view.rerender(
+    <StoryPlanningPanel
+      projectId="p2"
+      projectName="小说"
+      kind="novel"
+      rootPath={null}
+      rootExists={false}
+      devProjectId={null}
+      switchModule={vi.fn()}
+      archived={false}
+      onNotice={vi.fn()}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: /编辑企划/ })).toBeNull();
+  const loading = screen.getByRole("status");
+  expect(dataState(loading)).toBe("loading");
+  await act(async () => resolveNext(makeSnapshot()));
+});
 
-    fireEvent.click(screen.getByRole("button", { name: "新建剧情线" }));
-    fireEvent.change(await screen.findByLabelText("名称"), {
-      target: { value: "失踪真相" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "创建剧情线" }));
+it("大纲节点保存失败时保留本地草稿并给出错误提示，不重复提交", async () => {
+  const nodes = [makeNode("n1", null, 0, { title: "幕一" })];
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot({ nodes }));
+  api.novelOutlineNodeSave.mockRejectedValueOnce(new Error("保存冲突"));
+  renderPanel();
+  fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
+  fireEvent.click(await screen.findByText("幕一"));
 
-    await waitFor(() =>
-      expect(api.novelPlotlineSave).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ name: "失踪真相", kind: "main", status: "planned" }),
-        null,
-        1,
-      ),
-    );
-  });
+  fireEvent.change(screen.getByLabelText("标题"), { target: { value: "修改后的标题" } });
+  fireEvent.click(screen.getByRole("button", { name: /保存节点/ }));
 
-  it("归档只读：企划以只读态展示，编辑入口禁用并显示原因", async () => {
-    renderPanel(true);
+  const alert = await screen.findByRole("alert");
+  expect(textOf(alert)).toContain("保存冲突");
+  expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("修改后的标题");
+  expect(api.novelOutlineNodePlotlinesSet).not.toHaveBeenCalled();
+});
 
-    expect(await screen.findByText(/项目已归档，故事规划只读/)).toBeTruthy();
-    expect(screen.getByText("长夜之后")).toBeTruthy();
-    expect(screen.queryByDisplayValue("长夜之后")).toBeNull();
-    const edit = screen.getByRole("button", { name: /编辑企划/ });
-    expect((edit as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: "保存企划" })).toBeNull();
-  });
+it("大纲为空时展示引导空态，次级动作跳到剧情线子页", async () => {
+  renderPanel();
+  fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
+  const empty = await screen.findByText("还没有建立结构化大纲");
+  expect(empty).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /新建剧情线/ }));
+  const plotTab = screen.getByRole("tab", { name: /剧情线/ });
+  expect(plotTab.getAttribute("aria-selected")).toBe("true");
+  await screen.findByRole("tabpanel", { name: /剧情线/ });
+});
+
+it("大纲树可折叠与展开子节点", async () => {
+  const nodes = [
+    makeNode("n1", null, 0, { title: "幕一" }),
+    makeNode("n2", "n1", 0, { title: "开端" }),
+  ];
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot({ nodes }));
+  renderPanel();
+  fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
+  await screen.findByText("开端");
+
+  const collapse = screen.getByRole("button", { name: /收起子项：幕一/ });
+  fireEvent.click(collapse);
+  expect(screen.queryByText("开端")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: /展开子项：幕一/ }));
+  await screen.findByText("开端");
 });

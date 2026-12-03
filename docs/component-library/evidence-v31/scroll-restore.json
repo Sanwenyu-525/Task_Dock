@@ -1,0 +1,18 @@
+{
+  "grid": {
+    "before": 900,
+    "after": 900
+  },
+  "list": {
+    "before": 900,
+    "after": 900
+  },
+  "tree": {
+    "before": 600,
+    "after": 600
+  },
+  "group": {
+    "before": 900,
+    "after": 900
+  }
+}

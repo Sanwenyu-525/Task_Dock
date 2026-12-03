@@ -25,16 +25,11 @@ struct TempDb {
 
 impl TempDb {
     fn open(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "taskdock-snapshot-{tag}-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("taskdock-snapshot-{tag}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = Db::open(&dir.join("task-dock.db")).unwrap();
-        Self {
-            db: Some(db),
-            dir,
-        }
+        Self { db: Some(db), dir }
     }
 
     fn db(&self) -> &Db {
@@ -210,12 +205,8 @@ fn comic_media_read_keeps_business_row_and_revision_on_one_snapshot() {
             )?;
             Ok(())
         })?;
-        let snapshot = read_revision_snapshot(
-            conn,
-            "comic.media_version",
-            "m1",
-            &media.updated_at,
-        )?;
+        let snapshot =
+            read_revision_snapshot(conn, "comic.media_version", "m1", &media.updated_at)?;
         Ok((media.version_label, snapshot.revision))
     })
     .unwrap();
@@ -322,7 +313,8 @@ fn general_material_read_keeps_summary_and_revision_on_one_snapshot() {
             Ok(())
         })?;
         // 与生产路径一致：summary 的 revision 必须与同一快照里的业务行对应。
-        let snapshot = read_revision_snapshot(conn, "general.material", "mat1", &summary.updated_at)?;
+        let snapshot =
+            read_revision_snapshot(conn, "general.material", "mat1", &summary.updated_at)?;
         Ok((summary.title, snapshot.revision))
     })
     .unwrap();
@@ -366,7 +358,10 @@ fn list_total_and_page_rows_share_one_snapshot_across_concurrent_insert() {
 
     assert_eq!(first_total, 1);
     assert_eq!(first_len, 1);
-    assert_eq!(second_total, first_total, "并发插入不得改变同一快照内的总数");
+    assert_eq!(
+        second_total, first_total,
+        "并发插入不得改变同一快照内的总数"
+    );
     assert_eq!(second_len, first_len);
 
     let (rows, total) = read_snapshot(db, |conn| {

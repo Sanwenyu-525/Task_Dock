@@ -23,15 +23,14 @@ function durationFor(toast: ToastData): number {
   return 4000;
 }
 
-function ToastItem({ toast }: { toast: ToastData }) {
-  const dismiss = useUiStore((s) => s.dismissToast);
+function ToastItem({ toast, onDismiss }: { toast: ToastData; onDismiss: (id: number) => void }) {
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     if (paused) return;
-    const t = window.setTimeout(() => dismiss(toast.id), durationFor(toast));
+    const t = window.setTimeout(() => onDismiss(toast.id), durationFor(toast));
     return () => window.clearTimeout(t);
-  }, [paused, toast, dismiss]);
+  }, [paused, toast, onDismiss]);
 
   const Icon = KIND_ICON[toast.kind] ?? Info;
   // 悬停给出完整诊断：错误码 + 技术细节，正文保持简洁安全
@@ -67,7 +66,7 @@ function ToastItem({ toast }: { toast: ToastData }) {
             } catch {
               // 具体失败由 action 内部统一上报
             }
-            dismiss(toast.id);
+            onDismiss(toast.id);
           }}
         >
           {toast.action.label}
@@ -77,7 +76,7 @@ function ToastItem({ toast }: { toast: ToastData }) {
         type="button"
         className="toast-close"
         aria-label="关闭提示"
-        onClick={() => dismiss(toast.id)}
+        onClick={() => onDismiss(toast.id)}
       >
         <X size={12} aria-hidden="true" />
       </button>
@@ -85,14 +84,24 @@ function ToastItem({ toast }: { toast: ToastData }) {
   );
 }
 
-export default function Toast() {
-  const toasts = useUiStore((s) => s.toasts);
+export interface ToastProps {
+  /** 受控预览快照；生产不传，继续读取全局 Store。 */
+  toasts?: readonly ToastData[];
+  /** 受控预览关闭回调；生产不传，继续调用 Store。 */
+  onDismiss?: (id: number) => void;
+}
 
-  if (toasts.length === 0) return null;
+export default function Toast({ toasts: controlledToasts, onDismiss }: ToastProps = {}) {
+  const storeToasts = useUiStore((s) => s.toasts);
+  const storeDismiss = useUiStore((s) => s.dismissToast);
+  const list = controlledToasts ?? storeToasts;
+  const dismiss = onDismiss ?? storeDismiss;
+
+  if (list.length === 0) return null;
   return (
     <div className="toast-stack" role="region" aria-label="操作提示">
-      {toasts.map((t) => (
-        <ToastItem key={t.id} toast={t} />
+      {list.map((t) => (
+        <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
       ))}
     </div>
   );

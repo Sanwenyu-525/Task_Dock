@@ -1,11 +1,10 @@
 /**
  * @vitest-environment jsdom
  */
-//! 小说「出版总览」面板测试：真实目录/字数、完成率仅在有目标时计算、
-//! 未接入入口全部禁用、空态/失败重试/归档只读。
-//! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
+//! 出版与交付面板：卷章目录、真实正文预览、准备清单、辅助维度局部失败与只读降级。
+//! 只 mock 本目录 IPC 包装层与既有桥接包装（章节正文读取链路），不 mock React/DOM。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -17,446 +16,543 @@ const api = vi.hoisted(() => ({
   novelManuscriptRevisionList: vi.fn(),
 }));
 
+const bridgeApi = vi.hoisted(() => ({
+  novelChapterGet: vi.fn(),
+}));
+
 vi.mock("./ipc", () => api);
+vi.mock("../../../lib/bridge", () => ({
+  novelChapterGet: bridgeApi.novelChapterGet,
+}));
 
 import { PublishOverviewPanel } from "./PublishOverviewPanel";
 
-const base = {
-  projectId: "p1",
-  projectName: "最后一种打法",
-  kind: "novel" as const,
-  rootPath: null,
-  rootExists: false,
-  devProjectId: null,
-  switchModule: vi.fn(),
-};
+const createdAt = "2026-11-16T09:00:00+00:00";
+const updatedAt = "2026-11-16T10:30:00+00:00";
 
-const chapterA = {
-  id: "ch-a",
-  projectId: "p1",
-  volumeId: "vol-1",
-  title: "开学的风",
-  wordCount: 12486,
-  sortOrder: 0,
-  createdAt: "2026-01-12T18:03:00+00:00",
-  updatedAt: "2026-01-12T18:03:00+00:00",
-};
-const chapterB = {
-  ...chapterA,
-  id: "ch-b",
-  title: "失利的代价",
-  wordCount: 12301,
-  sortOrder: 1,
-};
-
-const statsWithGoal = {
+const baseStats = {
   volumes: 1,
-  chapters: 2,
-  words: 24787,
-  characters: 0,
-  locations: 0,
-  worldviews: 0,
-  recentChapters: 0,
-  recentWords: 0,
+  chapters: 3,
+  words: 2714,
+  characters: 3,
+  locations: 2,
+  worldviews: 1,
+  recentChapters: 1,
+  recentWords: 1428,
   lastChapter: {
     chapterId: "ch-b",
-    title: "失利的代价",
-    volumeTitle: "重新集结",
-    wordCount: 12301,
-    updatedAt: "2026-01-26T19:20:00+00:00",
+    title: "失利的雨",
+    volumeTitle: "第一卷",
+    wordCount: 1286,
+    updatedAt,
   },
-  targetWords: 300000,
-  targetUpdatedAt: "2026-01-01T00:00:00+00:00",
+  targetWords: 32000,
+  targetUpdatedAt: "2026-11-15T09:00:00+00:00",
 };
 
-const revisions = [
-  {
-    id: "rev-2",
-    projectId: "p1",
-    chapterId: "ch-b",
-    revisionNo: 2,
-    wordCount: 12301,
-    charCount: 12301,
-    contentSha256: "b",
-    source: "manual",
-    note: "修订完整版",
-    createdBy: "author",
-    createdAt: "2026-01-26T19:20:00+00:00",
-    matchesCurrent: true,
-  },
-  {
-    id: "rev-1",
-    projectId: "p1",
-    chapterId: "ch-b",
-    revisionNo: 1,
-    wordCount: 12430,
-    charCount: 12430,
-    contentSha256: "a",
-    source: "milestone",
-    note: "首次完整稿",
-    createdBy: "author",
-    createdAt: "2026-01-12T18:03:00+00:00",
-    matchesCurrent: false,
-  },
-];
+function statsFixture(overrides: Record<string, unknown> = {}) {
+  return { ...baseStats, ...overrides } as typeof baseStats;
+}
 
-function buttonByName(name: RegExp | string): HTMLButtonElement {
-  return screen.getByRole("button", { name }) as HTMLButtonElement;
+const volume = {
+  id: "v1",
+  projectId: "p1",
+  title: "第一卷",
+  sortOrder: 0,
+};
+
+function chapterFixture(overrides: Partial<{
+  id: string;
+  title: string;
+  wordCount: number;
+  sortOrder: number;
+  volumeId: string | null;
+}> = {}) {
+  return {
+    id: "ch-a",
+    projectId: "p1",
+    volumeId: "v1",
+    title: "开学的风",
+    wordCount: 1428,
+    sortOrder: 0,
+    createdAt,
+    updatedAt,
+    ...overrides,
+  };
+}
+
+const chapterBody: Record<string, string> = {
+  "ch-a": "开学正文第一段。\n\n开学正文第二段。",
+  "ch-b": "失利正文，落在雨夜。",
+  "ch-c": "",
+};
+
+function chapterGetResult(id: string) {
+  return {
+    chapter: {
+      id,
+      projectId: "p1",
+      volumeId: "v1",
+      title: id === "ch-a" ? "开学的风" : id === "ch-b" ? "失利的雨" : "未写章节",
+      wordCount: id === "ch-c" ? 0 : 1286,
+      sortOrder: 0,
+      createdAt,
+      updatedAt,
+      content: chapterBody[id] ?? "",
+    },
+  };
+}
+
+const revision = {
+  id: "rev-1",
+  projectId: "p1",
+  chapterId: "ch-b",
+  revisionNo: 12,
+  wordCount: 1286,
+  charCount: 1300,
+  contentSha256: "abc123",
+  source: "manual",
+  note: "定稿前自检",
+  createdBy: "self",
+  createdAt: "2026-11-16T10:20:00+00:00",
+  matchesCurrent: true,
+};
+
+function renderPanel(
+  props: Partial<{
+    projectId: string;
+    projectName: string;
+    archived: boolean;
+    switchModule: () => void;
+    openManuscriptChapter: (chapterId: string | null) => void;
+  }> = {},
+) {
+  const switchModule = vi.fn(() => Promise.resolve(true));
+  const fallbackOpen = vi.fn();
+  const openChapter = Object.prototype.hasOwnProperty.call(props, "openManuscriptChapter")
+    ? props.openManuscriptChapter
+    : fallbackOpen;
+  return render(
+    <PublishOverviewPanel
+      projectId={props.projectId ?? "p1"}
+      projectName={props.projectName ?? "开学与失利"}
+      kind="novel"
+      archived={props.archived ?? false}
+      rootPath={null}
+      rootExists
+      devProjectId={null}
+      onNotice={vi.fn()}
+      switchModule={props.switchModule ?? switchModule}
+      openManuscriptChapter={openChapter}
+    />,
+  );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.novelOverviewStats.mockResolvedValue(statsWithGoal);
-  api.novelVolumeList.mockResolvedValue({
-    volumes: [{ id: "vol-1", projectId: "p1", title: "重新集结", sortOrder: 0 }],
+  api.novelOverviewStats.mockResolvedValue(statsFixture());
+  api.novelVolumeList.mockResolvedValue({ volumes: [volume] });
+  api.novelChapterList.mockResolvedValue({
+    chapters: [
+      chapterFixture(),
+      chapterFixture({ id: "ch-b", title: "失利的雨", wordCount: 1286, sortOrder: 1 }),
+      chapterFixture({ id: "ch-c", title: "未写章节", wordCount: 0, sortOrder: 2 }),
+    ],
   });
-  api.novelChapterList.mockResolvedValue({ chapters: [chapterA, chapterB] });
   api.novelStoryPlanningSnapshot.mockResolvedValue({
-    brief: { genre: ["体育竞技", "成长"] },
-    nodes: [],
-    plotlines: [],
-    nodePlotlines: [],
+    brief: { genre: ["校园", "青春"] },
   });
-  api.novelReviewSnapshot.mockResolvedValue({
-    rounds: [{ id: "r1" }],
-    issues: [],
-    history: [],
-    summary: { rounds: 1, activeRounds: 0, issues: 0, unresolved: 0, fixed: 0, high: 0, stale: 0 },
-  });
+  api.novelReviewSnapshot.mockResolvedValue({ summary: { rounds: 2 } });
   api.novelManuscriptRevisionList.mockResolvedValue({
-    chapter: {
-      id: "ch-b",
-      title: "失利的代价",
-      wordCount: 12301,
-      charCount: 12301,
-      contentSha256: "b",
-      updatedAt: "2026-01-26T19:20:00+00:00",
-      revisionCount: 2,
-    },
-    revisions,
+    chapter: { id: "ch-b", title: "失利的雨" },
+    revisions: [revision],
   });
+  bridgeApi.novelChapterGet.mockImplementation((id: string) =>
+    Promise.resolve(chapterGetResult(id)),
+  );
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+});
 
-describe("PublishOverviewPanel", () => {
-  it("渲染真实卷章目录、章节字数与概要计数", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+describe("出版与交付面板", () => {
+  it("首次加载：渲染卷章目录、字数与完成率，并展示真实章节正文", async () => {
+    renderPanel();
 
-    await screen.findByText("开学的风");
-    expect(screen.getAllByText("失利的代价").length).toBeGreaterThan(0);
-    expect(screen.getByText(/12,486 字/)).toBeTruthy();
-    expect(screen.getByText(/12,301 字/)).toBeTruthy();
-    // 概要行：卷数 / 章数 / 当前字数全部来自真实统计。
-    expect(screen.getByText(/共 1 卷 · 2 章 · 24,787 字/)).toBeTruthy();
-    // 题材来自企划 genre。
-    expect(screen.getByText("体育竞技 / 成长")).toBeTruthy();
-  });
-
-  it("设置了目标字数时按真实字数计算完成率", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    // 24,787 / 300,000 ≈ 8.3%，四舍五入 8%；不出现原型示例的 42%。
     await waitFor(() => {
-      const rate = document.querySelector(".novel-pub-rate");
-      expect(rate?.textContent).toBe("8%");
+      expect(screen.getByText("第一卷")).toBeTruthy();
     });
-    expect(screen.getByText(/约 300,000 字/)).toBeTruthy();
-  });
+    expect(screen.getByText("开学的风")).toBeTruthy();
+    expect(screen.getByText("失利的雨")).toBeTruthy();
+    expect(screen.getByText("1,428 字")).toBeTruthy();
+    expect(screen.getByText("1,286 字")).toBeTruthy();
+    expect(screen.getByText("2,714 字")).toBeTruthy();
+    expect(screen.getByLabelText("目标完成率").textContent).toContain("8%");
 
-  it("未设置目标字数时不计算完成率，也不出现任何假百分比", async () => {
-    api.novelOverviewStats.mockResolvedValue({
-      ...statsWithGoal,
-      targetWords: null,
+    // 默认选中最近更新章节，正文预览渲染该章真实内容。
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
     });
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    expect(screen.getAllByText("暂未提供").length).toBeGreaterThan(0);
-    expect(document.body.textContent).not.toMatch(/\d+%/);
+    expect(screen.getByRole("button", { name: /在正文中打开本章/ })).toBeTruthy();
   });
 
-  it("格式导出、批量导出、发布交付与版本入口全部禁用并标注未接入", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+  it("分栏结构：目录区与正文预览区同时存在且各自有内容（中间档不塌陷）", async () => {
+    const { container } = renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    });
 
-    await screen.findByText("开学的风");
-
-    expect(buttonByName(/批量导出/).disabled).toBe(true);
-    expect(buttonByName(/导出选中格式/).disabled).toBe(true);
-    // 新建卷/章节与正文预览已有真实入口：跳转正文模块，不再标「未接入」。
-    expect(buttonByName(/前往正文新建卷/).disabled).toBe(false);
-    expect(buttonByName(/查看全部/).disabled).toBe(true);
-    expect(buttonByName(/导出成品/).disabled).toBe(true);
-    expect(buttonByName(/准备发布/).disabled).toBe(true);
-
-    for (const name of ["电子书发布", "文档交付", "平台连载"]) {
-      expect(buttonByName(new RegExp(name)).disabled).toBe(true);
-    }
-
-    const checkboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-    expect(checkboxes.length).toBe(4);
-    for (const box of checkboxes) expect(box.disabled).toBe(true);
-
-    // 未接入标注至少出现在禁用入口上。
-    expect(screen.getAllByText("未接入").length).toBeGreaterThan(0);
+    const sidebar = container.querySelector(".workspace-split__sidebar");
+    const main = container.querySelector(".workspace-split__main");
+    // 两区节点必须同时挂载；jsdom 不计算布局高度，像素结论以真机/浏览器截图复核。
+    expect(sidebar).toBeTruthy();
+    expect(main).toBeTruthy();
+    // 目录区有真实章节行，预览区有真实正文段落，都不是空壳。
+    expect(sidebar?.querySelectorAll(".novel-pub-chapter").length).toBeGreaterThan(0);
+    expect(main?.querySelectorAll(".novel-pub-prose p").length).toBeGreaterThan(0);
+    expect(main?.textContent).toContain("失利的雨");
   });
 
-  it("空卷空章时展示目录空态，不假造章节", async () => {
-    api.novelChapterList.mockResolvedValue({ chapters: [] });
+  it("目标字数未设置：不计算完成率，不显示假百分比", async () => {
+    api.novelOverviewStats.mockResolvedValue(
+      statsFixture({ targetWords: null, lastChapter: null }),
+    );
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
+    expect(screen.queryByLabelText("目标完成率")).toBeNull();
+  });
+
+  it("未接入导出：只读展示规划目标与未接入标签，不渲染可点击按钮、复选框或进度", async () => {
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByTestId("publish-export-unavailable")).toBeTruthy();
+    });
+
+    const exportPanel = screen.getByTestId("publish-formats");
+    expect(exportPanel.textContent).toContain("EPUB 电子书");
+    expect(exportPanel.textContent).toContain("PDF 文档");
+    expect(exportPanel.textContent).toContain("平台连载");
+    expect(exportPanel.querySelectorAll(".novel-pub-tag")).toHaveLength(7);
+
+    // 未接入区不得出现可操作控件、复选框或虚构的导出状态。
+    expect(exportPanel.querySelector("button")).toBeNull();
+    expect(exportPanel.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(exportPanel.textContent).not.toContain("导出成功");
+    expect(exportPanel.textContent).not.toContain("导出中");
+    expect(exportPanel.textContent).not.toContain("进度");
+  });
+
+  it("无卷无章：显示真实空态与创建入口，不渲染目录假数据", async () => {
     api.novelVolumeList.mockResolvedValue({ volumes: [] });
-    api.novelOverviewStats.mockResolvedValue({
-      ...statsWithGoal,
-      volumes: 0,
-      chapters: 0,
-      words: 0,
-      lastChapter: null,
-    });
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    expect(await screen.findByText("还没有章节")).toBeTruthy();
-    expect(screen.queryByText(/12,301 字/)).toBeNull();
-  });
-
-  it("空章节目录空态提供创建章节主操作，沿用正文跳转回调", async () => {
     api.novelChapterList.mockResolvedValue({ chapters: [] });
-    api.novelVolumeList.mockResolvedValue({ volumes: [] });
-    api.novelOverviewStats.mockResolvedValue({
-      ...statsWithGoal,
-      volumes: 0,
-      chapters: 0,
-      words: 0,
-      lastChapter: null,
-    });
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+    const switchModule = vi.fn(() => Promise.resolve(true));
+    renderPanel({ switchModule, openManuscriptChapter: undefined });
 
-    const createButton = (await screen.findByRole("button", {
-      name: /前往正文创建章节/,
-    })) as HTMLButtonElement;
-    expect(createButton.disabled).toBe(false);
-    fireEvent.click(createButton);
-    expect(base.switchModule).toHaveBeenCalledWith("manuscript");
-    // 空态只给一个创建主操作，不再重复渲染底部新建入口。
-    expect(screen.queryByRole("button", { name: /前往正文新建卷/ })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText("还没有章节")).toBeTruthy();
+    });
+    expect(screen.queryByText("未分卷")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /前往正文创建章节/ }));
+    expect(switchModule).toHaveBeenCalledWith("manuscript");
   });
 
-  it("未创建卷时提示章节暂列未分卷，并保留章节列表", async () => {
+  it("章节未分卷时提示尚未创建卷", async () => {
     api.novelVolumeList.mockResolvedValue({ volumes: [] });
     api.novelChapterList.mockResolvedValue({
-      chapters: [{ ...chapterA, volumeId: null }, chapterB],
+      chapters: [chapterFixture({ volumeId: null })],
     });
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+    renderPanel();
 
-    expect(await screen.findByText(/尚未创建卷，章节暂列在「未分卷」下/)).toBeTruthy();
-    expect(screen.getByText("开学的风")).toBeTruthy();
-    expect(screen.getAllByText("未分卷").length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(screen.getByText(/尚未创建卷/)).toBeTruthy();
+    });
+    expect(screen.getByText("未分卷")).toBeTruthy();
   });
 
-  it("主数据读取失败时可见错误与重试，重试后重新加载", async () => {
-    api.novelOverviewStats.mockRejectedValue(new Error("数据库不可用"));
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+  it("主数据首次失败：可见错误与重试入口，不把失败显示成空列表", async () => {
+    api.novelOverviewStats.mockRejectedValueOnce(new Error("统计读取失败"));
+    renderPanel();
 
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/数据库不可用/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("统计读取失败");
+    });
 
-    api.novelOverviewStats.mockResolvedValue(statsWithGoal);
-    fireEvent.click(buttonByName("重试"));
-
-    await screen.findByText("开学的风");
-    expect(api.novelOverviewStats).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
   });
 
-  it("归档项目展示只读横幅，写入口保持禁用", async () => {
-    render(<PublishOverviewPanel {...base} archived onNotice={vi.fn()} />);
+  it("统计返回 null：整页错误态与重试，不把空载荷渲染成空目录", async () => {
+    api.novelOverviewStats.mockResolvedValue(null);
+    renderPanel();
 
-    await screen.findByText("开学的风");
-    expect(screen.getByRole("status").textContent).toContain("只读");
-    expect(buttonByName(/导出选中格式/).disabled).toBe(true);
-    expect(buttonByName(/导出成品/).disabled).toBe(true);
-    // 跳正文新建属于写入口：归档后禁用；阅读定位仍可用。
-    expect(buttonByName(/前往正文新建卷/).disabled).toBe(true);
-    const previewButton = (await screen.findByRole("button", {
-      name: "在正文中打开本章",
-    })) as HTMLButtonElement;
-    expect(previewButton.disabled).toBe(false);
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("项目统计返回为空");
+    });
+    expect(screen.queryByText("开学的风")).toBeNull();
+
+    api.novelOverviewStats.mockResolvedValue(statsFixture());
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
   });
 
-  it("版本管理列表展示真实快照时间与字数，当前版本带标记", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+  it("后台刷新失败：保留卷章目录、当前正文与准备项，挂 stale 内联提示，不退整页错误", async () => {
+    const { container } = renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    });
 
-    await screen.findByText("开学的风");
-    await screen.findByText("v2 · 修订完整版");
-    expect(screen.getAllByText(/12,301 字/).length).toBeGreaterThan(0);
+    // 已有数据后手动刷新：主统计 / 卷 / 章本次全部 reject。
+    api.novelOverviewStats.mockRejectedValueOnce(new Error("刷新时数据库不可用"));
+    api.novelVolumeList.mockRejectedValueOnce(new Error("刷新时数据库不可用"));
+    api.novelChapterList.mockRejectedValueOnce(new Error("刷新时数据库不可用"));
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+
+    // stale-error 内联提示（status 级）出现，原因文案可见。
+    await waitFor(() => {
+      expect(screen.getByTestId("publish-stale-error")).toBeTruthy();
+    });
+    expect(screen.getByText("刷新时数据库不可用")).toBeTruthy();
+
+    // 旧目录条目、当前章节正文段落、准备清单仍在 DOM，未被清空。
+    const sidebar = container.querySelector(".workspace-split__sidebar");
+    expect(sidebar?.querySelectorAll(".novel-pub-chapter").length).toBe(3);
+    expect(within(sidebar as HTMLElement).getByText("开学的风")).toBeTruthy();
+    expect(within(sidebar as HTMLElement).getByText("失利的雨")).toBeTruthy();
+    expect(within(sidebar as HTMLElement).getByText("未写章节")).toBeTruthy();
+    expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    expect(screen.getByTestId("publish-readiness")).toBeTruthy();
+
+    // 不退回整页首载错误：页面级 LoadError 节点为 0，无 alert 整页错误。
+    expect(container.querySelectorAll(".novel-load-error")).toHaveLength(0);
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  it("首载即失败：整页错误态 + 重试，不出现 stale 提示，也不残留旧目录", async () => {
+    api.novelOverviewStats.mockRejectedValueOnce(new Error("首载统计失败"));
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("首载统计失败");
+    });
+    // 与后台 stale 路径互斥：无 stale 内联横幅，无任何旧条目。
+    expect(screen.queryByTestId("publish-stale-error")).toBeNull();
+    expect(screen.queryByText("开学的风")).toBeNull();
+    expect(screen.queryByText("失利的雨")).toBeNull();
+    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("归档只读：写入口禁用，正文浏览与打开入口保留", async () => {
+    renderPanel({ archived: true });
+    await waitFor(() => {
+      expect(screen.getByText("失利的雨")).toBeTruthy();
+    });
+
+    expect(screen.getByText(/项目已归档/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: /前往正文新建卷/ }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /在正文中打开本章/ }),
+      ).toBeTruthy();
+    });
+    expect(
+      (screen.getByRole("button", { name: /在正文中打开本章/ }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it("版本快照：列出历史版本并标记当前版本", async () => {
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText("v12 · 定稿前自检")).toBeTruthy();
+    });
     expect(screen.getByText("当前")).toBeTruthy();
-    expect(screen.getByText("v1 · 首次完整稿")).toBeTruthy();
-    // 快照按选中章节读取。
-    expect(api.novelManuscriptRevisionList).toHaveBeenCalledWith("p1", "ch-b");
   });
 
-  it("正文预览改为跳转正文并定位章节，不伪造正文读取", async () => {
-    const openChapter = vi.fn();
-    render(
+  it("正文预览跳转：带章节 id 打开正文模块；入口未注入时退回模块切换", async () => {
+    const openManuscriptChapter = vi.fn();
+    renderPanel({ openManuscriptChapter });
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /在正文中打开本章/ }));
+    expect(openManuscriptChapter).toHaveBeenCalledWith("ch-b");
+
+    // 未注入定位入口时，只退回到正文模块，不假装已经定位章节。
+    cleanup();
+    const switchModule = vi.fn(() => Promise.resolve(true));
+    renderPanel({ switchModule, openManuscriptChapter: undefined });
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /在正文中打开本章/ }));
+    expect(switchModule).toHaveBeenCalledWith("manuscript");
+  });
+
+  it("新建卷 / 章节：跳转正文模块并带空章节定位", async () => {
+    const openManuscriptChapter = vi.fn();
+    renderPanel({ openManuscriptChapter });
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /前往正文新建卷/ }));
+    expect(openManuscriptChapter).toHaveBeenCalledWith(null);
+  });
+
+  it("准备清单区分完成 / 待处理 / 未接入", async () => {
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
+
+    const readiness = screen.getByTestId("publish-readiness");
+    await waitFor(() => {
+      expect(within(readiness).getAllByText("已完成")).toHaveLength(5);
+    });
+    expect(within(readiness).getAllByText("未接入")).toHaveLength(3);
+  });
+
+  it("题材读取失败：局部错误 + 重试，不落成空题材", async () => {
+    api.novelStoryPlanningSnapshot.mockRejectedValueOnce(new Error("企划读取失败"));
+    api.novelStoryPlanningSnapshot.mockResolvedValueOnce({ brief: { genre: ["校园"] } });
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText(/题材读取失败/)).toBeTruthy();
+    });
+    const infoRow = screen.getByText("基础信息完善").closest("li");
+    const retryButton = infoRow?.querySelector("button");
+    fireEvent.click(retryButton as HTMLButtonElement);
+    await waitFor(() => {
+      expect(screen.getByText("校园")).toBeTruthy();
+    });
+  });
+
+  it("审校轮次读取失败：不显示成 0 轮，准备项进入读取失败态", async () => {
+    api.novelReviewSnapshot.mockRejectedValue(new Error("审校读取失败"));
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByTestId("publish-readiness")).toBeTruthy();
+    });
+    const reviewRow = screen.getByText("已有审校轮次").closest("li");
+    expect(reviewRow?.textContent).toContain("读取失败");
+  });
+
+  it("版本快照读取失败：版本区局部错误与重试，目录与正文不受影响", async () => {
+    api.novelManuscriptRevisionList.mockRejectedValue(new Error("快照读取失败"));
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("快照读取失败");
+    });
+  });
+
+  it("项目切换：旧项目内容立即清空，迟到响应被丢弃", async () => {
+    const { rerender } = renderPanel({ projectId: "p1" });
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
+
+    api.novelOverviewStats.mockRejectedValue(new Error("新项目统计失败"));
+    rerender(
       <PublishOverviewPanel
-        {...base}
+        projectId="p2"
+        projectName="新项目"
+        kind="novel"
         archived={false}
+        rootPath={null}
+        rootExists
+        devProjectId={null}
         onNotice={vi.fn()}
-        openManuscriptChapter={openChapter}
+        switchModule={vi.fn()}
       />,
     );
 
-    await screen.findByText("开学的风");
-    fireEvent.click(await screen.findByRole("button", { name: "在正文中打开本章" }));
-
-    // 默认选中最近编辑章节 ch-b；交给壳层的待跳章节机制。
-    expect(openChapter).toHaveBeenCalledWith("ch-b");
-    expect(document.body.textContent).not.toContain("林森坐在长椅的尽头");
-  });
-
-  it("壳层未注入定位能力时只切到正文模块，不假装已定位", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    fireEvent.click(await screen.findByRole("button", { name: "在正文中打开本章" }));
-    expect(base.switchModule).toHaveBeenCalledWith("manuscript");
-  });
-
-  it("新建卷 / 章节跳到正文模块，不伪造保存命令", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    fireEvent.click(buttonByName(/前往正文新建卷/));
-    expect(base.switchModule).toHaveBeenCalledWith("manuscript");
-  });
-
-  it("审校轮次与版本快照真实派生准备进度", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
     await waitFor(() => {
-      // 基础信息（名称 / 类型 / 目标字数）、目录、正文、版本快照、审校轮次
-      // 五项都有真实依据；未接入项不计入完成。
-      expect(screen.getAllByText("已完成").length).toBe(5);
+      expect(screen.getByRole("alert")).toBeTruthy();
     });
-    expect(screen.getAllByText("未接入").length).toBeGreaterThan(0);
-  });
-
-  it("未接入准备项标注原因，不伪装成「没有数据」", async () => {
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    expect(screen.getByText("封面素材库尚未接入，暂无可用素材。")).toBeTruthy();
-    const coverRow = screen.getByText("封面与素材准备").closest("li") as HTMLElement;
-    expect(coverRow.textContent).toContain("未接入");
-    const exportRow = screen.getByText("导出与发布准备").closest("li") as HTMLElement;
-    expect(exportRow.textContent).toContain("未接入");
-  });
-
-  it("审校快照与版本列表为空时对应进度记为待处理，而非未接入", async () => {
-    api.novelReviewSnapshot.mockResolvedValue({
-      rounds: [],
-      issues: [],
-      history: [],
-      summary: { rounds: 0, activeRounds: 0, issues: 0, unresolved: 0, fixed: 0, high: 0, stale: 0 },
-    });
-    api.novelManuscriptRevisionList.mockResolvedValue({
-      chapter: {
-        id: "ch-b",
-        title: "失利的代价",
-        wordCount: 12301,
-        charCount: 12301,
-        contentSha256: "b",
-        updatedAt: "2026-01-26T19:20:00+00:00",
-        revisionCount: 0,
-      },
-      revisions: [],
-    });
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("暂无版本快照");
-    await waitFor(() => {
-      expect(screen.getByText("已有审校轮次").nextElementSibling?.textContent).toBe("待处理");
-      expect(screen.getByText("存在版本快照").nextElementSibling?.textContent).toBe("待处理");
-    });
-  });
-});
-
-// ── 辅助维度失败不再是「0 / 空」：记录失败态 + 局部重试 ─────────────────
-describe("PublishOverviewPanel 辅助数据失败", () => {
-  it("题材读取失败显示读取失败并可局部重试，不清成空", async () => {
-    api.novelStoryPlanningSnapshot.mockRejectedValueOnce(new Error("企划库忙"));
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    const genreField = (await screen.findByText("题材读取失败")).closest(
-      ".novel-pub-field",
-    ) as HTMLElement;
-    expect(genreField.textContent).toContain("作品类型");
-
-    api.novelStoryPlanningSnapshot.mockResolvedValue({
-      brief: { genre: ["体育竞技"] },
-      nodes: [],
-      plotlines: [],
-      nodePlotlines: [],
-    });
-    fireEvent.click(within(genreField).getByRole("button", { name: "重试" }));
-
-    await waitFor(() => expect(screen.getByText("体育竞技")).toBeTruthy());
-    expect(screen.queryByText("读取失败")).toBeNull();
-  });
-
-  it("审校读取失败时准备进度标「读取失败」而不是「未完成」，重试后恢复", async () => {
-    api.novelReviewSnapshot.mockRejectedValueOnce(new Error("审校库忙"));
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    await waitFor(() =>
-      expect(screen.getByText("已有审校轮次").nextElementSibling?.textContent).toBe("读取失败"),
-    );
-    const reviewRow = screen.getByText("已有审校轮次").closest("li") as HTMLElement;
-
-    api.novelReviewSnapshot.mockResolvedValue({
-      rounds: [{ id: "r1" }],
-      issues: [],
-      history: [],
-      summary: { rounds: 1, activeRounds: 0, issues: 0, unresolved: 0, fixed: 0, high: 0, stale: 0 },
-    });
-    fireEvent.click(within(reviewRow).getByRole("button", { name: "重试" }));
-
-    await waitFor(() =>
-      expect(screen.getByText("已有审校轮次").nextElementSibling?.textContent).toBe("已完成"),
-    );
-  });
-
-  it("版本快照读取失败显示可见错误与重试，不伪装成暂无快照", async () => {
-    api.novelManuscriptRevisionList.mockRejectedValueOnce(new Error("版本库忙"));
-    render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    await screen.findByText("开学的风");
-    expect(await screen.findByText(/版本快照读取失败：版本库忙/)).toBeTruthy();
-    expect(screen.queryByText("暂无版本快照")).toBeNull();
-    expect(screen.getByText("存在版本快照").nextElementSibling?.textContent).toBe("读取失败");
-
-    const snapshotRow = screen.getByText("存在版本快照").closest("li") as HTMLElement;
-    fireEvent.click(within(snapshotRow).getByRole("button", { name: "重试" }));
-
-    await waitFor(() => expect(screen.getByText("v2 · 修订完整版")).toBeTruthy());
-    expect(screen.queryByText(/版本快照读取失败/)).toBeNull();
-  });
-
-  it("切换项目后旧项目数据立即清空，新项目读取失败不残留旧统计", async () => {
-    const view = render(<PublishOverviewPanel {...base} archived={false} onNotice={vi.fn()} />);
-    await screen.findByText("开学的风");
-
-    api.novelOverviewStats.mockRejectedValueOnce(new Error("新项目读取失败"));
-    api.novelVolumeList.mockResolvedValue({ volumes: [] });
-    api.novelChapterList.mockResolvedValue({ chapters: [] });
-    view.rerender(
-      <PublishOverviewPanel {...base} projectId="p2" archived={false} onNotice={vi.fn()} />,
-    );
-
-    expect(await screen.findByText(/新项目读取失败/)).toBeTruthy();
     expect(screen.queryByText("开学的风")).toBeNull();
-    expect(screen.queryByText(/24,787/)).toBeNull();
-    expect(screen.queryByText("体育竞技 / 成长")).toBeNull();
+    expect(screen.queryByText("失利的雨")).toBeNull();
+  });
+
+  it("正文读取失败：预览区局部错误与重试，卷章目录保留", async () => {
+    bridgeApi.novelChapterGet.mockRejectedValueOnce(new Error("章节正文读取失败"));
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("正文读取失败");
+    });
+    // 目录仍在，不因正文读取失败被清空。
+    expect(screen.getByText("开学的风")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    });
+  });
+
+  it("空正文：显示本章无正文空态，不渲染正文段落", async () => {
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /未写章节/ }));
+    await waitFor(() => {
+      expect(screen.getByTestId("publish-body-empty")).toBeTruthy();
+    });
+    expect(screen.getByText("本章还没有正文")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "本章正文" })).toBeNull();
+  });
+
+  it("切换章节：正文同步更新，不残留上一章旧正文", async () => {
+    renderPanel();
+    await waitFor(() => {
+      expect(screen.getByText("失利正文，落在雨夜。")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /开学的风/ }));
+    await waitFor(() => {
+      expect(screen.getByText("开学正文第一段。")).toBeTruthy();
+    });
+    expect(screen.queryByText("失利正文，落在雨夜。")).toBeNull();
+  });
+
+  it("首次加载期间显示加载占位，不先渲染空目录", async () => {
+    let resolveStats: (value: ReturnType<typeof statsFixture>) => void = () => {};
+    api.novelOverviewStats.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStats = resolve;
+      }),
+    );
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("publish-loading")).toBeTruthy();
+    });
+    expect(screen.queryByText("开学的风")).toBeNull();
+
+    act(() => resolveStats(statsFixture()));
+    await waitFor(() => {
+      expect(screen.getByText("开学的风")).toBeTruthy();
+    });
   });
 });

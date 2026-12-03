@@ -3,11 +3,13 @@
 //! 只提示，不提供「一键合并/删除」：来源不同的相同内容可能都需要保留。
 
 import { useCallback, useEffect, useState } from "react";
+import type { StoreApi } from "zustand";
+import { useStore } from "zustand";
 import { Loader2, RefreshCw } from "lucide-react";
-import { useShelfStore } from "../../store/useShelfStore";
 import { errorMessage } from "../../lib/errors";
 import { formatBytes } from "../../lib/clipboardUi";
-import type { ShelfDedupGroup, ShelfDedupReport } from "../../lib/bridge";
+import type { ShelfDedupGroup, ShelfDedupReport } from "../../lib/contracts/models";
+import type { ShelfState } from "../../store/useShelfStore";
 import { Dialog } from "../ui/Dialog";
 
 export const DEDUP_KIND_LABELS: Record<ShelfDedupGroup["kind"], string> = {
@@ -21,11 +23,18 @@ export interface ShelfDuplicateDialogProps {
   open: boolean;
   /** 为空时扫描最近 500 条（全库检测）。 */
   ids?: string[];
+  /** 注入 Store：生产为全局 useShelfStore，预览为内存 Store。 */
+  store: StoreApi<ShelfState>;
   onClose: () => void;
 }
 
-export default function ShelfDuplicateDialog({ open, ids, onClose }: ShelfDuplicateDialogProps) {
-  const scanDuplicates = useShelfStore((s) => s.scanDuplicates);
+export default function ShelfDuplicateDialog({
+  open,
+  ids,
+  store,
+  onClose,
+}: ShelfDuplicateDialogProps) {
+  const scanDuplicates = useStore(store, (s) => s.scanDuplicates);
   const [report, setReport] = useState<ShelfDedupReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

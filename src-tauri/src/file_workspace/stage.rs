@@ -373,9 +373,7 @@ pub fn recover(root: &Path) -> RecoveryReport {
                 remaining.push(entry);
             }
             Ok(meta) => {
-                if !meta.is_dir()
-                    || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-                {
+                if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
                     report.kept += 1;
                     remaining.push(entry);
                     continue;
@@ -434,7 +432,13 @@ mod tests {
     }
 
     fn write_test_ledger(root: &Path, entries: Vec<StageEntry>) {
-        write_ledger(root, &Ledger { version: 1, entries });
+        write_ledger(
+            root,
+            &Ledger {
+                version: 1,
+                entries,
+            },
+        );
     }
 
     fn entry_for(id: &str, stage: &Path, dst: &Path, kind: &str) -> StageEntry {
@@ -553,7 +557,10 @@ mod tests {
         write_test_ledger(&root, vec![entry_for("d1", &dst, &dst, "dir")]);
 
         let report = recover(&root);
-        assert_eq!(report.partial_dirs, vec![dst.to_string_lossy().into_owned()]);
+        assert_eq!(
+            report.partial_dirs,
+            vec![dst.to_string_lossy().into_owned()]
+        );
         assert!(partial.exists(), "目录复制中断保留已复制内容，不自动清理");
         let (ledger, _) = read_ledger(&root);
         assert!(ledger.entries.is_empty(), "报告过就不再重复提示");

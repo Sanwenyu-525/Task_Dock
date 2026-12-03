@@ -121,7 +121,11 @@ pub fn handle_request_value_with(
     // 通知之外的所有请求必须声明 JSON-RPC 2.0；缺失/错误版本按规范拒绝，
     // 避免把非 MCP 报文当成工具调用执行。
     if obj.get("jsonrpc").and_then(|v| v.as_str()) != Some("2.0") {
-        return Some(error(id, INVALID_REQUEST, "缺少或非法的 jsonrpc 版本（必须为 2.0）"));
+        return Some(error(
+            id,
+            INVALID_REQUEST,
+            "缺少或非法的 jsonrpc 版本（必须为 2.0）",
+        ));
     }
     match method {
         "initialize" => {
@@ -178,7 +182,11 @@ pub fn handle_request_value_with(
                 .map(str::trim)
                 .unwrap_or("");
             if name.is_empty() {
-                return Some(error(id, INVALID_PARAMS, "tools/call 缺少非空的 params.name"));
+                return Some(error(
+                    id,
+                    INVALID_PARAMS,
+                    "tools/call 缺少非空的 params.name",
+                ));
             }
             let args = match params_obj.get("arguments") {
                 None | Some(Value::Null) => json!({}),
@@ -393,12 +401,12 @@ mod tests {
 
     #[test]
     fn tool_call_requires_named_params_object() {
-        let no_name = json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"arguments":{}}});
+        let no_name =
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"arguments":{}}});
         let resp = handle_request_value(&no_name, &|_, _| unreachable!()).unwrap();
         assert_eq!(resp["error"]["code"], INVALID_PARAMS);
 
-        let bad_args =
-            json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"x","arguments":[]}});
+        let bad_args = json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"x","arguments":[]}});
         let resp = handle_request_value(&bad_args, &|_, _| unreachable!()).unwrap();
         assert_eq!(resp["error"]["code"], INVALID_PARAMS);
     }
@@ -436,7 +444,9 @@ mod tests {
         })
         .unwrap();
         // 非法值被静默丢弃并重新生成（16 位小写 hex），请求本身不被拒绝、原值不透传。
-        let trace = resp["result"]["trace"].as_str().expect("应已重新生成 trace_id");
+        let trace = resp["result"]["trace"]
+            .as_str()
+            .expect("应已重新生成 trace_id");
         assert_ne!(trace, "!!!invalid!!!");
         assert!(crate::diagnostics::trace::validate_external_id(trace).is_some());
     }

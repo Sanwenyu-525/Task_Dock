@@ -29,6 +29,10 @@ const GROUP = {
   sort_order: 1,
   created_at: "2026-01-01T00:00:00Z",
   item_count: 0,
+  icon_key: "folder" as const,
+  color_token: "neutral" as const,
+  file_count: 0,
+  folder_count: 0,
 };
 
 beforeEach(() => {

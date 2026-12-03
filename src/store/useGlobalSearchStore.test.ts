@@ -317,6 +317,46 @@ describe("定位意图消费", () => {
     request("feature-1", "project-1");
     expect(useGlobalSearchStore.getState().pendingLocate?.token).toBeGreaterThan(first?.token ?? 0);
   });
+
+  it("requestLocate 使用全局 locateSeq：consume 后再次请求仍严格递增", () => {
+    const request = useGlobalSearchStore.getState().requestLocate;
+    const intent = {
+      category: "capture",
+      id: "cap-1",
+      kind: "capture",
+      parentId: null,
+      keyword: "",
+    } as const;
+
+    request(intent);
+    const first = useGlobalSearchStore.getState().pendingLocate?.token ?? 0;
+    expect(first).toBe(1);
+
+    // 目标页消费后清空 pendingLocate；下一次不能从 1 重来。
+    useGlobalSearchStore.getState().consumeLocate();
+    request(intent);
+    const second = useGlobalSearchStore.getState().pendingLocate?.token ?? 0;
+    expect(second).toBeGreaterThan(first);
+  });
+
+  it("不同 capture ID 与同一 capture ID 重复定位都递增 Token，且只保留最新意图", () => {
+    const request = useGlobalSearchStore.getState().requestLocate;
+    const base = { category: "capture", kind: "capture", parentId: null, keyword: "" } as const;
+
+    request({ ...base, id: "cap-a" });
+    const t1 = useGlobalSearchStore.getState().pendingLocate?.token ?? 0;
+    useGlobalSearchStore.getState().consumeLocate();
+
+    request({ ...base, id: "cap-b" });
+    const t2 = useGlobalSearchStore.getState().pendingLocate?.token ?? 0;
+    expect(t2).toBeGreaterThan(t1);
+    expect(useGlobalSearchStore.getState().pendingLocate?.id).toBe("cap-b");
+
+    request({ ...base, id: "cap-b" });
+    const t3 = useGlobalSearchStore.getState().pendingLocate?.token ?? 0;
+    expect(t3).toBeGreaterThan(t2);
+    expect(useGlobalSearchStore.getState().pendingLocate?.id).toBe("cap-b");
+  });
 });
 
 describe("命令面板（全局搜索内的命令能力层）", () => {

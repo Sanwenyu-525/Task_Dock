@@ -11,8 +11,7 @@ use crate::error::{AppError, AppResult};
 
 use super::actor::{Actor, Capability};
 use super::model::{
-    InteractionFlowReport, PatchOp, PrototypeEvent, PrototypeState, VisualDocument,
-    VisualPatch,
+    InteractionFlowReport, PatchOp, PrototypeEvent, PrototypeState, VisualDocument, VisualPatch,
 };
 use super::visual::{get_document, normalize_content, update_document};
 
@@ -397,11 +396,7 @@ fn merge_component(
     };
     for (k, v) in patch {
         match k.as_str() {
-            "id" | "type" => {
-                return Err(AppError::Validation(format!(
-                    "Patch 不允许修改组件 {k}"
-                )))
-            }
+            "id" | "type" => return Err(AppError::Validation(format!("Patch 不允许修改组件 {k}"))),
             "props" | "style" | "events" => {
                 let patch_obj = v
                     .as_object()
@@ -440,16 +435,11 @@ fn apply_section(
             )));
         }
         if keys.iter().any(|k| k.trim().is_empty()) {
-            return Err(AppError::Validation(format!(
-                "removeKeys.{section} 含空键"
-            )));
+            return Err(AppError::Validation(format!("removeKeys.{section} 含空键")));
         }
         if patch.is_none() {
             // 只删除：段不存在或为 null 时无需创建空对象。
-            let exists = comp
-                .get(section)
-                .map(|v| !v.is_null())
-                .unwrap_or(false);
+            let exists = comp.get(section).map(|v| !v.is_null()).unwrap_or(false);
             if !exists {
                 return Ok(());
             }
@@ -566,7 +556,11 @@ pub fn dispatch_event(
             if target.is_empty() {
                 return Err(AppError::Validation("toggle 需要 target".to_string()));
             }
-            let current = state.values.get(target).and_then(|v| v.as_bool()).unwrap_or(false);
+            let current = state
+                .values
+                .get(target)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             state.values.insert(target.to_string(), json!(!current));
         }
         "setValue" => {
@@ -579,11 +573,7 @@ pub fn dispatch_event(
                 .ok_or_else(|| AppError::Validation("setValue 需要 value".to_string()))?;
             state.values.insert(target.to_string(), value);
         }
-        other => {
-            return Err(AppError::Validation(format!(
-                "未知事件动作：{other}"
-            )))
-        }
+        other => return Err(AppError::Validation(format!("未知事件动作：{other}"))),
     }
     Ok(state)
 }

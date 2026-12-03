@@ -38,8 +38,7 @@ pub(crate) fn project_relative_path(root: &Path, file: &Path) -> Option<String> 
         Component::ParentDir => false,
         Component::Normal(name) => name.to_str().is_some_and(|name| {
             !name.chars().any(char::is_control)
-                && (!cfg!(windows)
-                    || (!name.contains(':') && !name.ends_with([' ', '.'])))
+                && (!cfg!(windows) || (!name.contains(':') && !name.ends_with([' ', '.'])))
         }),
         Component::Prefix(prefix) if cfg!(windows) => matches!(
             prefix.kind(),
@@ -258,7 +257,8 @@ mod tests {
     #[test]
     fn ensure_domain_accepts_matching_kind_and_active_status() {
         let db = db_with_project("novel", "active");
-        db.with_conn(|conn| ensure_domain(conn, "p1", DomainKind::Novel, true)).unwrap();
+        db.with_conn(|conn| ensure_domain(conn, "p1", DomainKind::Novel, true))
+            .unwrap();
     }
 
     #[test]
@@ -273,7 +273,8 @@ mod tests {
     #[test]
     fn ensure_domain_reads_archived_but_write_rejected() {
         let db = db_with_project("ai_comic", "archived");
-        db.with_conn(|conn| ensure_domain(conn, "p1", DomainKind::Comic, false)).unwrap();
+        db.with_conn(|conn| ensure_domain(conn, "p1", DomainKind::Comic, false))
+            .unwrap();
         let err = db
             .with_conn(|conn| ensure_domain(conn, "p1", DomainKind::Comic, true))
             .unwrap_err();

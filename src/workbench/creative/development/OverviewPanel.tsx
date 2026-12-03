@@ -30,6 +30,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { errorMessage } from "../../../lib/errors";
+import { projectHubGetProject } from "../../../lib/bridge";
+import type { ProjectHubSnapshot } from "../../../lib/contracts/models/project-hub";
 import { dwsBuildTrace, dwsGitRiskProbe, dwsTaskHandoff } from "./ipc";
 import type { DwsBuildTrace, DwsGitRisk, DwsTaskHandoff } from "./types";
 import type { DevPageProps } from "./pageProps";
@@ -53,12 +55,15 @@ interface OverviewData {
   risk: DwsGitRisk | null;
   trace: DwsBuildTrace | null;
   handoff: DwsTaskHandoff | null;
+  plan: ProjectHubSnapshot | null;
   loadingRisk: boolean;
   loadingTrace: boolean;
   loadingHandoff: boolean;
+  loadingPlan: boolean;
   errorRisk: string | null;
   errorTrace: string | null;
   errorHandoff: string | null;
+  errorPlan: string | null;
 }
 
 export default function OverviewPanel({
@@ -83,12 +88,15 @@ export default function OverviewPanel({
     risk: null,
     trace: null,
     handoff: null,
+    plan: null,
     loadingRisk: false,
     loadingTrace: false,
     loadingHandoff: false,
+    loadingPlan: false,
     errorRisk: null,
     errorTrace: null,
     errorHandoff: null,
+    errorPlan: null,
   });
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -107,11 +115,13 @@ export default function OverviewPanel({
       ...prev,
       loadingRisk: true,
       loadingTrace: true,
+      loadingPlan: true,
       errorRisk: null,
       errorTrace: null,
+      errorPlan: null,
     }));
 
-    // 两条读取互不阻塞：一条失败不清空另一条的结果。
+    // 四条读取互不阻塞：一条失败不清空其他数据源的结果。
     void dwsGitRiskProbe(projectId)
       .then(({ risk }) => {
         if (seq !== seqRef.current || !mountedRef.current) return;
@@ -131,6 +141,26 @@ export default function OverviewPanel({
         if (seq !== seqRef.current || !mountedRef.current) return;
         setData((prev) => ({ ...prev, loadingTrace: false, errorTrace: errorMessage(e) }));
       });
+
+    void projectHubGetProject(projectId)
+      .then((plan) => {
+        if (seq !== seqRef.current || !mountedRef.current) return;
+        // 迟到响应必须同时校验代际与项目归属，旧项目快照不能覆盖新项目。
+        if (plan.project.id !== projectId) {
+          setData((prev) => ({
+            ...prev,
+            plan: null,
+            loadingPlan: false,
+            errorPlan: "项目快照与当前项目不一致，请重试",
+          }));
+          return;
+        }
+        setData((prev) => ({ ...prev, plan, loadingPlan: false, errorPlan: null }));
+      })
+      .catch((e) => {
+        if (seq !== seqRef.current || !mountedRef.current) return;
+        setData((prev) => ({ ...prev, plan: null, loadingPlan: false, errorPlan: errorMessage(e) }));
+      });
   }, [projectId]);
 
   useEffect(() => {
@@ -140,9 +170,19 @@ export default function OverviewPanel({
   // 只为首个关联任务取接续记录：概览是摘要，不在概览里把全部任务的交接包都读一遍。
   const firstTaskId = links[0]?.taskId ?? null;
   useEffect(() => {
-    if (!firstTaskId) return;
+    if (!firstTaskId) {
+      // 无关联任务不是「暂无」：必须清掉旧任务的交接包、加载态和错误，
+      // 否则项目切换或解除关联后会残留上一任务的记录。
+      setData((prev) =>
+        prev.handoff === null && !prev.loadingHandoff && prev.errorHandoff === null
+          ? prev
+          : { ...prev, handoff: null, loadingHandoff: false, errorHandoff: null },
+      );
+      return;
+    }
     let alive = true;
-    setData((prev) => ({ ...prev, loadingHandoff: true, errorHandoff: null }));
+    // 切任务时先清空旧交接，再发起新请求，避免新任务首帧展示旧记录。
+    setData((prev) => ({ ...prev, handoff: null, loadingHandoff: true, errorHandoff: null }));
     void dwsTaskHandoff(projectId, firstTaskId)
       .then(({ handoff }) => {
         if (!alive || !mountedRef.current) return;
@@ -162,6 +202,24 @@ export default function OverviewPanel({
   const done = useMemo(() => items.filter((it) => it.status === "done").length, [items]);
   const value = (n: number) => (statsReady ? n : "—");
 
+  const plan = data.plan?.project.id === projectId ? data.plan : null;
+  const planPhases = plan?.phases ?? [];
+  const planTasksDone = plan?.tasks.filter((task) => task.status === "done").length ?? 0;
+  const planDeliverablesAccepted =
+    plan?.deliverables.filter((item) => item.status === "accepted" || item.acceptedAt).length ?? 0;
+  const planNextPhase = useMemo(
+    () =>
+      planPhases.find((phase) => phase.taskCount > phase.completedTaskCount) ??
+      planPhases[0] ??
+      null,
+    [planPhases],
+  );
+  const planLatestEvent = useMemo(() => {
+    const events = [...(plan?.events ?? [])];
+    events.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    return events[0] ?? null;
+  }, [plan?.events]);
+
   const recentItems = useMemo(
     () => [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3),
     [items],
@@ -170,7 +228,9 @@ export default function OverviewPanel({
   const repo = data.risk?.repos[0] ?? null;
   const git = repo?.git ?? null;
   const gitUsable = Boolean(repo?.exists && git?.status === "ok");
-  const warnRisks = data.risk?.risks.filter((r) => r.level === "warn").length ?? 0;
+  const blockerRisks = data.risk?.risks.filter((r) => r.severity === "blocker").length ?? 0;
+  const attentionRisks =
+    data.risk?.risks.filter((r) => r.severity === "blocker" || r.severity === "high" || r.severity === "medium").length ?? 0;
 
   const builds = data.trace?.builds ?? [];
   const latestBuild = useMemo(() => {
@@ -214,12 +274,21 @@ export default function OverviewPanel({
       sub: data.errorRisk,
       go: () => void load(),
     });
-  } else if (warnRisks > 0) {
+  } else if (blockerRisks > 0) {
+    nextSteps.push({
+      id: "risk-blocker",
+      tone: "danger",
+      icon: AlertTriangle,
+      title: `先处理 ${blockerRisks} 项阻断风险`,
+      sub: git?.dirtyCount ? `工作区仍有 ${git.dirtyCount} 处未提交改动` : "冲突/公共文件触碰需人工协调，不做自动修改",
+      go: () => switchModule("git"),
+    });
+  } else if (attentionRisks > 0) {
     nextSteps.push({
       id: "risk",
       tone: "warning",
       icon: AlertTriangle,
-      title: `检查 ${warnRisks} 项 Git 警告`,
+      title: `检查 ${attentionRisks} 项 Git 风险（高/中）`,
       sub: git?.dirtyCount ? `工作区仍有 ${git.dirtyCount} 处未提交改动` : "风险来自只读探测，不做自动修改",
       go: () => switchModule("git"),
     });
@@ -281,6 +350,77 @@ export default function OverviewPanel({
         <D1Stat icon={Clock} tone="info" label="进行中" value={value(doing)} />
         <D1Stat icon={CheckCircle2} tone="success" label="已完成" value={value(done)} />
         <D1Stat icon={Link2} tone="info" label="关联任务" value={value(links.length)} />
+      </div>
+
+      <div className="d1-cols-12">
+        <div className="d1-col-12">
+          <D1Card
+            title="研发计划"
+            ariaLabel="研发计划快照"
+            actions={<D1Chip tone="neutral" plain size="sm">Project Hub 只读快照</D1Chip>}
+          >
+            {data.loadingPlan ? (
+              <div className="d1-table-empty"><Loader2 size={12} /> 正在读取项目计划…</div>
+            ) : data.errorPlan ? (
+              <D1Empty
+                actions={
+                  <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()}>
+                    <RefreshCw size={12} /> 重试
+                  </button>
+                }
+              >
+                计划快照读取失败：{data.errorPlan}
+              </D1Empty>
+            ) : !plan ? (
+              <D1Empty>未读取到项目快照；不会用开发事项或关联任务推算计划阶段。</D1Empty>
+            ) : !plan.planId ? (
+              <D1Empty>当前项目没有活动计划。到项目中枢选定当前计划后，这里才展示阶段、任务与交付物。</D1Empty>
+            ) : (
+              <>
+                <div className="d1-fields">
+                  <div className="d1-field">
+                    <span className="d1-field-label"><ListChecks size={14} /> 当前计划</span>
+                    <span className="d1-field-value">{plan.project.name}</span>
+                  </div>
+                  <div className="d1-field">
+                    <span className="d1-field-label"><CircleDot size={14} /> 阶段</span>
+                    <span className="d1-field-value">{plan.phases.length} 个</span>
+                  </div>
+                  <div className="d1-field">
+                    <span className="d1-field-label"><ClipboardList size={14} /> 计划任务</span>
+                    <span className="d1-field-value">{planTasksDone} / {plan.tasks.length} 完成</span>
+                  </div>
+                  <div className="d1-field">
+                    <span className="d1-field-label"><PackageCheck size={14} /> 交付物</span>
+                    <span className="d1-field-value">{planDeliverablesAccepted} / {plan.deliverables.length} 已验收</span>
+                  </div>
+                  <div className="d1-field">
+                    <span className="d1-field-label"><FolderGit2 size={14} /> 功能</span>
+                    <span className="d1-field-value">
+                      {plan.features.filter((feature) => feature.status === "completed").length} / {plan.features.length} 已完成
+                    </span>
+                  </div>
+                  <div className="d1-field">
+                    <span className="d1-field-label"><AlertTriangle size={14} /> 计划风险</span>
+                    <span className="d1-field-value">{plan.risks.length} 项</span>
+                  </div>
+                </div>
+                {planNextPhase ? (
+                  <div className="d1-card-sub" style={{ marginTop: "var(--space-2)" }}>
+                    当前推进：{planNextPhase.name}（任务 {planNextPhase.completedTaskCount}/{planNextPhase.taskCount}，
+                    功能 {planNextPhase.completedFeatureCount}/{planNextPhase.featureCount}）
+                  </div>
+                ) : null}
+                {planLatestEvent ? (
+                  <div className="d1-card-sub">
+                    最近事件：{planLatestEvent.summary}
+                    <span style={{ color: "var(--color-text-muted)" }}> · {formatDateTime(planLatestEvent.createdAt)}</span>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </D1Card>
+        </div>
       </div>
 
       <div className="d1-cols-12">
@@ -421,7 +561,7 @@ export default function OverviewPanel({
                 <div className="d1-field">
                   <span className="d1-field-label"><AlertTriangle size={14} /> 风险项</span>
                   <span className="d1-field-value">
-                    {data.risk ? `${data.risk.risks.length} 项（高 ${warnRisks}）` : "读取中…"}
+                    {data.risk ? `${data.risk.risks.length} 项（阻断 ${blockerRisks} / 待处理 ${attentionRisks}）` : "读取中…"}
                   </span>
                 </div>
                 {devProbe?.isWorktree ? (

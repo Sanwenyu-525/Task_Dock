@@ -296,9 +296,18 @@ mod tests {
             "route": "settings/general",
         });
         let filtered = sanitize_metadata(raw.as_object().unwrap()).unwrap();
-        assert_eq!(filtered.get("source").and_then(|v| v.as_str()), Some("<路径>"));
-        assert_eq!(filtered.get("target").and_then(|v| v.as_str()), Some("<路径>"));
-        assert_eq!(filtered.get("from").and_then(|v| v.as_str()), Some("<路径>"));
+        assert_eq!(
+            filtered.get("source").and_then(|v| v.as_str()),
+            Some("<路径>")
+        );
+        assert_eq!(
+            filtered.get("target").and_then(|v| v.as_str()),
+            Some("<路径>")
+        );
+        assert_eq!(
+            filtered.get("from").and_then(|v| v.as_str()),
+            Some("<路径>")
+        );
         assert_eq!(filtered.get("to").and_then(|v| v.as_str()), Some("<路径>"));
         // 非路径 key 里的斜杠不在本规则范围（仍由 sanitize_diagnostic 限长/脱敏）。
         assert!(filtered.get("route").is_some());
@@ -308,8 +317,14 @@ mod tests {
     fn path_keys_keep_stable_origin_enums() {
         let raw = json!({ "source": "drag", "target": "entry-17", "from": "watch" });
         let filtered = sanitize_metadata(raw.as_object().unwrap()).unwrap();
-        assert_eq!(filtered.get("source").and_then(|v| v.as_str()), Some("drag"));
-        assert_eq!(filtered.get("target").and_then(|v| v.as_str()), Some("entry-17"));
+        assert_eq!(
+            filtered.get("source").and_then(|v| v.as_str()),
+            Some("drag")
+        );
+        assert_eq!(
+            filtered.get("target").and_then(|v| v.as_str()),
+            Some("entry-17")
+        );
         assert_eq!(filtered.get("from").and_then(|v| v.as_str()), Some("watch"));
     }
 

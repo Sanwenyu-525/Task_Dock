@@ -28,23 +28,23 @@ mod imp {
     use tauri::{Runtime, WebviewWindow};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACKNESS, BLENDFUNCTION, COLORONCOLOR, CombineRgn,
-        CreateCompatibleDC, CreateDIBSection, CreateRectRgn, CreateSolidBrush, DIB_RGB_COLORS,
+        CombineRgn, CreateCompatibleDC, CreateDIBSection, CreateRectRgn, CreateSolidBrush,
         DeleteDC, DeleteObject, FillRgn, GetDC, GetRegionData, GetWindowRgn, OffsetRgn, PatBlt,
-        RGN_COPY, ReleaseDC, SelectObject, SRCCOPY, SetStretchBltMode, StretchBlt, WHITENESS,
+        ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER,
+        BI_RGB, BLACKNESS, BLENDFUNCTION, COLORONCOLOR, DIB_RGB_COLORS, RGN_COPY, SRCCOPY,
+        WHITENESS,
     };
     use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CS_HREDRAW, CS_VREDRAW, CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow,
-        GWL_EXSTYLE, GWLP_WNDPROC, GetWindowLongPtrW, GetWindowRect,
-        IsIconic, IsWindow, IsWindowVisible, IsZoomed, RegisterClassW, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
-        SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, ULW_ALPHA, UpdateLayeredWindow,
-        WM_ACTIVATE, WM_CAPTURECHANGED, WM_DPICHANGED,
-        WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVE, WM_MOVING, WM_NCDESTROY, WM_SHOWWINDOW,
-        WM_SIZING, WM_SIZE, WM_WINDOWPOSCHANGED, WNDCLASSW, WNDPROC, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowLongPtrW,
+        GetWindowRect, IsIconic, IsWindow, IsWindowVisible, IsZoomed, RegisterClassW,
+        SetWindowLongPtrW, SetWindowPos, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, GWLP_WNDPROC,
+        GWL_EXSTYLE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+        SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, ULW_ALPHA, WM_ACTIVATE,
+        WM_CAPTURECHANGED, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVE, WM_MOVING,
+        WM_NCDESTROY, WM_SHOWWINDOW, WM_SIZE, WM_SIZING, WM_WINDOWPOSCHANGED, WNDCLASSW, WNDPROC,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+        WS_POPUP,
     };
 
     /// 阴影外扩（CSS px）：阴影窗口每边比宿主大这么多。
@@ -217,7 +217,11 @@ mod imp {
             if size_or_shape_changed {
                 return Decision::ScaleDuringGesture;
             }
-            return if moved { Decision::MoveOnly } else { Decision::NoChange };
+            return if moved {
+                Decision::MoveOnly
+            } else {
+                Decision::NoChange
+            };
         }
         if size_or_shape_changed {
             return Decision::RebuildAndSubmit;
@@ -391,7 +395,14 @@ mod imp {
             biClrImportant: 0,
         };
         let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
-        let dib = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+        let dib = CreateDIBSection(
+            hdc,
+            &bmi,
+            DIB_RGB_COLORS,
+            &mut bits,
+            std::ptr::null_mut(),
+            0,
+        );
         if dib.is_null() || bits.is_null() {
             DeleteDC(hdc);
             return None;
@@ -511,7 +522,6 @@ mod imp {
         })
     }
 
-
     /// 单像素合成 alpha：模糊值加权后乘 `1 - inside`，窗口轮廓内部强制为 0。
     ///
     /// 纯函数，单测直接覆盖「轮廓内必须为 0 / 轮廓外保持原衰减」。
@@ -613,7 +623,12 @@ mod imp {
                 let inside_row = (y + off).min(hu - 1) * wu;
                 for x in 0..wu {
                     let i = y * wu + x;
-                    let a = pixel_alpha(state.ambient[i], state.contact[i], state.mask[inside_row + x], &pr);
+                    let a = pixel_alpha(
+                        state.ambient[i],
+                        state.contact[i],
+                        state.mask[inside_row + x],
+                        &pr,
+                    );
                     let p = i * 4;
                     out[p] = (pr.color.2 * a) as u8;
                     out[p + 1] = (pr.color.1 * a) as u8;
@@ -638,7 +653,8 @@ mod imp {
             }
             // 窗口中心点：合成阶段应被掩码归零，用来证明「阴影不再盖在窗口上」。
             let mid_x = (inside_x + (win_w as usize) / 2).min(w as usize - 1);
-            let mid_y = ((margin as usize).saturating_sub(off) + (win_h as usize) / 2).min(h as usize - 1);
+            let mid_y =
+                ((margin as usize).saturating_sub(off) + (win_h as usize) / 2).min(h as usize - 1);
             let mid_row = (mid_y + off).min(h as usize - 1) * w as usize;
             let center = pixel_alpha(
                 state.ambient[mid_y * w as usize + mid_x],
@@ -688,7 +704,11 @@ mod imp {
         } else {
             GetWindowRgn(owner_hwnd, probe)
         };
-        let hash = if rgn_type > 0 { region_hash(probe as isize) } else { 0 };
+        let hash = if rgn_type > 0 {
+            region_hash(probe as isize)
+        } else {
+            0
+        };
         if !probe.is_null() {
             DeleteObject(probe as _);
         }
@@ -757,7 +777,10 @@ mod imp {
         };
         let dst_pt = POINT { x: win.x, y: win.y };
         let src_pt = POINT { x: 0, y: 0 };
-        let size = SIZE { cx: win.bmp_w(), cy: win.bmp_h() };
+        let size = SIZE {
+            cx: win.bmp_w(),
+            cy: win.bmp_h(),
+        };
         let layered = UpdateLayeredWindow(
             state.shadow as _,
             std::ptr::null_mut(),
@@ -834,7 +857,10 @@ mod imp {
         };
         let dst_pt = POINT { x: win.x, y: win.y };
         let src_pt = POINT { x: 0, y: 0 };
-        let size = SIZE { cx: dst_w, cy: dst_h };
+        let size = SIZE {
+            cx: dst_w,
+            cy: dst_h,
+        };
         let layered = UpdateLayeredWindow(
             state.shadow as _,
             std::ptr::null_mut(),
@@ -967,10 +993,7 @@ mod imp {
                     let (exp_w, exp_h) = bitmap_size(win.win_w, win.win_h, win.margin);
                     // 重建后必须校验位图尺寸 == 窗口尺寸 + 2*margin；DIB 失败或尺寸不符
                     // 都不提交，避免留下整块纯色矩形或错位拉伸。
-                    if applied
-                        && state.hdc_mem != 0
-                        && state.bmp_w == exp_w
-                        && state.bmp_h == exp_h
+                    if applied && state.hdc_mem != 0 && state.bmp_w == exp_w && state.bmp_h == exp_h
                     {
                         state.shape_hash = win.hash;
                         state.cached_margin = win.margin;
@@ -1029,8 +1052,8 @@ mod imp {
                     sync_state_with(state, owner, true);
                 });
             }
-            WM_WINDOWPOSCHANGED | WM_SIZE | WM_MOVE | WM_SIZING | WM_MOVING
-            | WM_SHOWWINDOW | WM_ACTIVATE | WM_DPICHANGED => {
+            WM_WINDOWPOSCHANGED | WM_SIZE | WM_MOVE | WM_SIZING | WM_MOVING | WM_SHOWWINDOW
+            | WM_ACTIVATE | WM_DPICHANGED => {
                 with_state(owner, |state| {
                     sync_state(state, owner);
                 });
@@ -1085,14 +1108,21 @@ mod imp {
 
     /// 从注册表摘除入口（仅簿记；GDI / 句柄释放见 `release_state`，需原生运行验证）。
     fn registry_take(owner: isize) -> Option<Entry> {
-        registry().lock().unwrap_or_else(|e| e.into_inner()).remove(&owner)
+        registry()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&owner)
     }
 
     fn destroy_now(owner: isize) {
-        let Some(entry) = registry_take(owner) else { return };
+        let Some(entry) = registry_take(owner) else {
+            return;
+        };
         // 先还原宿主过程；正在同步的状态由 with_state 返回后统一释放。
         if entry.old_proc != 0 {
-            unsafe { SetWindowLongPtrW(owner as _, GWLP_WNDPROC, entry.old_proc); }
+            unsafe {
+                SetWindowLongPtrW(owner as _, GWLP_WNDPROC, entry.old_proc);
+            }
         }
         if let Some(state) = entry.state {
             release_state(state);
@@ -1153,9 +1183,7 @@ mod imp {
         let invalid = {
             let reg = registry().lock().unwrap_or_else(|e| e.into_inner());
             match reg.get(&owner) {
-                Some(entry) => {
-                    entry.shadow == 0 || unsafe { IsWindow(entry.shadow as _) } == 0
-                }
+                Some(entry) => entry.shadow == 0 || unsafe { IsWindow(entry.shadow as _) } == 0,
                 None => return,
             }
         };
@@ -1215,11 +1243,7 @@ mod imp {
             if shadow == 0 {
                 return;
             }
-            let old = SetWindowLongPtrW(
-                owner as _,
-                GWLP_WNDPROC,
-                owner_proc as *const () as isize,
-            );
+            let old = SetWindowLongPtrW(owner as _, GWLP_WNDPROC, owner_proc as *const () as isize);
             if old == 0 {
                 DestroyWindow(shadow as _);
                 return;
@@ -1254,10 +1278,14 @@ mod imp {
                 ambient: Vec::new(),
                 contact: Vec::new(),
             };
-            registry()
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(owner, Entry { old_proc: old, shadow, state: Some(state) });
+            registry().lock().unwrap_or_else(|e| e.into_inner()).insert(
+                owner,
+                Entry {
+                    old_proc: old,
+                    shadow,
+                    state: Some(state),
+                },
+            );
             with_state(owner, |state| sync_state(state, owner));
         }
     }
@@ -1292,19 +1320,43 @@ mod imp {
 
         fn insert_test_state(owner: isize) {
             let state = State {
-                shadow: 0, hdc_mem: 0, dib: 0, bits: std::ptr::null_mut(),
-                bmp_w: 0, bmp_h: 0, margin: 0, scale: 1.0, shape_hash: 0,
-                topmost: false, defer_rebuild: false,
-                gesture_start_w: 0, gesture_start_h: 0,
-                suspended: false, hidden: true, pending_show: false,
-                gesture_hdc: 0, gesture_dib: 0, gesture_bits: std::ptr::null_mut(),
-                gesture_w: 0, gesture_h: 0,
-                cached_x: 0, cached_y: 0, cached_margin: 0,
-                mask: Vec::new(), tmp: Vec::new(), ambient: Vec::new(), contact: Vec::new(),
+                shadow: 0,
+                hdc_mem: 0,
+                dib: 0,
+                bits: std::ptr::null_mut(),
+                bmp_w: 0,
+                bmp_h: 0,
+                margin: 0,
+                scale: 1.0,
+                shape_hash: 0,
+                topmost: false,
+                defer_rebuild: false,
+                gesture_start_w: 0,
+                gesture_start_h: 0,
+                suspended: false,
+                hidden: true,
+                pending_show: false,
+                gesture_hdc: 0,
+                gesture_dib: 0,
+                gesture_bits: std::ptr::null_mut(),
+                gesture_w: 0,
+                gesture_h: 0,
+                cached_x: 0,
+                cached_y: 0,
+                cached_margin: 0,
+                mask: Vec::new(),
+                tmp: Vec::new(),
+                ambient: Vec::new(),
+                contact: Vec::new(),
             };
-            registry().lock().unwrap().insert(owner, Entry {
-                old_proc: 123, shadow: 0, state: Some(state),
-            });
+            registry().lock().unwrap().insert(
+                owner,
+                Entry {
+                    old_proc: 123,
+                    shadow: 0,
+                    state: Some(state),
+                },
+            );
         }
 
         #[test]
@@ -1377,7 +1429,14 @@ mod imp {
             assert_eq!(p.offset_y, 3.0);
         }
 
-        fn visible_win(win_w: i32, win_h: i32, margin: i32, hash: u64, x: i32, y: i32) -> WindowSnapshot {
+        fn visible_win(
+            win_w: i32,
+            win_h: i32,
+            margin: i32,
+            hash: u64,
+            x: i32,
+            y: i32,
+        ) -> WindowSnapshot {
             WindowSnapshot {
                 visible: true,
                 iconic: false,
@@ -1410,7 +1469,10 @@ mod imp {
         #[test]
         fn pending_show_submits_without_rebuild() {
             let w = visible_win(400, 560, 40, 7, 100, 120);
-            let snap = ShadowSnapshot { pending_show: true, ..base_snap() };
+            let snap = ShadowSnapshot {
+                pending_show: true,
+                ..base_snap()
+            };
             assert_eq!(decide(&snap, &w), Decision::SubmitOnly);
         }
 
@@ -1418,7 +1480,10 @@ mod imp {
         #[test]
         fn pending_show_with_new_size_still_rebuilds() {
             let w = visible_win(500, 560, 40, 7, 100, 120);
-            let snap = ShadowSnapshot { pending_show: true, ..base_snap() };
+            let snap = ShadowSnapshot {
+                pending_show: true,
+                ..base_snap()
+            };
             assert_eq!(decide(&snap, &w), Decision::RebuildAndSubmit);
         }
 
@@ -1481,7 +1546,10 @@ mod imp {
         fn consecutive_resizes_use_scale_then_rebuild() {
             // 手势 1：400→460 缩放应急位图；结束重建到 460（缓存 540x640）；手势 2：460→500 再缩放。
             let g1 = visible_win(460, 560, 40, 7, 0, 0);
-            let snap1 = ShadowSnapshot { in_gesture: true, ..base_snap() };
+            let snap1 = ShadowSnapshot {
+                in_gesture: true,
+                ..base_snap()
+            };
             assert_eq!(decide(&snap1, &g1), Decision::ScaleDuringGesture);
 
             let after_rebuild = ShadowSnapshot {
@@ -1492,7 +1560,10 @@ mod imp {
                 ..base_snap()
             };
             let g2 = visible_win(500, 560, 40, 7, 0, 0);
-            let snap2 = ShadowSnapshot { in_gesture: true, ..after_rebuild };
+            let snap2 = ShadowSnapshot {
+                in_gesture: true,
+                ..after_rebuild
+            };
             // 第二次手势的缩放源必须是刚重建的 540x640 完整位图，而不是第一次的应急位图。
             assert_eq!(decide(&snap2, &g2), Decision::ScaleDuringGesture);
         }

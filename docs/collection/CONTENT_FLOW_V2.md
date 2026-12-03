@@ -66,12 +66,24 @@ CollectionPanel
 ### 3.3 Notes
 
 当前 `notes` 表保存标题、Markdown 正文、置顶/收藏、任务/工作现场弱关联、单个 `source_capture_id` 和正文 `revision`。
+v121 起增加 `category_id`（单选分类）、`note_tags`（多标签）、`note_capture_sources`（多来源）与
+`note_shelf_links`（暂存弱引用）。
 
 职责：
 - 记录长期内容；
 - 支持编辑、预览、自动保存和并发冲突保护；
 - 通过显式关系关联捕获来源和暂存资料；
-- 未来支持分类和标签。
+- 分类与标签是桌面端本地元数据，首期不下发移动端协议。
+
+### 3.4 两种「投递」不是一回事（必须分开描述）
+
+| 动作 | 来源 | 目标 | 判定依据 | 是否移动真实文件 |
+|---|---|---|---|---|
+| Capture → Shelf | `quick_capture_items` 条目 | `shelf_groups` 分区 | `capture_shelf_deliveries` 幂等映射 | 否（生成 `shelf_items` 文本条目） |
+| Shelf Group → DropTarget | `shelf_groups` 分区的条目集合 | `shelf_drop_targets` 真实目录 | `shelf_group_delivery_preview` / `shelf_group_deliver` | copy 复制；move 移动原文件 |
+
+前者是「收集箱内容进入暂存分区」，后者是「暂存分区整体投递到磁盘目录」。两者共用
+Shelf 分区概念，但 API、事务、失败语义、幂等键完全不同，文档与 UI 不得混用「投递」一词指代另一条链路。
 
 ## 4. 目标内容流
 
@@ -129,18 +141,18 @@ CollectionPanel
 
 ## 7. 当前事实与目标缺口
 
-| 项目 | 当前事实 | 目标 |
+| 项目 | 当前事实（2026-12-03 源码核对） | 目标 |
 |---|---|---|
 | 子页 | 三个子页已存在 | 保持独立 |
-| 分组 | 有表、命令、Store 方法和筛选入口 | 主区可视化管理 |
-| 分组 CRUD UI | 当前检索未发现 Store CRUD 方法的业务 UI 调用点 | 新建/重命名/删除/排序 |
-| 分组移动 | Store 逐条 `shelfUpdate` | 原子批量归组 |
-| 分区投递 | 已有目录目标和文件复制/移动引擎 | 以分区为单位预览和执行 |
-| 收集箱选择 | 当前单条选中 | 多选当前已加载条目 |
-| 专注处理 | 无独立处理会话 | 稳定游标和连续操作 |
-| 笔记追加 | 目前主要从捕获新建笔记 | 追加到已有笔记并记录来源 |
-| 笔记分类/标签 | 当前无表/字段 | 一级分类 + 多标签 |
-| 笔记引用暂存 | 当前无关系表 | 按 shelf item ID 弱引用 |
+| 分组 | `shelf_groups` + 命令 + Store + 可视化管理 UI 已存在 | 名称唯一性改为单事务、默认分区锁定首位 |
+| 分组 CRUD UI | `ShelfGroupManager` 已提供新建/重命名/外观/删除/排序 | 增加「投递到…」入口 |
+| 分组移动 | `shelf_group_assign_many` 单事务批量归组 | 拒绝文件夹并逐项回报原因 |
+| 分区投递 | 只有目录目标与 copy/move 引擎；**分区级 preview/deliver 未实现** | P2 本轮实现 |
+| 收集箱选择 | 已支持当前已加载条目多选 | 语义统一到专注/批量互斥 |
+| 专注处理 | 已存在专注页，但会话上界用可复用 `rowid` | v123 `ingest_seq` 冻结会话 |
+| 笔记追加 | `notes_append_captures` 已存在 | CAS 契约、多来源、预览与幂等 |
+| 笔记分类/标签 | `note_categories`、`note_tags`、`category_id` 已落地 | UI 完整筛选与自动补全 |
+| 笔记引用暂存 | `note_shelf_links` 已落地 | 分页多选、失效态与安全显示名 |
 
 ## 8. 明确不做
 

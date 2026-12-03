@@ -76,7 +76,11 @@ impl SizePlan {
 
     /// 以物理像素/缩放比回算 DIP（用于把已保存的物理矩形换算成可比较的逻辑尺寸）。
     pub fn from_physical(width: u32, height: u32, scale: f64) -> Self {
-        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
         Self::new(width as f64 / scale, height as f64 / scale)
     }
 }
@@ -361,9 +365,18 @@ mod tests {
     #[test]
     fn physical_size_converts_with_scale_factor() {
         // 125% 缩放下 1200×950 物理 = 960×760 DIP，不能当成 1200×950 DIP 比较
-        assert_eq!(SizePlan::from_physical(1200, 950, 1.25), SizePlan::new(960.0, 760.0));
-        assert_eq!(SizePlan::from_physical(1200, 950, 0.0), SizePlan::new(1200.0, 950.0));
-        assert_eq!(SizePlan::from_physical(2400, 1520, 2.0), SizePlan::new(1200.0, 760.0));
+        assert_eq!(
+            SizePlan::from_physical(1200, 950, 1.25),
+            SizePlan::new(960.0, 760.0)
+        );
+        assert_eq!(
+            SizePlan::from_physical(1200, 950, 0.0),
+            SizePlan::new(1200.0, 950.0)
+        );
+        assert_eq!(
+            SizePlan::from_physical(2400, 1520, 2.0),
+            SizePlan::new(1200.0, 760.0)
+        );
     }
 
     #[test]
@@ -428,11 +441,20 @@ mod tests {
             assert!(plan.min.width >= 0.0 && plan.min.height >= 0.0);
             assert!(plan.default.width >= 0.0 && plan.default.height >= 0.0);
             assert!(plan.min.width <= area_w, "min.w 越界：{plan:?} vs {area_w}");
-            assert!(plan.min.height <= area_h, "min.h 越界：{plan:?} vs {area_h}");
+            assert!(
+                plan.min.height <= area_h,
+                "min.h 越界：{plan:?} vs {area_h}"
+            );
             assert!(plan.default.width >= plan.min.width, "default.w < min.w");
             assert!(plan.default.height >= plan.min.height, "default.h < min.h");
-            assert!(plan.default.width <= area_w, "default.w 越界：{plan:?} vs {area_w}");
-            assert!(plan.default.height <= area_h, "default.h 越界：{plan:?} vs {area_h}");
+            assert!(
+                plan.default.width <= area_w,
+                "default.w 越界：{plan:?} vs {area_w}"
+            );
+            assert!(
+                plan.default.height <= area_h,
+                "default.h 越界：{plan:?} vs {area_h}"
+            );
         }
     }
 
@@ -442,8 +464,14 @@ mod tests {
         // 也不能超过真实工作区。
         for (area_w, area_h) in [(1.0, 1.0), (10.0, 8.0), (20.0, 10.0), (23.0, 24.0)] {
             let plan = plan_for_area(Some((area_w, area_h)));
-            assert!(plan.min.width >= 1.0 && plan.min.width <= area_w, "min.w 退化：{plan:?}");
-            assert!(plan.min.height >= 1.0 && plan.min.height <= area_h, "min.h 退化：{plan:?}");
+            assert!(
+                plan.min.width >= 1.0 && plan.min.width <= area_w,
+                "min.w 退化：{plan:?}"
+            );
+            assert!(
+                plan.min.height >= 1.0 && plan.min.height <= area_h,
+                "min.h 退化：{plan:?}"
+            );
             assert!(plan.default.width >= plan.min.width && plan.default.width <= area_w);
             assert!(plan.default.height >= plan.min.height && plan.default.height <= area_h);
         }
@@ -464,7 +492,11 @@ mod tests {
         ];
         for area in invalid {
             let plan = plan_for_area(area);
-            assert_eq!(plan.min, SizePlan::new(960.0, 600.0), "非法输入不应越界降级");
+            assert_eq!(
+                plan.min,
+                SizePlan::new(960.0, 600.0),
+                "非法输入不应越界降级"
+            );
             assert_eq!(plan.default, SizePlan::new(1200.0, 760.0));
         }
     }
@@ -488,8 +520,14 @@ mod tests {
             let plan = plan_for_area(Some((dip_w, dip_h)));
             let phys_min_w = (plan.min.width * scale).round() as u32;
             let phys_min_h = (plan.min.height * scale).round() as u32;
-            assert!(phys_min_w <= physical_area.0, "scale {scale}：物理最小宽越界");
-            assert!(phys_min_h <= physical_area.1, "scale {scale}：物理最小高越界");
+            assert!(
+                phys_min_w <= physical_area.0,
+                "scale {scale}：物理最小宽越界"
+            );
+            assert!(
+                phys_min_h <= physical_area.1,
+                "scale {scale}：物理最小高越界"
+            );
             // plan 本身是 DIP 口径，不随 scale 变：同一 DIP 区域两次计算一致。
             let again = plan_for_area(Some((dip_w, dip_h)));
             assert_eq!(plan, again);

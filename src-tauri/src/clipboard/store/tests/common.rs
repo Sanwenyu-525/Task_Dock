@@ -154,11 +154,15 @@ pub(crate) fn task(db: &Db, id: &str) {
 }
 pub(crate) fn continuation_snapshot(db: &Db) {
     db.with_conn(|c| {
-        c.execute("INSERT INTO workspace_snapshots
+        c.execute(
+            "INSERT INTO workspace_snapshots
             (id, name, note, source, item_count, created_at, updated_at)
-            VALUES ('continuation', 'fixture', '', 'manual', 0, 'now', 'now')", [])?;
+            VALUES ('continuation', 'fixture', '', 'manual', 0, 'now', 'now')",
+            [],
+        )?;
         Ok(())
-    }).unwrap();
+    })
+    .unwrap();
 }
 /// 来源三字段必须始终来自同一次采集：应用已识别时 kind 必须有效；
 /// 应用未知时不得挂着标题或 owner/foreground 识别方式。
@@ -217,7 +221,12 @@ pub(crate) fn seed_job_with_items(
 ) -> (Vec<String>, String) {
     let ids: Vec<String> = texts
         .iter()
-        .map(|t| record_capture(db, root, &text_payload(t), s).unwrap().item.id)
+        .map(|t| {
+            record_capture(db, root, &text_payload(t), s)
+                .unwrap()
+                .item
+                .id
+        })
         .collect();
     let job = create_paste_job(db, group_id, "记事本", "notepad.exe", &ids).unwrap();
     seed_paste_items(db, &job, &ids, 0).unwrap();
@@ -250,4 +259,3 @@ pub(crate) fn set_job_row(
     })
     .unwrap();
 }
-

@@ -39,8 +39,7 @@ fn auto_group_stops_at_item_limit_and_restarts() {
     assert!(first.group_id.is_none());
     let mut gid = None;
     for i in 2..=MAX_AUTO_GROUP_ITEMS {
-        let out =
-            record_capture(&db, &root.0, &text_payload(&format!("上限 {}", i)), &s).unwrap();
+        let out = record_capture(&db, &root.0, &text_payload(&format!("上限 {}", i)), &s).unwrap();
         gid = gid.or(out.group_id);
     }
     let gid = gid.expect("应形成文本组");

@@ -431,12 +431,9 @@ struct AgentIdentity {
 /// 从真实 `mcp_agents` 表读取身份：未撤销行存在即 registered；
 /// `scope` 为 `readonly` / `project_rw` 即已授权；`disabled` 或无行均为 false。
 fn identity_for(conn: &Connection, spec: &AdapterSpec) -> AppResult<AgentIdentity> {
-    let mut stmt = conn.prepare(
-        "SELECT agent_id, scope, revoked_at FROM mcp_agents WHERE revoked_at IS NULL",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    })?;
+    let mut stmt = conn
+        .prepare("SELECT agent_id, scope, revoked_at FROM mcp_agents WHERE revoked_at IS NULL")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     let mut registered = false;
     let mut authorized = false;
     for row in rows {
@@ -497,7 +494,8 @@ pub fn list_adapter_infos(db: &Db) -> AppResult<Vec<SkillAdapterInfo>> {
             let mut diagnostics: Vec<String> =
                 spec.diagnostics.iter().map(|d| d.to_string()).collect();
             if !identity.registered {
-                diagnostics.push("未在 Task Dock 登记为 Agent 身份；目录发现不代表 Agent 已加载。".into());
+                diagnostics
+                    .push("未在 Task Dock 登记为 Agent 身份；目录发现不代表 Agent 已加载。".into());
             } else if !identity.authorized {
                 diagnostics.push("已接入 Task Dock，但当前授权范围为 disabled。".into());
             }

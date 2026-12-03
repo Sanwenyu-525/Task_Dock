@@ -1,70 +1,70 @@
 //! 小说 CLI 分发的注册 Agent 写入闭环，使用真实业务事务与内存数据库。
 use super::*;
-#[path = "cli_novel_scene_tests.rs"]
-mod scene_tests;
+#[path = "cli_novel_brief_tests.rs"]
+mod brief_tests;
+#[path = "cli_novel_outline_reference_tests.rs"]
+mod outline_reference_tests;
+#[path = "cli_novel_outline_safety_tests.rs"]
+mod outline_safety_tests;
+#[path = "cli_novel_outline_tests.rs"]
+mod outline_tests;
+#[path = "cli_novel_plotline_safety_tests.rs"]
+mod plotline_safety_tests;
+#[path = "cli_novel_plotline_tests.rs"]
+mod plotline_tests;
 #[path = "cli_novel_scene_reference_tests.rs"]
 mod scene_reference_tests;
 #[path = "cli_novel_scene_safety_tests.rs"]
 mod scene_safety_tests;
-#[path = "cli_novel_timeline_tests.rs"]
-mod timeline_tests;
-#[path = "cli_novel_timeline_safety_tests.rs"]
-mod timeline_safety_tests;
+#[path = "cli_novel_scene_tests.rs"]
+mod scene_tests;
 #[path = "cli_novel_timeline_reference_tests.rs"]
 mod timeline_reference_tests;
-#[path = "cli_novel_outline_tests.rs"]
-mod outline_tests;
-#[path = "cli_novel_outline_safety_tests.rs"]
-mod outline_safety_tests;
-#[path = "cli_novel_outline_reference_tests.rs"]
-mod outline_reference_tests;
-#[path = "cli_novel_plotline_tests.rs"]
-mod plotline_tests;
-#[path = "cli_novel_plotline_safety_tests.rs"]
-mod plotline_safety_tests;
-#[path = "cli_novel_brief_tests.rs"]
-mod brief_tests;
+#[path = "cli_novel_timeline_safety_tests.rs"]
+mod timeline_safety_tests;
+#[path = "cli_novel_timeline_tests.rs"]
+mod timeline_tests;
 
-#[path = "cli_novel_process_tests.rs"]
-mod process_tests;
-#[path = "cli_novel_structure_tests.rs"]
-mod structure_tests;
-#[path = "cli_novel_deletion_tests.rs"]
-mod deletion_tests;
-#[path = "cli_novel_overview_tests.rs"]
-mod overview_tests;
-#[path = "cli_novel_snapshot_tests.rs"]
-mod snapshot_tests;
-#[path = "cli_novel_relation_tests.rs"]
-mod relation_tests;
-#[path = "cli_novel_relation_delete_tests.rs"]
-mod relation_delete_tests;
-#[path = "cli_novel_arc_tests.rs"]
-mod arc_tests;
 #[path = "cli_novel_arc_delete_tests.rs"]
 mod arc_delete_tests;
-#[path = "cli_novel_thread_tests.rs"]
-mod thread_tests;
+#[path = "cli_novel_arc_tests.rs"]
+mod arc_tests;
+#[path = "cli_novel_continuity_reference_tests.rs"]
+mod continuity_reference_tests;
+#[path = "cli_novel_continuity_safety_tests.rs"]
+mod continuity_safety_tests;
+#[path = "cli_novel_continuity_tests.rs"]
+mod continuity_tests;
+#[path = "cli_novel_deletion_tests.rs"]
+mod deletion_tests;
+#[path = "cli_novel_manuscript_action_tests.rs"]
+mod manuscript_action_tests;
+#[path = "cli_novel_manuscript_tests.rs"]
+mod manuscript_tests;
+#[path = "cli_novel_overview_tests.rs"]
+mod overview_tests;
+#[path = "cli_novel_process_tests.rs"]
+mod process_tests;
+#[path = "cli_novel_relation_delete_tests.rs"]
+mod relation_delete_tests;
+#[path = "cli_novel_relation_tests.rs"]
+mod relation_tests;
+#[path = "cli_novel_review_reference_tests.rs"]
+mod review_reference_tests;
+#[path = "cli_novel_review_tests.rs"]
+mod review_tests;
+#[path = "cli_novel_review_transaction_tests.rs"]
+mod review_transaction_tests;
+#[path = "cli_novel_snapshot_tests.rs"]
+mod snapshot_tests;
+#[path = "cli_novel_structure_tests.rs"]
+mod structure_tests;
 #[path = "cli_novel_thread_delete_tests.rs"]
 mod thread_delete_tests;
 #[path = "cli_novel_thread_policy_tests.rs"]
 mod thread_policy_tests;
-#[path = "cli_novel_manuscript_tests.rs"]
-mod manuscript_tests;
-#[path = "cli_novel_manuscript_action_tests.rs"]
-mod manuscript_action_tests;
-#[path = "cli_novel_review_tests.rs"]
-mod review_tests;
-#[path = "cli_novel_review_reference_tests.rs"]
-mod review_reference_tests;
-#[path = "cli_novel_review_transaction_tests.rs"]
-mod review_transaction_tests;
-#[path = "cli_novel_continuity_tests.rs"]
-mod continuity_tests;
-#[path = "cli_novel_continuity_safety_tests.rs"]
-mod continuity_safety_tests;
-#[path = "cli_novel_continuity_reference_tests.rs"]
-mod continuity_reference_tests;
+#[path = "cli_novel_thread_tests.rs"]
+mod thread_tests;
 
 fn fixture(suffix: &str) -> (Db, Principal) {
     let db = Db::open_in_memory().unwrap();
@@ -190,18 +190,18 @@ fn novel_object_cli_rejects_unknown_payload_fields_and_archive_writes() {
     .is_err());
 }
 
-#[path = "cli_novel_entity_ref_tests.rs"]
-mod entity_ref_tests;
-#[path = "cli_novel_entity_ref_safety_tests.rs"]
-mod entity_ref_safety_tests;
 #[path = "cli_novel_entity_delete_tests.rs"]
 mod entity_delete_tests;
+#[path = "cli_novel_entity_ref_safety_tests.rs"]
+mod entity_ref_safety_tests;
+#[path = "cli_novel_entity_ref_tests.rs"]
+mod entity_ref_tests;
 
-#[path="cli_novel_entity_native_tests.rs"]
+#[path = "cli_novel_entity_native_tests.rs"]
 mod entity_native_tests;
 
-#[path="cli_novel_chapter_placement_tests.rs"]
+#[path = "cli_novel_chapter_placement_tests.rs"]
 mod chapter_placement_tests;
 
-#[path="cli_novel_projection_tests.rs"]
+#[path = "cli_novel_projection_tests.rs"]
 mod projection_tests;

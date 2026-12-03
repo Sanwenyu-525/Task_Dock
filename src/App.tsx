@@ -13,6 +13,7 @@ import {
 import { useUiStore, type Tab } from "./store/useUiStore";
 import { useNavigationStore } from "./store/useNavigationStore";
 import { ensureAgentOperationSync } from "./store/useAgentOperationsStore";
+import { AgentOperationWindowFeedback } from "./components/agents/operations/AgentOperationWindowFeedback";
 import {
   ensureAgentOperationBusinessRefresh,
   disposeAgentOperationBusinessRefresh,
@@ -66,9 +67,11 @@ import {
   onThemeChanged,
   onWorkbenchStartupFailed,
   undoSnooze,
+  fetchTask,
 } from "./lib/bridge";
 import { onActionsDataInvalidated } from "./lib/actionDataEvents";
 import { useCaptureStore } from "./store/useCaptureStore";
+import { viewTaskFromQuickCapture } from "./lib/quickCaptureLocate";
 import { useAudioNotifications } from "./lib/audioNotification";
 import { useLocale } from "./hooks/useLocale";
 import { installTaskActions, uninstallTaskActions } from "./lib/crossTab/modules/tasks";
@@ -103,6 +106,7 @@ function ShellBootState({ error, onRetry }: { error: string | null; onRetry: () 
 }
 
 export default function App() {
+  const { t } = useLocale();
   // 统一音频通知服务：主窗口唯一调度所有者（Agent/任务/日程 → 提示音 + TTS）。
   useAudioNotifications();
   const settings = useSettingsStore((s) => s.settings);
@@ -306,7 +310,26 @@ export default function App() {
     // 普通文字/链接/想法没有任务，不能用它们触发无意义的任务全量刷新。
     // payload 以后端实现为准（kind/id/task_id/status，不含正文）。
     scope.add(onQuickCaptureCreated((payload) => {
-      if (payload.task_id) scheduleTaskRefresh();
+      if (payload.task_id) {
+        scheduleTaskRefresh();
+        // 任务已真实落库，但可能不在任务页当前视图的第一屏：给一条可定位的确认，
+        // 避免用户把「没看到」误判成「没有保存」。不自动切页，尊重当前操作上下文。
+        const taskId = payload.task_id;
+        void fetchTask(taskId)
+          .then((task) => {
+            const title = task.title.length > 24 ? `${task.title.slice(0, 24)}…` : task.title;
+            useUiStore.getState().showToast(t("inbox.toast.taskCreated", { title }), {
+              kind: "success",
+              action: {
+                label: t("inbox.toast.viewTask"),
+                run: () => viewTaskFromQuickCapture(task.id, task.title),
+              },
+            });
+          })
+          .catch(() => {
+            // 提示失败不影响已完成的保存与列表刷新；不弹二次错误。
+          });
+      }
       // 收集箱仍按本 WebView 可见性刷新：完整页才拉列表，Lite 打开只刷切片，否则只刷计数。
       // 同一条事件与同一个 Store，不新增第二套事件/轮询机制。
       const ui = useUiStore.getState();
@@ -410,7 +433,7 @@ export default function App() {
       if (taskRefreshTimer !== null) window.clearTimeout(taskRefreshTimer);
       scope.dispose();
     };
-  }, [loadAgents, refreshTasks, bumpQuickAdd, syncExternal, loadNavLinks]);
+  }, [loadAgents, refreshTasks, bumpQuickAdd, syncExternal, loadNavLinks, t]);
 
   // 卸载（或热更新）时清掉未执行的行动中心刷新调度，避免遗留定时器
   useEffect(() => () => cancelActionsRefresh(), []);
@@ -493,6 +516,7 @@ export default function App() {
           停靠几何由吸附引擎维持，避免缩放把手破坏贴边齐平） */}
       {!capsuleMode && snapPhase !== "docked-full" && <WindowResizeGrips />}
       <SnapOverlay />
+      <AgentOperationWindowFeedback visible={!capsuleMode} />
       <Toast />
       <TooltipLayer />
       {/* 桌面微件的唯一数据所有者：主窗口常驻，负责按布局创建/销毁独立窗口、

@@ -221,25 +221,33 @@ mod tests {
             "unknown",
         )
         .unwrap();
-        let first = consume(&db, &token, "direct_call", "srv-1", "search", "{ \"q\": \"x\" }").unwrap();
+        let first = consume(
+            &db,
+            &token,
+            "direct_call",
+            "srv-1",
+            "search",
+            "{ \"q\": \"x\" }",
+        )
+        .unwrap();
         assert!(first, "有效令牌首次消费应成功");
         // 一次性：重复消费必须失败。
-        let second = consume(&db, &token, "direct_call", "srv-1", "search", "{ \"q\": \"x\" }").unwrap();
+        let second = consume(
+            &db,
+            &token,
+            "direct_call",
+            "srv-1",
+            "search",
+            "{ \"q\": \"x\" }",
+        )
+        .unwrap();
         assert!(!second, "重复消费必须失败");
     }
 
     #[test]
     fn consume_rejects_unknown_token() {
         let db = open_db();
-        let ok = consume(
-            &db,
-            "no-such-token",
-            "direct_call",
-            "srv-1",
-            "search",
-            "{}",
-        )
-        .unwrap();
+        let ok = consume(&db, "no-such-token", "direct_call", "srv-1", "search", "{}").unwrap();
         assert!(!ok);
     }
 
@@ -305,15 +313,7 @@ mod tests {
     fn consume_rejects_subject_kind_mismatch() {
         let db = open_db();
         seed_server(&db, "srv-1");
-        let token = issue(
-            &db,
-            "direct_call",
-            "srv-1",
-            "search",
-            "{}",
-            "unknown",
-        )
-        .unwrap();
+        let token = issue(&db, "direct_call", "srv-1", "search", "{}", "unknown").unwrap();
         let ok = consume(&db, &token, "recipe_run", "srv-1", "search", "{}").unwrap();
         assert!(!ok, "主体类型不匹配必须拒绝");
     }

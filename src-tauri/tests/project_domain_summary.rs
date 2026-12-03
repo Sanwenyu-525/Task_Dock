@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use task_dock_lib::commands::comic_workspace::{
     comic_character_save_impl, comic_episode_save_impl, comic_media_adopt_impl,
-    comic_media_import_impl, comic_overview_stats_impl, comic_scene_save_impl, comic_shot_list_impl,
-    comic_shot_save_impl, ComicShot,
+    comic_media_import_impl, comic_overview_stats_impl, comic_scene_save_impl,
+    comic_shot_list_impl, comic_shot_save_impl, ComicShot,
 };
 use task_dock_lib::commands::game_workspace::{
     game_asset_save_impl, game_build_save_impl, game_overview_stats_impl, game_test_save_impl,
@@ -412,8 +412,20 @@ fn game_overview_stats_aggregates_builds_tests_and_isolates_projects() {
     asset(&db, &a.id, "audio", "BGM", &asset_file);
 
     // 三条构建：成功 / 失败 / 计划中；最近一次按 built_at 真实排序（失败的最新）。
-    build(&db, &a.id, "Windows", "success", "2026-11-01T10:00:00+08:00");
-    build(&db, &a.id, "Windows", "planned", "2026-11-05T10:00:00+08:00");
+    build(
+        &db,
+        &a.id,
+        "Windows",
+        "success",
+        "2026-11-01T10:00:00+08:00",
+    );
+    build(
+        &db,
+        &a.id,
+        "Windows",
+        "planned",
+        "2026-11-05T10:00:00+08:00",
+    );
     build(&db, &a.id, "Linux", "failed", "2026-11-10T10:00:00+08:00");
 
     test_run(&db, &a.id, "冒烟", "passed");
@@ -474,7 +486,13 @@ fn game_overview_stats_aggregates_builds_tests_and_isolates_projects() {
 fn game_overview_stats_follow_updates_and_read_archived_projects() {
     let db = memdb();
     let project = game_project(&db, "摘要游戏 状态");
-    build(&db, &project.id, "Windows", "planned", "2026-11-01T10:00:00+08:00");
+    build(
+        &db,
+        &project.id,
+        "Windows",
+        "planned",
+        "2026-11-01T10:00:00+08:00",
+    );
     let test_id = game_test_save_impl(
         &db,
         None,

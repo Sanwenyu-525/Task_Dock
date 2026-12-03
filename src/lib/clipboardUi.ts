@@ -441,8 +441,47 @@ export const RICH_CF_HTML_BUDGET = 24 * 1024 * 1024;
 /** 保守估算：CF_HTML 头部 + 每项标签/分隔符开销。 */
 const RICH_CF_HTML_HEADER_BYTES = 512;
 const RICH_ITEM_MARKUP_BYTES = 128;
-/** 文本/HTML 转义与标签的保守放大系数。 */
-const RICH_TEXT_ESCAPE_FACTOR = 1.2;
+/**
+ * 文本/HTML 转义与多段标签的预留比例（仅预检上界假设）。
+ *
+ * 预检拿不到正文，无法逐字符转义；这里在原始 UTF-8 字节之上按比例预留转义符
+ * （`&amp; &lt; &gt; &quot; &#39;`）与标签包裹增量。它是保守预留，**不是经验证的
+ * 安全上限**；中文/Emoji 的多字节已含在 `byte_size` 内。极端密集转义仍以后端最终
+ * CopyReport 与平台写入为准。
+ */
+const RICH_TEXT_ESCAPE_RESERVE = 0.35;
+
+/** 单个字符在 HTML 转义后的 UTF-8 字节数（文件名/可读文本逐字符估算用）。 */
+function escapedCharBytes(ch: string): number {
+  switch (ch) {
+    case "&":
+      return 5; // &amp;
+    case "<":
+      return 4; // &lt;
+    case ">":
+      return 4; // &gt;
+    case '"':
+      return 6; // &quot;
+    case "'":
+      return 5; // &#39;
+    default:
+      return new TextEncoder().encode(ch).length;
+  }
+}
+
+/** 一段可读文本按 HTML 转义后的保守字节估算（逐字符，含中文/Emoji 多字节）。 */
+function estimateEscapedTextBytes(text: string): number {
+  let sum = 0;
+  for (const ch of text) sum += escapedCharBytes(ch);
+  return sum;
+}
+
+/** 预检输入：`byte_size` 为原始资源字节；文件条目另带 `file_paths` 供文件名清单估算。 */
+export interface PreflightItem {
+  kind: string;
+  byte_size: number;
+  file_paths?: string[];
+}
 
 export interface CopyPreflight {
   images: number;
@@ -456,6 +495,7 @@ export interface CopyPreflight {
   payloadTooLarge: boolean;
   files: number;
   oversizedHtml: number;
+  /** 资源统计总量（文件本体 / 图片原始 / 历史内容），仅作展示，不参与 CF_HTML 超限判定。 */
   totalBytes: number;
   warnings: string[];
 }
@@ -463,27 +503,39 @@ export interface CopyPreflight {
 /**
  * 复制前预检：区分富文本 / 多文件两种模式，说明图片内嵌预算、整份载荷上限与降级行为。
  * 只依据已加载的分组数据，不读取图片本体；结果仅供提示，后端 CopyReport 是最终事实源。
+ *
+ * 两类口径严格分离：
+ * - 资源统计 `totalBytes`：文件本体大小、图片原始字节、历史内容大小；
+ * - 富文本载荷 `estimatedCfHtmlBytes`：图片 Base64、文本/HTML 转义、文件名清单、标签与头部。
+ * 文件本体字节**不进入** CF_HTML 载荷估算（富文本只保留文件名清单）。
  */
-export function copyPreflight(
-  items: Array<{ kind: string; byte_size: number }>,
-): CopyPreflight {
+export function copyPreflight(items: Array<PreflightItem>): CopyPreflight {
   let images = 0;
   let imageBytes = 0;
   let files = 0;
   let oversizedHtml = 0;
   let oversizedImageItems = 0;
-  let contentBytes = 0;
-  let totalBytes = 0;
+  /** 资源统计（展示用总量）。 */
+  let resourceBytes = 0;
+  /** 富文本载荷估算（CF_HTML 预检）。 */
+  let payloadBytes = 0;
   for (const item of items) {
     const size = Number.isFinite(item.byte_size) ? item.byte_size : 0;
-    totalBytes += size;
+    resourceBytes += size;
     if (item.kind === "image") {
       images += 1;
       imageBytes += size;
       if (size > RICH_EMBED_SINGLE_IMAGE_BUDGET) oversizedImageItems += 1;
+    } else if (item.kind === "files") {
+      files += 1;
+      // 文件本体不进入富文本载荷：只按文件名清单（basename）+ 转义/标签开销估算。
+      const nameBytes = (item.file_paths ?? [])
+        .map(fileBaseName)
+        .reduce((acc, name) => acc + estimateEscapedTextBytes(name), 0);
+      payloadBytes += nameBytes;
     } else {
-      contentBytes += size;
-      if (item.kind === "files") files += 1;
+      // text / html / url 等历史内容：原始 UTF-8 字节 + 转义/多段标签预留。
+      payloadBytes += Math.ceil(size * (1 + RICH_TEXT_ESCAPE_RESERVE));
       if (item.kind === "html" && size > RICH_HTML_ITEM_LIMIT) oversizedHtml += 1;
     }
   }
@@ -493,7 +545,7 @@ export function copyPreflight(
   const approximateImageBase64 = Math.ceil((imageBytes * 4) / 3);
   const estimatedCfHtmlBytes = Math.ceil(
     approximateImageBase64 +
-      contentBytes * RICH_TEXT_ESCAPE_FACTOR +
+      payloadBytes +
       items.length * RICH_ITEM_MARKUP_BYTES +
       RICH_CF_HTML_HEADER_BYTES,
   );
@@ -536,7 +588,7 @@ export function copyPreflight(
     payloadTooLarge,
     files,
     oversizedHtml,
-    totalBytes,
+    totalBytes: resourceBytes,
     warnings,
   };
 }

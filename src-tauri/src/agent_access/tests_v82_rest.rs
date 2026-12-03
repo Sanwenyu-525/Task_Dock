@@ -174,7 +174,10 @@ fn lifecycle_repeat_start_same_port_returns_current_status() {
     assert_eq!(second.bound_port, Some(port));
     assert_eq!(second.state, RestRuntimeStatus::Listening);
     // configured_port 只来自设置，不被运行端口污染。
-    assert_eq!(second.configured_port, crate::db::Settings::load(&db).unwrap().agent_api_port);
+    assert_eq!(
+        second.configured_port,
+        crate::db::Settings::load(&db).unwrap().agent_api_port
+    );
     let _ = rest::stop();
 }
 
@@ -253,7 +256,8 @@ fn lifecycle_five_cycles_leave_no_orphan() {
     let port = free_port();
 
     for round in 1..=5 {
-        let started = rest::start(db.clone(), port).unwrap_or_else(|e| panic!("第 {round} 轮启动: {e:?}"));
+        let started =
+            rest::start(db.clone(), port).unwrap_or_else(|e| panic!("第 {round} 轮启动: {e:?}"));
         assert!(started.running, "第 {round} 轮应监听");
         assert_eq!(started.bound_port, Some(port));
         rest::stop().expect("停止");
@@ -343,7 +347,10 @@ fn lifecycle_start_on_occupied_port_reports_failed_and_recovers() {
         failed.configured_port,
         crate::db::Settings::load(&db).unwrap().agent_api_port
     );
-    assert_ne!(failed.configured_port, busy, "configured_port 不得被真实端口污染");
+    assert_ne!(
+        failed.configured_port, busy,
+        "configured_port 不得被真实端口污染"
+    );
 
     // 失败路径必须可恢复：换一个空闲端口能正常起来。
     let good = free_port();
@@ -529,7 +536,10 @@ fn timeout_slow_body_returns_408_with_matching_request_id() {
     let head = request_head(
         "POST /api/v1/tasks",
         &token,
-        &[("Content-Length", "200"), ("Idempotency-Key", "slow-body-1")],
+        &[
+            ("Content-Length", "200"),
+            ("Idempotency-Key", "slow-body-1"),
+        ],
     );
     let started = Instant::now();
     stream.write_all(head.as_bytes()).unwrap();
@@ -661,11 +671,7 @@ fn timeout_error_uses_unified_envelope_shape() {
     let port = start_rest(&db);
 
     let mut stream = connect(port);
-    let head = request_head(
-        "POST /api/v1/tasks",
-        &token,
-        &[("Content-Length", "64")],
-    );
+    let head = request_head("POST /api/v1/tasks", &token, &[("Content-Length", "64")]);
     stream.write_all(head.as_bytes()).unwrap();
     let (status, headers, text) = read_http(&mut stream);
     assert_eq!(status, 408, "慢 body 必须 408: {text}");
@@ -677,13 +683,19 @@ fn timeout_error_uses_unified_envelope_shape() {
     assert!(value["error"].is_object(), "必须有 error 对象");
     assert_eq!(value["error"]["code"], json!("UNAVAILABLE"));
     assert!(
-        !value["error"]["message"].as_str().unwrap_or_default().is_empty(),
+        !value["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .is_empty(),
         "错误必须有可读文案"
     );
     assert!(value["error"]["retryable"].is_boolean());
     assert!(value["meta"].is_object(), "必须有 meta 对象");
     assert_eq!(value["meta"]["interface"], json!("rest"));
-    assert!(!value["meta"]["request_id"].as_str().unwrap_or_default().is_empty());
+    assert!(!value["meta"]["request_id"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
     // 头与信封必须同源。
     assert_eq!(
         headers.get("x-request-id"),
@@ -947,20 +959,22 @@ fn idempotency_http_replays_and_conflicts() {
 
     let body = r#"{"title":"幂等任务"}"#.as_bytes();
 
-    let (first_status, _, first_body) = post(port, "/api/v1/tasks", &token, body, Some("http-idem-1"));
+    let (first_status, _, first_body) =
+        post(port, "/api/v1/tasks", &token, body, Some("http-idem-1"));
     assert_eq!(first_status, 201, "首次应创建: {first_body}");
     let first: Value = serde_json::from_str(&first_body).unwrap();
     assert_eq!(task_count(&db), 1);
-    assert!(
-        first["meta"].get("replayed").is_none(),
-        "首次不应标记重放"
-    );
+    assert!(first["meta"].get("replayed").is_none(), "首次不应标记重放");
 
-    let (replay_status, _, replay_body) = post(port, "/api/v1/tasks", &token, body, Some("http-idem-1"));
+    let (replay_status, _, replay_body) =
+        post(port, "/api/v1/tasks", &token, body, Some("http-idem-1"));
     assert_eq!(replay_status, 201);
     let replay: Value = serde_json::from_str(&replay_body).unwrap();
     assert_eq!(replay["meta"]["replayed"], json!(true));
-    assert_eq!(replay["data"]["id"], first["data"]["id"], "重放必须是同一响应");
+    assert_eq!(
+        replay["data"]["id"], first["data"]["id"],
+        "重放必须是同一响应"
+    );
     assert_eq!(task_count(&db), 1, "重放不得重复写入");
 
     let (conflict_status, _, conflict_body) = post(
@@ -970,7 +984,10 @@ fn idempotency_http_replays_and_conflicts() {
         r#"{"title":"另一个任务"}"#.as_bytes(),
         Some("http-idem-1"),
     );
-    assert_eq!(conflict_status, 409, "同 Key 不同 body 必须 409: {conflict_body}");
+    assert_eq!(
+        conflict_status, 409,
+        "同 Key 不同 body 必须 409: {conflict_body}"
+    );
     let conflict: Value = serde_json::from_str(&conflict_body).unwrap();
     assert_eq!(conflict["error"]["code"], json!("CONFLICT"));
     assert!(
@@ -1211,11 +1228,7 @@ fn idempotency_unavailable_cache_fails_closed() {
     let value: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(value["success"], json!(false));
     assert_eq!(value["data"], Value::Null);
-    assert_eq!(
-        task_count(&db),
-        0,
-        "缓存不可用时不得降级执行业务写入"
-    );
+    assert_eq!(task_count(&db), 0, "缓存不可用时不得降级执行业务写入");
     let _ = rest::stop();
 }
 
@@ -1233,7 +1246,10 @@ fn idempotency_records_are_isolated_per_agent() {
     let (status_a, _, text_a) = post(port, "/api/v1/tasks", &token_a, &body, Some("shared-key"));
     assert_eq!(status_a, 201, "Agent A 必须正常创建: {text_a}");
     let (status_b, _, text_b) = post(port, "/api/v1/tasks", &token_b, &body, Some("shared-key"));
-    assert_eq!(status_b, 201, "Agent B 必须正常创建，不得被 Agent A 的记录挡住: {text_b}");
+    assert_eq!(
+        status_b, 201,
+        "Agent B 必须正常创建，不得被 Agent A 的记录挡住: {text_b}"
+    );
 
     let value_a: Value = serde_json::from_str(&text_a).unwrap();
     let value_b: Value = serde_json::from_str(&text_b).unwrap();
@@ -1245,7 +1261,10 @@ fn idempotency_records_are_isolated_per_agent() {
         value_b["meta"].get("replayed").is_none(),
         "Agent B 不得重放 Agent A 的结果"
     );
-    assert_ne!(value_a["data"]["id"], value_b["data"]["id"], "两个 Agent 各写一条");
+    assert_ne!(
+        value_a["data"]["id"], value_b["data"]["id"],
+        "两个 Agent 各写一条"
+    );
     assert_eq!(task_count(&db), 2, "不同 Agent 的同 Key 必须各自落库");
 
     // 隔离靠唯一键里的 agent_row_id。
@@ -1298,7 +1317,9 @@ fn idempotency_scope_skips_local_and_non_post() {
     assert!(rest::idempotency_scope(&agent, &hyper::Method::PATCH, Some("k")).is_none());
     assert!(rest::idempotency_scope(&agent, &hyper::Method::POST, None).is_none());
     assert!(rest::idempotency_scope(&agent, &hyper::Method::POST, Some("   ")).is_none());
-    assert!(rest::idempotency_scope(&agent, &hyper::Method::POST, Some(&"x".repeat(129))).is_none());
+    assert!(
+        rest::idempotency_scope(&agent, &hyper::Method::POST, Some(&"x".repeat(129))).is_none()
+    );
 }
 
 #[test]
@@ -1347,11 +1368,7 @@ fn idempotency_retry_after_timeout_does_not_duplicate_write() {
         json!(true),
         "重试必须是重放，不得重新执行"
     );
-    assert_eq!(
-        task_count(&db),
-        1,
-        "超时后重试不得把业务写入执行第二次"
-    );
+    assert_eq!(task_count(&db), 1, "超时后重试不得把业务写入执行第二次");
     let _ = rest::stop();
 }
 
@@ -1387,11 +1404,7 @@ fn idempotency_retry_while_inflight_returns_409() {
             .contains("IDEMPOTENCY_IN_PROGRESS"),
         "必须标明 IDEMPOTENCY_IN_PROGRESS: {text}"
     );
-    assert_eq!(
-        task_count(&db),
-        0,
-        "409 期间不得重复写业务数据"
-    );
+    assert_eq!(task_count(&db), 0, "409 期间不得重复写业务数据");
     let _ = rest::stop();
 }
 
@@ -1468,9 +1481,13 @@ fn project_tasks_use_both_grants_and_keep_link_writes_atomic() {
         let (status, _, text) = post(port, path, &writer, body.to_string().as_bytes(), key);
         (status, serde_json::from_str::<Value>(&text).unwrap())
     };
-    let (denied, _) = run_post("/api/v1/tasks", &json!({
-        "title": "cross-project", "project_id": "task-project-b",
-    }), None);
+    let (denied, _) = run_post(
+        "/api/v1/tasks",
+        &json!({
+            "title": "cross-project", "project_id": "task-project-b",
+        }),
+        None,
+    );
     assert_eq!(denied, 403);
     assert_eq!(task_count(&db), 0);
     let in_project = json!({"title": "visible", "project_id": "task-project-a"});
@@ -1480,7 +1497,12 @@ fn project_tasks_use_both_grants_and_keep_link_writes_atomic() {
     let (status, response) = run_post("/api/v1/tasks", &json!({"title": "peer"}), None);
     assert_eq!(status, 201, "{response}");
     let peer = response["data"]["id"].as_str().unwrap();
-    let (missing_cap, _, _) = get(port, "/api/v1/tasks?project=task-project-a", Some(&reader.token), &[]);
+    let (missing_cap, _, _) = get(
+        port,
+        "/api/v1/tasks?project=task-project-a",
+        Some(&reader.token),
+        &[],
+    );
     assert_eq!(missing_cap, 403);
     mcp_perm::grant(&db, &reader.info.id, "tasks.read", task).unwrap();
 
@@ -1491,7 +1513,12 @@ fn project_tasks_use_both_grants_and_keep_link_writes_atomic() {
         assert_eq!(response["data"]["linked"], true);
     }
     let list = |token: &str, offset: u32| {
-        let (status, _, text) = get(port, &format!("/api/v1/tasks?project=task-project-a&limit=1&offset={offset}"), Some(token), &[]);
+        let (status, _, text) = get(
+            port,
+            &format!("/api/v1/tasks?project=task-project-a&limit=1&offset={offset}"),
+            Some(token),
+            &[],
+        );
         assert_eq!(status, 200, "{text}");
         serde_json::from_str::<Value>(&text).unwrap()
     };
@@ -1500,7 +1527,12 @@ fn project_tasks_use_both_grants_and_keep_link_writes_atomic() {
     assert_eq!(first["meta"]["pagination"]["total"], 1);
     assert_eq!(list(&reader.token, 1)["data"], json!([]));
     assert_eq!(list(&writer, 0)["meta"]["pagination"]["total"], 2);
-    let (denied, _, _) = get(port, "/api/v1/tasks?project=task-project-b", Some(&writer), &[]);
+    let (denied, _, _) = get(
+        port,
+        "/api/v1/tasks?project=task-project-b",
+        Some(&writer),
+        &[],
+    );
     assert_eq!(denied, 403);
 
     for _ in 0..2 {
@@ -1518,8 +1550,10 @@ fn project_tasks_use_both_grants_and_keep_link_writes_atomic() {
 }
 
 fn handoff_count(db: &Db) -> i64 {
-    db.with_read(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM agent_handoffs", [], |r| r.get(0))?))
-        .expect("统计交接")
+    db.with_read(
+        |conn| Ok(conn.query_row("SELECT COUNT(*) FROM agent_handoffs", [], |r| r.get(0))?),
+    )
+    .expect("统计交接")
 }
 
 #[test]
@@ -1534,27 +1568,17 @@ fn idempotency_committed_recovery_rebuilds_task_without_rewrite() {
     let body = r#"{"title":"提交后崩溃"}"#.as_bytes();
     let fp = request_fingerprint(&hyper::Method::POST, path, body);
 
-    let attempt = match store::cache_claim(
-        &db,
-        &row_id,
-        "rest",
-        key,
-        &fp,
-        "POST",
-        path,
-        300,
-        24,
-    )
-    .unwrap()
-    {
-        CacheClaim::Acquired { attempt } => attempt,
-        other => panic!("首次必须抢到占位: {other:?}"),
-    };
+    let attempt =
+        match store::cache_claim(&db, &row_id, "rest", key, &fp, "POST", path, 300, 24).unwrap() {
+            CacheClaim::Acquired { attempt } => attempt,
+            other => panic!("首次必须抢到占位: {other:?}"),
+        };
     let guard = store::RequestCacheGuard::new(&row_id, "rest", key, &fp, attempt);
     let input: crate::agent_access::service::TaskCreateInput =
         serde_json::from_slice(body).expect("解析任务输入");
-    let task = crate::agent_access::service::create_task_guarded(&db, &principal, input, &guard, "")
-        .expect("业务事务提交");
+    let task =
+        crate::agent_access::service::create_task_guarded(&db, &principal, input, &guard, "")
+            .expect("业务事务提交");
     assert_eq!(task_count(&db), 1, "业务只写一条");
     // 模拟「业务已提交、响应未写缓存」：不调用 cache_complete。
     assert_eq!(
@@ -1602,14 +1626,14 @@ fn idempotency_committed_row_is_never_preempted_after_lease_expiry() {
     let body = r#"{"title":"committed 不可抢占"}"#.as_bytes();
     let fp = request_fingerprint(&hyper::Method::POST, path, body);
 
-    let attempt = match store::cache_claim(&db, &row_id, "rest", key, &fp, "POST", path, 300, 24)
-        .unwrap()
-    {
-        CacheClaim::Acquired { attempt } => attempt,
-        other => panic!("首次必须抢到占位: {other:?}"),
-    };
+    let attempt =
+        match store::cache_claim(&db, &row_id, "rest", key, &fp, "POST", path, 300, 24).unwrap() {
+            CacheClaim::Acquired { attempt } => attempt,
+            other => panic!("首次必须抢到占位: {other:?}"),
+        };
     let guard = store::RequestCacheGuard::new(&row_id, "rest", key, &fp, attempt);
-    let input: crate::agent_access::service::TaskCreateInput = serde_json::from_slice(body).unwrap();
+    let input: crate::agent_access::service::TaskCreateInput =
+        serde_json::from_slice(body).unwrap();
     crate::agent_access::service::create_task_guarded(&db, &principal, input, &guard, "")
         .expect("业务事务提交");
 
@@ -1664,9 +1688,7 @@ fn idempotency_committed_without_operation_pointer_requires_recovery() {
     let body = body.as_bytes();
     let fp = request_fingerprint(&hyper::Method::POST, path, body);
 
-    match store::cache_claim(&db, &row_id, "rest", key, &fp, "POST", path, 300, 24)
-        .unwrap()
-    {
+    match store::cache_claim(&db, &row_id, "rest", key, &fp, "POST", path, 300, 24).unwrap() {
         CacheClaim::Acquired { .. } => {}
         other => panic!("首次必须抢到占位: {other:?}"),
     };
@@ -1925,11 +1947,8 @@ fn rest_validation_error_marks_operation_failed() {
     let op = ops.first().expect("失败也应留下操作记录");
     assert_eq!(op.status, super::operations::OperationStatus::Failed);
     assert_eq!(op.error_code, "VALIDATION");
-    let active = super::operations::active(
-        &db,
-        &super::operations::ActiveFilter::default(),
-    )
-    .unwrap();
+    let active =
+        super::operations::active(&db, &super::operations::ActiveFilter::default()).unwrap();
     assert!(active.iter().all(|item| item.id != op.id));
     let _ = rest::stop();
 }
@@ -2080,7 +2099,11 @@ fn rest_put_novel_content_replays_conflicts_and_has_one_operation() {
     assert_eq!(replay["data"], first["data"], "重放必须返回原结果");
     assert_eq!(chapter_content(&db, "ch-rest"), "rest-write");
     let ops = domain_operations(&db, "novel.chapter.content.update");
-    assert_eq!(ops.len(), 1, "同一 Idempotency-Key 重放不得产生第二条 Operation");
+    assert_eq!(
+        ops.len(),
+        1,
+        "同一 Idempotency-Key 重放不得产生第二条 Operation"
+    );
     assert_eq!(ops[0].0, "novel.chapter");
     assert_eq!(ops[0].1, "ch-rest", "resource_id 必须是章节 ID");
     assert_eq!(ops[0].2, project, "project_id 必须是项目根");
@@ -2089,7 +2112,10 @@ fn rest_put_novel_content_replays_conflicts_and_has_one_operation() {
     let conflict_body = br#"{"content":"different","expected_revision":1}"#;
     let (conflict_status, _, conflict_text) =
         put(port, &path, &token, conflict_body, Some("rest-novel-1"));
-    assert_eq!(conflict_status, 409, "同 Key 不同内容必须冲突: {conflict_text}");
+    assert_eq!(
+        conflict_status, 409,
+        "同 Key 不同内容必须冲突: {conflict_text}"
+    );
     assert_eq!(chapter_content(&db, "ch-rest"), "rest-write");
     let _ = rest::stop();
 }
@@ -2176,11 +2202,20 @@ fn rest_comic_update_and_adopt_record_true_resources_and_recover() {
     let (status, _, text) = put(port, &path, &token, body, Some("rest-comic-1"));
     assert_eq!(status, 200, "{text}");
     let recovered: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(recovered["data"], first["data"], "comic.media_version 必须可恢复");
+    assert_eq!(
+        recovered["data"], first["data"],
+        "comic.media_version 必须可恢复"
+    );
 
     let adopt_path = format!("/api/v1/projects/{project}/comic/media-versions/m-rest/adopt");
     let adopt_body = br#"{"expected_revision":1}"#;
-    let (status, _, text) = post(port, &adopt_path, &token, adopt_body, Some("rest-comic-adopt"));
+    let (status, _, text) = post(
+        port,
+        &adopt_path,
+        &token,
+        adopt_body,
+        Some("rest-comic-adopt"),
+    );
     assert_eq!(status, 201, "{text}");
     let adopted: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(adopted["data"]["media"]["status"], "adopted");

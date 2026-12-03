@@ -193,7 +193,9 @@ impl MetricsRegistry {
         if !self.entries.contains_key(key) && self.entries.len() >= self.capacity {
             self.evict_oldest();
         }
-        self.entries.entry(key.to_string()).or_insert_with(OpStats::new)
+        self.entries
+            .entry(key.to_string())
+            .or_insert_with(OpStats::new)
     }
 
     fn evict_oldest(&mut self) {
@@ -393,9 +395,9 @@ impl Drop for OperationTimer {
 fn record_slow_if_exceeds(module: &str, action: &str, ms: u64, threshold_ms: u64) {
     let slow = match global().lock() {
         Ok(mut registry) => registry.observe_duration(module, action, ms, threshold_ms),
-        Err(poisoned) => {
-            poisoned.into_inner().observe_duration(module, action, ms, threshold_ms)
-        }
+        Err(poisoned) => poisoned
+            .into_inner()
+            .observe_duration(module, action, ms, threshold_ms),
     };
     if slow {
         super::emit(slow_event(module, action, ms, threshold_ms));
@@ -448,8 +450,14 @@ mod tests {
         let mut registry = local();
         // clipboard 默认阈值 200ms：低于不触发。
         assert!(!registry.observe_duration("clipboard", "capture", 150, 200));
-        assert!(!registry.observe_duration("clipboard", "capture", 200, 200), "等于阈值不算超");
-        assert!(registry.observe_duration("clipboard", "capture", 201, 200), "超过阈值必须触发");
+        assert!(
+            !registry.observe_duration("clipboard", "capture", 200, 200),
+            "等于阈值不算超"
+        );
+        assert!(
+            registry.observe_duration("clipboard", "capture", 201, 200),
+            "超过阈值必须触发"
+        );
         let summary = registry.summary();
         assert_eq!(summary.fingerprints, 1);
         let entry = &summary.entries[0];

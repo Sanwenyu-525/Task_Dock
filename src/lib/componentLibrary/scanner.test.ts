@@ -8,11 +8,73 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prepare = vi.fn();
 const commit = vi.fn();
+const cancel = vi.fn();
+const finish = vi.fn();
 
 vi.mock("./ipc", () => ({
   prepareComponentScan: (...args: unknown[]) => prepare(...args),
   commitComponentScan: (...args: unknown[]) => commit(...args),
+  cancelComponentScan: (...args: unknown[]) => cancel(...args),
+  finishComponentScan: (...args: unknown[]) => finish(...args),
 }));
+
+const workerBehavior = vi.hoisted(() => ({
+  mode: "inline" as "inline" | "error" | "pending",
+}));
+
+/**
+ * 测试专用 Worker 替身：在同一进程内调用真实解析内核。
+ * 生产入口没有同步回退；这里只是把 Worker 的消息通道替换为函数调用。
+ */
+vi.mock("./scanWorkerClient", async () => {
+  const { createScanParseCache, parseScanFiles } = await import("./scanParse");
+  let cache = createScanParseCache();
+  return {
+    runParseJob: async (
+      files: Parameters<typeof parseScanFiles>[0],
+      options: {
+        budgetMs: number;
+        signal?: AbortSignal;
+        onProgress?: (done: number, total: number) => void;
+      },
+    ) => {
+      if (workerBehavior.mode === "error") {
+        throw new Error("Cannot find module 'typescript'");
+      }
+      if (workerBehavior.mode === "pending") {
+        return new Promise((_resolve, reject) => {
+          const abort = () => {
+            const error = new Error("扫描已取消");
+            error.name = "AbortError";
+            reject(error);
+          };
+          if (options.signal?.aborted) abort();
+          else options.signal?.addEventListener("abort", abort, { once: true });
+        });
+      }
+      if (options.signal?.aborted) {
+        const error = new Error("扫描已取消");
+        error.name = "AbortError";
+        throw error;
+      }
+      try {
+        return await parseScanFiles(files, {
+          budgetMs: options.budgetMs,
+          signal: options.signal,
+          cache,
+          onProgress: options.onProgress,
+        });
+      } catch (error) {
+        // 模拟 Worker 终止：取消/异常后缓存丢弃。
+        cache = createScanParseCache();
+        throw error;
+      }
+    },
+    resetScanWorker: () => {
+      cache = createScanParseCache();
+    },
+  };
+});
 
 import { clearScannerCacheForTests, scanLocalProject } from "./scanner";
 import type { ScanFilePayload, ScanPrepareResult } from "./ipc";
@@ -87,6 +149,11 @@ beforeEach(() => {
   clearScannerCacheForTests();
   prepare.mockReset();
   commit.mockReset();
+  cancel.mockReset();
+  finish.mockReset();
+  workerBehavior.mode = "inline";
+  cancel.mockResolvedValue(true);
+  finish.mockResolvedValue(true);
   commit.mockResolvedValue({
     scanId: "scan-test",
     status: "succeeded",
@@ -102,7 +169,7 @@ describe("scanLocalProject V3", () => {
     const outcome = await scanLocalProject("src-test", undefined, { projectId: "p-1" });
     const names = outcome.report.componentsFound;
     expect(names).toBeGreaterThanOrEqual(6);
-    expect(prepare).toHaveBeenCalledWith("src-test", "p-1");
+    expect(prepare).toHaveBeenCalledWith("src-test", "p-1", expect.any(String));
     expect(commit).toHaveBeenCalledTimes(1);
     const payload = commit.mock.calls[0][0] as {
       projectId: string;
@@ -151,6 +218,29 @@ describe("scanLocalProject V3", () => {
     expect(new Set(panels.map((component) => component.id)).size).toBe(2);
   });
 
+  it("Props 默认值按组件声明隔离，同文件不同组件不共享默认值 Map", async () => {
+    const componentFile = file(
+      "src/Twin.tsx",
+      `export function Alpha({ placeholder = "alpha", size = 1 }: { placeholder?: string; size?: number }) {
+         return <div>{placeholder}{size}</div>;
+       }
+       export function Beta({ placeholder = "beta", size = 2 }: { placeholder?: string; size?: number }) {
+         return <span>{placeholder}{size}</span>;
+       }`,
+    );
+    prepare.mockResolvedValue(prepared([componentFile]));
+    await scanLocalProject("src-test");
+    const payload = commit.mock.calls[0][0] as {
+      components: Array<{ name: string; props: Array<{ name: string; defaultValue: string | null }> }>;
+    };
+    const alpha = payload.components.find((component) => component.name === "Alpha");
+    const beta = payload.components.find((component) => component.name === "Beta");
+    expect(alpha?.props.find((prop) => prop.name === "placeholder")?.defaultValue).toBe("\"alpha\"");
+    expect(beta?.props.find((prop) => prop.name === "placeholder")?.defaultValue).toBe("\"beta\"");
+    expect(alpha?.props.find((prop) => prop.name === "size")?.defaultValue).toBe("1");
+    expect(beta?.props.find((prop) => prop.name === "size")?.defaultValue).toBe("2");
+  });
+
   it("支持取消且不提交索引", async () => {
     prepare.mockResolvedValue(prepared(FILES));
     const controller = new AbortController();
@@ -161,6 +251,55 @@ describe("scanLocalProject V3", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it("prepare 尚未返回时取消会通知原生任务，且不提交", async () => {
+    let resolvePrepare: ((value: ScanPrepareResult) => void) | undefined;
+    prepare.mockImplementation(
+      () =>
+        new Promise<ScanPrepareResult>((resolve) => {
+          resolvePrepare = resolve;
+        }),
+    );
+    const controller = new AbortController();
+    const pending = scanLocalProject("src-test", undefined, {
+      signal: controller.signal,
+      scanId: "scan-pending-1",
+    });
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalled());
+    controller.abort();
+    resolvePrepare?.(prepared(FILES));
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalledWith("scan-pending-1");
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("commit 开始后不再发送取消，已开始的提交允许完成", async () => {
+    prepare.mockResolvedValue(prepared(FILES));
+    let resolveCommit: ((value: unknown) => void) | undefined;
+    commit.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCommit = resolve;
+        }),
+    );
+    const controller = new AbortController();
+    const pending = scanLocalProject("src-test", undefined, {
+      signal: controller.signal,
+      scanId: "scan-commit-1",
+    });
+    await vi.waitFor(() => expect(commit).toHaveBeenCalled(), { timeout: 5000 });
+    controller.abort();
+    resolveCommit?.({
+      scanId: "scan-commit-1",
+      status: "succeeded",
+      components: 0,
+      tokens: 0,
+      preservedPreviousIndex: false,
+    });
+    const outcome = await pending;
+    expect(outcome.result?.scanId).toBe("scan-commit-1");
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
   it("内容哈希相同的文件复用 SourceFile，重复扫描报告复用数", async () => {
     prepare.mockResolvedValue(prepared(FILES));
     const first = await scanLocalProject("src-test");
@@ -168,6 +307,39 @@ describe("scanLocalProject V3", () => {
     const second = await scanLocalProject("src-test");
     expect(second.report.reusedFiles).toBeGreaterThan(0);
     expect(prepare).toHaveBeenCalledTimes(2);
+  });
+
+  it("Worker 解析期间取消：立即 cancel + finish，且绝不提交", async () => {
+    prepare.mockResolvedValue(prepared(FILES));
+    workerBehavior.mode = "pending";
+    const controller = new AbortController();
+    const pending = scanLocalProject("src-test", undefined, {
+      signal: controller.signal,
+      scanId: "scan-worker-cancel",
+    });
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalled());
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalledWith("scan-worker-cancel");
+    expect(finish).toHaveBeenCalledWith("scan-worker-cancel");
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("Worker/TypeScript 加载异常：统一 cancel + finish，不提交半完成结果", async () => {
+    prepare.mockResolvedValue(prepared(FILES));
+    workerBehavior.mode = "error";
+    await expect(
+      scanLocalProject("src-test", undefined, { scanId: "scan-worker-error" }),
+    ).rejects.toThrow(/typescript/);
+    expect(cancel).toHaveBeenCalledWith("scan-worker-error");
+    expect(finish).toHaveBeenCalledWith("scan-worker-error");
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("扫描准备返回非 React 框架时拒绝解析且绝不提交", async () => {
+    prepare.mockResolvedValue({ ...prepared(FILES), framework: "vue" });
+    await expect(scanLocalProject("src-test")).rejects.toThrow(/UNSUPPORTED_FRAMEWORK/);
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it("预算耗尽按 partial 提交，绝不覆盖上一次完整索引", async () => {

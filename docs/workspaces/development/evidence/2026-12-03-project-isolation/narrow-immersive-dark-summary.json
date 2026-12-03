@@ -1,0 +1,92 @@
+[
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "概览",
+    "file": "36-narrow-immersive-dark-overview.png",
+    "active": "概览",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "项目管理",
+    "file": "37-narrow-immersive-dark-project-management.png",
+    "active": "项目管理,目标与计划",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "可视化",
+    "file": "38-narrow-immersive-dark-visuals.png",
+    "active": "可视化",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "开发事项",
+    "file": "39-narrow-immersive-dark-items.png",
+    "active": "开发事项",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "仓库与风险",
+    "file": "40-narrow-immersive-dark-git-risk.png",
+    "active": "仓库与风险",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "Agent 接续",
+    "file": "41-narrow-immersive-dark-agents.png",
+    "active": "Agent 接续",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "构建与验收",
+    "file": "42-narrow-immersive-dark-builds.png",
+    "active": "构建与验收",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "任务关联",
+    "file": "43-narrow-immersive-dark-links.png",
+    "active": "任务关联",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  },
+  {
+    "mode": "immersive",
+    "theme": "dark",
+    "module": "设置",
+    "file": "44-narrow-immersive-dark-settings.png",
+    "active": "设置",
+    "project": "Task Dock 桌面端开发",
+    "overflowX": false,
+    "innerWidth": 960
+  }
+]

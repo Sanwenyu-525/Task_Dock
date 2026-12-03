@@ -109,7 +109,9 @@ fn existing_items(db: &Db, ids: &[String]) -> AppResult<HashSet<String>> {
     db.with_read(|conn| {
         let sql = format!("SELECT id FROM shelf_items WHERE id IN ({placeholders})");
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |r| r.get::<_, String>(0))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |r| {
+            r.get::<_, String>(0)
+        })?;
         let mut set = HashSet::new();
         for row in rows {
             set.insert(row?);
@@ -274,13 +276,8 @@ mod tests {
 
     #[test]
     fn normalizes_tags_and_rejects_bad_input() {
-        let tags = normalize_tags(&[
-            "  素材 ".into(),
-            "#AI".into(),
-            "素材".into(),
-            "".into(),
-        ])
-        .unwrap();
+        let tags =
+            normalize_tags(&["  素材 ".into(), "#AI".into(), "素材".into(), "".into()]).unwrap();
         assert_eq!(tags, vec!["素材", "AI"]);
         assert!(normalize_tags(&["".into(), "   ".into()]).is_err());
         assert!(normalize_tags(&["a".repeat(MAX_TAG_CHARS + 1)]).is_err());

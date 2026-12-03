@@ -13,7 +13,15 @@ import {
   Shield,
   Sparkles,
 } from "lucide-react";
-import { ConfirmDialog, EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
+import {
+  ConfirmDialog,
+  EmptyState,
+  PageHeader,
+  SearchField,
+  Select,
+  WorkspaceState,
+  type SelectOption,
+} from "../../../components/ui";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
@@ -212,7 +220,14 @@ export function WorldviewPanel({
         { limit: PAGE_LIMIT, offset: 0, includeKindCounts: false },
       );
       if (token !== listSeqRef.current) return;
-      const rows = result.entries ?? [];
+      // 兑现 null/undefined 或缺 entries：按列表失败处理，落局部错误与重试，
+      // 不用空数组冒充成功空态，也不解引用空值。
+      if (!result || !Array.isArray(result.entries)) {
+        setFilteredTotal(null);
+        setLoadError("世界观列表返回为空");
+        return;
+      }
+      const rows = result.entries;
       setEntries(rows);
       // 侧栏计数用后端过滤后总数 `filteredTotal`；缺失/失败不回退成当前页条数，不显示 0。
       setFilteredTotal(typeof result.filteredTotal === "number" ? result.filteredTotal : null);
@@ -247,7 +262,11 @@ export function WorldviewPanel({
         { limit: PAGE_LIMIT, offset, includeKindCounts: false },
       );
       if (token !== moreSeqRef.current) return;
-      const rows = result.entries ?? [];
+      if (!result || !Array.isArray(result.entries)) {
+        setMoreError("世界观分页返回为空");
+        return;
+      }
+      const rows = result.entries;
       setEntries((prev) => {
         const seen = new Set(prev.map((entry) => entry.id));
         return [...prev, ...rows.filter((entry) => !seen.has(entry.id))];
@@ -275,6 +294,10 @@ export function WorldviewPanel({
         includeKindCounts: true,
       });
       if (token !== countsSeqRef.current) return;
+      if (result == null) {
+        setCountsError("题材统计返回为空");
+        return;
+      }
       // 类别计数必须用服务端 SQL GROUP BY 结果 `kindCounts`，禁止前端遍历条目统计。
       if (result.kindCounts) {
         setKindCounts({
@@ -749,12 +772,17 @@ export function WorldviewPanel({
           ? `当前筛选没有匹配条目；清空筛选后可从左侧选择查看${ctxNoun}。`
           : inKindContext
             ? `从左侧选择${ctxNoun}条目查看简介、标签与关联章节。`
-            : "从左侧选择地点、势力或规则条目查看详情。";
+            : "从左侧选择地点、势力、物品、规则能力或历史事件查看详情。";
   /** 初始未创建时的大空态图标：kind 语境用该类型图标，统一页用罗盘。 */
   const EmptyIcon = fixedKind ? KIND_STAT_ICONS[fixedKind] : Compass;
 
   return (
-    <div className="novel-worldview-shell">
+    <section className="novel-worldview-shell" aria-label="世界观资料">
+      <PageHeader
+        title="世界观资料"
+        subtitle="集中记录地点、势力、物品、规则能力、历史事件与自定义设定，按类型分派详情并维护关联章节。"
+        testId="worldview-header"
+      />
       {!inKindContext && (
       <div className="novel-wvo-filterbar">
         <span className="novel-wvo-filterbar-label">类型筛选</span>
@@ -836,13 +864,11 @@ export function WorldviewPanel({
               </span>
             </div>
             <div className="novel-toolbar">
-              <input
-                type="search"
-                className="novel-input novel-search"
-                placeholder={`搜索${ctxNoun}（名称、关键词、标签…）`}
-                aria-label={`搜索${ctxNoun}`}
+              <SearchField
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={setSearch}
+                ariaLabel={`搜索${ctxNoun}`}
+                placeholder={`搜索${ctxNoun}（名称、关键词、标签…）`}
               />
               {listState !== "empty" && (
                 <button
@@ -1200,6 +1226,6 @@ export function WorldviewPanel({
         onCancel={editor.cancelDelete}
         onConfirm={() => void removeEntry()}
       />
-    </div>
+    </section>
   );
 }

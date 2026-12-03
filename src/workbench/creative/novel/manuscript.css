@@ -25,6 +25,18 @@
   overflow: hidden;
 }
 
+@container workspace-split (max-width: 620px) {
+  /* 800/760 窗口目录只分到 42% 高度：全书统计在正文底栏已有，窄态让位给
+     至少两行章节；否则 500px 宽的目录带里只剩一行，滚动感过强。 */
+  .manuscript-root .manuscript-tree-head .ws-meta {
+    display: none;
+  }
+
+  .manuscript-root .manuscript-tree-head {
+    padding-bottom: var(--space-2);
+  }
+}
+
 .manuscript-tree {
   display: flex;
   flex-direction: column;
@@ -37,8 +49,8 @@
 .manuscript-tree-head {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 2px;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
   min-width: 0;
 }
 
@@ -93,40 +105,8 @@
   min-width: 0;
 }
 
-.manuscript-volume-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  padding: var(--space-1) 2px var(--space-1-5);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.manuscript-volume-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 2px 0;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--font-size-secondary);
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.manuscript-volume-title:hover:not(:disabled) {
-  color: var(--accent);
-}
-
-.manuscript-volume-title:disabled {
-  cursor: default;
-  color: var(--text-secondary);
-}
+/* 卷头 / 卷标题 / 章行 / 章标题 / 字数 / 新建按钮的唯一主定义集中在
+   本文件后段「正文树视觉」块；这里不再保留早期覆盖副本。 */
 
 /* 卷 / 未分卷 / 章：树形层级的可视标签。卷徽标用强调色，未分卷桶保持中性。 */
 .manuscript-node-kind {
@@ -162,126 +142,275 @@
   color: var(--accent);
 }
 
-.manuscript-chapter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: 2px var(--space-1) 2px var(--space-2-5);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  position: relative;
-}
-
-.manuscript-chapter:hover {
-  background: var(--surface-hover);
-}
-
-.manuscript-chapter.is-active {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
-  background: var(--accent-soft);
-}
-
-.manuscript-chapter.is-active::before {
-  content: "";
-  position: absolute;
-  inset-block: 5px;
-  inset-inline-start: 2px;
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-}
-
-.manuscript-chapter-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 5px 0;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--font-size-caption);
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.manuscript-chapter-title:hover {
-  color: var(--accent);
-}
-
-.manuscript-count {
-  flex: 0 0 auto;
-  font-size: var(--font-size-10);
-  color: var(--text-tertiary);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 .manuscript-row-actions {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: var(--space-1);
   flex: 0 0 auto;
 }
 
-.manuscript-row-actions .ws-btn {
-  min-height: 22px;
-  padding: 2px 5px;
-}
+/* 章行 / 章标题 / 字数 / 操作 / 新建按钮的唯一主定义在本文件后段。 */
 
-/* 章标题优先可读：操作按钮在 hover / 键盘焦点时才浮出，
-   不常驻占宽（300px 侧栏下也能看清章节名）。 */
-.manuscript-chapter .manuscript-row-actions {
-  position: absolute;
-  inset-inline-end: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  padding-inline-start: 8px;
+/* 全空结构占位：只是结构还没长出来的说明，不放第二个创建按钮。
+   创建入口唯一属于右侧大空态，避免同一动作在树里重复一次。 */
+.manuscript-tree-placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2-5) var(--space-2-5) var(--space-3);
+  border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-control);
-  background: linear-gradient(to right, transparent, var(--surface-hover) 35%);
-  opacity: 0;
-  pointer-events: none;
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
 }
 
-.manuscript-chapter:hover .manuscript-row-actions,
-.manuscript-chapter:focus-within .manuscript-row-actions {
-  opacity: 1;
-  pointer-events: auto;
+.manuscript-tree-placeholder-title {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.5;
 }
 
-.manuscript-rename-input {
+.manuscript-tree-placeholder .ws-meta {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.manuscript-tree-state {
+  width: 100%;
+}
+
+/* 未分卷桶的紧凑入口：保留能力，但不再用一整块空态和卷下的
+   「新建章节」按钮抢视觉。只有图标按钮 + accessible name。 */
+.manuscript-unfiled-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
   min-width: 0;
-  min-height: 26px;
-  padding: 0 var(--space-1-5);
-  font-size: var(--font-size-caption);
-}
-
-.manuscript-add {
-  padding: 2px var(--space-1) var(--space-1-5) var(--space-2-5);
-}
-
-.manuscript-add-btn {
-  min-height: 26px;
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-caption);
-}
-
-.manuscript-empty-row {
-  padding: var(--space-1-5) var(--space-2-5);
-  font-size: var(--font-size-micro);
+  min-height: 30px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
 }
 
-.manuscript-empty-tree {
-  padding: var(--space-2-5);
+.manuscript-unfiled-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+}
+
+.manuscript-unfiled-add {
+  flex: 0 0 auto;
+  width: 24px;
+  min-height: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* ── 编辑器空态：给业务引导，而不是「图标 + 两行字」 ───────────────── */
+.manuscript-editor-state {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.manuscript-editor-state.ws-state.ws-state--block {
+  justify-content: center;
+  padding: var(--space-6) var(--space-5);
+  background: color-mix(in srgb, var(--surface-raised) 45%, transparent);
+}
+
+/* 全书为空：唯一的首次创建入口在这里。三步说明属于业务引导，
+   不新造第二套空态皮肤，仍由 EmptyState 承担版面。 */
+.manuscript-welcome {
+  padding: clamp(var(--space-5), 4vh, var(--space-8)) var(--space-4);
+}
+
+.manuscript-welcome .empty-icon {
+  width: 46px;
+  height: 46px;
+}
+
+.manuscript-welcome .empty-title {
+  font-size: var(--font-size-card-title);
+  letter-spacing: 0.01em;
+}
+
+.manuscript-welcome .empty-hint {
+  max-width: 520px;
+  padding: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.7;
+  text-align: center;
+}
+
+.manuscript-welcome-lead {
+  display: block;
+  color: var(--text-secondary);
+}
+
+.manuscript-welcome-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--space-1-5);
+  width: 100%;
+  margin: var(--space-3-5) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}
+
+.manuscript-welcome-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.manuscript-welcome-step-index {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--font-size-10);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.manuscript-welcome-step-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.manuscript-welcome-step-copy strong {
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.manuscript-welcome-step-copy small {
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  line-height: 1.45;
+}
+
+/* 有卷无章：右侧只解释「在哪里新建」，按钮唯一属于左侧空卷头。 */
+.manuscript-stage-empty .empty-hint {
+  max-width: 400px;
+  padding: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.7;
+}
+
+.manuscript-next-step {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-3);
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-control);
+  background: var(--surface-base);
+  text-align: start;
+}
+
+.manuscript-next-step > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   font-size: var(--font-size-caption);
-  line-height: 1.6;
   color: var(--text-secondary);
+}
+
+/* 有章未选中：列出最近章节，点击即进入；这里不再出现「新建」按钮。 */
+.manuscript-chapter-select .empty-hint {
+  max-width: 420px;
+  padding: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.7;
+}
+
+.manuscript-chapter-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: var(--space-1-5);
+  width: min(560px, 100%);
+  margin-top: var(--space-4);
+  text-align: start;
+}
+
+.manuscript-picker-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "path meta"
+    "title title";
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.manuscript-picker-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  background: var(--surface-hover);
+}
+
+.manuscript-picker-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.manuscript-picker-path {
+  grid-area: path;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+}
+
+.manuscript-picker-title {
+  grid-area: title;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.manuscript-picker-meta {
+  grid-area: meta;
+  font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* 已选空章：说明行放宽到可读行长，不把「开始写」挤在 236px 内。 */
+.manuscript-blank-chapter .empty-hint {
+  max-width: 360px;
+  padding: var(--space-1-5) 0 var(--space-4);
 }
 
 /* ── 右侧写作区 ──────────────────────────────────────────────────── */
@@ -305,7 +434,7 @@
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  gap: var(--space-3-5);
+  gap: 0;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -315,11 +444,11 @@
 .manuscript-editor {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2-5);
+  gap: 0;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  padding: 2px 2px var(--space-1-5) var(--space-3);
+  padding: 0;
 }
 
 .manuscript-editor-head {
@@ -330,14 +459,6 @@
   min-width: 0;
   padding-bottom: var(--space-2-5);
   border-bottom: 1px solid var(--border-subtle);
-}
-
-.manuscript-editor-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 220px;
 }
 
 .manuscript-editor-title {
@@ -396,13 +517,6 @@
   color: var(--text-secondary);
 }
 
-.manuscript-editor-hint {
-  flex: 0 0 auto;
-  font-size: var(--font-size-micro);
-  line-height: 1.5;
-  color: var(--text-tertiary);
-}
-
 /* ── 头部计数与资料栏开关 ─────────────────────────────────────────── */
 .manuscript-editor-facts {
   display: inline-flex;
@@ -434,17 +548,15 @@
   white-space: nowrap;
 }
 
-/* ── 本章资料检查器 ───────────────────────────────────────────────── */
+/* ── 本章资料检查器：工作台停靠区，视觉由 manuscriptEditor.css 收口 ── */
 .manuscript-inspector {
-  flex: 0 0 280px;
-  max-width: 300px;
+  flex: 0 0 var(--msx-inspector-w, 300px);
+  max-width: var(--msx-inspector-w, 300px);
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 2px var(--space-1) var(--space-3) var(--space-3-5);
-  border-left: 1px solid var(--border-subtle);
-  scrollbar-width: thin;
+  overflow: hidden;
+  padding: 0;
+  border-left: 0;
 }
 
 .manuscript-inspector[hidden] {
@@ -454,39 +566,180 @@
 .chapter-context {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 0;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .chapter-context-head {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
+  flex: 0 0 auto;
+  padding: 12px 12px 7px;
+  border-bottom: 0;
+}
+
+.chapter-context-head-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .chapter-context-title {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
-.chapter-context-title strong {
+.chapter-context-title-main {
+  margin: 0;
   font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text-primary);
+}
+
+.chapter-context-title strong {
+  font-size: var(--font-size-10-5);
+  font-weight: 500;
+  color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 重新读取：放进标题行右侧，不再占一整行高度。 */
+.chapter-context-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+
+.chapter-context-refresh:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
+  color: var(--accent);
+}
+
+.chapter-context-refresh:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.chapter-context-refresh:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
 .chapter-context-counts {
-  font-size: var(--font-size-micro);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.chapter-context-count-sep {
+  color: var(--border-subtle);
+}
+
+/* 资料分类页签：固定在标题下方，内容区独立滚动。 */
+.chapter-context-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  flex: 0 0 auto;
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.chapter-context-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--font-size-10-5);
+  cursor: pointer;
+}
+
+.chapter-context-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.chapter-context-tab[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.chapter-context-tab:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -1px;
+}
+
+.chapter-context-tab-count {
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
+  font-size: var(--font-size-10);
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.chapter-context-tab[aria-selected="true"] .chapter-context-tab-count {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.chapter-context-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 12px 14px;
+  scrollbar-width: thin;
+}
+
+/* 分类页签只控制可见分组；DOM 与数据保持不变，切章不重建引用状态。 */
+.chapter-context[data-context-category="characters"] .chapter-context-group-locations,
+.chapter-context[data-context-category="characters"] .chapter-context-group-other,
+.chapter-context[data-context-category="locations"] .chapter-context-group-characters,
+.chapter-context[data-context-category="locations"] .chapter-context-group-other,
+.chapter-context[data-context-category="other"] .chapter-context-group-characters,
+.chapter-context[data-context-category="other"] .chapter-context-group-locations {
+  display: none;
 }
 
 .chapter-context-hint {
@@ -535,19 +788,33 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
   min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
 }
 
+/* 人物/地点使用同一套扁平列表行：行间分隔，不再每个人一张小卡片。 */
 .chapter-context-row {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
-  padding: 5px 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--surface-raised) 62%, transparent);
+  padding: 6px 2px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.chapter-context-row:first-child {
+  border-top: 0;
+}
+
+.chapter-context-row:hover,
+.chapter-context-row:focus-within {
+  background: color-mix(in srgb, var(--surface-hover) 55%, transparent);
 }
 
 .chapter-context-row-head {
@@ -555,6 +822,15 @@
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
+}
+
+.chapter-context-kind-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  color: var(--text-tertiary);
 }
 
 .chapter-context-name {
@@ -568,16 +844,48 @@
   white-space: nowrap;
 }
 
+.chapter-context-row-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  position: relative;
+  min-height: 22px;
+  padding-inline-start: calc(14px + var(--space-1-5));
+}
+
+/* 排序 / 解绑默认收进悬停层，人物名与备注始终优先；键盘 focus 同样可见。 */
 .chapter-context-order {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 0;
   flex: 0 0 auto;
+  padding-inline-start: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-bg-sidebar) 88%, transparent);
+  box-shadow: -8px 0 8px color-mix(in srgb, var(--color-bg-sidebar) 80%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
 }
 
 .chapter-context-order .ws-btn {
-  min-height: 20px;
-  padding: 1px 3px;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+}
+
+.chapter-context-row:hover .chapter-context-order,
+.chapter-context-row:focus-within .chapter-context-order {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .chapter-context-note {
@@ -617,36 +925,21 @@
   font-size: var(--font-size-11-5);
 }
 
-/* 行内出现类型下拉：单独一行并占满卡片宽度，避免与姓名/操作按钮抢空间。 */
-.chapter-context-row-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.chapter-context-row-meta .ui-select-trigger {
-  width: 100%;
-  min-width: 0;
-  min-height: 24px;
-  padding-block: 1px;
-  font-size: var(--font-size-11-5);
-}
-
 /* ── 折叠备注：紧凑行只用一行摘要，展开后才出现输入框 ─────────────── */
 .chapter-context-note-toggle {
   appearance: none;
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  width: 100%;
+  flex: 1 1 auto;
+  width: auto;
   min-width: 0;
-  padding: 1px 0;
+  padding: 2px 0;
   border: none;
   background: transparent;
   color: var(--text-tertiary);
   font: inherit;
-  font-size: var(--font-size-11-5);
+  font-size: var(--font-size-10-5);
   text-align: left;
   cursor: pointer;
 }
@@ -676,7 +969,15 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  padding-top: 2px;
+  margin-top: 3px;
+  padding: 6px 0 2px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.chapter-context-search-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 /* ── 添加入口：默认收起，点开后才出现搜索面板 ─────────────────────── */
@@ -712,7 +1013,7 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   min-width: 0;
@@ -827,6 +1128,20 @@
   color: var(--text-tertiary);
 }
 
+.chapter-context-sub-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.chapter-context-subcount {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+}
+
 .novel-chip-sm {
   padding: 1px 7px;
   font-size: var(--font-size-10-5);
@@ -850,13 +1165,102 @@
 
 /* ── 第四轮视觉重构：目录卡 + 稿纸卡 + 资料卡 ───────────────────────
  * 只覆盖皮肤与内部留白，不改 WorkspaceSplit 的网格/拖拽几何；350px 侧栏、
- * 720px 以下检查器抽屉、560px 覆盖式抽屉仍由下方容器查询接管。
+ * 820px 以下统一覆盖式资料抽屉，由下方容器查询接管。
  */
 .manuscript-root .workspace-split {
   border-radius: 16px;
   border-color: var(--color-border-default);
   background: var(--surface-base);
   box-shadow: var(--shadow-raised);
+}
+
+/* 停靠细分割：本页三栏间隔由 8px 命中带收为 6px，线仍由全局 ui-resizer 绘制。
+   网格列与拖拽条本体必须同为 6px，否则 8px 条会溢出 6px 轨道、压住正文边缘。 */
+.manuscript-root .workspace-split:not(.is-single) {
+  grid-template-columns: var(--workspace-split-sidebar) 6px minmax(0, 1fr);
+}
+
+.manuscript-root .workspace-split__resizer {
+  width: 6px;
+  min-width: 6px;
+}
+
+/* 显式指定三处停靠区。折叠时侧栏与分隔条 display:none，若交给自动排布，
+   主区会被塞进 0px 的第一列（专注模式正文塌成 24px 的真实回归）。主区
+   始终停第三列；窄态在下方容器查询里改到第二行。 */
+.manuscript-root .workspace-split:not(.is-single) .workspace-split__sidebar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.manuscript-root .workspace-split:not(.is-single) .workspace-split__resizer {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.manuscript-root .workspace-split:not(.is-single) .workspace-split__main {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* 正文页窄容器：目录上、正文下。资料栏在 ≤820.5 已是独立覆盖抽屉，
+   目录若继续并排会把正文压到三百多像素；本页比全局 WorkspaceSplit 的
+   560px 更早切为单列，只影响正文页。 */
+@container workspace-split (max-width: 820px) {
+  /* 窄档目录高度要给章节行：标题让位，只把收起按钮浮在工具条右上角；
+     全书统计在正文底栏已有，不重复占行。 */
+  .manuscript-root .manuscript-tree {
+    position: relative;
+  }
+
+  .manuscript-root .manuscript-tree-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: var(--z-sticky);
+    width: var(--space-7);
+    height: var(--space-7);
+    padding: 0;
+    gap: 0;
+  }
+
+  .manuscript-root.novel-msx-root .manuscript-tree-head-copy {
+    display: none;
+  }
+
+  .manuscript-root.novel-msx-root .manuscript-toolbar {
+    padding-right: calc(var(--space-8) + var(--space-1));
+  }
+
+  .manuscript-root .workspace-split:not(.is-single) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 42%) minmax(0, 1fr);
+  }
+
+  .manuscript-root .workspace-split:not(.is-single) .workspace-split__sidebar {
+    grid-column: 1;
+    grid-row: 1;
+    max-height: none;
+  }
+
+  .manuscript-root .workspace-split:not(.is-single) .workspace-split__main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .manuscript-root .workspace-split:not(.is-single) .workspace-split__resizer {
+    display: none;
+  }
+}
+
+/* 卷章目录折叠：整条 WorkspaceSplit 轨道收回 0，不占正文宽度；恢复时保留原宽度。 */
+.manuscript-root.is-tree-collapsed .workspace-split:not(.is-single) {
+  grid-template-columns: 0 0 minmax(0, 1fr);
+}
+
+.manuscript-root.is-tree-collapsed .workspace-split__sidebar,
+.manuscript-root.is-tree-collapsed .workspace-split__resizer {
+  display: none;
 }
 
 .manuscript-root .workspace-split__sidebar {
@@ -866,14 +1270,22 @@
 
 .manuscript-tree-head {
   gap: 3px;
-  padding: 2px 2px 11px;
+  padding: 2px 2px var(--space-2-5);
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .manuscript-tree-head strong {
-  font-size: 17px;
+  font-size: var(--font-size-body);
   font-weight: 650;
   letter-spacing: -0.01em;
+}
+
+.manuscript-tree-head .ws-meta {
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .manuscript-toolbar {
@@ -884,7 +1296,7 @@
   min-height: 30px;
   border-radius: var(--radius-sm);
   background: var(--surface-base);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-12-5);
 }
 
 .manuscript-tree-scroll {
@@ -893,46 +1305,405 @@
   padding-right: 3px;
 }
 
-.manuscript-volume {
-  gap: var(--space-1);
-  padding: var(--space-2) 7px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--surface-base) 62%, var(--surface-raised));
+/* 目录搜索：贴在做操区下方，高 32px；只过滤卷名/章节名，不读正文。 */
+.manuscript-tree-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 2px;
 }
 
-.manuscript-volume-head {
-  gap: var(--space-1-5);
-  padding: 1px 3px 7px;
-  border-bottom: 1px dashed var(--border-subtle);
-}
-
-.manuscript-volume-title {
+.manuscript-tree-search .ws-input {
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 29px 30px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
   font-size: var(--font-size-12-5);
 }
 
-.manuscript-chapter {
-  gap: 5px;
-  padding: 3px 5px 3px 9px;
+.manuscript-tree-search input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+.manuscript-tree-search-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+
+.manuscript-tree-search-clear {
+  position: absolute;
+  inset-inline-end: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.manuscript-tree-search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.manuscript-tree-search-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 当前章节被筛选隐藏时的轻提示：正文保持原章节，只提供回到完整目录的入口。 */
+.manuscript-search-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: var(--font-size-10-5);
+  line-height: 1.5;
+}
+
+.manuscript-search-note > svg {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.manuscript-search-note > span {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.manuscript-search-note .ws-btn {
+  min-height: 28px;
+  padding-inline: var(--space-1-5);
+  font-size: var(--font-size-10-5);
+}
+
+.manuscript-tree-state {
+  margin: 2px 2px 0;
+}
+
+.manuscript-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.manuscript-volume:first-child {
+  border-top: 0;
+}
+
+.manuscript-volume.is-current {
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 18%, transparent);
   border-radius: var(--radius-sm);
 }
 
+/* 卷头：折叠箭头 + 标题一行，次级行放真实字数与卷操作。 */
+.manuscript-volume-head {
+  display: flex;
+  flex-direction: column;
+  /* 列向容器必须显式 stretch，否则继承旧规则 align-items:center 会让长标题按 max-content 居中溢出。 */
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  padding: 1px 2px 3px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.manuscript-volume-head-main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.manuscript-volume-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.manuscript-volume-collapse:hover {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.manuscript-volume-collapse:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.manuscript-volume.is-collapsed .manuscript-volume-head {
+  border-bottom: 0;
+}
+
+.manuscript-volume-head-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-width: 0;
+  min-height: 24px;
+  padding-inline-start: calc(18px + var(--space-1-5));
+}
+
+.manuscript-volume-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manuscript-volume-title:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.manuscript-volume-title:disabled {
+  cursor: default;
+  color: var(--text-secondary);
+}
+
+.manuscript-volume-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.manuscript-volume:hover .manuscript-volume-actions,
+.manuscript-volume:focus-within .manuscript-volume-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.manuscript-chapter {
+  display: flex;
+  flex-direction: column;
+  /* 两行结构是纵向布局，必须覆盖旧单行规则里的 align-items:center，
+     否则主行会按 max-content 居中溢出，长章节名会压到相邻行。 */
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  padding: 3px 3px 2px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  position: relative;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.manuscript-chapter:hover {
+  background: var(--surface-hover);
+}
+
+/* 选中态走主题强调浅底，保持低对比；不再画页面私有左侧竖条。 */
 .manuscript-chapter.is-active {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
-  background: color-mix(in srgb, var(--accent-soft) 76%, var(--surface-raised));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 5%, transparent);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent-soft) 72%, transparent);
+  box-shadow: none;
+}
+
+.manuscript-chapter.is-active:hover {
+  background: color-mix(in srgb, var(--accent-soft) 86%, transparent);
+}
+
+.manuscript-chapter-main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding-inline-end: 1px;
+}
+
+/* 拖拽手柄只在该行处于 hover / focus / 当前章节时出现，避免常驻抢注意力。 */
+.manuscript-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 10px;
+  width: 10px;
+  cursor: grab;
+  color: var(--text-tertiary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.manuscript-chapter:hover .manuscript-drag-handle,
+.manuscript-chapter:focus-within .manuscript-drag-handle,
+.manuscript-chapter.is-active .manuscript-drag-handle {
+  opacity: 0.55;
+  pointer-events: auto;
+}
+
+.manuscript-chapter:hover .manuscript-drag-handle {
+  opacity: 0.9;
+}
+
+.manuscript-chapter.is-dragging {
+  opacity: 0.5;
+}
+
+.manuscript-chapter.is-drop-before::before,
+.manuscript-chapter.is-drop-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: 2px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  pointer-events: none;
+  z-index: var(--z-content);
+}
+
+.manuscript-chapter.is-drop-before::before {
+  top: -1px;
+}
+
+.manuscript-chapter.is-drop-after::after {
+  bottom: -1px;
+}
+
+.manuscript-chapter-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-width: 0;
+  min-height: 20px;
+  padding-inline-start: calc(10px + var(--space-1-5));
+}
+
+.manuscript-chapter.is-filtered .manuscript-chapter-sub {
+  padding-inline-start: 0;
 }
 
 .manuscript-chapter-title {
-  padding: var(--space-1-5) 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
   font-size: var(--font-size-12-5);
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manuscript-chapter-title:hover {
+  color: var(--accent);
+}
+
+.manuscript-chapter-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.manuscript-chapter.is-active .manuscript-chapter-title {
+  font-weight: 600;
 }
 
 .manuscript-count {
-  padding: 1px 5px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-hover) 70%, transparent);
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   font-size: var(--font-size-10);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.manuscript-chapter.is-active .manuscript-count {
+  color: var(--text-secondary);
+}
+
+.manuscript-row-actions .ws-btn {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+}
+
+/* 章节操作下沉到第二行：不覆盖标题；默认只在 hover / focus 出现，当前章节不再常驻按钮。 */
+.manuscript-chapter .manuscript-row-actions {
+  position: static;
+  inset: auto;
+  transform: none;
+  padding: 0;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.manuscript-chapter:hover .manuscript-row-actions,
+.manuscript-chapter:focus-within .manuscript-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.manuscript-rename-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-12-5);
+}
+
+.manuscript-empty-row {
+  padding: var(--space-1-5) calc(14px + var(--space-1-5)) var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
 }
 
 .manuscript-add {
@@ -956,148 +1727,117 @@
   color: var(--accent);
 }
 
-.manuscript-workbench {
-  gap: var(--space-3);
-  padding: var(--space-3);
+/* ── 保存异常提示：冲突是「需要决策」的警告，归档是「只读」的信息 ───── */
+.manuscript-archived-note {
+  flex-wrap: wrap;
 }
 
-.manuscript-editor {
-  gap: var(--space-3);
-  padding: 15px 18px 13px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-raised);
+.manuscript-conflict-note {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  border-inline-start: 3px solid var(--status-error);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--status-error) 7%, var(--surface-raised));
 }
 
-.manuscript-editor-head {
-  align-items: center;
-  gap: 9px;
-  padding-bottom: var(--space-3);
+.manuscript-conflict-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 260px;
+  min-width: 0;
+  line-height: 1.55;
 }
 
-.manuscript-editor-title-group {
-  gap: var(--space-1);
-}
-
-.manuscript-editor-title {
-  font-size: 22px;
+.manuscript-conflict-copy strong {
+  font-size: var(--font-size-12-5);
   font-weight: 650;
-  letter-spacing: -0.015em;
+  color: var(--status-error);
 }
 
-.manuscript-editor-stats {
-  gap: 7px;
-  font-size: var(--font-size-11-5);
+.manuscript-conflict-copy span {
+  color: var(--text-secondary);
 }
 
-.manuscript-textarea {
-  max-width: 820px;
-  min-height: 360px;
-  padding: 26px var(--space-8);
-  border-color: var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--surface-base);
-  font-size: 16.5px;
-  line-height: 2.05;
-  letter-spacing: 0.015em;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-raised) 60%, transparent);
-}
-
-.manuscript-editor-hint {
-  padding-inline: var(--space-1);
-  font-size: 10.8px;
-}
-
-.manuscript-inspector {
-  flex: 0 0 300px;
-  max-width: 320px;
-  padding: 15px var(--space-3-5);
-  border: 1px solid var(--border-subtle);
-  border-left: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-raised);
-}
-
-.chapter-context-head {
-  padding: 2px 2px var(--space-2-5);
-}
-
-.chapter-context-title strong {
-  font-size: var(--font-size-body);
-}
-
-/* ── 窄容器：资料检查器转为下方抽屉，不挤压正文 ──────────────────── */
+/* ── 窄容器：资料检查器统一为覆盖式抽屉，不参与正文高度分配 ───────── */
 /*
- * 阈值 720px 是「正文仍可读」的下限：主区宽 720 时，280px 检查器 + 14px 间距
- * 之后正文仍有约 426px。低于它就把检查器放到正文下方（独立滚动，可折叠）。
- * 真实工作台在 1600 视口下主区约 740（左侧导航 + 右侧上下文栏已占去其余宽度），
- * 因此阈值必须按主区宽度而不是窗口宽度定。
+ * 阈值按「正文仍可读」的下限计算：右侧检查器 300px + 6px 调宽带 + 编辑器
+ * 单层留白，容器低于 820px 时并排只剩约 500px 正文。820px 以下统一改为覆盖式抽屉：
+ * workbench 保持横向、editor 占满剩余空间、inspector absolute 覆盖右侧。
  */
-@container manuscript-workbench (max-width: 720px) {
-  .manuscript-workbench {
-    flex-direction: column;
-    gap: var(--space-2-5);
-  }
-
-  .manuscript-editor {
-    padding: 2px 2px 0;
-    /* 上下分区时编辑器高度被资料栏分走一半：内容必须裁在自己的列里，
-       否则底部说明会画到资料栏标题上（800×900 实测会重叠）。 */
-    overflow: hidden;
-  }
-
-  .manuscript-inspector {
-    flex: 0 0 auto;
-    max-width: none;
-    max-height: 42%;
-    padding: var(--space-2-5) 2px var(--space-1-5);
-    border-left: none;
-    border-top: 1px solid var(--border-subtle);
-  }
-
-  /* 正文区让位给固定页脚说明：最小高度由 320 → 96，只在上下分区生效。
-     96px ≈ 15px 字号下的三行，仍可读写；说明不再被挤到资料栏上。 */
-  .manuscript-textarea {
-    min-height: 96px;
-  }
-}
-
-/* 抽屉头部只在覆盖式抽屉生效的宽度出现；宽屏保持原布局。 */
+/* 抽屉头部只在覆盖式抽屉宽度出现；宽屏保持原布局。 */
 .manuscript-inspector-drawer-head {
   display: none;
 }
 
-/*
- * ≤560px（800px 窗口实测主区约 557）才是真的「装不下并排/上下分区」：
- * 检查器改为覆盖式抽屉，不参与 flex 分高，正文保持完整高度。
- * 默认收起由 React 的容器宽度监听负责，用户可随时展开。
- */
-@container manuscript-workbench (max-width: 560px) {
-  .manuscript-inspector:not([hidden]) {
+@container manuscript-workbench (max-width: 820.5px) {
+  .novel-msx-root .manuscript-workbench-frame .manuscript-inspector:not([hidden]) {
     position: absolute;
     inset: 0 0 0 auto;
     z-index: var(--z-sticky);
-    width: min(360px, 92%);
+    width: min(320px, 92%);
+    max-width: none;
     max-height: none;
-    padding: var(--space-2) var(--space-3) var(--space-2-5);
-    border-top: none;
-    border-left: 1px solid var(--border-subtle);
-    background: var(--surface-raised);
+    padding: 0;
+    border: 0;
+    border-right: none;
+    border-radius: 0;
+    background: var(--color-bg-sidebar);
     box-shadow: var(--wing-panel-shadow);
   }
 
+  /* 覆盖抽屉不参与高度分配，正文必须把状态条留在可视区内：
+     textarea 放弃最小高度，按剩余空间收缩；编辑器自身也不得溢出裁掉 footer。 */
+  .novel-msx-root .manuscript-workbench-frame .manuscript-editor {
+    gap: 0;
+    padding: var(--space-2) var(--space-3) var(--space-2);
+  }
+
+  .novel-msx-root .manuscript-workbench-frame .manuscript-editor-head {
+    gap: var(--space-1-5);
+    padding-bottom: var(--space-1-5);
+  }
+
+  .novel-msx-root .manuscript-workbench-frame .manuscript-editor-heading {
+    gap: var(--space-1);
+  }
+
+  .novel-msx-root .manuscript-workbench-frame .manuscript-editor-title {
+    font-size: var(--msx-title-font);
+    line-height: 1.25;
+  }
+
+  .novel-msx-root .manuscript-workbench-frame .manuscript-textarea {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .novel-msx-root .novel-msx-footer {
+    flex: 0 0 auto;
+  }
+
+  /* 抽屉关闭入口浮在面板顶部；资料面板标题顺势下移，避免与关闭按钮重叠。 */
+  .novel-msx-root .manuscript-inspector[data-drawer="true"] .chapter-context-head {
+    padding-top: 34px;
+  }
+
   .manuscript-inspector-drawer-head {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-3);
+    z-index: var(--z-content);
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding-bottom: var(--space-1-5);
-    margin-bottom: var(--space-1);
-    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .manuscript-inspector-drawer-head .ws-btn {
+    background: var(--color-bg-sidebar);
+    border: 1px solid var(--border-subtle);
   }
 }
+
 
 @container manuscript-workbench (max-width: 620px) {
   .manuscript-editor-head {
@@ -1110,8 +1850,44 @@
     line-height: 1.9;
   }
 
+  /*
+   * 960px 窗口实测编辑器容器约 398px：面包屑、保存胶囊、上下章、资料开关
+   * 会挤成两行，把保存胶囊单独顶到标题上方。这里只收窄面包屑并取消右侧换行，
+   * 让 34px 单行头部稳定成立；800/760 窗口容器更宽，不触发此规则。
+   */
+  @container manuscript-workbench (max-width: 460px) {
+    .novel-msx-root .manuscript-editor-head {
+      flex-wrap: nowrap;
+      gap: var(--space-1-5);
+    }
+
+    .novel-msx-root .novel-msx-breadcrumb {
+      flex: 0 1 auto;
+      max-width: 130px;
+      overflow: hidden;
+    }
+
+    .novel-msx-root .novel-msx-head-right {
+      flex-wrap: nowrap;
+      gap: var(--space-1);
+    }
+  }
+
   .manuscript-editor-facts {
     order: 3;
+  }
+
+  /* 620px 下底部状态条允许换行，左右两组都从行首排列，不裁掉任何一项。 */
+  .novel-msx-footer {
+    align-items: flex-start;
+  }
+
+  .novel-msx-footer-group {
+    flex: 1 1 100%;
+  }
+
+  .novel-msx-footer-group + .novel-msx-footer-group {
+    justify-content: flex-start;
   }
 }
 

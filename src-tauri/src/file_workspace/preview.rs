@@ -49,8 +49,8 @@ fn prune(map: &mut HashMap<String, PreviewToken>) {
 
 /// 注册一个可预览媒体文件；返回给 WebView 的短期 URL。
 pub fn register_media_url(path: &Path) -> AppResult<String> {
-    let meta = std::fs::metadata(path)
-        .map_err(|e| AppError::NotFound(format!("媒体文件不可读: {e}")))?;
+    let meta =
+        std::fs::metadata(path).map_err(|e| AppError::NotFound(format!("媒体文件不可读: {e}")))?;
     if !meta.is_file() {
         return Err(AppError::Validation("仅支持预览单个文件".into()));
     }

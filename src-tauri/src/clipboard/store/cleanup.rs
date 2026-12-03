@@ -287,5 +287,3 @@ pub fn clear_history(db: &Db, root: &Path) -> AppResult<ClearReport> {
         items_retained: retained,
     })
 }
-
-

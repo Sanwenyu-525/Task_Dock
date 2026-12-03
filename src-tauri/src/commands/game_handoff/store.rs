@@ -10,7 +10,11 @@ use super::model::{
     MAX_REF_IDS,
 };
 
-pub(super) fn load_object_meta(conn: &Connection, project_id: &str, object_id: &str) -> AppResult<ObjectMeta> {
+pub(super) fn load_object_meta(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<ObjectMeta> {
     conn.query_row(
         "SELECT name, object_type, summary, lifecycle_status, revision, parent_object_id
          FROM game_content_objects WHERE id = ?1 AND project_id = ?2",
@@ -37,7 +41,11 @@ pub(super) fn require_writable_object(meta: &ObjectMeta) -> AppResult<()> {
     Ok(())
 }
 
-pub(super) fn load_task_meta(conn: &Connection, project_id: &str, task_id: &str) -> AppResult<TaskMeta> {
+pub(super) fn load_task_meta(
+    conn: &Connection,
+    project_id: &str,
+    task_id: &str,
+) -> AppResult<TaskMeta> {
     conn.query_row(
         "SELECT title, status, stage FROM workspace_items
          WHERE id = ?1 AND project_id = ?2",
@@ -127,7 +135,11 @@ pub(super) fn load_authorized_refs(
     Ok(out)
 }
 
-pub(super) fn load_handoff(conn: &Connection, project_id: &str, handoff_id: &str) -> AppResult<GameHandoff> {
+pub(super) fn load_handoff(
+    conn: &Connection,
+    project_id: &str,
+    handoff_id: &str,
+) -> AppResult<GameHandoff> {
     let row = conn
         .query_row(
             "SELECT h.id, h.project_id, h.object_id, h.object_revision,
@@ -194,8 +206,12 @@ pub(super) fn load_handoff(conn: &Connection, project_id: &str, handoff_id: &str
         .ok_or_else(|| AppError::NotFound(format!("交接不存在或不属于当前项目: {handoff_id}")))?;
     let (mut handoff, raw_ref_ids) = (row.0, row.1);
     handoff.object_revision_stale = handoff.object_current_revision != handoff.object_revision;
-    handoff.authorized_refs =
-        load_authorized_refs(conn, project_id, &handoff.object_id, &parse_ref_ids(&raw_ref_ids))?;
+    handoff.authorized_refs = load_authorized_refs(
+        conn,
+        project_id,
+        &handoff.object_id,
+        &parse_ref_ids(&raw_ref_ids),
+    )?;
 
     if let Some(task_id) = handoff.task_item_id.as_deref() {
         handoff.task_title = conn
@@ -218,8 +234,8 @@ pub(super) fn load_handoff(conn: &Connection, project_id: &str, handoff_id: &str
             .optional()?;
     }
 
-    let (report_count, latest_report_id, latest_result): (i64, Option<String>, Option<String>) = conn
-        .query_row(
+    let (report_count, latest_report_id, latest_result): (i64, Option<String>, Option<String>) =
+        conn.query_row(
             "SELECT COUNT(*),
                     (SELECT id FROM game_delivery_reports
                      WHERE project_id = ?1 AND handoff_id = ?2
@@ -247,7 +263,11 @@ pub(super) fn load_handoff(conn: &Connection, project_id: &str, handoff_id: &str
     Ok(handoff)
 }
 
-pub(super) fn load_report(conn: &Connection, project_id: &str, report_id: &str) -> AppResult<GameDeliveryReport> {
+pub(super) fn load_report(
+    conn: &Connection,
+    project_id: &str,
+    report_id: &str,
+) -> AppResult<GameDeliveryReport> {
     conn.query_row(
         "SELECT r.id, r.project_id, r.handoff_id, r.object_id, r.base_object_revision,
                 r.design_version_id, r.result, r.summary, r.completed_items_json,

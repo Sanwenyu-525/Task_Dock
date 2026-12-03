@@ -158,3 +158,74 @@
 | Rust 笔记测试 | 编译超时，未取得结果 | `.../baseline-rust-notes.log` |
 | Rust 双过滤参数 | 命令参数错误 | `.../baseline-rust.log` |
 | 运行态 | 未执行 | — |
+
+### 8.4 2026-12-01 第三轮缺陷修复矩阵（已验证回写）
+
+> 本节不修改 8.3 / 2026-11-28 的历史结论；状态按 已实现/已测试/已验证/未验证/BLOCKED 分开。
+> 本轮实际定向 8 个测试文件 **212/212** 通过；`pnpm typecheck`、`pnpm build` 通过。
+> 运行态 UI 因 Windows 会话锁屏（LogonUI 存在，GCU 输入被拒）统一记为 **BLOCKED**，
+> 不引用第二阶段截图冒充本轮证据。
+
+| # | 验收项 | 实现 | 自动化 | 运行态 | 备注 |
+|---|---|---|---|---|---|
+| CI-23 | 全局定位 Token 单调递增（不依赖 `pendingLocate`） | 已实现 | 已测试 | BLOCKED | `requestLocate` 改用 `++locateSeq`；GlobalSearch 40 例 |
+| CI-24 | 旧定位迟到不覆盖新定位 | 已实现 | 已测试 | BLOCKED | `ensureItem` token guard；Inbox A/B 成功与失败并发各 1 例 |
+| CI-25 | converted 不提供标记已处理 | 已实现 | 已测试 | BLOCKED | 行内/详情统一 `status=inbox`；旧「补标记」成功测试已删除 |
+| CI-26 | 越页 locateItem 三操作计数一致 | 已实现 | 已测试 | BLOCKED | `findCaptureRecord` items→locateItem；useCaptureStore 26 例 |
+| CI-27 | 图片附件 en-US 国际化 | 已实现 | 已测试 | BLOCKED | Attachment 14 例，其中 en-US 3 例；zh/en 键镜像 |
+| CI-28 | 主窗口 quick-capture 事件回调 | 已实现 | 已测试 | BLOCKED | `App.test.tsx` 22 例，本轮新增 6 例 |
+
+**证据**：`C:\taskdock-work\vitest-round3-final.log`（8 files / 212 tests）、
+`typecheck-round3.log`、`build-round3.log`。UI 证据缺口见第三轮报告 §5。
+
+## 9. 2026-12-01 快速记录持久化专项
+
+> 目标：区分「没有写库」「写了但看不到」「刷新/状态同步失败」，不以 Toast 判断成功。
+> 当前基线：用户库 `quick_capture_items` 与 `tasks` 中存在 2026-12-01 的 task 记录，
+> 证明至少一次 task 提交真实落库；同一时段无失败草稿（后被成功提交清空）。
+
+### 9.1 根因调查结论
+
+| 假设 | 结论 | 证据 |
+|---|---|---|
+| 前端未触发提交 | 排除（现有 48 例组件测试覆盖提交/失败重试/连点） | `CaptureApp.test.tsx` |
+| 前端参数错误 | 排除（`composeSubmitInput` 27 例；洗手链路字段与后端一致） | `captureUtils.test.ts` |
+| 后端命令未执行 | 排除（命令已注册；库中存在同入口成功记录） | `lib.rs` / 用户库 |
+| 数据库未写入 | 排除（task 记录存在且 `task_id` 有效） | 用户库查询 |
+| 写入成功但前端未收到事件 | 排除（事件在主窗/工作台双监听，测试覆盖） | `App.test.tsx` |
+| 任务列表未刷新 | 部分：刷新存在，但新任务可能在默认视图不可见 | `useTasksStore.refresh` |
+| 期望关联当前项目 | 排除：当前入口无项目上下文（见 CAPTURE_INTEGRATION §9） | 代码核对 |
+| 收集箱筛选导致误以为消失 | **确认是主因之一**：task/todo 提交后 `status=converted`，不进入「未处理」 | `store.rs::submit` |
+| 成功后再保存被静默拦截 | **确认缺陷（已修复）**：成功分支未释放 `submitLockRef`，窗口未收起/收起失败时后续保存被静默拦截 | `CaptureApp.tsx::submit`；新增回归用例 |
+
+### 9.2 验收项
+
+| # | 验收项 | 实现 | 自动化 | 运行态 | 备注 |
+|---|---|---|---|---|---|
+| QC-01 | task 提交写 `tasks` + `quick_capture_items` 并回写 `task_id` | 已实现 | 已测试 | 未执行 | Rust store 18 例通过 |
+| QC-02 | todo 提交不解析时间/提醒 | 已实现 | 已测试 | 未执行 | 同上 |
+| QC-03 | idea/text/link 只进收集箱 | 已实现 | 已测试 | 未执行 | 同上 |
+| QC-04 | link 的 url/note 分列、正文完整 | 已实现 | 已测试 | 未执行 | Rust + 前端 |
+| QC-05 | 多行正文首行进标题、其余进描述 | 已实现 | 已测试 | 未执行 | Rust store |
+| QC-06 | 数据库失败整体回滚并保留草稿 | 已实现 | 已测试 | 未执行 | Rust store |
+| QC-07 | 重复提交幂等且不重复建任务 | 已实现 | 已测试 | 未执行 | Rust store |
+| QC-08 | 附件提交失败回滚、草稿保图 | 已实现 | 已测试 | 未执行 | Rust store |
+| QC-09 | 成功后再次保存必须有反馈（不静默） | 已实现 | 已测试 | 未执行 | CaptureApp 49 例；新增「成功后未收起再保存」用例 |
+| QC-10 | 主窗对新建任务给出可定位确认 | 已实现 | 已测试 | 未执行 | App 23 例；事件载荷 → fetchTask → Toast |
+| QC-11 | 「查看」定位到任务并复位筛选 | 已实现 | 已测试 | 未执行 | `quickCaptureLocate` 复用 `pendingLocate` |
+| QC-12 | 重启后五种类型记录可读 | 已实现 | 已测试 | 未执行 | Rust store（临时库重建场景） |
+| QC-13 | 全局入口不自动关联项目 | 已实现（现状） | 代码审查 | 未执行 | 无 project_id，见 CAPTURE_INTEGRATION §9 |
+
+### 9.3 未执行项与环境阻塞
+
+- Windows 原生窗口内的真实快捷键/托盘唤起与系统输入法场景：**未执行**；
+- 真实数据库磁盘写失败注入：只做单元级失败路径（Rust store 回滚用例）；
+- 本轮新编译的 Rust 测试二进制无法启动：`0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND`
+  （新二进制导入 `api-ms-win-crt-private-l1-1-0.dll`），属共享工作区工具链阻塞；
+  使用 19:19 已构建的测试二进制执行 `quick_capture::store::tests` → **18 passed**，
+  该二进制同样包含当前 `quick_capture/store.rs`（本轮未修改该文件），可作为收集层证据；
+- 前端证据：`npx vitest run src/capture/CaptureApp.test.tsx` → **49 passed**；
+  `src/App.test.tsx` → **23 passed**；
+- 本节不提前写整体 PASS。
+
+

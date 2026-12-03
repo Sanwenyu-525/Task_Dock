@@ -78,7 +78,7 @@ npm run integrate -- task add --id files-rescan --owner agent-a --module 资源�
 # 真实执行：在 <仓库>-integration-verify 的干净 detached 工作区 checkout 到交付提交，
 # 按该提交核对依赖，直接执行命令，日志与退出码写入台账（失败仍写记录并返回 2）
 npm run integrate -- task verify --id files-rescan --commit <交付提交> --cmd "npm test -- src/components/files" \
-    [--timeout <秒>]  # 可选运行超时
+    [--timeout <秒>]  # 可选运行超时；超时终止整棵进程树并记录 timedOut
 npm run integrate -- task ready --id files-rescan --commit <交付提交>
 ```
 
@@ -94,6 +94,8 @@ npm run integrate -- task ready --id files-rescan --commit <交付提交>
   写 `source=executed`、`commit`、`logPath`、`exitCode`、`durationMs`；兼容字段 `schedulerTaskId` 固定为 null。`task check`
   是人工登记，只记 `source=external`；没有证据的手动登记可用于留痕，但不能让任务进入待集成。
   集成时工具还会执行一次真实的静态检查（`--check static`，默认），这次结果才是「快照可构建」的证据。
+- **超时语义**：`--timeout` 省略时为 0（不设限）；显式设置后，超时会终止整棵进程树（含 npm/node/git 子进程），
+  台账记录 `timedOut=true` 与真实退出码，日志追加 `[timeout]` 标记；不得为了测试通过而跳过 `task verify` 或降低检查强度。
 - **检查绑定提交**：`task verify --commit` 必须是任务当前交付提交；返工时（任务为 `accept-failed`/
   `developing`）允许先验证修复提交，但只有随后 `task ready --commit <修复提交>` 才会更新交付关联。
   验证期间任务若被改成别的交付提交，结果不会写入台账，需重新验证。不能把旧版本上的通过记录用于新版本。

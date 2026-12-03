@@ -3,9 +3,9 @@
 > 文档状态：Accepted（实施记录）
 > 文档类型：Acceptance / Progress Report
 > 责任模块：Collection / Shelf / Notes
-> 最后更新：2026-12-02
-> 实现状态：partial（P0–P7 代码已落地；完整构建与少量运行态路径未闭环）
-> 验收结论：CONDITIONAL_PASS（自动化定向测试、后端集成、备份往返与隔离实例核心 UI 已通过；完整构建受外部未提交改动阻断）
+> 最后更新：2026-12-03
+> 实现状态：complete（V2 功能范围）；仓库级构建仍被外部未提交改动阻断
+> 验收结论：CONDITIONAL_PASS（V2 功能与运行态路径 PASS；完整 typecheck/build 为 BLOCKED_EXTERNAL，不计为通过）
 
 ## 1. 范围与结论
 
@@ -18,22 +18,23 @@
 - P4：Capture 追加到已有笔记已落地（revision CAS、重复来源跳过）。
 - P5：Notes 分类、标签、筛选与管理已落地。
 - P6：Notes 弱引用 Shelf 条目已落地（失效态、解除引用、定位）。
-- P7：v121 迁移、Shelf/Capture 后端集成测试、V2 备份/恢复往返与隔离实例核心 UI 已通过；完整构建仍被外部未提交改动阻断。
+- P7：v121 迁移、Shelf/Capture 后端集成测试、V2 备份/恢复往返与隔离实例完整 V2 UI 已通过；完整构建仍被外部未提交改动阻断。
 
-**当前结论：P0–P7 功能与定向验收完成（CONDITIONAL_PASS）；前端定向测试、Rust 后端集成测试、备份往返、静态检查与隔离实例核心 UI 通过；完整构建受外部并发改动阻断。**
+**当前结论：P0–P7 功能与运行态验收 PASS；完整构建为 BLOCKED_EXTERNAL，因此整体仍记 CONDITIONAL_PASS。**
+2026-12-03 复验补齐 Alt+拖动归组、批量转任务、弱引用失效提示与 CAS 冲突/覆盖保存；期间发现并修复“笔记嵌套 input 用 expectedRevision 导致 Rust 端 CAS 基线被静默丢弃”的真实缺陷。前端定向 193/193、Rust 后端 3/3、备份往返 1/1、CAS 单元测试 1/1 均通过。完整 `pnpm typecheck` / `vite build` 仍被外部未提交文件阻断，未生成最终构建包。
 
 ## 2. 分阶段状态
 
 | 阶段 | 实现状态 | 自动化证据 | 运行态验收 |
 | --- | --- | --- | --- |
-| P0 文档接入 | 完成 | `pnpm docs:check` 已执行；19 errors = 17 个其他任务断链 + 2 个 HEAD/工作区备份规则差异（由本轮未提交 V2 表导致，提交后消失） | 不适用 |
-| P1 Shelf 分区 | 代码完成 | `ShelfGroupManager.test.tsx` 2/2；`ShelfWorkspace.test.tsx` 44/44；Rust 集成测试验证外观/排序/批量归组/删除回退 | 未执行 |
-| P2 分区投递 | 代码完成 | `CaptureDeliveryDialog.test.tsx` 1/1；Rust 集成测试验证同捕获+分区幂等 | 未执行 |
-| P3 专注/批量 | 代码完成 | `CaptureFocusPane.test.tsx` 3/3；`CaptureInboxPanel.test.tsx` 批量用例通过；Rust 集成测试验证会话高水位与批量逐项报告 | 未执行 |
-| P4 追加笔记 | 代码完成 | `CaptureAppendDialog.test.tsx` 2/2；Notes 后端追加测试已补，尚未执行 | 未执行 |
-| P5 分类/标签 | 代码完成 | `NotesPanel.test.tsx` 分类/标签用例通过；`NoteEditor.test.tsx` 标签用例通过 | 未执行 |
-| P6 Shelf 引用 | 代码完成 | `NoteEditor.test.tsx` 引用展示/失效用例通过 | 未执行 |
-| P7 集成验收 | 完成（构建除外） | v121 迁移与 Shelf/Capture 后端集成测试 3/3；V2 五表 + 收集箱核心三表备份往返 1/1；完整构建受外部并发改动阻断 | 隔离实例核心 UI 已通过；Alt 拖拽、批量转任务未单独验证 |
+| P0 文档接入 | 完成 | `pnpm docs:check` 2026-12-03 复跑：599 Markdown / 1742 links；19 errors = 17 个 `component-library/13` 外部断链 + 2 个 `migrations.rs` database_fact 解析错误；V2 报告无新增断链 | 不适用 |
+| P1 Shelf 分区 | 代码完成 | `ShelfGroupManager.test.tsx` 2/2；`ShelfWorkspace.test.tsx` 44/44；Rust 集成测试验证外观/排序/批量归组/删除回退 | 通过（P7 隔离实例） |
+| P2 分区投递 | 代码完成 | `CaptureDeliveryDialog.test.tsx` 1/1；Rust 集成测试验证同捕获+分区幂等 | 通过（P7 隔离实例） |
+| P3 专注/批量 | 代码完成 | `CaptureFocusPane.test.tsx` 3/3；`CaptureInboxPanel.test.tsx` 批量用例通过；Rust 集成测试验证会话高水位与批量逐项报告 | 通过（P7 隔离实例，含批量转任务） |
+| P4 追加笔记 | 代码完成 | `CaptureAppendDialog.test.tsx` 2/2；Notes 追加/CAS 用例通过 | 通过（P7 隔离实例） |
+| P5 分类/标签 | 代码完成 | `NotesPanel.test.tsx` 分类/标签用例通过；`NoteEditor.test.tsx` 标签用例通过 | 通过（P7 隔离实例） |
+| P6 Shelf 引用 | 代码完成 | `NoteEditor.test.tsx` 引用展示/失效用例通过 | 通过（P7 隔离实例，含弱引用失效） |
+| P7 集成验收 | 完成（构建除外） | v121 迁移与 Shelf/Capture 后端集成测试 3/3；V2 五表 + 收集箱核心三表备份往返 1/1；CAS 单元测试 1/1；完整构建受外部并发改动阻断 | 隔离实例真实 UI 通过：Alt+拖动归组、批量转任务、弱引用失效、CAS 冲突与覆盖保存 |
 
 ## 3. 已落地的关键实现
 
@@ -69,10 +70,11 @@
 - 分类/标签筛选参数已补到 `bridge.notesList`。
 - 引用暂存失效判定同时看 `state=missing` 与 `exists_state=missing`，文件被删除但条目行仍在时也显示“已失效”并禁止定位。
 - 分类删除将笔记归未分类；标签最多 20 个、单个 32 字符、NOCASE 去重，均不递增正文 revision。
+- 2026-12-03 修复 `notes_update` 嵌套 `input` 的 CAS 字段名：前端必须发送 serde 字段名 `expected_revision`，不能发送 Tauri 顶层参数惯用的 `expectedRevision`；否则 Rust 端 `#[serde(default)]` 会把基线静默置空，自动保存将失去并发保护。
 
 ## 4. 验证证据
 
-### 4.1 通过项
+### 4.1 此前通过项（2026-12-02）
 
 本轮相关前端定向测试合计 **193/193** 通过（12 个测试文件），另有 Rust 后端集成测试 **3/3** 通过。
 
@@ -92,24 +94,48 @@
 
 | 检查 | 结果 | 原因 / 日志 |
 | --- | --- | --- |
-| `pnpm typecheck` | exit 2 | 剩余错误均在 `NavIcons.test.tsx`、`workbench/creative/novel/*`、`GenericItemsPanel.test.tsx` 等外部未提交改动；V2 文件错误已清零。日志 `C:\taskdock-work\typecheck-v2-full3.log` |
-| `pnpm build` | exit 2 | 同上，被外部 TypeScript 错误阻断。日志 `C:\taskdock-work\build-v2.log` |
-| `vite build`（跳过 tsc） | exit 1 | `scanWorkerClient.ts` 的 `worker.format=iife` 与 Rollup 代码分割不兼容，属构建配置/外部改动。日志 `C:\taskdock-work\vite-build-v2.log` |
-| Rust 库内单元测试 | 阻断 | 外部未提交测试模块仍在变动：本轮依次遇到 `project_hub/creation/tests/part_01.rs` 路径错误、`dragdrop/windows_ole/worker.rs` 属性错误，`cargo test --lib` 无法编译。独立集成测试与备份往返测试不受影响并已通过。日志 `C:\taskdock-work\cargo-test-notes-v2-retry.log` |
-| 真实 Tauri 运行态 | 部分通过 | 隔离实例验证：分区管理/外观/排序/删除回退、专注投递、批量标记、笔记分类/标签/Shelf 引用、批量追加、条目移组。未单独验证：Alt 拖拽真实鼠标路径、批量转任务、CAS 冲突与失效引用提示。截图在会话内，未落盘。 |
+| `pnpm typecheck` | exit 2 | 最终复跑唯一错误在外部未跟踪 `src/components/ui/NavIcons.test.tsx:49 TS6133 'token'`；V2 文件无错误。日志 `C:\taskdock-work\typecheck-v2-final-2026-12-03.log` |
+| `pnpm build` | 未执行 | 入口先跑 typecheck；当前 typecheck 已被上述外部错误阻断，不能把未执行记为通过 |
+| `vite build`（跳过 tsc） | exit 1 | `scanWorkerClient.ts` 的 `worker.format=iife` 与 Rollup 代码分割不兼容，属外部未跟踪构建配置。日志 `C:\taskdock-work\vite-build-v2-accept-rerun-2026-12-03.log` |
+| Rust 全量库内测试 | 未执行 | 本轮只执行 Notes CAS 定向单测 1/1；全量 `cargo test --lib` 未跑，不能声称全绿 |
+| 真实 Tauri 运行态 | 通过（V2 范围） | 隔离实例已覆盖 Alt+拖动、批量转任务、弱引用失效、CAS 冲突/覆盖保存；构建包未生成，不替代安装包验收 |
+
+### 4.3 2026-12-03 当前代码复验
+
+本轮不再沿用上一轮结论，按当前工作树重新执行：
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| V2 前端定向测试（12 文件） | **193/193 通过** | `C:\taskdock-work\vitest-v2-accept-rerun-2026-12-03.log` |
+| Rust 后端集成（Shelf/Capture/v121） | **3/3 通过** | `C:\taskdock-work\cargo-test-v2-backend-rerun-2026-12-03.log` |
+| V2 备份/恢复往返 | **1/1 通过** | `C:\taskdock-work\cargo-test-v2-backup-rerun-2026-12-03.log` |
+| Notes CAS 单元测试 | **1/1 通过** | `C:\taskdock-work\cargo-test-note-cas-2026-12-03.log` |
+| `pnpm typecheck` | exit 2；唯一错误为外部未跟踪 `NavIcons.test.tsx`，V2 路径无错误 | `C:\taskdock-work\typecheck-v2-final-2026-12-03.log` |
+| `pnpm exec vite build` | exit 1；`scanWorkerClient.ts` 的 `worker.format=iife` 阻断 | `C:\taskdock-work\vite-build-v2-accept-rerun-2026-12-03.log` |
+
+**本轮发现并修复的 CAS 缺陷：**
+- 现象：真实 UI 中先加载笔记、再在 700 ms 自动保存窗口内把数据库 revision 从 N 改成 N+1，自动保存仍成功而不是报冲突，说明前端未把 CAS 基线传给后端。
+- 根因：`notes_update` 的嵌套 `input` 由 serde 按 Rust 字段名反序列化；前端却发送 `expectedRevision`，Rust `UpdateNoteInput.expected_revision` 因 `#[serde(default)]` 被静默置空，CAS 实际关闭。Tauri 命令宏只对顶层参数做 camelCase，不会改嵌套结构体字段。
+- 修复：`src/store/useNotesStore.ts` 改为发送 `expected_revision`；同步修正 `useNotesStore.test.ts` 的假后端字段名，避免测试继续掩盖线上协议差异。
+- 修复后真实 UI：编辑中制造外部 revision 变化，界面出现“保存失败：内容已被其他窗口修改”，提供“放弃本地修改 / 覆盖保存”；数据库未被自动保存推进。点击“覆盖保存”后写回成功，revision 12、正文长度 174。证据截图 `C:\taskdock-work\evidence\cas-conflict.png`、`C:\taskdock-work\evidence\cas-force-overwrite.png`。
+
+**本轮补齐的真实隔离 UI 路径**（数据目录 `D:\Develop\task_dock\tmp\debug\collection-notes-v2-ui`）：
+- Alt+拖动：从默认暂存把“验收捕获 B”拖入自定义分区“Alt拖拽验收区”，默认暂存 `0/0`、目标分区 `1/1`；真实按住 Alt 的原生鼠标拖动，截图确认。
+- 批量转任务：快速收集 1 条未处理“验收捕获 C”，批量处理选择“转为任务”后显示“已转为任务 / 查看任务”，左侧任务计数 1、未处理 0、全部 3。
+- 弱引用失效：删除被笔记引用的 Shelf 条目后，笔记引用 chip 显示原始 UUID + 警告图标，UIA 可读名称为 `f957d178-63c8-43a1-8277-674c9be9ea51 · 已失效`；证据截图 `C:\taskdock-work\evidence\weakref-invalid.png`。
 
 ## 5. 未完成与风险
 
-- P7 备份/恢复往返已通过；完整构建仍被外部未提交改动阻断，移动端 metadata、MCP 协议边界、真实升级库回放未验收。
-- 隔离实例运行态只覆盖核心路径；Alt 拖拽真实鼠标、批量转任务、CAS 冲突与弱引用失效提示未单独执行。
+- P7 备份/恢复往返已通过；完整构建仍被外部未提交改动阻断（最终 `pnpm typecheck` 仅剩 `NavIcons.test.tsx` 的未使用变量，`vite build` 被 `scanWorkerClient.ts` 阻断），未生成最终构建包，移动端 metadata、MCP 协议边界、真实升级库回放未验收。
+- 隔离运行态已覆盖 V2 主要路径（含 Alt 拖动、批量转任务、弱引用失效、CAS 冲突/覆盖），但尚未用最终构建包复跑；本轮 CAS 修复也只在 Vite dev 热更新后的隔离实例验证。
 - `CaptureFocusPane`、`ShelfGroupManager`、`NoteEditor` 新增文案仍为中文硬编码，未走 zh/en 词条。
 - 批量删除一期未实现。
 - Shelf 分区看板每分区首屏 100 条，更多需“查看全部”；不是无限滚动。
 - 专注页的“跳过”与“下一条”在部分路径都会计入跳过统计，语义仍可再收敛。
-- 完整前端测试、Rust 库内测试与完整构建仍受外部未提交改动或外部编译错误阻断；备份往返与隔离实例核心运行态已完成，本报告不替代完整构建验收结论。
+- 完整前端测试、Rust 全量库内测试与完整构建仍受外部未提交改动或外部编译错误阻断；V2 定向测试、集成测试、备份往返与隔离实例运行态已完成，本报告不替代完整构建验收结论。
 
 ## 6. 后续入口
 
 1. 外部并发改动清理后，重跑 `pnpm typecheck`、`pnpm build`，并保存最终构建包与 SHA256。
-2. 补测 Alt 拖拽、批量转任务与弱引用失效提示，并保存真实截图。
-3. 完成完整构建后，才能把 V2 文档验收结论从 `CONDITIONAL_PASS` 改为 `PASS`。
+2. 用最终构建包（而非 Vite dev）复跑 Alt 拖动、批量转任务、弱引用失效与 CAS 冲突，保存独立截图。
+3. 完成完整构建后，才能把整体验收结论从 `CONDITIONAL_PASS` 改为 `PASS`。

@@ -32,6 +32,9 @@ export type CreativeModuleId =
   | "items"
   | "links"
   | "settings"
+  // 壳层内置通用项目管理页（ADR-0027）：与 `WorkspaceModuleId` 同名 id 共用；
+  // 内容由壳层 `ProjectManagementPanel` 渲染，不进入任何专业领域注册表。
+  | "projectManagement"
   // 小说 B2
   | "characters"
   | "worldview"

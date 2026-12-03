@@ -154,7 +154,10 @@ fn collab_assets_survive_full_and_quick_backup_restore() {
             2,
             "{:?} 备份必须打包全部协作资产（实际 {:?}）",
             kind,
-            read.assets.iter().map(|a| a.rel.clone()).collect::<Vec<_>>()
+            read.assets
+                .iter()
+                .map(|a| a.rel.clone())
+                .collect::<Vec<_>>()
         );
         for asset in &collab {
             assert_eq!(asset.sha256.len(), 64, "必须记录 SHA-256");
@@ -187,10 +190,18 @@ fn collab_assets_survive_full_and_quick_backup_restore() {
     assert_eq!(rows.len(), 2);
     for (id, path, sha) in &rows {
         assert!(
-            path.starts_with(&target_dir.join("collab-assets").to_string_lossy().to_string()),
+            path.starts_with(
+                &target_dir
+                    .join("collab-assets")
+                    .to_string_lossy()
+                    .to_string()
+            ),
             "路径必须映射到当前设备数据目录：{path}"
         );
-        assert!(Path::new(path).is_file(), "数据库路径必须指向真实文件：{path}");
+        assert!(
+            Path::new(path).is_file(),
+            "数据库路径必须指向真实文件：{path}"
+        );
         let bytes = std::fs::read(path).expect("读取恢复文件");
         assert_eq!(
             task_dock_lib::collab::util::sha256_bytes(&bytes),
@@ -229,13 +240,8 @@ fn backup_fails_when_collab_asset_file_is_missing() {
     std::fs::remove_file(&asset.path).expect("删除资产文件");
 
     let target = source_dir.join("backups").join("missing.tdb");
-    let err = backup::write_bundle(
-        &db,
-        sources(&source_dir),
-        &target,
-        BackupKind::Full,
-    )
-    .expect_err("缺失资产必须阻断备份");
+    let err = backup::write_bundle(&db, sources(&source_dir), &target, BackupKind::Full)
+        .expect_err("缺失资产必须阻断备份");
     assert!(
         err.to_string().contains("协作资产文件缺失"),
         "错误信息必须明确指出缺失资产：{err}"

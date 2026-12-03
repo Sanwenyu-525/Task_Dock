@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   AlertTriangle, Blocks, ChevronDown, ChevronUp, EyeOff, LayoutGrid, LocateFixed,
-  Monitor, Plus, RotateCcw, X,
+  Monitor, Plus, RotateCcw, SlidersHorizontal, X,
 } from "lucide-react";
 
 import {
@@ -30,7 +30,7 @@ import { useUiStore } from "../../store/useUiStore";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pageDetail";
-import { ConfirmDialog, Select, Switch } from "../ui";
+import { ConfirmDialog, Select, Switch, WidgetCardsIcon } from "../ui";
 import WidgetCard from "./WidgetCard";
 import WidgetLibrary from "./WidgetLibrary";
 import "./widgets-shell.css";
@@ -227,7 +227,7 @@ export default function WidgetsPanel({ sources = {} }: WidgetsPanelProps) {
     <div className="widgets-page page-fill">
       {/* 页面级页头（2026-11-15 统一）：三个真实计数进 meta 槽，库/重置进动作区。 */}
       <WorkbenchPageHeader
-        icon={Blocks}
+        icon={WidgetCardsIcon}
         title={t("widgets.title")}
         subtitle={t("widgets.subtitle")}
         meta={
@@ -288,8 +288,8 @@ export default function WidgetsPanel({ sources = {} }: WidgetsPanelProps) {
               <div className="widgets-tabs widgets-tabs-vertical" role="tablist" aria-label="微件管理视图" aria-orientation="vertical">
                 {([
                   ["enabled", "已启用", LayoutGrid],
-                  ["library", "微件库", Plus],
-                  ["layout", "布局设置", Blocks],
+                  ["library", "微件库", Blocks],
+                  ["layout", "布局设置", SlidersHorizontal],
                 ] as const).map(([key, label, Icon]) => (
                   <button
                     key={key}

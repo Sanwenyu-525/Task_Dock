@@ -27,9 +27,11 @@
 
 ## 3. 资源查询工具
 
-建议：
-- `taskdock_collab_list_visual_resources`
-- `taskdock_collab_get_visual_resource`
+已接入工作空间可视化资源库，桌面和 Agent 共用同一内置 Catalog：
+- `taskdock_collab_list_visual_resources`：筛选和分页资源摘要，响应含 `items/total/page/pageSize`。
+- `taskdock_collab_get_visual_resource`：读取指定资源的内容、版本和 SHA-256。显式版本不存在不回退。
+
+两个工具均为只读，要求传工作空间项目根 ID 并命中项目授权。当前只有内置资源，`all` 包含内置资源，`global` 和 `project` 返回空列表。
 
 List 输入示例：
 
@@ -48,12 +50,18 @@ List 输入示例：
 Get 输入：
 
 ```json
-{"resource_id":"taskdock-blueprint","version":"1.0.0"}
+{"workspace_project_id":"wp_...","resource_id":"taskdock-blueprint","version":"1.0.0"}
 ```
 
-返回完整资源内容、Schema 版本、hash 和兼容范围。项目资源必须按 grant 隔离；不返回密钥、绝对路径或内部文件系统结构。
+返回完整资源内容、固定资源版本、内容哈希和兼容范围。项目根无权访问与不存在采用相同拒绝结果；不返回密钥、绝对路径或内部文件系统结构。
 
 ## 4. 创建工具扩展
+
+固定模板路径已接入：`taskdock_collab_create_visual_from_template`（`workspace_project_id`、`template_id`、`version`、可选 `title`、必填 `requestId`）。它只从 Catalog 读取模板内容，不接收调用方提供的画布正文，也不覆盖已有画布。要求项目写入权限与项目根授权；归档不可创建，重试会重新校验权限。响应含 `document` 和 `template`，模板 ID、版本、内容哈希随新画布一并记入审计。桌面资源库使用相同服务。
+
+从模板创建的画布在 `taskdock_collab_get_visualization` 响应中另含 `templateOrigin: { id, version, sha256 }`。该字段是创建来源，不代表画布现有内容仍等于模板；读取仍需原有项目权限。Agent 可用项目根和该 `id`、`version` 调用 `taskdock_collab_get_visual_resource`，将返回的 `contentSha256` 与来源记录比对。版本缺失或哈希不一致都不可回退到最新版。没有模板来源时不返回此字段。
+
+下面是尚未落地的通用资源组合写入设计：
 
 建议扩展现有工具或在无法保持 Schema 兼容时增加 v2：
 

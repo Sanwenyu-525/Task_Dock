@@ -38,16 +38,24 @@ pub enum DesktopOp {
     /// 场景进入（直接进入或工作流步骤进入）。
     SceneEnter { scenario_id: String },
     /// 工作现场恢复。
-    WorkspaceRestore { operation_id: String, snapshot_id: String },
+    WorkspaceRestore {
+        operation_id: String,
+        snapshot_id: String,
+    },
 }
 
 impl DesktopOp {
     /// 给错误文案与诊断日志的占用方描述。
     pub fn describe(&self) -> String {
         match self {
-            DesktopOp::WorkflowStep { run_id, label } => format!("工作流步骤（{label}，run {run_id}）"),
+            DesktopOp::WorkflowStep { run_id, label } => {
+                format!("工作流步骤（{label}，run {run_id}）")
+            }
             DesktopOp::SceneEnter { scenario_id } => format!("场景进入（{scenario_id}）"),
-            DesktopOp::WorkspaceRestore { operation_id, snapshot_id } => {
+            DesktopOp::WorkspaceRestore {
+                operation_id,
+                snapshot_id,
+            } => {
                 format!("工作现场恢复（{snapshot_id}，op {operation_id}）")
             }
         }
@@ -59,8 +67,14 @@ fn allows_child(parent: &DesktopOp, child: &DesktopOp) -> bool {
     matches!(
         (parent, child),
         (DesktopOp::WorkflowStep { .. }, DesktopOp::SceneEnter { .. })
-            | (DesktopOp::WorkflowStep { .. }, DesktopOp::WorkspaceRestore { .. })
-            | (DesktopOp::SceneEnter { .. }, DesktopOp::WorkspaceRestore { .. })
+            | (
+                DesktopOp::WorkflowStep { .. },
+                DesktopOp::WorkspaceRestore { .. }
+            )
+            | (
+                DesktopOp::SceneEnter { .. },
+                DesktopOp::WorkspaceRestore { .. }
+            )
     )
 }
 
@@ -174,7 +188,13 @@ impl DesktopCoordinator {
             },
             Some(cancel.clone()),
         )?;
-        Ok((DesktopGuard { inner: self.inner.clone(), token }, cancel))
+        Ok((
+            DesktopGuard {
+                inner: self.inner.clone(),
+                token,
+            },
+            cancel,
+        ))
     }
 
     /// 工作流桌面步骤：占用时轮询等待（可取消，有界），超时返回 Busy。
@@ -261,9 +281,9 @@ impl DesktopCoordinator {
     /// 请求取消指定场景的在途进入（含工作流步骤内的进入条目）；幂等，未在途返回 false。
     pub fn request_scene_cancel(&self, scenario_id: &str) -> bool {
         let entries = self.lock();
-        let target = entries.iter().rev().find(|e| {
-            matches!(&e.op, DesktopOp::SceneEnter { scenario_id: id } if id == scenario_id)
-        });
+        let target = entries.iter().rev().find(
+            |e| matches!(&e.op, DesktopOp::SceneEnter { scenario_id: id } if id == scenario_id),
+        );
         match target {
             Some(entry) => {
                 if let Some(cancel) = &entry.cancel {
@@ -280,9 +300,9 @@ impl DesktopCoordinator {
     /// 指定场景当前是否有在途进入（含嵌套）。
     pub fn scene_in_flight(&self, scenario_id: &str) -> bool {
         let entries = self.lock();
-        entries.iter().any(|e| {
-            matches!(&e.op, DesktopOp::SceneEnter { scenario_id: id } if id == scenario_id)
-        })
+        entries.iter().any(
+            |e| matches!(&e.op, DesktopOp::SceneEnter { scenario_id: id } if id == scenario_id),
+        )
     }
 
     /// 最内层的场景进入 id（None = 没有任何场景在途；工作流 / 恢复占用不算）。
@@ -369,7 +389,9 @@ mod tests {
         assert!(c.holder().is_some());
         drop(g);
         assert_eq!(c.holder(), None);
-        let _g = c.begin_restore("op1", "snap", Duration::from_millis(10), |_| {}).unwrap();
+        let _g = c
+            .begin_restore("op1", "snap", Duration::from_millis(10), |_| {})
+            .unwrap();
         assert!(c.holder().unwrap().starts_with("工作现场恢复"));
     }
 
@@ -385,7 +407,14 @@ mod tests {
             .unwrap();
         // 工作流步骤不是任何条目的子层，跨线程申请 → 冲突
         let c2 = c.clone();
-        let waiter = std::thread::spawn(move || c2.begin_step_wait("r1", "open_app", &AtomicBool::new(false), Duration::from_millis(80)));
+        let waiter = std::thread::spawn(move || {
+            c2.begin_step_wait(
+                "r1",
+                "open_app",
+                &AtomicBool::new(false),
+                Duration::from_millis(80),
+            )
+        });
         match waiter.join().unwrap() {
             StepWait::Busy(_) => {}
             other => panic!("跨线程申请必须冲突: {other:?}"),
@@ -399,7 +428,12 @@ mod tests {
         let c2 = c.clone();
         // 等待超时 → Busy
         let started = Instant::now();
-        match c2.begin_step_wait("r1", "open_app", &AtomicBool::new(false), Duration::from_millis(120)) {
+        match c2.begin_step_wait(
+            "r1",
+            "open_app",
+            &AtomicBool::new(false),
+            Duration::from_millis(120),
+        ) {
             StepWait::Busy(holder) => assert!(holder.contains("场景进入")),
             other => panic!("应超时 Busy: {other:?}"),
         }
@@ -419,7 +453,12 @@ mod tests {
         let g = c.begin_scene("s1").unwrap();
         let c2 = c.clone();
         let waiter = std::thread::spawn(move || {
-            c2.begin_step_wait("r1", "open_path", &AtomicBool::new(false), Duration::from_secs(2))
+            c2.begin_step_wait(
+                "r1",
+                "open_path",
+                &AtomicBool::new(false),
+                Duration::from_secs(2),
+            )
         });
         std::thread::sleep(Duration::from_millis(100));
         drop(g);
@@ -434,7 +473,12 @@ mod tests {
     fn nested_chain_workflow_scene_restore_does_not_deadlock() {
         // 模拟工作流线程：步骤 → 场景进入 → 恢复 全链嵌套，各层同线程。
         let c = DesktopCoordinator::new();
-        let step_guard = match c.begin_step_wait("r1", "enter_scene", &AtomicBool::new(false), Duration::from_secs(1)) {
+        let step_guard = match c.begin_step_wait(
+            "r1",
+            "enter_scene",
+            &AtomicBool::new(false),
+            Duration::from_secs(1),
+        ) {
             StepWait::Acquired(g) => g,
             other => panic!("{other:?}"),
         };
@@ -506,8 +550,14 @@ mod tests {
         assert!(!c.request_scene_cancel("s2"), "不得误伤其他场景");
         assert!(c.request_scene_cancel("s1"));
         assert!(cancel.load(Ordering::Acquire));
-        assert!(!c.wait_scene_exit("s1", Duration::from_millis(60)), "在途期间等待超时");
+        assert!(
+            !c.wait_scene_exit("s1", Duration::from_millis(60)),
+            "在途期间等待超时"
+        );
         drop(g);
-        assert!(c.wait_scene_exit("s1", Duration::from_millis(200)), "退出后等待成功");
+        assert!(
+            c.wait_scene_exit("s1", Duration::from_millis(200)),
+            "退出后等待成功"
+        );
     }
 }

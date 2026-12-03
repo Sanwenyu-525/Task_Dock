@@ -17,6 +17,12 @@
 .novel-graph-shell {
   display: grid;
   grid-template-columns: minmax(212px, 240px) minmax(0, 1fr) minmax(264px, 312px);
+  /* 两行具名区域：第一行页头通栏，第二行三栏。仅给页头 grid-column 而无
+     显式行/区域时，自动放置会把它排到三栏之后的隐式行，位置失效。 */
+  grid-template-areas:
+    "header header header"
+    "side main detail";
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
@@ -27,11 +33,29 @@
   align-content: start;
 }
 
+.ui-page-header {
+  grid-area: header;
+  min-width: 0;
+}
+
+.novel-graph-side {
+  grid-area: side;
+}
+
+.novel-graph-main {
+  grid-area: main;
+}
+
+.novel-graph-detail {
+  grid-area: detail;
+}
+
 .novel-graph-archive,
 .novel-graph-subgraph,
 .novel-graph-relation-note,
 .novel-graph-ambiguity,
-.novel-graph-page-state {
+.novel-graph-page-state,
+.novel-graph-banner {
   grid-column: 1 / -1;
   min-width: 0;
 }
@@ -50,6 +74,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.novel-graph-side .search-box {
+  margin-bottom: var(--space-1);
 }
 
 .novel-graph-filter-group {
@@ -170,11 +198,9 @@
   gap: var(--space-2-5);
 }
 
-.novel-graph-main-head h3 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--font-size-card-title);
-  font-weight: 650;
-  color: var(--text-primary);
+.novel-graph-main-note {
+  margin: 0;
+  max-width: var(--layout-card-max);
 }
 
 .novel-graph-view-tabs {
@@ -225,9 +251,15 @@
   justify-content: center;
 }
 
-.novel-graph-stage-hint {
-  margin: 0;
-  text-align: center;
+.novel-graph-stage-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.novel-graph-stage-wrap .novel-graph-stage {
+  flex: 1 1 auto;
 }
 
 .novel-graph-svg {
@@ -242,12 +274,8 @@
   cursor: pointer;
 }
 
-.novel-graph-node:focus-visible {
-  outline: none;
-}
-
 .novel-graph-node:focus-visible .novel-graph-node-circle {
-  stroke: var(--accent);
+  stroke: var(--color-brand);
   stroke-width: 2;
 }
 
@@ -686,25 +714,36 @@
   margin-bottom: var(--space-1-5);
 }
 
+.novel-graph-refs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-graph-refs-item {
+  color: var(--text-secondary);
+}
+
 /* ── 窄容器降级（容器查询，不写视口断点） ───────────────────────────── */
 
-@container ui-page (max-width: 1180px) {
+@container ui-page (max-width: 1100px) {
   .novel-graph-shell {
     grid-template-columns: minmax(196px, 220px) minmax(0, 1fr) minmax(248px, 280px);
   }
 }
 
-@container ui-page (max-width: 860px) {
+@container ui-page (max-width: 760px) {
   .novel-graph-shell {
     grid-template-columns: minmax(0, 1fr);
-    /* 单列时每个面板独占一行，行高按内容：三个面板纵向堆叠而不是互相叠压。 */
+    /* 单列堆叠：页头第一行通栏，其后图谱优先，筛选与详情依次下移，不互相叠压。 */
+    grid-template-areas:
+      "header"
+      "main"
+      "side"
+      "detail";
     grid-auto-rows: max-content;
-  }
-
-  .novel-graph-side,
-  .novel-graph-main,
-  .novel-graph-detail {
-    grid-column: 1 / -1;
   }
 
   .novel-graph-main {

@@ -137,9 +137,8 @@ impl HubStore {
     pub fn open(path: impl AsRef<Path>) -> HubResult<Arc<Self>> {
         let path = path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                HubError::Storage(format!("create personal-hub dir failed: {}", e))
-            })?;
+            std::fs::create_dir_all(parent)
+                .map_err(|e| HubError::Storage(format!("create personal-hub dir failed: {}", e)))?;
         }
         let conn = Connection::open(&path)
             .map_err(|e| HubError::Storage(format!("open hub.db failed: {}", e)))?;
@@ -180,8 +179,9 @@ impl HubStore {
             let tx = conn
                 .transaction()
                 .map_err(|e| HubError::Storage(format!("begin migration failed: {}", e)))?;
-            tx.execute_batch(sql)
-                .map_err(|e| HubError::Storage(format!("migration v{} failed: {}", index + 1, e)))?;
+            tx.execute_batch(sql).map_err(|e| {
+                HubError::Storage(format!("migration v{} failed: {}", index + 1, e))
+            })?;
             tx.execute_batch(&format!("PRAGMA user_version = {}", index + 1))
                 .map_err(|e| HubError::Storage(format!("set user_version failed: {}", e)))?;
             tx.commit()
@@ -300,9 +300,8 @@ impl HubStore {
             .map_err(|e| HubError::Storage(format!("list devices failed: {}", e)))?;
         let mut devices = Vec::new();
         for row in rows {
-            devices.push(
-                row.map_err(|e| HubError::Storage(format!("decode device failed: {}", e)))?,
-            );
+            devices
+                .push(row.map_err(|e| HubError::Storage(format!("decode device failed: {}", e)))?);
         }
         Ok(devices)
     }
@@ -464,9 +463,7 @@ pub fn default_data_dir() -> HubResult<PathBuf> {
     }
     let local = std::env::var_os("LOCALAPPDATA")
         .ok_or_else(|| HubError::Storage("LOCALAPPDATA is not available".into()))?;
-    Ok(PathBuf::from(local)
-        .join("TaskDock")
-        .join("personal-hub"))
+    Ok(PathBuf::from(local).join("TaskDock").join("personal-hub"))
 }
 
 #[cfg(test)]

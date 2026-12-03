@@ -1,0 +1,333 @@
+TAP version 13
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'apps/mobile/src/db/schema.ts', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ACCEPTANCE_ROUTING.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/DEVELOPMENT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/INTEGRATION_BUILD.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/adr/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/developer-efficiency/MASTER_PROMPT.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/sub/README.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/templates/FEATURE_DOSSIER_TEMPLATE.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'docs/中文.md', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/commands/backup.rs', LF will be replaced by CRLF the next time Git touches it
+# warning: in the working copy of 'src-tauri/src/db/mod.rs', LF will be replaced by CRLF the next time Git touches it
+# Subtest: valid local links, external links, Chinese path, URL-encoded path and image
+ok 1 - valid local links, external links, Chinese path, URL-encoded path and image
+  ---
+  duration_ms: 72.7891
+  type: 'test'
+  ...
+# Subtest: reference-style links and definitions are validated
+ok 2 - reference-style links and definitions are validated
+  ---
+  duration_ms: 67.8571
+  type: 'test'
+  ...
+# Subtest: missing reference definition is a warning, not a fake link error
+ok 3 - missing reference definition is a warning, not a fake link error
+  ---
+  duration_ms: 63.3282
+  type: 'test'
+  ...
+# Subtest: link destinations with spaces, balanced parentheses, titles and escapes
+ok 4 - link destinations with spaces, balanced parentheses, titles and escapes
+  ---
+  duration_ms: 65.338
+  type: 'test'
+  ...
+# Subtest: multi-backtick inline code and longer fences are masked
+ok 5 - multi-backtick inline code and longer fences are masked
+  ---
+  duration_ms: 67.934
+  type: 'test'
+  ...
+# Subtest: broken file and directory without an entry are reported
+ok 6 - broken file and directory without an entry are reported
+  ---
+  duration_ms: 61.8034
+  type: 'test'
+  ...
+# Subtest: HTML links and heading anchors are counted as unsupported, not validated
+ok 7 - HTML links and heading anchors are counted as unsupported, not validated
+  ---
+  duration_ms: 61.5993
+  type: 'test'
+  ...
+# Subtest: npm script names with dots, slashes, scopes and run-script are extracted
+ok 8 - npm script names with dots, slashes, scopes and run-script are extracted
+  ---
+  duration_ms: 63.6065
+  type: 'test'
+  ...
+# Subtest: npm --prefix and prefix shorthand are scoped; other npm subcommands are ignored
+ok 9 - npm --prefix and prefix shorthand are scoped; other npm subcommands are ignored
+  ---
+  duration_ms: 64.4442
+  type: 'test'
+  ...
+# Subtest: unresolvable npm --prefix is pending and strict fails
+ok 10 - unresolvable npm --prefix is pending and strict fails
+  ---
+  duration_ms: 60.5123
+  type: 'test'
+  ...
+# Subtest: a line containing 不存在 only ignores the adjacent command
+ok 11 - a line containing 不存在 only ignores the adjacent command
+  ---
+  duration_ms: 61.3613
+  type: 'test'
+  ...
+# Subtest: root and mobile npm scopes are not merged
+ok 12 - root and mobile npm scopes are not merged
+  ---
+  duration_ms: 128.9738
+  type: 'test'
+  ...
+# Subtest: cd to a directory without package.json is pending and strict fails
+ok 13 - cd to a directory without package.json is pending and strict fails
+  ---
+  duration_ms: 126.6018
+  type: 'test'
+  ...
+# Subtest: missing docs directory is a configuration error, not a clean result
+ok 14 - missing docs directory is a configuration error, not a clean result
+  ---
+  duration_ms: 52.3821
+  type: 'test'
+  ...
+# Subtest: missing or invalid root package.json is a configuration error
+ok 15 - missing or invalid root package.json is a configuration error
+  ---
+  duration_ms: 126.7254
+  type: 'test'
+  ...
+# Subtest: strict mode exits 1 with errors and 0 when clean
+ok 16 - strict mode exits 1 with errors and 0 when clean
+  ---
+  duration_ms: 128.1664
+  type: 'test'
+  ...
+# Subtest: archived documents keep historical links and commands out of strict failures
+ok 17 - archived documents keep historical links and commands out of strict failures
+  ---
+  duration_ms: 72.2734
+  type: 'test'
+  ...
+# Subtest: JSON output is structured and deterministic
+ok 18 - JSON output is structured and deterministic
+  ---
+  duration_ms: 133.0274
+  type: 'test'
+  ...
+# Subtest: checker is read-only
+ok 19 - checker is read-only
+  ---
+  duration_ms: 71.9003
+  type: 'test'
+  ...
+# Subtest: root entry documents are checked with paths relative to the repository root
+ok 20 - root entry documents are checked with paths relative to the repository root
+  ---
+  duration_ms: 76.2344
+  type: 'test'
+  ...
+# Subtest: empty docs directory is clean
+ok 21 - empty docs directory is clean
+  ---
+  duration_ms: 59.839
+  type: 'test'
+  ...
+# Subtest: governance: valid core entries, metadata, ADR index and database facts pass
+ok 22 - governance: valid core entries, metadata, ADR index and database facts pass
+  ---
+  duration_ms: 92.4544
+  type: 'test'
+  ...
+# Subtest: governance: missing core entry and metadata field fail strict mode
+ok 23 - governance: missing core entry and metadata field fail strict mode
+  ---
+  duration_ms: 79.2235
+  type: 'test'
+  ...
+# Subtest: governance: metadata date without commit baseline is an error
+ok 24 - governance: metadata date without commit baseline is an error
+  ---
+  duration_ms: 81.8921
+  type: 'test'
+  ...
+# Subtest: governance: ADR index and body status mismatch fail strict mode
+ok 25 - governance: ADR index and body status mismatch fail strict mode
+  ---
+  duration_ms: 83.7765
+  type: 'test'
+  ...
+# Subtest: governance: ADR 0001 historical no-status exception is counted separately
+ok 26 - governance: ADR 0001 historical no-status exception is counted separately
+  ---
+  duration_ms: 94.0682
+  type: 'test'
+  ...
+# Subtest: governance: new ADR with missing body or index status fails strict mode
+ok 27 - governance: new ADR with missing body or index status fails strict mode
+  ---
+  duration_ms: 169.2747
+  type: 'test'
+  ...
+# Subtest: governance: all applicable ADR statuses match while 0001 stays an exception
+ok 28 - governance: all applicable ADR statuses match while 0001 stays an exception
+  ---
+  duration_ms: 89.6158
+  type: 'test'
+  ...
+# Subtest: governance: ADR status is read only from the real status column
+ok 29 - governance: ADR status is read only from the real status column
+  ---
+  duration_ms: 224.7817
+  type: 'test'
+  ...
+# Subtest: governance: ADR 0001 exception does not inherit to a normal no-status table
+ok 30 - governance: ADR 0001 exception does not inherit to a normal no-status table
+  ---
+  duration_ms: 89.0244
+  type: 'test'
+  ...
+# Subtest: governance: database fact mismatch and extraction failure are reported, never 0
+ok 31 - governance: database fact mismatch and extraction failure are reported, never 0
+  ---
+  duration_ms: 146.6954
+  type: 'test'
+  ...
+# Subtest: governance: HEAD and worktree database facts are distinguished
+ok 32 - governance: HEAD and worktree database facts are distinguished
+  ---
+  duration_ms: 620.0345
+  type: 'test'
+  ...
+# Subtest: governance: desktop migration entries must be unique
+ok 33 - governance: desktop migration entries must be unique
+  ---
+  duration_ms: 217.9431
+  type: 'test'
+  ...
+# Subtest: governance: HEAD and worktree migration duplicates are reported separately
+ok 34 - governance: HEAD and worktree migration duplicates are reported separately
+  ---
+  duration_ms: 1039.8167
+  type: 'test'
+  ...
+# Subtest: governance: split migration and backup modules are resolved
+ok 35 - governance: split migration and backup modules are resolved
+  ---
+  duration_ms: 78.5483
+  type: 'test'
+  ...
+# Subtest: governance: mobile HEAD and worktree migration sequences must agree
+ok 36 - governance: mobile HEAD and worktree migration sequences must agree
+  ---
+  duration_ms: 582.8918
+  type: 'test'
+  ...
+# Subtest: governance: backup HEAD and worktree rule counts must agree
+ok 37 - governance: backup HEAD and worktree rule counts must agree
+  ---
+  duration_ms: 600.7593
+  type: 'test'
+  ...
+# Subtest: governance: backup rule names are compared even when counts match
+ok 38 - governance: backup rule names are compared even when counts match
+  ---
+  duration_ms: 611.0716
+  type: 'test'
+  ...
+# Subtest: governance: no Git degrades mobile and backup checks to worktree with a warning
+ok 39 - governance: no Git degrades mobile and backup checks to worktree with a warning
+  ---
+  duration_ms: 74.4492
+  type: 'test'
+  ...
+# Subtest: governance: prompt authorization marker is required
+ok 40 - governance: prompt authorization marker is required
+  ---
+  duration_ms: 84.1369
+  type: 'test'
+  ...
+1..40
+# tests 40
+# suites 0
+# pass 40
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6836.7159
+EXITCODE=0

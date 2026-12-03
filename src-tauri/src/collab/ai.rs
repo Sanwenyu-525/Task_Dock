@@ -11,10 +11,10 @@ use serde_json::{json, Value};
 use crate::error::{AppError, AppResult};
 
 use super::actor::{assert_project_scope, Actor, Capability};
+use super::model::VisualInput;
 use super::model::{AiJob, AiProposal, Page, PAGE_MAX};
 use super::util::{new_id, now_iso, page_bounds, validate_text};
 use super::visual::{create_document, normalize_content, renderer_for};
-use super::model::VisualInput;
 
 pub const LOCAL_PROVIDER: &str = "local-structured";
 pub const LOCAL_MODEL: &str = "rules-v1";
@@ -112,9 +112,7 @@ fn prompt_steps(prompt: &str) -> Vec<String> {
         .replace("->", "\n")
         .replace("=>", "\n")
         .replace('→', "\n");
-    for part in normalized.split(|c: char| {
-        matches!(c, '\n' | '，' | ',' | '；' | ';' | '、')
-    }) {
+    for part in normalized.split(|c: char| matches!(c, '\n' | '，' | ',' | '；' | ';' | '、')) {
         let step = part.trim();
         if step.is_empty() {
             continue;
@@ -173,7 +171,9 @@ fn local_flowchart(title: &str, prompt: &str, context: &Value) -> Value {
             prev = id;
         }
         nodes.push(json!({"id":"end","label":"完成","kind":"end","config":{}}));
-        edges.push(json!({"id": format!("e{}", steps.len() + 1), "from": prev, "to": "end", "label": ""}));
+        edges.push(
+            json!({"id": format!("e{}", steps.len() + 1), "from": prev, "to": "end", "label": ""}),
+        );
     }
     let direction = if prompt.contains("横向") || prompt.contains("左右") {
         "LR"
@@ -191,7 +191,12 @@ fn local_architecture(title: &str, prompt: &str, context: &Value) -> Value {
         context
             .get("modules")
             .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).take(12).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .take(12)
+                    .collect()
+            })
             .unwrap_or_else(|| {
                 vec![
                     "外部 Agent / CLI / MCP".to_string(),
@@ -240,7 +245,9 @@ fn local_dataflow(title: &str, prompt: &str) -> Value {
             } else {
                 "process"
             };
-            nodes.push(json!({"id": format!("d{}", i + 1), "label": step, "kind": kind, "config": {}}));
+            nodes.push(
+                json!({"id": format!("d{}", i + 1), "label": step, "kind": kind, "config": {}}),
+            );
             if i > 0 {
                 edges.push(json!({
                     "id": format!("e{}", i),
@@ -541,7 +548,8 @@ pub fn generate_visual(
     job.document_id = Some(doc.id);
     job.provider = result.provider;
     job.model = result.model;
-    job.result_json = Some(json!({"documentId": job.document_id, "version": doc.version}).to_string());
+    job.result_json =
+        Some(json!({"documentId": job.document_id, "version": doc.version}).to_string());
     job.updated_at = now;
     Ok(job)
 }
@@ -812,10 +820,7 @@ fn apply_ai_graph(
         .unwrap_or((60.0, 80.0));
     let horizontal = instruction.contains("横向") || instruction.contains("左右");
     if horizontal {
-        if let Some(layout) = content
-            .get_mut("layout")
-            .and_then(|v| v.as_object_mut())
-        {
+        if let Some(layout) = content.get_mut("layout").and_then(|v| v.as_object_mut()) {
             layout.insert("direction".to_string(), json!("LR"));
         }
     }
@@ -869,7 +874,9 @@ fn apply_ai_prototype(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
-            AppError::Validation("原型 AI 修改必须指定 pageId（不允许默认作用于第一页）".to_string())
+            AppError::Validation(
+                "原型 AI 修改必须指定 pageId（不允许默认作用于第一页）".to_string(),
+            )
         })?;
     let pages = content
         .get_mut("pages")
@@ -899,7 +906,11 @@ fn apply_ai_prototype(
     let anchor = selection.first().cloned();
     let (x, y, w) = anchor
         .as_deref()
-        .and_then(|id| comps.iter().find(|c| c.get("id").and_then(|v| v.as_str()) == Some(id)))
+        .and_then(|id| {
+            comps
+                .iter()
+                .find(|c| c.get("id").and_then(|v| v.as_str()) == Some(id))
+        })
         .map(|c| {
             (
                 c.get("x").and_then(|v| v.as_f64()).unwrap_or(10.0),

@@ -10,6 +10,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VisualDocument, VisualLink, VisualScope } from "../../lib/collab";
@@ -26,6 +27,11 @@ const bridge = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/collab", () => bridge);
+const catalog = vi.hoisted(() => ({
+  collabVisualResourcesList: vi.fn(), collabVisualResourceGet: vi.fn(),
+  collabVisualWorkspaceCreateFromTemplate: vi.fn(),
+}));
+vi.mock("../../lib/collabResources", () => catalog);
 vi.mock("../collab/VisualViewer", () => ({
   default: ({ doc, readOnly }: { doc: VisualDocument; readOnly?: boolean }) => (
     <div data-testid="visual-viewer">
@@ -79,13 +85,83 @@ function scope(planningProjectId: string, archived = false): VisualScope {
 }
 
 beforeEach(() => {
-  for (const fn of Object.values(bridge)) fn.mockReset();
+  for (const fn of [...Object.values(bridge), ...Object.values(catalog)]) fn.mockReset();
   bridge.collabVisualLinks.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
 
 describe("VisualWorkbenchPanel · 工作空间入口", () => {
+  it("用目录的固定版本创建并打开新画布，不向后端发送模板正文", async () => {
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [], total: 0 });
+    const summary = { id: "bug-diagnosis", name: "故障诊断", kind: "template", version: "1.0.0",
+      description: "", tags: [], compatibleKinds: ["flowchart"], status: "active" };
+    catalog.collabVisualResourcesList.mockResolvedValue([summary]);
+    catalog.collabVisualResourceGet.mockResolvedValue({ ...summary, content: { nodes: [] } });
+    catalog.collabVisualWorkspaceCreateFromTemplate.mockRejectedValueOnce(new Error("版本不可用"))
+      .mockResolvedValueOnce({ document: doc("NEW", "新画布") });
+    render(<VisualWorkbenchPanel workspaceProjectId="A" projectName="甲项目" />);
+    await screen.findByText("计划 B");
+    fireEvent.click(screen.getByRole("button", { name: "资源库" }));
+    fireEvent.click(await screen.findByRole("button", { name: /故障诊断/ }));
+    const action = await screen.findByRole("button", { name: "使用此版本创建画布" });
+    fireEvent.change(screen.getByRole("textbox", { name: "新画布名称" }), { target: { value: " 新画布 " } });
+    fireEvent.click(action);
+    expect((await screen.findByRole("alert")).textContent).toContain("创建画布失败");
+    fireEvent.click(action);
+    expect((await screen.findByTestId("visual-viewer")).textContent).toBe("新画布:editable");
+    expect(catalog.collabVisualWorkspaceCreateFromTemplate).toHaveBeenCalledWith("A", {
+      templateId: "bug-diagnosis", version: "1.0.0", title: "新画布",
+    });
+    expect(bridge.collabVisualWorkspaceCreate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "可视化资源库" })).toBeNull();
+  });
+
+  it.each(["match", "hash-mismatch", "missing-version"])(
+    "只读取画布记录里的模板版本，并拒绝替代内容 (%s)",
+    async (mode) => {
+      const origin = { id: "bug-diagnosis", version: "1.0.0", sha256: "a".repeat(64) };
+      const canvas = doc("D1", "故障画布");
+      bridge.collabVisualScope.mockResolvedValue(scope("B", true));
+      bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [canvas], total: 1 });
+      bridge.collabVisualWorkspaceGet.mockResolvedValue({ ...canvas, templateOrigin: origin });
+      if (mode === "missing-version") {
+        catalog.collabVisualResourceGet.mockRejectedValue(new Error("RESOURCE_VERSION_NOT_FOUND"));
+      } else {
+        catalog.collabVisualResourceGet.mockResolvedValue({
+          ...origin, kind: "template", name: "故障诊断模板", content: { nodes: [] },
+          contentSha256: mode === "match" ? origin.sha256 : "b".repeat(64),
+        });
+      }
+      render(<VisualWorkbenchPanel workspaceProjectId="A" />);
+      fireEvent.click(await screen.findByRole("button", { name: /故障画布/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "查看创建模板" }));
+      expect(await screen.findByRole("dialog", { name: "创建模板来源" })).toBeTruthy();
+      expect(screen.getByText(origin.sha256)).toBeTruthy();
+      if (mode === "match") {
+        expect(await screen.findByText("故障诊断模板")).toBeTruthy();
+      } else {
+        expect(await screen.findByRole("alert")).toBeTruthy();
+        expect(screen.queryByText("故障诊断模板")).toBeNull();
+        expect(screen.queryByText("查看模板内容（JSON）")).toBeNull();
+      }
+      expect(catalog.collabVisualResourceGet.mock.calls).toEqual([[origin.id, origin.version]]);
+      expect(catalog.collabVisualResourcesList).not.toHaveBeenCalled();
+    },
+  );
+
+  it("归档项目也可以打开只读资源库，但不创建画布", async () => {
+    bridge.collabVisualScope.mockResolvedValue(scope("B", true));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [], total: 0 });
+    catalog.collabVisualResourcesList.mockResolvedValue([]);
+    render(<VisualWorkbenchPanel workspaceProjectId="A" projectName="甲项目" />);
+    await screen.findByText("归档只读");
+    fireEvent.click(screen.getByRole("button", { name: "资源库" }));
+    expect(await screen.findByRole("dialog", { name: "可视化资源库" })).toBeTruthy();
+    expect(catalog.collabVisualResourcesList).toHaveBeenCalledWith({ kind: "template", scope: "builtin" });
+    expect(bridge.collabVisualWorkspaceCreate).not.toHaveBeenCalled();
+  });
   it("只传 workspaceProjectId：scope 解析 active plan，列表与详情都走工作区 API", async () => {
     bridge.collabVisualScope.mockResolvedValue(scope("B"));
     bridge.collabVisualWorkspaceList.mockResolvedValue({
@@ -232,7 +308,24 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
         "B",
       ),
     );
-    expect(await screen.findByText("空白流程图")).toBeTruthy();
+    expect((await screen.findByTestId("visual-viewer")).textContent).toBe("空白流程图:editable");
+  });
+
+  it("紧凑面板可切换，选中文档或按 Escape 后收起", async () => {
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [doc("D1", "登录流程图")], total: 1 });
+    bridge.collabVisualWorkspaceGet.mockResolvedValue(doc("D1", "登录流程图"));
+    render(<VisualWorkbenchPanel workspaceProjectId="A" />);
+    const listSwitch = screen.getByRole("button", { name: "画布列表" });
+    const detailSwitch = screen.getByRole("button", { name: "对象属性" });
+    fireEvent.click(listSwitch);
+    expect(listSwitch.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(await screen.findByRole("button", { name: /登录流程图/ }));
+    expect(listSwitch.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(detailSwitch);
+    expect(detailSwitch.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(detailSwitch, { key: "Escape" });
+    expect(detailSwitch.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("业务关联：添加与删除都使用当前文档 ID，列表即时更新", async () => {
@@ -246,7 +339,8 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
     bridge.collabVisualLinkRemove.mockResolvedValue(undefined);
     render(<VisualWorkbenchPanel workspaceProjectId="A" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /^画布/ }));
+    const sidebar = screen.getByRole("complementary", { name: "画布与资源" });
+    fireEvent.click(await within(sidebar).findByRole("button", { name: /^画布/ }));
     await screen.findByTestId("visual-viewer");
     fireEvent.change(screen.getByLabelText("目标对象 ID"), {
       target: { value: "ISSUE-1" },

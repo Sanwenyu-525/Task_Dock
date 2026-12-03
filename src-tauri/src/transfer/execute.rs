@@ -218,7 +218,9 @@ impl NameBook {
                 return Ok(Some(name));
             }
         }
-        Err(AppError::Validation("同名文件过多，无法生成可用文件名".into()))
+        Err(AppError::Validation(
+            "同名文件过多，无法生成可用文件名".into(),
+        ))
     }
 }
 
@@ -552,11 +554,8 @@ fn build_plan(
                                 reason: "剪贴板内容为空".into(),
                             });
                         } else {
-                            let base = format!(
-                                "{}.{}",
-                                clean_stem(&item.title, "剪贴板内容"),
-                                text_ext
-                            );
+                            let base =
+                                format!("{}.{}", clean_stem(&item.title, "剪贴板内容"), text_ext);
                             if let Some(note) = conflict_note(conflict, target_dir, &base) {
                                 if plan.conflicts.len() < MAX_PREVIEW_CONFLICTS {
                                     plan.conflicts.push(PreviewConflict {
@@ -597,7 +596,10 @@ fn build_plan(
     }
 
     if merge_text && !merge_parts.is_empty() {
-        let ids: Vec<String> = merge_parts.iter().flat_map(|(ids, _)| ids.clone()).collect();
+        let ids: Vec<String> = merge_parts
+            .iter()
+            .flat_map(|(ids, _)| ids.clone())
+            .collect();
         let body = merge_parts
             .into_iter()
             .map(|(_, text)| text)
@@ -766,9 +768,7 @@ pub fn start(
         return Err(AppError::Validation("请先选择要发送的内容".into()));
     }
     if ids.len() > MAX_ADD_BATCH {
-        return Err(AppError::Validation(format!(
-            "单批最多 {MAX_ADD_BATCH} 条"
-        )));
+        return Err(AppError::Validation(format!("单批最多 {MAX_ADD_BATCH} 条")));
     }
     options.validate()?;
     let validation = validate_target(target);
@@ -854,7 +854,11 @@ pub fn start(
         &db,
         NewBatch {
             target,
-            operation: if plan.moves.is_empty() { "copy" } else { "move" },
+            operation: if plan.moves.is_empty() {
+                "copy"
+            } else {
+                "move"
+            },
             // 迁移 79 的状态白名单里没有 preparing：pending 表示「批次已建、任务未提交完」。
             status: "pending",
             total: total_units,
@@ -864,7 +868,11 @@ pub fn start(
                 "options": options,
             }),
             job_ids: Vec::new(),
-            undo_kind: if undo_paths.is_empty() { "none" } else { "recycle" },
+            undo_kind: if undo_paths.is_empty() {
+                "none"
+            } else {
+                "recycle"
+            },
             undo_payload: json!({ "paths": undo_paths }),
             undo_state,
             message: "正在准备文件任务",
@@ -1013,7 +1021,8 @@ fn finalize(
     row: &batches::BatchRow,
     registry: &fsops::JobRegistry,
 ) -> AppResult<TransferBatch> {
-    let plan: serde_json::Value = serde_json::from_str(&row.plan_json).unwrap_or_else(|_| json!({}));
+    let plan: serde_json::Value =
+        serde_json::from_str(&row.plan_json).unwrap_or_else(|_| json!({}));
     let jobs = plan
         .get("jobs")
         .and_then(|v| v.as_array())
@@ -1029,7 +1038,10 @@ fn finalize(
 
     for job in &jobs {
         let kind = job.get("kind").and_then(|v| v.as_str()).unwrap_or("write");
-        let job_id = job.get("jobId").and_then(|v| v.as_str()).unwrap_or_default();
+        let job_id = job
+            .get("jobId")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         let items = job
             .get("items")
             .and_then(|v| v.as_array())
@@ -1284,7 +1296,8 @@ pub fn retry(
     if ids.is_empty() {
         return Err(AppError::Validation("该批次没有失败条目".into()));
     }
-    let plan: serde_json::Value = serde_json::from_str(&row.plan_json).unwrap_or_else(|_| json!({}));
+    let plan: serde_json::Value =
+        serde_json::from_str(&row.plan_json).unwrap_or_else(|_| json!({}));
     let stored: Option<TransferOptions> = plan
         .get("options")
         .and_then(|value| serde_json::from_value(value.clone()).ok());
@@ -1302,7 +1315,12 @@ fn wait_job(registry: &fsops::JobRegistry, job_id: &str) -> Option<fsops::JobSna
     loop {
         let snapshot = registry.get(job_id).map(|handle| handle.snapshot());
         match &snapshot {
-            Some(s) if matches!(s.status.as_str(), "completed" | "partial" | "failed" | "cancelled") => {
+            Some(s)
+                if matches!(
+                    s.status.as_str(),
+                    "completed" | "partial" | "failed" | "cancelled"
+                ) =>
+            {
                 return snapshot
             }
             None => return None,
@@ -1353,11 +1371,7 @@ pub fn undo(app: &AppHandle, batch_id: &str) -> AppResult<BatchUndoResult> {
     result
 }
 
-fn undo_locked(
-    app: &AppHandle,
-    db: &Db,
-    row: &batches::BatchRow,
-) -> AppResult<BatchUndoResult> {
+fn undo_locked(app: &AppHandle, db: &Db, row: &batches::BatchRow) -> AppResult<BatchUndoResult> {
     let batch_id = row.id.clone();
     if row.undo_state != "available" && row.undo_state != "partial" {
         return Ok(BatchUndoResult {
@@ -1473,7 +1487,8 @@ mod tests {
     }
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("taskdock-plan-{tag}-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("taskdock-plan-{tag}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).expect("临时目录应可创建");
         dir
     }
@@ -1498,7 +1513,10 @@ mod tests {
             .clone();
         let plan = plan_of(&db, &[id], &dir, &TransferOptions::default());
         assert_eq!(plan.written.len(), 1);
-        assert_eq!(plan.written[0].name, "说明 (2).txt", "rename 必须让路到新文件名");
+        assert_eq!(
+            plan.written[0].name, "说明 (2).txt",
+            "rename 必须让路到新文件名"
+        );
         assert!(plan.skipped.is_empty());
         assert_eq!(plan.conflicts.len(), 1, "预览要提示同名冲突");
         std::fs::remove_dir_all(&dir).ok();
@@ -1523,7 +1541,10 @@ mod tests {
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].name, "说明.txt");
         assert_eq!(plan.units(), 1);
-        assert_eq!(std::fs::read_to_string(dir.join("说明.txt")).unwrap(), "旧内容");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("说明.txt")).unwrap(),
+            "旧内容"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1543,7 +1564,10 @@ mod tests {
         };
         let plan = plan_of(&db, &[id], &dir, &options);
         assert_eq!(plan.written.len(), 1);
-        assert_eq!(plan.written[0].name, "说明.txt", "overwrite 必须覆盖原文件而不是改名");
+        assert_eq!(
+            plan.written[0].name, "说明.txt",
+            "overwrite 必须覆盖原文件而不是改名"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1565,7 +1589,10 @@ mod tests {
 
         let renamed = plan_of(&db, &ids, &dir, &TransferOptions::default());
         assert_eq!(renamed.written.len(), 2);
-        assert_ne!(renamed.written[0].name, renamed.written[1].name, "批次内也要去重");
+        assert_ne!(
+            renamed.written[0].name, renamed.written[1].name,
+            "批次内也要去重"
+        );
 
         let skipped_options = TransferOptions {
             conflict: "skip".into(),
@@ -1595,9 +1622,12 @@ mod tests {
         let mut ids = Vec::new();
         for index in 0..3 {
             ids.push(
-                store::add_items(&db, vec![text_input(&format!("片段{index}"), &format!("段落{index}"))])
-                    .unwrap()
-                    .items[0]
+                store::add_items(
+                    &db,
+                    vec![text_input(&format!("片段{index}"), &format!("段落{index}"))],
+                )
+                .unwrap()
+                .items[0]
                     .id
                     .clone(),
             );
@@ -1629,7 +1659,9 @@ mod tests {
             payload: serde_json::json!({ "path": source.to_string_lossy() }),
             pinned: false,
         };
-        let id = store::add_items(&db, vec![input]).unwrap().items[0].id.clone();
+        let id = store::add_items(&db, vec![input]).unwrap().items[0]
+            .id
+            .clone();
         let plan = plan_of(&db, &[id], &dir, &TransferOptions::default());
         assert_eq!(plan.copies.len(), 1);
         assert!(plan.copies[0].is_dir, "目录必须按目录复制");
@@ -1655,7 +1687,9 @@ mod tests {
             pinned: false,
         };
         std::fs::write(source.join("a.txt"), "x").unwrap();
-        let id = store::add_items(&db, vec![input]).unwrap().items[0].id.clone();
+        let id = store::add_items(&db, vec![input]).unwrap().items[0]
+            .id
+            .clone();
         std::fs::remove_dir_all(&source).ok();
 
         let plan = plan_of(&db, &[id], &dir, &TransferOptions::default());

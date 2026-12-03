@@ -16,9 +16,7 @@ use task_dock_lib::clipboard::image;
 use task_dock_lib::clipboard::ocr::OcrService;
 use task_dock_lib::clipboard::{store, CapturedContent, CapturedImage};
 use task_dock_lib::db::{Db, Settings};
-use windows_sys::Win32::System::ProcessStatus::{
-    GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
-};
+use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
 struct TempRoot(PathBuf);
@@ -139,8 +137,7 @@ fn cpu_seconds() -> f64 {
             return 0.0;
         }
         let f = |t: windows_sys::Win32::Foundation::FILETIME| {
-            (t.dwHighDateTime as u64 * 1_000_000_000 + t.dwLowDateTime as u64 * 100) as f64
-                / 1e9
+            (t.dwHighDateTime as u64 * 1_000_000_000 + t.dwLowDateTime as u64 * 100) as f64 / 1e9
         };
         f(kernel) + f(user)
     }
@@ -193,11 +190,15 @@ fn ocr_memory_and_latency_profile() {
     let root = TempRoot::new();
     let db = Db::open_in_memory().unwrap();
     let service = OcrService::new();
-    let names = ["zh.png", "mixed.png", "digits.png", "en.png", "big.png", "dark.png"];
-    let ids: Vec<String> = names
-        .iter()
-        .map(|n| image_item(&db, &root.0, n))
-        .collect();
+    let names = [
+        "zh.png",
+        "mixed.png",
+        "digits.png",
+        "en.png",
+        "big.png",
+        "dark.png",
+    ];
+    let ids: Vec<String> = names.iter().map(|n| image_item(&db, &root.0, n)).collect();
 
     // 尺寸覆盖：1080p / 4K / 接近解码预算（6000×4000 = 2400 万像素）。
     let hd = synthetic_item(&db, &root.0, 1920, 1080, 40);
@@ -239,7 +240,11 @@ fn ocr_memory_and_latency_profile() {
         "first: status={} duration={}ms ws={ws1} private={pv1}",
         first.status, first_ms
     );
-    assert!(status_ok(&first.status), "首次中文识别应成功：{}", first.status);
+    assert!(
+        status_ok(&first.status),
+        "首次中文识别应成功：{}",
+        first.status
+    );
 
     // 2) 单张尺寸梯度（每项独立采样峰值）
     let _ = timed("3000x2000", &ids[4]);
@@ -247,9 +252,7 @@ fn ocr_memory_and_latency_profile() {
     let (uhd_report, uhd_ms, uhd_peak) = timed("4k", &uhd);
     let (near_report, near_ms, near_peak) = timed("near_budget_6000x4000", &near);
     let (over_report, over_ms, _) = timed("over_budget_20000x20000", &over);
-    println!(
-        "size_ladder: 1080p={hd_ms}ms 4k={uhd_ms}ms near={near_ms}ms over={over_ms}ms"
-    );
+    println!("size_ladder: 1080p={hd_ms}ms 4k={uhd_ms}ms near={near_ms}ms over={over_ms}ms");
     println!(
         "size_peak_private: 1080p={} 4k={} near={}",
         hd_peak.1, uhd_peak.1, near_peak.1
@@ -288,9 +291,7 @@ fn ocr_memory_and_latency_profile() {
         // 为取消单独构造一张大图条目（避免与上面的缓存/闸门状态混在一起）。
         let id = synthetic_item(&db, &root.0, 3000, 2000, 70);
         let root_path = root.0.clone();
-        let handle = std::thread::spawn(move || {
-            s.recognize(&db, &root_path, &id, "perf-cancel")
-        });
+        let handle = std::thread::spawn(move || s.recognize(&db, &root_path, &id, "perf-cancel"));
         (service, handle)
     };
     let (cancel_service, handle) = worker;
@@ -300,7 +301,10 @@ fn ocr_memory_and_latency_profile() {
         std::thread::yield_now();
     }
     let cancelled_at = Instant::now();
-    assert!(cancel_service.cancel("perf-cancel"), "取消应命中运行中的任务");
+    assert!(
+        cancel_service.cancel("perf-cancel"),
+        "取消应命中运行中的任务"
+    );
     let cancelled = handle.join().unwrap();
     println!(
         "cancel: status={} response={}ms cached={} busy={}",

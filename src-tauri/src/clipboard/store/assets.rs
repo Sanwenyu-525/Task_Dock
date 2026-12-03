@@ -157,5 +157,3 @@ pub(crate) fn source_app_is_known(app: &str) -> bool {
     let app = app.trim();
     !app.is_empty() && !app.eq_ignore_ascii_case("unknown")
 }
-
-

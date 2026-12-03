@@ -232,7 +232,11 @@ pub fn preview_data_url(
 
 /// 640 预览缓存路径（与 `preview_data_url` 同一命名，避免两处漂移）。
 pub(crate) fn preview_cache_path(root: &Path, item_id: &str) -> Option<PathBuf> {
-    asset_abs(root, &format!("thumbs/{item_id}-preview-{PREVIEW_MAX_EDGE}.png")).ok()
+    asset_abs(
+        root,
+        &format!("thumbs/{item_id}-preview-{PREVIEW_MAX_EDGE}.png"),
+    )
+    .ok()
 }
 
 /// 立即删除条目的 640 预览缓存，返回 `(删除成功数, 删除失败数)`。
@@ -295,11 +299,9 @@ pub(crate) fn materialize_plain_image(root: &Path, item_id: &str, rel: &str) -> 
     if !secure::is_encrypted_blob(&stored) {
         return Some(abs);
     }
-    let plain = secure::decrypt_blob_if_encrypted(
-        &secure::item_asset_aad(item_id, "image"),
-        &stored,
-    )
-    .ok()?;
+    let plain =
+        secure::decrypt_blob_if_encrypted(&secure::item_asset_aad(item_id, "image"), &stored)
+            .ok()?;
     let dir = root.join("transient");
     std::fs::create_dir_all(&dir).ok()?;
     let target = dir.join(format!("{item_id}-image.png"));
@@ -349,11 +351,7 @@ pub fn get_item_by_conn(conn: &Connection, item_id: &str) -> AppResult<Clipboard
 }
 
 /// 供工作篮规划/执行阶段解析图片缓存路径（连接 + 缓存根，不构造第二套存储）。
-pub fn image_abs_path_by_conn(
-    conn: &Connection,
-    root: &Path,
-    item_id: &str,
-) -> Option<PathBuf> {
+pub fn image_abs_path_by_conn(conn: &Connection, root: &Path, item_id: &str) -> Option<PathBuf> {
     let rel: Option<String> = conn
         .query_row(
             "SELECT path FROM clipboard_assets WHERE item_id = ?1 AND role = 'image'",
@@ -380,4 +378,3 @@ pub fn content_hash(db: &Db, item_id: &str) -> AppResult<Option<String>> {
             .optional()?)
     })
 }
-

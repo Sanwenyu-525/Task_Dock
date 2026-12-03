@@ -153,7 +153,12 @@ fn record_security_event(conn: &Connection, e: &AuditEntry<'_>, event_type: &str
         } else {
             Some(e.request_id.to_string())
         },
-        ..AuditEvent::new(CATEGORY_MCP, event_type, e.action, if e.success { "ok" } else { "failed" })
+        ..AuditEvent::new(
+            CATEGORY_MCP,
+            event_type,
+            e.action,
+            if e.success { "ok" } else { "failed" },
+        )
     };
     if let Err(error) = insert_event(conn, &event) {
         tracing::warn!(
@@ -164,7 +169,8 @@ fn record_security_event(conn: &Connection, e: &AuditEntry<'_>, event_type: &str
     }
 }
 
-pub fn write(conn: &Connection, e: &AuditEntry<'_>) -> AppResult<()> {    conn.execute(
+pub fn write(conn: &Connection, e: &AuditEntry<'_>) -> AppResult<()> {
+    conn.execute(
         "INSERT INTO mcp_audit_log
            (id, agent_row_id, agent_id, action, entity_type, entity_id, request_id,
             success, authz, detail, result_json, created_at)
@@ -188,7 +194,11 @@ pub fn write(conn: &Connection, e: &AuditEntry<'_>) -> AppResult<()> {    conn.e
     if !e.authz {
         record_security_event(conn, e, EVENT_MCP_TOOL_DENIED, "authorization_denied");
     } else if is_high_risk(e.action) {
-        let reason = if e.success { "high_risk_action" } else { "high_risk_failed" };
+        let reason = if e.success {
+            "high_risk_action"
+        } else {
+            "high_risk_failed"
+        };
         record_security_event(conn, e, EVENT_MCP_HIGH_RISK_CALL, reason);
     }
     Ok(())
@@ -264,11 +274,7 @@ pub struct PruneReport {
 
 /// 两段式清理。`payload_days` 必须 ≤ `metadata_days`；否则拒绝执行，
 /// 避免「先删元数据、后清载荷」导致窗口语义自相矛盾。
-pub fn prune(
-    conn: &Connection,
-    metadata_days: i64,
-    payload_days: i64,
-) -> AppResult<PruneReport> {
+pub fn prune(conn: &Connection, metadata_days: i64, payload_days: i64) -> AppResult<PruneReport> {
     use chrono::{Duration, Utc};
     if !(7..=3650).contains(&metadata_days) {
         return Err(crate::error::AppError::Validation(
@@ -322,14 +328,26 @@ mod tests {
 
     fn security_rows(
         db: &Db,
-    ) -> Vec<(String, Option<String>, Option<String>, String, Option<String>)> {
+    ) -> Vec<(
+        String,
+        Option<String>,
+        Option<String>,
+        String,
+        Option<String>,
+    )> {
         db.with_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT event_type, subject, reason_code, result, correlation_id
                  FROM security_audit_log ORDER BY created_at, id",
             )?;
             let rows = stmt.query_map([], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
             })?;
             let out: Vec<_> = rows
                 .collect::<Result<Vec<_>, rusqlite::Error>>()
@@ -363,8 +381,13 @@ mod tests {
     #[test]
     fn authorization_denied_is_dual_written_with_request_id() {
         let db = Db::open_in_memory().unwrap();
-        db.with_conn(|conn| write(conn, &entry("agent-a", "taskdock_list_tasks", "req-1", false, false)))
-            .unwrap();
+        db.with_conn(|conn| {
+            write(
+                conn,
+                &entry("agent-a", "taskdock_list_tasks", "req-1", false, false),
+            )
+        })
+        .unwrap();
         // 主审计照写
         let mcp_rows: i64 = db
             .with_conn(|conn| {
@@ -389,17 +412,26 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         // 高风险工具成功调用 → 双写（result=ok）
         db.with_conn(|conn| {
-            write(conn, &entry("agent-a", "taskdock_update_project", "req-2", true, true))
+            write(
+                conn,
+                &entry("agent-a", "taskdock_update_project", "req-2", true, true),
+            )
         })
         .unwrap();
         // 普通工具成功调用 → 不双写
         db.with_conn(|conn| {
-            write(conn, &entry("agent-a", "taskdock_create_task", "", true, true))
+            write(
+                conn,
+                &entry("agent-a", "taskdock_create_task", "", true, true),
+            )
         })
         .unwrap();
         // 读工具成功调用 → 不双写
         db.with_conn(|conn| {
-            write(conn, &entry("agent-a", "taskdock_list_tasks", "", true, true))
+            write(
+                conn,
+                &entry("agent-a", "taskdock_list_tasks", "", true, true),
+            )
         })
         .unwrap();
 
@@ -411,7 +443,16 @@ mod tests {
 
         // 高风险工具失败（已授权但执行出错）→ result=failed
         db.with_conn(|conn| {
-            write(conn, &entry("agent-a", "taskdock_submit_for_review", "req-3", false, true))
+            write(
+                conn,
+                &entry(
+                    "agent-a",
+                    "taskdock_submit_for_review",
+                    "req-3",
+                    false,
+                    true,
+                ),
+            )
         })
         .unwrap();
         let rows = security_rows(&db);

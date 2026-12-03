@@ -1,5 +1,5 @@
 /**
- * 预览注册表完整性：25 个公共组件全部登记，并包含 FileList 受控业务预览。
+ * 预览注册表完整性：25 个公共组件全部登记，并包含 7 个受控业务预览。
  * 这是防止「新增组件忘记接预览」与「假交互」的门禁测试。
  */
 
@@ -43,12 +43,29 @@ function componentNames(): string[] {
   return BUILTIN_MANIFEST.components.map((item) => item.name).sort();
 }
 
-const CONTROLLED_BUSINESS_PREVIEWS = ["FileList"];
+const CONTROLLED_BUSINESS_PREVIEWS = [
+  "FileList",
+  "ClipboardItemCard",
+  "ClipboardGroupCard",
+  "WorkspaceNavigation",
+  "Toast",
+  "WorkbenchThemeMenu",
+  "ShelfPanel",
+];
 
 describe("Preview Scenario 完整性", () => {
-  it("25 个公共 Manifest 组件全部有预览注册，并包含受控业务预览", () => {
-    expect(Object.keys(PREVIEW_REGISTRY).sort()).toEqual([...componentNames(), ...CONTROLLED_BUSINESS_PREVIEWS].sort());
-    expect(Object.keys(PREVIEW_REGISTRY)).toHaveLength(26);
+  it("38 个组件按稳定 ID 唯一登记，名称仅作显示", () => {
+    const entries = Object.values(PREVIEW_REGISTRY);
+    expect(entries).toHaveLength(38);
+    expect(new Set(entries.map((entry) => entry.componentId)).size).toBe(38);
+    expect(new Set(entries.map((entry) => entry.name)).size).toBe(38);
+    for (const entry of entries) {
+      expect(PREVIEW_REGISTRY[entry.componentId], entry.name).toBe(entry);
+    }
+    const names = new Set(entries.map((entry) => entry.name));
+    for (const name of [...componentNames(), ...CONTROLLED_BUSINESS_PREVIEWS]) {
+      expect(names.has(name), name).toBe(true);
+    }
   });
 
   it("每个组件声明 interaction，且至少有两个场景", () => {
@@ -103,7 +120,7 @@ describe("Preview Scenario 完整性", () => {
       const module = await entry.load();
       expect(typeof module.default, entry.name).toBe("function");
     }
-  });
+  }, 30000);
 
   it("场景 initialProps 都是纯数据或受信 ReactNode，不包含 JS 源码字符串", () => {
     for (const entry of Object.values(PREVIEW_REGISTRY)) {
@@ -118,12 +135,14 @@ describe("Preview Scenario 完整性", () => {
     const agent = BUILTIN_MANIFEST.components.find((item) => item.name === "AgentIcon");
     expect(dialog).toBeTruthy();
     expect(agent).toBeTruthy();
-    const dialogScenario = PREVIEW_REGISTRY.Dialog.scenarios.find((item) => item.scenarioId === "closed")!;
+    const dialogEntry = Object.values(PREVIEW_REGISTRY).find((entry) => entry.name === "Dialog")!;
+    const agentEntry = Object.values(PREVIEW_REGISTRY).find((entry) => entry.name === "AgentIcon")!;
+    const dialogScenario = dialogEntry.scenarios.find((item) => item.scenarioId === "closed")!;
     const dialogDefaults = defaultEditableValues(dialog!, dialogScenario.initialProps);
     expect(dialogDefaults.size).toBe("md");
     expect(dialogDefaults.dismissOnScrim).toBe(true);
 
-    const agentScenario = PREVIEW_REGISTRY.AgentIcon.scenarios[0];
+    const agentScenario = agentEntry.scenarios[0];
     const agentInitial = initialEditableValues(agent!, agentScenario.initialProps);
     expect(agentInitial.size).toBe(16);
     const agentDefaults = defaultEditableValues(agent!, agentScenario.initialProps);

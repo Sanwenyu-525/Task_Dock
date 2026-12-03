@@ -84,10 +84,26 @@ fn probe_group_copy_new_pipeline_without_system_clipboard() {
     let items = vec![
         capture(&db, &root, text_content(KIND_TEXT, "第一段文字", "")),
         capture(&db, &root, image_content(160, 120)),
-        capture(&db, &root, text_content(KIND_TEXT, "第二段文字", "<p>第二段<strong>富文本</strong></p>")),
+        capture(
+            &db,
+            &root,
+            text_content(
+                KIND_TEXT,
+                "第二段文字",
+                "<p>第二段<strong>富文本</strong></p>",
+            ),
+        ),
         capture(&db, &root, image_content(174, 102)),
-        capture(&db, &root, text_content(KIND_URL, "https://example.com/probe", "")),
-        capture(&db, &root, text_content(KIND_HTML, "第三段文字", "<p>第三段<em>文字</em></p>")),
+        capture(
+            &db,
+            &root,
+            text_content(KIND_URL, "https://example.com/probe", ""),
+        ),
+        capture(
+            &db,
+            &root,
+            text_content(KIND_HTML, "第三段文字", "<p>第三段<em>文字</em></p>"),
+        ),
     ];
 
     // 注入写入：不碰系统剪贴板；记录实际交给平台层的载荷。
@@ -144,14 +160,20 @@ fn probe_group_copy_new_pipeline_without_system_clipboard() {
     assert_eq!(report.image_copied, 2);
     assert_eq!(report.image_failed, 0);
     assert!(report.degraded_formats.is_empty());
-    assert!(report.warnings.is_empty(), "合成成功组不应有 warning：{:?}", report.warnings);
+    assert!(
+        report.warnings.is_empty(),
+        "合成成功组不应有 warning：{:?}",
+        report.warnings
+    );
     assert_eq!(html.matches("data:image/png;base64,").count(), 2);
     // 顺序：文字 A → 图片 A → 文字 B → 图片 B → URL → 文字 C。
     let first = html.find("第一段文字").expect("第一段文字必须存在");
     let second = html.find("第二段文字").expect("第二段文字必须存在");
     // 第三段是 HTML 条目，原文在 HTML 里被 <em> 拆开，按稳定前缀校验位置。
     let third = html.find("第三段").expect("第三段必须存在");
-    let url = html.find("https://example.com/probe").expect("URL 必须存在");
+    let url = html
+        .find("https://example.com/probe")
+        .expect("URL 必须存在");
     assert!(first < second && second < third, "文字顺序必须保持");
     assert!(second < url && url < third, "URL 必须保持原位");
     assert!(

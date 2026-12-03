@@ -15,6 +15,7 @@ import primitivesCss from "./styles-ui/primitives.css?raw";
 import shelfCss from "./components/shelf/shelf-ui.css?raw";
 import clipboardCss from "./components/clipboard/clipboard-page.css?raw";
 import lifeCss from "./components/life/life-ui.css?raw";
+import appsCss from "./components/apps/apps-page.css?raw";
 
 const repo = process.cwd();
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -47,11 +48,14 @@ describe("页面水平留白", () => {
     expect(contentPad).toMatch(/padding-block:\s*var\(--layout-page-pad/);
   });
 
-  it("页面级留白已接入：剪贴板与生活页不再写死 14/16px", () => {
+  it("页面级留白已接入：剪贴板、生活页与应用页统一走 Token", () => {
     expect(ruleBody(clipboardCss, ".clipboard-page .clip-page-main")).toMatch(
       /padding-inline:\s*var\(--layout-page-gutter/,
     );
     expect(ruleBody(lifeCss, ".life-panel")).toMatch(/var\(--layout-page-gutter/);
+    expect(ruleBody(appsCss, ".workspace-split__main .apps-body")).toMatch(
+      /padding-inline:\s*var\(--layout-page-gutter/,
+    );
   });
 });
 

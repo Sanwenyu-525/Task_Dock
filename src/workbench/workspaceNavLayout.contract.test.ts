@@ -1,4 +1,4 @@
-//! 工作空间导航布局契约（NAV-LAYOUT-01…03）。
+//! 工作空间导航布局契约（NAV-LAYOUT-01…05）。
 //!
 //! jsdom 不做真实布局，因此这里只守卫**CSS 结构契约**（选择器 + 声明）与 TS 常量的
 //! 同步关系；「导航是否真的不动」「滚动条是否只有两条」由真实浏览器脚本
@@ -34,8 +34,12 @@ const navBody = declarationBlock(immersiveCss, "\n.ws-nav-body {");
 const navGroups = declarationBlock(immersiveCss, "\n.ws-nav-groups {");
 const navFoot = declarationBlock(immersiveCss, "\n.ws-nav-foot {");
 const mainColumn = declarationBlock(immersiveCss, "\n.wb-project-main {");
+const immersiveHost = declarationBlock(
+  workbenchCss,
+  '.wb-root[data-workspace-immersive="true"] .tab-content-workspace {',
+);
 
-describe("NAV-LAYOUT-01：宽度只有两档固定值", () => {
+describe("NAV-LAYOUT-01：宽度使用显式像素变量", () => {
   it("网格列宽来自 --ws-nav-width，不用百分比或 clamp 挤压主内容", () => {
     expect(shell).toContain("grid-template-columns: var(--ws-nav-width");
     expect(shell).not.toMatch(/grid-template-columns:[^;]*%/);
@@ -66,7 +70,7 @@ describe("NAV-LAYOUT-02：固定行高 Grid + 子项独立滚动", () => {
     expect(shell).toContain("min-height: 0");
   });
 
-  it("侧栏不整体滚动：头/脚固定，只有列表区滚动", () => {
+  it("侧栏不整体滚动：脚固定，只有列表区滚动", () => {
     expect(nav).toContain("overflow: hidden");
     expect(nav).toContain("height: 100%");
     expect(nav).toContain("min-height: 0");
@@ -131,5 +135,58 @@ describe("NAV-LAYOUT-03：禁止脱离布局体系的伪固定", () => {
       .split("\n")
       .filter((line) => !line.trim().startsWith("*") && !line.trim().startsWith("/*"));
     expect(navRelated.join("\n")).not.toMatch(/position:\s*(fixed|sticky)/);
+  });
+});
+
+describe("NAV-LAYOUT-04：导航面与全局导航统一", () => {
+  it("两侧导航都使用抬升面，不用 surface-base 叠铺窗口渐变", () => {
+    const globalNav = declarationBlock(workbenchCss, "\n.wb-nav {");
+    expect(globalNav).toContain("background: var(--surface-raised)");
+    expect(globalNav).not.toContain("background: var(--surface-base)");
+    expect(nav).toContain("background: var(--surface-raised)");
+    expect(nav).not.toContain("background: var(--surface-base)");
+  });
+
+  it("专属侧栏不再画独立卡片外框/圆角", () => {
+    expect(nav).toContain("border: 0");
+    expect(nav).toContain("border-radius: 0");
+  });
+});
+
+describe("NAV-LAYOUT-05：沉浸专属导航贴边", () => {
+  it("内容宿主取消外边距，侧栏与主列之间不留额外 gap", () => {
+    expect(immersiveHost).toContain("padding: 0");
+    expect(shell).toContain("gap: 0");
+  });
+
+  it("页面内边距移入主列，正文仍与侧栏保持距离", () => {
+    expect(main).toContain("padding: var(--space-4) var(--space-5)");
+  });
+
+  it("侧栏只用右边线与内容分隔，不画四边卡片框", () => {
+    expect(nav).toContain("border-inline-end: 1px solid var(--color-border-default)");
+  });
+});
+
+describe("NAV-LAYOUT-06：专属导航与全局导航同一行首", () => {
+  it("不再渲染工作空间头部，首行直接是入口", () => {
+    expect(immersiveCss).not.toContain(".ws-nav-head");
+  });
+
+  it("行首 gutter 与全局导航的空手柄槽同宽，图标/文字落在同一列", () => {
+    expect(nav).toContain("--ws-nav-leading-gutter");
+    const groupBlock = declarationBlock(immersiveCss, "\n.ws-nav-group-btn {");
+    expect(groupBlock).toContain("padding-inline: var(--ws-nav-leading-gutter)");
+    expect(groupBlock).toContain("gap: var(--space-1-5)");
+    const leafBlock = declarationBlock(
+      immersiveCss,
+      '\n.ws-nav .section-nav[data-orientation="vertical"] .section-nav-item {',
+    );
+    expect(leafBlock).toContain(
+      "calc(var(--ws-nav-leading-gutter) + var(--space-1))",
+    );
+    const iconBlock = declarationBlock(immersiveCss, "\n.ws-nav .section-nav-icon {");
+    expect(iconBlock).toContain("width: 18px");
+    expect(iconBlock).toContain("height: 18px");
   });
 });

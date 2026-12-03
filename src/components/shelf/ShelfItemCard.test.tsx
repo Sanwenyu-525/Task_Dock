@@ -40,6 +40,8 @@ function renderCard(over: Partial<ShelfItem> = {}) {
       selected={false}
       thumbUrl={null}
       menuItems={[]}
+      imageSource={{ readImage: async () => null }}
+      dragOut={async () => ({ effect: "copy", count: 1, missing_ids: [] })}
       onOpen={() => {}}
       onToggleSelect={() => {}}
       onPreview={() => {}}

@@ -115,16 +115,20 @@ export function useSceneData(projectId: string) {
   }, []);
 
   /** 核心快照：决定页面级加载/错误；已有数据时刷新失败保留旧快照。 */
-  async function loadCore(targetProject: string, showSpinner: boolean) {
+  async function loadCore(targetProject: string) {
     const seq = ++coreSeqRef.current;
-    if (showSpinner) setCoreLoading(true);
+    setCoreLoading(true);
     setCoreError(null);
     try {
       const sceneResult = await novelScenePlanningSnapshot(targetProject);
       if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
         return;
       }
-      if (!Array.isArray(sceneResult?.scenes) || !Array.isArray(sceneResult?.links)) throw new Error("场景规划快照返回为空");
+      // 命令兑现 null/undefined（或缺核心字段）：按主数据失败处理，交 catch 落页面级错误与重试，
+      // 不用空数组/空对象冒充成功空态，也不解引用空值崩溃到模块边界。
+      if (sceneResult == null || !Array.isArray(sceneResult.scenes) || !Array.isArray(sceneResult.links)) {
+        throw new Error("场景规划快照返回为空");
+      }
       setData((prev) => ({ ...prev, scenes: sceneResult.scenes, links: sceneResult.links, sceneRevision: sceneResult.sceneRevision }));
       coreLoadedRef.current = true;
       setCoreLoaded(true);
@@ -140,7 +144,7 @@ export function useSceneData(projectId: string) {
   }
 
   function reloadCore() {
-    return loadCore(projectId, !coreLoadedRef.current);
+    return loadCore(projectId);
   }
 
   /** 辅助数据：六组 allSettled 逐组结算；成功组覆写，失败组保留旧数据并记录错误。 */
@@ -162,52 +166,71 @@ export function useSceneData(projectId: string) {
       results;
     const nextErrors = buildEmptyAuxErrors();
 
-    if (chapterResult.status === "fulfilled") {
+    // 兑现值为 null/undefined（或缺数组字段）时归入该组局部失败：保留旧数据并记录原因，
+    // 不解引用空值，也不用空数组冒充成功空态。
+    if (chapterResult.status === "fulfilled" && Array.isArray(chapterResult.value?.chapters)) {
       setData((prev) => ({ ...prev, chapters: chapterResult.value.chapters }));
     } else {
-      nextErrors.chapters = errorText(chapterResult.reason);
+      nextErrors.chapters =
+        chapterResult.status === "fulfilled" ? "章节数据返回为空" : errorText(chapterResult.reason);
     }
 
-    if (characterResult.status === "fulfilled") {
+    if (
+      characterResult.status === "fulfilled" &&
+      Array.isArray(characterResult.value?.characters)
+    ) {
       setData((prev) => ({ ...prev, characters: characterResult.value.characters }));
       setCharacterTotal(
         typeof characterResult.value.total === "number" ? characterResult.value.total : null,
       );
       setCharacterTruncated(Boolean(characterResult.value.truncated));
     } else {
-      nextErrors.characters = errorText(characterResult.reason);
+      nextErrors.characters =
+        characterResult.status === "fulfilled"
+          ? "人物数据返回为空"
+          : errorText(characterResult.reason);
     }
 
-    if (worldviewResult.status === "fulfilled") {
+    if (worldviewResult.status === "fulfilled" && Array.isArray(worldviewResult.value?.entries)) {
       setData((prev) => ({ ...prev, worldviews: worldviewResult.value.entries }));
       setWorldviewTotal(
         typeof worldviewResult.value.total === "number" ? worldviewResult.value.total : null,
       );
       setWorldviewTruncated(Boolean(worldviewResult.value.truncated));
     } else {
-      nextErrors.worldviews = errorText(worldviewResult.reason);
+      nextErrors.worldviews =
+        worldviewResult.status === "fulfilled"
+          ? "世界观数据返回为空"
+          : errorText(worldviewResult.reason);
     }
 
-    if (planning.status === "fulfilled") {
+    if (
+      planning.status === "fulfilled" &&
+      Array.isArray(planning.value?.plotlines) &&
+      Array.isArray(planning.value?.nodes)
+    ) {
       setData((prev) => ({
         ...prev,
         plotlines: planning.value.plotlines,
         nodes: planning.value.nodes,
       }));
     } else {
-      nextErrors.storyPlanning = errorText(planning.reason);
+      nextErrors.storyPlanning =
+        planning.status === "fulfilled" ? "剧情线 / 大纲数据返回为空" : errorText(planning.reason);
     }
 
-    if (timeline.status === "fulfilled") {
+    if (timeline.status === "fulfilled" && Array.isArray(timeline.value?.events)) {
       setData((prev) => ({ ...prev, events: timeline.value.events }));
     } else {
-      nextErrors.timeline = errorText(timeline.reason);
+      nextErrors.timeline =
+        timeline.status === "fulfilled" ? "时间线数据返回为空" : errorText(timeline.reason);
     }
 
-    if (volumeResult.status === "fulfilled") {
+    if (volumeResult.status === "fulfilled" && Array.isArray(volumeResult.value?.volumes)) {
       setData((prev) => ({ ...prev, volumes: volumeResult.value.volumes }));
     } else {
-      nextErrors.volumes = errorText(volumeResult.reason);
+      nextErrors.volumes =
+        volumeResult.status === "fulfilled" ? "分卷数据返回为空" : errorText(volumeResult.reason);
     }
 
     setAuxErrors(nextErrors);
@@ -236,7 +259,7 @@ export function useSceneData(projectId: string) {
     setCharacterTruncated(false);
     setWorldviewTotal(null);
     setWorldviewTruncated(false);
-    void loadCore(projectId, true);
+    void loadCore(projectId);
     void loadAux(projectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);

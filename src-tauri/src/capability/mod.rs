@@ -62,13 +62,19 @@ pub(crate) fn check_text(raw: &str, field: &str, max_chars: usize) -> AppResult<
 }
 
 /// 项目引用校验：None/空串合法；非空必须存在且未删除。
-pub(crate) fn check_project(conn: &rusqlite::Connection, project_id: Option<&str>) -> AppResult<Option<String>> {
+pub(crate) fn check_project(
+    conn: &rusqlite::Connection,
+    project_id: Option<&str>,
+) -> AppResult<Option<String>> {
     check_workspace_ref(conn, project_id, "项目")
 }
 
 /// 工作区引用校验。现有系统唯一的稳定 Workspace 身份是 `workspace_projects.id`
 /// （项目工作空间），本轮直接复用，不新建重复表；非空必须真实存在。
-pub(crate) fn check_workspace(conn: &rusqlite::Connection, workspace_id: Option<&str>) -> AppResult<Option<String>> {
+pub(crate) fn check_workspace(
+    conn: &rusqlite::Connection,
+    workspace_id: Option<&str>,
+) -> AppResult<Option<String>> {
     check_workspace_ref(conn, workspace_id, "工作区")
 }
 

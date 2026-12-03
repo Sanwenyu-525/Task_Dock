@@ -166,8 +166,24 @@ pub fn safe_join(root: &Path, relative: &str) -> AppResult<PathBuf> {
 fn script_ext(ext: &str) -> bool {
     matches!(
         ext,
-        "ps1" | "bat" | "cmd" | "sh" | "bash" | "zsh" | "py" | "js" | "mjs" | "cjs"
-            | "ts" | "vbs" | "exe" | "dll" | "com" | "rb" | "pl" | "php"
+        "ps1"
+            | "bat"
+            | "cmd"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "py"
+            | "js"
+            | "mjs"
+            | "cjs"
+            | "ts"
+            | "vbs"
+            | "exe"
+            | "dll"
+            | "com"
+            | "rb"
+            | "pl"
+            | "php"
     )
 }
 
@@ -181,7 +197,10 @@ pub fn category_for(rel: &str) -> &'static str {
     if lower.starts_with("scripts/") {
         return "script";
     }
-    if let Some(ext) = Path::new(&lower).extension().map(|e| e.to_string_lossy().to_string()) {
+    if let Some(ext) = Path::new(&lower)
+        .extension()
+        .map(|e| e.to_string_lossy().to_string())
+    {
         if script_ext(&ext) {
             return "script";
         }
@@ -242,19 +261,16 @@ fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut Vec<IndexEntry>) ->
             .map(|r| r.to_string_lossy().replace('\\', "/"))
             .unwrap_or_else(|_| name.clone());
         let meta = entry.metadata().ok();
-        let modified = meta
-            .as_ref()
-            .and_then(|m| m.modified().ok())
-            .and_then(|m| {
-                m.duration_since(std::time::UNIX_EPOCH).ok().map(|d| {
-                    chrono::DateTime::<chrono::Utc>::from_timestamp(
-                        d.as_secs() as i64,
-                        d.subsec_nanos(),
-                    )
-                    .unwrap_or_default()
-                    .to_rfc3339()
-                })
-            });
+        let modified = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|m| {
+            m.duration_since(std::time::UNIX_EPOCH).ok().map(|d| {
+                chrono::DateTime::<chrono::Utc>::from_timestamp(
+                    d.as_secs() as i64,
+                    d.subsec_nanos(),
+                )
+                .unwrap_or_default()
+                .to_rfc3339()
+            })
+        });
         if ft.is_dir() {
             out.push(IndexEntry {
                 rel: rel.clone(),
@@ -415,7 +431,9 @@ pub fn list_files(db: &Db, query: &SkillFileQuery) -> AppResult<SkillFilePage> {
         }
 
         let parent_of = |rel: &str| -> String {
-            rel.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default()
+            rel.rsplit_once('/')
+                .map(|(p, _)| p.to_string())
+                .unwrap_or_default()
         };
 
         let mut matched: Vec<(String, i64, i64, Option<String>, String)> = Vec::new();
@@ -434,31 +452,35 @@ pub fn list_files(db: &Db, query: &SkillFileQuery) -> AppResult<SkillFilePage> {
                     continue;
                 }
             }
-            matched.push((rel.clone(), *is_dir, *size, modified.clone(), category_row.clone()));
+            matched.push((
+                rel.clone(),
+                *is_dir,
+                *size,
+                modified.clone(),
+                category_row.clone(),
+            ));
         }
         matched.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
 
         let total = matched.len() as i64;
-        let page: Vec<_> = matched
-            .into_iter()
-            .skip(offset)
-            .take(limit)
-            .collect();
+        let page: Vec<_> = matched.into_iter().skip(offset).take(limit).collect();
         // has_more 必须基于本页实际返回条数，不能用匹配总数，否则第一页就会误判为最后一页。
         let page_count = page.len();
 
         // 子节点计数。
         let child_count = |rel: &str| -> i64 {
             let prefix = format!("{rel}/");
-            all.iter()
-                .filter(|(r, ..)| r.starts_with(&prefix))
-                .count() as i64
+            all.iter().filter(|(r, ..)| r.starts_with(&prefix)).count() as i64
         };
 
         let nodes = page
             .into_iter()
             .map(|(rel, is_dir, size, modified, category)| {
-                let name = rel.rsplit_once('/').map(|(_, n)| n).unwrap_or(&rel).to_string();
+                let name = rel
+                    .rsplit_once('/')
+                    .map(|(_, n)| n)
+                    .unwrap_or(&rel)
+                    .to_string();
                 let child = child_count(&rel);
                 SkillFileNode {
                     relative_path: rel,
@@ -510,8 +532,8 @@ fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
 }
 
 const CODE_EXTS: &[&str] = &[
-    "rs", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sh", "bash", "zsh", "ps1", "bat",
-    "cmd", "sql", "json", "yaml", "yml", "toml", "xml", "css", "go", "rb", "pl", "php",
+    "rs", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sh", "bash", "zsh", "ps1", "bat", "cmd",
+    "sql", "json", "yaml", "yml", "toml", "xml", "css", "go", "rb", "pl", "php",
 ];
 const TEXT_EXTS: &[&str] = &["txt", "csv", "log", "ini", "conf", "mdx"];
 
@@ -544,9 +566,8 @@ pub fn read_file_content(
                 .to_rfc3339()
         })
     });
-    let bytes = std::fs::read(&target).map_err(|e| {
-        AppError::NotFound(format!("读取文件失败: {}（{e}）", target.display()))
-    })?;
+    let bytes = std::fs::read(&target)
+        .map_err(|e| AppError::NotFound(format!("读取文件失败: {}（{e}）", target.display())))?;
     let ext = ext_of(relative_path);
     let rel_lower = relative_path.to_ascii_lowercase();
 
@@ -676,7 +697,9 @@ pub fn parse_document(raw: &str) -> ParsedDoc {
     let mut has_frontmatter = false;
 
     if let Some(rest) = text.strip_prefix("---") {
-        let rest = rest.strip_prefix('\n').or_else(|| rest.strip_prefix("\r\n"));
+        let rest = rest
+            .strip_prefix('\n')
+            .or_else(|| rest.strip_prefix("\r\n"));
         if let Some(rest) = rest {
             if let Some(end) = rest.find("\n---").or_else(|| rest.find("\r\n---")) {
                 let header = &rest[..end];
@@ -687,7 +710,11 @@ pub fn parse_document(raw: &str) -> ParsedDoc {
                         continue;
                     };
                     let key = key.trim().to_string();
-                    let value = value.trim().trim_matches('"').trim_matches('\'').to_string();
+                    let value = value
+                        .trim()
+                        .trim_matches('"')
+                        .trim_matches('\'')
+                        .to_string();
                     if !key.is_empty() {
                         fields.push(FrontmatterField { key, value });
                     }
@@ -864,7 +891,10 @@ pub fn add_custom_root(db: &Db, raw_path: &str) -> AppResult<SkillCustomRoot> {
 
 pub fn remove_custom_root(db: &Db, id: &str) -> AppResult<bool> {
     let n = db.with_conn(|conn| {
-        let n = conn.execute("DELETE FROM capability_skill_custom_roots WHERE id=?1", [id])?;
+        let n = conn.execute(
+            "DELETE FROM capability_skill_custom_roots WHERE id=?1",
+            [id],
+        )?;
         Ok::<_, AppError>(n)
     })?;
     Ok(n > 0)
@@ -1033,7 +1063,13 @@ mod tests {
                 Ok::<_, AppError>(rows.collect::<Result<Vec<_>, _>>()?)
             })
             .unwrap();
-        let count_of = |cat: &str| counts.iter().find(|(c, _)| c == cat).map(|(_, n)| *n).unwrap_or(0);
+        let count_of = |cat: &str| {
+            counts
+                .iter()
+                .find(|(c, _)| c == cat)
+                .map(|(_, n)| *n)
+                .unwrap_or(0)
+        };
         assert_eq!(count_of("script"), 1);
         assert_eq!(count_of("reference"), 1);
         assert_eq!(count_of("prompt"), 1);
@@ -1107,7 +1143,10 @@ mod tests {
 
         let doc = read_document(&db, &id).unwrap();
         assert!(doc.frontmatter.contains("name: Keep"));
-        assert!(doc.frontmatter_fields.iter().any(|f| f.key == "name" && f.value == "Keep"));
+        assert!(doc
+            .frontmatter_fields
+            .iter()
+            .any(|f| f.key == "name" && f.value == "Keep"));
 
         // 保留 Frontmatter 的完整 raw 保存：成功，正文更新、Frontmatter 仍在。
         let updated = "---\nname: Keep\ndescription: 原始\nversion: 1.0.0\n---\n\n更新后的正文";

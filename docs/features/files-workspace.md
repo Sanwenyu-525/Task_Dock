@@ -56,26 +56,34 @@
 
 | 维度 | 数量 |
 |---|---|
-| Feature 总数 | **52** |
-| P0 / P1 / P2 | **23 / 19 / 10** |
-| 已有实现（TESTING + PARTIAL） | **41** |
-| 待开发（PLANNED） | **11** |
+| Feature 总数 | **62** |
+| P0 / P1 / P2 | **23 / 25 / 14** |
+| 已有实现（TESTING + PARTIAL） | **44** |
+| 待开发（PLANNED） | **18** |
 | PASS（本轮） | **0** |
 | BLOCKED / DEPRECATED | **0 / 0** |
 
-校验：24 TESTING + 17 PARTIAL + 11 PLANNED = 52；23 + 19 + 10 = 52。
+校验：27 TESTING + 17 PARTIAL + 18 PLANNED = 62；23 + 25 + 14 = 62。
 
 > 2026-11-30 修正：上一轮总览写 51 / 22 P0 / 23 TESTING / 12 PLANNED，源自 2026-11-29
 > 新增 `FW-FILE-005` 后未同步总数。现按逐项标题真实统计统一为 52 / 23-19-10 / 24-17-11；
 > 未新增任何 Feature ID。
+>
+> 2026-12-03 并入 Windows 集成规范：正式登记 10 个新 ID（`FW-WIN-001` 至 `FW-WIN-005`、
+> `FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、`FW-DEV-001`、`FW-SHELL-001`），全部为
+> `PLANNED`，未新增实现或测试证据；总数更新为 62 / 23-25-14 / 24-17-21。
+>
+> 2026-12-03 Phase 1 实现：`FW-WIN-001`、`FW-WIN-002` 进入 `TESTING`；`FW-WIN-003`
+> 已完成卷标、文件系统、类型、状态、缓存态与容量展示，2026-12-04 修复后一并转 `TESTING`。总数仍 62，
+> 统计更新为 27 TESTING / 17 PARTIAL / 18 PLANNED；未执行 Release 构建。
 
 按状态：
 
 | 状态 | 数量 | Feature |
 |---|---|---|
-| TESTING | 24 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-FILE-005、FW-NAV-002、FW-OPS-001、FW-OPS-002、FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005、FW-WORKSPACE-002 |
+| TESTING | 27 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-FILE-005、FW-NAV-002、FW-OPS-001、FW-OPS-002、FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005、FW-WORKSPACE-002、FW-WIN-001、FW-WIN-002、FW-WIN-003 |
 | PARTIAL | 17 | FW-NAV-001、FW-OPS-004、FW-SEARCH-003、FW-INFO-001、FW-SYS-001、FW-SYS-002、FW-WORKSPACE-001、FW-WORKSPACE-003、FW-FAV-001、FW-FAV-002、FW-FILTER-001、FW-COLLECT-001、FW-COLLECT-002、FW-PROJECT-001、FW-DEVICE-001、FW-PREVIEW-001、FW-DRAG-002 |
-| PLANNED | 11 | FW-UNDO-001、FW-FILTER-002、FW-TAG-001、FW-HISTORY-001、FW-AUTO-001、FW-SMART-001、FW-SMART-003、FW-ARCHIVE-001、FW-PROJECT-002、FW-COLLECTION-001、FW-RELATION-001 |
+| PLANNED | 18 | FW-UNDO-001、FW-FILTER-002、FW-TAG-001、FW-HISTORY-001、FW-AUTO-001、FW-SMART-001、FW-SMART-003、FW-ARCHIVE-001、FW-PROJECT-002、FW-COLLECTION-001、FW-RELATION-001、FW-WIN-004、FW-WIN-005、FW-VIEW-001、FW-CLIP-002、FW-NET-001、FW-DEV-001、FW-SHELL-001 |
 
 > 说明：`FW-LAYOUT-001`、`FW-SELECT-001/002`、`FW-DRAG-001/002`、`FW-RENAME-001`、
 > `FW-RECYCLE-001`、`FW-COMPARE-001`、`FW-PREVIEW-001` 是为覆盖现有能力而**补充登记**的 ID；
@@ -902,17 +910,32 @@ fsops::start_delete（任务收尾，整批一次）
   （`fw.error.systemAction`）并记一条诊断（`invokeCommand` 已归属的错误不重复记录）；
   不放宽 Rust 侧路径/保护目录校验。新增 `FilePane.systemActions.test.tsx` 5 例
   （成功/失败/去重记录）。原生弹窗由 `run-20261128-160742` 补齐，见上条。
+- 2026-12-03 三层口径校准（文档并入，未复跑）：①源码已接入 `fs_open`、`fs_reveal`、
+  `fs_open_with`、`fs_show_properties`、`fs_open_terminal`，`openWithApp(appId)` 直开仍缺；
+  ②历史 Dev 证据 `run-20261128-160742` **PASS 19 / FAIL 0** 只绑定当时二进制与构建时间；
+  ③当前 Release 无 `buildId`，安装/升级/卸载仍 `NOT_VERIFIED`。状态保持 `PARTIAL`，
+  不因历史 PASS 升级；详细分层见
+  [`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md) §1.3。
 
 #### FW-SYS-002 右键与系统操作菜单 `P1` · `PARTIAL`
 - 目的/场景：把打开、定位、复制路径/文件名/相对路径等常用动作集中到右键。
-- 现有：是（部分）。`FilePane.tsx:1085-1243` 右键菜单：打开/定位/预览/复制到/移动到/
-  复制路径/批量重命名/对比/复制/剪切/加入暂存架/重命名/删除/永久删除/属性。
-  缺口：复制文件名、复制相对路径、打开方式、终端、Windows 原生属性。
+- 现有：是（部分）。2026-12-03 按当前 `FilePane.tsx` 条目菜单（`menuItems`，约
+  1622–1795 行，行号随代码变动、以符号为准）核对：进入/打开、在资源管理器中定位、
+  打开方式…、在终端中打开、快速预览、复制到其他窗格…、移动到其他窗格…、
+  复制完整路径、批量重命名…、与另一窗格比较…、复制（工作区内粘贴）、剪切、
+  发送到暂存架、重命名、删除、永久删除、属性、系统属性…；空白处菜单含新建文件夹、
+  新建文件、粘贴、取消剪切、刷新、显示/隐藏文件。
+  上述“打开方式/终端/Windows 原生属性”已由 `FW-SYS-001` 接入，**不再是本项缺口**；
+  其验收按源码实现、历史 Dev 证据、当前 Release 证据三层分别登记（见 `FW-SYS-001`）。
+- 缺口：复制文件名、复制相对路径仍无独立菜单项；菜单分组与危险项隔离尚未形成稳定规范；
+  禁用态与失败反馈缺当前原生验收；完整动作矩阵仍需逐项核对。
 - 目标 UI：右键菜单分组与危险项隔离。
 - 目标 API/函数：菜单动作走 `FileWorkspaceService`；复制类走 `copyText`。
 - 数据模型：无。
 - 依赖：FW-SYS-001、FW-SELECT-001。
-- 测试/验收：组件菜单项/禁用态测试；原生动作验证。
+- 测试/验收：组件菜单项/禁用态测试；原生动作验证。2026-12-03 只改描述，状态保持
+  `PARTIAL`，不标 `PASS`；详细剩余动作清单见
+  [`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md) §1.3。
 
 #### FW-ARCHIVE-001 压缩与解压 `P2` · `PLANNED`
 - 目的/场景：右键压缩为 ZIP、预览压缩包、解压到目标目录；算法不进 UI 层。
@@ -924,6 +947,9 @@ fsops::start_delete（任务收尾，整批一次）
 - 依赖：FW-OPS-001/003/004。
 - 测试/验收：单元 zip-slip/大小上限/符号链接；原生大文件压缩/解压。
   新增 Rust 依赖（如 `zip` crate）必须先获得依赖引入授权。
+- 2026-12-03 契约细化（文档并入）：命令、选项、预览与安全边界见
+  [`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md) §3.6 与 §4.8。
+  编号沿用 `FW-ARCHIVE-001`，仍为 `PLANNED`，本轮未实现、未执行测试。
 
 ### 3.6 工作区、项目与协作
 
@@ -1189,6 +1215,97 @@ fsops::start_delete（任务收尾，整批一次）
 - 测试/验收：`folderCompare.test.ts`、`FolderCompareDialog.test.tsx`；本轮未执行。
   验收：不完整对比禁用差异同步；预算生效；不把未读到当不存在。
 
+### 3.8 Windows 系统能力（2026-12-03 登记，全部 PLANNED）
+
+> 本节 10 项由 [Windows 文件系统与 Shell 能力集成规范](../files-workspace/windows-integration/README.md)
+> 并入后正式登记；均为目标能力，**无代码、无测试、无原生证据**，不得写成已实现或通过。
+> 契约与验收细则见该规范 §3–§6；本节只登记台账所需的 ID、优先级、依赖和现有事实。
+
+#### FW-WIN-001 Windows Known Folders `P1` · `TESTING`
+- 目的/场景：用系统 Known Folder API 解析桌面、文档、下载、图片、音乐、视频等真实位置，正确处理重定向、OneDrive 和非默认路径。
+- 现有：已实现 `file_workspace/known_folders.rs` 与 `fs_known_folders_list`；`fs_places` 改为消费系统 API，不再用 `%USERPROFILE%` 拼接；打开文件夹对话框额外消费 `fs_known_folders_list`，`available=false` 的目录以禁用行显示“不可用 · 原因”，不再静默消失。
+- 实现边界：覆盖 8 类 Known Folder；每项独立返回 `available` / `errorCode`，API 失败不回落到猜测路径，不自动创建目录；非 Windows 返回空列表。
+- 目标 API/函数：`fs_known_folders_list`；类型 `FsKnownFolder`。
+- 数据模型：无持久化；运行时快照。
+- 依赖：现有导航。
+- 测试/验收：Rust 单测已编写，覆盖目录、普通文件、缺失路径；2026-12-04 组件测试新增不可用目录禁用态与原因断言（3/3 通过）；真实 Dev 实例通过临时重命名 `Saved Games` 验证 `available=false` + `FS_KNOWN_FOLDER_API_FAILED` 并已恢复目录；Rust 单测仍受并行任务编译阻塞，重定向目录、OneDrive、中文路径、非英文用户名仍待正式验收。
+
+#### FW-WIN-002 统一 Volume Catalog `P1` · `TESTING`
+- 目的/场景：统一 `volume.rs` 的卷身份识别与 `resource_cleanup/volumes.rs` 的容量采样，提供只读卷目录。
+- 现有：已实现 `file_workspace/volume_catalog.rs`；`fs_volume_catalog_get` / `fs_volume_catalog_refresh` 暴露快照；`resource_cleanup::volumes::collect` 改为通过适配器消费同一目录，回收站仍按盘符处理。
+- 实现边界：Volume GUID 优先、多盘符/目录挂载点、网络盘合成 ID、3 秒缓存、单卷 800ms 超时与在途去重；容量不可读返回 `null`。
+- 目标 API/函数：`fs_volume_catalog_get / refresh`；`fs_volume_keys` 继续服务路径→卷键。
+- 数据模型：`FsVolumeSnapshot`（内存快照，带 `capturedAt` / `stale` / `errorCode`）。
+- 依赖：现有 `volume.rs`、`resource_cleanup/volumes.rs`。
+- 测试/验收：Rust 单测已编写，覆盖盘符/挂载点解析、状态映射、排序、路径归属和无假 0；最终 `cargo test --lib` 被并行任务的 3 个编译错误阻断，未进入执行；真实网络卷、无盘符卷、光驱无介质与原生 UI 尚未执行。
+
+#### FW-WIN-003 卷详情与容量 UI `P1` · `TESTING`
+- 目的/场景：展示卷标、类型、文件系统、总量、可用量、在线状态，区分缓存过期与刷新失败。
+- 现有：打开文件夹对话框“磁盘卷”区展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 可用/总量；详情在窄宽度下换行，避免卷标/文件系统被截断；系统目录行显示所属卷容量。
+- 目标 UI：左侧导航/卷详情。
+- 目标 API/函数：消费 `FW-WIN-002` 的 `FsVolumeSnapshot`；`Place` 新增 `volumeLabel` / `volumeFileSystem` / `volumeStale`。
+- 数据模型：同 `FW-WIN-002`。
+- 依赖：FW-WIN-002。
+- 测试/验收：2026-12-04 组件测试覆盖卷标、文件系统、类型、状态与容量（3/3 通过）；真实 Dev 实例显示 `OS · NTFS · 固定盘 · 正常 · 可用/总量`，`fs_places` 原始 IPC 已返回 `volumeLabel/volumeFileSystem/volumeStale`；刷新失败提示、原生多卷/无盘符卷/离线网络盘仍待正式验收。
+
+#### FW-WIN-004 安全文件属性修改 `P1` · `PLANNED`
+- 目的/场景：批量修改 `readonly` / `hidden` / `archive`，逐项报告，保留未知属性位。
+- 现有：否（`FsStat` 只读）。
+- 目标 API/函数：`fs_set_attributes_batch`（拟议）；类型 `FsAttributePatch` / `FsBatchReport`。
+- 数据模型：无新增业务数据。
+- 依赖：现有 `FsStat`、路径校验、操作报告。
+- 测试/验收：受保护目录拒绝；部分失败可见；不混淆属性与 ACL。
+
+#### FW-WIN-005 文件夹大小分析 `P2` · `PLANNED`
+- 目的/场景：后台、有界、可取消地递归统计目录大小；不完整结果明确标记。
+- 现有：否（现有子项计数不等于递归大小）。
+- 目标 API/函数：`fs_folder_size_start / status / cancel`（拟议）；`FsFolderSizeReport`。
+- 数据模型：无持久化。
+- 依赖：任务队列、目录遍历预算。
+- 测试/验收：预算与取消生效；不跟随 reparse point；`complete=false` 不显示精确总大小。
+
+#### FW-VIEW-001 分组与详细信息列增强 `P1` · `PLANNED`
+- 目的/场景：按类型、日期、大小分组；列选择、顺序、宽度、可见性持久化，保持虚拟化。
+- 现有：否（当前仅列表/网格、排序与有限列配置）。
+- 目标 UI：`FileList` 分组与列配置。
+- 目标 API/函数：复用布局持久化；不新建配置存储。
+- 数据模型：扩展现有 `file_workspace_layouts`。
+- 依赖：现有 `FileList`、布局持久化、虚拟化。
+- 测试/验收：25k 条目虚拟化不回退；旧布局兼容。
+
+#### FW-CLIP-002 文件工作区复制到系统剪贴板 `P1` · `PLANNED`
+- 目的/场景：把选中文件以真实 `CF_HDROP` 写入系统剪贴板，显式为复制。
+- 现有：否（暂存架 `shelf_copy_files` 可写，但工作区没有独立导出命令）。
+- 目标 API/函数：`fs_copy_paths_to_system_clipboard`（拟议）。
+- 数据模型：无。
+- 依赖：现有 clipboard platform / `CF_HDROP`。
+- 测试/验收：不写剪切标记；不改变内部 `Ctrl+C` / `Ctrl+X`；与 Explorer 互通；详见规范 §5.1 的 ID 边界说明。
+
+#### FW-NET-001 网络驱动器映射与断开 `P2` · `PLANNED`
+- 目的/场景：显式映射/断开/查询网络驱动器，不保存明文凭据。
+- 现有：否（仅能处理部分 UNC 路径）。
+- 目标 API/函数：`fs_network_drive_map / unmap / status`（拟议）。
+- 数据模型：无凭据持久化；盘符映射由系统管理。
+- 依赖：Volume Catalog、Windows 凭据 UI。
+- 测试/验收：UNC/盘符校验；凭据不落库；断连/忙碌不阻塞其他卷。
+
+#### FW-DEV-001 外接设备安全弹出 `P2` · `PLANNED`
+- 目的/场景：设备级安全移除，处理系统 veto/busy，禁止强制拔出。
+- 现有：否。
+- 目标 API/函数：`fs_device_eject`（拟议）；`FsDeviceEjectResult`。
+- 数据模型：无。
+- 依赖：Volume Catalog、设备映射。
+- 测试/验收：veto 不显示成功；不结束占用进程；弹出后刷新卷目录。注意：与 `FW-DEVICE-001`（跨设备传输）不是同一能力。
+
+#### FW-SHELL-001 可选 Windows Shell 原生更多菜单 `P2` · `PLANNED`
+- 目的/场景：评估 `IContextMenu` 原生更多菜单；仅在 Spike 证明收益大于复杂度后产品化。
+- 现有：否（当前以 React 菜单为主）。
+- 目标 API/函数：独立 Windows Shell adapter（拟议）。
+- 数据模型：无。
+- 依赖：COM STA、消息泵、Shell adapter。
+- 测试/验收：命令 ID 与自有动作隔离；扩展崩溃不影响主窗口；不阻塞 Phase 1–4。
+- 登记说明：草案原标 P3；台账只有 P0/P1/P2，登记为 P2 并明确“可选、不进入近期批次”，不临时造 P3 档。
+
 ---
 
 ## 4. 现有实现与重复实现检查
@@ -1294,6 +1411,9 @@ P2：9
 
 | 2026-11-30 | 文件工作区整改第二轮（A–F）：A 工作篮发送区移入 tray 分支，剪贴板页签独立 `clipSelected`、计数跟随页签、新增「打开完整剪贴板」真实导航且不提供删除；B 上下文栏「需要处理」改独立 `actionsFeed(intervention, include_acked=false)`（加载/错误/空/数据四态），当前任务五态（未设置/加载/失效/正常/错误，`NOT_FOUND` 才算失效），Agent 无快照显示「—」且 `snapshotError` 保留旧快照可重试；C 常用目录接入 `pickFolder`、新增 `updateWorkspaceFolder` 复用 `file_workspace_folder_update`、统一 `ConfirmDialog`（移除不删磁盘目录）、修复移除失败文案；D 检查器搜索框宿主复合选择器（280–720 边界不变，无 `!important`）；E 快速预览样式作用域改为 `.ui-dialog.fw-preview-panel`；F 新建文件夹仅补入口唯一性/成功刷新/失败反馈测试。详见 `docs/files-workspace/experience-remediation/`；执行结果与原生证据见 testing/acceptance 本轮记录 |
 | 2026-11-30 | Feature Registry 统计口径修正：按逐项标题实测为 **52 项 / 23 P0 / 19 P1 / 10 P2 / 24 TESTING / 17 PARTIAL / 11 PLANNED**（`FW-FILE-005` 为第 52 项）；不再沿用 51 / 40 / 12 的旧总览数字，未新增 Feature ID |
+| 2026-12-03 | Windows 集成规范文档并入（未改业务代码、未执行测试）：正式登记 10 个 PLANNED ID（`FW-WIN-001`–`005`、`FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、`FW-DEV-001`、`FW-SHELL-001`）；校准 `FW-SYS-002` 的过时缺口描述（打开方式/终端/原生属性已由 `FW-SYS-001` 接入，保留 PARTIAL）；`FW-SYS-001` 增加源码/历史 Dev/当前 Release 三层口径；`FW-ARCHIVE-001` 增加 ZIP 契约链接；总数 62 / 23-25-14 / 24-17-21。详见 `docs/files-workspace/windows-integration/` |
+| 2026-12-03 | Windows Phase 1 实现：新增 `file_workspace/known_folders.rs`、`volume_catalog.rs`，注册 `fs_known_folders_list`、`fs_volume_catalog_get`、`fs_volume_catalog_refresh`；`fs_places` 改消费 Known Folders + 卷目录；`resource_cleanup::volumes::collect` 改为复用卷目录；打开文件夹对话框展示系统目录与卷容量/在线状态。`FW-WIN-001/002` 转 `TESTING`，`FW-WIN-003` 因仅完成基础展示转 `PARTIAL`；统计 26 TESTING / 18 PARTIAL / 18 PLANNED。Rust/前端定向测试见 testing/acceptance；原生重定向、OneDrive、网络卷、无盘符卷与 Release 未执行 |
+| 2026-12-04 | Windows Phase 1 修复：打开文件夹对话框消费 `fs_known_folders_list`，`available=false` 的 Known Folder 以禁用行显示「不可用 · 原因」，不再被 `fs_places` 静默过滤；`Place`/`FsPlace` 新增 `volumeLabel`、`volumeFileSystem`、`volumeStale`，卷行展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 容量并支持窄宽换行；`fw.dialog.folderPlaceholder` 修正双反斜杠转义。`FW-WIN-003` 转 `TESTING`，统计 27 / 17 / 18。新增 3 个组件/文案用例通过，既有文件面板 16 用例通过；真实 Dev 实例与原始 IPC 验证不可用目录、卷字段、占位符与桌面打开 91 项。隔离构建 SHA256 `E28BEA129387C972FB131678E64C99D3923E739B61D5436FFBEE2D7E9741BCF3`；Release 未执行 |
 
 ## 8. R10 产品规则（2026-11-19，权威口径）
 
@@ -1509,7 +1629,7 @@ P2：9
 
 ## 12. 待评审补充项（未分配 Feature ID，2026-11-27 Phase 0）
 
-以下能力在代码或专项规范里已经存在/有明确需求，但本台账的 51 项里没有独立条目。**本节不新增 ID、不改状态**，
+以下能力在代码或专项规范里已经存在/有明确需求，但本台账当前 62 项里没有独立条目（本节写于 2026-11-27，当时为 51 项）。**本节不新增 ID、不改状态**，
 只登记缺口，等架构负责人决定「并入既有项」还是「新分配 ID」。与之对应的是
 [`docs/files-workspace/00-总览与开发路线图.md`](../files-workspace/00-总览与开发路线图.md) §9。
 
@@ -1519,11 +1639,16 @@ P2：9
 | 列表列配置与列宽持久化 | 专项规范 [`files-workspace-list-columns.md`](../files-workspace-list-columns.md)；`columnWidths.test.ts`、`FileList.headerAlign.test.tsx`；持久化走 `file_workspace_layouts` | 评估新分配 `FW-LIST-001`；补窄窗格、网格模式与跨重启持久化验收 |
 | 排序 | `FolderTab` 已有 `sortField/sortAsc`，随布局持久化；台账无独立条目 | 优先并入 `FW-FILTER-001`，不单列 ID |
 | 跨应用/外部内容来源矩阵 | `FW-DRAG-002` 覆盖本地路径、网页图片/文件等部分载荷；OLE 物理交互未原生验收 | 不新增 ID，补进 `FW-DRAG-002` 与 `FW-COLLECT-001/002` 的验收场景（资源管理器/浏览器/虚拟文件/混合载荷/手机） |
-| 右键完整动作矩阵 | `FW-SYS-001/002` 部分覆盖（打开方式/终端/Windows 属性已实现） | 不新增 ID，补进 `FW-SYS-002` 的菜单动作、禁用态与失败反馈验收 |
+| 右键完整动作矩阵 | `FW-SYS-001/002` 部分覆盖（打开方式/终端/Windows 属性已实现；复制文件名/相对路径仍缺） | 不新增 ID，补进 `FW-SYS-002` 的菜单动作、禁用态与失败反馈验收 |
 | 文件工作区 ↔ 暂存架双向投递 | 已有 `taskdock-fw-deliver` 接收侧与 `shelf_*` 命令 | 并入 `FW-COLLECT-001/002`，补双向链路与失效引用反馈 |
 
 **登记纪律**：上表任一项只有在唯一台账（本文件）正式分配 ID 后，才能出现在路线图 §3 的总表与验收矩阵中；
 在此之前，路线图与验收矩阵不得引用这些候选名称作为 Feature ID。
+
+**2026-12-03 补充**：Windows 系统能力（Known Folders、统一卷目录、卷详情、安全属性修改、文件夹大小、
+分组与列增强、系统剪贴板导出、网络驱动器、设备安全弹出、可选 Shell 菜单）不属于本节候选——
+它们已由 [Windows 集成规范](../files-workspace/windows-integration/README.md) 完成冲突核对，
+在本文件 §3.8 正式登记为 10 个 `PLANNED` ID。
 
 ## 13. 文件工作区 P0 功能正确性整改（2026-11-28）
 
@@ -1660,4 +1785,37 @@ P2：9
   文件夹打开、预览/检查器，两套视图同一语义。
 - 窗口验收按 [响应式规范 §7](../ui-responsive-layout.md#7-验证方式)；内容区另查窗格 320/400/527/620/900/1200/1440 七档 + 检查器开合 +
   单/双窗格；不得出现按钮重叠、路径栏零宽、footer 溢出、网格横向滚动、垃圾桶溢出。
+
+## 16. 专项修复产品口径（2026-12-01）
+
+> 缺陷、根因与证据见
+> [`docs/files-workspace/remediation-2026-12-01/README.md`](../files-workspace/remediation-2026-12-01/README.md)。
+
+### 16.1 空态与分页
+
+- 分页入口独立于结果列表：`hasMore=true` 时，即使当前可见结果为 0，也必须提供
+  「继续加载」；搜索无结果、筛选无结果、真实空目录、加载中、加载失败是五种状态，
+  不得合并成一句话。
+- 「已加载部分没有匹配」与「完整目录确实没有匹配」必须区分；前者在完整扫描期间
+  显示进度与取消入口。
+
+### 16.2 搜索完整性
+
+- 窗格搜索覆盖**完整目录**，不只过滤已加载分页；完整扫描未完成、达到结果上限或
+  存在读取失败目录时，必须显示「结果不完整」，不得静默截断。
+- 搜索中切换目录、刷新目录或清空搜索：旧结果立即失效；清空后恢复原始列表。
+- 工作区级搜索（`WorkspaceSearchDialog`）与窗格搜索共用同一遍历实现，不新增引擎。
+
+### 16.3 大目录
+
+- 普通目录连续加载上限 100,000 条：达到后停止自动加载、保留已加载内容、明确提示，
+  并提供完整搜索入口；Ctrl+A 的 20,000 条上限与此独立。
+- 缩略图随文件版本（mtime + size）更新；外部覆盖图片后刷新即可看到新图，
+  队列满载时卡片回落类型图标而不是永久等待。
+
+### 16.4 任务与结果
+
+- 同一个文件任务在后端任务条中只出现一次；已由后端 `JobRegistry` 管理的操作
+  不再写入前端本地队列。
+- 删除类入口（右键、键盘、垃圾桶、重复文件）使用同一结果判定与文案语义。
 

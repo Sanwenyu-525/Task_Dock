@@ -1,4 +1,4 @@
-import { ChevronLeft, LayoutTemplate, Loader2, Palette, WandSparkles } from "lucide-react";
+import { Check, ChevronLeft, FileImage, Loader2, Network, PanelsTopLeft } from "lucide-react";
 import { EmptyState, Select } from "../ui";
 import type { VisualDocument } from "../../lib/collab";
 import { CREATE_OPTIONS, KIND_LABEL, formatTime } from "./visual-workbench-model";
@@ -32,7 +32,7 @@ export default function VisualCanvasSidebar({
     <aside className="vwb-side vwb-left" aria-label="画布与资源">
       <div className="vwb-side-head">
         <strong>我的画布</strong>
-        <span className="vwb-muted">{filteredDocuments.length}</span>
+        <span className="vwb-count" aria-label={`${filteredDocuments.length} 个画布`}>{filteredDocuments.length}</span>
         <button
           className="btn ghost small"
           onClick={onCollapse}
@@ -61,20 +61,27 @@ export default function VisualCanvasSidebar({
             <Loader2 size={16} className="spin" /> 加载画布…
           </div>
         ) : filteredDocuments.length ? (
-          filteredDocuments.map((doc) => (
+          filteredDocuments.map((doc) => {
+            const Icon = doc.kind === "prototype" ? PanelsTopLeft
+              : ["static_image", "bug_annotation"].includes(doc.kind) ? FileImage : Network;
+            return (
             <button
               key={doc.id}
               className={`vwb-doc${selected?.id === doc.id ? " is-selected" : ""}`}
               onClick={() => onSelect(doc.id)}
               aria-current={selected?.id === doc.id ? "page" : undefined}
             >
-              <span className="vwb-doc-title">{doc.title}</span>
-              <span className="vwb-doc-meta">
-                {KIND_LABEL[doc.kind] ?? doc.kind} · v{doc.version}
+              <span className="vwb-doc-icon" aria-hidden="true"><Icon size={16} /></span>
+              <span className="vwb-doc-copy">
+                <span className="vwb-doc-title">{doc.title}</span>
+                <span className="vwb-doc-meta" title={`更新 ${formatTime(doc.updatedAt)}`}>
+                  {KIND_LABEL[doc.kind] ?? doc.kind} · v{doc.version}
+                </span>
               </span>
-              <span className="vwb-doc-meta">更新 {formatTime(doc.updatedAt)}</span>
+              {selected?.id === doc.id && <Check size={14} className="vwb-doc-check" aria-hidden="true" />}
             </button>
-          ))
+            );
+          })
         ) : (
           <EmptyState
             size="sm"
@@ -82,17 +89,6 @@ export default function VisualCanvasSidebar({
             hint={documents.length ? "换个关键词或类型筛选。" : "新建流程图、架构图或原型开始。"}
           />
         )}
-      </div>
-      <div className="vwb-resource-nav" aria-label="资源入口（P1）">
-        <button className="vwb-resource" disabled data-tip="模板库将在 P1 接入">
-          <LayoutTemplate size={14} /> 模板库
-        </button>
-        <button className="vwb-resource" disabled data-tip="样式库将在 P1 接入">
-          <Palette size={14} /> 样式库
-        </button>
-        <button className="vwb-resource" disabled data-tip="提示词配方将在 P1 接入">
-          <WandSparkles size={14} /> 提示词配方
-        </button>
       </div>
     </aside>
   );

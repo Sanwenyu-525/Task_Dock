@@ -59,7 +59,10 @@ pub fn current_pid() -> u32 {
 pub fn current_process_name() -> String {
     std::env::current_exe()
         .ok()
-        .and_then(|path| path.file_name().map(|name| name.to_string_lossy().to_string()))
+        .and_then(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        })
         .unwrap_or_else(|| "task-dock".into())
 }
 
@@ -95,13 +98,20 @@ pub fn process_metrics(pid: u32) -> Option<ProcessMetrics> {
         if times_ok == 0 {
             return None;
         }
-        let cpu_100ns =
-            filetime_to_u64(kernel).saturating_add(filetime_to_u64(user));
+        let cpu_100ns = filetime_to_u64(kernel).saturating_add(filetime_to_u64(user));
         let created_unix = filetime_to_unix(filetime_to_u64(creation));
         Some(ProcessMetrics {
             cpu_100ns,
-            working_set_bytes: if mem_ok != 0 { counters.WorkingSetSize as u64 } else { 0 },
-            private_bytes: if mem_ok != 0 { counters.PagefileUsage as u64 } else { 0 },
+            working_set_bytes: if mem_ok != 0 {
+                counters.WorkingSetSize as u64
+            } else {
+                0
+            },
+            private_bytes: if mem_ok != 0 {
+                counters.PagefileUsage as u64
+            } else {
+                0
+            },
             created_unix,
         })
     }
@@ -116,9 +126,7 @@ pub fn process_metrics(_pid: u32) -> Option<ProcessMetrics> {
 #[cfg(windows)]
 pub fn process_alive(pid: u32) -> bool {
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
     if pid == 0 {
         return false;
     }
@@ -155,7 +163,8 @@ pub fn image_path(pid: u32) -> Option<String> {
         }
         let mut buf = [0u16; 1024];
         let mut size = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut size);
+        let ok =
+            QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut size);
         CloseHandle(handle);
         if ok == 0 || size as usize > buf.len() {
             return None;

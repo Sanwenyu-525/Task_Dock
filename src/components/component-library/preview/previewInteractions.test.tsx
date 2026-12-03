@@ -35,7 +35,8 @@ async function renderScenario(name: string, scenarioId: string) {
 
 /** 预览实例的真实受控状态：模拟 PreviewWorkbench 的 values 回写。 */
 function ScenarioHarness({ name, scenarioId }: { name: string; scenarioId: string }) {
-  const entry = PREVIEW_REGISTRY[name];
+  const entry = Object.values(PREVIEW_REGISTRY).find((item) => item.name === name);
+  if (!entry) throw new Error(`missing preview entry: ${name}`);
   const scenario = findScenario(entry, scenarioId);
   const [values, setValues] = useState<Record<string, unknown>>(scenario.initialProps);
   return (

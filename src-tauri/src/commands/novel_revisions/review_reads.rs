@@ -140,7 +140,10 @@ pub(super) fn issue_location_state(
     revision_map: &HashMap<String, (String, i64, String)>,
 ) -> String {
     if let Some(scene) = issue.scene_id.as_deref() {
-        if !scenes.get(scene).is_some_and(|(chapter, _)| issue.chapter_id.as_deref() == Some(chapter)) {
+        if !scenes
+            .get(scene)
+            .is_some_and(|(chapter, _)| issue.chapter_id.as_deref() == Some(chapter))
+        {
             return "stale".into();
         }
     }
@@ -219,14 +222,40 @@ pub fn read_review_issue_in_conn(
 }
 
 /// 与写入侧轮次范围约束一致，读侧只派生失效标记，不改历史文字或状态。
-pub(super) fn issue_in_round_scope(round:&NovelReviewRound,issue:&NovelReviewIssue,chapter_volumes:&HashMap<String,Option<String>>)->bool {
-    if issue.chapter_id.is_none() && issue.scene_id.is_none(){return true;}
-    if !round.scope_valid{return false;}
-    match round.scope_kind.as_str(){
-        "book"=>true,
-        "volume"=>issue.chapter_id.as_ref().is_none_or(|id|chapter_volumes.get(id).is_some_and(|volume|volume.as_deref()==round.scope_volume_id.as_deref())),
-        "chapter"=>issue.chapter_id.as_deref().is_none_or(|id|Some(id)==round.scope_chapter_id.as_deref()),
-        "scene"=>issue.scene_id.as_deref().is_none_or(|id|Some(id)==round.scope_scene_id.as_deref()) && issue.chapter_id.as_deref().is_none_or(|id|round.scope_chapter_id.as_deref().is_none_or(|scope|id==scope)),
-        _=>false,
+pub(super) fn issue_in_round_scope(
+    round: &NovelReviewRound,
+    issue: &NovelReviewIssue,
+    chapter_volumes: &HashMap<String, Option<String>>,
+) -> bool {
+    if issue.chapter_id.is_none() && issue.scene_id.is_none() {
+        return true;
+    }
+    if !round.scope_valid {
+        return false;
+    }
+    match round.scope_kind.as_str() {
+        "book" => true,
+        "volume" => issue.chapter_id.as_ref().is_none_or(|id| {
+            chapter_volumes
+                .get(id)
+                .is_some_and(|volume| volume.as_deref() == round.scope_volume_id.as_deref())
+        }),
+        "chapter" => issue
+            .chapter_id
+            .as_deref()
+            .is_none_or(|id| Some(id) == round.scope_chapter_id.as_deref()),
+        "scene" => {
+            issue
+                .scene_id
+                .as_deref()
+                .is_none_or(|id| Some(id) == round.scope_scene_id.as_deref())
+                && issue.chapter_id.as_deref().is_none_or(|id| {
+                    round
+                        .scope_chapter_id
+                        .as_deref()
+                        .is_none_or(|scope| id == scope)
+                })
+        }
+        _ => false,
     }
 }

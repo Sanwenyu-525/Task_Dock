@@ -1,7 +1,8 @@
 # 笔记编辑器设计（Editor Design）
 
 > 文档生命周期：Accepted（2026-11-29）｜实现状态：implemented（textarea + 安全 Markdown 预览；无块编辑器）｜
-> 验证证据：`test_executed`（`NoteEditor.test.tsx` 预览结构/危险链接/来源跳转/草稿选择）；真实长文/DPI 待运行态
+> 验证证据：`test_executed`（`NoteEditor.test.tsx` 预览结构/危险链接/来源跳转/多来源列表/标签补全/草稿选择）；真实长文/DPI 待运行态
+> 核对基准：`82ca810` + 当前未提交工作树（2026-12-03 复核）
 
 ## 1. 设计原则
 
@@ -88,9 +89,14 @@
 
 - 关联任务：下拉选择，空选项「不关联」；加载一次 `listTasks(limit 200)`。
 - 关联工作现场：下拉选择 `workspaceList(null)`；文案必须写「工作现场」不是「项目」。
-- 来源捕获：`source_capture_id` 存在时显示「来自收集箱」+「查看」；点击 `ensureItem(captureId)`
-  并切到收集箱定位。来源已删除时 `quick_capture_get` 返回 NotFound，Toast 提示定位失败；
-  当前没有独立的「来源已删除」文案，登记为待办。
+- 来源捕获：编辑器来源区列出笔记的全部收集来源（`converted_from` 转换来源 / `appended` 追加来源），
+  经 `notes_capture_sources(note_id)` 读取；来源仍存在时给安全摘要（类型 + 正文首行截断），
+  条目已删除时 `exists=false`、仅保留弱引用，按钮禁用并标记「来源已删除」。有效来源点击先
+  `flushSave()`，保存失败/冲突时阻断跳转，成功后 `requestLocate(capture)` 切到收集箱定位。
+  历史 `source_capture_id` 保留为只读兼容回退；该链路使用全局递增 Token，旧异步结果不得覆盖新定位。
+
+> 更正（2026-12-03）：早期设计只描述单字段 `source_capture_id` 定位；现状已改为关系表多来源追踪，
+> 失效来源不再只靠定位失败 Toast，而是在来源区以独立失效弱引用行展示。
 - 字数：`content_chars` 或当前正文长度；超过 200,000 后端拒绝保存，前端提前提示。
 - 属性变更立即保存（`notes_set_task/set_workspace`），不等待正文防抖；失败回滚 UI 并提示。
 
@@ -116,6 +122,6 @@
 | 阅读宽度 | `.notes-body` max-width 760px 居中 |
 | 预览 | 复用 `FileMarkdownView` + `parseMarkdown`（GFM 子集、纯 React 节点） |
 | 工具条 | 编辑/预览分段控件；无 Ctrl+E |
-| 来源 | 展示 `source_capture_id` 并可定位；删除后定位失败提示 |
+| 来源 | 多来源列表（`converted_from`/`appended`），有效来源可定位；失效来源保留弱引用并禁用 |
 | 图片/附件 | 本轮不实施；Markdown 图片只显示 alt，不加载远程资源 |
 | 长文 | `.notes-body` 独立滚动 + 阅读宽度 |

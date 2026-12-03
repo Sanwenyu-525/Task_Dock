@@ -4,9 +4,9 @@
  * 布局（2026-11-29 UI 治理）：
  * - Hero 整体进度条卡是视觉主体（全宽、封面上限 88px、百分比用页面标题字号）；
  * - 四项指标统一用 DataCard 网格：宽 4 列，1180 以下 2 列，760 以下 1 列；
- * - 写作统计 / 近期动态用 WorkspacePanel 两列，窄容器单列；
- * - 未接入能力（阶段 / 计划 / 里程碑 / 当前重点 / 日历 / 任务）收进紧凑小卡网格，
- *   每张只留标题 + 一行未接入说明，不再用整块空态卡占版。
+ * - 写作统计 / 近期动态用 WorkspacePanel 两列，窄容器单列；计划摘要全宽；
+ * - 未提供能力（日历 / 本周重点 / 字数预估）收进紧凑小卡网格，
+ *   每张只留标题 + 一行说明，不再用整块空态卡占版。
  *
  * 响应式走祖先 `.ui-page-frame`（container-name: ui-page）容器查询，不写视口断点。
  * 颜色 / 圆角 / 间距全部走语义 Token，不硬编码色板、不写裸 z-index。
@@ -19,40 +19,7 @@
   min-width: 0;
 }
 
-.novel-prog-loading {
-  padding: var(--space-4) 0;
-}
-
-/* ── 按钮 / 链接 / 标签 ────────────────────────────────────────── */
-
-.novel-prog-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-height: var(--btn-height);
-  padding: 0 var(--space-3-5);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-  color: var(--accent-text-on);
-  font-size: var(--font-size-secondary);
-  font-weight: 500;
-  cursor: not-allowed;
-}
-
-.novel-prog-btn--ghost {
-  border-color: var(--border-subtle);
-  background: var(--surface-base);
-  color: var(--text-secondary);
-}
-
-.novel-prog-btn:disabled {
-  /* 未接入/只读入口不再用高饱和主色：降到中性面，避免误读为可点击主操作。 */
-  opacity: 1;
-  border-color: var(--border-subtle);
-  background: var(--surface-sunken);
-  color: var(--text-tertiary);
-}
+/* ── 链接型操作（真实导航 / 局部重试）────────────────────────────── */
 
 .novel-prog-link {
   display: inline-flex;
@@ -63,20 +30,13 @@
   background: transparent;
   color: var(--accent);
   font-size: var(--font-size-12-5);
-  cursor: not-allowed;
+  cursor: pointer;
   white-space: nowrap;
 }
 
-.novel-prog-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-micro);
-  line-height: 1.6;
-  color: var(--text-tertiary);
-  white-space: nowrap;
+.novel-prog-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--space-1);
 }
 
 /* ── Hero：整体进度 ────────────────────────────────────────────── */
@@ -326,7 +286,66 @@
   margin: 0;
 }
 
-/* ── 未接入能力：紧凑小卡 ──────────────────────────────────────── */
+/* ── 项目计划摘要（只读）───────────────────────────────────────── */
+
+.novel-prog-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.novel-prog-plan-summary {
+  margin: 0;
+}
+
+.novel-prog-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-prog-plan-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-2-5);
+  min-width: 0;
+}
+
+.novel-prog-plan-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-prog-plan-meta {
+  flex: 0 0 auto;
+  font-size: var(--font-size-12-5);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-prog-plan-note {
+  margin: 0;
+}
+
+/* 后台刷新失败时，计划摘要保留旧快照之上的弱化内联提示。 */
+.novel-prog-plan-stale {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+/* ── 未提供能力：紧凑小卡 ──────────────────────────────────────── */
 
 .novel-prog-pending-grid {
   display: grid;
@@ -345,14 +364,6 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
-}
-
-.novel-prog-pending-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-width: 0;
 }
 
 .novel-prog-pending-title {

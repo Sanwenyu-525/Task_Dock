@@ -1,0 +1,557 @@
+{
+  "buttons": [
+    {
+      "aria": "",
+      "text": "工作台首页",
+      "cls": "wb-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "工作台",
+      "text": "工作台",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「工作台」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "文件工作区",
+      "text": "文件工作区",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「文件工作区」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "能力中心",
+      "text": "能力中心",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「能力中心」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "工作空间",
+      "text": "工作空间",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「工作空间」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "收集与暂存（3）",
+      "text": "收集与暂存3",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「收集与暂存」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "剪贴板",
+      "text": "剪贴板",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「剪贴板」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "应用",
+      "text": "应用",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「应用」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "组件库",
+      "text": "组件库",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「组件库」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "手机互传",
+      "text": "手机互传",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「手机互传」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "任务（23）",
+      "text": "任务23",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「任务」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "安全保险箱",
+      "text": "安全保险箱",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「安全保险箱」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "资源管理",
+      "text": "资源管理",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「资源管理」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "Agent",
+      "text": "Agent",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「Agent」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "微件",
+      "text": "微件",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「微件」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "行动（16）",
+      "text": "行动16",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「行动」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "工作流",
+      "text": "工作流",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「工作流」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "历史",
+      "text": "历史",
+      "cls": "wb-nav-page",
+      "disabled": false
+    },
+    {
+      "aria": "隐藏「历史」导航入口",
+      "text": "",
+      "cls": "wb-nav-hide",
+      "disabled": false
+    },
+    {
+      "aria": "更多功能入口",
+      "text": "更多",
+      "cls": "wb-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "设置",
+      "text": "设置",
+      "cls": "wb-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "工作空间项目",
+      "text": "D1 归档只读 D开发",
+      "cls": "ui-select-trigger size-sm     ",
+      "disabled": false
+    },
+    {
+      "aria": "沉浸模式",
+      "text": "沉浸模式",
+      "cls": "wb-mode-btn",
+      "disabled": false
+    },
+    {
+      "aria": "搜索或命令",
+      "text": "搜索任务、项目、资源或输入指令…Ctrl+Shift+F",
+      "cls": "wb-search-trigger",
+      "disabled": false
+    },
+    {
+      "aria": "打开快速创建菜单",
+      "text": "快速创建",
+      "cls": "wb-create-btn",
+      "disabled": false
+    },
+    {
+      "aria": "工作篮",
+      "text": "",
+      "cls": "wb-icon-btn",
+      "disabled": false
+    },
+    {
+      "aria": "显示或隐藏上下文栏",
+      "text": "",
+      "cls": "wb-icon-btn",
+      "disabled": false
+    },
+    {
+      "aria": "明暗主题（当前：浅色）",
+      "text": "",
+      "cls": "wb-icon-btn",
+      "disabled": false
+    },
+    {
+      "aria": "视觉主题（当前：柔光玻璃）",
+      "text": "",
+      "cls": "wb-icon-btn",
+      "disabled": false
+    },
+    {
+      "aria": "置顶窗口",
+      "text": "",
+      "cls": "wb-icon-btn wb-pin-btn",
+      "disabled": false
+    },
+    {
+      "aria": "最小化",
+      "text": "",
+      "cls": "wb-window-btn",
+      "disabled": false
+    },
+    {
+      "aria": "最大化",
+      "text": "",
+      "cls": "wb-window-btn",
+      "disabled": false
+    },
+    {
+      "aria": "关闭工作台",
+      "text": "",
+      "cls": "wb-window-btn is-close",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "概览",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "项目管理",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "可视化",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "开发事项",
+      "cls": "section-nav-item is-active",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "仓库与风险",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "Agent 接续",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "构建与验收",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "任务关联",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "设置",
+      "cls": "section-nav-item",
+      "disabled": false
+    },
+    {
+      "aria": "编辑模块布局",
+      "text": "布局",
+      "cls": "ws-btn ws-btn-quiet ws-layout-trigger",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "看板",
+      "cls": "",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "列表",
+      "cls": "",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "统计",
+      "cls": "",
+      "disabled": false
+    },
+    {
+      "aria": "甘特视图（不可用）",
+      "text": "甘特",
+      "cls": "",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "新建事项",
+      "cls": "d1-btn",
+      "disabled": true
+    },
+    {
+      "aria": "批量操作（不可用）",
+      "text": "批量操作",
+      "cls": "d1-btn",
+      "disabled": true
+    },
+    {
+      "aria": "更多事项操作",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "事项阶段筛选",
+      "text": "阶段：全部",
+      "cls": "ui-select-trigger size-md     ",
+      "disabled": false
+    },
+    {
+      "aria": "事项状态筛选",
+      "text": "状态：全部",
+      "cls": "ui-select-trigger size-md     ",
+      "disabled": false
+    },
+    {
+      "aria": "事项排序",
+      "text": "更新时间：最近优先",
+      "cls": "ui-select-trigger size-md     ",
+      "disabled": false
+    },
+    {
+      "aria": "清空筛选",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": false
+    },
+    {
+      "aria": "待办泳道操作",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "添加事项",
+      "cls": "d1-board-add",
+      "disabled": true
+    },
+    {
+      "aria": "进行中泳道操作",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "添加事项",
+      "cls": "d1-board-add",
+      "disabled": true
+    },
+    {
+      "aria": "受阻泳道操作",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "添加事项",
+      "cls": "d1-board-add",
+      "disabled": true
+    },
+    {
+      "aria": "已完成泳道操作",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "事项 归档项目只读事项",
+      "text": "TCH_D1归档项目只读事项实现无子任务12-04",
+      "cls": "d1-task-card",
+      "disabled": false
+    },
+    {
+      "aria": "",
+      "text": "添加事项",
+      "cls": "d1-board-add",
+      "disabled": true
+    },
+    {
+      "aria": "归档泳道操作",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "添加事项",
+      "cls": "d1-board-add",
+      "disabled": true
+    },
+    {
+      "aria": "关闭事项详情",
+      "text": "×",
+      "cls": "d1-icon-btn d1-drawer-close",
+      "disabled": false
+    },
+    {
+      "aria": "编辑事项",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "已完成",
+      "cls": "d1-btn",
+      "disabled": true
+    },
+    {
+      "aria": "新增子任务",
+      "text": "",
+      "cls": "d1-icon-btn",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "动态",
+      "cls": "",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "关联",
+      "cls": "",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "附件",
+      "cls": "",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "备注",
+      "cls": "",
+      "disabled": true
+    },
+    {
+      "aria": "",
+      "text": "删除事项",
+      "cls": "d1-btn",
+      "disabled": true
+    },
+    {
+      "aria": "查看当前运行包信息：版本 0.5.0，构建提交 82ca810",
+      "text": "构建 82ca810（构建时未提交） · debug · 12-03 20:20",
+      "cls": "wb-status-item wb-status-build",
+      "disabled": false
+    }
+  ],
+  "inputs": [
+    {
+      "placeholder": "搜索事项（标题 / 阶段 / 描述）",
+      "aria": "搜索事项",
+      "value": ""
+    }
+  ]
+}

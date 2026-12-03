@@ -35,6 +35,8 @@ export interface NavTarget {
   shortcut_kind?: "app" | "window";
   /** 指定窗口快捷方式绑定的稳定身份（类名+标题+exe，不含 HWND） */
   bound_window_identity?: WindowMemory | null;
+  /** 仅 url 目标：指定浏览器（application 目标 id）；null = 跟随全局默认 */
+  browser_target_id?: string | null;
 }
 
 export interface WindowMemory {

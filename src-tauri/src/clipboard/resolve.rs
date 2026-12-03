@@ -225,9 +225,7 @@ pub fn resolve_group(
             (true, KIND_IMAGE) => {
                 group.stats.image_total += 1;
                 group.stats.image_ok += 1;
-                if let Some(ResolvedContent::Image { byte_len, .. }) =
-                    resolved.content.as_ref()
-                {
+                if let Some(ResolvedContent::Image { byte_len, .. }) = resolved.content.as_ref() {
                     group.stats.image_bytes += *byte_len;
                 }
             }
@@ -255,9 +253,9 @@ pub fn resolve_item(
     let mut usage = BudgetUsage::default();
     let resolved = resolve_one(db, root, item, 0, policy, &mut usage);
     if resolved.content.is_none() {
-        return Err(resolved.issue.unwrap_or_else(|| {
-            ResolveIssue::new(0, item, "CONTENT_EMPTY", "内容为空，无法复制")
-        }));
+        return Err(resolved
+            .issue
+            .unwrap_or_else(|| ResolveIssue::new(0, item, "CONTENT_EMPTY", "内容为空，无法复制")));
     }
     Ok(resolved)
 }
@@ -336,7 +334,11 @@ fn text_content(
             index,
             item,
             "CONTENT_EMPTY",
-            if is_url { "链接为空" } else { "文本为空" },
+            if is_url {
+                "链接为空"
+            } else {
+                "文本为空"
+            },
         ));
     }
     // 预算按原始字节计算；普通文本保留原文空白，链接按既有行为去掉首尾空白。
@@ -707,7 +709,11 @@ mod tests {
     }
 
     fn issue_code(item: &ResolvedItem) -> String {
-        item.issue.as_ref().expect("失败项必须携带 issue").code.clone()
+        item.issue
+            .as_ref()
+            .expect("失败项必须携带 issue")
+            .code
+            .clone()
     }
 
     #[test]
@@ -742,7 +748,11 @@ mod tests {
         assert!(group.issues.is_empty(), "{:?}", group.issues);
         assert!(group.stats.order_preserved);
         assert_eq!(
-            group.items.iter().map(|i| i.kind.as_str()).collect::<Vec<_>>(),
+            group
+                .items
+                .iter()
+                .map(|i| i.kind.as_str())
+                .collect::<Vec<_>>(),
             vec![KIND_TEXT, KIND_IMAGE, KIND_URL, KIND_FILES]
         );
         for (i, item) in group.items.iter().enumerate() {
@@ -901,7 +911,9 @@ mod tests {
         let item = &group.items[0];
         assert!(item.content.is_some());
         match item.content.as_ref().unwrap() {
-            ResolvedContent::Html { html, downgraded, .. } => {
+            ResolvedContent::Html {
+                html, downgraded, ..
+            } => {
                 assert!(html.is_empty(), "超预算 HTML 必须降级为空");
                 assert!(*downgraded, "必须标记降级，供适配器报告");
             }
@@ -915,7 +927,10 @@ mod tests {
         let db = open_db(&root);
         let mut item = capture(&db, &root, text_content("稍后清空"));
         db.with_conn(|c| {
-            c.execute("UPDATE clipboard_items SET text = '' WHERE id = ?1", [&item.id])?;
+            c.execute(
+                "UPDATE clipboard_items SET text = '' WHERE id = ?1",
+                [&item.id],
+            )?;
             Ok(())
         })
         .unwrap();

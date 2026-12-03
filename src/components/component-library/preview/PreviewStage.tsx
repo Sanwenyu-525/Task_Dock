@@ -92,6 +92,7 @@ const FILL_COMPONENTS = new Set([
   "SectionNavigation",
   "CollapsibleSection",
   "FileList",
+  "ShelfPanel",
 ]);
 
 export interface PreviewStageProps {
@@ -104,6 +105,8 @@ export interface PreviewStageProps {
   size: PreviewSize;
   theme?: PreviewThemeMode;
   showFeedback?: boolean;
+  /** 将真实交互日志同步给外部检查器；舞台自身反馈仍可独立控制。 */
+  onEvent?: (message: string) => void;
 }
 
 export default function PreviewStage({
@@ -115,6 +118,7 @@ export default function PreviewStage({
   size,
   theme = "light",
   showFeedback = true,
+  onEvent,
 }: PreviewStageProps) {
   const seq = useRef(0);
   const [events, setEvents] = useState<PreviewLogEntry[]>([]);
@@ -122,7 +126,8 @@ export default function PreviewStage({
     seq.current += 1;
     const entryValue = { id: seq.current, text: message };
     setEvents((prev) => [entryValue, ...prev].slice(0, 8));
-  }, []);
+    onEvent?.(message);
+  }, [onEvent]);
 
   const handlers = buildPreviewHandlers({
     component,

@@ -33,6 +33,7 @@ vi.mock("./ipc", () => api);
 import type { CreativeModuleProps } from "../types";
 import { TimelinePanel } from "./TimelinePanel";
 import type { NovelCharacter, NovelWorldviewEntry } from "./types";
+import type { NovelTimelineEvent } from "./timelineScene";
 
 const now = "2026-11-28T09:00:00+00:00";
 
@@ -305,5 +306,178 @@ describe("TimelinePanel · 服务端候选搜索（250+ 数据）", () => {
     // 基础缓存解析不到名称时以「类型 + ID 短码」回显（05 §3.2 已选关联保留），
     // 选择本身不得被静默清空。
     await screen.findByText("人物（ID char-hid）");
+  });
+});
+
+function timelineEvent(overrides: Partial<NovelTimelineEvent>): NovelTimelineEvent {
+  return {
+    id: "ev-1",
+    projectId: "p1",
+    title: "事件",
+    summary: "",
+    timeKind: "unknown",
+    startValue: "",
+    endValue: "",
+    timePrecision: "unknown",
+    calendarRef: "",
+    relativeAnchorEventId: null,
+    relativeOffset: "",
+    locationId: null,
+    status: "planned",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function seedTwoEvents() {
+  api.novelTimelineSnapshot.mockResolvedValue({
+    timelineRevision: 1,
+    events: [
+      timelineEvent({
+        id: "ev-1",
+        title: "入学与相识",
+        timeKind: "absolute",
+        startValue: "高三开学初",
+        timePrecision: "day",
+      }),
+      timelineEvent({
+        id: "ev-2",
+        title: "赛后余波",
+        timeKind: "relative",
+        relativeAnchorEventId: "ev-1",
+        relativeOffset: "三天后",
+        timePrecision: "day",
+        status: "confirmed",
+      }),
+    ],
+    relations: [],
+    eventLinks: [],
+    presentations: [],
+  });
+}
+
+describe("TimelinePanel · 三视图、归档只读与写操作失败反馈", () => {
+  it("三视图页签切换各自改变内容结构：时间轴 / 泳道 / 列表", async () => {
+    seedTwoEvents();
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    expect(screen.getByRole("tab", { name: "时间轴" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "泳道" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "列表" })).toBeTruthy();
+    expect(document.querySelector(".novel-tlx-axis")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "泳道" }));
+    await screen.findByText("赛后余波");
+    expect(document.querySelector(".novel-timeline-lanes")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    expect(document.querySelector(".novel-timeline-table")).toBeTruthy();
+  });
+
+  it("列表视图相对事件回显锚点标题，不出现锚点缺失或虚构日期", async () => {
+    seedTwoEvents();
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    await screen.findByText(/三天后 · 相对「入学与相识」/);
+    expect(screen.queryByText("锚点缺失")).toBeNull();
+  });
+
+  it("筛选无结果在三视图下都显示统一无结果空态，不降级成空列表", async () => {
+    seedTwoEvents();
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    fireEvent.change(screen.getByLabelText("搜索时间线事件"), {
+      target: { value: "不存在的关键词" },
+    });
+    await screen.findByText("没有匹配筛选条件的事件");
+
+    fireEvent.click(screen.getByRole("tab", { name: "泳道" }));
+    expect(screen.getByText("没有匹配筛选条件的事件")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    expect(screen.getByText("没有匹配筛选条件的事件")).toBeTruthy();
+  });
+
+  it("归档态：新建、保存、删除入口禁用并保留只读提示", async () => {
+    seedTwoEvents();
+    render(<TimelinePanel {...props()} archived={true} />);
+    await screen.findAllByText("入学与相识");
+
+    expect(screen.getByRole("button", { name: /新建事件/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: /保存字段/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "删除时间线事件" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(/项目已归档，时间线与场景规划只读/)).toBeTruthy();
+  });
+
+  it("保存失败：页内错误提示 + onNotice 报错，草稿输入保留不丢", async () => {
+    seedTwoEvents();
+    api.novelTimelineEventSave.mockRejectedValue(new Error("写入被拒绝"));
+    const onNotice = vi.fn();
+    render(<TimelinePanel {...props({ onNotice })} />);
+    await screen.findAllByText("入学与相识");
+
+    const titleInput = document.getElementById("timeline-event-title") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "改名后的事件" } });
+    fireEvent.click(screen.getByRole("button", { name: /保存字段/ }));
+
+    await screen.findByRole("alert");
+    expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("写入被拒绝"));
+    expect(titleInput.value).toBe("改名后的事件");
+  });
+
+  it("删除确认：取消不调用删除接口；确认后按真实事件 ID 调用删除", async () => {
+    seedTwoEvents();
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    fireEvent.click(screen.getByRole("button", { name: "删除时间线事件" }));
+    await screen.findByText("删除时间线事件？");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(api.novelTimelineEventDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "删除时间线事件" }));
+    await screen.findByText("删除时间线事件？");
+    fireEvent.click(screen.getByRole("button", { name: "删除事件" }));
+    await waitFor(() => {
+      expect(api.novelTimelineEventDelete).toHaveBeenCalledWith("p1", "ev-1", 1, "timeline-test-hash");
+    });
+  });
+
+  it("删除失败：事件保留在列表，显示错误并通过 onNotice 上报", async () => {
+    seedTwoEvents();
+    api.novelTimelineEventDelete.mockRejectedValue(new Error("仍有事件以它为锚点"));
+    const onNotice = vi.fn();
+    render(<TimelinePanel {...props({ onNotice })} />);
+    await screen.findAllByText("入学与相识");
+
+    fireEvent.click(screen.getByRole("button", { name: "删除时间线事件" }));
+    await screen.findByText("删除时间线事件？");
+    fireEvent.click(screen.getByRole("button", { name: "删除事件" }));
+
+    await screen.findByRole("alert");
+    expect(onNotice).toHaveBeenCalledWith(
+      "error",
+      expect.stringContaining("仍有事件以它为锚点"),
+    );
+    expect((await screen.findAllByText("入学与相识")).length).toBeGreaterThan(0);
+  });
+
+  it("列表行可聚焦，按 Enter 选中事件并打开详情", async () => {
+    seedTwoEvents();
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+
+    const row = document.querySelector(".novel-timeline-table tbody tr") as HTMLTableRowElement;
+    expect(row).toBeTruthy();
+    row.focus();
+    fireEvent.keyDown(row, { key: "Enter" });
+
+    await screen.findByRole("heading", { name: "入学与相识" });
   });
 });

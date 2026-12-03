@@ -85,8 +85,8 @@ pub fn restore_at_corner(hwnd: isize) -> bool {
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
     use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetAncestor, GetCursorPos, GetWindowRect, IsZoomed, LoadCursorW, SetCursor, WindowFromPoint,
-        GA_ROOT, IDC_SIZENESW, IDC_SIZENWSE,
+        GetAncestor, GetCursorPos, GetWindowRect, IsZoomed, LoadCursorW, SetCursor,
+        WindowFromPoint, GA_ROOT, IDC_SIZENESW, IDC_SIZENWSE,
     };
 
     // 最大化窗口的边框在屏幕外、无法拖拽改变尺寸：四角不得显示缩放光标。

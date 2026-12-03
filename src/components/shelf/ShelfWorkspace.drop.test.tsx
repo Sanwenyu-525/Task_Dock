@@ -79,6 +79,10 @@ vi.mock("@tauri-apps/api/webview", () => ({
 }));
 
 import ShelfWorkspace from "./ShelfWorkspace";
+import { createProductionShelfDependencies } from "./shelfDependencies.production";
+
+/** 业务测试统一装配生产依赖；预览隔离由 ShelfPanelAdapter.isolation 专项覆盖。 */
+const shelfDependencies = createProductionShelfDependencies();
 import { __resetFileDrop, fileDropListening } from "../../lib/fileDrop";
 import { useShelfStore } from "../../store/useShelfStore";
 import { useDropTargetsStore, __resetDropSubmitGuard } from "../../store/useDropTargetsStore";
@@ -179,7 +183,7 @@ function lastToast() {
 }
 
 async function renderShelf() {
-  const utils = render(<ShelfWorkspace active />);
+  const utils = render(<ShelfWorkspace active dependencies={shelfDependencies} />);
   await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
   await waitFor(() => expect(webview.onDragDropEvent).toHaveBeenCalled());
   await waitFor(() => expect(fileDropListening()).toBe(true));
@@ -580,7 +584,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
   it("StrictMode 双挂载后只保留一条订阅，拖入仍生效", async () => {
     render(
       <StrictMode>
-        <ShelfWorkspace active />
+        <ShelfWorkspace active dependencies={shelfDependencies} />
       </StrictMode>,
     );
     await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
@@ -616,7 +620,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
 
   it("胶囊模式：隐藏的完整面板不注册拖入消费者", async () => {
     useEdgeSnapStore.setState({ phase: "docked-visible" });
-    render(<ShelfWorkspace active />);
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
     await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await act(async () => {
@@ -635,7 +639,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
   });
 
   it("active=false：不注册拖入消费者", async () => {
-    render(<ShelfWorkspace active={false} />);
+    render(<ShelfWorkspace active={false} dependencies={shelfDependencies} />);
     await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await act(async () => {
@@ -649,7 +653,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
     const { rerender } = await renderShelf();
     const staleHandler = [...webview.listeners][0] as DragHandler;
 
-    rerender(<ShelfWorkspace active={false} />);
+    rerender(<ShelfWorkspace active={false} dependencies={shelfDependencies} />);
     await waitFor(() => expect(webview.listeners.size).toBe(0));
 
     act(() =>
@@ -662,7 +666,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
 
   it("极简/紧凑模式隐藏完整面板：不注册拖入消费者", async () => {
     useSettingsStore.setState({ settings: { mode: "compact" } as never });
-    render(<ShelfWorkspace active />);
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
     await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await act(async () => {

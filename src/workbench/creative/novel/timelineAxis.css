@@ -56,6 +56,18 @@
   flex-wrap: wrap;
 }
 
+.novel-tlx-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.novel-timeline-table tbody tr:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -1px;
+}
+
 .novel-tlx-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -261,44 +273,6 @@
 .novel-tlx-detail-status.is-muted {
   color: var(--text-tertiary);
   background: var(--color-neutral-bg);
-}
-
-.novel-tlx-detail-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.novel-tlx-detail-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: 7px var(--space-3-5);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-base);
-  color: var(--text-secondary);
-  font-size: var(--font-size-secondary);
-  cursor: pointer;
-}
-
-.novel-tlx-detail-tab svg {
-  flex: none;
-  color: var(--text-tertiary);
-}
-
-.novel-tlx-detail-tab:hover {
-  background: var(--surface-hover);
-}
-
-.novel-tlx-detail-tab.is-active {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.novel-tlx-detail-tab.is-active svg {
-  color: var(--accent);
 }
 
 .novel-tlx-detail-body {
@@ -534,15 +508,6 @@
   .novel-tlx-legend-note {
     width: 100%;
     margin-left: 0;
-  }
-
-  .novel-tlx-detail-tabs {
-    gap: var(--space-1-5);
-  }
-
-  .novel-tlx-detail-tab {
-    padding: var(--space-1-5) var(--space-2-5);
-    font-size: var(--font-size-caption);
   }
 }
 

@@ -653,7 +653,8 @@
   height: 30px;
 }
 
-.ws-items-search {
+.ws-items-filters .ws-items-search {
+  flex: 0 1 168px;
   min-width: 140px;
 }
 
@@ -720,6 +721,15 @@
 
 .ws-items-table-row:hover {
   background: color-mix(in srgb, var(--color-bg-hover) 58%, transparent);
+}
+
+/* 完成事项弱化标题但仍可读；状态色不承担唯一区分。 */
+.ws-items-table-row:has(.ws-item-status-chip[data-status="done"]) .ws-items-col-title {
+  color: var(--color-text-muted);
+}
+
+.ws-items-board [data-testid="workspace-items-stale"] {
+  margin-bottom: var(--space-2);
 }
 
 .ws-items-col-title {
@@ -1189,6 +1199,10 @@
 
   .ws-items-filters .ws-input {
     width: 100%;
+  }
+
+  .ws-items-filters .ws-items-search {
+    flex-basis: 100%;
   }
 }
 

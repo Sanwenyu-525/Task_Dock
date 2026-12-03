@@ -915,6 +915,12 @@ describe("沉浸式工作空间（P0 / ADR-0013）", () => {
     // 隐藏全局导航后仍有等价召回入口。
     expect(screen.getByRole("button", { name: "打开全局功能菜单" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "退出沉浸" })).toBeTruthy();
+    // 模式开关固定在组内第一位：沉浸态的「全部功能」只能排在它后面，
+    // 否则 Global / Immersive 切换时按钮会被前置菜单推着横向跳动。
+    const exit = screen.getByRole("button", { name: "退出沉浸" });
+    const features = screen.getByRole("button", { name: "打开全局功能菜单" });
+    expect(exit.parentElement).toBe(features.parentElement);
+    expect(exit.parentElement?.firstElementChild).toBe(exit);
   });
 
   it("v1 老配置（无 workspacePresentation）按 global 处理，界面不变", async () => {

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { DropdownMenu, SplitButton, type DropdownMenuItem } from "../../../ui";
 import type { PreviewAdapterProps, PreviewScenario } from "../types";
+import { PREVIEW_COMPONENT_ID } from "../componentIds";
 import { DemoNote, DemoStatus, demoMenuItems, demoRadioItems } from "../demoKit";
 
 function DropdownAdapter({ props, log }: PreviewAdapterProps) {
@@ -122,7 +123,7 @@ function TooltipScenarioBody({ variant }: { variant: "span" | "button" }) {
 const menuContext = ["theme", "portal", "overlay-stack", "locale"] as const;
 
 export const overlayMenuScenarios: Record<string, PreviewScenario[]> = {
-  DropdownMenu: [
+  [PREVIEW_COMPONENT_ID.DropdownMenu]: [
     {
       scenarioId: "default",
       title: "默认菜单",
@@ -178,7 +179,7 @@ export const overlayMenuScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  SplitButton: [
+  [PREVIEW_COMPONENT_ID.SplitButton]: [
     {
       scenarioId: "secondary",
       title: "次级样式",
@@ -223,7 +224,7 @@ export const overlayMenuScenarios: Record<string, PreviewScenario[]> = {
       mode: "display",
     },
   ],
-  Tooltip: [
+  [PREVIEW_COMPONENT_ID.Tooltip]: [
     {
       scenarioId: "top",
       title: "上方提示",

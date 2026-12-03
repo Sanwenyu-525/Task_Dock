@@ -8,15 +8,8 @@ fn input_sent_step_commits_count_and_remaining_atomically() {
     let root = TempRoot::new();
     let s = settings();
     let (ids, job) = seed_job_with_items(&db, &root.0, &s, &["一", "二"], "");
-    record_paste_input_sent_step(
-        &db,
-        &job,
-        1,
-        std::slice::from_ref(&ids[1]),
-        &ids[0],
-        None,
-    )
-    .unwrap();
+    record_paste_input_sent_step(&db, &job, 1, std::slice::from_ref(&ids[1]), &ids[0], None)
+        .unwrap();
     let row = get_paste_job(&db, &job).unwrap();
     assert_eq!(row.sent, 1);
     assert_eq!(row.remaining_items, vec![ids[1].clone()]);
@@ -34,15 +27,9 @@ fn input_sent_step_rejects_non_incrementing_sent() {
     let s = settings();
     let (ids, job) = seed_job_with_items(&db, &root.0, &s, &["一", "二"], "");
     // next_sent=2 而当前 sent=0：不是恰好 +1，必须报错而不是静默写坏计数。
-    let err = record_paste_input_sent_step(
-        &db,
-        &job,
-        2,
-        std::slice::from_ref(&ids[1]),
-        &ids[0],
-        None,
-    )
-    .expect_err("计数不一致必须返回错误");
+    let err =
+        record_paste_input_sent_step(&db, &job, 2, std::slice::from_ref(&ids[1]), &ids[0], None)
+            .expect_err("计数不一致必须返回错误");
     assert!(!err.to_string().is_empty());
     let row = get_paste_job(&db, &job).unwrap();
     assert_eq!(row.sent, 0);
@@ -60,15 +47,8 @@ fn input_sent_crash_reopen_keeps_consistent_state_and_skips_resend() {
     };
     // 模拟「SendInput 成功 → InputSent 已落库 → Settling 未落库 → 进程退出」。
     let db = Db::open(&db_path).unwrap();
-    record_paste_input_sent_step(
-        &db,
-        &job,
-        1,
-        std::slice::from_ref(&ids[1]),
-        &ids[0],
-        None,
-    )
-    .unwrap();
+    record_paste_input_sent_step(&db, &job, 1, std::slice::from_ref(&ids[1]), &ids[0], None)
+        .unwrap();
     drop(db);
     // 重新打开同一数据库文件，不伪造内存状态。
     let db = Db::open(&db_path).unwrap();
@@ -93,15 +73,8 @@ fn settling_step_does_not_advance_count() {
     let root = TempRoot::new();
     let s = settings();
     let (ids, job) = seed_job_with_items(&db, &root.0, &s, &["一", "二"], "");
-    record_paste_input_sent_step(
-        &db,
-        &job,
-        1,
-        std::slice::from_ref(&ids[1]),
-        &ids[0],
-        None,
-    )
-    .unwrap();
+    record_paste_input_sent_step(&db, &job, 1, std::slice::from_ref(&ids[1]), &ids[0], None)
+        .unwrap();
     record_paste_step(
         &db,
         &job,
@@ -132,17 +105,8 @@ fn finish_persist_failure_keeps_running_until_startup_recovery() {
         Ok::<_, AppError>(())
     })
     .unwrap();
-    let err = finish_paste_job(
-        &db,
-        &job,
-        "completed",
-        1,
-        &[],
-        &[],
-        "完成",
-        false,
-    )
-    .expect_err("只读库收尾必须报错");
+    let err = finish_paste_job(&db, &job, "completed", 1, &[], &[], "完成", false)
+        .expect_err("只读库收尾必须报错");
     assert!(!err.to_string().is_empty());
     db.with_conn(|conn| {
         conn.pragma_update(None, "query_only", false)?;
@@ -198,7 +162,10 @@ fn resend_clears_terminal_markers_and_resets_per_attempt_flags() {
         .find(|r| r.item_id == ids[0])
         .unwrap();
     assert_eq!(item.state, "pending");
-    assert!(item.finished_at.is_none(), "pending 阶段不得残留 finished_at");
+    assert!(
+        item.finished_at.is_none(),
+        "pending 阶段不得残留 finished_at"
+    );
     assert!(
         item.dispatch_started_at.is_none(),
         "重新 pending 必须清空 dispatch_started_at"
@@ -255,7 +222,10 @@ fn uncertain_stays_uncertain_across_repeated_recovery() {
     interrupt_stale_paste_jobs(&db).unwrap();
     interrupt_stale_paste_jobs(&db).unwrap();
     let row = get_paste_job(&db, &job).unwrap();
-    assert!(row.uncertain_items.contains(&ids[0]), "不处置时不得自动移除");
+    assert!(
+        row.uncertain_items.contains(&ids[0]),
+        "不处置时不得自动移除"
+    );
     let item = list_paste_items(&db, &job)
         .unwrap()
         .into_iter()
@@ -285,7 +255,10 @@ fn two_uncertain_items_resolved_independently() {
     resolve_uncertain_item(&db, &job, &ids[1], "resend").unwrap();
     let row = get_paste_job(&db, &job).unwrap();
     assert!(row.uncertain_items.is_empty());
-    assert!(!row.remaining_items.contains(&ids[0]), "confirmed 项不回队列");
+    assert!(
+        !row.remaining_items.contains(&ids[0]),
+        "confirmed 项不回队列"
+    );
     assert!(row.remaining_items.contains(&ids[1]), "resend 项回队列");
     let a = list_paste_items(&db, &job)
         .unwrap()

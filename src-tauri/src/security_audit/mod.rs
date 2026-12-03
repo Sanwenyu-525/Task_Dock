@@ -22,12 +22,11 @@ use serde::Serialize;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 pub use crate::mobile_sync::audit_events::{
-    insert_event, record, AuditEvent, CATEGORY_AUTH, CATEGORY_CLIPBOARD, CATEGORY_MCP,
-    CATEGORY_PAIRING, EVENT_AUTH_FAILED, EVENT_CLIPBOARD_EXPORT_FAILED,
+    insert_event, minimize_peer_ip, record, AuditEvent, CATEGORY_AUTH, CATEGORY_CLIPBOARD,
+    CATEGORY_MCP, CATEGORY_PAIRING, EVENT_AUTH_FAILED, EVENT_CLIPBOARD_EXPORT_FAILED,
     EVENT_CLIPBOARD_EXPORT_PURGED, EVENT_CLIPBOARD_EXPORT_SUCCEEDED, EVENT_DEVICE_REVOKED,
-    EVENT_MCP_HIGH_RISK_CALL, EVENT_MCP_TOOL_DENIED, EVENT_PAIRING_FAILED,
-    EVENT_PAIRING_REQUESTED, EVENT_PAIRING_SUCCEEDED, RESULT_DENIED, RESULT_FAILED, RESULT_OK,
-    minimize_peer_ip,
+    EVENT_MCP_HIGH_RISK_CALL, EVENT_MCP_TOOL_DENIED, EVENT_PAIRING_FAILED, EVENT_PAIRING_REQUESTED,
+    EVENT_PAIRING_SUCCEEDED, RESULT_DENIED, RESULT_FAILED, RESULT_OK,
 };
 
 /// 默认保留策略：元数据 90 天。
@@ -38,9 +37,8 @@ pub const DEFAULT_DETAIL_DAYS: i64 = 30;
 /// 多源统一查询适配层（四源投影、合并排序分页、来源覆盖状态）。
 pub mod adapter;
 pub use adapter::{
-    unified_query, AuditFilterArgs, AuditSources, HubAuditReader, HubSourcePage,
-    TauriVaultSource, UnifiedAuditEvent, UnifiedAuditPage, UnifiedSourceStatus,
-    VaultAuditReader, VaultAuditRow,
+    unified_query, AuditFilterArgs, AuditSources, HubAuditReader, HubSourcePage, TauriVaultSource,
+    UnifiedAuditEvent, UnifiedAuditPage, UnifiedSourceStatus, VaultAuditReader, VaultAuditRow,
 };
 
 /// 分页查询过滤条件（时间均为 RFC3339；语义上按 UTC 瞬时比较）。
@@ -108,12 +106,7 @@ pub fn list_page(db: &Db, filter: AuditFilter) -> AppResult<AuditPage> {
                AND (?2 IS NULL OR event_type = ?2)
                AND (?3 IS NULL OR datetime(created_at) >= datetime(?3))
                AND (?4 IS NULL OR datetime(created_at) <= datetime(?4))",
-            rusqlite::params![
-                filter.category,
-                filter.event_type,
-                filter.from,
-                filter.to,
-            ],
+            rusqlite::params![filter.category, filter.event_type, filter.from, filter.to,],
             |row| row.get(0),
         )?;
         let mut stmt = conn.prepare(
@@ -128,7 +121,14 @@ pub fn list_page(db: &Db, filter: AuditFilter) -> AppResult<AuditPage> {
              LIMIT ?5 OFFSET ?6",
         )?;
         let rows = stmt.query_map(
-            rusqlite::params![filter.category, filter.event_type, filter.from, filter.to, limit, offset],
+            rusqlite::params![
+                filter.category,
+                filter.event_type,
+                filter.from,
+                filter.to,
+                limit,
+                offset
+            ],
             |row| {
                 Ok(AuditSummary {
                     id: row.get(0)?,
@@ -188,11 +188,10 @@ pub fn prune(db: &Db, metadata_days: i64, detail_days: i64) -> AppResult<PruneRe
              WHERE datetime(created_at) < datetime(?1)",
             rusqlite::params![metadata_cutoff],
         )? as i64;
-        let remaining: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM security_audit_log",
-            [],
-            |row| row.get(0),
-        )?;
+        let remaining: i64 =
+            conn.query_row("SELECT COUNT(*) FROM security_audit_log", [], |row| {
+                row.get(0)
+            })?;
         Ok(PruneReport {
             cleared_reason_codes: cleared,
             deleted_rows: deleted,
@@ -234,7 +233,12 @@ mod tests {
         for idx in 0..5 {
             let event = AuditEvent {
                 subject: Some(format!("device-{idx}")),
-                ..AuditEvent::new(CATEGORY_PAIRING, EVENT_PAIRING_SUCCEEDED, "complete_pairing", RESULT_OK)
+                ..AuditEvent::new(
+                    CATEGORY_PAIRING,
+                    EVENT_PAIRING_SUCCEEDED,
+                    "complete_pairing",
+                    RESULT_OK,
+                )
             };
             db.with_conn(|conn| insert_event(conn, &event)).unwrap();
         }
@@ -274,11 +278,26 @@ mod tests {
     #[test]
     fn query_filters_by_category_event_type_and_time() {
         let db = Db::open_in_memory().unwrap();
-        let ok = AuditEvent::new(CATEGORY_PAIRING, EVENT_PAIRING_SUCCEEDED, "complete_pairing", RESULT_OK);
+        let ok = AuditEvent::new(
+            CATEGORY_PAIRING,
+            EVENT_PAIRING_SUCCEEDED,
+            "complete_pairing",
+            RESULT_OK,
+        );
         db.with_conn(|conn| insert_event(conn, &ok)).unwrap();
-        let denied = AuditEvent::new(CATEGORY_AUTH, EVENT_AUTH_FAILED, "authenticate_device", RESULT_DENIED);
+        let denied = AuditEvent::new(
+            CATEGORY_AUTH,
+            EVENT_AUTH_FAILED,
+            "authenticate_device",
+            RESULT_DENIED,
+        );
         db.with_conn(|conn| insert_event(conn, &denied)).unwrap();
-        let mcp = AuditEvent::new(CATEGORY_MCP, EVENT_MCP_TOOL_DENIED, "bridge_request", RESULT_FAILED);
+        let mcp = AuditEvent::new(
+            CATEGORY_MCP,
+            EVENT_MCP_TOOL_DENIED,
+            "bridge_request",
+            RESULT_FAILED,
+        );
         db.with_conn(|conn| insert_event(conn, &mcp)).unwrap();
 
         let by_category = list_page(
@@ -345,7 +364,12 @@ mod tests {
         let event = AuditEvent {
             reason_code: Some("unauthorized".into()),
             subject: sink::minimize_peer_ip("203.0.113.7"),
-            ..AuditEvent::new(CATEGORY_AUTH, EVENT_AUTH_FAILED, "authenticate_device", RESULT_DENIED)
+            ..AuditEvent::new(
+                CATEGORY_AUTH,
+                EVENT_AUTH_FAILED,
+                "authenticate_device",
+                RESULT_DENIED,
+            )
         };
         db.with_conn(|conn| insert_event(conn, &event)).unwrap();
         db.with_conn(|conn| {
@@ -363,7 +387,10 @@ mod tests {
         assert_eq!(report.remaining_rows, 1);
         let page = query_all(&db);
         assert!(page.items[0].reason_code.is_none(), "明细必须被置空");
-        assert_eq!(page.items[0].event_type, EVENT_AUTH_FAILED, "行保留用于统计");
+        assert_eq!(
+            page.items[0].event_type, EVENT_AUTH_FAILED,
+            "行保留用于统计"
+        );
 
         // 100 天前 → 整行删除
         let older = (Utc::now() - Duration::days(100))

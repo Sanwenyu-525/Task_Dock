@@ -122,9 +122,7 @@ pub fn step(state: LifecycleState, signal: Signal) -> (LifecycleState, Action) {
                 Idle,
             ),
             // 已可见时再次显式打开：只做一次补激活，绝不收起
-            Showing | AwaitingFocus | Active => {
-                (state.with_phase(state.phase), attempt(state).1)
-            }
+            Showing | AwaitingFocus | Active => (state.with_phase(state.phase), attempt(state).1),
             Closing => (state, Idle),
         },
 
@@ -170,7 +168,9 @@ pub fn step(state: LifecycleState, signal: Signal) -> (LifecycleState, Action) {
         Signal::Dismiss => match state.phase {
             Showing | AwaitingFocus | Active => (
                 state.with_phase(Closing),
-                Hide { restore_focus: true },
+                Hide {
+                    restore_focus: true,
+                },
             ),
             Hidden | Closing => (state, Idle),
         },
@@ -266,7 +266,9 @@ mod tests {
         ] {
             let (state, actions) = run(&signals);
             assert_ne!(state.phase, Phase::Closing, "未激活过的失焦不得关闭");
-            assert!(!actions.contains(&Action::Hide { restore_focus: false }));
+            assert!(!actions.contains(&Action::Hide {
+                restore_focus: false
+            }));
             assert!(state.phase == Phase::Showing || state.phase == Phase::AwaitingFocus);
         }
     }
@@ -280,7 +282,12 @@ mod tests {
             Signal::FocusLost,
         ]);
         assert_eq!(state.phase, Phase::Closing);
-        assert_eq!(action, Action::Hide { restore_focus: false });
+        assert_eq!(
+            action,
+            Action::Hide {
+                restore_focus: false
+            }
+        );
     }
 
     #[test]
@@ -297,7 +304,12 @@ mod tests {
         ] {
             let (state, action) = last(&signals);
             assert_eq!(state.phase, Phase::Closing);
-            assert_eq!(action, Action::Hide { restore_focus: true });
+            assert_eq!(
+                action,
+                Action::Hide {
+                    restore_focus: true
+                }
+            );
         }
     }
 

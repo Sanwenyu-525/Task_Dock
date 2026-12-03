@@ -1,8 +1,9 @@
 //! Agent 统一图标「智能体核心」。
 //!
-//! 语义：六边形芯片轮廓（可执行的算力单元）+ 两只眼与一条口线（有身份的智能体形象），
-//! 表达 Agent 既是「内核」也是「数字员工」。替代此前的 Lucide Bot 机械头，避免与同类工具的
-//! 机器人图标混淆。
+//! 语义：六边形芯片轮廓（可执行的算力单元）+ 内部「AI」字标，
+//! 2026-12-01 按图标提案由「双眼与口线」改为「AI」字标；
+//! 六边形跟随文字色，字标使用主题 Token `--icon-accent` 作核心强调，
+//! 让 Agent 在 18px 导航尺寸下直接读出「AI 协作」而非拟人机器人。
 //!
 //! 项目里所有「表示 Agent」的位置都只用这一个组件，禁止各页面自行复制 SVG 源码。
 //!
@@ -29,6 +30,9 @@ export type AgentIconProps = {
 /** 通用图标组件契约：Lucide 图标与自定义图标都能赋值，便于在同一张表里混排。 */
 export type IconComponent = ComponentType<AgentIconProps>;
 
+/** 「AI」字标描边：复用全局图标强调色 Token，深浅主题自动适配。 */
+const ACCENT = { stroke: "var(--icon-accent)" } as const;
+
 export default function AgentIcon({
   size = 18,
   strokeWidth = 1.75,
@@ -36,6 +40,8 @@ export default function AgentIcon({
   style,
   "aria-hidden": ariaHidden = true,
 }: AgentIconProps) {
+  // 字标比六边形更粗：对应效果图里实心感更强的 AI 字样，小尺寸下仍能读出。
+  const letterStroke = strokeWidth * 1.25;
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -55,10 +61,11 @@ export default function AgentIcon({
     >
       {/* 六边形内核：尖顶朝上、左右对称，上下各留 2.9 空白，14px 下不糊边 */}
       <path d="M12 2.9 19.8 7.4 19.8 16.6 12 21.1 4.2 16.6 4.2 7.4 Z" />
-      {/* 双眼与口线：把「内核」读成有身份的智能体，而不是纯芯片 */}
-      <circle cx="9.55" cy="11.3" r="1.3" />
-      <circle cx="14.45" cy="11.3" r="1.3" />
-      <path d="M9.6 14.85h4.8" />
+      {/* 「AI」字标：A 由两笔折线与横梁构成，I 为一竖；字标比轮廓更粗，
+          颜色使用主题图标强调色，随浅色/深色主题切换，不写死品牌色 */}
+      <path d="M8.4 15.2 10.7 9.3 13 15.2" style={ACCENT} strokeWidth={letterStroke} />
+      <path d="M9.3 13h2.8" style={ACCENT} strokeWidth={letterStroke} />
+      <path d="M15.3 9.3v5.9" style={ACCENT} strokeWidth={letterStroke} />
     </svg>
   );
 }

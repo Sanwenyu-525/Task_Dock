@@ -177,12 +177,11 @@ pub async fn nav_close_target_windows(
     target_id: String,
 ) -> AppResult<TargetWindowCloseReport> {
     let db = db.inner().clone();
-    let (requested, closed, still_open) =
-        tauri::async_runtime::spawn_blocking(move || {
-            navigation::target_resolver::close_windows_for_target(&db, &target_id)
-        })
-        .await
-        .map_err(|e| AppError::Agent(format!("关闭窗口任务失败: {}", e)))??;
+    let (requested, closed, still_open) = tauri::async_runtime::spawn_blocking(move || {
+        navigation::target_resolver::close_windows_for_target(&db, &target_id)
+    })
+    .await
+    .map_err(|e| AppError::Agent(format!("关闭窗口任务失败: {}", e)))??;
     Ok(TargetWindowCloseReport {
         requested,
         closed,
@@ -208,12 +207,11 @@ pub async fn nav_kill_target_processes(
     target_id: String,
 ) -> AppResult<TargetProcessKillReport> {
     let db = db.inner().clone();
-    let (matched, killed, failed_pids) =
-        tauri::async_runtime::spawn_blocking(move || {
-            navigation::target_resolver::kill_target_processes(&db, &target_id)
-        })
-        .await
-        .map_err(|e| AppError::Agent(format!("结束进程任务失败: {}", e)))??;
+    let (matched, killed, failed_pids) = tauri::async_runtime::spawn_blocking(move || {
+        navigation::target_resolver::kill_target_processes(&db, &target_id)
+    })
+    .await
+    .map_err(|e| AppError::Agent(format!("结束进程任务失败: {}", e)))??;
     Ok(TargetProcessKillReport {
         matched,
         killed,
@@ -282,10 +280,38 @@ pub fn nav_update_target(
 }
 
 #[tauri::command]
-pub fn nav_delete_target(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+pub fn nav_delete_target(app: AppHandle, db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+    // 先读被删目标：删除后无法再知道它属于哪个 origin。
+    let removed = navigation::target_resolver::get_target(&db, &id)
+        .ok()
+        .flatten();
     // 目标删除时同步清掉窗口记忆，避免 id 复用后"继承"到别人的窗口
     let _ = navigation::window_manager::forget_memory(&db, &id);
-    navigation::target_resolver::delete_target(&db, &id)
+    navigation::target_resolver::delete_target(&db, &id)?;
+    // 网址删除后按 origin 引用计数清理图标缓存；仍有其他网址使用同一 origin 时保留。
+    if let Some(target) = removed {
+        if target.target_type == "url" {
+            let cache_dir = crate::app_data_dir(&app).join("favicon-cache");
+            navigation::favicon::cleanup_after_url_delete(&db, &cache_dir, &target.url);
+        }
+    }
+    Ok(())
+}
+
+/// 网站真实图标：按 origin 缓存 7 天，`force=true` 强制重抓。
+/// 网络请求全部走 `shelf::url_download` 的受控出口（SSRF/重定向/大小/超时）。
+#[tauri::command]
+pub async fn nav_website_favicon(
+    app: AppHandle,
+    url: String,
+    force: Option<bool>,
+) -> AppResult<navigation::favicon::WebsiteFavicon> {
+    let cache_dir = crate::app_data_dir(&app).join("favicon-cache");
+    tauri::async_runtime::spawn_blocking(move || {
+        navigation::favicon::fetch(&cache_dir, &url, force.unwrap_or(false))
+    })
+    .await
+    .map_err(|e| AppError::Unavailable(format!("网站图标任务失败: {e}")))?
 }
 
 /// 读取某目标记住的窗口身份（类名+标题；不含 HWND）。

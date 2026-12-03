@@ -18,8 +18,13 @@ export interface DirState {
   showHidden: boolean;
   listing: FsEntry[] | null;
   truncated: boolean;
-  /** 目录还有更多未加载的条目（翻页续拉）。 */
+  /** 目录还有更多未加载的条目（翻页续拉）。达到前端安全上限后可能仍为 true。 */
   hasMore: boolean;
+  /**
+   * 已加载条目达到前端安全上限（`DIR_LOAD_MAX_ENTRIES`），停止自动翻页；
+   * 与 `hasMore` 独立：目录客观上还有内容，但不再继续加载。
+   */
+  limitReached: boolean;
   /**
    * 已消费的**绝对磁盘位置**（含隐藏过滤项与元数据失败项），即下一页入参 offset；
    * 来源于后端 `nextOffset`，禁止再与本页 `scanned` 二次累加。
@@ -47,6 +52,7 @@ function blankState(path: string, showHidden: boolean): DirState {
     listing: null,
     truncated: false,
     hasMore: false,
+    limitReached: false,
     diskScanned: null,
     loading: false,
     error: null,
@@ -197,6 +203,7 @@ export function loadDir(path: string, showHidden: boolean, force = false): void 
       current.listing = listing.entries;
       current.truncated = listing.hasMore;
       current.hasMore = listing.hasMore;
+      current.limitReached = false;
       current.diskScanned = listing.nextOffset;
       current.fetchedAt = Date.now();
       current.error = null;
@@ -208,12 +215,17 @@ export function loadDir(path: string, showHidden: boolean, force = false): void 
     .catch((e) => {
       if ((reqSeq.get(key) ?? 0) !== seq) return;
       const current = getDirState(path, showHidden);
-      current.listing = null;
-      current.hasMore = false;
-      current.diskScanned = null;
+      // 强制刷新/轮询失败不得把已有列表变成空目录：保留 listing，只暴露错误。
+      // 首次加载（listing === null）才进入整块错误态。
+      if (current.listing === null) {
+        current.hasMore = false;
+        current.diskScanned = null;
+      }
       current.error = e instanceof Error ? e.message : String(e);
     })
     .finally(() => {
+      // 只有最新请求允许清理加载态：旧请求晚归不得清掉新请求的 inflight/loading。
+      if ((reqSeq.get(key) ?? 0) !== seq) return;
       inflight.delete(key);
       const current = getDirState(path, showHidden);
       current.loading = false;
@@ -260,6 +272,7 @@ export function refreshDir(path: string, showHidden: boolean, force = false): Pr
       current.listing = listing.entries;
       current.truncated = listing.hasMore;
       current.hasMore = listing.hasMore;
+      current.limitReached = false;
       current.diskScanned = listing.nextOffset;
       current.fetchedAt = Date.now();
       current.error = null;
@@ -446,13 +459,41 @@ export async function loadAllDir(
   }
 }
 
-/** 翻页续拉：把下一页条目追加到缓存列表（超限目录的剩余部分）。 */
-export function loadMore(path: string, showHidden: boolean): void {
+/**
+ * 普通目录连续加载的前端安全上限（独立于 Ctrl+A 的 20,000 上限）。
+ * 超过后停止自动翻页，保留已加载条目并明确提示；完整搜索不受此限制。
+ */
+export const DIR_LOAD_MAX_ENTRIES = 100_000;
+/** 达到加载上限的错误码（UI 据此显示「已达安全上限」而非普通读取失败）。 */
+export const DIR_LOAD_LIMIT = "DIR_LOAD_LIMIT_REACHED";
+
+/**
+ * 翻页续拉：把下一页条目追加到缓存列表（超限目录的剩余部分）。
+ *
+ * `maxEntries` 仅供测试注入更小的上限以真实跨越边界；生产调用一律用默认值。
+ */
+export function loadMore(
+  path: string,
+  showHidden: boolean,
+  maxEntries: number = DIR_LOAD_MAX_ENTRIES,
+): void {
   const key = `${showHidden ? "h1" : "h0"}:${path}`;
   const state = getDirState(path, showHidden);
-  if (!state.hasMore || state.loading || inflight.has(key)) return;
+  if (!state.hasMore || state.loading || inflight.has(key) || state.limitReached) return;
+  if ((state.listing?.length ?? 0) >= maxEntries) {
+    state.limitReached = true;
+    state.hasMore = false;
+    state.truncated = true;
+    state.error = DIR_LOAD_LIMIT;
+    notify(path, showHidden);
+    return;
+  }
   // 绝对磁盘偏移：首页已由 loadDir 写入后端 nextOffset；缺省时退回 0（防御，不应发生）。
   const consumed = state.diskScanned ?? 0;
+  // 同步进入加载态并立即通知：请求在途期间 UI 必须看到 loading，而不是等响应回来才更新。
+  state.loading = true;
+  state.error = null;
+  notify(path, showHidden);
   inflight.add(key);
   const seq = (reqSeq.get(key) ?? 0) + 1;
   reqSeq.set(key, seq);
@@ -469,7 +510,19 @@ export function loadMore(path: string, showHidden: boolean): void {
       }
       const existing = current.listing ?? [];
       const names = new Set(existing.map((e) => e.name));
-      current.listing = [...existing, ...listing.entries.filter((e) => !names.has(e.name))];
+      const additions = listing.entries.filter((e) => !names.has(e.name));
+      const room = Math.max(0, maxEntries - existing.length);
+      if (additions.length > room) {
+        // 不静默截断：本页只接收上限内的前缀，停止自动翻页并明确提示。
+        current.listing = [...existing, ...additions.slice(0, room)];
+        current.limitReached = true;
+        current.hasMore = listing.hasMore;
+        current.truncated = true;
+        current.error = DIR_LOAD_LIMIT;
+        current.fetchedAt = Date.now();
+        return;
+      }
+      current.listing = [...existing, ...additions];
       current.hasMore = listing.hasMore;
       current.truncated = listing.hasMore;
       current.diskScanned = listing.nextOffset;
@@ -477,15 +530,38 @@ export function loadMore(path: string, showHidden: boolean): void {
     })
     .catch((e) => {
       if ((reqSeq.get(key) ?? 0) !== seq) return;
+      // 失败保留已加载的有效条目，只暴露错误。
       const current = getDirState(path, showHidden);
       current.error = e instanceof Error ? e.message : String(e);
     })
     .finally(() => {
+      // 只有最新请求允许清理加载态：旧分页晚归不得清掉新刷新请求的 loading/inflight。
+      if ((reqSeq.get(key) ?? 0) !== seq) return;
       inflight.delete(key);
       const current = getDirState(path, showHidden);
       current.loading = false;
       notify(path, showHidden);
     });
+}
+
+/** 导航复用 TTL：切回已访问目录时，期内直接复用完整分页，不重发第一页。 */
+export const DIR_CACHE_TTL_MS = 30_000;
+
+/**
+ * 窗格挂载/切换标签的统一入口：
+ * - 无缓存 → 正常加载；
+ * - 缓存仍在 TTL 内 → 直接复用（多窗格共享同一份分页）；
+ * - 缓存过期 → 走签名轮询（仅目录变化才重拉），不覆盖已加载的后续分页；
+ * - 手动刷新 / 文件操作后的强制失效仍由 `refreshDir` / `invalidateDirs` 负责。
+ */
+export function ensureDir(path: string, showHidden: boolean): void {
+  const state = getDirState(path, showHidden);
+  if (state.listing !== null && !state.loading) {
+    if (Date.now() - state.fetchedAt < DIR_CACHE_TTL_MS) return;
+    reloadIfChanged(path, showHidden);
+    return;
+  }
+  loadDir(path, showHidden);
 }
 
 /** 拉一次目录签名并写入缓存（不通知订阅者——签名不是内容）。 */
@@ -556,4 +632,14 @@ export function invalidateDirs(paths: string[]): void {
       if (cache.has(key)) void refreshDir(path, hidden, true);
     }
   }
+}
+
+/** 仅供测试：清空进程内目录缓存与在途状态，避免用例之间共享分页。 */
+export function __resetDirCacheForTests(): void {
+  cache.clear();
+  inflight.clear();
+  reqSeq.clear();
+  refreshing.clear();
+  lastSignatureProbe.clear();
+  lastEventReload.clear();
 }
