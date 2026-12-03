@@ -165,6 +165,9 @@ test result: ok. 5 passed; 0 failed
 
 ## 6. 提交与证据索引
 
-- 本任务只精确暂存本报告第 4 节列出的文件；不暂存其他 Agent 的未跟踪模块拆分、rustfmt 改动或未完成测试。
+- 本任务提交：`f649f9a`（`fix(agent-access): redact MCP local paths and unify resource errors`），只包含已跟踪代码、文档与本次证据目录。
+- `mcp/tools/part_02.rs`、`mcp/tests/part_01.rs`、`mcp/tests/part_05.rs` 属于其他 Agent 的未跟踪模块拆分文件；本任务的项目/计划存在性修复与新测试已保留在工作树中，未进入 `f649f9a`，待模块拆分所有者提交时一并纳入。
+- `09-功能实现矩阵（四态台账）.md` 同时包含并行 X-01/R-03/M-09 等改动；本任务的 M-06/M-08/M-11/C-07/C-08 证据回填已在工作树完成，但未纳入 `f649f9a`，避免吞入并行台账改动。
+- 其余未跟踪模块文件、其他 Agent 的 rustfmt 与测试改动均未暂存。
 - 证据目录：`docs/ai-capability-center/验收证据/2026-12-03/logs/`
 - 第一轮历史证据：`docs/ai-capability-center/验收证据/2026-12-02/report.md`（不作为本轮通过证明）
