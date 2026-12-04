@@ -1,0 +1,68 @@
+open workspace window
+synthetic project created
+PASS 启动当前 Tauri Debug WebView2 并打开独立测试项目 {}
+PASS 脏稿导出的明确选择并取消，不写库或丢草稿 {}
+PASS Graph 草稿即时预览、返回、取消、保存后切换至原型，数据库版本确认 {}
+PASS 原型真实组件编辑、预览返回保留，放弃后数据库不写入 {}
+PASS Bug 标注真实矩形、预览返回、保存后切换，原生 SQLite 读回 {}
+PASS 真实并发修订触发保存错误，拒绝切换且草稿仍在 {}
+Atomic replacement cancel/no-op and version: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1 !== 0
+
+Visual focus, real linked item and return: Error: timeout known exact item focus
+viewport 320: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 520: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 690: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 1040: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 1440: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+Window close uses same discard/save/cancel gate: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+Error: Atomic replacement cancel/no-op and version: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1 !== 0
+
+Visual focus, real linked item and return: Error: timeout known exact item focus
+viewport 320: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 520: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 690: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 1040: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+viewport 1440: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+Window close uses same discard/save/cancel gate: TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).getByRole('button', { name: /画布列表|展开画布栏/ }).first()
+
+    at file:///D:/Develop/task_dock/tmp/visual-round3-20261204/native-dev.mjs:270:28
+evidence native-2026-12-04T04-43-03-285Z

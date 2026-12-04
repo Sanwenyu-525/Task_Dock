@@ -1,0 +1,11 @@
+locator.click: Timeout 25000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: '关系图谱', exact: true }).first()
+
+    at D:\Develop\task_dock\docs\graph-canvas\evidence\20261204\native-graph.mjs:88:26 {
+  log: [
+    "  - waiting for getByRole('button', { name: '关系图谱', exact: true }).first()"
+  ],
+  name: 'TimeoutError'
+}
+exit=1

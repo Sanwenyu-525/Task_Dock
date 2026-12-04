@@ -1,0 +1,134 @@
+{
+  "baseline": false,
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "executableSha256": "d0a0e1ec8ebe93f8e4e9669f565237f292b68c72634b0402de5e63a1df2c16ca",
+  "cases": [
+    {
+      "name": "启动当前 Tauri Debug WebView2 并打开独立测试项目"
+    },
+    {
+      "name": "同 DSL 的 Tauri 预览与 SVG 导出逐字节一致",
+      "bytes": 1651
+    },
+    {
+      "name": "视觉工作台视口 320",
+      "viewport": 320,
+      "doc": 320,
+      "root": 206,
+      "scroll": 206,
+      "overflow": []
+    },
+    {
+      "name": "视觉工作台视口 520",
+      "viewport": 520,
+      "doc": 520,
+      "root": 406,
+      "scroll": 406,
+      "overflow": []
+    },
+    {
+      "name": "视觉工作台视口 690",
+      "viewport": 690,
+      "doc": 690,
+      "root": 449,
+      "scroll": 449,
+      "overflow": []
+    },
+    {
+      "name": "视觉工作台视口 1040",
+      "viewport": 1040,
+      "doc": 1040,
+      "root": 798,
+      "scroll": 798,
+      "overflow": [
+        {
+          "class": "vwb-doc-title",
+          "right": 385,
+          "text": "渲染契约验收图",
+          "scroll": 98,
+          "w": 87
+        }
+      ]
+    },
+    {
+      "name": "视觉工作台视口 1440",
+      "viewport": 1440,
+      "doc": 1440,
+      "root": 890,
+      "scroll": 890,
+      "overflow": [
+        {
+          "class": "vwb-doc-title",
+          "right": 385,
+          "text": "渲染契约验收图",
+          "scroll": 98,
+          "w": 87
+        }
+      ]
+    },
+    {
+      "name": "图片真实宽高 横屏原图",
+      "width": 960,
+      "height": 480,
+      "kind": "static_image"
+    },
+    {
+      "name": "图片真实宽高 竖屏 Bug 标注",
+      "width": 480,
+      "height": 800,
+      "kind": "bug_annotation"
+    },
+    {
+      "name": "图片真实宽高 正方形原图",
+      "width": 512,
+      "height": 512,
+      "kind": "static_image"
+    },
+    {
+      "name": "重复导入后第二文档仍能加载对应图片"
+    },
+    {
+      "name": "损坏图片导入失败，不新增文档或资产"
+    },
+    {
+      "name": "文档输入校验失败，不新增文档或资产"
+    },
+    {
+      "name": "工作台静态图片只展示；Bug 标注尺寸加载不标脏，矩形、箭头和文字经 IPC 保存",
+      "shapes": [
+        "rect",
+        "arrow",
+        "text"
+      ]
+    },
+    {
+      "name": "资源库应用固定版本且不改节点，预览与导出一致",
+      "id": "dark-technical",
+      "version": "1.0.0",
+      "documentVersion": 2
+    },
+    {
+      "name": "资源库应用固定版本且不改节点，预览与导出一致",
+      "id": "minimal-monochrome",
+      "version": "1.0.0",
+      "documentVersion": 3
+    }
+  ],
+  "screenshots": [
+    "visual-320.png",
+    "visual-520.png",
+    "visual-690.png",
+    "visual-1040.png",
+    "visual-1440.png",
+    "image-static-1440.png",
+    "image-annotation-1440.png",
+    "resource-style-0-1440.png",
+    "resource-style-1-1440.png",
+    "graph-styled-1440.png"
+  ],
+  "jsErrors": [],
+  "startedAt": "2026-12-04T02:42:13.326Z",
+  "pageOrigin": "http://localhost:1420",
+  "status": "PASS",
+  "finishedAt": "2026-12-04T02:42:33.677Z"
+}

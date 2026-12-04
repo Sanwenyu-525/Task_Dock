@@ -1,0 +1,7 @@
+PASS 真实 WorkbenchHost 的 Planning Feature：摘要、取消保草稿、精确定位和返回
+PASS 外部定位：其他分页、搜索为空、连续定位及恢复普通分页
+PASS 窄窗口及沉浸：左右面板覆盖画布，Dialog 及遮罩在面板之上
+PASS 原生 IPC：哈希拒绝篡改、原图重导、历史和归档引用编辑
+PASS 原生 IPC：64 资产通过，65 资产读前拒绝且不产生部分写入
+evidence D:\Develop\task_dock\tmp\visual-round3-final-20261204\native-VGauAU
+EXIT=0

@@ -1,0 +1,8 @@
+command=npm run styles:guard -- --files src/components/graph-canvas/graph-canvas.css,src/components/collab/editors/graph-editor.css,src/workbench/creative/novel/settingsGraph.css
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/components/graph-canvas/graph-canvas.css,src/components/collab/editors/graph-editor.css,src/workbench/creative/novel/settingsGraph.css
+
+
+[styles-guard] 3 个样式文件：未新增字面值，通过。
+exit=0

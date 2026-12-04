@@ -1,0 +1,68 @@
+command=npm test -- --maxWorkers=2 src/workbench/ProjectWorkspacePanel.nav.test.tsx src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/components/visual-workbench/visualTargetNavigation.test.tsx src/workspace/featureTaskNavigation.test.ts src/components/roadmap/PlanningWorkspace.focus.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/workbench/ProjectWorkspacePanel.nav.test.tsx src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/components/visual-workbench/visualTargetNavigation.test.tsx src/workspace/featureTaskNavigation.test.ts src/components/roadmap/PlanningWorkspace.focus.test.tsx
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/visual-workbench/VisualWorkbenchPanel.test.tsx (26 tests) 15273ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 用目录的固定版本创建并打开新画布，不向后端发送模板正文  1336ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只读取画布记录里的模板版本，并拒绝替代内容 (match)  365ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只读取画布记录里的模板版本，并拒绝替代内容 (hash-mismatch)  403ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只读取画布记录里的模板版本，并拒绝替代内容 (missing-version)  350ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 跨页定位独立于分页，切到目标页去重，再回普通选择  325ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 外部定位不改搜索或计数，找不到后保留当前画布  467ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只选中最新外部请求，切项目期间迟到旧画布不会出现在列表  395ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 紧凑面板可切换，选中文档或按 Escape 后收起  316ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 业务关联：添加与删除都使用当前文档 ID，列表即时更新  872ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 100 条：正确边界，搜索覆盖未载入文档  1214ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 101 条：正确边界，搜索覆盖未载入文档  1076ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 500 条：正确边界，搜索覆盖未载入文档  3494ms
+   ✓ Visual Workbench · 第二轮整改 > 项目切换重置第 2 页，A 的分页迟到响应不覆盖 B，类型筛选走后端  964ms
+   ✓ Visual Workbench · 第二轮整改 > 导入静态图片 使用一个原子的创建命令，失败不显示假文档，允许重试  319ms
+   ✓ Visual Workbench · 第二轮整改 > 新建 Bug 标注 使用一个原子的创建命令，失败不显示假文档，允许重试  356ms
+   ✓ Visual Workbench · 第二轮整改 > 应用固定样式版本使用当前修订，保留冲突提示并展示成功返回的版本  611ms
+   ✓ Visual Workbench · 原始详情与画布焦点 > 画布切换的读取期间冻结旧编辑器，读取失败则恢复原画布  331ms
+ ✓ src/components/roadmap/PlanningWorkspace.focus.test.tsx (26 tests) 1854ms
+   ✓ PlanningWorkspace 精确定位意图（roadmapFocus） > 定位功能成功：切换项目根 → 解析计划 → 打开功能视图并聚焦  314ms
+ ✓ src/components/visual-workbench/visualTargetNavigation.test.tsx (3 tests) 27ms
+ ✓ src/workspace/featureTaskNavigation.test.ts (3 tests) 8ms
+ ✓ src/workbench/ProjectWorkspacePanel.nav.test.tsx (87 tests) 24116ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 一级导航固定十个入口，且不再使用 Tabs 语义  710ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 选中态用 aria-current=page：默认概览，切到人物与世界观后一级/二级各只有一项  447ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 一级键盘：方向键/Home/End 只移动焦点并循环，不切换模块  389ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 二级键盘：方向键只移动焦点，Enter 真正激活当前按钮  659ms
+   ✓ 小说工作空间导航分组（页内导航语义） > Space 真正激活当前按钮，且不触发重复模块切换  430ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 方向键跳过 disabled 入口，Home/End 仍落在可用项  465ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 点击人物与世界观显示 4 个子项（五个旧设定入口已并入世界观资料），切换二级模块仍走 saveModule  302ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 隐藏除世界观资料外的人物与世界观子模块后：入口仍显示并直接进入世界观资料  338ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 推进分组下是写作事项 / 任务关联，任务关联沿用原模块 ID  353ms
+   ✓ 沉浸模式专属导航 > 沉浸态展开宽度收敛在 180–216px，不跟随全局导航收成不可读的窄轨  354ms
+   ✓ 沉浸模式专属导航 > NAV-2026-03：切到其他分组后手风琴只展开新组，两个组不同时铺选中底  305ms
+   ✓ 沉浸模式专属导航 > 沉浸态二级子模块点击走 switchModule 并保存 activeModule  336ms
+   ✓ 沉浸模式专属导航 > NAV-STATE-01/02：折叠保留名称与图标，给出 tip，不触发模块切换  441ms
+   ✓ 沉浸模式专属导航 > NAV-STATE-01：紧凑态二级子模块同样有图标与完整名称提示  392ms
+   ✓ 开发工作空间（D1）文案、空态与设置顺序 > 归档项目禁用事项新增、状态切换和删除，保留只读浏览  347ms
+   ✓ 导航分组切换事务回滚（NAV-GUARD） > NAV-GUARD-04：快速连续切组，迟到请求不得覆盖最新展开  322ms
+   ✓ 导航事务异常兜底（NAV-EXC） > NAV-EXC-02：单模块分组 rejection 不留未处理拒绝，后续正常切换仍可用  343ms
+   ✓ 导航 ARIA 与一级键盘（第二轮） > NAV-KBD-02：一级分组点击仍由鼠标/键盘激活，键盘移动本身不展开  330ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 连续两次切换：前一次写入完成不能清除后发乐观状态  340ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 连续三次切换：最终 UI 与最后落库值一致  388ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 写入失败后再次操作：过期失败不回滚，最新失败只回滚到已落库值  366ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 重新挂载后恢复最终持久化折叠状态  576ms
+   ✓ 模块级未保存离开保护 > 脏时 switchModule 被拦截：取消保留原模块，确认后丢弃并放行  385ms
+   ✓ 模块级未保存离开保护 > 项目切换前同样询问脏模块：取消返回 false，确认丢弃后返回 true  375ms
+   ✓ 小说专注写作导航 > 保留唯一项目导航、可展开折叠，不覆盖既有双列  324ms
+   ✓ 可视化草稿接入项目离开与对象返回 > 打开真实事项模块后可回到同一个画布，不丢定位  328ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 保护真实草稿，进入原始功能的精确详情，再返回同一画布  1820ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 定位失败时不离开画布：other-root  427ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 定位失败时不离开画布：missing  338ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 定位失败时不离开画布：read-error  374ms
+
+ Test Files  5 passed (5)
+      Tests  145 passed (145)
+   Start at  19:05:03
+   Duration  38.68s (transform 6.81s, setup 184ms, collect 18.66s, tests 41.28s, environment 11.79s, prepare 835ms)
+
+exit=0

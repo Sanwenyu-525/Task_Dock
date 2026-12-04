@@ -1,0 +1,19 @@
+COMMAND D:\Develop\task_dock\tmp\taskdock-visual-integration-958e2e44ff7c41da8b23445333cc03b0\visual_workbench_assets_links.exe --test-threads=1
+SHA256=66549D3F6921D521E9101B134E831FEEA14B90AF6194FE8577D33CC3177D001A
+
+running 11 tests
+test archived_asset_is_editable_in_place_and_restorable_but_cannot_gain_new_slots ... ok
+test asset_references_obey_scope_state_guards_and_do_not_mutate_on_denial ... ok
+test foreign_document_ids_are_indistinguishable_from_unknown_to_agents ... ok
+test link_targets_resolve_current_state_and_hard_delete_prunes ... ok
+test malformed_imports_are_rejected_before_persisting_any_asset ... ok
+test managed_asset_integrity_rejects_tampering_and_original_reimport_repairs_history ... ok
+test real_image_dimensions_dedupe_and_file_rollback_include_outer_commit ... ok
+test replacement_is_revision_and_sha_guarded_and_old_version_keeps_original ... ok
+test visual_reference_byte_budget_checks_all_metadata_before_hashing_and_writing ... ok
+test visual_reference_count_limit_deduplicates_across_pages_and_matches_mcp ... ok
+test visual_task_link_survives_one_source_then_prunes_on_last_source ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.76s
+
+EXIT=0

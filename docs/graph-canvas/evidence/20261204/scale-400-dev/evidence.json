@@ -1,0 +1,30 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src-tauri/src/commands/novel_workspace.rs": "f4970a0452fdddade458e76a91e188afa6d9ef87de26423a74298300b8cae008",
+    "src-tauri/src/commands/novel_workspace/relations.rs": "137b408cd8360afd7444f663110e794e13607f74c415b55108421d65377b08d9",
+    "src/components/graph-canvas/GraphCanvas.tsx": "3ca3ff46a3b919a0e3dfbfc523c2ce6838c105d31e06989863c480625a3d56ff",
+    "src/components/collab/editors/GraphEditor.tsx": "54c02ab89207593a4d2af300f6f96af7eefc949703ed5d341457d73ed5aab42c",
+    "src/workbench/creative/novel/SettingsGraphPanel.tsx": "bdde9c7678fa263fe0448a9ec2e3a21e71eb41a2f319c64154acc95e7639f7c9",
+    "src/workbench/creative/novel/relationIpc.ts": "ba081f79fe99a0174aec3e3b222ef5f901a90f1dfa3ab42c22462026ea325dd5"
+  },
+  "scenarios": [
+    {
+      "name": "真实数据库保存 399 条关系",
+      "status": "PASS",
+      "evidence": {
+        "characters": 400,
+        "edges": 399
+      }
+    },
+    {
+      "name": "原生图谱加载 400 人、401 节点与 400 条边，缩放仍可操作",
+      "status": "FAIL",
+      "error": "Error: 400 graph edges timeout"
+    }
+  ],
+  "pageErrors": [],
+  "sourceUnchanged": true,
+  "exitCode": 1
+}

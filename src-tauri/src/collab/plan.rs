@@ -431,16 +431,12 @@ pub fn link_visual(
     actor.require(Capability::PlansWrite)?;
     let plan = load_plan(conn, plan_id)?;
     assert_project_scope(conn, actor, &plan.project_id)?;
-    let doc: Option<String> = conn
-        .query_row(
-            "SELECT project_id FROM collab_visual_docs WHERE id=?1",
-            rusqlite::params![document_id],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let doc_project = doc.ok_or_else(|| AppError::NotFound("可视化文档不存在".to_string()))?;
-    if doc_project != plan.project_id {
-        return Err(AppError::Forbidden("不能关联其他项目的可视化".to_string()));
+    let doc = super::visual::load_accessible_document(conn, actor, document_id, true)?;
+    if doc.project_id != plan.project_id {
+        return super::actor::conceal_object_existence(
+            actor,
+            Err(AppError::Forbidden("不能关联其他项目的可视化".to_string())),
+        );
     }
     let inserted = conn.execute(
         "INSERT OR IGNORE INTO collab_plan_links (id, plan_id, target_kind, target_id, created_at)
@@ -469,16 +465,22 @@ pub fn get_plan(conn: &Connection, actor: &Actor, id: &str) -> AppResult<PlanDet
     assert_project_scope(conn, actor, &plan.project_id)?;
 
     let mut visuals_stmt = conn.prepare(
-        "SELECT d.id, d.project_id, d.plan_id, d.title, d.description, d.kind, d.schema_version,
-                d.source_format, d.source_content, d.renderer, d.preview_asset, d.status,
-                d.version, d.revision, d.created_by, d.updated_by, d.created_at, d.updated_at
+        "SELECT d.id
          FROM collab_visual_docs d
          JOIN collab_plan_links l ON l.target_kind='visual' AND l.target_id=d.id
-         WHERE l.plan_id=?1 ORDER BY d.updated_at DESC",
+         WHERE l.plan_id=?1 AND d.project_id=?2 ORDER BY d.updated_at DESC",
     )?;
-    let visuals = visuals_stmt
-        .query_map(rusqlite::params![id], super::visual::map_doc_row)?
-        .collect::<Result<Vec<VisualDocument>, _>>()?;
+    let ids = visuals_stmt.query_map(rusqlite::params![id, plan.project_id], |row| {
+        row.get::<_, String>(0)
+    })?;
+    let mut visuals = Vec::new();
+    for visual_id in ids {
+        match super::visual::load_accessible_document(conn, actor, &visual_id?, false) {
+            Ok(doc) => visuals.push(doc),
+            Err(AppError::NotFound(_) | AppError::Forbidden(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
 
     let tasks = plan_tasks(conn, id)?;
     let evidence = super::issue::evidence_for(conn, "plan", id)?;

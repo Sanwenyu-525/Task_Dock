@@ -1,0 +1,18 @@
+
+running 1 test
+test workspace_paging_search_and_type_cover_100_101_and_500 ... FAILED
+
+failures:
+
+---- workspace_paging_search_and_type_cover_100_101_and_500 stdout ----
+
+thread 'workspace_paging_search_and_type_cover_100_101_and_500' (69896) panicked at tests\visual_workbench_paging.rs:74:6:
+called `Result::unwrap()` on an `Err` value: Validation("节点类型 非法：process（允许 module/service/store/ui/external）")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    workspace_paging_search_and_type_cover_100_101_and_500
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+

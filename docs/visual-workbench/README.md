@@ -1,10 +1,8 @@
 # Task Dock · 可视化工作台（Visual Workbench）工程文档体系
 
-> 文档生命周期：Proposed；版本：0.1；最后源码核对：2026-12-02  
-> 核对基准：main / ed7affe + 当前工作树（dirty）  
-> 落仓核对：main / d3bbf5d + 当前工作树（ed7affe 之后 3 个提交均未触及 `collab`/可视化代码，00 的事实基线仍适用）  
-> 实现状态：现有可视化引擎 partial；公共工作空间入口 planned；资源库 planned  
-> 验收状态：NOT_ASSESSED（本轮只读调查与文档编制，未执行测试）
+> 文档治理：方案与 ADR-0029 仍为 Proposed；实现与验收按专题报告分别记录。
+> 第二轮源码起点：2026-12-04，`main / 02746a29171abef08c15fdfe4ff0184316e2537a` + 本机共享工作树。
+> 验证状态、原始日志、截图和未验证项见[第二轮整改验收报告](12-第二轮整改验收报告.md)；不沿用历史 PASS。
 
 ## 1. 目标
 
@@ -16,19 +14,13 @@
 - 可视化文档可以关联需求、Bug、方案、任务及后续专业领域对象；
 - 项目中枢 UI 退役不影响可视化数据和服务。
 
-## 2. 本轮源码事实
+## 2. 当前源码主线
 
-- 项目中枢 UI 退役方向已由 ADR-0027 Accepted。
-- `PlanningCenterPanel` 当前只保留内置路线图和独立协作中心。
-- `CollabPanel` 当前仍包含需求、Bug、方案、可视化四类视图，并自行调用 `planningListProjects()` 维护项目选择器。
-- 可视化前端位于 `src/components/collab/`，IPC 类型桥位于 `src/lib/collab.ts`，Rust 领域服务位于 `src-tauri/src/collab/`。
-- 数据库已有可视化文档、版本和资产持久化（collab v77/v85 等迁移）。
-- 当前 collab 表的 `project_id` 指向 `planning_projects.id`，不是 `workspace_projects.id`。
-- `VisualDocument.planId` 指向 `collab_plans.id`，与 ADR-0027 所称的 planning Plan ID 不是同一个概念。
-- MCP 已有可视化创建、规则生成、修改、原型 Patch、读取、列表和版本工具。
-- 当前本地生成 Provider 是规则生成，不是真正模型 Provider；图片 Provider 不可用时必须明确失败。
-- 当前图表可导出 SVG；原始 SVG 并不是当前可确认的可编辑图形源格式。
-- 本轮未修改源码，未执行构建、测试或 UI 验收。
+- 五种 Profile 已接入同一个公共 `visuals` 模块；协作中心保留需求、Bug、方案和证据流程，并可跳到对应画布。
+- 不新建引擎。工作空间入口持有 `workspaceProjectId`，旧协作数据仍使用 `planningProjectId`；`VisualDocument.planId` 是协作方案 ID。
+- Rust `collab` Core 集中处理作用域、文档、版本、资源、关联与审计。桌面与 MCP 不各造一套实现。
+- 内置目录包含 20 项模板、样式和提示词资源；Component Pack 无内容，不以占位假装上线。
+- [00 事实基线](00-现状审计与事实基线.md)区分只读初稿与当前实现；[03 模型](03-数据模型与迁移契约.md)、[06 MCP 契约](06-MCP与外部Agent契约.md)说明兼容边界。
 
 ## 3. 文档目录
 
@@ -46,7 +38,12 @@
 | 09-开发计划与Agent协作边界.md | 阶段、依赖、文件所有权 |
 | [ADR-0029](../adr/0029-visual-workbench-cross-workspace-capability.md) | Proposed 架构决策（正文位于 `docs/adr`，不在本目录重复） |
 | 11-文档接入与维护说明.md | 如何并入长期文档体系 |
+| [12-第二轮整改验收报告.md](12-第二轮整改验收报告.md) | 本轮命令、退出码、证据与遗留事项 |
+| [13-第三轮整改验收报告.md](13-第三轮整改验收报告.md) | 第三轮核心整改：编辑会话、图片事务、安全与渲染 |
+| [14-第三轮验收遗留问题复验-20261204.md](14-第三轮验收遗留问题复验-20261204.md) | 遗留复验：Feature 导航、外部定位、资产完整性与归档引用；另记预算、样式与索引收尾 |
 | agent-prompts/ | 四份明确文件边界的执行提示词 |
+
+第 13 号记录第三轮核心整改，证据见 [`evidence/round3-20261204/`](evidence/round3-20261204/current-native-final-console.log)；第 14 号只补充遗留问题证据，历史复验日志（含首跑失败）见 [`evidence/round3-followup-20261204/`](evidence/round3-followup-20261204/independent-vitest-initial.log)。本次收尾结果在第 14 号中另列，不沿用历史通过结论。
 
 ## 4. 核心架构结论
 
@@ -63,9 +60,13 @@
 
 ## 5. 阅读顺序
 
-评审产品：README → 00 → 01 → 10。  
+评审产品：README → 00 → 01 → [ADR-0029](../adr/0029-visual-workbench-cross-workspace-capability.md)。
 评审架构/数据：00 → 02 → 03 → 04 → 07。  
 Agent 接入：03 → 05 → 06 → 07。  
 开始实施：09 → 对应 Agent Prompt → 08。
 
 Proposed 文档不能作为已批准实现依据；历史测试报告不能冒充本轮测试。
+
+## 公共图谱画布
+
+[ADR-0030 与画布专题](../graph-canvas/README.md)：GraphEditor 复用视口/坐标基础设施；节点和边编辑、撤销、草稿、保存和导出仍归 Visual Workbench。

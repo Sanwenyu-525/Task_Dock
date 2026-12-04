@@ -1,0 +1,40 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/collab/editors/GraphEditor.test.tsx (5 tests) 2127ms
+   ✓ GraphEditor > 从组件面板添加节点并保存为结构化内容  770ms
+   ✓ GraphEditor > 拖动节点后保存保留新坐标  345ms
+   ✓ GraphEditor > 选择节点后创建连接并保存边  559ms
+   ✓ GraphEditor > 撤销可以回退新增节点  322ms
+ ✓ src/components/collab/editors/ImageAnnotator.test.tsx (8 tests) 2439ms
+   ✓ ImageAnnotator > 绘制矩形标注并保存为独立标注层  931ms
+   ✓ 可从任意方向画箭头、添加文字和删除选中的标注  416ms
+ ✓ src/components/visual-workbench/VisualAuthoringSession.test.tsx (13 tests) 18805ms
+   ✓ 真实编辑器 flowchart > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  2604ms
+   ✓ 真实编辑器 flowchart > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  1410ms
+   ✓ 真实编辑器 prototype > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  2022ms
+   ✓ 真实编辑器 prototype > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  1782ms
+   ✓ 真实编辑器 bug_annotation > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  1371ms
+   ✓ 真实编辑器 bug_annotation > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  1097ms
+   ✓ 工作区守卫单次保存，在等待期间拒绝竞争的项目切换  1123ms
+   ✓ 先保存草稿，再用返回的新 revision 应用固定样式  1525ms
+   ✓ 版本历史按保存 version 刷新；恢复前保护草稿，保存失败的导出不会继续  2273ms
+   ✓ 替换标注图片先探测、不落库，保留标注按尺寸换算，写失败可安全放弃  654ms
+   ✓ 导出已保存版本不修改草稿；保存并导出按正确顺序写入再导出  1351ms
+   ✓ 不同图片的取消与探测失败保留当前原图和标注；明确清空才提交原子替换  1238ms
+   ✓ 外部更新文档 revision 不能隐式覆盖本地编辑，也不能替换保存的 expectedRevision  350ms
+ ✓ src/components/collab/editors/PrototypeEditor.test.tsx (12 tests) 3422ms
+   ✓ PrototypeEditor > 添加组件后保存为一次批量 Patch  565ms
+   ✓ PrototypeEditor > 连续输入只记一条历史（一次撤销回到原值）  354ms
+   ✓ PrototypeEditor > 删除事件后撤销恢复事件配置  302ms
+   ✓ PrototypeEditor > 多次撤销与重做按顺序回放  484ms
+   ✓ PrototypeEditor > 保存后按新内容重新加载，差异为空（无虚假修改）  329ms
+ ✓ src/components/collab/editors/ImageRenderer.test.tsx (8 tests) 620ms
+   ✓ ImageRenderer > 预览模式渲染图片与标注层，且没有导入/保存/删除入口  366ms
+
+ Test Files  5 passed (5)
+      Tests  46 passed (46)
+   Start at  12:13:19
+   Duration  37.31s (transform 3.17s, setup 160ms, collect 15.97s, tests 27.41s, environment 25.36s, prepare 1.48s)
+
+EXIT 0

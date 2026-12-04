@@ -1,0 +1,6 @@
+command=npm run typecheck
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+exit=0

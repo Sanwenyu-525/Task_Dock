@@ -1,0 +1,52 @@
+command=npm test -- --maxWorkers=2 src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ❯ src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts (3 tests | 2 failed) 16ms
+   ✓ Narrative provider projection > preserves source, direction, role and note; does not make phantom nodes or cross project 5ms
+   × independent source requests > does not query before opt-in, keeps successful siblings and retries one error 8ms
+     → document is not defined
+   × independent source requests > hides prior project data and rejects a late reply after switching projects 1ms
+     → document is not defined
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts > independent source requests > does not query before opt-in, keeps successful siblings and retries one error
+ReferenceError: document is not defined
+ ❯ render node_modules/@testing-library/react/dist/pure.js:265:5
+ ❯ Proxy.renderHook node_modules/@testing-library/react/dist/pure.js:348:7
+ ❯ src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts:71:34
+     69|   it("does not query before opt-in, keeps successful siblings and retr…
+     70|     vi.mocked(novelTimelineSnapshot).mockRejectedValueOnce(new Error("…
+     71|     const { result, rerender } = renderHook(({ enabled }) => useNovelG…
+       |                                  ^
+     72|     expect(novelScenePlanningSnapshot).not.toHaveBeenCalled();
+     73|     rerender({ enabled: true });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts > independent source requests > hides prior project data and rejects a late reply after switching projects
+ReferenceError: document is not defined
+ ❯ render node_modules/@testing-library/react/dist/pure.js:265:5
+ ❯ Proxy.renderHook node_modules/@testing-library/react/dist/pure.js:348:7
+ ❯ src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts:85:34
+     83|     const pending = new Promise<NarrativeSourceData["scene"]>((resolve…
+     84|     vi.mocked(novelScenePlanningSnapshot).mockReturnValueOnce(pending);
+     85|     const { result, rerender } = renderHook(({ id }) => useNovelGraphS…
+       |                                  ^
+     86|     rerender({ id: "new" });
+     87|     await waitFor(() => expect(result.current.data.scene?.scenes[0]?.i…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  19:48:36
+   Duration  1.60s (transform 240ms, setup 42ms, collect 956ms, tests 16ms, environment 0ms, prepare 208ms)
+
+exit=1

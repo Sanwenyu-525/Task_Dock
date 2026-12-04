@@ -1,0 +1,12 @@
+command=rustc --test src-tauri/tests/collab_assets_backup.rs (saved dependency arguments with fresh pinned Debug rlib, MSVC test manifest); then collab_assets_backup.exe --test-threads=1
+compile-exit=0
+
+running 4 tests
+test backup_fails_when_collab_asset_file_is_missing ... ok
+test collab_assets_survive_full_and_quick_backup_restore ... ok
+test restore_failure_rolls_back_collab_asset_files ... ok
+test tampered_bundle_is_rejected_before_touching_files ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.30s
+
+exit=0

@@ -1,0 +1,8 @@
+COMMAND npm run styles:guard -- --files src/components/visual-workbench/visual-workbench.css src/workbench/ProjectManagementPanel.css
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/components/visual-workbench/visual-workbench.css src/workbench/ProjectManagementPanel.css
+
+
+[styles-guard] 1 个样式文件：未新增字面值，通过。
+EXIT=0

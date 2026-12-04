@@ -3,12 +3,14 @@
 //! 安全边界：只接受 hex 颜色、受控字体族与夹取后的数值；资源内容永远不能
 //! 直接拼进 SVG 的 CSS/属性，未知版本仍按 RESOURCE_VERSION_NOT_FOUND 失败。
 
-use serde_json::Value;
+use serde::Serialize;
+use serde_json::{json, Value};
 
 use crate::collab::model::VisualDocument;
 use crate::error::{AppError, AppResult};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StyleTokens {
     pub background: String,
     pub grid: String,
@@ -41,47 +43,72 @@ impl Default for StyleTokens {
     }
 }
 
-/// 校验文档内的样式引用：必须是已知样式预设且版本存在、token 合法。
+/// 校验精确版本和可选 hash。既有无 hash 引用可读；显式错误 hash 不能静默降级。
 pub fn validate_reference(reference: &Value) -> AppResult<()> {
+    resolve_reference(reference)?;
+    Ok(())
+}
+
+/// 新写入只保存规范结构，缺失 hash 时补齐目录的真实摘要。
+pub fn normalize_reference(reference: &Value) -> AppResult<Value> {
+    let (resource, _) = resolve_reference(reference)?;
+    Ok(json!({
+        "id": resource.summary.id,
+        "version": resource.summary.version,
+        "sha256": resource.summary.content_sha256,
+    }))
+}
+
+pub(super) fn resolve_reference(
+    reference: &Value,
+) -> AppResult<(super::VisualResource, StyleTokens)> {
     let object = reference
         .as_object()
-        .ok_or_else(|| AppError::Validation("样式引用必须是对象".to_string()))?;
+        .ok_or_else(|| AppError::Validation("样式引用必须是对象".into()))?;
     let id = object
         .get("id")
         .and_then(Value::as_str)
-        .ok_or_else(|| AppError::Validation("样式引用缺少 id".to_string()))?;
+        .ok_or_else(|| AppError::Validation("样式引用缺少 id".into()))?;
     let version = object
         .get("version")
         .and_then(Value::as_str)
-        .ok_or_else(|| AppError::Validation("样式引用缺少 version".to_string()))?;
+        .ok_or_else(|| AppError::Validation("样式引用缺少 version".into()))?;
     let resource = super::get(id, Some(version))?;
     if resource.summary.kind != "style_preset" {
         return Err(AppError::Validation(format!("资源 {id} 不是样式预设")));
     }
-    from_content(&resource.content)?;
-    Ok(())
+    if let Some(supplied) = object.get("sha256") {
+        if !supplied
+            .as_str()
+            .is_some_and(|hash| hash.eq_ignore_ascii_case(&resource.summary.content_sha256))
+        {
+            return Err(AppError::Validation(format!(
+                "RESOURCE_HASH_MISMATCH: {id}@{version} 样式资源哈希不匹配"
+            )));
+        }
+    }
+    let tokens = from_content(&resource.content)?;
+    Ok((resource, tokens))
 }
 
 /// 从文档内嵌的 `stylePreset` 引用解析 token；没有引用时返回旧默认样式。
 pub fn resolve_for_document(doc: &VisualDocument) -> AppResult<StyleTokens> {
     let content: Value = serde_json::from_str(&doc.source_content).unwrap_or(Value::Null);
-    let reference = content.get("stylePreset").and_then(Value::as_object);
-    let Some(reference) = reference else {
-        return Ok(StyleTokens::default());
-    };
-    let id = reference
-        .get("id")
-        .and_then(Value::as_str)
-        .ok_or_else(|| AppError::Validation("样式引用缺少 id".to_string()))?;
-    let version = reference
-        .get("version")
-        .and_then(Value::as_str)
-        .ok_or_else(|| AppError::Validation("样式引用缺少 version".to_string()))?;
-    let resource = super::get(id, Some(version))?;
-    if resource.summary.kind != "style_preset" {
-        return Err(AppError::Validation(format!("资源 {id} 不是样式预设")));
-    }
-    from_content(&resource.content)
+    resolve_for_content(&content)
+}
+
+/// Used by both the document exporter and the stateless draft preview renderer.
+pub(in crate::collab) fn resolve_for_content(content: &Value) -> AppResult<StyleTokens> {
+    resolve_optional_reference(content.get("stylePreset"))
+}
+
+pub(in crate::collab) fn resolve_optional_reference(
+    reference: Option<&Value>,
+) -> AppResult<StyleTokens> {
+    reference
+        .map(|value| resolve_reference(value).map(|(_, tokens)| tokens))
+        .transpose()
+        .map(Option::unwrap_or_default)
 }
 
 fn from_content(content: &Value) -> AppResult<StyleTokens> {

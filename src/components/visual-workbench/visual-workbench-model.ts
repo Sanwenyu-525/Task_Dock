@@ -36,6 +36,13 @@ export const CREATE_OPTIONS = [
   { value: "prototype" as const, label: "交互式原型" },
 ];
 
+export const FILTER_OPTIONS = [
+  ...CREATE_OPTIONS,
+  { value: "static_image", label: KIND_LABEL.static_image },
+  { value: "bug_annotation", label: KIND_LABEL.bug_annotation },
+  { value: "diff", label: KIND_LABEL.diff },
+];
+
 export function formatTime(value: string) {
   return value ? value.slice(0, 19).replace("T", " ") : "—";
 }

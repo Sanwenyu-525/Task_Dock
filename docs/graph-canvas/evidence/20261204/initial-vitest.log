@@ -1,0 +1,26 @@
+command=npm test -- --maxWorkers=2 src/components/collab/editors/GraphEditor.test.tsx src/components/collab/editors/GraphEditorRenderer.test.tsx src/components/collab/editors/GraphPreview.test.tsx src/workbench/creative/novel/SettingsGraphPanel.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/collab/editors/GraphEditor.test.tsx src/components/collab/editors/GraphEditorRenderer.test.tsx src/components/collab/editors/GraphPreview.test.tsx src/workbench/creative/novel/SettingsGraphPanel.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/collab/editors/GraphEditor.test.tsx (5 tests) 746ms
+   ✓ GraphEditor > 从组件面板添加节点并保存为结构化内容  372ms
+ ✓ src/components/collab/editors/GraphEditorRenderer.test.tsx (1 test) 592ms
+   ✓ shares the export fixture's dimensions, shapes, paint, edge anchors and label without IPC on drag  590ms
+ ✓ src/workbench/creative/novel/SettingsGraphPanel.test.tsx (36 tests) 6527ms
+   ✓ SettingsGraphPanel > 真实计数：人物数与各 kind 条目数出现在筛选器与概览卡  390ms
+   ✓ SettingsGraphPanel > 三视图切换真实可用：层级图选节点 → 详情展示；列表图成行；关系图回到 SVG  367ms
+   ✓ SettingsGraphPanel > 有数据但筛选无结果：no-results 空态提供清除筛选入口，恢复后画布回来  497ms
+   ✓ SettingsGraphPanel > 首屏重载/切项目后分页按钮恢复可用，旧在途 finally 不锁死按钮  573ms
+   ✓ SettingsGraphPanel > 刷新失败：保留旧图谱，展示 stale-error 提示与重试，不降级为空态  302ms
+ ✓ src/components/collab/editors/GraphPreview.test.tsx (3 tests) 259ms
+
+ Test Files  4 passed (4)
+      Tests  45 passed (45)
+   Start at  19:43:12
+   Duration  17.00s (transform 1.76s, setup 79ms, collect 10.41s, tests 8.12s, environment 11.10s, prepare 807ms)
+
+exit=0

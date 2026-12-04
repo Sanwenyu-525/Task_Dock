@@ -7,6 +7,8 @@ import ImageRenderer from "./ImageRenderer";
 import type { VisualDocument } from "../../../lib/collab";
 
 vi.mock("../../../lib/collab", () => ({
+  assetDataUrl: ({ base64 }: { base64: string }) => `data:image/png;base64,${base64}`,
+  collabVisualAssetList: vi.fn(async () => []),
   collabAssetRead: vi.fn(async () => ({
     id: "va_preview",
     mime: "image/png",
@@ -15,7 +17,7 @@ vi.mock("../../../lib/collab", () => ({
   })),
 }));
 
-import { collabAssetRead } from "../../../lib/collab";
+import { collabAssetRead, collabVisualAssetList, type VisualAsset } from "../../../lib/collab";
 
 function doc(overrides?: Partial<VisualDocument>): VisualDocument {
   return {
@@ -107,4 +109,21 @@ describe("ImageRenderer", () => {
     expect(screen.queryByTestId("annotation-renderer")).toBeNull();
     expect(screen.queryByText("不应出现")).toBeNull();
   });
+});
+
+it.each([[800, 500], [500, 800], [640, 640]])("真实受控原图 %i×%i 决定显示比例，不替换旧标注画布坐标", async (width, height) => {
+  vi.mocked(collabAssetRead).mockResolvedValueOnce({ id: "va_preview", mime: "image/png", base64: "iVBORw0KGgo=", sizeBytes: 5, width, height });
+  render(<ImageRenderer doc={doc()} />);
+  expect(await screen.findByText(new RegExp(`${width}×${height}`))).toBeTruthy();
+  expect(screen.getByTestId("annotation-renderer").getAttribute("viewBox")).toEqual("0 0 1280 720");
+  expect((screen.getByRole("img", { name: "Bug 截图" }).parentElement as HTMLElement).style.aspectRatio)
+    .toEqual(`${width} / ${height}`);
+});
+
+it("旧文档缺少源码资产 ID 时从自己的关联资产回退，不读任意路径", async () => {
+  vi.mocked(collabVisualAssetList).mockResolvedValueOnce([{ id: "va_associated" } as VisualAsset]);
+  render(<ImageRenderer doc={doc({ sourceContent: JSON.stringify({ image: "legacy/path", annotations: [] }) })} />);
+  await screen.findByRole("img", { name: "Bug 截图" });
+  expect(collabVisualAssetList).toHaveBeenCalledWith("proj-1", "vd_image");
+  expect(collabAssetRead).toHaveBeenCalledWith("va_associated", "vd_image");
 });

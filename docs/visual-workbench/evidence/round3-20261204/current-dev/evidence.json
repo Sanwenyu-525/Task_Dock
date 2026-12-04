@@ -1,0 +1,86 @@
+{
+  "baseline": false,
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "executableSha256": "20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a",
+  "cases": [
+    {
+      "name": "启动当前 Tauri Debug WebView2 并打开独立测试项目"
+    },
+    {
+      "name": "脏稿导出的明确选择并取消，不写库或丢草稿"
+    },
+    {
+      "name": "Graph 草稿即时预览、返回、取消、保存后切换至原型，数据库版本确认"
+    },
+    {
+      "name": "原型真实组件编辑、预览返回保留，放弃后数据库不写入"
+    },
+    {
+      "name": "Bug 标注真实矩形、预览返回、保存后切换，原生 SQLite 读回"
+    },
+    {
+      "name": "真实并发修订触发保存错误，拒绝切换且草稿仍在"
+    },
+    {
+      "name": "真实 IPC：预备不落盘，冲突没有孤儿，新图替换和旧版本回读均正确"
+    },
+    {
+      "name": "原生事项详情与精确返回；画布专注复用沉浸、左右工具栏可召回"
+    },
+    {
+      "name": "真实视口画布列表打开与图表/原型切换 320",
+      "viewport": 320,
+      "doc": 320,
+      "workspace": 206,
+      "scroll": 206
+    },
+    {
+      "name": "真实视口画布列表打开与图表/原型切换 520",
+      "viewport": 520,
+      "doc": 520,
+      "workspace": 406,
+      "scroll": 406
+    },
+    {
+      "name": "真实视口画布列表打开与图表/原型切换 690",
+      "viewport": 690,
+      "doc": 690,
+      "workspace": 449,
+      "scroll": 449
+    },
+    {
+      "name": "真实视口画布列表打开与图表/原型切换 1040",
+      "viewport": 1040,
+      "doc": 1040,
+      "workspace": 798,
+      "scroll": 798
+    },
+    {
+      "name": "真实视口画布列表打开与图表/原型切换 1440",
+      "viewport": 1440,
+      "doc": 1440,
+      "workspace": 890,
+      "scroll": 890
+    },
+    {
+      "name": "真实窗口关闭请求可取消，并保留同一 Graph 草稿"
+    }
+  ],
+  "screenshots": [
+    "graph-unsaved-dialog.png",
+    "graph-revision-conflict.png",
+    "visual-link-real-item.png",
+    "visual-canvas-focus-recall.png",
+    "visual-r3-320-graph.png",
+    "visual-r3-520-graph.png",
+    "visual-r3-690-graph.png",
+    "visual-r3-1040-graph.png",
+    "visual-r3-1440-graph.png",
+    "visual-cancel-window-close.png"
+  ],
+  "jsErrors": [],
+  "startedAt": "2026-12-04T04:43:04.324Z",
+  "pageOrigin": "http://localhost:1420",
+  "status": "PASS",
+  "finishedAt": "2026-12-04T04:43:24.025Z"
+}

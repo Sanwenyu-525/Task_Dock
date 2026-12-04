@@ -1,7 +1,9 @@
-import { ChevronRight, Trash2 } from "lucide-react";
-import { Select, StatusBadge } from "../ui";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, ExternalLink, Trash2 } from "lucide-react";
+import { Dialog, Select, StatusBadge } from "../ui";
 import VisualTemplateOriginDetails from "./VisualTemplateOriginDetails";
-import type { VisualDocument, VisualLink } from "../../lib/collab";
+import { collabVisualLinkTargets, type VisualDocument, type VisualLink, type VisualLinkTarget } from "../../lib/collab";
+import { errorMessage } from "../../lib/errors";
 import {
   KIND_LABEL,
   LINK_KIND_LABEL,
@@ -19,6 +21,7 @@ const authorLabels: Record<string, string> = {
 
 export interface VisualPropertiesPanelProps {
   selected: VisualDocument | null;
+  workspaceProjectId: string;
   links: VisualLink[];
   archived: boolean;
   linksBusy: boolean;
@@ -31,10 +34,12 @@ export interface VisualPropertiesPanelProps {
   onAddLink: () => void;
   onRemoveLink: (id: string) => void;
   onCollapse: () => void;
+  onOpenLinkTarget?: (target: VisualLinkTarget, signal: AbortSignal) => boolean | Promise<boolean>;
 }
 
 export default function VisualPropertiesPanel({
   selected,
+  workspaceProjectId,
   links,
   archived,
   linksBusy,
@@ -47,7 +52,54 @@ export default function VisualPropertiesPanel({
   onAddLink,
   onRemoveLink,
   onCollapse,
+  onOpenLinkTarget,
 }: VisualPropertiesPanelProps) {
+  const [targetDetail, setTargetDetail] = useState<VisualLinkTarget | null>(null);
+  const [openingTarget, setOpeningTarget] = useState(false);
+  const [navigationError, setNavigationError] = useState("");
+  const navigationAttempt = useRef(0);
+  const navigationAbort = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    navigationAttempt.current += 1;
+    navigationAbort.current?.abort();
+  }, [selected?.id]);
+
+  function closeTarget() {
+    navigationAttempt.current += 1;
+    navigationAbort.current?.abort();
+    navigationAbort.current = null;
+    setTargetDetail(null);
+    setOpeningTarget(false);
+    setNavigationError("");
+  }
+
+  async function navigateToTarget() {
+    if (!targetDetail || !onOpenLinkTarget || openingTarget) return;
+    const attempt = ++navigationAttempt.current;
+    const controller = new AbortController();
+    navigationAbort.current = controller;
+    setOpeningTarget(true);
+    setNavigationError("");
+    try {
+      if (await onOpenLinkTarget(targetDetail, controller.signal) && navigationAttempt.current === attempt) {
+        closeTarget();
+      }
+    } catch (reason) {
+      if (navigationAttempt.current === attempt) setNavigationError(errorMessage(reason));
+    } finally {
+      if (navigationAttempt.current === attempt) {
+        navigationAbort.current = null;
+        setOpeningTarget(false);
+      }
+    }
+  }
+  useEffect(() => {
+    setTargetDetail((current) => current
+      ? links.find((link) => link.targetId === current.id && link.targetKind === current.kind)?.target ?? null
+      : null);
+  }, [selected?.id, links]);
+
   return (
     <aside className="vwb-side vwb-right" aria-label="对象属性与关联">
       <div className="vwb-side-head">
@@ -98,12 +150,23 @@ export default function VisualPropertiesPanel({
               {links.map((link) => (
                 <li key={link.id} className="vwb-link">
                   <span className="vwb-link-main">
-                    <strong>{LINK_KIND_LABEL[link.targetKind] ?? link.targetKind}</strong>
-                    <span className="vwb-link-target">{link.targetId}</span>
+                    <strong>{link.target?.name ?? "目标不可用"}</strong>
+                    <span className="vwb-link-target">
+                      {LINK_KIND_LABEL[link.targetKind]}{link.target?.status ? ` · ${statusLabels[link.target.status] ?? link.target.status}` : ""}
+                    </span>
                     <span className="vwb-muted">
                       {RELATION_LABEL[link.relation] ?? link.relation}
                     </span>
                   </span>
+                  {link.target ? (
+                    <button type="button" className="btn ghost small" onClick={() => {
+                      closeTarget();
+                      setTargetDetail(link.target ?? null);
+                    }}
+                      aria-label={`打开 ${link.target.name} 详情`}>
+                      <ExternalLink size={13} />
+                    </button>
+                  ) : null}
                   {!archived ? (
                     <button
                       className="btn ghost small"
@@ -131,13 +194,8 @@ export default function VisualPropertiesPanel({
                 )}
                 ariaLabel="关联对象类型"
               />
-              <input
-                className="input small"
-                value={linkTarget}
-                onChange={(event) => onLinkTarget(event.target.value)}
-                placeholder="目标对象 ID"
-                aria-label="目标对象 ID"
-              />
+              <LinkTargetPicker key={`${selected.id}:${linkKind}`}
+                workspaceProjectId={workspaceProjectId} kind={linkKind} value={linkTarget} onChange={onLinkTarget} />
               <Select
                 size="sm"
                 value={linkRelation}
@@ -156,6 +214,63 @@ export default function VisualPropertiesPanel({
       ) : (
         <div className="vwb-muted">选择画布后查看类型、版本与业务关联。</div>
       )}
+      {targetDetail && <Dialog open onClose={closeTarget} title="关联对象详情" size="sm"
+        footer={onOpenLinkTarget ? (
+          <button type="button" className="btn" disabled={openingTarget} onClick={() => void navigateToTarget()}>
+            {openingTarget ? "正在打开…" : "前往原始详情"}
+          </button>
+        ) : undefined}>
+        <dl className="vwb-props">
+          <dt>名称</dt><dd>{targetDetail.name}</dd>
+          <dt>类型</dt><dd>{LINK_KIND_LABEL[targetDetail.kind]}</dd>
+          <dt>状态</dt><dd>{statusLabels[targetDetail.status] ?? targetDetail.status ?? "—"}</dd>
+          <dt>ID</dt><dd>{targetDetail.id}</dd>
+          {targetDetail.description && <><dt>说明</dt><dd>{targetDetail.description}</dd></>}
+        </dl>
+        {navigationError && <p className="vwb-error" role="alert">{navigationError}</p>}
+      </Dialog>}
     </aside>
   );
+}
+
+function LinkTargetPicker({ workspaceProjectId, kind, value, onChange }: {
+  workspaceProjectId: string;
+  kind: VisualLink["targetKind"];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [reload, setReload] = useState(0);
+  const [results, setResults] = useState<VisualLinkTarget[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    setResults([]);
+    setError("");
+    const timer = setTimeout(() => {
+      void collabVisualLinkTargets(workspaceProjectId, kind, query.trim() || undefined).then(
+        (data) => { if (active) { setResults(data); setBusy(false); } },
+        (reason) => { if (active) { setError(errorMessage(reason)); setBusy(false); } },
+      );
+    }, query.trim() ? 180 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [workspaceProjectId, kind, query, reload]);
+
+  return <>
+    <input type="search" className="input small" value={query} onChange={(event) => {
+      onChange("");
+      setQuery(event.target.value);
+    }} placeholder="搜索关联对象" aria-label="搜索关联对象" />
+    {busy ? <p className="vwb-muted" role="status">正在查找对象…</p>
+      : error ? <div role="alert">无法查找对象：{error}
+        <button type="button" className="btn small" onClick={() => setReload((n) => n + 1)}>重试</button>
+      </div>
+      : results.length ? <Select size="sm" value={value} onChange={onChange} ariaLabel="选择目标对象"
+        placeholder="选择目标对象" options={results.map((target) => ({
+          value: target.id, label: target.status ? `${target.name} · ${statusLabels[target.status] ?? target.status}` : target.name,
+        }))} />
+      : <p className="vwb-muted" role="status">没有匹配的关联对象</p>}
+  </>;
 }

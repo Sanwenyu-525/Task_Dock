@@ -1,0 +1,217 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src-tauri/src/commands/novel_workspace.rs": "f4970a0452fdddade458e76a91e188afa6d9ef87de26423a74298300b8cae008",
+    "src-tauri/src/commands/novel_workspace/relations.rs": "137b408cd8360afd7444f663110e794e13607f74c415b55108421d65377b08d9",
+    "src/components/graph-canvas/GraphCanvas.tsx": "3ca3ff46a3b919a0e3dfbfc523c2ce6838c105d31e06989863c480625a3d56ff",
+    "src/components/collab/editors/GraphEditor.tsx": "54c02ab89207593a4d2af300f6f96af7eefc949703ed5d341457d73ed5aab42c",
+    "src/workbench/creative/novel/SettingsGraphPanel.tsx": "bdde9c7678fa263fe0448a9ec2e3a21e71eb41a2f319c64154acc95e7639f7c9",
+    "src/workbench/creative/novel/relationIpc.ts": "ba081f79fe99a0174aec3e3b222ef5f901a90f1dfa3ab42c22462026ea325dd5"
+  },
+  "scenarios": [
+    {
+      "name": "Rust Tauri 旧列表与分页兼容",
+      "status": "PASS",
+      "evidence": {
+        "loaded": [
+          2,
+          2,
+          1
+        ],
+        "total": 5
+      }
+    },
+    {
+      "name": "真数据全局子图，键盘选节点与边来源",
+      "status": "PASS"
+    },
+    {
+      "name": "缩放、快捷工具且不改业务关系",
+      "status": "PASS"
+    },
+    {
+      "name": "light 320 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 105.5999984741211,
+          "y": 993.6124877929688,
+          "width": 170.4000015258789,
+          "height": 426.40008544921875
+        },
+        "sizes": {
+          "window": 320,
+          "document": 320,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "light 520 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 105.5999984741211,
+          "y": 716.9249877929688,
+          "width": 370.4000015258789,
+          "height": 426.40008544921875
+        },
+        "sizes": {
+          "window": 520,
+          "document": 520,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "light 690 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 233.60000610351562,
+          "y": 719.9249877929688,
+          "width": 412.8000183105469,
+          "height": 426.40008544921875
+        },
+        "sizes": {
+          "window": 690,
+          "document": 690,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "light 1040 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 465.6000061035156,
+          "y": 544.4249877929688,
+          "width": 530.3999938964844,
+          "height": 426.4000244140625
+        },
+        "sizes": {
+          "window": 1040,
+          "document": 1040,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "light 1440 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 465.6000061035156,
+          "y": 514.7250366210938,
+          "width": 622.3999938964844,
+          "height": 426.39996337890625
+        },
+        "sizes": {
+          "window": 1440,
+          "document": 1440,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "dark 320 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 105.5999984741211,
+          "y": 993.6124877929688,
+          "width": 170.4000015258789,
+          "height": 426.40008544921875
+        },
+        "sizes": {
+          "window": 320,
+          "document": 320,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "dark 520 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 105.5999984741211,
+          "y": 716.9249877929688,
+          "width": 370.4000015258789,
+          "height": 426.40008544921875
+        },
+        "sizes": {
+          "window": 520,
+          "document": 520,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "dark 690 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 233.60000610351562,
+          "y": 719.9249877929688,
+          "width": 412.8000183105469,
+          "height": 426.40008544921875
+        },
+        "sizes": {
+          "window": 690,
+          "document": 690,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "dark 1040 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 465.6000061035156,
+          "y": 544.4249877929688,
+          "width": 530.3999938964844,
+          "height": 426.4000244140625
+        },
+        "sizes": {
+          "window": 1040,
+          "document": 1040,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    },
+    {
+      "name": "dark 1440 CSS px",
+      "status": "PASS",
+      "evidence": {
+        "rect": {
+          "x": 465.6000061035156,
+          "y": 514.7250366210938,
+          "width": 622.3999938964844,
+          "height": 426.39996337890625
+        },
+        "sizes": {
+          "window": 1440,
+          "document": 1440,
+          "dpr": 1.0000000149011612
+        },
+        "themeMethod": "html data-theme"
+      }
+    }
+  ],
+  "pageErrors": [],
+  "sourceUnchanged": true,
+  "exitCode": 0
+}

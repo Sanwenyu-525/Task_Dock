@@ -1,0 +1,4 @@
+Seeded 400 people and 399 edges in 6772 ms
+PASS 真实数据库保存 399 条关系
+PASS 原生图谱加载 400 人与 399 条人物关系，缩放仍可操作
+exit=0

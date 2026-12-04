@@ -1,0 +1,105 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "executableSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "sourceHashes": {
+    "src/workbench/ProjectWorkspacePanel.tsx": "0f5263c5cb76495af53c261fb4f5fc549df0355b73311a8caf8a446cf78eb75a",
+    "src/workbench/WorkbenchShell.tsx": "f64471545257b9c98e5314173091607f6578b24f48c0896ec0aee00d6ec68415",
+    "src/workspace/featureTaskNavigation.ts": "b8b065f58c3e903ddac2ac7e76831e685deaefcec71363f43cb352f145bfd5cd",
+    "src/components/visual-workbench/VisualWorkbenchPanel.tsx": "702f6260fca889be115cc3431bb430aca70e884e68e6f3a8e58a313f3a124564",
+    "src/components/visual-workbench/VisualCanvasSidebar.tsx": "6aa4187c97f3cfe6223b3670580d8d48adc05e8ef260d5183bf2677fa5455b99",
+    "src/components/visual-workbench/VisualPropertiesPanel.tsx": "6e26191a54c527b439f079c0f3c26b80400e75326079f69613f66b0e972939b8",
+    "src/components/collab/editors/AssetImage.tsx": "3c31cf93f50f92255337788bbdc9929cb7a1bfc909e899ab88bbf3bc7e2d68d8",
+    "src/components/collab/editors/ImageAnnotator.tsx": "e661e6562b33c6de21261b6137f35d59136f3fabb8a91706dc0b3c426d0ecee4",
+    "src-tauri/src/collab/assets.rs": "426a59d2ece512bd974df2cde659f58cda9d092a7cf8068b49b1ae7a51ea1009",
+    "src-tauri/src/collab/visual.rs": "e204bcaa23dbd51b1877328021bd4b8704e17f48f33e79d605555bb76553c7d5",
+    "src-tauri/src/collab/model.rs": "d7b9c3a43ca2a9e11d7705aae96289d1b0086adf0a84997aa5df57adebd759cb",
+    "src-tauri/src/collab/commands.rs": "d870fa89574d787dfc22aae5ee0232888ad477428b905b5c2b6cde074835fd23",
+    "src/components/visual-workbench/visual-workbench.css": "c02ad856f314acb8509da389bb903d61cb952502e09a7e4ac8200b65f88d0062"
+  },
+  "startedAt": "2026-12-04T12:23:19.605Z",
+  "cases": [
+    {
+      "name": "真实 WorkbenchHost 的 Planning Feature：摘要、取消保草稿、精确定位和返回",
+      "result": "PASS"
+    },
+    {
+      "name": "外部定位：其他分页、搜索为空、连续定位及恢复普通分页",
+      "result": "PASS"
+    },
+    {
+      "name": "窄窗口及沉浸：左右面板覆盖画布，Dialog 及遮罩在面板之上",
+      "result": "PASS"
+    },
+    {
+      "name": "原生 IPC：哈希拒绝篡改、原图重导、历史和归档引用编辑",
+      "result": "PASS"
+    },
+    {
+      "name": "原生 IPC：64 资产通过，65 资产读前拒绝且不产生部分写入",
+      "result": "PASS"
+    }
+  ],
+  "screenshots": [
+    "planning-feature-draft-cancelled.png",
+    "planning-feature-real-detail.png",
+    "planning-feature-return-canvas.png",
+    "external-focus-off-page.png",
+    "external-focus-empty-search.png",
+    "external-focus-project-isolation.png",
+    "stack-compact-left.png",
+    "stack-compact-right.png",
+    "stack-immersive-left.png",
+    "stack-immersive-right.png",
+    "tampered-image-refused.png",
+    "archived-image-existing-canvas.png",
+    "archived-image-disabled-new-choice.png"
+  ],
+  "jsErrors": [],
+  "origin": "http://localhost:1420",
+  "sideOverlayHits": [
+    {
+      "mode": "compact",
+      "side": "left",
+      "panelZ": "5",
+      "dialogZ": "940"
+    },
+    {
+      "mode": "compact",
+      "side": "right",
+      "panelZ": "5",
+      "dialogZ": "940"
+    },
+    {
+      "mode": "immersive",
+      "side": "left",
+      "panelZ": "5",
+      "dialogZ": "940"
+    },
+    {
+      "mode": "immersive",
+      "side": "right",
+      "panelZ": "5",
+      "dialogZ": "940"
+    }
+  ],
+  "budgetCount": {
+    "distinctAllowed": 64,
+    "distinctDenied": 65,
+    "unchangedDocumentRevisionVersionsAssets": true
+  },
+  "budgetRepeated": {
+    "refs": 66,
+    "unique": 1,
+    "pages": 2,
+    "uniqueBytes": 1058186,
+    "unDeduplicatedBytes": 69840276
+  },
+  "budgetSize": {
+    "preflightBytes": 75497463,
+    "byteBudget": 67108864,
+    "distinct": 9,
+    "unchangedDocumentRevisionVersionsAssets": true
+  },
+  "finishedAt": "2026-12-04T12:23:38.232Z",
+  "sourceUnchangedDuringRun": true
+}

@@ -1,0 +1,10 @@
+
+[styles-guard] 发现 1 个文件新增字面值（基线 HEAD）：
+
+  src/components/collab/editors/graph-editor.css
+    裸 z-index：0 → 1（+1）
+      · L251 z-index: 1
+
+  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；
+  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）；排版/定位属性（flex、order、margin、宽高、position）不计。
+  内联颜色改用语义 Token（var(--text-*) / var(--surface-*) / var(--status-*)），动态值请落到数据。

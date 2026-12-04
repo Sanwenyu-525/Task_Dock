@@ -1,0 +1,12 @@
+
+running 7 tests
+test authoring_mode_and_ai_proposal_require_confirmation ... ok
+test all_public_visual_types_are_creatable_by_agent_style_input ... ok
+test concurrent_visual_updates_conflict_instead_of_overwriting ... ok
+test mcp_tool_registry_exposes_generic_visual_creation ... ok
+test graph_editor_preserves_positions_and_rejects_bad_coordinates ... ok
+test prototype_page_patch_is_atomic ... ok
+test visual_assets_are_scoped_deduped_and_readable ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.93s
+

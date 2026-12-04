@@ -17,6 +17,20 @@ use task_dock_lib::commands::restore::{restore_bundle, RestoreOptions};
 use task_dock_lib::db::Db;
 use task_dock_lib::error::AppError;
 
+use task_dock_lib::collab::assets::PendingVisualFiles;
+
+fn asset_tx<T>(
+    db: &Db,
+    operation: impl FnOnce(&Connection, &mut PendingVisualFiles) -> task_dock_lib::error::AppResult<T>,
+) -> task_dock_lib::error::AppResult<T> {
+    let mut files = PendingVisualFiles::default();
+    let result = db.with_transaction(|conn| operation(conn, &mut files));
+    if result.is_ok() {
+        files.commit();
+    }
+    result
+}
+
 const PROJECT: &str = "proj-collab-assets";
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -50,10 +64,15 @@ fn setup_db() -> Db {
     let db = Db::open_in_memory().expect("内存库");
     db.with_transaction(|conn: &Connection| {
         conn.execute(
-            "INSERT INTO planning_projects (id, name, description, status, created_at, updated_at)
-             VALUES (?1, '资产备份测试', '测试', 'planning', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            "INSERT INTO workspace_projects (id,name,kind,status,created_at,updated_at)
+             VALUES (?1,?1,'general','active','2026-01-01','2026-01-01')", [PROJECT],
+        )?;
+        conn.execute(
+            "INSERT INTO planning_projects (id, name, description, status, created_at, updated_at, workspace_project_id)
+             VALUES (?1, '资产备份测试', '测试', 'planning', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?1)",
             rusqlite::params![PROJECT],
         )?;
+        conn.execute("UPDATE workspace_projects SET active_plan_id=id WHERE id=?1", [PROJECT])?;
         Ok(())
     })
     .expect("项目");
@@ -61,14 +80,12 @@ fn setup_db() -> Db {
 }
 
 fn write_png(path: &Path, seed: u8) {
-    // 内容不需要是真实 PNG：导入只校验扩展名与大小，读取按字节原样返回。
-    let mut bytes = vec![0x89u8, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
-    bytes.extend(std::iter::repeat(seed).take(64));
-    std::fs::write(path, bytes).expect("写测试图片");
+    let image = image::RgbImage::from_pixel(9, 6, image::Rgb([seed, 31, 244]));
+    image.save(path).expect("写入真实 PNG");
 }
 
 fn import(db: &Db, path: &Path) -> VisualAsset {
-    db.with_transaction(|conn| {
+    asset_tx(&db, |conn, files| {
         Core::new(conn).import_visual_asset(
             &Actor::ui(),
             PROJECT,
@@ -77,6 +94,7 @@ fn import(db: &Db, path: &Path) -> VisualAsset {
                 title: "截图".to_string(),
                 document_id: None,
             },
+            files,
         )
     })
     .expect("导入资产")

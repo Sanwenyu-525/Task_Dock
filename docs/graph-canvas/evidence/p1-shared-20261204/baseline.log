@@ -1,0 +1,21 @@
+command=npm test -- --maxWorkers=2 src/components/collab/editors/GraphEditor.test.tsx src/components/collab/editors/GraphEditorRenderer.test.tsx src/components/collab/editors/GraphPreview.test.tsx (before edits)
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/collab/editors/GraphEditor.test.tsx src/components/collab/editors/GraphEditorRenderer.test.tsx src/components/collab/editors/GraphPreview.test.tsx
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/collab/editors/GraphEditorRenderer.test.tsx (1 test) 576ms
+   ✓ shares the export fixture's dimensions, shapes, paint, edge anchors and label without IPC on drag  575ms
+ ✓ src/components/collab/editors/GraphEditor.test.tsx (5 tests) 1061ms
+   ✓ GraphEditor > 从组件面板添加节点并保存为结构化内容  538ms
+ ✓ src/components/collab/editors/GraphPreview.test.tsx (3 tests) 390ms
+   ✓ GraphPreview shared SVG transport > sends the canonical DSL unmodified and displays exactly the desktop SVG  311ms
+
+ Test Files  3 passed (3)
+      Tests  9 passed (9)
+   Start at  19:42:36
+   Duration  38.03s (transform 2.40s, setup 155ms, collect 20.56s, tests 2.03s, environment 48.03s, prepare 682ms)
+
+exit=0

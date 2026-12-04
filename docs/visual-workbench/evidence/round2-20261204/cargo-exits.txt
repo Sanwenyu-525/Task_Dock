@@ -1,0 +1,8 @@
+2026-12-04T10:31:07.3324956+08:00 | 2026-12-04T10:41:29.3783393+08:00 | exit=0 | npm run cargo -- build --bin task-dock --no-default-features --message-format=json-render-diagnostics
+2026-12-04T10:36:56.6640159+08:00 | 2026-12-04T10:43:17.0826883+08:00 | exit=0 | npm run cargo -- check --lib
+2026-12-04T10:43:17.1371186+08:00 | 2026-12-04T10:45:05.7000812+08:00 | exit=0 | npm run cargo -- test --test visual_workbench_p0
+2026-12-04T10:45:05.7119466+08:00 | 2026-12-04T10:46:41.9098446+08:00 | exit=101 | npm run cargo -- test --test visual_style_apply
+2026-12-04T10:46:41.9190600+08:00 | 2026-12-04T10:48:33.0712039+08:00 | exit=0 | npm run cargo -- test --test visual_workbench_assets_links
+2026-12-04T10:47:12.3549060+08:00 | 2026-12-04T10:50:12.8296939+08:00 | exit=0 | npm run cargo -- test --test visual_style_apply
+2026-12-04T10:47:40.8940698+08:00 | 2026-12-04T10:52:31.5042833+08:00 | exit=101 | npm run cargo -- test --test visual_style_tokens --test visual_workbench_paging --test visual_mcp_round2
+2026-12-04T10:52:55.5148258+08:00 | 2026-12-04T10:55:13.4526878+08:00 | exit=0 | npm run cargo -- test --test visual_style_tokens --test visual_workbench_paging --test visual_mcp_round2

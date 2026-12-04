@@ -1,0 +1,23 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "executableSha256": "62df6a3b4642d7aa0e2b220dd2e726aeb11fc41e5ec388b0570d12f636625013",
+  "sourceHashes": {
+    "src/workbench/ProjectWorkspacePanel.tsx": "0f5263c5cb76495af53c261fb4f5fc549df0355b73311a8caf8a446cf78eb75a",
+    "src/workbench/WorkbenchShell.tsx": "f64471545257b9c98e5314173091607f6578b24f48c0896ec0aee00d6ec68415",
+    "src/workspace/featureTaskNavigation.ts": "b8b065f58c3e903ddac2ac7e76831e685deaefcec71363f43cb352f145bfd5cd",
+    "src/components/visual-workbench/VisualWorkbenchPanel.tsx": "702f6260fca889be115cc3431bb430aca70e884e68e6f3a8e58a313f3a124564",
+    "src/components/visual-workbench/VisualCanvasSidebar.tsx": "6aa4187c97f3cfe6223b3670580d8d48adc05e8ef260d5183bf2677fa5455b99",
+    "src/components/visual-workbench/VisualPropertiesPanel.tsx": "6e26191a54c527b439f079c0f3c26b80400e75326079f69613f66b0e972939b8",
+    "src/components/collab/editors/AssetImage.tsx": "3c31cf93f50f92255337788bbdc9929cb7a1bfc909e899ab88bbf3bc7e2d68d8",
+    "src/components/collab/editors/ImageAnnotator.tsx": "e661e6562b33c6de21261b6137f35d59136f3fabb8a91706dc0b3c426d0ecee4",
+    "src-tauri/src/collab/assets.rs": "11904ca6f7f9175ed095204ee3b5779bff83df6fe2d31b933e2311fcbd52d025",
+    "src-tauri/src/collab/visual.rs": "8a4f55af92da9020541097776d88fb2c2715b96f3da4a7c5685348761f79e40d"
+  },
+  "startedAt": "2026-12-04T11:14:35.004Z",
+  "cases": [],
+  "screenshots": [],
+  "jsErrors": [],
+  "error": "Error: timeout workspace",
+  "finishedAt": "2026-12-04T11:16:45.244Z",
+  "sourceUnchangedDuringRun": true
+}

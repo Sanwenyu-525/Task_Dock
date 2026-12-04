@@ -38,6 +38,7 @@ import {
   type VisualDocument,
 } from "../../../lib/collab";
 import { errorMessage } from "../../../lib/errors";
+import { useVisualEditorSession, type RegisterVisualEditSession, type VisualExportRequest } from "./visual-edit-session";
 import PrototypeInteractionSimulator from "./PrototypeInteractionSimulator";
 import PrototypePageManager from "./PrototypePageManager";
 import PrototypePropertiesPanel from "./PrototypePropertiesPanel";
@@ -58,6 +59,8 @@ export interface PrototypeEditorProps {
   doc: VisualDocument;
   onSaved: (doc: VisualDocument) => void;
   onError?: (message: string) => void;
+  registerEditSession?: RegisterVisualEditSession;
+  requestExport?: VisualExportRequest;
 }
 
 type DragState = {
@@ -76,7 +79,7 @@ const HISTORY_LIMIT = 50;
 /** 连续输入合并窗口：同一字段在窗口内的多次输入只记一条历史。 */
 const COALESCE_WINDOW_MS = 1500;
 
-export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEditorProps) {
+export default function PrototypeEditor({ doc, onSaved, onError, registerEditSession, requestExport }: PrototypeEditorProps) {
   const [content, setContent] = useState<ProtoContent>(() => parsePrototype(doc.sourceContent));
   const contentRef = useRef(content);
   contentRef.current = content;
@@ -98,8 +101,8 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
   const [assets, setAssets] = useState<VisualAsset[]>([]);
   const dragRef = useRef<DragState>(null);
 
-  useEffect(() => {
-    const parsed = parsePrototype(doc.sourceContent);
+  const reset = (committed: VisualDocument) => {
+    const parsed = parsePrototype(committed.sourceContent);
     setContent(parsed);
     contentRef.current = parsed;
     originalRef.current = parsed;
@@ -122,7 +125,9 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
     setError("");
     setIssues([]);
     setProposal(null);
-  }, [doc.id, doc.revision, doc.sourceContent]);
+    setSummary("");
+    dragRef.current = null;
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -455,38 +460,19 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
     setDirty(true);
   };
 
-  const save = async () => {
-    const ops = diffPrototype(originalRef.current, contentRef.current);
-    if (!ops.length) {
-      setError("没有需要保存的修改");
-      return;
-    }
-    if (ops.length > 100) {
-      setError(`修改涉及 ${ops.length} 个操作，超过单次 100 个上限；请分批保存`);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const next = await collabPrototypePatch(
-        doc.id,
-        doc.revision,
-        ops,
-        summary.trim() || `原型编辑（${ops.length} 个操作）`,
-      );
-      originalRef.current = parsePrototype(next.sourceContent);
-      coalesceRef.current = null;
-      setHistory([]);
-      setFuture([]);
-      setDirty(false);
-      setSummary("");
-      onSaved(next);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { save } = useVisualEditorSession({
+    doc, dirty, busy, register: registerEditSession, reset, onSaved, reportError: fail,
+    reportBusy: setBusy,
+    readDraft: () => ({ sourceContent: JSON.stringify(contentRef.current) }),
+    persist: async (base) => {
+      setError("");
+      const ops = diffPrototype(originalRef.current, contentRef.current);
+      if (!ops.length) return base;
+      if (ops.length > 100) throw new Error(`修改涉及 ${ops.length} 个操作，超过单次 100 个上限；请分批保存`);
+      return collabPrototypePatch(base.id, base.revision, ops,
+        summary.trim() || `原型编辑（${ops.length} 个操作）`);
+    },
+  });
 
   const validate = async () => {
     setBusy(true);
@@ -503,6 +489,8 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
   };
 
   const exportJson = async () => {
+    if (requestExport) return requestExport("json");
+    if (dirty) { setError("当前有未保存修改，请先保存再导出。"); return; }
     setBusy(true);
     setError("");
     try {
@@ -551,7 +539,8 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
   };
 
   const applyProposal = async () => {
-    if (!proposal) return;
+    if (!proposal || busy) return;
+    if (dirty) { setError("请先保存或放弃当前草稿，再应用提案。"); return; }
     // 提案必须按生成时的 baseRevision 应用；文档已更新则要求重新生成（服务端同样返回 CONFLICT）。
     if (proposal.baseRevision !== doc.revision) {
       setError(
@@ -611,6 +600,8 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
   return (
     <div
       className="proto-editor"
+      inert={busy}
+      aria-busy={busy}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerMove={onPointerMove}
@@ -642,7 +633,7 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
           value={summary}
           onChange={(e) => setSummary(e.target.value)}
         />
-        <button className="btn small" onClick={() => void save()} disabled={busy || preview}>
+        <button className="btn small" onClick={() => { if (dirty) void save(); else setError("没有需要保存的修改"); }} disabled={busy || preview}>
           {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} 保存{dirty ? " *" : ""}
         </button>
       </div>
@@ -657,7 +648,7 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
       ) : null}
 
       {preview ? (
-        <PrototypeInteractionSimulator content={content} />
+        <PrototypeInteractionSimulator docId={doc.id} content={content} />
       ) : (
         <>
           <PrototypePageManager
@@ -695,7 +686,7 @@ export default function PrototypeEditor({ doc, onSaved, onError }: PrototypeEdit
                 data-testid="proto-canvas"
                 onPointerDown={() => setSelectedId(null)}
               >
-                <PrototypeRenderer page={page} />
+                <PrototypeRenderer page={page} documentId={doc.id} />
                 {page.components.map((component) => (
                   <div
                     key={component.id}

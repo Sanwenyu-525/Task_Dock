@@ -1,0 +1,41 @@
+command=npm test -- --maxWorkers=2 src/components/graph-canvas src/components/collab/editors/GraphEditor.test.tsx src/components/collab/editors/GraphEditorRenderer.test.tsx src/components/collab/editors/GraphPreview.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/graph-canvas src/components/collab/editors/GraphEditor.test.tsx src/components/collab/editors/GraphEditorRenderer.test.tsx src/components/collab/editors/GraphPreview.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/collab/editors/GraphEditor.test.tsx (7 tests) 2432ms
+   ✓ GraphEditor > 从组件面板添加节点并保存为结构化内容  753ms
+   ✓ GraphEditor > 拖动节点后保存保留新坐标  334ms
+   ✓ GraphEditor > 选择节点后创建连接并保存边  301ms
+   ✓ GraphEditor > 平移使用屏幕像素并与已缩放的节点拖拽相互独立  324ms
+   ✓ GraphEditor > AI 提案仍基于已提交版本，用户明确确认后才写入原来的保存协议  406ms
+ ✓ src/components/collab/editors/GraphEditorRenderer.test.tsx (1 test) 887ms
+   ✓ shares the export fixture's dimensions, shapes, paint, edge anchors and label without IPC on drag  885ms
+ ✓ src/components/visual-workbench/VisualAuthoringSession.test.tsx (13 tests) 15134ms
+   ✓ 真实编辑器 flowchart > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  1756ms
+   ✓ 真实编辑器 flowchart > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  932ms
+   ✓ 真实编辑器 prototype > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  1390ms
+   ✓ 真实编辑器 prototype > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  954ms
+   ✓ 真实编辑器 bug_annotation > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  833ms
+   ✓ 真实编辑器 bug_annotation > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  1029ms
+   ✓ 工作区守卫单次保存，在等待期间拒绝竞争的项目切换  1023ms
+   ✓ 先保存草稿，再用返回的新 revision 应用固定样式  1460ms
+   ✓ 版本历史按保存 version 刷新；恢复前保护草稿，保存失败的导出不会继续  1949ms
+   ✓ 替换标注图片先探测、不落库，保留标注按尺寸换算，写失败可安全放弃  969ms
+   ✓ 导出已保存版本不修改草稿；保存并导出按正确顺序写入再导出  1042ms
+   ✓ 不同图片的取消与探测失败保留当前原图和标注；明确清空才提交原子替换  1301ms
+   ✓ 外部更新文档 revision 不能隐式覆盖本地编辑，也不能替换保存的 expectedRevision  493ms
+ ✓ src/components/graph-canvas/GraphCanvas.test.tsx (6 tests) 675ms
+   ✓ pans in screen pixels, ignores foreground targets and releases on pointercancel or lost capture  490ms
+ ✓ src/components/collab/editors/GraphPreview.test.tsx (3 tests) 891ms
+   ✓ GraphPreview shared SVG transport > sends the canonical DSL unmodified and displays exactly the desktop SVG  693ms
+
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+   Start at  19:45:59
+   Duration  36.00s (transform 2.93s, setup 249ms, collect 16.00s, tests 20.02s, environment 25.04s, prepare 1.39s)
+
+exit=0

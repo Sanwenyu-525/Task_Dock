@@ -326,6 +326,16 @@ pub fn assert_workspace_scope(
     Ok(())
 }
 
+/// Preserve local diagnostics, but do not disclose object existence to an Agent.
+pub(crate) fn conceal_object_existence<T>(actor: &Actor, result: AppResult<T>) -> AppResult<T> {
+    match result {
+        Err(AppError::NotFound(_) | AppError::Forbidden(_)) if actor.kind == ActorKind::Agent => {
+            Err(AppError::Forbidden("对象不存在或无权访问".to_string()))
+        }
+        other => other,
+    }
+}
+
 /// 写审计行（必须在业务事务内调用；失败则整组回滚）。
 #[allow(clippy::too_many_arguments)]
 pub fn write_audit(

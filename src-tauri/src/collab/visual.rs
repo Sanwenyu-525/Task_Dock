@@ -17,7 +17,7 @@ use super::actor::{
 use super::model::{
     page_args, DiffItem, ExportResult, Page, RendererCapability, VisualDiff, VisualDocument,
     VisualInput, VisualPatch, VisualScope, VisualVersion, AUTHORING_MODES, MAX_DESCRIPTION,
-    MAX_TITLE, VISUAL_KINDS,
+    MAX_TITLE, MAX_VISUAL_DOCUMENT_ASSET_REFS, VISUAL_KINDS,
 };
 use super::util::{new_id, now_iso, validate_enum, validate_text};
 
@@ -298,10 +298,10 @@ fn required_object<'a>(value: &'a Value, field: &str) -> AppResult<&'a Map<Strin
 
 fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
     let obj = required_object(&value, "图内容")?;
-    let style_preset = obj.get("stylePreset").cloned();
-    if let Some(reference) = &style_preset {
-        crate::collab::visual_resources::style_tokens::validate_reference(reference)?;
-    }
+    let style_preset = obj
+        .get("stylePreset")
+        .map(crate::collab::visual_resources::style_tokens::normalize_reference)
+        .transpose()?;
     let nodes = obj
         .get("nodes")
         .and_then(|v| v.as_array())
@@ -365,7 +365,7 @@ fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
         };
         let mut node_value = json!({
             "id": id, "label": label, "kind": nkind, "config": config,
-            "x": x.round(), "y": y.round()
+            "x": x, "y": y
         });
         if let Some(color) = color {
             node_value["color"] = Value::String(color);
@@ -435,8 +435,8 @@ fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
         "edges": out_edges,
         "layout": {
             "direction": direction,
-            "width": width.round(),
-            "height": height.round()
+            "width": width,
+            "height": height
         }
     });
     if let Some(style) = style_preset {
@@ -713,16 +713,147 @@ fn validate_style_value(value: &str) -> AppResult<()> {
 }
 
 /// 资产引用：既支持平台资产 ID（`va_…`），也兼容旧版受控路径。
-fn validate_asset_ref(raw: &str) -> AppResult<String> {
-    let value = raw.trim();
-    if value.starts_with("va_")
+fn is_asset_id(value: &str) -> bool {
+    value.starts_with("va_")
+        && value.len() > 3
         && value
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
+}
+
+fn validate_asset_ref(raw: &str) -> AppResult<String> {
+    let value = raw.trim();
+    if is_asset_id(value) {
         return Ok(value.to_string());
     }
     validate_asset_path(value)
+}
+
+/// Collect only the image slots defined by the DSL, not arbitrary labels or
+/// prompt text. Stable page/component IDs stop a legacy path being copied into
+/// another slot while modifying the rest of a legacy UI document.
+fn asset_reference_slots(
+    kind: &str,
+    content: &str,
+    preview_asset: Option<&str>,
+) -> BTreeMap<Vec<String>, String> {
+    let mut references = BTreeMap::new();
+    if let Some(reference) = preview_asset.filter(|v| !v.trim().is_empty()) {
+        references.insert(vec!["previewAsset".into()], reference.trim().to_string());
+    }
+    let Ok(value) = serde_json::from_str::<Value>(content) else {
+        return references;
+    };
+    match kind {
+        "static_image" | "bug_annotation" => {
+            let alternate = if kind == "static_image" {
+                "asset"
+            } else {
+                "image"
+            };
+            for key in ["assetId", alternate] {
+                if let Some(reference) = value
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|v| !v.trim().is_empty())
+                {
+                    references.insert(vec![key.into()], reference.trim().to_string());
+                }
+            }
+        }
+        "prototype" => {
+            if let Some(pages) = value.get("pages").and_then(Value::as_array) {
+                for page in pages {
+                    let page_id = page.get("id").and_then(Value::as_str).unwrap_or_default();
+                    if let Some(components) = page.get("components").and_then(Value::as_array) {
+                        for component in components {
+                            let id = component
+                                .get("id")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default();
+                            if let Some(reference) = component
+                                .get("props")
+                                .and_then(|p| p.get("assetId"))
+                                .and_then(Value::as_str)
+                                .filter(|v| !v.trim().is_empty())
+                            {
+                                references.insert(
+                                    vec![
+                                        "prototype".into(),
+                                        page_id.into(),
+                                        id.into(),
+                                        "assetId".into(),
+                                    ],
+                                    reference.trim().to_string(),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    references
+}
+
+pub(crate) fn validate_asset_references(
+    conn: &Connection,
+    actor: &Actor,
+    project_id: &str,
+    kind: &str,
+    content: &str,
+    preview_asset: Option<&str>,
+    current: Option<&VisualDocument>,
+    historical_snapshot: bool,
+) -> AppResult<()> {
+    let previous = current
+        .map(|doc| {
+            asset_reference_slots(&doc.kind, &doc.source_content, doc.preview_asset.as_deref())
+        })
+        .unwrap_or_default();
+    // Merge repeated IDs conservatively: a new slot must not be hidden by an
+    // earlier valid existing slot referencing the same archived asset.
+    let mut checked: BTreeMap<String, bool> = BTreeMap::new();
+    let mut legacy_paths = BTreeSet::new();
+    for (slot, reference) in asset_reference_slots(kind, content, preview_asset) {
+        let retained = previous.get(&slot) == Some(&reference);
+        if is_asset_id(&reference) {
+            let allow_archived = historical_snapshot || retained;
+            checked
+                .entry(reference)
+                .and_modify(|allowed| *allowed &= allow_archived)
+                .or_insert(allow_archived);
+        } else if actor.kind != ActorKind::Ui || !retained {
+            return Err(AppError::Validation(
+                "新图片引用必须是本项目的受控资产 ID；旧路径不能新建或迁移".into(),
+            ));
+        } else {
+            legacy_paths.insert(reference);
+        }
+    }
+    if checked.len() + legacy_paths.len() > MAX_VISUAL_DOCUMENT_ASSET_REFS {
+        return Err(AppError::Validation(format!(
+            "单文档最多引用 {MAX_VISUAL_DOCUMENT_ASSET_REFS} 个不同的图片资产"
+        )));
+    }
+    super::assets::validate_references(conn, actor, project_id, checked)
+}
+
+pub(crate) fn ensure_document_writable(doc: &VisualDocument) -> AppResult<()> {
+    if doc.status == "archived" {
+        return Err(AppError::Forbidden("归档文档只读".into()));
+    }
+    Ok(())
+}
+
+fn image_axis(obj: &Map<String, Value>, key: &str) -> AppResult<Option<f64>> {
+    match obj.get(key).filter(|value| !value.is_null()) {
+        Some(value) => {
+            number_in_range(Some(value), key, 1.0, 16_384.0, 1.0).map(|number| Some(number.round()))
+        }
+        None => Ok(None),
+    }
 }
 
 fn normalize_annotation(value: Value) -> AppResult<String> {
@@ -742,8 +873,8 @@ fn normalize_annotation(value: Value) -> AppResult<String> {
             "缺少图片来源（assetId 或 image）".to_string(),
         ));
     }
-    let width = number_in_range(obj.get("width"), "图片宽度", 1.0, 7680.0, 1280.0)?;
-    let height = number_in_range(obj.get("height"), "图片高度", 1.0, 4320.0, 720.0)?;
+    let width = image_axis(obj, "width")?;
+    let height = image_axis(obj, "height")?;
     let annotations = obj
         .get("annotations")
         .and_then(|v| v.as_array())
@@ -760,10 +891,11 @@ fn normalize_annotation(value: Value) -> AppResult<String> {
             &["rect", "circle", "arrow", "text", "highlight"],
             "标注形状",
         )?;
-        let x = number_in_range(o.get("x"), "x", 0.0, 10_000.0, 0.0)?;
-        let y = number_in_range(o.get("y"), "y", 0.0, 10_000.0, 0.0)?;
-        let w = number_in_range(o.get("w"), "w", 0.0, 10_000.0, 50.0)?;
-        let h = number_in_range(o.get("h"), "h", 0.0, 10_000.0, 50.0)?;
+        let x = number_in_range(o.get("x"), "x", 0.0, 16_384.0, 0.0)?;
+        let y = number_in_range(o.get("y"), "y", 0.0, 16_384.0, 0.0)?;
+        let minimum = if shape == "arrow" { -16_384.0 } else { 0.0 };
+        let w = number_in_range(o.get("w"), "w", minimum, 16_384.0, 50.0)?;
+        let h = number_in_range(o.get("h"), "h", minimum, 16_384.0, 50.0)?;
         let note = validate_text(
             o.get("note").and_then(|v| v.as_str()).unwrap_or(""),
             "标注说明",
@@ -796,10 +928,12 @@ fn normalize_annotation(value: Value) -> AppResult<String> {
         out.push(item);
     }
     let mut doc = json!({
-        "width": width.round(),
-        "height": height.round(),
         "annotations": out
     });
+    if let (Some(width), Some(height)) = (width, height) {
+        doc["width"] = json!(width);
+        doc["height"] = json!(height);
+    }
     if let Some(asset_id) = asset_id {
         doc["assetId"] = Value::String(asset_id);
     }
@@ -826,11 +960,15 @@ fn normalize_static(value: Value) -> AppResult<String> {
             "缺少图片资产（assetId 或 asset）".to_string(),
         ));
     }
-    let width = number_in_range(obj.get("width"), "width", 1.0, 7680.0, 400.0)?;
-    let height = number_in_range(obj.get("height"), "height", 1.0, 4320.0, 600.0)?;
+    let width = image_axis(obj, "width")?;
+    let height = image_axis(obj, "height")?;
     let params = obj.get("params").cloned().unwrap_or_else(|| json!({}));
     scan_value(&params)?;
-    let mut doc = json!({"width": width.round(), "height": height.round(), "params": params});
+    let mut doc = json!({"params": params});
+    if let (Some(width), Some(height)) = (width, height) {
+        doc["width"] = json!(width);
+        doc["height"] = json!(height);
+    }
     if let Some(asset_id) = asset_id {
         doc["assetId"] = Value::String(asset_id);
     }
@@ -929,6 +1067,11 @@ pub fn create_document_in_workspace(
     planning_project_id: Option<&str>,
     input: &VisualInput,
 ) -> AppResult<VisualDocument> {
+    actor.require(Capability::VisualWrite)?;
+    super::actor::conceal_object_existence(
+        actor,
+        assert_workspace_scope(conn, actor, workspace_project_id),
+    )?;
     let scope = resolve_workspace_scope(conn, workspace_project_id)?;
     create_document_at(conn, actor, &scope, planning_project_id, input)
 }
@@ -992,9 +1135,22 @@ fn create_document_at(
             return Err(AppError::Forbidden("关联方案不属于该项目根".to_string()));
         }
     }
-    if let Some(asset) = &input.preview_asset {
-        validate_asset_path(asset)?;
-    }
+    let preview_asset = input
+        .preview_asset
+        .as_deref()
+        .map(validate_asset_ref)
+        .transpose()?;
+    let project_id = expected_planning.unwrap_or(&scope.planning_project_id);
+    validate_asset_references(
+        conn,
+        actor,
+        project_id,
+        &kind,
+        &normalized,
+        preview_asset.as_deref(),
+        None,
+        false,
+    )?;
 
     let now = now_iso();
     let authoring_mode = resolve_authoring_mode(actor, input.authoring_mode.as_deref())?;
@@ -1014,7 +1170,7 @@ fn create_document_at(
         source_format: format,
         source_content: normalized,
         renderer,
-        preview_asset: input.preview_asset.clone(),
+        preview_asset,
         status: "draft".to_string(),
         version: 1,
         revision: 1,
@@ -1079,6 +1235,19 @@ fn assert_document_access(
     doc: &VisualDocument,
     write: bool,
 ) -> AppResult<()> {
+    // Gate before resolving potentially malformed foreign project metadata.
+    assert_project_scope(conn, actor, &doc.project_id)?;
+    if !doc.workspace_project_id.trim().is_empty() {
+        assert_workspace_scope(conn, actor, &doc.workspace_project_id)?;
+        let expected: String = conn.query_row(
+            "SELECT workspace_project_id FROM planning_projects WHERE id=?1",
+            [&doc.project_id],
+            |row| row.get(0),
+        )?;
+        if doc.workspace_project_id != expected {
+            return Err(AppError::Forbidden("可视化文档的项目归属不一致".into()));
+        }
+    }
     match document_scope(conn, doc)? {
         Some(scope) => {
             assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
@@ -1094,6 +1263,22 @@ fn assert_document_access(
     }
 }
 
+/// Object-level permission gate shared by all visual entry points. Agent-visible
+/// errors do not distinguish existing out-of-scope IDs from unknown IDs.
+pub(crate) fn load_accessible_document(
+    conn: &Connection,
+    actor: &Actor,
+    id: &str,
+    write: bool,
+) -> AppResult<VisualDocument> {
+    let result = (|| {
+        let doc = load_document(conn, id)?;
+        assert_document_access(conn, actor, &doc, write)?;
+        Ok(doc)
+    })();
+    super::actor::conceal_object_existence(actor, result)
+}
+
 pub fn update_document(
     conn: &Connection,
     actor: &Actor,
@@ -1103,8 +1288,15 @@ pub fn update_document(
     change_summary: &str,
 ) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualWrite)?;
-    let current = load_document(conn, id)?;
-    assert_document_access(conn, actor, &current, true)?;
+    let current = load_accessible_document(conn, actor, id, true)?;
+    ensure_document_writable(&current)?;
+    // Reject stale writers before any asset probe or other draft validation.
+    if expected_revision != current.revision {
+        return Err(AppError::Conflict(format!(
+            "版本冲突：文档已被其他操作修改（当前 revision={}）",
+            current.revision
+        )));
+    }
 
     let mut next = current.clone();
     if let Some(v) = &patch.title {
@@ -1120,7 +1312,7 @@ pub fn update_document(
         if v.trim().is_empty() {
             next.preview_asset = None;
         } else {
-            next.preview_asset = Some(validate_asset_path(v)?);
+            next.preview_asset = Some(validate_asset_ref(v)?);
         }
     }
     let format = patch
@@ -1161,12 +1353,20 @@ pub fn update_document(
         },
     };
 
-    // 乐观锁先行：即使本次没有内容变化，也不接受过期 revision 的“空更新成功”。
-    if expected_revision != current.revision {
-        return Err(AppError::Conflict(format!(
-            "版本冲突：文档已被其他操作修改（当前 revision={}）",
-            current.revision
-        )));
+    if patch.source_format.is_some()
+        || patch.source_content.is_some()
+        || patch.preview_asset.is_some()
+    {
+        validate_asset_references(
+            conn,
+            actor,
+            &current.project_id,
+            &current.kind,
+            &next.source_content,
+            next.preview_asset.as_deref(),
+            Some(&current),
+            false,
+        )?;
     }
 
     // AI 提案必须按生成时的 baseRevision 应用：提案记录与写入必须指向同一版本，
@@ -1289,8 +1489,7 @@ pub fn load_document(conn: &Connection, id: &str) -> AppResult<VisualDocument> {
 
 pub fn get_document(conn: &Connection, actor: &Actor, id: &str) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualRead)?;
-    let doc = load_document(conn, id)?;
-    assert_document_access(conn, actor, &doc, false)?;
+    let doc = load_accessible_document(conn, actor, id, false)?;
     Ok(doc)
 }
 
@@ -1302,17 +1501,24 @@ pub fn get_document_in_workspace(
     id: &str,
 ) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualRead)?;
-    let scope = resolve_workspace_scope(conn, workspace_project_id)?;
-    assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
-    let doc = load_document(conn, id)?;
-    let doc_scope = document_scope(conn, &doc)?;
-    match doc_scope {
-        Some(doc_scope) if doc_scope.workspace_project_id == scope.workspace_project_id => Ok(doc),
-        Some(_) => Err(AppError::Forbidden("可视化文档不属于该项目".to_string())),
-        None => Err(AppError::NotFound(
-            "可视化文档不存在或尚未映射到项目".to_string(),
-        )),
-    }
+    super::actor::conceal_object_existence(
+        actor,
+        (|| {
+            assert_workspace_scope(conn, actor, workspace_project_id)?;
+            let scope = resolve_workspace_scope(conn, workspace_project_id)?;
+            let doc = load_accessible_document(conn, actor, id, false)?;
+            let doc_scope = document_scope(conn, &doc)?;
+            match doc_scope {
+                Some(doc_scope) if doc_scope.workspace_project_id == scope.workspace_project_id => {
+                    Ok(doc)
+                }
+                Some(_) => Err(AppError::Forbidden("可视化文档不属于该项目".to_string())),
+                None => Err(AppError::NotFound(
+                    "可视化文档不存在或尚未映射到项目".to_string(),
+                )),
+            }
+        })(),
+    )
 }
 
 pub fn list_documents(
@@ -1375,52 +1581,59 @@ pub fn list_documents_in_workspace(
     page: Option<i64>,
     page_size: Option<i64>,
 ) -> AppResult<Page<VisualDocument>> {
+    search_documents_in_workspace(
+        conn,
+        actor,
+        workspace_project_id,
+        kind,
+        page,
+        page_size,
+        None,
+    )
+}
+
+pub fn search_documents_in_workspace(
+    conn: &Connection,
+    actor: &Actor,
+    workspace_project_id: &str,
+    kind: Option<&str>,
+    page: Option<i64>,
+    page_size: Option<i64>,
+    query: Option<&str>,
+) -> AppResult<Page<VisualDocument>> {
     actor.require(Capability::VisualRead)?;
     let scope = resolve_workspace_scope(conn, workspace_project_id)?;
     assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+    if let Some(kind) = kind {
+        validate_enum(kind, VISUAL_KINDS, "可视化类型")?;
+    }
+    let query = query.map(str::trim).filter(|query| !query.is_empty());
+    if query.is_some_and(|query| query.chars().count() > 256) {
+        return Err(AppError::Validation(
+            "可视化搜索最多 256 个字符".to_string(),
+        ));
+    }
     let (page, size, offset) = page_args(page, page_size);
-    let scope_sql = "workspace_project_id=?1 OR (workspace_project_id='' AND project_id IN \
-                     (SELECT id FROM planning_projects WHERE workspace_project_id=?1))";
-    let total: i64 = match kind {
-        Some(k) => {
-            validate_enum(k, VISUAL_KINDS, "可视化类型")?;
-            conn.query_row(
-                &format!("SELECT COUNT(*) FROM collab_visual_docs WHERE ({scope_sql}) AND kind=?2"),
-                rusqlite::params![workspace_project_id, k],
-                |r| r.get(0),
-            )?
-        }
-        None => conn.query_row(
-            &format!("SELECT COUNT(*) FROM collab_visual_docs WHERE {scope_sql}"),
-            rusqlite::params![workspace_project_id],
-            |r| r.get(0),
-        )?,
-    };
-    let sql = match kind {
-        Some(_) => format!(
-            "SELECT {COLS} FROM collab_visual_docs WHERE ({scope_sql}) AND kind=?2 \
-             ORDER BY updated_at DESC LIMIT ?3 OFFSET ?4"
-        ),
-        None => format!(
-            "SELECT {COLS} FROM collab_visual_docs WHERE {scope_sql} \
-             ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3"
-        ),
-    };
-    let mut stmt = conn.prepare(&sql)?;
-    let items = match kind {
-        Some(k) => stmt
-            .query_map(
-                rusqlite::params![workspace_project_id, k, size, offset],
-                map_doc_row,
-            )?
-            .collect::<Result<Vec<_>, _>>()?,
-        None => stmt
-            .query_map(
-                rusqlite::params![workspace_project_id, size, offset],
-                map_doc_row,
-            )?
-            .collect::<Result<Vec<_>, _>>()?,
-    };
+    let filters = "(workspace_project_id=?1 OR (workspace_project_id='' AND project_id IN \
+                     (SELECT id FROM planning_projects WHERE workspace_project_id=?1))) \
+                   AND (?2 IS NULL OR kind=?2) \
+                   AND (?3 IS NULL OR instr(lower(title),lower(?3))>0 \
+                                   OR instr(lower(description),lower(?3))>0)";
+    let total: i64 = conn.query_row(
+        &format!("SELECT COUNT(*) FROM collab_visual_docs WHERE {filters}"),
+        rusqlite::params![workspace_project_id, kind, query],
+        |r| r.get(0),
+    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLS} FROM collab_visual_docs WHERE {filters} \
+         ORDER BY updated_at DESC, id DESC LIMIT ?4 OFFSET ?5"
+    ))?;
+    let items = stmt
+        .query_map(
+            rusqlite::params![workspace_project_id, kind, query, size, offset],
+            map_doc_row,
+        )?
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(Page::new(items, total, page, size))
 }
 
@@ -1482,8 +1695,7 @@ pub fn list_versions(
     page_size: Option<i64>,
 ) -> AppResult<Page<VisualVersion>> {
     actor.require(Capability::VisualRead)?;
-    let doc = load_document(conn, document_id)?;
-    assert_document_access(conn, actor, &doc, false)?;
+    let doc = load_accessible_document(conn, actor, document_id, false)?;
     let (page, size, offset) = page_args(page, page_size);
     let total: i64 = conn.query_row(
         "SELECT COUNT(*) FROM collab_visual_versions WHERE document_id=?1",
@@ -1545,8 +1757,8 @@ pub fn restore_version(
     expected_revision: i64,
 ) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualWrite)?;
-    let current = load_document(conn, document_id)?;
-    assert_document_access(conn, actor, &current, true)?;
+    let current = load_accessible_document(conn, actor, document_id, true)?;
+    ensure_document_writable(&current)?;
     if current.revision != expected_revision {
         return Err(AppError::Conflict(format!(
             "版本冲突：当前 revision={}",
@@ -1573,7 +1785,8 @@ pub fn restore_version(
     let preview_asset = snap
         .get("previewAsset")
         .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+        .map(validate_asset_ref)
+        .transpose()?;
     let source_format = snap
         .get("sourceFormat")
         .and_then(|v| v.as_str())
@@ -1587,6 +1800,18 @@ pub fn restore_version(
     } else {
         normalize_content(&current.kind, source_format, source_content)?
     };
+
+    validate_asset_references(
+        conn,
+        actor,
+        &current.project_id,
+        &current.kind,
+        &normalized,
+        preview_asset.as_deref(),
+        Some(&current),
+        // The selected version was loaded by (this document, version) above.
+        true,
+    )?;
 
     let now = now_iso();
     let revision = current.revision + 1;
@@ -1666,8 +1891,7 @@ pub fn compare_versions(
     target_version: i64,
 ) -> AppResult<VisualDiff> {
     actor.require(Capability::VisualRead)?;
-    let doc = load_document(conn, document_id)?;
-    assert_document_access(conn, actor, &doc, false)?;
+    let doc = load_accessible_document(conn, actor, document_id, false)?;
     let left = get_version(conn, document_id, source_version)?;
     let right = get_version(conn, document_id, target_version)?;
     Ok(diff_snapshots(&doc.kind, &left.snapshot, &right.snapshot))
@@ -2032,8 +2256,7 @@ pub use super::visual_render::render_svg;
 /// 归档而不是物理删除：保留版本与审计。
 pub fn delete_document(conn: &Connection, actor: &Actor, id: &str) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualWrite)?;
-    let doc = load_document(conn, id)?;
-    assert_document_access(conn, actor, &doc, true)?;
+    let doc = load_accessible_document(conn, actor, id, true)?;
     if doc.status == "archived" {
         return Ok(doc);
     }

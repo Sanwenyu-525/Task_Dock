@@ -2,6 +2,21 @@
 
 > 文档生命周期：Proposed；Agent 负责理解和创作，Task Dock 负责上下文、规范、校验、持久化、渲染和审计。
 
+## 0. 第二轮接口与验证范围
+
+根级通用创建、Visual Link 新增/删除及受控图片导入按独立写工具接入，共用 Core，不直接执行 SQL。具体工具名、请求参数和重放规则见本文件的接口记录及[第二轮整改验收报告](12-第二轮整改验收报告.md)。旧工具继续保留；新增路径不接收 Agent 提供的本机路径。Agent 文档跨根和不存在的响应须不可区分；本机 UI 提示仍按上下文区分。
+
+### 0.1 根级写接口
+
+| Tool | 特有输入 | 返回 |
+|---|---|---|
+| `taskdock_collab_create_workspace_visualization` | `title, kind, source_content`；可选 `description/source_format`，默认 JSON；可编辑图、原型及受验证的 diff 按服务端白名单 | `VisualDocument` 初始版本/修订 1；默认选根项目的活动规划计划 |
+| `taskdock_collab_add_visual_link` | `document_id, expected_revision, target_kind, target_id`；可选 `relation`，默认 `related` | 新增或已存在的 `VisualLink` |
+| `taskdock_collab_remove_visual_link` | `document_id, expected_revision, link_id` | 已删除的 `VisualLink` 基础记录，不附加当前目标摘要 |
+| `taskdock_collab_import_visual_asset` | `title, kind, filename, content_base64`；可选 `description`；只接受静态图或 Bug 标注 | 文档初始版本/修订 1，源内容含受控 `assetId` 和真实尺寸 |
+
+以上四项均必填 `workspace_project_id` 与 `requestId`（1–128 字符）；重放校验 grant、项目/文档归属与归档状态，不同负载不能复用请求 ID。关联操作比较文档修订号，独立维护关联和审计，不凭空增加文档版本。导入只接受 Base64 图片字节（解码后 ≤160 KiB）及普通文件名，不接受 Agent 本机路径或 URL；不返回本机路径和原图内容。固定模板创建沿用显式版本参数，不添加隐式「最新版」。本机 UI 使用独立的可信路径 IPC。
+
 ## 1. 当前 MCP
 
 当前 `src-tauri/src/collab/mcp_tools.rs` 已有：
@@ -61,7 +76,7 @@ Get 输入：
 
 从模板创建的画布在 `taskdock_collab_get_visualization` 响应中另含 `templateOrigin: { id, version, sha256 }`。该字段是创建来源，不代表画布现有内容仍等于模板；读取仍需原有项目权限。Agent 可用项目根和该 `id`、`version` 调用 `taskdock_collab_get_visual_resource`，将返回的 `contentSha256` 与来源记录比对。版本缺失或哈希不一致都不可回退到最新版。没有模板来源时不返回此字段。
 
-下面是尚未落地的通用资源组合写入设计：
+下列单调用组合模板、样式、配方和关联的批量设计仍为历史提案，不等于已实现的独立写工具：
 
 建议扩展现有工具或在无法保持 Schema 兼容时增加 v2：
 

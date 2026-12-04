@@ -15,6 +15,8 @@ use super::actor::Actor;
 use super::model::*;
 use super::service::Core;
 
+pub(crate) mod visual_writes;
+
 const PREFIX: &str = "taskdock_collab_";
 
 pub(crate) fn is_owned(name: &str) -> bool {
@@ -76,7 +78,7 @@ where
 
 pub fn definitions_for_registry() -> Vec<ToolDef> {
     let project = json!({ "type": "string", "description": "规划中心项目 ID" });
-    vec![
+    let mut definitions = vec![
         ToolDef {
             name: "taskdock_collab_get_project_context",
             description:
@@ -493,7 +495,9 @@ pub fn definitions_for_registry() -> Vec<ToolDef> {
             input_schema: schema(json!({}), &[]),
             write: false,
         },
-    ]
+    ];
+    definitions.extend(visual_writes::definitions());
+    definitions
 }
 
 fn issue_schema(is_bug: bool) -> Value {
@@ -658,14 +662,28 @@ fn breakdown(args: &Value) -> Option<Vec<TaskDraft>> {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn call(
     ctx: &ToolCtx,
     name: &str,
     args: &Value,
     write_conn: Option<&Connection>,
 ) -> Option<Result<CallOutcome, ToolError>> {
+    call_with_visual_files(ctx, name, args, write_conn, None)
+}
+
+pub(crate) fn call_with_visual_files(
+    ctx: &ToolCtx,
+    name: &str,
+    args: &Value,
+    write_conn: Option<&Connection>,
+    files: Option<&mut super::assets::PendingVisualFiles>,
+) -> Option<Result<CallOutcome, ToolError>> {
     if !is_owned(name) {
         return None;
+    }
+    if visual_writes::is_owned(name) {
+        return Some(visual_writes::call(ctx, name, args, write_conn, files));
     }
     Some(call_owned(ctx, name, args, write_conn))
 }

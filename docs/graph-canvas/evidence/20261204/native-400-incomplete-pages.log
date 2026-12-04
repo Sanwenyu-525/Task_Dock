@@ -1,0 +1,14 @@
+Seeded 400 people and 399 edges in 6992 ms
+PASS 真实数据库保存 399 条关系
+FAIL 原生图谱加载 400 人与 399 条人物关系，缩放仍可操作 AssertionError [ERR_ASSERTION]: 已加载节点 401 / 后端共 401；已加载边 251；当前为已加载子图，计数不代表全量。
+    at file:///D:/Develop/task_dock/docs/graph-canvas/evidence/20261204/native-graph-400.mjs:114:5
+    at async scenario (file:///D:/Develop/task_dock/docs/graph-canvas/evidence/20261204/native-graph-400.mjs:42:22)
+    at async file:///D:/Develop/task_dock/docs/graph-canvas/evidence/20261204/native-graph-400.mjs:100:3 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+exit=1

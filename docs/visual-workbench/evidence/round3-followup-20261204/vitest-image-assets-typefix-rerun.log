@@ -1,0 +1,21 @@
+command=npm test -- --maxWorkers=2 src/components/collab/editors/ImageAnnotator.test.tsx src/components/collab/editors/ImageRenderer.test.tsx
+start=2026-12-04T19:07:39.8161339+08:00
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/collab/editors/ImageAnnotator.test.tsx src/components/collab/editors/ImageRenderer.test.tsx
+
+
+ RUN  v3.2.7 [repo]
+
+ ✓ src/components/collab/editors/ImageRenderer.test.tsx (8 tests) 313ms
+ ✓ src/components/collab/editors/ImageAnnotator.test.tsx (10 tests) 1635ms
+   ✓ ImageAnnotator > 绘制矩形标注并保存为独立标注层  332ms
+
+ Test Files  2 passed (2)
+      Tests  18 passed (18)
+   Start at  19:07:41
+   Duration  9.44s (transform 1.23s, setup 82ms, collect 5.24s, tests 1.95s, environment 5.74s, prepare 363ms)
+
+
+end=2026-12-04T19:07:51.0745808+08:00
+exit=0

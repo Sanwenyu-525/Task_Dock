@@ -18,6 +18,13 @@ export const collabVisualWorkspaceCreateFromTemplate = (
   "collab_visual_workspace_create_from_template", { workspaceProjectId, input },
 );
 
+export const collabVisualApplyStyle = (
+  documentId: string,
+  input: { styleId: string; version: string; expectedRevision: number },
+) => invoke<{ document: VisualDocument; style: VisualResourceSummary }>(
+  "collab_visual_apply_style", { documentId, input },
+);
+
 export type VisualResourceKind =
   | "style_preset"
   | "template"

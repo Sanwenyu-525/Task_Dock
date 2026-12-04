@@ -1,0 +1,23 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/visual-workbench/VisualAuthoringSession.test.tsx (13 tests) 12106ms
+   ✓ 真实编辑器 flowchart > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  1190ms
+   ✓ 真实编辑器 flowchart > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  680ms
+   ✓ 真实编辑器 prototype > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  806ms
+   ✓ 真实编辑器 prototype > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  737ms
+   ✓ 真实编辑器 bug_annotation > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  951ms
+   ✓ 真实编辑器 bug_annotation > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  652ms
+   ✓ 工作区守卫单次保存，在等待期间拒绝竞争的项目切换  576ms
+   ✓ 先保存草稿，再用返回的新 revision 应用固定样式  1518ms
+   ✓ 版本历史按保存 version 刷新；恢复前保护草稿，保存失败的导出不会继续  2439ms
+   ✓ 替换标注图片先探测、不落库，保留标注按尺寸换算，写失败可安全放弃  854ms
+   ✓ 导出已保存版本不修改草稿；保存并导出按正确顺序写入再导出  737ms
+   ✓ 不同图片的取消与探测失败保留当前原图和标注；明确清空才提交原子替换  701ms
+
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+   Start at  12:15:33
+   Duration  21.35s (transform 2.11s, setup 27ms, collect 6.25s, tests 12.11s, environment 2.50s, prepare 151ms)
+
+EXIT 0

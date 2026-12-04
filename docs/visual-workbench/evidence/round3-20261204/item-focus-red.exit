@@ -1,0 +1,1 @@
+exit=1 | npm test -- --maxWorkers=1 src/workbench/ProjectWorkspacePanel.nav.test.tsx -t 缓存中尚不存在 (before fix)

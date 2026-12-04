@@ -1,0 +1,8 @@
+
+running 3 tests
+test explicit_missing_style_version_fails_without_new_version ... ok
+test applies_fixed_style_and_writes_version_snapshot ... ok
+test rejects_stale_revision_without_overwriting_committed_style ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+

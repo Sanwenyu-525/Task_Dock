@@ -1,0 +1,1 @@
+exit=0 | node tmp/visual-round2-20261204/native-proof.mjs

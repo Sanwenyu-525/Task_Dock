@@ -1,0 +1,26 @@
+
+running 7 tests
+test authoring_mode_and_ai_proposal_require_confirmation ... ok
+test all_public_visual_types_are_creatable_by_agent_style_input ... ok
+test concurrent_visual_updates_conflict_instead_of_overwriting ... ok
+test mcp_tool_registry_exposes_generic_visual_creation ... FAILED
+test graph_editor_preserves_positions_and_rejects_bad_coordinates ... ok
+test prototype_page_patch_is_atomic ... ok
+test visual_assets_are_scoped_deduped_and_readable ... ok
+
+failures:
+
+---- mcp_tool_registry_exposes_generic_visual_creation stdout ----
+
+thread 'mcp_tool_registry_exposes_generic_visual_creation' (148912) panicked at src-tauri/tests/collab_workbench.rs:496:5:
+assertion `left == right` failed
+  left: 34
+ right: 27
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    mcp_tool_registry_exposes_generic_visual_creation
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.75s
+

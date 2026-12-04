@@ -1,0 +1,3 @@
+command=git diff --check -- src/components/collab/editors/GraphEditor.tsx src/components/collab/editors/graph-editor.css src/components/collab/editors/GraphEditor.test.tsx
+warning: in the working copy of 'src/components/collab/editors/GraphEditor.test.tsx', LF will be replaced by CRLF the next time Git touches it
+exit=0

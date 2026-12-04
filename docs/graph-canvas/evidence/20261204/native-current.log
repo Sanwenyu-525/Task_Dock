@@ -1,0 +1,14 @@
+PASS Rust Tauri 旧列表与分页兼容
+PASS 真数据全局子图，键盘选节点与边来源
+PASS 缩放、快捷工具且不改业务关系
+PASS light 320 CSS px
+PASS light 520 CSS px
+PASS light 690 CSS px
+PASS light 1040 CSS px
+PASS light 1440 CSS px
+PASS dark 320 CSS px
+PASS dark 520 CSS px
+PASS dark 690 CSS px
+PASS dark 1040 CSS px
+PASS dark 1440 CSS px
+EXIT=0

@@ -1,0 +1,9 @@
+
+running 4 tests
+test root_creation_link_mutations_and_replay_obey_scope_revision_and_archive ... ok
+test controlled_asset_import_rolls_back_files_if_mcp_audit_fails ... ok
+test visual_rpc_does_not_distinguish_cross_project_from_missing ... ok
+test workspace_creation_preserves_pinned_style_and_rejects_unpinned_style ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.13s
+

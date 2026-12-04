@@ -16,8 +16,8 @@ export interface Annotation {
 export interface AnnotationContent {
   assetId?: string;
   image?: string;
-  width: number;
-  height: number;
+  width?: number;
+  height?: number;
   annotations: Annotation[];
   /** static_image 的附加参数：编辑时保留，避免保存后丢失。 */
   params?: Record<string, unknown>;
@@ -30,6 +30,11 @@ export const SHAPE_KINDS: AnnotationShapeKind[] = [
   "text",
   "highlight",
 ];
+
+export const positiveDimension = (value: unknown): number | undefined => {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined;
+};
 
 export function parseAnnotationContent(raw: string): AnnotationContent {
   try {
@@ -53,8 +58,8 @@ export function parseAnnotationContent(raw: string): AnnotationContent {
     return {
       assetId: typeof parsed.assetId === "string" ? parsed.assetId : undefined,
       image: typeof parsed.image === "string" ? parsed.image : undefined,
-      width: Number(parsed.width) || 1280,
-      height: Number(parsed.height) || 720,
+      width: positiveDimension(parsed.width),
+      height: positiveDimension(parsed.height),
       annotations,
       params:
         parsed.params && typeof parsed.params === "object"
@@ -62,6 +67,6 @@ export function parseAnnotationContent(raw: string): AnnotationContent {
           : undefined,
     };
   } catch {
-    return { width: 1280, height: 720, annotations: [] };
+    return { annotations: [] };
   }
 }

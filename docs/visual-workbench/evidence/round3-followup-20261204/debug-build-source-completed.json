@@ -1,0 +1,33 @@
+{
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "capturedAtUtc": "2026-12-04T11:12:16.269487+00:00",
+  "scopeNotHermetic": true,
+  "files": {
+    "src-tauri/Cargo.lock": "2960b7f8ed98f27ad6d7a2f2defa9372bbbbd2013004abdf241c9f0b8e91004c",
+    "src-tauri/Cargo.toml": "ca3297a505eb662646bade36454290893307c5f1c767742193d23daa6108cee0",
+    "src-tauri/src/collab/assets.rs": "11904ca6f7f9175ed095204ee3b5779bff83df6fe2d31b933e2311fcbd52d025",
+    "src-tauri/src/collab/visual.rs": "8a4f55af92da9020541097776d88fb2c2715b96f3da4a7c5685348761f79e40d",
+    "src-tauri/src/commands/file_workspace.rs": "833eacce125f465f5a49d280a47eeba936f5ba71c2f1a21b89255cf3393d1bf7",
+    "src-tauri/src/commands/resource_cleanup.rs": "7b658ce7f727a323cecf70f2fbc9b177697b2725a05bac30df7792cd8dda551a",
+    "src-tauri/src/file_workspace/known_folders.rs": "c93ff63f0b6c841b5482a7a2a4bea1f8a983ee0c1e99ee3e43bd0c6edefb827d",
+    "src-tauri/src/file_workspace/known_folders/service.rs": "07ca47f292c32961e918c34bdaf1bb02c16ff899e222451190be98d043e6010b",
+    "src-tauri/src/file_workspace/listing.rs": "277e9880659b154cb4d8d85f2beb49b8e6d0521047cee6626626b9c9b19bcc1e",
+    "src-tauri/src/file_workspace/sample.rs": "1cc753a5d3db1eaafa1a12a2bbbcf5242d1cf6954661f3c868c229fb20dc74fa",
+    "src-tauri/src/file_workspace/volume_catalog.rs": "86fd41a14f0989b46910d6f66066dd70e658cc510623823e56e4af8522f719eb",
+    "src-tauri/src/lib.rs": "0f0e5582a7d6a1937d084d941caa4a59adbd792deb598768ca5ff4d523cac6c3",
+    "src-tauri/src/project_hub/commands.rs": "0896409a59cb355eff582ba8226971b1ac185f3e7830d0515b25028f741801a7",
+    "src-tauri/src/project_hub/service/plan_ops.rs": "f8c3638100b41bbe42569b9ec28b4b4839ecc10f95b40da312d81b5c2fa1473e",
+    "src-tauri/src/resource_cleanup/part_01.rs": "eabf7c2f517b00c786010975f1316e5a352a1df1cf981f945a1199d0978948fd",
+    "src-tauri/src/resource_cleanup/volumes.rs": "233e3997c4c2a9dc769856d487cbd95ebb43fec629d785dd27380b1fa5bc06b8",
+    "src/components/collab/editors/ImageAnnotator.tsx": "e661e6562b33c6de21261b6137f35d59136f3fabb8a91706dc0b3c426d0ecee4",
+    "src/components/visual-workbench/VisualCanvasSidebar.tsx": "6aa4187c97f3cfe6223b3670580d8d48adc05e8ef260d5183bf2677fa5455b99",
+    "src/components/visual-workbench/VisualWorkbenchPanel.tsx": "7c48dd60d755db2d8964e5dcd6fbafba77b799807b5d529150de568f1580c647",
+    "src/lib/bridge.ts": "95ebad11cc3c54d209ed0e07302c1bd4f3639b7d2278d8dfc8863a68e4f4f553",
+    "src/workbench/ProjectManagementPanel.css": "6f0bf9557e0049f2b3edeef6b9dbe2c118bd08c8715577bb520f857c92cca55a",
+    "src/workbench/ProjectManagementPanel.tsx": "15cd12cf04cd1c7a30591849ec122dce0a0707dc8af0246abc57e9fa00fd5e82",
+    "src/workbench/ProjectPlanContainers.tsx": "4e99658e9b4b68e264ba154dfcca1dc69437537a2b9288cb29927aeec57651a7",
+    "src/workbench/ProjectWorkspacePanel.tsx": "830be6298ecfd60beaf221df1d515c4887b17b3285745d944dce1c8d13b3224e",
+    "src/workbench/WorkbenchShell.tsx": "f64471545257b9c98e5314173091607f6578b24f48c0896ec0aee00d6ec68415",
+    "src/workspace/featureTaskNavigation.ts": "b8b065f58c3e903ddac2ac7e76831e685deaefcec71363f43cb352f145bfd5cd"
+  }
+}

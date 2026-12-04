@@ -1,0 +1,17 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "62df6a3b4642d7aa0e2b220dd2e726aeb11fc41e5ec388b0570d12f636625013",
+  "source": {
+    "src-tauri/src/commands/novel_workspace.rs": "f4970a0452fdddade458e76a91e188afa6d9ef87de26423a74298300b8cae008",
+    "src-tauri/src/commands/novel_workspace/relations.rs": "137b408cd8360afd7444f663110e794e13607f74c415b55108421d65377b08d9",
+    "src/components/graph-canvas/GraphCanvas.tsx": "3ca3ff46a3b919a0e3dfbfc523c2ce6838c105d31e06989863c480625a3d56ff",
+    "src/components/collab/editors/GraphEditor.tsx": "54c02ab89207593a4d2af300f6f96af7eefc949703ed5d341457d73ed5aab42c",
+    "src/workbench/creative/novel/SettingsGraphPanel.tsx": "3ff8c38223e94527ceb205dad2ea81159c38c2542ace5ea127cf994a6c9f1949",
+    "src/workbench/creative/novel/relationIpc.ts": "ba081f79fe99a0174aec3e3b222ef5f901a90f1dfa3ab42c22462026ea325dd5"
+  },
+  "scenarios": [],
+  "pageErrors": [],
+  "startupError": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: '工作空间', exact: true }).first() to be visible\u001b[22m\n",
+  "sourceUnchanged": false,
+  "exitCode": 1
+}

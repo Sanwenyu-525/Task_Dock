@@ -1,0 +1,31 @@
+error[E0461]: couldn't find crate `rusqlite` with expected target triple x86_64-pc-windows-gnu
+ --> src-tauri/tests/visual_workbench_p0.rs:6:5
+  |
+6 | use rusqlite::Connection;
+  |     ^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `rusqlite`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\librusqlite-09f4f926a3373270.rlib
+
+error[E0461]: couldn't find crate `task_dock_lib` with expected target triple x86_64-pc-windows-gnu
+ --> src-tauri/tests/visual_workbench_p0.rs:8:5
+  |
+8 | use task_dock_lib::collab::actor::Actor;
+  |     ^^^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `task_dock_lib`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libtask_dock_lib-6bf7a05f87c56e23.rlib
+
+error[E0461]: couldn't find crate `serde_json` with expected target triple x86_64-pc-windows-gnu
+   --> src-tauri/tests/visual_workbench_p0.rs:261:9
+    |
+261 |     use serde_json::{json, Value};
+    |         ^^^^^^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `serde_json`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libserde_json-7865f278770ee68c.rlib
+
+error: aborting due to 3 previous errors
+
+For more information about this error, try `rustc --explain E0461`.
+COMPILE_EXIT=1

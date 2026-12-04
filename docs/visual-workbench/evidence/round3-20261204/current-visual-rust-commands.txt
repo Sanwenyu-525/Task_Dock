@@ -1,0 +1,20 @@
+2026-12-04T12:52:41.5070194+08:00 | 2026-12-04T12:52:55.9966559+08:00 | exit=101 | C:\Users\ASUS\AppData\Local\Temp\task-dock-lib-test-20261204-0782ACE86F9F.exe collab:: --test-threads=2 (pinned Cargo test binary 0782ACE86F9FCB981F3DE38C90012B12CE4B4924795A6CCCA6AB04DBA58B0CD0)
+2026-12-04T12:54:25.5632667+08:00 | 2026-12-04T12:54:31.7430703+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/visual_workbench_p0.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:54:31.7513067+08:00 | 2026-12-04T12:54:36.5846050+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\visual_workbench_p0.exe --test-threads=2
+2026-12-04T12:54:36.6135767+08:00 | 2026-12-04T12:54:42.0833825+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/visual_style_apply.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:54:42.0847840+08:00 | 2026-12-04T12:54:44.4911088+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\visual_style_apply.exe --test-threads=2
+2026-12-04T12:54:44.5097696+08:00 | 2026-12-04T12:54:47.8123694+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/visual_style_tokens.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:54:47.8133513+08:00 | 2026-12-04T12:54:47.9953680+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\visual_style_tokens.exe --test-threads=2
+2026-12-04T12:54:48.0195198+08:00 | 2026-12-04T12:54:52.3629739+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/visual_workbench_assets_links.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:54:52.3639827+08:00 | 2026-12-04T12:54:58.2508807+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\visual_workbench_assets_links.exe --test-threads=2
+2026-12-04T12:54:58.2609796+08:00 | 2026-12-04T12:55:03.1519033+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/visual_workbench_paging.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:55:03.1528815+08:00 | 2026-12-04T12:55:06.1915715+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\visual_workbench_paging.exe --test-threads=2
+2026-12-04T12:55:06.2080431+08:00 | 2026-12-04T12:55:10.6139215+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/visual_mcp_round2.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:55:10.6149377+08:00 | 2026-12-04T12:55:14.4233279+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\visual_mcp_round2.exe --test-threads=2
+2026-12-04T12:55:14.5005496+08:00 | 2026-12-04T12:55:21.2045594+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/collab_assets_backup.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:55:21.2081840+08:00 | 2026-12-04T12:55:27.8109574+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\collab_assets_backup.exe --test-threads=2
+2026-12-04T12:55:27.8372266+08:00 | 2026-12-04T12:55:31.8565041+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/collab_workbench.rs (current Cargo libraries; full argv tracked)
+2026-12-04T12:55:31.8576515+08:00 | 2026-12-04T12:55:36.6050190+08:00 | exit=101 | C:\Users\ASUS\AppData\Local\Temp\task-dock-visual-r3-direct-test-20261204\collab_workbench.exe --test-threads=2
+2026-12-04T12:56:13.4279040+08:00 | 2026-12-04T12:56:13.7152081+08:00 | exit=1 | rustc --test --edition=2021 src-tauri/tests/collab_workbench.rs (corrected pinned registry contract; argv log)
+2026-12-04T12:58:55.2181655+08:00 | 2026-12-04T12:58:59.1195571+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/collab_workbench.rs (current Cargo library, corrected stable registry)
+2026-12-04T13:02:58.5845743+08:00 | 2026-12-04T13:03:13.8381624+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-windows-phase1-r2-dev-20261204\debug\deps\task_dock_lib-08fa909796387fff.exe collab:: --test-threads=2 (current Cargo binary; SHA256=D294CBA9C2AC30BD205FCA6E119349F9984BEED751B083B5925F1A7DD7F6C3AA)

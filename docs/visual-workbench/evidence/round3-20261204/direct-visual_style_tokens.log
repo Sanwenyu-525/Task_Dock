@@ -1,0 +1,13 @@
+
+running 8 tests
+test blueprint_style_tokens_reach_svg ... ok
+test document_without_style_keeps_legacy_rendering ... ok
+test editor_theme_matches_the_same_graph_export_fixture ... ok
+test preview_matches_export_and_preserves_authored_scene ... ok
+test preview_only_emits_whitelisted_paint_and_escaped_xml ... ok
+test unknown_style_version_is_rejected_before_storage ... ok
+test builtin_resource_versions_keep_their_content_sha256 ... ok
+test write_pins_missing_hash_while_legacy_read_and_explicit_hash_are_distinguished ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

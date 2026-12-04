@@ -1,9 +1,9 @@
 //! 图片导入与标注编辑器。
 //!
-//! 原始图片作为受控资产保存，标注层单独存入文档 JSON；保存只写标注层，
-//! 永不改写原图。只支持应用内资产（`va_…`），不加载外部 URL。
+//! 原图只读取受控资产；选中文件先做无写入的探测和临时显示。
+//! 应用替换时，由 Core 同事务写资产和文档新版本，不覆盖旧原图。
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   ArrowUpRight,
@@ -20,9 +20,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { Dialog } from "../../ui";
 import Select from "../../ui/Select";
 import {
-  collabVisualAssetImport,
+  assetDataUrl,
+  collabAssetRead,
+  collabVisualPreviewImage,
+  collabVisualReplaceImage,
+  type ImageReplacementPolicy,
   collabVisualAssetList,
   collabVisualUpdate,
   type VisualAsset,
@@ -31,6 +36,8 @@ import {
 import { errorMessage } from "../../../lib/errors";
 import { AnnotationShape } from "./AnnotationRenderer";
 import AssetImage from "./AssetImage";
+import ImageRenderer from "./ImageRenderer";
+import { useVisualEditorSession, type RegisterVisualEditSession, type VisualDraftSnapshot } from "./visual-edit-session";
 import {
   parseAnnotationContent,
   type Annotation,
@@ -61,18 +68,46 @@ export interface ImageAnnotatorProps {
   doc: VisualDocument;
   onSaved: (doc: VisualDocument) => void;
   onError?: (message: string) => void;
+  registerEditSession?: RegisterVisualEditSession;
 }
 
-export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotatorProps) {
-  const annotate = doc.kind === "bug_annotation";
+export default function ImageAnnotator(props: ImageAnnotatorProps) {
+  return props.doc.kind === "static_image" ? <ImageRenderer doc={props.doc} /> : <AnnotationEditor {...props} />;
+}
+
+type CandidateImage = {
+  width: number;
+  height: number;
+  sha256?: string;
+} & ({ assetId: string } | { path: string; src: string; sha256: string });
+
+type TemporaryImage = Extract<CandidateImage, { path: string }> & { annotationPolicy: ImageReplacementPolicy };
+
+function AnnotationEditor({ doc, onSaved, onError, registerEditSession }: ImageAnnotatorProps) {
   const [content, setContent] = useState<AnnotationContent>(() =>
     parseAnnotationContent(doc.sourceContent),
   );
   const contentRef = useRef(content);
   contentRef.current = content;
+  const [temporaryImage, setTemporaryImage] = useState<TemporaryImage | null>(null);
+  const [replacementPrompt, setReplacementPrompt] = useState<CandidateImage | null>(null);
+  const preparing = useRef(false);
   const [tool, setTool] = useState<AnnotationShapeKind | "select">("select");
   const [selected, setSelected] = useState<number | null>(null);
-  const [assets, setAssets] = useState<VisualAsset[]>([]);
+  const [assetList, setAssetList] = useState<{ docId: string; items: VisualAsset[]; error?: string }>();
+  const assets = assetList?.docId === doc.id ? assetList.items : [];
+  const assetId = content.assetId || (doc.previewAsset?.startsWith("va_") ? doc.previewAsset : undefined) || assets[0]?.id;
+  const [measured, setMeasured] = useState<{ assetId: string; w: number; h: number }>();
+  const onNaturalSize = useCallback((w: number, h: number) => {
+    if (assetId && w > 0 && h > 0) setMeasured((previous) => previous?.assetId === assetId &&
+      previous.w === w && previous.h === h ? previous : { assetId, w, h });
+  }, [assetId]);
+  const natural = measured?.assetId === assetId ? measured : undefined;
+  const imageWidth = temporaryImage?.width ?? natural?.w ?? content.width;
+  const imageHeight = temporaryImage?.height ?? natural?.h ?? content.height;
+  // Only use actual pixels as the drawing grid when no authored annotations require legacy coordinates.
+  const gridWidth = (content.annotations.length ? content.width : undefined) ?? imageWidth;
+  const gridHeight = (content.annotations.length ? content.height : undefined) ?? imageHeight;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState("");
@@ -88,24 +123,32 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
   } | null>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
 
-  useEffect(() => {
-    setContent(parseAnnotationContent(doc.sourceContent));
+  const reset = (committed: VisualDocument) => {
+    const parsed = parseAnnotationContent(committed.sourceContent);
+    contentRef.current = parsed;
+    setContent(parsed);
+    setTemporaryImage(null);
+    setReplacementPrompt(null);
     setSelected(null);
+    setDraft(null);
+    startRef.current = null;
+    annotationDragRef.current = null;
     setDirty(false);
+    setSummary("");
     setError("");
-  }, [doc.id, doc.revision, doc.sourceContent]);
+  };
 
   useEffect(() => {
     let cancelled = false;
     collabVisualAssetList(doc.projectId, doc.id)
       .then((list) => {
-        if (!cancelled) setAssets(list);
+        if (!cancelled) setAssetList({ docId: doc.id, items: list });
       })
-      .catch(() => undefined);
+      .catch((reason) => { if (!cancelled) setAssetList({ docId: doc.id, items: [], error: errorMessage(reason) }); });
     return () => {
       cancelled = true;
     };
-  }, [doc.projectId, doc.id]);
+  }, [doc.projectId, doc.id, doc.revision]);
 
   const fail = (e: unknown) => {
     const message = errorMessage(e);
@@ -119,36 +162,89 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
     setDirty(true);
   };
 
-  const importImage = async () => {
+  const applyCandidate = (candidate: CandidateImage, annotationPolicy: ImageReplacementPolicy) => {
+    const current = contentRef.current;
+    const sx = candidate.width / (current.width ?? gridWidth ?? candidate.width);
+    const sy = candidate.height / (current.height ?? gridHeight ?? candidate.height);
+    setReplacementPrompt(null);
+    setTemporaryImage("path" in candidate ? { ...candidate, annotationPolicy } : null);
+    setSelected(null);
+    setDraft(null);
+    startRef.current = null;
+    annotationDragRef.current = null;
+    update({
+      ...current,
+      image: undefined,
+      assetId: "assetId" in candidate ? candidate.assetId : undefined,
+      width: candidate.width,
+      height: candidate.height,
+      annotations: annotationPolicy === "clear" ? [] : current.annotations.map((annotation) => ({
+        ...annotation,
+        x: Math.round(annotation.x * sx), y: Math.round(annotation.y * sy),
+        w: Math.round(annotation.w * sx), h: Math.round(annotation.h * sy),
+      })),
+    });
+  };
+
+  const loadCandidate = async (load: () => Promise<CandidateImage | null>) => {
+    if (busy || preparing.current || replacementPrompt) return;
+    preparing.current = true;
+    setBusy(true);
     setError("");
     try {
-      const selectedPath = await openDialog({
-        multiple: false,
-        directory: false,
-        title: "选择图片（png/jpg/jpeg/webp/gif，≤8 MiB）",
-      });
-      if (typeof selectedPath !== "string") return;
-      setBusy(true);
-      const asset = await collabVisualAssetImport(doc.projectId, {
-        path: selectedPath,
-        title: doc.title,
-        documentId: doc.id,
-      });
-      setAssets((list) => [asset, ...list.filter((a) => a.id !== asset.id)]);
-      update({ ...contentRef.current, assetId: asset.id });
+      const candidate = await load();
+      if (!candidate) return;
+      if ("assetId" in candidate && candidate.assetId === assetId && !temporaryImage) return;
+      if ("path" in candidate) {
+        if (candidate.sha256 === temporaryImage?.sha256) return;
+        if (!temporaryImage && assetId) {
+          const present = await collabAssetRead(assetId, doc.id).catch(() => undefined);
+          if (present?.sha256 === candidate.sha256) return;
+          if (!present && assets.find((asset) => asset.id === assetId)?.sha256 === candidate.sha256) {
+            // Same original, failed integrity read: stage a repair without rescaling
+            // or clearing the existing annotation coordinate system.
+            setTemporaryImage({ ...candidate, annotationPolicy: "preserve" });
+            setDirty(true);
+            return;
+          }
+        }
+      }
+      if (contentRef.current.annotations.length) setReplacementPrompt(candidate);
+      else applyCandidate(candidate, "clear");
     } catch (e) {
       fail(e);
     } finally {
+      preparing.current = false;
       setBusy(false);
     }
   };
 
+  const importImage = () => loadCandidate(async () => {
+    const path = await openDialog({
+      multiple: false, directory: false, title: "选择图片（png/jpg/jpeg/webp/gif，≤8 MiB）",
+    });
+    if (typeof path !== "string") return null;
+    const prepared = await collabVisualPreviewImage(path);
+    const { width, height } = prepared;
+    if (width <= 0 || height <= 0) throw new Error("无法读取图片实际尺寸");
+    return { path, width, height, sha256: prepared.sha256 || prepared.id, src: assetDataUrl(prepared) };
+  });
+
+  const chooseAsset = (id: string) => loadCandidate(async () => {
+    if (!id || (id === assetId && !temporaryImage) || assets.some((asset) => asset.id === id && asset.status === "archived")) return null;
+    const prepared = await collabAssetRead(id, doc.id);
+    const width = prepared.width ?? contentRef.current.width;
+    const height = prepared.height ?? contentRef.current.height;
+    if (!width || !height) throw new Error("无法读取图片实际尺寸");
+    return { assetId: id, width, height, sha256: prepared.sha256 };
+  });
+
   const pointOf = (event: ReactPointerEvent): { x: number; y: number } => {
     const rect = overlayRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return { x: 0, y: 0 };
+    if (!rect || !rect.width || !rect.height || !gridWidth || !gridHeight) return { x: 0, y: 0 };
     return {
-      x: Math.round(((event.clientX - rect.left) / rect.width) * contentRef.current.width),
-      y: Math.round(((event.clientY - rect.top) / rect.height) * contentRef.current.height),
+      x: Math.round(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) * gridWidth),
+      y: Math.round(Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)) * gridHeight),
     };
   };
 
@@ -158,6 +254,8 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
       setSelected(null);
       return;
     }
+    if (!gridWidth || !gridHeight) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     const point = pointOf(event);
     startRef.current = point;
     if (tool === "text") {
@@ -172,7 +270,7 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
         color: "var(--status-danger)",
       };
       const next = [...contentRef.current.annotations, annotation];
-      update({ ...contentRef.current, annotations: next });
+      update({ ...contentRef.current, width: gridWidth, height: gridHeight, annotations: next });
       setSelected(next.length - 1);
       startRef.current = null;
       setTool("select");
@@ -215,14 +313,17 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
       const dy = point.y - moving.start.y;
       const origin = moving.origin;
       if (moving.mode === "move") {
+        const clampStart = (next: number, extent: number, max: number) =>
+          Math.max(-Math.min(0, extent), Math.min(max - Math.max(0, extent), next));
         updateAnnotation(moving.index, {
-          x: Math.max(0, origin.x + dx),
-          y: Math.max(0, origin.y + dy),
+          x: clampStart(origin.x + dx, origin.w, gridWidth ?? origin.x),
+          y: clampStart(origin.y + dy, origin.shape === "text" ? 0 : origin.h, gridHeight ?? origin.y),
         });
       } else {
+        const arrow = origin.shape === "arrow";
         updateAnnotation(moving.index, {
-          w: Math.max(4, origin.w + dx),
-          h: Math.max(4, origin.h + dy),
+          w: origin.shape === "text" ? 0 : arrow ? point.x - origin.x : Math.max(4, origin.w + dx),
+          h: arrow ? point.y - origin.y : Math.max(4, (origin.shape === "text" ? origin.h || 16 : origin.h) + dy),
         });
       }
       return;
@@ -232,10 +333,10 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
     const start = startRef.current;
     setDraft({
       ...draft,
-      x: Math.min(start.x, point.x),
-      y: Math.min(start.y, point.y),
-      w: Math.abs(point.x - start.x),
-      h: Math.abs(point.y - start.y),
+      x: draft.shape === "arrow" ? start.x : Math.min(start.x, point.x),
+      y: draft.shape === "arrow" ? start.y : Math.min(start.y, point.y),
+      w: draft.shape === "arrow" ? point.x - start.x : Math.abs(point.x - start.x),
+      h: draft.shape === "arrow" ? point.y - start.y : Math.abs(point.y - start.y),
     });
   };
 
@@ -248,9 +349,9 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
     setDraft(null);
     startRef.current = null;
     if (!current) return;
-    if (current.w < 4 && current.h < 4) return;
+    if (Math.abs(current.w) < 4 && Math.abs(current.h) < 4) return;
     const next = [...contentRef.current.annotations, current];
-    update({ ...contentRef.current, annotations: next });
+    update({ ...contentRef.current, width: gridWidth, height: gridHeight, annotations: next });
     setSelected(next.length - 1);
     setTool("select");
   };
@@ -268,39 +369,32 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
     setSelected(null);
   };
 
-  const save = async () => {
-    if (!contentRef.current.assetId && !contentRef.current.image) {
-      setError("请先导入图片");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const payload: AnnotationContent =
-        doc.kind === "static_image"
-          ? contentRef.current
-          : {
-              assetId: contentRef.current.assetId,
-              image: contentRef.current.image,
-              width: contentRef.current.width,
-              height: contentRef.current.height,
-              annotations: contentRef.current.annotations,
-            };
-      const next = await collabVisualUpdate(
-        doc.id,
-        doc.revision,
-        { sourceContent: JSON.stringify(payload) },
-        summary.trim() || "图片标注",
-      );
-      setDirty(false);
-      setSummary("");
-      onSaved(next);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const readDraft = (): VisualDraftSnapshot => ({
+    sourceContent: JSON.stringify({
+      ...contentRef.current, assetId: temporaryImage ? undefined : assetId, width: gridWidth, height: gridHeight,
+    }),
+    previewImage: temporaryImage ? { src: temporaryImage.src, width: temporaryImage.width, height: temporaryImage.height } : undefined,
+  });
+
+  const { save } = useVisualEditorSession({
+    doc, dirty, busy: busy || replacementPrompt !== null, register: registerEditSession, reset, onSaved,
+    reportError: fail, reportBusy: setBusy, readDraft,
+    persist: async (base) => {
+      if (!temporaryImage && !assetId) throw new Error("请先导入图片");
+      setError("");
+      const { sourceContent } = readDraft();
+      const changeSummary = summary.trim() || "图片标注";
+      if (temporaryImage) {
+        return collabVisualReplaceImage({
+          id: base.id, expectedRevision: base.revision, patch: { sourceContent, sourceFormat: "json" },
+          path: temporaryImage.path, annotationPolicy: temporaryImage.annotationPolicy,
+          expectedImageSha256: temporaryImage.sha256, changeSummary,
+        });
+      }
+      if (JSON.stringify(parseAnnotationContent(base.sourceContent)) === sourceContent) return base;
+      return collabVisualUpdate(base.id, base.revision, { sourceContent }, changeSummary);
+    },
+  });
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(contentRef.current)], { type: "application/json" });
@@ -314,24 +408,25 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
 
   const current = selected !== null ? content.annotations[selected] : null;
   const selectedAsset = useMemo(
-    () => assets.find((a) => a.id === content.assetId),
-    [assets, content.assetId],
+    () => assets.find((a) => a.id === assetId),
+    [assets, assetId],
   );
 
   return (
-    <div className="image-annotator">
+    <div className="image-annotator" inert={busy} aria-busy={busy}>
       <div className="image-annotator-toolbar" role="toolbar" aria-label="图片标注工具栏">
         <button className="btn small" onClick={() => void importImage()} disabled={busy}>
           {busy ? <Loader2 size={14} className="spin" /> : <ImagePlus size={14} />} 导入图片
         </button>
         {assets.length ? (
           <Select
-            value={content.assetId ?? ""}
+            value={temporaryImage ? "" : assetId ?? ""}
             options={assets.map((a) => ({
               value: a.id,
-              label: a.title || a.sha256.slice(0, 8),
+              label: (a.title || a.sha256.slice(0, 8)) + (a.status === "archived" ? "（已归档）" : ""),
+              disabled: a.status === "archived",
             }))}
-            onChange={(value) => update({ ...contentRef.current, assetId: value })}
+            onChange={(value) => void chooseAsset(value)}
             ariaLabel="选择已有资产"
             size="sm"
             placeholder="选择已有资产"
@@ -355,8 +450,8 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
         >
           <ZoomIn size={14} />
         </button>
-        {annotate ? (
-          <>
+        <>
+
             <span className="graph-toolbar-sep" />
             <button
               className={`btn icon-btn ${tool === "select" ? "is-active" : ""}`}
@@ -377,8 +472,7 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
                 <shape.icon size={14} />
               </button>
             ))}
-          </>
-        ) : null}
+        </>
         <div className="graph-toolbar-spacer" />
         <button className="btn ghost small" onClick={exportJson}>
           <Download size={14} /> 导出 JSON
@@ -390,14 +484,24 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
           value={summary}
           onChange={(e) => setSummary(e.target.value)}
         />
-        <button className="btn small" onClick={() => void save()} disabled={busy}>
+        <button className="btn small" onClick={() => void save()} disabled={busy || !dirty}>
           {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} 保存{dirty ? " *" : ""}
         </button>
       </div>
 
       {error ? <div className="collab-inline-error">{error}</div> : null}
+      {temporaryImage && <p className="collab-muted" role="status">替换图片尚未保存</p>}
+      {replacementPrompt && <Dialog open title="不同图片：处理现有标注" size="sm" dismissOnScrim={false}
+        onClose={() => setReplacementPrompt(null)} footer={<>
+          <button type="button" className="btn small" data-autofocus onClick={() => setReplacementPrompt(null)}>取消替换</button>
+          <button type="button" className="btn small" onClick={() => applyCandidate(replacementPrompt, "preserve")}>保留标注</button>
+          <button type="button" className="btn primary small" onClick={() => applyCandidate(replacementPrompt, "clear")}>清空标注</button>
+        </>}>
+        <p>新图片内容与当前图片不同。保留标注时会按新图片尺寸换算坐标；请检查标注是否仍适用。</p>
+      </Dialog>}
 
-      {!content.assetId && !content.image ? (
+      {assetList?.docId === doc.id && assetList.error ? <div role="alert" className="collab-inline-error">{assetList.error}</div> : null}
+      {!temporaryImage && !assetId && !content.image ? (
         <div className="image-annotator-empty">
           <ImagePlus size={28} />
           <strong>还没有图片</strong>
@@ -406,36 +510,29 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
             选择图片文件
           </button>
         </div>
-      ) : content.assetId ? (
+      ) : assetId || temporaryImage ? (
         <div className="image-annotator-stage">
           <div
             className="image-annotator-canvas"
             style={{
-              aspectRatio: `${content.width} / ${content.height}`,
-              width: zoom <= 1 ? undefined : Math.min(1800, Math.round(880 * zoom)),
+              aspectRatio: imageWidth && imageHeight ? `${imageWidth} / ${imageHeight}` : undefined,
+              width: zoom === 1 ? undefined : `min(${Math.round(100 * zoom)}%, ${Math.round(880 * zoom)}px)`,
               maxWidth: zoom <= 1 ? undefined : "none",
             }}
           >
-            <AssetImage
-              assetId={content.assetId}
-              alt={doc.title}
-              className="image-annotator-image"
-              onNaturalSize={(w, h) => {
-                if (w > 0 && h > 0 && (w !== content.width || h !== content.height)) {
-                  update({ ...contentRef.current, width: w, height: h });
-                }
-              }}
-            />
-            <svg
+            {temporaryImage ? <img src={temporaryImage.src} alt={doc.title} className="image-annotator-image" />
+              : assetId && <AssetImage assetId={assetId} documentId={doc.id} alt={doc.title}
+                className="image-annotator-image" onNaturalSize={onNaturalSize} />}
+            {gridWidth && gridHeight ? <svg
               ref={overlayRef}
               data-testid="annotation-overlay"
               className={`image-annotator-overlay tool-${tool}`}
-              viewBox={`0 0 ${content.width} ${content.height}`}
+              viewBox={`0 0 ${gridWidth} ${gridHeight}`}
               preserveAspectRatio="none"
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerLeave={onPointerUp}
+              onPointerCancel={() => { annotationDragRef.current = null; startRef.current = null; setDraft(null); }}
             >
               <defs>
                 <marker id="annotation-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
@@ -455,31 +552,30 @@ export default function ImageAnnotator({ doc, onSaved, onError }: ImageAnnotator
                 />
               ))}
               {draft ? <AnnotationShape annotation={draft} selected={false} /> : null}
-              {selected !== null && content.annotations[selected] &&
-              content.annotations[selected].shape !== "text" ? (
+              {selected !== null && content.annotations[selected] ? (
                 <rect
                   className="annotation-resize-handle"
                   data-testid="annotation-resize-handle"
-                  x={content.annotations[selected].x + content.annotations[selected].w - 4}
-                  y={content.annotations[selected].y + content.annotations[selected].h - 4}
+                  x={content.annotations[selected].x + (content.annotations[selected].shape === "text" ? 16 : content.annotations[selected].w) - 4}
+                  y={content.annotations[selected].y + (content.annotations[selected].shape === "text" ? -12 : content.annotations[selected].h) - 4}
                   width={9}
                   height={9}
                   onPointerDown={beginAnnotationDrag(selected, "resize")}
                 />
               ) : null}
-            </svg>
+            </svg> : null}
           </div>
           <div className="collab-muted">
-            {content.width}×{content.height}
+            {imageWidth && imageHeight ? `${imageWidth}×${imageHeight}` : "尺寸未知"}
             {selectedAsset ? ` · ${selectedAsset.sizeBytes} B` : ""}
-            {annotate ? ` · ${content.annotations.length} 条标注` : ""}
+            {` · ${content.annotations.length} 条标注`}
           </div>
         </div>
       ) : (
         <div className="collab-muted">图片引用来自旧版受控路径，当前仅能保存元数据；请重新导入为资产。</div>
       )}
 
-      {annotate && current !== null ? (
+      {current !== null ? (
         <div className="image-annotation-props">
           <strong>标注 {selected !== null ? selected + 1 : ""}</strong>
           <label>

@@ -1,0 +1,19 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "scopeNotHermetic": true,
+  "files": {
+    "src/components/graph-canvas/graph-canvas.css": "c64fcedf49bc13c50ec17ba2155f3cae6f34c4fd29abe4d5fec52daa9d27dea3",
+    "src/components/graph-canvas/graph-canvas.geometry.ts": "b6f07392bd406e740198378c302707a7239a420f8dc4e114616b3251e2d837b2",
+    "src/components/graph-canvas/graph-canvas.types.ts": "cf06d69f7173a8f48138e684297145979c98005bfabf2c0afccc44878f756426",
+    "src/components/graph-canvas/GraphCanvas.test.tsx": "30d2707bf5c73f79bbffa2e0d2c0713bc1f1fe9001bdb666f8249b5b119098fc",
+    "src/components/graph-canvas/GraphCanvas.tsx": "3ca3ff46a3b919a0e3dfbfc523c2ce6838c105d31e06989863c480625a3d56ff",
+    "src/components/graph-canvas/GraphCanvasViewport.tsx": "c730a402ee81a811b66a89f2aefacf5d881be93ad215fde91b8e64bade3c7838",
+    "src/components/graph-canvas/index.ts": "fabcc71b591d7d862e89f18c976c7acde63cd9b2db8902384b9ccab420817802",
+    "src/components/graph-canvas/useGraphViewport.ts": "8d877acdf423815e2fdfe225d42ea3e63c6d91d0e6b69ea1744190786751d7e7",
+    "src/components/collab/editors/GraphEditor.tsx": "54c02ab89207593a4d2af300f6f96af7eefc949703ed5d341457d73ed5aab42c",
+    "src/components/collab/editors/GraphEditor.test.tsx": "8683effb01840598baf692686a8874bb2884a499e4e985b10d7997fbdacc2645",
+    "src/components/collab/editors/graph-editor.css": "1bc9e07041bed7c450508dfeef39c2e897bd1bafebce59533fbb6b0fa467e35b",
+    "src/components/collab/editors/graph-types.ts": "e66e7aa1f0fd80c745897ff175baa6ef95fe08a88425962e077b4400a3b9836e",
+    "src/components/collab/editors/graph-editor-theme.tsx": "748ee48352277b00b6c60a0e55cda60a7b796cb0c2fc62b8dd4a7e2111b0a5d7"
+  }
+}

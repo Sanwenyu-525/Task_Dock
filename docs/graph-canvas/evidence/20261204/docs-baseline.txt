@@ -1,0 +1,2 @@
+Historical diagnostics 19, current diagnostics 19, exact same: True
+

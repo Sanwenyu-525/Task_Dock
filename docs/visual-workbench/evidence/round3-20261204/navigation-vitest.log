@@ -1,0 +1,20 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/visual-workbench/visualTargetNavigation.test.tsx (3 tests) 53ms
+ ✓ src/components/visual-workbench/VisualWorkbenchPanel.test.tsx (23 tests) 10725ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 用目录的固定版本创建并打开新画布，不向后端发送模板正文  811ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 业务关联：添加与删除都使用当前文档 ID，列表即时更新  614ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 100 条：正确边界，搜索覆盖未载入文档  875ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 101 条：正确边界，搜索覆盖未载入文档  984ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 500 条：正确边界，搜索覆盖未载入文档  2781ms
+   ✓ Visual Workbench · 第二轮整改 > 项目切换重置第 2 页，A 的分页迟到响应不覆盖 B，类型筛选走后端  730ms
+   ✓ Visual Workbench · 第二轮整改 > 新建 Bug 标注 使用一个原子的创建命令，失败不显示假文档，允许重试  304ms
+   ✓ Visual Workbench · 第二轮整改 > 应用固定样式版本使用当前修订，保留冲突提示并展示成功返回的版本  562ms
+
+ Test Files  2 passed (2)
+      Tests  26 passed (26)
+   Start at  12:13:36
+   Duration  25.86s (transform 2.25s, setup 87ms, collect 7.88s, tests 10.78s, environment 13.22s, prepare 1.06s)
+
+Exit code: 0

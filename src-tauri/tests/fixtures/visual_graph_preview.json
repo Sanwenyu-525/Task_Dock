@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    { "id": "go", "label": "开始 & \u003c检查\u003e", "kind": "start", "x": 42.5, "y": 89, "color": "var(--accent)" },
+    { "id": "check", "label": "判定 \"A\"", "kind": "decision", "x": 412, "y": 177.5, "color": "#ac109f" },
+    { "id": "finish", "label": "结束", "kind": "end", "x": 655, "y": 89, "color": "#AbC" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "go", "to": "check", "label": "A & B" },
+    { "id": "e2", "from": "check", "to": "finish", "label": "完成" }
+  ],
+  "layout": { "direction": "LR", "width": 980, "height": 430 },
+  "stylePreset": { "id": "taskdock-blueprint", "version": "1.0.0" }
+}

@@ -1,0 +1,113 @@
+{
+  "tokens": {
+    "background": "#0f2742",
+    "grid": "#1c4a73",
+    "primary": "#6fc3ff",
+    "surface": "#12395c",
+    "border": "#3c7fb1",
+    "text": "#eaf6ff",
+    "fontFamily": "Consolas,monospace",
+    "titleSize": 18.0,
+    "bodySize": 14.0,
+    "radius": 6.0,
+    "borderWidth": 1.0
+  },
+  "nodeWidth": 160.0,
+  "nodeHeight": 56.0,
+  "gridSize": 20,
+  "gridDot": 1,
+  "markerPath": "M0 0 L8 4 L0 8 Z",
+  "horizontal": [
+    [
+      160.0,
+      28.0
+    ],
+    [
+      0.0,
+      28.0
+    ]
+  ],
+  "vertical": [
+    [
+      80.0,
+      56.0
+    ],
+    [
+      80.0,
+      0.0
+    ]
+  ],
+  "labelOffset": [
+    6.0,
+    -4.0
+  ],
+  "shapes": {
+    "decision": {
+      "element": "polygon",
+      "points": "80,0 160,28 80,56 0,28"
+    },
+    "end": {
+      "element": "rect",
+      "width": 160.0,
+      "height": 56.0,
+      "rx": 28.0
+    },
+    "external": {
+      "element": "polygon",
+      "points": "16,0 144,0 160,28 144,56 16,56 0,28"
+    },
+    "module": {
+      "element": "rect",
+      "width": 160.0,
+      "height": 56.0,
+      "rx": 6.0
+    },
+    "note": {
+      "element": "path",
+      "d": "M0 0 H142 L160 18 V56 H0 Z M142 0 V18 H160"
+    },
+    "process": {
+      "element": "rect",
+      "width": 160.0,
+      "height": 56.0,
+      "rx": 6.0
+    },
+    "service": {
+      "element": "rect",
+      "width": 160.0,
+      "height": 56.0,
+      "rx": 6.0
+    },
+    "sink": {
+      "element": "polygon",
+      "points": "0,0 144,0 160,56 16,56"
+    },
+    "source": {
+      "element": "polygon",
+      "points": "16,0 160,0 144,56 0,56"
+    },
+    "start": {
+      "element": "rect",
+      "width": 160.0,
+      "height": 56.0,
+      "rx": 28.0
+    },
+    "store": {
+      "element": "path",
+      "d": "M0 10 C0 -2 160 -2 160 10 V46 C160 58 0 58 0 46 Z M0 10 C0 22 160 22 160 10"
+    },
+    "ui": {
+      "element": "rect",
+      "width": 160.0,
+      "height": 56.0,
+      "rx": 6.0
+    }
+  },
+  "palette": {
+    "var(--accent)": "#6fc3ff",
+    "var(--status-danger)": "#cf222e",
+    "var(--status-success)": "#1a7f37",
+    "var(--status-warning)": "#bf8700",
+    "var(--text-tertiary)": "#8c959f"
+  }
+}

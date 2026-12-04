@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, FileCode2, LayoutTemplate, Palette, Search } from "lucide-react";
+import { BookOpen, FileCode2, LayoutTemplate, Package, Palette, Search } from "lucide-react";
 import { Dialog } from "../ui";
 import {
   collabVisualResourceGet,
@@ -7,12 +7,15 @@ import {
   type VisualResource,
   type VisualResourceSummary,
 } from "../../lib/collabResources";
+import type { VisualDocument } from "../../lib/collab";
+import VisualResourcePreview, { canApplyVisualStyle } from "./VisualResourcePreview";
 import { errorMessage } from "../../lib/errors";
 
 const categories = [
   ["template", "模板库", LayoutTemplate],
   ["style_preset", "样式库", Palette],
   ["prompt_recipe", "提示词配方", FileCode2],
+  ["component_pack", "组件包", Package],
 ] as const;
 
 type CatalogKind = (typeof categories)[number][0];
@@ -21,8 +24,12 @@ type Load<T> = { status: "loading" } | { status: "error"; message: string } | { 
 export default function VisualResourceCatalogDialog({
   onClose,
   onCreate,
+  activeDocument,
+  onApplyStyle,
 }: {
   onClose: () => void;
+  activeDocument?: VisualDocument | null;
+  onApplyStyle?: (resource: VisualResourceSummary) => Promise<void>;
   onCreate?: (resource: VisualResourceSummary, title: string) => Promise<void>;
 }) {
   const creatingRef = useRef(false);
@@ -84,6 +91,22 @@ export default function VisualResourceCatalogDialog({
     }
   };
 
+  const applyStyle = async () => {
+    if (!onApplyStyle || detail.status !== "ready" || !canApplyVisualStyle(detail.data, activeDocument) ||
+      creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
+    setCreateError("");
+    try {
+      await onApplyStyle(detail.data);
+    } catch (error) {
+      setCreateError(errorMessage(error));
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  };
+
   return (
     <Dialog open onClose={() => { if (!creatingRef.current) onClose(); }}
       title="可视化资源库" size="lg" dismissOnScrim={!creating}>
@@ -119,7 +142,7 @@ export default function VisualResourceCatalogDialog({
             }}>重试</button>
           </div>
         )}
-        {list.status === "ready" && !items.length && <p role="status">没有匹配的资源。</p>}
+        {list.status === "ready" && !items.length && <p role="status">{kind === "component_pack" && !list.data.length ? "目前未提供组件包。" : "没有匹配的资源。"}</p>}
         <div className="vwb-doc-list">
           {list.status === "ready" && items.length > 0 && <span className="vwb-muted">{items.length} 项资源</span>}
           {items.map((item) => (
@@ -150,6 +173,18 @@ export default function VisualResourceCatalogDialog({
           {detail.status === "loading" && <p role="status">正在读取版本内容…</p>}
           {detail.status === "error" && <p role="alert">无法读取该版本：{detail.message}</p>}
           {detail.status === "ready" && <>
+            <VisualResourcePreview key={detail.data.id + detail.data.version} resource={detail.data} doc={activeDocument} />
+            {detail.data.kind === "style_preset" && (
+              <div className="vwb-catalog-create">
+                {onApplyStyle && canApplyVisualStyle(detail.data, activeDocument) ? <>
+                  <p className="vwb-muted">应用到「{activeDocument?.title}」，将生成新版本。</p>
+                  {createError && <p role="alert">应用样式失败：{createError}</p>}
+                  <button type="button" className="btn primary small" disabled={creating} onClick={() => void applyStyle()}>
+                    {creating ? "正在应用…" : "应用此版本样式"}
+                  </button>
+                </> : <p className="vwb-muted">选择可编辑且兼容的图表后，才能应用此样式。</p>}
+              </div>
+            )}
             <details className="vwb-resource-technical"><summary>查看资源内容（JSON）</summary>
               <p className="vwb-catalog-id">SHA-256：<code>{detail.data.contentSha256}</code></p>
               <pre>{JSON.stringify(detail.data.content, null, 2)}</pre>

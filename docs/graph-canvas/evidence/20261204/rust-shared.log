@@ -1,0 +1,34 @@
+TEST_BINARY=src-tauri/target/debug/deps/task_dock_lib-c073095e4637a590.exe SHA256=428B918A364C1309CB447FFF6EF1F60B526BD8B7512AA02DC285A8D6B4296304 FILTER=commands::novel_workspace::tests THREADS=1
+
+running 27 tests
+test commands::novel_workspace::tests::part_01::archived_project_is_readonly_and_wrong_kind_rejected ... ok
+test commands::novel_workspace::tests::part_01::character_save_read_update_and_project_isolation ... ok
+test commands::novel_workspace::tests::part_01::list_is_limited_and_server_search_filters ... ok
+test commands::novel_workspace::tests::part_01::novel_b2_tables_roundtrip_in_full_and_quick_backup ... ok
+test commands::novel_workspace::tests::part_01::refs_link_chapter_unbind_keeps_entity_and_chapter ... ok
+test commands::novel_workspace::tests::part_01::relation_paging_preserves_legacy_wire_shape_and_stable_complete_coverage ... ok
+test commands::novel_workspace::tests::part_01::relation_update_retains_ownership_and_rejects_cross_project ... ok
+test commands::novel_workspace::tests::part_01::relations_bidirectional_and_unbind_keeps_characters ... ok
+test commands::novel_workspace::tests::part_01::worldview_crud_kind_filter_and_tags ... ok
+test commands::novel_workspace::tests::part_02::novel_chapter_refs_track_appearance_note_and_order ... ok
+test commands::novel_workspace::tests::part_03::entity_ref_reorder_is_atomic_and_group_scoped ... ok
+test commands::novel_workspace::tests::part_03::entity_ref_reorder_rejects_foreign_or_missing_entity_owner ... ok
+test commands::novel_workspace::tests::part_04::overview_stats_aggregate_and_hide_rate_without_goal ... ok
+test commands::novel_workspace::tests::part_04::v95_migration_preserves_entity_refs_and_backfills_appearance ... ok
+test commands::novel_workspace::tests::part_05::archived_project_list_readable_writes_still_rejected ... ok
+test commands::novel_workspace::tests::part_05::character_faction_filter_is_exact_and_trims ... ok
+test commands::novel_workspace::tests::part_05::character_order_updated_pins_latest_edited_first ... ok
+test commands::novel_workspace::tests::part_05::character_pagination_exposes_total_offset_truncated ... ok
+test commands::novel_workspace::tests::part_05::limit_is_clamped_and_offset_beyond_range_returns_empty ... ok
+test commands::novel_workspace::tests::part_05::limit_zero_returns_stats_only ... ok
+test commands::novel_workspace::tests::part_05::list_counts_and_entries_are_project_scoped ... ok
+test commands::novel_workspace::tests::part_05::ref_exposes_chapter_volume_order_facts_and_missing_chapter_flag ... ok
+test commands::novel_workspace::tests::part_05::worldview_kind_counts_aggregated_server_side ... ok
+test commands::novel_workspace::tests::part_06::character_delete_clears_event_and_scene_links_with_project_isolation ... ok
+test commands::novel_workspace::tests::part_06::character_delete_failure_rolls_back_link_cleanup ... ok
+test commands::novel_workspace::tests::part_06::character_delete_keeps_story_thread_link_as_weak_reference_marked_invalid ... ok
+test commands::novel_workspace::tests::part_06::worldview_delete_clears_event_links_with_project_isolation ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 3760 filtered out; finished in 25.56s
+
+EXIT=0

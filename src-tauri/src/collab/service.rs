@@ -359,6 +359,26 @@ impl<'a> Core<'a> {
         )
     }
 
+    pub fn search_visuals_in_workspace(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        kind: Option<&str>,
+        page: Option<i64>,
+        page_size: Option<i64>,
+        query: Option<&str>,
+    ) -> AppResult<Page<VisualDocument>> {
+        visual::search_documents_in_workspace(
+            self.conn,
+            actor,
+            workspace_project_id,
+            kind,
+            page,
+            page_size,
+            query,
+        )
+    }
+
     pub fn visual_links(&self, actor: &Actor, document_id: &str) -> AppResult<Vec<VisualLink>> {
         visual_links::list_links(self.conn, actor, document_id)
     }
@@ -383,6 +403,57 @@ impl<'a> Core<'a> {
 
     pub fn remove_visual_link(&self, actor: &Actor, link_id: &str) -> AppResult<VisualLink> {
         visual_links::remove_link(self.conn, actor, link_id)
+    }
+
+    pub fn search_visual_link_targets(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        target_kind: &str,
+        query: Option<&str>,
+    ) -> AppResult<Vec<VisualLinkTarget>> {
+        visual_links::search_targets(self.conn, actor, workspace_project_id, target_kind, query)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_visual_link_checked(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        document_id: &str,
+        expected_revision: i64,
+        target_kind: &str,
+        target_id: &str,
+        relation: Option<&str>,
+    ) -> AppResult<VisualLink> {
+        visual_links::add_link_checked(
+            self.conn,
+            actor,
+            workspace_project_id,
+            document_id,
+            expected_revision,
+            target_kind,
+            target_id,
+            relation,
+        )
+    }
+
+    pub fn remove_visual_link_checked(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        document_id: &str,
+        expected_revision: i64,
+        link_id: &str,
+    ) -> AppResult<VisualLink> {
+        visual_links::remove_link_checked(
+            self.conn,
+            actor,
+            workspace_project_id,
+            document_id,
+            expected_revision,
+            link_id,
+        )
     }
 
     pub fn delete_visual(&self, actor: &Actor, id: &str) -> AppResult<VisualDocument> {
@@ -443,8 +514,130 @@ impl<'a> Core<'a> {
         actor: &Actor,
         project_id: &str,
         input: &VisualAssetInput,
+        files: &mut assets::PendingVisualFiles,
     ) -> AppResult<VisualAsset> {
-        assets::import_asset(self.conn, actor, project_id, input)
+        if actor.kind == actor::ActorKind::Agent {
+            return Err(crate::error::AppError::Forbidden(
+                "外部 Agent 不允许导入本机路径".into(),
+            ));
+        }
+        let image = assets::PreparedVisualImage::from_path(&input.path)?;
+        assets::import_asset(self.conn, actor, project_id, input, &image, files)
+    }
+
+    pub(crate) fn import_visual_prepared_asset(
+        &self,
+        project_id: &str,
+        input: &VisualAssetInput,
+        image: &assets::PreparedVisualImage,
+        files: &mut assets::PendingVisualFiles,
+    ) -> AppResult<VisualAsset> {
+        assets::import_asset(self.conn, &Actor::ui(), project_id, input, image, files)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn replace_visual_image_path(
+        &self,
+        id: &str,
+        expected_revision: i64,
+        patch: &VisualPatch,
+        path: &str,
+        expected_sha: &str,
+        annotation_policy: Option<AnnotationReplacement>,
+        files: &mut assets::PendingVisualFiles,
+    ) -> AppResult<VisualDocument> {
+        let image = assets::PreparedVisualImage::from_path(path)?;
+        self.replace_visual_prepared_image(
+            id,
+            expected_revision,
+            patch,
+            expected_sha,
+            None,
+            annotation_policy,
+            &image,
+            files,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn replace_visual_prepared_image(
+        &self,
+        id: &str,
+        expected_revision: i64,
+        patch: &VisualPatch,
+        expected_sha: &str,
+        change_summary: Option<&str>,
+        annotation_policy: Option<AnnotationReplacement>,
+        image: &assets::PreparedVisualImage,
+        files: &mut assets::PendingVisualFiles,
+    ) -> AppResult<VisualDocument> {
+        assets::replace_image(
+            self.conn,
+            id,
+            expected_revision,
+            patch,
+            expected_sha,
+            change_summary,
+            annotation_policy,
+            image,
+            files,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn import_visual_image_bytes(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        planning_project_id: Option<&str>,
+        title: &str,
+        description: &str,
+        kind: &str,
+        filename: &str,
+        bytes: Vec<u8>,
+        files: &mut assets::PendingVisualFiles,
+    ) -> AppResult<VisualDocument> {
+        actor.require(Capability::VisualWrite)?;
+        actor::conceal_object_existence(
+            actor,
+            actor::assert_workspace_scope(self.conn, actor, workspace_project_id),
+        )?;
+        actor::resolve_workspace_scope(self.conn, workspace_project_id)?.ensure_writable()?;
+        let image = assets::PreparedVisualImage::from_bytes(filename, bytes)?;
+        assets::create_image_document(
+            self.conn,
+            actor,
+            workspace_project_id,
+            planning_project_id,
+            title,
+            description,
+            kind,
+            None,
+            image,
+            files,
+        )
+    }
+
+    pub(crate) fn import_visual_image_for_ui(
+        &self,
+        workspace_project_id: &str,
+        planning_project_id: Option<&str>,
+        input: &VisualImageInput,
+        image: assets::PreparedVisualImage,
+        files: &mut assets::PendingVisualFiles,
+    ) -> AppResult<VisualDocument> {
+        assets::create_image_document(
+            self.conn,
+            &Actor::ui(),
+            workspace_project_id,
+            planning_project_id,
+            &input.title,
+            &input.description,
+            &input.kind,
+            input.plan_id.as_deref(),
+            image,
+            files,
+        )
     }
 
     pub fn list_visual_assets(
@@ -457,7 +650,16 @@ impl<'a> Core<'a> {
     }
 
     pub fn read_visual_asset(&self, actor: &Actor, asset_id: &str) -> AppResult<AssetContent> {
-        assets::read_asset(self.conn, actor, asset_id)
+        assets::read_asset(self.conn, actor, asset_id, None)
+    }
+
+    pub fn read_visual_asset_in_document(
+        &self,
+        actor: &Actor,
+        asset_id: &str,
+        document_id: &str,
+    ) -> AppResult<AssetContent> {
+        assets::read_asset(self.conn, actor, asset_id, Some(document_id))
     }
 
     pub fn archive_visual_asset(&self, actor: &Actor, asset_id: &str) -> AppResult<VisualAsset> {

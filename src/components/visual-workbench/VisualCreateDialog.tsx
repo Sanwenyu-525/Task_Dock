@@ -1,5 +1,6 @@
-import { Sparkles } from "lucide-react";
+import { FileImage, ScanLine, Sparkles } from "lucide-react";
 import { Dialog, Select } from "../ui";
+import type { VisualImageKind } from "../../lib/collab";
 import { CREATE_OPTIONS, type CreateKind } from "./visual-workbench-model";
 
 export interface VisualCreateDialogProps {
@@ -7,9 +8,11 @@ export interface VisualCreateDialogProps {
   createKind: CreateKind;
   createTitle: string;
   busy: boolean;
+  error?: string;
   onClose: () => void;
   onKind: (value: CreateKind) => void;
   onTitle: (value: string) => void;
+  onImport: (kind: VisualImageKind) => void;
   onCreate: (template: "blank" | "sample") => void;
 }
 
@@ -18,10 +21,12 @@ export default function VisualCreateDialog({
   createKind,
   createTitle,
   busy,
+  error,
   onClose,
   onKind,
   onTitle,
   onCreate,
+  onImport,
 }: VisualCreateDialogProps) {
   return (
     <Dialog
@@ -63,8 +68,17 @@ export default function VisualCreateDialog({
           />
         </label>
         <p className="vwb-muted">
-          图表使用结构化 DSL；原型复用现有交互编辑器。Bug 标注可从工具栏「导入图片」创建。
+          图表使用结构化 DSL；原型复用现有交互编辑器。
         </p>
+        {error && <p role="alert" className="vwb-error">{error}</p>}
+        <div className="vwb-image-entries" role="group" aria-label="从图片创建">
+          <button type="button" className="btn small" disabled={busy} onClick={() => onImport("static_image")}>
+            <FileImage size={14} /> 导入静态图片
+          </button>
+          <button type="button" className="btn small" disabled={busy} onClick={() => onImport("bug_annotation")}>
+            <ScanLine size={14} /> 新建 Bug 标注
+          </button>
+        </div>
       </div>
     </Dialog>
   );

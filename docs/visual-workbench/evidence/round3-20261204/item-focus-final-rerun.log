@@ -1,0 +1,15 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/workbench/ProjectWorkspacePanel.nav.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/ProjectWorkspacePanel.nav.test.tsx (83 tests) 10355ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 二级键盘：方向键只移动焦点，Enter 真正激活当前按钮  422ms
+
+ Test Files  1 passed (1)
+      Tests  83 passed (83)
+   Start at  12:44:19
+   Duration  17.16s (transform 1.71s, setup 32ms, collect 4.94s, tests 10.36s, environment 1.49s, prepare 98ms)
+

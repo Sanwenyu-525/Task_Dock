@@ -1,0 +1,27 @@
+COMMAND npm test -- --maxWorkers=1 src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/visual-workbench/VisualWorkbenchPanel.test.tsx (27 tests) 5973ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 业务关联：添加与删除都使用当前文档 ID，列表即时更新  376ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 100 条：正确边界，搜索覆盖未载入文档  392ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 101 条：正确边界，搜索覆盖未载入文档  420ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 500 条：正确边界，搜索覆盖未载入文档  1526ms
+   ✓ Visual Workbench · 第二轮整改 > 项目切换重置第 2 页，A 的分页迟到响应不覆盖 B，类型筛选走后端  495ms
+ ✓ src/components/visual-workbench/VisualAuthoringSession.test.tsx (13 tests) 3683ms
+   ✓ 真实编辑器 flowchart > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  527ms
+   ✓ 真实编辑器 flowchart > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  309ms
+   ✓ 真实编辑器 prototype > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  309ms
+   ✓ 先保存草稿，再用返回的新 revision 应用固定样式  324ms
+   ✓ 版本历史按保存 version 刷新；恢复前保护草稿，保存失败的导出不会继续  499ms
+
+ Test Files  2 passed (2)
+      Tests  40 passed (40)
+   Start at  20:22:39
+   Duration  18.10s (transform 1.31s, setup 40ms, collect 4.61s, tests 9.66s, environment 3.17s, prepare 191ms)
+
+visual-vitest EXIT=0

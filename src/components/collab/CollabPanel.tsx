@@ -42,9 +42,9 @@ import {
   collabPlanReview,
   collabPlanSubmit,
   collabPlanUpdate,
-  collabVisualAssetImport,
   collabVisualCreate,
   collabVisualList,
+  collabVisualWorkspaceImportImage,
   CREATABLE_VISUAL_KINDS,
   type AiJob,
   type AiNotice,
@@ -62,6 +62,12 @@ import { errorMessage } from "../../lib/errors";
 import { useUiStore } from "../../store/useUiStore";
 import { Dialog, EmptyState, Select, StatusBadge } from "../ui";
 import { graphTemplate, type GraphKind } from "./editors/graph-types";
+import {
+  consumeVisualCollabFocus,
+  returnToVisualCanvas,
+  useVisualCollabFocus,
+  type VisualTargetOrigin,
+} from "../visual-workbench/visualTargetNavigation";
 import { emptyPrototype, prototypeTemplate } from "./editors/prototype-types";
 import "./collab.css";
 
@@ -179,6 +185,8 @@ export default function CollabPanel() {
   const requestWorkspaceVisualFocus = useUiStore((s) => s.requestWorkspaceVisualFocus);
   const [projects, setProjects] = useState<PlanningProject[]>([]);
   const [projectId, setProjectId] = useState("");
+  const visualFocus = useVisualCollabFocus();
+  const [visualOrigin, setVisualOrigin] = useState<VisualTargetOrigin | null>(null);
   const [view, setView] = useState<View>("issues");
   const [notice, setNotice] = useState<AiNotice | null>(null);
   const [loading, setLoading] = useState(false);
@@ -205,7 +213,7 @@ export default function CollabPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    planningListProjects()
+    planningListProjects(true)
       .then((list) => {
         if (cancelled) return;
         setProjects(list);
@@ -254,6 +262,30 @@ export default function CollabPanel() {
     // projectId 变化时重载；reload 依赖 projectId，函数体每次渲染变化不纳入依赖。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+
+  useEffect(() => {
+    if (!visualFocus) return;
+    const { focus, token } = visualFocus;
+    if (projectId !== focus.planningProjectId) {
+      setProjectId(focus.planningProjectId);
+      return;
+    }
+    setError("");
+    setSelectedVisual(null);
+    setVisualOrigin(focus.origin);
+    if (focus.kind === "issue") {
+      setView(focus.detail.issue.kind === "bug" ? "bugs" : "issues");
+      setSelectedIssue(focus.detail);
+      setSelectedPlan(null);
+      setProgress(null);
+    } else {
+      setView("plans");
+      setSelectedIssue(null);
+      setSelectedPlan(focus.detail);
+      setProgress(focus.progress);
+    }
+    consumeVisualCollabFocus(token);
+  }, [projectId, visualFocus]);
 
   const openIssue = async (issue: Issue) => {
     setError("");
@@ -431,6 +463,11 @@ export default function CollabPanel() {
   const handleImportVisual = async (kind: "static_image" | "bug_annotation") => {
     if (!projectId) return;
     setError("");
+    const workspaceProjectId = projects.find((project) => project.id === projectId)?.workspace_project_id;
+    if (!workspaceProjectId) {
+      setError("该历史计划尚未关联工作空间项目。请先关联项目，再导入图片。");
+      return;
+    }
     try {
       const path = await openDialog({
         multiple: false,
@@ -440,25 +477,13 @@ export default function CollabPanel() {
       if (typeof path !== "string") return;
       setVisualBusy(true);
       const title = visualDraft.title.trim() || path.split(/[\\/]/).pop() || "导入图片";
-      const asset = await collabVisualAssetImport(projectId, { path, title });
-      const content =
-        kind === "static_image"
-          ? JSON.stringify({ assetId: asset.id, width: 1280, height: 720, params: {} })
-          : JSON.stringify({
-              assetId: asset.id,
-              width: 1280,
-              height: 720,
-              annotations: [],
-            });
-      const doc = await collabVisualCreate(projectId, {
+      const doc = await collabVisualWorkspaceImportImage(workspaceProjectId, {
+        path,
         title,
         description: visualDraft.description,
         kind,
-        sourceFormat: "json",
-        sourceContent: content,
         planId: visualDraft.planId || null,
-        authoringMode: "imported",
-      });
+      }, projectId);
       setVisualDialog(null);
       await reload();
       setSelectedVisual(doc);
@@ -501,11 +526,16 @@ export default function CollabPanel() {
           <Select
             value={projectId}
             options={projects.map((p) => ({ value: p.id, label: p.name }))}
-            onChange={setProjectId}
+            onChange={(id) => { setVisualOrigin(null); setProjectId(id); }}
             ariaLabel="选择协作项目"
             size="sm"
           />
         </label>
+        {visualOrigin && (
+          <button className="btn ghost small" type="button" onClick={() => void returnToVisualCanvas(visualOrigin)}>
+            返回原画布
+          </button>
+        )}
         {loading ? <Loader2 size={16} className="spin" aria-label="加载中" /> : null}
       </div>
 

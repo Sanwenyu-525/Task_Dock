@@ -1,0 +1,14 @@
+command=rustc --test src-tauri/tests/visual_workbench_p0.rs (saved dependency arguments with fresh pinned Debug rlib, MSVC test manifest); then visual_workbench_p0.exe --test-threads=1
+compile-exit=0
+
+running 6 tests
+test catalog_mcp_checks_root_grant_and_pins_resource_versions ... ok
+test p0_agent_grant_is_checked_on_workspace_root ... ok
+test p0_dual_ids_and_cross_plan_aggregation ... ok
+test p0_links_are_whitelisted_scoped_and_idempotent ... ok
+test p0_scope_resolves_active_plan_and_blocks_archived_writes ... ok
+test pinned_template_creation_is_audited_and_mcp_rechecks_replay_access ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.50s
+
+exit=0

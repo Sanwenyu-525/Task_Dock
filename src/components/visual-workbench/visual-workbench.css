@@ -73,6 +73,7 @@
 .vwb-error span {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .vwb-grid {
@@ -304,6 +305,16 @@
   margin: 0;
 }
 
+.vwb-pagination,
+.vwb-image-entries { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
+.vwb-resource-preview, .vwb-recipe { min-width: 0; }
+.vwb-link-main strong { overflow-wrap: anywhere; }
+.vwb-link-form input { min-width: 0; }
+.vwb-resource-preview { overflow: auto; }
+.vwb-resource-preview h4, .vwb-recipe h4 { margin-block: var(--space-2); }
+.vwb-recipe pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.vwb-pagination { justify-content: space-between; padding-block: var(--space-1); }
+
 .vwb-catalog {
   display: grid;
   gap: 0.75rem;
@@ -345,7 +356,8 @@
   gap: var(--space-3);
   padding: var(--space-4);
 }
-.vwb-head { padding: var(--space-1) 0; gap: var(--space-3); }
+.vwb { min-width: 0; box-sizing: border-box; }
+.vwb-head { min-width: 0; padding: var(--space-1) 0; gap: var(--space-3); }
 .vwb-title { flex-wrap: nowrap; }
 .vwb-title-icon, .vwb-doc-icon {
   display: grid;
@@ -366,6 +378,8 @@
 .vwb-grid {
   --vwb-left-size: clamp(192px, 19cqw, 238px);
   --vwb-right-size: clamp(230px, 21cqw, 286px);
+  /* The same local overlay in compact and focus modes: above canvas content, below global overlays. */
+  --vwb-side-overlay-layer: var(--z-sticky);
   position: relative;
   gap: var(--space-3);
   grid-template-columns: var(--vwb-left-size) minmax(0, 1fr) var(--vwb-right-size);
@@ -467,7 +481,7 @@
     position: absolute;
     inset: 0 0 0 auto;
     width: min(310px, 88%);
-    z-index: 2;
+    z-index: var(--vwb-side-overlay-layer);
     box-shadow: var(--shadow-overlay);
   }
 }
@@ -481,9 +495,37 @@
     position: absolute;
     inset: 0 auto 0 0;
     width: min(290px, 88%);
-    z-index: 2;
+    z-index: var(--vwb-side-overlay-layer);
     box-shadow: var(--shadow-overlay);
   }
+}
+@container vwb (max-width: 320px) {
+  .vwb-title {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    width: 100%;
+  }
+  .vwb-title-icon { width: 32px; height: 32px; }
+  .vwb-title-text { overflow-wrap: anywhere; }
+  .vwb-title .vwb-scope {
+    grid-column: 1 / -1;
+    width: fit-content;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .vwb-actions, .vwb-compact-controls {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .vwb-actions > button { max-width: 100%; white-space: normal; }
+  .vwb-main { overflow-y: auto; }
+  .vwb-main > .collab-visual-viewer { height: auto; min-height: 100%; }
+  .vwb-main .collab-visual-head { flex: none; }
+  .vwb-main .collab-visual-body { overflow: visible; }
+  .vwb-main .collab-viewer-actions { flex-wrap: wrap; }
 }
 .vwb-catalog-toolbar, .vwb-catalog-intro, .vwb-catalog-item-head {
   display: flex;
@@ -540,4 +582,40 @@
   .vwb-catalog-split { grid-template-columns: minmax(0, 1fr); }
   .vwb-catalog-browser .vwb-doc-list { max-height: 11rem; min-height: 0; }
   .vwb-catalog-detail { min-height: 8rem; }
+}
+
+/* Use the existing immersive shell; only the workbench side tools become overlays. */
+.vwb[data-canvas-focus] .vwb-compact-controls { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.vwb[data-canvas-focus] .vwb-compact-list { display: inline-flex; }
+.vwb-grid.is-canvas-focus { grid-template-columns: minmax(0, 1fr); }
+.vwb-grid.is-canvas-focus :is(.vwb-rail-left, .vwb-rail-right) { display: none; }
+.vwb-grid.is-canvas-focus > :is(.vwb-left, .vwb-right) {
+  display: flex;
+  position: absolute;
+  inset-block: 0;
+  width: min(310px, 88%);
+  z-index: var(--vwb-side-overlay-layer);
+  box-shadow: var(--shadow-overlay);
+}
+.vwb-grid.is-canvas-focus > .vwb-left { inset-inline: 0 auto; }
+.vwb-grid.is-canvas-focus > .vwb-right { inset-inline: auto 0; }
+.vwb-scope { min-width: 0; max-width: 100%; overflow-wrap: anywhere; text-align: start; white-space: normal; }
+.vwb-title-text > .vwb-muted { overflow-wrap: anywhere; }
+.vwb-main { container: vwb-canvas / inline-size; }
+
+/* Break by the actual editor width, not the window width or outer panel width. */
+@container vwb-canvas (max-width: 840px) {
+  .vwb-main .graph-editor-body {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .vwb-main :is(.graph-palette, .graph-properties) { max-height: none; }
+  .vwb-main .graph-palette {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .vwb-main .graph-palette > strong { flex-basis: 100%; }
+  .vwb-main .graph-palette-item { flex: 1 1 100px; }
+  .vwb-main .graph-canvas { min-height: clamp(220px, 44vh, 380px); }
 }

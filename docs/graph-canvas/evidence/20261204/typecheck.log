@@ -1,0 +1,10 @@
+command=npm run typecheck
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/workbench/creative/novel/novelGraph/novelGraph.test.ts(7,10): error TS2352: Conversion of type '{ id: string; projectId: string; name: string; aliases: string; tags: never[]; faction: string; status: "alive"; intro: string; }' to type 'NovelCharacter' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type '{ id: string; projectId: string; name: string; aliases: string; tags: never[]; faction: string; status: "alive"; intro: string; }' is missing the following properties from type 'NovelCharacter': appearance, background, motivation, notes, and 3 more.
+src/workbench/creative/novel/novelGraph/novelGraph.test.ts(10,10): error TS2352: Conversion of type '{ id: string; projectId: string; name: string; kind: "faction"; description: string; tags: never[]; }' to type 'NovelWorldviewEntry' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type '{ id: string; projectId: string; name: string; kind: "faction"; description: string; tags: never[]; }' is missing the following properties from type 'NovelWorldviewEntry': sortOrder, createdAt, updatedAt
+exit=2

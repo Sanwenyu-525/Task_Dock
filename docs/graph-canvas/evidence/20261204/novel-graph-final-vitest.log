@@ -1,0 +1,31 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts (3 tests) 262ms
+ ✓ src/workbench/creative/novel/novelGraph/novelGraph.test.ts (7 tests) 48ms
+stderr | src/workbench/creative/novel/SettingsGraphPanel.test.tsx > SettingsGraphPanel > 关系分页错误独立保留已加载数据，重试沿用同一 offset
+g: `key` is not a prop. Trying to access it will result in `undefined` being returned. If you need to access the same value within the child component, you should pass it as a different prop. (https://react.dev/link/special-props)
+
+ ✓ src/workbench/creative/novel/SettingsGraphPanel.test.tsx (42 tests) 10645ms
+   ✓ SettingsGraphPanel > 初始全局子图不自动选中，也不会自动读取节点章节；关系可以从画布打开详情  567ms
+   ✓ SettingsGraphPanel > 关系分页错误独立保留已加载数据，重试沿用同一 offset  394ms
+   ✓ SettingsGraphPanel > 叙事来源默认不读取，启用后局部失败不丢已读场景边，重试只读取失败来源  512ms
+   ✓ SettingsGraphPanel > 已有正文导航时定位实际章节 ID，不把图谱命名空间当作业务 ID  319ms
+   ✓ SettingsGraphPanel > 路径默认遵守方向，反向探索仅在明确切换后标记显示  363ms
+   ✓ SettingsGraphPanel > 未接入的导航项与关系类型禁用且不可点击，不触发 switchModule  334ms
+   ✓ SettingsGraphPanel > 三视图切换真实可用：层级图选节点 → 详情展示；列表图成行；关系图回到全局视口  421ms
+   ✓ SettingsGraphPanel > 有数据但筛选无结果：no-results 空态提供清除筛选入口，恢复后画布回来  459ms
+   ✓ SettingsGraphPanel > 过滤掉中间节点后，边不残留，路径改为不可达而非硬算  306ms
+   ✓ SettingsGraphPanel > 人物节点跳转 characters 模块、设定节点跳转 worldview 模块，并提示不自动定位  350ms
+   ✓ SettingsGraphPanel > 加载更多失败：已加载节点/边与图谱仍可查看，出现局部错误与重试入口  308ms
+   ✓ SettingsGraphPanel > 首屏重载/切项目后分页按钮恢复可用，旧在途 finally 不锁死按钮  392ms
+   ✓ SettingsGraphPanel > 后台刷新中：旧图谱保留，出现 refreshing 轻提示，不出现 alert  329ms
+   ✓ SettingsGraphPanel > 刷新失败：保留旧图谱，展示 stale-error 提示与重试，不降级为空态  608ms
+   ✓ SettingsGraphPanel > 章节关联读取失败：局部错误提示 + 重试，不显示为暂无关联章节  355ms
+   ✓ SettingsGraphPanel > 关键词检索按名称/别名/标签收窄实体，清空后恢复  304ms
+
+ Test Files  3 passed (3)
+      Tests  52 passed (52)
+   Start at  19:51:05
+   Duration  23.03s (transform 2.62s, setup 173ms, collect 8.18s, tests 10.96s, environment 9.80s, prepare 835ms)
+

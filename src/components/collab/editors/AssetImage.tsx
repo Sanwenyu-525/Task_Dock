@@ -8,6 +8,7 @@ import { errorMessage } from "../../../lib/errors";
 
 export interface AssetImageProps {
   assetId: string;
+  documentId?: string;
   alt: string;
   className?: string;
   style?: CSSProperties;
@@ -16,25 +17,26 @@ export interface AssetImageProps {
 
 export default function AssetImage({
   assetId,
+  documentId,
   alt,
   className,
   style,
   onNaturalSize,
 }: AssetImageProps) {
-  const [src, setSrc] = useState("");
+  const [image, setImage] = useState<{ id: string; documentId?: string; src: string; width?: number | null; height?: number | null } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    setSrc("");
+    setImage(null);
     setError("");
     if (!assetId.startsWith("va_")) {
       setError("未选择图片资产");
       return;
     }
-    collabAssetRead(assetId)
+    (documentId ? collabAssetRead(assetId, documentId) : collabAssetRead(assetId))
       .then((content) => {
-        if (!cancelled) setSrc(assetDataUrl(content));
+        if (!cancelled) setImage({ id: assetId, documentId, src: assetDataUrl(content), width: content.width, height: content.height });
       })
       .catch((e) => {
         if (!cancelled) setError(errorMessage(e));
@@ -42,7 +44,11 @@ export default function AssetImage({
     return () => {
       cancelled = true;
     };
-  }, [assetId]);
+  }, [assetId, documentId]);
+
+  useEffect(() => {
+    if (image?.id === assetId && image.documentId === documentId && image.width && image.height) onNaturalSize?.(image.width, image.height);
+  }, [assetId, documentId, image, onNaturalSize]);
 
   if (error) {
     return (
@@ -52,7 +58,7 @@ export default function AssetImage({
       </div>
     );
   }
-  if (!src) {
+  if (!image || image.id !== assetId || image.documentId !== documentId) {
     return (
       <div className={`asset-image-fallback ${className ?? ""}`} style={style}>
         <Loader2 size={14} className="spin" />
@@ -64,8 +70,9 @@ export default function AssetImage({
     <img
       className={className}
       style={style}
-      src={src}
+      src={image.src}
       alt={alt}
+      onError={() => setError("图片无法解码")}
       onLoad={(e) =>
         onNaturalSize?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
       }

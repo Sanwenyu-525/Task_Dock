@@ -1,0 +1,32 @@
+warning: unused import: `json`
+  --> tmp/visual-workbench-round2-c/renderer-proof/src\collab\visual_resources\mod.rs:13:18
+   |
+13 | use serde_json::{json, Value};
+   |                  ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `GRAPH_KINDS` is never used
+  --> tmp/visual-workbench-round2-c/renderer-proof/src\collab\visual_resources\manifest.rs:22:7
+   |
+22 | const GRAPH_KINDS: &[&str] = &["flowchart", "architecture", "dataflow"];
+   |       ^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: 2 warnings emitted
+
+
+running 8 tests
+test document_without_style_keeps_legacy_rendering ... ok
+test preview_only_emits_whitelisted_paint_and_escaped_xml ... ok
+test unknown_style_version_is_rejected_before_storage ... ok
+test blueprint_style_tokens_reach_svg ... ok
+test editor_theme_matches_the_same_graph_export_fixture ... ok
+test write_pins_missing_hash_while_legacy_read_and_explicit_hash_are_distinguished ... ok
+test preview_matches_export_and_preserves_authored_scene ... ok
+test builtin_resource_versions_keep_their_content_sha256 ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+exit=0

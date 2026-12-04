@@ -1,0 +1,18 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/collab/editors/GraphPreview.test.tsx (3 tests) 411ms
+   ✓ GraphPreview shared SVG transport > sends the canonical DSL unmodified and displays exactly the desktop SVG  321ms
+ ✓ src/components/collab/editors/GraphEditorRenderer.test.tsx (1 test) 958ms
+   ✓ shares the export fixture's dimensions, shapes, paint, edge anchors and label without IPC on drag  953ms
+ ✓ src/components/collab/editors/GraphEditor.test.tsx (5 tests) 1920ms
+   ✓ GraphEditor > 从组件面板添加节点并保存为结构化内容  856ms
+   ✓ GraphEditor > 拖动节点后保存保留新坐标  333ms
+   ✓ GraphEditor > 选择节点后创建连接并保存边  398ms
+
+ Test Files  3 passed (3)
+      Tests  9 passed (9)
+   Start at  12:07:48
+   Duration  11.07s (transform 1.29s, setup 79ms, collect 8.89s, tests 3.29s, environment 12.70s, prepare 1.08s)
+
+exit=0

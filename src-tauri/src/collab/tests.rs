@@ -13,6 +13,20 @@ use super::actor::Actor;
 use super::model::*;
 use super::service::Core;
 
+use super::assets::PendingVisualFiles;
+
+fn asset_tx<T>(
+    db: &Db,
+    operation: impl FnOnce(&Connection, &mut PendingVisualFiles) -> crate::error::AppResult<T>,
+) -> crate::error::AppResult<T> {
+    let mut files = PendingVisualFiles::default();
+    let result = db.with_transaction(|conn| operation(conn, &mut files));
+    if result.is_ok() {
+        files.commit();
+    }
+    result
+}
+
 const PROJECT: &str = "proj-collab-test";
 
 fn setup() -> Db {
@@ -26,8 +40,12 @@ fn setup() -> Db {
             rusqlite::params![PROJECT],
         )?;
         conn.execute(
-            "INSERT INTO planning_projects (id, name, description, status, created_at, updated_at, workspace_project_id)
-             VALUES (?1, '协作测试项目', '测试', 'planning', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?1)",
+            "INSERT INTO planning_projects (id, name, description, status, created_at, updated_at, workspace_project_id, is_active)
+             VALUES (?1, '协作测试项目', '测试', 'planning', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?1, 1)",
+            rusqlite::params![PROJECT],
+        )?;
+        conn.execute(
+            "UPDATE workspace_projects SET active_plan_id = ?1 WHERE id = ?1",
             rusqlite::params![PROJECT],
         )?;
         Ok(())
@@ -1472,36 +1490,38 @@ fn visual_assets_are_scoped_deduped_and_readable() {
     let db = setup();
     let ui = Actor::ui();
     let src = dir.join("shot.png");
-    std::fs::write(&src, b"fake-png-bytes").expect("写入图片");
+    image::DynamicImage::new_rgb8(9, 6)
+        .save(&src)
+        .expect("写入真实 PNG");
 
-    let first = db
-        .with_transaction(|conn| {
-            Core::new(conn).import_visual_asset(
-                &ui,
-                PROJECT,
-                &VisualAssetInput {
-                    path: src.to_string_lossy().to_string(),
-                    title: "截图".to_string(),
-                    document_id: None,
-                },
-            )
-        })
-        .expect("导入");
+    let first = asset_tx(&db, |conn, files| {
+        Core::new(conn).import_visual_asset(
+            &ui,
+            PROJECT,
+            &VisualAssetInput {
+                path: src.to_string_lossy().to_string(),
+                title: "截图".to_string(),
+                document_id: None,
+            },
+            files,
+        )
+    })
+    .expect("导入");
     assert_eq!(first.mime, "image/png");
     assert_eq!(first.status, "active");
-    let again = db
-        .with_transaction(|conn| {
-            Core::new(conn).import_visual_asset(
-                &ui,
-                PROJECT,
-                &VisualAssetInput {
-                    path: src.to_string_lossy().to_string(),
-                    title: "重复".to_string(),
-                    document_id: None,
-                },
-            )
-        })
-        .expect("去重");
+    let again = asset_tx(&db, |conn, files| {
+        Core::new(conn).import_visual_asset(
+            &ui,
+            PROJECT,
+            &VisualAssetInput {
+                path: src.to_string_lossy().to_string(),
+                title: "重复".to_string(),
+                document_id: None,
+            },
+            files,
+        )
+    })
+    .expect("去重");
     assert_eq!(first.id, again.id, "同项目同 sha256 必须去重");
 
     let content = db
@@ -1512,19 +1532,19 @@ fn visual_assets_are_scoped_deduped_and_readable() {
 
     let bad = dir.join("evil.exe");
     std::fs::write(&bad, b"x").expect("写入非法文件");
-    let err = db
-        .with_transaction(|conn| {
-            Core::new(conn).import_visual_asset(
-                &ui,
-                PROJECT,
-                &VisualAssetInput {
-                    path: bad.to_string_lossy().to_string(),
-                    title: String::new(),
-                    document_id: None,
-                },
-            )
-        })
-        .expect_err("扩展名白名单必须拒绝");
+    let err = asset_tx(&db, |conn, files| {
+        Core::new(conn).import_visual_asset(
+            &ui,
+            PROJECT,
+            &VisualAssetInput {
+                path: bad.to_string_lossy().to_string(),
+                title: String::new(),
+                document_id: None,
+            },
+            files,
+        )
+    })
+    .expect_err("扩展名白名单必须拒绝");
     assert!(matches!(err, AppError::Validation(_)));
 
     let archived = db
@@ -1548,7 +1568,21 @@ fn mcp_tools_are_stable_and_share_core() {
 
     let defs = super::mcp_tools::definitions_for_registry();
     let names: Vec<&str> = defs.iter().map(|d| d.name).collect();
-    assert_eq!(names.len(), 27, "MCP 工具数量必须稳定");
+    // Round 2 already shipped the three resource tools and four Visual write tools.
+    assert_eq!(names.len(), 34, "MCP 工具数量必须稳定");
+    assert_eq!(names.iter().collect::<std::collections::HashSet<_>>().len(), 34,
+        "MCP 工具名不能重复注册");
+    for visual_tool in [
+        "taskdock_collab_list_visual_resources",
+        "taskdock_collab_get_visual_resource",
+        "taskdock_collab_create_visual_from_template",
+        "taskdock_collab_create_workspace_visualization",
+        "taskdock_collab_add_visual_link",
+        "taskdock_collab_remove_visual_link",
+        "taskdock_collab_import_visual_asset",
+    ] {
+        assert!(names.contains(&visual_tool), "缺少已有资源/写入工具：{visual_tool}");
+    }
     assert!(names.contains(&"taskdock_collab_create_issue"));
     assert!(names.contains(&"taskdock_collab_create_bug"));
     assert!(names.contains(&"taskdock_collab_create_visualization"));

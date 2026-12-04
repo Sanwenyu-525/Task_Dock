@@ -32,6 +32,7 @@ function labelOf(component: ProtoComponent): string {
 
 export interface PrototypeRendererProps {
   page: ProtoPage;
+  documentId?: string;
   values?: Record<string, unknown>;
   interactive?: boolean;
   onEvent?: (component: ProtoComponent, event: ProtoEvent) => void;
@@ -39,6 +40,7 @@ export interface PrototypeRendererProps {
 
 export default function PrototypeRenderer({
   page,
+  documentId,
   values,
   interactive = false,
   onEvent,
@@ -148,6 +150,7 @@ export default function PrototypeRenderer({
                 {assetId.startsWith("va_") ? (
                   <AssetImage
                     assetId={assetId}
+                    documentId={documentId}
                     alt={label}
                     style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "var(--radius-sm)" }}
                   />

@@ -1,0 +1,18 @@
+command=npm run styles:guard -- --files src/components/visual-workbench/visual-workbench.css src/workbench/ProjectManagementPanel.css
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/components/visual-workbench/visual-workbench.css src/workbench/ProjectManagementPanel.css
+
+
+[styles-guard] 发现 1 个文件新增字面值（基线 HEAD）：
+
+  src/components/visual-workbench/visual-workbench.css
+    裸 z-index：2 → 3（+1）
+      · L482 z-index: 2
+      · L496 z-index: 2
+      · L595 z-index: 2
+
+  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；
+  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）；排版/定位属性（flex、order、margin、宽高、position）不计。
+  内联颜色改用语义 Token（var(--text-*) / var(--surface-*) / var(--status-*)），动态值请落到数据。
+exit=1

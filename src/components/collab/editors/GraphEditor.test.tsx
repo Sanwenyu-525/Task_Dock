@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GraphEditor from "./GraphEditor";
-import { collabVisualUpdate, type VisualDocument } from "../../../lib/collab";
+import { collabAiModify, collabVisualUpdate, type VisualDocument } from "../../../lib/collab";
 
 vi.mock("../../../lib/collab", () => ({
   collabVisualUpdate: vi.fn(),
@@ -15,6 +15,7 @@ vi.mock("../../../lib/collab", () => ({
 const DOC: VisualDocument = {
   id: "vd_test",
   projectId: "proj-1",
+  workspaceProjectId: "wp-1",
   planId: null,
   title: "登录流程",
   description: "",
@@ -29,6 +30,7 @@ const DOC: VisualDocument = {
     ],
     edges: [{ id: "e1", from: "n1", to: "n2", label: "" }],
     layout: { direction: "TB", width: 720, height: 420 },
+    stylePreset: { id: "taskdock-blueprint", version: "1.0.0" },
   }),
   renderer: "graph-svg",
   previewAsset: null,
@@ -70,6 +72,9 @@ describe("GraphEditor", () => {
       sourceContent: string;
     };
     const saved = JSON.parse(patch.sourceContent);
+    expect(saved).toMatchObject({
+      stylePreset: { id: "taskdock-blueprint", version: "1.0.0" },
+    });
     expect(saved.nodes).toHaveLength(3);
     expect(saved.nodes[2]).toMatchObject({ kind: "decision", label: "判断节点" });
     expect(saved.layout.direction).toBe("TB");
@@ -121,6 +126,62 @@ describe("GraphEditor", () => {
     expect(screen.getAllByTestId("graph-node")).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "撤销" }));
     expect(screen.getAllByTestId("graph-node")).toHaveLength(2);
+  });
+
+  it("平移使用屏幕像素并与已缩放的节点拖拽相互独立", () => {
+    render(<GraphEditor doc={DOC} onSaved={() => undefined} />);
+    const canvas = screen.getByTestId("graph-canvas");
+    const world = canvas.querySelector<HTMLElement>(".shared-graph-world")!;
+    fireEvent.click(screen.getByRole("button", { name: "放大" }));
+    fireEvent.pointerDown(canvas, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(canvas, { clientX: 32, clientY: 21, pointerId: 1 });
+    fireEvent.pointerCancel(canvas, { pointerId: 1 });
+    expect(world.style.transform).toBe("translate(22px, 11px) scale(1.1)");
+    expect((screen.getByRole("button", { name: /保存/ }) as HTMLButtonElement).disabled).toBe(true);
+
+    const node = screen.getAllByTestId("graph-node")[0];
+    fireEvent.pointerDown(node, { clientX: 100, clientY: 100, pointerId: 2 });
+    fireEvent.pointerMove(node, { clientX: 122, clientY: 111, pointerId: 2 });
+    fireEvent.lostPointerCapture(node, { pointerId: 2 });
+    fireEvent.pointerMove(node, { clientX: 180, clientY: 170, pointerId: 2 });
+    expect(node.style.left).toBe("120px");
+    expect(node.style.top).toBe("110px");
+    expect(world.style.transform).toBe("translate(22px, 11px) scale(1.1)");
+    fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+    expect(node.style.left).toBe("100px");
+    fireEvent.click(screen.getByRole("button", { name: "重做" }));
+    expect(node.style.left).toBe("120px");
+  });
+
+  it("AI 提案仍基于已提交版本，用户明确确认后才写入原来的保存协议", async () => {
+    mockSaved();
+    const proposedContent = JSON.stringify({ ...JSON.parse(DOC.sourceContent), nodes: [] });
+    vi.mocked(collabAiModify).mockResolvedValueOnce({
+      documentId: DOC.id, baseRevision: DOC.revision, kind: "flowchart",
+      proposedContent, summary: "删除所选节点",
+      job: {
+        id: "test-ai", projectId: DOC.projectId, planId: null, documentId: DOC.id,
+        kind: "modify", provider: "local", model: "rule", prompt: "删除开始", paramsJson: "{}",
+        status: "succeeded", resultJson: null, errorCode: null, errorMessage: null,
+        costUnits: 0, createdBy: "user", createdAt: "", updatedAt: "",
+      },
+    });
+    const saved = vi.fn();
+    render(<GraphEditor doc={DOC} onSaved={saved} />);
+    const node = screen.getAllByTestId("graph-node")[0];
+    fireEvent.pointerDown(node, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(node, { pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "AI 修改选中节点" }));
+    fireEvent.change(screen.getByPlaceholderText(/新增节点并连接到选中节点/), { target: { value: "删除开始" } });
+    fireEvent.click(screen.getByRole("button", { name: "生成建议" }));
+    await screen.findByText("删除所选节点");
+    expect(collabAiModify).toHaveBeenCalledWith(DOC.id, "删除开始", ["n1"]);
+    expect(collabVisualUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "确认应用" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(collabVisualUpdate).toHaveBeenCalledExactlyOnceWith(DOC.id, DOC.revision, {
+      sourceContent: proposedContent, authoringMode: "ai_assisted", aiJobId: "test-ai",
+    }, "删除所选节点");
   });
 
   it("没有修改时保存按钮禁用，不产生空版本", () => {

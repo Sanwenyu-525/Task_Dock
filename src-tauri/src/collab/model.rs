@@ -70,6 +70,10 @@ pub const VISUAL_ASSET_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
 pub const MAX_VISUAL_ASSET_READ_BYTES: u64 = 8 * 1024 * 1024;
 /// 导入上限与读取上限保持一致：不允许「导入成功但永远无法预览」的资产。
 pub const MAX_VISUAL_ASSET_BYTES: u64 = MAX_VISUAL_ASSET_READ_BYTES;
+/// Per-document bound on distinct image references, including retained legacy paths.
+pub const MAX_VISUAL_DOCUMENT_ASSET_REFS: usize = 64;
+/// Total managed image bytes allowed for one document reference verification.
+pub const MAX_VISUAL_DOCUMENT_ASSET_BYTES: u64 = 64 * 1024 * 1024;
 
 pub const MAX_TITLE: usize = 200;
 pub const MAX_DESCRIPTION: usize = 20_000;
@@ -536,7 +540,32 @@ pub struct VisualAssetInput {
     pub document_id: Option<String>,
 }
 
+/// 桌面 UI 文件选择导入；外部 Agent 不接收本机路径。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisualImageInput {
+    pub path: String,
+    pub title: String,
+    pub kind: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub plan_id: Option<String>,
+}
+
 /// 可视化文档 → 业务实体的显式关联（白名单，不存任意 JSON）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisualLinkTarget {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planning_project_id: Option<String>,
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub status: String,
+    pub description: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisualLink {
@@ -546,6 +575,8 @@ pub struct VisualLink {
     /// issue / collab_plan / task / planning_feature / workspace_item
     pub target_kind: String,
     pub target_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<VisualLinkTarget>,
     /// implements / illustrates / evidence_for / related
     pub relation: String,
     pub created_by: String,
@@ -556,10 +587,21 @@ pub struct VisualLink {
 #[serde(rename_all = "camelCase")]
 pub struct AssetContent {
     pub id: String,
+    pub sha256: String,
     pub mime: String,
     pub size_bytes: i64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
     /// base64（不含 data: 前缀）；前端自行拼 `data:<mime>;base64,`。
     pub base64: String,
+}
+
+/// Explicit disposition of existing annotations on image replacement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AnnotationReplacement {
+    Clear,
+    Preserve,
 }
 
 /// AI 修改提案：只返回候选内容，不写文档；用户确认后由前端调用 update。

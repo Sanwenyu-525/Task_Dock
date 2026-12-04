@@ -147,6 +147,7 @@ export default function PrototypeInteractionSimulator({
         >
           <PrototypeRenderer
             page={current}
+            documentId={docId}
             values={state?.values}
             interactive
             onEvent={onClick}

@@ -6,15 +6,18 @@
 //! - 复用 VisualViewer 与现有 Graph / Prototype / Annotation 编辑器；归档只读。
 //! - 左栏、属性栏与新建弹窗拆为独立展示组件，本文件只负责状态、作用域与代次隔离。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { planningListProjects } from "../../lib/bridge";
+import { openVisualCollabTarget, openVisualTask } from "./visualTargetNavigation";
 import { ChevronLeft, ChevronRight, FileImage, LibraryBig, Loader2, PanelsTopLeft, Plus, RefreshCw, X } from "lucide-react";
 import { EmptyState, StatusBadge } from "../ui";
 import VisualViewer from "../collab/VisualViewer";
+import type { VisualEditGuard, VisualLeaveResult } from "../collab/editors/visual-edit-session";
 import { graphTemplate, type GraphKind } from "../collab/editors/graph-types";
 import { prototypeTemplate } from "../collab/editors/prototype-types";
 import {
-  collabVisualAssetImport,
+  collabVisualWorkspaceImportImage,
   collabVisualLinkAdd,
   collabVisualLinkRemove,
   collabVisualLinks,
@@ -23,11 +26,13 @@ import {
   collabVisualWorkspaceGet,
   collabVisualWorkspaceList,
   type VisualDocument,
+  type VisualImageKind,
   type VisualLink,
+  type VisualLinkTarget,
   type VisualScope,
 } from "../../lib/collab";
 import { errorMessage } from "../../lib/errors";
-import { collabVisualWorkspaceCreateFromTemplate, type VisualResourceSummary } from "../../lib/collabResources";
+import { collabVisualApplyStyle, collabVisualWorkspaceCreateFromTemplate, type VisualResourceSummary } from "../../lib/collabResources";
 import VisualResourceCatalogDialog from "./VisualResourceCatalogDialog";
 import VisualCanvasSidebar from "./VisualCanvasSidebar";
 import VisualPropertiesPanel from "./VisualPropertiesPanel";
@@ -39,21 +44,47 @@ import "./visual-workbench.css";
 export interface VisualWorkbenchPanelProps {
   workspaceProjectId: string;
   projectName?: string;
+  immersiveMode?: boolean;
+  onToggleImmersive?: () => void;
+  onOpenWorkspaceItem?: (itemId: string, documentId: string) => Promise<boolean>;
+  onOpenPlanningFeature?: (
+    featureId: string, planningProjectId: string | undefined, documentId: string, isCurrent: () => boolean,
+  ) => Promise<boolean>;
   /** 协作中心一次性对象定位；token 变化时只消费一次。 */
-  focusDocumentRequest?: { token: number; documentId: string } | null;
+  focusDocumentRequest?: { token: number; documentId: string; origin?: "linked-return" } | null;
   /** 定位请求处理完毕（成功或失败）后通知壳层清空，避免下次进入重复打开。 */
   onFocusConsumed?: (token: number) => void;
+  registerLeaveGuard?: (guard: (() => Promise<boolean>) | null) => void;
 }
 
-export default function VisualWorkbenchPanel({
+export default function VisualWorkbenchPanel(props: VisualWorkbenchPanelProps) {
+  return <ProjectVisualWorkbench key={props.workspaceProjectId} {...props} />;
+}
+
+function ProjectVisualWorkbench({
   workspaceProjectId,
   projectName,
+  immersiveMode = false,
+  onToggleImmersive,
+  onOpenWorkspaceItem,
+  onOpenPlanningFeature,
   focusDocumentRequest = null,
   onFocusConsumed,
+  registerLeaveGuard,
 }: VisualWorkbenchPanelProps) {
   const [scope, setScope] = useState<VisualScope | null>(null);
+  const [scopeRefresh, setScopeRefresh] = useState(0);
+  const [plan, setPlan] = useState<{ id: string; name: string } | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [listLoading, setListLoading] = useState(false);
+  const [listRefresh, setListRefresh] = useState(0);
+  const pageSize = 100;
   const [documents, setDocuments] = useState<VisualDocument[]>([]);
   const [selected, setSelected] = useState<VisualDocument | null>(null);
+  const [externalSelectionId, setExternalSelectionId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selected?.id ?? null;
   const [links, setLinks] = useState<VisualLink[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -72,23 +103,69 @@ export default function VisualWorkbenchPanel({
   const [linkTarget, setLinkTarget] = useState("");
   const [linkRelation, setLinkRelation] = useState<VisualLink["relation"]>("related");
 
+  const editGuard = useRef<VisualEditGuard | null>(null);
+  const actionBusy = useRef(false);
+  const registerEditGuard = useCallback((guard: VisualEditGuard | null) => { editGuard.current = guard; }, []);
+  const protectVisualEdit = useCallback((action: string): Promise<VisualLeaveResult> =>
+    editGuard.current?.(action) ?? Promise.resolve({ proceed: true }), []);
+  useLayoutEffect(() => {
+    if (!registerLeaveGuard) return;
+    registerLeaveGuard(async () => !actionBusy.current && (await protectVisualEdit("离开可视化工作台")).proceed);
+    return () => registerLeaveGuard(null);
+  }, [registerLeaveGuard, protectVisualEdit]);
+
   const generation = useRef(0);
   const selectSeq = useRef(0);
+  const selectingRef = useRef(false);
+  const [selecting, setSelecting] = useState(false);
+  const canvasPanelRef = useRef<HTMLElement>(null);
   const listSeq = useRef(0);
-  const consumedFocus = useRef(0);
+  const consumedFocus = useRef<{ projectId: string; key: string } | null>(null);
+  const currentWorkspaceId = useRef(workspaceProjectId);
+  currentWorkspaceId.current = workspaceProjectId;
+  // Shell deeplinks and local backlink returns use independent counters.
+  const focusKey = focusDocumentRequest
+    ? (focusDocumentRequest.origin ?? "external") + ":" + focusDocumentRequest.token
+    : null;
+  const latestFocusKey = useRef<string | null>(null);
+  if (focusKey !== null) latestFocusKey.current = focusKey;
 
   const archived = scope?.archived === true;
+  const planId = scope?.planningProjectId;
+
+  useEffect(() => {
+    setCompactPanel(null);
+  }, [immersiveMode]);
+
+  useEffect(() => {
+    let live = true;
+    setPlan(null);
+    if (planId) {
+      void planningListProjects(true).then((projects) => {
+        const current = projects.find((item) =>
+          item.id === planId && item.workspace_project_id === workspaceProjectId,
+        );
+        if (live && current?.name.trim()) setPlan({ id: planId, name: current.name.trim() });
+      }).catch(() => undefined);
+    }
+    return () => { live = false; };
+  }, [planId, workspaceProjectId]);
 
   useEffect(() => {
     const gen = ++generation.current;
     selectSeq.current += 1;
     listSeq.current += 1;
+    selectingRef.current = false;
+    setSelecting(false);
+    if (canvasPanelRef.current) canvasPanelRef.current.inert = false;
     setScope(null);
     setCompactPanel(null);
     setBusy(false);
     setCatalogOpen(false);
+    setCreateOpen(false);
     setDocuments([]);
     setSelected(null);
+    setExternalSelectionId(null);
     setLinks([]);
     setError("");
     if (!workspaceProjectId) {
@@ -101,9 +178,6 @@ export default function VisualWorkbenchPanel({
         const nextScope = await collabVisualScope(workspaceProjectId);
         if (gen !== generation.current) return;
         setScope(nextScope);
-        const page = await collabVisualWorkspaceList(workspaceProjectId, undefined, 1, 100);
-        if (gen !== generation.current) return;
-        setDocuments(page.items);
       } catch (e) {
         if (gen !== generation.current) return;
         setError(errorMessage(e));
@@ -116,47 +190,97 @@ export default function VisualWorkbenchPanel({
       selectSeq.current += 1;
       listSeq.current += 1;
     };
-  }, [workspaceProjectId]);
+  }, [workspaceProjectId, scopeRefresh]);
 
-  const refreshList = async () => {
-    if (!workspaceProjectId) return;
+  useEffect(() => {
+    if (!scope || scope.workspaceProjectId !== workspaceProjectId) return;
     const seq = ++listSeq.current;
-    setBusy(true);
+    const query = search.trim();
+    setListLoading(true);
     setError("");
-    try {
-      const page = await collabVisualWorkspaceList(
-        workspaceProjectId,
-        kindFilter || undefined,
-        1,
-        100,
-      );
-      if (seq !== listSeq.current) return;
-      setDocuments(page.items);
-    } catch (e) {
-      if (seq === listSeq.current) setError(errorMessage(e));
-    } finally {
-      if (seq === listSeq.current) setBusy(false);
-    }
+    const delay = query ? 180 : 0;
+    const timer = setTimeout(async () => {
+      try {
+        const args = [workspaceProjectId, kindFilter || undefined, page, pageSize] as const;
+        const result = await (query ? collabVisualWorkspaceList(...args, query) : collabVisualWorkspaceList(...args));
+        if (seq !== listSeq.current) return;
+        const finalPage = Math.max(1, Math.ceil(result.total / pageSize));
+        if (page > finalPage) {
+          setPage(finalPage);
+          return;
+        }
+        setDocuments(result.items);
+        setTotal(result.total);
+      } catch (e) {
+        if (seq !== listSeq.current) return;
+        setDocuments([]);
+        setTotal(0);
+        setError(errorMessage(e));
+      } finally {
+        if (seq === listSeq.current) setListLoading(false);
+      }
+    }, delay);
+    return () => { clearTimeout(timer); ++listSeq.current; };
+  }, [scope, workspaceProjectId, kindFilter, search, page, listRefresh]);
+
+  const refreshList = () => setListRefresh((value) => value + 1);
+  const resetList = () => {
+    setKindFilter("");
+    setSearch("");
+    setPage(1);
+    refreshList();
   };
 
-  const selectDocument = async (id: string) => {
-    if (!workspaceProjectId) return;
-    const seq = ++selectSeq.current;
-    setError("");
-    setSelected(null);
+  const showCreatedDocument = (doc: VisualDocument) => {
+    ++selectSeq.current;
+    setExternalSelectionId(null);
+    resetList();
+    setSelected(doc);
     setLinks([]);
+    setLinksBusy(false);
+    setLinkTarget("");
+    setCreateOpen(false);
+    setCreateTitle("");
+  };
+
+  const selectDocument = async (id: string, locationKey?: string) => {
+    if (!workspaceProjectId || actionBusy.current || linksBusy) return;
+    const gen = generation.current;
+    const currentIntent = () => gen === generation.current && currentWorkspaceId.current === workspaceProjectId
+      && (locationKey === undefined || locationKey === latestFocusKey.current);
+    if (id === selected?.id && !selectingRef.current) {
+      if (locationKey !== undefined && currentIntent()) setExternalSelectionId(id);
+      return;
+    }
+    if (!(await protectVisualEdit("切换画布")).proceed
+      || !currentIntent() || actionBusy.current) return;
+    // A rejected second intent must not invalidate the one awaiting confirmation.
+    const seq = ++selectSeq.current;
     try {
+      // Stop all new edits to the previous document immediately after the guard.
+      // Keep it mounted so a read failure restores the same view and selection.
+      selectingRef.current = true;
+      if (canvasPanelRef.current) canvasPanelRef.current.inert = true;
+      setSelecting(true);
+      setError("");
       const doc = await collabVisualWorkspaceGet(workspaceProjectId, id);
-      if (seq !== selectSeq.current) return;
+      if (seq !== selectSeq.current || !currentIntent()) return;
       setSelected(doc);
-      setDocuments((current) =>
-        current.some((item) => item.id === doc.id) ? current : [doc, ...current],
-      );
+      setExternalSelectionId(locationKey === undefined ? null : doc.id);
+      setLinks([]);
+      setLinksBusy(false);
+      setLinkTarget("");
       const nextLinks = await collabVisualLinks(doc.id);
-      if (seq !== selectSeq.current) return;
+      if (seq !== selectSeq.current || !currentIntent()) return;
       setLinks(nextLinks);
     } catch (e) {
-      if (seq === selectSeq.current) setError(errorMessage(e));
+      if (seq === selectSeq.current && currentIntent()) setError(errorMessage(e));
+    } finally {
+      if (seq === selectSeq.current && gen === generation.current) {
+        selectingRef.current = false;
+        if (canvasPanelRef.current) canvasPanelRef.current.inert = false;
+        setSelecting(false);
+      }
     }
   };
 
@@ -166,21 +290,27 @@ export default function VisualWorkbenchPanel({
    * 共同保证 A→B 迟到响应不会覆盖当前项目。
    */
   useEffect(() => {
-    if (!focusDocumentRequest || loading || !scope) return;
-    if (consumedFocus.current === focusDocumentRequest.token) return;
-    consumedFocus.current = focusDocumentRequest.token;
-    void selectDocument(focusDocumentRequest.documentId).finally(() => {
-      onFocusConsumed?.(focusDocumentRequest.token);
+    if (!focusDocumentRequest || focusKey === null || loading || listLoading || scope?.workspaceProjectId !== workspaceProjectId) return;
+    if (consumedFocus.current?.projectId === workspaceProjectId && consumedFocus.current.key === focusKey) return;
+    consumedFocus.current = { projectId: workspaceProjectId, key: focusKey };
+    const gen = generation.current;
+    void selectDocument(focusDocumentRequest.documentId, focusKey).finally(() => {
+      if (gen === generation.current && latestFocusKey.current === focusKey) {
+        onFocusConsumed?.(focusDocumentRequest.token);
+      }
     });
     // selectDocument 每次渲染重建；token 才是唯一消费信号。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusDocumentRequest?.token, loading, scope?.workspaceProjectId]);
+  }, [focusKey, loading, listLoading, scope?.workspaceProjectId, workspaceProjectId]);
 
   const createDocument = async (template: "blank" | "sample") => {
-    if (!scope || archived || busy) return;
+    if (!scope || archived || selectingRef.current || actionBusy.current) return;
+    const gen = generation.current;
+    actionBusy.current = true;
     setBusy(true);
     setError("");
     try {
+      if (!(await protectVisualEdit("创建画布")).proceed || gen !== generation.current) return;
       const kind = createKind;
       const content =
         kind === "prototype"
@@ -199,42 +329,37 @@ export default function VisualWorkbenchPanel({
         },
         scope.planningProjectId,
       );
-      setDocuments((current) => [doc, ...current]);
-      setSelected(doc);
-      setLinks([]);
-      setCreateOpen(false);
-      setCreateTitle("");
+      if (gen === generation.current) showCreatedDocument(doc);
     } catch (e) {
-      setError(errorMessage(e));
+      if (gen === generation.current) setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      actionBusy.current = false;
+      if (gen === generation.current) setBusy(false);
     }
   };
 
   const createFromCatalog = async (resource: VisualResourceSummary, title: string) => {
-    if (!scope || scope.workspaceProjectId !== workspaceProjectId || archived || busy || loading) {
+    if (!scope || scope.workspaceProjectId !== workspaceProjectId || archived || selectingRef.current || actionBusy.current || loading) {
       throw new Error("当前工作空间不可创建画布");
     }
     const gen = generation.current;
-    const { document: doc } = await collabVisualWorkspaceCreateFromTemplate(workspaceProjectId, {
-      templateId: resource.id,
-      version: resource.version,
-      title: title || undefined,
-    });
-    if (gen !== generation.current) return;
-    ++listSeq.current;
-    ++selectSeq.current;
-    setBusy(false);
-    setKindFilter("");
-    setSearch("");
-    setDocuments((current) => [doc, ...current.filter((item) => item.id !== doc.id)]);
-    setSelected(doc);
-    setLinks([]);
-    setCatalogOpen(false);
+    actionBusy.current = true;
+    try {
+      if (!(await protectVisualEdit("从模板创建画布")).proceed || gen !== generation.current) return;
+      const { document: doc } = await collabVisualWorkspaceCreateFromTemplate(workspaceProjectId, {
+        templateId: resource.id, version: resource.version, title: title || undefined,
+      });
+      if (gen !== generation.current) return;
+      showCreatedDocument(doc);
+      setCatalogOpen(false);
+    } finally { actionBusy.current = false; }
   };
 
-  const importImage = async (kind: "static_image" | "bug_annotation") => {
-    if (!scope || archived || busy) return;
+  const importImage = async (kind: VisualImageKind) => {
+    if (!scope || archived || selectingRef.current || actionBusy.current) return;
+    const gen = generation.current;
+    actionBusy.current = true;
+    setBusy(true);
     setError("");
     try {
       const path = await openDialog({
@@ -242,40 +367,24 @@ export default function VisualWorkbenchPanel({
         directory: false,
         title: "选择图片（png/jpg/jpeg/webp/gif，≤8 MiB）",
       });
-      if (typeof path !== "string") return;
-      setBusy(true);
+      if (typeof path !== "string" || gen !== generation.current) return;
+      if (!(await protectVisualEdit("导入图片并创建画布")).proceed || gen !== generation.current) return;
       const title = path.split(/[\\/]/).pop() || "导入图片";
-      const asset = await collabVisualAssetImport(scope.planningProjectId, { path, title });
-      const content = JSON.stringify({
-        assetId: asset.id,
-        width: 1280,
-        height: 720,
-        annotations: [],
-      });
-      const doc = await collabVisualWorkspaceCreate(
-        workspaceProjectId,
-        {
-          title,
-          description: "",
-          kind,
-          sourceFormat: "json",
-          sourceContent: content,
-          authoringMode: "imported",
-        },
-        scope.planningProjectId,
-      );
-      setDocuments((current) => [doc, ...current]);
-      setSelected(doc);
-      setLinks([]);
+      const doc = await collabVisualWorkspaceImportImage(workspaceProjectId, {
+        path, title: createOpen && createTitle.trim() ? createTitle.trim() : title, kind,
+      }, scope.planningProjectId);
+      if (gen === generation.current) showCreatedDocument(doc);
     } catch (e) {
-      setError(errorMessage(e));
+      if (gen === generation.current) setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      actionBusy.current = false;
+      if (gen === generation.current) setBusy(false);
     }
   };
 
   const addLink = async () => {
-    if (!selected || archived || !linkTarget.trim() || linksBusy) return;
+    if (!selected || archived || !linkTarget.trim() || linksBusy || selectingRef.current) return;
+    const seq = selectSeq.current;
     setLinksBusy(true);
     setError("");
     try {
@@ -285,47 +394,90 @@ export default function VisualWorkbenchPanel({
         linkTarget.trim(),
         linkRelation,
       );
-      setLinks((current) =>
-        current.some((item) => item.id === link.id) ? current : [link, ...current],
-      );
+      if (seq !== selectSeq.current) return;
+      setLinks((current) => [link, ...current.filter((item) => item.id !== link.id)]);
       setLinkTarget("");
     } catch (e) {
-      setError(errorMessage(e));
+      if (seq === selectSeq.current) setError(errorMessage(e));
     } finally {
-      setLinksBusy(false);
+      if (seq === selectSeq.current) setLinksBusy(false);
     }
   };
 
   const removeLink = async (id: string) => {
-    if (archived) return;
+    if (archived || linksBusy || selectingRef.current) return;
+    const seq = selectSeq.current;
     setLinksBusy(true);
     setError("");
     try {
       await collabVisualLinkRemove(id);
-      setLinks((current) => current.filter((item) => item.id !== id));
+      if (seq === selectSeq.current) setLinks((current) => current.filter((item) => item.id !== id));
     } catch (e) {
-      setError(errorMessage(e));
+      if (seq === selectSeq.current) setError(errorMessage(e));
     } finally {
-      setLinksBusy(false);
+      if (seq === selectSeq.current) setLinksBusy(false);
     }
   };
 
-  const filteredDocuments = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    return documents.filter((doc) => {
-      if (kindFilter && doc.kind !== kindFilter) return false;
-      if (!keyword) return true;
-      return (
-        doc.title.toLowerCase().includes(keyword) ||
-        doc.description.toLowerCase().includes(keyword) ||
-        (KIND_LABEL[doc.kind] ?? doc.kind).toLowerCase().includes(keyword)
-      );
+  const refreshWorkbench = () => {
+    if (selectingRef.current) return;
+    if (!scope) {
+      setScopeRefresh((value) => value + 1);
+      return;
+    }
+    refreshList();
+    if (!selected || linksBusy) return;
+    const seq = selectSeq.current;
+    setLinksBusy(true);
+    void collabVisualLinks(selected.id).then(
+      (updated) => { if (seq === selectSeq.current) setLinks(updated); },
+      (e) => { if (seq === selectSeq.current) setError(errorMessage(e)); },
+    ).finally(() => {
+      if (seq === selectSeq.current) setLinksBusy(false);
     });
-  }, [documents, kindFilter, search]);
+  };
 
   const onSaved = (next: VisualDocument) => {
-    setSelected(next);
-    setDocuments((current) => current.map((doc) => (doc.id === next.id ? next : doc)));
+    setSelected((current) => current?.id === next.id ? next : current);
+    refreshList();
+  };
+
+  const applyStyle = async (resource: VisualResourceSummary) => {
+    if (!selected || archived || selectingRef.current || actionBusy.current) throw new Error("当前画布不可编辑");
+    const gen = generation.current;
+    actionBusy.current = true;
+    try {
+      const decision = await protectVisualEdit("应用固定版本样式");
+      if (!decision.proceed || gen !== generation.current) return;
+      const base = decision.document ?? selected;
+      const { document } = await collabVisualApplyStyle(base.id, {
+        styleId: resource.id, version: resource.version, expectedRevision: base.revision,
+      });
+      if (gen !== generation.current) return;
+      onSaved(document);
+      setCatalogOpen(false);
+    } finally { actionBusy.current = false; }
+  };
+
+  const openLinkTarget = async (target: VisualLinkTarget, signal: AbortSignal): Promise<boolean> => {
+    if (!selected || selectingRef.current || actionBusy.current) return false;
+    const documentId = selected.id;
+    const gen = generation.current;
+    const isCurrent = () => !signal.aborted && generation.current === gen && selectedIdRef.current === documentId;
+    switch (target.kind) {
+      case "task":
+        return openVisualTask(target.id, isCurrent);
+      case "issue":
+      case "collab_plan":
+        if (!(await protectVisualEdit("打开关联对象")).proceed || !isCurrent()) return false;
+        return openVisualCollabTarget(target, { workspaceProjectId, documentId }, isCurrent);
+      case "workspace_item":
+        if (!onOpenWorkspaceItem) throw new Error("当前窗口无法打开项目事项。");
+        return onOpenWorkspaceItem(target.id, documentId);
+      case "planning_feature":
+        if (!onOpenPlanningFeature) throw new Error("当前窗口无法打开规划功能。");
+        return onOpenPlanningFeature(target.id, target.planningProjectId, documentId, isCurrent);
+    }
   };
 
   if (!workspaceProjectId) {
@@ -333,7 +485,7 @@ export default function VisualWorkbenchPanel({
   }
 
   return (
-    <section className="vwb" aria-label="可视化工作台" onKeyDown={(event) => {
+    <section className="vwb" data-canvas-focus={immersiveMode || undefined} aria-label="可视化工作台" onKeyDown={(event) => {
       if (event.key === "Escape" && !event.defaultPrevented) setCompactPanel(null);
     }}>
       <header className="vwb-head">
@@ -344,19 +496,26 @@ export default function VisualWorkbenchPanel({
             {projectName ? <span className="vwb-muted">{projectName}</span> : null}
           </div>
           {scope ? (
-            <StatusBadge tone={archived ? "neutral" : "info"} size="sm">
-              {archived ? "归档只读" : `计划 ${scope.planningProjectId}`}
+            <StatusBadge className="vwb-scope" tone={archived ? "neutral" : "info"} size="sm">
+              {plan && plan.id === planId ? plan.name : "当前计划"}
             </StatusBadge>
           ) : null}
+          {archived && <StatusBadge tone="neutral" size="sm">归档只读</StatusBadge>}
         </div>
         <div className="vwb-actions">
+          {onToggleImmersive && (
+            <button type="button" className="btn ghost small" aria-pressed={immersiveMode}
+              onClick={onToggleImmersive}>
+              {immersiveMode ? "退出画布专注" : "画布专注"}
+            </button>
+          )}
           <button className="btn ghost small" type="button" onClick={() => setCatalogOpen(true)}>
             <LibraryBig size={14} aria-hidden="true" /> 资源库
           </button>
           <button
             className="btn ghost small"
-            onClick={() => void refreshList()}
-            disabled={busy || loading}
+            onClick={refreshWorkbench}
+            disabled={busy || loading || listLoading || selecting}
             data-tip="刷新画布"
             aria-label="刷新画布"
           >
@@ -365,21 +524,22 @@ export default function VisualWorkbenchPanel({
           <button
             className="btn primary small"
             onClick={() => setCreateOpen(true)}
-            disabled={archived || !scope || busy}
+            disabled={archived || !scope || busy || selecting}
           >
             <Plus size={14} /> 新建画布
           </button>
           <button
             className="btn ghost small"
             onClick={() => void importImage("static_image")}
-            disabled={archived || !scope || busy}
+            disabled={archived || !scope || busy || selecting}
           >
-            <FileImage size={14} /> 导入图片
+            <FileImage size={14} /> 导入图片（静态）
           </button>
         </div>
       </header>
+      {selecting && <div className="vwb-muted" role="status">正在打开画布…</div>}
 
-      {error ? (
+      {error && !createOpen ? (
         <div className="vwb-error" role="alert">
           <span>{error}</span>
           <button className="btn ghost small" onClick={() => setError("")} aria-label="关闭错误">
@@ -403,19 +563,23 @@ export default function VisualWorkbenchPanel({
       <div
         className={`vwb-grid${collapsedLeft ? " is-left-collapsed" : ""}${
           collapsedRight ? " is-right-collapsed" : ""
-        }`}
+        }${immersiveMode ? " is-canvas-focus" : ""}`}
         data-compact-panel={compactPanel ?? undefined}
       >
-        {(!collapsedLeft || compactPanel === "list") ? (
+        {((!immersiveMode && !collapsedLeft) || compactPanel === "list") ? (
           <VisualCanvasSidebar
             documents={documents}
-            filteredDocuments={filteredDocuments}
             selected={selected}
-            loading={loading}
+            located={selected?.id === externalSelectionId && scope?.workspaceProjectId === workspaceProjectId ? selected : null}
+            loading={loading || listLoading}
             search={search}
             kindFilter={kindFilter}
-            onSearch={setSearch}
-            onKindFilter={setKindFilter}
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPage={(value) => { if (value !== page) { ++listSeq.current; setPage(value); } }}
+            onSearch={(value) => { if (value !== search) { ++listSeq.current; setPage(1); setSearch(value); } }}
+            onKindFilter={(value) => { if (value !== kindFilter) { ++listSeq.current; setPage(1); setKindFilter(value); } }}
             onSelect={(id) => { setCompactPanel(null); void selectDocument(id); }}
             onCollapse={() => compactPanel === "list" ? setCompactPanel(null) : setCollapsedLeft(true)}
           />
@@ -429,9 +593,9 @@ export default function VisualWorkbenchPanel({
           </button>
         )}
 
-        <main className="vwb-main">
+        <main className="vwb-main" ref={canvasPanelRef} inert={selecting} aria-busy={selecting}>
           {selected ? (
-            <VisualViewer doc={selected} onUpdate={onSaved} readOnly={archived} fitGraphPreview />
+            <VisualViewer key={selected.id} doc={selected} onUpdate={onSaved} readOnly={archived} fitGraphPreview registerEditGuard={registerEditGuard} />
           ) : loading ? (
             <div className="vwb-main-state">
               <Loader2 size={20} className="spin" /> 正在读取可视化工作台…
@@ -445,7 +609,7 @@ export default function VisualWorkbenchPanel({
                   : "新建流程图、架构图、数据流图或交互原型；也可以导入图片做标注。"
               }
               action={
-                <button className="btn small" onClick={() => setCreateOpen(true)} disabled={archived}>
+                <button className="btn small" onClick={() => setCreateOpen(true)} disabled={archived || !scope || busy}>
                   <Plus size={14} /> 新建画布
                 </button>
               }
@@ -453,16 +617,18 @@ export default function VisualWorkbenchPanel({
           )}
         </main>
 
-        {(!collapsedRight || compactPanel === "details") ? (
+        {((!immersiveMode && !collapsedRight) || compactPanel === "details") ? (
           <VisualPropertiesPanel
             selected={selected}
+            workspaceProjectId={workspaceProjectId}
             links={links}
+            onOpenLinkTarget={openLinkTarget}
             archived={archived}
             linksBusy={linksBusy}
             linkKind={linkKind}
             linkTarget={linkTarget}
             linkRelation={linkRelation}
-            onLinkKind={setLinkKind}
+            onLinkKind={(kind) => { setLinkKind(kind); setLinkTarget(""); }}
             onLinkTarget={setLinkTarget}
             onLinkRelation={setLinkRelation}
             onAddLink={() => void addLink()}
@@ -485,6 +651,8 @@ export default function VisualWorkbenchPanel({
           key={workspaceProjectId}
           onClose={() => setCatalogOpen(false)}
           onCreate={scope && !archived && !busy && !loading ? createFromCatalog : undefined}
+          activeDocument={selected}
+          onApplyStyle={scope && selected && !archived ? applyStyle : undefined}
         />
       )}
       <VisualCreateDialog
@@ -492,10 +660,12 @@ export default function VisualWorkbenchPanel({
         createKind={createKind}
         createTitle={createTitle}
         busy={busy}
-        onClose={() => setCreateOpen(false)}
+        error={error}
+        onClose={() => { if (!busy) { setCreateOpen(false); setError(""); } }}
         onKind={setCreateKind}
         onTitle={setCreateTitle}
         onCreate={(template) => void createDocument(template)}
+        onImport={(kind) => void importImage(kind)}
       />
     </section>
   );

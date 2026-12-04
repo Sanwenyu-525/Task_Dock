@@ -263,6 +263,9 @@ export interface AssetContent {
   id: string;
   mime: string;
   sizeBytes: number;
+  sha256?: string;
+  width?: number | null;
+  height?: number | null;
   /** 不含 data: 前缀的 base64。 */
   base64: string;
 }
@@ -514,13 +517,36 @@ export const collabVisualWorkspaceList = (
   kind?: string,
   page = 1,
   pageSize = 50,
+  query?: string,
 ) =>
   invoke<Page<VisualDocument>>("collab_visual_workspace_list", {
     workspaceProjectId,
     kind,
     page,
     pageSize,
+    query,
   });
+
+export type VisualImageKind = "static_image" | "bug_annotation";
+
+export const collabVisualWorkspaceImportImage = (
+  workspaceProjectId: string,
+  input: { path: string; title: string; kind: VisualImageKind; description?: string; planId?: string | null },
+  planningProjectId?: string,
+) => invoke<VisualDocument>("collab_visual_workspace_import_image", { workspaceProjectId, planningProjectId, input });
+
+export interface VisualLinkTarget {
+  id: string;
+  kind: VisualLink["targetKind"];
+  /** Owning planning container, not necessarily the workspace active plan. */
+  planningProjectId?: string;
+  name: string;
+  status: string;
+  description?: string | null;
+}
+
+export const collabVisualLinkTargets = (workspaceProjectId: string, targetKind: VisualLink["targetKind"], query?: string) =>
+  invoke<VisualLinkTarget[]>("collab_visual_link_targets", { workspaceProjectId, targetKind, query });
 
 export interface VisualLink {
   id: string;
@@ -528,6 +554,7 @@ export interface VisualLink {
   documentId: string;
   targetKind: "issue" | "collab_plan" | "task" | "planning_feature" | "workspace_item";
   targetId: string;
+  target?: VisualLinkTarget;
   relation: "related" | "evidence_for" | "illustrates" | "implements";
   createdBy: string;
   createdAt: string;
@@ -616,8 +643,23 @@ export const collabVisualAssetList = (projectId: string, documentId?: string) =>
 export const collabVisualAssetArchive = (id: string) =>
   invoke<VisualAsset>("collab_visual_asset_archive", { id });
 
-export const collabAssetRead = (id: string) =>
-  invoke<AssetContent>("collab_asset_read", { id });
+export const collabAssetRead = (id: string, documentId?: string) =>
+  invoke<AssetContent>("collab_asset_read", { id, documentId });
+
+export type ImageReplacementPolicy = "clear" | "preserve";
+
+export const collabVisualPreviewImage = (path: string) =>
+  invoke<AssetContent & { width: number; height: number; sha256: string }>("collab_visual_preview_image", { path });
+
+export const collabVisualReplaceImage = (input: {
+  id: string;
+  expectedRevision: number;
+  patch: { sourceContent: string; sourceFormat: "json" };
+  path: string;
+  annotationPolicy?: ImageReplacementPolicy;
+  expectedImageSha256: string;
+  changeSummary?: string;
+}) => invoke<VisualDocument>("collab_visual_replace_image", input);
 
 export const collabAiModify = (
   id: string,

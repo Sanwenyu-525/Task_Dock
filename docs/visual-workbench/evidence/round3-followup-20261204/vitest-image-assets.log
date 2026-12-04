@@ -1,0 +1,38 @@
+command=npm test -- --maxWorkers=2 src/components/collab/editors/ImageAnnotator.test.tsx src/components/collab/editors/ImageRenderer.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx
+start=2026-12-04T19:02:05.1365286+08:00
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/collab/editors/ImageAnnotator.test.tsx src/components/collab/editors/ImageRenderer.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx
+
+
+ RUN  v3.2.7 [repo]
+
+ ✓ src/components/collab/editors/ImageAnnotator.test.tsx (10 tests) 3059ms
+   ✓ ImageAnnotator > 绘制矩形标注并保存为独立标注层  872ms
+   ✓ ImageAnnotator > 拖拽缩放把手调整标注尺寸  320ms
+   ✓ 可从任意方向画箭头、添加文字和删除选中的标注  385ms
+   ✓ 完整性报错后重选原始 SHA 可保存修复并保留标注，不展示损坏内容  320ms
+ ✓ src/components/collab/editors/ImageRenderer.test.tsx (8 tests) 308ms
+ ✓ src/components/visual-workbench/VisualAuthoringSession.test.tsx (13 tests) 19087ms
+   ✓ 真实编辑器 flowchart > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  2606ms
+   ✓ 真实编辑器 flowchart > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  1582ms
+   ✓ 真实编辑器 prototype > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  1484ms
+   ✓ 真实编辑器 prototype > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  1182ms
+   ✓ 真实编辑器 bug_annotation > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  1013ms
+   ✓ 真实编辑器 bug_annotation > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  1048ms
+   ✓ 工作区守卫单次保存，在等待期间拒绝竞争的项目切换  888ms
+   ✓ 先保存草稿，再用返回的新 revision 应用固定样式  1212ms
+   ✓ 版本历史按保存 version 刷新；恢复前保护草稿，保存失败的导出不会继续  2936ms
+   ✓ 替换标注图片先探测、不落库，保留标注按尺寸换算，写失败可安全放弃  1376ms
+   ✓ 导出已保存版本不修改草稿；保存并导出按正确顺序写入再导出  1658ms
+   ✓ 不同图片的取消与探测失败保留当前原图和标注；明确清空才提交原子替换  1728ms
+   ✓ 外部更新文档 revision 不能隐式覆盖本地编辑，也不能替换保存的 expectedRevision  366ms
+
+ Test Files  3 passed (3)
+      Tests  31 passed (31)
+   Start at  19:02:07
+   Duration  34.39s (transform 7.14s, setup 80ms, collect 19.06s, tests 22.45s, environment 11.08s, prepare 658ms)
+
+
+end=2026-12-04T19:02:42.3881687+08:00
+exit=0

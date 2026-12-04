@@ -1,0 +1,16 @@
+command=npm test -- --maxWorkers=2 src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/creative/novel/novelGraph/novelGraph.providers.test.ts (3 tests) 255ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  19:49:01
+   Duration  9.10s (transform 288ms, setup 177ms, collect 1.35s, tests 255ms, environment 5.84s, prepare 391ms)
+
+exit=0

@@ -29,10 +29,17 @@ export interface GraphLayout {
   height?: number;
 }
 
+export interface GraphStylePreset {
+  id: string;
+  version: string;
+  sha256?: string;
+}
+
 export interface GraphContent {
   nodes: GraphNode[];
   edges: GraphEdge[];
   layout: GraphLayout;
+  stylePreset?: GraphStylePreset;
 }
 
 export const NODE_W = 160;
@@ -127,13 +134,24 @@ export function parseGraph(raw: string): GraphContent {
   const rawLayout = (obj.layout ?? {}) as Record<string, unknown>;
   const direction: LayoutDirection = rawLayout.direction === "LR" ? "LR" : "TB";
   const bounds = graphBounds(nodes);
+  const preset = obj.stylePreset;
+  const stylePreset = preset && typeof preset === "object"
+    && "id" in preset && typeof preset.id === "string"
+    && "version" in preset && typeof preset.version === "string"
+    ? {
+      id: preset.id,
+      version: preset.version,
+      ...("sha256" in preset && typeof preset.sha256 === "string" ? { sha256: preset.sha256 } : {}),
+    }
+    : undefined;
   return {
+    stylePreset,
     nodes,
     edges,
     layout: {
       direction,
-      width: Math.max(320, num(rawLayout.width, Math.max(720, bounds.width + 120))),
-      height: Math.max(320, num(rawLayout.height, Math.max(360, bounds.height + 120))),
+      width: Math.max(320, num(rawLayout.width, Math.max(720, bounds.width + 100))),
+      height: Math.max(320, num(rawLayout.height, Math.max(360, bounds.height + 124))),
     },
   };
 }

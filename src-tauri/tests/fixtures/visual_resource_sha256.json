@@ -1,0 +1,22 @@
+{
+  "agent-call-chain-visual@1.0.0": "99f871185c2f1a2b3efe4f1e6ad87da74ed7768ebd544a9f6a9312e8e8c792c0",
+  "agent-call-chain@1.0.0": "362824e52d64ff725108803201c99c4b9cf4a3adc740ecc363dd49362afddf79",
+  "bug-diagnosis-visual@1.0.0": "94f1ab9f3af2a62f7311a6766f0ce9d861d4d7c5f05a82c0957f47ad86821556",
+  "bug-diagnosis@1.0.0": "495a0915fe46097f253d57efa2d42283f474accbccca979f2da65f30f9c6a123",
+  "c4-container@1.0.0": "c14769d5d6616222c40359c9a3bca08d60d86e570692396dcf30be79767f32d5",
+  "dark-technical@1.0.0": "229be843afd20a098c61b7a7dd1e5afaab48e4a2b8176baf217e233bc449eea8",
+  "data-flow-basic@1.0.0": "a0262d67df17faf8e53f9b405a6faa5ad2e4ff9377b042dfec90801a1f17c023",
+  "dataflow-visual@1.0.0": "1e43e0cb3dbcd736397ef1b88a957b13c66a607eb1b3ac18b14c44429ddd4e1c",
+  "feature-delivery-flow@1.0.0": "bd49707cd40b233957b23f131f5f910aae884ebb056431b6f8f987d951bb9d73",
+  "feature-visualization@1.0.0": "20060c05cbe869ec0fcfac4154dfd2b4f236bbd2d6508e253950167fc79a2e2e",
+  "form-workflow-prototype@1.0.0": "4027fda2553ea752f4714b1ec6bda71d76e42c2c2f34ccf90ff58152093874b1",
+  "minimal-monochrome@1.0.0": "c614db1cd84527af6670435939652a5885e391b066c051d5f25a66129dddff98",
+  "product-dashboard-wireframe@1.0.0": "2b8b3c1168876510b400ce61aa0efad2be39f88408827979a0e28aadd12f01a6",
+  "product-design@1.0.0": "9cad927915b8305f051288d82b589a11a64e00c9edc6819de84a053285b60e44",
+  "product-prototype-visual@1.0.0": "889b8f0c2d7d97d0b72e4fe2da0ede55af301a4af3197a65b6a1e759f684f997",
+  "system-architecture-visual@1.0.0": "6a60f41babfd7a36e788ffb01dd13af0c265ed5b9d4be3f7bab8cf24ddc64d5f",
+  "system-architecture@1.0.0": "b1fc8bb67644d74a537e0aa2be1fcb653281aff94301df991ee2173067692ce7",
+  "taskdock-blueprint@1.0.0": "4c0908726df2d918c648a6816ff5737033e2611fa0119631a46bb8aa5f0fad8b",
+  "taskdock-default@1.0.0": "84bf9872ecabff39ac58359d456da42cee41f18a01a1c44168746c8ebd9b6be6",
+  "user-journey@1.0.0": "baf58b73a377f8c17a8ff24379b9136a3e369310e8fab2f85225741c37652cbc"
+}

@@ -1,0 +1,8 @@
+command=npm run styles:guard -- --files src/components/graph-canvas/graph-canvas.css,src/components/collab/editors/graph-editor.css,src/components/graph-canvas/GraphCanvas.tsx,src/components/graph-canvas/GraphCanvasViewport.tsx,src/components/collab/editors/GraphEditor.tsx
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/components/graph-canvas/graph-canvas.css,src/components/collab/editors/graph-editor.css,src/components/graph-canvas/GraphCanvas.tsx,src/components/graph-canvas/GraphCanvasViewport.tsx,src/components/collab/editors/GraphEditor.tsx
+
+
+[styles-guard] 5 个样式文件：未新增字面值，通过。
+exit=0

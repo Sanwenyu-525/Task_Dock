@@ -4,7 +4,7 @@
 //! 拖拽过程不写数据库。AI 修改先取候选内容，用户确认后才落库。
 
 import {
-  useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import Select from "../../ui/Select";
+import { GraphCanvas, screenToWorld, useGraphViewport } from "../../graph-canvas";
 import {
   collabAiModify,
   collabVisualExport,
@@ -37,6 +38,8 @@ import {
 } from "../../../lib/collab";
 import { errorMessage } from "../../../lib/errors";
 import GraphPreview from "./GraphPreview";
+import { GraphNodeVisual, edgeGeometry, graphNodeFill, useGraphEditorTheme } from "./graph-editor-theme";
+import { useVisualEditorSession, type RegisterVisualEditSession, type VisualExportRequest } from "./visual-edit-session";
 import {
   DIRECTION_OPTIONS,
   GRAPH_PALETTES,
@@ -59,40 +62,39 @@ export interface GraphEditorProps {
   doc: VisualDocument;
   onSaved: (doc: VisualDocument) => void;
   onError?: (message: string) => void;
+  registerEditSession?: RegisterVisualEditSession;
+  requestExport?: VisualExportRequest;
 }
 
-type DragState =
-  | {
-      kind: "node";
-      startX: number;
-      startY: number;
-      base: GraphContent;
-      ids: string[];
-      snapshot: GraphContent;
-      moved: boolean;
-    }
-  | {
-      kind: "pan";
-      startX: number;
-      startY: number;
-      panStart: { x: number; y: number };
-      moved: boolean;
-    }
-  | null;
+type DragState = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  zoom: number;
+  base: GraphContent;
+  ids: string[];
+  snapshot: GraphContent;
+  moved: boolean;
+} | null;
 
-export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps) {
+const VIEW_ZOOM_LIMITS = { minZoom: 0.4, maxZoom: 2 };
+
+export default function GraphEditor({ doc, onSaved, onError, registerEditSession, requestExport }: GraphEditorProps) {
   const kind = isGraphKind(doc.kind) ? doc.kind : "flowchart";
   const palette = GRAPH_PALETTES[kind];
   const [graph, setGraph] = useState<GraphContent>(() => parseGraph(doc.sourceContent));
   const graphRef = useRef(graph);
+  const { theme, error: themeError } = useGraphEditorTheme(graph.stylePreset);
+  const svgNamespace = useId();
+  const arrowId = `graph-arrow-${svgNamespace}`;
   graphRef.current = graph;
   const [history, setHistory] = useState<GraphContent[]>([]);
   const [future, setFuture] = useState<GraphContent[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const { viewport, setViewport, zoomBy } = useGraphViewport(VIEW_ZOOM_LIMITS);
+  const [fitKey, setFitKey] = useState<number>();
   const [preview, setPreview] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,16 +105,20 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
   const [proposal, setProposal] = useState<AiProposal | null>(null);
   const dragRef = useRef<DragState>(null);
 
-  useEffect(() => {
-    setGraph(parseGraph(doc.sourceContent));
+  const reset = (committed: VisualDocument) => {
+    const parsed = parseGraph(committed.sourceContent);
+    graphRef.current = parsed;
+    setGraph(parsed);
     setHistory([]);
     setFuture([]);
     setSelectedIds([]);
     setSelectedEdgeId(null);
     setDirty(false);
     setProposal(null);
+    dragRef.current = null;
+    setSummary("");
     setError("");
-  }, [doc.id, doc.revision, doc.sourceContent]);
+  };
 
   const selectedNode = useMemo(
     () => graph.nodes.find((n) => n.id === selectedIds[0]) ?? null,
@@ -140,6 +146,19 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
   const bounds = useMemo(() => graphBounds(graph.nodes), [graph.nodes]);
   const canvasWidth = Math.max(320, graph.layout.width ?? bounds.width + 120);
   const canvasHeight = Math.max(320, graph.layout.height ?? bounds.height + 120);
+  const nodeWidth = theme?.nodeWidth ?? NODE_W;
+  const nodeHeight = theme?.nodeHeight ?? NODE_H;
+  const fitBounds = useMemo(() => {
+    if (graph.nodes.length === 0) return null;
+    const x = Math.min(...graph.nodes.map((node) => node.x));
+    const y = Math.min(...graph.nodes.map((node) => node.y));
+    return {
+      x,
+      y,
+      width: Math.max(...graph.nodes.map((node) => node.x + nodeWidth)) - x,
+      height: Math.max(...graph.nodes.map((node) => node.y + nodeHeight)) - y,
+    };
+  }, [graph.nodes, nodeWidth, nodeHeight]);
 
   const fail = (e: unknown) => {
     const message = errorMessage(e);
@@ -228,7 +247,7 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
   };
 
   const onNodePointerDown = (event: ReactPointerEvent, node: GraphNode) => {
-    if (preview) return;
+    if (preview || dragRef.current || (event.button != null && event.button !== 0)) return;
     event.stopPropagation();
     if (connectFrom) {
       connect(node.id);
@@ -246,9 +265,10 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
     setSelectedIds(ids);
     setSelectedEdgeId(null);
     dragRef.current = {
-      kind: "node",
+      pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      zoom: viewport.zoom,
       base: graphRef.current,
       ids,
       snapshot: graphRef.current,
@@ -257,33 +277,21 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
-  const onCanvasPointerDown = (event: ReactPointerEvent) => {
-    if (preview) return;
-    if (event.target === event.currentTarget) {
-      setSelectedIds([]);
-      setSelectedEdgeId(null);
-      setConnectFrom(null);
-    }
-    dragRef.current = {
-      kind: "pan",
-      startX: event.clientX,
-      startY: event.clientY,
-      panStart: pan,
-      moved: false,
-    };
+  const onCanvasPointerDown = () => {
+    setSelectedIds([]);
+    setSelectedEdgeId(null);
+    setConnectFrom(null);
   };
 
   const onPointerMove = (event: ReactPointerEvent) => {
     const drag = dragRef.current;
-    if (!drag) return;
-    const dx = (event.clientX - drag.startX) / zoom;
-    const dy = (event.clientY - drag.startY) / zoom;
-    if (drag.kind === "pan") {
-      if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
-      setPan({ x: drag.panStart.x + dx, y: drag.panStart.y + dy });
-      return;
-    }
-    if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const { x: dx, y: dy } = screenToWorld(
+      { x: event.clientX - drag.startX, y: event.clientY - drag.startY },
+      { pan: { x: 0, y: 0 }, zoom: drag.zoom },
+    );
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) <= 2) return;
+    drag.moved = true;
     const ids = new Set(drag.ids);
     const next: GraphContent = {
       ...drag.base,
@@ -302,11 +310,11 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
     setDirty(true);
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (event: ReactPointerEvent) => {
     const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
-    if (!drag) return;
-    if (drag.kind === "node" && drag.moved) {
+    if (drag.moved) {
       setHistory((h) => [...h.slice(-49), drag.snapshot]);
       setFuture([]);
     }
@@ -353,36 +361,25 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
     });
   };
 
-  const save = async () => {
-    // 无修改不产生版本：后端同样按内容比对拒绝空更新，这里提前给出明确提示。
-    if (!dirty) {
-      setError("没有需要保存的修改");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const next = await collabVisualUpdate(
-        doc.id,
-        doc.revision,
-        {
-          title: doc.title,
-          sourceContent: JSON.stringify(graphRef.current),
-          sourceFormat: "json",
-        },
-        summary.trim() || "图表编辑",
-      );
-      setDirty(false);
-      setSummary("");
-      onSaved(next);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { save } = useVisualEditorSession({
+    doc, dirty, busy, register: registerEditSession, reset, onSaved, reportError: fail,
+    reportBusy: setBusy,
+    readDraft: () => ({ sourceContent: JSON.stringify(graphRef.current) }),
+    persist: async (base) => {
+      setError("");
+      const sourceContent = JSON.stringify(graphRef.current);
+      if (sourceContent === JSON.stringify(parseGraph(base.sourceContent))) return base;
+      return collabVisualUpdate(base.id, base.revision, { sourceContent, sourceFormat: "json" },
+        summary.trim() || "图表编辑");
+    },
+  });
 
   const exportFile = async (format: "svg" | "json") => {
+    if (requestExport) return requestExport(format);
+    if (dirty) {
+      setError("当前有未保存修改，请先保存再导出。");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -425,7 +422,8 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
   };
 
   const applyProposal = async () => {
-    if (!proposal) return;
+    if (!proposal || busy) return;
+    if (dirty) { setError("请先保存或放弃当前草稿，再应用提案。"); return; }
     // 与原型一致：提案必须按生成时的 baseRevision 应用，文档已更新则要求重新生成。
     if (proposal.baseRevision !== doc.revision) {
       setError(
@@ -479,15 +477,11 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
     if (event.key === "Escape") setConnectFrom(null);
   };
 
-  const layerStyle: CSSProperties = {
-    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-    transformOrigin: "0 0",
-    width: canvasWidth,
-    height: canvasHeight,
-  };
-
   return (
-    <div className="graph-editor" onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} tabIndex={0} onKeyDown={onKeyDown}>
+    <div className="graph-editor" inert={busy} aria-busy={busy} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onLostPointerCapture={onPointerUp}
+      onPointerLeave={(event) => {
+        if (!(event.target instanceof Element && event.target.hasPointerCapture?.(event.pointerId))) onPointerUp(event);
+      }} tabIndex={0} onKeyDown={onKeyDown}>
       <div className="graph-editor-toolbar" role="toolbar" aria-label="图表编辑工具栏">
         <button className="btn icon-btn" aria-label="撤销" data-tip="撤销（Ctrl+Z）" onClick={undo} disabled={!history.length || preview}>
           <Undo2 size={14} />
@@ -512,12 +506,15 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
           <LayoutGrid size={14} /> 自动布局
         </button>
         <span className="graph-toolbar-sep" />
-        <button className="btn ghost small" onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.1).toFixed(2))))}>
+        <button className="btn ghost small" onClick={() => zoomBy(-0.1)}>
           缩小
         </button>
-        <span className="collab-zoom-label">{Math.round(zoom * 100)}%</span>
-        <button className="btn ghost small" onClick={() => setZoom((z) => Math.min(2, Number((z + 0.1).toFixed(2))))}>
+        <span className="collab-zoom-label">{Math.round(viewport.zoom * 100)}%</span>
+        <button className="btn ghost small" onClick={() => zoomBy(0.1)}>
           放大
+        </button>
+        <button className="btn ghost small" disabled={preview} onClick={() => setFitKey((key) => (key ?? 0) + 1)}>
+          适应画布
         </button>
         <span className="graph-toolbar-sep" />
         <button className={`btn ghost small ${preview ? "is-active" : ""}`} onClick={() => setPreview((v) => !v)}>
@@ -554,7 +551,7 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
       ) : null}
 
       {preview ? (
-        <GraphPreview graph={graph} />
+        <GraphPreview sourceContent={JSON.stringify(graph)} />
       ) : (
         <div className="graph-editor-body">
           <aside className="graph-palette" aria-label="组件面板">
@@ -576,28 +573,40 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
             </div>
           </aside>
 
-          <div
-            className="graph-canvas"
-            onPointerDown={onCanvasPointerDown}
-            data-testid="graph-canvas"
-            aria-label="图表画布"
+          <GraphCanvas
+            className={`graph-canvas${theme ? " has-renderer-theme" : ""}`}
+            style={theme ? {
+              backgroundColor: theme.tokens.background,
+              "--graph-stroke": theme.tokens.border,
+              "--graph-stroke-width": theme.tokens.borderWidth,
+            } as CSSProperties : undefined}
+            onBackgroundPointerDown={onCanvasPointerDown}
+            testId="graph-canvas"
+            ariaLabel="图表画布"
+            worldSize={{ width: canvasWidth, height: canvasHeight }}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            interactionMode="edit"
+            grid={theme ? "dots" : "lines"}
+            gridColor={theme?.tokens.grid}
+            gridSize={theme?.gridSize}
+            gridDot={theme?.gridDot}
+            fitBounds={fitBounds}
+            fitKey={fitKey}
+            {...VIEW_ZOOM_LIMITS}
+            status={themeError ? <span className="graph-theme-error" role="status">图表样式不可用，当前显示临时外观</span> : null}
           >
-            <div className="graph-layer" style={layerStyle}>
               <svg className="graph-edges" width={canvasWidth} height={canvasHeight}>
                 <defs>
-                  <marker id="g-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                    <path d="M0,0 L8,4 L0,8 z" className="graph-arrow-head" />
+                  <marker id={arrowId} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d={theme?.markerPath ?? "M0 0 L8 4 L0 8 Z"} className="graph-arrow-head" />
                   </marker>
                 </defs>
                 {graph.edges.map((edge) => {
                   const from = graph.nodes.find((n) => n.id === edge.from);
                   const to = graph.nodes.find((n) => n.id === edge.to);
                   if (!from || !to) return null;
-                  const horizontal = graph.layout.direction === "LR";
-                  const x1 = horizontal ? from.x + NODE_W : from.x + NODE_W / 2;
-                  const y1 = horizontal ? from.y + NODE_H / 2 : from.y + NODE_H;
-                  const x2 = horizontal ? to.x : to.x + NODE_W / 2;
-                  const y2 = horizontal ? to.y + NODE_H / 2 : to.y;
+                  const { x1, y1, x2, y2, labelX, labelY } = edgeGeometry(from, to, graph.layout.direction, theme);
                   return (
                     <g key={edge.id}>
                       <line
@@ -606,7 +615,7 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
                         x2={x2}
                         y2={y2}
                         className={`graph-edge ${selectedEdgeId === edge.id ? "is-selected" : ""}`}
-                        markerEnd="url(#g-arrow)"
+                        markerEnd={`url(#${arrowId})`}
                       />
                       <line
                         x1={x1}
@@ -614,6 +623,7 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
                         x2={x2}
                         y2={y2}
                         className="graph-edge-hit"
+                        data-graph-interactive
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           setSelectedEdgeId(edge.id);
@@ -621,7 +631,9 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
                         }}
                       />
                       {edge.label ? (
-                        <text x={(x1 + x2) / 2 + 4} y={(y1 + y2) / 2 - 4} className="graph-edge-label">
+                        <text x={labelX} y={labelY} className="graph-edge-label" style={theme ? {
+                          fill: theme.tokens.text, fontFamily: theme.tokens.fontFamily, fontSize: theme.tokens.bodySize,
+                        } : undefined}>
                           {edge.label}
                         </text>
                       ) : null}
@@ -639,19 +651,20 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
                   style={{
                     left: node.x,
                     top: node.y,
-                    ...(node.color ? { borderColor: node.color } : {}),
+                    ...(theme ? { width: theme.nodeWidth, height: theme.nodeHeight } : {}),
+                    ...(!theme && node.color ? { borderColor: node.color } : {}),
                   }}
                   onPointerDown={(e) => onNodePointerDown(e, node)}
                   role="button"
                   tabIndex={-1}
                   aria-label={`节点 ${node.label}`}
                 >
-                  <span className="graph-node-title">{node.label}</span>
-                  <span className="graph-node-kind">{node.kind}</span>
+                  {theme ? <GraphNodeVisual node={node} theme={theme} /> : (
+                    <span className="graph-node-title">{node.label}</span>
+                  )}
                 </div>
               ))}
-            </div>
-          </div>
+          </GraphCanvas>
 
           <aside className="graph-properties" aria-label="属性面板">
             <strong>属性</strong>
@@ -726,7 +739,7 @@ export default function GraphEditor({ doc, onSaved, onError }: GraphEditorProps)
                       key={color.label}
                       type="button"
                       className={`graph-color-dot ${selectedNode.color === color.value || (!selectedNode.color && !color.value) ? "is-active" : ""}`}
-                      style={color.value ? { background: color.value } : undefined}
+                      style={{ background: theme ? graphNodeFill(theme, color.value) : color.value || undefined }}
                       aria-label={`颜色 ${color.label}`}
                       data-tip={color.label}
                       onClick={() => {

@@ -1,0 +1,20 @@
+verified debug sha=62df6a3b4642d7aa0e2b220dd2e726aeb11fc41e5ec388b0570d12f636625013
+command=node tmp/visual-round3-followup-20261204/native-followup.mjs
+PASS 真实 WorkbenchHost 的 Planning Feature：摘要、取消保草稿、精确定位和返回
+FAIL 外部定位：其他分页、搜索为空、连续定位及恢复普通分页 locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '可视化工作台' }).locator('.collab-visual-viewer').locator('.collab-visual-title').getByText('外部定位第二页原始目标', { exact: true }) to be visible
+
+    at assertCenter (<repo>\tmp\visual-round3-followup-20261204\native-followup.mjs:115:96)
+    at assertSelected (<repo>\tmp\visual-round3-followup-20261204\native-followup.mjs:117:11)
+    at <repo>\tmp\visual-round3-followup-20261204\native-followup.mjs:192:11
+    at async test (<repo>\tmp\visual-round3-followup-20261204\native-followup.mjs:65:8)
+    at async file:///<repo>/tmp/visual-round3-followup-20261204/native-followup.mjs:182:3 {
+  log: [
+    "  - waiting for getByRole('region', { name: '可视化工作台' }).locator('.collab-visual-viewer').locator('.collab-visual-title').getByText('外部定位第二页原始目标', { exact: true }) to be visible"
+  ],
+  name: 'TimeoutError'
+}
+PASS 原生 IPC：哈希拒绝篡改与历史恢复，重导相同原图后回读
+evidence <repo>\tmp\visual-round3-followup-20261204\native-71tLOG
+exit=1

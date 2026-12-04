@@ -1,0 +1,126 @@
+error: extern location for task_dock_lib does not exist: C:\Users\ASUS\AppData\Local\Temp\task-dock-windows-phase1-r2-dev-20261204\debug\deps\libtask_dock_lib-d439c6bfc0622462.rlib
+  --> src-tauri/tests/collab_workbench.rs:13:5
+   |
+13 | use task_dock_lib::collab::model::*;
+   |     ^^^^^^^^^^^^^
+
+error[E0432]: unresolved imports `task_dock_lib::collab::actor::Actor`, `task_dock_lib::collab::service::Core`, `task_dock_lib::db::Db`, `task_dock_lib::collab::assets::PendingVisualFiles`
+  --> src-tauri/tests/collab_workbench.rs:12:5
+   |
+12 | use task_dock_lib::collab::actor::Actor;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+13 | use task_dock_lib::collab::model::*;
+14 | use task_dock_lib::collab::service::Core;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+15 | use task_dock_lib::db::Db;
+   |     ^^^^^^^^^^^^^^^^^^^^^
+16 |
+17 | use task_dock_lib::collab::assets::PendingVisualFiles;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0425]: cannot find type `VisualInput` in this scope
+  --> src-tauri/tests/collab_workbench.rs:64:60
+   |
+64 | fn graph_input(title: &str, content: serde_json::Value) -> VisualInput {
+   |                                                            ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualInput` in this scope
+  --> src-tauri/tests/collab_workbench.rs:65:5
+   |
+65 |     VisualInput {
+   |     ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualPatch` in this scope
+   --> src-tauri/tests/collab_workbench.rs:115:18
+    |
+115 |                 &VisualPatch {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualPatch` in this scope
+   --> src-tauri/tests/collab_workbench.rs:134:18
+    |
+134 |                 &VisualPatch {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualInput` in this scope
+   --> src-tauri/tests/collab_workbench.rs:167:18
+    |
+167 |                 &VisualInput {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `PatchOp` in this scope
+   --> src-tauri/tests/collab_workbench.rs:181:73
+    |
+181 |     let page_op = |op: &str, page_id: Option<&str>, name: Option<&str>| PatchOp {
+    |                                                                         ^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `PatchOp` in this scope
+   --> src-tauri/tests/collab_workbench.rs:222:21
+    |
+222 |                     PatchOp {
+    |                     ^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualPatch` in this scope
+   --> src-tauri/tests/collab_workbench.rs:287:18
+    |
+287 |                 &VisualPatch {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualPatch` in this scope
+   --> src-tauri/tests/collab_workbench.rs:317:18
+    |
+317 |                 &VisualPatch {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualAssetInput` in this scope
+   --> src-tauri/tests/collab_workbench.rs:356:14
+    |
+356 |             &VisualAssetInput {
+    |              ^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualAssetInput` in this scope
+   --> src-tauri/tests/collab_workbench.rs:371:14
+    |
+371 |             &VisualAssetInput {
+    |              ^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualAssetInput` in this scope
+   --> src-tauri/tests/collab_workbench.rs:394:14
+    |
+394 |             &VisualAssetInput {
+    |              ^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualAssetInput` in this scope
+   --> src-tauri/tests/collab_workbench.rs:430:14
+    |
+430 |             &VisualAssetInput {
+    |              ^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualInput` in this scope
+   --> src-tauri/tests/collab_workbench.rs:444:18
+    |
+444 |                 &VisualInput {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualInput` in this scope
+   --> src-tauri/tests/collab_workbench.rs:474:18
+    |
+474 |                 &VisualInput {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualPatch` in this scope
+   --> src-tauri/tests/collab_workbench.rs:557:18
+    |
+557 |                 &VisualPatch {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `VisualPatch` in this scope
+   --> src-tauri/tests/collab_workbench.rs:571:18
+    |
+571 |                 &VisualPatch {
+    |                  ^^^^^^^^^^^ not found in this scope
+
+error: aborting due to 19 previous errors
+
+Some errors have detailed explanations: E0422, E0425, E0432.
+For more information about an error, try `rustc --explain E0422`.

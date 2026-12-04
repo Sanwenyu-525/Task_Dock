@@ -1,0 +1,34 @@
+command=npm test -- --maxWorkers=2 src/workbench/creative/novel/relationIpc.test.ts src/workbench/creative/novel/CharactersPanel.test.tsx src/workbench/creative/novel/CharacterArcPanel.test.tsx src/workbench/creative/novel/useCharacterRelations.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/workbench/creative/novel/relationIpc.test.ts src/workbench/creative/novel/CharactersPanel.test.tsx src/workbench/creative/novel/CharacterArcPanel.test.tsx src/workbench/creative/novel/useCharacterRelations.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/creative/novel/CharacterArcPanel.test.tsx (23 tests) 5160ms
+   ✓ CharacterArcPanel · 人物候选服务端搜索 > 250 人物中靠后者可被服务端搜索命中，请求带 query 与 limit，达到单页上限给出截断提示  793ms
+   ✓ CharacterArcPanel · 人物候选服务端搜索 > 已选人物不在当前候选结果中仍按快照姓名回显，不被搜索过滤清空  389ms
+   ✓ CharacterArcPanel · 人物候选服务端搜索 > 搜索竞态：先返回的旧关键词响应不得覆盖最新关键词结果  725ms
+   ✓ CharacterArcPanel · 成长轨迹与局部降级 > 选中人物没有弧光：给出该人物专属的新建弧光入口  595ms
+   ✓ CharacterArcPanel · 骨架契约与状态矩阵 > 后台刷新失败保留旧数据并给出 stale-error 提示，重试后恢复  404ms
+ ✓ src/workbench/creative/novel/CharactersPanel.test.tsx (31 tests) 8566ms
+   ✓ CharactersPanel > 外部关系更新保留新增描述，解除携带列表的新版本  778ms
+   ✓ CharactersPanel > 外部提交刷新列表和干净详情，不覆盖未保存人物草稿  406ms
+   ✓ CharactersPanel > 人物列表请求失败不影响关系请求  334ms
+   ✓ CharactersPanel > 搜索状态下删除人物，刷新后仍保留筛选  389ms
+   ✓ CharactersPanel > 删除确认框取消后不调用删除接口，人物保留  374ms
+   ✓ CharactersPanel > 删除失败时错误可见、人物保留，不静默吞错  345ms
+   ✓ CharactersPanel > total 为全量条数：首屏 200 条时侧栏显示 205 人并出现加载更多  1032ms
+   ✓ CharactersPanel > 点击加载更多以已加载条数为 offset 追加，末页后按钮消失  1980ms
+ ✓ src/workbench/creative/novel/relationIpc.test.ts (3 tests) 13ms
+ ✓ src/workbench/creative/novel/useCharacterRelations.test.tsx (12 tests) 1717ms
+   ✓ 外部更新刷新关系并保留新增草稿，解除使用当前可见版本  444ms
+   ✓ 关系阶段提交后回读父关系的新版本并保留新增草稿  400ms
+
+ Test Files  4 passed (4)
+      Tests  69 passed (69)
+   Start at  19:44:45
+   Duration  24.06s (transform 1.98s, setup 199ms, collect 13.24s, tests 15.46s, environment 12.24s, prepare 962ms)
+
+exit=0

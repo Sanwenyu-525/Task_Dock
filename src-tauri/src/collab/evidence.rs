@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{AppError, AppResult};
 
-use super::actor::{assert_project_scope, Actor, Capability};
+use super::actor::{assert_project_scope, conceal_object_existence, Actor, Capability};
 use super::model::{
     Evidence, EvidenceInput, Page, EVIDENCE_KINDS, MAX_EVIDENCE_BYTES, MAX_TEXT_EVIDENCE_BYTES,
     PAGE_MAX,
@@ -59,7 +59,23 @@ fn subject_owner_project(
     Ok(project)
 }
 
-fn assert_subject(conn: &Connection, project_id: &str, kind: &str, id: &str) -> AppResult<()> {
+fn assert_subject(
+    conn: &Connection,
+    actor: &Actor,
+    project_id: &str,
+    kind: &str,
+    id: &str,
+) -> AppResult<()> {
+    if kind == "visual" {
+        let doc = super::visual::load_accessible_document(conn, actor, id, true)?;
+        if doc.project_id != project_id {
+            return conceal_object_existence(
+                actor,
+                Err(AppError::Forbidden("证据主体不属于该项目".to_string())),
+            );
+        }
+        return Ok(());
+    }
     let project = subject_owner_project(conn, kind, id)?
         .ok_or_else(|| AppError::NotFound("证据主体不存在".to_string()))?;
     if kind != "task" && project != project_id {
@@ -156,7 +172,13 @@ pub fn attach_path(
 ) -> AppResult<Evidence> {
     actor.require(Capability::EvidenceWrite)?;
     assert_project_scope(conn, actor, project_id)?;
-    assert_subject(conn, project_id, &input.subject_kind, &input.subject_id)?;
+    assert_subject(
+        conn,
+        actor,
+        project_id,
+        &input.subject_kind,
+        &input.subject_id,
+    )?;
     let kind = validate_enum(&input.kind, EVIDENCE_KINDS, "证据类型")?;
 
     let source = input
@@ -254,7 +276,13 @@ pub fn attach_text(
 ) -> AppResult<Evidence> {
     actor.require(Capability::EvidenceWrite)?;
     assert_project_scope(conn, actor, project_id)?;
-    assert_subject(conn, project_id, &input.subject_kind, &input.subject_id)?;
+    assert_subject(
+        conn,
+        actor,
+        project_id,
+        &input.subject_kind,
+        &input.subject_id,
+    )?;
     let kind = validate_enum(&input.kind, EVIDENCE_KINDS, "证据类型")?;
     let text = input
         .text
@@ -331,10 +359,14 @@ pub fn list_evidence(
     subject_id: &str,
 ) -> AppResult<Vec<Evidence>> {
     actor.require(Capability::VisualRead)?;
-    let project = subject_owner_project(conn, subject_kind, subject_id)?
-        .ok_or_else(|| AppError::NotFound("证据主体不存在".to_string()))?;
-    if subject_kind != "task" {
-        assert_project_scope(conn, actor, &project)?;
+    if subject_kind == "visual" {
+        super::visual::load_accessible_document(conn, actor, subject_id, false)?;
+    } else {
+        let project = subject_owner_project(conn, subject_kind, subject_id)?
+            .ok_or_else(|| AppError::NotFound("证据主体不存在".to_string()))?;
+        if subject_kind != "task" {
+            assert_project_scope(conn, actor, &project)?;
+        }
     }
     let mut stmt = conn.prepare(
         "SELECT id, project_id, subject_kind, subject_id, kind, title, path, sha256, size_bytes,

@@ -1,0 +1,8 @@
+Seeded 400 people and 399 edges in 7145 ms
+PASS 真实数据库保存 399 条关系
+FAIL 原生图谱加载 400 人、401 节点与 400 条边，缩放仍可操作 Error: 400 graph edges timeout
+    at poll (file:///D:/Develop/task_dock/docs/graph-canvas/evidence/20261204/native-graph-400.mjs:33:9)
+    at async file:///D:/Develop/task_dock/docs/graph-canvas/evidence/20261204/native-graph-400.mjs:108:5
+    at async scenario (file:///D:/Develop/task_dock/docs/graph-canvas/evidence/20261204/native-graph-400.mjs:42:22)
+    at async file:///D:/Develop/task_dock/docs/graph-canvas/evidence/20261204/native-graph-400.mjs:100:3
+exit=1

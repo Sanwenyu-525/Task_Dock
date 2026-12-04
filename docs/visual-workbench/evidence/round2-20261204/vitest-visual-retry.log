@@ -1,0 +1,24 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/collab/editors/GraphPreview.test.tsx (3 tests) 348ms
+ ✓ src/components/collab/editors/ImageRenderer.test.tsx (8 tests) 350ms
+ ✓ src/components/collab/editors/GraphEditor.test.tsx (5 tests) 879ms
+   ✓ GraphEditor > 从组件面板添加节点并保存为结构化内容  365ms
+ ✓ src/components/collab/editors/ImageAnnotator.test.tsx (8 tests) 1169ms
+   ✓ ImageAnnotator > 绘制矩形标注并保存为独立标注层  331ms
+ ✓ src/components/visual-workbench/VisualResourceCatalogDialog.test.tsx (4 tests) 875ms
+   ✓ 浏览真实目录返回的摘要并读取选中资源的固定版本  529ms
+ ✓ src/components/visual-workbench/VisualWorkbenchPanel.test.tsx (19 tests) 5308ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 用目录的固定版本创建并打开新画布，不向后端发送模板正文  734ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 业务关联：添加与删除都使用当前文档 ID，列表即时更新  409ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 100 条：正确边界，搜索覆盖未载入文档  518ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 101 条：正确边界，搜索覆盖未载入文档  496ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 500 条：正确边界，搜索覆盖未载入文档  1165ms
+   ✓ Visual Workbench · 第二轮整改 > 项目切换重置第 2 页，A 的分页迟到响应不覆盖 B，类型筛选走后端  388ms
+
+ Test Files  6 passed (6)
+      Tests  47 passed (47)
+   Start at  10:35:54
+   Duration  13.98s (transform 2.18s, setup 229ms, collect 17.57s, tests 8.93s, environment 20.44s, prepare 2.01s)
+

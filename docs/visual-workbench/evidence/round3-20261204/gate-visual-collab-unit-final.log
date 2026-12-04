@@ -1,0 +1,44 @@
+
+running 39 tests
+test collab::tests::ai_generation_records_real_provider_and_no_fake_image ... ok
+test collab::tests::agent_scope_and_grant_are_enforced ... ok
+test collab::tests::audit_log_is_written_for_writes ... ok
+test collab::tests::authoring_mode_tracks_ai_and_manual_edits ... ok
+test collab::tests::bug_evidence_resolve_and_verify ... ok
+test collab::tests::graph_editor_positions_and_canvas_are_preserved ... ok
+test collab::tests::issue_create_is_idempotent_and_detects_duplicates ... ok
+test collab::tests::malicious_visual_content_is_rejected ... ok
+test collab::tests::mcp_patch_tool_matches_backend_capabilities ... ok
+test collab::tests::managed_project_mcp_lifecycle_requires_human_review_and_finished_handoff ... ok
+test collab::tests::mcp_tools_are_stable_and_share_core ... ok
+test collab::tests::plan_requires_review_and_can_create_tasks ... ok
+test collab::tests::prototype_page_ops_are_atomic ... ok
+test collab::tests::prototype_patch_events_and_flow_validation ... ok
+test collab::tests::prototype_patch_rejects_type_change_and_conflicts ... ok
+test collab::tests::prototype_patch_updates_and_removes_object_fields ... ok
+test collab::tests::stale_revision_is_rejected ... ok
+test collab::tests::visual_assets_are_scoped_deduped_and_readable ... ok
+test collab::tests::visual_links_are_scoped_idempotent_and_removable ... ok
+test collab::tests::visual_plan_without_project_root_is_rejected ... ok
+test collab::tests::visual_update_without_content_change_does_not_create_version ... ok
+test collab::tests::visual_versions_diff_and_restore ... ok
+test collab::tests::visual_workspace_agent_grant_is_checked_on_project_root ... ok
+test collab::tests::visual_workspace_create_keeps_two_ids_and_lists_across_plans ... ok
+test collab::visual_resources::style_apply::tests::non_style_resource_is_rejected ... ok
+test collab::visual_resources::style_apply::tests::style_reference_is_immutable_and_keeps_other_fields ... ok
+test collab::visual_resources::style_tokens::tests::builtin_style_tokens_are_normalized ... ok
+test collab::visual_resources::style_tokens::tests::explicit_bad_version_and_non_style_are_rejected ... ok
+test collab::visual_resources::style_tokens::tests::missing_reference_keeps_legacy_tokens ... ok
+test collab::visual_resources::style_tokens::tests::numeric_tokens_are_clamped ... ok
+test collab::visual_resources::style_tokens::tests::render_svg_uses_style_tokens ... ok
+test collab::visual_resources::style_tokens::tests::unsafe_colors_and_fonts_are_rejected ... ok
+test collab::visual_resources::tests::builtin_manifest_has_stable_ids_and_counts ... ok
+test collab::visual_resources::tests::every_template_content_passes_backend_normalize ... ok
+test collab::visual_resources::tests::explicit_resource_version_must_match_or_fail ... ok
+test collab::visual_resources::tests::list_filters_by_kind_compatible_kind_and_query ... ok
+test collab::visual_resources::tests::recipes_include_output_contract_and_quality_checks ... ok
+test collab::visual_resources::tests::summary_hash_matches_content_and_is_hex ... ok
+test collab::tests::visual_workspace_scope_resolves_active_plan_and_blocks_archived_writes ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 3730 filtered out; finished in 15.22s
+

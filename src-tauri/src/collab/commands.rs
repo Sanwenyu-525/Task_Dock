@@ -489,15 +489,17 @@ pub fn collab_visual_workspace_list(
     kind: Option<String>,
     page: Option<i64>,
     page_size: Option<i64>,
+    query: Option<String>,
 ) -> AppResult<Page<VisualDocument>> {
     let actor = Actor::ui();
     ui_call(&db, |core| {
-        core.list_visuals_in_workspace(
+        core.search_visuals_in_workspace(
             &actor,
             &workspace_project_id,
             kind.as_deref(),
             page,
             page_size,
+            query.as_deref(),
         )
     })
 }
@@ -509,6 +511,23 @@ pub fn collab_visual_links(
 ) -> AppResult<Vec<VisualLink>> {
     let actor = Actor::ui();
     ui_call(&db, |core| core.visual_links(&actor, &document_id))
+}
+
+#[tauri::command]
+pub fn collab_visual_link_targets(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    target_kind: String,
+    query: Option<String>,
+) -> AppResult<Vec<VisualLinkTarget>> {
+    ui_call(&db, |core| {
+        core.search_visual_link_targets(
+            &Actor::ui(),
+            &workspace_project_id,
+            &target_kind,
+            query.as_deref(),
+        )
+    })
 }
 
 #[tauri::command]
@@ -586,15 +605,99 @@ pub fn collab_prototype_validate(
 }
 
 #[tauri::command]
-pub fn collab_visual_asset_import(
+pub async fn collab_visual_workspace_import_image(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    planning_project_id: Option<String>,
+    input: VisualImageInput,
+) -> AppResult<VisualDocument> {
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let image = super::assets::PreparedVisualImage::from_path(&input.path)?;
+        let mut files = super::assets::PendingVisualFiles::default();
+        let result = ui_write(&db, |core| {
+            core.import_visual_image_for_ui(
+                &workspace_project_id,
+                planning_project_id.as_deref(),
+                &input,
+                image,
+                &mut files,
+            )
+        });
+        if result.is_ok() {
+            files.commit();
+        }
+        result
+    })
+    .await
+    .map_err(|err| crate::error::AppError::Unavailable(format!("图片导入任务失败：{err}")))?
+}
+
+#[tauri::command]
+pub async fn collab_visual_preview_image(path: String) -> AppResult<AssetContent> {
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(super::assets::PreparedVisualImage::from_path(&path)?.preview())
+    })
+    .await
+    .map_err(|err| crate::error::AppError::Unavailable(format!("图片预览任务失败：{err}")))?
+}
+
+#[tauri::command]
+pub async fn collab_visual_replace_image(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    expected_revision: i64,
+    patch: VisualPatch,
+    path: String,
+    annotation_policy: Option<AnnotationReplacement>,
+    expected_image_sha256: String,
+    change_summary: Option<String>,
+) -> AppResult<VisualDocument> {
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let image = super::assets::PreparedVisualImage::from_path(&path)?;
+        let mut files = super::assets::PendingVisualFiles::default();
+        let result = ui_write(&db, |core| {
+            core.replace_visual_prepared_image(
+                &id,
+                expected_revision,
+                &patch,
+                &expected_image_sha256,
+                change_summary.as_deref(),
+                annotation_policy,
+                &image,
+                &mut files,
+            )
+        });
+        if result.is_ok() {
+            files.commit();
+        }
+        result
+    })
+    .await
+    .map_err(|err| crate::error::AppError::Unavailable(format!("图片替换任务失败：{err}")))?
+}
+
+#[tauri::command]
+pub async fn collab_visual_asset_import(
     db: State<'_, Arc<Db>>,
     project_id: String,
     input: VisualAssetInput,
 ) -> AppResult<VisualAsset> {
-    let actor = Actor::ui();
-    ui_write(&db, |core| {
-        core.import_visual_asset(&actor, &project_id, &input)
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let image = super::assets::PreparedVisualImage::from_path(&input.path)?;
+        let mut files = super::assets::PendingVisualFiles::default();
+        let result = ui_write(&db, |core| {
+            core.import_visual_prepared_asset(&project_id, &input, &image, &mut files)
+        });
+        if result.is_ok() {
+            files.commit();
+        }
+        result
     })
+    .await
+    .map_err(|err| crate::error::AppError::Unavailable(format!("图片导入任务失败：{err}")))?
 }
 
 #[tauri::command]
@@ -616,9 +719,16 @@ pub fn collab_visual_asset_archive(db: State<'_, Arc<Db>>, id: String) -> AppRes
 }
 
 #[tauri::command]
-pub fn collab_asset_read(db: State<'_, Arc<Db>>, id: String) -> AppResult<AssetContent> {
+pub fn collab_asset_read(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    document_id: Option<String>,
+) -> AppResult<AssetContent> {
     let actor = Actor::ui();
-    ui_call(&db, |core| core.read_visual_asset(&actor, &id))
+    ui_call(&db, |core| match document_id.as_deref() {
+        Some(document) => core.read_visual_asset_in_document(&actor, &id, document),
+        None => core.read_visual_asset(&actor, &id),
+    })
 }
 
 #[tauri::command]

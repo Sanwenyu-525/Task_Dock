@@ -1,0 +1,7 @@
+command=npm run cargo -- build --bin task-dock --no-default-features
+
+> task-dock@0.5.0 cargo
+> cd src-tauri && cargo build --bin task-dock --no-default-features
+
+    Blocking waiting for file lock on artifact directory
+exit=1 (in-flight queue cancelled by operator; set vs unset test-manifest correction before compilation)

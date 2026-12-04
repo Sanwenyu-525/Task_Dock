@@ -1,0 +1,83 @@
+error[E0461]: couldn't find crate `rusqlite` with expected target triple x86_64-pc-windows-gnu
+ --> src-tauri/tests/visual_workbench_assets_links.rs:4:5
+  |
+4 | use rusqlite::Connection;
+  |     ^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `rusqlite`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\librusqlite-09f4f926a3373270.rlib
+
+error[E0461]: couldn't find crate `task_dock_lib` with expected target triple x86_64-pc-windows-gnu
+ --> src-tauri/tests/visual_workbench_assets_links.rs:5:5
+  |
+5 | use task_dock_lib::collab::actor::Actor;
+  |     ^^^^^^^^^^^^^
+  |
+  = note: the following crate versions were found:
+          crate `task_dock_lib`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libtask_dock_lib-6bf7a05f87c56e23.rlib
+
+error[E0461]: couldn't find crate `sha2` with expected target triple x86_64-pc-windows-gnu
+   --> src-tauri/tests/visual_workbench_assets_links.rs:866:9
+    |
+866 |     use sha2::{Digest, Sha256};
+    |         ^^^^
+    |
+    = note: the following crate versions were found:
+            crate `sha2`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libsha2-cf63a0cf1268b7eb.rlib
+
+error[E0461]: couldn't find crate `tracing_subscriber` with expected target triple x86_64-pc-windows-gnu
+   --> src-tauri/tests/visual_workbench_assets_links.rs:985:9
+    |
+985 |     use tracing_subscriber::prelude::*;
+    |         ^^^^^^^^^^^^^^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `tracing_subscriber`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing_subscriber-c87585da14b8a695.rlib
+
+error[E0432]: unresolved imports `task_dock_lib::collab::model::MAX_VISUAL_ASSET_READ_BYTES`, `task_dock_lib::collab::model::MAX_VISUAL_DOCUMENT_ASSET_BYTES`
+   --> src-tauri/tests/visual_workbench_assets_links.rs:957:9
+    |
+957 |         MAX_VISUAL_ASSET_READ_BYTES, MAX_VISUAL_DOCUMENT_ASSET_BYTES,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0461]: couldn't find crate `serde_json` with expected target triple x86_64-pc-windows-gnu
+   --> src-tauri/tests/visual_workbench_assets_links.rs:926:10
+    |
+926 |         &serde_json::json!({
+    |          ^^^^^^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `serde_json`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libserde_json-7865f278770ee68c.rlib
+
+error[E0461]: couldn't find crate `image` with expected target triple x86_64-pc-windows-gnu
+  --> src-tauri/tests/visual_workbench_assets_links.rs:50:15
+   |
+50 |     let img = image::DynamicImage::new_rgb8(w, h);
+   |               ^^^^^
+   |
+   = note: the following crate versions were found:
+           crate `image`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libimage-6f6519e180bc4dfd.rlib
+
+error[E0461]: couldn't find crate `uuid` with expected target triple x86_64-pc-windows-gnu
+  --> src-tauri/tests/visual_workbench_assets_links.rs:61:74
+   |
+61 |         std::env::temp_dir().join(format!("task-dock-visual-r2-test-{}", uuid::Uuid::new_v4()));
+   |                                                                          ^^^^
+   |
+   = note: the following crate versions were found:
+           crate `uuid`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libuuid-2179599cd9ee83a9.rlib
+
+error[E0461]: couldn't find crate `tracing` with expected target triple x86_64-pc-windows-gnu
+   --> src-tauri/tests/visual_workbench_assets_links.rs:988:13
+    |
+988 |     impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for AssetReadCounter {
+    |             ^^^^^^^
+    |
+    = note: the following crate versions were found:
+            crate `tracing`, target triple x86_64-pc-windows-msvc: \\?\D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing-e554ccbc079b89ab.rlib
+
+error: aborting due to 9 previous errors
+
+Some errors have detailed explanations: E0432, E0461.
+For more information about an error, try `rustc --explain E0432`.
+COMPILE_EXIT=1

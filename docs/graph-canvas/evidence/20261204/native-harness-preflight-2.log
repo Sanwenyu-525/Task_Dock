@@ -1,0 +1,11 @@
+locator.waitFor: Timeout 120000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: '工作空间', exact: true }).first() to be visible
+
+    at D:\Develop\task_dock\docs\graph-canvas\evidence\20261204\native-graph.mjs:50:67 {
+  log: [
+    "  - waiting for getByRole('button', { name: '工作空间', exact: true }).first() to be visible"
+  ],
+  name: 'TimeoutError'
+}
+exit=1

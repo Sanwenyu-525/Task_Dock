@@ -41,7 +41,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  align-items: center;
+  align-items: safe center;
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -52,6 +52,7 @@
 
 .image-annotator-canvas {
   position: relative;
+  flex: 0 0 auto;
   width: min(100%, 880px);
   background: var(--card-face);
   border: 1px solid var(--border-subtle);
@@ -106,7 +107,7 @@
 }
 
 .image-annotation-props .input {
-  min-width: 200px;
+  min-width: min(200px, 100%);
 }
 
 /* 只读预览：不应出现任何可点击/可拖拽的编辑示意。 */

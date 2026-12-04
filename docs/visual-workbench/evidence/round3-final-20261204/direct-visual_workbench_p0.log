@@ -1,0 +1,14 @@
+COMMAND D:\Develop\task_dock\tmp\taskdock-visual-integration-958e2e44ff7c41da8b23445333cc03b0\visual_workbench_p0.exe --test-threads=1
+SHA256=6B231642F907C59395E120F2A9143BFB650A8DEAF6821F87272B14062ADDF9FB
+
+running 6 tests
+test catalog_mcp_checks_root_grant_and_pins_resource_versions ... ok
+test p0_agent_grant_is_checked_on_workspace_root ... ok
+test p0_dual_ids_and_cross_plan_aggregation ... ok
+test p0_links_are_whitelisted_scoped_and_idempotent ... ok
+test p0_scope_resolves_active_plan_and_blocks_archived_writes ... ok
+test pinned_template_creation_is_audited_and_mcp_rechecks_replay_access ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.36s
+
+EXIT=0

@@ -1,0 +1,59 @@
+command=npm test -- --maxWorkers=2 src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/visual-workbench/VisualWorkbenchPanel.test.tsx (27 tests) 13836ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 用目录的固定版本创建并打开新画布，不向后端发送模板正文  1111ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只读取画布记录里的模板版本，并拒绝替代内容 (missing-version)  459ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 外部定位不改搜索或计数，找不到后保留当前画布  358ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只选中最新外部请求，切项目期间迟到旧画布不会出现在列表  340ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 业务关联：添加与删除都使用当前文档 ID，列表即时更新  483ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 100 条：正确边界，搜索覆盖未载入文档  803ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 101 条：正确边界，搜索覆盖未载入文档  914ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 500 条：正确边界，搜索覆盖未载入文档  3176ms
+   ✓ Visual Workbench · 第二轮整改 > 项目切换重置第 2 页，A 的分页迟到响应不覆盖 B，类型筛选走后端  907ms
+   ✓ Visual Workbench · 第二轮整改 > 导入静态图片 使用一个原子的创建命令，失败不显示假文档，允许重试  365ms
+   ✓ Visual Workbench · 第二轮整改 > 新建 Bug 标注 使用一个原子的创建命令，失败不显示假文档，允许重试  451ms
+   ✓ Visual Workbench · 第二轮整改 > 应用固定样式版本使用当前修订，保留冲突提示并展示成功返回的版本  717ms
+   ✓ Visual Workbench · 原始详情与画布焦点 > 用可读计划名称和现有沉浸入口；专注时可召回两侧面板  351ms
+   ✓ Visual Workbench · 原始详情与画布焦点 > 画布切换的读取期间冻结旧编辑器，读取失败则恢复原画布  388ms
+   ✓ Visual Workbench · 原始详情与画布焦点 > 待确认的画布切换不会因随后被守卫拒绝的第二次点击失效  415ms
+   ✓ Visual Workbench · 原始详情与画布焦点 > 先显示关联摘要，再用同一工作空间中的真实计划功能定位参数打开详情  338ms
+ ✓ src/workbench/ProjectWorkspacePanel.nav.test.tsx (87 tests) 25440ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 一级导航固定十个入口，且不再使用 Tabs 语义  858ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 选中态用 aria-current=page：默认概览，切到人物与世界观后一级/二级各只有一项  437ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 二级键盘：方向键只移动焦点，Enter 真正激活当前按钮  540ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 方向键跳过 disabled 入口，Home/End 仍落在可用项  341ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 隐藏除世界观资料外的人物与世界观子模块后：入口仍显示并直接进入世界观资料  337ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 整个分组隐藏后不显示入口  345ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 推进分组下是写作事项 / 任务关联，任务关联沿用原模块 ID  443ms
+   ✓ 沉浸模式专属导航 > 沉浸态展开宽度收敛在 180–216px，不跟随全局导航收成不可读的窄轨  384ms
+   ✓ 沉浸模式专属导航 > NAV-2026-03：切到其他分组后手风琴只展开新组，两个组不同时铺选中底  373ms
+   ✓ 沉浸模式专属导航 > 沉浸态点击分组仍走 switchGroup：人物与世界观展开二级并落到人物  353ms
+   ✓ 沉浸模式专属导航 > 沉浸态二级子模块点击走 switchModule 并保存 activeModule  460ms
+   ✓ 沉浸模式专属导航 > NAV-STATE-01/02：折叠保留名称与图标，给出 tip，不触发模块切换  304ms
+   ✓ 开发工作空间（D1）文案、空态与设置顺序 > 开发概览错误态重试复用 context.reload 并恢复真实数据  600ms
+   ✓ 开发工作空间（D1）文案、空态与设置顺序 > 开发概览刷新失败但保留旧数据时保留内容，不翻成空态  388ms
+   ✓ 开发工作空间（D1）文案、空态与设置顺序 > 开发事项空态使用开发文案，不落到写作分支  488ms
+   ✓ 开发工作空间（D1）文案、空态与设置顺序 > 归档项目禁用事项新增、状态切换和删除，保留只读浏览  541ms
+   ✓ 开发工作空间（D1）文案、空态与设置顺序 > 归档项目禁用项目信息编辑，但保留恢复为进行中的生命周期入口  302ms
+   ✓ 导航事务异常兜底（NAV-EXC） > NAV-EXC-02：单模块分组 rejection 不留未处理拒绝，后续正常切换仍可用  343ms
+   ✓ 导航 ARIA 与一级键盘（第二轮） > NAV-KBD-02：一级分组点击仍由鼠标/键盘激活，键盘移动本身不展开  312ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 连续三次切换：最终 UI 与最后落库值一致  408ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 写入失败后再次操作：过期失败不回滚，最新失败只回滚到已落库值  382ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 重新挂载后恢复最终持久化折叠状态  439ms
+   ✓ 模块级未保存离开保护 > 脏时 switchModule 被拦截：取消保留原模块，确认后丢弃并放行  360ms
+   ✓ 模块级未保存离开保护 > 项目切换前同样询问脏模块：取消返回 false，确认丢弃后返回 true  371ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 保护真实草稿，进入原始功能的精确详情，再返回同一画布  2329ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 定位失败时不离开画布：read-error  319ms
+
+ Test Files  2 passed (2)
+      Tests  114 passed (114)
+   Start at  19:14:14
+   Duration  47.20s (transform 6.52s, setup 204ms, collect 22.17s, tests 39.28s, environment 14.63s, prepare 682ms)
+
+exit=0

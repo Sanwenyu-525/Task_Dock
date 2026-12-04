@@ -282,3 +282,48 @@ CREATE INDEX idx_collab_visual_links_workspace
   ON collab_visual_links(workspace_project_id, document_id);
 "#,
 );
+
+// Weak links never own or delete the target entity. Target archival preserves
+// a resolvable link and its status; hard deletes prune links in the same SQL
+// transaction, including callers and FK cascades outside the Collab service.
+pub const MIGRATION_125: (i64, &str) = (
+    125,
+    r#"
+CREATE TRIGGER collab_visual_link_delete_issue AFTER DELETE ON collab_issues
+BEGIN
+  DELETE FROM collab_visual_links WHERE target_kind='issue' AND target_id=OLD.id;
+END;
+CREATE TRIGGER collab_visual_link_delete_plan AFTER DELETE ON collab_plans
+BEGIN
+  DELETE FROM collab_visual_links WHERE target_kind='collab_plan' AND target_id=OLD.id;
+END;
+CREATE TRIGGER collab_visual_link_delete_feature AFTER DELETE ON planning_features
+BEGIN
+  DELETE FROM collab_visual_links WHERE target_kind='planning_feature' AND target_id=OLD.id;
+END;
+CREATE TRIGGER collab_visual_link_delete_item AFTER DELETE ON workspace_items
+BEGIN
+  DELETE FROM collab_visual_links WHERE target_kind='workspace_item' AND target_id=OLD.id;
+END;
+CREATE TRIGGER collab_visual_link_delete_task AFTER DELETE ON tasks
+BEGIN
+  DELETE FROM collab_visual_links WHERE target_kind='task' AND target_id=OLD.id;
+END;
+CREATE TRIGGER collab_visual_link_unlink_workspace_task AFTER DELETE ON workspace_task_links
+WHEN NOT EXISTS(SELECT 1 FROM task_plan_links
+                WHERE project_id=OLD.project_id AND task_id=OLD.task_id)
+BEGIN
+  DELETE FROM collab_visual_links
+    WHERE target_kind='task' AND target_id=OLD.task_id AND workspace_project_id=OLD.project_id;
+END;
+CREATE TRIGGER collab_visual_link_unlink_plan_task AFTER DELETE ON task_plan_links
+WHEN NOT EXISTS(SELECT 1 FROM workspace_task_links
+                WHERE project_id=OLD.project_id AND task_id=OLD.task_id)
+ AND NOT EXISTS(SELECT 1 FROM task_plan_links
+                WHERE project_id=OLD.project_id AND task_id=OLD.task_id)
+BEGIN
+  DELETE FROM collab_visual_links
+    WHERE target_kind='task' AND target_id=OLD.task_id AND workspace_project_id=OLD.project_id;
+END;
+"#,
+);

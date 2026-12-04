@@ -1,0 +1,10 @@
+command=npm run arch:boundary
+
+> task-dock@0.5.0 arch:boundary
+> node scripts/architecture/module-boundary-check.mjs
+
+
+模块边界检查 · features 文件 0 · 违规 0
+   （features/ 目录当前为空或未发现跨模块私有访问）
+报告模式：不阻断构建。
+exit=0

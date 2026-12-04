@@ -118,28 +118,9 @@
 }
 
 .graph-canvas {
-  position: relative;
-  overflow: hidden;
   min-height: 360px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background-color: var(--surface-sunken);
-  background-image:
-    linear-gradient(var(--border-subtle) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
-  background-size: 24px 24px;
-  cursor: grab;
-  touch-action: none;
-}
-
-.graph-canvas:active {
-  cursor: grabbing;
-}
-
-.graph-layer {
-  position: absolute;
-  left: 0;
-  top: 0;
 }
 
 .graph-edges {
@@ -151,8 +132,8 @@
 }
 
 .graph-edge {
-  stroke: var(--border-strong);
-  stroke-width: 1.5;
+  stroke: var(--graph-stroke, var(--border-strong));
+  stroke-width: var(--graph-stroke-width, 1.5);
   fill: none;
 }
 
@@ -174,7 +155,7 @@
 }
 
 .graph-arrow-head {
-  fill: var(--border-strong);
+  fill: var(--graph-stroke, var(--border-strong));
 }
 
 .graph-node {
@@ -227,11 +208,34 @@
   white-space: nowrap;
 }
 
-.graph-node-kind {
-  font-size: var(--font-size-10);
-  color: var(--text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.graph-canvas.has-renderer-theme {
+  background-image: none;
+}
+
+.has-renderer-theme .graph-node {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.graph-node-visual {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.graph-theme-error {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  z-index: var(--z-content);
+  padding: var(--space-1) var(--space-2);
+  background: var(--card-face);
+  color: var(--status-warning);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
+  pointer-events: none;
 }
 
 .graph-prop-group {

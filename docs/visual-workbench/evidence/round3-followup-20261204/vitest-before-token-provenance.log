@@ -1,0 +1,70 @@
+command=npm test -- --maxWorkers=2 src/workbench/ProjectWorkspacePanel.nav.test.tsx src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx src/components/visual-workbench/visualTargetNavigation.test.tsx src/components/collab/editors/ImageAnnotator.test.tsx src/components/collab/editors/ImageRenderer.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/workbench/ProjectWorkspacePanel.nav.test.tsx src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/components/visual-workbench/VisualAuthoringSession.test.tsx src/components/visual-workbench/visualTargetNavigation.test.tsx src/components/collab/editors/ImageAnnotator.test.tsx src/components/collab/editors/ImageRenderer.test.tsx
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/visual-workbench/VisualWorkbenchPanel.test.tsx (26 tests) 13140ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 用目录的固定版本创建并打开新画布，不向后端发送模板正文  1008ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只读取画布记录里的模板版本，并拒绝替代内容 (match)  315ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 跨页定位独立于分页，切到目标页去重，再回普通选择  356ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 外部定位不改搜索或计数，找不到后保留当前画布  457ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 只选中最新外部请求，切项目期间迟到旧画布不会出现在列表  484ms
+   ✓ VisualWorkbenchPanel · 工作空间入口 > 业务关联：添加与删除都使用当前文档 ID，列表即时更新  733ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 100 条：正确边界，搜索覆盖未载入文档  1004ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 101 条：正确边界，搜索覆盖未载入文档  910ms
+   ✓ Visual Workbench · 第二轮整改 > 后端分页 500 条：正确边界，搜索覆盖未载入文档  2929ms
+   ✓ Visual Workbench · 第二轮整改 > 项目切换重置第 2 页，A 的分页迟到响应不覆盖 B，类型筛选走后端  897ms
+   ✓ Visual Workbench · 第二轮整改 > 导入静态图片 使用一个原子的创建命令，失败不显示假文档，允许重试  303ms
+   ✓ Visual Workbench · 第二轮整改 > 应用固定样式版本使用当前修订，保留冲突提示并展示成功返回的版本  527ms
+ ✓ src/components/visual-workbench/VisualAuthoringSession.test.tsx (13 tests) 8645ms
+   ✓ 真实编辑器 flowchart > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  789ms
+   ✓ 真实编辑器 flowchart > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  523ms
+   ✓ 真实编辑器 prototype > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  542ms
+   ✓ 真实编辑器 prototype > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  447ms
+   ✓ 真实编辑器 bug_annotation > 预览草稿、回到原编辑器保留控件状态，取消切换、放弃时不写数据库  531ms
+   ✓ 真实编辑器 bug_annotation > 保存再切换写入一个版本，revision 冲突阻止导航并保留草稿  424ms
+   ✓ 工作区守卫单次保存，在等待期间拒绝竞争的项目切换  432ms
+   ✓ 先保存草稿，再用返回的新 revision 应用固定样式  858ms
+   ✓ 版本历史按保存 version 刷新；恢复前保护草稿，保存失败的导出不会继续  1593ms
+   ✓ 替换标注图片先探测、不落库，保留标注按尺寸换算，写失败可安全放弃  775ms
+   ✓ 导出已保存版本不修改草稿；保存并导出按正确顺序写入再导出  726ms
+   ✓ 不同图片的取消与探测失败保留当前原图和标注；明确清空才提交原子替换  712ms
+ ✓ src/workbench/ProjectWorkspacePanel.nav.test.tsx (87 tests) 23484ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 一级导航固定十个入口，且不再使用 Tabs 语义  732ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 选中态用 aria-current=page：默认概览，切到人物与世界观后一级/二级各只有一项  383ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 二级键盘：方向键只移动焦点，Enter 真正激活当前按钮  652ms
+   ✓ 小说工作空间导航分组（页内导航语义） > Space 真正激活当前按钮，且不触发重复模块切换  356ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 方向键跳过 disabled 入口，Home/End 仍落在可用项  447ms
+   ✓ 小说工作空间导航分组（页内导航语义） > 推进分组下是写作事项 / 任务关联，任务关联沿用原模块 ID  367ms
+   ✓ 沉浸模式专属导航 > 沉浸态展开宽度收敛在 180–216px，不跟随全局导航收成不可读的窄轨  346ms
+   ✓ 沉浸模式专属导航 > 沉浸态二级子模块点击走 switchModule 并保存 activeModule  332ms
+   ✓ 沉浸模式专属导航 > NAV-STATE-01/02：折叠保留名称与图标，给出 tip，不触发模块切换  379ms
+   ✓ 沉浸模式专属导航 > NAV-STATE-01：紧凑态二级子模块同样有图标与完整名称提示  325ms
+   ✓ 开发工作空间（D1）文案、空态与设置顺序 > 归档项目禁用事项新增、状态切换和删除，保留只读浏览  332ms
+   ✓ 导航事务异常兜底（NAV-EXC） > NAV-EXC-02：单模块分组 rejection 不留未处理拒绝，后续正常切换仍可用  310ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 连续两次切换：前一次写入完成不能清除后发乐观状态  365ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 连续三次切换：最终 UI 与最后落库值一致  362ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 写入失败后再次操作：过期失败不回滚，最新失败只回滚到已落库值  310ms
+   ✓ 导航折叠并发保护（NAV-COLLAPSE） > 重新挂载后恢复最终持久化折叠状态  437ms
+   ✓ 模块级未保存离开保护 > 脏时 switchModule 被拦截：取消保留原模块，确认后丢弃并放行  504ms
+   ✓ 模块级未保存离开保护 > 项目切换前同样询问脏模块：取消返回 false，确认丢弃后返回 true  336ms
+   ✓ 小说专注写作导航 > 保留唯一项目导航、可展开折叠，不覆盖既有双列  323ms
+   ✓ 可视化草稿接入项目离开与对象返回 > 打开真实事项模块后可回到同一个画布，不丢定位  324ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 保护真实草稿，进入原始功能的精确详情，再返回同一画布  2741ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 定位失败时不离开画布：other-root  427ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 定位失败时不离开画布：missing  437ms
+   ✓ 可视化关联功能：真实 WorkbenchHost 导航 > 定位失败时不离开画布：read-error  332ms
+ ✓ src/components/collab/editors/ImageRenderer.test.tsx (8 tests) 367ms
+ ✓ src/components/collab/editors/ImageAnnotator.test.tsx (10 tests) 1203ms
+   ✓ ImageAnnotator > 绘制矩形标注并保存为独立标注层  302ms
+ ✓ src/components/visual-workbench/visualTargetNavigation.test.tsx (3 tests) 27ms
+
+ Test Files  6 passed (6)
+      Tests  147 passed (147)
+   Start at  19:05:56
+   Duration  41.42s (transform 5.48s, setup 163ms, collect 17.16s, tests 46.87s, environment 13.81s, prepare 886ms)
+
+exit=0

@@ -3,30 +3,57 @@
 //! 只显示原图与标注层：没有导入、删除、修改、保存入口，也不触发任何 IPC 写入。
 //! 编辑能力由 `ImageAnnotator` 单独提供，二者不共用可写状态。
 
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ImageOff, ImagePlus } from "lucide-react";
-import type { VisualDocument } from "../../../lib/collab";
+import { collabVisualAssetList, type VisualDocument } from "../../../lib/collab";
 import AnnotationRenderer from "./AnnotationRenderer";
 import AssetImage from "./AssetImage";
+import type { VisualDraftSnapshot } from "./visual-edit-session";
 import { parseAnnotationContent } from "./annotation-types";
 import "./image-annotator.css";
 
-export default function ImageRenderer({ doc }: { doc: VisualDocument }) {
+export default function ImageRenderer({ doc, previewImage }: { doc: VisualDocument; previewImage?: VisualDraftSnapshot["previewImage"] }) {
   const content = useMemo(
     () => parseAnnotationContent(doc.sourceContent),
     [doc.sourceContent],
   );
   const annotate = doc.kind === "bug_annotation";
+  const [associated, setAssociated] = useState<{ docId: string; assetId?: string; error?: string }>();
+  const directAsset = content.assetId || (doc.previewAsset?.startsWith("va_") ? doc.previewAsset : undefined);
+  const assetId = directAsset ?? (associated?.docId === doc.id ? associated.assetId : undefined);
+  const [measured, setMeasured] = useState<{ assetId: string; w: number; h: number }>();
+  const onNaturalSize = useCallback((w: number, h: number) => {
+    if (assetId && w > 0 && h > 0) setMeasured((existing) => existing?.assetId === assetId &&
+      existing.w === w && existing.h === h ? existing : { assetId, w, h });
+  }, [assetId]);
 
-  if (!content.assetId) {
+  useEffect(() => {
+    if (directAsset || previewImage) return;
+    let current = true;
+    void collabVisualAssetList(doc.projectId, doc.id).then(
+      ([asset]) => { if (current) setAssociated({ docId: doc.id, assetId: asset?.id }); },
+      () => { if (current) setAssociated({ docId: doc.id, error: "无法读取此文档关联的图片。" }); },
+    );
+    return () => { current = false; };
+  }, [directAsset, doc.id, doc.projectId, doc.revision, previewImage]);
+
+  const natural = measured?.assetId === assetId ? measured : undefined;
+  const width = previewImage?.width ?? natural?.w ?? content.width;
+  const height = previewImage?.height ?? natural?.h ?? content.height;
+  // Preserve previously authored annotation coordinates, even if their old canvas was different.
+  const markerWidth = content.width ?? width;
+  const markerHeight = content.height ?? height;
+
+  if (!assetId && !previewImage) {
     return (
       <div className="image-annotator-empty" data-testid="image-renderer-empty">
         <ImagePlus size={28} />
         <strong>还没有图片</strong>
         <p>
-          {content.image
-            ? "该文档引用的是旧版受控路径，当前无法预览；请在编辑模式重新导入为资产。"
-            : "该文档尚未导入图片；切换到「编辑」后可以导入并标注。"}
+          {associated?.docId === doc.id && associated.error ? associated.error
+            : content.image ? "旧版路径没有可读取的受控资产。"
+            : annotate ? "该文档尚未导入图片；切换到「编辑」后可以导入并标注。"
+            : "该静态图片文档没有可读取的原图。"}
         </p>
       </div>
     );
@@ -37,23 +64,21 @@ export default function ImageRenderer({ doc }: { doc: VisualDocument }) {
       <div className="image-annotator-stage">
         <div
           className="image-annotator-canvas"
-          style={{ aspectRatio: `${content.width} / ${content.height}` }}
+          style={width && height ? { aspectRatio: `${width} / ${height}` } : undefined}
         >
-          <AssetImage
-            assetId={content.assetId}
-            alt={doc.title}
-            className="image-annotator-image"
-          />
-          {annotate ? (
+          {previewImage ? <img src={previewImage.src} alt={doc.title} className="image-annotator-image" />
+            : assetId && <AssetImage assetId={assetId} documentId={doc.id} onNaturalSize={onNaturalSize}
+              alt={doc.title} className="image-annotator-image" />}
+          {annotate && markerWidth && markerHeight ? (
             <AnnotationRenderer
-              width={content.width}
-              height={content.height}
+              width={markerWidth}
+              height={markerHeight}
               annotations={content.annotations}
             />
           ) : null}
         </div>
         <div className="collab-muted">
-          {content.width}×{content.height}
+          {width && height ? `${width}×${height}` : "尺寸未知"}
           {annotate ? ` · ${content.annotations.length} 条标注` : ""} · 只读预览
         </div>
       </div>
