@@ -209,12 +209,16 @@ export interface ResourceSnapshot {
     totalBytes: number | null;
     availableBytes: number | null;
   };
+  /** Optional for older snapshots; never treat unavailable as a successful empty inventory. */
+  diskCatalogStatus?: "ready" | "partial" | "unavailable";
+  diskCatalogErrorCode?: string | null;
   /** 只读枚举的全部逻辑卷；数据目录所在卷排首位（界面据此显示主盘）。 */
   disks: Array<{
     volume: string;
     kind: "fixed" | "removable" | "remote" | "ramdisk" | "optical" | "unknown";
     totalBytes: number | null;
     availableBytes: number | null;
+    stale?: boolean;
   }>;
   process: ResourceProcessSnapshot;
 }

@@ -241,6 +241,8 @@ export const messages = {
   "notes.append.attachmentHint": "图片等附件不随追加迁移，仍留在原收集记录中。",
   "notes.append.conflict": "笔记已被其他窗口修改，请刷新后再追加。",
 
+  "shelf.preview.expand": "放大预览",
+  "shelf.preview.reader": "文件内容预览",
   "shelf.group.deliver": "投递到…",
   "shelf.group.defaultLocked": "默认分区必须排在第一位，不允许拖离",
   "shelf.group.reorderFailed": "分区排序失败，已恢复原顺序：{error}",

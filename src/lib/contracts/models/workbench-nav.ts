@@ -8,7 +8,7 @@ export interface WorkbenchNavTarget {
   projectId?: string | null;
   taskId?: string | null;
   objectId?: string | null;
-  /** 合并入口子页（如 collection 的 inbox/shelf/notes）。 */
+  /** 合并入口子页（如 collection 的 inbox/shelf/notes）；roadmap 可用 plan:<计划 ID> 精确定位。 */
   sub?: string | null;
 }
 

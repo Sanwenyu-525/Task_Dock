@@ -209,6 +209,10 @@
   flex: 0 0 auto;
 }
 
+.ws-nav-group {
+  --ws-nav-group-icon-size: 18px;
+}
+
 .ws-nav-group-btn {
   appearance: none;
   display: flex;
@@ -351,7 +355,24 @@
    选择器带上 `.section-nav`：`.section-nav[data-size="sm"]` 的 2px 简写
    padding 会在部分加载顺序下覆盖单类名规则。 */
 .ws-nav .section-nav.ws-nav-sub {
-  padding-inline-start: 12px;
+  --side-nav-guide-center: calc(var(--ws-nav-leading-gutter) + var(--side-nav-guide-line) + var(--ws-nav-group-icon-size) / 2);
+  padding-inline-start: calc(var(--side-nav-guide-center) + var(--side-nav-guide-item-inset));
+}
+
+@container ws-nav (min-width: 129px) {
+  .ws-nav .section-nav.ws-nav-sub[data-orientation="vertical"][data-size="sm"] .section-nav-item {
+    /* Use the Settings inset; the SectionNavigation button already has a 1px border. */
+    padding-inline-start: calc(var(--side-nav-guide-item-padding) - var(--side-nav-guide-line));
+  }
+}
+
+.ws-nav-group-btn > .ws-nav-icon {
+  inline-size: var(--ws-nav-group-icon-size);
+  block-size: var(--ws-nav-group-icon-size);
+}
+
+.ws-nav[data-collapsed="true"] .ui-side-nav-guide::before {
+  display: none;
 }
 
 .ws-nav .ws-nav-sub {

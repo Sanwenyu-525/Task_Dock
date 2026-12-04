@@ -279,7 +279,7 @@ import type {
   FsDirSignature,
   FsPlace,
   FsKnownFolder,
-  FsVolumeSnapshot,
+  FsVolumeCatalogResult,
   FsOpReport,
   FsStat,
   FsBatchRenameItem,
@@ -3006,10 +3006,10 @@ export const fsKnownFoldersList = () =>
   invoke<FsKnownFolder[]>("fs_known_folders_list");
 
 export const fsVolumeCatalogGet = (force = false) =>
-  invoke<FsVolumeSnapshot[]>("fs_volume_catalog_get", { force });
+  invoke<FsVolumeCatalogResult>("fs_volume_catalog_get", { force });
 
 export const fsVolumeCatalogRefresh = () =>
-  invoke<FsVolumeSnapshot[]>("fs_volume_catalog_refresh");
+  invoke<FsVolumeCatalogResult>("fs_volume_catalog_refresh");
 
 export const fsCreateDir = (parent: string, name: string) =>
   invoke<string>("fs_create_dir", { parent, name });
@@ -3076,7 +3076,8 @@ export const fsDeleteVerifiedDuplicates = (
   operationId?: string,
 ) => invoke<FileJobSnapshot>("fs_delete_verified_duplicates", { groups, operationId });
 
-export const fsStat = (paths: string[]) => invoke<FsStat[]>("fs_stat", { paths });
+export const fsStat = (paths: string[], includeTransferIdentity?: boolean) =>
+  invoke<FsStat[]>("fs_stat", { paths, ...(includeTransferIdentity ? { includeTransferIdentity } : {}) });
 
 export const fsOpen = (path: string) => invoke<void>("fs_open", { path });
 
@@ -3166,6 +3167,7 @@ export const fsCopyJobStart = (
   conflict: "skip" | "rename" | "overwrite" = "rename",
   operationId?: string,
   traceId?: string | null,
+  decisions?: import("./contracts/models/file-workspace").FsTransferDecision[],
 ) =>
   invoke<FileJobSnapshot>("fs_copy_job_start", {
     paths,
@@ -3173,6 +3175,7 @@ export const fsCopyJobStart = (
     conflict,
     operationId,
     traceId: traceId ?? null,
+    ...(decisions ? { decisions } : {}),
   });
 
 /** 批量移动任务：语义同复制，在顶层条目间取消，当前文件/目录需先完成。 */
@@ -3182,6 +3185,7 @@ export const fsMoveJobStart = (
   conflict: "skip" | "rename" | "overwrite" = "rename",
   operationId?: string,
   traceId?: string | null,
+  decisions?: import("./contracts/models/file-workspace").FsTransferDecision[],
 ) =>
   invoke<FileJobSnapshot>("fs_move_job_start", {
     paths,
@@ -3189,6 +3193,7 @@ export const fsMoveJobStart = (
     conflict,
     operationId,
     traceId: traceId ?? null,
+    ...(decisions ? { decisions } : {}),
   });
 
 export const fsJobStatus = (jobId: string) => invoke<FileJobSnapshot>("fs_job_status", { jobId });
@@ -3496,6 +3501,36 @@ export const projectHubListProjects = () =>
 
 export const projectHubGetProject = (projectId: string) =>
   invoke<ProjectHubSnapshot>("project_hub_get_project", { projectId });
+
+export interface ProjectPlanContainer {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  status: string;
+  targetDate: string | null;
+  isActive: boolean;
+  archived: boolean;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const projectHubPlanList = (projectId: string) =>
+  invoke<ProjectPlanContainer[]>("project_hub_plan_list", { projectId });
+export const projectHubPlanCreate = (projectId: string, expectedProjectRevision: number, clientRequestId: string) =>
+  invoke<ProjectPlanContainer>("project_hub_plan_create", { projectId, expectedProjectRevision, clientRequestId });
+export type ProjectPlanCreateReceipt =
+  | { status: "created"; plan: ProjectPlanContainer }
+  | { status: "not_created" }
+  | { status: "created_but_deleted" };
+
+export const projectHubPlanFindCreated = (projectId: string, clientRequestId: string) =>
+  invoke<ProjectPlanCreateReceipt>("project_hub_plan_find_created", { projectId, clientRequestId });
+export const projectHubPlanRestore = (projectId: string, planId: string, expectedProjectRevision: number, activate: boolean) =>
+  invoke<ProjectPlanContainer>("project_hub_plan_restore", { projectId, planId, expectedProjectRevision, activate });
+export const projectHubPlanActivate = (projectId: string, planId: string, expectedProjectRevision: number) =>
+  invoke<ProjectPlanContainer>("project_hub_plan_activate", { projectId, planId, expectedProjectRevision });
 
 export const projectHubCreateProject = (input: ProjectHubCreateInput) =>
   invoke<ProjectHubSnapshot>("project_hub_create_project", { input });

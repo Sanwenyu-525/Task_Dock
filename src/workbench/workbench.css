@@ -744,8 +744,14 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: none !important;
 }
 
+@container wb-content (max-width: 620px) {
+  .wb-content > :where(.tab-content, .wb-home-slot) {
+    --layout-page-gutter: var(--space-4);
+  }
+}
+
 .tab-content-workspace {
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--layout-page-gutter);
 }
 
 /* 沉浸态工作空间（ADR-0013 / 2026-11-29 布局修复 / 2026-12-03 贴边）：
@@ -772,7 +778,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-5) var(--space-6) 26px;
+  padding: var(--space-5) var(--layout-page-gutter) 26px;
 }
 
 /* ── 右侧上下文栏 ───────────────────────────────────────────────────── */
@@ -1235,7 +1241,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
     padding: var(--space-3-5);
   }
   .wb-home-slot {
-    padding: var(--space-3-5) var(--space-3) 18px;
+    padding: var(--space-3-5) var(--layout-page-gutter) 18px;
   }
 }
 
@@ -2340,6 +2346,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   }
   .wb-home-grid > .wb-panel--projects {
     grid-column: span 4;
+    /* 宽卡完整占据两张基础卡加中间缝，不用普通单卡的宽度上限。 */
+    max-width: none;
+    justify-self: stretch;
   }
   .wb-home-grid > .wb-panel--agents,
   .wb-home-grid > .wb-panel--recent,
@@ -2351,6 +2360,16 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   }
   .wb-home-grid > .wb-panel--workflows {
     grid-column: span 4;
+    /* 宽卡完整占据两张基础卡加中间缝，不用普通单卡的宽度上限。 */
+    max-width: none;
+    justify-self: stretch;
+  }
+}
+@container wb-content (min-width: 561px) and (max-width: 939px) {
+  .wb-home-grid > .wb-panel--workflows {
+    grid-column: 1 / -1;
+    max-width: none;
+    justify-self: stretch;
   }
 }
 /* 首页「窄内容区」档（wb-content ≤560）：与页头/卡片标题那处 `@container` 是**同一档**，
@@ -2618,12 +2637,20 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   gap: var(--space-2);
   padding: 7px 2px;
-  border-top: 1px solid var(--border-subtle);
+  width: 100%;
+  border: 0;
+  border-block-start: 1px solid var(--border-subtle);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
   font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 .wb-resource-row:first-child {
-  border-top: none;
+  border-block-start: 0;
+}
+.wb-resource-row:hover {
+  background: var(--surface-hover);
 }
 .wb-resource-row .wb-resource-ico {
   display: inline-flex;
@@ -3149,6 +3176,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   width: 18px;
   height: 18px;
 }
+.wb-nav-icon > :is(svg[data-nav-icon], svg[data-agent-icon]) {
+  inline-size: 100%;
+  block-size: 100%;
+}
 .wb-nav-item {
   min-height: 40px;
 }
@@ -3185,25 +3216,20 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   max-width: min(1600px, 100%);
 }
 
-/* 正文精修专注写作：只在「小说项目 + 正文模块 + 沉浸态」成立时收起项目
-   导航与页头，把整窗宽度和高度交给正文工作台。退出沉浸即恢复，不换路由、
+/* 正文精修专注写作：只在「小说项目 + 正文模块 + 沉浸态」成立时保留项目
+   导航，隐藏重复页头，把第二列剩余空间交给正文工作台。退出沉浸即恢复，不换路由、
    不重挂正文组件；其他模块的沉浸布局保持原样。 */
 .wb-route > .wb-project.wb-project-immersive.wb-project-focus-novel {
   max-width: none;
   margin-inline: 0;
 }
 
-.wb-project.wb-project-immersive.wb-project-focus-novel {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.wb-project.wb-project-focus-novel .ws-nav,
 .wb-project.wb-project-focus-novel .wb-page-header {
   display: none;
 }
 
 .wb-project.wb-project-immersive.wb-project-focus-novel > .wb-project-main {
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 1;
   padding: var(--space-2) var(--space-3);
 }

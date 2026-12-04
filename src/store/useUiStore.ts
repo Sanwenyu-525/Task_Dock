@@ -187,8 +187,8 @@ export const useUiStore = create<{
   openWorkspace: (task: Task) => void;
   closeWorkspace: () => void;
   /** 任务上下文抽屉（v0.5）：现场 / Agent / 关联目标 / 剪贴板 / 动作 */
-  context: { open: boolean; task: Task | null };
-  openContext: (task: Task) => void;
+  context: { open: boolean; task: Task | null; workspaceProjectId?: string };
+  openContext: (task: Task, workspaceProjectId?: string) => void;
   closeContext: () => void;
   toast: ToastData | null;
   toasts: ToastData[];
@@ -275,18 +275,23 @@ export const useUiStore = create<{
     projectId: string;
     featureId?: string;
     milestoneId?: string;
+    planId?: string;
+    revealProjectManagement?: boolean;
     expiresAt: number;
   } | null;
   requestRoadmapFocus: (target: {
     projectId: string;
     featureId?: string;
     milestoneId?: string;
+    planId?: string;
+    revealProjectManagement?: boolean;
   }) => void;
   /** 取走一次性定位意图并清除；没有、已消费或已过期时返回 null。 */
   consumeRoadmapFocus: () => {
     projectId: string;
     featureId?: string;
     milestoneId?: string;
+    planId?: string;
   } | null;
   /**
    * 协作中心 → 项目工作空间「可视化」的一次性对象跳转（P0-C）。
@@ -382,8 +387,8 @@ export const useUiStore = create<{
   closeWorkspace: () => set({ workspace: { open: false, task: null } }),
   context: { open: false, task: null },
   // 抽屉互斥：同一层只保留一个，避免两块次级面板相互遮挡
-  openContext: (task) =>
-    set({ context: { open: true, task }, clipboardOpen: false, clipboardLinkTask: null }),
+  openContext: (task, workspaceProjectId) =>
+    set({ context: { open: true, task, ...(workspaceProjectId ? { workspaceProjectId } : {}) }, clipboardOpen: false, clipboardLinkTask: null }),
   closeContext: () => set({ context: { open: false, task: null } }),
   toast: null,
   toasts: [],
@@ -504,13 +509,15 @@ export const useUiStore = create<{
     return request.operationId;
   },
   roadmapFocusRequest: null,
-  requestRoadmapFocus: ({ projectId, featureId, milestoneId }) =>
+  requestRoadmapFocus: ({ projectId, featureId, milestoneId, planId, revealProjectManagement }) =>
     set((s) => ({
       roadmapFocusRequest: {
         token: (s.roadmapFocusRequest?.token ?? 0) + 1,
         projectId,
         featureId,
         milestoneId,
+        ...(planId ? { planId } : {}),
+        ...(revealProjectManagement ? { revealProjectManagement } : {}),
         expiresAt: Date.now() + ROADMAP_FOCUS_REQUEST_TTL_MS,
       },
     })),
@@ -523,6 +530,7 @@ export const useUiStore = create<{
       projectId: request.projectId,
       featureId: request.featureId,
       milestoneId: request.milestoneId,
+      ...(request.planId ? { planId: request.planId } : {}),
     };
   },
   workspaceVisualFocusRequest: null,

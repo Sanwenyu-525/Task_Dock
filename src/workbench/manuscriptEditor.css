@@ -22,10 +22,9 @@
   --msx-gap: 0px; /* 停靠区之间用 1px 分割线，不再留浮岛间距 */
   --msx-pad-x: 22px; /* 编辑器单层水平内边距 */
   --msx-body-max: 840px; /* 舒适阅读列；宽屏档改为 100% 可用宽度 */
-  --msx-body-pad-x: 0px; /* 正文列由编辑器单层 padding 承担留白 */
   --msx-body-font: 16.5px;
-  --msx-body-lh: 1.95;
-  --msx-title-font: 22px;
+  --msx-body-lh: 1.88;
+  --msx-tool-height: var(--btn-height-sm);
   --msx-row-h: 36px;
   --msx-row-font: 12px;
   --msx-footer-h: 34px;
@@ -62,14 +61,15 @@
 .novel-msx-root .manuscript-tree-head .ws-meta {
   font-size: var(--font-size-10-5);
   line-height: 1.5;
+  white-space: normal;
 }
 
 .novel-msx-root .manuscript-tree-collapse {
   flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  min-height: 24px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0;
 }
 
@@ -77,8 +77,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  flex: 0 0 30px;
-  width: 30px;
+  flex: 0 0 48px;
+  width: 48px;
   padding-top: var(--space-3);
   border-inline-end: 1px solid var(--border-subtle);
   background: var(--surface-raised);
@@ -88,16 +88,17 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
-  width: 22px;
-  padding: var(--space-1) 0 var(--space-1-5);
+  width: 40px;
+  min-height: 44px;
+  padding: var(--space-1) 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-tertiary);
   font-size: var(--font-size-10-5);
   letter-spacing: 0.08em;
-  writing-mode: vertical-rl;
   cursor: pointer;
 }
 
@@ -122,11 +123,18 @@
 .novel-msx-root .manuscript-editor {
   gap: 0;
   padding: var(--space-3) var(--msx-pad-x) var(--space-2);
-  border: 0;
-  border-radius: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   background: var(--msx-paper-bg);
   box-shadow: none;
   min-width: 0;
+}
+
+/* 顶部、正文、底部共用同一内容列；只有外层编辑器持有水平留白。 */
+.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea, .novel-msx-footer) {
+  width: 100%;
+  max-width: var(--msx-body-max);
+  margin-inline: auto;
 }
 
 /* 顶部信息行：固定在工作台顶部，不随正文滚动。 */
@@ -137,11 +145,6 @@
   border-bottom: 1px solid var(--msx-paper-line);
   min-height: var(--msx-row-h);
   font-size: var(--msx-row-font);
-  /* 顶部信息行与正文列同宽居中：专注模式整窗展开后，章节位与操作仍贴着
-     阅读列，不会分别漂到窗口两端。 */
-  width: 100%;
-  max-width: calc(var(--msx-body-max) + 2 * var(--msx-pad-x));
-  margin-inline: auto;
   flex: 0 0 auto;
 }
 
@@ -156,9 +159,8 @@
 .novel-msx-head-right {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-2);
-  min-width: 0;
+  flex: 0 0 auto;
   margin-inline-start: auto;
 }
 
@@ -169,21 +171,26 @@
   flex: 0 0 auto;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--surface-base);
+  border-radius: var(--radius-control);
+  background: transparent;
 }
 
 .novel-msx-chapter-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  min-height: 22px;
+  width: var(--msx-tool-height);
+  min-height: calc(var(--msx-tool-height) - 2px);
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+}
+
+.novel-msx-root .novel-msx-head-right > .ws-btn {
+  min-height: var(--msx-tool-height);
+  border-radius: var(--radius-control);
 }
 
 .novel-msx-chapter-btn + .novel-msx-chapter-btn {
@@ -243,14 +250,22 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 面包屑只表达「卷 / 第 N 章」位置（12.5/500 次级层级）；章名只在正文大标题出现一次。 */
+/* 卷、章序号保持次级层级，章名仅在同一位置行的当前标题显示。 */
 .novel-msx-breadcrumb-path {
-  font-size: var(--font-size-12-5);
-  font-weight: 500;
+  font-size: var(--msx-row-font);
+  font-weight: 400;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.novel-msx-breadcrumb-path:first-child {
+  max-inline-size: 34%;
+}
+
+.novel-msx-breadcrumb-path:not(:first-child) {
+  flex: 0 0 auto;
 }
 
 .novel-msx-breadcrumb-sep {
@@ -263,13 +278,9 @@
 .novel-msx-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   flex: 0 0 auto;
-  min-height: 22px;
-  padding: 1px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  background: var(--surface-hover);
+  min-height: var(--msx-tool-height);
   font-size: var(--msx-row-font);
   color: var(--text-secondary);
   white-space: nowrap;
@@ -277,69 +288,40 @@
 
 .novel-msx-pill[data-tone="active"] {
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
-  background: var(--accent-soft);
 }
 
 .novel-msx-pill[data-tone="saved"] {
   color: var(--status-success);
-  border-color: color-mix(in srgb, var(--status-success) 34%, var(--border-subtle));
-  background: color-mix(in srgb, var(--status-success) 8%, var(--surface-raised));
 }
 
 .novel-msx-pill[data-tone="saving"] {
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
-  background: var(--accent-soft);
 }
 
 .novel-msx-pill[data-tone="pending"] {
   color: var(--status-warning);
-  border-color: color-mix(in srgb, var(--status-warning) 32%, var(--border-subtle));
 }
 
 .novel-msx-pill[data-tone="error"] {
   color: var(--status-error);
-  border-color: color-mix(in srgb, var(--status-error) 36%, var(--border-subtle));
 }
 
 .novel-msx-pill[data-tone="muted"] {
   color: var(--text-tertiary);
 }
 
-/* 章标题 + 字数：标题是正文页唯一主视觉，字数是紧邻的次级事实。
-   两者与正文列同一居中宽度，宽窗口下不再把标题固定在编辑器左边缘。 */
-.novel-msx-root .manuscript-editor-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2-5);
-  flex-wrap: wrap;
-  width: 100%;
-  max-width: var(--msx-body-max);
-  margin: var(--space-2) auto 0;
-  min-width: 0;
-  flex: 0 0 auto;
-}
-
-/* 章标题（正文上方的大标题）：22/650，与正文列同宽。 */
+/* 章标题保留 h2 语义，在章节位置行与路径同一基线。 */
 .novel-msx-root .manuscript-editor-title {
   margin: 0;
   padding-inline: 0;
-  font-size: var(--msx-title-font);
-  font-weight: 650;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.015em;
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
-  flex: 1 1 auto;
-}
-
-.novel-msx-root .manuscript-editor-heading .manuscript-editor-stats {
-  flex: 0 0 auto;
-  padding-inline-end: 0;
 }
 
 /* 阅读宽度档位：舒适（默认 840px 上限）/ 宽屏（占编辑器可用宽度 100%）。
@@ -350,25 +332,31 @@
 
 /* 正文稿纸：灰色画布连续铺底，不再有内层卡片边框/圆角/独立底色。 */
 .novel-msx-root .manuscript-textarea {
-  max-width: var(--msx-body-max);
-  margin-inline: auto;
   min-height: 0;
-  padding: 8px var(--msx-body-pad-x) 14px;
+  padding: var(--space-3) 0 var(--space-4);
   border: 0;
   border-radius: 0;
+  /* 全局输入控件用阴影模拟边框；正文画布仅在聚焦时绘制强调线。 */
+  box-shadow: none;
   background: transparent;
   color: var(--text-primary);
   font-size: var(--msx-body-font);
   line-height: var(--msx-body-lh);
   letter-spacing: 0.012em;
   caret-color: var(--accent);
+  /* 专注模式改变侧栏宽度时，不让浏览器锚定算法替换正文滚动位置。 */
+  overflow-anchor: none;
   scrollbar-width: thin;
 }
 
-/* 焦点：只在稿纸内侧出现一圈轻微紫色，不改变尺寸、不产生双层框。 */
+/* 键盘焦点只点亮已有纸面起始侧边界；不挪动文字、不围住稿纸。 */
 .novel-msx-root .manuscript-textarea:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: none;
+}
+
+.novel-msx-root .manuscript-editor:has(> .manuscript-textarea:focus-visible) {
+  border-inline-start-color: var(--color-border-focus);
 }
 
 /* 底部状态条：左侧真实保存时间 + 人物/地点计数；右侧信息图标承载自动保存 / 纯文本说明。
@@ -382,11 +370,8 @@
   flex: 0 0 auto;
   min-height: var(--msx-footer-h);
   padding-top: 8px;
-  width: 100%;
-  max-width: calc(var(--msx-body-max) + 2 * var(--msx-pad-x));
-  margin-inline: auto;
   border-top: 1px solid var(--msx-paper-line);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -469,7 +454,16 @@
 }
 
 .novel-msx-footer .manuscript-editor-stats {
-  font-size: 11.5px;
+  font-size: inherit;
+}
+
+.novel-msx-footer .manuscript-editor-stats > span:first-child {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.novel-msx-footer .manuscript-editor-stats > span:last-child {
+  color: var(--text-secondary);
 }
 
 /* ── 右侧本章资料检查器：停靠区，无独立卡片边框 ─────────────────── */
@@ -519,7 +513,6 @@
 @container ui-page (max-width: 942px) {
   .novel-msx-root {
     --msx-pad-x: 16px;
-    --msx-title-font: 20px;
     --msx-body-font: 16px;
   }
 }
@@ -531,52 +524,16 @@
     gap: 8px;
   }
 
-  .novel-msx-root .manuscript-textarea {
-    padding: 8px 16px 12px;
-    font-size: 16px;
-    line-height: 1.9;
-  }
-
   .novel-msx-root .manuscript-inspector {
     flex-basis: auto;
     max-width: none;
   }
 }
 
-/* ≤620（workspace-split 容器，覆盖 800 宽窗口扣除项目导航后的实测宽度）：
-   上下分区时编辑器仍是主体。先压缩目录头部/工具区/树间距，
-   再用 42% 轨道保证 760×900 与 800×900 至少两行完整章节；正文靠 textarea 弹性
-   收缩保留编辑高度，状态条固定可见。不改变 WorkspaceSplit 的通用几何，只在
-   本页覆写。 */
+/* ≤620px 只调整正文页视觉密度，例如目录头部、工具区和树间距。
+   42% 目录高度由 manuscript.css 的 820px 结构规则负责；
+   本文件不负责 WorkspaceSplit 的 Grid 几何。 */
 @container workspace-split (max-width: 620px) {
-  .manuscript-root .workspace-split:not(.is-single) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 42%) minmax(0, 1fr);
-  }
-
-  /* 本页窄档比全局 559px 提前一档：分隔条必须同步隐藏，否则它会以
-     grid-column:2 撑出 8px 隐式列，单列布局会在右侧多留一条空轨道。 */
-  .manuscript-root .workspace-split:not(.is-single) .workspace-split__resizer {
-    display: none;
-  }
-
-  /* 单列两行时，目录在第一行、正文在第二行；不能沿用宽态第三列。 */
-  .manuscript-root .workspace-split:not(.is-single) .workspace-split__main {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  /* 目录折叠后不再保留 42% 空行，正文吃满整张工作台。 */
-  .manuscript-root.is-tree-collapsed .workspace-split:not(.is-single) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  .manuscript-root.is-tree-collapsed .workspace-split:not(.is-single) .workspace-split__main {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
   .manuscript-root .workspace-split__sidebar {
     padding: var(--space-2) var(--space-3);
   }

@@ -244,6 +244,8 @@ export const messages = {
   "notes.append.attachmentHint": "Image attachments are not migrated; they stay in the original capture.",
   "notes.append.conflict": "The note was modified in another window. Refresh and try again.",
 
+  "shelf.preview.expand": "Expand preview",
+  "shelf.preview.reader": "File content preview",
   "shelf.group.deliver": "Deliver to…",
   "shelf.group.defaultLocked": "The default group must stay first and cannot be moved away",
   "shelf.group.reorderFailed": "Group reorder failed; original order restored: {error}",
