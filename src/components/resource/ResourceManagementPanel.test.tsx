@@ -53,8 +53,9 @@ vi.mock("../../hooks/useLocale", () => ({
 }));
 
 import ResourceManagementPanel from "./ResourceManagementPanel";
+import DiskVolumes from "./ResourceManagementPanel.DiskVolumes";
 import { useSettingsStore } from "../../store/useSettingsStore";
-import type { Settings } from "../../lib/bridge";
+import type { ResourceSnapshot, Settings } from "../../lib/bridge";
 
 const SNAPSHOT = {
   sampledAt: "2026-11-06T00:00:00.000Z",
@@ -1585,5 +1586,36 @@ describe("ResourceManagementPanel", () => {
     // 主体是嵌套在分栏主区下的独立滚动容器；五个分区 Tab 常驻在 DOM 中。
     expect(root?.querySelector(".resource-page-body")).not.toBeNull();
     expect(document.querySelectorAll('[role="tab"]').length).toBe(5);
+  });
+});
+
+describe("disk catalog status", () => {
+  it("distinguishes a failed inventory from a successfully empty one", () => {
+    const empty = { ...SNAPSHOT, disks: [] } as ResourceSnapshot;
+    const { rerender } = render(
+      <DiskVolumes
+        loading={false}
+        snapshot={{ ...empty, diskCatalogStatus: "unavailable", diskCatalogErrorCode: "FS_VOLUME_ENUMERATION_FAILED" }}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe("resource.volumes.catalogUnavailable");
+    expect(screen.queryByText("resource.volumes.empty")).toBeNull();
+    rerender(<DiskVolumes loading={false} snapshot={{ ...empty, diskCatalogStatus: "ready" }} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("resource.volumes.empty")).toBeTruthy();
+  });
+
+  it("keeps visible capacity rows and marks retained data when the catalog is partial", () => {
+    const snapshot = {
+      ...SNAPSHOT,
+      diskCatalogStatus: "partial",
+      diskCatalogErrorCode: "FS_VOLUME_PROBE_PARTIAL",
+      disks: [{ ...SNAPSHOT.disks[0], stale: true }],
+    } as ResourceSnapshot;
+    render(<DiskVolumes loading={false} snapshot={snapshot} />);
+    expect(screen.getByText("resource.volumes.catalogPartial")).toBeTruthy();
+    expect(screen.getByText("resource.volumes.cached")).toBeTruthy();
+    expect(screen.getByText("C:")).toBeTruthy();
+    expect(screen.queryByText("resource.volumes.empty")).toBeNull();
   });
 });

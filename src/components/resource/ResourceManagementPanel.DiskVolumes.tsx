@@ -28,6 +28,8 @@ export default function ResourceManagementPanelDiskVolumes({
   const { t } = useLocale();
   const pending = loading && !snapshot;
   const disks = snapshot?.disks ?? [];
+  const diskCatalogStatus = snapshot?.diskCatalogStatus;
+  const diskCatalogError = snapshot?.diskCatalogErrorCode ?? undefined;
   const unavailable = t("settings.resourceCleanup.unavailable");
 
   return (
@@ -53,7 +55,17 @@ export default function ResourceManagementPanelDiskVolumes({
           {t("resource.reading")}
         </p>
       )}
-      {!pending && disks.length === 0 && (
+      {!pending && diskCatalogStatus === "unavailable" && (
+        <p className="setting-note" role="alert" data-tip={diskCatalogError}>
+          {t("resource.volumes.catalogUnavailable")}
+        </p>
+      )}
+      {!pending && diskCatalogStatus === "partial" && (
+        <p className="setting-note" role="status" data-tip={diskCatalogError}>
+          {t("resource.volumes.catalogPartial")}
+        </p>
+      )}
+      {!pending && (!diskCatalogStatus || diskCatalogStatus === "ready") && disks.length === 0 && (
         <p className="setting-note" role="status">
           {t("resource.volumes.empty")}
         </p>
@@ -69,6 +81,9 @@ export default function ResourceManagementPanelDiskVolumes({
                 <div className="resource-volume-card-head">
                   <strong className="resource-volume-card-name">{disk.volume}</strong>
                   <span className="resource-volume-kind">{t(kindKey)}</span>
+                  {disk.stale && (
+                    <span className="resource-volume-kind">{t("resource.volumes.cached")}</span>
+                  )}
                   <span className={`resource-status-pill is-${usage.level}`}>{status}</span>
                 </div>
                 <UsageBar

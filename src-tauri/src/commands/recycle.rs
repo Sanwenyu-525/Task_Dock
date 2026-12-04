@@ -180,6 +180,7 @@ pub fn fs_copy_job_start(
     conflict: Option<String>,
     operation_id: Option<String>,
     trace_id: Option<String>,
+    decisions: Option<Vec<crate::file_workspace::TransferDecision>>,
 ) -> AppResult<JobSnapshot> {
     let trace = resolve_external_trace(&trace_id);
     fsops::start_copy_traced(
@@ -189,6 +190,7 @@ pub fn fs_copy_job_start(
         conflict.unwrap_or_else(|| "rename".into()),
         operation_id,
         trace,
+        decisions,
     )
 }
 
@@ -201,6 +203,7 @@ pub fn fs_move_job_start(
     conflict: Option<String>,
     operation_id: Option<String>,
     trace_id: Option<String>,
+    decisions: Option<Vec<crate::file_workspace::TransferDecision>>,
 ) -> AppResult<JobSnapshot> {
     let trace = resolve_external_trace(&trace_id);
     fsops::start_move_traced(
@@ -210,6 +213,7 @@ pub fn fs_move_job_start(
         conflict.unwrap_or_else(|| "rename".into()),
         operation_id,
         trace,
+        decisions,
     )
 }
 

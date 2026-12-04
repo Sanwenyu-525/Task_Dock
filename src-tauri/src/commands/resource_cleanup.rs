@@ -43,10 +43,13 @@ pub async fn resource_snapshot(
     let shelf = Arc::clone(&shelf);
     let audio = Arc::clone(&audio);
     let started = std::time::Instant::now();
-    let result =
-        tauri::async_runtime::spawn_blocking(move || state.snapshot(&clipboard, &shelf, &audio))
-            .await
-            .map_err(|error| AppError::Unavailable(format!("资源快照线程异常: {error}")));
+    // Join the shared disk sample before entering the blocking pool for other metrics.
+    let catalog = crate::file_workspace::volume_catalog::catalog(false).await;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.snapshot(&clipboard, &shelf, &audio, catalog)
+    })
+    .await
+    .map_err(|error| AppError::Unavailable(format!("资源快照线程异常: {error}")));
     observe_scan("snapshot", started, result)
 }
 

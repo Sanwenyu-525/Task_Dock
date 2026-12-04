@@ -632,12 +632,6 @@ pub(crate) fn result(
     }
 }
 
-/// 只读枚举所有卷（本地/可移动/网络/光驱/内存盘），数据目录所在卷排首位。
-/// 单卷探测在 `volumes` 内限时并在途去重；非 Windows 返回空列表。
-pub(crate) fn disk_snapshot(path: &Path) -> Vec<DiskSnapshot> {
-    volumes::collect(path)
-}
-
 /// 只读空间分析：统计指定目录的直接子目录占用与最大文件。
 /// 只读元数据，不打开文件内容、不写入、不删除；上限与 `truncated` 语义见 `analysis`。
 pub fn analyze_disk(path: &str) -> AppResult<DiskScanReport> {

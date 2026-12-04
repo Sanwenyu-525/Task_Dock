@@ -1658,6 +1658,7 @@ mod tests {
             index_pending: 0,
             bytes_done: 0,
             bytes_total: 0,
+            retry_requires_review: None,
         }
     }
 

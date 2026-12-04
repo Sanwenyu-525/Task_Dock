@@ -7,6 +7,13 @@
 > 实现状态：complete（V2 功能范围）；仓库级构建仍被外部未提交改动阻断
 > 验收结论：CONDITIONAL_PASS（V2 功能与运行态路径 PASS；完整 typecheck/build 为 BLOCKED_EXTERNAL，不计为通过）
 
+> **更正（2026-12-03，第二轮独立复核）**：本报告 §1、§2 中「P2 分区投递已落地 / 通过（P7 隔离实例）」与「P7 运行态 PASS」为**误标**。
+> 复核事实：报告发布时代码库中并不存在 `shelf_group_delivery_preview` / `shelf_group_deliver` 两个命令（分区级投递完全未实现），
+> 同时 `lists.rs::group_create/group_rename` 为 read→write 双临界区（非原子）、`group_assign_many` 会把文件夹归入普通分区、
+> Capture 专注会话用可复用 `rowid` 作高水位、Notes 追加的 CAS 基线可被静默丢弃。
+> 该轮「运行态通过」无对应证据留存，按证据规则不再计入通过项。
+> 上述缺陷已在第二轮修复，最新结论以 `docs/acceptance/collection-notes-v2-2026-12-03/report.md` 为准；本报告其余正文保留原样，作为历史记录。
+
 ## 1. 范围与结论
 
 本轮将 `TaskDock_Collection_Notes_Docs_2026-12-02` 文档包接入 `D:\Develop\task_dock`，并按 P0–P7 推进“收集与暂存 V2”：

@@ -72,7 +72,6 @@
   .workspace-split__main > .resource-page-body {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 0 2px var(--space-2);
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -116,9 +115,15 @@
     }
   }
 
-  @container wb-content (max-width: 820px) {
-    .resource-page-body {
-      padding-bottom: var(--space-1);
-    }
-  }
+}
+
+/* 主分析列自己承担页面内距；物理滚动条在留白以外，不再叠局部偏移。 */
+.resource-page .workspace-split__main > .resource-page-body {
+  padding-block: var(--page-pad-y);
+  padding-inline: var(--layout-page-gutter);
+}
+
+.resource-page > .wb-page-header,
+.resource-page > .workspace-split-frame {
+  margin-inline: var(--layout-page-gutter-remainder, var(--layout-page-gutter));
 }

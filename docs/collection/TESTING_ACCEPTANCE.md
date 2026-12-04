@@ -189,13 +189,14 @@ OLE 拖出、Alt 内部拖拽、Windows 真实目录 copy/move、目标目录失
 
 | 功能 | 实现 | 测试覆盖 | 本轮执行 | 运行态 | 结论 |
 |---|---|---|---|---|---|
-| 分区管理 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
-| 跨分区拖拽 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
-| 分区投递 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
-| 专注处理 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
-| 批量处理 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
-| 追加笔记 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
-| 分类标签 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
-| Shelf 引用 | planned | 未覆盖 | 未执行 | 未验证 | NOT_ASSESSED |
+| 分区管理（CRUD/外观/排序） | 已实现 | `part_06` + `ShelfGroupManager.test` 2 例 | 已执行：Rust 12/12、前端 45/45（含 store） | 未验证 | CONDITIONAL_PASS |
+| 跨分区拖拽（Alt 拖动/文件夹排除） | 已实现 | `useShelfInternalDrag` + 组件用例 | 已执行（前端定向） | 未验证 | CONDITIONAL_PASS |
+| 分区投递（preview/deliver/skipped 明细） | 已实现 | `group_delivery` 6 个 Rust 用例 + `ShelfGroupDeliveryDialog` 2 例 | 已执行：全部通过 | 未验证 | CONDITIONAL_PASS |
+| 专注处理（ingest_seq 高水位、状态机、焦点） | 已实现 | `quick_capture` 62 例 + `CaptureFocusPane` 6 例 | 已执行：全部通过 | 未验证 | CONDITIONAL_PASS |
+| 批量处理（批量投递/批量转任务报告） | 已实现 | `useCaptureStore` 26 例 + `CaptureDeliveryDialog` 2 例 + `CaptureInboxPanel` 42 例 | 已执行：全部通过 | 未验证 | CONDITIONAL_PASS |
+| 追加笔记（多来源、CAS 基线） | 已实现 | `notes` 21 例 + `CaptureAppendDialog` 3 例 | 已执行：全部通过 | 未验证 | CONDITIONAL_PASS |
+| 分类标签 | 已实现（`notes_tag_rename` 未实现） | `notes` 用例 + `NotesPanel` 8 例 | 已执行：全部通过 | 未验证 | PARTIAL |
+| Shelf 引用（弱引用/失效禁用） | 已实现 | `notes` 用例 + `NoteEditor` 10 例 | 已执行：全部通过 | 未验证 | CONDITIONAL_PASS |
 
-本表是目标验收矩阵，不是当前通过报告。
+> 证据：`docs/acceptance/collection-notes-v2-2026-12-03/report.md` §5（命令、退出码、日志路径）。
+> 本表为第二轮复跑结论；「运行态」列未验证，是整体结论只能记 CONDITIONAL_PASS 的原因。

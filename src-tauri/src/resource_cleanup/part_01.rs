@@ -21,6 +21,8 @@ pub struct ResourceSnapshot {
     pub application: ApplicationSnapshot,
     pub memory: MemorySnapshot,
     pub disks: Vec<DiskSnapshot>,
+    pub disk_catalog_status: &'static str,
+    pub disk_catalog_error_code: Option<String>,
     /// 本应用进程指标：CPU（差分窗口）、内存、运行时长。
     pub process: SelfProcessSnapshot,
 }
@@ -48,6 +50,7 @@ pub struct DiskSnapshot {
     pub kind: String,
     pub total_bytes: Option<u64>,
     pub available_bytes: Option<u64>,
+    pub stale: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -214,6 +217,7 @@ impl ResourceCleanupState {
         clipboard: &ClipboardRuntime,
         shelf_state: &ShelfState,
         audio: &AudioService,
+        catalog: Result<crate::file_workspace::volume_catalog::VolumeCatalogResult, String>,
     ) -> ResourceSnapshot {
         let mut known_bytes = 0u64;
         let mut known_files = 0u64;
@@ -262,6 +266,7 @@ impl ResourceCleanupState {
         }
 
         let (memory_total, memory_available) = probes::system_memory();
+        let disk_catalog = volumes::collect(&clipboard.root, catalog);
 
         ResourceSnapshot {
             sampled_at: chrono::Utc::now().to_rfc3339(),
@@ -282,7 +287,9 @@ impl ResourceCleanupState {
                 total_bytes: memory_total,
                 available_bytes: memory_available,
             },
-            disks: disk_snapshot(&clipboard.root),
+            disks: disk_catalog.disks,
+            disk_catalog_status: disk_catalog.status,
+            disk_catalog_error_code: disk_catalog.error_code,
             process: diagnostics::self_process(&self.sampler),
         }
     }

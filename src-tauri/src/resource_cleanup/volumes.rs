@@ -61,43 +61,65 @@ fn sort_volumes(items: &mut [DiskSnapshot], primary: &str) {
     });
 }
 
-/// 采集所有卷。非 Windows 返回空列表（界面显示「暂无可读取的卷」）。
-pub(super) fn collect(data_root: &Path) -> Vec<DiskSnapshot> {
-    #[cfg(windows)]
-    {
-        let primary = primary_volume(data_root);
-        let catalog = crate::file_workspace::volume_catalog::catalog(false);
-        let mut volumes: Vec<DiskSnapshot> = catalog
-            .into_iter()
-            .filter_map(|volume| {
-                // 资源清理/回收站只按盘符工作：无盘符挂载卷不参与删除范围。
-                // 一个卷有多个盘符时优先选数据目录所在盘符，保证主卷排序可命中。
-                let letter = volume
-                    .drive_letters
-                    .iter()
-                    .find(|item| item.eq_ignore_ascii_case(&primary))
-                    .cloned()
-                    .or_else(|| volume.drive_letters.first().cloned())?;
-                // 无媒体的光驱：只有确实读到容量才展示，避免常驻一个空条目。
-                if volume.drive_type == "optical" && volume.total_bytes.is_none() {
-                    return None;
-                }
-                Some(DiskSnapshot {
-                    volume: letter,
-                    kind: volume.drive_type.to_string(),
-                    total_bytes: volume.total_bytes,
-                    available_bytes: volume.available_bytes,
-                })
-            })
-            .collect();
-        sort_volumes(&mut volumes, &primary);
-        volumes
-    }
+pub(super) struct DiskCollection {
+    pub(super) disks: Vec<DiskSnapshot>,
+    pub(super) status: &'static str,
+    pub(super) error_code: Option<String>,
+}
 
-    #[cfg(not(windows))]
-    {
-        let _ = data_root;
-        Vec::new()
+/// Consume the shared catalog, while preserving the resource snapshot's other measurements.
+pub(super) fn collect(
+    data_root: &Path,
+    catalog: Result<crate::file_workspace::volume_catalog::VolumeCatalogResult, String>,
+) -> DiskCollection {
+    project(catalog, &primary_volume(data_root))
+}
+
+fn project(
+    result: Result<crate::file_workspace::volume_catalog::VolumeCatalogResult, String>,
+    primary: &str,
+) -> DiskCollection {
+    let catalog = match result {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            tracing::warn!(code = %error, "resource disk inventory unavailable");
+            return DiskCollection {
+                disks: Vec::new(),
+                status: "unavailable",
+                error_code: Some(error),
+            };
+        }
+    };
+    if catalog.partial {
+        tracing::warn!(code = ?catalog.error_code, "resource disk inventory partial");
+    }
+    let mut disks: Vec<DiskSnapshot> = catalog
+        .items
+        .into_iter()
+        .filter_map(|volume| {
+            let letter = volume
+                .drive_letters
+                .iter()
+                .find(|letter| letter.eq_ignore_ascii_case(primary))
+                .cloned()
+                .or_else(|| volume.drive_letters.first().cloned())?;
+            if volume.drive_type == "optical" && volume.total_bytes.is_none() {
+                return None;
+            }
+            Some(DiskSnapshot {
+                volume: letter,
+                kind: volume.drive_type.to_string(),
+                total_bytes: volume.total_bytes,
+                available_bytes: volume.available_bytes,
+                stale: volume.stale,
+            })
+        })
+        .collect();
+    sort_volumes(&mut disks, primary);
+    DiskCollection {
+        disks,
+        status: if catalog.partial { "partial" } else { "ready" },
+        error_code: catalog.error_code,
     }
 }
 
@@ -138,6 +160,7 @@ mod tests {
             kind: kind.into(),
             total_bytes: Some(100),
             available_bytes: Some(50),
+            stale: false,
         }
     }
 
@@ -166,11 +189,81 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
-    fn live_collect_uses_drive_letters_and_never_fakes_zero_capacity() {
+    fn failed_inventory_has_unavailable_status_not_successful_empty_rows() {
+        use crate::file_workspace::volume_catalog::VolumeCatalogResult;
+        let result = project(Err("FS_VOLUME_ENUMERATION_FAILED".to_string()), "C:");
+        assert!(result.disks.is_empty());
+        assert_eq!(result.status, "unavailable");
+        assert_eq!(
+            result.error_code.as_deref(),
+            Some("FS_VOLUME_ENUMERATION_FAILED")
+        );
+        let genuinely_empty = project(
+            Ok(VolumeCatalogResult {
+                items: vec![],
+                partial: false,
+                error_code: None,
+                captured_at: 1,
+            }),
+            "C:",
+        );
+        assert!(genuinely_empty.disks.is_empty());
+        assert_eq!(genuinely_empty.status, "ready");
+        assert!(genuinely_empty.error_code.is_none());
+    }
+
+    #[test]
+    fn partial_inventory_keeps_capacity_and_stale_on_visible_drives() {
+        use crate::file_workspace::volume_catalog::{
+            VolumeCapabilities, VolumeCatalogResult, VolumeSnapshot,
+        };
+        let result = project(
+            Ok(VolumeCatalogResult {
+                items: vec![VolumeSnapshot {
+                    id: "guid".into(),
+                    identity_kind: "volume_guid",
+                    label: None,
+                    file_system: None,
+                    drive_type: "fixed",
+                    status: "unknown",
+                    drive_letters: vec!["C:".into()],
+                    mount_paths: vec!["C:\\".into()],
+                    total_bytes: Some(100),
+                    available_bytes: Some(42),
+                    capabilities: VolumeCapabilities {
+                        can_read: None,
+                        can_write: None,
+                        can_eject: None,
+                        is_removable: false,
+                        is_remote: false,
+                    },
+                    captured_at: 8,
+                    stale: true,
+                    error_code: Some("FS_VOLUME_TIMEOUT".into()),
+                }],
+                partial: true,
+                error_code: Some("FS_VOLUME_PROBE_PARTIAL".into()),
+                captured_at: 10,
+            }),
+            "C:",
+        );
+        assert_eq!(result.status, "partial");
+        assert_eq!(
+            result.error_code.as_deref(),
+            Some("FS_VOLUME_PROBE_PARTIAL")
+        );
+        assert!(result.disks[0].stale);
+        assert_eq!(result.disks[0].total_bytes, Some(100));
+        assert_eq!(result.disks[0].available_bytes, Some(42));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn live_collect_uses_drive_letters_and_never_fakes_zero_capacity() {
         let root = std::env::temp_dir();
-        let disks = collect(&root);
+        let catalog = crate::file_workspace::volume_catalog::catalog(false).await;
+        let disks = collect(&root, catalog).disks;
         assert!(!disks.is_empty(), "至少应读到数据目录所在卷");
         for item in &disks {
             assert_eq!(item.volume.len(), 2, "卷名应为盘符: {}", item.volume);
