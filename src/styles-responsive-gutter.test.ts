@@ -11,11 +11,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import appCss from "./styles.css?raw";
+import themeCss from "./styles-themes.css?raw";
 import primitivesCss from "./styles-ui/primitives.css?raw";
 import shelfCss from "./components/shelf/shelf-ui.css?raw";
 import clipboardCss from "./components/clipboard/clipboard-page.css?raw";
 import lifeCss from "./components/life/life-ui.css?raw";
 import appsCss from "./components/apps/apps-page.css?raw";
+import workbenchCss from "./workbench/workbench.css?raw";
+import devCss from "./components/workbench/devWorkbenchPanel.css?raw";
 
 const repo = process.cwd();
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -35,11 +38,20 @@ function ruleBody(css: string, selector: string): string {
 describe("页面水平留白", () => {
   it("唯一 Token 随内容容器宽度收敛，左右同值", () => {
     expect(stripComments(appCss)).toMatch(
-      /--layout-page-gutter:\s*clamp\(12px,\s*1\.4cqi,\s*24px\)/,
+      /--layout-page-gutter:\s*var\(--page-pad-x\)/,
     );
+    expect(stripComments(workbenchCss)).toMatch(/@container wb-content \(max-width: 620px\)\s*\{[^{}]+\{\s*--layout-page-gutter:\s*var\(--space-4\)/);
     const gutter = ruleBody(primitivesCss, ".ui-page-gutter");
     expect(gutter).toMatch(/padding-inline:\s*var\(--layout-page-gutter/);
     expect(gutter).not.toMatch(/padding-left|padding-right/);
+  });
+
+
+  it("复用外壳实际水平占位，桌面和紧凑宽度都不重复留白", () => {
+    const shared = stripComments(themeCss);
+    expect(shared).toContain("--tab-shell-inset-inline: var(--space-2-5)");
+    expect(shared).toContain("--tab-shell-inset-inline: var(--space-2)");
+    expect(shared).toContain("calc(var(--layout-page-gutter) - var(--tab-shell-inset-inline))");
   });
 
   it("整块内容内边距只有水平方向走响应式留白", () => {
@@ -49,13 +61,25 @@ describe("页面水平留白", () => {
   });
 
   it("页面级留白已接入：剪贴板、生活页与应用页统一走 Token", () => {
-    expect(ruleBody(clipboardCss, ".clipboard-page .clip-page-main")).toMatch(
+    expect(ruleBody(clipboardCss, ".clipboard-page")).toMatch(
       /padding-inline:\s*var\(--layout-page-gutter/,
     );
     expect(ruleBody(lifeCss, ".life-panel")).toMatch(/var\(--layout-page-gutter/);
     expect(ruleBody(appsCss, ".workspace-split__main .apps-body")).toMatch(
       /padding-inline:\s*var\(--layout-page-gutter/,
     );
+  });
+});
+
+describe("开发工作台卡片", () => {
+  it("标题与内容使用全局留白，配对卡片共享等宽列", () => {
+    expect(ruleBody(devCss, ".a02-dev-workbench")).toContain("var(--layout-page-gutter-remainder, var(--layout-page-gutter))");
+    expect(ruleBody(devCss, ".a02-dev-workbench .wb-dev-grid")).toContain("align-items: stretch");
+    expect(ruleBody(devCss, ".a02-dev-workbench .wb-dev-grid")).toMatch(/repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(ruleBody(devCss, ".a02-dev-workbench")).toContain("--dev-card-track-max: 29rem");
+    expect(ruleBody(devCss, ".a02-dev-workbench .wb-dev-stack")).toContain("max-inline-size: var(--dev-card-deck-max)");
+    expect(stripComments(devCss)).toContain("@container ui-page (max-width: 720px)");
+    expect(stripComments(devCss)).not.toMatch(/grid-template-columns:[^;]+(?:1\.6fr|1\.2fr|1\.35fr)/);
   });
 });
 
@@ -79,5 +103,39 @@ describe("自适应卡片网格左右余量", () => {
       "utf8",
     );
     expect(workspaceSource).toContain('className="shelf-folder-grid ui-adaptive-grid"');
+  });
+});
+
+
+describe("用户冻结：资源管理概览选中态", () => {
+  it("保护资源分类当前选中项的主题底色、细描边、柔和内高亮和字重", () => {
+    const workspace = readFileSync(join(repo, "src/components/resource/resource-workspace.css"), "utf8");
+    const main = readFileSync(join(repo, "src/styles-resource.css"), "utf8");
+    const body = ruleBody(workspace, ".resource-rail .resource-segment.active");
+    expect(body).toContain("background: var(--accent-soft)");
+    expect(body).toContain("border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle))");
+    expect(body).toContain("color: var(--text-primary)");
+    expect(ruleBody(workspace, ".resource-rail .resource-segment")).toContain("border-radius: var(--radius-sm)");
+    expect(main).toMatch(/\.resource-segment\.active\s*\{\s*font-weight:\s*650;[\s\S]*?box-shadow:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--accent\) 20%, transparent\);/);
+  });
+});
+
+describe("页面级分隔线与工作流空态", () => {
+  it("只有保险箱页顶栏的结构线越过对称内距，正文仍由同一边距控制", () => {
+    const vault = readFileSync(join(repo, "src/components/vault/vault-ui.css"), "utf8");
+    const jsx = readFileSync(join(repo, "src/components/vault/VaultPanel.tsx"), "utf8");
+    expect(ruleBody(vault, ".vault-home")).toContain("--vault-content-inset: var(--layout-page-gutter-remainder");
+    expect(ruleBody(vault, ".vault-topbar")).toContain("var(--tab-shell-inset-inline, 0px)");
+    expect(jsx).toContain('className="vault-topbar ui-page-boundary"');
+    expect(ruleBody(primitivesCss, ".ui-page-boundary::after")).toContain("inset-inline: calc(-1 * var(--ui-page-boundary-bleed, 0px))");
+    expect(ruleBody(primitivesCss, ".ui-page-boundary::after")).toContain("pointer-events: none");
+  });
+
+  it("工作流只有未运行态复用居中 EmptyState，执行步骤不受影响", () => {
+    const source = readFileSync(join(repo, "src/components/workflows/WorkflowsPanel.tsx"), "utf8");
+    expect(source).toMatch(/<EmptyState\s+className="wf-current-empty"[\s\S]+?从模板创建/);
+    const css = readFileSync(join(repo, "src/components/workflows/workflows-page.css"), "utf8");
+    expect(ruleBody(css, ".workflows-panel .wf-current > .wf-current-empty")).toContain("justify-content: center");
+    expect(ruleBody(css, ".workflows-panel .wf-current-step")).not.toContain("justify-content: center");
   });
 });

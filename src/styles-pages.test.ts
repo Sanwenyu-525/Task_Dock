@@ -147,9 +147,11 @@ describe("设置页卡面归位（settings-page.css）", () => {
     expect(nav).toContain("border: 1px solid var(--color-border-default)");
     expect(nav).toContain("background: var(--color-bg-surface)");
 
+    const card = ruleBody(settingsPageCss, ".settings-panel .settings-page");
+    expect(card).toContain("padding: var(--card-pad-y) var(--card-pad-x)");
+    expect(card).toContain("background: var(--color-bg-surface)");
     const body = ruleBody(settingsPageCss, ".settings-panel .settings-page-body");
-    expect(body).toContain("padding: var(--space-4) 18px");
-    expect(body).toContain("background: var(--color-bg-surface)");
+    expect(body).not.toMatch(/background:|border:/);
   });
 
   it("预设预览走语义面（暗色不再固定白纸色），归位到设置页 CSS", () => {

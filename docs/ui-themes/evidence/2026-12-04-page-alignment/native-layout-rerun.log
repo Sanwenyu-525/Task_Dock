@@ -1,0 +1,11 @@
+AssertionError [ERR_ASSERTION]: {"left":0,"right":-0.4000244140625,"button":28,"input":32,"shadow":"none","fill":"rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box","expected":"#eef2ff","x":10}
+    at file:///D:/Develop/task_dock/docs/ui-themes/evidence/2026-12-04-page-alignment/native-layout.mjs:191:65 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+evidence D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-1796388675218
+EXIT=1

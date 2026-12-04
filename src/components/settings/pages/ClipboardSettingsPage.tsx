@@ -520,14 +520,19 @@ export default function ClipboardSettingsPage() {
         <span>{t("settings.clipboard.ocrAuto")}</span>
         {/* 后端采集热路径尚未实现自动 OCR：保持读取既有配置用于如实展示，
             但不提供可操作入口，避免用户打开一个实际不生效的开关。 */}
-        <Switch
-          checked={settings.clipboard_ocr_auto ?? false}
-          disabled
-          ariaLabel={t("settings.clipboard.ocrAuto")}
-          onChange={(v) => update({ clipboard_ocr_auto: v })}
-        />
+        <span className="ui-tooltip-anchor settings-disabled-tip" tabIndex={0} role="group"
+          aria-label={t("settings.clipboard.ocrAuto")}
+          aria-describedby="clipboard-ocr-auto-unavailable"
+          data-tip={t("settings.clipboard.ocrAutoNote")}>
+          <Switch
+            checked={settings.clipboard_ocr_auto ?? false}
+            disabled
+            ariaLabel={t("settings.clipboard.ocrAuto")}
+            onChange={(v) => update({ clipboard_ocr_auto: v })}
+          />
+        </span>
       </div>
-      <div className="setting-note">{t("settings.clipboard.ocrAutoNote")}</div>
+      <div id="clipboard-ocr-auto-unavailable" className="setting-note">{t("settings.clipboard.ocrAutoNote")}</div>
       <div className="setting-row">
         <span>{t("settings.clipboard.files")}</span>
         <Switch

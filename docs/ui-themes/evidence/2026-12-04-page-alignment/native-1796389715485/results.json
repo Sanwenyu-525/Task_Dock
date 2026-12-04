@@ -1,0 +1,36 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/styles.css": "82817ec172955e61ce6c24b144744384e553c3b061692192c0b13a188d1251e0",
+    "src/components/actions/actions-workspace.css": "cd34ad304337c761e4fd278b28c60aeb175da3178344db7ec846ae4df881495f",
+    "src/components/widgets/widgets-shell.css": "ac7a0b53d65ab52b73f37f5f9ca602f4df6bdc79614781192ec75e5760f2a686",
+    "src/components/widgets/widgets-config.css": "bccdf11e1ccae362366a78ec71192d842eabe6f985d46d684664cccfb24f2bd3",
+    "src/components/workflows/workflows-page.css": "dc779c97476d760001f08133ca619f18bb5079110fc1a3e016c6918ee5609247",
+    "src/components/workflows/WorkflowsPanel.tsx": "5c7747ad06faa981689801dfb849a2cdf297af4ed7cbf6112ffb6ce02d71ac91"
+  },
+  "startedAt": "2026-12-04T13:08:35.543Z",
+  "steps": [
+    {
+      "name": "行动中心统一留白和覆盖展开",
+      "result": "PASS",
+      "detail": [
+        "16px",
+        "20px",
+        "16px",
+        "20px"
+      ]
+    },
+    {
+      "name": "startup",
+      "result": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: {\"pad\":[\"16px\",\"20px\",\"16px\",\"20px\"],\"rects\":[{\"y\":258.6125183105469,\"w\":407.6000061035156,\"h\":156.875},{\"y\":258.6125183105469,\"w\":407.6000061035156,\"h\":139.8249969482422},{\"y\":427.4875183105469,\"w\":407.6000061035156,\"h\":157.8249969482422},{\"y\":427.4875183105469,\"w\":407.6000061035156,\"h\":122.6500015258789}]}\n    at file:///D:/Develop/task_dock/docs/ui-themes/evidence/2026-12-04-page-alignment/native-layout-split.mjs:176:85"
+    }
+  ],
+  "screenshots": [
+    "actions-padded.png",
+    "failure.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:08:43.975Z"
+}

@@ -82,3 +82,8 @@ export {
   type TabStripPillProps,
   type TabStripVariant,
 } from "./useTabStrip";
+export {
+  default as ExpandableSideNavigation,
+  type ExpandableSideNavigationGroup,
+  type ExpandableSideNavigationProps,
+} from "./ExpandableSideNavigation";

@@ -2344,7 +2344,10 @@
 .tab-content {
   /* padding-top 必须与 .rail 的 10px 一致：导航胶囊顶边 = 内容首排顶边。
      此前是 4px，叠上统计卡的 margin 后两侧顶部节奏错位 6-8px */
-  padding: 10px;
+  --tab-shell-inset-inline: var(--space-2-5);
+  --layout-page-gutter-remainder: max(0px, calc(var(--layout-page-gutter) - var(--tab-shell-inset-inline)));
+  padding-block: var(--space-2-5);
+  padding-inline: var(--tab-shell-inset-inline);
   flex: 1;
   min-width: 0;
 }
@@ -3094,7 +3097,8 @@ textarea:focus {
   .tab-content {
     /* 顶部内边距保持 10px（与 .rail 的 padding-top 一致），
        否则窄窗下导航胶囊与统计卡片顶部错位；只压缩左右与底部 */
-    padding: 10px 8px 8px;
+    --tab-shell-inset-inline: var(--space-2);
+    padding-block-end: var(--space-2);
   }
 
   /* 剪贴板页是无边框的整面布局，窄窗也不能被通用内边距缩进去 */

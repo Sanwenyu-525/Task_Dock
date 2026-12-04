@@ -1,0 +1,111 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/styles.css": "bc90a85395d7c400544ccdae5d2b51dee2eeff1c2648a39a17dfcde9766c4174",
+    "src/workbench/workbench.css": "4b2f64e3bc64d725895012ed1990751d24befa1d4e481cc0eb6a57c331dd2bcd",
+    "src/components/workbench/devWorkbenchPanel.css": "a9a5957c68aa479eca56a679917ddb335d792735fd1e31e010549a229ed2fe47",
+    "src/components/clipboard/clipboard-page.css": "9d914c3abd8e54037eb78425fa6a2e80f3a23e76413cb852ee3935164e06c9ed",
+    "src/components/help/help-center.css": "7cc7efe343591f79e399587164d36aa3fed6db472ff45fb3924767a298b8a59a",
+    "src/components/help/HelpCenterPanel.tsx": "c07adcf69c815fb1b48a74d26018bd6f10268e85b3f0d3d728dffd08e71b0052"
+  },
+  "startedAt": "2026-12-04T12:56:09.171Z",
+  "steps": [
+    {
+      "name": "开发工作台同宽列与 20px 基准",
+      "result": "PASS",
+      "detail": {
+        "base": 200.8000030517578,
+        "header": 220.8000030517578,
+        "pieces": [
+          880,
+          880
+        ],
+        "rows": [
+          [
+            880,
+            880
+          ],
+          [
+            880,
+            880
+          ],
+          [
+            880,
+            880
+          ]
+        ],
+        "gutter": "20px"
+      }
+    },
+    {
+      "name": "剪贴板标题、工具条和主体同左缘",
+      "result": "PASS",
+      "detail": [
+        20,
+        20,
+        20
+      ]
+    },
+    {
+      "name": "帮助正文居中、公共选中态与控件等高",
+      "result": "PASS",
+      "detail": {
+        "left": 62.51251220703125,
+        "right": 62.11248779296875,
+        "button": 32,
+        "input": 32,
+        "shadow": "none",
+        "fill": "rgb(238, 242, 255) none repeat scroll 0% 0% / auto padding-box border-box",
+        "expected": "#eef2ff",
+        "x": 20
+      }
+    },
+    {
+      "name": "首页宽卡跨两个基础列并对齐",
+      "result": "PASS",
+      "detail": {
+        "midDelta": 0,
+        "rightDelta": 0.000030517578125,
+        "leftDelta": 0,
+        "bottomDelta": 0.000030517578125
+      }
+    },
+    {
+      "name": "窄窗口走单列和紧凑留白",
+      "result": "PASS",
+      "detail": {
+        "base": 200.8000030517578,
+        "header": 216.8000030517578,
+        "pieces": [
+          436,
+          436
+        ],
+        "rows": [
+          [
+            436,
+            436
+          ],
+          [
+            436,
+            436
+          ],
+          [
+            436,
+            436
+          ]
+        ],
+        "gutter": "16px"
+      }
+    }
+  ],
+  "screenshots": [
+    "workbench-equal-width.png",
+    "clipboard-aligned.png",
+    "help-spacing-selection-controls.png",
+    "home-span-aligned.png",
+    "workbench-narrow.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T12:56:18.513Z"
+}

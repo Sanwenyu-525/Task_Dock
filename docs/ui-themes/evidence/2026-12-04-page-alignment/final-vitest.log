@@ -1,0 +1,23 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/styles-responsive-gutter.test.ts src/styles-page-scroll.test.ts src/styles-pages.test.ts src/components/help/HelpCenterPanel.test.tsx src/components/settings/SettingsPanel.test.tsx src/workbench/WorkbenchHome.test.tsx src/workbench/NovelManuscriptPanel.layout.test.tsx src/components/resource/ResourceManagementPanel.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/resource/ResourceManagementPanel.test.tsx (48 tests) 2796ms
+ ✓ src/components/help/HelpCenterPanel.test.tsx (17 tests) 1786ms
+ ✓ src/components/settings/SettingsPanel.test.tsx (24 tests) 1212ms
+ ✓ src/workbench/NovelManuscriptPanel.layout.test.tsx (13 tests) 1439ms
+   ✓ NovelManuscriptPanel · 布局契约 > 页头将「卷 / 第 N 章」和唯一章标题连在同一行  306ms
+ ✓ src/workbench/WorkbenchHome.test.tsx (14 tests) 416ms
+ ✓ src/styles-page-scroll.test.ts (6 tests) 12ms
+ ✓ src/styles-pages.test.ts (12 tests) 7ms
+ ✓ src/styles-responsive-gutter.test.ts (7 tests) 7ms
+
+ Test Files  8 passed (8)
+      Tests  141 passed (141)
+   Start at  21:01:10
+   Duration  25.94s (transform 2.24s, setup 84ms, collect 8.94s, tests 7.68s, environment 7.20s, prepare 712ms)
+
+EXIT=0

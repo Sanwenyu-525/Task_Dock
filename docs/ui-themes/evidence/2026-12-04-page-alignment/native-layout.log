@@ -1,0 +1,11 @@
+locator.click: Timeout 12000ms exceeded.
+Call log:
+  - waiting for getByText('帮助', { exact: true }).first()
+
+    at nav (D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-layout.mjs:150:75)
+    at D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-layout.mjs:177:9 {
+  log: [ "  - waiting for getByText('帮助', { exact: true }).first()" ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-1796388607627
+EXIT=1

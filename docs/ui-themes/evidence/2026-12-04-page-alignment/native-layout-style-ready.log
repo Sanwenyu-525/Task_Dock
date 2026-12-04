@@ -1,0 +1,7 @@
+page.waitForFunction: Timeout 8000ms exceeded.
+    at D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-layout.mjs:179:14 {
+  log: [],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-1796388734309
+EXIT=1

@@ -173,6 +173,22 @@
   padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
 }
 
+/* A page-level divider can span the frame while the controls stay inset. */
+.ui-page-boundary {
+  position: relative;
+  border-block-end: 1px solid transparent;
+}
+
+.ui-page-boundary::after {
+  content: "";
+  position: absolute;
+  inset-inline: calc(-1 * var(--ui-page-boundary-bleed, 0px));
+  inset-block-end: -1px;
+  block-size: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
 /* 页面内容内边距：垂直保持 14px 阅读节奏，水平统一走上面的响应式留白。 */
 .ui-content-pad {
   padding-block: var(--layout-page-pad, var(--space-3-5));

@@ -1,0 +1,16 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/workbench/WorkbenchHome.test.tsx src/components/resource/ResourceManagementPanel.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/WorkbenchHome.test.tsx (14 tests) 447ms
+ ✓ src/components/resource/ResourceManagementPanel.test.tsx (48 tests) 3148ms
+
+ Test Files  2 passed (2)
+      Tests  62 passed (62)
+   Start at  20:57:51
+   Duration  12.23s (transform 1.31s, setup 37ms, collect 5.16s, tests 3.60s, environment 2.86s, prepare 179ms)
+
+EXIT=0

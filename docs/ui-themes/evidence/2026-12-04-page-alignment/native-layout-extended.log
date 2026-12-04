@@ -1,0 +1,12 @@
+locator.waitFor: Timeout 6000ms exceeded.
+Call log:
+  - waiting for getByRole('tooltip').filter({ hasText: '目前仅支持手动提取文字' }) to be visible
+
+    at D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-layout-extended.mjs:250:67 {
+  log: [
+    "  - waiting for getByRole('tooltip').filter({ hasText: '目前仅支持手动提取文字' }) to be visible"
+  ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-1796389196990
+EXIT=1

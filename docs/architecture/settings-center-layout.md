@@ -192,7 +192,7 @@ settings/
 ### 7.1 分组：新增 `SettingsGroup`，只有一种分组视觉
 
 `src/components/settings/SettingsGroup.tsx`（标题 + 说明 + 右侧动作 + 内容），渲染
-`.settings-group`。这是全设置中心唯一的分组视觉，页面卡片由 `.settings-page-body` 提供
+`.settings-group`。这是全设置中心唯一的分组视觉，页面卡片由 `.settings-page` 提供，标题和正文都在卡内，顶部与左侧导航面齐平
 （`styles-pages.css`），组间用「12px 留白 + 1px 细线」区分。
 
 | 布局 | 载体 | 适用 |

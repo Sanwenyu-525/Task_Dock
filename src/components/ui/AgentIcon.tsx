@@ -41,7 +41,7 @@ export default function AgentIcon({
   "aria-hidden": ariaHidden = true,
 }: AgentIconProps) {
   // 字标比六边形更粗：对应效果图里实心感更强的 AI 字样，小尺寸下仍能读出。
-  const letterStroke = strokeWidth * 1.25;
+  const letterStroke = strokeWidth * 1.45;
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -60,7 +60,7 @@ export default function AgentIcon({
       data-agent-icon="core"
     >
       {/* 六边形内核：尖顶朝上、左右对称，上下各留 2.9 空白，14px 下不糊边 */}
-      <path d="M12 2.9 19.8 7.4 19.8 16.6 12 21.1 4.2 16.6 4.2 7.4 Z" />
+      <path d="M12 2.45 20.1 7.15v9.7L12 21.55l-8.1-4.7v-9.7Z" />
       {/* 「AI」字标：A 由两笔折线与横梁构成，I 为一竖；字标比轮廓更粗，
           颜色使用主题图标强调色，随浅色/深色主题切换，不写死品牌色 */}
       <path d="M8.4 15.2 10.7 9.3 13 15.2" style={ACCENT} strokeWidth={letterStroke} />

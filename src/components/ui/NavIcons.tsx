@@ -67,7 +67,7 @@ function IconFrame({
 export function HomeChartIcon(props: NavIconProps) {
   return (
     <IconFrame token="home-chart" {...props}>
-      <path d="M4 10.4 11.1 3.9a1.2 1.2 0 0 1 1.8 0L20 10.4V19a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19Z" />
+      <path d="M3.4 10.3 11 3.6a1.5 1.5 0 0 1 2 0l7.6 6.7v8.8a1.9 1.9 0 0 1-1.9 1.9H5.3a1.9 1.9 0 0 1-1.9-1.9Z" />
       <rect x="7.9" y="15" width="2.4" height="2.7" rx="1.2" fill="currentColor" stroke="none" />
       <rect x="11" y="13" width="2.4" height="4.7" rx="1.2" style={ACCENT_FILL} stroke="none" />
       <rect x="14.1" y="11" width="2.4" height="6.7" rx="1.2" style={ACCENT_FILL} stroke="none" />
@@ -84,8 +84,8 @@ export function WorkbenchWindowIcon(props: NavIconProps) {
       <circle cx="6.2" cy="6.8" r="0.9" style={ACCENT_FILL} stroke="none" />
       <circle cx="8.6" cy="6.8" r="0.9" style={ACCENT_FILL} stroke="none" />
       <circle cx="11" cy="6.8" r="0.9" style={ACCENT_FILL} stroke="none" />
-      <rect x="5.9" y="11.6" width="4.5" height="5.2" rx="1.3" style={ACCENT_BLOCK_FILL} stroke="none" />
-      <rect x="12" y="11.6" width="6.2" height="5.2" rx="1.3" style={ACCENT_FILL} stroke="none" />
+      <rect x="5.5" y="11.3" width="5.1" height="5.5" rx="1.1" style={ACCENT_BLOCK_FILL} stroke="none" />
+      <rect x="12.4" y="11.3" width="6.1" height="5.5" rx="1.1" style={ACCENT_FILL} stroke="none" />
     </IconFrame>
   );
 }
@@ -94,9 +94,9 @@ export function WorkbenchWindowIcon(props: NavIconProps) {
 export function AppsBoxIcon({ strokeWidth = 1.75, ...rest }: NavIconProps) {
   return (
     <IconFrame token="apps-box" strokeWidth={strokeWidth} {...rest}>
-      <rect x="3.4" y="8" width="17.2" height="12" rx="2.8" />
+      <path d="M6 8h12a2.6 2.6 0 0 1 2.6 3l-1 6.7a2.8 2.8 0 0 1-2.8 2.4H7.2a2.8 2.8 0 0 1-2.8-2.4l-1-6.7A2.6 2.6 0 0 1 6 8Z" />
       <path
-        d="M8.8 8.2V6.5a1.8 1.8 0 0 1 1.8-1.8h2.8a1.8 1.8 0 0 1 1.8 1.8v1.7"
+        d="M7.8 7.1V6a2 2 0 0 1 2-2h4.4a2 2 0 0 1 2 2v1.1"
         style={ACCENT}
         strokeWidth={strokeWidth * 1.4}
       />
@@ -137,28 +137,26 @@ function cubeEdges(cx: number, cy: number, r: number): string {
 
 /** 组件库：三个等距模块的六边形簇，顶部模块使用强调色。
  *
- * 18px 导航尺寸下省略内部棱线，只保留三个模块轮廓（避免糊成一团）；
- * 22px 以上再展开等距立方体的顶面与内棱。
+ * 窄尺寸仍保留立方体的三条棱线，但线宽比外轮廓轻；顶部用紫色描边和顶面，
+ * 让组件库在导航里也能读成三个堆叠立方体。
  */
 export function ComponentHiveIcon({ size = 18, ...props }: NavIconProps) {
-  const r = 4.3;
-  const detailed = size >= 22;
+  const r = 5;
+  const compact = size < 22;
   const cubes = [
-    { cx: 12, cy: 5.8, accent: true },
-    { cx: 7.6, cy: 14.2, accent: false },
-    { cx: 16.4, cy: 14.2, accent: false },
+    { cx: 12, cy: 6.75, accent: true },
+    { cx: 7.05, cy: 15.1, accent: false },
+    { cx: 16.95, cy: 15.1, accent: false },
   ] as const;
   return (
     <IconFrame token="component-hive" size={size} {...props}>
       {cubes.map(({ cx, cy, accent }) => (
         <g key={`${cx}-${cy}`}>
           <path d={cubePath(cx, cy, r)} style={accent ? ACCENT : undefined} />
-          {detailed && (
+          {(accent || !compact) && (
             <path d={cubeTopFace(cx, cy, r)} style={ACCENT_SOFT_FILL} stroke="none" />
           )}
-          {detailed && (
-            <path d={cubeEdges(cx, cy, r)} style={accent ? ACCENT : undefined} />
-          )}
+          <path d={cubeEdges(cx, cy, r)} style={accent ? ACCENT : undefined} strokeWidth={compact ? 0.92 : 1.3} />
         </g>
       ))}
     </IconFrame>
@@ -169,10 +167,10 @@ export function ComponentHiveIcon({ size = 18, ...props }: NavIconProps) {
 export function WidgetCardsIcon(props: NavIconProps) {
   return (
     <IconFrame token="widget-cards" {...props}>
-      <rect x="9" y="3.4" width="11.6" height="12.6" rx="2.8" />
-      <path d="M12.3 6.9h4.7" style={ACCENT} />
-      <path d="M12.3 9.1h2.7" />
-      <path d="M15.3 11h1.7" />
+      <path d="M8.8 9.3V6.4a2.8 2.8 0 0 1 2.8-2.8h6.2a2.8 2.8 0 0 1 2.8 2.8v6.8a2.8 2.8 0 0 1-2.8 2.8h-2.4" />
+      <path d="M11.8 7.1h6.1" style={ACCENT} />
+      <path d="M15.8 10h2.1" />
+      <path d="M15.8 12.7h2.1" />
       <rect x="3.2" y="9.4" width="11.8" height="11.2" rx="2.8" />
       <rect x="6.9" y="14.5" width="1.7" height="3.3" rx="0.85" style={ACCENT_FILL} stroke="none" />
       <rect x="9.7" y="12.8" width="1.7" height="5" rx="0.85" style={ACCENT_FILL} stroke="none" />
@@ -187,7 +185,7 @@ export function WorkflowRouteIcon(props: NavIconProps) {
     <IconFrame token="workflow-route" {...props}>
       <circle cx="17.4" cy="5.8" r="2.6" style={ACCENT} />
       <circle cx="6.6" cy="18.2" r="2.6" />
-      <path d="M14.8 5.8H9.9a3.2 3.2 0 0 0 0 6.4h4.3a3.2 3.2 0 0 1 0 6.4H9.2" />
+      <path d="M14.8 5.8H9a3.1 3.1 0 0 0 0 6.2h5.9a3.1 3.1 0 0 1 0 6.2H9.2" />
     </IconFrame>
   );
 }

@@ -1,0 +1,16 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/actions/ActionCenterPanel.test.tsx src/components/widgets/WidgetsPanel.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/widgets/WidgetsPanel.test.tsx (34 tests) 1800ms
+ ✓ src/components/actions/ActionCenterPanel.test.tsx (24 tests) 1807ms
+
+ Test Files  2 passed (2)
+      Tests  58 passed (58)
+   Start at  21:04:05
+   Duration  11.29s (transform 1.14s, setup 37ms, collect 4.33s, tests 3.61s, environment 2.80s, prepare 171ms)
+
+EXIT=0

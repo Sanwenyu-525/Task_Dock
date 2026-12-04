@@ -1,0 +1,91 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/styles.css": "82817ec172955e61ce6c24b144744384e553c3b061692192c0b13a188d1251e0",
+    "src/components/actions/actions-workspace.css": "cd34ad304337c761e4fd278b28c60aeb175da3178344db7ec846ae4df881495f",
+    "src/components/widgets/widgets-shell.css": "79e511f353b3d8262eb6e6e22d272e336b17508d963d246850007b5b7ee7c656",
+    "src/components/widgets/widgets-config.css": "bccdf11e1ccae362366a78ec71192d842eabe6f985d46d684664cccfb24f2bd3",
+    "src/components/workflows/workflows-page.css": "dc779c97476d760001f08133ca619f18bb5079110fc1a3e016c6918ee5609247",
+    "src/components/workflows/WorkflowsPanel.tsx": "5c7747ad06faa981689801dfb849a2cdf297af4ed7cbf6112ffb6ce02d71ac91"
+  },
+  "startedAt": "2026-12-04T13:10:50.738Z",
+  "steps": [
+    {
+      "name": "行动中心统一留白和覆盖展开",
+      "result": "PASS",
+      "detail": [
+        "16px",
+        "20px",
+        "16px",
+        "20px"
+      ]
+    },
+    {
+      "name": "微件统一留白、同行等高等宽",
+      "result": "PASS",
+      "detail": {
+        "pad": [
+          "16px",
+          "20px",
+          "16px",
+          "20px"
+        ],
+        "rects": [
+          {
+            "y": 258.6125183105469,
+            "w": 407.6000061035156,
+            "h": 156.875
+          },
+          {
+            "y": 258.6125183105469,
+            "w": 407.6000061035156,
+            "h": 156.875
+          },
+          {
+            "y": 427.4875183105469,
+            "w": 407.6000061035156,
+            "h": 157.8249969482422
+          },
+          {
+            "y": 427.4875183105469,
+            "w": 407.6000061035156,
+            "h": 157.8249969482422
+          }
+        ]
+      }
+    },
+    {
+      "name": "工作流统计与主区共轨、同行等高",
+      "result": "PASS",
+      "detail": {
+        "heights": [
+          280,
+          280,
+          280
+        ],
+        "tops": [
+          242.0124969482422,
+          242.0124969482422,
+          242.0124969482422
+        ],
+        "align": [
+          0,
+          0,
+          0,
+          0.000030517578125,
+          0,
+          0
+        ],
+        "rowGap": 16
+      }
+    }
+  ],
+  "screenshots": [
+    "actions-padded.png",
+    "widgets-equal-card-grid.png",
+    "workflows-shared-tracks.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:10:56.912Z"
+}

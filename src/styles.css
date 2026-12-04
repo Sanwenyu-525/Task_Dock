@@ -162,12 +162,8 @@
   --layout-sidebar-min: 200px;
   --layout-sidebar-max: 340px;
   --layout-page-pad: 14px;
-  /* 页面左右留白（2026-11-30）：全站唯一事实源，左右恒等，禁止拆成
-     padding-left / padding-right 两套值。用内容容器单位 cqi 做有限档位
-     （12 → 24px），窗口变宽但内容区被侧栏压缩时不会误放大留白；
-     所在元素不在容器查询上下文时，cqi 回退为视口单位，仍是同一档。
-     页面内部只写 padding-inline: var(--layout-page-gutter)。 */
-  --layout-page-gutter: clamp(12px, 1.4cqi, 24px);
+  /* 普通内容页采用开发工作台的左右边距；紧凑内容宿主可覆盖这一语义值。 */
+  --layout-page-gutter: var(--page-pad-x);
   /* 列表内图片预览的最大高度：宽屏用上限，窄屏用下限。 */
   --layout-media-max-h: 240px;
   /* ── 窗口几何（DIP，2026-11-16）────────────────────────────────
@@ -5622,38 +5618,36 @@ code {
 }
 
 .clipboard-page .clip-toolbar {
-  padding: var(--space-1) var(--space-3-5) 2px;
+  padding: var(--space-1) 0 2px;
 }
 
 .clipboard-page .clip-chips {
-  margin: 2px var(--space-3-5) var(--space-1);
+  margin: 2px 0 var(--space-1);
 }
 
 .clipboard-page .clip-tabs {
-  padding: 2px var(--space-3-5) 0;
+  padding: 2px 0 0;
 }
 
 .clipboard-page .clip-body {
   padding: var(--space-2) var(--space-3-5) var(--space-3);
 }
 
-/* 完整页水平内边距是 14px（抽屉是 12px）：浮动卡片与提示条在本页与内容对齐 */
 .clipboard-page .clip-selectbar {
-  margin-left: var(--space-3-5);
-  margin-right: var(--space-3-5);
+  margin-inline: 0;
 }
 
 /* 提示条在完整页是独立表面（左右留白、上下都有间隙），所以跟着切圆角，
    不再是在留白里悬着的一块直角矩形；抽屉里它紧贴标题栏、属于连续容器的一部分，
    保持通栏不切圆角。 */
 .clipboard-page .clip-link-banner {
-  margin: 2px var(--space-3-5) var(--space-1);
+  margin: 2px 0 var(--space-1);
   border-radius: var(--radius-control);
 }
 
 .clipboard-page .clip-foot {
   position: relative;
-  padding: var(--space-2) var(--space-3-5) var(--space-2-5);
+  padding: var(--space-2) 0 var(--space-2-5);
   border-top: none;
 }
 
@@ -5661,8 +5655,7 @@ code {
 .clipboard-page .clip-foot::before {
   content: "";
   position: absolute;
-  left: 14px;
-  right: 14px;
+  inset-inline: 0;
   top: 0;
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--divider) 18%, var(--divider) 82%, transparent);
@@ -8852,12 +8845,9 @@ code {
   background: var(--surface-raised);
 }
 
-.coverage-strip.warn {
-  border-color: color-mix(in srgb, var(--status-waiting) 45%, transparent);
-  /* 同上：color-mix() 里塞 --surface-raised（<image>）会让整条 background 失效，
-     warn 状态直接变成没有底色。只补一层半透明状态色，
-     保留 .coverage-strip 原有 --surface-raised 提供的高光面。 */
-  background-color: color-mix(in srgb, var(--status-waiting) 7%, transparent);
+/* 覆盖信息不等同故障；未验证提示只用状态图标表达，不给详情列表整块染警告色。 */
+.coverage-strip.warn .coverage-head > svg:first-child {
+  color: var(--status-waiting);
 }
 
 .coverage-head {
@@ -8865,12 +8855,13 @@ code {
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
-  padding: 5px var(--space-2);
+  min-block-size: var(--layout-hit-target);
+  padding: var(--space-1-5) var(--space-3);
   background: none;
   border: none;
-  color: var(--text-secondary);
-  font-size: var(--font-size-10-5);
-  text-align: left;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  text-align: start;
   cursor: pointer;
 }
 
@@ -8891,8 +8882,8 @@ code {
 .coverage-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: var(--space-1) var(--space-2) var(--space-1-5);
+  gap: var(--space-1-5);
+  padding: var(--space-2-5) var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -8914,7 +8905,6 @@ code {
   color: var(--status-success);
 }
 
-.coverage-row.level-no-events .coverage-name,
 .coverage-row.level-stale .coverage-name {
   color: var(--status-waiting);
 }

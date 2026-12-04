@@ -1,0 +1,11 @@
+AssertionError [ERR_ASSERTION]: {"midDelta":0,"rightDelta":449.80003356933594,"leftDelta":0,"bottomDelta":0}
+    at file:///D:/Develop/task_dock/docs/ui-themes/evidence/2026-12-04-page-alignment/native-layout.mjs:208:3 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+evidence D:\Develop\task_dock\docs\ui-themes\evidence\2026-12-04-page-alignment\native-1796388895568
+EXIT=1

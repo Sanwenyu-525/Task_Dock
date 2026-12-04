@@ -1,0 +1,63 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/styles.css": "bc90a85395d7c400544ccdae5d2b51dee2eeff1c2648a39a17dfcde9766c4174",
+    "src/workbench/workbench.css": "acaa4408097261077ee574825680afccd1014b8c534f55a5fff27fa6c3d350d9",
+    "src/components/workbench/devWorkbenchPanel.css": "a9a5957c68aa479eca56a679917ddb335d792735fd1e31e010549a229ed2fe47",
+    "src/components/clipboard/clipboard-page.css": "9d914c3abd8e54037eb78425fa6a2e80f3a23e76413cb852ee3935164e06c9ed",
+    "src/components/help/help-center.css": "7cc7efe343591f79e399587164d36aa3fed6db472ff45fb3924767a298b8a59a",
+    "src/components/help/HelpCenterPanel.tsx": "c07adcf69c815fb1b48a74d26018bd6f10268e85b3f0d3d728dffd08e71b0052"
+  },
+  "startedAt": "2026-12-04T12:51:15.275Z",
+  "steps": [
+    {
+      "name": "开发工作台同宽列与 20px 基准",
+      "result": "PASS",
+      "detail": {
+        "base": 200.8000030517578,
+        "header": 220.8000030517578,
+        "pieces": [
+          880,
+          880
+        ],
+        "rows": [
+          [
+            880,
+            880
+          ],
+          [
+            880,
+            880
+          ],
+          [
+            880,
+            880
+          ]
+        ],
+        "gutter": "20px"
+      }
+    },
+    {
+      "name": "剪贴板标题、工具条和主体同左缘",
+      "result": "PASS",
+      "detail": [
+        20,
+        20,
+        20
+      ]
+    },
+    {
+      "name": "startup",
+      "result": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: {\"left\":0,\"right\":-0.4000244140625,\"button\":28,\"input\":32,\"shadow\":\"none\",\"fill\":\"rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box\",\"expected\":\"#eef2ff\",\"x\":10}\n    at file:///D:/Develop/task_dock/docs/ui-themes/evidence/2026-12-04-page-alignment/native-layout.mjs:191:65"
+    }
+  ],
+  "screenshots": [
+    "workbench-equal-width.png",
+    "clipboard-aligned.png",
+    "failure.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T12:51:22.653Z"
+}

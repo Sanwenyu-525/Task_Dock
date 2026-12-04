@@ -39,3 +39,172 @@
 .shelf-lightbox-stage.is-dragging img {
   cursor: grabbing;
 }
+/* Visual guide shared by nested side navigation; never changes hit areas. */
+.ui-side-nav-guide {
+  position: relative;
+  --side-nav-guide-line: 1px;
+  --side-nav-guide-item-inset: calc(var(--space-4) + var(--side-nav-guide-line));
+  --side-nav-guide-item-padding: var(--space-2);
+}
+
+.ui-side-nav-guide::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--side-nav-guide-center, 0px) - var(--side-nav-guide-line) / 2);
+  inline-size: var(--side-nav-guide-line);
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+/* 可展开左侧导航；层级线和控件共用图标列几何。 */
+.expandable-side-nav-shell {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.expandable-side-nav {
+  --expandable-side-nav-inset: var(--space-2);
+  --expandable-side-nav-icon-half: 7px;
+  --expandable-side-nav-rail: 1px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  padding-inline-end: calc(var(--space-1) / 2);
+}
+
+.expandable-side-nav-branch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--expandable-side-nav-rail);
+}
+
+.expandable-side-nav-category {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-2) - var(--expandable-side-nav-rail));
+  width: 100%;
+  min-width: 0;
+  padding: calc(var(--space-2) - var(--expandable-side-nav-rail)) var(--expandable-side-nav-inset);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-11-5);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 0.14s var(--ease-out),
+    color 0.14s var(--ease-out);
+}
+
+.expandable-side-nav-category:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.expandable-side-nav-category:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 含当前页面的分类：标题保持主色（分类收起时用户仍能定位所在分组）。 */
+.expandable-side-nav-category.is-current {
+  color: var(--text-primary);
+}
+
+.expandable-side-nav-icon {
+  flex-shrink: 0;
+  inline-size: calc(var(--expandable-side-nav-icon-half) * 2);
+  opacity: 0.85;
+}
+
+.expandable-side-nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 纯 CSS 折叠箭头（跟随 aria-expanded 的 data-expanded 镜像）。 */
+.expandable-side-nav-chevron {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: auto;
+  border-inline-end: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.55;
+  transform: rotate(-45deg);
+  transition: transform 120ms var(--ease-out);
+}
+
+.expandable-side-nav-chevron:dir(rtl) {
+  transform: rotate(45deg);
+}
+
+.expandable-side-nav-chevron[data-expanded="true"] {
+  transform: rotate(45deg);
+}
+
+.expandable-side-nav-chevron[data-expanded="true"]:dir(rtl) {
+  transform: rotate(-45deg);
+}
+
+.expandable-side-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--expandable-side-nav-rail);
+  margin: 0 0 var(--space-1);
+  /* Border center shares the group icon's inline center. Keep the leaf inset
+     unchanged: moving the guide should not move the selected row or label. */
+  margin-inline-start: calc(var(--expandable-side-nav-inset) + var(--expandable-side-nav-icon-half) - var(--expandable-side-nav-rail) / 2);
+  padding-inline-start: calc(var(--side-nav-guide-item-inset) + var(--expandable-side-nav-rail) / 2);
+  --side-nav-guide-center: calc(var(--expandable-side-nav-rail) / 2);
+}
+
+.expandable-side-nav-group[hidden] {
+  display: none;
+}
+
+.expandable-side-nav-item {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: calc(var(--space-1) + var(--expandable-side-nav-rail)) var(--side-nav-guide-item-padding);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-11-5);
+  line-height: 1.35;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition:
+    background-color 0.14s var(--ease-out),
+    color 0.14s var(--ease-out);
+}
+
+.expandable-side-nav-item:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.expandable-side-nav-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.expandable-side-nav-item.is-active {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: 600;
+}

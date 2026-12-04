@@ -41,7 +41,7 @@
 .settings-panel .settings-page-host {
   min-height: 0;
   min-width: 0;
-  padding: 2px var(--space-1) var(--space-4) 0;
+  padding: 0 var(--space-1) var(--space-4) 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -61,133 +61,6 @@
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
-}
-
-/* 树自身滚动：分类全部展开 + 短窗口时导航栏独立滚动，不挤占页面滚动区。 */
-.settings-panel .settings-nav-tree {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-inline-end: 2px;
-}
-
-.settings-panel .settings-nav-branch {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.settings-panel .settings-nav-category {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  min-width: 0;
-  padding: 7px var(--space-2);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-size-11-5);
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color 0.14s var(--ease-out),
-    color 0.14s var(--ease-out);
-}
-
-.settings-panel .settings-nav-category:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.settings-panel .settings-nav-category:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-/* 含当前页面的分类：标题保持主色（分类收起时用户仍能定位所在分组）。 */
-.settings-panel .settings-nav-category.is-current {
-  color: var(--text-primary);
-}
-
-.settings-panel .settings-nav-icon {
-  flex-shrink: 0;
-  opacity: 0.85;
-}
-
-.settings-panel .settings-nav-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* 纯 CSS 折叠箭头（跟随 aria-expanded 的 data-expanded 镜像）。 */
-.settings-panel .settings-nav-chevron {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  margin-inline-start: auto;
-  border-inline-end: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  opacity: 0.55;
-  transform: rotate(-45deg);
-  transition: transform 120ms var(--ease-out);
-}
-
-.settings-panel .settings-nav-chevron[data-expanded="true"] {
-  transform: rotate(45deg);
-}
-
-.settings-panel .settings-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0 0 var(--space-1);
-  padding-inline-start: 10px;
-  margin-inline-start: 21px;
-  border-inline-start: 1px solid var(--border-subtle);
-}
-
-.settings-panel .settings-nav-item {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  padding: 5px var(--space-2);
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-size-11-5);
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  transition:
-    background-color 0.14s var(--ease-out),
-    color 0.14s var(--ease-out);
-}
-
-.settings-panel .settings-nav-item:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.settings-panel .settings-nav-item:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.settings-panel .settings-nav-item.is-active {
-  background: var(--accent-soft);
-  color: var(--text-primary);
-  font-weight: 600;
 }
 
 /* ══ 紧凑导航（<760px 容器）：分类下拉 + 当前分类页面 chips ══ */
@@ -245,6 +118,10 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  padding: var(--card-pad-y) var(--card-pad-x);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
 }
 
 .settings-panel .settings-page-head {
@@ -254,7 +131,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
-  padding: 0 2px var(--space-2);
+  padding: 0 0 var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   min-width: 0;
 }
@@ -293,21 +170,16 @@
   overflow-wrap: anywhere;
 }
 
-/* 页面卡片面同上：原 styles-pages.css 适配层死规则，2026-11-21 归位。
-   配置区收进一张卡，内部靠分隔线分组。 */
+/* 正文在同一张设置卡里，内部仅组织分组，不再绘制第二张卡。 */
 .settings-panel .settings-page-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
   min-width: 0;
-  padding: var(--space-4) 18px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-surface);
 }
 
-/* 布局模板：标准模板限宽避免长行；列表/诊断模板用满内容宽。 */
-.settings-panel .settings-page--standard .settings-page-body {
+/* 标题和正文共用一张卡；标准模板仍约束整个阅读面。 */
+.settings-panel .settings-page--standard {
   max-width: 880px;
 }
 
@@ -1097,7 +969,7 @@
   }
 
   /* 页面卡片内边距在窄容器收一档（上面的 16/18px 是宽屏取值）。 */
-  .settings-panel .settings-page-body {
+  .settings-panel .settings-page {
     padding: var(--space-3);
   }
 
@@ -1172,4 +1044,16 @@
 /* 预设卡选中态用品牌色细边，不再额外叠阴影。 */
 .settings-panel .preset-card.active {
   box-shadow: 0 0 0 1.5px var(--color-brand);
+}
+
+
+/* 提示包装不是说明文字，不能吃掉整行空位；与其他开关对齐。 */
+.settings-panel .setting-row > .settings-disabled-tip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+/* 禁用的原生 input 不可靠地派发鼠标事件。在可键盘聚焦的包装层命中公共提示。 */
+.settings-panel .settings-disabled-tip > .ui-switch.is-disabled {
+  pointer-events: none;
 }
