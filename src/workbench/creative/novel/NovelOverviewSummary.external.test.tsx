@@ -119,3 +119,14 @@ it("其他项目及失败提交不重读概览", async () => {
   act(() => vi.advanceTimersByTime(300));
   expect(api.novelOverviewStats).toHaveBeenCalledTimes(1);
 });
+
+it.each(["novel.story_brief", "novel.outline", "novel.plotlines", "novel.timeline"])(
+  "%s 的外部提交会重读企划摘要和最近事件", async (kind) => {
+    render(<NovelOverviewSummary {...props} />);
+    await screen.findByRole("button", { name: "修改目标" });
+    await waitFor(() => expect(api.novelTimelineRecentEvents).toHaveBeenCalledTimes(1));
+    publish(kind);
+    await waitFor(() => expect(api.novelStoryPlanningSummary).toHaveBeenCalledTimes(2));
+    expect(api.novelTimelineRecentEvents).toHaveBeenCalledTimes(2);
+  },
+);

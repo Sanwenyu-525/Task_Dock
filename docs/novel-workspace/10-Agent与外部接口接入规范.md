@@ -4,6 +4,8 @@
 
 当前工作树实际注册82项小说IPC：固定基准79项之外还有最近章节、规划摘要、最近时间线事件三个增量辅助读取，现均已接入CLI。增量读取单独跟踪，不能用79项基准掩盖后续新增入口。
 
+概览订阅目标、卷章、人物、设定以及故事企划、大纲、剧情线、时间线的已提交操作；CLI提交后通过既有统一操作同步重读，暂停期间的补读仍复用公共机制。默认展开与手动卷切换的竞态及验证边界见[开发记录](../development/novel-story-planning-cli.md)。
+
 ## 1. 架构原则
 
 小说 Agent 接入复用公共 Agent Access Layer，不创建第二套小说 Agent 身份、权限、会话或审计系统。领域适配器位于 `src-tauri/src/agent_access/domains/novel.rs`；MCP 定义在 `domain_mcp.rs`；导入路径在 `domain_import.rs`；底层复用 `novel_workspace.rs` 和 `project_workspace.rs` 的领域函数。

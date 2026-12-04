@@ -77,7 +77,7 @@ import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRe
 import { useNovelGoalEditor, MAX_TARGET_WORDS } from "./useNovelGoalEditor";
 import "./novelOverview.css";
 
-const EXTERNAL_KINDS = ["novel.project_goal", "novel.chapter", "novel.volume", "novel.character", "novel.worldview"];
+const EXTERNAL_KINDS = ["novel.project_goal", "novel.chapter", "novel.volume", "novel.character", "novel.worldview", "novel.story_brief", "novel.outline", "novel.plotlines", "novel.timeline"];
 const CHAPTER_PREVIEW_LIMIT = 6;
 const ACTIVITY_PREVIEW_LIMIT = 4;
 const ACTIVITY_EXPANDED_LIMIT = 10;
@@ -959,12 +959,12 @@ export function NovelOverviewSummary({
   }
 
   function toggleVolume(volumeId: string) {
-    setExpandedVolumes((previous) => {
-      const next = new Set(previous);
-      if (next.has(volumeId)) next.delete(volumeId);
-      else next.add(volumeId);
-      return next;
-    });
+    // 按当前显示状态切换，避免排队中的默认展开抵消用户点击。
+    expansionInitializedRef.current = true;
+    const next = new Set(expandedVolumes);
+    if (next.has(volumeId)) next.delete(volumeId);
+    else next.add(volumeId);
+    setExpandedVolumes(next);
   }
 
   function expandChapterList(volumeId: string) {
