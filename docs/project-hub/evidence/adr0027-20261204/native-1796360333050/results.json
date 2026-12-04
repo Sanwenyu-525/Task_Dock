@@ -1,0 +1,156 @@
+{
+  "report": [
+    {
+      "id": "01",
+      "label": "游戏草案锁定项目类型、保留取消项、真实创建游戏项目",
+      "status": "PASS",
+      "ms": 1715,
+      "detail": {
+        "projectKind": "game",
+        "phases": [
+          "创意设计",
+          "游戏设计文档",
+          "原型",
+          "核心玩法",
+          "美术",
+          "音频",
+          "测试",
+          "发布"
+        ],
+        "excluded": "一页创意案",
+        "disabledClicks": true
+      }
+    },
+    {
+      "id": "02",
+      "label": "显式清除游戏草案后可切小说，提交实际小说阶段",
+      "status": "PASS",
+      "ms": 2157,
+      "detail": {
+        "projectKind": "novel",
+        "phases": [
+          "世界观",
+          "人物",
+          "故事主线",
+          "分卷",
+          "章节",
+          "校对",
+          "完稿"
+        ],
+        "goal": "写一部以世界观和人物塑造为重点的长篇小说",
+        "structuredGoals": [
+          "写一部以世界观和人物塑造为重点的长篇小说"
+        ],
+        "gameGoalLeaked": false
+      }
+    },
+    {
+      "id": "03",
+      "label": "有计划但无 active：在现有管理面板恢复本项目已有计划",
+      "status": "PASS",
+      "ms": 796,
+      "detail": {
+        "count": 1,
+        "originalReactivated": true,
+        "rootRevision": [
+          1,
+          2
+        ],
+        "unchangedPlanRevision": 1
+      }
+    },
+    {
+      "id": "04",
+      "label": "无任何计划：明确操作后创建并同事务激活",
+      "status": "PASS",
+      "ms": 817,
+      "detail": {
+        "count": 1,
+        "projectIdDistinctFromPlanId": true,
+        "projectRevision": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "05",
+      "label": "同一项目创建第二计划并切回第一计划，拒绝跨项目计划",
+      "status": "PASS",
+      "ms": 614,
+      "detail": {
+        "count": 2,
+        "crossProjectActivationRejected": true,
+        "switchedToPrevious": true
+      }
+    },
+    {
+      "id": "06",
+      "label": "项目设置目标保存并回读；计划版本与项目根独立",
+      "status": "PASS",
+      "ms": 1046,
+      "detail": {
+        "projectRevision": [
+          1,
+          2
+        ],
+        "planRevision": 1
+      }
+    },
+    {
+      "id": "07",
+      "label": "A→B→C 与导航上下文隔离",
+      "status": "PASS",
+      "ms": 1576,
+      "detail": [
+        {
+          "name": "A｜游戏原型（合成验收）",
+          "planCount": 1,
+          "visiblePlanNames": [
+            "A｜游戏原型（合成验收）"
+          ]
+        },
+        {
+          "name": "B｜小说资料（合成验收）",
+          "planCount": 1,
+          "visiblePlanNames": [
+            "B｜小说资料（合成验收）"
+          ]
+        },
+        {
+          "name": "C｜零计划（合成验收）",
+          "planCount": 2,
+          "visiblePlanNames": [
+            "C｜零计划（合成验收）",
+            "C｜零计划（合成验收）"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "08",
+      "label": "旧 roadmap 深链落到 workspace/项目管理，精确展开功能",
+      "status": "PASS",
+      "ms": 1221,
+      "detail": {
+        "requestAccepted": 19008,
+        "realRoute": "workspace",
+        "exactFeature": true,
+        "featureTitle": "核心循环与系统",
+        "headerInViewport": true
+      }
+    },
+    {
+      "id": "09",
+      "label": "Global / Immersive 来回，920px 窄窗布局",
+      "status": "PASS",
+      "ms": 1052,
+      "detail": {
+        "width": 920,
+        "documentWidth": 920,
+        "planWidth": 668
+      }
+    }
+  ],
+  "pageErrors": []
+}

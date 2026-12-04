@@ -13,8 +13,26 @@ pub fn activate_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<String> {
             "计划已归档，不能直接设为当前计划；请先恢复该计划".into(),
         ));
     }
-    let project_id = ensure_project_for_plan_tx(conn, plan_id)?;
+    // An existing owner needs no legacy reconciliation here: that helper can
+    // silently fill its pointer before the revisioned activation observes it.
+    let project_id = match plan.project_id.as_deref().map(str::trim) {
+        Some(id) if !id.is_empty() && workspace_exists(conn, id)? => id.to_string(),
+        _ => ensure_project_for_plan_tx(conn, plan_id)?,
+    };
     if plan.is_active {
+        let current: Option<String> = conn.query_row(
+            "SELECT active_plan_id FROM workspace_projects WHERE id=?1",
+            params![project_id],
+            |row| row.get(0),
+        )?;
+        if current.as_deref() != Some(plan_id) {
+            // A legacy root may have lost its pointer while the plan's flag is still valid.
+            // Repair only root identity/revision; do not rewrite an unchanged plan revision.
+            conn.execute(
+                "UPDATE workspace_projects SET active_plan_id=?2, updated_at=?3, revision=revision+1 WHERE id=?1",
+                params![project_id, plan_id, now_iso()],
+            )?;
+        }
         return Ok(project_id);
     }
     let now = now_iso();
@@ -48,6 +66,20 @@ pub fn archive_plan_tx(conn: &Connection, plan_id: &str, archived: bool) -> AppR
     let plan = load_plan_row(conn, plan_id)?;
     let now = now_iso();
     if !archived {
+        // The legacy Planning entry uses this same lifecycle operation.
+        // Keep an archived root read-only even when called without the project-hub command.
+        if let Some(project_id) = plan.project_id.as_deref().filter(|id| !id.is_empty()) {
+            let root_status: Option<String> = conn
+                .query_row(
+                    "SELECT status FROM workspace_projects WHERE id=?1",
+                    params![project_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if root_status.as_deref() == Some("archived") {
+                return Err(AppError::Validation("已归档项目的计划只读".into()));
+            }
+        }
         conn.execute(
             "UPDATE planning_projects SET archived = 0, updated_at = ?2, revision = revision + 1 WHERE id = ?1 AND archived = 1",
             params![plan_id, now],
@@ -203,6 +235,195 @@ pub fn create_project_plan_tx(conn: &Connection, input: CreatePlanInput) -> AppR
         activate_plan_tx(conn, &plan_id)?;
     }
     Ok(plan_id)
+}
+
+fn plan_container_root(conn: &Connection, project_id: &str) -> AppResult<(String, i64)> {
+    conn.query_row(
+        "SELECT status, revision FROM workspace_projects WHERE id=?1",
+        params![project_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("工作空间项目不存在".into()))
+}
+
+fn check_plan_container_write(
+    conn: &Connection,
+    project_id: &str,
+    expected_root_revision: i64,
+) -> AppResult<()> {
+    let (status, revision) = plan_container_root(conn, project_id)?;
+    if status == "archived" {
+        return Err(AppError::Validation("已归档项目的计划只读".into()));
+    }
+    if revision != expected_root_revision {
+        return Err(AppError::Conflict(
+            "项目版本已变化，请重新读取后再试".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Lists only the plans with this exact workspace-project ownership.
+pub fn list_project_plan_containers(
+    db: &Db,
+    project_id: &str,
+) -> AppResult<Vec<ProjectPlanSummary>> {
+    db.with_conn(|conn| {
+        plan_container_root(conn, project_id)?;
+        list_plan_summaries(conn, project_id)
+    })
+}
+
+// The existing event log also records the durable local-UI operation receipt.
+// A namespaced primary key makes the same project/request pair unique without a migration.
+fn plan_creation_receipt_key(project_id: &str, request_id: &str) -> AppResult<String> {
+    let request_id = clean_text(request_id, "计划创建请求 ID", 200, false)?;
+    let mut digest = Sha256::new();
+    digest.update((project_id.len() as u64).to_be_bytes());
+    digest.update(project_id.as_bytes());
+    digest.update(request_id.as_bytes());
+    Ok(format!("plan-create-v1:{:x}", digest.finalize()))
+}
+
+fn load_owned_container(
+    conn: &Connection,
+    project_id: &str,
+    plan_id: &str,
+) -> AppResult<ProjectPlanSummary> {
+    let plan = load_plan_summary(conn, plan_id)?;
+    if plan.project_id != project_id {
+        return Err(AppError::Validation("不能操作其他项目的计划".into()));
+    }
+    Ok(plan)
+}
+
+/// Durable result of a plan creation attempt. Database failures are IPC errors,
+/// never a successful lookup reporting that the plan was not created.
+#[derive(Serialize, Debug)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum ProjectPlanCreateReceipt {
+    Created { plan: ProjectPlanSummary },
+    NotCreated,
+    CreatedButDeleted,
+}
+
+fn read_plan_creation_receipt(
+    conn: &Connection,
+    project_id: &str,
+    receipt_key: &str,
+) -> AppResult<ProjectPlanCreateReceipt> {
+    let plan_id: Option<String> = conn
+        .query_row(
+            "SELECT json_extract(payload_json, '$.planId') FROM project_events
+             WHERE id=?1 AND project_id=?2 AND kind='plan_created' AND actor='user'",
+            params![receipt_key, project_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(plan_id) = plan_id else {
+        return Ok(ProjectPlanCreateReceipt::NotCreated);
+    };
+    match load_owned_container(conn, project_id, &plan_id) {
+        Ok(plan) => Ok(ProjectPlanCreateReceipt::Created { plan }),
+        Err(AppError::NotFound(_)) => Ok(ProjectPlanCreateReceipt::CreatedButDeleted),
+        Err(error) => Err(error),
+    }
+}
+
+/// Read-only reconciliation for a client whose write response may have been lost.
+pub fn find_created_project_plan(
+    db: &Db,
+    project_id: &str,
+    client_request_id: &str,
+) -> AppResult<ProjectPlanCreateReceipt> {
+    let key = plan_creation_receipt_key(project_id, client_request_id)?;
+    db.with_conn(|conn| {
+        plan_container_root(conn, project_id)?;
+        read_plan_creation_receipt(conn, project_id, &key)
+    })
+}
+
+/// Validate, create and activate, then persist the receipt in a single write transaction.
+pub fn create_active_project_plan(
+    db: &Db,
+    project_id: &str,
+    expected_root_revision: i64,
+    client_request_id: &str,
+) -> AppResult<ProjectPlanSummary> {
+    let key = plan_creation_receipt_key(project_id, client_request_id)?;
+    db.with_transaction(|conn| {
+        // Check the committed receipt first: successful creation changes root revision.
+        // Replaying only reads the original plan; it never reactivates or changes revisions.
+        match read_plan_creation_receipt(conn, project_id, &key)? {
+            ProjectPlanCreateReceipt::Created { plan } => return Ok(plan),
+            ProjectPlanCreateReceipt::CreatedButDeleted => {
+                return Err(AppError::Conflict(
+                    "计划已创建，但后来被删除；不会重复创建".into(),
+                ));
+            }
+            ProjectPlanCreateReceipt::NotCreated => {}
+        }
+        check_plan_container_write(conn, project_id, expected_root_revision)?;
+        let id = create_project_plan_tx(
+            conn,
+            CreatePlanInput {
+                project_id: project_id.to_string(),
+                name: None,
+                description: None,
+                target_date: None,
+                status: None,
+                template_id: None,
+                make_active: true,
+            },
+        )?;
+        conn.execute(
+            "INSERT INTO project_events
+             (id, project_id, kind, actor, summary, payload_json, created_at)
+             VALUES (?1, ?2, 'plan_created', 'user', '创建并激活计划', ?3, ?4)",
+            params![
+                key,
+                project_id,
+                serde_json::json!({ "planId": id }).to_string(),
+                now_iso()
+            ],
+        )?;
+        load_plan_summary(conn, &id)
+    })
+}
+
+/// Validates the two distinct identifiers before reusing the activation transaction.
+pub fn select_project_plan(
+    db: &Db,
+    project_id: &str,
+    plan_id: &str,
+    expected_root_revision: i64,
+) -> AppResult<ProjectPlanSummary> {
+    db.with_transaction(|conn| {
+        check_plan_container_write(conn, project_id, expected_root_revision)?;
+        load_owned_container(conn, project_id, plan_id)?;
+        activate_plan_tx(conn, plan_id)?;
+        load_plan_summary(conn, plan_id)
+    })
+}
+
+/// Restore only, or restore and activate atomically when explicitly requested.
+pub fn restore_project_plan(
+    db: &Db,
+    project_id: &str,
+    plan_id: &str,
+    expected_root_revision: i64,
+    activate: bool,
+) -> AppResult<ProjectPlanSummary> {
+    db.with_transaction(|conn| {
+        check_plan_container_write(conn, project_id, expected_root_revision)?;
+        load_owned_container(conn, project_id, plan_id)?;
+        archive_plan_tx(conn, plan_id, false)?;
+        if activate {
+            activate_plan_tx(conn, plan_id)?;
+        }
+        load_plan_summary(conn, plan_id)
+    })
 }
 
 /// 删除单个计划：最后一个计划受保护；删除 active 计划时在同一事务内选继任计划。
@@ -401,3 +622,6 @@ pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
 pub fn delete_plan(db: &Db, plan_id: &str) -> AppResult<()> {
     db.with_transaction(|conn| delete_plan_tx(conn, plan_id))
 }
+
+#[cfg(test)]
+mod containers_tests;

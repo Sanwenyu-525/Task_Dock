@@ -1,0 +1,21 @@
+2026-12-04T12:25:26.974Z START committed-capture-real-intent-and-inject-fault
+2026-12-04T12:25:28.734Z PASS committed-capture-real-intent-and-inject-fault
+2026-12-04T12:25:28.735Z START terminal-capture-real-intent-and-inject-fault
+2026-12-04T12:25:29.625Z PASS terminal-capture-real-intent-and-inject-fault
+2026-12-04T12:25:29.626Z START unsent-capture-real-intent-and-inject-fault
+2026-12-04T12:25:30.480Z PASS unsent-capture-real-intent-and-inject-fault
+2026-12-04T12:25:30.482Z START terminal-delete-via-real-planning-command
+2026-12-04T12:25:30.508Z PASS terminal-delete-via-real-planning-command
+2026-12-04T12:25:30.509Z START workspace-reload-still-recovers-but-cannot-confirm-when-offline
+2026-12-04T12:25:32.456Z PASS workspace-reload-still-recovers-but-cannot-confirm-when-offline
+2026-12-04T12:25:32.457Z START fully-stop-app-and-webview-then-relaunch-same-profile
+2026-12-04T12:25:36.392Z PASS fully-stop-app-and-webview-then-relaunch-same-profile
+2026-12-04T12:25:36.393Z START restart-committed-receipt-recovers-original-plan-without-write
+2026-12-04T12:25:37.030Z PASS restart-committed-receipt-recovers-original-plan-without-write
+2026-12-04T12:25:37.031Z START restart-terminal-abandon-is-explicit-and-does-not-delete-receipt
+2026-12-04T12:25:38.234Z PASS restart-terminal-abandon-is-explicit-and-does-not-delete-receipt
+2026-12-04T12:25:38.235Z START restart-unsent-retry-uses-exact-same-id-only-after-confirmation
+2026-12-04T12:25:39.182Z PASS restart-unsent-retry-uses-exact-same-id-only-after-confirmation
+2026-12-04T12:25:39.183Z START source-and-debug-unchanged-during-acceptance
+2026-12-04T12:25:39.261Z PASS source-and-debug-unchanged-during-acceptance
+2026-12-04T12:25:39.620Z FINISHED D:\Develop\task_dock\docs\project-hub\evidence\adr0027-receipt-20261204\native-1796387120412 exit 0

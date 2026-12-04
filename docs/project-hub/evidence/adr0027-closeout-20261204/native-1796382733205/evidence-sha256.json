@@ -1,0 +1,11 @@
+{
+  "acceptance.log": "78ae61d60af49d54787dad3d6c5900f681bc99d3ec90db1414d098cc2e141fcb",
+  "command.txt": "cd1fba6d61a7a635403fa8ea498b63fbff89c7bcf63fb6fbccd877f1beca9a0b",
+  "harness-error.json": "02222dd8e615e5dca7b694b60fc4ba728dccd789626a8442545f807b79abf795",
+  "isolated-startup-timeout.json": "0069d0000889bf585e0344f99e7b264fca23e20dfe34c2de63a2ff68b73a1c9a",
+  "isolated-startup-timeout.png": "4f81eab43232842b5ff0c31dcbbb54daa075efd1bc55926c41a1af33afb2f12f",
+  "native-acceptance.mjs": "3f21d6a6a7314daba09518fc2a933072e66d95d0f6bf3dbf2b6abd0cc625c012",
+  "native-console.log": "73ca1e161ab1035994e98bd40c6aa841620daa5f5d13f395f84828892d526762",
+  "results.json": "5db5531194829c202d8c022389a72cf9d5ba772f62cfe8859ce5da34c3bcca34",
+  "source-and-binary.json": "4f7ea99ae2a1086b8566ca760813e1f349d4b4dd33b57008d5ea5f0d9336286b"
+}

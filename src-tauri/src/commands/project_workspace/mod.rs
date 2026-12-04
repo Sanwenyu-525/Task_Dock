@@ -37,12 +37,15 @@ const MAX_ITEM_TITLE_CHARS: usize = 240;
 const MAX_LAYOUT_BYTES: usize = 256 * 1024;
 const MAX_METADATA_BYTES: usize = 64 * 1024;
 
+pub mod item_deletion;
 mod items;
 mod novel;
 mod projects;
 mod types;
 mod validation;
 
+pub(crate) use item_deletion::{item_delete_in_conn, item_delete_preview_in_conn};
+pub use item_deletion::{ItemDeleteInput, ItemDeletePreview, ItemDeleteResult};
 pub use items::*;
 pub use novel::*;
 pub use projects::*;

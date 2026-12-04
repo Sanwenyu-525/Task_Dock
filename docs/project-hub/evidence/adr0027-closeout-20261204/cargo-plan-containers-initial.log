@@ -1,0 +1,8 @@
+command=npm run cargo -- test --lib project_hub::service::plan_ops::containers_tests -- --test-threads=2
+
+> task-dock@0.5.0 cargo
+> cd src-tauri && cargo test --lib project_hub::service::plan_ops::containers_tests -- --test-threads=2
+
+    Blocking waiting for file lock on artifact directory
+   Compiling task-dock v0.5.0 (<repository>\src-tauri)
+exit=1 (cancelled for known unresolved tempfile unit-fixture issue; no tests ran)

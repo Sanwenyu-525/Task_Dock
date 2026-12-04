@@ -14,12 +14,13 @@
 //!
 //! 保留 roadmap Tab 身份：导航、快捷键（Ctrl+9）与既有用户导航配置不受影响。
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Milestone } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import ContextHelpButton from "../help/ContextHelpButton";
 import FeatureRoadmapPanel from "./FeatureRoadmapPanel";
 import CollabPanel from "../collab/CollabPanel";
+import { useVisualCollabFocus } from "../visual-workbench/visualTargetNavigation";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { SectionTabs } from "../ui";
 import "./planning-page.css";
@@ -28,6 +29,10 @@ type Source = "builtin" | "collab";
 
 export default function PlanningCenterPanel() {
   const [source, setSource] = useState<Source>("builtin");
+  const visualFocus = useVisualCollabFocus();
+  useEffect(() => {
+    if (visualFocus) setSource("collab");
+  }, [visualFocus]);
   const { t } = useLocale();
   return (
     <div

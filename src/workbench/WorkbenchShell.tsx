@@ -525,6 +525,7 @@ export default function WorkbenchShell() {
   const [createRootPicking, setCreateRootPicking] = useState(false);
   const [createNote, setCreateNote] = useState("");
   const [createGoal, setCreateGoal] = useState("");
+  const draftPrefill = useRef({ name: false, goal: false });
   const [createDirMode, setCreateDirMode] = useState<ProjectDirectoryMode>("metadata_only");
   const [createApplyTemplate, setCreateApplyTemplate] = useState(false);
   /**
@@ -539,6 +540,7 @@ export default function WorkbenchShell() {
    */
   const [createIdea, setCreateIdea] = useState("");
   const [createDraft, setCreateDraft] = useState<ProjectDraft | null>(null);
+  const createSubmittingRef = useRef(false);
   const [draftExcludedFeatures, setDraftExcludedFeatures] = useState<ReadonlySet<string>>(new Set());
   const [draftExcludedCapabilities, setDraftExcludedCapabilities] = useState<ReadonlySet<string>>(
     new Set(),
@@ -551,6 +553,7 @@ export default function WorkbenchShell() {
   const [offlineRootConfirm, setOfflineRootConfirm] = useState<string | null>(null);
   const offlineRootResolveRef = useRef<((ok: boolean) => void) | null>(null);
   const [moduleRequest, setModuleRequest] = useState<ProjectModuleRequest | null>(null);
+  const localFeatureFocus = useUiStore((state) => state.roadmapFocusRequest);
   const moduleRequestSeq = useRef(0);
 
   // 导航/项目 hydration 只执行一次；跨窗口导航优先于持久化路由。
@@ -965,6 +968,12 @@ export default function WorkbenchShell() {
     })();
   }, [workspaceVisualFocus, projects, selectProject, goRoute, showToast]);
 
+  useEffect(() => {
+    if (!localFeatureFocus?.revealProjectManagement || localFeatureFocus.projectId !== selectedId) return;
+    setAtHome(false);
+    setModuleRequest({ token: ++moduleRequestSeq.current, module: "projectManagement" });
+  }, [localFeatureFocus, selectedId]);
+
   const openEntry = useCallback(
     (entry: NavEntry): TabSwitchResult => {      if (entry.tabs.length > 1) {
         const sub = useUiStore.getState().collectionSub;
@@ -1111,7 +1120,7 @@ export default function WorkbenchShell() {
    * 名称/目标留空时用草案值预填，已填内容不覆盖用户输入。
    */
   const generateDraftFromIdea = useCallback(() => {
-    if (createBusy) return;
+    if (createBusy || createDraft) return;
     const text = createIdea.trim();
     if (!text) {
       showToast("先写一句你想完成什么，再生成草案", { kind: "error" });
@@ -1124,17 +1133,25 @@ export default function WorkbenchShell() {
       { name: createName.trim() || undefined },
     );
     setCreateDraft(draft);
+    setCreateApplyTemplate(false);
     setDraftExcludedFeatures(new Set());
     setDraftExcludedCapabilities(new Set());
-    if (!createName.trim()) setCreateName(draft.name);
-    if (!createGoal.trim()) setCreateGoal(draft.goal);
+    const prefill = { name: !createName.trim(), goal: !createGoal.trim() };
+    draftPrefill.current = prefill;
+    if (prefill.name) setCreateName(draft.name);
+    if (prefill.goal) setCreateGoal(draft.goal);
     showToast(
       `草案已生成：${draft.phases.length} 阶段 / ${draft.phases.reduce((sum, p) => sum + p.features.length, 0)} 功能 / ${draft.capabilityRequirements.length} 能力需求`,
       { kind: "success" },
     );
-  }, [createBusy, createIdea, createKind, createName, createGoal, showToast]);
+  }, [createBusy, createDraft, createIdea, createKind, createName, createGoal, showToast]);
 
   const clearCreateDraft = useCallback(() => {
+    // Untouched suggestions belong to this draft; explicitly edited form fields do not.
+    const { name, goal } = draftPrefill.current;
+    draftPrefill.current = { name: false, goal: false };
+    if (name) setCreateName("");
+    if (goal) setCreateGoal("");
     setCreateDraft(null);
     setDraftExcludedFeatures(new Set());
     setDraftExcludedCapabilities(new Set());
@@ -1207,20 +1224,19 @@ export default function WorkbenchShell() {
   }, [createDraft, createApplyTemplate, createName, createGoal, createKind, draftExcludedFeatures, draftExcludedCapabilities]);
 
   const openCreateProject = useCallback(() => {
-    // 通用入口一律回到默认类型：Profile 快速创建预选过的类型不能泄漏到下一次
-    // 「新建项目」，否则用户会以为类型被意外锁定。
-    setCreateKind("general");
+    // 尚未清除的草案和复选项仍属于原类型；无草案才回到通用。
+    setCreateKind(createDraft?.kind ?? "general");
     setCreateOpen(true);
-  }, []);
+  }, [createDraft]);
 
   /**
    * Profile 专属快速创建（P1）：在不选中任何项目的入口上，仍能按当前 Profile
-   * 预选类型打开「新建项目」。类型只做预选，弹层里可改，不锁定。
+   * 预选类型打开「新建项目」。尚未明确清除的草案优先，不覆盖用户修改。
    */
   const openCreateProjectForKind = useCallback((kind: WorkspaceKind) => {
-    setCreateKind(kind);
+    setCreateKind(createDraft?.kind ?? kind);
     setCreateOpen(true);
-  }, []);
+  }, [createDraft]);
 
   const pickCreateRoot = useCallback(async () => {
     setCreateRootPicking(true);
@@ -1267,59 +1283,65 @@ export default function WorkbenchShell() {
   }, []);
 
   const submitCreateProject = useCallback(async () => {
+    if (createSubmittingRef.current) return;
+    if (createDraft && createDraft.kind !== createKind) {
+      showToast("草案与项目类型不一致，请先清除草案并按所选类型重新生成。", { kind: "error" });
+      return;
+    }
     const name = createName.trim();
     if (!name) {
       showToast("项目名称不能为空", { kind: "error" });
       return;
     }
-    const root = createRoot.trim();
-    if (root) {
-      // R13: 路径校验统一走 workspacePath 契约（绝对路径/非法字符/离线/非目录/不可访问），
-      // 不再复用剪贴板的批量路径状态查询。empty/ok 直接放行；offline 只做确认。
-      let result: Awaited<ReturnType<typeof checkWorkspacePath>>;
-      try {
-        result = await checkWorkspacePath(root);
-      } catch (e) {
-        showToast(`无法检查工作目录状态：${errorMessage(e)}`, { kind: "error" });
-        return;
-      }
-      if (result.status === "invalid") {
-        showToast(
-          result.reason === "unc"
-            ? "不支持网络目录（UNC）：请选择本地磁盘上的工作目录"
-            : result.reason === "not-absolute"
-              ? "根目录必须是绝对路径（如 D:\\\\Projects\\\\demo）"
-              : "工作目录含非法字符（< > : \" | ? *）",
-          { kind: "error" },
-        );
-        return;
-      }
-      if (result.status === "not-directory") {
-        showToast("工作目录不是文件夹，请重新选择", { kind: "error" });
-        return;
-      }
-      if (result.status === "inaccessible") {
-        showToast("无法访问工作目录（可能是权限不足）", { kind: "error" });
-        return;
-      }
-      if (result.status === "offline") {
-        // 目录不存在：只有「关联已有目录」才允许离线保存；
-        // 「创建新目录」由后端校验父目录后创建，不能把离线当异常。
-        if (createDirMode === "metadata_only") {
-          showToast("当前模式只创建项目元数据，请先选择目录模式", { kind: "error" });
-          return;
-        }
-        if (createDirMode === "attach_existing" && !(await confirmOfflineRoot(result.path))) {
-          return;
-        }
-      }
-      if (result.status === "ok" && createDirMode === "create_new") {
-        showToast("目标目录已存在，请改用「关联已有目录」", { kind: "error" });
-        return;
-      }
-    }
+    createSubmittingRef.current = true;
     setCreateBusy(true);
     try {
+      const root = createRoot.trim();
+      if (root) {
+        // R13: 路径校验统一走 workspacePath 契约（绝对路径/非法字符/离线/非目录/不可访问），
+        // 不再复用剪贴板的批量路径状态查询。empty/ok 直接放行；offline 只做确认。
+        let result: Awaited<ReturnType<typeof checkWorkspacePath>>;
+        try {
+          result = await checkWorkspacePath(root);
+        } catch (e) {
+          showToast(`无法检查工作目录状态：${errorMessage(e)}`, { kind: "error" });
+          return;
+        }
+        if (result.status === "invalid") {
+          showToast(
+            result.reason === "unc"
+              ? "不支持网络目录（UNC）：请选择本地磁盘上的工作目录"
+              : result.reason === "not-absolute"
+                ? "根目录必须是绝对路径（如 D:\\\\Projects\\\\demo）"
+                : "工作目录含非法字符（< > : \" | ? *）",
+            { kind: "error" },
+          );
+          return;
+        }
+        if (result.status === "not-directory") {
+          showToast("工作目录不是文件夹，请重新选择", { kind: "error" });
+          return;
+        }
+        if (result.status === "inaccessible") {
+          showToast("无法访问工作目录（可能是权限不足）", { kind: "error" });
+          return;
+        }
+        if (result.status === "offline") {
+          // 目录不存在：只有「关联已有目录」才允许离线保存；
+          // 「创建新目录」由后端校验父目录后创建，不能把离线当异常。
+          if (createDirMode === "metadata_only") {
+            showToast("当前模式只创建项目元数据，请先选择目录模式", { kind: "error" });
+            return;
+          }
+          if (createDirMode === "attach_existing" && !(await confirmOfflineRoot(result.path))) {
+            return;
+          }
+        }
+        if (result.status === "ok" && createDirMode === "create_new") {
+          showToast("目标目录已存在，请改用「关联已有目录」", { kind: "error" });
+          return;
+        }
+      }
       // 唯一载荷出口：草案 / 模板 / 空计划都经同一转换点，再交给 projectCreate。
       const payload = resolveCreatePayload();
       // §九 创建幂等状态机：requestId 由关键字段摘要派生。
@@ -1372,6 +1394,7 @@ export default function WorkbenchShell() {
       setCreateDirMode("metadata_only");
       setCreateApplyTemplate(false);
       setCreateIdea("");
+      draftPrefill.current = { name: false, goal: false };
       setCreateDraft(null);
       setDraftExcludedFeatures(new Set());
       setDraftExcludedCapabilities(new Set());
@@ -1394,12 +1417,15 @@ export default function WorkbenchShell() {
     } catch (e) {
       showToast(`创建项目失败：${errorMessage(e)}`, { kind: "error" });
     } finally {
+      createSubmittingRef.current = false;
       setCreateBusy(false);
     }
   }, [
     createName,
     createRoot,
     createKind,
+    createDraft,
+    createApplyTemplate,
     createNote,
     createGoal,
     createDirMode,
@@ -1520,7 +1546,7 @@ export default function WorkbenchShell() {
       setSelectedId(previousProjectId);
     };
     const applySub = () => {
-      if (!target.sub) return;
+      if (!target.sub || target.tab === "roadmap") return;
       const sub = target.sub;
       if (sub === "inbox" || sub === "shelf" || sub === "notes") {
         setCollectionSub(sub);
@@ -1543,7 +1569,8 @@ export default function WorkbenchShell() {
       const objectId = target.objectId;
       if (!objectId) return;
       if (target.tab === "roadmap") {
-        ui.requestRoadmapFocus({ projectId: targetProject as string, featureId: objectId });
+        const planId = target.sub?.startsWith("plan:") ? target.sub.slice(5) : undefined;
+        ui.requestRoadmapFocus({ projectId: targetProject as string, featureId: objectId, planId });
       } else if (target.tab === "diagnostics") {
         ui.requestDiagnosticsOperation(objectId);
       } else if (target.tab === "apps" && objectId === "add") {
@@ -2327,7 +2354,7 @@ export default function WorkbenchShell() {
   // 固定列与抽屉互斥：只有「固定 + 容器够宽 + 非窄窗」才是固定列。
   // TransferDrawer 在同一次渲染里按同一个 mode 判断，绝不会两个实例同时挂载。
   const trayDockVisible = trayOpen && panelMode === "dock";
-  const contextVisible = detailOpen && !compact && !trayDockVisible;
+  const contextVisible = detailOpen && !compact && !trayDockVisible && route !== "component-library";
 
   // 形态只由实测容器宽度决定（不读 window.innerWidth）：项目已有窗口档位负责
   // 「窗口 chrome」，这里量的是工作台真实内容容器，侧栏/详情栏宽度变化也算进去。
@@ -3561,7 +3588,9 @@ export default function WorkbenchShell() {
         returnFocusRef={searchTriggerRef}
       />
       <MobilePairingDialog />
-      <TaskContextDrawer />
+      <ProjectContextProvider value={projectContextValue}>
+        <TaskContextDrawer />
+      </ProjectContextProvider>
       <ClipboardDrawer />
       <Toast />
       <TooltipLayer />
@@ -3597,7 +3626,10 @@ export default function WorkbenchShell() {
                 value={createName}
                 autoFocus
                 disabled={createBusy}
-                onChange={(event) => setCreateName(event.target.value)}
+                onChange={(event) => {
+                  draftPrefill.current.name = false;
+                  setCreateName(event.target.value);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") void submitCreateProject();
                 }}
@@ -3610,9 +3642,10 @@ export default function WorkbenchShell() {
               <Select
                 value={createKind}
                 options={KIND_OPTIONS}
-                onChange={(value) => setCreateKind(value)}
+                onChange={(value) => { if (!createDraft && !createSubmittingRef.current) setCreateKind(value); }}
                 block
                 ariaLabel="项目类型"
+                disabled={Boolean(createDraft) || createBusy}
               />
             </div>
           </div>
@@ -3622,7 +3655,10 @@ export default function WorkbenchShell() {
               className="ws-input"
               value={createGoal}
               placeholder="一句话说明这个项目要达成什么"
-              onChange={(event) => setCreateGoal(event.target.value)}
+              onChange={(event) => {
+                draftPrefill.current.goal = false;
+                setCreateGoal(event.target.value);
+              }}
             />
           </div>
           {/* 三种目录模式互斥：不能用「路径不存在」推断「新建目录」。 */}
@@ -3709,16 +3745,18 @@ export default function WorkbenchShell() {
               className="ws-textarea"
               rows={3}
               value={createIdea}
-              disabled={createBusy}
+              disabled={createBusy || Boolean(createDraft)}
               placeholder="例如：我要在六个月内完成一款 2D Roguelike 游戏的垂直切片。"
               aria-label="项目想法"
-              onChange={(event) => setCreateIdea(event.target.value)}
+              aria-describedby={createDraft ? "wb-create-idea-locked" : undefined}
+              onChange={(event) => { if (!createDraft) setCreateIdea(event.target.value); }}
             />
+            {createDraft && <span className="wb-create-hint" id="wb-create-idea-locked">先清除草案，再修改原始想法。</span>}
             <div className="wb-create-draft-actions">
               <button
                 type="button"
                 className="btn"
-                disabled={createBusy || !createIdea.trim()}
+                disabled={createBusy || Boolean(createDraft) || !createIdea.trim()}
                 onClick={generateDraftFromIdea}
               >
                 <Sparkles size={13} aria-hidden="true" />

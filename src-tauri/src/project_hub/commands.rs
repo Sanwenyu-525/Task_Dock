@@ -50,6 +50,96 @@ pub async fn project_hub_get_project(
         .map_err(|error| background_error("项目读取失败", error))?
 }
 
+#[tauri::command]
+pub async fn project_hub_plan_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+) -> AppResult<Vec<service::ProjectPlanSummary>> {
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        service::list_project_plan_containers(&db, &project_id)
+    })
+    .await
+    .map_err(|error| background_error("计划列表查询失败", error))?
+}
+
+#[tauri::command]
+pub async fn project_hub_plan_create(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    expected_project_revision: i64,
+    client_request_id: String,
+) -> AppResult<service::ProjectPlanSummary> {
+    let db = Arc::clone(db.inner());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        service::create_active_project_plan(
+            &db,
+            &project_id,
+            expected_project_revision,
+            &client_request_id,
+        )
+    })
+    .await
+    .map_err(|error| background_error("新建并激活计划失败", error))??;
+    notify_projects_changed(&app, &window);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn project_hub_plan_activate(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    plan_id: String,
+    expected_project_revision: i64,
+) -> AppResult<service::ProjectPlanSummary> {
+    let db = Arc::clone(db.inner());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        service::select_project_plan(&db, &project_id, &plan_id, expected_project_revision)
+    })
+    .await
+    .map_err(|error| background_error("激活计划失败", error))??;
+    notify_projects_changed(&app, &window);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn project_hub_plan_find_created(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    client_request_id: String,
+) -> AppResult<service::ProjectPlanCreateReceipt> {
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        service::find_created_project_plan(&db, &project_id, &client_request_id)
+    })
+    .await
+    .map_err(|error| background_error("核对计划创建结果失败", error))?
+}
+
+#[tauri::command]
+pub async fn project_hub_plan_restore(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    plan_id: String,
+    expected_project_revision: i64,
+    activate: bool,
+) -> AppResult<service::ProjectPlanSummary> {
+    let db = Arc::clone(db.inner());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        service::restore_project_plan(&db, &project_id, &plan_id, expected_project_revision, activate)
+    })
+    .await
+    .map_err(|error| background_error("恢复计划失败", error))??;
+    notify_projects_changed(&app, &window);
+    Ok(result)
+}
+
 // ── 统一项目创建（UI 快速创建） ──────────────────────────────────────
 
 /// 快速创建请求：只描述「用户选了什么」，不重复任何业务规则。

@@ -247,6 +247,8 @@ describe("ProjectSettingsPanel · 编辑守卫与写操作", () => {
 
 describe("ProjectSettingsPanel · 项目目标资料", () => {
   it("展示目标/描述/目标日期，保存携带项目根 revision 并提示成功", async () => {
+    bridge.projectHubGetProject.mockResolvedValueOnce({ project: makeRootSnapshot() })
+      .mockResolvedValue({ project: makeRootSnapshot({ goal: "完成第一卷交付", revision: 8 }) });
     const onNotice = vi.fn();
     render(<ProjectSettingsPanel {...props({ onNotice })} />);
     await screen.findByText("写完第一卷");
@@ -289,6 +291,126 @@ describe("ProjectSettingsPanel · 项目目标资料", () => {
     expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("revision 冲突"));
     // 草稿未被清空，也没有退出编辑态。
     expect((screen.getByLabelText("项目目标") as HTMLTextAreaElement).value).toBe("改坏的目标草稿");
+  });
+
+
+  it("写入已提交但权威读取失败：显示已保存并阻止旧 revision，重读仅刷新不重写", async () => {
+    const committed = makeRootSnapshot({ goal: "已提交的目标", revision: 8 });
+    bridge.planningUpdateProjectRoot.mockResolvedValueOnce({ project: committed });
+    bridge.projectHubGetProject.mockResolvedValueOnce({ project: makeRootSnapshot() })
+      .mockRejectedValueOnce(new Error("刷新链路中断"))
+      .mockResolvedValue({ project: makeRootSnapshot({ goal: "服务器较新的目标", revision: 9 }) });
+    const onNotice = vi.fn();
+    const onReloadContext = vi.fn().mockResolvedValue(undefined);
+    render(<ProjectSettingsPanel {...props({ onNotice, onReloadContext })} />);
+    await screen.findByText("写完第一卷");
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    fireEvent.change(screen.getByLabelText("项目目标"), { target: { value: "已提交的目标" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存目标资料" }));
+
+    expect(await screen.findByText("项目目标资料已保存，但刷新失败")).toBeTruthy();
+    expect(screen.getByText("已提交的目标")).toBeTruthy();
+    expect(screen.queryByLabelText("项目目标")).toBeNull();
+    expect(onNotice).toHaveBeenCalledWith("info", expect.stringContaining("刷新链路中断"));
+    expect(onNotice).not.toHaveBeenCalledWith("error", expect.stringContaining("保存"));
+    expect((screen.getByRole("button", { name: "编辑目标资料" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    expect(await screen.findByText("服务器较新的目标")).toBeTruthy();
+    expect(onReloadContext).toHaveBeenCalledTimes(1);
+    expect(bridge.planningUpdateProjectRoot).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    expect(screen.getByText(/保存携带项目根 revision 9/)).toBeTruthy();
+  });
+
+  it("冲突后读取也失败：保留三个草稿字段，拿到新 revision 前不可再提交", async () => {
+    const remote = makeRootSnapshot({ goal: "他人已更新目标", description: "他人描述", revision: 9 });
+    bridge.planningUpdateProjectRoot.mockRejectedValueOnce(new Error("版本冲突：期望 7，当前 9"));
+    bridge.projectHubGetProject.mockResolvedValueOnce({ project: makeRootSnapshot() })
+      .mockRejectedValueOnce(new Error("读取超时"))
+      .mockResolvedValueOnce({ project: remote })
+      .mockResolvedValue({ project: makeRootSnapshot({ goal: "合并后的草稿", revision: 10 }) });
+    render(<ProjectSettingsPanel {...props()} />);
+    await screen.findByText("写完第一卷");
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    fireEvent.change(screen.getByLabelText("项目目标"), { target: { value: "合并后的草稿" } });
+    fireEvent.change(screen.getByLabelText("项目描述"), { target: { value: "未提交的描述" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存目标资料" }));
+
+    expect(await screen.findByText("读取超时")).toBeTruthy();
+    const saveButton = screen.getByRole("button", { name: "保存目标资料" }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.click(saveButton);
+    expect(bridge.planningUpdateProjectRoot).toHaveBeenCalledTimes(1);
+    expect((screen.getByLabelText("项目描述") as HTMLTextAreaElement).value).toBe("未提交的描述");
+
+    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    await screen.findByText(/保存携带项目根 revision 9/);
+    expect(saveButton.disabled).toBe(false);
+    expect((screen.getByLabelText("项目目标") as HTMLTextAreaElement).value).toBe("合并后的草稿");
+    expect((screen.getByLabelText("项目描述") as HTMLTextAreaElement).value).toBe("未提交的描述");
+    expect(screen.getByText("查看已重新读取的项目目标资料")).toBeTruthy();
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(bridge.planningUpdateProjectRoot).toHaveBeenLastCalledWith("p1", {
+      goal: "合并后的草稿", description: "未提交的描述", target_date: "2026-12-31", expected_project_revision: 9,
+    }));
+  });
+
+  it("拒绝早于已提交 revision 的读取结果；上下文刷新失败也不误报保存失败", async () => {
+    const committed = makeRootSnapshot({ goal: "提交成功", revision: 8 });
+    bridge.planningUpdateProjectRoot.mockResolvedValue({ project: committed });
+    bridge.projectHubGetProject.mockResolvedValueOnce({ project: makeRootSnapshot() })
+      .mockResolvedValueOnce({ project: makeRootSnapshot() })
+      .mockResolvedValue({ project: committed });
+    const onReloadContext = vi.fn().mockRejectedValueOnce(new Error("上下文刷新失败")).mockResolvedValue(undefined);
+    const onNotice = vi.fn();
+    render(<ProjectSettingsPanel {...props({ onNotice, onReloadContext })} />);
+    await screen.findByText("写完第一卷");
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    fireEvent.change(screen.getByLabelText("项目目标"), { target: { value: "提交成功" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存目标资料" }));
+    expect(await screen.findByText("读回的版本早于已提交版本，请重新读取")).toBeTruthy();
+    expect(onReloadContext).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    expect(await screen.findByText("上下文刷新失败")).toBeTruthy();
+    expect(onNotice).not.toHaveBeenCalledWith("error", expect.stringContaining("保存"));
+    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("ok", "项目目标资料已保存"));
+    expect(bridge.planningUpdateProjectRoot).toHaveBeenCalledTimes(1);
+  });
+
+
+  it("A→B→C 后忽略旧项目的读取和已提交写入，不把旧 revision 写进当前页", async () => {
+    const projectA = makeProject();
+    const projectB = makeProject({ id: "p2", name: "小说 B" });
+    const projectC = makeProject({ id: "p3", name: "小说 C" });
+    let finishB!: (value: { project: ProjectHubProjectSummary }) => void;
+    let finishA!: (value: { project: ProjectHubProjectSummary }) => void;
+    bridge.projectHubGetProject.mockImplementation((id: string) => id === "p2"
+      ? new Promise((resolve) => { finishB = resolve; })
+      : Promise.resolve({ project: makeRootSnapshot({
+        id, goal: id === "p3" ? "当前项目 C 的目标" : "写完第一卷", revision: id === "p3" ? 14 : 7,
+      }) }));
+    bridge.planningUpdateProjectRoot.mockImplementationOnce(() => new Promise((resolve) => { finishA = resolve; }));
+    const settingsProps = props({ project: projectA });
+    const view = render(<ProjectSettingsPanel {...settingsProps} />);
+    await screen.findByText("写完第一卷");
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    fireEvent.change(screen.getByLabelText("项目目标"), { target: { value: "项目 A 已提交的目标" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存目标资料" }));
+    view.rerender(<ProjectSettingsPanel {...settingsProps} project={projectB} />);
+    view.rerender(<ProjectSettingsPanel {...settingsProps} project={projectC} />);
+    await screen.findByText("当前项目 C 的目标");
+    await act(async () => {
+      finishB({ project: makeRootSnapshot({ id: "p2", goal: "迟到的项目 B", revision: 2 }) });
+      finishA({ project: makeRootSnapshot({ goal: "项目 A 已提交的目标", revision: 8 }) });
+    });
+    expect(screen.queryByText("迟到的项目 B")).toBeNull();
+    expect(screen.queryByText("项目 A 已提交的目标")).toBeNull();
+    expect(screen.getByText("当前项目 C 的目标")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    expect(screen.getByText(/保存携带项目根 revision 14/)).toBeTruthy();
   });
 
   it("首次读取失败显示错误与重试，重试后恢复展示", async () => {

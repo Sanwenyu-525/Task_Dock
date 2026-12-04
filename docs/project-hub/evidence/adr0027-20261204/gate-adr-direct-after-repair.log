@@ -1,0 +1,7 @@
+
+running 2 tests
+test repairs_missing_pointer_without_overwriting_valid_plan_revision_or_archived_roots ... ok
+test creates_and_activates_atomic_same_root_plan_and_preserves_other_plans ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.54s
+

@@ -370,7 +370,7 @@ export default function WorkspaceNavigation({
                           aria-label={`${group.label}子模块`}
                           size="sm"
                           orientation="vertical"
-                          className="ws-nav-sub"
+                          className="ws-nav-sub ui-side-nav-guide"
                         />
                       )}
                     </div>

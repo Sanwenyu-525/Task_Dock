@@ -1,0 +1,90 @@
+[
+  {
+    "mode": "global",
+    "width": 920,
+    "documentWidth": 920,
+    "buttonLeft": 554.1102905273438,
+    "buttonRight": 646.2309494018555,
+    "buttonTop": 410.3235778808594,
+    "buttonBottom": 442.1579532623291,
+    "height": 760,
+    "status": "PASS"
+  },
+  {
+    "mode": "global",
+    "width": 600,
+    "documentWidth": 600,
+    "buttonLeft": 393.6838684082031,
+    "buttonRight": 485.3871154785156,
+    "buttonTop": 411.9986877441406,
+    "buttonBottom": 443.68877601623535,
+    "height": 760,
+    "status": "PASS"
+  },
+  {
+    "mode": "global",
+    "width": 460,
+    "documentWidth": 460,
+    "buttonLeft": 324.054931640625,
+    "buttonRight": 416.121337890625,
+    "buttonTop": 410.5412292480469,
+    "buttonBottom": 442.3568058013916,
+    "height": 760,
+    "status": "PASS"
+  },
+  {
+    "mode": "global",
+    "width": 400,
+    "documentWidth": 400,
+    "buttonLeft": 274.43701171875,
+    "buttonRight": 366.8346710205078,
+    "buttonTop": 409.2120056152344,
+    "buttonBottom": 441.1420841217041,
+    "height": 760,
+    "status": "PASS"
+  },
+  {
+    "mode": "immersive",
+    "width": 920,
+    "documentWidth": 920,
+    "buttonLeft": 554.3224487304688,
+    "buttonRight": 646.6507720947266,
+    "buttonTop": 409.49017333984375,
+    "buttonBottom": 441.39630126953125,
+    "height": 760,
+    "status": "PASS"
+  },
+  {
+    "mode": "immersive",
+    "width": 600,
+    "documentWidth": 600,
+    "buttonLeft": 394.0522155761719,
+    "buttonRight": 486.1160125732422,
+    "buttonTop": 410.5517578125,
+    "buttonBottom": 442.366455078125,
+    "height": 760,
+    "status": "PASS"
+  },
+  {
+    "mode": "immersive",
+    "width": 460,
+    "documentWidth": 460,
+    "buttonLeft": 324.1109924316406,
+    "buttonRight": 416.2323303222656,
+    "buttonTop": 410.3208923339844,
+    "buttonBottom": 442.1555118560791,
+    "height": 760,
+    "status": "PASS"
+  },
+  {
+    "mode": "immersive",
+    "width": 400,
+    "documentWidth": 400,
+    "buttonLeft": 274.2735900878906,
+    "buttonRight": 366.46836853027344,
+    "buttonTop": 410.0260314941406,
+    "buttonBottom": 441.88604164123535,
+    "height": 760,
+    "status": "PASS"
+  }
+]

@@ -1,0 +1,55 @@
+{
+  "existingDevPid": [
+    133732
+  ],
+  "UTC": "2026-12-04T12:21:18.9638342Z",
+  "source": [
+    {
+      "Path": "src-tauri\\src\\project_hub\\commands.rs",
+      "UTC": "2026-12-04T12:17:55.1541875Z",
+      "SHA256": "108476EF86E1B8396DB64A0E57AD000D3F03E8C26FA7B67C644A5BD45F7416B0"
+    },
+    {
+      "Path": "src-tauri\\src\\project_hub\\service\\plan_ops.rs",
+      "UTC": "2026-12-04T12:17:55.1541875Z",
+      "SHA256": "98AA3CDB0DC8223B46743604BE1413A57CEB750ED1B19373D56ECF1A7AB5DE2C"
+    },
+    {
+      "Path": "src-tauri\\src\\collab\\assets.rs",
+      "UTC": "2026-12-04T12:17:55.2352930Z",
+      "SHA256": "426A59D2ECE512BD974DF2CDE659F58CDA9D092A7CF8068B49B1AE7A51EA1009"
+    },
+    {
+      "Path": "src-tauri\\src\\collab\\visual.rs",
+      "UTC": "2026-12-04T12:17:55.2352930Z",
+      "SHA256": "E204BCAA23DBD51B1877328021BD4B8704E17F48F33E79D605555BB76553C7D5"
+    },
+    {
+      "Path": "src-tauri\\src\\collab\\model.rs",
+      "UTC": "2026-12-04T12:17:55.2344006Z",
+      "SHA256": "D7B9C3A43CA2A9E11D7705AAE96289D1B0086ADF0A84997AA5DF57ADEBD759CB"
+    },
+    {
+      "Path": "src\\workbench\\ProjectPlanContainers.tsx",
+      "UTC": "2026-12-04T12:16:27.6416241Z",
+      "SHA256": "D13BFC3776B6D4A48334B8249DC63E776F709475FFA8CF66A3BAD34D1E8B04B1"
+    },
+    {
+      "Path": "src\\lib\\bridge.ts",
+      "UTC": "2026-12-04T12:16:27.6386458Z",
+      "SHA256": "C78AA2024587E80774AB83F9D54E0666B2A60A7E1A4987529B03EAF64A7EB7F4"
+    },
+    {
+      "Path": "src\\lib\\projectHub\\pendingPlanCreate.ts",
+      "UTC": "2026-12-04T12:16:27.6256235Z",
+      "SHA256": "AC7128594E22DDB35DC10F37DF2D2C6F8B61EF51F7ADAB7C35BA5860EA60F5B8"
+    },
+    {
+      "Path": "src\\components\\visual-workbench\\visual-workbench.css",
+      "UTC": "2026-12-04T12:16:30.6184374Z",
+      "SHA256": "C02AD856F314ACB8509DA389BB903D61CB952502E09A7E4AC8200B65F88D0062"
+    }
+  ],
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "sha256": "206125578507F223F84E954EA13897E5B45CA386A3F843923153ACB63EEB4354"
+}

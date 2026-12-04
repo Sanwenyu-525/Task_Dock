@@ -11,17 +11,29 @@
 //! 键盘契约：Tab 逐个聚焦；Enter / Space 由原生按钮 click 激活；
 //! 方向键 / Home / End 只在同一导航容器内移动焦点（循环），不激活模块。
 
+import workbenchCss from "./workbench.css?raw";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import globalStyles from "../styles.css?raw";
 import panelStyles from "./ProjectWorkspacePanel.css?raw";
 import { WorkbenchDetailHostProvider } from "./pageDetail";
+import { ProjectContextProvider } from "./ProjectContext";
+import { __resetWindowHostForTests, setWindowHostRole } from "../lib/windowHost";
+import { useUiStore } from "../store/useUiStore";
+import { usePlanningStore } from "../store/usePlanningStore";
+import { graphTemplate } from "../components/collab/editors/graph-types";
+import type { VisualDocument } from "../lib/collab";
 
 const bridge = vi.hoisted(() => ({
   agentSnapshot: vi.fn(),
+  planningListProjects: vi.fn(),
+  planningListFeatures: vi.fn(),
+  planningListMilestones: vi.fn(async () => []),
+  planningActivityPage: vi.fn(async () => ({ items: [], has_more: false })),
+  projectHubPlanList: vi.fn(async () => []),
   // A2：开发概览会读取 Project Hub 快照；默认返回与入参 projectId 一致的空白快照，
   // 避免测试环境因缺失桥接函数产生未处理 rejection。
   projectHubGetProject: vi.fn(async (projectId: string) => ({
@@ -132,7 +144,7 @@ const ctxStore = vi.hoisted(() => {
   };
 });
 
-vi.mock("../lib/bridge", () => bridge);
+vi.mock("../lib/bridge", async (original) => ({ ...await original<typeof import("../lib/bridge")>(), ...bridge }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openPath: vi.fn(async () => undefined),
@@ -145,6 +157,51 @@ vi.mock("./NovelManuscriptPanel", () => ({
     return <div data-testid="manuscript-stub" />;
   },
 }));
+
+const visualGuard = vi.hoisted(() => vi.fn(async () => true));
+const visualIpc = vi.hoisted(() => ({
+  realPanel: false,
+  collabVisualScope: vi.fn(),
+  collabVisualWorkspaceList: vi.fn(),
+  collabVisualWorkspaceGet: vi.fn(),
+  collabVisualLinks: vi.fn(),
+  collabVisualLinkTargets: vi.fn(),
+}));
+vi.mock("../lib/collab", async (original) => ({ ...await original<typeof import("../lib/collab")>(), ...visualIpc }));
+vi.mock("../lib/collabGraphRender", async (original) => ({
+  ...await original<typeof import("../lib/collabGraphRender")>(),
+  collabGraphRenderPreview: vi.fn(async () => '<svg width="720" height="420" xmlns="http://www.w3.org/2000/svg"/>'),
+}));
+vi.mock("../components/visual-workbench/VisualWorkbenchPanel", async (original) => {
+  const React = await import("react");
+  const Actual = (await original<typeof import("../components/visual-workbench/VisualWorkbenchPanel")>()).default;
+  const Stub = ({
+    registerLeaveGuard,
+    onOpenWorkspaceItem,
+    focusDocumentRequest,
+  }: {
+    registerLeaveGuard: (guard: (() => Promise<boolean>) | null) => void;
+    onOpenWorkspaceItem: (itemId: string, documentId: string) => Promise<boolean>;
+    focusDocumentRequest?: { token: number; documentId: string } | null;
+  }) => {
+    React.useEffect(() => {
+      registerLeaveGuard(visualGuard);
+      return () => registerLeaveGuard(null);
+    }, [registerLeaveGuard]);
+    return (
+      <section aria-label="视觉守卫测试视图">
+        <button type="button" onClick={() => void onOpenWorkspaceItem("i1", "original-visual")}>
+          打开视觉关联事项
+        </button>
+        <span>{focusDocumentRequest?.documentId ?? "暂无聚焦"}</span>
+      </section>
+    );
+  };
+  return { default: (props: ComponentProps<typeof Actual>) => visualIpc.realPanel
+    ? <Actual {...props} />
+    : <Stub registerLeaveGuard={props.registerLeaveGuard!} onOpenWorkspaceItem={props.onOpenWorkspaceItem!}
+        focusDocumentRequest={props.focusDocumentRequest} /> };
+});
 
 const creativeHost = vi.hoisted(() => ({
   props: null as null | {
@@ -350,6 +407,8 @@ function renderPanel(options?: {
   immersiveMode?: boolean;
   withDetailHost?: boolean;
   onNotice?: (kind: "ok" | "error" | "info", text: string) => void;
+  registerProjectLeaveGuard?: (guard: (() => Promise<boolean>) | null) => void;
+  wrap?: (node: ReactNode) => ReactNode;
 }) {
   const kind = options?.kind ?? "novel";
   const profile = WORKSPACE_PROFILES[kind];
@@ -369,12 +428,12 @@ function renderPanel(options?: {
       onCreateProject={() => undefined}
       moduleRequest={options?.moduleRequest ?? null}
       onNotice={options?.onNotice ?? (() => undefined)}
+      registerProjectLeaveGuard={options?.registerProjectLeaveGuard}
       immersiveMode={options?.immersiveMode}
     />
   );
-  const view = render(
-    options?.withDetailHost ? <DetailHostShell node={node} /> : node,
-  );
+  const content = options?.withDetailHost ? <DetailHostShell node={node} /> : node;
+  const view = render(options?.wrap ? options.wrap(content) : content);
   return view;
 }
 
@@ -477,7 +536,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  visualIpc.realPanel = false;
+  __resetWindowHostForTests();
+});
 
 describe("小说工作空间导航分组（页内导航语义）", () => {
   it("一级导航固定十个入口，且不再使用 Tabs 语义", async () => {
@@ -2214,5 +2277,205 @@ describe("模块级未保存离开保护", () => {
     fireEvent.click(within(again).getByRole("button", { name: "放弃并离开" }));
     await expect(confirmed).resolves.toBe(true);
     expect(discard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("小说专注写作导航", () => {
+  it("保留唯一项目导航、可展开折叠，不覆盖既有双列", async () => {
+    renderPanel({
+      immersiveMode: true,
+      layout: { ...defaultLayout(WORKSPACE_PROFILES.novel), activeModule: "manuscript" },
+    });
+    const section = await screen.findByLabelText("项目工作空间");
+    expect(section.classList.contains("wb-project-focus-novel")).toBe(true);
+    const nav = screen.getByRole("complementary", { name: "项目专属导航" });
+    expect(within(nav).getByRole("navigation", { name: "工作空间分组" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "工作空间模块" })).toBeNull();
+    expect(workbenchCss).not.toMatch(/\.wb-project-focus-novel\s*\.ws-nav\s*[,\{]/);
+    expect(workbenchCss).not.toMatch(/\.wb-project-focus-novel\s*\{[^}]*grid-template-columns/);
+    expect(workbenchCss).toMatch(/\.wb-project-focus-novel\s*\.wb-page-header\s*\{\s*display:\s*none/);
+    expect(workbenchCss).toMatch(/\.wb-project-focus-novel\s*>\s*\.wb-project-main\s*\{\s*grid-column:\s*2/);
+    fireEvent.click(within(nav).getByRole("button", { name: "收起导航" }));
+    await waitFor(() => expect(section.style.getPropertyValue("--ws-nav-width")).toBe("72px"));
+    expect(navLayoutApi.setCollapsed).toHaveBeenLastCalledWith(true);
+    const overview = within(nav).getByRole("button", { name: "概览" });
+    expect(overview.getAttribute("data-tip")).toBe("概览");
+    fireEvent.click(overview);
+    await waitFor(() => expect(activeModule()).toBe("overview"));
+    expect(nav.getAttribute("data-collapsed")).toBe("true");
+    fireEvent.click(within(nav).getByRole("button", { name: "展开导航" }));
+    await waitFor(() => expect(nav.getAttribute("data-collapsed")).toBeNull());
+    expect(navLayoutApi.setCollapsed).toHaveBeenLastCalledWith(false);
+  });
+});
+describe("可视化草稿接入项目离开与对象返回", () => {
+  it("拒绝可视化守卫时，不提交模块导航或项目离开", async () => {
+    visualGuard.mockResolvedValue(false);
+    let canLeave: (() => Promise<boolean>) | null = null;
+    renderPanel({
+      kind: "general",
+      layout: { ...defaultLayout(WORKSPACE_PROFILES.general), activeModule: "visuals" },
+      registerProjectLeaveGuard: (guard) => { canLeave = guard; },
+    });
+    await screen.findByRole("region", { name: "视觉守卫测试视图" });
+    await waitFor(() => expect(canLeave).not.toBeNull());
+    const leave = canLeave as (() => Promise<boolean>) | null;
+    if (!leave) throw new Error("项目守卫未注册");
+    await expect(leave()).resolves.toBe(false);
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "概览" }));
+    await waitFor(() => expect(visualGuard).toHaveBeenCalledTimes(2));
+    expect(activeModule()).toBe("visuals");
+    expect(moduleApi.saveModule).not.toHaveBeenCalled();
+    visualGuard.mockResolvedValue(true);
+    await expect(leave()).resolves.toBe(true);
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "概览" }));
+    await waitFor(() => expect(activeModule()).toBe("overview"));
+  });
+
+  it("从画布打开缓存中尚不存在的事项时，先重读同项目真实列表再定位", async () => {
+    visualGuard.mockResolvedValue(true);
+    renderPanel({
+      kind: "general",
+      layout: { ...defaultLayout(WORKSPACE_PROFILES.general), activeModule: "visuals" },
+      context: { status: "ready", items: [] },
+    });
+    reloadApi.next = () => ctxStore.set({ ...ctxStore.get(), status: "ready", items: [item] });
+    fireEvent.click(await screen.findByRole("button", { name: "打开视觉关联事项" }));
+    await screen.findByRole("button", { name: "返回关联画布" });
+    expect(reloadApi.calls).toBe(1);
+    const matching = screen.getAllByRole("listitem").filter((row) =>
+      within(row).queryByText("第一章推进", { exact: true }),
+    );
+    expect(matching).toHaveLength(1);
+    await waitFor(() => expect(document.activeElement).toBe(matching[0]));
+  });
+
+  it("打开真实事项模块后可回到同一个画布，不丢定位", async () => {
+    visualGuard.mockResolvedValue(true);
+    renderPanel({
+      kind: "general",
+      layout: { ...defaultLayout(WORKSPACE_PROFILES.general), activeModule: "visuals" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "打开视觉关联事项" }));
+    const back = await screen.findByRole("button", { name: "返回关联画布" });
+    expect(activeModule()).toBe("items");
+    const matching = screen.getAllByRole("listitem").filter((row) =>
+      within(row).queryByText("第一章推进", { exact: true }),
+    );
+    expect(matching).toHaveLength(1);
+    await waitFor(() => expect(document.activeElement).toBe(matching[0]));
+    fireEvent.click(back);
+    await waitFor(() => expect(activeModule()).toBe("visuals"));
+    expect(await screen.findByText("original-visual")).toBeTruthy();
+  });
+});
+
+describe("可视化关联功能：真实 WorkbenchHost 导航", () => {
+  const featureId = "precise-feature";
+  const planId = "nonactive-plan";
+  const rootId = "p1";
+  const title = "原画布";
+  const featureName = "精确关联功能";
+  const canvas: VisualDocument = {
+    id: "origin-canvas", title, kind: "flowchart", workspaceProjectId: rootId, projectId: planId,
+    planId: null, description: "", sourceFormat: "json", sourceContent: JSON.stringify(graphTemplate("flowchart", "blank")),
+    schemaVersion: 1, authoringMode: "manual", renderer: "graph", previewAsset: null, status: "draft",
+    revision: 2, version: 1, createdBy: "ui", updatedBy: "ui", createdAt: "2026-12-04", updatedAt: "2026-12-04",
+  };
+
+  function setupFeatureNavigation() {
+    visualIpc.realPanel = true;
+    setWindowHostRole("workbench");
+    useUiStore.setState({ tab: "workspace", roadmapFocusRequest: null });
+    usePlanningStore.setState({ plans: [], activePlanId: null, loadedForPlan: null, features: [], milestones: [] });
+    const root = project("general");
+    const selectProject = vi.fn(async () => true);
+    const linkedPlan = {
+      id: planId, name: "历史计划", workspace_project_id: rootId, status: "in_progress", archived: false,
+      description: "", target_date: null, sort_order: 0,
+      created_at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z",
+      stats: { feature_total: 1, feature_completed: 0, feature_in_progress: 0, feature_blocked: 0,
+        feature_planned: 1, feature_review: 0, feature_paused: 0, has_features: true, progress_percent: 0 },
+    };
+    bridge.planningListProjects.mockResolvedValue([linkedPlan]);
+    bridge.planningListFeatures.mockResolvedValue([{
+      id: featureId, project_id: planId, title: featureName, description: "",
+      acceptance_criteria: "精确详情验收项", status: "planned", priority: "P1", milestone_id: null,
+      target_date: null, created_at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z",
+      steps: [], step_total: 0, step_done: 0,
+    }]);
+    visualIpc.collabVisualScope.mockResolvedValue({ workspaceProjectId: rootId, planningProjectId: planId, archived: false });
+    visualIpc.collabVisualWorkspaceList.mockResolvedValue({ items: [canvas], total: 1 });
+    visualIpc.collabVisualWorkspaceGet.mockResolvedValue(canvas);
+    visualIpc.collabVisualLinkTargets.mockResolvedValue([]);
+    visualIpc.collabVisualLinks.mockResolvedValue([{
+      id: "link-1", workspaceProjectId: rootId, documentId: canvas.id,
+      targetKind: "planning_feature", targetId: featureId, relation: "related",
+      target: { id: featureId, kind: "planning_feature", name: featureName, status: "planned", planningProjectId: planId },
+    }]);
+    renderPanel({
+      kind: "general",
+      layout: { ...defaultLayout(WORKSPACE_PROFILES.general), activeModule: "visuals" },
+      wrap: (node) => <ProjectContextProvider value={{
+        projectId: rootId, selectedProject: root, projects: [root], selectProject,
+        projectsLoading: false, projectsError: null, refreshProjects: async () => [root],
+      }}>{node}</ProjectContextProvider>,
+    });
+    return { selectProject, linkedPlan };
+  }
+
+  async function showSummary() {
+    fireEvent.click(await screen.findByRole("button", { name: /原画布/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "打开 精确关联功能 详情" }));
+    const summary = within(screen.getByRole("dialog", { name: "关联对象详情" }));
+    expect(summary.getByText(featureName)).toBeTruthy();
+    return summary;
+  }
+
+  it("保护真实草稿，进入原始功能的精确详情，再返回同一画布", async () => {
+    const { selectProject } = setupFeatureNavigation();
+    fireEvent.click(await screen.findByRole("button", { name: /原画布/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+    fireEvent.click(await screen.findByRole("button", { name: "添加判断节点" }));
+    fireEvent.click(await screen.findByRole("button", { name: "打开 精确关联功能 详情" }));
+    const summary = within(screen.getByRole("dialog", { name: "关联对象详情" }));
+    expect(summary.getByText(featureName)).toBeTruthy();
+    fireEvent.click(summary.getByRole("button", { name: "前往原始详情" }));
+    const confirmation = within(await screen.findByRole("dialog", { name: "当前画布有未保存修改" }));
+    fireEvent.click(confirmation.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect((summary.getByRole("button", { name: "前往原始详情" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole("button", { name: /^保存 \*$/ })).toBeTruthy();
+    expect(activeModule()).toBe("visuals");
+
+    fireEvent.click(summary.getByRole("button", { name: "前往原始详情" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "当前画布有未保存修改" }))
+      .getByRole("button", { name: "放弃修改并继续" }));
+    const management = within(await screen.findByRole("region", { name: "项目管理" }));
+    const preciseFeature = await management.findByRole("button", { name: new RegExp("^" + featureName + "（") }, { timeout: 12_000 });
+    await waitFor(() => expect(preciseFeature.getAttribute("aria-expanded")).toBe("true"));
+    expect(usePlanningStore.getState().loadedForPlan).toBe(planId);
+    expect(activeModule()).toBe("projectManagement");
+    expect(selectProject).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole("button", { name: "返回关联画布" }));
+    const sidebar = within(await screen.findByRole("complementary", { name: "画布与资源" }));
+    await waitFor(() => expect(sidebar.getByRole("button", { name: /原画布/ }).getAttribute("aria-current")).toBe("page"));
+    expect(visualIpc.collabVisualWorkspaceGet).toHaveBeenLastCalledWith(rootId, canvas.id);
+    expect(activeModule()).toBe("visuals");
+  }, 20_000);
+
+  it.each(["other-root", "missing", "read-error"])("定位失败时不离开画布：%s", async (mode) => {
+    const { linkedPlan, selectProject } = setupFeatureNavigation();
+    const summary = await showSummary();
+    if (mode === "other-root") bridge.planningListProjects.mockResolvedValue([{ ...linkedPlan, workspace_project_id: "p2" }]);
+    if (mode === "missing") bridge.planningListFeatures.mockResolvedValue([]);
+    if (mode === "read-error") bridge.planningListFeatures.mockRejectedValue(new Error("读取功能失败"));
+    fireEvent.click(summary.getByRole("button", { name: "前往原始详情" }));
+    const expected = mode === "other-root" ? /不属于当前项目/ : mode === "missing" ? /关联功能已不存在/ : /读取功能失败/;
+    expect(await summary.findByText(expected)).toBeTruthy();
+    if (mode === "other-root") expect(bridge.planningListFeatures).not.toHaveBeenCalled();
+    expect(useUiStore.getState().roadmapFocusRequest).toBeNull();
+    expect(activeModule()).toBe("visuals");
+    expect(selectProject).not.toHaveBeenCalled();
   });
 });

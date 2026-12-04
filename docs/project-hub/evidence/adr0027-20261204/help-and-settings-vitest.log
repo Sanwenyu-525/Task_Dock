@@ -1,0 +1,20 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/ProjectSettingsPanel.test.tsx (18 tests) 4718ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 写入已提交但权威读取失败：显示已保存并阻止旧 revision，重读仅刷新不重写  354ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 拒绝早于已提交 revision 的读取结果；上下文刷新失败也不误报保存失败  433ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > A→B→C 后忽略旧项目的读取和已提交写入，不把旧 revision 写进当前页  531ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 首次读取失败显示错误与重试，重试后恢复展示  326ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 根快照返回 null：局部失败与重试，不解引用空值、不冒充空资料  314ms
+   ✓ ProjectSettingsPanel · 项目生命周期 > 永久删除先弹确认框；取消不调删除接口，确认后才调用  496ms
+ ✓ src/help/__tests__/registry-search.test.ts (14 tests) 14ms
+ ✓ src/lib/featureCatalog.test.ts (24 tests) 40ms
+ ✓ src/help/__tests__/registry-contract.test.ts (13 tests) 26ms
+
+ Test Files  4 passed (4)
+      Tests  69 passed (69)
+   Start at  12:25:18
+   Duration  20.78s (transform 2.52s, setup 82ms, collect 7.90s, tests 4.80s, environment 6.07s, prepare 771ms)
+
+Exit code: 0

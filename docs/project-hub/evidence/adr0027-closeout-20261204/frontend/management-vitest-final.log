@@ -1,0 +1,24 @@
+command=npm test -- src/workbench/ProjectManagementPanel.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run src/workbench/ProjectManagementPanel.test.tsx
+
+
+ RUN  v3.2.7 <repo>
+
+ ✓ src/workbench/ProjectManagementPanel.test.tsx (20 tests) 5593ms
+   ✓ 项目管理页 > 首次加载成功：展示三视图标签与真实目标摘要  844ms
+   ✓ 项目管理页 > 编辑模式复用 PlanningWorkspace，不另建表单  492ms
+   ✓ 项目管理页 > 能力与资源：可用 / 部分可用 / 不可用 / 已失效 / 未校验 为不同状态  400ms
+   ✓ 项目管理页 > 归档只读：关联 / 解除 / 校验与下拉全部禁用  304ms
+   ✓ ADR-0027 当前计划恢复 > 创建只由显式确认发生；已归档项目只读  316ms
+   ✓ ADR-0027 当前计划恢复 > 核对失败时不重发；查无回执后明确使用同一 ID 重试  341ms
+   ✓ ADR-0027 当前计划恢复 > 从计划管理页离开再返回时，仍能核实保存未确认的同一请求  357ms
+   ✓ ADR-0027 当前计划恢复 > 同日同名计划有序号；归档恢复失败不会显示成功，可显式选择恢复并激活  323ms
+
+ Test Files  1 passed (1)
+      Tests  20 passed (20)
+   Start at  19:01:55
+   Duration  22.08s (transform 6.52s, setup 49ms, collect 11.17s, tests 5.59s, environment 4.27s, prepare 326ms)
+
+exit=0

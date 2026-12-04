@@ -1,0 +1,12 @@
+{
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "scopedStatus": "M src-tauri/src/lib.rs\n M src-tauri/src/project_hub/commands.rs\n M src-tauri/src/project_hub/service/plan_ops.rs\n M src/components/roadmap/PlanningWorkspace.focus.test.tsx\n M src/components/roadmap/PlanningWorkspace.tsx\n M src/lib/bridge.ts\n M src/workbench/ProjectManagementPanel.css\n M src/workbench/ProjectManagementPanel.tsx\n M src/workbench/ProjectSettingsPanel.tsx\n M src/workbench/WorkbenchShell.test.tsx\n M src/workbench/WorkbenchShell.tsx\n?? src-tauri/src/project_hub/service/plan_ops/\n?? src/workbench/ProjectPlanContainers.tsx",
+  "scopedDiffSha256": "d326977347e02da5248fd66acef7557d02e776aaebac61e94e6288a53d841220",
+  "newSourceFiles": {
+    "src-tauri/src/project_hub/service/plan_ops/containers_tests.rs": "6d6f0dc4abbb725a15523d1e658c0d66a3341c385a41fce6dfda513f5c443354",
+    "src/workbench/ProjectPlanContainers.tsx": "4e99658e9b4b68e264ba154dfcca1dc69437537a2b9288cb29927aeec57651a7"
+  },
+  "exe": "<TEMP>\\task-dock-adr-visual-closeout-62df6a3b4642.exe",
+  "exeSha256": "62df6a3b4642d7aa0e2b220dd2e726aeb11fc41e5ec388b0570d12f636625013",
+  "viteUrl": "http://localhost:1420"
+}

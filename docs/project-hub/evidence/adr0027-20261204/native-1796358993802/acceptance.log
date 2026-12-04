@@ -1,0 +1,15 @@
+2026-12-04T04:36:33.804Z Dev binary: %TEMP%\task-dock-dev-20261204-20AFDB6568C9.exe SHA256: 20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a
+2026-12-04T04:36:33.811Z isolated pid 166600 CDP 9397
+2026-12-04T04:36:41.610Z native + current Vite Dev: http://localhost:1420/workspace.html
+2026-12-04T04:36:41.750Z FIXTURE D｜恢复已有计划（合成验收） no active, one legal existing plan
+2026-12-04T04:36:41.797Z FIXTURE C｜零计划（合成验收） zero plans
+2026-12-04T04:36:43.574Z PASS 01 游戏草案锁定项目类型、保留取消项、真实创建游戏项目 {"projectKind":"game","phases":["创意设计","游戏设计文档","原型","核心玩法","美术","音频","测试","发布"],"excluded":"一页创意案","disabledClicks":true}
+2026-12-04T04:36:45.620Z PASS 02 显式清除游戏草案后可切小说，提交实际小说阶段 {"projectKind":"novel","phases":["世界观","人物","故事主线","分卷","章节","校对","完稿"]}
+2026-12-04T04:36:46.410Z PASS 03 有计划但无 active：在现有管理面板恢复本项目已有计划 {"count":1,"originalReactivated":true}
+2026-12-04T04:36:47.170Z PASS 04 无任何计划：明确操作后创建并同事务激活 {"count":1,"projectIdDistinctFromPlanId":true,"projectRevision":[1,2]}
+2026-12-04T04:36:47.816Z PASS 05 同一项目创建第二计划并切回第一计划，拒绝跨项目计划 {"count":2,"crossProjectActivationRejected":true,"switchedToPrevious":true}
+2026-12-04T04:36:48.901Z PASS 06 项目设置目标保存并回读；计划版本与项目根独立 {"projectRevision":[1,2],"planRevision":1}
+2026-12-04T04:36:50.403Z PASS 07 A→B→C 与导航上下文隔离 [{"name":"A｜游戏原型（合成验收）","planCount":1,"visiblePlanNames":["A｜游戏原型（合成验收）"]},{"name":"B｜小说资料（合成验收）","planCount":1,"visiblePlanNames":["B｜小说资料（合成验收）"]},{"name":"C｜零计划（合成验收）","planCount":2,"visiblePlanNames":["C｜零计划（合成验收）","C｜零计划（合成验收）"]}]
+2026-12-04T04:36:51.389Z PASS 08 旧 roadmap 深链落到 workspace/项目管理，精确展开功能 {"requestAccepted":19008,"realRoute":"workspace","exactFeature":true,"featureTitle":"核心循环与系统"}
+2026-12-04T04:36:52.445Z PASS 09 Global / Immersive 来回，920px 窄窗布局 {"width":920,"documentWidth":920,"planWidth":668}
+2026-12-04T04:36:52.458Z finished <checkout>\tmp\adr0027-final-20261204\native-1796358993802 exit 0

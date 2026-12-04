@@ -1,0 +1,4 @@
+exit=0 | node scripts/styles-guard.mjs --files src/workbench/WorkbenchShell.tsx,src/workbench/ProjectManagementPanel.tsx,src/workbench/ProjectPlanContainers.tsx,src/workbench/ProjectSettingsPanel.tsx
+exit=1 | node scripts/styles-guard.mjs --files src/components/collab/VisualViewer.tsx,src/components/collab/editors/GraphEditor.tsx,src/components/collab/editors/graph-editor.css,src/components/visual-workbench/VisualWorkbenchPanel.tsx
+exit=0 | node scripts/styles-guard.mjs --files src/components/capability/KnowledgeSection.tsx,src/components/capability/knowledge/KbNavColumn.tsx
+exit=0 | node scripts/styles-guard.mjs --files src/components/collab/VisualViewer.tsx,src/components/collab/editors/GraphEditor.tsx,src/components/collab/editors/graph-editor.css,src/components/visual-workbench/VisualWorkbenchPanel.tsx (after existing --z-content token)

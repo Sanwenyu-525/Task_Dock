@@ -51,6 +51,8 @@ import {
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
 import {
   agentSnapshot,
+  planningListFeatures,
+  planningListProjects,
   type DevProject,
   type WorkspaceKind,
   type WorkspaceProject,
@@ -71,11 +73,13 @@ import ProjectWorkspaceHeader from "./ProjectWorkspaceHeader";
 import ProjectSettingsPanel from "./ProjectSettingsPanel";
 import VisualWorkbenchPanel from "../components/visual-workbench/VisualWorkbenchPanel";
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
+import { openPlanningFeature } from "../workspace/featureTaskNavigation";
 import { dwsDevelopmentSummary } from "./creative/development/ipc";
 import type { DwsTaskRef } from "./creative/development/types";
 import { TASK_LINK_SUBJECT } from "./projectPanelText";
 import { ProjectProgressCard } from "../workspace/ProjectWorkspaceExtras";
 import {
+  WORKBENCH_IMMERSIVE_TOGGLE_EVENT,
   WORKBENCH_NAV_LABELS_COMPACT_BELOW_WIDTH,
   WORKSPACE_NAV_WIDTH_EXPANDED,
   WORKSPACE_NAV_WIDTH_RAIL,
@@ -221,6 +225,21 @@ export default function ProjectWorkspacePanel({
   const devContext = useWorkspaceDevContext(project?.devProjectId ?? null);
 
   const [localModule, setLocalModule] = useState<WorkspaceModuleId | null>(null);
+  const [visualBack, setVisualBack] = useState<{
+    projectId: string;
+    documentId: string;
+    destination: "items" | "projectManagement";
+  } | null>(null);
+  const [visualItemFocus, setVisualItemFocus] =
+    useState<{ projectId: string; id: string; token: number } | null>(null);
+  const [visualReturnFocus, setVisualReturnFocus] =
+    useState<{ projectId: string; documentId: string; token: number } | null>(null);
+  const visualObjectToken = useRef(0);
+  useEffect(() => {
+    setVisualBack(null);
+    setVisualItemFocus(null);
+    setVisualReturnFocus(null);
+  }, [selectedId]);
   /**
    * 对象级跨模块导航（P2-2）：壳层本地一次性请求，不写布局、不进全局 store。
    * 目标模块消费后清空；项目切换/切换失败/超时都会丢弃，避免返回时残留定位。
@@ -288,6 +307,7 @@ export default function ProjectWorkspacePanel({
   const creativeNavigationSeqRef = useRef(0);
   /** 正文模块注册的落盘回调；null 表示当前未挂载正文编辑器。 */
   const manuscriptFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+  const visualLeaveRef = useRef<(() => Promise<boolean>) | null>(null);
   const activeModuleRef = useRef<WorkspaceModuleId>("overview");
 
   useEffect(() => {
@@ -422,7 +442,12 @@ export default function ProjectWorkspacePanel({
    * 询问活动模块守卫是否放弃未保存修改。返回 true = 可以离开（无脏数据或用户确认）；
    * false = 用户取消。并发离开请求复用同一个 Promise，只弹一次确认框。
    */
+  const registerVisualLeaveGuard = useCallback((guard: (() => Promise<boolean>) | null) => {
+    visualLeaveRef.current = guard;
+  }, []);
+
   const confirmModuleLeave = useCallback((): Promise<boolean> => {
+    if (activeModuleRef.current === "visuals" && visualLeaveRef.current) return visualLeaveRef.current();
     const guard = activeModuleGuard();
     if (!guard || !guard.isDirty()) return Promise.resolve(true);
     if (moduleLeaveRef.current) return moduleLeaveRef.current.promise;
@@ -516,7 +541,7 @@ export default function ProjectWorkspacePanel({
    * 导航展开都回到最近确认的模块。
    */
   const switchModule = useCallback(
-    async (m: WorkspaceModuleId): Promise<boolean> => {
+    async (m: WorkspaceModuleId, stillCurrent?: () => boolean): Promise<boolean> => {
       let optimistic = false;
       let seq = -1;
       try {
@@ -529,8 +554,8 @@ export default function ProjectWorkspacePanel({
             if (flush && !(await flush())) return false;
           }
         }
-        // 守卫/落盘期间组件可能已卸载：不再更新任何状态。
-        if (!mountedRef.current) return false;
+        // 等待守卫期间，来源还可能关闭详情、切项目或请求另一张画布。
+        if (!mountedRef.current || (stillCurrent && !stillCurrent())) return false;
         seq = moduleClickSeqRef.current + 1;
         moduleClickSeqRef.current = seq;
         setLocalModule(m);
@@ -561,6 +586,85 @@ export default function ProjectWorkspacePanel({
     },
     [activeModule, confirmModuleLeave, context, onNotice],
   );
+
+  const visualBackHere = visualBack?.projectId === selectedId ? visualBack : null;
+  const visualItemHere = visualItemFocus?.projectId === selectedId ? visualItemFocus : null;
+  const visualReturnHere = visualReturnFocus?.projectId === selectedId ? visualReturnFocus : null;
+  const visitedVisualDestination = useRef<typeof visualBack>(null);
+  useEffect(() => {
+    if (!visualBackHere) {
+      visitedVisualDestination.current = null;
+      return;
+    }
+    if (activeModule === visualBackHere.destination) {
+      visitedVisualDestination.current = visualBackHere;
+    } else if (visitedVisualDestination.current === visualBackHere) {
+      // Manual departure after the target opened must restore the ordinary module on next entry.
+      setVisualBack(null);
+      setVisualItemFocus(null);
+    }
+  }, [activeModule, visualBackHere]);
+  const focusVisualWorkspaceItem = async (id: string, documentId: string): Promise<boolean> => {
+    if (!selectedId || !(await switchModule("items")) || selectedIdRef.current !== selectedId) return false;
+    // A linked item can have been added by another window since this list loaded.
+    // Reload the project list before the destination can treat the cache miss as final.
+    if (ctx.status !== "loading" && !ctx.items.some((item) => item.id === id)) void ctx.reload();
+    setVisualBack({ projectId: selectedId, documentId, destination: "items" });
+    setVisualItemFocus({ projectId: selectedId, id, token: ++visualObjectToken.current });
+    return true;
+  };
+  const focusVisualPlanningFeature = async (
+    featureId: string,
+    planId: string | undefined,
+    documentId: string,
+    isVisualCurrent: () => boolean,
+  ): Promise<boolean> => {
+    if (!selectedId || !isVisualCurrent()) return false;
+    if (!planId) throw new Error("关联功能缺少所属计划，无法定位。");
+    const isCurrent = () =>
+      mountedRef.current && selectedIdRef.current === selectedId
+      && activeModuleRef.current === "visuals" && isVisualCurrent();
+    // Check the exact plan before reading its features or committing navigation.
+    const plans = await planningListProjects(true);
+    if (!isCurrent()) return false;
+    if (!plans.some((plan) => plan.id === planId && plan.workspace_project_id === selectedId)) {
+      throw new Error("关联计划不存在或不属于当前项目。");
+    }
+    const features = await planningListFeatures(planId);
+    if (!isCurrent()) return false;
+    if (!features.some((feature) => feature.id === featureId && feature.project_id === planId)) {
+      throw new Error("关联功能已不存在或不属于此计划。");
+    }
+    return openPlanningFeature(
+      { workspaceProjectId: selectedId, featureId, planId },
+      undefined,
+      () => {
+        if (mountedRef.current && selectedIdRef.current === selectedId) {
+          setVisualBack({ projectId: selectedId, documentId, destination: "projectManagement" });
+        }
+      },
+      {
+        enterCurrentProjectManagement: async (projectId) => {
+          if (projectId !== selectedId || !isCurrent()) return false;
+          // switchModule already owns the editor guard. Do not prompt twice.
+          if (!await switchModule("projectManagement", isCurrent)) return false;
+          // The old Viewer can be unmounted now; only the project still matters.
+          return mountedRef.current && selectedIdRef.current === projectId;
+        },
+      },
+    );
+  };
+  const returnToVisualDocument = async () => {
+    if (!visualBackHere || !(await switchModule("visuals")) ||
+        selectedIdRef.current !== visualBackHere.projectId) return;
+    setVisualReturnFocus({
+      projectId: visualBackHere.projectId,
+      documentId: visualBackHere.documentId,
+      token: ++visualObjectToken.current,
+    });
+    setVisualItemFocus(null);
+    setVisualBack(null);
+  };
 
   const switchModuleRef = useRef(switchModule);
   switchModuleRef.current = switchModule;
@@ -748,11 +852,12 @@ export default function ProjectWorkspacePanel({
     async (taskId: string) => {
       if (archived) {
         onNotice("error", "项目已归档：请先恢复为进行中，再解除任务关联");
-        return;
+        return "failed" as const;
       }
       const result = await context.removeTaskLink(taskId);
       if (result === "failed") onNotice("error", "取消关联失败");
       if (result === "stale") onNotice("info", "项目已切换，本次关联未提交");
+      return result;
     },
     [context, onNotice, archived],
   );
@@ -983,7 +1088,7 @@ export default function ProjectWorkspacePanel({
           Global 模式保持原工具栏（含加载态与「布局」入口）。 */}
       {!immersiveMode && (
         <>
-          <div className="ws-tabs ui-toolbar-row">
+          <div className={`ws-tabs ui-toolbar-row${profile.kind === "novel" && activeModule === "manuscript" ? " ws-tabs--manuscript" : ""}`}>
             <SectionNavigation
               items={
                 groupedNav
@@ -1184,6 +1289,14 @@ export default function ProjectWorkspacePanel({
           </>
         ))}
 
+      {visualBackHere && activeModule === visualBackHere.destination && (
+        <div className="ui-toolbar-row">
+          <button className="btn ghost small" type="button" onClick={() => void returnToVisualDocument()}>
+            返回关联画布
+          </button>
+        </div>
+      )}
+
       {activeModule === "projectManagement" && project && (
         <ProjectManagementPanel
           key={project.id}
@@ -1199,18 +1312,35 @@ export default function ProjectWorkspacePanel({
           key={project.id}
           workspaceProjectId={project.id}
           projectName={project.name}
-          focusDocumentRequest={visualDocumentRequest}
-          onFocusConsumed={onVisualDocumentConsumed}
+          focusDocumentRequest={visualReturnHere
+            ? { ...visualReturnHere, origin: "linked-return" }
+            : visualDocumentRequest}
+          onFocusConsumed={(token) => {
+            if (visualReturnHere?.token === token) {
+              setVisualReturnFocus((current) => current?.token === token ? null : current);
+            } else {
+              onVisualDocumentConsumed?.(token);
+            }
+          }}
+          registerLeaveGuard={registerVisualLeaveGuard}
+          onOpenWorkspaceItem={focusVisualWorkspaceItem}
+          onOpenPlanningFeature={focusVisualPlanningFeature}
+          immersiveMode={immersiveMode}
+          onToggleImmersive={() => window.dispatchEvent(new Event(WORKBENCH_IMMERSIVE_TOGGLE_EVENT))}
         />
       )}
 
       {activeModule === "items" &&
-        (profile.kind === "development" ? (
+        (profile.kind === "development" && visualBackHere?.destination !== "items" ? (
           // 切项目重建事项面板：清空旧项目的选中、搜索、筛选、创建/编辑草稿，
           // 避免旧事项 ID 在新项目里形成空白详情或跨项目写入。
           <ItemsPanel key={`dev-items:${devPageProps.projectId}`} {...devPageProps} />
         ) : (
           <GenericItemsPanel
+            focusItem={visualItemHere}
+            onFocusItemConsumed={(token) => {
+              setVisualItemFocus((current) => current?.token === token ? null : current);
+            }}
             items={ctx.items}
             status={ctx.status}
             error={ctx.error}
@@ -1273,6 +1403,9 @@ export default function ProjectWorkspacePanel({
 
       {activeModule === "links" && selectedId && (
         <ProjectTaskLinksPanel
+          key={selectedId}
+          workspaceProjectId={selectedId}
+          projectName={project?.name}
           links={ctx.links}
           sourceTasks={profile.kind === "development" ? devSourceTasks : undefined}
           sourceStatus={profile.kind === "development" ? devSourceStatus : undefined}
@@ -1280,6 +1413,7 @@ export default function ProjectWorkspacePanel({
           picker={picker}
           status={ctx.status}
           error={ctx.error}
+          actionError={ctx.actionError}
           archived={archived}
           subjectLabel={TASK_LINK_SUBJECT[profile.kind]}
           onAddLink={addTaskLink}

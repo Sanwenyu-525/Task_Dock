@@ -404,6 +404,18 @@ pub fn workspace_task_link_list_impl(
     })
 }
 
+// Read operations continue to use ensure_project_exists so archived links remain visible.
+fn ensure_task_links_project_writable(conn: &rusqlite::Connection, project_id: &str) -> AppResult<()> {
+    let status: String = conn
+        .query_row("SELECT status FROM workspace_projects WHERE id = ?1", params![project_id], |row| row.get(0))
+        .optional()?
+        .ok_or_else(|| AppError::NotFound(format!("工作空间项目不存在: {project_id}")))?;
+    if status == "archived" {
+        return Err(AppError::Validation("项目已归档，任务关联只读；请先恢复项目".into()));
+    }
+    Ok(())
+}
+
 /// 关联现有任务：只存关联，不复制任务内容；重复关联幂等。
 pub fn workspace_task_link_add_impl(db: &Db, project_id: &str, task_id: &str) -> AppResult<()> {
     db.with_conn(|conn| workspace_task_link_add_tx(conn, project_id, task_id))
@@ -424,7 +436,7 @@ pub fn workspace_task_link_add_tx(
         return Err(AppError::Validation("任务 ID 不能为空".into()));
     }
     let now = now_iso();
-    ensure_project_exists(conn, project_id)?;
+    ensure_task_links_project_writable(conn, project_id)?;
     let task_exists = conn
         .query_row(
             "SELECT 1 FROM tasks WHERE id = ?1",
@@ -445,18 +457,52 @@ pub fn workspace_task_link_add_tx(
 }
 
 pub fn workspace_task_unlink_impl(db: &Db, project_id: &str, task_id: &str) -> AppResult<()> {
-    let deleted = db.with_conn(|conn| {
-        ensure_project_exists(conn, project_id)?;
-        let deleted = conn.execute(
-            "DELETE FROM workspace_task_links WHERE project_id = ?1 AND task_id = ?2",
-            params![project_id, task_id],
-        )?;
-        Ok::<usize, AppError>(deleted)
-    })?;
-    if deleted == 0 {
-        return Err(AppError::NotFound("任务关联不存在".into()));
+    db.with_transaction(|conn| {
+        let removed = workspace_task_unlink_tx(conn, project_id, task_id)?;
+        if removed == 0 {
+            return Err(AppError::NotFound("任务关联不存在".into()));
+        }
+        Ok(())
+    })
+}
+
+/// 复用调用方的写事务，原子守护 v124 的最后一个项目任务来源。
+/// 未关联时返回 0，由桌面入口或幂等 API 各自决定对外语义。
+pub fn workspace_task_unlink_tx(
+    conn: &Connection,
+    project_id: &str,
+    task_id: &str,
+) -> AppResult<usize> {
+    ensure_task_links_project_writable(conn, project_id)?;
+    let (has_workspace_link, has_plan_link, has_feature_link): (bool, bool, bool) = conn.query_row(
+        "SELECT
+            EXISTS(SELECT 1 FROM workspace_task_links
+                   WHERE project_id = ?1 AND task_id = ?2),
+            EXISTS(SELECT 1 FROM task_plan_links
+                   WHERE project_id = ?1 AND task_id = ?2),
+            EXISTS(SELECT 1 FROM planning_feature_task_links
+                   WHERE workspace_project_id = ?1 AND task_id = ?2)",
+        params![project_id, task_id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    if !has_workspace_link {
+        return Ok(0);
     }
-    Ok(())
+
+    // 与 v124 创建关系的项目归属口径一致：本项目的计划关联可继续提供归属
+    // （包括无阶段行），但其他项目或开发面板的手工弱引用不能替代项目关联。
+    if has_feature_link && !has_plan_link {
+        return Err(AppError::Validation(
+            "此任务仍关联本项目的功能，且没有其他有效项目任务来源；请先解除对应功能关联"
+                .into(),
+        ));
+    }
+
+    conn.execute(
+        "DELETE FROM workspace_task_links WHERE project_id = ?1 AND task_id = ?2",
+        params![project_id, task_id],
+    )
+    .map_err(AppError::from)
 }
 
 // ── 小说卷/章（B1，v58）─────────────────────────────────────────────

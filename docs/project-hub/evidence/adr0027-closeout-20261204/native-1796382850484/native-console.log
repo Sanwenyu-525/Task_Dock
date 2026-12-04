@@ -1,0 +1,18 @@
+warning: in the working copy of 'src-tauri/src/lib.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src-tauri/src/project_hub/commands.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/lib/bridge.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/workbench/ProjectManagementPanel.css', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/workbench/ProjectManagementPanel.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/workbench/ProjectSettingsPanel.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/workbench/WorkbenchShell.test.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/workbench/WorkbenchShell.tsx', LF will be replaced by CRLF the next time Git touches it
+(node:117240) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-04T11:14:10.489Z Dev binary: <TEMP>\task-dock-adr-visual-closeout-62df6a3b4642.exe SHA256: 62df6a3b4642d7aa0e2b220dd2e726aeb11fc41e5ec388b0570d12f636625013
+2026-12-04T11:14:10.509Z isolated pid 166464 CDP 14624
+2026-12-04T11:14:45.149Z opening workspace: Error: IPC timeout open_project_workspace_window
+2026-12-04T11:15:46.194Z PRECONDITION OR HARNESS BLOCKED Error: Tauri workspace window timeout
+    at until (file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:88:9)
+    at async file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:260:13
+2026-12-04T11:15:46.551Z finished <REPO>\tmp\adr0027-closeout-20261204\native-1796382850484 exit 1
+exit=1

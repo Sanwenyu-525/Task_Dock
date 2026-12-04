@@ -1,0 +1,18 @@
+{
+  "native": {
+    "build": {
+      "built_at_unix": "1796382407",
+      "commit": "02746a2",
+      "commit_full": "02746a29171abef08c15fdfe4ff0184316e2537a",
+      "dirty": "true",
+      "exe": "<TEMP>\\task-dock-adr-visual-closeout-62df6a3b4642.exe",
+      "profile": "debug"
+    },
+    "identifier": "com.taskdock.desktop.iso.ccf06bd3",
+    "name": "Task Dock",
+    "platform": "windows-x86_64",
+    "version": "0.5.0"
+  },
+  "newRecoveryCommands": true,
+  "appUrl": "http://localhost:1420/workspace.html"
+}

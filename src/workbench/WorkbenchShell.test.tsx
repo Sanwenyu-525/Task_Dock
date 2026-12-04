@@ -1067,6 +1067,101 @@ describe("WorkbenchShell 创建幂等（§九 参数摘要派生 requestId）", 
     return bridge.projectCreate.mock.calls[call][0].clientRequestId;
   }
 
+  const chooseKind = async (dialog: HTMLElement, kind: string) => {
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "项目类型" }));
+    fireEvent.click(await screen.findByRole("option", { name: kind }));
+  };
+
+  const generateIdea = (dialog: HTMLElement, idea: string) => {
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "项目想法" }), { target: { value: idea } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "生成草案" }));
+  };
+
+  it("生成游戏草案后锁定类型与重复生成，取消项保留，提交和失败重试都按游戏草案", async () => {
+    bridge.projectCreate.mockRejectedValueOnce(new Error("超时")).mockResolvedValueOnce(created("p-game"));
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    const dialog = await openCreateDialog("游戏垂直切片");
+    await chooseKind(dialog, "游戏");
+    generateIdea(dialog, "我想开发一款 2D Roguelike 游戏，先完成试玩版本。");
+    const preview = within(dialog).getByLabelText("创建草案预览");
+    expect(preview.textContent).toMatch(/类型\s*游戏/);
+    const excluded = within(preview).getAllByRole("checkbox")[0] as HTMLInputElement;
+    fireEvent.click(excluded);
+    expect(excluded.checked).toBe(false);
+    const kind = within(dialog).getByRole("combobox", { name: "项目类型" }) as HTMLButtonElement;
+    expect(kind.disabled || kind.getAttribute("aria-disabled") === "true").toBe(true);
+    expect((within(dialog).getByRole("button", { name: "生成草案" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(excluded.checked).toBe(false);
+    submit(dialog);
+    await waitFor(() => expect(bridge.projectCreate).toHaveBeenCalledTimes(1));
+    const sent = bridge.projectCreate.mock.calls[0][0];
+    expect(sent.kind).toBe("game");
+    expect(sent.phases.length).toBeGreaterThan(0);
+    expect(sent.phases.map((phase: { name: string }) => phase.name)).not.toContain("世界观");
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "确认" }) as HTMLButtonElement).disabled).toBe(false));
+    submit(dialog);
+    await waitFor(() => expect(bridge.projectCreate).toHaveBeenCalledTimes(2));
+    expect(bridge.projectCreate.mock.calls[1][0]).toEqual(sent);
+  });
+
+  it("显式清除游戏草案后可以改选小说，并提交小说的阶段", async () => {
+    bridge.projectCreate.mockResolvedValueOnce(created("p-novel"));
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    const dialog = await openCreateDialog("跨类型测试");
+    await chooseKind(dialog, "游戏");
+    generateIdea(dialog, "做一个单机游戏的关卡原型。");
+    fireEvent.click(within(dialog).getByRole("button", { name: "清除草案" }));
+    expect(within(dialog).queryByLabelText("创建草案预览")).toBeNull();
+    await chooseKind(dialog, "小说");
+    generateIdea(dialog, "我想写一部以世界观和人物塑造为重点的长篇小说。");
+    expect(within(dialog).getByLabelText("创建草案预览").textContent).toMatch(/类型\s*小说/);
+    submit(dialog);
+    await waitFor(() => expect(bridge.projectCreate).toHaveBeenCalledTimes(1));
+    const request = bridge.projectCreate.mock.calls[0][0];
+    expect(request.kind).toBe("novel");
+    expect(request.phases.map((phase: { name: string }) => phase.name)).toContain("世界观");
+    expect(request.goal).toContain("长篇小说");
+    expect(request.goals[0].title).toBe(request.goal);
+  });
+
+  it("清除草案仅移除预填的资料，保留用户手工填写和改过的目标", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    const dialog = await openCreateDialog("手工项目名称");
+    await chooseKind(dialog, "游戏");
+    generateIdea(dialog, "开发一款冒险游戏，先完成可玩原型。");
+    const goal = within(dialog).getByPlaceholderText("一句话说明这个项目要达成什么");
+    fireEvent.change(goal, { target: { value: "保持范围可验收" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "清除草案" }));
+    expect((goal as HTMLInputElement).value).toBe("保持范围可验收");
+    expect(within(dialog).getByDisplayValue("手工项目名称")).toBeTruthy();
+  });
+
+  it("锁定已生成草案的想法；清除后使用更新后的文本生成并提交", async () => {
+    bridge.projectCreate.mockResolvedValueOnce(created("p-idea"));
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    const dialog = await openCreateDialog("手填项目");
+    const idea = within(dialog).getByRole("textbox", { name: "项目想法" }) as HTMLTextAreaElement;
+    generateIdea(dialog, "第一版：写一本关于山城旅行的小说原型。");
+    expect(idea.disabled).toBe(true);
+    expect(within(dialog).getByText("先清除草案，再修改原始想法。")).toBeTruthy();
+    expect(idea.value).toContain("第一版");
+    fireEvent.click(within(dialog).getByRole("button", { name: "清除草案" }));
+    expect(idea.disabled).toBe(false);
+    expect(within(dialog).getByDisplayValue("手填项目")).toBeTruthy();
+    generateIdea(dialog, "第二版：搭建山区气象资料的检索网站。");
+    expect(idea.disabled).toBe(true);
+    submit(dialog);
+    await waitFor(() => expect(bridge.projectCreate).toHaveBeenCalledTimes(1));
+    const request = bridge.projectCreate.mock.calls[0][0];
+    expect(request.goal).toContain("第二版");
+    expect(request.goal).not.toContain("第一版");
+    expect(request.goals[0].title).toBe(request.goal);
+  });
+
   it("失败后原参数重试 → 两次调用 clientRequestId 相同（后端幂等返回原项目）", async () => {
     bridge.projectCreate
       .mockRejectedValueOnce(new Error("超时"))

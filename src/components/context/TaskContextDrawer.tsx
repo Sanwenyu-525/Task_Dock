@@ -79,6 +79,7 @@ import {
 import { TargetAvatar } from "../navigation/TargetMenu";
 import { AgentIcon, Checkbox, useFocusTrap, useOverlayLayer } from "../ui";
 import { revealDevHandoff } from "../devwork/DevHandoffSection";
+import { TaskFeatureLinks } from "./TaskFeatureLinks";
 
 const ITEM_KIND_LABELS: Record<string, string> = {
   application: "应用",
@@ -111,6 +112,7 @@ export default function TaskContextDrawer() {
   const { t } = useLocale();
   const open = useUiStore((s) => s.context.open);
   const task = useUiStore((s) => s.context.task);
+  const featureScopeProjectId = useUiStore((s) => s.context.workspaceProjectId);
   const closeContext = useUiStore((s) => s.closeContext);
   const openClipboard = useUiStore((s) => s.openClipboard);
   const setTab = useUiStore((s) => s.setTab);
@@ -821,6 +823,7 @@ export default function TaskContextDrawer() {
 
             {!captureOpen && ctx && (
               <>
+              {taskId && <TaskFeatureLinks taskId={taskId} workspaceProjectId={featureScopeProjectId} onNavigate={closeContext} />}
                 {/* ── 工作现场 ── */}
                 <section className="context-section">
                   <div className="context-section-head">

@@ -1,0 +1,198 @@
+2026-12-04T12:25:21.306865Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v1
+2026-12-04T12:25:21.319211Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v2
+2026-12-04T12:25:21.325796Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v3
+2026-12-04T12:25:21.330373Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v4
+2026-12-04T12:25:21.334312Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v5
+2026-12-04T12:25:21.338453Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v6
+2026-12-04T12:25:21.343030Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v7
+2026-12-04T12:25:21.346893Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v8
+2026-12-04T12:25:21.350872Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v9
+2026-12-04T12:25:21.355886Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v10
+2026-12-04T12:25:21.361451Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v11
+2026-12-04T12:25:21.370721Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v12
+2026-12-04T12:25:21.374551Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v13
+2026-12-04T12:25:21.377462Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v14
+2026-12-04T12:25:21.382001Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v15
+2026-12-04T12:25:21.386019Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v16
+2026-12-04T12:25:21.389481Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v17
+2026-12-04T12:25:21.393504Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v18
+2026-12-04T12:25:21.397412Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v19
+2026-12-04T12:25:21.401331Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v20
+2026-12-04T12:25:21.404737Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v21
+2026-12-04T12:25:21.408768Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v22
+2026-12-04T12:25:21.412548Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v23
+2026-12-04T12:25:21.416022Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v24
+2026-12-04T12:25:21.419698Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v25
+2026-12-04T12:25:21.422991Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v26
+2026-12-04T12:25:21.426484Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v27
+2026-12-04T12:25:21.430018Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v28
+2026-12-04T12:25:21.432891Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v29
+2026-12-04T12:25:21.437945Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v30
+2026-12-04T12:25:21.441011Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v31
+2026-12-04T12:25:21.444124Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v32
+2026-12-04T12:25:21.450052Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v33
+2026-12-04T12:25:21.453591Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v34
+2026-12-04T12:25:21.457625Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v35
+2026-12-04T12:25:21.461064Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v36
+2026-12-04T12:25:21.473355Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v37
+2026-12-04T12:25:21.477193Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v38
+2026-12-04T12:25:21.481029Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v39
+2026-12-04T12:25:21.486232Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v40
+2026-12-04T12:25:21.489351Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v41
+2026-12-04T12:25:21.492631Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v42
+2026-12-04T12:25:21.496637Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v43
+2026-12-04T12:25:21.500166Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v44
+2026-12-04T12:25:21.503588Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v45
+2026-12-04T12:25:21.508778Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v46
+2026-12-04T12:25:21.518453Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v47
+2026-12-04T12:25:21.522432Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v48
+2026-12-04T12:25:21.526642Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v49
+2026-12-04T12:25:21.542904Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v50
+2026-12-04T12:25:21.548719Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v51
+2026-12-04T12:25:21.557875Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v52
+2026-12-04T12:25:21.561562Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v53
+2026-12-04T12:25:21.573577Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v54
+2026-12-04T12:25:21.579851Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v55
+2026-12-04T12:25:21.585518Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v56
+2026-12-04T12:25:21.599503Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v57
+2026-12-04T12:25:21.602936Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v58
+2026-12-04T12:25:21.607062Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v59
+2026-12-04T12:25:21.611625Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v60
+2026-12-04T12:25:21.615941Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v61
+2026-12-04T12:25:21.619378Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v62
+2026-12-04T12:25:21.622779Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v63
+2026-12-04T12:25:21.626553Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v64
+2026-12-04T12:25:21.631756Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v65
+2026-12-04T12:25:21.640075Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v66
+2026-12-04T12:25:21.645786Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v67
+2026-12-04T12:25:21.649322Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v68
+2026-12-04T12:25:21.652611Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v69
+2026-12-04T12:25:21.655850Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v70
+2026-12-04T12:25:21.659015Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v71
+2026-12-04T12:25:21.664303Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v72
+2026-12-04T12:25:21.677477Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v73
+2026-12-04T12:25:21.690231Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v74
+2026-12-04T12:25:21.705531Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v75
+2026-12-04T12:25:21.738670Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v76
+2026-12-04T12:25:21.745778Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v77
+2026-12-04T12:25:21.832668Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v78
+2026-12-04T12:25:21.837171Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v79
+2026-12-04T12:25:21.840490Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v80
+2026-12-04T12:25:21.844365Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v81
+2026-12-04T12:25:21.847758Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v82
+2026-12-04T12:25:21.902520Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v83
+2026-12-04T12:25:21.918075Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v84
+2026-12-04T12:25:21.929987Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v85
+2026-12-04T12:25:21.933494Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v86
+2026-12-04T12:25:21.962980Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v89
+2026-12-04T12:25:21.973581Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v88
+2026-12-04T12:25:21.989583Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v90
+2026-12-04T12:25:22.006037Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v91
+2026-12-04T12:25:22.037136Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v92
+2026-12-04T12:25:22.044435Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v93
+2026-12-04T12:25:22.052315Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v94
+2026-12-04T12:25:22.064109Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v95
+2026-12-04T12:25:22.073427Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v96
+2026-12-04T12:25:22.076723Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v97
+2026-12-04T12:25:22.080201Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v98
+2026-12-04T12:25:22.092713Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v99
+2026-12-04T12:25:22.105154Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v100
+2026-12-04T12:25:22.109182Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v101
+2026-12-04T12:25:22.113334Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v102
+2026-12-04T12:25:22.118829Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v103
+2026-12-04T12:25:22.122456Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v104
+2026-12-04T12:25:22.141120Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v105
+2026-12-04T12:25:22.146670Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v106
+2026-12-04T12:25:22.151673Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v107
+2026-12-04T12:25:22.154853Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v108
+2026-12-04T12:25:22.158966Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v109
+2026-12-04T12:25:22.162305Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v111
+2026-12-04T12:25:22.166544Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v112
+2026-12-04T12:25:22.170207Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v113
+2026-12-04T12:25:22.174604Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v114
+2026-12-04T12:25:22.178508Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v115
+2026-12-04T12:25:22.187351Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v116
+2026-12-04T12:25:22.192004Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v117
+2026-12-04T12:25:22.279980Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v118
+2026-12-04T12:25:22.303886Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v119
+2026-12-04T12:25:22.313496Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v120
+2026-12-04T12:25:22.337656Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v121
+2026-12-04T12:25:22.347592Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v122
+2026-12-04T12:25:22.357300Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v123
+2026-12-04T12:25:22.360776Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v124
+2026-12-04T12:25:22.364137Z  INFO task_dock_lib::db::migrations: 数据库迁移至 v125
+2026-12-04T12:25:22.367520Z  INFO task_dock_lib::db: 已回填事件来源分类（v12）
+2026-12-04T12:25:22.455935Z  INFO task_dock_lib: setup: Agent 接入设置已应用（REST/监听）
+2026-12-04T12:25:22.456068Z  INFO task_dock_lib: setup: 中断恢复检查完成
+2026-12-04T12:25:22.483976Z  INFO task_dock_lib: 智能剪贴板尚未获得采集授权：不启动监听（state=pending_new v=1 scopes=text:false html:false images:false files:false）
+2026-12-04T12:25:22.484023Z  INFO task_dock_lib: setup: 剪贴板模块已托管
+2026-12-04T12:25:22.488529Z  INFO task_dock_lib: setup: 暂存架与拖入模块已就绪
+2026-12-04T12:25:22.488570Z  INFO task_dock_lib: setup: AgentHub 已托管
+2026-12-04T12:25:22.624509Z  INFO task_dock_lib: setup: 主窗口已创建
+2026-12-04T12:25:22.625246Z  INFO task_dock_lib::commands::system: 模式窗口尺寸已应用 mode="full" target_w=400.0 target_h=560.0 actual_w=500 actual_h=700
+2026-12-04T12:25:22.629915Z  INFO task_dock_lib: setup: 窗口恢复完成
+2026-12-04T12:25:22.633643Z  INFO task_dock_lib: 通用拖入原生接收桥已安装（替换 wry 的路径专用处理器） windows=7 failed=0 recovered=0 top_level_ok=true
+2026-12-04T12:25:22.635546Z  WARN task_dock_lib::hotkeys::part_02: 快捷键启动注册失败: 该组合已被其他程序占用 action="toggle_main_window" accelerator="Ctrl+Alt+T"
+2026-12-04T12:25:22.639155Z  WARN task_dock_lib::hotkeys::part_02: 快捷键启动注册失败: 该组合已被其他程序占用 action="open_quick_capture" accelerator="Ctrl+Shift+Space"
+2026-12-04T12:25:22.639308Z  WARN task_dock_lib::hotkeys::part_02: 快捷键启动注册失败: 该组合已被其他程序占用 action="collect_to_shelf" accelerator="Ctrl+Alt+G"
+2026-12-04T12:25:22.639507Z  INFO task_dock_lib: setup: 快捷键初始化完成
+2026-12-04T12:25:22.658680Z  INFO task_dock_lib: setup: 托盘初始化完成
+2026-12-04T12:25:22.774965Z  INFO task_dock_lib: setup: 右键菜单模块初始化完成
+2026-12-04T12:25:22.784910Z  INFO task_dock_lib: setup: 标签提示模块初始化完成
+2026-12-04T12:25:22.785916Z  INFO task_dock_lib: setup: 通知窗口模块初始化完成
+2026-12-04T12:25:22.794480Z  INFO task_dock_lib: setup: 窗口辅助模块初始化完成
+2026-12-04T12:25:22.794701Z  INFO task_dock_lib::mcp::bridge: MCP bridge 生命周期任务已启动
+2026-12-04T12:25:22.794773Z  INFO task_dock_lib::agents::mock: Mock Adapter 启动（仅手动触发，不再自动生成模拟事件）
+2026-12-04T12:25:22.796254Z  INFO task_dock_lib::mcp::bridge: MCP bridge 设置已读取 enabled=false
+2026-12-04T12:25:22.796550Z  INFO task_dock_lib::agents::file_drop: 文件投递 Adapter 启动，监听目录 "C:\\Users\\ASUS\\AppData\\Local\\Temp\\taskdock-adr-receipt-WdZiYh\\db\\agent-inbox"
+2026-12-04T12:25:22.797585Z  WARN task_dock_lib::agents::http_ingest: 127.0.0.1:47821 已被另一个 Task Dock 实例占用（第 1 次尝试）；本实例会在端口释放后自动接入
+2026-12-04T12:25:22.805747Z  INFO task_dock_lib::scheduler: 提醒调度引擎启动（1s 粒度）
+2026-12-04T12:25:22.833562Z  INFO task_dock_lib::commands::data::snapshot: 本地备份完成: C:\Users\ASUS\AppData\Local\Temp\taskdock-adr-receipt-WdZiYh\db\backups\backup-20261204-202522-quick.json（quick，部分=true，62049 字节，SHA-256 81ee971e409ce0e60d2bcb68af87e6ddd450fda909251c5d9b339b57e3fcfede）
+2026-12-04T12:25:22.833653Z  INFO task_dock_lib::commands::data::snapshot: 启动自动备份完成: C:\Users\ASUS\AppData\Local\Temp\taskdock-adr-receipt-WdZiYh\db\backups\backup-20261204-202522-quick.json
+2026-12-04T12:25:22.942838Z  INFO task_dock_lib::project_workspace_window::workbench: WORKBENCH_WINDOW_CREATED label="workspace" reveal=WhenReady
+2026-12-04T12:25:22.950536Z  INFO task_dock_lib: Task Dock 启动完成（数据目录: "C:\\Users\\ASUS\\AppData\\Local\\Temp\\taskdock-adr-receipt-WdZiYh\\db"）
+2026-12-04T12:25:24.917685Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:24.918729Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_DISPOSED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=
+2026-12-04T12:25:24.921853Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:25.465402Z  INFO task_dock_lib::project_workspace_window::workbench: WORKBENCH_REVEALED label="workspace"
+2026-12-04T12:25:25.487466Z  INFO task_dock_lib::project_workspace_window: EXIT_LISTENER_READY label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=
+2026-12-04T12:25:27.107031Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:27.107333Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_DISPOSED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=
+2026-12-04T12:25:27.109095Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:27.283454Z  INFO task_dock_lib::project_workspace_window: EXIT_LISTENER_READY label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=
+2026-12-04T12:25:32.031240Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:32.031591Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_DISPOSED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=
+2026-12-04T12:25:32.031848Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:32.082624Z  INFO task_dock_lib::project_workspace_window: EXIT_LISTENER_READY label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=
+2026-12-04T12:25:33.531177Z  INFO task_dock_lib: setup: Agent 接入设置已应用（REST/监听）
+2026-12-04T12:25:33.531550Z  INFO task_dock_lib: setup: 中断恢复检查完成
+2026-12-04T12:25:33.566486Z  INFO task_dock_lib: 智能剪贴板尚未获得采集授权：不启动监听（state=pending_new v=1 scopes=text:false html:false images:false files:false）
+2026-12-04T12:25:33.566539Z  INFO task_dock_lib: setup: 剪贴板模块已托管
+2026-12-04T12:25:33.571904Z  INFO task_dock_lib: setup: 暂存架与拖入模块已就绪
+2026-12-04T12:25:33.571963Z  INFO task_dock_lib: setup: AgentHub 已托管
+2026-12-04T12:25:33.718278Z  INFO task_dock_lib: setup: 主窗口已创建
+2026-12-04T12:25:33.718825Z  INFO task_dock_lib::commands::system: 模式窗口尺寸已应用 mode="full" target_w=400.0 target_h=560.0 actual_w=500 actual_h=700
+2026-12-04T12:25:33.723976Z  INFO task_dock_lib: setup: 窗口恢复完成
+2026-12-04T12:25:33.727227Z  INFO task_dock_lib: 通用拖入原生接收桥已安装（替换 wry 的路径专用处理器） windows=7 failed=0 recovered=0 top_level_ok=true
+2026-12-04T12:25:33.728908Z  WARN task_dock_lib::hotkeys::part_02: 快捷键启动注册失败: 该组合已被其他程序占用 action="toggle_main_window" accelerator="Ctrl+Alt+T"
+2026-12-04T12:25:33.732420Z  WARN task_dock_lib::hotkeys::part_02: 快捷键启动注册失败: 该组合已被其他程序占用 action="open_quick_capture" accelerator="Ctrl+Shift+Space"
+2026-12-04T12:25:33.732553Z  WARN task_dock_lib::hotkeys::part_02: 快捷键启动注册失败: 该组合已被其他程序占用 action="collect_to_shelf" accelerator="Ctrl+Alt+G"
+2026-12-04T12:25:33.732746Z  INFO task_dock_lib: setup: 快捷键初始化完成
+2026-12-04T12:25:33.750351Z  INFO task_dock_lib: setup: 托盘初始化完成
+2026-12-04T12:25:33.879998Z  INFO task_dock_lib: setup: 右键菜单模块初始化完成
+2026-12-04T12:25:33.886793Z  INFO task_dock_lib: setup: 标签提示模块初始化完成
+2026-12-04T12:25:33.888255Z  INFO task_dock_lib: setup: 通知窗口模块初始化完成
+2026-12-04T12:25:33.892755Z  INFO task_dock_lib: setup: 窗口辅助模块初始化完成
+2026-12-04T12:25:33.892905Z  INFO task_dock_lib::mcp::bridge: MCP bridge 生命周期任务已启动
+2026-12-04T12:25:33.892956Z  INFO task_dock_lib::agents::mock: Mock Adapter 启动（仅手动触发，不再自动生成模拟事件）
+2026-12-04T12:25:33.893477Z  INFO task_dock_lib::agents::file_drop: 文件投递 Adapter 启动，监听目录 "C:\\Users\\ASUS\\AppData\\Local\\Temp\\taskdock-adr-receipt-WdZiYh\\db\\agent-inbox"
+2026-12-04T12:25:33.893915Z  INFO task_dock_lib::mcp::bridge: MCP bridge 设置已读取 enabled=false
+2026-12-04T12:25:33.895021Z  WARN task_dock_lib::agents::http_ingest: 127.0.0.1:47821 已被另一个 Task Dock 实例占用（第 1 次尝试）；本实例会在端口释放后自动接入
+2026-12-04T12:25:33.895447Z  INFO task_dock_lib::scheduler: 提醒调度引擎启动（1s 粒度）
+2026-12-04T12:25:34.027063Z  INFO task_dock_lib::project_workspace_window::workbench: WORKBENCH_WINDOW_CREATED label="workspace" reveal=WhenReady
+2026-12-04T12:25:34.034413Z  INFO task_dock_lib: Task Dock 启动完成（数据目录: "C:\\Users\\ASUS\\AppData\\Local\\Temp\\taskdock-adr-receipt-WdZiYh\\db"）
+2026-12-04T12:25:35.750553Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:35.750922Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_DISPOSED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=
+2026-12-04T12:25:35.757316Z  INFO task_dock_lib::project_workspace_window: CLOSE_GUARD_INSTALLED label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=ready
+2026-12-04T12:25:36.294601Z  INFO task_dock_lib::project_workspace_window::workbench: WORKBENCH_REVEALED label="workspace"
+2026-12-04T12:25:36.309664Z  INFO task_dock_lib::project_workspace_window: EXIT_LISTENER_READY label="workspace" reported_label= attempt= route= module= duplicate=false duration_ms=0 result= detail=

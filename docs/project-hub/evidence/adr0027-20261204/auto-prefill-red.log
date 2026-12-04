@@ -1,0 +1,87 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/workbench/WorkbenchShell.test.tsx -t 显式清除游戏草案
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ❯ src/workbench/WorkbenchShell.test.tsx (53 tests | 1 failed | 52 skipped) 1754ms
+   ↓ WorkbenchShell > 没有项目也能启动到首页，并从唯一注册中心渲染侧栏
+   ↓ WorkbenchShell > 工作台首页使用统一的 HomeChartIcon（与「工作台」入口区分）
+   ↓ WorkbenchShell > 挂载先建立窗口级实时订阅，再执行一次 Agent 初始读取
+   ↓ WorkbenchShell > 卸载工作台时释放窗口级事件监听
+   ↓ WorkbenchShell > 外部入口新建项目后自动重读项目列表（workspace-projects-changed）
+   ↓ WorkbenchShell > 本窗口创建（origin=workspace）不重复刷新项目列表
+   ↓ WorkbenchShell > 新建项目工作目录为可编辑输入框，目录选择后回填同一输入框
+   ↓ WorkbenchShell > R13: 工作目录离线时先确认；取消不保存，确认后才放行
+   ↓ WorkbenchShell > 状态栏列出全部卷，并可主动刷新（复用 resource_snapshot）
+   ↓ WorkbenchShell > 渲染四角缩放热区：Win32 圆角裁剪后斜向缩放仍可用
+   ↓ WorkbenchShell > 顶栏是可拖区：deep 拖动语义 + 抓取手型类 + 视觉主题入口
+   ↓ WorkbenchShell > 顶栏按下进入 is-dragging（grabbing 语义），松开立即复位
+   ↓ WorkbenchShell > 点击侧栏切换到任务页并持久化工作台路由
+   ↓ WorkbenchShell > 切换路由不卸载已访问页面（保活以保留草稿与滚动位置）
+   ↓ WorkbenchShell > Tauri 事件丢失时，Rust 页面 ping 仍能拉取队列并回执
+   ↓ WorkbenchShell > 一次 ping 拉空积压队列：页面重载期间错过的请求也会被处理并回执
+   ↓ WorkbenchShell > objectId（诊断操作链）：写入本窗口一次性意图并回执 succeeded
+   ↓ WorkbenchShell > objectId（规划功能）缺项目上下文时明确拒绝，不悄悄丢弃 ID
+   ↓ WorkbenchShell > ADR-0027：带项目的 roadmap 深链适配到工作空间项目管理层，不指向已退役的项目中枢
+   ↓ WorkbenchShell > apps + objectId=add：真实导航成功后写入添加弹层意图（P1-1）
+   ↓ WorkbenchShell > apps 携带未知 objectId 时明确拒绝，不悄悄丢弃（P1-1）
+   ↓ WorkbenchShell > 场景 A：项目导航被草稿拦截，取消后仍停留项目 A 且不写活跃项目
+   ↓ WorkbenchShell > 场景 B：草稿确认后才提交项目 B，并对外回执 succeeded
+   ↓ WorkbenchShell > 场景 C：taskId 不在列表时按 ID 读取并打开真实任务上下文
+   ↓ WorkbenchShell > 场景 C-失败：任务不存在时回执 failed，不伪装成定位成功
+   ↓ WorkbenchShell > objectId/sub 无消费者或目标不支持时明确拒绝，不悄悄丢弃
+   ↓ WorkbenchShell > 场景 D：pending 旧请求被新导航取代时按 cancelled 收敛，新目标生效
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 默认（global）停在项目工作空间也不进入沉浸：只出现入口按钮
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 点击入口：写入 workspacePresentation 并进入有效沉浸态
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > v1 老配置（无 workspacePresentation）按 global 处理，界面不变
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 离开 workspace 自动回退全局导航，但偏好保留（回到项目再恢复）
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 非 workspace 路由点入口：既落偏好也把用户带到项目工作空间
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 沉浸态「全局功能」菜单复用注册中心，可直接召回并撤销沉浸
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 写入失败：不显示假成功，仍是 Global 呈现
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 全局菜单提供 Profile 专属快速创建，并预选当前项目类型
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 全局菜单「最近访问」显示本机记录过的入口
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 快捷键事件走同一条 togglePresentation 路径
+   ↓ 沉浸式工作空间（P0 / ADR-0013） > 沉浸态把全局搜索收敛到当前项目；退出沉浸自动回到全局
+   ↓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 生成游戏草案后锁定类型与重复生成，取消项保留，提交和失败重试都按游戏草案
+   × WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 显式清除游戏草案后可以改选小说，并提交小说的阶段 1753ms
+     → expected '做一个单机游戏的关卡原型' to contain '长篇小说'
+   ↓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 清除草案仅移除预填的资料，保留用户手工填写和改过的目标
+   ↓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 失败后原参数重试 → 两次调用 clientRequestId 相同（后端幂等返回原项目）
+   ↓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 失败后修改项目名称再提交 → clientRequestId 变化
+   ↓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 创建成功后再创建另一个项目 → clientRequestId 变化（成功清空缓存）
+   ↓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 处理中名称输入 disabled（防改参数破坏幂等重试）
+   ↓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 取消关闭弹窗后重开：参数未变时 requestId 保持（缓存只在成功后清空）
+   ↓ WorkbenchShell 快速捕获事件（P1-01） > 捕获普通文字：不刷新任务列表，只走收集箱刷新策略
+   ↓ WorkbenchShell 快速捕获事件（P1-01） > 捕获任务：按 payload.task_id 刷新本窗口任务 Store
+   ↓ WorkbenchShell 快速捕获事件（P1-01） > 捕获待办：同样按 task_id 刷新任务列表
+   ↓ WorkbenchShell 快速捕获事件（P1-01） > 收集箱可见：refreshAfterCreated 收到 true，刷新完整列表
+   ↓ WorkbenchShell 快速捕获事件（P1-01） > 收集箱不可见：refreshAfterCreated 收到 false，只刷新计数/切片
+   ↓ WorkbenchShell 快速捕获事件（P1-01） > 多次事件不产生重复监听，卸载时释放唯一监听
+   ↓ 协作中心 → 工作空间可视化（P0-C） > 一次性请求切到目标项目根、打开 workspace 路由并携带 documentId
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/workbench/WorkbenchShell.test.tsx > WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 显式清除游戏草案后可以改选小说，并提交小说的阶段
+AssertionError: expected '做一个单机游戏的关卡原型' to contain '长篇小说'
+
+Expected: "长篇小说"
+Received: "做一个单机游戏的关卡原型"
+
+ ❯ src/workbench/WorkbenchShell.test.tsx:1125:26
+    1123|     expect(request.kind).toBe("novel");
+    1124|     expect(request.phases.map((phase: { name: string }) => phase.name)…
+    1125|     expect(request.goal).toContain("长篇小说");
+       |                          ^
+    1126|     expect(request.goals[0].title).toBe(request.goal);
+    1127|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 52 skipped (53)
+   Start at  12:37:53
+   Duration  10.81s (transform 2.12s, setup 26ms, collect 6.43s, tests 1.75s, environment 2.18s, prepare 144ms)
+

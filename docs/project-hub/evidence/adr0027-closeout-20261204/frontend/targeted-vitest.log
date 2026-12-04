@@ -1,0 +1,4758 @@
+command=npm test -- --maxWorkers=2 src/workbench/WorkbenchShell.test.tsx src/workbench/ProjectManagementPanel.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/workbench/WorkbenchShell.test.tsx src/workbench/ProjectManagementPanel.test.tsx
+
+
+ RUN  v3.2.7 <repo>
+
+ ❯ src/workbench/ProjectManagementPanel.test.tsx (19 tests | 3 failed) 5132ms
+   ✓ 项目管理页 > 首次加载成功：展示三视图标签与真实目标摘要  610ms
+   ✓ 项目管理页 > 首次加载失败：错误态 + 重试，不呈现为空列表 109ms
+   ✓ 项目管理页 > 快照返回 null：归入页面错误态与重试，不解引用空值、不冒充空快照 119ms
+   ✓ 项目管理页 > 后台刷新失败：保留上次成功数据，只叠加 stale-error 提示 203ms
+   ✓ 项目管理页 > 切换项目：清空上一项目快照，不闪现旧项目数据 123ms
+   ✓ 项目管理页 > 目标与计划：阶段详情从属所选阶段，里程碑与功能归在阶段下 114ms
+   ✓ 项目管理页 > 编辑模式复用 PlanningWorkspace，不另建表单  423ms
+   ✓ 项目管理页 > 能力与资源：可用 / 部分可用 / 不可用 / 已失效 / 未校验 为不同状态 143ms
+   ✓ 项目管理页 > 未关联与读取失败是不同状态：候选/关联分别报错且保留语义 89ms
+   ✓ 项目管理页 > 关联资源：调用真实绑定命令，携带能力与资源类型 177ms
+   ✓ 项目管理页 > 解除关联与可用性校验：只操作关联，不删除资源本体 159ms
+   ✓ 项目管理页 > 归档只读：关联 / 解除 / 校验与下拉全部禁用 157ms
+   ✓ 项目管理页 > 交付与验收：只读台账，不出现写操作按钮；空交付物走真实空态 95ms
+   ✓ 项目管理页 > 交付物为空：真实空态，不把失败渲染成 0 行表格 46ms
+   ✓ ADR-0027 当前计划恢复 > 没有当前计划时显示属于本项目的计划，显式激活后刷新项目快照及计划 122ms
+   ✓ ADR-0027 当前计划恢复 > 创建只由显式确认发生；已归档项目只读 193ms
+   × ADR-0027 当前计划恢复 > 响应丢失后核对同一请求的权威回执，已提交则不重复写入 1095ms
+     → Unable to find role="button" and name "创建并激活"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"项目管理"[39m
+      [33mclass[39m=[32m"pm-panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"pm-head"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-title"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<h2>[39m
+            [0m项目管理[0m
+          [36m</h2>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-meta"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m阶段 [0m
+            [0m1[0m
+            [0m · 里程碑 [0m
+            [0m1[0m
+            [0m · 功能 [0m
+            [0m1[0m
+          [36m</span>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"ws-btn ws-btn-quiet"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0m刷新[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<div[39m
+        [33maria-label[39m=[32m"项目管理视图"[39m
+        [33mclass[39m=[32m"section-nav"[39m
+        [33mdata-nav-kind[39m=[32m"tabs"[39m
+        [33mdata-size[39m=[32m"md"[39m
+        [33mdata-tab-pill[39m=[32m"ready"[39m
+        [33mrole[39m=[32m"tablist"[39m
+        [33mstyle[39m=[32m"--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"[39m
+      [36m>[39m
+        [36m<span[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"ui-tab-pill"[39m
+          [33mdata-variant[39m=[32m"raised"[39m
+        [36m/>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-plan"[39m
+          [33maria-selected[39m=[32m"true"[39m
+          [33mclass[39m=[32m"section-nav-item is-active"[39m
+          [33mdata-section-tab-id[39m=[32m"plan"[39m
+          [33mid[39m=[32m"pm-tab-plan"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"0"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m目标与计划[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-capability"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"capability"[39m
+          [33mid[39m=[32m"pm-tab-capability"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-boxes section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5-4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5 5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5-5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 8 7.26 5.15"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m12 8 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m能力与资源[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-delivery"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"delivery"[39m
+          [33mid[39m=[32m"pm-tab-delivery"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-list-checks section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 17 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 7 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 6h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 12h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 18h8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m交付与验收[0m
+          [36m</span>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33maria-labelledby[39m=[32m"pm-tab-plan"[39m
+        [33mclass[39m=[32m"pm-view"[39m
+        [33mid[39m=[32m"pm-panel-plan"[39m
+        [33mrole[39m=[32m"tabpanel"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-plan"[39m
+        [36m>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"项目根目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m项目目标[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"ws-fact-list"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目目标[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m完成第一卷长篇[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m目标日期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m2027-01-01[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目描述[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-path"[39m
+                  [33mdata-tip[39m=[32m"一部长篇连载"[39m
+                [36m>[39m
+                  [0m一部长篇连载[0m
+                [36m</span>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m生命周期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m进行中[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。[0m
+            [36m</p>[39m
+            [36m<div>[39m
+              [36m<button[39m
+                [33mclass[39m=[32m"ws-btn"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [0m去项目设置修改目标资料[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"结构化项目目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-target"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"10"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"6"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"2"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 结构化目标[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-badge"[39m
+                [36m>[39m
+                  [0m进行中[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-flex"[39m
+                [36m>[39m
+                  [0m完成第一卷[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-meta"[39m
+                [36m>[39m
+                  [0m10 万字[0m
+                [36m</span>[39m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"阻塞项"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-triangle-alert"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 9v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 17h.01"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 当前阻塞[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list warn"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [0m配角线节奏拖沓[0m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"当前计划"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-section-head"[39m
+            [36m>[39m
+              [36m<h3>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-layers"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"14"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"14"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 当前计划[0m
+              [36m</h3>[39m
+            [36m</div>[39m
+            [36m<section[39m
+              [33maria-label[39m=[32m"项目计划容器"[39m
+              [33mclass[39m=[32m"pm-plan-containers"[39m
+            [36m>[39m
+              [36m<p[39m
+                [33mclass[39m=[32m"ws-meta"[39m
+              [36m>[39m
+                [0m本项目还没有计划。[0m
+              [36m</p>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-plan-container-actions"[39m
+              [36m>[39m
+                [36m<button[39m
+                  [33mclass[39m=[32m"ws-btn"[39m
+                  [33mtype[39m=[32m"button"[39m
+                [36m>[39m
+                  [0m创建并激活新计划[0m
+                [36m</button>[39m
+              [36m</div>[39m
+            [36m</section>[39m
+            [36m<div[39m
+              [33maria-live[39m=[32m"polite"[39m
+              [33mclass[39m=[32m"ws-state ws-state--block"[39m
+              [33mdata-state[39m=[32m"prerequisite"[39m
+              [33mdata-testid[39m=[32m"pm-plan-no-plan"[39m
+              [33mdata-tone[39m=[32m"warn"[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-badge ws-state__badge"[39m
+              [36m>[39m
+                [0m缺少前置[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__title"[39m
+              [36m>[39m
+                [0m项目还没有可用的计划[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__hint"[39m
+              [36m>[39m
+                [0m项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。[0m
+              [36m</span>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"功能看板摘要"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-square-kanban"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"18"[39m
+                  [33mrx[39m=[32m"2"[39m
+                  [33mwidth[39m=[32m"18"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M8 7v7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 7v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M16 7v9"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 功能看板摘要[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-board"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-board-col"[39m
+              [36m>[39m
+                [36m<h4>[39m
+                  [0m进行中[0m
+                  [0m（[0m
+                  [0m1[0m
+                  [0m）[0m
+                [36m</h4>[39m
+                [36m<ul[39m
+                  [33mclass[39m=[32m"pm-list"[39m
+                [36m>[39m
+                  [36m<li>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-flex"[39m
+                    [36m>[39m
+                      [0m主角登场功能[0m
+                    [36m</span>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-badge"[39m
+                    [36m>[39m
+                      [0mhigh[0m
+                    [36m</span>[39m
+                  [36m</li>[39m
+                [36m</ul>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。[0m
+            [36m</p>[39m
+          [36m</section>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m最近更新：[0m
+            [0m2026年12月02日 17:00[0m
+            [0m · 项目根 revision [0m
+            [0m3[0m
+            [0m（计划 revision 独立计数，两者不可互换）[0m
+          [36m</p>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"项目管理"[39m
+      [33mclass[39m=[32m"pm-panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"pm-head"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-title"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<h2>[39m
+            [0m项目管理[0m
+          [36m</h2>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-meta"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m阶段 [0m
+            [0m1[0m
+            [0m · 里程碑 [0m
+            [0m1[0m
+            [0m · 功能 [0m
+            [0m1[0m
+          [36m</span>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"ws-btn ws-btn-quiet"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0m刷新[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<div[39m
+        [33maria-label[39m=[32m"项目管理视图"[39m
+        [33mclass[39m=[32m"section-nav"[39m
+        [33mdata-nav-kind[39m=[32m"tabs"[39m
+        [33mdata-size[39m=[32m"md"[39m
+        [33mdata-tab-pill[39m=[32m"ready"[39m
+        [33mrole[39m=[32m"tablist"[39m
+        [33mstyle[39m=[32m"--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"[39m
+      [36m>[39m
+        [36m<span[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"ui-tab-pill"[39m
+          [33mdata-variant[39m=[32m"raised"[39m
+        [36m/>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-plan"[39m
+          [33maria-selected[39m=[32m"true"[39m
+          [33mclass[39m=[32m"section-nav-item is-active"[39m
+          [33mdata-section-tab-id[39m=[32m"plan"[39m
+          [33mid[39m=[32m"pm-tab-plan"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"0"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m目标与计划[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-capability"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"capability"[39m
+          [33mid[39m=[32m"pm-tab-capability"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-boxes section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5-4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5 5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5-5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 8 7.26 5.15"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m12 8 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m能力与资源[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-delivery"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"delivery"[39m
+          [33mid[39m=[32m"pm-tab-delivery"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-list-checks section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 17 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 7 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 6h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 12h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 18h8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m交付与验收[0m
+          [36m</span>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33maria-labelledby[39m=[32m"pm-tab-plan"[39m
+        [33mclass[39m=[32m"pm-view"[39m
+        [33mid[39m=[32m"pm-panel-plan"[39m
+        [33mrole[39m=[32m"tabpanel"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-plan"[39m
+        [36m>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"项目根目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m项目目标[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"ws-fact-list"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目目标[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m完成第一卷长篇[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m目标日期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m2027-01-01[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目描述[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-path"[39m
+                  [33mdata-tip[39m=[32m"一部长篇连载"[39m
+                [36m>[39m
+                  [0m一部长篇连载[0m
+                [36m</span>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m生命周期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m进行中[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。[0m
+            [36m</p>[39m
+            [36m<div>[39m
+              [36m<button[39m
+                [33mclass[39m=[32m"ws-btn"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [0m去项目设置修改目标资料[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"结构化项目目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-target"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"10"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"6"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"2"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 结构化目标[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-badge"[39m
+                [36m>[39m
+                  [0m进行中[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-flex"[39m
+                [36m>[39m
+                  [0m完成第一卷[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-meta"[39m
+                [36m>[39m
+                  [0m10 万字[0m
+                [36m</span>[39m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"阻塞项"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-triangle-alert"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 9v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 17h.01"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 当前阻塞[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list warn"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [0m配角线节奏拖沓[0m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"当前计划"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-section-head"[39m
+            [36m>[39m
+              [36m<h3>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-layers"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"14"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"14"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 当前计划[0m
+              [36m</h3>[39m
+            [36m</div>[39m
+            [36m<section[39m
+              [33maria-label[39m=[32m"项目计划容器"[39m
+              [33mclass[39m=[32m"pm-plan-containers"[39m
+            [36m>[39m
+              [36m<p[39m
+                [33mclass[39m=[32m"ws-meta"[39m
+              [36m>[39m
+                [0m本项目还没有计划。[0m
+              [36m</p>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-plan-container-actions"[39m
+              [36m>[39m
+                [36m<button[39m
+                  [33mclass[39m=[32m"ws-btn"[39m
+                  [33mtype[39m=[32m"button"[39m
+                [36m>[39m
+                  [0m创建并激活新计划[0m
+                [36m</button>[39m
+              [36m</div>[39m
+            [36m</section>[39m
+            [36m<div[39m
+              [33maria-live[39m=[32m"polite"[39m
+              [33mclass[39m=[32m"ws-state ws-state--block"[39m
+              [33mdata-state[39m=[32m"prerequisite"[39m
+              [33mdata-testid[39m=[32m"pm-plan-no-plan"[39m
+              [33mdata-tone[39m=[32m"warn"[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-badge ws-state__badge"[39m
+              [36m>[39m
+                [0m缺少前置[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__title"[39m
+              [36m>[39m
+                [0m项目还没有可用的计划[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__hint"[39m
+              [36m>[39m
+                [0m项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。[0m
+              [36m</span>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"功能看板摘要"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-square-kanban"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"18"[39m
+                  [33mrx[39m=[32m"2"[39m
+                  [33mwidth[39m=[32m"18"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M8 7v7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 7v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M16 7v9"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 功能看板摘要[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-board"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-board-col"[39m
+              [36m>[39m
+                [36m<h4>[39m
+                  [0m进行中[0m
+                  [0m（[0m
+                  [0m1[0m
+                  [0m）[0m
+                [36m</h4>[39m
+                [36m<ul[39m
+                  [33mclass[39m=[32m"pm-list"[39m
+                [36m>[39m
+                  [36m<li>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-flex"[39m
+                    [36m>[39m
+                      [0m主角登场功能[0m
+                    [36m</span>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-badge"[39m
+                    [36m>[39m
+                      [0mhigh[0m
+                    [36m</span>[39m
+                  [36m</li>[39m
+                [36m</ul>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。[0m
+            [36m</p>[39m
+          [36m</section>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m最近更新：[0m
+            [0m2026年12月02日 17:00[0m
+            [0m · 项目根 revision [0m
+            [0m3[0m
+            [0m（计划 revision 独立计数，两者不可互换）[0m
+          [36m</p>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × ADR-0027 当前计划恢复 > 核对失败时不重发；查无回执后明确使用同一 ID 重试 1071ms
+     → Unable to find role="button" and name "创建并激活"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"项目管理"[39m
+      [33mclass[39m=[32m"pm-panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"pm-head"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-title"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<h2>[39m
+            [0m项目管理[0m
+          [36m</h2>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-meta"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m阶段 [0m
+            [0m1[0m
+            [0m · 里程碑 [0m
+            [0m1[0m
+            [0m · 功能 [0m
+            [0m1[0m
+          [36m</span>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"ws-btn ws-btn-quiet"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0m刷新[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<div[39m
+        [33maria-label[39m=[32m"项目管理视图"[39m
+        [33mclass[39m=[32m"section-nav"[39m
+        [33mdata-nav-kind[39m=[32m"tabs"[39m
+        [33mdata-size[39m=[32m"md"[39m
+        [33mdata-tab-pill[39m=[32m"ready"[39m
+        [33mrole[39m=[32m"tablist"[39m
+        [33mstyle[39m=[32m"--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"[39m
+      [36m>[39m
+        [36m<span[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"ui-tab-pill"[39m
+          [33mdata-variant[39m=[32m"raised"[39m
+        [36m/>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-plan"[39m
+          [33maria-selected[39m=[32m"true"[39m
+          [33mclass[39m=[32m"section-nav-item is-active"[39m
+          [33mdata-section-tab-id[39m=[32m"plan"[39m
+          [33mid[39m=[32m"pm-tab-plan"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"0"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m目标与计划[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-capability"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"capability"[39m
+          [33mid[39m=[32m"pm-tab-capability"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-boxes section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5-4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5 5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5-5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 8 7.26 5.15"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m12 8 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m能力与资源[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-delivery"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"delivery"[39m
+          [33mid[39m=[32m"pm-tab-delivery"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-list-checks section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 17 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 7 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 6h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 12h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 18h8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m交付与验收[0m
+          [36m</span>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33maria-labelledby[39m=[32m"pm-tab-plan"[39m
+        [33mclass[39m=[32m"pm-view"[39m
+        [33mid[39m=[32m"pm-panel-plan"[39m
+        [33mrole[39m=[32m"tabpanel"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-plan"[39m
+        [36m>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"项目根目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m项目目标[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"ws-fact-list"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目目标[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m完成第一卷长篇[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m目标日期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m2027-01-01[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目描述[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-path"[39m
+                  [33mdata-tip[39m=[32m"一部长篇连载"[39m
+                [36m>[39m
+                  [0m一部长篇连载[0m
+                [36m</span>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m生命周期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m进行中[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。[0m
+            [36m</p>[39m
+            [36m<div>[39m
+              [36m<button[39m
+                [33mclass[39m=[32m"ws-btn"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [0m去项目设置修改目标资料[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"结构化项目目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-target"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"10"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"6"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"2"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 结构化目标[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-badge"[39m
+                [36m>[39m
+                  [0m进行中[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-flex"[39m
+                [36m>[39m
+                  [0m完成第一卷[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-meta"[39m
+                [36m>[39m
+                  [0m10 万字[0m
+                [36m</span>[39m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"阻塞项"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-triangle-alert"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 9v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 17h.01"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 当前阻塞[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list warn"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [0m配角线节奏拖沓[0m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"当前计划"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-section-head"[39m
+            [36m>[39m
+              [36m<h3>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-layers"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"14"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"14"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 当前计划[0m
+              [36m</h3>[39m
+            [36m</div>[39m
+            [36m<section[39m
+              [33maria-label[39m=[32m"项目计划容器"[39m
+              [33mclass[39m=[32m"pm-plan-containers"[39m
+            [36m>[39m
+              [36m<p[39m
+                [33mclass[39m=[32m"ws-meta"[39m
+              [36m>[39m
+                [0m本项目还没有计划。[0m
+              [36m</p>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-plan-container-actions"[39m
+              [36m>[39m
+                [36m<button[39m
+                  [33mclass[39m=[32m"ws-btn"[39m
+                  [33mtype[39m=[32m"button"[39m
+                [36m>[39m
+                  [0m创建并激活新计划[0m
+                [36m</button>[39m
+              [36m</div>[39m
+            [36m</section>[39m
+            [36m<div[39m
+              [33maria-live[39m=[32m"polite"[39m
+              [33mclass[39m=[32m"ws-state ws-state--block"[39m
+              [33mdata-state[39m=[32m"prerequisite"[39m
+              [33mdata-testid[39m=[32m"pm-plan-no-plan"[39m
+              [33mdata-tone[39m=[32m"warn"[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-badge ws-state__badge"[39m
+              [36m>[39m
+                [0m缺少前置[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__title"[39m
+              [36m>[39m
+                [0m项目还没有可用的计划[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__hint"[39m
+              [36m>[39m
+                [0m项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。[0m
+              [36m</span>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"功能看板摘要"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-square-kanban"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"18"[39m
+                  [33mrx[39m=[32m"2"[39m
+                  [33mwidth[39m=[32m"18"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M8 7v7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 7v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M16 7v9"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 功能看板摘要[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-board"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-board-col"[39m
+              [36m>[39m
+                [36m<h4>[39m
+                  [0m进行中[0m
+                  [0m（[0m
+                  [0m1[0m
+                  [0m）[0m
+                [36m</h4>[39m
+                [36m<ul[39m
+                  [33mclass[39m=[32m"pm-list"[39m
+                [36m>[39m
+                  [36m<li>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-flex"[39m
+                    [36m>[39m
+                      [0m主角登场功能[0m
+                    [36m</span>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-badge"[39m
+                    [36m>[39m
+                      [0mhigh[0m
+                    [36m</span>[39m
+                  [36m</li>[39m
+                [36m</ul>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。[0m
+            [36m</p>[39m
+          [36m</section>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m最近更新：[0m
+            [0m2026年12月02日 17:00[0m
+            [0m · 项目根 revision [0m
+            [0m3[0m
+            [0m（计划 revision 独立计数，两者不可互换）[0m
+          [36m</p>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"项目管理"[39m
+      [33mclass[39m=[32m"pm-panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"pm-head"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-title"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<h2>[39m
+            [0m项目管理[0m
+          [36m</h2>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-head-meta"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m阶段 [0m
+            [0m1[0m
+            [0m · 里程碑 [0m
+            [0m1[0m
+            [0m · 功能 [0m
+            [0m1[0m
+          [36m</span>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"ws-btn ws-btn-quiet"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0m刷新[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<div[39m
+        [33maria-label[39m=[32m"项目管理视图"[39m
+        [33mclass[39m=[32m"section-nav"[39m
+        [33mdata-nav-kind[39m=[32m"tabs"[39m
+        [33mdata-size[39m=[32m"md"[39m
+        [33mdata-tab-pill[39m=[32m"ready"[39m
+        [33mrole[39m=[32m"tablist"[39m
+        [33mstyle[39m=[32m"--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"[39m
+      [36m>[39m
+        [36m<span[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"ui-tab-pill"[39m
+          [33mdata-variant[39m=[32m"raised"[39m
+        [36m/>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-plan"[39m
+          [33maria-selected[39m=[32m"true"[39m
+          [33mclass[39m=[32m"section-nav-item is-active"[39m
+          [33mdata-section-tab-id[39m=[32m"plan"[39m
+          [33mid[39m=[32m"pm-tab-plan"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"0"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-target section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"10"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"6"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"12"[39m
+              [33mcy[39m=[32m"12"[39m
+              [33mr[39m=[32m"2"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m目标与计划[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-capability"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"capability"[39m
+          [33mid[39m=[32m"pm-tab-capability"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-boxes section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5-4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m7 16.5 5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5-5-3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m17 16.5 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5v5.17"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 8 7.26 5.15"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m12 8 4.74-2.85"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 13.5V8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m能力与资源[0m
+          [36m</span>[39m
+        [36m</button>[39m
+        [36m<button[39m
+          [33maria-controls[39m=[32m"pm-panel-delivery"[39m
+          [33maria-selected[39m=[32m"false"[39m
+          [33mclass[39m=[32m"section-nav-item"[39m
+          [33mdata-section-tab-id[39m=[32m"delivery"[39m
+          [33mid[39m=[32m"pm-tab-delivery"[39m
+          [33mrole[39m=[32m"tab"[39m
+          [33mtabindex[39m=[32m"-1"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-list-checks section-nav-icon"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"1.8"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 17 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"m3 7 2 2 4-4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 6h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 12h8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M13 18h8"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"section-nav-text"[39m
+          [36m>[39m
+            [0m交付与验收[0m
+          [36m</span>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33maria-labelledby[39m=[32m"pm-tab-plan"[39m
+        [33mclass[39m=[32m"pm-view"[39m
+        [33mid[39m=[32m"pm-panel-plan"[39m
+        [33mrole[39m=[32m"tabpanel"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"pm-plan"[39m
+        [36m>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"项目根目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m项目目标[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"ws-fact-list"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目目标[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m完成第一卷长篇[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m目标日期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m2027-01-01[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m项目描述[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-path"[39m
+                  [33mdata-tip[39m=[32m"一部长篇连载"[39m
+                [36m>[39m
+                  [0m一部长篇连载[0m
+                [36m</span>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ws-fact"[39m
+              [36m>[39m
+                [36m<span>[39m
+                  [0m生命周期[0m
+                [36m</span>[39m
+                [36m<strong>[39m
+                  [0m进行中[0m
+                [36m</strong>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。[0m
+            [36m</p>[39m
+            [36m<div>[39m
+              [36m<button[39m
+                [33mclass[39m=[32m"ws-btn"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [0m去项目设置修改目标资料[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"结构化项目目标"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-target"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"10"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"6"[39m
+                [36m/>[39m
+                [36m<circle[39m
+                  [33mcx[39m=[32m"12"[39m
+                  [33mcy[39m=[32m"12"[39m
+                  [33mr[39m=[32m"2"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 结构化目标[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-badge"[39m
+                [36m>[39m
+                  [0m进行中[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-flex"[39m
+                [36m>[39m
+                  [0m完成第一卷[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ws-meta"[39m
+                [36m>[39m
+                  [0m10 万字[0m
+                [36m</span>[39m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"阻塞项"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-triangle-alert"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 9v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 17h.01"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 当前阻塞[0m
+            [36m</h3>[39m
+            [36m<ul[39m
+              [33mclass[39m=[32m"pm-list warn"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [0m配角线节奏拖沓[0m
+              [36m</li>[39m
+            [36m</ul>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"当前计划"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-section-head"[39m
+            [36m>[39m
+              [36m<h3>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-layers"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"14"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"14"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 当前计划[0m
+              [36m</h3>[39m
+            [36m</div>[39m
+            [36m<section[39m
+              [33maria-label[39m=[32m"项目计划容器"[39m
+              [33mclass[39m=[32m"pm-plan-containers"[39m
+            [36m>[39m
+              [36m<p[39m
+                [33mclass[39m=[32m"ws-meta"[39m
+              [36m>[39m
+                [0m本项目还没有计划。[0m
+              [36m</p>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-plan-container-actions"[39m
+              [36m>[39m
+                [36m<button[39m
+                  [33mclass[39m=[32m"ws-btn"[39m
+                  [33mtype[39m=[32m"button"[39m
+                [36m>[39m
+                  [0m创建并激活新计划[0m
+                [36m</button>[39m
+              [36m</div>[39m
+            [36m</section>[39m
+            [36m<div[39m
+              [33maria-live[39m=[32m"polite"[39m
+              [33mclass[39m=[32m"ws-state ws-state--block"[39m
+              [33mdata-state[39m=[32m"prerequisite"[39m
+              [33mdata-testid[39m=[32m"pm-plan-no-plan"[39m
+              [33mdata-tone[39m=[32m"warn"[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-badge ws-state__badge"[39m
+              [36m>[39m
+                [0m缺少前置[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__title"[39m
+              [36m>[39m
+                [0m项目还没有可用的计划[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"ws-state__hint"[39m
+              [36m>[39m
+                [0m项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。[0m
+              [36m</span>[39m
+            [36m</div>[39m
+          [36m</section>[39m
+          [36m<section[39m
+            [33maria-label[39m=[32m"功能看板摘要"[39m
+            [33mclass[39m=[32m"pm-section"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-square-kanban"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"14"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"18"[39m
+                  [33mrx[39m=[32m"2"[39m
+                  [33mwidth[39m=[32m"18"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M8 7v7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 7v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M16 7v9"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m 功能看板摘要[0m
+            [36m</h3>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"pm-board"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"pm-board-col"[39m
+              [36m>[39m
+                [36m<h4>[39m
+                  [0m进行中[0m
+                  [0m（[0m
+                  [0m1[0m
+                  [0m）[0m
+                [36m</h4>[39m
+                [36m<ul[39m
+                  [33mclass[39m=[32m"pm-list"[39m
+                [36m>[39m
+                  [36m<li>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-flex"[39m
+                    [36m>[39m
+                      [0m主角登场功能[0m
+                    [36m</span>[39m
+                    [36m<span[39m
+                      [33mclass[39m=[32m"ws-badge"[39m
+                    [36m>[39m
+                      [0mhigh[0m
+                    [36m</span>[39m
+                  [36m</li>[39m
+                [36m</ul>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"ws-meta"[39m
+            [36m>[39m
+              [0m看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。[0m
+            [36m</p>[39m
+          [36m</section>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"ws-meta"[39m
+          [36m>[39m
+            [0m最近更新：[0m
+            [0m2026年12月02日 17:00[0m
+            [0m · 项目根 revision [0m
+            [0m3[0m
+            [0m（计划 revision 独立计数，两者不可互换）[0m
+          [36m</p>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × ADR-0027 当前计划恢复 > 同日同名计划有序号；归档恢复失败不会显示成功，可显式选择恢复并激活 80ms
+     → within is not defined
+ ✓ src/workbench/WorkbenchShell.test.tsx (54 tests) 41956ms
+   ✓ WorkbenchShell > 没有项目也能启动到首页，并从唯一注册中心渲染侧栏  979ms
+   ✓ WorkbenchShell > 工作台首页使用统一的 HomeChartIcon（与「工作台」入口区分）  382ms
+   ✓ WorkbenchShell > 挂载先建立窗口级实时订阅，再执行一次 Agent 初始读取  387ms
+   ✓ WorkbenchShell > 外部入口新建项目后自动重读项目列表（workspace-projects-changed）  326ms
+   ✓ WorkbenchShell > 本窗口创建（origin=workspace）不重复刷新项目列表  331ms
+   ✓ WorkbenchShell > 新建项目工作目录为可编辑输入框，目录选择后回填同一输入框  878ms
+   ✓ WorkbenchShell > R13: 工作目录离线时先确认；取消不保存，确认后才放行  1941ms
+   ✓ WorkbenchShell > 状态栏列出全部卷，并可主动刷新（复用 resource_snapshot）  672ms
+   ✓ WorkbenchShell > 渲染四角缩放热区：Win32 圆角裁剪后斜向缩放仍可用  480ms
+   ✓ WorkbenchShell > 顶栏是可拖区：deep 拖动语义 + 抓取手型类 + 视觉主题入口  545ms
+   ✓ WorkbenchShell > 顶栏按下进入 is-dragging（grabbing 语义），松开立即复位  320ms
+   ✓ WorkbenchShell > 点击侧栏切换到任务页并持久化工作台路由  702ms
+   ✓ WorkbenchShell > 切换路由不卸载已访问页面（保活以保留草稿与滚动位置）  1075ms
+   ✓ WorkbenchShell > Tauri 事件丢失时，Rust 页面 ping 仍能拉取队列并回执  888ms
+   ✓ WorkbenchShell > 一次 ping 拉空积压队列：页面重载期间错过的请求也会被处理并回执  555ms
+   ✓ WorkbenchShell > objectId（诊断操作链）：写入本窗口一次性意图并回执 succeeded  816ms
+   ✓ WorkbenchShell > objectId（规划功能）缺项目上下文时明确拒绝，不悄悄丢弃 ID  415ms
+   ✓ WorkbenchShell > ADR-0027：带项目的 roadmap 深链适配到工作空间项目管理层，不指向已退役的项目中枢  1004ms
+   ✓ WorkbenchShell > apps + objectId=add：真实导航成功后写入添加弹层意图（P1-1）  711ms
+   ✓ WorkbenchShell > apps 携带未知 objectId 时明确拒绝，不悄悄丢弃（P1-1）  376ms
+   ✓ WorkbenchShell > 场景 A：项目导航被草稿拦截，取消后仍停留项目 A 且不写活跃项目  417ms
+   ✓ WorkbenchShell > 场景 B：草稿确认后才提交项目 B，并对外回执 succeeded  673ms
+   ✓ WorkbenchShell > 场景 C：taskId 不在列表时按 ID 读取并打开真实任务上下文  387ms
+   ✓ WorkbenchShell > 场景 C-失败：任务不存在时回执 failed，不伪装成定位成功  591ms
+   ✓ WorkbenchShell > 场景 D：pending 旧请求被新导航取代时按 cancelled 收敛，新目标生效  531ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 默认（global）停在项目工作空间也不进入沉浸：只出现入口按钮  338ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 点击入口：写入 workspacePresentation 并进入有效沉浸态  1046ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > v1 老配置（无 workspacePresentation）按 global 处理，界面不变  541ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 离开 workspace 自动回退全局导航，但偏好保留（回到项目再恢复）  1147ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 非 workspace 路由点入口：既落偏好也把用户带到项目工作空间  1486ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 沉浸态「全局功能」菜单复用注册中心，可直接召回并撤销沉浸  835ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 写入失败：不显示假成功，仍是 Global 呈现  682ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 全局菜单提供 Profile 专属快速创建，并预选当前项目类型  639ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 全局菜单「最近访问」显示本机记录过的入口  490ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 快捷键事件走同一条 togglePresentation 路径  525ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 沉浸态把全局搜索收敛到当前项目；退出沉浸自动回到全局  760ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 生成游戏草案后锁定类型与重复生成，取消项保留，提交和失败重试都按游戏草案  1895ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 显式清除游戏草案后可以改选小说，并提交小说的阶段  1958ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 清除草案仅移除预填的资料，保留用户手工填写和改过的目标  1299ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 锁定已生成草案的想法；清除后使用更新后的文本生成并提交  1649ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 失败后原参数重试 → 两次调用 clientRequestId 相同（后端幂等返回原项目）  1167ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 失败后修改项目名称再提交 → clientRequestId 变化  1197ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 创建成功后再创建另一个项目 → clientRequestId 变化（成功清空缓存）  1511ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 处理中名称输入 disabled（防改参数破坏幂等重试）  1030ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 取消关闭弹窗后重开：参数未变时 requestId 保持（缓存只在成功后清空）  1908ms
+   ✓ WorkbenchShell 快速捕获事件（P1-01） > 捕获普通文字：不刷新任务列表，只走收集箱刷新策略  359ms
+   ✓ WorkbenchShell 快速捕获事件（P1-01） > 捕获任务：按 payload.task_id 刷新本窗口任务 Store  363ms
+   ✓ WorkbenchShell 快速捕获事件（P1-01） > 捕获待办：同样按 task_id 刷新任务列表  359ms
+   ✓ WorkbenchShell 快速捕获事件（P1-01） > 收集箱可见：refreshAfterCreated 收到 true，刷新完整列表  343ms
+   ✓ WorkbenchShell 快速捕获事件（P1-01） > 收集箱不可见：refreshAfterCreated 收到 false，只刷新计数/切片  361ms
+   ✓ WorkbenchShell 快速捕获事件（P1-01） > 多次事件不产生重复监听，卸载时释放唯一监听  326ms
+   ✓ 协作中心 → 工作空间可视化（P0-C） > 一次性请求切到目标项目根、打开 workspace 路由并携带 documentId  786ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/workbench/ProjectManagementPanel.test.tsx > ADR-0027 当前计划恢复 > 响应丢失后核对同一请求的权威回执，已提交则不重复写入
+TestingLibraryElementError: Unable to find role="button" and name "创建并激活"
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <section
+      aria-label="项目管理"
+      class="pm-panel"
+    >
+      <header
+        class="pm-head"
+      >
+        <div
+          class="pm-head-title"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target"
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="16"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <h2>
+            项目管理
+          </h2>
+        </div>
+        <div
+          class="pm-head-meta"
+        >
+          <span
+            class="ws-meta"
+          >
+            阶段 
+            1
+             · 里程碑 
+            1
+             · 功能 
+            1
+          </span>
+          <button
+            class="ws-btn ws-btn-quiet"
+            type="button"
+          >
+            刷新
+          </button>
+        </div>
+      </header>
+      <div
+        aria-label="项目管理视图"
+        class="section-nav"
+        data-nav-kind="tabs"
+        data-size="md"
+        data-tab-pill="ready"
+        role="tablist"
+        style="--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"
+      >
+        <span
+          aria-hidden="true"
+          class="ui-tab-pill"
+          data-variant="raised"
+        />
+        <button
+          aria-controls="pm-panel-plan"
+          aria-selected="true"
+          class="section-nav-item is-active"
+          data-section-tab-id="plan"
+          id="pm-tab-plan"
+          role="tab"
+          tabindex="0"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            目标与计划
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-capability"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="capability"
+          id="pm-tab-capability"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-boxes section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"
+            />
+            <path
+              d="m7 16.5-4.74-2.85"
+            />
+            <path
+              d="m7 16.5 5-3"
+            />
+            <path
+              d="M7 16.5v5.17"
+            />
+            <path
+              d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"
+            />
+            <path
+              d="m17 16.5-5-3"
+            />
+            <path
+              d="m17 16.5 4.74-2.85"
+            />
+            <path
+              d="M17 16.5v5.17"
+            />
+            <path
+              d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"
+            />
+            <path
+              d="M12 8 7.26 5.15"
+            />
+            <path
+              d="m12 8 4.74-2.85"
+            />
+            <path
+              d="M12 13.5V8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            能力与资源
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-delivery"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="delivery"
+          id="pm-tab-delivery"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-list-checks section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m3 17 2 2 4-4"
+            />
+            <path
+              d="m3 7 2 2 4-4"
+            />
+            <path
+              d="M13 6h8"
+            />
+            <path
+              d="M13 12h8"
+            />
+            <path
+              d="M13 18h8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            交付与验收
+          </span>
+        </button>
+      </div>
+      <div
+        aria-labelledby="pm-tab-plan"
+        class="pm-view"
+        id="pm-panel-plan"
+        role="tabpanel"
+      >
+        <div
+          class="pm-plan"
+        >
+          <section
+            aria-label="项目根目标"
+            class="pm-section"
+          >
+            <h3>
+              项目目标
+            </h3>
+            <div
+              class="ws-fact-list"
+            >
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目目标
+                </span>
+                <strong>
+                  完成第一卷长篇
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  目标日期
+                </span>
+                <strong>
+                  2027-01-01
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目描述
+                </span>
+                <span
+                  class="ws-path"
+                  data-tip="一部长篇连载"
+                >
+                  一部长篇连载
+                </span>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  生命周期
+                </span>
+                <strong>
+                  进行中
+                </strong>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。
+            </p>
+            <div>
+              <button
+                class="ws-btn"
+                type="button"
+              >
+                去项目设置修改目标资料
+              </button>
+            </div>
+          </section>
+          <section
+            aria-label="结构化项目目标"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-target"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="6"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="2"
+                />
+              </svg>
+               结构化目标
+            </h3>
+            <ul
+              class="pm-list"
+            >
+              <li>
+                <span
+                  class="ws-badge"
+                >
+                  进行中
+                </span>
+                <span
+                  class="ws-flex"
+                >
+                  完成第一卷
+                </span>
+                <span
+                  class="ws-meta"
+                >
+                  10 万字
+                </span>
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="阻塞项"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-triangle-alert"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                />
+                <path
+                  d="M12 9v4"
+                />
+                <path
+                  d="M12 17h.01"
+                />
+              </svg>
+               当前阻塞
+            </h3>
+            <ul
+              class="pm-list warn"
+            >
+              <li>
+                配角线节奏拖沓
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="当前计划"
+            class="pm-section"
+          >
+            <div
+              class="pm-section-head"
+            >
+              <h3>
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-layers"
+                  fill="none"
+                  height="14"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="14"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+                  />
+                  <path
+                    d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+                  />
+                  <path
+                    d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+                  />
+                </svg>
+                 当前计划
+              </h3>
+            </div>
+            <section
+              aria-label="项目计划容器"
+              class="pm-plan-containers"
+            >
+              <p
+                class="ws-meta"
+              >
+                本项目还没有计划。
+              </p>
+              <div
+                class="pm-plan-container-actions"
+              >
+                <button
+                  class="ws-btn"
+                  type="button"
+                >
+                  创建并激活新计划
+                </button>
+              </div>
+            </section>
+            <div
+              aria-live="polite"
+              class="ws-state ws-state--block"
+              data-state="prerequisite"
+              data-testid="pm-plan-no-plan"
+              data-tone="warn"
+              role="status"
+            >
+              <span
+                class="ws-badge ws-state__badge"
+              >
+                缺少前置
+              </span>
+              <span
+                class="ws-state__title"
+              >
+                项目还没有可用的计划
+              </span>
+              <span
+                class="ws-state__hint"
+              >
+                项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。
+              </span>
+            </div>
+          </section>
+          <section
+            aria-label="功能看板摘要"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-square-kanban"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  height="18"
+                  rx="2"
+                  width="18"
+                  x="3"
+                  y="3"
+                />
+                <path
+                  d="M8 7v7"
+                />
+                <path
+                  d="M12 7v4"
+                />
+                <path
+                  d="M16 7v9"
+                />
+              </svg>
+               功能看板摘要
+            </h3>
+            <div
+              class="pm-board"
+            >
+              <div
+                class="pm-board-col"
+              >
+                <h4>
+                  进行中
+                  （
+                  1
+                  ）
+                </h4>
+                <ul
+                  class="pm-list"
+                >
+                  <li>
+                    <span
+                      class="ws-flex"
+                    >
+                      主角登场功能
+                    </span>
+                    <span
+                      class="ws-badge"
+                    >
+                      high
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。
+            </p>
+          </section>
+          <p
+            class="ws-meta"
+          >
+            最近更新：
+            2026年12月02日 17:00
+             · 项目根 revision 
+            3
+            （计划 revision 独立计数，两者不可互换）
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <section
+      aria-label="项目管理"
+      class="pm-panel"
+    >
+      <header
+        class="pm-head"
+      >
+        <div
+          class="pm-head-title"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target"
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="16"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <h2>
+            项目管理
+          </h2>
+        </div>
+        <div
+          class="pm-head-meta"
+        >
+          <span
+            class="ws-meta"
+          >
+            阶段 
+            1
+             · 里程碑 
+            1
+             · 功能 
+            1
+          </span>
+          <button
+            class="ws-btn ws-btn-quiet"
+            type="button"
+          >
+            刷新
+          </button>
+        </div>
+      </header>
+      <div
+        aria-label="项目管理视图"
+        class="section-nav"
+        data-nav-kind="tabs"
+        data-size="md"
+        data-tab-pill="ready"
+        role="tablist"
+        style="--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"
+      >
+        <span
+          aria-hidden="true"
+          class="ui-tab-pill"
+          data-variant="raised"
+        />
+        <button
+          aria-controls="pm-panel-plan"
+          aria-selected="true"
+          class="section-nav-item is-active"
+          data-section-tab-id="plan"
+          id="pm-tab-plan"
+          role="tab"
+          tabindex="0"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            目标与计划
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-capability"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="capability"
+          id="pm-tab-capability"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-boxes section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"
+            />
+            <path
+              d="m7 16.5-4.74-2.85"
+            />
+            <path
+              d="m7 16.5 5-3"
+            />
+            <path
+              d="M7 16.5v5.17"
+            />
+            <path
+              d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"
+            />
+            <path
+              d="m17 16.5-5-3"
+            />
+            <path
+              d="m17 16.5 4.74-2.85"
+            />
+            <path
+              d="M17 16.5v5.17"
+            />
+            <path
+              d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"
+            />
+            <path
+              d="M12 8 7.26 5.15"
+            />
+            <path
+              d="m12 8 4.74-2.85"
+            />
+            <path
+              d="M12 13.5V8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            能力与资源
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-delivery"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="delivery"
+          id="pm-tab-delivery"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-list-checks section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m3 17 2 2 4-4"
+            />
+            <path
+              d="m3 7 2 2 4-4"
+            />
+            <path
+              d="M13 6h8"
+            />
+            <path
+              d="M13 12h8"
+            />
+            <path
+              d="M13 18h8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            交付与验收
+          </span>
+        </button>
+      </div>
+      <div
+        aria-labelledby="pm-tab-plan"
+        class="pm-view"
+        id="pm-panel-plan"
+        role="tabpanel"
+      >
+        <div
+          class="pm-plan"
+        >
+          <section
+            aria-label="项目根目标"
+            class="pm-section"
+          >
+            <h3>
+              项目目标
+            </h3>
+            <div
+              class="ws-fact-list"
+            >
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目目标
+                </span>
+                <strong>
+                  完成第一卷长篇
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  目标日期
+                </span>
+                <strong>
+                  2027-01-01
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目描述
+                </span>
+                <span
+                  class="ws-path"
+                  data-tip="一部长篇连载"
+                >
+                  一部长篇连载
+                </span>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  生命周期
+                </span>
+                <strong>
+                  进行中
+                </strong>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。
+            </p>
+            <div>
+              <button
+                class="ws-btn"
+                type="button"
+              >
+                去项目设置修改目标资料
+              </button>
+            </div>
+          </section>
+          <section
+            aria-label="结构化项目目标"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-target"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="6"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="2"
+                />
+              </svg>
+               结构化目标
+            </h3>
+            <ul
+              class="pm-list"
+            >
+              <li>
+                <span
+                  class="ws-badge"
+                >
+                  进行中
+                </span>
+                <span
+                  class="ws-flex"
+                >
+                  完成第一卷
+                </span>
+                <span
+                  class="ws-meta"
+                >
+                  10 万字
+                </span>
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="阻塞项"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-triangle-alert"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                />
+                <path
+                  d="M12 9v4"
+                />
+                <path
+                  d="M12 17h.01"
+                />
+              </svg>
+               当前阻塞
+            </h3>
+            <ul
+              class="pm-list warn"
+            >
+              <li>
+                配角线节奏拖沓
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="当前计划"
+            class="pm-section"
+          >
+            <div
+              class="pm-section-head"
+            >
+              <h3>
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-layers"
+                  fill="none"
+                  height="14"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="14"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+                  />
+                  <path
+                    d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+                  />
+                  <path
+                    d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+                  />
+                </svg>
+                 当前计划
+              </h3>
+            </div>
+            <section
+              aria-label="项目计划容器"
+              class="pm-plan-containers"
+            >
+              <p
+                class="ws-meta"
+              >
+                本项目还没有计划。
+              </p>
+              <div
+                class="pm-plan-container-actions"
+              >
+                <button
+                  class="ws-btn"
+                  type="button"
+                >
+                  创建并激活新计划
+                </button>
+              </div>
+            </section>
+            <div
+              aria-live="polite"
+              class="ws-state ws-state--block"
+              data-state="prerequisite"
+              data-testid="pm-plan-no-plan"
+              data-tone="warn"
+              role="status"
+            >
+              <span
+                class="ws-badge ws-state__badge"
+              >
+                缺少前置
+              </span>
+              <span
+                class="ws-state__title"
+              >
+                项目还没有可用的计划
+              </span>
+              <span
+                class="ws-state__hint"
+              >
+                项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。
+              </span>
+            </div>
+          </section>
+          <section
+            aria-label="功能看板摘要"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-square-kanban"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  height="18"
+                  rx="2"
+                  width="18"
+                  x="3"
+                  y="3"
+                />
+                <path
+                  d="M8 7v7"
+                />
+                <path
+                  d="M12 7v4"
+                />
+                <path
+                  d="M16 7v9"
+                />
+              </svg>
+               功能看板摘要
+            </h3>
+            <div
+              class="pm-board"
+            >
+              <div
+                class="pm-board-col"
+              >
+                <h4>
+                  进行中
+                  （
+                  1
+                  ）
+                </h4>
+                <ul
+                  class="pm-list"
+                >
+                  <li>
+                    <span
+                      class="ws-flex"
+                    >
+                      主角登场功能
+                    </span>
+                    <span
+                      class="ws-badge"
+                    >
+                      high
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。
+            </p>
+          </section>
+          <p
+            class="ws-meta"
+          >
+            最近更新：
+            2026年12月02日 17:00
+             · 项目根 revision 
+            3
+            （计划 revision 独立计数，两者不可互换）
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/workbench/ProjectManagementPanel.test.tsx:529:34
+    527|     renderPanel();
+    528|     await screen.findByText("本项目还没有计划。");
+    529|     fireEvent.click(screen.getByRole("button", { name: "创建并激活新计划" }));
+       |                                  ^
+    530|     fireEvent.click(await screen.findByRole("button", { name: "创建并激活" …
+    531|     await screen.findByText("已核实：该请求已经创建计划，未重复创建");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/workbench/ProjectManagementPanel.test.tsx > ADR-0027 当前计划恢复 > 核对失败时不重发；查无回执后明确使用同一 ID 重试
+TestingLibraryElementError: Unable to find role="button" and name "创建并激活"
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <section
+      aria-label="项目管理"
+      class="pm-panel"
+    >
+      <header
+        class="pm-head"
+      >
+        <div
+          class="pm-head-title"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target"
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="16"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <h2>
+            项目管理
+          </h2>
+        </div>
+        <div
+          class="pm-head-meta"
+        >
+          <span
+            class="ws-meta"
+          >
+            阶段 
+            1
+             · 里程碑 
+            1
+             · 功能 
+            1
+          </span>
+          <button
+            class="ws-btn ws-btn-quiet"
+            type="button"
+          >
+            刷新
+          </button>
+        </div>
+      </header>
+      <div
+        aria-label="项目管理视图"
+        class="section-nav"
+        data-nav-kind="tabs"
+        data-size="md"
+        data-tab-pill="ready"
+        role="tablist"
+        style="--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"
+      >
+        <span
+          aria-hidden="true"
+          class="ui-tab-pill"
+          data-variant="raised"
+        />
+        <button
+          aria-controls="pm-panel-plan"
+          aria-selected="true"
+          class="section-nav-item is-active"
+          data-section-tab-id="plan"
+          id="pm-tab-plan"
+          role="tab"
+          tabindex="0"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            目标与计划
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-capability"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="capability"
+          id="pm-tab-capability"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-boxes section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"
+            />
+            <path
+              d="m7 16.5-4.74-2.85"
+            />
+            <path
+              d="m7 16.5 5-3"
+            />
+            <path
+              d="M7 16.5v5.17"
+            />
+            <path
+              d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"
+            />
+            <path
+              d="m17 16.5-5-3"
+            />
+            <path
+              d="m17 16.5 4.74-2.85"
+            />
+            <path
+              d="M17 16.5v5.17"
+            />
+            <path
+              d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"
+            />
+            <path
+              d="M12 8 7.26 5.15"
+            />
+            <path
+              d="m12 8 4.74-2.85"
+            />
+            <path
+              d="M12 13.5V8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            能力与资源
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-delivery"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="delivery"
+          id="pm-tab-delivery"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-list-checks section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m3 17 2 2 4-4"
+            />
+            <path
+              d="m3 7 2 2 4-4"
+            />
+            <path
+              d="M13 6h8"
+            />
+            <path
+              d="M13 12h8"
+            />
+            <path
+              d="M13 18h8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            交付与验收
+          </span>
+        </button>
+      </div>
+      <div
+        aria-labelledby="pm-tab-plan"
+        class="pm-view"
+        id="pm-panel-plan"
+        role="tabpanel"
+      >
+        <div
+          class="pm-plan"
+        >
+          <section
+            aria-label="项目根目标"
+            class="pm-section"
+          >
+            <h3>
+              项目目标
+            </h3>
+            <div
+              class="ws-fact-list"
+            >
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目目标
+                </span>
+                <strong>
+                  完成第一卷长篇
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  目标日期
+                </span>
+                <strong>
+                  2027-01-01
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目描述
+                </span>
+                <span
+                  class="ws-path"
+                  data-tip="一部长篇连载"
+                >
+                  一部长篇连载
+                </span>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  生命周期
+                </span>
+                <strong>
+                  进行中
+                </strong>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。
+            </p>
+            <div>
+              <button
+                class="ws-btn"
+                type="button"
+              >
+                去项目设置修改目标资料
+              </button>
+            </div>
+          </section>
+          <section
+            aria-label="结构化项目目标"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-target"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="6"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="2"
+                />
+              </svg>
+               结构化目标
+            </h3>
+            <ul
+              class="pm-list"
+            >
+              <li>
+                <span
+                  class="ws-badge"
+                >
+                  进行中
+                </span>
+                <span
+                  class="ws-flex"
+                >
+                  完成第一卷
+                </span>
+                <span
+                  class="ws-meta"
+                >
+                  10 万字
+                </span>
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="阻塞项"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-triangle-alert"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                />
+                <path
+                  d="M12 9v4"
+                />
+                <path
+                  d="M12 17h.01"
+                />
+              </svg>
+               当前阻塞
+            </h3>
+            <ul
+              class="pm-list warn"
+            >
+              <li>
+                配角线节奏拖沓
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="当前计划"
+            class="pm-section"
+          >
+            <div
+              class="pm-section-head"
+            >
+              <h3>
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-layers"
+                  fill="none"
+                  height="14"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="14"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+                  />
+                  <path
+                    d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+                  />
+                  <path
+                    d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+                  />
+                </svg>
+                 当前计划
+              </h3>
+            </div>
+            <section
+              aria-label="项目计划容器"
+              class="pm-plan-containers"
+            >
+              <p
+                class="ws-meta"
+              >
+                本项目还没有计划。
+              </p>
+              <div
+                class="pm-plan-container-actions"
+              >
+                <button
+                  class="ws-btn"
+                  type="button"
+                >
+                  创建并激活新计划
+                </button>
+              </div>
+            </section>
+            <div
+              aria-live="polite"
+              class="ws-state ws-state--block"
+              data-state="prerequisite"
+              data-testid="pm-plan-no-plan"
+              data-tone="warn"
+              role="status"
+            >
+              <span
+                class="ws-badge ws-state__badge"
+              >
+                缺少前置
+              </span>
+              <span
+                class="ws-state__title"
+              >
+                项目还没有可用的计划
+              </span>
+              <span
+                class="ws-state__hint"
+              >
+                项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。
+              </span>
+            </div>
+          </section>
+          <section
+            aria-label="功能看板摘要"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-square-kanban"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  height="18"
+                  rx="2"
+                  width="18"
+                  x="3"
+                  y="3"
+                />
+                <path
+                  d="M8 7v7"
+                />
+                <path
+                  d="M12 7v4"
+                />
+                <path
+                  d="M16 7v9"
+                />
+              </svg>
+               功能看板摘要
+            </h3>
+            <div
+              class="pm-board"
+            >
+              <div
+                class="pm-board-col"
+              >
+                <h4>
+                  进行中
+                  （
+                  1
+                  ）
+                </h4>
+                <ul
+                  class="pm-list"
+                >
+                  <li>
+                    <span
+                      class="ws-flex"
+                    >
+                      主角登场功能
+                    </span>
+                    <span
+                      class="ws-badge"
+                    >
+                      high
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。
+            </p>
+          </section>
+          <p
+            class="ws-meta"
+          >
+            最近更新：
+            2026年12月02日 17:00
+             · 项目根 revision 
+            3
+            （计划 revision 独立计数，两者不可互换）
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <section
+      aria-label="项目管理"
+      class="pm-panel"
+    >
+      <header
+        class="pm-head"
+      >
+        <div
+          class="pm-head-title"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target"
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="16"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <h2>
+            项目管理
+          </h2>
+        </div>
+        <div
+          class="pm-head-meta"
+        >
+          <span
+            class="ws-meta"
+          >
+            阶段 
+            1
+             · 里程碑 
+            1
+             · 功能 
+            1
+          </span>
+          <button
+            class="ws-btn ws-btn-quiet"
+            type="button"
+          >
+            刷新
+          </button>
+        </div>
+      </header>
+      <div
+        aria-label="项目管理视图"
+        class="section-nav"
+        data-nav-kind="tabs"
+        data-size="md"
+        data-tab-pill="ready"
+        role="tablist"
+        style="--ui-tab-pill-x: 0px; --ui-tab-pill-y: 0px; --ui-tab-pill-w: 0px; --ui-tab-pill-h: 0px;"
+      >
+        <span
+          aria-hidden="true"
+          class="ui-tab-pill"
+          data-variant="raised"
+        />
+        <button
+          aria-controls="pm-panel-plan"
+          aria-selected="true"
+          class="section-nav-item is-active"
+          data-section-tab-id="plan"
+          id="pm-tab-plan"
+          role="tab"
+          tabindex="0"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-target section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="6"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="2"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            目标与计划
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-capability"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="capability"
+          id="pm-tab-capability"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-boxes section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"
+            />
+            <path
+              d="m7 16.5-4.74-2.85"
+            />
+            <path
+              d="m7 16.5 5-3"
+            />
+            <path
+              d="M7 16.5v5.17"
+            />
+            <path
+              d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"
+            />
+            <path
+              d="m17 16.5-5-3"
+            />
+            <path
+              d="m17 16.5 4.74-2.85"
+            />
+            <path
+              d="M17 16.5v5.17"
+            />
+            <path
+              d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"
+            />
+            <path
+              d="M12 8 7.26 5.15"
+            />
+            <path
+              d="m12 8 4.74-2.85"
+            />
+            <path
+              d="M12 13.5V8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            能力与资源
+          </span>
+        </button>
+        <button
+          aria-controls="pm-panel-delivery"
+          aria-selected="false"
+          class="section-nav-item"
+          data-section-tab-id="delivery"
+          id="pm-tab-delivery"
+          role="tab"
+          tabindex="-1"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-list-checks section-nav-icon"
+            fill="none"
+            height="14"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            viewBox="0 0 24 24"
+            width="14"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m3 17 2 2 4-4"
+            />
+            <path
+              d="m3 7 2 2 4-4"
+            />
+            <path
+              d="M13 6h8"
+            />
+            <path
+              d="M13 12h8"
+            />
+            <path
+              d="M13 18h8"
+            />
+          </svg>
+          <span
+            class="section-nav-text"
+          >
+            交付与验收
+          </span>
+        </button>
+      </div>
+      <div
+        aria-labelledby="pm-tab-plan"
+        class="pm-view"
+        id="pm-panel-plan"
+        role="tabpanel"
+      >
+        <div
+          class="pm-plan"
+        >
+          <section
+            aria-label="项目根目标"
+            class="pm-section"
+          >
+            <h3>
+              项目目标
+            </h3>
+            <div
+              class="ws-fact-list"
+            >
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目目标
+                </span>
+                <strong>
+                  完成第一卷长篇
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  目标日期
+                </span>
+                <strong>
+                  2027-01-01
+                </strong>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  项目描述
+                </span>
+                <span
+                  class="ws-path"
+                  data-tip="一部长篇连载"
+                >
+                  一部长篇连载
+                </span>
+              </div>
+              <div
+                class="ws-fact"
+              >
+                <span>
+                  生命周期
+                </span>
+                <strong>
+                  进行中
+                </strong>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              目标、描述与目标日期属于项目根（`workspace_projects`），在本模块只读摘要。
+            </p>
+            <div>
+              <button
+                class="ws-btn"
+                type="button"
+              >
+                去项目设置修改目标资料
+              </button>
+            </div>
+          </section>
+          <section
+            aria-label="结构化项目目标"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-target"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="6"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="2"
+                />
+              </svg>
+               结构化目标
+            </h3>
+            <ul
+              class="pm-list"
+            >
+              <li>
+                <span
+                  class="ws-badge"
+                >
+                  进行中
+                </span>
+                <span
+                  class="ws-flex"
+                >
+                  完成第一卷
+                </span>
+                <span
+                  class="ws-meta"
+                >
+                  10 万字
+                </span>
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="阻塞项"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-triangle-alert"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                />
+                <path
+                  d="M12 9v4"
+                />
+                <path
+                  d="M12 17h.01"
+                />
+              </svg>
+               当前阻塞
+            </h3>
+            <ul
+              class="pm-list warn"
+            >
+              <li>
+                配角线节奏拖沓
+              </li>
+            </ul>
+          </section>
+          <section
+            aria-label="当前计划"
+            class="pm-section"
+          >
+            <div
+              class="pm-section-head"
+            >
+              <h3>
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-layers"
+                  fill="none"
+                  height="14"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="14"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+                  />
+                  <path
+                    d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+                  />
+                  <path
+                    d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+                  />
+                </svg>
+                 当前计划
+              </h3>
+            </div>
+            <section
+              aria-label="项目计划容器"
+              class="pm-plan-containers"
+            >
+              <p
+                class="ws-meta"
+              >
+                本项目还没有计划。
+              </p>
+              <div
+                class="pm-plan-container-actions"
+              >
+                <button
+                  class="ws-btn"
+                  type="button"
+                >
+                  创建并激活新计划
+                </button>
+              </div>
+            </section>
+            <div
+              aria-live="polite"
+              class="ws-state ws-state--block"
+              data-state="prerequisite"
+              data-testid="pm-plan-no-plan"
+              data-tone="warn"
+              role="status"
+            >
+              <span
+                class="ws-badge ws-state__badge"
+              >
+                缺少前置
+              </span>
+              <span
+                class="ws-state__title"
+              >
+                项目还没有可用的计划
+              </span>
+              <span
+                class="ws-state__hint"
+              >
+                项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。
+              </span>
+            </div>
+          </section>
+          <section
+            aria-label="功能看板摘要"
+            class="pm-section"
+          >
+            <h3>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-square-kanban"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  height="18"
+                  rx="2"
+                  width="18"
+                  x="3"
+                  y="3"
+                />
+                <path
+                  d="M8 7v7"
+                />
+                <path
+                  d="M12 7v4"
+                />
+                <path
+                  d="M16 7v9"
+                />
+              </svg>
+               功能看板摘要
+            </h3>
+            <div
+              class="pm-board"
+            >
+              <div
+                class="pm-board-col"
+              >
+                <h4>
+                  进行中
+                  （
+                  1
+                  ）
+                </h4>
+                <ul
+                  class="pm-list"
+                >
+                  <li>
+                    <span
+                      class="ws-flex"
+                    >
+                      主角登场功能
+                    </span>
+                    <span
+                      class="ws-badge"
+                    >
+                      high
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <p
+              class="ws-meta"
+            >
+              看板只是 `planning_features` 的只读摘要，不是第二套功能存储；修改请走规划编辑器。
+            </p>
+          </section>
+          <p
+            class="ws-meta"
+          >
+            最近更新：
+            2026年12月02日 17:00
+             · 项目根 revision 
+            3
+            （计划 revision 独立计数，两者不可互换）
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/workbench/ProjectManagementPanel.test.tsx:544:34
+    542|       .mockRejectedValueOnce(new Error("核实通道暂不可用")).mockResolvedValueO…
+    543|     renderPanel();
+    544|     await screen.findByText("本项目还没有计划。");
+       |                                  ^
+    545|     fireEvent.click(screen.getByRole("button", { name: "创建并激活新计划" }));
+    546|     fireEvent.click(await screen.findByRole("button", { name: "创建并激活" …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/workbench/ProjectManagementPanel.test.tsx > ADR-0027 当前计划恢复 > 同日同名计划有序号；归档恢复失败不会显示成功，可显式选择恢复并激活
+ReferenceError: within is not defined
+ ❯ src/workbench/ProjectManagementPanel.test.tsx:567:5
+    565|     planApi.projectHubPlanRestore.mockRejectedValueOnce(new Error("计划版…
+    566|       .mockResolvedValueOnce(plan("z", true));
+    567|     renderPanel();
+       |     ^
+    568|     const others = await screen.findByRole("list", { name: "其他计划" });
+    569|     expect(within(others).getByText("计划 1")).toBeTruthy();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  3 failed | 70 passed (73)
+   Start at  18:59:35
+   Duration  56.83s (transform 4.40s, setup 104ms, collect 15.91s, tests 47.09s, environment 8.65s, prepare 477ms)
+
+exit=1

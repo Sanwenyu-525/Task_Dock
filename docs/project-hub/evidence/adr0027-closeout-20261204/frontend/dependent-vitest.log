@@ -1,0 +1,38 @@
+command=npm test -- --maxWorkers=2 src/workbench/ProjectSettingsPanel.test.tsx src/components/roadmap/PlanningWorkspace.focus.test.tsx src/workspace/workspaceProfiles.test.ts
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/workbench/ProjectSettingsPanel.test.tsx src/components/roadmap/PlanningWorkspace.focus.test.tsx src/workspace/workspaceProfiles.test.ts
+
+
+ RUN  v3.2.7 <repo>
+
+ ✓ src/components/roadmap/PlanningWorkspace.focus.test.tsx (26 tests) 4853ms
+   ✓ PlanningWorkspace 精确定位意图（roadmapFocus） > 定位功能成功：切换项目根 → 解析计划 → 打开功能视图并聚焦  883ms
+   ✓ PlanningWorkspace 精确定位意图（roadmapFocus） > P2 精确打开同项目的非激活计划功能，不持久化切换 active plan  513ms
+   ✓ PlanningWorkspace 精确定位意图（roadmapFocus） > P2 preserves an exact intent when the editor mounts from another module under StrictMode  367ms
+   ✓ PlanningWorkspace 精确定位意图（roadmapFocus） > ADR-0027: opens the exact feature from a legacy roadmap link without a plan ID on StrictMode mount  406ms
+   ✓ PlanningWorkspace 全局搜索定位（planning 分类） > feature 意图：parentId 是计划 ID，workspaceProjectId 是项目根 → 切项目定位功能  321ms
+ ✓ src/workspace/workspaceProfiles.test.ts (27 tests) 32ms
+ ✓ src/workbench/ProjectSettingsPanel.test.tsx (18 tests) 9963ms
+   ✓ ProjectSettingsPanel · 分组与只读边界 > 左主区按项目信息/能力/成员/仓库/数据安全/资源分组，右辅助区只读与可写分层  314ms
+   ✓ ProjectSettingsPanel · 分组与只读边界 > 未接入入口保持禁用并标注原因，不提供可点击的假按钮  647ms
+   ✓ ProjectSettingsPanel · 分组与只读边界 > 归档项目禁用项目信息与目标资料编辑，但保留恢复与删除入口  382ms
+   ✓ ProjectSettingsPanel · 编辑守卫与写操作 > 编辑字段与基线不同即 dirty；discard 恢复基线并退出编辑  599ms
+   ✓ ProjectSettingsPanel · 编辑守卫与写操作 > 保存仍走真实写接口，并等待项目列表与上下文刷新  473ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 展示目标/描述/目标日期，保存携带项目根 revision 并提示成功  662ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 保存失败时页内可见错误、草稿保留，不静默覆盖  654ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 写入已提交但权威读取失败：显示已保存并阻止旧 revision，重读仅刷新不重写  856ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 冲突后读取也失败：保留三个草稿字段，拿到新 revision 前不可再提交  938ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 拒绝早于已提交 revision 的读取结果；上下文刷新失败也不误报保存失败  925ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > A→B→C 后忽略旧项目的读取和已提交写入，不把旧 revision 写进当前页  968ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 首次读取失败显示错误与重试，重试后恢复展示  532ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 根快照返回 null：局部失败与重试，不解引用空值、不冒充空资料  367ms
+   ✓ ProjectSettingsPanel · 项目生命周期 > 永久删除先弹确认框；取消不调删除接口，确认后才调用  604ms
+   ✓ ProjectSettingsPanel · 项目生命周期 > 删除失败时错误可见且确认框保持打开，目标不被误删  473ms
+
+ Test Files  3 passed (3)
+      Tests  71 passed (71)
+   Start at  19:00:55
+   Duration  18.78s (transform 3.68s, setup 111ms, collect 11.95s, tests 14.85s, environment 7.08s, prepare 782ms)
+
+exit=0

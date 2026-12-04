@@ -1,0 +1,186 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "sourceBefore": {
+    "src/workbench/ProjectPlanContainers.tsx": "d13bfc3776b6d4a48334b8249dc63e776f709475ffa8cf66a3bad34d1e8b04b1",
+    "src/lib/bridge.ts": "c78aa2024587e80774ab83f9d54e0666b2a60a7e1a4987529b03eaf64a7eb7f4",
+    "src/lib/projectHub/pendingPlanCreate.ts": "ac7128594e22ddb35dc10f37df2d2c6f8b61ef51f7adab7c35ba5860ea60f5b8",
+    "src-tauri/src/project_hub/commands.rs": "108476ef86e1b8396db64a0e57ad000d3f03e8c26fa7b67c644a5bd45f7416b0",
+    "src-tauri/src/project_hub/service/plan_ops.rs": "98aa3cdb0dc8223b46743604be1413a57ceb750ed1b19373d56ecf1a7ab5de2c"
+  },
+  "vite": "http://localhost:1420",
+  "steps": [
+    {
+      "name": "committed-capture-real-intent-and-inject-fault",
+      "status": "PASS",
+      "detail": {
+        "requestId": "c5fa8603-ec53-4f61-8cbb-b1ae09c54cd7",
+        "createdPlan": "37fe6349-01db-42ed-8915-d24c9c59a82f"
+      }
+    },
+    {
+      "name": "terminal-capture-real-intent-and-inject-fault",
+      "status": "PASS",
+      "detail": {
+        "requestId": "1b87842a-56c5-4b51-bccb-28101e37a0d0",
+        "createdPlan": "561d00be-2693-4ede-bf1b-176c65dac475"
+      }
+    },
+    {
+      "name": "unsent-capture-real-intent-and-inject-fault",
+      "status": "PASS",
+      "detail": {
+        "requestId": "e7892e34-80d8-48f5-924f-ad620347c632",
+        "createdPlan": null
+      }
+    },
+    {
+      "name": "terminal-delete-via-real-planning-command",
+      "status": "PASS",
+      "detail": {
+        "plans": [
+          {
+            "id": "e448483b-979e-4f5e-b89d-15f5bfa9d1c8",
+            "revision": 3
+          }
+        ],
+        "project": {
+          "active_plan_id": "e448483b-979e-4f5e-b89d-15f5bfa9d1c8",
+          "revision": 3
+        },
+        "receipts": [
+          {
+            "id": "plan-create-v1:70165beda0ba4d44f3b171f9bce42756e6dbd450c50cd59194087eeddae6ea31",
+            "plan_id": "561d00be-2693-4ede-bf1b-176c65dac475"
+          }
+        ]
+      }
+    },
+    {
+      "name": "workspace-reload-still-recovers-but-cannot-confirm-when-offline",
+      "status": "PASS",
+      "detail": {
+        "sameId": true,
+        "noWrite": true
+      }
+    },
+    {
+      "name": "fully-stop-app-and-webview-then-relaunch-same-profile",
+      "status": "PASS",
+      "detail": {
+        "previous": {
+          "phase": "start",
+          "session": 1,
+          "appPid": 162620,
+          "webviewPid": 110876,
+          "port": 9675
+        },
+        "current": {
+          "phase": "start",
+          "session": 2,
+          "appPid": 134116,
+          "webviewPid": 122168,
+          "port": 8803
+        },
+        "sameIsolatedDatabaseAndProfile": true
+      }
+    },
+    {
+      "name": "restart-committed-receipt-recovers-original-plan-without-write",
+      "status": "PASS",
+      "detail": {
+        "plans": [
+          {
+            "id": "37fe6349-01db-42ed-8915-d24c9c59a82f",
+            "revision": 2
+          },
+          {
+            "id": "fb2c4d1a-bf27-4706-83e3-560595f6d100",
+            "revision": 2
+          }
+        ],
+        "project": {
+          "active_plan_id": "37fe6349-01db-42ed-8915-d24c9c59a82f",
+          "revision": 2
+        },
+        "receipts": [
+          {
+            "id": "plan-create-v1:f006109406d5ef18f5b52f18e3620770590e713207fee2592c0a6506c9a4deb5",
+            "plan_id": "37fe6349-01db-42ed-8915-d24c9c59a82f"
+          }
+        ]
+      }
+    },
+    {
+      "name": "restart-terminal-abandon-is-explicit-and-does-not-delete-receipt",
+      "status": "PASS",
+      "detail": {
+        "newId": "69dd4c9b-a9e1-4e18-be8a-f2c0385f0893",
+        "oldReceiptPreserved": true
+      }
+    },
+    {
+      "name": "restart-unsent-retry-uses-exact-same-id-only-after-confirmation",
+      "status": "PASS",
+      "detail": {
+        "plans": [
+          {
+            "id": "39ec2d61-4a5d-4438-848f-25fce9364fc5",
+            "revision": 2
+          },
+          {
+            "id": "85a63c44-105d-4853-bd36-f2e4e3e682bc",
+            "revision": 2
+          }
+        ],
+        "project": {
+          "active_plan_id": "85a63c44-105d-4853-bd36-f2e4e3e682bc",
+          "revision": 2
+        },
+        "receipts": [
+          {
+            "id": "plan-create-v1:91edf8526341ceab2e2d9287f4d667169ee97ee97777dfae31a5e852d10ee46c",
+            "plan_id": "85a63c44-105d-4853-bd36-f2e4e3e682bc"
+          }
+        ]
+      }
+    },
+    {
+      "name": "source-and-debug-unchanged-during-acceptance",
+      "status": "PASS"
+    }
+  ],
+  "processes": [
+    {
+      "phase": "start",
+      "session": 1,
+      "appPid": 162620,
+      "webviewPid": 110876,
+      "port": 9675
+    },
+    {
+      "phase": "stop",
+      "session": 1,
+      "appPid": 162620,
+      "webviewPid": 110876,
+      "cdpDisconnected": true,
+      "webviewExited": true
+    },
+    {
+      "phase": "start",
+      "session": 2,
+      "appPid": 134116,
+      "webviewPid": 122168,
+      "port": 8803
+    },
+    {
+      "phase": "stop",
+      "session": 2,
+      "appPid": 134116,
+      "webviewPid": 122168,
+      "cdpDisconnected": true,
+      "webviewExited": true
+    }
+  ],
+  "pageErrors": []
+}

@@ -1,0 +1,18 @@
+{
+  "purpose": "Supplemental hashes for the frontend-only deep-link correction, evaluated after this run; both observed file timestamps predate run start.",
+  "checkoutHead": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "nativeRunStartedUtc": "2026-12-04T04:36:33.8020000Z",
+  "harnessSha256": "e10c3aafae7b0f70e32c56dc8a36f15d08baeff69ca89eb24974ab7ba1171636",
+  "sources": [
+    {
+      "path": "src/components/roadmap/PlanningWorkspace.tsx",
+      "lastWriteUtc": "2026-12-04T04:36:20.4543318Z",
+      "sha256": "defb6a70e17de451369e04123eac8e3804ae22ab6b460444849a6214c8771571"
+    },
+    {
+      "path": "src/components/roadmap/PlanningWorkspace.focus.test.tsx",
+      "lastWriteUtc": "2026-12-04T04:35:50.5426634Z",
+      "sha256": "c2173c9ba9dca7fea9e1475793e24f8435a2d355667baefe4af522e6793876ed"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/workbench/WorkbenchShell.test.tsx src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectSettingsPanel.test.tsx src/components/roadmap/PlanningWorkspace.focus.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/WorkbenchShell.test.tsx (53 tests) 21571ms
+   ✓ WorkbenchShell > 没有项目也能启动到首页，并从唯一注册中心渲染侧栏  372ms
+   ✓ WorkbenchShell > 新建项目工作目录为可编辑输入框，目录选择后回填同一输入框  502ms
+   ✓ WorkbenchShell > R13: 工作目录离线时先确认；取消不保存，确认后才放行  1121ms
+   ✓ WorkbenchShell > 点击侧栏切换到任务页并持久化工作台路由  376ms
+   ✓ WorkbenchShell > 切换路由不卸载已访问页面（保活以保留草稿与滚动位置）  319ms
+   ✓ WorkbenchShell > Tauri 事件丢失时，Rust 页面 ping 仍能拉取队列并回执  407ms
+   ✓ WorkbenchShell > 一次 ping 拉空积压队列：页面重载期间错过的请求也会被处理并回执  320ms
+   ✓ WorkbenchShell > ADR-0027：带项目的 roadmap 深链适配到工作空间项目管理层，不指向已退役的项目中枢  363ms
+   ✓ WorkbenchShell > apps + objectId=add：真实导航成功后写入添加弹层意图（P1-1）  313ms
+   ✓ WorkbenchShell > 场景 B：草稿确认后才提交项目 B，并对外回执 succeeded  302ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 点击入口：写入 workspacePresentation 并进入有效沉浸态  554ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 离开 workspace 自动回退全局导航，但偏好保留（回到项目再恢复）  723ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 非 workspace 路由点入口：既落偏好也把用户带到项目工作空间  945ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 写入失败：不显示假成功，仍是 Global 呈现  402ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 全局菜单提供 Profile 专属快速创建，并预选当前项目类型  633ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 全局菜单「最近访问」显示本机记录过的入口  601ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 快捷键事件走同一条 togglePresentation 路径  512ms
+   ✓ 沉浸式工作空间（P0 / ADR-0013） > 沉浸态把全局搜索收敛到当前项目；退出沉浸自动回到全局  699ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 生成游戏草案后锁定类型与重复生成，取消项保留，提交和失败重试都按游戏草案  1266ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 显式清除游戏草案后可以改选小说，并提交小说的阶段  1162ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 清除草案仅移除预填的资料，保留用户手工填写和改过的目标  819ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 失败后原参数重试 → 两次调用 clientRequestId 相同（后端幂等返回原项目）  791ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 失败后修改项目名称再提交 → clientRequestId 变化  525ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 创建成功后再创建另一个项目 → clientRequestId 变化（成功清空缓存）  962ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 处理中名称输入 disabled（防改参数破坏幂等重试）  631ms
+   ✓ WorkbenchShell 创建幂等（§九 参数摘要派生 requestId） > 取消关闭弹窗后重开：参数未变时 requestId 保持（缓存只在成功后清空）  1104ms
+ ✓ src/workbench/ProjectSettingsPanel.test.tsx (18 tests) 2854ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 写入已提交但权威读取失败：显示已保存并阻止旧 revision，重读仅刷新不重写  345ms
+   ✓ ProjectSettingsPanel · 项目目标资料 > 冲突后读取也失败：保留三个草稿字段，拿到新 revision 前不可再提交  360ms
+ ✓ src/components/roadmap/PlanningWorkspace.focus.test.tsx (26 tests) 1266ms
+ ✓ src/workbench/ProjectManagementPanel.test.tsx (16 tests) 1307ms
+   ✓ 项目管理页 > 编辑模式复用 PlanningWorkspace，不另建表单  371ms
+
+ Test Files  4 passed (4)
+      Tests  113 passed (113)
+   Start at  12:38:18
+   Duration  43.80s (transform 2.29s, setup 57ms, collect 8.22s, tests 27.00s, environment 7.13s, prepare 476ms)
+

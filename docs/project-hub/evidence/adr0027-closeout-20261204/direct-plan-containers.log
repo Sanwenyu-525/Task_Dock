@@ -1,0 +1,12 @@
+command=pinned fresh repo cargo --lib harness SHA256=58a6de4049b8100996c1d61f414c348d68f9017c60533622edcf10c2f7ab65fc project_hub::service::plan_ops::containers_tests --test-threads=2 (actual execution, not cargo wrapper)
+
+running 5 tests
+test project_hub::service::plan_ops::containers_tests::create_replays_the_committed_plan_without_revision_changes ... ok
+test project_hub::service::plan_ops::containers_tests::conflict_and_transaction_failure_leave_no_receipt_or_plan ... ok
+test project_hub::service::plan_ops::containers_tests::restore_respects_ownership_archive_gate_and_explicit_activation ... ok
+test project_hub::service::plan_ops::containers_tests::lost_response_is_reconciled_after_reopening_without_reactivating_old_plan ... ok
+test project_hub::service::plan_ops::containers_tests::simultaneous_calls_on_separate_sqlite_connections_create_only_once ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3776 filtered out; finished in 5.32s
+
+exit=0

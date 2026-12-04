@@ -1,0 +1,10 @@
+2026-12-04T12:23:53.882Z START committed-capture-real-intent-and-inject-fault
+2026-12-04T12:24:06.242Z FAIL locator.click: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for locator('.section-nav').getByRole('button', { name: '项目管理', exact: true }).first()[22m
+
+    at select (D:\Develop\task_dock\docs\project-hub\evidence\adr0027-receipt-20261204\native-receipt-restart.mjs:199:66)
+    at async file:///D:/Develop/task_dock/docs/project-hub/evidence/adr0027-receipt-20261204/native-receipt-restart.mjs:259:7
+    at async step (D:\Develop\task_dock\docs\project-hub\evidence\adr0027-receipt-20261204\native-receipt-restart.mjs:106:47)
+    at async file:///D:/Develop/task_dock/docs/project-hub/evidence/adr0027-receipt-20261204/native-receipt-restart.mjs:258:5
+2026-12-04T12:24:06.833Z FINISHED D:\Develop\task_dock\docs\project-hub\evidence\adr0027-receipt-20261204\native-1796387026445 exit 1

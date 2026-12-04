@@ -590,6 +590,31 @@
 .ws-tabs-spacer { flex: 1 1 auto; min-width: 8px; }
 .ws-layout-trigger { flex: none; }
 
+/* 正文页把布局操作留在导航同一行；窄窗只滚动导航轨，不截整个工具条。 */
+.ws-tabs.ws-tabs--manuscript {
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  margin-block-end: 0;
+}
+
+.ws-tabs--manuscript > .section-nav {
+  flex: 0 1 auto;
+  scrollbar-width: thin;
+}
+
+.ws-tabs--manuscript > .section-nav::-webkit-scrollbar {
+  display: initial;
+}
+
+.ws-tabs--manuscript > .section-nav > .section-nav-item {
+  gap: var(--space-1);
+  padding-inline: var(--space-1-5);
+}
+
+.ws-tabs--manuscript > .ws-tabs-spacer {
+  min-width: 0;
+}
+
 /* ── 布局编辑器（v69，2026-11-17）────────────────────────────────── */
 .ws-layout-hint { margin: 0 0 var(--space-2); font-size: var(--font-size-caption); color: var(--ws-muted); line-height: 1.5; }
 .ws-layout-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }

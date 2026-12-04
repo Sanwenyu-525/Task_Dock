@@ -40,9 +40,10 @@ import { useTasksStore } from "../store/useTasksStore";
 import { useAgentsStore } from "../store/useAgentsStore";
 import { useWorkflowsStore } from "../store/useWorkflowsStore";
 import { useActionsStore } from "../store/useActionsStore";
+import { useShelfStore } from "../store/useShelfStore";
 import { formatLocalizedDate, formatLocalizedDateTime, formatLocalizedRelative } from "../i18n/format";
 import { resolveWorkspaceProfile } from "../workspace/workspaceProfiles";
-import { shelfStats, type ShelfStats, type Task, type WorkspaceProject } from "../lib/bridge";
+import { shelfStats, type ShelfStats, type ShelfKind, type Task, type WorkspaceProject } from "../lib/bridge";
 import { clearTip, syncTruncatedTip } from "../lib/nameTip";
 import type { WorkbenchRoute } from "../lib/workbenchLayout";
 import type { MessageKey } from "../i18n/messages";
@@ -57,6 +58,14 @@ interface Props {
   /** 顶栏/宫格「新建任务」：进任务页并弹出快速添加。 */
   onQuickAddTask: () => void;
 }
+
+const RESOURCE_KINDS = [
+  { kind: "file", countKey: "file_count", labelKey: "shelf.kind.file", icon: FileText },
+  { kind: "image", countKey: "image_count", labelKey: "shelf.kind.image", icon: ImageIcon },
+  { kind: "folder", countKey: "folder_count", labelKey: "shelf.kind.folder", icon: Folder },
+  { kind: "link", countKey: "link_count", labelKey: "shelf.kind.link", icon: Link2 },
+  { kind: "text", countKey: "text_count", labelKey: "shelf.kind.text", icon: Type },
+] as const satisfies ReadonlyArray<{ kind: ShelfKind; countKey: keyof ShelfStats; labelKey: MessageKey; icon: IconComponent }>;
 
 const QUICK_TILES: Array<{
   route: WorkbenchRoute | null;
@@ -272,19 +281,15 @@ export default function WorkbenchHome({
   );
 
   const focusTask = focusTasks[0] ?? null;
-  const resourceRows = useMemo(
-    () =>
-      shelf
-        ? [
-            { key: "file_count", labelKey: "shelf.kind.file" as MessageKey, icon: FileText },
-            { key: "image_count", labelKey: "shelf.kind.image" as MessageKey, icon: ImageIcon },
-            { key: "folder_count", labelKey: "shelf.kind.folder" as MessageKey, icon: Folder },
-            { key: "link_count", labelKey: "shelf.kind.link" as MessageKey, icon: Link2 },
-            { key: "text_count", labelKey: "shelf.kind.text" as MessageKey, icon: Type },
-          ].map((row) => ({ ...row, value: shelf[row.key as keyof ShelfStats] as number }))
-        : [],
-    [shelf],
-  );
+  function openResourceKind(kind: ShelfKind) {
+    const { clearSelection, setDetail, setFilter } = useShelfStore.getState();
+    // The overview counts the whole shelf, so earlier search/group/favorite narrowing
+    // and selected row details must not mask the chosen category.
+    clearSelection();
+    setDetail(null);
+    void setFilter({ kind, search: "", group_id: "all", favorite_only: false });
+    onNavigate("shelf");
+  }
 
   return (
     <div className="wb-home ui-page-frame">
@@ -491,18 +496,17 @@ export default function WorkbenchHome({
                 <span>{t("nav.collection")}</span>
               </p>
               <div className="wb-resource-grid">
-                {resourceRows.map((row) => {
-                  const Icon = row.icon;
-                  return (
-                    <div className="wb-resource-row" key={row.key}>
-                      <span className="wb-resource-ico">
-                        <Icon size={13} aria-hidden="true" />
-                      </span>
-                      <span>{t(row.labelKey)}</span>
-                      <strong>{row.value}</strong>
-                    </div>
-                  );
-                })}
+                {RESOURCE_KINDS.map(({ kind, countKey, labelKey, icon: Icon }) => (
+                  <button type="button" className="wb-resource-row" key={kind}
+                    aria-label={`${t(labelKey)} ${shelf[countKey]}`}
+                    onClick={() => openResourceKind(kind)}>
+                    <span className="wb-resource-ico">
+                      <Icon size={13} aria-hidden="true" />
+                    </span>
+                    <span>{t(labelKey)}</span>
+                    <strong>{shelf[countKey]}</strong>
+                  </button>
+                ))}
               </div>
             </>
           )}

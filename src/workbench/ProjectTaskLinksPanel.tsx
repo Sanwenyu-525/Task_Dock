@@ -13,9 +13,12 @@ import type {
   TaskPickerState,
   TaskPickerStatus,
   WorkspaceLoadStatus,
+  WorkspaceActionResult,
 } from "../workspace/useWorkspaceProjectContext";
 import { SearchField, WorkspaceState } from "../components/ui";
 import { formatTaskDay, taskPriorityLabel } from "./projectPanelText";
+import { Dialog } from "../components/ui";
+import { TaskFeatureLinks } from "../components/context/TaskFeatureLinks";
 import "./ProjectTaskLinksPanel.css";
 
 type LinkAction = "add" | "remove";
@@ -40,6 +43,8 @@ const TASK_SOURCE_LABELS: Record<string, string> = {
 
 export interface ProjectTaskLinksPanelProps {
   links: WorkspaceTaskLink[];
+  workspaceProjectId?: string;
+  projectName?: string;
   /** D1 专用：三来源统一后的项目任务集合；其他工作空间不传。 */
   sourceTasks?: ProjectTaskSourceRow[];
   sourceStatus?: WorkspaceLoadStatus;
@@ -49,23 +54,28 @@ export interface ProjectTaskLinksPanelProps {
   /** 项目上下文读取状态：失败且无缓存时显示错误态，不显示 0 计数。 */
   status?: WorkspaceLoadStatus;
   error?: string | null;
+  /** 单独的写操作错误，不污染读取状态。 */
+  actionError?: string | null;
   archived: boolean;
   /** 「开发事项 / 写作 / 游戏制作…」等本类型的领域名词。 */
   subjectLabel: string;
   onAddLink: (taskId: string) => Promise<void> | void;
-  onRemoveLink: (taskId: string) => Promise<void> | void;
+  onRemoveLink: (taskId: string) => Promise<WorkspaceActionResult | void> | WorkspaceActionResult | void;
   /** 重新读取项目上下文（已关联任务读取失败时的重试入口）。 */
   onRetry?: () => void;
 }
 
 export default function ProjectTaskLinksPanel({
   links,
+  workspaceProjectId,
+  projectName,
   sourceTasks,
   sourceStatus,
   sourceError,
   picker,
   status,
   error,
+  actionError,
   archived,
   subjectLabel,
   onAddLink,
@@ -80,6 +90,11 @@ export default function ProjectTaskLinksPanel({
     action: LinkAction;
     title: string;
   } | null>(null);
+  const inFlight = useRef(false);
+  const [failedRemoval, setFailedRemoval] = useState<{ taskId: string; title: string } | null>(null);
+  const [showBlockers, setShowBlockers] = useState(false);
+  const hasBlockers = Boolean(failedRemoval && workspaceProjectId &&
+    actionError?.includes("此任务仍关联本项目的功能") && actionError?.includes("请先解除对应功能关联"));
   const pickerSearchRef = useRef<HTMLInputElement>(null);
 
   /** 读取失败且没有缓存数据：不能把「0 项 / 未关联」当成真实结果。 */
@@ -98,14 +113,19 @@ export default function ProjectTaskLinksPanel({
     taskId: string,
     action: LinkAction,
     title: string,
-    run: () => Promise<void> | void,
+    run: () => Promise<WorkspaceActionResult | void> | WorkspaceActionResult | void,
   ) {
-    // 防重复提交：同一行在途时不重复触发；只禁用当前行，其他行仍可操作。
-    if (pendingLink?.taskId === taskId && pendingLink.action === action) return;
+    // Keep the single contextual write-error slot tied to exactly one operation.
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setFailedRemoval(null);
+    setShowBlockers(false);
     setPendingLink({ taskId, action, title });
     try {
-      await run();
+      const result = await run();
+      if (action === "remove" && result === "failed") setFailedRemoval({ taskId, title });
     } finally {
+      inFlight.current = false;
       setPendingLink(null);
     }
   }
@@ -152,6 +172,14 @@ export default function ProjectTaskLinksPanel({
 
   return (
     <section className="ws-links-page" aria-label="任务关联">
+      {hasBlockers && failedRemoval && <div className="ws-links-banner" role="status">
+        <span>「{failedRemoval.title}」仍关联功能。先解除指定关系，再返回这里手动解除任务关联。</span>
+        <button type="button" className="btn sm" onClick={() => setShowBlockers(true)}>查看阻塞的关联功能</button>
+      </div>}
+      {hasBlockers && failedRemoval && showBlockers && <Dialog open title="阻塞任务解除的功能关系" onClose={() => setShowBlockers(false)}>
+        <TaskFeatureLinks taskId={failedRemoval.taskId} workspaceProjectId={workspaceProjectId}
+          projectName={projectName} recovery onNavigate={() => setShowBlockers(false)} />
+      </Dialog>}
           <div className="ws-links-banner">
             <Info size={15} aria-hidden="true" />
             <span>

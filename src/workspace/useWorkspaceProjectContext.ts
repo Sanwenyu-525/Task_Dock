@@ -49,6 +49,7 @@ import {
 } from "./workspaceProfiles";
 
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
+import { confirmWorkspaceItemDeletion, type WorkspaceItemDeletePreview } from "./workspaceItemDeletion";
 import type { ProjectContextState, WorkspaceProjectContext, WorkspaceActionResult, WorkspaceLoadErrorSource } from "./workspaceProjectContextTypes";
 export type { WorkspaceLoadStatus, WorkspaceNavLoadStatus, WorkspaceLoadErrorSource, WorkspaceActionResult, WorkspaceErrorScope, WorkspaceProjectContext } from "./workspaceProjectContextTypes";
 const EXTERNAL_KINDS = ["development.item", "task_link", "task"];
@@ -730,10 +731,13 @@ export function useWorkspaceProjectContext(
   );
 
   const removeItem = useCallback(
-    async (item: WorkspaceItem): Promise<WorkspaceActionResult> => {
+    async (item: WorkspaceItem, preview?: WorkspaceItemDeletePreview): Promise<WorkspaceActionResult> => {
       const { pid, gen } = snapshot();
       if (!pid || item.projectId !== pid) return "stale";
-      return runWrite("删除事项", pid, gen, () => workspaceItemDelete(item.id), { items: true });
+      if (preview && (preview.projectId !== pid || preview.target.id !== item.id)) return "stale";
+      return runWrite("删除事项", pid, gen, () => preview
+        ? confirmWorkspaceItemDeletion(preview)
+        : workspaceItemDelete(item.id), { items: true });
     },
     [runWrite, snapshot],
   );

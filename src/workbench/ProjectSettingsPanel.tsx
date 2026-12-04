@@ -63,6 +63,8 @@ export interface ProjectSettingsPanelProps {
   openFolder: (path: string) => Promise<void> | void;
 }
 
+type RootRefreshMode = "read" | "write-recovery" | "committed";
+
 export default function ProjectSettingsPanel({
   project,
   archived,
@@ -101,9 +103,13 @@ export default function ProjectSettingsPanel({
   const [rootBusy, setRootBusy] = useState(false);
   /** 目标资料保存失败的页内错误位；草稿保留，不清空。 */
   const [rootSaveError, setRootSaveError] = useState<string | null>(null);
-  /** 手动重试：重读项目根快照。 */
-  const [rootReloadKey, setRootReloadKey] = useState(0);
+  const [rootRecovery, setRootRecovery] = useState<RootRefreshMode>("read");
   const rootSeq = useRef(0);
+  const rootLifetime = useRef(0);
+  const rootWriting = useRef(false);
+  const committedMinimumRevision = useRef(0);
+  const rootHost = useRef({ isCurrentProject, onReloadContext, onNotice });
+  rootHost.current = { isCurrentProject, onReloadContext, onNotice };
 
   // 归档后立刻收起编辑表单：归档期间不允许再保存项目元数据。
   useEffect(() => {
@@ -114,41 +120,58 @@ export default function ProjectSettingsPanel({
     }
   }, [archived]);
 
-  /** 项目根快照：目标 / 描述 / 目标日期 + 根 revision（乐观并发令牌）。 */
-  const loadRootInfo = useCallback(
-    async (id: string) => {
-      const seq = ++rootSeq.current;
-      setEditingRoot(false);
-      setRootSaveError(null);
-      setRootInfo(null);
-      setRootInfoError(null);
-      setRootInfoLoading(true);
-      try {
-        const snapshot = await projectHubGetProject(id);
-        if (seq !== rootSeq.current) return;
-        // 兑现 null/undefined（或缺 project）：落局部错误与重试，不解引用空值、不用空对象冒充成功。
-        if (snapshot == null || snapshot.project == null) {
-          setRootInfoError("项目根快照返回为空");
-          return;
-        }
-        if (snapshot.project.id !== id) {
-          setRootInfoError("项目根快照与当前项目不一致，请重试");
-          return;
-        }
-        setRootInfo(snapshot.project);
-      } catch (cause) {
-        if (seq !== rootSeq.current) return;
-        setRootInfoError(errorMessage(cause));
-      } finally {
-        if (seq === rootSeq.current) setRootInfoLoading(false);
+  /** Reading a new root revision never clears an in-progress edit. */
+  const loadRootInfo = useCallback(async (id: string, mode: RootRefreshMode) => {
+    const seq = ++rootSeq.current;
+    const current = () => seq === rootSeq.current && rootHost.current.isCurrentProject();
+    setRootInfoError(null);
+    setRootInfoLoading(true);
+    try {
+      const snapshot = await projectHubGetProject(id);
+      if (!current()) return;
+      if (!snapshot?.project) throw new Error("项目根快照返回为空");
+      if (snapshot.project.id !== id) throw new Error("项目根快照与当前项目不一致，请重试");
+      if (!Number.isSafeInteger(snapshot.project.revision) || snapshot.project.revision < 1) {
+        throw new Error("项目根快照缺少有效版本，请重试");
       }
-    },
-    [],
-  );
+      if (mode === "committed" && snapshot.project.revision < committedMinimumRevision.current) {
+        throw new Error("读回的版本早于已提交版本，请重新读取");
+      }
+      setRootInfo(snapshot.project);
+      if (mode === "committed") {
+        await rootHost.current.onReloadContext();
+        if (!current()) return;
+        rootHost.current.onNotice("ok", "项目目标资料已保存");
+      }
+      setRootRecovery("read");
+    } catch (cause) {
+      if (!current()) return;
+      const message = errorMessage(cause);
+      setRootInfoError(message);
+      if (mode === "committed") {
+        rootHost.current.onNotice("info", `项目目标资料已保存，但刷新失败：${message}。可重新读取。`);
+      }
+    } finally {
+      if (current()) setRootInfoLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    void loadRootInfo(project.id);
-  }, [project.id, rootReloadKey, loadRootInfo]);
+    rootLifetime.current += 1;
+    rootWriting.current = false;
+    committedMinimumRevision.current = 0;
+    setRootBusy(false);
+    setEditingRoot(false);
+    setRootSaveError(null);
+    setRootInfo(null);
+    setRootRecovery("read");
+    void loadRootInfo(project.id, "read");
+    return () => {
+      rootSeq.current += 1;
+      rootLifetime.current += 1;
+    };
+  }, [project.id, loadRootInfo]);
+
 
   /** 能力卡的真实状态计数（来自声明式能力清单，不写死）。 */
   const capabilityStats = useMemo(() => {
@@ -249,51 +272,65 @@ export default function ProjectSettingsPanel({
   }, [project.status, rootInfo, onNotice]);
 
   const saveRoot = useCallback(async () => {
-    if (project.status === "archived") {
+    if (archived || project.status === "archived") {
       onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目目标资料");
       return;
     }
     const base = rootInfo;
-    if (!base) {
+    if (rootWriting.current || rootInfoLoading || rootRecovery !== "read") return;
+    if (!base || base.id !== project.id) {
       onNotice("error", "项目根资料尚未读取完成，无法保存");
       return;
     }
+    const lifetime = rootLifetime.current;
+    const current = () => lifetime === rootLifetime.current && rootHost.current.isCurrentProject();
+    rootWriting.current = true;
     setRootBusy(true);
     setRootSaveError(null);
     try {
-      // 只写项目根字段，revision 用项目根 revision（不是计划 revision）。
-      await planningUpdateProjectRoot(project.id, {
-        goal: editGoal.trim(),
-        description: editDescription.trim(),
-        target_date: editTargetDate.trim() ? editTargetDate.trim() : null,
-        expected_project_revision: base.revision,
-      });
-      // 写成功后重读快照，用后端权威值刷新 revision 与展示。
-      const snapshot = await projectHubGetProject(project.id);
-      if (snapshot?.project?.id === project.id) setRootInfo(snapshot.project);
-      setEditingRoot(false);
-      if (!isCurrentProject()) {
+      let outcome: Awaited<ReturnType<typeof planningUpdateProjectRoot>>;
+      try {
+        outcome = await planningUpdateProjectRoot(project.id, {
+          goal: editGoal.trim(),
+          description: editDescription.trim(),
+          target_date: editTargetDate.trim() || null,
+          expected_project_revision: base.revision,
+        });
+      } catch (cause) {
+        if (!current()) return;
+        const message = errorMessage(cause);
+        setRootSaveError(message);
+        setRootRecovery("write-recovery");
+        onNotice("error", `保存项目目标资料失败：${message}`);
+        // Never retry the write automatically. Read a fresh revision while keeping all draft fields.
+        await loadRootInfo(project.id, "write-recovery");
+        return;
+      }
+
+      if (!current()) {
         onNotice("info", "上一项目的目标资料已保存；当前已切换到其他项目");
         return;
       }
-      await onReloadContext();
-      onNotice("ok", "项目目标资料已保存");
-    } catch (e) {
-      // 冲突或校验失败都不能装作已保存：保留草稿；尽力重读快照刷新 revision，
-      // 避免拿着旧 revision 反复提交；页内保留错误位，不只打 toast。
-      const message = errorMessage(e);
-      setRootSaveError(message);
-      try {
-        const refreshed = await projectHubGetProject(project.id);
-        if (refreshed?.project?.id === project.id) setRootInfo(refreshed.project);
-      } catch {
-        // 重读失败不覆盖已有快照，也不打断当前错误提示。
-      }
-      onNotice("error", `保存项目目标资料失败：${message}`);
+
+      // A resolved write has committed. Redisplay the returned snapshot even when
+      // the independent read-back fails, but require a fresh read before any edit.
+      const committed = outcome?.project;
+      const validCommitted = committed?.id === project.id && Number.isSafeInteger(committed.revision)
+        && committed.revision > base.revision;
+      committedMinimumRevision.current = validCommitted ? committed.revision : base.revision + 1;
+      setRootInfo(validCommitted ? committed : null);
+      setEditingRoot(false);
+      setRootRecovery("committed");
+      await loadRootInfo(project.id, "committed");
     } finally {
-      setRootBusy(false);
+      if (lifetime === rootLifetime.current) {
+        rootWriting.current = false;
+        if (current()) setRootBusy(false);
+      }
     }
-  }, [project.id, project.status, rootInfo, editGoal, editDescription, editTargetDate, isCurrentProject, onReloadContext, onNotice]);
+  }, [archived, project.id, project.status, rootInfo, rootInfoLoading, rootRecovery,
+    editGoal, editDescription, editTargetDate, loadRootInfo, onNotice]);
+
 
   const rootEditDirty =
     editingRoot &&
@@ -554,7 +591,7 @@ export default function ProjectSettingsPanel({
                 type="button"
                 className="ws-btn ws-settings-edit"
                 onClick={startEditRoot}
-                disabled={archived || rootInfoLoading || !rootInfo}
+                disabled={archived || rootBusy || rootInfoLoading || rootRecovery !== "read" || !rootInfo}
                 data-tip={
                   archived
                     ? "项目已归档，恢复后可编辑目标资料"
@@ -568,30 +605,31 @@ export default function ProjectSettingsPanel({
             )}
           </header>
 
-          {rootInfoLoading && !rootInfo ? (
+          {rootRecovery === "committed" && rootInfoLoading && (
+            <p className="ws-meta" role="status">项目目标资料已保存，正在刷新。</p>
+          )}
+          {rootInfoError && (
+            <WorkspaceState
+              kind={rootRecovery === "committed" ? "stale-error" : "error"}
+              title={rootRecovery === "committed" ? "项目目标资料已保存，但刷新失败" : "项目目标资料读取失败"}
+              hint={rootInfoError}
+              action={
+                <button type="button" className="ws-btn" disabled={rootBusy || rootInfoLoading}
+                  onClick={() => void loadRootInfo(project.id, rootRecovery)}>
+                  {rootRecovery === "read" ? "重试" : "重新读取"}
+                </button>
+              }
+              testId="settings-root-load-error"
+            />
+          )}
+          {rootInfoLoading && !rootInfo && rootRecovery === "read" ? (
             <WorkspaceState
               kind="loading"
               density="inline"
               title="正在读取项目目标资料"
               testId="settings-root-loading"
             />
-          ) : rootInfoError ? (
-            <WorkspaceState
-              kind="error"
-              title="项目目标资料读取失败"
-              hint={rootInfoError}
-              action={
-                <button
-                  type="button"
-                  className="ws-btn"
-                  onClick={() => setRootReloadKey((n) => n + 1)}
-                >
-                  重试
-                </button>
-              }
-              testId="settings-root-load-error"
-            />
-          ) : !editingRoot ? (
+          ) : !rootInfo && !editingRoot ? null : !editingRoot ? (
             <div className="ws-fact-list ws-settings-facts">
               <div className="ws-fact">
                 <span>项目目标</span>
@@ -621,6 +659,7 @@ export default function ProjectSettingsPanel({
                 placeholder="项目目标（一句话说明这个项目要在何时交付什么）"
                 aria-label="项目目标"
                 value={editGoal}
+                disabled={rootBusy}
                 onChange={(e) => setEditGoal(e.target.value)}
               />
               <div className="ws-gap" />
@@ -629,6 +668,7 @@ export default function ProjectSettingsPanel({
                 placeholder="项目描述"
                 aria-label="项目描述"
                 value={editDescription}
+                disabled={rootBusy}
                 onChange={(e) => setEditDescription(e.target.value)}
               />
               <div className="ws-gap" />
@@ -636,6 +676,7 @@ export default function ProjectSettingsPanel({
                 <span>目标日期</span>
                 <DatePicker
                   value={editTargetDate}
+                  disabled={rootBusy}
                   onChange={setEditTargetDate}
                   ariaLabel="目标日期"
                   placeholder="未设置（YYYY-MM-DD）"
@@ -645,20 +686,30 @@ export default function ProjectSettingsPanel({
                 <button
                   type="button"
                   className="ws-btn ws-btn-primary"
-                  disabled={rootBusy}
+                  disabled={archived || rootBusy || rootInfoLoading || rootRecovery !== "read"}
                   onClick={() => void saveRoot()}
                 >
                   <CheckCircle2 size={12} /> 保存目标资料
                 </button>
-                <button type="button" className="ws-btn" onClick={discardRootEdit}>
+                <button type="button" className="ws-btn" disabled={rootBusy} onClick={discardRootEdit}>
                   取消
                 </button>
               </div>
               {rootSaveError ? (
                 <p className="ws-settings-form-error" role="alert" data-tone="error">
-                  保存失败：{rootSaveError}。若提示版本冲突，请以最新内容重新确认后再保存；当前填写内容已保留。
+                  保存失败：{rootSaveError}。当前填写内容已保留，请核对最新资料后重试。
                 </p>
               ) : null}
+              {rootSaveError && rootInfo && rootRecovery === "read" && (
+                <details className="ws-meta">
+                  <summary>查看已重新读取的项目目标资料</summary>
+                  <dl className="ws-fact-list">
+                    <div className="ws-fact"><dt>项目目标</dt><dd>{rootInfo.goal || "未填写"}</dd></div>
+                    <div className="ws-fact"><dt>目标日期</dt><dd>{rootInfo.targetDate || "未设置"}</dd></div>
+                    <div className="ws-fact"><dt>项目描述</dt><dd>{rootInfo.description || "未填写"}</dd></div>
+                  </dl>
+                </details>
+              )}
               <div className="ws-meta">
                 保存携带项目根 revision {rootInfo?.revision ?? "—"}；若在别处已修改，会按冲突拒绝并保留这里的草稿。
               </div>

@@ -1,0 +1,5 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/workbench/ProjectManagementPanel.test.tsx(509,12): error TS2339: Property 'unmount' does not exist on type '{ view: RenderResult<typeof import("D:/Develop/task_dock/node_modules/@testing-library/dom/types/queries"), HTMLElement, HTMLElement>; onNotice: Mock<...>; onSwitchModule: Mock<...>; }'.

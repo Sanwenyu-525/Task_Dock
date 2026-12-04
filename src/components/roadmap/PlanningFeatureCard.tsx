@@ -34,6 +34,8 @@ import {
 } from "../agents/operations/AgentOperationHighlight";
 import { useUiStore } from "../../store/useUiStore";
 import FeatureAgentLinks from "./FeatureAgentLinks";
+import { FeatureTaskLinks } from "./FeatureTaskLinks";
+import { useOptionalProjectContext } from "../../workbench/ProjectContext";
 
 export const FEATURE_STATUS_OPTIONS = (
   Object.keys(PLANNING_FEATURE_STATUS_LABELS) as PlanningFeatureStatus[]
@@ -117,6 +119,10 @@ export function PlanningFeatureCard({
   const planName = usePlanningStore(
     (s) => s.plans.find((p) => p.id === feature.project_id)?.name ?? "未知计划",
   );
+  const plan = usePlanningStore((s) => s.plans.find((p) => p.id === feature.project_id));
+  const projectContext = useOptionalProjectContext();
+  const rootId = plan?.workspace_project_id;
+  const root = projectContext && projectContext.projectId === rootId ? projectContext.selectedProject : null;
   const showToast = useUiStore((s) => s.showToast);
   // 只为当前功能订阅 Agent 操作：其他功能变化不会让本卡重渲染。
   const agentOperation = useAgentOperationSurface("feature", feature.id, feature.project_id);
@@ -329,6 +335,8 @@ export function PlanningFeatureCard({
           </div>
 
           <FeatureAgentLinks featureId={feature.id} />
+          {rootId && root && <FeatureTaskLinks workspaceProjectId={rootId} planId={feature.project_id}
+            featureId={feature.id} readOnly={root.status === "archived" || Boolean(plan?.archived)} />}
 
           <div className="planning-steps">
             <div className="planning-steps-head">

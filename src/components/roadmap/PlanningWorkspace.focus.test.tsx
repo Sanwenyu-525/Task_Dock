@@ -8,7 +8,7 @@
 //! - 项目不存在 / 计划缺失 / 对象不存在 / 过期意图：明确反馈，不伪装成功。
 //! bridge planning 命令全部 mock，store 用真实实例；ProjectContext 用受控替身。
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -261,6 +261,61 @@ describe("PlanningWorkspace 精确定位意图（roadmapFocus）", () => {
     expect(usePlanningStore.getState().activePlanId).toBe("p2");
     expect(intentToast("无法精确定位")).toBe(false);
     expect(useUiStore.getState().roadmapFocusRequest).toBeNull();
+  });
+
+  it("P2 精确打开同项目的非激活计划功能，不持久化切换 active plan", async () => {
+    const inactive = {...plan("p-old", "历史计划", "root-a"), archived: true};
+    mockPlanResolve({ "root-a": "p1" });
+    bridge.planningListProjects.mockResolvedValue([PLAN_A, inactive]);
+    bridge.planningListFeatures.mockImplementation(async (pid: string) =>
+      pid === inactive.id ? [feat("f-old", inactive.id, "历史功能")] : [F1],
+    );
+    bridge.planningListMilestones.mockResolvedValue([]);
+    seedStore([PLAN_A, inactive]);
+    render(<WorkspaceHarness initialProjectId="root-a" projects={ROOTS}><PlanningWorkspace initialPlanId="p1" /></WorkspaceHarness>);
+    await waitFor(() => expect(usePlanningStore.getState().loadedForPlan).toBe("p1"));
+    act(() => useUiStore.getState().requestRoadmapFocus({ projectId: "root-a", featureId: "f-old", planId: inactive.id }));
+    expect(await screen.findByText("历史功能")).toBeTruthy();
+    expect(usePlanningStore.getState().loadedForPlan).toBe(inactive.id);
+    expect(screen.getByText("归档只读")).toBeTruthy();
+    expect((await bridge.projectHubGetProject("root-a")).planId).toBe("p1");
+  });
+
+  it("P2 preserves an exact intent when the editor mounts from another module under StrictMode", async () => {
+    const inactive = plan("p-old", "历史计划", "root-a");
+    mockPlanResolve({ "root-a": "p1" });
+    bridge.planningListProjects.mockResolvedValue([PLAN_A, inactive]);
+    bridge.planningListFeatures.mockImplementation(async (pid: string) =>
+      pid === inactive.id ? [feat("f-old", inactive.id, "重新挂载的精确功能")] : [F1],
+    );
+    bridge.planningListMilestones.mockResolvedValue([]);
+    seedStore([PLAN_A, inactive]);
+    useUiStore.getState().requestRoadmapFocus({
+      projectId: "root-a", featureId: "f-old", planId: inactive.id, revealProjectManagement: true,
+    });
+    render(<StrictMode><WorkspaceHarness initialProjectId="root-a" projects={ROOTS}>
+      <PlanningWorkspace initialPlanId="p1" />
+    </WorkspaceHarness></StrictMode>);
+    expect(await screen.findByText("重新挂载的精确功能")).toBeTruthy();
+    expect(usePlanningStore.getState().loadedForPlan).toBe(inactive.id);
+    expect(bridge.planningListFeatures.mock.calls).toEqual([[inactive.id]]);
+  });
+
+  it("ADR-0027: opens the exact feature from a legacy roadmap link without a plan ID on StrictMode mount", async () => {
+    mockPlanResolve({ "root-a": "p1" });
+    bridge.planningListProjects.mockResolvedValue([PLAN_A]);
+    bridge.planningListFeatures.mockResolvedValue([F1]);
+    bridge.planningListMilestones.mockResolvedValue([]);
+    seedStore([PLAN_A]);
+    setIntent({ projectId: "root-a", featureId: F1.id });
+    render(<StrictMode><WorkspaceHarness initialProjectId="root-a" projects={ROOTS}>
+      <PlanningWorkspace initialPlanId="p1" />
+    </WorkspaceHarness></StrictMode>);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "功能列表" }).getAttribute("aria-selected")).toBe("true"));
+    const feature = (await screen.findByText(F1.title)).closest("[data-feature-id]");
+    expect(feature?.getAttribute("data-feature-id")).toBe(F1.id);
+    expect(feature?.querySelector('button[aria-expanded="true"]')).not.toBeNull();
+    expect(bridge.projectHubGetProject.mock.calls).toEqual([["root-a"]]);
   });
 
   it("项目不存在：明确反馈并停在当前视图，不切换项目", async () => {

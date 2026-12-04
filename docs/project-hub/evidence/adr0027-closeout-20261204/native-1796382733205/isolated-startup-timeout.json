@@ -1,0 +1,11 @@
+{
+  "metadata": {
+    "currentWindow": {
+      "label": "main"
+    },
+    "currentWebview": {
+      "label": "main"
+    }
+  },
+  "body": "!\n启动超时\n\n界面加载比预期慢。可以继续等待，或重新加载。\n\n继续等待\n重新加载\n复制诊断信息\n\n继续等待或重新加载只会重启界面，不会删除已保存的任务与设置；反复失败时请先复制诊断信息再重启应用。\n\nTask Dock\n\n正在加载设置…"
+}

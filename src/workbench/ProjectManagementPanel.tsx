@@ -55,6 +55,7 @@ import { errorMessage } from "../lib/errors";
 import { formatLocalizedDateTime } from "../i18n/format";
 import { useUiStore } from "../store/useUiStore";
 import { SectionTabs, Select, WorkspaceState } from "../components/ui";
+import ProjectPlanContainers from "./ProjectPlanContainers";
 import "./ProjectManagementPanel.css";
 
 /**
@@ -213,7 +214,7 @@ export default function ProjectManagementPanel({
   const [staleError, setStaleError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = useState<ProjectManagementView>("plan");
-  const [planMode, setPlanMode] = useState<"summary" | "edit">("summary");
+  const [planMode, setPlanMode] = useState<"summary" | "edit" | "exact">("summary");
   /** 手动刷新：重取一次快照（不轮询）。 */
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -313,7 +314,7 @@ export default function ProjectManagementPanel({
     if (!roadmapFocusRequest) return;
     if (roadmapFocusRequest.projectId !== projectId) return;
     setView("plan");
-    setPlanMode("edit");
+    setPlanMode(roadmapFocusRequest.planId ? "exact" : "edit");
   }, [roadmapFocusRequest, projectId]);
 
   // 快照归属二次校验：只有 project.id 与当前 projectId 一致才允许渲染。
@@ -419,6 +420,9 @@ export default function ProjectManagementPanel({
             onPlanMode={setPlanMode}
             onSwitchModule={onSwitchModule}
             onRetry={() => setReloadToken((n) => n + 1)}
+            planContainers={active ? <ProjectPlanContainers projectId={projectId} projectRevision={active.project.revision}
+              activePlanId={active.project.activePlanId} readOnly={archived || active.project.status === "archived"}
+              refreshToken={reloadToken} onRefreshSnapshot={() => reload(projectId)} /> : null}
           />
         ) : null}
 
@@ -454,13 +458,15 @@ function PlanView({
   onPlanMode,
   onSwitchModule,
   onRetry,
+  planContainers,
 }: {
   snapshot: ProjectHubSnapshot | null;
   loading: boolean;
-  planMode: "summary" | "edit";
+  planMode: "summary" | "edit" | "exact";
   onPlanMode: (mode: "summary" | "edit") => void;
   onSwitchModule?: (module: WorkspaceModuleId) => void;
   onRetry: () => void;
+  planContainers: React.ReactNode;
 }) {
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
 
@@ -602,8 +608,8 @@ function PlanView({
               </button>
               <button
                 type="button"
-                className={`ws-btn ws-btn-quiet ${planMode === "edit" ? "ws-btn-primary" : ""}`}
-                aria-pressed={planMode === "edit"}
+                className={`ws-btn ws-btn-quiet ${planMode !== "summary" ? "ws-btn-primary" : ""}`}
+                aria-pressed={planMode !== "summary"}
                 onClick={() => onPlanMode("edit")}
               >
                 编辑阶段与功能
@@ -612,14 +618,16 @@ function PlanView({
           ) : null}
         </div>
 
-        {!hasPlan ? (
+        {planContainers}
+        {/* Exact navigation may reveal an inactive plan without making it active. */}
+        {!hasPlan && planMode !== "exact" ? (
           <WorkspaceState
             kind="prerequisite"
             title="项目还没有可用的计划"
-            hint="项目根没有 active 计划时不会自动挑选其他计划。新建项目会自动创建初始计划；当前没有独立的新建计划入口。"
+            hint="项目根没有当前计划。可激活本项目已有的计划，或明确创建一个新计划。"
             testId="pm-plan-no-plan"
           />
-        ) : planMode === "edit" ? (
+        ) : planMode !== "summary" ? (
           <section className="pm-embed" aria-label="规划编辑（复用 PlanningWorkspace）">
             {/* 全局 projectId 仍是 workspace_projects.id；planId 由 PlanningWorkspace
                 自己按项目根快照解析，不在这里传第二套项目上下文。 */}

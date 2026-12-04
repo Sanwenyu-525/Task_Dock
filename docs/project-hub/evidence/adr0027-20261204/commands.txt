@@ -1,0 +1,24 @@
+exit=1 | npm test -- --maxWorkers=1 [ADR component suites]
+exit=2 | npm run typecheck
+exit=0 | npm run arch:guard
+exit=0 | npm run arch:boundary
+exit=0 | npm run styles:guard
+exit=0 | npm run docs:check
+exit=1 | npm run docs:check:strict
+exit=0 | npm test -- --maxWorkers=1 src/workbench/WorkbenchShell.test.tsx src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectSettingsPanel.test.tsx
+exit=0 | git diff --check (ADR scoped tracked files)
+exit=0 | npm run typecheck (rerun)
+exit=0 | npm run build -- --outDir tmp/adr0027-final-20261204/browser-build
+exit=0 | npm run docs:check (current report links)
+exit=1 | npm run docs:check:strict (current report links)
+2026-12-04T12:34:33.6551507+08:00 | 2026-12-04T12:35:08.8098120+08:00 | exit=1 | node tmp/adr0027-final-20261204/native-acceptance.mjs --run (current independent Debug + current Vite)
+exit=1 | npm test -- --maxWorkers=1 src/components/roadmap/PlanningWorkspace.focus.test.tsx -t ADR-0027 (before fix)
+exit=0 | npm test -- --maxWorkers=1 src/components/roadmap/PlanningWorkspace.focus.test.tsx (legacy plus exact P2)
+2026-12-04T12:36:32.9387164+08:00 | 2026-12-04T12:36:52.6358864+08:00 | exit=0 | node tmp/adr0027-final-20261204/native-acceptance.mjs --run (pinned current Debug, after legacy-link fix)
+exit=0 | npm run docs:check (direct evidence links)
+exit=1 | npm run docs:check:strict (direct evidence links)
+exit=1 | npm test -- --maxWorkers=1 src/workbench/WorkbenchShell.test.tsx -t 显式清除游戏草案 (before auto-prefill fix)
+exit=0 | npm test -- --maxWorkers=1 src/workbench/WorkbenchShell.test.tsx src/workbench/ProjectManagementPanel.test.tsx src/workbench/ProjectSettingsPanel.test.tsx src/components/roadmap/PlanningWorkspace.focus.test.tsx (final redraw and navigation)
+exit=0 | npm run typecheck (after native deep-link and draft fixes)
+exit=0 | npm run build -- --outDir [isolated C temp] (after final typecheck)
+2026-12-04T12:58:52.0913841+08:00 | 2026-12-04T12:59:16.4635870+08:00 | exit=0 | node tmp/adr0027-final-20261204/native-acceptance.mjs --run (current pointer-repair Debug)

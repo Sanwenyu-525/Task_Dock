@@ -1,0 +1,18 @@
+
+running 2 tests
+test creates_and_activates_atomic_same_root_plan_and_preserves_other_plans ... ok
+
+thread 'repairs_missing_pointer_without_overwriting_valid_plan_revision_or_archived_roots' (123624) panicked at src-tauri/tests/adr0027_plan_recovery.rs:82:5:
+assertion `left == right` failed
+  left: (Some("6865f7f5-d4a2-4e34-a5d8-cfccfe16b526"), 2)
+ right: (Some("6865f7f5-d4a2-4e34-a5d8-cfccfe16b526"), 3)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test repairs_missing_pointer_without_overwriting_valid_plan_revision_or_archived_roots ... FAILED
+
+failures:
+
+failures:
+    repairs_missing_pointer_without_overwriting_valid_plan_revision_or_archived_roots
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+

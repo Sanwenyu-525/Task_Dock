@@ -1,0 +1,395 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/roadmap/PlanningWorkspace.focus.test.tsx -t ADR-0027
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ❯ src/components/roadmap/PlanningWorkspace.focus.test.tsx (26 tests | 1 failed | 25 skipped) 1070ms
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > 定位功能成功：切换项目根 → 解析计划 → 打开功能视图并聚焦
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > P2 精确打开同项目的非激活计划功能，不持久化切换 active plan
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > P2 preserves an exact intent when the editor mounts from another module under StrictMode
+   × PlanningWorkspace 精确定位意图（roadmapFocus） > ADR-0027: opens the exact feature from a legacy roadmap link without a plan ID on StrictMode mount 1069ms
+     → expected 'false' to be 'true' // Object.is equality
+
+Ignored nodes: comments, script, style
+[36m<html[39m
+  [33mdata-locale[39m=[32m"zh-CN"[39m
+  [33mlang[39m=[32m"zh-CN"[39m
+[36m>[39m
+  [36m<head />[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"planning-workspace page-fill"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"planning-view-bar"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33maria-label[39m=[32m"规划视图"[39m
+            [33mclass[39m=[32m"planning-view-tabs"[39m
+            [33mrole[39m=[32m"tablist"[39m
+          [36m>[39m
+            [36m<button[39m
+              [33maria-selected[39m=[32m"true"[39m
+              [33mclass[39m=[32m"planning-view-tab is-active"[39m
+              [33mrole[39m=[32m"tab"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-layout-dashboard"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"13"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"13"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"9"[39m
+                  [33mrx[39m=[32m"1"[39m
+                  [33mwidth[39m=[32m"7"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"5"[39m
+                  [33mrx[39m=[32m"1"[39m
+                  [33mwidth[39m=[32m"7"[39m
+                  [33mx[39m=[32m"14"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"9"[39m
+                  [33mrx[39m=[32m"1"[39m
+                  [33mwidth[39m=[32m"7"[39m
+                  [33mx[39m=[32m"14"[39m
+                  [33my[39m=[32m"12"[39m
+                [36m/>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"5"[39m
+                  [33mrx[39m=[32m"1"[39m
+                  [33mwidth[39m=[32m"7"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"16"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m项目总览[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-selected[39m=[32m"false"[39m
+              [33mclass[39m=[32m"planning-view-tab "[39m
+              [33mrole[39m=[32m"tab"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-layout-list"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"13"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"13"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"7"[39m
+                  [33mrx[39m=[32m"1"[39m
+                  [33mwidth[39m=[32m"7"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"7"[39m
+                  [33mrx[39m=[32m"1"[39m
+                  [33mwidth[39m=[32m"7"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"14"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M14 4h7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M14 9h7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M14 15h7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M14 20h7"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m功能列表[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-selected[39m=[32m"false"[39m
+              [33mclass[39m=[32m"planning-view-tab "[39m
+              [33mrole[39m=[32m"tab"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-square-kanban"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"13"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"13"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<rect[39m
+                  [33mheight[39m=[32m"18"[39m
+                  [33mrx[39m=[32m"2"[39m
+                  [33mwidth[39m=[32m"18"[39m
+                  [33mx[39m=[32m"3"[39m
+                  [33my[39m=[32m"3"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M8 7v7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M12 7v4"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M16 7v9"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m功能看板[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-selected[39m=[32m"false"[39m
+              [33mclass[39m=[32m"planning-view-tab "[39m
+              [33mrole[39m=[32m"tab"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-flag"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"13"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39...
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > 项目不存在：明确反馈并停在当前视图，不切换项目
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > 项目根没有可用计划：明确反馈，不伪装定位成功
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > 功能不存在：落到当前计划功能列表并反馈，不伪装定位成功
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > 定位到存在的里程碑：进入功能视图并按里程碑过滤
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > 仅项目级定位：切换项目根并停在项目总览
+   ↓ PlanningWorkspace 精确定位意图（roadmapFocus） > 过期意图（TTL）：静默跳过，不切换项目也不反馈
+   ↓ PlanningWorkspace 全局搜索定位（planning 分类） > feature 意图：parentId 是计划 ID，workspaceProjectId 是项目根 → 切项目定位功能
+   ↓ PlanningWorkspace 全局搜索定位（planning 分类） > feature 意图缺 workspaceProjectId：从计划列表归属解析项目根
+   ↓ PlanningWorkspace 全局搜索定位（planning 分类） > 孤儿计划（未关联项目根）：明确反馈，不把计划 ID 当项目 ID
+   ↓ PlanningWorkspace 空态（ADR-0010 §5.5） > 全局无项目：不自动选任何项目，显示无项目空态
+   ↓ PlanningWorkspace 空态（ADR-0010 §5.5） > 当前项目没有可用计划：显示明确空态而不是别的项目的计划
+   ↓ PlanningWorkspace 空态（ADR-0010 §5.5） > 兼容深链 initialPlanId：归属当前项目时优先查看该计划
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 快照归属不符：拒绝解析并明确报错，不加载任何计划
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 快照加载失败：明确反馈解析失败，不误报「尚无可用计划」
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 搜索目标计划不是项目激活计划：拒绝打开，不切换项目
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 搜索项目根快照归属不符：取消定位并明确反馈
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 计划列表加载失败：反馈解析失败，不误报孤儿计划
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 定位等待快照时用户手动切走项目：旧定位静默放弃，不抢新项目视图
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 用户在定位途中切换视图：旧定位不得把视图拉回
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 深链 initialPlanId 变化（p1→p1b）：新的合法目标可以再次消费
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 深链计划不属于当前项目：明确反馈且不加载
+   ↓ PlanningWorkspace 归属校验与定位竞态（ADR-0010 收尾） > 功能不属于当前计划：不伪装定位成功，落回功能列表并反馈
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/roadmap/PlanningWorkspace.focus.test.tsx > PlanningWorkspace 精确定位意图（roadmapFocus） > ADR-0027: opens the exact feature from a legacy roadmap link without a plan ID on StrictMode mount
+AssertionError: expected 'false' to be 'true' // Object.is equality
+
+Ignored nodes: comments, script, style
+<html
+  data-locale="zh-CN"
+  lang="zh-CN"
+>
+  <head />
+  <body>
+    <div>
+      <div
+        class="planning-workspace page-fill"
+      >
+        <div
+          class="planning-view-bar"
+        >
+          <div
+            aria-label="规划视图"
+            class="planning-view-tabs"
+            role="tablist"
+          >
+            <button
+              aria-selected="true"
+              class="planning-view-tab is-active"
+              role="tab"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-layout-dashboard"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="13"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  height="9"
+                  rx="1"
+                  width="7"
+                  x="3"
+                  y="3"
+                />
+                <rect
+                  height="5"
+                  rx="1"
+                  width="7"
+                  x="14"
+                  y="3"
+                />
+                <rect
+                  height="9"
+                  rx="1"
+                  width="7"
+                  x="14"
+                  y="12"
+                />
+                <rect
+                  height="5"
+                  rx="1"
+                  width="7"
+                  x="3"
+                  y="16"
+                />
+              </svg>
+              项目总览
+            </button>
+            <button
+              aria-selected="false"
+              class="planning-view-tab "
+              role="tab"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-layout-list"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="13"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  height="7"
+                  rx="1"
+                  width="7"
+                  x="3"
+                  y="3"
+                />
+                <rect
+                  height="7"
+                  rx="1"
+                  width="7"
+                  x="3"
+                  y="14"
+                />
+                <path
+                  d="M14 4h7"
+                />
+                <path
+                  d="M14 9h7"
+                />
+                <path
+                  d="M14 15h7"
+                />
+                <path
+                  d="M14 20h7"
+                />
+              </svg>
+              功能列表
+            </button>
+            <button
+              aria-selected="false"
+              class="planning-view-tab "
+              role="tab"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-square-kanban"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="13"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  height="18"
+                  rx="2"
+                  width="18"
+                  x="3"
+                  y="3"
+                />
+                <path
+                  d="M8 7v7"
+                />
+                <path
+                  d="M12 7v4"
+                />
+                <path
+                  d="M16 7v9"
+                />
+              </svg>
+              功能看板
+            </button>
+            <button
+              aria-selected="false"
+              class="planning-view-tab "
+              role="tab"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-flag"
+                fill="none"
+                height="13"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"[39...
+
+Expected: "true"
+Received: "false"
+
+ ❯ src/components/roadmap/PlanningWorkspace.focus.test.tsx:314:105
+    312|       <PlanningWorkspace initialPlanId="p1" />
+    313|     </WorkspaceHarness></StrictMode>);
+    314|     await waitFor(() => expect(screen.getByRole("tab", { name: "功能列表" …
+       |                                                                                                         ^
+    315|     const feature = (await screen.findByText(F1.title)).closest("[data…
+    316|     expect(feature?.getAttribute("data-feature-id")).toBe(F1.id);
+ ❯ runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:47:12
+ ❯ checkCallback node_modules/@testing-library/dom/dist/wait-for.js:124:77
+ ❯ Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:118:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 25 skipped (26)
+   Start at  12:35:51
+   Duration  8.68s (transform 1.46s, setup 32ms, collect 4.82s, tests 1.07s, environment 2.40s, prepare 119ms)
+

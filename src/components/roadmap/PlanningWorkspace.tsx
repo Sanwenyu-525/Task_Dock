@@ -72,6 +72,14 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
   const planResolveSeq = useRef(0);
   // 定位意图代际：新定位或用户手动操作都会作废旧定位（含跨项目的迟到回包）。
   const locateRunSeq = useRef(0);
+  // A location owns the initial plan load during StrictMode mount replay.
+  // Legacy object links also own it: they resolve the active plan without a planId.
+  const exactFocus = useRef<{ projectId: string } | null>(null);
+  const hasRoadmapFocus = useCallback((rootId: string) => {
+    const pending = useUiStore.getState().roadmapFocusRequest;
+    return exactFocus.current?.projectId === rootId ||
+      (pending?.projectId === rootId && pending.expiresAt >= Date.now());
+  }, []);
   // 最新全局项目根：await 之后的归属校验必须用最新值，不能依赖闭包旧值。
   const projectIdRef = useRef<string | null>(projectId);
   useEffect(() => {
@@ -153,26 +161,27 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
       setPlanResolveError(null);
       return;
     }
+    if (hasRoadmapFocus(projectId)) return;
     // 项目切换：旧计划的选中态立即失效，避免解析失败时把上一个项目的计划
     // 数据显示在新项目名下（ADR-0010 §3.8）。
     if (usePlanningStore.getState().activePlanId !== null) {
       usePlanningStore.setState({ activePlanId: null, loadedForPlan: null });
     }
     void resolvePlanForProject(projectId);
-  }, [projectId, resolvePlanForProject]);
+  }, [projectId, resolvePlanForProject, hasRoadmapFocus]);
 
   // 当前计划被删除后 activePlanId 变 null：重新解析一次（快照无计划 → 明确空态）。
   useEffect(() => {
-    if (!projectId || activePlanId || planResolve !== "idle") return;
+    if (!projectId || activePlanId || planResolve !== "idle" || hasRoadmapFocus(projectId)) return;
     void resolvePlanForProject(projectId);
-  }, [projectId, activePlanId, planResolve, resolvePlanForProject]);
+  }, [projectId, activePlanId, planResolve, resolvePlanForProject, hasRoadmapFocus]);
 
   // ── 兼容深链：项目中枢传入的 active 计划 ID 优先查看 ────────────────
   // 目标计划必须能证明归属当前项目根；按 (项目根, 计划) 组合消费一次：
   // 新的合法目标（计划或项目变化）可再次消费，相同目标不重复加载。
   const consumedDeepLink = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialPlanId || !projectId) return;
+    if (!initialPlanId || !projectId || hasRoadmapFocus(projectId)) return;
     if (planResolve !== "idle") return;
     if (plansLoading) return;
     const key = `${projectId}:${initialPlanId}`;
@@ -193,6 +202,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
   }, [
     initialPlanId,
     projectId,
+    hasRoadmapFocus,
     planResolve,
     plans,
     plansLoading,
@@ -280,7 +290,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
   );
 
   const runRoadmapFocus = useCallback(
-    async (target: { projectId: string; featureId?: string; milestoneId?: string }) => {
+    async (target: { projectId: string; featureId?: string; milestoneId?: string; planId?: string }) => {
       const seq = ++locateRunSeq.current;
       const targetRoot = target.projectId;
       // 1. 对齐全局项目根（ADR-0010：导航 projectId 是项目根，不是计划 ID）。
@@ -298,7 +308,28 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
       // 用户手动切走（等待期间改选了别的项目）：静默放弃，不抢当前视图、不误报失败。
       if (projectIdRef.current !== targetRoot) return;
       // 2. 由项目根权威快照解析计划（快照归属、计划有效性与数据落位都在解析器内校验）。
-      const resolved = await resolvePlanForProject(targetRoot);
+      let resolved: PlanResolveResult;
+      if (target.planId) {
+        let state = usePlanningStore.getState();
+        if (!state.plans.some((plan) => plan.id === target.planId)) {
+          await loadPlans();
+          if (seq !== locateRunSeq.current || projectIdRef.current !== targetRoot) return;
+          state = usePlanningStore.getState();
+        }
+        const plan = state.plans.find((entry) => entry.id === target.planId);
+        if (state.plansError || !plan || plan.workspace_project_id !== targetRoot) {
+          showToast("目标计划不可读取或不属于该项目，无法精确定位功能", { kind: "warning" });
+          return;
+        }
+        // An explicit location wins over an in-flight default active-plan read,
+        // without persisting a different active_plan_id for the project.
+        planResolveSeq.current += 1;
+        if (initialPlanId) consumedDeepLink.current = targetRoot + ":" + initialPlanId;
+        setPlanResolve("idle");
+        resolved = { ok: true, planId: plan.id };
+      } else {
+        resolved = await resolvePlanForProject(targetRoot);
+      }
       if (seq !== locateRunSeq.current) return;
       if (projectIdRef.current !== targetRoot) return;
       if (!resolved.ok) {
@@ -334,6 +365,8 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
       waitForProjectContext,
       resolvePlanForProject,
       selectPlan,
+      loadPlans,
+      initialPlanId,
       locateFeatureOrMilestone,
       showToast,
     ],
@@ -346,8 +379,17 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
     if (!roadmapFocusRequest) return;
     const target = consumeRoadmapFocus();
     if (!target) return;
-    void runRoadmapFocus(target);
-  }, [roadmapFocusRequest, consumeRoadmapFocus, runRoadmapFocus]);
+    const guard = { projectId: target.projectId };
+    exactFocus.current = guard;
+    void runRoadmapFocus(target).finally(() => {
+      if (exactFocus.current !== guard) return;
+      exactFocus.current = null;
+      // An invalid exact reference must still leave the current project navigable.
+      if (target.planId && projectIdRef.current === target.projectId && !usePlanningStore.getState().activePlanId) {
+        void resolvePlanForProject(target.projectId);
+      }
+    });
+  }, [roadmapFocusRequest, consumeRoadmapFocus, runRoadmapFocus, resolvePlanForProject]);
 
   // ── 全局搜索定位（planning 分类）────────────────────────────────────
   // 搜索契约（ADR-0010）：feature/milestone 的 parentId 是**计划 ID**，

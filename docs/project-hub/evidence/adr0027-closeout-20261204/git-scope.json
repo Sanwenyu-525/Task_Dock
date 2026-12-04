@@ -1,0 +1,22 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "branchLine": "## main...origin/main [ahead 2]",
+  "scopeStatus": [
+    " M docs/adr/0027-project-workspace-single-lifecycle-entry.md",
+    " M docs/adr/README.md",
+    " M docs/project-hub/README.md",
+    " M src-tauri/src/lib.rs",
+    " M src-tauri/src/project_hub/commands.rs",
+    " M src-tauri/src/project_hub/service/plan_ops.rs",
+    " M src/lib/bridge.ts",
+    " M src/workbench/ProjectManagementPanel.css",
+    " M src/workbench/ProjectManagementPanel.test.tsx",
+    " M src/workbench/WorkbenchShell.test.tsx",
+    " M src/workbench/WorkbenchShell.tsx",
+    "?? docs/project-hub/11-ADR-0027最终整改与验收-2026-12-04.md",
+    "?? src-tauri/src/project_hub/service/plan_ops/containers_tests.rs",
+    "?? src/workbench/ProjectPlanContainers.tsx"
+  ],
+  "scopedStaging": [],
+  "notes": "Mixed shared paths list status only; only named follow-up hunks are owned. Existing agent changes were not staged, reverted, or committed."
+}

@@ -3,8 +3,9 @@
  */
 //! 项目管理页（01 页）状态机、三视图从属结构、能力资源状态区分与只读边界测试。
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acquirePendingPlanCreate, readPendingPlanCreate } from "../lib/projectHub/pendingPlanCreate";
 
 const bridge = vi.hoisted(() => ({
   projectHubGetProject: vi.fn(),
@@ -15,7 +16,16 @@ const bridge = vi.hoisted(() => ({
   projectHubResourceValidate: vi.fn(),
 }));
 
-vi.mock("../lib/bridge", () => bridge);
+const planApi = vi.hoisted(() => ({
+  projectHubPlanList: vi.fn(),
+  projectHubPlanCreate: vi.fn(),
+  projectHubPlanActivate: vi.fn(),
+  projectHubPlanFindCreated: vi.fn(),
+  projectHubPlanRestore: vi.fn(),
+}));
+vi.mock("../lib/bridge", () => ({ ...bridge, ...planApi }));
+beforeEach(() => planApi.projectHubPlanList.mockResolvedValue([]));
+
 // 计划编辑器按需挂载：测试只验证入口联动，不拉整条规划 UI。
 vi.mock("../components/roadmap/PlanningWorkspace", () => ({
   default: () => <div data-testid="planning-stub" />,
@@ -459,4 +469,208 @@ describe("项目管理页", () => {
 
     await waitFor(() => expect(screen.getByTestId("pm-delivery-empty")).toBeTruthy());
   });
+});
+
+describe("ADR-0027 当前计划恢复", () => {
+  const noActive = () => {
+    const base = makeSnapshot();
+    return { ...base, project: { ...base.project, activePlanId: null }, planId: null };
+  };
+  const plan = (id: string, isActive = false, archived = false) => ({
+    id, projectId: "p1", name: "项目备用计划", description: "", status: "planning",
+    targetDate: null, isActive, archived, revision: 2, createdAt: STAMP, updatedAt: STAMP,
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    planApi.projectHubPlanList.mockReset().mockResolvedValue([]);
+    planApi.projectHubPlanCreate.mockReset();
+    planApi.projectHubPlanActivate.mockReset();
+    planApi.projectHubPlanFindCreated.mockReset();
+    planApi.projectHubPlanRestore.mockReset();
+  });
+
+  it("没有当前计划时显示属于本项目的计划，显式激活后刷新项目快照及计划", async () => {
+    bridge.projectHubGetProject.mockResolvedValueOnce(noActive()).mockResolvedValue(makeSnapshot());
+    planApi.projectHubPlanList.mockResolvedValueOnce([plan("plan-1")]).mockResolvedValue([plan("plan-1", true)]);
+    planApi.projectHubPlanActivate.mockResolvedValue(plan("plan-1", true));
+    renderPanel();
+    await screen.findByTestId("pm-plan-no-plan");
+    fireEvent.click(await screen.findByRole("button", { name: "激活计划" }));
+    fireEvent.click(await screen.findByRole("button", { name: "确认激活" }));
+    await waitFor(() => expect(planApi.projectHubPlanActivate).toHaveBeenCalledWith("p1", "plan-1", 3));
+    await waitFor(() => expect(screen.queryByTestId("pm-plan-no-plan")).toBeNull());
+    expect(planApi.projectHubPlanList).toHaveBeenCalledTimes(2);
+  });
+
+  it("创建只由显式确认发生；已归档项目只读", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    planApi.projectHubPlanCreate.mockResolvedValue(plan("plan-1", true));
+    const active = renderPanel();
+    await screen.findByText("本项目还没有计划。");
+    fireEvent.click(screen.getByRole("button", { name: "创建并激活新计划" }));
+    expect(planApi.projectHubPlanCreate).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "创建并激活" }));
+    await waitFor(() => expect(planApi.projectHubPlanCreate).toHaveBeenCalledWith("p1", 3, expect.any(String)));
+    await screen.findByText("已创建并激活计划");
+    expect(readPendingPlanCreate("p1")).toBeNull();
+    active.view.unmount();
+    planApi.projectHubPlanList.mockResolvedValue([plan("plan-archive", false, true)]);
+    renderPanel({ archived: true });
+    await screen.findByText(/项目备用计划/);
+    expect(screen.queryByRole("button", { name: "创建并激活新计划" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "激活计划" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /恢复计划/ })).toBeNull();
+  });
+
+  it("响应丢失后核对同一请求的权威回执，已提交则不重复写入", async () => {
+    bridge.projectHubGetProject.mockResolvedValueOnce(noActive()).mockResolvedValue(makeSnapshot());
+    planApi.projectHubPlanCreate.mockRejectedValueOnce(new Error("通信超时"));
+    planApi.projectHubPlanFindCreated.mockResolvedValueOnce({ status: "created", plan: plan("plan-1", true) });
+    renderPanel();
+    await screen.findByText("本项目还没有计划。");
+    fireEvent.click(screen.getByRole("button", { name: "创建并激活新计划" }));
+    fireEvent.click(await screen.findByRole("button", { name: "创建并激活" }));
+    await screen.findByText("已核实：该请求已经创建计划，未重复创建");
+    expect(planApi.projectHubPlanCreate).toHaveBeenCalledTimes(1);
+    expect(planApi.projectHubPlanFindCreated).toHaveBeenCalledWith("p1", planApi.projectHubPlanCreate.mock.calls[0][2]);
+    await waitFor(() => expect(planApi.projectHubPlanList).toHaveBeenCalledTimes(2));
+    expect(bridge.projectHubGetProject).toHaveBeenCalledTimes(2);
+  });
+
+  it("核对失败时不重发；查无回执后明确使用同一 ID 重试", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    planApi.projectHubPlanCreate.mockRejectedValueOnce(new Error("通信超时")).mockResolvedValueOnce(plan("plan-1", true));
+    planApi.projectHubPlanFindCreated.mockResolvedValueOnce({ status: "not_created" })
+      .mockRejectedValueOnce(new Error("核实通道暂不可用")).mockResolvedValueOnce({ status: "not_created" });
+    renderPanel();
+    await screen.findByText("本项目还没有计划。");
+    fireEvent.click(screen.getByRole("button", { name: "创建并激活新计划" }));
+    fireEvent.click(await screen.findByRole("button", { name: "创建并激活" }));
+    await screen.findByText(/尚未查到此请求的创建记录/);
+    const retry = await screen.findByRole("button", { name: "核实并继续" }) as HTMLButtonElement;
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    fireEvent.click(retry);
+    await screen.findByText(/暂时无法核实上次创建结果/);
+    expect(planApi.projectHubPlanCreate).toHaveBeenCalledTimes(1);
+    expect(readPendingPlanCreate("p1")).toBe(planApi.projectHubPlanCreate.mock.calls[0][2]);
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    fireEvent.click(retry);
+    await screen.findByText("已创建并激活计划");
+    expect(planApi.projectHubPlanCreate).toHaveBeenCalledTimes(2);
+    expect(planApi.projectHubPlanCreate.mock.calls[1]).toEqual(planApi.projectHubPlanCreate.mock.calls[0]);
+    expect(planApi.projectHubPlanFindCreated.mock.invocationCallOrder[2])
+      .toBeLessThan(planApi.projectHubPlanCreate.mock.invocationCallOrder[1]);
+  });
+
+  it("从计划管理页离开再返回时，仍能核实保存未确认的同一请求", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    planApi.projectHubPlanCreate.mockRejectedValueOnce(new Error("通信中断"));
+    planApi.projectHubPlanFindCreated.mockResolvedValueOnce({ status: "not_created" })
+      .mockResolvedValueOnce({ status: "created", plan: plan("plan-1", true) });
+    const first = renderPanel();
+    await screen.findByText("本项目还没有计划。");
+    fireEvent.click(screen.getByRole("button", { name: "创建并激活新计划" }));
+    fireEvent.click(await screen.findByRole("button", { name: "创建并激活" }));
+    await screen.findByText(/尚未查到此请求的创建记录/);
+    first.view.unmount();
+
+    renderPanel();
+    await screen.findByText("本项目还没有计划。");
+
+    await screen.findByText("已核实：该请求已经创建计划，未重复创建");
+    expect(planApi.projectHubPlanCreate).toHaveBeenCalledTimes(1);
+    expect(planApi.projectHubPlanFindCreated.mock.calls[1]).toEqual(planApi.projectHubPlanFindCreated.mock.calls[0]);
+  });
+
+  it("初次加载无回执只恢复原请求，不自动写入；用户确认后沿用原 ID", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    await acquirePendingPlanCreate("p1", () => "from-previous-webview");
+    await acquirePendingPlanCreate("p2", () => "other-project-token");
+    planApi.projectHubPlanFindCreated.mockResolvedValue({ status: "not_created" });
+    planApi.projectHubPlanCreate.mockResolvedValue(plan("new", true));
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "继续上次创建" }));
+    expect(planApi.projectHubPlanCreate).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "核实并继续" }));
+    await screen.findByText("已创建并激活计划");
+    expect(planApi.projectHubPlanFindCreated.mock.calls).toEqual([
+      ["p1", "from-previous-webview"], ["p1", "from-previous-webview"],
+    ]);
+    expect(planApi.projectHubPlanCreate).toHaveBeenCalledWith("p1", 3, "from-previous-webview");
+    expect(readPendingPlanCreate("p1")).toBeNull();
+    expect(readPendingPlanCreate("p2")).toBe("other-project-token");
+  });
+
+  it("装载时数据库不可用或旧版回执不兼容均保留原 ID 且不允许新建", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    await acquirePendingPlanCreate("p1", () => "unconfirmed");
+    planApi.projectHubPlanFindCreated.mockRejectedValueOnce(new Error("数据库暂不可用"))
+      .mockResolvedValueOnce(null);
+    renderPanel();
+    await screen.findByText(/数据库暂不可用/);
+    expect(screen.queryByRole("button", { name: "创建并激活新计划" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重新核实" }));
+    await screen.findByText(/计划回执格式不兼容/);
+    expect(readPendingPlanCreate("p1")).toBe("unconfirmed");
+    expect(planApi.projectHubPlanCreate).not.toHaveBeenCalled();
+  });
+
+  it("终结回执不会重放，用户确认放弃后才允许使用新 ID", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    await acquirePendingPlanCreate("p1", () => "deleted-plan");
+    planApi.projectHubPlanFindCreated.mockResolvedValue({ status: "created_but_deleted" });
+    planApi.projectHubPlanCreate.mockResolvedValue(plan("new", true));
+    renderPanel();
+    await screen.findByText(/该计划后来被删除/);
+    expect(screen.queryByRole("button", { name: "创建并激活新计划" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "放弃旧请求" }));
+    expect(readPendingPlanCreate("p1")).toBe("deleted-plan");
+    fireEvent.click(await screen.findByRole("button", { name: "确认放弃" }));
+    await screen.findByText(/已放弃旧请求/);
+    expect(readPendingPlanCreate("p1")).toBeNull();
+    expect(planApi.projectHubPlanCreate).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "创建并激活新计划" }));
+    fireEvent.click(await screen.findByRole("button", { name: "创建并激活" }));
+    await screen.findByText("已创建并激活计划");
+    expect(planApi.projectHubPlanCreate.mock.calls[0][2]).not.toBe("deleted-plan");
+  });
+
+  it("本机待处理记录写入失败时不调用计划创建", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    renderPanel();
+    const button = await screen.findByRole("button", { name: "创建并激活新计划" });
+    const reject = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("磁盘不可写"); });
+    try {
+      fireEvent.click(button);
+      fireEvent.click(await screen.findByRole("button", { name: "创建并激活" }));
+      await screen.findByText("磁盘不可写");
+      expect(planApi.projectHubPlanCreate).not.toHaveBeenCalled();
+    } finally { reject.mockRestore(); }
+  });
+
+  it("同日同名计划有序号；归档恢复失败不会显示成功，可显式选择恢复并激活", async () => {
+    bridge.projectHubGetProject.mockResolvedValue(noActive());
+    planApi.projectHubPlanList.mockResolvedValue([plan("x"), plan("z", false, true), plan("a")]);
+    planApi.projectHubPlanRestore.mockRejectedValueOnce(new Error("计划版本冲突"))
+      .mockResolvedValueOnce(plan("z", true));
+    renderPanel();
+    const others = await screen.findByRole("list", { name: "其他计划" });
+    expect(within(others).getByText("计划 1")).toBeTruthy();
+    expect(within(others).getByText("计划 2")).toBeTruthy();
+    const old = screen.getByRole("list", { name: "归档计划" });
+    expect(within(old).getByText("计划 3")).toBeTruthy();
+    fireEvent.click(within(old).getByRole("button", { name: /恢复计划/ }));
+    const confirm = await screen.findByRole("button", { name: "确认恢复" }) as HTMLButtonElement;
+    fireEvent.click(confirm);
+    await screen.findByText(/计划版本冲突/);
+    expect(planApi.projectHubPlanRestore).toHaveBeenNthCalledWith(1, "p1", "z", 3, false);
+    expect(screen.queryByText("已恢复并激活计划")).toBeNull();
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    fireEvent.click(screen.getByRole("checkbox", { name: "恢复后设为当前计划" }));
+    fireEvent.click(confirm);
+    await screen.findByText("已恢复并激活计划");
+    expect(planApi.projectHubPlanRestore).toHaveBeenNthCalledWith(2, "p1", "z", 3, true);
+  });
+
 });

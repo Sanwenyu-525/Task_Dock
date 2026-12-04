@@ -1,0 +1,32 @@
+.feature-task-trace-head,
+.feature-task-trace-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.feature-task-trace-head { justify-content: space-between; }
+.feature-task-trace-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.feature-task-trace-list li { padding-block: var(--space-2); }
+.feature-task-trace-list li + li { border-top: 1px solid var(--border-subtle); }
+.feature-task-trace-title {
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+.feature-task-trace-picker { display: grid; gap: var(--space-3); }
+.feature-task-trace-picker label { display: grid; gap: var(--space-1); }
+
+
+.feature-task-trace > p,
+.feature-task-trace-list li > span {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}

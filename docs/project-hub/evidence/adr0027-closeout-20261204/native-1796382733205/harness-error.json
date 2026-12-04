@@ -1,0 +1,3 @@
+{
+  "error": "page.evaluate: Target page, context or browser has been closed\n    at invoke (<REPO>\\tmp\\adr0027-closeout-20261204\\native-acceptance.mjs:102:66)\n    at <REPO>\\tmp\\adr0027-closeout-20261204\\native-acceptance.mjs:246:49\n    at async file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:246:3"
+}

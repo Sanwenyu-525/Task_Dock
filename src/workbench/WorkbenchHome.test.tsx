@@ -8,7 +8,7 @@
 //! - 被省略号截断的名称要能查看全文（悬停 + 键盘聚焦，复用全局 `data-tip`）；
 //! - 日期走 i18n 格式化，跨午夜后「今日」判定必须重算。
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
@@ -58,7 +58,9 @@ vi.mock("../store/useWorkflowsStore", () => ({
 
 import WorkbenchHome from "./WorkbenchHome";
 import { formatLocalizedDate } from "../i18n/format";
+import * as bridge from "../lib/bridge";
 import type { WorkspaceProject } from "../lib/bridge";
+import { useShelfStore } from "../store/useShelfStore";
 
 function project(overrides: Partial<WorkspaceProject> = {}): WorkspaceProject {
   return {
@@ -130,6 +132,45 @@ describe("WorkbenchHome", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /新建项目/ }));
     expect(onCreateProject).toHaveBeenCalledTimes(1);
+  });
+
+  it("资源概览五行打开对应实际暂存分类，计数为零也可访问", async () => {
+    const onNavigate = vi.fn();
+    const stats = vi.spyOn(bridge, "shelfStats").mockResolvedValue({
+      total: 3, file_count: 2, image_count: 1, folder_count: 0, link_count: 0, text_count: 0,
+      managed_bytes: 0, disk_bytes: 0, quota_mb: 0,
+    });
+    const shelfList = vi.spyOn(bridge, "shelfList").mockResolvedValue({ items: [], total: 0 });
+    const original = useShelfStore.getState();
+    try {
+      renderHome({ onNavigate });
+      const overview = await screen.findByRole("region", { name: "资源概览" });
+      for (const [label, kind, count] of [
+        ["文件", "file", 2], ["图片", "image", 1], ["文件夹", "folder", 0],
+        ["链接", "link", 0], ["文本", "text", 0],
+      ] as const) {
+        useShelfStore.setState({
+          filter: { search: "old", group_id: "old-group", kind: "all", favorite_only: true },
+          selectedIds: ["old"], detailId: "old",
+        });
+        const button = await within(overview).findByRole("button", { name: new RegExp("^" + label + "\\s+" + count + "$") });
+        await act(async () => { fireEvent.click(button); });
+        expect(onNavigate).toHaveBeenLastCalledWith("shelf");
+        expect(useShelfStore.getState().filter).toEqual({
+          kind, search: "", group_id: "all", favorite_only: false,
+        });
+        expect(useShelfStore.getState().detailId).toBeNull();
+        expect(useShelfStore.getState().selectedIds).toEqual([]);
+        expect(shelfList).toHaveBeenLastCalledWith(expect.objectContaining({
+          kind, search: undefined, group_id: "all", favorite_only: false, offset: 0,
+        }));
+      }
+      expect(shelfList).toHaveBeenCalledTimes(5);
+    } finally {
+      useShelfStore.setState(original);
+      stats.mockRestore();
+      shelfList.mockRestore();
+    }
   });
 
   it("导航类宫格与面板「查看全部」走 onNavigate", () => {

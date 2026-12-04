@@ -1,0 +1,37 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "sourceBefore": {
+    "src/workbench/ProjectPlanContainers.tsx": "d13bfc3776b6d4a48334b8249dc63e776f709475ffa8cf66a3bad34d1e8b04b1",
+    "src/lib/bridge.ts": "c78aa2024587e80774ab83f9d54e0666b2a60a7e1a4987529b03eaf64a7eb7f4",
+    "src/lib/projectHub/pendingPlanCreate.ts": "ac7128594e22ddb35dc10f37df2d2c6f8b61ef51f7adab7c35ba5860ea60f5b8",
+    "src-tauri/src/project_hub/commands.rs": "108476ef86e1b8396db64a0e57ad000d3f03e8c26fa7b67c644a5bd45f7416b0",
+    "src-tauri/src/project_hub/service/plan_ops.rs": "98aa3cdb0dc8223b46743604be1413a57ceb750ed1b19373d56ecf1a7ab5de2c"
+  },
+  "vite": "http://localhost:1420",
+  "steps": [
+    {
+      "name": "committed-capture-real-intent-and-inject-fault",
+      "status": "FAIL",
+      "error": "locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('option').filter({ hasText: '回执 A｜已提交（隔离验收）' }).first()\u001b[22m\n\n    at select (D:\\Develop\\task_dock\\docs\\project-hub\\evidence\\adr0027-receipt-20261204\\native-receipt-restart.mjs:195:80)\n    at async file:///D:/Develop/task_dock/docs/project-hub/evidence/adr0027-receipt-20261204/native-receipt-restart.mjs:255:7\n    at async step (D:\\Develop\\task_dock\\docs\\project-hub\\evidence\\adr0027-receipt-20261204\\native-receipt-restart.mjs:106:47)\n    at async file:///D:/Develop/task_dock/docs/project-hub/evidence/adr0027-receipt-20261204/native-receipt-restart.mjs:254:5"
+    }
+  ],
+  "processes": [
+    {
+      "phase": "start",
+      "session": 1,
+      "appPid": 112136,
+      "webviewPid": 166008,
+      "port": 5829
+    },
+    {
+      "phase": "stop",
+      "session": 1,
+      "appPid": 112136,
+      "webviewPid": 166008,
+      "cdpDisconnected": true,
+      "webviewExited": true
+    }
+  ],
+  "pageErrors": []
+}

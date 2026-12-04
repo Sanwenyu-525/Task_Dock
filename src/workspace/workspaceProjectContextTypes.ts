@@ -1,6 +1,7 @@
 //! 工作空间项目上下文契约；实现与事项/任务读取共用同一类型。
 import type { WorkspaceItem, WorkspaceItemStatus, WorkspaceTaskLink, WorkspaceInstance } from "../lib/bridge";
 import type { WorkspaceLayoutConfig, WorkspaceModuleId } from "./workspaceProfiles";
+import type { WorkspaceItemDeletePreview } from "./workspaceItemDeletion";
 
 export type WorkspaceLoadStatus = "idle" | "loading" | "ready" | "error";
 /** 导航只依赖项目实例/布局；事项、任务关联失败不算导航配置失败。 */
@@ -86,7 +87,7 @@ export interface WorkspaceProjectContext {
     patch: Partial<Pick<WorkspaceItem, "title" | "stage" | "status" | "parentId" | "sortOrder">>,
   ) => Promise<WorkspaceActionResult>;
   cycleItemStatus: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
-  removeItem: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
+  removeItem: (item: WorkspaceItem, preview?: WorkspaceItemDeletePreview) => Promise<WorkspaceActionResult>;
   addTaskLink: (taskId: string) => Promise<WorkspaceActionResult>;
   removeTaskLink: (taskId: string) => Promise<WorkspaceActionResult>;
   /** 已落地到「上一个项目」的写操作提示（切走后不写入新项目，但如实告知）。 */

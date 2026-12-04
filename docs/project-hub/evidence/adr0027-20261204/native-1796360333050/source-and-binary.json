@@ -1,0 +1,11 @@
+{
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "scopedStatus": "M src-tauri/src/lib.rs\n M src-tauri/src/project_hub/commands.rs\n M src-tauri/src/project_hub/service/plan_ops.rs\n M src/components/roadmap/PlanningWorkspace.focus.test.tsx\n M src/components/roadmap/PlanningWorkspace.tsx\n M src/lib/bridge.ts\n M src/workbench/ProjectManagementPanel.tsx\n M src/workbench/ProjectSettingsPanel.tsx\n M src/workbench/WorkbenchShell.test.tsx\n M src/workbench/WorkbenchShell.tsx\n?? src/workbench/ProjectPlanContainers.tsx",
+  "scopedDiffSha256": "92e2e3e0f78058e2d0af03f72198cae38c47ef410a053f37c62c7aab35da5658",
+  "newSourceFiles": {
+    "src/workbench/ProjectPlanContainers.tsx": "87d12350550f337809f953c39e4b291a3ecad7b12ac257cf5d78e7e28478ecfe"
+  },
+  "exe": "%TEMP%\\task-dock-adr0027-final-dev-A495F7E96A13.exe",
+  "exeSha256": "a495f7e96a134746120757cf98039f27cd4f220577de116b7f181dc720e01f06",
+  "viteUrl": "http://localhost:1420"
+}

@@ -1,0 +1,395 @@
+{
+  "report": [
+    {
+      "id": "01",
+      "label": "游戏草案锁定项目类型、保留取消项、真实创建游戏项目",
+      "status": "PASS",
+      "ms": 3265,
+      "detail": {
+        "projectKind": "game",
+        "phases": [
+          "创意设计",
+          "游戏设计文档",
+          "原型",
+          "核心玩法",
+          "美术",
+          "音频",
+          "测试",
+          "发布"
+        ],
+        "excluded": "一页创意案",
+        "disabledClicks": true
+      }
+    },
+    {
+      "id": "02",
+      "label": "显式清除游戏草案后可切小说，提交实际小说阶段",
+      "status": "PASS",
+      "ms": 2352,
+      "detail": {
+        "projectKind": "novel",
+        "phases": [
+          "世界观",
+          "人物",
+          "故事主线",
+          "分卷",
+          "章节",
+          "校对",
+          "完稿"
+        ],
+        "goal": "写一部以世界观和人物塑造为重点的长篇小说",
+        "structuredGoals": [
+          "写一部以世界观和人物塑造为重点的长篇小说"
+        ],
+        "gameGoalLeaked": false
+      }
+    },
+    {
+      "id": "03",
+      "label": "有计划但无 active：在现有管理面板恢复本项目已有计划",
+      "status": "PASS",
+      "ms": 2713,
+      "detail": {
+        "count": 1,
+        "originalReactivated": true,
+        "rootRevision": [
+          1,
+          2
+        ],
+        "unchangedPlanRevision": 1
+      }
+    },
+    {
+      "id": "04",
+      "label": "无任何计划：明确操作后创建并同事务激活",
+      "status": "PASS",
+      "ms": 1258,
+      "detail": {
+        "count": 1,
+        "projectIdDistinctFromPlanId": true,
+        "projectRevision": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "05",
+      "label": "同一项目创建第二计划并切回第一计划，拒绝跨项目计划",
+      "status": "PASS",
+      "ms": 879,
+      "detail": {
+        "count": 2,
+        "crossProjectActivationRejected": true,
+        "switchedToPrevious": true
+      }
+    },
+    {
+      "id": "06",
+      "label": "项目设置目标保存并回读；计划版本与项目根独立",
+      "status": "PASS",
+      "ms": 1633,
+      "detail": {
+        "projectRevision": [
+          1,
+          2
+        ],
+        "planRevision": 1
+      }
+    },
+    {
+      "id": "07",
+      "label": "A→B→C 与导航上下文隔离",
+      "status": "PASS",
+      "ms": 2849,
+      "detail": [
+        {
+          "name": "A｜游戏原型（合成验收）",
+          "planCount": 1,
+          "visiblePlanNames": [
+            "A｜游戏原型（合成验收）"
+          ]
+        },
+        {
+          "name": "B｜小说资料（合成验收）",
+          "planCount": 1,
+          "visiblePlanNames": [
+            "B｜小说资料（合成验收）"
+          ]
+        },
+        {
+          "name": "C｜零计划（合成验收）",
+          "planCount": 2,
+          "visiblePlanNames": [
+            "C｜零计划（合成验收）",
+            "C｜零计划（合成验收）"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "08",
+      "label": "旧 roadmap 深链落到 workspace/项目管理，精确展开功能",
+      "status": "PASS",
+      "ms": 1593,
+      "detail": {
+        "requestAccepted": 19008,
+        "realRoute": "workspace",
+        "exactFeature": true,
+        "featureTitle": "核心循环与系统",
+        "headerInViewport": true
+      }
+    },
+    {
+      "id": "09",
+      "label": "Global / Immersive 来回，920px 窄窗布局",
+      "status": "PASS",
+      "ms": 2091,
+      "detail": {
+        "width": 920,
+        "documentWidth": 920,
+        "planWidth": 668
+      }
+    },
+    {
+      "id": "10",
+      "label": "归档计划可保留、恢复或明确激活；归属限制不变",
+      "status": "PASS",
+      "ms": 15443,
+      "detail": {
+        "preservedCurrentWithoutOptIn": true,
+        "activatedWithOptIn": true,
+        "crossProjectRejected": true,
+        "archivedRootRejected": true
+      }
+    },
+    {
+      "id": "11",
+      "label": "真实 SQLite 提交后丢失 IPC 响应，先核对再恢复且不重复创建",
+      "status": "PASS",
+      "ms": 757,
+      "detail": {
+        "createCalls": 1,
+        "lookupCalls": 2,
+        "createdExactlyOnce": true
+      }
+    },
+    {
+      "id": "12",
+      "label": "Profile game：Global / Immersive × 400/460/600/920 CSS px",
+      "status": "PASS",
+      "ms": 5323,
+      "detail": [
+        {
+          "mode": "global",
+          "width": 920,
+          "documentWidth": 920,
+          "buttonLeft": 553.68359375,
+          "buttonRight": 645.3865280151367,
+          "buttonTop": 411.99981689453125,
+          "buttonBottom": 443.6898078918457,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "global",
+          "width": 600,
+          "documentWidth": 600,
+          "buttonLeft": 394.2297058105469,
+          "buttonRight": 486.4672088623047,
+          "buttonTop": 409.8547058105469,
+          "buttonBottom": 441.72941398620605,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "global",
+          "width": 460,
+          "documentWidth": 460,
+          "buttonLeft": 323.8869323730469,
+          "buttonRight": 415.7888870239258,
+          "buttonTop": 411.2010803222656,
+          "buttonBottom": 442.9598693847656,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "global",
+          "width": 400,
+          "documentWidth": 400,
+          "buttonLeft": 274.3811950683594,
+          "buttonRight": 366.70958709716797,
+          "buttonTop": 409.48992919921875,
+          "buttonBottom": 441.39605712890625,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 920,
+          "documentWidth": 920,
+          "buttonLeft": 553.684326171875,
+          "buttonRight": 645.3879928588867,
+          "buttonTop": 411.9969177246094,
+          "buttonBottom": 443.6871528625488,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 600,
+          "documentWidth": 600,
+          "buttonLeft": 394.3685607910156,
+          "buttonRight": 486.7419967651367,
+          "buttonTop": 409.3091735839844,
+          "buttonBottom": 441.2308540344238,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 460,
+          "documentWidth": 460,
+          "buttonLeft": 324.11004638671875,
+          "buttonRight": 416.23048400878906,
+          "buttonTop": 410.3246154785156,
+          "buttonBottom": 442.1588935852051,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 400,
+          "documentWidth": 400,
+          "buttonLeft": 274.2142639160156,
+          "buttonRight": 366.33545684814453,
+          "buttonTop": 410.3215026855469,
+          "buttonBottom": 442.1560249328613,
+          "height": 760,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "13",
+      "label": "Profile novel：Global / Immersive × 400/460/600/920 CSS px",
+      "status": "PASS",
+      "ms": 4424,
+      "detail": [
+        {
+          "mode": "global",
+          "width": 920,
+          "documentWidth": 920,
+          "buttonLeft": 554.1093139648438,
+          "buttonRight": 646.2289962768555,
+          "buttonTop": 410.3274841308594,
+          "buttonBottom": 442.1615180969238,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "global",
+          "width": 600,
+          "documentWidth": 600,
+          "buttonLeft": 394.3223876953125,
+          "buttonRight": 486.650634765625,
+          "buttonTop": 409.49053955078125,
+          "buttonBottom": 441.3965950012207,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "global",
+          "width": 460,
+          "documentWidth": 460,
+          "buttonLeft": 324.2320251464844,
+          "buttonRight": 416.4718246459961,
+          "buttonTop": 409.845458984375,
+          "buttonBottom": 441.72099685668945,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "global",
+          "width": 400,
+          "documentWidth": 400,
+          "buttonLeft": 274.212158203125,
+          "buttonRight": 366.3307647705078,
+          "buttonTop": 410.33184814453125,
+          "buttonBottom": 442.165491104126,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 920,
+          "documentWidth": 920,
+          "buttonLeft": 554.22998046875,
+          "buttonRight": 646.4677734375,
+          "buttonTop": 409.8534851074219,
+          "buttonBottom": 441.72833824157715,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 600,
+          "documentWidth": 600,
+          "buttonLeft": 393.888427734375,
+          "buttonRight": 485.7919464111328,
+          "buttonTop": 411.195068359375,
+          "buttonBottom": 442.95439529418945,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 460,
+          "documentWidth": 460,
+          "buttonLeft": 324.32257080078125,
+          "buttonRight": 416.65103912353516,
+          "buttonTop": 409.48980712890625,
+          "buttonBottom": 441.395959854126,
+          "height": 760,
+          "status": "PASS"
+        },
+        {
+          "mode": "immersive",
+          "width": 400,
+          "documentWidth": 400,
+          "buttonLeft": 274.3070983886719,
+          "buttonRight": 366.5435256958008,
+          "buttonTop": 409.8589782714844,
+          "buttonBottom": 441.73334312438965,
+          "height": 760,
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "id": "14",
+      "label": "Profile general：Global / Immersive × 400/460/600/920 CSS px",
+      "status": "FAIL",
+      "ms": 18231,
+      "error": "Error: project owner E｜通用（合成验收） timeout\n    at until (file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:96:9)\n    at async waitOwner (file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:173:3)\n    at async file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:649:7\n    at async scenario (file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:132:20)\n    at async file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:639:5",
+      "screenshot": "failure-14.png"
+    },
+    {
+      "id": "15",
+      "label": "Profile development：Global / Immersive × 400/460/600/920 CSS px",
+      "status": "FAIL",
+      "ms": 18195,
+      "error": "Error: project owner F｜开发（合成验收） timeout\n    at until (file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:96:9)\n    at async waitOwner (file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:173:3)\n    at async file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:649:7\n    at async scenario (file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:132:20)\n    at async file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:639:5",
+      "screenshot": "failure-15.png"
+    },
+    {
+      "id": "16",
+      "label": "Profile comic：Global / Immersive × 400/460/600/920 CSS px",
+      "status": "FAIL",
+      "ms": 128,
+      "error": "page.evaluate: Error: workspace_project_save: {\"category\":\"validation\",\"code\":\"VALIDATION_ERROR\",\"message\":\"项目类型 只允许 development | game | ai_comic | general | novel 之一，收到 \\\"comic\\\"\",\"retryable\":true,\"severity\":\"warning\"}\n    at eval (eval at evaluate (:370:30), <anonymous>:3:30)\n    at async <anonymous>:396:30\n    at invoke (<REPO>\\tmp\\adr0027-closeout-20261204\\native-acceptance.mjs:114:12)\n    at <REPO>\\tmp\\adr0027-closeout-20261204\\native-acceptance.mjs:644:28\n    at async scenario (<REPO>\\tmp\\adr0027-closeout-20261204\\native-acceptance.mjs:132:20)\n    at async file:///<REPO>/tmp/adr0027-closeout-20261204/native-acceptance.mjs:639:5",
+      "screenshot": "failure-16.png"
+    }
+  ],
+  "pageErrors": []
+}

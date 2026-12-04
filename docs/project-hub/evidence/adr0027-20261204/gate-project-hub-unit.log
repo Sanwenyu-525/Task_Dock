@@ -1,0 +1,49 @@
+
+running 44 tests
+test project_hub::commands::tests::workspace_path_empty_input ... ok
+test project_hub::commands::tests::workspace_path_directory_is_ok ... ok
+test project_hub::commands::tests::workspace_path_illegal_chars_rejected ... ok
+test project_hub::commands::tests::workspace_path_file_is_not_directory ... ok
+test project_hub::commands::tests::workspace_path_relative_is_not_absolute ... ok
+test project_hub::commands::tests::workspace_path_missing_is_offline ... ok
+test project_hub::creation::tests::part_01::agent_never_enters_human_legacy_event_fallback ... ok
+test project_hub::creation::tests::part_01::agent_never_replays_human_or_other_agent_request ... ok
+test project_hub::creation::tests::part_01::agent_replay_returns_own_project ... ok
+test project_hub::creation::tests::part_01::agent_without_row_id_is_rejected_fail_closed ... ok
+test project_hub::creation::tests::part_01::attach_existing_allows_offline_path_but_rejects_file ... ok
+test project_hub::creation::tests::part_01::attach_existing_keeps_directory_that_has_stale_journal_entry ... ok
+test project_hub::creation::tests::part_01::attach_existing_replay_ignores_current_directory_state ... ok
+test project_hub::creation::tests::part_01::concurrent_same_request_id_agents_create_independently ... ok
+test project_hub::creation::tests::part_01::create_new_creates_directory_and_rejects_existing ... ok
+test project_hub::creation::tests::part_01::create_new_replay_returns_existing_project_without_directory_conflict ... ok
+test project_hub::creation::tests::part_01::creates_project_root_and_active_plan_in_one_transaction ... ok
+test project_hub::creation::tests::part_01::creation_events_record_true_principal ... ok
+test project_hub::creation::tests::part_01::different_agents_same_request_id_are_isolated ... ok
+test project_hub::creation::tests::part_01::failed_transaction_rolls_back_only_new_empty_directory ... ok
+test project_hub::creation::tests::part_01::idempotent_replay_returns_existing_without_duplicates ... ok
+test project_hub::creation::tests::part_01::metadata_only_rejects_root_path ... ok
+test project_hub::creation::tests::part_01::metadata_only_replay_has_no_side_effects ... ok
+test project_hub::creation::tests::part_01::plan_id_resolves_to_project_root ... ok
+test project_hub::creation::tests::part_01::recover_pending_removes_only_unreferenced_empty_directory ... ok
+test project_hub::creation::tests::part_01::replay_hit_after_failed_authorization_keeps_original_project ... ok
+test project_hub::creation::tests::part_01::same_request_id_with_different_params_conflicts ... ok
+test project_hub::creation::tests::part_02::attach_existing_never_creates_directory ... ok
+test project_hub::creation::tests::part_02::concurrent_create_new_never_duplicates_project_or_directory ... ok
+test project_hub::creation::tests::part_02::concurrent_same_request_id_creates_exactly_one_project ... ok
+test project_hub::creation::tests::part_02::corrupt_journal_blocks_create_new_instead_of_losing_recovery_trail ... ok
+test project_hub::creation::tests::part_02::create_new_rejects_file_target_and_missing_parent ... ok
+test project_hub::creation::tests::part_02::create_new_writes_project_plan_and_task_graph_with_clean_foreign_keys ... ok
+test project_hub::creation::tests::part_02::journal_entries_are_removed_by_operation_identity ... ok
+test project_hub::creation::tests::part_02::journal_prune_keeps_entries_added_during_recovery ... ok
+test project_hub::creation::tests::part_02::path_comparison_normalizes_case_and_separators ... ok
+test project_hub::creation::tests::part_02::legacy_event_without_digest_v2_still_replays ... ok
+test project_hub::creation::tests::part_02::path_policy_rejects_unc_relative_and_verbatim_paths ... ok
+test project_hub::creation::tests::part_02::recover_drops_pending_entry_whose_directory_never_existed ... ok
+test project_hub::creation::tests::part_02::recover_never_deletes_non_empty_directory ... ok
+test project_hub::creation::tests::part_02::recover_pending_skips_operation_still_in_flight ... ok
+test project_hub::creation::tests::part_02::recover_respects_other_process_lease ... ok
+test project_hub::creation::tests::part_02::replay_does_not_switch_back_active_plan ... ok
+test project_hub::creation::tests::part_02::retry_after_lost_response_recovers_result_and_keeps_directory ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 3725 filtered out; finished in 21.48s
+

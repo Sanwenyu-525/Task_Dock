@@ -1,0 +1,13 @@
+(node:106004) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-04T12:23:05.162Z START committed-capture-real-intent-and-inject-fault
+2026-12-04T12:23:17.216Z FAIL locator.click: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('option').filter({ hasText: '回执 A｜已提交（隔离验收）' }).first()[22m
+
+    at select (D:\Develop\task_dock\docs\project-hub\evidence\adr0027-receipt-20261204\native-receipt-restart.mjs:195:80)
+    at async file:///D:/Develop/task_dock/docs/project-hub/evidence/adr0027-receipt-20261204/native-receipt-restart.mjs:255:7
+    at async step (D:\Develop\task_dock\docs\project-hub\evidence\adr0027-receipt-20261204\native-receipt-restart.mjs:106:47)
+    at async file:///D:/Develop/task_dock/docs/project-hub/evidence/adr0027-receipt-20261204/native-receipt-restart.mjs:254:5
+2026-12-04T12:23:17.766Z FINISHED D:\Develop\task_dock\docs\project-hub\evidence\adr0027-receipt-20261204\native-1796386979207 exit 1
+EXIT=1

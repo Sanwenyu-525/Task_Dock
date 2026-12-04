@@ -35,6 +35,8 @@
 > 三个领域职责边界（中枢=生命周期、规划=计划编辑、工作空间=生产现场）见
 > `docs/adr/0010-unified-project-context-and-lifecycle-workbench.md`。
 
+> **当前整改与证据（2026-12-04）**：见 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) §14 和 [最终整改与验收记录](11-ADR-0027最终整改与验收-2026-12-04.md)。上轮 Windows Dev 专项与收尾重跑状态独立记录；Release 不继承 Dev 结果。
+
 > **状态更新（2026-12-01，ADR-0027：独立 UI 退役）**：项目中枢**不再是独立用户页面**。
 > 项目生命周期操作已收敛到项目工作空间的公共「项目管理」模块（目标与计划 / 能力与资源 /
 > 交付与验收），`roadmap` 页面只保留 Task Dock 内置路线图与协作中心。本目录文档转为

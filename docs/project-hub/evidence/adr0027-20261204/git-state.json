@@ -1,0 +1,31 @@
+{
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "branch": "## main...origin/main [ahead 1]",
+  "workspaceCounts": {
+    "staged": 24,
+    "unstagedTracked": 157,
+    "untrackedEntries": 101
+  },
+  "trackedAndUntrackedAdrScopes": [
+    " M docs/project-hub/README.md",
+    " M docs/roadmap/planning-center.md",
+    " M src-tauri/src/lib.rs",
+    " M src-tauri/src/project_hub/commands.rs",
+    " M src-tauri/src/project_hub/service/plan_ops.rs",
+    " M src/components/roadmap/PlanningWorkspace.focus.test.tsx",
+    " M src/components/roadmap/PlanningWorkspace.tsx",
+    " M src/help/content/quickstart.ts",
+    " M src/help/content/workflows.ts",
+    " M src/lib/bridge.ts",
+    " M src/lib/featureCatalog.ts",
+    " M src/workbench/ProjectManagementPanel.test.tsx",
+    " M src/workbench/ProjectManagementPanel.tsx",
+    " M src/workbench/ProjectSettingsPanel.test.tsx",
+    " M src/workbench/ProjectSettingsPanel.tsx",
+    " M src/workbench/WorkbenchShell.test.tsx",
+    " M src/workbench/WorkbenchShell.tsx",
+    "?? src-tauri/tests/adr0027_plan_recovery.rs",
+    "?? src/workbench/ProjectPlanContainers.tsx"
+  ],
+  "note": "Counts describe the shared tree and can change due to other agents. No staging, commits, or push were performed by this task."
+}

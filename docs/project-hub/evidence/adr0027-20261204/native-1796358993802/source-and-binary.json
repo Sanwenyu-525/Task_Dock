@@ -1,0 +1,11 @@
+{
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "scopedStatus": "M src-tauri/src/lib.rs\n M src-tauri/src/project_hub/commands.rs\n M src-tauri/src/project_hub/service/plan_ops.rs\n M src/lib/bridge.ts\n M src/workbench/ProjectManagementPanel.tsx\n M src/workbench/ProjectSettingsPanel.tsx\n M src/workbench/WorkbenchShell.tsx\n?? src/workbench/ProjectPlanContainers.tsx",
+  "scopedDiffSha256": "bfd74c5aaa0530a7a16ff108ce1c13e73a703467f0d1d444b461f2432ea0ce1e",
+  "newSourceFiles": {
+    "src/workbench/ProjectPlanContainers.tsx": "87d12350550f337809f953c39e4b291a3ecad7b12ac257cf5d78e7e28478ecfe"
+  },
+  "exe": "%TEMP%\\task-dock-dev-20261204-20AFDB6568C9.exe",
+  "exeSha256": "20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a",
+  "viteUrl": "http://localhost:1420"
+}
