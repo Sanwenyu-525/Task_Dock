@@ -1,0 +1,11 @@
+file:///D:/Develop/task_dock/docs/component-library/evidence-v313/native-v313.mjs:29
+const fingerprint=async()=>Object.fromEntries(await Promise.all(sourceList.map(async f=>[f,await checksum(f)])));
+                                                                ^
+
+ReferenceError: sourceList is not defined
+    at fingerprint (file:///D:/Develop/task_dock/docs/component-library/evidence-v313/native-v313.mjs:29:65)
+    at file:///D:/Develop/task_dock/docs/component-library/evidence-v313/native-v313.mjs:30:109
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+
+Node.js v22.22.3
+EXIT=1

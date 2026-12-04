@@ -1,0 +1,74 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/component-library src/components/ui/ExpandableSideNavigation.test.tsx src/components/settings/SettingsNavigation.test.tsx src/styles-responsive-gutter.test.ts
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/component-library/ComponentLibraryPanel.test.tsx (9 tests) 3244ms
+   ✓ ComponentLibraryPanel V3 > 默认渲染可复用组件目录，筛选默认收起且不叠放旧详情页  382ms
+   ✓ ComponentLibraryPanel V3 > 设计规范页展示内置 Token，并可切换分类  549ms
+   ✓ ComponentLibraryPanel V3 > 设计系统公共样式保留稳定资产入口，复用真实变体、尺寸及返回焦点  880ms
+ ✓ src/components/component-library/preview/adapters/ShelfPanelAdapter.test.tsx (2 tests) 175ms
+ ✓ src/components/component-library/preview/adapters/ShelfPanelAdapter.isolation.test.tsx (8 tests) 2246ms
+   ✓ ShelfPanel 预览安全隔离（V3.1.2） > 空态与填充态：条目、筛选、添加、粘贴、删除、清空都只改预览 Store  951ms
+   ✓ ShelfPanel 预览安全隔离（V3.1.2） > 批量关联/标签/重复检测保留完整交互，只走内存实现  423ms
+ ✓ src/components/component-library/preview/previewScenarioSmoke.test.tsx (1 test) 10317ms
+   ✓ V3.1 预览全场景回归 > 所有登记场景真实加载并可渲染，无错误边界  10314ms
+stderr | src/components/component-library/preview/previewInteractions.test.tsx > 预览错误隔离 > 一个预览抛错不会影响另一个预览
+Error: boom
+    at Boom (D:\Develop\task_dock\src\components\component-library\preview\previewInteractions.test.tsx:285:13)
+    at Object.react_stack_bottom_frame (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:28571:20)
+    at renderWithHooks (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:8030:22)
+    at updateFunctionComponent (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:10569:19)
+    at beginWork (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:12205:18)
+    at runWithFiberInDEV (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at performUnitOfWork (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:19176:22)
+    at workLoopSync (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:19004:41)
+    at renderRootSync (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:18094:35) {
+  [stack]: [Getter/Setter],
+  [message]: 'boom'
+}
+
+The above error occurred in the <Boom> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, PreviewErrorBoundary.
+
+
+ ✓ src/components/component-library/preview/previewInteractions.test.tsx (20 tests) 3903ms
+   ✓ 真实组件交互 > Select：展开、选择并写回受控值  498ms
+   ✓ 真实组件交互 > Combobox：输入检索词后选择  356ms
+   ✓ 真实组件交互 > NumberInput：加、减与范围边界  357ms
+   ✓ 真实组件交互 > SearchField：输入后清空  357ms
+   ✓ 真实组件交互 > DatePicker：展开真实日历并选择日期  407ms
+   ✓ 真实组件交互 > DateTimePicker：展开真实面板并直接输入日期时间  393ms
+   ✓ 真实组件交互 > Checkbox / Switch：切换并写回 checked  676ms
+   ✓ 真实组件交互 > Tooltip：悬停显示，移出关闭；聚焦也可触发  366ms
+ ✓ src/components/component-library/ComponentLibraryPanel.projectSwitch.test.tsx (5 tests) 3032ms
+   ✓ ComponentLibraryPanel 项目切换 > A → B → A：私有源不残留，无效 sourceId 回退 builtin，旧项目数据清空  1226ms
+   ✓ ComponentLibraryPanel 项目切换 > 切换项目时正在加载的旧请求被取消，晚到的旧结果不能覆盖新项目  618ms
+   ✓ ComponentLibraryPanel 项目切换 > A 扫描中 → B：中止旧扫描、清除扫描 banner，不残留 loading  322ms
+   ✓ ComponentLibraryPanel 项目切换 > 切换过程中源被删除：回退 builtin，不显示旧私有源数据  588ms
+ ✓ src/components/component-library/ComponentSourceDialog.test.tsx (3 tests) 1515ms
+   ✓ V3.1 组件源接入确认 > 先展示路径与扫描限制，确认前不添加、不扫描；无项目时项目源禁用  769ms
+   ✓ V3.1 组件源接入确认 > 有项目上下文时默认项目源，确认后携带真实 projectId  453ms
+ ✓ src/components/component-library/FocusWorkbench.assets.test.tsx (16 tests) 1104ms
+ ✓ src/components/component-library/CatalogWorkbench.test.tsx (4 tests) 832ms
+ ✓ src/components/settings/SettingsNavigation.test.tsx (16 tests) 371ms
+ ✓ src/components/component-library/StorybookPreviewPanel.test.tsx (3 tests) 248ms
+ ✓ src/components/ui/ExpandableSideNavigation.test.tsx (2 tests) 174ms
+ ✓ src/components/component-library/ScanBanner.test.tsx (3 tests) 144ms
+ ✓ src/components/component-library/ComponentPreview.thumbnail.test.tsx (5 tests) 51ms
+ ✓ src/components/component-library/preview/previewRegistry.test.ts (8 tests) 2021ms
+   ✓ Preview Scenario 完整性 > 所有组件加载的是真实模块（default 为组件函数）  1993ms
+ ✓ src/styles-responsive-gutter.test.ts (7 tests) 10ms
+ ✓ src/components/component-library/preview/previewIdentity.test.ts (8 tests) 6ms
+ ✓ src/components/component-library/catalogModel.test.ts (4 tests) 3ms
+
+ Test Files  18 passed (18)
+      Tests  124 passed (124)
+   Start at  21:14:15
+   Duration  75.54s (transform 5.24s, setup 195ms, collect 19.14s, tests 29.40s, environment 22.00s, prepare 1.73s)
+
+EXIT=0

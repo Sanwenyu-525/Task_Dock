@@ -282,7 +282,6 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     name: "FileList",
     interaction: "interactive",
     playground: false,
-    cardPreview: false,
   },
   {
     componentId: PREVIEW_COMPONENT_ID.ClipboardItemCard,
@@ -290,7 +289,6 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     name: "ClipboardItemCard",
     interaction: "interactive",
     playground: false,
-    cardPreview: false,
   },
   {
     componentId: PREVIEW_COMPONENT_ID.ClipboardGroupCard,
@@ -298,7 +296,6 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     name: "ClipboardGroupCard",
     interaction: "interactive",
     playground: false,
-    cardPreview: false,
   },
   {
     componentId: PREVIEW_COMPONENT_ID.WorkspaceNavigation,
@@ -314,7 +311,6 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     name: "Toast",
     interaction: "interactive",
     playground: false,
-    cardPreview: false,
   },
   {
     componentId: PREVIEW_COMPONENT_ID.WorkbenchThemeMenu,
@@ -330,7 +326,6 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     name: "ShelfPanel",
     interaction: "interactive",
     playground: false,
-    cardPreview: false,
   },
 ];
 

@@ -287,6 +287,7 @@ export function createShelfPreviewDependencies(
 
   return {
     store,
+    listGroupFiles: store.listGroupFiles,
     images: {
       readImage: async (itemId, fullResolution) => {
         const item = itemIndex.find(itemId);

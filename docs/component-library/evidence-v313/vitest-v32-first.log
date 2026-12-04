@@ -1,0 +1,24 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/component-library/CatalogWorkbench.test.tsx src/components/component-library/ComponentLibraryPanel.test.tsx src/components/component-library/FocusWorkbench.assets.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/component-library/ComponentLibraryPanel.test.tsx (10 tests) 4099ms
+   ✓ ComponentLibraryPanel V3 > 默认渲染可复用组件目录，筛选默认收起且不叠放旧详情页  466ms
+   ✓ ComponentLibraryPanel V3 > 列表、树形、分组和专注模式可切换，卡片不再同时承担内部控件  341ms
+   ✓ ComponentLibraryPanel V3 > 目录选中留在原页，Props 在右栏和专注模式之间保持  330ms
+   ✓ ComponentLibraryPanel V3 > 交互详情：切换场景、操作真实组件并进入完整预览  337ms
+   ✓ ComponentLibraryPanel V3 > 专注模式目录可折叠，完整预览与详情共享 Props、焦点可恢复  407ms
+   ✓ ComponentLibraryPanel V3 > 设计规范页展示内置 Token，并可切换分类  360ms
+   ✓ ComponentLibraryPanel V3 > 设计系统公共样式保留稳定资产入口，复用真实变体、尺寸及返回焦点  1049ms
+ ✓ src/components/component-library/FocusWorkbench.assets.test.tsx (16 tests) 1002ms
+ ✓ src/components/component-library/CatalogWorkbench.test.tsx (4 tests) 776ms
+
+ Test Files  3 passed (3)
+      Tests  30 passed (30)
+   Start at  21:36:54
+   Duration  17.43s (transform 2.20s, setup 37ms, collect 6.36s, tests 5.88s, environment 4.30s, prepare 270ms)
+
+EXIT=0

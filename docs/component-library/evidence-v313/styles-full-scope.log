@@ -1,0 +1,7 @@
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/styles-themes.css,src/styles-ui/primitives.css,src/styles-ui/chrome.css,src/components/shelf/shelf-ui.css,src/components/help/help-center.css,src/components/vault/vault-ui.css,src/components/workbench/devWorkbenchPanel.css,src/components/workflows/workflows-page.css,src/components/settings/settings-page.css,src/components/component-library/styles/preview.css,src/components/component-library/styles/workbench.css,src/components/component-library/styles/detail.css,src/components/component-library/styles/responsive.css,src/components/component-library/business-thumbnail.css,src/workbench/workbench.css,src/components/ui/NavIcons.tsx
+
+
+[styles-guard] 读取 src/components/component-library/business-thumbnail.css 失败: ENOENT: no such file or directory, open 'D:\Develop\task_dock\src\components\component-library\business-thumbnail.css'
+EXIT=2

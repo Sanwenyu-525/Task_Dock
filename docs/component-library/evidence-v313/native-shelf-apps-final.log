@@ -1,0 +1,11 @@
+AssertionError [ERR_ASSERTION]: {"client":20,"scroll":7580,"text":true}
+    at file:///D:/Develop/task_dock/docs/component-library/evidence-v313/native-shelf-and-rail.mjs:117:3 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+evidence D:\Develop\task_dock\docs\component-library\evidence-v313\native-1796391033111
+EXIT=1

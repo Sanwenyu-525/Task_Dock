@@ -5,6 +5,7 @@
 //! 每次受控操作通过 `emit` 写入可见预览事件，供 Adapter 日志与断言使用。
 
 import { create, type StoreApi } from "zustand";
+import type { ShelfDependencies } from "../../../shelf/shelfDependencyTypes";
 
 import type {
   ShelfBatchLinkReport,
@@ -195,7 +196,7 @@ function extOf(name: string): string | null {
 export function createShelfPreviewStore(
   mode: PreviewShelfMode,
   emit: (message: string) => void,
-): StoreApi<ShelfState> {
+): StoreApi<ShelfState> & Pick<ShelfDependencies, "listGroupFiles"> {
   let allItems = demoItems(mode);
   let seq = 0;
   let groups = demoGroups(mode);
@@ -744,5 +745,10 @@ export function createShelfPreviewStore(
     };
   });
 
-  return store;
+  const listGroupFiles: ShelfDependencies["listGroupFiles"] = async ({ group_id, offset, limit }) => {
+    const id = group_id === "none" ? null : group_id;
+    const records = allItems.filter((item) => item.group_id === id && item.kind !== "folder");
+    return { total: records.length, items: records.slice(offset, offset + limit) };
+  };
+  return Object.assign(store, { listGroupFiles });
 }

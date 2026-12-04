@@ -4,6 +4,7 @@
 //! 卡片默认场景和测试使用的单场景渲染，避免页面直接接触 lazy 组件与日志逻辑。
 
 import type { BuiltinComponentMeta } from "../../lib/componentLibrary/manifestTypes";
+import { businessCardThumbnail } from "./preview/BusinessThumbnail";
 import PreviewStage from "./preview/PreviewStage";
 import { defaultScenario, previewEntryForAsset } from "./preview/registry";
 import type { PreviewSize, PreviewThemeMode } from "./preview/PreviewHost";
@@ -25,6 +26,10 @@ export default function ComponentPreview({
 }: ComponentPreviewProps) {
   const entry = previewEntryForAsset(component.id, component.modulePath);
   if (!entry) return null;
+  if (variant === "card") {
+    const thumbnail = businessCardThumbnail(entry.componentId);
+    if (thumbnail) return thumbnail;
+  }
   const scenario = defaultScenario(entry);
 
   return (

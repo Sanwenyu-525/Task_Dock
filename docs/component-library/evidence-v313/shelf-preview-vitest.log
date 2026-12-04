@@ -1,0 +1,15 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/shelf/ShelfDetail.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/shelf/ShelfDetail.test.tsx (16 tests) 1182ms
+
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
+   Start at  21:25:55
+   Duration  6.13s (transform 845ms, setup 30ms, collect 3.18s, tests 1.18s, environment 1.46s, prepare 91ms)
+
+EXIT=0

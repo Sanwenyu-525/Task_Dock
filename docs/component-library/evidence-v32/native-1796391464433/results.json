@@ -1,0 +1,33 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/components/component-library/ComponentLibraryPanel.tsx": "3b66865eb3d579270883e9a02eb4b4ea0861d1ca035720391209a156d5c3817f",
+    "src/components/component-library/ComponentPreview.tsx": "5b2be7dfcc7ed3fae2ee370d0fd38edc753cb3b5dfa228a5335f6566a9a73c5b",
+    "src/components/component-library/CatalogWorkbench.tsx": "7457ce738c25272922cb0201977c0765fb5e465f8d2b80b46b5ca05a8caaccc6",
+    "src/components/component-library/FocusWorkbench.tsx": "810cc59c6dc37f955bfd5206cf8d9b540248e604c6ba154f791fcf6fd98f58ee",
+    "src/components/component-library/preview/PreviewHost.tsx": "259863733008ac34f461133cc8edfa693923eec2933bb8e79dec83b97762f0d0",
+    "src/components/component-library/preview/PreviewStage.tsx": "24033dc26906c358b4d46452c1970d1095df76159c5a1217a2f4aeed4f899961",
+    "src/components/component-library/styles/preview.css": "13c09a886501c6cfeb7de43e8327badff82dc6feef90f25371b444bb656c12cd",
+    "src/components/component-library/styles/workbench.css": "d0c8a475d3e4804f4ff454ffbb61b5e6f41a9b6de0c40ced34876cf05d3031d6",
+    "src/components/ui/ExpandableSideNavigation.tsx": "aec1c2404762c1ead16aea5e31589b4ccb29b251fc72202a2e9a3517b96c94b9",
+    "src/styles-ui/chrome.css": "ba58c297236df0bc31b21c7b80d4edb22e27baa830596e5ac6216c0be1137052",
+    "src/styles-themes.css": "5c8438c4ed4c4e971c53da55ef23dc7c5a437048b31511f6b763a7f01378b1d5",
+    "src/components/workbench/devWorkbenchPanel.css": "477a9ac4bb2cbdd97ae42d62131188afee1f2dcf772caf731095050b5ef458ae"
+  },
+  "startedAt": "2026-12-04T13:37:44.474Z",
+  "steps": [
+    {
+      "name": "startup",
+      "result": "FAIL",
+      "error": "locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.cl-v32-layout').locator('.cl-focus-workbench.is-docked').getByRole('switch', { name: 'selected', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <input role=\"switch\" type=\"checkbox\" aria-label=\"selected\"/>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <span aria-hidden=\"true\" class=\"ui-switch-track\">…</span> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <span aria-hidden=\"true\" class=\"ui-switch-track\">…</span> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    23 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <span aria-hidden=\"true\" class=\"ui-switch-track\">…</span> intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\n    at D:\\Develop\\task_dock\\docs\\component-library\\evidence-v32\\native.mjs:119:18"
+    }
+  ],
+  "screenshots": [
+    "1672-empty-selection.png",
+    "1672-complex-live-preview.png",
+    "failure.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:38:05.924Z"
+}

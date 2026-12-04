@@ -3,7 +3,7 @@
 //! 事实源：内置组件来自构建期 Manifest；外部项目来自只读扫描索引（SQLite）。
 //! 页面不执行用户代码，预览只走 `PREVIEW_REGISTRY` 白名单。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boxes, Check, Copy, FolderPlus, RefreshCw, Trash2 } from "lucide-react";
 
 import { t, type MessageKey } from "../../i18n";
@@ -14,7 +14,8 @@ import type {
   ScannedComponentMeta,
 } from "../../lib/componentLibrary/manifestTypes";
 import { builtinToCatalog, hookToCatalog, scannedToCatalog, styleToCatalog, type CatalogAsset } from "./catalogModel";
-import CatalogWorkbench from "./CatalogWorkbench";
+import CatalogWorkbench, { AssetCard } from "./CatalogWorkbench";
+import FocusWorkbench from "./FocusWorkbench";
 import {
   addComponentSource,
   listComponentSources,
@@ -169,7 +170,7 @@ function TokenExplorer({
           ariaLabel={t("cl.tokens.searchAria")}
           size="compact"
         />
-        <div className="cl-chipset" role="group" aria-label="Token 分类">
+        <div className="cl-chipset" role="group" aria-label={t("cl.design.tokenCategories")}>
           {categories.map((id) => (
             <button
               key={id}
@@ -220,6 +221,75 @@ function TokenExplorer({
         </div>
       )}
     </div>
+  );
+}
+
+function DesignSystem({
+  styles,
+  tokens,
+  sourceLabel,
+  onCopy,
+}: {
+  styles: CatalogAsset[];
+  tokens: TokenItem[];
+  sourceLabel: string;
+  onCopy: (value: string, successMessage?: string) => Promise<boolean>;
+}) {
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const designRef = useRef<HTMLDivElement>(null);
+  const focusRef = useRef<HTMLDivElement>(null);
+  const returnKey = useRef<string | null>(null);
+  const selected = styles.find((asset) => asset.key === selectedKey);
+  const isDetailOpen = Boolean(selected);
+
+  useLayoutEffect(() => {
+    if (isDetailOpen) {
+      focusRef.current?.querySelector<HTMLButtonElement>(".cl-focus-header button")?.focus();
+    } else if (returnKey.current) {
+      const card = Array.from(designRef.current?.querySelectorAll<HTMLElement>("[data-asset-id]") ?? [])
+        .find((element) => element.dataset.assetId === returnKey.current);
+      card?.querySelector<HTMLButtonElement>(".cl-card-hit")?.focus();
+      returnKey.current = null;
+    }
+  }, [isDetailOpen]);
+
+  return (
+    <>
+      <div className="cl-design" ref={designRef} hidden={isDetailOpen}>
+        <section className="cl-design-styles" aria-label={t("cl.design.styles")}>
+          <strong>{t("cl.design.styles")}</strong>
+          {styles.length ? (
+            <div className="cl-grid">
+              {styles.map((asset) => (
+                <AssetCard
+                  key={asset.key}
+                  asset={asset}
+                  selected={false}
+                  onOpen={() => {
+                    returnKey.current = asset.id;
+                    setSelectedKey(asset.key);
+                  }}
+                />
+              ))}
+            </div>
+          ) : <span className="cl-muted">{t("cl.design.noStyles")}</span>}
+        </section>
+        <TokenExplorer tokens={tokens} sourceLabel={sourceLabel} onCopy={onCopy} />
+      </div>
+      {selected ? (
+        <div className="cl-workbench is-focus" ref={focusRef}>
+          <FocusWorkbench
+            key={selected.key}
+            asset={selected}
+            assets={styles}
+            selectedKey={selected.key}
+            onSelect={(asset) => setSelectedKey(asset.key)}
+            onBack={() => setSelectedKey(null)}
+            onCopy={(value, message) => void onCopy(value, message)}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -534,6 +604,7 @@ export default function ComponentLibraryPanel() {
   return (
     <div className="cl-root">
       <PageHeader
+        className="cl-v32-header"
         title={t("cl.title")}
         subtitle={t("cl.subtitle")}
         primary={
@@ -544,11 +615,17 @@ export default function ComponentLibraryPanel() {
         }
         secondary={
           <div className="cl-toolbar">
+              <dl className="cl-kpis">
+                <div><dt>{t("cl.kpi.reusable")}</dt><dd>{reusableItems.length}</dd></div>
+                <div><dt>{t("cl.kpi.engineering")}</dt><dd>{engineeringItems.length}</dd></div>
+                <div><dt>{t("cl.kpi.tokens")}</dt><dd>{tokens.length}</dd></div>
+              </dl>
             <Select
               value={effectiveSourceId}
               options={sourceOptions}
               onChange={(next) => setSourceId(next)}
               ariaLabel={t("cl.source.label")}
+              className="cl-source-choice"
               size="sm"
             />
             {isBuiltin ? null : (
@@ -621,25 +698,17 @@ export default function ComponentLibraryPanel() {
       ) : loadError ? (
         <EmptyState title={t("cl.state.loadError")} hint={loadError} size="sm" role="alert" />
       ) : tab === "design" ? (
-        <>
-          <div className="cl-design-styles" role="note">
-            <strong>公共样式资产</strong>
-            <span className="cl-muted">
-              {designStyleItems.length > 0
-                ? designStyleItems.map((asset) => asset.name).join(" · ")
-                : "当前数据源没有登记样式资产"}
-            </span>
-          </div>
-          <TokenExplorer
-            tokens={tokens}
-            sourceLabel={isBuiltin ? t("cl.source.builtin") : (currentSource?.name ?? "")}
-            onCopy={async (value) => {
-              const ok = await copyText(value);
-              setNotice(ok ? { tone: "success", text: t("cl.copied") } : { tone: "error", text: t("cl.detail.copyFailed") });
-              return ok;
-            }}
-          />
-        </>
+        <DesignSystem
+          key={effectiveSourceId}
+          styles={designStyleItems}
+          tokens={tokens}
+          sourceLabel={isBuiltin ? t("cl.source.builtin") : (currentSource?.name ?? "")}
+          onCopy={async (value, successMessage = t("cl.copied")) => {
+            const ok = await copyText(value);
+            setNotice(ok ? { tone: "success", text: successMessage } : { tone: "error", text: t("cl.detail.copyFailed") });
+            return ok;
+          }}
+        />
       ) : (tab === "engineering" ? engineeringItems : reusableItems).length === 0 ? (
         <EmptyState
           title={isBuiltin ? t("cl.state.empty") : t("cl.state.externalEmpty")}

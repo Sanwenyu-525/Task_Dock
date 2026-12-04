@@ -1,0 +1,150 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/components/component-library/ComponentLibraryPanel.tsx": "3b66865eb3d579270883e9a02eb4b4ea0861d1ca035720391209a156d5c3817f",
+    "src/components/component-library/ComponentPreview.tsx": "5b2be7dfcc7ed3fae2ee370d0fd38edc753cb3b5dfa228a5335f6566a9a73c5b",
+    "src/components/component-library/CatalogWorkbench.tsx": "25c8ae1c843ac9428a2f7c5d48d671d37a136ab4f1cefa6dab378b6ae2db1781",
+    "src/components/component-library/FocusWorkbench.tsx": "7671f1e14e263c3a927477d1cae6616d360b6ce65d0a2c75bde6637349086a5f",
+    "src/components/component-library/preview/PreviewHost.tsx": "259863733008ac34f461133cc8edfa693923eec2933bb8e79dec83b97762f0d0",
+    "src/components/component-library/preview/PreviewStage.tsx": "24033dc26906c358b4d46452c1970d1095df76159c5a1217a2f4aeed4f899961",
+    "src/components/component-library/styles/preview.css": "13c09a886501c6cfeb7de43e8327badff82dc6feef90f25371b444bb656c12cd",
+    "src/components/component-library/styles/workbench.css": "d0c8a475d3e4804f4ff454ffbb61b5e6f41a9b6de0c40ced34876cf05d3031d6",
+    "src/components/ui/ExpandableSideNavigation.tsx": "aec1c2404762c1ead16aea5e31589b4ccb29b251fc72202a2e9a3517b96c94b9",
+    "src/styles-ui/chrome.css": "ba58c297236df0bc31b21c7b80d4edb22e27baa830596e5ac6216c0be1137052",
+    "src/styles-themes.css": "5c8438c4ed4c4e971c53da55ef23dc7c5a437048b31511f6b763a7f01378b1d5",
+    "src/components/component-library/styles/responsive.css": "16016c1ac8ec4203f3df1c3842d4b46d32267bac85b28e484b75dc93d1c23c44",
+    "src/workbench/WorkbenchShell.tsx": "d6fdc4fcd722ecf65138922bbe877c7c556c95a6a59e20884adc7806a5180e1c",
+    "src/components/shelf/ShelfDetail.tsx": "d8a0b68d67655af2c483fac3fb9d4b0c0061614bec1692d727d80cae8d2ed6e8",
+    "src/components/shelf/shelf-ui.css": "170a20723886a7242d5471c1b9f7387a4acc07aa5988cb9d153dc06a50747bab",
+    "src/components/apps/apps-page.css": "347dcebaa5935eb14cd9b431dedfe385774fd6fd605f82d7fd222b131918a913",
+    "src/components/agents/agents-layout.css": "b208224694c25c44beeede6fa726078b516304889b6e6912a1239513416794bc",
+    "src/components/clipboard/clipboard-page.css": "11f5919a87f504940647084c6d7bd0dc479eeabf9d761ceafac90149c6400388"
+  },
+  "startedAt": "2026-12-04T13:46:17.912Z",
+  "steps": [
+    {
+      "name": "三栏、六个检查项及 Props 专注往返",
+      "result": "PASS",
+      "detail": {
+        "measure": {
+          "sizes": [
+            [
+              230.8000030517578,
+              190,
+              626.9500122070312
+            ],
+            [
+              432.8000183105469,
+              756.4000244140625,
+              626.9500122070312
+            ],
+            [
+              1201.2000732421875,
+              440,
+              626.9500122070312
+            ]
+          ],
+          "outer": 1410,
+          "doc": 1672,
+          "tracks": "237.725px 237.738px 237.725px"
+        },
+        "before": false,
+        "after": true
+      }
+    },
+    {
+      "name": "四档视口、明暗与三 Tab",
+      "result": "PASS",
+      "detail": [
+        "1672-empty-selection.png",
+        "1672-complex-live-preview.png",
+        "1672-focused.png",
+        "1440-basic-component.png",
+        "1280-basic-component.png",
+        "1024-basic-component.png",
+        "760-basic-component.png",
+        "1672-dark.png",
+        "1672-engineering.png",
+        "1672-design.png",
+        "settings-rail-and-sidebar-icons.png",
+        "shelf-title-and-scroll-clipping.png",
+        "shelf-large-reader.png",
+        "apps-heading-hierarchy-and-padding.png",
+        "agents-padding.png",
+        "clipboard-padding.png",
+        "failure.png"
+      ]
+    },
+    {
+      "name": "文件详情顶部无透字并保留大预览",
+      "result": "PASS",
+      "detail": {
+        "stay": true,
+        "clipped": true,
+        "top": 310.3999938964844,
+        "contentHeight": 356,
+        "overflow": "auto"
+      }
+    },
+    {
+      "name": "应用页组层级及内间距",
+      "result": "PASS",
+      "detail": {
+        "pad": [
+          "16px",
+          "20px",
+          "16px",
+          "20px"
+        ],
+        "delta": 0
+      }
+    },
+    {
+      "name": "agents 内容区留白",
+      "result": "PASS",
+      "detail": [
+        "16px",
+        "20px",
+        "16px",
+        "20px"
+      ]
+    },
+    {
+      "name": "clipboard 内容区留白",
+      "result": "PASS",
+      "detail": [
+        "16px",
+        "20px",
+        "16px",
+        "20px"
+      ]
+    },
+    {
+      "name": "startup",
+      "result": "FAIL",
+      "error": "locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.d1-items-split .d1-board') to be visible\u001b[22m\n\n    at D:\\Develop\\task_dock\\docs\\component-library\\evidence-v32\\native-all-current.mjs:225:15"
+    }
+  ],
+  "screenshots": [
+    "1672-empty-selection.png",
+    "1672-complex-live-preview.png",
+    "1672-focused.png",
+    "1440-basic-component.png",
+    "1280-basic-component.png",
+    "1024-basic-component.png",
+    "760-basic-component.png",
+    "1672-dark.png",
+    "1672-engineering.png",
+    "1672-design.png",
+    "settings-rail-and-sidebar-icons.png",
+    "shelf-title-and-scroll-clipping.png",
+    "shelf-large-reader.png",
+    "apps-heading-hierarchy-and-padding.png",
+    "agents-padding.png",
+    "clipboard-padding.png",
+    "failure.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:46:46.989Z"
+}

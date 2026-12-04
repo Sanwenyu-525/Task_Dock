@@ -1,0 +1,16 @@
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+500 !== 560
+
+    at file:///D:/Develop/task_dock/docs/component-library/evidence-v32/native-resize-current.mjs:126:37
+    at async record (file:///D:/Develop/task_dock/docs/component-library/evidence-v32/native-resize-current.mjs:45:16)
+    at async file:///D:/Develop/task_dock/docs/component-library/evidence-v32/native-resize-current.mjs:113:3 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 500,
+  expected: 560,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+evidence D:\Develop\task_dock\docs\component-library\evidence-v32\native-1796392965434
+exit=1

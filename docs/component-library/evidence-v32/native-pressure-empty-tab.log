@@ -1,0 +1,10 @@
+locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+  - waiting for locator('.cl-v32-layout') to be visible
+
+    at D:\Develop\task_dock\docs\component-library\evidence-v32\native-pressure-current.mjs:107:38 {
+  log: [ "  - waiting for locator('.cl-v32-layout') to be visible" ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\component-library\evidence-v32\native-1796393124538
+exit=1

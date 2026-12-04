@@ -1,0 +1,14 @@
+locator.click: Timeout 12000ms exceeded.
+Call log:
+  - waiting for locator('.cl-v32-layout').getByRole('button', { name: '列表', exact: true })
+
+    at D:\Develop\task_dock\docs\component-library\evidence-v32\native-pressure-current.mjs:113:62
+    at record (D:\Develop\task_dock\docs\component-library\evidence-v32\native-pressure-current.mjs:45:22)
+    at D:\Develop\task_dock\docs\component-library\evidence-v32\native-pressure-current.mjs:112:9 {
+  log: [
+    "  - waiting for locator('.cl-v32-layout').getByRole('button', { name: '列表', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\component-library\evidence-v32\native-1796393153814
+exit=1

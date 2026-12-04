@@ -1,0 +1,7 @@
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/styles-themes.css src/styles-ui/primitives.css src/styles-ui/chrome.css src/components/shelf/shelf-ui.css src/components/help/help-center.css src/components/vault/vault-ui.css src/components/workbench/devWorkbenchPanel.css src/components/workflows/workflows-page.css src/components/settings/settings-page.css src/components/component-library/styles/preview.css src/components/component-library/styles/workbench.css src/components/component-library/styles/detail.css src/components/component-library/styles/responsive.css src/components/component-library/business-thumbnail.css
+
+
+[styles-guard] 1 个样式文件：未新增字面值，通过。
+EXIT=0

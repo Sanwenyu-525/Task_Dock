@@ -1,0 +1,68 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/components/component-library/ComponentLibraryPanel.tsx": "782f187fef45c0bb749ee12f0a43657b410b2071bd86fbf84dcd7c3ca513ff3c",
+    "src/components/component-library/ComponentPreview.tsx": "5b2be7dfcc7ed3fae2ee370d0fd38edc753cb3b5dfa228a5335f6566a9a73c5b",
+    "src/components/component-library/CatalogWorkbench.tsx": "2b3cef0eef2659739d53e0b3b80a06a26229b9517ca88cc79cf9d4d95a772e3d",
+    "src/components/component-library/FocusWorkbench.tsx": "19e868ac79e18bee06fe032dd4d6e7472926779fd926f4205c3616763d9ca104",
+    "src/components/component-library/preview/PreviewHost.tsx": "259863733008ac34f461133cc8edfa693923eec2933bb8e79dec83b97762f0d0",
+    "src/components/component-library/preview/PreviewStage.tsx": "24033dc26906c358b4d46452c1970d1095df76159c5a1217a2f4aeed4f899961",
+    "src/components/component-library/styles/preview.css": "13c09a886501c6cfeb7de43e8327badff82dc6feef90f25371b444bb656c12cd",
+    "src/components/component-library/styles/workbench.css": "d0c8a475d3e4804f4ff454ffbb61b5e6f41a9b6de0c40ced34876cf05d3031d6",
+    "src/components/ui/ExpandableSideNavigation.tsx": "aec1c2404762c1ead16aea5e31589b4ccb29b251fc72202a2e9a3517b96c94b9",
+    "src/styles-ui/chrome.css": "ba58c297236df0bc31b21c7b80d4edb22e27baa830596e5ac6216c0be1137052",
+    "src/styles-themes.css": "5c8438c4ed4c4e971c53da55ef23dc7c5a437048b31511f6b763a7f01378b1d5",
+    "src/components/workbench/devWorkbenchPanel.css": "477a9ac4bb2cbdd97ae42d62131188afee1f2dcf772caf731095050b5ef458ae",
+    "src/components/shelf/ShelfDetail.tsx": "8bdde3afbf3417ae5ee14a84cf5ee6588f39aad18eb22b7a47389d4a2c999c17",
+    "src/components/shelf/shelf-ui.css": "c31d013c2db4bb9b7cf57f94c8cc695bce899e410a165be48631e70f6854d963",
+    "src/components/ui/NavIcons.tsx": "590899b5fdb102ee2d9ce223356052ed2a5841491424d2de28ad860f1adc0fcc",
+    "src/workbench/workbench.css": "d9cc9e4b674dfecb7e50239043ba8407166b8b4a96349c1b12e82cdaaa3996cc"
+  },
+  "startedAt": "2026-12-04T13:28:37.724Z",
+  "steps": [
+    {
+      "name": "可展开左栏",
+      "result": "PASS",
+      "detail": {
+        "line": 236.50000610351563,
+        "icon": 236.60000610351562
+      }
+    },
+    {
+      "name": "详情滚动时标题固定",
+      "result": "PASS",
+      "detail": {
+        "before": 186.8625030517578,
+        "y": 186.8625030517578,
+        "scroll": 310.3999938964844,
+        "position": "sticky"
+      }
+    },
+    {
+      "name": "文件暂存：内联加高、大预览及 Esc 返回",
+      "result": "PASS",
+      "detail": {
+        "inline": {
+          "client": 356,
+          "scroll": 7580,
+          "text": true
+        },
+        "large": {
+          "client": 764,
+          "scroll": 3804,
+          "width": 954,
+          "position": 3040
+        }
+      }
+    }
+  ],
+  "screenshots": [
+    "sidebar-icons-and-settings.png",
+    "settings-expandable-rail.png",
+    "shelf-inline-preview.png",
+    "shelf-expanded-reader.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:28:44.650Z"
+}

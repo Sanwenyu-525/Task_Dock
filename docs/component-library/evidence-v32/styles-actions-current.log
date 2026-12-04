@@ -1,0 +1,7 @@
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/components/component-library/styles/responsive.css,src/styles-ui/chrome.css,src/components/component-library/preview/business-thumbnail.css,src/workbench/creative/development/d1.css
+
+
+[styles-guard] 4 个样式文件：未新增字面值，通过。
+EXIT=0

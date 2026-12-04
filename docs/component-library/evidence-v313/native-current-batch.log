@@ -1,0 +1,10 @@
+locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+  - waiting for locator('.cl-tabsbar') to be visible
+
+    at D:\Develop\task_dock\docs\component-library\evidence-v313\native-v313.mjs:154:37 {
+  log: [ "  - waiting for locator('.cl-tabsbar') to be visible" ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\component-library\evidence-v313\native-1796390259487
+EXIT=1

@@ -1,0 +1,17 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/ui/NavIcons.test.tsx src/components/ui/ExpandableSideNavigation.test.tsx src/lib/navigationRegistry.test.ts
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/lib/navigationRegistry.test.ts (8 tests) 9ms
+ ✓ src/components/ui/ExpandableSideNavigation.test.tsx (2 tests) 185ms
+ ✓ src/components/ui/NavIcons.test.tsx (13 tests) 61ms
+
+ Test Files  3 passed (3)
+      Tests  23 passed (23)
+   Start at  21:28:47
+   Duration  8.15s (transform 848ms, setup 68ms, collect 3.54s, tests 254ms, environment 3.37s, prepare 386ms)
+
+EXIT=0

@@ -172,6 +172,42 @@ describe("FocusWorkbench 资产类型覆盖", () => {
     expect(screen.getByRole("button", { name: /完整预览/ })).toBeTruthy();
   });
 
+  it("专注画布使用独立滚动区，Dialog Portal 不被包入滚动区", async () => {
+    renderFocus(allCatalog.find((asset) => asset.builtin?.exportName === "Dialog"));
+    const host = document.querySelector<HTMLElement>(".cl-preview-host--fill");
+    const scroll = host?.querySelector(":scope > .cl-preview-scroll");
+    expect(scroll?.querySelector(".cl-preview-content")).not.toBeNull();
+    expect(host?.querySelector(":scope > .cl-preview-portal-host")).not.toBeNull();
+    expect(scroll?.querySelector(".cl-preview-portal-host")).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "预览尺寸" }), {
+      target: { value: "narrow" },
+    });
+    expect(host?.dataset.previewSize).toBe("narrow");
+    expect(host?.style.maxWidth).toBe("");
+
+    fireEvent.click(await screen.findByRole("button", { name: "打开对话框" }));
+    const dialog = await screen.findByRole("dialog", { name: "示例对话框" });
+    expect(dialog.closest(".cl-preview-portal-host")?.parentElement).toBe(host);
+    expect(dialog.closest(".cl-preview-scroll")).toBeNull();
+  });
+
+  it("专注画布的独立视口保留真实 iframe 和选中尺寸", async () => {
+    renderFocus(reactAsset);
+    fireEvent.change(screen.getByRole("combobox", { name: "预览尺寸" }), {
+      target: { value: "viewport-narrow" },
+    });
+    const frame = screen.getByTitle("独立视口预览") as HTMLIFrameElement;
+    expect(frame.tagName).toBe("IFRAME");
+    expect(frame.width).toBe("360");
+    expect(frame.height).toBe("640");
+    expect(frame.parentElement?.className).toBe("cl-preview-viewport-scroll");
+    await waitFor(() => {
+      expect(frame.contentDocument?.querySelector('[data-preview-fit="viewport"] .cl-preview-content'))
+        .toBeTruthy();
+    });
+  });
+
   it("窗口从 1440 缩到 1024/760 时不再保留两个展开面板", async () => {
     renderFocus(reactAsset);
     expect(document.querySelector(".cl-focus-tree-panel")).not.toBeNull();

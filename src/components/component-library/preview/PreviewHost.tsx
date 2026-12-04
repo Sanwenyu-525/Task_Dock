@@ -130,12 +130,14 @@ function ScopedHost({
   className,
   children,
   fit,
+  fillCanvas = false,
 }: {
   size: PreviewSize;
   theme: PreviewThemeMode;
   className?: string;
   children: ReactNode;
   fit: "container" | "viewport";
+  fillCanvas?: boolean;
 }) {
   const appTheme = useAppTheme();
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
@@ -147,16 +149,18 @@ function ScopedHost({
 
   return (
     <div
-      className={`cl-preview-host ${SCOPE_CLASS} ${className ?? ""}`.trim()}
+      className={`cl-preview-host ${SCOPE_CLASS} ${fillCanvas ? "cl-preview-host--fill" : ""} ${className ?? ""}`.trim()}
       data-preview-size={size}
       data-preview-fit={fit}
       data-theme={effectiveTheme}
       data-preview-theme={theme}
       {...appThemeAttributes()}
-      style={fit === "container" ? previewSizeStyle(size) : undefined}
+      style={fit === "container" && !fillCanvas ? previewSizeStyle(size) : undefined}
     >
       <div ref={setPortalHost} className="cl-preview-portal-host" />
-      <OverlayPortalContext.Provider value={portalHost}>{children}</OverlayPortalContext.Provider>
+      <OverlayPortalContext.Provider value={portalHost}>
+        {fillCanvas ? <div className="cl-preview-scroll">{children}</div> : children}
+      </OverlayPortalContext.Provider>
     </div>
   );
 }
@@ -166,15 +170,17 @@ export function PreviewHost({
   theme,
   children,
   className,
+  fillCanvas = false,
 }: {
   size: PreviewSize;
   theme: PreviewThemeMode;
   children: ReactNode;
   className?: string;
+  fillCanvas?: boolean;
 }) {
   const spec = previewSpec(size);
   if (spec.fit === "viewport" && spec.width && spec.height) {
-    return (
+    const viewport = (
       <ViewportShell
         width={spec.width}
         height={spec.height}
@@ -185,9 +191,10 @@ export function PreviewHost({
         <ScopedHost size={size} theme={theme} fit="viewport" className={className}>{children}</ScopedHost>
       </ViewportShell>
     );
+    return fillCanvas ? <div className="cl-preview-viewport-scroll">{viewport}</div> : viewport;
   }
   return (
-    <ScopedHost size={size} theme={theme} className={className} fit="container">
+    <ScopedHost size={size} theme={theme} className={className} fit="container" fillCanvas={fillCanvas}>
       {children}
     </ScopedHost>
   );

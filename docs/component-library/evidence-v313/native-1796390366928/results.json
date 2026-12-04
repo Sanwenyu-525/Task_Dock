@@ -1,0 +1,354 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/components/component-library/ComponentLibraryPanel.tsx": "782f187fef45c0bb749ee12f0a43657b410b2071bd86fbf84dcd7c3ca513ff3c",
+    "src/components/component-library/ComponentPreview.tsx": "5b2be7dfcc7ed3fae2ee370d0fd38edc753cb3b5dfa228a5335f6566a9a73c5b",
+    "src/components/component-library/CatalogWorkbench.tsx": "2b3cef0eef2659739d53e0b3b80a06a26229b9517ca88cc79cf9d4d95a772e3d",
+    "src/components/component-library/FocusWorkbench.tsx": "19e868ac79e18bee06fe032dd4d6e7472926779fd926f4205c3616763d9ca104",
+    "src/components/component-library/preview/PreviewHost.tsx": "259863733008ac34f461133cc8edfa693923eec2933bb8e79dec83b97762f0d0",
+    "src/components/component-library/preview/PreviewStage.tsx": "24033dc26906c358b4d46452c1970d1095df76159c5a1217a2f4aeed4f899961",
+    "src/components/component-library/styles/preview.css": "13c09a886501c6cfeb7de43e8327badff82dc6feef90f25371b444bb656c12cd",
+    "src/components/component-library/styles/workbench.css": "d0c8a475d3e4804f4ff454ffbb61b5e6f41a9b6de0c40ced34876cf05d3031d6",
+    "src/components/ui/ExpandableSideNavigation.tsx": "aec1c2404762c1ead16aea5e31589b4ccb29b251fc72202a2e9a3517b96c94b9",
+    "src/styles-ui/chrome.css": "ba58c297236df0bc31b21c7b80d4edb22e27baa830596e5ac6216c0be1137052",
+    "src/styles-themes.css": "5c8438c4ed4c4e971c53da55ef23dc7c5a437048b31511f6b763a7f01378b1d5",
+    "src/components/workbench/devWorkbenchPanel.css": "4512081b3d20bb02409cbf34999c591c0b0dedcdbe20814f0c89b657557a98f5"
+  },
+  "startedAt": "2026-12-04T13:19:27.000Z",
+  "steps": [
+    {
+      "name": "开发工作台内容卡 2048",
+      "result": "PASS",
+      "detail": {
+        "width": 2048,
+        "content": 1518,
+        "stack": 1424,
+        "columns": "464px 464px 464px",
+        "cards": [
+          {
+            "x": 258,
+            "y": 132.0124969482422,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 738,
+            "y": 132.0124969482422,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 1218,
+            "y": 132.0124969482422,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 258,
+            "y": 329.6125183105469,
+            "w": 464,
+            "h": 139.3000030517578
+          },
+          {
+            "x": 738,
+            "y": 329.6125183105469,
+            "w": 464,
+            "h": 139.3000030517578
+          },
+          {
+            "x": 1218,
+            "y": 329.6125183105469,
+            "w": 464,
+            "h": 139.3000030517578
+          }
+        ],
+        "scroll": 1518
+      }
+    },
+    {
+      "name": "开发工作台内容卡 1440",
+      "result": "PASS",
+      "detail": {
+        "width": 1440,
+        "content": 910,
+        "stack": 880,
+        "columns": "432px 432px",
+        "cards": [
+          {
+            "x": 220.8000030517578,
+            "y": 132.0124969482422,
+            "w": 432,
+            "h": 166.3000030517578
+          },
+          {
+            "x": 668.7999877929688,
+            "y": 132.0124969482422,
+            "w": 432,
+            "h": 166.3000030517578
+          },
+          {
+            "x": 220.8000030517578,
+            "y": 314.3125,
+            "w": 432,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 668.7999877929688,
+            "y": 314.3125,
+            "w": 432,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 220.8000030517578,
+            "y": 511.9125061035156,
+            "w": 432,
+            "h": 118.30000305175781
+          },
+          {
+            "x": 668.7999877929688,
+            "y": 511.9125061035156,
+            "w": 432,
+            "h": 118.30000305175781
+          }
+        ],
+        "scroll": 910
+      }
+    },
+    {
+      "name": "开发工作台内容卡 1024",
+      "result": "PASS",
+      "detail": {
+        "width": 1024,
+        "content": 802,
+        "stack": 772,
+        "columns": "378px 378px",
+        "cards": [
+          {
+            "x": 220.8000030517578,
+            "y": 132.0124969482422,
+            "w": 378,
+            "h": 181.3000030517578
+          },
+          {
+            "x": 614.7999877929688,
+            "y": 132.0124969482422,
+            "w": 378,
+            "h": 181.3000030517578
+          },
+          {
+            "x": 220.8000030517578,
+            "y": 329.3125,
+            "w": 378,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 614.7999877929688,
+            "y": 329.3125,
+            "w": 378,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 220.8000030517578,
+            "y": 526.9125366210938,
+            "w": 378,
+            "h": 118.30000305175781
+          },
+          {
+            "x": 614.7999877929688,
+            "y": 526.9125366210938,
+            "w": 378,
+            "h": 118.30000305175781
+          }
+        ],
+        "scroll": 802
+      }
+    },
+    {
+      "name": "开发工作台内容卡 760",
+      "result": "PASS",
+      "detail": {
+        "width": 760,
+        "content": 538,
+        "stack": 464,
+        "columns": "464px",
+        "cards": [
+          {
+            "x": 216.8000030517578,
+            "y": 195.8125,
+            "w": 464,
+            "h": 166.3000030517578
+          },
+          {
+            "x": 216.8000030517578,
+            "y": 378.1125183105469,
+            "w": 464,
+            "h": 148.3000030517578
+          },
+          {
+            "x": 216.8000030517578,
+            "y": 542.4125366210938,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 216.8000030517578,
+            "y": 740.0125122070312,
+            "w": 464,
+            "h": 139.3000030517578
+          },
+          {
+            "x": 216.8000030517578,
+            "y": 895.3125,
+            "w": 464,
+            "h": 118.30000305175781
+          },
+          {
+            "x": 216.8000030517578,
+            "y": 1029.612548828125,
+            "w": 464,
+            "h": 88.5999984741211
+          }
+        ],
+        "scroll": 538
+      }
+    },
+    {
+      "name": "普通页面内边距批量回归",
+      "result": "PASS",
+      "detail": [
+        {
+          "name": "help",
+          "width": 1440,
+          "owner": 930,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "widgets",
+          "width": 1440,
+          "owner": 930,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "workflows",
+          "width": 1440,
+          "owner": 930,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "resource",
+          "width": 1440,
+          "owner": 930,
+          "margin": "10px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "help",
+          "width": 600,
+          "owner": 398,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        },
+        {
+          "name": "widgets",
+          "width": 600,
+          "owner": 398,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        },
+        {
+          "name": "workflows",
+          "width": 600,
+          "owner": 398,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        },
+        {
+          "name": "resource",
+          "width": 600,
+          "owner": 398,
+          "margin": "6px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        }
+      ]
+    },
+    {
+      "name": "可展开左栏：图标与竖线中心、键盘操作",
+      "result": "FAIL",
+      "detail": {
+        "error": "TimeoutError: locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.expandable-side-nav') to be visible\u001b[22m\n"
+      }
+    },
+    {
+      "name": "startup",
+      "result": "FAIL",
+      "error": "locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.cl-focus-canvas--runtime > .cl-preview-stage') to be visible\u001b[22m\n\n    at D:\\Develop\\task_dock\\docs\\component-library\\evidence-v313\\native-v313.mjs:182:15"
+    }
+  ],
+  "screenshots": [
+    "dev-card-size-2048.png",
+    "dev-card-size-1440.png",
+    "dev-card-size-1024.png",
+    "dev-card-size-760.png",
+    "batch-1440-help.png",
+    "batch-1440-widgets.png",
+    "batch-1440-workflows.png",
+    "batch-1440-resource.png",
+    "batch-600-help.png",
+    "batch-600-widgets.png",
+    "batch-600-workflows.png",
+    "batch-600-resource.png",
+    "1440-grid.png",
+    "1440-list.png",
+    "1440-tree.png",
+    "1440-group.png",
+    "1440-engineering.png",
+    "1440-design.png",
+    "failure.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:20:03.372Z"
+}

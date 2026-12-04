@@ -1,0 +1,58 @@
+locator.click: Timeout 12000ms exceeded.
+Call log:
+  - waiting for locator('.cl-v32-layout').locator('.cl-focus-workbench.is-docked').getByRole('switch', { name: 'selected', exact: true })
+    - locator resolved to <input role="switch" type="checkbox" aria-label="selected"/>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <span aria-hidden="true" class="ui-switch-track">…</span> intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <span aria-hidden="true" class="ui-switch-track">…</span> intercepts pointer events
+    - retrying click action
+      - waiting 100ms
+    23 × waiting for element to be visible, enabled and stable
+       - element is visible, enabled and stable
+       - scrolling into view if needed
+       - done scrolling
+       - <span aria-hidden="true" class="ui-switch-track">…</span> intercepts pointer events
+     - retrying click action
+       - waiting 500ms
+
+    at D:\Develop\task_dock\docs\component-library\evidence-v32\native.mjs:119:18 {
+  log: [
+    "  - waiting for locator('.cl-v32-layout').locator('.cl-focus-workbench.is-docked').getByRole('switch', { name: 'selected', exact: true })",
+    '    - locator resolved to <input role="switch" type="checkbox" aria-label="selected"/>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <span aria-hidden="true" class="ui-switch-track">…</span> intercepts pointer events',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <span aria-hidden="true" class="ui-switch-track">…</span> intercepts pointer events',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    23 × waiting for element to be visible, enabled and stable',
+    '       - element is visible, enabled and stable',
+    '       - scrolling into view if needed',
+    '       - done scrolling',
+    '       - <span aria-hidden="true" class="ui-switch-track">…</span> intercepts pointer events',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\component-library\evidence-v32\native-1796391464433
+EXIT=1

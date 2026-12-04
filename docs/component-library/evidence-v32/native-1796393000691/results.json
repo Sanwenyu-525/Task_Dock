@@ -1,0 +1,96 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/components/component-library/ComponentLibraryPanel.tsx": "2fcdde28338c67e2c23a91f6adb5490b938c0412d651664a403999213515a413",
+    "src/components/component-library/ComponentPreview.tsx": "5b2be7dfcc7ed3fae2ee370d0fd38edc753cb3b5dfa228a5335f6566a9a73c5b",
+    "src/components/component-library/CatalogWorkbench.tsx": "7e2705e6b0de4ebaa357d934a8a8a32a89a94ecc70828ee8ece50abef7786306",
+    "src/components/component-library/FocusWorkbench.tsx": "7671f1e14e263c3a927477d1cae6616d360b6ce65d0a2c75bde6637349086a5f",
+    "src/components/component-library/preview/PreviewHost.tsx": "259863733008ac34f461133cc8edfa693923eec2933bb8e79dec83b97762f0d0",
+    "src/components/component-library/preview/PreviewStage.tsx": "24033dc26906c358b4d46452c1970d1095df76159c5a1217a2f4aeed4f899961",
+    "src/components/component-library/styles/preview.css": "13c09a886501c6cfeb7de43e8327badff82dc6feef90f25371b444bb656c12cd",
+    "src/components/component-library/styles/workbench.css": "d0c8a475d3e4804f4ff454ffbb61b5e6f41a9b6de0c40ced34876cf05d3031d6",
+    "src/components/ui/ExpandableSideNavigation.tsx": "78ece11e516d75c5d9f3ab3a63f0ecf72fc1b5f7be1ae1539f62c40adbb1d01f",
+    "src/styles-ui/chrome.css": "6afe4f521e10a49ef2a0d08de175b7d47d8bba8a44f9f4889626c291bf02d629",
+    "src/styles-themes.css": "5c8438c4ed4c4e971c53da55ef23dc7c5a437048b31511f6b763a7f01378b1d5",
+    "src/components/component-library/styles/responsive.css": "509b477648eb700e839d4a17a068a1c124e4b3d5274deec59079856a770bcaaa",
+    "src/workbench/WorkbenchShell.tsx": "d6fdc4fcd722ecf65138922bbe877c7c556c95a6a59e20884adc7806a5180e1c"
+  },
+  "startedAt": "2026-12-04T14:03:20.732Z",
+  "steps": [
+    {
+      "name": "原生 WebView2 检查面板拖拽和键盘",
+      "result": "PASS",
+      "detail": {
+        "initial": 440,
+        "afterDrag": 500,
+        "physicalBefore": 440,
+        "physicalAfter": 500,
+        "min": 340,
+        "max": 560
+      }
+    },
+    {
+      "name": "三栏、六个检查项及 Props 专注往返",
+      "result": "PASS",
+      "detail": {
+        "measure": {
+          "sizes": [
+            [
+              230.8000030517578,
+              190,
+              626.9500122070312
+            ],
+            [
+              432.8000183105469,
+              756.4000244140625,
+              626.9500122070312
+            ],
+            [
+              1201.2000732421875,
+              440,
+              626.9500122070312
+            ]
+          ],
+          "outer": 1410,
+          "doc": 1672,
+          "tracks": "237.725px 237.738px 237.725px"
+        },
+        "before": false,
+        "after": true
+      }
+    },
+    {
+      "name": "四档视口、明暗与三 Tab",
+      "result": "PASS",
+      "detail": [
+        "1672-empty-selection.png",
+        "1672-complex-live-preview.png",
+        "1672-inspector-resized.png",
+        "1672-focused.png",
+        "1440-basic-component.png",
+        "1280-basic-component.png",
+        "1024-basic-component.png",
+        "760-basic-component.png",
+        "1672-dark.png",
+        "1672-engineering.png",
+        "1672-design.png"
+      ]
+    }
+  ],
+  "screenshots": [
+    "1672-empty-selection.png",
+    "1672-complex-live-preview.png",
+    "1672-inspector-resized.png",
+    "1672-focused.png",
+    "1440-basic-component.png",
+    "1280-basic-component.png",
+    "1024-basic-component.png",
+    "760-basic-component.png",
+    "1672-dark.png",
+    "1672-engineering.png",
+    "1672-design.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T14:03:30.904Z"
+}

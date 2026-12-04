@@ -304,6 +304,30 @@
 
 /* ── 设计规范 ───────────────────────────────────────────────── */
 
+.cl-design {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cl-design[hidden] { display: none; }
+
+.cl-design-styles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cl-design .cl-grid,
+.cl-design .cl-token-grid {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
 .cl-tokens {
   flex: 1 1 auto;
   min-height: 0;

@@ -85,7 +85,15 @@ export default function StyleAssetPreview({ asset, interactive = false, onAction
           </div>
         );
       case "taskdock:style:field":
-        return <label className={className}>{asset.demo.text}</label>;
+        return (
+          <label className={className}>
+            <span>{asset.demo.text}</span>
+            <input
+              placeholder={t("cl.style.fieldPlaceholder")}
+              onChange={(event) => handle(t("cl.style.action.input", { value: event.target.value || t("cl.style.empty") }))}
+            />
+          </label>
+        );
       default:
         return (
           <section className={className}>

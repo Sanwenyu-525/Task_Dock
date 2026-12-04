@@ -105,6 +105,8 @@ export interface PreviewStageProps {
   size: PreviewSize;
   theme?: PreviewThemeMode;
   showFeedback?: boolean;
+  /** Use the bounded canvas in the focus workbench, independent of preview content. */
+  fillCanvas?: boolean;
   /** 将真实交互日志同步给外部检查器；舞台自身反馈仍可独立控制。 */
   onEvent?: (message: string) => void;
 }
@@ -118,6 +120,7 @@ export default function PreviewStage({
   size,
   theme = "light",
   showFeedback = true,
+  fillCanvas = false,
   onEvent,
 }: PreviewStageProps) {
   const seq = useRef(0);
@@ -144,7 +147,12 @@ export default function PreviewStage({
 
   return (
     <div className="cl-preview-stage" data-scenario={scenario.scenarioId} data-interaction={entry.interaction}>
-      <PreviewHost size={size} theme={theme} className="cl-preview-canvas">
+      <PreviewHost
+        size={size}
+        theme={theme}
+        className={fillCanvas ? undefined : "cl-preview-canvas"}
+        fillCanvas={fillCanvas}
+      >
         <div className="cl-preview-content" style={contentStyle} data-preview-component={entry.name}>
           <PreviewErrorBoundary componentName={entry.name}>
             <Suspense fallback={<div className="cl-preview-loading">正在加载真实组件…</div>}>

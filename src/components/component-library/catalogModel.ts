@@ -59,10 +59,15 @@ function makeSearchText(input: {
   modulePath: string;
   moduleGroup: string;
   aliases: string[];
+  exportName?: string;
+  exportNames?: readonly string[];
   category: string;
 }): string {
   return normalize(
-    [input.name, input.description, input.modulePath, input.moduleGroup, ...input.aliases, input.category].join(" "),
+    [
+      input.name, input.description, input.modulePath, input.moduleGroup,
+      input.exportName, ...(input.exportNames ?? []), ...input.aliases, input.category,
+    ].filter(Boolean).join(" "),
   );
 }
 
@@ -166,7 +171,8 @@ export function scannedToCatalog(asset: ScannedComponentMeta): CatalogAsset {
       description: asset.description,
       modulePath: asset.relativeFilePath,
       moduleGroup: "external",
-      aliases: [asset.name, asset.exportName],
+      exportName: asset.exportName,
+      aliases: [asset.name],
       category: asset.category,
     }),
   };

@@ -13,6 +13,7 @@ import {
   PanelLeft,
   PanelRight,
   RotateCcw,
+  X,
 } from "lucide-react";
 
 import { t, type MessageKey } from "../../i18n";
@@ -259,32 +260,49 @@ function MetadataFocusWorkbench({
   selectedKey,
   onSelect,
   onBack,
+  docked,
+  onFocus,
 }: {
   asset: CatalogAsset;
   assets: CatalogAsset[];
   selectedKey: string;
   onSelect: (asset: CatalogAsset) => void;
   onBack: () => void;
+  docked?: boolean;
+  onFocus?: () => void;
 }) {
   const layout = useFocusLayout();
   const [previewEvent, setPreviewEvent] = useState<string | null>(null);
   const isExternal = !asset.builtin && asset.sourceId !== "builtin";
   return (
     <div
-      className={`cl-focus-workbench ${layout.treeCollapsed ? "is-tree-collapsed" : ""} ${layout.inspectorCollapsed ? "is-inspector-collapsed" : ""}`}
+      className={`cl-focus-workbench ${docked ? "is-docked" : ""} ${layout.treeCollapsed ? "is-tree-collapsed" : ""} ${layout.inspectorCollapsed ? "is-inspector-collapsed" : ""}`}
       data-focus-width={layout.width}
     >
       <header className="cl-focus-header">
-        <button type="button" className="btn sm cl-ghost" onClick={onBack}>
-          <ChevronLeft size={14} aria-hidden="true" />
-          {t("cl.view.back")}
-        </button>
+        {!docked && (
+          <button type="button" className="btn sm cl-ghost" onClick={onBack}>
+            <ChevronLeft size={14} aria-hidden="true" />
+            {t("cl.view.back")}
+          </button>
+        )}
         <div className="cl-focus-identity">
           <strong className="cl-focus-name" title={asset.name}>{asset.name}</strong>
           <span className="cl-chip">{asset.modulePath}</span>
           <StatusBadge tone={toneFor(asset)} size="sm">{previewLabelFor(asset)}</StatusBadge>
         </div>
         <div className="cl-focus-header-controls">
+          {docked && (
+            <div className="cl-docked-actions">
+              <button type="button" className="btn sm" onClick={onFocus}>
+                <Maximize2 size={14} aria-hidden="true" />
+                {t("cl.view.focusOpen")}
+              </button>
+              <button type="button" className="icon-btn sm" aria-label={t("cl.view.inspectorClose")} data-tip={t("cl.view.inspectorClose")} onClick={onBack}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <button
             type="button"
             className="btn sm cl-ghost"
@@ -307,7 +325,7 @@ function MetadataFocusWorkbench({
       </header>
 
       <div className={`cl-focus-workspace ${layout.treeCollapsed ? "is-tree-collapsed" : ""}`}>
-        {!layout.treeCollapsed ? (
+        {!docked && !layout.treeCollapsed ? (
           <>
             <aside className="cl-focus-tree-panel" aria-label={t("cl.tree.modules")}>
               <div className="cl-focus-panel-head">
@@ -353,7 +371,7 @@ function MetadataFocusWorkbench({
           ) : null}
         </main>
 
-        {!layout.inspectorCollapsed ? (
+        {(docked || !layout.inspectorCollapsed) ? (
           <>
             <div
               className="cl-focus-splitter"
@@ -483,12 +501,16 @@ export default function FocusWorkbench({
   onSelect,
   onBack,
   onCopy,
+  docked = false,
+  onFocus,
 }: {
   asset: CatalogAsset;
   assets: CatalogAsset[];
   selectedKey: string;
   onSelect: (asset: CatalogAsset) => void;
   onBack: () => void;
+  docked?: boolean;
+  onFocus?: () => void;
   onCopy: (value: string, successMessage: string) => void;
 }) {
   const builtin = asset.builtin;
@@ -502,6 +524,8 @@ export default function FocusWorkbench({
         onSelect={onSelect}
         onBack={onBack}
         onCopy={onCopy}
+        docked={docked}
+        onFocus={onFocus}
         builtin={builtin}
         entry={entry}
       />
@@ -514,6 +538,8 @@ export default function FocusWorkbench({
       selectedKey={selectedKey}
       onSelect={onSelect}
       onBack={onBack}
+      docked={docked}
+      onFocus={onFocus}
     />
   );
 }
@@ -525,6 +551,8 @@ function ReactFocusWorkbench({
   onSelect,
   onBack,
   onCopy,
+  docked,
+  onFocus,
   builtin,
   entry,
 }: {
@@ -533,6 +561,8 @@ function ReactFocusWorkbench({
   selectedKey: string;
   onSelect: (asset: CatalogAsset) => void;
   onBack: () => void;
+  docked?: boolean;
+  onFocus?: () => void;
   onCopy: (value: string, successMessage: string) => void;
   builtin: BuiltinComponentMeta;
   entry: PreviewEntry;
@@ -574,9 +604,26 @@ function ReactFocusWorkbench({
   const example = buildUsageExample(asset);
   const scenarioOptions = entry.scenarios.map((item) => ({ value: item.scenarioId, label: item.title }));
 
+  const inspectorTabs = (
+              <div className="cl-focus-inspector-tabs" role="tablist" aria-label={t("cl.focus.inspector")}>
+                {INSPECTOR_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={inspectorTab === tab.id}
+                    className={`cl-focus-tab ${inspectorTab === tab.id ? "is-active" : ""}`}
+                    onClick={() => setInspectorTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+  );
+
   return (
     <div
-      className={`cl-focus-workbench ${layout.treeCollapsed ? "is-tree-collapsed" : ""} ${layout.inspectorCollapsed ? "is-inspector-collapsed" : ""}`}
+      className={`cl-focus-workbench ${docked ? "is-docked" : ""} ${layout.treeCollapsed ? "is-tree-collapsed" : ""} ${layout.inspectorCollapsed ? "is-inspector-collapsed" : ""}`}
       data-focus-width={layout.width}
       style={{
         "--cl-focus-tree-width": `${treeWidth}px`,
@@ -584,16 +631,39 @@ function ReactFocusWorkbench({
       } as CSSProperties}
     >
       <header className="cl-focus-header">
-        <button type="button" className="btn sm cl-ghost" onClick={onBack}>
-          <ChevronLeft size={14} aria-hidden="true" />
-          {t("cl.view.back")}
-        </button>
+        {!docked && (
+          <button type="button" className="btn sm cl-ghost" onClick={onBack}>
+            <ChevronLeft size={14} aria-hidden="true" />
+            {t("cl.view.back")}
+          </button>
+        )}
         <div className="cl-focus-identity">
           <strong className="cl-focus-name" title={asset.name}>{asset.name}</strong>
           <span className="cl-chip">{asset.modulePath}</span>
           <StatusBadge tone={toneFor(asset)} size="sm">{previewLabelFor(asset)}</StatusBadge>
         </div>
         <div className="cl-focus-header-controls">
+          {docked && (
+            <div className="cl-docked-actions">
+              <button type="button" className="btn sm" onClick={onFocus}>
+                <Maximize2 size={14} aria-hidden="true" />
+                {t("cl.view.focusOpen")}
+              </button>
+              <div className="cl-docked-copy-actions">
+                <button type="button" className="icon-btn sm" aria-label={t("cl.detail.copyImport")} data-tip={t("cl.detail.copyImport")}
+                  onClick={() => onCopy(example.split("\n")[0], t("cl.copied"))}>
+                  <Copy size={14} aria-hidden="true" />
+                </button>
+                <button type="button" className="icon-btn sm" aria-label={t("cl.detail.copyPath")} data-tip={t("cl.detail.copyPath")}
+                  onClick={() => onCopy(asset.modulePath, t("cl.copied"))}>
+                  <FolderTree size={14} aria-hidden="true" />
+                </button>
+              </div>
+              <button type="button" className="icon-btn sm" aria-label={t("cl.view.inspectorClose")} data-tip={t("cl.view.inspectorClose")} onClick={onBack}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <label className="cl-preview-control">
             <span>{t("cl.preview.scenarioAria")}</span>
             <select
@@ -628,7 +698,7 @@ function ReactFocusWorkbench({
               ))}
             </select>
           </label>
-          <button type="button" className="btn sm" onClick={() => session.setFullOpen(true)}>
+          <button type="button" className="btn sm cl-dialog-preview-action" onClick={() => session.setFullOpen(true)}>
             <Maximize2 size={14} aria-hidden="true" />
             {t("cl.preview.full")}
           </button>
@@ -654,7 +724,7 @@ function ReactFocusWorkbench({
       </header>
 
       <div className={`cl-focus-workspace ${layout.treeCollapsed ? "is-tree-collapsed" : ""}`}>
-        {!layout.treeCollapsed ? (
+        {!docked && !layout.treeCollapsed ? (
           <>
             <aside className="cl-focus-tree-panel" aria-label={t("cl.tree.modules")}>
               <div className="cl-focus-panel-head">
@@ -673,7 +743,8 @@ function ReactFocusWorkbench({
           </>
         ) : null}
 
-        <main className="cl-focus-canvas" aria-label={t("cl.focus.canvas")}>
+        {docked && inspectorTabs}
+        <main className="cl-focus-canvas cl-focus-canvas--runtime" aria-label={t("cl.focus.canvas")}>
           <div className="cl-scenario-bar">
             <span className="cl-preview-sub">{session.scenario.description}</span>
             <StatusBadge tone={entry.interaction === "interactive" ? "info" : "neutral"} size="sm">
@@ -691,6 +762,7 @@ function ReactFocusWorkbench({
             onPropChange={session.setValue}
             size={session.size}
             theme={session.theme}
+            fillCanvas
             showFeedback={false}
             onEvent={session.logEvent}
           />
@@ -706,7 +778,7 @@ function ReactFocusWorkbench({
           ) : null}
         </main>
 
-        {!layout.inspectorCollapsed ? (
+        {(docked || !layout.inspectorCollapsed) ? (
           <>
             <div
               className="cl-focus-splitter"
@@ -716,20 +788,7 @@ function ReactFocusWorkbench({
               onPointerDown={startInspectorResize}
             />
             <aside className="cl-focus-inspector" aria-label={t("cl.focus.inspector")}>
-              <div className="cl-focus-inspector-tabs" role="tablist" aria-label={t("cl.focus.inspector")}>
-                {INSPECTOR_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={inspectorTab === tab.id}
-                    className={`cl-focus-tab ${inspectorTab === tab.id ? "is-active" : ""}`}
-                    onClick={() => setInspectorTab(tab.id)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              {!docked && inspectorTabs}
               <div className="cl-focus-inspector-body" role="tabpanel">
                 {inspectorTab === "props" ? (
                   <PropsPlayground

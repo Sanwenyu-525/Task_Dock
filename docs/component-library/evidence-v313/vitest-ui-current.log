@@ -1,0 +1,29 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/styles-responsive-gutter.test.ts src/components/help/HelpCenterPanel.test.tsx src/components/workbench/DevWorkbenchPanel.test.tsx src/components/workflows
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/workbench/DevWorkbenchPanel.test.tsx (20 tests) 1769ms
+ ✓ src/components/workflows/ScenarioWorkspaceView.test.tsx (16 tests) 3485ms
+   ✓ ScenarioWorkspaceView 暂存关联 > 只把已有暂存条目 UUID 保存为关联，不回传路径或调用文件删除  477ms
+   ✓ ScenarioWorkspaceView 编辑器选择器 > 文件夹走系统文件浏览器：多选并入清单并去重，可移除，保存传路径数组  562ms
+   ✓ ScenarioWorkspaceView 编辑器选择器 > 图标改为预设点选：选中写入图标，清除恢复占位  609ms
+   ✓ ScenarioWorkspaceView 编辑保护 > 有未保存修改时返回先给页内确认，可继续编辑或放弃  368ms
+ ✓ src/components/help/HelpCenterPanel.test.tsx (17 tests) 1882ms
+ ✓ src/components/workflows/WorkflowEditorView.test.tsx (10 tests) 2344ms
+   ✓ WorkflowEditorView > 允许选择真实场景并把 scene_id 保存到步骤参数  424ms
+   ✓ WorkflowEditorView > 新建：选择步骤类型后直接展开参数区，保存一次提交  340ms
+   ✓ WorkflowEditorView > 未保存修改时返回先给页内确认，不直接离开  357ms
+ ✓ src/components/workflows/WorkflowRunView.test.tsx (7 tests) 248ms
+ ✓ src/styles-responsive-gutter.test.ts (10 tests) 9ms
+ ✓ src/components/workflows/receipt.test.ts (6 tests) 7ms
+ ✓ src/components/workflows/display.test.ts (6 tests) 4ms
+
+ Test Files  8 passed (8)
+      Tests  92 passed (92)
+   Start at  21:24:04
+   Duration  27.48s (transform 1.63s, setup 110ms, collect 7.40s, tests 9.75s, environment 7.93s, prepare 819ms)
+
+EXIT=0

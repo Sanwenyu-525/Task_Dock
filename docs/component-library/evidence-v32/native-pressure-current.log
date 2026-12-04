@@ -1,0 +1,4 @@
+PASS 3000 项列表保持虚拟化，滚动到底可选末项
+PASS 3000 项分组保留单一滚动与末项定位
+evidence D:\Develop\task_dock\docs\component-library\evidence-v32\native-1796393195726
+exit=0

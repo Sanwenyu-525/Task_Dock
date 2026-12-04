@@ -1,0 +1,22 @@
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/styles-themes.css,src/styles-ui/primitives.css,src/styles-ui/chrome.css,src/components/shelf/shelf-ui.css,src/components/help/help-center.css,src/components/vault/vault-ui.css,src/components/workbench/devWorkbenchPanel.css,src/components/workflows/workflows-page.css,src/components/settings/settings-page.css,src/components/component-library/styles/preview.css,src/components/component-library/styles/workbench.css,src/components/component-library/styles/detail.css,src/components/component-library/styles/responsive.css,src/components/component-library/preview/business-thumbnail.css,src/workbench/workbench.css,src/components/ui/NavIcons.tsx,src/components/clipboard/clipboard-page.css,src/components/agents/agents-layout.css,src/components/apps/apps-page.css,src/workbench/creative/development/d1.css
+
+
+[styles-guard] 发现 2 个文件新增字面值（基线 HEAD）：
+
+  src/styles-ui/chrome.css
+    间距字面值：0 → 6（+6）
+      · L60 gap: 2px
+      · L67 gap: 1px
+      · L73 gap: 7px
+      · L76 padding: 7px var(--expandable-side-nav-inset)
+
+  src/components/component-library/preview/business-thumbnail.css
+    字号字面值：0 → 1（+1）
+      · L12 font-size: 11px
+
+  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；
+  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）；排版/定位属性（flex、order、margin、宽高、position）不计。
+  内联颜色改用语义 Token（var(--text-*) / var(--surface-*) / var(--status-*)），动态值请落到数据。
+EXIT=1

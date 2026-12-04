@@ -1,0 +1,537 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/components/component-library/ComponentLibraryPanel.tsx": "782f187fef45c0bb749ee12f0a43657b410b2071bd86fbf84dcd7c3ca513ff3c",
+    "src/components/component-library/ComponentPreview.tsx": "5b2be7dfcc7ed3fae2ee370d0fd38edc753cb3b5dfa228a5335f6566a9a73c5b",
+    "src/components/component-library/CatalogWorkbench.tsx": "2b3cef0eef2659739d53e0b3b80a06a26229b9517ca88cc79cf9d4d95a772e3d",
+    "src/components/component-library/FocusWorkbench.tsx": "19e868ac79e18bee06fe032dd4d6e7472926779fd926f4205c3616763d9ca104",
+    "src/components/component-library/preview/PreviewHost.tsx": "259863733008ac34f461133cc8edfa693923eec2933bb8e79dec83b97762f0d0",
+    "src/components/component-library/preview/PreviewStage.tsx": "24033dc26906c358b4d46452c1970d1095df76159c5a1217a2f4aeed4f899961",
+    "src/components/component-library/styles/preview.css": "13c09a886501c6cfeb7de43e8327badff82dc6feef90f25371b444bb656c12cd",
+    "src/components/component-library/styles/workbench.css": "d0c8a475d3e4804f4ff454ffbb61b5e6f41a9b6de0c40ced34876cf05d3031d6",
+    "src/components/ui/ExpandableSideNavigation.tsx": "aec1c2404762c1ead16aea5e31589b4ccb29b251fc72202a2e9a3517b96c94b9",
+    "src/styles-ui/chrome.css": "ba58c297236df0bc31b21c7b80d4edb22e27baa830596e5ac6216c0be1137052",
+    "src/styles-themes.css": "5c8438c4ed4c4e971c53da55ef23dc7c5a437048b31511f6b763a7f01378b1d5",
+    "src/components/workbench/devWorkbenchPanel.css": "477a9ac4bb2cbdd97ae42d62131188afee1f2dcf772caf731095050b5ef458ae"
+  },
+  "startedAt": "2026-12-04T13:23:34.662Z",
+  "steps": [
+    {
+      "name": "开发工作台内容卡 2048",
+      "result": "PASS",
+      "detail": {
+        "width": 2048,
+        "content": 1518,
+        "left": 47.19999694824219,
+        "right": 47.20002746582031,
+        "stack": 1424,
+        "columns": "464px 464px 464px",
+        "cards": [
+          {
+            "x": 258,
+            "y": 132.0124969482422,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 738,
+            "y": 132.0124969482422,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 1218,
+            "y": 132.0124969482422,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 258,
+            "y": 329.6125183105469,
+            "w": 464,
+            "h": 139.3000030517578
+          },
+          {
+            "x": 738,
+            "y": 329.6125183105469,
+            "w": 464,
+            "h": 139.3000030517578
+          },
+          {
+            "x": 1218,
+            "y": 329.6125183105469,
+            "w": 464,
+            "h": 139.3000030517578
+          }
+        ],
+        "scroll": 1518
+      }
+    },
+    {
+      "name": "开发工作台内容卡 1440",
+      "result": "PASS",
+      "detail": {
+        "width": 1440,
+        "content": 910,
+        "left": 20.399993896484375,
+        "right": 20.399993896484375,
+        "stack": 870,
+        "columns": "426.8px 426.8px",
+        "cards": [
+          {
+            "x": 231.1999969482422,
+            "y": 132.0124969482422,
+            "w": 426.8000183105469,
+            "h": 181.3000030517578
+          },
+          {
+            "x": 674,
+            "y": 132.0124969482422,
+            "w": 426.8000183105469,
+            "h": 181.3000030517578
+          },
+          {
+            "x": 231.1999969482422,
+            "y": 329.3125,
+            "w": 426.8000183105469,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 674,
+            "y": 329.3125,
+            "w": 426.8000183105469,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 231.1999969482422,
+            "y": 526.9125366210938,
+            "w": 426.8000183105469,
+            "h": 118.30000305175781
+          },
+          {
+            "x": 674,
+            "y": 526.9125366210938,
+            "w": 426.8000183105469,
+            "h": 118.30000305175781
+          }
+        ],
+        "scroll": 910
+      }
+    },
+    {
+      "name": "开发工作台内容卡 1024",
+      "result": "PASS",
+      "detail": {
+        "width": 1024,
+        "content": 802,
+        "left": 20.399993896484375,
+        "right": 20.399993896484375,
+        "stack": 762,
+        "columns": "372.8px 372.8px",
+        "cards": [
+          {
+            "x": 231.1999969482422,
+            "y": 132.0124969482422,
+            "w": 372.8000183105469,
+            "h": 181.3000030517578
+          },
+          {
+            "x": 620,
+            "y": 132.0124969482422,
+            "w": 372.8000183105469,
+            "h": 181.3000030517578
+          },
+          {
+            "x": 231.1999969482422,
+            "y": 329.3125,
+            "w": 372.8000183105469,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 620,
+            "y": 329.3125,
+            "w": 372.8000183105469,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 231.1999969482422,
+            "y": 526.9125366210938,
+            "w": 372.8000183105469,
+            "h": 118.30000305175781
+          },
+          {
+            "x": 620,
+            "y": 526.9125366210938,
+            "w": 372.8000183105469,
+            "h": 118.30000305175781
+          }
+        ],
+        "scroll": 802
+      }
+    },
+    {
+      "name": "开发工作台内容卡 760",
+      "result": "PASS",
+      "detail": {
+        "width": 760,
+        "content": 538,
+        "left": 37.19999694824219,
+        "right": 37.20002746582031,
+        "stack": 464,
+        "columns": "464px",
+        "cards": [
+          {
+            "x": 248,
+            "y": 195.8125,
+            "w": 464,
+            "h": 166.3000030517578
+          },
+          {
+            "x": 248,
+            "y": 378.1125183105469,
+            "w": 464,
+            "h": 148.3000030517578
+          },
+          {
+            "x": 248,
+            "y": 542.4125366210938,
+            "w": 464,
+            "h": 181.60000610351562
+          },
+          {
+            "x": 248,
+            "y": 740.0125122070312,
+            "w": 464,
+            "h": 139.3000030517578
+          },
+          {
+            "x": 248,
+            "y": 895.3125,
+            "w": 464,
+            "h": 118.30000305175781
+          },
+          {
+            "x": 248,
+            "y": 1029.612548828125,
+            "w": 464,
+            "h": 88.5999984741211
+          }
+        ],
+        "scroll": 538
+      }
+    },
+    {
+      "name": "普通页面内边距批量回归",
+      "result": "PASS",
+      "detail": [
+        {
+          "name": "help",
+          "width": 1440,
+          "owner": 930,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "widgets",
+          "width": 1440,
+          "owner": 930,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "workflows",
+          "width": 1440,
+          "owner": 930,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "resource",
+          "width": 1440,
+          "owner": 930,
+          "margin": "10px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "20px",
+          "adjustment": "10px",
+          "rightAdjustment": "10px",
+          "remainder": "max(0px, calc(20px - 10px))"
+        },
+        {
+          "name": "help",
+          "width": 600,
+          "owner": 398,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        },
+        {
+          "name": "widgets",
+          "width": 600,
+          "owner": 398,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        },
+        {
+          "name": "workflows",
+          "width": 600,
+          "owner": 398,
+          "margin": "0px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        },
+        {
+          "name": "resource",
+          "width": 600,
+          "owner": 398,
+          "margin": "6px",
+          "start": "10px",
+          "end": "10px",
+          "gutter": "16px",
+          "adjustment": "6px",
+          "rightAdjustment": "6px",
+          "remainder": "max(0px, calc(16px - 10px))"
+        }
+      ]
+    },
+    {
+      "name": "可展开左栏：图标与竖线中心、键盘操作",
+      "result": "FAIL",
+      "detail": {
+        "error": "TimeoutError: locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.expandable-side-nav').locator('.expandable-side-nav-branch').filter({ has: locator('button[aria-expanded=true]') }).first().locator('.expandable-side-nav-group') to be hidden\u001b[22m\n\u001b[2m    27 × locator resolved to visible <div role=\"group\" id=\"settings-nav-group-features\" class=\"expandable-side-nav-group\">…</div>\u001b[22m\n"
+      }
+    },
+    {
+      "name": "工作流空态文字和按钮居中且可开启模板",
+      "result": "PASS",
+      "detail": {
+        "textAlign": "center",
+        "titleDelta": -0.000030517578125,
+        "buttonDelta": 0.000041961669921875
+      }
+    },
+    {
+      "name": "保险箱顶栏分隔线贴合页面边界（独立空库）",
+      "result": "PASS",
+      "detail": {
+        "left": 0,
+        "right": 0,
+        "height": "1px",
+        "layout": [
+          20,
+          20
+        ]
+      }
+    },
+    {
+      "name": "专注画布 1440",
+      "result": "PASS",
+      "detail": {
+        "view": 1440,
+        "stage": {
+          "x": 506.8000183105469,
+          "y": 359.5625,
+          "width": 238.40000915527344,
+          "height": 379.9375,
+          "top": 359.5625,
+          "right": 745.2000274658203,
+          "bottom": 739.5,
+          "left": 506.8000183105469
+        },
+        "host": {
+          "x": 506.8000183105469,
+          "y": 359.5625,
+          "width": 238.40000915527344,
+          "height": 379.9375,
+          "top": 359.5625,
+          "right": 745.2000274658203,
+          "bottom": 739.5,
+          "left": 506.8000183105469
+        },
+        "content": {
+          "x": 523.6000366210938,
+          "y": 533.5250244140625,
+          "width": 204.8000030517578,
+          "height": 32,
+          "top": 533.5250244140625,
+          "right": 728.4000396728516,
+          "bottom": 565.5250244140625,
+          "left": 523.6000366210938
+        },
+        "documentWidth": 1440
+      }
+    },
+    {
+      "name": "专注画布 1280",
+      "result": "PASS",
+      "detail": {
+        "view": 1280,
+        "stage": {
+          "x": 506.8000183105469,
+          "y": 410.7124938964844,
+          "width": 78.4000015258789,
+          "height": 251.53750610351562,
+          "top": 410.7124938964844,
+          "right": 585.2000198364258,
+          "bottom": 662.25,
+          "left": 506.8000183105469
+        },
+        "host": {
+          "x": 506.8000183105469,
+          "y": 410.7124938964844,
+          "width": 78.4000015258789,
+          "height": 251.53750610351562,
+          "top": 410.7124938964844,
+          "right": 585.2000198364258,
+          "bottom": 662.25,
+          "left": 506.8000183105469
+        },
+        "content": {
+          "x": 523.6000366210938,
+          "y": 520.4750366210938,
+          "width": 44.79999923706055,
+          "height": 32,
+          "top": 520.4750366210938,
+          "right": 568.4000358581543,
+          "bottom": 552.4750366210938,
+          "left": 523.6000366210938
+        },
+        "documentWidth": 1280
+      }
+    },
+    {
+      "name": "专注画布 1024",
+      "result": "PASS",
+      "detail": {
+        "view": 1024,
+        "stage": {
+          "x": 238.8000030517578,
+          "y": 534.4625244140625,
+          "width": 746.4000244140625,
+          "height": 230.08750915527344,
+          "top": 534.4625244140625,
+          "right": 985.2000274658203,
+          "bottom": 764.5500335693359,
+          "left": 238.8000030517578
+        },
+        "host": {
+          "x": 238.8000030517578,
+          "y": 534.4625244140625,
+          "width": 746.4000244140625,
+          "height": 230.08750915527344,
+          "top": 534.4625244140625,
+          "right": 985.2000274658203,
+          "bottom": 764.5500335693359,
+          "left": 238.8000030517578
+        },
+        "content": {
+          "x": 432,
+          "y": 633.5,
+          "width": 360,
+          "height": 32,
+          "top": 633.5,
+          "right": 792,
+          "bottom": 665.5,
+          "left": 432
+        },
+        "documentWidth": 1024
+      }
+    },
+    {
+      "name": "专注画布 760",
+      "result": "PASS",
+      "detail": {
+        "view": 760,
+        "stage": {
+          "x": 222.8000030517578,
+          "y": 436.0625,
+          "width": 514.4000244140625,
+          "height": 336.4875183105469,
+          "top": 436.0625,
+          "right": 737.2000274658203,
+          "bottom": 772.5500183105469,
+          "left": 222.8000030517578
+        },
+        "host": {
+          "x": 222.8000030517578,
+          "y": 436.0625,
+          "width": 514.4000244140625,
+          "height": 336.4875183105469,
+          "top": 436.0625,
+          "right": 737.2000274658203,
+          "bottom": 772.5500183105469,
+          "left": 222.8000030517578
+        },
+        "content": {
+          "x": 300,
+          "y": 588.2999877929688,
+          "width": 360,
+          "height": 32,
+          "top": 588.2999877929688,
+          "right": 660,
+          "bottom": 620.2999877929688,
+          "left": 300
+        },
+        "documentWidth": 760
+      }
+    }
+  ],
+  "screenshots": [
+    "dev-card-size-2048.png",
+    "dev-card-size-1440.png",
+    "dev-card-size-1024.png",
+    "dev-card-size-760.png",
+    "batch-1440-help.png",
+    "batch-1440-widgets.png",
+    "batch-1440-workflows.png",
+    "batch-1440-resource.png",
+    "batch-600-help.png",
+    "batch-600-widgets.png",
+    "batch-600-workflows.png",
+    "batch-600-resource.png",
+    "workflows-centered-empty-action.png",
+    "vault-edge-to-edge-divider-synthetic-empty.png",
+    "1440-grid.png",
+    "1440-list.png",
+    "1440-tree.png",
+    "1440-group.png",
+    "1440-engineering.png",
+    "1440-design.png",
+    "1440-focus.png",
+    "1280-focus.png",
+    "1024-focus.png",
+    "760-focus.png",
+    "1440-dark-focus.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:24:02.354Z"
+}

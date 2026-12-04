@@ -1,0 +1,45 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/components/component-library/ComponentLibraryPanel.tsx": "2fcdde28338c67e2c23a91f6adb5490b938c0412d651664a403999213515a413",
+    "src/components/component-library/ComponentPreview.tsx": "5b2be7dfcc7ed3fae2ee370d0fd38edc753cb3b5dfa228a5335f6566a9a73c5b",
+    "src/components/component-library/CatalogWorkbench.tsx": "25c8ae1c843ac9428a2f7c5d48d671d37a136ab4f1cefa6dab378b6ae2db1781",
+    "src/components/component-library/FocusWorkbench.tsx": "7671f1e14e263c3a927477d1cae6616d360b6ce65d0a2c75bde6637349086a5f",
+    "src/components/component-library/preview/PreviewHost.tsx": "259863733008ac34f461133cc8edfa693923eec2933bb8e79dec83b97762f0d0",
+    "src/components/component-library/preview/PreviewStage.tsx": "24033dc26906c358b4d46452c1970d1095df76159c5a1217a2f4aeed4f899961",
+    "src/components/component-library/styles/preview.css": "13c09a886501c6cfeb7de43e8327badff82dc6feef90f25371b444bb656c12cd",
+    "src/components/component-library/styles/workbench.css": "d0c8a475d3e4804f4ff454ffbb61b5e6f41a9b6de0c40ced34876cf05d3031d6",
+    "src/components/ui/ExpandableSideNavigation.tsx": "aec1c2404762c1ead16aea5e31589b4ccb29b251fc72202a2e9a3517b96c94b9",
+    "src/styles-ui/chrome.css": "5da628a16de73504b01e952ef875f07f01a53d62bd90e724932744d17f8bd76f",
+    "src/styles-themes.css": "5c8438c4ed4c4e971c53da55ef23dc7c5a437048b31511f6b763a7f01378b1d5",
+    "src/components/component-library/styles/responsive.css": "bff0024068a94d437f59967220fef38de2e93a961fb9ca4e5c6f0c29b5166159",
+    "src/workbench/WorkbenchShell.tsx": "d6fdc4fcd722ecf65138922bbe877c7c556c95a6a59e20884adc7806a5180e1c",
+    "src/components/shelf/ShelfDetail.tsx": "d8a0b68d67655af2c483fac3fb9d4b0c0061614bec1692d727d80cae8d2ed6e8",
+    "src/components/shelf/shelf-ui.css": "170a20723886a7242d5471c1b9f7387a4acc07aa5988cb9d153dc06a50747bab",
+    "src/components/apps/apps-page.css": "347dcebaa5935eb14cd9b431dedfe385774fd6fd605f82d7fd222b131918a913",
+    "src/components/agents/agents-layout.css": "b208224694c25c44beeede6fa726078b516304889b6e6912a1239513416794bc",
+    "src/components/clipboard/clipboard-page.css": "11f5919a87f504940647084c6d7bd0dc479eeabf9d761ceafac90149c6400388",
+    "src/workbench/creative/development/ItemsPanel.tsx": "31996ce2221ed5ac436d40de3a7dfcd5984a8a8d75e1e5310e88f306d108976c",
+    "src/workbench/creative/development/d1.css": "5eb064c12abdae34dc2a41f2be600e37f3bc5fd5631bb17151c89dc07aa9e70f"
+  },
+  "startedAt": "2026-12-04T13:48:12.862Z",
+  "steps": [
+    {
+      "name": "开发事项：详情打开也没有半条泳道",
+      "result": "PASS",
+      "detail": {
+        "items": 5,
+        "left": 0,
+        "right": -0.0000152587890625,
+        "width": 568,
+        "scrollWidth": 568
+      }
+    }
+  ],
+  "screenshots": [
+    "development-items-no-lane-clipping.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:48:20.996Z"
+}

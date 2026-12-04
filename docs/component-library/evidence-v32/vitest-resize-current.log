@@ -1,0 +1,23 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/component-library/CatalogWorkbench.test.tsx src/components/component-library/ComponentLibraryPanel.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/component-library/ComponentLibraryPanel.test.tsx (12 tests) 5738ms
+   ✓ ComponentLibraryPanel V3 > 默认渲染可复用组件目录，默认提供筛选并可收起，不叠放旧详情页  779ms
+   ✓ ComponentLibraryPanel V3 > 列表、树形、分组和专注模式可切换，卡片不再同时承担内部控件  867ms
+   ✓ ComponentLibraryPanel V3 > 卡片操作菜单显式进入专注，不改变普通单击选中  333ms
+   ✓ ComponentLibraryPanel V3 > Props Playground：修改立即反映，恢复默认回到真实默认值  387ms
+   ✓ ComponentLibraryPanel V3 > 预览主题只作用于预览宿主，不污染应用根主题  327ms
+   ✓ ComponentLibraryPanel V3 > 设计规范页展示内置 Token，并可切换分类  639ms
+   ✓ ComponentLibraryPanel V3 > 设计系统公共样式保留稳定资产入口，复用真实变体、尺寸及返回焦点  1137ms
+ ✓ src/components/component-library/CatalogWorkbench.test.tsx (5 tests) 843ms
+
+ Test Files  2 passed (2)
+      Tests  17 passed (17)
+   Start at  22:06:12
+   Duration  17.59s (transform 2.18s, setup 55ms, collect 6.04s, tests 6.58s, environment 4.22s, prepare 220ms)
+
+exit=0
