@@ -13,6 +13,7 @@ import type {
   ShelfDropReport,
   ShelfDropTarget,
   ShelfItem,
+  ShelfPage,
   ShelfRecycleExpectation,
   ShelfRecyclePreview,
   ShelfRecycleReport,
@@ -179,6 +180,8 @@ export interface ShelfDetailProvider {
 
 export interface ShelfDependencies {
   store: StoreApi<ShelfState>;
+  /** 独立读取分组文件页；预览只查询其私有内存。 */
+  listGroupFiles(query: { group_id: string; offset: number; limit: number }): Promise<ShelfPage>;
   images: ShelfImageProvider;
   files: ShelfFileOperations;
   dropTargets: ShelfDropTargetProvider;

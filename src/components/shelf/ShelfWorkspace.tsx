@@ -60,7 +60,7 @@ import ShelfImageLightbox from "./ShelfImageLightbox";
 import ShelfRecycleDialog from "./ShelfRecycleDialog";
 import ShelfContextMenu, { type ShelfContextAction } from "./ShelfContextMenu";
 import { shelfAddActions } from "./shelfAddActions";
-import { shelfList } from "../../lib/bridge";
+
 import ShelfBatchLinkDialog from "./ShelfBatchLinkDialog";
 import ShelfTagDialog from "./ShelfTagDialog";
 import ShelfDuplicateDialog from "./ShelfDuplicateDialog";
@@ -197,8 +197,8 @@ const SHELF_GRID_SIZE_KEY = "taskdock.shelf.gridSize";
 const SHELF_FILE_SORT_KEY = "taskdock.shelf.fileSort";
 /** 分区折叠状态：分区 id → 是否折叠；只影响本机展示与按需加载。 */
 const SHELF_GROUP_COLLAPSED_KEY = "taskdock.shelf.groupCollapsed.v1";
-/** 看板只展示非文件夹条目；后端约定 kind="files"（契约 ShelfKind 未列出该聚合值，此处做显式断言）。 */
-const BOARD_FILES_KIND = "files" as ShelfKind;
+
+
 
 function readCollapsedPref(): Record<string, boolean> {
   try {
@@ -2206,7 +2206,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
 
     const loadGroup = async (id: string) => {
       try {
-        const page = await shelfList({ group_id: id, kind: BOARD_FILES_KIND, limit: 100, offset: 0 });
+        const page = await dependencies.listGroupFiles({ group_id: id, limit: 100, offset: 0 });
         return {
           id,
           page: {
@@ -2242,7 +2242,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
 
     // 未分组区域独立分页：不从全局首屏 fileItems 推算。
     setNonePage((prev) => ({ ...prev, loading: true, error: null }));
-    void shelfList({ group_id: "none", kind: BOARD_FILES_KIND, limit: 100, offset: 0 })
+    void dependencies.listGroupFiles({ group_id: "none", limit: 100, offset: 0 })
       .then((page) => {
         if (seq !== groupPageSeqRef.current) return;
         setNonePage({
@@ -2257,7 +2257,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         if (seq !== groupPageSeqRef.current) return;
         setNonePage((prev) => ({ ...prev, loading: false, error: errorMessage(e) }));
       });
-  }, [groups, collapsedGroups, items, showGroupBoard]);
+  }, [groups, collapsedGroups, items, showGroupBoard, dependencies]);
 
   /** 分区「加载更多」：独立追加下一页，不影响其他分区。 */
   const loadMoreGroup = async (id: string) => {
@@ -2267,9 +2267,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       prev[id] ? { ...prev, [id]: { ...prev[id], loading: true } } : prev,
     );
     try {
-      const page = await shelfList({
+      const page = await dependencies.listGroupFiles({
         group_id: id,
-        kind: BOARD_FILES_KIND,
+
         limit: 100,
         offset: current.items.length,
       });
@@ -2302,9 +2302,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     if (nonePage.loading || !nonePage.hasMore) return;
     setNonePage((prev) => ({ ...prev, loading: true }));
     try {
-      const page = await shelfList({
+      const page = await dependencies.listGroupFiles({
         group_id: "none",
-        kind: BOARD_FILES_KIND,
+
         limit: 100,
         offset: nonePage.items.length,
       });

@@ -21,6 +21,7 @@ import {
   shelfDropTargetOpen,
   shelfGetItem,
   shelfOpenItem,
+  shelfList,
   shelfReadImage,
   shelfRecentDirPin,
   shelfRecentDirRemove,
@@ -36,6 +37,7 @@ import {
   listTasks,
   type ShelfCollectedEvent,
   type ShelfItem,
+  type ShelfKind,
   type ShelfRecentDir,
   type ShelfRecycleExpectation,
   type ShelfRecyclePreview,
@@ -325,6 +327,7 @@ export function createProductionShelfDependencies(): ShelfDependencies {
   if (production) return production;
   production = {
     store: useShelfStore,
+    listGroupFiles: (query) => shelfList({ ...query, kind: "files" as ShelfKind }),
     images: imageProvider(),
     files: fileOperations(),
     dropTargets: dropTargetProvider(),

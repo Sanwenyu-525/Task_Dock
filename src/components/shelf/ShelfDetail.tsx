@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRightLeft, Copy, ExternalLink, FolderOpen, Link2, Loader2, Plus, Save, Trash2, X,
+  ArrowRightLeft, Copy, ExternalLink, FolderOpen, Link2, Loader2, Maximize2, Plus, Save, Trash2, X,
 } from "lucide-react";
 import {
   listTasks,
@@ -33,7 +33,7 @@ import { shelfFileTypeUi } from "../../lib/fileTypeUi";
 import { useLocale } from "../../hooks/useLocale";
 import { useShelfStore } from "../../store/useShelfStore";
 import { useUiStore } from "../../store/useUiStore";
-import { ConfirmDialog, Select } from "../ui";
+import { ConfirmDialog, Dialog, Select } from "../ui";
 import HtmlReader from "../clipboard/HtmlReader";
 import ShelfImageLightbox from "./ShelfImageLightbox";
 import { splitTagInput } from "./ShelfTagDialog";
@@ -65,6 +65,7 @@ export default function ShelfDetail({
   const tagItems = useShelfStore((s) => s.tagItems);
 
   const [lightbox, setLightbox] = useState(false);
+  const [expandedTextId, setExpandedTextId] = useState<string | null>(null);
   const [textContent, setTextContent] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export default function ShelfDetail({
   useEffect(() => {
     setNoteDraft(item.note);
     setTextContent(null);
+    setExpandedTextId(null);
     setTextError(null);
     setOcrText("");
     setOcrError("");
@@ -381,12 +383,38 @@ export default function ShelfDetail({
     [item, t],
   );
 
+  const renderTextPreview = () => {
+    if (textContent === null) return null;
+    const clipped = textContent.length > PREVIEW_RENDER_LIMIT;
+    const content = textContent.slice(0, PREVIEW_RENDER_LIMIT);
+    const isHtml = item.kind === "file" && (item.file_ext === "html" || item.file_ext === "htm");
+    return (
+      <>
+        {isHtml ? <HtmlReader html={content} /> : (
+          <pre className="shelf-text-pre">{clipped ? `${content}\n…（预览已截断）` : content}</pre>
+        )}
+        {truncated && <div className="shelf-text-note">文件超过 512KB，仅显示前 512KB</div>}
+      </>
+    );
+  };
+
   return (
     <div className="shelf-detail" role="region" aria-label={`详情：${item.display_name}`}>
       <div className="shelf-detail-head">
         <h3 className="shelf-detail-title" title={item.display_name}>
           {item.display_name}
         </h3>
+        {textContent !== null && !textError && (
+          <button
+            type="button"
+            className="icon-btn sm"
+            aria-label={t("shelf.preview.expand")}
+            data-tip={t("shelf.preview.expand")}
+            onClick={() => setExpandedTextId(item.id)}
+          >
+            <Maximize2 size={15} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn sm"
@@ -398,6 +426,7 @@ export default function ShelfDetail({
         </button>
       </div>
 
+      <div className="shelf-detail-body">
       {missing && (
         <div className="shelf-detail-warning" role="status">
           文件已失效：{item.storage_mode === "managed" ? "托管副本丢失（可能被外部删除）" : "原文件不存在（可能被移动或删除）"}
@@ -504,16 +533,7 @@ export default function ShelfDetail({
             <div className="shelf-text-loading">
               <Loader2 size={14} className="spin" aria-hidden="true" /> 加载预览…
             </div>
-          ) : item.kind === "file" && (item.file_ext === "html" || item.file_ext === "htm") ? (
-            <HtmlReader html={textContent.slice(0, PREVIEW_RENDER_LIMIT)} />
-          ) : (
-            <pre className="shelf-text-pre">
-              {textContent.length > PREVIEW_RENDER_LIMIT
-                ? `${textContent.slice(0, PREVIEW_RENDER_LIMIT)}\n…（预览已截断）`
-                : textContent}
-            </pre>
-          )}
-          {truncated && <div className="shelf-text-note">文件超过 512KB，仅显示前 512KB</div>}
+          ) : renderTextPreview()}
         </div>
       )}
 
@@ -805,12 +825,26 @@ export default function ShelfDetail({
         </button>
       </div>
 
+      </div>
+
       {lightbox && (
         <ShelfImageLightbox
           item={item}
           imageSource={{ readImage: shelfReadImage }}
           onClose={() => setLightbox(false)}
         />
+      )}
+      {expandedTextId === item.id && textContent !== null && !textError && (
+        <Dialog
+          open
+          onClose={() => setExpandedTextId(null)}
+          title={item.display_name}
+          ariaLabel={t("shelf.preview.reader")}
+          size="lg"
+          panelClassName="shelf-text-reader"
+        >
+          {renderTextPreview()}
+        </Dialog>
       )}
       <ConfirmDialog
         open={confirmDelete}

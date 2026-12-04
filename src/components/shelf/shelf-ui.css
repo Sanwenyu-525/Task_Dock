@@ -1158,12 +1158,25 @@
   width: 100%;
 }
 
-.wb-detail-card .shelf-detail-text {
-  max-height: 168px;
+/* 内容优先：短文本自然定高，长内容占更大可视区域并在区域内滚动。 */
+.shelf-detail .shelf-detail-text {
+  max-block-size: clamp(180px, 42vh, 440px);
+  padding: var(--space-2-5) var(--space-3);
+  overscroll-behavior: contain;
 }
 
-.wb-detail-card .shelf-text-pre {
-  font-size: var(--font-size-micro);
+.shelf-detail .shelf-text-pre,
+.ui-dialog.shelf-text-reader .shelf-text-pre {
+  font-size: var(--font-size-caption);
+}
+
+.ui-dialog.shelf-text-reader.size-lg {
+  max-width: 960px;
+}
+
+.ui-dialog.shelf-text-reader .ui-dialog-body {
+  min-block-size: min(52vh, 380px);
+  overscroll-behavior: contain;
 }
 
 .wb-detail-card .shelf-meta-row {
@@ -1224,6 +1237,62 @@
   border: 0;
   padding: 0;
   background: transparent;
+}
+
+.shelf-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-inline-size: 0;
+}
+
+.shelf-detail-body > * {
+  flex-shrink: 0;
+}
+
+/* Scroll the content under the header, not behind it. This also prevents bleed
+ * through a translucent theme or the drawer's top padding. */
+.shelf-detail-drawer:has(> .shelf-detail > .shelf-detail-body),
+.wb-context:has(.shelf-detail-body) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shelf-detail-drawer:has(> .shelf-detail > .shelf-detail-body) {
+  padding-block-start: 0;
+}
+
+.wb-context > .wb-detail-slot:has(.shelf-detail-body),
+.wb-detail-card:has(.shelf-detail-body),
+.wb-detail-card-body:has(> .shelf-detail > .shelf-detail-body),
+:is(.shelf-detail-drawer, .wb-detail-card) .shelf-detail:has(> .shelf-detail-body) {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+:is(.shelf-detail-drawer, .wb-detail-card) .shelf-detail:has(> .shelf-detail-body) {
+  gap: 0;
+}
+
+:is(.shelf-detail-drawer, .wb-detail-card) .shelf-detail-head:has(+ .shelf-detail-body) {
+  flex: 0 0 auto;
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+}
+
+.shelf-detail-drawer .shelf-detail-head:has(+ .shelf-detail-body) {
+  margin-inline: calc(-1 * var(--space-3));
+  padding-inline: var(--space-3);
+}
+
+:is(.shelf-detail-drawer, .wb-detail-card) .shelf-detail-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: var(--space-2-5);
 }
 
 /* 窄主区（<400px）列表行：隐藏存储模式小标签，优先保住「大小 · 来源 · 时间」，

@@ -380,3 +380,31 @@ describe("ShelfDetail 移动端采集来源标记", () => {
   });
 });
 
+
+describe("ShelfDetail 文件内容预览", () => {
+  it("复用已读取的内容，打开大预览并可通过 Escape 返回", async () => {
+    bridge.listTasks.mockResolvedValue([]);
+    bridge.shelfReadText.mockResolvedValue({ content: "preview line 001", truncated: true });
+    render(<ShelfDetail item={{ ...ITEM, kind: "file", file_ext: "py", display_name: "fixture.py", storage_mode: "reference", content: null }} onClose={() => {}} />);
+
+    const trigger = await screen.findByRole("button", { name: "放大预览" });
+    await userEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "文件内容预览" });
+    expect(within(dialog).getByText("preview line 001")).toBeTruthy();
+    expect(within(dialog).getByText("文件超过 512KB，仅显示前 512KB")).toBeTruthy();
+    expect(bridge.shelfReadText).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "文件内容预览" })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+
+  it("读取失败时不提供放大入口，保留可理解的错误", async () => {
+    bridge.listTasks.mockResolvedValue([]);
+    bridge.shelfReadText.mockRejectedValue(new Error("无法读取示例文件"));
+    render(<ShelfDetail item={{ ...ITEM, kind: "file", file_ext: "py", storage_mode: "reference", content: null }} onClose={() => {}} />);
+    expect(await screen.findByText(/无法读取示例文件/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "放大预览" })).toBeNull();
+  });
+});

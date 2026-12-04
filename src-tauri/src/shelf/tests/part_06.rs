@@ -24,16 +24,28 @@ fn ungrouped_stats_splits_files_and_folders() {
     let stats = ungrouped_stats(&db).unwrap();
     assert_eq!(stats.total, 0, "新建条目默认归入 shelf-default，不属于未分组");
 
-    // 契约核对：`add_*` 在 group_id=None 时写入 shelf-default（items::resolve_group_id），
-    // 「未分组」只承载用户显式移出分区的条目（group_id IS NULL）。先把三条移到未分组。
-    group_assign_many(&db, &[_ref.id.clone(), text.id.clone(), folder.id.clone()], None).unwrap();
+    // 契约核对：`add_*` 在 group_id=None 时写入 shelf-default（items::resolve_group_id）；
+    // 「未分组」只承载 group_id IS NULL 的条目，正常只能由用户显式移出分区产生。
+    // 文件夹被 `group_assign_many` 拒绝归组（含移出分区），所以 NULL 文件夹只可能来自历史数据，
+    // 这里直接写库模拟遗留的未分组文件夹，用于验证统计的 files/folders 拆分。
+    group_assign_many(&db, &[_ref.id.clone(), text.id.clone()], None).unwrap();
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE shelf_items SET group_id = NULL WHERE id = ?1",
+            params![&folder.id],
+        )?;
+        Ok(())
+    })
+    .unwrap();
 
     let stats = ungrouped_stats(&db).unwrap();
     assert_eq!(stats.total, 3);
     assert_eq!(stats.file_count, 2, "文件 + 文本计入文件数");
     assert_eq!(stats.folder_count, 1);
-    assert!(text.id.starts_with("item-"));
-    assert!(folder.id.starts_with("item-"));
+    // 条目 id 是裸 UUID（items.rs 用 `Uuid::new_v4()`，不带 `item-` 前缀）。
+    assert_eq!(text.id.len(), 36);
+    assert_eq!(folder.id.len(), 36);
+    assert_ne!(text.id, folder.id);
 
     // kind="files" 过滤：文件夹不占文件分区配额。
     let files_only = list(
@@ -116,8 +128,17 @@ fn group_assign_rejects_folders_and_reports_mixed_missing() {
     std::fs::create_dir_all(&dir).unwrap();
     let folder = add_reference(&db, &tmp.shelf(), &dir.to_string_lossy(), "drag", None).unwrap();
     let file = add_text(&db, "普通条目", "manual", None).unwrap();
-    // 两条先显式移到未分组（add_* 默认写 shelf-default），再验证 folder 被拒绝归组。
-    group_assign_many(&db, &[folder.id.clone(), file.id.clone()], None).unwrap();
+    // 两条先显式移出分区（add_* 默认写 shelf-default；文件夹不能被归组命令移出，
+    // 用直接写库模拟遗留未分组文件夹），再验证 folder 被拒绝归组后仍留在未分组。
+    group_assign_many(&db, &[file.id.clone()], None).unwrap();
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE shelf_items SET group_id = NULL WHERE id = ?1",
+            params![&folder.id],
+        )?;
+        Ok(())
+    })
+    .unwrap();
 
     let report = group_assign_many(
         &db,
