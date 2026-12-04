@@ -17,10 +17,13 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+mod deletion;
+pub use deletion::{delete_with_request, preview_deletion, DELETE};
+
 pub const SAVE: &str = "workspace.item.save";
 
 pub fn is_write_operation(action: &str) -> bool {
-    action == SAVE
+    matches!(action, SAVE | DELETE)
 }
 
 fn authorize_replay(

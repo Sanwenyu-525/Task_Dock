@@ -1,0 +1,129 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/workbench/creative/novel/ReviewPanel.tsx": "1471ac13311695d14ef92997db52586e98f80f362f5b2d48c081422547c50660",
+    "src/workbench/creative/novel/reviewPanel.css": "6a6b6555ea2e7e70e7dd26a22c9777046f3f116552f0aa56b39294db99241e30",
+    "src/workbench/workspaceSplit.css": "bf50e44e06d32238157acaeb6fe634725100907000719853d3c5ead017b99346",
+    "src/workbench/WorkspaceNavigation.tsx": "766bfcfc37c7c2802aa4b6d0d6a6f94e821918b10c2570b676e1ab9e130826ed",
+    "src/workbench/immersiveWorkspace.css": "39c0f30cd0fb643f1132c2b8e360e112bd215b889ab06370ca90fb6fd689b493",
+    "src/styles-ui/chrome.css": "6afe4f521e10a49ef2a0d08de175b7d47d8bba8a44f9f4889626c291bf02d629"
+  },
+  "startedAt": "2026-12-04T13:59:20.387Z",
+  "steps": [
+    {
+      "name": "宽窗同顶线、16px 间距、无外层嵌套",
+      "result": "PASS",
+      "detail": {
+        "rounds": {
+          "left": 232.8000030517578,
+          "top": 253.72500610351562,
+          "right": 532.8000030517578,
+          "bottom": 521.875,
+          "width": 300,
+          "height": 268.1499938964844
+        },
+        "issues": {
+          "left": 548.7999877929688,
+          "top": 253.72500610351562,
+          "right": 1048.7999877929688,
+          "bottom": 440.7250061035156,
+          "width": 500,
+          "height": 187
+        },
+        "detail": {
+          "left": 548.7999877929688,
+          "top": 456.7250061035156,
+          "right": 1048.7999877929688,
+          "bottom": 621.7250061035156,
+          "width": 500,
+          "height": 165
+        },
+        "frameWidth": 816,
+        "scrollWidth": 816,
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "padding": "0px",
+        "sideBg": "rgba(0, 0, 0, 0)"
+      }
+    },
+    {
+      "name": "展开组竖线和一级图标中心对齐",
+      "result": "PASS",
+      "detail": {
+        "leaf": 73.5999984741211,
+        "icon": 48.60000228881836,
+        "line": 48.80000019073486,
+        "content": "\"\"",
+        "display": "block",
+        "color": "rgb(226, 232, 240)",
+        "children": 3,
+        "gap": 24.79999828338623,
+        "settingsGap": 25
+      }
+    },
+    {
+      "name": "窄窗纵排等宽、间距一致、不横溢",
+      "result": "PASS",
+      "detail": {
+        "rounds": {
+          "left": 232.8000030517578,
+          "top": 272.5249938964844,
+          "right": 717.6000213623047,
+          "bottom": 540.6749877929688,
+          "width": 484.8000183105469,
+          "height": 268.1499938964844
+        },
+        "issues": {
+          "left": 232.8000030517578,
+          "top": 556.6749877929688,
+          "right": 717.6000213623047,
+          "bottom": 743.6749877929688,
+          "width": 484.8000183105469,
+          "height": 187
+        },
+        "detail": {
+          "left": 232.8000030517578,
+          "top": 759.6749877929688,
+          "right": 717.6000213623047,
+          "bottom": 924.6749877929688,
+          "width": 484.8000183105469,
+          "height": 165
+        },
+        "frameWidth": 485,
+        "scrollWidth": 485,
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "padding": "0px",
+        "sideBg": "rgba(0, 0, 0, 0)"
+      }
+    },
+    {
+      "name": "矮窗可滚动到问题详情底部",
+      "result": "PASS",
+      "detail": {
+        "before": {
+          "client": 319,
+          "scroll": 652
+        },
+        "bottom": {
+          "scrollTop": 332.79998779296875,
+          "visibleBottom": 591.6000061035156,
+          "detailBottom": 591.875
+        }
+      }
+    },
+    {
+      "name": "新建轮次仍正常",
+      "result": "PASS"
+    }
+  ],
+  "screenshots": [
+    "settings-baseline.png",
+    "review-wide.png",
+    "review-narrow.png",
+    "review-short-scroll.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:59:28.739Z"
+}

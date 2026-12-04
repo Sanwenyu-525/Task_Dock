@@ -1,0 +1,16 @@
+PASS 宽窗同顶线、16px 间距、无外层嵌套
+PASS 展开组竖线和一级图标中心对齐
+PASS 窄窗纵排等宽、间距一致、不横溢
+AssertionError [ERR_ASSERTION]: {"scrollTop":0,"visibleBottom":591.6000061035156,"detailBottom":591.6000022888184}
+    at file:///D:/Develop/task_dock/tmp/novel-review-layout.mjs:152:5
+    at async record (file:///D:/Develop/task_dock/tmp/novel-review-layout.mjs:45:16)
+    at async file:///D:/Develop/task_dock/tmp/novel-review-layout.mjs:144:3 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+evidence D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\review-spacing-20261204\native-1796392563649
+exit 1

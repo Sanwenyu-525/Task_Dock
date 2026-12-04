@@ -138,10 +138,10 @@ pub fn novel_character_relation_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
     character_id: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
 ) -> AppResult<NovelRelationsList> {
-    Ok(NovelRelationsList {
-        relations: novel_character_relation_list_impl(&db, &project_id, character_id.as_deref())?,
-    })
+    novel_character_relation_list_response(&db, &project_id, character_id.as_deref(), limit, offset)
 }
 
 #[tauri::command]

@@ -575,18 +575,18 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                 title="审校轮次"
                 subtitle="范围决定问题可挂到哪些章节 / 场景"
                 actions={
-                  <>
-                    {selectedRound && !roundEditing && (
-                      <button
-                        type="button"
-                        className="novel-btn"
-                        disabled={archived || busy || loading}
-                        onClick={startEditRound}
-                      >
-                        编辑轮次
-                      </button>
-                    )}
-                    {rounds.length > 0 && (
+                  rounds.length > 0 ? (
+                    <>
+                      {selectedRound && !roundEditing && (
+                        <button
+                          type="button"
+                          className="novel-btn"
+                          disabled={archived || busy || loading}
+                          onClick={startEditRound}
+                        >
+                          编辑轮次
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="novel-btn novel-btn-primary"
@@ -595,14 +595,14 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                       >
                         <Plus size={13} aria-hidden="true" /> 新建轮次
                       </button>
-                    )}
-                  </>
+                    </>
+                  ) : undefined
                 }
                 bodyClassName="novel-rv-rounds-body"
               >
                 {rounds.length === 0 ? (
                   <EmptyState
-                    size="lg"
+                    size="md"
                     title="还没有审校轮次"
                     hint="先定义一轮检查（例如「第一章连续性」），再逐条登记问题；问题不会改动正文。"
                     action={
@@ -830,7 +830,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
           >
             <div className="novel-rv-issue-column">
               <WorkspacePanel
-                className="novel-rv-issues"
+                className={selectedRound ? "novel-rv-issues" : "novel-rv-issues is-placeholder"}
                 title={selectedRound ? `问题 · ${selectedRound.name}` : "审校问题"}
                 subtitle={
                   selectedRound
@@ -920,7 +920,6 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                   roundIssues.length === 0 ? (
                     <EmptyState
                       size="sm"
-                      framed
                       title="本轮暂无问题"
                       hint="记录这一轮发现的第一条问题；记录不会改动正文。"
                       action={
@@ -995,7 +994,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
               </WorkspacePanel>
 
               <WorkspacePanel
-                className="novel-rv-detail"
+                className={selectedIssue || issueEditing ? "novel-rv-detail" : "novel-rv-detail is-placeholder"}
                 title="问题详情"
                 subtitle={
                   selectedIssue

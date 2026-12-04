@@ -1,0 +1,7 @@
+PASS 宽窗同顶线、16px 间距、无外层嵌套
+PASS 展开组竖线和一级图标中心对齐
+PASS 窄窗纵排等宽、间距一致、不横溢
+PASS 矮窗可滚动到问题详情底部
+PASS 新建轮次仍正常
+evidence D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\review-spacing-20261204\native-1796392591487
+exit 0

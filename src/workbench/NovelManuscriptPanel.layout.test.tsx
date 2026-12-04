@@ -4,7 +4,7 @@
 //! 小说「正文」布局契约回归（2026-11-29，阶段 B 样板）。
 //!
 //! 覆盖 ui-governance/05 §3.1：
-//! 1) 页头只表达「卷 / 第 N 章」位置，章名只在正文主标题出现一次（不重复展示）；
+//! 1) 章名跟在「卷 / 第 N 章」位置之后，保留唯一正文标题；
 //! 2) 保存状态只有一个紧凑指示（不再同时输出胶囊 + 文字两份）；
 //! 3) 阅读宽度档位（舒适 / 宽屏）可切换且落到根容器 data 属性，宽度上限由 CSS 约束。
 //!
@@ -96,17 +96,30 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("NovelManuscriptPanel · 布局契约", () => {
-  it("页头只表达「卷 / 第 N 章」位置，章名只在正文主标题出现一次", async () => {
+  it("页头将「卷 / 第 N 章」和唯一章标题连在同一行", async () => {
     renderPanel();
 
     const heading = await screen.findByRole("heading", { level: 2, name: "第一章" }, { timeout: 5000 });
     expect(heading.className).toContain("manuscript-editor-title");
 
     const breadcrumb = screen.getByRole("navigation", { name: "章节位置" });
-    // 位置信息是「卷 + 章序号」，不是章名：避免页头与正文标题重复同一文案。
+    // 真实章名在路径末尾，保留唯一 h2 语义。
     expect(within(breadcrumb).getByText("第一卷")).toBeTruthy();
     expect(within(breadcrumb).getByText("第 1 章")).toBeTruthy();
-    expect(within(breadcrumb).queryByText("第一章")).toBeNull();
+    expect(within(breadcrumb).getByRole("heading", { level: 2, name: "第一章" })).toBe(heading);
+    expect(screen.getAllByRole("heading", { level: 2, name: "第一章" })).toHaveLength(1);
+  });
+
+  it("章节路径不重复原有序号前缀，完整标题仍可访问", async () => {
+    const prefixed = { ...chapter, title: "第一章 潮痕" };
+    api.novelChapterList.mockResolvedValue({ chapters: [prefixed] });
+    api.novelChapterGet.mockResolvedValue({ chapter: { ...prefixed, content: "初稿内容" } });
+    renderPanel();
+
+    const heading = await screen.findByRole("heading", { level: 2, name: prefixed.title }, { timeout: 5000 });
+    expect(heading.textContent?.trim()).toBe("潮痕");
+    expect(heading.getAttribute("data-tip")).toBe(prefixed.title);
+    expect(within(screen.getByRole("navigation", { name: "章节位置" })).getByText("第 1 章")).toBeTruthy();
   });
 
   it("保存状态只有一个紧凑指示，不再同时渲染第二份文字", async () => {

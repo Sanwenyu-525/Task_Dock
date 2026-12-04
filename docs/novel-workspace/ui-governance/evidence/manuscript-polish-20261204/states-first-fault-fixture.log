@@ -1,0 +1,16 @@
+PASS 普通三栏：资料停靠、目录头部与页签操作
+PASS 窄窗：抽屉不遮住底部，控件能滚到并操作
+locator.waitFor: Timeout 7000ms exceeded.
+Call log:
+  - waiting for locator('.novel-msx-pill[data-tone="saving"]') to be visible
+
+    at D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\manuscript-polish-20261204\native-manuscript-states.mjs:186:63
+    at async record (D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\manuscript-polish-20261204\native-manuscript-states.mjs:45:16)
+    at async file:///D:/Develop/task_dock/docs/novel-workspace/ui-governance/evidence/manuscript-polish-20261204/native-manuscript-states.mjs:167:3 {
+  log: [
+    `  - waiting for locator('.novel-msx-pill[data-tone="saving"]') to be visible`
+  ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\manuscript-polish-20261204\native-1796393781374
+exit=1

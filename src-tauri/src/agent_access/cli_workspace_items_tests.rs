@@ -1,4 +1,7 @@
 //! 公共事项真实 CLI 分发与事务回归；覆盖小说及原 Development 别名。
+#[path = "cli_workspace_items_deletion_tests.rs"]
+mod deletion;
+
 use super::super::*;
 use crate::commands::project_workspace::{
     workspace_item_list_impl, workspace_item_save_checked_impl,

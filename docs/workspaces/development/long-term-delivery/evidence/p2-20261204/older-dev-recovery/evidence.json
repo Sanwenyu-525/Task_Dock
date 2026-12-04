@@ -1,0 +1,41 @@
+{
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "executableSha256": "d0a0e1ec8ebe93f8e4e9669f565237f292b68c72634b0402de5e63a1df2c16ca",
+  "executable": "tmp\\visual-round2-20261204\\visual-round2-dev.exe",
+  "startedAt": "2026-12-04T04:22:05.117Z",
+  "cases": [
+    {
+      "name": "原生 IPC 建立独立项目、非同值计划以及仅计划来源任务",
+      "root": "f48d86b6-341e-4636-9443-79bfa4c5a8e7",
+      "plan": "846cb052-7f43-4753-aa2b-ded29302f9cf"
+    },
+    {
+      "name": "520 CSS px 下任务标题及操作未产生水平裁切",
+      "viewport": 520,
+      "scopeWidth": 375,
+      "scopeScroll": 375,
+      "overflowing": 0
+    },
+    {
+      "name": "真实表依次保留三种关系，重复添加无重复行，计划唯一来源任务可选"
+    },
+    {
+      "name": "Feature → 原任务抽屉 → 同项目的精确 Feature 卡片"
+    },
+    {
+      "name": "删除前阻挡，导航到功能、手动解除单条、返回再次操作，其他关系保留"
+    }
+  ],
+  "screenshots": [
+    "feature-forward-1440.png",
+    "feature-forward-520.png",
+    "task-reverse-1440.png",
+    "blocked-unlink-recovery.png",
+    "after-recovery-nav.png",
+    "failure-state.png"
+  ],
+  "jsErrors": [],
+  "status": "FAIL",
+  "message": "TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /^任务(?: |$)/ }).first()\u001b[22m\n",
+  "finishedAt": "2026-12-04T04:22:59.017Z"
+}

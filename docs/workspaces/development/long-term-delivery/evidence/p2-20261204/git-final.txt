@@ -1,0 +1,38 @@
+02746a29171abef08c15fdfe4ff0184316e2537a
+## main...origin/main [ahead 1]
+ M docs/workspaces/development/long-term-delivery/01-产品定位与生命周期.md
+ M docs/workspaces/development/long-term-delivery/02-领域模型与数据关系.md
+ M docs/workspaces/development/long-term-delivery/03-需求分层与追溯契约.md
+ M docs/workspaces/development/long-term-delivery/04-交互与UIUX规范.md
+ M docs/workspaces/development/long-term-delivery/05-质量门禁与验收矩阵.md
+ M docs/workspaces/development/long-term-delivery/06-分阶段实施计划.md
+ M docs/workspaces/development/long-term-delivery/07-Agent执行提示词.md
+ M docs/workspaces/development/long-term-delivery/08-Windows需求清单接入示例.md
+ M docs/workspaces/development/long-term-delivery/09-源码核对与文档治理清单.md
+ M docs/workspaces/development/long-term-delivery/10-Feature-Task关系模型评审.md
+ M docs/workspaces/development/long-term-delivery/MANIFEST.json
+ M docs/workspaces/development/long-term-delivery/README.md
+ M src-tauri/src/commands/project_workspace/items.rs
+ M src/components/context/TaskContextDrawer.tsx
+ M src/components/roadmap/PlanningCenterPanel.tsx
+ M src/components/roadmap/PlanningFeatureCard.tsx
+ M src/components/roadmap/PlanningWorkspace.focus.test.tsx
+ M src/components/roadmap/PlanningWorkspace.tsx
+ M src/store/useUiStore.ts
+ M src/workbench/ProjectTaskLinksPanel.tsx
+ M src/workbench/ProjectWorkspacePanel.tsx
+ M src/workbench/WorkbenchShell.tsx
+?? docs/workspaces/development/long-term-delivery/11-第一轮验收修复报告.md
+?? docs/workspaces/development/long-term-delivery/12-P2双向追溯验收报告.md
+?? docs/workspaces/development/long-term-delivery/Task-Dock-long-term-delivery.zip
+?? docs/workspaces/development/long-term-delivery/evidence/
+?? src-tauri/tests/feature_task_p2.rs
+?? src/components/context/TaskFeatureLinks.tsx
+?? src/components/roadmap/FeatureTaskLinks.test.tsx
+?? src/components/roadmap/FeatureTaskLinks.tsx
+?? src/components/roadmap/feature-task-links.css
+?? src/hooks/useFeatureTaskQuery.ts
+?? src/lib/featureTaskLinks.test.ts
+?? src/lib/featureTaskLinks.ts
+?? src/workspace/featureTaskNavigation.test.ts
+?? src/workspace/featureTaskNavigation.ts

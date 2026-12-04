@@ -1,10 +1,18 @@
 {
   "package": "Task Dock 长期研发需求管理与交付闭环",
-  "generated_on": "2026-12-03",
-  "source_baseline": "main@0e83188",
+  "generated_on": "2026-12-04",
+  "source_baseline": "main@02746a29171abef08c15fdfe4ff0184316e2537a",
+  "source_scope": "Latest review HEAD plus round-one working tree changes; unrelated commits since audit start do not enter this topic.",
   "document_lifecycle": "Proposed",
-  "business_code_modified": false,
-  "tests_executed": false,
+  "implementation": {
+    "v124_backend": "implemented",
+    "p2_frontend": "planned",
+    "delivery_loop": "partial"
+  },
+  "verification_evidence": "本轮独立验收报告记录实际证据；MANIFEST 不预登记测试或正式验收通过。",
+  "acceptance_conclusion": "NOT_ASSESSED",
+  "archive": "Task-Dock-long-term-delivery.zip",
+  "entry_root": "docs/workspaces/development/long-term-delivery/",
   "files": [
     "README.md",
     "01-产品定位与生命周期.md",
@@ -15,6 +23,9 @@
     "06-分阶段实施计划.md",
     "07-Agent执行提示词.md",
     "08-Windows需求清单接入示例.md",
-    "09-源码核对与文档治理清单.md"
-  ]
+    "09-源码核对与文档治理清单.md",
+    "10-Feature-Task关系模型评审.md",
+    "MANIFEST.json"
+  ],
+  "audit_start": "main@ec779f3633096b8a562eb1b824af77e14631bf31"
 }

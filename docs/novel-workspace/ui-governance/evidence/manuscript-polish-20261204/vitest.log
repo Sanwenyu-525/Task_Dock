@@ -1,0 +1,60 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/workbench/NovelManuscriptPanel.test.tsx src/workbench/NovelManuscriptPanel.breakpoint.test.tsx src/workbench/creative/novel/manuscriptLayout.contract.test.ts src/workbench/creative/novel/ChapterContextPanel.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/creative/novel/manuscriptLayout.contract.test.ts (7 tests) 5ms
+ ✓ src/workbench/NovelManuscriptPanel.test.tsx (43 tests) 11450ms
+   ✓ NovelManuscriptPanel · 串行保存 > 保存中继续输入：同一时刻只有一个请求，完成后自动补交最新正文  325ms
+   ✓ NovelManuscriptPanel · 正文冲突 > 冲突：显示提示且不写库；稍后处理后仍禁用自动保存  1157ms
+   ✓ NovelManuscriptPanel · 正文冲突 > 保存我的版本：不带 expectedSha256 强制保存成功并退出冲突态  466ms
+   ✓ NovelManuscriptPanel · 正文冲突 > 载入最新正文：确认后替换编辑器内容并采用远端哈希作为新基线  372ms
+   ✓ NovelManuscriptPanel · 删除安全 > 影响加载中：保存后删除 / 丢弃草稿并删除 / 删除全部禁用  719ms
+   ✓ NovelManuscriptPanel · 删除安全 > 影响查询失败：显示错误与重查入口，删除按钮禁用，确认不发请求  634ms
+   ✓ NovelManuscriptPanel · 删除安全 > 失败后重新查询成功：展示分组数字，删除按钮恢复  392ms
+   ✓ NovelManuscriptPanel · 删除安全 > 未保存正文：保存失败不删除；明确丢弃后才删除  405ms
+   ✓ NovelManuscriptPanel · 删除安全 > 切换项目：旧项目晚到的影响响应不回写  342ms
+   ✓ NovelManuscriptPanel · 删除安全 > 删除非当前章节：不触发当前正文保存，直接删除目标  330ms
+   ✓ NovelManuscriptPanel · 删除安全 > 删除当前章节时有在途保存：等待同一请求，不并发第二次写入  313ms
+   ✓ NovelManuscriptPanel · 删除安全 > 删除其他卷：不影响当前卷章节，也不触发当前正文保存  339ms
+   ✓ NovelManuscriptPanel · 离开与卸载 > 切换项目：旧项目保存完成后才换项目，不串正文  335ms
+   ✓ NovelManuscriptPanel · 离开与卸载 > 卸载：无脏稿不写库；有脏稿 flush 且失败不静默  483ms
+   ✓ NovelManuscriptPanel · 关闭门禁 > 保存期间新增输入：关闭前必须落盘最新版本  310ms
+ ✓ src/workbench/creative/novel/ChapterContextPanel.test.tsx (32 tests) 9230ms
+   ✓ ChapterContextPanel · 读取与计数 > 刷新失败保留最后一次有效列表，只提示错误  442ms
+   ✓ ChapterContextPanel · 人物 > 搜索后点候选即可添加人物，带出现类型与本章备注  421ms
+   ✓ ChapterContextPanel · 人物 > 姓名以外的别名与标签也能搜到候选  700ms
+   ✓ ChapterContextPanel · 人物 > 重复添加得到明确反馈  393ms
+   ✓ ChapterContextPanel · 人物 > 解绑只删引用：人物仍可从全局候选再次添加  390ms
+   ✓ ChapterContextPanel · 地点与其他设定 > 地点候选只包含 location 类型，并可搜索  406ms
+   ✓ ChapterContextPanel · 地点与其他设定 > 添加地点写入 worldview 引用且不带人物出现类型  397ms
+   ✓ ChapterContextPanel · 异步并发（第三轮回归） > A. 添加请求在途时切章节：新章节数据不被旧刷新覆盖，草稿不丢、计数不污染  500ms
+   ✓ ChapterContextPanel · 异步并发（第三轮回归） > B. 删除请求在途时切章节：新章节不被旧刷新覆盖，旧 finally 不释放新章节 busy  502ms
+   ✓ ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载） > A. A→B→A：回到第一章仍显示忙碌，重复修改不会发出第二个写请求  697ms
+   ✓ ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载） > C. 不同章节并发：第一章写操作不锁死第二章  524ms
+   ✓ ChapterContextPanel · 服务端候选搜索（250+ 数据） > 搜索最后创建的人物与地点必须命中，类型之间不串数据  1226ms
+   ✓ ChapterContextPanel · 服务端候选搜索（250+ 数据） > 候选最多展示 8 条，服务端达到单页上限时提示继续输入关键词  451ms
+   ✓ ChapterContextPanel · 服务端候选搜索（250+ 数据） > 搜索竞态：先返回的旧关键词响应不得覆盖最新关键词结果  759ms
+ ✓ src/workbench/NovelManuscriptPanel.breakpoint.test.tsx (19 tests) 8003ms
+   ✓ NovelManuscriptPanel · 820px 资料抽屉 > 初次进入窄档默认收起，aria-expanded 与 hidden 一致  445ms
+   ✓ NovelManuscriptPanel · 820px 资料抽屉 > 821/820/720/561/560 五个边界与 React 状态一致  407ms
+   ✓ NovelManuscriptPanel · 820px 资料抽屉 > 用户打开后重复 ResizeObserver 回调不覆盖，关闭按钮生效  323ms
+   ✓ NovelManuscriptPanel · 820px 资料抽屉 > 抽屉开合不卸载 textarea、不丢草稿、不重复读取本章资料  344ms
+   ✓ NovelManuscriptPanel · 统一停靠工作台交互 > 左侧目录默认 280，键盘/旧记忆收敛到 260–320，刷新后保留调整值  322ms
+   ✓ NovelManuscriptPanel · 统一停靠工作台交互 > 821/900/1000/1200 资料栏上限为 frame−520−6，旧 380px 记忆也被夹住  331ms
+   ✓ NovelManuscriptPanel · 专注退出状态恢复 > 宽屏首次以专注模式挂载，退出后目录与资料栏均展开且正文不重挂  324ms
+   ✓ NovelManuscriptPanel · 专注退出状态恢复 > 普通模式先展开资料、收起目录，再进出专注后恢复原面板状态  455ms
+   ✓ 专注折叠轨保持目录挂载和搜索，双向转移键盘焦点且正文不重挂  443ms
+   ✓ 专注往返不重建带草稿的自动保存定时器  382ms
+   ✓ 折叠目录扣除48px；抽屉与窄宽夹紧不覆写380px记忆  691ms
+   ✓ 恢复折叠 true / 资料 true；三次模式往返与迟到 resize 不覆盖  1306ms
+   ✓ 恢复折叠 false / 资料 false；三次模式往返与迟到 resize 不覆盖  1042ms
+
+ Test Files  4 passed (4)
+      Tests  101 passed (101)
+   Start at  22:15:55
+   Duration  41.49s (transform 1.23s, setup 64ms, collect 5.29s, tests 28.69s, environment 6.06s, prepare 476ms)
+
+exit=0

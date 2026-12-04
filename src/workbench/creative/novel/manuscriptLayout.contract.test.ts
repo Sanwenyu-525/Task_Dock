@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import editorCss from "../../manuscriptEditor.css?raw";
+import panelTsx from "../../NovelManuscriptPanel.tsx?raw";
 import manuscriptCss from "./manuscript.css?raw";
 
 function declarationBlock(css: string, selector: string): string {
@@ -25,8 +26,31 @@ describe("MS-LAYOUT-01：正文阅读宽度有上限且两档一致", () => {
     expect(root).toContain("--msx-body-max: 840px");
     const wide = declarationBlock(editorCss, '\n.novel-msx-root[data-reading-width="wide"] {');
     expect(wide).toContain("--msx-body-max: 100%");
+    const column = declarationBlock(
+      editorCss,
+      "\n.novel-msx-root :is(.manuscript-editor-head, .manuscript-textarea, .novel-msx-footer) {",
+    );
+    expect(column).toContain("width: 100%;");
+    expect(column).toContain("max-width: var(--msx-body-max)");
+    expect(column).toContain("margin-inline: auto;");
+    expect(editorCss).not.toContain("var(--msx-body-max) +");
+  });
+});
+
+describe("MS-LAYOUT-01A：稿纸不继承全局输入框边线", () => {
+  it("普通态透明且无边框阴影，键盘聚焦仅强调纸面起始侧", () => {
     const textarea = declarationBlock(editorCss, "\n.novel-msx-root .manuscript-textarea {");
-    expect(textarea).toContain("max-width: var(--msx-body-max)");
+    expect(textarea).toContain("border: 0;");
+    expect(textarea).toContain("background: transparent;");
+    expect(textarea).toContain("box-shadow: none;");
+    expect(textarea).toContain("overflow-anchor: none;");
+    const focused = declarationBlock(editorCss, "\n.novel-msx-root .manuscript-textarea:focus-visible {");
+    expect(focused).toContain("box-shadow: none;");
+    const paperFocus = declarationBlock(
+      editorCss,
+      "\n.novel-msx-root .manuscript-editor:has(> .manuscript-textarea:focus-visible) {",
+    );
+    expect(paperFocus.trim()).toBe("border-inline-start-color: var(--color-border-focus);");
   });
 });
 
@@ -60,21 +84,42 @@ describe("MS-LAYOUT-01C：正文页窄容器目录上/正文下，不挤压", ()
   });
 });
 
-describe("MS-LAYOUT-02：≤820px 统一覆盖式资料抽屉", () => {
-  // 2026-12-03 起 820px 以下不再做上下分区，也不再保留 560px 第二套规则；
-  // workbench 保持横向，editor 占满，inspector absolute 覆盖右侧且独立滚动。
-  it("820px 以下 inspector 绝对定位、宽度 320/92%，560 与 561 旧断点已移除", () => {
-    const index = manuscriptCss.indexOf("@container manuscript-workbench (max-width: 820.5px)");
-    expect(index).toBeGreaterThanOrEqual(0);
-    const block = manuscriptCss.slice(index, index + 2600);
-    expect(block).toMatch(
-      /\.novel-msx-root .manuscript-workbench-frame .manuscript-inspector:not\(\[hidden\]\)\s*\{[^}]*position:\s*absolute;/s,
-    );
-    expect(block).toMatch(/width:\s*min\(320px,\s*92%\)/);
-    expect(block).toMatch(/max-height:\s*none/);
-    expect(block).toMatch(/\.manuscript-inspector-drawer-head\s*\{[^}]*display:\s*flex;/s);
+describe("MS-LAYOUT-02：资料布局唯一事实源为 React 的 E ≤ 820.5", () => {
+  it("CSS 按布局标记覆盖右侧，不重复以原始 W 判档", () => {
+    expect(panelTsx).toContain("INSPECTOR_DRAWER_BREAKPOINT = 820.5");
+    expect(panelTsx).toContain("MANUSCRIPT_TREE_RAIL_WIDTH = 48");
+    expect(panelTsx).toContain('data-inspector-layout={narrowLayout ? "drawer" : "docked"}');
+    expect(manuscriptCss).not.toContain("@container manuscript-workbench (max-width: 820.5px)");
+    const selector = '.novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"]';
+    const drawer = declarationBlock(manuscriptCss, selector + " .manuscript-inspector:not([hidden]) {");
+    expect(drawer).toContain("position: absolute;");
+    expect(drawer).toContain("var(--msx-drawer-top, 0px) 0 var(--msx-drawer-bottom, 0px) auto");
+    expect(drawer).toMatch(/width:\s*min\(320px,\s*92%\)/);
+    expect(drawer).toContain("max-height: none");
+    expect(declarationBlock(manuscriptCss, selector + " .manuscript-inspector-drawer-head {")).toContain("display: flex");
     expect(manuscriptCss).not.toContain("@container manuscript-workbench (max-width: 560px)");
     expect(manuscriptCss).not.toContain("@container manuscript-workbench (min-width: 561px)");
     expect(manuscriptCss).not.toMatch(/\.manuscript-inspector\s*\{[^}]*width:\s*min\(560px/s);
   });
+});
+
+it("目录折叠有 48px 水平字轨，窄档正文回到唯一网格列", () => {
+  const rail = declarationBlock(editorCss, ".novel-msx-root .manuscript-tree-rail {");
+  const button = declarationBlock(editorCss, ".novel-msx-root .manuscript-tree-rail-btn {");
+  expect(rail).toContain("width: 48px");
+  expect(button).toContain("width: 40px");
+  expect(button).toContain("min-height: 44px");
+  expect(button).not.toContain("writing-mode");
+  expect(editorCss).toContain("@container workspace-split (max-width: 620px)");
+  expect(editorCss).not.toMatch(/grid-(template|column|row)/);
+  const narrow = manuscriptCss.slice(manuscriptCss.lastIndexOf("@container workspace-split (max-width: 820px)"));
+  expect(narrow).toMatch(/is-tree-collapsed[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  expect(narrow).toMatch(/is-tree-collapsed[^}]*\.workspace-split__main[^}]*grid-column:\s*1;\s*grid-row:\s*1;/);
+});
+
+it("正文面板围合纸张灰，非 textarea 边框，也不增加阴影", () => {
+  const editor = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor {");
+  expect(editor).toContain("border: 1px solid var(--border-subtle)");
+  expect(editor).toContain("background: var(--msx-paper-bg)");
+  expect(editor).toContain("box-shadow: none");
 });

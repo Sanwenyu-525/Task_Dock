@@ -1,23 +1,27 @@
 # 10 · Feature-Task 关系模型评审（迁移归属与删除语义）
 
 > 文档生命周期：Proposed
+> 五维状态：A `Proposed`；B 非 ADR，不登记；C v124 后端 implemented；前端 planned；D 历史 test_covered/test_executed 见 §14；不冒充当前执行；E `NOT_ASSESSED`（本规范不签署验收）。
 > 文档类型：Contract / Architecture Review
 > 责任模块：Planning / Project Workspace
 > 维护角色：Architecture Governance Maintainer
-> 最后更新：2026-12-03
-> 最后源码核对：2026-12-03
-> 核对基准：`main@269c269`（工作树含其他并行任务未提交改动，迁移版本上限等事实以工作树核对为准）
+> 最后更新：2026-12-04
+> 最后源码核对：2026-12-04
+> 核对基准：`main@02746a2` + 本轮增量（开工基线 `main@ec779f3`；期间其他提交未改本专题代码）
 > 适用范围：Desktop / Shared / Agent
 > 事实依据：`db/migrations.rs`、`db/migrations/part_01.rs`、`db/migrations/part_02.rs`、`db/migrations/part_03.rs`、`project_hub/schema.rs`、`project_hub/service/projects.rs`、`commands/planning/features.rs`、`commands/project_workspace/items.rs`、`commands/tasks/*.rs`、`collab/visual_links.rs`、`collab/schema.rs`、`commands/backup/schema.rs`、`commands/backup/tests/part_04.rs`
-> 替代关系：无；本文评审 [02-领域模型与数据关系.md](02-领域模型与数据关系.md) §5 的 Proposed 表结构，不改变其 `Proposed` 状态
-> 说明：本文只做源码核对与方案评审，未修改业务代码、未新增迁移、未执行测试。
-> 实施状态（2026-12-04）：P1 后端已落地（提交 `c997a26`，迁移 v124）；定向测试首次运行 6/7 通过，归档用例因夹具限制失败后已修正，重跑受构建锁与磁盘空间限制未完成；全量验收未执行。
+> 替代关系：无；本文保存 [02-领域模型与数据关系.md](02-领域模型与数据关系.md) §5 方案评审与实现演进，不改变文档 `Proposed` 状态；该表的后端实现状态独立为 `implemented`
+> 说明：本文保留早期方案评审、v124 已有实施和本轮整改三层。旧测试与当前证据不能互换。
 
 ---
 
-## 1. 结论摘要
+- **初始评审（2026-12-03，`main@269c269`）**：仅调查和设计，无代码改动、无测试执行。
+- **后端实施（`c997a26`）**：P1 后端已实现，历史测试见 §14；前端未接入。
+- **首轮验收整改（2026-12-04，见页首核对基准）**：恢复顺序和最后项目任务来源保护；本轮测试与最终结论由独立报告登记。P2 前端不在本轮。
 
-`planning_feature_task_links` 的方向成立：当前确实不存在任何 Feature ↔ Task 正式关系，现有三张任务关联表都不能替代。建议按以下口径进入实施评审：
+## 1. 结论摘要（历史评审建议）
+
+`planning_feature_task_links` 的方向成立：初始评审时尚无 Feature ↔ Task 正式关系，现有三张任务关联表都不能替代。建议按以下口径进入实施评审：
 
 1. **归属 Planning**：表和读写服务由 Planning 域持有，理由是 Feature 是关系的一端，且 `feature_agent_links` 已由 Planning 迁移与命令维护；Project Hub 只提供项目根与计划容器的查询事实，不接管关系语义。
 2. **迁移编号 v124**：新增迁移常量并注册到 `MIGRATIONS_PART_03`。核对时最大版本为 v123；如果并行任务先占用 v124，实施前必须重新取号，不能抢号或复用。
@@ -25,7 +29,7 @@
 4. **不复制任务到项目**：任务必须先通过 `workspace_task_links` 或 `task_plan_links` 属于该项目，才允许建立 Feature 关系；不允许“顺手建项目关联”的隐式副作用（若产品确认要一键完成，见 §11 决策 2）。
 5. **归档必须显式拒绝**：`ensure_project_exists` 只校验存在性，不带归档门禁；新命令必须在事务内读 `workspace_projects.status`，`archived` 时拒绝写入。不能因为复用现有 helper 就默认“已禁止”。
 
-## 2. 已核对事实
+## 2. 已核对事实（初始评审范围）
 
 | 事实 | 核对结果 | 源码位置 |
 |---|---|---|
@@ -54,9 +58,9 @@
 
 推荐 A。Project Hub 负责项目根、计划容器和项目级能力，Planning 负责 Feature 与 Feature 级关系；跨项目校验只是查询事实，不改变所有权。
 
-## 4. 表结构评审
+## 4. 表结构评审（历史方案；当前 SQL 见 02 §5）
 
-在 02 §5.2 草案基础上建议如下修订：
+历史上基于 02 §5.2 初稿提出如下修订：
 
 ```sql
 CREATE TABLE planning_feature_task_links (
@@ -136,7 +140,7 @@ CREATE INDEX idx_pftl_project_task
 
 前端不得把 `Forbidden` 显示成空列表，也不得在失败后保留“已关联”的乐观状态。
 
-## 9. 备份与恢复登记
+## 9. 备份与恢复登记（历史提案，已由 §15 修正）
 
 新增表必须登记到 `BACKUP_TABLES`，否则 `backup/tests/part_04.rs` 的“新增用户数据表必须声明备份策略”断言会失败。建议规则：
 
@@ -156,7 +160,7 @@ rule!(
 - `extended=true`：与同族规划表一致。
 - 恢复验证必须包含：旧备份（无此表）可恢复；新备份恢复后关系行完整；关系行指向的 Feature/Task 均存在。
 
-## 10. 迁移与回滚
+## 10. 迁移与回滚（历史建议；v124 已占用，不另行取号）
 
 1. 迁移为纯追加建表，无回填、无数据改写；空库与历史库行为一致。
 2. 迁移失败由现有 `apply` 的 `BEGIN IMMEDIATE` + `ROLLBACK` 回滚，`user_version` 不前进。
@@ -208,16 +212,22 @@ Vitest（建议挂在现有 Feature 详情测试旁）：
 - 不自动由 Task 状态或 Agent 完成推导 Feature 状态。
 - 不在备份恢复中跳过本表，也不以“表为空”为由不登记。
 
-## 14. 实施记录（2026-12-04）
+## 14. 历史实施记录（提交 `c997a26`）
 
 | 项 | 落地内容 |
 |---|---|
 | 迁移 | `commands/planning/schema.rs` 导出 `MIGRATION_124`，注册进 `db/migrations/part_03.rs`；三列外键均 CASCADE |
 | 服务 | `commands/planning/feature_task_links.rs`：项目作用域、项目/计划归档只读、任务须先属于项目、关系类型校验、幂等建立、按 Feature / 按 Task 双向查询 |
 | 命令 | `planning_add_feature_task_link`、`planning_remove_feature_task_link`、`planning_list_feature_task_links`、`planning_list_task_feature_links`，已在 `lib.rs` 注册 |
-| 备份 | `BACKUP_TABLES` 登记 `planning_feature_task_links`（planning 类、order 278、依赖 features + tasks）；`EXTENDED_TABLES` 同步 |
+| 备份 | `BACKUP_TABLES` 登记 `planning_feature_task_links`（planning 类、order 278、依赖 features + tasks）；`EXTENDED_TABLES` 当时也登记但位置错误；不能据此宣称恢复已经正确 |
 | 测试 | `commands/planning/tests/feature_task_links.rs` 7 个用例：幂等、跨项目、未关联任务、项目/计划归档、解除、双向级联删除、按任务查询 |
 | 验证 | `cargo check --lib` 通过（11m04s）；定向测试首次 6/7 通过，归档用例因“单计划归档需继任计划”的既有约束失败，已改为直接置 `archived` 标志，重跑因构建锁与 D 盘写满未完成 |
 | 提交 | `c997a26`，同时接管工作树在途的规划模块拆分、v123 收集序号与 lib/backup 格式整理 |
 
-尚未完成：Feature 详情与任务详情的 UI 接线；全量 Rust / Vitest / 备份恢复验收；真实库迁移回放。以上均不得记为通过。
+以上验证属于历史提交，不能当作首轮验收整改的结果。
+
+## 15. 第一轮验收整改（2026-12-04）
+
+- 修复范围：v124 完整/快速备份恢复遵循真实父表拓扑；移动实际遍历顺序：扩展阶段先恢复 workspace_projects，随后恢复规划父表；planning_feature_task_links 紧随 workspace_task_links。基础 tasks 早于扩展阶段。策略顺序为 workspace_projects = 145、planning_feature_task_links = 452，关系声明 workspace_projects、planning_features、tasks 三项依赖。同步纠正关联影响的剪贴板项目关系和 MCP 授权依赖，确保全表顺序一致；不是只改元数据序号。恢复验证必须含非空关系数据、字段、数量与 SQLite 外键检查，以及无 v124 表的旧备份。专项测试在 commands/backup/tests/restore_order.rs，另以迁移后的 SQLite 外键元数据校验实际遍历、策略顺序与顺序值唯一性。
+- 解除范围：同一事务检查最后一个有效项目任务来源；仍有关联则返回 `Validation`，不删除 Feature 关系；存在合法保留来源时允许解除。阶段、里程碑删除的任务保留与项目级联保持原义。
+- 维度 C：P1 后端 `implemented`，P2 前端 `planned`。维度 D/E：本规范不宣称本轮测试或正式验收通过，独立报告应附命令、退出码和未覆盖项。

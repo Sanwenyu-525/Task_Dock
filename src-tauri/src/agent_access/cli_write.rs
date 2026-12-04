@@ -32,6 +32,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         .map(String::as_str);
     let (action, kind) = match (group, sub, third) {
         ("project", "item", Some("save")) => ("workspace.item.save", "development.item"),
+        ("project", "item", Some("delete")) => ("workspace.item.delete", "development.item"),
         ("project", "create", _) => ("project.create", "project"),
         ("project", "update", _) => ("project.update", "project"),
         ("task", "create", _) => ("task.create", "task"),
@@ -218,6 +219,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.facts.confirm"
             | "development.item.save"
             | "workspace.item.save"
+            | "workspace.item.delete"
             | "novel.character.save"
             | "novel.continuity_finding.update"
             | "novel.continuity_finding.delete"

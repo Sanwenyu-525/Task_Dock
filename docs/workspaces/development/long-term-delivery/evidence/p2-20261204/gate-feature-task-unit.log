@@ -1,0 +1,21 @@
+
+running 16 tests
+test commands::backup::tests::restore_order::v124_feature_task_links_missing_from_legacy_backup_still_restores ... ok
+test commands::planning::tests::feature_task_links::add_is_idempotent_and_returns_task_summary ... ok
+test commands::planning::tests::feature_task_links::archived_project_and_plan_are_read_only_but_readable ... ok
+test commands::backup::tests::restore_order::v124_feature_task_links_roundtrip_full_and_quick_backup ... ok
+test commands::planning::tests::feature_task_links::list_by_task_returns_feature_summary ... ok
+test commands::planning::tests::feature_task_links::deleting_feature_or_task_cascades_links ... ok
+test commands::planning::tests::feature_task_links::rejects_bad_relation_and_cross_project ... ok
+test commands::planning::tests::feature_task_links::remove_link_keeps_entities ... ok
+test commands::planning::tests::feature_task_links::task_must_be_linked_to_project_first ... ok
+test commands::project_workspace::tests::feature_task_unlink::agent_service_guards_last_source_without_success_activity_and_preserves_idempotency ... ok
+test commands::project_workspace::tests::feature_task_unlink::archived_project_allows_reading_but_blocks_both_task_link_writes ... ok
+test commands::project_workspace::tests::feature_task_unlink::deleting_whole_project_cascades_links_but_retains_global_task ... ok
+test commands::project_workspace::tests::feature_task_unlink::deleting_a_plan_preserves_task_bound_via_phase_and_milestone ... ok
+test commands::project_workspace::tests::feature_task_unlink::no_feature_relation_allows_workspace_unlink ... ok
+test commands::project_workspace::tests::feature_task_unlink::rejects_last_project_source_without_changing_any_relation ... ok
+test commands::project_workspace::tests::feature_task_unlink::same_project_plan_source_keeps_feature_association_and_d1_projection ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 3753 filtered out; finished in 13.80s
+

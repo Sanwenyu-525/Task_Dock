@@ -11,6 +11,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock project item list --project-id ID [--parent-id ID] [--stage S] [--status S]
   taskdock project item get --project-id ID --item-id ID
   taskdock project item save --project-id ID --payload JSON [--request-id ID]
+  taskdock project item delete-impact --project-id ID --item-id ID
+  taskdock project item delete --project-id ID --payload JSON [--request-id ID]
   taskdock project create --name ... [--kind general] [--goal ...] [--template ID]
                           [--root <绝对目录>] [--dir-mode metadata_only|attach_existing|create_new]
                           [--request-id ID]

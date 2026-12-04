@@ -1,0 +1,109 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/workbench/creative/novel/ReviewPanel.tsx": "34590f82bd20efe3ff7d5d85c1dd93bc13cb782c511ed383ec46d62d764e5e03",
+    "src/workbench/creative/novel/reviewPanel.css": "4aa8aed33481291a8a4e081f20ebe97ed8353632184c7a8bc813682d6ff110b4",
+    "src/workbench/workspaceSplit.css": "bf50e44e06d32238157acaeb6fe634725100907000719853d3c5ead017b99346",
+    "src/workbench/WorkspaceNavigation.tsx": "766bfcfc37c7c2802aa4b6d0d6a6f94e821918b10c2570b676e1ab9e130826ed",
+    "src/workbench/immersiveWorkspace.css": "fbb08d7005ad96407bfed0902e65cad01959eb2533013c7a7cc0fd6271c13153",
+    "src/styles-ui/chrome.css": "bb5b5353320d0fb2cdb619eacdb93b662795a1f4d56a56789788e32bf114d0cb"
+  },
+  "startedAt": "2026-12-04T13:55:18.934Z",
+  "steps": [
+    {
+      "name": "宽窗同顶线、16px 间距、无外层嵌套",
+      "result": "PASS",
+      "detail": {
+        "rounds": {
+          "left": 232.8000030517578,
+          "top": 253.72500610351562,
+          "right": 532.8000030517578,
+          "bottom": 529.875,
+          "width": 300,
+          "height": 276.1499938964844
+        },
+        "issues": {
+          "left": 548.7999877929688,
+          "top": 253.72500610351562,
+          "right": 1048.7999877929688,
+          "bottom": 440.7250061035156,
+          "width": 500,
+          "height": 187
+        },
+        "detail": {
+          "left": 548.7999877929688,
+          "top": 456.7250061035156,
+          "right": 1048.7999877929688,
+          "bottom": 621.7250061035156,
+          "width": 500,
+          "height": 165
+        },
+        "frameWidth": 816,
+        "scrollWidth": 816,
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "padding": "0px",
+        "sideBg": "rgba(0, 0, 0, 0)"
+      }
+    },
+    {
+      "name": "展开组竖线和一级图标中心对齐",
+      "result": "PASS",
+      "detail": {
+        "icon": 48.60000228881836,
+        "line": 48.80000019073486,
+        "content": "\"\"",
+        "display": "block",
+        "color": "rgb(226, 232, 240)",
+        "children": 3
+      }
+    },
+    {
+      "name": "窄窗纵排等宽、间距一致、不横溢",
+      "result": "PASS",
+      "detail": {
+        "rounds": {
+          "left": 232.8000030517578,
+          "top": 272.5249938964844,
+          "right": 717.6000213623047,
+          "bottom": 548.6749877929688,
+          "width": 484.8000183105469,
+          "height": 276.1499938964844
+        },
+        "issues": {
+          "left": 232.8000030517578,
+          "top": 564.6749877929688,
+          "right": 717.6000213623047,
+          "bottom": 751.6749877929688,
+          "width": 484.8000183105469,
+          "height": 187
+        },
+        "detail": {
+          "left": 232.8000030517578,
+          "top": 767.6749877929688,
+          "right": 717.6000213623047,
+          "bottom": 932.6749877929688,
+          "width": 484.8000183105469,
+          "height": 165
+        },
+        "frameWidth": 485,
+        "scrollWidth": 485,
+        "border": "0px",
+        "bg": "rgba(0, 0, 0, 0)",
+        "padding": "0px",
+        "sideBg": "rgba(0, 0, 0, 0)"
+      }
+    },
+    {
+      "name": "新建轮次仍正常",
+      "result": "PASS"
+    }
+  ],
+  "screenshots": [
+    "review-wide.png",
+    "review-narrow.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T13:55:27.792Z"
+}

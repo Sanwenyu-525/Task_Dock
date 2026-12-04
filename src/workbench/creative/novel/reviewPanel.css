@@ -31,12 +31,30 @@
   font-size: var(--font-size-secondary);
 }
 
+/* 分栏只负责几何与拖拽，面板自己承担卡面；同一行的面板从同一顶线开始。 */
+.novel-review-shell [data-workspace-split="novel-review"] > .workspace-split {
+  column-gap: var(--space-1); /* 两侧各 4px，与 8px 拖拽命中带组成 16px 间距。 */
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.novel-review-shell [data-workspace-split="novel-review"] .workspace-split__sidebar {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.novel-review-shell [data-workspace-split="novel-review"] .workspace-split__resizer {
+  --ui-resizer-line: transparent;
+}
+
 /* ── 主区分栏：问题清单 + 问题详情上下分层 ──────────────────────────── */
 
 .novel-rv-issue-column {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
@@ -84,6 +102,11 @@
 .novel-rv-detail {
   flex: 1 1 58%;
   min-height: 0;
+}
+
+.novel-rv-issues.is-placeholder,
+.novel-rv-detail.is-placeholder {
+  flex: 0 1 auto;
 }
 
 .novel-rv-rounds-body,
@@ -447,10 +470,6 @@
     gap: var(--space-2);
   }
 
-  .novel-rv-issue-column {
-    gap: var(--space-2);
-  }
-
   .novel-review-issue-row,
   .novel-review-round-row {
     grid-template-columns: auto minmax(0, 1fr);
@@ -481,16 +500,26 @@
 /* ── 窄容器（<559px）：共享分栏已把侧栏折为顶部区段；主区清单与详情上下分层，
    搜索框整行，面板弹性基准回收，不再三栏挤压。 ── */
 @container workspace-split (max-width: 559px) {
+  .novel-review-shell [data-workspace-split="novel-review"] > .workspace-split {
+    grid-template-rows: max-content max-content;
+    align-content: start;
+    gap: var(--space-4);
+    overflow-y: auto;
+  }
+
+  .novel-review-shell [data-workspace-split="novel-review"] .workspace-split__sidebar,
+  .novel-review-shell [data-workspace-split="novel-review"] .workspace-split__main {
+    overflow: visible;
+  }
+
   .novel-review-filters .search-box {
     flex-basis: 100%;
   }
 
-  .novel-rv-issue-column {
-    gap: var(--space-2);
-  }
-
   .novel-rv-issues,
-  .novel-rv-detail {
-    flex-basis: auto;
+  .novel-rv-detail,
+  .novel-rv-issues.is-placeholder,
+  .novel-rv-detail.is-placeholder {
+    flex: 0 0 auto;
   }
 }

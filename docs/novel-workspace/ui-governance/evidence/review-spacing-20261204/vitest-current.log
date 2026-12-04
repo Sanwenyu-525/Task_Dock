@@ -1,0 +1,25 @@
+
+> task-dock@0.5.0 test
+> vitest run src/workbench/creative/novel/ReviewPanel.test.tsx src/workbench/creative/novel/ReviewPanel.cli.test.tsx src/workbench/WorkspaceSplit.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/WorkspaceSplit.test.tsx (16 tests) 200ms
+ ✓ src/workbench/creative/novel/ReviewPanel.test.tsx (18 tests) 1905ms
+   ✓ ReviewPanel 后台刷新与项目隔离 > 刷新失败保留旧问题并显示 stale-error 提示  323ms
+ ✓ src/workbench/creative/novel/ReviewPanel.cli.test.tsx (10 tests) 3174ms
+   ✓ 章节移卷提交后显示原审校问题定位失效，保留作者状态和证据  465ms
+   ✓ 外部更新保留轮次草稿，提交仍使用编辑时版本并显示冲突  451ms
+   ✓ 轮次被外部删除后保留编辑内容并禁止将更新降级为新建  362ms
+   ✓ 外部删除问题或其父轮次时保留问题草稿（父轮次=false）  372ms
+   ✓ 外部删除问题或其父轮次时保留问题草稿（父轮次=true）  370ms
+   ✓ 删除确认固定打开时版本，外部问题更新不能替换确认基线  410ms
+   ✓ 刷新失败保留已加载表单与草稿  353ms
+
+ Test Files  3 passed (3)
+      Tests  44 passed (44)
+   Start at  21:56:11
+   Duration  8.78s (transform 968ms, setup 59ms, collect 6.52s, tests 5.28s, environment 5.85s, prepare 702ms)
+
+exit 0

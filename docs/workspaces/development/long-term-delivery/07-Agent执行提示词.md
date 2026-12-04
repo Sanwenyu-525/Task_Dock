@@ -1,11 +1,14 @@
 # 07 · Agent 执行提示词
 
 > 文档生命周期：Proposed
+> 五维状态：A `Proposed`；B 非 ADR，不登记；C 执行指南不适用实现状态（not_applicable）；D 指南本身不产生运行证据；E `NOT_ASSESSED`（本规范不签署验收）。
 > 文档类型：Engineering Runbook / Agent Task Prompt
 > 责任模块：Architecture Governance
-> 最后更新：2026-12-03
+> 最后更新：2026-12-04
+> 最后源码核对：2026-12-04
+> 核对基准：`main@02746a2` + 本轮增量（开工基线 `main@ec779f3`；期间其他提交未改本专题代码）
 > 适用范围：Task Dock 长期研发管理闭环
-> 说明：本文件用于后续授权开发，不代表本轮已授权修改业务代码。
+> 说明：本文件用于后续授权开发，后续阶段必须另外授权；本轮仅授权恢复、解除和文档校准。
 
 ---
 
@@ -16,7 +19,7 @@
 ### A1. 任务目标
 
 在不重建项目管理/任务/Agent/构建系统的前提下，补齐：
-1. 正式 Feature ↔ Task 双向关联；
+1. 复用已经实现的 v124 Feature ↔ Task 后端双向关系；
 2. Feature 详情中的研发任务管理；
 3. Feature 到 Agent、构建、测试和人工验收的证据追溯；
 4. 功能、交互、视觉、工程四维质量门禁；
@@ -25,7 +28,7 @@
 ### A2. 开发前调查（强制）
 
 先读取：
-- 本专题 `README.md` 和 01–09；
+- 本专题 `README.md` 和 01–10；
 - `docs/WORKSPACE_PROJECTS.md`；
 - ADR-0027；
 - `docs/workspaces/development/README.md`、DOMAIN、ARCHITECTURE、ACCEPTANCE；
@@ -53,7 +56,7 @@
 - `src-tauri/src/lib.rs`
 - `src-tauri/src/commands/mod.rs`
 - `src-tauri/src/db/mod.rs`
-- `src-tauri/src/commands/backup.rs`
+- `src-tauri/src/commands/backup/schema.rs` 与 `src-tauri/src/commands/data/restore.rs`
 - `src/workbench/ProjectWorkspacePanel.tsx`
 - `src/workspace/workspaceProfiles.ts`
 
@@ -71,20 +74,21 @@
 8. 不把未读取显示为 0。
 9. 不在 UI 里伪造没有后端能力的按钮。
 10. 不以重构无关文件的方式清除测试/类型错误。
+11. **禁止重复创建 v124 迁移、`planning_feature_task_links`、关系服务或四个已注册命令。** 第一轮只修已有后端；P2 前端只在后续单独批准后启动。
 
 ### A5. 推荐实施顺序
 
-1. 先冻结关系模型和 API 契约。
-2. 先做 Rust 迁移/服务/单测。
-3. 再做 TypeScript DTO/bridge。
-4. 再做 Feature 详情 UI。
+1. 核对已存在的关系模型、API 和实际测试。
+2. 第一轮仅修复 Rust 恢复/解除可靠性并新增回归。
+3. 另开 P2 后再做 TypeScript DTO/Bridge。
+4. 同一 P2 接入 Feature 和 Task 详情。
 5. 再做 DWS 追溯聚合。
 6. 最后补质量门禁和统计。
 7. 一次集中执行相关测试和回归。
 
 ### A6. Feature-Task 关系要求
 
-按 `02-领域模型与数据关系.md` 的 Proposed 设计实施，但必须先验证：
+以 `02-领域模型与数据关系.md` 记录的真实 v124 契约为基准，修复前核对：
 - 同一项目归属；
 - task 是否已关联当前项目；
 - Feature 所属 plan 的 workspace_project_id；
@@ -94,11 +98,11 @@
 - 备份恢复；
 - 迁移兼容。
 
-如果实际源码显示 Proposed 方案不合理，先提交替代方案，不得自行扩大范围。
+如需突破既有契约，先报告具体冲突，不得自行扩大范围。
 
 ### A7. UI/UX 要求
 
-按 `04-交互与UIUX规范.md`：
+以下仅供 P2，第一轮不实施。按 `04-交互与UIUX规范.md`：
 - Feature 详情显示真实关联 Task；
 - 支持关系类型；
 - 任务可跳转现有任务详情；
@@ -127,10 +131,10 @@
 1. 真实架构和调用链；
 2. 数据模型/迁移；
 3. API/DTO；
-4. 前端页面和交互；
+4. 本轮明确不改前端；后续 P2 才交付页面与交互；
 5. 实际修改文件；
 6. 测试命令和退出码；
-7. UI 截图和操作证据；
+7. 各项证据及适用通道；本轮不以 UI 截图作为后端验收证据；
 8. 未验证项；
 9. 兼容性与回滚；
 10. 文档更新。
@@ -141,11 +145,9 @@
 
 ## B. 子 Agent A：数据模型与后端
 
-目标：实现经批准的 Feature-Task 关系模型。
+目标：对已实现的 v124 数据链修复，不重复迁移、服务或命令。
 
-只负责：
-- SQLite migration；
-- Rust model/service/command；
+只负责明确分配的 Rust 文件和对应回归：
 - 项目归属、归档门禁、幂等、删除语义；
 - 备份恢复；
 - Rust 测试；
@@ -158,11 +160,11 @@
 - 改动 Agent/Build/Acceptance 的本体；
 - 修改未分配的共享文件。
 
-交付必须包含迁移 SQL、事务边界、API 输入输出、错误语义、测试命令和退出码。
+交付必须说明是否改动迁移、事务边界、API/错误语义、测试命令与退出码。主 Agent 保留集成、协调共享文件、独立执行和签署验收的责任；子 Agent 自测不等于独立验收。
 
 ## C. 子 Agent B：Feature 详情与交互 UI
 
-前置条件：后端契约已冻结并提供可调用 API。
+前置条件：后端契约已冻结且用户另行授权 P2。第一轮不得启动本角色。
 
 目标：
 - 在现有 Project Management / Planning Feature 详情中展示关联 Task；
@@ -212,3 +214,7 @@
 10. 文档与代码是否一致。
 
 如果开发 Agent 的报告与源码不一致，以源码和本轮执行证据为准。未通过时给出具体文件、方法、根因、复现步骤和修复任务。
+
+### P2 实施分工与验收口径（冻结）
+
+主负责人冻结 DTO/作用域/导航并协调公共文件所有权。A 负责四个 IPC、TypeScript DTO 与查询隔离；B 负责展开 Feature 的独立区块和候选弹层；C 负责现有 Task 详情、精确功能定位与解绑恢复；D 负责自动化和隔离 Dev 证据。共享文件串行修改；没有现成入口时优先接现有导航事务，不建平行路由事实。不得创建第二套关系存储、改原始优先级、从任务进度推导验收或动全局备份策略。

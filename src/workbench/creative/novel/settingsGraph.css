@@ -262,60 +262,6 @@
   flex: 1 1 auto;
 }
 
-.novel-graph-svg {
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
-  min-height: 380px;
-}
-
-/* 辐射图节点与连线：颜色全部走 Token / currentColor，暗色成立。 */
-.novel-graph-node {
-  cursor: pointer;
-}
-
-.novel-graph-node:focus-visible .novel-graph-node-circle {
-  stroke: var(--color-brand);
-  stroke-width: 2;
-}
-
-.novel-graph-node-circle {
-  fill: var(--surface-raised);
-  stroke: var(--border-subtle);
-  stroke-width: 1.5;
-}
-
-.novel-graph-node.is-selected .novel-graph-node-circle {
-  fill: var(--accent-soft);
-  stroke: var(--accent);
-}
-
-.novel-graph-node-initial {
-  fill: var(--text-primary);
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-}
-
-.novel-graph-node-label {
-  fill: var(--text-primary);
-  font-size: var(--font-size-micro);
-}
-
-.novel-graph-node-sub {
-  fill: var(--text-tertiary);
-  font-size: var(--font-size-10);
-}
-
-.novel-graph-edge {
-  stroke: var(--border-subtle);
-  stroke-width: 1.25;
-}
-
-.novel-graph-edge-label {
-  fill: var(--text-secondary);
-  font-size: var(--font-size-10);
-}
-
 /* 类型图标（与 novel.css 类型色板同口径，本面板内独立成类）。 */
 .novel-graph-kind-icon {
   display: inline-flex;
@@ -730,7 +676,8 @@
 
 @container ui-page (max-width: 1100px) {
   .novel-graph-shell {
-    grid-template-columns: minmax(196px, 220px) minmax(0, 1fr) minmax(248px, 280px);
+    grid-template-columns: minmax(196px, 220px) minmax(0, 1fr);
+    grid-template-areas: "header header" "side main" "detail detail";
   }
 }
 
@@ -754,10 +701,6 @@
     min-height: 320px;
   }
 
-  .novel-graph-svg {
-    min-height: 280px;
-  }
-
   .novel-graph-overview {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -770,3 +713,86 @@
     transition: none;
   }
 }
+
+.novel-graph-compact-switches { display: none; }
+.novel-graph-source-status, .novel-graph-standalone ul {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+@container ui-page (max-width: 760px) {
+  .novel-graph-compact-switches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .novel-graph-side:not(.is-open), .novel-graph-detail:not(.is-open) { display: none; }
+  .novel-graph-view-tabs { flex-wrap: wrap; }
+}
+
+/* Shared viewport owns camera/grid; this file owns the novel node/edge skin. */
+.novel-global-graph-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.novel-global-viewport {
+  min-block-size: clamp(22rem, 52vh, 44rem);
+  inline-size: 100%;
+}
+.novel-global-edges {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: visible;
+  color: var(--text-secondary);
+}
+.novel-global-edges marker path { fill: var(--text-secondary); }
+.novel-global-edge-path,
+.novel-global-edge-hit {
+  fill: none;
+}
+.novel-global-edge-path {
+  stroke: currentColor;
+  stroke-width: 1.75;
+  pointer-events: none;
+}
+.novel-global-edge-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  cursor: pointer;
+}
+.novel-global-edge[data-derived] .novel-global-edge-path { stroke-dasharray: 6 4; }
+.novel-global-edge[data-active], .novel-global-edge:focus-visible { color: var(--accent); }
+.novel-global-edge[data-active] .novel-global-edge-path, .novel-global-edge:focus-visible .novel-global-edge-path { stroke-width: 3; }
+.novel-global-edge text {
+  fill: currentColor;
+  font-size: var(--font-size-caption);
+  stroke: var(--surface-raised);
+  stroke-width: 3;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.novel-global-node {
+  position: absolute;
+  inline-size: 150px;
+  block-size: 58px;
+  padding: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+.novel-global-node:hover, .novel-global-node[aria-pressed="true"], .novel-global-node:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.novel-global-node > span { min-inline-size: 0; display: grid; gap: var(--space-1); }
+.novel-global-node strong, .novel-global-node small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.novel-global-node small { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.novel-graph-relation-note > .novel-btn { margin-inline-start: var(--space-2); }

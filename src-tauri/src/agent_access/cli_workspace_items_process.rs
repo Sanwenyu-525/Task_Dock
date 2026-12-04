@@ -21,7 +21,11 @@ fn save_args(payload: &Value, request: &str) -> Vec<String> {
         ],
     )
 }
-pub(super) fn verify(db: &Db, invoke: &impl Fn(Vec<String>, i32) -> Value, dir: &std::path::Path) {
+pub(super) fn verify(
+    db: &Db,
+    invoke: &impl Fn(Vec<String>, i32) -> Value,
+    dir: &std::path::Path,
+) -> Vec<String> {
     let path = dir.join("公共事项.json");
     let input = json!({"title":"CLI 写作事项","stage":"章节","metadata_json":json!({"note":"中".repeat(12000)}).to_string()});
     std::fs::write(&path, input.to_string()).unwrap();
@@ -132,9 +136,88 @@ pub(super) fn verify(db: &Db, invoke: &impl Fn(Vec<String>, i32) -> Value, dir: 
         Ok(())
     })
     .unwrap();
+    verify_deletion(db, invoke, id)
 }
-pub(super) fn verify_revoked(invoke: &impl Fn(Vec<String>, i32) -> Value, dir: &std::path::Path) {
+
+fn verify_deletion(db: &Db, invoke: &impl Fn(Vec<String>, i32) -> Value, id: &str) -> Vec<String> {
+    let child = invoke(
+        save_args(
+            &json!({"title":"写作子事项","parent_id":id}),
+            "common-child-create",
+        ),
+        0,
+    );
+    let child_id = child["data"]["id"].as_str().unwrap();
+    let preview = || {
+        invoke(
+            args("delete-impact", vec!["--item-id".into(), id.into()]),
+            0,
+        )["data"]
+            .clone()
+    };
+    let delete = |impact: &Value, cascade: bool, request: &str| {
+        let payload = json!({
+            "id":id, "expectedRevision":impact["target"]["revision"],
+            "previewHash":impact["previewHash"], "confirm":true, "cascadeChildren":cascade,
+        });
+        args(
+            "delete",
+            vec![
+                "--payload".into(),
+                payload.to_string(),
+                "--request-id".into(),
+                request.into(),
+            ],
+        )
+    };
+    let old = preview();
+    assert_eq!(old["projectId"], "cli-novel");
+    assert_eq!(old["impact"]["descendantsDeleted"], 1);
+    invoke(delete(&old, false, "common-delete-implicit"), 4);
+    invoke(
+        save_args(
+            &json!({"id":child_id,"title":"新版子事项","expected_revision":1}),
+            "common-child-change",
+        ),
+        0,
+    );
+    invoke(delete(&old, true, "common-delete-stale"), 5);
+    assert_eq!(preview()["target"]["revision"], old["target"]["revision"]);
+    let confirmed = delete(&preview(), true, "common-delete-confirmed");
+    let result = invoke(confirmed.clone(), 0)["data"].clone();
+    assert_eq!(result["impact"]["descendantsDeleted"], 1);
+    assert_eq!(result["revision"], 4);
+    assert_eq!(invoke(confirmed.clone(), 0)["data"], result);
+    db.with_read(|conn| {
+        let remaining: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM workspace_items WHERE id IN (?1,?2)",
+            [id, child_id],
+            |row| row.get(0),
+        )?;
+        let operations: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM agent_operations WHERE request_id='common-delete-confirmed'
+             AND status='committed' AND project_id='cli-novel' AND resource_id=?1 AND revision=4",
+            [id],
+            |row| row.get(0),
+        )?;
+        assert_eq!((remaining, operations), (0, 1));
+        Ok(())
+    })
+    .unwrap();
+    confirmed
+}
+
+pub(super) fn verify_revoked(
+    invoke: &impl Fn(Vec<String>, i32) -> Value,
+    dir: &std::path::Path,
+    deleted: Vec<String>,
+) {
     invoke(args("list", vec![]), 6);
+    invoke(
+        args("delete-impact", vec!["--item-id".into(), "revoked".into()]),
+        6,
+    );
+    invoke(deleted, 6);
     invoke(
         args(
             "save",

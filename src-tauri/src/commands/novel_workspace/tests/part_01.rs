@@ -91,6 +91,139 @@ fn list_is_limited_and_server_search_filters() {
 }
 
 #[test]
+fn relation_paging_preserves_legacy_wire_shape_and_stable_complete_coverage() {
+    let db = memdb();
+    let a = novel_project(&db, "小说 A");
+    let b = novel_project(&db, "小说 B");
+    let hub = save_character(&db, &a.id, "甲", &[]);
+    let x = save_character(&db, &a.id, "乙", &[]);
+    let y = save_character(&db, &a.id, "丙", &[]);
+    let other1 = save_character(&db, &b.id, "丁", &[]);
+    let other2 = save_character(&db, &b.id, "戊", &[]);
+    let save = |project: &str, from: &str, to: &str| {
+        novel_character_relation_save_impl(
+            &db,
+            None,
+            project.into(),
+            from.into(),
+            to.into(),
+            "friend".into(),
+            "".into(),
+        )
+        .unwrap()
+    };
+    save(&a.id, &hub.id, &x.id);
+    save(&a.id, &y.id, &hub.id);
+    save(&a.id, &x.id, &y.id);
+    save(&b.id, &other1.id, &other2.id);
+    // Force exact timestamp ties to prove that ID breaks ties across separate pages.
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE novel_character_relations SET created_at='2000-01-01'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let legacy = novel_character_relation_list_response(&db, &a.id, None, None, None).unwrap();
+    let legacy_ids = legacy
+        .relations
+        .iter()
+        .map(|r| r.id.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(legacy_ids.len(), 3);
+    let mut sorted_ids = legacy_ids.clone();
+    sorted_ids.sort();
+    assert_eq!(legacy_ids, sorted_ids);
+    let json = serde_json::to_value(&legacy).unwrap();
+    assert_eq!(
+        json.as_object().unwrap().keys().collect::<Vec<_>>(),
+        vec!["relations"]
+    );
+
+    let first = novel_character_relation_list_response(&db, &a.id, None, Some(2), None).unwrap();
+    let second =
+        novel_character_relation_list_response(&db, &a.id, None, Some(2), Some(2)).unwrap();
+    let mut paged_ids = first
+        .relations
+        .iter()
+        .chain(&second.relations)
+        .map(|r| r.id.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(paged_ids, legacy_ids);
+    paged_ids.sort();
+    paged_ids.dedup();
+    assert_eq!(paged_ids.len(), 3);
+    assert_eq!(
+        first.page,
+        Some(NovelRelationPage {
+            limit: 2,
+            offset: 0,
+            total: 3,
+            has_more: true
+        })
+    );
+    assert_eq!(
+        second.page,
+        Some(NovelRelationPage {
+            limit: 2,
+            offset: 2,
+            total: 3,
+            has_more: false
+        })
+    );
+    let json = serde_json::to_value(&first).unwrap();
+    assert_eq!(json["hasMore"], true);
+    assert_eq!(json["total"], 3);
+    assert!(json.get("page").is_none());
+
+    let filtered =
+        novel_character_relation_list_response(&db, &a.id, Some(&hub.id), Some(20), None).unwrap();
+    assert_eq!(filtered.page.unwrap().total, 2);
+    assert!(filtered
+        .relations
+        .iter()
+        .any(|r| r.from_character_id == hub.id));
+    assert!(filtered
+        .relations
+        .iter()
+        .any(|r| r.to_character_id == hub.id));
+    let foreign =
+        novel_character_relation_list_response(&db, &b.id, Some(&hub.id), Some(20), None).unwrap();
+    assert!(foreign.relations.is_empty());
+    assert_eq!(foreign.page.unwrap().total, 0);
+
+    workspace_project_set_status_impl(&db, &a.id, "archived".into()).unwrap();
+    let count = novel_character_relation_list_response(&db, &a.id, None, Some(0), None).unwrap();
+    assert!(count.relations.is_empty());
+    assert_eq!(
+        count.page,
+        Some(NovelRelationPage {
+            limit: 0,
+            offset: 0,
+            total: 3,
+            has_more: false
+        })
+    );
+    let offset_only =
+        novel_character_relation_list_response(&db, &a.id, None, None, Some(99)).unwrap();
+    assert!(offset_only.relations.is_empty());
+    assert_eq!(
+        offset_only.page,
+        Some(NovelRelationPage {
+            limit: DEFAULT_LIST_LIMIT,
+            offset: 99,
+            total: 3,
+            has_more: false
+        })
+    );
+    let clamped =
+        novel_character_relation_list_response(&db, &a.id, None, Some(u32::MAX), None).unwrap();
+    assert_eq!(clamped.page.unwrap().limit, MAX_LIST_LIMIT);
+}
+
+#[test]
 fn relations_bidirectional_and_unbind_keeps_characters() {
     let db = memdb();
     let a = novel_project(&db, "小说 A");

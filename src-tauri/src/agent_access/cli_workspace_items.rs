@@ -10,7 +10,7 @@ pub(super) fn execute(
     request_id: &str,
     guard: &dyn store::WriteGuard,
 ) -> AppResult<Outcome> {
-    let action = require_positional(args, "事项动作 list|get|save")?;
+    let action = require_positional(args, "事项动作 list|get|save|delete-impact|delete")?;
     let project = take_flag(args, "--project-id")
         .filter(|p| !p.trim().is_empty())
         .ok_or_else(|| usage_err("project item 需要 --project-id"))?;
@@ -33,16 +33,20 @@ pub(super) fn execute(
             )?;
             (serde_json::to_value(items)?, Some(page))
         }
-        "get" => {
+        "get" | "delete-impact" => {
             let id = take_flag(args, "--item-id")
-                .ok_or_else(|| usage_err("project item get 需要 --item-id"))?;
+                .ok_or_else(|| usage_err("事项详情或删除预览需要 --item-id"))?;
             ensure_empty(args)?;
-            (
+            let data = if action == "get" {
                 serde_json::to_value(workspace_items::get_item(
                     db, principal, &project, None, &id,
-                )?)?,
-                None,
-            )
+                )?)?
+            } else {
+                serde_json::to_value(workspace_items::preview_deletion(
+                    db, principal, &project, &id,
+                )?)?
+            };
+            (data, None)
         }
         "save" => {
             let input = domain_cli::payload::parse_payload_with_limit(args, 96 * 1024)?;
@@ -51,7 +55,18 @@ pub(super) fn execute(
             )?;
             (workspace_items::item_response(&saved)?, None)
         }
-        _ => return Err(usage_err("project item 动作只允许 list|get|save")),
+        "delete" => {
+            let input = domain_cli::payload::parse_payload_with_limit(args, 4096)?;
+            let deleted = workspace_items::delete_with_request(
+                db, principal, &project, &input, request_id, guard,
+            )?;
+            (serde_json::to_value(deleted)?, None)
+        }
+        _ => {
+            return Err(usage_err(
+                "project item 动作只允许 list|get|save|delete-impact|delete",
+            ))
+        }
     };
     Ok(Outcome {
         human: serde_json::to_string_pretty(&data)?,

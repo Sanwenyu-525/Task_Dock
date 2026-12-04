@@ -1,0 +1,26 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/workbench/NovelManuscriptPanel.tsx": "d5dbad0ef6eac08c5d58d308d3e83fc8da57be8ecab7da8118e9dabea324f40c",
+    "src/workbench/creative/novel/manuscript.css": "57585cdaf1ce7e36c714cf93203355e1cd527e1b1bd0bab48680c7b4ec54f34f",
+    "src/workbench/manuscriptEditor.css": "a5457ee37b7a4f34d116ef9c9e1f96bd8c532b36d6ab300696ac3f2e769b0820",
+    "src/workbench/workspaceSplit.css": "bf50e44e06d32238157acaeb6fe634725100907000719853d3c5ead017b99346",
+    "src/workbench/WorkspaceNavigation.tsx": "766bfcfc37c7c2802aa4b6d0d6a6f94e821918b10c2570b676e1ab9e130826ed",
+    "src/workbench/immersiveWorkspace.css": "39c0f30cd0fb643f1132c2b8e360e112bd215b889ab06370ca90fb6fd689b493",
+    "src/styles-ui/chrome.css": "6afe4f521e10a49ef2a0d08de175b7d47d8bba8a44f9f4889626c291bf02d629"
+  },
+  "startedAt": "2026-12-04T14:13:25.682Z",
+  "steps": [
+    {
+      "name": "startup",
+      "result": "FAIL",
+      "error": "locator.waitFor: Timeout 25000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.novel-msx-root .manuscript-editor') to be visible\u001b[22m\n\n    at D:\\Develop\\task_dock\\docs\\novel-workspace\\ui-governance\\evidence\\manuscript-polish-20261204\\native-manuscript-polish.mjs:106:16"
+    }
+  ],
+  "screenshots": [
+    "failure.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T14:13:57.932Z"
+}

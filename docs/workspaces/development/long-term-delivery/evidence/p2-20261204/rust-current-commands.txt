@@ -1,0 +1,3 @@
+2026-12-04T12:52:55.9988162+08:00 | 2026-12-04T12:53:09.8287562+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-lib-test-20261204-0782ACE86F9F.exe feature_task --test-threads=2 (pinned Cargo test binary 0782ACE86F9FCB981F3DE38C90012B12CE4B4924795A6CCCA6AB04DBA58B0CD0)
+2026-12-04T12:53:11.8030231+08:00 | 2026-12-04T12:53:15.4204833+08:00 | exit=0 | rustc --test --edition=2021 src-tauri/tests/feature_task_p2.rs (same Cargo libraries and native link paths, argv archived)
+2026-12-04T12:53:15.4219757+08:00 | 2026-12-04T12:53:16.7378662+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-feature_task_p2-direct-r2-20261204.exe --nocapture | SHA256=6F34B2D60923D6D52A780A4C3CF5242EEFF596E643271965656FD934DBDF8D64

@@ -1,0 +1,28 @@
+waiting workspace 4329
+workspace ready
+web-console debug [vite] connecting...
+web-console debug [vite] connected.
+workbench rendered http://localhost:1420/workspace.html
+PASS 原生 IPC 建立独立项目、非同值计划以及仅计划来源任务 {"root":"f48d86b6-341e-4636-9443-79bfa4c5a8e7","plan":"846cb052-7f43-4753-aa2b-ded29302f9cf"}
+main-frame-navigation http://localhost:1420/workspace.html
+web-console debug [vite] connecting...
+web-console debug [vite] connected.
+PASS 520 CSS px 下任务标题及操作未产生水平裁切 {"viewport":520,"scopeWidth":375,"scopeScroll":375,"overflowing":0}
+PASS 真实表依次保留三种关系，重复添加无重复行，计划唯一来源任务可选 {}
+PASS Feature → 原任务抽屉 → 同项目的精确 Feature 卡片 {}
+links nav opened
+blocker navigation trace [["workspace",{"token":1,"projectId":"f48d86b6-341e-4636-9443-79bfa4c5a8e7","featureId":"f860f2c5-e16e-4920-9009-5bcebd6af553","planId":"846cb052-7f43-4753-aa2b-ded29302f9cf","revealProjectManagement":true,"expiresAt":1796358161367},false,false],[false,false,null,true],[false,false,null,false],[true,false,null,false],[true,true,"项目总览",false],["workspace",null,true,true],[true,true,"功能列表",true]]
+PASS 删除前阻挡，导航到功能、手动解除单条、返回再次操作，其他关系保留 {}
+web-console debug [vite] hot updated: /src/components/roadmap/PlanningWorkspace.tsx
+web-console debug [vite] hot updated: /src/workbench/ProjectSettingsPanel.tsx
+locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: /^任务(?: |$)/ }).first()
+
+    at D:\Develop\task_dock\tmp\feature-task-p2-20261204\native-p2.mjs:190:62 {
+  log: [
+    "  - waiting for getByRole('button', { name: /^任务(?: |$)/ }).first()"
+  ],
+  name: 'TimeoutError'
+}
+evidence tmp\feature-task-p2-20261204\native-2026-12-04T04-22-04-957Z

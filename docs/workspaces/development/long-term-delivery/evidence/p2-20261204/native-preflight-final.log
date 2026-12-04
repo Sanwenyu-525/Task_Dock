@@ -1,0 +1,17 @@
+waiting workspace 12467
+workspace ready
+web-console debug [vite] connecting...
+web-console debug [vite] connected.
+workbench rendered http://localhost:1420/workspace.html
+PASS 原生 IPC 建立独立项目、非同值计划以及仅计划来源任务 {"root":"b4ef7432-3f2e-45b4-b894-c5a644f424f7","plan":"69de3b1d-ff71-4e87-9e5f-f5acb61e723c"}
+main-frame-navigation http://localhost:1420/workspace.html
+web-console debug [vite] connecting...
+web-console debug [vite] connected.
+PASS 520 CSS px 下任务标题及操作未产生水平裁切 {"viewport":520,"scopeWidth":375,"scopeScroll":375,"overflowing":0}
+PASS 真实表依次保留三种关系，重复添加无重复行，计划唯一来源任务可选 {}
+PASS Feature → 原任务抽屉 → 同项目的精确 Feature 卡片 {}
+links nav opened
+blocker navigation trace [[false,false,null,true],["workspace",{"token":1,"projectId":"b4ef7432-3f2e-45b4-b894-c5a644f424f7","featureId":"23d0310e-c0a2-45a2-aace-aadf2b0fce95","planId":"69de3b1d-ff71-4e87-9e5f-f5acb61e723c","revealProjectManagement":true,"expiresAt":1796358365829},false,false],[false,false,null,false],[true,false,null,false],[true,true,"项目总览",false],["workspace",null,true,true],[true,true,"功能列表",true]]
+PASS 删除前阻挡，导航到功能、手动解除单条、返回再次操作，其他关系保留 {}
+PASS 全局任务选择作用域 B，宿主从 A 实际切至 B 的目标 Feature，不带出 A 的关系 {}
+evidence tmp\feature-task-p2-20261204\native-2026-12-04T04-25-26-828Z

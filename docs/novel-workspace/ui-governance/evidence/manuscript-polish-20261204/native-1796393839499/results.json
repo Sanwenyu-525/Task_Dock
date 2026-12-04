@@ -1,0 +1,135 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src/workbench/NovelManuscriptPanel.tsx": "d5dbad0ef6eac08c5d58d308d3e83fc8da57be8ecab7da8118e9dabea324f40c",
+    "src/workbench/creative/novel/manuscript.css": "31aa8122c3eac3fe73ddb021dc42ef3bb4963aa1f2b5df7f7aff77182bc0e707",
+    "src/workbench/manuscriptEditor.css": "e40697cfada2a801848ff963338db3f25937af15645104d9bf745aa567577388",
+    "src/workbench/workspaceSplit.css": "bf50e44e06d32238157acaeb6fe634725100907000719853d3c5ead017b99346",
+    "src/workbench/WorkspaceNavigation.tsx": "766bfcfc37c7c2802aa4b6d0d6a6f94e821918b10c2570b676e1ab9e130826ed",
+    "src/workbench/immersiveWorkspace.css": "39c0f30cd0fb643f1132c2b8e360e112bd215b889ab06370ca90fb6fd689b493",
+    "src/styles-ui/chrome.css": "6afe4f521e10a49ef2a0d08de175b7d47d8bba8a44f9f4889626c291bf02d629"
+  },
+  "startedAt": "2026-12-04T14:17:19.539Z",
+  "steps": [
+    {
+      "name": "普通三栏：资料停靠、目录头部与页签操作",
+      "result": "PASS",
+      "detail": {
+        "editor": {
+          "x": 507.6000061035156,
+          "y": 210.0124969482422,
+          "w": 700.7999877929688,
+          "h": 642.3875122070312,
+          "bottom": 852.4000091552734,
+          "sw": 699,
+          "cw": 699
+        },
+        "head": {
+          "x": 530.4000244140625,
+          "y": 222.8125,
+          "w": 655.2000122070312,
+          "h": 36.79999923706055,
+          "bottom": 259.61249923706055,
+          "sw": 655,
+          "cw": 655
+        },
+        "body": {
+          "x": 530.4000244140625,
+          "y": 259.6125183105469,
+          "w": 655.2000122070312,
+          "h": 549.9874877929688,
+          "bottom": 809.6000061035156,
+          "sw": 655,
+          "cw": 655
+        },
+        "footer": {
+          "x": 530.4000244140625,
+          "y": 809.6000366210938,
+          "w": 655.2000122070312,
+          "h": 34,
+          "bottom": 843.6000366210938,
+          "sw": 655,
+          "cw": 655
+        },
+        "buttons": [
+          {
+            "x": 1027.2000732421875,
+            "y": 223.8125,
+            "w": 28,
+            "h": 26,
+            "bottom": 249.8125,
+            "sw": 28,
+            "cw": 28
+          },
+          {
+            "x": 1055.2000732421875,
+            "y": 223.8125,
+            "w": 28,
+            "h": 26,
+            "bottom": 249.8125,
+            "sw": 27,
+            "cw": 27
+          },
+          {
+            "x": 1092,
+            "y": 222.8125,
+            "w": 93.5999984741211,
+            "h": 28,
+            "bottom": 250.8125,
+            "sw": 92,
+            "cw": 92
+          }
+        ],
+        "pad": "0px",
+        "focus": "none",
+        "border": "rgb(226, 232, 240)",
+        "frameLayout": "docked",
+        "inner": 1536,
+        "scroll": 1536
+      }
+    },
+    {
+      "name": "窄窗：抽屉不遮住底部，控件能滚到并操作",
+      "result": "PASS",
+      "detail": {
+        "rect": {
+          "x": 212,
+          "y": 512.8250122070312,
+          "width": 320,
+          "height": 143.5999755859375
+        },
+        "footer": {
+          "x": 102.4000015258789,
+          "y": 656.4125366210938,
+          "w": 416.8000183105469,
+          "h": 60.79999923706055,
+          "bottom": 717.2125358581543,
+          "sw": 417,
+          "cw": 417
+        }
+      }
+    },
+    {
+      "name": "保存中、失败保留草稿、重试真实落盘",
+      "result": "PASS",
+      "detail": {
+        "failureThenRetry": true
+      }
+    },
+    {
+      "name": "归档后只读",
+      "result": "PASS"
+    }
+  ],
+  "screenshots": [
+    "ordinary-docked-light.png",
+    "ordinary-docked-dark.png",
+    "narrow-drawer.png",
+    "saving.png",
+    "save-failed.png",
+    "archived-readonly.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T14:17:36.602Z"
+}

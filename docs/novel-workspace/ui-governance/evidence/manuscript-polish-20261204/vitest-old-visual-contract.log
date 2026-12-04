@@ -1,0 +1,114 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/workbench/NovelManuscriptPanel.test.tsx src/workbench/NovelManuscriptPanel.breakpoint.test.tsx src/workbench/creative/novel/manuscriptLayout.contract.test.ts src/workbench/creative/novel/ChapterContextPanel.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workbench/NovelManuscriptPanel.test.tsx (43 tests) 10321ms
+   ✓ NovelManuscriptPanel · 串行保存 > 保存中继续输入：同一时刻只有一个请求，完成后自动补交最新正文  355ms
+   ✓ NovelManuscriptPanel · 正文冲突 > 冲突：显示提示且不写库；稍后处理后仍禁用自动保存  1229ms
+   ✓ NovelManuscriptPanel · 正文冲突 > 保存我的版本：不带 expectedSha256 强制保存成功并退出冲突态  329ms
+   ✓ NovelManuscriptPanel · 正文冲突 > 载入最新正文：确认后替换编辑器内容并采用远端哈希作为新基线  375ms
+   ✓ NovelManuscriptPanel · 删除安全 > 删除失败：正文、选中态、章节树与对话框仍保留  304ms
+   ✓ NovelManuscriptPanel · 删除安全 > 双击删除按钮：只发一次删除请求，按钮进入删除中  381ms
+   ✓ NovelManuscriptPanel · 删除安全 > 切换项目：旧项目晚到的影响响应不回写  347ms
+   ✓ NovelManuscriptPanel · 删除安全 > 删除非当前章节：不触发当前正文保存，直接删除目标  316ms
+   ✓ NovelManuscriptPanel · 删除安全 > 删除当前章节：先保存草稿，成功后才删除并清空编辑区  334ms
+   ✓ NovelManuscriptPanel · 删除安全 > 取消删除：不发请求，章节仍在  315ms
+   ✓ NovelManuscriptPanel · 离开与卸载 > 卸载：无脏稿不写库；有脏稿 flush 且失败不静默  485ms
+ ✓ src/workbench/NovelManuscriptPanel.breakpoint.test.tsx (19 tests) 3747ms
+   ✓ 恢复折叠 true / 资料 true；三次模式往返与迟到 resize 不覆盖  485ms
+   ✓ 恢复折叠 false / 资料 false；三次模式往返与迟到 resize 不覆盖  473ms
+ ✓ src/workbench/creative/novel/ChapterContextPanel.test.tsx (32 tests) 8674ms
+   ✓ ChapterContextPanel · 读取与计数 > 刷新失败保留最后一次有效列表，只提示错误  438ms
+   ✓ ChapterContextPanel · 人物 > 搜索后点候选即可添加人物，带出现类型与本章备注  374ms
+   ✓ ChapterContextPanel · 人物 > 姓名以外的别名与标签也能搜到候选  699ms
+   ✓ ChapterContextPanel · 人物 > 重复添加得到明确反馈  396ms
+   ✓ ChapterContextPanel · 人物 > 解绑只删引用：人物仍可从全局候选再次添加  385ms
+   ✓ ChapterContextPanel · 地点与其他设定 > 地点候选只包含 location 类型，并可搜索  393ms
+   ✓ ChapterContextPanel · 地点与其他设定 > 添加地点写入 worldview 引用且不带人物出现类型  366ms
+   ✓ ChapterContextPanel · 异步并发（第三轮回归） > A. 添加请求在途时切章节：新章节数据不被旧刷新覆盖，草稿不丢、计数不污染  474ms
+   ✓ ChapterContextPanel · 异步并发（第三轮回归） > B. 删除请求在途时切章节：新章节不被旧刷新覆盖，旧 finally 不释放新章节 busy  501ms
+   ✓ ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载） > A. A→B→A：回到第一章仍显示忙碌，重复修改不会发出第二个写请求  614ms
+   ✓ ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载） > C. 不同章节并发：第一章写操作不锁死第二章  497ms
+   ✓ ChapterContextPanel · 服务端候选搜索（250+ 数据） > 搜索最后创建的人物与地点必须命中，类型之间不串数据  1142ms
+   ✓ ChapterContextPanel · 服务端候选搜索（250+ 数据） > 候选最多展示 8 条，服务端达到单页上限时提示继续输入关键词  418ms
+   ✓ ChapterContextPanel · 服务端候选搜索（250+ 数据） > 搜索竞态：先返回的旧关键词响应不得覆盖最新关键词结果  730ms
+ ❯ src/workbench/creative/novel/manuscriptLayout.contract.test.ts (7 tests | 2 failed) 14ms
+   × MS-LAYOUT-01：正文阅读宽度有上限且两档一致 > 舒适档 840px、宽屏档占满中间可用宽度，不随窗口无限扩张 10ms
+     → expected '\n  min-height: 0;\n  padding: var(--…' to contain 'max-width: var(--msx-body-max)'
+   × MS-LAYOUT-01A：稿纸不继承全局输入框边线 > 普通态透明且无边框阴影，聚焦仅保留一圈内侧强调线 1ms
+     → expected '\n  outline: none;\n  box-shadow: non…' to contain 'box-shadow: inset'
+   ✓ MS-LAYOUT-01B：正文页 WorkspaceSplit 分隔条实际 6px > 网格第二列与拖拽条本体同为 6px，不溢出压住正文 0ms
+   ✓ MS-LAYOUT-01C：正文页窄容器目录上/正文下，不挤压 > 820px 以下正文页先切单列，目录占 42%，正文拿到剩余高度 0ms
+   ✓ MS-LAYOUT-02：资料布局唯一事实源为 React 的 E ≤ 820.5 > CSS 按布局标记覆盖右侧，不重复以原始 W 判档 1ms
+   ✓ 目录折叠有 48px 水平字轨，窄档正文回到唯一网格列 1ms
+   ✓ 正文面板围合纸张灰，非 textarea 边框，也不增加阴影 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/workbench/creative/novel/manuscriptLayout.contract.test.ts > MS-LAYOUT-01：正文阅读宽度有上限且两档一致 > 舒适档 840px、宽屏档占满中间可用宽度，不随窗口无限扩张
+AssertionError: expected '\n  min-height: 0;\n  padding: var(--…' to contain 'max-width: var(--msx-body-max)'
+
+- Expected
++ Received
+
+- max-width: var(--msx-body-max)
++
++   min-height: 0;
++   padding: var(--space-3) 0 var(--space-4);
++   border: 0;
++   border-radius: 0;
++   /* 全局输入控件用阴影模拟边框；正文画布仅在聚焦时绘制强调线。 */
++   box-shadow: none;
++   background: transparent;
++   color: var(--text-primary);
++   font-size: var(--msx-body-font);
++   line-height: var(--msx-body-lh);
++   letter-spacing: 0.012em;
++   caret-color: var(--accent);
++   /* 专注模式改变侧栏宽度时，不让浏览器锚定算法替换正文滚动位置。 */
++   overflow-anchor: none;
++   scrollbar-width: thin;
++
+
+ ❯ src/workbench/creative/novel/manuscriptLayout.contract.test.ts:30:22
+     28|     expect(wide).toContain("--msx-body-max: 100%");
+     29|     const textarea = declarationBlock(editorCss, "\n.novel-msx-root .m…
+     30|     expect(textarea).toContain("max-width: var(--msx-body-max)");
+       |                      ^
+     31|   });
+     32| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/workbench/creative/novel/manuscriptLayout.contract.test.ts > MS-LAYOUT-01A：稿纸不继承全局输入框边线 > 普通态透明且无边框阴影，聚焦仅保留一圈内侧强调线
+AssertionError: expected '\n  outline: none;\n  box-shadow: non…' to contain 'box-shadow: inset'
+
+- Expected
++ Received
+
+- box-shadow: inset
++
++   outline: none;
++   box-shadow: none;
++
+
+ ❯ src/workbench/creative/novel/manuscriptLayout.contract.test.ts:42:21
+     40|     expect(textarea).toContain("overflow-anchor: none;");
+     41|     const focused = declarationBlock(editorCss, "\n.novel-msx-root .ma…
+     42|     expect(focused).toContain("box-shadow: inset");
+       |                     ^
+     43|   });
+     44| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 3 passed (4)
+      Tests  2 failed | 99 passed (101)
+   Start at  22:14:57
+   Duration  35.33s (transform 1.50s, setup 73ms, collect 5.63s, tests 22.76s, environment 5.57s, prepare 443ms)
+
+exit=1

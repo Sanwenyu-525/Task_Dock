@@ -1,0 +1,6 @@
+PASS 普通三栏：资料停靠、目录头部与页签操作
+PASS 窄窗：抽屉不遮住底部，控件能滚到并操作
+PASS 保存中、失败保留草稿、重试真实落盘
+PASS 归档后只读
+evidence D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\manuscript-polish-20261204\native-1796393839499
+exit=0

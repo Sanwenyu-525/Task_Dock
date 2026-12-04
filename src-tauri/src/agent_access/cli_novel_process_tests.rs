@@ -279,9 +279,9 @@ fn registered_objects_through_real_cli_processes() {
     let continuity_finding = continuity_process::verify_continuity(&db, &invoke, &dir);
     chapter_placement_process::verify_chapter_placement(&invoke);
     projection_process::verify_projections(&db, &invoke);
-    workspace_items_process::verify(&db, &invoke, &dir);
+    let item_deletion = workspace_items_process::verify(&db, &invoke, &dir);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
-    workspace_items_process::verify_revoked(&invoke, &dir);
+    workspace_items_process::verify_revoked(&invoke, &dir, item_deletion);
     projection_process::verify_revoked(&invoke);
     invoke(
         vec![

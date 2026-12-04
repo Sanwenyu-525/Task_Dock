@@ -7,7 +7,7 @@
 //!   失焦、切换章节与组件卸载时立即落盘；
 //! - 所有异步结果都校验「仍是当前项目」，切换项目后不把旧项目结果写进新项目。
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   AlertCircle,
   Archive,
@@ -75,19 +75,23 @@ const INSPECTOR_DEFAULT_WIDTH = 300;
 /** 正文与资料栏之间的拖拽命中带宽度；宽度预算必须扣除它才是真实正文列。 */
 const INSPECTOR_RESIZER_WIDTH = 6;
 const INSPECTOR_BODY_MIN_WIDTH = 520;
+const MANUSCRIPT_TREE_RAIL_WIDTH = 48;
+const INSPECTOR_DRAWER_BREAKPOINT = 820.5;
 const INSPECTOR_WIDTH_STORAGE_KEY = "taskdock.novel.manuscript.inspectorWidth";
 const RESIZE_STEP = 8;
 
-/** 当前 frame 宽度下资料栏的真实上限：扣除 6px 分隔条，正文至少保留 520px。 */
-function inspectorMaxForFrame(frameWidth: number): number {
-  if (frameWidth <= 0) return INSPECTOR_MAX_WIDTH;
-  return Math.min(
-    INSPECTOR_MAX_WIDTH,
-    Math.max(
-      INSPECTOR_MIN_WIDTH,
-      frameWidth - INSPECTOR_BODY_MIN_WIDTH - INSPECTOR_RESIZER_WIDTH,
-    ),
-  );
+/**
+ * 接收 frame 实测内容宽度；尚未测量时先返回资料栏配置上限。
+ * 目录折叠时扣除 48px 轨道得到有效宽度 E，再为正文预留 520px、分隔条预留 6px。
+ * E ≤ 820.5px 或剩余宽度不足资料栏最小 260px 时，返回 null 表示抽屉；
+ * 否则返回剩余宽度与资料栏配置上限中的较小值，作为停靠最大宽度。
+ */
+function inspectorMaxForFrame(frameWidth: number | null, treeCollapsed: boolean): number | null {
+  if (frameWidth === null) return INSPECTOR_MAX_WIDTH; // until the first observer measurement
+  const effectiveWidth = frameWidth - (treeCollapsed ? MANUSCRIPT_TREE_RAIL_WIDTH : 0);
+  const availableWidth = effectiveWidth - INSPECTOR_BODY_MIN_WIDTH - INSPECTOR_RESIZER_WIDTH;
+  if (effectiveWidth <= INSPECTOR_DRAWER_BREAKPOINT || availableWidth < INSPECTOR_MIN_WIDTH) return null;
+  return Math.min(INSPECTOR_MAX_WIDTH, availableWidth);
 }
 
 function readInspectorWidth(): number {
@@ -217,35 +221,39 @@ export default function NovelManuscriptPanel({
   /** 「载入最新正文」会丢弃本地未保存修改，先弹确认框。 */
   const [confirmReloadOpen, setConfirmReloadOpen] = useState(false);
 
-  /**
-   * 右侧「本章资料」检查器：普通工作台默认展开，窄容器由 CSS 转为覆盖式抽屉。
-   * 不改变正文保存状态机——面板只读章节 ID，不参与 flush 决策。
-   */
-  const [inspectorOpen, setInspectorOpen] = useState(!immersiveMode);
-  /**
-   * 窄容器（workbench ≤820px）下检查器改为覆盖式抽屉并默认收起。
-   * 该阈值必须与 manuscript.css 的 `@container manuscript-workbench (max-width:820.5px)`
-   * 一致；用户在当前档位手动开关后，重复 ResizeObserver 回调不覆盖其选择。
-   */
-  const [narrowLayout, setNarrowLayout] = useState(false);
+  const [frameWidth, setFrameWidth] = useState<number | null>(null);
+  // null means responsive defaults; a snapshot is an exact intention, not a new default.
+  const [inspectorIntent, setInspectorIntent] = useState<{
+    open: boolean;
+    source: "manual" | "restored";
+  } | null>(null);
   /**
    * 左侧卷章目录折叠：收起后由根节点 CSS 释放整个 WorkspaceSplit 列，
-   * 工作台内保留 28px 展开轨；不改变 WorkspaceSplit 的宽度记忆。
+   * 工作台内保留 48px 展开轨；不改变 WorkspaceSplit 的宽度记忆。
    */
   const [treeCollapsed, setTreeCollapsed] = useState(immersiveMode);
+  const inspectorMaxWidth = inspectorMaxForFrame(frameWidth, treeCollapsed);
+  const narrowLayout = inspectorMaxWidth === null;
+  const inspectorOpen = inspectorIntent?.open ?? (!immersiveMode && !narrowLayout);
+
+  const directoryId = useId();
+  const directoryCollapseRef = useRef<HTMLButtonElement>(null);
+  const directoryExpandRef = useRef<HTMLButtonElement>(null);
+  const restoreDirectoryFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreDirectoryFocus.current) return;
+    restoreDirectoryFocus.current = false;
+    (treeCollapsed ? directoryExpandRef : directoryCollapseRef).current?.focus({ preventScroll: true });
+  }, [treeCollapsed]);
   /** 右侧资料栏可调宽度：普通宽档参与 flex，窄档覆盖抽屉不消费该值。 */
   const [inspectorWidth, setInspectorWidth] = useState(readInspectorWidth);
-  /** 由真实 frame 宽度推导的资料栏上限；随容器变化更新，渲染时再夹住记忆宽度。 */
-  const [inspectorMaxWidth, setInspectorMaxWidth] = useState(INSPECTOR_MAX_WIDTH);
   const [inspectorResizing, setInspectorResizing] = useState(false);
   const inspectorResizeRef = useRef<{
     pointerId: number;
     startX: number;
     startWidth: number;
-    maxWidth: number;
   } | null>(null);
   const inspectorWidthRef = useRef(inspectorWidth);
-  const treeCollapsedRef = useRef(treeCollapsed);
   const focusModeRef = useRef(immersiveMode);
   /**
    * 专注前的普通工作台快照：只在「普通 → 专注」时写入。
@@ -253,6 +261,7 @@ export default function NovelManuscriptPanel({
    * 不能凭空假设目录展开、资料栏打开。
    */
   const focusPrevRef = useRef<{ treeCollapsed: boolean; inspectorOpen: boolean } | null>(null);
+  const lastOrdinaryPanels = useRef({ treeCollapsed, inspectorOpen });
   /** 卷节点折叠只影响目录可见性，不改变章节数据与当前选中。 */
   const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(() => new Set());
   /** 拖拽中的章节与目标行：只做视觉反馈，真实排序在 drop 后一次提交。 */
@@ -276,8 +285,7 @@ export default function NovelManuscriptPanel({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const treeScrollRef = useRef<HTMLDivElement | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
-  /** 上一次观察到的布局档位；只在宽/窄档位真正切换时重置抽屉默认态。 */
-  const lastNarrowRef = useRef<boolean | null>(null);
+  const previousFrameWidth = useRef<number | null>(null);
   const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
     EMPTY_CHAPTER_REF_COUNTS,
   );
@@ -319,7 +327,6 @@ export default function NovelManuscriptPanel({
   draftRef.current = draft;
   archivedRef.current = archived;
   deleteTargetRef.current = deleteTarget;
-  treeCollapsedRef.current = treeCollapsed;
   inspectorWidthRef.current = inspectorWidth;
 
   useEffect(() => {
@@ -336,20 +343,23 @@ export default function NovelManuscriptPanel({
    * 退出时恢复。依赖里带 tree/inspector 是为了拿到进入瞬间的真实状态，守卫 ref
    * 保证状态变化不会反复触发。组件不重挂，草稿与保存事务不受影响。
    */
-  useEffect(() => {
-    if (focusModeRef.current === immersiveMode) return;
+  useLayoutEffect(() => {
+    if (focusModeRef.current === immersiveMode) {
+      if (!immersiveMode) lastOrdinaryPanels.current = { treeCollapsed, inspectorOpen };
+      return;
+    }
     focusModeRef.current = immersiveMode;
     if (immersiveMode) {
-      focusPrevRef.current = { treeCollapsed, inspectorOpen };
+      focusPrevRef.current = lastOrdinaryPanels.current;
       setTreeCollapsed(true);
-      setInspectorOpen(false);
+      setInspectorIntent(null);
       return;
     }
     const previous = focusPrevRef.current;
     focusPrevRef.current = null;
     setTreeCollapsed(previous?.treeCollapsed ?? false);
-    setInspectorOpen(previous?.inspectorOpen ?? !narrowLayout);
-  }, [immersiveMode, treeCollapsed, inspectorOpen, narrowLayout]);
+    setInspectorIntent(previous ? { open: previous.inspectorOpen, source: "restored" } : null);
+  }, [immersiveMode, treeCollapsed, inspectorOpen]);
 
   /**
    * 删除前读取后端影响快照：章节与整卷分别请求对应命令。
@@ -395,35 +405,61 @@ export default function NovelManuscriptPanel({
     };
   }, [deleteTarget, projectId, loadDeleteImpact]);
 
-  /**
-   * 容器宽度监听：workbench ≤820px 时资料检查器变成覆盖式抽屉，且首次进入
-   * 窄档位默认收起；宽档位默认展开。只在档位切换时重置，重复回调不覆盖用户手动开关。
-   * jsdom 没有 ResizeObserver：测试环境保持默认展开，真实桌面由这里接管。
-   */
+  // Content-box (fractional CSS px) is the only measured width, including during resize.
   useLayoutEffect(() => {
     const frame = workbenchFrameRef.current;
     if (!frame || typeof ResizeObserver === "undefined") return;
-    const applyWidth = (width: number) => {
-      // CSS 容器查询按 820.5px 收口：WebView2 在 125% DPI 下容器常出现 820.4px
-      // 这类亚像素宽度，820px 整数阈值会让 React 与 CSS 在边界各判一边。
-      const nextNarrow = width <= 820.5;
-      setNarrowLayout(nextNarrow);
-      setInspectorMaxWidth(inspectorMaxForFrame(width));
-      if (lastNarrowRef.current === nextNarrow) return;
-      lastNarrowRef.current = nextNarrow;
-      // 进入窄档一定收起；回到宽档只有在普通工作台且目录展开时才默认打开。
-      // 目录折叠/专注模式本身会改变 workbench 宽度，不能因此把用户已收起的资料栏又弹开。
-      setInspectorOpen(
-        nextNarrow ? false : !treeCollapsedRef.current && !focusModeRef.current,
-      );
-    };
-    applyWidth(frame.clientWidth);
     const observer = new ResizeObserver((entries) => {
-      applyWidth(entries[0]?.contentRect.width ?? frame.clientWidth);
+      const width = entries[0]?.contentRect.width;
+      if (width !== undefined && Number.isFinite(width)) setFrameWidth(width);
     });
     observer.observe(frame);
+    // Layout-less tests/direct mocks can inject zero. In a real mounted WebView this
+    // value seeds only the first paint, then ResizeObserver supplies the content box.
+    const style = getComputedStyle(frame);
+    const rect = frame.getBoundingClientRect();
+    const horizontalChrome = ["border-left-width", "border-right-width", "padding-left", "padding-right"]
+      .reduce((sum, key) => sum + (Number.parseFloat(style.getPropertyValue(key)) || 0), 0);
+    setFrameWidth(Math.max(0, rect.width - horizontalChrome));
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const previous = previousFrameWidth.current;
+    previousFrameWidth.current = frameWidth;
+    // An ordinary resize entering the drawer defaults a manually opened dock shut.
+    // A directory toggle changes R, not the user's choice. Restored intent always wins,
+    // including observer notifications already queued behind the mode transition.
+    if (immersiveMode || focusModeRef.current !== immersiveMode || previous === frameWidth || previous === null
+      || inspectorMaxForFrame(previous, treeCollapsed) === null || !narrowLayout) return;
+    setInspectorIntent((intent) => intent?.source === "manual" && intent.open ? null : intent);
+  }, [frameWidth, immersiveMode, narrowLayout, treeCollapsed]);
+
+  // The overlay covers the writing surface, not the persistent header/footer controls.
+  useLayoutEffect(() => {
+    if (!narrowLayout || !inspectorOpen || !selectedId || chapterLoading) return;
+    const frame = workbenchFrameRef.current;
+    const head = frame?.querySelector(".manuscript-editor-head");
+    const footer = frame?.querySelector(".novel-msx-footer");
+    if (!frame || !head || !footer) return;
+    const placeDrawer = () => {
+      const bounds = frame.getBoundingClientRect();
+      const top = Math.max(0, head.getBoundingClientRect().bottom - bounds.top);
+      const bottom = Math.max(0, bounds.bottom - footer.getBoundingClientRect().top);
+      frame.style.setProperty("--msx-drawer-top", top + "px");
+      frame.style.setProperty("--msx-drawer-bottom", bottom + "px");
+    };
+    placeDrawer();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(placeDrawer);
+    observer?.observe(frame);
+    observer?.observe(head);
+    observer?.observe(footer);
+    return () => {
+      observer?.disconnect();
+      frame.style.removeProperty("--msx-drawer-top");
+      frame.style.removeProperty("--msx-drawer-bottom");
+    };
+  }, [narrowLayout, inspectorOpen, selectedId, chapterLoading]);
 
   // 项目切换后目录筛选必须回到完整树；搜索只是导航层，不跨项目保留。
   useEffect(() => {
@@ -461,22 +497,12 @@ export default function NovelManuscriptPanel({
     return () => window.cancelAnimationFrame(frame);
   }, [selectedId, collapsedVolumes, treeQuery]);
 
-  /** 资料栏宽度上限随 frame 实际宽度收缩，保证正文至少保留 520px 可读列。 */
-  const maxInspectorWidth = useCallback(() => {
-    const frameWidth = workbenchFrameRef.current?.clientWidth ?? 0;
-    return inspectorMaxForFrame(frameWidth);
+  const commitInspectorWidth = useCallback((next: number) => {
+    const value = Math.min(INSPECTOR_MAX_WIDTH, Math.max(INSPECTOR_MIN_WIDTH, next));
+    inspectorWidthRef.current = value;
+    setInspectorWidth(value);
+    persistInspectorWidth(value);
   }, []);
-
-  const commitInspectorWidth = useCallback(
-    (next: number) => {
-      const value = Math.min(maxInspectorWidth(), Math.max(INSPECTOR_MIN_WIDTH, Math.round(next)));
-      inspectorWidthRef.current = value;
-      setInspectorWidth(value);
-      persistInspectorWidth(value);
-      return value;
-    },
-    [maxInspectorWidth],
-  );
 
   const finishInspectorResize = useCallback(() => {
     const session = inspectorResizeRef.current;
@@ -488,19 +514,19 @@ export default function NovelManuscriptPanel({
     persistInspectorWidth(inspectorWidthRef.current);
   }, []);
 
+  // An observer may put the panel in drawer mode while dragging; the handle then unmounts.
+  useLayoutEffect(() => {
+    if (narrowLayout || !inspectorOpen) finishInspectorResize();
+  }, [narrowLayout, inspectorOpen, finishInspectorResize]);
+
   const beginInspectorResize = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0 || inspectorResizeRef.current) return;
+      if (event.button !== 0 || inspectorResizeRef.current || inspectorMaxWidth === null) return;
       event.preventDefault();
-      const width = Math.min(
-        maxInspectorWidth(),
-        Math.max(INSPECTOR_MIN_WIDTH, inspectorWidthRef.current),
-      );
       inspectorResizeRef.current = {
         pointerId: event.pointerId,
         startX: event.clientX,
-        startWidth: width,
-        maxWidth: maxInspectorWidth(),
+        startWidth: Math.min(inspectorMaxWidth, inspectorWidthRef.current),
       };
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -511,17 +537,17 @@ export default function NovelManuscriptPanel({
       document.body.dataset.resizeAxis = "x";
       setInspectorResizing(true);
     },
-    [maxInspectorWidth],
+    [inspectorMaxWidth],
   );
 
   const moveInspectorResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const session = inspectorResizeRef.current;
-    if (!session || session.pointerId !== event.pointerId) return;
+    if (!session || session.pointerId !== event.pointerId || inspectorMaxWidth === null) return;
     const next = session.startWidth - (event.clientX - session.startX);
-    const value = Math.min(session.maxWidth, Math.max(INSPECTOR_MIN_WIDTH, Math.round(next)));
+    const value = Math.min(inspectorMaxWidth, Math.max(INSPECTOR_MIN_WIDTH, Math.round(next)));
     inspectorWidthRef.current = value;
     setInspectorWidth(value);
-  }, []);
+  }, [inspectorMaxWidth]);
 
   const endInspectorResize = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -537,18 +563,20 @@ export default function NovelManuscriptPanel({
   );
 
   const onInspectorResizerKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (inspectorMaxWidth === null) return;
+    const current = Math.min(inspectorWidth, inspectorMaxWidth);
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      commitInspectorWidth(inspectorWidth + RESIZE_STEP);
+      commitInspectorWidth(Math.min(inspectorMaxWidth, current + RESIZE_STEP));
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      commitInspectorWidth(inspectorWidth - RESIZE_STEP);
+      commitInspectorWidth(current - RESIZE_STEP);
     } else if (event.key === "Home") {
       event.preventDefault();
       commitInspectorWidth(INSPECTOR_MIN_WIDTH);
     } else if (event.key === "End") {
       event.preventDefault();
-      commitInspectorWidth(maxInspectorWidth());
+      commitInspectorWidth(inspectorMaxWidth);
     } else if (event.key === "Enter") {
       event.preventDefault();
       commitInspectorWidth(INSPECTOR_DEFAULT_WIDTH);
@@ -1120,7 +1148,7 @@ export default function NovelManuscriptPanel({
   );
   const currentWordCount = chapterLoading ? (chapter?.wordCount ?? 0) : countWords(draft);
 
-  // 章节位置（卷 / 第 N 章）：页头只表达所在位置，章名只在正文大标题出现一次。
+  // 章节位置和章名共用一条页头；原始标题仍用于编辑、保存及辅助技术。
   const chapterPath = useMemo(() => {
     if (!selectedId) return null;
     const item = chapters.find((c) => c.id === selectedId);
@@ -1132,6 +1160,10 @@ export default function NovelManuscriptPanel({
     const index = bucket.findIndex((c) => c.id === item.id);
     return { volumeTitle, ordinal: index >= 0 ? index + 1 : null };
   }, [selectedId, chapters, volumes, chaptersOf, unfiledChapters]);
+  const chapterHeaderTitle = chapter?.title ?? "";
+  // 只有位置信息已经给出章序号时，才去掉明显分隔的重复前缀；不改原始标题。
+  const visibleChapterTitle = chapterPath?.ordinal == null ? chapterHeaderTitle
+    : chapterHeaderTitle.replace(/^第\s*(?:\d+|[零〇一二三四五六七八九十百千两]+)\s*章[\s:：、·—-]+(?=\S)/u, "");
 
   // 章节显示名：与章节选择器同一口径（卷名 / 章名），未分卷显式标注。
   const inspectorChapterLabel = useMemo(() => {
@@ -1445,6 +1477,7 @@ export default function NovelManuscriptPanel({
   }, []);
 
   const toggleTreeCollapsed = useCallback(() => {
+    restoreDirectoryFocus.current = true;
     setTreeCollapsed((value) => !value);
   }, []);
 
@@ -2138,7 +2171,7 @@ export default function NovelManuscriptPanel({
           : chapterSelectState;
 
   /** 记忆宽度可能大于当前 frame 允许值；渲染时夹住，不让旧宽度把正文压到 520px 以下。 */
-  const renderedInspectorWidth = Math.min(inspectorWidth, inspectorMaxWidth);
+  const renderedInspectorWidth = Math.min(inspectorWidth, inspectorMaxWidth ?? INSPECTOR_MAX_WIDTH);
 
   return (
     <div
@@ -2154,7 +2187,7 @@ export default function NovelManuscriptPanel({
         minWidth={260}
         maxWidth={320}
         sidebar={
-          <div className="manuscript-tree">
+          <div className="manuscript-tree" id={directoryId} inert={treeCollapsed}>
             <div className="manuscript-tree-head">
               <div className="manuscript-tree-head-copy">
                 <strong>卷章目录</strong>
@@ -2165,11 +2198,14 @@ export default function NovelManuscriptPanel({
               <button
                 type="button"
                 className="ws-btn ws-btn-quiet manuscript-tree-collapse"
+                ref={directoryCollapseRef}
                 aria-label="收起卷章目录"
-                data-tip="收起目录，把空间还给正文"
+                aria-expanded={!treeCollapsed}
+                aria-controls={directoryId}
+                data-tip="收起卷章目录"
                 onClick={toggleTreeCollapsed}
               >
-                <PanelLeftClose size={12} aria-hidden="true" />
+                <PanelLeftClose size={16} aria-hidden="true" />
               </button>
             </div>
             {/* 全书为空时不在树里再放一份创建入口：右侧大空态是唯一第一步。
@@ -2334,6 +2370,7 @@ export default function NovelManuscriptPanel({
             会导致 flex-direction 永远停在 row（1280 下正文被压到 76px）。 */}
         <div
           className="manuscript-workbench-frame"
+          data-inspector-layout={narrowLayout ? "drawer" : "docked"}
           ref={workbenchFrameRef}
           style={{ "--msx-inspector-w": `${renderedInspectorWidth}px` } as CSSProperties}
         >
@@ -2343,11 +2380,14 @@ export default function NovelManuscriptPanel({
             <button
               type="button"
               className="manuscript-tree-rail-btn"
+              ref={directoryExpandRef}
               aria-label="展开卷章目录"
-              data-tip="展开目录"
+              aria-expanded={!treeCollapsed}
+              aria-controls={directoryId}
+              data-tip="展开卷章目录"
               onClick={toggleTreeCollapsed}
             >
-              <PanelLeftOpen size={13} aria-hidden="true" />
+              <PanelLeftOpen size={16} aria-hidden="true" />
               <span>目录</span>
             </button>
           </div>
@@ -2376,9 +2416,19 @@ export default function NovelManuscriptPanel({
                           </span>
                         </>
                       )}
+                      {chapter && (
+                        <>
+                          <span className="novel-msx-breadcrumb-sep" aria-hidden="true">/</span>
+                          <h2 className="manuscript-editor-title" aria-label={chapterHeaderTitle} data-tip={chapterHeaderTitle}>
+                            {visibleChapterTitle}
+                          </h2>
+                        </>
+                      )}
                     </>
                   ) : (
-                    <span className="novel-msx-breadcrumb-path">章节已删除</span>
+                    <h2 className="manuscript-editor-title" data-tip={chapter?.title}>
+                      {chapter?.title ?? "（章节已删除）"}
+                    </h2>
                   )}
                 </nav>
                 <div className="novel-msx-head-right">
@@ -2442,18 +2492,13 @@ export default function NovelManuscriptPanel({
                     aria-expanded={inspectorOpen}
                     aria-controls="manuscript-chapter-context"
                     data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
-                    onClick={() => setInspectorOpen((value) => !value)}
+                    onClick={() => setInspectorIntent({ open: !inspectorOpen, source: "manual" })}
                   >
                     {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
                     本章资料
                   </button>
                 </div>
               </header>
-              <div className="manuscript-editor-heading">
-                <h2 className="manuscript-editor-title" data-tip={chapter?.title}>
-                  {chapter?.title ?? "（章节已删除）"}
-                </h2>
-              </div>
               {archived && (
                 <div className="ws-notice manuscript-archived-note" data-tone="info">
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
@@ -2532,21 +2577,9 @@ export default function NovelManuscriptPanel({
               )}
               <div className="novel-msx-footer">
                 <div className="novel-msx-footer-group">
-                  {showSavedAt ? (
-                    <span className="novel-msx-footer-item" data-tone="saved">
-                      <CheckCircle2 size={12} /> 最近保存 {savedAt}
-                    </span>
-                  ) : savePill.tone === "saving" ? (
-                    <span className="novel-msx-footer-item" data-tone="saving">
-                      <span className="manuscript-save-dot" aria-hidden="true" /> 正在写入
-                    </span>
-                  ) : savePill.tone === "error" ? (
-                    <span className="novel-msx-footer-item" data-tone="error">
-                      <AlertCircle size={12} /> 写入失败
-                    </span>
-                  ) : (
+                  {showSavedAt && (
                     <span className="novel-msx-footer-item">
-                      <span className="manuscript-save-dot" aria-hidden="true" /> 等待自动保存
+                      最近保存 {savedAt}
                     </span>
                   )}
                   <span className="novel-msx-footer-item manuscript-editor-stats">
@@ -2623,7 +2656,7 @@ export default function NovelManuscriptPanel({
             aria-label="调整本章资料宽度"
             aria-controls="manuscript-chapter-context"
             aria-valuemin={INSPECTOR_MIN_WIDTH}
-            aria-valuemax={inspectorMaxWidth}
+            aria-valuemax={inspectorMaxWidth ?? undefined}
             aria-valuenow={renderedInspectorWidth}
             tabIndex={0}
             data-tip="拖动调整资料栏宽度；方向键微调，双击恢复默认"
@@ -2653,7 +2686,7 @@ export default function NovelManuscriptPanel({
                   type="button"
                   className="ws-btn ws-btn-quiet"
                   aria-label="收起本章资料"
-                  onClick={() => setInspectorOpen(false)}
+                  onClick={() => setInspectorIntent({ open: false, source: "manual" })}
                 >
                   <PanelRightClose size={12} /> 收起
                 </button>

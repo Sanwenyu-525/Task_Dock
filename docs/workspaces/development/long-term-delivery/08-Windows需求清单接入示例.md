@@ -1,13 +1,18 @@
 # 08 · Windows 功能清单接入示例
 
 > 文档生命周期：Proposed
+> 五维状态：A `Proposed`；B 非 ADR，不登记；C 示例不适用实现状态（not_applicable）；D 示例不产生 Windows 功能或运行证据；E `NOT_ASSESSED`（本规范不签署验收）。
 > 文档类型：Feature Dossier / Example
 > 责任模块：Development Workspace
-> 最后更新：2026-12-03
+> 最后更新：2026-12-04
+> 最后源码核对：2026-12-04
+> 核对基准：`main@02746a2` + 本轮增量（开工基线 `main@ec779f3`；期间其他提交未改本专题代码）
 > 事实依据：用户提供的 Windows 功能补全清单截图；当前 Feature/Task/Visual/DWS 数据模型
 > 说明：本文件是需求组织示例，不代表以下需求已创建到数据库或已批准开发。
 
 ## 1. 项目组织
+
+原始 Windows 截图中标成 P0 的 Feature 继续按 P0，其他 Feature 也保留各自原始优先级；示例分组和排序不重定优先级。当前仓库示例没有随附可逐条核对的原截图，因此不为未核验的条目另填 P 值，不把示例章节序号推定为优先级。本示例不批量建立任务，不修改 Windows 台账；本轮只接入关系追溯。
 
 建议项目：Task Dock
 

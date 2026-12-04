@@ -335,6 +335,8 @@ describe("NovelManuscriptPanel · 串行保存", () => {
     expect(api.novelChapterGet).not.toHaveBeenCalledWith("c2");
     expect(textarea.value).toBe("未保存草稿");
     expect(screen.getByText("保存失败，可重试")).toBeTruthy();
+    expect(screen.queryByText("写入失败", { exact: true })).toBeNull();
+    expect(screen.queryByText(/最近保存/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "重试保存" }));
     await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(2));

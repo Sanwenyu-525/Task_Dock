@@ -1,14 +1,17 @@
 # 04 · 交互与 UI/UX 规范
 
 > 文档生命周期：Proposed
+> 五维状态：A `Proposed`；B 非 ADR，不登记；C Feature-Task 前端 planned；D 不登记本轮 UI 证据；E `NOT_ASSESSED`（本规范不签署验收）。
 > 文档类型：Interaction & UI Specification
 > 责任模块：Project Workspace / Development Workspace
-> 最后更新：2026-12-03
-> 最后源码核对：2026-12-03
-> 核对基准：`main@0e83188`
+> 最后更新：2026-12-04
+> 最后源码核对：2026-12-04
+> 核对基准：`main@02746a2` + 本轮增量（开工基线 `main@ec779f3`；期间其他提交未改本专题代码）
 > 事实依据：`ProjectWorkspacePanel.tsx`、`ProjectManagementPanel.tsx`、`ItemsPanel.tsx`、`AgentsPanel.tsx`、`BuildTracePanel.tsx`、全局 UI / responsive 文档
 
 ## 1. 设计目标
+
+本文件关于 Feature-Task 的界面与交互是 P2 设计，不是当前页面契约。后端关系已经实现，但本轮未新增前端 Bridge、详情控件或 UI 验收。
 
 开发工作空间应是研发指挥台，不是把所有统计卡、按钮和列表堆在一起的管理后台。
 
@@ -226,3 +229,7 @@ Feature 详情可显示已关联的：
 - 对应测试或运行证据。
 
 截图只证明画面，不自动证明交互、IPC 或原生行为；验收通道遵循 `docs/ACCEPTANCE_ROUTING.md`。
+
+### P2 操作路径（冻结）
+
+项目管理 → 功能列表 → 展开 Feature → 关联研发任务。独立紧凑区块而非新增 Tab；折叠不发请求。统一弹层先选项目候选 Task，再选关系类型。列表含标题、状态、优先级和日期；打开现有 Task 详情，不复制编辑器。Task 详情 → 关联功能：显示当前项目作用域；全局入口须显式选项目，沿用现有项目导航打开相应计划的功能。关系列表区分加载、空、失败与重试，归档不显示写操作。项目任务解绑受阻提供定位关联功能的可操作入口。窄屏名称及操作可换行，采用现有 Token、键盘与焦点处理。

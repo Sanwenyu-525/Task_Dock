@@ -208,6 +208,18 @@ pub struct NovelCharacterSaved {
 #[serde(rename_all = "camelCase")]
 pub struct NovelRelationsList {
     pub relations: Vec<NovelCharacterRelation>,
+    /// Absent on the original, unpaged IPC response.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub page: Option<NovelRelationPage>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelRelationPage {
+    pub limit: u32,
+    pub offset: u32,
+    pub total: u32,
+    pub has_more: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]

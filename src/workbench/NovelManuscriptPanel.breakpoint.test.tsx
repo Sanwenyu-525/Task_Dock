@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  */
-//! 820px 资料抽屉断点契约（2026-12-03 第三轮整改）。
+//! 有效内容宽度 820.5px 资料抽屉契约（2026-12-04 第四轮）。
 //!
-//! 目标：React 的窄布局阈值与 CSS 完全一致，初次进入窄档默认收起；
+//! 目标：CSS 服从 React 的实测有效宽度，初次进入窄档默认收起；
 //! ResizeObserver 重复回调不覆盖用户手动开关；抽屉开合不卸载资料面板 / textarea。
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -462,4 +462,136 @@ describe("NovelManuscriptPanel · 专注退出状态恢复", () => {
     expect(inspectorToggle().getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("第一章正文")).toBe(textarea);
   });
+});
+
+it("专注折叠轨保持目录挂载和搜索，双向转移键盘焦点且正文不重挂", async () => {
+  renderPanel({ immersiveMode: true });
+  await ready();
+  const editor = screen.getByLabelText("第一章正文");
+  const expand = screen.getByRole("button", { name: "展开卷章目录" });
+  const controls = expand.getAttribute("aria-controls")!;
+  const directory = document.getElementById(controls)!;
+  expect(directory.hasAttribute("inert")).toBe(true);
+  expect(expand.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(expand);
+  const collapse = screen.getByRole("button", { name: "收起卷章目录" });
+  expect(document.activeElement).toBe(collapse);
+  expect(collapse.getAttribute("aria-controls")).toBe(controls);
+  expect(collapse.getAttribute("aria-expanded")).toBe("true");
+  expect(directory.hasAttribute("inert")).toBe(false);
+  const search = screen.getByRole("searchbox", { name: "搜索卷名或章节名" }) as HTMLInputElement;
+  fireEvent.change(search, { target: { value: "第一章" } });
+  resizeTo(820);
+  fireEvent.click(collapse);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "展开卷章目录" }));
+  expect(directory.hasAttribute("inert")).toBe(true);
+  expect(document.getElementById(controls)).toBe(directory);
+  fireEvent.click(screen.getByRole("button", { name: "展开卷章目录" }));
+  expect(screen.getByRole("searchbox", { name: "搜索卷名或章节名" })).toBe(search);
+  expect(search.value).toBe("第一章");
+  resizeTo(560);
+  expect(screen.getByLabelText("第一章正文")).toBe(editor);
+});
+it("专注往返不重建带草稿的自动保存定时器", async () => {
+  const props = {
+    projectId: "p1",
+    archived: false,
+    onNotice: vi.fn(),
+    registerFlush: () => {},
+    initialChapterId: "c1",
+  };
+  const view = render(<NovelManuscriptPanel {...props} />);
+  await ready();
+  const editor = screen.getByLabelText("第一章正文") as HTMLTextAreaElement;
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(editor, { target: { value: "保留中的草稿" } });
+    editor.setSelectionRange(1, 3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    view.rerender(<NovelManuscriptPanel {...props} immersiveMode />);
+    view.rerender(<NovelManuscriptPanel {...props} />);
+    expect(screen.getByLabelText("第一章正文")).toBe(editor);
+    expect([editor.value, editor.selectionStart, editor.selectionEnd]).toEqual(["保留中的草稿", 1, 3]);
+    expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
+    // 到达初始编辑后的 900ms，若专注切换重建过定时器，此处不会发出保存。
+    await act(async () => { await vi.advanceTimersByTimeAsync(420); });
+    expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+    expect(api.novelChapterSaveContent.mock.calls[0]?.[1]).toBe("保留中的草稿");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("折叠目录扣除48px；抽屉与窄宽夹紧不覆写380px记忆", async () => {
+  const pref = "taskdock.novel.manuscript.inspectorWidth";
+  localStorage.setItem(pref, "380");
+  renderPanel();
+  resizeTo(821);
+  await ready();
+  const resizer = () => screen.queryByRole("separator", { name: "调整本章资料宽度" });
+  expect(resizer()?.getAttribute("aria-valuemax")).toBe("295");
+  // Directory changes the budget, not manually chosen inspector intent.
+  fireEvent.click(inspectorToggle());
+  fireEvent.click(inspectorToggle());
+  fireEvent.click(screen.getByRole("button", { name: "收起卷章目录" }));
+  for (const w of [821, 850, 868, 868.5]) {
+    // Test budgets through drawer state; opening is user intent, never a CSS race.
+    resizeTo(w);
+    if (aside().hidden) fireEvent.click(inspectorToggle());
+    expect(aside().dataset.drawer).toBe("true");
+    expect(resizer()).toBeNull();
+  }
+  for (const [w, cap] of [[868.75,294.75],[869,295],[900,326],[1000,380]]) {
+    resizeTo(w);
+    expect(aside().dataset.drawer).toBeUndefined();
+    expect(Number(resizer()?.getAttribute("aria-valuemax"))).toBe(cap);
+    expect(Number(resizer()?.getAttribute("aria-valuenow"))).toBe(cap);
+    expect(w - 48 - Number(resizer()?.getAttribute("aria-valuenow")) - 6).toBeGreaterThanOrEqual(520);
+  }
+  expect(localStorage.getItem(pref)).toBe("380");
+  resizeTo(869);
+  fireEvent.keyDown(resizer()!, { key: "Home" });
+  expect(resizer()?.getAttribute("aria-valuenow")).toBe("260");
+  fireEvent.keyDown(resizer()!, { key: "End" });
+  expect(resizer()?.getAttribute("aria-valuenow")).toBe("295");
+  fireEvent.doubleClick(resizer()!);
+  expect(resizer()?.getAttribute("aria-valuenow")).toBe("295");
+  expect(localStorage.getItem(pref)).toBe("300");
+  resizeTo(1000);
+  expect(resizer()?.getAttribute("aria-valuenow")).toBe("300");
+});
+
+it.each([
+  { folded: true, open: true },
+  { folded: false, open: false },
+])("恢复折叠 $folded / 资料 $open；三次模式往返与迟到 resize 不覆盖", async ({ folded, open }) => {
+  const props = { projectId: "p1", archived: false, onNotice: vi.fn(), registerFlush: () => {}, initialChapterId: "c1" };
+  const view = render(<NovelManuscriptPanel {...props} />);
+  resizeTo(920);
+  await ready();
+  const editor = screen.getByLabelText("第一章正文");
+  if (folded) fireEvent.click(screen.getByRole("button", { name: "收起卷章目录" }));
+  if (aside().hidden === open) fireEvent.click(inspectorToggle());
+  const expectRestore = () => {
+    expect(Boolean(screen.queryByRole("button", { name: "展开卷章目录" }))).toBe(folded);
+    expect(aside().hidden).toBe(!open);
+    expect(screen.getByLabelText("第一章正文")).toBe(editor);
+  };
+  expectRestore();
+  for (let i = 0; i < 3; i += 1) {
+    view.rerender(<NovelManuscriptPanel {...props} immersiveMode />);
+    resizeTo(770);
+    expect(aside().hidden).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "展开卷章目录" }));
+    fireEvent.click(inspectorToggle());
+    expect(aside().hidden).toBe(false);
+    view.rerender(<NovelManuscriptPanel {...props} />);
+    expectRestore();
+    resizeTo(900);
+    resizeTo(900);
+    expectRestore();
+    resizeTo(760);
+    expectRestore();
+    resizeTo(920);
+  }
 });

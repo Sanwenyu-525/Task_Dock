@@ -83,6 +83,38 @@ pub fn novel_character_relation_list_impl(
     })
 }
 
+pub fn novel_character_relation_list_response(
+    db: &Db,
+    project: &str,
+    character: Option<&str>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> AppResult<NovelRelationsList> {
+    if limit.is_none() && offset.is_none() {
+        return Ok(NovelRelationsList {
+            relations: novel_character_relation_list_impl(db, project, character)?,
+            page: None,
+        });
+    }
+    let (limit, offset) = normalize_list_window(limit, offset);
+    db.with_read(|conn| {
+        // Count and page use the same database snapshot, even when a concurrent writer commits.
+        let tx = conn.unchecked_transaction()?;
+        let (relations, total) = relation_list_page_in_conn(&tx, project, character, limit, offset)?;
+        tx.commit()?;
+        let has_more = limit != 0 && u64::from(offset) + (relations.len() as u64) < u64::from(total);
+        Ok(NovelRelationsList {
+            relations,
+            page: Some(NovelRelationPage {
+                limit,
+                offset,
+                total,
+                has_more,
+            }),
+        })
+    })
+}
+
 pub fn relation_list_page_in_conn(
     conn: &Connection,
     project: &str,

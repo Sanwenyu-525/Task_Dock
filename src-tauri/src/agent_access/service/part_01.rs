@@ -513,10 +513,7 @@ pub fn set_project_task_link_in_conn(
         conn.changes()
     } else {
         get_task_in_conn(conn, task_id)?;
-        conn.execute(
-            "DELETE FROM workspace_task_links WHERE project_id = ?1 AND task_id = ?2",
-            rusqlite::params![root, task_id],
-        )? as u64
+        crate::commands::project_workspace::workspace_task_unlink_tx(conn, &root, task_id)? as u64
     };
     if changed != 0 {
         store::write_activity(

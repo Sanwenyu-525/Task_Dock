@@ -19,7 +19,7 @@
 //! ## 状态与无障碍
 //! - 首次加载 / 首次失败 / 后台刷新保留旧数据（refreshing）/ 刷新失败保留旧数据（stale-error）
 //!   分别表达；失败不显示成空列表或 0。
-//! - 图谱 SVG 是可交互组（`role="group"`），不是静态图片；节点可 Tab 聚焦、Enter/Space 选择，
+//! - 公共画布组合 SVG 边与原生按钮，不是静态图片；节点可 Tab 聚焦、Enter/Space 选择，
 //!   方向键在邻接节点间移动；层级图 / 列表图是等价的可读文本视图。
 //!
 //! 本面板全部为只读 IPC；归档项目仅展示归档只读说明，不提供任何写入口。
@@ -30,11 +30,13 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
 } from "react";
 import {
   ArrowRight,
   Box,
+  BookOpen,
+  Clapperboard,
+  GitBranch,
   CalendarDays,
   ListTree,
   MapPin,
@@ -55,63 +57,38 @@ import {
 import type { CreativeModuleProps } from "../types";
 import {
   novelCharacterList,
-  novelCharacterRelationList,
   novelEntityRefList,
   novelWorldviewList,
 } from "./ipc";
 import {
-  CHARACTER_STATUS_LABELS,
-  RELATION_TYPE_LABELS,
   WORLDVIEW_KIND_LABELS,
-  type CharacterStatus,
   type NovelCharacter,
-  type NovelCharacterRelation,
   type NovelEntityRef,
   type NovelWorldviewEntry,
-  type RelationType,
-  type WorldviewKind,
 } from "./types";
 import { errorText } from "./shared";
+import { NovelGraphStage } from "./novelGraph/NovelGraphStage";
+import { projectNovelGraph, type EdgeOrigin, type GraphEdge, type GraphNode, type GraphNodeKind, type NarrativeNodeKind } from "./novelGraph/novelGraph.project";
+import { NARRATIVE_SOURCES, projectNarrativeProviders } from "./novelGraph/novelGraph.providers";
+import { useNovelGraphSources } from "./novelGraph/useNovelGraphSources";
+import { useNovelRelationPage } from "./novelGraph/useNovelRelationPage";
 import "./settingsGraph.css";
 
-const WORLDVIEW_KINDS = Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[];
+const NARRATIVE_LABELS: Record<NarrativeNodeKind, string> = {
+  scene: "场景", timeline_event: "时间线事件", outline_node: "大纲节点", plotline: "剧情线", chapter: "章节",
+};
+const SOURCE_LABELS = { scene: "场景规划", timeline: "故事时间线", story: "故事规划", chapter: "章节元数据" };
+const EDGE_ORIGIN_LABELS: Record<EdgeOrigin, string> = {
+  faction: "人物档案（派生）", relation: "人物关系（登记）", scene: "场景规划",
+  timeline: "故事时间线", story: "故事规划",
+};
 
 /** 首屏与翻页单页条数；服务端 clamp 默认 200，单页最大 500。 */
 const PAGE_LIMIT = 200;
 
-type GraphNodeKind = "character" | WorldviewKind;
-
-interface GraphNode {
-  id: string;
-  kind: GraphNodeKind;
-  label: string;
-  /** 节点副标：人物用状态/所属，世界观用类型标签。 */
-  sub: string;
-  /** 人物别名原文；世界观条目为空串。 */
-  alias: string;
-  tags: string[];
-  faction: string;
-  status: CharacterStatus | "";
-  description: string;
-}
-
-/** 边来源标记：faction=所属/成员精确匹配；relation=人物关系。 */
-type EdgeOrigin = "faction" | "relation";
-
-interface GraphEdge {
-  /** 稳定 id：`faction:<characterId>:<entryId>` / `relation:<relationId>`。 */
-  id: string;
-  /** 边来源标记，供 UI 展示与测试断言。 */
-  source: EdgeOrigin;
-  from: string;
-  to: string;
-  label: string;
-  relationType?: RelationType;
-}
-
 interface GraphPath {
   edges: GraphEdge[];
-  hops: 1 | 2;
+  hops: number;
 }
 
 type GraphView = "graph" | "tree" | "list";
@@ -126,6 +103,8 @@ const KIND_FILTERS: Array<{ key: GraphNodeKind; label: string }> = [
   { key: "ability", label: "规则/能力" },
   { key: "custom", label: "自定义" },
 ];
+const NARRATIVE_FILTERS = (Object.entries(NARRATIVE_LABELS) as [NarrativeNodeKind, string][])
+  .map(([key, label]) => ({ key, label }));
 
 /** 底部概览计数卡（原型六类；自定义条目计入左栏筛选，不在概览卡单列）。 */
 const OVERVIEW_CARDS: Array<{ key: GraphNodeKind; label: string }> = [
@@ -145,6 +124,11 @@ const KIND_ICONS: Record<GraphNodeKind, typeof Users> = {
   item: Package,
   ability: Sparkles,
   custom: Box,
+  scene: Clapperboard,
+  timeline_event: CalendarDays,
+  outline_node: ListTree,
+  plotline: GitBranch,
+  chapter: BookOpen,
 };
 
 /** 左栏导航组：仅「关系图谱」是本面板自身视图，其余入口未接入。 */
@@ -163,6 +147,11 @@ const EDGE_FILTERS: Array<{ key: EdgeOrigin; label: string }> = [
   { key: "relation", label: "人物关系" },
 ];
 
+const NARRATIVE_EDGE_FILTERS: Array<{ key: EdgeOrigin; label: string }> = [
+  { key: "scene", label: "场景来源" }, { key: "timeline", label: "时间线来源" }, { key: "story", label: "故事规划来源" },
+];
+const DEFAULT_EDGES = { faction: true, relation: true, scene: true, timeline: true, story: true };
+
 const DISABLED_EDGE_LABELS = [
   "发生于/活动地点",
   "持有/使用",
@@ -177,25 +166,16 @@ const VIEW_TABS: Array<{ key: GraphView; label: string; icon: typeof Network }> 
   { key: "list", label: "列表图", icon: Table2 },
 ];
 
-const SVG_W = 640;
-const SVG_H = 440;
-const SVG_CX = 320;
-const SVG_CY = 220;
-const SVG_RX = 170;
-const SVG_RY = 128;
-
-/** SVG 文本过长时截断，避免环形布局互相压字。 */
-function shortLabel(label: string, max = 8): string {
-  return label.length > max ? `${label.slice(0, max)}…` : label;
-}
-
 /** 节点类型的可读名称（无障碍名与详情共用）。 */
 function kindLabelOf(node: GraphNode): string {
-  return node.kind === "character" ? "人物" : WORLDVIEW_KIND_LABELS[node.kind];
+  if (node.kind === "character") return "人物";
+  return node.kind in NARRATIVE_LABELS
+    ? NARRATIVE_LABELS[node.kind as NarrativeNodeKind]
+    : WORLDVIEW_KIND_LABELS[node.kind as keyof typeof WORLDVIEW_KIND_LABELS];
 }
 
 /**
- * 无向 BFS：从起点出发，逐层扩展、visited 防环，在 ≤`maxDepth` 跳内求最短路径。
+ * 有向或可选无向 BFS：从起点出发，逐层扩展、visited 防环，在 ≤`maxDepth` 跳内求最短路径。
  *
  * 产品口径：优先展示可达的 2 跳路径；没有 2 跳再退回 1 跳。即先按 BFS 分层收集，
  * 一旦在第 2 跳层发现可达节点即返回该 2 跳路径；否则返回第一条 1 跳路径；都不存在返回 null。
@@ -204,39 +184,35 @@ function kindLabelOf(node: GraphNode): string {
 function findShortestPath(
   startId: string,
   adjacency: Map<string, GraphEdge[]>,
-  maxDepth = 2,
+  maxDepth: number,
+  directed: boolean,
 ): GraphPath | null {
   const visited = new Set<string>([startId]);
   let frontier: Array<{ id: string; path: GraphEdge[] }> = [{ id: startId, path: [] }];
-  let oneHop: GraphEdge[] | null = null;
-
+  let fallback: GraphPath | null = null;
   for (let depth = 1; depth <= maxDepth; depth++) {
-    const nextFrontier: Array<{ id: string; path: GraphEdge[] }> = [];
-    for (const current of frontier) {
-      for (const edge of adjacency.get(current.id) ?? []) {
-        const nextId = edge.from === current.id ? edge.to : edge.from;
-        if (visited.has(nextId)) continue;
-        visited.add(nextId);
-        const path = [...current.path, edge];
-        if (depth === 1) {
-          if (!oneHop) oneHop = path;
-        } else {
-          // 第 2 跳可达：优先返回 2 跳路径。
-          return { edges: path, hops: 2 };
-        }
-        nextFrontier.push({ id: nextId, path });
-      }
+    const next: Array<{ id: string; path: GraphEdge[] }> = [];
+    for (const current of frontier) for (const edge of adjacency.get(current.id) ?? []) {
+      if (directed && edge.from !== current.id) continue;
+      const id = edge.from === current.id ? edge.to : edge.from;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      next.push({ id, path: [...current.path, edge] });
     }
-    frontier = nextFrontier;
+    if (!next.length) break;
+    fallback = { edges: next[0].path, hops: depth };
+    frontier = next;
   }
-
-  return oneHop ? { edges: oneHop, hops: 1 } : null;
+  return fallback;
 }
 
-export function SettingsGraphPanel({ projectId, archived, switchModule }: CreativeModuleProps) {
+interface Props extends CreativeModuleProps {
+  openManuscriptChapter?: (chapterId: string | null) => void;
+}
+
+export function SettingsGraphPanel({ projectId, archived, switchModule, openManuscriptChapter }: Props) {
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
   const [entries, setEntries] = useState<NovelWorldviewEntry[]>([]);
-  const [relations, setRelations] = useState<NovelCharacterRelation[]>([]);
   const [charactersTotal, setCharactersTotal] = useState(0);
   const [entriesTotal, setEntriesTotal] = useState(0);
   const [charactersTruncated, setCharactersTruncated] = useState(false);
@@ -249,17 +225,25 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   const [moreError, setMoreError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [reloadCounter, setReloadCounter] = useState(0);
+  const relationPage = useNovelRelationPage(projectId, reloadCounter);
+  const [narrativeEnabled, setNarrativeEnabled] = useState(false);
+  const narrative = useNovelGraphSources(projectId, narrativeEnabled);
+  const kindFilters = narrativeEnabled ? [...KIND_FILTERS, ...NARRATIVE_FILTERS] : KIND_FILTERS;
+  const edgeFilters = narrativeEnabled ? [...EDGE_FILTERS, ...NARRATIVE_EDGE_FILTERS] : EDGE_FILTERS;
 
   const [view, setView] = useState<GraphView>("graph");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [smallPanel, setSmallPanel] = useState<"filters" | "detail" | null>(null);
+  const [directed, setDirected] = useState(true);
+  const [pathDepth, setPathDepth] = useState(2);
+  function selectNode(id: string) { setSelectedId(id); setSelectedEdgeId(null); setSmallPanel("detail"); }
+  function selectEdge(id: string) { setSelectedEdgeId(id); setSelectedId(null); setSmallPanel("detail"); }
   const [search, setSearch] = useState("");
   const [kindChecked, setKindChecked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(KIND_FILTERS.map((item) => [item.key, true])),
   );
-  const [edgeChecked, setEdgeChecked] = useState<Record<EdgeOrigin, boolean>>({
-    faction: true,
-    relation: true,
-  });
+  const [edgeChecked, setEdgeChecked] = useState<Record<EdgeOrigin, boolean>>(DEFAULT_EDGES);
 
   const [refs, setRefs] = useState<NovelEntityRef[]>([]);
   const [refsLoading, setRefsLoading] = useState(false);
@@ -295,12 +279,13 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     refsSeqRef.current += 1;
     setCharacters([]);
     setEntries([]);
-    setRelations([]);
     setCharactersTotal(0);
     setEntriesTotal(0);
     setCharactersTruncated(false);
     setEntriesTruncated(false);
     setSelectedId(null);
+    setSelectedEdgeId(null);
+    setSmallPanel(null);
     setRefs([]);
     setRefsError(null);
     setRefsLoading(false);
@@ -330,13 +315,12 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     Promise.all([
       novelCharacterList(projectId, null, { limit: PAGE_LIMIT, offset: 0 }),
       novelWorldviewList(projectId, null, null, { limit: PAGE_LIMIT, offset: 0 }),
-      novelCharacterRelationList(projectId),
     ])
-      .then(([charResult, worldResult, relationResult]) => {
+      .then(([charResult, worldResult]) => {
         if (!mountedRef.current || token !== listSeqRef.current) return;
         // 任一主请求兑现 null/undefined：整页图谱按加载失败处理，走页面级错误与重试，
         // 不用空数组冒充空图谱，也不解引用空值。
-        if (!charResult || !worldResult || !relationResult) {
+        if (!charResult || !worldResult) {
           setLoadError("关系图谱数据返回为空");
           return;
         }
@@ -344,7 +328,6 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         const entryList = worldResult.entries ?? [];
         setCharacters(charList);
         setEntries(entryList);
-        setRelations(relationResult.relations ?? []);
         setCharactersTotal(charResult.total ?? charList.length);
         setEntriesTotal(worldResult.total ?? entryList.length);
         setCharactersTruncated(charResult.truncated ?? false);
@@ -442,117 +425,25 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     entries.length,
   ]);
 
-  // ── 派生：节点 ──────────────────────────────────────────────────────
-  const nodes = useMemo<GraphNode[]>(() => {
-    const characterNodes: GraphNode[] = characters.map((character) => ({
-      id: character.id,
-      kind: "character",
-      label: character.name,
-      sub: CHARACTER_STATUS_LABELS[character.status] ?? "",
-      alias: character.aliases,
-      tags: character.tags,
-      faction: character.faction,
-      status: character.status,
-      description: character.intro,
-    }));
-    const entryNodes: GraphNode[] = entries.map((entry) => ({
-      id: entry.id,
-      kind: entry.kind,
-      label: entry.name,
-      sub: WORLDVIEW_KIND_LABELS[entry.kind] ?? "",
-      alias: "",
-      tags: entry.tags,
-      faction: "",
-      status: "",
-      description: entry.description,
-    }));
-    return [...characterNodes, ...entryNodes];
-  }, [characters, entries]);
-
+  const base = useMemo(
+    () => projectNovelGraph(projectId, characters, entries, relationPage.rows, !entriesTruncated),
+    [projectId, characters, entries, relationPage.rows, entriesTruncated],
+  );
+  const extra = useMemo(() => narrativeEnabled ? projectNarrativeProviders(projectId, base.nodes, narrative.data) : null,
+    [base.nodes, narrative.data, narrativeEnabled, projectId]);
+  const nodes = useMemo(() => extra ? [...base.nodes, ...extra.nodes] : base.nodes, [base.nodes, extra]);
+  const edges = useMemo(() => extra ? [...base.edges, ...extra.edges] : base.edges, [base.edges, extra]);
+  const { ambiguousFactions, unresolvedRelations } = base;
   const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-
-  // ── 同名势力歧义：按 trim 后名称分组；多个同名时归属无法唯一确定，跳过成员边 ──
-  const ambiguousFactions = useMemo(() => {
-    const groups = new Map<string, NovelWorldviewEntry[]>();
-    for (const entry of entries) {
-      if (entry.kind !== "faction") continue;
-      const name = entry.name.trim();
-      if (!name) continue;
-      const list = groups.get(name) ?? [];
-      list.push(entry);
-      groups.set(name, list);
-    }
-    return Array.from(groups.entries())
-      .filter(([, group]) => group.length > 1)
-      .map(([name, group]) => ({ name, count: group.length }));
-  }, [entries]);
-
-  // ── 派生：边（只允许 faction 精确匹配 + relation 两类） ─────────────────
-  const edges = useMemo<GraphEdge[]>(() => {
-    const factionGroups = new Map<string, NovelWorldviewEntry[]>();
-    for (const entry of entries) {
-      if (entry.kind !== "faction") continue;
-      const name = entry.name.trim();
-      if (!name) continue;
-      const list = factionGroups.get(name) ?? [];
-      list.push(entry);
-      factionGroups.set(name, list);
-    }
-    // 仅名称唯一（1 条条目）才取该条目挂成员边；多个同名不取首/末兜底，成员边跳过。
-    const uniqueFactionByName = new Map<string, NovelWorldviewEntry>();
-    for (const [name, group] of factionGroups) {
-      if (group.length === 1) uniqueFactionByName.set(name, group[0]);
-    }
-    const membership: GraphEdge[] = characters.flatMap((character) => {
-      const factionName = character.faction.trim();
-      if (!factionName) return [];
-      const faction = uniqueFactionByName.get(factionName);
-      if (!faction) return [];
-      return [
-        {
-          id: `faction:${character.id}:${faction.id}`,
-          source: "faction" as const,
-          from: character.id,
-          to: faction.id,
-          label: "所属/成员",
-        },
-      ];
-    });
-    const relationEdges: GraphEdge[] = relations
-      .filter(
-        (relation) =>
-          nodeById.has(relation.fromCharacterId) && nodeById.has(relation.toCharacterId),
-      )
-      .map((relation) => ({
-        id: `relation:${relation.id}`,
-        source: "relation" as const,
-        from: relation.fromCharacterId,
-        to: relation.toCharacterId,
-        label: RELATION_TYPE_LABELS[relation.relationType] ?? "其他",
-        relationType: relation.relationType,
-      }));
-    // 按边 id 去重：同 id 边不重复入图。
-    const seenEdgeIds = new Set<string>();
-    const uniqueEdges: GraphEdge[] = [];
-    for (const edge of [...membership, ...relationEdges]) {
-      if (seenEdgeIds.has(edge.id)) continue;
-      seenEdgeIds.add(edge.id);
-      uniqueEdges.push(edge);
-    }
-    return uniqueEdges;
-  }, [characters, entries, relations, nodeById]);
 
   // ── 计数（已加载口径；后端 total 单独展示，不互相顶替） ────────────────
   const kindCounts = useMemo(() => {
-    const counts: Record<string, number> = { character: characters.length };
-    for (const kind of WORLDVIEW_KINDS) counts[kind] = 0;
-    for (const entry of entries) {
-      counts[entry.kind] = (counts[entry.kind] ?? 0) + 1;
-    }
+    const counts: Record<string, number> = {};
+    for (const node of nodes) counts[node.kind] = (counts[node.kind] ?? 0) + 1;
     return counts;
-  }, [characters, entries]);
+  }, [nodes]);
 
-  const isSubgraph = charactersTruncated || entriesTruncated;
+  const isSubgraph = charactersTruncated || entriesTruncated || relationPage.hasMore || relationPage.total == null;
 
   // ── 关键词检索（名称 / 别名 / 标签 / 类型副标） ──────────────────────
   const keyword = search.trim().toLowerCase();
@@ -602,32 +493,32 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     [visibleEdges, buildAdjacency],
   );
 
-  // ── 选中节点：筛选后失效则回退到第一个可见节点 ────────────────────────
+  // Global overview has no implicit selection; filters may clear an invalid one.
   useEffect(() => {
-    setSelectedId((current) => {
-      if (current && visibleNodeIds.has(current)) return current;
-      return visibleNodes[0]?.id ?? null;
-    });
-  }, [visibleNodes, visibleNodeIds]);
+    setSelectedId(current => current && visibleNodeIds.has(current) ? current : null);
+    setSelectedEdgeId(current => current && visibleEdges.some(edge => edge.id === current) ? current : null);
+  }, [visibleNodeIds, visibleEdges]);
 
   const selected = selectedId ? nodeById.get(selectedId) ?? null : null;
+  const selectedEdge = visibleEdges.find(edge => edge.id === selectedEdgeId);
 
   // ── 选中节点的章节引用（只读；失败/空态分别诚实展示） ─────────────────
   useEffect(() => {
-    if (!selected) {
+    const token = ++refsSeqRef.current;
+    if (!selected || selected.kind in NARRATIVE_LABELS) {
       setRefs([]);
       setRefsError(null);
       setRefsLoading(false);
       return;
     }
-    const token = ++refsSeqRef.current;
     const entityType = selected.kind === "character" ? "character" : "worldview";
+    setRefs([]);
     setRefsLoading(true);
     setRefsError(null);
-    novelEntityRefList(projectId, entityType, selected.id)
+    novelEntityRefList(projectId, entityType, selected.entityId)
       .then((result) => {
         if (!mountedRef.current || token !== refsSeqRef.current) return;
-        setRefs(result.refs ?? []);
+        setRefs((result.refs ?? []).filter(ref => ref.projectId === projectId));
       })
       .catch((error) => {
         if (!mountedRef.current || token !== refsSeqRef.current) return;
@@ -656,12 +547,10 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   const membershipIncident = incident.filter((edge) => edge.source === "faction");
   const relationIncident = incident.filter((edge) => edge.source === "relation");
 
-  const neighborEdges = selectedId ? visibleAdjacency.get(selectedId) ?? [] : [];
-
   const path = useMemo(() => {
     if (!selectedId) return null;
-    return findShortestPath(selectedId, visibleAdjacency, 2);
-  }, [selectedId, visibleAdjacency]);
+    return findShortestPath(selectedId, visibleAdjacency, pathDepth, directed);
+  }, [selectedId, visibleAdjacency, directed, pathDepth]);
 
   /** 路径上的有序节点 id（起点 + 每跳目标），供按顺序渲染路径节点。 */
   const pathNodeIds = useMemo(() => {
@@ -684,8 +573,8 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   }
 
   function resetFilters() {
-    setKindChecked(Object.fromEntries(KIND_FILTERS.map((item) => [item.key, true])));
-    setEdgeChecked({ faction: true, relation: true });
+    setKindChecked({});
+    setEdgeChecked(DEFAULT_EDGES);
     setSearch("");
   }
 
@@ -693,7 +582,10 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
     setKindChecked((current) => ({ ...current, [key]: current[key] === false }));
   }
 
-  const reload = useCallback(() => setReloadCounter((counter) => counter + 1), []);
+  const reload = useCallback(() => {
+    setReloadCounter(counter => counter + 1);
+    if (narrativeEnabled) narrative.reload();
+  }, [narrativeEnabled, narrative.reload]);
 
   /** 是否仍保留上次成功读取的数据行：整页错误/spinner 仅在无保留数据时进入。 */
   const hasData = characters.length > 0 || entries.length > 0;
@@ -793,7 +685,15 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
       </div>
 
       <p className="novel-meta novel-graph-relation-note">
-        已知风险：人物关系当前为全量快照、不分页，图谱关系边受其影响；人物与设定条目为分页加载。
+        人物关系已加载 {relationPage.rows.length} / 共 {relationPage.total ?? "未知"}。
+        {unresolvedRelations > 0 && ` ${unresolvedRelations} 条关系端点不在已加载人物中，暂未绘制。`}
+        {entriesTruncated && " 未加载完整设定，涉及唯一性核对的势力归属暂不绘制。"}
+        {relationPage.loading && " 正在读取人物关系…"}
+        {relationPage.error && <span role="alert"> 人物关系读取失败：{relationPage.error}。</span>}
+        {(relationPage.hasMore || relationPage.error) && <button type="button" className="novel-btn"
+          disabled={relationPage.loading} onClick={relationPage.loadMore}>
+          {relationPage.error ? "重试人物关系" : "加载更多人物关系"}
+        </button>}
       </p>
 
       {ambiguousFactions.length > 0 ? (
@@ -808,7 +708,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
 
       {/* ── 左栏：范围与关系类型筛选（未接入能力折叠说明） ── */}
       <WorkspacePanel
-        className="novel-graph-side"
+        className={"novel-graph-side" + (smallPanel === "filters" ? " is-open" : "")}
         title="关系筛选"
         subtitle="按设定类型、关系来源与名称收窄可见子图。"
         actions={
@@ -825,9 +725,25 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
           placeholder="名称、别名或标签…"
         />
 
+        <label className="novel-graph-check">
+          <input type="checkbox" checked={narrativeEnabled} onChange={event => setNarrativeEnabled(event.target.checked)} />
+          加载叙事来源
+        </label>
+        {narrativeEnabled && <ul className="novel-graph-source-status" aria-label="叙事来源读取状态">
+          {NARRATIVE_SOURCES.map((source) => {
+            const status = narrative.status[source];
+            return <li key={source} className="novel-meta">
+              {SOURCE_LABELS[source]}：{status.state === "ready" ? "已读取" : status.state === "loading" ? "读取中" : status.state === "error" ? "读取失败" : "等待读取"}
+              {status.message ? ` · ${status.message}` : ""}{status.truncated ? "（来源有截断）" : ""}
+              {status.state === "error" && <button type="button" className="novel-btn" onClick={() => narrative.reload(source)}>重试{SOURCE_LABELS[source]}</button>}
+            </li>;
+          })}
+          {extra && extra.unresolved > 0 && <li className="novel-meta">{extra.unresolved} 条叙事链接的目标不在当前已读取范围，未绘制。</li>}
+        </ul>}
+
         <fieldset className="novel-graph-filter-group" aria-label="范围筛选">
           <legend className="novel-graph-filter-legend">范围筛选</legend>
-          {KIND_FILTERS.map((item) => (
+          {kindFilters.map((item) => (
             <label key={item.key} className="novel-graph-check">
               <input
                 type="checkbox"
@@ -842,7 +758,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
 
         <fieldset className="novel-graph-filter-group" aria-label="关系类型筛选">
           <legend className="novel-graph-filter-legend">关系类型</legend>
-          {EDGE_FILTERS.map((item) => (
+          {edgeFilters.map((item) => (
             <label key={item.key} className="novel-graph-check">
               <input
                 type="checkbox"
@@ -852,7 +768,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
               <span className="novel-graph-check-label">{item.label}</span>
             </label>
           ))}
-          {DISABLED_EDGE_LABELS.map((label) => (
+          {DISABLED_EDGE_LABELS.filter(label => !narrativeEnabled || label !== "发生于/活动地点").map((label) => (
             <label key={label} className="novel-graph-check is-disabled">
               <input type="checkbox" disabled checked={false} />
               <span className="novel-graph-check-label">{label}</span>
@@ -917,7 +833,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
       <div className="novel-graph-main">
         <header className="novel-graph-main-head">
           <p className="novel-meta novel-graph-main-note">
-            当前只绘制本地可核对的两类关系：所属/成员（按人物档案「所属组织」精确匹配）与人物关系。
+            默认绘制所属/成员与人物关系。叙事来源需手动加载，只有真实可核对的关系才显示。
           </p>
           <div className="novel-graph-view-tabs" role="tablist" aria-label="图谱视图切换">
             {VIEW_TABS.map((tab) => {
@@ -937,9 +853,15 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
               );
             })}
           </div>
+          <div className="novel-graph-compact-switches">
+            <button type="button" className="novel-btn" aria-expanded={smallPanel === "filters"}
+              onClick={() => setSmallPanel(value => value === "filters" ? null : "filters")}>筛选面板</button>
+            <button type="button" className="novel-btn" aria-expanded={smallPanel === "detail"}
+              onClick={() => setSmallPanel(value => value === "detail" ? null : "detail")}>详情面板</button>
+          </div>
         </header>
 
-        {isSubgraph || moreError ? (
+        {charactersTruncated || entriesTruncated || moreError ? (
           <div className="novel-graph-loadmore">
             {moreError ? (
               <>
@@ -1011,37 +933,53 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
                 }
               />
             </div>
-          ) : noVisibleEdges && view === "graph" ? (
-            <div className="novel-graph-stage novel-graph-stage--empty">
-              <WorkspaceState
-                kind="no-data"
-                title="当前子图中还没有可核对的关系边"
-                hint="图谱只绘制真实存在的所属/成员与人物关系；没有边不等于加载失败。可切换层级图或列表图浏览实体。"
-              />
-            </div>
           ) : view === "graph" ? (
-            <GraphStage
-              edges={neighborEdges}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              nodeById={nodeById}
-            />
+            <>
+              {noVisibleEdges && !relationPage.loading && !relationPage.error && <WorkspaceState
+                kind="no-data" density="inline" title="当前子图中还没有可核对的关系边"
+                hint="已加载实体仍可独立浏览，不代表空项目。"
+              />}
+              <NovelGraphStage key={projectId} nodes={visibleNodes} edges={visibleEdges}
+                selectedId={selectedId} selectedEdgeId={selectedEdgeId} onSelect={selectNode} onSelectEdge={selectEdge}
+                renderKind={(node) => <KindIcon node={node} />} kindLabel={kindLabelOf} />
+            </>
           ) : view === "tree" ? (
-            <TreeStage nodes={visibleNodes} selectedId={selectedId} onSelect={setSelectedId} />
+            <TreeStage nodes={visibleNodes} selectedId={selectedId} onSelect={selectNode} />
           ) : (
-            <ListStage edges={visibleEdges} nodeById={nodeById} onSelect={setSelectedId} />
+            <ListStage nodes={visibleNodes} edges={visibleEdges} nodeById={nodeById} onSelect={selectNode} onSelectEdge={selectEdge} />
           )}
         </div>
       </div>
 
       {/* ── 右栏：选中节点详情（名称 / 类型 / 关系 / 路径分析） ── */}
       <WorkspacePanel
-        className="novel-graph-detail"
-        title="节点详情"
-        subtitle={selected ? "名称、类型、关系与两跳内路径分析。" : "从图谱中选择一个节点查看。"}
+        className={"novel-graph-detail" + (smallPanel === "detail" ? " is-open" : "")}
+        title={selectedEdge ? "关系详情" : "节点详情"}
+        subtitle={selected ? "名称、类型、关系与可见子图路径分析。" : "从图谱中选择一个节点查看。"}
         testId="graph-detail"
       >
-        {selected ? (
+        {selectedEdge ? (
+          <div className="novel-graph-detail-body">
+            <h3>{selectedEdge.label}</h3>
+            <p>{nodeById.get(selectedEdge.from)?.label} → {nodeById.get(selectedEdge.to)?.label}</p>
+            <p>来源：{EDGE_ORIGIN_LABELS[selectedEdge.source]}</p>
+            <p>{selectedEdge.description || "暂无关系说明"}</p>
+            <p className="novel-meta">{selectedEdge.evidence || "当前关系记录没有独立的章节或场景证据字段。"}</p>
+            {[selectedEdge.from, selectedEdge.to].map((id, index) => <button type="button" className="novel-btn"
+              key={index} onClick={() => selectNode(id)}>{index === 0 ? "查看关系来源实体" : "查看关系目标实体"}</button>)}
+          </div>
+        ) : selected ? (
+          <>
+          <label className="novel-graph-check">
+            <input type="checkbox" checked={directed} onChange={(event) => setDirected(event.target.checked)} />
+            路径遵守方向（取消后允许反向探索）
+          </label>
+          <label className="novel-graph-check">
+            路径深度
+            <select value={pathDepth} onChange={(event) => setPathDepth(Number(event.target.value))}>
+              <option value={1}>1 跳</option><option value={2}>2 跳</option><option value={3}>3 跳</option>
+            </select>
+          </label>
           <DetailPanel
             node={selected}
             incident={incident}
@@ -1052,11 +990,14 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
             refsError={refsError}
             onRetryRefs={reloadRefs}
             nodeById={nodeById}
-            onSelect={setSelectedId}
+            onSelect={selectNode}
             switchModule={switchModule}
+            openManuscriptChapter={openManuscriptChapter}
             path={path}
+            pathDepth={pathDepth}
             pathNodeIds={pathNodeIds}
           />
+          </>
         ) : (
           <WorkspaceState
             kind="no-selection"
@@ -1089,203 +1030,6 @@ function PathNode({ node }: { node: GraphNode }) {
   );
 }
 
-interface GraphStageProps {
-  edges: GraphEdge[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  nodeById: Map<string, GraphNode>;
-}
-
-function GraphStage({ edges, selectedId, onSelect, nodeById }: GraphStageProps) {
-  const selected = selectedId ? nodeById.get(selectedId) ?? null : null;
-  const neighborEdges = edges;
-  const neighbors = neighborEdges
-    .map((edge) => nodeById.get(edge.from === selectedId ? edge.to : edge.from))
-    .filter((node): node is GraphNode => Boolean(node));
-
-  if (!selected) {
-    return (
-      <div className="novel-graph-stage">
-        <WorkspaceState
-          kind="no-selection"
-          density="inline"
-          title="从图谱中选择一个节点"
-          hint="层级图或列表视图也可以选择节点。"
-        />
-      </div>
-    );
-  }
-
-  const total = neighbors.length;
-  const positions = new Map<string, { x: number; y: number }>();
-  neighbors.forEach((node, index) => {
-    const angle = (-90 + (360 / Math.max(total, 1)) * index) * (Math.PI / 180);
-    positions.set(node.id, {
-      x: SVG_CX + SVG_RX * Math.cos(angle),
-      y: SVG_CY + SVG_RY * Math.sin(angle),
-    });
-  });
-
-  const currentId = selected.id;
-
-  function moveNeighbor(offset: number) {
-    if (neighbors.length === 0) return;
-    const currentIndex = neighbors.findIndex((node) => node.id === currentId);
-    const next =
-      neighbors[(currentIndex + offset + neighbors.length) % neighbors.length];
-    if (next) onSelect(next.id);
-  }
-
-  function handleNodeKeyDown(event: KeyboardEvent, node: GraphNode) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onSelect(node.id);
-      return;
-    }
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      event.preventDefault();
-      moveNeighbor(1);
-      return;
-    }
-    if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      event.preventDefault();
-      moveNeighbor(-1);
-      return;
-    }
-    if (event.key === "Home") {
-      event.preventDefault();
-      const first = neighbors[0];
-      if (first) onSelect(first.id);
-      return;
-    }
-    if (event.key === "End") {
-      event.preventDefault();
-      const last = neighbors[neighbors.length - 1];
-      if (last) onSelect(last.id);
-    }
-  }
-
-  return (
-    <div className="novel-graph-stage">
-      <svg
-        className="novel-graph-svg"
-        viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-        role="group"
-        aria-roledescription="关系图谱"
-        aria-label={`以「${selected.label}」为中心的关系网络，${total} 个邻接节点`}
-      >
-        <g aria-hidden="true">
-          {neighborEdges.map((edge) => {
-            const neighbor = nodeById.get(edge.from === selected.id ? edge.to : edge.from);
-            if (!neighbor) return null;
-            const point = positions.get(neighbor.id);
-            if (!point) return null;
-            const midX = (SVG_CX + point.x) / 2;
-            const midY = (SVG_CY + point.y) / 2;
-            return (
-              <g key={edge.id}>
-                <line
-                  className="novel-graph-edge"
-                  x1={SVG_CX}
-                  y1={SVG_CY}
-                  x2={point.x}
-                  y2={point.y}
-                />
-                <text className="novel-graph-edge-label" x={midX} y={midY} textAnchor="middle">
-                  {edge.label}
-                </text>
-              </g>
-            );
-          })}
-        </g>
-
-        {neighbors.map((node) => {
-          const point = positions.get(node.id);
-          if (!point) return null;
-          return (
-            <GraphNodeGroup
-              key={node.id}
-              node={node}
-              x={point.x}
-              y={point.y}
-              radius={24}
-              selected={node.id === selectedId}
-              onSelect={onSelect}
-              onKeyDown={handleNodeKeyDown}
-            />
-          );
-        })}
-
-        <GraphNodeGroup
-          node={selected}
-          x={SVG_CX}
-          y={SVG_CY}
-          radius={30}
-          selected
-          onSelect={onSelect}
-          onKeyDown={handleNodeKeyDown}
-        />
-      </svg>
-      {total === 0 ? (
-        <WorkspaceState
-          kind="no-data"
-          density="inline"
-          title="该节点暂无可核对的邻接关系"
-          hint="它与当前子图中的其他节点没有已登记的真实关系。"
-        />
-      ) : null}
-    </div>
-  );
-}
-
-interface GraphNodeGroupProps {
-  node: GraphNode;
-  x: number;
-  y: number;
-  radius: number;
-  selected: boolean;
-  onSelect: (id: string) => void;
-  onKeyDown: (event: KeyboardEvent, node: GraphNode) => void;
-}
-
-function GraphNodeGroup({
-  node,
-  x,
-  y,
-  radius,
-  selected,
-  onSelect,
-  onKeyDown,
-}: GraphNodeGroupProps) {
-  const kindLabel = kindLabelOf(node);
-  const ariaLabel = `${kindLabel} ${node.label}${node.sub ? `，${node.sub}` : ""}${selected ? "，已选中" : ""}`;
-  return (
-    <g
-      className={`novel-graph-node${selected ? " is-selected" : ""}`}
-      data-kind={node.kind}
-      role="button"
-      tabIndex={0}
-      aria-label={ariaLabel}
-      aria-pressed={selected}
-      onClick={() => onSelect(node.id)}
-      onKeyDown={(event) => onKeyDown(event, node)}
-    >
-      <circle className="novel-graph-node-circle" cx={x} cy={y} r={radius} />
-      <text className="novel-graph-node-initial" x={x} y={y} textAnchor="middle" dominantBaseline="middle">
-        {node.label.slice(0, 1)}
-      </text>
-      <text className="novel-graph-node-label" x={x} y={y - radius - 8} textAnchor="middle">
-        {shortLabel(node.label)}
-      </text>
-      {node.sub ? (
-        <text className="novel-graph-node-sub" x={x} y={y + radius + 15} textAnchor="middle">
-          {shortLabel(node.sub, 6)}
-        </text>
-      ) : null}
-    </g>
-  );
-}
-
 function TreeStage({
   nodes,
   selectedId,
@@ -1297,7 +1041,7 @@ function TreeStage({
 }) {
   return (
     <div className="novel-graph-stage novel-graph-tree" role="group" aria-label="层级图">
-      {KIND_FILTERS.map((group) => {
+      {[...KIND_FILTERS, ...NARRATIVE_FILTERS].map((group) => {
         const groupNodes = nodes.filter((node) => node.kind === group.key);
         if (groupNodes.length === 0) return null;
         return (
@@ -1330,28 +1074,26 @@ function TreeStage({
 }
 
 function ListStage({
+  nodes,
   edges,
   nodeById,
   onSelect,
+  onSelectEdge,
 }: {
+  nodes: GraphNode[];
   edges: GraphEdge[];
   nodeById: Map<string, GraphNode>;
   onSelect: (id: string) => void;
+  onSelectEdge: (id: string) => void;
 }) {
-  if (edges.length === 0) {
-    return (
-      <div className="novel-graph-stage">
-        <WorkspaceState
-          kind="no-data"
-          density="inline"
-          title="暂无可核对的关系边"
-          hint="当前筛选下没有所属/成员或人物关系。"
-        />
-      </div>
-    );
-  }
+  const linked = new Set(edges.flatMap(({ from, to }) => [from, to]));
+  const standalone = nodes.filter(node => !linked.has(node.id));
   return (
     <div className="novel-graph-stage novel-graph-list">
+      {edges.length === 0 ? <WorkspaceState
+        kind="no-data" density="inline" title="暂无可核对的关系边"
+        hint="可继续浏览当前筛选中的独立实体。"
+      /> :
       <table className="novel-graph-table">
         <thead>
           <tr>
@@ -1380,7 +1122,7 @@ function ListStage({
                   )}
                 </td>
                 <td>
-                  <span className="novel-badge">{edge.label}</span>
+                  <button type="button" className="novel-graph-cell-link" onClick={() => onSelectEdge(edge.id)}>{edge.label}</button>
                 </td>
                 <td>
                   {target ? (
@@ -1399,7 +1141,12 @@ function ListStage({
             );
           })}
         </tbody>
-      </table>
+      </table>}
+      {standalone.length > 0 && <section aria-label="无可见关系的实体" className="novel-graph-standalone">
+        <h4>无可见关系的实体</h4>
+        <ul>{standalone.map(node => <li key={node.id}><button type="button" className="novel-graph-cell-link"
+          onClick={() => onSelect(node.id)}><KindIcon node={node} size={13} />{node.label}</button></li>)}</ul>
+      </section>}
     </div>
   );
 }
@@ -1416,7 +1163,9 @@ interface DetailPanelProps {
   nodeById: Map<string, GraphNode>;
   onSelect: (id: string) => void;
   switchModule: CreativeModuleProps["switchModule"];
+  openManuscriptChapter?: Props["openManuscriptChapter"];
   path: GraphPath | null;
+  pathDepth: number;
   pathNodeIds: string[];
 }
 
@@ -1432,11 +1181,16 @@ function DetailPanel({
   nodeById,
   onSelect,
   switchModule,
+  openManuscriptChapter,
   path,
+  pathDepth,
   pathNodeIds,
 }: DetailPanelProps) {
   const isCharacter = node.kind === "character";
   const factionText = isCharacter ? node.faction.trim() : "";
+  const isNarrative = node.kind in NARRATIVE_LABELS;
+  const narrativeModule = { scene: "scenePlanning", timeline_event: "timeline", outline_node: "storyPlanning",
+    plotline: "storyPlanning", chapter: "manuscript" } as const;
 
   const related = incident
     .map((edge) => {
@@ -1446,11 +1200,14 @@ function DetailPanel({
     .filter((item): item is { edge: GraphEdge; target: GraphNode } => Boolean(item));
 
   function handleJump() {
-    // 仅切换到对应模块；不做对象级定位，文案明确告知。
+    if (node.kind === "chapter" && openManuscriptChapter) {
+      openManuscriptChapter(node.entityId);
+      return;
+    }
     if (isCharacter) {
       void switchModule("characters");
     } else {
-      void switchModule("worldview");
+      void switchModule(isNarrative ? narrativeModule[node.kind as NarrativeNodeKind] : "worldview");
     }
   }
 
@@ -1481,6 +1238,11 @@ function DetailPanel({
               <RefsBlock refs={refs} loading={refsLoading} error={refsError} onRetry={onRetryRefs} />
             </dd>
           </dl>
+        ) : isNarrative ? (
+          <dl className="novel-graph-fields">
+            <dt>类型</dt><dd>{node.sub || kindLabelOf(node)}</dd>
+            <dt>摘要</dt><dd>{node.description || "暂无摘要"}</dd>
+          </dl>
         ) : (
           <dl className="novel-graph-fields">
             <dt>类型</dt>
@@ -1504,9 +1266,9 @@ function DetailPanel({
           className="novel-btn novel-btn-ghost novel-graph-jump"
           onClick={handleJump}
         >
-          {isCharacter ? "打开人物档案" : "打开设定条目"}
+          {node.kind === "chapter" && openManuscriptChapter ? "定位正文中的章节" : isCharacter ? "打开人物档案" : isNarrative ? "打开对应模块" : "打开设定条目"}
         </button>
-        <p className="novel-meta">仅切换到对应模块，不会自动定位到该条目。</p>
+        {!(node.kind === "chapter" && openManuscriptChapter) && <p className="novel-meta">仅切换到对应模块，不会自动定位到该条目。</p>}
       </section>
 
       <section className="novel-graph-detail-section" aria-label="关联统计">
@@ -1541,7 +1303,9 @@ function DetailPanel({
                 return (
                   <li key={edge.id} className="novel-graph-path-step">
                     <ArrowRight size={13} aria-hidden="true" />
-                    <span className="novel-graph-path-edge">{edge.label}</span>
+                    <span className="novel-graph-path-edge">
+                      {edge.label}{edge.from !== pathNodeIds[index] ? "（反向）" : ""}
+                    </span>
                     {target ? <PathNode node={target} /> : null}
                     {index === path.edges.length - 1 ? (
                       <span className="novel-graph-path-hops">（{path.hops} 跳）</span>
@@ -1558,7 +1322,7 @@ function DetailPanel({
           <WorkspaceState
             kind="no-data"
             density="inline"
-            title="当前可见子图中暂未找到两跳内可达路径"
+            title={pathDepth === 2 ? "当前可见子图中暂未找到两跳内可达路径" : `当前可见子图中暂未找到 ${pathDepth} 跳内可达路径`}
             hint="路径只基于已加载且当前可见的节点与边；加载更多子图后可能出现新路径。"
           />
         )}

@@ -1,0 +1,2 @@
+2026-12-04T12:08:42.5100465+08:00 | 2026-12-04T12:21:04.0563622+08:00 | exit=101 | npm run cargo -- build --bin task-dock --no-default-features --message-format=json-render-diagnostics
+2026-12-04T12:09:31.9431872+08:00 | 2026-12-04T12:26:38.3957910+08:00 | exit=101 | npm run cargo -- test --test visual_workbench_p0 --test visual_style_apply --test visual_style_tokens --test visual_workbench_paging --test visual_workbench_assets_links --test visual_mcp_round2 --test collab_assets_backup --test collab_workbench --test feature_task_p2

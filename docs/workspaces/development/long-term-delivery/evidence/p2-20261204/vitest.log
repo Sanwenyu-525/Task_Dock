@@ -1,0 +1,20 @@
+
+> task-dock@0.5.0 test
+> vitest run src/lib/featureTaskLinks.test.ts src/workspace/featureTaskNavigation.test.ts src/components/roadmap/FeatureTaskLinks.test.tsx src/components/roadmap/PlanningWorkspace.focus.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/workspace/featureTaskNavigation.test.ts (3 tests) 11ms
+ ✓ src/lib/featureTaskLinks.test.ts (1 test) 7ms
+ ✓ src/components/roadmap/FeatureTaskLinks.test.tsx (8 tests) 1517ms
+   ✓ P2 Feature → Task > shows loading and retries a read error, then exposes the authoritative empty result  333ms
+   ✓ P2 Feature → Task > excludes duplicates in a picker that includes plan-only tasks, re-reads after writes, and navigates with root scope  524ms
+ ✓ src/components/roadmap/PlanningWorkspace.focus.test.tsx (25 tests) 2448ms
+   ✓ PlanningWorkspace 精确定位意图（roadmapFocus） > 定位功能成功：切换项目根 → 解析计划 → 打开功能视图并聚焦  526ms
+
+ Test Files  4 passed (4)
+      Tests  37 passed (37)
+   Start at  12:25:10
+   Duration  11.50s (transform 2.40s, setup 146ms, collect 9.69s, tests 3.98s, environment 6.22s, prepare 1.22s)
+
