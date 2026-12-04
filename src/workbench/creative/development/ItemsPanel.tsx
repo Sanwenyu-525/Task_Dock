@@ -56,6 +56,7 @@ import {
 } from "./ui";
 import type { DevPageProps } from "./pageProps";
 import Select from "../../../components/ui/Select";
+import { useTabStrip } from "../../../components/ui/useTabStrip";
 import "./d1.css";
 
 const LANE_TONE: Record<string, "brand" | "info" | "danger" | "success" | "neutral"> = {
@@ -91,6 +92,10 @@ export default function ItemsPanel({
   removeItem,
 }: DevPageProps) {
   const [view, setView] = useState<ViewMode>("board");
+  const { stripRef, pillProps } = useTabStrip<HTMLDivElement>(view, {
+    variant: "raised",
+    activeSelector: 'button[aria-pressed="true"]',
+  });
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -348,14 +353,15 @@ export default function ItemsPanel({
       ) : null}
 
       <div className="d1-toolbar">
-        <div className="d1-viewswitch" role="group" aria-label="事项视图">
-          <button type="button" data-active={view === "board" ? "true" : "false"} onClick={() => setView("board")}>
+        <div ref={stripRef} className="d1-viewswitch d1-viewswitch--raised" role="group" aria-label="事项视图">
+          <span {...pillProps} />
+          <button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}>
             <LayoutGrid size={13} /> 看板
           </button>
-          <button type="button" data-active={view === "list" ? "true" : "false"} onClick={() => setView("list")}>
+          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
             <List size={13} /> 列表
           </button>
-          <button type="button" data-active={view === "stats" ? "true" : "false"} onClick={() => setView("stats")}>
+          <button type="button" aria-pressed={view === "stats"} onClick={() => setView("stats")}>
             <Gauge size={13} /> 统计
           </button>
           <button
@@ -448,9 +454,9 @@ export default function ItemsPanel({
       </div>
 
       {view === "board" ? (
-        <div className="d1-items-split" style={{ display: "flex", gap: "var(--d1-gap)", minWidth: 0 }}>
-          <div style={{ flex: "1 1 auto", minWidth: 0, overflowX: "auto" }}>
-            <div className="d1-board" style={{ "--d1-lanes": 5 } as CSSProperties}>
+        <div className="d1-items-split">
+          <div className="d1-items-board-main">
+            <div className="d1-board">
               {lanes.map((lane) => {
                 const LaneIcon = LANE_ICON[lane.status as keyof typeof LANE_ICON] ?? Circle;
                 return (

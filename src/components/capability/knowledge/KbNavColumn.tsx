@@ -278,11 +278,6 @@ export default function KbNavColumn({
           title={scopeEmpty ? t("cap.kb.scopeEmpty.title") : t("cap.kb.empty")}
           hint={scopeEmpty ? t("cap.kb.scopeEmpty.hint") : t("cap.kb.emptyHint")}
           icon={<FilePlus2 size={18} />}
-          action={
-            <button type="button" className="btn sm primary" onClick={onNewKb}>
-              {t("cap.kb.new")}
-            </button>
-          }
         />
       ) : null}
     </div>

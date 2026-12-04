@@ -1,0 +1,10 @@
+[2026-12-04T04:37:09.526Z] EXE [LOCAL_TEMP]\task-dock-dev-20261204-20AFDB6568C9.exe mtime=2026-12-04T04:34:31.473Z; isolated=[LOCAL_TEMP]\taskdock-kb-r3\run-20261204-123709\data
+[2026-12-04T04:37:09.534Z] 复用已存在的 Vite 1420（不启动/不终止他人进程）
+[2026-12-04T04:37:09.550Z] GUI pid=100808 cdp=18431
+[2026-12-04T04:37:14.951Z] 主窗口 http://localhost:1420/
+[2026-12-04T04:37:16.392Z] FAIL  原生 harness — Error: 左栏只有顶部加号
+    at assert (file:///D:/Develop/task_dock/tmp/acceptance/kb-round3/native-knowledge-r3.mjs:57:20)
+    at verifyEmpty (file:///D:/Develop/task_dock/tmp/acceptance/kb-round3/native-knowledge-r3.mjs:355:3)
+    at async file:///D:/Develop/task_dock/tmp/acceptance/kb-round3/native-knowledge-r3.mjs:427:32
+[2026-12-04T04:37:16.403Z] 状态 FAIL; 0 张；[LOCAL_TEMP]\taskdock-kb-r3\run-20261204-123709
+

@@ -1,0 +1,1 @@
+exit=0 | npm test -- --maxWorkers=2 src/components/capability/KnowledgeSection.test.tsx src/components/capability/knowledge/KnowledgeChunkList.test.tsx

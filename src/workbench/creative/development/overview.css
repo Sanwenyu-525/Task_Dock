@@ -1,0 +1,56 @@
+/* 开发工作空间概览：半宽卡共用列线，内容密集的卡片完整跨列。 */
+.d1-overview {
+  container: d1-overview / inline-size;
+}
+
+.d1-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--d1-gap);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.d1-overview-full {
+  grid-column: 1 / -1;
+}
+
+.d1-overview .d1-field-value,
+.d1-overview-items .d1-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.d1-overview-items {
+  --d1-cols: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.d1-overview-item-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.d1-overview-handoff .d1-card-foot > .d1-note {
+  flex: 1 1 100%;
+}
+
+@container d1-overview (max-width: 640px) {
+  .d1-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .d1-overview-items {
+    --d1-cols: repeat(2, minmax(0, 1fr));
+  }
+
+  .d1-overview-items :is(.d1-table-head, .d1-table-row) > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .d1-overview-items .d1-table-head {
+    height: auto;
+    padding-block: var(--space-2);
+  }
+}

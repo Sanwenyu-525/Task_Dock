@@ -7,7 +7,8 @@
 //! 多 kind 兼容：小说专属的「写作节奏与全书目标」卡片仅在 kind === "novel" 渲染；
 //! 其余结构、文案与状态分支对所有工作空间类型保持向后兼容。
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { VisualWorkspaceItemFocus } from "../components/visual-workbench/visualTargetNavigation";
 import {
   ArrowUpRight,
   ClipboardList,
@@ -43,6 +44,8 @@ export interface GenericItemsPanelProps {
   onCycleItemStatus: (item: WorkspaceItem) => Promise<void>;
   onRemoveItem: (item: WorkspaceItem) => Promise<void>;
   onOpenOverview: () => void;
+  focusItem?: VisualWorkspaceItemFocus | null;
+  onFocusItemConsumed?: (token: number) => void;
   /** 重新读取项目上下文（列表读取失败时的重试入口）。 */
   onRetry?: () => void;
   novelStats: NovelOverviewStats | null;
@@ -64,6 +67,8 @@ export default function GenericItemsPanel({
   onCycleItemStatus,
   onRemoveItem,
   onOpenOverview,
+  focusItem,
+  onFocusItemConsumed,
   onRetry,
   novelStats,
   novelStatsLoading,
@@ -82,6 +87,31 @@ export default function GenericItemsPanel({
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceItem | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const focusedVisualRow = useRef<HTMLDivElement>(null);
+  const consumedVisualItem = useRef(0);
+  const [visualItemId, setVisualItemId] = useState<string | null>(null);
+  const [visualItemNotice, setVisualItemNotice] = useState("");
+  useEffect(() => {
+    if (!focusItem || focusItem.token === consumedVisualItem.current) return;
+    if (status === "idle" || status === "loading") return;
+    consumedVisualItem.current = focusItem.token;
+    const found = items.some((item) => item.id === focusItem.id);
+    setVisualItemId(found ? focusItem.id : null);
+    setVisualItemNotice(found ? "" : "关联事项不存在或未能读取。");
+    if (found) {
+      setItemStatusFilter("all");
+      setItemStageFilter("all");
+      setItemQuery("");
+    }
+    onFocusItemConsumed?.(focusItem.token);
+  }, [focusItem, items, onFocusItemConsumed, status]);
+
+  useEffect(() => {
+    if (!visualItemId) return;
+    const row = focusedVisualRow.current;
+    row?.focus();
+    row?.scrollIntoView?.({ block: "nearest" });
+  }, [visualItemId]);
 
   /** 快速添加表单草稿：标题 / 阶段有未提交内容，或新增在途时视为脏。
    *  注册进既有模块守卫（与其他页面同一套机制），由壳层在切模块 / 切项目前询问；
@@ -320,6 +350,7 @@ export default function GenericItemsPanel({
                 />
               )}
 
+              {visualItemNotice && <p role="alert" className="ws-meta">{visualItemNotice}</p>}
               <div className="ws-items-table" role="list">
                 {itemGroups.length > 0 && (
                   <div className="ws-items-table-head" aria-hidden="true">
@@ -341,7 +372,9 @@ export default function GenericItemsPanel({
                       </span>
                     </div>
                     {group.items.map((it) => (
-                      <div key={it.id} className="ws-items-table-row" role="listitem">
+                      <div key={it.id} className="ws-items-table-row" role="listitem"
+                        ref={visualItemId === it.id ? focusedVisualRow : undefined}
+                        tabIndex={visualItemId === it.id ? -1 : undefined}>
                         <span className="ws-items-col-title" data-tip={it.title}>{it.title}</span>
                         <span className="ws-items-col-stage">
                           {it.stage ? <span className="ws-badge ws-item-stage">{it.stage}</span> : <span className="ws-meta">未分阶段</span>}

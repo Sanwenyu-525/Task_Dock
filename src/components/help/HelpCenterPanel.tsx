@@ -317,7 +317,7 @@ function ArticleRow({
   return (
     <button
       type="button"
-      className={`help-item${active ? " is-active" : ""}`}
+      className="help-item"
       aria-pressed={active}
       onClick={() => onOpen(article.id)}
     >

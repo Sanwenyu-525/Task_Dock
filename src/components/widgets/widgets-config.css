@@ -405,6 +405,7 @@
 .widgets-main {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 0 2px var(--space-2-5);
+  padding-block: var(--page-pad-y);
+  padding-inline: var(--layout-page-gutter);
 }
 

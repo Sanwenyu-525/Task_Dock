@@ -1,0 +1,6 @@
+0 vitest-initial
+0 vitest
+vitest final (late selection guard): 0
+1 native attempt 1 (hidden rail locator)
+1 native attempt 2 (fixture document ID)
+0 native attempt 3 (44 snapshots)

@@ -1,8 +1,7 @@
 /* 开发工作台页面专属样式（A02，2026-11 UI 精修）。
  *
  * 仅被 DevWorkbenchPanel.tsx 引用；不追加到 workbench.css，不进入全局样式。
- * 网格断点仍来自外壳样式层 workbench.css 的 @container wb-content；本文件只补
- * 本页的列宽比例、页面边距、排版层级与滚动兜底，不新增断点。
+ * 网格以本页真实可用宽度查询；本文件负责卡片内容宽度、页面留白与滚动兜底。
  *
  * 纪律：按内容容器宽度响应，不写窗口媒体查询决定列数；不整体缩放；不用
  * overflow:hidden 裁切内容；不使用固定高度或 !important；颜色/字号/间距
@@ -11,8 +10,10 @@
 
 .a02-dev-workbench {
   min-width: 0;
-  /* .tab-content 自身已有 10px padding；这里补到 --page-pad-x，不重复叠满两份。 */
-  --dev-page-pad: calc(var(--page-pad-x) - 10px);
+  /* .tab-content 已承担一部分留白，本页只补齐到同一页面基准。 */
+  --dev-page-pad: var(--layout-page-gutter-remainder, var(--layout-page-gutter));
+  --dev-card-track-max: 29rem;
+  --dev-card-deck-max: calc(2 * var(--dev-card-track-max) + var(--card-gap));
 }
 
 /* ══ 滚动链：页头固定、卡片栈独立滚动、状态栏占据自己的网格行 ══
@@ -20,6 +21,9 @@
  * 这里只统一页头与卡片栈的左右边界，并给底部留出真正的滚动终点留白。 */
 .a02-dev-workbench > .wb-page-header {
   padding: 0 var(--dev-page-pad) var(--space-3);
+  inline-size: 100%;
+  max-inline-size: calc(var(--dev-card-deck-max) + 2 * var(--dev-page-pad));
+  margin-inline: auto;
 }
 
 .a02-dev-workbench > .page-scroll.wb-body {
@@ -27,11 +31,14 @@
   min-height: 0;
   min-width: 0;
   padding: 0 var(--dev-page-pad) var(--space-6);
+  scrollbar-gutter: stable both-edges;
 }
 
 .a02-dev-workbench .wb-dev-stack {
   gap: var(--card-gap);
   min-width: 0;
+  max-inline-size: var(--dev-card-deck-max);
+  margin-inline: auto;
 }
 
 /* 极矮窗口（≤380px）：全局回退把 .page-fill 改成自然高度、.page-scroll 改为
@@ -43,54 +50,45 @@
   }
 }
 
-/* ══ 分层构图 ══
- * 1 当前任务 / 开发现场（1.6:1）
- * 2 Agent 运行 / 验收工作台（1:1.2）
- * 3 任务交接包 / 需要处理（1:1）
- * 4 快速继续（满宽，含原快速操作的任务 / Agent 入口）
- * 5 工作现场（满宽）
- * 卡片按内容自然增高，不拉伸、不固定高度。 */
+/* 配对卡片同行等高、同列等宽；每一行的高度由该行最高卡片自然决定。 */
 .a02-dev-workbench .wb-dev-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--card-gap);
-  align-items: start;
+  align-items: stretch;
 }
 
-.a02-dev-workbench .wb-dev-grid--primary {
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-}
-
-.a02-dev-workbench .wb-dev-grid--runtime {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-}
-
-.a02-dev-workbench .wb-dev-grid--queue {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-
-/* 621–999：主任务仍保持主/次两列，其余长内容顺序单列。 */
-@container wb-content (max-width: 999px) and (min-width: 621px) {
-  .a02-dev-workbench .wb-dev-grid--primary {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+@container ui-page (max-width: 720px) {
+  .a02-dev-workbench > :is(.wb-page-header, .wb-body) {
+    --dev-card-deck-max: var(--dev-card-track-max);
   }
 
-  .a02-dev-workbench .wb-dev-grid--runtime,
-  .a02-dev-workbench .wb-dev-grid--queue {
+  .a02-dev-workbench .wb-dev-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@container wb-content (max-width: 620px) {
-  .a02-dev-workbench > .wb-page-header,
-  .a02-dev-workbench > .page-scroll.wb-body {
-    --dev-page-pad: var(--space-2);
+@container ui-page (min-width: 1160px) {
+  .a02-dev-workbench > :is(.wb-page-header, .wb-body) {
+    --dev-card-deck-max: calc(3 * var(--dev-card-track-max) + 2 * var(--card-gap));
   }
 
-  .a02-dev-workbench .wb-dev-grid--primary,
-  .a02-dev-workbench .wb-dev-grid--runtime,
-  .a02-dev-workbench .wb-dev-grid--queue {
-    grid-template-columns: minmax(0, 1fr);
+  .a02-dev-workbench .wb-dev-stack {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  /* Reuse the same tracks across all six cards without reordering focus. */
+  .a02-dev-workbench .wb-dev-grid {
+    display: contents;
+  }
+
+  /* Longer lists can use the full row; summary cards never stretch that far. */
+  .a02-dev-workbench .wb-dev-stack > .wb-card {
+    grid-column: 1 / -1;
   }
 }
+
 
 /* ══ 卡片内节奏 ══ */
 .a02-dev-workbench .wb-card {
@@ -136,6 +134,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Empty-state instructions are useful content, not a one-line list title. */
+.a02-dev-workbench .wb-empty-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .a02-dev-workbench .wb-row-sub,

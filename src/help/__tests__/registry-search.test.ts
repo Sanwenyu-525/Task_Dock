@@ -132,3 +132,28 @@ describe("最近浏览记录", () => {
     localStorage.clear();
   });
 });
+
+describe("ADR-0027 · 双语规划入口", () => {
+  it.each([
+    ["zh-CN", "路线图与协作", "内置路线图", "协作中心", "项目管理 → 目标与计划", "项目设置 → 项目目标资料"],
+    ["en-US", "Roadmap & Collaboration", "Built-in roadmap", "Collaboration", "Project Management → Goals & Plans", "Project Settings → Project goal details"],
+  ] as const)("在 %s 区分系统路线图与项目操作", (locale, title, builtin, collaboration, management, settings) => {
+    const article = getHelpArticle("help.workflows.planning-center")!;
+    const content = helpContent(article, locale);
+    const steps = articleStepsText(article, locale);
+    expect(content.title).toContain(title);
+    expect(steps).toContain("Ctrl+9");
+    expect(steps).not.toContain("Ctrl+7");
+    expect(steps).not.toMatch(/我的项目|my projects/i);
+    expect(steps).toContain(builtin);
+    expect(steps).toContain(collaboration);
+    expect(steps).toContain(management);
+    expect(steps).toContain(settings);
+    expect(article.relatedRouteIds).toEqual(["roadmap", "workspace"]);
+    expect(article.contentVersion).toBeGreaterThan(1);
+
+    const hotkeys = articleSearchText(getHelpArticle("help.quickstart.hotkeys")!, locale);
+    expect(hotkeys).toContain(`ctrl+9 ${title.toLowerCase()}`);
+    expect(hotkeys).toContain(management.toLowerCase());
+  });
+});

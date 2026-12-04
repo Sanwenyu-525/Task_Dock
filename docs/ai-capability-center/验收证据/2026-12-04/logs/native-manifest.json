@@ -1,0 +1,1679 @@
+{
+  "status": "PASS",
+  "exe": "[LOCAL_TEMP]\\task-dock-dev-20261204-20AFDB6568C9.exe",
+  "cdpPort": 18431,
+  "sizing": "Playwright CDP WebView2 viewport; not native outer-window frame",
+  "shots": [
+    {
+      "file": "820x720-light-empty-unique-cta.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "全部",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-light-empty-unique-cta.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "全部",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-empty-unique-cta.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "全部",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-dark-empty-unique-cta.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "全部",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-dark-empty-unique-cta.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "全部",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-empty-unique-cta.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "全部",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-light-project-nav.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "nav",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-light-project-docs.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-light-project-reader.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "detail",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-light-unowned.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "nav",
+      "scope": "未归属",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-light-search-one-document.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-light-project-nav.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "nav",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-light-project-docs.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-light-project-reader.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "detail",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": null,
+      "detail": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 562,
+        "scroll": 562
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-light-unowned.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "nav",
+      "scope": "未归属",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-light-search-one-document.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-project-nav.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "nav",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-project-docs.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-project-reader.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "detail",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-unowned.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "nav",
+      "scope": "未归属",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-search-one-document.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-empty-five-sources.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-index-failed.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "detail",
+      "scope": "全局",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-reindex-single-toast.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "detail",
+      "scope": "全局",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-light-delete-confirmation.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "light",
+      "pane": "detail",
+      "scope": "全局",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-dark-project-nav.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "nav",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-dark-project-docs.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-dark-project-reader.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "detail",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-dark-unowned.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "nav",
+      "scope": "未归属",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "820x720-dark-search-one-document.png",
+      "viewport": [
+        820,
+        720
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 597,
+        "scroll": 597
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 598.4000244140625,
+        "height": 483.5874938964844,
+        "client": 598,
+        "scroll": 598
+      },
+      "documentWidth": 820,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-dark-project-nav.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "nav",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-dark-project-docs.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-dark-project-reader.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "detail",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": null,
+      "detail": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 562,
+        "scroll": 562
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-dark-unowned.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "nav",
+      "scope": "未归属",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1024x768-dark-search-one-document.png",
+      "viewport": [
+        1024,
+        768
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 230,
+        "height": 531.5875244140625,
+        "client": 228,
+        "scroll": 228
+      },
+      "documents": {
+        "x": 450.8000183105469,
+        "y": 195.6125030517578,
+        "width": 562.4000244140625,
+        "height": 531.5875244140625,
+        "client": 561,
+        "scroll": 561
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 802.4000244140625,
+        "height": 531.5875244140625,
+        "client": 802,
+        "scroll": 802
+      },
+      "documentWidth": 1024,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-project-nav.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "nav",
+      "scope": "当前项目",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-project-docs.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-project-reader.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "detail",
+      "scope": "当前项目",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-unowned.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "nav",
+      "scope": "未归属",
+      "navigation": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "documents": null,
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-search-one-document.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-empty-five-sources.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "list",
+      "scope": "全局",
+      "navigation": null,
+      "documents": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 749,
+        "scroll": 749
+      },
+      "detail": null,
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-index-failed.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "detail",
+      "scope": "全局",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-reindex-single-toast.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "detail",
+      "scope": "全局",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    },
+    {
+      "file": "1280x800-dark-delete-confirmation.png",
+      "viewport": [
+        1280,
+        800
+      ],
+      "dpr": 1.0000000149011612,
+      "theme": "dark",
+      "pane": "detail",
+      "scope": "全局",
+      "navigation": null,
+      "documents": null,
+      "detail": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "section": {
+        "x": 210.8000030517578,
+        "y": 195.6125030517578,
+        "width": 750.4000244140625,
+        "height": 563.5875244140625,
+        "client": 750,
+        "scroll": 750
+      },
+      "documentWidth": 1280,
+      "nativeLabel": "workspace"
+    }
+  ],
+  "errors": [],
+  "results": [
+    {
+      "name": "empty-unique-cta 820x720 light",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"全部\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "empty-unique-cta 1024x768 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"全部\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "empty-unique-cta 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"全部\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "empty-unique-cta 820x720 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"全部\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "empty-unique-cta 1024x768 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"全部\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "empty-unique-cta 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"全部\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-nav 820x720 light",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"nav\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-docs 820x720 light",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-reader 820x720 light",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"detail\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "unowned 820x720 light",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"nav\",\"scope\":\"未归属\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "search-one-document 820x720 light",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-nav 1024x768 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"nav\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-docs 1024x768 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-reader 1024x768 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"detail\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":null,\"detail\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":562,\"scroll\":562},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "unowned 1024x768 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"nav\",\"scope\":\"未归属\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "search-one-document 1024x768 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-nav 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"nav\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-docs 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-reader 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"detail\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "unowned 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"nav\",\"scope\":\"未归属\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "search-one-document 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "empty-five-sources 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "index-failed 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"detail\",\"scope\":\"全局\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "reindex-single-toast 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"detail\",\"scope\":\"全局\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "delete-confirmation 1280x800 light",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"light\",\"pane\":\"detail\",\"scope\":\"全局\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-nav 820x720 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"nav\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-docs 820x720 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-reader 820x720 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"detail\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "unowned 820x720 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"nav\",\"scope\":\"未归属\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "search-one-document 820x720 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[820,720],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":597,\"scroll\":597},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":598.4000244140625,\"height\":483.5874938964844,\"client\":598,\"scroll\":598},\"documentWidth\":820,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-nav 1024x768 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"nav\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-docs 1024x768 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-reader 1024x768 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"detail\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":null,\"detail\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":562,\"scroll\":562},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "unowned 1024x768 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"nav\",\"scope\":\"未归属\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "search-one-document 1024x768 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1024,768],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":230,\"height\":531.5875244140625,\"client\":228,\"scroll\":228},\"documents\":{\"x\":450.8000183105469,\"y\":195.6125030517578,\"width\":562.4000244140625,\"height\":531.5875244140625,\"client\":561,\"scroll\":561},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":802.4000244140625,\"height\":531.5875244140625,\"client\":802,\"scroll\":802},\"documentWidth\":1024,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-nav 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"nav\",\"scope\":\"当前项目\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-docs 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "project-reader 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"detail\",\"scope\":\"当前项目\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "unowned 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"nav\",\"scope\":\"未归属\",\"navigation\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"documents\":null,\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "search-one-document 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "empty-five-sources 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"list\",\"scope\":\"全局\",\"navigation\":null,\"documents\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":749,\"scroll\":749},\"detail\":null,\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "index-failed 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"detail\",\"scope\":\"全局\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "reindex-single-toast 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"detail\",\"scope\":\"全局\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    },
+    {
+      "name": "delete-confirmation 1280x800 dark",
+      "ok": true,
+      "detail": "{\"viewport\":[1280,800],\"dpr\":1.0000000149011612,\"theme\":\"dark\",\"pane\":\"detail\",\"scope\":\"全局\",\"navigation\":null,\"documents\":null,\"detail\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"section\":{\"x\":210.8000030517578,\"y\":195.6125030517578,\"width\":750.4000244140625,\"height\":563.5875244140625,\"client\":750,\"scroll\":750},\"documentWidth\":1280,\"nativeLabel\":\"workspace\"}"
+    }
+  ]
+}

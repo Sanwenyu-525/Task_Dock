@@ -170,55 +170,70 @@ export const WORKFLOWS_ARTICLES: readonly HelpArticle[] = [
   {
     id: "help.workflows.planning-center",
     categoryId: "workflows",
-    status: "verified",
-    contentVersion: 1,
+    status: "needs_review",
+    contentVersion: 2,
     reviewedForVersion: "v0.11",
     translations: {
       "zh-CN": {
-        title: "规划中心：管理项目与内置路线图",
-        summary: "「我的项目」保存你的规划数据；「内置路线图」只读展示 task_dock 的功能状态。",
+        title: "路线图与协作：查看内置路线图或进入协作中心",
+        summary: "Ctrl+9 打开「路线图与协作」；你的项目、计划与资料在项目工作空间中管理。",
         sections: [
-          { type: "heading", text: "切换数据来源" },
+          { type: "heading", text: "查看内置路线图或打开协作中心" },
           {
             type: "steps",
             items: [
-              "进入 Ctrl+7「规划中心」，顶部可以切换「我的项目」与「内置路线图」。",
-              "在「我的项目」中创建并管理自己的项目、功能、步骤、进度和里程碑。",
-              "「内置路线图」来自 task_dock 的功能目录，只读展示功能状态，不会改动你的项目数据。",
+              "按 Ctrl+9 打开「路线图与协作」，在顶部选择「内置路线图」或「协作中心」。",
+              "在「内置路线图」中搜索 Task Dock 的功能或按状态筛选；这是只读目录，不会改动你的项目。",
+              "在「协作中心」中选择协作项目，再查看需求、Bug、方案或可视化。这里不是创建或归档工作空间项目的入口。",
+            ],
+          },
+          { type: "heading", text: "管理自己的工作空间项目" },
+          {
+            type: "steps",
+            items: [
+              "打开「工作空间」，选择项目；从项目概览了解进度，工作内容进入对应的专业模块。",
+              "打开「项目管理 → 目标与计划」维护项目计划、功能、步骤和里程碑；需要编辑项目目标、描述或目标日期时，使用「项目设置 → 项目目标资料」。",
             ],
           },
           {
             type: "note",
-            text: "MCP 外部 Agent 使用的是经授权的「我的项目」数据服务；它不会获得内置路线图或其他页面数据的隐式访问权限。",
+            text: "MCP 外部 Agent 只使用显式授权的项目数据服务，不会因打开这个页面而获得内置路线图或其他项目数据的访问权限。",
           },
         ],
       },
       "en-US": {
-        title: "Planning center: your projects and the built-in roadmap",
-        summary:
-          "\"My projects\" stores your planning data; \"Built-in roadmap\" shows Task Dock's feature status read-only.",
+        title: "Roadmap & Collaboration: browse the built-in roadmap or open Collaboration",
+        summary: "Ctrl+9 opens Roadmap & Collaboration. Manage your projects, plans, and project details in the project workspace.",
         sections: [
-          { type: "heading", text: "Switching data sources" },
+          { type: "heading", text: "Browse the built-in roadmap or open Collaboration" },
           {
             type: "steps",
             items: [
-              "Open the \"Planning center\" with Ctrl+7; the top switches between \"My projects\" and \"Built-in roadmap\".",
-              "In \"My projects\" you create and manage your own projects, features, steps, progress and milestones.",
-              "\"Built-in roadmap\" comes from Task Dock's feature catalog and shows feature statuses read-only; your project data is never touched.",
+              "Press Ctrl+9 to open Roadmap & Collaboration, then select Built-in roadmap or Collaboration at the top.",
+              "Search for Task Dock features or filter by status in Built-in roadmap. This catalog is read-only and does not change your projects.",
+              "In Collaboration, choose a collaboration project and view requirements, bugs, plans, or visuals. This is not where you create or archive workspace projects.",
+            ],
+          },
+          { type: "heading", text: "Manage your own workspace projects" },
+          {
+            type: "steps",
+            items: [
+              "Open Workspace and choose a project. Check progress in Overview, then go to the specialist module for your work.",
+              "Open Project Management → Goals & Plans to maintain plans, features, steps, and milestones. To edit the project goal, description, or target date, use Project Settings → Project goal details.",
             ],
           },
           {
             type: "note",
-            text: "External agents over MCP use the authorized \"My projects\" data service only; they never get implicit access to the built-in roadmap or any other page's data.",
+            text: "External agents over MCP use explicitly authorized project data services. Opening this page does not grant access to the built-in roadmap or any other project's data.",
           },
         ],
       },
     },
     keywords: {
-      "zh-CN": ["规划中心", "我的项目", "内置路线图", "项目", "里程碑", "功能状态"],
-      "en-US": ["planning center", "my projects", "built-in roadmap", "project", "milestone", "feature status"],
+      "zh-CN": ["路线图与协作", "内置路线图", "协作中心", "工作空间", "项目管理", "里程碑", "Ctrl+9"],
+      "en-US": ["roadmap & collaboration", "built-in roadmap", "collaboration", "workspace", "project management", "milestone", "Ctrl+9"],
     },
-    relatedFeatureIds: [],
-    relatedRouteIds: ["roadmap"],
+    relatedFeatureIds: ["workbench.planning-center"],
+    relatedRouteIds: ["roadmap", "workspace"],
   },
 ];

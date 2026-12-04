@@ -1,0 +1,902 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/capability/KnowledgeSection.test.tsx -t 第四轮
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ❯ src/components/capability/KnowledgeSection.test.tsx (53 tests | 4 failed | 47 skipped) 1718ms
+   ↓ KnowledgeSection 专项整改 > 统计口径同时标注当前视图与全局统计
+   ↓ KnowledgeSection 专项整改 > 作用域切换把 scope/projectId 下推后端，不做前端过滤
+   ↓ KnowledgeSection 专项整改 > 检索结果展示匹配类别、片段与来源，点击命中直接定位文档
+   ↓ KnowledgeSection 专项整改 > 输入搜索草稿不触发普通列表请求，Enter 才提交全文检索
+   ↓ KnowledgeSection 专项整改 > sourceKind 下推检索，搜索模式隐藏状态筛选
+   ↓ KnowledgeSection 专项整改 > 检索分页按 (docId, chunkOffset) 追加去重
+   ↓ KnowledgeSection 专项整改 > 新查询使旧分页响应失效，不混入新结果
+   ↓ KnowledgeSection 专项整改 > 快速切换文档时旧详情响应不能覆盖新文档
+   ↓ KnowledgeSection 专项整改 > 关闭详情后迟到响应不能重新打开
+   ↓ KnowledgeSection 专项整改 > 切换知识库清空旧详情且不保留空详情列
+   ↓ KnowledgeSection 专项整改 > 索引诊断展示失败原因并提供真实分块读取入口
+   ↓ KnowledgeSection 专项整改 > 关联选择器位于关联资源 Tab，不出现手输数据库 ID 输入框
+   ↓ KnowledgeSection 专项整改 > 窄屏按 nav/list/detail 分步切换，详情可返回文档列表
+   ↓ KnowledgeSection 专项整改 > 折叠导航后由兄弟 rail 重新展开
+   ↓ KnowledgeSection 专项整改 > 收藏与恢复是独立按钮，不触发知识库选择，也不存在嵌套按钮
+   ↓ KnowledgeSection 专项整改 > 没有知识库时给出可执行的新建入口
+   ↓ KnowledgeSection 专项整改 > 知识库为空时五种导入入口只出现一次，并显示库名与数量
+   ↓ KnowledgeSection 专项整改 > 筛选无结果时区分空库并提供清除筛选
+   ↓ KnowledgeSection 专项整改 > 导入部分失败时逐条展示失败原因并提供重试入口
+   ↓ KnowledgeSection 专项整改 > 导入提交前校验必填参数
+   ↓ KnowledgeSection 专项整改 > 导入明细超过上限时提示明细截断且计数完整
+   ↓ KnowledgeSection 专项整改 > 删除文档后关闭详情并刷新当前库
+   ↓ KnowledgeSection 专项整改 > 创建 personal 知识库时不绑定项目/工作区
+   ↓ KnowledgeSection 专项整改 > 列表加载失败显示错误态而不是空库
+   ↓ KnowledgeSection 专项整改 > 作用域切换后旧列表响应不覆盖新列表
+   ↓ KnowledgeSection 专项整改 > 成功反馈走全局 Toast，不创建知识库 Grid 行
+   ↓ KnowledgeSection 专项整改 > KbEditDialog 校验错误只出现一次，且不写页面级警告
+   ↓ KnowledgeSection 专项整改 > 服务端失败只发一条错误 Toast，弹窗保持打开
+   ↓ KnowledgeSection 专项整改 > 切换作用域立即清空旧列表，不等新响应
+   ↓ KnowledgeSection 专项整改 > 作用域请求失败时不回填旧作用域数据
+   ↓ KnowledgeSection 专项整改 > 快速切换知识库时旧文档请求不覆盖新库列表
+   ↓ KnowledgeSection 专项整改 > 重建 KB 过程中切库，旧 KB 不覆盖新库文档列表
+   ↓ KnowledgeSection 专项整改 > 重索引过程中切换文档，不会被强行切回旧文档
+   ↓ KnowledgeSection 专项整改 > 关联添加失败保留用户选择与标签，且不会重复提交
+   ↓ KnowledgeSection 专项整改 > 关联迟到响应不会污染新文档
+   ↓ KnowledgeSection 专项整改 > 检索草稿与已提交查询有明确区别，头部统计使用检索 total
+   ↓ KnowledgeSection 专项整改 > 切换知识库清理旧检索与草稿
+   ↓ KnowledgeSection 专项整改 > 详情 loading 与 error 都不允许删除，error 只提供重试和返回
+   ↓ KnowledgeSection 专项整改 > 文档切换重置详情 Tab，不保留旧诊断选择
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > A. 项目库重建完成只刷新全局，不覆盖已经打开的全局列表
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > B. 旧项目重索引不写入当前全局文档和统计
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > C. 收藏返回时不抢占全局首读，完成后刷新参数只读全局
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > D. 恢复归入操作使用原项目，延迟完成只刷新最新全局
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > E. 过期同 scopeKey 不复活：项目→全局→未归属→项目，乱序返回
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 仍可见的同库用新视图参数刷新，等待其首读且不抢占
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 项目创建晚到，不选择全局清单以外的库，也不关闭新作用域弹窗
+   ↓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 项目 p1→p2 切换同 scope 时，原子更新 projectId 与请求身份
+   × 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 全局：切换当前项目保留知识库、正文和检索，不重新加载 623ms
+     → Unable to find an element with the text: 全局作用域库. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"cap-section knowledge-section"[39m
+      [33mdata-pane[39m=[32m"nav"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"kb-nav-slot"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"cap-col kb-nav"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"cap-col-head"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m知识库导航[0m
+            [36m</span>[39m
+            [36m<span[39m
+              [33mclass[39m=[32m"cap-inline"[39m
+            [36m>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"新建知识库"[39m
+                [33mclass[39m=[32m"icon-btn sm"[39m
+                [33mtitle[39m=[32m"新建知识库"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33mclass[39m=[32m"lucide lucide-plus"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"13"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"13"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M5 12h14"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M12 5v14"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+              [36m</button>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"折叠侧栏"[39m
+                [33mclass[39m=[32m"icon-btn sm"[39m
+                [33mtitle[39m=[32m"折叠侧栏"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [0m‹[0m
+              [36m</button>[39m
+            [36m</span>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-busy[39m=[32m"true"[39m
+            [33mclass[39m=[32m"kb-nav-stats"[39m
+            [33mrole[39m=[32m"status"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"kb-stat-line"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"cap-muted"[39m
+              [36m>[39m
+                [0m当前视图[0m
+              [36m</span>[39m
+              [36m<strong>[39m
+                [0m—[0m
+              [36m</strong>[39m
+            [36m</div>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"kb-stat-line"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"cap-muted"[39m
+              [36m>[39m
+                [0m全局统计[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"cap-muted"[39m
+              [36m>[39m
+                [0m2 文档 · 1 已索引 · 1 失败[0m
+              [36m</span>[39m
+            [36m</div>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-label[39m=[32m"知识库作用域"[39m
+            [33mclass[39m=[32m"cap-scope-chips"[39m
+            [33mrole[39m=[32m"group"[39m
+          [36m>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"false"[39m
+              [33mclass[39m=[32m"btn xs"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m全部[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"true"[39m
+              [33mclass[39m=[32m"btn xs primary"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m全局[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"false"[39m
+              [33mclass[39m=[32m"btn xs"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m当前项目[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"false"[39m
+              [33mclass[39m=[32m"btn xs"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m未归属[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"cap-list"[39m
+          [36m/>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"kb-docs-slot"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"cap-col kb-docs"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"cap-col-head"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m知识库[0m
+            [36m</span>[39m
+            [36m<button[39m
+              [33mclass[39m=[32m"btn xs kb-back"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-arrow-left"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"12"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"12"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"m12 19-7-7 7-7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M19 12H5"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m [0m
+              [0m返回知识库[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"empty-state"[39m
+            [33mrole[39m=[32m"status"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"empty-title"[39m
+            [36m>[39m
+              [0m加载中…[0m
+            [36m</div>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 全部：切换当前项目保留知识库、正文和检索，不重新加载 237ms
+     → Unable to find an element with the text: 全局作用域库. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"cap-section knowledge-section"[39m
+      [33mdata-pane[39m=[32m"nav"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"kb-nav-slot"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"cap-col kb-nav"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"cap-col-head"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m知识库导航[0m
+            [36m</span>[39m
+            [36m<span[39m
+              [33mclass[39m=[32m"cap-inline"[39m
+            [36m>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"新建知识库"[39m
+                [33mclass[39m=[32m"icon-btn sm"[39m
+                [33mtitle[39m=[32m"新建知识库"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33mclass[39m=[32m"lucide lucide-plus"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"13"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"13"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M5 12h14"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M12 5v14"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+              [36m</button>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"折叠侧栏"[39m
+                [33mclass[39m=[32m"icon-btn sm"[39m
+                [33mtitle[39m=[32m"折叠侧栏"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [0m‹[0m
+              [36m</button>[39m
+            [36m</span>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-busy[39m=[32m"true"[39m
+            [33mclass[39m=[32m"kb-nav-stats"[39m
+            [33mrole[39m=[32m"status"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"kb-stat-line"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"cap-muted"[39m
+              [36m>[39m
+                [0m当前视图[0m
+              [36m</span>[39m
+              [36m<strong>[39m
+                [0m—[0m
+              [36m</strong>[39m
+            [36m</div>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"kb-stat-line"[39m
+            [36m>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"cap-muted"[39m
+              [36m>[39m
+                [0m全局统计[0m
+              [36m</span>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"cap-muted"[39m
+              [36m>[39m
+                [0m2 文档 · 1 已索引 · 1 失败[0m
+              [36m</span>[39m
+            [36m</div>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-label[39m=[32m"知识库作用域"[39m
+            [33mclass[39m=[32m"cap-scope-chips"[39m
+            [33mrole[39m=[32m"group"[39m
+          [36m>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"true"[39m
+              [33mclass[39m=[32m"btn xs primary"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m全部[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"false"[39m
+              [33mclass[39m=[32m"btn xs"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m全局[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"false"[39m
+              [33mclass[39m=[32m"btn xs"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m当前项目[0m
+            [36m</button>[39m
+            [36m<button[39m
+              [33maria-pressed[39m=[32m"false"[39m
+              [33mclass[39m=[32m"btn xs"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [0m未归属[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"cap-list"[39m
+          [36m/>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"kb-docs-slot"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"cap-col kb-docs"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"cap-col-head"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m知识库[0m
+            [36m</span>[39m
+            [36m<button[39m
+              [33mclass[39m=[32m"btn xs kb-back"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"lucide lucide-arrow-left"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"12"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"12"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"m12 19-7-7 7-7"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M19 12H5"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+              [0m [0m
+              [0m返回知识库[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"empty-state"[39m
+            [33mrole[39m=[32m"status"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"empty-title"[39m
+            [36m>[39m
+              [0m加载中…[0m
+            [36m</div>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 未归属：保留选中库，归入目标在操作发起时取当前项目 B 160ms
+     → expected [ [ 'project', 'p1' ], …(2) ] to deeply equal [ [ 'project', 'p1' ], …(1) ]
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 删除项目库晚到：保持全局库和已打开的正文 214ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 删除项目文档晚到：不关闭全局详情或重读旧库 253ms
+   × 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 导入项目库晚到：反馈完成，不刷新无关全局清单或正文 229ms
+     → expected [ [ 'project', 'p1' ], …(2) ] to deeply equal [ [ 'project', 'p1' ], …(1) ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/capability/KnowledgeSection.test.tsx > 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 全局：切换当前项目保留知识库、正文和检索，不重新加载
+TestingLibraryElementError: Unable to find an element with the text: 全局作用域库. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <div
+      class="cap-section knowledge-section"
+      data-pane="nav"
+    >
+      <div
+        class="kb-nav-slot"
+      >
+        <div
+          class="cap-col kb-nav"
+        >
+          <div
+            class="cap-col-head"
+          >
+            <span>
+              知识库导航
+            </span>
+            <span
+              class="cap-inline"
+            >
+              <button
+                aria-label="新建知识库"
+                class="icon-btn sm"
+                title="新建知识库"
+                type="button"
+              >
+                <svg
+                  class="lucide lucide-plus"
+                  fill="none"
+                  height="13"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="13"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M5 12h14"
+                  />
+                  <path
+                    d="M12 5v14"
+                  />
+                </svg>
+              </button>
+              <button
+                aria-label="折叠侧栏"
+                class="icon-btn sm"
+                title="折叠侧栏"
+                type="button"
+              >
+                ‹
+              </button>
+            </span>
+          </div>
+          <div
+            aria-busy="true"
+            class="kb-nav-stats"
+            role="status"
+          >
+            <div
+              class="kb-stat-line"
+            >
+              <span
+                class="cap-muted"
+              >
+                当前视图
+              </span>
+              <strong>
+                —
+              </strong>
+            </div>
+            <div
+              class="kb-stat-line"
+            >
+              <span
+                class="cap-muted"
+              >
+                全局统计
+              </span>
+              <span
+                class="cap-muted"
+              >
+                2 文档 · 1 已索引 · 1 失败
+              </span>
+            </div>
+          </div>
+          <div
+            aria-label="知识库作用域"
+            class="cap-scope-chips"
+            role="group"
+          >
+            <button
+              aria-pressed="false"
+              class="btn xs"
+              type="button"
+            >
+              全部
+            </button>
+            <button
+              aria-pressed="true"
+              class="btn xs primary"
+              type="button"
+            >
+              全局
+            </button>
+            <button
+              aria-pressed="false"
+              class="btn xs"
+              type="button"
+            >
+              当前项目
+            </button>
+            <button
+              aria-pressed="false"
+              class="btn xs"
+              type="button"
+            >
+              未归属
+            </button>
+          </div>
+          <div
+            class="cap-list"
+          />
+        </div>
+      </div>
+      <div
+        class="kb-docs-slot"
+      >
+        <div
+          class="cap-col kb-docs"
+        >
+          <div
+            class="cap-col-head"
+          >
+            <span>
+              知识库
+            </span>
+            <button
+              class="btn xs kb-back"
+              type="button"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-arrow-left"
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="12"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m12 19-7-7 7-7"
+                />
+                <path
+                  d="M19 12H5"
+                />
+              </svg>
+               
+              返回知识库
+            </button>
+          </div>
+          <div
+            class="empty-state"
+            role="status"
+          >
+            <div
+              class="empty-title"
+            >
+              加载中…
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:109:15
+ ❯ navSelectButton src/components/capability/KnowledgeSection.test.tsx:191:24
+    189| 
+    190| function navSelectButton(name: string): HTMLElement {
+    191|   const label = screen.getAllByText(name)[0];
+       |                        ^
+    192|   const button = label.closest("button");
+    193|   if (!button) throw new Error(`未找到知识库选择按钮: ${name}`);
+ ❯ src/components/capability/KnowledgeSection.test.tsx:1280:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/components/capability/KnowledgeSection.test.tsx > 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 全部：切换当前项目保留知识库、正文和检索，不重新加载
+TestingLibraryElementError: Unable to find an element with the text: 全局作用域库. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <div
+      class="cap-section knowledge-section"
+      data-pane="nav"
+    >
+      <div
+        class="kb-nav-slot"
+      >
+        <div
+          class="cap-col kb-nav"
+        >
+          <div
+            class="cap-col-head"
+          >
+            <span>
+              知识库导航
+            </span>
+            <span
+              class="cap-inline"
+            >
+              <button
+                aria-label="新建知识库"
+                class="icon-btn sm"
+                title="新建知识库"
+                type="button"
+              >
+                <svg
+                  class="lucide lucide-plus"
+                  fill="none"
+                  height="13"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="13"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M5 12h14"
+                  />
+                  <path
+                    d="M12 5v14"
+                  />
+                </svg>
+              </button>
+              <button
+                aria-label="折叠侧栏"
+                class="icon-btn sm"
+                title="折叠侧栏"
+                type="button"
+              >
+                ‹
+              </button>
+            </span>
+          </div>
+          <div
+            aria-busy="true"
+            class="kb-nav-stats"
+            role="status"
+          >
+            <div
+              class="kb-stat-line"
+            >
+              <span
+                class="cap-muted"
+              >
+                当前视图
+              </span>
+              <strong>
+                —
+              </strong>
+            </div>
+            <div
+              class="kb-stat-line"
+            >
+              <span
+                class="cap-muted"
+              >
+                全局统计
+              </span>
+              <span
+                class="cap-muted"
+              >
+                2 文档 · 1 已索引 · 1 失败
+              </span>
+            </div>
+          </div>
+          <div
+            aria-label="知识库作用域"
+            class="cap-scope-chips"
+            role="group"
+          >
+            <button
+              aria-pressed="true"
+              class="btn xs primary"
+              type="button"
+            >
+              全部
+            </button>
+            <button
+              aria-pressed="false"
+              class="btn xs"
+              type="button"
+            >
+              全局
+            </button>
+            <button
+              aria-pressed="false"
+              class="btn xs"
+              type="button"
+            >
+              当前项目
+            </button>
+            <button
+              aria-pressed="false"
+              class="btn xs"
+              type="button"
+            >
+              未归属
+            </button>
+          </div>
+          <div
+            class="cap-list"
+          />
+        </div>
+      </div>
+      <div
+        class="kb-docs-slot"
+      >
+        <div
+          class="cap-col kb-docs"
+        >
+          <div
+            class="cap-col-head"
+          >
+            <span>
+              知识库
+            </span>
+            <button
+              class="btn xs kb-back"
+              type="button"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-arrow-left"
+                fill="none"
+                height="12"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="12"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m12 19-7-7 7-7"
+                />
+                <path
+                  d="M19 12H5"
+                />
+              </svg>
+               
+              返回知识库
+            </button>
+          </div>
+          <div
+            class="empty-state"
+            role="status"
+          >
+            <div
+              class="empty-title"
+            >
+              加载中…
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:109:15
+ ❯ navSelectButton src/components/capability/KnowledgeSection.test.tsx:191:24
+    189| 
+    190| function navSelectButton(name: string): HTMLElement {
+    191|   const label = screen.getAllByText(name)[0];
+       |                        ^
+    192|   const button = label.closest("button");
+    193|   if (!button) throw new Error(`未找到知识库选择按钮: ${name}`);
+ ❯ src/components/capability/KnowledgeSection.test.tsx:1280:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/components/capability/KnowledgeSection.test.tsx > 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 未归属：保留选中库，归入目标在操作发起时取当前项目 B
+AssertionError: expected [ [ 'project', 'p1' ], …(2) ] to deeply equal [ [ 'project', 'p1' ], …(1) ]
+
+- Expected
++ Received
+
+@@ -5,6 +5,10 @@
+    ],
+    [
+      "unowned",
+      undefined,
+    ],
++   [
++     "unowned",
++     undefined,
++   ],
+  ]
+
+ ❯ src/components/capability/KnowledgeSection.test.tsx:1302:28
+    1300|       await screen.findByRole("button", { name: "归入当前项目" });
+    1301|       view.rerender(<ProjectContextProvider value={context("p2")}><Kno…
+    1302|       expect(listScopes()).toEqual([["project", "p1"], ["unowned", und…
+       |                            ^
+    1303|       expect(navSelectButton(unowned.name).getAttribute("aria-pressed"…
+    1304|       to("归入当前项目");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/components/capability/KnowledgeSection.test.tsx > 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 第四轮：当前项目与知识库查询独立 > 导入项目库晚到：反馈完成，不刷新无关全局清单或正文
+AssertionError: expected [ [ 'project', 'p1' ], …(2) ] to deeply equal [ [ 'project', 'p1' ], …(1) ]
+
+- Expected
++ Received
+
+@@ -5,6 +5,10 @@
+    ],
+    [
+      "global",
+      undefined,
+    ],
++   [
++     "global",
++     undefined,
++   ],
+  ]
+
+ ❯ src/components/capability/KnowledgeSection.test.tsx:1378:28
+    1376|       }));
+    1377|       expect(useUiStore.getState().toasts.some(({ message }) => messag…
+    1378|       expect(listScopes()).toEqual([["project", "p1"], ["global", unde…
+       |                            ^
+    1379|       expect(api.capabilityDocumentList.mock.calls).toEqual(docCalls);
+    1380|       expect(api.capabilityDocumentGet.mock.calls).toEqual(detailCalls…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 2 passed | 47 skipped (53)
+   Start at  18:36:34
+   Duration  31.35s (transform 2.57s, setup 58ms, collect 9.66s, tests 1.72s, environment 18.78s, prepare 678ms)
+

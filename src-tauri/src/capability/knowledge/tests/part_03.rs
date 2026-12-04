@@ -287,22 +287,22 @@ fn search_pagination_counts_documents_not_chunks() {
     let db = Db::open_in_memory().unwrap();
     let kb_id = kb(&db, "检索分页库");
 
-    // 一篇文档在多个分块（含 200 字符重叠窗口）命中同一关键词。
+    // 第一块不命中：后续多个分块才含关键词，命中偏移不能用 0 占位。
     let long_body = format!(
-        "Needle {} Needle {} Needle end",
-        "A".repeat(1100),
+        "{} Needle {} Needle end",
+        "A".repeat(1300),
         "B".repeat(1100)
     );
     let (_, doc_multi) = create_text_impl(&db, &kb_id, "正文多块", &long_body).unwrap();
     let doc_multi = doc_multi.unwrap();
     let (_, doc_body) = create_text_impl(&db, &kb_id, "正文命中文档", "只有一次 Needle").unwrap();
     let doc_body = doc_body.unwrap();
-    let (_, doc_prefix) = create_text_impl(&db, &kb_id, "Needle 前缀标题", "普通正文").unwrap();
+    let (_, doc_prefix) = create_text_impl(&db, &kb_id, "Needle 前缀标题", "前缀标题的普通正文").unwrap();
     let doc_prefix = doc_prefix.unwrap();
     let (_, doc_contains) =
-        create_text_impl(&db, &kb_id, "标题包含 Needle 文档", "普通正文").unwrap();
+        create_text_impl(&db, &kb_id, "标题包含 Needle 文档", "标题包含场景的普通正文").unwrap();
     let doc_contains = doc_contains.unwrap();
-    let (_, doc_exact) = create_text_impl(&db, &kb_id, "Needle", "普通正文").unwrap();
+    let (_, doc_exact) = create_text_impl(&db, &kb_id, "Needle", "标题完全相等场景的普通正文").unwrap();
     let doc_exact = doc_exact.unwrap();
 
     // 多分块文档确实有 >=2 个块含关键词；命中分块偏移必须是其中某个块的起点。
@@ -319,7 +319,7 @@ fn search_pagination_counts_documents_not_chunks() {
     let chunk_starts: Vec<i64> = db
         .with_read(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT start_offset FROM knowledge_chunks WHERE doc_id=?1 ORDER BY ordinal",
+                "SELECT start_offset FROM knowledge_chunks WHERE doc_id=?1 AND content LIKE '%Needle%' ORDER BY ordinal",
             )?;
             let rows = stmt.query_map([&doc_multi], |r| r.get(0))?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -348,30 +348,28 @@ fn search_pagination_counts_documents_not_chunks() {
     let mut collected = Vec::new();
     let mut offsets = Vec::new();
     let mut pages = Vec::new();
+    let mut checked_chunk_hit = false;
     for offset in [0usize, 2, 4] {
         let page = search_impl(&db, "Needle", &[], None, None, 2, offset as u32).unwrap();
         assert_eq!(page.total, 5, "total 必须是去重后的文档数");
         assert_eq!(page.offset, offset, "offset 以文档为单位");
-        assert!(
-            page.hits.len() <= 2,
-            "limit 必须限制文档命中数，不能按 chunk 行放大"
-        );
+        assert_eq!(page.hits.len(), if offset == 4 { 1 } else { 2 });
+        for hit in &page.hits {
+            if hit.doc_id == doc_multi {
+                checked_chunk_hit = true;
+                assert!(
+                    hit.chunk_offset > 0 && chunk_starts.first() == Some(&hit.chunk_offset),
+                    "chunkOffset 必须是实际命中分块的 start_offset"
+                );
+                assert!(hit.snippet.contains("Needle"));
+            }
+        }
         collected.extend(page.hits.iter().map(|hit| hit.doc_id.clone()));
         offsets.push(page.offset);
         pages.push(page.has_more);
     }
-    for hit in search_impl(&db, "Needle", &[], None, None, 2, 0)
-        .unwrap()
-        .hits
-    {
-        if hit.doc_id == doc_multi {
-            assert!(
-                chunk_starts.contains(&hit.chunk_offset),
-                "chunkOffset 必须是命中分块 start_offset"
-            );
-            assert!(hit.snippet.contains("Needle"));
-        }
-    }
+    assert!(checked_chunk_hit, "测试必须真正检查多分块正文命中的偏移");
+
     let all = search_impl(&db, "Needle", &[], None, None, 10, 0).unwrap();
     assert_eq!(all.total, 5);
     assert_eq!(all.hits.len(), 5);

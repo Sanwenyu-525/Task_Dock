@@ -1,0 +1,19 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/capability/knowledge/KnowledgeChunkList.test.tsx (8 tests) 457ms
+ ✓ src/components/capability/KnowledgeSection.test.tsx (47 tests) 9592ms
+   ✓ KnowledgeSection 专项整改 > 作用域切换把 scope/projectId 下推后端，不做前端过滤  461ms
+   ✓ KnowledgeSection 专项整改 > 新查询使旧分页响应失效，不混入新结果  302ms
+   ✓ KnowledgeSection 专项整改 > 关联添加失败保留用户选择与标签，且不会重复提交  324ms
+   ✓ KnowledgeSection 专项整改 > 关联迟到响应不会污染新文档  418ms
+   ✓ KnowledgeSection 专项整改 > 切换知识库清理旧检索与草稿  313ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > B. 旧项目重索引不写入当前全局文档和统计  362ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > D. 恢复归入操作使用原项目，延迟完成只刷新最新全局  344ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > 项目创建晚到，不选择全局清单以外的库，也不关闭新作用域弹窗  334ms
+
+ Test Files  2 passed (2)
+      Tests  55 passed (55)
+   Start at  12:24:07
+   Duration  17.26s (transform 1.62s, setup 79ms, collect 6.57s, tests 10.05s, environment 5.90s, prepare 373ms)
+

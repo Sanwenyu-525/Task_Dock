@@ -25,7 +25,7 @@ import {
 } from "react";
 import {
   AlertTriangle, FolderOpen, Globe2, Info, LayoutGrid, Link2, Loader2, MoreHorizontal, OctagonX, Pencil, Plus,
-  Power, RefreshCw, SquareX, Star, Trash2, EyeOff, Eye, X,
+  Power, RefreshCw, SquareX, Star, Tags, Trash2, EyeOff, Eye, X,
 } from "lucide-react";
 import { useUiStore } from "../../store/useUiStore";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
@@ -1093,7 +1093,10 @@ export default function AppsPanel() {
               </button>
             </div>
             <section className="apps-rail-section" aria-label={tr("apps.rail.view")}>
-              <p className="apps-rail-label">{tr("apps.rail.view")}</p>
+              <h3 className="apps-rail-label">
+                <LayoutGrid size={15} aria-hidden="true" />
+                <span>{tr("apps.rail.view")}</span>
+              </h3>
               <div className="apps-rail-nav">
                 {FILTERS.map((item) => (
                   <button
@@ -1112,9 +1115,11 @@ export default function AppsPanel() {
             </section>
             {appCategories.length > 0 && (
               <section className="apps-rail-section" aria-label={tr("apps.rail.categories")}>
-                <p className="apps-rail-label">
-                  {tr("apps.rail.categories")} <em>{appCategories.length}</em>
-                </p>
+                <h3 className="apps-rail-label">
+                  <Tags size={15} aria-hidden="true" />
+                  <span>{tr("apps.rail.categories")}</span>
+                  <em aria-hidden="true">{appCategories.length}</em>
+                </h3>
                 <div className="apps-rail-nav">
                   <button
                     type="button"

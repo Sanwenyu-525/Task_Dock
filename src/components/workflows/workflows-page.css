@@ -6,12 +6,16 @@
  * 颜色/圆角一律沿用语义 Token，不硬编码。
  */
 
+.tab-content-workflows > .workflows-panel:not(.wf-editor-page) {
+  padding-inline: var(--layout-page-gutter-remainder, var(--layout-page-gutter));
+}
+
 /* 统计行（2026-11-15 R2）：四张同高统计卡，数字是视觉主信息；只显示真实
    数据源（列表 / 启用数 / 活动运行 / 最近运行），没有「今日完成」时不伪造。 */
 .workflows-panel .wf-stat-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2-5);
+  gap: var(--card-gap);
 }
 
 .workflows-panel .wf-stat-chip {
@@ -63,13 +67,17 @@
    左栏只负责选择（不重复操作按钮），中栏展示真实步骤定义与操作，右栏保留
    当前执行与最近运行；窄内容区按容器宽度降级为两栏/单栏。 */
 .workflows-panel .wf-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+  padding-block-end: var(--page-pad-y);
   container-type: inline-size;
   container-name: wf-body;
 }
 .workflows-panel .wf-main {
   display: grid;
-  grid-template-columns: minmax(210px, 260px) minmax(360px, 1fr) minmax(280px, 330px);
-  gap: var(--space-3-5);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--card-gap);
   align-items: stretch;
   min-width: 0;
   min-height: 0;
@@ -86,6 +94,7 @@
   background: var(--surface-raised);
 }
 .workflows-panel .wf-detail-col {
+  grid-column: span 2;
   display: flex;
   flex-direction: column;
   gap: var(--space-3-5);
@@ -101,13 +110,16 @@
 }
 @container wf-body (max-width: 880px) {
   .workflows-panel .wf-main {
-    grid-template-columns: minmax(200px, 230px) minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workflows-panel .wf-detail-col {
+    grid-column: auto;
   }
   .workflows-panel .wf-side-col {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    align-items: stretch;
   }
 }
 @container wf-body (max-width: 760px) {
@@ -243,10 +255,16 @@
 /* 中栏：选中工作流的定义与操作。 */
 .workflows-panel .wf-detail-empty {
   min-height: 280px;
+  flex: 1 1 auto;
   display: grid;
   place-items: center;
+  padding: var(--card-pad-y) var(--card-pad-x);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
 }
 .workflows-panel .wf-detail-card {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -504,7 +522,8 @@
 
 /* 当前执行卡：有活动运行时列出真实步骤状态；无运行时是真实空态。 */
 .workflows-panel .wf-current {
-  padding: var(--space-3) var(--space-3-5);
+  flex: 1 1 auto;
+  padding: var(--card-pad-y) var(--card-pad-x);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -602,19 +621,16 @@
   justify-content: flex-end;
   margin-top: var(--space-2);
 }
-.workflows-panel .wf-current-empty {
+/* 空态说明与 CTA 成组居中；标题和执行中的步骤列表保持原有左对齐。 */
+.workflows-panel .wf-current:has(> .wf-current-empty) {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  font-size: var(--font-size-caption);
-  color: var(--text-secondary);
 }
-.workflows-panel .wf-current-empty > p {
-  margin: 0;
-}
-.workflows-panel .wf-current-empty .btn {
-  margin-top: var(--space-1);
+
+.workflows-panel .wf-current > .wf-current-empty {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: var(--space-3) 0;
 }
 
 /* 活动进度条（复用首页 wb-wf-bar 的形态语义，作用域为本页）。 */

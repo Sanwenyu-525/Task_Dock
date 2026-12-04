@@ -1,0 +1,15 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/capability/KnowledgeSection.test.tsx src/components/capability/knowledge/KnowledgeChunkList.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/capability/knowledge/KnowledgeChunkList.test.tsx (8 tests) 409ms
+ ✓ src/components/capability/KnowledgeSection.test.tsx (56 tests) 7238ms
+
+ Test Files  2 passed (2)
+      Tests  64 passed (64)
+   Start at  18:38:39
+   Duration  15.57s (transform 1.88s, setup 105ms, collect 7.60s, tests 7.65s, environment 6.05s, prepare 419ms)
+

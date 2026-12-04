@@ -22,6 +22,15 @@
  * - 悬停/菜单展开不改变卡片高度，动作行不因内容长短换基线。
  */
 
+.clipboard-page {
+  padding-inline: var(--layout-page-gutter);
+  padding-block-start: var(--space-2-5);
+}
+
+.clipboard-page > .wb-page-header {
+  padding: 0 0 var(--space-3);
+}
+
 /* 页面主区与可选右栏同一行：外壳有详情宿主时右栏由外壳承担；没有宿主且
    页面足够宽时，页面用同一套 .wb-context 表面自己挂载右栏，不复制第二套检查器。 */
 .clipboard-page .clip-page-main {
@@ -29,9 +38,6 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  /* 本页 tab 内边距为 0，水平留白走全局页面留白 Token（左右同值、随内容宽度
-     收敛）；页头/工具条/页脚/分栏卡面共用同一基线。 */
-  padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
 }
 
 .clipboard-page .clip-page-main > .workspace-split-frame {
@@ -58,6 +64,10 @@
 .clipboard-page .clip-body {
   container-type: inline-size;
   container-name: clip-page;
+  /* 列表首尾留白与同层工作台一致；不影响快捷抽屉。 */
+  padding-block: var(--page-pad-y);
+  padding-inline: var(--layout-page-gutter);
+  scrollbar-gutter: stable both-edges;
 }
 
 /* 页头标题：对照效果图升一档（仅页面态；抽屉仍是原小字标题） */

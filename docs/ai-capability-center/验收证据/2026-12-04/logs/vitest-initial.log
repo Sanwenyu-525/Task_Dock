@@ -1,0 +1,15 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/capability/knowledge/KnowledgeChunkList.test.tsx (8 tests) 346ms
+ ✓ src/components/capability/KnowledgeSection.test.tsx (45 tests) 6627ms
+   ✓ KnowledgeSection 专项整改 > 关联迟到响应不会污染新文档  406ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > A. 项目库重建完成只刷新全局，不覆盖已经打开的全局列表  325ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > B. 旧项目重索引不写入当前全局文档和统计  615ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > D. 恢复归入操作使用原项目，延迟完成只刷新最新全局  523ms
+
+ Test Files  2 passed (2)
+      Tests  53 passed (53)
+   Start at  12:21:29
+   Duration  12.46s (transform 1.22s, setup 50ms, collect 5.31s, tests 6.97s, environment 4.22s, prepare 281ms)
+

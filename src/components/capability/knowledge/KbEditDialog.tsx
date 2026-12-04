@@ -21,6 +21,7 @@ interface KbEditDialogProps {
   mode: "create" | "edit";
   base: KnowledgeBase | null;
   projects: ReadonlyArray<{ id: string; name: string }>;
+  activeProjectId?: string | null;
   busy: boolean;
   onClose: () => void;
   onSubmit: (payload: KbEditPayload) => Promise<boolean>;
@@ -32,6 +33,7 @@ export default function KbEditDialog({
   mode,
   base,
   projects,
+  activeProjectId,
   busy,
   onClose,
   onSubmit,
@@ -66,6 +68,9 @@ export default function KbEditDialog({
     setKind(next);
     setFormError(null);
     if (next !== "project") setProjectId("");
+    else if (mode === "create" && !projectId && projects.some(({ id }) => id === activeProjectId)) {
+      setProjectId(activeProjectId ?? "");
+    }
     if (next !== "workspace") setWorkspaceId("");
   }
 

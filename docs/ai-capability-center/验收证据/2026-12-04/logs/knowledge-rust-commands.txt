@@ -1,0 +1,4 @@
+2026-12-04T12:38:04.2867621+08:00 | 2026-12-04T12:42:46.9003701+08:00 | exit=101 | npm run cargo -- test --lib search_pagination_counts_documents_not_chunks -- --nocapture
+2026-12-04T12:42:46.9178960+08:00 | 2026-12-04T12:47:41.8985887+08:00 | exit=101 | npm run cargo -- test --lib capability::knowledge
+2026-12-04T12:43:45.9529377+08:00 | 2026-12-04T12:51:21.0879081+08:00 | exit=0 | TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib search_pagination_counts_documents_not_chunks -- --nocapture (fixture corrected)
+2026-12-04T12:51:24.4650655+08:00 | 2026-12-04T12:51:37.8977204+08:00 | exit=0 | C:\Users\ASUS\AppData\Local\Temp\task-dock-windows-phase1-r2-dev-20261204\debug\deps\task_dock_lib-08fa909796387fff.exe capability::knowledge --test-threads=2 | verified test binary SHA256=0782ACE86F9FCB981F3DE38C90012B12CE4B4924795A6CCCA6AB04DBA58B0CD0

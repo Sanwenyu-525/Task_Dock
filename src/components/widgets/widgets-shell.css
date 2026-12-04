@@ -10,7 +10,7 @@
   flex-direction: column;
   gap: var(--space-3);
   min-height: 100%;
-  padding: 2px 2px var(--space-4);
+  padding: 2px var(--layout-page-gutter-remainder, var(--layout-page-gutter)) var(--space-4);
 
   /* 微件页局部材质：柔光/清透玻璃预设下，半透明卡面会让底层页面文字透出。
      这里仅把本页卡片提升为实色表面（取主题的胶囊实色），不改变全局胶囊与
@@ -93,9 +93,15 @@
   /* 列数由 .ui-adaptive-grid 的 auto-fill minmax(--layout-card-min, 1fr) 按内容
      宽度自然算出，不再手写 1/2/3 列断点；宽屏不再封顶三列留下大片空白。 */
   gap: var(--space-3);
-  /* 卡片按内容自然高度排列，不为了填满行高而拉伸内容。 */
-  align-items: start;
+  /* 同行卡片齐边，网格各行仍按内容定高。 */
+  align-items: stretch;
   align-content: start;
+}
+
+.widgets-grid > .widget-card {
+  max-width: none;
+  justify-self: stretch;
+  align-self: stretch;
 }
 
 /* 工作台内所有微件同宽铺满网格：尺寸语义只作用于桌面独立窗口，

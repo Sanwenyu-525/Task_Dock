@@ -528,7 +528,6 @@ export default function WorkflowsPanel() {
                   </p>
                 ) : (
                   <EmptyState
-                    framed
                     icon={<WorkflowIcon size={22} aria-hidden="true" />}
                     hint={
                       <>
@@ -790,17 +789,17 @@ export default function WorkflowsPanel() {
                 </div>
               </>
             ) : (
-              <div className="wf-current-empty">
-                <p>当前没有运行中的工作流。</p>
-                <p className="wf-hint-text">选择左侧工作流点击「运行」，或从模板创建第一条固定顺序流程。</p>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => void openEditor(null, WORKFLOW_TEMPLATES[0])}
-                >
-                  <Sparkles size={13} aria-hidden="true" /> 从模板创建
-                </button>
-              </div>
+              <EmptyState
+                className="wf-current-empty"
+                size="sm"
+                title="当前没有运行中的工作流。"
+                hint="选择左侧工作流点击「运行」，或从模板创建第一条固定顺序流程。"
+                action={
+                  <button type="button" className="btn sm" onClick={() => void openEditor(null, WORKFLOW_TEMPLATES[0])}>
+                    <Sparkles size={13} aria-hidden="true" /> 从模板创建
+                  </button>
+                }
+              />
             )}
           </section>
 

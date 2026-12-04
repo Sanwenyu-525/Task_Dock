@@ -6,7 +6,7 @@
      --status-*），不自造颜色/圆角/阴影；布局随 320/400 窄窗折行。 */
 
   .help-panel {
-    padding: var(--space-3-5) var(--space-4) var(--space-5);
+    padding: var(--space-3-5) var(--layout-page-gutter-remainder, var(--layout-page-gutter)) var(--space-5);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -132,7 +132,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2-5);
-    max-width: min(72ch, 100%);
+    inline-size: min(72ch, 100%);
+    margin-inline: auto;
   }
 
   .help-article-title {
@@ -339,9 +340,22 @@
     max-width: none;
   }
 
+  .help-panel > .wb-page-header {
+    padding-inline: 0;
+  }
+
   .help-toolbar {
+    align-items: stretch;
     flex-wrap: wrap;
     min-width: 0;
+  }
+
+  .help-toolbar > :is(.ui-search, .onboarding-reopen-btn) {
+    min-block-size: var(--layout-row-min);
+  }
+
+  .help-toolbar > .onboarding-reopen-btn {
+    block-size: auto;
   }
 
   .help-toolbar-count {
@@ -522,10 +536,13 @@
     min-height: var(--layout-hit-target, 32px);
   }
 
-  .help-item.is-active {
-    border-color: color-mix(in srgb, var(--accent) 35%, var(--border-subtle));
-    background: color-mix(in srgb, var(--accent) 8%, var(--surface-raised));
-    box-shadow: inset 2px 0 0 var(--accent);
+  .help-item[aria-pressed="true"] {
+    background: var(--menu-active-face);
+    color: var(--menu-active-text);
+  }
+
+  .help-item[aria-pressed="true"] .help-item-title {
+    color: inherit;
   }
 
   .help-reader-empty {

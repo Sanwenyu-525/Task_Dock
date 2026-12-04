@@ -1,0 +1,16 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/capability/KnowledgeSection.test.tsx src/components/capability/knowledge/KnowledgeChunkList.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/capability/knowledge/KnowledgeChunkList.test.tsx (8 tests) 386ms
+ ✓ src/components/capability/KnowledgeSection.test.tsx (55 tests) 7709ms
+   ✓ KnowledgeSection 专项整改 > 作用域切换把 scope/projectId 下推后端，不做前端过滤  319ms
+
+ Test Files  2 passed (2)
+      Tests  63 passed (63)
+   Start at  18:37:33
+   Duration  15.00s (transform 1.54s, setup 80ms, collect 6.51s, tests 8.09s, environment 5.08s, prepare 542ms)
+

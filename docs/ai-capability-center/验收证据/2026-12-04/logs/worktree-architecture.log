@@ -1,0 +1,47 @@
+
+> task-dock@0.5.0 arch:guard
+> node scripts/architecture/architecture-guard.mjs
+
+
+TaskDock 架构守卫 · stage=report
+规则 10 条 · 违规 178（有效 159 / 例外 19）
+
+[error] FEAT-001 页面必须经 Feature Registry 登记: 0（例外 0，有效 0）
+[error] LAYER-001 lib 不得反向依赖 store: 22（例外 13，有效 9）
+   - src/lib/agentOperationRefresh.ts:11 — lib 层 import store: ../store/useAgentOperationsStore
+   - src/lib/agentOperationRefresh.ts:12 — lib 层 import store: ../store/usePlanningStore
+   - src/lib/agentOperationRefresh.ts:13 — lib 层 import store: ../store/useTasksStore
+   - src/lib/agentOperationRefresh.ts:14 — lib 层 import store: ../store/useNotesStore
+   - src/lib/audioNotification.ts:24 — lib 层 import store: ../store/useSettingsStore [例外]
+   - src/lib/commandRegistry.ts:14 — lib 层 import store: ../store/useUiStore [例外]
+   - src/lib/consistencyChecks.ts:13 — lib 层 import store: ../store/useSettingsStore [例外]
+   - src/lib/crossTab/initialize.ts:9 — lib 层 import store: ../../store/useTransferStore
+   ... 另有 14 条
+[warn] LAYER-002 IPC 出口唯一: 6（例外 5，有效 1）
+   - src/lib/closeTrace.ts:1 — 直连 @tauri-apps/api/core 的 invoke
+   - src/lib/dragCursorSession.ts:1 — 直连 @tauri-apps/api/core 的 invoke [例外]
+   - src/lib/errors.ts:1 — 直连 @tauri-apps/api/core 的 invoke [例外]
+   - src/lib/widgets/desktopBridge.ts:1 — 直连 @tauri-apps/api/core 的 invoke [例外]
+   - src/workbench/creative/ipc.ts:1 — 直连 @tauri-apps/api/core 的 invoke [例外]
+   - src/workbench/windowFrame.ts:1 — 直连 @tauri-apps/api/core 的 invoke [例外]
+[error] ERROR-001 禁止重复定义全局错误模型: 1（例外 1，有效 0）
+   - src/lib/errors.ts | src-tauri/src/error.rs | apps/mobile/src/lib/errors.ts — AppError 在 3 处定义: src/lib/errors.ts, src-tauri/src/error.rs, apps/mobile/src/lib/errors.ts [例外]
+[error] MOB-001 UI/screens 不得直接访问数据库: 0（例外 0，有效 0）
+[error] DOMAIN-001 Domain 不得依赖 React/Tauri/平台: 0（例外 0，有效 0）
+[error] DUP-001 重复源码树检测: 2（例外 0，有效 2）
+   - src-tauri/components/ — 检测到平行源码树（354 个源文件），当前不参与构建，需确认所有权
+   - src-tauri/boot/ — 检测到平行源码树（2 个源文件），当前不参与构建，需确认所有权
+[warn] DOC-001 文档关键数字与源码一致: 0（例外 0，有效 0）
+[warn] CIRC-001 禁止循环依赖: 0（例外 0，有效 0）
+[warn] UI-IMPORT-001 公共组件统一出口: 147（例外 0，有效 147）
+   - src/components/actions/ActionCenterPanel.tsx:23 — 绕过 ui/index.ts 直接引用 components/ui/AgentIcon: ../ui/AgentIcon
+   - src/components/agents/stats/AgentStatsView.tsx:16 — 绕过 ui/index.ts 直接引用 components/ui/Select: ../../ui/Select
+   - src/components/capsule/AgentsLite.tsx:20 — 绕过 ui/index.ts 直接引用 components/ui/AgentIcon: ../ui/AgentIcon
+   - src/components/capsule/ClipboardLiteViews.FilesView.tsx:8 — 绕过 ui/index.ts 直接引用 components/ui/overlay: ../ui/overlay
+   - src/components/capsule/ClipboardLiteViews.GroupView.tsx:9 — 绕过 ui/index.ts 直接引用 components/ui/overlay: ../ui/overlay
+   - src/components/capsule/ClipboardLiteViews.ImageView.tsx:12 — 绕过 ui/index.ts 直接引用 components/ui/overlay: ../ui/overlay
+   - src/components/capsule/ClipboardLiteViews.TextView.tsx:9 — 绕过 ui/index.ts 直接引用 components/ui/overlay: ../ui/overlay
+   - src/components/capsule/ClipboardTargetView.tsx:22 — 绕过 ui/index.ts 直接引用 components/ui/overlay: ../ui/overlay
+   ... 另有 139 条
+
+报告模式：不阻断构建。阶段升级见 docs/adr/0005-architecture-guard-phased.md

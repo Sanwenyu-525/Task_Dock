@@ -1,0 +1,1 @@
+exit=2 | npm run build -- --outDir [isolated C temp]

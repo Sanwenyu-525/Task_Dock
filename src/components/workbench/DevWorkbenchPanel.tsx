@@ -316,7 +316,7 @@ export default function DevWorkbenchPanel() {
             <DevProjectContext />
           </div>
 
-          {/* 第二层：Agent 运行与验收工作台并排。验收内容块多，保留略宽一列；
+          {/* 第二层：Agent 运行与验收工作台复用同一对等宽轨道；
               不再把交接包堆在 Agent 下方造成右侧大片空白。 */}
           <div className="wb-dev-grid wb-dev-grid--runtime">
             <AgentSummarySection />

@@ -254,8 +254,8 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
   {
     id: "help.quickstart.hotkeys",
     categoryId: "quickstart",
-    status: "verified",
-    contentVersion: 1,
+    status: "needs_review",
+    contentVersion: 2,
     reviewedForVersion: "v0.11",
     translations: {
       "zh-CN": {
@@ -268,9 +268,10 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
             items: [
               "Ctrl+1 任务，Ctrl+2 Agent，Ctrl+3 行动，Ctrl+4 剪贴板。",
               "Ctrl+5 快速收集（收集箱），Ctrl+6 文件暂存。",
-              "Ctrl+7 工作流，Ctrl+8 历史，Ctrl+9 规划中心，Ctrl+0 设置。",
+              "Ctrl+7 工作流，Ctrl+8 历史，Ctrl+9 路线图与协作，Ctrl+0 设置。",
             ],
           },
+          { type: "paragraph", text: "Ctrl+9 可查看内置路线图或协作中心；要管理自己的项目计划，请进入「工作空间 → 选择项目 → 项目管理 → 目标与计划」。" },
           { type: "heading", text: "全局操作" },
           {
             type: "paragraph",
@@ -302,9 +303,10 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
             items: [
               "Ctrl+1 Tasks, Ctrl+2 Agents, Ctrl+3 Actions, Ctrl+4 Clipboard.",
               "Ctrl+5 Inbox (quick capture), Ctrl+6 File shelf.",
-              "Ctrl+7 Workflows, Ctrl+8 History, Ctrl+9 Roadmap, Ctrl+0 Settings.",
+              "Ctrl+7 Workflows, Ctrl+8 History, Ctrl+9 Roadmap & Collaboration, Ctrl+0 Settings.",
             ],
           },
+          { type: "paragraph", text: "Use Ctrl+9 for the built-in roadmap or Collaboration. To manage your own plans, open Workspace, choose a project, then go to Project Management → Goals & Plans." },
           { type: "heading", text: "Global actions" },
           {
             type: "paragraph",
@@ -331,7 +333,7 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
       "en-US": ["shortcuts", "hotkeys", "Ctrl+K", "Ctrl+Shift+F", "record", "conflict"],
     },
     relatedFeatureIds: ["ux.custom-hotkeys", "core.global-search"],
-    relatedRouteIds: ["settings", "tasks"],
+    relatedRouteIds: ["settings", "tasks", "roadmap", "workspace"],
   },
   {
     id: "help.quickstart.help-center",

@@ -1,7 +1,6 @@
 //! 开发工作空间概览（2026-11-28 按效果图重构）。
 //!
-//! 结构：四个指标卡 → 「最近开发事项 / 仓库概览 / 下一步」三列 → 「Agent 接续 /
-//! 构建与验收」两行 → 验收口径说明条。
+//! 结构：同一套等宽列承载指标、仓库概览与下一步；研发计划、近期事项、接续与构建表格整行展示。
 //!
 //! 数据口径：全部来自真实来源——项目上下文的开发事项与关联任务、开发项目 Git
 //! 只读探测、`dws_git_risk_probe` 风险、`dws_build_trace` 台账与人工验收记录、
@@ -50,6 +49,7 @@ import {
 } from "./ui";
 import { VERDICT_LABELS } from "./types";
 import "./d1.css";
+import "./overview.css";
 
 interface OverviewData {
   risk: DwsGitRisk | null;
@@ -324,7 +324,7 @@ export default function OverviewPanel({
   const handoffVerdict = data.handoff?.latestAcceptanceVerdict ?? null;
 
   return (
-    <div className="d1-page" aria-label="开发工作空间概览">
+    <div className="d1-page d1-overview" aria-label="开发工作空间概览">
       {project.rootPath && !project.rootExists ? (
         <D1Note tone="danger" icon={AlertTriangle}>
           工作目录不存在（登记仍保留，可在「设置」重新指定）。Git 与构建数据可能退化为未读取。
@@ -345,15 +345,15 @@ export default function OverviewPanel({
         </D1Note>
       ) : null}
 
-      <div className="d1-cols" data-cols="4" aria-label="开发统计">
+      <div className="d1-overview-grid" aria-label="开发统计">
         <D1Stat icon={ClipboardList} tone="brand" label="开发事项" value={value(items.length)} />
         <D1Stat icon={Clock} tone="info" label="进行中" value={value(doing)} />
         <D1Stat icon={CheckCircle2} tone="success" label="已完成" value={value(done)} />
         <D1Stat icon={Link2} tone="info" label="关联任务" value={value(links.length)} />
       </div>
 
-      <div className="d1-cols-12">
-        <div className="d1-col-12">
+      <div className="d1-overview-grid">
+        <div className="d1-overview-full">
           <D1Card
             title="研发计划"
             ariaLabel="研发计划快照"
@@ -421,10 +421,8 @@ export default function OverviewPanel({
             )}
           </D1Card>
         </div>
-      </div>
 
-      <div className="d1-cols-12">
-        <div className="d1-col-6">
+        <div className="d1-overview-full">
           <D1Card
             title="最近开发事项"
             ariaLabel="最近开发事项"
@@ -446,8 +444,8 @@ export default function OverviewPanel({
               </>
             }
           >
-            <div className="d1-table" role="table" aria-label="最近开发事项列表">
-              <div className="d1-table-head" style={{ "--d1-cols": "minmax(0,1fr) 128px 176px" } as CSSProperties} role="row">
+            <div className="d1-table d1-overview-items" role="table" aria-label="最近开发事项列表">
+              <div className="d1-table-head" role="row">
                 <span>事项标题</span>
                 <span>阶段</span>
                 <span>状态 / 更新时间</span>
@@ -469,7 +467,6 @@ export default function OverviewPanel({
                     key={item.id}
                     className="d1-table-row"
                     data-interactive="true"
-                    style={{ "--d1-cols": "minmax(0,1fr) 128px 176px" } as CSSProperties}
                     role="row"
                     onClick={() => switchModule("items")}
                   >
@@ -481,7 +478,7 @@ export default function OverviewPanel({
                         <span className="d1-cell" data-muted="true">未分阶段</span>
                       )}
                     </span>
-                    <span className="d1-cell" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                    <span className="d1-cell d1-overview-item-update">
                       <D1Chip tone={statusTone(item.status)} size="sm">{statusLabel(item.status)}</D1Chip>
                       <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-caption)" }}>{formatDateTime(item.updatedAt)}</span>
                     </span>
@@ -492,7 +489,7 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div className="d1-col-3">
+        <div>
           <D1Card
             title="仓库概览"
             ariaLabel="仓库概览"
@@ -575,7 +572,7 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div className="d1-col-3">
+        <div>
           <D1Card title="下一步" ariaLabel="下一步">
             <div>
               {nextSteps.map((step) => {
@@ -606,10 +603,8 @@ export default function OverviewPanel({
             </div>
           </D1Card>
         </div>
-      </div>
 
-      <div className="d1-cols-12">
-        <div className="d1-col-7">
+        <div className="d1-overview-full d1-overview-handoff">
           <D1Card
             title="Agent 接续"
             ariaLabel="Agent 接续"
@@ -682,7 +677,7 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div className="d1-col-5">
+        <div className="d1-overview-full">
           <D1Card
             title="构建与验收"
             ariaLabel="构建与验收"

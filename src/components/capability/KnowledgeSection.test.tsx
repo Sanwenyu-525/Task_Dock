@@ -6,7 +6,7 @@
 //! 无空详情列、窄屏步骤、折叠 rail、收藏/恢复不触发选择、无嵌套按钮、
 //! 导入/删除刷新与索引分块诊断。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -44,8 +44,9 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("../../lib/filesWorkspace/folderPicker", () => ({ pickFolder: vi.fn() }));
 
 import KnowledgeSection from "./KnowledgeSection";
+import { ProjectContextProvider, type ProjectContextValue } from "../../workbench/ProjectContext";
 import { useUiStore } from "../../store/useUiStore";
-import type { KnowledgeDocument, KnowledgeLink } from "../../lib/bridge";
+import type { KnowledgeDocument, KnowledgeImportReport, KnowledgeLink, KnowledgeSearchPage } from "../../lib/bridge";
 
 const base = {
   id: "kb1",
@@ -560,7 +561,8 @@ describe("KnowledgeSection 专项整改", () => {
     api.capabilityKbList.mockResolvedValue([]);
     render(<KnowledgeSection />);
     await screen.findByText("还没有知识库");
-    expect(screen.getAllByRole("button", { name: "新建知识库" }).length).toBeGreaterThan(0);
+    expect(within(document.querySelector(".kb-nav-slot") as HTMLElement).getAllByRole("button", { name: "新建知识库" })).toHaveLength(1);
+    expect(within(document.querySelector(".kb-docs-slot") as HTMLElement).getAllByRole("button", { name: "新建知识库" })).toHaveLength(1);
   });
 
   it("知识库为空时五种导入入口只出现一次，并显示库名与数量", async () => {
@@ -1064,5 +1066,372 @@ describe("KnowledgeSection 专项整改", () => {
     await screen.findByText("正文二");
     expect(screen.getByRole("tab", { name: "内容预览" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByText("索引分块")).toBeNull();
+  });
+});
+
+describe("第三轮 deferred 作用域竞争（IPC 参数与视图身份同源）", () => {
+  const projectBase = { ...base, id: "project-shared", name: "项目作用域库", kind: "project" as const, ownership: "project" as const, projectId: "p1", docCount: 37 };
+  const globalBase = { ...base, id: "global-shared", name: "全局作用域库", docCount: 4 };
+  const unowned = { ...base, id: "lost", name: "待恢复知识库", ownership: "unowned" as const };
+  const projectDoc = { ...indexedDoc, id: "project-doc", kbId: projectBase.id, title: "项目作用域文档" };
+  const globalDoc = { ...indexedDoc, id: "global-doc", kbId: globalBase.id, title: "全局作用域文档" };
+  const to = (name: string) => fireEvent.click(screen.getByRole("button", { name: new RegExp("^" + name + "$") }));
+  const listScopes = () => api.capabilityKbList.mock.calls.map((args) => args.slice(2,4));
+
+  function context(projectId: string | null = "p1"): ProjectContextValue {
+    return { projectId, selectedProject: null, projects: [], projectsLoading: false, projectsError: null,
+      selectProject: async () => true, refreshProjects: async () => [] };
+  }
+  function renderProject() {
+    return render(<ProjectContextProvider value={context()}><KnowledgeSection /></ProjectContextProvider>);
+  }
+
+  beforeEach(() => {
+    api.capabilityKbList.mockImplementation(async (_page, _size, scope) =>
+      scope === "project" ? [projectBase] : scope === "unowned" ? [unowned] : [globalBase]);
+    api.capabilityDocumentList.mockImplementation(async (id) => pageOf(
+      id === projectBase.id ? [projectDoc] : id === globalBase.id ? [globalDoc] : [],
+    ));
+    api.capabilityDocumentGet.mockImplementation(async (id) => ({
+      ...(id === projectDoc.id ? projectDoc : globalDoc),
+      content: id === projectDoc.id ? "项目私有正文" : "全局当前正文", truncated: false, links: [],
+    }));
+  });
+
+  it("A. 项目库重建完成只刷新全局，不覆盖已经打开的全局列表", async () => {
+    const rebuild = deferred<{ indexed: number; failed: number; skipped: number }>();
+    api.capabilityKbRebuild.mockReturnValue(rebuild.promise);
+    renderProject();
+    await screen.findByText(projectDoc.title);
+    to("重建索引");
+    expect(api.capabilityKbRebuild).toHaveBeenCalledWith(projectBase.id);
+    to("全局");
+    await screen.findByText(globalDoc.title);
+    await act(async () => rebuild.resolve({ indexed: 2, failed: 0, skipped: 0 }));
+    await waitFor(() => expect(listScopes()).toEqual([["project", "p1"], ["global", undefined], ["global", undefined]]));
+    expect(screen.queryByText(projectDoc.title)).toBeNull();
+    expect(screen.getByText(globalDoc.title)).toBeTruthy();
+  });
+
+  it("B. 旧项目重索引不写入当前全局文档和统计", async () => {
+    const reindex = deferred<typeof projectDoc>();
+    api.capabilityDocumentReindex.mockReturnValue(reindex.promise);
+    renderProject();
+    fireEvent.click(await screen.findByText(projectDoc.title));
+    await screen.findByText("项目私有正文");
+    const detail = document.querySelector(".kb-detail-slot") as HTMLElement;
+    fireEvent.click(within(detail).getByRole("button", { name: "重建索引" }));
+    expect(api.capabilityDocumentReindex).toHaveBeenCalledWith(projectDoc.id);
+    to("全局");
+    fireEvent.click(await screen.findByText(globalDoc.title));
+    await screen.findByText("全局当前正文");
+    await act(async () => reindex.resolve(projectDoc));
+    await waitFor(() => expect(listScopes().at(-1)).toEqual(["global", undefined]));
+    expect(api.capabilityDocumentGet.mock.calls).toEqual([[projectDoc.id, "p1"], [globalDoc.id, undefined]]);
+    expect(screen.queryByText("项目私有正文")).toBeNull();
+    expect(screen.getByText("全局当前正文")).toBeTruthy();
+    expect(within(document.querySelector(".kb-nav-stats") as HTMLElement).queryByText(/37/)).toBeNull();
+  });
+
+  it("C. 收藏返回时不抢占全局首读，完成后刷新参数只读全局", async () => {
+    const favorite = deferred<void>();
+    const pendingGlobal = deferred<typeof globalBase[]>();
+    api.capabilityKbSetFavorite.mockReturnValue(favorite.promise);
+    renderProject();
+    await screen.findByText(projectDoc.title);
+    to("收藏知识库");
+    expect(api.capabilityKbSetFavorite).toHaveBeenCalledWith(projectBase.id, true);
+    api.capabilityKbList.mockReturnValueOnce(pendingGlobal.promise);
+    to("全局");
+    await waitFor(() => expect(listScopes().at(-1)).toEqual(["global", undefined]));
+    await act(async () => favorite.resolve());
+    expect(listScopes()).toEqual([["project", "p1"], ["global", undefined]]);
+    await act(async () => pendingGlobal.resolve([globalBase]));
+    await screen.findByText(globalDoc.title);
+    expect(listScopes()).toEqual([["project", "p1"], ["global", undefined], ["global", undefined]]);
+    expect(screen.queryByText(projectDoc.title)).toBeNull();
+  });
+
+  it("D. 恢复归入操作使用原项目，延迟完成只刷新最新全局", async () => {
+    const recovered = deferred<typeof projectBase>();
+    api.capabilityKbUpdate.mockReturnValue(recovered.promise);
+    renderProject();
+    await screen.findByText(projectDoc.title);
+    to("未归属");
+    await screen.findByRole("button", { name: "归入当前项目" });
+    to("归入当前项目");
+    expect(api.capabilityKbUpdate).toHaveBeenCalledWith("lost", expect.objectContaining({ projectId: "p1", kind: "project" }));
+    to("全局");
+    await screen.findByText(globalDoc.title);
+    await act(async () => recovered.resolve(projectBase));
+    await waitFor(() => expect(listScopes()).toEqual([["project", "p1"], ["unowned", undefined], ["global", undefined], ["global", undefined]]));
+    expect(screen.queryByText(unowned.name)).toBeNull();
+    expect(screen.queryByText(projectDoc.title)).toBeNull();
+    expect(screen.getByText(globalDoc.title)).toBeTruthy();
+  });
+
+  it("E. 过期同 scopeKey 不复活：项目→全局→未归属→项目，乱序返回", async () => {
+    const first = deferred<typeof projectBase[]>();
+    const middle = deferred<typeof globalBase[]>();
+    const third = deferred<typeof unowned[]>();
+    const last = deferred<typeof projectBase[]>();
+    api.capabilityKbList.mockReturnValueOnce(first.promise).mockReturnValueOnce(middle.promise)
+      .mockReturnValueOnce(third.promise).mockReturnValueOnce(last.promise);
+    renderProject();
+    to("全局");
+    to("未归属");
+    to("当前项目");
+    expect(listScopes()).toEqual([["project","p1"],["global",undefined],["unowned",undefined],["project","p1"]]);
+    await act(async () => last.resolve([{ ...projectBase, name: "最后一次项目列表" }]));
+    await screen.findAllByText("最后一次项目列表");
+    await act(async () => {
+      third.resolve([unowned]);
+      first.resolve([{ ...projectBase, name: "第一次项目旧列表" }]);
+      middle.resolve([globalBase]);
+    });
+    expect(screen.queryByText("第一次项目旧列表")).toBeNull();
+    expect(screen.queryByText(unowned.name)).toBeNull();
+    expect(screen.queryByText(globalBase.name)).toBeNull();
+    expect(screen.getAllByText("最后一次项目列表").length).toBeGreaterThan(0);
+  });
+
+  it("仍可见的同库用新视图参数刷新，等待其首读且不抢占", async () => {
+    const rebuild = deferred<{ indexed: number; failed: number; skipped: number }>();
+    const allDocs = deferred<ReturnType<typeof pageOf>>();
+    api.capabilityKbRebuild.mockReturnValue(rebuild.promise);
+    api.capabilityKbList.mockResolvedValue([projectBase]);
+    api.capabilityDocumentList.mockResolvedValue(pageOf([projectDoc]));
+    renderProject();
+    await screen.findByText(projectDoc.title);
+    to("重建索引");
+    api.capabilityDocumentList.mockReturnValueOnce(allDocs.promise);
+    to("全部");
+    await waitFor(() => expect(api.capabilityDocumentList.mock.calls).toHaveLength(2));
+    await act(async () => rebuild.resolve({ indexed: 4, failed: 0, skipped: 0 }));
+    expect(api.capabilityDocumentList.mock.calls).toHaveLength(2);
+    await act(async () => allDocs.resolve(pageOf([projectDoc])));
+    await waitFor(() => expect(api.capabilityDocumentList.mock.calls).toHaveLength(3));
+    expect(api.capabilityDocumentList.mock.calls.map(([id, params]) => [id, params.projectId]))
+      .toEqual([[projectBase.id, "p1"], [projectBase.id, undefined], [projectBase.id, undefined]]);
+  });
+
+  it("项目创建晚到，不选择全局清单以外的库，也不关闭新作用域弹窗", async () => {
+    const created = deferred<typeof projectBase>();
+    api.capabilityKbCreate.mockReturnValue(created.promise);
+    renderProject();
+    await screen.findByText(projectDoc.title);
+    to("新建知识库");
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "异步创建库" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    expect(api.capabilityKbCreate).toHaveBeenCalled();
+    to("全局");
+    await screen.findByText(globalDoc.title);
+    to("新建知识库");
+    await screen.findByRole("dialog");
+    await act(async () => created.resolve({ ...projectBase, id: "invisible-created" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText(globalDoc.title)).toBeTruthy();
+    expect(api.capabilityDocumentList.mock.calls.some(([id]) => id === "invisible-created")).toBe(false);
+  });
+
+  it("项目 p1→p2 切换同 scope 时，原子更新 projectId 与请求身份", async () => {
+    const first = deferred<typeof projectBase[]>();
+    api.capabilityKbList.mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce([{ ...projectBase, id: "p2-base", name: "项目 B 最新库", projectId: "p2" }]);
+    const view = renderProject();
+    view.rerender(<ProjectContextProvider value={context("p2")}><KnowledgeSection /></ProjectContextProvider>);
+    await screen.findAllByText("项目 B 最新库");
+    await act(async () => first.resolve([projectBase]));
+    expect(listScopes()).toEqual([["project", "p1"], ["project", "p2"]]);
+    expect(screen.queryByText(projectBase.name)).toBeNull();
+  });
+
+  describe("第四轮：当前项目与知识库查询独立", () => {
+    it.each([["全局", "global"], ["全部", "all"]] as const)(
+      "%s：切换当前项目保留知识库、正文和检索，不重新加载", async (label, scope) => {
+        const search = deferred<KnowledgeSearchPage>();
+        api.capabilityKnowledgeSearch.mockReturnValueOnce(search.promise);
+        const view = renderProject();
+        await screen.findByText(projectDoc.title);
+        to(label);
+        fireEvent.click(await screen.findByText(globalDoc.title));
+        await screen.findByText("全局当前正文");
+        fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "已输入检索词" } });
+        to("搜索");
+        await act(async () => search.resolve({
+          query: "已输入检索词", total: 1, limit: 50, offset: 0, hasMore: false,
+          hits: [{ docId: globalDoc.id, kbId: globalBase.id, kbName: globalBase.name, title: "保留的检索结果",
+            sourceKind: "file", sourcePath: globalDoc.sourcePath, snippet: "命中正文", chunkOffset: 0,
+            rank: 1, status: "indexed", updatedAt: globalDoc.updatedAt }],
+        }));
+        await screen.findByText("保留的检索结果");
+        const docsCalls = api.capabilityDocumentList.mock.calls.length;
+        const detailCalls = api.capabilityDocumentGet.mock.calls.length;
+
+        view.rerender(<ProjectContextProvider value={context("p2")}><KnowledgeSection /></ProjectContextProvider>);
+        expect(navSelectButton(globalBase.name).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByText("全局当前正文")).toBeTruthy();
+        expect(screen.getByText("保留的检索结果")).toBeTruthy();
+        expect(screen.getByDisplayValue("已输入检索词")).toBeTruthy();
+        expect(listScopes()).toEqual([["project", "p1"], [scope, undefined]]);
+        expect(api.capabilityDocumentList).toHaveBeenCalledTimes(docsCalls);
+        expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(detailCalls);
+        expect(api.capabilityKnowledgeSearch).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("默认全部首次读在途：当前项目到达也不切换查询或丢弃结果", async () => {
+      const pendingAll = deferred<typeof globalBase[]>();
+      api.capabilityKbList.mockReturnValueOnce(pendingAll.promise);
+      const view = render(<ProjectContextProvider value={context(null)}><KnowledgeSection /></ProjectContextProvider>);
+      await waitFor(() => expect(listScopes()).toEqual([["all", undefined]]));
+      view.rerender(<ProjectContextProvider value={context("p2")}><KnowledgeSection /></ProjectContextProvider>);
+      await act(async () => pendingAll.resolve([globalBase]));
+      await screen.findByText(globalDoc.title);
+      expect(navSelectButton(globalBase.name).getAttribute("aria-pressed")).toBe("true");
+      expect(listScopes()).toEqual([["all", undefined]]);
+    });
+
+    it("未归属：保留选中库，归入目标在操作发起时取当前项目 B", async () => {
+      const list = deferred<typeof unowned[]>();
+      const recovered = deferred<typeof projectBase>();
+      api.capabilityKbUpdate.mockReturnValueOnce(recovered.promise);
+      const view = renderProject();
+      await screen.findByText(projectDoc.title);
+      api.capabilityKbList.mockReturnValueOnce(list.promise);
+      to("未归属");
+      await act(async () => list.resolve([unowned]));
+      await screen.findByRole("button", { name: "归入当前项目" });
+      view.rerender(<ProjectContextProvider value={context("p2")}><KnowledgeSection /></ProjectContextProvider>);
+      expect(listScopes()).toEqual([["project", "p1"], ["unowned", undefined]]);
+      expect(navSelectButton(unowned.name).getAttribute("aria-pressed")).toBe("true");
+      to("归入当前项目");
+      expect(api.capabilityKbUpdate).toHaveBeenCalledWith(unowned.id, expect.objectContaining({ projectId: "p2", kind: "project" }));
+      api.capabilityKbList.mockResolvedValueOnce([]);
+      await act(async () => recovered.resolve({ ...projectBase, projectId: "p2" }));
+      await waitFor(() => expect(screen.queryByText(unowned.name)).toBeNull());
+    });
+
+    it("删除项目库晚到：保持全局库和已打开的正文", async () => {
+      const deleted = deferred<{ deletedDocs: number; deletedCopies: number }>();
+      api.capabilityKbDelete.mockReturnValueOnce(deleted.promise);
+      renderProject();
+      await screen.findByText(projectDoc.title);
+      to("删除");
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "删除" }));
+      expect(api.capabilityKbDelete).toHaveBeenCalledWith(projectBase.id);
+
+      to("全局");
+      fireEvent.click(await screen.findByText(globalDoc.title));
+      await screen.findByText("全局当前正文");
+      await act(async () => deleted.resolve({ deletedDocs: 1, deletedCopies: 0 }));
+      expect(useUiStore.getState().toasts.some(({ message }) => message.includes("已删除 1 篇文档"))).toBe(true);
+      expect(navSelectButton(globalBase.name).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByText("全局当前正文")).toBeTruthy();
+      expect(screen.queryByText(projectDoc.title)).toBeNull();
+    });
+
+    it("删除项目文档晚到：不关闭全局详情或重读旧库", async () => {
+      const deleted = deferred<{ deletedCopy: boolean }>();
+      api.capabilityDocumentDelete.mockReturnValueOnce(deleted.promise);
+      renderProject();
+      fireEvent.click(await screen.findByText(projectDoc.title));
+      await screen.findByText("项目私有正文");
+      fireEvent.click(screen.getByRole("tab", { name: "索引诊断" }));
+      const detail = document.querySelector(".kb-detail-slot") as HTMLElement;
+      fireEvent.click(within(detail).getByRole("button", { name: "删除" }));
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "删除" }));
+      expect(api.capabilityDocumentDelete).toHaveBeenCalledWith(projectDoc.id);
+
+      to("全局");
+      fireEvent.click(await screen.findByText(globalDoc.title));
+      await screen.findByText("全局当前正文");
+      const docCalls = api.capabilityDocumentList.mock.calls.slice();
+      await act(async () => deleted.resolve({ deletedCopy: false }));
+      expect(useUiStore.getState().toasts.some(({ message }) => message.includes("文档索引已删除"))).toBe(true);
+      expect(navSelectButton(globalBase.name).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByText("全局当前正文")).toBeTruthy();
+      expect(api.capabilityDocumentList.mock.calls).toEqual(docCalls);
+    });
+
+    it("全局中新建项目库使用最新项目提示，不覆盖对话框已选项目", async () => {
+      const created = deferred<typeof projectBase>();
+      api.capabilityKbCreate.mockReturnValueOnce(created.promise);
+      const view = renderProject();
+      await screen.findByText(projectDoc.title);
+      to("全局");
+      await screen.findByText(globalDoc.title);
+      await waitFor(() => expect(api.workspaceProjectList).toHaveBeenCalled());
+      view.rerender(<ProjectContextProvider value={context("p2")}><KnowledgeSection /></ProjectContextProvider>);
+      to("新建知识库");
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "项目归属候选" } });
+      fireEvent.click(within(dialog).getByRole("combobox", { name: "知识库类型" }));
+      fireEvent.click(await screen.findByRole("option", { name: /^项目$/ }));
+      const project = within(dialog).getByRole("combobox", { name: "项目" });
+      expect(project.textContent).toContain("项目 B");
+
+      view.rerender(<ProjectContextProvider value={context("p1")}><KnowledgeSection /></ProjectContextProvider>);
+      expect(project.textContent).toContain("项目 B");
+      fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+      expect(api.capabilityKbCreate).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p2", kind: "project" }));
+      await act(async () => created.resolve({ ...projectBase, projectId: "p2" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("导入目标仍在新作用域：等待首读，再刷新实际可见的库", async () => {
+      const imported = deferred<KnowledgeImportReport>();
+      const pendingAll = deferred<typeof projectBase[]>();
+      api.capabilityDocumentImportFile.mockReturnValueOnce(imported.promise);
+      renderProject();
+      await screen.findByText(projectDoc.title);
+      to("导入文件");
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText("文件/文件夹路径"), { target: { value: "D:\\docs\\visible-r4.md" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "导入" }));
+      expect(api.capabilityDocumentImportFile.mock.calls[0][0]).toBe(projectBase.id);
+
+      api.capabilityKbList.mockReturnValueOnce(pendingAll.promise).mockResolvedValueOnce([projectBase]);
+      to("全部");
+      await waitFor(() => expect(listScopes()).toEqual([["project", "p1"], ["all", undefined]]));
+      await act(async () => imported.resolve({ imported: 1, skipped: 0, duplicates: 0, failed: 0, items: [], documents: [projectDoc] }));
+      expect(api.capabilityKbList).toHaveBeenCalledTimes(2);
+      const afterImport = { ...projectDoc, id: "visible-import", title: "可见的新导入" };
+      api.capabilityDocumentList.mockResolvedValue(pageOf([afterImport]));
+      await act(async () => pendingAll.resolve([projectBase]));
+      await screen.findByText(afterImport.title);
+      await waitFor(() => expect(listScopes()).toEqual([["project", "p1"], ["all", undefined], ["all", undefined]]));
+      expect(api.capabilityDocumentList).toHaveBeenLastCalledWith(projectBase.id, expect.objectContaining({ projectId: undefined }));
+    });
+
+    it("导入项目库晚到：反馈完成，不刷新无关全局清单或正文", async () => {
+      const imported = deferred<KnowledgeImportReport>();
+      api.capabilityDocumentImportFile.mockReturnValueOnce(imported.promise);
+      renderProject();
+      await screen.findByText(projectDoc.title);
+      to("导入文件");
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText("文件/文件夹路径"), { target: { value: "D:\\docs\\round4.md" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "导入" }));
+      expect(api.capabilityDocumentImportFile.mock.calls).toHaveLength(1);
+      expect(api.capabilityDocumentImportFile.mock.calls[0][0]).toBe(projectBase.id);
+
+      to("全局");
+      fireEvent.click(await screen.findByText(globalDoc.title));
+      await screen.findByText("全局当前正文");
+      const docCalls = api.capabilityDocumentList.mock.calls.slice();
+      const detailCalls = api.capabilityDocumentGet.mock.calls.slice();
+      await act(async () => imported.resolve({
+        imported: 1, skipped: 0, duplicates: 0, failed: 0, items: [],
+        documents: [{ ...projectDoc, id: "imported-r4", title: "仅项目可见的新导入" }],
+      }));
+      expect(useUiStore.getState().toasts.some(({ message }) => message.includes("导入完成：成功 1"))).toBe(true);
+      expect(listScopes()).toEqual([["project", "p1"], ["global", undefined]]);
+      expect(api.capabilityDocumentList.mock.calls).toEqual(docCalls);
+      expect(api.capabilityDocumentGet.mock.calls).toEqual(detailCalls);
+      expect(screen.queryByText("仅项目可见的新导入")).toBeNull();
+      expect(screen.getByText("全局当前正文")).toBeTruthy();
+    });
   });
 });

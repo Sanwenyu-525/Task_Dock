@@ -1,0 +1,29 @@
+
+running 24 tests
+test capability::knowledge::tests::part_01::file_link_path_cannot_escape_project_root ... ok
+test capability::knowledge::tests::part_01::duplicate_content_is_not_inserted_twice ... ok
+test capability::knowledge::tests::part_01::folder_import_skips_binary_and_counts_supported ... ok
+test capability::knowledge::tests::part_01::import_into_missing_kb_leaves_no_managed_dir ... ok
+test capability::knowledge::tests::part_01::imported_copy_is_removed_but_original_kept ... ok
+test capability::knowledge::tests::part_01::import_traversal_kb_id_rejected_without_fs_write ... ok
+test capability::knowledge::tests::part_01::links_require_existing_targets_and_are_bidirectional ... ok
+test capability::knowledge::tests::part_01::link_metadata_respects_project_scope ... ok
+test capability::knowledge::tests::part_01::note_import_reads_note_without_modifying_it ... ok
+test capability::knowledge::tests::part_01::reference_import_search_and_delete_never_touches_original ... ok
+test capability::knowledge::tests::part_01::search_filters_by_kb_and_project ... ok
+test capability::knowledge::tests::part_01::unsupported_format_is_rejected_without_fake_success ... ok
+test capability::knowledge::tests::part_02::imported_reindex_reads_managed_copy_not_original ... ok
+test capability::knowledge::tests::part_02::list_bases_scoped_separates_global_project_and_unowned ... ok
+test capability::knowledge::tests::part_02::project_scope_keeps_other_projects_documents_out ... ok
+test capability::knowledge::tests::part_02::rebuild_kb_reads_reference_sources ... ok
+test capability::knowledge::tests::part_02::reference_reindex_marks_missing_source_as_failed ... ok
+test capability::knowledge::tests::part_02::reference_reindex_reads_latest_source ... ok
+test capability::knowledge::tests::part_03::chunk_page_clamps_limit_and_handles_empty_document ... ok
+test capability::knowledge::tests::part_03::chunk_page_is_ordered_and_paginated ... ok
+test capability::knowledge::tests::part_03::chunk_page_respects_project_visibility ... ok
+test capability::knowledge::tests::part_03::chunk_read_does_not_mutate_document_or_kb ... ok
+test capability::knowledge::tests::part_03::knowledge_base_binding_is_real_or_rejected ... ok
+test capability::knowledge::tests::part_03::search_pagination_counts_documents_not_chunks ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 3745 filtered out; finished in 13.40s
+

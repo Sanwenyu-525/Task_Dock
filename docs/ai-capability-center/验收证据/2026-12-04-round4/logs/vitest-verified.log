@@ -1,0 +1,17 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/capability/KnowledgeSection.test.tsx src/components/capability/knowledge/KnowledgeChunkList.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/capability/knowledge/KnowledgeChunkList.test.tsx (8 tests) 374ms
+ ✓ src/components/capability/KnowledgeSection.test.tsx (56 tests) 8071ms
+   ✓ KnowledgeSection 专项整改 > 作用域切换把 scope/projectId 下推后端，不做前端过滤  321ms
+   ✓ 第三轮 deferred 作用域竞争（IPC 参数与视图身份同源） > B. 旧项目重索引不写入当前全局文档和统计  301ms
+
+ Test Files  2 passed (2)
+      Tests  64 passed (64)
+   Start at  18:39:42
+   Duration  16.45s (transform 1.69s, setup 87ms, collect 7.40s, tests 8.44s, environment 6.24s, prepare 354ms)
+

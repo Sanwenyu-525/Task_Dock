@@ -1,0 +1,1 @@
+exit=0 | npm run build -- --outDir [isolated C temp: task-dock-kb-round4-vite-final-20261204]

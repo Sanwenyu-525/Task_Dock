@@ -568,7 +568,7 @@ function VaultHome({ recoveryMode }: { recoveryMode: boolean }) {
 
   return (
     <div className="vault-shell vault-home">
-      <header className="vault-topbar">
+      <header className="vault-topbar ui-page-boundary">
         <div className="vault-brand">
           <span className="vault-brand-mark">
             <ShieldCheck size={18} />

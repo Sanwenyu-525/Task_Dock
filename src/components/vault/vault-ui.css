@@ -239,7 +239,8 @@
 
 /* ── 主界面 ── */
 .vault-home {
-  padding: var(--space-3-5) var(--space-4) 0;
+  --vault-content-inset: var(--layout-page-gutter-remainder, var(--layout-page-gutter));
+  padding: var(--space-3-5) var(--vault-content-inset) 0;
   gap: var(--space-2-5);
   container-type: inline-size;
 }
@@ -250,8 +251,8 @@
   justify-content: space-between;
   gap: var(--space-4);
   flex-wrap: wrap;
-  padding: 2px 2px var(--space-2-5);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 2px 0 var(--space-2-5);
+  --ui-page-boundary-bleed: calc(var(--vault-content-inset) + var(--tab-shell-inset-inline, 0px));
 }
 
 .vault-brand {

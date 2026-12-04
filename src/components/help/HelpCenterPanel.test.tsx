@@ -158,7 +158,7 @@ describe("帮助中心 · 相关功能跳转", () => {
     expect(screen.getAllByText(/该功能尚未完全可用/).length).toBeGreaterThanOrEqual(2);
     // partial 功能（场景工作区 / 文件暂存架）仍可跳转 + 相关页面区各有一个同目标按钮
     expect(screen.getAllByText("部分实现").length).toBe(2);
-    expect(screen.getAllByRole("button", { name: "前往「规划中心」" }).length).toBe(2);
+    expect(screen.getAllByRole("button", { name: "前往「路线图与协作」" }).length).toBe(2);
     expect(screen.getAllByRole("button", { name: "前往「设置」" }).length).toBe(2);
   });
 
@@ -174,7 +174,7 @@ describe("帮助中心 · 相关功能跳转", () => {
     await user.click(screen.getByText("为什么某个功能找不到或不可用"));
     expect(screen.getAllByText(/该入口已在导航中隐藏/).length).toBeGreaterThan(0);
 
-    await user.click(screen.getAllByRole("button", { name: "前往「规划中心」" })[0]);
+    await user.click(screen.getAllByRole("button", { name: "前往「路线图与协作」" })[0]);
     expect(useUiStore.getState().tab).toBe("roadmap");
   });
 });

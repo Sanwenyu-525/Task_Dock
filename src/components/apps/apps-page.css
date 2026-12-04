@@ -116,20 +116,25 @@
   min-width: 0;
 }
 
+.apps-rail-section + .apps-rail-section {
+  border-block-start: 1px solid var(--border-subtle);
+  padding-block-start: var(--space-2-5);
+}
+
 .apps-rail-label {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   margin: 0;
-  padding: 0 7px;
-  /* 2026-12-01：视图/分类是两级导航的分组标题，原 10px/650 太像脚注；
-     提到 caption 字号并加粗，保证在左栏里一眼可辨。 */
-  font-size: var(--font-size-caption);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-secondary);
   font-weight: 700;
-  letter-spacing: 0.07em;
-  color: var(--color-text-muted);
-  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.apps-rail-label > svg {
+  color: var(--accent);
 }
 
 .apps-rail-label em {
@@ -221,8 +226,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
-  margin: 0 0 9px;
-  padding: 0 2px;
+  margin: 0 0 var(--space-2-5);
 }
 
 .apps-result-title {
@@ -333,8 +337,8 @@
   /* 页面水平留白走全局唯一 Token（左右同值、随内容区收敛）；卡片网格
      不再贴死分栏边缘。 */
   padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
-  /* 滚动终点留白：滚到底时最后一行磁贴不贴死工作区卡底边。 */
-  padding-bottom: var(--space-2-5);
+  /* 标题和卡片共享主内容区边界，滚动首尾均保留标准竖向留白。 */
+  padding-block: var(--page-pad-y);
 }
 
 /* ── 卡片操作按钮命中区 ────────────────────────────────────────────

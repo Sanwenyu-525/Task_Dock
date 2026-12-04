@@ -1,0 +1,1 @@
+exit=0 | npm run cargo -- test --lib capability::knowledge -- --test-threads=2 | Windows MSVC, isolated C target, TASK_DOCK_TEST_MANIFEST=1
