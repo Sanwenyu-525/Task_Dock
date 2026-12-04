@@ -1,0 +1,20 @@
+command=npm test -- --maxWorkers=2 src/components/resource/ResourceManagementPanel.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/resource/ResourceManagementPanel.test.tsx
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/resource/ResourceManagementPanel.test.tsx (48 tests) 6894ms
+   ✓ ResourceManagementPanel > 默认进入概览，切换分区不重复请求资源快照  459ms
+   ✓ ResourceManagementPanel > 页头刷新只刷新当前分区的数据  355ms
+   ✓ ResourceManagementPanel > 预览过期后概览提示重新扫描，重新扫描后显示新估算  429ms
+   ✓ ResourceManagementPanel > 五个分区 Tab 全部渲染，并支持方向键 / Home / End  307ms
+
+ Test Files  1 passed (1)
+      Tests  48 passed (48)
+   Start at  18:56:23
+   Duration  17.30s (transform 2.67s, setup 45ms, collect 6.78s, tests 6.89s, environment 3.05s, prepare 194ms)
+
+exit=0

@@ -1,0 +1,7 @@
+PASS open-synthetic-directories-in-two-real-panes
+PASS cancel-one-batch-without-file-mutations
+PASS copy-mixed-skip-replace-keep-both
+PASS move-mixed-skip-replace-keep-both
+PASS stable-current-source-and-binary
+evidence D:\Develop\task_dock\docs\files-workspace\evidence\fw-ops-004-20261204\native-1796388905586
+EXIT=0

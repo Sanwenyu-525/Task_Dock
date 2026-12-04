@@ -20,6 +20,10 @@ pub struct FsStat {
     pub hidden: bool,
     pub child_count: Option<u64>,
     pub child_truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transfer_identity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transfer_decision_version: Option<u8>,
 }
 
 pub fn stat_path(raw: &str) -> FsStat {
@@ -39,6 +43,8 @@ pub fn stat_path(raw: &str) -> FsStat {
                 hidden: false,
                 child_count: None,
                 child_truncated: false,
+                transfer_identity: None,
+                transfer_decision_version: None,
             }
         }
     };
@@ -57,6 +63,8 @@ pub fn stat_path(raw: &str) -> FsStat {
             hidden: false,
             child_count: None,
             child_truncated: false,
+            transfer_identity: None,
+            transfer_decision_version: None,
         };
     };
     let attrs = meta.file_attributes();
@@ -98,6 +106,8 @@ pub fn stat_path(raw: &str) -> FsStat {
         hidden,
         child_count,
         child_truncated,
+        transfer_identity: None,
+        transfer_decision_version: None,
     }
 }
 

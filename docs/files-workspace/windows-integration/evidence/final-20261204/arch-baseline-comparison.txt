@@ -1,0 +1,6 @@
+Actual arch:guard logs, compare rule summaries only. Shared workspace deltas are not credited to Phase 1.
+Round2: [error] LAYER-001 lib 不得反向依赖 store: 23（例外 13，有效 10）
+Final:  [error] LAYER-001 lib 不得反向依赖 store: 22（例外 13，有效 9）
+Round2: [warn] LAYER-002 IPC 出口唯一: 7（例外 5，有效 2）
+Final:  [warn] LAYER-002 IPC 出口唯一: 6（例外 5，有效 1）
+Report mode: nonzero effective diagnostics remain; exit 0 is not strict PASS.

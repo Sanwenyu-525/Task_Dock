@@ -4,9 +4,9 @@
 > 文档类型：Workspace Domain Specification
 > 责任模块：workspace/files
 > 维护角色：文件工作区维护者
-> 最后更新：2026-12-03
-> 最后源码核对：2026-12-03
-> 核对基准：main@0e83188
+> 最后更新：2026-12-04
+> 最后源码核对：2026-12-04
+> 核对基准：第二轮开工 `main@02746a29171abef08c15fdfe4ff0184316e2537a` + 当时共享工作树未提交差异；历史轮次见各自报告
 > 适用范围：Desktop / Windows
 > 事实依据：[Windows 能力集成规范](01-Windows能力集成规范.md)；[文件工作区功能台账](../../features/files-workspace.md)；[总路线图](../00-总览与开发路线图.md)
 > 替代关系：无（首次并入）
@@ -23,7 +23,11 @@
 |---|---|---|
 | [01-Windows能力集成规范.md](01-Windows能力集成规范.md) | 现状审计、目标架构、接口契约、原生 API 安全、Feature 登记、阶段计划 | Proposed |
 
-本目录只保留一份总规范，不创建第二份并行规范；任何细化都应回到这份文档或它指向的唯一归属文档。
+本目录只保留一份总规范。
+
+- [Phase 1 第一轮修复与独立验收报告](02-Phase1修复与独立验收报告-20261204.md)：历史实现、构建与 Dev 证据。
+- [Phase 1 第二轮收口与验收报告](03-Phase1第二轮收口与验收报告-20261204.md)：本轮调用链、契约、运行结论与剩余风险。
+- [第二轮净化证据索引](evidence/round2-20261204/README.md)：不包含用户目录路径或未审查的桌面截图。
 
 ## 3. 合并来源
 
@@ -43,30 +47,14 @@
 
 ## 4. 已登记 Feature
 
-| ID | 能力 | 优先级 | 台账状态 | 依赖 |
-|---|---|---|---|---|
-| `FW-WIN-001` | Windows Known Folders | P1 | TESTING | 现有导航 |
-| `FW-WIN-002` | 统一 Volume Catalog | P1 | TESTING | 现有 `volume.rs`、`resource_cleanup/volumes.rs` |
-| `FW-WIN-003` | 卷详情与容量 UI | P1 | PARTIAL | `FW-WIN-002` |
-| `FW-WIN-004` | 安全文件属性修改 | P1 | PLANNED | 现有 `FsStat`、路径校验、操作报告 |
-| `FW-WIN-005` | 文件夹大小分析 | P2 | PLANNED | 任务队列、目录遍历预算 |
-| `FW-VIEW-001` | 分组与详细信息列增强 | P1 | PLANNED | 现有 `FileList`、布局持久化、虚拟化 |
-| `FW-CLIP-002` | 文件工作区复制到系统剪贴板 | P1 | PLANNED | 现有 clipboard platform / `CF_HDROP` |
-| `FW-NET-001` | 网络驱动器映射与断开 | P2 | PLANNED | Volume Catalog、Windows 凭据 UI |
-| `FW-DEV-001` | 外接设备安全弹出 | P2 | PLANNED | Volume Catalog、设备映射 |
-| `FW-SHELL-001` | 可选 Windows Shell 原生更多菜单 | P2（原草案 P3） | PLANNED | COM STA、消息泵、Shell adapter |
-
-既有 `FW-SYS-001`、`FW-SYS-002`、`FW-ARCHIVE-001` 保留原编号；状态、测试与验收结论一律以 [功能台账](../../features/files-workspace.md)、[测试矩阵](../../testing/files-workspace.md) 和 [验收矩阵](../../acceptance/files-workspace.md) 为准。
-
-> 2026-12-03 Phase 1 已实现 `FW-WIN-001/002` 与 `FW-WIN-003` 的基础导航展示；
-> 三项均未做原生或 Release 验收，`TESTING`/`PARTIAL` 不等于 `PASS`。
+Windows 专项共登记十项，状态、优先级与依赖见 [唯一功能台账](../../features/files-workspace.md)。Phase 1 已实现三项（FW-WIN-001/002/003），其余七项不在本轮开发范围。2026-12-03 的文档并入记录不代表当前实现；Dev 不替代 Release。
 
 ## 5. 阅读顺序
 
 1. 先读 [功能台账](../../features/files-workspace.md) 确认当前真实状态。
 2. 读本规范 §1–§4，确认现状、边界与安全约束。
 3. 读 §5–§6，确认登记 ID、依赖、验收口径和阶段计划。
-4. 读 §7，确认本轮并入范围、未执行项和校验结果。
+4. 读 §7，了解 2026-12-03 的历史并入；当前改动与独立验收结果按上方报告轮次查阅。
 
 ## 6. 维护规则
 

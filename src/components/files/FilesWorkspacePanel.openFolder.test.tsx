@@ -5,8 +5,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
+const mockLanguage = vi.hoisted(() => ({ locale: "en-US" as "en-US" | "zh-CN" }));
 const bridgeMocks = vi.hoisted(() => ({
   fsCopyJobStart: vi.fn(),
   fsDragOut: vi.fn(async (_paths: string[]) => {}),
@@ -18,6 +19,8 @@ const bridgeMocks = vi.hoisted(() => ({
   fsDeleteVerifiedDuplicates: vi.fn(),
   fsPlaces: vi.fn(),
   fsKnownFoldersList: vi.fn(),
+  fsVolumeCatalogGet: vi.fn(),
+  fsVolumeCatalogRefresh: vi.fn(),
   fsStat: vi.fn(),
   fsJobs: vi.fn(async () => []),
   fsJobStatus: vi.fn(),
@@ -30,12 +33,19 @@ const bridgeMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/bridge", () => bridgeMocks);
-vi.mock("../../hooks/useLocale", () => ({
-  useLocale: () => ({ t: (key: string) => key, locale: "zh-CN" }),
-}));
+vi.mock("../../hooks/useLocale", async () => {
+  const { translate } = await import("../../i18n");
+  return { useLocale: () => ({
+    t: (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+      translate(mockLanguage.locale, key, params),
+    locale: mockLanguage.locale,
+  }) };
+});
 vi.mock("./FilePane", () => ({ default: () => <div data-testid="stub-pane" /> }));
 
 import FilesWorkspacePanel from "./FilesWorkspacePanel";
+import filesCss from "./files.css?raw";
+import type { FsVolumeCatalogResult, FsVolumeSnapshot } from "../../lib/contracts/models/file-workspace";
 import { messages as zhMessages } from "../../locales/zh-CN/files-navigation";
 import { messages as enMessages } from "../../locales/en-US/files-navigation";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -72,9 +82,12 @@ function seedState(): void {
 }
 
 beforeEach(() => {
+  mockLanguage.locale = "en-US";
   Object.values(bridgeMocks).forEach((fn) => vi.mocked(fn).mockClear());
   bridgeMocks.fsPlaces.mockResolvedValue([]);
-  bridgeMocks.fsKnownFoldersList.mockResolvedValue([]);
+  bridgeMocks.fsKnownFoldersList.mockReset().mockResolvedValue([]);
+  bridgeMocks.fsVolumeCatalogGet.mockReset().mockResolvedValue(catalog([]));
+  bridgeMocks.fsVolumeCatalogRefresh.mockReset().mockResolvedValue(catalog([]));
   bridgeMocks.fsStat.mockResolvedValue([]);
   clearFwClipboard();
 });
@@ -87,73 +100,279 @@ afterEach(() => {
   useSettingsStore.setState({ settings: null });
 });
 
+const fullDesktop = {
+  id: "known-folder.desktop",
+  kind: "desktop",
+  displayName: "后端桌面",
+  path: "D:\\OneDrive - 测试\\Desktop",
+  exists: true,
+  available: true,
+  source: "windows_known_folder",
+  errorCode: null,
+};
+
+const drive: FsVolumeSnapshot = {
+  id: "volume-test",
+  label: "SYSTEM",
+  fileSystem: "NTFS",
+  driveType: "fixed",
+  status: "ready",
+  driveLetters: ["C:"],
+  mountPaths: ["C:\\"],
+  totalBytes: 1024,
+  availableBytes: 512,
+  capabilities: { canRead: true, canWrite: true, canEject: null, isRemovable: false, isRemote: false },
+  capturedAt: 120,
+  stale: false,
+};
+
+function catalog(items: FsVolumeSnapshot[], errorCode: string | null = null): FsVolumeCatalogResult {
+  return { items, partial: errorCode !== null, errorCode, capturedAt: 120 };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => { resolve = settle; });
+  return { resolve, promise };
+}
+
+async function openDialog() {
+  act(() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: "pane-1" })));
+  return screen.findByRole("dialog");
+}
+
+async function renderPanel() {
+  seedState();
+  render(<FilesWorkspacePanel project={null} />);
+  await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+}
+
 describe("打开文件夹对话框", () => {
-  it("展示不可用 Known Folder 的禁用状态和原因", async () => {
-    seedState();
+  it("按照 kind 本地化所有 Known Folder，保留重定向路径与不可用状态", async () => {
     bridgeMocks.fsKnownFoldersList.mockResolvedValue([
-      {
-        id: "known-folder.desktop",
-        kind: "desktop",
-        displayName: "桌面",
-        path: "D:\\Desktop",
-        exists: true,
-        available: true,
-        source: "windows_known_folder",
-        errorCode: null,
-      },
-      {
-        id: "known-folder.downloads",
-        kind: "downloads",
-        displayName: "下载",
-        path: null,
-        exists: false,
-        available: false,
-        source: "windows_known_folder",
-        errorCode: "FS_KNOWN_FOLDER_NOT_FOUND",
-      },
+      fullDesktop,
+      { ...fullDesktop, id: "known-folder.downloads", kind: "downloads", displayName: "后端下载", path: null,
+        exists: false, available: false, errorCode: "FS_KNOWN_FOLDER_NOT_FOUND" },
     ]);
-    render(<FilesWorkspacePanel project={null} />);
-    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
-    window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: "pane-1" }));
+    await renderPanel();
+    await openDialog();
+    const desktop = await screen.findByRole("button", { name: /^Desktop/ });
+    expect(desktop.textContent).toContain(fullDesktop.path);
+    expect((desktop as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText("后端桌面")).toBeNull();
 
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("下载")).toBeTruthy());
-    const row = screen.getByText("下载").closest(".fw-dir-row");
-    expect(row).toBeTruthy();
-    expect((row?.querySelector(".fw-dir-row-main") as HTMLButtonElement | null)?.disabled).toBe(true);
-    expect(row?.textContent).toContain("fw.dialog.knownFolderNotFound");
+    const downloads = screen.getByRole("button", { name: /Downloads.*Folder not found/ });
+    expect((downloads as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("后端下载")).toBeNull();
+    expect(bridgeMocks.fsPlaces).not.toHaveBeenCalled();
   });
 
-  it("卷行显示卷标、文件系统、类型和状态", async () => {
-    seedState();
-    bridgeMocks.fsPlaces.mockResolvedValue([
-      {
-        name: "C: 盘",
-        path: "C:\\",
-        driveKind: "fixed",
-        entryKind: "volume",
-        volumeStatus: "ready",
-        volumeLabel: "OS",
-        volumeFileSystem: "NTFS",
-        volumeStale: false,
-        totalBytes: 1024,
-        availableBytes: 512,
-        available: true,
-      },
-    ]);
-    render(<FilesWorkspacePanel project={null} />);
-    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
-    window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: "pane-1" }));
-
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("C: 盘")).toBeTruthy());
-    const row = screen.getByText("C: 盘").closest(".fw-dir-row");
-    expect(row?.textContent).toContain("OS");
-    expect(row?.textContent).toContain("NTFS");
-    expect(row?.textContent).toContain("fw.dialog.volumeTypeFixed");
-    expect(row?.textContent).toContain("fw.dialog.volumeReady");
-    expect(row?.textContent).toContain("fw.dialog.volumeSpace");
+  it("卷行用前端语言显示盘名保留卷标、格式、类型、状态、容量；缓存和临时身份不掩盖离线", async () => {
+    bridgeMocks.fsVolumeCatalogGet.mockResolvedValue(catalog([
+      drive,
+      { ...drive, id: "remote:temporary:Z:", label: "NETWORK", fileSystem: null,
+        identityKind: "temporary", status: "offline", driveType: "remote",
+        driveLetters: ["Z:"], mountPaths: ["Z:\\"], stale: true },
+      { ...drive, id: "mounted-no-letter", label: null, driveLetters: [],
+        mountPaths: ["C:\\mounts\\data"], totalBytes: null, availableBytes: null },
+    ]));
+    await renderPanel();
+    await openDialog();
+    const system = await screen.findByRole("button", { name: /^Drive C:/ });
+    for (const detail of ["SYSTEM", "NTFS", "Fixed drive", "Ready", "512 B free of 1.0 KB"]) {
+      expect(system.textContent).toContain(detail);
+    }
+    expect((system as HTMLButtonElement).disabled).toBe(false);
+    const remote = screen.getByRole("button", { name: /^Drive Z:/ });
+    for (const detail of ["Network drive", "Offline", "Cached details; refresh failed", "Temporary identity", "512 B free of 1.0 KB"]) {
+      expect(remote.textContent).toContain(detail);
+    }
+    expect((remote as HTMLButtonElement).disabled).toBe(true);
+    const mounted = screen.getByRole("button", { name: /^Mounted volume/ });
+    expect(mounted.textContent).toContain("C:\\mounts\\data");
+    expect(mounted.textContent).toContain("Capacity unavailable");
   });
+
+  it("加载、错误、重试按来源独立；错误不会误报为空且仍能输入目录", async () => {
+    const pending = deferred<unknown[]>();
+    bridgeMocks.fsKnownFoldersList.mockReturnValueOnce(pending.promise);
+    bridgeMocks.fsVolumeCatalogGet.mockRejectedValueOnce(new Error("internal IPC detail"));
+    bridgeMocks.fsVolumeCatalogRefresh.mockResolvedValueOnce(catalog([drive]));
+    await renderPanel();
+    const modal = await openDialog();
+    const folders = within(modal).getByRole("region", { name: "Quick places" });
+    const volumes = within(modal).getByRole("region", { name: "Volumes" });
+    expect(within(folders).getByRole("status").textContent).toBe("Loading system folders…");
+    expect((await within(volumes).findByRole("alert")).textContent).toContain("Could not load volumes.");
+    expect(within(volumes).queryByText("No volumes found.")).toBeNull();
+    expect(within(modal).getByRole("textbox", { name: "Folder path (absolute)" })).toBeTruthy();
+    fireEvent.click(within(volumes).getByRole("button", { name: "Retry volumes" }));
+    expect(await within(volumes).findByRole("button", { name: /^Drive C:/ })).toBeTruthy();
+    expect(bridgeMocks.fsKnownFoldersList).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.fsVolumeCatalogGet).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.fsVolumeCatalogRefresh).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve([fullDesktop]));
+    expect(await within(folders).findByRole("button", { name: /^Desktop/ })).toBeTruthy();
+  });
+
+  it("系统目录请求失败显示可理解错误，重试后的真实空列表有独立空态", async () => {
+    bridgeMocks.fsKnownFoldersList.mockRejectedValueOnce(new Error("unavailable system IPC"));
+    await renderPanel();
+    const modal = await openDialog();
+    const folders = within(modal).getByRole("region", { name: "Quick places" });
+    expect((await within(folders).findByRole("alert")).textContent?.startsWith("Could not load system folders.")).toBe(true);
+    expect(within(folders).queryByText("No system folders available on this device.")).toBeNull();
+    fireEvent.click(within(folders).getByRole("button", { name: "Retry system folders" }));
+    expect(await within(folders).findByText("No system folders available on this device.")).toBeTruthy();
+    expect(bridgeMocks.fsVolumeCatalogGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("关闭后重开忽略旧请求，改变打开模式不重复读取系统位置", async () => {
+    const previousFolders = deferred<unknown[]>();
+    const previousVolumes = deferred<FsVolumeCatalogResult>();
+    bridgeMocks.fsKnownFoldersList.mockReturnValueOnce(previousFolders.promise).mockResolvedValueOnce([fullDesktop]);
+    bridgeMocks.fsVolumeCatalogGet.mockReturnValueOnce(previousVolumes.promise).mockResolvedValueOnce(catalog([drive]));
+    await renderPanel();
+    let modal = await openDialog();
+    await waitFor(() => expect(bridgeMocks.fsVolumeCatalogGet).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(modal).getAllByRole("radio")[1]!);
+    expect(bridgeMocks.fsKnownFoldersList).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.fsVolumeCatalogGet).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(modal).getByRole("button", { name: /^Cancel$/ }));
+    modal = await openDialog();
+    expect(await within(modal).findByRole("button", { name: /^Drive C:/ })).toBeTruthy();
+    await act(async () => {
+      previousFolders.resolve([{ ...fullDesktop, path: "\\\\old-share\\Desktop" }]);
+      previousVolumes.resolve(catalog([{ ...drive, driveLetters: ["Z:"], mountPaths: [] }]));
+    });
+    expect(within(modal).getByText(fullDesktop.path)).toBeTruthy();
+    expect(within(modal).queryByText("\\\\old-share\\Desktop")).toBeNull();
+    expect(within(modal).queryByRole("button", { name: /^Drive Z:/ })).toBeNull();
+  });
+
+  it("磁盘详情和路径采用可收缩的文本列，并允许长文本折行", async () => {
+    bridgeMocks.fsVolumeCatalogGet.mockResolvedValue(catalog([{ ...drive, label: "LONG_VOLUME_LABEL".repeat(10) }]));
+    await renderPanel();
+    await openDialog();
+    const row = await screen.findByRole("button", { name: /^Drive C:/ });
+    expect(row.classList.contains("fw-dir-row-main-wrap")).toBe(true);
+    expect(row.querySelector(".fw-dir-row-detail")?.textContent).toContain("LONG_VOLUME_LABEL".repeat(10));
+    expect(filesCss).toMatch(/\.fw-dir-row-main-wrap\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/s);
+    expect(filesCss).toMatch(/\.fw-dir-row-main-wrap \.fw-dir-row-detail\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere/s);
+  });
+
+  it.each([
+    ["en-US", ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "Links", "Saved Games"]],
+    ["zh-CN", ["桌面", "文档", "下载", "图片", "音乐", "视频", "链接", "保存的游戏"]],
+  ] as const)("渲染全部八种系统目录的 %s 名字，不使用 Rust displayName", async (locale, names) => {
+    mockLanguage.locale = locale;
+    const kinds = ["desktop", "documents", "downloads", "pictures", "music", "videos", "links", "saved_games"] as const;
+    bridgeMocks.fsKnownFoldersList.mockResolvedValue(kinds.map((kind, index) => ({
+      ...fullDesktop, id: kind, kind, displayName: "wrong-name", path: "D:\\folder-" + index,
+    })));
+    await renderPanel();
+    await openDialog();
+    for (const name of names) expect(await screen.findByText(name, { selector: ".fw-dir-row-name" })).toBeTruthy();
+    expect(screen.queryByText("wrong-name")).toBeNull();
+  });
+
+  it("使用最长有效挂载点显示目录所属卷，不发第二次探测；可收藏、取消、打开真实路径", async () => {
+    const target = "D:\\Cloud\\Mount\\写作资料";
+    const adjacent = "D:\\Cloud\\Mountain\\Doc";
+    bridgeMocks.fsKnownFoldersList.mockResolvedValue([
+      { ...fullDesktop, path: target },
+      { ...fullDesktop, id: "documents", kind: "documents", path: adjacent },
+      { ...fullDesktop, id: "downloads", kind: "downloads", path: "\\\\other\\share\\Down" },
+      { ...fullDesktop, id: "music", kind: "music", path: "F:\\Music" },
+    ]);
+    bridgeMocks.fsVolumeCatalogGet.mockResolvedValue(catalog([
+      { ...drive, id: "root", driveLetters: ["D:"], mountPaths: ["D:\\"], availableBytes: 750 },
+      { ...drive, id: "nested", label: "MEDIA", fileSystem: "ReFS", driveLetters: ["F:"],
+        mountPaths: ["X:\\other", "d:/Cloud/Mount/"], availableBytes: 600 },
+    ]));
+    await renderPanel();
+    const dlg = await openDialog();
+    const places = within(dlg).getByRole("region", { name: "Quick places" });
+    const desktop = await within(places).findByRole("button", { name: /^Desktop/ });
+    expect(desktop.querySelector(".fw-dir-row-path")?.textContent).toBe(target);
+    expect(desktop.querySelector(".fw-dir-row-detail")?.textContent).toBe("d:/Cloud/Mount/ · ReFS · 600 B free");
+    const doc = within(places).getByRole("button", { name: /^Documents/ });
+    expect(doc.querySelector(".fw-dir-row-detail")?.textContent).toBe("D: · NTFS · 750 B free");
+    expect(within(places).getByRole("button", { name: /^Downloads/ }).querySelector(".fw-dir-row-detail")).toBeNull();
+    expect(within(places).getByRole("button", { name: /^Music/ }).querySelector(".fw-dir-row-detail")?.textContent)
+      .toBe("F: · ReFS · 600 B free");
+    const row = desktop.parentElement!;
+    fireEvent.click(within(row).getByRole("button", { name: /^Pin this folder$/ }));
+    expect(useFilesWorkspaceStore.getState().pinnedDirs).toContain(target);
+    fireEvent.click(within(row).getByRole("button", { name: /^Unpin$/ }));
+    expect(useFilesWorkspaceStore.getState().pinnedDirs).not.toContain(target);
+    expect(bridgeMocks.fsVolumeCatalogGet).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.fsVolumeCatalogRefresh).not.toHaveBeenCalled();
+    fireEvent.click(desktop);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const pane = useFilesWorkspaceStore.getState().panes["pane-1"];
+    expect(pane?.tabs.find((tab) => tab.tabId === pane.activeTabId)?.path).toBe(target);
+  });
+
+  it("未挂载或非普通文件系统路径卷只显示原因，不渲染普通磁盘按钮", async () => {
+    bridgeMocks.fsVolumeCatalogGet.mockResolvedValue(catalog([
+      { ...drive, id: "unmounted", label: "NO-MOUNT", mountPaths: [], driveLetters: [] },
+      { ...drive, id: "unknown", label: null, driveType: "unknown",
+        mountPaths: ["\\\\?\\Volume{test}\\","Q:relative"], driveLetters: [] },
+    ]));
+    await renderPanel();
+    const dlg = await openDialog();
+    const volumes = within(dlg).getByRole("region", { name: "Volumes" });
+    await within(volumes).findByText("NO-MOUNT");
+    expect(within(volumes).getByText("Unmounted volume")).toBeTruthy();
+    expect(within(volumes).getAllByText(/No mounted path or drive letter/)).toHaveLength(2);
+    expect(within(volumes).queryByRole("button", { name: /NO-MOUNT|Unmounted volume|Mounted volume/ })).toBeNull();
+    expect(within(volumes).queryByText(/· Ready/)).toBeNull();
+  });
+
+  it("卷目录从加载到部分成功、缓存回落、完整空结果；部分失败始终有解释并保留读到的卷", async () => {
+    const pending = deferred<FsVolumeCatalogResult>();
+    bridgeMocks.fsVolumeCatalogGet.mockReturnValueOnce(pending.promise);
+    bridgeMocks.fsVolumeCatalogRefresh
+      .mockResolvedValueOnce(catalog([{ ...drive, stale: true, status: "unknown" }], "FS_VOLUME_PROBE_TIMEOUT"))
+      .mockResolvedValueOnce(catalog([], "FS_VOLUME_ENUM_FAILED"))
+      .mockResolvedValueOnce(catalog([]));
+    await renderPanel();
+    const dlg = await openDialog();
+    const volumes = within(dlg).getByRole("region", { name: "Volumes" });
+    expect(within(volumes).getByRole("status").textContent).toBe("Loading volumes…");
+
+    await act(async () => pending.resolve(catalog([drive], "FS_VOLUME_ENUM_FAILED")));
+    expect(within(volumes).getByRole("status").textContent).toMatch(/volume list is incomplete/i);
+    expect((within(volumes).getByRole("button", { name: /^Drive C:/ }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(volumes).getByRole("button", { name: "Refresh volumes" }));
+    const stale = await within(volumes).findByRole("button", { name: /Drive C:.*Cached details; refresh failed/ });
+    expect((stale as HTMLButtonElement).disabled).toBe(true);
+    expect(stale.textContent).toContain("512 B free of 1.0 KB");
+
+    fireEvent.click(within(volumes).getByRole("button", { name: "Refresh volumes" }));
+    expect(await within(volumes).findByText(/volume list is incomplete/i)).toBeTruthy();
+    expect(within(volumes).queryByText("No volumes found.")).toBeNull();
+    fireEvent.click(within(volumes).getByRole("button", { name: "Refresh volumes" }));
+    expect(await within(volumes).findByText("No volumes found.")).toBeTruthy();
+    expect(within(volumes).queryByText(/volume list is incomplete/i)).toBeNull();
+  });
+
+  it("过期系统目录只保留路径供参考，不可打开或收藏", async () => {
+    bridgeMocks.fsKnownFoldersList.mockResolvedValue([
+      { ...fullDesktop, stale: true, available: false, errorCode: "FS_KNOWN_FOLDER_TIMEOUT" },
+    ]);
+    await renderPanel();
+    await openDialog();
+    const row = await screen.findByRole("button", { name: /^Desktop/ }) as HTMLButtonElement;
+    expect(row.disabled).toBe(true);
+    expect(row.textContent).toContain(fullDesktop.path);
+    expect(row.textContent).toContain("Cached path; system folder not verified");
+    expect(within(row.parentElement!).queryByRole("button", { name: "Pin this folder" })).toBeNull();
+  });
+
+
 
   it("路径占位符保留 Windows 反斜杠", () => {
     expect(zhMessages["fw.dialog.folderPlaceholder"]).toBe("例如 D:\\Projects\\MyGame");

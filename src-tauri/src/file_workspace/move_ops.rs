@@ -16,6 +16,15 @@ pub(crate) fn move_one(
     budget: &mut usize,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<PathBuf, FsFailure> {
+    move_one_guarded(src, dst, conflict, depth, budget, cancelled, None)
+}
+
+fn move_one_guarded(
+    src: &Path, dst: &Path, conflict: Conflict, depth: usize, budget: &mut usize,
+    cancelled: &dyn Fn() -> bool, expected_target: Option<&str>,
+) -> Result<PathBuf, FsFailure> {
+    verify_transfer_target(dst, expected_target)?;
+
     if cancelled() {
         return Err(transfer_cancelled());
     }
@@ -53,6 +62,7 @@ pub(crate) fn move_one(
             }
         }
     }
+    verify_transfer_target(dst, expected_target)?;
     match commit_file(src, dst, conflict) {
         Ok(()) => Ok(dst.to_path_buf()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -79,7 +89,7 @@ pub(crate) fn move_one(
                     .mark_partial());
                 }
             } else {
-                copy_file(src, dst, conflict, cancelled)?;
+                copy_file_guarded(src, dst, conflict, cancelled, expected_target)?;
                 if cancelled() {
                     return Err(transfer_cancelled().mark_partial());
                 }
@@ -175,6 +185,19 @@ pub fn move_paths_with_progress(
     protected: &[PathBuf],
     cancelled: &dyn Fn() -> bool,
     progress: &dyn Fn(&FsEntryReport),
+) -> AppResult<FsOpReport> {
+    move_paths_with_decisions(paths, target_dir, conflict, operation_id, protected, cancelled, progress, None)
+}
+
+pub(crate) fn move_paths_with_decisions(
+    paths: &[String],
+    target_dir: &Path,
+    conflict: Conflict,
+    operation_id: Option<String>,
+    protected: &[PathBuf],
+    cancelled: &dyn Fn() -> bool,
+    progress: &dyn Fn(&FsEntryReport),
+    decisions: Option<&TransferDecisions>,
 ) -> AppResult<FsOpReport> {
     if paths.len() > MAX_OP_PATHS {
         return Err(AppError::Validation(format!(
@@ -279,6 +302,19 @@ pub fn move_paths_with_progress(
             });
             continue;
         }
+        let (conflict, explicit_skip, expected_target) = decisions
+            .map_or((conflict, false, None), |choices| choices.choose(src, conflict));
+        if explicit_skip {
+            report.push(FsEntryReport {
+                source: src.to_string_lossy().into_owned(), target: None, status: "skipped",
+                reason: Some("按该条目的冲突决策跳过".into()), code: None, stage: None,
+            });
+            continue;
+        }
+        if expected_target.is_some() && !meta.is_file() {
+            report.push(fail_report(src, FsFailure::new(FS_OP_CONFLICT, "prepare", "逐项替换仅支持普通文件")));
+            continue;
+        }
         // skip 策略：目标已存在直接跳过并如实报告（不是失败）。
         if conflict == Conflict::Skip && dir.join(&name).exists() {
             report.push(FsEntryReport {
@@ -296,7 +332,7 @@ pub fn move_paths_with_progress(
         } else {
             dir.join(&name)
         };
-        match move_one(src, &dst, conflict, 0, &mut budget, cancelled) {
+        match move_one_guarded(src, &dst, conflict, 0, &mut budget, cancelled, expected_target) {
             Ok(target) => {
                 moved_roots.push(src.clone());
                 report.push(FsEntryReport {

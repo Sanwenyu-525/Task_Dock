@@ -41,6 +41,21 @@ describe("detectTransferConflicts", () => {
     expect(stat).not.toHaveBeenCalled();
   });
 
+  it("同批同名也预警，不能拿现有目标的身份授权其中一项覆盖", async () => {
+    stat.mockResolvedValue([
+      { path: "D:\\b\\ONE.txt", exists: true, kind: "file", transferIdentity: "1:2:3:4" } as never,
+    ]);
+    const conflicts = await detectTransferConflicts(["D:\\a\\One.txt", "D:\\c\\ONE.txt"], "D:\\b");
+    expect(conflicts).toHaveLength(2);
+    expect(conflicts.every(c => c.batchCollision && !c.targetIdentity)).toBe(true);
+  });
+
+  it("目标目录还没有该名称时也识别批内重名", async () => {
+    stat.mockResolvedValue([]);
+    const conflicts = await detectTransferConflicts(["D:\\a\\One.txt", "D:\\c\\ONE.txt"], "D:\\b");
+    expect(conflicts.map(c => [c.targetKind, c.batchCollision])).toEqual([["missing", true], ["missing", true]]);
+  });
+
   it("超过 100 项时按批查询", async () => {
     stat.mockResolvedValue([]);
     const paths = Array.from({ length: 205 }, (_, index) => `D:\\a\\f${index}.txt`);

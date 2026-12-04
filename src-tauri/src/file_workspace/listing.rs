@@ -242,15 +242,22 @@ pub struct Place {
     pub volume_file_system: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume_stale: Option<bool>,
-    /// 卷不可用时是否仍允许点击打开；目录项恒为 true。
+    /// 当前快照能否打开；目录项恒为 true。
     pub available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_code: Option<String>,
+    /// Legacy Vec endpoint preserves catalog completeness alongside each usable row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_partial: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_error_code: Option<String>,
 }
 
 /// 把卷目录的 driveType 映射为前端既有 `driveKind` 词表：
 /// `remote` → `network`，`ramdisk` → `ram`，其余同名。
-fn place_drive_kind(volume: Option<&crate::file_workspace::volume_catalog::VolumeSnapshot>) -> &'static str {
+fn place_drive_kind(
+    volume: Option<&crate::file_workspace::volume_catalog::VolumeSnapshot>,
+) -> &'static str {
     match volume.map(|item| item.drive_type) {
         Some("remote") => "network",
         Some("ramdisk") => "ram",
@@ -260,15 +267,16 @@ fn place_drive_kind(volume: Option<&crate::file_workspace::volume_catalog::Volum
 }
 
 /// 快速位置：系统 Known Folders；不可用项不展示，路径与状态来自统一卷目录。
-pub fn quick_places() -> Vec<Place> {
-    let folders = crate::file_workspace::known_folders::list();
-    let catalog = crate::file_workspace::volume_catalog::catalog(false);
+fn quick_places_from(
+    folders: Vec<crate::file_workspace::known_folders::KnownFolder>,
+    catalog: &[crate::file_workspace::volume_catalog::VolumeSnapshot],
+) -> Vec<Place> {
     folders
         .into_iter()
         .filter(|folder| folder.available)
         .filter_map(|folder| {
             let path = folder.path?;
-            let volume = crate::file_workspace::volume_catalog::find_by_path(&path, &catalog);
+            let volume = crate::file_workspace::volume_catalog::find_by_path(&path, catalog);
             Some(Place {
                 name: folder.display_name.to_string(),
                 path,
@@ -283,6 +291,8 @@ pub fn quick_places() -> Vec<Place> {
                 volume_stale: volume.map(|item| item.stale),
                 available: true,
                 error_code: None,
+                catalog_partial: None,
+                catalog_error_code: None,
             })
         })
         .collect()
@@ -290,22 +300,21 @@ pub fn quick_places() -> Vec<Place> {
 
 /// 卷列表：消费统一 Volume Catalog，不再自行枚举盘符；无盘符的目录挂载卷
 /// 以第一个挂载点为打开路径，网络卷/光驱保留状态但不可用时置 `available=false`。
-pub fn drives() -> Vec<Place> {
-    let catalog = crate::file_workspace::volume_catalog::catalog(false);
+fn drives_from(catalog: &[crate::file_workspace::volume_catalog::VolumeSnapshot]) -> Vec<Place> {
     catalog
-        .into_iter()
+        .iter()
         .filter_map(|volume| {
             let path = volume.open_path()?;
             let name = volume
                 .drive_letters
                 .first()
-                .map(|letter| format!("{letter} 盘"))
+                .cloned()
                 .or_else(|| volume.label.clone())
-                .unwrap_or_else(|| "挂载卷".to_string());
+                .unwrap_or_else(|| path.clone());
             Some(Place {
                 name,
                 path,
-                drive_kind: place_drive_kind(Some(&volume)),
+                drive_kind: place_drive_kind(Some(volume)),
                 entry_kind: "volume",
                 volume_id: Some(volume.id.clone()),
                 volume_status: Some(volume.status),
@@ -316,14 +325,210 @@ pub fn drives() -> Vec<Place> {
                 volume_stale: Some(volume.stale),
                 available: volume.status == "ready",
                 error_code: volume.error_code.clone(),
+                catalog_partial: None,
+                catalog_error_code: None,
             })
         })
         .collect()
 }
 
 /// 导航入口合并：系统目录 + 卷。命令层只调用这一个入口，避免两次独立枚举。
-pub fn places() -> Vec<Place> {
-    let mut places = quick_places();
-    places.extend(drives());
-    places
+pub async fn places() -> AppResult<Vec<Place>> {
+    let (catalog, folders) = tokio::join!(
+        crate::file_workspace::volume_catalog::catalog(false),
+        crate::file_workspace::known_folders::list(),
+    );
+    compose_places(catalog, folders)
+}
+
+fn compose_places(
+    catalog: Result<crate::file_workspace::volume_catalog::VolumeCatalogResult, String>,
+    folders: Vec<crate::file_workspace::known_folders::KnownFolder>,
+) -> AppResult<Vec<Place>> {
+    let catalog = catalog.map_err(AppError::Agent)?;
+    let mut places = quick_places_from(folders, &catalog.items);
+    places.extend(drives_from(&catalog.items));
+    if catalog.partial {
+        let code = catalog
+            .error_code
+            .unwrap_or_else(|| "FS_VOLUME_PROBE_PARTIAL".into());
+        if places.is_empty() {
+            return Err(AppError::Agent(code));
+        }
+        for place in &mut places {
+            place.catalog_partial = Some(true);
+            place.catalog_error_code = Some(code.clone());
+        }
+    }
+    Ok(places)
+}
+
+#[cfg(test)]
+mod places_contract {
+    use super::*;
+    use crate::file_workspace::volume_catalog::{
+        test_inventory, VolumeCapabilities, VolumeSnapshot,
+    };
+    use serde_json::Value;
+
+    const ENUM_ERROR: &str = "FS_VOLUME_ENUMERATION_FAILED:FIND_NEXT:5";
+
+    fn disk(id: &str, letter: &str) -> VolumeSnapshot {
+        VolumeSnapshot {
+            id: id.into(),
+            identity_kind: "volume_guid",
+            label: Some(format!("Disk {id}")),
+            file_system: Some("NTFS".into()),
+            drive_type: "fixed",
+            status: "ready",
+            drive_letters: vec![letter.into()],
+            mount_paths: vec![format!("{letter}\\")],
+            total_bytes: Some(100),
+            available_bytes: Some(42),
+            capabilities: VolumeCapabilities {
+                can_read: Some(true),
+                can_write: Some(true),
+                can_eject: None,
+                is_removable: false,
+                is_remote: false,
+            },
+            captured_at: 1,
+            stale: false,
+            error_code: None,
+        }
+    }
+
+    fn folder() -> crate::file_workspace::known_folders::KnownFolder {
+        crate::file_workspace::known_folders::KnownFolder {
+            id: "known-folder.desktop",
+            kind: "desktop",
+            display_name: "Desktop",
+            path: Some(r"C:\Users\Example\Desktop".into()),
+            exists: true,
+            available: true,
+            source: crate::file_workspace::known_folders::SOURCE,
+            stale: false,
+            captured_at: 1,
+            error_code: None,
+        }
+    }
+
+    fn json(rows: Vec<Place>) -> Vec<Value> {
+        serde_json::to_value(rows)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    fn partial(rows: &[Value], code: &str) {
+        assert!(!rows.is_empty());
+        for row in rows {
+            assert_eq!(row["catalogPartial"], true);
+            assert_eq!(row["catalogErrorCode"], code);
+        }
+    }
+
+    #[test]
+    fn complete_inventory_omits_partial_fields_on_folder_and_volume() {
+        let rows = json(
+            compose_places(
+                test_inventory(vec![disk("current", "C:")], None, &[]),
+                vec![folder()],
+            )
+            .unwrap(),
+        );
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["entryKind"], "folder");
+        assert_eq!(rows[1]["entryKind"], "volume");
+        for row in rows {
+            assert_eq!(row["volumeId"], "current");
+            assert_eq!(row["availableBytes"], 42);
+            assert!(row.get("catalogPartial").is_none());
+            assert!(row.get("catalogErrorCode").is_none());
+        }
+    }
+
+    #[test]
+    fn partial_inventory_flags_every_usable_row() {
+        let rows = json(
+            compose_places(
+                test_inventory(vec![disk("current", "C:")], Some(ENUM_ERROR), &[]),
+                vec![folder()],
+            )
+            .unwrap(),
+        );
+        assert_eq!(rows.len(), 2);
+        partial(&rows, ENUM_ERROR);
+        assert_eq!(rows[1]["volumeStale"], false);
+    }
+
+    #[test]
+    fn total_failure_without_history_is_error_even_if_folder_is_available() {
+        let error = compose_places(
+            test_inventory(vec![], Some(ENUM_ERROR), &[]),
+            vec![folder()],
+        )
+        .err()
+        .unwrap();
+        assert!(matches!(error, AppError::Agent(code) if code == ENUM_ERROR));
+    }
+
+    #[test]
+    fn total_failure_with_history_preserves_stale_volume_but_not_availability() {
+        let rows = json(
+            compose_places(
+                test_inventory(vec![], Some(ENUM_ERROR), &[disk("old", "C:")]),
+                vec![],
+            )
+            .unwrap(),
+        );
+        partial(&rows, ENUM_ERROR);
+        assert_eq!(rows[0]["volumeId"], "old");
+        assert_eq!(rows[0]["volumeStale"], true);
+        assert_eq!(rows[0]["available"], false);
+        assert_eq!(rows[0]["availableBytes"], 42);
+    }
+
+    #[test]
+    fn complete_empty_inventory_is_a_success_and_does_not_resurrect_history() {
+        let rows =
+            compose_places(test_inventory(vec![], None, &[disk("old", "C:")]), vec![]).unwrap();
+        assert!(rows.is_empty());
+    }
+
+    #[test]
+    fn partial_failure_preserves_fresh_and_stale_rows_without_duplicates() {
+        let rows = json(
+            compose_places(
+                test_inventory(
+                    vec![disk("fresh", "C:")],
+                    Some(ENUM_ERROR),
+                    &[disk("fresh", "C:"), disk("old", "D:")],
+                ),
+                vec![],
+            )
+            .unwrap(),
+        );
+        partial(&rows, ENUM_ERROR);
+        assert_eq!(rows.len(), 2);
+        assert!(rows
+            .iter()
+            .any(|row| row["volumeId"] == "fresh" && row["volumeStale"] == false));
+        assert!(rows
+            .iter()
+            .any(|row| row["volumeId"] == "old" && row["volumeStale"] == true));
+    }
+
+    #[test]
+    fn partial_inventory_without_projectable_rows_does_not_silently_succeed() {
+        let mut unmounted = disk("unmounted", "D:");
+        unmounted.drive_letters.clear();
+        unmounted.mount_paths.clear();
+        let result = compose_places(
+            test_inventory(vec![unmounted], Some(ENUM_ERROR), &[]),
+            vec![],
+        );
+        assert!(matches!(result, Err(AppError::Agent(code)) if code == ENUM_ERROR));
+    }
 }

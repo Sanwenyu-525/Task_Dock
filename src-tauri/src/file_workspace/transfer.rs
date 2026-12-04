@@ -25,6 +25,98 @@ pub fn parse_conflict(raw: &str) -> AppResult<Conflict> {
     }
 }
 
+/// One explicit decision for a top-level source. Target path is always derived by the backend.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferDecision {
+    pub source: String,
+    pub strategy: String,
+    pub target_identity: Option<String>,
+}
+
+struct ResolvedDecision {
+    policy: Conflict,
+    target_identity: Option<String>,
+}
+
+pub(crate) struct TransferDecisions(std::collections::HashMap<String, ResolvedDecision>);
+
+/// Capture a stable identity only for a plain file, never a reparse point or directory.
+pub(crate) fn transfer_identity(path: &Path) -> Option<String> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return None;
+    }
+    let id = identity::snapshot_path(path).ok()?;
+    if !id.is_stable() || id.file_index == 0 || !identity::verify_path(path, &id).is_match() {
+        return None;
+    }
+    Some(format!("{:x}:{:x}:{:x}:{:x}", id.volume_serial, id.file_index, id.size, id.modified_100ns))
+}
+
+impl TransferDecisions {
+    pub(crate) fn new(paths: &[String], decisions: &[TransferDecision]) -> AppResult<Self> {
+        use std::collections::{HashMap, HashSet};
+        if decisions.len() > paths.len() {
+            return Err(AppError::Validation("冲突决策超过来源数量".into()));
+        }
+        let mut sources = HashMap::new();
+        let mut names = HashMap::new();
+        let mut source_names = HashSet::new();
+        for raw in paths {
+            let path = validate_abs_path(raw)?;
+            let key = path_key(&path);
+            if source_names.insert(key.clone()) {
+                if let Some(name) = path.file_name() {
+                    let name = name.to_string_lossy().to_lowercase();
+                    *names.entry(name.clone()).or_insert(0usize) += 1;
+                    sources.insert(key, name);
+                }
+            }
+        }
+        let mut result = HashMap::new();
+        for d in decisions {
+            let key = path_key(&validate_abs_path(&d.source)?);
+            let name = sources.get(&key)
+                .ok_or_else(|| AppError::Validation("冲突决策必须对应本次来源".into()))?;
+            let policy = parse_conflict(&d.strategy)?;
+            if policy == Conflict::Overwrite
+                && (names.get(name) != Some(&1) || !d.target_identity.as_deref().is_some_and(valid_transfer_identity))
+            {
+                return Err(AppError::Validation("替换需要可复核的普通文件身份，且不能有多个来源写入同一个名称".into()));
+            }
+            let decision = ResolvedDecision { policy, target_identity: d.target_identity.clone() };
+            if result.insert(key, decision).is_some() {
+                return Err(AppError::Validation("重复的冲突决策".into()));
+            }
+        }
+        Ok(Self(result))
+    }
+
+    pub(crate) fn choose<'a>(&'a self, source: &Path, fallback: Conflict) -> (Conflict, bool, Option<&'a str>) {
+        self.0.get(&path_key(source)).map_or(
+            (fallback, false, None),
+            |choice| (choice.policy, choice.policy == Conflict::Skip,
+                if choice.policy == Conflict::Overwrite { choice.target_identity.as_deref() } else { None }),
+        )
+    }
+}
+
+fn valid_transfer_identity(value: &str) -> bool {
+    if value.len() > 131 { return false; }
+    let parts: Vec<_> = value.split(':').collect();
+    parts.len() == 4 && parts.iter().all(|p| !p.is_empty() && p.len() <= 32 && p.bytes().all(|c| c.is_ascii_hexdigit()))
+}
+
+pub(crate) fn verify_transfer_target(dst: &Path, expected: Option<&str>) -> Result<(), FsFailure> {
+    if let Some(expected) = expected {
+        if transfer_identity(dst).as_deref() != Some(expected) {
+            return Err(FsFailure::new(FS_OP_CONFLICT, "prepare", "目标文件已变化或身份无法复核，请重新选择处理方式"));
+        }
+    }
+    Ok(())
+}
+
 /// 目标已存在时按策略给出「 (n)」序号名：base(2).ext、base(3).ext…
 pub(crate) fn unique_target(dir: &Path, name: &str) -> PathBuf {
     let candidate = dir.join(name);
@@ -374,6 +466,18 @@ pub(crate) fn copy_file(
     conflict: Conflict,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(), FsFailure> {
+    copy_file_guarded(src, dst, conflict, cancelled, None)
+}
+
+pub(crate) fn copy_file_guarded(
+    src: &Path,
+    dst: &Path,
+    conflict: Conflict,
+    cancelled: &dyn Fn() -> bool,
+    expected_target: Option<&str>,
+) -> Result<(), FsFailure> {
+    verify_transfer_target(dst, expected_target)?;
+
     if cancelled() {
         return Err(transfer_cancelled());
     }
@@ -382,8 +486,10 @@ pub(crate) fn copy_file(
     let result = match copy_file_to_stage(src, &stage_path, cancelled) {
         _ if cancelled() => Err(transfer_cancelled()),
         Err(error) => Err(FsFailure::io("transfer", &error)),
-        Ok(()) => commit_file(&stage_path, dst, conflict)
-            .map_err(|error| FsFailure::io_ctx("transfer", "目标提交失败", &error)),
+        Ok(()) => verify_transfer_target(dst, expected_target).and_then(|()| {
+            commit_file(&stage_path, dst, conflict)
+                .map_err(|error| FsFailure::io_ctx("transfer", "目标提交失败", &error))
+        }),
     };
     if result.is_err() {
         // Windows may copy the read-only attribute. Only change the operation's own staged file.
@@ -534,6 +640,19 @@ pub fn copy_paths_with_progress(
     cancelled: &dyn Fn() -> bool,
     progress: &dyn Fn(&FsEntryReport),
 ) -> AppResult<FsOpReport> {
+    copy_paths_with_decisions(paths, target_dir, conflict, operation_id, protected, cancelled, progress, None)
+}
+
+pub(crate) fn copy_paths_with_decisions(
+    paths: &[String],
+    target_dir: &Path,
+    conflict: Conflict,
+    operation_id: Option<String>,
+    protected: &[PathBuf],
+    cancelled: &dyn Fn() -> bool,
+    progress: &dyn Fn(&FsEntryReport),
+    decisions: Option<&TransferDecisions>,
+) -> AppResult<FsOpReport> {
     if paths.len() > MAX_OP_PATHS {
         return Err(AppError::Validation(format!(
             "单批最多 {} 项",
@@ -620,6 +739,19 @@ pub fn copy_paths_with_progress(
             });
             continue;
         }
+        let (conflict, explicit_skip, expected_target) = decisions
+            .map_or((conflict, false, None), |choices| choices.choose(src, conflict));
+        if explicit_skip {
+            report.push(FsEntryReport {
+                source: src.to_string_lossy().into_owned(), target: None, status: "skipped",
+                reason: Some("按该条目的冲突决策跳过".into()), code: None, stage: None,
+            });
+            continue;
+        }
+        if expected_target.is_some() && !meta.is_file() {
+            report.push(fail_report(src, FsFailure::new(FS_OP_CONFLICT, "prepare", "逐项替换仅支持普通文件")));
+            continue;
+        }
         // 目标命名：冲突 rename 时先求唯一名；其余策略直接用原名。
         let dst = if conflict == Conflict::Rename && dir.join(&name).exists() {
             unique_target(&dir, &name)
@@ -660,7 +792,7 @@ pub fn copy_paths_with_progress(
             note.finish();
             result
         } else {
-            copy_file(src, &dst, conflict, cancelled)
+            copy_file_guarded(src, &dst, conflict, cancelled, expected_target)
         };
         match outcome {
             Ok(()) => {
@@ -682,3 +814,6 @@ pub fn copy_paths_with_progress(
     }
     Ok(report)
 }
+
+#[cfg(test)]
+mod decision_tests;

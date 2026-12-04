@@ -67,35 +67,29 @@ pub async fn fs_dir_signature(app: AppHandle, path: String) -> AppResult<fw::Dir
 
 #[tauri::command]
 pub async fn fs_places() -> AppResult<Vec<fw::Place>> {
-    // 首次调用可能触发卷目录枚举（单卷 800ms 超时），放到阻塞线程避免占住 IPC 线程。
-    tauri::async_runtime::spawn_blocking(fw::places)
-        .await
-        .map_err(|error| AppError::Agent(format!("读取导航位置任务失败: {error}")))
+    fw::places().await
 }
 
 /// Windows Known Folders 列表；不可用项也返回，由前端决定是否展示与原因。
 #[tauri::command]
-pub fn fs_known_folders_list() -> AppResult<Vec<fw::known_folders::KnownFolder>> {
-    Ok(fw::known_folders::list())
+pub async fn fs_known_folders_list() -> AppResult<Vec<fw::known_folders::KnownFolder>> {
+    Ok(fw::known_folders::list().await)
 }
 
 /// 统一只读卷目录；`force=false` 命中短缓存，避免 UI 每次渲染都枚举。
 #[tauri::command]
 pub async fn fs_volume_catalog_get(
     force: Option<bool>,
-) -> AppResult<Vec<fw::volume_catalog::VolumeSnapshot>> {
-    let force = force.unwrap_or(false);
-    tauri::async_runtime::spawn_blocking(move || fw::volume_catalog::catalog(force))
+) -> AppResult<fw::volume_catalog::VolumeCatalogResult> {
+    fw::volume_catalog::catalog(force.unwrap_or(false))
         .await
-        .map_err(|error| AppError::Agent(format!("读取卷目录任务失败: {error}")))
+        .map_err(AppError::Agent)
 }
 
 /// 强制刷新卷目录；与 `fs_volume_catalog_get(force=true)` 语义一致。
 #[tauri::command]
-pub async fn fs_volume_catalog_refresh() -> AppResult<Vec<fw::volume_catalog::VolumeSnapshot>> {
-    tauri::async_runtime::spawn_blocking(fw::volume_catalog::refresh)
-        .await
-        .map_err(|error| AppError::Agent(format!("刷新卷目录任务失败: {error}")))
+pub async fn fs_volume_catalog_refresh() -> AppResult<fw::volume_catalog::VolumeCatalogResult> {
+    fs_volume_catalog_get(Some(true)).await
 }
 
 /// 真实卷键（Volume GUID / 卷挂载根）；用于前端判断同卷默认移动、跨卷默认复制。
@@ -272,7 +266,7 @@ fn emit_op_diagnostics(
 }
 
 #[tauri::command]
-pub async fn fs_stat(app: AppHandle, paths: Vec<String>) -> AppResult<Vec<fw::FsStat>> {
+pub async fn fs_stat(app: AppHandle, paths: Vec<String>, include_transfer_identity: Option<bool>) -> AppResult<Vec<fw::FsStat>> {
     if paths.len() > fw::MAX_OP_PATHS {
         return Err(AppError::Validation(format!(
             "单批最多 {} 项",
@@ -285,7 +279,14 @@ pub async fn fs_stat(app: AppHandle, paths: Vec<String>) -> AppResult<Vec<fw::Fs
         for raw in paths {
             let path = fw::validate_abs_path(&raw)?;
             fw::ensure_not_protected(&path, &protected)?;
-            out.push(fw::stat_path(&path.to_string_lossy()));
+            let mut stat = fw::stat_path(&path.to_string_lossy());
+            if include_transfer_identity.unwrap_or(false) {
+                stat.transfer_decision_version = Some(1);
+                if stat.kind == "file" {
+                    stat.transfer_identity = fw::transfer_identity(&path);
+                }
+            }
+            out.push(stat);
         }
         Ok(out)
     })

@@ -1,4 +1,6 @@
-﻿# 文件工作区验收矩阵
+# 文件工作区验收矩阵
+
+> Windows Phase 1 当前复核（2026-12-04），基线 `main@ec779f3`：见 [独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)。原 2026-12-03 文档并入、编译阻断及旧 Dev 结果为历史证据，不继承为当前结果；Dev 不替代 Release。
 
 - 日期：2026-11-18
 - 阶段：**R9 校准**（Phase 1 基线 + Phase 2 批次 1 实现 + r8 验收记录，三个阶段明确区分）
@@ -138,19 +140,19 @@
 | FW-RECYCLE-001 | 回收站索引视图 | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-COMPARE-001 | 文件夹对比 | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 
-### 2.7 Windows 系统能力（2026-12-03 登记；Phase 1 已实现三项，2026-12-04 修复）
+### 2.7 Windows 系统能力（Phase 1；当前证据按轮次追踪）
 
 > 以下 10 项由 [`docs/files-workspace/windows-integration/`](../files-workspace/windows-integration/README.md)
 > 并入后登记；2026-12-03 Phase 1 已实现 `FW-WIN-001/002` 与 `FW-WIN-003` 的基础展示，
-> 2026-12-04 完成三项修复并在隔离 Dev 实例复核；但正式 Release 验收仍未执行，
+> 历史 Dev 轮在 2026-12-04 曾完成三项交互修复并在隔离实例复核；但正式 Release 验收仍未执行，
 > 故本矩阵保持 `NOT EXECUTED`/`NOT IMPLEMENTED`，Dev 证据不转 PASS。
 > 不继承任何历史证据。测试计划见 [`docs/testing/files-workspace.md §29`](../testing/files-workspace.md)。
 
-| Feature ID | 功能 | UI | API | 自动化 | 原生 | 本轮状态 |
+| Feature ID | 功能 | UI | API | 自动化 | 原生 Dev | Release 验收状态 |
 |---|---|---|---|---|---|---|
-| FW-WIN-001 | Windows Known Folders | 有（常用位置；不可用禁用行） | 有 | 有（Rust 单测 + 组件） | Dev 已验证 | NOT EXECUTED |
-| FW-WIN-002 | 统一 Volume Catalog | 无独立详情 | 有 | 有（Rust 单测） | Dev IPC 已验证 | NOT EXECUTED |
-| FW-WIN-003 | 卷详情与容量 UI | 有（卷标/文件系统/类型/状态/缓存/容量） | 有 | 有（前端） | Dev 已验证 | NOT EXECUTED |
+| FW-WIN-001 | Windows Known Folders | 有（常用位置；不可用禁用行） | 有 | 有（Rust 单测 + 组件） | 第二轮 Dev 已验证本机适用场景；见 §28.5 | NOT EXECUTED |
+| FW-WIN-002 | 统一 Volume Catalog | 无独立详情 | 有 | 有（Rust 单测） | 第二轮 Dev 已验证本机适用场景；见 §28.5 | NOT EXECUTED |
+| FW-WIN-003 | 卷详情与容量 UI | 有（卷标/文件系统/类型/状态/缓存/容量） | 有 | 有（前端） | 第二轮 Dev 已验证本机适用场景；见 §28.5 | NOT EXECUTED |
 | FW-WIN-004 | 安全文件属性修改 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
 | FW-WIN-005 | 文件夹大小分析 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
 | FW-VIEW-001 | 分组与详细信息列增强 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
@@ -1650,3 +1652,10 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 - 回归：真实桌面 Known Folder 打开 91 项（`phase1-fix-open-desktop.png`）。
 - 构建：隔离 debug 实例 SHA256 `E28BEA129387C972FB131678E64C99D3923E739B61D5436FFBEE2D7E9741BCF3`；主工作树未生成 Release，Rust 定向单测仍未执行，故矩阵不转 `PASS`。
 - 详细报告：`tmp/acceptance/files-workspace/20261203-phase1/fix-report.md`。
+
+### 28.5 Phase 1 第二轮验收（2026-12-04）
+
+- **实现**与 **Feature 台账状态**是不同维度。当前台账、统计以[唯一功能台账](../features/files-workspace.md)为准；本轮不因增补自动化或 Dev 证据而将三项改为 Release `PASS`。
+- **Windows Dev 原生**：当前隔离 Debug + 实际 WebView2/Vite，复跑退出 0、24 条通过；覆盖系统目录缓存与 OneDrive、中文路径、两个卷 IPC 与旧入口、所属卷、未挂载卷、刷新、收藏/取消和导航、760 px 布局。真实网络/设备失败本机没有触发，不用自动化故障注入替代实测。
+- **本轮自动化**、原生构建来源、命令与退出码见[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)；§28.3、§28.4 的历史结果不作为本轮证据。
+- **Release**：未执行。在线/离线映射网络盘、USB、空光驱与目录挂载卷须按实际环境逐项记录，不能用模拟故障或“没有盘符”替代相应设备实测。

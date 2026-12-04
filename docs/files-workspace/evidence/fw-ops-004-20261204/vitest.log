@@ -1,0 +1,20 @@
+command=npm test -- --maxWorkers=1 src/components/files/TransferConflictDialog.test.tsx src/lib/filesWorkspace/transfer.test.ts src/components/files/FilesWorkspacePanel.dragLifecycle.test.tsx src/components/files/OperationQueueBar.test.tsx
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=1 src/components/files/TransferConflictDialog.test.tsx src/lib/filesWorkspace/transfer.test.ts src/components/files/FilesWorkspacePanel.dragLifecycle.test.tsx src/components/files/OperationQueueBar.test.tsx
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/files/FilesWorkspacePanel.dragLifecycle.test.tsx (45 tests) 4154ms
+   ✓ 双剪贴板互通（FW-FILE-005） > ⑦ 序列号相同 → 内部优先；序列号变化且系统为文件 → 系统优先  423ms
+ ✓ src/components/files/OperationQueueBar.test.tsx (21 tests) 428ms
+ ✓ src/components/files/TransferConflictDialog.test.tsx (3 tests) 198ms
+ ✓ src/lib/filesWorkspace/transfer.test.ts (16 tests) 10ms
+
+ Test Files  4 passed (4)
+      Tests  85 passed (85)
+   Start at  20:03:58
+   Duration  27.30s (transform 1.61s, setup 71ms, collect 6.12s, tests 4.79s, environment 14.57s, prepare 881ms)
+
+exit=0

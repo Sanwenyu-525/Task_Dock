@@ -16,6 +16,9 @@ export interface TransferConflict {
   source: string;
   target: string;
   targetKind: "dir" | "file" | "link" | "missing";
+  targetIdentity?: string;
+  batchCollision?: boolean;
+  decisionVersion?: number;
 }
 
 /**
@@ -34,24 +37,43 @@ export async function detectTransferConflicts(
   paths: string[],
   targetDir: string,
 ): Promise<TransferConflict[]> {
-  const accepted = filterTransferablePaths(paths, targetDir);
+  const seen = new Set<string>();
+  const accepted = filterTransferablePaths(paths, targetDir).filter((p) => {
+    const key = normalizePath(p).toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (!accepted.length) return [];
   const targets = accepted.map((path) => joinPath(targetDir, basename(path)));
   const stats: Awaited<ReturnType<typeof fsStat>> = [];
   // fs_stat 单批有上限；按 100 分批，避免大选择时冲突预检直接失败。
   for (let index = 0; index < targets.length; index += 100) {
-    stats.push(...(await fsStat(targets.slice(index, index + 100))));
+    stats.push(...(await fsStat(targets.slice(index, index + 100), true)));
   }
   const byPath = new Map(stats.map((stat) => [normalizePath(stat.path).toLowerCase(), stat]));
   const out: TransferConflict[] = [];
+  const nameKey = (target: string) => normalizePath(target).toLowerCase();
+  const counts = new Map<string, Set<string>>();
+  targets.forEach((target, i) => {
+    const key = nameKey(target);
+    const group = counts.get(key) ?? new Set<string>();
+    group.add(nameKey(accepted[i]));
+    counts.set(key, group);
+  });
   accepted.forEach((source, index) => {
     const target = targets[index];
     const stat = byPath.get(normalizePath(target).toLowerCase());
-    if (stat?.exists) {
+    const batchCollision = (counts.get(nameKey(target))?.size ?? 0) > 1;
+    if (stat?.exists || batchCollision) {
+      const kind = stat?.kind;
       out.push({
         source,
         target,
-        targetKind: stat.kind === "dir" || stat.kind === "file" || stat.kind === "link" ? stat.kind : "missing",
+        ...(stat?.transferDecisionVersion === 1 ? { decisionVersion: 1 } : {}),
+        targetKind: kind === "dir" || kind === "file" || kind === "link" ? kind : "missing",
+        ...(batchCollision ? { batchCollision } : {}),
+        ...(!batchCollision && kind === "file" && stat?.transferIdentity ? { targetIdentity: stat.transferIdentity } : {}),
       });
     }
   });

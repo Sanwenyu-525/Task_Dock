@@ -1,0 +1,15 @@
+locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+  - waiting for locator('.fw-pane[data-fw-accept="D:\\\\Develop\\\\task_dock\\\\tmp\\\\fw-ops-conflicts-UTOlFb\\\\synthetic-target"]') to be visible
+
+    at openFolder (D:\Develop\task_dock\docs\files-workspace\evidence\fw-ops-004-20261204\native-conflicts.mjs:75:19)
+    at async file:///D:/Develop/task_dock/docs/files-workspace/evidence/fw-ops-004-20261204/native-conflicts.mjs:158:5
+    at async record (D:\Develop\task_dock\docs\files-workspace\evidence\fw-ops-004-20261204\native-conflicts.mjs:59:16)
+    at async file:///D:/Develop/task_dock/docs/files-workspace/evidence/fw-ops-004-20261204/native-conflicts.mjs:156:3 {
+  log: [
+    `  - waiting for locator('.fw-pane[data-fw-accept="D:\\\\\\\\Develop\\\\\\\\task_dock\\\\\\\\tmp\\\\\\\\fw-ops-conflicts-UTOlFb\\\\\\\\synthetic-target"]') to be visible`
+  ],
+  name: 'TimeoutError'
+}
+evidence D:\Develop\task_dock\docs\files-workspace\evidence\fw-ops-004-20261204\native-1796388276990
+EXIT=1

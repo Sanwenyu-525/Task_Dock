@@ -1,0 +1,111 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "branch": "main",
+  "branchLine": "## main...origin/main [ahead 2]",
+  "gitIndexPolicy": "No staging, commit or push by this task. Stage only explicitly reviewed paths and phase-owned hunks at integration. Do not stage the shared tree.",
+  "scopeStatus": [
+    " M docs/features/files-workspace.md",
+    " M docs/files-workspace/windows-integration/01-Windows能力集成规范.md",
+    " M src-tauri/src/commands/file_workspace.rs",
+    " M src-tauri/src/commands/resource_cleanup.rs",
+    " M src-tauri/src/file_workspace/known_folders.rs",
+    " M src-tauri/src/file_workspace/listing.rs",
+    " M src-tauri/src/file_workspace/mod.rs",
+    " M src-tauri/src/file_workspace/volume_catalog.rs",
+    " M src-tauri/src/resource_cleanup/part_01.rs",
+    " M src-tauri/src/resource_cleanup/volumes.rs",
+    "?? docs/files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md",
+    "?? docs/files-workspace/windows-integration/04-Phase1最终收口与交付报告-20261204.md",
+    "?? docs/files-workspace/windows-integration/evidence/README.md",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/arch-baseline-comparison.txt",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/arch-guard.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/cargo-check-lib-initial.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/cargo-check-lib.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/cargo-file-workspace-initial.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/cargo-file-workspace.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/cargo-resource-volumes-queue-replaced.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/cargo-resource-volumes.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/direct-resource-volumes.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/docs-baseline-comparison.txt",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/docs-baseline-initial.txt",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/docs-check-initial.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/docs-check-strict-initial.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/docs-check-strict.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/docs-check.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/git-delivery-scope.json",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/git-diff-check.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/phase1-new-sources.patch",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/phase1-patch-verify.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/source-scope.json",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/styles-guard.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/typecheck.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/vitest-file-workspace.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/vitest-head-tooltip-baseline.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/vitest-phase1-focus.log",
+    "?? docs/files-workspace/windows-integration/evidence/final-20261204/vitest-resource-management.log",
+    "?? docs/files-workspace/windows-integration/evidence/round2-20261204/README.md",
+    "?? src-tauri/src/file_workspace/known_folders/service.rs",
+    "?? src-tauri/src/file_workspace/sample.rs",
+    "?? src-tauri/src/file_workspace/volume_catalog/probe.rs",
+    "?? src-tauri/src/file_workspace/volume_catalog/windows.rs",
+    "?? src/components/files/OpenFolderLocations.tsx",
+    "?? src/components/files/folderLocationVolumes.test.ts",
+    "?? src/components/files/folderLocationVolumes.ts"
+  ],
+  "requiredNewSources": [
+    {
+      "path": "src-tauri/src/file_workspace/sample.rs",
+      "sha256": "1cc753a5d3db1eaafa1a12a2bbbcf5242d1cf6954661f3c868c229fb20dc74fa",
+      "sameBytesAsRound2": null,
+      "trackedInIndex": false
+    },
+    {
+      "path": "src-tauri/src/file_workspace/known_folders/service.rs",
+      "sha256": "07ca47f292c32961e918c34bdaf1bb02c16ff899e222451190be98d043e6010b",
+      "sameBytesAsRound2": false,
+      "trackedInIndex": false
+    },
+    {
+      "path": "src-tauri/src/file_workspace/volume_catalog/probe.rs",
+      "sha256": "57dfe49daff549bc292509bf90839de06c3b0d0ebe1738aaffcd3e40845f53ea",
+      "sameBytesAsRound2": true,
+      "trackedInIndex": false
+    },
+    {
+      "path": "src-tauri/src/file_workspace/volume_catalog/windows.rs",
+      "sha256": "249ed09919cb65d4949b7e3214ecba05d5667035f2ea3915e36bb2e00004f6f3",
+      "sameBytesAsRound2": true,
+      "trackedInIndex": false
+    },
+    {
+      "path": "src/components/files/OpenFolderLocations.tsx",
+      "sha256": "dc55be5544913b42b21d881517507f0e9e0b5bc4263a03c668f71d42170c8ee6",
+      "sameBytesAsRound2": true,
+      "trackedInIndex": false
+    },
+    {
+      "path": "src/components/files/folderLocationVolumes.ts",
+      "sha256": "7dd07bc436b0eaa61a0c0978729cae84d71c72a9dcb3dd8d3eacead8dae7de3d",
+      "sameBytesAsRound2": true,
+      "trackedInIndex": false
+    },
+    {
+      "path": "src/components/files/folderLocationVolumes.test.ts",
+      "sha256": "27222ec2a701c9d6269f2b821cb76d7cb344579ebe228031527634fb8cc01524",
+      "sameBytesAsRound2": true,
+      "trackedInIndex": false
+    }
+  ],
+  "phaseFinalPatchOwnership": {
+    "src-tauri/src/commands/file_workspace.rs": "Only fs_places/fs_known_folders_list/fs_volume_catalog_get async delegation; keep prior phase and unrelated hunks.",
+    "src-tauri/src/commands/resource_cleanup.rs": "Only resource_snapshot volume await and argument.",
+    "src-tauri/src/file_workspace/known_folders.rs": "Only async list facade and its live unit test.",
+    "src-tauri/src/file_workspace/listing.rs": "Places async composition and places contract tests.",
+    "src-tauri/src/file_workspace/mod.rs": "Private sample module registration and module doc.",
+    "src-tauri/src/file_workspace/volume_catalog.rs": "Async cache admission, async conversion and pressure tests; keep round2 reconciliation and probes.",
+    "src-tauri/src/resource_cleanup/part_01.rs": "Only snapshot input/result wiring.",
+    "src-tauri/src/resource_cleanup/volumes.rs": "Only collect receives shared result and async live test.",
+    "docs/features/files-workspace.md": "Only Phase 1 history/current baseline paragraph; preserve state."
+  },
+  "round2Archive": "docs/files-workspace/windows-integration/evidence/round2-20261204/"
+}

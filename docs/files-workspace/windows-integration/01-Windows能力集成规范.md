@@ -4,9 +4,9 @@
 > 文档类型：Workspace Domain Specification
 > 责任模块：workspace/files
 > 维护角色：文件工作区维护者
-> 最后更新：2026-12-03
-> 最后源码核对：2026-12-03
-> 核对基准：main@0e83188
+> 最后更新：2026-12-04
+> 最后源码核对：2026-12-04
+> 核对基准：第二轮/本轮启动 main@02746a29171abef08c15fdfe4ff0184316e2537a；交付时见[当前 HEAD 与范围指纹](evidence/final-20261204/source-scope.json)
 > 适用范围：Desktop / Windows
 > 事实依据：[唯一功能台账](../../features/files-workspace.md)、[文件工作区架构](../../architecture/files-workspace.md)、[测试矩阵](../../testing/files-workspace.md)、[验收矩阵](../../acceptance/files-workspace.md)、2026-12-03 源码抽查
 > 替代关系：无（首次并入）
@@ -26,9 +26,9 @@
 
 本文在 2026-12-03 合并外部草案 `TaskDock-Windows-FileSystem-Shell-Docs` 的 01、02、03、04、06、08 六份文档，并只保留这一份总规范。来源映射见 [README](README.md)。草案中的新 Feature 编号经冲突核对后已正式登记为 `PLANNED`，详见 §5.1。
 
-### 0.3 本轮事实边界
+### 0.3 历史：2026-12-03 文档并入的事实边界
 
-本轮只做文档并入与台账校准：
+此处只描述 2026-12-03 的文档并入与台账校准：
 
 - 未修改业务源码、数据库、命令注册或前端组件。
 - 未运行 `npm run typecheck`、`npm test`、`npm run test:scripts`、`cargo test`、原生 Dev 验收或 Release 构建。
@@ -38,24 +38,38 @@
 ### 0.4 当前仓库快照
 
 - 分支：`main`。
-- HEAD：`0e83188`（`0e83188fc7278b97396186e619718ad55bdf8f1a`）。
+- 第二轮启动 HEAD：`02746a29171abef08c15fdfe4ff0184316e2537a`（加当时的共享工作树差异）；第一轮启动 `ec779f3`，历史文档并入 `0e83188`。
 - 工作树存在大量其他任务的未提交改动；本规范不读取、不覆盖、不清理这些改动。
-- 本轮文档改动必须与其他任务的文件严格隔离。
+- 第二轮隔离 Dev 二进制 SHA-256：`20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a`，对应[专项报告](03-Phase1第二轮收口与验收报告-20261204.md)、[构建来源](evidence/round2-20261204/isolated-build-provenance.json)和[当时的源码范围指纹](evidence/round2-20261204/source-scope-post-build.json)。
+- 最终收口工作树[范围指纹](evidence/final-20261204/source-scope.json)逐文件哈希（包含未跟踪文件），不是整个共享工作树锁定证明，也不是第二轮二进制的源码哈希。
 
-### 0.5 Phase 1 实现记录（2026-12-03）
+### 0.5 Phase 1 初始实现及首批隔离复核（历史，2026-12-03 至 12-04）
 
 - 已落地 `file_workspace/known_folders.rs`：`SHGetKnownFolderPath` 解析 8 类 Known Folder，
   不可用项返回 `available=false` + `errorCode`，不回落默认路径。
 - 已落地 `file_workspace/volume_catalog.rs`：Volume GUID 优先、盘符/目录挂载点、网络盘合成 ID、
-  单卷 800ms 超时、在途去重、3 秒缓存；容量不可读为 `null`。
+  最初版本统一 800 ms；第一轮整改后本地 4 并发/800 ms、远端 2 并发/500 ms，合并在途请求，3 秒缓存；容量不可读为 `null`。
 - 已注册 `fs_known_folders_list`、`fs_volume_catalog_get`、`fs_volume_catalog_refresh`；
   `fs_places` 改为消费 Known Folders + 卷目录；`resource_cleanup::volumes::collect` 通过适配器复用。
 - 打开文件夹对话框展示系统目录与卷容量/在线状态；卷标、文件系统、类型、状态、缓存态与容量已展示；不可用 Known Folder 以禁用行显示原因，不再静默消失。
 - 2026-12-04 修复后，前端定向测试 3/3 通过；真实 Dev 实例与原始 IPC 已验证不可用目录、卷字段、路径占位符；隔离 debug 构建成功。主工作树完整 `cargo test --lib` 与 Release 构建仍未在本轮执行。
-- 未执行 Windows 原生重定向/OneDrive/网络卷/无盘符卷正式验收，也未做 Release 构建；规范整体仍为
-  `Proposed`，Feature 状态以唯一台账为准。
+- 该阶段尚未执行原生重定向、OneDrive、网络卷、无盘符卷及 Release；勿将这一时间点的未验证项套到后面的第一、第二轮复审。规范整体仍为 `Proposed`，Feature 状态以唯一台账为准。
 
 ---
+
+### 0.6 Phase 1 第一轮可靠性整改（2026-12-04）
+
+真实调用链、接口、边界与实跑证据见 [Phase 1 第一轮独立验收报告](02-Phase1修复与独立验收报告-20261204.md)。第一轮随后在 `main@02746a2` 的隔离 Dev 环境复核 OneDrive 重定向、中文路径、固定多卷与无挂载点卷列表；未验证真实网络映射终端状态、USB/光驱、无盘符目录挂载卷或 Release。只读 WNet 查询用于卷识别，不提供网络驱动器映射/断开；设备安全移除与光驱介质弹出不属于 Phase 1。
+
+### 0.7 Phase 1 第二轮数据完整性与运行复核（2026-12-04）
+
+见[第二轮专项报告](03-Phase1第二轮收口与验收报告-20261204.md)。本轮只读收口，不新增网络盘映射、设备安全移除、ZIP 或其他阶段功能。
+
+### 0.8 Phase 1 最终收口：共享采样准入（2026-12-04）
+
+`fs_known_folders_list` 和 `fs_places` 异步订阅同一个 Known Folders 采样代；`fs_volume_catalog_get`、`fs_volume_catalog_refresh`、`fs_places` 与 `resource_snapshot` 异步订阅同一个卷目录采样代。每个领域保留唯一的 3 秒缓存和 single-flight。并发强制刷新合并到在途代际；只有采样拥有者进入阻塞池，调用者取消不取消采样。目录与卷探测的本地/网络 worker 配额不变：Win32 返回前不释放该 native slot；等待超时只产生状态，不是取消。
+
+兼容 `fs_places` 仍为数组：完整库存行不产生 `catalogPartial` / `catalogErrorCode`；部分库存每行标注两字段；无历史数据的完全失败及不能投影出任何行的部分结果返回错误，完全成功的空数组保持有效。见[最终收口报告](04-Phase1最终收口与交付报告-20261204.md)，验收状态只看唯一功能台账。
 
 ## 1. 现状审计与能力矩阵
 
@@ -114,9 +128,9 @@
 
 | 领域 | 当前观察 | 目标 |
 |---|---|---|
-| Known Folders | 当前快速位置实现存在环境变量/用户目录拼接逻辑（来源审计线索，未逐项复核） | 使用 `SHGetKnownFolderPath`，正确支持重定向、OneDrive 和非默认路径 |
-| 卷目录 | `resource_cleanup/volumes.rs` 与文件工作区各有卷相关实现 | 建立统一只读 Volume Catalog，两个领域通过适配器复用 |
-| 完整卷枚举 | 盘符枚举无法覆盖无盘符卷、目录挂载点等场景 | 以 Volume GUID 和 mount paths 为主，盘符为可选属性 |
+| Known Folders | 当前由 `SHGetKnownFolderPath` 返回实际位置并逐项检查；不拼接环境变量 | 使用 `SHGetKnownFolderPath`，正确支持重定向、OneDrive 和非默认路径 |
+| 卷目录 | `resource_cleanup/volumes.rs` 与文件工作区已复用统一只读 Volume Catalog | 保持单一探测事实源，区分本地/远端预算和缓存语义 |
+| 完整卷枚举 | 已枚举 Volume GUID 与目录挂载点，再补入逻辑盘 | 盘符可选；真机目录挂载与非固定卷需独立证据 |
 | 文件分组 | 当前视图有列表/网格、排序等能力 | 增加按类型、日期、大小分组，保持虚拟化 |
 | 详细信息列 | 当前列配置有限 | 增加列选择、顺序、宽度、可见性持久化 |
 | 属性修改 | `FsStat` 可读取多个 Windows 属性 | 只开放安全子集的批量修改，逐项报告 |
@@ -301,7 +315,7 @@ interface FsBatchReport {
 
 ### 3.2 Known Folders
 
-拟议命令：`fs_known_folders_list`。
+已注册命令：`fs_known_folders_list`，保持列表响应。
 
 ```ts
 type KnownFolderKind =
@@ -316,6 +330,9 @@ interface FsKnownFolder {
   exists: boolean;
   available: boolean;
   source: "windows_known_folder";
+  errorCode?: string;
+  capturedAt: number;
+  stale: boolean;
 }
 ```
 
@@ -331,7 +348,7 @@ interface FsKnownFolder {
 
 ### 3.3 Volume Catalog
 
-拟议命令：`fs_volume_catalog_get`、`fs_volume_catalog_refresh`、`fs_volume_get_by_path`。若现有 `fs_volume_keys` 已满足需求，优先复用，不新增重复命令。
+已注册命令：`fs_volume_catalog_get`、`fs_volume_catalog_refresh`。路径到稳定卷键继续使用现有 `fs_volume_keys`；`fs_volume_get_by_path` 仍是拟议，不纳入本轮。
 
 ```ts
 type FsDriveType =
@@ -350,7 +367,8 @@ interface FsVolumeCapabilities {
 }
 
 interface FsVolumeSnapshot {
-  id: string;                  // 首选 Volume GUID；不得用盘符作为唯一身份
+  id: string;                  // 本地 Volume GUID；网络优先规范化 UNC
+  identityKind?: "volume_guid" | "remote_unc" | "temporary";
   label: string | null;
   fileSystem: string | null;
   driveType: FsDriveType;
@@ -362,10 +380,27 @@ interface FsVolumeSnapshot {
   capabilities: FsVolumeCapabilities;
   capturedAt: number;
   stale: boolean;
+  errorCode?: string;
+}
+
+interface VolumeCatalogResult {
+  items: FsVolumeSnapshot[];
+  partial: boolean;
+  errorCode: string | null;
+  capturedAt: number; // 整批完成的纪元毫秒；缓存命中不刷新此值
 }
 ```
 
 规则：一个卷允许多个盘符和多个目录挂载点；`totalBytes` / `availableBytes` 不可读时为 `null`，不得返回 0 伪装为空盘；`id` 稳定性优先于显示路径；网络卷超时只影响该卷；`capturedAt` 与 `stale` 用于 UI 判断缓存快照；不要把“当前数据目录所在卷”直接叫“Windows 系统盘”。
+
+**当前 Phase 1 闭环**：旧协议 `fs_places` 留作兼容；当前打开文件夹分别调用
+`fs_known_folders_list` 与 `fs_volume_catalog_get`，卷重试使用 `fs_volume_catalog_refresh`。
+三者保持 IPC 命令名；卷 IPC 以统一响应区分完整与部分。部分库存或逐卷失败保留成功数据；完全无法读取且无旧数据时返回可理解的 IPC 错误，而不是把失败当成普通空列表。
+
+`identityKind`（`volume_guid`、`remote_unc`、`temporary`）为新增可选兼容字段；非 Windows 的真实空列表仍是成功响应。
+同一稳定卷的某些字段若从前一有效采样补齐，`stale=true`，`capturedAt` 表示结果中最旧的采样时间；
+本次成功读取的新字段不回滚。本次诊断码仍保留，当前写保护未知时为 `null`，不会借用旧标志。
+无法核实身份的网络盘不得用盘符继承旧 UNC 的缓存。设备级 `canEject` 一律 `null`。
 
 ### 3.4 文件属性
 
@@ -644,9 +679,9 @@ ZIP 解压必须防止：
 
 ### 5.1 登记与冲突核对
 
-2026-12-03 对 [唯一台账](../../features/files-workspace.md) 的 52 个既有 Feature ID 做了全量比对，10 个拟新增 ID 均无精确冲突，已正式登记为 `PLANNED`：
+以下是历史并入登记：2026-12-03 对唯一台账的 52 个既有 Feature ID 做了全量比对，新增 10 个。表中状态仅指登记当日，不是当前状态；当前以 [唯一台账](../../features/files-workspace.md) 为准：
 
-| ID | 功能 | 优先级 | 登记状态 | 依赖 |
+| ID | 功能 | 优先级 | 2026-12-03 并入时状态 | 依赖 |
 |---|---|---|---|---|
 | `FW-WIN-001` | Windows Known Folders | P1 | PLANNED | 现有导航 |
 | `FW-WIN-002` | 统一 Volume Catalog | P1 | PLANNED | 现有 `volume.rs`、`resource_cleanup/volumes.rs` |
@@ -892,7 +927,7 @@ flowchart TD
 
 ### 7.2 未执行项
 
-本轮**未执行**：
+2026-12-03 文档并入时**未执行**：
 
 - `npm run typecheck`
 - `npm test`
@@ -908,7 +943,7 @@ flowchart TD
 - 10 个新 ID 与既有 52 个 Feature ID 无精确冲突。
 - `FW-DEV-001` 与 `FW-DEVICE-001`、`FW-CLIP-002` 与 `FW-FILE-004` / `FW-FILE-005` 已在 §5.1 说明边界，禁止互相替代。
 - 既有 `FW-SYS-001` / `FW-SYS-002` / `FW-ARCHIVE-001` 保留原编号，不重建编号族。
-- 本文与唯一台账的状态口径一致：新增项全部 `PLANNED`，既有项状态不变。
+- 历史并入当日：新增项为 `PLANNED`，既有项状态不变。当前状态按[唯一台账](../../features/files-workspace.md)，本节不跟踪实施状态。
 
 ### 7.4 文档检查
 

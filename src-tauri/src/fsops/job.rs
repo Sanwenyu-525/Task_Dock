@@ -50,6 +50,9 @@ pub struct JobSnapshot {
     pub bytes_done: u64,
     /// 本轮字节总量；0 表示本任务不提供字节进度。
     pub bytes_total: u64,
+    /// Mixed conflict decisions require a fresh confirmation, not queue retry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_requires_review: Option<bool>,
 }
 
 pub struct JobInner {

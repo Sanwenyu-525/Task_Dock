@@ -1,0 +1,26 @@
+{
+  "isolatedCargoArtifact": "debug/deps/task_dock_lib-08fa909796387fff.exe",
+  "pinnedCopy": "task-dock-lib-test-20261204-0782ACE86F9F.exe",
+  "sha256": "0782ace86f9fcb981f3de38c90012b12ce4b4924795a6ccca6ab04dba58b0cd0",
+  "copiedBinaryHashMatchesOriginal": true,
+  "commonControlsManifest": "TASK_DOCK_TEST_MANIFEST=1; existing build.rs library-test support",
+  "directRuns": [
+    {
+      "filter": "file_workspace::",
+      "passed": 62,
+      "failed": 0,
+      "ignored": 0,
+      "commandWithUtcOffsetAndExit": "2026-12-04T12:51:38.6378700+08:00 | 2026-12-04T12:51:39.8523168+08:00 | exit=0 | <isolated-temp>/task-dock-lib-test-20261204-0782ACE86F9F.exe file_workspace:: --test-threads=2 (pinned Cargo test binary 0782ACE86F9FCB981F3DE38C90012B12CE4B4924795A6CCCA6AB04DBA58B0CD0)",
+      "log": "rust-project-file-workspace.log"
+    },
+    {
+      "filter": "resource_cleanup::volumes",
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "commandWithUtcOffsetAndExit": "2026-12-04T12:51:39.8594084+08:00 | 2026-12-04T12:51:39.8840814+08:00 | exit=0 | <isolated-temp>/task-dock-lib-test-20261204-0782ACE86F9F.exe resource_cleanup::volumes --test-threads=2 (pinned Cargo test binary 0782ACE86F9FCB981F3DE38C90012B12CE4B4924795A6CCCA6AB04DBA58B0CD0)",
+      "log": "rust-project-resource-volumes.log"
+    }
+  ],
+  "cargoWrapperStatus": "Separately tracked; these are direct runs of the current Cargo-built unit executable."
+}

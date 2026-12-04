@@ -58,6 +58,9 @@ export interface FsPlace {
   volumeLabel?: string | null;
   volumeFileSystem?: string | null;
   volumeStale?: boolean;
+  /** 兼容 fs_places 数组：目录采集不完整；即使仅返回系统目录也会标记。 */
+  catalogPartial?: boolean;
+  catalogErrorCode?: string;
   /** 卷不可用时仍展示但禁止点击；旧后端缺省视为可用。 */
   available?: boolean;
   errorCode?: string | null;
@@ -83,6 +86,10 @@ export interface FsKnownFolder {
   available: boolean;
   source: "windows_known_folder";
   errorCode?: string | null;
+  /** 未能重新验证时只保留旧路径供说明，不可据此打开目录。 */
+  stale?: boolean;
+  /** 已知目录数据的采集时间（毫秒）；保留旧数据时不更新。 */
+  capturedAt?: number;
 }
 
 export type FsDriveType =
@@ -102,15 +109,19 @@ export type FsVolumeStatus =
 
 export interface FsVolumeCapabilities {
   canRead: boolean | null;
+  /** 卷级写保护属性，不代表用户有文件或目录写权限。 */
   canWrite: boolean | null;
+  /** 设备级安全移除能力；未知为 null，不等同于介质可以弹出。 */
   canEject: boolean | null;
   isRemovable: boolean;
   isRemote: boolean;
 }
 
 export interface FsVolumeSnapshot {
-  /** Volume GUID 或网络盘稳定合成 ID；不以盘符作为唯一身份。 */
+  /** Volume GUID、规范化 UNC 合成 ID 或不可跨重映射复用的临时 ID。 */
   id: string;
+  /** 旧后端可能省略；临时身份不能推断为稳定网络卷。 */
+  identityKind?: "volume_guid" | "remote_unc" | "temporary";
   label: string | null;
   fileSystem: string | null;
   driveType: FsDriveType;
@@ -121,9 +132,20 @@ export interface FsVolumeSnapshot {
   totalBytes: number | null;
   availableBytes: number | null;
   capabilities: FsVolumeCapabilities;
+  /** 取得这些快照数据的时间；失败回落到旧快照时不更新。 */
   capturedAt: number;
+  /** 刷新未取得新详情，容量和标签等数据来自上一次快照。 */
   stale: boolean;
   errorCode?: string | null;
+}
+
+/** 卷目录的单次采集结果。部分成功时仍携带可用卷和刷新诊断。 */
+export interface FsVolumeCatalogResult {
+  items: FsVolumeSnapshot[];
+  partial: boolean;
+  errorCode: string | null;
+  /** 最新完成的目录采集时间（毫秒）；卷自身时间见 item.capturedAt。 */
+  capturedAt: number;
 }
 
 export interface FsEntryReport {
@@ -149,7 +171,15 @@ export interface FsOpReport {
   entries: FsEntryReport[];
 }
 
+export interface FsTransferDecision {
+  source: string;
+  strategy: "skip" | "rename" | "overwrite";
+  targetIdentity?: string;
+}
+
 export interface FsStat {
+  transferIdentity?: string;
+  transferDecisionVersion?: number;
   path: string;
   exists: boolean;
   kind: "dir" | "file" | "link" | "missing";
@@ -356,6 +386,7 @@ export interface FileJobEntry {
 }
 
 export interface FileJobSnapshot {
+  retryRequiresReview?: boolean;
   id: string;
   /** 统一任务类型：复制/移动/重命名/删除/永久删除/恢复/永久删除回收站项/清空 */
   kind:

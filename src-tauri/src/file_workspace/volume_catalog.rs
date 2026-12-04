@@ -4,18 +4,23 @@
 //! - 只读枚举与探测，不挂载、不弹出、不写卷；
 //! - 身份优先使用 Volume GUID；盘符和目录挂载点只是可选属性；
 //! - 一个卷可以同时有多个盘符/挂载目录；
-//! - 单卷探测 800ms 超时，网络卷断连不阻塞整张列表；
+//! - 本地与网络探测分离，有界且等待超时后不假装取消 Win32；
 //! - 容量读不到返回 `None`，不返回 0 伪装空盘；
 //! - 结果带内存缓存与 `capturedAt`，刷新节流，避免每次渲染都枚举。
 
-use std::collections::HashSet;
-use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use super::sample::Sample;
+use std::time::{Duration, Instant};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
-/// 单卷探测超时。网络盘正常响应通常远低于此值；超时按 unknown 处理。
-const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
+#[cfg(any(windows, test))]
+mod probe;
+#[cfg(windows)]
+mod windows;
 /// 缓存有效期：UI 连续渲染/重复调用不重复枚举卷。
 const CACHE_TTL: Duration = Duration::from_secs(3);
 
@@ -24,7 +29,9 @@ const CACHE_TTL: Duration = Duration::from_secs(3);
 #[serde(rename_all = "camelCase")]
 pub struct VolumeCapabilities {
     pub can_read: Option<bool>,
+    /// 卷级写保护标志；不代表当前用户对文件/目录拥有写权限。
     pub can_write: Option<bool>,
+    /// 设备级安全移除尚未接入；光驱的媒体弹出也不是设备移除。
     pub can_eject: Option<bool>,
     pub is_removable: bool,
     pub is_remote: bool,
@@ -36,6 +43,8 @@ pub struct VolumeCapabilities {
 pub struct VolumeSnapshot {
     /// Volume GUID（含 `\\?\Volume{...}\`）或网络盘稳定合成 ID；不以盘符作为唯一身份。
     pub id: String,
+    /// volume_guid | remote_unc | temporary；临时 ID 不能跨刷新证明设备身份。
+    pub identity_kind: &'static str,
     pub label: Option<String>,
     pub file_system: Option<String>,
     /// fixed / removable / remote / optical / ramdisk / unknown
@@ -66,62 +75,184 @@ impl VolumeSnapshot {
     }
 }
 
-struct CachedCatalog {
+/// Shared IPC snapshot. Per-item capturedAt can be older when a failed refresh
+/// retained data; this outer timestamp records the completed inventory attempt.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeCatalogResult {
+    pub items: Vec<VolumeSnapshot>,
+    pub partial: bool,
+    pub error_code: Option<String>,
+    pub captured_at: i64,
+}
+
+type CatalogResult = Result<VolumeCatalogResult, String>;
+
+#[derive(Default)]
+struct CatalogCache(Sample<CatalogResult>);
+
+fn cache() -> &'static CatalogCache {
+    static CACHE: OnceLock<CatalogCache> = OnceLock::new();
+    CACHE.get_or_init(CatalogCache::default)
+}
+
+/// Concurrent force and cached callers share the same generation and result.
+pub async fn catalog(force: bool) -> Result<VolumeCatalogResult, String> {
+    cache().get(force, build_catalog).await
+}
+
+impl CatalogCache {
+    async fn get(
+        &self,
+        force: bool,
+        build: impl FnOnce() -> CatalogBuild + Send + 'static,
+    ) -> CatalogResult {
+        self.0
+            .get(force, CACHE_TTL, move |previous| {
+                let previous = previous
+                    .and_then(Result::ok)
+                    .map(|last| last.items)
+                    .unwrap_or_default();
+                let build = std::panic::catch_unwind(std::panic::AssertUnwindSafe(build))
+                    .unwrap_or_else(|_| CatalogBuild {
+                        items: Vec::new(),
+                        error_code: Some("FS_VOLUME_ENUMERATION_PANIC".into()),
+                    });
+                publish_catalog(build, &previous, now_ms())
+            })
+            .await
+            .unwrap_or_else(|| Err("FS_VOLUME_ENUMERATION_PANIC".into()))
+    }
+}
+
+#[cfg(test)]
+pub(super) fn test_inventory(
     items: Vec<VolumeSnapshot>,
-    captured_at: Instant,
+    error_code: Option<&str>,
+    previous: &[VolumeSnapshot],
+) -> CatalogResult {
+    publish_catalog(
+        CatalogBuild {
+            items,
+            error_code: error_code.map(str::to_owned),
+        },
+        previous,
+        10,
+    )
 }
 
-fn cache() -> &'static Mutex<Option<CachedCatalog>> {
-    static CACHE: OnceLock<Mutex<Option<CachedCatalog>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(None))
+struct CatalogBuild {
+    items: Vec<VolumeSnapshot>,
+    /// Partial/failed inventory: an omitted prior stable identity is not necessarily removed.
+    error_code: Option<String>,
 }
 
-/// 读取卷目录。`force=false` 时命中 3 秒缓存；`force=true` 强制重新枚举。
-///
-/// 刷新全程持有缓存锁，天然去重并发刷新；单次刷新最多等待所有卷探测的
-/// 800ms 窗口，不会因为某个网络卷挂死而无限阻塞。
-pub fn catalog(force: bool) -> Vec<VolumeSnapshot> {
-    let now = Instant::now();
-    let mut guard = match cache().lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    if !force {
-        if let Some(cached) = guard.as_ref() {
-            if now.duration_since(cached.captured_at) < CACHE_TTL {
-                return cached.items.clone();
-            }
+fn publish_catalog(
+    build: CatalogBuild,
+    previous: &[VolumeSnapshot],
+    captured_at: i64,
+) -> Result<VolumeCatalogResult, String> {
+    let inventory_error = build.error_code.clone();
+    let items = reconcile(build, previous);
+    if items.is_empty() {
+        if let Some(error) = inventory_error {
+            return Err(error);
         }
     }
-
-    let items = build_catalog();
-    *guard = Some(CachedCatalog {
-        items: items.clone(),
-        captured_at: Instant::now(),
+    let error_code = inventory_error.or_else(|| {
+        items
+            .iter()
+            .any(|item| item.error_code.is_some())
+            .then(|| "FS_VOLUME_PROBE_PARTIAL".into())
     });
+    Ok(VolumeCatalogResult {
+        partial: error_code.is_some(),
+        items,
+        error_code,
+        captured_at,
+    })
+}
+
+fn reconcile(build: CatalogBuild, previous: &[VolumeSnapshot]) -> Vec<VolumeSnapshot> {
+    let old: HashMap<_, _> = previous
+        .iter()
+        .filter(|item| {
+            item.identity_kind != "temporary"
+                && (item.stale
+                    || item.error_code.is_none()
+                    || item.total_bytes.is_some()
+                    || item.label.is_some()
+                    || item.file_system.is_some())
+        })
+        .map(|item| (item.id.to_lowercase(), item))
+        .collect();
+    let mut items = build.items;
+    for fresh in &mut items {
+        if fresh.error_code.is_none() || fresh.identity_kind == "temporary" {
+            continue;
+        }
+        if let Some(prior) = old.get(&fresh.id.to_lowercase()) {
+            // Preserve successful fresh fields. Timestamp is conservatively the oldest
+            // sample represented when any Last Known Good fields have to be retained.
+            let mut retained = false;
+            if fresh.capabilities.can_write.is_none() {
+                fresh.label.clone_from(&prior.label);
+                fresh.file_system.clone_from(&prior.file_system);
+                retained = fresh.label.is_some() || fresh.file_system.is_some();
+            }
+            if fresh.total_bytes.is_none() && prior.total_bytes.is_some() {
+                fresh.total_bytes = prior.total_bytes;
+                fresh.available_bytes = prior.available_bytes;
+                retained = true;
+            }
+            if retained {
+                fresh.stale = true;
+                fresh.captured_at = prior.captured_at;
+            }
+            // Do not substitute previous writable flags. The latest error/reachability
+            // remain authoritative, so navigation never treats an offline path as usable.
+        }
+    }
+    if let Some(error) = build.error_code {
+        // Do not reattach old identity to a drive letter that the new inventory maps differently.
+        let missing: Vec<_> = old
+            .values()
+            .filter(|prior| {
+                !items.iter().any(|item| {
+                    item.id.eq_ignore_ascii_case(&prior.id)
+                        || item.drive_letters.iter().any(|letter| {
+                            prior
+                                .drive_letters
+                                .iter()
+                                .any(|old_letter| letter.eq_ignore_ascii_case(old_letter))
+                        })
+                        || item.mount_paths.iter().any(|mount| {
+                            prior
+                                .mount_paths
+                                .iter()
+                                .any(|old_mount| mount.eq_ignore_ascii_case(old_mount))
+                        })
+                })
+            })
+            .map(|prior| {
+                let mut stale = (**prior).clone();
+                stale.stale = true;
+                stale.status = "unknown";
+                stale.capabilities.can_read = None;
+                stale.capabilities.can_write = None;
+                stale.error_code = Some(error.clone());
+                stale
+            })
+            .collect();
+        items.extend(missing);
+    }
+    sort_snapshots(&mut items);
     items
 }
 
-/// 强制刷新；语义等同 `catalog(true)`。
-pub fn refresh() -> Vec<VolumeSnapshot> {
-    catalog(true)
-}
-
-/// 按路径找到所属卷快照；优先 Volume GUID，失败后按最长挂载点前缀回退。
+/// Match a system folder to the longest observed mount path, without a second
+/// potentially blocking filesystem/Win32 query (the catalog already sampled volume identity).
 pub fn find_by_path<'a>(path: &str, volumes: &'a [VolumeSnapshot]) -> Option<&'a VolumeSnapshot> {
-    if let Some(key) = crate::file_workspace::volume::volume_keys(&[path.to_string()])
-        .into_iter()
-        .next()
-        .flatten()
-    {
-        if let Some(found) = volumes
-            .iter()
-            .find(|volume| volume.id.eq_ignore_ascii_case(&key))
-        {
-            return Some(found);
-        }
-    }
-
     let needle = normalize_path(path);
     volumes
         .iter()
@@ -155,177 +286,44 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn build_catalog() -> Vec<VolumeSnapshot> {
+fn build_catalog() -> CatalogBuild {
     #[cfg(windows)]
     {
-        windows_catalog()
+        windows::catalog()
     }
 
     #[cfg(not(windows))]
     {
-        Vec::new()
+        CatalogBuild {
+            items: Vec::new(),
+            error_code: None,
+        }
     }
 }
 
-#[cfg(windows)]
-fn windows_catalog() -> Vec<VolumeSnapshot> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::{
-        FindFirstVolumeW, FindNextVolumeW, FindVolumeClose, GetDriveTypeW, GetLogicalDrives,
-    };
-
-    const DRIVE_NO_ROOT_DIR: u32 = 1;
-    const DRIVE_REMOTE: u32 = 4;
-    const VOLUME_BUFFER: usize = 1024;
-
-    let mut entries: Vec<VolumeEntry> = Vec::new();
-    let mut seen = HashSet::new();
-
-    // 1) 以 Volume GUID 为主枚举所有卷（包括无盘符、目录挂载卷）。
-    let mut volume_buffer = [0u16; VOLUME_BUFFER];
-    if let Ok(handle) = unsafe { FindFirstVolumeW(&mut volume_buffer) } {
-        loop {
-            let volume_name = wide_to_string(&volume_buffer);
-            if volume_name.is_empty() {
-                break;
-            }
-            if seen.insert(volume_name.to_ascii_lowercase()) {
-                let mount_paths = volume_mount_paths(&volume_name);
-                let drive_letters = drive_letters_from_mounts(&mount_paths);
-                let drive_type = drive_type_for(&volume_name, &mount_paths, &drive_letters);
-                entries.push(VolumeEntry {
-                    id: volume_name.clone(),
-                    mount_paths,
-                    drive_letters,
-                    drive_type,
-                    probe_path: volume_name,
-                });
-            }
-            if unsafe { FindNextVolumeW(handle, &mut volume_buffer) }.is_err() {
-                break;
-            }
-        }
-        let _ = unsafe { FindVolumeClose(handle) };
-    }
-
-    // 2) 补充逻辑盘符：网络盘不在 FindFirstVolume 的卷列表里，必须单独处理。
-    let mask = unsafe { GetLogicalDrives() };
-    for index in 0..26u32 {
-        if mask & (1u32 << index) == 0 {
-            continue;
-        }
-        let letter = (b'A' + index as u8) as char;
-        let root = format!("{letter}:\\");
-        let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
-        let drive_type = unsafe { GetDriveTypeW(PCWSTR(wide.as_ptr())) };
-        if drive_type == DRIVE_NO_ROOT_DIR {
-            continue;
-        }
-
-        let letter_key = format!("{letter}:");
-        if entries.iter().any(|entry| {
-            entry
-                .drive_letters
-                .iter()
-                .any(|item| item.eq_ignore_ascii_case(&letter_key))
-        }) {
-            continue;
-        }
-
-        if drive_type == DRIVE_REMOTE {
-            entries.push(VolumeEntry {
-                id: format!("remote:{root}"),
-                mount_paths: vec![root.clone()],
-                drive_letters: vec![letter_key],
-                drive_type: "remote",
-                probe_path: root,
-            });
-            continue;
-        }
-
-        let guid = volume_name_for_mount(&root);
-        if let Some(guid) = guid {
-            if let Some(existing) = entries
-                .iter_mut()
-                .find(|entry| entry.id.eq_ignore_ascii_case(&guid))
-            {
-                if !existing
-                    .drive_letters
-                    .iter()
-                    .any(|item| item.eq_ignore_ascii_case(&letter_key))
-                {
-                    existing.drive_letters.push(letter_key);
-                }
-                if !existing
-                    .mount_paths
-                    .iter()
-                    .any(|item| item.eq_ignore_ascii_case(&root))
-                {
-                    existing.mount_paths.push(root.clone());
-                }
-                existing.probe_path = root;
-                if existing.drive_type == "unknown" {
-                    existing.drive_type = drive_type_name(drive_type);
-                }
-                continue;
-            }
-            seen.insert(guid.to_ascii_lowercase());
-            entries.push(VolumeEntry {
-                id: guid,
-                mount_paths: vec![root.clone()],
-                drive_letters: vec![letter_key],
-                drive_type: drive_type_name(drive_type),
-                probe_path: root,
-            });
-            continue;
-        }
-
-        // 取不到 GUID 时仍给出稳定挂载 ID，但绝不把它当成全局唯一卷身份。
-        entries.push(VolumeEntry {
-            id: format!("mount:{root}"),
-            mount_paths: vec![root.clone()],
-            drive_letters: vec![letter_key],
-            drive_type: drive_type_name(drive_type),
-            probe_path: root,
-        });
-    }
-
-    // 3) 并行探测；每个卷独立超时，缺结果的卷标记 unknown，不拖住其他卷。
-    let captured_at = now_ms();
-    let probes = probe_entries(&entries);
-
-    let mut volumes: Vec<VolumeSnapshot> = entries
-        .into_iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let probe = probes.get(index).cloned().unwrap_or_else(Probe::timeout);
-            snapshot_from(entry, probe, captured_at)
-        })
-        .collect();
-
-    sort_snapshots(&mut volumes);
-    volumes
-}
-
+#[cfg(any(windows, test))]
 struct VolumeEntry {
     id: String,
+    identity_kind: &'static str,
     mount_paths: Vec<String>,
     drive_letters: Vec<String>,
     drive_type: &'static str,
     probe_path: String,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Clone)]
 struct Probe {
     label: Option<String>,
     file_system: Option<String>,
     total: Option<u64>,
     available: Option<u64>,
-    read_only: bool,
+    read_only: Option<bool>,
     status: &'static str,
     error_code: Option<String>,
 }
 
+#[cfg(any(windows, test))]
 impl Probe {
     fn timeout() -> Self {
         Self {
@@ -333,7 +331,7 @@ impl Probe {
             file_system: None,
             total: None,
             available: None,
-            read_only: false,
+            read_only: None,
             status: "unknown",
             error_code: Some("FS_VOLUME_TIMEOUT".to_string()),
         }
@@ -345,13 +343,14 @@ impl Probe {
             file_system: None,
             total: None,
             available: None,
-            read_only: false,
+            read_only: None,
             status: status_from_error_code(None),
             error_code: Some(code.to_string()),
         }
     }
 }
 
+#[cfg(any(windows, test))]
 fn snapshot_from(entry: VolumeEntry, probe: Probe, captured_at: i64) -> VolumeSnapshot {
     let drive_type = entry.drive_type;
     let is_removable = matches!(drive_type, "removable" | "optical");
@@ -363,13 +362,10 @@ fn snapshot_from(entry: VolumeEntry, probe: Probe, captured_at: i64) -> VolumeSn
         "unknown" => None,
         _ => Some(false),
     };
-    let can_write = match status {
-        "ready" => Some(!probe.read_only),
-        "unknown" => None,
-        _ => Some(false),
-    };
+    let can_write = probe.read_only.map(|read_only| !read_only);
     VolumeSnapshot {
         id: entry.id,
+        identity_kind: entry.identity_kind,
         label: probe.label,
         file_system: probe.file_system,
         drive_type,
@@ -381,7 +377,7 @@ fn snapshot_from(entry: VolumeEntry, probe: Probe, captured_at: i64) -> VolumeSn
         capabilities: VolumeCapabilities {
             can_read,
             can_write,
-            can_eject: Some(matches!(drive_type, "removable" | "optical")),
+            can_eject: None,
             is_removable,
             is_remote,
         },
@@ -391,296 +387,62 @@ fn snapshot_from(entry: VolumeEntry, probe: Probe, captured_at: i64) -> VolumeSn
     }
 }
 
+/// GUID or verified UNC joins multiple aliases; a temporary identity groups nothing.
+#[cfg(any(windows, test))]
+fn merge_mounts(items: &mut Vec<VolumeSnapshot>, mut candidate: VolumeSnapshot) {
+    let existing = (candidate.identity_kind != "temporary")
+        .then(|| {
+            items
+                .iter_mut()
+                .find(|item| item.id.eq_ignore_ascii_case(&candidate.id))
+        })
+        .flatten();
+    let Some(existing) = existing else {
+        items.push(candidate);
+        return;
+    };
+    if (existing.error_code.is_some() && candidate.error_code.is_none())
+        || (existing.status != "ready" && candidate.status == "ready")
+    {
+        std::mem::swap(existing, &mut candidate);
+    }
+    existing.mount_paths.append(&mut candidate.mount_paths);
+    existing.drive_letters.append(&mut candidate.drive_letters);
+    existing.mount_paths = sorted_mount_paths(std::mem::take(&mut existing.mount_paths));
+    existing.drive_letters = sorted_drive_letters(std::mem::take(&mut existing.drive_letters));
+}
+
+#[cfg(any(windows, test))]
 fn sorted_drive_letters(mut letters: Vec<String>) -> Vec<String> {
     letters.sort_by(|left, right| left.to_ascii_uppercase().cmp(&right.to_ascii_uppercase()));
     letters.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
     letters
 }
 
+#[cfg(any(windows, test))]
 fn sorted_mount_paths(mut mounts: Vec<String>) -> Vec<String> {
     mounts.sort_by(|left, right| left.to_ascii_lowercase().cmp(&right.to_ascii_lowercase()));
     mounts.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
     mounts
 }
 
-/// 在途探测去重：同一卷的探测线程未返回前，后续刷新不再重复建线程。
-fn in_flight() -> &'static Mutex<HashSet<String>> {
-    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    SET.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-fn claim_probe(path: &str) -> bool {
-    match in_flight().lock() {
-        Ok(mut set) => set.insert(path.to_ascii_uppercase()),
-        Err(_) => false,
-    }
-}
-
-fn release_probe(path: &str) {
-    if let Ok(mut set) = in_flight().lock() {
-        set.remove(&path.to_ascii_uppercase());
-    }
-}
-
-#[cfg(windows)]
-fn probe_entries(entries: &[VolumeEntry]) -> Vec<Probe> {
-    use std::sync::mpsc;
-
-    if entries.is_empty() {
-        return Vec::new();
-    }
-
-    let (sender, receiver) = mpsc::channel::<(usize, Probe)>();
-    let mut probes = vec![None; entries.len()];
-    let mut received = 0usize;
-
-    for (index, entry) in entries.iter().enumerate() {
-        if !claim_probe(&entry.probe_path) {
-            probes[index] = Some(Probe::failed("FS_VOLUME_PROBE_IN_FLIGHT"));
-            received += 1;
-            continue;
-        }
-        let owned_path = entry.probe_path.clone();
-        let release_path = owned_path.clone();
-        let sender = sender.clone();
-        let fallback = sender.clone();
-        let spawned = std::thread::Builder::new()
-            .name(format!("volume-catalog-probe-{index}"))
-            .spawn(move || {
-                let _ = sender.send((index, probe_blocking(&owned_path)));
-                release_probe(&release_path);
-            });
-        if spawned.is_err() {
-            release_probe(&entry.probe_path);
-            let _ = fallback.send((index, Probe::failed("FS_VOLUME_PROBE_SPAWN_FAILED")));
-        }
-    }
-    drop(sender);
-
-    let deadline = Instant::now() + PROBE_TIMEOUT;
-    while received < entries.len() {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        match receiver.recv_timeout(remaining) {
-            Ok((index, probe)) => {
-                if let Some(slot) = probes.get_mut(index) {
-                    if slot.is_none() {
-                        *slot = Some(probe);
-                        received += 1;
-                    }
-                }
-            }
-            Err(_) => break,
-        }
-    }
-
-    probes
-        .into_iter()
-        .map(|probe| probe.unwrap_or_else(Probe::timeout))
-        .collect()
-}
-
-#[cfg(not(windows))]
-fn probe_entries(_entries: &[VolumeEntry]) -> Vec<Probe> {
-    Vec::new()
-}
-
-#[cfg(windows)]
-fn probe_blocking(path: &str) -> Probe {
-    use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetVolumeInformationW};
-
-    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut label = [0u16; 256];
-    let mut file_system = [0u16; 256];
-    let mut serial = 0u32;
-    let mut max_component = 0u32;
-    let mut flags = 0u32;
-    let info_ok = unsafe {
-        GetVolumeInformationW(
-            PCWSTR(wide.as_ptr()),
-            Some(&mut label),
-            Some(&mut serial),
-            Some(&mut max_component),
-            Some(&mut flags),
-            Some(&mut file_system),
-        )
-    }
-    .is_ok();
-
-    let mut available = 0u64;
-    let mut total = 0u64;
-    let mut free = 0u64;
-    let capacity = unsafe {
-        GetDiskFreeSpaceExW(
-            PCWSTR(wide.as_ptr()),
-            Some(&mut available as *mut u64),
-            Some(&mut total as *mut u64),
-            Some(&mut free as *mut u64),
-        )
-    };
-
-    match capacity {
-        Ok(()) if total > 0 => Probe {
-            label: info_ok
-                .then(|| wide_to_string(&label))
-                .filter(|text| !text.is_empty()),
-            file_system: info_ok
-                .then(|| wide_to_string(&file_system))
-                .filter(|text| !text.is_empty()),
-            total: Some(total),
-            available: Some(available),
-            read_only: flags & FILE_READ_ONLY_VOLUME != 0,
-            status: "ready",
-            error_code: None,
-        },
-        Ok(()) => Probe {
-            label: info_ok
-                .then(|| wide_to_string(&label))
-                .filter(|text| !text.is_empty()),
-            file_system: info_ok
-                .then(|| wide_to_string(&file_system))
-                .filter(|text| !text.is_empty()),
-            total: None,
-            available: None,
-            read_only: flags & FILE_READ_ONLY_VOLUME != 0,
-            status: "unknown",
-            error_code: Some("FS_VOLUME_ZERO_CAPACITY".to_string()),
-        },
-        Err(error) => {
-            let code = win32_code(&error);
-            Probe {
-                label: info_ok
-                    .then(|| wide_to_string(&label))
-                    .filter(|text| !text.is_empty()),
-                file_system: info_ok
-                    .then(|| wide_to_string(&file_system))
-                    .filter(|text| !text.is_empty()),
-                total: None,
-                available: None,
-                read_only: flags & FILE_READ_ONLY_VOLUME != 0,
-                status: status_from_error_code(Some(code)),
-                error_code: Some(format!("FS_VOLUME_PROBE_FAILED:{code}")),
-            }
-        }
-    }
-}
-
-#[cfg(not(windows))]
-fn probe_blocking(_path: &str) -> Probe {
-    Probe::failed("FS_VOLUME_UNSUPPORTED")
-}
-
 /// `GetVolumeInformationW` 的只读标志；windows crate 未导出该常量，按官方文档值定义。
+#[cfg(windows)]
 const FILE_READ_ONLY_VOLUME: u32 = 0x0008_0000;
 
+#[cfg(any(windows, test))]
 fn status_from_error_code(code: Option<u32>) -> &'static str {
     match code {
         Some(5) => "access_denied",
         Some(21) | Some(1112) => "not_ready",
-        Some(53) | Some(55) | Some(64) | Some(67) | Some(1222) | Some(1231) => "offline",
+        Some(53) | Some(55) | Some(64) | Some(67) | Some(1201) | Some(1222) | Some(1231) => {
+            "offline"
+        }
         _ => "unknown",
     }
 }
 
-#[cfg(windows)]
-fn win32_code(error: &windows::core::Error) -> u32 {
-    (error.code().0 as u32) & 0xFFFF
-}
-
-fn drive_type_name(code: u32) -> &'static str {
-    match code {
-        2 => "removable",
-        3 => "fixed",
-        4 => "remote",
-        5 => "optical",
-        6 => "ramdisk",
-        _ => "unknown",
-    }
-}
-
-fn drive_type_for(
-    volume_name: &str,
-    mount_paths: &[String],
-    drive_letters: &[String],
-) -> &'static str {
-    #[cfg(windows)]
-    {
-        use windows::core::PCWSTR;
-        use windows::Win32::Storage::FileSystem::GetDriveTypeW;
-
-        for letter in drive_letters {
-            let root = format!("{letter}\\");
-            let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
-            let kind = drive_type_name(unsafe { GetDriveTypeW(PCWSTR(wide.as_ptr())) });
-            if kind != "unknown" {
-                return kind;
-            }
-        }
-        for mount in mount_paths {
-            let wide: Vec<u16> = mount.encode_utf16().chain(std::iter::once(0)).collect();
-            let kind = drive_type_name(unsafe { GetDriveTypeW(PCWSTR(wide.as_ptr())) });
-            if kind != "unknown" {
-                return kind;
-            }
-        }
-        let wide: Vec<u16> = volume_name
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
-        drive_type_name(unsafe { GetDriveTypeW(PCWSTR(wide.as_ptr())) })
-    }
-
-    #[cfg(not(windows))]
-    {
-        let _ = (volume_name, mount_paths, drive_letters);
-        "unknown"
-    }
-}
-
-#[cfg(windows)]
-fn volume_name_for_mount(root: &str) -> Option<String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::GetVolumeNameForVolumeMountPointW;
-
-    let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut buffer = [0u16; 1024];
-    unsafe { GetVolumeNameForVolumeMountPointW(PCWSTR(wide.as_ptr()), &mut buffer) }
-        .ok()
-        .map(|_| wide_to_string(&buffer))
-        .filter(|name| !name.is_empty())
-}
-
-#[cfg(windows)]
-fn volume_mount_paths(volume_name: &str) -> Vec<String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::GetVolumePathNamesForVolumeNameW;
-
-    let wide: Vec<u16> = volume_name
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
-    let mut length = 0u32;
-    // 第一次调用只取所需长度；文档返回 ERROR_MORE_DATA，这里不视为失败。
-    let _ = unsafe { GetVolumePathNamesForVolumeNameW(PCWSTR(wide.as_ptr()), None, &mut length) };
-    if length == 0 {
-        return Vec::new();
-    }
-
-    let mut buffer = vec![0u16; length as usize + 1];
-    let mut returned = length;
-    if unsafe {
-        GetVolumePathNamesForVolumeNameW(PCWSTR(wide.as_ptr()), Some(&mut buffer), &mut returned)
-    }
-    .is_err()
-    {
-        return Vec::new();
-    }
-    multi_string(&buffer)
-}
-
+#[cfg(any(windows, test))]
 fn drive_letters_from_mounts(mounts: &[String]) -> Vec<String> {
     let mut letters: Vec<String> = mounts
         .iter()
@@ -691,6 +453,7 @@ fn drive_letters_from_mounts(mounts: &[String]) -> Vec<String> {
     letters
 }
 
+#[cfg(any(windows, test))]
 fn drive_letter_from_root(path: &str) -> Option<String> {
     let bytes = path.as_bytes();
     if bytes.len() == 3
@@ -704,6 +467,7 @@ fn drive_letter_from_root(path: &str) -> Option<String> {
     }
 }
 
+#[cfg(any(windows, test))]
 fn multi_string(buffer: &[u16]) -> Vec<String> {
     let mut out = Vec::new();
     let mut start = 0usize;
@@ -720,6 +484,7 @@ fn multi_string(buffer: &[u16]) -> Vec<String> {
     out
 }
 
+#[cfg(windows)]
 fn wide_to_string(buffer: &[u16]) -> String {
     buffer
         .iter()
@@ -748,6 +513,38 @@ fn sort_snapshots(items: &mut [VolumeSnapshot]) {
     });
 }
 
+#[cfg(any(windows, test))]
+fn normalize_unc(target: &str) -> Option<String> {
+    let text = target.replace('/', "\\");
+    let lower = text.to_lowercase();
+    let stripped = lower
+        .strip_prefix(r"\\?\unc\")
+        .or_else(|| lower.strip_prefix(r"\\"));
+    let parts: Vec<_> = stripped?
+        .split('\\')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.len() < 2
+        || parts
+            .iter()
+            .any(|part| matches!(*part, "." | ".." | "?" | "..?"))
+    {
+        return None;
+    }
+    Some(format!(r"\\{}", parts.join("\\")))
+}
+
+#[cfg(any(windows, test))]
+fn remote_id(root: &str, unc: Option<&str>) -> (String, &'static str) {
+    if let Some(unc) = unc.and_then(normalize_unc) {
+        return (format!("remote:unc:{unc}"), "remote_unc");
+    }
+    (
+        format!("remote:temporary:{}", root.to_ascii_uppercase()),
+        "temporary",
+    )
+}
+
 fn drive_type_rank(kind: &str) -> u8 {
     match kind {
         "fixed" => 0,
@@ -766,6 +563,7 @@ mod tests {
     fn snap(id: &str, kind: &'static str, letters: &[&str], mounts: &[&str]) -> VolumeSnapshot {
         VolumeSnapshot {
             id: id.into(),
+            identity_kind: "volume_guid",
             label: Some("Data".into()),
             file_system: Some("NTFS".into()),
             drive_type: kind,
@@ -777,7 +575,7 @@ mod tests {
             capabilities: VolumeCapabilities {
                 can_read: Some(true),
                 can_write: Some(true),
-                can_eject: Some(false),
+                can_eject: None,
                 is_removable: false,
                 is_remote: false,
             },
@@ -859,7 +657,7 @@ mod tests {
     }
 
     #[test]
-    fn find_by_path_prefers_longest_mount_and_guid() {
+    fn find_by_path_prefers_longest_observed_mount() {
         let volumes = vec![
             snap("fixed-c", "fixed", &["C:"], &["C:\\"]),
             snap("fixed-d", "fixed", &["D:"], &["D:\\", "D:\\mount\\"]),
@@ -867,23 +665,391 @@ mod tests {
         let found = find_by_path("D:\\mount\\file.txt", &volumes).unwrap();
         assert_eq!(found.id, "fixed-d");
         // 仅是字符串前缀的兄弟目录不能误判为同一个挂载点。
-        assert_eq!(find_by_path("D:\\mountains\\file.txt", &volumes).unwrap().id, "fixed-d");
+        assert_eq!(
+            find_by_path("D:\\mountains\\file.txt", &volumes)
+                .unwrap()
+                .id,
+            "fixed-d"
+        );
         assert!(
             find_by_path("E:\\file.txt", &volumes).is_none(),
             "没有匹配的卷时应返回 None，而不是猜一个"
         );
     }
 
-    #[cfg(windows)]
     #[test]
-    fn live_catalog_has_stable_ids_and_no_fake_capacity() {
-        let volumes = catalog(false);
+    fn remote_identity_follows_target_not_letter_and_temporary_is_explicit() {
+        let first = remote_id("Z:\\", Some(r"\\Server\共享\Work\\"));
+        let after_letter_change = remote_id("Q:\\", Some(r"\\?\UNC\server\共享\work"));
+        assert_eq!(first, after_letter_change);
+        assert_eq!(first.1, "remote_unc");
+        assert_ne!(first, remote_id("Z:\\", Some(r"\\server\other\work")));
+        assert_ne!(first, remote_id("Z:\\", Some(r"\\server\共享")));
+        assert_eq!(remote_id("Z:\\", Some(r"\Device\Hidden")).1, "temporary");
+        assert_eq!(remote_id("z:\\", None).0, "remote:temporary:Z:\\");
+    }
+
+    #[test]
+    fn merge_same_identity_retains_multiple_letters_and_directory_mounts() {
+        let id = r"\\?\Volume{abcdef}\";
+        let mut items = vec![snap(id, "fixed", &["F:"], &[r"F:\", r"C:\data\"])];
+        merge_mounts(
+            &mut items,
+            snap(id, "fixed", &["D:", "f:"], &[r"D:\", r"f:\"]),
+        );
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].drive_letters, ["D:", "F:"]);
+        assert_eq!(items[0].mount_paths, [r"C:\data\", r"D:\", r"F:\"]);
+        assert_eq!(items[0].identity_kind, "volume_guid");
+    }
+
+    #[test]
+    fn can_write_requires_flags_and_can_eject_requires_unimplemented_device_mapping() {
+        let snapshot = |kind, read_only| {
+            let entry = VolumeEntry {
+                id: "vol".into(),
+                identity_kind: "volume_guid",
+                mount_paths: vec![],
+                drive_letters: vec![],
+                drive_type: kind,
+                probe_path: "test".into(),
+            };
+            let p = Probe {
+                status: "ready",
+                total: Some(100),
+                available: Some(0),
+                read_only,
+                ..Probe::failed("MISSING_INFO")
+            };
+            snapshot_from(entry, p, 10)
+        };
+        for kind in ["removable", "optical", "fixed"] {
+            let missing = snapshot(kind, None);
+            assert_eq!(missing.capabilities.can_read, Some(true));
+            assert_eq!(missing.capabilities.can_write, None);
+            assert_eq!(missing.capabilities.can_eject, None);
+            assert_eq!(
+                missing.available_bytes,
+                Some(0),
+                "true zero free space is valid"
+            );
+            assert_eq!(
+                snapshot(kind, Some(false)).capabilities.can_write,
+                Some(true)
+            );
+            assert_eq!(
+                snapshot(kind, Some(true)).capabilities.can_write,
+                Some(false)
+            );
+        }
+    }
+
+    #[test]
+    fn stale_data_retains_last_capture_and_never_crosses_remaps() {
+        let mut healthy = snap("remote:unc:old", "remote", &["Z:"], &["Z:\\"]);
+        healthy.identity_kind = "remote_unc";
+        let mut failed = healthy.clone();
+        failed.status = "offline";
+        failed.capabilities.can_read = Some(false);
+        failed.total_bytes = None;
+        failed.available_bytes = None;
+        failed.captured_at = 2;
+        failed.error_code = Some("FS_VOLUME_PROBE_FAILED:53".into());
+        let build = |items| CatalogBuild {
+            items,
+            error_code: None,
+        };
+        let stale = reconcile(build(vec![failed.clone()]), &[healthy.clone()]);
+        assert!(stale[0].stale);
+        assert_eq!(stale[0].captured_at, healthy.captured_at);
+        assert_eq!(stale[0].total_bytes, healthy.total_bytes);
+        assert_eq!(stale[0].status, "offline");
+        assert_eq!(stale[0].error_code, failed.error_code);
+        assert_eq!(reconcile(build(vec![failed.clone()]), &stale), stale);
+        let fresh = reconcile(build(vec![healthy.clone()]), &stale);
+        assert!(!fresh[0].stale);
+        assert!(fresh[0].error_code.is_none());
+
+        for identity in ["remote:unc:new", "remote:temporary:Z:\\"] {
+            let mut remapped = failed.clone();
+            remapped.id = identity.into();
+            let result = reconcile(build(vec![remapped]), &[healthy.clone()]);
+            assert!(!result[0].stale);
+            assert_eq!(result[0].total_bytes, None);
+        }
+
+        let inventory_failed = reconcile(
+            CatalogBuild {
+                items: vec![],
+                error_code: Some("ENUMERATION".into()),
+            },
+            &[healthy],
+        );
+        assert!(inventory_failed[0].stale);
+        assert_eq!(inventory_failed[0].status, "unknown");
+        assert_eq!(
+            inventory_failed[0].error_code.as_deref(),
+            Some("ENUMERATION")
+        );
+    }
+
+    #[test]
+    fn failed_refresh_keeps_fresh_capacity_but_only_retains_missing_metadata() {
+        let previous = snap("guid", "fixed", &["C:"], &["C:\\"]);
+        let mut fresh = previous.clone();
+        fresh.total_bytes = Some(200);
+        fresh.available_bytes = Some(72);
+        fresh.label = None;
+        fresh.file_system = None;
+        fresh.capabilities.can_write = None;
+        fresh.captured_at = 2;
+        fresh.error_code = Some("MISSING_INFORMATION".into());
+        let merged = reconcile(
+            CatalogBuild {
+                items: vec![fresh],
+                error_code: None,
+            },
+            &[previous],
+        );
+        assert_eq!(merged[0].total_bytes, Some(200));
+        assert_eq!(merged[0].available_bytes, Some(72));
+        assert_eq!(merged[0].file_system.as_deref(), Some("NTFS"));
+        assert_eq!(merged[0].capabilities.can_write, None);
+        assert_eq!(merged[0].captured_at, 1);
+        assert!(merged[0].stale);
+    }
+
+    #[tokio::test]
+    async fn failed_empty_inventory_is_not_a_successful_empty_inventory() {
+        let cache = CatalogCache::default();
+        let failed = cache
+            .get(false, || CatalogBuild {
+                items: vec![],
+                error_code: Some("ENUM".into()),
+            })
+            .await;
+        assert_eq!(failed, Err("ENUM".into()));
+        assert_eq!(
+            cache
+                .get(false, || panic!(
+                    "failed attempts also have a retry throttle"
+                ))
+                .await,
+            failed
+        );
+        let recovered = cache
+            .get(true, || CatalogBuild {
+                items: vec![],
+                error_code: None,
+            })
+            .await
+            .unwrap();
+        assert!(recovered.items.is_empty());
+        assert!(!recovered.partial);
+        assert_eq!(recovered.error_code, None);
+    }
+
+    #[test]
+    fn catalog_partial_data_survives_first_next_and_logical_enumeration_faults() {
+        for fault in ["FIND_FIRST:5", "FIND_NEXT:5", "GET_LOGICAL_DRIVES:5"] {
+            let mut failed = snap("current", "fixed", &["C:"], &["C:\\"]);
+            failed.captured_at = 2;
+            let previous = snap("previous", "fixed", &["D:"], &["D:\\"]);
+            let code = format!("FS_VOLUME_ENUMERATION_FAILED:{fault}");
+            for history in [&[][..], std::slice::from_ref(&previous)] {
+                let result = publish_catalog(
+                    CatalogBuild {
+                        items: vec![failed.clone()],
+                        error_code: Some(code.clone()),
+                    },
+                    history,
+                    9,
+                )
+                .unwrap();
+                assert!(result.partial);
+                assert_eq!(result.error_code.as_deref(), Some(code.as_str()));
+                assert_eq!(result.captured_at, 9);
+                assert_eq!(result.items[0], failed);
+                assert_eq!(result.items.len(), 1 + history.len());
+                if history.len() == 1 {
+                    assert!(result.items[1].stale);
+                    assert_eq!(result.items[1].captured_at, previous.captured_at);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn catalog_only_probe_failure_preserves_successful_rows_and_reports_partial() {
+        let healthy = snap("good", "fixed", &["C:"], &["C:\\"]);
+        let mut failure = snap("bad", "remote", &["Z:"], &["Z:\\"]);
+        failure.error_code = Some("FS_VOLUME_TIMEOUT".into());
+        failure.total_bytes = None;
+        failure.available_bytes = None;
+        failure.status = "unknown";
+        let result = publish_catalog(
+            CatalogBuild {
+                items: vec![healthy.clone(), failure.clone()],
+                error_code: None,
+            },
+            &[],
+            9,
+        )
+        .unwrap();
+        assert!(result.partial);
+        assert_eq!(
+            result.error_code.as_deref(),
+            Some("FS_VOLUME_PROBE_PARTIAL")
+        );
+        assert_eq!(result.items, vec![healthy, failure]);
+    }
+
+    #[test]
+    fn catalog_total_failure_returns_old_stale_but_no_history_rejects() {
+        let make = || CatalogBuild {
+            items: vec![],
+            error_code: Some("FS_VOLUME_ENUMERATION_FAILED".into()),
+        };
+        assert_eq!(
+            publish_catalog(make(), &[], 9),
+            Err("FS_VOLUME_ENUMERATION_FAILED".into())
+        );
+        let previous = snap("guid", "fixed", &["C:"], &["C:\\"]);
+        let mut prior_with_metadata_only = previous.clone();
+        prior_with_metadata_only.total_bytes = None;
+        prior_with_metadata_only.available_bytes = None;
+        prior_with_metadata_only.error_code = Some("FS_VOLUME_TIMEOUT".into());
+        for prior in [previous, prior_with_metadata_only] {
+            let result = publish_catalog(make(), &[prior.clone()], 9).unwrap();
+            assert_eq!(result.captured_at, 9);
+            assert!(result.partial && result.items[0].stale);
+            assert_eq!(result.items[0].status, "unknown");
+            assert_eq!(result.items[0].label, prior.label);
+            assert_eq!(result.items[0].total_bytes, prior.total_bytes);
+        }
+    }
+
+    #[test]
+    fn catalog_partial_inventory_remap_does_not_retain_previous_drive_alias() {
+        let mut previous = snap("remote:unc:old", "remote", &["Z:"], &["Z:\\"]);
+        previous.identity_kind = "remote_unc";
+        let mut current = snap("remote:unc:new", "remote", &["Z:"], &["Z:\\"]);
+        current.identity_kind = "remote_unc";
+        current.available_bytes = None;
+        let result = publish_catalog(
+            CatalogBuild {
+                items: vec![current.clone()],
+                error_code: Some("FS_VOLUME_ENUMERATION_FAILED:FIND_FIRST:5".into()),
+            },
+            &[previous],
+            9,
+        )
+        .unwrap();
+        assert!(result.partial);
+        assert_eq!(result.items, vec![current]);
+    }
+
+    #[tokio::test]
+    async fn successful_ttl_hit_uses_only_one_refresh_and_has_original_timestamp() {
+        let cache = CatalogCache::default();
+        let healthy = snap("guid", "fixed", &["C:"], &["C:\\"]);
+        let first = cache
+            .get(false, move || CatalogBuild {
+                items: vec![healthy],
+                error_code: None,
+            })
+            .await
+            .unwrap();
+        let cached = cache
+            .get(false, || panic!("TTL hits must not run the builder"))
+            .await
+            .unwrap();
+        assert_eq!(cached, first);
+        assert!(!cached.items[0].stale);
+        assert_eq!(cached.items[0].captured_at, 1);
+    }
+
+    #[tokio::test]
+    async fn concurrent_forced_requests_coalesce() {
+        use std::sync::{mpsc, Arc};
+        let cache = Arc::new(CatalogCache::default());
+        let (started, first_started) = tokio::sync::oneshot::channel();
+        let (resume, resume_first) = mpsc::channel();
+        let first_cache = Arc::clone(&cache);
+        let first = tokio::spawn(async move {
+            first_cache
+                .get(true, move || {
+                    started.send(()).unwrap();
+                    resume_first.recv_timeout(Duration::from_secs(5)).unwrap();
+                    CatalogBuild {
+                        items: vec![snap("guid", "fixed", &["C:"], &["C:\\"])],
+                        error_code: None,
+                    }
+                })
+                .await
+        });
+        tokio::time::timeout(Duration::from_secs(3), first_started)
+            .await
+            .unwrap()
+            .unwrap();
+        let peers: Vec<_> = (0..96)
+            .map(|index| {
+                let cache = cache.clone();
+                tokio::spawn(async move {
+                    cache
+                        .get(index % 3 == 0, || CatalogBuild {
+                            items: vec![],
+                            error_code: Some("SECOND_REFRESH_MUST_NOT_RUN".into()),
+                        })
+                        .await
+                })
+            })
+            .collect();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while cache.0.waiter_count() != 97 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        // The origin caller can disappear without releasing the active generation.
+        first.abort();
+        let _ = first.await;
+        assert_eq!(cache.0.waiter_count(), 96);
+        resume.send(()).unwrap();
+        for peer in peers {
+            let result = peer.await.unwrap().unwrap();
+            assert_eq!(result.items[0].id, "guid");
+            assert!(!result.partial);
+        }
+        let next = cache
+            .get(true, || CatalogBuild {
+                items: vec![],
+                error_code: None,
+            })
+            .await
+            .unwrap();
+        assert!(next.items.is_empty());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn native_catalog_fallback_is_empty() {
+        assert!(build_catalog().items.is_empty());
+        assert!(build_catalog().error_code.is_none());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn live_catalog_has_stable_ids_and_no_fake_capacity() {
+        let volumes = catalog(false).await.unwrap().items;
         if volumes.is_empty() {
             return;
         }
         for volume in &volumes {
             assert!(!volume.id.is_empty());
-            if volume.status != "ready" {
+            assert_eq!(volume.capabilities.can_eject, None);
+            if volume.status != "ready" && !volume.stale {
                 assert!(volume.total_bytes.is_none());
                 assert!(volume.available_bytes.is_none());
             }

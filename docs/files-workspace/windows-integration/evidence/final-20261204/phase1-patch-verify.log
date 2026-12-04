@@ -1,0 +1,5 @@
+command=git -c core.autocrlf=false apply --check <patch> (empty isolated directory)
+command=git -c core.autocrlf=false apply <patch> (empty isolated directory)
+Verified 7 paths: raw SHA-256 matches manifest entry per file.
+No changes to the shared index.
+exit=0

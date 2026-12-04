@@ -70,6 +70,7 @@ pub fn new_handle(spec: JobSpec) -> JobHandle {
                 index_pending: 0,
                 bytes_done: 0,
                 bytes_total: 0,
+                retry_requires_review: None,
             }),
             cancel: AtomicBool::new(false),
             executing_cancelable: spec.cancelable,

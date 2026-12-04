@@ -1,0 +1,43 @@
+{
+  "head": "76a432c4216012099e1bd44deead2a963f70b2f2",
+  "exeSha256": "206125578507f223f84e954ea13897e5b45ca386a3f843923153acb63eeb4354",
+  "source": {
+    "src-tauri/src/file_workspace/transfer.rs": "71f58a3db1102e0bb21204e7938b08e7a6d52ccbd9e6b831cad0811841b4dfd5",
+    "src-tauri/src/file_workspace/move_ops.rs": "0a6fe11a19d1b0625cd2c0d504ad9c3d1f5d4898a3b43b3d8856beae99553081",
+    "src-tauri/src/file_workspace/ops_stat.rs": "e1de6f6d0d51d7741facec74c465320d5c411d79895d455933169bffbbbe0e44",
+    "src-tauri/src/commands/file_workspace.rs": "d8eb0341de55272578fd1ffaa7dd417404923bccbbf4819c84cbb6cb4739ccb4",
+    "src-tauri/src/commands/recycle.rs": "7023db540751fe117b4d6c2ef6d4d1288004947915a4a71cd3e043f47a46a055",
+    "src-tauri/src/fsops/transfer.rs": "19df6088dfc2c089344e4e185b33717fa610966fc221917204dcd3f634b2ad07",
+    "src/components/files/FilesWorkspacePanel.tsx": "b0b757d011826362aa9be15f39bdda8ecbe9f95afb3adad79c51de563f32ef8b",
+    "src/components/files/TransferConflictDialog.tsx": "a44110eb7c8425160eebc581e03635e3766409aaa45de538953d80168f86a71d",
+    "src/lib/filesWorkspace/transfer.ts": "01c8b3b0fd0066391b4ec22f55990c7246dd332bb97b152c87579d3d46387d3f"
+  },
+  "startedAt": "2026-12-04T12:52:32.175Z",
+  "steps": [
+    {
+      "name": "open-synthetic-directories-in-two-real-panes",
+      "result": "PASS",
+      "detail": {
+        "paneCount": 2
+      }
+    },
+    {
+      "name": "cancel-one-batch-without-file-mutations",
+      "result": "PASS",
+      "detail": {
+        "sourceAndTargetUnchanged": true
+      }
+    },
+    {
+      "name": "copy-mixed-skip-replace-keep-both",
+      "result": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 3\n\n    at enterBatch (file:///D:/Develop/task_dock/docs/files-workspace/evidence/fw-ops-004-20261204/native-conflicts.mjs:88:10)\n    at async runTransfer (file:///D:/Develop/task_dock/docs/files-workspace/evidence/fw-ops-004-20261204/native-conflicts.mjs:97:3)\n    at async record (file:///D:/Develop/task_dock/docs/files-workspace/evidence/fw-ops-004-20261204/native-conflicts.mjs:59:16)\n    at async file:///D:/Develop/task_dock/docs/files-workspace/evidence/fw-ops-004-20261204/native-conflicts.mjs:183:3"
+    }
+  ],
+  "screenshots": [
+    "cancel-before-execution.png",
+    "failure.png"
+  ],
+  "pageErrors": [],
+  "finishedAt": "2026-12-04T12:52:41.798Z"
+}

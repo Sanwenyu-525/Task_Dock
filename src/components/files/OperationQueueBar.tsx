@@ -308,6 +308,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
         const terminal = isFileJobTerminal(job);
         const canRetry =
           terminal &&
+          !job.retryRequiresReview &&
           (job.kind === "copy" ||
             job.kind === "move" ||
             job.kind === "delete" ||
@@ -417,6 +418,9 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
               >
                 <X size={12} aria-hidden="true" />
               </button>
+            ) : null}
+            {terminal && job.retryRequiresReview && (job.failed > 0 || job.partial > 0) ? (
+              <span className="fw-op-no-cancel">{t("fw.queue.retryRequiresReview")}</span>
             ) : null}
             {canRetry ? (
               <button

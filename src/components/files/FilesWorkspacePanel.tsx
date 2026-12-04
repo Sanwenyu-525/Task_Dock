@@ -9,6 +9,8 @@
 //!   文件路径并以「复制」语义投递到命中的分栏——外部来源默认不删用户源文件；
 //! - Agent/其他模块入口：`openFilesWorkspacePath`（本文件导出）显式打开目录。
 
+import { TransferConflictDialog } from "./TransferConflictDialog";
+import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
 import {
   lazy,
   Suspense,
@@ -38,8 +40,6 @@ import {
   FolderSearch,
   Search,
   Files,
-  Pin,
-  PinOff,
   Redo2,
   Undo2,
   PenLine,
@@ -64,8 +64,7 @@ import Popover from "../ui/Popover";
 import "./files.css";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
-import { formatBytes } from "../../lib/filesWorkspace/operationProgress";
-import { describePlaceVolume } from "../../lib/filesWorkspace/placeDetail";
+import OpenFolderLocations, { DirRow } from "./OpenFolderLocations";
 import { isLogged, startOperation, startTracedOperation } from "../../lib/diagnostics";
 import { showDeleteJobOutcome, showFileJobOutcome, showFsOpOutcome } from "./fsOpFeedback";
 import {
@@ -74,8 +73,6 @@ import {
   fsMoveJobStart,
   fsDeleteJobStart,
   fsDeleteVerifiedDuplicates,
-  fsPlaces,
-  fsKnownFoldersList,
   projectFoldersList,
   fsStat,
   clipboardSequenceNow,
@@ -84,8 +81,6 @@ import {
   dragPayloadCommitFolder,
   shelfDownloadImageToFolder,
   type FsOpReport,
-  type FsPlace,
-  type FsKnownFolder,
   type VerifiedDuplicateDeleteGroup,
 } from "../../lib/bridge";
 import {
@@ -670,57 +665,6 @@ interface PanelProps {
   project: WorkspaceProject | null;
 }
 
-/** 目录行（打开文件夹对话框 / 空窗格共用）：整行可点，固定按钮独立可点。 */
-function DirRow({
-  path,
-  name,
-  pinned,
-  detail,
-  detailWrap = false,
-  disabled = false,
-  onOpen,
-  onPin,
-}: {
-  path: string;
-  name?: string;
-  pinned: boolean;
-  detail?: string;
-  /** 卷详情/不可用原因需要完整展示时，让 detail 换到下一行。 */
-  detailWrap?: boolean;
-  disabled?: boolean;
-  onOpen: () => void;
-  onPin?: () => void;
-}) {
-  const { t } = useLocale();
-  return (
-    <div className="fw-dir-row">
-      <button
-        type="button"
-        className={`fw-dir-row-main${detailWrap ? " fw-dir-row-main-wrap" : ""}`}
-        title={detail ? (path ? `${path} · ${detail}` : detail) : path}
-        disabled={disabled}
-        onClick={onOpen}
-      >
-        <FolderOpen size={13} aria-hidden="true" />
-        <span className="fw-dir-row-name">{name || basename(path) || path}</span>
-        <span className="fw-dir-row-path">{path}</span>
-        {detail && <span className="fw-dir-row-detail">{detail}</span>}
-      </button>
-      {onPin && !disabled && (
-        <button
-          type="button"
-          className="fw-icon-btn fw-dir-row-pin"
-          aria-label={pinned ? t("fw.pane.unpinDir") : t("fw.pane.pinDir")}
-          data-tip={pinned ? t("fw.pane.unpinDir") : t("fw.pane.pinDir")}
-          onClick={onPin}
-        >
-          {pinned ? <PinOff size={12} aria-hidden="true" /> : <Pin size={12} aria-hidden="true" />}
-        </button>
-      )}
-    </div>
-  );
-}
-
 export default function FilesWorkspacePanel({ project }: PanelProps) {
   const { t } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
@@ -756,91 +700,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const [openFolderPath, setFolderPath] = useState("");
   const [pickBusy, setPickBusy] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
-  const [places, setPlaces] = useState<FsPlace[]>([]);
-  const [knownFolders, setKnownFolders] = useState<FsKnownFolder[]>([]);
-  const folderPlaces = places.filter((place) => place.entryKind !== "volume");
-  const unavailableKnownFolders = knownFolders.filter((folder) => !folder.available);
-  const volumePlaces = places.filter((place) => place.entryKind === "volume");
-  const volumeStatusText = (status?: FsPlace["volumeStatus"]): string | null => {
-    if (!status) return null;
-    switch (status) {
-      case "ready":
-        return t("fw.dialog.volumeReady");
-      case "not_ready":
-        return t("fw.dialog.volumeNotReady");
-      case "offline":
-        return t("fw.dialog.volumeOffline");
-      case "access_denied":
-        return t("fw.dialog.volumeAccessDenied");
-      default:
-        return t("fw.dialog.volumeUnknown");
-    }
-  };
-  const volumeTypeText = (kind?: string): string | null => {
-    switch (kind) {
-      case "fixed":
-        return t("fw.dialog.volumeTypeFixed");
-      case "removable":
-        return t("fw.dialog.volumeTypeRemovable");
-      case "network":
-        return t("fw.dialog.volumeTypeNetwork");
-      case "optical":
-        return t("fw.dialog.volumeTypeOptical");
-      case "ram":
-        return t("fw.dialog.volumeTypeRam");
-      default:
-        return kind ? t("fw.dialog.volumeTypeUnknown") : null;
-    }
-  };
-  const volumeMeta = (place: FsPlace): string | undefined => {
-    if (place.entryKind !== "volume") return undefined;
-    const parts = [
-      place.volumeLabel || undefined,
-      place.volumeFileSystem || undefined,
-      volumeTypeText(place.driveKind) || undefined,
-      volumeStatusText(place.volumeStatus) || undefined,
-      place.volumeStale ? t("fw.dialog.volumeStale") : undefined,
-    ].filter((item): item is string => Boolean(item));
-    return parts.length > 0 ? parts.join(" · ") : undefined;
-  };
-  const placeDetail = (place: FsPlace): string | undefined => {
-    const detail = describePlaceVolume(place);
-    const capacityText =
-      detail?.kind === "space"
-        ? t("fw.dialog.volumeSpace", {
-            available: formatBytes(detail.available),
-            total: formatBytes(detail.total),
-          })
-        : detail?.kind === "capacity_unknown"
-          ? t("fw.dialog.volumeCapacityUnknown")
-          : undefined;
-    if (place.entryKind === "volume") {
-      const parts = [volumeMeta(place), capacityText].filter(
-        (item): item is string => Boolean(item),
-      );
-      return parts.length > 0 ? parts.join(" · ") : undefined;
-    }
-    if (detail?.kind === "status") {
-      return volumeStatusText(detail.status) ?? t("fw.dialog.volumeUnknown");
-    }
-    return capacityText;
-  };
-  const knownFolderIssueText = (folder: FsKnownFolder): string => {
-    switch (folder.errorCode) {
-      case "FS_KNOWN_FOLDER_NOT_FOUND":
-        return t("fw.dialog.knownFolderNotFound");
-      case "FS_KNOWN_FOLDER_ACCESS_DENIED":
-        return t("fw.dialog.knownFolderAccessDenied");
-      case "FS_KNOWN_FOLDER_NOT_DIRECTORY":
-        return t("fw.dialog.knownFolderNotDirectory");
-      case "FS_KNOWN_FOLDER_API_FAILED":
-        return t("fw.dialog.knownFolderApiFailed");
-      case "FS_KNOWN_FOLDER_IO_ERROR":
-        return t("fw.dialog.knownFolderIoError");
-      default:
-        return t("fw.dialog.knownFolderUnavailable");
-    }
-  };
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [settingsRevision, setSettingsRevision] = useState(0);
@@ -861,7 +720,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     paths: string[];
     sourcePaneId: string;
   } | null>(null);
-  /** 批量冲突：整批只弹一次；策略统一应用到所有同名项。 */
+  /** 整批只弹一次；每个来源各自保留决策。 */
   const [conflictPending, setConflictPending] = useState<{
     effect: TransferEffect;
     paths: string[];
@@ -1121,19 +980,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   });
   void anchorTick;
 
-  // ── 快速位置 ────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (!openFolder) return;
-    void fsPlaces()
-      .then(setPlaces)
-      .catch(() => setPlaces([]));
-    if (typeof fsKnownFoldersList === "function") {
-      void fsKnownFoldersList()
-        .then(setKnownFolders)
-        .catch(() => setKnownFolders([]));
-    }
-  }, [openFolder]);
-
   // 「打开文件夹」事件（空窗格 / 标签栏 + / 窗格菜单）
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -1339,6 +1185,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       targetDir: string,
       effect: "copy" | "move",
       strategy: ConflictStrategy = "rename",
+      decisions?: FsTransferDecision[],
     ): Promise<FsOpReport | null> => {
       // 操作 ID 与 trace 由前端生成、Rust 沿用：诊断与任务服务共享同一个 ID；
       // traceId 贯穿前端 operation → IPC → Rust 异步 worker 诊断事件，只做关联、不参与鉴权。
@@ -1354,9 +1201,10 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         op.stage("job");
         // 后端是标准 fsops 任务：状态、进度与取消全部来自 JobRegistry / 事件；
         // 外层不再套前端并发槽（它只约束 IPC 发起，约束不到真正在 worker 里执行的任务）。
-        const initial = await (effect === "copy"
-          ? fsCopyJobStart(paths, targetDir, strategy, op.id, traceId)
-          : fsMoveJobStart(paths, targetDir, strategy, op.id, traceId));
+        const start = effect === "copy" ? fsCopyJobStart : fsMoveJobStart;
+        const initial = decisions
+          ? await start(paths, targetDir, strategy, op.id, traceId, decisions)
+          : await start(paths, targetDir, strategy, op.id, traceId);
         // 即时快照只反映入队/预检结果：终态失败或取消如实归因；运行中不伪造成功或实时进度，
         // 业务终态由 Rust 按同一 operation_id 写入权威诊断。
         if (initial.status === "failed") {
@@ -3295,62 +3143,15 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             </div>
           )}
 
-          {(folderPlaces.length > 0 || unavailableKnownFolders.length > 0) && (
-            <div className="fw-dir-section">
-              <span className="fw-empty-label">{t("fw.dialog.quickPlaces")}</span>
-              {folderPlaces.map((place) => (
-                <DirRow
-                  key={place.path}
-                  path={place.path}
-                  name={place.name}
-                  pinned={pinnedDirs.some((p) => p.toLowerCase() === place.path.toLowerCase())}
-                  detail={placeDetail(place)}
-                  onOpen={() => {
-                    if (openFolder) openFolderAt(openFolder.paneId, place.path, openFolder.mode);
-                    setOpenFolder(null);
-                  }}
-                  onPin={() => store.getState().togglePinnedDir(place.path)}
-                />
-              ))}
-              {unavailableKnownFolders.map((folder) => (
-                <DirRow
-                  key={folder.id}
-                  path={folder.path ?? ""}
-                  name={folder.displayName}
-                  pinned={false}
-                  detail={`${t("fw.dialog.knownFolderUnavailable")} · ${knownFolderIssueText(folder)}`}
-                  detailWrap
-                  disabled
-                  onOpen={() => {}}
-                />
-              ))}
-            </div>
-          )}
-
-          {volumePlaces.length > 0 && (
-            <div className="fw-dir-section">
-              <span className="fw-empty-label">{t("fw.dialog.volumes")}</span>
-              {volumePlaces.map((place) => (
-                <DirRow
-                  key={place.volumeId ?? place.path}
-                  path={place.path}
-                  name={place.name}
-                  pinned={pinnedDirs.some((p) => p.toLowerCase() === place.path.toLowerCase())}
-                  detail={placeDetail(place)}
-                  detailWrap
-                  disabled={place.available === false}
-                  onOpen={() => {
-                    if (openFolder) openFolderAt(openFolder.paneId, place.path, openFolder.mode);
-                    setOpenFolder(null);
-                  }}
-                  onPin={
-                    place.available === false
-                      ? undefined
-                      : () => store.getState().togglePinnedDir(place.path)
-                  }
-                />
-              ))}
-            </div>
+          {openFolder && (
+            <OpenFolderLocations
+              pinnedDirs={pinnedDirs}
+              onOpen={(path) => {
+                openFolderAt(openFolder.paneId, path, openFolder.mode);
+                setOpenFolder(null);
+              }}
+              onPin={(path) => store.getState().togglePinnedDir(path)}
+            />
           )}
         </div>
       </Dialog>
@@ -3609,89 +3410,20 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         )}
       </Dialog>
 
-      {/* 批量冲突：只决策一次，策略统一应用于整批；默认“保留两者”不覆盖 */}
-      <Dialog
-        open={conflictPending !== null}
-        onClose={() => setConflictPending(null)}
-        title={t("fw.conflict.title", { count: conflictPending?.conflicts.length ?? 0 })}
-        size="md"
-        ariaLabel={t("fw.conflict.aria")}
-        footer={
-          <>
-            <button type="button" className="btn" onClick={() => setConflictPending(null)}>
-              {t("common.cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                const pending = conflictPending;
-                setConflictPending(null);
-                if (!pending) return;
-                void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "skip").then((report) =>
-                  pending.after?.(report),
-                );
-              }}
-            >
-              {t("fw.conflict.skip")}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                const pending = conflictPending;
-                setConflictPending(null);
-                if (!pending) return;
-                void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "overwrite").then((report) =>
-                  pending.after?.(report),
-                );
-              }}
-            >
-              {t("fw.conflict.replace")}
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => {
-                const pending = conflictPending;
-                setConflictPending(null);
-                if (!pending) return;
-                void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "rename").then((report) =>
-                  pending.after?.(report),
-                );
-              }}
-            >
-              {t("fw.conflict.keepBoth")}
-            </button>
-          </>
-        }
-      >
-        {conflictPending && (
-          <>
-            <p>{t("fw.conflict.body", { target: conflictPending.targetDir })}</p>
-            <p className="fw-template-hint">{t("fw.conflict.applyAll")}</p>
-            <ul className="fw-conflict-list">
-              {conflictPending.conflicts.slice(0, 6).map((conflict) => (
-                <li key={conflict.target}>
-                  <span className="fw-conflict-name">{basename(conflict.source)}</span>
-                  <span className="fw-conflict-kind">
-                    {conflict.targetKind === "dir"
-                      ? t("fw.conflict.kindDir")
-                      : conflict.targetKind === "link"
-                        ? t("fw.conflict.kindLink")
-                        : t("fw.conflict.kindFile")}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {conflictPending.conflicts.length > 6 && (
-              <p className="fw-template-hint">
-                {t("fw.conflict.more", { count: conflictPending.conflicts.length - 6 })}
-              </p>
-            )}
-          </>
-        )}
-      </Dialog>
+      {conflictPending && (
+        <TransferConflictDialog
+          targetDir={conflictPending.targetDir}
+          conflicts={conflictPending.conflicts}
+          t={t}
+          onCancel={() => setConflictPending(null)}
+          onConfirm={(decisions) => {
+            const pending = conflictPending;
+            setConflictPending(null);
+            void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "rename", decisions)
+              .then(report => pending.after?.(report));
+          }}
+        />
+      )}
 
       <OperationPreviewDialog
         request={

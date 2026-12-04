@@ -1,5 +1,7 @@
 # 文件工作区技术架构与数据模型
 
+> Windows Phase 1 当前复核（2026-12-04），基线 `main@ec779f3`：见 [独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)。原 2026-12-03 文档并入、编译阻断及旧 Dev 结果为历史证据，不继承为当前结果；Dev 不替代 Release。
+
 - 日期：2026-11-19
 - 阶段：R10 开发前方案（三层会话模型重构；三层数据模型/边界/接口冻结；未改代码）
 - 功能台账：[docs/features/files-workspace.md](../features/files-workspace.md)
@@ -2037,5 +2039,13 @@ FilePane / FileList / Sidebar / Dialogs
 - 2026-12-03 Phase 1 已落地 `file_workspace/known_folders.rs`、`file_workspace/volume_catalog.rs`
   与 `fs_known_folders_list` / `fs_volume_catalog_get` / `fs_volume_catalog_refresh` 命令；
   `resource_cleanup::volumes::collect` 通过适配器复用卷目录，文件工作区导航展示系统目录与
-  卷容量/在线状态。整体规范仍为 `Proposed`，Phase 1 未做原生或 Release 验收。
+  卷容量/在线状态。上述为 2026-12-03 的实现记录；整体规范仍为 `Proposed`。后续 Windows Dev 验证与未执行的 Release 边界见[专项报告目录](../files-workspace/windows-integration/README.md)。
 
+### 24.5 Phase 1 第二轮：阻塞域、真实快照与降级
+
+第二轮的接口、前后调用链和证据见[专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)。库存枚举、逐卷探测、逐 Known Folder 探测和 UI 状态是不同的故障域：不能用空列表掩盖错误，也不能因某 Win32 调用阻塞而无上限补起线程。
+
+- Known Folder 解析和路径检查在有上限的后台槽执行，调用方异步等待；多个入口共享同一飞行中批次与短缓存。等待截止只撤销等待，不取消 Win32/文件系统调用，槽位在调用实际返回前不释放。
+- 卷目录先收集库存，再按本地 4 个槽/800 ms 和远端 2 个槽/500 ms 探测；库存不完整与逐卷探测失败都可显式表达，合法成功项保留。只有稳定身份匹配时才能借用旧容量；远端盘符改绑的快照不能互相继承。
+- 兼容命令与资源清理使用同一后端缓存，不自行探测；兼容 DTO 需要传达降级或失败，不能将未知容量归一成真实 0。
+- 不自动建目录，不从路径推定读写权限，不实施设备级弹出。

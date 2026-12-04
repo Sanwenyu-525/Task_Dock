@@ -1,0 +1,11 @@
+{
+  "sourceMatchScope30": true,
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "trackedDiffSha256": "b3a6d57e7eac9fe7c3a51a55998f788ec09856e9b7b604b22b33d7b62eaf9568",
+  "windowsInputs": 30,
+  "buildCommandWithTimesAndExit": "2026-12-04T12:22:36.8072804+08:00 | 2026-12-04T12:34:33.2395004+08:00 | exit=0 | npm run cargo -- build --bin task-dock --no-default-features --message-format=json-render-diagnostics",
+  "binaryInIsolatedTarget": "debug/task-dock.exe",
+  "exeSha256": "20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a",
+  "originalAbsoluteLocationKeptLocal": true,
+  "pinnedCopySelectedForNative": true
+}

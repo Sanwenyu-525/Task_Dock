@@ -1,0 +1,7 @@
+TEST_BINARY=src-tauri/target/debug/deps/task_dock_lib-c073095e4637a590.exe SHA256=428B918A364C1309CB447FFF6EF1F60B526BD8B7512AA02DC285A8D6B4296304 FILTER=file_workspace::tests THREADS=1
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3787 filtered out; finished in 0.00s
+
+EXIT=0

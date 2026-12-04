@@ -23,8 +23,7 @@
    在架构文档确定唯一实现后再开发。
 3. **状态只允许**：`PLANNED`、`DESIGNING`、`IMPLEMENTING`、`TESTING`、`PARTIAL`、`PASS`、
    `BLOCKED`、`DEPRECATED`。
-4. **本轮不产生 PASS**：Phase 1 未执行任何测试或原生验收，因此既有功能最高只能标
-   `TESTING` 或 `PARTIAL`；历史报告中的 PASS 只用于定位，不自动复制为本轮结论。
+4. **Dev 不替代 Release**：`main@ec779f3` 是第一轮历史基线，[第一轮独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)不作当前结论。第二轮启动于 `main@02746a29171abef08c15fdfe4ff0184316e2537a` 的共享工作树；[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)将实际隔离 Dev 二进制 SHA-256 `20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a` 与[第二轮构建后源码指纹](../files-workspace/windows-integration/evidence/round2-20261204/source-scope-post-build.json)绑定。最终收口工作树以[本轮源码范围指纹](../files-workspace/windows-integration/evidence/final-20261204/source-scope.json)识别，不与第二轮二进制混用；见[最终收口报告](../files-workspace/windows-integration/04-Phase1最终收口与交付报告-20261204.md)。
 5. **每个 Feature 的 DoD**（进入 `TESTING` 的最低条件）：
    产品方案、UI 入口、API/函数、数据模型、错误处理、自动化测试、实际交互测试、验收证据、
    本表状态更新，九项齐全。缺少任一项不得标 `PASS`。
@@ -69,7 +68,7 @@
 > 新增 `FW-FILE-005` 后未同步总数。现按逐项标题真实统计统一为 52 / 23-19-10 / 24-17-11；
 > 未新增任何 Feature ID。
 >
-> 2026-12-03 并入 Windows 集成规范：正式登记 10 个新 ID（`FW-WIN-001` 至 `FW-WIN-005`、
+> 历史（2026-12-03，仅文档并入）：正式登记 10 个新 ID（`FW-WIN-001` 至 `FW-WIN-005`、
 > `FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、`FW-DEV-001`、`FW-SHELL-001`），全部为
 > `PLANNED`，未新增实现或测试证据；总数更新为 62 / 23-25-14 / 24-17-21。
 >
@@ -510,7 +509,7 @@
 - 目的/场景：同名文件冲突时统一选择覆盖/跳过/重命名/保留两者/全部应用。
 - 现有：是（部分）。`FilesWorkspacePanel.tsx:2449-2531` 整批单一策略；
   Rust `parse_conflict`（`skip|rename|overwrite`）；`transfer.ts` 冲突探测。
-  缺口：逐项冲突决策、`resolveFileConflict/resolveAllFileConflicts` API、跨操作统一。
+  2026-12-04 已接入桌面复制/移动逐项决策和全部应用。普通文件替换需复核目标身份，目录与同批同名不能逐项覆盖，混合决策失败后重新确认。Rust 与真实 Windows 复验仍待执行；回收站恢复、Shell 拖出与其他业务未迁移，仍为 PARTIAL。 见[实现与验收](../files-workspace/FW-OPS-004逐项冲突处理-20261204.md)。
 - 目标 UI：逐项冲突列表 + 全部应用；策略预览。
 - 目标 API/函数：`resolveFileConflict(conflictId, resolution) /
   resolveAllFileConflicts(operationId, resolution)`。
@@ -1215,38 +1214,39 @@ fsops::start_delete（任务收尾，整批一次）
 - 测试/验收：`folderCompare.test.ts`、`FolderCompareDialog.test.tsx`；本轮未执行。
   验收：不完整对比禁用差异同步；预算生效；不把未读到当不存在。
 
-### 3.8 Windows 系统能力（2026-12-03 登记，全部 PLANNED）
+### 3.8 Windows 系统能力（2026-12-03 登记；Phase 1 第二轮）
 
 > 本节 10 项由 [Windows 文件系统与 Shell 能力集成规范](../files-workspace/windows-integration/README.md)
-> 并入后正式登记；均为目标能力，**无代码、无测试、无原生证据**，不得写成已实现或通过。
+> 并入后正式登记。前三项已有实现与测试资产，另外七项仍在计划中；文档并入时的状态仅作历史记录。
+> 第一轮与第二轮各自的命令、构建来源和覆盖范围见[专项报告目录](../files-workspace/windows-integration/README.md)，不得跨轮继承验证结论。
 > 契约与验收细则见该规范 §3–§6；本节只登记台账所需的 ID、优先级、依赖和现有事实。
 
 #### FW-WIN-001 Windows Known Folders `P1` · `TESTING`
 - 目的/场景：用系统 Known Folder API 解析桌面、文档、下载、图片、音乐、视频等真实位置，正确处理重定向、OneDrive 和非默认路径。
 - 现有：已实现 `file_workspace/known_folders.rs` 与 `fs_known_folders_list`；`fs_places` 改为消费系统 API，不再用 `%USERPROFILE%` 拼接；打开文件夹对话框额外消费 `fs_known_folders_list`，`available=false` 的目录以禁用行显示“不可用 · 原因”，不再静默消失。
-- 实现边界：覆盖 8 类 Known Folder；每项独立返回 `available` / `errorCode`，API 失败不回落到猜测路径，不自动创建目录；非 Windows 返回空列表。
+- 实现边界：覆盖 8 类 Known Folder；每项独立返回 `available` / `errorCode` / `stale` / `capturedAt`。3 秒缓存、单在途批次、最多 4 个原生探测、每批等待 800 ms；超时不取消底层调用。API 失败不猜路径、不自动建目录；非 Windows 返回空列表。
 - 目标 API/函数：`fs_known_folders_list`；类型 `FsKnownFolder`。
 - 数据模型：无持久化；运行时快照。
 - 依赖：现有导航。
-- 测试/验收：Rust 单测已编写，覆盖目录、普通文件、缺失路径；2026-12-04 组件测试新增不可用目录禁用态与原因断言（3/3 通过）；真实 Dev 实例通过临时重命名 `Saved Games` 验证 `available=false` + `FS_KNOWN_FOLDER_API_FAILED` 并已恢复目录；Rust 单测仍受并行任务编译阻塞，重定向目录、OneDrive、中文路径、非英文用户名仍待正式验收。
+- 测试/验收：Rust 单测已编写，覆盖目录、普通文件、缺失路径；2026-12-04 组件测试新增不可用目录禁用态与原因断言（3/3 通过）；真实 Dev 实例通过临时重命名 `Saved Games` 验证 `available=false` + `FS_KNOWN_FOLDER_API_FAILED` 并已恢复目录；该次 Rust 编译阻塞为历史记录；之后的定向复跑以及 OneDrive 重定向、中文路径 Dev 复审见[第一轮报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)。第二轮已执行独立模块和对话框自动化，覆盖同飞行、TTL、网络目录阻塞、八类双语与不可用相互隔离；主项目执行和 Windows Dev 证据按[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)逐项列明。Release 未执行。
 
 #### FW-WIN-002 统一 Volume Catalog `P1` · `TESTING`
 - 目的/场景：统一 `volume.rs` 的卷身份识别与 `resource_cleanup/volumes.rs` 的容量采样，提供只读卷目录。
 - 现有：已实现 `file_workspace/volume_catalog.rs`；`fs_volume_catalog_get` / `fs_volume_catalog_refresh` 暴露快照；`resource_cleanup::volumes::collect` 改为通过适配器消费同一目录，回收站仍按盘符处理。
-- 实现边界：Volume GUID 优先、多盘符/目录挂载点、网络盘合成 ID、3 秒缓存、单卷 800ms 超时与在途去重；容量不可读返回 `null`。
+- 实现边界：Volume GUID 优先、多盘符/目录挂载点、网络盘优先以规范化 UNC 生成 ID；3 秒缓存与在途去重；本地 4 并发/800 ms、远端 2 并发/500 ms；容量不可读返回 `null`。超时仅停止等待，不终止 Win32 调用。
 - 目标 API/函数：`fs_volume_catalog_get / refresh`；`fs_volume_keys` 继续服务路径→卷键。
-- 数据模型：`FsVolumeSnapshot`（内存快照，带 `capturedAt` / `stale` / `errorCode`）。
+- 数据模型：`VolumeCatalogResult`（`items` / `partial` / `errorCode` / `capturedAt`）包裹 `FsVolumeSnapshot` 内存快照；单卷 `stale` 与整批 `partial` 分别表达样本陈旧和本次读取不完整。
 - 依赖：现有 `volume.rs`、`resource_cleanup/volumes.rs`。
-- 测试/验收：Rust 单测已编写，覆盖盘符/挂载点解析、状态映射、排序、路径归属和无假 0；最终 `cargo test --lib` 被并行任务的 3 个编译错误阻断，未进入执行；真实网络卷、无盘符卷、光驱无介质与原生 UI 尚未执行。
+- 测试/验收：Rust 单测已编写，覆盖盘符/挂载点解析、状态映射、排序、路径归属和无假 0；2026-12-03 原始验收的 `cargo test --lib` 被并行任务的三个编译错误阻断（历史）；第二轮另覆盖枚举分步失败、部分探测、首次/历史全失败与盘符重映射；隔离模块测试不替代主项目 Rust 测试和真实设备验收。相关证据见[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)。
 
 #### FW-WIN-003 卷详情与容量 UI `P1` · `TESTING`
 - 目的/场景：展示卷标、类型、文件系统、总量、可用量、在线状态，区分缓存过期与刷新失败。
-- 现有：打开文件夹对话框“磁盘卷”区展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 可用/总量；详情在窄宽度下换行，避免卷标/文件系统被截断；系统目录行显示所属卷容量。
+- 现有：打开文件夹对话框“磁盘卷”区展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 可用/总量；详情在窄宽度下换行，避免卷标/文件系统被截断；系统目录行按最长有效挂载点匹配所属卷及可用容量，无匹配则不显示假容量；无挂载点的卷不是可打开按钮。
 - 目标 UI：左侧导航/卷详情。
 - 目标 API/函数：消费 `FW-WIN-002` 的 `FsVolumeSnapshot`；`Place` 新增 `volumeLabel` / `volumeFileSystem` / `volumeStale`。
 - 数据模型：同 `FW-WIN-002`。
 - 依赖：FW-WIN-002。
-- 测试/验收：2026-12-04 组件测试覆盖卷标、文件系统、类型、状态与容量（3/3 通过）；真实 Dev 实例显示 `OS · NTFS · 固定盘 · 正常 · 可用/总量`，`fs_places` 原始 IPC 已返回 `volumeLabel/volumeFileSystem/volumeStale`；刷新失败提示、原生多卷/无盘符卷/离线网络盘仍待正式验收。
+- 测试/验收：2026-12-04 组件测试覆盖卷标、文件系统、类型、状态与容量（历史 3/3 通过）；第一轮真实 Dev 实例显示 `OS · NTFS · 固定盘 · 正常 · 可用/总量`，`fs_places` 原始 IPC 已返回 `volumeLabel/volumeFileSystem/volumeStale`；第一轮另覆盖固定多卷、无挂载卷列表和窄宽。第二轮的组件和挂载逻辑定向用例共 22 个通过，合成 Edge 320 px 验证无横向裁切，不等于本轮 Windows Dev 或 Release；真实设备证据以[专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)为准。
 
 #### FW-WIN-004 安全文件属性修改 `P1` · `PLANNED`
 - 目的/场景：批量修改 `readonly` / `hidden` / `archive`，逐项报告，保留未知属性位。
@@ -1414,6 +1414,7 @@ P2：9
 | 2026-12-03 | Windows 集成规范文档并入（未改业务代码、未执行测试）：正式登记 10 个 PLANNED ID（`FW-WIN-001`–`005`、`FW-VIEW-001`、`FW-CLIP-002`、`FW-NET-001`、`FW-DEV-001`、`FW-SHELL-001`）；校准 `FW-SYS-002` 的过时缺口描述（打开方式/终端/原生属性已由 `FW-SYS-001` 接入，保留 PARTIAL）；`FW-SYS-001` 增加源码/历史 Dev/当前 Release 三层口径；`FW-ARCHIVE-001` 增加 ZIP 契约链接；总数 62 / 23-25-14 / 24-17-21。详见 `docs/files-workspace/windows-integration/` |
 | 2026-12-03 | Windows Phase 1 实现：新增 `file_workspace/known_folders.rs`、`volume_catalog.rs`，注册 `fs_known_folders_list`、`fs_volume_catalog_get`、`fs_volume_catalog_refresh`；`fs_places` 改消费 Known Folders + 卷目录；`resource_cleanup::volumes::collect` 改为复用卷目录；打开文件夹对话框展示系统目录与卷容量/在线状态。`FW-WIN-001/002` 转 `TESTING`，`FW-WIN-003` 因仅完成基础展示转 `PARTIAL`；统计 26 TESTING / 18 PARTIAL / 18 PLANNED。Rust/前端定向测试见 testing/acceptance；原生重定向、OneDrive、网络卷、无盘符卷与 Release 未执行 |
 | 2026-12-04 | Windows Phase 1 修复：打开文件夹对话框消费 `fs_known_folders_list`，`available=false` 的 Known Folder 以禁用行显示「不可用 · 原因」，不再被 `fs_places` 静默过滤；`Place`/`FsPlace` 新增 `volumeLabel`、`volumeFileSystem`、`volumeStale`，卷行展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 容量并支持窄宽换行；`fw.dialog.folderPlaceholder` 修正双反斜杠转义。`FW-WIN-003` 转 `TESTING`，统计 27 / 17 / 18。新增 3 个组件/文案用例通过，既有文件面板 16 用例通过；真实 Dev 实例与原始 IPC 验证不可用目录、卷字段、占位符与桌面打开 91 项。隔离构建 SHA256 `E28BEA129387C972FB131678E64C99D3923E739B61D5436FFBEE2D7E9741BCF3`；Release 未执行 |
+| 2026-12-04 | Windows Phase 1 第二轮收口：共享短缓存的有界 Known Folder 探测、卷库存显式完整度、旧入口错误语义、未挂载卷和系统目录所属挂载点展示。台账仍 27 TESTING / 17 PARTIAL / 18 PLANNED；当前证据见[第二轮报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)，Release 未执行 |
 
 ## 8. R10 产品规则（2026-11-19，权威口径）
 

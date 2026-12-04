@@ -1,0 +1,8 @@
+command=npm run cargo -- test --lib resource_cleanup::volumes -- --test-threads=2
+
+> task-dock@0.5.0 cargo
+> cd src-tauri && cargo test --lib resource_cleanup::volumes -- --test-threads=2
+
+    Blocking waiting for file lock on artifact directory
+   Compiling task-dock v0.5.0 (<repository>\src-tauri)
+exit=1 (operator interrupted redundant recompilation after the same fresh pinned unit binary ran all 5 tests successfully; no wrapper PASS)

@@ -1,0 +1,1 @@
+exit=1 | node tmp/windows-phase1-round2-20261204/native-proof.mjs | 2026-12-04T12:36:19.3666572+08:00

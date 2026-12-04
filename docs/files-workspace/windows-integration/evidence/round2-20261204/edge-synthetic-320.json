@@ -1,0 +1,64 @@
+{
+  "rows": [
+    {
+      "name": "Desktop",
+      "detail": {
+        "width": 193,
+        "height": 134,
+        "scrollWidth": 193,
+        "scrollHeight": 134,
+        "whiteSpace": "normal",
+        "overflowWrap": "anywhere"
+      },
+      "path": {
+        "width": 193,
+        "height": 119,
+        "scrollWidth": 193,
+        "scrollHeight": 119,
+        "whiteSpace": "normal",
+        "overflowWrap": "anywhere"
+      },
+      "disabled": false,
+      "tag": "BUTTON"
+    },
+    {
+      "name": "SMBLONG_VOLUME_LABELLONG_VOLUME_LABELLONG_VOLUME_LABELLONG_VOLUME_LABELLONG_VOLUME_LABELLONG_VOLUME_LABELLONG_VOLUME_LABELLONG_VOLUME_LABEL",
+      "detail": {
+        "width": 217,
+        "height": 45,
+        "scrollWidth": 217,
+        "scrollHeight": 45,
+        "whiteSpace": "normal",
+        "overflowWrap": "anywhere"
+      },
+      "path": {
+        "width": 217,
+        "height": 89,
+        "scrollWidth": 217,
+        "scrollHeight": 89,
+        "whiteSpace": "normal",
+        "overflowWrap": "anywhere"
+      },
+      "disabled": true,
+      "tag": "BUTTON"
+    },
+    {
+      "name": "UNMOUNTED-SYNTHETIC",
+      "detail": {
+        "width": 217,
+        "height": 45,
+        "scrollWidth": 217,
+        "scrollHeight": 45,
+        "whiteSpace": "normal",
+        "overflowWrap": "anywhere"
+      },
+      "path": null,
+      "tag": "DIV"
+    }
+  ],
+  "widths": {
+    "viewport": 320,
+    "body": 320
+  },
+  "errors": []
+}

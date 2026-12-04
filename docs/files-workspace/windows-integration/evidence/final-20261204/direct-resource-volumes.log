@@ -1,0 +1,12 @@
+command=pinned fresh repo cargo --lib harness SHA256=58a6de4049b8100996c1d61f414c348d68f9017c60533622edcf10c2f7ab65fc resource_cleanup::volumes --test-threads=2 (actual execution, not cargo wrapper)
+
+running 5 tests
+test resource_cleanup::volumes::tests::failed_inventory_has_unavailable_status_not_successful_empty_rows ... ok
+test resource_cleanup::volumes::tests::drive_mask_maps_to_uppercase_roots ... ok
+test resource_cleanup::volumes::tests::partial_inventory_keeps_capacity_and_stale_on_visible_drives ... ok
+test resource_cleanup::volumes::tests::sorting_prefers_primary_then_kind_then_letter ... ok
+test resource_cleanup::volumes::tests::live_collect_uses_drive_letters_and_never_fakes_zero_capacity ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3776 filtered out; finished in 0.01s
+
+exit=0

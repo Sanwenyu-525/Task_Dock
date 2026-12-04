@@ -1,0 +1,1793 @@
+diff --git a/src-tauri/src/file_workspace/sample.rs b/src-tauri/src/file_workspace/sample.rs
+new file mode 100644
+index 0000000..5726bf5
+--- /dev/null
++++ b/src-tauri/src/file_workspace/sample.rs
+@@ -0,0 +1,81 @@
++//! Async admission for the two file-system samplers. No blocking waiter per IPC.
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use tokio::sync::watch;
++
++type Completed<T> = Option<T>;
++type Flight<T> = watch::Sender<Option<Completed<T>>>;
++
++struct State<T> {
++    last: Option<(Instant, T)>,
++    running: Option<Flight<T>>,
++}
++
++pub(super) struct Sample<T> {
++    state: Arc<Mutex<State<T>>>,
++}
++
++impl<T> Default for Sample<T> {
++    fn default() -> Self {
++        Self {
++            state: Arc::new(Mutex::new(State {
++                last: None,
++                running: None,
++            })),
++        }
++    }
++}
++
++impl<T: Clone + Send + Sync + 'static> Sample<T> {
++    pub(super) async fn get(
++        &self,
++        force: bool,
++        ttl: Duration,
++        build: impl FnOnce(Option<T>) -> T + Send + 'static,
++    ) -> Option<T> {
++        let mut receiver = {
++            let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
++            if let Some(running) = &state.running {
++                running.subscribe()
++            } else {
++                if let Some((at, last)) = &state.last {
++                    if !force && at.elapsed() < ttl {
++                        return Some(last.clone());
++                    }
++                }
++                let previous = state.last.as_ref().map(|(_, last)| last.clone());
++                let (sender, receiver) = watch::channel(None);
++                state.running = Some(sender.clone());
++                let state = Arc::clone(&self.state);
++                // Only the owner enters the blocking pool. It completes and publishes
++                // even if every IPC waiter is dropped. Native probes hold their own
++                // slots independently of this generation's result/timeout.
++                tokio::task::spawn_blocking(move || {
++                    let done =
++                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(previous)))
++                            .ok();
++                    let mut state = state.lock().unwrap_or_else(|err| err.into_inner());
++                    if let Some(result) = &done {
++                        state.last = Some((Instant::now(), result.clone()));
++                    }
++                    sender.send_replace(Some(done));
++                    state.running = None;
++                });
++                receiver
++            }
++        };
++        let completed = receiver.wait_for(Option::is_some).await.ok()?;
++        completed.as_ref().cloned().flatten()
++    }
++
++    #[cfg(test)]
++    pub(super) fn waiter_count(&self) -> usize {
++        self.state
++            .lock()
++            .unwrap()
++            .running
++            .as_ref()
++            .map_or(0, |flight| flight.receiver_count())
++    }
++}
+diff --git a/src-tauri/src/file_workspace/known_folders/service.rs b/src-tauri/src/file_workspace/known_folders/service.rs
+new file mode 100644
+index 0000000..2dfb206
+--- /dev/null
++++ b/src-tauri/src/file_workspace/known_folders/service.rs
+@@ -0,0 +1,406 @@
++use std::collections::{HashSet, VecDeque};
++#[cfg(windows)]
++use std::sync::OnceLock;
++use std::sync::{mpsc, Arc, Mutex};
++use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++
++use super::{KnownFolder, SOURCE};
++use crate::file_workspace::sample::Sample;
++
++const MAX_WORKERS: usize = 4;
++#[cfg(windows)]
++const CACHE_TTL: Duration = Duration::from_secs(3);
++#[cfg(windows)]
++const REFRESH_WAIT: Duration = Duration::from_millis(800);
++const SLOT_RECHECK: Duration = Duration::from_millis(10);
++const TIMEOUT: &str = "FS_KNOWN_FOLDER_TIMEOUT";
++const IN_FLIGHT: &str = "FS_KNOWN_FOLDER_IN_FLIGHT";
++const START_FAILED: &str = "FS_KNOWN_FOLDER_PROBE_START_FAILED";
++const PANIC: &str = "FS_KNOWN_FOLDER_PROBE_PANIC";
++
++struct FolderSpec {
++    id: &'static str,
++    kind: &'static str,
++    display_name: &'static str,
++}
++
++const SPECS: [FolderSpec; 8] = [
++    FolderSpec {
++        id: "known-folder.desktop",
++        kind: "desktop",
++        display_name: "桌面",
++    },
++    FolderSpec {
++        id: "known-folder.documents",
++        kind: "documents",
++        display_name: "文档",
++    },
++    FolderSpec {
++        id: "known-folder.downloads",
++        kind: "downloads",
++        display_name: "下载",
++    },
++    FolderSpec {
++        id: "known-folder.pictures",
++        kind: "pictures",
++        display_name: "图片",
++    },
++    FolderSpec {
++        id: "known-folder.music",
++        kind: "music",
++        display_name: "音乐",
++    },
++    FolderSpec {
++        id: "known-folder.videos",
++        kind: "videos",
++        display_name: "视频",
++    },
++    FolderSpec {
++        id: "known-folder.links",
++        kind: "links",
++        display_name: "链接",
++    },
++    FolderSpec {
++        id: "known-folder.saved-games",
++        kind: "saved_games",
++        display_name: "保存的游戏",
++    },
++];
++
++#[cfg(windows)]
++pub(super) async fn list() -> Vec<KnownFolder> {
++    static SERVICE: OnceLock<Arc<FolderService>> = OnceLock::new();
++    SERVICE
++        .get_or_init(|| Arc::new(FolderService::new(CACHE_TTL, REFRESH_WAIT)))
++        .get(Arc::new(|index, publish| {
++            let (path, (exists, available, error)) = match super::windows_folder_path(index) {
++                Ok(path) => {
++                    publish(path.clone());
++                    let result = super::classify_path(std::path::Path::new(&path));
++                    (Some(path), result)
++                }
++                Err(code) => (None, (false, false, Some(code.to_string()))),
++            };
++            item(index, path, exists, available, error)
++        }))
++        .await
++}
++
++fn now_ms() -> i64 {
++    SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .map(|duration| duration.as_millis() as i64)
++        .unwrap_or(0)
++}
++
++fn item(
++    index: usize,
++    path: Option<String>,
++    exists: bool,
++    available: bool,
++    error_code: Option<String>,
++) -> KnownFolder {
++    let spec = &SPECS[index];
++    KnownFolder {
++        id: spec.id,
++        kind: spec.kind,
++        display_name: spec.display_name,
++        path,
++        exists,
++        available,
++        source: SOURCE,
++        stale: false,
++        captured_at: now_ms(),
++        error_code,
++    }
++}
++
++type PathReporter<'a> = dyn Fn(String) + 'a;
++type Probe = dyn Fn(usize, &PathReporter<'_>) -> KnownFolder + Send + Sync;
++
++#[derive(Default)]
++struct Budget(Mutex<HashSet<usize>>);
++
++enum Claim {
++    Busy,
++    Full,
++    Slot(WorkerSlot),
++}
++struct WorkerSlot(Arc<Budget>, usize);
++
++impl Budget {
++    fn claim(self: &Arc<Self>, index: usize) -> Claim {
++        let mut active = self.0.lock().unwrap_or_else(|error| error.into_inner());
++        if active.contains(&index) {
++            return Claim::Busy;
++        }
++        if active.len() >= MAX_WORKERS {
++            return Claim::Full;
++        }
++        active.insert(index);
++        Claim::Slot(WorkerSlot(Arc::clone(self), index))
++    }
++}
++
++impl Drop for WorkerSlot {
++    fn drop(&mut self) {
++        self.0
++             .0
++            .lock()
++            .unwrap_or_else(|error| error.into_inner())
++            .remove(&self.1);
++    }
++}
++
++struct FolderService {
++    sample: Sample<Vec<KnownFolder>>,
++    budget: Arc<Budget>,
++    ttl: Duration,
++    wait: Duration,
++}
++
++enum Event {
++    Path(String),
++    Done(KnownFolder),
++}
++
++impl FolderService {
++    fn new(ttl: Duration, wait: Duration) -> Self {
++        Self {
++            sample: Sample::default(),
++            budget: Arc::new(Budget::default()),
++            ttl,
++            wait,
++        }
++    }
++
++    async fn get(self: &Arc<Self>, probe: Arc<Probe>) -> Vec<KnownFolder> {
++        let service = self.clone();
++        self.sample
++            .get(false, self.ttl, move |prior| {
++                let prior = prior.unwrap_or_default();
++                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                    service.collect(probe, &prior)
++                }))
++                .unwrap_or_else(|_| {
++                    (0..SPECS.len())
++                        .map(|index| missing(index, None, PANIC, &prior))
++                        .collect()
++                })
++            })
++            .await
++            .unwrap_or_else(|| {
++                (0..SPECS.len())
++                    .map(|index| missing(index, None, PANIC, &[]))
++                    .collect()
++            })
++    }
++
++    fn collect(&self, probe: Arc<Probe>, prior: &[KnownFolder]) -> Vec<KnownFolder> {
++        let mut todo: VecDeque<_> = (0..SPECS.len()).collect();
++        let mut paths = vec![None; SPECS.len()];
++        let mut rows = vec![None; SPECS.len()];
++        let mut pending = HashSet::new();
++        let deadline = Instant::now() + self.wait;
++        let (send, receive) = mpsc::channel::<(usize, Instant, Event)>();
++        loop {
++            while let Some(index) = todo.front().copied() {
++                if Instant::now() >= deadline {
++                    break;
++                }
++                match self.budget.claim(index) {
++                    Claim::Full => break,
++                    Claim::Busy => rows[index] = Some(missing(index, None, IN_FLIGHT, prior)),
++                    Claim::Slot(slot) => {
++                        let send = send.clone();
++                        let probe = Arc::clone(&probe);
++                        let worker = std::thread::Builder::new()
++                            .name("known-folder-probe".into())
++                            .spawn(move || {
++                                let emit = |value| {
++                                    let _ = send.send((index, Instant::now(), value));
++                                };
++                                let report = |path| emit(Event::Path(path));
++                                let result =
++                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                                        probe(index, &report)
++                                    }))
++                                    .unwrap_or_else(|_| {
++                                        item(index, None, false, false, Some(PANIC.into()))
++                                    });
++                                // Returning from the batch or closing a dialog does not stop OS
++                                // work or release the slot; only the worker owns the slot.
++                                drop(slot);
++                                emit(Event::Done(result));
++                            });
++                        if worker.is_ok() {
++                            pending.insert(index);
++                        } else {
++                            rows[index] = Some(missing(index, None, START_FAILED, prior));
++                        }
++                    }
++                }
++                todo.pop_front();
++            }
++            let now = Instant::now();
++            let message = match receive.try_recv() {
++                Ok(value) => Some(value),
++                Err(_) if now < deadline && (!todo.is_empty() || !pending.is_empty()) => receive
++                    .recv_timeout(SLOT_RECHECK.min(deadline.saturating_duration_since(now)))
++                    .ok(),
++                Err(_) => break,
++            };
++            if let Some((index, sent, event)) = message {
++                if matches!(&event, Event::Done(_)) {
++                    pending.remove(&index);
++                }
++                if sent > deadline {
++                    continue;
++                }
++                match event {
++                    Event::Path(path) => paths[index] = Some(path),
++                    Event::Done(mut row) => {
++                        if row.error_code.as_deref() == Some(PANIC) {
++                            row = missing(index, paths[index].take(), PANIC, prior);
++                        }
++                        rows[index] = Some(row);
++                    }
++                }
++            }
++        }
++        rows.into_iter()
++            .enumerate()
++            .map(|(index, row)| {
++                row.unwrap_or_else(|| missing(index, paths[index].take(), TIMEOUT, prior))
++            })
++            .collect()
++    }
++}
++
++fn missing(index: usize, path: Option<String>, code: &str, prior: &[KnownFolder]) -> KnownFolder {
++    // A newly resolved registration beats the historical path even if metadata blocked.
++    // Never open a path solely because it appeared in a previous successful generation.
++    let old = prior.get(index).filter(|row| row.path.is_some());
++    let context = if path.is_none() { old } else { None };
++    let mut row = item(
++        index,
++        path.or_else(|| context.and_then(|old| old.path.clone())),
++        false,
++        false,
++        Some(code.to_string()),
++    );
++    if let Some(old) = context {
++        row.stale = true;
++        row.captured_at = old.captured_at;
++    }
++    row
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
++    use std::thread;
++
++    #[tokio::test]
++    async fn coalesced_callers_and_ttl_before_refresh() {
++        let service = Arc::new(FolderService::new(
++            Duration::from_secs(2),
++            Duration::from_secs(2),
++        ));
++        let calls = Arc::new(AtomicUsize::new(0));
++        let release = Arc::new(AtomicBool::new(false));
++        let entered = Arc::new(AtomicBool::new(false));
++        let probe: Arc<Probe> = {
++            let (calls, release, entered) = (calls.clone(), release.clone(), entered.clone());
++            Arc::new(move |index, _| {
++                calls.fetch_add(1, Ordering::SeqCst);
++                entered.store(true, Ordering::SeqCst);
++                while !release.load(Ordering::SeqCst) {
++                    thread::sleep(Duration::from_millis(1));
++                }
++                item(index, Some(format!("folder-{index}")), true, true, None)
++            })
++        };
++        let spawn = || {
++            let (service, probe) = (service.clone(), probe.clone());
++            tokio::spawn(async move { service.get(probe).await })
++        };
++        let deadline = Instant::now() + Duration::from_secs(1);
++        let first = spawn();
++        while !entered.load(Ordering::SeqCst) {
++            if Instant::now() >= deadline {
++                release.store(true, Ordering::SeqCst);
++                panic!("probe did not start");
++            }
++            tokio::task::yield_now().await;
++        }
++        let peers: Vec<_> = (0..64).map(|_| spawn()).collect();
++        while service.sample.waiter_count() != 65 {
++            if Instant::now() >= deadline {
++                release.store(true, Ordering::SeqCst);
++                panic!("caller did not join");
++            }
++            tokio::task::yield_now().await;
++        }
++        release.store(true, Ordering::SeqCst);
++        let first = first.await.unwrap();
++        for peer in peers {
++            assert_eq!(peer.await.unwrap(), first);
++        }
++        assert_eq!(service.get(probe.clone()).await, first);
++        assert_eq!(calls.load(Ordering::SeqCst), SPECS.len());
++    }
++
++    #[tokio::test]
++    async fn hanging_network_metadata_does_not_add_workers_or_delay_other_directories() {
++        let service = Arc::new(FolderService::new(
++            Duration::ZERO,
++            Duration::from_millis(250),
++        ));
++        let blocked_count = Arc::new(AtomicUsize::new(0));
++        let released = Arc::new(AtomicBool::new(false));
++        let previously = service
++            .get(Arc::new(|index, _| {
++                item(index, Some(format!("old-{index}")), true, true, None)
++            }))
++            .await;
++        let probe: Arc<Probe> = {
++            let (blocked_count, released) = (blocked_count.clone(), released.clone());
++            Arc::new(move |index, report| {
++                if index == 1 {
++                    blocked_count.fetch_add(1, Ordering::SeqCst);
++                    report(r"\\server\new-documents".to_string());
++                    while !released.load(Ordering::SeqCst) {
++                        thread::sleep(Duration::from_millis(2));
++                    }
++                }
++                item(index, Some(format!("fresh-{index}")), true, true, None)
++            })
++        };
++        let first = service.get(probe.clone()).await;
++        let second = service.get(probe.clone()).await;
++        released.store(true, Ordering::SeqCst);
++        assert_eq!(blocked_count.load(Ordering::SeqCst), 1);
++        assert_eq!(first[1].error_code.as_deref(), Some(TIMEOUT));
++        assert_eq!(first[1].path.as_deref(), Some(r"\\server\new-documents"));
++        assert!(!first[1].available && !first[1].stale);
++        assert_eq!(second[1].error_code.as_deref(), Some(IN_FLIGHT));
++        assert_eq!(second[1].path, first[1].path);
++        assert_eq!(second[1].captured_at, first[1].captured_at);
++        assert!(second[1].stale && !second[1].available);
++        assert_ne!(second[1].path, previously[1].path);
++        for (index, row) in second.iter().enumerate() {
++            if index != 1 {
++                assert!(row.available);
++            }
++        }
++        let deadline = Instant::now() + Duration::from_secs(1);
++        while !service.budget.0.lock().unwrap().is_empty() {
++            assert!(Instant::now() < deadline, "worker slot failed to release");
++            tokio::task::yield_now().await;
++        }
++        assert!(service.get(probe).await.iter().all(|row| row.available));
++        assert_eq!(blocked_count.load(Ordering::SeqCst), 2);
++    }
++}
+diff --git a/src-tauri/src/file_workspace/volume_catalog/probe.rs b/src-tauri/src/file_workspace/volume_catalog/probe.rs
+new file mode 100644
+index 0000000..4280024
+--- /dev/null
++++ b/src-tauri/src/file_workspace/volume_catalog/probe.rs
+@@ -0,0 +1,333 @@
++use std::collections::{HashSet, VecDeque};
++#[cfg(windows)]
++use std::sync::OnceLock;
++use std::sync::{mpsc, Arc, Mutex};
++
++use super::{Duration, Instant, Probe, VolumeEntry};
++
++const LOCAL_WORKERS: usize = 4;
++const REMOTE_WORKERS: usize = 2;
++const LOCAL_WAIT: Duration = Duration::from_millis(800);
++const REMOTE_WAIT: Duration = Duration::from_millis(500);
++const SLOT_RECHECK: Duration = Duration::from_millis(10);
++
++#[derive(Default)]
++struct ActiveProbes {
++    local: usize,
++    remote: usize,
++    paths: HashSet<String>,
++}
++
++#[derive(Default)]
++pub(super) struct ProbeBudget(Mutex<ActiveProbes>);
++
++enum Claim {
++    Busy,
++    Full,
++    Slot(ProbeSlot),
++}
++
++struct ProbeSlot {
++    budget: Arc<ProbeBudget>,
++    key: String,
++    remote: bool,
++}
++
++impl ProbeBudget {
++    fn claim(self: &Arc<Self>, path: &str, remote: bool) -> Claim {
++        let key = path.to_lowercase();
++        let mut active = self.0.lock().unwrap_or_else(|error| error.into_inner());
++        if active.paths.contains(&key) {
++            return Claim::Busy;
++        }
++        let (used, limit) = if remote {
++            (&mut active.remote, REMOTE_WORKERS)
++        } else {
++            (&mut active.local, LOCAL_WORKERS)
++        };
++        if *used >= limit {
++            return Claim::Full;
++        }
++        *used += 1;
++        active.paths.insert(key.clone());
++        Claim::Slot(ProbeSlot {
++            budget: Arc::clone(self),
++            key,
++            remote,
++        })
++    }
++}
++
++impl Drop for ProbeSlot {
++    fn drop(&mut self) {
++        let mut active = self
++            .budget
++            .0
++            .lock()
++            .unwrap_or_else(|error| error.into_inner());
++        active.paths.remove(&self.key);
++        if self.remote {
++            active.remote -= 1;
++        } else {
++            active.local -= 1;
++        }
++    }
++}
++
++#[cfg(windows)]
++pub(super) fn budget() -> &'static Arc<ProbeBudget> {
++    static BUDGET: OnceLock<Arc<ProbeBudget>> = OnceLock::new();
++    BUDGET.get_or_init(|| Arc::new(ProbeBudget::default()))
++}
++
++pub(super) struct ProbeResult {
++    pub probe: Probe,
++    /// Publish verified identity before potentially blocking capacity calls.
++    pub identity_path: Option<String>,
++    pub drive_type: Option<&'static str>,
++}
++
++struct ProbeEvent {
++    index: usize,
++    sent_at: Instant,
++    event: Event,
++}
++
++enum Event {
++    Identity(Option<String>, &'static str),
++    Finished(Probe),
++}
++
++type ReportIdentity<'a> = dyn Fn(Option<String>, &'static str) + 'a;
++type ProbeOperation = fn(&str, &'static str, &ReportIdentity<'_>) -> Probe;
++
++#[derive(Clone, Copy)]
++pub(super) struct WaitLimits {
++    local: Duration,
++    remote: Duration,
++}
++
++impl Default for WaitLimits {
++    fn default() -> Self {
++        Self {
++            local: LOCAL_WAIT,
++            remote: REMOTE_WAIT,
++        }
++    }
++}
++
++fn remote_lane(entry: &VolumeEntry) -> bool {
++    matches!(entry.drive_type, "remote" | "unclassified")
++}
++
++pub(super) fn probe_entries(
++    entries: &[VolumeEntry],
++    operation: ProbeOperation,
++    budget: &Arc<ProbeBudget>,
++    waits: WaitLimits,
++) -> Vec<ProbeResult> {
++    let start = Instant::now();
++    let mut queues = [VecDeque::new(), VecDeque::new()];
++    let deadlines = [start + waits.local, start + waits.remote];
++    for (index, entry) in entries.iter().enumerate() {
++        queues[usize::from(remote_lane(entry))].push_back(index);
++    }
++    let mut results: Vec<_> = entries
++        .iter()
++        .map(|_| ProbeResult {
++            probe: Probe::timeout(),
++            identity_path: None,
++            drive_type: None,
++        })
++        .collect();
++    let mut pending = HashSet::new();
++    let (sender, receiver) = mpsc::channel::<ProbeEvent>();
++
++    loop {
++        for (lane, queue) in queues.iter_mut().enumerate() {
++            while let Some(index) = queue.front().copied() {
++                if Instant::now() >= deadlines[lane] {
++                    queue.clear();
++                    break;
++                }
++                let entry = &entries[index];
++                match budget.claim(&entry.probe_path, lane == 1) {
++                    Claim::Full => break,
++                    Claim::Busy => {
++                        results[index].probe = Probe::failed("FS_VOLUME_PROBE_IN_FLIGHT");
++                    }
++                    Claim::Slot(slot) => {
++                        let sender = sender.clone();
++                        let path = entry.probe_path.clone();
++                        let kind = entry.drive_type;
++                        // The slot belongs to the worker, not the request. A timeout only stops
++                        // waiting; it neither cancels Win32 nor releases that slot/path early.
++                        let spawned = std::thread::Builder::new()
++                            .name("volume-catalog-probe".into())
++                            .spawn(move || {
++                                let send = |event| {
++                                    let _ = sender.send(ProbeEvent {
++                                        index,
++                                        sent_at: Instant::now(),
++                                        event,
++                                    });
++                                };
++                                let publish = |unc, kind| send(Event::Identity(unc, kind));
++                                let result =
++                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                                        operation(&path, kind, &publish)
++                                    }))
++                                    .unwrap_or_else(|_| Probe::failed("FS_VOLUME_PROBE_PANIC"));
++                                drop(slot);
++                                send(Event::Finished(result));
++                            });
++                        if spawned.is_ok() {
++                            pending.insert(index);
++                        } else {
++                            results[index].probe = Probe::failed("FS_VOLUME_PROBE_SPAWN_FAILED");
++                        }
++                    }
++                }
++                queue.pop_front();
++            }
++        }
++
++        let now = Instant::now();
++        let soonest = deadlines
++            .iter()
++            .enumerate()
++            .filter(|(lane, deadline)| {
++                now < **deadline
++                    && (!queues[*lane].is_empty()
++                        || pending
++                            .iter()
++                            .any(|index| usize::from(remote_lane(&entries[*index])) == *lane))
++            })
++            .map(|(_, deadline)| *deadline)
++            .min();
++        // Drain already-produced results even if this request's last wait just expired;
++        // the worker's timestamp, not dispatch order, determines whether it was on time.
++        let event = match receiver.try_recv() {
++            Ok(event) => Some(event),
++            Err(_) => soonest.and_then(|deadline| {
++                receiver
++                    .recv_timeout(SLOT_RECHECK.min(deadline.saturating_duration_since(now)))
++                    .ok()
++            }),
++        };
++        if let Some(ProbeEvent {
++            index,
++            sent_at,
++            event,
++        }) = event
++        {
++            let lane = usize::from(remote_lane(&entries[index]));
++            let finished = matches!(&event, Event::Finished(_));
++            if sent_at <= deadlines[lane] {
++                match event {
++                    Event::Identity(unc, kind) => {
++                        results[index].identity_path = unc;
++                        results[index].drive_type = Some(kind);
++                    }
++                    Event::Finished(probe) => results[index].probe = probe,
++                }
++            }
++            if finished {
++                pending.remove(&index);
++            }
++        } else if soonest.is_none() {
++            break;
++        }
++    }
++    results
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::sync::atomic::{AtomicUsize, Ordering};
++
++    fn entry(path: &str, drive_type: &'static str) -> VolumeEntry {
++        VolumeEntry {
++            id: path.into(),
++            identity_kind: "temporary",
++            mount_paths: vec![],
++            drive_letters: vec![],
++            drive_type,
++            probe_path: path.into(),
++        }
++    }
++
++    #[test]
++    fn network_timeouts_keep_paths_and_slots_without_blocking_local_results() {
++        static NETWORK_COUNT: AtomicUsize = AtomicUsize::new(0);
++        static RELEASE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++        fn tester(path: &str, kind: &'static str, report: &ReportIdentity<'_>) -> Probe {
++            if kind == "remote" {
++                NETWORK_COUNT.fetch_add(1, Ordering::SeqCst);
++                report(Some(r"\\server\share".into()), kind);
++                while !RELEASE.load(Ordering::SeqCst) {
++                    std::thread::sleep(Duration::from_millis(2));
++                }
++            }
++            Probe::failed(if path == "local" {
++                "LOCAL_DONE"
++            } else {
++                "REMOTE_DONE"
++            })
++        }
++        let budget = Arc::new(ProbeBudget::default());
++        let items = [
++            entry("r1", "remote"),
++            entry("r2", "remote"),
++            entry("r3", "remote"),
++            entry("local", "fixed"),
++        ];
++        let waits = WaitLimits {
++            local: Duration::from_secs(1),
++            remote: Duration::from_millis(150),
++        };
++        let first = probe_entries(&items, tester, &budget, waits);
++        // Unblock workers before asserting (avoid a test permanently pinning a failing worker).
++        let second = probe_entries(&items, tester, &budget, waits);
++        RELEASE.store(true, Ordering::SeqCst);
++        assert_eq!(NETWORK_COUNT.load(Ordering::SeqCst), REMOTE_WORKERS);
++        assert_eq!(first[0].identity_path.as_deref(), Some(r"\\server\share"));
++        assert_eq!(
++            first[0].probe.error_code.as_deref(),
++            Some("FS_VOLUME_TIMEOUT")
++        );
++        assert_eq!(
++            second[0].probe.error_code.as_deref(),
++            Some("FS_VOLUME_PROBE_IN_FLIGHT")
++        );
++        assert_eq!(
++            second[2].probe.error_code.as_deref(),
++            Some("FS_VOLUME_TIMEOUT")
++        );
++        assert_eq!(second[3].probe.error_code.as_deref(), Some("LOCAL_DONE"));
++        for _ in 0..100 {
++            if budget.0.lock().unwrap().paths.is_empty() {
++                return;
++            }
++            std::thread::sleep(Duration::from_millis(2));
++        }
++        panic!("completed probes did not return their slots");
++    }
++
++    #[test]
++    fn local_lane_is_bounded_independently() {
++        let budget = Arc::new(ProbeBudget::default());
++        let local: Vec<_> = (0..LOCAL_WORKERS)
++            .map(|i| match budget.claim(&format!("local-{i}"), false) {
++                Claim::Slot(slot) => slot,
++                _ => panic!("local capacity not available"),
++            })
++            .collect();
++        assert!(matches!(budget.claim("overflow", false), Claim::Full));
++        assert!(matches!(budget.claim("LOCAL-0", false), Claim::Busy));
++        assert!(matches!(budget.claim("network", true), Claim::Slot(_)));
++        drop(local);
++        assert!(matches!(budget.claim("overflow", false), Claim::Slot(_)));
++    }
++}
+diff --git a/src-tauri/src/file_workspace/volume_catalog/windows.rs b/src-tauri/src/file_workspace/volume_catalog/windows.rs
+new file mode 100644
+index 0000000..56bc996
+--- /dev/null
++++ b/src-tauri/src/file_workspace/volume_catalog/windows.rs
+@@ -0,0 +1,488 @@
++use ::windows::core::PCWSTR;
++use ::windows::Win32::Storage::FileSystem::{
++    FindFirstVolumeW, FindNextVolumeW, FindVolumeClose, GetDiskFreeSpaceExW, GetDriveTypeW,
++    GetLogicalDrives, GetVolumeInformationW, GetVolumeNameForVolumeMountPointW,
++};
++use std::collections::HashSet;
++use windows_sys::Win32::System::Diagnostics::Debug::{
++    GetThreadErrorMode, SetThreadErrorMode, SEM_FAILCRITICALERRORS,
++};
++
++use super::*;
++
++struct NoCriticalErrorDialog(Option<u32>);
++
++impl NoCriticalErrorDialog {
++    fn enter() -> Self {
++        // Do not change this process's shell/modal behavior; empty optical drives and unready
++        // media must not open a modal error dialog from any thread doing the Win32 probes.
++        let mut previous = 0;
++        let ok = unsafe {
++            SetThreadErrorMode(GetThreadErrorMode() | SEM_FAILCRITICALERRORS, &mut previous)
++        };
++        Self((ok != 0).then_some(previous))
++    }
++}
++
++impl Drop for NoCriticalErrorDialog {
++    fn drop(&mut self) {
++        if let Some(previous) = self.0 {
++            unsafe { SetThreadErrorMode(previous, std::ptr::null_mut()) };
++        }
++    }
++}
++
++pub(super) fn catalog() -> CatalogBuild {
++    let _error_mode = NoCriticalErrorDialog::enter();
++    let (entries, error_code) =
++        enumerate_inventory(read_guid_entries, read_logical_drives, dos_drive_type);
++    let sampled_at = now_ms();
++    let probes = probe::probe_entries(
++        &entries,
++        probe_volume,
++        probe::budget(),
++        probe::WaitLimits::default(),
++    );
++    let mut items = Vec::new();
++    for (mut entry, result) in entries.into_iter().zip(probes) {
++        if let Some(kind) = result.drive_type {
++            entry.drive_type = kind;
++        }
++        // The two internal queue hints are not drive types in the external contract.
++        if matches!(entry.drive_type, "local" | "unclassified") {
++            entry.drive_type = "unknown";
++        }
++        if entry.drive_type == "remote" {
++            (entry.id, entry.identity_kind) =
++                remote_id(&entry.probe_path, result.identity_path.as_deref());
++        } else if let Some(guid) = result
++            .identity_path
++            .filter(|path| path.starts_with(r"\\?\Volume{"))
++        {
++            entry.id = guid;
++            entry.identity_kind = "volume_guid";
++        }
++        merge_mounts(&mut items, snapshot_from(entry, result.probe, sampled_at));
++    }
++
++    CatalogBuild { items, error_code }
++}
++
++const ERROR_NO_MORE_FILES: u32 = 18;
++
++/// Separate the two native inventory sources so fault-injected discovery still follows
++/// the same array/partial contract, including entries yielded before FindNext failed.
++fn enumerate_inventory(
++    walk_guids: impl FnOnce(&mut Vec<VolumeEntry>, &mut Vec<String>),
++    logical_drives: impl FnOnce() -> Result<u32, u32>,
++    dos_type: impl Fn(&str) -> Option<&'static str>,
++) -> (Vec<VolumeEntry>, Option<String>) {
++    let mut entries = Vec::new();
++    let mut errors = Vec::new();
++    walk_guids(&mut entries, &mut errors);
++    let mask = match logical_drives() {
++        Ok(mask) => mask,
++        Err(code) => {
++            errors.push(format!("GET_LOGICAL_DRIVES:{code}"));
++            0
++        }
++    };
++    for index in 0..26u8 {
++        if mask & (1u32 << index) == 0 {
++            continue;
++        }
++        let letter = format!("{}:", (b'A' + index) as char);
++        if entries
++            .iter()
++            .any(|entry| entry.drive_letters.contains(&letter))
++        {
++            continue;
++        }
++        let root = format!("{letter}\\");
++        let kind = dos_type(&letter).unwrap_or("unclassified");
++        let (id, identity_kind) = if kind == "remote" {
++            remote_id(&root, None)
++        } else {
++            (format!("mount:{root}"), "temporary")
++        };
++        entries.push(VolumeEntry {
++            id,
++            identity_kind,
++            mount_paths: vec![root.clone()],
++            drive_letters: vec![letter],
++            drive_type: kind,
++            probe_path: root,
++        });
++    }
++    let error_code =
++        (!errors.is_empty()).then(|| format!("FS_VOLUME_ENUMERATION_FAILED:{}", errors.join(",")));
++    (entries, error_code)
++}
++
++fn read_logical_drives() -> Result<u32, u32> {
++    let mask = unsafe { GetLogicalDrives() };
++    if mask != 0 {
++        return Ok(mask);
++    }
++    Err(unsafe { windows_sys::Win32::Foundation::GetLastError() })
++}
++
++fn walk_guids<H>(
++    first: Result<(H, String), u32>,
++    mut next: impl FnMut(&H) -> Result<String, u32>,
++    close: impl FnOnce(H),
++    mut visit: impl FnMut(String),
++) -> Result<(), String> {
++    let (handle, mut current) = first.map_err(|code| format!("FIND_FIRST:{code}"))?;
++    let result = loop {
++        if current.is_empty() {
++            break Err("EMPTY_GUID".to_string());
++        }
++        visit(current);
++        match next(&handle) {
++            Ok(name) => current = name,
++            Err(ERROR_NO_MORE_FILES) => break Ok(()),
++            Err(code) => break Err(format!("FIND_NEXT:{code}")),
++        }
++    };
++    close(handle);
++    result
++}
++
++fn read_guid_entries(entries: &mut Vec<VolumeEntry>, errors: &mut Vec<String>) {
++    let mut buffer = [0u16; 1024];
++    let mut seen = HashSet::new();
++    let first = unsafe { FindFirstVolumeW(&mut buffer) }
++        .map(|handle| (handle, wide_to_string(&buffer)))
++        .map_err(|error| win32_code(&error));
++    let result = walk_guids(
++        first,
++        |handle| {
++            unsafe { FindNextVolumeW(*handle, &mut buffer) }
++                .map(|()| wide_to_string(&buffer))
++                .map_err(|error| win32_code(&error))
++        },
++        |handle| {
++            let _ = unsafe { FindVolumeClose(handle) };
++        },
++        |volume_name| {
++            if !seen.insert(volume_name.to_ascii_lowercase()) {
++                return;
++            }
++            let mount_paths = match volume_mount_paths(&volume_name) {
++                Ok(paths) => paths,
++                Err(code) => {
++                    errors.push(format!("MOUNT_PATHS:{code}"));
++                    Vec::new()
++                }
++            };
++            let drive_letters = drive_letters_from_mounts(&mount_paths);
++            let drive_type = drive_letters
++                .iter()
++                .filter_map(|letter| dos_drive_type(letter))
++                .find(|kind| *kind != "remote")
++                .unwrap_or("local");
++            entries.push(VolumeEntry {
++                id: volume_name.clone(),
++                identity_kind: "volume_guid",
++                mount_paths,
++                drive_letters,
++                drive_type,
++                probe_path: volume_name,
++            });
++        },
++    );
++    if let Err(error) = result {
++        errors.push(error);
++    }
++}
++
++/// Reads the DOS-device symbolic target without touching its filesystem/provider.
++fn dos_drive_type(letter: &str) -> Option<&'static str> {
++    use windows_sys::Win32::Storage::FileSystem::QueryDosDeviceW;
++    let mut target = [0u16; 1024];
++    let name = wide(letter);
++    if unsafe { QueryDosDeviceW(name.as_ptr(), target.as_mut_ptr(), target.len() as u32) } == 0 {
++        return None;
++    }
++    let target = wide_to_string(&target).to_ascii_lowercase();
++    if target.starts_with(r"\device\mup")
++        || target.contains("redirector")
++        || target.starts_with(r"\??\unc\")
++    {
++        Some("remote")
++    } else if target.starts_with(r"\device\cdrom") {
++        Some("optical")
++    } else if target.starts_with(r"\device\harddisk")
++        || target.starts_with(r"\device\floppy")
++        || target.starts_with(r"\device\ramdisk")
++    {
++        // The backing target alone cannot distinguish fixed from removable.
++        Some("local")
++    } else {
++        None
++    }
++}
++
++fn mapped_unc(root: &str) -> (Option<String>, Option<u32>) {
++    use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, NO_ERROR};
++    use windows_sys::Win32::NetworkManagement::WNet::WNetGetConnectionW;
++    let name = wide(root.trim_end_matches('\\'));
++    let mut length = 256u32;
++    for _ in 0..2 {
++        let mut out = vec![0u16; length as usize];
++        let code = unsafe { WNetGetConnectionW(name.as_ptr(), out.as_mut_ptr(), &mut length) };
++        if code == NO_ERROR {
++            let unc = wide_to_string(&out);
++            return (normalize_unc(&unc).map(|_| unc), None);
++        }
++        if code != ERROR_MORE_DATA || length == 0 || length > 32768 {
++            return (None, Some(code));
++        }
++    }
++    (None, Some(ERROR_MORE_DATA))
++}
++
++fn wide(path: &str) -> Vec<u16> {
++    path.encode_utf16().chain(std::iter::once(0)).collect()
++}
++
++fn probe_volume(
++    path: &str,
++    hint: &'static str,
++    publish: &dyn Fn(Option<String>, &'static str),
++) -> Probe {
++    let _error_mode = NoCriticalErrorDialog::enter();
++    let path_wide = wide(path);
++    let mut kind = if hint == "remote" {
++        "remote"
++    } else {
++        drive_type_name(unsafe { GetDriveTypeW(PCWSTR(path_wide.as_ptr())) })
++    };
++    if kind == "unknown" && hint == "optical" {
++        kind = "optical";
++    }
++    // Publish a known type even when the network provider blocks resolving its identity.
++    publish(None, kind);
++    let (unc, mapping_error) = if kind == "remote" || (hint == "unclassified" && kind == "unknown")
++    {
++        mapped_unc(path)
++    } else {
++        (None, None)
++    };
++    if let Some(ref unc) = unc {
++        kind = "remote";
++        publish(Some(unc.clone()), kind);
++    }
++    if matches!(mapping_error, Some(1201 | 1222)) && unc.is_none() {
++        publish(None, "remote");
++        let mut no_connection = Probe::failed("FS_VOLUME_NETWORK_UNAVAILABLE");
++        no_connection.status = "offline";
++        return no_connection;
++    }
++
++    // Drive letters not returned by the volume mount API may still resolve to a GUID.
++    let guid = (kind != "remote" && drive_letter_from_root(path).is_some())
++        .then(|| guid_for_mount(&path_wide))
++        .flatten();
++    if let Some(ref guid) = guid {
++        publish(Some(guid.clone()), kind);
++    }
++    // Use resolved identity instead of a mutable DOS alias. A remap during a probe
++    // cannot attach data from its new target to the old target's stable identity.
++    let target = unc
++        .as_deref()
++        .or(guid.as_deref())
++        .map(|value| format!("{}\\", value.trim_end_matches('\\')));
++    let target_wide = target.as_deref().map(wide).unwrap_or(path_wide);
++    let target = PCWSTR(target_wide.as_ptr());
++    let mut label = [0u16; 256];
++    let mut file_system = [0u16; 256];
++    let mut flags = 0u32;
++    let info = unsafe {
++        GetVolumeInformationW(
++            target,
++            Some(&mut label),
++            None,
++            None,
++            Some(&mut flags),
++            Some(&mut file_system),
++        )
++    };
++    let info_ok = info.is_ok();
++
++    let mut available = 0u64;
++    let mut total = 0u64;
++    let capacity =
++        unsafe { GetDiskFreeSpaceExW(target, Some(&mut available), Some(&mut total), None) };
++    let (status, capacity_error) = match capacity {
++        Ok(()) if total > 0 => ("ready", None),
++        Ok(()) => ("unknown", Some("FS_VOLUME_ZERO_CAPACITY".to_string())),
++        Err(error) => {
++            let code = win32_code(&error);
++            (
++                status_from_error_code(Some(code)),
++                Some(format!("FS_VOLUME_PROBE_FAILED:{code}")),
++            )
++        }
++    };
++
++    Probe {
++        label: info_ok
++            .then(|| wide_to_string(&label))
++            .filter(|value| !value.is_empty()),
++        file_system: info_ok
++            .then(|| wide_to_string(&file_system))
++            .filter(|value| !value.is_empty()),
++        total: (status == "ready").then_some(total),
++        available: (status == "ready").then_some(available),
++        read_only: info_ok.then_some(flags & FILE_READ_ONLY_VOLUME != 0),
++        status,
++        error_code: capacity_error.or_else(|| {
++            info.err()
++                .map(|error| format!("FS_VOLUME_INFORMATION_FAILED:{}", win32_code(&error)))
++        }),
++    }
++}
++
++fn guid_for_mount(path: &[u16]) -> Option<String> {
++    let mut buffer = [0u16; 1024];
++    unsafe { GetVolumeNameForVolumeMountPointW(PCWSTR(path.as_ptr()), &mut buffer) }
++        .ok()
++        .map(|()| wide_to_string(&buffer))
++        .filter(|text| !text.is_empty())
++}
++
++fn drive_type_name(code: u32) -> &'static str {
++    match code {
++        2 => "removable",
++        3 => "fixed",
++        4 => "remote",
++        5 => "optical",
++        6 => "ramdisk",
++        _ => "unknown",
++    }
++}
++
++fn win32_code(error: &::windows::core::Error) -> u32 {
++    (error.code().0 as u32) & 0xFFFF
++}
++
++#[cfg(windows)]
++fn volume_mount_paths(volume_name: &str) -> Result<Vec<String>, u32> {
++    use ::windows::Win32::Storage::FileSystem::GetVolumePathNamesForVolumeNameW;
++
++    let wide = wide(volume_name);
++    let mut length = 0u32;
++    let first =
++        unsafe { GetVolumePathNamesForVolumeNameW(PCWSTR(wide.as_ptr()), None, &mut length) };
++    if let Err(error) = first {
++        let code = win32_code(&error);
++        if code != 234 {
++            return Err(code);
++        } // ERROR_MORE_DATA is the buffer size probe.
++    }
++    if length == 0 {
++        return Ok(Vec::new());
++    }
++    if length > 1024 * 1024 {
++        return Err(13);
++    } // ERROR_INVALID_DATA, defensive size bound.
++    let mut buffer = vec![0u16; length as usize + 1];
++    unsafe {
++        GetVolumePathNamesForVolumeNameW(PCWSTR(wide.as_ptr()), Some(&mut buffer), &mut length)
++    }
++    .map_err(|error| win32_code(&error))?;
++    Ok(multi_string(&buffer))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::cell::Cell;
++
++    #[test]
++    fn find_first_failure_does_not_skip_logical_drive_inventory() {
++        let (items, code) = enumerate_inventory(
++            |_, errors| {
++                let fault = walk_guids::<()>(
++                    Err(5),
++                    |_| unreachable!(),
++                    |_| unreachable!(),
++                    |_| unreachable!(),
++                )
++                .unwrap_err();
++                errors.push(fault);
++            },
++            || Ok(1 << 2),
++            |_| Some("local"),
++        );
++        assert_eq!(items[0].drive_letters, ["C:"]);
++        assert_eq!(
++            code.as_deref(),
++            Some("FS_VOLUME_ENUMERATION_FAILED:FIND_FIRST:5")
++        );
++    }
++
++    #[test]
++    fn find_next_failure_keeps_discovered_guids_and_closes_native_handle() {
++        let closed = Cell::new(false);
++        let (items, code) = enumerate_inventory(
++            |items, errors| {
++                let fault = walk_guids(
++                    Ok((42, "first-guid".to_string())),
++                    |_| Err(5),
++                    |handle| {
++                        assert_eq!(handle, 42);
++                        closed.set(true);
++                    },
++                    |id| {
++                        items.push(VolumeEntry {
++                            probe_path: id.clone(),
++                            id,
++                            identity_kind: "volume_guid",
++                            mount_paths: vec![],
++                            drive_letters: vec![],
++                            drive_type: "local",
++                        })
++                    },
++                )
++                .unwrap_err();
++                errors.push(fault);
++            },
++            || Ok(1 << 2),
++            |_| Some("local"),
++        );
++        assert!(closed.get());
++        assert_eq!(items[0].id, "first-guid");
++        assert_eq!(items[1].drive_letters, ["C:"]);
++        assert_eq!(
++            code.as_deref(),
++            Some("FS_VOLUME_ENUMERATION_FAILED:FIND_NEXT:5")
++        );
++    }
++
++    #[test]
++    fn get_logical_drives_failure_preserves_guid_inventory() {
++        let (items, code) = enumerate_inventory(
++            |items, _| {
++                items.push(VolumeEntry {
++                    id: "first-guid".into(),
++                    probe_path: "first-guid".into(),
++                    identity_kind: "volume_guid",
++                    mount_paths: vec![],
++                    drive_letters: vec![],
++                    drive_type: "local",
++                })
++            },
++            || Err(5),
++            |_| unreachable!(),
++        );
++        assert_eq!(items.len(), 1);
++        assert_eq!(items[0].id, "first-guid");
++        assert_eq!(
++            code.as_deref(),
++            Some("FS_VOLUME_ENUMERATION_FAILED:GET_LOGICAL_DRIVES:5")
++        );
++    }
++}
+diff --git a/src/components/files/OpenFolderLocations.tsx b/src/components/files/OpenFolderLocations.tsx
+new file mode 100644
+index 0000000..170a172
+--- /dev/null
++++ b/src/components/files/OpenFolderLocations.tsx
+@@ -0,0 +1,320 @@
++import { useEffect, useId, useState, type ReactNode } from "react";
++import { AlertTriangle, FolderOpen, Pin, PinOff } from "lucide-react";
++import { useLocale } from "../../hooks/useLocale";
++import type { MessageKey } from "../../i18n";
++import {
++  fsKnownFoldersList,
++  fsVolumeCatalogGet,
++  fsVolumeCatalogRefresh,
++  type FsKnownFolder,
++  type FsVolumeSnapshot,
++  type FsVolumeCatalogResult,
++} from "../../lib/bridge";
++import { formatBytes } from "../../lib/filesWorkspace/operationProgress";
++import { basename } from "../../lib/filesWorkspace/pathUtils";
++import { browseableMounts, knownFolderVolume, mountDisplayName } from "./folderLocationVolumes";
++import type { FsKnownFolderKind } from "../../lib/contracts/models/file-workspace";
++
++const KNOWN_FOLDER_NAMES: Record<FsKnownFolderKind, MessageKey> = {
++  desktop: "fw.dialog.knownFolderDesktop",
++  documents: "fw.dialog.knownFolderDocuments",
++  downloads: "fw.dialog.knownFolderDownloads",
++  pictures: "fw.dialog.knownFolderPictures",
++  music: "fw.dialog.knownFolderMusic",
++  videos: "fw.dialog.knownFolderVideos",
++  links: "fw.dialog.knownFolderLinks",
++  saved_games: "fw.dialog.knownFolderSavedGames",
++};
++
++const KNOWN_FOLDER_ISSUES: Record<string, MessageKey> = {
++  FS_KNOWN_FOLDER_NOT_FOUND: "fw.dialog.knownFolderNotFound",
++  FS_KNOWN_FOLDER_ACCESS_DENIED: "fw.dialog.knownFolderAccessDenied",
++  FS_KNOWN_FOLDER_NOT_DIRECTORY: "fw.dialog.knownFolderNotDirectory",
++  FS_KNOWN_FOLDER_API_FAILED: "fw.dialog.knownFolderApiFailed",
++  FS_KNOWN_FOLDER_IO_ERROR: "fw.dialog.knownFolderIoError",
++  FS_KNOWN_FOLDER_TIMEOUT: "fw.dialog.knownFolderTimedOut",
++  FS_KNOWN_FOLDER_IN_FLIGHT: "fw.dialog.knownFolderTimedOut",
++};
++
++const VOLUME_TYPES: Record<FsVolumeSnapshot["driveType"], MessageKey> = {
++  fixed: "fw.dialog.volumeTypeFixed",
++  removable: "fw.dialog.volumeTypeRemovable",
++  remote: "fw.dialog.volumeTypeNetwork",
++  optical: "fw.dialog.volumeTypeOptical",
++  ramdisk: "fw.dialog.volumeTypeRam",
++  unknown: "fw.dialog.volumeTypeUnknown",
++};
++
++const VOLUME_STATUSES: Record<FsVolumeSnapshot["status"], MessageKey> = {
++  ready: "fw.dialog.volumeReady",
++  not_ready: "fw.dialog.volumeNotReady",
++  offline: "fw.dialog.volumeOffline",
++  access_denied: "fw.dialog.volumeAccessDenied",
++  unknown: "fw.dialog.volumeUnknown",
++};
++
++type QueryState<T> =
++  | { status: "loading" }
++  | { status: "error" }
++  | { status: "ready"; data: T };
++
++function isFolderList(value: unknown): value is FsKnownFolder[] {
++  return Array.isArray(value);
++}
++
++function isVolumeCatalog(value: unknown): value is FsVolumeCatalogResult {
++  if (!value || typeof value !== "object") return false;
++  const result = value as Partial<FsVolumeCatalogResult>;
++  return Array.isArray(result.items) && typeof result.partial === "boolean"
++    && typeof result.capturedAt === "number"
++    && (result.errorCode === null || typeof result.errorCode === "string");
++}
++
++function useLocationQuery<T>(
++  load: () => Promise<T>,
++  isValid: (value: unknown) => value is T,
++  refresh = load,
++) {
++  const [attempt, setAttempt] = useState(0);
++  const [state, setState] = useState<QueryState<T>>({ status: "loading" });
++  useEffect(() => {
++    // Closing the dialog or superseding this attempt invalidates UI delivery only.
++    // This does not cancel the backend IPC or a Win32 call in progress.
++    let current = true;
++    void Promise.resolve()
++      .then(() => current ? (attempt === 0 ? load() : refresh()) : undefined)
++      .then((rows) => {
++        if (!current) return;
++        setState(isValid(rows) ? { status: "ready", data: rows } : { status: "error" });
++      }, () => {
++        if (current) setState({ status: "error" });
++      });
++    return () => { current = false; };
++  }, [attempt, isValid, load, refresh]);
++  return {
++    state,
++    retry: () => {
++      setState({ status: "loading" });
++      setAttempt((value) => value + 1);
++    },
++  };
++}
++
++/** 目录行：整行打开，固定按钮是独立的键盘焦点。 */
++export function DirRow({
++  path,
++  name,
++  pinned,
++  detail,
++  detailWrap = false,
++  disabled = false,
++  onOpen,
++  onPin,
++}: {
++  path: string;
++  name?: string;
++  pinned: boolean;
++  detail?: string;
++  detailWrap?: boolean;
++  disabled?: boolean;
++  onOpen: () => void;
++  onPin?: () => void;
++}) {
++  const { t } = useLocale();
++  return (
++    <div className="fw-dir-row">
++      <button
++        type="button"
++        className={`fw-dir-row-main${detailWrap ? " fw-dir-row-main-wrap" : ""}`}
++        title={detail ? (path ? `${path} · ${detail}` : detail) : path}
++        disabled={disabled}
++        onClick={onOpen}
++      >
++        <FolderOpen size={13} aria-hidden="true" />
++        <span className="fw-dir-row-name">{name || basename(path) || path}</span>
++        {path && <span className="fw-dir-row-path">{path}</span>}
++        {detail && <span className="fw-dir-row-detail">{detail}</span>}
++      </button>
++      {onPin && !disabled && (
++        <button
++          type="button"
++          className="fw-icon-btn fw-dir-row-pin"
++          aria-label={pinned ? t("fw.pane.unpinDir") : t("fw.pane.pinDir")}
++          data-tip={pinned ? t("fw.pane.unpinDir") : t("fw.pane.pinDir")}
++          onClick={onPin}
++        >
++          {pinned ? <PinOff size={12} aria-hidden="true" /> : <Pin size={12} aria-hidden="true" />}
++        </button>
++      )}
++    </div>
++  );
++}
++
++function LocationSection<T>({
++  title, loading, error, empty, retryLabel, state, retry, showRefresh, partial, renderRow,
++}: {
++  title: MessageKey;
++  loading: MessageKey;
++  error: MessageKey;
++  empty: MessageKey;
++  retryLabel: MessageKey;
++  state: QueryState<readonly T[]>;
++  retry: () => void;
++  showRefresh?: boolean;
++  partial?: boolean;
++  renderRow: (row: T) => ReactNode;
++}) {
++  const { t } = useLocale();
++  const heading = useId();
++  return (
++    <section className="fw-dir-section" aria-labelledby={heading} aria-busy={state.status === "loading"}>
++      <div className="fw-location-section-head">
++        <span className="fw-empty-label" id={heading}>{t(title)}</span>
++        {showRefresh && state.status === "ready" && (
++          <button type="button" className="btn" onClick={retry}>{t("fw.dialog.refreshVolumes")}</button>
++        )}
++      </div>
++      {state.status === "loading" && <p className="fw-location-message" role="status">{t(loading)}</p>}
++      {state.status === "ready" && (
++        <>
++          {partial && (
++            <p className="fw-location-message fw-location-notice" role="status">
++              <AlertTriangle size={12} aria-hidden="true" />{t("fw.dialog.volumesPartial")}
++            </p>
++          )}
++          {state.data.length > 0 ? state.data.map(renderRow) : !partial && (
++            <p className="fw-location-message">{t(empty)}</p>
++          )}
++        </>
++      )}
++      {state.status === "error" && (
++        <div className="fw-location-error">
++          <p className="fw-pick-error" role="alert"><AlertTriangle size={12} aria-hidden="true" />{t(error)}</p>
++          <button type="button" className="btn" onClick={retry}>{t(retryLabel)}</button>
++        </div>
++      )}
++    </section>
++  );
++}
++
++export default function OpenFolderLocations({
++  pinnedDirs,
++  onOpen,
++  onPin,
++}: {
++  pinnedDirs: string[];
++  onOpen: (path: string) => void;
++  onPin: (path: string) => void;
++}) {
++  const { t } = useLocale();
++  const folders = useLocationQuery(fsKnownFoldersList, isFolderList);
++  const catalog = useLocationQuery(fsVolumeCatalogGet, isVolumeCatalog, fsVolumeCatalogRefresh);
++  const volumeRows = catalog.state.status === "ready" ? catalog.state.data.items : [];
++  const volumeState: QueryState<FsVolumeSnapshot[]> = catalog.state.status === "ready"
++    ? { status: "ready", data: volumeRows }
++    : catalog.state;
++  const pinned = (path: string) => pinnedDirs.some((item) => item.toLowerCase() === path.toLowerCase());
++
++  function renderKnownFolder(folder: FsKnownFolder) {
++    const path = folder.path ?? "";
++    const disabled = !folder.available || Boolean(folder.stale) || !path;
++    const issue = folder.errorCode ? KNOWN_FOLDER_ISSUES[folder.errorCode] : undefined;
++    const match = disabled ? null : knownFolderVolume(path, volumeRows);
++    const detail = disabled
++      ? [t(issue ?? "fw.dialog.knownFolderUnavailable"), folder.stale && t("fw.dialog.knownFolderStale")]
++          .filter(Boolean).join(" · ")
++      : match && [
++          mountDisplayName(match.mount),
++          match.volume.fileSystem,
++          match.volume.availableBytes != null &&
++            t("fw.dialog.volumeFree", { available: formatBytes(match.volume.availableBytes) }),
++          match.volume.stale && t("fw.dialog.volumeStale"),
++        ].filter(Boolean).join(" · ");
++    return (
++      <DirRow
++        key={folder.id}
++        path={path}
++        name={t(KNOWN_FOLDER_NAMES[folder.kind] ?? "fw.dialog.knownFolderGeneric")}
++        pinned={pinned(path)}
++        detail={detail || undefined}
++        detailWrap
++        disabled={disabled}
++        onOpen={() => onOpen(path)}
++        onPin={disabled ? undefined : () => onPin(path)}
++      />
++    );
++  }
++
++  function renderVolume(volume: FsVolumeSnapshot) {
++    const path = browseableMounts(volume)[0];
++    const mountName = path ? mountDisplayName(path) : "";
++    const letter = /^[A-Z]:$/.test(mountName) ? mountName : null;
++    const disabled = volume.status !== "ready";
++    const capacity =
++      volume.totalBytes != null && volume.availableBytes != null
++        ? t("fw.dialog.volumeSpace", {
++            available: formatBytes(volume.availableBytes),
++            total: formatBytes(volume.totalBytes),
++          })
++        : t("fw.dialog.volumeCapacityUnknown");
++    const detail = [
++      letter ? volume.label : null,
++      volume.fileSystem,
++      t(VOLUME_TYPES[volume.driveType] ?? "fw.dialog.volumeTypeUnknown"),
++      path ? t(VOLUME_STATUSES[volume.status] ?? "fw.dialog.volumeUnknown") : t("fw.dialog.volumeNoMount"),
++      volume.stale ? t("fw.dialog.volumeStale") : null,
++      volume.identityKind === "temporary" ? t("fw.dialog.volumeTemporaryIdentity") : null,
++      capacity,
++    ].filter(Boolean).join(" · ");
++    if (!path) {
++      return (
++        <div className="fw-dir-row" key={volume.id}>
++          <div className="fw-dir-row-main fw-dir-row-main-wrap fw-dir-row-info">
++            <FolderOpen size={13} aria-hidden="true" />
++            <span className="fw-dir-row-name">{volume.label || t("fw.dialog.volumeUnmounted")}</span>
++            <span className="fw-dir-row-detail">{detail}</span>
++          </div>
++        </div>
++      );
++    }
++    return (
++      <DirRow
++        key={volume.id}
++        path={path}
++        name={letter ? t("fw.dialog.driveName", { drive: letter }) : volume.label || t("fw.dialog.mountedVolume")}
++        pinned={pinned(path)}
++        detail={detail}
++        detailWrap
++        disabled={disabled}
++        onOpen={() => onOpen(path)}
++        onPin={disabled ? undefined : () => onPin(path)}
++      />
++    );
++  }
++
++  return (
++    <>
++      <LocationSection
++        title="fw.dialog.quickPlaces"
++        loading="fw.dialog.knownFoldersLoading"
++        error="fw.dialog.knownFoldersError"
++        empty="fw.dialog.knownFoldersEmpty"
++        retryLabel="fw.dialog.retryKnownFolders"
++        {...folders}
++        renderRow={renderKnownFolder}
++      />
++      <LocationSection
++        title="fw.dialog.volumes"
++        loading="fw.dialog.volumesLoading"
++        error="fw.dialog.volumesError"
++        empty="fw.dialog.volumesEmpty"
++        retryLabel="fw.dialog.retryVolumes"
++        state={volumeState}
++        retry={catalog.retry}
++        partial={catalog.state.status === "ready" && catalog.state.data.partial}
++        showRefresh
++        renderRow={renderVolume}
++      />
++    </>
++  );
++}
+diff --git a/src/components/files/folderLocationVolumes.ts b/src/components/files/folderLocationVolumes.ts
+new file mode 100644
+index 0000000..ab16370
+--- /dev/null
++++ b/src/components/files/folderLocationVolumes.ts
+@@ -0,0 +1,70 @@
++import type { FsVolumeSnapshot } from "../../lib/contracts/models/file-workspace";
++
++/** Only filesystem paths that the picker can navigate. Do not treat drive-relative
++ *  strings, device paths or Volume GUID handles as an openable mount. */
++function windowsPathKey(raw: string): string | null {
++  let path = raw.replace(/\//g, "\\");
++  if (/^\\\\\?\\unc\\/i.test(path)) path = "\\\\" + path.slice(8);
++  else if (/^\\\\\?\\[a-z]:\\/i.test(path)) path = path.slice(4);
++
++  const drive = /^[a-z]:\\/i.test(path);
++  if (!drive) {
++    if (!path.startsWith("\\\\")) return null;
++    const [server, share] = path.slice(2).split("\\");
++    if (!server || !share || server === "?" || server === ".") return null;
++  }
++  const parts = path.split("\\");
++  if (parts.some((part) => part === "." || part === "..")) return null;
++  return path.replace(/\\+$/, "").toLowerCase();
++}
++
++function driveRoot(letter: string): string | null {
++  return /^[a-z]:$/i.test(letter) ? letter.toUpperCase() + "\\" : null;
++}
++
++/** Preserve backend mount order and include reported drive aliases as fallbacks. */
++export function browseableMounts(volume: FsVolumeSnapshot): string[] {
++  const paths = [...volume.mountPaths];
++  for (const letter of volume.driveLetters) {
++    const root = driveRoot(letter);
++    if (root) paths.push(root);
++  }
++  const seen = new Set<string>();
++  return paths.filter((path) => {
++    const key = windowsPathKey(path);
++    if (!key || seen.has(key)) return false;
++    seen.add(key);
++    return true;
++  });
++}
++
++export function mountDisplayName(mount: string): string {
++  const key = windowsPathKey(mount);
++  return key && /^[a-z]:$/i.test(key) ? key.toUpperCase() : mount;
++}
++
++/** Data comes from the already loaded catalog; no extra IPC or guessed mount. */
++export function knownFolderVolume(
++  folderPath: string,
++  volumes: readonly FsVolumeSnapshot[],
++): { volume: FsVolumeSnapshot; mount: string } | null {
++  const folder = windowsPathKey(folderPath);
++  if (!folder) return null;
++  let match: { volume: FsVolumeSnapshot; mount: string } | null = null;
++  let matchedLength = -1;
++  let ambiguous = false;
++  for (const volume of volumes) {
++    for (const mount of browseableMounts(volume)) {
++      const key = windowsPathKey(mount)!;
++      if (folder !== key && !folder.startsWith(key + "\\")) continue;
++      if (key.length > matchedLength) {
++        match = { volume, mount };
++        matchedLength = key.length;
++        ambiguous = false;
++      } else if (key.length === matchedLength && match?.volume.id !== volume.id) {
++        ambiguous = true;
++      }
++    }
++  }
++  return ambiguous ? null : match;
++}
+diff --git a/src/components/files/folderLocationVolumes.test.ts b/src/components/files/folderLocationVolumes.test.ts
+new file mode 100644
+index 0000000..85b4adb
+--- /dev/null
++++ b/src/components/files/folderLocationVolumes.test.ts
+@@ -0,0 +1,53 @@
++import { describe, expect, it } from "vitest";
++import type { FsVolumeSnapshot } from "../../lib/contracts/models/file-workspace";
++import { browseableMounts, knownFolderVolume, mountDisplayName } from "./folderLocationVolumes";
++
++function volume(id: string, mountPaths: string[], driveLetters: string[] = []): FsVolumeSnapshot {
++  return {
++    id, mountPaths, driveLetters, label: null, fileSystem: null, driveType: "fixed",
++    status: "ready", totalBytes: null, availableBytes: null,
++    capabilities: { canRead: true, canWrite: null, canEject: null, isRemovable: false, isRemote: false },
++    capturedAt: 10, stale: false,
++  };
++}
++
++describe("目录所属卷：安全挂载点匹配", () => {
++  it("从任一挂载点或盘符别名匹配，最长挂载点胜出，按路径分量比较", () => {
++    const boot = volume("root", ["D:\\"], ["D:"]);
++    const nested = volume("nested", ["d:\\Novel\\Data\\", "E:\\Projects\\"], ["F:"]);
++    const deeper = volume("deeper", ["d:\\Novel\\Data\\Archive\\"]);
++    const catalog = [deeper, boot, nested];
++    expect(knownFolderVolume("D:\\NOVEL\\DATA", catalog)?.volume).toBe(nested);
++    expect(knownFolderVolume("D:/Novel/Data/Archive/New", catalog)?.volume).toBe(deeper);
++    expect(knownFolderVolume("D:\\Novel\\Database", catalog)?.volume).toBe(boot);
++    expect(knownFolderVolume("E:\\Projects\\Writing", catalog)?.volume).toBe(nested);
++    expect(knownFolderVolume("F:\\Pictures", catalog)?.mount).toBe("F:\\");
++  });
++
++  it("识别 UNC 和扩展路径的等价根；不猜测未公布的网络映射", () => {
++    const local = volume("local", ["C:\\"]);
++    const remote = volume("remote", ["\\\\Server\\Share\\Books\\"]);
++    const mapped = volume("remote:unc:\\\\mapped\\share", ["Z:\\"]);
++    expect(knownFolderVolume("\\\\?\\C:\\Users\\Here", [local])?.volume).toBe(local);
++    expect(knownFolderVolume("\\\\?\\UNC\\server\\share\\Books\\Article", [remote])?.volume).toBe(remote);
++    expect(knownFolderVolume("\\\\server\\share\\Bookshelf", [remote])).toBeNull();
++    expect(knownFolderVolume("\\\\mapped\\share\\Same", [mapped])).toBeNull();
++    expect(mountDisplayName("\\\\?\\c:\\")).toBe("C:");
++  });
++
++  it("不把相对路径、设备路径或未归一化父级当成有效导航挂载点", () => {
++    const odd = volume("odd", [
++      "D:", "D:relative", "\\\\?\\Volume{abc}\\", "\\\\.\\PhysicalDrive0",
++      "\\\\server", "D:\\path\\..\\other", "D:\\", "d:/",
++    ], ["E:", "not-a-drive"]);
++    expect(browseableMounts(odd)).toEqual(["D:\\", "E:\\"]);
++    expect(knownFolderVolume("D:relative", [odd])).toBeNull();
++    expect(knownFolderVolume("D:\\..\\relative", [odd])).toBeNull();
++  });
++
++  it("相同精度的跨卷冲突不冒充已定位到唯一卷", () => {
++    const first = volume("old", ["Z:\\"]);
++    const second = volume("new", [], ["Z:"]);
++    expect(knownFolderVolume("z:\\Folder", [first, second])).toBeNull();
++  });
++});

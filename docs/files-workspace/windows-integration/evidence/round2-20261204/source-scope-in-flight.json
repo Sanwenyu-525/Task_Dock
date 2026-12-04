@@ -1,0 +1,190 @@
+{
+  "capturedAtUtc": "2026-12-04T04:27:38.111787+00:00",
+  "purpose": "Windows Phase 1 scoped source snapshot; validates this subset only. Match against post-build snapshot; shared worktree, not a hermetic input set.",
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "branch": "main",
+  "trackedBinaryDiffCommand": "git -c core.quotepath=false diff HEAD --binary -- <paths listed in files>",
+  "trackedBinaryDiffSha256": "b3a6d57e7eac9fe7c3a51a55998f788ec09856e9b7b604b22b33d7b62eaf9568",
+  "status": [
+    " M src-tauri/Cargo.lock",
+    " M src-tauri/Cargo.toml",
+    " M src-tauri/src/commands/file_workspace.rs",
+    " M src-tauri/src/file_workspace/known_folders.rs",
+    " M src-tauri/src/file_workspace/listing.rs",
+    " M src-tauri/src/file_workspace/volume_catalog.rs",
+    " M src-tauri/src/lib.rs",
+    " M src-tauri/src/resource_cleanup/part_01.rs",
+    " M src-tauri/src/resource_cleanup/part_02.rs",
+    " M src-tauri/src/resource_cleanup/volumes.rs",
+    " M src/components/files/FilesWorkspacePanel.openFolder.test.tsx",
+    " M src/components/files/FilesWorkspacePanel.tsx",
+    " M src/components/files/files.css",
+    " M src/components/resource/ResourceManagementPanel.DiskVolumes.tsx",
+    " M src/components/resource/ResourceManagementPanel.test.tsx",
+    " M src/lib/bridge.ts",
+    " M src/lib/contracts/models/file-workspace.ts",
+    " M src/lib/contracts/models/tts.ts",
+    " M src/locales/en-US/files-navigation.ts",
+    " M src/locales/en-US/resources.ts",
+    " M src/locales/zh-CN/files-navigation.ts",
+    " M src/locales/zh-CN/resources.ts",
+    "?? src-tauri/src/file_workspace/known_folders/service.rs",
+    "?? src-tauri/src/file_workspace/volume_catalog/probe.rs",
+    "?? src-tauri/src/file_workspace/volume_catalog/windows.rs",
+    "?? src/components/files/OpenFolderLocations.tsx",
+    "?? src/components/files/folderLocationVolumes.test.ts",
+    "?? src/components/files/folderLocationVolumes.ts"
+  ],
+  "files": [
+    {
+      "path": "src-tauri/Cargo.toml",
+      "sha256": "ca3297a505eb662646bade36454290893307c5f1c767742193d23daa6108cee0",
+      "size": 12131
+    },
+    {
+      "path": "src-tauri/Cargo.lock",
+      "sha256": "2960b7f8ed98f27ad6d7a2f2defa9372bbbbd2013004abdf241c9f0b8e91004c",
+      "size": 158023
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "sha256": "e772fdfb4a4cda147a3d3a40fdff424dce25769e7d212946b7857352828df184",
+      "size": 4071
+    },
+    {
+      "path": "src-tauri/src/commands/file_workspace.rs",
+      "sha256": "6cea76457bd604a3464231f71b89bc4fee982b5e8f329c0f45334fd1c1f45fd8",
+      "size": 30448
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "sha256": "231f25584a5eb4d3c19ee5cc112825afa356a5d4b11de8484c85a982288b421d",
+      "size": 174442
+    },
+    {
+      "path": "src-tauri/src/file_workspace/known_folders.rs",
+      "sha256": "f6f9a1b686ca259ab9e892f9f1712a962bad215e8a26c37de61c1a88fea9b888",
+      "size": 7030
+    },
+    {
+      "path": "src-tauri/src/file_workspace/known_folders/service.rs",
+      "sha256": "adbf64aed75bc7bfb41ab6c654077e2045a9eadcbfb95de51199a0bd0aaa88e5",
+      "size": 15123
+    },
+    {
+      "path": "src-tauri/src/file_workspace/listing.rs",
+      "sha256": "80a8ab0b51e7134e6abcc160a05f056057189c21daa52221e15d41b565fc7542",
+      "size": 14013
+    },
+    {
+      "path": "src-tauri/src/file_workspace/volume.rs",
+      "sha256": "cb1c3619ca7f8703d4536039f637f2c1d4cf0e506ce5476fd4d7c3be98ef93bd",
+      "size": 4467
+    },
+    {
+      "path": "src-tauri/src/file_workspace/volume_catalog.rs",
+      "sha256": "a22e205587153181ea08c858ca35f4908046bdb2f052749ca2934e6571065d1e",
+      "size": 37823
+    },
+    {
+      "path": "src-tauri/src/file_workspace/volume_catalog/windows.rs",
+      "sha256": "249ed09919cb65d4949b7e3214ecba05d5667035f2ea3915e36bb2e00004f6f3",
+      "size": 16343
+    },
+    {
+      "path": "src-tauri/src/file_workspace/volume_catalog/probe.rs",
+      "sha256": "57dfe49daff549bc292509bf90839de06c3b0d0ebe1738aaffcd3e40845f53ea",
+      "size": 11281
+    },
+    {
+      "path": "src-tauri/src/resource_cleanup/part_01.rs",
+      "sha256": "c0ac6d9b269f02327dce3fc20fd1ffba26f6566f00c18fb5c3753d7221451c1b",
+      "size": 30765
+    },
+    {
+      "path": "src-tauri/src/resource_cleanup/part_02.rs",
+      "sha256": "1e5416e35acd903c9831c3cd8ac336ca92f79366567e397ef80c1768b6421500",
+      "size": 21032
+    },
+    {
+      "path": "src-tauri/src/resource_cleanup/volumes.rs",
+      "sha256": "96a5ccf68f1f5b417819e59e53ea3697cd1e8d0fdc6950ea2dfa688da153f100",
+      "size": 10263
+    },
+    {
+      "path": "src/lib/bridge.ts",
+      "sha256": "fd58e3147e53f3a16dded2144f0615b3ceeb2d4fe6ac7ae330dd6f0a6a67e360",
+      "size": 151036
+    },
+    {
+      "path": "src/lib/contracts/models/file-workspace.ts",
+      "sha256": "a610c4eb9d66a6405f0d909a176dd656861d974b9d9c32aeae7adb40719c59ca",
+      "size": 12292
+    },
+    {
+      "path": "src/lib/contracts/models/tts.ts",
+      "sha256": "3cd9a63e13f75764a6b0617cbe236ffbe697ae00ce13f72ba0a3ffa62dbfed02",
+      "size": 12420
+    },
+    {
+      "path": "src/components/files/FilesWorkspacePanel.tsx",
+      "sha256": "0978f8bd0014534db9e35d630fded34c45eb8a5ea385374bb7f261fa14ebb4b2",
+      "size": 154452
+    },
+    {
+      "path": "src/components/files/FilesWorkspacePanel.openFolder.test.tsx",
+      "sha256": "2fed2fddc9097a148fc471db8549db8599a77f065700ca6120e2bc62cdb7db34",
+      "size": 19298
+    },
+    {
+      "path": "src/components/files/OpenFolderLocations.tsx",
+      "sha256": "dc55be5544913b42b21d881517507f0e9e0b5bc4263a03c668f71d42170c8ee6",
+      "size": 11605
+    },
+    {
+      "path": "src/components/files/folderLocationVolumes.ts",
+      "sha256": "7dd07bc436b0eaa61a0c0978729cae84d71c72a9dcb3dd8d3eacead8dae7de3d",
+      "size": 2599
+    },
+    {
+      "path": "src/components/files/folderLocationVolumes.test.ts",
+      "sha256": "27222ec2a701c9d6269f2b821cb76d7cb344579ebe228031527634fb8cc01524",
+      "size": 2900
+    },
+    {
+      "path": "src/components/files/files.css",
+      "sha256": "f94f51f49c1ab4beba32775dd4e80d41665cd6a14e0ce01433a1dc54f1c1260d",
+      "size": 116504
+    },
+    {
+      "path": "src/components/resource/ResourceManagementPanel.DiskVolumes.tsx",
+      "sha256": "aeb9a2c98768e7bf1f7965c9f6238bbceb89446a60ceb80e31570f6541fae9ed",
+      "size": 5902
+    },
+    {
+      "path": "src/components/resource/ResourceManagementPanel.test.tsx",
+      "sha256": "7c537ceecc87cbc26442e6e7d81fb10d14fded3699670ec6efd6e571d06458c3",
+      "size": 67892
+    },
+    {
+      "path": "src/locales/zh-CN/files-navigation.ts",
+      "sha256": "68d76d073d96edc72a89216afd880347f7a4976159775fbadfea8c737b39a300",
+      "size": 20571
+    },
+    {
+      "path": "src/locales/en-US/files-navigation.ts",
+      "sha256": "d1d9b158061a74a94a850cce449d41ca36ce1e35ff34bd6ff7db8a692f40fb95",
+      "size": 20408
+    },
+    {
+      "path": "src/locales/zh-CN/resources.ts",
+      "sha256": "e02f3da72a94cf736cc0cbd037b753b1ae368aa8631a326997088702d74e006e",
+      "size": 21899
+    },
+    {
+      "path": "src/locales/en-US/resources.ts",
+      "sha256": "c1e7a23d260efbefa01e1ee9e69ae2d87198fa6f2ccae0a774512460a1d6ca78",
+      "size": 22620
+    }
+  ]
+}

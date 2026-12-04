@@ -235,7 +235,7 @@ pub fn start_copy(
     conflict: String,
     operation_id: Option<String>,
 ) -> AppResult<JobSnapshot> {
-    start_copy_traced(app, paths, target_dir, conflict, operation_id, None)
+    start_copy_traced(app, paths, target_dir, conflict, operation_id, None, None)
 }
 
 /// 复制任务：整批一次调用（保持「父目录优先」语义），完成后逐条报告。
@@ -248,6 +248,7 @@ pub fn start_copy_traced(
     conflict: String,
     operation_id: Option<String>,
     trace_id: Option<String>,
+    decisions: Option<Vec<crate::file_workspace::TransferDecision>>,
 ) -> AppResult<JobSnapshot> {
     if paths.is_empty() {
         return Err(AppError::Validation("没有要复制的项目".into()));
@@ -260,6 +261,11 @@ pub fn start_copy_traced(
     }
     let protected = protected_dirs(app);
     let policy = crate::file_workspace::parse_conflict(&conflict)?;
+    let decisions = decisions.as_deref().map(|d| crate::file_workspace::TransferDecisions::new(&paths, d)).transpose()?;
+    let requires_review = decisions.is_some();
+    if requires_review && policy != crate::file_workspace::Conflict::Rename {
+        return Err(AppError::Validation("逐项冲突以保留两者为默认策略".into()));
+    }
     submit_with_retry(
         app,
         JobSpec {
@@ -268,14 +274,17 @@ pub fn start_copy_traced(
             message: None,
             cancelable: true,
         },
-        Some(RetryPlan::Copy {
+        (!requires_review).then_some(RetryPlan::Copy {
             target_dir: target_dir.clone(),
             conflict: conflict.clone(),
         }),
         move |app, worker| {
+            if requires_review {
+                worker.update(|state| state.retry_requires_review = Some(true));
+            }
             let started = std::time::Instant::now();
             let last_emit = std::cell::Cell::new(std::time::Instant::now());
-            let result = crate::file_workspace::copy_paths_with_progress(
+            let result = crate::file_workspace::copy_paths_with_decisions(
                 &paths,
                 std::path::Path::new(&target_dir),
                 policy,
@@ -283,6 +292,7 @@ pub fn start_copy_traced(
                 &protected,
                 &|| worker.should_stop(),
                 &|entry| transfer_progress(app, worker, entry, &last_emit),
+                decisions.as_ref(),
             );
             record_transfer_report(worker, result, &paths, operation_id.as_deref());
             finish(worker, worker.cancel_requested());
@@ -306,7 +316,7 @@ pub fn start_move(
     conflict: String,
     operation_id: Option<String>,
 ) -> AppResult<JobSnapshot> {
-    start_move_traced(app, paths, target_dir, conflict, operation_id, None)
+    start_move_traced(app, paths, target_dir, conflict, operation_id, None, None)
 }
 
 /// 移动任务：同复制，整批一次调用。`trace_id` 语义同 [`start_copy_traced`]。
@@ -317,6 +327,7 @@ pub fn start_move_traced(
     conflict: String,
     operation_id: Option<String>,
     trace_id: Option<String>,
+    decisions: Option<Vec<crate::file_workspace::TransferDecision>>,
 ) -> AppResult<JobSnapshot> {
     if paths.is_empty() {
         return Err(AppError::Validation("没有要移动的项目".into()));
@@ -329,6 +340,11 @@ pub fn start_move_traced(
     }
     let protected = protected_dirs(app);
     let policy = crate::file_workspace::parse_conflict(&conflict)?;
+    let decisions = decisions.as_deref().map(|d| crate::file_workspace::TransferDecisions::new(&paths, d)).transpose()?;
+    let requires_review = decisions.is_some();
+    if requires_review && policy != crate::file_workspace::Conflict::Rename {
+        return Err(AppError::Validation("逐项冲突以保留两者为默认策略".into()));
+    }
     submit_with_retry(
         app,
         JobSpec {
@@ -337,14 +353,17 @@ pub fn start_move_traced(
             message: None,
             cancelable: true,
         },
-        Some(RetryPlan::Move {
+        (!requires_review).then_some(RetryPlan::Move {
             target_dir: target_dir.clone(),
             conflict: conflict.clone(),
         }),
         move |app, worker| {
+            if requires_review {
+                worker.update(|state| state.retry_requires_review = Some(true));
+            }
             let started = std::time::Instant::now();
             let last_emit = std::cell::Cell::new(std::time::Instant::now());
-            let result = crate::file_workspace::move_paths_with_progress(
+            let result = crate::file_workspace::move_paths_with_decisions(
                 &paths,
                 std::path::Path::new(&target_dir),
                 policy,
@@ -352,6 +371,7 @@ pub fn start_move_traced(
                 &protected,
                 &|| worker.should_stop(),
                 &|entry| transfer_progress(app, worker, entry, &last_emit),
+                decisions.as_ref(),
             );
             record_transfer_report(worker, result, &paths, operation_id.as_deref());
             finish(worker, worker.cancel_requested());

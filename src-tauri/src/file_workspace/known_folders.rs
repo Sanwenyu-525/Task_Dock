@@ -3,11 +3,15 @@
 //! 语义边界：
 //! - 只读解析，不创建目录、不回落 `%USERPROFILE%` 拼接；
 //! - 每个 Known Folder 独立返回状态：API 失败、路径不存在、非目录、无权限都
-//!   以 `available=false` + 稳定 `errorCode` 表达，`path` 保持 `null`；
+//!   以 `available=false` + 稳定 `errorCode` 表达；仅 API 无法解析时 path 为 null；
 //! - 中文/英文显示名只是默认文案，前端仍可按 `kind` 做本地化；
 //! - 非 Windows 返回空列表，不引用 Windows 类型。
 
+#[cfg(any(windows, test))]
 use std::path::Path;
+
+#[cfg(any(windows, test))]
+mod service;
 
 use serde::Serialize;
 
@@ -30,16 +34,19 @@ pub struct KnownFolder {
     /// 是否存在且为目录；只有 true 时可直接作为导航目标。
     pub available: bool,
     pub source: &'static str,
+    /// Retained last path for context only; stale folders cannot be opened.
+    pub stale: bool,
+    pub captured_at: i64,
     /// 稳定错误码；可用时为 `None`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_code: Option<String>,
 }
 
 /// 列出全部支持的 Known Folders；不可用项也保留，供 UI 展示原因而不是静默隐藏。
-pub fn list() -> Vec<KnownFolder> {
+pub async fn list() -> Vec<KnownFolder> {
     #[cfg(windows)]
     {
-        windows_known_folders()
+        service::list().await
     }
 
     #[cfg(not(windows))]
@@ -49,99 +56,62 @@ pub fn list() -> Vec<KnownFolder> {
 }
 
 #[cfg(windows)]
-fn windows_known_folders() -> Vec<KnownFolder> {
+fn windows_folder_path(index: usize) -> Result<String, &'static str> {
     use windows::Win32::UI::Shell::{
         FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Links, FOLDERID_Music,
         FOLDERID_Pictures, FOLDERID_SavedGames, FOLDERID_Videos,
     };
-
-    let specs = [
-        ("known-folder.desktop", "desktop", "桌面", FOLDERID_Desktop),
-        (
-            "known-folder.documents",
-            "documents",
-            "文档",
-            FOLDERID_Documents,
-        ),
-        (
-            "known-folder.downloads",
-            "downloads",
-            "下载",
-            FOLDERID_Downloads,
-        ),
-        (
-            "known-folder.pictures",
-            "pictures",
-            "图片",
-            FOLDERID_Pictures,
-        ),
-        ("known-folder.music", "music", "音乐", FOLDERID_Music),
-        ("known-folder.videos", "videos", "视频", FOLDERID_Videos),
-        ("known-folder.links", "links", "链接", FOLDERID_Links),
-        (
-            "known-folder.saved-games",
-            "saved_games",
-            "保存的游戏",
-            FOLDERID_SavedGames,
-        ),
+    let ids = [
+        FOLDERID_Desktop,
+        FOLDERID_Documents,
+        FOLDERID_Downloads,
+        FOLDERID_Pictures,
+        FOLDERID_Music,
+        FOLDERID_Videos,
+        FOLDERID_Links,
+        FOLDERID_SavedGames,
     ];
-
-    specs
-        .into_iter()
-        .map(
-            |(id, kind, display_name, folder_id)| match resolve(&folder_id) {
-                Ok(path) => classify(id, kind, display_name, path),
-                Err(code) => KnownFolder {
-                    id,
-                    kind,
-                    display_name,
-                    path: None,
-                    exists: false,
-                    available: false,
-                    source: SOURCE,
-                    error_code: Some(code.to_string()),
-                },
-            },
-        )
-        .collect()
+    resolve(&ids[index])
 }
 
 #[cfg(windows)]
 fn resolve(folder_id: &windows::core::GUID) -> Result<String, &'static str> {
     use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    use windows_sys::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DONT_VERIFY};
 
-    let raw = unsafe { SHGetKnownFolderPath(folder_id, KF_FLAG_DEFAULT, None) }
-        .map_err(|_| "FS_KNOWN_FOLDER_API_FAILED")?;
-    if raw.is_null() {
+    struct Allocation(*mut u16);
+    impl Drop for Allocation {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // The Shell owns allocation, caller owns freeing, even for a failing HRESULT.
+                unsafe { CoTaskMemFree(Some(self.0.cast())) };
+            }
+        }
+    }
+
+    let id = windows_sys::core::GUID::from_u128(folder_id.to_u128());
+    let mut path = Allocation(std::ptr::null_mut());
+    // Resolve the registered location without verifying (or creating) it. classify_path
+    // separately checks the directory so inaccessible redirect targets preserve error/path.
+    let result = unsafe {
+        SHGetKnownFolderPath(
+            &id,
+            KF_FLAG_DONT_VERIFY as u32,
+            std::ptr::null_mut(),
+            &mut path.0,
+        )
+    };
+    if result < 0 || path.0.is_null() {
         return Err("FS_KNOWN_FOLDER_API_FAILED");
     }
-    let text = unsafe { raw.to_string() }.map_err(|_| "FS_KNOWN_FOLDER_API_FAILED");
-    // SHGetKnownFolderPath 的所有权契约：调用方必须释放 CoTaskMem。
-    unsafe { CoTaskMemFree(Some(raw.0.cast())) };
-    text
-}
-
-fn classify(
-    id: &'static str,
-    kind: &'static str,
-    display_name: &'static str,
-    path: String,
-) -> KnownFolder {
-    let (exists, available, error_code) = classify_path(Path::new(&path));
-    KnownFolder {
-        id,
-        kind,
-        display_name,
-        path: Some(path),
-        exists,
-        available,
-        source: SOURCE,
-        error_code,
-    }
+    unsafe { windows::core::PWSTR(path.0).to_string() }
+        .ok()
+        .filter(|text| !text.is_empty())
+        .ok_or("FS_KNOWN_FOLDER_API_FAILED")
 }
 
 /// 只读检查路径状态；不创建目录、不尝试修复权限。
+#[cfg(any(windows, test))]
 fn classify_path(path: &Path) -> (bool, bool, Option<String>) {
     match std::fs::metadata(path) {
         Ok(meta) if meta.is_dir() => (true, true, None),
@@ -211,9 +181,9 @@ mod tests {
     }
 
     #[cfg(windows)]
-    #[test]
-    fn known_folder_list_is_stable_and_does_not_fake_paths() {
-        let folders = list();
+    #[tokio::test]
+    async fn known_folder_list_is_stable_and_does_not_fake_paths() {
+        let folders = list().await;
         assert_eq!(folders.len(), 8);
         assert!(folders.iter().all(|folder| folder.source == SOURCE));
         assert!(folders.iter().all(|folder| !folder.display_name.is_empty()));

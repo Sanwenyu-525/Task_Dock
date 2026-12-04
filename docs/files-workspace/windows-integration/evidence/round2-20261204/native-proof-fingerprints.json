@@ -1,0 +1,10 @@
+{
+  "scriptSha256": "ba0f15acf87201f04c08a1cfdbb4b65c7fd3d17926cfd65ea7d24b9fc5e72363",
+  "execute": "node tmp/windows-phase1-round2-20261204/native-proof.mjs",
+  "exit": 0,
+  "exeSha256": "20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a",
+  "binaryBasename": "task-dock-dev-20261204-20AFDB6568C9.exe",
+  "artifactSource": "Isolated Debug target; immutable pinned copy; exact absolute locations only in root's local evidence files",
+  "checksPassed": 24,
+  "release": "NOT_RUN"
+}

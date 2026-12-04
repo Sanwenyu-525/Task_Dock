@@ -1,0 +1,427 @@
+{
+  "status": "DEV_VERIFIED_FOR_OBSERVED_CASES",
+  "buildHead": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "runtimeHead": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "exeSha256": "20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a",
+  "isolatedTargetVerified": true,
+  "pinnedCopyShaVerified": true,
+  "startedAt": "2026-12-04T04:39:57.425Z",
+  "assertions": [
+    {
+      "label": "WebView2 使用当前 1420 Vite 开发前端",
+      "passed": true
+    },
+    {
+      "label": "真实应用 WebView2 已注入 Tauri IPC",
+      "passed": true
+    },
+    {
+      "label": "八类 Known Folder 带逐项采样时间与可用状态",
+      "passed": true
+    },
+    {
+      "label": "并发 Known Folder IPC 复用同批结果",
+      "passed": true
+    },
+    {
+      "label": "短 TTL 内重新读取 Known Folder 保留采样时间",
+      "passed": true
+    },
+    {
+      "label": "真实桌面可用",
+      "passed": true
+    },
+    {
+      "label": "真实桌面路径可被 IPC 列举，不记录内容",
+      "passed": true
+    },
+    {
+      "label": "真实 NTFS 中文路径与文件名",
+      "passed": true
+    },
+    {
+      "label": "初次原生卷 IPC 返回 VolumeCatalogResult",
+      "passed": true
+    },
+    {
+      "label": "并发卷 IPC 复用同一快照",
+      "passed": true
+    },
+    {
+      "label": "真实固定盘以卷 GUID 识别",
+      "passed": true
+    },
+    {
+      "label": "未做设备级映射时安全移除未知",
+      "passed": true
+    },
+    {
+      "label": "原生刷新返回同一对象契约及整批时间",
+      "passed": true
+    },
+    {
+      "label": "兼容 fs_places 仍返回列表并保留实际退化诊断",
+      "passed": true
+    },
+    {
+      "label": "磁盘资源 IPC 明确区分完整、部分与不可用",
+      "passed": true
+    },
+    {
+      "label": "桌面行显示真实系统返回的路径",
+      "passed": true
+    },
+    {
+      "label": "系统目录关联实际最长挂载点和可读可用容量",
+      "passed": true
+    },
+    {
+      "label": "无挂载点卷明确提示且不可交互",
+      "passed": true
+    },
+    {
+      "label": "卷刷新后桌面仍可打开",
+      "passed": true
+    },
+    {
+      "label": "可收藏真实桌面路径",
+      "passed": true
+    },
+    {
+      "label": "收藏与取消收藏皆改变真实对话框状态",
+      "passed": true
+    },
+    {
+      "label": "760 CSS px 窄窗详情不横向裁切",
+      "passed": true
+    },
+    {
+      "label": "点击桌面后实际活跃窗格路径与原生 IPC 返回一致",
+      "passed": true
+    },
+    {
+      "label": "真实交互无未捕获页面错误",
+      "passed": true
+    }
+  ],
+  "fixtureUse": "Synthetic Chinese-named directory only; real catalog and Known Folder IPC without interception",
+  "usesViteDevFrontend": true,
+  "webviewHasTauri": true,
+  "initialIpcTimeMs": 48,
+  "folders": [
+    {
+      "kind": "desktop",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207791,
+      "errorCode": null,
+      "redirectedToOneDrive": true
+    },
+    {
+      "kind": "documents",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207791,
+      "errorCode": null,
+      "redirectedToOneDrive": true
+    },
+    {
+      "kind": "downloads",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207791,
+      "errorCode": null,
+      "redirectedToOneDrive": false
+    },
+    {
+      "kind": "pictures",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207792,
+      "errorCode": null,
+      "redirectedToOneDrive": true
+    },
+    {
+      "kind": "music",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207793,
+      "errorCode": null,
+      "redirectedToOneDrive": true
+    },
+    {
+      "kind": "videos",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207792,
+      "errorCode": null,
+      "redirectedToOneDrive": true
+    },
+    {
+      "kind": "links",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207793,
+      "errorCode": null,
+      "redirectedToOneDrive": false
+    },
+    {
+      "kind": "saved_games",
+      "available": true,
+      "stale": false,
+      "capturedAt": 1796359207793,
+      "errorCode": null,
+      "redirectedToOneDrive": false
+    }
+  ],
+  "initialVolumes": {
+    "partial": false,
+    "errorCode": null,
+    "capturedAt": 1796359206097,
+    "items": [
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 1,
+        "driveLetterCount": 1,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359206093,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 1,
+        "driveLetterCount": 1,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359206093,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 0,
+        "driveLetterCount": 0,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359206093,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 0,
+        "driveLetterCount": 0,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359206093,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 0,
+        "driveLetterCount": 0,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359206093,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      }
+    ]
+  },
+  "refreshedVolumes": {
+    "partial": false,
+    "errorCode": null,
+    "capturedAt": 1796359207878,
+    "items": [
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 1,
+        "driveLetterCount": 1,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359207877,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 1,
+        "driveLetterCount": 1,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359207877,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 0,
+        "driveLetterCount": 0,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359207877,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 0,
+        "driveLetterCount": 0,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359207877,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      },
+      {
+        "driveType": "fixed",
+        "identityKind": "volume_guid",
+        "status": "ready",
+        "mountCount": 0,
+        "driveLetterCount": 0,
+        "totalKnown": true,
+        "freeKnown": true,
+        "capturedAt": 1796359207877,
+        "stale": false,
+        "errorCode": null,
+        "canEject": null
+      }
+    ]
+  },
+  "legacy": {
+    "count": 10,
+    "partialMetadataCount": 0
+  },
+  "resource": {
+    "status": "ready",
+    "errorCode": null,
+    "diskCount": 2,
+    "staleCount": 0
+  },
+  "desktopOwningVolume": {
+    "matched": true,
+    "fileSystemShown": true,
+    "freeShown": true
+  },
+  "unmounted": {
+    "expected": 3,
+    "observed": 3,
+    "nonInteractive": true
+  },
+  "detailsAt760": [
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 309,
+      "scrollWidth": 309,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 333,
+      "scrollWidth": 333,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 333,
+      "scrollWidth": 333,
+      "overflowWrap": "anywhere"
+    },
+    {
+      "width": 333,
+      "scrollWidth": 333,
+      "overflowWrap": "anywhere"
+    }
+  ],
+  "pageErrorCount": 0,
+  "observedExternalVolumes": {
+    "onlineMapped": 0,
+    "offlineMapped": 0,
+    "removable": 0,
+    "optical": 0,
+    "directoryMountedNoDriveLetter": 0
+  },
+  "deviceCoverage": {
+    "fixedVolume": "VERIFIED",
+    "oneDrive": "OBSERVED_NATIVE_REDIRECTION",
+    "onlineMappedDisk": "NOT_EXERCISED",
+    "offlineMappedDisk": "NOT_EXERCISED",
+    "usb": "NOT_EXERCISED",
+    "emptyOptical": "NOT_EXERCISED",
+    "directoryMountedNoDriveLetter": "NOT_EXERCISED",
+    "release": "NOT_RUN"
+  },
+  "finishedAt": "2026-12-04T04:40:10.241Z"
+}

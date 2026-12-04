@@ -1,0 +1,22 @@
+command=npm test -- --maxWorkers=2 src/components/files/FilesWorkspacePanel.openFolder.test.tsx src/components/files/folderLocationVolumes.test.ts
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/files/FilesWorkspacePanel.openFolder.test.tsx src/components/files/folderLocationVolumes.test.ts
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/files/folderLocationVolumes.test.ts (4 tests) 8ms
+ ✓ src/components/files/FilesWorkspacePanel.openFolder.test.tsx (13 tests) 3904ms
+   ✓ 打开文件夹对话框 > 按照 kind 本地化所有 Known Folder，保留重定向路径与不可用状态  642ms
+   ✓ 打开文件夹对话框 > 关闭后重开忽略旧请求，改变打开模式不重复读取系统位置  451ms
+   ✓ 打开文件夹对话框 > 渲染全部八种系统目录的 en-US 名字，不使用 Rust displayName  327ms
+   ✓ 打开文件夹对话框 > 渲染全部八种系统目录的 zh-CN 名字，不使用 Rust displayName  341ms
+   ✓ 打开文件夹对话框 > 使用最长有效挂载点显示目录所属卷，不发第二次探测；可收藏、取消、打开真实路径  452ms
+
+ Test Files  2 passed (2)
+      Tests  17 passed (17)
+   Start at  19:06:01
+   Duration  14.38s (transform 2.43s, setup 76ms, collect 7.10s, tests 3.91s, environment 2.82s, prepare 456ms)
+
+exit=0

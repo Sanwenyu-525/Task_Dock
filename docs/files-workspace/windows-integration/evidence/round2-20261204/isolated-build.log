@@ -1,0 +1,1039 @@
+Command and exit from the build runner:
+2026-12-04T12:22:36.8072804+08:00 | 2026-12-04T12:34:33.2395004+08:00 | exit=0 | npm run cargo -- build --bin task-dock --no-default-features --message-format=json-render-diagnostics
+
+
+> task-dock@0.5.0 cargo
+> cd src-tauri && cargo build --bin task-dock --no-default-features --message-format=json-render-diagnostics
+
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling syn v3.0.9
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling windows-link v0.2.1
+   Compiling synstructure v0.14.0
+   Compiling zerofrom-derive v0.1.8
+   Compiling zerofrom v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling serde_derive v1.0.229
+   Compiling serde_core v1.0.229
+   Compiling zerovec-derive v0.11.7
+   Compiling memchr v2.8.3
+   Compiling displaydoc v0.2.7
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling version_check v0.9.5
+   Compiling itoa v1.0.18
+   Compiling windows-targets v0.52.6
+   Compiling litemap v0.8.3
+   Compiling writeable v0.6.4
+   Compiling autocfg v1.5.1
+   Compiling siphasher v1.0.4
+   Compiling utf8_iter v1.0.4
+   Compiling phf_shared v0.13.1
+   Compiling icu_normalizer_data v2.4.0
+   Compiling icu_properties_data v2.4.0
+   Compiling fastrand v2.5.0
+   Compiling thiserror v2.0.21
+   Compiling phf_generator v0.13.1
+   Compiling thiserror-impl v2.0.21
+   Compiling stable_deref_trait v1.2.1
+   Compiling zmij v1.0.23
+   Compiling smallvec v1.16.4
+   Compiling bytes v1.12.1
+   Compiling yoke v0.8.4
+   Compiling generic-array v0.14.7
+   Compiling zerovec v0.11.9
+   Compiling serde v1.0.229
+   Compiling parking_lot_core v0.9.12
+   Compiling typenum v1.20.1
+   Compiling http v1.5.0
+   Compiling phf_macros v0.13.1
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.11
+   Compiling time-core v0.1.9
+   Compiling num-conv v0.2.2
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling tinystr v0.8.5
+   Compiling phf_codegen v0.13.1
+   Compiling semver v1.0.28
+   Compiling ident_case v1.0.1
+   Compiling powerfmt v0.2.1
+   Compiling strsim v0.11.1
+   Compiling typeid v1.0.3
+   Compiling winnow v1.0.4
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling darling_core v0.24.1
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling windows-sys v0.59.0
+   Compiling base64 v0.23.1
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling erased-serde v0.4.11
+   Compiling icu_provider v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling darling_macro v0.24.1
+   Compiling web-time v1.1.0
+   Compiling new_debug_unreachable v1.0.6
+   Compiling fnv v1.0.7
+   Compiling darling v0.24.1
+   Compiling phf v0.13.1
+   Compiling string_cache_codegen v0.6.1
+   Compiling serde_json v1.0.154
+   Compiling precomputed-hash v0.1.1
+   Compiling getrandom v0.4.3
+   Compiling dunce v1.0.5
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling hashbrown v0.17.1
+   Compiling equivalent v1.0.3
+   Compiling indexmap v2.14.2
+   Compiling alloc-stdlib v0.3.0
+   Compiling web_atoms v0.2.6
+   Compiling parking_lot v0.12.5
+   Compiling serde_with_macros v3.24.0
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling quick-xml v0.42.0
+   Compiling anyhow v1.0.104
+   Compiling idna_adapter v1.2.2
+   Compiling string_cache v0.9.0
+   Compiling brotli-decompressor v6.0.1
+   Compiling serde_spanned v1.1.2
+   Compiling toml_datetime v1.1.2+spec-1.1.0
+   Compiling log v0.4.34
+   Compiling percent-encoding v2.3.2
+   Compiling bitflags v2.13.2
+   Compiling dtoa v1.0.11
+   Compiling dtoa-short v0.3.5
+   Compiling form_urlencoded v1.2.2
+   Compiling toml v1.1.8+spec-1.1.0
+   Compiling brotli v9.0.0
+   Compiling uuid v1.29.0
+   Compiling idna v1.1.0
+   Compiling tendril v0.5.1
+   Compiling selectors v0.38.0
+   Compiling indexmap v1.9.3
+   Compiling derive_more-impl v2.1.1
+   Compiling cssparser-macros v0.7.1
+   Compiling glob v0.3.4
+   Compiling ctor v1.0.13
+   Compiling camino v1.2.6
+   Compiling cssparser v0.37.0
+   Compiling derive_more v2.1.1
+   Compiling markup5ever v0.39.0
+   Compiling url v2.5.8
+   Compiling winapi-util v0.1.11
+   Compiling regex-automata v0.4.18
+   Compiling servo_arc v0.4.3
+   Compiling serde_derive_internals v0.29.1
+   Compiling hashbrown v0.12.3
+   Compiling rustc-hash v2.1.3
+   Compiling schemars v0.8.22
+   Compiling deranged v0.5.9
+   Compiling bit-vec v0.8.0
+   Compiling bit-set v0.8.0
+   Compiling time v0.3.55
+   Compiling schemars_derive v0.8.22
+   Compiling regex v1.13.1
+   Compiling same-file v1.0.6
+   Compiling html5ever v0.39.0
+   Compiling cfb v0.14.0
+   Compiling jsonptr v0.7.1
+   Compiling cargo-platform v0.1.9
+   Compiling getrandom v0.2.17
+   Compiling dyn-clone v1.0.20
+   Compiling libc v0.2.191
+   Compiling tauri-utils v2.10.2
+   Compiling foldhash v0.2.0
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling cc v1.10.0
+   Compiling dom_query v0.28.0
+   Compiling rand_core v0.6.4
+   Compiling cargo_metadata v0.19.2
+   Compiling serde-untagged v0.1.9
+   Compiling json-patch v4.2.0
+   Compiling infer v0.22.0
+   Compiling walkdir v2.5.0
+   Compiling urlpattern v0.6.0
+   Compiling plist v1.10.3
+   Compiling serde_with v3.24.0
+   Compiling libm v0.2.16
+   Compiling rustc_version v0.4.1
+   Compiling block-buffer v0.10.4
+   Compiling num-traits v0.2.19
+   Compiling windows_x86_64_msvc v0.53.1
+   Compiling crypto-common v0.1.7
+   Compiling vswhom-sys v0.1.3
+   Compiling cpufeatures v0.2.17
+   Compiling once_cell v1.21.4
+   Compiling windows-strings v0.5.1
+   Compiling windows-result v0.4.1
+   Compiling windows-sys v0.61.2
+   Compiling option-ext v0.2.0
+   Compiling windows-targets v0.53.5
+   Compiling pin-project-lite v0.2.17
+   Compiling vswhom v0.1.0
+   Compiling windows-sys v0.60.2
+   Compiling winreg v0.56.0
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling windows-core v0.62.2
+   Compiling embed-resource v3.0.12
+   Compiling dirs-sys v0.5.0
+   Compiling subtle v2.6.1
+   Compiling heck v0.5.0
+   Compiling dirs v7.0.0
+   Compiling tauri-winres v0.3.7
+   Compiling tauri-plugin v2.7.2
+   Compiling cargo_toml v1.0.1
+   Compiling static_vcruntime v3.0.0
+   Compiling tauri-build v2.7.4
+   Compiling windows-threading v0.2.1
+   Compiling simd-adler32 v0.3.10
+   Compiling windows-future v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling windows-collections v0.3.2
+   Compiling rand_core v0.10.1
+   Compiling adler2 v2.0.1
+   Compiling zeroize v1.9.1
+   Compiling crc32fast v1.5.3
+   Compiling const-oid v0.9.6
+   Compiling windows v0.62.2
+   Compiling tauri v2.12.5
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling tracing-core v0.1.36
+   Compiling tokio-macros v2.7.2
+   Compiling raw-window-handle v0.6.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling tokio v1.54.1
+   Compiling miniz_oxide v0.9.1
+   Compiling time-macros v0.2.32
+   Compiling windows-version v0.1.7
+   Compiling tracing-attributes v0.1.31
+   Compiling bytemuck v1.25.2
+   Compiling tracing v0.1.44
+   Compiling flate2 v1.1.10
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling dpi v0.1.2
+   Compiling webview2-com-sys v0.39.1
+   Compiling crossbeam-channel v0.5.17
+   Compiling cookie v0.18.2
+   Compiling digest v0.10.7
+   Compiling webview2-com-macros v0.8.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling byteorder v1.5.0
+   Compiling webview2-com v0.39.1
+   Compiling png v0.18.1
+   Compiling zerocopy v0.8.63
+   Compiling wry v0.57.1
+   Compiling muda v0.20.0
+   Compiling tauri-runtime v2.12.2
+   Compiling spin v0.9.9
+   Compiling lazy_static v1.5.1
+   Compiling ico v0.6.0
+   Compiling sha2 v0.10.9
+   Compiling keyboard-types v0.8.3
+   Compiling weezl v0.1.12
+   Compiling byteorder-lite v0.1.0
+   Compiling tray-icon v0.25.1
+   Compiling quick-error v2.0.1
+   Compiling tauri-runtime-wry v2.12.3
+   Compiling getrandom v0.3.4
+   Compiling futures-core v0.3.34
+   Compiling pxfm v0.1.30
+   Compiling zune-core v0.5.4
+   Compiling color_quant v1.1.0
+   Compiling gif v0.14.2
+   Compiling zune-jpeg v0.5.15
+   Compiling moxcms v0.8.1
+   Compiling image-webp v0.2.5
+   Compiling tauri-codegen v2.7.4
+   Compiling tao v0.37.2
+   Compiling softbuffer v0.4.8
+   Compiling serialize-to-javascript-impl v0.1.2
+   Compiling base64ct v1.8.3
+   Compiling serialize-to-javascript v0.1.2
+   Compiling image v0.25.10
+   Compiling tauri-macros v2.7.4
+   Compiling window-vibrancy v0.8.1
+   Compiling serde_repr v0.1.21
+   Compiling http-range v0.1.6
+   Compiling mime v0.3.17
+   Compiling futures-sink v0.3.34
+   Compiling pem-rfc7468 v0.7.0
+   Compiling num-complex v0.4.6
+   Compiling http-body v1.1.0
+   Compiling inout v0.1.4
+   Compiling der_derive v0.7.3
+   Compiling futures-task v0.3.34
+   Compiling flagset v0.4.7
+   Compiling slab v0.4.12
+   Compiling futures-io v0.3.34
+   Compiling httparse v1.10.1
+   Compiling futures-util v0.3.34
+   Compiling der v0.7.10
+   Compiling cipher v0.4.4
+   Compiling symphonia-core v0.6.1
+   Compiling tauri-plugin-fs v2.7.1
+   Compiling universal-hash v0.5.1
+   Compiling ahash v0.8.12
+   Compiling httpdate v1.0.3
+   Compiling native-tls v0.2.18
+   Compiling tower-service v0.3.3
+   Compiling try-lock v0.2.5
+   Compiling opaque-debug v0.3.1
+   Compiling want v0.3.2
+   Compiling spki v0.7.3
+   Compiling ppv-lite86 v0.2.21
+   Compiling signature v2.2.0
+   Compiling schannel v0.1.30
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling atomic-waker v1.1.2
+   Compiling syn v1.0.109
+   Compiling hyper v1.12.0
+   Compiling libsqlite3-sys v0.30.1
+   Compiling rand_chacha v0.3.1
+   Compiling futures-channel v0.3.34
+   Compiling sync_wrapper v1.0.2
+   Compiling tauri-plugin-dialog v2.8.3
+   Compiling tauri-plugin-notification v2.8.1
+   Compiling tauri-plugin-autostart v2.7.0
+   Compiling tauri-plugin-global-shortcut v2.4.1
+   Compiling tauri-plugin-opener v2.7.2
+   Compiling num-integer v0.1.47
+   Compiling curve25519-dalek v4.1.3
+   Compiling num-bigint-dig v0.8.6
+   Compiling regex-lite v0.1.9
+   Compiling ipnet v2.12.2
+   Compiling rfd v0.16.1
+   Compiling tower-layer v0.3.3
+   Compiling cpufeatures v0.3.1
+   Compiling chacha20 v0.10.2
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.21
+   Compiling symphonia-metadata v0.6.1
+   Compiling num-iter v0.1.46
+   Compiling hashbrown v0.14.5
+   Compiling rand v0.8.8
+   Compiling tokio-native-tls v0.3.1
+   Compiling pkcs8 v0.10.2
+   Compiling polyval v0.6.2
+   Compiling http-body-util v0.1.5
+   Compiling keyboard-types v0.7.0
+   Compiling tauri-winrt-notification v0.8.1
+   Compiling os_info v3.15.0
+   Compiling windows-registry v0.6.1
+   Compiling aead v0.5.2
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling extended v0.1.0
+   Compiling symphonia-format-riff v0.6.1
+   Compiling auto-launch v0.6.0
+   Compiling notify-rust v4.18.2
+   Compiling global-hotkey v0.8.0
+   Compiling hyper-tls v0.6.0
+   Compiling ghash v0.5.1
+   Compiling pkcs1 v0.7.5
+   Compiling num-derive v0.3.3
+   Compiling hashlink v0.9.1
+   Compiling tower-http v0.6.11
+   Compiling rand v0.10.4
+   Compiling ed25519 v2.2.3
+   Compiling poly1305 v0.8.0
+   Compiling symphonia-bundle-mp3 v0.6.1
+   Compiling symphonia-codec-pcm v0.6.1
+   Compiling aes v0.8.4
+   Compiling salsa20 v0.10.2
+   Compiling ctr v0.9.2
+   Compiling password-hash v0.5.0
+   Compiling sharded-slab v0.1.7
+   Compiling sha1 v0.10.7
+   Compiling blake2 v0.10.6
+   Compiling hmac v0.12.1
+   Compiling matchers v0.2.0
+   Compiling tracing-log v0.2.0
+   Compiling rustls-pki-types v1.16.0
+   Compiling task-dock v0.5.0 (<repository>\src-tauri)
+   Compiling nu-ansi-term v0.50.3
+   Compiling chrono v0.4.45
+   Compiling open v5.4.5
+   Compiling thread_local v1.1.10
+   Compiling fallible-iterator v0.3.0
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling ascii v1.1.0
+   Compiling chunked_transfer v1.5.0
+   Compiling bitflags v1.3.2
+   Compiling tinyvec v1.13.3
+   Compiling unicode-normalization v0.1.26
+   Compiling lnk v0.5.1
+   Compiling tiny_http v0.12.0
+   Compiling rusqlite v0.32.1
+   Compiling tracing-subscriber v0.3.23
+   Compiling reqwest v0.13.5
+   Compiling hkdf v0.12.4
+   Compiling argon2 v0.5.3
+   Compiling x509-cert v0.2.5
+   Compiling aes-gcm v0.10.3
+   Compiling xsalsa20poly1305 v0.9.1
+   Compiling symphonia v0.6.1
+   Compiling ed25519-dalek v2.2.0
+   Compiling rsa v0.9.10
+   Compiling tauri-plugin-single-instance v2.5.4
+   Compiling window-vibrancy v0.6.0
+   Compiling winreg v0.55.0
+   Compiling base32 v0.5.1
+warning: unnecessary parentheses around block return value
+   --> src\agent_access\cli.rs:196:13
+    |
+196 |             (super::domains::find_operation(action).is_some()
+    |             ^
+197 |                 || service::workspace_items::is_write_operation(action))
+    |                                                                        ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+196 ~             super::domains::find_operation(action).is_some()
+197 ~                 || service::workspace_items::is_write_operation(action)
+    |
+
+warning: unused import: `hide_missing_resource`
+  --> src\agent_access\domains\development.rs:20:5
+   |
+20 |     hide_missing_resource, page_window, read_snapshot, resolve_authorized_project,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `super::revision::bump_revision_from`
+  --> src\agent_access\domains\development.rs:24:5
+   |
+24 | use super::revision::bump_revision_from;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `OptionalExtension`
+  --> src\agent_access\project_creation.rs:13:28
+   |
+13 | use rusqlite::{Connection, OptionalExtension};
+   |                            ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:22:5
+   |
+22 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:31:67
+   |
+31 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused imports: `CONTEXT_COLUMNS` and `read_context`
+  --> src\capability\context.rs:36:24
+   |
+36 | pub(crate) use store::{read_context, validate_config, CONTEXT_COLUMNS};
+   |                        ^^^^^^^^^^^^                   ^^^^^^^^^^^^^^^
+
+warning: unused import: `finish_event_status`
+  --> src\clipboard\paste.rs:38:21
+   |
+38 | pub(crate) use io::{finish_event_status, run_job};
+   |                     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `WorkerSlot`
+  --> src\clipboard\paste.rs:40:34
+   |
+40 | pub(crate) use manager::{Active, WorkerSlot};
+   |                                  ^^^^^^^^^^
+
+warning: unused import: `ensure_target_pid`
+  --> src\clipboard\paste.rs:42:46
+   |
+42 | pub(crate) use payload::{ensure_send_target, ensure_target_pid, focus_target};
+   |                                              ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `describe_format`, `is_recoverable_format`, `parse_hdrop`, `payload_from_read`, and `snapshot_reconstruction`
+  --> src\clipboard\platform\imp_windows\mod.rs:55:5
+   |
+55 |     describe_format, is_recoverable_format, parse_hdrop, payload_from_read, snapshot_reconstruction,
+   |     ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `FallbackFormats`, `payload_writable`, and `write_formats_with`
+  --> src\clipboard\platform\imp_windows\mod.rs:57:24
+   |
+57 | pub(crate) use write::{payload_writable, write_formats_with, FallbackFormats};
+   |                        ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `VisualDocument`
+  --> src\collab\plan.rs:16:33
+   |
+16 |     PlanTasksResult, TaskDraft, VisualDocument, MAX_DESCRIPTION, MAX_SOLUTION, MAX_TITLE, PAGE_MAX,
+   |                                 ^^^^^^^^^^^^^^
+
+warning: unused import: `json`
+  --> src\collab\visual_resources\mod.rs:18:18
+   |
+18 | use serde_json::{json, Value};
+   |                  ^^^^
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `fact_get_impl`
+   --> src\commands\game_workspace.rs:157:5
+    |
+157 |     fact_get_impl, game_facts_updated_at_in_conn, game_project_facts_get_in_conn,
+    |     ^^^^^^^^^^^^^
+
+warning: unused import: `json`
+ --> src\commands\novel_story_planning\outline_writes.rs:4:18
+  |
+4 | use serde_json::{json, Value};
+  |                  ^^^^
+
+warning: unused import: `super::*`
+ --> src\commands\novel_timeline_scene\schema.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window\mod.rs:36:56
+   |
+36 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused imports: `recover_pending_inner`, `rollback_outcome`, and `rollback_recovery`
+  --> src\commands\restore.rs:47:24
+   |
+47 | pub(crate) use entry::{recover_pending_inner, rollback_outcome, rollback_recovery};
+   |                        ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `BRIDGE`, `Bridge`, `TargetSlot`, `collect_targets`, `install_slots`, and `uninstall_registered`
+   --> src\dragdrop\windows_ole.rs:113:13
+    |
+113 |     bridge, collect_targets, install_slots, point_of, uninstall_registered, Bridge, Session,
+    |             ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^            ^^^^^^^^^^^^^^^^^^^^  ^^^^^^
+114 |     TargetSlot, BRIDGE, SESSION,
+    |     ^^^^^^^^^^  ^^^^^^
+
+warning: unused imports: `WORKER`, `read_stream_to_file`, `run_job`, and `stage_pending`
+   --> src\dragdrop\windows_ole.rs:123:14
+    |
+123 |     enqueue, read_stream_to_file, report_install_partial, run_job, stage_pending, Pending,
+    |              ^^^^^^^^^^^^^^^^^^^                          ^^^^^^^  ^^^^^^^^^^^^^
+124 |     WorkerJob, WORKER,
+    |                ^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `part_02::*`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+
+warning: unused import: `super::*`
+ --> src\magnetic\geometry.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `PathBuf`
+  --> src\recycle\scan.rs:17:23
+   |
+17 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+
+warning: unused import: `SystemTime`
+  --> src\recycle\scan.rs:19:26
+   |
+19 | use std::time::{Instant, SystemTime, UNIX_EPOCH};
+   |                          ^^^^^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:409:5
+    |
+409 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+410 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:337:13
+    |
+337 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:337:29
+    |
+337 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1926:45
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1926:51
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:211:17
+    |
+211 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `doc`
+    --> src\collab\visual.rs:1683:9
+     |
+1683 |     let doc = load_accessible_document(conn, actor, document_id, false)?;
+     |         ^^^ help: if this is intentional, prefix it with an underscore: `_doc`
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:240:9
+    |
+240 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: value assigned to `item_ref` is never read
+  --> src\commands\scenario\part_02.rs:72:40
+   |
+72 |     let mut item_ref: Option<String> = None;
+   |                                        ^^^^
+   |
+   = help: maybe it is overwritten before being read?
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:713:13
+    |
+713 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:860:13
+    |
+860 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: type `ScanTask` is more private than the item `prepare_scan_impl_with_task`
+   --> src\component_library\mod.rs:862:1
+    |
+862 | / pub fn prepare_scan_impl_with_task(
+863 | |     db: &Db,
+864 | |     source_id: &str,
+865 | |     project_id: Option<&str>,
+866 | |     scan_id: &str,
+867 | |     task: Option<&ScanTask>,
+868 | | ) -> AppResult<ScanPrepareResult> {
+    | |_________________________________^ function `prepare_scan_impl_with_task` is reachable at visibility `pub`
+    |
+note: but type `ScanTask` is only usable at visibility `pub(self)`
+   --> src\component_library\mod.rs:235:1
+    |
+235 | struct ScanTask {
+    | ^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `window_shape::ShapeTarget` is more private than the item `apply_impl`
+   --> src\window_shape\apply.rs:138:1
+    |
+138 | / pub fn apply_impl<R: Runtime>(
+139 | |     win: &WebviewWindow<R>,
+140 | |     logical_radius: f64,
+141 | |     target: ShapeTarget,
+142 | |     exponent: f64,
+143 | | ) -> bool {
+    | |_________^ function `apply_impl` is reachable at visibility `pub(crate)`
+    |
+note: but type `window_shape::ShapeTarget` is only usable at visibility `pub(self)`
+   --> src\window_shape.rs:162:1
+    |
+162 | enum ShapeTarget {
+    | ^^^^^^^^^^^^^^^^
+
+warning: type `window_shape::ShapeTarget` is more private than the item `apply_pass`
+   --> src\window_shape\apply.rs:437:1
+    |
+437 | / pub fn apply_pass<R: Runtime>(
+438 | |     win: &WebviewWindow<R>,
+439 | |     hwnd: isize,
+440 | |     logical_radius: f64,
+441 | |     target: ShapeTarget,
+442 | |     exponent: f64,
+443 | | ) -> bool {
+    | |_________^ function `apply_pass` is reachable at visibility `pub(crate)`
+    |
+note: but type `window_shape::ShapeTarget` is only usable at visibility `pub(self)`
+   --> src\window_shape.rs:162:1
+    |
+162 | enum ShapeTarget {
+    | ^^^^^^^^^^^^^^^^
+
+warning: function `execute` is never used
+   --> src\agent_access\cli.rs:360:4
+    |
+360 | fn execute(
+    |    ^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `project_markdown` is never used
+   --> src\agent_access\projection.rs:112:4
+    |
+112 | fn project_markdown(db: &Db, id: &str, name: &str, kind: &str) -> AppResult<String> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: field `port` is never read
+ --> src\agent_access\rest\lifecycle.rs:6:5
+  |
+5 | pub(crate) struct RunningRest {
+  |                   ----------- field in this struct
+6 |     port: u16,
+  |     ^^^^
+
+warning: function `active_task_count` is never used
+   --> src\agent_access\rest\lifecycle.rs:166:15
+    |
+166 | pub(crate) fn active_task_count() -> usize {
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: function `start` is never used
+   --> src\agent_access\rest\lifecycle.rs:312:8
+    |
+312 | pub fn start(db: Arc<Db>, port: u16) -> AppResult<RestStatus> {
+    |        ^^^^^
+
+warning: function `stop` is never used
+   --> src\agent_access\rest\lifecycle.rs:414:8
+    |
+414 | pub fn stop() -> AppResult<()> {
+    |        ^^^^
+
+warning: field `port` is never read
+  --> src\agent_access\rest\state.rs:12:16
+   |
+10 | pub(crate) struct RestState {
+   |                   --------- field in this struct
+11 |     pub(crate) db: Arc<Db>,
+12 |     pub(crate) port: u16,
+   |                ^^^^
+
+warning: field `removed_files` is never read
+  --> src\audio\voice_packs\part_01.rs:75:9
+   |
+74 | pub(crate) struct CleanupReport {
+   |                   ------------- field in this struct
+75 |     pub removed_files: u64,
+   |         ^^^^^^^^^^^^^
+   |
+   = note: `CleanupReport` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: field `source_kind` is never read
+   --> src\capability\skill_files.rs:372:9
+    |
+368 | struct InstallRow {
+    |        ---------- field in this struct
+...
+372 |     pub source_kind: String,
+    |         ^^^^^^^^^^^
+
+warning: constant `GRAPH_KINDS` is never used
+  --> src\collab\visual_resources\manifest.rs:22:7
+   |
+22 | const GRAPH_KINDS: &[&str] = &["flowchart", "architecture", "dataflow"];
+   |       ^^^^^^^^^^^
+
+warning: function `is_minimized` is never used
+   --> src\commands\projection_window\mod.rs:242:12
+    |
+242 |     pub fn is_minimized(hwnd: isize) -> bool {
+    |            ^^^^^^^^^^^^
+
+warning: function `parent_of` is never used
+   --> src\commands\projection_window\mod.rs:262:12
+    |
+262 |     pub fn parent_of(hwnd: isize) -> Option<isize> {
+    |            ^^^^^^^^^
+
+warning: function `get_projection_window_icon` is never used
+   --> src\commands\projection_window\mod.rs:628:12
+    |
+628 |     pub fn get_projection_window_icon() -> Option<(HICON, HICON)> {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `walk_dir` is never used
+   --> src\component_library\mod.rs:588:4
+    |
+588 | fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut WalkOutcome) {
+    |    ^^^^^^^^
+
+warning: function `export` is never used
+   --> src\diagnostics\query\part_01.rs:871:8
+    |
+871 | pub fn export(
+    |        ^^^^^^
+
+warning: function `export_with_options` is never used
+ --> src\diagnostics\query\part_02.rs:7:8
+  |
+7 | pub fn export_with_options(
+  |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `path_is_under` is never used
+  --> src\file_workspace\transfer.rs:88:8
+   |
+88 | pub fn path_is_under(path: &Path, root: &Path) -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `tmp_display_name` is never used
+   --> src\file_workspace\transfer.rs:277:15
+    |
+277 | pub(crate) fn tmp_display_name(tmp: &Path) -> String {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `count_pending` is never used
+   --> src\mcp\task_tools.rs:687:15
+    |
+687 | pub(crate) fn count_pending(conn: &Connection) -> Result<i64, AppError> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `optional_text` is never used
+   --> src\mobile_sync\life_sync.rs:606:4
+    |
+606 | fn optional_text(patch: &Map<String, Value>, key: &str, max: usize) -> AppResult<Option<String>> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `policy_of` is never used
+   --> src\project_hub\creation\replay.rs:337:8
+    |
+337 | pub fn policy_of(request: &CreateProjectRequest) -> AgentAccessPolicy {
+    |        ^^^^^^^^^
+
+warning: field `status` is never read
+   --> src\project_hub\service\plans.rs:164:16
+    |
+157 | pub struct PlanRow {
+    |            ------- field in this struct
+...
+164 |     pub(crate) status: String,
+    |                ^^^^^^
+
+warning: function `frame_key` is never used
+  --> src\project_workspace_window\nav.rs:68:15
+   |
+68 | pub(crate) fn frame_key(radius: f64, width: u32, height: u32, scale: f64, maximized: bool) -> u64 {
+   |               ^^^^^^^^^
+
+warning: function `enqueue_workbench_nav` is never used
+   --> src\project_workspace_window\nav.rs:348:15
+    |
+348 | pub(crate) fn enqueue_workbench_nav(
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `take_pending_workbench_nav` is never used
+   --> src\project_workspace_window\nav.rs:366:15
+    |
+366 | pub(crate) fn take_pending_workbench_nav() -> Option<WorkbenchNavRequest> {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `clear_workbench_nav_queue` is never used
+   --> src\project_workspace_window\nav.rs:443:15
+    |
+443 | pub(crate) fn clear_workbench_nav_queue() {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `TokenGuard` is never constructed
+    --> src\resource_cleanup\user_junk.rs:1247:8
+     |
+1247 | struct TokenGuard(windows_sys::Win32::Foundation::HANDLE);
+     |        ^^^^^^^^^^
+
+warning: function `current_user_sid` is never used
+    --> src\resource_cleanup\user_junk.rs:1258:4
+     |
+1258 | fn current_user_sid() -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: function `sid_bytes_to_string` is never used
+    --> src\resource_cleanup\user_junk.rs:1304:4
+     |
+1304 | fn sid_bytes_to_string(bytes: &[u8]) -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `MAX_DROP_FAILURE_EVENTS` is never used
+  --> src\shelf\fsops\drop\entry.rs:71:11
+   |
+71 | pub const MAX_DROP_FAILURE_EVENTS: usize = crate::diagnostics::batch::MAX_FAILURE_DETAIL_EVENTS;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `be32` is never used
+   --> src\shelf\url_image.rs:104:4
+    |
+104 | fn be32(bytes: &[u8], offset: usize) -> Option<u32> {
+    |    ^^^^
+
+warning: fields `label`, `is_dir`, and `size` are never read
+   --> src\transfer\execute.rs:114:5
+    |
+112 | struct PlannedPath {
+    |        ----------- fields in this struct
+113 |     item_id: String,
+114 |     label: String,
+    |     ^^^^^
+115 |     path: String,
+116 |     is_dir: bool,
+    |     ^^^^^^
+117 |     size: u64,
+    |     ^^^^
+    |
+    = note: `PlannedPath` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: structure field `pendingBefore` should have a snake case name
+  --> src\clipboard\secure_migration.rs:76:9
+   |
+76 |     pub pendingBefore: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `pending_before`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `encryptedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:77:9
+   |
+77 |     pub encryptedItems: i64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `encrypted_items`
+
+warning: structure field `verifiedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:78:9
+   |
+78 |     pub verifiedItems: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `verified_items`
+
+warning: structure field `walCheckpointed` should have a snake case name
+  --> src\clipboard\secure_migration.rs:80:9
+   |
+80 |     pub walCheckpointed: bool,
+   |         ^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `wal_checkpointed`
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:398:30
+    |
+398 |         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
+    |                              ^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+    = note: `#[warn(improper_ctypes)]` on by default
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:399:34
+    |
+399 |         fn TranslateMessage(msg: *const Msg) -> i32;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:400:34
+    |
+400 |         fn DispatchMessageW(msg: *const Msg) -> isize;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: unused `windows_core::BOOL` that must be used
+   --> src\file_workspace\thumbnail.rs:170:14
+    |
+170 |     unsafe { DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)) };
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+170 |     unsafe { let _ = DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)); };
+    |              +++++++                                                             +
+
+warning: `task-dock` (lib) generated 85 warnings (run `cargo fix --lib -p task-dock` to apply 36 suggestions)
+    Finished `dev` profile [unoptimized] target(s) in 11m 54s
+{"reason":"build-finished","success":true}

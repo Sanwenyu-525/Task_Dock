@@ -13,7 +13,7 @@
 //! - 受保护目录（应用数据目录）拒绝作为删除/移动/复制的目标或源；
 //! - 报告逐条给出结果（ok/failed/skipped + 原因），部分成功如实返回，不伪造全成功。
 //!
-//! 本模块不依赖 Tauri/前端类型，纯 std + windows，便于单测（临时目录）。
+//! 本模块不依赖 Tauri/前端类型；缓存准入用 Tokio，Win32 探测用有界工作线程。
 
 pub mod duplicates;
 pub mod identity;
@@ -24,6 +24,8 @@ pub mod thumbnail;
 pub mod volume;
 pub mod volume_catalog;
 pub mod watch;
+
+mod sample;
 
 use std::fs;
 use std::os::windows::fs::MetadataExt;

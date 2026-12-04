@@ -1,4 +1,6 @@
-﻿# 文件工作区测试矩阵
+# 文件工作区测试矩阵
+
+> Windows Phase 1 当前复核（2026-12-04），基线 `main@ec779f3`：见 [独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)。原 2026-12-03 文档并入、编译阻断及旧 Dev 结果为历史证据，不继承为当前结果；Dev 不替代 Release。
 
 - 日期：2026-11-18
 - 阶段：Phase 1 开发前基线（**本轮未执行测试**）
@@ -1719,3 +1721,20 @@ cargo test --manifest-path src-tauri/Cargo.toml fsops
 | 原始 IPC 卷字段 | `fs_places` 的 C/D 卷返回 `volumeLabel`、`volumeFileSystem`、`volumeStale` | `ipc-fix.log` |
 
 构建边界：本轮 debug 构建在隔离源码副本完成，仅对并行任务的 `part_03.rs` 迁移元组和 Vite worker 输出格式做了临时修补；`part_03.rs` 在构建期间已由并行任务在主工作树修正。主工作树未重新执行完整 `cargo test --lib`，也未生成 Release 包。原生证据只证明 Dev 修复行为，不产生 Release `PASS`。
+
+### 29.6 Phase 1 第二轮：库存完整性、Known Folders 和兼容调用
+
+工作树基线、运行记录和退出码统一见[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)，上面各节均保留为历史记录。
+
+| 层 | 本轮复验重点 |
+|---|---|
+| Rust：Known Folders | 同飞行、短 TTL、局部超时、阻塞槽不提前释放、旧信息不能变成可用目录、非 Windows 真空结果 |
+| Rust：卷库存与逐卷探测 | FindFirst/FindNext/GetLogicalDrives 故障注入、健康卷不丢、部分失败、第一次全失败与有历史全失败、盘符改绑不复用旧容量 |
+| IPC 与旧调用 | get/refresh 同结构；`fs_places` 与资源清理复用同一观察源，区分空、部分和失败 |
+| 组件 | 加载/空/失败/重试/部分/就绪/陈旧；八类名称本地化、未挂载卷、最长挂载点匹配、打开与收藏、窄宽和迟到响应 |
+| 原生 Dev | 新的隔离 Tauri Debug 二进制及哈希，原样记录命令和退出码，核对真实 IPC 与无系统用户名泄露的摘要 |
+| Release | 不执行；不以自动化、历史 Dev 或当前 Dev 替代 |
+
+Windows Dev 实际复跑退出 0，24 条断言通过（真实 WebView2、同批与 TTL、卷 DTO、旧入口、系统目录所属卷、未挂载行、刷新、收藏/取消、打开与 760 px）。原生没有观测到库存读取失败、映射网络盘、USB、光驱和无盘符目录挂载卷；相关故障测试属于自动化，不写作本轮真机通过。Release 未运行。
+
+当前主项目 Cargo 生成的 Windows 库单测可执行文件，经隔离原产物和固定副本 SHA-256 核对，直接执行 `file_workspace:: --test-threads=2` 退出 0、62 通过，`resource_cleanup::volumes --test-threads=2` 退出 0、5 通过；两组均无失败和忽略。隔离最小 crate 的 38 项检查仍单独记录。`cargo check --lib` 及排队中的 Cargo 包装命令，不凭这两条直接运行标通过。

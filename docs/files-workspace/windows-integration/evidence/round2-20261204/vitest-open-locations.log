@@ -1,0 +1,17 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/files/FilesWorkspacePanel.openFolder.test.tsx src/components/files/folderLocationVolumes.test.ts src/lib/filesWorkspace/placeDetail.test.ts
+
+
+ RUN  v3.2.7 <repository>
+
+ ✓ src/components/files/folderLocationVolumes.test.ts (4 tests) 6ms
+ ✓ src/lib/filesWorkspace/placeDetail.test.ts (5 tests) 4ms
+ ✓ src/components/files/FilesWorkspacePanel.openFolder.test.tsx (13 tests) 2311ms
+   ✓ 打开文件夹对话框 > 使用最长有效挂载点显示目录所属卷，不发第二次探测；可收藏、取消、打开真实路径  456ms
+
+ Test Files  3 passed (3)
+      Tests  22 passed (22)
+   Start at  12:21:46
+   Duration  8.91s (transform 1.36s, setup 60ms, collect 4.47s, tests 2.32s, environment 1.65s, prepare 521ms)
+

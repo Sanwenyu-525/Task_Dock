@@ -1,0 +1,22 @@
+{
+  "capturedAtUtc": "2026-12-04T04:44:32.609633+00:00",
+  "head": "02746a29171abef08c15fdfe4ff0184316e2537a",
+  "branchStatus": "## main...origin/main [ahead 1]",
+  "sharedIndexChangedEntries": 24,
+  "sharedWorktreeChangedEntries": 157,
+  "sharedUntrackedEntries": 101,
+  "sharedUnmergedEntries": 0,
+  "windowsDocumentationScope": [
+    " M docs/acceptance/files-workspace.md",
+    " M docs/architecture/files-workspace.md",
+    " M docs/features/files-workspace.md",
+    " M docs/files-workspace/00-总览与开发路线图.md",
+    " M docs/files-workspace/windows-integration/01-Windows能力集成规范.md",
+    " M docs/files-workspace/windows-integration/README.md",
+    " M docs/testing/files-workspace.md",
+    "?? docs/files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md",
+    "?? docs/files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md",
+    "?? docs/files-workspace/windows-integration/evidence/"
+  ],
+  "note": "Shared counts include other agents. This task did not stage or commit."
+}

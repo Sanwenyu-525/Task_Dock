@@ -1,0 +1,5 @@
+npm run typecheck | exit 0 (rerun)
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+

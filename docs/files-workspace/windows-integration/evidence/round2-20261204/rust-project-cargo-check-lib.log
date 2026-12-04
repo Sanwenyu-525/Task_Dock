@@ -1,0 +1,952 @@
+
+> task-dock@0.5.0 cargo
+> cd src-tauri && cargo check --lib
+
+    Blocking waiting for file lock on build directory
+    Checking cfg-if v1.0.5
+    Checking serde_core v1.0.229
+    Checking windows-link v0.2.1
+    Checking smallvec v1.16.4
+    Checking getrandom v0.2.17
+    Checking memchr v2.8.3
+    Checking rand_core v0.6.4
+    Checking serde v1.0.229
+    Checking zerofrom v0.1.8
+    Checking typenum v1.20.1
+    Checking stable_deref_trait v1.2.1
+    Checking yoke v0.8.4
+    Checking generic-array v0.14.7
+    Checking log v0.4.34
+    Checking bitflags v2.13.2
+    Checking zerovec v0.11.9
+    Checking itoa v1.0.18
+    Checking libm v0.2.16
+    Checking crypto-common v0.1.7
+    Checking once_cell v1.21.4
+    Checking num-traits v0.2.19
+    Checking windows_x86_64_msvc v0.53.1
+    Checking windows-strings v0.5.1
+    Checking windows-result v0.4.1
+    Checking windows-sys v0.61.2
+    Checking windows_x86_64_msvc v0.52.6
+    Checking bytes v1.12.1
+    Checking windows-targets v0.52.6
+    Checking windows-targets v0.53.5
+    Checking tinystr v0.8.5
+    Checking writeable v0.6.4
+    Checking pin-project-lite v0.2.17
+    Checking litemap v0.8.3
+    Checking icu_locale_core v2.4.0
+    Checking windows-sys v0.60.2
+    Checking windows-sys v0.59.0
+    Checking potential_utf v0.1.6
+    Checking zerotrie v0.2.5
+    Checking utf8_iter v1.0.4
+    Checking icu_collections v2.4.0
+    Checking windows-core v0.62.2
+    Checking icu_provider v2.4.0
+    Checking subtle v2.6.1
+    Checking http v1.5.0
+    Checking thiserror v2.0.21
+    Checking icu_properties_data v2.4.0
+    Checking icu_normalizer_data v2.4.0
+    Checking percent-encoding v2.3.2
+    Checking icu_normalizer v2.4.0
+    Checking icu_properties v2.4.0
+    Checking windows-threading v0.2.1
+    Checking windows-future v0.3.2
+    Checking idna_adapter v1.2.2
+    Checking windows-collections v0.3.2
+    Checking windows-numerics v0.3.1
+    Checking zmij v1.0.23
+    Checking rand_core v0.10.1
+    Checking zeroize v1.9.1
+    Checking const-oid v0.9.6
+    Checking serde_json v1.0.154
+    Checking windows v0.62.2
+    Checking idna v1.1.0
+    Checking form_urlencoded v1.2.2
+    Checking socket2 v0.6.5
+    Checking mio v1.2.4
+    Checking tracing-core v0.1.36
+    Checking aho-corasick v1.1.5
+    Checking raw-window-handle v0.6.2
+    Checking regex-syntax v0.8.11
+    Checking regex-automata v0.4.18
+    Checking tokio v1.54.1
+    Checking url v2.5.8
+    Checking getrandom v0.4.3
+    Checking windows-version v0.1.7
+    Checking deranged v0.5.9
+    Checking bytemuck v1.25.2
+    Checking base64 v0.23.1
+    Checking powerfmt v0.2.1
+    Checking num-conv v0.2.2
+    Checking time-core v0.1.9
+    Checking time v0.3.55
+    Checking tracing v0.1.44
+    Checking crossbeam-utils v0.8.23
+    Checking dpi v0.1.2
+    Checking alloc-no-stdlib v3.0.0
+    Checking simd-adler32 v0.3.10
+    Checking alloc-stdlib v0.3.0
+    Checking crossbeam-channel v0.5.17
+    Checking uuid v1.29.0
+    Checking winapi-util v0.1.11
+    Checking block-buffer v0.10.4
+    Checking libc v0.2.191
+    Checking typeid v1.0.3
+    Checking web-time v1.1.0
+    Checking adler2 v2.0.1
+    Checking fnv v1.0.7
+    Checking hashbrown v0.17.1
+    Checking cpufeatures v0.2.17
+    Checking siphasher v1.0.4
+    Checking dunce v1.0.5
+    Checking winnow v1.0.4
+    Checking equivalent v1.0.3
+    Checking indexmap v2.14.2
+    Checking toml_parser v1.1.5+spec-1.1.0
+    Checking phf_shared v0.13.1
+    Checking cfb v0.14.0
+    Checking erased-serde v0.4.11
+    Checking digest v0.10.7
+    Checking same-file v1.0.6
+    Checking webview2-com-sys v0.39.1
+    Checking brotli-decompressor v6.0.1
+    Checking regex v1.13.1
+    Checking jsonptr v0.7.1
+    Checking quick-xml v0.42.0
+    Checking serde_spanned v1.1.2
+    Checking toml_datetime v1.1.2+spec-1.1.0
+    Checking scopeguard v1.2.0
+    Checking unicode-segmentation v1.13.3
+    Checking toml_writer v1.1.3+spec-1.1.0
+    Checking toml v1.1.8+spec-1.1.0
+    Checking lock_api v0.4.14
+    Checking webview2-com v0.39.1
+    Checking plist v1.10.3
+    Checking json-patch v4.2.0
+    Checking urlpattern v0.6.0
+    Checking brotli v9.0.0
+    Checking walkdir v2.5.0
+    Checking serde-untagged v0.1.9
+    Checking cookie v0.18.2
+    Checking infer v0.22.0
+    Checking phf v0.13.1
+    Checking miniz_oxide v0.9.1
+    Checking crc32fast v1.5.3
+    Checking parking_lot_core v0.9.12
+    Checking serde_with v3.24.0
+    Checking anyhow v1.0.104
+    Checking semver v1.0.28
+    Checking ctor v1.0.13
+    Checking glob v0.3.4
+    Checking spin v0.9.9
+    Checking lazy_static v1.5.1
+    Checking tauri-utils v2.10.2
+    Checking parking_lot v0.12.5
+    Checking flate2 v1.1.10
+    Checking miniz_oxide v0.8.9
+    Checking fdeflate v0.3.7
+    Checking keyboard-types v0.8.3
+    Checking quick-error v2.0.1
+    Checking pxfm v0.1.30
+    Checking weezl v0.1.12
+    Checking zune-core v0.5.4
+    Checking futures-core v0.3.34
+    Checking byteorder-lite v0.1.0
+    Checking option-ext v0.2.0
+    Checking color_quant v1.1.0
+    Checking gif v0.14.2
+    Checking dirs-sys v0.5.0
+    Checking image-webp v0.2.5
+    Checking zune-jpeg v0.5.15
+    Checking moxcms v0.8.1
+    Checking muda v0.20.0
+    Checking png v0.18.1
+    Checking tao v0.37.2
+    Checking wry v0.57.1
+    Checking tauri-runtime v2.12.2
+    Checking zerocopy v0.8.63
+    Checking softbuffer v0.4.8
+    Checking base64ct v1.8.3
+    Checking serialize-to-javascript v0.1.2
+    Checking tauri-runtime-wry v2.12.3
+    Checking image v0.25.10
+    Checking tray-icon v0.25.1
+    Checking getrandom v0.3.4
+    Checking dirs v7.0.0
+    Checking window-vibrancy v0.8.1
+    Checking heck v0.5.0
+    Checking http-range v0.1.6
+    Checking mime v0.3.17
+    Checking tauri v2.12.5
+    Checking futures-sink v0.3.34
+    Checking pem-rfc7468 v0.7.0
+    Checking http-body v1.1.0
+    Checking num-complex v0.4.6
+    Checking inout v0.1.4
+    Checking flagset v0.4.7
+    Checking slab v0.4.12
+    Checking futures-task v0.3.34
+    Checking futures-io v0.3.34
+    Checking futures-util v0.3.34
+    Checking der v0.7.10
+    Checking cipher v0.4.4
+    Checking symphonia-core v0.6.1
+    Checking universal-hash v0.5.1
+    Checking try-lock v0.2.5
+    Checking tower-service v0.3.3
+    Checking httpdate v1.0.3
+    Checking opaque-debug v0.3.1
+    Checking want v0.3.2
+    Checking spki v0.7.3
+    Checking httparse v1.10.1
+    Checking ppv-lite86 v0.2.21
+    Checking signature v2.2.0
+    Checking schannel v0.1.30
+    Checking atomic-waker v1.1.2
+    Checking hyper v1.12.0
+    Checking native-tls v0.2.18
+    Checking rand_chacha v0.3.1
+    Checking ahash v0.8.12
+    Checking futures-channel v0.3.34
+    Checking sync_wrapper v1.0.2
+    Checking num-integer v0.1.47
+    Checking cpufeatures v0.3.1
+    Checking tower-layer v0.3.3
+    Checking ipnet v2.12.2
+    Checking regex-lite v0.1.9
+    Checking symphonia-metadata v0.6.1
+    Checking hyper-util v0.1.21
+    Checking tower v0.5.3
+    Checking chacha20 v0.10.2
+    Checking num-iter v0.1.46
+    Checking hashbrown v0.14.5
+    Checking rand v0.8.8
+    Checking tokio-native-tls v0.3.1
+    Checking pkcs8 v0.10.2
+    Checking polyval v0.6.2
+    Checking http-body-util v0.1.5
+    Checking keyboard-types v0.7.0
+    Checking sha2 v0.10.9
+    Checking tauri-winrt-notification v0.8.1
+    Checking os_info v3.15.0
+    Checking windows-registry v0.6.1
+    Checking aead v0.5.2
+    Checking extended v0.1.0
+    Checking symphonia-format-riff v0.6.1
+    Checking curve25519-dalek v4.1.3
+    Checking auto-launch v0.6.0
+    Checking notify-rust v4.18.2
+    Checking global-hotkey v0.8.0
+    Checking hyper-tls v0.6.0
+    Checking ghash v0.5.1
+    Checking pkcs1 v0.7.5
+    Checking libsqlite3-sys v0.30.1
+    Checking num-bigint-dig v0.8.6
+    Checking hashlink v0.9.1
+    Checking rand v0.10.4
+    Checking tower-http v0.6.11
+    Checking rfd v0.16.1
+    Checking ed25519 v2.2.3
+    Checking tauri-plugin-fs v2.7.1
+    Checking poly1305 v0.8.0
+    Checking symphonia-bundle-mp3 v0.6.1
+    Checking symphonia-codec-pcm v0.6.1
+    Checking salsa20 v0.10.2
+    Checking ctr v0.9.2
+    Checking aes v0.8.4
+    Checking password-hash v0.5.0
+    Checking sharded-slab v0.1.7
+    Checking hmac v0.12.1
+    Checking sha1 v0.10.7
+    Checking blake2 v0.10.6
+    Checking open v5.4.5
+    Checking matchers v0.2.0
+    Checking tracing-log v0.2.0
+    Checking rustls-pki-types v1.16.0
+    Checking nu-ansi-term v0.50.3
+    Checking chrono v0.4.45
+    Checking thread_local v1.1.10
+    Checking fallible-iterator v0.3.0
+    Checking bitflags v1.3.2
+    Checking byteorder v1.5.0
+    Checking tinyvec v1.13.3
+    Checking ascii v1.1.0
+    Checking chunked_transfer v1.5.0
+    Checking fallible-streaming-iterator v0.1.9
+    Checking rusqlite v0.32.1
+    Checking tiny_http v0.12.0
+    Checking unicode-normalization v0.1.26
+    Checking lnk v0.5.1
+    Checking tracing-subscriber v0.3.23
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+    Checking reqwest v0.13.5
+    Checking tauri-plugin-opener v2.7.2
+    Checking argon2 v0.5.3
+    Checking x509-cert v0.2.5
+    Checking hkdf v0.12.4
+    Checking aes-gcm v0.10.3
+    Checking xsalsa20poly1305 v0.9.1
+    Checking symphonia v0.6.1
+    Checking tauri-plugin-dialog v2.8.3
+    Checking ed25519-dalek v2.2.0
+    Checking tauri-plugin-notification v2.8.1
+    Checking rsa v0.9.10
+    Checking tauri-plugin-global-shortcut v2.4.1
+    Checking tauri-plugin-autostart v2.7.0
+    Checking tauri-plugin-single-instance v2.5.4
+    Checking window-vibrancy v0.6.0
+    Checking winreg v0.55.0
+    Checking base32 v0.5.1
+warning: unnecessary parentheses around block return value
+   --> src\agent_access\cli.rs:196:13
+    |
+196 |             (super::domains::find_operation(action).is_some()
+    |             ^
+197 |                 || service::workspace_items::is_write_operation(action))
+    |                                                                        ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+196 ~             super::domains::find_operation(action).is_some()
+197 ~                 || service::workspace_items::is_write_operation(action)
+    |
+
+warning: unused import: `hide_missing_resource`
+  --> src\agent_access\domains\development.rs:20:5
+   |
+20 |     hide_missing_resource, page_window, read_snapshot, resolve_authorized_project,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `super::revision::bump_revision_from`
+  --> src\agent_access\domains\development.rs:24:5
+   |
+24 | use super::revision::bump_revision_from;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `OptionalExtension`
+  --> src\agent_access\project_creation.rs:13:28
+   |
+13 | use rusqlite::{Connection, OptionalExtension};
+   |                            ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:22:5
+   |
+22 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:31:67
+   |
+31 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused imports: `CONTEXT_COLUMNS` and `read_context`
+  --> src\capability\context.rs:36:24
+   |
+36 | pub(crate) use store::{read_context, validate_config, CONTEXT_COLUMNS};
+   |                        ^^^^^^^^^^^^                   ^^^^^^^^^^^^^^^
+
+warning: unused import: `finish_event_status`
+  --> src\clipboard\paste.rs:38:21
+   |
+38 | pub(crate) use io::{finish_event_status, run_job};
+   |                     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `WorkerSlot`
+  --> src\clipboard\paste.rs:40:34
+   |
+40 | pub(crate) use manager::{Active, WorkerSlot};
+   |                                  ^^^^^^^^^^
+
+warning: unused import: `ensure_target_pid`
+  --> src\clipboard\paste.rs:42:46
+   |
+42 | pub(crate) use payload::{ensure_send_target, ensure_target_pid, focus_target};
+   |                                              ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `describe_format`, `is_recoverable_format`, `parse_hdrop`, `payload_from_read`, and `snapshot_reconstruction`
+  --> src\clipboard\platform\imp_windows\mod.rs:55:5
+   |
+55 |     describe_format, is_recoverable_format, parse_hdrop, payload_from_read, snapshot_reconstruction,
+   |     ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `FallbackFormats`, `payload_writable`, and `write_formats_with`
+  --> src\clipboard\platform\imp_windows\mod.rs:57:24
+   |
+57 | pub(crate) use write::{payload_writable, write_formats_with, FallbackFormats};
+   |                        ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `VisualDocument`
+  --> src\collab\plan.rs:16:33
+   |
+16 |     PlanTasksResult, TaskDraft, VisualDocument, MAX_DESCRIPTION, MAX_SOLUTION, MAX_TITLE, PAGE_MAX,
+   |                                 ^^^^^^^^^^^^^^
+
+warning: unused import: `json`
+  --> src\collab\visual_resources\mod.rs:18:18
+   |
+18 | use serde_json::{json, Value};
+   |                  ^^^^
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `fact_get_impl`
+   --> src\commands\game_workspace.rs:157:5
+    |
+157 |     fact_get_impl, game_facts_updated_at_in_conn, game_project_facts_get_in_conn,
+    |     ^^^^^^^^^^^^^
+
+warning: unused import: `json`
+ --> src\commands\novel_story_planning\outline_writes.rs:4:18
+  |
+4 | use serde_json::{json, Value};
+  |                  ^^^^
+
+warning: unused import: `super::*`
+ --> src\commands\novel_timeline_scene\schema.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window\mod.rs:36:56
+   |
+36 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused imports: `recover_pending_inner`, `rollback_outcome`, and `rollback_recovery`
+  --> src\commands\restore.rs:47:24
+   |
+47 | pub(crate) use entry::{recover_pending_inner, rollback_outcome, rollback_recovery};
+   |                        ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `BRIDGE`, `Bridge`, `TargetSlot`, `collect_targets`, `install_slots`, and `uninstall_registered`
+   --> src\dragdrop\windows_ole.rs:113:13
+    |
+113 |     bridge, collect_targets, install_slots, point_of, uninstall_registered, Bridge, Session,
+    |             ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^            ^^^^^^^^^^^^^^^^^^^^  ^^^^^^
+114 |     TargetSlot, BRIDGE, SESSION,
+    |     ^^^^^^^^^^  ^^^^^^
+
+warning: unused imports: `WORKER`, `read_stream_to_file`, `run_job`, and `stage_pending`
+   --> src\dragdrop\windows_ole.rs:123:14
+    |
+123 |     enqueue, read_stream_to_file, report_install_partial, run_job, stage_pending, Pending,
+    |              ^^^^^^^^^^^^^^^^^^^                          ^^^^^^^  ^^^^^^^^^^^^^
+124 |     WorkerJob, WORKER,
+    |                ^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `part_02::*`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+
+warning: unused import: `super::*`
+ --> src\magnetic\geometry.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `PathBuf`
+  --> src\recycle\scan.rs:17:23
+   |
+17 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+
+warning: unused import: `SystemTime`
+  --> src\recycle\scan.rs:19:26
+   |
+19 | use std::time::{Instant, SystemTime, UNIX_EPOCH};
+   |                          ^^^^^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:409:5
+    |
+409 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+410 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:337:13
+    |
+337 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:337:29
+    |
+337 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1926:45
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1926:51
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:211:17
+    |
+211 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `doc`
+    --> src\collab\visual.rs:1683:9
+     |
+1683 |     let doc = load_accessible_document(conn, actor, document_id, false)?;
+     |         ^^^ help: if this is intentional, prefix it with an underscore: `_doc`
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:240:9
+    |
+240 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: value assigned to `item_ref` is never read
+  --> src\commands\scenario\part_02.rs:72:40
+   |
+72 |     let mut item_ref: Option<String> = None;
+   |                                        ^^^^
+   |
+   = help: maybe it is overwritten before being read?
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:713:13
+    |
+713 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:860:13
+    |
+860 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: type `ScanTask` is more private than the item `prepare_scan_impl_with_task`
+   --> src\component_library\mod.rs:862:1
+    |
+862 | / pub fn prepare_scan_impl_with_task(
+863 | |     db: &Db,
+864 | |     source_id: &str,
+865 | |     project_id: Option<&str>,
+866 | |     scan_id: &str,
+867 | |     task: Option<&ScanTask>,
+868 | | ) -> AppResult<ScanPrepareResult> {
+    | |_________________________________^ function `prepare_scan_impl_with_task` is reachable at visibility `pub`
+    |
+note: but type `ScanTask` is only usable at visibility `pub(self)`
+   --> src\component_library\mod.rs:235:1
+    |
+235 | struct ScanTask {
+    | ^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `window_shape::ShapeTarget` is more private than the item `apply_impl`
+   --> src\window_shape\apply.rs:138:1
+    |
+138 | / pub fn apply_impl<R: Runtime>(
+139 | |     win: &WebviewWindow<R>,
+140 | |     logical_radius: f64,
+141 | |     target: ShapeTarget,
+142 | |     exponent: f64,
+143 | | ) -> bool {
+    | |_________^ function `apply_impl` is reachable at visibility `pub(crate)`
+    |
+note: but type `window_shape::ShapeTarget` is only usable at visibility `pub(self)`
+   --> src\window_shape.rs:162:1
+    |
+162 | enum ShapeTarget {
+    | ^^^^^^^^^^^^^^^^
+
+warning: type `window_shape::ShapeTarget` is more private than the item `apply_pass`
+   --> src\window_shape\apply.rs:437:1
+    |
+437 | / pub fn apply_pass<R: Runtime>(
+438 | |     win: &WebviewWindow<R>,
+439 | |     hwnd: isize,
+440 | |     logical_radius: f64,
+441 | |     target: ShapeTarget,
+442 | |     exponent: f64,
+443 | | ) -> bool {
+    | |_________^ function `apply_pass` is reachable at visibility `pub(crate)`
+    |
+note: but type `window_shape::ShapeTarget` is only usable at visibility `pub(self)`
+   --> src\window_shape.rs:162:1
+    |
+162 | enum ShapeTarget {
+    | ^^^^^^^^^^^^^^^^
+
+warning: function `execute` is never used
+   --> src\agent_access\cli.rs:360:4
+    |
+360 | fn execute(
+    |    ^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `project_markdown` is never used
+   --> src\agent_access\projection.rs:112:4
+    |
+112 | fn project_markdown(db: &Db, id: &str, name: &str, kind: &str) -> AppResult<String> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: field `port` is never read
+ --> src\agent_access\rest\lifecycle.rs:6:5
+  |
+5 | pub(crate) struct RunningRest {
+  |                   ----------- field in this struct
+6 |     port: u16,
+  |     ^^^^
+
+warning: function `active_task_count` is never used
+   --> src\agent_access\rest\lifecycle.rs:166:15
+    |
+166 | pub(crate) fn active_task_count() -> usize {
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: function `start` is never used
+   --> src\agent_access\rest\lifecycle.rs:312:8
+    |
+312 | pub fn start(db: Arc<Db>, port: u16) -> AppResult<RestStatus> {
+    |        ^^^^^
+
+warning: function `stop` is never used
+   --> src\agent_access\rest\lifecycle.rs:414:8
+    |
+414 | pub fn stop() -> AppResult<()> {
+    |        ^^^^
+
+warning: field `port` is never read
+  --> src\agent_access\rest\state.rs:12:16
+   |
+10 | pub(crate) struct RestState {
+   |                   --------- field in this struct
+11 |     pub(crate) db: Arc<Db>,
+12 |     pub(crate) port: u16,
+   |                ^^^^
+
+warning: field `removed_files` is never read
+  --> src\audio\voice_packs\part_01.rs:75:9
+   |
+74 | pub(crate) struct CleanupReport {
+   |                   ------------- field in this struct
+75 |     pub removed_files: u64,
+   |         ^^^^^^^^^^^^^
+   |
+   = note: `CleanupReport` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: field `source_kind` is never read
+   --> src\capability\skill_files.rs:372:9
+    |
+368 | struct InstallRow {
+    |        ---------- field in this struct
+...
+372 |     pub source_kind: String,
+    |         ^^^^^^^^^^^
+
+warning: constant `GRAPH_KINDS` is never used
+  --> src\collab\visual_resources\manifest.rs:22:7
+   |
+22 | const GRAPH_KINDS: &[&str] = &["flowchart", "architecture", "dataflow"];
+   |       ^^^^^^^^^^^
+
+warning: function `is_minimized` is never used
+   --> src\commands\projection_window\mod.rs:242:12
+    |
+242 |     pub fn is_minimized(hwnd: isize) -> bool {
+    |            ^^^^^^^^^^^^
+
+warning: function `parent_of` is never used
+   --> src\commands\projection_window\mod.rs:262:12
+    |
+262 |     pub fn parent_of(hwnd: isize) -> Option<isize> {
+    |            ^^^^^^^^^
+
+warning: function `get_projection_window_icon` is never used
+   --> src\commands\projection_window\mod.rs:628:12
+    |
+628 |     pub fn get_projection_window_icon() -> Option<(HICON, HICON)> {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `walk_dir` is never used
+   --> src\component_library\mod.rs:588:4
+    |
+588 | fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut WalkOutcome) {
+    |    ^^^^^^^^
+
+warning: function `export` is never used
+   --> src\diagnostics\query\part_01.rs:871:8
+    |
+871 | pub fn export(
+    |        ^^^^^^
+
+warning: function `export_with_options` is never used
+ --> src\diagnostics\query\part_02.rs:7:8
+  |
+7 | pub fn export_with_options(
+  |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `path_is_under` is never used
+  --> src\file_workspace\transfer.rs:88:8
+   |
+88 | pub fn path_is_under(path: &Path, root: &Path) -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `tmp_display_name` is never used
+   --> src\file_workspace\transfer.rs:277:15
+    |
+277 | pub(crate) fn tmp_display_name(tmp: &Path) -> String {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `count_pending` is never used
+   --> src\mcp\task_tools.rs:687:15
+    |
+687 | pub(crate) fn count_pending(conn: &Connection) -> Result<i64, AppError> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `optional_text` is never used
+   --> src\mobile_sync\life_sync.rs:606:4
+    |
+606 | fn optional_text(patch: &Map<String, Value>, key: &str, max: usize) -> AppResult<Option<String>> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `policy_of` is never used
+   --> src\project_hub\creation\replay.rs:337:8
+    |
+337 | pub fn policy_of(request: &CreateProjectRequest) -> AgentAccessPolicy {
+    |        ^^^^^^^^^
+
+warning: field `status` is never read
+   --> src\project_hub\service\plans.rs:164:16
+    |
+157 | pub struct PlanRow {
+    |            ------- field in this struct
+...
+164 |     pub(crate) status: String,
+    |                ^^^^^^
+
+warning: function `frame_key` is never used
+  --> src\project_workspace_window\nav.rs:68:15
+   |
+68 | pub(crate) fn frame_key(radius: f64, width: u32, height: u32, scale: f64, maximized: bool) -> u64 {
+   |               ^^^^^^^^^
+
+warning: function `enqueue_workbench_nav` is never used
+   --> src\project_workspace_window\nav.rs:348:15
+    |
+348 | pub(crate) fn enqueue_workbench_nav(
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `take_pending_workbench_nav` is never used
+   --> src\project_workspace_window\nav.rs:366:15
+    |
+366 | pub(crate) fn take_pending_workbench_nav() -> Option<WorkbenchNavRequest> {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `clear_workbench_nav_queue` is never used
+   --> src\project_workspace_window\nav.rs:443:15
+    |
+443 | pub(crate) fn clear_workbench_nav_queue() {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `TokenGuard` is never constructed
+    --> src\resource_cleanup\user_junk.rs:1247:8
+     |
+1247 | struct TokenGuard(windows_sys::Win32::Foundation::HANDLE);
+     |        ^^^^^^^^^^
+
+warning: function `current_user_sid` is never used
+    --> src\resource_cleanup\user_junk.rs:1258:4
+     |
+1258 | fn current_user_sid() -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: function `sid_bytes_to_string` is never used
+    --> src\resource_cleanup\user_junk.rs:1304:4
+     |
+1304 | fn sid_bytes_to_string(bytes: &[u8]) -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `MAX_DROP_FAILURE_EVENTS` is never used
+  --> src\shelf\fsops\drop\entry.rs:71:11
+   |
+71 | pub const MAX_DROP_FAILURE_EVENTS: usize = crate::diagnostics::batch::MAX_FAILURE_DETAIL_EVENTS;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `be32` is never used
+   --> src\shelf\url_image.rs:104:4
+    |
+104 | fn be32(bytes: &[u8], offset: usize) -> Option<u32> {
+    |    ^^^^
+
+warning: fields `label`, `is_dir`, and `size` are never read
+   --> src\transfer\execute.rs:114:5
+    |
+112 | struct PlannedPath {
+    |        ----------- fields in this struct
+113 |     item_id: String,
+114 |     label: String,
+    |     ^^^^^
+115 |     path: String,
+116 |     is_dir: bool,
+    |     ^^^^^^
+117 |     size: u64,
+    |     ^^^^
+    |
+    = note: `PlannedPath` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: structure field `pendingBefore` should have a snake case name
+  --> src\clipboard\secure_migration.rs:76:9
+   |
+76 |     pub pendingBefore: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `pending_before`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `encryptedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:77:9
+   |
+77 |     pub encryptedItems: i64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `encrypted_items`
+
+warning: structure field `verifiedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:78:9
+   |
+78 |     pub verifiedItems: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `verified_items`
+
+warning: structure field `walCheckpointed` should have a snake case name
+  --> src\clipboard\secure_migration.rs:80:9
+   |
+80 |     pub walCheckpointed: bool,
+   |         ^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `wal_checkpointed`
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:398:30
+    |
+398 |         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
+    |                              ^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+    = note: `#[warn(improper_ctypes)]` on by default
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:399:34
+    |
+399 |         fn TranslateMessage(msg: *const Msg) -> i32;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:400:34
+    |
+400 |         fn DispatchMessageW(msg: *const Msg) -> isize;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: unused `windows_core::BOOL` that must be used
+   --> src\file_workspace\thumbnail.rs:170:14
+    |
+170 |     unsafe { DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)) };
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+170 |     unsafe { let _ = DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)); };
+    |              +++++++                                                             +
+
+warning: `task-dock` (lib) generated 85 warnings (run `cargo fix --lib -p task-dock` to apply 36 suggestions)
+    Finished `dev` profile [unoptimized] target(s) in 6m 19s
