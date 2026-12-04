@@ -99,3 +99,15 @@ skill / generation` 帮助文本。该不一致在 `HEAD` 已存在，属于其�
 证据：`tmp/cargo-check-agent-items-isolated.log`、`tmp/test-agent-items-isolated.log`、
 `tmp/test-project-workspace-isolated.log`。验证后 Worktree 与 5.63 GB 独立 target 已按工具清理。
 续修提交：`d61ead9 fix(agent): 收紧开发事项生产写入入口并补 OpenAPI 请求体`。
+
+## 10. 共用事项 CLI 与小说写作事项（2026-12-04）
+
+原 `development item` 三命令仍限定开发项目；它们不能作为小说“写作事项”的接入证明。新增公共 `project item list|get|save --project-id ID`，支持五类已登记项目，继续使用 `projects.read/write`、scope、项目根授权、归档写禁用和真实资源归属检查。该组属于公共项目服务，不加入小说领域的 119 项计数；MCP/REST/文件入口范围不变。
+
+保存参数沿用 `SaveItemInput` 的 snake_case 字段：创建省略 `id/expected_revision`，更新必须携带两者；省略字段保留原值，`stage/metadata_json/parent_id` 的显式 null 分别清空阶段、重置元数据、解除父级。列表支持父级、阶段、状态与公共分页参数。内联载荷或 UTF-8 `--payload-file` 二选一，上限 96 KiB。
+
+共享实现现在位于 `agent_access/service/workspace_items.rs`；Development 的 CLI/MCP/REST 保留薄包装与原类型门禁。公共与领域命令复用既有幂等执行核心，不新增身份、缓存表或版本系统；`development.item` 是既有事项版本/Operation 资源命名空间，公共命令仍复用以保持原生版本兼容，动作名为 `workspace.item.save`。等号形式的 CLI 参数也参与提交前的项目根绑定。
+
+界面通过既有 Operation 同步器刷新事项和任务关联，不整页重载布局；隐藏期间暂停，恢复补读。项目切换和每条读取通道的代次校验防止旧响应覆盖新列表。事项删除 CLI 仍未开放，原生删除级联与确认语义仍须继续整合；不能将这三条读写入口记作删除链路完成。
+
+验证证据与未覆盖边界统一见[小说接入开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No；无新表、迁移、依赖或新的 MCP/REST 承诺。

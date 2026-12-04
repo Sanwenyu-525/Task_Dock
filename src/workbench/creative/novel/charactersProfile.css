@@ -6,6 +6,10 @@
  * 响应式沿用 WorkspaceSplit 的容器查询（container-name: workspace-split）。
  */
 
+.characters-profile {
+  flex-direction: column;
+}
+
 /* 主区页面底为浅灰，档案卡浮于其上（原型：灰底白卡）。 */
 .characters-profile .workspace-split__main {
   background: var(--surface-base);

@@ -1,5 +1,5 @@
 //! CLI 写操作分类与资源指针提取；不执行数据库写入。
-use super::{flag_value, Value};
+use super::{operations, Value};
 
 pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, String)> {
     let group = args.first()?.as_str();
@@ -31,6 +31,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         .find(|a| !a.starts_with("--"))
         .map(String::as_str);
     let (action, kind) = match (group, sub, third) {
+        ("project", "item", Some("save")) => ("workspace.item.save", "development.item"),
         ("project", "create", _) => ("project.create", "project"),
         ("project", "update", _) => ("project.update", "project"),
         ("task", "create", _) => ("task.create", "task"),
@@ -216,6 +217,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.asset.save"
             | "game.facts.confirm"
             | "development.item.save"
+            | "workspace.item.save"
             | "novel.character.save"
             | "novel.continuity_finding.update"
             | "novel.continuity_finding.delete"
@@ -262,4 +264,40 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
     };
     Some((action, kind, target))
+}
+
+/// CLI 写命令 → (action, resource_kind)。
+///
+/// 只有真正的写命令才创建操作：读命令不产生「正在修改」状态。
+/// 同一次 CLI 调用只对应一条记录（内部无论调用多少服务函数，都不再新建）。
+pub(super) fn flag_value(args: &[String], flag: &str) -> Option<String> {
+    super::take_flag(&mut args.to_vec(), flag).filter(|value| !value.starts_with("--"))
+}
+
+/// 从 CLI 输出数据中提取真实资源指针（不猜：只认返回对象里明确存在的字段）。
+///
+/// 提取复用 `operations::OperationResult::from_value`，与统一创建服务的返回形状对齐：
+/// - 交接/报告：资源指针来自嵌套 `handoff`，顶层 revision 优先（HandoffCreated 形状）；
+/// - 项目创建：统一创建形状（嵌套 `project.id` 是项目根），旧实现取不到顶层 `id`，
+///   会丢掉资源指针导致 UI 无法定位；
+/// - 其余（决策/任务/知识）：顶层 `id`，资源类型由写命令注册表（classify_cli_write）给出。
+pub(super) fn cli_operation_result(data: &Value, kind: &str) -> operations::OperationResult {
+    if let Some(handoff) = data.get("handoff") {
+        let mut result = operations::OperationResult::from_value("handoff", handoff);
+        // 顶层 revision 优先：HandoffCreated 的 revision 在外层，不在 handoff 对象里。
+        if let Some(revision) = data.get("revision").and_then(|v| v.as_i64()) {
+            result.revision = Some(revision);
+        }
+        return result;
+    }
+    let mut result = if kind.is_empty() {
+        operations::OperationResult::new()
+    } else {
+        operations::OperationResult::from_value(kind, data)
+    };
+    // 顶层 revision 优先（决策/任务/报告都带顶层 revision，既有语义）。
+    if let Some(revision) = data.get("revision").and_then(|v| v.as_i64()) {
+        result.revision = Some(revision);
+    }
+    result
 }

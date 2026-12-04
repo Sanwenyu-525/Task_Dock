@@ -48,40 +48,10 @@ import {
   type WorkspaceProfile,
 } from "./workspaceProfiles";
 
-export type WorkspaceLoadStatus = "idle" | "loading" | "ready" | "error";
-/** 导航只依赖项目实例/布局；事项、任务关联失败不算导航配置失败。 */
-export type WorkspaceNavLoadStatus = "loading" | "ready" | "error";
-/** 读取失败来源：用于把错误文案归到真实的数据通道，而不是笼统归给导航。 */
-export type WorkspaceLoadErrorSource = "instance" | "items" | "links" | "multiple";
-/** 异步写操作结果：ok=已落地并同步 UI；stale=目标项目已切走（结果丢弃）；failed=真实失败。 */
-export type WorkspaceActionResult = "ok" | "stale" | "failed";
-
-/**
- * 错误归属：读取失败要占顶部横幅（整页没有数据，必须重试），写入失败只影响单次
- * 操作（详情走页面提示/Toast），两者混用会让「保存失败」被写成「读取失败」。
- */
-export type WorkspaceErrorScope = "load" | "write";
-
-interface ProjectContextState {
-  projectId: string | null;
-  status: WorkspaceLoadStatus;
-  error: string | null;
-  errorScope: WorkspaceErrorScope | null;
-  /** 导航状态只看项目实例读取，不被事项/任务关联失败污染。 */
-  navStatus: WorkspaceNavLoadStatus;
-  navError: string | null;
-  errorSource: WorkspaceLoadErrorSource | null;
-  /** 三条读取通道各自的状态；概览/事项页按来源判断，不能拿总状态代替。 */
-  instanceStatus: WorkspaceLoadStatus;
-  itemsStatus: WorkspaceLoadStatus;
-  linksStatus: WorkspaceLoadStatus;
-  instanceError: string | null;
-  itemsError: string | null;
-  linksError: string | null;
-  items: WorkspaceItem[];
-  links: WorkspaceTaskLink[];
-  instance: WorkspaceInstance | null;
-}
+import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
+import type { ProjectContextState, WorkspaceProjectContext, WorkspaceActionResult, WorkspaceLoadErrorSource } from "./workspaceProjectContextTypes";
+export type { WorkspaceLoadStatus, WorkspaceNavLoadStatus, WorkspaceLoadErrorSource, WorkspaceActionResult, WorkspaceErrorScope, WorkspaceProjectContext } from "./workspaceProjectContextTypes";
+const EXTERNAL_KINDS = ["development.item", "task_link", "task"];
 
 const EMPTY: ProjectContextState = {
   projectId: null,
@@ -101,63 +71,6 @@ const EMPTY: ProjectContextState = {
   links: [],
   instance: null,
 };
-
-export interface WorkspaceProjectContext {
-  projectId: string | null;
-  status: WorkspaceLoadStatus;
-  /** 读取失败（整页无数据，需要重试）。写入失败不会出现在这里。 */
-  error: string | null;
-  /** 错误来源：项目实例/事项/任务关联；用于选择准确文案与恢复入口。 */
-  errorSource: WorkspaceLoadErrorSource | null;
-  /** 导航数据状态：只由项目实例读取结果决定。 */
-  navStatus: WorkspaceNavLoadStatus;
-  /** 导航错误（仅项目实例读取失败）；事项/任务关联失败时为 null。 */
-  navError: string | null;
-  /** 分来源状态：成功通道的数据会保留，不能被另一个通道的失败抹掉。 */
-  instanceStatus: WorkspaceLoadStatus;
-  itemsStatus: WorkspaceLoadStatus;
-  linksStatus: WorkspaceLoadStatus;
-  instanceError: string | null;
-  itemsError: string | null;
-  linksError: string | null;
-  /** 最近一次写入失败的原因；操作级提示使用，不占顶部读取横幅。 */
-  actionError: string | null;
-  items: WorkspaceItem[];
-  links: WorkspaceTaskLink[];
-  instance: WorkspaceInstance | null;
-  layout: WorkspaceLayoutConfig;
-  /** `true` = 磁盘上的 layout_json 损坏/旧版本，已安全回退默认布局。 */
-  layoutRepaired: boolean;
-  reload: () => Promise<void>;
-  /** 切换模块：只更新 activeModule，保留 moduleOrder/hiddenModules（旧实现传 "{}"）。 */
-  saveModule: (module: WorkspaceModuleId) => Promise<WorkspaceActionResult>;
-  /** 保存布局排序/显隐：与模块切换共用同一串行写链，只作用于捕获时的项目。 */
-  saveLayout: (layout: WorkspaceLayoutConfig) => Promise<WorkspaceActionResult>;
-  addItem: (input: { title: string; stage: string; parentId?: string | null }) => Promise<WorkspaceActionResult>;
-  /** 完整工作项保存：新建不传 id/expectedRevision；更新必须带 item.id 与 expectedRevision。 */
-  saveItem: (input: {
-    id?: string | null;
-    parentId?: string | null;
-    title: string;
-    stage?: string | null;
-    status?: WorkspaceItemStatus | null;
-    sortOrder?: number | null;
-    metadataJson?: string | null;
-    expectedRevision?: number | null;
-  }) => Promise<WorkspaceActionResult>;
-  /** 在既有工作项上做增量编辑；metadataJson 未传时保留原值（含未知键）。 */
-  updateItem: (
-    item: WorkspaceItem,
-    patch: Partial<Pick<WorkspaceItem, "title" | "stage" | "status" | "parentId" | "sortOrder">>,
-  ) => Promise<WorkspaceActionResult>;
-  cycleItemStatus: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
-  removeItem: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
-  addTaskLink: (taskId: string) => Promise<WorkspaceActionResult>;
-  removeTaskLink: (taskId: string) => Promise<WorkspaceActionResult>;
-  /** 已落地到「上一个项目」的写操作提示（切走后不写入新项目，但如实告知）。 */
-  lastStaleNotice: string | null;
-  clearStaleNotice: () => void;
-}
 
 const ITEM_STATUSES: WorkspaceItemStatus[] = ["todo", "doing", "blocked", "done", "archived"];
 
@@ -206,6 +119,7 @@ export function useWorkspaceProjectContext(
   const mountedRef = useRef(true);
   const profileRef = useRef(profile);
   profileRef.current = profile;
+  const refreshSeqRef = useRef({ items: 0, links: 0 });
   /** 最新落地状态：异步写操作读它，而不是渲染闭包（避免切换那一帧拿到旧项目布局）。 */
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -397,12 +311,17 @@ export function useWorkspaceProjectContext(
   // 只接受属于当前代次的写入结果：过期结果不刷新、不报错、不触碰新项目
   const commitRefresh = useCallback(
     async (pid: string, gen: number, parts: { items?: boolean; links?: boolean }) => {
+      const itemSeq = parts.items ? ++refreshSeqRef.current.items : null;
+      const linkSeq = parts.links ? ++refreshSeqRef.current.links : null;
       const itemPromise = parts.items ? tagRead("items", workspaceItemList(pid)) : null;
       const linkPromise = parts.links ? tagRead("links", workspaceTaskLinkList(pid)) : null;
       const [itemResult, linkResult] = await Promise.allSettled([itemPromise, linkPromise]);
       if (!isCurrent(gen, pid)) return;
+      const refreshItems = itemSeq !== null && itemSeq === refreshSeqRef.current.items;
+      const refreshLinks = linkSeq !== null && linkSeq === refreshSeqRef.current.links;
+      if (!refreshItems && !refreshLinks) return;
       const itemError =
-        itemResult.status === "rejected"
+        refreshItems && itemResult.status === "rejected"
           ? `事项读取失败：${errorMessage(
               itemResult.reason instanceof WorkspaceReadFailure
                 ? itemResult.reason.cause
@@ -410,7 +329,7 @@ export function useWorkspaceProjectContext(
             )}`
           : null;
       const linkError =
-        linkResult.status === "rejected"
+        refreshLinks && linkResult.status === "rejected"
           ? `任务关联读取失败：${errorMessage(
               linkResult.reason instanceof WorkspaceReadFailure
                 ? linkResult.reason.cause
@@ -419,10 +338,10 @@ export function useWorkspaceProjectContext(
           : null;
       setState((s) => {
         if (s.projectId !== pid) return s;
-        const items = itemResult.status === "fulfilled" && itemResult.value
+        const items = refreshItems && itemResult.status === "fulfilled" && itemResult.value
           ? itemResult.value.items
           : s.items;
-        const links = linkResult.status === "fulfilled" && linkResult.value
+        const links = refreshLinks && linkResult.status === "fulfilled" && linkResult.value
           ? linkResult.value.links
           : s.links;
         const error = [itemError, linkError].filter(Boolean).join("；") || null;
@@ -430,18 +349,18 @@ export function useWorkspaceProjectContext(
           ...s,
           items,
           links,
-          itemsStatus: parts.items
+          itemsStatus: refreshItems
             ? itemError
               ? "error"
               : "ready"
             : s.itemsStatus,
-          linksStatus: parts.links
+          linksStatus: refreshLinks
             ? linkError
               ? "error"
               : "ready"
             : s.linksStatus,
-          itemsError: parts.items ? itemError : s.itemsError,
-          linksError: parts.links ? linkError : s.linksError,
+          itemsError: refreshItems ? itemError : s.itemsError,
+          linksError: refreshLinks ? linkError : s.linksError,
           ...(error
             ? {
                 error,
@@ -501,6 +420,11 @@ export function useWorkspaceProjectContext(
     const gen = genRef.current;
     return { pid, gen };
   }, []);
+
+  useProjectOperationRefresh(projectId ?? "", EXTERNAL_KINDS, () => {
+    const { pid, gen } = snapshot();
+    if (pid) void commitRefresh(pid, gen, { items: true, links: true });
+  }, state.itemsStatus === "loading" || state.linksStatus === "loading");
 
   const reload = useCallback(async () => {
     const { pid, gen } = snapshot();

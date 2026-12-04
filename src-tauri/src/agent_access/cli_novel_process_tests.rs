@@ -29,6 +29,8 @@ mod scene_process;
 mod thread_process;
 #[path = "cli_novel_timeline_process.rs"]
 mod timeline_process;
+#[path = "cli_workspace_items_process.rs"]
+mod workspace_items_process;
 
 #[test]
 #[ignore = "需要 TASKDOCK_TEST_CLI_BIN 指向本轮构建的 taskdock 可执行文件"]
@@ -277,7 +279,9 @@ fn registered_objects_through_real_cli_processes() {
     let continuity_finding = continuity_process::verify_continuity(&db, &invoke, &dir);
     chapter_placement_process::verify_chapter_placement(&invoke);
     projection_process::verify_projections(&db, &invoke);
+    workspace_items_process::verify(&db, &invoke, &dir);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
+    workspace_items_process::verify_revoked(&invoke, &dir);
     projection_process::verify_revoked(&invoke);
     invoke(
         vec![

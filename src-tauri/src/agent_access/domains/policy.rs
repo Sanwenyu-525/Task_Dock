@@ -154,6 +154,17 @@ pub fn resolve_authorized_project(
     expected: DomainKind,
     write: bool,
 ) -> AppResult<String> {
+    resolve_workspace_project(conn, principal, project_ref, Some(expected), write)
+}
+
+/// 共用事项允许五类项目；领域别名传入期望类型，保持既有门禁。
+pub(crate) fn resolve_workspace_project(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    expected: Option<DomainKind>,
+    write: bool,
+) -> AppResult<String> {
     let raw = project_ref.trim();
     if raw.is_empty() {
         return Err(AppError::Validation("项目 ID 不能为空".into()));
@@ -166,6 +177,17 @@ pub fn resolve_authorized_project(
         Capability::ProjectsRead
     };
     permissions::require_in_conn(conn, principal, capability, &root)?;
+    let expected = match expected {
+        Some(kind) => kind,
+        None => {
+            let kind: String = conn.query_row(
+                "SELECT kind FROM workspace_projects WHERE id=?1",
+                [&root],
+                |row| row.get(0),
+            )?;
+            DomainKind::parse(&kind).ok_or_else(|| AppError::Validation("未知项目类型".into()))?
+        }
+    };
     ensure_domain(conn, &root, expected, write)?;
     Ok(root)
 }

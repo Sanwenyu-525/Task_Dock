@@ -174,3 +174,19 @@ CLI授权、计数、内容与资源版本来自同一SQLite读取快照。最�
 新增四个提交订阅用例在修复前全部失败；修复后当前工作树两文件21项、隔离概览三文件47项及完整TypeScript通过。首次全量的812项通过与1项失败保存在 `native-current-ui-tests.log`，不将该批记为全绿；修复与诊断分别见 `overview-refresh-before.log`、`overview-boundary-diagnostic-2.log`、`overview-refresh-after-worktree.log`、`overview-refresh-after-isolated.log`、`native-current-typecheck.log`。原生验证仍继续进行。
 
 文档影响检查：更新本记录和接入规范；无需求扩展、公共API、数据库、依赖、部署或启动方式变化，无需新增ADR。现有其他任务的默认Dev实例和1420服务保持运行；本任务改用独立源码与1422端口，测试二进制使用独立名称以避免覆盖运行中的程序。
+
+## 公共写作事项与原生联合验收（2026-12-04，进行中）
+
+继续联合检查发现：小说现有“写作事项”使用公共 `workspace_items`，普通任务关联不能替代它；原 CLI 的 `development item` 会正确拒绝小说项目，因此专业领域 IPC 覆盖完成不能代表整个小说工作空间已闭环。现新增 `project item list/get/save`，将原 Development 的事项读写核心提取到公共服务，旧别名继续保留开发类型限制。完整字段、幂等与兼容边界归属[事项接入文档](../agent-workspace/development-items-acceptance.md#10-共用事项-cli-与小说写作事项2026-12-04)。
+
+公共事项与任务关联此前没有订阅外部提交，现通过既有 Operation Hook 定向读取列表；类型声明移到独立模块，避免继续扩大历史大文件。事项与关联分别维护读取代次，互不丢弃独立刷新结果；不重读布局或重置界面表单。四个外部同步回归与既有上下文、Operation Hook 共46项通过，完整TypeScript通过。
+
+首批公共事项CLI五项通过，Agent公共层扩展回归542通过、1项按原标记忽略；该批在执行核心按职责拆分前完成，拆分后含等号参数的定向6项、CLI分类/项目创建与更新/幂等/原Development入口兼容回归26项通过；在新Debug二进制上复跑独立进程专项1项通过，覆盖临时库、注册Agent授权与撤权、UTF-8载荷文件、版本冲突、幂等重放和Operation项目根绑定，见 `common-items-real-process.log`。证据：`common-items-tests.log`、`common-items-agent-regression.log`、`common-items-ui-tests.log`、`common-items-typecheck.log`；最终定向及兼容结果另见 `common-items-tests-final.log`、`common-items-compatibility-final.log`、`common-items-ui-tests-final.log`；候选源码哈希见 `common-items-candidate-manifest.json`。
+
+用户授权的原生Dev实例使用独立数据库、WebView目录、1422前端和命名独立的Debug二进制。首次隔离复制漏了两个并行拆分的Rust模块、两张界面图片和一份编译期JSON夹具，补齐后构建成功；这些属于快照准备错误，不记为产品缺陷。实际运行绑定 `native-current-runtime.json` 及 `native-current-source-manifest-pre-items.json`，当前二进制尚不含公共事项新入口。
+
+原生已验证：CLI故事企划修改在窗口恢复可见后自动刷新概览；人物旧草稿保存被版本校验拒绝，重读保留草稿，明确放弃后才采用新版，SQLite确认旧草稿未覆盖CLI数据。人物删除实际对话框列出章节引用、时间线参与、场景参与、视角绑定及弱引用影响，确认后强关联清理，章节正文和弱引用保留，外键检查通过。交互状态记录与持久数据证据分别为 `native-current-ui-steps.jsonl`、`native-current-character-conflict.json`、`native-current-character-delete-verified.json`。世界观只读详情接收CLI更新，再从原生编辑保存名称，CLI读回revision=3且保留新版描述；证据 `native-current-worldview-refresh.json`。原生验收没有覆盖全部119项操作，不据此宣称整个工作空间完成。
+
+原生还复现人物页标题与分栏挤在同一横排：根容器继承flex默认row，在共享布局加入PageHeader后留下大块空白并挤压编辑区。仅在人物页作用域补 `flex-direction: column`，重启本任务Vite清除隔离目录被忽略监听的旧缓存后，原生确认标题在上、完整分栏在下。删除文案中的“剧情线弱引用”同时更正为实际的“伏笔与线索弱引用”。
+
+待继续：公共事项删除的级联预览/并发确认整合、公共事项当前CLI进程与原生刷新联合验证、世界观删除与本章资料原生联动及其余共享项目链路。`commands/project_workspace/items.rs` 存在其他任务的未提交任务解绑修复，已请求确认写入结束；目前未改动该文件。文档影响检查更新原接入文档、功能矩阵及本记录，无新需求、数据库迁移、依赖或启动方式变化，无需新建ADR。

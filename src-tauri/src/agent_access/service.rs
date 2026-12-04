@@ -71,3 +71,5 @@ mod part_03;
 pub use part_01::*;
 pub use part_02::*;
 pub use part_03::*;
+
+pub mod workspace_items;

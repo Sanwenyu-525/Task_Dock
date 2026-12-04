@@ -8,6 +8,9 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock project list [--json] [--limit N] [--offset N] [--kind 项目类型]
   taskdock project get <project_id|plan_id>
   taskdock project current
+  taskdock project item list --project-id ID [--parent-id ID] [--stage S] [--status S]
+  taskdock project item get --project-id ID --item-id ID
+  taskdock project item save --project-id ID --payload JSON [--request-id ID]
   taskdock project create --name ... [--kind general] [--goal ...] [--template ID]
                           [--root <绝对目录>] [--dir-mode metadata_only|attach_existing|create_new]
                           [--request-id ID]
@@ -192,7 +195,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("info", "-", "版本、路径、协议、schema"),
     (
         "project",
-        "list|get|current|create|update",
+        "list|get|current|create|update|item",
         "项目列表/详情/当前/创建/更新",
     ),
     (

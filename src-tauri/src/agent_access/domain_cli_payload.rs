@@ -6,6 +6,16 @@ pub(super) fn parse_payload<T: serde::de::DeserializeOwned>(
     args: &mut Vec<String>,
     operation: &str,
 ) -> AppResult<T> {
+    let limit = registry::find_operation(operation)
+        .and_then(|op| op.max_payload_bytes)
+        .unwrap_or(1024 * 1024);
+    parse_payload_with_limit(args, limit)
+}
+
+pub(crate) fn parse_payload_with_limit<T: serde::de::DeserializeOwned>(
+    args: &mut Vec<String>,
+    limit: usize,
+) -> AppResult<T> {
     let inline = take_flag(args, "--payload");
     let path = take_flag(args, "--payload-file");
     if !args.is_empty() {
@@ -13,10 +23,12 @@ pub(super) fn parse_payload<T: serde::de::DeserializeOwned>(
     }
     let bytes = match (inline, path) {
         (Some(value), None) => {
-            registry::validate_payload_size(operation, value.len())?;
+            if value.len() > limit {
+                return Err(AppError::Validation(format!("业务载荷超过 {limit} 字节")));
+            }
             value.into_bytes()
         }
-        (None, Some(path)) => read_payload_file(operation, &path)?,
+        (None, Some(path)) => read_payload_file(limit, &path)?,
         _ => {
             return Err(usage(
                 "必须且只能提供 --payload JSON 或 --payload-file PATH",
@@ -27,10 +39,7 @@ pub(super) fn parse_payload<T: serde::de::DeserializeOwned>(
         .map_err(|_| AppError::Validation("载荷不符合该操作的 UTF-8 JSON 参数契约".into()))
 }
 
-fn read_payload_file(operation: &str, path: &str) -> AppResult<Vec<u8>> {
-    let limit = registry::find_operation(operation)
-        .and_then(|op| op.max_payload_bytes)
-        .unwrap_or(1024 * 1024);
+fn read_payload_file(limit: usize, path: &str) -> AppResult<Vec<u8>> {
     let file =
         std::fs::File::open(path).map_err(|_| AppError::Validation("无法打开载荷文件".into()))?;
     let metadata = file

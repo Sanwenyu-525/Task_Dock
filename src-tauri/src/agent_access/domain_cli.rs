@@ -22,7 +22,7 @@ use super::Principal;
 mod novel_cli;
 use novel_cli::execute_novel;
 #[path = "domain_cli_payload.rs"]
-mod payload;
+pub(crate) mod payload;
 use payload::parse_payload;
 
 fn to_value<T: Serialize>(value: T) -> AppResult<Value> {

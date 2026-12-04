@@ -18,7 +18,7 @@ use crate::mcp::permissions::Capability;
 
 #[path = "cli_write.rs"]
 mod write_classification;
-use write_classification::classify_cli_write;
+use write_classification::{classify_cli_write, cli_operation_result, flag_value};
 
 use super::{
     context, domain_cli, error_code, handoff, operations, permissions as perms, projection,
@@ -28,6 +28,8 @@ use super::{
 
 #[path = "cli_help.rs"]
 mod help;
+#[path = "cli_workspace_items.rs"]
+mod workspace_items_cli;
 pub use help::{check_cli_documentation_contract, describe_cli_commands, COMMANDS, USAGE};
 
 #[cfg(test)]
@@ -115,46 +117,6 @@ fn resolve_principal(db: &Db) -> AppResult<Principal> {
     Ok(principal)
 }
 
-/// CLI 写命令 → (action, resource_kind)。
-///
-/// 只有真正的写命令才创建操作：读命令不产生「正在修改」状态。
-/// 同一次 CLI 调用只对应一条记录（内部无论调用多少服务函数，都不再新建）。
-fn flag_value(args: &[String], flag: &str) -> Option<String> {
-    args.iter()
-        .position(|a| a == flag)
-        .and_then(|i| args.get(i + 1))
-        .filter(|v| !v.starts_with("--"))
-        .cloned()
-}
-
-/// 从 CLI 输出数据中提取真实资源指针（不猜：只认返回对象里明确存在的字段）。
-///
-/// 提取复用 `operations::OperationResult::from_value`，与统一创建服务的返回形状对齐：
-/// - 交接/报告：资源指针来自嵌套 `handoff`，顶层 revision 优先（HandoffCreated 形状）；
-/// - 项目创建：统一创建形状（嵌套 `project.id` 是项目根），旧实现取不到顶层 `id`，
-///   会丢掉资源指针导致 UI 无法定位；
-/// - 其余（决策/任务/知识）：顶层 `id`，资源类型由写命令注册表（classify_cli_write）给出。
-fn cli_operation_result(data: &Value, kind: &str) -> operations::OperationResult {
-    if let Some(handoff) = data.get("handoff") {
-        let mut result = operations::OperationResult::from_value("handoff", handoff);
-        // 顶层 revision 优先：HandoffCreated 的 revision 在外层，不在 handoff 对象里。
-        if let Some(revision) = data.get("revision").and_then(|v| v.as_i64()) {
-            result.revision = Some(revision);
-        }
-        return result;
-    }
-    let mut result = if kind.is_empty() {
-        operations::OperationResult::new()
-    } else {
-        operations::OperationResult::from_value(kind, data)
-    };
-    // 顶层 revision 优先（决策/任务/报告都带顶层 revision，既有语义）。
-    if let Some(revision) = data.get("revision").and_then(|v| v.as_i64()) {
-        result.revision = Some(revision);
-    }
-    result
-}
-
 fn open_db() -> AppResult<Db> {
     let path: PathBuf = match std::env::var_os("TASKDOCK_DB_PATH") {
         Some(p) => PathBuf::from(p),
@@ -230,9 +192,10 @@ pub fn main_entry(args: Vec<String>) -> i32 {
     // 已注册 Agent 的领域写入必须先取得幂等占位；领域封装在 Acquired 后
     // 创建并收尾 Operation，重放或占位冲突不能生成新的操作历史。
     let defer_operation = principal.identity == Identity::RegisteredAgent
-        && write_action
-            .as_ref()
-            .is_some_and(|(action, _, _)| super::domains::find_operation(action).is_some());
+        && write_action.as_ref().is_some_and(|(action, _, _)| {
+            (super::domains::find_operation(action).is_some()
+                || service::workspace_items::is_write_operation(action))
+        });
     // 操作终态提取需要写命令的资源类型：项目创建返回嵌套形状（project.id），
     // 与任务/决策等顶层 id 形状的提取路径不同。
     let write_kind = write_action
@@ -243,11 +206,8 @@ pub fn main_entry(args: Vec<String>) -> i32 {
     // 解析为项目根后用于操作记录的 project_id（任务/决策/报告的返回 JSON 不含项目指针，
     // 只能来自命令参数；结果对象自带 projectId 时以真实值为准）。
     let write_project_hint = write_action.as_ref().and_then(|(action, kind, _)| {
-        let raw = argv
-            .iter()
-            .position(|a| a == "--project" || a == "--project-id")
-            .and_then(|i| argv.get(i + 1))
-            .cloned()
+        let raw = flag_value(&argv, "--project")
+            .or_else(|| flag_value(&argv, "--project-id"))
             .or_else(|| {
                 if *action == "task.create" && *kind == "task" {
                     argv.iter().skip(2).find(|a| !a.starts_with("--")).cloned()
@@ -509,6 +469,7 @@ fn execute_inner(
             })
         }
         "project" => match sub.as_str() {
+            "item" => workspace_items_cli::execute(db, principal, cli, args, request_id, guard),
             "list" => {
                 let (projects, page) =
                     service::list_projects(db, principal, None, None, cli.limit, cli.offset)?;
