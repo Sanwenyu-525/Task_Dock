@@ -488,6 +488,9 @@ fn tool_defs_are_complete_and_unique() {
         "taskdock_collab_attach_evidence",
         "taskdock_collab_create_plan",
         "taskdock_collab_create_visualization",
+        "taskdock_collab_create_visual_from_template",
+        "taskdock_collab_create_workspace_visualization",
+        "taskdock_collab_import_visual_asset",
         "taskdock_collab_generate_visualization",
         "taskdock_collab_create_prototype",
         "taskdock_collab_create_tasks_from_plan",
@@ -500,6 +503,13 @@ fn tool_defs_are_complete_and_unique() {
             .unwrap_or_default();
         let has_rev = req.iter().any(|v| v == "expected_revision");
         let has_updated = req.iter().any(|v| v == "expected_updated_at");
+        if crate::collab::mcp_tools::visual_writes::is_owned(d.name)
+            || d.name == "taskdock_collab_create_visual_from_template"
+        {
+            for required in ["workspace_project_id", "requestId"] {
+                assert!(req.iter().any(|v| v == required), "{} 缺少 {required}", d.name);
+            }
+        }
         if let Some(op) = crate::agent_access::domain_mcp::write_operation(d.name) {
             assert!(
                 req.iter().any(|v| v == "requestId"),

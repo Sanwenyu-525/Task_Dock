@@ -421,6 +421,14 @@ pub fn require_revision(args: &Value) -> Result<i64, ToolError> {
 /// 必须在**调用前**绑定：失败/冲突的操作不会走到「用返回值绑定真实 ID」那一步，
 /// 若此时资源为空，UI 就无法把冲突显示到对应行上。创建类工具没有 ID，留空等提交后绑定。
 pub fn operation_target(tool: &str, args: &Value) -> (String, String, String) {
+    use crate::collab::mcp_tools::visual_writes;
+    if visual_writes::is_owned(tool) {
+        return (
+            if visual_writes::is_link(tool) { "visual_link" } else { "visual" }.into(),
+            arg_str(args, "link_id").unwrap_or("").into(),
+            arg_str(args, "workspace_project_id").unwrap_or("").into(),
+        );
+    }
     if tool == "taskdock_collab_create_visual_from_template" {
         return (
             "visual".into(),
@@ -638,6 +646,12 @@ pub fn authorize_replay(
             other => ToolError::Failed(other),
         })?;
         return Ok(());
+    }
+    use crate::collab::mcp_tools::visual_writes;
+    if visual_writes::is_owned(name) {
+        return visual_writes::authorize_replay(
+            ctx, conn, name, args, &replay.entity_type, &replay.entity_id,
+        );
     }
     if name == "taskdock_collab_create_visual_from_template" {
         let root = require_str(args, "workspace_project_id")?;

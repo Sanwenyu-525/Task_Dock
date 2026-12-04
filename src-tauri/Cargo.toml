@@ -66,6 +66,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 # 智能剪贴板：PNG 编解码 / 内容哈希 / HTML data URI（均为 Cargo.lock 已有传递依赖，版本对齐）
 png = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 sha2 = { version = "0.10", features = ["oid"] }
 base64 = "0.23"
 # 手机同步 v1：载荷加密。XSalsa20-Poly1305 与手机端 tweetnacl secretbox 同一算法，
@@ -111,6 +112,7 @@ windows-sys = { version = "0.60", features = [
   # （PW_CLIENTONLY；PW_RENDERFULLCONTENT 来自 WindowsAndMessaging）
   "Win32_Storage_Xps",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Diagnostics_Debug",
   "Win32_Graphics_Dwm",
   # 智能剪贴板（v0.5）：剪贴板读写/监听、全局内存、隐藏消息窗口、进程令牌
   "Win32_System_DataExchange",
@@ -135,6 +137,8 @@ windows-sys = { version = "0.60", features = [
   "Win32_NetworkManagement_IpHelper",
   "Win32_Networking_WinSock",
   "Win32_NetworkManagement_Ndis",
+  # 文件工作区：只读解析已存在网络映射的 UNC 目标。
+  "Win32_NetworkManagement_WNet",
   # 外部 MCP Server 环境变量（可能含 API Key）：用 DPAPI 加密后落库，
   # 不把第三方凭据以明文写入 SQLite/备份/日志（仅当前 Windows 用户可解密）。
   "Win32_Security_Cryptography",

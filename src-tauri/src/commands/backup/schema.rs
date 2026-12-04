@@ -72,6 +72,8 @@ pub const DEVICE_SPECIFIC_SETTINGS: &[&str] = &[
 
 /// 全量用户业务表（迁移新增用户数据表必须在此声明，schema 覆盖测试会强制失败）。
 pub const EXTENDED_TABLES: &[&str] = &[
+    // 共同父表：剪贴板项目关联、MCP 项目授权和规划任务关系均有此硬外键。
+    "workspace_projects",
     "clipboard_items",
     "clipboard_assets",
     "clipboard_groups",
@@ -92,7 +94,6 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "planning_milestones",
     "planning_features",
     "planning_feature_steps",
-    "planning_feature_task_links",
     "planning_activity",
     // 文件暂存架（v0.8）：分组 → 条目 → 任务关联（外键依赖序）。
     "shelf_groups",
@@ -164,8 +165,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "dev_projects",
     "dev_handoff_packs",
     "dev_acceptance_records",
-    // 项目工作空间（v49）：项目 → 实例/事项 → 任务关联（外键依赖序）。
-    "workspace_projects",
+    // 项目工作空间子表（v49）：项目根已在表首恢复。
     // 幂等请求归属（v92）：project_id 是 ON DELETE CASCADE 外键，指向
     // workspace_projects，必须排在父表之后。
     "project_create_requests",
@@ -181,6 +181,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "workspace_instances",
     "workspace_items",
     "workspace_task_links",
+    // v124：工作空间项目、规划功能和核心 tasks 都已恢复。
+    "planning_feature_task_links",
     "workspace_resource_links",
     // 小说卷/章（v58）：卷 → 章；章正文是用户创作内容，快速备份也全量保存。
     "novel_volumes",
@@ -457,6 +459,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         false
     ),
     rule!("navigation_log", "navigation", "recent", 140, &[], false),
+    // 项目根无硬外键；早于剪贴板项目关联、MCP 授权及其他项目子表。
+    rule!("workspace_projects", "core", "all", 145, &[], true),
     rule!("clipboard_items", "clipboard", "recent", 150, &[], true),
     rule!(
         "clipboard_assets",
@@ -591,14 +595,6 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!(
-        "planning_feature_task_links",
-        "planning",
-        "all",
-        278,
-        &["planning_features", "tasks"],
-        true
-    ),
-    rule!(
         "planning_activity",
         "planning",
         "all",
@@ -720,7 +716,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "agent",
         "all",
         365,
-        &["mcp_agents", "planning_projects"],
+        &["mcp_agents", "workspace_projects", "planning_projects"],
         true
     ),
     // v64：能力 × 资源授权、笔记归属、工作区根目录。行小且属于用户配置，
@@ -821,7 +817,6 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 项目工作空间（v49）：项目登记、窗口实例、通用事项、任务关联。根目录与
     // dev_project_id 都是弱引用/路径引用，表内不含外部文件内容；删除工作空间
     // 只删除本地元数据。恢复顺序：项目 → 实例/事项 → 任务关联。
-    rule!("workspace_projects", "core", "all", 435, &[], true),
     // 幂等请求归属（v92）：随项目根一起备份/恢复，保证备份往返后创建重试仍幂等。
     rule!(
         "project_create_requests",
@@ -882,6 +877,15 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         450,
         &["workspace_projects", "tasks"],
+        true
+    ),
+    // v124：关系必须晚于实际 FK 父表；快速备份也全量记录。
+    rule!(
+        "planning_feature_task_links",
+        "planning",
+        "all",
+        452,
+        &["workspace_projects", "planning_features", "tasks"],
         true
     ),
     // 项目级资源弱关联（v69）：目标仍由原模块/外部目录持有，恢复只依赖项目。
@@ -1532,7 +1536,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "comic_prompt_templates",
         "core",
         "all",
-        642,
+        651,
         &["workspace_projects"],
         true
     ),
@@ -1540,7 +1544,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "comic_prompt_versions",
         "core",
         "all",
-        644,
+        652,
         &["comic_prompt_templates"],
         true
     ),
@@ -1548,7 +1552,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "comic_skill_snapshots",
         "core",
         "all",
-        646,
+        653,
         &["workspace_projects"],
         true
     ),

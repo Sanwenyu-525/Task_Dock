@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 mod common;
+mod restore_order;
 mod scale;
 pub(crate) use common::*;
 pub(crate) use scale::*;

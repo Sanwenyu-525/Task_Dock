@@ -1,3 +1,4 @@
+use super::part_02::call_with_visual_files;
 use super::*;
 
 pub fn mcp_result(value: &Value, is_error: bool) -> Value {
@@ -140,6 +141,7 @@ pub fn run_tool_call(
             );
         }
         let mut tool_error = None;
+        let mut visual_files = crate::collab::assets::PendingVisualFiles::default();
         let transaction = ctx.db.with_transaction(|conn| {
             let current_agent = auth::find_active_agent_by_row_id(conn, &ctx.agent.row_id)?;
             let Some(agent) = current_agent else {
@@ -196,7 +198,7 @@ pub fn run_tool_call(
                 }
             }
 
-            match call(&tx_ctx, name, args, Some(conn)) {
+            match call_with_visual_files(&tx_ctx, name, args, Some(conn), Some(&mut visual_files)) {
                 Ok(outcome) => {
                     let result_json = serde_json::to_string(&outcome.value)?;
                     let revision = outcome.changed.as_ref().and_then(|c| c.revision);
@@ -254,6 +256,11 @@ pub fn run_tool_call(
             }
         });
 
+        // Keep newly written images only after the audited SQLite transaction is durable.
+        // The guard remains armed on any business, audit, or commit failure.
+        if transaction.is_ok() {
+            visual_files.commit();
+        }
         if let Some(error) = tool_error {
             if let ToolError::Failed(app_err) = &error {
                 crate::diagnostics::metrics::record_failure("mcp", "tool_call", app_err);

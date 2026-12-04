@@ -35,6 +35,16 @@ pub fn call(
     args: &Value,
     write_conn: Option<&rusqlite::Connection>,
 ) -> Result<CallOutcome, ToolError> {
+    call_with_visual_files(ctx, name, args, write_conn, None)
+}
+
+pub(super) fn call_with_visual_files(
+    ctx: &ToolCtx,
+    name: &str,
+    args: &Value,
+    write_conn: Option<&rusqlite::Connection>,
+    visual_files: Option<&mut crate::collab::assets::PendingVisualFiles>,
+) -> Result<CallOutcome, ToolError> {
     let db = ctx.db.as_ref();
     let agent = &ctx.agent;
     // Agent 共享工作空间工具走统一 service 层（授权、版本、审计都在那一层）。
@@ -57,11 +67,10 @@ pub fn call(
         );
     }
     if crate::collab::mcp_tools::is_owned(name) {
-        return crate::collab::mcp_tools::call(ctx, name, args, write_conn).unwrap_or_else(|| {
-            Err(ToolError::Failed(AppError::NotFound(format!(
-                "未知工具 {name}"
-            ))))
-        });
+        return crate::collab::mcp_tools::call_with_visual_files(
+            ctx, name, args, write_conn, visual_files,
+        )
+        .unwrap_or_else(|| Err(ToolError::Failed(AppError::NotFound(format!("未知工具 {name}")))));
     }
     match name {
         // ── 读工具（scope ∈ {readonly, project_rw}）────────────────

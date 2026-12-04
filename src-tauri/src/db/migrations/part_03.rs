@@ -659,4 +659,6 @@ CREATE INDEX idx_component_scan_runs_source
     // 长期研发需求闭环（v124，2026-12-03）：功能需求 ↔ 全局任务最小关系；
     // 三列外键均级联，纯追加建表，不删用户数据。
     (124, crate::commands::planning::schema::MIGRATION_124),
+    // 可视化弱关联：实体删除与最后一个任务项目来源解除时事务内清理。
+    crate::collab::schema::MIGRATION_125,
 ];
