@@ -33,6 +33,7 @@
 | [`DOMAIN.md`](DOMAIN.md) | 领域定位、九个导航模块职责、公共/D1 专业边界、实体与能力边界 | Current |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 当前调用链、双导航呈现、状态所有权、项目切换隔离、数据流和架构红线 | Current |
 | [`ACCEPTANCE.md`](ACCEPTANCE.md) | 九模块验收矩阵、项目切换隔离专项矩阵、测试覆盖和证据要求 | Current |
+| [长期研发需求管理与交付闭环](long-term-delivery/README.md) | 文档 01–10 与校验包；v124 Feature-Task 后端已实施，P2 前端尚未接入 | Proposed；不替代 D1 验收 |
 | [`IMPLEMENTATION_PROMPT.md`](IMPLEMENTATION_PROMPT.md) | 第二轮修复任务原文 | **Completed / Historical / Do Not Re-run** |
 
 `IMPLEMENTATION_PROMPT.md` 是第二轮历史任务书，保留用于追溯当时的范围、约束和验收要求；它不再是当前待执行任务，不得按其中的旧状态重新开工。

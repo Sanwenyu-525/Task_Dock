@@ -3,11 +3,11 @@
 > 文档状态：Proposed
 > 文档类型：Documentation Integration
 > 责任模块：Architecture Governance
-> 最后更新：2026-12-02
-> 核对基准：`b7b7fd0` + 当前未提交工作树
-> 实现状态：partial（P1–P6 代码已落地；P7 运行态与集成验收未完成）
-> 验证证据：`docs/acceptance/collection-notes-v2-2026-12-02/report.md`（文档包已接入工作树；运行态未执行）
-> 验收结论：NOT_ASSESSED（待 P7 真实运行态验收）
+> 最后更新：2026-12-03
+> 核对基准：`82ca810` + 当前未提交工作树（任务期间并发 checkpoint 至 `696480f`）
+> 实现状态：implemented（P1–P6 已实现并有定向自动化；P7 运行态未验收）
+> 验证证据：`docs/acceptance/collection-notes-v2-2026-12-03/report.md`（第二轮修复与独立验收；运行态未执行）
+> 验收结论：CONDITIONAL_PASS（自动化层通过；运行态未验证）
 
 ## 1. 接入原则
 

@@ -13,7 +13,7 @@
 | 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
 | 替代关系 | 无 |
 
-> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0029）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0030）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0029
+### 全局 ADR 0002–0030
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -59,9 +59,10 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0024](0024-capture-attachment-backup.md) | 收集箱图片附件纳入备份：文件清单、校验与可回滚恢复 | **Proposed（2026-11-28，仅方案与迁移计划；未实施）** |
 | [0025](0025-blur-collapse-transient-overlay.md) | 失焦收起的工作台临时浮层识别（Snipaste 截图误收起修复 + 编辑组合治理） | Accepted（2026-11-29；实机 Snipaste 交互验证待授权） |
 | [0026](0026-atomic-domain-delete-response.md) | 领域物理删除的成功响应与业务原子提交 | Proposed（实现与验证中，未记录用户单独确认） |
-| [0027](0027-project-workspace-single-lifecycle-entry.md) | 项目工作空间作为唯一项目生命周期操作入口；项目中枢独立 UI 收敛退役 | Accepted（2026-12-01；部分替代 ADR-0010 的 UI 职责分配；已实现 2026-12-02，证据见正文 §13） |
+| [0027](0027-project-workspace-single-lifecycle-entry.md) | 项目工作空间作为唯一项目生命周期操作入口；项目中枢独立 UI 收敛退役 | Accepted（2026-12-01；部分替代 ADR-0010 的 UI 职责分配；已实现；正文 §13 为历史，§14 为最终整改记录，[验收与证据](../project-hub/11-ADR-0027最终整改与验收-2026-12-04.md)） |
 | [0028](0028-external-agent-project-isolation.md) | 外部 Agent 访问 Task Dock：readonly 不越过项目 Grant；任务上下文/ Skill / 发现边界 / Token 配置与权限 UI 收口 | Accepted（2026-12-01；实现与验证状态以正文及 09 台账为准） |
-| [0029](0029-visual-workbench-cross-workspace-capability.md) | 可视化工作台作为跨工作空间公共能力：公共 visuals 模块、三种项目身份、Visual Link、Resource Catalog、Agent 接入边界 | **Proposed（2026-12-02，仅方案与文档；未修改源码、未执行测试，待用户确认）** |
+| [0029](0029-visual-workbench-cross-workspace-capability.md) | 可视化工作台作为跨工作空间公共能力：公共 visuals 模块、三种项目身份、Visual Link、Resource Catalog、Agent 接入边界 | **Proposed（待用户确认）**。后续实现与独立验收见[可视化工作台第二轮报告](../visual-workbench/12-第二轮整改验收报告.md)，不视为 ADR 批准。 |
+| [0030](0030-shared-graph-canvas.md) | 公共交互画布与业务专属数据/渲染分离 | **Accepted**；实施和验收状态单独记录，不改变 ADR-0029。 |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 

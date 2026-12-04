@@ -53,18 +53,19 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 剪贴板 | [剪贴板文档总入口](clipboard/README.md)（产品定位、架构、数据模型、安全/授权、UI、IPC、测试、已知问题、文档索引）；安全专项见 `clipboard/security-governance/` |
 | 应用与浏览器 | 应用库沿用 `src/components/apps/AppsPanel.tsx` 与既有导航文档；浏览器（常用网址管理、外部浏览器启动、Favicon）见 [浏览器应用文档](apps/browser/README.md)，含架构、数据模型、UI、图标、安全与验收 |
 | 收集与暂存（快速捕获、收集箱、图片附件、拖入收集） | [收集领域索引](collection/README.md)；窗口细节见 [quick-capture](quick-capture/README.md)，原生 OLE 见 [DRAG_INPUT](DRAG_INPUT.md)，暂存架见 [shelf](shelf/README.md) |
-| 收集与暂存 V2 实施进展（partial） | [总体架构](collection/CONTENT_FLOW_V2.md)、[Shelf 分区与拖拽](shelf/GROUPS_AND_DRAG.md)、[分区投递](shelf/GROUP_DELIVERY.md)、[专注处理](collection/FOCUS_MODE.md)、[批量处理](collection/BATCH_OPERATIONS.md)、[捕获追加笔记](collection/CAPTURE_TO_NOTE_APPEND.md)、[笔记分类标签](notes/CATEGORIES_AND_TAGS.md)、[笔记引用暂存](notes/SHELF_REFERENCES.md)；P1–P6 已落地，P7 运行态未验收；证据见 [进展报告](acceptance/collection-notes-v2-2026-12-02/report.md) |
+| 收集与暂存 V2 实施进展（implemented，运行态未验证） | [总体架构](collection/CONTENT_FLOW_V2.md)、[Shelf 分区与拖拽](shelf/GROUPS_AND_DRAG.md)、[分区投递](shelf/GROUP_DELIVERY.md)、[专注处理](collection/FOCUS_MODE.md)、[批量处理](collection/BATCH_OPERATIONS.md)、[捕获追加笔记](collection/CAPTURE_TO_NOTE_APPEND.md)、[笔记分类标签](notes/CATEGORIES_AND_TAGS.md)、[笔记引用暂存](notes/SHELF_REFERENCES.md)；P1–P6 已实现并有定向自动化，P7 运行态未验收；最新证据见 [第二轮修复与独立验收报告](acceptance/collection-notes-v2-2026-12-03/report.md)（旧的 [12-02 报告](acceptance/collection-notes-v2-2026-12-02/report.md) 已标注 P2 误标更正） |
 | 笔记（长期知识载体、编辑器、自动保存、搜索分页） | [笔记领域索引](notes/README.md)；架构/数据模型/自动保存/搜索/编辑器/来源转换/测试与验收见目录内专题 |
 | Agent 接入与导航 | [适配器](AGENT_ADAPTERS.md)、[覆盖矩阵](../AGENT_COVERAGE_MATRIX.md)、[导航矩阵](../APP_NAVIGATION_MATRIX.md) |
 | Agent 工作空间 | [模块索引](agent-workspace/README.md)；设计与已实现状态分别核对 |
 | 开发效率中枢 | [模块索引](developer-efficiency/README.md)；八项开发效率能力、迭代状态与验收档案 |
 | 协作中心 | [模块索引](collab-center/README.md)；需求、Bug、方案、审批、任务拆解与证据闭环；可视化编辑迁入 Visual Workbench（数据模型与安全章节仍作为现有实现基线） |
 | 可视化工作台 | [Visual Workbench 文档索引](visual-workbench/README.md)（Proposed）；README + 00–09 与 11、ADR-0029、4 份分阶段 Agent 提示词；公共工作空间入口、Visual DSL、Renderer、样式/模板/提示词资源、MCP 与安全规范 |
+| 公共图谱画布与小说知识图谱 | [专题索引](graph-canvas/README.md)、[ADR-0030](adr/0030-shared-graph-canvas.md)；共享视口不持有业务数据 |
 | 知识与 AI 能力中心 | [模块索引](ai-capability-center/README.md)（含 [v1.0 工程文档体系](ai-capability-center/TaskDock_AI能力中心工程文档体系/README.md)，2026-11-29 长期工程设计基线）；知识库、Skill、MCP、项目上下文与能力配方 |
 | 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 [ADR-0013](adr/0013-immersive-workspace-p0.md)（P0、P1、工作空间范围搜索基础版、P2-2、P2-3 已实施；P2-4 Release 未进入，以正文为准） |
 | 项目生命周期与项目管理 | [ADR-0027](adr/0027-project-workspace-single-lifecycle-entry.md)（唯一入口=项目工作空间「项目管理」模块；项目中枢 UI 退役，`project_hub` 领域服务保留）；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，历史设计见 [project-hub](project-hub/README.md) 与 [规划中心](roadmap/planning-center.md) |
 | 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
-| 长期研发需求管理与交付闭环（Proposed） | [专题索引](workspaces/development/long-term-delivery/README.md)；01–09 覆盖产品定位、领域模型、需求分层与追溯契约、UI/UX、质量门禁与验收矩阵、实施计划、Agent 提示词、Windows 需求清单示例、源码核对清单；是 D1 的补充规范，不替代 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md) 与 [ADR-0027](adr/0027-project-workspace-single-lifecycle-entry.md) |
+| 长期研发需求管理与交付闭环（Proposed） | [专题索引](workspaces/development/long-term-delivery/README.md)；01–10 覆盖产品定位、领域模型、需求分层与追溯契约、UI/UX、质量门禁与验收矩阵、实施计划、Agent 提示词、Windows 需求清单示例、源码核对清单与 Feature-Task 关系模型评审；v124 后端已实现，前端尚未接入；是 D1 的补充规范，不替代 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md) 与 [ADR-0027](adr/0027-project-workspace-single-lifecycle-entry.md) |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；00–20：领域模型、模块交互、接口契约、文件安全、Agent 能力、备份恢复与实施路线 |
 | 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)：00–16 + ADR-NOVEL-001/007–013；Phase 0–5 已落地并通过 Dev 验收，31 表 / 79 命令 / 18 模块；UI 与沉浸布局治理基线见 [ui-governance](novel-workspace/ui-governance/README.md)（README + 01–05，6 文件）；本地文本引擎设计见 [text-engine](novel-workspace/text-engine/README.md)（Proposed，未实施） |
 | 游戏工作空间 | [工程文档索引](game-workspace/00-总览与文档索引.md)；内容对象、设计版本、试玩、用例/验收、W6 Agent 交接与 W7 准入边界（未实施） |
