@@ -6,7 +6,7 @@
 > 维护角色：Workbench Shell Maintainer
 > 最后更新：2026-12-05
 > 最后源码核对：2026-12-05
-> 核对基准：HEAD `b3da27e` + 本任务工作树（`src/workbench/WorkbenchShell.tsx`、`src/workbench/workbench.css`、`src/hooks/useNavDragSort.ts`、`src/lib/navReorder.ts`）
+> 核对基准：提交 `e3c8096`（`src/workbench/WorkbenchShell.tsx`、`src/workbench/workbench.css`、`src/hooks/useNavDragSort.ts`、`src/lib/navReorder.ts`）
 > 适用范围：Desktop（大型工作台 `WorkbenchShell`）
 > 事实依据：`src/components/ui` 无通用可排序组件；`useNavDragSort` + `navReorder` 为唯一点击/指针排序实现；`WorkbenchShell.dragSort.test.tsx`、`navReorder.test.ts` 为契约测试
 > 替代关系：无（不替代 [08 交互规范](08-interaction-spec.md) 的状态与键盘契约、[20](20-overlay-and-interaction-infrastructure.md) 的层级刻度、[21](21-style-component-governance.md) 的样式治理，本文只补「可排序导航」这一类控件的拖拽视觉与几何契约）

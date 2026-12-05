@@ -6,7 +6,7 @@
 > 维护角色：Workbench Shell Maintainer
 > 最后更新：2026-12-05
 > 最后源码核对：2026-05-12 → 2026-12-05
-> 核对基准：本任务工作树（未提交前以 `git status` 的改动集为准；提交后见本报告末尾哈希）
+> 核对基准：提交 `e3c8096`（本任务源码 + 文档 + 验收脚本）；工作树其余改动属他人进行中任务
 > 适用范围：Desktop（大型工作台）
 > 事实依据：`src/workbench/WorkbenchShell.tsx`、`src/workbench/workbench.css`、`src/hooks/useNavDragSort.ts`、`src/lib/navReorder.ts`、`src/workbench/WorkbenchShell.dragSort.test.tsx`、`src/lib/navReorder.test.ts`、本目录 `geometry.json` 与 `screenshots/`
 > 替代关系：无
@@ -20,7 +20,7 @@
 | 验收结论 | **CONDITIONAL PASS** |
 | 已实现 | 手柄轨道变量化 + 独立插入指示器（内容区 inset / `--z-content` / 2px 无光晕）+ 槽位吸附预览（`--z-sticky` / 指针穿透 / 抬升面 + 轻描边 + `--elev-2`）+ 无效落点降级 + 拖拽期 hover/× 抑制 |
 | 已测试 | `vitest` 118 项（50 + 13 + 55）全绿；`tsc` 改动文件 0 错误；`vite build` 通过 |
-| 已验证 | C 通道真实浏览器渲染（生产 bundle + IPC mock）：浅色 / 深色 / 1440 / 1920 / 1280 / 图标轨 72px 共 9 个场景，含逐项像素测量 |
+| 已验证 | C 通道真实浏览器渲染（生产 bundle + IPC mock）：浅色 / 深色 / 1440 / 1920 / 1280 / 图标轨 72px / 3× 放大共 13 张截图、11 组逐项几何测量 |
 | 未验证 | 原生 Tauri 窗口（E 通道）真实拖拽；Windows 125%/150% 系统缩放下的原生渲染；真实 SQLite 重启恢复（单测覆盖，未在原生实例验证） |
 | 条件 | 吸附式预览改变了「跟手」手感；主观手感与产品确认、以及原生运行态补充验证，是转入 PASS 的前置 |
 
@@ -126,9 +126,10 @@ Escape / `pointercancel` / `blur` / 组件卸载 → `cleanup()`：不提交、�
 | `npx vitest run src/lib/navVisibility.test.ts src/hooks/useNavOrderDraft.test.tsx src/lib/navOrderIntent.test.ts` | **55 passed** |
 | `npx tsc --noEmit` | 4 error，**全部在他人未提交任务的文件**（`FilesWorkspacePanel.previewPane.test.tsx`、`creative/development/GitRiskPanel.tsx`）；本次改动文件 0 error |
 | `npx vite build` | 通过（26–37s，仅 chunk 体积提示） |
-| `node scripts/styles-guard.mjs` | 通过（无待检查的样式改动，见 §10 复核） |
+| `node scripts/styles-guard.mjs` | 通过（暂存后复跑：「2 个样式文件：未新增字面值，通过」） |
 | `node scripts/docs-check.mjs --strict` | FAIL（仓库既有 21 error / 63 warning，**本次新增文档 0 error 0 warning**，明细见下） |
-| `node scripts/acceptance-nav-drag-visual.mjs` | 9 场景截图 + 逐项几何测量，全部符合预期 |
+| `node scripts/architecture/size-guard.mjs` | FAIL（全仓 20+ 文件超限，**本任务 2 个文件为历史超限**，见 §10 风险 8） |
+| `node scripts/acceptance-nav-drag-visual.mjs` | 13 张截图 + 11 组几何测量，全部符合预期 |
 
 `tsc` 剩余 4 项的归属（`git status` 显示这两个文件是他人进行中改动）：
 
@@ -159,7 +160,7 @@ src/workbench/creative/development/GitRiskPanel.tsx(755,40) TS2304
 | [11-nav-compact-drag.png](screenshots/11-nav-compact-drag.png) | 图标轨 72px | 线 `left 25 / right 49`（in 5..69），不压手柄与 × |
 | [10-nav-drag-zoom.png](screenshots/10-nav-drag-zoom.png) / [12-nav-drag-dark-zoom.png](screenshots/12-nav-drag-dark-zoom.png) | 3× 放大 | 线与手柄、图标、文字、× 的间距可直接目视 |
 
-`geometry.json` 中 9 组记录的关键字段（节选）：
+`geometry.json` 中 11 组记录的关键字段（节选）：
 
 ```text
 向下拖拽 | line 41..159 / top 307.3 | preview top 309.3 | gap 0 | overlaps 0 | hide 0
@@ -183,7 +184,12 @@ src/workbench/creative/development/GitRiskPanel.tsx(755,40) TS2304
    名称提示（既有行为，本轮未处理，建议后续在拖拽开始时临时摘除 `data-tip`）。
 6. **`docs-check --strict` 全仓 FAIL**：21 项既有错误分布在 `docs/apps/browser/README.md`、
    `docs/V05_ROUND2_ACCEPTANCE.md` 等历史/他人文档；本次新增与修改文档未引入新错误。
-7. **样式守卫口径**：`styles-guard` 只检查暂存区；本轮改动暂存后需复跑（结果见 §12）。
+7. **样式守卫口径**：`styles-guard` 只检查暂存区；已在暂存后复跑，结果见 §12。
+8. **文件规模门禁（`size-guard`）全仓 FAIL**：20+ 文件超基线，其中本任务触及的 `WorkbenchShell.tsx`
+   （3909 行 / 基线 3507）与 `workbench.css`（3486 行 / 基线 3311）本就超限，本轮净增 +26 / +58 行
+   （加注释与新规则，同时删掉旧 `.wb-nav-drop-line` 全宽线与光晕）。按 AGENTS.md「最小改动、不顺手重构」，
+   本轮不做拆分；建议后续按 `CODING_STANDARDS §11` 把导航区与拖拽层从 `WorkbenchShell` 拆出、
+   导航样式从 `workbench.css` 分文件。
 
 ## 11. 其他模块发现的同类问题（只登记，未修改）
 
@@ -197,5 +203,10 @@ src/workbench/creative/development/GitRiskPanel.tsx(755,40) TS2304
 ## 12. 交付核对
 
 - 改动文件：见 §5（源码 4 个 + 测试 2 个 + 文档 4 个 + 验收脚本 1 个 + 本报告与截图目录）。
-- 暂存复核：`git diff --cached` 只包含本任务路径（无他人改动）。
-- 样式守卫复跑、`docs-check` 定向复核结果与提交哈希见提交后补记。
+- 暂存复核：`git diff --cached` 只包含本任务路径（26 个文件，无他人改动）。
+- 样式守卫：暂存后复跑通过（`2 个样式文件：未新增字面值`）。
+- `docs-check` 定向：错误文件集为 `docs/apps/browser/README.md`、`docs/V05_ROUND2_ACCEPTANCE.md`、
+  `docs/component-library/13-V3.1纠偏与验收报告.md`、`docs/acceptance/ui-refine-round2-2026-12-05/report.md`、
+  `src-tauri/src/db/migrations.rs`；本任务文档均不在其中。
+- 提交：`e3c8096` — `fix(nav): 独立插入指示器 + 固定手柄轨道 + 槽位吸附预览`；本报告补记单独提交。
+- 工作树：提交后本任务相关路径 `git status` 干净，剩余 290 项均为他人进行中改动（未触碰）。
