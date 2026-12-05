@@ -174,6 +174,10 @@ taskdock sync resolve <conflict_id> --resolution db|file|dismiss [--json]
 CLI 写成功后，UI 通过既有事件机制刷新（CLI 是独立进程，无法 emit Tauri 事件 → UI 在
 `agent-activity` 轮询/页面激活时刷新；文档明确该限制，不做假实时）。
 
+工作台设置页在只读状态接收当前项目 `project.update` 的提交并重读项目资料。编辑期间保留草稿，
+基础信息和目标资料均按打开时的项目根版本保存；CLI 并发更新后，旧版本写入返回冲突。
+基础信息的桌面 IPC 新增可选 `expectedProjectRevision`，旧调用方可省略，CLI 参数与版本口径保持兼容。
+
 ## `taskdock project create`（2026-11-21）
 
 ```text

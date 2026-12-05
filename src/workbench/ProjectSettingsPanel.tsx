@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { CollapsibleSection, ConfirmDialog, DatePicker, Select, WorkspaceState } from "../components/ui";
+import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
 import { useModuleGuard } from "../lib/moduleGuard";
 import type { DevProject, WorkspaceKind, WorkspaceProject } from "../lib/bridge";
 import {
@@ -35,7 +36,7 @@ import {
   workspaceProjectSetStatus,
   type ProjectHubProjectSummary,
 } from "../lib/bridge";
-import { errorMessage } from "../lib/errors";
+import { errorMessage, normalizeError } from "../lib/errors";
 import { pickFolder } from "../lib/filesWorkspace/folderPicker";
 import {
   CAPABILITY_STATE_LABEL,
@@ -64,6 +65,7 @@ export interface ProjectSettingsPanelProps {
 }
 
 type RootRefreshMode = "read" | "write-recovery" | "committed";
+const PROJECT_ROOT_OPERATIONS = ["project"];
 
 export default function ProjectSettingsPanel({
   project,
@@ -78,7 +80,8 @@ export default function ProjectSettingsPanel({
   isCurrentProject,
   openFolder,
 }: ProjectSettingsPanelProps) {
-  const [editing, setEditing] = useState(false);
+  const [editingRevision, setEditingRevision] = useState<number | null>(null);
+  const editing = editingRevision !== null;
   const [editName, setEditName] = useState("");
   const [editKind, setEditKind] = useState<WorkspaceKind>("general");
   const [editRoot, setEditRoot] = useState("");
@@ -87,12 +90,7 @@ export default function ProjectSettingsPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  /**
-   * 项目根目标资料（ADR-0027 §3.4）：目标 / 描述 / 目标日期属于
-   * `workspace_projects`，`WorkspaceProject` 不携带它们，因此单独读一次项目根快照，
-   * 用 `ProjectRootPatch` + 项目根 revision 写回。**不与上面的 `workspace_project_save`
-   * 合并成一次保存**：两个命令各自成事务，合并按钮会造成「部分保存后显示整体成功」。
-   */
+  // ADR-0027 §3.4：根目标资料有独立快照和事务，避免与 workspace_project_save 部分成功。
   const [rootInfo, setRootInfo] = useState<ProjectHubProjectSummary | null>(null);
   const [rootInfoLoading, setRootInfoLoading] = useState(false);
   const [rootInfoError, setRootInfoError] = useState<string | null>(null);
@@ -114,7 +112,7 @@ export default function ProjectSettingsPanel({
   // 归档后立刻收起编辑表单：归档期间不允许再保存项目元数据。
   useEffect(() => {
     if (archived) {
-      setEditing(false);
+      setEditingRevision(null);
       setEditingRoot(false);
       setConfirmDelete(false);
     }
@@ -171,7 +169,10 @@ export default function ProjectSettingsPanel({
       rootLifetime.current += 1;
     };
   }, [project.id, loadRootInfo]);
-
+  useProjectOperationRefresh(project.id, PROJECT_ROOT_OPERATIONS, () => {
+    void loadRootInfo(project.id, "read");
+    void onProjectsChanged().catch((cause) => onNotice("error", `刷新项目列表失败：${errorMessage(cause)}`));
+  }, editing || editingRoot || busy || rootBusy || rootRecovery !== "read");
 
   /** 能力卡的真实状态计数（来自声明式能力清单，不写死）。 */
   const capabilityStats = useMemo(() => {
@@ -190,16 +191,15 @@ export default function ProjectSettingsPanel({
   }, [profile.capabilities]);
 
   const startEdit = useCallback(() => {
-    if (project.status === "archived") {
-      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
-      return;
-    }
+    if (project.status === "archived") return onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
+    const revision = project.revision ?? 0;
+    if (!Number.isSafeInteger(revision) || revision < 1) return onNotice("error", "项目缺少有效版本，请重新打开项目设置");
     setEditName(project.name);
     setEditKind(project.kind);
     setEditRoot(project.rootPath);
     setEditDev(project.devProjectId ?? "");
     setEditNote(project.note);
-    setEditing(true);
+    setEditingRevision(revision);
     setConfirmDelete(false);
   }, [project, onNotice]);
 
@@ -224,35 +224,33 @@ export default function ProjectSettingsPanel({
   }, [editRoot, project, onNotice]);
 
   const saveEdit = useCallback(async () => {
-    if (project.status === "archived") {
-      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
-      return;
-    }
-    const targetId = project.id;
+    if (project.status === "archived") return onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
+    if (editingRevision === null) return;
     setBusy(true);
     try {
       await workspaceProjectSave({
-        id: targetId,
-        name: editName.trim() || project.name,
-        kind: editKind,
-        rootPath: editRoot.trim() || null,
-        devProjectId: editDev.trim() || null,
-        note: editNote.trim() || null,
+        id: project.id, name: editName.trim() || project.name, kind: editKind,
+        rootPath: editRoot.trim() || null, devProjectId: editDev.trim() || null,
+        note: editNote.trim() || null, expectedProjectRevision: editingRevision,
       });
       await onProjectsChanged();
       if (!isCurrentProject()) {
         onNotice("info", "上一项目的修改已保存；当前已切换到其他项目");
         return;
       }
-      setEditing(false);
+      setEditingRevision(null);
       await onReloadContext();
+      if (!editingRoot) void loadRootInfo(project.id, "read");
       onNotice("ok", "项目信息已保存");
     } catch (e) {
-      onNotice("error", `保存项目失败：${errorMessage(e)}`);
+      const error = normalizeError(e);
+      if (error.category !== "conflict") return onNotice("error", `保存项目失败：${error.message}`);
+      onNotice("error", "项目已在别处更新，当前填写内容已保留。取消编辑后可重新打开并读取最新版。");
+      if (isCurrentProject()) await onProjectsChanged().catch((cause) => onNotice("error", `刷新项目列表失败：${errorMessage(cause)}`));
     } finally {
       setBusy(false);
     }
-  }, [project, editName, editKind, editRoot, editDev, editNote, onProjectsChanged, isCurrentProject, onReloadContext, onNotice]);
+  }, [project, editName, editKind, editRoot, editDev, editNote, editingRevision, editingRoot, loadRootInfo, onProjectsChanged, isCurrentProject, onReloadContext, onNotice]);
 
   const startEditRoot = useCallback(() => {
     if (project.status === "archived") {
@@ -371,7 +369,7 @@ export default function ProjectSettingsPanel({
         return;
       }
       setConfirmDelete(false);
-      setEditing(false);
+      setEditingRevision(null);
       onNotice("ok", "项目已删除；外部文件、全局任务与共享资源未受影响");
     } catch (e) {
       onNotice("error", `删除项目失败：${errorMessage(e)}`);
@@ -397,7 +395,7 @@ export default function ProjectSettingsPanel({
     setEditRoot(project.rootPath);
     setEditDev(project.devProjectId ?? "");
     setEditNote(project.note);
-    setEditing(false);
+    setEditingRevision(null);
     discardRootEdit();
     setConfirmDelete(false);
   }

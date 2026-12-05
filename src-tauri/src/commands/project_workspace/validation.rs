@@ -13,6 +13,7 @@ pub fn row_to_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceProj
         name: row.get("name")?,
         kind: row.get("kind")?,
         status: row.get("status")?,
+        revision: row.get("revision")?,
         root_exists: !root_path.is_empty() && Path::new(&root_path).is_dir(),
         root_path,
         dev_project_exists: dev_project_name.is_some(),
@@ -199,7 +200,7 @@ pub fn chapter_project_id(conn: &Connection, id: &str) -> AppResult<String> {
 pub fn read_project(conn: &Connection, id: &str) -> AppResult<WorkspaceProject> {
     conn.query_row(
         "SELECT p.id, p.name, p.kind, p.status, p.root_path, p.dev_project_id,
-                p.note, p.created_at, p.updated_at,
+                p.note, p.created_at, p.updated_at, p.revision,
                 d.name AS dev_project_name,
                 (SELECT COUNT(*) FROM workspace_items i WHERE i.project_id = p.id) AS item_count,
                 (SELECT COUNT(*) FROM workspace_task_links l WHERE l.project_id = p.id) AS task_link_count

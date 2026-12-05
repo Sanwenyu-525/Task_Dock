@@ -19,7 +19,7 @@ pub fn workspace_project_list_impl(
     };
     db.with_read(|conn| {
         let sql = "SELECT p.id, p.name, p.kind, p.status, p.root_path, p.dev_project_id,
-                          p.note, p.created_at, p.updated_at,
+                          p.note, p.created_at, p.updated_at, p.revision,
                           d.name AS dev_project_name,
                           (SELECT COUNT(*) FROM workspace_items i WHERE i.project_id = p.id) AS item_count,
                           (SELECT COUNT(*) FROM workspace_task_links l WHERE l.project_id = p.id) AS task_link_count
@@ -52,6 +52,20 @@ pub fn workspace_project_save_impl(
     dev_project_id: Option<String>,
     note: Option<String>,
 ) -> AppResult<WorkspaceProject> {
+    workspace_project_save_checked_impl(db, id, name, kind, root_path, dev_project_id, note, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn workspace_project_save_checked_impl(
+    db: &Db,
+    id: Option<String>,
+    name: String,
+    kind: String,
+    root_path: Option<String>,
+    dev_project_id: Option<String>,
+    note: Option<String>,
+    expected_project_revision: Option<i64>,
+) -> AppResult<WorkspaceProject> {
     let name = validate_text(&name, "项目名称", MAX_NAME_CHARS, false)?;
     let kind = validate_enum(&kind, "项目类型", PROJECT_KINDS)?;
     let root_path = validate_root_path(root_path)?;
@@ -61,6 +75,9 @@ pub fn workspace_project_save_impl(
         Some(value) => validate_text(&value, "备注", MAX_NOTE_CHARS, true)?,
     };
     let id = id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if id.is_none() && expected_project_revision.is_some() {
+        return Err(AppError::Validation("新建项目不能携带起始版本".into()));
+    }
 
     let saved_id = match id {
         None => {
@@ -86,8 +103,7 @@ pub fn workspace_project_save_impl(
         }
         Some(id) => {
             db.with_transaction(|conn| {
-                // 本机工作空间编辑器（单一本地人类）：名称/类型是同一入口的编辑字段，
-                // 不是并发补丁通道；按领域内部接口写入，revision 照常 +1。
+                // 项目根版本比对和工作空间字段写入共用事务，旧调用方仍可省略版本。
                 crate::project_hub::service::apply_project_root_fields_tx(
                     conn,
                     &id,
@@ -96,7 +112,7 @@ pub fn workspace_project_save_impl(
                         kind: Some(kind),
                         ..Default::default()
                     },
-                    None,
+                    expected_project_revision,
                 )?;
                 conn.execute(
                     "UPDATE workspace_projects
@@ -252,4 +268,66 @@ pub fn workspace_instance_save_impl(
         Ok(())
     })?;
     workspace_instance_get_impl(db, project_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project_hub::service::{update_project, ProjectRootPatch};
+
+    #[test]
+    fn checked_project_save_rejects_stale_workspace_fields_as_one_transaction() {
+        let db = Db::open_in_memory().unwrap();
+        let original = workspace_project_save_impl(
+            &db,
+            None,
+            "旧标题".into(),
+            "novel".into(),
+            None,
+            None,
+            Some("原备注".into()),
+        )
+        .unwrap();
+        let changed = update_project(
+            &db,
+            &original.id,
+            ProjectRootPatch {
+                name: Some("CLI 改名".into()),
+                description: Some("CLI 描述".into()),
+                expected_project_revision: Some(original.revision),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let desktop_save = |name: &str, revision| {
+            workspace_project_save_checked_impl(
+                &db,
+                Some(original.id.clone()),
+                name.into(),
+                "novel".into(),
+                None,
+                None,
+                Some("桌面草稿备注".into()),
+                Some(revision),
+            )
+        };
+        assert!(matches!(
+            desktop_save("旧标题", original.revision),
+            Err(AppError::Conflict(_))
+        ));
+        let read_back = workspace_project_get_impl(&db, &original.id).unwrap();
+        assert_eq!(
+            (read_back.name.as_str(), read_back.note.as_str()),
+            ("CLI 改名", "原备注")
+        );
+        assert_eq!(read_back.revision, changed.revision);
+        let saved = desktop_save(&read_back.name, read_back.revision).unwrap();
+        assert_eq!(
+            (saved.name.as_str(), saved.note.as_str()),
+            ("CLI 改名", "桌面草稿备注")
+        );
+        assert_eq!(saved.revision, changed.revision + 1);
+        let listed = workspace_project_list_impl(&db, None).unwrap();
+        assert_eq!(listed[0].revision, saved.revision);
+    }
 }

@@ -11,6 +11,7 @@ pub struct WorkspaceProject {
     pub name: String,
     pub kind: String,
     pub status: String,
+    pub revision: i64,
     /// 只登记路径，绝不写入；空串 = 未设置。
     pub root_path: String,
     /// 读时计算：root_path 当前是否存在且为目录（不落库）。

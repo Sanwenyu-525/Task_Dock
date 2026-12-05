@@ -101,9 +101,19 @@ pub fn workspace_project_save(
     root_path: Option<String>,
     dev_project_id: Option<String>,
     note: Option<String>,
+    expected_project_revision: Option<i64>,
 ) -> AppResult<WorkspaceProjectSaved> {
     Ok(WorkspaceProjectSaved {
-        project: workspace_project_save_impl(&db, id, name, kind, root_path, dev_project_id, note)?,
+        project: workspace_project_save_checked_impl(
+            &db,
+            id,
+            name,
+            kind,
+            root_path,
+            dev_project_id,
+            note,
+            expected_project_revision,
+        )?,
     })
 }
 

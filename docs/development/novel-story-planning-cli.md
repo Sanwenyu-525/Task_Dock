@@ -198,3 +198,9 @@ CLI授权、计数、内容与资源版本来自同一SQLite读取快照。最�
 实际独立 CLI 进程专项通过，覆盖小说过期预览、明确级联、跨进程重放一次、撤权拒绝及 SQLite 写入检查；证据见 `common-item-delete-real-process.log`、`common-item-delete-process-binaries.json`。随后加入游戏对象关联后，当前工作树 MSVC 构建和 Rust 定向 10 项通过，证据见 `common-item-delete-game-links-rust.log`。桌面组件已验证确认框显示子项与游戏对象关联数量、取消不写和提交携带原预览，最新整组测试与 TypeScript 见 `common-item-delete-settings-ui-final.log`、`common-item-delete-settings-typecheck-final.log`。
 
 仍待原生 Dev 确认桌面事项级联删除、世界观删除、项目设置双向同步、本章资料旧稿冲突。文档已同步原公共接口说明、功能矩阵和小说接入清单。Breaking Change: No；无数据库迁移、依赖或启动方式变化。
+
+## 项目设置与 CLI 并发（2026-12-05）
+
+设置页此前只在切换项目时加载目标资料，且基础设置保存携带整份旧名称与备注，可能覆盖 CLI 刚保存的名称。只读状态现在订阅当前项目的提交并刷新根快照与项目列表；编辑期间保留草稿。基础设置由列表快照取得同一事务读取的项目根版本，保存时与项目字段一起比对，冲突整笔拒绝。复用原项目根 revision，无数据库迁移；旧桌面调用仍可省略新增版本参数。Breaking Change: No。
+
+外部更新复现在 `project-settings-external-before.log`。改后定向 Rust 工作空间 23 项、公共事项 10 项、前端 7 文件 166 项、完整 TypeScript 和实际独立 CLI 进程均通过。证据见 `novel-shared-settings-rust-final.log`、`common-item-delete-game-links-tests-final.log`、`novel-shared-settings-ui-final.log`、`novel-shared-settings-typecheck-final.log`、`novel-shared-settings-real-cli-final.log`。已验证项目根改名后旧基础表单不写备注，重新取得版本后可保留新版标题并补写备注。项目设置的原生双向验证仍待执行。

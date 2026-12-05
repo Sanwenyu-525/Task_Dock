@@ -66,7 +66,7 @@ function makeProject(over: Partial<WorkspaceProject> = {}): WorkspaceProject {
     devProjectName: null,
     note: "初稿阶段",
     itemCount: 0,
-    taskLinkCount: 0,
+    taskLinkCount: 0, revision: 7,
     createdAt: STAMP,
     updatedAt: STAMP,
     ...over,
@@ -220,7 +220,7 @@ describe("ProjectSettingsPanel · 编辑守卫与写操作", () => {
     await waitFor(() => {
       expect(bridge.workspaceProjectSave).toHaveBeenCalledWith(
         expect.objectContaining({
-          id: "p1",
+          id: "p1", expectedProjectRevision: 7,
           name: "小说 A 改名",
           kind: "novel",
           rootPath: "D:\\Novel\\A",

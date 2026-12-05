@@ -2544,13 +2544,11 @@ export const notesList = (opts?: {
     offset: opts?.offset ?? null,
   });
 
-
 export const workspaceProjectList = (status?: WorkspaceProjectStatus | null) =>
   invoke<{ projects: WorkspaceProject[] }>("workspace_project_list", { status: status ?? null });
 
 export const workspaceProjectGet = (id: string) =>
   invoke<{ project: WorkspaceProject }>("workspace_project_get", { id });
-
 
 export const workspaceProjectProgress = (projectId: string) =>
   invoke<WorkspaceProjectProgress>("workspace_project_progress", { projectId });
@@ -2570,6 +2568,7 @@ export const workspaceProjectSave = (input: {
   rootPath?: string | null;
   devProjectId?: string | null;
   note?: string | null;
+  expectedProjectRevision?: number;
 }) =>
   invoke<{ project: WorkspaceProject }>("workspace_project_save", {
     id: input.id ?? null,
@@ -2578,6 +2577,7 @@ export const workspaceProjectSave = (input: {
     rootPath: input.rootPath ?? null,
     devProjectId: input.devProjectId ?? null,
     note: input.note ?? null,
+    ...(input.expectedProjectRevision === undefined ? {} : { expectedProjectRevision: input.expectedProjectRevision }),
   });
 
 /**

@@ -28,6 +28,7 @@ export interface WorkspaceProject {
   name: string;
   kind: WorkspaceKind;
   status: WorkspaceProjectStatus;
+  revision?: number;
   rootPath: string;
   rootExists: boolean;
   devProjectId: string | null;
