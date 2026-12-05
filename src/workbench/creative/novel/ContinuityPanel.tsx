@@ -37,6 +37,7 @@ import {
 import type { CreativeModuleProps } from "../types";
 import { useContinuityData } from "./useContinuityData";
 import { useContinuityActions } from "./useContinuityActions";
+import type { ContinuityFindingDeletePreview } from "./continuityIpc";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import {
@@ -491,7 +492,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
   const [selectedRules, setSelectedRules] = useState<string[]>([]);
   const [filter, setFilter] = useState<ContinuityFilter>("open");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelContinuityFinding | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ContinuityFindingDeletePreview | null>(null);
   const rulesInitializedRef = useRef(false);
   useEffect(() => {
     setSelectedId(null); setScopeKind("book"); setScopeId(""); setSelectedRules([]); setFilter("open");
@@ -544,10 +545,9 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
       ? CONTINUITY_SCOPE_LABELS.book
       : scopeOptions.find((option) => option.value === scopeId)?.label ??
         CONTINUITY_SCOPE_LABELS[scopeKind];
-
-  const { busy, running, actionError, setActionError, runCheck, updateFinding, deleteFinding } = useContinuityActions({
+  const { busy, running, actionError, setActionError, runCheck, updateFinding, previewDelete, deleteFinding } = useContinuityActions({
     projectId, archived, onNotice, data, scopeKind, scopeId, selectedRules, reasonTarget: reasonView?.target ?? null, deleteTarget,
-    onUpdated: id => { setReasonDraft(null); setSelectedId(id); },
+    onDeletePreview: setDeleteTarget, onUpdated: id => { setReasonDraft(null); setSelectedId(id); },
     onDeleted: id => { setDeleteTarget(null); setSelectedId(null); setReasonDraft(current => current?.target.id === id ? null : current); },
   });
   function changeReason(value: string) {
@@ -941,7 +941,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                   onDiscardReason={() => setReasonDraft(null)}
                   writeBlocked={missing}
                   onAction={updateFinding}
-                  onDelete={setDeleteTarget}
+                  onDelete={(finding) => void previewDelete(finding)}
                 />
               ) : (
                 <WorkspaceState
@@ -966,7 +966,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
         confirmLabel="删除问题"
         detail={
           deleteTarget
-            ? `“${deleteTarget.title}”及其证据与状态历史会删除；正文、时间线、人物与设定不受影响。只有已驳回 / 已修复 / 需复核的问题可删除。`
+            ? `“${deleteTarget.target.title}”及其 ${deleteTarget.impact.evidenceDeleted} 条证据、${deleteTarget.impact.historyEntriesDeleted} 条状态历史会删除。正文、时间线、人物与设定保留。`
             : undefined
         }
         onCancel={() => setDeleteTarget(null)}

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import type { AgentOperation } from "../../../lib/bridge";
 import { props, finding, snapshot } from "./continuityCliFixtures";
-const api = vi.hoisted(() => ({ novelChapterList: vi.fn(), novelScenePlanningSnapshot: vi.fn(), novelContinuitySnapshot: vi.fn(), novelContinuityRun: vi.fn(), novelContinuityFindingUpdate: vi.fn(), novelContinuityFindingDelete: vi.fn() }));
+const api = vi.hoisted(() => ({ novelChapterList: vi.fn(), novelScenePlanningSnapshot: vi.fn(), novelContinuitySnapshot: vi.fn(), novelContinuityRun: vi.fn(), novelContinuityFindingUpdate: vi.fn(), novelContinuityFindingDelete: vi.fn(), novelContinuityFindingDeletePreview: vi.fn() }));
 vi.mock("./ipc", () => api);
 vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 import { ContinuityPanel } from "./ContinuityPanel";
@@ -61,12 +61,14 @@ it("外部进入已修复终态时原因草稿仍可复制和主动放弃", asyn
 it("删除确认使用打开时的版本，外部刷新不能替换确认基线", async () => {
   api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding({ status: "stale" })], 7));
   render(<ContinuityPanel {...props()} />); await reason();
+  api.novelContinuityFindingDeletePreview.mockResolvedValueOnce({ projectId: "p1", target: finding({ status: "stale" }), canDelete: true, previewHash: "continuity-preview", impact: { evidenceDeleted: 1, historyEntriesDeleted: 0 } });
   fireEvent.click(screen.getByRole("button", { name: "删除这条已处理问题" }));
+  await screen.findByRole("dialog", { name: "删除这条连续性问题？" });
   api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding({ revision: 4, status: "stale" })], 8)); publish("delete-baseline-updated");
   await waitFor(() => expect(api.novelContinuitySnapshot).toHaveBeenCalledTimes(2));
   api.novelContinuityFindingDelete.mockRejectedValue(new Error("删除版本冲突"));
   fireEvent.click(screen.getByRole("button", { name: "删除问题" })); await screen.findByText("删除版本冲突");
-  expect(api.novelContinuityFindingDelete).toHaveBeenCalledWith("p1", "f1", 1);
+  expect(api.novelContinuityFindingDelete).toHaveBeenCalledWith("p1", "f1", 1, "continuity-preview");
 });
 
 it.each(["run", "finding"])("缺少版本时禁止 %s 写入", async mode => {

@@ -1,6 +1,6 @@
 # 小说故事规划 CLI 接入
 
-最新进展（2026-12-05）：CLI 固定业务 79/79、增量辅助读取 3/3，覆盖当前 82 项已发布小说 IPC。已通过十六组真实桌面脚本场景，原生验收按[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)逐项记录。
+最新进展（2026-12-05）：CLI 固定业务 79/79、增量辅助读取 3/3，覆盖当前 82 项已发布小说 IPC。十六组真实桌面全量脚本已通过，另有七组审校、连续性、场景移章和弧光定向场景通过。原生验收按[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)逐项记录。
 
 ## 根因与修改
 
@@ -237,6 +237,14 @@ node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --ori
 
 稿件历史的恢复旧稿保护在真实桌面复验通过。同期发现快照删除只核对快照和稿件历史版本，CLI 新增审校引用时版本不变，旧确认仍删除了快照。基线证据 `tmp/acceptance/novel-cli/run-LdJSC0/evidence.json`。桌面恢复和删除现在读取 CLI 同源的服务端影响预览并在写事务中重验指纹，确认框展示影响计数，面板保留冲突提示供重新预览。新版真实 CLI 和桌面十四组全过，覆盖新增审校定位与新正文拒绝旧恢复、恢复前快照回读、新引用拒绝旧删除、重新预览后解除引用且保留证据。证据 `tmp/acceptance/novel-cli/run-HsF80N/evidence.json`。相关前端回归 28 项、隔离 TypeScript 和 MSVC 构建通过。
 
-真实桌面复现了卷章确认未绑定影响预览的缺陷。旧确认只传卷 ID，CLI 在预览后新增的章节仍被级联删除。基线证据 `tmp/acceptance/novel-cli/run-WnrmTG/evidence.json`。桌面改为提交项目、版本和预览指纹，由 CLI 同源的删除事务校验。保存草稿后重新查询影响，再由作者确认。新版十六组全过，确认新增章节时旧卷确认拒绝、重新确认后删除两章、章删除仅清除审校定位且保留证据。证据 `tmp/acceptance/novel-cli/run-kuPxnV/evidence.json`。前端回归 58 项、隔离 TypeScript 和 MSVC 构建通过。
+真实桌面复现了卷章确认未绑定影响预览的缺陷。旧确认只传卷 ID，CLI 在预览后新增的章节仍被级联删除。基线证据 `tmp/acceptance/novel-cli/run-WnrmTG/evidence.json`。桌面改为提交项目、版本和预览指纹，由 CLI 同源的删除事务校验。保存草稿后重新查询影响，再由作者确认。新版十六组全过，确认新增章节时旧卷确认拒绝、重新确认后删除两章、章删除仅清除审校定位且保留证据。证据 `tmp/acceptance/novel-cli/run-kuPxnV/evidence.json`。前端回归 58 项、隔离 TypeScript 和 MSVC 构建通过。合并快照的稿件历史、卷章删除与线索 Rust 回归共 21 项，注册 Agent 独立 CLI 进程 1 项通过，日志位于 `tmp/acceptance/novel-cli-completion/structure-preview-tests-*.log` 和 `structure-preview-real-cli-process.log`。
+
+原生联合回归复现了外部章节变动使已打开菜单消失的问题，证据 `tmp/acceptance/novel-cli/run-5Za9n8/evidence.json`。章节树收到 CLI 提交后采用后台刷新，保留当前树和菜单直到更新数据。此后在章节菜单已打开时从 CLI 新建另一章，新章出现后原菜单仍能完成删除预览，审校原文和证据保留。证据为 `tmp/acceptance/novel-cli/run-RYaoq6/evidence.json` 的对应通过场景。
+
+审校和连续性删除使用 CLI 同源预览。原生脚本同时发现窄内容区中筛选栏换行会把问题列表挤到详情卡片下方，证据 `tmp/acceptance/novel-cli/run-3OTttu/evidence.json`。窄布局改由主列滚动，清单和详情按内容保持各自高度。五个定向场景全过，涵盖新增问题拒绝旧轮次确认、作者驳回后删除两条连续性证据和两条历史、运行规则并从 CLI 回读命中、单条问题删除保留同轮其他问题、场景移章后呈现跟随且原审校与连续性范围提示失效。证据 `tmp/acceptance/novel-cli/run-3b3Cd1/evidence.json`，移章独立 CLI 回读另见 `tmp/acceptance/novel-cli-completion/scene-move-probe-LrF4oM/evidence.json`。审校与连续性前端定向回归 61 项通过。
+
+桌面人物弧光、弧光节点和关系阶段删除共用 CLI 影响预览，确认时写事务验证版本及指纹。真实桌面验证新增节点后拒绝旧弧光确认，再次预览明确删除两个节点。单独删除节点与阶段后，CLI 确认弧光、人物关系和正文保留。两组定向证据 `tmp/acceptance/novel-cli/run-mKejew/evidence.json`。隔离 MSVC 构建通过，审校、连续性和弧光共 106 项前端回归通过。同一新版 CLI 的独立注册 Agent 进程专项 1 项通过，证据 `tmp/acceptance/novel-cli-completion/review-arc-exact-real-cli-process.log`。
+
+整套脚本发现删除所选人物最后一条弧光后会跳到另一人物，复现见 `tmp/acceptance/novel-cli/run-HudtNK/evidence.json`。弧光快照的人物摘要只覆盖已有弧光的人物，现只在没有显式选择时用它回填默认人物。带另一位有弧光人物的原生复验验证了删除后保留原选择、继续新建和操作同一人物的弧光，证据 `tmp/acceptance/novel-cli/run-2wiLiC/evidence.json`，该次弧光组件回归 46 项通过。
 
 CLI 项目根补齐 `--goal` 更新与 `summary.targetDate` 回读。真实进程用遗留项目发现没有活动计划时会出现 `DATABASE` 错误，根因是把空 `active_plan_id` 解码为必填字符串。现按可空字段读取，旧项目无需迁移即可返回详情。Rust 项目更新 5 项通过，独立注册 Agent 进程组通过，包含无活动计划、设置及清空目标与日期、旧版本和多余参数拒绝。证据 `project-metadata-rust-tests-final.log`、`project-metadata-real-process-final.log`、`project-metadata-process-hashes.json`。

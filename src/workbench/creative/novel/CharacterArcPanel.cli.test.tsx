@@ -6,7 +6,7 @@ import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore"
 import type { AgentOperation } from "../../../lib/bridge";
 import { dirtyModuleGuard } from "../../../lib/moduleGuard";
 
-const api = vi.hoisted(() => ({ novelCharacterArcSnapshot: vi.fn(), novelChapterList: vi.fn(),
+const api = vi.hoisted(() => ({ novelArcDeletePreview: vi.fn(), novelCharacterArcSnapshot: vi.fn(), novelChapterList: vi.fn(),
   novelCharacterArcSave: vi.fn(), novelCharacterArcNodeSave: vi.fn(), novelRelationStageSave: vi.fn(),
   novelCharacterArcDelete: vi.fn(), novelCharacterArcNodeDelete: vi.fn(), novelRelationStageDelete: vi.fn(),
   novelCharacterList: vi.fn(), novelCharacterRelationList: vi.fn(), novelScenePlanningSnapshot: vi.fn(),
@@ -168,22 +168,66 @@ it("所属关系被外部删除时仍保留阶段草稿且禁止提交", async (
   expect(screen.queryByDisplayValue("父关系删除后保留")).toBeNull();
 });
 
-it.each([
-  ["arc", "novelCharacterArcDelete", "删除弧光", arc.id],
-  ["node", "novelCharacterArcNodeDelete", "删除节点", node.id],
-  ["stage", "novelRelationStageDelete", "删除阶段", stage.id],
-] as const)("%s 删除携带确认对象的版本，失败后不自动重试", async (kind, apiName, label, id) => {
+it("删除弧光展示节点数并绑定预览版本，取消不发起删除", async () => {
+  api.novelArcDeletePreview.mockResolvedValue({
+    projectId: "p1", target: { ...arc, revision: 8 }, impact: { arcNodes: 2 }, previewHash: "arc-proof",
+  });
   render(<CharacterArcPanel {...props} />);
-  if (kind === "stage") {
+  const remove = await screen.findByRole("button", { name: `删除弧光 ${arc.title}` });
+  fireEvent.click(remove);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(/2 个弧光节点/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(api.novelCharacterArcDelete).not.toHaveBeenCalled();
+
+  fireEvent.click(remove);
+  const confirmed = await screen.findByRole("dialog");
+  fireEvent.click(within(confirmed).getByRole("button", { name: "删除弧光" }));
+  await waitFor(() => expect(api.novelCharacterArcDelete).toHaveBeenCalledWith("p1", arc.id, 8, "arc-proof"));
+});
+
+it("读不到弧光影响时拒绝打开删除确认", async () => {
+  api.novelArcDeletePreview.mockRejectedValue(new Error("影响读取失败"));
+  render(<CharacterArcPanel {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: `删除弧光 ${arc.title}` }));
+  await screen.findByText(/无法读取删除影响：影响读取失败/);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(api.novelCharacterArcDelete).not.toHaveBeenCalled();
+});
+
+it("最后一条弧光删除后保留所选人物，即使其他人物仍有弧光", async () => {
+  const otherArc = { ...arc, id: "other-arc", characterId: "other-character", characterName: "其他人物", title: "另一人的弧光" };
+  api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc, otherArc], nodes: [], relationStages: [] });
+  api.novelCharacterList.mockResolvedValue({ characters: [{ id: arc.characterId, name: arc.characterName }], total: 1 });
+  render(<CharacterArcPanel {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: `选择人物「${arc.characterName}」` }));
+  api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [otherArc], nodes: [], relationStages: [] });
+  publish("novel.character_arc");
+  await screen.findByText("该人物还没有弧光");
+  expect(screen.queryByRole("button", { name: `弧光 ${otherArc.title}` })).toBeNull();
+});
+
+it.each([
+  ["arc", "novelCharacterArcDelete", "删除弧光", arc],
+  ["arc-node", "novelCharacterArcNodeDelete", "删除节点", node],
+  ["relation-stage", "novelRelationStageDelete", "删除阶段", stage],
+] as const)("%s 删除携带预览版本和指纹，失败后等候重新确认", async (kind, apiName, label, target) => {
+  api.novelArcDeletePreview.mockResolvedValue({
+    projectId: "p1", target, impact: { arcNodes: 0 }, previewHash: "preview-before-cli-update",
+  });
+  render(<CharacterArcPanel {...props} />);
+  if (kind === "relation-stage") {
     fireEvent.click(await screen.findByRole("tab", { name: "关系阶段" }));
     fireEvent.click(await screen.findByRole("button", { name: "删除阶段" }));
   } else {
     fireEvent.click(await screen.findByRole("button", { name: kind === "arc" ? `删除弧光 ${arc.title}` : `删除弧光节点 ${node.title}` }));
   }
   const dialog = await screen.findByRole("dialog");
+  expect(api.novelArcDeletePreview).toHaveBeenCalledWith("p1", kind, target.id);
   api[apiName].mockRejectedValue(new Error("删除版本冲突"));
   fireEvent.click(within(dialog).getByRole("button", { name: label }));
-  await waitFor(() => expect(api[apiName]).toHaveBeenCalledWith("p1", id, 1));
+  await waitFor(() => expect(api[apiName]).toHaveBeenCalledWith("p1", target.id, 1, "preview-before-cli-update"));
   await screen.findByText("删除版本冲突");
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(api[apiName]).toHaveBeenCalledTimes(1);
 });

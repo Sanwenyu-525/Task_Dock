@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 
 export async function verifyStructureScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, chapterNode, body }) {
-  const menuAction = async (name, action) => {
+  const openMenu = async (name) => {
     const trigger = button(name);
-    await trigger.focus();
-    await trigger.press("Enter");
-    await workspace.getByRole("menu", { name, exact: true }).getByRole("menuitem", { name: action, exact: true }).click();
+    // 树行默认隐藏更多操作，指针进入字数和操作区后才启用按钮。
+    await trigger.locator("xpath=../..").hover();
+    await trigger.click();
+    const menu = workspace.getByRole("menu", { name, exact: true });
+    await visible(menu);
+    return menu;
+  };
+  const menuAction = async (name, action) => {
+    const menu = await openMenu(name);
+    await menu.getByRole("menuitem", { name: action, exact: true }).click();
   };
   const hasResource = (kind, id) => cli("novel", kind, "list", ...scope).some((row) => row.id === id);
   const verdict = (dialog, resourceExists) => until(async () => {
@@ -47,7 +54,11 @@ export async function verifyStructureScenarios({ workspace, button, visible, unt
     const issue = saveNovel("review-issue", { draft: { roundId: round.id, chapterId: chapter.id, title: "正文定位解绑", evidence } });
     const menu = `章节「${chapter.title}」更多操作`;
     const dialog = workspace.getByRole("dialog", { name: "确认删除章节" });
-    await menuAction(menu, "删除章节");
+    const open = await openMenu(menu);
+    const laterChapter = saveNovel("chapter", { title: "菜单打开后新增的章节" });
+    await visible(button(`章节「${laterChapter.title}」更多操作`));
+    assert(await open.isVisible(), "CLI 刷新章节树后，已打开的章节菜单应继续可操作");
+    await open.getByRole("menuitem", { name: "删除章节", exact: true }).click();
     const detached = dialog.getByRole("region", { name: "解除引用，保留记录" });
     await visible(detached.getByText(/审校问题：1 条/));
     assert.equal(await dialog.getByRole("region", { name: "永久删除" }).getByText(/审校问题/).count(), 0);
@@ -58,6 +69,6 @@ export async function verifyStructureScenarios({ workspace, button, visible, unt
     assert.equal(preserved.chapterId, null);
     assert.equal(preserved.evidence, evidence);
     assert.equal(chapterNode(), body);
-    return { reviewBindingsDetached: 1, evidencePreserved: true };
+    return { reviewBindingsDetached: 1, evidencePreserved: true, menuSurvivesRefresh: true };
   });
 }

@@ -630,6 +630,8 @@ fn thread_target_allowed(role: &str, target_type: &str) -> bool {
 
 // ── 人物弧光 ─────────────────────────────────────────────────────────
 
+mod arc_deletion_ipc;
+pub use arc_deletion_ipc::*;
 mod arc_reads;
 pub use arc_reads::*;
 mod arc_write_support;
@@ -653,14 +655,6 @@ pub use thread_links::*;
 // ── Tauri命令 ───────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn novel_character_arc_snapshot(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-) -> AppResult<NovelCharacterArcSnapshot> {
-    character_arc_snapshot_impl(&db, &project_id)
-}
-
-#[tauri::command]
 pub fn novel_character_arc_save(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -669,17 +663,6 @@ pub fn novel_character_arc_save(
     expected_revision: Option<i64>,
 ) -> AppResult<NovelCharacterArc> {
     character_arc_save_checked_impl(&db, &project_id, id, draft, expected_revision)
-}
-
-#[tauri::command]
-pub fn novel_character_arc_delete(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    id: String,
-    expected_revision: Option<i64>,
-) -> AppResult<NovelArcOk> {
-    character_arc_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
-    Ok(NovelArcOk { ok: true })
 }
 
 #[tauri::command]
@@ -695,17 +678,6 @@ pub fn novel_character_arc_node_save(
 }
 
 #[tauri::command]
-pub fn novel_character_arc_node_delete(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    id: String,
-    expected_revision: Option<i64>,
-) -> AppResult<NovelArcOk> {
-    character_arc_node_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
-    Ok(NovelArcOk { ok: true })
-}
-
-#[tauri::command]
 pub fn novel_relation_stage_save(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -715,17 +687,6 @@ pub fn novel_relation_stage_save(
     expected_revision: Option<i64>,
 ) -> AppResult<NovelRelationStage> {
     relation_stage_save_checked_impl(&db, &project_id, &relation_id, id, draft, expected_revision)
-}
-
-#[tauri::command]
-pub fn novel_relation_stage_delete(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    id: String,
-    expected_revision: Option<i64>,
-) -> AppResult<NovelArcOk> {
-    relation_stage_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
-    Ok(NovelArcOk { ok: true })
 }
 
 #[tauri::command]

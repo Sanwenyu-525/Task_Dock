@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(),
   novelManuscriptRevisionList: vi.fn(),
   novelReviewIssueDelete: vi.fn(),
+  novelReviewDeletePreview: vi.fn(),
   novelReviewIssueSave: vi.fn(),
   novelReviewRoundDelete: vi.fn(),
   novelReviewRoundSave: vi.fn(),
@@ -90,6 +91,9 @@ beforeEach(() => {
     roundNo: id ? round.roundNo : 2,
   }));
   api.novelReviewIssueSave.mockResolvedValue(issue());
+  api.novelReviewDeletePreview.mockImplementation(async (projectId, _kind, id) => ({
+    projectId, target: { id, revision: 1 }, previewHash: "review-preview", impact: { issuesDeleted: 1, historyEntriesDeleted: 1 },
+  }));
   api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
 });
 
@@ -370,7 +374,7 @@ describe("ReviewPanel 写操作反馈", () => {
     const reopenDialog = await screen.findByRole("dialog");
     fireEvent.click(within(reopenDialog).getByRole("button", { name: "删除问题" }));
     await waitFor(() =>
-      expect(api.novelReviewIssueDelete).toHaveBeenCalledWith("p1", "issue-1", 1),
+      expect(api.novelReviewIssueDelete).toHaveBeenCalledWith("p1", "issue-1", 1, "review-preview"),
     );
   });
 });

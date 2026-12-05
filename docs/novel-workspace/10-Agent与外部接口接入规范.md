@@ -69,21 +69,21 @@
 
 | 既有业务入口 | CLI 对应 / 当前进度 |
 |---|---|
-| `novel_character_arc_snapshot` | `arc snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
+| `novel_character_arc_snapshot` | `arc snapshot`。真实 CLI 和 WebView2 核对弧光、节点和关系阶段的外部写入与删除后的归属记录。 |
 | `novel_character_arc_save` | `arc save`。真实 CLI 和 WebView2 验证外部新建弧光在当前人物列表出现。 |
-| `novel_character_arc_delete` | `arc delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_character_arc_delete` | `arc delete-impact/delete`。真实 CLI 和 WebView2 验证新增节点使旧确认失效，重新预览后删除两个节点。 |
 | `novel_character_arc_node_save` | `arc-node save`。真实 CLI 和 WebView2 验证外部新建节点在已打开的弧光中出现。 |
-| `novel_character_arc_node_delete` | `arc-node delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_character_arc_node_delete` | `arc-node delete-impact/delete`。真实 WebView2 确认删除，独立 CLI 回读弧光保留。 |
 | `novel_relation_stage_save` | `relation-stage save`。真实 CLI 和 WebView2 验证外部新建阶段显示在所属关系下。 |
-| `novel_relation_stage_delete` | `relation-stage delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_relation_stage_delete` | `relation-stage delete-impact/delete`。真实 WebView2 确认删除，独立 CLI 回读所属人物关系保留。 |
 | `novel_story_thread_snapshot` | `thread snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_thread_save` | `thread save`。真实 CLI 和 WebView2 验证外部新建、桌面旧草稿拒绝、采用新版后的桌面保存与 CLI 回读。 |
 | `novel_story_thread_delete` | `thread delete-impact/delete`。真实 CLI 和 WebView2 验证同一影响指纹，关联目标变化后拒绝旧确认，重新预览后删除线索并保留章节正文。 |
 | `novel_story_thread_links_set` | `thread links-set`；共享版本、完整替换、长载荷文件与真实 CLI 进程通过，原生待验 |
 | `novel_continuity_snapshot` | `continuity snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_continuity_run` | `continuity run`；聚合版本、规则/范围、失效与重新检出及真实 CLI 进程通过，原生联动待验 |
-| `novel_continuity_finding_update` | `continuity-finding update`；版本、状态历史、原因与真实 CLI 进程通过，原生联动待验 |
-| `novel_continuity_finding_delete` | `continuity-finding delete-impact/delete`；终态限制、完整证据/历史指纹与冻结重放通过，原生联动待验 |
+| `novel_continuity_run` | `continuity run`。真实 WebView2 执行全书「线索没有设置位置」检查，独立 CLI 回读规则、范围、已完成状态和命中问题。 |
+| `novel_continuity_finding_update` | `continuity-finding update`。真实 WebView2 驳回 CLI 导入的问题，独立 CLI 回读下一版、驳回状态和作者理由。 |
+| `novel_continuity_finding_delete` | `continuity-finding delete-impact/delete`。真实 CLI 与 WebView2 核对终态限制和影响计数，驳回后确认删除两条证据及两条历史，正文保留。 |
 | `novel_continuity_ai_import` | `continuity ai-import`。真实 CLI 已验证大批量导入，真实 WebView2 已验证已打开的面板显示导入结果。 |
 | `novel_chapter_delete_impact` | `chapter delete-impact`。真实 CLI 与 WebView2 验证预览区分永久删除和审校引用解除。 |
 | `novel_volume_delete_impact` | `volume delete-impact`。真实 CLI 与 WebView2 验证旧卷内章节数与重新预览后的最新章节数。 |
@@ -95,9 +95,9 @@
 | `novel_manuscript_revision_delete` | `revision delete-impact/delete`。真实 CLI 与 WebView2 验证新增审校引用后拒绝旧确认，重新预览后只解除引用，保留最新快照、正文和证据。 |
 | `novel_review_snapshot` | `review snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_review_round_save` | `review-round save`。真实 CLI 已验证聚合版本、范围收窄与原子响应，真实 WebView2 已验证新建轮次自动出现。 |
-| `novel_review_round_delete` | `review-round delete-impact/delete`；完整问题/历史指纹、级联与冻结重放通过，原生联动待验 |
+| `novel_review_round_delete` | `review-round delete-impact/delete`。真实 CLI 与 WebView2 验证新增审校问题会拒绝旧确认，重新预览后同时删除轮次及预览中的两条问题，正文保留。 |
 | `novel_review_issue_save` | `review-issue save`。真实 CLI 已验证状态历史、共享版本与父轮次联动，真实 WebView2 已验证新建问题自动出现。 |
-| `novel_review_issue_delete` | `review-issue delete-impact/delete`；确认、历史清理、父版本与真实 CLI 进程通过，原生联动待验 |
+| `novel_review_issue_delete` | `review-issue delete-impact/delete`。真实 WebView2 确认删除一条问题及其两条状态历史，独立 CLI 回读轮次和同轮其他问题保留。 |
 | `novel_story_planning_snapshot` | `planning snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_brief_save` | `brief get/save`；共享版本、冻结重放、长梗概文件与真实进程通过，原生概览已验证自动接收 CLI 修改 |
 | `novel_outline_node_save` | `outline save`。真实 CLI 和 WebView2 验证外部新建节点带剧情线关联，桌面改名及 CLI 回读。 |
@@ -117,7 +117,7 @@
 | `novel_event_presentation_save` | `event-presentation save`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_event_presentation_delete` | `event-presentation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_scene_planning_snapshot` | `scene snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_scene_save` | `scene save`；原子保存、移章联动及真实 CLI 进程通过，真实 WebView2 已验证场景接收外部修改 |
+| `novel_scene_save` | `scene save`。真实 CLI 与 WebView2 验证外部修改和移章，叙事呈现随迁，原审校定位与连续性范围提示失效，证据和作者状态保留。 |
 | `novel_scene_delete` | `scene delete-impact/delete`；版本/指纹保护、引用版本联动及真实 CLI 进程通过，原生待验 |
 | `novel_scene_reorder` | `scene reorder`；完整无重复同章集合、共享版本及真实 CLI 进程通过，原生待验 |
 | `novel_scene_links_set` | `scene links-set`；完整替换、幂等/回滚及真实 CLI 进程通过，原生待验 |
@@ -483,7 +483,19 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 
 卷章删除确认绑定快照版本、影响指纹及项目归属。CLI 在确认前新增卷内章节时，原预览不可继续提交。章节删除区分永久级联、解除引用与弱引用失效，审校定位解除后保留原问题和证据。若作者在确认框先保存草稿，界面重新读取影响并等待新版确认。
 
+外部卷章操作触发章节树后台刷新，可继续操作已打开的章节菜单。真实 WebView2 验证 CLI 新增另一章后，原菜单仍可打开删除预览。
+
 既有影响读取 IPC 增加可选 `withConfirmation` 以返回完整预览，既有删除 IPC 增加可选 `confirmation`。旧调用形状和 CLI 保持兼容，无迁移及新增操作。Breaking Change: No。
+
+### 桌面审校与连续性删除复用 CLI 影响预览（2026-12-05）
+
+审校轮次确认显示会删除的问题及历史数，单条审校问题确认显示历史数。连续性问题确认显示证据和历史数，保持仅已驳回、已修复及需复核的状态可删。桌面和 CLI 在同一事务核心校验预览版本与指纹，目标或从属记录变动后重新确认。正文、正式设定和版本快照保留。
+
+审校快照 IPC 增加可选 `deletePreview`，连续性快照 IPC 增加可选 `deleteFindingId`，对应写入增加可选 `previewHash`。旧调用形状及发布 CLI 兼容，无迁移、新增 IPC 或 CLI 操作。Breaking Change: No。
+
+### 桌面弧光、节点与关系阶段删除复用 CLI 影响预览（2026-12-05）
+
+弧光确认显示会随之删除的节点数。节点及关系阶段确认展示归属关系会保留。新增或变更子节点时，写事务根据最新影响拒绝旧确认。既有快照增加可选 `deletePreview`，三个删除 IPC 增加可选 `previewHash`。保持旧调用形状与发布 CLI 兼容，无迁移或新增操作。Breaking Change: No。
 
 ### 公共写作事项的额外链路（2026-12-04，进行中）
 

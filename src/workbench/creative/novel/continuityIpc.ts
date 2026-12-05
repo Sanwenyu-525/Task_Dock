@@ -3,12 +3,24 @@ import type { ContinuityScope, ContinuityStatus, NovelContinuityRunResult, Novel
 export function novelContinuitySnapshot(projectId: string) {
   return creativeInvoke<NovelContinuitySnapshot>("novel_continuity_snapshot", { projectId });
 }
+
+export type ContinuityFindingDeletePreview = {
+  projectId: string;
+  target: { id: string; revision: number; title: string };
+  canDelete: boolean;
+  previewHash: string;
+  impact: { evidenceDeleted: number; historyEntriesDeleted: number };
+};
+
+export function novelContinuityFindingDeletePreview(projectId: string, findingId: string) {
+  return creativeInvoke<ContinuityFindingDeletePreview>("novel_continuity_snapshot", { projectId, deleteFindingId: findingId });
+}
 export function novelContinuityRun(projectId: string, scopeKind: ContinuityScope, scopeId: string | null, ruleIds: string[], expectedRevision?: number) {
   return creativeInvoke<NovelContinuityRunResult>("novel_continuity_run", { projectId, scopeKind, scopeId, ruleIds, expectedRevision });
 }
 export function novelContinuityFindingUpdate(projectId: string, findingId: string, status: ContinuityStatus, reason: string, expectedRevision?: number) {
   return creativeInvoke<{ ok: true }>("novel_continuity_finding_update", { projectId, findingId, status, reason, expectedRevision });
 }
-export function novelContinuityFindingDelete(projectId: string, findingId: string, expectedRevision?: number) {
-  return creativeInvoke<{ ok: true }>("novel_continuity_finding_delete", { projectId, findingId, expectedRevision });
+export function novelContinuityFindingDelete(projectId: string, findingId: string, expectedRevision: number, previewHash: string) {
+  return creativeInvoke<{ ok: true }>("novel_continuity_finding_delete", { projectId, findingId, expectedRevision, previewHash });
 }

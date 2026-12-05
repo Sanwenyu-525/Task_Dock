@@ -1,4 +1,5 @@
 /** 真实 CLI / SQLite / Tauri WebView2 联合验收。用法：node scripts/acceptance-novel-cli.mjs --help */
+import "./acceptance/isolated-desktop-entry.mjs";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -13,6 +14,9 @@ import { attachMainWindow, listTargets } from "./acceptance/cdp-main-window.mjs"
 import { verifyCreativeScenarios } from "./acceptance/novel-cli-creative-scenarios.mjs";
 import { verifyManuscriptScenario } from "./acceptance/novel-cli-manuscript-scenarios.mjs";
 import { verifyStructureScenarios } from "./acceptance/novel-cli-structure-scenarios.mjs";
+import { verifyReviewSafety } from "./acceptance/novel-cli-review-safety.mjs";
+import { verifyArcSafety } from "./acceptance/novel-cli-arc-safety.mjs";
+import { verifySceneMove } from "./acceptance/novel-cli-scene-move.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
@@ -136,8 +140,10 @@ async function openWorkspace({ mainPage, pages }, projectId) {
 const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
 const visible = (locator) => locator.waitFor({ state: "visible", timeout: 15000 });
 async function check(name, run) {
+  evidence.currentStep = name;
   const result = await run();
   evidence.steps.push({ name, result });
+  delete evidence.currentStep;
   console.log(`通过：${name}`);
 }
 
@@ -361,6 +367,9 @@ try {
   await verifyCreativeScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
   await verifyManuscriptScenario({ workspace, button, visible, until, check, cli, scope, saveNovel });
   await verifyStructureScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, chapterNode, body });
+  await verifyReviewSafety({ workspace, button, visible, until, check, cli, scope, saveNovel, chapter, chapterNode, body });
+  await verifyArcSafety({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
+  await verifySceneMove({ workspace, button, visible, check, cli, scope, saveNovel, chapter, event, sceneDraft, chapterNode, body });
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";

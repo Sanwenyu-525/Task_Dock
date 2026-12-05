@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CreativeModuleProps } from "../types";
-import { novelReviewIssueDelete, novelReviewIssueSave, novelReviewRoundDelete, novelReviewRoundSave } from "./ipc";
+import { novelReviewDeletePreview, novelReviewIssueDelete, novelReviewIssueSave, novelReviewRoundDelete, novelReviewRoundSave } from "./ipc";
+import type { ReviewDeletionKind, ReviewDeletionPreview } from "./reviewIpc";
 import type { IssueFieldErrors, NovelReviewIssue, NovelReviewIssueDraft, NovelReviewRound, NovelReviewRoundDraft, RoundFieldErrors } from "./revisionsReview";
 import { hasErrors, validateIssueDraft, validateRoundDraft } from "./revisionsReview";
 import { errorText } from "./shared";
@@ -12,11 +13,13 @@ type Options = {
   data: ReturnType<typeof useReviewData>;
   roundDraft: NovelReviewRoundDraft; issueDraft: NovelReviewIssueDraft;
   roundBase: NovelReviewRound | null; issueBase: NovelReviewIssue | null;
-  roundDeleteTarget: NovelReviewRound | null; issueDeleteTarget: NovelReviewIssue | null;
+  roundDeleteTarget: ReviewDeletionConfirmation | null; issueDeleteTarget: ReviewDeletionConfirmation | null;
+  onDeletePreview: (kind: ReviewDeletionKind, preview: ReviewDeletionConfirmation) => void;
   setRoundErrors: (errors: RoundFieldErrors) => void; setIssueErrors: (errors: IssueFieldErrors) => void;
   onRoundSaved: (row: NovelReviewRound) => void; onIssueSaved: (row: NovelReviewIssue) => void;
   onRoundDeleted: () => void; onIssueDeleted: () => void;
 };
+export type ReviewDeletionConfirmation = ReviewDeletionPreview & { label: string };
 /** 编辑和确认打开时的 ID/版本保持不变；外部删除不能把更新降级成创建。 */
 export function useReviewActions(o: Options) {
   const [busy, setBusy] = useState(false);
@@ -67,11 +70,24 @@ export function useReviewActions(o: Options) {
       if (o.data.current()) o.onNotice("ok", `审校问题「${saved.title}」已保存`);
     });
   }
+  async function previewDelete(kind: ReviewDeletionKind, id: string, revision: number | undefined, label: string) {
+    await write(async () => {
+      const expected = requireNovelRevision(revision);
+      const preview = await novelReviewDeletePreview(o.projectId, kind, id);
+      if (!o.data.current()) return;
+      if (preview?.projectId !== o.projectId || preview.target?.id !== id || preview.target.revision !== expected ||
+          !preview.previewHash || !Number.isSafeInteger(preview.impact?.issuesDeleted) ||
+          !Number.isSafeInteger(preview.impact.historyEntriesDeleted)) {
+        throw new Error("未取得当前审校删除影响，请重新读取后预览");
+      }
+      o.onDeletePreview(kind, { ...preview, label });
+    });
+  }
   async function deleteRound() {
     const target = o.roundDeleteTarget; if (!target) return;
     await write(async () => {
-      requireRound(target.id);
-      await novelReviewRoundDelete(o.projectId, target.id, requireNovelRevision(target.revision));
+      requireRound(target.target.id);
+      await novelReviewRoundDelete(o.projectId, target.target.id, target.target.revision, target.previewHash);
       if (!o.data.current()) return;
       o.onRoundDeleted(); await o.data.load();
       if (o.data.current()) o.onNotice("ok", "审校轮次及其问题已删除");
@@ -80,12 +96,12 @@ export function useReviewActions(o: Options) {
   async function deleteIssue() {
     const target = o.issueDeleteTarget; if (!target) return;
     await write(async () => {
-      requireIssue(target.id);
-      await novelReviewIssueDelete(o.projectId, target.id, requireNovelRevision(target.revision));
+      requireIssue(target.target.id);
+      await novelReviewIssueDelete(o.projectId, target.target.id, target.target.revision, target.previewHash);
       if (!o.data.current()) return;
       o.onIssueDeleted(); await o.data.load();
       if (o.data.current()) o.onNotice("ok", "审校问题已删除");
     });
   }
-  return { busy, actionError, setActionError, saveRound, saveIssue, deleteRound, deleteIssue };
+  return { busy, actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue };
 }

@@ -109,12 +109,6 @@
   flex: 0 1 auto;
 }
 
-.novel-rv-rounds-body,
-.novel-rv-list-body,
-.novel-rv-detail-body {
-  min-height: 0;
-}
-
 /* ── 轮次列表 ─────────────────────────────────────────────────────── */
 
 .novel-review-round-rows {
@@ -459,9 +453,14 @@
     gap: var(--space-1-5);
   }
 
+  .novel-rv-issue-column {
+    overflow-y: auto;
+  }
+
+  /* 筛选控件换行时保留问题列表的完整高度，由主列承担滚动。 */
   .novel-rv-issues,
   .novel-rv-detail {
-    flex-basis: auto;
+    flex: 0 0 auto;
   }
 }
 

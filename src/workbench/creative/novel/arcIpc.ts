@@ -7,6 +7,18 @@ export function novelCharacterArcSnapshot(projectId: string) {
   });
 }
 
+export type ArcDeletionKind = "arc" | "arc-node" | "relation-stage";
+export type ArcDeletionPreview = {
+  projectId: string;
+  target: { id: string; revision: number; title?: string; label?: string };
+  impact: { arcNodes: number };
+  previewHash: string;
+};
+
+export function novelArcDeletePreview(projectId: string, kind: ArcDeletionKind, id: string) {
+  return creativeInvoke<ArcDeletionPreview>("novel_character_arc_snapshot", { projectId, deletePreview: { kind, id } });
+}
+
 export function novelCharacterArcSave(
   projectId: string,
   draft: CharacterArcDraft,
@@ -21,8 +33,8 @@ export function novelCharacterArcSave(
   });
 }
 
-export function novelCharacterArcDelete(projectId: string, id: string, expectedRevision?: number) {
-  return creativeInvoke<{ ok: true }>("novel_character_arc_delete", { projectId, id, expectedRevision });
+export function novelCharacterArcDelete(projectId: string, id: string, expectedRevision: number, previewHash: string) {
+  return creativeInvoke<{ ok: true }>("novel_character_arc_delete", { projectId, id, expectedRevision, previewHash });
 }
 
 export function novelCharacterArcNodeSave(
@@ -41,8 +53,8 @@ export function novelCharacterArcNodeSave(
   });
 }
 
-export function novelCharacterArcNodeDelete(projectId: string, id: string, expectedRevision?: number) {
-  return creativeInvoke<{ ok: true }>("novel_character_arc_node_delete", { projectId, id, expectedRevision });
+export function novelCharacterArcNodeDelete(projectId: string, id: string, expectedRevision: number, previewHash: string) {
+  return creativeInvoke<{ ok: true }>("novel_character_arc_node_delete", { projectId, id, expectedRevision, previewHash });
 }
 
 export function novelRelationStageSave(
@@ -61,6 +73,6 @@ export function novelRelationStageSave(
   });
 }
 
-export function novelRelationStageDelete(projectId: string, id: string, expectedRevision?: number) {
-  return creativeInvoke<{ ok: true }>("novel_relation_stage_delete", { projectId, id, expectedRevision });
+export function novelRelationStageDelete(projectId: string, id: string, expectedRevision: number, previewHash: string) {
+  return creativeInvoke<{ ok: true }>("novel_relation_stage_delete", { projectId, id, expectedRevision, previewHash });
 }

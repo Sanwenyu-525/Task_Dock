@@ -6,7 +6,7 @@ import type { AgentOperation } from "../../../lib/bridge";
 import { round, issue, props, snapshotOf } from "./reviewCliFixtures";
 const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(), novelVolumeList: vi.fn(), novelScenePlanningSnapshot: vi.fn(),
-  novelReviewSnapshot: vi.fn(), novelReviewRoundSave: vi.fn(), novelReviewRoundDelete: vi.fn(),
+  novelReviewSnapshot: vi.fn(), novelReviewRoundSave: vi.fn(), novelReviewRoundDelete: vi.fn(), novelReviewDeletePreview: vi.fn(),
   novelReviewIssueSave: vi.fn(), novelReviewIssueDelete: vi.fn(), novelManuscriptRevisionList: vi.fn(),
 }));
 vi.mock("./ipc", () => api);
@@ -83,13 +83,15 @@ it.each([false, true])("外部删除问题或其父轮次时保留问题草稿�
 it("删除确认固定打开时版本，外部问题更新不能替换确认基线", async () => {
   render(<ReviewPanel {...props()} />); await loaded();
   fireEvent.click(screen.getByRole("button", { name: "编辑轮次" }));
+  api.novelReviewDeletePreview.mockResolvedValueOnce({ projectId: "p1", target: { id: "round-1", revision: 1 }, previewHash: "review-preview", impact: { issuesDeleted: 1, historyEntriesDeleted: 0 } });
   fireEvent.click(screen.getByRole("button", { name: "删除轮次" }));
+  await screen.findByRole("dialog", { name: "删除审校轮次？" });
   api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, revision: 5 }], [issue()])); publish("child-edited");
   await waitFor(() => expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2));
   api.novelReviewRoundDelete.mockRejectedValue(new Error("删除版本冲突"));
   fireEvent.click(screen.getByRole("button", { name: "删除轮次及问题" }));
   await screen.findByText("删除版本冲突");
-  expect(api.novelReviewRoundDelete).toHaveBeenCalledWith("p1", "round-1", 1);
+  expect(api.novelReviewRoundDelete).toHaveBeenCalledWith("p1", "round-1", 1, "review-preview");
 });
 
 it("缺少对象版本时禁止写入，保留草稿并提示刷新", async () => {

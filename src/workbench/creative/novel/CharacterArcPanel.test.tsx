@@ -3,12 +3,11 @@
  */
 //! 弧光面板人物候选回归：服务端搜索 + 单页上限 + 竞态代次 + 已选回显。
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(),
-  novelCharacterArcDelete: vi.fn(),
   novelCharacterArcNodeDelete: vi.fn(),
   novelCharacterArcNodeSave: vi.fn(),
   novelCharacterArcSave: vi.fn(),
@@ -404,23 +403,6 @@ describe("CharacterArcPanel · 骨架契约与状态矩阵", () => {
     });
     expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("保存弧光失败"));
     expect(screen.getByDisplayValue("待保留的草稿标题")).toBeTruthy();
-  });
-
-  it("删除弧光：取消不调删除接口；确认后携带版本调用删除接口", async () => {
-    render(<CharacterArcPanel {...props()} />);
-    await screen.findByRole("heading", { name: "从复仇到守城" });
-
-    fireEvent.click(screen.getByRole("button", { name: `删除弧光 ${arc.title}` }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
-    expect(api.novelCharacterArcDelete).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: `删除弧光 ${arc.title}` }));
-    const confirmed = await screen.findByRole("dialog");
-    fireEvent.click(within(confirmed).getByRole("button", { name: "删除弧光" }));
-    await waitFor(() => {
-      expect(api.novelCharacterArcDelete).toHaveBeenCalledWith("p1", arc.id, arc.revision);
-    });
   });
 
   it("关系阶段：无人物关系时展示前置空态，不出现阶段列表或保存入口", async () => {

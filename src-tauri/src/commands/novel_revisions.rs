@@ -588,27 +588,6 @@ fn validate_snapshot_content(content: &str) -> AppResult<()> {
     Ok(())
 }
 
-fn normalize_dimensions(values: Vec<String>) -> AppResult<Vec<String>> {
-    if values.is_empty() {
-        return Err(AppError::Validation("至少保留一个检查维度".into()));
-    }
-    if values.len() > MAX_DIMENSIONS {
-        return Err(AppError::Validation(format!(
-            "检查维度最多 {MAX_DIMENSIONS} 个"
-        )));
-    }
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for value in values {
-        let value = validate_text(&value, "检查维度", MAX_DIMENSION, false)?;
-        if !seen.insert(value.clone()) {
-            continue;
-        }
-        out.push(value);
-    }
-    Ok(out)
-}
-
 fn round_status_allowed(from: &str, to: &str) -> bool {
     if from == to {
         return true;
@@ -648,6 +627,8 @@ pub use manuscript_writes::*;
 
 mod review_reads;
 pub use review_reads::*;
+mod review_deletion_ipc;
+pub use review_deletion_ipc::ReviewDeletionPreviewRequest;
 mod review_versions;
 pub use review_versions::*;
 mod review_round_writes;
@@ -859,8 +840,9 @@ pub fn novel_manuscript_revision_delete(
 pub fn novel_review_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
-) -> AppResult<NovelReviewSnapshot> {
-    review_snapshot_impl(&db, &project_id)
+    delete_preview: Option<ReviewDeletionPreviewRequest>,
+) -> AppResult<serde_json::Value> {
+    review_deletion_ipc::review_read_impl(&db, &project_id, delete_preview)
 }
 
 #[tauri::command]
@@ -880,8 +862,11 @@ pub fn novel_review_round_delete(
     project_id: String,
     id: String,
     expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelRevisionReviewOk> {
-    review_round_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
+    review_deletion_ipc::review_delete_with_preview(
+        &db, &project_id, id, crate::agent_access::domains::novel::ReviewKind::Round, expected_revision, preview_hash,
+    )?;
     Ok(NovelRevisionReviewOk { ok: true })
 }
 
@@ -902,8 +887,11 @@ pub fn novel_review_issue_delete(
     project_id: String,
     id: String,
     expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelRevisionReviewOk> {
-    review_issue_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
+    review_deletion_ipc::review_delete_with_preview(
+        &db, &project_id, id, crate::agent_access::domains::novel::ReviewKind::Issue, expected_revision, preview_hash,
+    )?;
     Ok(NovelRevisionReviewOk { ok: true })
 }
 

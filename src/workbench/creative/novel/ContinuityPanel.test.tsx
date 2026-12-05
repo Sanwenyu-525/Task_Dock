@@ -11,6 +11,7 @@ import type { AgentOperation } from "../../../lib/bridge";
 const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(),
   novelContinuityFindingDelete: vi.fn(),
+  novelContinuityFindingDeletePreview: vi.fn(),
   novelContinuityFindingUpdate: vi.fn(),
   novelContinuityRun: vi.fn(),
   novelContinuitySnapshot: vi.fn(),
@@ -66,6 +67,9 @@ beforeEach(() => {
   });
   api.novelContinuityFindingUpdate.mockResolvedValue({ ok: true });
   api.novelContinuityFindingDelete.mockResolvedValue({ ok: true });
+  api.novelContinuityFindingDeletePreview.mockImplementation(async (projectId, id) => ({
+    projectId, target: finding({ id, status: "dismissed" }), canDelete: true, previewHash: "continuity-preview", impact: { evidenceDeleted: 1, historyEntriesDeleted: 2 },
+  }));
 });
 
 afterEach(cleanup);
@@ -266,13 +270,13 @@ describe("ContinuityPanel", () => {
 
     const deleteButton = await screen.findByRole("button", { name: /删除这条已处理问题/ });
     fireEvent.click(deleteButton);
-    expect(await screen.findByText("删除这条连续性问题？")).toBeTruthy();
+    expect(await screen.findByText(/1 条证据、2 条状态历史/)).toBeTruthy();
 
     api.novelContinuitySnapshot.mockResolvedValue(snapshot([accepted]));
     fireEvent.click(screen.getByRole("button", { name: "删除问题" }));
 
     await waitFor(() =>
-      expect(api.novelContinuityFindingDelete).toHaveBeenCalledWith("p1", "f-dismissed", 1),
+      expect(api.novelContinuityFindingDelete).toHaveBeenCalledWith("p1", "f-dismissed", 1, "continuity-preview"),
     );
   });
 

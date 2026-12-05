@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { CreativeModuleProps } from "../types";
 import type { ContinuityScope, ContinuityStatus, NovelContinuityFinding } from "./continuity";
 import { CONTINUITY_SCOPE_LABELS, CONTINUITY_STATUS_LABELS } from "./continuity";
-import { novelContinuityFindingDelete, novelContinuityFindingUpdate, novelContinuityRun } from "./ipc";
+import { novelContinuityFindingDelete, novelContinuityFindingDeletePreview, novelContinuityFindingUpdate, novelContinuityRun } from "./ipc";
+import type { ContinuityFindingDeletePreview } from "./continuityIpc";
 import { errorText } from "./shared";
 import { requireNovelRevision, useNovelWriteSession } from "./useNovelWriteSession";
 import type { useContinuityData } from "./useContinuityData";
@@ -10,7 +11,8 @@ type Options = {
   projectId: string; archived: boolean; onNotice: CreativeModuleProps["onNotice"];
   data: ReturnType<typeof useContinuityData>;
   scopeKind: ContinuityScope; scopeId: string; selectedRules: string[];
-  reasonTarget: NovelContinuityFinding | null; deleteTarget: NovelContinuityFinding | null;
+  reasonTarget: NovelContinuityFinding | null; deleteTarget: ContinuityFindingDeletePreview | null;
+  onDeletePreview: (preview: ContinuityFindingDeletePreview) => void;
   onUpdated: (id: string) => void; onDeleted: (id: string) => void;
 };
 /** 原因与删除确认都绑定打开时的版本；不会自动重试过期写入。 */
@@ -51,14 +53,28 @@ export function useContinuityActions(o: Options) {
       if (o.data.current()) o.onNotice("ok", `已更新为「${CONTINUITY_STATUS_LABELS[status]}」。`);
     });
   }
-  async function deleteFinding() {
-    const target = o.deleteTarget; if (!target) return;
+  async function previewDelete(finding: NovelContinuityFinding) {
     await write(async () => {
-      await novelContinuityFindingDelete(o.projectId, target.id, requireNovelRevision(target.revision));
+      const expected = requireNovelRevision(finding.revision);
+      const preview = await novelContinuityFindingDeletePreview(o.projectId, finding.id);
+      if (!o.data.current()) return;
+      if (preview?.projectId !== o.projectId || preview.target?.id !== finding.id || preview.target.revision !== expected ||
+          !preview.canDelete || !preview.previewHash || !Number.isSafeInteger(preview.impact?.evidenceDeleted) ||
+          !Number.isSafeInteger(preview.impact.historyEntriesDeleted)) {
+        throw new Error("未取得当前连续性问题的删除影响，请重新读取后预览");
+      }
+      o.onDeletePreview(preview);
+    });
+  }
+  async function deleteFinding() {
+    const preview = o.deleteTarget; if (!preview) return;
+    const { target, previewHash } = preview;
+    await write(async () => {
+      await novelContinuityFindingDelete(o.projectId, target.id, target.revision, previewHash);
       if (!o.data.current()) return;
       o.onDeleted(target.id); await o.data.loadAll(false);
       if (o.data.current()) o.onNotice("ok", "已删除这条已处理问题及其证据与状态历史。");
     });
   }
-  return { busy, running, actionError, setActionError, runCheck, updateFinding, deleteFinding };
+  return { busy, running, actionError, setActionError, runCheck, updateFinding, previewDelete, deleteFinding };
 }

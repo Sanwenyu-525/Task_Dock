@@ -583,10 +583,10 @@ export default function NovelManuscriptPanel({
     }
   }, []);
 
-  const loadTree = useCallback(async () => {
+  const loadTree = useCallback(async (background = false) => {
     const token = loadTokenRef.current + 1;
     loadTokenRef.current = token;
-    setLoading(true);
+    if (!background) setLoading(true);
     setError(null);
     try {
       const [volumeResult, chapterResult] = await Promise.all([
@@ -626,7 +626,7 @@ export default function NovelManuscriptPanel({
   }, [projectId]);
 
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
-    void loadTree();
+    void loadTree(true);
     const id = selectedRef.current;
     if (!id || chapterLoading || savePromiseRef.current || conflictRef.current ||
         draftRef.current !== savedRef.current) return;

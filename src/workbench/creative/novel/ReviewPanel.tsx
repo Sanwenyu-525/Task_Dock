@@ -33,7 +33,7 @@ import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import { novelManuscriptRevisionList } from "./ipc";
 import { useReviewData } from "./useReviewData";
-import { useReviewActions } from "./useReviewActions";
+import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import type {
@@ -160,7 +160,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const [roundDraft, setRoundDraft] = useState<NovelReviewRoundDraft>(() => emptyRoundDraft());
   const [roundEditing, setRoundEditing] = useState(false);
   const [roundErrors, setRoundErrors] = useState<RoundFieldErrors>({});
-  const [roundDeleteTarget, setRoundDeleteTarget] = useState<NovelReviewRound | null>(null);
+  const [roundDeleteTarget, setRoundDeleteTarget] = useState<ReviewDeletionConfirmation | null>(null);
 
   const [issueFilter, setIssueFilter] = useState<IssueFilter>("open");
   const [keyword, setKeyword] = useState("");
@@ -171,7 +171,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const [issueDraft, setIssueDraft] = useState<NovelReviewIssueDraft>(() => emptyIssueDraft(""));
   const [issueEditing, setIssueEditing] = useState(false);
   const [issueErrors, setIssueErrors] = useState<IssueFieldErrors>({});
-  const [issueDeleteTarget, setIssueDeleteTarget] = useState<NovelReviewIssue | null>(null);
+  const [issueDeleteTarget, setIssueDeleteTarget] = useState<ReviewDeletionConfirmation | null>(null);
   const [issueRevisions, setIssueRevisions] = useState<NovelManuscriptRevision[]>([]);
   const [revisionListError, setRevisionListError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -472,12 +472,12 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     setIssueErrors({});
     setActionError(null);
   }
-
-  const { busy, actionError, setActionError, saveRound, saveIssue, deleteRound, deleteIssue } = useReviewActions({
+  const { busy, actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue } = useReviewActions({
     projectId, archived, onNotice, data, roundDraft, issueDraft, roundBase, issueBase,
     roundDeleteTarget, issueDeleteTarget, setRoundErrors, setIssueErrors,
     onRoundSaved: saved => { setSelectedRoundId(saved.id); setRoundEditing(false); setRoundBase(null); },
     onIssueSaved: saved => { setSelectedIssueId(saved.id); setIssueEditing(false); setIssueBase(null); },
+    onDeletePreview: (kind, preview) => kind === "review-round" ? setRoundDeleteTarget(preview) : setIssueDeleteTarget(preview),
     onRoundDeleted: () => { setRoundDeleteTarget(null); setSelectedRoundId(null); setRoundEditing(false); },
     onIssueDeleted: () => { setIssueDeleteTarget(null); setSelectedIssueId(null); setIssueEditing(false); },
   });
@@ -795,7 +795,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                           type="button"
                           className="novel-btn novel-btn-danger"
                           disabled={archived || busy}
-                          onClick={() => setRoundDeleteTarget(selectedRound)}
+                          onClick={() => void previewDelete("review-round", selectedRound.id, selectedRound.revision, selectedRound.name)}
                         >
                           <Trash2 size={12} aria-hidden="true" /> 删除轮次
                         </button>
@@ -1252,7 +1252,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                           type="button"
                           className="novel-btn novel-btn-danger"
                           disabled={archived || busy}
-                          onClick={() => setIssueDeleteTarget(selectedIssue)}
+                          onClick={() => void previewDelete("review-issue", selectedIssue.id, selectedIssue.revision, selectedIssue.title)}
                         >
                           <Trash2 size={12} aria-hidden="true" /> 删除问题
                         </button>
@@ -1364,7 +1364,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
         confirmLabel="删除轮次及问题"
         detail={
           roundDeleteTarget
-            ? `“${roundDeleteTarget.name}”及其 ${roundDeleteTarget.issueCount} 条问题、状态历史会一起删除；正文与历史快照不受影响。`
+            ? `“${roundDeleteTarget.label}”及其 ${roundDeleteTarget.impact.issuesDeleted} 条问题、${roundDeleteTarget.impact.historyEntriesDeleted} 条状态历史会一起删除。正文与历史快照保留。`
             : undefined
         }
         onCancel={() => setRoundDeleteTarget(null)}
@@ -1377,7 +1377,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
         confirmLabel="删除问题"
         detail={
           issueDeleteTarget
-            ? `“${issueDeleteTarget.title}”及其状态历史会删除；正文、场景与版本快照不受影响。`
+            ? `“${issueDeleteTarget.label}”及其 ${issueDeleteTarget.impact.historyEntriesDeleted} 条状态历史会删除。正文、场景与版本快照保留。`
             : undefined
         }
         onCancel={() => setIssueDeleteTarget(null)}

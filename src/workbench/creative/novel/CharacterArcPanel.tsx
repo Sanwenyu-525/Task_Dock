@@ -14,7 +14,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { GitBranch, Plus, Trash2 } from "lucide-react";
 import {
-  ConfirmDialog,
   EmptyState,
   PageHeader,
   SearchField,
@@ -26,6 +25,7 @@ import {
 } from "../../../components/ui";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
+import { ArcDeletionDialog, useArcDeletion, type ArcDeletion } from "./ArcDeletionDialog";
 import {
   novelCharacterArcDelete,
   novelCharacterArcNodeDelete,
@@ -884,7 +884,7 @@ function RelationStagePanel({
   const [draft, setDraft] = useState<RelationStageDraft>(() => emptyStageDraft());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelRelationStage | null>(null);
+  const deletion = useArcDeletion(projectId, setSaveError);
   const writeSession = useArcWriteSession(projectId, archived);
   const stageBase = useRef<{ id: string | null; revision?: number; draft: RelationStageDraft } | null>(null);
   useModuleGuard({
@@ -894,7 +894,7 @@ function RelationStagePanel({
   });
   useEffect(() => {
     stageBase.current = null; setRelationId(""); setSelectedId(null); setCreating(false);
-    setDraft(emptyStageDraft()); setSaving(false); setSaveError(null); setDeleteTarget(null);
+    setDraft(emptyStageDraft()); setSaving(false); setSaveError(null);
   }, [projectId]);
 
   useEffect(() => {
@@ -1044,18 +1044,17 @@ function RelationStagePanel({
     }
   }
 
-  async function deleteStage() {
-    if (!deleteTarget) return;
+  async function deleteStage(target: ArcDeletion) {
     const ticket = data.scopeReady ? writeSession.begin() : null;
     if (!ticket) return;
+    deletion.cancel();
     setSaving(true);
     setSaveError(null);
     try {
-      await novelRelationStageDelete(projectId, deleteTarget.id, requireArcRevision(deleteTarget.revision));
+      await novelRelationStageDelete(projectId, target.id, target.revision, target.previewHash);
       if (!ticket.current()) return;
-      onNotice("ok", `已删除关系阶段「${deleteTarget.label}」`);
-      if (selectedId === deleteTarget.id) setSelectedId(null);
-      setDeleteTarget(null);
+      onNotice("ok", `已删除关系阶段「${target.label}」`);
+      if (selectedId === target.id) setSelectedId(null);
       await data.reload();
     } catch (error) {
       if (ticket.current()) {
@@ -1101,6 +1100,7 @@ function RelationStagePanel({
                 options={relationOptions}
                 disabled={saving}
                 onChange={(id) => {
+                  deletion.cancel();
                   setRelationId(id);
                   setCreating(false);
                   setSelectedId(null);
@@ -1168,7 +1168,7 @@ function RelationStagePanel({
                       aria-label={`删除关系阶段 ${stage.label}`}
                       data-tip="删除阶段"
                       disabled={archived || saving}
-                      onClick={() => setDeleteTarget(stage)}
+                      onClick={() => void deletion.preview("relation-stage", stage.id)}
                     >
                       <Trash2 size={12} />
                     </button>
@@ -1334,7 +1334,7 @@ function RelationStagePanel({
                       type="button"
                       className="novel-btn novel-btn-danger"
                       disabled={archived || saving}
-                      onClick={() => setDeleteTarget(selected)}
+                      onClick={() => void deletion.preview("relation-stage", selected.id)}
                     >
                       删除阶段
                     </button>
@@ -1345,19 +1345,7 @@ function RelationStagePanel({
           )}
         </div>
       )}
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        title="删除关系阶段？"
-        danger
-        confirmLabel="删除阶段"
-        detail={
-          deleteTarget
-            ? `“${deleteTarget.label}”会从关系历史中删除；关系主表、章节、场景与时间事件不受影响。`
-            : undefined
-        }
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => void deleteStage()}
-      />
+      <ArcDeletionDialog target={deletion.target} onCancel={deletion.cancel} onConfirm={(target) => void deleteStage(target)} />
     </div>
   );
 }
@@ -1377,8 +1365,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   const [nodeBaseline, setNodeBaseline] = useState<CharacterArcNodeDraft>(() => emptyArcNodeDraft());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteArcTarget, setDeleteArcTarget] = useState<NovelCharacterArc | null>(null);
-  const [deleteNodeTarget, setDeleteNodeTarget] = useState<NovelCharacterArcNode | null>(null);
+  const deletion = useArcDeletion(projectId, setSaveError);
   const writeSession = useArcWriteSession(projectId, archived);
   const arcRevision = useRef<number | undefined>(undefined);
   const characterSearchRef = useRef<HTMLInputElement | null>(null);
@@ -1389,23 +1376,9 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
     arcRevision.current = undefined; nodeRevision.current = undefined; nodeEditorArc.current = null; selectedCache.current = null;
     setCharacterId(""); setSelectedId(null); setCreating(false); setEditing(false); setNodeTarget(null);
     setDraft(emptyArcDraft("")); setBaseline(emptyArcDraft("")); setSaving(false); setSaveError(null);
-    setDeleteArcTarget(null); setDeleteNodeTarget(null);
   }, [projectId]);
 
-  useEffect(() => {
-    const ids = Object.keys(data.characterNames);
-    if (ids.length === 0) {
-      setCharacterId("");
-      return;
-    }
-    if (!ids.includes(characterId)) {
-      setCharacterId(ids[0]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.characterNames]);
-
-  // 渲染期兜底：状态默认值尚未由被动 effect 同步时，直接取首条弧光所属人物，
-  // 避免行列表多等一次提交（首屏即出列表，不等二次渲染）。
+  // 弧光快照只列出已有弧光的人物。作者选中的人物即使没有弧光，仍保留选择。
   const heldSelection = !creating && (editing || nodeTarget !== null) && selectedCache.current?.projectId === projectId ? selectedCache.current : null;
   const resolvedCharacterId =
     heldSelection?.characterId || characterId || data.arcs.find((arc) => arc.characterId)?.characterId || "";
@@ -1591,18 +1564,16 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
     }
   }
 
-  async function deleteArc() {
-    if (!deleteArcTarget) return;
+  async function deleteArc(target: ArcDeletion) {
     const ticket = data.scopeReady ? writeSession.begin() : null;
     if (!ticket) return;
-    const target = deleteArcTarget;
-    setDeleteArcTarget(null);
+    deletion.cancel();
     setSaving(true);
     setSaveError(null);
     try {
-      await novelCharacterArcDelete(projectId, target.id, requireArcRevision(target.revision));
+      await novelCharacterArcDelete(projectId, target.id, target.revision, target.previewHash);
       if (!ticket.current()) return;
-      onNotice("ok", `已删除弧光「${target.title}」`);
+      onNotice("ok", `已删除弧光「${target.label}」`);
       if (selectedId === target.id) {
         setSelectedId(null);
         setCreating(false);
@@ -1654,18 +1625,16 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
     }
   }
 
-  async function deleteNode() {
-    if (!deleteNodeTarget) return;
+  async function deleteNode(target: ArcDeletion) {
     const ticket = data.scopeReady ? writeSession.begin() : null;
     if (!ticket) return;
-    const target = deleteNodeTarget;
-    setDeleteNodeTarget(null);
+    deletion.cancel();
     setSaving(true);
     setSaveError(null);
     try {
-      await novelCharacterArcNodeDelete(projectId, target.id, requireArcRevision(target.revision));
+      await novelCharacterArcNodeDelete(projectId, target.id, target.revision, target.previewHash);
       if (!ticket.current()) return;
-      onNotice("ok", `已删除节点「${target.title}」`);
+      onNotice("ok", `已删除节点「${target.label}」`);
       if (nodeTarget === target.id) setNodeTarget(null);
       await data.reload();
     } catch (error) {
@@ -1719,7 +1688,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
               { id: "stages" as const, label: "关系阶段" },
             ]}
             activeId={tab}
-            onChange={(id) => setTab(id)}
+            onChange={(id) => { deletion.cancel(); setTab(id); }}
             aria-label="弧光与关系阶段"
             idPrefix="arc"
           />
@@ -1733,6 +1702,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
               <ArcList
                 characterId={resolvedCharacterId}
                 onCharacterChange={(id) => {
+                  deletion.cancel();
                   setCharacterId(id);
                   setCreating(false);
                   setEditing(false);
@@ -1751,7 +1721,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
                 selectedId={resolvedSelectedId}
                 onSelect={selectArc}
                 onCreate={startCreate}
-                onDelete={setDeleteArcTarget}
+                onDelete={(arc) => void deletion.preview("arc", arc.id)}
                 archived={archived}
                 busy={saving}
               />
@@ -1794,7 +1764,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
                           type="button"
                           className="novel-btn novel-btn-danger"
                           disabled={archived || saving}
-                          onClick={() => setDeleteArcTarget(resolvedSelected)}
+                          onClick={() => void deletion.preview("arc", resolvedSelected.id)}
                         >
                           删除弧光
                         </button>
@@ -1878,7 +1848,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
                     archived={archived}
                     onAddNode={startAddNode}
                     onSelectNode={openNode}
-                    onDeleteNode={setDeleteNodeTarget}
+                    onDeleteNode={(node) => void deletion.preview("arc-node", node.id)}
                   />
                   {nodeTarget && (
                     <NodeEditor
@@ -1892,7 +1862,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
                       archived={archived}
                       saving={saving}
                       onSave={() => void saveNode()}
-                      onDelete={setDeleteNodeTarget}
+                      onDelete={(node) => void deletion.preview("arc-node", node.id)}
                     />
                   )}
                 </WorkspacePanel>
@@ -1915,31 +1885,8 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
           )}
         </>
       )}
-      <ConfirmDialog
-        open={Boolean(deleteArcTarget)}
-        title="删除人物弧光？"
-        danger
-        confirmLabel="删除弧光"
-        detail={
-          deleteArcTarget
-            ? `“${deleteArcTarget.title}”及其全部节点会删除；人物档案与章节出场引用不受影响。`
-            : undefined
-        }
-        onCancel={() => setDeleteArcTarget(null)}
-        onConfirm={() => void deleteArc()}
-      />
-      <ConfirmDialog
-        open={Boolean(deleteNodeTarget)}
-        title="删除弧光节点？"
-        danger
-        confirmLabel="删除节点"
-        detail={
-          deleteNodeTarget
-            ? `“${deleteNodeTarget.title}”会从弧光轨迹中删除；已关联的章节、场景与事件不受影响。`
-            : undefined
-        }
-        onCancel={() => setDeleteNodeTarget(null)}
-        onConfirm={() => void deleteNode()}
+      <ArcDeletionDialog target={deletion.target} onCancel={deletion.cancel}
+        onConfirm={(target) => void (target.kind === "arc" ? deleteArc(target) : deleteNode(target))}
       />
     </section>
   );

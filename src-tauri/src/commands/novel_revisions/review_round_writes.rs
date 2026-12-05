@@ -1,6 +1,27 @@
 //! 审校的连接内核心，读取、版本与返回值由调用方事务统一持有。
 use super::*;
 
+fn normalize_dimensions(values: Vec<String>) -> AppResult<Vec<String>> {
+    if values.is_empty() {
+        return Err(AppError::Validation("至少保留一个检查维度".into()));
+    }
+    if values.len() > MAX_DIMENSIONS {
+        return Err(AppError::Validation(format!(
+            "检查维度最多 {MAX_DIMENSIONS} 个"
+        )));
+    }
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for value in values {
+        let value = validate_text(&value, "检查维度", MAX_DIMENSION, false)?;
+        if !seen.insert(value.clone()) {
+            continue;
+        }
+        out.push(value);
+    }
+    Ok(out)
+}
+
 pub fn review_round_save_impl(
     db: &Db,
     project_id: &str,

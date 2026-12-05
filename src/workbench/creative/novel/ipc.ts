@@ -363,7 +363,7 @@ export function novelSceneChapterImpact(projectId: string, chapterId: string) {
 
 // ── 人物弧光、关系阶段与 Story Thread（Phase 3，v106） ───────────────
 
-export { novelCharacterArcSnapshot, novelCharacterArcSave, novelCharacterArcDelete, novelCharacterArcNodeSave, novelCharacterArcNodeDelete, novelRelationStageSave, novelRelationStageDelete } from "./arcIpc";
+export { novelArcDeletePreview, novelCharacterArcSnapshot, novelCharacterArcSave, novelCharacterArcDelete, novelCharacterArcNodeSave, novelCharacterArcNodeDelete, novelRelationStageSave, novelRelationStageDelete } from "./arcIpc";
 
 export { novelStoryThreadSnapshot, novelStoryThreadSave, novelStoryThreadDelete, novelStoryThreadDeleteImpact, novelStoryThreadLinksSet } from "./threadIpc";
 
@@ -371,8 +371,8 @@ export { novelStoryThreadSnapshot, novelStoryThreadSave, novelStoryThreadDelete,
 
 export { novelManuscriptRevisionList, novelManuscriptRevisionGet, novelManuscriptRevisionCreate, novelManuscriptRevisionDiff, novelManuscriptRevisionPreview, novelManuscriptRevisionRestore, novelManuscriptRevisionDelete } from "./manuscriptIpc";
 
-export { novelReviewSnapshot, novelReviewRoundSave, novelReviewRoundDelete, novelReviewIssueSave, novelReviewIssueDelete } from "./reviewIpc";
+export { novelReviewSnapshot, novelReviewRoundSave, novelReviewRoundDelete, novelReviewIssueSave, novelReviewIssueDelete, novelReviewDeletePreview } from "./reviewIpc";
 
 // ── 连续性检查（Phase 5，v112） ──────────────────────────────────────
 
-export { novelContinuitySnapshot, novelContinuityRun, novelContinuityFindingUpdate, novelContinuityFindingDelete } from "./continuityIpc";
+export { novelContinuitySnapshot, novelContinuityRun, novelContinuityFindingUpdate, novelContinuityFindingDelete, novelContinuityFindingDeletePreview } from "./continuityIpc";

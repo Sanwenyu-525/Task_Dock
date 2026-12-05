@@ -20,6 +20,7 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::agents::now_iso;
+use crate::agent_access::{domains::novel, store::NoGuard, Principal, Source};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
@@ -64,8 +65,12 @@ pub use finding_writes::{
 pub fn novel_continuity_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
-) -> AppResult<VersionedContinuitySnapshot> {
-    continuity_versioned_snapshot_impl(&db, &project_id)
+    delete_finding_id: Option<String>,
+) -> AppResult<serde_json::Value> {
+    let Some(id) = delete_finding_id else {
+        return Ok(serde_json::json!(continuity_versioned_snapshot_impl(&db, &project_id)?));
+    };
+    novel::preview_continuity_finding_deletion(&db, &Principal::local(Source::Ui), &project_id, &id)
 }
 
 #[tauri::command]
@@ -113,8 +118,22 @@ pub fn novel_continuity_finding_delete(
     project_id: String,
     finding_id: String,
     expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelContinuityOk> {
-    finding_delete_checked_impl(&db, &project_id, &finding_id, expected_revision)?;
+    if let Some(preview_hash) = preview_hash {
+        let expected_revision = expected_revision
+            .ok_or_else(|| AppError::Validation("连续性问题删除预览需要版本".into()))?;
+        novel::delete_continuity_finding(
+            &db,
+            &Principal::local(Source::Ui),
+            &project_id,
+            novel::DeleteInput { id: finding_id, expected_revision, preview_hash, confirm: true },
+            &uuid::Uuid::new_v4().to_string(),
+            &NoGuard,
+        )?;
+    } else {
+        finding_delete_checked_impl(&db, &project_id, &finding_id, expected_revision)?;
+    }
     Ok(NovelContinuityOk { ok: true })
 }
 
