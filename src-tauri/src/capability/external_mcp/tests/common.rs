@@ -3,9 +3,6 @@
 use super::super::*;
 use std::path::Path;
 
-use super::super::*;
-use std::path::Path;
-
 pub(crate) fn server(db: &Db, command: &str) -> String {
     save_server_impl(
         db,
