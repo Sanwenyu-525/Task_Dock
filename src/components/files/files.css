@@ -420,7 +420,7 @@ html[data-theme="light"] .fw-root {
   outline-offset: -2px;
 }
 
-/* 当前标签用强调色顶边标记，底色接续下方的窗格表面。
+/* 当前标签用居中的短线标记，底部圆弧接续下方的窗格表面。
    标签最小宽度 64px，空间不足时由标签栏横向滚动。 */
 .fw-tab {
   display: inline-flex;
@@ -453,13 +453,34 @@ html[data-theme="light"] .fw-root {
   font-weight: 500;
 }
 
+.fw-tab[aria-selected="true"]::before,
 .fw-tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  inset: -1px -1px 0;
-  border-block-start: 3px solid var(--color-brand);
-  border-radius: inherit;
   pointer-events: none;
+}
+
+.fw-tab[aria-selected="true"]::before {
+  --fw-tab-join-radius: var(--space-1);
+  inset-inline: calc(-1px - var(--fw-tab-join-radius));
+  inset-block-end: 0;
+  block-size: var(--fw-tab-join-radius);
+  background:
+    radial-gradient(circle var(--fw-tab-join-radius) at top left, transparent 75%, var(--color-bg-surface))
+      left / var(--fw-tab-join-radius) 100% no-repeat,
+    radial-gradient(circle var(--fw-tab-join-radius) at top right, transparent 75%, var(--color-bg-surface))
+      right / var(--fw-tab-join-radius) 100% no-repeat;
+}
+
+.fw-tab[aria-selected="true"]::after {
+  inset-block-start: 0;
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: var(--space-6);
+  block-size: calc(var(--space-1) / 2);
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--color-brand) 84%, var(--color-bg-surface));
+  border-radius: var(--radius-pill);
 }
 
 .fw-tab-label {
