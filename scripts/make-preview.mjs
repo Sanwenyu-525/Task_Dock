@@ -207,6 +207,7 @@ const shim = `
     url: o.url ?? "", path: o.path ?? "", agent_source_id: o.src ?? "", agent_session_id: o.sess ?? "",
     window_title_hint: o.hint ?? "", icon: "", category: o.cat ?? "", favorite: o.fav ?? false,
     hidden: false, last_used_at: o.used ?? null, use_count: o.uses ?? 0,
+    browser_target_id: o.browser ?? null,
     created_at: iso(2000), updated_at: iso(100),
   });
   const navTargets = [
@@ -216,6 +217,17 @@ const shim = `
     navTarget({ id: "nt4", name: "微信", type: "application", key: "c:\\tencent\\wechat\\wechat.exe", exe: "C:\\Tencent\\WeChat\\WeChat.exe", hint: "微信", cat: "im", uses: 8, used: iso(120) }),
     navTarget({ id: "nt5", name: "日志目录", type: "directory", path: "D:\\Develop\\task_dock\\logs", uses: 2, used: iso(300) }),
   ];
+  // ?urls=many：浏览器页面走查夹具，追加多张网址卡片（长名称 / 指定浏览器 /
+  // 收藏 / 未使用），用于单卡、双卡、多卡换行截图；默认仍只有 1 个网址。
+  if (q.get("urls") === "many") {
+    navTargets.push(
+      navTarget({ id: "nt6", name: "MDN · color-mix() 语义色混合参考", type: "url", url: "https://developer.mozilla.org/zh-CN/docs/Web/CSS/color_value/color-mix", fav: true, uses: 9, used: iso(15), browser: "nt2" }),
+      navTarget({ id: "nt7", name: "Figma — Task Dock 工作台第三轮视觉走查", type: "url", url: "https://www.figma.com/file/preview/task-dock-ui-round3", uses: 3, used: iso(45) }),
+      navTarget({ id: "nt8", name: "Notion", type: "url", url: "https://www.notion.so/taskdock/ui-acceptance-notes", uses: 1, used: iso(90) }),
+      navTarget({ id: "nt9", name: "内部文档站", type: "url", url: "https://docs.example.com/workspaces/collection/staging", fav: true, uses: 5, used: iso(200) }),
+      navTarget({ id: "nt10", name: "哔哩哔哩", type: "url", url: "https://www.bilibili.com/video/BV1xx411c7mD", uses: 0 }),
+    );
+  }
   const navLinks = [
     { id: "nl1", task_id: "t1", target_id: "nt1", display_order: 0, is_default: true, launch_behavior: "default", created_at: iso(200), target: navTargets[0], running_state: "has_window" },
     { id: "nl2", task_id: "t1", target_id: "nt3", display_order: 1, is_default: false, launch_behavior: "open", created_at: iso(200), target: navTargets[2], running_state: "always" },
@@ -2150,7 +2162,14 @@ const shim = `
       case "shelf_list": {
         let items = shelfFixtureItems();
         const kind = args?.kind;
-        if (kind && kind !== "all") items = items.filter((i) => i.kind === kind);
+        if (kind && kind !== "all") {
+          // files 是后端聚合筛选（除文件夹外的全部条目），预览不能按字面量
+          // i.kind === "files" 过滤，否则分区查询会永远为空。
+          items =
+            kind === "files"
+              ? items.filter((i) => i.kind !== "folder")
+              : items.filter((i) => i.kind === kind);
+        }
         const groupId = args?.groupId;
         if (groupId && groupId !== "all") {
           items =
@@ -2176,6 +2195,8 @@ const shim = `
       }
       case "shelf_stats": {
         const all = shelfFixtureItems();
+        // ?shelfSpace=demo：空间口径走查夹具（1.28 GB 目录 / 768 MB 托管 / 2 GB 配额）。
+        const spaceDemo = q.get("shelfSpace") === "demo";
         return {
           total: all.length,
           file_count: all.filter((i) => i.kind === "file").length,
@@ -2183,8 +2204,8 @@ const shim = `
           folder_count: all.filter((i) => i.kind === "folder").length,
           link_count: all.filter((i) => i.kind === "link").length,
           text_count: all.filter((i) => i.kind === "text").length,
-          managed_bytes: 24680,
-          disk_bytes: 43112,
+          managed_bytes: spaceDemo ? 768 * 1024 * 1024 : 24680,
+          disk_bytes: spaceDemo ? 1374389535 : 43112,
           quota_mb: 2048,
         };
       }
@@ -2250,9 +2271,9 @@ const shim = `
       case "shelf_copy_files":
       case "shelf_copy_paths":
         return (args?.ids ?? []).length;
-      case "shelf_groups": return [
-        { id: "sg1", name: "设计规范", builtin: false, sort_order: 0, item_count: 2 },
-        { id: "sg2", name: "截图", builtin: false, sort_order: 1, item_count: 1 },
+      case "shelf_groups": return q.get("shelfNoGroups") === "1" ? [] : [
+        { id: "sg1", name: "设计规范", builtin: false, sort_order: 0, item_count: 2, file_count: 1, folder_count: 1 },
+        { id: "sg2", name: "截图", builtin: false, sort_order: 1, item_count: 0, file_count: 0, folder_count: 0 },
       ];
       case "shelf_check_exists": return (args?.ids ?? []).map((id) => ({ id, exists_state: id === "sh4" ? "missing" : "ok" }));
       case "shelf_task_links": return [];

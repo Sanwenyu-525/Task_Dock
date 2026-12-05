@@ -912,7 +912,7 @@ export default function AppsPanel() {
           <AppIcon
             targetId={t.id}
             name={t.display_name}
-            size={36}
+            size={32}
             enabled={t.target_type === "application"}
             className="apps-tile-avatar"
           />
@@ -920,9 +920,12 @@ export default function AppsPanel() {
             <span className="apps-tile-name">{t.display_name}</span>
             {t.shortcut_kind === "window" || stateLabel ? (
               <span className={`apps-tile-state is-${stateTone}`}>
-                {t.shortcut_kind === "window"
-                  ? `指定窗口${stateLabel ? ` · ${stateLabel}` : ""}`
-                  : stateLabel}
+                {/* 文字单独一层：状态点不参与省略号计算，长状态只截断文字。 */}
+                <span className="apps-tile-state-text">
+                  {t.shortcut_kind === "window"
+                    ? `指定窗口${stateLabel ? ` · ${stateLabel}` : ""}`
+                    : stateLabel}
+                </span>
               </span>
             ) : null}
           </span>
@@ -987,7 +990,7 @@ export default function AppsPanel() {
           }}
           aria-label={tr("apps.openAria", { name: t.display_name })}
         >
-          <span className="apps-extra-icon" aria-hidden="true"><Icon size={13} /></span>
+          <span className="apps-extra-icon" aria-hidden="true"><Icon size={15} /></span>
           <span className="apps-tile-name">{t.display_name}</span>
           <span className="apps-extra-type">{TARGET_TYPE_LABELS[t.target_type]}</span>
           {busy && <Loader2 size={12} className="spin" aria-hidden="true" />}
@@ -1305,7 +1308,12 @@ export default function AppsPanel() {
 
         {visibleExtras.length > 0 && (
           <section className="apps-extras" aria-label={tr("apps.extrasAria")}>
-            <h3 className="apps-section-title">{tr("apps.extrasTitle")}</h3>
+            <div className="apps-extras-head">
+              <h3 className="apps-section-title">{tr("apps.extrasTitle")}</h3>
+              <span className="apps-extras-count" aria-hidden="true">
+                {visibleExtras.length}
+              </span>
+            </div>
             <div className="apps-extra-list">{visibleExtras.map(renderExtraRow)}</div>
           </section>
         )}

@@ -750,6 +750,68 @@
   border-radius: var(--radius-control);
 }
 
+/* ── 图片 vs 普通文件：预览区不再是同一块 4:3 空面（2026-12-05）──────
+   图片用真实缩略图铺满 4:3（cover），主体占卡片主要区域；普通文件改成
+   紧凑的定高预览，图标放大、底色取自 file-tone-* 语义色，避免「所有条目
+   都长得像图片加载失败」。文件夹仍走自己的大卡规则，不受这里影响。 */
+.shelf-item--grid .shelf-thumb--image {
+  padding: 0;
+  background: var(--surface-raised);
+}
+
+.shelf-item--grid .shelf-thumb--image img {
+  object-fit: cover;
+  transition: transform 0.18s ease;
+}
+
+/* Hover 只做轻微放大，不叠厚遮罩，标题与元信息仍压在图上方。 */
+.shelf-item--grid .shelf-thumb--image:hover img {
+  transform: scale(1.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-item--grid .shelf-thumb--image img {
+    transition: none;
+  }
+
+  .shelf-item--grid .shelf-thumb--image:hover img {
+    transform: none;
+  }
+}
+
+/* 普通文件预览：比图片矮一档，视觉重心从「大空面」回到类型图标 + 标题。 */
+.shelf-thumb--file {
+  background: color-mix(in srgb, currentColor 9%, var(--surface-raised));
+  border-color: color-mix(in srgb, currentColor 26%, var(--border-subtle));
+}
+
+.shelf-item--grid .shelf-thumb--file {
+  --shelf-file-thumb-height: 58px;
+  aspect-ratio: auto;
+  height: var(--shelf-file-thumb-height);
+}
+
+/* 扩展名角标：类型信息补足图标语义，列表模式隐藏以保持 44px 紧凑行。 */
+.shelf-thumb-ext {
+  position: absolute;
+  inset-block-end: 5px;
+  inset-inline-end: 6px;
+  padding: 0 var(--space-1);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: var(--radius-4);
+  background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+  color: currentColor;
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.shelf-item--list .shelf-thumb-ext {
+  display: none;
+}
+
 .shelf-item--grid .shelf-item-body {
   gap: 2px;
 }
@@ -766,6 +828,17 @@
 .shelf-item--grid .shelf-item-meta {
   gap: 5px;
   font-size: var(--font-size-10);
+  /* 元信息只占一行，超长省略：不能把两行标题挤成三行。 */
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.shelf-item--grid .shelf-item-meta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 网格以缩略图为主：隐藏来源/时间/存储徽标，保留大小；详情仍可查看。 */
@@ -1556,6 +1629,7 @@
 }
 
 .shelf-group-section-count {
+  flex: 0 0 auto;
   color: var(--text-tertiary);
   font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
@@ -1574,13 +1648,76 @@
   color: var(--accent);
 }
 
+/* 分区空状态（2026-12-05 精修）：小图标 + 状态标题 + 一句操作说明。
+   低饱和底色 + 虚线边框，保留原有分区投放命中区域（命中仍走分区 section，
+   这里只改内容层，不动 data-shelf-group-id 所在节点）。 */
 .shelf-group-empty {
-  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-4) var(--space-3);
   border: 1px dashed var(--border);
   border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
   color: var(--text-tertiary);
-  font-size: var(--font-size-11-5);
   text-align: center;
+}
+
+.shelf-group-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.shelf-group-empty-title {
+  margin: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.shelf-group-empty-hint {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--font-size-10-5);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+  text-wrap: pretty;
+}
+
+/* Error 保留真实错误信息（不透传成「空」或「加载中」）。 */
+.shelf-group-empty.is-error {
+  border-color: color-mix(in srgb, var(--status-error) 34%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-error) 6%, transparent);
+}
+
+.shelf-group-empty.is-error .shelf-group-empty-icon {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  color: var(--status-error);
+}
+
+.shelf-group-empty.is-error .shelf-group-empty-title {
+  color: var(--status-error);
+}
+
+.shelf-group-empty.is-error .shelf-group-empty-hint {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Loading 用强调色图标与「读取中」标题，语义与时序都明确。 */
+.shelf-group-empty.is-loading .shelf-group-empty-title {
+  color: var(--text-secondary);
+}
+
+.shelf-group-empty.is-loading .shelf-group-empty-hint {
+  color: var(--text-tertiary);
 }
 
 /* 分区看板独立分页提示（收集与暂存 V2，2026-12-02） */

@@ -1,4 +1,4 @@
-//! 「收集与暂存 · 文件暂存」左侧导航（原右列信息栏，2026-11-22 精修）。
+//! 「收集与暂存 · 文件暂存」左侧导航（原右列信息栏，2026-11-22 精修，2026-12-05 空间口径拆分）。
 //!
 //! 只读既有 Store：
 //! - 分类计数与空间来自 `useShelfStore.stats`（后端 `shelf_stats`，由暂存架自身
@@ -7,8 +7,9 @@
 //! - 投递目标来自 `useDropTargetsStore.targets`（暂存架挂载时已加载）。
 //!
 //! 交互：分类 / 分组 = 设置暂存架筛选（与暂存架工具栏同一 Store，不另建筛选状态）。
-//! 布局：分类与分组是同级的导航列表，统计收敛为一条紧凑说明，避免四张大数字
-//! 卡把左栏撑满、把「分类」压成统计报表。
+//! 空间口径（2026-12-05 修复）：`disk_bytes` 是暂存架存储目录的实际占用，
+//! `managed_bytes` 才是托管副本已用配额，`quota_mb` 是托管配额上限。两者不得
+//! 混用——旧实现用 `disk_bytes` 当配额进度条的分子，进度与占用必然失真。
 
 import { useEffect } from "react";
 import { FolderOpen, HardDrive, Layers, Target } from "lucide-react";
@@ -20,6 +21,30 @@ import { formatBytes } from "../../lib/clipboardUi";
 import type { ShelfKind } from "../../lib/bridge";
 
 type FilterKind = ShelfKind | "all";
+
+/** 非负、有限字节数；后端异常值（负数 / NaN / Infinity）按 0 处理。 */
+function safeBytes(value: number | null | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** quota_mb → 字节；0、负数与异常值都视为「未设置配额」。 */
+function quotaBytesOf(quotaMb: number | null | undefined): number {
+  const mb = typeof quotaMb === "number" && Number.isFinite(quotaMb) && quotaMb > 0 ? quotaMb : 0;
+  return mb * 1024 * 1024;
+}
+
+/** 配额按业务单位 MB 展示（768 MB / 2048 MB），不把 2048 MB 换算成 2.00 GB。 */
+function formatQuotaMb(quotaMb: number): string {
+  const rounded = Math.round(quotaMb * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} MB`;
+}
+
+/** 已用托管空间：≥1 MB 用 MB（保留一位、整数去掉 .0），更小沿用通用字节格式。 */
+function formatManagedBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return formatBytes(bytes);
+  const mb = Math.round((bytes / 1024 / 1024) * 10) / 10;
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+}
 
 export default function CollectionRail() {
   const { t } = useLocale();
@@ -61,9 +86,19 @@ export default function CollectionRail() {
     { kind: "text", label: t("shelf.kind.text"), value: count.text },
   ];
 
-  const usedBytes = stats ? stats.disk_bytes : items.reduce((sum, i) => sum + (i.byte_size || 0), 0);
-  const quotaBytes = stats?.quota_mb ? stats.quota_mb * 1024 * 1024 : 0;
-  const quotaPercent = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
+  // 存储目录占用：只有 stats 存在时才是真实磁盘口径；否则退回已加载项估算。
+  const loadedBytes = items.reduce((sum, i) => sum + safeBytes(i.byte_size), 0);
+  const diskBytes = stats ? safeBytes(stats.disk_bytes) : loadedBytes;
+  const diskIsEstimate = !stats;
+  const managedBytes = stats ? safeBytes(stats.managed_bytes) : 0;
+  const quotaMb =
+    typeof stats?.quota_mb === "number" && Number.isFinite(stats.quota_mb) && stats.quota_mb > 0
+      ? stats.quota_mb
+      : 0;
+  const quotaBytes = quotaBytesOf(quotaMb);
+  // 进度条分子必须是托管占用，绝不是目录占用。
+  const quotaPercent = quotaBytes > 0 ? Math.min(100, (managedBytes / quotaBytes) * 100) : 0;
+  const quotaPercentRounded = Math.round(quotaPercent);
 
   return (
     <aside className="col-rail col-rail-sidebar" aria-label={t("collection.title")}>
@@ -123,7 +158,12 @@ export default function CollectionRail() {
                   <FolderOpen size={12} aria-hidden="true" />
                   {group.name}
                 </span>
-                <em>{group.item_count}</em>
+                <em className="col-rail-item-count">
+                  <span className="col-rail-item-main">{group.file_count} 个文件</span>
+                  {group.folder_count > 0 && (
+                    <span className="col-rail-item-sub">{group.folder_count} 个文件夹</span>
+                  )}
+                </em>
               </button>
             ))}
             <button
@@ -146,14 +186,59 @@ export default function CollectionRail() {
           <HardDrive size={11} aria-hidden="true" /> {t("workbench.page.collectionSpace")}
         </p>
         <div className="col-space">
-          <span className="col-space-value">{formatBytes(usedBytes)}</span>
-          {quotaBytes > 0 && (
-            <span className="col-space-bar" role="img" aria-label={`${quotaPercent}%`}>
-              <i style={{ width: `${quotaPercent}%` }} />
+          {/* A. 存储目录占用：disk_bytes，包含缩略图、托管副本与残留文件。 */}
+          <div className="col-space-block">
+            <span className="col-space-label">
+              {t("workbench.page.collectionStorageDir")}
             </span>
-          )}
+            <span className="col-space-value">
+              {formatBytes(diskBytes)}
+              {diskIsEstimate && (
+                <em className="col-space-badge" data-tip={t("workbench.page.collectionStorageEstimateNote", { loaded })}>
+                  {t("workbench.page.collectionEstimateBadge")}
+                </em>
+              )}
+            </span>
+            <p className="col-rail-note">
+              {diskIsEstimate
+                ? t("workbench.page.collectionStorageEstimateNote", { loaded })
+                : t("workbench.page.collectionStorageDirNote")}
+            </p>
+          </div>
+
+          {/* B. 托管配额：managed_bytes / quota_mb，进度条只用托管占用。 */}
+          <div className="col-space-block">
+            <span className="col-space-label">{t("workbench.page.collectionQuota")}</span>
+            <span className="col-space-value col-space-value--quota">
+              {!stats
+                ? t("workbench.page.collectionQuotaUnknown")
+                : quotaBytes > 0
+                  ? `${formatManagedBytes(managedBytes)} / ${formatQuotaMb(quotaMb)}`
+                  : t("workbench.page.collectionQuotaUnsetValue")}
+            </span>
+            {stats && quotaBytes > 0 && (
+              <span
+                className={`col-space-bar${quotaPercentRounded >= 85 ? " is-alert" : ""}`}
+                role="progressbar"
+                aria-label={t("workbench.page.collectionQuotaPercent", {
+                  percent: `${quotaPercentRounded}%`,
+                })}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={quotaPercentRounded}
+              >
+                <i style={{ width: `${quotaPercent}%` }} />
+              </span>
+            )}
+            <p className="col-rail-note">
+              {!stats
+                ? t("workbench.page.collectionQuotaUnknownNote")
+                : quotaBytes > 0
+                  ? t("workbench.page.collectionQuotaNote")
+                  : t("workbench.page.collectionQuotaUnset")}
+            </p>
+          </div>
         </div>
-        <p className="col-rail-note">{t("workbench.page.collectionSpaceNote")}</p>
       </section>
 
       <section className="col-rail-section col-rail-section--targets" aria-label={t("workbench.page.collectionTargets")}>

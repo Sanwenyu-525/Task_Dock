@@ -19,7 +19,7 @@ import type {
 } from "react";
 import {
   ChevronDown, ChevronRight, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus,
-  HardDrive, Image as ImageIcon, Info, Link2, Loader2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X,
+  AlertTriangle, HardDrive, Image as ImageIcon, Info, Link2, Loader2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X,
 } from "lucide-react";
 import type {
   ShelfCollectedEvent,
@@ -3241,17 +3241,35 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
                   )}
                 </div>
                 {group.collapsed ? null : group.error ? (
-                  <div className="shelf-group-empty" role="alert">
-                    分区读取失败：{group.error}
+                  <div className="shelf-group-empty is-error" role="alert">
+                    <span className="shelf-group-empty-icon" aria-hidden="true">
+                      <AlertTriangle size={18} />
+                    </span>
+                    <p className="shelf-group-empty-title">分区读取失败</p>
+                    <p className="shelf-group-empty-hint">{group.error}</p>
                   </div>
                 ) : group.loading && group.items.length === 0 ? (
-                  <div className="shelf-group-empty">正在读取此分区…</div>
+                  <div className="shelf-group-empty is-loading" role="status" aria-live="polite">
+                    <span className="shelf-group-empty-icon" aria-hidden="true">
+                      <Loader2 size={18} className="spin" />
+                    </span>
+                    <p className="shelf-group-empty-title">正在读取此分区…</p>
+                    <p className="shelf-group-empty-hint">读取完成后会自动显示该分区的内容</p>
+                  </div>
                 ) : group.items.length > 0 ? (
                   <div className={`shelf-file-list shelf-file-list--${view}`}>
                     {group.items.map((item) => renderShelfCard(item, "default"))}
                   </div>
                 ) : (
-                  <div className="shelf-group-empty">此分区暂无条目，可 Alt+拖动卡片归入</div>
+                  <div className="shelf-group-empty" role="status">
+                    <span className="shelf-group-empty-icon" aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <p className="shelf-group-empty-title">这个分区还没有内容</p>
+                    <p className="shelf-group-empty-hint">
+                      拖入文件或按住 Alt 拖动卡片，即可归入此分区
+                    </p>
+                  </div>
                 )}
               </section>
             );

@@ -117,6 +117,35 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 分区计数：主数字是普通文件 file_count；文件夹数只作辅助说明，不混入主计数。 */
+.col-rail-item-count {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 0;
+  line-height: 1.35;
+  text-align: end;
+}
+
+/* 主计数（文件）与辅助计数（文件夹）各占一行：左栏最窄时也不会挤成
+   「1 1 个文件夹」这种无单位连写。 */
+.col-rail-item-main {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.col-rail-item-sub {
+  overflow: hidden;
+  max-width: 62px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .col-rail-item:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
@@ -141,9 +170,31 @@
 .col-space {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 0 7px;
+  padding: 0 var(--space-1-5);
+}
+
+/* 空间区域 2026-12-05 拆成两个口径块：目录占用（disk_bytes）与托管配额
+   （managed_bytes / quota_mb）各自成块，中间用发丝线分隔，不再把两个数字
+   混在同一个大字号里。 */
+.col-space-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.col-space-block + .col-space-block {
+  padding-block-start: var(--space-2-5);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.col-space-label {
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
 }
 
 .col-rail-note {
@@ -154,12 +205,35 @@
 }
 
 .col-space-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
   margin: 0;
   font-size: 17px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   line-height: 1.1;
+}
+
+/* 配额是「已用 / 上限」的对照值，字号降一档，避免与目录占用抢层级。 */
+.col-space-value--quota {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.col-space-badge {
+  font-style: normal;
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.5;
+  padding: 0 var(--space-1-5);
+  border: 1px solid color-mix(in srgb, var(--status-waiting) 36%, var(--border-subtle));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--status-waiting) 8%, transparent);
+  color: var(--status-waiting);
 }
 
 .col-space-bar {
@@ -175,6 +249,12 @@
   height: 100%;
   border-radius: inherit;
   background: var(--accent-gradient);
+  transition: width 0.2s ease;
+}
+
+/* 配额接近上限时只用状态色提示，不改变进度条尺寸。 */
+.col-space-bar.is-alert > i {
+  background: var(--status-warning);
 }
 
 .col-target-list {

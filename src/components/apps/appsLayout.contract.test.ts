@@ -33,8 +33,13 @@ describe("APPS-LAYOUT-01：应用网格在主区内独立滚动", () => {
     expect(body).not.toMatch(/overflow-y:\s*hidden/);
   });
 
-  it("滚动终点留白用语义间距 Token，最后一行不贴死卡底边", () => {
-    expect(body).toMatch(/padding-bottom:\s*var\(--space-[\w-]+\)/);
+  it("滚动终点留白用语义间距 Token，逻辑属性与物理内边距语义等价", () => {
+    // `padding-block` = padding-top + padding-bottom；验收"滚动终点不贴底"
+    // 只需确认存在语义等价的上下内边距，不为了迎合测试把现有逻辑属性改成
+    // 物理属性（那会破坏同一份样式在 RTL/书写方向上的可维护性）。
+    const physicalBottom = /padding-(bottom|block-end):\s*var\(--(space|page-pad)[\w-]*\)/;
+    const logicalBlock = /padding-block:\s*var\(--(space|page-pad)[\w-]*\)/;
+    expect(physicalBottom.test(body) || logicalBlock.test(body)).toBe(true);
   });
 });
 

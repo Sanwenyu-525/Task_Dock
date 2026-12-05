@@ -25,6 +25,48 @@
   justify-self: center;
 }
 
+/* 状态三态在任意宽度（含窄卡）都保持一致：点 + 文字用 inline-flex 对齐；
+   点是伪元素，不参与省略号计算；文字单独一层负责截断。 */
+.apps-panel .apps-tile-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.4;
+}
+
+.apps-panel .apps-tile-state-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 状态点：窗口已打开 / 后台运行 / 未运行三态在色相之外还有形状区分
+   （实心点 / 空心点 / 无点），不依赖颜色单独传达。 */
+.apps-panel .apps-tile-state.is-ok::before,
+.apps-panel .apps-tile-state.is-idle::before,
+.apps-panel .apps-tile-state.is-bad::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+.apps-panel .apps-tile-state.is-idle::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* 键盘焦点落在启动主区时，整卡给出与选中态不同的焦点环。 */
+.apps-panel .apps-tile:has(.apps-tile-main:focus-visible) {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
 @container (min-width: 560px) {
   .apps-panel .apps-tile {
     min-height: 92px;
@@ -35,7 +77,9 @@
     align-items: flex-start;
     justify-content: flex-start;
     gap: var(--space-2);
-    padding: 13px 58px var(--space-3) 13px;
+    /* 列布局下操作区在右上、与 32px 图标同一行，名称/状态在图标下方整行展开：
+       不再为操作区预留 84px，应用名称能完整显示，只有真正超长才省略。 */
+    padding: var(--space-3) var(--space-2);
   }
 
   /* 关键：列方向里 `flex:1` 会变成「高度增长」，名称会被推到卡片底部。
@@ -55,38 +99,14 @@
     letter-spacing: -0.01em;
   }
 
-  /* 图标 32px：磁贴主体信息更集中，也比 36px 更贴近 92px 卡高。 */
-  .apps-panel .apps-tile-avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-  }
-
   .apps-panel .apps-tile-state {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    max-width: 100%;
     font-size: var(--font-size-10-5);
-    line-height: 1.4;
   }
 
-  /* 状态点：窗口已打开 / 后台运行 / 未运行三态在色相之外还有形状区分
-     （实心点 / 空心点 / 无点），不依赖颜色单独传达。 */
-  .apps-panel .apps-tile-state.is-ok::before,
-  .apps-panel .apps-tile-state.is-idle::before,
-  .apps-panel .apps-tile-state.is-bad::before {
-    content: "";
+  /* 图标 32px 由 AppIcon 的 size 统一（组件内联尺寸优先于 CSS 尺寸），
+     这里只声明不压缩，避免被文字块挤小。 */
+  .apps-panel .apps-tile-avatar {
     flex: 0 0 auto;
-    width: 5px;
-    height: 5px;
-    border-radius: var(--radius-pill);
-    background: currentColor;
-  }
-
-  .apps-panel .apps-tile-state.is-idle::before {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px currentColor;
   }
 
   /* 收藏/关闭/更多收进右上角；删除保持 hover-only，放到右下角避免与三点菜单
@@ -128,7 +148,9 @@
   gap: var(--space-2);
   margin: 0;
   padding: var(--space-1) var(--space-2);
-  font-size: var(--font-size-secondary);
+  /* 左栏分组标题与导航项同为紧凑导航尺度：caption（12px）+ 700，
+     比正文低一档、比计数高一档；13px 会把标题读成卡片标题。 */
+  font-size: var(--font-size-caption);
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -256,6 +278,78 @@
   font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
+}
+
+/* ── 网址 / 文件夹附加资源：独立紧凑列表（2026-12-05）─────────────
+   与主应用网格区分层级：主网格是磁贴（图标 + 名称 + 状态），附加资源是
+   单行列表（类型图标 + 名称 + 类型标签 + 操作），不把所有内容拉平成同一种
+   磁贴，也不把这一区做成第二张卡片墙。 */
+.apps-panel .apps-extras {
+  gap: var(--space-1-5);
+  margin-top: var(--space-2-5);
+  padding-block-start: var(--space-2-5);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.apps-panel .apps-extras-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.apps-extras-count {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.apps-panel .apps-extra-list {
+  gap: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.apps-panel .apps-extra-row {
+  gap: var(--space-1-5);
+  padding-inline: var(--space-1-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.apps-panel .apps-extra-row:last-child {
+  border-bottom: none;
+}
+
+.apps-panel .apps-extra-row:hover {
+  background: var(--surface-hover);
+}
+
+.apps-panel .apps-extra-main {
+  gap: var(--space-1-5);
+  padding-block: var(--space-2);
+  font-size: var(--font-size-caption);
+}
+
+/* 类型图标收进 20px 小方块：与磁贴的 32px 应用图标拉开尺度，
+   同时保证每一行图标位置一致。 */
+.apps-panel .apps-extra-icon {
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-4);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.apps-panel .apps-extra-type {
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-base);
+  line-height: 1.6;
 }
 
 .apps-rail-hero {

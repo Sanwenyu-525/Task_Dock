@@ -109,7 +109,14 @@ export default function ShelfItemCard({
   const type = shelfFileTypeUi(item);
   const Icon = type.icon;
   const isFolder = item.kind === "folder";
+  const isImage = item.kind === "image";
   const missing = item.exists_state === "missing";
+  /** 预览区形态：文件夹 / 图片（真实缩略图 4:3）/ 普通文件（紧凑类型预览）。 */
+  const thumbShape = isFolder
+    ? "shelf-thumb--folder"
+    : isImage
+      ? "shelf-thumb--image"
+      : "shelf-thumb--file";
   const { t } = useLocale();
   const fromMobile = item.origin === "mobile_capture";
   const [fallbackThumb, setFallbackThumb] = useState<string | null>(null);
@@ -205,7 +212,7 @@ export default function ShelfItemCard({
       )}
       <button
         type="button"
-        className={`shelf-thumb file-tone-${type.tone} ${isFolder ? "shelf-thumb--folder" : ""} ${variant === "folder-card" ? "shelf-thumb--folder-card" : ""}`}
+        className={`shelf-thumb file-tone-${type.tone} ${thumbShape} ${variant === "folder-card" ? "shelf-thumb--folder-card" : ""}`}
         aria-label={`预览 ${item.display_name}`}
         data-tip={dragEnabled ? "点击预览 · 拖到其他窗口 · Alt+拖动可拖入垃圾桶" : undefined}
         onClick={(event) => {
@@ -226,16 +233,22 @@ export default function ShelfItemCard({
               variant === "folder-card"
                 ? 82
                 : layout === "grid"
-                  ? (isFolder ? 36 : 30)
+                  ? (isFolder ? 36 : isImage ? 30 : 28)
                   : isFolder
                     ? 30
-                    : 22
+                    : 24
             }
             strokeWidth={variant === "folder-card" ? 2.2 : 1.6}
             fill={isFolder && variant === "default" ? "currentColor" : "none"}
             fillOpacity={isFolder && variant === "default" ? 0.16 : undefined}
             aria-hidden="true"
           />
+        )}
+        {/* 普通文件的扩展名标在预览区右下角：类型一眼可辨，列表模式隐藏以保持紧凑。 */}
+        {!isImage && !isFolder && item.file_ext && (
+          <span className="shelf-thumb-ext" aria-hidden="true">
+            {item.file_ext.toUpperCase()}
+          </span>
         )}
         {missing && (
           <span className="shelf-thumb-badge missing" data-tip="原文件/副本已失效">
