@@ -15,7 +15,9 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   autoScrollStep,
   dropIndexForPoint,
+  navDropRelation,
   reorderShifts,
+  type NavDropRelation,
   type NavReorderSlot,
 } from "../lib/navReorder";
 import { moveEntryToIndex } from "../lib/navVisibility";
@@ -29,6 +31,14 @@ const DRAG_THRESHOLD = 6;
 
 const EMPTY_SHIFTS = new Map<string, number>();
 
+/**
+ * 预览定位策略（默认 `follow`，历史行为）：
+ * - `follow`：预览按指针 1:1 跟手。设置页排序列表沿用，行内绘制落点线；
+ * - `snap`：预览吸附到目标槽位（全局侧栏）。跟手平移必然停在行间隙上、与插入
+ *   指示线抢占同一 2px 带，吸附后预览与指示线在几何上互不重叠，且松手零跳变。
+ */
+export type NavDragPositioning = "follow" | "snap";
+
 export interface NavDragSortOptions {
   /** 列表滚动容器（自动滚动与测量范围都限制在它内部）。只读 current，兼容任意元素 ref。 */
   listRef: { readonly current: HTMLElement | null };
@@ -36,6 +46,13 @@ export interface NavDragSortOptions {
   orderIds: readonly string[];
   isFixed: (id: string) => boolean;
   disabled?: boolean;
+  /** 预览定位策略；缺省 `follow`。 */
+  positioning?: NavDragPositioning;
+  /**
+   * 是否要求指针留在列表横向范围内。开启后横向离开即视为无效落点
+   * （隐藏指示线、预览回自有槽位）；纵向离开仍有效——边缘自动滚动需要它。
+   */
+  requireInsideX?: boolean;
   onDrop: (id: string, toIndex: number) => void;
   /** 真正进入过拖拽态的指针结束（即使落回原位）。用于抑制浏览器补发的 click。 */
   onDragEnd?: () => void;
@@ -44,12 +61,18 @@ export interface NavDragSortOptions {
 
 export interface NavDragSortView {
   draggingId: string | null;
-  /** 被拖行相对自身位置的竖向位移（px）。 */
+  /** 被拖行相对自身槽位的竖向位移（px）。`snap` 模式下等于「目标槽位 − 源槽位」。 */
   offsetY: number;
+  /** 预览在列表内容坐标中的 top；无拖拽时为 null。 */
+  previewTop: number | null;
   /** 其它行的让位位移（id → px）。 */
   shifts: Map<string, number>;
   /** 落点指示线的内容坐标 top；无有效落点时为 null。 */
   dropLineTop: number | null;
+  /** before/after 语义；落回原位或无效落点时为 null。 */
+  relation: NavDropRelation | null;
+  /** 当前落点是否有效（指针横向离开列表时为 false）。 */
+  valid: boolean;
   beginDrag: (event: ReactPointerEvent<HTMLElement>, id: string) => void;
   /** 取消当前拖拽（不改顺序）。 */
   cancel: () => void;
@@ -62,6 +85,10 @@ interface DragSession {
   startY: number;
   startContentY: number;
   lastClientY: number;
+  lastClientX: number;
+  /** 列表横向边界（拖拽开始时测量，指针判定只在它内部有效）。 */
+  left: number;
+  right: number;
   slots: NavReorderSlot[];
   order: string[];
   active: boolean;
@@ -84,9 +111,23 @@ interface DragViewState {
   offsetY: number;
   finalIndex: number;
   lineTop: number | null;
+  previewTop: number;
+  valid: boolean;
+  relation: NavDropRelation | null;
   shifts: Map<string, number>;
   slots: NavReorderSlot[];
 }
+
+interface ComputedDrag {
+  offset: number;
+  finalIndex: number;
+  shifts: Map<string, number>;
+  lineTop: number | null;
+  previewTop: number;
+  valid: boolean;
+  relation: NavDropRelation | null;
+}
+
 
 function measureSlots(
   container: HTMLElement,
@@ -123,6 +164,10 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
   onDragEndRef.current = options.onDragEnd;
   const onCancelRef = useRef(options.onCancel);
   onCancelRef.current = options.onCancel;
+  const positioningRef = useRef<NavDragPositioning>(options.positioning ?? "follow");
+  positioningRef.current = options.positioning ?? "follow";
+  const requireInsideXRef = useRef(!!options.requireInsideX);
+  requireInsideXRef.current = !!options.requireInsideX;
 
   const sessionRef = useRef<DragSession | null>(null);
   const listenersRef = useRef<DragListeners | null>(null);
@@ -136,20 +181,37 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
       session: DragSession,
       container: HTMLElement,
       rect: DOMRect,
-    ): { offset: number; finalIndex: number; shifts: Map<string, number>; lineTop: number | null } => {
+    ): ComputedDrag => {
       const contentY = session.lastClientY - rect.top + container.scrollTop;
-      const offset = contentY - session.startContentY;
-      const desired = dropIndexForPoint(session.slots, session.id, contentY);
+      const pointerOffset = contentY - session.startContentY;
+      // 横向有效性：指针离开列表左右边界即视为无效落点（不显示指示线）。
+      // 纵向不设限：拖到列表外仍按最近槽位落点，边缘自动滚动依赖这一点。
+      const insideX =
+        !requireInsideXRef.current ||
+        (session.lastClientX >= session.left && session.lastClientX <= session.right);
+      const desired = insideX
+        ? dropIndexForPoint(session.slots, session.id, contentY)
+        : session.fromIndex;
       // 顺序变更由纯函数决定：固定入口原地不动，普通入口落点被钳制在可排序段内。
       const next = moveEntryToIndex(session.order, session.id, desired, fixedRef.current);
       const finalIndex = next.indexOf(session.id);
-      const moved = finalIndex !== session.fromIndex;
+      const moved = insideX && finalIndex !== session.fromIndex;
       const shifts = moved
         ? reorderShifts(session.slots, session.id, finalIndex, fixedRef.current)
         : EMPTY_SHIFTS;
       const slot = session.slots[Math.min(Math.max(finalIndex, 0), session.slots.length - 1)];
-      const lineTop = moved && slot ? slot.top : null;
-      return { offset, finalIndex, shifts, lineTop };
+      const slotTop = slot ? slot.top : null;
+      const sourceTop = session.slots[session.fromIndex]?.top ?? 0;
+      const snap = positioningRef.current === "snap";
+      // 吸附模式：预览落在目标槽位顶（与指示线只差 2px，互不重叠）；
+      // 跟随模式：预览按指针平移，与历史行为一致（设置页排序列表）。
+      const previewTop = snap ? (slotTop ?? sourceTop) : sourceTop + pointerOffset;
+      const offset = snap ? previewTop - sourceTop : pointerOffset;
+      const lineTop = moved && slotTop !== null ? slotTop : null;
+      const relation = moved
+        ? navDropRelation(session.slots, session.id, session.fromIndex, finalIndex)
+        : null;
+      return { offset, finalIndex, shifts, lineTop, previewTop, valid: insideX, relation };
     },
     [],
   );
@@ -157,7 +219,7 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
   const publish = useCallback(
     (
       session: DragSession,
-      computed: { offset: number; finalIndex: number; shifts: Map<string, number>; lineTop: number | null },
+      computed: ComputedDrag,
     ) => {
       const offsetY = Math.round(computed.offset);
       setView((prev) => {
@@ -165,7 +227,8 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
           prev &&
           prev.id === session.id &&
           prev.offsetY === offsetY &&
-          prev.finalIndex === computed.finalIndex
+          prev.finalIndex === computed.finalIndex &&
+          prev.valid === computed.valid
         ) {
           return prev;
         }
@@ -174,6 +237,9 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
           offsetY,
           finalIndex: computed.finalIndex,
           lineTop: computed.lineTop,
+          previewTop: computed.previewTop,
+          valid: computed.valid,
+          relation: computed.relation,
           shifts: computed.shifts,
           slots: session.slots,
         };
@@ -253,6 +319,9 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
         startY: event.clientY,
         startContentY: event.clientY - rect.top + container.scrollTop,
         lastClientY: event.clientY,
+        lastClientX: event.clientX,
+        left: rect.left,
+        right: rect.right,
         slots,
         order,
         active: false,
@@ -268,6 +337,7 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
           const current = sessionRef.current;
           if (!current || moveEvent.pointerId !== current.pointerId) return;
           current.lastClientY = moveEvent.clientY;
+          current.lastClientX = moveEvent.clientX;
           const node = listRef.current?.current;
           if (!node) return;
           if (!current.active) {
@@ -309,6 +379,7 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
           const node = listRef.current?.current;
           if (node) {
             current.lastClientY = endEvent.clientY;
+            current.lastClientX = endEvent.clientX;
             const endRect = node.getBoundingClientRect();
             current.finalIndex = compute(current, node, endRect).finalIndex;
           }
@@ -364,8 +435,11 @@ export function useNavDragSort(options: NavDragSortOptions): NavDragSortView {
   return {
     draggingId: view?.id ?? null,
     offsetY: view?.offsetY ?? 0,
+    previewTop: view?.previewTop ?? null,
     shifts: view?.shifts ?? EMPTY_SHIFTS,
     dropLineTop: view?.lineTop ?? null,
+    relation: view?.relation ?? null,
+    valid: view?.valid ?? true,
     beginDrag,
     cancel,
   };

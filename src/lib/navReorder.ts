@@ -62,6 +62,71 @@ export function dropIndexForPoint(
 }
 
 /**
+ * 目标间隙描述：插入发生在「aboveId 之后、belowId 之前」。
+ *
+ * - `belowId` 是插入后会被推开的那一项（间隙下方相邻项），末尾插入为 null；
+ * - `aboveId` 是间隙上方相邻项，插入到首位为 null；
+ * - `dropIndexForPoint` 的下标语义保持不变（0..去掉被拖行后的长度）。
+ */
+export interface NavDropTarget {
+  index: number;
+  belowId: string | null;
+  aboveId: string | null;
+}
+
+/** 插入方向：`before` 表示插在锚点之前，`after` 表示插在锚点之后。 */
+export type NavDropKind = "before" | "after";
+
+/** 插入关系的语义表达（指示器状态与读屏/测试共用，不参与几何计算）。 */
+export interface NavDropRelation {
+  kind: NavDropKind;
+  anchorId: string;
+}
+
+/**
+ * 指针落点 → 目标间隙（相邻两项 + 插入下标）。
+ *
+ * 只回答「插在哪两行之间」，不判断合法性，也不改顺序：合法性（指针横向离开
+ * 列表、固定入口钳制）与最终下标由调用方用 `moveEntryToIndex` 决定，
+ * 保证「指示线位置」和「松手提交的位置」来自同一个结果。
+ */
+export function resolveNavDropTarget(
+  slots: readonly NavReorderSlot[],
+  movingId: string,
+  pointerContentY: number,
+): NavDropTarget {
+  const index = dropIndexForPoint(slots, movingId, pointerContentY);
+  const others = slots.filter((slot) => slot.id !== movingId);
+  return {
+    index,
+    belowId: others[index]?.id ?? null,
+    aboveId: index > 0 ? (others[index - 1]?.id ?? null) : null,
+  };
+}
+
+/**
+ * 最终下标 → before/after 语义。
+ *
+ * 向下移动时插到「原上方相邻项」之后（`after`），向上移动时插到「原下方相邻项」
+ * 之前（`before`）；落回原位返回 null（此时不显示插入指示线）。
+ */
+export function navDropRelation(
+  slots: readonly NavReorderSlot[],
+  movingId: string,
+  fromIndex: number,
+  finalIndex: number,
+): NavDropRelation | null {
+  if (finalIndex === fromIndex) return null;
+  const others = slots.filter((slot) => slot.id !== movingId);
+  if (finalIndex > fromIndex) {
+    const anchor = others[finalIndex - 1];
+    return anchor ? { kind: "after", anchorId: anchor.id } : null;
+  }
+  const anchor = others[finalIndex];
+  return anchor ? { kind: "before", anchorId: anchor.id } : null;
+}
+
+/**
  * 其它行的让位位移（id → translateY 像素）。
  *
  * - 被拖行自身不产生位移（由组件直接跟随指针）；

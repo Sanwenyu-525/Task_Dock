@@ -2,19 +2,20 @@
 
 本目录保存 Task Dock 的视觉设计、主题架构、窗口合成、交互与组件规范，以及历史版本的验收记录。设计事实以当前 Design System Token、组件实现和本目录中的当前规范为准；带版本号的历史报告只用于追溯，不代表当前版本已通过。
 
-**冲突处理**：文档与源码不一致时，以源码与 17–21 为准。01/08/09 是 v0.6 的设计意图与历史 API，14 是 Token 命名与设计原则（取值以 18 为准），15 是导航专项；它们保留原始结论，不再作为当前实现的事实表。
+**冲突处理**：文档与源码不一致时，以源码与 17–22 为准。01/08/09 是 v0.6 的设计意图与历史 API，14 是 Token 命名与设计原则（取值以 18 为准），15 是导航专项；它们保留原始结论，不再作为当前实现的事实表。
 
 ## 总览（先读）
 
 - [16 全局 UI 架构总览](16-style-and-component-inventory.md)：样式体系与组件体系的关系、CSS Layer 与加载顺序、组件库层次、Overlay 基础设施依赖、六个 WebView 样式契约、17–21 阅读顺序与权威边界。
 
-## 当前工程实现规范（17–21）
+## 当前工程实现规范（17–22）
 
 - [17 全局样式架构](17-css-layer-and-style-architecture.md)：CSS Layer 层序、文件职责与实测体量、组件共置 CSS、加载顺序、页面 CSS 与动态 chunk 边界。
 - [18 主题、Token 与多 WebView 契约](18-theme-token-and-webview-contract.md)：Token 三层、主题四维模型、别名覆盖与未定义引用、六窗口加载矩阵。
 - [19 公共组件库](19-ui-component-library.md)：组件分层、导出契约、真实 Props（含 WorkspaceState / SplitButton / EmptyState）、使用热度与测试清单。
 - [20 弹层与交互基础设施](20-overlay-and-interaction-infrastructure.md)：定位引擎、overlay stack、焦点、Escape 与键盘。
 - [21 样式与组件工程治理](21-style-component-governance.md)：新增页面/组件/CSS/Token/WebView 流程、禁止项、守卫、多 Agent 约束与待处置项。
+- [22 可排序导航拖拽视觉与状态规范](22-navigation-drag-visual-spec.md)：全局侧边栏的拖拽几何契约（手柄轨道 / 独立指示器 / 槽位吸附预览）、层级、状态表、测试与验收标准，以及其它可排序列表现状。
 
 ## 设计意图与辅助规范（非当前实现事实）
 

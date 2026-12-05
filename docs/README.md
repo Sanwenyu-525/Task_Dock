@@ -44,14 +44,14 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 模块/任务 | 文档入口 |
 |---|---|
 | 前端加载、UI 与样式约束 | [前端架构](architecture/FRONTEND_ARCHITECTURE.md) 对应章节，UI 规则见 §5；响应式验收口径见 [布局规范 §7](ui-responsive-layout.md#7-验证方式) |
-| 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)：先读 [16 总览](ui-themes/16-style-and-component-inventory.md)，当前工程实现规范为 17–21；01/08/09/14/15 为设计意图、历史 API 与辅助规范，历史版本见目录索引的归档段 |
+| 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)：先读 [16 总览](ui-themes/16-style-and-component-inventory.md)，当前工程实现规范为 17–22；01/08/09/14/15 为设计意图、历史 API 与辅助规范，历史版本见目录索引的归档段 |
 | 组件库可视化与管理 | [专题索引](component-library/README.md)：README + 01–15（产品需求、现状审计与目标架构、数据模型与契约、UI 规范、安全与预览隔离、路线图与验收、Agent 只读检索、交互式预览、资产自动发现、工作台交互、V3 验收、V3.1 纠偏、V3.1.1 修复、V3.1.2 隔离与生命周期治理）；Active；P1 已实施、V3 资产工作台已实施、V3.1.2 定向修复已实施；Props 事实表仍以 [ui-themes/19](ui-themes/19-ui-component-library.md) 为准 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
 | 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)、[测试](testing/files-workspace.md)、[Windows 系统能力集成规范](files-workspace/windows-integration/README.md)、[Windows 原生操作体验专项](files-workspace/windows-native-operations/README.md)、[2026-12-01 专项修复记录](files-workspace/remediation-2026-12-01/README.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |
 | 候选包构建、安装包载荷一致性 | [说明](architecture/candidate-build-payload-consistency.md)；命令 `npm run build:candidate` / `verify:candidate` |
 | 剪贴板 | [剪贴板文档总入口](clipboard/README.md)（产品定位、架构、数据模型、安全/授权、UI、IPC、测试、已知问题、文档索引）；安全专项见 `clipboard/security-governance/` |
-| 应用与浏览器 | 应用库沿用 `src/components/apps/AppsPanel.tsx` 与既有导航文档；浏览器（常用网址管理、外部浏览器启动、Favicon）见 [浏览器应用文档](apps/browser/README.md)，含架构、数据模型、UI、图标、安全与验收 |
+| 应用与浏览器 | 应用库沿用 `src/components/apps/AppsPanel.tsx` 与既有导航文档；浏览器（常用网址管理、外部浏览器启动、Favicon、自定义分区）见 [浏览器应用文档](apps/browser/README.md)，含架构、数据模型、[分区规范](apps/browser/GROUP_SPECIFICATION.md)、UI、图标、安全与验收；跨模块分区抽象见 [公共分区架构](architecture/grouping-system.md) |
 | 收集与暂存（快速捕获、收集箱、图片附件、拖入收集） | [收集领域索引](collection/README.md)；窗口细节见 [quick-capture](quick-capture/README.md)，原生 OLE 见 [DRAG_INPUT](DRAG_INPUT.md)，暂存架见 [shelf](shelf/README.md) |
 | 收集与暂存 V2 实施进展（implemented，运行态未验证） | [总体架构](collection/CONTENT_FLOW_V2.md)、[Shelf 分区与拖拽](shelf/GROUPS_AND_DRAG.md)、[分区落点与折叠交互](shelf/DROP_TARGET_INTERACTION.md)、[分区投递](shelf/GROUP_DELIVERY.md)、[专注处理](collection/FOCUS_MODE.md)、[批量处理](collection/BATCH_OPERATIONS.md)、[捕获追加笔记](collection/CAPTURE_TO_NOTE_APPEND.md)、[笔记分类标签](notes/CATEGORIES_AND_TAGS.md)、[笔记引用暂存](notes/SHELF_REFERENCES.md)；P1–P6 已实现并有定向自动化，P7 运行态未验收；最新证据见 [分区落点与折叠修复报告](acceptance/shelf-group-drop-2026-12-05/report.md)（旧的 [12-03 报告](acceptance/collection-notes-v2-2026-12-03/report.md) 保留历史结论） |
 | 笔记（长期知识载体、编辑器、自动保存、搜索分页） | [笔记领域索引](notes/README.md)；架构/数据模型/自动保存/搜索/编辑器/来源转换/测试与验收见目录内专题 |
@@ -67,7 +67,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
 | 长期研发需求管理与交付闭环（Proposed） | [专题索引](workspaces/development/long-term-delivery/README.md)；01–10 覆盖产品定位、领域模型、需求分层与追溯契约、UI/UX、质量门禁与验收矩阵、实施计划、Agent 提示词、Windows 需求清单示例、源码核对清单与 Feature-Task 关系模型评审；v124 后端已实现，前端尚未接入；是 D1 的补充规范，不替代 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md) 与 [ADR-0027](adr/0027-project-workspace-single-lifecycle-entry.md) |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；00–20：领域模型、模块交互、接口契约、文件安全、Agent 能力、备份恢复与实施路线 |
-| 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)：00–16 + ADR-NOVEL-001/007–013；Phase 0–5 已落地并通过 Dev 验收，31 表 / 79 命令 / 18 模块；UI 与沉浸布局治理基线见 [ui-governance](novel-workspace/ui-governance/README.md)（README + 01–05，6 文件）；本地文本引擎设计见 [text-engine](novel-workspace/text-engine/README.md)（Proposed，未实施） |
+| 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)：00–16 + ADR-NOVEL-001/007–014；Phase 0–5 已落地并通过 Dev 验收，31 表 / 79 命令 / 18 模块；UI 与沉浸布局治理基线见 [ui-governance](novel-workspace/ui-governance/README.md)（README + 01–05，6 文件）；本地文本引擎设计见 [text-engine](novel-workspace/text-engine/README.md)（Accepted，搜索/分析待实施）；外部资料接入专题见 [source-ingestion](novel-workspace/source-ingestion/README.md)（Phase 0 冻结，Phase 1 扫描与 TXT/MD 导入已实现；小说线共 37 表 / 93 命令） |
 | 游戏工作空间 | [工程文档索引](game-workspace/00-总览与文档索引.md)；内容对象、设计版本、试玩、用例/验收、W6 Agent 交接与 W7 准入边界（未实施） |
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |

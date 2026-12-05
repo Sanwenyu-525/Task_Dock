@@ -99,8 +99,8 @@ function makeRect(top: number, height: number): DOMRect {
     bottom: top + height,
     height,
     left: 0,
-    right: 240,
-    width: 240,
+    right: 340,
+    width: 340,
     x: 0,
     y: top,
     toJSON: () => ({}),
@@ -348,25 +348,102 @@ describe("工作台侧栏鼠标拖拽", () => {
 
     const pointerId = startDrag(gripOf(rows[filesIndex]), rowCenterY(filesIndex), toY);
 
-    // 拖拽态：跟手的行、细线落点、相邻行按「行高 + 间距」让位。
+    // 拖拽态：槽位吸附的预览、内容区细线落点、相邻行按「行高 + 间距」让位。
     const dragging = list.querySelector<HTMLElement>(".wb-nav-item.is-dragging");
     expect(dragging?.dataset.navEntry).toBe("files");
-    const line = list.querySelector<HTMLElement>(".wb-nav-drop-line");
+    expect(list.dataset.navDragPhase).toBe("active");
+    const line = list.querySelector<HTMLElement>(".wb-nav-drop-indicator");
     expect(line).toBeTruthy();
+    // 指示线垂直位置 = 目标槽位顶部（不是指针位置），并标记 before/after 语义。
     expect(parseFloat(line?.style.top ?? "")).toBe(workspaceIndex * ROW_STEP);
+    expect(line?.dataset.navDropRelation).toBe("before");
+    expect(line?.dataset.navDropAnchor).toBe("workspace");
     expect(rows[workspaceIndex].style.transform).toBe(`translateY(${ROW_STEP}px)`);
-    // 二维拖拽：只有位移，没有缩放/旋转。
-    expect(dragging?.style.transform).toBe(`translateY(${toY - rowCenterY(filesIndex)}px)`);
+    // 二维拖拽：只有位移，没有缩放/旋转；位移 = 目标槽位 − 源槽位（吸附，不是跟手）。
+    expect(dragging?.style.transform).toBe(
+      `translateY(${(workspaceIndex - filesIndex) * ROW_STEP}px)`,
+    );
+    expect(dragging?.dataset.navDropValid).toBe("true");
 
     finishDrag(pointerId, toY);
 
     // 松手后立即显示新顺序（意图层，不等落库）。
     expect(navIds().slice(0, 4)).toEqual(["workbench", "files", "workspace", "tasks"]);
-    expect(list.querySelector(".wb-nav-drop-line")).toBeNull();
+    expect(list.querySelector(".wb-nav-drop-indicator")).toBeNull();
     expect(list.querySelector(".wb-nav-item.is-dragging")).toBeNull();
+    expect(list.dataset.navDragPhase).toBeUndefined();
 
     await waitFor(() => expect(navWriteCalls()).toHaveLength(1));
     expect(savedLeft()).toEqual([...navIds(), "settings"]);
+  });
+
+  it("向上拖拽：指示线落在目标行上方的插入边界，预览位移为负的槽位差", async () => {
+    await renderShell();
+    const list = navList();
+    const rows = navRows();
+    const filesIndex = rows.findIndex((row) => row.dataset.navEntry === "files");
+    const workbenchIndex = rows.findIndex((row) => row.dataset.navEntry === "workbench");
+    // 拖到首行上半区：越过「插到 workbench 之前」的判定。
+    const toY = workbenchIndex * ROW_STEP + 4;
+
+    const pointerId = startDrag(gripOf(rows[filesIndex]), rowCenterY(filesIndex), toY);
+
+    const line = list.querySelector<HTMLElement>(".wb-nav-drop-indicator");
+    expect(line).toBeTruthy();
+    expect(line?.dataset.navDropRelation).toBe("before");
+    expect(line?.dataset.navDropAnchor).toBe("workbench");
+    // 垂直位置是目标槽位顶部（不是指针位置，也不跟随指针抖动）。
+    expect(parseFloat(line?.style.top ?? "")).toBe(workbenchIndex * ROW_STEP);
+    // 预览吸附到目标槽位：位移 = 目标槽位 − 源槽位（负数表示上移）。
+    expect(list.querySelector<HTMLElement>(".wb-nav-item.is-dragging")?.style.transform).toBe(
+      `translateY(${(workbenchIndex - filesIndex) * ROW_STEP}px)`,
+    );
+
+    finishDrag(pointerId, toY);
+    expect(navIds()[0]).toBe("files");
+    expect(list.querySelector(".wb-nav-drop-indicator")).toBeNull();
+  });
+
+  it("指针横向离开列表：隐藏指示线、预览回自有槽位，松手不排序也不写库", async () => {
+    await renderShell();
+    const rows = navRows();
+    const filesIndex = rows.findIndex((row) => row.dataset.navEntry === "files");
+    const before = navIds();
+    pointerSeq += 1;
+    const pointerId = pointerSeq;
+
+    fireEvent.pointerDown(gripOf(rows[filesIndex]), {
+      pointerId,
+      button: 0,
+      pointerType: "mouse",
+      clientX: 40,
+      clientY: rowCenterY(filesIndex),
+    });
+    fireEvent.pointerMove(window, {
+      pointerId,
+      pointerType: "mouse",
+      clientX: 40,
+      clientY: rowCenterY(filesIndex) + 10,
+    });
+    expect(navList().querySelector(".wb-nav-item.is-dragging")).toBeTruthy();
+
+    // 横向移出列表（stub 右边界 340）：无效落点只隐藏指示线，不假装能插入。
+    fireEvent.pointerMove(window, {
+      pointerId,
+      pointerType: "mouse",
+      clientX: 400,
+      clientY: 2,
+    });
+    const dragging = navList().querySelector<HTMLElement>(".wb-nav-item.is-dragging");
+    expect(navList().querySelector(".wb-nav-drop-indicator")).toBeNull();
+    expect(dragging?.dataset.navDropValid).toBe("false");
+    // 预览回到自有槽位（位移 0 时不写 transform），并降级描边/阴影（禁止反馈）。
+    expect(dragging?.style.transform ?? "").toBe("");
+    expect(dragging?.dataset.navEntry).toBe("files");
+
+    fireEvent.pointerUp(window, { pointerId, pointerType: "mouse", clientX: 400, clientY: 2 });
+    expect(navIds()).toEqual(before);
+    expect(navWriteCalls()).toHaveLength(0);
   });
 
   it("位移未超过 6px 阈值时不进入拖拽：没有落点线，也不写库", async () => {
@@ -391,7 +468,7 @@ describe("工作台侧栏鼠标拖拽", () => {
       clientY: rowCenterY(filesIndex) + 4,
     });
     expect(navList().querySelector(".wb-nav-item.is-dragging")).toBeNull();
-    expect(navList().querySelector(".wb-nav-drop-line")).toBeNull();
+    expect(navList().querySelector(".wb-nav-drop-indicator")).toBeNull();
 
     fireEvent.pointerUp(window, { pointerId, pointerType: "mouse" });
     expect(navIds()).toEqual(before);
@@ -498,7 +575,7 @@ describe("工作台侧栏鼠标拖拽", () => {
       clientY: y + 24,
     });
     expect(navList().querySelector(".wb-nav-item.is-dragging")).toBeNull();
-    expect(navList().querySelector(".wb-nav-drop-line")).toBeNull();
+    expect(navList().querySelector(".wb-nav-drop-indicator")).toBeNull();
 
     fireEvent.pointerUp(window, { pointerId: 301, pointerType: "touch" });
     expect(navWriteCalls()).toHaveLength(0);
@@ -515,7 +592,7 @@ describe("工作台侧栏鼠标拖拽", () => {
     finishDrag(pointerId, 1200);
 
     expect(navList().querySelector(".wb-nav-item.is-dragging")).toBeNull();
-    expect(navList().querySelector(".wb-nav-drop-line")).toBeNull();
+    expect(navList().querySelector(".wb-nav-drop-indicator")).toBeNull();
     expect(navIds().at(-1)).toBe("files");
     await waitFor(() => expect(navWriteCalls()).toHaveLength(1));
     expect(savedLeft()).toEqual([...navIds(), "settings"]);
@@ -726,7 +803,7 @@ describe("取消与固定入口", () => {
         clientY: 40,
       });
       expect(list.querySelector(".wb-nav-item.is-dragging")).toBeNull();
-      expect(list.querySelector(".wb-nav-drop-line")).toBeNull();
+      expect(list.querySelector(".wb-nav-drop-indicator")).toBeNull();
       fireEvent.pointerUp(window, { pointerId: 111, pointerType: "mouse" });
     }
 
@@ -940,12 +1017,12 @@ describe("拖拽手柄视觉与整行拖拽语义", () => {
     expect(hide.querySelector("svg")?.getAttribute("width")).toBe("15");
     expect(hide.querySelector("svg")?.getAttribute("height")).toBe("15");
 
-    // CSS 契约：13px 图标 / 24×32 操作轨道；默认可见但低干扰、无背景；行高不变。
-    expect(cssRule(".wb-nav-grip")).toMatch(/width: 24px/);
+    // CSS 契约：13px 图标 / 24×32 手柄轨道；默认可见但低干扰、无背景；行高不变。
+    expect(cssRule(".wb-nav-grip")).toMatch(/width: var\(--wb-nav-handle-track\)/);
     expect(cssRule(".wb-nav-grip")).toMatch(/height: 32px/);
     expect(cssRule(".wb-nav-grip")).toMatch(/background: transparent/);
     expect(cssRule(".wb-nav-grip")).toMatch(/opacity: 0\.72/);
-    // 手柄已纯视觉化：不接收指针，整行才是拖拽入口。
+    // 手柄已纯视觉化：不接收指针，整行才是拖拽入口（热区是整行 40px，不是 13px 图标）。
     expect(cssRule(".wb-nav-grip")).toMatch(/pointer-events: none/);
     expect(cssRule(".wb-nav-grip")).not.toMatch(/pointer-events: auto/);
     expect(cssRule(".wb-nav-item.has-grip")).toMatch(/cursor: grab/);
@@ -953,13 +1030,64 @@ describe("拖拽手柄视觉与整行拖拽语义", () => {
     expect(cssRule(".wb-nav-hide")).toMatch(/height: 24px/);
     expect(cssRule(".wb-nav-hide")).toMatch(/opacity: 0;/);
     expect(cssRule(".wb-nav-item")).toMatch(/min-height: 40px/);
-    // 宽态行网格抽成自定义属性：名称宽度实测要复用同一份几何。
-    expect(cssRule(".wb-nav-item")).toContain(
-      "--wb-nav-row-columns: 24px 20px minmax(0, 1fr) auto 24px",
-    );
+    // 行网格与指示线共用 `.wb-nav` 上的同一份几何（手柄轨道 / 操作轨道 / 列间距 /
+    // 行内边距），指示线不再使用相对整条侧栏的固定坐标。
+    expect(cssRule(".wb-nav")).toContain("--wb-nav-handle-track: 24px");
+    expect(cssRule(".wb-nav")).toContain("--wb-nav-actions-track: 24px");
+    expect(cssRule(".wb-nav")).toMatch(/--wb-nav-indicator-inset-start: calc\(/);
+    expect(cssRule(".wb-nav")).toMatch(/--wb-nav-indicator-inset-end: calc\(/);
     expect(cssRule(".wb-nav-item")).toMatch(/grid-template-columns: var\(--wb-nav-row-columns\)/);
+    expect(cssRule(".wb-nav-item")).toMatch(/column-gap: var\(--wb-nav-col-gap\)/);
     expect(row.classList.contains("has-grip")).toBe(true);
     expect(cssRule(".wb-nav-actions")).toMatch(/display: inline-flex/);
+  });
+
+  it("独立插入指示器与浮起预览：层级、水平范围、指针穿透各归其位", async () => {
+    const indicator = cssRule(".wb-nav-drop-indicator");
+    // 只覆盖内容区：left/right 用内容区几何变量，绝不写死相对侧栏的坐标。
+    expect(indicator).toMatch(/left: var\(--wb-nav-indicator-inset-start\)/);
+    expect(indicator).toMatch(/right: var\(--wb-nav-indicator-inset-end\)/);
+    expect(indicator).toMatch(/height: 2px/);
+    expect(indicator).toMatch(/border-radius: var\(--radius-pill\)/);
+    // 2px 线 + 完全圆角；不再带 `box-shadow: 0 0 0 2px` 那种会把线扩成光带的描边。
+    expect(indicator).not.toMatch(/box-shadow/);
+    expect(indicator).toMatch(/pointer-events: none/);
+    // 指示器属于列表层（--z-content），预览才是最高浮层（--z-sticky）：不再靠无限抬层级。
+    expect(indicator).toMatch(/z-index: var\(--z-content\)/);
+    // 垂直位置：顶边对齐目标槽位顶部后上移 2px，避免被吸附在槽位里的预览盖住。
+    expect(indicator).toMatch(/transform: translateY\(-2px\)/);
+
+    const preview = cssRule(".wb-nav-item.is-dragging");
+    expect(preview).toMatch(/z-index: var\(--z-sticky\)/);
+    expect(preview).toMatch(/background: var\(--surface-raised\)/);
+    expect(preview).toMatch(/box-shadow: var\(--elev-2\)/);
+    // 预览不参与命中测试：既不触发自身 hover，也不挡住下面的指示线与其它行。
+    expect(preview).toMatch(/pointer-events: none/);
+    // 不使用大面积高饱和底色（强调色只出现在 26% 的描边上）。
+    expect(preview).not.toMatch(/background: var\(--accent\)/);
+    // 无效落点：中性描边 + 更浅阴影（禁止反馈），并隐藏指示线。
+    expect(cssRule('.wb-nav-item.is-dragging[data-nav-drop-valid="false"]')).toMatch(
+      /border-color: var\(--border-subtle\)/,
+    );
+    // 拖拽期 Hover 不得覆盖拖拽反馈；光标全程 grabbing。
+    expect(cssRule('.wb-nav-items[data-nav-drag-phase="active"] .wb-nav-item:hover:not(.is-dragging)')).toMatch(
+      /background: transparent/,
+    );
+    expect(cssRule('.wb-nav-items[data-nav-drag-phase="active"] .wb-nav-item')).toMatch(
+      /cursor: grabbing/,
+    );
+    // 拖拽期 × 不可点也不得显形：指针捕获让预览行仍是 :hover，
+    // `hover .wb-nav-hide` 会盖掉 `:disabled` 的 opacity:0，预览上会跳出假的可点 ×。
+    expect(cssRule('.wb-nav-items[data-nav-drag-phase="active"] .wb-nav-hide')).toMatch(
+      /opacity: 0/,
+    );
+    // 图标轨：指示线左右各让 20px（手柄/× 都是贴边 18px 浮层）。
+    expect(cssRule('.wb-root[data-nav-compact="true"] .wb-nav')).toContain(
+      "--wb-nav-indicator-inset-start: 20px",
+    );
+    expect(cssRule('.wb-root[data-nav-compact="true"] .wb-nav')).toContain(
+      "--wb-nav-indicator-inset-end: 20px",
+    );
   });
 
   it("外层行是普通布局容器，页面切换/隐藏是独立按钮，手柄只是视觉元素", async () => {

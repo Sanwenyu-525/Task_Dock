@@ -8,7 +8,9 @@ import {
   NAV_REORDER_DEFAULT_GAP,
   autoScrollStep,
   dropIndexForPoint,
+  navDropRelation,
   reorderShifts,
+  resolveNavDropTarget,
   slotGap,
   type NavReorderSlot,
 } from "./navReorder";
@@ -100,5 +102,49 @@ describe("导航拖拽几何", () => {
   it("自动滚动速度有上限，不会因为指针远在容器外而无限加速", () => {
     expect(autoScrollStep(-5000, 0, 400)).toBe(-14);
     expect(autoScrollStep(5000, 0, 400)).toBe(14);
+  });
+});
+
+describe("目标间隙与 before/after 语义", () => {
+  it("落点解析出「插在哪两行之间」：中间 / 首位 / 末位", () => {
+    // 行中心：a=16, b=50, c=84, d=118
+    expect(resolveNavDropTarget(slots(["a", "b", "c", "d"]), "b", 60)).toEqual({
+      index: 1,
+      belowId: "c",
+      aboveId: "a",
+    });
+    expect(resolveNavDropTarget(slots(["a", "b", "c", "d"]), "b", 86)).toEqual({
+      index: 2,
+      belowId: "d",
+      aboveId: "c",
+    });
+    expect(resolveNavDropTarget(slots(["a", "b", "c", "d"]), "b", 999)).toEqual({
+      index: 3,
+      belowId: null,
+      aboveId: "d",
+    });
+    // 落点下标语义与 dropIndexForPoint 完全一致（同一处实现，不允许两套数字）。
+    const list = slots(["a", "b", "c"]);
+    expect(resolveNavDropTarget(list, "a", 84).index).toBe(
+      dropIndexForPoint(list, "a", 84),
+    );
+  });
+
+  it("向下移动是「插到上方相邻行之后」，向上移动是「插到下方相邻行之前」", () => {
+    const list = slots(["a", "b", "c", "d"]);
+    // a 下移到 b 之后（目标槽位 = 原 b 的槽位）：after b
+    expect(navDropRelation(list, "a", 0, 1)).toEqual({ kind: "after", anchorId: "b" });
+    // d 上移到 c 之前：before c
+    expect(navDropRelation(list, "d", 3, 2)).toEqual({ kind: "before", anchorId: "c" });
+    // 跨两行同样只描述相邻关系
+    expect(navDropRelation(list, "a", 0, 3)).toEqual({ kind: "after", anchorId: "d" });
+    expect(navDropRelation(list, "d", 3, 0)).toEqual({ kind: "before", anchorId: "a" });
+  });
+
+  it("落回原位 / 目标越界时不产生插入语义", () => {
+    const list = slots(["a", "b", "c"]);
+    expect(navDropRelation(list, "b", 1, 1)).toBeNull();
+    // 只剩被拖行时没有相邻项可锚定，宁可不显示指示线，也不编造锚点。
+    expect(navDropRelation(slots(["a"]), "a", 0, 1)).toBeNull();
   });
 });

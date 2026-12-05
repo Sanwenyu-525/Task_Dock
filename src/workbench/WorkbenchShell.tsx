@@ -2046,6 +2046,11 @@ export default function WorkbenchShell() {
     orderIds: navOrderIds,
     isFixed: isFixedNavEntry,
     disabled: hidingId !== null,
+    // 全局侧栏的拖拽视觉契约（docs/ui-themes/22-navigation-drag-visual-spec.md）：
+    // 预览吸附到目标槽位、指针横向离开列表即无效；指示线与预览在几何上分离，
+    // 不再靠继续抬 z-index 掩盖重叠。
+    positioning: "snap",
+    requireInsideX: true,
     onDrop: (id, toIndex) => {
       if (!moveNavEntryTo(id, toIndex)) return;
       navPendingAnnounceRef.current = id;
@@ -2354,7 +2359,18 @@ export default function WorkbenchShell() {
   // 固定列与抽屉互斥：只有「固定 + 容器够宽 + 非窄窗」才是固定列。
   // TransferDrawer 在同一次渲染里按同一个 mode 判断，绝不会两个实例同时挂载。
   const trayDockVisible = trayOpen && panelMode === "dock";
-  const contextVisible = detailOpen && !compact && !trayDockVisible && route !== "component-library";
+  /**
+   * 页面请求整栏隐藏外壳上下文栏（例如小说正文模块自带「本章资料」右栏，再叠一层
+   * 通用上下文栏会把正文压到无法停靠资料栏）。用 state 而不是 ref：宿主卸载必须
+   * 触发重渲染，页面才会停止投送详情。
+   * 只在当前页面生效，不写回 `detailOpen` 偏好 —— 切到其它模块时用户原本的选择原样恢复。
+   */
+  const [detailSuppressed, setDetailSuppressed] = useState(false);
+  const registerDetailSuppressed = useCallback((suppressed: boolean) => {
+    setDetailSuppressed(suppressed);
+  }, []);
+  const contextVisible =
+    detailOpen && !compact && !trayDockVisible && route !== "component-library" && !detailSuppressed;
 
   // 形态只由实测容器宽度决定（不读 window.innerWidth）：项目已有窗口档位负责
   // 「窗口 chrome」，这里量的是工作台真实内容容器，侧栏/详情栏宽度变化也算进去。
@@ -2770,7 +2786,11 @@ export default function WorkbenchShell() {
     >
       <AgentOperationWindowFeedback />
       <nav ref={navRef} className="wb-nav" aria-label={t("workbench.navAria")}>
-        <div className="wb-nav-items" ref={navListRef}>
+        <div
+          className="wb-nav-items"
+          ref={navListRef}
+          data-nav-drag-phase={navDrag.draggingId ? "active" : undefined}
+        >
           <button
             type="button"
             className={`wb-nav-item${atHome ? " active" : ""}`}
@@ -2784,9 +2804,13 @@ export default function WorkbenchShell() {
             <span className="wb-nav-label">{t("workbench.home")}</span>
           </button>
           {navDrag.dropLineTop !== null && (
+            /* 独立插入指示器：只覆盖导航内容区（left/right 由内容区几何变量给出），
+               top 是目标槽位顶部；层级低于浮起的预览，两者几何上不重叠。 */
             <div
-              className="wb-nav-drop-line"
+              className="wb-nav-drop-indicator"
               style={{ top: navDrag.dropLineTop }}
+              data-nav-drop-relation={navDrag.relation?.kind}
+              data-nav-drop-anchor={navDrag.relation?.anchorId}
               aria-hidden="true"
             />
           )}
@@ -2829,6 +2853,7 @@ export default function WorkbenchShell() {
                     className={`wb-nav-item has-grip${active ? " active" : ""}${dragging ? " is-dragging" : ""}`}
                     data-nav-entry={entry.id}
                     data-nav-drag-surface
+                    data-nav-drop-valid={dragging ? (navDrag.valid ? "true" : "false") : undefined}
                     data-tip={navTip}
                     style={translate !== 0 ? { transform: `translateY(${translate}px)` } : undefined}
                     onPointerEnter={(event) => {
@@ -3345,6 +3370,7 @@ export default function WorkbenchShell() {
                     )
                   }
                   immersiveMode={effectiveImmersive}
+                  registerDetailSuppressed={registerDetailSuppressed}
                 />
               )}
             </RouteSlot>

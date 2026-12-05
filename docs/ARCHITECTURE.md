@@ -984,6 +984,32 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
   `NavIcons.test.tsx`（六枚图标统一契约与 `--icon-accent`）、
   `navVisibility.test.ts`（38 项，含重复段不批量改写与 movedId 边界）、
   `useNavOrderDraft.test.tsx`（6 项）、`navOrderIntent.test.ts`（11 项）。
+- 导航拖拽视觉重构（2026-12-05，规范见
+  [22 可排序导航拖拽视觉与状态规范](ui-themes/22-navigation-drag-visual-spec.md)）：
+  旧实现把插入线画成「全宽 `left/right: 8px` + `--z-sticky`」的横线，被拖行按指针 1:1 跟手，
+  必然停在行间隙上，于是线压在手柄与文字上，`box-shadow: 0 0 0 2px` 再把 2px 扩成 6px 光带。
+  本轮按「职责与空间分离」重写，**不改排序与持久化链路**：
+  ①**几何单源**：行网格五列与内边距抽成 `.wb-nav` 上的 `--wb-nav-handle-track` /
+  `--wb-nav-actions-track` / `--wb-nav-col-gap` / `--wb-nav-pad-inline-start|-end`，行与插入
+  指示器共用；指示线水平边界只由 `--wb-nav-indicator-inset-start/-end` 决定（宽态 = 手柄列
+  之后 32px / 行尾操作列之前 30px，图标轨 20/20），不再用相对整条侧栏的固定坐标。
+  ②**独立指示器**：`.wb-nav-drop-indicator` 是列表内绝对定位层（`top` 用内容坐标含
+  `scrollTop`，`pointer-events: none`，`--z-content`），2px 强调线 + `--radius-pill`，
+  `translateY(-2px)` 让下边缘正好贴住目标槽位顶边；不再用导航项边框，也不再带光晕。
+  ③**固定手柄轨道 + 槽位吸附预览**：手柄宽度取 `--wb-nav-handle-track`，行宽/文字位不随
+  hover 或拖拽变化；被拖行改为吸附目标槽位（`useNavDragSort` 新增 `positioning: "snap"`，
+  `offsetY` = 目标槽位 top − 源槽位 top）并以 `--z-sticky` 浮起（抬升面 + 26% 强调描边 +
+  `--elev-2`），`pointer-events: none` 不参与命中；预览与指示线几何上不重叠，因此不靠继续
+  抬 z-index。占位仍是「被拖行保留布局槽位 + 邻居按行距让位」，不叠加第二套 ghost/spacer。
+  ④**无效落点**：指针横向离开列表即无效（`requireInsideX`）——隐藏指示线、预览回自有槽位、
+  描边与阴影降级（`data-nav-drop-valid="false"`）；拖拽期抑制 `:hover` 背景并全程 `grabbing`。
+  ⑤**语义**：`lib/navReorder.ts` 新增 `resolveNavDropTarget` / `navDropRelation`（before/after +
+  锚点）；指示器与 `onDrop` 共用同一个 `finalIndex`（`moveEntryToIndex`），不再出现「线在 A、
+  实际插入 B」。
+  ⑥**未改**：`navigation_layout` v1、`useNavOrderDraft` 合并写、意图层、跨组归属、点击/× /
+  键盘路径；设置页排序列表仍用跟手定位，差异登记为技术债（规范 §10）。
+  测试：`navReorder.test.ts`（before/after、首末位）、`WorkbenchShell.dragSort.test.tsx`
+  （指示器契约、吸附位移、横向无效、取消清理、CSS 契约）。
 - 设置页信息架构（2026-11-06，一级分类 + 查找定位）：设置页从「十几个分组纵向堆叠」
   改为**六个一级分类**（通用与外观 / 功能与应用 / 通知与语音 / 数据与资源 / 接入与诊断 /
   帮助与教程），同一时刻只渲染当前分类的分组。

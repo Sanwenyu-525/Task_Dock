@@ -98,6 +98,27 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 
 /* ── 左侧全局导航（唯一注册中心驱动）────────────────────────────────── */
 .wb-nav {
+  /* 导航行几何的唯一事实源（docs/ui-themes/22-navigation-drag-visual-spec.md §3.1）：
+     手柄 / 功能图标 / 名称 / 徽标 / 行尾操作五列。行与插入指示器共用这份数字，
+     指示线因此只覆盖内容区——手柄列与操作列都不进入它的水平范围。 */
+  --wb-nav-handle-track: 24px;
+  --wb-nav-actions-track: 24px;
+  --wb-nav-col-gap: var(--space-1);
+  --wb-nav-pad-inline-start: 2px;
+  --wb-nav-pad-inline-end: 4px;
+  --wb-nav-row-columns: var(--wb-nav-handle-track) 20px minmax(0, 1fr) auto
+    var(--wb-nav-actions-track);
+  --wb-nav-row-padding: 3px var(--wb-nav-pad-inline-end) 3px var(--wb-nav-pad-inline-start);
+  --wb-nav-indicator-gutter: 2px;
+  /* 校验位：宽态 2+24+4+2=32 / 4+24+4+2=30（手柄列之后 / 行尾操作列之前）。 */
+  --wb-nav-indicator-inset-start: calc(
+    var(--wb-nav-pad-inline-start) + var(--wb-nav-handle-track) + var(--wb-nav-col-gap) +
+      var(--wb-nav-indicator-gutter)
+  );
+  --wb-nav-indicator-inset-end: calc(
+    var(--wb-nav-pad-inline-end) + var(--wb-nav-actions-track) + var(--wb-nav-col-gap) +
+      var(--wb-nav-indicator-gutter)
+  );
   grid-area: nav;
   width: auto;
   min-width: 0;
@@ -169,13 +190,11 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   /* 固定列宽：手柄 / 功能图标 / 名称 / 徽标 / × 各有独立轨道，图标与文字
      不会因悬停显隐或徽标出现而横向跳动。普通入口（首页/设置）没有首尾操作，
      但保留空轨道，功能图标仍与可排序 Tab 对齐。
-     行网格与内边距走自定义属性：名称宽度实测（data-nav-measuring）要用同一份
-     几何把行临时恢复成宽态，避免测量与真实布局出现两套数字。 */
-  --wb-nav-row-columns: 24px 20px minmax(0, 1fr) auto 24px;
-  --wb-nav-row-padding: 3px 4px 3px 2px;
+     轨道与内边距定义在 `.wb-nav` 上（单一事实源，插入指示器共用同一份几何）；
+     名称宽度实测（data-nav-measuring）要用同一份几何把行临时恢复成宽态。 */
   display: grid;
   grid-template-columns: var(--wb-nav-row-columns);
-  column-gap: var(--space-1);
+  column-gap: var(--wb-nav-col-gap);
   align-items: center;
   width: 100%;
   min-height: 40px;
@@ -306,6 +325,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-root[data-nav-compact="true"] .wb-nav {
   /* 左右各 4px：72px 轨道内给 20px 图标 + 两侧浮层留出 2px 间隙。 */
   padding: var(--space-2) var(--space-1);
+  /* 图标轨没有名称列：手柄（贴左 18）与 ×（贴右 18）都是浮层，指示线左右各让
+     20px（18 + 2px 呼吸位），横向不进入两个浮层范围。 */
+  --wb-nav-indicator-inset-start: 20px;
+  --wb-nav-indicator-inset-end: 20px;
 }
 .wb-root[data-nav-compact="true"] .wb-nav-items {
   gap: 2px;
@@ -778,7 +801,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-5) var(--layout-page-gutter) 26px;
+  padding: var(--space-6) var(--layout-page-gutter);
 }
 
 /* ── 右侧上下文栏 ───────────────────────────────────────────────────── */
@@ -1241,7 +1264,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
     padding: var(--space-3-5);
   }
   .wb-home-slot {
-    padding: var(--space-3-5) var(--layout-page-gutter) 18px;
+    padding: var(--space-4) var(--layout-page-gutter);
   }
 }
 
@@ -2003,11 +2026,16 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   user-select: none;
 }
 
-/* ── 左侧导航拖拽排序（2026-11-15，2026-11-16 整行化）──────────────
-   视觉保持二维平面：跟手位移 + 其它行让位 + 落点细线，不做缩放/倾斜/3D。
-   手柄占行首 24×32 的可操作轨道，13px 六点图标；默认可见但低干扰，
-   悬停整行/键盘聚焦时变强调色，真正拖拽才出现轻背景。整行都是拖拽面，
-   手柄只负责视觉提示；24px 轨道比旧 28px 更省横向空间，不挤压名称。 */
+/* ── 左侧导航拖拽排序（2026-11-15 起，2026-12-05 视觉重构）──────────────
+   规范：docs/ui-themes/22-navigation-drag-visual-spec.md。
+   三类职责在空间上分离，不靠继续抬 z-index 掩盖重叠：
+   1. 手柄轨道：行首固定 24px 列车（`--wb-nav-handle-track`），13px 六点图标，
+      默认低对比、悬停/聚焦提亮，行宽与文字位不随 hover 或拖拽变化；
+   2. 插入指示器：列表内独立绝对定位层，水平边界只用内容区几何变量，
+      垂直位置是目标槽位顶部，层级 --z-content，低于浮起的预览；
+   3. 拖拽预览：被拖行本体吸附到目标槽位并以 --z-sticky 浮起（不克隆 DOM、
+      不放大），与指示线只差 2px 且不重叠。
+   占位 = 被拖行保留的布局槽位 + 邻居按「行高 + 行距」让位，不叠加第二套 ghost。 */
 .wb-nav-grip {
   grid-column: 1;
   justify-self: center;
@@ -2015,7 +2043,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
+  /* 轨道宽度与行网格共用同一个事实源：改宽只改 `.wb-nav` 上的变量，
+     手柄与文字列一起移动，不会出现「手柄 24、轨道 28」的错位。 */
+  width: var(--wb-nav-handle-track);
   height: 32px;
   padding: 0;
   border: 0;
@@ -2024,42 +2054,26 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--text-tertiary);
   font: inherit;
   opacity: 0.72;
-  /* 手柄只承担视觉提示；整行的 pointerdown 才是拖拽入口，
-     这样手柄本身不需要、也不保留一个无实际用途的独立按钮。 */
+  /* 手柄只承担视觉提示；整行的 pointerdown 才是拖拽入口，热区是整行（40px 高），
+     不是 13px 图标本身。 */
   pointer-events: none;
   user-select: none;
+  cursor: grab;
   transition:
     opacity 120ms ease,
     color 120ms ease,
     background-color 120ms ease;
 }
 
+/* Handle Hover：只提亮手柄本身（轻背景），不改行宽、不挤文字。 */
 .wb-nav-item:hover .wb-nav-grip,
 .wb-nav-item:focus-within .wb-nav-grip {
   opacity: 1;
   color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
-.wb-nav-grip:hover {
-  color: var(--accent);
-  opacity: 1;
-}
-
-.wb-nav-grip:active {
-  cursor: grabbing;
-}
-/* 被拖行保留平面底色与描边反馈，不通过投影制造浮起效果。 */
-.wb-nav-item.is-dragging {
-  z-index: var(--z-content);
-  background: var(--surface-raised);
-  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
-  box-shadow: none;
-  color: var(--text-primary);
-  cursor: grabbing;
-  transition: none;
-}
-
-/* 真正开始拖拽后才给手柄轻微背景反馈；默认/单纯悬停保持无背景。 */
+/* 拖拽中的手柄：强调色 + 稍强的背景，光标交给 grabbing（body 类与行内规则双保险）。 */
 .wb-nav-item.is-dragging .wb-nav-grip {
   opacity: 1;
   color: var(--accent);
@@ -2067,22 +2081,49 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   cursor: grabbing;
 }
 
-/* 落点：空位里的一条细强调线，明确但不过度（不遮住行文字）。 */
-.wb-nav-drop-line {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-  pointer-events: none;
+/* ── 拖拽预览（浮层）：抬升面 + 低强度强调描边 + 轻微阴影，不放大、不倾斜 ──
+   位置由 useNavDragSort 以 `transform: translateY(目标槽位 - 源槽位)` 给出；
+   过渡与邻居让位同一条曲线（160ms），因此空隙与预览一起移动。
+   `pointer-events: none`：预览不参与命中测试，既不触发自身 hover，
+   也不会挡住下面的指示线或其它行。 */
+.wb-nav-item.is-dragging {
   z-index: var(--z-sticky);
-  transform: translateY(-1px);
-  animation: wb-nav-drop-line-in 120ms ease-out;
+  background: var(--surface-raised);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: var(--elev-2);
+  color: var(--text-primary);
+  cursor: grabbing;
+  pointer-events: none;
 }
 
-@keyframes wb-nav-drop-line-in {
+/* Invalid Drop：指针横向离开列表 → 预览降级为中性描边/更浅阴影（禁止反馈），
+   指示线同时消失（由 hook 置 dropLineTop=null）。 */
+.wb-nav-item.is-dragging[data-nav-drop-valid="false"] {
+  border-color: var(--border-subtle);
+  box-shadow: var(--elev-1);
+  color: var(--text-secondary);
+}
+
+/* ── 独立插入指示器 ──────────────────────────────────────────────────
+   `left/right` 绑定内容区几何（手柄列之后 / 行尾操作列之前），因此永不可能
+   穿过六点手柄、图标、文字、徽标或 ×；`top` 是目标槽位顶部（内容坐标，随列表
+   滚动），`translateY(-2px)` 让 2px 线的下边缘正好贴住槽位顶边，不被预览盖住。
+   层级低于预览（--z-sticky）、高于行（auto），只表达「目标插入位置」，
+   与选中态、行边框无关。 */
+.wb-nav-drop-indicator {
+  position: absolute;
+  left: var(--wb-nav-indicator-inset-start);
+  right: var(--wb-nav-indicator-inset-end);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  pointer-events: none;
+  z-index: var(--z-content);
+  transform: translateY(-2px);
+  animation: wb-nav-drop-indicator-in 120ms ease-out;
+}
+
+@keyframes wb-nav-drop-indicator-in {
   from {
     opacity: 0;
   }
@@ -2096,13 +2137,30 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   opacity: 0.5;
 }
 
+/* 拖拽期间 Hover 不得覆盖拖拽反馈：其它行只通过让位表达，
+   光标全程 grabbing（否则行上的 `cursor: grab` 会盖掉 body 的抓取光标）。
+   注意 `:not(.is-dragging)`：预览行本身也处于 :hover（指针捕获），
+   若一并置透明就会盖掉预览的抬升面。 */
+.wb-nav-items[data-nav-drag-phase="active"] .wb-nav-item:hover:not(.is-dragging) {
+  background: transparent;
+}
+.wb-nav-items[data-nav-drag-phase="active"] .wb-nav-item {
+  cursor: grabbing;
+}
+/* 拖拽期间 × 不可点也不得显形：指针捕获让预览行仍处于 :hover，
+   `.wb-nav-item:hover .wb-nav-hide` 会盖掉 `.wb-nav-hide:disabled` 的 opacity:0，
+   预览上就会跳出一个点不动的 ×（假的可操作暗示）。 */
+.wb-nav-items[data-nav-drag-phase="active"] .wb-nav-hide {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wb-nav-item,
   .wb-nav-grip,
   .wb-nav-hide {
     transition: none;
   }
-  .wb-nav-drop-line {
+  .wb-nav-drop-indicator {
     animation: none;
   }
 }
