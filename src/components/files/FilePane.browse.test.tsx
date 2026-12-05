@@ -15,6 +15,7 @@ const bridgeMocks = vi.hoisted(() => ({
   fsListDir: vi.fn(),
   fsDirSignature: vi.fn(),
   fsStat: vi.fn(),
+  fsProbeDirectory: vi.fn(),
   fsOpen: vi.fn(),
   fsReveal: vi.fn(),
   fsCreateDir: vi.fn(),
@@ -82,6 +83,7 @@ beforeEach(() => {
   __resetDirCacheForTests();
   dialogMock.open.mockReset();
   bridgeMocks.fsStat.mockReset();
+  bridgeMocks.fsProbeDirectory.mockReset().mockResolvedValue({ path: DIR, status: "ok" });
   memSettings.settings = {};
   bridgeMocks.fsListDir.mockResolvedValue({ path: DIR, truncated: false, entries: [] });
   bridgeMocks.fsDirSignature.mockResolvedValue({ exists: true, isDir: true, modifiedMs: 1 });
@@ -122,6 +124,7 @@ describe("空窗格浏览文件夹", () => {
 
   it("选中后被删除 → 提示错误，页面保持空窗格（不白屏）", async () => {
     dialogMock.open.mockResolvedValue(DIR);
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ path: DIR, status: "notFound" });
     bridgeMocks.fsStat.mockResolvedValue([stat("missing", false)]);
     render(<FilePane paneId="pane-1" active pageActive onHoverZone={() => {}} dropHint={null} layoutEditMode={false} projectRoot={null} />);
     act(() => {

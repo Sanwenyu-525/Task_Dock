@@ -1,0 +1,10 @@
+
+running 5 tests
+test file_workspace::clipboard_export::tests::deadline_reports_timeout_and_keeps_the_slot_until_native_work_returns ... ok
+test file_workspace::clipboard_export::tests::blocked_path_probe_inside_export_times_out_without_spawning_a_duplicate ... ok
+test file_workspace::clipboard_export::tests::exports_mixed_unicode_paths_in_order_without_duplicates ... ok
+test file_workspace::clipboard_export::tests::lost_paths_and_clipboard_conflicts_are_not_reported_as_complete ... ok
+test file_workspace::clipboard_export::tests::invalid_selection_never_calls_the_writer ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3839 filtered out; finished in 0.23s
+

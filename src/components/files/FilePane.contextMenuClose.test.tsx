@@ -301,6 +301,21 @@ describe("B1 Windows context menu", () => {
     }));
   });
 
+  it("多选时禁用单目标终端入口，不退化到当前目录（TERM-R2-12）", async () => {
+    hydrate();
+    const exact = DIR + "\\note.txt";
+    renderPane();
+    await screen.findByText("note.txt");
+    act(() =>
+      useFilesWorkspaceStore.getState().setSelection("pane-1", [exact, DIR + "\\other.txt"], exact),
+    );
+    await openEntryMenu();
+    const terminal = screen.getByRole("menuitem", { name: "fw.menu.openTerminal" });
+    expect(terminal.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(terminal);
+    expect(bridgeMocks.fsOpenTerminal).not.toHaveBeenCalled();
+  });
+
   it("preserves the separate permanent-delete confirmation", async () => {
     hydrate();
     renderPane();

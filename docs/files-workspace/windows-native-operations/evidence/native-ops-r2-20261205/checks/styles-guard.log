@@ -1,0 +1,32 @@
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs --files src/components/files/files.css
+
+
+[styles-guard] 发现 1 个文件新增字面值（基线 HEAD）：
+
+  src/components/files/files.css
+    间距字面值：249 → 259（+10）
+      · L60 gap: 12px
+      · L61 padding: 8px 12px
+      · L69 gap: 10px
+      · L100 gap: 4px
+    字号字面值：120 → 122（+2）
+      · L74 font-size: 15px
+      · L106 font-size: 11px
+      · L144 font-size: 11px
+      · L278 font-size: 11px
+    圆角字面值：50 → 51（+1）
+      · L275 border-radius: 5px
+      · L295 border-radius: 7px
+      · L309 border-radius: 5px
+      · L649 border-radius: 4px
+    裸 z-index：6 → 7（+1）
+      · L1387 z-index: 2
+      · L1454 z-index: 2
+      · L1563 z-index: 3
+      · L2067 z-index: 3
+
+  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；
+  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）；排版/定位属性（flex、order、margin、宽高、position）不计。
+  内联颜色改用语义 Token（var(--text-*) / var(--surface-*) / var(--status-*)），动态值请落到数据。

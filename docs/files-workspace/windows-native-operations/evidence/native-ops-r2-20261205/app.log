@@ -1,0 +1,158 @@
+[2m2026-12-05T11:00:59.289561Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v1
+[2m2026-12-05T11:00:59.304317Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v2
+[2m2026-12-05T11:00:59.306635Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v3
+[2m2026-12-05T11:00:59.309333Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v4
+[2m2026-12-05T11:00:59.311453Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v5
+[2m2026-12-05T11:00:59.314212Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v6
+[2m2026-12-05T11:00:59.318874Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v7
+[2m2026-12-05T11:00:59.321981Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v8
+[2m2026-12-05T11:00:59.326695Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v9
+[2m2026-12-05T11:00:59.331729Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v10
+[2m2026-12-05T11:00:59.334665Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v11
+[2m2026-12-05T11:00:59.347842Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v12
+[2m2026-12-05T11:00:59.350624Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v13
+[2m2026-12-05T11:00:59.352026Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v14
+[2m2026-12-05T11:00:59.356092Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v15
+[2m2026-12-05T11:00:59.359442Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v16
+[2m2026-12-05T11:00:59.362613Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v17
+[2m2026-12-05T11:00:59.366562Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v18
+[2m2026-12-05T11:00:59.369975Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v19
+[2m2026-12-05T11:00:59.374046Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v20
+[2m2026-12-05T11:00:59.376211Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v21
+[2m2026-12-05T11:00:59.380586Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v22
+[2m2026-12-05T11:00:59.384094Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v23
+[2m2026-12-05T11:00:59.387981Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v24
+[2m2026-12-05T11:00:59.390648Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v25
+[2m2026-12-05T11:00:59.392637Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v26
+[2m2026-12-05T11:00:59.396054Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v27
+[2m2026-12-05T11:00:59.398220Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v28
+[2m2026-12-05T11:00:59.399907Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v29
+[2m2026-12-05T11:00:59.404955Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v30
+[2m2026-12-05T11:00:59.406312Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v31
+[2m2026-12-05T11:00:59.407514Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v32
+[2m2026-12-05T11:00:59.413893Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v33
+[2m2026-12-05T11:00:59.416132Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v34
+[2m2026-12-05T11:00:59.418503Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v35
+[2m2026-12-05T11:00:59.420441Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v36
+[2m2026-12-05T11:00:59.428941Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v37
+[2m2026-12-05T11:00:59.430908Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v38
+[2m2026-12-05T11:00:59.433456Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v39
+[2m2026-12-05T11:00:59.438777Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v40
+[2m2026-12-05T11:00:59.440343Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v41
+[2m2026-12-05T11:00:59.442081Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v42
+[2m2026-12-05T11:00:59.445794Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v43
+[2m2026-12-05T11:00:59.448843Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v44
+[2m2026-12-05T11:00:59.453279Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v45
+[2m2026-12-05T11:00:59.460886Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v46
+[2m2026-12-05T11:00:59.477466Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v47
+[2m2026-12-05T11:00:59.482359Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v48
+[2m2026-12-05T11:00:59.486711Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v49
+[2m2026-12-05T11:00:59.510190Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v50
+[2m2026-12-05T11:00:59.516104Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v51
+[2m2026-12-05T11:00:59.530725Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v52
+[2m2026-12-05T11:00:59.532899Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v53
+[2m2026-12-05T11:00:59.550137Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v54
+[2m2026-12-05T11:00:59.558076Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v55
+[2m2026-12-05T11:00:59.563962Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v56
+[2m2026-12-05T11:00:59.585137Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v57
+[2m2026-12-05T11:00:59.587978Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v58
+[2m2026-12-05T11:00:59.592589Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v59
+[2m2026-12-05T11:00:59.598182Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v60
+[2m2026-12-05T11:00:59.603954Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v61
+[2m2026-12-05T11:00:59.607095Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v62
+[2m2026-12-05T11:00:59.610325Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v63
+[2m2026-12-05T11:00:59.615820Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v64
+[2m2026-12-05T11:00:59.622570Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v65
+[2m2026-12-05T11:00:59.637364Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v66
+[2m2026-12-05T11:00:59.645590Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v67
+[2m2026-12-05T11:00:59.650853Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v68
+[2m2026-12-05T11:00:59.653400Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v69
+[2m2026-12-05T11:00:59.656461Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v70
+[2m2026-12-05T11:00:59.657947Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v71
+[2m2026-12-05T11:00:59.674528Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v72
+[2m2026-12-05T11:00:59.740793Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v73
+[2m2026-12-05T11:00:59.762589Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v74
+[2m2026-12-05T11:00:59.833663Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v75
+[2m2026-12-05T11:00:59.967317Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v76
+[2m2026-12-05T11:00:59.984404Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v77
+[2m2026-12-05T11:01:00.108381Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v78
+[2m2026-12-05T11:01:00.174693Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v79
+[2m2026-12-05T11:01:00.177435Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v80
+[2m2026-12-05T11:01:00.181299Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v81
+[2m2026-12-05T11:01:00.188121Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v82
+[2m2026-12-05T11:01:00.296281Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v83
+[2m2026-12-05T11:01:00.330624Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v84
+[2m2026-12-05T11:01:00.353965Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v85
+[2m2026-12-05T11:01:00.364487Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v86
+[2m2026-12-05T11:01:00.448656Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v89
+[2m2026-12-05T11:01:00.462111Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v88
+[2m2026-12-05T11:01:00.488486Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v90
+[2m2026-12-05T11:01:00.529387Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v91
+[2m2026-12-05T11:01:00.599641Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v92
+[2m2026-12-05T11:01:00.607392Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v93
+[2m2026-12-05T11:01:00.617650Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v94
+[2m2026-12-05T11:01:00.688315Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v95
+[2m2026-12-05T11:01:00.702033Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v96
+[2m2026-12-05T11:01:00.705203Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v97
+[2m2026-12-05T11:01:00.710880Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v98
+[2m2026-12-05T11:01:00.730584Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v99
+[2m2026-12-05T11:01:00.763429Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v100
+[2m2026-12-05T11:01:00.768056Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v101
+[2m2026-12-05T11:01:00.772819Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v102
+[2m2026-12-05T11:01:00.779158Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v103
+[2m2026-12-05T11:01:00.789296Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v104
+[2m2026-12-05T11:01:00.836612Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v105
+[2m2026-12-05T11:01:00.852592Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v106
+[2m2026-12-05T11:01:00.856179Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v107
+[2m2026-12-05T11:01:00.858815Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v108
+[2m2026-12-05T11:01:00.868255Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v109
+[2m2026-12-05T11:01:00.873285Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v111
+[2m2026-12-05T11:01:00.920133Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v112
+[2m2026-12-05T11:01:00.926919Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v113
+[2m2026-12-05T11:01:00.933067Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v114
+[2m2026-12-05T11:01:00.937468Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v115
+[2m2026-12-05T11:01:00.997956Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v116
+[2m2026-12-05T11:01:01.009895Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v117
+[2m2026-12-05T11:01:01.146434Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v118
+[2m2026-12-05T11:01:01.220318Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v119
+[2m2026-12-05T11:01:01.232193Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v120
+[2m2026-12-05T11:01:01.297814Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v121
+[2m2026-12-05T11:01:01.310081Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v122
+[2m2026-12-05T11:01:01.321230Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v123
+[2m2026-12-05T11:01:01.330208Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v124
+[2m2026-12-05T11:01:01.375191Z[0m [32m INFO[0m [2mtask_dock_lib::db::migrations[0m[2m:[0m 数据库迁移至 v125
+[2m2026-12-05T11:01:01.448129Z[0m [32m INFO[0m [2mtask_dock_lib::db[0m[2m:[0m 已回填事件来源分类（v12）
+[2m2026-12-05T11:01:01.929557Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: Agent 接入设置已应用（REST/监听）
+[2m2026-12-05T11:01:01.945663Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 中断恢复检查完成
+[2m2026-12-05T11:01:02.260722Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m 智能剪贴板尚未获得采集授权：不启动监听（state=pending_new v=1 scopes=text:false html:false images:false files:false）
+[2m2026-12-05T11:01:02.265796Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 剪贴板模块已托管
+[2m2026-12-05T11:01:02.504793Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 暂存架与拖入模块已就绪
+[2m2026-12-05T11:01:02.510659Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: AgentHub 已托管
+[2m2026-12-05T11:01:03.234711Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 主窗口已创建
+[2m2026-12-05T11:01:03.265122Z[0m [32m INFO[0m [2mtask_dock_lib::commands::system[0m[2m:[0m 模式窗口尺寸已应用 [3mmode[0m[2m=[0m"full" [3mtarget_w[0m[2m=[0m400.0 [3mtarget_h[0m[2m=[0m560.0 [3mactual_w[0m[2m=[0m500 [3mactual_h[0m[2m=[0m700
+[2m2026-12-05T11:01:03.316949Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 窗口恢复完成
+[2m2026-12-05T11:01:03.421641Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m 通用拖入原生接收桥已安装（替换 wry 的路径专用处理器） [3mwindows[0m[2m=[0m7 [3mfailed[0m[2m=[0m0 [3mrecovered[0m[2m=[0m0 [3mtop_level_ok[0m[2m=[0mtrue
+[2m2026-12-05T11:01:03.562402Z[0m [33m WARN[0m [2mtask_dock_lib::hotkeys::part_02[0m[2m:[0m 快捷键启动注册失败: 该组合已被其他程序占用 [3maction[0m[2m=[0m"toggle_main_window" [3maccelerator[0m[2m=[0m"Ctrl+Alt+T"
+[2m2026-12-05T11:01:03.792559Z[0m [33m WARN[0m [2mtask_dock_lib::hotkeys::part_02[0m[2m:[0m 快捷键启动注册失败: 该组合已被其他程序占用 [3maction[0m[2m=[0m"open_quick_capture" [3maccelerator[0m[2m=[0m"Ctrl+Shift+Space"
+[2m2026-12-05T11:01:03.792831Z[0m [33m WARN[0m [2mtask_dock_lib::hotkeys::part_02[0m[2m:[0m 快捷键启动注册失败: 该组合已被其他程序占用 [3maction[0m[2m=[0m"collect_to_shelf" [3maccelerator[0m[2m=[0m"Ctrl+Alt+G"
+[2m2026-12-05T11:01:03.841915Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 快捷键初始化完成
+[2m2026-12-05T11:01:03.978938Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 托盘初始化完成
+[2m2026-12-05T11:01:04.275975Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 右键菜单模块初始化完成
+[2m2026-12-05T11:01:04.309407Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 标签提示模块初始化完成
+[2m2026-12-05T11:01:04.313428Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 通知窗口模块初始化完成
+[2m2026-12-05T11:01:04.328223Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m setup: 窗口辅助模块初始化完成
+[2m2026-12-05T11:01:04.342268Z[0m [32m INFO[0m [2mtask_dock_lib::mcp::bridge[0m[2m:[0m MCP bridge 生命周期任务已启动
+[2m2026-12-05T11:01:04.342355Z[0m [32m INFO[0m [2mtask_dock_lib::agents::mock[0m[2m:[0m Mock Adapter 启动（仅手动触发，不再自动生成模拟事件）
+[2m2026-12-05T11:01:04.344981Z[0m [32m INFO[0m [2mtask_dock_lib::mcp::bridge[0m[2m:[0m MCP bridge 设置已读取 [3menabled[0m[2m=[0mfalse
+[2m2026-12-05T11:01:04.386524Z[0m [32m INFO[0m [2mtask_dock_lib::agents::file_drop[0m[2m:[0m 文件投递 Adapter 启动，监听目录 "D:\\Develop\\task_dock\\tmp\\acceptance\\files-workspace\\native-ops-r2\\run-20261205-190055\\data\\agent-inbox"
+[2m2026-12-05T11:01:04.437070Z[0m [33m WARN[0m [2mtask_dock_lib::agents::http_ingest[0m[2m:[0m 127.0.0.1:47821 已被另一个 Task Dock 实例占用（第 1 次尝试）；本实例会在端口释放后自动接入
+[2m2026-12-05T11:01:04.447675Z[0m [32m INFO[0m [2mtask_dock_lib::scheduler[0m[2m:[0m 提醒调度引擎启动（1s 粒度）
+[2m2026-12-05T11:01:04.923311Z[0m [32m INFO[0m [2mtask_dock_lib::commands::data::snapshot[0m[2m:[0m 本地备份完成: D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\data\backups\backup-20261205-190104-quick.json（quick，部分=true，62049 字节，SHA-256 cf02bf401579b560dc0570e2af2ecc3fb29d8337457b8954bdc2c119106976bd）
+[2m2026-12-05T11:01:04.923432Z[0m [32m INFO[0m [2mtask_dock_lib::commands::data::snapshot[0m[2m:[0m 启动自动备份完成: D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\data\backups\backup-20261205-190104-quick.json
+[2m2026-12-05T11:01:06.061670Z[0m [32m INFO[0m [2mtask_dock_lib::project_workspace_window::workbench[0m[2m:[0m WORKBENCH_WINDOW_CREATED [3mlabel[0m[2m=[0m"workspace" [3mreveal[0m[2m=[0mWhenReady
+[2m2026-12-05T11:01:06.179952Z[0m [32m INFO[0m [2mtask_dock_lib[0m[2m:[0m Task Dock 启动完成（数据目录: "D:\\Develop\\task_dock\\tmp\\acceptance\\files-workspace\\native-ops-r2\\run-20261205-190055\\data"）
+[2m2026-12-05T11:01:13.980019Z[0m [32m INFO[0m [2mtask_dock_lib::project_workspace_window[0m[2m:[0m CLOSE_GUARD_INSTALLED [3mlabel[0m[2m=[0m"workspace" [3mreported_label[0m[2m=[0m [3mattempt[0m[2m=[0m [3mroute[0m[2m=[0m [3mmodule[0m[2m=[0m [3mduplicate[0m[2m=[0mfalse [3mduration_ms[0m[2m=[0m0 [3mresult[0m[2m=[0m [3mdetail[0m[2m=[0mready
+[2m2026-12-05T11:01:13.981031Z[0m [32m INFO[0m [2mtask_dock_lib::project_workspace_window[0m[2m:[0m CLOSE_GUARD_DISPOSED [3mlabel[0m[2m=[0m"workspace" [3mreported_label[0m[2m=[0m [3mattempt[0m[2m=[0m [3mroute[0m[2m=[0m [3mmodule[0m[2m=[0m [3mduplicate[0m[2m=[0mfalse [3mduration_ms[0m[2m=[0m0 [3mresult[0m[2m=[0m [3mdetail[0m[2m=[0m
+[2m2026-12-05T11:01:13.981583Z[0m [32m INFO[0m [2mtask_dock_lib::project_workspace_window[0m[2m:[0m CLOSE_GUARD_INSTALLED [3mlabel[0m[2m=[0m"workspace" [3mreported_label[0m[2m=[0m [3mattempt[0m[2m=[0m [3mroute[0m[2m=[0m [3mmodule[0m[2m=[0m [3mduplicate[0m[2m=[0mfalse [3mduration_ms[0m[2m=[0m0 [3mresult[0m[2m=[0m [3mdetail[0m[2m=[0mready
+[2m2026-12-05T11:01:13.990227Z[0m [32m INFO[0m [2mtask_dock_lib::project_workspace_window[0m[2m:[0m EXIT_LISTENER_READY [3mlabel[0m[2m=[0m"workspace" [3mreported_label[0m[2m=[0m [3mattempt[0m[2m=[0m [3mroute[0m[2m=[0m [3mmodule[0m[2m=[0m [3mduplicate[0m[2m=[0mfalse [3mduration_ms[0m[2m=[0m0 [3mresult[0m[2m=[0m [3mdetail[0m[2m=[0m
+[2m2026-12-05T11:01:14.162794Z[0m [32m INFO[0m [2mtask_dock_lib::project_workspace_window::events[0m[2m:[0m BLUR_COLLAPSE_DECISION [3mlabel[0m[2m=[0m"workspace" [3mreason[0m[2m=[0m"minimize" [3mforeground[0m[2m=[0mhwnd=0x2f0514 pid=162856 own=false exe=ego.exe class=Chrome_WidgetWin_1 style=[] cloaked=false visible=true fullscreen=false

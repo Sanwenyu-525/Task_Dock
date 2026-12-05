@@ -1,0 +1,8 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/components/files/FilesWorkspacePanel.previewPane.test.tsx(108,3): error TS2353: Object literal may only specify known properties, and 'path' does not exist in type 'FsEntry'.
+src/components/files/FilesWorkspacePanel.previewPane.test.tsx(110,7): error TS6133: 'targetB' is declared but its value is never read.
+src/workbench/creative/development/GitRiskPanel.tsx(566,17): error TS2367: This comparison appears to be unintentional because the types '"branch"' and '"commits"' have no overlap.
+src/workbench/creative/development/GitRiskPanel.tsx(755,40): error TS2304: Cannot find name 'ShieldCheck'.

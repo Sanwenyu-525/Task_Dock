@@ -1,0 +1,23 @@
+[2026-12-05T11:00:56.187Z] head=155ea46e370998c0451773aa6d13b1f8d00e0c52 exe=A7B019A867DCBF53DC9AAF31FF8CFCB26C7BD08C5548B19AF8F4AFD8538C4273 exeTime=2026-12-05T10:47:02.179Z
+[2026-12-05T11:01:07.689Z] PASS 00 Dev 实例与隔离目录 :: exe=D:\Develop\task_dock\src-tauri\target\debug\task-dock-r2b.exe sha=A7B019A867DCBF53 built=2026-12-05T10:47:02.179Z vite=reused run=tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055
+[2026-12-05T11:01:13.247Z] PASS 01 工作台文件页 :: http://localhost:1420/workspace.html
+[2026-12-05T11:01:17.166Z] PASS 02 输入路径对话框打开真实目录 :: D:盘…fixtureswork dir 中文 & ; tick`$(x)
+[2026-12-05T11:01:19.162Z] PASS 03 Ctrl+L 聚焦并全选 :: {"focused":true,"start":0,"end":120,"length":120}
+[2026-12-05T11:01:21.916Z] PASS 04 不存在路径不污染目录/历史且保留输入 :: error=目录不存在或已被移动 retained=true tabSame=true entriesSame=true backDisabled=true crumb=D:盘…fixtureswork dir 中文 & ; tick`$(x)
+[2026-12-05T11:01:26.092Z] PASS 05 合法 & ; ` $( 路径可导航 :: before=D:盘…fixtureswork dir 中文 & ; tick`$(x) after=D:盘…fixturessecond tab 空格 &
+[2026-12-05T11:01:36.941Z] PASS 06 非法命令参数被拒绝（无新进程） :: error=不支持命令参数或 Shell 表达式，只接受 cmd / powershell / pwsh / wt matchingShells=0
+[2026-12-05T11:01:42.817Z] PASS 07 cmd 真实 CWD（真实进程 cwd） :: matched=168184:D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\fixtures\work dir 中文 & ; tick`$(x)\
+[2026-12-05T11:01:48.927Z] PASS 08 powershell 真实 CWD（真实进程 cwd） :: matched=2404:D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\fixtures\work dir 中文 & ; tick`$(x)\
+[2026-12-05T11:01:55.473Z] PASS 09 pwsh 真实 CWD（真实进程 cwd） :: matched=137508:D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\fixtures\work dir 中文 & ; tick`$(x)\
+[2026-12-05T11:02:13.553Z] FAIL 10 wt 真实 CWD（真实进程 cwd） :: matched=无
+[2026-12-05T11:02:28.511Z] FAIL 11 空白处菜单打开当前目录终端 :: menu=true matched=
+[2026-12-05T11:02:29.219Z] PASS 12 新建标签打开第二目录 :: tabs=2 crumb=D:盘…fixturessecond tab 空格 &
+[2026-12-05T11:02:33.909Z] PASS 13 第二标签终端 CWD（真实进程 cwd） :: matched=126968:D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\fixtures\second tab 空格 &\
+[2026-12-05T11:02:40.403Z] PASS 14 切回第一标签终端 CWD（真实进程 cwd） :: matched=131876:D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\fixtures\work dir 中文 & ; tick`$(x)\
+[2026-12-05T11:02:47.633Z] PASS 15 向右分割并打开第三目录 :: panes=2 crumb=D:盘…fixturesthird pane 测试;$(y)
+[2026-12-05T11:02:52.473Z] PASS 16 第二窗格终端 CWD（真实进程 cwd） :: matched=59308:D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\fixtures\third pane 测试;$(y)\
+[2026-12-05T11:02:59.071Z] PASS 17 第一窗格终端 CWD（真实进程 cwd） :: matched=57584:D:\Develop\task_dock\tmp\acceptance\files-workspace\native-ops-r2\run-20261205-190055\fixtures\work dir 中文 & ; tick`$(x)\
+[2026-12-05T11:03:02.512Z] PASS 18 亮/暗主题截图 :: light=true dark=true
+[2026-12-05T11:03:02.513Z] NOT_RUN 19 窄窗格与高 DPI 原生截图 :: 本轮未调整原生窗口尺寸/系统缩放；亮暗主题与多窗格截图已采集。响应式与 13/24 寸宽度由既有 UI 验收与组件测试覆盖，不冒充原生
+[2026-12-05T11:03:02.515Z] PASS 20 运行期控制台 :: pageErrors=0 consoleErrors=0
+[2026-12-05T11:03:02.524Z] 汇总：PASS 17 / FAIL 2 / NOT_RUN 1

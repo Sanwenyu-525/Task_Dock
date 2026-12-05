@@ -1,0 +1,22 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/files/FilePane.browse.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 944[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.systemActions.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 1664[2mms[22m[39m
+   [33m[2m✓[22m[39m 系统集成动作错误反馈（FW-SYS-001）[2m > [22m成功调用：命令各执行一次，无错误 toast [33m 785[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.addressBar.test.tsx [2m([22m[2m25 tests[22m[2m)[22m[33m 3375[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.contextMenuClose.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 7306[2mms[22m[39m
+   [33m[2m✓[22m[39m 右键菜单关闭生命周期[2m > [22m点击菜单外部关闭 [33m 460[2mms[22m[39m
+   [33m[2m✓[22m[39m B1 Windows context menu[2m > [22mwrites copyName via the existing text clipboard service [33m 323[2mms[22m[39m
+   [33m[2m✓[22m[39m B1 Windows context menu[2m > [22mreports a clipboard write failure without reporting success [33m 350[2mms[22m[39m
+   [33m[2m✓[22m[39m B1 Windows context menu[2m > [22mskips separators during keyboard navigation and opens confirmation without deleting [33m 512[2mms[22m[39m
+   [33m[2m✓[22m[39m B1 Windows context menu[2m > [22mexports the selected file objects without changing the internal cut or path text [33m 341[2mms[22m[39m
+   [33m[2m✓[22m[39m B1 Windows context menu[2m > [22mreports accurate system export feedback for { status: 'written', copied: 1, requested: 2 } [33m 310[2mms[22m[39m
+   [33m[2m✓[22m[39m B1 Windows context menu[2m > [22mreports accurate system export feedback for { status: 'unavailablePath' } [33m 327[2mms[22m[39m
+   [33m[2m✓[22m[39m B1 Windows context menu[2m > [22mreports accurate system export feedback for { status: 'changed' } [33m 310[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m66 passed[39m[22m[90m (66)[39m
+[2m   Start at [22m 19:12:03
+[2m   Duration [22m 16.05s[2m (transform 1.81s, setup 125ms, collect 17.05s, tests 13.29s, environment 14.38s, prepare 1.23s)[22m
+

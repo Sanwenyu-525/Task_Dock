@@ -161,9 +161,100 @@ pub fn validate_abs_path(raw: &str) -> AppResult<PathBuf> {
     Ok(p)
 }
 
+/// 目录可用性探测的稳定结果；前端按 status 映射文案，不解析错误字符串。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DirProbeStatus {
+    Ok,
+    NotFound,
+    NotDir,
+    Denied,
+    Unreachable,
+    Unreadable,
+    Invalid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirProbe {
+    pub path: String,
+    pub status: DirProbeStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// UNC 路径判定（用于区分「网络不可达」与本地 IO 故障）。
+fn is_unc_path(path: &Path) -> bool {
+    path.to_string_lossy().starts_with(r"\\")
+}
+
+/// IO 错误 → 稳定分类。权限拒绝优先；网络类 Win32 码归为不可达；其余归为不可读。
+fn classify_probe_error(path: &Path, error: &std::io::Error) -> DirProbeStatus {
+    match error.raw_os_error() {
+        Some(5) | Some(65) => return DirProbeStatus::Denied,
+        Some(53 | 59 | 64 | 67 | 121 | 1231 | 1232) => return DirProbeStatus::Unreachable,
+        _ => {}
+    }
+    match error.kind() {
+        std::io::ErrorKind::NotFound => DirProbeStatus::NotFound,
+        std::io::ErrorKind::PermissionDenied => DirProbeStatus::Denied,
+        _ if is_unc_path(path) && error.kind() == std::io::ErrorKind::TimedOut => {
+            DirProbeStatus::Unreachable
+        }
+        _ => DirProbeStatus::Unreadable,
+    }
+}
+
+/// 只读探测一个目录能否作为导航目标：格式、存在、类型、可读取。
+///
+/// 不枚举内容（`read_dir` 只做打开检查），不写任何状态；慢速 UNC 应由调用方放到
+/// 阻塞线程。`fs_stat` 的「不存在」会吞掉权限/网络错误，因此地址栏事务不能复用它。
+pub fn probe_directory(raw: &str) -> DirProbe {
+    let display = raw.trim().to_string();
+    let invalid = |message: Option<String>| DirProbe {
+        path: display.clone(),
+        status: DirProbeStatus::Invalid,
+        message,
+    };
+    if display.is_empty() {
+        return invalid(Some("路径为空".into()));
+    }
+    if display.starts_with(r"\\?\") || display.starts_with(r"\\.\") || display.starts_with(r"\\??\")
+    {
+        return invalid(Some("不支持设备路径".into()));
+    }
+    let path = match validate_abs_path(&display) {
+        Ok(path) => path,
+        Err(error) => return invalid(Some(error.to_string())),
+    };
+    match fs::metadata(&path) {
+        Err(error) => DirProbe {
+            path: display,
+            status: classify_probe_error(&path, &error),
+            message: Some(error.to_string()),
+        },
+        Ok(meta) if !meta.is_dir() => DirProbe {
+            path: display,
+            status: DirProbeStatus::NotDir,
+            message: None,
+        },
+        Ok(_) => match fs::read_dir(&path) {
+            Ok(_) => DirProbe {
+                path: display,
+                status: DirProbeStatus::Ok,
+                message: None,
+            },
+            Err(error) => DirProbe {
+                path: display,
+                status: classify_probe_error(&path, &error),
+                message: Some(error.to_string()),
+            },
+        },
+    }
+}
+
 /// 是否为「根」（盘符根 / UNC share 根）：这类路径绝不允许删除。
-pub(crate) fn is_root_path(path: &Path) -> bool {
-    let n = normalize_lexical(path);
+pub(crate) fn is_root_path(path: &Path) -> bool {    let n = normalize_lexical(path);
     if n.as_os_str().is_empty() {
         return true;
     }
@@ -271,8 +362,7 @@ pub(crate) fn real_path(path: &Path) -> PathBuf {
     real
 }
 
-/// 确认路径不在任何受保护目录内（删除/移动目标、复制目标等写入侧调用）。
-/// 两道检查：①词法路径（规范化 + 边界）；②真实路径（junction/symlink 指进
+/// 确认路径不在任何受保护目录内（删除/移动目标、复制目标等写入侧调用）。/// 两道检查：①词法路径（规范化 + 边界）；②真实路径（junction/symlink 指进
 /// 保护目录的绕过写法）。TOCTOU 说明：预检查无法完全消除「检查后目录被换成
 /// junction」的窗口；递归层对重解析点不跟随、深度/总量有界构成第二道防线，
 /// 完全消除需 open-by-handle +FILE_FLAG_OPEN_REPARSE_POINT（后续工作）。
@@ -296,4 +386,94 @@ pub fn ensure_not_protected(path: &Path, protected: &[PathBuf]) -> AppResult<()>
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod dir_probe_tests {
+    use super::*;
+
+    fn temp_root(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "taskdock-probe-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_nanos())
+                .unwrap_or_default()
+        ))
+    }
+
+    #[test]
+    fn readable_directory_is_ok() {
+        let root = temp_root("ok");
+        std::fs::create_dir_all(&root).unwrap();
+        let probe = probe_directory(&root.to_string_lossy());
+        assert_eq!(probe.status, DirProbeStatus::Ok);
+        assert!(probe.message.is_none());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn file_is_not_dir() {
+        let root = temp_root("file");
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        let probe = probe_directory(&file.to_string_lossy());
+        assert_eq!(probe.status, DirProbeStatus::NotDir);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn missing_directory_is_not_found() {
+        let missing = temp_root("missing");
+        let probe = probe_directory(&missing.to_string_lossy());
+        assert_eq!(probe.status, DirProbeStatus::NotFound);
+        assert!(probe.message.is_some());
+    }
+
+    #[test]
+    fn invalid_and_device_paths_are_rejected_without_io() {
+        for raw in [
+            "",
+            "relative\\path",
+            r"\\?\C:\Windows",
+            r"\\.\PhysicalDrive0",
+            r"\\??\C:\Windows",
+        ] {
+            assert_eq!(
+                probe_directory(raw).status,
+                DirProbeStatus::Invalid,
+                "{raw} 必须是 invalid"
+            );
+        }
+    }
+
+    #[test]
+    fn drive_relative_paths_are_rejected() {
+        // 地址栏把裸盘符 `C:` 归一为 `C:\`；这里确认「盘符相对路径」不被接受。
+        assert_eq!(probe_directory("C:relative").status, DirProbeStatus::Invalid);
+    }
+
+    /// 权限拒绝/网络不可达分类依赖真实 ACL/UNC，单测不伪造系统状态；
+    /// 由 R2 原生验收覆盖（记录在 04 §13.1 / §13.3）。
+    #[test]
+    fn error_classification_codes_are_stable() {
+        use std::io::{Error, ErrorKind};
+        let permission = Error::from_raw_os_error(5);
+        assert_eq!(
+            classify_probe_error(Path::new(r"C:\x"), &permission),
+            DirProbeStatus::Denied
+        );
+        let network = Error::from_raw_os_error(53);
+        assert_eq!(
+            classify_probe_error(Path::new(r"\\server\share"), &network),
+            DirProbeStatus::Unreachable
+        );
+        let other = Error::from(ErrorKind::Other);
+        assert_eq!(
+            classify_probe_error(Path::new(r"C:\x"), &other),
+            DirProbeStatus::Unreadable
+        );
+    }
 }

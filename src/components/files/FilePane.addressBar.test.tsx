@@ -22,6 +22,7 @@ const bridgeMocks = vi.hoisted(() => ({
   fsReveal: vi.fn(),
   fsShowProperties: vi.fn(),
   fsStat: vi.fn(),
+  fsProbeDirectory: vi.fn(),
   fsCreateDir: vi.fn(),
   fsCreateFile: vi.fn(),
   fsRename: vi.fn(),
@@ -101,6 +102,10 @@ beforeEach(() => {
   memSettings.settings = {};
   for (const mock of Object.values(bridgeMocks)) mock.mockClear();
   bridgeMocks.fsOpenTerminal.mockResolvedValue(undefined);
+  bridgeMocks.fsProbeDirectory.mockImplementation(async (path: string) => ({
+    path,
+    status: "ok",
+  }));
   bridgeMocks.fsListDir.mockResolvedValue({ path: DIR, truncated: false, entries: [] });
   bridgeMocks.fsDirSignature.mockResolvedValue({ exists: true, isDir: true, modifiedMs: 1 });
   hydrateDirTab();
@@ -159,7 +164,7 @@ describe("Enter 分流", () => {
     await waitFor(() => expect(bridgeMocks.fsOpenTerminal).toHaveBeenCalledWith(DIR, "wt"));
   });
 
-  it("绝对路径 → 只导航，不调用终端", async () => {
+  it("绝对路径 → 先探测成功、再导航，不调用终端", async () => {
     bridgeMocks.fsListDir.mockResolvedValue({ path: OTHER, truncated: false, entries: [] });
     renderPane();
     const input = openViaCtrlL();
@@ -169,6 +174,7 @@ describe("Enter 分流", () => {
     await waitFor(() =>
       expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].path).toBe(OTHER),
     );
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledExactlyOnceWith(OTHER);
     expect(bridgeMocks.fsOpenTerminal).not.toHaveBeenCalled();
   });
 
@@ -259,6 +265,171 @@ describe("建议层", () => {
   });
 });
 
+describe("地址栏提交事务（R2 / NAV-R2）", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  it("不存在的目录：不导航、不改历史/最近目录、保留输入并显示原因", async () => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({
+      path: "D:\\work\\missing",
+      status: "notFound",
+    });
+    const before = useFilesWorkspaceStore.getState();
+    const tabBefore = before.panes["pane-1"].tabs[0];
+    const recentBefore = [...before.recentDirs];
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: "D:\\work\\missing" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText("fw.address.error.notFound")).toBeTruthy();
+    const after = useFilesWorkspaceStore.getState();
+    expect(after.panes["pane-1"].tabs[0].path).toBe(DIR);
+    expect(after.panes["pane-1"].tabs[0].history).toEqual(tabBefore.history);
+    expect(after.panes["pane-1"].tabs[0].historyIndex).toBe(tabBefore.historyIndex);
+    expect(after.recentDirs).toEqual(recentBefore);
+    expect(pathInput().value).toBe("D:\\work\\missing");
+  });
+
+  it.each([
+    ["notDir", "fw.address.error.notDir"],
+    ["denied", "fw.address.error.denied"],
+    ["unreachable", "fw.address.error.unreachable"],
+    ["unreadable", "fw.address.error.unreadable"],
+    ["invalid", "fw.address.error.invalidPath"],
+  ])("探测 %s：不导航并显示 %s", async (status, key) => {
+    bridgeMocks.fsProbeDirectory.mockResolvedValueOnce({ path: OTHER, status });
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText(key)).toBeTruthy();
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].path).toBe(DIR);
+    expect(pathInput().value).toBe(OTHER);
+  });
+
+  it("探测 IPC 抛错：保留输入与状态，不伪装成功", async () => {
+    bridgeMocks.fsProbeDirectory.mockRejectedValueOnce(new Error("ipc failed"));
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText("fw.address.error.unreadable")).toBeTruthy();
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].path).toBe(DIR);
+    expect(pathInput().value).toBe(OTHER);
+  });
+
+  it("探测期间再次 Enter 只提交一次", async () => {
+    const pending = deferred<{ path: string; status: string }>();
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(pending.promise);
+    bridgeMocks.fsListDir.mockResolvedValue({ path: OTHER, truncated: false, entries: [] });
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      pending.resolve({ path: OTHER, status: "ok" });
+    });
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].path).toBe(OTHER),
+    );
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledTimes(1);
+  });
+
+  it("探测期间显示处理中", async () => {
+    const pending = deferred<{ path: string; status: string }>();
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(pending.promise);
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const pop = await screen.findByTestId("fw-path-pop");
+    expect(pop.getAttribute("role")).toBe("status");
+    expect(pop.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText("fw.address.checking")).toBeTruthy();
+    await act(async () => {
+      pending.resolve({ path: OTHER, status: "notFound" });
+    });
+  });
+
+  it("探测期间 Escape：探测成功后也不导航", async () => {
+    const pending = deferred<{ path: string; status: string }>();
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(pending.promise);
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(document.querySelector(".fw-path-input")).toBeNull();
+
+    await act(async () => {
+      pending.resolve({ path: OTHER, status: "ok" });
+    });
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].path).toBe(DIR);
+    expect(useFilesWorkspaceStore.getState().recentDirs).toEqual([]);
+  });
+
+  it("探测期间切换标签：旧结果不落到新标签", async () => {
+    const pending = deferred<{ path: string; status: string }>();
+    bridgeMocks.fsProbeDirectory.mockReturnValueOnce(pending.promise);
+    bridgeMocks.fsListDir.mockResolvedValue({ path: OTHER, truncated: false, entries: [] });
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: "D:\\work\\stale" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    // 新标签：新目录（activeTabId 变化 → 事务身份作废）
+    act(() => {
+      useFilesWorkspaceStore.getState().openInPane("pane-1", OTHER, "newTab");
+    });
+    const activePath = () => {
+      const pane = useFilesWorkspaceStore.getState().panes["pane-1"];
+      return pane.tabs.find((item) => item.tabId === pane.activeTabId)?.path;
+    };
+    expect(activePath()).toBe(OTHER);
+
+    await act(async () => {
+      pending.resolve({ path: "D:\\work\\stale", status: "ok" });
+    });
+    expect(activePath()).toBe(OTHER);
+    expect(
+      useFilesWorkspaceStore.getState().panes["pane-1"].tabs.some(
+        (item) => item.path === "D:\\work\\stale",
+      ),
+    ).toBe(false);
+  });
+
+  it("失败后可直接改成正确路径重试成功", async () => {
+    bridgeMocks.fsProbeDirectory
+      .mockResolvedValueOnce({ path: OTHER, status: "notFound" })
+      .mockResolvedValueOnce({ path: OTHER, status: "ok" });
+    bridgeMocks.fsListDir.mockResolvedValue({ path: OTHER, truncated: false, entries: [] });
+    renderPane();
+    const input = openViaCtrlL();
+    fireEvent.change(input, { target: { value: OTHER } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByText("fw.address.error.notFound")).toBeTruthy();
+
+    fireEvent.change(pathInput(), { target: { value: OTHER } });
+    fireEvent.keyDown(pathInput(), { key: "Enter" });
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].path).toBe(OTHER),
+    );
+    expect(bridgeMocks.fsProbeDirectory).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("目录空白处终端入口（A2）", () => {
   it("空白处菜单提供「在此文件夹中打开终端」，目标为当前目录", async () => {
     renderPane();
@@ -272,6 +443,6 @@ describe("目录空白处终端入口（A2）", () => {
 
     const item = await screen.findByText("fw.menu.openTerminalHere");
     fireEvent.click(item);
-    await waitFor(() => expect(bridgeMocks.fsOpenTerminal).toHaveBeenCalledWith(DIR, undefined));
+    await waitFor(() => expect(bridgeMocks.fsOpenTerminal).toHaveBeenCalledWith(DIR));
   });
 });

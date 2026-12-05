@@ -3079,6 +3079,21 @@ export const fsDeleteVerifiedDuplicates = (
 export const fsStat = (paths: string[], includeTransferIdentity?: boolean) =>
   invoke<FsStat[]>("fs_stat", { paths, ...(includeTransferIdentity ? { includeTransferIdentity } : {}) });
 
+/** 目录可用性只读探测：用于地址栏提交前的分类校验（不存在/非目录/无权限/网络不可达）。 */
+export type FsDirProbeStatus =
+  | "ok"
+  | "notFound"
+  | "notDir"
+  | "denied"
+  | "unreachable"
+  | "unreadable"
+  | "invalid";
+
+export type FsDirProbe = { path: string; status: FsDirProbeStatus; message?: string };
+
+export const fsProbeDirectory = (path: string) =>
+  invoke<FsDirProbe>("fs_probe_directory", { path });
+
 export const fsOpen = (path: string) => invoke<void>("fs_open", { path });
 
 export const fsReveal = (path: string) => invoke<void>("fs_reveal", { path });

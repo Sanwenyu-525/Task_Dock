@@ -114,7 +114,12 @@ import {
   type MarqueeSelectionMode,
 } from "../../lib/filesWorkspace/marqueeSelection";
 import { primeVolumeKeys } from "../../lib/filesWorkspace/volumeCache";
-import { pickFolder, type PickFolderResult } from "../../lib/filesWorkspace/folderPicker";
+import {
+  pickFolder,
+  validateFolderPath,
+  type FolderInvalidReason,
+  type PickFolderResult,
+} from "../../lib/filesWorkspace/folderPicker";
 import { MAX_TABS_PER_PANE, pathToPane } from "../../lib/filesWorkspace/model";
 import {
   isFwDragging,
@@ -231,6 +236,52 @@ interface PendingOp {
   /** 删除确认的选区快照：菜单项执行后 menu 关闭、menuSelection 归零，必须在此固化目标。 */
   paths?: string[];
 }
+
+/** 目录校验原因 → 地址栏行内错误。 */
+function mapFolderReason(reason: FolderInvalidReason): AddressError {
+  switch (reason) {
+    case "notFound":
+      return "not-found";
+    case "notDir":
+      return "not-dir";
+    case "denied":
+      return "denied";
+    case "unreachable":
+      return "unreachable";
+    case "invalid":
+      return "invalid-path";
+    case "unreadable":
+    case "error":
+      return "unreadable";
+  }
+}
+
+/** 地址栏行内错误：分类器格式原因 + 目录可用性探测结果（R2）。 */
+type AddressError =
+  | "unsupported-command"
+  | "invalid-path"
+  | "device-namespace"
+  | "too-long"
+  | "not-found"
+  | "not-dir"
+  | "denied"
+  | "unreachable"
+  | "unreadable"
+  | "open-failed";
+
+/** 校验失败原因 → 行内文案 key（`t()` 需要字面量联合）。 */
+const ADDRESS_ERROR_KEYS = {
+  "unsupported-command": "fw.address.error.unsupportedCommand",
+  "invalid-path": "fw.address.error.invalidPath",
+  "device-namespace": "fw.address.error.deviceNamespace",
+  "too-long": "fw.address.error.tooLong",
+  "not-found": "fw.address.error.notFound",
+  "not-dir": "fw.address.error.notDir",
+  denied: "fw.address.error.denied",
+  unreachable: "fw.address.error.unreachable",
+  unreadable: "fw.address.error.unreadable",
+  "open-failed": "fw.address.error.invalidPath",
+} as const;
 
 /** 自由定位菜单：复用 DropdownMenu 基元，用零尺寸固定定位触发器自动展开。 */
 function FreeMenu({
@@ -437,6 +488,7 @@ export default function FilePane({
   const fwClipboard = useFwClipboard();
   const recentDirs = useFilesWorkspaceStore((s) => s.recentDirs);
   const pinnedDirs = useFilesWorkspaceStore((s) => s.pinnedDirs);
+  const workspaceScope = useFilesWorkspaceStore((s) => s.stateKey);
   const maximized = useFilesWorkspaceStore((s) => s.maximizedPaneId === paneId);
   const paneCount = useFilesWorkspaceStore((s) => s.tree);
   const totalPanes = useMemo(() => {
@@ -449,11 +501,48 @@ export default function FilePane({
 
   const [dirState, setDirState] = useState<DirState | null>(null);
   const [pathEdit, setPathEdit] = useState<string | null>(null);
-  /** 地址栏编辑态的**格式**错误（路径不存在等运行时错误仍由标签自身错误态表达）。 */
-  const [addressError, setAddressError] = useState<null | "unsupported-command" | "invalid-path">(null);
+  /**
+   * 地址栏编辑态的**格式/校验**错误。路径存在性等运行时错误也只在这里表达：
+   * 校验失败不写标签错误态、不改导航历史。
+   */
+  const [addressError, setAddressError] = useState<null | AddressError>(null);
+  /** 地址栏提交事务进行中（校验/启动）；期间忽略重复提交。 */
+  const [addressPending, setAddressPending] = useState(false);
   /** 建议层高亮项与「本次编辑已按 Escape 收起建议」标记。 */
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
+  /** 提交事务身份：每次取消/重新进入编辑都会递增，旧异步结果据此丢弃。 */
+  const addressEditTokenRef = useRef(0);
+  /** 在途保护（同步判定，避免同一帧内重复进入）。 */
+  const addressPendingRef = useRef(false);
+
+  /** 地址栏编辑身份作废：切换标签/窗格/项目、Escape、失焦、重新进入编辑都会调用。 */
+  const invalidateAddressEdit = useCallback((): number => {
+    addressEditTokenRef.current += 1;
+    addressPendingRef.current = false;
+    setAddressPending(false);
+    return addressEditTokenRef.current;
+  }, []);
+
+  /** 退出编辑：作废在途事务，清空格式错误与建议层。 */
+  const closeAddressEdit = useCallback((): void => {
+    invalidateAddressEdit();
+    setPathEdit(null);
+    setAddressError(null);
+    setSuggestDismissed(false);
+  }, [invalidateAddressEdit]);
+
+  /** 进入编辑态（Ctrl+L 或点击面包屑）：先作废任何在途事务。 */
+  const beginAddressEdit = useCallback(
+    (value: string): void => {
+      invalidateAddressEdit();
+      setAddressError(null);
+      setSuggestDismissed(false);
+      setSuggestIndex(0);
+      setPathEdit(value);
+    },
+    [invalidateAddressEdit],
+  );
   const pathInputRef = useRef<HTMLInputElement | null>(null);
   /** 新建/重命名对话框的名称输入框：打开后按操作类型选中待改写文本。 */
   const dialogNameRef = useRef<HTMLInputElement | null>(null);
@@ -524,6 +613,7 @@ export default function FilePane({
   }, [hasInspector]);
 
   const tab: FolderTab | null = pane?.tabs.find((x) => x.tabId === pane.activeTabId) ?? null;
+  const activeTabId = pane?.activeTabId ?? null;
   const dirPath = tab?.path ?? "";
   const showHidden = tab?.showHidden ?? false;
 
@@ -645,10 +735,7 @@ export default function FilePane({
     const onFocusPath = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== paneId) return;
       selectAllOnOpenRef.current = true;
-      setAddressError(null);
-      setSuggestDismissed(false);
-      setSuggestIndex(0);
-      setPathEdit(dirPath);
+      beginAddressEdit(dirPath);
     };
     window.addEventListener(FW_EVENT.rename, onRename);
     window.addEventListener(FW_EVENT.newFolder, onNewFolder);
@@ -658,7 +745,7 @@ export default function FilePane({
       window.removeEventListener(FW_EVENT.newFolder, onNewFolder);
       window.removeEventListener(FW_EVENT.focusPath, onFocusPath);
     };
-  }, [paneId, dirPath, t]);
+  }, [paneId, dirPath, t, beginAddressEdit]);
 
   /**
    * 新建/重命名对话框打开后选中待改写文本：重命名只选主名（不选中扩展名），
@@ -692,6 +779,14 @@ export default function FilePane({
     input.focus();
     input.select();
   }, [pathEdit]);
+
+  /**
+   * 切换标签 / 窗格 / 项目作用域时作废地址栏事务（R2）：
+   * 编辑态、在途校验与旧结果都必须丢弃，绝不把旧目录输入提交到新标签。
+   */
+  useEffect(() => {
+    closeAddressEdit();
+  }, [activeTabId, paneId, workspaceScope, closeAddressEdit]);
 
   /** 建议层：只在输入是白名单命令前缀时出现；Escape 收起后本次编辑内不再弹出。 */
   const addressSuggestions = useMemo(() => {
@@ -1520,9 +1615,34 @@ export default function FilePane({
   };
 
   /**
+   * 系统动作失败反馈（FW-SYS-001）：原始错误已由 `invokeCommand` 归属（markLogged），
+   * 只有未被归属的错误才补一条诊断；展示文案可翻译，但**不重新包装原始 Error**，
+   * 否则会丢失归属标记并重复记录同一故障（R2）。
+   */
+  const recordSystemActionFailure = useCallback(
+    (actionName: string, error: unknown, display: string): void => {
+      if (!isLogged(error as object)) {
+        logEvent({
+          level: "ERROR",
+          module: "fileWorkspace",
+          action: "system_action",
+          event: "system-action-failed",
+          status: "failed",
+          component: "文件工作区",
+          message: `${actionName}失败`,
+          metadata: { error: errorMessage(error) },
+        });
+      }
+      showToast(t("fw.error.systemAction", { action: actionName, error: display }), {
+        kind: "error",
+      });
+    },
+    [showToast, t],
+  );
+
+  /**
    * 系统集成动作统一出口（FW-SYS-001）：不吞异常。
-   * 失败转可读 toast；IPC 错误已由 invokeCommand 归属（markLogged），只有未被
-   * 归属的错误才补一条诊断，不重复记录同一故障。不改变 Rust 侧路径校验语义。
+   * 失败转可读 toast；不改变 Rust 侧路径校验语义。
    */
   const runFileSystemAction = useCallback(
     (actionName: string, action: () => Promise<unknown>): void => {
@@ -1530,25 +1650,11 @@ export default function FilePane({
         try {
           await action();
         } catch (e) {
-          if (!isLogged(e as object)) {
-            logEvent({
-              level: "ERROR",
-              module: "fileWorkspace",
-              action: "system_action",
-              event: "system-action-failed",
-              status: "failed",
-              component: "文件工作区",
-              message: `${actionName}失败`,
-              metadata: { error: errorMessage(e) },
-            });
-          }
-          showToast(t("fw.error.systemAction", { action: actionName, error: errorMessage(e) }), {
-            kind: "error",
-          });
+          recordSystemActionFailure(actionName, e, errorMessage(e));
         }
       })();
     },
-    [showToast, t],
+    [recordSystemActionFailure],
   );
 
   /** 终端展示名：建议项与错误文案共用同一份映射，避免两处各写一套。 */
@@ -1561,8 +1667,9 @@ export default function FilePane({
   );
 
   /**
-   * 终端启动失败 → 可读文案。Rust 返回稳定码 `FS_TERMINAL_NOT_INSTALLED:<kind>` /
-   * `FS_TERMINAL_LAUNCH_FAILED:<kind>`；未识别的错误原样透出（不吞异常、不伪造成功）。
+   * 终端启动失败文案。Rust 返回稳定码 `FS_TERMINAL_NOT_INSTALLED:<kind>` /
+   * `FS_TERMINAL_LAUNCH_FAILED:<kind>` / `FS_TERMINAL_UNC_UNSUPPORTED:cmd` /
+   * `FS_TERMINAL_PATH_*`；未识别的错误原样透出（不吞异常、不伪造成功）。
    */
   const describeTerminalError = useCallback(
     (error: unknown, kind?: TerminalKind): string => {
@@ -1571,6 +1678,18 @@ export default function FilePane({
         return t("fw.terminal.notInstalled", {
           terminal: kind ? terminalLabel(kind) : t("fw.address.wt"),
         });
+      }
+      if (raw.includes("FS_TERMINAL_UNC_UNSUPPORTED")) {
+        return t("fw.terminal.uncUnsupported");
+      }
+      if (raw.includes("FS_TERMINAL_PATH_NOT_FOUND")) {
+        return t("fw.terminal.pathNotFound");
+      }
+      if (raw.includes("FS_TERMINAL_PATH_DENIED")) {
+        return t("fw.terminal.pathDenied");
+      }
+      if (raw.includes("FS_TERMINAL_PATH_UNAVAILABLE")) {
+        return t("fw.terminal.pathUnavailable");
       }
       if (raw.includes("FS_TERMINAL_LAUNCH_FAILED")) {
         return kind
@@ -1582,65 +1701,171 @@ export default function FilePane({
     [t, terminalLabel],
   );
 
-  /** 在当前目录开终端；不传 kind = 默认（WT 优先、CMD 回退），与既有菜单一致。 */
-  const openTerminalIn = useCallback(
-    (kind?: TerminalKind): void => {
-      runFileSystemAction(t("fw.menu.openTerminal"), async () => {
-        try {
-          await fsOpenTerminal(dirPath, kind);
-        } catch (error) {
-          throw new Error(describeTerminalError(error, kind));
-        }
-      });
+  /**
+   * 启动终端（目标由调用方固定：当前窗格目录或单个条目）。
+   * 失败保留原始 Error 的归属标记，只翻译展示文案，不再 throw 新 Error。
+   */
+  const launchTerminalAt = useCallback(
+    async (target: string, kind?: TerminalKind): Promise<boolean> => {
+      try {
+        // 不传 kind 时保持旧调用形状（args 中不出现 undefined），默认策略由 Rust 决定。
+        if (kind === undefined) await fsOpenTerminal(target);
+        else await fsOpenTerminal(target, kind);
+        return true;
+      } catch (error) {
+        recordSystemActionFailure(
+          t("fw.menu.openTerminal"),
+          error,
+          describeTerminalError(error, kind),
+        );
+        return false;
+      }
     },
-    [dirPath, describeTerminalError, runFileSystemAction, t],
+    [describeTerminalError, recordSystemActionFailure, t],
   );
 
-  /** 从地址栏执行终端命令：先退出编辑态，再启动（避免残留输入框抢焦点）。 */
-  const runAddressTerminal = useCallback(
-    (kind: TerminalKind): void => {
-      setPathEdit(null);
-      setAddressError(null);
-      setSuggestDismissed(false);
-      openTerminalIn(kind);
-    },
-    [openTerminalIn],
+  /** 在当前目录开终端；不传 kind = 默认（WT 优先、CMD 回退），与既有菜单一致。 */
+  const openTerminalIn = useCallback(
+    (kind?: TerminalKind): Promise<boolean> => launchTerminalAt(dirPath, kind),
+    [dirPath, launchTerminalAt],
   );
 
   /**
-   * 地址栏提交：路径 → 导航；命令别名 → 当前目录终端；`.` → 保持；`..` → 上级。
-   * 无法识别的输入**不导航、不执行**，只保留输入并给出行内说明。
+   * 从地址栏执行终端命令：编辑态保持到启动结果返回。
+   * 成功才关闭；失败保留输入与行内提示，用户可直接重试。
    */
-  const submitAddressInput = useCallback((): void => {
-    const intent = classifyAddressInput(pathEdit ?? "", dirPath);
+  const runAddressTerminal = useCallback(
+    async (kind: TerminalKind): Promise<void> => {
+      if (addressPendingRef.current) return;
+      const token = addressEditTokenRef.current;
+      const snapshot = store.getState();
+      const tabId = snapshot.panes[paneId]?.activeTabId ?? null;
+      const scopeKey = snapshot.stateKey;
+      addressPendingRef.current = true;
+      setAddressPending(true);
+      setAddressError(null);
+      try {
+        await fsOpenTerminal(dirPath, kind);
+        if (token !== addressEditTokenRef.current) return;
+        if (store.getState().stateKey !== scopeKey) return;
+        if (store.getState().panes[paneId]?.activeTabId !== tabId) return;
+        setPathEdit(null);
+        setSuggestDismissed(false);
+      } catch (error) {
+        // 失败的归属与文案交给统一出口；保留原始错误标记，只展示一次。
+        recordSystemActionFailure(
+          t("fw.menu.openTerminal"),
+          error,
+          describeTerminalError(error, kind),
+        );
+      } finally {
+        if (token === addressEditTokenRef.current) {
+          addressPendingRef.current = false;
+          setAddressPending(false);
+        }
+      }
+    },
+    [dirPath, describeTerminalError, paneId, recordSystemActionFailure, store, t],
+  );
+
+  /**
+   * 地址栏提交事务（R2）：
+   * 路径意图先在 `validateFolderPath` 做只读可用性校验，**成功后才** `openInPane`；
+   * 失败保留输入、原目录、选择、历史与最近目录。异步期间同一窗格只允许一次提交，
+   * 结果返回时 paneId / tabId / 工作区作用域 / 编辑身份任一变化都丢弃，不落状态。
+   */
+  const submitAddressInput = useCallback(async (): Promise<void> => {
+    if (addressPendingRef.current) return;
+    const raw = pathEdit ?? "";
+    const intent = classifyAddressInput(raw, dirPath);
     if (intent.kind === "invalid") {
       if (intent.reason !== "empty") setAddressError(intent.reason);
       return;
     }
     if (intent.kind === "open-terminal") {
-      runAddressTerminal(intent.terminal);
+      await runAddressTerminal(intent.terminal);
       return;
     }
-    setPathEdit(null);
+    if (intent.kind === "noop") {
+      closeAddressEdit();
+      return;
+    }
+    if (intent.kind === "navigate-up") {
+      closeAddressEdit();
+      store.getState().navigate(paneId, "up");
+      return;
+    }
+
+    const snapshot = store.getState();
+    const tabId = snapshot.panes[paneId]?.activeTabId ?? null;
+    const scopeKey = snapshot.stateKey;
+    const token = addressEditTokenRef.current;
+    addressPendingRef.current = true;
+    setAddressPending(true);
     setAddressError(null);
-    setSuggestDismissed(false);
-    if (intent.kind === "navigate") {
-      if (!store.getState().openInPane(paneId, intent.path, "replace")) {
-        setAddressError("invalid-path");
+    try {
+      const result = await validateFolderPath(intent.path);
+      if (token !== addressEditTokenRef.current) return;
+      const current = store.getState();
+      if (current.stateKey !== scopeKey) return;
+      if (current.panes[paneId]?.activeTabId !== tabId) return;
+      if (result.status !== "ok") {
+        const reason =
+          result.status === "invalid"
+            ? mapFolderReason(result.reason)
+            : "unreadable";
+        setAddressError(reason);
+        return;
       }
-      return;
+      if (!current.openInPane(paneId, result.path, "replace")) {
+        // 校验成功后仍失败：只可能是窗格/标签已消失，保留输入，不伪造导航。
+        setAddressError("open-failed");
+        return;
+      }
+      setPathEdit(null);
+      setAddressError(null);
+      setSuggestDismissed(false);
+    } catch {
+      if (token !== addressEditTokenRef.current) return;
+      setAddressError("unreadable");
+    } finally {
+      if (token === addressEditTokenRef.current) {
+        addressPendingRef.current = false;
+        setAddressPending(false);
+      }
     }
-    if (intent.kind === "navigate-up") store.getState().navigate(paneId, "up");
-  }, [dirPath, paneId, pathEdit, runAddressTerminal, store]);
+  }, [
+    closeAddressEdit,
+    dirPath,
+    paneId,
+    pathEdit,
+    runAddressTerminal,
+    store,
+  ]);
 
   // ── 打开文件夹（原生选择器 / 路径 / 最近 / 固定 / 项目根）──────────────
   const reportPickFailure = (result: Extract<PickFolderResult, { status: "invalid" }>) => {
-    if (result.reason === "notFound") {
-      showToast(t("fw.pick.notFound", { path: result.path }), { kind: "error" });
-    } else if (result.reason === "notDir") {
-      showToast(t("fw.pick.notDir", { path: result.path }), { kind: "error" });
-    } else {
-      showToast(t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" }), { kind: "error" });
+    switch (result.reason) {
+      case "notFound":
+        showToast(t("fw.pick.notFound", { path: result.path }), { kind: "error" });
+        break;
+      case "notDir":
+        showToast(t("fw.pick.notDir", { path: result.path }), { kind: "error" });
+        break;
+      case "denied":
+        showToast(t("fw.pick.denied", { path: result.path }), { kind: "error" });
+        break;
+      case "unreachable":
+        showToast(t("fw.pick.unreachable", { path: result.path }), { kind: "error" });
+        break;
+      case "invalid":
+        showToast(t("fw.pick.invalidPath", { path: result.path }), { kind: "error" });
+        break;
+      default:
+        showToast(
+          t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" }),
+          { kind: "error" },
+        );
     }
   };
 
@@ -1814,10 +2039,13 @@ export default function FilePane({
       items.push({
         key: "terminal",
         label: t("fw.menu.openTerminal"),
-        onSelect: () =>
-          runFileSystemAction(t("fw.menu.openTerminal"), () =>
-            fsOpenTerminal(singlePath ?? joinPath(dirPath, entry.name)),
-          ),
+        // 多选没有唯一目标：禁用而不退化到当前窗格目录（空白处入口是独立动作）。
+        disabled: menuSelection.length !== 1,
+        onSelect: () => {
+          const target = menuSelection[0] ?? joinPath(dirPath, entry.name);
+          // 目标是条目自身；文件目标的父目录由 Rust 决定（与菜单历史一致）。
+          void launchTerminalAt(target);
+        },
       });
       items.push({
         key: "preview",
@@ -1962,7 +2190,7 @@ export default function FilePane({
         label: t("fw.menu.openTerminalHere"),
         // 目标固定为当前窗格目录；不读选择、不改选择（02 §4.2）。
         disabled: !dirPath,
-        onSelect: () => openTerminalIn(),
+        onSelect: () => void openTerminalIn(),
       },
       { key: "clipboardDivider", separator: true },
       {
@@ -2020,7 +2248,7 @@ export default function FilePane({
     ];
     return blankItems;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir, openTerminalIn]);
+  }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir, openTerminalIn, launchTerminalAt]);
 
   // ── 面包屑 ──────────────────────────────────────────────────────────
   const crumbs = useMemo(() => breadcrumbSegments(dirPath), [dirPath]);
@@ -2358,8 +2586,8 @@ export default function FilePane({
                     e.preventDefault();
                     const picked = addressSuggestions[suggestIndex];
                     // 建议层可见时 Enter 执行高亮项（02 §2.3），否则按输入意图分流。
-                    if (picked) runAddressTerminal(picked.terminal);
-                    else submitAddressInput();
+                    if (picked) void runAddressTerminal(picked.terminal);
+                    else void submitAddressInput();
                     return;
                   }
                   if (e.key === "Escape") {
@@ -2368,8 +2596,7 @@ export default function FilePane({
                       setSuggestDismissed(true);
                       return;
                     }
-                    setPathEdit(null);
-                    setAddressError(null);
+                    closeAddressEdit();
                     return;
                   }
                   if (e.key === "ArrowDown" && addressSuggestions.length > 0) {
@@ -2384,24 +2611,25 @@ export default function FilePane({
                     );
                   }
                 }}
-                onBlur={() => setPathEdit(null)}
+                onBlur={() => closeAddressEdit()}
               />
-              {(addressError || addressSuggestions.length > 0) && (
+              {(addressError || addressPending || addressSuggestions.length > 0) && (
                 <div
-                  className={`fw-path-pop${addressError ? " is-error" : ""}`}
+                  className={`fw-path-pop${addressError ? " is-error" : ""}${
+                    addressPending && !addressError ? " is-pending" : ""
+                  }`}
                   id={`${paneId}-path-suggest`}
-                  role={addressError ? "alert" : "listbox"}
+                  role={addressError ? "alert" : addressPending ? "status" : "listbox"}
+                  aria-busy={addressPending || undefined}
                   aria-label={t("fw.address.suggestionsAria")}
                   data-testid="fw-path-pop"
                 >
                   {addressError ? (
                     <div className="fw-path-pop-error">
-                      {t(
-                        addressError === "unsupported-command"
-                          ? "fw.address.error.unsupportedCommand"
-                          : "fw.address.error.invalidPath",
-                      )}
+                      {t(ADDRESS_ERROR_KEYS[addressError])}
                     </div>
+                  ) : addressPending ? (
+                    <div className="fw-path-pop-pending">{t("fw.address.checking")}</div>
                   ) : (
                     addressSuggestions.map((item, index) => (
                       <button
@@ -2414,7 +2642,7 @@ export default function FilePane({
                         // 按下时阻止默认行为：输入框不失焦，建议层不会在 click 前被卸载。
                         onMouseDown={(event) => event.preventDefault()}
                         onMouseEnter={() => setSuggestIndex(index)}
-                        onClick={() => runAddressTerminal(item.terminal)}
+                        onClick={() => void runAddressTerminal(item.terminal)}
                       >
                         <span className="fw-path-pop-name">{t(item.labelKey)}</span>
                         <span className="fw-path-pop-hint">
@@ -2431,7 +2659,7 @@ export default function FilePane({
               ref={crumbsInnerRef}
               className="fw-crumbs-inner"
               role="presentation"
-              onClick={() => setPathEdit(dirPath)}
+              onClick={() => beginAddressEdit(dirPath)}
               title={dirPath}
             >
               {crumbView.mode === "full" ? (
@@ -3325,9 +3553,7 @@ export default function FilePane({
                       label: t("fw.menu.openTerminal"),
                       icon: <FolderOpen size={13} />,
                       onSelect: () =>
-                        runFileSystemAction(t("fw.menu.openTerminal"), () =>
-                          fsOpenTerminal(joinPath(dirPath, selectedEntries[0].name)),
-                        ),
+                        void launchTerminalAt(joinPath(dirPath, selectedEntries[0].name)),
                     },
                     {
                       key: "props",

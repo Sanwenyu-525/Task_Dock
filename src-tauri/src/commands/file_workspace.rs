@@ -164,6 +164,7 @@ pub async fn fs_batch_rename(
     Ok(report)
 }
 
+
 /// 只读 SHA-256（用户显式触发文件夹对比时调用；不打开目录即扫描）。
 #[tauri::command]
 pub async fn fs_hash_files(app: AppHandle, paths: Vec<String>) -> AppResult<Vec<fw::FsHashEntry>> {
@@ -263,6 +264,18 @@ fn emit_op_diagnostics(
     for event in fw::op_diagnostic_events(report, action, mode, duration_ms) {
         crate::diagnostics::emit(event);
     }
+}
+
+/// 目录可用性只读探测（地址栏提交事务 / 目录选择器共用）。
+///
+/// 只做格式校验 + `metadata` + `read_dir` 打开检查；不枚举、不写、不改导航。
+/// `fs_stat` 会把「权限拒绝 / 网络不可达」折叠成 `exists:false`，无法分类，
+/// 因此这里单独返回稳定状态码。阻塞线程执行，慢速 UNC 不占 IPC 线程。
+#[tauri::command]
+pub async fn fs_probe_directory(path: String) -> AppResult<fw::DirProbe> {
+    tauri::async_runtime::spawn_blocking(move || fw::probe_directory(&path))
+        .await
+        .map_err(|error| AppError::Unavailable(format!("目录探测任务失败:{error}")))
 }
 
 #[tauri::command]
@@ -667,6 +680,16 @@ impl FsTerminalKind {
             Self::Wt => "wt",
         }
     }
+
+    /// 精确可执行文件名（受信解析只查这个名字，不做通配/模糊搜索）。
+    fn program_name(self) -> &'static str {
+        match self {
+            Self::Cmd => "cmd.exe",
+            Self::Powershell => "powershell.exe",
+            Self::Pwsh => "pwsh.exe",
+            Self::Wt => "wt.exe",
+        }
+    }
 }
 
 /// 一次终端启动的计划（纯数据，可单测）。
@@ -675,7 +698,6 @@ impl FsTerminalKind {
 /// 用户显式选择的终端缺失或启动失败必须报错，不能静默换成别的终端。
 #[derive(Debug, PartialEq, Eq)]
 struct TerminalPlan {
-    program: &'static str,
     args: Vec<String>,
     fallback_to_cmd: bool,
 }
@@ -684,91 +706,470 @@ fn terminal_plan(dir: &std::path::Path, kind: Option<FsTerminalKind>) -> Termina
     let dir = dir.to_string_lossy().into_owned();
     match kind {
         None => TerminalPlan {
-            program: "wt.exe",
             args: vec!["-d".into(), dir],
             fallback_to_cmd: true,
         },
         Some(FsTerminalKind::Cmd) => TerminalPlan {
-            program: "cmd.exe",
             args: vec!["/K".into()],
             fallback_to_cmd: false,
         },
-        Some(FsTerminalKind::Powershell) => TerminalPlan {
-            program: "powershell.exe",
-            args: vec!["-NoLogo".into()],
-            fallback_to_cmd: false,
-        },
-        Some(FsTerminalKind::Pwsh) => TerminalPlan {
-            program: "pwsh.exe",
+        Some(FsTerminalKind::Powershell) | Some(FsTerminalKind::Pwsh) => TerminalPlan {
             args: vec!["-NoLogo".into()],
             fallback_to_cmd: false,
         },
         Some(FsTerminalKind::Wt) => TerminalPlan {
-            program: "wt.exe",
             args: vec!["-d".into(), dir],
             fallback_to_cmd: false,
         },
     }
 }
 
-/// 在给定工作目录启动一个程序（参数逐项传递，不经 Shell）。
-fn spawn_in(dir: &std::path::Path, program: &str, args: &[String]) -> std::io::Result<()> {
-    let mut command = std::process::Command::new(program);
-    for arg in args {
-        command.arg(arg);
-    }
-    command.current_dir(dir).spawn().map(|_| ())
+/// 受信根：只在这些系统/store 位置下解析终端可执行文件。
+fn trusted_root(key: &str) -> Option<std::path::PathBuf> {
+    std::env::var_os(key)
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
 }
 
-/// 终端工作目录：目录目标用自身，文件目标用父目录（与历史行为一致）。
-fn terminal_working_dir(target: &std::path::Path) -> AppResult<std::path::PathBuf> {
-    if target.is_dir() {
-        return Ok(target.to_path_buf());
+fn trusted_roots() -> Vec<std::path::PathBuf> {
+    let mut roots = Vec::new();
+    match trusted_root("SystemRoot") {
+        Some(root) => roots.push(root),
+        None => roots.push(std::path::PathBuf::from(r"C:\Windows")),
     }
-    target
-        .parent()
-        .map(std::path::Path::to_path_buf)
-        .ok_or_else(|| AppError::Validation("无法确定父目录".into()))
+    for key in ["ProgramFiles", "ProgramW6432"] {
+        if let Some(root) = trusted_root(key) {
+            roots.push(root);
+        }
+    }
+    if let Some(root) = trusted_root("LOCALAPPDATA") {
+        roots.push(root.join("Microsoft").join("WindowsApps"));
+    }
+    roots
+}
+
+/// 固定候选位置（优先于 PATH）；只接受普通的现有文件。
+fn fixed_program_candidates(kind: FsTerminalKind) -> Vec<std::path::PathBuf> {
+    let system_root = trusted_root("SystemRoot")
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+    let mut candidates = Vec::new();
+    match kind {
+        FsTerminalKind::Cmd => {
+            candidates.push(system_root.join("System32").join("cmd.exe"));
+        }
+        FsTerminalKind::Powershell => {
+            candidates.push(
+                system_root
+                    .join("System32")
+                    .join("WindowsPowerShell")
+                    .join("v1.0")
+                    .join("powershell.exe"),
+            );
+        }
+        FsTerminalKind::Pwsh => {
+            for key in ["ProgramFiles", "ProgramW6432"] {
+                if let Some(root) = trusted_root(key) {
+                    candidates.push(root.join("PowerShell").join("7").join("pwsh.exe"));
+                    candidates.push(root.join("PowerShell").join("7-preview").join("pwsh.exe"));
+                }
+            }
+            if let Some(root) = trusted_root("LOCALAPPDATA") {
+                candidates.push(root.join("Microsoft").join("WindowsApps").join("pwsh.exe"));
+            }
+        }
+        FsTerminalKind::Wt => {
+            if let Some(root) = trusted_root("LOCALAPPDATA") {
+                let windows_apps = root.join("Microsoft").join("WindowsApps");
+                candidates.push(windows_apps.join("wt.exe"));
+                candidates.push(
+                    windows_apps
+                        .join("Microsoft.WindowsTerminal_8wekyb3d8bbwe")
+                        .join("wt.exe"),
+                );
+                candidates.push(
+                    windows_apps
+                        .join("Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe")
+                        .join("wt.exe"),
+                );
+            }
+        }
+    }
+    candidates
+}
+
+fn is_trusted_dir(dir: &std::path::Path, roots: &[std::path::PathBuf]) -> bool {
+    dir.is_absolute() && roots.iter().any(|root| fw::is_under(dir, root))
+}
+
+/// 受限 PATH 回退：仅在受信根之下的目录里查精确文件名，绝不信任任意 PATH 条目。
+fn trusted_program_in_path(
+    name: &str,
+    roots: &[std::path::PathBuf],
+) -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        if !is_trusted_dir(&dir, roots) {
+            continue;
+        }
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// 终端可执行文件的受信解析：固定系统/store 位置优先，再受限 PATH；
+/// 不把裸程序名交给 CreateProcess 搜索（当前目录 + PATH 不受控）。
+fn resolve_terminal_program(kind: FsTerminalKind) -> Option<std::path::PathBuf> {
+    let roots = trusted_roots();
+    for candidate in fixed_program_candidates(kind) {
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    trusted_program_in_path(kind.program_name(), &roots)
+}
+
+/// UNC 工作目录判定：CMD 不支持 UNC 当前目录，必须显式拒绝而不是落到错误目录。
+fn is_unc_dir(path: &std::path::Path) -> bool {
+    matches!(
+        path.components().next(),
+        Some(std::path::Component::Prefix(prefix))
+            if matches!(
+                prefix.kind(),
+                std::path::Prefix::UNC(_, _) | std::path::Prefix::VerbatimUNC(_, _)
+            )
+    )
+}
+
+/// 在给定工作目录启动一个程序（绝对路径 + 参数逐项传递，不经 Shell）。
+///
+/// GUI 宿主没有控制台；不指定 `CREATE_NEW_CONSOLE` 时 cmd/PowerShell 会继承
+/// 应用的 stdout/stderr（实测提示符写进 app.log）且没有可见窗口，/K 也可能
+/// 因 stdin 不可用立即退出。终端必须拥有自己的控制台窗口。
+#[cfg(windows)]
+const TERMINAL_CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+
+/// Windows 控制台子进程启动参数（只声明用到的字段，布局与 STARTUPINFOW 一致）。
+#[cfg(windows)]
+#[repr(C)]
+struct TerminalStartupInfoW {
+    cb: u32,
+    reserved: *mut u16,
+    desktop: *mut u16,
+    title: *mut u16,
+    x: u32,
+    y: u32,
+    x_size: u32,
+    y_size: u32,
+    x_count: u32,
+    y_count: u32,
+    fill_attribute: u32,
+    flags: u32,
+    show_window: u16,
+    reserved2_count: u16,
+    reserved2: *mut u8,
+    stdin: isize,
+    stdout: isize,
+    stderr: isize,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct TerminalProcessInfo {
+    process: isize,
+    thread: isize,
+    process_id: u32,
+    thread_id: u32,
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateProcessW(
+        application_name: *const u16,
+        command_line: *mut u16,
+        process_attributes: *const std::ffi::c_void,
+        thread_attributes: *const std::ffi::c_void,
+        inherit_handles: i32,
+        creation_flags: u32,
+        environment: *const std::ffi::c_void,
+        current_directory: *const u16,
+        startup_info: *const TerminalStartupInfoW,
+        process_information: *mut TerminalProcessInfo,
+    ) -> i32;
+    fn CloseHandle(handle: isize) -> i32;
+}
+
+/// 按 CommandLineToArgvW 的规则转义一个参数；路径本身不允许双引号。
+#[cfg(windows)]
+fn quote_windows_arg(arg: &str) -> String {
+    if arg.is_empty() {
+        return "\"\"".to_string();
+    }
+    if !arg.contains([' ', '\t', '"']) {
+        return arg.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        match ch {
+            '\\' => {
+                backslashes += 1;
+                out.push(ch);
+            }
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                out.push(ch);
+                backslashes = 0;
+            }
+        }
+    }
+    out.push_str(&"\\".repeat(backslashes * 2));
+    out.push('"');
+    out
+}
+
+/// GUI 宿主没有控制台：用 CreateProcessW + CREATE_NEW_CONSOLE 启动控制台终端，
+/// 且不设置 STARTF_USESTDHANDLES，让 cmd/PowerShell 连接新控制台的标准句柄。
+/// Rust 的 `Command::spawn` 会继承应用的标准句柄，导致提示符写进 app.log、
+/// cmd /K 因 stdin 不可用立即退出。
+#[cfg(windows)]
+fn spawn_terminal_process(
+    dir: &std::path::Path,
+    program: &std::path::Path,
+    args: &[String],
+) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let program_wide: Vec<u16> = program
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut command_line = quote_windows_arg(&program.to_string_lossy());
+    for arg in args {
+        command_line.push(' ');
+        command_line.push_str(&quote_windows_arg(arg));
+    }
+    let mut command_line_wide: Vec<u16> = command_line.encode_utf16().chain(std::iter::once(0)).collect();
+    let dir_wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut startup: TerminalStartupInfoW = unsafe { std::mem::zeroed() };
+    startup.cb = std::mem::size_of::<TerminalStartupInfoW>() as u32;
+    let mut process_info: TerminalProcessInfo = unsafe { std::mem::zeroed() };
+    let ok = unsafe {
+        CreateProcessW(
+            program_wide.as_ptr(),
+            command_line_wide.as_mut_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            TERMINAL_CREATE_NEW_CONSOLE,
+            std::ptr::null(),
+            dir_wide.as_ptr(),
+            &startup,
+            &mut process_info,
+        )
+    };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    unsafe {
+        CloseHandle(process_info.process);
+        CloseHandle(process_info.thread);
+    }
+    Ok(())
+}
+
+fn spawn_in(
+    dir: &std::path::Path,
+    program: &std::path::Path,
+    args: &[String],
+) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        return spawn_terminal_process(dir, program, args);
+    }
+    #[cfg(not(windows))]
+    {
+        let mut command = std::process::Command::new(program);
+        for arg in args {
+            command.arg(arg);
+        }
+        command.current_dir(dir).spawn().map(|_| ())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LaunchFailure {
+    /// 受信位置没有该程序（不是「启动失败」）。
+    NotInstalled,
+    /// 程序存在但创建进程失败。
+    Failed,
+}
+
+fn launch_terminal(dir: &std::path::Path, kind: FsTerminalKind) -> Result<(), LaunchFailure> {
+    let program = resolve_terminal_program(kind).ok_or(LaunchFailure::NotInstalled)?;
+    let plan = terminal_plan(dir, Some(kind));
+    match spawn_in(dir, &program, &plan.args) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            tracing::warn!(
+                kind = kind.code(),
+                program = %program.display(),
+                %error,
+                "open terminal program disappeared before spawn"
+            );
+            Err(LaunchFailure::NotInstalled)
+        }
+        Err(error) => {
+            tracing::warn!(
+                kind = kind.code(),
+                program = %program.display(),
+                %error,
+                "open terminal failed"
+            );
+            Err(LaunchFailure::Failed)
+        }
+    }
+}
+
+/// 终端工作目录：目录目标用自身，文件目标用父目录；失效目标不再静默退化。
+fn terminal_working_dir(target: &std::path::Path) -> AppResult<std::path::PathBuf> {
+    match std::fs::metadata(target) {
+        Ok(meta) if meta.is_dir() => Ok(target.to_path_buf()),
+        Ok(meta) if meta.is_file() => target
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .ok_or_else(|| AppError::Validation("FS_TERMINAL_PATH_UNAVAILABLE:无法确定父目录".into())),
+        Ok(_) => Err(AppError::Unavailable(
+            "FS_TERMINAL_PATH_UNAVAILABLE:目标既不是目录也不是文件".into(),
+        )),
+        Err(error) => match error.kind() {
+            std::io::ErrorKind::NotFound => Err(AppError::NotFound(format!(
+                "FS_TERMINAL_PATH_NOT_FOUND:{error}"
+            ))),
+            std::io::ErrorKind::PermissionDenied => Err(AppError::Forbidden(format!(
+                "FS_TERMINAL_PATH_DENIED:{error}"
+            ))),
+            _ => Err(AppError::Unavailable(format!(
+                "FS_TERMINAL_PATH_UNAVAILABLE:{error}"
+            ))),
+        },
+    }
+}
+
+fn terminal_error(code: &str, label: &str, detail: impl std::fmt::Display) -> AppError {
+    tracing::warn!(code, label, detail = %detail, "open terminal rejected");
+    AppError::Unavailable(format!("{code}:{label}:{detail}"))
+}
+
+fn open_terminal_blocking(
+    path: &str,
+    kind: Option<FsTerminalKind>,
+    protected: &[std::path::PathBuf],
+) -> AppResult<()> {
+    let target = fw::validate_abs_path(path)?;
+    fw::ensure_not_protected(&target, protected)?;
+    let dir = terminal_working_dir(&target)?;
+    let explicit = kind.is_some();
+    let label = kind.map(FsTerminalKind::code).unwrap_or("wt");
+    let primary = kind.unwrap_or(FsTerminalKind::Wt);
+
+    // 显式 CMD + UNC：CreateProcess 本身能起，但 CMD 会把当前目录落到 Windows 目录。
+    if primary == FsTerminalKind::Cmd && is_unc_dir(&dir) {
+        return Err(AppError::Validation(
+            "FS_TERMINAL_UNC_UNSUPPORTED:cmd:CMD 不支持 UNC 当前目录（未映射网络驱动器）".into(),
+        ));
+    }
+
+    match launch_terminal(&dir, primary) {
+        Ok(()) => Ok(()),
+        Err(LaunchFailure::NotInstalled) if !explicit => {
+            // 默认行为沿用历史语义：没有 Windows Terminal 时回退 cmd.exe；
+            // 但 UNC 目录不能回退到 CMD，否则终端落在错误目录。
+            if is_unc_dir(&dir) {
+                return Err(terminal_error(
+                    "FS_TERMINAL_UNC_UNSUPPORTED",
+                    "cmd",
+                    "Windows Terminal 不可用，CMD 不支持 UNC 当前目录",
+                ));
+            }
+            match launch_terminal(&dir, FsTerminalKind::Cmd) {
+                Ok(()) => Ok(()),
+                Err(LaunchFailure::NotInstalled) => Err(terminal_error(
+                    "FS_TERMINAL_LAUNCH_FAILED",
+                    label,
+                    "Windows Terminal 与 CMD 均不可用",
+                )),
+                Err(LaunchFailure::Failed) => Err(terminal_error(
+                    "FS_TERMINAL_LAUNCH_FAILED",
+                    label,
+                    "CMD 启动失败",
+                )),
+            }
+        }
+        Err(LaunchFailure::Failed) if !explicit => {
+            // Windows Terminal 存在但启动失败：保持历史回退语义（非 UNC 目录）。
+            if is_unc_dir(&dir) {
+                return Err(terminal_error(
+                    "FS_TERMINAL_UNC_UNSUPPORTED",
+                    "cmd",
+                    "Windows Terminal 启动失败，CMD 不支持 UNC 当前目录",
+                ));
+            }
+            match launch_terminal(&dir, FsTerminalKind::Cmd) {
+                Ok(()) => Ok(()),
+                Err(LaunchFailure::NotInstalled) => Err(terminal_error(
+                    "FS_TERMINAL_LAUNCH_FAILED",
+                    label,
+                    "Windows Terminal 启动失败，CMD 不可用",
+                )),
+                Err(LaunchFailure::Failed) => Err(terminal_error(
+                    "FS_TERMINAL_LAUNCH_FAILED",
+                    label,
+                    "Windows Terminal 与 CMD 均启动失败",
+                )),
+            }
+        }
+        Err(LaunchFailure::NotInstalled) => Err(terminal_error(
+            "FS_TERMINAL_NOT_INSTALLED",
+            label,
+            "受信位置未找到该终端程序",
+        )),
+        Err(LaunchFailure::Failed) => Err(terminal_error(
+            "FS_TERMINAL_LAUNCH_FAILED",
+            label,
+            "终端程序启动失败",
+        )),
+    }
 }
 
 /// 在终端中打开：目录目标直接作为工作目录；文件目标使用其父目录。
 ///
 /// `terminal_kind` 缺省保持原行为（WT 优先、CMD 回退）；显式指定时只启动该终端，
 /// 未安装返回 `FS_TERMINAL_NOT_INSTALLED:<kind>`，其他失败返回
-/// `FS_TERMINAL_LAUNCH_FAILED:<kind>`，前端据此给可读文案。
+/// `FS_TERMINAL_LAUNCH_FAILED:<kind>`，UNC + CMD 返回 `FS_TERMINAL_UNC_UNSUPPORTED:cmd`。
+/// 命令为异步并在阻塞线程执行：路径探测（UNC/慢盘）与进程创建不占 IPC 线程。
 #[tauri::command]
-pub fn fs_open_terminal(
+pub async fn fs_open_terminal(
     app: AppHandle,
     path: String,
     terminal_kind: Option<FsTerminalKind>,
 ) -> AppResult<()> {
-    let target = crate::navigation::validate_local_path(&path)?;
-    fw::ensure_not_protected(&target, &protected_dirs(&app))?;
-    let dir = terminal_working_dir(&target)?;
-    let plan = terminal_plan(&dir, terminal_kind);
-    let label = terminal_kind.map(FsTerminalKind::code).unwrap_or("wt");
-    match spawn_in(&dir, plan.program, &plan.args) {
-        Ok(()) => Ok(()),
-        Err(error) if plan.fallback_to_cmd => {
-            // 默认行为沿用历史语义：没有 Windows Terminal 时回退 cmd.exe。
-            tracing::warn!(program = plan.program, %error, "open terminal primary failed");
-            match spawn_in(&dir, "cmd.exe", &["/K".to_string()]) {
-                Ok(()) => Ok(()),
-                Err(fallback_error) => Err(AppError::Unavailable(format!(
-                    "FS_TERMINAL_LAUNCH_FAILED:{label}:{fallback_error}"
-                ))),
-            }
-        }
-        Err(error) => {
-            let code = if error.kind() == std::io::ErrorKind::NotFound {
-                "FS_TERMINAL_NOT_INSTALLED"
-            } else {
-                "FS_TERMINAL_LAUNCH_FAILED"
-            };
-            tracing::warn!(program = plan.program, %error, "open terminal failed");
-            Err(AppError::Unavailable(format!("{code}:{label}:{error}")))
-        }
-    }
+    let protected = protected_dirs(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        open_terminal_blocking(&path, terminal_kind, &protected)
+    })
+    .await
+    .map_err(|error| {
+        AppError::Unavailable(format!("FS_TERMINAL_LAUNCH_FAILED:wt:任务执行失败:{error}"))
+    })?
 }
 
 /// 缩略图（PNG data URL）；无处理器/失败返回 None（前端回落类型图标，不伪造占位成功）。
@@ -851,25 +1252,23 @@ mod terminal_tests {
     #[test]
     fn default_prefers_windows_terminal_and_allows_cmd_fallback() {
         let plan = plan(None);
-        assert_eq!(plan.program, "wt.exe");
+        assert!(plan.fallback_to_cmd);
         assert_eq!(
             plan.args,
             vec!["-d".to_string(), "D:\\Projects\\Task Dock".to_string()]
         );
-        assert!(plan.fallback_to_cmd);
     }
 
     /// 显式选择：只启动该程序，绝不静默换成别的终端。
     #[test]
     fn explicit_kinds_never_fall_back() {
-        for (kind, program) in [
-            (FsTerminalKind::Cmd, "cmd.exe"),
-            (FsTerminalKind::Powershell, "powershell.exe"),
-            (FsTerminalKind::Pwsh, "pwsh.exe"),
-            (FsTerminalKind::Wt, "wt.exe"),
+        for kind in [
+            FsTerminalKind::Cmd,
+            FsTerminalKind::Powershell,
+            FsTerminalKind::Pwsh,
+            FsTerminalKind::Wt,
         ] {
             let plan = plan(Some(kind));
-            assert_eq!(plan.program, program);
             assert!(!plan.fallback_to_cmd, "{kind:?} 不得回退");
         }
     }
@@ -885,6 +1284,10 @@ mod terminal_tests {
         assert_eq!(plan(Some(FsTerminalKind::Cmd)).args, vec!["/K".to_string()]);
         assert_eq!(
             plan(Some(FsTerminalKind::Powershell)).args,
+            vec!["-NoLogo".to_string()]
+        );
+        assert_eq!(
+            plan(Some(FsTerminalKind::Pwsh)).args,
             vec!["-NoLogo".to_string()]
         );
     }
@@ -905,6 +1308,81 @@ mod terminal_tests {
     }
 
     #[test]
+    fn program_names_are_exact_and_never_include_arguments() {
+        for (kind, name) in [            (FsTerminalKind::Cmd, "cmd.exe"),
+            (FsTerminalKind::Powershell, "powershell.exe"),
+            (FsTerminalKind::Pwsh, "pwsh.exe"),
+            (FsTerminalKind::Wt, "wt.exe"),
+        ] {
+            assert_eq!(kind.program_name(), name);
+            assert!(!kind.program_name().contains(' '));
+            assert!(!kind.program_name().contains('/'));
+        }
+    }
+
+    /// GUI 宿主没有控制台：终端启动必须显式申请新控制台，否则提示符写进 app.log 且无窗口。
+    #[cfg(windows)]
+    #[test]
+    fn terminal_spawn_requests_a_new_console() {
+        assert_eq!(TERMINAL_CREATE_NEW_CONSOLE, 0x0000_0010);
+        assert_eq!(quote_windows_arg("D:\\Projects\\Task Dock"), "\"D:\\Projects\\Task Dock\"");
+        assert_eq!(quote_windows_arg("D:\\a&b;c`$(x)"), "D:\\a&b;c`$(x)");
+    }
+
+    /// 受信解析：存在则必须是绝对路径 + 精确文件名；CMD 在 Windows 上必然可解析。
+    #[test]
+    fn trusted_resolution_returns_absolute_whitelisted_program() {
+        let cmd = resolve_terminal_program(FsTerminalKind::Cmd).expect("cmd.exe 必须可解析");
+        assert!(cmd.is_absolute(), "{cmd:?} 必须是绝对路径");
+        assert_eq!(
+            cmd.file_name().and_then(|name| name.to_str()).map(str::to_ascii_lowercase),
+            Some("cmd.exe".to_string())
+        );
+        assert_eq!(
+            cmd,
+            trusted_root("SystemRoot")
+                .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+                .join("System32")
+                .join("cmd.exe"),
+            "优先使用固定系统位置，而不是 PATH 搜索结果"
+        );
+
+        for kind in [
+            FsTerminalKind::Powershell,
+            FsTerminalKind::Pwsh,
+            FsTerminalKind::Wt,
+        ] {
+            if let Some(program) = resolve_terminal_program(kind) {
+                assert!(program.is_absolute(), "{program:?} 必须是绝对路径");
+                assert_eq!(
+                    program.file_name().and_then(|name| name.to_str()).map(str::to_ascii_lowercase),
+                    Some(kind.program_name().to_string()),
+                    "{kind:?} 解析结果文件名必须精确匹配"
+                );
+            }
+        }
+    }
+
+    /// 受信根过滤：任意临时目录不是受信根，系统根是受信根。
+    #[test]
+    fn trusted_roots_reject_arbitrary_directories() {
+        let roots = trusted_roots();
+        assert!(is_trusted_dir(
+            &trusted_root("SystemRoot").unwrap_or_else(|| PathBuf::from(r"C:\Windows")),
+            &roots
+        ));
+        let temp = std::env::temp_dir();
+        assert!(!is_trusted_dir(&temp, &roots), "临时目录不得作为 PATH 回退根");
+    }
+
+    #[test]
+    fn unc_detection_is_strict() {
+        assert!(is_unc_dir(std::path::Path::new(r"\\server\share\dir")));
+        assert!(!is_unc_dir(std::path::Path::new(r"C:\Projects")));
+        assert!(!is_unc_dir(std::path::Path::new(r"C:\Projects\双\\server")));
+    }
+
+    #[test]
     fn file_target_uses_parent_and_directory_target_uses_itself() {
         let root = std::env::temp_dir().join(format!(
             "taskdock-terminal-{}-{}",
@@ -922,5 +1400,23 @@ mod terminal_tests {
         assert_eq!(terminal_working_dir(&file).unwrap(), root);
 
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// 失效目标不再静默退到父目录，而是给出可分类错误码。
+    #[test]
+    fn missing_target_reports_path_not_found_instead_of_parent() {
+        let missing = std::env::temp_dir().join(format!(
+            "taskdock-terminal-missing-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_nanos())
+                .unwrap_or_default()
+        ));
+        let error = terminal_working_dir(&missing).expect_err("不存在的目标必须报错");
+        assert!(
+            format!("{error}").contains("FS_TERMINAL_PATH_NOT_FOUND"),
+            "错误必须带稳定分类码: {error}"
+        );
     }
 }

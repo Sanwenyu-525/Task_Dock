@@ -136,3 +136,104 @@ describe("建议层候选项", () => {
     expect(terminalSuggestions("命令").length).toBe(0);
   });
 });
+
+describe("ADR-R2：白名单不受对象原型链影响", () => {
+  it.each(["constructor", "toString", "__proto__", "valueOf", "hasOwnProperty", "prototype"])(
+    "%s 不是终端命令",
+    (raw) => {
+      const intent = classifyAddressInput(raw, CUR);
+      expect(intent.kind).not.toBe("open-terminal");
+      expect(intent).toEqual({ kind: "invalid", reason: "invalid-path" });
+      expect(terminalSuggestions(raw).length).toBe(0);
+    },
+  );
+
+  it("精确匹配 cmd.exe / powershell.exe / pwsh.exe / wt.exe 的混合大小写", () => {
+    expect(classifyAddressInput("CMD.EXE", CUR)).toEqual({ kind: "open-terminal", terminal: "cmd" });
+    expect(classifyAddressInput("PowerShell.exe", CUR)).toEqual({
+      kind: "open-terminal",
+      terminal: "powershell",
+    });
+    expect(classifyAddressInput("Pwsh.Exe", CUR)).toEqual({ kind: "open-terminal", terminal: "pwsh" });
+    expect(classifyAddressInput("WT.EXE", CUR)).toEqual({ kind: "open-terminal", terminal: "wt" });
+  });
+
+  it("别名带任何参数都拒绝，包括无空格拼接", () => {
+    for (const raw of ["cmd/c", "cmd /c dir", "powershell -NoProfile", "pwsh\t-Command x", "wt new-tab"]) {
+      expect(classifyAddressInput(raw, CUR)).toEqual({
+        kind: "invalid",
+        reason: "unsupported-command",
+      });
+    }
+  });
+});
+
+describe("ADR-R2：合法路径不被 Shell 元字符规则误伤", () => {
+  it.each([
+    "D:\\a&b",
+    "D:\\a;b",
+    "D:\\a`b",
+    "D:\\$(x)",
+    "D:\\100% (copy)",
+    "D:\\a'b",
+    "D:\\a!b",
+  ])("%s 是导航意图且原样保留", (raw) => {
+    expect(classifyAddressInput(raw, CUR)).toEqual({ kind: "navigate", path: raw });
+  });
+
+  it("UNC 路径中的合法特殊字符同样可导航", () => {
+    const raw = "\\\\server\\share&dir\\a;b";
+    expect(classifyAddressInput(raw, CUR)).toEqual({ kind: "navigate", path: raw });
+  });
+
+  it("Windows 文件名非法字符仍是路径格式错误，不升级为命令", () => {
+    for (const raw of ["D:\\a<b", "D:\\a>b", "D:\\a|b", "D:\\a*b", "D:\\a?b", 'D:\\a"b']) {
+      expect(classifyAddressInput(raw, CUR)).toEqual({
+        kind: "invalid",
+        reason: "invalid-path",
+      });
+    }
+  });
+
+  it("盘符后额外的冒号（数据流语法）拒绝", () => {
+    expect(classifyAddressInput("D:\\a:b", CUR)).toEqual({
+      kind: "invalid",
+      reason: "invalid-path",
+    });
+  });
+});
+
+describe("ADR-R2：盘符根 / 设备命名空间 / 长路径", () => {
+  it("盘符根 C:\\ 与 C:/ 可导航", () => {
+    expect(classifyAddressInput("C:\\", CUR)).toEqual({ kind: "navigate", path: "C:\\" });
+    expect(classifyAddressInput("c:/", CUR)).toEqual({ kind: "navigate", path: "c:/" });
+  });
+
+  it("裸盘符 C: 与盘符相对 C:item 拒绝（不猜根目录）", () => {
+    expect(classifyAddressInput("C:", CUR)).toEqual({ kind: "invalid", reason: "invalid-path" });
+    expect(classifyAddressInput("c:", CUR)).toEqual({ kind: "invalid", reason: "invalid-path" });
+    expect(classifyAddressInput("C:item", CUR)).toEqual({ kind: "invalid", reason: "invalid-path" });
+    expect(classifyAddressInput("D:Windows", CUR)).toEqual({ kind: "invalid", reason: "invalid-path" });
+  });
+
+  it("设备与 verbatim 命名空间明确拒绝", () => {
+    for (const raw of ["\\\\?\\C:\\x", "\\\\.\\PhysicalDrive0", "\\\\??\\C:\\x"]) {
+      expect(classifyAddressInput(raw, CUR)).toEqual({
+        kind: "invalid",
+        reason: "device-namespace",
+      });
+    }
+  });
+
+  it("超过 4096 字符的绝对路径拒绝", () => {
+    const raw = `D:\\${"a".repeat(4094)}`;
+    expect(classifyAddressInput(raw, CUR)).toEqual({ kind: "invalid", reason: "too-long" });
+    expect(classifyAddressInput(`D:\\${"a".repeat(4093)}`, CUR).kind).toBe("navigate");
+  });
+
+  it("260 字符以上的长路径仍是导航意图（不改写为 \\\\?\\ 前缀）", () => {
+    const raw = `D:\\${"abcdefgh\\".repeat(40)}file.txt`;
+    expect(raw.length).toBeGreaterThan(260);
+    expect(classifyAddressInput(raw, CUR)).toEqual({ kind: "navigate", path: raw });
+  });
+});

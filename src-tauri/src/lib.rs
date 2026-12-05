@@ -2075,6 +2075,7 @@ pub fn run() {
             commands::file_workspace::fs_rename,
             commands::file_workspace::fs_batch_rename,
             commands::file_workspace::fs_hash_files,
+            commands::file_workspace::fs_probe_directory,
             commands::file_workspace::fs_volume_keys,
             commands::file_workspace::fs_preview_image,
             commands::file_workspace::fs_read_text,

@@ -1,6 +1,6 @@
 # Windows 原生操作体验（文件工作区专项）
 
-> 文档状态：A1/A2 已实施（Dev），其余批次 `Proposed`
+> 文档状态：A1/A2 已实施并完成 2026-12-05 第二轮整改；原生仍 `PARTIAL`（WT 宿主阻塞）
 > 文档类型：专项设计 + 实施边界
 > 责任模块：workspace/files
 > 最后更新：2026-12-05
@@ -24,15 +24,31 @@
 
 | 批次 | 范围 | 状态 | 证据 |
 |---|---|---|---|
-| A1 | 地址栏意图解析、cmd / powershell / pwsh / wt、Ctrl+L 全选、建议层 | **IMPLEMENTED / TESTED / DEV VERIFIED** | `src/lib/filesWorkspace/addressInput.ts` + 纯函数 18 用例；`FilePane.addressBar.test.tsx` 13 用例；Dev 原生见验收 §30 |
-| A2 | 目录空白处「在此文件夹中打开终端」 | **IMPLEMENTED / TESTED / DEV VERIFIED** | 同上（空白处菜单用例 + 原生） |
+| A1 | 地址栏意图解析、cmd / powershell / pwsh / wt、Ctrl+L 全选、建议层 | **IMPLEMENTED / TESTED**；原生 `PARTIAL`：cmd、powershell、pwsh 的真实进程 CWD 已通过；`wt` 在本机为无窗口 no-op，记 `BLOCKED`；不得记完整 `DEV VERIFIED` | `src/lib/filesWorkspace/addressInput.ts` + 纯函数用例；`FilePane.addressBar.test.tsx`；原生见 `evidence/native-ops-20261205` 与 [R2 验收](evidence/native-ops-r2-20261205/README.md) |
+| A2 | 目录空白处「在此文件夹中打开终端」 | **IMPLEMENTED / TESTED**；原生 `PARTIAL`：空白菜单可打开，但默认 WT 在本机 no-op，未取得 shell CWD，记 `BLOCKED` | 组件用例；R2 证据同上 |
 | B1 | 复制文件名 / 父目录 / 相对路径、菜单分组 | **IMPLEMENTED**；自动化与原生分别记录 | [B1 证据](evidence/b1-20261205/README.md) |
 | B2 | 系统剪贴板 `CF_HDROP` 导出 | `PLANNED` | — |
 | C1/C2 | 分组、列配置 | `PLANNED` | — |
 | D1 | F5/F6 迁移 | `DEFERRED`（需单独评审） | — |
 
 状态口径：`IMPLEMENTED` 只代表源码存在；`TESTED` 代表本轮自动化通过；`DEV VERIFIED` 代表隔离 Dev
-实例真实 WebView2 通过；`RELEASE VERIFIED` 需正式 Release 构建，本轮未执行。
+实例真实 WebView2 通过，且**必须包含该批次要求的行为证据**（终端批次必须证明真实工作目录，
+地址栏批次必须证明真实输入框交互）；缺少任一项只能记 `PARTIAL` / `NOT_RUN`，不能记整批通过。
+`RELEASE VERIFIED` 需正式 Release 构建，本轮未执行。
+
+### 2.1 2026-12-05 第二轮整改（R2）
+
+| 项 | 缺陷 | 处理 | 验收 |
+|---|---|---|---|
+| P0 | 地址栏在调用 `openInPane` 前退出编辑态并改导航历史；`openInPane` 只改状态、不校验目录真实可用 | 提交改为事务：先经 `validateFolderPath`（新增目录可用性探测 IPC）校验，成功才 `openInPane`；失败保留输入与全部状态；请求绑定 paneId / tabId / 工作区作用域，异步期间防重复提交 | `FilePane.addressBar.test.tsx` R2 用例 + 原生不存在路径 |
+| P1 | `addressInput.ts` 用对象字面量查别名，`constructor` / `toString` / `__proto__` 等继承属性可进入终端意图；绝对路径含合法 `&` / `;` / 反引号 / `$(` 被误拒 | 别名改 `Map` 白名单；命令意图与路径意图分离校验；路径只按 Windows 命名规则校验；明确盘符根、设备命名空间与长路径策略 | `addressInput.test.ts` ADR-R2 用例 + 组件用例 |
+| P1 | 终端按裸程序名启动；`terminal_working_dir` 用 `is_dir()` 静默把失效目标退到父目录；同步 IPC 在慢盘上阻塞；UNC + CMD 生成错误 CWD；前端重新包装 Error 导致重复诊断；多选仍可点单目标终端 | 受信解析（固定系统/store 位置 + 受限 PATH）；显式终端缺失/不可用不回退；UNC + CMD 明确拒绝；异步 `spawn_blocking`；元数据分类错误码；保留原错误归属；多选禁用条目终端入口；GUI 宿主用 `CreateProcessW` 新控制台且不继承标准句柄 | Rust 终端用例 + 原生 cmd / powershell / pwsh 真实 CWD；wt 宿主机无窗口记 `BLOCKED` |
+| B1 | 相对路径基准文案易误解；未来「复制相对项目路径」需求未登记 | 文案明确「相对当前窗格目录」；仅登记未来需求，不扩实现 | 菜单用例 + 原生文本复制 |
+
+R2 的源码范围固定为：`src/lib/filesWorkspace/addressInput.ts`、`folderPicker.ts`、
+`src/components/files/FilePane.tsx`（地址栏与菜单段）、`src/lib/bridge.ts`（新增探测入口）、
+`src-tauri/src/commands/file_workspace.rs`（终端段）、`src-tauri/src/file_workspace/paths.rs`
+（目录探测）、对应测试与本文档。不新增 Feature ID，不改功能台账状态枚举。
 
 ## 3. 实施要点（A1/A2 实际落地）
 
@@ -46,9 +62,16 @@
    其他失败返回 `FS_TERMINAL_LAUNCH_FAILED:<kind>`，**不静默换终端**。
 4. **导航与命令互斥**：命令失败不产生目录跳转；路径格式非法不产生进程；`.` 保持当前位置（noop）、
    `..` 走上/一级；无法识别的输入只保留文本并给行内说明。
-5. **入口位置**：条目右键保留原「在终端中打开」（文件用父目录、文件夹用自身）；目录空白处新增
-   「在此文件夹中打开终端」，目标固定为当前窗格目录，不读也不改选择。
-6. **建议层**：只在输入是白名单别名前缀时出现，`role=listbox` + `aria-activedescendant`，
+5. **入口位置**：条目右键保留原「在终端中打开」（文件用父目录、文件夹用自身，**多选时禁用**）；
+   目录空白处新增「在此文件夹中打开终端」，目标固定为当前窗格目录，不读也不改选择。
+6. **地址栏事务（R2）**：路径意图先 `validateFolderPath` 校验（独立只读探测，区分不存在、不是目录、
+   权限拒绝、网络不可达、其他不可读），成功后才 `openInPane`；校验期间锁定本次提交并显示处理中，
+   失败保留输入、原目录、选择、历史与最近目录。请求快照绑定 paneId、tabId 与工作区作用域，
+   切换标签/窗格/项目或取消编辑后旧结果一律丢弃；不维护第二份目录状态或导航历史。
+7. **终端可靠性（R2）**：程序按固定系统位置与受限 PATH 解析，不依赖裸程序名搜索；默认仍 WT 优先、
+   CMD 回退，显式选择缺失/失败不回退；UNC + CMD 明确拒绝，不映射网络驱动器；启动在阻塞线程执行，
+   不占 IPC 线程；错误码区分未安装、启动失败、路径不存在、权限拒绝、UNC 不支持。
+8. **建议层**：只在输入是白名单别名前缀时出现，`role=listbox` + `aria-activedescendant`，
    上/下键移动、Enter 执行、Escape 先收建议再取消编辑；点击建议用 `mousedown.preventDefault()`
    防止输入框 blur 抢先卸载。
 
@@ -67,3 +90,13 @@
 3. 实施后同步更新本文档、功能台账、测试矩阵、验收矩阵；不新建重复手册。
 4. 任何命令入口必须遵循「显式、白名单、无 Shell 字符串拼接、错误可见」。
 5. 不重复实现文件复制/移动/删除、系统剪贴板底层、布局持久化、任务队列或终端启动基础设施。
+6. 「终端工作目录」「地址栏真实交互」只能由真实 Dev 实例证据判定；IPC 成功、进程存在、Rust
+   参数单测或组件模拟均不能替代，缺证据只能记 `NOT_RUN` / `PARTIAL`。
+
+## 6. 已登记但本轮不实施的需求
+
+| 需求 | 归属 | 说明 |
+|---|---|---|
+| 「复制相对项目路径」 | `FW-SYS-002` | 以项目根为基准的独立动作；需要项目根缺失/跨根/非项目标签时的禁用规则与文案。本轮只记录，不扩大 B1，不与「相对当前窗格目录」共用一个动作。 |
+| F5/F6 Windows 习惯迁移 | D1 | 需单独评审与快捷键冲突治理。 |
+| C1/C2 分组与列配置 | `FW-VIEW-001` | 保持 `PLANNED`。 |

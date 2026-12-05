@@ -2340,14 +2340,26 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   };
 
   // ── 打开文件夹（原生选择器 + 多种落点）────────────────────────────────
-  const reportPickFailure = (result: Extract<PickFolderResult, { status: "invalid" }>) => {
-    if (result.reason === "notFound") {
-      setPickError(t("fw.pick.notFound", { path: result.path }));
-    } else if (result.reason === "notDir") {
-      setPickError(t("fw.pick.notDir", { path: result.path }));
-    } else {
-      setPickError(t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" }));
+  /** 目录校验失败 → 同一份可读文案（对话框行内与 toast 共用，R2 增加分类原因）。 */
+  const pickFailureText = (result: Extract<PickFolderResult, { status: "invalid" }>): string => {
+    switch (result.reason) {
+      case "notFound":
+        return t("fw.pick.notFound", { path: result.path });
+      case "notDir":
+        return t("fw.pick.notDir", { path: result.path });
+      case "denied":
+        return t("fw.pick.denied", { path: result.path });
+      case "unreachable":
+        return t("fw.pick.unreachable", { path: result.path });
+      case "invalid":
+        return t("fw.pick.invalidPath", { path: result.path });
+      default:
+        return t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" });
     }
+  };
+
+  const reportPickFailure = (result: Extract<PickFolderResult, { status: "invalid" }>) => {
+    setPickError(pickFailureText(result));
   };
 
   const openFolderAt = (paneId: string, path: string, mode: OpenFolderMode) => {
@@ -2380,14 +2392,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       if (result.status === "cancelled") return; // 取消：保持当前标签与布局不变
       if (result.status === "invalid") {
         reportPickFailure(result);
-        showToast(
-          result.reason === "notFound"
-            ? t("fw.pick.notFound", { path: result.path })
-            : result.reason === "notDir"
-              ? t("fw.pick.notDir", { path: result.path })
-              : t("fw.pick.unreadable", { path: result.path, error: result.message ?? "" }),
-          { kind: "error" },
-        );
+        showToast(pickFailureText(result), { kind: "error" });
         return;
       }
       openFolderAt(paneId, result.path, mode);
