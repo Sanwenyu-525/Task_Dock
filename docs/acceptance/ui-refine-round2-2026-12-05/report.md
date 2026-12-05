@@ -3,7 +3,7 @@
 - 日期：2026-12-05
 - 范围：收集与暂存、应用中心、浏览器页面（展示层精修）
 - 结论：清单内功能项均已落地并通过指定单测；类型检查与完整构建被**其他模块的 3 条 TS 错误**阻塞，未记为通过。实际截图 40 张，全部来自本项目 `make-preview` + `serve-preview` 的真实页面渲染，不是设计稿。
-- 状态：源代码已提交 `12d4f86`（14 个文件）；浏览器页面、分区标题计数与新增交互测试因与其他 Agent 的在途改动交织未纳入，详见 §10。证据随后续文档提交。
+- 状态：源代码已提交 `12d4f86`（14 个文件）与 `0103663`（浏览器 3 个文件）；分区标题计数与新增交互测试因与其他 Agent 的在途改动交织未纳入，详见 §10。证据随后续文档提交。
 
 ## 1. 工程保护
 
@@ -168,7 +168,7 @@ node scripts/ui-refine-round2-shots.mjs
 
 ## 10. 提交范围与遗留
 
-源代码提交：`12d4f86 fix(ui): 精修暂存空间口径、卡片与分区空态，完善应用中心`（14 files，+876/−72）。
+源代码提交：`12d4f86 fix(ui): 精修暂存空间口径、卡片与分区空态，完善应用中心`（14 files，+876/−72）；`0103663 fix(browser): 网址网格按内容宽度自适应，卡片与工具栏精修`（3 files，+78/−13）。
 
 已纳入：
 
@@ -177,14 +177,15 @@ node scripts/ui-refine-round2-shots.mjs
 - `ShelfWorkspace.tsx`（仅 `AlertTriangle` 导入与分区 Empty/Loading/Error JSX）与 `shelf-ui.css` 空态样式：分区三态展示。
 - `AppsPanel.tsx` / `apps-page.css` / `appsLayout.contract.test.ts`：应用磁贴与附加资源、padding-block 契约。
 - `make-preview.mjs` / `ui-refine-round2-shots.mjs`：走查夹具与截图脚本。
+- `0103663`：`BrowserWorkspace.tsx`（名称 `data-tip`）、`browser-page.css`（auto-fit 网格、360 上限、工具栏、域名层级、收藏态、焦点环、移除 720 单列）、`BrowserWorkspace.test.tsx`（网格 CSS 契约）。
 
 未纳入（仍在工作树，属于其他 Agent 的在途改动或依赖其改动，不能整文件提交）：
 
-- `src/components/apps/browser/BrowserWorkspace.tsx`、`browser-page.css`、`BrowserWorkspace.test.tsx`：另一 Agent 在本轮期间重写了浏览器工具栏（计数移入 `SearchField` trailing、`flex: 1 1 auto`、卡片 padding 等），与我们的网格/卡片 hunk 交织；整文件提交会带入对方未完成的业务改动，故保留。
 - `ShelfWorkspace.tsx` 的分区标题「N 个文件 / N 个文件夹（固定区）」：依赖其他 Agent 新增的 `group.folderCount` 与 `contentId` 包装层；本次只提交了不依赖这些字段的三态内容层。
 - `ShelfWorkspace.interaction.test.tsx` 末尾 3 个空态用例：依赖其他 Agent 新增的 `groupRow` / `renderBoard` 测试辅助函数，单独摘出不具备可编译前提，故未提交。
 - `shelf-ui.css` 中的筛选条、外部拖入提示、折叠按钮等块：属其他 Agent 的 WIP，未纳入。
+- 浏览器工作树中另一 Agent 后来新增的「计数移入 `SearchField` trailing、`flex: 1 1 auto`、卡片 padding 12px」工具栏方案：与 `0103663` 的工具栏实现重叠，保留给对方自行提交；本提交采用本轮走查版本。
 
-验证边界：`test-log.txt` 与 40 张截图来自包含上述未提交改动的完整工作树快照；提交内文件的单测在提交前均已通过，但对 `12d4f86` 这一**部分提交**没有独立的 clean-tree 测试环境（未创建 worktree、未 stash）。暂存的两个共享文件版本已通过 esbuild 语法解析与 CSS 花括号平衡检查。
+验证边界：`test-log.txt` 与 40 张截图来自 17:36–17:39 的完整工作树快照；此时浏览器仍是本轮 10 个用例的版本，与 `0103663` 一致，其他 Agent 的工具栏新方案在快照之后才出现。`12d4f86` 的共享文件版本是测试版本的子集（分区三态逻辑相同，仅少了未提交的标题计数/内容包装），已通过 esbuild 语法解析与 CSS 花括号平衡检查；未创建 worktree、未 stash 做 clean-tree 复测。
 
-后续：待浏览器与分区 WIP 的负责人提交后，按各自提交顺序复核剩余 diff，再补充提交；不要清理当前工作树。本轮到此为止，等待主 Agent 独立验收。
+后续：待分区标题计数等共享 WIP 的负责人提交后，按各自提交顺序复核剩余 diff，再补充提交；不要清理当前工作树。本轮到此为止，等待主 Agent 独立验收。
