@@ -21,45 +21,65 @@
   min-height: 0;
 }
 
+/* 工具栏：搜索框吃满剩余宽度，计数靠右；窄内容区允许换行但不隐藏搜索。 */
 .browser-toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
 .browser-search {
-  flex: 1 1 auto;
+  flex: 1 1 240px;
   min-width: 0;
 }
 
 .browser-count {
   flex: 0 0 auto;
+  margin-inline-start: auto;
   font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+/* 网址网格（2026-12-05）：auto-fit + 内容宽自适应，不再按窗口宽度写死列数。
+   卡片吃满轨道并在 360px 处封顶，单卡居中；2 张自然并排、多张自然换行；
+   窄内容区不产生横向溢出，也不保留空轨道。 */
 .browser-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  justify-items: center;
+  align-content: start;
+  gap: var(--layout-gap, var(--space-2));
+  min-width: 0;
+  width: 100%;
 }
 
+/* 卡片吃满轨道并在 360px 封顶；横向间距与圆角沿用页面语义 Token。 */
 .browser-card {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  width: 100%;
+  max-width: 360px;
   min-width: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
-.browser-card:hover,
-.browser-card:focus-within {
+.browser-card:hover {
+  border-color: var(--border-strong);
   background: var(--surface-hover);
+}
+
+/* 键盘焦点落在打开按钮时整卡给出焦点环；鼠标点击不留下常驻焦点态。 */
+.browser-card:has(.browser-card-open:focus-visible) {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
 }
 
 .browser-card.is-launching {
@@ -88,6 +108,7 @@
 .browser-card-text {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-width: 0;
   line-height: 1.35;
 }
@@ -101,11 +122,12 @@
   color: var(--text-primary);
 }
 
+/* 域名是辅助信息：字号与颜色都低于名称，不与名称抢层级。 */
 .browser-card-host {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
 }
 
@@ -126,6 +148,12 @@
   align-items: center;
   gap: var(--space-1);
   flex: 0 0 auto;
+}
+
+/* 收藏是持续状态：点亮的星同时给淡底，避免只靠颜色细微差异表达。 */
+.browser-card .browser-card-actions .icon-btn.default-on {
+  background: var(--accent-soft);
+  border-radius: var(--radius-control);
 }
 
 .browser-footnote {
@@ -231,8 +259,3 @@
   color: var(--text-secondary);
 }
 
-@media (max-width: 720px) {
-  .browser-grid {
-    grid-template-columns: 1fr;
-  }
-}

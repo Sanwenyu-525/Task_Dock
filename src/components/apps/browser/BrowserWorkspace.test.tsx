@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NavTarget } from "../../../lib/navigation";
+import browserCss from "./browser-page.css?raw";
 import BrowserWorkspace from "./BrowserWorkspace";
 
 const navMock = vi.hoisted(() => ({
@@ -193,5 +194,44 @@ describe("BrowserWorkspace", () => {
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
     await waitFor(() => expect(navMock.navDeleteTarget).toHaveBeenCalledWith("gh"));
+  });
+});
+
+
+/** 取选择器后的第一个声明块（本文件守卫的选择器为平铺声明）。 */
+function declarationBlock(css: string, selector: string): string {
+  const index = css.indexOf(selector);
+  expect(index, `缺少选择器 ${selector}`).toBeGreaterThanOrEqual(0);
+  const start = css.indexOf("{", index);
+  const end = css.indexOf("}", start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  return css.slice(start + 1, end);
+}
+
+describe("BROWSER-GRID-01：网址网格按内容宽度自适应", () => {
+  it("使用 auto-fit 与合理最小列宽，不再写死 auto-fill", () => {
+    const grid = declarationBlock(browserCss, ".browser-grid");
+    expect(grid).toMatch(/grid-template-columns:\s*repeat\(\s*auto-fit/);
+    // min(220px, 100%)：窄内容区轨道不撑破容器。
+    expect(grid).toMatch(/minmax\(min\(220px,\s*100%\),\s*1fr\)/);
+    expect(grid).not.toMatch(/auto-fill/);
+    expect(grid).toMatch(/justify-items:\s*center/);
+    expect(grid).toMatch(/align-content:\s*start/);
+    expect(grid).toMatch(/min-width:\s*0/);
+  });
+
+  it("卡片 100% 吃满轨道、单卡上限 360px、min-width 0 防横向溢出", () => {
+    const card = declarationBlock(browserCss, ".browser-card");
+    expect(card).toMatch(/width:\s*100%/);
+    expect(card).toMatch(/max-width:\s*360px/);
+    expect(card).toMatch(/min-width:\s*0/);
+  });
+
+  it("没有依赖视口宽度的强制单列规则", () => {
+    // 网格只保留一个声明块；任何 @media 里的第二份 .browser-grid 都会破坏
+    // 「列数由网格自身内容宽算出」的契约。
+    expect((browserCss.match(/\.browser-grid\s*\{/g) ?? []).length).toBe(1);
+    expect(browserCss).not.toMatch(/@media[^{]*max-width[^{]*\{[^}]*\.browser-grid/);
   });
 });

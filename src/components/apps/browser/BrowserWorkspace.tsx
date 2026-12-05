@@ -405,7 +405,9 @@ export default function BrowserWorkspace({ onBack }: Props) {
                         }
                       />
                       <span className="browser-card-text">
-                        <span className="browser-card-name">{item.name}</span>
+                        <span className="browser-card-name" data-tip={item.name}>
+                          {item.name}
+                        </span>
                         <span className="browser-card-host">{item.host}</span>
                         {browserId ? (
                           <span
