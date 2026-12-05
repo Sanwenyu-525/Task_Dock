@@ -17,8 +17,6 @@ import type { CSSProperties, ReactNode } from "react";
 const ACCENT = { stroke: "var(--icon-accent)" } as const;
 /** 局部强调填充（实心数据柱 / 内容块）。 */
 const ACCENT_FILL = { fill: "var(--icon-accent)" } as const;
-/** 次级强调填充（浅色内容块 / 立方体顶面）。 */
-const ACCENT_SOFT_FILL = { fill: "var(--icon-accent)", fillOpacity: 0.22 } as const;
 /** 内容块填充：比顶面略实，18px 下仍能看出色块。 */
 const ACCENT_BLOCK_FILL = { fill: "var(--icon-accent)", fillOpacity: 0.32 } as const;
 
@@ -106,59 +104,13 @@ export function AppsBoxIcon({ strokeWidth = 1.75, ...rest }: NavIconProps) {
   );
 }
 
-/** 等距立方体的六边形轮廓（尖顶朝上）。 */
-function cubePath(cx: number, cy: number, r: number): string {
-  const dx = 0.866 * r;
-  const dy = 0.5 * r;
-  return [
-    `M${cx} ${cy - r}`,
-    `L${cx + dx} ${cy - dy}`,
-    `L${cx + dx} ${cy + dy}`,
-    `L${cx} ${cy + r}`,
-    `L${cx - dx} ${cy + dy}`,
-    `L${cx - dx} ${cy - dy}`,
-    "Z",
-  ].join(" ");
-}
-
-/** 立方体顶面菱形（浅色填充，表达空间层次）。 */
-function cubeTopFace(cx: number, cy: number, r: number): string {
-  const dx = 0.866 * r;
-  const dy = 0.5 * r;
-  return `M${cx} ${cy - r} L${cx + dx} ${cy - dy} L${cx} ${cy} L${cx - dx} ${cy - dy} Z`;
-}
-
-/** 立方体三条内棱：中心分别连到上、左下、右下顶点。 */
-function cubeEdges(cx: number, cy: number, r: number): string {
-  const dx = 0.866 * r;
-  const dy = 0.5 * r;
-  return `M${cx} ${cy} L${cx} ${cy - r} M${cx} ${cy} L${cx - dx} ${cy + dy} M${cx} ${cy} L${cx + dx} ${cy + dy}`;
-}
-
-/** 组件库：三个等距模块的六边形簇，顶部模块使用强调色。
- *
- * 窄尺寸仍保留立方体的三条棱线，但线宽比外轮廓轻；顶部用紫色描边和顶面，
- * 让组件库在导航里也能读成三个堆叠立方体。
- */
+/** 组件库：三个独立的圆角模块，右上模块使用强调色。 */
 export function ComponentHiveIcon({ size = 18, ...props }: NavIconProps) {
-  const r = 5;
-  const compact = size < 22;
-  const cubes = [
-    { cx: 12, cy: 6.75, accent: true },
-    { cx: 7.05, cy: 15.1, accent: false },
-    { cx: 16.95, cy: 15.1, accent: false },
-  ] as const;
   return (
     <IconFrame token="component-hive" size={size} {...props}>
-      {cubes.map(({ cx, cy, accent }) => (
-        <g key={`${cx}-${cy}`}>
-          <path d={cubePath(cx, cy, r)} style={accent ? ACCENT : undefined} />
-          {(accent || !compact) && (
-            <path d={cubeTopFace(cx, cy, r)} style={ACCENT_SOFT_FILL} stroke="none" />
-          )}
-          <path d={cubeEdges(cx, cy, r)} style={accent ? ACCENT : undefined} strokeWidth={compact ? 0.92 : 1.3} />
-        </g>
-      ))}
+      <rect x="3.4" y="3.4" width="6.9" height="17.2" rx="1.5" />
+      <rect x="13.7" y="3.4" width="6.9" height="6.9" rx="1.5" style={ACCENT} />
+      <rect x="13.7" y="13.7" width="6.9" height="6.9" rx="1.5" />
     </IconFrame>
   );
 }

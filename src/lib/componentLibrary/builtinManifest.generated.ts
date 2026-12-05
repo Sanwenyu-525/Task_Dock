@@ -282,8 +282,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 17,
       "dependencyModules": [],
-      "declarationHash": "433691c45a9f806b5aaa0d5b00742f359368ef424f98ae4f971aabf5bbbdee86",
-      "lineStart": 36
+      "declarationHash": "c82d94426b10506a2eb78a72d09d2e3a7f84f4de7ddf9e0e9676731daa356845",
+      "lineStart": 32
     },
     {
       "id": "taskdock:src/components/ui/CollapsibleSection.tsx#CollapsibleSection",
@@ -2226,8 +2226,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 94
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 92
     },
     {
       "id": "taskdock:src/components/ui/NavIcons.tsx#ComponentHiveIcon",
@@ -2249,7 +2249,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "previewReason": "未登记静态预览白名单",
       "category": "unknown",
       "categoryOrigin": "detected",
-      "description": "组件库：三个等距模块的六边形簇，顶部模块使用强调色。",
+      "description": "组件库：三个独立的圆角模块，右上模块使用强调色。",
       "propsTypeName": "NavIconProps",
       "props": [
         {
@@ -2307,8 +2307,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 143
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 108
     },
     {
       "id": "taskdock:src/components/ui/NavIcons.tsx#HomeChartIcon",
@@ -2397,8 +2397,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 67
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 65
     },
     {
       "id": "taskdock:src/components/ui/NavIcons.tsx#WidgetCardsIcon",
@@ -2478,8 +2478,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 169
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 119
     },
     {
       "id": "taskdock:src/components/ui/NavIcons.tsx#WorkbenchWindowIcon",
@@ -2559,8 +2559,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 79
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 77
     },
     {
       "id": "taskdock:src/components/ui/NavIcons.tsx#WorkflowRouteIcon",
@@ -2640,8 +2640,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 185
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 135
     },
     {
       "id": "taskdock:src/components/ui/NumberInput.tsx#NumberInput",
@@ -49435,8 +49435,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 17,
       "dependencyModules": [],
-      "declarationHash": "433691c45a9f806b5aaa0d5b00742f359368ef424f98ae4f971aabf5bbbdee86",
-      "lineStart": 36,
+      "declarationHash": "c82d94426b10506a2eb78a72d09d2e3a7f84f4de7ddf9e0e9676731daa356845",
+      "lineStart": 32,
       "lineEnd": 36,
       "unresolvedReason": null
     },
@@ -51694,8 +51694,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 94,
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 92,
       "lineEnd": 94,
       "unresolvedReason": null
     },
@@ -51719,7 +51719,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "previewReason": "未登记静态预览白名单",
       "category": "unknown",
       "categoryOrigin": "detected",
-      "description": "组件库：三个等距模块的六边形簇，顶部模块使用强调色。",
+      "description": "组件库：三个独立的圆角模块，右上模块使用强调色。",
       "propsTypeName": "NavIconProps",
       "props": [
         {
@@ -51780,8 +51780,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 143,
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 108,
       "lineEnd": 143,
       "unresolvedReason": null
     },
@@ -51875,8 +51875,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 67,
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 65,
       "lineEnd": 67,
       "unresolvedReason": null
     },
@@ -52004,8 +52004,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 6,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 35,
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 33,
       "lineEnd": 35,
       "unresolvedReason": null
     },
@@ -52090,8 +52090,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 169,
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 119,
       "lineEnd": 169,
       "unresolvedReason": null
     },
@@ -52176,8 +52176,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 79,
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 77,
       "lineEnd": 79,
       "unresolvedReason": null
     },
@@ -52262,8 +52262,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [],
-      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
-      "lineStart": 185,
+      "declarationHash": "9ec5e9df5db18ff4d28793b2028c0132ecef77f801d3a1b535398711bf8a49c5",
+      "lineStart": 135,
       "lineEnd": 185,
       "unresolvedReason": null
     },

@@ -443,7 +443,6 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.componentLibrary",
     label: "组件库",
-    // 2026-12-01：六边形簇表达组件集合与可视复用，避免与「布局」类图标混淆。
     icon: ComponentHiveIcon,
     tabs: ["component-library"],
     group: "planning",

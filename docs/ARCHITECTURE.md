@@ -972,15 +972,15 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
   `pointer-events`、24px 以上命中区与悬停显隐规则不变；分节标题仍压成 1px 分隔线
   （此前 `display:none` 会让分隔线规则失效，已移除）。后端 `settings` 的 `navWidth`
   校验下限同步从 96 调到 72，旧配置 96 仍按合法宽度加载，不强制迁移。
-  Agent 统一图标 `AgentIcon` 为自绘「六边形内核 + AI 字标」（`data-agent-icon="core"`）：
-  六边形跟随 `currentColor`，字标使用主题 Token `--icon-accent`，默认 18px / stroke 1.75，
+  Agent 统一图标 `AgentIcon` 为自绘「六边形 + 四角星芒」（`data-agent-icon="core"`）：
+  六边形跟随 `currentColor`，星芒使用主题 Token `--icon-accent`，默认 18px / stroke 1.75，
   全项目 Agent 入口/胶囊/工作面板同步生效。左侧导航七枚核心图标（工作台首页/工作台/应用/
   组件库/Agent/微件/工作流）由 `components/ui/NavIcons.tsx`（六枚）+ `AgentIcon` 提供，
   入口映射统一由 `navigationRegistry` 持有；2026-12-01 按图标提案重设计，并完成 14–24px
   尺寸与浅色/深色主题验收。
   测试：`WorkbenchShell.dragSort.test.tsx`（含整行拖拽面、纵向 6px 主导阈值、横向/触屏
   不误触、× 独立、跨组标题、尺寸/网格/DOM 语义、隐藏、180/200/280/320px 宽态与窗口
-  700px + 320px 导航）、`AgentIcon.test.tsx`（六边形 + AI 字标与强调色 Token）、
+  700px + 320px 导航）、`AgentIcon.test.tsx`（六边形 + 四角星芒与强调色 Token）、
   `NavIcons.test.tsx`（六枚图标统一契约与 `--icon-accent`）、
   `navVisibility.test.ts`（38 项，含重复段不批量改写与 movedId 边界）、
   `useNavOrderDraft.test.tsx`（6 项）、`navOrderIntent.test.ts`（11 项）。

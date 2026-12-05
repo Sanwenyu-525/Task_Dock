@@ -69,7 +69,7 @@ flowchart TD
 | 页面结构 | `PageHeader` | ✓ | `PageHeaderProps` | 页面唯一主标题 + 主/次操作 |
 | | `WorkspacePanel` | ✓ | `WorkspacePanelProps` + `WorkspacePanelState` | 业务页面面板壳：标题/工具栏/三态 |
 | | `DataCard` | ✓ | `DataCardProps` + `DataCardTone` | 指标卡，见 §3.D |
-| 图标 | `AgentIcon` | ✓ | `AgentIconProps` + `IconComponent` | 六边形 + AI 字标；全局 Agent 唯一图标 |
+| 图标 | `AgentIcon` | ✓ | `AgentIconProps` + `IconComponent` | 六边形 + 四角星芒；全局 Agent 唯一图标 |
 | | `NavIcons`（6 枚具名图标） | ✓ | `NavIconProps` | 七枚导航图标中的六枚，见 §3.E |
 | | `PointerClickIcon` | ✓ | `PointerClickIconProps` | 仅导航注册表使用 |
 | | `AppIcon` | ✗ | `AppIconProps` | 按路径引入 |
@@ -278,20 +278,20 @@ flowchart TD
 
 | 组件 | 路径/导出 | Props | 约束 |
 |---|---|---|---|
-| `AgentIcon` | `AgentIcon.tsx` · index ✓ | `size`（默认 18）、`strokeWidth`（默认 1.75）、`className`、`style`、`aria-hidden`（默认 true） | 六边形 + AI 字标；表示 Agent 的位置只用它，禁止复制 SVG |
+| `AgentIcon` | `AgentIcon.tsx` · index ✓ | `size`（默认 18）、`strokeWidth`（默认 1.75）、`className`、`style`、`aria-hidden`（默认 true） | 六边形 + 四角星芒；表示 Agent 的位置只用它，禁止复制 SVG |
 | `NavIcons`（`HomeChartIcon` / `WorkbenchWindowIcon` / `AppsBoxIcon` / `ComponentHiveIcon` / `WidgetCardsIcon` / `WorkflowRouteIcon`） | `NavIcons.tsx` · index ✓ | `NavIconProps`：`size`（默认 18）、`strokeWidth`（默认 1.75）、`className`、`style`、`aria-hidden`（默认 true） | 七枚导航核心图标中的六枚；入口映射只由 `navigationRegistry` 声明 |
 | `PointerClickIcon` | `PointerClickIcon.tsx` · index ✓ | 同上 | 仅用于「行动」导航入口；由 `navigationRegistry` 引用 |
 | `AppIcon` | `AppIcon.tsx` · index ✗ | `targetId?`、`appKey?`、`exePath?`、`name`（必填）、`size?`、`enabled?`、`className?` | 统一应用图标解析，不要在页面里自取 exe 图标 |
 
-**2026-12-01 导航核心图标映射**：
+**导航核心图标映射（2026-12-05 更新）**
 
 | 入口 | 图标组件 | 视觉结构 | 局部强调 |
 |---|---|---|---|
 | 工作台首页 | `HomeChartIcon` | 房屋轮廓 + 3 根数据柱 | 最高柱 |
 | 工作台 | `WorkbenchWindowIcon` | 窗口 + 标题栏 + 双工作区 | 右侧工作区 |
 | 应用 | `AppsBoxIcon` | 圆角容器 + 提手 | 提手 |
-| 组件库 | `ComponentHiveIcon` | 3 个等距立方体模块簇（小尺寸简化为模块轮廓） | 顶部模块 |
-| Agent | `AgentIcon` | 六边形 + AI 字标 | AI 字标 |
+| 组件库 | `ComponentHiveIcon` | 3 个独立的圆角模块，左侧模块纵跨两格 | 右上模块 |
+| Agent | `AgentIcon` | 六边形 + 四角星芒 | 实心星芒 |
 | 微件 | `WidgetCardsIcon` | 前后双卡片 + 迷你图表 | 较高数据柱 |
 | 工作流 | `WorkflowRouteIcon` | S 形路径 + 2 个节点 | 起点节点 |
 
@@ -300,10 +300,10 @@ flowchart TD
 - 24×24 viewBox，主体 `fill="none"` + `stroke="currentColor"`，圆角线帽/线接；
 - 局部强调只使用主题 Token `--icon-accent`，不新增颜色变量，深浅主题自动切换；
 - 无背景底板、渐变、固定品牌色；不使用 Emoji / PNG；
-- 14 / 16 / 18 / 20 / 24px 均已检查，重点保证 16 / 18px；组件默认 18px / stroke 1.75，与现有导航 Lucide 图标一致；
-- 组件库在 `< 22px` 只保留三个模块轮廓，`≥ 22px` 才展开立方体顶面与内棱，避免 18px 导航糊成一团；
+- 组件默认 18px / stroke 1.75，工作台侧栏按 20px 图标槽呈现；Agent 另有 10–14px 行内用法；
+- 组件库的模块间保留空隙，Agent 用实心星芒表达核心，两者按等比缩放呈现；
 - 选中态由 `.wb-nav-item.active .wb-nav-icon { color: var(--accent) }` 驱动，强调色 Token 与选中色同源，不出现图标自带固定色；
-- 视觉证据：`evidence/2026-12-01-nav-icons/`（`compare-icons-light.png`、`compare-icons-dark.png`、`size-matrix-light.png`、`size-matrix-dark.png`、`sidebar-light.png`、`sidebar-dark.png`、`workspace-light.png`、`workspace-dark.png`、`compact-light.png`、`compact-dark.png`）。
+- 2026-12-01 提案的历史视觉证据见 `evidence/2026-12-01-nav-icons/`。
 
 ### F. 工作台外壳（`src/workbench/`）
 
@@ -437,3 +437,4 @@ flowchart TD
 - 2026-11-29（第二轮复核）：按当前源码新增 `WorkspaceState`（11 状态、真实 Props、ARIA、共置 CSS、6 个业务文件）与 `SplitButton`（真实 Props、变体/尺寸、`DropdownMenu` 依赖、2 个业务文件）条目；修正 `EmptyState` 真实 Props 并删除「`EmptyStateProps` 未导出」；以 `ui/index.ts` 为唯一出口重统计为 28 个值导出（22 组件 + 5 Hook + 1 纯函数）/ 37 个类型 / 30 个模块 / 26 个组件名；测试清单更新为 23 个文件并移除 EmptyState 缺口；使用热度与重复实现按当日源码重算（原生 `<select>` 1 处、自建 `role=menu` 3 处/3 文件）。
 - 2026-11-29（统计复核 + 补漏）：AST 复核为 31 个值导出（25 组件 + 5 Hook + 1 纯函数）/ 43 个类型 / 33 个模块 / 29 个组件名；补 `PageHeader`、`WorkspacePanel`、`DataCard` 的矩阵行与明细（旧版矩阵漏记，导致 22/37 的旧计数偏低）。上一轮数字作废。
 - 2026-12-01：新增 `NavIcons.tsx`（6 枚导航核心图标）并由 `ui/index.ts` 统一导出；`AgentIcon` 改为「六边形 + AI 字标」并以 `--icon-accent` 作核心强调；§3.E 增补七入口映射、SVG/主题约束与验收证据路径。计数更新为 37 个值导出（31 组件 + 5 Hook + 1 纯函数）/ 44 个类型 / 34 个模块 / 35 个组件名；测试文件 24 个。
+- 2026-12-05：简化组件库的模块轮廓，并将 Agent 的「AI」字标改为实心星芒，改善导航与行内小尺寸的辨识度。

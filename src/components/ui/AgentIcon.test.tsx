@@ -40,7 +40,6 @@ describe("AgentIcon（智能体核心）", () => {
     expect(svg.getAttribute("width")).toBe("10");
     expect(svg.getAttribute("height")).toBe("10");
     expect(svg.getAttribute("stroke-width")).toBe("2");
-    // 已从 Lucide Bot 换成自绘六边形内核：不再带 lucide 生成组件的 class。
     expect(svg.getAttribute("class")).toBe("cap-agent");
   });
 
@@ -50,21 +49,12 @@ describe("AgentIcon（智能体核心）", () => {
     expect(svg.getAttribute("role")).toBeNull();
   });
 
-  it("图形契约：六边形内核 + 「AI」字标，不再使用拟人五官", () => {
-    const svg = svgOf(<AgentIcon />);
+  it.each([10, 20])("%ipx 下使用六边形轮廓与实心主题星芒", (size) => {
+    const svg = svgOf(<AgentIcon size={size} />);
     expect(svg.getAttribute("data-agent-icon")).toBe("core");
-    // 六边形轮廓 1 条 + A 折线 / A 横梁 / I 竖线 3 条，共 4 条 path。
-    expect(svg.querySelectorAll("path")).toHaveLength(4);
-    expect(svg.querySelectorAll("rect")).toHaveLength(0);
-    // 不再有双眼/口线的圆与额外线条。
-    expect(svg.querySelectorAll("circle")).toHaveLength(0);
-  });
-
-  it("AI 字标使用主题 Token --icon-accent，六边形仍跟随 currentColor", () => {
-    const svg = svgOf(<AgentIcon />);
-    const accented = svg.querySelectorAll("[style*='--icon-accent']");
-    // 3 条字标 path 都复用全局图标强调色 Token，不写死品牌色。
-    expect(accented).toHaveLength(3);
-    expect(svg.getAttribute("stroke")).toBe("currentColor");
+    expect(svg.children).toHaveLength(2);
+    expect(svg.firstElementChild?.getAttribute("stroke")).toBeNull();
+    const star = svg.querySelector<SVGPathElement>("path[stroke='none']");
+    expect(star?.style.fill).toBe("var(--icon-accent)");
   });
 });
