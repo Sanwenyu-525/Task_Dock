@@ -7,8 +7,10 @@
 //! - 只接受 PNG/JPEG/GIF/WebP/ICO/BMP，SVG/HTML 等内容一律拒绝（不渲染不可信文本）；
 //! - 缓存按 origin 共享，7 天有效期，手动刷新可强制绕过；删除网址后按引用清理。
 
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Instant;
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -22,12 +24,18 @@ use crate::shelf::url_download;
 const CACHE_TTL_SECS: i64 = 7 * 24 * 60 * 60;
 /// 图标字节上限 256 KiB。
 const MAX_ICON_BYTES: u64 = 256 * 1024;
-/// HTML 只读取头部，避免把整页文档读进内存。
+/// HTML 只读取头部前缀，避免把整页文档读进内存（大页面不再整包拒绝）。
 const MAX_HTML_BYTES: u64 = 128 * 1024;
+/// Web App Manifest 上限（只取图标声明，不下载图标本身）。
+const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
 /// 后端同时进行的图标网络请求上限（跨窗口共享）。
 const MAX_CONCURRENT: usize = 4;
-/// 单次最多尝试的候选图标数（声明 + 回退），避免恶意页面堆叠大量 link。
+/// 单次完整图标发现任务最多尝试的声明候选数（根目录回退另有独立名额）。
 const MAX_CANDIDATES: usize = 6;
+/// 单次图标发现的总耗时预算（候选请求各自的 20s 超时不能叠加成无限等待）。
+const FAVICON_BUDGET_SECS: u64 = 25;
+/// 解码校验的最大像素边长（防止解压炸弹）。
+const MAX_ICON_DIMENSION: u32 = 4096;
 
 /// 前端展示所需的最小结果：只回传 data URL 与来源信息，不回传抓取细节。
 #[derive(Debug, Clone, Serialize)]
@@ -99,12 +107,13 @@ fn read_cache(cache_dir: &Path, origin: &str) -> Option<WebsiteFavicon> {
     if bytes.is_empty() || bytes.len() as u64 > MAX_ICON_BYTES {
         return None;
     }
-    let mime = sniff_image_mime(&bytes)?;
+    let sniffed = sniff_image_mime(&bytes)?;
+    let (normalized, mime) = normalize_decodable_icon(&bytes, sniffed)?;
     if mime != meta.mime {
         return None;
     }
     Some(WebsiteFavicon {
-        data_url: data_url(mime, &bytes),
+        data_url: data_url(mime, &normalized),
         mime: mime.to_string(),
         source_url: meta.source_url,
         fetched_at: meta.fetched_at,
@@ -172,9 +181,84 @@ pub fn sniff_image_mime(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+/// 只接受安全栅格图；魔数正确还必须真正解码：损坏文件 / 伪造头 / 解压炸弹一律拒绝。
+///
+/// 返回规范化后的 `(bytes, mime)`：ICO 内最大的 PNG 子图会被单独取出
+/// （WebView 对 `image/x-icon` 的渲染不一致，PNG 子图更可靠）。
+fn normalize_decodable_icon(bytes: &[u8], mime: &'static str) -> Option<(Vec<u8>, &'static str)> {
+    if mime == "image/x-icon" {
+        return normalize_ico(bytes);
+    }
+    decode_dimensions(bytes).map(|_| (bytes.to_vec(), mime))
+}
+
+fn decode_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let cursor = Cursor::new(bytes);
+    let mut reader = image::ImageReader::new(cursor).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_ICON_DIMENSION);
+    limits.max_image_height = Some(MAX_ICON_DIMENSION);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let decoded = reader.decode().ok()?;
+    let (width, height) = (decoded.width(), decoded.height());
+    if width == 0 || height == 0 || width > MAX_ICON_DIMENSION || height > MAX_ICON_DIMENSION {
+        return None;
+    }
+    Some((width, height))
+}
+
+/// 按面积降序选择能解码的 ICO 条目，保留 PNG 或仅含所选 DIB 的 ICO。
+fn normalize_ico(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
+    const HEADER: usize = 6;
+    const ROW: usize = 16;
+    if bytes.len() < HEADER || bytes[..4] != [0, 0, 1, 0] {
+        return None;
+    }
+    let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+    let directory_end = HEADER + count * ROW;
+    if count == 0 || count > 64 || directory_end > bytes.len() {
+        return None;
+    }
+    let dimension = |value: u8| if value == 0 { 256 } else { u32::from(value) };
+    let mut candidates: Vec<_> = bytes[HEADER..directory_end].chunks_exact(ROW).collect();
+    candidates.sort_by_key(|row| std::cmp::Reverse(dimension(row[0]) * dimension(row[1])));
+    for row in candidates {
+        let size = u32::from_le_bytes(row[8..12].try_into().ok()?) as usize;
+        let offset = u32::from_le_bytes(row[12..16].try_into().ok()?) as usize;
+        if size == 0 || offset < directory_end {
+            continue;
+        }
+        let Some(data) = offset.checked_add(size).and_then(|end| bytes.get(offset..end)) else {
+            continue;
+        };
+        let expected = (dimension(row[0]), dimension(row[1]));
+        if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+            if decode_dimensions(data) == Some(expected) {
+                return Some((data.to_vec(), "image/png"));
+            }
+        } else {
+            let mut icon = Vec::with_capacity(HEADER + ROW + size);
+            icon.extend_from_slice(&[0, 0, 1, 0, 1, 0]);
+            icon.extend_from_slice(&row[..12]);
+            icon.extend_from_slice(&((HEADER + ROW) as u32).to_le_bytes());
+            icon.extend_from_slice(data);
+            if decode_dimensions(&icon) == Some(expected) {
+                return Some((icon, "image/x-icon"));
+            }
+        }
+    }
+    None
+}
+
 /// 从 HTML 中提取候选图标地址：普通 icon 优先，其次 apple-touch-icon。
-/// 相对/绝对/协议相对路径都以重定向后的最终 URL 为基准解析。
+///
+/// - 支持属性顺序、单/双引号与无引号写法；
+/// - 相对路径以文档 `<base href>`（若有）或重定向后的最终 URL 为基准；
+/// - 不在这里截断：截断策略由 `fetch` 统一执行，保证 `/favicon.ico` 有独立名额；
+/// - 只解析 `<head>` 前缀（调用方用 `get_prefix` 限量读取）。
 pub fn extract_icon_candidates(html: &str, base: &reqwest::Url) -> Vec<reqwest::Url> {
+    let effective = document_base(html, base);
     let lower = html.to_ascii_lowercase();
     let mut primary: Vec<reqwest::Url> = Vec::new();
     let mut apple: Vec<reqwest::Url> = Vec::new();
@@ -193,8 +277,9 @@ pub fn extract_icon_candidates(html: &str, base: &reqwest::Url) -> Vec<reqwest::
         let is_icon = rel.split_whitespace().any(|token| token == "icon");
         let is_apple = rel.contains("apple-touch-icon");
         let is_mask = rel.contains("mask-icon");
+        // SVG 声明不进入候选：后端没有可信栅格化流程时保持拒绝策略。
         if !href.trim().is_empty() && !is_mask && (is_icon || is_apple) {
-            if let Some(url) = resolve_icon_url(base, &href) {
+            if let Some(url) = resolve_icon_url(&effective, &href) {
                 if is_icon {
                     primary.push(url);
                 } else {
@@ -205,8 +290,88 @@ pub fn extract_icon_candidates(html: &str, base: &reqwest::Url) -> Vec<reqwest::
         pos = end;
     }
     primary.extend(apple);
-    primary.truncate(MAX_CANDIDATES);
     primary
+}
+
+/// 文档声明的 `<base href>`：解析失败时回退到响应最终地址。
+fn document_base(html: &str, base: &reqwest::Url) -> reqwest::Url {
+    let lower = html.to_ascii_lowercase();
+    let Some(start) = lower.find("<base") else {
+        return base.clone();
+    };
+    let Some(offset) = lower[start..].find('>') else {
+        return base.clone();
+    };
+    let tag = &html[start..start + offset + 1];
+    let Some(href) = attr_value(tag, "href") else {
+        return base.clone();
+    };
+    base.join(href.trim()).unwrap_or_else(|_| base.clone())
+}
+
+/// Web App Manifest 地址（`rel="manifest"`）；没有声明返回 None。
+pub fn extract_manifest_url(html: &str, base: &reqwest::Url) -> Option<reqwest::Url> {
+    let effective = document_base(html, base);
+    let lower = html.to_ascii_lowercase();
+    let mut pos = 0usize;
+    while let Some(found) = lower[pos..].find("<link") {
+        let start = pos + found;
+        let end = start + lower[start..].find('>')?;
+        let tag = &html[start..end + 1];
+        let rel = attr_value(tag, "rel")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if rel.split_whitespace().any(|token| token == "manifest") {
+            if let Some(href) = attr_value(tag, "href") {
+                if let Some(url) = resolve_icon_url(&effective, &href) {
+                    return Some(url);
+                }
+            }
+        }
+        pos = end + 1;
+    }
+    None
+}
+
+/// 解析 Manifest 的 `icons[]`：按声明尺寸从大到小返回候选。
+///
+/// 只接受 http/https；跳过 `image/svg+xml` 与 `.svg`（保持 SVG 拒绝策略），
+/// 单个 manifest 最多取 4 个候选，避免把发现任务拖成全量下载。
+pub fn parse_manifest_icons(json: &str, manifest_url: &reqwest::Url) -> Vec<reqwest::Url> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else {
+        return Vec::new();
+    };
+    let Some(icons) = value.get("icons").and_then(|icons| icons.as_array()) else {
+        return Vec::new();
+    };
+    let mut scored: Vec<(u32, reqwest::Url)> = Vec::new();
+    for icon in icons {
+        let Some(src) = icon.get("src").and_then(|src| src.as_str()) else {
+            continue;
+        };
+        let icon_type = icon
+            .get("type")
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if icon_type.contains("svg") || src.to_ascii_lowercase().contains(".svg") {
+            continue;
+        }
+        let size = icon
+            .get("sizes")
+            .and_then(|sizes| sizes.as_str())
+            .unwrap_or("")
+            .split_whitespace()
+            .filter_map(|entry| entry.split('x').next())
+            .filter_map(|width| width.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        if let Some(url) = resolve_icon_url(manifest_url, src) {
+            scored.push((size, url));
+        }
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    scored.into_iter().take(4).map(|(_, url)| url).collect()
 }
 
 /// 轻量属性解析：只处理 `name="v"` / `name='v'` / `name=v`，不做完整 HTML 解析。
@@ -299,7 +464,42 @@ impl Drop for FetchPermit {
 
 // ── 抓取 ────────────────────────────────────────────────────
 
-/// 获取网站图标：命中缓存直接返回；否则按声明 → `/favicon.ico` 顺序安全抓取。
+/// 生成实际尝试列表：声明候选去重后占 `max_candidates - 1`，`/favicon.ico`
+/// 始终占用最后一个独立名额。
+///
+/// 这是 7.1 的回归点：旧实现先截断声明候选、再追加根目录、最后又整体截断，
+/// 6 个声明全部失败时根目录永远不会被请求。
+fn plan_icon_attempts(
+    candidates: Vec<reqwest::Url>,
+    base: &reqwest::Url,
+    max_candidates: usize,
+) -> Vec<reqwest::Url> {
+    let root = base
+        .join("/favicon.ico")
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https"));
+    let mut declared: Vec<reqwest::Url> = candidates;
+    for candidate in &mut declared {
+        candidate.set_fragment(None);
+    }
+    if let Some(root) = &root {
+        declared.retain(|candidate| candidate.as_str() != root.as_str());
+    }
+    let mut seen = std::collections::HashSet::new();
+    declared.retain(|candidate| seen.insert(candidate.as_str().to_string()));
+    let quota = if root.is_some() {
+        max_candidates.saturating_sub(1)
+    } else {
+        max_candidates
+    };
+    let mut attempts: Vec<reqwest::Url> = declared.into_iter().take(quota).collect();
+    if let Some(root) = root {
+        attempts.push(root);
+    }
+    attempts
+}
+
+/// 获取网站图标：命中缓存直接返回；否则按声明 → Manifest → `/favicon.ico` 顺序安全抓取。
 pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteFavicon> {
     let url = url_download::validate_http_url(raw_url, "网站")?;
     let origin = origin_of(&url);
@@ -316,8 +516,10 @@ pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteF
         }
     }
 
+    let started = Instant::now();
     // HTML 抓取失败不直接失败：仍尝试同 origin 的 /favicon.ico（很多站点拒绝整页抓取）。
-    let html = url_download::get(
+    // 使用 `get_prefix`：大页面只读 head 前缀，不再因整页超过上限而整包拒绝。
+    let html = url_download::get_prefix(
         &url,
         "text/html,application/xhtml+xml",
         MAX_HTML_BYTES,
@@ -328,23 +530,44 @@ pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteF
         .as_ref()
         .map(|fetched| fetched.final_url.clone())
         .unwrap_or_else(|| url.clone());
-
-    let mut candidates: Vec<reqwest::Url> = html
+    let html_text = html
         .as_ref()
-        .map(|fetched| {
-            extract_icon_candidates(&String::from_utf8_lossy(&fetched.bytes), &fetched.final_url)
-        })
+        .map(|fetched| String::from_utf8_lossy(&fetched.bytes).into_owned());
+
+    let mut candidates: Vec<reqwest::Url> = html_text
+        .as_deref()
+        .map(|text| extract_icon_candidates(text, &base))
         .unwrap_or_default();
-    if let Ok(fallback) = base.join("/favicon.ico") {
-        if matches!(fallback.scheme(), "http" | "https") {
-            candidates.push(fallback);
+
+    // Web App Manifest：只在预算内抓一次清单，按尺寸挑选声明图标。
+    if let Some(text) = html_text.as_deref() {
+        if started.elapsed().as_secs() < FAVICON_BUDGET_SECS {
+            if let Some(manifest_url) = extract_manifest_url(text, &base) {
+                if let Ok(manifest) = url_download::get(
+                    &manifest_url,
+                    "application/manifest+json,application/json",
+                    MAX_MANIFEST_BYTES,
+                    "网站图标清单",
+                ) {
+                    candidates.extend(parse_manifest_icons(
+                        &String::from_utf8_lossy(&manifest.bytes),
+                        &manifest.final_url,
+                    ));
+                }
+            }
         }
     }
-    let mut seen = std::collections::HashSet::new();
-    candidates.retain(|candidate| seen.insert(candidate.as_str().to_string()));
 
+    // 根目录回退保留独立名额：前面的声明候选再多也不能把它挤出尝试列表。
+    let attempts = plan_icon_attempts(candidates, &base, MAX_CANDIDATES);
     let mut last_error: Option<String> = None;
-    for candidate in candidates.into_iter().take(MAX_CANDIDATES) {
+    let mut tried = 0usize;
+    for candidate in attempts {
+        if started.elapsed().as_secs() >= FAVICON_BUDGET_SECS {
+            last_error = Some("图标发现超过总耗时预算".into());
+            break;
+        }
+        tried += 1;
         let fetched = match url_download::get(
             &candidate,
             "image/*,image/x-icon;q=0.9,*/*;q=0.5",
@@ -357,15 +580,24 @@ pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteF
                 continue;
             }
         };
-        let Some(mime) = sniff_image_mime(&fetched.bytes) else {
+        let Some(sniffed) = sniff_image_mime(&fetched.bytes) else {
             last_error = Some("网站返回的内容不是受支持的图片格式".into());
             continue;
         };
+        // 魔数正确不等于可显示：必须真实解码，并拒绝损坏文件与解压炸弹。
+        let Some((bytes, mime)) = normalize_decodable_icon(&fetched.bytes, sniffed) else {
+            last_error = Some("图片已损坏或尺寸超出安全上限".into());
+            continue;
+        };
+        if bytes.len() as u64 > MAX_ICON_BYTES {
+            last_error = Some("图片超过体积上限".into());
+            continue;
+        }
         let source_url = fetched.final_url.as_str().to_string();
-        let fetched_at = write_cache(cache_dir, &origin, mime, &source_url, &fetched.bytes)
+        let fetched_at = write_cache(cache_dir, &origin, mime, &source_url, &bytes)
             .unwrap_or_else(crate::agents::now_iso);
         return Ok(WebsiteFavicon {
-            data_url: data_url(mime, &fetched.bytes),
+            data_url: data_url(mime, &bytes),
             mime: mime.to_string(),
             source_url,
             fetched_at,
@@ -376,7 +608,7 @@ pub fn fetch(cache_dir: &Path, raw_url: &str, force: bool) -> AppResult<WebsiteF
     Err(AppError::Unavailable(format!(
         "网站图标不可用{}",
         last_error
-            .map(|reason| format!("：{reason}"))
+            .map(|reason| format!("（尝试 {tried} 个候选）：{reason}"))
             .unwrap_or_default()
     )))
 }
@@ -472,7 +704,123 @@ mod tests {
     }
 
     #[test]
-    fn sniff_accepts_raster_and_rejects_text() {
+    fn root_fallback_keeps_slot_after_many_declarations() {
+        let mut html = String::from("<html><head>");
+        for index in 0..8 {
+            html.push_str(&format!(
+                "<link rel=\"icon\" href=\"/icons/{index}.png\">"
+            ));
+        }
+        html.push_str("</head></html>");
+        let candidates = extract_icon_candidates(&html, &base());
+        assert_eq!(candidates.len(), 8, "提取阶段不应提前截断");
+
+        let attempts = plan_icon_attempts(candidates, &base(), MAX_CANDIDATES);
+        assert_eq!(attempts.len(), MAX_CANDIDATES);
+        assert_eq!(
+            attempts.last().unwrap().as_str(),
+            "https://example.com/favicon.ico",
+            "6 个声明全部失败时仍必须尝试根目录图标"
+        );
+        // 声明去重且不重复尝试根目录
+        let mut seen = std::collections::HashSet::new();
+        for url in &attempts {
+            assert!(seen.insert(url.as_str()), "候选不得重复: {url}");
+        }
+    }
+
+    #[test]
+    fn manifest_icons_are_sorted_and_skip_svg() {
+        let manifest = r#"{
+          "icons": [
+            {"src": "/icons/48.png", "sizes": "48x48", "type": "image/png"},
+            {"src": "/icons/192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/icons/vector.svg", "sizes": "any", "type": "image/svg+xml"}
+          ]
+        }"#;
+        let urls = parse_manifest_icons(manifest, &base());
+        assert_eq!(urls.len(), 2);
+        assert_eq!(urls[0].as_str(), "https://example.com/icons/192.png");
+        assert_eq!(urls[1].as_str(), "https://example.com/icons/48.png");
+    }
+
+    #[test]
+    fn base_href_changes_relative_resolution() {
+        let html = r#"<html><head><base href="https://cdn.example.com/app/">
+          <link rel="icon" href="icon.png">
+        </head></html>"#;
+        let urls = extract_icon_candidates(html, &base());
+        assert_eq!(urls[0].as_str(), "https://cdn.example.com/app/icon.png");
+    }
+
+    #[test]
+    fn decode_validation_rejects_corrupt_magic_and_accepts_real_png() {
+        assert!(normalize_decodable_icon(&png(1, 1), "image/png").is_some());
+        // 魔数正确但 IHDR 被截断：必须拒绝，不能只靠前缀判定。
+        let corrupt = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0D\x49\x48\x44\x52";
+        assert!(normalize_decodable_icon(corrupt, "image/png").is_none());
+        // 现有测试里的假图片 `AAAA` 不是合法 PNG。
+        assert!(normalize_decodable_icon(b"AAAA", "image/png").is_none());
+    }
+
+    #[test]
+    fn ico_picks_largest_entry_and_extracts_png() {
+        let small = png(16, 16);
+        let large = png(32, 32);
+        let ico = ico_with_entries(&[(16, &small), (32, &large)]);
+        let (bytes, mime) = normalize_decodable_icon(&ico, "image/x-icon").expect("应选中最大 PNG");
+        assert_eq!(mime, "image/png");
+        assert_eq!(bytes, large);
+    }
+
+    #[test]
+    fn ico_skips_bad_entries_and_rejects_an_undecodable_container() {
+        let small = png(16, 16);
+        let broken_dib = [0u8; 8];
+        let broken_png = b"\x89PNG\r\n\x1a\n";
+        let ico = ico_with_entries(&[(16, &small), (32, &broken_dib), (48, broken_png)]);
+        assert_eq!(normalize_decodable_icon(&ico, "image/x-icon"), Some((small, "image/png")));
+        let ico = ico_with_entries(&[(32, &broken_dib), (48, broken_png)]);
+        assert!(normalize_decodable_icon(&ico, "image/x-icon").is_none());
+    }
+
+    #[test]
+    fn decode_rejects_truncated_bmp_and_oversize_png() {
+        let mut bmp = [0u8; 26];
+        bmp[..2].copy_from_slice(b"BM");
+        bmp[18] = 1;
+        bmp[22] = 1;
+        assert!(normalize_decodable_icon(&bmp, "image/bmp").is_none());
+        assert!(normalize_decodable_icon(&png(MAX_ICON_DIMENSION + 1, 1), "image/png").is_none());
+    }
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        use image::ImageEncoder;
+        let mut bytes = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut bytes)
+            .write_image(&vec![255; (width * height * 4) as usize], width, height, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        bytes
+    }
+
+    fn ico_with_entries(entries: &[(u8, &[u8])]) -> Vec<u8> {
+        let mut ico = vec![0, 0, 1, 0];
+        ico.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        let mut offset = 6 + (16 * entries.len()) as u32;
+        for (size, data) in entries {
+            ico.extend_from_slice(&[*size, *size, 0, 0, 1, 0, 32, 0]);
+            ico.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            ico.extend_from_slice(&offset.to_le_bytes());
+            offset += data.len() as u32;
+        }
+        for (_, data) in entries {
+            ico.extend_from_slice(data);
+        }
+        ico
+    }
+
+    #[test]
+    fn sniff_image_mime_rejects_markup_and_accepts_magic() {
         assert_eq!(
             sniff_image_mime(b"\x89PNG\r\n\x1a\nrest"),
             Some("image/png")

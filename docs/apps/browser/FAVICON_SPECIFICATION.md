@@ -1,7 +1,7 @@
 # 网站图标（Favicon）获取与缓存规范
 
-> 最后更新：2026-12-01
-> 事实依据：`src-tauri/src/navigation/favicon.rs`（新增）、
+> 最后更新：2026-12-05
+> 事实依据：`src-tauri/src/navigation/favicon.rs`、
 > `src-tauri/src/shelf/url_download.rs`、`src/components/apps/browser/WebsiteFavicon.tsx`
 
 ## 1. 目标
@@ -11,19 +11,19 @@
 
 ## 2. 获取顺序（严格按序）
 
-1. 抓取网址 HTML（最多读取前 128 KiB）；
+1. 用独立前缀读取模式抓取 HTML，最多读 128 KiB，读到头部结束即停止。文件和图标下载继续执行完整响应大小校验；
 2. 解析 `<link>` 的 `rel` / `href`，按优先级：
    - `rel` 含 `icon`（含 `shortcut icon`）；
    - `rel` 含 `apple-touch-icon`；
    - 跳过 `mask-icon` 与其他非图片 rel；
 3. `href` 支持绝对路径、协议相对（`//host/icon.png`）、根相对、相对路径；
    一律以**重定向后的最终 URL** 为基准解析；
-4. 没有可用声明或声明抓取失败 → 请求最终 origin 的 `/favicon.ico`；
+4. 合并 HTML 与 Web App Manifest 的声明并去重。最多尝试六个地址，其中最后一个名额保留给最终 origin 的 `/favicon.ico`；
 5. 仍失败 → 返回错误，前端显示默认图标（不缓存失败结果）。
 
 不使用第三方公共 Favicon 服务，不猜测 CDN 地址。
 
-## 3. 请求边界（全部复用 `url_download::get`）
+## 3. 请求边界
 
 | 项目 | 值 |
 |---|---|
@@ -34,7 +34,7 @@
 | 重定向 | 最多 5 跳，每跳重新校验 URL 与 DNS 结果；禁止 https→http |
 | 超时 | 复用 20s 总超时 / 6s 连接超时 |
 | 代理 | 禁用系统代理，保证 DNS 钉扎不被绕过 |
-| 响应校验 | Content-Type 允许 image/*；**以字节魔数为准** |
+| 响应校验 | 识别字节魔数并实际解码，失败后尝试下一候选 |
 | SVG | **拒绝**（`<svg` / `<?xml` 视为不安全文本，不做渲染） |
 
 ## 4. 允许的图片格式
@@ -48,6 +48,8 @@
 | `00 00 01 00` | ICO | `image/x-icon` |
 | `42 4D` | BMP | `image/bmp` |
 
+栅格图片最大边长为 4096。ICO 按声明面积从大到小尝试，选用尺寸吻合且可解码的第一张子图。PNG 子图直接返回，DIB 子图以单图 ICO 返回。损坏缓存视为未命中。
+
 其他一律拒绝（包括 HTML 错误页、SVG、字体、脚本）。前端只通过 `<img src="data:…">`
 展示，不使用 `dangerouslySetInnerHTML`，不把图标写入 DOM 以外的地方。
 
@@ -57,7 +59,7 @@
 |---|---|
 | 位置 | `<应用数据目录>/favicon-cache/` |
 | 键 | URL **origin**（scheme + host + port）的 SHA-256 |
-| 文件 | `<hash>.bin`（原始字节）+ `<hash>.json`（origin、mime、source_url、fetched_at） |
+| 文件 | `<hash>.bin`（校验后的图标字节）+ `<hash>.json`（origin、mime、source_url、fetched_at） |
 | 有效期 | **7 天**（读取时判断，过期视为未命中并重抓） |
 | 同 origin | 多个网址共享同一份缓存（同一站点只请求一次） |
 | 手动刷新 | `force=true` 跳过 TTL，重抓并覆盖 |

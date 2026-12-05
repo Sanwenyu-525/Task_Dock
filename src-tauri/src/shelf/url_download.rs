@@ -275,6 +275,47 @@ fn next_redirect(
 /// 重定向由本函数逐跳处理：每一跳都重新校验 URL 与解析地址，
 /// 因此「用一次 302 跳到 127.0.0.1」不会绕过初始校验。
 pub fn get(url: &reqwest::Url, accept: &str, max_bytes: u64, what: &str) -> AppResult<Fetched> {
+    get_inner(url, accept, max_bytes, what, ReadMode::Full)
+}
+
+/// 只读取有限前缀：适合解析 HTML `<head>` 元数据。
+///
+/// 与 `get` 的区别（刻意保持严格下载语义不变）：
+/// - 响应 `Content-Length` 超过上限**不拒绝**，只读前 `max_bytes`；
+/// - 读到 `</head>` 即停止，避免大页面白读；
+/// - 仍复用全部 SSRF / DNS 钉扎 / 逐跳重定向 / 超时校验。
+pub fn get_prefix(
+    url: &reqwest::Url,
+    accept: &str,
+    max_bytes: u64,
+    what: &str,
+) -> AppResult<Fetched> {
+    get_inner(url, accept, max_bytes, what, ReadMode::HeadPrefix)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadMode {
+    /// 完整下载：超过上限必须失败（文件/图片下载语义）。
+    Full,
+    /// HTML 头部前缀：超过上限只截断，读到 `</head>` 提前停止。
+    HeadPrefix,
+}
+
+fn head_end_offset(bytes: &[u8]) -> Option<usize> {
+    let needle = b"</head";
+    bytes
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
+        .map(|offset| offset + needle.len())
+}
+
+fn get_inner(
+    url: &reqwest::Url,
+    accept: &str,
+    max_bytes: u64,
+    what: &str,
+    mode: ReadMode,
+) -> AppResult<Fetched> {
     let deadline = Instant::now() + TIMEOUT;
     let mut current = url.clone();
     let mut redirects = 0usize;
@@ -312,27 +353,56 @@ pub fn get(url: &reqwest::Url, accept: &str, max_bytes: u64, what: &str) -> AppR
             )));
         }
         let limit_label = format!("{} MB", max_bytes / (1024 * 1024));
-        if let Some(len) = response.content_length() {
-            if len > max_bytes {
-                return Err(AppError::Validation(format!(
-                    "{what}超过 {limit_label} 上限，未保存"
-                )));
+        if mode == ReadMode::Full {
+            if let Some(len) = response.content_length() {
+                if len > max_bytes {
+                    return Err(AppError::Validation(format!(
+                        "{what}超过 {limit_label} 上限，未保存"
+                    )));
+                }
             }
         }
         let content_type = header_string(&response, reqwest::header::CONTENT_TYPE);
         let content_disposition = header_string(&response, reqwest::header::CONTENT_DISPOSITION);
         let final_url = response.url().clone();
-        let mut bytes = Vec::new();
-        let read = response
-            .by_ref()
-            .take(max_bytes + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| AppError::Unavailable(format!("{what}下载中断，未保存")))?;
-        if read as u64 > max_bytes {
-            return Err(AppError::Validation(format!(
-                "{what}超过 {limit_label} 上限，未保存"
-            )));
-        }
+        let bytes = if mode == ReadMode::Full {
+            let mut bytes = Vec::new();
+            let read = response
+                .by_ref()
+                .take(max_bytes + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| AppError::Unavailable(format!("{what}下载中断，未保存")))?;
+            if read as u64 > max_bytes {
+                return Err(AppError::Validation(format!(
+                    "{what}超过 {limit_label} 上限，未保存"
+                )));
+            }
+            bytes
+        } else {
+            let mut bytes = Vec::with_capacity((max_bytes as usize).min(64 * 1024));
+            let mut chunk = [0u8; 8192];
+            loop {
+                if bytes.len() as u64 >= max_bytes {
+                    bytes.truncate(max_bytes as usize);
+                    break;
+                }
+                let want = (max_bytes as usize - bytes.len()).min(chunk.len());
+                let read = response
+                    .read(&mut chunk[..want])
+                    .map_err(|_| AppError::Unavailable(format!("{what}读取中断")))?;
+                if read == 0 {
+                    break;
+                }
+                bytes.extend_from_slice(&chunk[..read]);
+                if head_end_offset(&bytes).is_some() {
+                    break;
+                }
+            }
+            if let Some(end) = head_end_offset(&bytes) {
+                bytes.truncate(end);
+            }
+            bytes
+        };
         if bytes.is_empty() {
             return Err(AppError::Validation(format!(
                 "{what}下载失败：源站返回了空内容"

@@ -66,7 +66,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 # 智能剪贴板：PNG 编解码 / 内容哈希 / HTML data URI（均为 Cargo.lock 已有传递依赖，版本对齐）
 png = "0.18"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "ico"] }
 sha2 = { version = "0.10", features = ["oid"] }
 base64 = "0.23"
 # 手机同步 v1：载荷加密。XSalsa20-Poly1305 与手机端 tweetnacl secretbox 同一算法，
