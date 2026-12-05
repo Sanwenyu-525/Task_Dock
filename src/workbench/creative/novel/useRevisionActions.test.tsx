@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const api=vi.hoisted(()=>({novelManuscriptRevisionCreate:vi.fn(),novelManuscriptRevisionRestore:vi.fn(),novelManuscriptRevisionDelete:vi.fn()}));
+const api=vi.hoisted(()=>({novelManuscriptRevisionCreate:vi.fn(),novelManuscriptRevisionRestore:vi.fn(),novelManuscriptRevisionDelete:vi.fn(),novelManuscriptRevisionPreview:vi.fn()}));
 vi.mock("./ipc",()=>api);
 import { useRevisionActions } from "./useRevisionActions";
 import { revisionDataFixture, revisionFixture, revisionListFixture } from "./revisionCliFixtures";
@@ -11,7 +11,12 @@ function hook(current=revisionDataFixture()) {
   return renderHook(({projectId="p1",archived=false,current})=>useRevisionActions({projectId,archived,onNotice:notice},current),
     {initialProps:{projectId:"p1",archived:false,current}});
 }
-beforeEach(()=>vi.resetAllMocks());afterEach(cleanup);
+beforeEach(()=>{
+  vi.resetAllMocks();
+  api.novelManuscriptRevisionPreview.mockResolvedValue({projectId:"p1",target:revisionFixture(),chapter:revisionListFixture().chapter,
+    previewHash:"preview",impact:{canRestore:true,canDelete:true,reviewReferencesCleared:1,reviewLocationsMayChange:2}});
+});
+afterEach(cleanup);
 
 it("快照备注绑定打开表单时的正文版本，冲突后保留草稿",async()=>{
   const h=hook();
@@ -28,23 +33,23 @@ it("快照备注绑定打开表单时的正文版本，冲突后保留草稿",as
   expect(api.novelManuscriptRevisionCreate).toHaveBeenLastCalledWith("p1","ch1",{source:"manual",note:""},8);
 });
 it("恢复确认后刷新列表不能把新哈希/版本绑定到旧确认",async()=>{
-  const h=hook();act(()=>h.result.current.setRestoreTarget(revisionFixture()));
+  const h=hook();await act(async()=>h.result.current.setRestoreTarget(revisionFixture()));
   h.rerender({projectId:"p1",archived:false,current:revisionDataFixture({list:revisionListFixture(8)})});
   api.novelManuscriptRevisionRestore.mockRejectedValueOnce(new Error("冲突"));
   await act(()=>h.result.current.restore());
-  expect(api.novelManuscriptRevisionRestore).toHaveBeenCalledWith("p1","r1","body-7",7);
+  expect(api.novelManuscriptRevisionRestore).toHaveBeenCalledWith("p1","r1","body-7",7,"preview");
   expect(h.result.current.restoreTarget).toBeNull();expect(h.result.current.actionError).toBe("冲突");
 });
 it("删除确认绑定快照与历史版本，不能静默接受后来的历史列表",async()=>{
-  const h=hook();act(()=>h.result.current.setDeleteTarget(revisionFixture()));
+  const h=hook();await act(async()=>h.result.current.setDeleteTarget(revisionFixture()));
   h.rerender({projectId:"p1",archived:false,current:revisionDataFixture({list:revisionListFixture(7,4)})});
   api.novelManuscriptRevisionDelete.mockResolvedValue({ok:true});
   await act(()=>h.result.current.deleteSnapshot());
-  expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1","r1",1,3);
+  expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1","r1",1,3,"preview");
 });
 it("归档和 A-B-A 项目切换阻止旧处理器提交",async()=>{
   const current=revisionDataFixture();const h=hook(current);
-  act(()=>h.result.current.setRestoreTarget(revisionFixture()));const stale=h.result.current.restore;
+  await act(async()=>h.result.current.setRestoreTarget(revisionFixture()));const stale=h.result.current.restore;
   h.rerender({projectId:"p1",archived:true,current});await act(()=>stale());
   expect(api.novelManuscriptRevisionRestore).not.toHaveBeenCalled();
   h.rerender({projectId:"p2",archived:false,current:revisionDataFixture({chapterId:"ch2"})});
@@ -52,7 +57,7 @@ it("归档和 A-B-A 项目切换阻止旧处理器提交",async()=>{
   expect(api.novelManuscriptRevisionRestore).not.toHaveBeenCalled();
 });
 it("同轮重复恢复只写一次，切章后的晚到成功不通知或刷新新章节",async()=>{
-  const current=revisionDataFixture();const h=hook(current);act(()=>h.result.current.setRestoreTarget(revisionFixture()));
+  const current=revisionDataFixture();const h=hook(current);await act(async()=>h.result.current.setRestoreTarget(revisionFixture()));
   let resolve!:(value:unknown)=>void;api.novelManuscriptRevisionRestore.mockReturnValue(new Promise((r)=>{resolve=r;}));
   let first!:Promise<void>,second!:Promise<void>;
   act(()=>{first=h.result.current.restore();second=h.result.current.restore();});

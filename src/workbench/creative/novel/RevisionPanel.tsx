@@ -481,6 +481,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
         </div>
 
         <section className="novel-rev-main" aria-label="版本对比">
+          {writeError && <p className="novel-rev-error" role="alert">{writeError}</p>}
           {loadError && !list ? (
             <p className="novel-rev-meta" role="status">
               版本列表读取失败；请在「快照」面板重试，已选的对比目标不会改动正文。
@@ -539,7 +540,6 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                       取消
                     </button>
                   </div>
-                  {writeError && <p className="novel-rev-error" role="alert">{writeError}</p>}
                 </div>
               )}
 
@@ -848,7 +848,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
         confirmLabel="恢复并保留当前正文"
         detail={
           restoreTarget
-            ? `“${revisionLabel(restoreTarget)}”会写回当前章节；恢复前的正文会自动创建一条「恢复前自动快照」，旧版本不会被删除。`
+            ? `“${revisionLabel(restoreTarget.target)}”会写回当前章节。恢复前的正文会自动创建一条「恢复前自动快照」，可能改变 ${restoreTarget.impact.reviewLocationsMayChange} 条审校定位，旧版本保留。`
             : undefined
         }
         onCancel={() => setRestoreTarget(null)}
@@ -862,7 +862,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
         confirmLabel="删除快照"
         detail={
           deleteTarget
-            ? `“${revisionLabel(deleteTarget)}”会从本章版本列表删除；正文、最新快照、审校问题与证据保留，绑定此快照的引用将解除。最新快照作为对照基线不可删除。`
+            ? `“${revisionLabel(deleteTarget.target)}”会从本章版本列表删除，解除 ${deleteTarget.impact.reviewReferencesCleared} 条审校引用。正文、最新快照、审校问题与证据保留。`
             : undefined
         }
         onCancel={() => setDeleteTarget(null)}

@@ -91,8 +91,8 @@
 | `novel_manuscript_revision_get` | `revision get`；项目隔离/完整性与真实 CLI 进程通过，原生待验 |
 | `novel_manuscript_revision_create` | `revision create`；正文版本/原子响应与真实 CLI 进程通过，原生待验 |
 | `novel_manuscript_revision_diff` | `revision diff`；历史/当前正文对比与真实 CLI 进程通过，原生待验 |
-| `novel_manuscript_revision_restore` | `revision restore-impact/restore`；确认/版本/哈希/恢复前快照与真实 CLI 进程通过，原生待验 |
-| `novel_manuscript_revision_delete` | `revision delete-impact/delete`；保留最新及审校证据/真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_restore` | `revision restore-impact/restore`。真实 CLI 与 WebView2 验证新正文和新审校关联均会拒绝旧确认，重新预览后生成恢复前快照。 |
+| `novel_manuscript_revision_delete` | `revision delete-impact/delete`。真实 CLI 与 WebView2 验证新增审校引用后拒绝旧确认，重新预览后只解除引用，保留最新快照、正文和证据。 |
 | `novel_review_snapshot` | `review snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_review_round_save` | `review-round save`。真实 CLI 已验证聚合版本、范围收窄与原子响应，真实 WebView2 已验证新建轮次自动出现。 |
 | `novel_review_round_delete` | `review-round delete-impact/delete`；完整问题/历史指纹、级联与冻结重放通过，原生联动待验 |
@@ -472,6 +472,12 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 线索关联目标改名后，线索自身版本可以保持不变。桌面现在从同一业务核心读取影响及指纹，在确认框展示关联和状态历史的实际数量。确认删除时在同一写事务重算指纹，版本或影响已变化时拒绝旧确认。再次预览并确认后删除线索及其从属数据，保留关联目标和正文。
 
 既有快照 IPC 增加可选 `deleteId`，既有删除 IPC 增加可选 `previewHash`。旧调用形状和 CLI 响应保持兼容，当前桌面只允许使用完整预览确认。无迁移，已发布操作数量保持 119 项。Breaking Change: No。
+
+### 桌面稿件历史复用 CLI 影响预览（2026-12-05）
+
+稿件历史的删除和恢复在桌面显示真实影响计数。删除校验绑定该快照的审校引用，恢复校验正文、历史与本章审校关联。再次确认时由写事务重算同一指纹，范围变化后须重新预览。恢复前自动保存当前正文，删除仅解除快照关联并保留审校文字和证据。
+
+既有快照详情 IPC 增加可选 `previewAction` 供桌面读取 `restore` 或 `delete` 预览，两个写入 IPC 增加可选 `previewHash`。旧调用和 CLI 响应形状兼容，无迁移及新增操作。Breaking Change: No。
 
 ### 公共写作事项的额外链路（2026-12-04，进行中）
 

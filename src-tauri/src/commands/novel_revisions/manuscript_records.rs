@@ -1,5 +1,16 @@
 //! 正文不可变快照的连接内核心，UI 与 CLI 共用。
 use super::*;
+use sha2::{Digest, Sha256};
+
+pub fn content_hash(content: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(content.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 pub fn snapshot_version(conn: &Connection, id: &str, created: &str) -> AppResult<i64> {
     Ok(

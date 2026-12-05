@@ -101,6 +101,13 @@ fn manuscript_restore_checks_chapter_aba_and_full_review_evidence_fingerprint() 
     let initial = preview(&db, &p, id, Action::Restore);
     bind_issue(&db, &chapter, id);
     assert!(matches!(
+        business::revision_restore_checked_impl(
+            &db, "cli-novel", id, initial["chapter"]["contentSha256"].as_str().unwrap(),
+            initial["chapter"]["revision"].as_i64(), initial["previewHash"].as_str(),
+        ),
+        Err(AppError::Conflict(_))
+    ));
+    assert!(matches!(
         command(
             &db,
             &p,
@@ -162,7 +169,16 @@ fn manuscript_delete_keeps_latest_and_issue_evidence_rolls_back_and_replays() {
     )
     .is_err());
     let id = first["id"].as_str().unwrap();
+    let unbound = business::revision_read_impl(&db, "cli-novel", id, Some(Action::Delete)).unwrap();
+    assert_eq!(unbound, preview(&db, &p, id, Action::Delete));
     bind_issue(&db, &chapter, id);
+    assert!(matches!(
+        business::revision_delete_checked_impl(
+            &db, "cli-novel", id, unbound["target"]["revision"].as_i64(),
+            unbound["chapter"]["historyRevision"].as_i64(), unbound["previewHash"].as_str(),
+        ),
+        Err(AppError::Conflict(_))
+    ));
     let initial = preview(&db, &p, id, Action::Delete);
     db.with_transaction(|conn| {
         conn.execute(
@@ -350,6 +366,7 @@ fn manuscript_ui_history_cleanup_does_not_read_or_rewrite_current_body() {
         first["id"].as_str().unwrap(),
         Some(1),
         Some(2),
+        None,
     )
     .unwrap();
     db.with_read(|conn| {

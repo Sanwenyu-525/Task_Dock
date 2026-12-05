@@ -369,7 +369,7 @@ export { novelStoryThreadSnapshot, novelStoryThreadSave, novelStoryThreadDelete,
 
 // ── 正文版本与修订审校（Phase 4，v107） ──────────────────────────────
 
-export { novelManuscriptRevisionList, novelManuscriptRevisionGet, novelManuscriptRevisionCreate, novelManuscriptRevisionDiff, novelManuscriptRevisionRestore, novelManuscriptRevisionDelete } from "./manuscriptIpc";
+export { novelManuscriptRevisionList, novelManuscriptRevisionGet, novelManuscriptRevisionCreate, novelManuscriptRevisionDiff, novelManuscriptRevisionPreview, novelManuscriptRevisionRestore, novelManuscriptRevisionDelete } from "./manuscriptIpc";
 
 export { novelReviewSnapshot, novelReviewRoundSave, novelReviewRoundDelete, novelReviewIssueSave, novelReviewIssueDelete } from "./reviewIpc";
 

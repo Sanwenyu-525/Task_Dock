@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   novelManuscriptRevisionGet: vi.fn(),
   novelManuscriptRevisionList: vi.fn(),
   novelManuscriptRevisionRestore: vi.fn(),
+  novelManuscriptRevisionPreview: vi.fn(),
   novelReviewSnapshot: vi.fn(),
   novelVolumeList: vi.fn(),
 }));
@@ -282,16 +283,18 @@ describe("RevisionPanel 快照列表与全文预览", () => {
 
   it("删除非最新快照必须二次确认，并调用删除命令", async () => {
     withRevisions();
+    const { chapter, revisions: [, target] } = listData();
+    api.novelManuscriptRevisionPreview.mockResolvedValue({ projectId: "p1", target, chapter, previewHash: "preview", impact: { canDelete: true, reviewReferencesCleared: 1 } });
     render(<RevisionPanel {...props()} />);
 
     const delBtn = (await screen.findByRole("button", { name: "删除第 1 版快照" })) as HTMLButtonElement;
     await waitFor(() => expect(delBtn.disabled).toBe(false));
     fireEvent.click(delBtn);
-    expect(await screen.findByText("删除这个历史快照？")).toBeTruthy();
+    expect(await screen.findByText(/解除 1 条审校引用/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "删除快照" }));
 
     await waitFor(() =>
-      expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1", "rev-1", 1, 3),
+      expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1", "rev-1", 1, 3, "preview"),
     );
   });
 

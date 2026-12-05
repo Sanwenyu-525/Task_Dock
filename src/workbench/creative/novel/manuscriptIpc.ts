@@ -17,6 +17,19 @@ export function novelManuscriptRevisionGet(projectId: string, revisionId: string
   });
 }
 
+export type ManuscriptPreviewAction = "restore" | "delete";
+export type ManuscriptActionPreview = {
+  projectId: string;
+  target: NovelManuscriptRevision;
+  chapter: { id: string; revision: number; historyRevision: number; contentSha256: string };
+  previewHash: string;
+  impact: { canRestore: boolean; canDelete: boolean; reviewReferencesCleared: number; reviewLocationsMayChange: number };
+};
+
+export function novelManuscriptRevisionPreview(projectId: string, revisionId: string, previewAction: ManuscriptPreviewAction) {
+  return creativeInvoke<ManuscriptActionPreview>("novel_manuscript_revision_get", { projectId, revisionId, previewAction });
+}
+
 /** 为当前正文创建快照；只允许 manual / milestone，且拒绝与最近快照同内容。 */
 export function novelManuscriptRevisionCreate(
   projectId: string,
@@ -52,22 +65,25 @@ export function novelManuscriptRevisionRestore(
   projectId: string,
   revisionId: string,
   expectedContentSha256: string,
-  expectedRevision?: number,
+  expectedRevision: number,
+  previewHash: string,
 ) {
   return creativeInvoke<NovelRevisionRestoreResult>("novel_manuscript_revision_restore", {
     projectId,
     revisionId,
     expectedContentSha256,
     expectedRevision,
+    previewHash,
   });
 }
 
 /** 删除非最新的历史快照，释放「每章 500 个快照」上限；最新快照不可删。 */
-export function novelManuscriptRevisionDelete(projectId: string, revisionId: string, expectedRevision?: number, expectedHistoryRevision?: number) {
+export function novelManuscriptRevisionDelete(projectId: string, revisionId: string, expectedRevision: number, expectedHistoryRevision: number, previewHash: string) {
   return creativeInvoke<{ ok: true }>("novel_manuscript_revision_delete", {
     projectId,
     revisionId,
     expectedRevision,
     expectedHistoryRevision,
+    previewHash,
   });
 }

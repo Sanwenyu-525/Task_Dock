@@ -74,7 +74,7 @@ pub fn revision_restore_impl(
     revision_id: &str,
     expected_content_sha256: &str,
 ) -> AppResult<NovelRevisionRestoreResult> {
-    revision_restore_checked_impl(db, project_id, revision_id, expected_content_sha256, None)
+    revision_restore_checked_impl(db, project_id, revision_id, expected_content_sha256, None, None)
 }
 pub fn revision_restore_checked_impl(
     db: &Db,
@@ -82,8 +82,13 @@ pub fn revision_restore_checked_impl(
     revision_id: &str,
     expected_hash: &str,
     expected_revision: Option<i64>,
+    preview_hash: Option<&str>,
 ) -> AppResult<NovelRevisionRestoreResult> {
     db.with_transaction(|conn| {
+        if let Some(hash) = preview_hash {
+            let version = expected_revision.ok_or_else(|| AppError::Validation("恢复预览需要正文版本".into()))?;
+            require_manuscript_action_preview(conn, project_id, revision_id, ManuscriptAction::Restore, version, hash)?;
+        }
         revision_restore_in_conn(
             conn,
             project_id,
@@ -194,7 +199,7 @@ pub fn revision_restore_in_conn(
 ///   问题本身与证据保留；
 /// - 快照表本身仍禁止 UPDATE（触发器不变），删除是唯一清理方式。
 pub fn revision_delete_impl(db: &Db, project_id: &str, revision_id: &str) -> AppResult<()> {
-    revision_delete_checked_impl(db, project_id, revision_id, None, None)
+    revision_delete_checked_impl(db, project_id, revision_id, None, None, None)
 }
 pub fn revision_delete_checked_impl(
     db: &Db,
@@ -202,8 +207,13 @@ pub fn revision_delete_checked_impl(
     revision_id: &str,
     expected: Option<i64>,
     expected_history: Option<i64>,
+    preview_hash: Option<&str>,
 ) -> AppResult<()> {
     db.with_transaction(|conn| {
+        if let Some(hash) = preview_hash {
+            let version = expected.ok_or_else(|| AppError::Validation("删除预览需要快照版本".into()))?;
+            require_manuscript_action_preview(conn, project_id, revision_id, ManuscriptAction::Delete, version, hash)?;
+        }
         revision_delete_in_conn(
             conn,
             project_id,

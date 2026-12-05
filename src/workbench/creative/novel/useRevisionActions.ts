@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import type { CreativeModuleProps } from "../types";
 import type { NovelManuscriptRevision, RevisionSource } from "./revisionsReview";
-import { novelManuscriptRevisionCreate, novelManuscriptRevisionRestore, novelManuscriptRevisionDelete } from "./ipc";
+import { novelManuscriptRevisionCreate, novelManuscriptRevisionRestore, novelManuscriptRevisionDelete, novelManuscriptRevisionPreview } from "./ipc";
+import type { ManuscriptActionPreview, ManuscriptPreviewAction } from "./manuscriptIpc";
 import { useNovelWriteSession, requireNovelRevision } from "./useNovelWriteSession";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { errorText } from "./shared";
 import type { RevisionData } from "./useRevisionData";
 
-type RestoreTarget = NovelManuscriptRevision & { expectedContentSha256: string; expectedRevision?: number };
-type DeleteTarget = NovelManuscriptRevision & { expectedHistoryRevision?: number };
 /** 确认与快照备注绑定打开时的版本；后续回读不能替换确认基线。 */
 export function useRevisionActions(
   { projectId, archived, onNotice }: Pick<CreativeModuleProps, "projectId" | "archived" | "onNotice">,
@@ -21,8 +20,8 @@ export function useRevisionActions(
   const [note, setNote] = useState("");
   const [createOpen, setOpen] = useState(false);
   const creationRevision = useRef<number | undefined>(undefined);
-  const [restoreTarget, setRestore] = useState<RestoreTarget | null>(null);
-  const [deleteTarget, setDelete] = useState<DeleteTarget | null>(null);
+  const [restoreTarget, setRestore] = useState<ManuscriptActionPreview | null>(null);
+  const [deleteTarget, setDelete] = useState<ManuscriptActionPreview | null>(null);
   function discard() { setOpen(false); setNote(""); setSource("manual"); creationRevision.current = undefined; }
   useEffect(() => { discard(); setBusy(false); setActionError(null); setRestore(null); setDelete(null); }, [projectId, data.chapterId]);
   useModuleGuard({ id: `novel-revisions:${projectId}`, label: "快照备注", dirty: createOpen && (note.length > 0 || source !== "manual"), discard });
@@ -34,10 +33,42 @@ export function useRevisionActions(
     setOpen(true); setActionError(null);
   }
   function setRestoreTarget(value: NovelManuscriptRevision | null) {
-    setRestore(value ? { ...value, expectedContentSha256: data.list?.chapter.contentSha256 ?? "", expectedRevision: data.list?.chapter.revision } : null);
+    if (value) void preparePreview(value, "restore");
+    else setRestore(null);
   }
   function setDeleteTarget(value: NovelManuscriptRevision | null) {
-    setDelete(value ? { ...value, expectedHistoryRevision: data.list?.chapter.historyRevision } : null);
+    if (value) void preparePreview(value, "delete");
+    else setDelete(null);
+  }
+  async function preparePreview(value: NovelManuscriptRevision, action: ManuscriptPreviewAction) {
+    if (!data.scopeReady || !data.list) return;
+    const ticket = session.begin(); if (!ticket) return;
+    setBusy(true); setActionError(null);
+    try {
+      const preview = await novelManuscriptRevisionPreview(projectId, value.id, action);
+      if (!ticket.current()) return;
+      if (preview?.projectId !== projectId || preview.target?.id !== value.id || preview.target.revision !== requireNovelRevision(value.revision) ||
+          preview.chapter?.id !== data.chapterId || !preview.previewHash || !preview.chapter.contentSha256) {
+        throw new Error("未取得当前快照的影响预览，请重新读取版本列表");
+      }
+      if (action === "restore") {
+        if (!preview.impact?.canRestore || preview.chapter.revision !== requireNovelRevision(data.list.chapter.revision) ||
+            !Number.isSafeInteger(preview.impact.reviewLocationsMayChange)) {
+          throw new Error("当前正文已变化或无法恢复此快照，请重新读取版本列表");
+        }
+        setRestore(preview);
+      } else {
+        if (!preview.impact?.canDelete || preview.chapter.historyRevision !== requireNovelRevision(data.list.chapter.historyRevision) ||
+            !Number.isSafeInteger(preview.impact.reviewReferencesCleared)) {
+          throw new Error("稿件历史已变化或无法删除此快照，请重新读取版本列表");
+        }
+        setDelete(preview);
+      }
+    } catch (error) {
+      if (!ticket.current()) return;
+      const message = errorText(error); setActionError(message); onNotice("error", message);
+      await data.loadVersions(data.chapterId, data.selectedId);
+    } finally { if (ticket.finish()) setBusy(false); }
   }
   async function createSnapshot() {
     if (!data.scopeReady || !data.list || !createOpen) return;
@@ -56,11 +87,11 @@ export function useRevisionActions(
   }
   async function restore() {
     if (!data.scopeReady || !restoreTarget) return;
-    const target = restoreTarget;
+    const { target, chapter, previewHash } = restoreTarget;
     const ticket = session.begin(); if (!ticket) return;
     setBusy(true); setActionError(null);
     try {
-      const saved = await novelManuscriptRevisionRestore(projectId, target.id, target.expectedContentSha256, requireNovelRevision(target.expectedRevision));
+      const saved = await novelManuscriptRevisionRestore(projectId, target.id, chapter.contentSha256, chapter.revision, previewHash);
       if (!ticket.current()) return;
       setRestore(null); await data.loadVersions(data.chapterId, target.id);
       if (ticket.current()) onNotice("ok", `已恢复第 ${saved.restoredFromRevisionNo} 版；恢复前正文已保存为自动快照`);
@@ -72,11 +103,11 @@ export function useRevisionActions(
   }
   async function deleteSnapshot() {
     if (!data.scopeReady || !deleteTarget) return;
-    const target = deleteTarget;
+    const { target, chapter, previewHash } = deleteTarget;
     const ticket = session.begin(); if (!ticket) return;
     setBusy(true); setActionError(null);
     try {
-      await novelManuscriptRevisionDelete(projectId, target.id, requireNovelRevision(target.revision), requireNovelRevision(target.expectedHistoryRevision));
+      await novelManuscriptRevisionDelete(projectId, target.id, requireNovelRevision(target.revision), chapter.historyRevision, previewHash);
       if (!ticket.current()) return;
       setDelete(null); await data.loadVersions(data.chapterId, data.selectedId === target.id ? null : data.selectedId);
       if (ticket.current()) onNotice("ok", `已删除第 ${target.revisionNo} 版快照`);

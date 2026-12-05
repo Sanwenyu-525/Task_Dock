@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { attachMainWindow, listTargets } from "./acceptance/cdp-main-window.mjs";
 import { verifyCreativeScenarios } from "./acceptance/novel-cli-creative-scenarios.mjs";
+import { verifyManuscriptScenario } from "./acceptance/novel-cli-manuscript-scenarios.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
@@ -357,6 +358,7 @@ try {
     return { createdProjectId: external.id };
   });
   await verifyCreativeScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
+  await verifyManuscriptScenario({ workspace, button, visible, until, check, cli, scope, saveNovel });
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";

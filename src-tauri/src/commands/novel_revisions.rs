@@ -14,7 +14,6 @@
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tauri::State;
@@ -566,16 +565,6 @@ fn ensure_scene(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> 
     }
 }
 
-pub fn content_hash(content: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(content.as_bytes());
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 fn count_words(content: &str) -> i64 {
     content.chars().filter(|c| !c.is_whitespace()).count() as i64
 }
@@ -648,6 +637,8 @@ fn issue_status_allowed(from: &str, to: &str) -> bool {
 
 mod manuscript_reads;
 pub use manuscript_reads::*;
+mod manuscript_previews;
+pub use manuscript_previews::*;
 mod manuscript_records;
 pub use manuscript_records::*;
 mod manuscript_diff;
@@ -792,8 +783,9 @@ pub fn novel_manuscript_revision_get(
     db: State<'_, Arc<Db>>,
     project_id: String,
     revision_id: String,
-) -> AppResult<NovelManuscriptRevisionDetail> {
-    revision_get_impl(&db, &project_id, &revision_id)
+    preview_action: Option<ManuscriptAction>,
+) -> AppResult<serde_json::Value> {
+    revision_read_impl(&db, &project_id, &revision_id, preview_action)
 }
 
 #[tauri::command]
@@ -831,6 +823,7 @@ pub fn novel_manuscript_revision_restore(
     revision_id: String,
     expected_content_sha256: String,
     expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelRevisionRestoreResult> {
     revision_restore_checked_impl(
         &db,
@@ -838,6 +831,7 @@ pub fn novel_manuscript_revision_restore(
         &revision_id,
         &expected_content_sha256,
         expected_revision,
+        preview_hash.as_deref(),
     )
 }
 
@@ -848,6 +842,7 @@ pub fn novel_manuscript_revision_delete(
     revision_id: String,
     expected_revision: Option<i64>,
     expected_history_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelRevisionReviewOk> {
     revision_delete_checked_impl(
         &db,
@@ -855,6 +850,7 @@ pub fn novel_manuscript_revision_delete(
         &revision_id,
         expected_revision,
         expected_history_revision,
+        preview_hash.as_deref(),
     )?;
     Ok(NovelRevisionReviewOk { ok: true })
 }
