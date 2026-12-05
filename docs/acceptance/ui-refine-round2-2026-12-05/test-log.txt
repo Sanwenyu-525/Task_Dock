@@ -1,0 +1,236 @@
+=== UI 精修第二轮 · 最终验收执行 2026-12-05 17:37:19（代码与截图均为最终版本） ===
+
+
+===== npm run test -- src/components/apps/appsLayout.contract.test.ts =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/apps/appsLayout.contract.test.ts
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/apps/appsLayout.contract.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m7 passed[39m[22m[90m (7)[39m
+[2m   Start at [22m 17:37:21
+[2m   Duration [22m 804ms[2m (transform 56ms, setup 29ms, collect 72ms, tests 6ms, environment 0ms, prepare 270ms)[22m
+
+EXITCODE=0
+
+
+===== npm run test -- src/components/apps/AppsPanel.test.tsx =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/apps/AppsPanel.test.tsx
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/apps/AppsPanel.test.tsx [2m([22m[2m40 tests[22m[2m)[22m[33m 4390[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m40 passed[39m[22m[90m (40)[39m
+[2m   Start at [22m 17:37:23
+[2m   Duration [22m 12.03s[2m (transform 1.15s, setup 28ms, collect 3.72s, tests 4.39s, environment 3.05s, prepare 363ms)[22m
+
+EXITCODE=0
+
+
+===== npm run test -- src/components/apps/browser/BrowserWorkspace.test.tsx =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/apps/browser/BrowserWorkspace.test.tsx
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+stderr | src/components/apps/browser/BrowserWorkspace.test.tsx > BrowserWorkspace > 只显示网址目标，左栏计数来自真实字段
+Received `false` for a non-boolean attribute `expanded`.
+
+If you want to write it to the DOM, pass a string instead: expanded="false" or expanded={value.toString()}.
+
+If you used to conditionally omit it with expanded={condition && value}, pass expanded={condition ? value : undefined} instead.
+
+stderr | src/components/apps/browser/BrowserWorkspace.test.tsx > BrowserWorkspace > 删除需要确认，确认后调用后端并刷新
+In HTML, <p> cannot be a descendant of <p>.
+This will cause a hydration error.
+
+  <BrowserWorkspace onBack={function onBack}>
+    <div className="browser-pa...">
+      <WorkbenchPageHeader>
+      <WorkspaceSplit>
+      <ConfirmDialog open={true} title="删除网址" detail={<Fragment>} confirmLabel="删除" cancelLabel="取消" danger={true} ...>
+        <Dialog open={true} onClose={function onCancel} size="sm" dismissOnScrim={false} ariaLabel="删除网址" ...>
+          <div ref={{current:null}} className="ui-dialog-..." onMouseDown={function onMouseDown}>
+            <div ref={{current:null}} className={"ui-dialo..."} role="dialog" aria-modal="true" aria-label="删除网址" ...>
+              <header>
+              <div className="ui-dialog-...">
+>               <p className="ui-confirm-detail">
+>                 <p>
+                  ...
+              ...
+
+<p> cannot contain a nested <p>.
+See this log for the ancestor stack trace.
+
+ [32m✓[39m src/components/apps/browser/BrowserWorkspace.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 469[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m10 passed[39m[22m[90m (10)[39m
+[2m   Start at [22m 17:37:36
+[2m   Duration [22m 6.06s[2m (transform 810ms, setup 19ms, collect 3.07s, tests 469ms, environment 1.87s, prepare 186ms)[22m
+
+EXITCODE=0
+
+
+===== npm run test -- src/components/shelf/ShelfItemCard.test.tsx =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/shelf/ShelfItemCard.test.tsx
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/shelf/ShelfItemCard.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 86[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m6 passed[39m[22m[90m (6)[39m
+[2m   Start at [22m 17:37:44
+[2m   Duration [22m 5.61s[2m (transform 889ms, setup 20ms, collect 3.21s, tests 86ms, environment 1.60s, prepare 225ms)[22m
+
+EXITCODE=0
+
+
+===== npm run test -- src/components/shelf/ShelfWorkspace.interaction.test.tsx =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/shelf/ShelfWorkspace.interaction.test.tsx
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/shelf/ShelfWorkspace.interaction.test.tsx [2m([22m[2m24 tests[22m[2m)[22m[33m 3716[2mms[22m[39m
+   [33m[2m✓[22m[39m 缩略图与灯箱[2m > [22m点击图片缩略图直接打开灯箱；点击名称仍打开详情 [33m 430[2mms[22m[39m
+   [33m[2m✓[22m[39m 分区标题折叠与数量口径[2m > [22m折叠保留缓存，展开按已加载条数刷新而不是回到第一页 [33m 304[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m24 passed[39m[22m[90m (24)[39m
+[2m   Start at [22m 17:37:50
+[2m   Duration [22m 10.79s[2m (transform 1.47s, setup 32ms, collect 4.58s, tests 3.72s, environment 1.82s, prepare 237ms)[22m
+
+EXITCODE=0
+
+
+===== npm run test -- src/components/shelf/ShelfWorkspace.drop.test.tsx =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/shelf/ShelfWorkspace.drop.test.tsx
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/shelf/ShelfWorkspace.drop.test.tsx [2m([22m[2m55 tests[22m[2m)[22m[33m 8260[2mms[22m[39m
+   [33m[2m✓[22m[39m 完整暂存架拖入 · 真实事件链[2m > [22m切到「投递目标管理」后清整页高亮、订阅保留（投递区仍按落点路由） [33m 379[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m55 passed[39m[22m[90m (55)[39m
+[2m   Start at [22m 17:38:02
+[2m   Duration [22m 15.40s[2m (transform 1.44s, setup 21ms, collect 4.49s, tests 8.26s, environment 1.88s, prepare 207ms)[22m
+
+EXITCODE=0
+
+
+===== npm run test -- src/components/collection/CollectionPanel.test.tsx =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/collection/CollectionPanel.test.tsx
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+stderr | src/components/collection/CollectionPanel.test.tsx > CollectionPanel > setTab(inbox)（如 Ctrl+5 或旧调用方）驱动子页回到快速收集
+The current testing environment is not configured to support act(...)
+
+ [32m✓[39m src/components/collection/CollectionPanel.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 255[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 17:38:19
+[2m   Duration [22m 5.38s[2m (transform 745ms, setup 20ms, collect 2.66s, tests 255ms, environment 1.87s, prepare 214ms)[22m
+
+EXITCODE=0
+
+
+===== npm run test -- src/components/collection/CollectionRail.test.tsx =====
+
+> task-dock@0.5.0 test
+> vitest run src/components/collection/CollectionRail.test.tsx
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/collection/CollectionRail.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 226[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 17:38:26
+[2m   Duration [22m 5.05s[2m (transform 714ms, setup 23ms, collect 2.56s, tests 226ms, environment 1.62s, prepare 172ms)[22m
+
+EXITCODE=0
+
+
+===== npm run typecheck =====
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/workbench/creative/development/GitRiskPanel.tsx(566,17): error TS2367: This comparison appears to be unintentional because the types '"branch"' and '"commits"' have no overlap.
+src/workbench/creative/development/GitRiskPanel.tsx(755,40): error TS2304: Cannot find name 'ShieldCheck'.
+src/workbench/ProjectManagementPanel.test.tsx(13,1): error TS6133: 'openExternalUrl' is declared but its value is never read.
+EXITCODE=2
+
+
+===== npm run styles:guard =====
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs
+
+
+[styles-guard] 没有待检查的样式改动，通过。
+EXITCODE=0
+
+
+===== npm run build =====
+
+> task-dock@0.5.0 build
+> tsc --noEmit && vite build
+
+src/workbench/creative/development/GitRiskPanel.tsx(566,17): error TS2367: This comparison appears to be unintentional because the types '"branch"' and '"commits"' have no overlap.
+src/workbench/creative/development/GitRiskPanel.tsx(755,40): error TS2304: Cannot find name 'ShieldCheck'.
+src/workbench/ProjectManagementPanel.test.tsx(13,1): error TS6133: 'openExternalUrl' is declared but its value is never read.
+EXITCODE=2
+
+
+===== 样式守卫定向审计：本轮四个 CSS 文件 =====
+
+[styles-guard] 1 个样式文件：未新增字面值，通过。
+
+[styles-guard] 1 个样式文件：未新增字面值，通过。
+
+[styles-guard] 1 个样式文件：未新增字面值，通过。
+
+[styles-guard] 发现 1 个文件新增字面值（基线 HEAD）：
+
+  src/components/shelf/shelf-ui.css
+    间距字面值：39 → 43（+4）
+      · L115 gap: 5px
+      · L116 padding: 2px var(--space-3-5) 2px
+      · L131 padding: 0 7px
+      · L148 padding: 0 5px
+    裸 z-index：0 → 1（+1）
+      · L1692 z-index: 24
+
+  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；
+  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）；排版/定位属性（flex、order、margin、宽高、position）不计。
+  内联颜色改用语义 Token（var(--text-*) / var(--surface-*) / var(--status-*)），动态值请落到数据。
