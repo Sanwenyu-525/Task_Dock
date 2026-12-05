@@ -35,6 +35,19 @@ it("只刷新目标项目的已提交操作，去重并合并批次，允许中�
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+it("项目列表可监听任意项目的已提交变更，忽略进行中的创建与业务内变更", () => {
+  const refresh = vi.fn();
+  const kinds = ["project"];
+  renderHook(() => useProjectOperationRefresh(null, kinds, refresh));
+  publish(operation("creating", { projectId: "new", resourceKind: "project", status: "running" }), operation("character"));
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).not.toHaveBeenCalled();
+  publish(operation("creating", { projectId: "new", resourceKind: "project" }),
+    operation("renamed", { projectId: "other", resourceKind: "project" }));
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
 it("编辑和隐藏时暂停，恢复只补读一次，卸载取消尚未触发的刷新", () => {
   const refresh = vi.fn();
   const hook = renderHook(({ blocked }) => useProjectOperationRefresh("p1", KINDS, refresh, blocked),

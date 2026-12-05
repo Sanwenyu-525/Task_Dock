@@ -95,6 +95,7 @@ import "./createProjectDialog.css";
 import { useLocale } from "../hooks/useLocale";
 import { useNavDragSort } from "../hooks/useNavDragSort";
 import { useNavOrderDraft } from "../hooks/useNavOrderDraft";
+import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
 import { useTasksStore } from "../store/useTasksStore";
 import { useActionsStore, attentionCount } from "../store/useActionsStore";
 import { useCaptureStore } from "../store/useCaptureStore";
@@ -366,6 +367,7 @@ function measureWorkbenchNavLabelFit(root: HTMLElement): number | null {
 
 /** 启动门读请求上限：超过即按失败处理，给出原因与重试（不无限 loading）。 */
 const BOOT_READ_TIMEOUT_MS = 12_000;
+const PROJECT_OPERATION_KINDS = ["project"];
 /** 启动门停留超过该时长仍未完成时，在加载卡片上说明还在等哪一段。 */
 const BOOT_SLOW_HINT_MS = 12_000;
 
@@ -738,28 +740,29 @@ export default function WorkbenchShell() {
   const navLabelsCompact = navPresentation.compact;
 
   // ── 项目列表读写 ────────────────────────────────────────────────────
+  const projectListRequest = useRef(0);
   const refreshProjects = useCallback(async (): Promise<WorkspaceProject[]> => {
+    const request = ++projectListRequest.current;
     setProjectsError(null);
     try {
-      // 初始化读请求必须有上限：IPC 若挂起，启动门会永远等不到 projectHydrated，
-      // 表现为「窗口在但一直正在恢复工作台」。超时按失败处理并给出重试。
       const response = await withTimeout(
         workspaceProjectList(),
         BOOT_READ_TIMEOUT_MS,
         `读取项目列表超过 ${Math.round(BOOT_READ_TIMEOUT_MS / 1000)} 秒未返回`,
       );
-      setProjects(response.projects);
+      if (request === projectListRequest.current) setProjects(response.projects);
       return response.projects;
     } catch (e) {
+      if (request !== projectListRequest.current) return [];
       const message = errorMessage(e);
       setProjectsError(message);
       showToast(`读取项目列表失败：${message}`, { kind: "error" });
       return [];
     } finally {
-      setProjectsLoading(false);
+      if (request === projectListRequest.current) setProjectsLoading(false);
     }
   }, [showToast]);
-
+  useProjectOperationRefresh(null, PROJECT_OPERATION_KINDS, () => { void refreshProjects(); });
   const refreshDevProjects = useCallback(async () => {
     try {
       const response = await devProjectList();
@@ -1932,10 +1935,7 @@ export default function WorkbenchShell() {
     );
     track(
       onWorkspaceProjectsChanged((payload) => {
-        // 外部入口（其他窗口/创建服务）新建项目后顶栏项目列表自动刷新；
-        // 本窗口自己的创建已由中枢 onCreate 刷新（origin="workspace" 跳过，
-        // 与上方 settings-changed 同一来源过滤模式）。origin 缺失按外部处理，
-        // 宁可多刷一次列表也不让新项目不可见。
+        // 本窗口的创建由 onCreate 刷新。其他窗口仍使用事件通知。
         if (payload.origin === "workspace") return;
         void refreshProjects();
       }),

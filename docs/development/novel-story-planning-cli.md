@@ -1,6 +1,6 @@
 # 小说故事规划 CLI 接入
 
-最新进展（2026-12-03）：CLI固定业务79/79、增量辅助读取3/3，覆盖当前82项已发布小说IPC；三个共享界面已接入版本保护与删除预览，原生联动仍待验收；历史批次的数量保留在各节，当前状态以[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)为准。
+最新进展（2026-12-05）：CLI 固定业务 79/79、增量辅助读取 3/3，覆盖当前 82 项已发布小说 IPC。已通过八组真实桌面脚本场景，原生验收按[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)逐项记录。
 
 ## 根因与修改
 
@@ -228,5 +228,7 @@ node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --ori
 脚本创建新数据目录并运行独立 CLI。在真实 Tauri WebView2 中执行控件操作，再通过 CLI 和 SQLite 核对版本、持久状态以及正文保留。结果和二进制 SHA-256 写入 `tmp/acceptance/novel-cli/run-*/evidence.json`。覆盖项目基础信息与目标资料的旧稿保护、共用事项、本章资料、时间线与场景接收外部提交、审校与连续性接收外部写入、世界观解绑。原生窗口手感和正式安装包未在脚本中验证。
 
 最终 CLI 构建与 `7aac124` 隔离 Dev 实例运行七组场景通过，证据 `tmp/acceptance/novel-cli/run-wdNHd0/evidence.json`。脚本先启动主应用迁移数据库，CLI 写完测试数据后再打开工作台，避免建库和工作台首次读取互相竞态。
+
+新增工作台项目选择器用例。旧版仅监听桌面事件，CLI 新项目已提交但打开的列表始终未显示它。工作台复用 Operation 订阅监听项目根提交，并避免较旧的并发读取覆盖最新列表。修复前证据 `tmp/acceptance/novel-cli/run-HdOnff/evidence.json`，在同一 CLI 和 Dev 后端加修复后的前端复跑八组全过，证据 `tmp/acceptance/novel-cli/run-CZkTKX/evidence.json`。相关前端回归 61 项通过。
 
 CLI 项目根补齐 `--goal` 更新与 `summary.targetDate` 回读。真实进程用遗留项目发现没有活动计划时会出现 `DATABASE` 错误，根因是把空 `active_plan_id` 解码为必填字符串。现按可空字段读取，旧项目无需迁移即可返回详情。Rust 项目更新 5 项通过，独立注册 Agent 进程组通过，包含无活动计划、设置及清空目标与日期、旧版本和多余参数拒绝。证据 `project-metadata-rust-tests-final.log`、`project-metadata-real-process-final.log`、`project-metadata-process-hashes.json`。

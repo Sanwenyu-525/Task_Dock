@@ -3,16 +3,16 @@ import { useAgentOperationsStore } from "../store/useAgentOperationsStore";
 import { useFullViewVisible } from "./useMainUiVisible";
 type RecentOperations = ReturnType<typeof useAgentOperationsStore.getState>["recent"];
 
-/** 复用统一操作同步；隐藏/编辑期间停订阅，恢复时补读一次，不另建 IPC 轮询。 */
+/** 复用统一操作同步。项目 ID 为 null 时监听匹配资源类型的所有项目，用于项目列表。 */
 export function useProjectOperationRefresh(
-  projectId: string,
+  projectId: string | null,
   resourceKinds: readonly string[],
   refresh: () => void,
   blocked = false,
 ): void {
   const visible = useFullViewVisible();
   const refreshRef = useRef(refresh);
-  const scopeRef = useRef<{ projectId: string; kinds: readonly string[]; seen: Set<string>; pending: boolean; recent: RecentOperations } | null>(null);
+  const scopeRef = useRef<{ projectId: string | null; kinds: readonly string[]; seen: Set<string>; pending: boolean; recent: RecentOperations } | null>(null);
   useEffect(() => { refreshRef.current = refresh; });
   // 调用方传稳定的模块常量，避免表单重渲染反复订阅。
   useEffect(() => {
@@ -28,7 +28,7 @@ export function useProjectOperationRefresh(
       for (const op of recent) {
         if (op.status !== "committed" || scope.seen.has(op.id)) continue;
         scope.seen.add(op.id);
-        if (op.projectId === projectId && resourceKinds.includes(op.resourceKind)) scope.pending = true;
+        if ((projectId === null || op.projectId === projectId) && resourceKinds.includes(op.resourceKind)) scope.pending = true;
       }
       // 有界 FIFO，不能清空导致同批历史记录反复刷新。
       while (scope.seen.size > 500) scope.seen.delete(scope.seen.values().next().value!);

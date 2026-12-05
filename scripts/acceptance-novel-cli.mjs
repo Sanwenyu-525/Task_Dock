@@ -345,6 +345,16 @@ try {
     assert.equal(chapterNode(), body);
     return { worldviewsRemaining: 0, referencesRemaining: 0 };
   });
+
+  await check("工作台项目列表接收 CLI 新建项目", async () => {
+    const picker = workspace.getByRole("combobox", { name: "工作空间项目" });
+    await picker.click();
+    await visible(workspace.getByRole("option", { name: /桌面保存后的项目/ }));
+    const external = cli("project", "create", "--name", "CLI 新建的另一本小说", "--kind", "novel", "--dir-mode", "metadata_only").project;
+    await visible(workspace.getByRole("option", { name: /CLI 新建的另一本小说/ }));
+    await picker.press("Escape");
+    return { createdProjectId: external.id };
+  });
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";
