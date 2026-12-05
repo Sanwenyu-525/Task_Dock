@@ -1,0 +1,66 @@
+{
+  "generatedAt": "2026-12-05T02:48:31.285Z",
+  "head": "b74d908701821bbe6ffc23c6c23f6192e5d711a7",
+  "delivery": {
+    "modifiedFiles": [
+      {
+        "path": "src-tauri/src/file_workspace/sample.rs",
+        "sha256": "76BEB8D860B3061C1B7054FEA730649B7D2DEBCA121EED1CA35EC1DFF02E959D"
+      },
+      {
+        "path": "src-tauri/src/file_workspace/volume_catalog.rs",
+        "sha256": "83C18F1A0DF6F1CCF7F89812FC85F475ED9B653C98B6BBC22F9F30E05A530917"
+      },
+      {
+        "path": "src/components/ui/overlay.ts",
+        "sha256": "6F065C5B725EC05EFBE2A75004DBCED9E417D669B07EBBD249652AD8C028C30E"
+      },
+      {
+        "path": "src/components/ui/Popover.tsx",
+        "sha256": "5FFF2D23A340AB1D8E7373D2611314B01FFD52F448BFF49F350DB7FCBED5B9E1"
+      },
+      {
+        "path": "src/components/files/FilePane.visual.test.tsx",
+        "sha256": "80C873016D2DBB3FF9DA33CC46013297AB73BDD2FDAF841EC98089EDCD81E95A"
+      },
+      {
+        "path": "scripts/acceptance-files-phase1-final.mjs",
+        "sha256": "94D0A9A704C3D66838E788DD720E2CE66B492FE40972635662F5F8F257718392"
+      },
+      {
+        "path": "docs/architecture/files-workspace.md",
+        "sha256": "BDF3AB3B6016B0B071DFFFC20735D6CB660A761A8AABD56AADEF3990C95EE2EE"
+      },
+      {
+        "path": "docs/testing/files-workspace.md",
+        "sha256": "64BCF83AFFCECC51A8754577EE912DE82FDB87056C814F747B592A4B2DE872CF"
+      },
+      {
+        "path": "docs/acceptance/files-workspace.md",
+        "sha256": "CF21336395559F9BF8B9C60043FDC14F21C4AFF9C3A151FFC9052EF038BBBBC7"
+      },
+      {
+        "path": "docs/features/files-workspace.md",
+        "sha256": "BA375A7697E518AA6775B9D31142A441A188AEF765E2E9BB1E938AF38E8038BF"
+      },
+      {
+        "path": "docs/files-workspace/windows-integration/README.md",
+        "sha256": "E114DD2C04C2B007618247A12FBD35CF9AAF03E7970C52E46B75B6D2A4560714"
+      },
+      {
+        "path": "docs/files-workspace/windows-integration/05-Phase1最终独立验收-20261205.md",
+        "sha256": "ED73B4BCF7E13FAA8E33D1737B2A12C9E47040FDDAFD9BDCDF6D5FC5D0F2F89C"
+      }
+    ],
+    "newPaths": [
+      "scripts/acceptance-files-phase1-final.mjs",
+      "docs/files-workspace/windows-integration/05-Phase1最终独立验收-20261205.md",
+      "docs/files-workspace/windows-integration/evidence/final-20261205/"
+    ]
+  },
+  "sharedWorktree": {
+    "total": 99,
+    "notOwnedByThisRound": 88,
+    "note": "其他会话未提交/未跟踪改动，本轮未写入、未还原、未代交"
+  }
+}

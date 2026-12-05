@@ -24,6 +24,22 @@ mod windows;
 /// 缓存有效期：UI 连续渲染/重复调用不重复枚举卷。
 const CACHE_TTL: Duration = Duration::from_secs(3);
 
+/// 库存枚举 + 单卷探测的**端到端**等待上限。
+///
+/// `FindFirstVolumeW` / `FindNextVolumeW` / `GetVolumePathNamesForVolumeNameW` /
+/// `QueryDosDeviceW` 一旦卡在失联的网络卷或停滞的文件系统过滤驱动上就无法取消，
+/// 因此这里限制的是**调用方的等待**，不是原生线程。超时后：
+/// - 不释放代际（`Sample::running` 保持），不允许第二次枚举并发跑起来；
+/// - 不伪装成功，返回 `FS_VOLUME_ENUMERATION_TIMEOUT` + 上一次有效数据的 stale 视图；
+/// - 原生调用最终返回时，结果仍然写回同一个 `last`，下一次请求直接命中。
+///
+/// 正常路径（库存 < 100 ms + 探测 ≤ 800 ms 本地 / 500 ms 远程）远低于此上限，
+/// 所以它只在病态环境命中，不是常规延迟。
+const CATALOG_WAIT: Duration = Duration::from_millis(2500);
+
+/// 稳定诊断码：库存枚举阶段未在截止时间内返回（不等于 Win32 已取消）。
+pub const CATALOG_TIMEOUT: &str = "FS_VOLUME_ENUMERATION_TIMEOUT";
+
 /// `FsVolumeCapabilities` 的 Rust 侧契约。
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -98,10 +114,51 @@ fn cache() -> &'static CatalogCache {
 
 /// Concurrent force and cached callers share the same generation and result.
 pub async fn catalog(force: bool) -> Result<VolumeCatalogResult, String> {
-    cache().get(force, build_catalog).await
+    catalog_within(cache(), force, CATALOG_WAIT, build_catalog).await
+}
+
+/// 单一代际 + 调用方截止时间。`wait` 只影响本次调用等多久，不改变代际：
+/// 已超时过的代直接被后续调用方跳过等待（见 `Sample::stalled`），因此
+/// 一个卡住的原生调用不会让每个 IPC 都等满截止时间。
+async fn catalog_within(
+    cache: &CatalogCache,
+    force: bool,
+    wait: Duration,
+    build: impl FnOnce() -> CatalogBuild + Send + 'static,
+) -> CatalogResult {
+    if cache.0.stalled() {
+        return cache.timed_out();
+    }
+    match tokio::time::timeout(wait, cache.get(force, build)).await {
+        Ok(result) => result,
+        Err(_) => {
+            cache.0.mark_stalled();
+            cache.timed_out()
+        }
+    }
 }
 
 impl CatalogCache {
+    /// 超时视图：走与「库存枚举失败」完全相同的 reconcile 路径，不新增分支。
+    /// 有历史 → `partial` + 旧条目 stale（`status` 收敛为 unknown，不再当作可导航）；
+    /// 无历史 → 明确的 Err，而不是「空卷列表」。
+    fn timed_out(&self) -> CatalogResult {
+        let previous = self
+            .0
+            .last_completed()
+            .and_then(Result::ok)
+            .map(|last| last.items)
+            .unwrap_or_default();
+        publish_catalog(
+            CatalogBuild {
+                items: Vec::new(),
+                error_code: Some(CATALOG_TIMEOUT.into()),
+            },
+            &previous,
+            now_ms(),
+        )
+    }
+
     async fn get(
         &self,
         force: bool,
@@ -1037,6 +1094,101 @@ mod tests {
     fn native_catalog_fallback_is_empty() {
         assert!(build_catalog().items.is_empty());
         assert!(build_catalog().error_code.is_none());
+    }
+
+    /// 库存枚举卡住时：调用方被截止时间放开、历史保留、并且不因超时启动第二次枚举。
+    #[tokio::test]
+    async fn hung_inventory_is_bounded_keeps_history_and_never_re_enumerates() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{mpsc, Arc};
+
+        let cache = Arc::new(CatalogCache::default());
+        let healthy = snap("guid", "fixed", &["C:"], &["C:\\"]);
+        let seed = healthy.clone();
+        let first = cache
+            .get(false, move || CatalogBuild {
+                items: vec![seed],
+                error_code: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(first.items, vec![healthy.clone()]);
+
+        let builds = Arc::new(AtomicUsize::new(0));
+        let (release, blocked) = mpsc::channel::<()>();
+        let task = {
+            let cache = Arc::clone(&cache);
+            let builds = Arc::clone(&builds);
+            let late = healthy.clone();
+            tokio::spawn(async move {
+                catalog_within(&cache, true, Duration::from_millis(120), move || {
+                    builds.fetch_add(1, Ordering::SeqCst);
+                    // 模拟不可取消的 Win32 库存枚举：调用方超时后它仍在跑。
+                    let _ = blocked.recv_timeout(Duration::from_secs(5));
+                    CatalogBuild {
+                        items: vec![late],
+                        error_code: None,
+                    }
+                })
+                .await
+            })
+        };
+        let timed = tokio::time::timeout(Duration::from_secs(3), task)
+            .await
+            .expect("超时必须及时返回，不能等原生调用")
+            .unwrap();
+        let partial = timed.expect("有历史时必须给出 stale 快照，而不是失败");
+        assert!(partial.partial);
+        assert_eq!(partial.error_code.as_deref(), Some(CATALOG_TIMEOUT));
+        assert_eq!(partial.items.len(), 1);
+        assert!(partial.items[0].stale, "超时数据必须标记为陈旧");
+        assert_eq!(
+            partial.items[0].status, "unknown",
+            "未能证明在线时不得继续声称 ready"
+        );
+        assert_eq!(partial.items[0].label.as_deref(), Some("Data"));
+        assert_eq!(partial.items[0].captured_at, healthy.captured_at);
+
+        // 同一代已超时：后续调用立即返回，且不会启动第二个枚举。
+        let fast = catalog_within(&cache, true, Duration::from_secs(5), || {
+            unreachable!("stalled generation must not build again")
+        })
+        .await
+        .expect("stalled 调用仍应给出 stale 快照");
+        assert_eq!(fast.error_code.as_deref(), Some(CATALOG_TIMEOUT));
+        assert!(fast.partial);
+        assert_eq!(builds.load(Ordering::SeqCst), 1);
+
+        // 迟到的原生结果仍写回同一代，并清除 stalled；下一次请求不必重新枚举。
+        release.send(()).ok();
+        for _ in 0..200 {
+            if !cache.0.stalled() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(!cache.0.stalled(), "迟到结果必须清除 stalled 标记");
+        let recovered = cache
+            .get(false, || panic!("迟到的结果应直接命中缓存，而不是重新枚举"))
+            .await
+            .unwrap();
+        assert_eq!(recovered.error_code, None);
+        assert!(!recovered.partial);
+        assert!(!recovered.items[0].stale);
+    }
+
+    #[tokio::test]
+    async fn timed_out_without_history_is_an_explicit_error_not_an_empty_success() {
+        let cache = CatalogCache::default();
+        let result = catalog_within(&cache, false, Duration::from_millis(60), || {
+            std::thread::sleep(Duration::from_millis(400));
+            CatalogBuild {
+                items: vec![],
+                error_code: None,
+            }
+        })
+        .await;
+        assert_eq!(result, Err(CATALOG_TIMEOUT.to_string()));
     }
 
     #[cfg(windows)]

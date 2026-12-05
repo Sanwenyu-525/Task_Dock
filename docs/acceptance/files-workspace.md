@@ -1659,3 +1659,69 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 - **Windows Dev 原生**：当前隔离 Debug + 实际 WebView2/Vite，复跑退出 0、24 条通过；覆盖系统目录缓存与 OneDrive、中文路径、两个卷 IPC 与旧入口、所属卷、未挂载卷、刷新、收藏/取消和导航、760 px 布局。真实网络/设备失败本机没有触发，不用自动化故障注入替代实测。
 - **本轮自动化**、原生构建来源、命令与退出码见[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)；§28.3、§28.4 的历史结果不作为本轮证据。
 - **Release**：未执行。在线/离线映射网络盘、USB、空光驱与目录挂载卷须按实际环境逐项记录，不能用模拟故障或“没有盘符”替代相应设备实测。
+
+## 29. Phase 1 最终收口验收（2026-12-05，Dev，HEAD b74d908）
+
+本轮是**当前 HEAD 的独立复验**，不继承 2026-12-04 的 24 条断言（那份证据绑定 `76a432c`）。
+证据目录：[`evidence/final-20261205/`](../files-workspace/windows-integration/evidence/final-20261205/)；
+完整叙述见 [04 最终收口报告](../files-workspace/windows-integration/05-Phase1最终独立验收-20261205.md)。
+
+### 29.1 结论
+
+**CONDITIONAL PASS（Dev）**。Dev 通道全部执行项通过；不予 `PASS` 的三项边界：
+`docs:check:strict` 真实 FAIL（历史 18 条，基线同集合）、Release 未运行、文件页原生走查（含窄窗口）
+因 `workbenchOnly` 宿主不在本通道覆盖范围，记 `NOT_RUN`。
+
+### 29.2 来源指纹
+
+| 项 | 值 |
+| --- | --- |
+| 分支 / HEAD | `main` / `b74d908701821bbe6ffc23c6c23f6192e5d711a7`（ahead 14） |
+| 源码范围指纹 | `DC42091A6149D30615A19BAFF4A6AF2BBA45E7B56003C96CE2F421147E1CE0D4`（140 文件） |
+| 构建命令 | `cd src-tauri && cargo build --bin task-dock`（debug / `cfg(dev)` → 加载 Vite 1420） |
+| 实际启动 EXE | `src-tauri/target/debug/task-dock.exe` |
+| EXE SHA-256 | `34A79CC3793A6F070DDCA6A4FB7924A02B70060DC51929BCF3AE9CB8A789FF91` |
+| WebView2 | 隔离 `WEBVIEW2_USER_DATA_FOLDER`；页面 URL `http://localhost:1420/`；IPC 注入 `invoke` + `metadata` 均为真 |
+| 数据目录 | `TASK_DOCK_DATA_DIR=…/final-20261205/run-*/data`（不接触用户真实数据） |
+
+### 29.3 原生断言（真实 WebView2 + CDP，脚本 `scripts/acceptance-files-phase1-final.mjs`）
+
+`PASS 12 / FAIL 0 / NOT_RUN 2`（运行 `run-20261205-104235`）。
+
+| # | 断言 | 结果 | 观测 |
+| --- | --- | --- | --- |
+| 01 | IPC 真实注入 | PASS | `invoke=true`、`metadata=true`、`http://localhost:1420/` |
+| 02 | 加载当前 Vite 1420 | PASS | 复用已在监听的 1420（本脚本未自启、未关闭他人进程） |
+| 03 | Known Folders | PASS | 8 项、`windows_known_folder`、8 项可用，首项 OneDrive 桌面 |
+| 04 | `fs_places` 统一卷目录 | PASS | 10 条位置（2 个卷），无 `catalogPartial` |
+| 05 | `fs_volume_catalog_get` 契约 | PASS | 5 卷全 ready、`canEject=null`、容量 >0、`capturedAt` 有效 |
+| 06 | TTL 命中 | PASS | 二次 `get(false)` 的 `capturedAt` 与首次一致 |
+| 07 | `fs_volume_catalog_refresh` | PASS | `capturedAt` 前进、5 卷有效 |
+| 08 | 同批并发 12 路 | PASS | 12/12 成功，8 ms，收敛为 3 个采样代（无逐调用枚举、无失败） |
+| 09 | `resource_snapshot` 统一卷目录 | PASS | disks=`D:,C:`、`diskCatalogStatus=ready`、盘符集合 ⊆ 卷目录、16 ms |
+| 10 | 打开系统目录 | PASS | 对可用 Known Folder 真实列目录 93 项 |
+| 11 | 收藏 / 取消收藏 | PASS | add → list 命中 → remove → 消失 |
+| 12 | 文件工作区可打开 | **NOT_RUN** | `files` 入口 `workbenchOnly`：主窗口 `FullView` 不渲染，需统一工作台宿主 |
+| 13 | 窄窗口布局 | **NOT_RUN** | 依赖 12；由 vitest 布局用例（`FileList.layout` / `FilePane.visual`）覆盖，非原生 |
+| 14 | 控制台 | PASS | `pageerror=0`、`console.error=0` |
+
+### 29.4 自动化（当前 HEAD）
+
+详见 [`docs/testing/files-workspace.md` §30](../testing/files-workspace.md#30-phase-1-最终收口测试记录2026-12-05head-b74d908)：
+前端定向 17 + 48 用例、`src/components/files` 59 文件 / 697 用例、Rust `file_workspace::` 73 passed、
+`resource_cleanup::volumes` 5 passed、`typecheck` 0、`cargo check --lib` 0。
+`docs:check` 报告 18 条历史错误、`docs:check:strict` 退出 1（基线同集合）、`arch:guard` 报告模式 161 条有效诊断、
+`styles:guard` 通过。
+
+### 29.5 设备矩阵（保留，未因本轮变化）
+
+| 设备/形态 | 状态 |
+| --- | --- |
+| 固定盘（内置 NVMe/SSD） | 通过（本轮实测 5 卷，含 2 个可见盘符） |
+| 无盘符目录挂载卷 | NOT_RUN |
+| USB 可移动盘 | NOT_RUN |
+| 网络映射盘（在线/离线） | NOT_RUN |
+| 光驱（有/无媒体） | NOT_RUN |
+| 内存盘（RAM disk） | NOT_RUN |
+| 多显示器 / 非 100% DPI | NOT_RUN |
+| Release / 安装包 | NOT_RUN |

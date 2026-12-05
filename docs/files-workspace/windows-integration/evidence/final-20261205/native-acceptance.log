@@ -1,0 +1,20 @@
+[2026-12-05T02:42:35.647Z] round=D:\Develop\task_dock\tmp\acceptance\files-workspace\final-20261205
+[2026-12-05T02:42:35.881Z] HEAD=b74d908701821bbe6ffc23c6c23f6192e5d711a7 exe_sha256=34A79CC3793A6F070DDCA6A4FB7924A02B70060DC51929BCF3AE9CB8A789FF91 scope=DC42091A6149D30615A19BAFF4A6AF2BBA45E7B56003C96CE2F421147E1CE0D4
+[2026-12-05T02:42:35.892Z] Vite 1420 已在监听，复用（本脚本不关闭）
+[2026-12-05T02:42:35.905Z] GUI pid=166068 cdp=18040
+[2026-12-05T02:42:46.885Z] 主窗口已附加：http://localhost:1420/
+[2026-12-05T02:42:51.083Z] PASS 01 IPC 真实注入 :: invoke=true metadata=true url=http://localhost:1420/
+[2026-12-05T02:42:51.087Z] PASS 02 WebView2 加载当前 Vite 1420 :: 实际 URL=http://localhost:1420/（Vite reused）
+[2026-12-05T02:42:51.791Z] PASS 03 Known Folders :: count=8 available=8 first=D:\one drive\OneDrive\桌面
+[2026-12-05T02:42:51.801Z] PASS 04 fs_places 消费统一卷目录 :: places=10 volumes=2 partial=0 kinds=fixed
+[2026-12-05T02:42:51.889Z] PASS 05 fs_volume_catalog_get 契约 :: items=5 ready=5 partial=false capturedAt=1796438569982
+[2026-12-05T02:42:51.947Z] PASS 06 get(false) 命中短缓存 :: capturedAt=1796438569982（前值 1796438569982）
+[2026-12-05T02:42:52.810Z] PASS 07 fs_volume_catalog_refresh :: capturedAt=1796438572803 items=5
+[2026-12-05T02:42:52.912Z] PASS 08 同批并发 12 路 :: ok=12 failures=0 采样代=3 耗时=8ms → 1796438572818,1796438572821,1796438572823
+[2026-12-05T02:42:52.938Z] PASS 09 resource_snapshot 统一卷目录 :: disks=D:,C: status=ready primary=D: 16ms
+[2026-12-05T02:42:53.020Z] PASS 10 打开系统目录并列出条目 :: D:\one drive\OneDrive\桌面 → 93 项
+[2026-12-05T02:42:53.054Z] PASS 11 收藏与取消收藏 :: add=true listed=true remove=true gone=true id=0a6f4419-bc0e-41a6-aec6-2702f15bb192
+[2026-12-05T02:42:53.658Z] NOT_RUN 12 文件工作区可打开 :: 主窗口不渲染 workbenchOnly 入口（候选文案=工作台/工作空间/任务/Agent/应用/微件/行动/剪贴板/手机互传/收集与暂存/工作流/历史/路线图与协作/资源管理/更多/设置/专注模式/任务统计/新建任务/0待完成/0今日到期/0逾期/0今日完成/解析/全部/今日/明日/本周/逾期/未完成/已完成/全部状态/按时间/跳过引导/下一步/帮助/诊断中心/行动/剪贴）；需统一工作台宿主
+[2026-12-05T02:42:53.659Z] NOT_RUN 13 窄窗口布局 :: 依赖 12；主窗口无 .fw-pane。窄态由 vitest 布局用例（FileList.layout / FilePane.visual）覆盖，原生走查未执行
+[2026-12-05T02:42:53.665Z] PASS 14 运行期无 pageerror / console.error :: pageErrors=0 consoleErrors=0
+[2026-12-05T02:42:53.961Z] 汇总：PASS 12 / FAIL 0 / NOT_RUN 2

@@ -9,10 +9,18 @@
  * - 操作区关闭按钮的 focus-visible 焦点环清晰且内缩（不被标签栏裁切）；
  * - 标签 Tooltip 由全局 portal + fixed 定位承载，不会被窗格边界裁切。
  * 真实视觉像素待 B/C 通道真机验收。
+ *
+ * 2026-12-05：Tooltip 的 portal 断言改为**行为验证**。旧断言把 Popover 的
+ * `createPortal(...)` 参数写成一条正则，Popover 增加「预览宿主 portalTarget」回退后
+ * 必然失配；改断言又会让「遮罩优先 / body 兜底」失去约束。现在把落点解析抽成
+ * `resolveOverlayPortal` 纯函数，直接对真实 DOM 节点断言三种回退与优先级。
  */
 
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, waitFor } from "@testing-library/react";
+import Popover from "../ui/Popover";
+import { OverlayPortalContext } from "../ui/overlay";
 
 const css = readFileSync("src/components/files/files.css", "utf8");
 const tooltipLayerSrc = readFileSync("src/components/ui/TooltipLayer.tsx", "utf8");
@@ -99,12 +107,76 @@ describe("空窗格操作区与关闭按钮", () => {
 });
 
 describe("标签 Tooltip 不被窗格边界裁切", () => {
-  it("TooltipLayer 走 layer=null，Popover 把浮层 portal 到 body 并用 fixed 定位", () => {
-    expect(tooltipLayerSrc).toMatch(/layer=\{null\}/);
-    expect(popoverSrc).toMatch(
-      /createPortal\(content,\s*findOverlayPortal\(anchorRef\.current\)\s*\?\?\s*document\.body\)/,
+  afterEach(() => {
+    cleanup();
+    document.body.innerHTML = "";
+  });
+
+  /** 渲染一个打开状态的 Popover，返回浮层外壳（portal 后的真实节点）。 */
+  function mountPopover(anchorParent: HTMLElement | null, portalTarget: HTMLElement | null = null) {
+    const anchor = document.createElement("button");
+    anchor.textContent = "anchor";
+    (anchorParent ?? document.body).appendChild(anchor);
+    const popover = (
+      <Popover open onOpenChange={() => {}} anchorRef={{ current: anchor }}>
+        tip
+      </Popover>
     );
-    expect(popoverSrc).toMatch(/strategy:\s*"fixed"/);
+    render(
+      portalTarget ? (
+        <OverlayPortalContext.Provider value={portalTarget}>{popover}</OverlayPortalContext.Provider>
+      ) : (
+        popover
+      ),
+    );
+    const host = document.querySelector<HTMLElement>(".ui-popover-host");
+    expect(host).not.toBeNull();
+    return host!;
+  }
+
+  it("TooltipLayer 走 layer=null：瞬时提示不参与 Escape 弹层栈", () => {
+    expect(tooltipLayerSrc).toMatch(/layer=\{null\}/);
+  });
+
+  it("Popover 浮层仍是 fixed 定位（viewport 坐标，不随窗格滚动偏移）", async () => {
+    const host = mountPopover(document.body);
+    // floating-ui 在挂载后的测量里写入 strategy；jsdom 没有排版，只能等它写完。
+    await waitFor(() => expect(host.style.position).toBe("fixed"));
+  });
+
+  it("portal 优先级：对话框遮罩 → 预览宿主目标 → body", () => {
+    // 先确认 Popover 的落点确实由这个纯函数决定，避免函数变成没有调用方的死代码。
+    // 这里只匹配标识符与调用点，不再把参数形态写死成正则（旧断言就是那样失配的）。
+    expect(popoverSrc).toContain("resolveOverlayPortal");
+    expect(popoverSrc).toMatch(/createPortal\(content,\s*resolveOverlayPortal\(/);
+
+    // ① 锚点在 body：没有任何上层目标时挂到 body。
+    expect(mountPopover(document.body).parentElement).toBe(document.body);
+    cleanup();
+    document.body.innerHTML = "";
+
+    // ② 锚点在对话框遮罩内：必须挂进遮罩，否则 --z-menu(900) 会压在对话框之下。
+    const mask = document.createElement("div");
+    mask.className = "ui-dialog-mask";
+    document.body.appendChild(mask);
+    expect(mountPopover(mask).parentElement).toBe(mask);
+    cleanup();
+    document.body.innerHTML = "";
+
+    // ③ 有合法的预览宿主目标（组件库预览的主题作用域节点）：挂进该节点。
+    const previewHost = document.createElement("div");
+    document.body.appendChild(previewHost);
+    expect(mountPopover(document.body, previewHost).parentElement).toBe(previewHost);
+    cleanup();
+    document.body.innerHTML = "";
+
+    // ④ 两者同时存在时遮罩优先：锚点所在对话框的层叠上下文不能被预览宿主截走。
+    const bothMask = document.createElement("div");
+    bothMask.className = "ui-dialog-mask";
+    document.body.appendChild(bothMask);
+    const bothTarget = document.createElement("div");
+    document.body.appendChild(bothTarget);
+    expect(mountPopover(bothMask, bothTarget).parentElement).toBe(bothMask);
   });
 
   it("定位做视口边缘收敛，气泡不会溢出窗口", () => {

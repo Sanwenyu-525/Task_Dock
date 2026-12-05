@@ -35,7 +35,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { OverlayKind } from "../../lib/overlayStack";
-import { findOverlayPortal, useFocusRestore, useOverlayLayer, useOverlayPortalTarget } from "./overlay";
+import { resolveOverlayPortal, useFocusRestore, useOverlayLayer, useOverlayPortalTarget } from "./overlay";
 import {
   constrainPopupSize,
   parsePlacement,
@@ -325,5 +325,6 @@ export default function Popover({
 
   // 锚点在对话框内时挂进该对话框的遮罩层（与该对话框同一层叠上下文），
   // 否则弹层外壳的 --z-menu(900) 会整块压在 --z-dialog(940) 的遮罩之下。
-  return createPortal(content, findOverlayPortal(anchorRef.current) ?? portalTarget ?? document.body);
+  // 优先级与判定集中在 overlay.ts，测试可直接对真实节点验证。
+  return createPortal(content, resolveOverlayPortal(anchorRef.current, portalTarget));
 }

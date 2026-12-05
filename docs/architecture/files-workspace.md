@@ -2049,3 +2049,129 @@ FilePane / FileList / Sidebar / Dialogs
 - 卷目录先收集库存，再按本地 4 个槽/800 ms 和远端 2 个槽/500 ms 探测；库存不完整与逐卷探测失败都可显式表达，合法成功项保留。只有稳定身份匹配时才能借用旧容量；远端盘符改绑的快照不能互相继承。
 - 兼容命令与资源清理使用同一后端缓存，不自行探测；兼容 DTO 需要传达降级或失败，不能将未知容量归一成真实 0。
 - 不自动建目录，不从路径推定读写权限，不实施设备级弹出。
+
+## 25. Phase 1 最终收口：采样准入、工作槽与真实调用链（2026-12-05）
+
+本章是 §24 的落地补充，只描述**当前代码事实**（`src-tauri/src/file_workspace/sample.rs`、
+`known_folders/service.rs`、`volume_catalog.rs`、`volume_catalog/{probe,windows}.rs`）。
+验收记录见 [`docs/acceptance/files-workspace.md`](../acceptance/files-workspace.md)，
+测试口径见 [`docs/testing/files-workspace.md`](../testing/files-workspace.md)。
+
+### 25.1 四个故障域与本轮边界
+
+| 域 | 代码位置 | 是否有界 | 表达方式 |
+| --- | --- | --- | --- |
+| 库存枚举 | `volume_catalog/windows.rs::catalog`（`FindFirstVolumeW` 等） | 端到端等待有界（`CATALOG_WAIT`），原生调用不可取消 | `FS_VOLUME_ENUMERATION_*` / `FS_VOLUME_ENUMERATION_TIMEOUT` |
+| 单卷探测 | `volume_catalog/probe.rs::probe_entries` | 有界（本地 4 槽/800 ms、远端 2 槽/500 ms） | 逐卷 `errorCode`，`FS_VOLUME_PROBE_PARTIAL` |
+| 资源缓存 | `volume_catalog.rs::reconcile` / `publish_catalog` | 纯函数 | `partial` + 逐项 `stale` |
+| IPC 等待 | `Sample::get` + `catalog_within` | 有界（每个调用方各自截止） | 陈旧快照或显式 `Err` |
+
+四者不能互相替代：把库存失败写成空数组、把探测超时写成 0 容量、把 IPC 超时写成「没有卷」都是禁止的降级。
+
+### 25.2 `Sample<T>`：唯一缓存与唯一飞行代
+
+`Sample<T>`（`file_workspace/sample.rs`）只做四件事，**不是通用任务框架**：
+
+1. **短 TTL 缓存**：`last: (Instant, T)` + `force` 绕过；TTL 命中直接返回克隆，不进入阻塞池。
+2. **单飞（single-flight）**：`running: Option<watch::Sender>`；第一个调用方把构建闭包送进
+   `spawn_blocking`，其余调用方 `subscribe()` 同一代。**每个领域只有一个 Sample 实例**
+   （`known_folders` 的 `FolderService`、`volume_catalog` 的 `CatalogCache`，均为 `OnceLock`），
+   因此不存在第二套缓存。
+3. **代际由所有者发布**：构建闭包结束时写 `last` 并 `send_replace`；即使**所有**调用方都已放弃等待，
+   结果仍写回 `last`，下一次请求直接命中。这是「调用方超时不等于取消原生调用」的落点。
+4. **stalled 标记**：某一代已有调用方超时后 `stalled_at = Some(Instant)`；同代后续调用方
+   立即返回陈旧结果，不必为同一个不可取消的原生调用反复等满截止时间。原生调用返回时
+   `running = None; stalled_at = None` 一起清空。
+
+`Sample::get` 里没有 `Condvar`、没有同步等待：等待点是 `watch::Receiver::wait_for` 的 async future。
+每个领域最多只有一个 `spawn_blocking` 在跑（`running` 守卫），因此**枚举线程数上界是常量**
+（卷目录 1、Known Folders 1），不随请求数增长。
+
+### 25.3 `WorkerSlot`：谁持有槽，什么时候释放
+
+两处工作槽的语义一致，但预算独立（不同故障域不能共用配额）：
+
+| 归属 | 槽数 | 去重键 | 截止 | 释放时机 |
+| --- | --- | --- | --- | --- |
+| `volume_catalog/probe.rs::ProbeBudget` | 本地 4 / 远端 2（`OnceLock` 进程级） | `probe_path` 小写 | 本地 800 ms、远端 500 ms（请求级） | **worker 线程返回后** `drop(slot)` |
+| `known_folders/service.rs::Budget` | 4（每实例） | `SPECS` 索引 | 800 ms（请求级） | **worker 线程返回后** `drop(slot)` |
+
+规则：
+
+- 槽由 **worker 线程**持有，请求返回/超时/窗口关闭都不释放；因此「请求超时」不会伪装成
+  「原生调用已结束」，也不会把同一路径的第二次探测并发起来（`Claim::Busy` →
+  `FS_VOLUME_PROBE_IN_FLIGHT`）。
+- 队列满时直接 `Claim::Full` 并停止派发，不无限 spool 线程；剩余项以 `FS_VOLUME_TIMEOUT` 收尾。
+- 结果的「是否准时」由 **worker 发送时刻**（`sent_at <= deadline`）判定，而不是请求读取顺序：
+  worker 在截止前完成的探测必须被采纳，即使调用方是在截止后才取到它。
+- 已发布过的身份（`Event::Identity`）在容量调用阻塞时仍然保留，避免「网络盘卡住 = 没有任何卷」。
+
+### 25.4 库存枚举阶段的端到端阻塞风险（评估与处理）
+
+**结论：风险现实存在，已修复；未引入独立枚举线程池，而是给代际加调用方截止时间。**
+
+依据（源码 + Windows API 行为）：
+
+- `FindFirstVolumeW` / `FindNextVolumeW` / `GetVolumePathNamesForVolumeNameW` / `QueryDosDeviceW`
+  都在 **所有者线程内同步执行**（`windows.rs::enumerate_inventory`）。这些调用没有超时参数，
+  也无法被取消。
+- 失联的网络映射卷、被拔出的可移动介质、停滞的文件系统过滤驱动（同步/杀毒/加密）会让
+  上述调用长时间不返回；`GetVolumePathNamesForVolumeNameW` 甚至会走 SMB 超时。
+- 在 2026-12-04 的实现里，这一阶段**没有独立超时**：`Sample::running` 会一直是 `Some`，
+  所有后续 `fs_volume_catalog_get` / `fs_places` / `resource_snapshot` 都 `subscribe` 到同一个
+  永不完成的代 → 该进程的卷目录与资源快照**永久挂起**（不是慢，而是不再返回）。
+
+处理（`volume_catalog.rs::catalog_within` + `Sample::{last_completed, stalled, mark_stalled}`）：
+
+- `CATALOG_WAIT = 2500 ms` 只限制**调用方**等待；`tokio::time::timeout` 丢弃 future 不会取消
+  `spawn_blocking`，代际继续跑完并写回 `last`。
+- 超时结果不新建分支：走与「库存枚举失败」完全相同的 `publish_catalog(items: [], error_code)` →
+  `reconcile` 把历史条目降级为 `stale` + `status=unknown` + `captured_at` 保留，外层
+  `partial=true` + `FS_VOLUME_ENUMERATION_TIMEOUT`；**无历史时返回 `Err`**，不返回空列表。
+- 不允许因超时产生重复枚举：`running` 守卫 + `stalled` 快路径；超时**不会**清空 `running`。
+- 已知限制（必须保留在文档里）：一个真正永久挂起的原生调用会让该进程的卷目录**长期停留在
+  陈旧状态**（每次刷新都返回 `FS_VOLUME_ENUMERATION_TIMEOUT`）。这是「不可取消的 Win32」的
+  固有代价，比整体挂起可控：UI 有明确错误码、历史容量可见、导航不会把未验证卷当成可用。
+  真正恢复只能等待原生调用返回或重启进程；**不通过**新建线程池绕过（那会随刷新次数无界增长线程）。
+
+### 25.5 真实 IPC 调用链（Phase 1）
+
+```text
+文件工作区 UI（FilesWorkspacePanel / OpenFolderDialog / Sidebar）
+  → src/lib/bridge.ts（fsPlaces / fsKnownFoldersList / fsVolumeCatalogGet / fsVolumeCatalogRefresh）
+  → src-tauri/src/commands/file_workspace.rs（薄适配：force 解析、错误映射）
+  → file_workspace::listing::places()            ─┬→ volume_catalog::catalog(force)
+                                                   └→ known_folders::list()
+  → volume_catalog::catalog_within → Sample<CatalogResult>::get
+  → build_catalog → volume_catalog/windows.rs::catalog
+       ├─ enumerate_inventory: FindFirstVolumeW / FindNextVolumeW（+ GetVolumePathNames…）
+       │                        GetLogicalDrives / QueryDosDeviceW
+       └─ probe::probe_entries（每卷一个 worker 线程，受 ProbeBudget 约束）
+             └─ probe_volume: GetDriveTypeW / WNetGetConnectionW /
+                              GetVolumeNameForVolumeMountPointW /
+                              GetVolumeInformationW / GetDiskFreeSpaceExW
+  → publish_catalog（reconcile：last-known-good、身份匹配、partial 计算）
+```
+
+资源清理侧与导航侧消费**同一个**后端快照，不自行枚举：
+
+```text
+resource_snapshot → catalog(false).await（先加入共享采样代）
+                  → spawn_blocking(ResourceCleanupState::snapshot)
+                  → resource_cleanup::volumes::collect(catalog) → project() → DiskSnapshot[]
+fs_places        → listing::compose_places(catalog, folders) → Place[]（含 catalogPartial）
+```
+
+`fs_volume_keys`（`file_workspace::volume::volume_keys`）是**唯一**不经卷目录的旁路：它按路径
+调 `GetVolumePathNameW` + `GetVolumeNameForVolumeMountPointW`，同步执行、只用于「同卷/跨卷」
+判定，失败时回退盘符键并默认按跨卷复制。该旁路不参与导航与容量展示，本轮未改造，作为
+§25.6 的残留风险登记。
+
+### 25.6 残留边界（本轮不修）
+
+- `fs_volume_keys` 为同步命令（最多 500 个路径），死链网络路径可能拖慢该次 IPC；它只影响
+  「默认复制/移动」判断，不影响卷目录与导航。
+- 目录挂载卷（无盘符）、USB、光驱、网络映射盘的真实枚举/探测只在有该设备时才能验证，
+  本轮验收环境不具备，标记 `NOT_RUN`。
+- 文件工作区完整面板标记 `workbenchOnly`：主窗口（`FullView`）不渲染该入口，页面挂在
+  统一工作台宿主；主窗口 CDP 通道无法覆盖页面级布局走查（见验收记录）。

@@ -1,0 +1,15 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/files/FilesWorkspacePanel.openFolder.test.tsx src/components/files/folderLocationVolumes.test.ts
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/files/folderLocationVolumes.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.openFolder.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 1482[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m17 passed[39m[22m[90m (17)[39m
+[2m   Start at [22m 10:30:19
+[2m   Duration [22m 8.56s[2m (transform 1.63s, setup 65ms, collect 5.16s, tests 1.49s, environment 1.56s, prepare 255ms)[22m
+

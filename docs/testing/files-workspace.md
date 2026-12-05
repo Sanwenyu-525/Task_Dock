@@ -314,8 +314,8 @@ cargo clippy --all-targets --all-features
 | `npm run typecheck` | 0 | 通过 |
 | `npm run cargo -- check` | 0 | 通过（1m02s；r8 的 `STATUS_STACK_BUFFER_OVERRUN` 未复现，环境阻塞解除）；调度 `m-mwmbgxrq-1d57c2` |
 | `npm run cargo -- test file_workspace::` | 101 | **其他任务在途**：`tests/virtual_display_live.rs` 编译错误（E0061/E0308，他人改动），lib 本体无错误；调度 `m-mwmbih2h-b14339` |
-| `npm run cargo -- test --lib file_workspace::` | 3221225785 | 测试 exe 启动 `STATUS_ENTRYPOINT_NOT_FOUND (0xC0000139)`——`build.rs` 的 `rustc-link-arg-tests` 清单嵌入对 lib 测试二进制未生效；调度 `m-mwmbjs1x-fd98e5` |
-| 直调测试 exe（mt.exe 嵌 comctl6 清单后）：`task_dock_lib-*.exe file_workspace:: --test-threads=4` | 0 | **66 passed / 0 failed**（含 r9 新增 7 个预演完整性用例）；清单来源 `src-tauri/tests.manifest` 副本；脚本与日志见 `tmp/acceptance/files-workspace/round9/` |
+| `npm run cargo -- test --lib file_workspace::` | 3221225785 | 测试 exe 启动 `STATUS_ENTRYPOINT_NOT_FOUND (0xC0000139)`——`build.rs` 的 `rustc-link-arg-tests` 清单嵌入对 lib 测试二进制未生效；调度 `m-mwmbjs1x-fd98e5`。**2026-12-05 更正**：`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in，设置后 `cargo test --lib` 直接可运行，不再需要 mt.exe 手工嵌入（见 §30.2） |
+| 直调测试 exe（mt.exe 嵌 comctl6 清单后）：`task_dock_lib-*.exe file_workspace:: --test-threads=4` | 0 | **66 passed / 0 failed**（含 r9 新增 7 个预演完整性用例）；清单来源 `src-tauri/tests.manifest` 副本；脚本与日志见 `tmp/acceptance/files-workspace/round9/`；2026-12-05 起可由 `TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib …` 直接取代（§30.2） |
 
 说明：
 
@@ -1738,3 +1738,95 @@ cargo test --manifest-path src-tauri/Cargo.toml fsops
 Windows Dev 实际复跑退出 0，24 条断言通过（真实 WebView2、同批与 TTL、卷 DTO、旧入口、系统目录所属卷、未挂载行、刷新、收藏/取消、打开与 760 px）。原生没有观测到库存读取失败、映射网络盘、USB、光驱和无盘符目录挂载卷；相关故障测试属于自动化，不写作本轮真机通过。Release 未运行。
 
 当前主项目 Cargo 生成的 Windows 库单测可执行文件，经隔离原产物和固定副本 SHA-256 核对，直接执行 `file_workspace:: --test-threads=2` 退出 0、62 通过，`resource_cleanup::volumes --test-threads=2` 退出 0、5 通过；两组均无失败和忽略。隔离最小 crate 的 38 项检查仍单独记录。`cargo check --lib` 及排队中的 Cargo 包装命令，不凭这两条直接运行标通过。
+
+## 30. Phase 1 最终收口测试记录（2026-12-05，HEAD b74d908）
+
+证据目录：[`docs/files-workspace/windows-integration/evidence/final-20261205/`](../files-workspace/windows-integration/evidence/final-20261205/)。
+源码范围指纹 `DC42091A6149D30615A19BAFF4A6AF2BBA45E7B56003C96CE2F421147E1CE0D4`（140 个文件），
+Debug EXE SHA-256 `34A79CC3793A6F070DDCA6A4FB7924A02B70060DC51929BCF3AE9CB8A789FF91`。
+
+### 30.1 前置：`cargo test --lib` 的清单前提（0xC0000139 的正解）
+
+本轮开工时 `cargo test --lib …` **编译成功但测试二进制无法启动**，退出码 `0xC0000139`
+（`STATUS_ENTRYPOINT_NOT_FOUND`）。逐层定位结论：
+
+1. 14 个真实 DLL、505 个导入符号全部可解析（含 `comctl32`），**不是**环境缺 DLL；
+2. 测试 exe 的导入表含 `comctl32!TaskDialogIndirect`（`rfd` 经 `tauri-plugin-dialog` 静态引用），
+   该导出只存在于 Common-Controls **v6**；
+3. 主程序 `task-dock.exe` 内嵌了 `Microsoft.Windows.Common-Controls 6.0.0.0` 清单，测试 exe **没有**；
+   无清单时系统加载 `System32\comctl32.dll`(v5.82)，它不导出 `TaskDialogIndirect` → 加载期失败；
+4. `build.rs` 已有 `TASK_DOCK_TEST_MANIFEST=1` opt-in（`tests.manifest` → `.res` → `rustc-link-arg`），
+   它不默认开启，是为了不改变普通 `cargo build` 与发布二进制。
+
+因此判定规则（本轮所有 Rust 步骤都按此记录）：
+
+| 现象 | 归类 |
+| --- | --- |
+| `cargo test` 退出 0 且 `test result: ok.` | 测试二进制**实际执行**通过 |
+| `cargo test` 退出 101 / 3221225785，无 `test result` 行 | 二进制未执行：**不得**记为通过，也不得记为代码失败 |
+| 未设置 `TASK_DOCK_TEST_MANIFEST=1` 时的 `0xC0000139` | 构建前提缺失（可复现、可解除），不是测试失败 |
+
+正确命令（Windows / Git Bash 与 PowerShell 都需要带变量）：
+
+```bash
+TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib file_workspace:: -- --test-threads=2
+```
+
+### 30.2 本轮执行结果（当前 HEAD）
+
+| 命令 | 退出码 | 真实结果 | 日志 |
+| --- | --- | --- | --- |
+| `npm run typecheck` | 0 | 无诊断 | `typecheck.log` |
+| `npm test -- --maxWorkers=2 src/components/files/FilesWorkspacePanel.openFolder.test.tsx src/components/files/folderLocationVolumes.test.ts` | 0 | 2 文件 / 17 用例通过 | `vitest-openfolder-volumes.log` |
+| `npm test -- --maxWorkers=2 src/components/resource/ResourceManagementPanel.test.tsx` | 0 | 1 文件 / 48 用例通过 | `vitest-resource-management.log` |
+| `npm test -- --maxWorkers=2 src/components/files` | 0 | **59 文件 / 697 用例通过** | `vitest-files-dir.log` |
+| `npm run cargo -- check --lib` | 0 | 编译通过（87 条既有 warning） | `cargo-check-lib.log` |
+| `TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib file_workspace:: -- --test-threads=2` | 0 | **73 passed / 0 failed**（3718 filtered） | `cargo-file-workspace.log` |
+| `TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib resource_cleanup::volumes -- --test-threads=2` | 0 | **5 passed / 0 failed**（3786 filtered） | `cargo-resource-volumes.log` |
+| `npm run docs:check` | 0（报告模式） | `Result: ERRORS`：18 条唯一错误，全部为历史归档（`db/migrations.rs` 解析、component-library 证据链接） | `docs-check.log`、`docs-baseline-comparison.txt` |
+| `npm run docs:check:strict` | **1** | **FAIL**：同样 18 条唯一错误，与 2026-12-04 基线 `New 0 / Resolved 0` | `docs-check-strict.log` |
+| `npm run arch:guard` | 0（报告模式） | 180 违规（有效 161 / 例外 19）；LAYER-001/002 与基线一致，UI-IMPORT-001 147→149 | `arch-guard.log`、`arch-baseline-comparison.txt` |
+| `npm run styles:guard` | 0 | 无待检查样式改动（本轮未改 CSS） | `styles-guard.log` |
+
+严格区分：
+
+- `cargo check --lib` 退出 0 只代表**编译**通过，不代表单测通过；单测结论只取有 `test result: ok.` 的两条。
+- `docs:check` 退出 0 是**报告模式**，`Result: ERRORS` 才是真实结论；`docs:check:strict` 退出 1 是真实门禁失败，
+  且失败项与本轮文档改动无关（基线同集合）。
+- `arch:guard` 退出 0 同样是报告模式（`stage=report`），不得写作 PASS。
+
+### 30.3 Tooltip 静态断言改造（FilePane.visual.test.tsx）
+
+原断言用一条正则匹配 `Popover.tsx` 里 `createPortal(...)` 的参数形态；Popover 增加
+「预览宿主 `portalTarget`」回退后必然失配（本轮开工即 FAIL）。处理原则：**不删功能、不降标准**。
+
+- 把落点解析抽成纯函数 `resolveOverlayPortal(anchor, fallback)`（`src/components/ui/overlay.ts`），
+  Popover 改为调用它；行为完全等价（遮罩 → 预览宿主 → body）。
+- 断言从「源码字符串」升级为「真实 DOM 行为」：分别把锚点放在 body、`.ui-dialog-mask`、
+  以及 `OverlayPortalContext.Provider` 提供的预览宿主，断言浮层 `parentElement` 命中对应节点，
+  并断言「两者同时存在时遮罩优先」——这是原正则无法表达、但产品真正依赖的优先级。
+- 保留原约束：`TooltipLayer` 仍断言 `layer={null}`（不参与 Escape 栈）；浮层仍断言 `position: fixed`
+  （真实渲染后读取 `style.position`，而不是匹配源码 `strategy: "fixed"`）。
+- 仍保留一条**弱**静态断言（`popoverSrc` 出现 `resolveOverlayPortal` 调用点），只为防止纯函数变成
+  没有调用方的死代码，不再约束参数形态。
+
+结果：`vitest-tooltip-final.log` —— 1 文件 / 14 用例通过（修前 11 通过 1 失败）。
+
+### 30.4 未执行 / 未通过（不得记 PASS）
+
+| 项 | 状态 | 原因 |
+| --- | --- | --- |
+| 全量 `npm test`（整仓） | 未执行 | 本机历史上 >1.5h 未跑完；本轮按目录定向 + 文件工作区全量（59 文件 / 697 用例）覆盖 |
+| 全量 `cargo test --lib`（3791 项） | 未执行 | 只跑 `file_workspace::` 与 `resource_cleanup::volumes` 定向；`audio::` 原生用例在本机曾 `0xc0000005` |
+| `docs:check:strict` | **FAIL** | 18 条历史错误（基线同集合，本轮新增 0） |
+| `arch:guard` 严格通过 | 未达成 | report 模式，161 条有效诊断（历史基线持续存在） |
+| Release 构建/安装包 | NOT_RUN | 本轮为 Dev 收口，正式包只来自集成快照 |
+| 文件工作区页面原生走查（含窄窗口） | NOT_RUN | `files` 入口标记 `workbenchOnly`，主窗口 `FullView` 不渲染；页面只挂统一工作台宿主，主窗口 CDP 通道无法覆盖 |
+| USB / 网络映射盘 / 光驱 / 无盘符挂载卷 | NOT_RUN | 验收机不具备该硬件 |
+
+### 30.5 历史失败核实
+
+- 「Rust 单测被 0xC0000139 阻塞」（§9 记录）：**已解除**——是清单 opt-in 缺失，不是代码缺陷；见 §30.1。
+- 「测试二进制编译失败 `tests/virtual_display_live.rs`」：本轮未触发（只构建 lib 目标）。
+- 「`docs:check:strict` FAIL」：**仍存在**，18 条历史错误全部来自归档文档与 `db/migrations.rs` 解析，
+  与本轮 Phase 1 改动无关；不得因「不是我的改动」而忽略，也不得因此把本轮的文档改动判为失败。

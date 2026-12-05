@@ -29,6 +29,21 @@ export function findOverlayPortal(node: Element | null | undefined): HTMLElement
 }
 
 /**
+ * 浮层最终挂载点：对话框遮罩（同层叠上下文）→ 预览宿主目标 → body。
+ *
+ * 抽成纯函数是为了能被行为验证：三种回退都可以拿真实 DOM 节点断言，
+ * 不必再去匹配 Popover 源码里的字符串（正则一改就失配，改断言又会削弱约束）。
+ * 优先级不能调换：遮罩优先是为了让菜单压在面板之上；预览宿主其次是为了让
+ * 组件库预览里的浮层继承预览主题。
+ */
+export function resolveOverlayPortal(
+  anchor: Element | null | undefined,
+  fallback: HTMLElement | null,
+): HTMLElement {
+  return findOverlayPortal(anchor) ?? fallback ?? document.body;
+}
+
+/**
  * 把当前组件注册为弹层栈的一层。
  *
  * Escape 只会命中栈顶（最高优先级、同类中最内层的那层），因此嵌套弹层天然按

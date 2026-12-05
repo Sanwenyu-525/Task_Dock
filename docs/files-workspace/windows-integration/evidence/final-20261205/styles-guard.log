@@ -1,0 +1,6 @@
+
+> task-dock@0.5.0 styles:guard
+> node scripts/styles-guard.mjs
+
+
+[styles-guard] 没有待检查的样式改动，通过。

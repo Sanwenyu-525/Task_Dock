@@ -1,0 +1,28 @@
+Actual arch:guard logs, compare rule summaries only. Shared workspace deltas are not credited to Phase 1.
+
+Previous (2026-12-04 final):
+[error] FEAT-001 页面必须经 Feature Registry 登记: 0（例外 0，有效 0）
+[error] LAYER-001 lib 不得反向依赖 store: 22（例外 13，有效 9）
+[warn] LAYER-002 IPC 出口唯一: 6（例外 5，有效 1）
+[error] ERROR-001 禁止重复定义全局错误模型: 1（例外 1，有效 0）
+[error] MOB-001 UI/screens 不得直接访问数据库: 0（例外 0，有效 0）
+[error] DOMAIN-001 Domain 不得依赖 React/Tauri/平台: 0（例外 0，有效 0）
+[error] DUP-001 重复源码树检测: 2（例外 0，有效 2）
+[warn] DOC-001 文档关键数字与源码一致: 0（例外 0，有效 0）
+[warn] CIRC-001 禁止循环依赖: 0（例外 0，有效 0）
+[warn] UI-IMPORT-001 公共组件统一出口: 147（例外 0，有效 147）
+
+Current (2026-12-05 final):
+[error] FEAT-001 页面必须经 Feature Registry 登记: 0（例外 0，有效 0）
+[error] LAYER-001 lib 不得反向依赖 store: 22（例外 13，有效 9）
+[warn] LAYER-002 IPC 出口唯一: 6（例外 5，有效 1）
+[error] ERROR-001 禁止重复定义全局错误模型: 1（例外 1，有效 0）
+[error] MOB-001 UI/screens 不得直接访问数据库: 0（例外 0，有效 0）
+[error] DOMAIN-001 Domain 不得依赖 React/Tauri/平台: 0（例外 0，有效 0）
+[error] DUP-001 重复源码树检测: 2（例外 0，有效 2）
+[warn] DOC-001 文档关键数字与源码一致: 0（例外 0，有效 0）
+[warn] CIRC-001 禁止循环依赖: 0（例外 0，有效 0）
+[warn] UI-IMPORT-001 公共组件统一出口: 149（例外 0，有效 149）
+
+注：LAYER-001（22）/ LAYER-002（6）与基线一致；UI-IMPORT-001 147→149 的 +2 来自其他会话未提交组件（Phase 1 的 src/components/files 未改 import，测试文件不计入该规则）。
+Report mode: nonzero effective diagnostics remain; exit 0 is not strict PASS.

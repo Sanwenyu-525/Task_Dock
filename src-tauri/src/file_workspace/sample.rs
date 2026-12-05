@@ -10,6 +10,9 @@ type Flight<T> = watch::Sender<Option<Completed<T>>>;
 struct State<T> {
     last: Option<(Instant, T)>,
     running: Option<Flight<T>>,
+    /// 本代已有调用方放弃等待（原生调用仍在跑）。只影响后续调用方是否还要
+    /// 再等一次同一个代，不释放代际、不启动新枚举。
+    stalled_at: Option<Instant>,
 }
 
 pub(super) struct Sample<T> {
@@ -22,6 +25,7 @@ impl<T> Default for Sample<T> {
             state: Arc::new(Mutex::new(State {
                 last: None,
                 running: None,
+                stalled_at: None,
             })),
         }
     }
@@ -47,6 +51,7 @@ impl<T: Clone + Send + Sync + 'static> Sample<T> {
                 let previous = state.last.as_ref().map(|(_, last)| last.clone());
                 let (sender, receiver) = watch::channel(None);
                 state.running = Some(sender.clone());
+                state.stalled_at = None;
                 let state = Arc::clone(&self.state);
                 // Only the owner enters the blocking pool. It completes and publishes
                 // even if every IPC waiter is dropped. Native probes hold their own
@@ -61,12 +66,41 @@ impl<T: Clone + Send + Sync + 'static> Sample<T> {
                     }
                     sender.send_replace(Some(done));
                     state.running = None;
+                    state.stalled_at = None;
                 });
                 receiver
             }
         };
         let completed = receiver.wait_for(Option::is_some).await.ok()?;
         completed.as_ref().cloned().flatten()
+    }
+
+    /// 上一次**已完成**的采样值（不启动新代、不加入在跑代）。
+    ///
+    /// 用于「调用方等待超时」时仍能给出陈旧但可解释的结果；不构成第二套缓存：
+    /// 与 TTL 命中读取的是同一个 `last`。
+    pub(super) fn last_completed(&self) -> Option<T> {
+        self.state
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .last
+            .as_ref()
+            .map(|(_, value)| value.clone())
+    }
+
+    /// 当前代是否已经超时过（原生调用仍在进行）。命中的调用方立即返回陈旧结果，
+    /// 不必为一个不可取消的原生调用反复等满整个截止时间。
+    pub(super) fn stalled(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        state.running.is_some() && state.stalled_at.is_some()
+    }
+
+    /// 记录「本代有调用方放弃等待」。代际本身继续跑完，结果仍写回 `last`。
+    pub(super) fn mark_stalled(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        if state.running.is_some() {
+            state.stalled_at.get_or_insert_with(Instant::now);
+        }
     }
 
     #[cfg(test)]
