@@ -85,8 +85,8 @@
 | `novel_continuity_finding_update` | `continuity-finding update`；版本、状态历史、原因与真实 CLI 进程通过，原生联动待验 |
 | `novel_continuity_finding_delete` | `continuity-finding delete-impact/delete`；终态限制、完整证据/历史指纹与冻结重放通过，原生联动待验 |
 | `novel_continuity_ai_import` | `continuity ai-import`。真实 CLI 已验证大批量导入，真实 WebView2 已验证已打开的面板显示导入结果。 |
-| `novel_chapter_delete_impact` | 新增 `chapter delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
-| `novel_volume_delete_impact` | 新增 `volume delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
+| `novel_chapter_delete_impact` | `chapter delete-impact`。真实 CLI 与 WebView2 验证预览区分永久删除和审校引用解除。 |
+| `novel_volume_delete_impact` | `volume delete-impact`。真实 CLI 与 WebView2 验证旧卷内章节数与重新预览后的最新章节数。 |
 | `novel_manuscript_revision_list` | `revision list`；分页/一致快照与真实 CLI 进程通过，原生待验 |
 | `novel_manuscript_revision_get` | `revision get`；项目隔离/完整性与真实 CLI 进程通过，原生待验 |
 | `novel_manuscript_revision_create` | `revision create`；正文版本/原子响应与真实 CLI 进程通过，原生待验 |
@@ -142,12 +142,12 @@
 | `novel_project_goal_save` | `goal save --payload JSON`；版本/清除/幂等/真实进程和组件草稿冲突保护通过，原生联动待验 |
 | `novel_volume_list` | 新增 `volume list` 分页/版本；注册 Agent、完整回归与真实进程通过，原生联动待验 |
 | `novel_volume_save` | 新增 `volume save --payload JSON`；注册 Agent、完整回归与真实进程通过，原生联动待验 |
-| `novel_volume_delete` | 新增 `volume delete`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
+| `novel_volume_delete` | `volume delete`。真实 CLI 与 WebView2 验证新增章节会使旧确认失效，重新预览确认后级联删除且其他章正文保留。 |
 | `novel_chapter_list` | `chapter list`；2026-12-05 新版真实 CLI 复验通过 |
 | `novel_chapter_get` | `chapter get / content`；新版真实 CLI 复验通过 |
 | `novel_chapter_save` | 新增 `chapter save --payload JSON`；创建/改名/移动/排序，不改正文；完整回归与真实进程通过，原生联动待验 |
 | `novel_chapter_save_content` | `chapter update-content`；新版真实 CLI 写入、回读与旧版本拒绝通过 |
-| `novel_chapter_delete` | 新增 `chapter delete`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
+| `novel_chapter_delete` | `chapter delete`。真实 CLI 与 WebView2 验证章节删除解除审校定位，问题、证据及其他章正文保留。 |
 
 ### 当前验证记录
 
@@ -478,6 +478,12 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 稿件历史的删除和恢复在桌面显示真实影响计数。删除校验绑定该快照的审校引用，恢复校验正文、历史与本章审校关联。再次确认时由写事务重算同一指纹，范围变化后须重新预览。恢复前自动保存当前正文，删除仅解除快照关联并保留审校文字和证据。
 
 既有快照详情 IPC 增加可选 `previewAction` 供桌面读取 `restore` 或 `delete` 预览，两个写入 IPC 增加可选 `previewHash`。旧调用和 CLI 响应形状兼容，无迁移及新增操作。Breaking Change: No。
+
+### 桌面卷章删除复用 CLI 影响预览（2026-12-05）
+
+卷章删除确认绑定快照版本、影响指纹及项目归属。CLI 在确认前新增卷内章节时，原预览不可继续提交。章节删除区分永久级联、解除引用与弱引用失效，审校定位解除后保留原问题和证据。若作者在确认框先保存草稿，界面重新读取影响并等待新版确认。
+
+既有影响读取 IPC 增加可选 `withConfirmation` 以返回完整预览，既有删除 IPC 增加可选 `confirmation`。旧调用形状和 CLI 保持兼容，无迁移及新增操作。Breaking Change: No。
 
 ### 公共写作事项的额外链路（2026-12-04，进行中）
 

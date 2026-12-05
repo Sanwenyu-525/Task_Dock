@@ -59,7 +59,7 @@ pub(crate) use novel_volumes::{
 };
 
 mod novel_delete;
-pub use novel_delete::{novel_chapter_delete_impl, novel_volume_delete_impl};
+pub use novel_delete::{novel_chapter_delete_impl, novel_volume_delete_impl, NovelStructureDeletionConfirmation};
 pub(crate) use novel_delete::{novel_chapter_delete_in_conn, novel_volume_delete_in_conn};
 
 // ── Tauri 命令 ──────────────────────────────────────────────────────
@@ -265,8 +265,16 @@ pub fn novel_volume_save(
 }
 
 #[tauri::command]
-pub fn novel_volume_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<WorkspaceOk> {
-    novel_volume_delete_impl(&db, &id)?;
+pub fn novel_volume_delete(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    confirmation: Option<NovelStructureDeletionConfirmation>,
+) -> AppResult<WorkspaceOk> {
+    if let Some(confirmation) = confirmation {
+        novel_delete::delete_confirmed_novel_structure(&db, id, crate::agent_access::domains::novel::DeleteKind::Volume, confirmation)?;
+    } else {
+        novel_volume_delete_impl(&db, &id)?;
+    }
     Ok(WorkspaceOk { ok: true })
 }
 
@@ -326,8 +334,16 @@ pub fn novel_chapter_save_content(
 }
 
 #[tauri::command]
-pub fn novel_chapter_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<WorkspaceOk> {
-    novel_chapter_delete_impl(&db, &id)?;
+pub fn novel_chapter_delete(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    confirmation: Option<NovelStructureDeletionConfirmation>,
+) -> AppResult<WorkspaceOk> {
+    if let Some(confirmation) = confirmation {
+        novel_delete::delete_confirmed_novel_structure(&db, id, crate::agent_access::domains::novel::DeleteKind::Chapter, confirmation)?;
+    } else {
+        novel_chapter_delete_impl(&db, &id)?;
+    }
     Ok(WorkspaceOk { ok: true })
 }
 

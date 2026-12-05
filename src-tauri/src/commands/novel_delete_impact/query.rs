@@ -6,6 +6,33 @@ pub(crate) enum ImpactTarget<'a> {
     Volume(&'a str),
 }
 
+pub(super) fn compute_impact(db: &Db, project: &str, target: ImpactTarget) -> AppResult<NovelDeleteImpact> {
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = compute_impact_in_conn(&tx, project, target)?;
+        tx.commit()?;
+        Ok(result)
+    })
+}
+
+pub(super) fn read_structure_deletion_impact(
+    db: &Db,
+    project: &str,
+    target: ImpactTarget,
+    with_confirmation: Option<bool>,
+) -> AppResult<serde_json::Value> {
+    use crate::agent_access::{domains::novel, Principal, Source};
+
+    if !with_confirmation.unwrap_or(false) {
+        return Ok(serde_json::json!(compute_impact(db, project, target)?));
+    }
+    let (kind, id) = match target {
+        ImpactTarget::Chapter(id) => (novel::DeleteKind::Chapter, id),
+        ImpactTarget::Volume(id) => (novel::DeleteKind::Volume, id),
+    };
+    novel::preview_deletion(db, &Principal::local(Source::Ui), project, kind, id)
+}
+
 pub(crate) fn compute_impact_in_conn(
     conn: &Connection,
     project_id: &str,

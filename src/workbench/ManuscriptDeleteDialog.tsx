@@ -77,7 +77,7 @@ export function ManuscriptDeleteDialog({
                 <Loader2 size={11} className="ws-spin" /> 删除中…
               </>
             ) : info.dirty ? (
-              "保存后删除"
+              "保存正文并更新影响"
             ) : (
               "删除"
             )}
@@ -131,6 +131,12 @@ export function ManuscriptDeleteDialog({
               <li>人物引用：{impact.cascade.entityRefsCharacter} 条</li>
               <li>世界观引用：{impact.cascade.entityRefsWorldview} 条</li>
               <li>实体引用合计：{impact.cascade.entityRefs} 条</li>
+            </ul>
+          </section>
+
+          <section className="msx-delete-impact-group" aria-label="解除引用，保留记录">
+            <h4 className="msx-delete-impact-title">解除引用，保留记录</h4>
+            <ul className="msx-delete-impact-list">
               <li>审校问题：{impact.nulled.reviewIssues} 条</li>
               <li>审校轮次：{impact.nulled.reviewRounds} 轮</li>
               <li>弧光节点：{impact.nulled.arcNodes} 个</li>
@@ -170,7 +176,7 @@ export function ManuscriptDeleteDialog({
       )}
       {info.dirty && (
         <p className="ws-novel-delete-warning">
-          「保存后删除」会先落盘最新草稿；「丢弃草稿并删除」会明确放弃未保存修改。
+          「保存正文并更新影响」会保存最新草稿，重新预览后再确认删除。「丢弃草稿并删除」会放弃未保存修改。
         </p>
       )}
       {error && (

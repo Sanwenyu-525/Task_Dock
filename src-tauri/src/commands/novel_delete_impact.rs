@@ -202,15 +202,7 @@ fn query_triple(
 
 mod query;
 pub(crate) use query::{compute_impact_in_conn, ImpactTarget};
-
-fn compute_impact(db: &Db, project_id: &str, target: ImpactTarget) -> AppResult<NovelDeleteImpact> {
-    db.with_read(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        let result = compute_impact_in_conn(&tx, project_id, target)?;
-        tx.commit()?;
-        Ok(result)
-    })
-}
+use query::{compute_impact, read_structure_deletion_impact};
 
 // ── 命令层实现 ────────────────────────────────────────────────────────
 
@@ -239,8 +231,9 @@ pub fn novel_chapter_delete_impact(
     db: State<'_, Arc<Db>>,
     project_id: String,
     chapter_id: String,
-) -> AppResult<NovelDeleteImpact> {
-    novel_chapter_delete_impact_impl(&db, &project_id, &chapter_id)
+    with_confirmation: Option<bool>,
+) -> AppResult<serde_json::Value> {
+    read_structure_deletion_impact(&db, &project_id, ImpactTarget::Chapter(&chapter_id), with_confirmation)
 }
 
 #[tauri::command]
@@ -248,8 +241,9 @@ pub fn novel_volume_delete_impact(
     db: State<'_, Arc<Db>>,
     project_id: String,
     volume_id: String,
-) -> AppResult<NovelDeleteImpact> {
-    novel_volume_delete_impact_impl(&db, &project_id, &volume_id)
+    with_confirmation: Option<bool>,
+) -> AppResult<serde_json::Value> {
+    read_structure_deletion_impact(&db, &project_id, ImpactTarget::Volume(&volume_id), with_confirmation)
 }
 
 // ── 自测 ──────────────────────────────────────────────────────────────

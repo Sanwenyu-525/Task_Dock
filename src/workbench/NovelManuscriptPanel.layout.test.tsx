@@ -40,6 +40,7 @@ const contextApi = vi.hoisted(() => ({
 
 vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => contextApi);
+vi.mock("./manuscriptStructureDeletion", async () => (await import("./manuscriptStructureDeletion.testFixtures")).manuscriptStructureDeletionFixture(api));
 
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 

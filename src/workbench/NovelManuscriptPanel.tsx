@@ -39,22 +39,18 @@ import {
 import { ConfirmDialog, DropdownMenu, EmptyState, WorkspaceState, type DropdownMenuItem } from "../components/ui";
 import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
+import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
 import "./creative/novel/manuscript.css";
 import "./manuscriptEditor.css";
 import {
-  novelChapterDelete,
-  novelChapterDeleteImpact,
   novelChapterGet,
   novelChapterList,
   novelChapterSave,
   novelChapterSaveContent,
-  novelVolumeDelete,
-  novelVolumeDeleteImpact,
   novelVolumeList,
   novelVolumeSave,
   type NovelChapter,
   type NovelChapterSummary,
-  type NovelDeleteImpact,
   type NovelVolume,
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
@@ -209,7 +205,7 @@ export default function NovelManuscriptPanel({
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   /** 删除前影响快照：「永久删除 / 保留但引用失效」两组计数；0 也作为可读行展示。 */
-  const [deleteImpact, setDeleteImpact] = useState<NovelDeleteImpact | null>(null);
+  const [deleteImpact, setDeleteImpact] = useState<ManuscriptStructureDeletePreview | null>(null);
   const [deleteImpactState, setDeleteImpactState] = useState<
     "idle" | "loading" | "ready" | "error"
   >("idle");
@@ -374,12 +370,9 @@ export default function NovelManuscriptPanel({
     const token = ++deleteImpactTokenRef.current;
     setDeleteImpact(null);
     setDeleteImpactState("loading");
-    const request =
-      target.kind === "chapter"
-        ? novelChapterDeleteImpact(targetProject, target.chapter.id)
-        : novelVolumeDeleteImpact(targetProject, target.volume.id);
+    const id = target.kind === "chapter" ? target.chapter.id : target.volume.id;
     try {
-      const impact = await request;
+      const impact = await readManuscriptStructureDeletePreview(targetProject, target.kind, id);
       if (!mountedRef.current || token !== deleteImpactTokenRef.current) return;
       if (projectRef.current !== targetProject) return;
       setDeleteImpact(impact);
@@ -1521,6 +1514,7 @@ export default function NovelManuscriptPanel({
       // （加载中 / 查询失败 / 旧快照已作废）一律不发任何写请求。
       if (
         !deleteTarget ||
+        !deleteImpact ||
         archivedRef.current ||
         deleteBusyRef.current ||
         busy ||
@@ -1543,9 +1537,14 @@ export default function NovelManuscriptPanel({
 
           if (currentInTarget) {
             if (!discardDraft) {
-              // 保存后删除：flush 会先等待在途请求，再补交最新草稿。
+              const hadLocalChanges = draftRef.current !== savedRef.current || savePromiseRef.current !== null;
               if (!(await flushRef.current())) {
                 setDeleteError("正文保存失败，已取消删除；当前草稿仍保留，可重试。");
+                return;
+              }
+              if (hadLocalChanges && deleteTargetRef.current === target && projectRef.current === deleteImpact.projectId) {
+                await loadDeleteImpact();
+                if (deleteTargetRef.current === target) setDeleteError("正文已保存。请核对更新后的删除影响，再确认删除。");
                 return;
               }
             } else {
@@ -1556,13 +1555,10 @@ export default function NovelManuscriptPanel({
             }
           }
 
+          if (deleteTargetRef.current !== target || projectRef.current !== deleteImpact.projectId) return;
           if (currentInTarget) selectedRef.current = null;
           try {
-            if (target.kind === "chapter") {
-              await novelChapterDelete(target.chapter.id);
-            } else {
-              await novelVolumeDelete(target.volume.id);
-            }
+            await deleteManuscriptStructure(target.kind, deleteImpact);
           } catch (e) {
             if (currentInTarget) selectedRef.current = currentSelected;
             setDeleteError(`删除失败：${errorMessage(e)}`);
@@ -1613,6 +1609,8 @@ export default function NovelManuscriptPanel({
       deleteTarget,
       busy,
       deleteImpactState,
+      deleteImpact,
+      loadDeleteImpact,
       runBusy,
       chapters,
       clearTimer,
@@ -2709,7 +2707,7 @@ export default function NovelManuscriptPanel({
       {deleteTarget && deleteInfo && (
         <ManuscriptDeleteDialog
           info={deleteInfo}
-          impact={deleteImpact}
+          impact={deleteImpact?.impact ?? null}
           impactState={deleteImpactState}
           error={deleteError}
           busy={busy}

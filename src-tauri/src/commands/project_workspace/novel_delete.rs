@@ -1,5 +1,38 @@
 //! UI 与 Agent 共用卷/章删除核心，调用方持有事务。
 use super::*;
+use crate::agent_access::{domains::novel, store::NoGuard, Principal, Source};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NovelStructureDeletionConfirmation {
+    project_id: String,
+    expected_revision: i64,
+    preview_hash: String,
+}
+
+pub(super) fn delete_confirmed_novel_structure(
+    db: &Db,
+    id: String,
+    kind: novel::DeleteKind,
+    confirmation: NovelStructureDeletionConfirmation,
+) -> AppResult<()> {
+    let input = novel::DeleteInput {
+        id,
+        expected_revision: confirmation.expected_revision,
+        preview_hash: confirmation.preview_hash,
+        confirm: true,
+    };
+    novel::delete_resource(
+        db,
+        &Principal::local(Source::Ui),
+        &confirmation.project_id,
+        kind,
+        input,
+        &uuid::Uuid::new_v4().to_string(),
+        &NoGuard,
+    )?;
+    Ok(())
+}
 
 pub fn novel_volume_delete_impl(db: &Db, id: &str) -> AppResult<()> {
     db.with_transaction(|conn| {

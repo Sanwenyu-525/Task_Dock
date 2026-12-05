@@ -1,6 +1,6 @@
 # 小说故事规划 CLI 接入
 
-最新进展（2026-12-05）：CLI 固定业务 79/79、增量辅助读取 3/3，覆盖当前 82 项已发布小说 IPC。已通过十四组真实桌面脚本场景，原生验收按[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)逐项记录。
+最新进展（2026-12-05）：CLI 固定业务 79/79、增量辅助读取 3/3，覆盖当前 82 项已发布小说 IPC。已通过十六组真实桌面脚本场景，原生验收按[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)逐项记录。
 
 ## 根因与修改
 
@@ -236,5 +236,7 @@ node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --ori
 线索删除回归复现于 `tmp/acceptance/novel-cli/run-EacZKq/evidence.json`。CLI 在桌面打开确认时重命名关联章节，线索版本保持不变，删除指纹已发生变化，旧桌面仍执行了删除。原确认只保存线索行版本，未保存影响预览。当前桌面获取服务端影响计数并传回指纹，桌面与 CLI 共用事务内版本和指纹校验。修复后的真实 CLI 与桌面重跑十二组全过，旧确认保留线索，重新预览后才删除，数据库确认章节正文保留。证据 `tmp/acceptance/novel-cli/run-V9XNyS/evidence.json`。Rust 回归 8 项、独立注册 Agent CLI 进程 1 项、前端回归 42 项、隔离 TypeScript 与 119 项 CLI 能力发现复验通过。
 
 稿件历史的恢复旧稿保护在真实桌面复验通过。同期发现快照删除只核对快照和稿件历史版本，CLI 新增审校引用时版本不变，旧确认仍删除了快照。基线证据 `tmp/acceptance/novel-cli/run-LdJSC0/evidence.json`。桌面恢复和删除现在读取 CLI 同源的服务端影响预览并在写事务中重验指纹，确认框展示影响计数，面板保留冲突提示供重新预览。新版真实 CLI 和桌面十四组全过，覆盖新增审校定位与新正文拒绝旧恢复、恢复前快照回读、新引用拒绝旧删除、重新预览后解除引用且保留证据。证据 `tmp/acceptance/novel-cli/run-HsF80N/evidence.json`。相关前端回归 28 项、隔离 TypeScript 和 MSVC 构建通过。
+
+真实桌面复现了卷章确认未绑定影响预览的缺陷。旧确认只传卷 ID，CLI 在预览后新增的章节仍被级联删除。基线证据 `tmp/acceptance/novel-cli/run-WnrmTG/evidence.json`。桌面改为提交项目、版本和预览指纹，由 CLI 同源的删除事务校验。保存草稿后重新查询影响，再由作者确认。新版十六组全过，确认新增章节时旧卷确认拒绝、重新确认后删除两章、章删除仅清除审校定位且保留证据。证据 `tmp/acceptance/novel-cli/run-kuPxnV/evidence.json`。前端回归 58 项、隔离 TypeScript 和 MSVC 构建通过。
 
 CLI 项目根补齐 `--goal` 更新与 `summary.targetDate` 回读。真实进程用遗留项目发现没有活动计划时会出现 `DATABASE` 错误，根因是把空 `active_plan_id` 解码为必填字符串。现按可空字段读取，旧项目无需迁移即可返回详情。Rust 项目更新 5 项通过，独立注册 Agent 进程组通过，包含无活动计划、设置及清空目标与日期、旧版本和多余参数拒绝。证据 `project-metadata-rust-tests-final.log`、`project-metadata-real-process-final.log`、`project-metadata-process-hashes.json`。
