@@ -10,6 +10,8 @@
  */
 
 import { useState } from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FsEntry } from "../../lib/bridge";
@@ -575,6 +577,18 @@ describe("格式矩阵与导航", () => {
     expect(document.querySelector(".ui-dialog.fw-preview-panel")?.className).toContain(
       "fw-preview-layout-compact",
     );
+  });
+
+  it("图片型面板高度与具体文件解耦（切换同目录图片不改变弹窗高度）", () => {
+    // 回归守卫：面板高度若继续由当前图片撑开，1672×941 与 1586×992 之间切换时
+    // 弹窗会在 943 / 888 之间跳；每次切换还会先塌到 loading 占位的 415。
+    const css = readFileSync(resolve(process.cwd(), "src/components/files/files.css"), "utf8");
+    const rule =
+      css.match(
+        /\.ui-dialog\.fw-preview-panel\.fw-preview-layout-media:has\(\.fw-preview-stage\[data-kind="image"\]\)\s*\{([^}]*)\}/,
+      )?.[1] ?? "";
+    expect(rule).toContain("height: calc(100dvh - 40px)");
+    expect(rule).toContain("max-height: calc(100dvh - 40px)");
   });
 
   it("关闭预览不改变文件选择", async () => {

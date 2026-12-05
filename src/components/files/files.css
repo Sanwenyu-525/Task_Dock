@@ -3492,10 +3492,21 @@ button.fw-dir-row-main:hover {
   max-width: min(1360px, calc(100vw - 48px));
 }
 
+/* 媒体型：高度直接取视口可用高度（遮罩上下各 20px），不再由当前文件撑高。
+   旧实现面板高度跟着内容走：图片 `max-height: 100%` 在不定高容器里失效，
+   1672×941 与 1586×992 两张图分别把面板撑到 943 / 888，左右切换文件时整框跳动；
+   每次切换还会先渲染 loading 占位（舞台只剩 min-height 220），面板瞬间塌到 415。
+   定高后舞台与具体文件无关，图片按 `max-height: 100%` 正常缩进窗口内。
+   只作用于图片：音视频仍按各自内容的自然高度，不借这条规则撑满窗口。 */
 .ui-dialog.fw-preview-panel.fw-preview-layout-media {
   width: min(1240px, calc(100vw - 48px));
   max-width: min(1240px, calc(100vw - 48px));
   max-height: calc(100dvh - 32px);
+}
+
+.ui-dialog.fw-preview-panel.fw-preview-layout-media:has(.fw-preview-stage[data-kind="image"]) {
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
 }
 
 .ui-dialog.fw-preview-panel.fw-preview-layout-compact {
