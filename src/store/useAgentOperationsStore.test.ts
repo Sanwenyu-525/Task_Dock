@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentOperation } from "../lib/bridge";
+import type { AgentOperation, AgentOperationCursor } from "../lib/bridge";
 
 const bridge = vi.hoisted(() => ({
   agentOperationsSync: vi.fn(),
@@ -297,6 +297,106 @@ describe("agent operations store", () => {
     );
     await state().syncNow();
     expect(selectResourceOperations(state(), "task:t-1")).toHaveLength(1);
+  });
+
+  it("空表首次同步成功后，第一笔快速完成操作按增量闪烁", async () => {
+    bridge.agentOperationsSync.mockResolvedValueOnce(page([]));
+    await state().syncNow();
+    expect(state().cursor).toEqual({ updatedAt: "", id: "" });
+
+    bridge.agentOperationsSync.mockResolvedValueOnce(
+      page([op({ id: "first-done", status: "committed" })]),
+    );
+    await state().syncNow();
+    expect(bridge.agentOperationsSync).toHaveBeenLastCalledWith({ updatedAt: "", id: "" }, 100);
+    expect(selectResourceOperations(state(), "task:t-1").map((item) => item.id)).toEqual(["first-done"]);
+    expect(state().recent[0]?.id).toBe("first-done");
+  });
+
+  it("首次历史超过一页时，同轮后续增量中的新 CLI 终态仍闪烁", async () => {
+    const history = Array.from({ length: 101 }, (_, index) => op({
+      id: `old-${String(index).padStart(3, "0")}`,
+      resourceId: "old-task",
+      status: "committed",
+      updatedAt: "2026-11-20T01:00:00.000Z",
+    }));
+    bridge.agentOperationsSync
+      .mockResolvedValueOnce(page(history.slice(-100), { hasMore: true }))
+      .mockResolvedValueOnce(page([op({
+        id: "new-cli-done",
+        interface: "cli",
+        status: "committed",
+      })]));
+
+    await state().syncNow();
+    expect(bridge.agentOperationsSync).toHaveBeenNthCalledWith(1, null, 100);
+    expect(bridge.agentOperationsSync).toHaveBeenNthCalledWith(2, {
+      updatedAt: "2026-11-20T01:00:00.000Z",
+      id: "old-100",
+    }, 100);
+    expect(selectResourceOperations(state(), "task:old-task")).toHaveLength(0);
+    expect(selectResourceOperations(state(), "task:t-1").map((item) => item.id)).toEqual(["new-cli-done"]);
+    expect(state().lastSyncPages).toBe(2);
+  });
+
+  it("空恢复后同一时间戳的超过一页新操作全部走增量读取", async () => {
+    let operations: AgentOperation[] = [];
+    bridge.agentOperationsSync.mockImplementation(async (cursor: AgentOperationCursor | null, limit: number) => {
+      // 对齐后端：null 只取最近一页历史，非 null 才按字符串 keyset 正序分页。
+      const pending = cursor
+        ? operations.filter((item) =>
+            item.updatedAt > cursor.updatedAt ||
+            (item.updatedAt === cursor.updatedAt && item.id > cursor.id),
+          )
+        : operations.slice(-limit);
+      const batch = pending.slice(0, limit);
+      return page(batch, {
+        cursor: batch.length ? undefined : cursor,
+        hasMore: cursor ? batch.length >= limit : operations.length > limit,
+      });
+    });
+    await state().syncNow();
+    operations = Array.from({ length: 205 }, (_, index) => {
+      const id = `new-${String(index + 1).padStart(3, "0")}`;
+      return op({ id, resourceId: id, status: "committed" });
+    });
+
+    await state().syncNow();
+    expect(bridge.agentOperationsSync).toHaveBeenCalledTimes(4);
+    expect(bridge.agentOperationsSync).toHaveBeenNthCalledWith(2, { updatedAt: "", id: "" }, 100);
+    expect(Object.keys(state().byId).sort()).toEqual(operations.map((item) => item.id));
+    expect(Object.keys(state().index)).toHaveLength(205);
+    expect(state().lastSyncPages).toBe(3);
+    expect(state().cursor?.id).toBe("new-205");
+  });
+
+  it("首次同步失败不消费历史恢复，重试历史终态仍不闪烁", async () => {
+    bridge.agentOperationsSync.mockRejectedValueOnce(new Error("busy"));
+    await state().syncNow();
+    expect(state().cursor).toBeNull();
+
+    bridge.agentOperationsSync.mockResolvedValueOnce(
+      page([op({ id: "old-done", status: "committed" })]),
+    );
+    await state().syncNow();
+    expect(bridge.agentOperationsSync).toHaveBeenNthCalledWith(2, null, 100);
+    expect(selectResourceOperations(state(), "task:t-1")).toHaveLength(0);
+    expect(state().recent[0]?.id).toBe("old-done");
+  });
+
+  it("空恢复后 reset 重新执行历史恢复且不闪烁", async () => {
+    bridge.agentOperationsSync.mockResolvedValueOnce(page([]));
+    await state().syncNow();
+    expect(state().cursor).toEqual({ updatedAt: "", id: "" });
+
+    state().reset();
+    expect(state().cursor).toBeNull();
+    bridge.agentOperationsSync.mockResolvedValueOnce(
+      page([op({ id: "old-done", status: "committed" })]),
+    );
+    await state().syncNow();
+    expect(bridge.agentOperationsSync).toHaveBeenLastCalledWith(null, 100);
+    expect(selectResourceOperations(state(), "task:t-1")).toHaveLength(0);
   });
 
   it("失败/冲突保留在最近记录并带错误码", () => {

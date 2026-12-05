@@ -15,8 +15,8 @@ function pageVisible(): boolean {
 }
 
 export function AgentOperationWindowFeedback({ visible = true }: { visible?: boolean }) {
-  const hasExternalOperation = useAgentOperationsStore((state) =>
-    state.active.some(
+  const showFeedback = useAgentOperationsStore((state) =>
+    state.cliReceiptId != null || state.active.some(
       (op) =>
         op.status === "running" &&
         op.actorKind === "agent" &&
@@ -26,7 +26,7 @@ export function AgentOperationWindowFeedback({ visible = true }: { visible?: boo
   );
   const documentVisible = useSyncExternalStore(subscribeVisibility, pageVisible);
 
-  if (!visible || !documentVisible || !hasExternalOperation) return null;
+  if (!visible || !documentVisible || !showFeedback) return null;
 
   return <div className="agent-op-window-feedback" aria-hidden="true" />;
 }

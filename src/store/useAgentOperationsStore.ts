@@ -183,6 +183,8 @@ export interface AgentOperationsState {
   active: AgentOperation[];
   /** 最近结束的操作（时间倒序，含失败/冲突/中断）。 */
   recent: AgentOperation[];
+  /** 窗口首次看到就已结束的最新 Agent CLI 操作；与该条资源提示一起过期。 */
+  cliReceiptId: string | null;
   activeCount: number;
   cursor: AgentOperationCursor | null;
   subscribed: boolean;
@@ -220,6 +222,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
   index: {},
   active: [],
   recent: [],
+  cliReceiptId: null,
   activeCount: 0,
   cursor: null,
   subscribed: false,
@@ -269,7 +272,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
     const nextKey = operationResourceKey(op);
     const byId: Record<string, AgentOperation> = { ...state.byId };
 
-    let recent = state.recent;
+    let { recent, cliReceiptId } = state;
     if (op.status === "running") {
       byId[op.id] = op;
       scheduleFlashExpiry(op.id, op.status);
@@ -279,9 +282,12 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       if (flash) {
         byId[op.id] = op;
         scheduleFlashExpiry(op.id, op.status);
+        // CLI 的全部执行过程可能落在两次同步之间；用真实终态补一次窗口提示。
+        if (!prev && op.interface === "cli" && op.actorKind === "agent") cliReceiptId = op.id;
       } else {
         // 启动恢复：历史终态不进入资源索引，避免无关卡片在启动时集体闪一下。
         delete byId[op.id];
+        if (cliReceiptId === op.id) cliReceiptId = null;
         flashDeadlines.delete(op.id);
         clearFlashTimer(op.id);
       }
@@ -309,6 +315,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       active: lists.active,
       activeCount: lists.active.length,
       recent,
+      cliReceiptId,
     });
   },
 
@@ -325,7 +332,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       if (ops.length > 0) index[key] = ops;
       else delete index[key];
     }
-    set({ byId, index });
+    set({ byId, index, cliReceiptId: state.cliReceiptId === id ? null : state.cliReceiptId });
   },
 
   syncNow: async () => {
@@ -334,21 +341,23 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
     inflightSync = (async () => {
       // 每页成功后才推进本地游标：中途失败时下一次从上一页末尾继续，不跳行也不重放。
       let cursor = get().cursor;
-      const bootstrap = cursor === null;
       let pages = 0;
       try {
         for (;;) {
+          const bootstrap = cursor === null;
           const result = await agentOperationsSync(cursor, SYNC_PAGE);
           const batch = result.operations ?? [];
-          // 首次恢复（无游标）只把历史终态放进「最近记录」，不触发资源闪烁；
-          // 之后的增量与实时事件一样，按真实变更闪烁。
+          // 无游标页只把历史终态放进「最近记录」，不触发资源闪烁；
+          // 同轮带游标的后续页已是增量，与实时事件一样按真实变更闪烁。
           for (const op of batch) get().ingest(op, { flash: !bootstrap });
           const advanced =
             !!result.cursor &&
             (!cursor ||
               result.cursor.updatedAt !== cursor.updatedAt ||
               result.cursor.id !== cursor.id);
-          if (result.cursor) cursor = result.cursor;
+          // 成功的空恢复也必须离开 bootstrap；空字符串是后端字符串 keyset 的下界。
+          // 不借用本地时间，避免并发写入落在起点之前，后续超过一页时也能增量读全。
+          cursor = result.cursor ?? cursor ?? { updatedAt: "", id: "" };
           pages += 1;
           // 页数上限保证高频事件不会让一次轮询无限循环；剩余部分下一轮继续。
           if (!result.hasMore || pages >= MAX_SYNC_PAGES || !advanced) break;
@@ -384,6 +393,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       index: {},
       active: [],
       recent: [],
+      cliReceiptId: null,
       activeCount: 0,
       cursor: null,
       syncing: false,

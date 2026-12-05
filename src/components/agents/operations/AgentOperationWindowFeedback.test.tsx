@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentOperation } from "../../../lib/bridge";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import { AgentOperationWindowFeedback } from "./AgentOperationWindowFeedback";
@@ -18,12 +18,13 @@ function operation(patch: Partial<AgentOperation> = {}): AgentOperation {
 afterEach(() => {
   cleanup();
   useAgentOperationsStore.getState().reset();
+  vi.useRealTimers();
   if (originalVisibility) Object.defineProperty(document, "visibilityState", originalVisibility);
   else Reflect.deleteProperty(document, "visibilityState");
 });
 
 describe("AgentOperationWindowFeedback", () => {
-  it("只由外部 Agent 的真实运行态触发，与本机用户、系统及终态隔离", () => {
+  it("显示外部 Agent 运行态，忽略本机、系统和 MCP 的完成记录", () => {
     const { container } = render(<AgentOperationWindowFeedback />);
     expect(container.firstChild).toBeNull();
     act(() => {
@@ -36,6 +37,48 @@ describe("AgentOperationWindowFeedback", () => {
     act(() => useAgentOperationsStore.getState().ingest(operation()));
     expect(container.querySelectorAll(".agent-op-window-feedback")).toHaveLength(1);
     expect(container.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("首次见到 CLI 完成态时短暂点亮，保持真实状态且相同记录不续时", () => {
+    vi.useFakeTimers();
+    const { container } = render(<AgentOperationWindowFeedback />);
+    const done = operation({ interface: "cli", status: "committed", phase: "done" });
+    const store = useAgentOperationsStore.getState();
+    act(() => store.ingest(done));
+    expect(container.querySelectorAll(".agent-op-window-feedback")).toHaveLength(1);
+    expect(useAgentOperationsStore.getState().activeCount).toBe(0);
+    expect(useAgentOperationsStore.getState().index["task:task-1"]?.[0].status).toBe("committed");
+    act(() => { vi.advanceTimersByTime(3000); store.ingest(done); });
+    act(() => vi.advanceTimersByTime(1300));
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("启动历史和普通 CLI 终态不亮，连续的 Agent 短操作共用一层直到最新提示到期", () => {
+    vi.useFakeTimers();
+    const { container } = render(<AgentOperationWindowFeedback />);
+    const done = operation({ interface: "cli", status: "committed", phase: "done" });
+    const store = useAgentOperationsStore.getState();
+    act(() => {
+      store.ingest({ ...done, id: "history" }, { flash: false });
+      store.ingest({ ...done, id: "local-cli", actorKind: "local" });
+    });
+    expect(container.firstChild).toBeNull();
+    act(() => store.ingest(done));
+    act(() => vi.advanceTimersByTime(2000));
+    act(() => store.ingest({ ...done, id: "second" }));
+    act(() => vi.advanceTimersByTime(2300));
+    expect(container.childElementCount).toBe(1);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("快速写入发生冲突时显示紫边，并在资源上保留冲突结果", () => {
+    const { container } = render(<AgentOperationWindowFeedback />);
+    const conflict = operation({ interface: "cli", status: "conflict", phase: "done" });
+    act(() => useAgentOperationsStore.getState().ingest(conflict));
+    expect(container.childElementCount).toBe(1);
+    expect(useAgentOperationsStore.getState().activeCount).toBe(0);
+    expect(useAgentOperationsStore.getState().index["task:task-1"]?.[0].status).toBe("conflict");
   });
 
   it("多 Agent 只绘制一层，最后一个运行操作结束后移除", () => {
