@@ -1,9 +1,10 @@
 //! Preview and export use the same Rust renderer. Display SVG only as an image,
 //! never as injected document markup. Zoom changes placement, not the SVG canvas.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { collabGraphRenderPreview } from "../../../lib/collabGraphRender";
+import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
 
 interface GraphPreviewProps {
   sourceContent: string;
@@ -25,6 +26,7 @@ export default function GraphPreview({ sourceContent, fitContent = false, showTo
   const [zoom, setZoom] = useState(1);
   const [result, setResult] = useState<RenderResult | null>(null);
   const [retry, setRetry] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -41,15 +43,23 @@ export default function GraphPreview({ sourceContent, fitContent = false, showTo
 
   const current = result?.source === sourceContent ? result : null;
 
+  /** 按钮与 Ctrl/⌘ + 滚轮共用同一档位：40%–200%，10% 一步。 */
+  const zoomStep = (direction: 1 | -1) => {
+    setZoom((value) => Math.min(2, Math.max(0.4, Number((value + direction * 0.1).toFixed(2)))));
+  };
+  // 静态预览（showToolbar=false）没有缩放按钮，但同样要接管 Ctrl/⌘ + 滚轮，
+  // 否则 WebView 会把整页缩放掉。
+  useCtrlWheelZoom(rootRef, zoomStep, { enabled: Boolean(current) });
+
   return (
-    <div className={fitContent ? "collab-graph-wrap collab-graph-fit" : "collab-graph-wrap"}>
+    <div ref={rootRef} className={fitContent ? "collab-graph-wrap collab-graph-fit" : "collab-graph-wrap"}>
       {showToolbar && (
         <div className="collab-viewer-toolbar">
           <button
             className="btn ghost small collab-zoom-action"
             aria-label="缩小"
             data-tip="缩小"
-            onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.1).toFixed(2))))}
+            onClick={() => zoomStep(-1)}
           >
             <Minus size={14} />
           </button>
@@ -58,7 +68,7 @@ export default function GraphPreview({ sourceContent, fitContent = false, showTo
             className="btn ghost small collab-zoom-action"
             aria-label="放大"
             data-tip="放大"
-            onClick={() => setZoom((z) => Math.min(2, Number((z + 0.1).toFixed(2))))}
+            onClick={() => zoomStep(1)}
           >
             <Plus size={14} />
           </button>

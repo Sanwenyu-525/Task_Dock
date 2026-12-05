@@ -32,6 +32,24 @@ describe("GraphPreview shared SVG transport", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 
+  it("Ctrl + 滚轮与放大按钮共用 10% 档位，普通滚轮不接管", async () => {
+    invoke.mockResolvedValue(svg);
+    render(<GraphPreview sourceContent={sourceContent} fitContent />);
+    await screen.findByRole("img", { name: "结构化图表" });
+    const surface = document.querySelector(".collab-graph-wrap") as HTMLElement;
+    const label = () => document.querySelector(".collab-zoom-label")?.textContent;
+
+    expect(fireEvent.wheel(surface, { deltaY: -100 })).toBe(true);
+    expect(label()).toBe("100%");
+
+    expect(fireEvent.wheel(surface, { deltaY: -100, ctrlKey: true })).toBe(false);
+    expect(label()).toBe("110%");
+    expect(image().style.width).toBe("110%");
+
+    expect(fireEvent.wheel(surface, { deltaY: 100, ctrlKey: true })).toBe(false);
+    expect(label()).toBe("100%");
+  });
+
   it("only displays the newest graph result even when an older request finishes last", async () => {
     let finishPrevious!: (svg: string) => void;
     invoke.mockImplementationOnce(() => new Promise((resolve) => {

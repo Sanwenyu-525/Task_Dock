@@ -163,6 +163,24 @@ describe("换行 / 行号 / 字号", () => {
     expect(scroll().style.getPropertyValue("--fw-preview-font-size")).toBe("13px");
     expect(scroll().textContent).toContain("const a = 1;");
   });
+
+  it("Ctrl + 滚轮缩放字号：普通滚轮不接管，上下滚各一档", async () => {
+    mockText("a.ts", "const a = 1;");
+    render(<FileTextPreview path="D:\\a\\a.ts" name="a.ts" size={12} />);
+    await waitFor(() => expect(document.querySelector(".fw-preview-code")).toBeTruthy());
+    const surface = document.querySelector(".fw-preview-text") as HTMLElement;
+
+    // 普通滚轮仍交给原生滚动，不拦截。
+    expect(fireEvent.wheel(surface, { deltaY: -100 })).toBe(true);
+    expect(scroll().style.getPropertyValue("--fw-preview-font-size")).toBe("12px");
+
+    // Ctrl + 上滚：一格 +1px；事件被拦截，WebView 不会整页缩放。
+    expect(fireEvent.wheel(surface, { deltaY: -100, ctrlKey: true })).toBe(false);
+    expect(scroll().style.getPropertyValue("--fw-preview-font-size")).toBe("13px");
+
+    expect(fireEvent.wheel(surface, { deltaY: 100, ctrlKey: true })).toBe(false);
+    expect(scroll().style.getPropertyValue("--fw-preview-font-size")).toBe("12px");
+  });
 });
 
 describe("CSV 表格视图", () => {

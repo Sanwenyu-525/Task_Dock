@@ -188,6 +188,34 @@ describe("图片预览", () => {
     expect(alert.textContent).toContain("fw.preview.error");
     expect(screen.getByText("common.retry")).toBeTruthy();
   });
+
+  it("Ctrl + 滚轮缩放图片：25% 一档，普通滚轮不接管", async () => {
+    binaryMock.mockResolvedValue({
+      path: "D:\\a\\p.png",
+      size: 4,
+      truncated: false,
+      mime: "image/png",
+      base64: btoa("fake"),
+    });
+
+    render(<QuickPreviewDialog request={requestFor("p.png", [image("p.png")])} onClose={() => undefined} />);
+    await screen.findByRole("img");
+
+    const surface = document.querySelector(".fw-preview-image") as HTMLElement;
+    const viewport = document.querySelector(".fw-preview-image-viewport") as HTMLElement;
+    expect(viewport.getAttribute("data-fit")).toBe("true");
+
+    // 普通滚轮保留原生滚动，不拦截也不改缩放。
+    expect(fireEvent.wheel(surface, { deltaY: -100 })).toBe(true);
+    expect(viewport.getAttribute("data-fit")).toBe("true");
+
+    expect(fireEvent.wheel(surface, { deltaY: -100, ctrlKey: true })).toBe(false);
+    expect(viewport.getAttribute("data-fit")).toBe("false");
+    expect(screen.getByText("125%")).toBeTruthy();
+
+    expect(fireEvent.wheel(surface, { deltaY: 100, ctrlKey: true })).toBe(false);
+    expect(screen.getByText("100%")).toBeTruthy();
+  });
 });
 
 describe("文本 / 代码预览", () => {
@@ -335,6 +363,24 @@ describe("PDF 预览", () => {
     await waitFor(() => expect(getPage).toHaveBeenCalledWith(2));
     await waitFor(() => expect(renderTasks.length).toBe(2));
     expect(renderTasks[0].cancel).toHaveBeenCalled();
+  });
+
+  it("Ctrl + 滚轮缩放 PDF：25% 一档并重新渲染，普通滚轮不接管", async () => {
+    const { renderTasks } = setupPdf();
+
+    render(<QuickPreviewDialog request={requestFor("doc.pdf", [pdf("doc.pdf")])} onClose={() => undefined} />);
+    await waitFor(() => expect(renderTasks.length).toBe(1));
+
+    const surface = document.querySelector(".fw-preview-pdf") as HTMLElement;
+    expect(fireEvent.wheel(surface, { deltaY: -100 })).toBe(true);
+    expect(screen.getByText("100%")).toBeTruthy();
+
+    expect(fireEvent.wheel(surface, { deltaY: -100, ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(screen.getByText("125%")).toBeTruthy());
+    await waitFor(() => expect(renderTasks.length).toBe(2));
+
+    expect(fireEvent.wheel(surface, { deltaY: 100, ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(screen.getByText("100%")).toBeTruthy());
   });
 
   it("加载失败显示错误与重试，销毁 loading task", async () => {

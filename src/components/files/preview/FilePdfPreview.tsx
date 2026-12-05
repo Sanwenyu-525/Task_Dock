@@ -10,6 +10,7 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { fsReadBinary } from "../../../lib/bridge";
 import { useLocale } from "../../../hooks/useLocale";
+import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
 import { errorMessage } from "../../../lib/errors";
 import { formatSize } from "../../../lib/filesWorkspace/fileMeta";
 import { PDF_MAX_BYTES } from "./previewKind";
@@ -43,6 +44,7 @@ export default function FilePdfPreview({ path, size, revisionKey }: Props) {
   const [pageInput, setPageInput] = useState("1");
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -57,6 +59,15 @@ export default function FilePdfPreview({ path, size, revisionKey }: Props) {
     setPage(next);
     setPageInput(String(next));
   };
+
+  /**
+   * 页码输入只改页码，不动缩放；Ctrl/⌘ + 滚轮与缩放按钮共用这一个档位。
+   * zoom 是相对「适应页面/适应宽度」的百分比，25% 一档与按钮一致。
+   */
+  const zoomStep = (direction: 1 | -1) => {
+    setZoom((value) => Math.min(400, Math.max(25, value + direction * 25)));
+  };
+  useCtrlWheelZoom(rootRef, zoomStep, { enabled: status === "ready" });
 
   // 容器尺寸：适应宽度/适应页面都以此为基准（窗口缩放/分栏变化即时生效）。
   useEffect(() => {
@@ -208,7 +219,7 @@ export default function FilePdfPreview({ path, size, revisionKey }: Props) {
   }
 
   return (
-    <div className="fw-preview-pdf">
+    <div ref={rootRef} className="fw-preview-pdf">
       <div className="fw-preview-pdf-bar">
         <div className="fw-preview-pdf-pages">
           <button
@@ -285,7 +296,7 @@ export default function FilePdfPreview({ path, size, revisionKey }: Props) {
             className="fw-icon-btn"
             aria-label={t("fw.preview.zoomOut")}
             disabled={zoom <= 25}
-            onClick={() => setZoom((value) => Math.max(25, value - 25))}
+            onClick={() => zoomStep(-1)}
           >
             <Minus size={13} aria-hidden="true" />
           </button>
@@ -295,7 +306,7 @@ export default function FilePdfPreview({ path, size, revisionKey }: Props) {
             className="fw-icon-btn"
             aria-label={t("fw.preview.zoomIn")}
             disabled={zoom >= 400}
-            onClick={() => setZoom((value) => Math.min(400, value + 25))}
+            onClick={() => zoomStep(1)}
           >
             <Plus size={13} aria-hidden="true" />
           </button>

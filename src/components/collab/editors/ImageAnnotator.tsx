@@ -34,6 +34,7 @@ import {
   type VisualDocument,
 } from "../../../lib/collab";
 import { errorMessage } from "../../../lib/errors";
+import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
 import { AnnotationShape } from "./AnnotationRenderer";
 import AssetImage from "./AssetImage";
 import ImageRenderer from "./ImageRenderer";
@@ -122,6 +123,13 @@ function AnnotationEditor({ doc, onSaved, onError, registerEditSession }: ImageA
     origin: Annotation;
   } | null>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  /** 按钮与 Ctrl/⌘ + 滚轮共用同一档位：40%–200%，10% 一步。 */
+  const zoomStep = (direction: 1 | -1) => {
+    setZoom((value) => Math.min(2, Math.max(0.4, Number((value + direction * 0.1).toFixed(2)))));
+  };
+  /** 有图片可看时才接管 Ctrl/⌘ + 滚轮；空态与旧版引用不缩放。 */
+  useCtrlWheelZoom(stageRef, zoomStep, { enabled: Boolean(assetId || temporaryImage) });
 
   const reset = (committed: VisualDocument) => {
     const parsed = parseAnnotationContent(committed.sourceContent);
@@ -437,7 +445,7 @@ function AnnotationEditor({ doc, onSaved, onError, registerEditSession }: ImageA
           className="btn icon-btn"
           aria-label="缩小图片"
           data-tip="缩小"
-          onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.1).toFixed(2))))}
+          onClick={() => zoomStep(-1)}
         >
           <ZoomOut size={14} />
         </button>
@@ -446,7 +454,7 @@ function AnnotationEditor({ doc, onSaved, onError, registerEditSession }: ImageA
           className="btn icon-btn"
           aria-label="放大图片"
           data-tip="放大"
-          onClick={() => setZoom((z) => Math.min(2, Number((z + 0.1).toFixed(2))))}
+          onClick={() => zoomStep(1)}
         >
           <ZoomIn size={14} />
         </button>
@@ -511,7 +519,7 @@ function AnnotationEditor({ doc, onSaved, onError, registerEditSession }: ImageA
           </button>
         </div>
       ) : assetId || temporaryImage ? (
-        <div className="image-annotator-stage">
+        <div ref={stageRef} className="image-annotator-stage">
           <div
             className="image-annotator-canvas"
             style={{

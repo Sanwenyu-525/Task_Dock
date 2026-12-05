@@ -416,3 +416,21 @@ it("完整性报错后重选原始 SHA 可保存修复并保留标注，不展�
   });
   expect(await screen.findByRole("img", { name: DOC.title })).toBeTruthy();
 });
+
+it("Ctrl + 滚轮缩放标注画布：10% 一档，普通滚轮保留原生滚动", async () => {
+  vi.mocked(collabAssetRead).mockResolvedValue(originalImage);
+  render(<ImageAnnotator doc={DOC} onSaved={() => undefined} />);
+  await screen.findByRole("img", { name: DOC.title });
+  const stage = document.querySelector(".image-annotator-stage") as HTMLElement;
+  const label = () => document.querySelector(".collab-zoom-label")?.textContent;
+  expect(label()).toBe("100%");
+
+  expect(fireEvent.wheel(stage, { deltaY: -100 })).toBe(true);
+  expect(label()).toBe("100%");
+
+  expect(fireEvent.wheel(stage, { deltaY: -100, ctrlKey: true })).toBe(false);
+  expect(label()).toBe("110%");
+
+  expect(fireEvent.wheel(stage, { deltaY: 100, ctrlKey: true })).toBe(false);
+  expect(label()).toBe("100%");
+});
