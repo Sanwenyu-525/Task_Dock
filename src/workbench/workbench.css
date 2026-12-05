@@ -229,6 +229,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--accent);
   font-weight: 600;
 }
+.wb-nav-item.active .wb-nav-icon {
+  color: inherit;
+}
 .wb-nav-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
