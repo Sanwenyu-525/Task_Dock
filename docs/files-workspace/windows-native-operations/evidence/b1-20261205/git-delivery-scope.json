@@ -1,0 +1,186 @@
+{
+  "branch": "main",
+  "sourceBase": "5dc47b127fc7d02640d5789b5811de2467c9e75a",
+  "excludedSharedWorktree": {
+    "trackedPaths": 26,
+    "untrackedFiles": 1158,
+    "total": 1184
+  },
+  "files": [
+    {
+      "path": "docs/acceptance/files-workspace.md",
+      "worktreeSha256": "7dab7a05780f9a06581911c00f70696bde925a6aa2a875139bb2b6d67077e8ea",
+      "gitBlobOid": "b827938bba5af79210a8d6e3ea1445c4abd98424",
+      "gitBlobSha256": "fb39c2aa4dfcaf944c199819a21519e05ea0170b223f378cdb2a65563af8378d"
+    },
+    {
+      "path": "docs/architecture/files-workspace.md",
+      "worktreeSha256": "d9e4358e71ec929532fe15a2109b827cf54113674826446dbfd3364fe3893946",
+      "gitBlobOid": "2cadc35ffb52c60e3b4a9f1184fcb77b550a26c8",
+      "gitBlobSha256": "6204e718889d5d823ece9b7dd0d5277d40b96ced82826c51ea744f18ba8640f6"
+    },
+    {
+      "path": "docs/features/files-workspace.md",
+      "worktreeSha256": "f212f717ad54d641c44753788ffe6425dd74d715df5195843787f5c1aa5d063d",
+      "gitBlobOid": "f253c58dbb09ef7f2560578fbf0afba254a5f999",
+      "gitBlobSha256": "3801c52826192aa634c98602411426b79f7e5d2b78ba7ea37c4e1e229fa6b332"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/01-现状审计与目标架构.md",
+      "worktreeSha256": "7c847ef241f423a7d4768c7dadaa788e1e7365c590e077d44987245aed790270",
+      "gitBlobOid": "4af21e7ee7ad6267b672e6a1474692b4cad60a11",
+      "gitBlobSha256": "7c847ef241f423a7d4768c7dadaa788e1e7365c590e077d44987245aed790270"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/02-UI与交互规范.md",
+      "worktreeSha256": "60f9133e82821e3e0370eef7e17f6c543bf2eaa6910c527b24e1fac60b228571",
+      "gitBlobOid": "f832acdc53501d6e36a1d2c82ce4dc50a7ce0d00",
+      "gitBlobSha256": "60f9133e82821e3e0370eef7e17f6c543bf2eaa6910c527b24e1fac60b228571"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/03-分阶段实施计划与接口边界.md",
+      "worktreeSha256": "87dc71a78322501d1b3dee71afaa3e5ac0bfea058973b32c7dfa03fb73da0de3",
+      "gitBlobOid": "5f1dbda55761921074f6e15cb9f951e96afe5d8b",
+      "gitBlobSha256": "87dc71a78322501d1b3dee71afaa3e5ac0bfea058973b32c7dfa03fb73da0de3"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/04-测试与验收矩阵.md",
+      "worktreeSha256": "9430c3957b4c536fd4450bb98e25a932256bcbe7c57c813df7a6f9bea16e5ccd",
+      "gitBlobOid": "44644ee5f39155d97e2eef59a9fb675840174ed4",
+      "gitBlobSha256": "9430c3957b4c536fd4450bb98e25a932256bcbe7c57c813df7a6f9bea16e5ccd"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/05-开发Agent执行提示词.md",
+      "worktreeSha256": "ab0120ab8b2d9ee088e7557c742b1e0184c7a228e800585faed00b5f45f58a65",
+      "gitBlobOid": "b4ee8218ce4edca6b006eb23cddc120cb1bfcfd4",
+      "gitBlobSha256": "ab0120ab8b2d9ee088e7557c742b1e0184c7a228e800585faed00b5f45f58a65"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/README.md",
+      "worktreeSha256": "9c3498d0421803c705aebda90f04204b565f80dd3109f435ebc306a5ad76d584",
+      "gitBlobOid": "b274e6930b98e4da9e9443fbff8861a1cb7f287e",
+      "gitBlobSha256": "9c3498d0421803c705aebda90f04204b565f80dd3109f435ebc306a5ad76d584"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/README.md",
+      "worktreeSha256": "30dcfc4c2bc543ad85f7ba956d2d75e2cd5e576556baa99203f0eb8ce3e8ca6c",
+      "gitBlobOid": "5609e42735f3c923dbfade7041f5d1fcda1c9748",
+      "gitBlobSha256": "30dcfc4c2bc543ad85f7ba956d2d75e2cd5e576556baa99203f0eb8ce3e8ca6c"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/check-exit-codes.txt",
+      "worktreeSha256": "d8a024d5de25fa27a17ca2fac50b36c426e2d3f8251201b607e55bcd5a3de4d1",
+      "gitBlobOid": "93dd62ef30f830d55cf1e84d7c05d5fe5bc3645b",
+      "gitBlobSha256": "091b28a7d86410c93d2efc06c5d838f8088933eda2f01efaa1bf9cf5c0900f05"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/docs-check.log",
+      "worktreeSha256": "8daf2de88f04b935311b9e2b1f25e87c46be09722cd902ba6d319b894fe0908c",
+      "gitBlobOid": "4cdbf550e750f599a8edd5e6f192a49bf28fe6a9",
+      "gitBlobSha256": "8daf2de88f04b935311b9e2b1f25e87c46be09722cd902ba6d319b894fe0908c"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/files-vitest-first.log",
+      "worktreeSha256": "99a2d35271598bba48a83d970c4b63c1cb5fcee83906102afa9b3925b2aa42b0",
+      "gitBlobOid": "fe959a40cb9e68ddaeefdfc1b4ae7a9fe0e90fc5",
+      "gitBlobSha256": "99a2d35271598bba48a83d970c4b63c1cb5fcee83906102afa9b3925b2aa42b0"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/files-vitest.log",
+      "worktreeSha256": "affb66affa1152ddefc19d9a869231012627ae2a3b8e34598f717b84456b2b98",
+      "gitBlobOid": "57ac0be1f69344048dda4f131174a9cfe8175938",
+      "gitBlobSha256": "affb66affa1152ddefc19d9a869231012627ae2a3b8e34598f717b84456b2b98"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/menu-focused-vitest-first.log",
+      "worktreeSha256": "5dcc68ae7267360f769718166517c058c3e3cda028d2566f1650d10956b77d67",
+      "gitBlobOid": "1bdad65122277b17c8e5b25bd5a28331cbadf741",
+      "gitBlobSha256": "5dcc68ae7267360f769718166517c058c3e3cda028d2566f1650d10956b77d67"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/menu-focused-vitest.log",
+      "worktreeSha256": "7f1185771d152ecc125b40e0b9aded52e3a4ec290123b2f713df88406912f113",
+      "gitBlobOid": "2129e3926e5d4ae175b1d252cb2995d6872ecc05",
+      "gitBlobSha256": "7f1185771d152ecc125b40e0b9aded52e3a4ec290123b2f713df88406912f113"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/path-copy-vitest.log",
+      "worktreeSha256": "341b949a2d95ba2e1dbaf14c47d65d2d7606ab235a89d294dc1c0642f0045945",
+      "gitBlobOid": "38dd7ad3854a0da330f871b3c22362096c1793e1",
+      "gitBlobSha256": "341b949a2d95ba2e1dbaf14c47d65d2d7606ab235a89d294dc1c0642f0045945"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/strict-after.log",
+      "worktreeSha256": "99c668d87db4e1c353cbf9f20c345b40e7d07dd4dd6c31fd6a09570034f41c36",
+      "gitBlobOid": "d1cade98efe30bf8d2007fe751dcc12e551fd347",
+      "gitBlobSha256": "99c668d87db4e1c353cbf9f20c345b40e7d07dd4dd6c31fd6a09570034f41c36"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/strict-baseline-comparison.json",
+      "worktreeSha256": "d35f556602ac2c1da57a6cd780dd900537ea85d31d8d099b141a51d1d23dfe83",
+      "gitBlobOid": "5b69d90e7a5812028baed2d499d2f9674db8e27f",
+      "gitBlobSha256": "8cfb2491d5ca1ea47e3c7d74d4ea1f453f62ea53f0d63b0e623c976c0347bcb6"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/strict-before.log",
+      "worktreeSha256": "d7ebe19499abe91fcfb46ad10547a41df8a141fc51c054145067b7bceabd5f7d",
+      "gitBlobOid": "1022ba0c07e9040bd57da96ecbc1f3511def7a31",
+      "gitBlobSha256": "d7ebe19499abe91fcfb46ad10547a41df8a141fc51c054145067b7bceabd5f7d"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/styles-guard.log",
+      "worktreeSha256": "0c92f96cd8fcefa1bc810beb46d73e116e18e841612ffff2f43e320007ffa480",
+      "gitBlobOid": "ae30ca40f1908ecbdc5db9f7dafe304a9bb75ec1",
+      "gitBlobSha256": "0c92f96cd8fcefa1bc810beb46d73e116e18e841612ffff2f43e320007ffa480"
+    },
+    {
+      "path": "docs/files-workspace/windows-native-operations/evidence/b1-20261205/typecheck.log",
+      "worktreeSha256": "3af1445d43d99d43d03167cc9ca4e84d624c6299d99bfa6d5e0957986e5af6b1",
+      "gitBlobOid": "7813a73fbc99aa7d681fe06b6b209add65ab71f8",
+      "gitBlobSha256": "3af1445d43d99d43d03167cc9ca4e84d624c6299d99bfa6d5e0957986e5af6b1"
+    },
+    {
+      "path": "docs/testing/files-workspace.md",
+      "worktreeSha256": "148386caf4614a2ed39ca33b8c3ab7dd35d6f667ec2feb3d399640ba5b2d5688",
+      "gitBlobOid": "c0f61b7457b59e510944124a57ff29de16f3d811",
+      "gitBlobSha256": "4df88de52e558555009de8269fbe0707640b9232d9c1e7583310c58ac465c8ee"
+    },
+    {
+      "path": "src/components/files/FilePane.contextMenuClose.test.tsx",
+      "worktreeSha256": "9d1e5b11e5d28355e74b84d3c5a1bfbb028a8909bec248e634d251335b38c0cc",
+      "gitBlobOid": "7733b8383c057743d4e1e1a31e241ca3f5b9c1a4",
+      "gitBlobSha256": "9d1e5b11e5d28355e74b84d3c5a1bfbb028a8909bec248e634d251335b38c0cc"
+    },
+    {
+      "path": "src/components/files/FilePane.tsx",
+      "worktreeSha256": "0057dc7a7c9dd81089eb6b922d126b4f6539ea171480d8d469976aabdc6a8a36",
+      "gitBlobOid": "43b086013b647f097870551b4fc6d38b44313bc7",
+      "gitBlobSha256": "0057dc7a7c9dd81089eb6b922d126b4f6539ea171480d8d469976aabdc6a8a36"
+    },
+    {
+      "path": "src/lib/filesWorkspace/pathCopyText.test.ts",
+      "worktreeSha256": "8be9632873210b5377997c5e983d62ab8c7699da30755989fc21eaff9d33d710",
+      "gitBlobOid": "5c585c2656d3446a3dafc5f0733e1f06e6e89891",
+      "gitBlobSha256": "8be9632873210b5377997c5e983d62ab8c7699da30755989fc21eaff9d33d710"
+    },
+    {
+      "path": "src/lib/filesWorkspace/pathCopyText.ts",
+      "worktreeSha256": "5544b92be8572be1dc088270db4dadceb34e723069757e80af4879f61c23f606",
+      "gitBlobOid": "e5524cf65e357d9be36d909ce6abc621cdc567f4",
+      "gitBlobSha256": "5544b92be8572be1dc088270db4dadceb34e723069757e80af4879f61c23f606"
+    },
+    {
+      "path": "src/locales/en-US/files-navigation.ts",
+      "worktreeSha256": "359273b750c738a810c5c2c050bb08e1bdd735fb4ca0c86d980ccb2b27803c1d",
+      "gitBlobOid": "68ee69b3bc2ae5bd02776ce790cd20f2d9f49dc5",
+      "gitBlobSha256": "359273b750c738a810c5c2c050bb08e1bdd735fb4ca0c86d980ccb2b27803c1d"
+    },
+    {
+      "path": "src/locales/zh-CN/files-navigation.ts",
+      "worktreeSha256": "d7e0cf55bb9680b2f60d2ac25bee138832d4930e50ae23a96d7bc7f9a6c4d180",
+      "gitBlobOid": "b4500421c874aaaf11005b78ad84883f0e7a1a6a",
+      "gitBlobSha256": "d7e0cf55bb9680b2f60d2ac25bee138832d4930e50ae23a96d7bc7f9a6c4d180"
+    }
+  ],
+  "selfFingerprint": "The manifest does not hash itself. Its committed blob is verified after committing."
+}

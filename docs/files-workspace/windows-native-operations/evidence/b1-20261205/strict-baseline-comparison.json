@@ -1,0 +1,13 @@
+{
+  "match": "full structured error records; duplicate instances retained",
+  "before": 19,
+  "after": 19,
+  "new": 0,
+  "resolved": 0,
+  "newErrors": [],
+  "resolvedErrors": [],
+  "baselineByKind": {
+    "database_fact_source_error": 2,
+    "broken_link": 17
+  }
+}

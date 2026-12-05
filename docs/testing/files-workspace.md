@@ -1867,3 +1867,7 @@ TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib file_workspace:: -- --test
 Release 构建；多显示器与 125%/150%/200% DPI；极窄窗格（< 320px）下的建议层换行；
 `wt` / `pwsh` 在「未安装」机器上的真实缺失场景（本机两者均已安装，只能验证成功分支）。
 `FS_TERMINAL_NOT_INSTALLED` 分支由 Rust 单测 + 代码路径保证，未在真机触发。
+
+## 32. Windows 原生操作 B1 测试记录（2026-12-05）
+
+`pathCopyText.test.ts` 验证 CRLF、多选、盘符/UNC 根、跨盘/共享、点段和长中文路径。实际 `FilePane` 组件测试覆盖剪贴板服务参数、整组禁用、分隔线键盘跳过和删除确认。详见 [本轮命令、退出码与证据](../files-workspace/windows-native-operations/evidence/b1-20261205/README.md)。组件测试不代表实机剪贴板。

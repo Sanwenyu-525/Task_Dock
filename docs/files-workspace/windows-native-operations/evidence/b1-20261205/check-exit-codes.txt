@@ -1,0 +1,10 @@
+npm run docs:check:strict -- --json EXIT=1
+npx vitest run src/lib/filesWorkspace/pathCopyText.test.ts EXIT=0
+npx vitest run --maxWorkers=2 src/components/files/FilePane.contextMenuClose.test.tsx EXIT=1
+npm run typecheck EXIT=0
+npm test -- --maxWorkers=2 src/components/files EXIT=1
+npm run styles:guard -- --files src/components/files/files.css EXIT=0
+npx vitest run --maxWorkers=2 src/components/files/FilePane.contextMenuClose.test.tsx EXIT=0
+npm test -- --maxWorkers=2 src/components/files EXIT=0
+npm run docs:check EXIT=0 (report mode only)
+npm run docs:check:strict -- --json EXIT=1 (after; New 0)

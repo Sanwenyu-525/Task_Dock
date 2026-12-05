@@ -16,6 +16,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+const copyTextMock = vi.hoisted(() => vi.fn(async (_text: string) => true));
+vi.mock("../../lib/clipboard", () => ({ copyText: copyTextMock }));
+
 const dialogMock = vi.hoisted(() => ({ open: vi.fn() }));
 const bridgeMocks = vi.hoisted(() => ({
   fsListDir: vi.fn(),
@@ -43,6 +46,7 @@ vi.mock("../../hooks/useLocale", () => ({
 }));
 
 import FilePane from "./FilePane";
+import { useUiStore } from "../../store/useUiStore";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { bindSettingsStore, __flushFilesWorkspaceWrites } from "../../lib/filesWorkspace/persist";
 import { clearFwClipboard } from "../../lib/filesWorkspace/interactions";
@@ -103,6 +107,7 @@ async function openMenuAt(body: HTMLElement, x: number, y: number) {
 }
 
 beforeEach(() => {
+  copyTextMock.mockReset().mockResolvedValue(true);
   memSettings.settings = {};
   clearFwClipboard();
   bridgeMocks.fsListDir.mockReset();
@@ -237,5 +242,90 @@ describe("右键菜单关闭生命周期", () => {
       fireEvent.keyDown(window, { key: "Escape" });
     });
     expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+});
+
+describe("B1 Windows context menu", () => {
+  async function openEntryMenu() {
+    const row = await waitFor(() => {
+      const match = Array.from(document.querySelectorAll<HTMLElement>(".fw-body [data-fw-path]"))
+        .find((entry) => entry.dataset.fwPath === DIR + "\\note.txt");
+      if (!match) throw new Error("missing file row");
+      return match;
+    });
+    await openMenuAt(row, 120, 140);
+    const menu = screen.getByRole("menu");
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    return menu;
+  }
+
+  it.each([
+    ["copyName", "note.txt"],
+    ["copyParent", DIR],
+    ["copyRelative", "note.txt"],
+    ["copyPath", DIR + "\\note.txt"],
+  ])("writes %s via the existing text clipboard service", async (key, expected) => {
+    hydrate();
+    renderPane();
+    await openEntryMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu." + key }));
+    expect(copyTextMock).toHaveBeenCalledExactlyOnceWith(expected);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("keeps mixed multi-selection and disables the whole relative action on a foreign drive", async () => {
+    hydrate();
+    const exact = DIR + "\\note.txt";
+    renderPane();
+    await screen.findByText("note.txt");
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [exact, "E:\\资料"], exact));
+    await openEntryMenu();
+    const relative = screen.getByRole("menuitem", { name: /^fw\.menu\.copyRelative/ });
+    expect(relative.getAttribute("aria-disabled")).toBe("true");
+    expect(relative.textContent).toContain("fw.menu.copyRelativeDifferentRoot");
+    fireEvent.click(relative);
+    expect(copyTextMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.copyName" }));
+    expect(copyTextMock).toHaveBeenCalledExactlyOnceWith("note.txt\r\n资料");
+  });
+
+  it("reports a clipboard write failure without reporting success", async () => {
+    copyTextMock.mockResolvedValueOnce(false);
+    hydrate();
+    renderPane();
+    await openEntryMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.copyParent" }));
+    await waitFor(() => expect(useUiStore.getState().toast).toMatchObject({
+      message: "fw.quick.copyFailed",
+      kind: "error",
+    }));
+  });
+
+  it("preserves the separate permanent-delete confirmation", async () => {
+    hydrate();
+    renderPane();
+    await openEntryMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "fw.menu.deletePermanent" }));
+    expect(await screen.findByRole("dialog", { name: "fw.dialog.deletePermanentTitle" })).toBeTruthy();
+    expect(bridgeMocks.fsDeletePaths).not.toHaveBeenCalled();
+  });
+
+  it("skips separators during keyboard navigation and opens confirmation without deleting", async () => {
+    hydrate();
+    renderPane();
+    const menu = await openEntryMenu();
+    expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(3);
+    const key = (k: string) => fireEvent.keyDown(document.activeElement ?? menu, { key: k });
+    key("End");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("fw.menu.deletePermanent"));
+    key("ArrowUp");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("fw.menu.delete"));
+    key("ArrowUp");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("fw.menu.nativeProps"));
+    key("ArrowDown");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("fw.menu.delete"));
+    key("Enter");
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(bridgeMocks.fsDeletePaths).not.toHaveBeenCalled();
   });
 });

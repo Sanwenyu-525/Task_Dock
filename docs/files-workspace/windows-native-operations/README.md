@@ -26,7 +26,7 @@
 |---|---|---|---|
 | A1 | 地址栏意图解析、cmd / powershell / pwsh / wt、Ctrl+L 全选、建议层 | **IMPLEMENTED / TESTED / DEV VERIFIED** | `src/lib/filesWorkspace/addressInput.ts` + 纯函数 18 用例；`FilePane.addressBar.test.tsx` 13 用例；Dev 原生见验收 §30 |
 | A2 | 目录空白处「在此文件夹中打开终端」 | **IMPLEMENTED / TESTED / DEV VERIFIED** | 同上（空白处菜单用例 + 原生） |
-| B1 | 复制文件名 / 父目录 / 相对路径、菜单分组 | `PLANNED` | — |
+| B1 | 复制文件名 / 父目录 / 相对路径、菜单分组 | **IMPLEMENTED**；自动化与原生分别记录 | [B1 证据](evidence/b1-20261205/README.md) |
 | B2 | 系统剪贴板 `CF_HDROP` 导出 | `PLANNED` | — |
 | C1/C2 | 分组、列配置 | `PLANNED` | — |
 | D1 | F5/F6 迁移 | `DEFERRED`（需单独评审） | — |

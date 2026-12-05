@@ -1,0 +1,10 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/components/files/FilePane.contextMenuClose.test.tsx (16 tests) 2892ms
+   ✓ B1 Windows context menu > skips separators during keyboard navigation and opens confirmation without deleting  529ms
+
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
+   Start at  11:59:47
+   Duration  8.62s (transform 1.79s, setup 30ms, collect 3.61s, tests 2.89s, environment 1.68s, prepare 105ms)

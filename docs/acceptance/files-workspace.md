@@ -1751,3 +1751,7 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 - **不升级 Feature 状态**：`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` 仍为 `PARTIAL`——A1/A2 只是其中的
   入口与命令分流部分，F5/F6、复制动作与菜单分组尚未实施。
 - **Release**：未执行。
+
+## 31. Windows 原生操作 B1 验收记录（2026-12-05）
+
+[本轮 B1 证据](../files-workspace/windows-native-operations/evidence/b1-20261205/README.md) 与上节 A1/A2 历史证据分开。仅新增路径文本动作与菜单分组，Dev 原生和 Release 未执行。功能状态以 [唯一台账](../features/files-workspace.md) 为准，本轮不升级 `FW-NAV-001`、`FW-SYS-001`、`FW-SYS-002` 或 Windows Phase 1 Feature。

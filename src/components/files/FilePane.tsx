@@ -52,13 +52,14 @@ import {
   Trash2,
 } from "lucide-react";
 
-import DropdownMenu from "../ui/DropdownMenu";
+import DropdownMenu, { type DropdownMenuItem } from "../ui/DropdownMenu";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import FileList from "./FileList";
 import DetailsSummary from "./DetailsSummary";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import { copyText } from "../../lib/clipboard";
+import { pathCopyText, type PathCopyIntent } from "../../lib/filesWorkspace/pathCopyText";
 import {
   classifyAddressInput,
   terminalSuggestions,
@@ -241,16 +242,7 @@ function FreeMenu({
 }: {
   x: number;
   y: number;
-  items: ReadonlyArray<{
-    key: string;
-    label: string;
-    icon?: React.ReactNode;
-    disabled?: boolean;
-    danger?: boolean;
-    radio?: boolean;
-    checked?: boolean;
-    onSelect?: () => void;
-  }>;
+  items: readonly DropdownMenuItem[];
   menuLabel: string;
   onClose: () => void;
 }) {
@@ -1743,36 +1735,37 @@ export default function FilePane({
   const menuItems = useMemo(() => {
     if (menu?.entry) {
       const entry = menu.entry;
-      const items: Array<{
-        key: string;
-        label: string;
-        icon?: React.ReactNode;
-        disabled?: boolean;
-        danger?: boolean;
-        onSelect?: () => void;
-      }> = [];
+      const items: DropdownMenuItem[] = [];
+      const copyItem = (
+        intent: PathCopyIntent,
+        label: string,
+      ): DropdownMenuItem => {
+        const result = pathCopyText(intent, menuSelection, dirPath);
+        if ("reason" in result) {
+          const description =
+            result.reason === "different-root" ? t("fw.menu.copyRelativeDifferentRoot")
+            : result.reason === "no-name" ? t("fw.menu.copyNoName")
+            : result.reason === "no-parent" ? t("fw.menu.copyNoParent")
+            : t("fw.menu.copyUnavailable");
+          return { key: intent, label, description, disabled: true };
+        }
+        return {
+          key: intent,
+          label,
+          onSelect: async () => {
+            const ok = await copyText(result.text);
+            showToast(ok ? t("fw.menu.copyTextSuccess", { count: menuSelection.length }) : t("fw.quick.copyFailed"), {
+              kind: ok ? "success" : "error",
+            });
+          },
+        };
+      };
       if (entry.kind === "dir") {
         items.push({
           key: "enter",
           label: t("fw.menu.enter"),
           icon: <ChevronRight size={13} />,
           onSelect: () => store.getState().openInPane(paneId, joinPath(dirPath, entry.name), "replace"),
-        });
-        // 「粘贴到此文件夹」（FW-FILE-003 扩展）：目标是该文件夹完整路径；
-        // 来源决策与执行统一在面板（taskdock-fw-transfer-to）。语言包被其他任务
-        // 占用，文案暂走代码内双语映射（与列名映射同一先例）。
-        items.push({
-          key: "pasteTo",
-          label: locale.startsWith("zh") ? "粘贴到此文件夹" : "Paste into folder",
-          disabled: !pasteMenuEnabled || !dirPath,
-          onSelect: () => {
-            const target = joinPath(dirPath, entry.name);
-            if (target) {
-              window.dispatchEvent(
-                new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: target } }),
-              );
-            }
-          },
         });
       } else {
         items.push({
@@ -1812,40 +1805,7 @@ export default function FilePane({
         disabled: menuSelection.length !== 1 || entry.kind === "dir",
         onSelect: () => previewSelected(menuSelection),
       });
-      items.push({
-        key: "copyTo",
-        label: t("fw.menu.copyTo"),
-        icon: <Copy size={13} />,
-        disabled: totalPanes <= 1,
-        onSelect: () => requestCrossPane("copy", menuSelection),
-      });
-      items.push({
-        key: "moveTo",
-        label: t("fw.menu.moveTo"),
-        icon: <Move size={13} />,
-        disabled: totalPanes <= 1,
-        onSelect: () => requestCrossPane("move", menuSelection),
-      });
-      items.push({
-        key: "copyPath",
-        label: t("fw.menu.copyPath"),
-        icon: <ClipboardCopy size={13} />,
-        onSelect: () => void copySelectedPaths(menuSelection),
-      });
-      items.push({
-        key: "batchRename",
-        label: t("fw.menu.batchRename"),
-        icon: <ListChecks size={13} />,
-        disabled: menuSelection.length < 2,
-        onSelect: () => batchRenameSelected(menuSelection),
-      });
-      items.push({
-        key: "compare",
-        label: t("fw.menu.compare"),
-        icon: <GitCompare size={13} />,
-        disabled: totalPanes <= 1,
-        onSelect: compareSelected,
-      });
+      items.push({ key: "clipboardDivider", separator: true });
       items.push({
         key: "copy",
         label: t("fw.menu.copy"),
@@ -1863,9 +1823,48 @@ export default function FilePane({
         },
       });
       items.push({
-        key: "shelf",
-        label: t("fw.menu.toShelf"),
-        onSelect: () => void sendToShelf(menuSelection),
+        key: "copyTo",
+        label: t("fw.menu.copyTo"),
+        icon: <Copy size={13} />,
+        disabled: totalPanes <= 1,
+        onSelect: () => requestCrossPane("copy", menuSelection),
+      });
+      items.push({
+        key: "copyPath",
+        label: t("fw.menu.copyPath"),
+        icon: <ClipboardCopy size={13} />,
+        onSelect: () => void copySelectedPaths(menuSelection),
+      });
+      items.push(
+        copyItem("name", t("fw.menu.copyName")),
+        copyItem("parent", t("fw.menu.copyParent")),
+        copyItem("relative", t("fw.menu.copyRelative")),
+      );
+      if (entry.kind === "dir") {
+        // 「粘贴到此文件夹」（FW-FILE-003 扩展）：目标是该文件夹完整路径；
+        // 来源决策与执行统一在面板（taskdock-fw-transfer-to）。语言包被其他任务
+        // 占用，文案暂走代码内双语映射（与列名映射同一先例）。
+        items.push({
+          key: "pasteTo",
+          label: locale.startsWith("zh") ? "粘贴到此文件夹" : "Paste into folder",
+          disabled: !pasteMenuEnabled || !dirPath,
+          onSelect: () => {
+            const target = joinPath(dirPath, entry.name);
+            if (target) {
+              window.dispatchEvent(
+                new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: target } }),
+              );
+            }
+          },
+        });
+      }
+      items.push({ key: "manageDivider", separator: true });
+      items.push({
+        key: "moveTo",
+        label: t("fw.menu.moveTo"),
+        icon: <Move size={13} />,
+        disabled: totalPanes <= 1,
+        onSelect: () => requestCrossPane("move", menuSelection),
       });
       items.push({
         key: "rename",
@@ -1876,6 +1875,39 @@ export default function FilePane({
           setDialogInput(entry.name);
         },
       });
+      items.push({
+        key: "batchRename",
+        label: t("fw.menu.batchRename"),
+        icon: <ListChecks size={13} />,
+        disabled: menuSelection.length < 2,
+        onSelect: () => batchRenameSelected(menuSelection),
+      });
+      items.push({
+        key: "compare",
+        label: t("fw.menu.compare"),
+        icon: <GitCompare size={13} />,
+        disabled: totalPanes <= 1,
+        onSelect: compareSelected,
+      });
+      items.push({
+        key: "shelf",
+        label: t("fw.menu.toShelf"),
+        onSelect: () => void sendToShelf(menuSelection),
+      });
+      items.push({
+        key: "props",
+        label: t("fw.menu.props"),
+        onSelect: () => void openProps(singlePath ?? joinPath(dirPath, entry.name)),
+      });
+      items.push({
+        key: "nativeProps",
+        label: t("fw.menu.nativeProps"),
+        onSelect: () =>
+          runFileSystemAction(t("fw.menu.nativeProps"), () =>
+            fsShowProperties(singlePath ?? joinPath(dirPath, entry.name)),
+          ),
+      });
+      items.push({ key: "dangerDivider", separator: true });
       items.push({
         key: "delete",
         label: t("fw.menu.delete"),
@@ -1900,23 +1932,10 @@ export default function FilePane({
           setDialog({ kind: "delete", paths: [...selected] });
         },
       });
-      items.push({
-        key: "props",
-        label: t("fw.menu.props"),
-        onSelect: () => void openProps(singlePath ?? joinPath(dirPath, entry.name)),
-      });
-      items.push({
-        key: "nativeProps",
-        label: t("fw.menu.nativeProps"),
-        onSelect: () =>
-          runFileSystemAction(t("fw.menu.nativeProps"), () =>
-            fsShowProperties(singlePath ?? joinPath(dirPath, entry.name)),
-          ),
-      });
       return items;
     }
     // 空白处菜单：终端 / 新建 / 粘贴 / 取消剪切 / 刷新 / 隐藏文件
-    return [
+    const blankItems: DropdownMenuItem[] = [
       {
         key: "openTerminalHere",
         label: t("fw.menu.openTerminalHere"),
@@ -1924,22 +1943,7 @@ export default function FilePane({
         disabled: !dirPath,
         onSelect: () => openTerminalIn(),
       },
-      {
-        key: "newDir",
-        label: t("fw.menu.newFolder"),
-        onSelect: () => {
-          setDialog({ kind: "newDir" });
-          setDialogInput(t("fw.menu.newFolderName"));
-        },
-      },
-      {
-        key: "newFile",
-        label: t("fw.menu.newFile"),
-        onSelect: () => {
-          setDialog({ kind: "newFile" });
-          setDialogInput(t("fw.menu.newFileName"));
-        },
-      },
+      { key: "clipboardDivider", separator: true },
       {
         key: "paste",
         label: t("fw.menu.paste"),
@@ -1967,6 +1971,23 @@ export default function FilePane({
             },
           ]
         : []),
+      { key: "manageDivider", separator: true },
+      {
+        key: "newDir",
+        label: t("fw.menu.newFolder"),
+        onSelect: () => {
+          setDialog({ kind: "newDir" });
+          setDialogInput(t("fw.menu.newFolderName"));
+        },
+      },
+      {
+        key: "newFile",
+        label: t("fw.menu.newFile"),
+        onSelect: () => {
+          setDialog({ kind: "newFile" });
+          setDialogInput(t("fw.menu.newFileName"));
+        },
+      },
       { key: "refresh", label: t("fw.menu.refresh"), onSelect: () => void refreshActiveDir() },
       {
         key: "hidden",
@@ -1976,6 +1997,7 @@ export default function FilePane({
         },
       },
     ];
+    return blankItems;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir, openTerminalIn]);
 

@@ -1,0 +1,2191 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/files
+
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ❯ src/components/files/FilePane.contextMenuClose.test.tsx (16 tests | 1 failed) 3364ms
+   ✓ 右键菜单关闭生命周期 > 点击菜单外部关闭 246ms
+   ✓ 右键菜单关闭生命周期 > 窗口失焦关闭（点击落到 WebView 之外） 123ms
+   ✓ 右键菜单关闭生命周期 > Escape 关闭，且只关这一层 122ms
+   ✓ 右键菜单关闭生命周期 > 菜单项执行后关闭，并触发对应操作 156ms
+   ✓ 右键菜单关闭生命周期 > 关闭后再次右键在新位置重新打开（同一时刻只有一个菜单） 131ms
+   ✓ 右键菜单关闭生命周期 > 快速连续右键不同位置：不产生多个菜单实例 123ms
+   ✓ 右键菜单关闭生命周期 > 菜单内部 pointerdown 不误关（点击菜单项前菜单仍在） 54ms
+   ✓ 右键菜单关闭生命周期 > 组件卸载时菜单随之移除，后续事件不报错 34ms
+   ✓ B1 Windows context menu > writes copyName via the existing text clipboard service 212ms
+   ✓ B1 Windows context menu > writes copyParent via the existing text clipboard service 230ms
+   ✓ B1 Windows context menu > writes copyRelative via the existing text clipboard service 221ms
+   ✓ B1 Windows context menu > writes copyPath via the existing text clipboard service 231ms
+   × B1 Windows context menu > keeps mixed multi-selection and disables the whole relative action on a foreign drive 346ms
+     → Unable to find an accessible element with the role "menuitem" and name `/fw\.menu\.copyRelative /`
+
+Here are the accessible roles:
+
+  region:
+
+  Name "fw.pane.aria":
+  [36m<section[39m
+    [33maria-label[39m=[32m"fw.pane.aria"[39m
+    [33mclass[39m=[32m"fw-pane is-active"[39m
+    [33mdata-fw-accept[39m=[32m"D:\\r12-menu"[39m
+    [33mdata-fw-pane-id[39m=[32m"pane-1"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  tablist:
+
+  Name "fw.tabs.aria":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.tabs.aria"[39m
+    [33mclass[39m=[32m"fw-pane-tabbar"[39m
+    [33mrole[39m=[32m"tablist"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  tab:
+
+  Name "r12-menu":
+  [36m<div[39m
+    [33maria-selected[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-tab is-active"[39m
+    [33mdata-fw-tab[39m=[32m"tab-1"[39m
+    [33mrole[39m=[32m"tab"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "fw.tab.close":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.tab.close"[39m
+    [33mclass[39m=[32m"fw-tab-close"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.tab.new":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.tab.new"[39m
+    [33mclass[39m=[32m"fw-tab-add"[39m
+    [33mdata-tip[39m=[32m"fw.tab.new"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.back":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.back"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mdisabled[39m=[32m""[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.forward":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.forward"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mdisabled[39m=[32m""[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.up":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.up"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.refresh":
+  [36m<button[39m
+    [33maria-busy[39m=[32m"false"[39m
+    [33maria-label[39m=[32m"fw.pane.refresh"[39m
+    [33mclass[39m=[32m"fw-icon-btn fw-refresh-btn"[39m
+    [33mdata-tip[39m=[32m"fw.pane.refresh"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "D:盘":
+  [36m<button[39m
+    [33mclass[39m=[32m"fw-crumb"[39m
+    [33mdata-tip[39m=[32m"D:\\"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "r12-menu":
+  [36m<button[39m
+    [33mclass[39m=[32m"fw-crumb"[39m
+    [33mdata-tip[39m=[32m"D:\\r12-menu\\"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.filter.toggle":
+  [36m<button[39m
+    [33maria-expanded[39m=[32m"false"[39m
+    [33maria-label[39m=[32m"fw.filter.toggle"[39m
+    [33mclass[39m=[32m"fw-icon-btn fw-filter-trigger"[39m
+    [33mdata-tip[39m=[32m"fw.filter.toggle"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.listView":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.listView"[39m
+    [33maria-pressed[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-view-switch-btn is-active"[39m
+    [33mdata-tip[39m=[32m"fw.pane.listView"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.gridView":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.gridView"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-view-switch-btn"[39m
+    [33mdata-tip[39m=[32m"fw.pane.gridView"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.hiddenToggle":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.hiddenToggle"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-icon-btn fw-hidden-toggle"[39m
+    [33mdata-tip[39m=[32m"fw.pane.hiddenToggle"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.more":
+  [36m<button[39m
+    [33maria-expanded[39m=[32m"false"[39m
+    [33maria-haspopup[39m=[32m"menu"[39m
+    [33maria-label[39m=[32m"fw.pane.more"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.headerAria":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.headerAria"[39m
+    [33maria-pressed[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-name is-sorted"[39m
+    [33mdata-tip[39m=[32m"fw.sort.headerAria"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.byColumn":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.byColumn"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-time"[39m
+    [33mdata-tip[39m=[32m"fw.sort.byColumn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.byColumn":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.byColumn"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-size"[39m
+    [33mdata-tip[39m=[32m"fw.sort.byColumn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.byColumn":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.byColumn"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-type"[39m
+    [33mdata-tip[39m=[32m"fw.sort.byColumn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.delete":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.menu.delete"[39m
+    [33mclass[39m=[32m"fw-entry-delete"[39m
+    [33mdata-tip[39m=[32m"fw.menu.delete"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.open":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.open"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.open"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.preview":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.preview"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.preview"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.reveal":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.reveal"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.reveal"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.copyPath":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.copyPath"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.copyPath"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.toShelf":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.toShelf"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.toShelf"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.more":
+  [36m<button[39m
+    [33maria-expanded[39m=[32m"false"[39m
+    [33maria-haspopup[39m=[32m"menu"[39m
+    [33maria-label[39m=[32m"fw.action.more"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.more"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.clearSelection":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.clearSelection"[39m
+    [33mclass[39m=[32m"fw-selection-btn fw-selection-clear"[39m
+    [33mdata-tip[39m=[32m"fw.action.clearSelection"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.details.open":
+  [36m<button[39m
+    [33mclass[39m=[32m"fw-details-open"[39m
+    [33mdata-tip[39m=[32m"fw.details.open"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  navigation:
+
+  Name "fw.pane.crumbsAria":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.pane.crumbsAria"[39m
+    [33mclass[39m=[32m"fw-crumbs"[39m
+    [33mrole[39m=[32m"navigation"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  presentation:
+
+  Name "":
+  [36m<div[39m
+    [33mclass[39m=[32m"fw-crumbs-inner"[39m
+    [33mrole[39m=[32m"presentation"[39m
+    [33mtitle[39m=[32m"D:\\r12-menu"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  textbox:
+
+  Name "fw.pane.searchAria":
+  [36m<input[39m
+    [33maria-label[39m=[32m"fw.pane.searchAria"[39m
+    [33mplaceholder[39m=[32m"fw.pane.searchTip"[39m
+    [33mvalue[39m=[32m""[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  group:
+
+  Name "fw.pane.viewMenu":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.pane.viewMenu"[39m
+    [33mclass[39m=[32m"fw-view-switch"[39m
+    [33mrole[39m=[32m"group"[39m
+  [36m/>[39m
+
+  Name "fw.details.title":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.details.title"[39m
+    [33mclass[39m=[32m"fw-details-summary"[39m
+    [33mrole[39m=[32m"group"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  separator:
+
+  Name "调整名称与修改日期列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整名称与修改日期列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--time"[39m
+    [33mdata-tip[39m=[32m"拖动调整列宽，双击恢复默认"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  Name "调整修改日期与大小列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整修改日期与大小列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--size"[39m
+    [33mdata-tip[39m=[32m"拖动调整列宽，双击恢复默认"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  Name "调整大小与类型列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整大小与类型列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--type"[39m
+    [33mdata-tip[39m=[32m"拖动调整列宽，双击恢复默认"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  Name "调整行尾留白与列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整行尾留白与列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--trail"[39m
+    [33mdata-tip[39m=[32m"向左拖动按列最小宽度从右往左压缩，双击恢复留白与压缩前列宽"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  listbox:
+
+  Name "":
+  [36m<div[39m
+    [33maria-multiselectable[39m=[32m"true"[39m
+    [33mrole[39m=[32m"listbox"[39m
+    [33mstyle[39m=[32m"display: contents;"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  option:
+
+  Name "note.txt2023-11-15 06:1310 BTXT":
+  [36m<div[39m
+    [33maria-selected[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-row is-selected is-active"[39m
+    [33mdata-fw-kind[39m=[32m"file"[39m
+    [33mdata-fw-path[39m=[32m"D:\\r12-menu\\note.txt"[39m
+    [33mrole[39m=[32m"option"[39m
+    [33mstyle[39m=[32m"height: 26px;"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  toolbar:
+
+  Name "fw.selection.aria":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.selection.aria"[39m
+    [33mclass[39m=[32m"fw-selection-bar"[39m
+    [33mrole[39m=[32m"toolbar"[39m
+  [36m/>[39m
+
+  --------------------------------------------------menu:
+
+  Name "note.txt":
+  [36m<div[39m
+    [33maria-label[39m=[32m"note.txt"[39m
+    [33mclass[39m=[32m"ui-popover ui-menu-popover "[39m
+    [33mdata-placement[39m=[32m"bottom-start"[39m
+    [33mid[39m=[32m"_r_34_"[39m
+    [33mrole[39m=[32m"menu"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  menuitem:
+
+  Name "fw.menu.open":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    is-active"[39m
+    [33mid[39m=[32m"_r_33_-item-0"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"0"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.reveal":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-1"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.openWith":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-2"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.openTerminal":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-3"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.preview":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-4"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copy":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-6"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.cut":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-7"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyTo":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-8"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyPath":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-9"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyName":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-10"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyParent":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-11"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyRelativefw.menu.copyRelativeDifferentRoot":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-12"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.moveTo":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-14"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.rename":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-15"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.batchRename":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-16"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.compare":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-17"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.toShelf":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-18"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.props":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-19"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.nativeProps":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-20"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.delete":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item  is-danger  "[39m
+    [33mid[39m=[32m"_r_33_-item-22"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.deletePermanent":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item  is-danger  "[39m
+    [33mid[39m=[32m"_r_33_-item-23"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  emphasis:
+
+  Name "":
+  [36m<em[39m
+    [33mclass[39m=[32m"ui-menu-desc"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"fw.pane.aria"[39m
+      [33mclass[39m=[32m"fw-pane is-active"[39m
+      [33mdata-fw-accept[39m=[32m"D:\\r12-menu"[39m
+      [33mdata-fw-pane-id[39m=[32m"pane-1"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33maria-label[39m=[32m"fw.tabs.aria"[39m
+        [33mclass[39m=[32m"fw-pane-tabbar"[39m
+        [33mrole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33maria-selected[39m=[32m"true"[39m
+          [33mclass[39m=[32m"fw-tab is-active"[39m
+          [33mdata-fw-tab[39m=[32m"tab-1"[39m
+          [33mrole[39m=[32m"tab"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"fw-tab-label"[39m
+            [33mdata-tip[39m=[32m"r12-menu
+D:\\r12-menu"[39m
+            [33mtitle[39m=[32m"D:\\r12-menu"[39m
+          [36m>[39m
+            [0mr12-menu[0m
+          [36m</span>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.tab.close"[39m
+            [33mclass[39m=[32m"fw-tab-close"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-x"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"11"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"11"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M18 6 6 18"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m6 6 12 12"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33maria-label[39m=[32m"fw.tab.new"[39m
+          [33mclass[39m=[32m"fw-tab-add"[39m
+          [33mdata-tip[39m=[32m"fw.tab.new"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-plus"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"13"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"13"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5 12h14"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 5v14"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"fw-pane-toolbar"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"fw-navbtns"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.pane.back"[39m
+            [33mclass[39m=[32m"fw-icon-btn"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-arrow-left"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"14"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m12 19-7-7 7-7"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M19 12H5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.pane.forward"[39m
+            [33mclass[39m=[32m"fw-icon-btn"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-arrow-right"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"14"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M5 12h14"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m12 5 7 7-7 7"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.pane.up"[39m
+            [33mclass[39m=[32m"fw-icon-btn"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-arrow-up"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"14"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m5 12 7-7 7 7"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 19V5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+          [36m<button[39m
+            ...
+   ✓ B1 Windows context menu > reports a clipboard write failure without reporting success 291ms
+   ✓ B1 Windows context menu > preserves the separate permanent-delete confirmation 283ms
+   ✓ B1 Windows context menu > skips separators during keyboard navigation and opens confirmation without deleting  561ms
+ ✓ src/components/files/FilesWorkspacePanel.dragLifecycle.test.tsx (45 tests) 5773ms
+   ✓ P0：删除只清理明确成功的路径 > 键盘 Delete 部分失败：只移除成功项，失败项保留选择  327ms
+   ✓ 双剪贴板互通（FW-FILE-005） > ⑦ 序列号相同 → 内部优先；序列号变化且系统为文件 → 系统优先  460ms
+ ✓ src/components/files/RecycleWorkspaceView.test.tsx (26 tests) 3953ms
+   ✓ RecycleWorkspaceView 选择 > 缓存页被淘汰后选中项不丢失，批量永久删除仍覆盖全部所选  311ms
+   ✓ RecycleWorkspaceView 任务状态 > 普通状态查询错误不冒充任务不存在，任务仍可继续到终态  1522ms
+ ✓ src/components/files/FilePane.selection.test.tsx (24 tests) 3194ms
+stderr | src/components/files/preview/mediaLifecycle.test.tsx > 音频 > 失败后点击重试：旧 token 只释放一次，新 token 重新登记
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/preview/mediaLifecycle.test.tsx > 音频 > 播放请求进行中用户主动暂停：AbortError 不显示错误
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/preview/mediaLifecycle.test.tsx > 音频 > 播放请求进行中切换文件：旧 Promise 被拒绝也不污染新实例
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/preview/mediaLifecycle.test.tsx > 音频 > 版本切换：旧音频先停止并释放旧 token，新版本重新取 URL
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/preview/mediaLifecycle.test.tsx > 音频 > AbortError（元素仍挂载且未暂停）：不显示错误、不动 token
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/preview/mediaLifecycle.test.tsx > 音频 > 新媒体实例存在时旧 rejection（普通 Error）到达：不污染新实例
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/preview/mediaLifecycle.test.tsx (20 tests) 2149ms
+   ✓ 音频 > 连续 50 次失败后重试：每个 token 恰好释放一次，不泄漏  1068ms
+ ✓ src/components/files/preview/FileTextPreview.test.tsx (14 tests) 2733ms
+   ✓ 搜索范围与渲染范围一致（6000 行） > 未渲染的尾部不参与搜索：无假命中、明确提示范围受限、DOM 有界  1301ms
+   ✓ 搜索范围与渲染范围一致（6000 行） > 渲染范围内的命中可以真实定位到 DOM 元素  993ms
+ ✓ src/components/files/FileList.layout.test.tsx (35 tests) 1909ms
+   ✓ 网格左右对称内边距（响应式验收补充） > 三档密度 × 七档宽度：列数取整余数对半分，左右内缩差 ≤1px 且来源唯一  1022ms
+ ✓ src/components/files/FilesWorkspacePanel.openFolder.test.tsx (13 tests) 1960ms
+   ✓ 打开文件夹对话框 > 按照 kind 本地化所有 Known Folder，保留重定向路径与不可用状态  364ms
+ ✓ src/components/files/FilePane.pagingEmpty.test.tsx (6 tests) 1774ms
+   ✓ 搜索进行中切换目录（2026-12-01 专项） > 旧目录的搜索结果不得写入新目录视图  508ms
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 视频 / 音频 > 视频：渲染 controls 并在关闭时释放 token
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 视频 / 音频 > 音频：自定义控制条（播放/进度/音量/时长），不使用浏览器默认播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 视频 / 音频 > 媒体解码失败显示错误反馈
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 视频 / 音频 > 媒体解码失败显示错误反馈
+Not implemented: HTMLMediaElement's pause() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 格式矩阵与导航 > 左右方向键不干扰输入控件（音频进度条）
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.preview.test.tsx > 竞态与资源生命周期 > 连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/QuickPreviewDialog.preview.test.tsx (31 tests) 1594ms
+ ✓ src/components/files/FileList.scroll.test.tsx (16 tests) 1475ms
+   ✓ 滚动锚点恢复 > 滚动后节流回调持久化锚点；卸载前冲刷最后位置  460ms
+ ✓ src/components/files/FilePane.emptyDirectoryContextMenu.test.tsx (10 tests) 2105ms
+   ✓ C 真实空目录（0 项）内容区右键 > 阻止 WebView2 默认菜单，并弹出真实 TaskDock 空白菜单  413ms
+ ✓ src/components/files/FilePane.properties.test.tsx (6 tests) 2132ms
+   ✓ 属性对话框（FW-INFO-001） > 普通文件：完整字段如实展示（含访问时间与属性）  644ms
+   ✓ 属性对话框（FW-INFO-001） > 文件夹：显示子项计数与 directory 属性  343ms
+   ✓ 属性对话框（FW-INFO-001） > 属性字段整体缺失（旧夹具）：attributes undefined 不再抛 TypeError 进 error boundary  308ms
+   ✓ 属性对话框（FW-INFO-001） > 快速切换文件：最后一次读取获胜，对话框显示新条目  349ms
+ ✓ src/components/files/WorkspaceSearchDialog.test.tsx (2 tests) 1076ms
+   ✓ WorkspaceSearchDialog 请求代际 > 连续输入只保留最后一代：防抖后只发一次，且用最新关键词  779ms
+stderr | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx > 双窗格内嵌检查器 > 检查器只出现在活动窗格，切到右窗格后旧实例卸载、旧媒体释放，右侧显示自己的文件
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx > 双窗格内嵌检查器 > 切回左窗格：重新显示左窗格文件，播放器与检查器数量仍为 1
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx > 双窗格内嵌检查器 > 切回左窗格：重新显示左窗格文件，播放器与检查器数量仍为 1
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx > 双窗格内嵌检查器 > 仅切换活动窗格（不重新选择）：插槽跟随新窗格并显示该窗格空选择
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx > 双窗格内嵌检查器 > 宽度仍从 store 读取，切换活动窗格后保持不变
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx > 双窗格内嵌检查器 > 拖拽中切换活动窗格：卸载即结束会话，不残留整窗拖拽态
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx (5 tests) 1523ms
+   ✓ 双窗格内嵌检查器 > 检查器只出现在活动窗格，切到右窗格后旧实例卸载、旧媒体释放，右侧显示自己的文件  649ms
+ ✓ src/components/files/FilesWorkspacePanel.previewPane.test.tsx (12 tests) 1619ms
+   ✓ 面板 → 独立预览窗口 > 面板有目标时提供入口；打开弹窗后挂起，返回面板恢复同一文件  404ms
+stderr | src/components/files/FilePreviewPane.test.tsx > 页面生命周期（keep 挂载下的 active/suspended） > 页面未激活：视频卸载并释放媒体 token，不留下后台播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilePreviewPane.test.tsx > 页面生命周期（keep 挂载下的 active/suspended） > 快速切换文件：旧媒体 token 先释放，任何时刻只有一个播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilePreviewPane.test.tsx > 页面生命周期（keep 挂载下的 active/suspended） > 快速切换文件：旧媒体 token 先释放，任何时刻只有一个播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/FilePreviewPane.test.tsx > 无障碍关系 > 详情页激活时预览内容卸载：不保留播放器，切回后只重建一个
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/FilePreviewPane.test.tsx (25 tests) 1336ms
+ ✓ src/components/files/FilePane.addressBar.test.tsx (13 tests) 1137ms
+ ✓ src/components/files/FilePane.deleteConfirm.test.tsx (4 tests) 1194ms
+   ✓ 删除确认的选区快照 > 菜单关闭后确认框仍显示真实数量，并按该选区发起回收站删除  535ms
+ ✓ src/components/files/FileList.marquee.test.tsx (11 tests) 1061ms
+ ✓ src/components/files/FilePane.systemActions.test.tsx (5 tests) 997ms
+   ✓ 系统集成动作错误反馈（FW-SYS-001） > 成功调用：命令各执行一次，无错误 toast  496ms
+ ✓ src/components/files/FilePane.drag.test.tsx (11 tests) 994ms
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 卸载/关闭释放 > 组件卸载时释放仍在使用的媒体 token
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 卸载/关闭释放 > 同一 token 被多条清理路径命中时只释放一次（前端去重；后端幂等兜底）
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 音频切换：旧音频元素被新 src 替换，旧 URL 已释放（不重复播放旧音频）
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 连续切换资源 > 音频切换：旧音频元素被新 src 替换，旧 URL 已释放（不重复播放旧音频）
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 已验证能力回归 > 视频/音频元素带 controls 渲染
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.lifecycle.test.tsx > QuickPreviewDialog 已验证能力回归 > 视频/音频元素带 controls 渲染
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/QuickPreviewDialog.lifecycle.test.tsx (16 tests) 861ms
+   ✓ QuickPreviewDialog 连续切换资源 > 连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放  324ms
+ ✓ src/components/files/FilePane.cancel.test.tsx (10 tests) 888ms
+ ✓ src/components/files/FilePane.previewSelection.test.tsx (7 tests) 884ms
+ ✓ src/components/files/FilePane.refresh.test.tsx (4 tests) 922ms
+ ✓ src/components/files/WorkspaceFoldersDialog.test.tsx (12 tests) 1004ms
+ ✓ src/components/files/DuplicateFinderDialog.test.tsx (11 tests) 741ms
+ ✓ src/components/files/FilePane.browse.test.tsx (9 tests) 699ms
+ ✓ src/components/files/FilePane.rename.test.tsx (2 tests) 675ms
+   ✓ 改名成功后同步标签路径 > fsRename 成功 → remapTabPaths(旧完整路径, 新完整路径)  439ms
+ ✓ src/components/files/FilesWorkspacePanel.scope.test.tsx (5 tests) 593ms
+ ✓ src/components/files/FilesWorkspacePanel.quickTemplates.test.tsx (5 tests) 587ms
+ ✓ src/components/files/QuickPreviewDialog.requestIndex.test.tsx (7 tests) 759ms
+ ✓ src/components/files/OperationQueueBar.test.tsx (21 tests) 489ms
+ ✓ src/components/files/FilesWorkspacePanel.layoutMenu.test.tsx (3 tests) 457ms
+stderr | src/components/files/QuickPreviewDialog.revision.test.tsx > 弹窗打开期间的文件版本变化 > 检测到新版本只提示，不自动换内容；显式刷新后释放旧 token 并重建一个播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.revision.test.tsx > 弹窗打开期间的文件版本变化 > 切换目录后同名文件：上一个目录的 listing 不参与新目录的过期判断
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.revision.test.tsx > 弹窗打开期间的文件版本变化 > 切换目录后同名文件：上一个目录的 listing 不参与新目录的过期判断
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.revision.test.tsx > 弹窗打开期间的文件版本变化 > 刷新 IPC 失败：保留旧内容并给出可读错误，不出现第二个播放器
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/QuickPreviewDialog.revision.test.tsx (3 tests) 397ms
+ ✓ src/components/files/FilePane.emptyPane.test.tsx (6 tests) 295ms
+stderr | src/components/files/QuickPreviewDialog.test.tsx > QuickPreviewDialog 媒体 token 释放 > 关闭预览（request 置空）时释放已注册的媒体 token
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.test.tsx > QuickPreviewDialog 媒体 token 释放 > 切换到下一个文件时释放旧媒体 token
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+stderr | src/components/files/QuickPreviewDialog.test.tsx > QuickPreviewDialog 媒体 token 释放 > 切换到下一个文件时释放旧媒体 token
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ ✓ src/components/files/QuickPreviewDialog.test.tsx (3 tests) 242ms
+ ✓ src/components/files/FilesWorkspacePanel.splitter.test.tsx (15 tests) 245ms
+ ✓ src/components/files/FolderCompareDialog.test.tsx (1 test) 245ms
+ ✓ src/components/files/FilePane.inspector.test.tsx (5 tests) 235ms
+ ✓ src/components/files/preview/FileTextPreview.layout.test.tsx (3 tests) 236ms
+ ✓ src/components/files/TransferConflictDialog.test.tsx (3 tests) 223ms
+ ✓ src/components/files/FilePane.visual.test.tsx (14 tests) 195ms
+ ✓ src/components/files/OperationPreviewDialog.test.tsx (4 tests) 155ms
+ ✓ src/components/files/FilePane.pagingError.test.tsx (3 tests) 164ms
+ ✓ src/components/files/FileList.headerAlign.test.tsx (10 tests) 71ms
+ ✓ src/components/files/DetailsSummary.test.tsx (7 tests) 79ms
+ ✓ src/components/files/preview/FileInfoHeader.test.tsx (3 tests) 49ms
+ ✓ src/components/files/TrashDropTarget.test.tsx (5 tests) 63ms
+ ✓ src/components/files/preview/thumbnails.test.ts (7 tests) 116ms
+ ✓ src/components/files/preview/markdownParse.test.ts (20 tests) 14ms
+ ✓ src/components/files/preview/codeHighlight.test.ts (20 tests) 11ms
+ ✓ src/components/files/FilesWorkspacePanel.drawer.test.tsx (8 tests) 7ms
+ ✓ src/components/files/preview/csvParse.test.ts (17 tests) 14ms
+ ✓ src/components/files/preview/jsonTree.test.ts (11 tests) 8ms
+ ✓ src/components/files/preview/previewKind.test.ts (68 tests) 9ms
+ ✓ src/components/files/preview/textSearch.test.ts (12 tests) 7ms
+ ✓ src/components/files/folderLocationVolumes.test.ts (4 tests) 4ms
+ ✓ src/components/files/fsOpFeedback.test.ts (4 tests) 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/files/FilePane.contextMenuClose.test.tsx > B1 Windows context menu > keeps mixed multi-selection and disables the whole relative action on a foreign drive
+TestingLibraryElementError: Unable to find an accessible element with the role "menuitem" and name `/fw\.menu\.copyRelative /`
+
+Here are the accessible roles:
+
+  region:
+
+  Name "fw.pane.aria":
+  [36m<section[39m
+    [33maria-label[39m=[32m"fw.pane.aria"[39m
+    [33mclass[39m=[32m"fw-pane is-active"[39m
+    [33mdata-fw-accept[39m=[32m"D:\\r12-menu"[39m
+    [33mdata-fw-pane-id[39m=[32m"pane-1"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  tablist:
+
+  Name "fw.tabs.aria":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.tabs.aria"[39m
+    [33mclass[39m=[32m"fw-pane-tabbar"[39m
+    [33mrole[39m=[32m"tablist"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  tab:
+
+  Name "r12-menu":
+  [36m<div[39m
+    [33maria-selected[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-tab is-active"[39m
+    [33mdata-fw-tab[39m=[32m"tab-1"[39m
+    [33mrole[39m=[32m"tab"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "fw.tab.close":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.tab.close"[39m
+    [33mclass[39m=[32m"fw-tab-close"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.tab.new":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.tab.new"[39m
+    [33mclass[39m=[32m"fw-tab-add"[39m
+    [33mdata-tip[39m=[32m"fw.tab.new"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.back":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.back"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mdisabled[39m=[32m""[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.forward":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.forward"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mdisabled[39m=[32m""[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.up":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.up"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.refresh":
+  [36m<button[39m
+    [33maria-busy[39m=[32m"false"[39m
+    [33maria-label[39m=[32m"fw.pane.refresh"[39m
+    [33mclass[39m=[32m"fw-icon-btn fw-refresh-btn"[39m
+    [33mdata-tip[39m=[32m"fw.pane.refresh"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "D:盘":
+  [36m<button[39m
+    [33mclass[39m=[32m"fw-crumb"[39m
+    [33mdata-tip[39m=[32m"D:\\"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "r12-menu":
+  [36m<button[39m
+    [33mclass[39m=[32m"fw-crumb"[39m
+    [33mdata-tip[39m=[32m"D:\\r12-menu\\"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.filter.toggle":
+  [36m<button[39m
+    [33maria-expanded[39m=[32m"false"[39m
+    [33maria-label[39m=[32m"fw.filter.toggle"[39m
+    [33mclass[39m=[32m"fw-icon-btn fw-filter-trigger"[39m
+    [33mdata-tip[39m=[32m"fw.filter.toggle"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.listView":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.listView"[39m
+    [33maria-pressed[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-view-switch-btn is-active"[39m
+    [33mdata-tip[39m=[32m"fw.pane.listView"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.gridView":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.gridView"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-view-switch-btn"[39m
+    [33mdata-tip[39m=[32m"fw.pane.gridView"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.hiddenToggle":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.pane.hiddenToggle"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-icon-btn fw-hidden-toggle"[39m
+    [33mdata-tip[39m=[32m"fw.pane.hiddenToggle"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.pane.more":
+  [36m<button[39m
+    [33maria-expanded[39m=[32m"false"[39m
+    [33maria-haspopup[39m=[32m"menu"[39m
+    [33maria-label[39m=[32m"fw.pane.more"[39m
+    [33mclass[39m=[32m"fw-icon-btn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.headerAria":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.headerAria"[39m
+    [33maria-pressed[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-name is-sorted"[39m
+    [33mdata-tip[39m=[32m"fw.sort.headerAria"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.byColumn":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.byColumn"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-time"[39m
+    [33mdata-tip[39m=[32m"fw.sort.byColumn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.byColumn":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.byColumn"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-size"[39m
+    [33mdata-tip[39m=[32m"fw.sort.byColumn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.sort.byColumn":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.sort.byColumn"[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"fw-head-sort fw-row-type"[39m
+    [33mdata-tip[39m=[32m"fw.sort.byColumn"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.delete":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.menu.delete"[39m
+    [33mclass[39m=[32m"fw-entry-delete"[39m
+    [33mdata-tip[39m=[32m"fw.menu.delete"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.open":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.open"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.open"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.preview":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.preview"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.preview"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.reveal":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.reveal"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.reveal"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.copyPath":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.copyPath"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.copyPath"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.toShelf":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.toShelf"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.toShelf"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.more":
+  [36m<button[39m
+    [33maria-expanded[39m=[32m"false"[39m
+    [33maria-haspopup[39m=[32m"menu"[39m
+    [33maria-label[39m=[32m"fw.action.more"[39m
+    [33mclass[39m=[32m"fw-selection-btn"[39m
+    [33mdata-tip[39m=[32m"fw.action.more"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.action.clearSelection":
+  [36m<button[39m
+    [33maria-label[39m=[32m"fw.action.clearSelection"[39m
+    [33mclass[39m=[32m"fw-selection-btn fw-selection-clear"[39m
+    [33mdata-tip[39m=[32m"fw.action.clearSelection"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.details.open":
+  [36m<button[39m
+    [33mclass[39m=[32m"fw-details-open"[39m
+    [33mdata-tip[39m=[32m"fw.details.open"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  navigation:
+
+  Name "fw.pane.crumbsAria":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.pane.crumbsAria"[39m
+    [33mclass[39m=[32m"fw-crumbs"[39m
+    [33mrole[39m=[32m"navigation"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  presentation:
+
+  Name "":
+  [36m<div[39m
+    [33mclass[39m=[32m"fw-crumbs-inner"[39m
+    [33mrole[39m=[32m"presentation"[39m
+    [33mtitle[39m=[32m"D:\\r12-menu"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  textbox:
+
+  Name "fw.pane.searchAria":
+  [36m<input[39m
+    [33maria-label[39m=[32m"fw.pane.searchAria"[39m
+    [33mplaceholder[39m=[32m"fw.pane.searchTip"[39m
+    [33mvalue[39m=[32m""[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  group:
+
+  Name "fw.pane.viewMenu":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.pane.viewMenu"[39m
+    [33mclass[39m=[32m"fw-view-switch"[39m
+    [33mrole[39m=[32m"group"[39m
+  [36m/>[39m
+
+  Name "fw.details.title":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.details.title"[39m
+    [33mclass[39m=[32m"fw-details-summary"[39m
+    [33mrole[39m=[32m"group"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  separator:
+
+  Name "调整名称与修改日期列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整名称与修改日期列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--time"[39m
+    [33mdata-tip[39m=[32m"拖动调整列宽，双击恢复默认"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  Name "调整修改日期与大小列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整修改日期与大小列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--size"[39m
+    [33mdata-tip[39m=[32m"拖动调整列宽，双击恢复默认"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  Name "调整大小与类型列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整大小与类型列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--type"[39m
+    [33mdata-tip[39m=[32m"拖动调整列宽，双击恢复默认"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  Name "调整行尾留白与列宽":
+  [36m<div[39m
+    [33maria-label[39m=[32m"调整行尾留白与列宽"[39m
+    [33maria-orientation[39m=[32m"vertical"[39m
+    [33mclass[39m=[32m"fw-col-handle fw-col-handle--trail"[39m
+    [33mdata-tip[39m=[32m"向左拖动按列最小宽度从右往左压缩，双击恢复留白与压缩前列宽"[39m
+    [33mrole[39m=[32m"separator"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  listbox:
+
+  Name "":
+  [36m<div[39m
+    [33maria-multiselectable[39m=[32m"true"[39m
+    [33mrole[39m=[32m"listbox"[39m
+    [33mstyle[39m=[32m"display: contents;"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  option:
+
+  Name "note.txt2023-11-15 06:1310 BTXT":
+  [36m<div[39m
+    [33maria-selected[39m=[32m"true"[39m
+    [33mclass[39m=[32m"fw-row is-selected is-active"[39m
+    [33mdata-fw-kind[39m=[32m"file"[39m
+    [33mdata-fw-path[39m=[32m"D:\\r12-menu\\note.txt"[39m
+    [33mrole[39m=[32m"option"[39m
+    [33mstyle[39m=[32m"height: 26px;"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  toolbar:
+
+  Name "fw.selection.aria":
+  [36m<div[39m
+    [33maria-label[39m=[32m"fw.selection.aria"[39m
+    [33mclass[39m=[32m"fw-selection-bar"[39m
+    [33mrole[39m=[32m"toolbar"[39m
+  [36m/>[39m
+
+  --------------------------------------------------menu:
+
+  Name "note.txt":
+  [36m<div[39m
+    [33maria-label[39m=[32m"note.txt"[39m
+    [33mclass[39m=[32m"ui-popover ui-menu-popover "[39m
+    [33mdata-placement[39m=[32m"bottom-start"[39m
+    [33mid[39m=[32m"_r_34_"[39m
+    [33mrole[39m=[32m"menu"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  menuitem:
+
+  Name "fw.menu.open":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    is-active"[39m
+    [33mid[39m=[32m"_r_33_-item-0"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"0"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.reveal":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-1"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.openWith":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-2"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.openTerminal":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-3"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.preview":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-4"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copy":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-6"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.cut":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-7"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyTo":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-8"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyPath":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-9"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyName":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-10"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyParent":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-11"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.copyRelativefw.menu.copyRelativeDifferentRoot":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-12"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.moveTo":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-14"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.rename":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-15"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.batchRename":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-16"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.compare":
+  [36m<button[39m
+    [33maria-disabled[39m=[32m"true"[39m
+    [33mclass[39m=[32m"ui-menu-item   is-disabled "[39m
+    [33mid[39m=[32m"_r_33_-item-17"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.toShelf":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-18"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.props":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-19"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.nativeProps":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item    "[39m
+    [33mid[39m=[32m"_r_33_-item-20"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.delete":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item  is-danger  "[39m
+    [33mid[39m=[32m"_r_33_-item-22"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "fw.menu.deletePermanent":
+  [36m<button[39m
+    [33mclass[39m=[32m"ui-menu-item  is-danger  "[39m
+    [33mid[39m=[32m"_r_33_-item-23"[39m
+    [33mrole[39m=[32m"menuitem"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  emphasis:
+
+  Name "":
+  [36m<em[39m
+    [33mclass[39m=[32m"ui-menu-desc"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"fw.pane.aria"[39m
+      [33mclass[39m=[32m"fw-pane is-active"[39m
+      [33mdata-fw-accept[39m=[32m"D:\\r12-menu"[39m
+      [33mdata-fw-pane-id[39m=[32m"pane-1"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33maria-label[39m=[32m"fw.tabs.aria"[39m
+        [33mclass[39m=[32m"fw-pane-tabbar"[39m
+        [33mrole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33maria-selected[39m=[32m"true"[39m
+          [33mclass[39m=[32m"fw-tab is-active"[39m
+          [33mdata-fw-tab[39m=[32m"tab-1"[39m
+          [33mrole[39m=[32m"tab"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"fw-tab-label"[39m
+            [33mdata-tip[39m=[32m"r12-menu
+D:\\r12-menu"[39m
+            [33mtitle[39m=[32m"D:\\r12-menu"[39m
+          [36m>[39m
+            [0mr12-menu[0m
+          [36m</span>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.tab.close"[39m
+            [33mclass[39m=[32m"fw-tab-close"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-x"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"11"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"11"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M18 6 6 18"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m6 6 12 12"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33maria-label[39m=[32m"fw.tab.new"[39m
+          [33mclass[39m=[32m"fw-tab-add"[39m
+          [33mdata-tip[39m=[32m"fw.tab.new"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-plus"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"13"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"13"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5 12h14"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M12 5v14"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"fw-pane-toolbar"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"fw-navbtns"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.pane.back"[39m
+            [33mclass[39m=[32m"fw-icon-btn"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-arrow-left"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"14"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m12 19-7-7 7-7"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M19 12H5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.pane.forward"[39m
+            [33mclass[39m=[32m"fw-icon-btn"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-arrow-right"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"14"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M5 12h14"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m12 5 7 7-7 7"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+          [36m<button[39m
+            [33maria-label[39m=[32m"fw.pane.up"[39m
+            [33mclass[39m=[32m"fw-icon-btn"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-arrow-up"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"14"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m5 12 7-7 7 7"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 19V5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+          [36m<button[39m
+            ...
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/components/files/FilePane.contextMenuClose.test.tsx:283:29
+    281|     act(() => useFilesWorkspaceStore.getState().setSelection("pane-1",…
+    282|     await openEntryMenu();
+    283|     const relative = screen.getByRole("menuitem", { name: /^fw\.menu\.…
+       |                             ^
+    284|     expect(relative.getAttribute("aria-disabled")).toBe("true");
+    285|     expect(relative.textContent).toContain("fw.menu.copyRelativeDiffer…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 59 passed (60)
+      Tests  1 failed | 717 passed (718)
+   Start at  11:57:22
+   Duration  129.09s (transform 4.48s, setup 751ms, collect 52.06s, tests 57.70s, environment 123.23s, prepare 9.22s)

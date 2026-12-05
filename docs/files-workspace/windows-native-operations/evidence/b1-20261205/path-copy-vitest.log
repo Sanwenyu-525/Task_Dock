@@ -1,0 +1,9 @@
+
+ RUN  v3.2.7 D:/Develop/task_dock
+
+ ✓ src/lib/filesWorkspace/pathCopyText.test.ts (25 tests) 6ms
+
+ Test Files  1 passed (1)
+      Tests  25 passed (25)
+   Start at  11:55:58
+   Duration  633ms (transform 51ms, setup 26ms, collect 46ms, tests 6ms, environment 0ms, prepare 218ms)
