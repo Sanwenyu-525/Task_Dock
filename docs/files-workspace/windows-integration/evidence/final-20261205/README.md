@@ -49,6 +49,9 @@ Debug EXE SHA-256 `34A79CC3793A6F070DDCA6A4FB7924A02B70060DC51929BCF3AE9CB8A789F
 | `source-scope.json` | 140 个文件的逐文件 SHA-256 与聚合指纹、EXE 哈希、构建命令 |
 | `git-delivery-scope.json` | 本轮精确提交路径、共享工作树未提交项（不属本轮） |
 
+交付提交：`508fecbcc527687e2c3fbec088f3dd1ab736c43d`（基线 `b74d908`）。
+验收时源码与提交内容逐文件一致（`perFile` 与提交后 SHA-256 全部 `MATCH`）。
+
 ## 阅读边界
 
 - `NOT_RUN` 不是通过：文件页原生走查与窄窗口因 `workbenchOnly` 宿主不在本通道覆盖范围。
