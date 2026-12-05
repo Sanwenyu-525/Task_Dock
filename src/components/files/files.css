@@ -384,11 +384,12 @@ html[data-theme="light"] .fw-root {
 
 /* 标签栏 */
 .fw-pane-tabbar {
+  --fw-tab-curve-width: var(--space-1-5);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 4px 0;
+  gap: var(--fw-tab-curve-width);
+  padding: var(--space-1) var(--fw-tab-curve-width) 0;
   min-height: 28px;
   background: color-mix(in srgb, var(--color-brand) 7%, var(--color-bg-surface));
   overflow-x: auto;
@@ -458,20 +459,20 @@ html[data-theme="light"] .fw-root {
   content: "";
   position: absolute;
   inset-block-end: 0;
-  inline-size: calc(var(--space-1) + 1px);
+  inline-size: calc(var(--fw-tab-curve-width) + 1px);
   block-size: var(--space-2-5);
   background: var(--color-bg-surface);
-  /* 4×10px 贝塞尔曲线由水平转向垂直，向内多盖 1px 以消除接缝。 */
-  clip-path: path("M 0 10 C 2.75 10 4 8 4 0 H 5 V 10 Z");
+  /* 6×10px 贝塞尔曲线由水平转向垂直，向内多盖 1px 以消除接缝。 */
+  clip-path: path("M 0 10 C 4 10 6 8 6 0 H 7 V 10 Z");
   pointer-events: none;
 }
 
 .fw-tab[aria-selected="true"]::before {
-  left: calc(-1px - var(--space-1));
+  left: calc(-1px - var(--fw-tab-curve-width));
 }
 
 .fw-tab[aria-selected="true"]::after {
-  right: calc(-1px - var(--space-1));
+  right: calc(-1px - var(--fw-tab-curve-width));
   transform: scaleX(-1);
 }
 
