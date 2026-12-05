@@ -1,4 +1,4 @@
-Comparison: exact [error] entries, 20261204 final (strict) vs 20261205 final (strict)
+Comparison: exact [error] entries, 20261204 final (strict) vs 20261205 final (strict, 交付提交 b4cb723 后重跑)
 Previous:
 18
 Current:
@@ -7,10 +7,6 @@ New:
 0
 Resolved:
 0
-
-New:
-
-Resolved:
 
 Current:
 [error] src-tauri/src/db/migrations.rs:1:1 database_fact_source_error: parse_error: 未找到 MIGRATIONS 闭合
