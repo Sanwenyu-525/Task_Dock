@@ -91,6 +91,44 @@ afterEach(async () => {
 });
 
 describe("改名成功后同步标签路径", () => {
+  it("打开重命名后输入框自动聚焦，并选中主文件名（不含扩展名）", async () => {
+    const FILE_NAME = "草稿.md";
+    bridgeMocks.fsListDir.mockResolvedValueOnce({
+      path: DIR,
+      truncated: false,
+      entries: [
+        { name: "old", kind: "dir", ext: "", size: null, modifiedMs: 1, hidden: false, category: "folder" },
+        { name: FILE_NAME, kind: "file", ext: "md", size: 10, modifiedMs: 1, hidden: false, category: "document" },
+      ],
+    });
+    render(
+      <FilePane
+        paneId="pane-1"
+        active
+        pageActive
+        onHoverZone={() => {}}
+        dropHint={null}
+        layoutEditMode={false}
+        projectRoot={null}
+      />,
+    );
+    await screen.findAllByText(FILE_NAME);
+    const row = screen
+      .getAllByText(FILE_NAME)
+      .map((el) => el.closest("[data-fw-path]") as HTMLElement | null)
+      .find((el): el is HTMLElement => Boolean(el));
+    if (!row) throw new Error("未找到文件行");
+    fireEvent.contextMenu(row, { clientX: 100, clientY: 120 });
+    fireEvent.click(await screen.findByText("fw.menu.rename"));
+
+    const input = (await screen.findByDisplayValue(FILE_NAME)) as HTMLInputElement;
+    // 焦点陷阱在下一帧（rAF）才执行，等它跑完再断言，确认输入框没有被面板抢走焦点。
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(FILE_NAME.lastIndexOf("."));
+  });
+
   it("fsRename 成功 → remapTabPaths(旧完整路径, 新完整路径)", async () => {
     render(
       <FilePane

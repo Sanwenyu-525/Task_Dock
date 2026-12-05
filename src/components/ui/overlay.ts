@@ -82,7 +82,10 @@ export function focusableWithin(root: HTMLElement): HTMLElement[] {
 
 /**
  * 把 Tab 焦点圈在 root 内。返回卸载函数。
- * 打开时聚焦 initial（缺省第一个可聚焦元素），关闭时把焦点还给 restoreTo。
+ * 打开时聚焦 initial / data-autofocus 标记元素；都没有时回落到 root 面板（tabIndex=-1）。
+ * 子元素若已在挂载阶段通过 autoFocus 取得焦点，则不再改派给面板——否则 rAF 的兜底聚焦
+ * 会在下一帧把输入框的光标抢走（新建/重命名等「打开即可输入」的对话框会失去焦点）。
+ * 关闭时把焦点还给 restoreTo。
  */
 export function useFocusTrap(
   active: boolean,
@@ -94,12 +97,19 @@ export function useFocusTrap(
   useLayoutEffect(() => {
     if (!active) return;
     restoreRef.current = (document.activeElement as HTMLElement | null) ?? null;
-    const el = opts?.initial?.current ?? root.current;
     // rAF：等弹层内容完成布局后再移动焦点，避免落在未渲染的节点上
     const raf = requestAnimationFrame(() => {
-      if (!root.current) return;
-      const target = opts?.initial?.current ?? root.current.querySelector<HTMLElement>("[data-autofocus]") ?? el;
-      target?.focus();
+      const rootEl = root.current;
+      if (!rootEl) return;
+      const explicit = opts?.initial?.current ?? rootEl.querySelector<HTMLElement>("[data-autofocus]");
+      const current = document.activeElement as HTMLElement | null;
+      if (explicit) {
+        // 已聚焦在同一元素时不重复调用 focus（避免收起用户刚建立的选区）。
+        if (explicit !== current) explicit.focus();
+        return;
+      }
+      if (current && current !== rootEl && rootEl.contains(current)) return;
+      rootEl.focus();
     });
     return () => {
       cancelAnimationFrame(raf);

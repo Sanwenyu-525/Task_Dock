@@ -455,6 +455,8 @@ export default function FilePane({
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [suggestDismissed, setSuggestDismissed] = useState(false);
   const pathInputRef = useRef<HTMLInputElement | null>(null);
+  /** 新建/重命名对话框的名称输入框：打开后按操作类型选中待改写文本。 */
+  const dialogNameRef = useRef<HTMLInputElement | null>(null);
   /** Ctrl+L 进入编辑态时全选路径；鼠标点击进入不强制全选（02 §2.2）。 */
   const selectAllOnOpenRef = useRef(false);
   const [menu, setMenu] = useState<{ x: number; y: number; entry: FsEntry | null } | null>(null);
@@ -657,6 +659,25 @@ export default function FilePane({
       window.removeEventListener(FW_EVENT.focusPath, onFocusPath);
     };
   }, [paneId, dirPath, t]);
+
+  /**
+   * 新建/重命名对话框打开后选中待改写文本：重命名只选主名（不选中扩展名），
+   * 新建选中整个占位名。焦点由 Dialog 的焦点陷阱/autoFocus 处理，这里只管选区，
+   * 避免打开后光标停在末尾、继续输入变成追加。输入框在本次渲染才挂载，
+   * 因此必须放在 effect 里而不是 autoFocus 上。
+   */
+  useEffect(() => {
+    if (!dialog || dialog.kind === "delete") return;
+    const input = dialogNameRef.current;
+    if (!input) return;
+    const value = input.value;
+    if (dialog.kind === "rename") {
+      const dot = value.lastIndexOf(".");
+      input.setSelectionRange(0, dot > 0 ? dot : value.length);
+    } else {
+      input.select();
+    }
+  }, [dialog]);
 
   /**
    * Ctrl+L 进入编辑态后全选路径（02 §2.2）。放在 effect 而不是 autoFocus 上：
@@ -3426,9 +3447,11 @@ export default function FilePane({
         <label className="fw-dialog-field">
           <span>{dialog?.kind === "rename" ? t("fw.dialog.newName") : t("fw.dialog.name")}</span>
           <input
+            ref={dialogNameRef}
             className="ws-input"
             value={dialogInput}
             autoFocus
+            data-autofocus
             onChange={(e) => setDialogInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") void submitDialog();
