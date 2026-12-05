@@ -1725,3 +1725,29 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 | 内存盘（RAM disk） | NOT_RUN |
 | 多显示器 / 非 100% DPI | NOT_RUN |
 | Release / 安装包 | NOT_RUN |
+
+## 30. Windows 原生操作 A1/A2 验收（Dev，2026-12-05）
+
+- **范围**：地址栏命令入口（`cmd` / `powershell` / `pwsh` / `wt`、Ctrl+L 全选、建议层、非法输入拒绝）、
+  目录空白处「在此文件夹中打开终端」。**不含** F5/F6 迁移、复制动作扩展、系统剪贴板导出、分组。
+- **来源**：HEAD `61c5aa1` + 本轮未提交改动；Dev EXE `B99AA78F7EB058110184136EE659938D5C5C3B2EFE155F01DB26924FE79E15BC`
+  （`cargo build --bin task-dock`，隔离数据目录 + 隔离 WebView2，Vite 1420 实际加载）。
+- **结果**：`PASS 12 / FAIL 0 / NOT_RUN 2`（[native-ops-summary.md](../files-workspace/windows-native-operations/evidence/native-ops-20261205/native-ops-summary.md)）。
+
+| 断言 | 结果 | 观测 |
+| --- | --- | --- |
+| 未知终端类型 | PASS | IPC 拒绝：`expected one of cmd/powershell/pwsh/wt`，无子进程 |
+| CMD / WT / 默认入口 | PASS | IPC 成功；默认终端宿主承接，未观测到独立进程 |
+| PowerShell / pwsh | PASS | 真实子进程已观测（`powershell.exe#76788`、`pwsh.exe#157304`） |
+| 受保护目录 / 不存在路径 | PASS | 拒绝且无进程 |
+| 文件目标 | PASS | 启动成功（父目录映射由单测覆盖） |
+| 工作台文件页 | PASS | `workspace.html` 可打开 |
+| 控制台 | PASS | `pageerror=0`、`console.error=0` |
+| 终端窗口与 cwd 原生证据 | **NOT_RUN** | 默认终端交接给既有宿主，无独立窗口标题；cwd 由 Rust 单测覆盖 |
+| 地址栏 UI-01..05 | **NOT_RUN** | 工作台文件页无已打开目录（需系统文件夹对话框）；由 13 条组件用例覆盖 |
+
+- **自动化**：纯函数 18、组件 13、文件域 1096、Rust 终端 5，全部本轮执行通过（见
+  [测试 §31](../testing/files-workspace.md#31-windows-原生操作-a1a2-测试记录2026-12-05)）。
+- **不升级 Feature 状态**：`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` 仍为 `PARTIAL`——A1/A2 只是其中的
+  入口与命令分流部分，F5/F6、复制动作与菜单分组尚未实施。
+- **Release**：未执行。

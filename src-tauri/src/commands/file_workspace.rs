@@ -644,35 +644,131 @@ pub fn fs_show_properties(app: AppHandle, path: String) -> AppResult<()> {
     sta_shell::properties(&target).map_err(AppError::Validation)
 }
 
-/// 在终端中打开：优先 Windows Terminal，缺失时回退 cmd.exe。
-/// 目录目标直接作为工作目录；文件目标使用其父目录。
+/// 可显式选择的终端。
+///
+/// 与前端 `FsTerminalKind` 一一对应；`None`（不传）表示默认行为：
+/// Windows Terminal 优先、启动失败回退 CMD（保持既有「在终端中打开」语义）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FsTerminalKind {
+    Cmd,
+    Powershell,
+    Pwsh,
+    Wt,
+}
+
+impl FsTerminalKind {
+    /// 稳定诊断/错误码后缀，同时也是前端映射文案用的标识。
+    fn code(self) -> &'static str {
+        match self {
+            Self::Cmd => "cmd",
+            Self::Powershell => "powershell",
+            Self::Pwsh => "pwsh",
+            Self::Wt => "wt",
+        }
+    }
+}
+
+/// 一次终端启动的计划（纯数据，可单测）。
+///
+/// 安全约束：参数逐项传递，绝不拼接 Shell 字符串；`fallback_to_cmd` 只在默认行为下为真，
+/// 用户显式选择的终端缺失或启动失败必须报错，不能静默换成别的终端。
+#[derive(Debug, PartialEq, Eq)]
+struct TerminalPlan {
+    program: &'static str,
+    args: Vec<String>,
+    fallback_to_cmd: bool,
+}
+
+fn terminal_plan(dir: &std::path::Path, kind: Option<FsTerminalKind>) -> TerminalPlan {
+    let dir = dir.to_string_lossy().into_owned();
+    match kind {
+        None => TerminalPlan {
+            program: "wt.exe",
+            args: vec!["-d".into(), dir],
+            fallback_to_cmd: true,
+        },
+        Some(FsTerminalKind::Cmd) => TerminalPlan {
+            program: "cmd.exe",
+            args: vec!["/K".into()],
+            fallback_to_cmd: false,
+        },
+        Some(FsTerminalKind::Powershell) => TerminalPlan {
+            program: "powershell.exe",
+            args: vec!["-NoLogo".into()],
+            fallback_to_cmd: false,
+        },
+        Some(FsTerminalKind::Pwsh) => TerminalPlan {
+            program: "pwsh.exe",
+            args: vec!["-NoLogo".into()],
+            fallback_to_cmd: false,
+        },
+        Some(FsTerminalKind::Wt) => TerminalPlan {
+            program: "wt.exe",
+            args: vec!["-d".into(), dir],
+            fallback_to_cmd: false,
+        },
+    }
+}
+
+/// 在给定工作目录启动一个程序（参数逐项传递，不经 Shell）。
+fn spawn_in(dir: &std::path::Path, program: &str, args: &[String]) -> std::io::Result<()> {
+    let mut command = std::process::Command::new(program);
+    for arg in args {
+        command.arg(arg);
+    }
+    command.current_dir(dir).spawn().map(|_| ())
+}
+
+/// 终端工作目录：目录目标用自身，文件目标用父目录（与历史行为一致）。
+fn terminal_working_dir(target: &std::path::Path) -> AppResult<std::path::PathBuf> {
+    if target.is_dir() {
+        return Ok(target.to_path_buf());
+    }
+    target
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .ok_or_else(|| AppError::Validation("无法确定父目录".into()))
+}
+
+/// 在终端中打开：目录目标直接作为工作目录；文件目标使用其父目录。
+///
+/// `terminal_kind` 缺省保持原行为（WT 优先、CMD 回退）；显式指定时只启动该终端，
+/// 未安装返回 `FS_TERMINAL_NOT_INSTALLED:<kind>`，其他失败返回
+/// `FS_TERMINAL_LAUNCH_FAILED:<kind>`，前端据此给可读文案。
 #[tauri::command]
-pub fn fs_open_terminal(app: AppHandle, path: String) -> AppResult<()> {
+pub fn fs_open_terminal(
+    app: AppHandle,
+    path: String,
+    terminal_kind: Option<FsTerminalKind>,
+) -> AppResult<()> {
     let target = crate::navigation::validate_local_path(&path)?;
     fw::ensure_not_protected(&target, &protected_dirs(&app))?;
-    let dir = if target.is_dir() {
-        target
-    } else {
-        target
-            .parent()
-            .map(std::path::Path::to_path_buf)
-            .ok_or_else(|| AppError::Validation("无法确定父目录".into()))?
-    };
-    if std::process::Command::new("wt.exe")
-        .arg("-d")
-        .arg(&dir)
-        .spawn()
-        .is_ok()
-    {
-        return Ok(());
+    let dir = terminal_working_dir(&target)?;
+    let plan = terminal_plan(&dir, terminal_kind);
+    let label = terminal_kind.map(FsTerminalKind::code).unwrap_or("wt");
+    match spawn_in(&dir, plan.program, &plan.args) {
+        Ok(()) => Ok(()),
+        Err(error) if plan.fallback_to_cmd => {
+            // 默认行为沿用历史语义：没有 Windows Terminal 时回退 cmd.exe。
+            tracing::warn!(program = plan.program, %error, "open terminal primary failed");
+            match spawn_in(&dir, "cmd.exe", &["/K".to_string()]) {
+                Ok(()) => Ok(()),
+                Err(fallback_error) => Err(AppError::Unavailable(format!(
+                    "FS_TERMINAL_LAUNCH_FAILED:{label}:{fallback_error}"
+                ))),
+            }
+        }
+        Err(error) => {
+            let code = if error.kind() == std::io::ErrorKind::NotFound {
+                "FS_TERMINAL_NOT_INSTALLED"
+            } else {
+                "FS_TERMINAL_LAUNCH_FAILED"
+            };
+            tracing::warn!(program = plan.program, %error, "open terminal failed");
+            Err(AppError::Unavailable(format!("{code}:{label}:{error}")))
+        }
     }
-    // cmd.exe 在当前工作目录启动；不用拼接 cd 命令，避免路径引号/特殊字符注入。
-    std::process::Command::new("cmd.exe")
-        .current_dir(&dir)
-        .arg("/K")
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| AppError::Validation(format!("打开终端失败: {e}")))
 }
 
 /// 缩略图（PNG data URL）；无处理器/失败返回 None（前端回落类型图标，不伪造占位成功）。
@@ -741,4 +837,90 @@ pub fn fs_preview_media_url(app: AppHandle, path: String) -> AppResult<String> {
 #[tauri::command]
 pub fn fs_release_preview_url(url: String) -> AppResult<()> {
     fw::preview::release_media_url(&url)
+}
+
+#[cfg(test)]
+mod terminal_tests {
+    use super::*;
+
+    fn plan(kind: Option<FsTerminalKind>) -> TerminalPlan {
+        terminal_plan(std::path::Path::new("D:\\Projects\\Task Dock"), kind)
+    }
+
+    /// 默认（不传 terminalKind）保持历史语义：WT 优先，失败可回退 CMD。
+    #[test]
+    fn default_prefers_windows_terminal_and_allows_cmd_fallback() {
+        let plan = plan(None);
+        assert_eq!(plan.program, "wt.exe");
+        assert_eq!(
+            plan.args,
+            vec!["-d".to_string(), "D:\\Projects\\Task Dock".to_string()]
+        );
+        assert!(plan.fallback_to_cmd);
+    }
+
+    /// 显式选择：只启动该程序，绝不静默换成别的终端。
+    #[test]
+    fn explicit_kinds_never_fall_back() {
+        for (kind, program) in [
+            (FsTerminalKind::Cmd, "cmd.exe"),
+            (FsTerminalKind::Powershell, "powershell.exe"),
+            (FsTerminalKind::Pwsh, "pwsh.exe"),
+            (FsTerminalKind::Wt, "wt.exe"),
+        ] {
+            let plan = plan(Some(kind));
+            assert_eq!(plan.program, program);
+            assert!(!plan.fallback_to_cmd, "{kind:?} 不得回退");
+        }
+    }
+
+    /// 工作目录只作为独立参数/current_dir 传递，不拼进命令字符串。
+    #[test]
+    fn workdir_is_a_separate_argument_and_spaces_survive() {
+        let wt = plan(Some(FsTerminalKind::Wt));
+        assert_eq!(wt.args.len(), 2);
+        assert_eq!(wt.args[0], "-d");
+        assert_eq!(wt.args[1], "D:\\Projects\\Task Dock");
+        // 显式终端不接受任何用户参数：cmd 只有静态 /K，PowerShell 只有 -NoLogo。
+        assert_eq!(plan(Some(FsTerminalKind::Cmd)).args, vec!["/K".to_string()]);
+        assert_eq!(
+            plan(Some(FsTerminalKind::Powershell)).args,
+            vec!["-NoLogo".to_string()]
+        );
+    }
+
+    #[test]
+    fn terminal_kind_deserializes_only_from_whitelist() {
+        for (raw, expected) in [
+            ("\"cmd\"", FsTerminalKind::Cmd),
+            ("\"powershell\"", FsTerminalKind::Powershell),
+            ("\"pwsh\"", FsTerminalKind::Pwsh),
+            ("\"wt\"", FsTerminalKind::Wt),
+        ] {
+            let kind: FsTerminalKind = serde_json::from_str(raw).unwrap();
+            assert_eq!(kind, expected);
+        }
+        assert!(serde_json::from_str::<FsTerminalKind>("\"bash\"").is_err());
+        assert!(serde_json::from_str::<FsTerminalKind>("\"cmd /c dir\"").is_err());
+    }
+
+    #[test]
+    fn file_target_uses_parent_and_directory_target_uses_itself() {
+        let root = std::env::temp_dir().join(format!(
+            "taskdock-terminal-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+
+        assert_eq!(terminal_working_dir(&root).unwrap(), root);
+        assert_eq!(terminal_working_dir(&file).unwrap(), root);
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

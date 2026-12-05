@@ -59,6 +59,12 @@ import DetailsSummary from "./DetailsSummary";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import { copyText } from "../../lib/clipboard";
+import {
+  classifyAddressInput,
+  terminalSuggestions,
+  TERMINAL_SUGGESTIONS,
+  type TerminalKind,
+} from "../../lib/filesWorkspace/addressInput";
 import { isLogged, logEvent, startOperation } from "../../lib/diagnostics";
 import { showDeleteJobOutcome } from "./fsOpFeedback";
 import {
@@ -451,6 +457,14 @@ export default function FilePane({
 
   const [dirState, setDirState] = useState<DirState | null>(null);
   const [pathEdit, setPathEdit] = useState<string | null>(null);
+  /** 地址栏编辑态的**格式**错误（路径不存在等运行时错误仍由标签自身错误态表达）。 */
+  const [addressError, setAddressError] = useState<null | "unsupported-command" | "invalid-path">(null);
+  /** 建议层高亮项与「本次编辑已按 Escape 收起建议」标记。 */
+  const [suggestIndex, setSuggestIndex] = useState(0);
+  const [suggestDismissed, setSuggestDismissed] = useState(false);
+  const pathInputRef = useRef<HTMLInputElement | null>(null);
+  /** Ctrl+L 进入编辑态时全选路径；鼠标点击进入不强制全选（02 §2.2）。 */
+  const selectAllOnOpenRef = useRef(false);
   const [menu, setMenu] = useState<{ x: number; y: number; entry: FsEntry | null } | null>(null);
   /** 空态窗格专用右键菜单位置：与正常目录的 menu 分离，避免两套菜单互相污染。 */
   const [emptyMenu, setEmptyMenu] = useState<{ x: number; y: number } | null>(null);
@@ -636,6 +650,10 @@ export default function FilePane({
     };
     const onFocusPath = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== paneId) return;
+      selectAllOnOpenRef.current = true;
+      setAddressError(null);
+      setSuggestDismissed(false);
+      setSuggestIndex(0);
       setPathEdit(dirPath);
     };
     window.addEventListener(FW_EVENT.rename, onRename);
@@ -647,6 +665,27 @@ export default function FilePane({
       window.removeEventListener(FW_EVENT.focusPath, onFocusPath);
     };
   }, [paneId, dirPath, t]);
+
+  /**
+   * Ctrl+L 进入编辑态后全选路径（02 §2.2）。放在 effect 而不是 autoFocus 上：
+   * 输入框是本次渲染才挂载的，select() 必须在节点存在之后执行。
+   * 鼠标点击进入编辑态不置位，因此不强选、不抢光标位置。
+   */
+  useEffect(() => {
+    if (pathEdit === null || !selectAllOnOpenRef.current) return;
+    selectAllOnOpenRef.current = false;
+    const input = pathInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [pathEdit]);
+
+  /** 建议层：只在输入是白名单命令前缀时出现；Escape 收起后本次编辑内不再弹出。 */
+  const addressSuggestions = useMemo(() => {
+    if (pathEdit === null || suggestDismissed) return [];
+    const matched = new Set(terminalSuggestions(pathEdit).map((item) => item.terminal));
+    return TERMINAL_SUGGESTIONS.filter((item) => matched.has(item.terminal));
+  }, [pathEdit, suggestDismissed]);
 
   // ── 搜索 / 筛选：本地命中 + 完整目录补齐 ─────────────────────────────
   // 已加载分页不完整（hasMore）时，本地过滤只能看到部分条目；此时必须扫描完整目录，
@@ -1499,6 +1538,88 @@ export default function FilePane({
     [showToast, t],
   );
 
+  /** 终端展示名：建议项与错误文案共用同一份映射，避免两处各写一套。 */
+  const terminalLabel = useCallback(
+    (kind: TerminalKind): string => {
+      const meta = TERMINAL_SUGGESTIONS.find((item) => item.terminal === kind);
+      return meta ? t(meta.labelKey) : kind;
+    },
+    [t],
+  );
+
+  /**
+   * 终端启动失败 → 可读文案。Rust 返回稳定码 `FS_TERMINAL_NOT_INSTALLED:<kind>` /
+   * `FS_TERMINAL_LAUNCH_FAILED:<kind>`；未识别的错误原样透出（不吞异常、不伪造成功）。
+   */
+  const describeTerminalError = useCallback(
+    (error: unknown, kind?: TerminalKind): string => {
+      const raw = errorMessage(error);
+      if (raw.includes("FS_TERMINAL_NOT_INSTALLED")) {
+        return t("fw.terminal.notInstalled", {
+          terminal: kind ? terminalLabel(kind) : t("fw.address.wt"),
+        });
+      }
+      if (raw.includes("FS_TERMINAL_LAUNCH_FAILED")) {
+        return kind
+          ? t("fw.terminal.launchFailed", { terminal: terminalLabel(kind) })
+          : t("fw.terminal.launchFailedDefault");
+      }
+      return raw;
+    },
+    [t, terminalLabel],
+  );
+
+  /** 在当前目录开终端；不传 kind = 默认（WT 优先、CMD 回退），与既有菜单一致。 */
+  const openTerminalIn = useCallback(
+    (kind?: TerminalKind): void => {
+      runFileSystemAction(t("fw.menu.openTerminal"), async () => {
+        try {
+          await fsOpenTerminal(dirPath, kind);
+        } catch (error) {
+          throw new Error(describeTerminalError(error, kind));
+        }
+      });
+    },
+    [dirPath, describeTerminalError, runFileSystemAction, t],
+  );
+
+  /** 从地址栏执行终端命令：先退出编辑态，再启动（避免残留输入框抢焦点）。 */
+  const runAddressTerminal = useCallback(
+    (kind: TerminalKind): void => {
+      setPathEdit(null);
+      setAddressError(null);
+      setSuggestDismissed(false);
+      openTerminalIn(kind);
+    },
+    [openTerminalIn],
+  );
+
+  /**
+   * 地址栏提交：路径 → 导航；命令别名 → 当前目录终端；`.` → 保持；`..` → 上级。
+   * 无法识别的输入**不导航、不执行**，只保留输入并给出行内说明。
+   */
+  const submitAddressInput = useCallback((): void => {
+    const intent = classifyAddressInput(pathEdit ?? "", dirPath);
+    if (intent.kind === "invalid") {
+      if (intent.reason !== "empty") setAddressError(intent.reason);
+      return;
+    }
+    if (intent.kind === "open-terminal") {
+      runAddressTerminal(intent.terminal);
+      return;
+    }
+    setPathEdit(null);
+    setAddressError(null);
+    setSuggestDismissed(false);
+    if (intent.kind === "navigate") {
+      if (!store.getState().openInPane(paneId, intent.path, "replace")) {
+        setAddressError("invalid-path");
+      }
+      return;
+    }
+    if (intent.kind === "navigate-up") store.getState().navigate(paneId, "up");
+  }, [dirPath, paneId, pathEdit, runAddressTerminal, store]);
+
   // ── 打开文件夹（原生选择器 / 路径 / 最近 / 固定 / 项目根）──────────────
   const reportPickFailure = (result: Extract<PickFolderResult, { status: "invalid" }>) => {
     if (result.reason === "notFound") {
@@ -1794,8 +1915,15 @@ export default function FilePane({
       });
       return items;
     }
-    // 空白处菜单：新建 / 粘贴 / 取消剪切 / 刷新 / 隐藏文件
+    // 空白处菜单：终端 / 新建 / 粘贴 / 取消剪切 / 刷新 / 隐藏文件
     return [
+      {
+        key: "openTerminalHere",
+        label: t("fw.menu.openTerminalHere"),
+        // 目标固定为当前窗格目录；不读选择、不改选择（02 §4.2）。
+        disabled: !dirPath,
+        onSelect: () => openTerminalIn(),
+      },
       {
         key: "newDir",
         label: t("fw.menu.newFolder"),
@@ -1849,7 +1977,7 @@ export default function FilePane({
       },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir]);
+  }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir, openTerminalIn]);
 
   // ── 面包屑 ──────────────────────────────────────────────────────────
   const crumbs = useMemo(() => breadcrumbSegments(dirPath), [dirPath]);
@@ -2160,23 +2288,101 @@ export default function FilePane({
 
         <div className="fw-crumbs" role="navigation" aria-label={t("fw.pane.crumbsAria")}>
           {pathEdit !== null ? (
-            <input
-              className="fw-path-input"
-              value={pathEdit}
-              autoFocus
-              aria-label={t("fw.pane.pathAria")}
-              onChange={(e) => setPathEdit(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  const next = normalizePath(pathEdit);
-                  setPathEdit(null);
-                  if (next) store.getState().openInPane(paneId, next, "replace");
-                } else if (e.key === "Escape") {
-                  setPathEdit(null);
+            <>
+              <input
+                ref={pathInputRef}
+                className="fw-path-input"
+                value={pathEdit}
+                autoFocus
+                aria-label={t("fw.pane.pathAria")}
+                aria-invalid={addressError !== null}
+                role="combobox"
+                aria-expanded={addressSuggestions.length > 0}
+                aria-controls={addressSuggestions.length > 0 ? `${paneId}-path-suggest` : undefined}
+                aria-activedescendant={
+                  addressSuggestions.length > 0
+                    ? `${paneId}-path-suggest-${addressSuggestions[suggestIndex]?.terminal ?? "none"}`
+                    : undefined
                 }
-              }}
-              onBlur={() => setPathEdit(null)}
-            />
+                onChange={(e) => {
+                  setPathEdit(e.target.value);
+                  setAddressError(null);
+                  setSuggestDismissed(false);
+                  setSuggestIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const picked = addressSuggestions[suggestIndex];
+                    // 建议层可见时 Enter 执行高亮项（02 §2.3），否则按输入意图分流。
+                    if (picked) runAddressTerminal(picked.terminal);
+                    else submitAddressInput();
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    // 第一次 Escape 只收起建议层，再次才取消编辑（02 §2.3）。
+                    if (addressSuggestions.length > 0) {
+                      setSuggestDismissed(true);
+                      return;
+                    }
+                    setPathEdit(null);
+                    setAddressError(null);
+                    return;
+                  }
+                  if (e.key === "ArrowDown" && addressSuggestions.length > 0) {
+                    e.preventDefault();
+                    setSuggestIndex((index) => (index + 1) % addressSuggestions.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp" && addressSuggestions.length > 0) {
+                    e.preventDefault();
+                    setSuggestIndex(
+                      (index) => (index - 1 + addressSuggestions.length) % addressSuggestions.length,
+                    );
+                  }
+                }}
+                onBlur={() => setPathEdit(null)}
+              />
+              {(addressError || addressSuggestions.length > 0) && (
+                <div
+                  className={`fw-path-pop${addressError ? " is-error" : ""}`}
+                  id={`${paneId}-path-suggest`}
+                  role={addressError ? "alert" : "listbox"}
+                  aria-label={t("fw.address.suggestionsAria")}
+                  data-testid="fw-path-pop"
+                >
+                  {addressError ? (
+                    <div className="fw-path-pop-error">
+                      {t(
+                        addressError === "unsupported-command"
+                          ? "fw.address.error.unsupportedCommand"
+                          : "fw.address.error.invalidPath",
+                      )}
+                    </div>
+                  ) : (
+                    addressSuggestions.map((item, index) => (
+                      <button
+                        key={item.terminal}
+                        id={`${paneId}-path-suggest-${item.terminal}`}
+                        type="button"
+                        role="option"
+                        aria-selected={index === suggestIndex}
+                        className={`fw-path-pop-item${index === suggestIndex ? " is-active" : ""}`}
+                        // 按下时阻止默认行为：输入框不失焦，建议层不会在 click 前被卸载。
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setSuggestIndex(index)}
+                        onClick={() => runAddressTerminal(item.terminal)}
+                      >
+                        <span className="fw-path-pop-name">{t(item.labelKey)}</span>
+                        <span className="fw-path-pop-hint">
+                          {t("fw.address.terminalHint", { dir: dirPath })}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </>
           ) : (
             <div
               ref={crumbsInnerRef}

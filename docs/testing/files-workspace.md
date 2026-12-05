@@ -1830,3 +1830,40 @@ TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib file_workspace:: -- --test
 - 「测试二进制编译失败 `tests/virtual_display_live.rs`」：本轮未触发（只构建 lib 目标）。
 - 「`docs:check:strict` FAIL」：**仍存在**，18 条历史错误全部来自归档文档与 `db/migrations.rs` 解析，
   与本轮 Phase 1 改动无关；不得因「不是我的改动」而忽略，也不得因此把本轮的文档改动判为失败。
+
+## 31. Windows 原生操作 A1/A2 测试记录（2026-12-05）
+
+专项文档见 [`docs/files-workspace/windows-native-operations/`](../files-workspace/windows-native-operations/README.md)；
+证据目录 [`evidence/native-ops-20261205/native-ops-summary.md`](../files-workspace/windows-native-operations/evidence/native-ops-20261205/native-ops-summary.md)。
+
+### 31.1 用例与结果
+
+| 层 | 命令 | 退出码 | 真实结果 |
+| --- | --- | --- | --- |
+| 纯函数 | `npx vitest run src/lib/filesWorkspace/addressInput.test.ts` | 0 | **18 passed**（ADR-01~18：别名精确匹配、大小写、`.`/`..`、绝对/UNC/引号、任意程序拒绝、参数与元字符拒绝、建议前缀） |
+| 组件 | `npx vitest run src/components/files/FilePane.addressBar.test.tsx` | 0 | **13 passed**（Ctrl+L 全选、鼠标进入不强选、cmd/pwsh/wt 分流、路径导航、`..` 上一级、非法输入行内错误、建议层方向键/Escape/点击、空白处终端） |
+| 文件域回归 | `npm test -- --maxWorkers=2 src/components/files src/lib/filesWorkspace` | 0 | **93 文件 / 1096 passed** |
+| Rust 单测 | `TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib commands::file_workspace:: -- --test-threads=2` | 0 | **5 passed**（默认回退、显式不回退、参数独立、枚举白名单、文件父目录） |
+| Rust 编译 | `npm run cargo -- check --lib` | 0 | 通过（87 条既有 warning） |
+| 样式 | `npm run styles:guard -- --files src/components/files/files.css` | 0 | 未新增字面值 |
+| 文档 | `npm run docs:check` | 0（报告） | 17 条 broken link / 18 条错误，与改前同集合 |
+
+### 31.2 Windows Dev 原生（`scripts/acceptance-files-native-ops.mjs`）
+
+`PASS 12 / FAIL 0 / NOT_RUN 2`：
+
+- 通过：IPC 注入；**未知终端类型被拒绝**（`unknown variant bash, expected one of cmd/powershell/pwsh/wt`）；
+  cmd / wt / 默认入口的 IPC 成功；**PowerShell 与 pwsh 真实子进程已观测**；受保护目录拒绝；
+  不存在路径拒绝；文件目标可启动终端；工作台文件页可打开；控制台零错误。
+- `NOT_RUN`：
+  - **终端窗口与工作目录的原生证据**：Windows 11 默认终端把 conhost / Windows Terminal 交接给既有宿主，
+    `cmd`/`wt` 无独立子进程、也不向内层进程暴露主窗口标题。`cwd` 由 Rust 单测
+    （`terminal_working_dir` / `terminal_plan` 参数）覆盖，**不冒充原生证据**。
+  - **地址栏交互（UI-01..05）**：工作台文件页初始无已打开目录，进入目录需要系统文件夹对话框
+    （原生阻塞），本通道不点它；交互契约由 13 条组件用例覆盖。
+
+### 31.3 未验证
+
+Release 构建；多显示器与 125%/150%/200% DPI；极窄窗格（< 320px）下的建议层换行；
+`wt` / `pwsh` 在「未安装」机器上的真实缺失场景（本机两者均已安装，只能验证成功分支）。
+`FS_TERMINAL_NOT_INSTALLED` 分支由 Rust 单测 + 代码路径保证，未在真机触发。

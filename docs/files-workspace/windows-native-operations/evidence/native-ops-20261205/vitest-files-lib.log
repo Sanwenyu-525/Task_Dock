@@ -1,0 +1,649 @@
+
+> task-dock@0.5.0 test
+> vitest run --maxWorkers=2 src/components/files src/lib/filesWorkspace
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/files/RecycleWorkspaceView.test.tsx [2m([22m[2m26 tests[22m[2m)[22m[33m 3548[2mms[22m[39m
+   [33m[2m✓[22m[39m RecycleWorkspaceView 任务状态[2m > [22m普通状态查询错误不冒充任务不存在，任务仍可继续到终态 [33m 1480[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.dragLifecycle.test.tsx [2m([22m[2m45 tests[22m[2m)[22m[33m 4265[2mms[22m[39m
+   [33m[2m✓[22m[39m 双剪贴板互通（FW-FILE-005）[2m > [22m⑦ 序列号相同 → 内部优先；序列号变化且系统为文件 → 系统优先 [33m 423[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.selection.test.tsx [2m([22m[2m24 tests[22m[2m)[22m[33m 2693[2mms[22m[39m
+[90mstderr[2m | src/components/files/preview/mediaLifecycle.test.tsx[2m > [22m[2m音频[2m > [22m[2m失败后点击重试：旧 token 只释放一次，新 token 重新登记
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/preview/mediaLifecycle.test.tsx[2m > [22m[2m音频[2m > [22m[2m播放请求进行中用户主动暂停：AbortError 不显示错误
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/preview/mediaLifecycle.test.tsx[2m > [22m[2m音频[2m > [22m[2m播放请求进行中切换文件：旧 Promise 被拒绝也不污染新实例
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/preview/mediaLifecycle.test.tsx[2m > [22m[2m音频[2m > [22m[2m版本切换：旧音频先停止并释放旧 token，新版本重新取 URL
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/preview/mediaLifecycle.test.tsx[2m > [22m[2m音频[2m > [22m[2mAbortError（元素仍挂载且未暂停）：不显示错误、不动 token
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/preview/mediaLifecycle.test.tsx[2m > [22m[2m音频[2m > [22m[2m新媒体实例存在时旧 rejection（普通 Error）到达：不污染新实例
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ [32m✓[39m src/components/files/preview/mediaLifecycle.test.tsx [2m([22m[2m20 tests[22m[2m)[22m[33m 2107[2mms[22m[39m
+   [33m[2m✓[22m[39m 音频[2m > [22m连续 50 次失败后重试：每个 token 恰好释放一次，不泄漏 [33m 1089[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/FileTextPreview.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 2032[2mms[22m[39m
+   [33m[2m✓[22m[39m 搜索范围与渲染范围一致（6000 行）[2m > [22m未渲染的尾部不参与搜索：无假命中、明确提示范围受限、DOM 有界 [33m 1055[2mms[22m[39m
+   [33m[2m✓[22m[39m 搜索范围与渲染范围一致（6000 行）[2m > [22m渲染范围内的命中可以真实定位到 DOM 元素 [33m 545[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.openFolder.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 1628[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.pagingEmpty.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 1624[2mms[22m[39m
+   [33m[2m✓[22m[39m 搜索进行中切换目录（2026-12-01 专项）[2m > [22m旧目录的搜索结果不得写入新目录视图 [33m 428[2mms[22m[39m
+ [32m✓[39m src/components/files/FileList.layout.test.tsx [2m([22m[2m35 tests[22m[2m)[22m[33m 1762[2mms[22m[39m
+   [33m[2m✓[22m[39m 网格左右对称内边距（响应式验收补充）[2m > [22m三档密度 × 七档宽度：列数取整余数对半分，左右内缩差 ≤1px 且来源唯一 [33m 935[2mms[22m[39m
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m视频 / 音频[2m > [22m[2m视频：渲染 controls 并在关闭时释放 token
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m视频 / 音频[2m > [22m[2m音频：自定义控制条（播放/进度/音量/时长），不使用浏览器默认播放器
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m视频 / 音频[2m > [22m[2m媒体解码失败显示错误反馈
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m视频 / 音频[2m > [22m[2m媒体解码失败显示错误反馈
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m格式矩阵与导航[2m > [22m[2m左右方向键不干扰输入控件（音频进度条）
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.preview.test.tsx[2m > [22m[2m竞态与资源生命周期[2m > [22m[2m连续切换 50 个媒体文件：token 注册数与释放数一致，无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ [32m✓[39m src/components/files/QuickPreviewDialog.preview.test.tsx [2m([22m[2m31 tests[22m[2m)[22m[33m 1455[2mms[22m[39m
+ [32m✓[39m src/components/files/FileList.scroll.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 1239[2mms[22m[39m
+   [33m[2m✓[22m[39m 滚动锚点恢复[2m > [22m滚动后节流回调持久化锚点；卸载前冲刷最后位置 [33m 464[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.properties.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 1119[2mms[22m[39m
+   [33m[2m✓[22m[39m 属性对话框（FW-INFO-001）[2m > [22m普通文件：完整字段如实展示（含访问时间与属性） [33m 356[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.emptyDirectoryContextMenu.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 1126[2mms[22m[39m
+ [32m✓[39m src/components/files/WorkspaceSearchDialog.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 1050[2mms[22m[39m
+   [33m[2m✓[22m[39m WorkspaceSearchDialog 请求代际[2m > [22m连续输入只保留最后一代：防抖后只发一次，且用最新关键词 [33m 777[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.previewPane.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 951[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.contextMenuClose.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 948[2mms[22m[39m
+[90mstderr[2m | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx[2m > [22m[2m双窗格内嵌检查器[2m > [22m[2m检查器只出现在活动窗格，切到右窗格后旧实例卸载、旧媒体释放，右侧显示自己的文件
+[22m[39mNot implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx[2m > [22m[2m双窗格内嵌检查器[2m > [22m[2m切回左窗格：重新显示左窗格文件，播放器与检查器数量仍为 1
+[22m[39mNot implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx[2m > [22m[2m双窗格内嵌检查器[2m > [22m[2m切回左窗格：重新显示左窗格文件，播放器与检查器数量仍为 1
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx[2m > [22m[2m双窗格内嵌检查器[2m > [22m[2m仅切换活动窗格（不重新选择）：插槽跟随新窗格并显示该窗格空选择
+[22m[39mNot implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx[2m > [22m[2m双窗格内嵌检查器[2m > [22m[2m宽度仍从 store 读取，切换活动窗格后保持不变
+[22m[39mNot implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx[2m > [22m[2m双窗格内嵌检查器[2m > [22m[2m拖拽中切换活动窗格：卸载即结束会话，不残留整窗拖拽态
+[22m[39mNot implemented: HTMLMediaElement's load() method
+
+ [32m✓[39m src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 996[2mms[22m[39m
+   [33m[2m✓[22m[39m 双窗格内嵌检查器[2m > [22m检查器只出现在活动窗格，切到右窗格后旧实例卸载、旧媒体释放，右侧显示自己的文件 [33m 499[2mms[22m[39m
+ [32m✓[39m src/components/files/FileList.marquee.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 925[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.addressBar.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 935[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.drag.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 834[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.systemActions.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 903[2mms[22m[39m
+   [33m[2m✓[22m[39m 系统集成动作错误反馈（FW-SYS-001）[2m > [22m成功调用：命令各执行一次，无错误 toast [33m 481[2mms[22m[39m
+[90mstderr[2m | src/components/files/FilePreviewPane.test.tsx[2m > [22m[2m页面生命周期（keep 挂载下的 active/suspended）[2m > [22m[2m页面未激活：视频卸载并释放媒体 token，不留下后台播放器
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilePreviewPane.test.tsx[2m > [22m[2m页面生命周期（keep 挂载下的 active/suspended）[2m > [22m[2m快速切换文件：旧媒体 token 先释放，任何时刻只有一个播放器
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilePreviewPane.test.tsx[2m > [22m[2m页面生命周期（keep 挂载下的 active/suspended）[2m > [22m[2m快速切换文件：旧媒体 token 先释放，任何时刻只有一个播放器
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/FilePreviewPane.test.tsx[2m > [22m[2m无障碍关系[2m > [22m[2m详情页激活时预览内容卸载：不保留播放器，切回后只重建一个
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ [32m✓[39m src/components/files/FilePreviewPane.test.tsx [2m([22m[2m25 tests[22m[2m)[22m[33m 939[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.deleteConfirm.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 934[2mms[22m[39m
+   [33m[2m✓[22m[39m 删除确认的选区快照[2m > [22m菜单关闭后确认框仍显示真实数量，并按该选区发起回收站删除 [33m 430[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.cancel.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 779[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.previewSelection.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 765[2mms[22m[39m
+ [32m✓[39m src/components/files/WorkspaceFoldersDialog.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[33m 721[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.refresh.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 728[2mms[22m[39m
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 卸载/关闭释放[2m > [22m[2m组件卸载时释放仍在使用的媒体 token
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 卸载/关闭释放[2m > [22m[2m同一 token 被多条清理路径命中时只释放一次（前端去重；后端幂等兜底）
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m连续切换 50 个视频：每个 token 恰好释放一次，无未释放、无重复释放
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m音频切换：旧音频元素被新 src 替换，旧 URL 已释放（不重复播放旧音频）
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 连续切换资源[2m > [22m[2m音频切换：旧音频元素被新 src 替换，旧 URL 已释放（不重复播放旧音频）
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 已验证能力回归[2m > [22m[2m视频/音频元素带 controls 渲染
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.lifecycle.test.tsx[2m > [22m[2mQuickPreviewDialog 已验证能力回归[2m > [22m[2m视频/音频元素带 controls 渲染
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ [32m✓[39m src/components/files/QuickPreviewDialog.lifecycle.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 793[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.browse.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 567[2mms[22m[39m
+ [32m✓[39m src/components/files/DuplicateFinderDialog.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 663[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.rename.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 543[2mms[22m[39m
+   [33m[2m✓[22m[39m 改名成功后同步标签路径[2m > [22mfsRename 成功 → remapTabPaths(旧完整路径, 新完整路径) [33m 355[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.scope.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 522[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.quickTemplates.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 513[2mms[22m[39m
+ [32m✓[39m src/components/files/QuickPreviewDialog.requestIndex.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 485[2mms[22m[39m
+ [32m✓[39m src/components/files/OperationQueueBar.test.tsx [2m([22m[2m21 tests[22m[2m)[22m[33m 467[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.layoutMenu.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 363[2mms[22m[39m
+[90mstderr[2m | src/components/files/QuickPreviewDialog.revision.test.tsx[2m > [22m[2m弹窗打开期间的文件版本变化[2m > [22m[2m检测到新版本只提示，不自动换内容；显式刷新后释放旧 token 并重建一个播放器
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.revision.test.tsx[2m > [22m[2m弹窗打开期间的文件版本变化[2m > [22m[2m切换目录后同名文件：上一个目录的 listing 不参与新目录的过期判断
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.revision.test.tsx[2m > [22m[2m弹窗打开期间的文件版本变化[2m > [22m[2m切换目录后同名文件：上一个目录的 listing 不参与新目录的过期判断
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.revision.test.tsx[2m > [22m[2m弹窗打开期间的文件版本变化[2m > [22m[2m刷新 IPC 失败：保留旧内容并给出可读错误，不出现第二个播放器
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ [32m✓[39m src/components/files/QuickPreviewDialog.revision.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 315[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.emptyPane.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 298[2mms[22m[39m
+ [32m✓[39m src/components/files/FolderCompareDialog.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 242[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.splitter.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[32m 248[2mms[22m[39m
+ [32m✓[39m src/components/files/TransferConflictDialog.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 219[2mms[22m[39m
+[90mstderr[2m | src/components/files/QuickPreviewDialog.test.tsx[2m > [22m[2mQuickPreviewDialog 媒体 token 释放[2m > [22m[2m关闭预览（request 置空）时释放已注册的媒体 token
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.test.tsx[2m > [22m[2mQuickPreviewDialog 媒体 token 释放[2m > [22m[2m切换到下一个文件时释放旧媒体 token
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+[90mstderr[2m | src/components/files/QuickPreviewDialog.test.tsx[2m > [22m[2mQuickPreviewDialog 媒体 token 释放[2m > [22m[2m切换到下一个文件时释放旧媒体 token
+[22m[39mNot implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ [32m✓[39m src/components/files/QuickPreviewDialog.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 249[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.inspector.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 235[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/FileTextPreview.layout.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 225[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.visual.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[32m 211[2mms[22m[39m
+ [32m✓[39m src/components/files/FilePane.pagingError.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 162[2mms[22m[39m
+ [32m✓[39m src/components/files/OperationPreviewDialog.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 173[2mms[22m[39m
+ [32m✓[39m src/components/files/DetailsSummary.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 72[2mms[22m[39m
+ [32m✓[39m src/components/files/FileList.headerAlign.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[32m 79[2mms[22m[39m
+ [32m✓[39m src/components/files/TrashDropTarget.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 60[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/FileInfoHeader.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 64[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/fileJobs.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/folderPicker.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/dirCache.watch.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/components/files/FilesWorkspacePanel.drawer.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/thumbnails.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 117[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/workspaceSearch.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/folderCompare.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/markdownParse.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/codeHighlight.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/dirCache.test.ts [2m([22m[2m21 tests[22m[2m)[22m[33m 1857[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/marqueeSelection.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/persist.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/interactions.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/csvParse.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/transfer.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/jsonTree.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/columnWidths.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/layoutTransfer.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/model.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/volumeCache.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/previewKind.test.ts [2m([22m[2m68 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/components/files/preview/textSearch.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/dirCache.refresh.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/operationPreview.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/addressInput.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/pathUtils.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/paneSearch.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/fileSearchSession.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/components/files/fsOpFeedback.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/searchSources.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/batchRename.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/opReport.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/previewSelection.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/reveal.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/operationProgress.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/contracts.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/components/files/folderLocationVolumes.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/previewPanePersist.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/previewRevision.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/operationQueue.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/selectionSummary.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/placeDetail.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/lib/filesWorkspace/previewLayout.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m93 passed[39m[22m[90m (93)[39m
+[2m      Tests [22m [1m[32m1096 passed[39m[22m[90m (1096)[39m
+[2m   Start at [22m 11:42:53
+[2m   Duration [22m 108.09s[2m (transform 3.33s, setup 1.02s, collect 41.49s, tests 47.09s, environment 97.05s, prepare 11.45s)[22m

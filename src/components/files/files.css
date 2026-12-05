@@ -1060,6 +1060,76 @@ html[data-theme="light"] .fw-root {
   outline: none;
 }
 
+/* 地址栏命令建议 / 格式错误：锚定在路径栏正下方，宽度跟随窗格宽度收敛，
+   不铺满文件列表、不使用全屏遮罩（02 §2.3 / §9）。
+   只使用语义 Token：spacing/字号/圆角/层级不做新字面值。 */
+.fw-crumbs {
+  position: relative;
+}
+
+.fw-path-pop {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+.fw-path-pop-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fw-path-pop-item.is-active,
+.fw-path-pop-item:hover {
+  background: var(--surface-hover);
+}
+
+.fw-path-pop-name {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.fw-path-pop-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fw-path-pop.is-error {
+  border-color: var(--color-error);
+}
+
+.fw-path-pop-error {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-error);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 /* 搜索框：地址栏优先弹性占剩余宽度，搜索框按窗格宽度分三档增长。
    - 宽窗格最长 240px，避免长期占掉文件路径；
    - 窄窗格收敛到 120-140px，给面包屑留出最小可读宽度；

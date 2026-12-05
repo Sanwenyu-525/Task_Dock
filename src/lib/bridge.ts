@@ -3090,7 +3090,11 @@ export const fsOpenWith = (path: string) => invoke<void>("fs_open_with", { path 
 export const fsShowProperties = (path: string) => invoke<void>("fs_show_properties", { path });
 
 /** 在终端中打开：目录直接打开；文件打开其父目录。 */
-export const fsOpenTerminal = (path: string) => invoke<void>("fs_open_terminal", { path });
+/** 可显式选择的终端；不传时 Rust 侧保持「Windows Terminal 优先、CMD 回退」。 */
+export type FsTerminalKind = "cmd" | "powershell" | "pwsh" | "wt";
+
+export const fsOpenTerminal = (path: string, terminalKind?: FsTerminalKind) =>
+  invoke<void>("fs_open_terminal", { path, ...(terminalKind ? { terminalKind } : {}) });
 
 /** 缩略图（PNG data URL）；无处理器返回 null，由前端回落类型图标。 */
 export const fsThumbnail = (path: string, maxPx: number) =>

@@ -213,6 +213,9 @@
   Escape 取消、blur 取消）；`FilesWorkspacePanel.tsx` Ctrl+L 聚焦路径输入；
   `FilePane.tsx` 复制路径；`useFilesWorkspaceStore.ts:73-88,207` 每标签导航历史；
   本批新增地址栏路径历史下拉（最近目录，可清除；`clearRecentDirs` + Store 测试）。
+  2026-12-05（A1）：Ctrl+L 聚焦后**全选**路径；输入支持 `cmd` / `powershell` / `pwsh` / `wt`
+  命令分流（`classifyAddressInput` 纯函数）、`.` 保持、`..` 上一级、非法输入行内拒绝；
+  建议层只列白名单命令。`F5/F6` 迁移仍未做。
 - 目标 UI：路径栏支持直接输入、面包屑分段、复制路径；**路径历史下拉**（最近访问路径）。
 - 目标 API/函数：新增 `getPanePath / setPanePathInput / commitPanePathInput /
   cancelPanePathInput / navigatePaneToPath / getPaneNavigationHistory /
@@ -888,6 +891,10 @@ fsops::start_delete（任务收尾，整批一次）
   `fs_open_terminal`（优先 Windows Terminal，回退 cmd.exe，目录作为工作目录）；
   已注册到 `lib.rs` 并桥接 `fsOpenWith/fsShowProperties/fsOpenTerminal`；
   右键菜单新增「打开方式… / 在终端中打开 / Windows 属性…」。
+  2026-12-05（A1/A2）：`fs_open_terminal` 增可选 `terminalKind`（`cmd` / `powershell` / `pwsh` / `wt`
+  受限枚举）；默认仍 WT 优先 + CMD 回退，显式选择只启动该终端并以
+  `FS_TERMINAL_NOT_INSTALLED` / `FS_TERMINAL_LAUNCH_FAILED` 报错；目录空白处新增
+  「在此文件夹中打开终端」。参数逐项传递，无 Shell 字符串拼接。
   缺口：`openWithApp(path, appId)` 指定应用直开（`appId` 语义未定）。
 - 目标 UI：右键「打开方式 / 在资源管理器中显示 / 在终端中打开 / 属性」。
 - 目标 API/函数：`openWithDefaultApp / openWithApp / openInWindowsExplorer /
@@ -924,6 +931,8 @@ fsops::start_delete（任务收尾，整批一次）
   复制完整路径、批量重命名…、与另一窗格比较…、复制（工作区内粘贴）、剪切、
   发送到暂存架、重命名、删除、永久删除、属性、系统属性…；空白处菜单含新建文件夹、
   新建文件、粘贴、取消剪切、刷新、显示/隐藏文件。
+  2026-12-05（A2）：空白处菜单增加「在此文件夹中打开终端」（目标固定为当前窗格目录）；
+  复制文件名 / 父目录 / 相对路径仍未实现，菜单分组仍未实施。
   上述“打开方式/终端/Windows 原生属性”已由 `FW-SYS-001` 接入，**不再是本项缺口**；
   其验收按源码实现、历史 Dev 证据、当前 Release 证据三层分别登记（见 `FW-SYS-001`）。
 - 缺口：复制文件名、复制相对路径仍无独立菜单项；菜单分组与危险项隔离尚未形成稳定规范；
@@ -1415,6 +1424,7 @@ P2：9
 | 2026-12-03 | Windows Phase 1 实现：新增 `file_workspace/known_folders.rs`、`volume_catalog.rs`，注册 `fs_known_folders_list`、`fs_volume_catalog_get`、`fs_volume_catalog_refresh`；`fs_places` 改消费 Known Folders + 卷目录；`resource_cleanup::volumes::collect` 改为复用卷目录；打开文件夹对话框展示系统目录与卷容量/在线状态。`FW-WIN-001/002` 转 `TESTING`，`FW-WIN-003` 因仅完成基础展示转 `PARTIAL`；统计 26 TESTING / 18 PARTIAL / 18 PLANNED。Rust/前端定向测试见 testing/acceptance；原生重定向、OneDrive、网络卷、无盘符卷与 Release 未执行 |
 | 2026-12-04 | Windows Phase 1 修复：打开文件夹对话框消费 `fs_known_folders_list`，`available=false` 的 Known Folder 以禁用行显示「不可用 · 原因」，不再被 `fs_places` 静默过滤；`Place`/`FsPlace` 新增 `volumeLabel`、`volumeFileSystem`、`volumeStale`，卷行展示卷标 · 文件系统 · 类型 · 状态 · 缓存态 · 容量并支持窄宽换行；`fw.dialog.folderPlaceholder` 修正双反斜杠转义。`FW-WIN-003` 转 `TESTING`，统计 27 / 17 / 18。新增 3 个组件/文案用例通过，既有文件面板 16 用例通过；真实 Dev 实例与原始 IPC 验证不可用目录、卷字段、占位符与桌面打开 91 项。隔离构建 SHA256 `E28BEA129387C972FB131678E64C99D3923E739B61D5436FFBEE2D7E9741BCF3`；Release 未执行 |
 | 2026-12-05 | Windows Phase 1 最终收口（当前 HEAD `b74d908`，**不重复第一/二轮结论**）：①全局约束改为**有界端到端准入**——`catalog_within` 给卷目录代际加调用方截止（`CATALOG_WAIT=2500 ms`），超时返回 `FS_VOLUME_ENUMERATION_TIMEOUT` + 历史 stale 快照，且不释放代际、不重启枚举（详见 `architecture/files-workspace.md` §25）；②修复 `FilePane.visual.test.tsx` 的 Popover portal 断言（改行为验证 + 保留 `layer=null` 与 fixed 约束，14 用例通过）；③新增 `scripts/acceptance-files-phase1-final.mjs` 原生验收（14 项：PASS 12 / FAIL 0 / NOT_RUN 2）。当前 HEAD 自动化：前端定向 17 + 48 用例、`src/components/files` 59 文件 / 697 用例全部通过；Rust `file_workspace::` 73 passed、`resource_cleanup::volumes` 5 passed（须 `TASK_DOCK_TEST_MANIFEST=1`，否则测试 exe 缺清单 0xC0000139）；`docs:check:strict` 仍 FAIL（18 条历史错误，基线 New 0 / Resolved 0）。`FW-WIN-001/002/003` 维持 `TESTING`，统计不变（27 / 17 / 18）；Release、USB/网络映射盘/光驱/无盘符挂载卷与文件页原生走查（`workbenchOnly` 宿主）未执行 |
+| 2026-12-05 | Windows 原生操作 A1/A2（地址栏命令入口 + 空白处终端）：新增纯函数 `classifyAddressInput`（navigate / open-terminal / navigate-up / noop / invalid）与 `terminalSuggestions`；`Ctrl+L` 进入编辑态后全选路径（鼠标进入不强选）；`fs_open_terminal` 增可选 `terminalKind` 受限枚举（`cmd` / `powershell` / `pwsh` / `wt`），默认保持 Windows Terminal 优先 + CMD 回退，显式选择不回退并以 `FS_TERMINAL_NOT_INSTALLED` / `FS_TERMINAL_LAUNCH_FAILED` 报错；目录空白处新增「在此文件夹中打开终端」；建议层 `role=listbox` + 方向键/Enter/Escape，点击建议不因 blur 卸载。纯函数 18 + 组件 13 + 文件域 93 文件 / 1096 用例 + Rust 终端 5 全通过；Dev 原生 PASS 12 / FAIL 0 / NOT_RUN 2（窗口/cwd 与地址栏 UI 未在原生层重放）。`FW-NAV-001` / `FW-SYS-001` / `FW-SYS-002` 仍 `PARTIAL`，未升级；Release 未执行 |
 | 2026-12-04 | Windows Phase 1 第二轮收口：共享短缓存的有界 Known Folder 探测、卷库存显式完整度、旧入口错误语义、未挂载卷和系统目录所属挂载点展示。台账仍 27 TESTING / 17 PARTIAL / 18 PLANNED；当前证据见[第二轮报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)，Release 未执行 |
 
 ## 8. R10 产品规则（2026-11-19，权威口径）

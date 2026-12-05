@@ -2175,3 +2175,36 @@ fs_places        → listing::compose_places(catalog, folders) → Place[]（含
   本轮验收环境不具备，标记 `NOT_RUN`。
 - 文件工作区完整面板标记 `workbenchOnly`：主窗口（`FullView`）不渲染该入口，页面挂在
   统一工作台宿主；主窗口 CDP 通道无法覆盖页面级布局走查（见验收记录）。
+
+## 26. 地址栏命令意图与终端类型（2026-12-05）
+
+专项规范见 [`windows-native-operations/`](../files-workspace/windows-native-operations/README.md)；本节只记结构与契约事实。
+
+```text
+FilePane 地址栏（编辑态）
+  → classifyAddressInput(raw, dir)              纯函数：navigate | open-terminal | navigate-up | noop | invalid
+      ├─ navigate      → useFilesWorkspaceStore.openInPane(pane, path, "replace")
+      ├─ navigate-up   → store.navigate(pane, "up")
+      ├─ open-terminal → fsOpenTerminal(dir, terminalKind)
+      ├─ noop          → 关闭编辑态，不改导航历史
+      └─ invalid       → 保留输入 + 行内说明（不导航、不执行）
+  → bridge.ts fsOpenTerminal(path, terminalKind?: "cmd"|"powershell"|"pwsh"|"wt")
+  → commands::file_workspace::fs_open_terminal(path, terminal_kind: Option<FsTerminalKind>)
+      → terminal_working_dir(target)      目录用自身 / 文件用父目录
+      → terminal_plan(dir, kind)          纯数据：program + args + fallback_to_cmd
+      → spawn_in(dir, program, args)      Command::new + 逐项 arg + current_dir（无 Shell 字符串）
+```
+
+约束与事实：
+
+- **解析与执行分离**：分类器是纯函数（无 IPC / 无文件系统 / 无进程）；后端仍是唯一安全边界，
+  受保护目录与路径存在性仍由 `validate_local_path` / `ensure_not_protected` 决定。
+- **类型即白名单**：`FsTerminalKind` 用 serde 枚举反序列化，未知值在进命令前就被拒绝
+  （原生实测：`unknown variant bash, expected one of cmd/powershell/pwsh/wt`）。
+- **默认与显式分离**：`None` = WT 优先 + CMD 回退；显式 = 只启动该终端，缺失返回
+  `FS_TERMINAL_NOT_INSTALLED:<kind>`，其他失败返回 `FS_TERMINAL_LAUNCH_FAILED:<kind>`。
+  参数只允许静态值（cmd `/K`、PowerShell `-NoLogo`、WT `-d <dir>`），不接受任何用户输入拼接。
+- **入口位置**：条目右键保留原行为（文件→父目录、文件夹→自身）；目录空白处新增
+  「在此文件夹中打开终端」，目标固定为当前窗格目录，不读也不改选择；无目录空态不提供该入口。
+- **已知观测边界**：Windows 11 默认终端会把 conhost / Windows Terminal 交接给既有宿主，
+  `cmd`/`wt` 可能没有独立子进程与主窗口标题，窗口级原生证据只能观测到 IPC 成功。
