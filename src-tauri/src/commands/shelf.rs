@@ -1626,14 +1626,18 @@ pub async fn shelf_download_image_to_folder(
     diag: State<'_, Arc<Diagnostics>>,
     folder_path: String,
     url: String,
+    group_id: Option<String>,
 ) -> AppResult<shelf::fsops::DropReport> {
     let st = state.inner().clone();
     let started = std::time::Instant::now();
     let to_shelf_root = folder_path.trim().is_empty();
+    // 分区只对「加入暂存架根」生效；物理目录落点不因 group_id 改变语义。
+    let target_group = if to_shelf_root { group_id } else { None };
     let result = tauri::async_runtime::spawn_blocking(move || {
         if to_shelf_root {
             // 拖到暂存架根：不能退化成链接。下载/校验后作为受管原图加入暂存架。
-            let item = shelf::url_image::add_url_image(&st.db, &st.root, &url, None)?;
+            let item =
+                shelf::url_image::add_url_image(&st.db, &st.root, &url, target_group.as_deref())?;
             let target_path = st.root.to_string_lossy().into_owned();
             Ok(shelf::fsops::DropReport {
                 batch_id: format!("url-image-{}", item.id),

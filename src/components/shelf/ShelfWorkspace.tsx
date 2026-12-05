@@ -288,6 +288,11 @@ function ShelfSectionHead({
   );
 }
 
+/** 分区 id 可能是 UUID，但 `aria-controls` 需要稳定的 HTML id 片段。 */
+function groupContentId(id: string): string {
+  return `shelf-group-content-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+}
+
 /** 灯箱序列：当前筛选/排序下的可读图片（失效条目不参与，避免必然失败的空转）。 */
 function imageItemsOf(items: ShelfItem[]): ShelfItem[] {
   return items.filter((item) => item.kind === "image" && item.exists_state !== "missing");
@@ -310,6 +315,31 @@ export interface ShelfWorkspaceProps {
   /** 生产/预览统一依赖装配；预览不会拿到任何生产 bridge 引用。 */
   dependencies: ShelfDependencies;
 }
+
+/** 分区看板里「未分组」虚拟区域的 DOM 标识；Store 侧对应 `group_id = "none"`。 */
+const UNGROUPED_BOARD_ID = "__none__";
+const DEFAULT_SHELF_GROUP_ID = "shelf-default";
+/** 拖入路由快照只保留最近几次，避免迟到载荷永久占内存。 */
+const MAX_DROP_ROUTE_SNAPSHOTS = 8;
+
+/**
+ * 一次外部拖入的唯一目标。`onAccepted/onPayload` 只消费进入会话时拍下的快照，
+ * 不再用迟到坐标命中「新 DOM」；分区失效时明确 reject，绝不静默回退默认分区。
+ */
+type ShelfExternalDropTarget =
+  | { kind: "trash" }
+  | { kind: "folder"; folderId: string }
+  | { kind: "target"; targetId: string }
+  | {
+      kind: "group";
+      /** 传给 Store/后端的逻辑分区；`"none"` 是显式未分组。 */
+      groupId: string;
+      /** 分区容器 `data-shelf-group-id` 的值，用于高亮。 */
+      boardId: string;
+      label: string;
+      via: "hit" | "filter" | "default";
+    }
+  | { kind: "reject"; reason: string };
 
 export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceProps) {
   const shelfStore = dependencies.store;
@@ -382,6 +412,13 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   const [dragOver, setDragOver] = useState(false);
   /** 当前拖入内容悬停在哪张文件夹卡片上（只用于高亮与落点提示）。 */
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
+  /** 外部拖入命中的分区（`__none__` 表示未分组）；只影响该分区标题/边框高亮。 */
+  const [externalGroupOverId, setExternalGroupOverId] = useState<string | null>(null);
+  /**
+   * 落点提示文本：仅在「松手会进入某个分区（命中或默认策略）」时非空。
+   * 垃圾桶/文件夹卡片/投递目标各自有专属高亮，不再叠加整页提示。
+   */
+  const [dropHintTarget, setDropHintTarget] = useState<string | null>(null);
   /** 拖入/剪贴板添加的默认策略：引用优先（不偷偷复制占用磁盘），用户可显式切换。 */
   const [copyOnAdd, setCopyOnAdd] = useState(false);
   /** 主动粘贴当前剪贴板的在途闸：按钮与 Ctrl+V 共用，避免重复入队。 */
@@ -419,6 +456,15 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     error: null,
     hasMore: false,
   });
+  /** 页面状态快照：折叠时保留缓存，展开按已加载条数刷新，不把分页深度打回第一页。 */
+  const groupPagesRef = useRef(groupPages);
+  useEffect(() => {
+    groupPagesRef.current = groupPages;
+  }, [groupPages]);
+  const nonePageRef = useRef(nonePage);
+  useEffect(() => {
+    nonePageRef.current = nonePage;
+  }, [nonePage]);
   /** 分区投递对话框当前作用的分区。 */
   const [deliveryGroup, setDeliveryGroup] = useState<ShelfGroup | null>(null);
 
@@ -677,6 +723,21 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   useEffect(() => {
     setSearchDraft(filter.search ?? "");
   }, [filter.search]);
+
+  /**
+   * 默认「全部」视图按分区展示：
+   * - 文件夹只留在「固定文件夹」区，不进入分区内容流；
+   * - 类型/收藏/搜索筛选时退回扁平文件区，避免分区与筛选语义互相冲突；
+   * - 已知分区即使为空也显示标题与计数；未知 group_id 归入「未分组」。
+   * 拖入落点解析也要读同一份口径（见 `showGroupBoardRef`），避免「以为落在
+   * 分区、实际按扁平列表兜底」。
+   */
+  const showGroupBoard =
+    groups.length > 0 &&
+    filter.group_id === "all" &&
+    filter.kind === "all" &&
+    !filter.favorite_only &&
+    !searchDraft.trim();
 
   const onSearchInput = useCallback(
     (v: string) => {
@@ -964,6 +1025,50 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   useEffect(() => {
     targetsOpenRef.current = targetsOpen;
   }, [targetsOpen]);
+  /**
+   * 拖入会话只能读快照：分区列表、筛选和看板可见性都可能在拖拽中途变化。
+   * 依赖这些值的 effect 会重注册消费者并丢掉进行中的会话，所以统一走 ref。
+   */
+  const groupsRef = useRef(groups);
+  useEffect(() => {
+    groupsRef.current = groups;
+  }, [groups]);
+  const filterRef = useRef(filter);
+  useEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
+  const showGroupBoardRef = useRef(showGroupBoard);
+  useEffect(() => {
+    showGroupBoardRef.current = showGroupBoard;
+  }, [showGroupBoard]);
+
+  /** operationId → 进入会话时拍下的落点。只保留最近 N 条，卸载即清空。 */
+  const dropRouteSnapshots = useRef(
+    new Map<string, { target: ShelfExternalDropTarget; at: number }>(),
+  );
+  const rememberDropRoute = useCallback(
+    (operationId: string, target: ShelfExternalDropTarget) => {
+      const snapshots = dropRouteSnapshots.current;
+      snapshots.delete(operationId);
+      snapshots.set(operationId, { target, at: Date.now() });
+      while (snapshots.size > MAX_DROP_ROUTE_SNAPSHOTS) {
+        const oldest = snapshots.keys().next().value;
+        if (oldest === undefined) break;
+        snapshots.delete(oldest);
+      }
+    },
+    [],
+  );
+  const takeDropRoute = useCallback(
+    (operationId: string): ShelfExternalDropTarget | null => {
+      const snapshots = dropRouteSnapshots.current;
+      const hit = snapshots.get(operationId) ?? null;
+      snapshots.delete(operationId);
+      return hit?.target ?? null;
+    },
+    [],
+  );
+  useEffect(() => () => dropRouteSnapshots.current.clear(), []);
 
   /** 目标管理视图里的卡片悬停高亮（投递落点），与整页暂存高亮互斥。 */
   const [overTargetId, setOverTargetId] = useState<string | null>(null);
@@ -991,7 +1096,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     return dropTargetsRef.current.some((t) => t.id === id) ? id : null;
   }, []);
 
-  /** 悬停高亮的唯一入口：每次都用当前坐标重新命中，卡片与整页遮罩互斥。 */
+  /** 悬停高亮的唯一入口：每次都用当前坐标重新命中，卡片与轻量提示互斥。 */
   const applyTargetOver = useCallback(
     (point: DropPoint | null) => {
       if (!point || !targetsOpenRef.current) {
@@ -1016,7 +1121,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     return item;
   }, []);
 
-  /** 文件夹卡片的悬停高亮：与整页「松开暂存」遮罩互斥，一次只给一个落点形态。 */
+  /** 文件夹卡片的悬停高亮：与轻量落点提示互斥，一次只给一个落点形态。 */
   const applyFolderOver = useCallback(
     (point: DropPoint | null) => {
       if (!point || targetsOpenRef.current) {
@@ -1118,10 +1223,10 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
    * 不能像普通链接一样只存一条 URL；下载并校验后作为受管原图新增条目。
    */
   const deliverImageUrlToShelf = useCallback(
-    async (url: string) => {
+    async (url: string, groupId: string) => {
       showToast("正在保存图片到暂存架…", { kind: "info" });
       try {
-        const report = await dependencies.files.downloadImageToDirectory("", url);
+        const report = await dependencies.files.downloadImageToDirectory("", url, groupId);
         if (report.success <= 0) {
           const first = (report.entries ?? []).find((entry) => entry.status !== "ok");
           throw new Error(first?.reason || "图片未保存到暂存架");
@@ -1137,8 +1242,8 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
 
   /** 暂存动作：原始路径直接交给 addPaths，与工具条/选择器同一口径。 */
   const stageDropped = useCallback(
-    (paths: string[]) => {
-      addPaths(paths, copyOnAddRef.current ? "managed" : "reference", "drag")
+    (paths: string[], groupId: string) => {
+      addPaths(paths, copyOnAddRef.current ? "managed" : "reference", "drag", groupId)
         .then((r) => reportAdd(r, "已暂存"))
         .catch((e) => showToast(`暂存拖入文件失败：${errorMessage(e)}`, { kind: "error" }));
     },
@@ -1179,12 +1284,12 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   /** 当前拖入内容不能变成真实文件（链接/文本/未识别）：目标卡片不给投递承诺。 */
   const dropBlocked = Boolean(targetsDragging && dropProbe && !dropProbe.canDirectory);
 
-  /** 暂存一次拖入会话：内容已在后端暂存区，前端只传 operationId。 */
+  /** 暂存一次拖入会话：内容已在后端暂存区，前端只传 operationId 与目标分区。 */
   const stageOperation = useCallback(
-    (operationId: string) => {
+    (operationId: string, groupId: string) => {
       shelfStore
         .getState()
-        .commitDragPayload(operationId, copyOnAddRef.current ? "managed" : "reference", null)
+        .commitDragPayload(operationId, copyOnAddRef.current ? "managed" : "reference", groupId)
         .then((r) => reportAdd(r, "已暂存"))
         .catch((e) => showToast(`暂存拖入内容失败：${errorMessage(e)}`, { kind: "error" }));
     },
@@ -1253,9 +1358,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   );
 
   /**
-   * 通用拖入载荷路由（原生桥通道）。与路径通道同一套命中：
-   * 垃圾桶 → 外部文件回收站；目标管理视图命中卡片 → 目录投递（仅文件类）；
-   * 其余情况 → 暂存架。
+   * 通用拖入载荷路由（原生桥通道）：与路径通道同一套命中——
+   * 垃圾桶 → 文件夹卡片 → 投递目标（仅目标视图）→ 可见分区；
+   * 分区广播的本地路径/虚拟内容/网页图片分别写入同一 groupId，不默认落根。
    */
   const pointInTrash = useCallback((point: DropPoint | null) => {
     if (!point) return false;
@@ -1285,6 +1390,148 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     );
   }, []);
 
+  /**
+   * 默认暂存目标：看板可见时是 `shelf-default`，单分区筛选时跟随当前筛选，
+   * `none` 才是未分组。绝不把 `all` 当成一个真实分区 ID 传给后端。
+   */
+  const defaultGroupTarget = useCallback((): Extract<ShelfExternalDropTarget, { kind: "group" }> => {
+    const current = filterRef.current.group_id;
+    if (current === "none") {
+      return {
+        kind: "group",
+        groupId: "none",
+        boardId: UNGROUPED_BOARD_ID,
+        label: "未分组",
+        via: "filter",
+      };
+    }
+    if (current !== "all") {
+      const group = groupsRef.current.find((g) => g.id === current);
+      if (group) {
+        return {
+          kind: "group",
+          groupId: group.id,
+          boardId: group.id,
+          label: group.name,
+          via: "filter",
+        };
+      }
+    }
+    const fallback = groupsRef.current.find((g) => g.id === DEFAULT_SHELF_GROUP_ID);
+    return {
+      kind: "group",
+      groupId: DEFAULT_SHELF_GROUP_ID,
+      boardId: DEFAULT_SHELF_GROUP_ID,
+      label: fallback?.name ?? "默认暂存",
+      via: "default",
+    };
+  }, []);
+
+  /**
+   * 外部拖入的唯一落点解析（优先级与视觉提示共用，不各写一套）：
+   * 垃圾桶 → 文件夹卡片 → 投递目标（仅目标视图）→ 可见分区 → 当前筛选/默认暂存。
+   * 命中已失效的分区元素时明确 reject，绝不静默回退默认分区。
+   */
+  const resolveExternalDropTarget = useCallback(
+    (point: DropPoint | null): ShelfExternalDropTarget => {
+      if (point && pointInTrash(point)) return { kind: "trash" };
+      const folder = point ? hitFolder(point) : null;
+      if (folder) return { kind: "folder", folderId: folder.id };
+      if (targetsOpenRef.current) {
+        const targetId = point ? hitTarget(point) : null;
+        if (targetId) return { kind: "target", targetId };
+        return defaultGroupTarget();
+      }
+      if (point) {
+        const boardId = dropTargetAt(point, "data-shelf-group-id");
+        if (boardId) {
+          if (boardId === UNGROUPED_BOARD_ID) {
+            if (!showGroupBoardRef.current) {
+              return { kind: "reject", reason: "目标分区域已不存在，未暂存任何内容" };
+            }
+            return {
+              kind: "group",
+              groupId: "none",
+              boardId: UNGROUPED_BOARD_ID,
+              label: "未分组",
+              via: "hit",
+            };
+          }
+          const group = groupsRef.current.find((g) => g.id === boardId);
+          if (!group) {
+            return { kind: "reject", reason: "目标分区已不存在，未暂存任何内容" };
+          }
+          return {
+            kind: "group",
+            groupId: group.id,
+            boardId: group.id,
+            label: group.name,
+            via: "hit",
+          };
+        }
+      }
+      return defaultGroupTarget();
+    },
+    [defaultGroupTarget, hitFolder, hitTarget, pointInTrash],
+  );
+
+  /**
+   * 提交前复核快照：目标目录/分区可能已被删除或筛掉。
+   * `via=default` 允许分区列表尚未加载的场景（此时后端仍解析默认分区）。
+   */
+  const externalDropTargetValid = useCallback((target: ShelfExternalDropTarget): boolean => {
+    switch (target.kind) {
+      case "trash":
+        return true;
+      case "folder": {
+        const folder = itemsRef.current.find((item) => item.id === target.folderId);
+        return Boolean(
+          folder && folder.kind === "folder" && folder.original_path && folder.exists_state !== "missing",
+        );
+      }
+      case "target":
+        return dropTargetsRef.current.some((t) => t.id === target.targetId);
+      case "group": {
+        // 「未分组」是 SQL NULL 的虚拟区域，永远存在；其余分区必须仍在列表里。
+        if (target.groupId === "none") return true;
+        if (target.via === "default") return true;
+        return groupsRef.current.some((g) => g.id === target.groupId);
+      }
+      case "reject":
+        return false;
+    }
+    return false;
+  }, []);
+  /** 外部拖入高亮：命中分区 → 分区标题高亮；未命中 → 轻量落点提示（不铺整页）。 */
+  const applyExternalOver = useCallback(
+    (point: DropPoint | null) => {
+      if (targetsOpenRef.current) {
+        setExternalGroupOverId(null);
+        setDropHintTarget(null);
+        return;
+      }
+      const target = resolveExternalDropTarget(point);
+      if (target.kind === "group") {
+        // via=filter 时看板不可见，没有可高亮的分区容器；提示条仍说明真实落点。
+        setExternalGroupOverId(showGroupBoardRef.current ? target.boardId : null);
+        setDropHintTarget(target.label);
+        return;
+      }
+      setExternalGroupOverId(null);
+      setDropHintTarget(null);
+    },
+    [resolveExternalDropTarget],
+  );
+
+  /** 拖拽中途分区被删除：立即撤掉高亮/提示，不继续承诺一个已失效的落点。 */
+  useEffect(() => {
+    if (!dropSession.current.active) return;
+    if (!externalGroupOverId || externalGroupOverId === UNGROUPED_BOARD_ID) return;
+    if (groups.some((group) => group.id === externalGroupOverId)) return;
+    setExternalGroupOverId(null);
+    setDropHintTarget(null);
+  }, [groups, externalGroupOverId]);
+
   /** 外部真实文件 → 回收站：先只读预览，确认前不删除任何文件。 */
   const requestRecycle = useCallback(
     async (paths: string[]) => {
@@ -1310,9 +1557,29 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   );
 
   const routeDropPayload = useCallback(
-    (payload: DragPayloadView, point: DropPoint | null, meta: DropPayloadMeta) => {
+    (
+      payload: DragPayloadView,
+      point: DropPoint | null,
+      meta: DropPayloadMeta,
+      snapshot: ShelfExternalDropTarget | null = null,
+    ) => {
+      // 优先消费进入会话时拍下的落点；缺失快照时才用本次坐标重新解析。
+      const target = snapshot ?? resolveExternalDropTarget(point);
+      const rejectDrop = (message: string, reason: string) => {
+        showToast(message, { kind: "warning" });
+        void discardOperation(meta.operationId, reason);
+      };
+      if (target.kind === "reject") {
+        rejectDrop(target.reason, "drop-target-rejected");
+        return;
+      }
+      // 快照在提交前复核：目录/分区被删除时明确拒绝，不悄悄换落点。
+      if (!externalDropTargetValid(target)) {
+        rejectDrop("落点已失效（目标目录或分区可能已被删除），未暂存任何内容", "drop-target-stale");
+        return;
+      }
       // 垃圾桶优先于投递目标与暂存：一次拖入只执行删除，绝不「删完又暂存」。
-      if (point && pointInTrash(point)) {
+      if (target.kind === "trash") {
         if (payload.kind === "local-files") {
           void discardOperation(meta.operationId, "trash-delegated");
           void requestRecycle(payload.paths);
@@ -1339,8 +1606,12 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       }
       // 文件夹卡片（列表内的真实目录）同样是一个落点：命中即复制进该目录，
       // 不再走「暂存到暂存架根」。与目标卡片一样，链接/文本不隐式生成文件。
-      const folder = point ? hitFolder(point) : null;
-      if (folder) {
+      if (target.kind === "folder") {
+        const folder = itemsRef.current.find((item) => item.id === target.folderId) ?? null;
+        if (!folder) {
+          rejectDrop("目标文件夹已失效，未暂存任何内容", "folder-stale");
+          return;
+        }
         // 网页图片：浏览器多数只给 HTML/URL（CDN 地址常无扩展名，如 ChatGPT 生成图），
         // 没有本地文件；拖到文件夹卡片视为明确的保存意图，由后端下载一次并落盘。
         const imageUrl = imageUrlOf(payload);
@@ -1369,53 +1640,52 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         void deliverOperationToFolder(folder, meta.operationId);
         return;
       }
-      if (targetsOpenRef.current) {
-        const targetId = point ? hitTarget(point) : null;
-        if (targetId) {
-          // 网页图片同样可以投递：浏览器只给 HTML/URL，后端下载一次再写入目标目录。
-          const targetImageUrl = imageUrlOf(payload);
-          if (targetImageUrl) {
-            void discardOperation(meta.operationId, "directory-image-url");
-            void deliverImageUrlToTarget(targetId, targetImageUrl);
-            return;
-          }
-          const targetFileUrl = fileUrlOf(payload);
-          if (targetFileUrl) {
-            void discardOperation(meta.operationId, "directory-file-url");
-            void deliverFileUrlToTarget(targetId, targetFileUrl);
-            return;
-          }
-          if (!canDropToDirectory(payload)) {
-            // 链接/文本绝不隐式写成文件，也不留下无主暂存副本。
-            showToast("此内容不能直接投递到文件夹；松手不会写入任何目录", { kind: "warning" });
-            void discardOperation(meta.operationId, "directory-kind-rejected");
-            return;
-          }
-          if (payload.kind === "local-files") {
-            void discardOperation(meta.operationId, "local-files-delegated");
-            void deliverDropped(targetId, payload.paths);
-            return;
-          }
-          void deliverOperation(targetId, meta.operationId, payloadCount(payload));
+      if (target.kind === "target") {
+        const targetId = target.targetId;
+        // 网页图片同样可以投递：浏览器只给 HTML/URL，后端下载一次再写入目标目录。
+        const targetImageUrl = imageUrlOf(payload);
+        if (targetImageUrl) {
+          void discardOperation(meta.operationId, "directory-image-url");
+          void deliverImageUrlToTarget(targetId, targetImageUrl);
           return;
         }
-      }
-      if (payload.kind === "local-files") {
-        void discardOperation(meta.operationId, "local-files-delegated");
-        stageDropped(payload.paths);
+        const targetFileUrl = fileUrlOf(payload);
+        if (targetFileUrl) {
+          void discardOperation(meta.operationId, "directory-file-url");
+          void deliverFileUrlToTarget(targetId, targetFileUrl);
+          return;
+        }
+        if (!canDropToDirectory(payload)) {
+          // 链接/文本绝不隐式写成文件，也不留下无主暂存副本。
+          showToast("此内容不能直接投递到文件夹；松手不会写入任何目录", { kind: "warning" });
+          void discardOperation(meta.operationId, "directory-kind-rejected");
+          return;
+        }
+        if (payload.kind === "local-files") {
+          void discardOperation(meta.operationId, "local-files-delegated");
+          void deliverDropped(targetId, payload.paths);
+          return;
+        }
+        void deliverOperation(targetId, meta.operationId, payloadCount(payload));
         return;
       }
-      // 暂存架根：网页图片不能退化成链接，下载为受管原图后新增条目。
-      // 文件夹卡片/投递目标已在上方优先处理，不会重复下载。
+      // 分区落点：路径交给 addPaths 的直接分区参数；虚拟内容只提交 operationId；
+      // 网页图片下载为受管原图后写入同一分区，不能退化成链接。
+      const groupId = target.groupId;
+      if (payload.kind === "local-files") {
+        void discardOperation(meta.operationId, "local-files-delegated");
+        stageDropped(payload.paths, groupId);
+        return;
+      }
       const shelfImageUrl = imageUrlOf(payload);
       if (shelfImageUrl) {
         void discardOperation(meta.operationId, "shelf-image-url");
-        void deliverImageUrlToShelf(shelfImageUrl);
+        void deliverImageUrlToShelf(shelfImageUrl, groupId);
         return;
       }
-      stageOperation(meta.operationId);
+      stageOperation(meta.operationId, groupId);
     },
-    [deliverDropped, deliverFileUrlToFolder, deliverFileUrlToTarget, deliverImageUrlToFolder, deliverImageUrlToTarget, deliverImageUrlToShelf, deliverOperation, deliverOperationToFolder, deliverPathsToFolder, hitFolder, hitTarget, pointInTrash, requestRecycle, showToast, stageDropped, stageOperation],
+    [deliverDropped, deliverFileUrlToFolder, deliverFileUrlToTarget, deliverImageUrlToFolder, deliverImageUrlToTarget, deliverImageUrlToShelf, deliverOperation, deliverOperationToFolder, deliverPathsToFolder, externalDropTargetValid, requestRecycle, resolveExternalDropTarget, showToast, stageDropped, stageOperation],
   );
 
   const dropEnabled = active && fullViewVisible && !capsuleMode;
@@ -1435,13 +1705,16 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         dropSession.current = { active: true, handled: false };
         setOverTarget(null);
         setExternalTrashOver(false);
-        // 目标管理视图不给整页遮罩：落点提示由视图内的提示条与卡片高亮承担。
+        // 目标管理视图不给整页提示：落点提示由视图内提示条与卡片高亮承担。
         if (!targetsOpenRef.current) {
           setDragOver(true);
-          // Windows 只在鼠标移动时补 over：进入瞬间就命中一次文件夹卡片。
+          // Windows 只在鼠标移动时补 over：进入瞬间就命中一次文件夹/分区。
           applyFolderOver(point);
+          applyExternalOver(point);
         } else {
           setTargetsDragging(true);
+          setDropHintTarget(null);
+          setExternalGroupOverId(null);
         }
       },
       onOver: (point) => {
@@ -1452,23 +1725,29 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           if (session.handled) return;
           dropSession.current = { active: true, handled: false };
         }
-        // 垃圾桶是独立落点：命中时只高亮垃圾桶，不再显示整页/目标卡片提示。
+        // 垃圾桶是独立落点：命中时只高亮垃圾桶，不再显示分区/目标卡片提示。
         const inTrash = pointInTrash(point);
         setExternalTrashOver(inTrash);
         if (inTrash) {
-          setDragOver(false);
           setTargetsDragging(false);
           setOverTarget(null);
           setDropFolderId(null);
+          setExternalGroupOverId(null);
+          setDropHintTarget(null);
+          setDragOver(!targetsOpenRef.current);
           return;
         }
         if (targetsOpenRef.current) {
           setTargetsDragging(true);
           applyTargetOver(point);
           setDropFolderId(null);
+          setExternalGroupOverId(null);
+          setDropHintTarget(null);
+          setDragOver(false);
         } else {
           setDragOver(true);
           applyFolderOver(point);
+          applyExternalOver(point);
         }
       },
       onLeave: () => {
@@ -1479,16 +1758,20 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         setDropProbe(null);
         setExternalTrashOver(false);
         setDropFolderId(null);
+        setExternalGroupOverId(null);
+        setDropHintTarget(null);
       },
       onDrop: (paths, point) => {
         const session = dropSession.current;
-        // 先清高亮：无论后续是否执行，松手后都不能留下遮罩或卡片高亮。
+        // 先清高亮：无论后续是否执行，松手后都不能留下提示或卡片高亮。
         setDragOver(false);
         setTargetsDragging(false);
         setOverTarget(null);
         setDropProbe(null);
         setExternalTrashOver(false);
         setDropFolderId(null);
+        setExternalGroupOverId(null);
+        setDropHintTarget(null);
         // 一次会话只执行一个动作：重复 drop 与 leave 后的迟到 drop 不得再操作文件。
         if (!session.active || session.handled) return;
         session.handled = true;
@@ -1496,60 +1779,74 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         // 系统未给出路径：静默复位，不调用 addPaths，也不报「已暂存」。
         // （用户拖入的空/相对路径由 store 预检拦截并计入失败，走 reportAdd 明确提示。）
         if (paths.length === 0) return;
+        // 松手瞬间重新解析落点（拖拽中分区/筛选可能变化），与视觉提示同一函数。
+        const target = resolveExternalDropTarget(point);
+        if (target.kind === "reject") {
+          showToast(target.reason, { kind: "warning" });
+          return;
+        }
         // 垃圾桶优先：命中即删除，绝不再暂存同一批文件。
-        if (point && pointInTrash(point)) {
+        if (target.kind === "trash") {
           void requestRecycle(paths);
           return;
         }
         // 文件夹卡片：松手坐标重新命中（over 缓存可能过期），命中即复制进该目录。
-        const folder = point ? hitFolder(point) : null;
-        if (folder) {
+        if (target.kind === "folder") {
+          const folder = itemsRef.current.find((item) => item.id === target.folderId) ?? null;
+          if (!folder) {
+            showToast("目标文件夹已失效，未暂存任何内容", { kind: "warning" });
+            return;
+          }
           void deliverPathsToFolder(folder, paths);
           return;
         }
-        if (targetsOpenRef.current) {
+        if (target.kind === "target") {
           // 用松手瞬间的坐标重新命中：over 缓存可能已经过期（悬停 A 后快速移到
           // B 直接松手，不会再收到 over）。无坐标无法命中卡片，退回暂存动作。
-          const targetId = point ? hitTarget(point) : null;
-          if (targetId) {
-            void deliverDropped(targetId, paths);
-            return;
-          }
+          void deliverDropped(target.targetId, paths);
+          return;
         }
-        stageDropped(paths);
+        stageDropped(paths, target.groupId);
       },
       // 类型探测只更新提示与卡片可用形态，不参与命中。
       onProbe: (next) => {
         setDropProbe(next);
       },
-      // 松手已受理、内容仍在后端读取：先复位高亮，等载荷到达再决定动作。
-      onAccepted: () => {
+      // 松手已受理、内容仍在后端读取：先拍下落点快照，等载荷到达只消费这一份，
+      // 不再用迟到坐标命中「新 DOM」。
+      onAccepted: (_probe, point, meta) => {
         dropSession.current = { active: false, handled: true };
+        rememberDropRoute(meta.operationId, resolveExternalDropTarget(point));
         setDragOver(false);
         setTargetsDragging(false);
         setOverTarget(null);
         setExternalTrashOver(false);
         setDropFolderId(null);
+        setExternalGroupOverId(null);
+        setDropHintTarget(null);
       },
       onPayload: (payload, point, meta) => {
         setDropProbe(null);
         setExternalTrashOver(false);
-        routeDropPayload(payload, point, meta);
+        routeDropPayload(payload, point, meta, takeDropRoute(meta.operationId));
       },
     });
   }, [
     dropEnabled,
+    applyExternalOver,
     applyFolderOver,
     applyTargetOver,
     deliverDropped,
     deliverPathsToFolder,
-    hitFolder,
-    hitTarget,
     pointInTrash,
+    rememberDropRoute,
     requestRecycle,
+    resolveExternalDropTarget,
     routeDropPayload,
     setOverTarget,
     stageDropped,
+    takeDropRoute,
+    showToast,
   ]);
 
   // ── 添加动作 ──
@@ -2134,8 +2431,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         | undefined;
       return hit?.dataset.shelfGroupId ?? null;
     },
-    isFolder: (id) => itemsRef.current.find((item) => item.id === id)?.kind === "folder",
     onGroupDrop: (ids, groupId) => {
+      // 完整选择集交给 Store：文件夹由 Store 判定并返回 rejected，UI 统一提示，
+      // 不再在 hook 层静默剔除（folder-only 松手后必须有反馈）。
       moveToGroup(ids, groupId)
         .then((report) => {
           if (report.rejected.length > 0) {
@@ -2171,19 +2469,6 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     });
   }, [fileSort, items]);
 
-  /**
-   * 默认「全部」视图按分区展示：
-   * - 文件夹只留在「固定文件夹」区，不进入分区内容流；
-   * - 类型/收藏/搜索筛选时退回扁平文件区，避免分区与筛选语义互相冲突；
-   * - 已知分区即使为空也显示标题与计数；未知 group_id 归入「未分组」。
-   */
-  const showGroupBoard =
-    groups.length > 0 &&
-    filter.group_id === "all" &&
-    filter.kind === "all" &&
-    !filter.favorite_only &&
-    !searchDraft.trim();
-
   // 分区看板内容来自各展开分区独立查询；折叠分区不加载内容。全局 items 只继续
   // 服务扁平列表与筛选。kind="files" 由后端排除文件夹，文件夹仍走固定文件夹区。
   useEffect(() => {
@@ -2195,18 +2480,27 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
     const seq = ++groupPageSeqRef.current;
     const expanded = groups.filter((group) => !collapsedGroups[group.id]);
     setGroupPages((prev) => {
-      const next: typeof prev = {};
+      // 折叠只改变可见性：保留折叠分区的已加载内容与分页深度，避免「收起再展开」
+      // 后回到第一页，也避免把用户已加载的数据删掉。
+      const next: typeof prev = { ...prev };
       for (const group of expanded) {
-        next[group.id] =
-          prev[group.id] ?? { items: [], total: 0, loading: true, error: null, hasMore: false };
-        next[group.id] = { ...next[group.id], loading: true, error: null };
+        next[group.id] = {
+          items: prev[group.id]?.items ?? [],
+          total: prev[group.id]?.total ?? 0,
+          loading: true,
+          error: null,
+          hasMore: prev[group.id]?.hasMore ?? false,
+        };
       }
       return next;
     });
 
     const loadGroup = async (id: string) => {
+      // 已加载过 N 条的分区按 N 条刷新，保持分页深度；没有缓存时才取首屏一页。
+      const loadedCount = groupPagesRef.current[id]?.items.length ?? 0;
+      const limit = loadedCount > 0 ? loadedCount : 100;
       try {
-        const page = await dependencies.listGroupFiles({ group_id: id, limit: 100, offset: 0 });
+        const page = await dependencies.listGroupFiles({ group_id: id, limit, offset: 0 });
         return {
           id,
           page: {
@@ -2240,23 +2534,34 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
       });
     });
 
-    // 未分组区域独立分页：不从全局首屏 fileItems 推算。
-    setNonePage((prev) => ({ ...prev, loading: true, error: null }));
-    void dependencies.listGroupFiles({ group_id: "none", limit: 100, offset: 0 })
-      .then((page) => {
-        if (seq !== groupPageSeqRef.current) return;
-        setNonePage({
-          items: page.items,
-          total: page.total,
-          loading: false,
-          error: null,
-          hasMore: page.items.length < page.total,
+    // 未分组区域独立分页：不从全局首屏 fileItems 推算；折叠时不发请求，
+    // 但保留已加载内容与分页深度，展开按已加载条数刷新。
+    if (collapsedGroups[UNGROUPED_BOARD_ID]) {
+      setNonePage((prev) => ({
+        ...prev,
+        loading: false,
+        error: null,
+      }));
+    } else {
+      const loadedCount = nonePageRef.current.items.length;
+      const limit = loadedCount > 0 ? loadedCount : 100;
+      setNonePage((prev) => ({ ...prev, loading: true, error: null }));
+      void dependencies.listGroupFiles({ group_id: "none", limit, offset: 0 })
+        .then((page) => {
+          if (seq !== groupPageSeqRef.current) return;
+          setNonePage({
+            items: page.items,
+            total: page.total,
+            loading: false,
+            error: null,
+            hasMore: page.items.length < page.total,
+          });
+        })
+        .catch((e) => {
+          if (seq !== groupPageSeqRef.current) return;
+          setNonePage((prev) => ({ ...prev, loading: false, error: errorMessage(e) }));
         });
-      })
-      .catch((e) => {
-        if (seq !== groupPageSeqRef.current) return;
-        setNonePage((prev) => ({ ...prev, loading: false, error: errorMessage(e) }));
-      });
+    }
   }, [groups, collapsedGroups, items, showGroupBoard, dependencies]);
 
   /** 分区「加载更多」：独立追加下一页，不影响其他分区。 */
@@ -2335,7 +2640,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         iconKey: group.icon_key,
         colorToken: group.color_token,
         fileCount: group.file_count,
+        folderCount: group.folder_count,
         collapsed: Boolean(collapsedGroups[group.id]),
+        contentId: groupContentId(group.id),
         loading: page?.loading ?? false,
         error: page?.error ?? null,
         items: page?.items ?? [],
@@ -2352,7 +2659,9 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         iconKey: "inbox",
         colorToken: "neutral",
         fileCount: noneTotal,
-        collapsed: false,
+        folderCount: ungrouped?.folder_count ?? 0,
+        collapsed: Boolean(collapsedGroups[UNGROUPED_BOARD_ID]),
+        contentId: groupContentId(UNGROUPED_BOARD_ID),
         loading: nonePage.loading,
         error: nonePage.error,
         items: nonePage.items,
@@ -2824,7 +3133,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
   );
 
   return (
-    <div className={`shelf-workspace ${dragOver ? "drag-over" : ""}`}>
+    <div className={`shelf-workspace ${dragOver || externalTrashOver ? "drag-over" : ""}`}>
       {/* 完整详情：外壳右栏可用时投送到第三列；不可用时在内容区内嵌（见文件底部）。 */}
       {!targetsOpen && detailItem && detailHost && (
         <WorkbenchPageDetail>
@@ -2970,7 +3279,7 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         gridSize={gridSize}
         onGridSizeChange={setGridSize}
         trashRef={trashHitRef}
-        trashActive={dragOver || internalDrag.active}
+        trashActive={dragOver || externalTrashOver || internalDrag.active}
         trashOver={externalTrashOver || internalDrag.overTrash}
         onTrashClick={onTrashClick}
       />
@@ -3177,100 +3486,117 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
           groupSections.map((group) => {
             const Icon = shelfGroupIcon(group.iconKey);
             const isNone = group.id === "__none__";
-            const canToggle = !isNone;
             const loadMore = isNone ? loadMoreNone : () => loadMoreGroup(group.id);
             return (
               <section
                 key={group.id}
                 className={`shelf-section shelf-section--group${
                   internalDrag.overGroupId === group.id ? " is-drop-target" : ""
-                }${group.collapsed ? " is-collapsed" : ""}`}
+                }${externalGroupOverId === group.id ? " is-external-drop-target" : ""}${
+                  group.collapsed ? " is-collapsed" : ""
+                }`}
                 aria-label={`分区：${group.name}`}
                 data-shelf-group-id={group.id}
               >
+                {/* 标题主区域整体是折叠/展开按钮；操作按钮放在独立兄弟区，不嵌套。 */}
                 <div className="shelf-group-section-head">
-                  {canToggle && (
-                    <button
-                      type="button"
-                      className="icon-btn xs"
-                      aria-label={group.collapsed ? "展开分区" : "折叠分区"}
-                      aria-expanded={!group.collapsed}
-                      onClick={() => toggleGroupCollapsed(group.id)}
-                    >
-                      {group.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                    </button>
-                  )}
-                  <span
-                    className={`shelf-group-color-dot ${shelfGroupColorClass(group.colorToken)}`}
+                  <button
+                    type="button"
+                    className="shelf-group-section-toggle"
+                    aria-expanded={!group.collapsed}
+                    aria-controls={group.contentId}
+                    aria-label={`${group.name}，${group.fileCount} 个文件${
+                      group.folderCount > 0 ? `，${group.folderCount} 个文件夹` : ""
+                    }`}
+                    onClick={() => toggleGroupCollapsed(group.id)}
                   >
-                    <Icon size={15} aria-hidden="true" />
-                  </span>
-                  <span className="shelf-group-section-name">{group.name}</span>
-                  {group.builtin && <span className="shelf-group-builtin">内置</span>}
-                  <span className="shelf-group-section-count">
-                    {group.loading
-                      ? "读取中…"
-                      : group.collapsed
-                        ? `${group.fileCount}`
-                        : `${group.items.length}/${group.fileCount}`}
-                  </span>
-                  {!group.collapsed && !group.loading && group.hasMore && (
-                    <button
-                      type="button"
-                      className="btn sm shelf-group-section-more"
-                      onClick={() => void loadMore()}
-                    >
-                      加载更多
-                    </button>
-                  )}
-                  {!group.loading && group.fileCount > group.items.length && !group.hasMore && (
-                    <button
-                      type="button"
-                      className="btn sm shelf-group-section-more"
-                      onClick={() =>
-                        void setFilter({ group_id: isNone ? "none" : group.id })
-                      }
-                    >
-                      查看全部
-                    </button>
-                  )}
-                  {internalDrag.active && (
-                    <span className="shelf-group-section-drop">
-                      {internalDrag.overGroupId === group.id ? "松开归入此分区" : "Alt+拖到此分区"}
+                    <span className="shelf-group-section-chevron" aria-hidden="true">
+                      {group.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                     </span>
+                    <span
+                      className={`shelf-group-color-dot ${shelfGroupColorClass(group.colorToken)}`}
+                    >
+                      <Icon size={15} aria-hidden="true" />
+                    </span>
+                    <span className="shelf-group-section-name">{group.name}</span>
+                    {group.builtin && <span className="shelf-group-builtin">内置</span>}
+                    <span className="shelf-group-section-count">
+                      {group.loading ? "读取中…" : `${group.fileCount} 个文件`}
+                    </span>
+                    {group.folderCount > 0 && (
+                      <span className="shelf-group-section-folders">
+                        {group.folderCount} 个文件夹（固定区）
+                      </span>
+                    )}
+                  </button>
+                  <div className="shelf-group-section-actions">
+                    {!group.collapsed && !group.loading && group.hasMore && (
+                      <button
+                        type="button"
+                        className="btn sm shelf-group-section-more"
+                        onClick={() => void loadMore()}
+                      >
+                        加载更多
+                      </button>
+                    )}
+                    {!group.collapsed &&
+                      !group.loading &&
+                      group.fileCount > group.items.length &&
+                      !group.hasMore && (
+                        <button
+                          type="button"
+                          className="btn sm shelf-group-section-more"
+                          onClick={() =>
+                            void setFilter({ group_id: isNone ? "none" : group.id })
+                          }
+                        >
+                          查看全部
+                        </button>
+                      )}
+                    {internalDrag.active && (
+                      <span className="shelf-group-section-drop">
+                        {internalDrag.overGroupId === group.id ? "松开归入此分区" : "Alt+拖到此分区"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div
+                  id={group.contentId}
+                  className="shelf-group-section-content"
+                  hidden={group.collapsed}
+                >
+                  {group.collapsed ? null : group.error ? (
+                    <div className="shelf-group-empty is-error" role="alert">
+                      <span className="shelf-group-empty-icon" aria-hidden="true">
+                        <AlertTriangle size={18} />
+                      </span>
+                      <p className="shelf-group-empty-title">分区读取失败</p>
+                      <p className="shelf-group-empty-hint">{group.error}</p>
+                    </div>
+                  ) : group.loading && group.items.length === 0 ? (
+                    <div className="shelf-group-empty is-loading" role="status" aria-live="polite">
+                      <span className="shelf-group-empty-icon" aria-hidden="true">
+                        <Loader2 size={18} className="spin" />
+                      </span>
+                      <p className="shelf-group-empty-title">正在读取此分区…</p>
+                      <p className="shelf-group-empty-hint">读取完成后会自动显示该分区的内容</p>
+                    </div>
+                  ) : group.items.length > 0 ? (
+                    <div className={`shelf-file-list shelf-file-list--${view}`}>
+                      {group.items.map((item) => renderShelfCard(item, "default"))}
+                    </div>
+                  ) : (
+                    <div className="shelf-group-empty" role="status">
+                      <span className="shelf-group-empty-icon" aria-hidden="true">
+                        <Icon size={18} />
+                      </span>
+                      <p className="shelf-group-empty-title">这个分区还没有内容</p>
+                      <p className="shelf-group-empty-hint">
+                        拖入文件或按住 Alt 拖动卡片，即可归入此分区
+                      </p>
+                    </div>
                   )}
                 </div>
-                {group.collapsed ? null : group.error ? (
-                  <div className="shelf-group-empty is-error" role="alert">
-                    <span className="shelf-group-empty-icon" aria-hidden="true">
-                      <AlertTriangle size={18} />
-                    </span>
-                    <p className="shelf-group-empty-title">分区读取失败</p>
-                    <p className="shelf-group-empty-hint">{group.error}</p>
-                  </div>
-                ) : group.loading && group.items.length === 0 ? (
-                  <div className="shelf-group-empty is-loading" role="status" aria-live="polite">
-                    <span className="shelf-group-empty-icon" aria-hidden="true">
-                      <Loader2 size={18} className="spin" />
-                    </span>
-                    <p className="shelf-group-empty-title">正在读取此分区…</p>
-                    <p className="shelf-group-empty-hint">读取完成后会自动显示该分区的内容</p>
-                  </div>
-                ) : group.items.length > 0 ? (
-                  <div className={`shelf-file-list shelf-file-list--${view}`}>
-                    {group.items.map((item) => renderShelfCard(item, "default"))}
-                  </div>
-                ) : (
-                  <div className="shelf-group-empty" role="status">
-                    <span className="shelf-group-empty-icon" aria-hidden="true">
-                      <Icon size={18} />
-                    </span>
-                    <p className="shelf-group-empty-title">这个分区还没有内容</p>
-                    <p className="shelf-group-empty-hint">
-                      拖入文件或按住 Alt 拖动卡片，即可归入此分区
-                    </p>
-                  </div>
-                )}
               </section>
             );
           })}
@@ -3564,14 +3890,13 @@ export default function ShelfWorkspace({ active, dependencies }: ShelfWorkspaceP
         </div>
       )}
 
-      {/* 拖入高亮遮罩 */}
-      {/* 悬停在文件夹卡片上时由卡片自身高亮，不叠加「松开暂存」整页遮罩。 */}
-      {dragOver && !dropFolderId && (
-        <div className="shelf-dropzone" aria-hidden="true">
-          <div className="shelf-dropzone-inner">
-            <Upload size={28} strokeWidth={1.5} />
-            <p>{copyOnAdd ? "松开以复制副本到暂存架" : "松开以引用方式暂存（不复制文件）"}</p>
-          </div>
+      {/* 拖入落点提示：轻量状态条，不铺整页、不拦截鼠标、不改变列表布局。 */}
+      {/* 悬停在文件夹卡片/投递目标/垃圾桶上时由各自高亮承担，不再叠加提示。 */}
+      {dragOver && !dropFolderId && dropHintTarget && (
+        <div className="shelf-drop-hint" role="status" aria-live="polite">
+          <Upload size={16} strokeWidth={1.75} aria-hidden="true" />
+          <span>{`松开后放入「${dropHintTarget}」`}</span>
+          <em>{copyOnAdd ? "复制副本" : "引用原文件"}</em>
         </div>
       )}
 

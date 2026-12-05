@@ -136,7 +136,10 @@ function fileOperations(): ShelfFileOperations {
       await clipboardCopyText(contents.join("\n\n"));
     },
     getItem: (id) => shelfGetItem(id),
-    downloadImageToDirectory: (directory, url) => shelfDownloadImageToFolder(directory, url),
+    downloadImageToDirectory: (directory, url, groupId) =>
+      groupId
+        ? shelfDownloadImageToFolder(directory, url, groupId)
+        : shelfDownloadImageToFolder(directory, url),
     downloadFileToDirectory: (directory, url) => shelfDownloadFileToFolder(directory, url),
     dropPathsToDirectory: (directory, paths) => shelfDropPathsToFolder(directory, paths),
     commitPayloadToDirectory: (operationId, directory) =>

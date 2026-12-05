@@ -2214,9 +2214,20 @@ export const shelfDropToDirectory = (
  * 只用于用户显式把网页图片拖到文件夹卡片：浏览器常常只给 HTML/URL
  * （CDN 地址可能没有扩展名），没有本地文件可复制；后端下载后按实际字节
  * 决定扩展名，并复用投递语义（复制 + 同名自动重命名）。
+ *
+ * `folderPath` 为空时是「加入暂存架根」分支，可选的 `groupId` 指定逻辑分区
+ * （"none" = 显式未分组）；物理目录分支不传 groupId，目录语义不受分区影响。
  */
-export const shelfDownloadImageToFolder = (folderPath: string, url: string) =>
-  invoke<ShelfDropReport>("shelf_download_image_to_folder", { folderPath, url });
+export const shelfDownloadImageToFolder = (
+  folderPath: string,
+  url: string,
+  groupId?: string,
+) =>
+  invoke<ShelfDropReport>("shelf_download_image_to_folder", {
+    folderPath,
+    url,
+    ...(groupId ? { groupId } : {}),
+  });
 
 /**
  * 把「明确指向文件的网页链接」（`…/report.pdf`、`…/pkg.zip`）下载到真实目录。

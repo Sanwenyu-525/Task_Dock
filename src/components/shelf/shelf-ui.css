@@ -1614,12 +1614,108 @@
   box-shadow: 0 0 0 1px var(--accent) inset;
 }
 
+/* 外部拖入命中分区：只描边 + 标题轻底色，不铺整块高饱和背景，也不拦截鼠标。 */
+.shelf-section--group.is-external-drop-target {
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.shelf-section--group.is-external-drop-target
+  > .shelf-group-section-head .shelf-group-section-toggle {
+  background: var(--accent-soft);
+}
+
 .shelf-group-section-head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
   padding: 4px 2px;
+}
+
+/* 标题主区域整体是折叠/展开按钮；动作按钮在兄弟容器，不嵌套进按钮。 */
+.shelf-group-section-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shelf-group-section-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.shelf-group-section-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.shelf-group-section-chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.shelf-group-section-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.shelf-group-section-folders {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 外部拖入落点提示：轻量状态条，绝对定位不参与布局，pointer-events 关闭。 */
+.shelf-drop-hint {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  z-index: 24;
+  display: inline-flex;
+  max-width: min(92%, 520px);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-11-5);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.shelf-drop-hint em {
+  color: var(--text-tertiary);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.shelf-group-section-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shelf-group-section-name {

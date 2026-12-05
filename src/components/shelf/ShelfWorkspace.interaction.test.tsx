@@ -10,6 +10,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 const api = vi.hoisted(() => ({
   shelfList: vi.fn(),
   shelfGroups: vi.fn(),
+  shelfUngroupedStats: vi.fn(
+    async (): Promise<{ total: number; file_count: number; folder_count: number } | null> => null,
+  ),
   shelfStats: vi.fn(),
   shelfCheckExists: vi.fn(),
   shelfGetItem: vi.fn(),
@@ -149,9 +152,13 @@ function preview(): ShelfRecyclePreview {
 }
 
 beforeEach(() => {
+  // 折叠偏好持久化在 localStorage：用例间必须清空，否则前一个用例折叠过的
+  // 分区会让后一个用例从「已折叠」开始，产生与断言无关的假失败。
+  window.localStorage.clear();
   Object.values(api).forEach((fn) => fn.mockReset());
   api.shelfList.mockResolvedValue({ items: [], total: 0 });
   api.shelfGroups.mockResolvedValue([]);
+  api.shelfUngroupedStats.mockResolvedValue(null);
   api.shelfStats.mockResolvedValue(stats(0));
   api.shelfCheckExists.mockResolvedValue([]);
   api.shelfGetItem.mockImplementation(async (id: string) => row(id));
@@ -582,5 +589,214 @@ describe("右键菜单与键盘", () => {
     const list = await screen.findByRole("list", { name: "暂存条目" });
     fireEvent.contextMenu(list, { clientX: 5, clientY: 5 });
     expect(await screen.findByRole("menu", { name: "更多添加方式" })).toBeTruthy();
+  });
+});
+
+describe("分区标题折叠与数量口径", () => {
+  function groupRow(
+    id: string,
+    name: string,
+    fileCount: number,
+    folderCount = 0,
+  ) {
+    return {
+      id,
+      name,
+      builtin: id === "shelf-default",
+      sort_order: 0,
+      item_count: fileCount + folderCount,
+      icon_key: "folder" as const,
+      color_token: "neutral" as const,
+      file_count: fileCount,
+      folder_count: folderCount,
+    };
+  }
+
+  async function renderBoard(groupCounts: {
+    fileCount: number;
+    folderCount?: number;
+    pageItems?: number;
+    pageTotal?: number;
+    ungrouped?: { file_count: number; folder_count: number };
+  }) {
+    const group = groupRow("work", "工作资料", groupCounts.fileCount, groupCounts.folderCount);
+    api.shelfGroups.mockResolvedValue([group]);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      if (query?.group_id === "work") {
+        return {
+          items: Array.from({ length: groupCounts.pageItems ?? 0 }, (_, i) => row(`w${i}`)),
+          total: groupCounts.pageTotal ?? groupCounts.pageItems ?? 0,
+        };
+      }
+      return { items: [], total: 0 };
+    });
+    useShelfStore.setState({
+      groups: [group],
+      ungrouped: groupCounts.ungrouped
+        ? { total: groupCounts.ungrouped.file_count + groupCounts.ungrouped.folder_count, ...groupCounts.ungrouped }
+        : null,
+      filter: { search: "", kind: "all", group_id: "all", favorite_only: false },
+    });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+    return screen.findByRole("button", { name: /工作资料/ });
+  }
+
+  it("标题主区域整体可折叠：aria 完整、动作区不嵌套、折叠隐藏内容", async () => {
+    const toggle = await renderBoard({ fileCount: 5, folderCount: 2, pageItems: 1, pageTotal: 1 });
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const contentId = toggle.getAttribute("aria-controls");
+    expect(contentId).toBeTruthy();
+    expect(document.getElementById(contentId!)).toBeTruthy();
+    // 动作按钮必须是兄弟容器，不能嵌进折叠按钮（否则点击会同时折叠）。
+    expect(within(toggle).queryByRole("button")).toBeNull();
+    expect(toggle.parentElement?.querySelector(".shelf-group-section-actions")).toBeTruthy();
+    // 主计数来自 file_count，不是「已加载/总数」；文件夹单独说明，不混入主计数。
+    expect(toggle.getAttribute("aria-label")).toContain("5 个文件");
+    expect(toggle.textContent).toContain("2 个文件夹（固定区）");
+
+    fireEvent.click(toggle);
+    const collapsed = await screen.findByRole("button", { name: /工作资料/ });
+    expect(collapsed.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(contentId!)?.hasAttribute("hidden")).toBe(true);
+    expect(within(collapsed).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "查看全部" })).toBeNull();
+  });
+
+  it("「加载更多/查看全部」只在展开时出现，折叠后不保留", async () => {
+    const toggle = await renderBoard({ fileCount: 5, pageItems: 2, pageTotal: 5 });
+    await waitFor(() =>
+      expect(api.shelfList.mock.calls.some(([q]) => q?.group_id === "work")).toBe(true),
+    );
+    expect(await screen.findByRole("button", { name: "加载更多" })).toBeTruthy();
+
+    fireEvent.click(toggle);
+    await screen.findByRole("button", { name: /工作资料/ });
+    expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "查看全部" })).toBeNull();
+  });
+
+  it("折叠不加载分区内容；重新展开才发起该分区查询", async () => {
+    const toggle = await renderBoard({ fileCount: 3, pageItems: 0, pageTotal: 3 });
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(document.getElementById(toggle.getAttribute("aria-controls")!)?.hasAttribute("hidden")).toBe(
+        true,
+      ),
+    );
+    const collapsedCalls = api.shelfList.mock.calls.filter(([q]) => q?.group_id === "work").length;
+
+    fireEvent.click(await screen.findByRole("button", { name: /工作资料/ }));
+    await waitFor(() =>
+      expect(api.shelfList.mock.calls.filter(([q]) => q?.group_id === "work")).toHaveLength(
+        collapsedCalls + 1,
+      ),
+    );
+  });
+
+  it("折叠保留缓存，展开按已加载条数刷新而不是回到第一页", async () => {
+    const toggle = await renderBoard({ fileCount: 5, pageItems: 3, pageTotal: 5 });
+    await waitFor(() => expect(screen.getByText(/条目 w0/)).toBeTruthy());
+
+    fireEvent.click(toggle);
+    const collapsed = await screen.findByRole("button", { name: /工作资料/ });
+    await waitFor(() => expect(collapsed.getAttribute("aria-expanded")).toBe("false"));
+    fireEvent.click(collapsed);
+
+    await waitFor(() => {
+      const last = api.shelfList.mock.calls.filter(([q]) => q?.group_id === "work").at(-1);
+      // 已加载 3 条 → 展开按 3 条刷新，保持深度；不得重置成 100 条首屏。
+      expect(last?.[0]?.limit).toBe(3);
+    });
+  });
+
+  it("未分组虚拟分区也有完整标题与折叠能力", async () => {
+    api.shelfGroups.mockResolvedValue([groupRow("shelf-default", "默认暂存", 1)]);
+    api.shelfUngroupedStats.mockResolvedValue({ total: 2, file_count: 2, folder_count: 0 });
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      if (query?.group_id === "none") return { items: [], total: 0 };
+      return { items: [], total: 0 };
+    });
+    useShelfStore.setState({
+      groups: [groupRow("shelf-default", "默认暂存", 1)],
+      ungrouped: { total: 2, file_count: 2, folder_count: 0 },
+      filter: { search: "", kind: "all", group_id: "all", favorite_only: false },
+    });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    const toggle = await screen.findByRole("button", { name: /未分组/ });
+    const contentId = toggle.getAttribute("aria-controls");
+    expect(contentId).toBeTruthy();
+    expect(document.getElementById(contentId!)).toBeTruthy();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(toggle);
+    expect((await screen.findByRole("button", { name: /未分组/ })).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(document.getElementById(contentId!)?.hasAttribute("hidden")).toBe(true);
+  });
+
+  it("分区空态：图标 + 状态标题 + 操作说明，且投放命中节点仍挂在分区容器", async () => {
+    await renderBoard({ fileCount: 0 });
+    await waitFor(() => expect(document.querySelector(".shelf-group-empty")).toBeTruthy());
+
+    const empty = document.querySelector(".shelf-group-empty") as HTMLElement;
+    expect(empty.querySelector(".shelf-group-empty-icon svg")).toBeTruthy();
+    expect(empty.querySelector(".shelf-group-empty-title")?.textContent).toBe(
+      "这个分区还没有内容",
+    );
+    expect(empty.querySelector(".shelf-group-empty-hint")?.textContent).toContain(
+      "按住 Alt 拖动卡片",
+    );
+    // 分区投放命中区域（data-shelf-group-id）不能被空态替换或挪走。
+    expect(empty.closest('[data-shelf-group-id="work"]')).toBeTruthy();
+  });
+
+  it("分区读取失败：保留真实错误信息，不伪装成空分区", async () => {
+    const group = groupRow("work", "工作资料", 1);
+    api.shelfGroups.mockResolvedValue([group]);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      if (query?.group_id === "work") throw new Error("分区 IPC 读取失败");
+      return { items: [], total: 0 };
+    });
+    useShelfStore.setState({
+      groups: [group],
+      filter: { search: "", kind: "all", group_id: "all", favorite_only: false },
+    });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    await waitFor(() =>
+      expect(document.querySelector(".shelf-group-empty.is-error")?.textContent).toContain(
+        "分区 IPC 读取失败",
+      ),
+    );
+    expect(document.querySelector(".shelf-group-empty.is-error")?.getAttribute("role")).toBe(
+      "alert",
+    );
+  });
+
+  it("分区加载中：给出明确状态语义，不与空分区混淆", async () => {
+    const group = groupRow("work", "工作资料", 2);
+    api.shelfGroups.mockResolvedValue([group]);
+    api.shelfList.mockImplementation(async (query: { group_id?: string }) => {
+      if (query?.group_id === "work") return new Promise(() => {});
+      return { items: [], total: 0 };
+    });
+    useShelfStore.setState({
+      groups: [group],
+      filter: { search: "", kind: "all", group_id: "all", favorite_only: false },
+    });
+    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+
+    await waitFor(() =>
+      expect(document.querySelector(".shelf-group-empty.is-loading")?.textContent).toContain(
+        "正在读取此分区",
+      ),
+    );
+    expect(document.querySelector(".shelf-group-empty.is-loading")?.getAttribute("role")).toBe(
+      "status",
+    );
   });
 });

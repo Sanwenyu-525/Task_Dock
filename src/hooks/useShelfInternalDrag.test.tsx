@@ -8,22 +8,35 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useShelfInternalDrag } from "./useShelfInternalDrag";
 
 const TRASH = { left: 100, top: 100, right: 160, bottom: 160 };
+const GROUP = { left: 200, top: 100, right: 320, bottom: 160 };
+
+function inside(rect: typeof TRASH | null, x: number, y: number): boolean {
+  return Boolean(rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+}
 
 function Harness({
   enabled = true,
   onDrop,
+  onGroupDrop,
   onCancel,
   rect = TRASH,
+  groupRect = null,
+  ids = ["a", "b"],
 }: {
   enabled?: boolean;
   onDrop: (ids: string[]) => void;
+  onGroupDrop?: (ids: string[], groupId: string | null) => void;
   onCancel?: () => void;
   rect?: typeof TRASH | null;
+  groupRect?: typeof TRASH | null;
+  ids?: string[];
 }) {
   const drag = useShelfInternalDrag({
     enabled,
     getTrashRect: () => rect as DOMRect | null,
     onDrop,
+    getGroupTarget: (x, y) => (inside(groupRect, x, y) ? "work" : null),
+    onGroupDrop,
     onCancel,
   });
   return (
@@ -31,13 +44,14 @@ function Harness({
       <button
         type="button"
         data-testid="card"
-        onPointerDown={(event) => drag.start(event, ["a", "b"])}
+        onPointerDown={(event) => drag.start(event, ids)}
       >
         卡片
       </button>
       <span data-testid="state">
         {drag.active ? "active" : "idle"}|
         {drag.overTrash ? "over" : "out"}|
+        {drag.overGroupId ?? "-"}|
         {drag.point ? `${drag.point.x},${drag.point.y}` : "-"}
       </span>
     </div>
@@ -115,5 +129,52 @@ describe("useShelfInternalDrag", () => {
     view.unmount();
     fireEvent.pointerUp(document, { clientX: 130, clientY: 130, pointerId: 6 });
     expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("Alt+拖动到分区：完整选择集交给 onGroupDrop，不静默剔除文件夹", () => {
+    const onGroupDrop = vi.fn();
+    render(<Harness onDrop={vi.fn()} onGroupDrop={onGroupDrop} groupRect={GROUP} ids={["a", "folder-1"]} />);
+    const card = screen.getByTestId("card");
+
+    fireEvent.pointerDown(card, { button: 0, altKey: true, clientX: 10, clientY: 10, pointerId: 7 });
+    fireEvent.pointerMove(document, { clientX: 250, clientY: 130, pointerId: 7 });
+    expect(screen.getByTestId("state").textContent).toContain("active|out|work");
+    fireEvent.pointerUp(document, { clientX: 250, clientY: 130, pointerId: 7 });
+
+    // hook 不做 kind 过滤：folder-1 一并交给 Store，由 Store 返回 rejected 并提示。
+    expect(onGroupDrop).toHaveBeenCalledWith(["a", "folder-1"], "work");
+  });
+
+  it("垃圾桶优先于分区：重叠区域松手只触发删除", () => {
+    const onDrop = vi.fn();
+    const onGroupDrop = vi.fn();
+    render(
+      <Harness
+        onDrop={onDrop}
+        onGroupDrop={onGroupDrop}
+        groupRect={{ left: 80, top: 80, right: 200, bottom: 200 }}
+      />,
+    );
+    const card = screen.getByTestId("card");
+
+    fireEvent.pointerDown(card, { button: 0, altKey: true, clientX: 10, clientY: 10, pointerId: 8 });
+    fireEvent.pointerMove(document, { clientX: 130, clientY: 130, pointerId: 8 });
+    fireEvent.pointerUp(document, { clientX: 130, clientY: 130, pointerId: 8 });
+
+    expect(onDrop).toHaveBeenCalledWith(["a", "b"]);
+    expect(onGroupDrop).not.toHaveBeenCalled();
+  });
+
+  it("松手时重新命中分区：最后一次 move 在空处也能落入松手点的分区", () => {
+    const onGroupDrop = vi.fn();
+    render(<Harness onDrop={vi.fn()} onGroupDrop={onGroupDrop} groupRect={GROUP} />);
+    const card = screen.getByTestId("card");
+
+    fireEvent.pointerDown(card, { button: 0, altKey: true, clientX: 10, clientY: 10, pointerId: 9 });
+    fireEvent.pointerMove(document, { clientX: 60, clientY: 130, pointerId: 9 });
+    expect(screen.getByTestId("state").textContent).toContain("active|out|-");
+    fireEvent.pointerUp(document, { clientX: 250, clientY: 130, pointerId: 9 });
+
+    expect(onGroupDrop).toHaveBeenCalledWith(["a", "b"], "work");
   });
 });

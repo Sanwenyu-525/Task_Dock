@@ -2,6 +2,8 @@
 
 > 分区与投递能力：[自定义分区与跨分区拖拽](GROUPS_AND_DRAG.md)、
 > [分区级投递](GROUP_DELIVERY.md) 代码已落地（已实现）；真实 Tauri 运行态验收未完成（未验证），证据见 [V2 进展报告](../acceptance/collection-notes-v2-2026-12-02/report.md)。
+> 拖入分区落点与折叠/计数契约：[分区落点与折叠交互](DROP_TARGET_INTERACTION.md)
+> （2026-12-05 已实现；定向自动化见 [验收报告](../acceptance/shelf-group-drop-2026-12-05/report.md)，运行态未验收）。
 >
 > v0.8 新增模块。用户**主动**收纳临时资料的空间：文件、图片、截图、文档、文件夹、
 > 网页链接与文本片段；支持查看、整理、多选、删除、过期清理与任务关联。
@@ -123,11 +125,30 @@
 - 监听 Tauri Webview 级 `onDragDropEvent`（`ShelfWorkspace.tsx`）：真实 OS 文件
   拖入，非 HTML5 dragstart 模拟；仅在暂存架页签激活时订阅，随卸载释放
   （subscription scope 引用计数）；
-- enter/over 显示高亮遮罩（文案随「保存副本」开关切换）；drop 批量调用
-  `shelf_add_paths`（≤500/批），逐条失败原因以 Toast 展示（中文/空格/Unicode
-  路径由后端规范化处理，不经过前端拼接）；
+- enter/over 不再显示整页遮罩：由 `resolveExternalDropTarget` 按当前坐标解析
+  唯一落点（垃圾桶 → 文件夹卡片 → 投递目标 → 可见分区 → 当前筛选/默认暂存），
+  分区容器只描边+标题轻底色，整页仅在顶部显示不拦截鼠标的轻量状态条；
+- 原生桥通道在 `onAccepted` 时按 operationId 拍下落点快照，`onPayload` 只消费
+  该快照；迟到载荷不会用旧坐标命中新 DOM，目标失效时明确拒绝并释放载荷；
+- drop 批量调用 `shelf_add_paths`（≤500/批）并显式传目标分区 groupId，逐条失败
+  原因以 Toast 展示（中文/空格/Unicode 路径由后端规范化处理，不经过前端拼接）；
 - **验收状态**：无头会话无法产生真实 OS 拖拽 → ENVIRONMENT BLOCKED，待真机
   复验（证据见 `tmp/acceptance/file-shelf/report.md`）。
+
+### 拖入分区（2026-12-05）
+
+- 外部拖入与 Alt+内部拖动共用 `data-shelf-group-id` 命中，但状态分开保存：
+  `is-drop-target`（内部）与 `is-external-drop-target`（外部）互不误清；
+- 路径通道 `shelf_add_paths(..., groupId)`、虚拟内容通道
+  `dragPayloadCommitShelf(..., groupId)`、网页图片通道
+  `shelf_download_image_to_folder("", url, groupId)` 三路都带目标分区；
+- `__none__` 容器映射为 Store/后端的 `"none"`（显式未分组，落库 NULL）；
+  默认暂存显式传 `shelf-default`，不再依赖后端隐式默认；
+- 拖拽中途分区被删/筛选切走：提交前复核快照，失效即拒绝，**不回退默认分区**；
+- 分区标题主区域整体是折叠按钮，动作按钮在兄弟容器；`aria-expanded` /
+  `aria-controls` 完整，折叠分区不加载内容、不显示加载更多/查看全部；
+- 计数口径：标题主计数与左栏一致使用 `file_count`；`folder_count > 0` 时单独
+  说明「N 个文件夹（固定区）」，不再用 `item_count` 把文件夹混进文件数。
 
 ### 拖到文件夹卡片（2026-11-24）
 

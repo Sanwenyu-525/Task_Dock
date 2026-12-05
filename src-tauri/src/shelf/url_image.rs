@@ -575,6 +575,25 @@ mod tests {
     }
 
     #[test]
+    fn 拖到暂存架根时可指定分区与显式未分组() {
+        let tmp = Temp::new();
+        let root = tmp.dir("shelf");
+        let db = Db::open_in_memory().unwrap();
+
+        // "none" 是显式未分组：落库为 NULL，而不是回退默认分区。
+        let url = serve(tiny_png(), "200 OK", "image/png");
+        let item = add_url_image(&db, &root, &url, Some("none")).unwrap();
+        let persisted = crate::shelf::get_item(&db, &item.id).unwrap();
+        assert_eq!(persisted.group_id, None, "none 必须解析为未分组");
+
+        // 真实分区 ID 原样写入；默认分区同样由调用方显式传入。
+        let url = serve(tiny_png(), "200 OK", "image/png");
+        let item = add_url_image(&db, &root, &url, Some("shelf-default")).unwrap();
+        let persisted = crate::shelf::get_item(&db, &item.id).unwrap();
+        assert_eq!(persisted.group_id.as_deref(), Some("shelf-default"));
+    }
+
+    #[test]
     fn svg_响应默认拒绝而不是落盘() {
         let tmp = Temp::new();
         let folder = tmp.dir("out");

@@ -376,7 +376,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
       );
     });
     await waitFor(() => {
-      expect(api.shelfDownloadImageToFolder).toHaveBeenCalledWith("", url);
+      expect(api.shelfDownloadImageToFolder).toHaveBeenCalledWith("", url, "shelf-default");
     });
     expect(api.shelfDownloadImageToFolder).toHaveBeenCalledTimes(1);
   });

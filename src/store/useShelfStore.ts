@@ -1161,7 +1161,9 @@ export const useShelfStore = create<ShelfState>((set, get) => ({
 
   moveToGroup: async (ids, groupId) => {
     if (ids.length === 0) return { assigned: 0, rejected: [] };
-    // 文件夹固定在固定文件夹区，不参与归组：调用侧先拦截，后端报告再复核一次。
+    // 文件夹固定在固定文件夹区，不参与归组：由 Store 统一判定并放进 rejected，
+    // 调用侧（Alt+拖动等）据此显示「X 个文件夹未移动」，不得静默丢弃。
+    // 这里先在已加载 items 里识别，后端报告再复核一次。
     const known = new Map(get().items.map((item) => [item.id, item]));
     const folderIds: string[] = [];
     const targetIds: string[] = [];

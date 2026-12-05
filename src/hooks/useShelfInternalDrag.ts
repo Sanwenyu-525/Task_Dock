@@ -1,11 +1,12 @@
-//! 暂存条目「Alt + 拖动到垃圾桶」的应用内手势。
+//! 暂存条目「Alt + 拖动到垃圾桶 / 分区」的应用内手势。
 //!
 //! 为什么不用系统拖出：`useShelfDragOut` 会进入 Windows OLE `DoDragDrop`，
 //! 在 UI 线程阻塞期间 WebView 收不到 dragover/drop，应用内垃圾桶无法可靠接收。
 //! 因此内部删除使用独立的指针手势：
 //! - 仅 Alt + 左键启动；普通拖动仍走原生 OLE 拖出（可拖到其他应用）；
 //! - 位移超过阈值才进入拖动态，显示浮动提示；
-//! - 松手时按垃圾桶元素矩形命中：命中 → `onDrop(ids)`，否则静默取消；
+//! - 松手时重新命中：垃圾桶 → `onDrop(ids)`；分区 → `onGroupDrop(完整 ids, groupId)`；
+//! - 未命中目标时取消，不修改数据；
 //! - 失焦 / pointercancel / 卸载一律取消，不留下残留状态或迟到回调。
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -26,10 +27,12 @@ export interface ShelfInternalDragOptions {
   onDrop: (ids: string[]) => void;
   /** Alt 拖动命中分区标题时的目标；返回 null 表示未命中。 */
   getGroupTarget?: (x: number, y: number) => string | null;
-  /** `groupId=null` 表示未分组；与垃圾桶互斥，垃圾桶优先。 */
+  /**
+   * `groupId=null` 表示未分组；与垃圾桶互斥，垃圾桶优先。
+   * 必须接收**完整选择集**：文件夹是否参与归组由业务层（Store）判断并返回
+   * rejected 报告，hook 不得静默过滤，否则用户看不到「有文件夹被排除」。
+   */
   onGroupDrop?: (ids: string[], groupId: string | null) => void;
-  /** 判断条目是否为文件夹；文件夹不参与 Alt 拖动归组，启动前先拦截。 */
-  isFolder?: (id: string) => boolean;
   onCancel?: () => void;
 }
 
@@ -72,7 +75,6 @@ export function useShelfInternalDrag({
   onDrop,
   getGroupTarget,
   onGroupDrop,
-  isFolder,
   onCancel,
 }: ShelfInternalDragOptions): ShelfInternalDragHandlers {
   const optionsRef = useRef({
@@ -81,7 +83,6 @@ export function useShelfInternalDrag({
     onDrop,
     getGroupTarget,
     onGroupDrop,
-    isFolder,
     onCancel,
   });
   optionsRef.current = {
@@ -90,7 +91,6 @@ export function useShelfInternalDrag({
     onDrop,
     getGroupTarget,
     onGroupDrop,
-    isFolder,
     onCancel,
   };
 
@@ -119,14 +119,12 @@ export function useShelfInternalDrag({
     }
     if (drop && session.active && session.overGroupId !== null) {
       suppressUntilRef.current = Date.now() + CLICK_SUPPRESS_MS;
-      // 文件夹固定在固定文件夹区，归组前剔除；垃圾桶路径不受此过滤影响。
-      const groupIds = session.ids.filter((id) => !optionsRef.current.isFolder?.(id));
-      if (groupIds.length > 0) {
-        optionsRef.current.onGroupDrop?.(
-          groupIds,
-          session.overGroupId === "__none__" ? null : session.overGroupId,
-        );
-      }
+      // 完整选择集交给业务层：文件夹是否归组由 Store 判定并在 rejected 中反馈，
+      // 这里不得静默剔除（否则 folder-only 会变成「松手什么都没发生」）。
+      optionsRef.current.onGroupDrop?.(
+        session.ids,
+        session.overGroupId === "__none__" ? null : session.overGroupId,
+      );
       return;
     }
     if (session.active) optionsRef.current.onCancel?.();
@@ -139,7 +137,7 @@ export function useShelfInternalDrag({
       const options = optionsRef.current;
       if (!options.enabled || event.button !== 0 || !event.altKey) return;
       if (ids.length === 0 || sessionRef.current) return;
-      // 文件夹仍可 Alt 拖到垃圾桶删除；只是不能归入分区（松手归组时再剔除）。
+      // 文件夹仍可 Alt 拖到垃圾桶删除；归组时完整集合交给 Store 判定并反馈。
       const movableIds = ids;
       const startX = event.clientX;
       const startY = event.clientY;

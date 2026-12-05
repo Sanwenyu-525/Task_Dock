@@ -55,7 +55,16 @@ export interface ShelfFileOperations {
   copyTextContents(ids: string[]): Promise<void>;
   /** 读取完整条目（列表载荷不含 content）。 */
   getItem(id: string): Promise<ShelfItem>;
-  downloadImageToDirectory(directory: string, url: string): Promise<ShelfDropReport>;
+  /**
+   * 网页图片落点。`directory` 为空表示作为受管原图加入暂存架根；
+   * `groupId` 只在这种根入库分支生效（"none" = 显式未分组），
+   * 物理目录落点不传 groupId，目录语义不受分区影响。
+   */
+  downloadImageToDirectory(
+    directory: string,
+    url: string,
+    groupId?: string,
+  ): Promise<ShelfDropReport>;
   downloadFileToDirectory(directory: string, url: string): Promise<ShelfDropReport>;
   dropPathsToDirectory(directory: string, paths: string[]): Promise<ShelfDropReport>;
   commitPayloadToDirectory(operationId: string, directory: string): Promise<ShelfDropReport>;

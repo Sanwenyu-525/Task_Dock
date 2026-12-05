@@ -148,6 +148,30 @@ function stats(total: number) {
   };
 }
 
+function groupFor(
+  id: string,
+  name: string,
+  over: Partial<{
+    file_count: number;
+    folder_count: number;
+    builtin: boolean;
+  }> = {},
+) {
+  const fileCount = over.file_count ?? 0;
+  const folderCount = over.folder_count ?? 0;
+  return {
+    id,
+    name,
+    builtin: over.builtin ?? id === "shelf-default",
+    sort_order: 0,
+    item_count: fileCount + folderCount,
+    icon_key: "folder" as const,
+    color_token: "neutral" as const,
+    file_count: fileCount,
+    folder_count: folderCount,
+  };
+}
+
 function emit(payload: Record<string, unknown>) {
   for (const handler of [...webview.listeners]) handler({ payload });
 }
@@ -180,6 +204,15 @@ function toastMessages(): string[] {
 
 function lastToast() {
   return useUiStore.getState().toasts.at(-1);
+}
+
+/** 让松手/悬停坐标命中指定元素（自动恢复 elementFromPoint）。 */
+function pointAtElement(el: Element) {
+  const original = document.elementFromPoint;
+  document.elementFromPoint = () => el;
+  return () => {
+    document.elementFromPoint = original;
+  };
 }
 
 async function renderShelf() {
@@ -335,7 +368,7 @@ describe("完整暂存架拖入 · 真实事件链", () => {
       paths,
       "reference",
       "drag",
-      null,
+      "shelf-default",
       expect.stringMatching(/^[0-9a-f]{16}$/),
     );
 
@@ -354,7 +387,7 @@ describe("完整暂存架拖入 · 真实事件链", () => {
 
     act(() => emit({ type: "enter", paths: ["C:\\tmp\\a.png"], position: { x: 10, y: 10 } }));
     expect(container.querySelector(".shelf-workspace.drag-over")).toBeTruthy();
-    expect(container.querySelector(".shelf-dropzone")).toBeTruthy();
+    expect(container.querySelector(".shelf-drop-hint")).toBeTruthy();
 
     act(() => emit({ type: "over", position: { x: 12, y: 12 } }));
     expect(container.querySelector(".shelf-workspace.drag-over")).toBeTruthy();
@@ -362,7 +395,7 @@ describe("完整暂存架拖入 · 真实事件链", () => {
     act(() => emitSession(["C:\\tmp\\a.png"], { x: 12, y: 12 }, { skipOver: true }));
     await waitFor(() => expect(api.shelfAddPaths).toHaveBeenCalledTimes(1));
     expect(container.querySelector(".shelf-workspace.drag-over")).toBeNull();
-    expect(container.querySelector(".shelf-dropzone")).toBeNull();
+    expect(container.querySelector(".shelf-drop-hint")).toBeNull();
   });
 
   it("重复 drop：同一会话只执行一次", async () => {
@@ -389,7 +422,7 @@ describe("完整暂存架拖入 · 真实事件链", () => {
       ["C:\\tmp\\a.png"],
       "reference",
       "drag",
-      null,
+      "shelf-default",
       expect.stringMatching(/^[0-9a-f]{16}$/),
     );
     expect(await screen.findByText("a.png")).toBeTruthy();
@@ -439,7 +472,7 @@ describe("完整暂存架拖入 · 真实事件链", () => {
     await waitFor(() => expect(webview.listeners.size).toBe(1));
     // 进入视图后整页暂存遮罩立即清除（不掩盖目标卡片）。
     expect(container.querySelector(".shelf-workspace.drag-over")).toBeNull();
-    expect(container.querySelector(".shelf-dropzone")).toBeNull();
+    expect(container.querySelector(".shelf-drop-hint")).toBeNull();
   });
 
   it("引用/托管模式切换：传给后端正确的 storageMode", async () => {
@@ -451,7 +484,7 @@ describe("完整暂存架拖入 · 真实事件链", () => {
       ["C:\\tmp\\a.png"],
       "reference",
       "drag",
-      null,
+      "shelf-default",
       expect.stringMatching(/^[0-9a-f]{16}$/),
     ]);
 
@@ -464,7 +497,7 @@ describe("完整暂存架拖入 · 真实事件链", () => {
       ["C:\\tmp\\b.pdf"],
       "managed",
       "drag",
-      null,
+      "shelf-default",
       expect.stringMatching(/^[0-9a-f]{16}$/),
     ]);
     await waitFor(() =>
@@ -557,7 +590,7 @@ describe("完整暂存架拖入 · 失败与空批次", () => {
       ["C:\\tmp\\ok.png"],
       "reference",
       "drag",
-      null,
+      "shelf-default",
       expect.stringMatching(/^[0-9a-f]{16}$/),
     );
     await waitFor(() =>
@@ -766,7 +799,7 @@ describe("完整面板投递区 · 拖放路由", () => {
       // 命中卡片：卡片高亮 + 提示文案与暂存动作可区分
       expect(container.querySelector('[data-drop-target="t1"].is-over')).toBeTruthy();
       expect(screen.getByText("松开鼠标即投递到「工作资料」")).toBeTruthy();
-      expect(container.querySelector(".shelf-dropzone")).toBeNull();
+      expect(container.querySelector(".shelf-drop-hint")).toBeNull();
 
       act(() =>
         emit({
@@ -802,7 +835,7 @@ describe("完整面板投递区 · 拖放路由", () => {
       ["C:\\tmp\\stage.png"],
       "reference",
       "drag",
-      null,
+      "shelf-default",
       expect.stringMatching(/^[0-9a-f]{16}$/),
     );
     expect(api.shelfDropToDirectory).not.toHaveBeenCalled();
@@ -817,7 +850,7 @@ describe("完整面板投递区 · 拖放路由", () => {
       ["C:\\tmp\\nostage.png"],
       "reference",
       "drag",
-      null,
+      "shelf-default",
       expect.stringMatching(/^[0-9a-f]{16}$/),
     );
     expect(api.shelfDropToDirectory).not.toHaveBeenCalled();
@@ -1222,7 +1255,7 @@ describe("完整暂存架拖入 · 文件夹条目作为落点", () => {
       });
       // 悬停文件夹卡片：卡片自身高亮，且不再显示「松开暂存」整页遮罩。
       expect(card!.className).toContain("is-drop-into");
-      expect(container.querySelector(".shelf-dropzone")).toBeNull();
+      expect(container.querySelector(".shelf-drop-hint")).toBeNull();
 
       // 不同格式共用同一条落点链路：图片与文档都放进同一个目录。
       act(() =>
@@ -1532,6 +1565,191 @@ describe("完整暂存架拖入 · 文件夹条目作为落点", () => {
       await waitFor(() => expect(api.dragPayloadDiscard).toHaveBeenCalledWith("op-link"));
       expect(api.shelfDownloadFileToFolder).not.toHaveBeenCalled();
       expect(api.shelfDownloadImageToFolder).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("完整暂存架拖入 · 分区落点路由", () => {
+  const defaultGroup = groupFor("shelf-default", "默认暂存");
+  const workGroup = groupFor("work", "工作资料");
+  const archiveGroup = groupFor("archive", "归档");
+
+  async function renderBoard(groups = [defaultGroup, workGroup, archiveGroup]) {
+    api.shelfGroups.mockResolvedValue(groups);
+    useShelfStore.setState({ groups });
+    const utils = await renderShelf();
+    await waitFor(() =>
+      expect(document.querySelector('[data-shelf-group-id="work"]')).toBeTruthy(),
+    );
+    return utils;
+  }
+
+  it("拖到分区容器：按命中分区传 groupId，并显示目标提示与分区高亮", async () => {
+    const { container } = await renderBoard();
+    const section = container.querySelector<HTMLElement>('[data-shelf-group-id="work"]')!;
+    const restore = pointAtElement(section);
+    const point = { x: 80, y: 80 };
+    try {
+      act(() => emit({ type: "enter", paths: ["C:\\tmp\\a.png"], position: point }));
+
+      const hint = container.querySelector(".shelf-drop-hint");
+      expect(hint?.textContent).toContain("松开后放入「工作资料」");
+      expect(section.className).toContain("is-external-drop-target");
+
+      act(() => emit({ type: "drop", paths: ["C:\\tmp\\a.png"], position: point }));
+
+      await waitFor(() => expect(api.shelfAddPaths).toHaveBeenCalledTimes(1));
+      expect(api.shelfAddPaths.mock.calls[0][3]).toBe("work");
+      expect(container.querySelector(".shelf-drop-hint")).toBeNull();
+      expect(section.className).not.toContain("is-external-drop-target");
+    } finally {
+      restore();
+    }
+  });
+
+  it("分区看板空白处：落入默认暂存，不猜成 first group", async () => {
+    const { container } = await renderBoard();
+    // jsdom 下 elementFromPoint 默认返回 null → 空白/未命中。
+    act(() => emit({ type: "enter", paths: ["C:\\tmp\\b.pdf"], position: { x: 2, y: 2 } }));
+    expect(container.querySelector(".shelf-drop-hint")?.textContent).toContain("默认暂存");
+    act(() => emit({ type: "drop", paths: ["C:\\tmp\\b.pdf"], position: { x: 2, y: 2 } }));
+
+    await waitFor(() => expect(api.shelfAddPaths).toHaveBeenCalledTimes(1));
+    expect(api.shelfAddPaths.mock.calls[0][3]).toBe("shelf-default");
+  });
+
+  it("单分区筛选：没有看板时仍按当前筛选分区落库", async () => {
+    api.shelfGroups.mockResolvedValue([defaultGroup, workGroup]);
+    useShelfStore.setState({
+      groups: [defaultGroup, workGroup],
+      filter: { search: "", kind: "all", group_id: "work", favorite_only: false },
+    });
+    await renderShelf();
+
+    act(() => emitSession(["C:\\tmp\\c.png"], { x: 10, y: 10 }));
+    await waitFor(() => expect(api.shelfAddPaths).toHaveBeenCalledTimes(1));
+    expect(api.shelfAddPaths.mock.calls[0][3]).toBe("work");
+    // 筛选视图没有分区容器，不能伪造分区高亮。
+    expect(document.querySelector(".shelf-drop-hint")).toBeNull();
+  });
+
+  it("使用显式未分组筛选：传 none，不回退默认分区", async () => {
+    api.shelfGroups.mockResolvedValue([defaultGroup, workGroup]);
+    useShelfStore.setState({
+      groups: [defaultGroup, workGroup],
+      filter: { search: "", kind: "all", group_id: "none", favorite_only: false },
+    });
+    await renderShelf();
+
+    act(() => emitSession(["C:\\tmp\\d.png"], { x: 10, y: 10 }));
+    await waitFor(() => expect(api.shelfAddPaths).toHaveBeenCalledTimes(1));
+    expect(api.shelfAddPaths.mock.calls[0][3]).toBe("none");
+  });
+
+  it("拖拽中途分区被删除：明确拒绝且不静默回退默认分区", async () => {
+    const { container } = await renderBoard();
+    const section = container.querySelector<HTMLElement>('[data-shelf-group-id="work"]')!;
+    const restore = pointAtElement(section);
+    const point = { x: 80, y: 80 };
+    try {
+      act(() => emit({ type: "enter", paths: ["C:\\tmp\\e.png"], position: point }));
+      expect(container.querySelector(".shelf-drop-hint")?.textContent).toContain("工作资料");
+
+      // 拖拽中删除分区：旧 DOM 仍在，但 Store 里已不存在 → 必须失效。
+      act(() => {
+        useShelfStore.setState({ groups: [defaultGroup, archiveGroup] });
+      });
+      await waitFor(() => expect(container.querySelector(".shelf-drop-hint")).toBeNull());
+
+      act(() => emit({ type: "drop", paths: ["C:\\tmp\\e.png"], position: point }));
+
+      expect(api.shelfAddPaths).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(lastToast()?.message).toContain("目标分区已不存在"),
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it("载荷迟到：只消费 accepted 时的落点快照，不被新 DOM 改写", async () => {
+    const { container } = await renderBoard();
+    const work = container.querySelector<HTMLElement>('[data-shelf-group-id="work"]')!;
+    const archive = container.querySelector<HTMLElement>('[data-shelf-group-id="archive"]')!;
+    const point = { x: 80, y: 80 };
+    const probe = {
+      kind: "url",
+      count: 1,
+      canShelf: true,
+      canDirectory: false,
+      formats: ["text/uri-list"],
+    };
+    const restoreWork = pointAtElement(work);
+    try {
+      act(() => {
+        emitBridge(BRIDGE_PROBE, { phase: "enter", point, probe });
+        emitBridge(BRIDGE_ACCEPTED, { operationId: "op-snap", point, probe });
+      });
+      // 松手后指针/DOM 已换到另一个分区；载荷此时才到。
+      const restoreArchive = pointAtElement(archive);
+      try {
+        act(() =>
+          emitBridge(BRIDGE_PAYLOAD, {
+            operationId: "op-snap",
+            point: { x: 300, y: 300 },
+            payload: { kind: "url", url: "https://example.com/a", isImage: false },
+            failures: [],
+            skipped: 0,
+          }),
+        );
+      } finally {
+        restoreArchive();
+      }
+
+      await waitFor(() => expect(api.dragPayloadCommitShelf).toHaveBeenCalledTimes(1));
+      expect(api.dragPayloadCommitShelf.mock.calls[0].slice(0, 3)).toEqual([
+        "op-snap",
+        "reference",
+        "work",
+      ]);
+    } finally {
+      restoreWork();
+    }
+  });
+
+  it("网页图片拖到分区：下载为受管原图时带上分区 groupId", async () => {
+    const { container } = await renderBoard();
+    const work = container.querySelector<HTMLElement>('[data-shelf-group-id="work"]')!;
+    const restore = pointAtElement(work);
+    const point = { x: 80, y: 80 };
+    const probe = {
+      kind: "url",
+      count: 1,
+      canShelf: true,
+      canDirectory: false,
+      formats: ["HTML Format", "text/uri-list"],
+    };
+    const url = "https://cdn.example/cover.webp";
+    try {
+      act(() => {
+        emitBridge(BRIDGE_PROBE, { phase: "enter", point, probe });
+        emitBridge(BRIDGE_ACCEPTED, { operationId: "op-group-img", point, probe });
+        emitBridge(BRIDGE_PAYLOAD, {
+          operationId: "op-group-img",
+          point,
+          payload: { kind: "url", url, isImage: true },
+          failures: [],
+          skipped: 0,
+        });
+      });
+
+      await waitFor(() =>
+        expect(api.shelfDownloadImageToFolder).toHaveBeenCalledWith("", url, "work"),
+      );
+      expect(api.dragPayloadCommitShelf).not.toHaveBeenCalled();
+      expect(api.dragPayloadDiscard).toHaveBeenCalledWith("op-group-img");
     } finally {
       restore();
     }
