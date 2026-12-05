@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { attachMainWindow, listTargets } from "./acceptance/cdp-main-window.mjs";
+import { verifyCreativeScenarios } from "./acceptance/novel-cli-creative-scenarios.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
@@ -355,6 +356,7 @@ try {
     await picker.press("Escape");
     return { createdProjectId: external.id };
   });
+  await verifyCreativeScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";

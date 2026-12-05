@@ -70,14 +70,14 @@
 | 既有业务入口 | CLI 对应 / 当前进度 |
 |---|---|
 | `novel_character_arc_snapshot` | `arc snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_character_arc_save` | `arc save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_character_arc_save` | `arc save`。真实 CLI 和 WebView2 验证外部新建弧光在当前人物列表出现。 |
 | `novel_character_arc_delete` | `arc delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
-| `novel_character_arc_node_save` | `arc-node save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_character_arc_node_save` | `arc-node save`。真实 CLI 和 WebView2 验证外部新建节点在已打开的弧光中出现。 |
 | `novel_character_arc_node_delete` | `arc-node delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
-| `novel_relation_stage_save` | `relation-stage save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_relation_stage_save` | `relation-stage save`。真实 CLI 和 WebView2 验证外部新建阶段显示在所属关系下。 |
 | `novel_relation_stage_delete` | `relation-stage delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_story_thread_snapshot` | `thread snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_story_thread_save` | `thread save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_story_thread_save` | `thread save`。真实 CLI 和 WebView2 验证外部新建、桌面旧草稿拒绝、采用新版后的桌面保存与 CLI 回读。 |
 | `novel_story_thread_delete` | `thread delete-impact/delete`；完整关联/历史指纹与真实 CLI 确认删除通过，原生待验 |
 | `novel_story_thread_links_set` | `thread links-set`；共享版本、完整替换、长载荷文件与真实 CLI 进程通过，原生待验 |
 | `novel_continuity_snapshot` | `continuity snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
@@ -100,12 +100,12 @@
 | `novel_review_issue_delete` | `review-issue delete-impact/delete`；确认、历史清理、父版本与真实 CLI 进程通过，原生联动待验 |
 | `novel_story_planning_snapshot` | `planning snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_brief_save` | `brief get/save`；共享版本、冻结重放、长梗概文件与真实进程通过，原生概览已验证自动接收 CLI 修改 |
-| `novel_outline_node_save` | `outline save`；原子关联、版本、隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_outline_node_save` | `outline save`。真实 CLI 和 WebView2 验证外部新建节点带剧情线关联，桌面改名及 CLI 回读。 |
 | `novel_outline_node_delete` | `outline delete-impact/delete`；子树/弧光影响与真实 CLI 进程通过，原生待验 |
 | `novel_outline_node_move` | `outline move`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_outline_reorder` | `outline reorder`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
-| `novel_plotline_save` | `plotline get/save`；共享聚合版本、Unicode长度与真实进程通过，原生待验 |
-| `novel_plotline_delete` | `plotline delete-impact/delete`；完整关联指纹、显式确认与弱引用保留通过，原生待验 |
+| `novel_plotline_save` | `plotline get/save`。真实 CLI 和 WebView2 验证外部新建与桌面改名回读。 |
+| `novel_plotline_delete` | `plotline delete-impact/delete`。真实 CLI 验证完整关联指纹和弱引用保留，真实 WebView2 验证影响计数、桌面确认、节点解绑及正文保留。 |
 | `novel_plotline_reorder` | `plotline reorder`；完整集合、聚合版本与冻结重放通过，原生待验 |
 | `novel_outline_node_plotlines_set` | `outline plotlines-set`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_timeline_snapshot` | `timeline snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
