@@ -32,7 +32,7 @@
 | 开发事项详情 | 已实现（`development item get`） | 已实现（`taskdock_development_get_item`） | 已实现（`GET .../development/items/{id}`） | 未开放 | 不存在与跨项目统一为资源不可访问 |
 | 创建开发事项 | 已实现（`development item save`） | 已实现（`taskdock_development_save_item`） | 已实现（`POST .../development/items`） | 未开放 | 创建省略 `id/expected_revision` |
 | 更新开发事项 | 已实现 | 已实现 | 已实现（`PUT .../development/items/{id}`） | 未开放 | 必须带 `expected_revision`；缺省字段保留 |
-| 删除开发事项 | **未开放** | 未开放 | 未开放 | 未开放 | 桌面删除会级联子事项，Agent 语义待定 |
+| 共用事项删除与影响预览 | 已实现（`project item delete-impact|delete`） | 未开放 | 未开放 | 未开放 | 支持五类项目；须确认预览版本与指纹，有子项须明确允许级联 |
 | 删除 | **未实现（默认关闭）** | 未实现 | 未实现 | 未实现 | 破坏性能力不在本轮开放 |
 | 远程访问 | 未实现 | 未实现 | 未实现（设置项仅展示为未开放） | 未实现 | 只在 loopback |
 

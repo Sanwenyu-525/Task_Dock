@@ -598,5 +598,7 @@ npm run cargo -- test commands::project_workspace --lib
 | 数据合法性 | 空/超长标题、非法状态、超长阶段、超大 metadata、非法 JSON、缺失父级、父子循环、不存在事项 |
 | 兼容性 | general/novel/ai_comic/game 四种共享事项仍可创建、列表并返回 revision |
 
-未覆盖：真实 `taskdock` 二进制端到端进程调用、HTTP 网络层、Windows 桌面 UI 同时操作同一
-事项的交互级冲突、Agent 删除（本轮未开放）。这些不能由上述单元测试替代。
+上表原批次未覆盖真实 `taskdock` 进程、HTTP 网络层和 Windows 事项交互冲突。2026-12-05
+补测公共 CLI 独立进程，覆盖事项版本冲突、过期删除预览、明确级联、重放和撤权。通用桌面删除覆盖
+等待预览、显示子项数、取消不写、确认携带同一次预览等组件回归。原生级联删除和 HTTP 不计入该证据，
+实际结果见[开发记录](../development/novel-story-planning-cli.md#共用事项删除2026-12-05)。

@@ -469,6 +469,6 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 
 ### 公共写作事项的额外链路（2026-12-04，进行中）
 
-已发布小说专业IPC的82项覆盖与119项操作清单，不包含公共项目服务的写作事项、普通任务关联和设置。联合检查确认 `development item` 限定开发项目，不能用于小说事项；现新增公共 `project item list|get|save --project-id ID`，沿用事项原生业务核心、身份权限、版本与幂等，不扩充小说领域计数，也不新增MCP/REST/文件接口。参数与兼容边界见[共用事项CLI规范](../agent-workspace/development-items-acceptance.md#10-共用事项-cli-与小说写作事项2026-12-04)。
+已发布小说专业IPC的82项覆盖与119项操作清单，另有公共项目服务的写作事项、普通任务关联和设置。公共 `project item list|get|save|delete-impact|delete --project-id ID` 支持小说及其他项目类型，沿用事项原生业务核心、身份权限、版本与幂等。Development 专用别名限定开发项目。本组不扩充小说领域计数，MCP/REST/文件入口范围保持。参数与兼容边界见[共用事项CLI规范](../agent-workspace/development-items-acceptance.md#10-共用事项-cli-与小说写作事项2026-12-04)。
 
-原生已验证概览接收CLI企划修改、人物草稿冲突/重读/明确放弃、带强弱引用的人物删除，以及世界观CLI刷新与原生保存的双向版本流；已发现并修正人物页根容器方向错误。具体源码、实测范围及证据见[开发记录](../development/novel-story-planning-cli.md)。公共事项删除、最新CLI与界面联合流程、世界观和本章资料等原生场景仍待继续，不把这些未验收项计为整个工作空间闭环。Breaking Change: No。
+原生已验证概览接收 CLI 企划修改、人物草稿冲突与删除、世界观双向版本流、写作事项双向刷新、CLI 关联任务后从界面解除，以及本章资料接收引用备注更新。共用事项删除已通过独立 CLI 进程和桌面组件回归；桌面级联删除、世界观删除、项目设置同步及本章资料旧草稿冲突仍待原生验证。证据见[开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No。

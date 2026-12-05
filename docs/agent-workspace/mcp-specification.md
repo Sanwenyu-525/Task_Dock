@@ -195,4 +195,4 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 `projects.write` 且项目 `active`，进入统一操作记录并以真实事项 ID 登记
 `development.item`；`requestId` 相同且业务输入一致时只写一次。`input` 中
 `stage`/`metadata_json`/`parent_id` 缺省保留，显式 `null` 分别清空阶段、重置元数据、
-解除父级；更新必须带 `expected_revision`，冲突不覆盖。Agent 删除未开放。
+解除父级；更新必须带 `expected_revision`，冲突不覆盖。MCP 未开放事项删除。

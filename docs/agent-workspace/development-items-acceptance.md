@@ -5,7 +5,7 @@
 **CONDITIONAL PASS**：开发事项的列表、详情、创建、更新已在 CLI / MCP / REST 与桌面端共用同一
 `workspace_items` 业务核心；跨入口一致性、revision 冲突、幂等、权限、项目隔离、字段校验与
 其他四类工作空间兼容性均已用真实 SQLite 测试通过。条件项为：本轮结束前的全量复跑被其他任务
-正在编辑的未提交模块阻塞，且 Agent 删除未开放。
+正在编辑的未提交模块阻塞。公共 CLI 删除的独立验收见第 10 节。
 
 ## 2. 实际实现
 
@@ -15,7 +15,7 @@
 | 详情 | `development item get` | `taskdock_development_get_item` | `GET .../development/items/{itemId}` |
 | 创建 | `development item save` | `taskdock_development_save_item` | `POST .../development/items` |
 | 更新 | `development item save` | `taskdock_development_save_item` | `PUT .../development/items/{itemId}` |
-| 删除 | 未开放 | 未开放 | 未开放 |
+| 删除 | 通过公共 `project item delete`，见第 10 节 | 未开放 | 未开放 |
 
 列表支持 `parent_id`、`stage`、`status`、`limit`、`offset`。创建省略 `id/expected_revision`；
 更新必须提供 `expected_revision`。保存返回 `{item,id,projectId,revision}`。
@@ -43,7 +43,7 @@
 - 写入要求 `projects.write`、项目 `active`、`kind=development`；归档只读。
 - REST 使用 `RequestCacheGuard` + `OperationGuard`，MCP/CLI 进入既有幂等与 Operation 管线。
 - 跨项目事项、跨项目父级统一「资源不可访问」；重放按当前授权重新检查。
-- Agent 删除未开放：桌面删除会级联子事项，尚无 Agent 级确认与审计语义。
+- 本节首次验收时 Agent 删除尚未开放。第 10 节补记公共 CLI 的级联确认与审计；Development 专用别名不提供删除。
 
 ## 5. 实际检查
 
@@ -108,6 +108,10 @@ skill / generation` 帮助文本。该不一致在 `HEAD` 已存在，属于其�
 
 共享实现现在位于 `agent_access/service/workspace_items.rs`；Development 的 CLI/MCP/REST 保留薄包装与原类型门禁。公共与领域命令复用既有幂等执行核心，不新增身份、缓存表或版本系统；`development.item` 是既有事项版本/Operation 资源命名空间，公共命令仍复用以保持原生版本兼容，动作名为 `workspace.item.save`。等号形式的 CLI 参数也参与提交前的项目根绑定。
 
-界面通过既有 Operation 同步器刷新事项和任务关联，不整页重载布局；隐藏期间暂停，恢复补读。项目切换和每条读取通道的代次校验防止旧响应覆盖新列表。事项删除 CLI 仍未开放，原生删除级联与确认语义仍须继续整合；不能将这三条读写入口记作删除链路完成。
+界面通过既有 Operation 同步器定向刷新事项和任务关联；隐藏期间暂停，恢复补读。项目切换和每条读取通道的代次校验防止旧响应覆盖新列表。
+
+`taskdock project item delete-impact --project-id ID --item-id ID` 返回 `projectId`、`target`（含 `id` 和 `revision`）、`impact.descendantsDeleted`、`impact.gameLinksDeleted` 及 `previewHash`。`taskdock project item delete --project-id ID --payload JSON` 接收 `id`、`expectedRevision`、`previewHash` 和 `confirm: true`。存在子事项时，还须明确传入 `cascadeChildren: true`。根事项、任一子项或受影响的游戏对象关联变更后需重新预览。删除只解除与被删事项的游戏对象关联，游戏对象、章节、人物和项目任务关联保留。
+
+删除和全部被删事项的版本、CLI `workspace.item.delete` Operation 及响应缓存同事务提交。注册 Agent 重放时仍检查当前项目授权。通用桌面事项页使用独立 `workspace_item_delete_checked` IPC 读取影响、显示子事项数量并确认同一次预览，旧 IPC 和 Development 专用入口维持原契约。
 
 验证证据与未覆盖边界统一见[小说接入开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No；无新表、迁移、依赖或新的 MCP/REST 承诺。

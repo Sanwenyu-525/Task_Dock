@@ -238,4 +238,4 @@ GET 列表使用 `limit` / `offset`，任务证据列表额外使用 `task_id`�
   `RequestCacheGuard` + `OperationGuard`，以真实事项 ID 登记 `development.item`。
   更新必须带 `expected_revision`，冲突返回版本冲突且不写入；`stage`/`metadata_json`/
   `parent_id` 缺省保留，显式 `null` 分别清空阶段、重置元数据、解除父级。返回
-  `{item,id,projectId,revision}`。Agent 删除未开放；Breaking Change: No。
+  `{item,id,projectId,revision}`。REST 未开放事项删除；Breaking Change: No。

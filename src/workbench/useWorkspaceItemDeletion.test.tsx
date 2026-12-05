@@ -11,7 +11,7 @@ vi.mock("../workspace/workspaceItemDeletion", () => ({ previewWorkspaceItemDelet
 const item = { id: "a", projectId: "project", title: "旧列表标题" } as WorkspaceItem;
 const preview: WorkspaceItemDeletePreview = {
   projectId: "project", target: { id: "a", title: "当前标题", revision: 6 },
-  impact: { descendantsDeleted: 2 }, previewHash: "a".repeat(64),
+  impact: { descendantsDeleted: 2, gameLinksDeleted: 0 }, previewHash: "a".repeat(64),
 };
 
 beforeEach(() => {

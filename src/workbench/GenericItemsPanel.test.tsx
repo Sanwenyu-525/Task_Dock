@@ -13,6 +13,10 @@ import type { GenericItemsPanelProps } from "./GenericItemsPanel";
 import type { WorkspaceItem } from "../lib/contracts/models";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import { activeModuleGuard, dirtyModuleGuard } from "../lib/moduleGuard";
+import type { WorkspaceItemDeletePreview } from "../workspace/workspaceItemDeletion";
+
+const { previewDeletion } = vi.hoisted(() => ({ previewDeletion: vi.fn() }));
+vi.mock("../workspace/workspaceItemDeletion", () => ({ previewWorkspaceItemDeletion: previewDeletion }));
 
 const todoItem: WorkspaceItem = {
   id: "i1",
@@ -65,6 +69,7 @@ const novelStats: NovelOverviewStats = {
 
 function props(overrides: Partial<GenericItemsPanelProps> = {}): GenericItemsPanelProps {
   return {
+    projectId: "p1",
     items: [],
     status: "ready",
     error: null,
@@ -75,7 +80,7 @@ function props(overrides: Partial<GenericItemsPanelProps> = {}): GenericItemsPan
     emptyHint: "还没有开发事项。",
     onAddItem: vi.fn(async () => "ok" as const),
     onCycleItemStatus: vi.fn(async () => undefined),
-    onRemoveItem: vi.fn(async () => undefined),
+    onRemoveItem: vi.fn(async () => "ok" as const),
     onOpenOverview: vi.fn(),
     onRetry: vi.fn(),
     novelStats: null,
@@ -275,21 +280,29 @@ describe("GenericItemsPanel 快速添加草稿守卫", () => {
 });
 
 describe("GenericItemsPanel 删除确认", () => {
-  it("先打开确认框；取消不调删除接口，确认后才删除", async () => {
-    const onRemoveItem = vi.fn(async () => undefined);
+  it("预览完成后显示级联数量，取消不删除，确认携带该次预览", async () => {
+    const pending = deferred<WorkspaceItemDeletePreview>();
+    const preview = { projectId: "p1", target: { id: "i1", title: todoItem.title, revision: 4 },
+      impact: { descendantsDeleted: 2, gameLinksDeleted: 1 }, previewHash: "a".repeat(64) };
+    previewDeletion.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(preview);
+    const onRemoveItem = vi.fn(async () => "ok" as const);
     render(<GenericItemsPanel {...props({ items: [todoItem], onRemoveItem })} />);
 
     fireEvent.click(screen.getByRole("button", { name: "删除事项「补全第二章」" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => pending.resolve(preview));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("删除事项？");
     expect(dialog.textContent).toContain("补全第二章");
+    expect(dialog.textContent).toContain("2 个子事项");
+    expect(dialog.textContent).toContain("1 条游戏对象关联");
 
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(onRemoveItem).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "删除事项「补全第二章」" }));
-    fireEvent.click(await screen.findByRole("button", { name: "删除事项" }));
-    await waitFor(() => expect(onRemoveItem).toHaveBeenCalledWith(todoItem));
+    fireEvent.click(await screen.findByRole("button", { name: "删除事项和子项" }));
+    await waitFor(() => expect(onRemoveItem).toHaveBeenCalledWith(todoItem, preview));
   });
 });
 

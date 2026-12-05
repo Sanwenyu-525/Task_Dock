@@ -822,19 +822,6 @@ export default function ProjectWorkspacePanel({
     [context, onNotice, archived],
   );
 
-  const removeItem = useCallback(
-    async (item: Parameters<typeof context.removeItem>[0]) => {
-      if (archived) {
-        onNotice("error", "项目已归档：请先恢复为进行中，再删除事项");
-        return;
-      }
-      const result = await context.removeItem(item);
-      if (result === "failed") onNotice("error", "删除事项失败");
-      if (result === "stale") onNotice("info", "项目已切换，本次操作未提交");
-    },
-    [context, onNotice, archived],
-  );
-
   const addTaskLink = useCallback(
     async (taskId: string) => {
       if (archived) {
@@ -1337,6 +1324,7 @@ export default function ProjectWorkspacePanel({
           <ItemsPanel key={`dev-items:${devPageProps.projectId}`} {...devPageProps} />
         ) : (
           <GenericItemsPanel
+            projectId={project.id}
             focusItem={visualItemHere}
             onFocusItemConsumed={(token) => {
               setVisualItemFocus((current) => current?.token === token ? null : current);
@@ -1351,7 +1339,7 @@ export default function ProjectWorkspacePanel({
             emptyHint={ITEMS_EMPTY_HINT[profile.kind]}
             onAddItem={addItem}
             onCycleItemStatus={cycleItemStatus}
-            onRemoveItem={removeItem}
+            onRemoveItem={context.removeItem}
             onOpenOverview={() => void switchModule("overview")}
             onRetry={() => void context.reload()}
             novelStats={novelStats}

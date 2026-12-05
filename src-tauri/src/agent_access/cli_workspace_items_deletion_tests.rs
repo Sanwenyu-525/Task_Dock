@@ -13,12 +13,19 @@ fn confirmation(preview: &Value, cascade: bool) -> Value {
     })
 }
 
-fn delete_args(input: &Value) -> Vec<String> {
-    ["project", "item", "delete", "--project-id=n", "--payload"]
-        .into_iter()
-        .map(str::to_string)
-        .chain(std::iter::once(input.to_string()))
-        .collect()
+fn delete_args(project: &str, input: &Value) -> Vec<String> {
+    [
+        "project",
+        "item",
+        "delete",
+        "--project-id",
+        project,
+        "--payload",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .chain(std::iter::once(input.to_string()))
+    .collect()
 }
 
 #[test]
@@ -50,7 +57,7 @@ fn deletion_rechecks_descendants_and_replays_the_confirmed_result() {
         run(
             &db,
             &p,
-            delete_args(&confirmation(&first, false)),
+            delete_args("n", &confirmation(&first, false)),
             "no-cascade"
         ),
         Err(AppError::Validation(_))
@@ -72,7 +79,7 @@ fn deletion_rechecks_descendants_and_replays_the_confirmed_result() {
         run(
             &db,
             &p,
-            delete_args(&confirmation(&first, true)),
+            delete_args("n", &confirmation(&first, true)),
             "stale-delete"
         ),
         Err(AppError::Conflict(_))
@@ -80,13 +87,13 @@ fn deletion_rechecks_descendants_and_replays_the_confirmed_result() {
     assert_eq!(workspace_item_list_impl(&db, "n").unwrap().len(), 3);
 
     let accepted = confirmation(&second, true);
-    let deleted = run(&db, &p, delete_args(&accepted), "confirmed-delete")
+    let deleted = run(&db, &p, delete_args("n", &accepted), "confirmed-delete")
         .unwrap()
         .data;
     assert_eq!(deleted["revision"], 2);
     assert_eq!(deleted["impact"]["descendantsDeleted"], 2);
     assert_eq!(
-        run(&db, &p, delete_args(&accepted), "confirmed-delete")
+        run(&db, &p, delete_args("n", &accepted), "confirmed-delete")
             .unwrap()
             .data,
         deleted
@@ -99,7 +106,7 @@ fn deletion_rechecks_descendants_and_replays_the_confirmed_result() {
         Ok(())
     }).unwrap();
     crate::mcp::auth::revoke_project(&db, p.agent_row_id.as_deref().unwrap(), "n").unwrap();
-    assert!(run(&db, &p, delete_args(&accepted), "confirmed-delete").is_err());
+    assert!(run(&db, &p, delete_args("n", &accepted), "confirmed-delete").is_err());
 }
 
 #[test]
@@ -126,13 +133,75 @@ fn malformed_cross_project_cascade_is_blocked_before_disclosing_impact() {
         run(
             &db,
             &p,
-            delete_args(&confirmation(&prior, true)),
+            delete_args("n", &confirmation(&prior, true)),
             "foreign-delete"
         ),
         Err(AppError::Conflict(_))
     ));
     assert_eq!(workspace_item_list_impl(&db, "d").unwrap().len(), 1);
     assert_eq!(workspace_item_list_impl(&db, "n").unwrap().len(), 1);
+}
+
+#[test]
+fn game_association_changes_invalidate_the_preview_and_preserve_the_game_object() {
+    let (db, p) = fixture();
+    let item = save(&db, &p, "g", json!({"title":"游戏事项"}), "game-item").unwrap();
+    let id = item["id"].as_str().unwrap();
+    let impact = || {
+        read(&db, &p, "g", "delete-impact", &["--item-id", id])
+            .unwrap()
+            .data
+    };
+    let old = impact();
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO game_content_objects (id,project_id,object_type,name,created_at,updated_at)
+             VALUES ('obj','g','system','游戏系统','t','t')", [],
+        )?;
+        conn.execute(
+            "INSERT INTO game_content_item_links (id,project_id,object_id,item_id,created_at,updated_at)
+             VALUES ('link','g','obj',?1,'t','t')", [id],
+        )?;
+        Ok(())
+    }).unwrap();
+    assert_eq!(old["impact"]["gameLinksDeleted"], 0);
+    let linked = impact();
+    assert_eq!(linked["impact"]["gameLinksDeleted"], 1);
+    assert_eq!(linked["target"]["revision"], old["target"]["revision"]);
+    assert!(matches!(
+        run(
+            &db,
+            &p,
+            delete_args("g", &confirmation(&old, false)),
+            "game-stale"
+        ),
+        Err(AppError::Conflict(_))
+    ));
+
+    let deleted = run(
+        &db,
+        &p,
+        delete_args("g", &confirmation(&linked, false)),
+        "game-delete",
+    )
+    .unwrap()
+    .data;
+    assert_eq!(deleted["impact"]["gameLinksDeleted"], 1);
+    db.with_read(|conn| {
+        let objects: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM game_content_objects WHERE id='obj'",
+            [],
+            |r| r.get(0),
+        )?;
+        let links: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM game_content_item_links WHERE id='link'",
+            [],
+            |r| r.get(0),
+        )?;
+        assert_eq!((objects, links), (1, 0));
+        Ok(())
+    })
+    .unwrap();
 }
 
 #[test]

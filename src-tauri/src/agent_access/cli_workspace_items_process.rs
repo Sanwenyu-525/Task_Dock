@@ -173,6 +173,7 @@ fn verify_deletion(db: &Db, invoke: &impl Fn(Vec<String>, i32) -> Value, id: &st
     let old = preview();
     assert_eq!(old["projectId"], "cli-novel");
     assert_eq!(old["impact"]["descendantsDeleted"], 1);
+    assert_eq!(old["impact"]["gameLinksDeleted"], 0);
     invoke(delete(&old, false, "common-delete-implicit"), 4);
     invoke(
         save_args(

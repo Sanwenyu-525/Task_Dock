@@ -255,7 +255,14 @@ taskdock development item save --project-id <开发项目ID> --request-id <请�
 清空阶段、重置元数据、解除父级；`title` 最多 240 字符，`stage` 最多 64 字符，
 `metadata_json` 须为合法 JSON 且不超过 64 KiB，状态只允许
 `todo/doing/blocked/done/archived`。写入进入既有幂等与 Operation 记录，返回
-`{item,id,projectId,revision}`。Agent 删除未开放。
+`{item,id,projectId,revision}`。`development item` 仍只提供列表、详情和保存。
+
+### 共用事项（2026-12-05）
+
+`project item list|get|save|delete-impact|delete` 可用于五类已登记的工作空间。删除先运行
+`taskdock project item delete-impact --project-id ID --item-id ID --json`，再将该次预览的版本与指纹提交给
+`taskdock project item delete --project-id ID --payload JSON --request-id ID --json`。
+完整字段、确认、级联和兼容规则见[共用事项接入](development-items-acceptance.md#10-共用事项-cli-与小说写作事项2026-12-04)。
 
 ### 小说卷/章删除（2026-11-30，增量验收中）
 

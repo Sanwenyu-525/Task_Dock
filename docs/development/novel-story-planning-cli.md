@@ -189,4 +189,12 @@ CLI授权、计数、内容与资源版本来自同一SQLite读取快照。最�
 
 原生还复现人物页标题与分栏挤在同一横排：根容器继承flex默认row，在共享布局加入PageHeader后留下大块空白并挤压编辑区。仅在人物页作用域补 `flex-direction: column`，重启本任务Vite清除隔离目录被忽略监听的旧缓存后，原生确认标题在上、完整分栏在下。删除文案中的“剧情线弱引用”同时更正为实际的“伏笔与线索弱引用”。
 
-待继续：公共事项删除的级联预览/并发确认整合、公共事项当前CLI进程与原生刷新联合验证、世界观删除与本章资料原生联动及其余共享项目链路。`commands/project_workspace/items.rs` 存在其他任务的未提交任务解绑修复，已请求确认写入结束；目前未改动该文件。文档影响检查更新原接入文档、功能矩阵及本记录，无新需求、数据库迁移、依赖或启动方式变化，无需新建ADR。
+新版隔离 Dev 实例补验写作事项与任务关联。CLI 改写事项名称时，已打开列表自动更新，随后从界面变更状态，CLI 读回 `doing`、revision 3。CLI 关联新任务后，已打开列表自动出现该任务，界面解除关联后 SQLite 确认关联行消失而任务行还在。证据见 `native-current-items-runtime.json`、`native-current-items-roundtrip.json`、`native-current-items-ui-steps.jsonl`。本章资料已验证 CLI 更新引用备注后面板自动显示新值，正文保留；该笔证据 `native-current-ref-conflict.json` 未覆盖旧草稿冲突。
+
+## 共用事项删除（2026-12-05）
+
+公共 CLI 与通用桌面事项页共用级联删除核心。预览指纹覆盖实际外键子树、受影响的游戏对象关联及版本，确认在写事务内重算。缺少这一维度时，新增游戏对象关联仍会级联移除且旧预览照样可用；现在关联变更要求重新确认，游戏对象保留。新桌面命令名称与旧命令分开，避免旧构建把预览当成直接删除。此处无需修改任务解绑所在的 `items.rs`。
+
+实际独立 CLI 进程专项通过，覆盖小说过期预览、明确级联、跨进程重放一次、撤权拒绝及 SQLite 写入检查；证据见 `common-item-delete-real-process.log`、`common-item-delete-process-binaries.json`。随后加入游戏对象关联后，当前工作树 MSVC 构建和 Rust 定向 10 项通过，证据见 `common-item-delete-game-links-rust.log`。桌面组件已验证确认框显示子项与游戏对象关联数量、取消不写和提交携带原预览，最新整组测试与 TypeScript 见 `common-item-delete-settings-ui-final.log`、`common-item-delete-settings-typecheck-final.log`。
+
+仍待原生 Dev 确认桌面事项级联删除、世界观删除、项目设置双向同步、本章资料旧稿冲突。文档已同步原公共接口说明、功能矩阵和小说接入清单。Breaking Change: No；无数据库迁移、依赖或启动方式变化。

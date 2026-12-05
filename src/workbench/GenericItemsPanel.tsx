@@ -22,11 +22,14 @@ import Select from "../components/ui/Select";
 import { ConfirmDialog, SearchField, WorkspaceState } from "../components/ui";
 import type { WorkspaceItem, WorkspaceKind } from "../lib/contracts/models";
 import type { WorkspaceLoadStatus } from "../workspace/useWorkspaceProjectContext";
+import type { WorkspaceProjectContext } from "../workspace/workspaceProjectContextTypes";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import { ITEM_STATUS_LABEL, formatWordCount } from "./projectPanelText";
 import { useModuleGuard } from "../lib/moduleGuard";
+import { useWorkspaceItemDeletion } from "./useWorkspaceItemDeletion";
 
 export interface GenericItemsPanelProps {
+  projectId: string;
   items: WorkspaceItem[];
   status: WorkspaceLoadStatus;
   /** 读取失败原因；status=error 且无缓存数据时显示错误态而不是空态。 */
@@ -42,7 +45,7 @@ export interface GenericItemsPanelProps {
   /** 新增事项：父级负责标题校验、归档拦截与 IPC，返回结果供本组件决定是否清空输入。 */
   onAddItem: (title: string, stage: string) => Promise<"ok" | "failed" | "stale" | undefined>;
   onCycleItemStatus: (item: WorkspaceItem) => Promise<void>;
-  onRemoveItem: (item: WorkspaceItem) => Promise<void>;
+  onRemoveItem: WorkspaceProjectContext["removeItem"];
   onOpenOverview: () => void;
   focusItem?: VisualWorkspaceItemFocus | null;
   onFocusItemConsumed?: (token: number) => void;
@@ -55,6 +58,7 @@ export interface GenericItemsPanelProps {
 }
 
 export default function GenericItemsPanel({
+  projectId,
   items,
   status,
   error,
@@ -83,9 +87,9 @@ export default function GenericItemsPanel({
   /** 新增在途：防止重复提交；在途期间输入与按钮置灰。 */
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
-  /** 待删除事项：危险操作先经确认框，确认后再调父级删除。 */
-  const [deleteTarget, setDeleteTarget] = useState<WorkspaceItem | null>(null);
-  const [removingId, setRemovingId] = useState<string | null>(null);
+  const deletion = useWorkspaceItemDeletion(projectId, archived, onRemoveItem);
+  const childCount = deletion.target?.impact.descendantsDeleted ?? 0;
+  const gameLinkCount = deletion.target?.impact.gameLinksDeleted ?? 0;
   const titleInputRef = useRef<HTMLInputElement>(null);
   const focusedVisualRow = useRef<HTMLDivElement>(null);
   const consumedVisualItem = useRef(0);
@@ -228,19 +232,9 @@ export default function GenericItemsPanel({
     }
   }
 
-  async function confirmRemove() {
-    if (!deleteTarget || removingId) return;
-    setRemovingId(deleteTarget.id);
-    try {
-      await onRemoveItem(deleteTarget);
-    } finally {
-      setRemovingId(null);
-      setDeleteTarget(null);
-    }
-  }
-
   return (
         <div className="ws-items-page">
+          {deletion.error && <p className="ws-meta" role="alert">{deletion.error}</p>}
           <section className="ws-items-quick" aria-label={`快速添加${itemsNoun}`}>
             <div className="ws-items-quick-head">
               <span className="ws-items-quick-icon" aria-hidden="true">
@@ -403,8 +397,9 @@ export default function GenericItemsPanel({
                           <button
                             type="button"
                             className="ws-btn ws-btn-quiet"
-                            onClick={() => setDeleteTarget(it)}
-                            disabled={archived || removingId !== null}
+                            onClick={() => void deletion.preview(it)}
+                            disabled={archived || deletion.busyId !== null || deletion.target !== null}
+                            aria-busy={deletion.busyId === it.id}
                             aria-label={`删除事项「${it.title}」`}
                             data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除事项"}
                           >
@@ -661,20 +656,17 @@ export default function GenericItemsPanel({
           </div>
 
           <ConfirmDialog
-            open={deleteTarget !== null}
+            open={deletion.target !== null}
             title="删除事项？"
             danger
-            confirmLabel="删除事项"
-            detail={
-              deleteTarget
-                ? `「${deleteTarget.title}」将从${itemsNoun}中移除；不会删除关联章节、人物等其他资料。`
-                : undefined
-            }
-            busy={removingId !== null}
-            onCancel={() => {
-              if (removingId === null) setDeleteTarget(null);
-            }}
-            onConfirm={() => void confirmRemove()}
+            confirmLabel={childCount > 0 ? "删除事项和子项" : "删除事项"}
+            detail={deletion.target && (
+              `将删除「${deletion.target.target.title}」${childCount ? `及其 ${childCount} 个子事项` : ""}。` +
+              (gameLinkCount ? `将解除 ${gameLinkCount} 条游戏对象关联，游戏对象会保留。` : "关联章节、人物等资料会保留。")
+            )}
+            busy={deletion.busyId !== null}
+            onCancel={deletion.cancel}
+            onConfirm={() => void deletion.confirm()}
           />
         </div>
   );

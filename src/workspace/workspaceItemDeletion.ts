@@ -4,7 +4,7 @@ import type { WorkspaceItem } from "../lib/bridge";
 export interface WorkspaceItemDeletePreview {
   projectId: string;
   target: { id: string; title: string; revision: number };
-  impact: { descendantsDeleted: number };
+  impact: { descendantsDeleted: number; gameLinksDeleted: number };
   previewHash: string;
 }
 
@@ -15,7 +15,8 @@ export async function previewWorkspaceItemDeletion(item: WorkspaceItem): Promise
   });
   if (preview?.projectId !== item.projectId || preview.target?.id !== item.id ||
       typeof preview.target.title !== "string" || !isCount(preview.target.revision) ||
-      !isCount(preview.impact?.descendantsDeleted) || typeof preview.previewHash !== "string" ||
+      !isCount(preview.impact?.descendantsDeleted) || !isCount(preview.impact?.gameLinksDeleted) ||
+      typeof preview.previewHash !== "string" ||
       !/^[a-f0-9]{64}$/.test(preview.previewHash)) {
     throw new Error("无法确认事项的删除范围，请重新读取后再试");
   }

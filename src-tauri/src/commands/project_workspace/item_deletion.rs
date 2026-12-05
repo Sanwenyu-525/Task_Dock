@@ -25,6 +25,7 @@ pub struct ItemDeleteTarget {
 #[serde(rename_all = "camelCase")]
 pub struct ItemDeleteImpact {
     pub descendants_deleted: usize,
+    pub game_links_deleted: usize,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -128,6 +129,10 @@ struct AffectedItemVersion {
     updated_at: String,
 }
 
+const ITEM_SUBTREE: &str = "WITH RECURSIVE subtree(item_id) AS (
+    SELECT ?1 UNION SELECT w.id FROM workspace_items w JOIN subtree s ON w.parent_id=s.item_id
+)";
+
 fn collect_impact(
     conn: &Connection,
     project_id: &str,
@@ -136,9 +141,7 @@ fn collect_impact(
     let target = workspace_item_get_in_conn(conn, project_id, id)?;
     // 遍历实际外键级联范围。旧数据若存在跨项目父子关系，拒绝继续并避免披露影响详情。
     let mut statement = conn.prepare(&format!(
-        "WITH RECURSIVE subtree(item_id) AS (
-             SELECT ?1 UNION SELECT w.id FROM workspace_items w JOIN subtree s ON w.parent_id=s.item_id
-         ) SELECT {ITEM_COLUMNS} FROM workspace_items WHERE id IN (SELECT item_id FROM subtree)
+        "{ITEM_SUBTREE} SELECT {ITEM_COLUMNS} FROM workspace_items WHERE id IN (SELECT item_id FROM subtree)
          ORDER BY id"
     ))?;
     let rows = statement.query_map([id], |row| {
@@ -148,7 +151,7 @@ fn collect_impact(
         Ok(item)
     })?;
     let mut digest = Sha256::new();
-    digest.update(b"workspace.item.delete/v1\n");
+    digest.update(b"workspace.item.delete/v2\n");
     digest.update(serde_json::to_vec(&(project_id, id))?);
     let mut subtree = Vec::new();
     for row in rows {
@@ -167,6 +170,7 @@ fn collect_impact(
             updated_at: row.updated_at,
         });
     }
+    let game_links_deleted = hash_game_item_links(conn, project_id, id, &mut digest)?;
     Ok((
         ItemDeletePreview {
             project_id: project_id.to_string(),
@@ -177,11 +181,43 @@ fn collect_impact(
             },
             impact: ItemDeleteImpact {
                 descendants_deleted: subtree.len() - 1,
+                game_links_deleted,
             },
             preview_hash: format!("{:x}", digest.finalize()),
         },
         subtree,
     ))
+}
+
+fn hash_game_item_links(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+    digest: &mut Sha256,
+) -> AppResult<usize> {
+    let mut statement = conn.prepare(&format!(
+        "{ITEM_SUBTREE} SELECT id, object_id, item_id, role, note, created_at, updated_at
+         FROM game_content_item_links WHERE project_id=?2 AND item_id IN (SELECT item_id FROM subtree)
+         ORDER BY id"
+    ))?;
+    let mut rows = statement.query(params![id, project_id])?;
+    let mut count = 0;
+    digest.update(b"\ngame_content_item_links");
+    while let Some(row) = rows.next()? {
+        let fields = [
+            row.get::<_, String>(0)?,
+            row.get(1)?,
+            row.get(2)?,
+            row.get(3)?,
+            row.get(4)?,
+            row.get(5)?,
+            row.get(6)?,
+        ];
+        digest.update(b"\n");
+        digest.update(serde_json::to_vec(&fields)?);
+        count += 1;
+    }
+    Ok(count)
 }
 
 pub(crate) fn item_delete_preview_in_conn(

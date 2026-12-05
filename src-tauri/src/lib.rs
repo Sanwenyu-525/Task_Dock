@@ -2181,8 +2181,7 @@ pub fn run() {
             commands::dev_workbench::dev_acceptance_record_create,
             commands::dev_workbench::dev_acceptance_record_list,
             commands::dev_workbench::dev_acceptance_agent_runs,
-            // 项目工作空间（v49）：项目 / 实例 / 通用事项 / 任务关联
-            commands::project_workspace::workspace_project_list,
+            commands::project_workspace::workspace_project_list, // 项目工作空间（v49）
             commands::project_workspace::workspace_project_get,
             commands::project_workspace::workspace_project_progress,
             commands::workspace_resources::workspace_resource_save,
@@ -2197,6 +2196,7 @@ pub fn run() {
             commands::project_workspace::workspace_item_list,
             commands::project_workspace::workspace_item_save,
             commands::project_workspace::workspace_item_delete,
+            commands::project_workspace::item_deletion::workspace_item_delete_checked,
             commands::project_workspace::workspace_task_link_list,
             commands::project_workspace::workspace_task_link_add,
             commands::project_workspace::workspace_task_unlink,
