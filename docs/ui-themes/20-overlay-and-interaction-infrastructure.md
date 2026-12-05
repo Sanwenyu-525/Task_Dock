@@ -168,11 +168,14 @@ sequenceDiagram
 
 | 组件/模块 | 契约 | 证据 |
 |---|---|---|
-| `Select` / `Combobox` | 焦点留在触发按钮；`↑↓` 移高亮（跳过禁用项）、`Home/End` 首尾、`Enter/Space` 选中、`Esc` 只关菜单、`Tab` 正常离开、字母前缀定位（600ms 合并） | `08-interaction-spec.md` §2.1、`Select.test.tsx`、`Combobox.test.tsx` |
+| `Select` | 焦点留在按钮上，`aria-activedescendant` 指向高亮项。方向键循环，`Home/End` 跳到首尾可用项，输入字母按前缀定位，`Enter/Space` 确认。 | `Select.test.tsx` |
+| `Combobox` | 焦点留在文本输入框，键入内容过滤候选。方向键在过滤结果中移动，`Enter` 确认。 | `Combobox.test.tsx` |
 | `DropdownMenu` | 焦点进入菜单；`↑↓` 跳过禁用项与分隔线、`Home/End`、`Enter/Space` 触发、`Esc` 回触发器、`Tab` 离开；单选组 `menuitemradio` + `aria-checked` | `DropdownMenu.test.tsx` |
 | `useRovingRadioGroup` / `radioTabIndex` | 组内唯一 Tab 停靠点（选中项 0，无选中时第 0 项 0，其余 -1）；方向键移动并**同时选中**（与原生 radio 一致）；`Home/End` | `radioGroup.ts`、`radioGroup.test.tsx` |
 | `sectionNavKeyboard` | 横向轨道四个方向键都推进；**纵向只认 `↑/↓` + `Home/End`**，`←/→` 留给宿主；越界环绕；无焦点时 `←/↑` 落末项、`→/↓` 落首项 | `sectionNavKeyboard.ts`、`SectionNavigation.test.tsx` |
 | `SectionTabs` | `role=tablist`/`tab`/`tabpanel` 关联（`idPrefix` 生成稳定 ID）、自动激活、焦点即选中 | `SectionTabs.test.tsx`、[15](15-section-navigation.md) |
+
+`Select` 和 `DropdownMenu` 的循环查找与 600ms 前缀缓冲由 `src/components/ui/useListNavigation.ts` 维护。两个控件分别提供可导航项的名称，自行管理焦点、提交和关闭。
 
 键盘契约的共性是「**一次按键只做一件事**」：`Tab` 不劫持、`Esc` 只关一层、方向键在纵向导航里不跨轴。
 

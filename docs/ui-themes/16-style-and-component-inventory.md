@@ -37,7 +37,7 @@ flowchart TD
         RS["styles-resource.css<br/>@layer base + ui"]
     end
     subgraph COMP["React 组件体系"]
-        PRIM["ui 基元（34 个源码模块 / 35 个组件名）"]
+        PRIM["ui 公共基元与内部交互逻辑"]
         LOCAL["组件共置 CSS<br/>section-navigation / tab-strip / workspace-state"]
         SHELL["workbench 外壳 / navigation / widgets"]
     end
@@ -69,12 +69,12 @@ base → theme → ui → menu → flat → tokens → components →（未分�
 | 快速捕获 / 通知 / 投屏工具栏 | themes → flat → tokens → styles-ui → 本窗口专用 CSS |
 | 桌面微件 | themes → flat → tokens → styles-ui → `widgets-shell/card/elements/content/library/config`（6 个）→ `widgets-desktop.css` |
 
-- 六个入口的「必须加载 + 先后顺序」由 [`src/styles-entry-contract.test.ts`](../../src/styles-entry-contract.test.ts) 锁定；裸根布局规则由 [`src/styles-entry-scope.test.ts`](../../src/styles-entry-scope.test.ts) 与 `scripts/entryCssScope.mjs` 锁定。**[测试]**
-- 另有 `context-menu`、`tab-hint` 两个独立 WebView 入口，目前只加载 themes + flat + 自有 CSS，未加载 tokens/styles-ui；未纳入六入口契约，登记为待决策项（见 [18 §10.4](18-theme-token-and-webview-contract.md)）。**[源码]**
+- 六个窗口和组件库预览从 `src/windowControlStyles.ts` 导入公共控件样式。完整的入口加载顺序由 [窗口入口契约测试](../../src/styles-entry-contract.test.ts) 校验，裸根布局规则由 [作用域守卫](../../src/styles-entry-scope.test.ts) 校验。
+- 右键菜单与标签提示各自导入 themes、flat 和窗口专用 CSS，入口契约同时覆盖这两个轻量窗口。
 
 ## 4. 组件库层次（按公开出口统计）
 
-`src/components/ui/` 共 **34 个源码模块**（含 `index.ts`；28 个 `.tsx` + 6 个 `.ts`），共 **35 个组件名**（31 个公开 + 4 个内部）；`ui/index.ts` 公开 **31 个组件 + 5 个 Hook + 1 个纯函数**（37 个值导出），另有 **44 个类型导出**。**[源码]**
+业务页面使用 `src/components/ui/index.ts` 的公开组件。仅供基元之间复用的实现留在目录内，例如 `Select` 和 `DropdownMenu` 共用的列表键盘导航。公开组件和 Props 见 [组件库规范](19-ui-component-library.md)。
 
 | 层次 | 内容 | 是否经 `ui/index.ts` |
 |---|---|---|
@@ -108,7 +108,7 @@ flowchart LR
 - 弹层注册、优先级、portal、焦点归还与键盘契约见 [20](20-overlay-and-interaction-infrastructure.md)。
 - 业务侧定位参数规范见 [global-popup-positioning-standard](../architecture/ui/global-popup-positioning-standard.md)，新增/修改弹层必须遵守其中 §12。
 
-## 6. 六个 WebView 的样式契约（总表）
+## 6. WebView 的样式契约（总表）
 
 | 窗口 | 核心层（themes/flat/tokens/ui） | 骨架与公共层 | 专用样式 | 契约测试 |
 |---|---|---|---|---|
@@ -118,6 +118,7 @@ flowchart LR
 | 通知 | ✓ | — | styles-notifications.css | ✓ |
 | 投屏工具栏 | ✓ | — | projection-controls.css（+ 自有提示层） | ✓ |
 | 桌面微件 | ✓ | — | widgets 6 个功能 CSS + widgets-desktop.css | ✓ |
+| 右键菜单 / 标签提示 | 仅 themes、flat | — | 各自的窗口 CSS | ✓ |
 
 「核心四层缺一即分叉」的成因、矩阵细节与新增窗口流程见 [18 §10](18-theme-token-and-webview-contract.md)；层文件职责与未分层边界见 [17 §3–§4](17-css-layer-and-style-architecture.md)。
 
@@ -155,7 +156,7 @@ flowchart LR
 | 该用 EmptyState 还是 WorkspaceState | [19 §3.D](19-ui-component-library.md)（两者边界） |
 | 弹层 Escape/焦点/portal 规则 | [20 §3–§7](20-overlay-and-interaction-infrastructure.md) |
 | 新增组件/页面/CSS/窗口的流程 | [21 §2–§6](21-style-component-governance.md) |
-| 六入口加载矩阵 | `src/styles-entry-contract.test.ts`；[18 §10.2](18-theme-token-and-webview-contract.md) |
+| 窗口加载矩阵 | `src/styles-entry-contract.test.ts`；[18 §10.2](18-theme-token-and-webview-contract.md) |
 | 历史验收结论 | [ui-themes/README.md](README.md) 的历史段 |
 
 ## 10. 变更记录

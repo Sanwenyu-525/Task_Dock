@@ -6,12 +6,12 @@
 
 ## 总览（先读）
 
-- [16 全局 UI 架构总览](16-style-and-component-inventory.md)：样式体系与组件体系的关系、CSS Layer 与加载顺序、组件库层次、Overlay 基础设施依赖、六个 WebView 样式契约、17–21 阅读顺序与权威边界。
+- [16 全局 UI 架构总览](16-style-and-component-inventory.md)：样式体系与组件体系的关系、CSS Layer 与加载顺序、组件库层次、Overlay 基础设施依赖、窗口样式入口契约、17–21 阅读顺序与权威边界。
 
 ## 当前工程实现规范（17–22）
 
 - [17 全局样式架构](17-css-layer-and-style-architecture.md)：CSS Layer 层序、文件职责与实测体量、组件共置 CSS、加载顺序、页面 CSS 与动态 chunk 边界。
-- [18 主题、Token 与多 WebView 契约](18-theme-token-and-webview-contract.md)：Token 三层、主题四维模型、别名覆盖与未定义引用、六窗口加载矩阵。
+- [18 主题、Token 与多 WebView 契约](18-theme-token-and-webview-contract.md)：Token 三层、主题四维模型、别名覆盖与未定义引用、窗口加载矩阵。
 - [19 公共组件库](19-ui-component-library.md)：组件分层、导出契约、真实 Props（含 WorkspaceState / SplitButton / EmptyState）、使用热度与测试清单。
 - [20 弹层与交互基础设施](20-overlay-and-interaction-infrastructure.md)：定位引擎、overlay stack、焦点、Escape 与键盘。
 - [21 样式与组件工程治理](21-style-component-governance.md)：新增页面/组件/CSS/Token/WebView 流程、禁止项、守卫、多 Agent 约束与待处置项。

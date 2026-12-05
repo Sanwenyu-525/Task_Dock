@@ -260,7 +260,7 @@ flowchart LR
 
 ### 10.1 为什么必须一致
 
-六个入口共享同一份打包 CSS（`cssCodeSplit: false`），但**每个 WebView 独立组装 import 链**。缺一层不会构建报错，只会让该窗口的 Token 取值停在旧层：微件窗口曾缺 `styles-tokens.css`，旧语义名停留在 flat 旧值，与主窗颜色不一致。**[源码]**
+生产构建使用同一份 CSS（`cssCodeSplit: false`），开发态按窗口加载静态依赖。微件窗口曾漏掉 tokens 层，导致同名变量取了 flat 层旧值。带公共控件的六个窗口和组件库预览现共用 `src/windowControlStyles.ts`。
 
 ### 10.2 实际矩阵
 
@@ -272,14 +272,16 @@ flowchart LR
 | 通知 `src/notifications/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | styles-notifications |
 | 投屏工具栏 `src/toolbar/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | projection-controls |
 | 桌面微件 `src/widgets/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | widgets-*.css（6）+ widgets-desktop |
+| 右键菜单 / 标签提示 | – | ✓ | ✓ | – | – | – | – | styles-context-menu / styles-tab-hint |
+| 组件库开发预览 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | 组件库样式随组件加载 |
 
-小窗口不加载 base / components / pages 是有意设计：透明 WebView 只需要 Token 与控件基元，页面骨架与公共组件默认视觉由专用样式自带。**themes × flat × tokens × ui 四层必须全窗口一致**。**[源码][测试]**
+小窗口不加载 base / components / pages 是有意设计：透明 WebView 只需要 Token 与控件基元，页面骨架与公共组件默认视觉由专用样式自带。带公共控件的窗口共享 themes → flat → tokens → ui 四层。**[源码][测试]**
 
 2026-11-29 起，桌面微件的专用样式不再是「只登记 widgets-desktop.css」：`src/styles-entry-contract.test.ts` 锁定了 `widgets-shell → widgets-card → widgets-elements → widgets-content → widgets-library → widgets-config → widgets-desktop` 的完整顺序与文件存在性（6 个功能 CSS 必须恰好齐全），并用真实静态 import 解析替代字符串匹配。**[测试]**
 
 ```mermaid
 flowchart TD
-    subgraph CORE["全窗口共享核心（缺一即分叉）"]
+    subgraph CORE["公共控件窗口共享入口"]
         T["styles-themes.css"]
         F["styles-flat.css"]
         K["styles-tokens.css"]
@@ -306,14 +308,14 @@ flowchart TD
 
 ### 10.4 新增 WebView 接入清单
 
-1. 必须 import：`styles-themes.css` → `styles-flat.css` → `styles-tokens.css` → `styles-ui.css`，顺序不可乱。
+1. 窗口使用公共控件时导入 `src/windowControlStyles.ts`。
 2. 按需引入：需要窗口骨架才加 `styles.css`；需要公共组件默认视觉才加 `styles-components.css`；需要页面适配才加 `styles-pages.css`。
 3. 专用样式只写本窗口视觉，作用域挂在本窗口根类（参考 `.tab-hint-page`）。
-4. 在 `src/styles-entry-contract.test.ts` 登记 required + order（按解析后的仓库相对路径）；在 `src/styles-entry-scope.test.ts` 的 `ENTRY_CSS_FILES` 名单里出现（由 `scripts/entryCssScope.mjs` 维护）。
+4. 在 `src/styles-entry-contract.test.ts` 登记入口的完整样式序列，并将窗口专用样式列入 `scripts/entryCssScope.mjs` 的 `ENTRY_CSS_FILES`。
 5. 若需要主题化提示，挂一次 `TooltipLayer`；若需要弹层，必须走 `Popover` / `Dialog` / `useOverlayLayer`，不要自建 Escape 监听。
 6. 更新本文 §10.2 矩阵与 [17 §4.3](17-css-layer-and-style-architecture.md)。
 
-**已知未登记入口（P2，待决策）**：`context-menu` 与 `tab-hint` 也是独立 WebView（`context-menu.html` / `tab-hint.html`），入口只加载 `styles-themes.css` + `styles-flat.css` + 自有 CSS，未加载 `styles-tokens.css` / `styles-ui.css`，因此不满足「核心四层全窗口一致」。它们是否属于「透明小窗只需要旧主题层」的保留例外，还是应补齐 tokens/ui，需单独评估（补齐会改变现有观感，本轮不修改入口源码）。**[源码]**
+右键菜单与标签提示保留 themes → flat → 专用 CSS 的轻量链。入口测试已覆盖这两条链，将来接入公共控件时需同时核对窗口外观。
 
 ## 11. 新增 Token 的流程
 
@@ -342,9 +344,9 @@ flowchart TD
 | 测试 | 覆盖 |
 |---|---|
 | `src/styles-themes.test.ts` | 令牌名一致、四上下文弹层表面、立体层级、深色不沿用浅底、玻璃约束、清透前景 AA、选中态、焦点环、输入光标、组件层不接管内嵌输入 |
-| `src/styles-flat.test.ts` | 入口加载、flat 层序、圆角/描边/窗口阴影独立 Token、旧材质选择器不再写 inset 高光、560 窄窗 |
+| `src/styles-flat.test.ts` | flat 层序、圆角/描边/窗口阴影独立 Token、旧材质选择器不再写 inset 高光、560 窄窗 |
 | `src/styles-focus-and-accent.test.ts` | 状态色/三级文字/accent/主按钮渐变的对比度、焦点环 Token、高对比度层位 |
-| `src/styles-entry-contract.test.ts` | 六入口层文件存在与顺序 |
+| `src/styles-entry-contract.test.ts` | 八个窗口和组件库预览的样式存在性与导入顺序 |
 | `src/styles-dialog.test.ts` | 弹窗阴影/遮罩/圆角/焦点环/宽度落点 |
 
 **执行方式**：`npx vitest run src/styles-themes.test.ts src/styles-flat.test.ts src/styles-entry-contract.test.ts src/styles-dialog.test.ts src/styles-focus-and-accent.test.ts`（本轮实际执行结果见交付报告）。**[测试]**
@@ -360,7 +362,6 @@ flowchart TD
 | P2 | `styles-tokens.css` 仍有 221 处 hex，属于「事实源本体」的必要绝对值，但新增值必须走 Primitive 派生 | 正则统计 |
 | P2 | 小窗口不加载 `styles-components.css`：在小窗口自建组件时无法复用公共组件默认视觉 | 本文 §10.3 |
 | P2 | 带 fallback 的旧状态色 `--danger`（47 次）/`--warning`（40 次）/`--success`（7 次）不随主题与预设变化 | 本文 §9.2 |
-| P2 | `context-menu` / `tab-hint` 两个独立 WebView 未加载 tokens / styles-ui，与「核心四层全窗口一致」存在偏差 | 本文 §10.4 |
 | P3 | `styles-themes.css` 仍有 299 处 hex，属预设赋值本体 | 正则统计 |
 | 待验证 | 各预设 × 明暗 × 材质的真实观感未在本轮截图复核 | 需视觉走查 |
 

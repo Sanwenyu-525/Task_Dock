@@ -188,12 +188,21 @@ describe("DropdownMenu 基元", () => {
 
   it("字母键快速定位到对应菜单项", async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    render(<Harness items={[
+      { key: "descending", label: "降序" },
+      { key: "divider", separator: true },
+      { key: "disabled", label: "降级", disabled: true },
+      { key: "ascending", label: "升序" },
+    ]} />);
     await user.click(screen.getByRole("button", { name: "排序" }));
     await waitForFocus(0);
 
+    await user.keyboard("{End}");
+    await waitForFocus(2);
     await user.keyboard("降");
-    await waitForFocus(1);
+    await waitForFocus(0);
+    await user.keyboard("{ArrowUp}");
+    await waitForFocus(2);
   });
 
   it("Escape 只关闭菜单，焦点回到触发器", async () => {

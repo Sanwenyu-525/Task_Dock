@@ -104,6 +104,44 @@ describe("Select 基元", () => {
     expect(onChange).toHaveBeenCalledWith("qoder");
   });
 
+  it("连续键入合并前缀，超过 600ms 后重新查找，禁用项不参与匹配", async () => {
+    const options = ["Start", "Able", "Alpha", "Alpine", "Beta"].map((label) => ({
+      value: label, label, disabled: label === "Alpha",
+    }));
+    const onChange = vi.fn();
+    render(<Select value="Start" options={options} onChange={onChange} />);
+    const trigger = screen.getByRole("combobox");
+    await userEvent.setup().click(trigger);
+    const activeLabel = () => document.getElementById(trigger.getAttribute("aria-activedescendant")!)?.textContent;
+    const now = vi.spyOn(Date, "now");
+    try {
+      now.mockReturnValue(1000);
+      fireEvent.keyDown(trigger, { key: "A" });
+      expect(activeLabel()).toContain("Able");
+      now.mockReturnValue(1600);
+      fireEvent.keyDown(trigger, { key: "l" });
+      expect(activeLabel()).toContain("Alpine");
+      now.mockReturnValue(2201);
+      fireEvent.keyDown(trigger, { key: "b" });
+      expect(activeLabel()).toContain("Beta");
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      expect(onChange).toHaveBeenCalledWith("Beta");
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("展开空列表后收到选项，向上从最后一个可用项开始", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<Select value={null} options={[]} onChange={onChange} />);
+    const trigger = screen.getByRole("combobox");
+    await userEvent.setup().click(trigger);
+    rerender(<Select value={null} options={OPTIONS.slice(0, 3)} onChange={onChange} />);
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith("qoder");
+  });
+
   it("禁用项不可选择", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

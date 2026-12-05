@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-11-29 |
+| 最后更新 | 2026-12-05 |
 | 适用范围 | 桌面前端 `src/`（含 workspace/workbench 窗口） |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §2.1/§3.1/§4.1 |
@@ -53,6 +53,7 @@
 - 复用 `src/components/ui/` 基元与语义 Token，不硬编码颜色/圆角/阴影，不新增平行组件。
   颜色事实源为 `styles-tokens.css` 的 Primitive → Semantic → Component 三层 Token，旧名作别名保留；
   新代码只用 `--color-*` 等语义 Token。实现细节见 [UI 工程规范](../ui-themes/README.md) 中 17–21。
+- 使用公共控件的窗口与组件库预览从 `src/windowControlStyles.ts` 引入主题、flat、Token 和控件结构。各窗口入口负责自己的骨架与专用样式。右键菜单和标签提示沿用轻量样式链。完整顺序由 [入口契约测试](../../src/styles-entry-contract.test.ts) 校验。
 - `html[data-preset|data-theme|data-material]` 三正交维度；组件 CSS 只引用语义变量。材质用实际生效值 `materialInfo.resolved`。
 - 新弹层接入 `src/lib/overlayStack.ts`，一次按键只关一层；图标按钮有 `aria-label`，提示用 `data-tip`。
 - 不写原生 `<select>` 或裸 `z-index`，不绕过统一组件与弹层栈；控件提示不用 `title`。

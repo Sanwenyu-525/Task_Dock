@@ -1,6 +1,6 @@
 # 17 · 全局样式架构（CSS Layer、文件职责与页面样式边界）
 
-> 状态：当前规范（2026-11-28 建立，2026-11-29 复核） · 适用：`src/` 全部桌面端页面、六个 Tauri WebView 入口
+> 状态：当前规范（2026-11-28 建立，2026-11-29 复核） · 适用：`src/` 全部桌面端页面、八个 Tauri WebView 入口
 > 事实基线：当前工作树源码（HEAD `7be3e5e`），2026-11-29 重新统计体量、规则块与入口契约；本文只读调查，未修改任何 CSS/源码。
 > 标注约定：**[源码]** 本轮直接读源码确认；**[测试]** 有对应守卫测试；**[待验证]** 未在本轮运行验证。
 
@@ -10,7 +10,7 @@ Task Dock 的样式是「**单一事实源 + 分层覆盖 + 入口契约**」三
 
 1. **Token 事实源**：`src/styles-tokens.css` 定义颜色、圆角、层级、间距、字号与组件 Token，旧语义名保留为别名。详见 [18 主题与 Token](18-theme-token-and-webview-contract.md)。
 2. **分层骨架**：`styles.css`（base）/ `styles-themes.css`（theme）/ `styles-ui.css`（聚合 `styles-ui/` 功能文件，ui）/ `styles-flat.css`（flat）/ `styles-tokens.css`（tokens）/ `styles-components.css`（components）按固定 layer 顺序级联；页面适配层、拖拽条与 `styles-ui/` 中历史未分层规则保持未分层。
-3. **入口契约**：六个 WebView 各自静态导入同一组层文件，`styles-entry-contract.test.ts` 锁死「必须加载」与「先后顺序」；`styles-entry-scope.test.ts` + `scripts/entryCssScope.mjs` 锁死裸根选择器不得声明布局属性。
+3. **入口契约**由 `styles-entry-contract.test.ts` 校验，覆盖八个窗口及组件库开发预览。公共控件所需的四个样式文件统一在 `src/windowControlStyles.ts` 导入，各窗口分别声明骨架和专用样式。
 
 **全局样式不承载业务**：页面结构、页面私有密度与状态映射写在页面自己的 CSS；公共层只提供 Token、控件结构、公共组件默认视觉与全局骨架。[源码]
 
@@ -231,26 +231,24 @@ flowchart LR
 
 工作台入口 `src/workspace/workspaceEntry.tsx` 与主窗一致，只在 `resource` 之后额外加载 `workspace.css`。**[源码]**
 
-### 4.3 六个 WebView 的实际导入链
+### 4.3 窗口与组件预览的静态导入链
 
-契约测试 2026-11-29 起用**真实静态 import 解析**：先剥离 `//` 与 `/* */` 注释，再只认 `import "./x.css"` 副作用导入，按入口目录解析为仓库相对路径后比较；注释掉的 import 不计入，且每个 required 文件都做存在性检查。**[测试]**
+`src/windowControlStyles.ts` 按 themes → flat → tokens → styles-ui 加载公共控件样式。契约测试用 TypeScript 语法树读取静态导入，核对共享模块的四条声明、各入口的完整顺序以及文件是否存在。
 
-| 入口 | 实际 import 序列（源码顺序） | 契约测试要求 |
-|---|---|---|
-| 主窗 `src/main.tsx` | styles → themes → flat → tokens → ui → resource → workbench → global-search → components → pages → resizer | 9 个层文件必须存在（含 resource / resizer）+ 8 组先后；workbench / global-search 为未分层页面样式，不纳入层契约 |
-| 工作台 `src/workspace/workspaceEntry.tsx` | styles → themes → flat → tokens → ui → resource → workspace → workbench → global-search → components → pages → resizer | 同主窗（`workspace.css` 不纳入层契约） |
-| 捕获 `src/capture/main.tsx` | themes → flat → tokens → ui → styles-capture | 5 项 + 3 组先后 |
-| 通知 `src/notifications/main.tsx` | themes → flat → tokens → ui → styles-notifications | 5 项 + 3 组先后 |
-| 投屏工具栏 `src/toolbar/main.tsx` | themes → flat → tokens → ui → projection-controls | 5 项 + 3 组先后 |
-| 桌面微件 `src/widgets/main.tsx` | themes → flat → tokens → ui → widgets-shell → widgets-card → widgets-elements → widgets-content → widgets-library → widgets-config → widgets-desktop | **11 项** + 10 组先后；并断言微件专用样式恰好为 6 个功能文件 + `widgets-desktop.css`，`widgets-desktop.css` 必须是最后一个样式导入 |
+| 入口 | 样式导入顺序 |
+|---|---|
+| 主窗 | styles → 公共控件 → resource → workbench → global-search → components → pages → resizer |
+| 工作台 | 同主窗，在 resource 和 workbench 之间加载 workspace.css |
+| 快速捕获 / 通知 / 投屏工具栏 | 公共控件 → 各自的窗口样式 |
+| 桌面微件 | 公共控件 → widgets-shell → card → elements → content → library → config → widgets-desktop |
+| 右键菜单 / 标签提示 | themes → flat → 各自的窗口样式 |
+| 组件库开发预览 | styles → 公共控件 → components |
 
-**其他独立窗口**：`context-menu`（`src/context-menu/main.tsx`）与 `tab-hint`（`src/tab-hint/main.tsx`）也是独立 WebView 入口，目前只导入 themes + flat + 自有 CSS，**未加载 tokens / styles-ui**，未登记进本契约；它们是否应补齐核心四层属待决策项（见 [18 §10.4](18-theme-token-and-webview-contract.md)），本轮不修改入口源码。
-
-完整的一致性要求与新增窗口流程见 [18 §6](18-theme-token-and-webview-contract.md)。
+新增窗口的接入流程见 [多 WebView 主题一致性](18-theme-token-and-webview-contract.md#10-多-webview-主题一致性)。
 
 ### 4.4 打包层事实
 
-`vite.config.ts` 关闭了 CSS 拆分（`cssCodeSplit: false`），**六个入口共享同一份打包 CSS**：任何无作用域的 `html` / `body` / `#root` 布局规则都会作用到主窗。历史故障是 tab-hint 页的 `#root{position:absolute;display:flex}` 把主窗 `.dock-window` 压成 0 宽。守卫分两层：
+`vite.config.ts` 关闭了 CSS 拆分（`cssCodeSplit: false`），**八个窗口共享同一份打包 CSS**：任何无作用域的 `html` / `body` / `#root` 布局规则都会作用到主窗。历史故障是 tab-hint 页的 `#root{position:absolute;display:flex}` 把主窗 `.dock-window` 压成 0 宽。守卫分两层：
 
 1. `src/styles-entry-scope.test.ts`：解析选择器与声明（非字符串匹配），禁止裸根选择器声明布局属性，支持 `@layer` / `@media` 嵌套与压缩 CSS；
 2. `scripts/check-entry-css.mjs`：在 `dist` 产物上复查（`npm run build` 后）。**[测试]**
@@ -350,10 +348,10 @@ flowchart LR
 
 | 测试 | 保护什么 | 方式 |
 |---|---|---|
-| `src/styles-entry-contract.test.ts` | 六个入口的层文件必须存在、先后正确（含 resource / resizer / 微件 6 个功能 CSS） | 剥离注释后解析真实静态 import + `existsSync` |
+| `src/styles-entry-contract.test.ts` | 共享控件四层、八个窗口及组件预览的完整导入顺序 | TypeScript 语法树与文件存在性检查 |
 | `src/styles-entry-scope.test.ts` | 裸根选择器不得声明布局属性；tab-hint 规则必须带页面作用域 | 解析 CSS 规则（结构级断言） |
 | `src/styles-themes.test.ts`（63.4KB，最大） | 四套预设变量同名同层、深色不沿用浅色底、菜单/弹窗面不透明、玻璃约束、选中态、焦点环、输入光标、组件层不接管内嵌输入 | 读 CSS 文本 + 变量解析 |
-| `src/styles-flat.test.ts` | 入口加载、flat 层序、圆角/描边/阴影独立 Token、旧材质选择器不再写内高光、560 窄窗边界 | 文本 + 结构断言 |
+| `src/styles-flat.test.ts` | flat 层序、圆角/描边/阴影独立 Token、旧材质选择器不再写内高光、560 窄窗边界 | 文本 + 结构断言 |
 | `src/styles-dialog.test.ts` | 弹窗阴影不留外环/inset、遮罩不模糊、旧 `.modal` 同源、面板不画焦点环、大弹窗宽度落点 | 文本断言 |
 | `src/styles-pages.test.ts` | pages 只保留静态适配、无动态页面选择器；分栏/任务/设置卡面归位 | 文本断言 |
 | `src/styles-focus-and-accent.test.ts` | 对比度（状态色、三级文字、accent、主按钮渐变）、焦点环 Token、高对比度层位、极限宽度 | 计算对比度 + 文本断言 |

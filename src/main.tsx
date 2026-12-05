@@ -6,12 +6,7 @@ import { installFeatureRegistry } from "./lib/featureRegistry";
 import { initLocale } from "./i18n";
 import { bootFail, bootImportState, bootInit, bootStage } from "./boot/bootProtocol";
 import "./styles.css";
-import "./styles-themes.css";
-import "./styles-flat.css";
-// Design System v1（2026-11-20）：Token 层必须在 flat 之后、组件层之前。
-// 只覆盖取值与新增语义名，不承担结构样式；顺序见文件头注。
-import "./styles-tokens.css";
-import "./styles-ui.css";
+import "./windowControlStyles";
 import "./styles-resource.css";
 // 主窗与工作台共用同一套页面页头（WorkbenchPageHeader → .wb-page-header/.wb-ph-*）。
 // 这份样式原先只在 workspace 入口导入，主窗缺少它时页头退化为默认文档流：

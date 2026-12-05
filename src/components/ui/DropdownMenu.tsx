@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import { Check } from "lucide-react";
 import Popover, { type PopoverWidthMode } from "./Popover";
 import { scrollIntoViewIfNeeded } from "./overlay";
+import { useListNavigation } from "./useListNavigation";
 import type { PopupAlignment, PopupSide } from "./positioning";
 
 interface DropdownMenuItemBase {
@@ -38,6 +39,10 @@ export interface DropdownMenuSeparatorItem extends DropdownMenuItemBase {
 }
 
 export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuSeparatorItem;
+
+function navigationLabel(item: DropdownMenuItem) {
+  return item.disabled || item.separator ? undefined : item.label;
+}
 
 export interface DropdownMenuTriggerProps {
   ref: (el: HTMLElement | null) => void;
@@ -99,21 +104,16 @@ export default function DropdownMenu({
   const anchorRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const typeRef = useRef({ text: "", at: 0 });
+  const navigation = useListNavigation(items, navigationLabel);
 
   function setOpenState(next: boolean) {
     setOpen(next);
     onOpenChange?.(next);
   }
 
-  function enabledIndexes() {
-    return items.map((it, i) => (it.disabled || it.separator ? -1 : i)).filter((i) => i >= 0);
-  }
-
   function openMenu() {
-    const idxs = enabledIndexes();
     const checked = items.findIndex((it) => it.checked);
-    const start = checked >= 0 && !items[checked].disabled && !items[checked].separator ? checked : idxs[0] ?? -1;
+    const start = checked >= 0 && navigationLabel(items[checked]) !== undefined ? checked : navigation.first();
     setActiveIndex(start);
     setOpenState(true);
   }
@@ -135,12 +135,10 @@ export default function DropdownMenu({
   }, [open, activeIndex, menuId]);
 
   function step(from: number, dir: 1 | -1) {
-    const idxs = enabledIndexes();
-    if (idxs.length === 0) return -1;
-    const pos = idxs.indexOf(from);
-    if (pos < 0) return dir === 1 ? idxs[0] : idxs[idxs.length - 1];
-    const next = idxs[(pos + dir + idxs.length) % idxs.length];
-    return next;
+    if (!items[from] || navigationLabel(items[from]) === undefined) {
+      return dir === 1 ? navigation.first() : navigation.last();
+    }
+    return navigation.step(from, dir);
   }
 
   function activate(index: number) {
@@ -148,23 +146,6 @@ export default function DropdownMenu({
     if (!item || item.disabled || item.separator) return;
     setOpenState(false);
     item.onSelect?.();
-  }
-
-  function typeahead(ch: string) {
-    const now = Date.now();
-    const t = typeRef.current;
-    t.text = now - t.at > 600 ? ch : t.text + ch;
-    t.at = now;
-    const q = t.text.toLowerCase();
-    const idxs = enabledIndexes();
-    const start = idxs.findIndex((i) => i > activeIndex);
-    for (let k = 0; k < idxs.length; k++) {
-      const i = idxs[(Math.max(0, start) + k) % idxs.length];
-      if ((items[i].label ?? "").toLowerCase().startsWith(q)) {
-        setActiveIndex(i);
-        return;
-      }
-    }
   }
 
   function onMenuKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
@@ -179,11 +160,11 @@ export default function DropdownMenu({
         return;
       case "Home":
         e.preventDefault();
-        setActiveIndex(enabledIndexes()[0] ?? -1);
+        setActiveIndex(navigation.first());
         return;
       case "End":
         e.preventDefault();
-        setActiveIndex(enabledIndexes().slice(-1)[0] ?? -1);
+        setActiveIndex(navigation.last());
         return;
       case "Enter":
       case " ":
@@ -194,7 +175,9 @@ export default function DropdownMenu({
         setOpenState(false);
         return;
       default:
-        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) typeahead(e.key);
+        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          setActiveIndex(navigation.typeahead(activeIndex, e.key));
+        }
     }
   }
 

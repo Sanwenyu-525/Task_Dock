@@ -2,7 +2,6 @@
 //!
 //! `styles-themes.test.ts` 覆盖旧主题 Token 的结构；这里专门锁住第二轮的
 //! **语义层叠与实际选择器**：
-//! - 主窗/工作台/捕获/通知入口都确实加载 `styles-flat.css`；
 //! - 圆角、窗口描边、窗口外部阴影是三个可独立控制的语义 Token；
 //! - 窗口外围阴影由原生 `window_shadow` 承担，CSS 不再被迫在会被裁剪的
 //!   `.wb-root` / `.dock-window` 上伪造外阴影；
@@ -41,33 +40,6 @@ function bodiesOf(css: string, selector: string): string[] {
 }
 
 const singleBody = (css: string, selector: string): string => bodiesOf(css, selector).join(";");
-
-describe("入口加载顺序", () => {
-  it("主窗/工作台/捕获/通知入口都加载 styles-flat，且位于模块样式之前", () => {
-    const main = read("src/main.tsx");
-    const workspace = read("src/workspace/workspaceEntry.tsx");
-    const capture = read("src/capture/main.tsx");
-    const notification = read("src/notifications/main.tsx");
-
-    for (const [name, source] of [
-      ["main", main],
-      ["workspace", workspace],
-      ["capture", capture],
-      ["notification", notification],
-    ] as const) {
-      expect(source, `${name} 未加载 styles-flat.css`).toContain("styles-flat.css");
-    }
-
-    // 主窗顺序必须保持：主题 → flat → 组件层。flat 在组件层之前才能作为基础。
-    expect(main.indexOf("styles.css")).toBeLessThan(main.indexOf("styles-themes.css"));
-    expect(main.indexOf("styles-themes.css")).toBeLessThan(main.indexOf("styles-flat.css"));
-    expect(main.indexOf("styles-flat.css")).toBeLessThan(main.indexOf("styles-ui.css"));
-    expect(workspace.indexOf("styles-flat.css")).toBeLessThan(workspace.indexOf("workbench/workbench.css"));
-    expect(notification.lastIndexOf("styles-notifications.css")).toBeGreaterThan(
-      notification.indexOf("styles-flat.css"),
-    );
-  });
-});
 
 describe("Token 与层叠", () => {
   it("flat 层排在主题层和组件层之后", () => {
@@ -179,12 +151,13 @@ describe("窗口外围阴影", () => {
     expect(shadow).toContain("AMBIENT_BLUR_CSS");
     expect(shadow).toContain("UpdateLayeredWindow");
 
-    const workspace = read("src-tauri/src/project_workspace_window.rs");
-    expect(workspace).toContain("window_shadow::attach");
+    const workspace = read("src-tauri/src/project_workspace_window/workbench.rs");
+    expect(workspace).toContain("window_shadow::attach(&win)");
     expect(workspace).toContain(".shadow(false)");
 
-    const lib = read("src-tauri/src/lib.rs");
-    expect(lib).toContain("window_shadow::attach");
+    expect(read("src-tauri/src/lib.rs")).toContain("window_shadow::attach(&win)");
+    expect(read("src-tauri/src/context_menu/mod.rs")).toContain("window_shadow::attach(&win)");
+    expect(read("src-tauri/src/widget_windows.rs")).toContain("window_shadow::attach(win)");
   });
 
   it("捕获/极简标签窗口先设置原生圆角区域，再挂伴生阴影", () => {

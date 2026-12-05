@@ -11,6 +11,7 @@ import { ChevronDown, Check } from "lucide-react";
 import type { Placement } from "@floating-ui/react";
 import Popover from "./Popover";
 import { scrollIntoViewIfNeeded } from "./overlay";
+import { useListNavigation } from "./useListNavigation";
 import { t as i18n } from "../../i18n";
 
 export interface SelectOption<T extends string = string> {
@@ -68,25 +69,12 @@ export default function Select<T extends string = string>({
   const anchorRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const typeRef = useRef({ text: "", at: 0 });
+  const { first, last, step, typeahead } = useListNavigation(options, (option) =>
+    option.disabled ? undefined : option.label,
+  );
 
   const selectedIndex = options.findIndex((o) => o.value === value);
   const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
-
-  const firstEnabled = () => options.findIndex((o) => !o.disabled);
-  const lastEnabled = () => {
-    for (let i = options.length - 1; i >= 0; i--) if (!options[i].disabled) return i;
-    return -1;
-  };
-  const step = (from: number, dir: 1 | -1) => {
-    if (options.length === 0) return -1;
-    let i = from;
-    for (let n = 0; n < options.length; n++) {
-      i = (i + dir + options.length) % options.length;
-      if (!options[i].disabled) return i;
-    }
-    return -1;
-  };
 
   // 展开后把高亮项滚进可视区域
   useEffect(() => {
@@ -96,7 +84,7 @@ export default function Select<T extends string = string>({
   }, [open, activeIndex, listId]);
 
   function openMenu(startIndex?: number) {
-    const idx = startIndex ?? (selectedIndex >= 0 ? selectedIndex : firstEnabled());
+    const idx = startIndex ?? (selectedIndex >= 0 ? selectedIndex : first());
     setActiveIndex(idx);
     setOpen(true);
   }
@@ -109,33 +97,17 @@ export default function Select<T extends string = string>({
     anchorRef.current?.focus();
   }
 
-  function typeahead(ch: string) {
-    const now = Date.now();
-    const t = typeRef.current;
-    t.text = now - t.at > 600 ? ch : t.text + ch;
-    t.at = now;
-    const q = t.text.toLowerCase();
-    const start = activeIndex >= 0 ? activeIndex + 1 : 0;
-    for (let k = 0; k < options.length; k++) {
-      const i = (start + k) % options.length;
-      if (options[i].disabled) continue;
-      if (options[i].label.toLowerCase().startsWith(q)) {
-        setActiveIndex(i);
-        return;
-      }
-    }
-  }
-
   function onTriggerKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>) {
     if (disabled) return;
+    const from = open ? activeIndex : selectedIndex;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        openMenu(open ? step(activeIndex, 1) : selectedIndex >= 0 ? step(selectedIndex, 1) : firstEnabled());
+        openMenu(step(from, 1));
         return;
       case "ArrowUp":
         e.preventDefault();
-        openMenu(open ? step(activeIndex, -1) : selectedIndex >= 0 ? step(selectedIndex, -1) : lastEnabled());
+        openMenu(step(from, -1));
         return;
       case "Enter":
       case " ":
@@ -146,13 +118,13 @@ export default function Select<T extends string = string>({
       case "Home":
         if (open) {
           e.preventDefault();
-          setActiveIndex(firstEnabled());
+          setActiveIndex(first());
         }
         return;
       case "End":
         if (open) {
           e.preventDefault();
-          setActiveIndex(lastEnabled());
+          setActiveIndex(last());
         }
         return;
       case "Tab":
@@ -161,7 +133,7 @@ export default function Select<T extends string = string>({
         return;
       default:
         if (open && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          typeahead(e.key);
+          setActiveIndex(typeahead(activeIndex, e.key));
         }
     }
   }

@@ -9,10 +9,7 @@ import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
 import "../../styles.css";
-import "../../styles-themes.css";
-import "../../styles-flat.css";
-import "../../styles-tokens.css";
-import "../../styles-ui.css";
+import "../../windowControlStyles";
 import "../../styles-components.css";
 import ComponentLibraryPanel from "./ComponentLibraryPanel";
 import CatalogWorkbench from "./CatalogWorkbench";

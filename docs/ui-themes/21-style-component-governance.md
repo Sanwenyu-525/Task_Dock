@@ -143,7 +143,7 @@ flowchart TD
 
 **多 WebView 专用样式测试约束（2026-11-29 明确）**：
 
-1. 新增或调整窗口专用 CSS，必须在 `src/styles-entry-contract.test.ts` 的 `ENTRY` 里登记 required + order；测试按**真实静态 import 解析**（剥离注释后只看 `import "./x.css"`），并要求文件 `existsSync`。
+1. 新增或调整窗口专用 CSS 时，在 `src/styles-entry-contract.test.ts` 登记该窗口的完整样式顺序。测试读取 TypeScript 静态导入并检查文件存在性。
 2. 专用样式同时要进入 `scripts/entryCssScope.mjs` 的 `ENTRY_CSS_FILES`，由 `styles-entry-scope.test.ts` 检查裸根布局规则。
 3. 专用样式只属于本窗口：不得被其他入口导入；跨窗口共享的视觉必须上移 `styles-components.css` / `styles-ui/`。同一窗口的多个专用文件按加载顺序登记（如微件 `shell → card → elements → content → library → config → desktop`）。
 4. 组件共置 CSS 不在入口契约范围（随组件 chunk 加载）：新增/修改时由组件测试覆盖结构、ARIA、`data-*` 状态与 Token 取值；发现未定义 Token 时按 [18 §9.6](18-theme-token-and-webview-contract.md) 登记，不得用「测试没报错」当作已定义。
@@ -166,7 +166,7 @@ flowchart TD
 | P2 | 全仓 CSS 1,165 处 hex（全局层 845 / 页面 CSS 320）、40 处裸数字 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
 | P2 | ~~`ProjectHubPanel.tsx` 1 处原生 `<select>`（L1017）~~ | 已随 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 删除该组件（2026-12-01），原生 select 清零 |
 | P2 | 5 个基元缺独立测试：`Dialog/ConfirmDialog`、`NumberInput`、`Checkbox/Switch`、`Tooltip`、`CalendarGrid` | 按 [19 §5.4](19-ui-component-library.md) 逐个补齐，优先 Dialog 与 Toggle；`EmptyState` 已有测试 |
-| P2 | `context-menu` / `tab-hint` 未加载 tokens / styles-ui，未纳入六入口契约 | 评估是否补齐核心四层；补齐会改变观感，需单独立项（[18 §10.4](18-theme-token-and-webview-contract.md)） |
+| P2 | `context-menu` / `tab-hint` 沿用仅含 themes / flat 的轻量链，已纳入入口契约 | 评估是否补齐核心四层；补齐会改变观感，需单独立项（[18 §10.4](18-theme-token-and-webview-contract.md)） |
 | P3 | `14-enterprise-design-system.md` 的 `--elev-*` 取值、`08/09` 的 Escape 优先级过期 | 在各自归属章节更正，并在 17/18/20 保留「源码为准」的说明 |
 | P3 | 页面私有颜色 Token 与 v1.0 并存（`--clip-detail-face` 等） | 按 [14 §25](14-enterprise-design-system.md) 清单迁移 |
 
@@ -231,7 +231,7 @@ flowchart TD
 | 组件 Props | 公开字段不静默改名 | `@deprecated` + 新字段双写 ≥1 个版本 → 移除旧字段（示例 `matchWidth` → `widthMode`） |
 | 组件出口 | `ui/index.ts` 导出名稳定 | 新增出口优先；移除需迁移全部调用点并跑受影响页面回归 |
 | CSS 层 | 层名与顺序是公开契约 | 新层只能追加到尾部；重排属架构变更，需 ADR |
-| WebView 入口 | 六入口层文件集合稳定 | 新增窗口必须登记契约测试，不允许「只在自己窗口里引一半」 |
+| WebView 入口 | 各窗口的静态样式顺序稳定 | 新增窗口必须登记契约测试，不允许「只在自己窗口里引一半」 |
 | 页面 CSS | 动态加载契约不变 | 改静态需性能评估与层叠影响说明 |
 
 「视觉精修不改契约」：精修不得改业务逻辑、状态语义、测试选择器或 API；原生行为（贴边吸附、DPI、剪贴板）按 [ACCEPTANCE_ROUTING](../ACCEPTANCE_ROUTING.md) 验收。**[源码]**

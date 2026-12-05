@@ -9,12 +9,7 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import TooltipLayer from "../components/ui/TooltipLayer";
 import { installGlobalErrorHandlers } from "../lib/globalErrors";
 import { initLocale } from "../i18n";
-import "../styles-themes.css";
-import "../styles-flat.css";
-// Design System v1 Token 层：通知卡与主窗共用同一套语义色（2026-11-20）。
-import "../styles-tokens.css";
-// 悬停提示沿用主窗同一套 .ui-tooltip / .ui-popover 基元，不另写一套提示样式。
-import "../styles-ui.css";
+import "../windowControlStyles";
 import "./styles-notifications.css";
 
 initLocale();
