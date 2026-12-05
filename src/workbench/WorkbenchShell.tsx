@@ -34,6 +34,7 @@ import {
   type ReactNode,
 } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { bootReady, bootStage } from "../boot/bootProtocol";
 import { AgentOperationWindowFeedback } from "../components/agents/operations/AgentOperationWindowFeedback";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -2588,6 +2589,20 @@ export default function WorkbenchShell() {
   // ── 启动门：设置 + 路由 hydration 完成前不渲染假页面 ────────────────
   const booted = settingsReady && routeHydrated && projectHydrated;
   const readySent = useRef(false);
+  const bootTakeoverSent = useRef(false);
+
+  useEffect(() => {
+    if (bootTakeoverSent.current) return;
+    // 失败由下方现有恢复卡接管；只有三门成功才声明工作台可用。
+    if (settingsError || projectsError) {
+      bootTakeoverSent.current = true;
+      bootReady();
+    } else if (booted) {
+      bootTakeoverSent.current = true;
+      bootStage("workspace-ready");
+      bootReady();
+    }
+  }, [booted, settingsError, projectsError]);
 
   // ── 名称宽度实测与宽度吸附（2026-11-17）────────────────────────────
   // 名称放不下时整列收成图标轨：宽态下限改为实测的“名称所需宽度”，

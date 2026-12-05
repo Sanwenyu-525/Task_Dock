@@ -769,10 +769,31 @@
 
   /* ── 阶段 / 耗时 / 导入状态信号（只记时间，不写诊断；同名阶段首见为准） ── */
 
+  var WORKSPACE_PROGRESS_STAGES = { modules: 1, settings: 2, "workspace-ready": 3 };
+
+  function updateWorkspaceProgress(name) {
+    var value = WORKSPACE_PROGRESS_STAGES[name];
+    if (typeof value !== "number" || (state.state !== "boot" && state.state !== "slow")) return;
+    var progress = byId("boot-progress");
+    if (!progress || value <= progress.value) return;
+
+    progress.value = value;
+    byId("boot-progress-value").textContent = Math.round(100 * progress.position) + "%";
+    var steps = byId("boot-progress-steps").children;
+    var complete = value === progress.max;
+    for (var i = 0; i < steps.length; i += 1) {
+      steps[i].toggleAttribute("data-complete", i < value || complete);
+      if (i === value && !complete) steps[i].setAttribute("aria-current", "step");
+      else steps[i].removeAttribute("aria-current");
+    }
+    if (complete) byId("boot-status").textContent = t("工作台已就绪", "Workspace ready");
+  }
+
   function stage(name) {
     if (typeof name !== "string" || !name) return;
     if (state.stages[name] === undefined) {
       state.stages[name] = elapsedMs();
+      updateWorkspaceProgress(name);
     }
   }
 

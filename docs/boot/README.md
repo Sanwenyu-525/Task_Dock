@@ -1,20 +1,20 @@
 # 启动体验（Boot Experience）— 状态机与事件协议 V1
 
-> 2026-11-12 落地 V1；2026-11-29 架构验收整改 V1.1（见 §10）。
+> 2026-11-12 落地 V1；2026-11-29 架构验收整改 V1.1（见 §10）；2026-12-05 更新工作台品牌启动页与就绪交接。
 > 任务级验收记录见 `tmp/acceptance/startup-experience-v1/`（不入库）；
 > 本文是长期契约，修改任何一方实现前先改本文并同步对方文件。
 
 ## 1. 目标与组成
 
-正常启动尽可能不显示启动占位；慢启动显示工作区骨架屏；超时提供「继续等待 / 重新加载 /
-复制诊断」；致命失败提供错误恢复界面。由三部分组成：
+正常启动尽可能不显示启动占位；工作台占位显现后显示品牌与真实阶段进度，主窗慢启动仍显示
+工作区骨架屏；超时提供「继续等待 / 重新加载 / 复制诊断」；致命失败提供错误恢复界面。组成如下：
 
 | 部分 | 文件 | 职责 |
 |---|---|---|
 | 看门狗（经典脚本） | `public/boot/boot-watchdog.js` | 状态机、计时器、错误捕获、诊断直写、恢复按钮接线（先于模块脚本执行）；资源/CSP/入口脚本采样与动态导入状态机（2026-11-19 补）；延迟显现、关键/非关键错误分级、隐私清洗（2026-11-29 补） |
 | TS 镜像 | `src/boot/bootProtocol.ts` | React 侧类型化入口 `bootStage/bootTiming/bootImportState/bootInit/bootReady/bootFail/markRenderTakeover`（API 缺失 no-op 安全） |
 | 主窗占位界面 | `index.html` | 主题/语言提示读取器、四态 DOM/CSS、内联兜底（看门狗缺失）、20s 保险、role 翻转 |
-| 工作台占位界面 | `workspace.html` | 同一份看门狗的第二个宿主：主题/语言提示、四态 DOM/CSS、内联兜底、保险、role 翻转（2026-11-17 补） |
+| 工作台占位界面 | `workspace.html` | 同一份看门狗的第二个宿主：品牌与阶段进度、主题/语言提示、四态 DOM/CSS、内联兜底、保险、role 翻转 |
 | 主窗启动隔离 | `src/boot/mainBootstrap.ts` | 极轻量入口（零业务静态依赖），记录 bootstrap/main-import 阶段，动态 `import("../main")` 并捕获 rejection（2026-11-29 补） |
 | 工作台启动隔离 | `src/workspace/bootstrap.ts` | 极轻量入口（零业务静态依赖），记录 bootstrap/main-import 阶段，动态 `import("./workspaceEntry")` 并捕获 rejection（2026-11-19 补） |
 
@@ -25,10 +25,15 @@
 只有一个 `#root`，React 挂载前窗口是纯白，主线程被阻塞时用户只能看到标题栏的
 「(未响应)」，没有任何启动/超时提示。现按同一协议补齐：
 
-- 静态占位在模块脚本之前渲染「正在恢复工作台…」，4s 转「加载稍久」，15s 显示恢复卡
-  （继续等待 / 重新加载 / 复制诊断信息）；诊断记录同 §6。
-- 就绪判据：`WorkspaceApp` 在设置落定（`settings !== null || loadError !== null`）后
-  调用 `bootStage("settings")` + `bootReady()`；失败时外壳的 `wb-boot` 错误卡接管渲染。
+- 静态占位在模块脚本之前存在，显现后展示软件图标、TaskDock 标题、副标题、五个能力图标
+  与启动进度面板；4s 切换为「仍在初始化工作台…」，15s 显示恢复卡（继续等待 / 重新加载 /
+  复制诊断信息）并沿用骨架垫底；诊断记录同 §6。主窗胶囊/快捷面板保留原启动视觉。
+  静态页不显示模仿窗口控件；真实窗口控件由加载后的 React 顶栏提供，原有隐藏创建与
+  8s 兜底显示策略保持不变。
+- 就绪判据（2026-12-05）：设置成功、路由恢复完成、项目 hydrate 成功后，记录
+  `workspace-ready` 再调用 `bootReady()`；设置或项目加载失败时，等 React 错误界面
+  接管后调用 `bootReady()`，保留错误恢复操作，但不记录成功进度 100%。不能仅凭
+  设置落定就移除工作台占位。
 - 看门狗、20s 保险与 role 翻转规则与主窗口一致；工作台入口的 `workspaceEntry.tsx`
   补 `bootStage("modules")` / `bootStage("react-root")` / `bootStage("mounted")` /
   同步抛错 `bootFail`。
@@ -67,8 +72,8 @@
 
 | 状态 | 进入条件 | 界面 |
 |---|---|---|
-| `boot` | 0ms（占位初始不显现，见 §2.1） | logo + spinner + 状态行 |
-| `slow` | ≥4s 未 ready | 工作区骨架屏（导航位 + 列表占位，无假内容/百分比） |
+| `boot` | 0ms（占位初始不显现，见 §2.1） | 主窗：logo + spinner + 状态行；工作台：品牌与阶段进度面板 |
+| `slow` | ≥4s 未 ready | 主窗：工作区骨架屏（导航位 + 列表占位，无假内容/百分比）；工作台：保留品牌与实际阶段进度，提示加载稍久 |
 | `timeout` | ≥15s 未 ready | 恢复卡：继续等待（主）/ 重新加载 / 复制诊断信息 + 数据安全说明；骨架屏垫底 |
 | `error` | 关键启动失败：入口模块脚本加载失败、必需动态导入 reject、同步初始化抛错、ready 前未捕获 JS 异常（ErrorBoundary 已接管的渲染错误除外）；或显式 `fail()` | 恢复卡：原因 + 重新加载 / 复制诊断信息；骨架屏隐藏 |
 | 移除 | `ready()` | 160ms 淡出后 DOM 移除（未显现过则直接移除） |
@@ -104,14 +109,16 @@ ready 早于 reveal 时直接移除 DOM（不等淡出）；fail 与 timeout 立
   - 两窗共有：`bootstrap-start` → `main-import-start` →
     `main-import-resolved`/`main-import-failed` → `modules`（入口模块主体开始执行，
     不再是「加载开始」）→ `init:<fn>:start`/`:end` → `react-root` → `mounted`
-    （render 发起）→ `settings`（设置读取落定）→ `ready`（bootReady）。
+    （render 发起）→ `settings`（主窗设置落定；工作台设置成功）→ `ready`（bootReady）。
+    工作台成功路径在 `ready` 前另记 `workspace-ready`（见 §3.1）。
   - 仅主窗：`app-import-start`/`app-import-resolved`/`app-import-failed`
     （`src/main.tsx` 动态加载 `./mainApp`，独立于 bootstrap 的 `main-import-*`）。
 - 动态导入状态机：`state.mainImport`（bootstrap 入口）与 `state.appImport`
   （主窗 `mainApp`）各自 `not-requested → requested → pending → resolved/rejected`，
   禁止回退。区分「请求在途（pending）」与「从未请求」。
 - `ready()`：设置落定（成功 → 工作区；失败 → ShellBootState 重试 UI）或 ErrorBoundary
-  接管渲染时由 React 侧调用；幂等。
+  接管渲染时由 React 侧调用；幂等。此设置落定判据用于主窗；工作台需等待设置、路由恢复与
+  项目 hydrate 均成功（`workspace-ready`），或设置/项目错误已由 React 接管。
 - `fail()`：仅 React 无法渲染的关键失败。调用方必须给出**准确阶段**：
   动态导入失败用 `main-import-failed` / `app-import-failed`，同步初始化抛错用
   `init:<fn>`（`bootInit` 自动填写），render/createRoot 同步抛错用 `mounted`。
@@ -119,6 +126,21 @@ ready 早于 reveal 时直接移除 DOM（不等淡出）；fail 与 timeout 立
 - 主窗同步初始化统一经 `bootInit(name, fn)`（`src/boot/bootProtocol.ts`）：开始/结束
   都记录阶段与耗时，`fn` 抛错时调用 `bootFail`（带 name/message/stack）后重抛。
   工作台入口使用同一函数，两窗失败阶段口径一致。
+
+### 3.1 工作台阶段进度（2026-12-05）
+
+工作台显示「加载界面资源 / 读取应用设置 / 恢复工作环境 / 准备就绪」。前三项是实际工作
+阶段，百分比表示已完成阶段数占三项的比例，不表示下载字节、耗时预测或剩余时间。
+
+| 信号 | 完成状态 | 显示比例 |
+|---|---|---|
+| 初始 | 尚未收到完成信号 | 0% |
+| `modules` | 界面入口模块已执行 | 33% |
+| `settings`（成功） | 应用设置已读取成功 | 67% |
+| `workspace-ready` | 设置、路由恢复与项目 hydrate 均成功 | 100% |
+
+进度只随真实阶段信号推进，不按时间补齐、不新增推进计时器；加载失败或 React 错误界面接管
+不能记为成功 100%。`ready()` 仍表示静态占位可交接给 React，与业务成功进度分开。
 
 
 ## 4. 双保险防「占位永久遮挡」
@@ -258,20 +280,22 @@ Debug 复测见 [原生阴影死锁记录](../development/2026-11-20-startup-sha
 
 ## 9. 启动占位布局契约（2026-11-24）
 
-两个宿主（`index.html` 主窗口 / `workspace.html` 工作台窗口）的启动占位样式**只有一份**：
-`src/boot/bootSplashCss.css`（Token 区 + 布局区）。两个 HTML 的 `<style>` 里只留注入标记
+两个宿主（`index.html` 主窗口 / `workspace.html` 工作台窗口）的共用启动占位样式来自
+`src/boot/bootSplashCss.css`（Token 区 + 布局区）；工作台另追加 `src/boot/bootShowcaseCss.css`
+的品牌与进度样式（2026-12-05）。两个 HTML 的 `<style>` 里只留注入标记
 `/* boot-splash-shared:inject */`，由 `src/boot/bootSplashInline.ts` 的 Vite 插件在 dev 与
-build 的 `transformIndexHtml` 阶段把样式内联进去；产物与「两份手抄样式」逐字等价，但不再有
-两份需要同步的副本（此前 519 行 × 2，靠测试逐字对拍防漂移）。契约由
-`src/test/bootSplash.test.ts` 锁定：HTML 不得再写具体规则、两宿主注入结果必须逐字相同、
-样式本体必须满足下列各条、缺标记直接抛错而不是静默产出无样式占位。
+build 的 `transformIndexHtml` 阶段把样式内联进去，不增加外部 CSS 请求。共用样式仍只有
+一个来源，不再维护两份手抄副本（此前 519 行 × 2）。契约由 `src/test/bootSplash.test.ts`
+锁定：HTML 不得再写具体规则、两宿主共用部分必须相同、样式本体必须满足下列各条、
+缺标记直接抛错而不是静默产出无样式占位。
 
 为什么不改成外部样式表 `<link>`：占位必须在 React 与业务样式之前就正确，而「资源加载失败」
 本身就是启动错误分支——那次额外的样式表请求失败会让恢复卡变成无样式文本。为什么不放进
 `styles*.css`：启动阶段不能依赖业务样式文件及其依赖链。
 
-宿主之间只允许文案与 DOM 差异（主窗「正在启动…」/工作台「正在恢复工作台…」），颜色与尺寸
-必须来自同一份变量与规则，不得再出现「一个窗口修了、另一个没修」的漂移。
+两个宿主共用看门狗与恢复协议；专属布局通过宿主注入隔离。工作台采用浅紫品牌启动页，
+主窗胶囊/快捷面板保留原视觉；`bootShowcaseCss.css` 只注入 `workspace.html`，不能影响
+主窗。各自颜色与尺寸在归属样式源中维护，不在 HTML 中另抄一份 CSS。
 
 ### 9.1 安全居中与纵向溢出
 
@@ -288,6 +312,10 @@ build 的 `transformIndexHtml` 阶段把样式内联进去；产物与「两份�
 
 ### 9.2 短高度四档（按内容可见性分段，不按「删操作」分段）
 
+下表是共用恢复卡与原主窗布局的压缩规则。工作台品牌区宽度 ≤520px 时把五项能力分为
+两行；高度 ≤350px 时隐藏能力区，高度 ≤210px 时简化为图标、标题与进度面板，隐藏副标题
+与步骤行。上述简化不改变恢复卡的核心操作可达性；长英文、深色与短高度都须单独检查。
+
 | 档位 | 处置 |
 |---|---|
 | ≤430px | 压缩 logo/字号/卡片内距，按钮 `min-height: 30px` |
@@ -295,7 +323,7 @@ build 的 `transformIndexHtml` 阶段把样式内联进去；产物与「两份�
 | ≤200px | 外边距 8px；`.boot-intro` 转横向紧凑一行；骨架屏只留关键行；详情限高 34px |
 | ≤150px | 按钮 `min-height: 24px`，字号 11/标题 12，详情限高 26px |
 
-264×112（窗口点击区下限）实测：卡片 248×94、三个恢复按钮同屏可见、外层 6px 纵向滚动可及、
+2026-11-24 原布局在 264×112（窗口点击区下限）实测：卡片 248×94、三个恢复按钮同屏可见、外层 6px 纵向滚动可及、
 Tab 序列包含可滚动详情区与全部按钮。**任何档位都不得隐藏核心操作**（继续等待 / 重新加载 /
 复制诊断信息）。`error` 态只留「重新加载 / 复制诊断信息」属既有状态机语义（fatal 时继续等待
 无意义），不是为省空间的折衷。
@@ -309,10 +337,11 @@ Tab 序列包含可滚动详情区与全部按钮。**任何档位都不得隐�
 
 ### 9.4 骨架屏与动态效果
 
-- `slow` 态骨架屏是**中性布局占位**：无假任务数据、无伪造百分比，只留结构块。主窗与工作台
-  语义一致（工作台此前缺失，本次补齐），颜色走同一份 `--boot-sk-*` Token（浅/深两套，**只跟
-  明暗走、不按预设微调**），不借用业务 Token。极小窗口可简化骨架屏（≤200px 只留首屏关键行）。
-- `prefers-reduced-motion: reduce`：spinner 与骨架屏流光 `animation: none`（流光的静态底透出）、
+- 骨架屏是**中性布局占位**：无假任务数据、无伪造百分比，只留结构块。主窗在 `slow` /
+  `timeout` 显示，工作台只在 `timeout` 恢复卡垫底显示；工作台正常与慢启动使用 §3.1 的真实
+  阶段面板。骨架颜色走同一份 `--boot-sk-*` Token（浅/深两套，**只跟明暗走、不按预设微调**），
+  不借用业务 Token。极小窗口可简化骨架屏（≤200px 只留首屏关键行）。
+- `prefers-reduced-motion: reduce`：spinner、工作台当前阶段圆环与骨架屏流光 `animation: none`（流光的静态底透出）、
   恢复卡 `boot-rise` 位移取消（用同特异性后置选择器压 `timeout`/`error`），状态切换只留
   颜色/边框的静态反馈。§7 里「3s 减速旋转」的描述已作废。
 

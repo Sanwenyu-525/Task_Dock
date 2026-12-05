@@ -36,14 +36,12 @@
       })();
     </script>
     <style>
-      /* 启动占位样式不写在这里：本体是 src/boot/bootSplashCss.css（单一来源），
-         由 vite 插件（src/boot/bootSplashInline.ts）在 dev/build 时内联到下方标记处。
-         两宿主加载同一份，避免再次出现「一边修了、另一边没修」。 */
+      /* 启动占位样式由 src/boot/bootSplashInline.ts 在 dev/build 时内联。 */
       /* boot-splash-shared:inject */
     </style>
   </head>
   <body>
-    <div id="boot-splash" role="status" aria-live="polite" data-state="boot">
+    <div id="boot-splash" class="boot-showcase-splash" role="status" aria-live="polite" data-state="boot">
       <div class="boot-skeleton" id="boot-skeleton" aria-hidden="true">
         <div class="boot-sk-top">
           <span class="boot-sk-bar boot-sk-w22"></span>
@@ -82,13 +80,68 @@
         </div>
       </div>
       <div class="boot-stack">
-        <div class="boot-intro">
-          <div class="boot-logo" aria-hidden="true"></div>
-          <div class="boot-title" data-boot-zh="Task Dock 工作台" data-boot-en="Task Dock Workspace">Task Dock 工作台</div>
-          <div class="boot-spinner" aria-hidden="true"></div>
-          <div class="boot-status" id="boot-status">
-            <span class="boot-when-boot" data-boot-zh="正在恢复工作台…" data-boot-en="Restoring workspace…">正在恢复工作台…</span>
-            <span class="boot-when-slow" data-boot-zh="正在加载工作台界面，首次启动可能需要稍久…" data-boot-en="Loading the workspace interface; the first start may take a little longer…">正在加载工作台界面，首次启动可能需要稍久…</span>
+        <div class="boot-showcase">
+          <header class="boot-showcase-brand">
+            <img class="boot-showcase-logo" src="/src-tauri/icons/128x128@2x.png" width="256" height="256" alt="" />
+            <h1>TaskDock</h1>
+            <p data-boot-zh="AI 软件工程协作与项目工作台" data-boot-en="AI software engineering and project workspace">AI 软件工程协作与项目工作台</p>
+          </header>
+          <ul class="boot-showcase-features" role="list">
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <rect x="3" y="5" width="42" height="32" rx="6" /><path d="M12 43h24m-12-6v6" />
+                <path class="boot-showcase-accent" d="m18 15-6 6 6 6m12-12 6 6-6 6m-3-14-6 16" />
+              </svg>
+              <span data-boot-zh="开发协作" data-boot-en="Development">开发协作</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path d="M17 8h-4a5 5 0 0 0-5 5v25a5 5 0 0 0 5 5h22a5 5 0 0 0 5-5V13a5 5 0 0 0-5-5h-4" />
+                <path d="M19 6a5 5 0 0 1 10 0h1a2 2 0 0 1 2 2v4H16V8a2 2 0 0 1 2-2z" />
+                <path class="boot-showcase-accent" d="m17 26 5 5 10-11" />
+              </svg>
+              <span data-boot-zh="项目管理" data-boot-en="Project management">项目管理</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <rect x="8" y="13" width="32" height="29" rx="10" /><path d="M20 13V8a4 4 0 0 1 8 0v5M8 23H6a4 4 0 0 0-4 4v4a4 4 0 0 0 4 4h2m32-12h2a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-2" />
+                <path class="boot-showcase-accent" d="M16 26v2m16-2v2m-12 4a5 5 0 0 0 8 0" />
+              </svg>
+              <span data-boot-zh="Agent 协同" data-boot-en="Agent collaboration">Agent 协同</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path d="M22 5a4 4 0 0 1 4 0l17 9a1 1 0 0 1 0 2l-17 9a4 4 0 0 1-4 0L5 16a1 1 0 0 1 0-2zm17 24 4 2a1 1 0 0 1 0 2l-17 9a4 4 0 0 1-4 0L5 33a1 1 0 0 1 0-2l4-2" />
+                <path class="boot-showcase-accent" d="m39 20 4 2a1 1 0 0 1 0 2l-17 9a4 4 0 0 1-4 0L5 24a1 1 0 0 1 0-2l4-2" />
+              </svg>
+              <span data-boot-zh="资源与知识" data-boot-en="Resources and knowledge">资源与知识</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <rect x="5" y="5" width="38" height="38" rx="9" />
+                <rect class="boot-showcase-accent" x="14" y="14" width="7" height="7" rx="1.5" />
+                <rect class="boot-showcase-accent" x="27" y="14" width="7" height="7" rx="1.5" />
+                <rect class="boot-showcase-accent" x="14" y="27" width="7" height="7" rx="1.5" />
+                <rect class="boot-showcase-accent" x="27" y="27" width="7" height="7" rx="1.5" />
+              </svg>
+              <span data-boot-zh="多场景工作区" data-boot-en="Specialized workspaces">多场景工作区</span>
+            </li>
+          </ul>
+          <div class="boot-showcase-progress">
+            <div class="boot-showcase-progress-heading">
+              <div id="boot-status">
+                <span class="boot-when-boot" data-boot-zh="正在初始化工作台…" data-boot-en="Starting the workspace…">正在初始化工作台…</span>
+                <span class="boot-when-slow" data-boot-zh="仍在初始化工作台…" data-boot-en="The workspace is still starting…">仍在初始化工作台…</span>
+              </div>
+              <span id="boot-progress-value" aria-hidden="true">0%</span>
+            </div>
+            <progress id="boot-progress" max="3" value="0" aria-labelledby="boot-status"></progress>
+            <ol id="boot-progress-steps" class="boot-showcase-steps" role="list">
+              <li aria-current="step"><span class="boot-showcase-step-mark" aria-hidden="true"></span><span data-boot-zh="加载界面资源" data-boot-en="Load interface">加载界面资源</span></li>
+              <li><span class="boot-showcase-step-mark" aria-hidden="true"></span><span data-boot-zh="读取应用设置" data-boot-en="Read settings">读取应用设置</span></li>
+              <li><span class="boot-showcase-step-mark" aria-hidden="true"></span><span data-boot-zh="恢复工作环境" data-boot-en="Restore workspace">恢复工作环境</span></li>
+              <li><span class="boot-showcase-step-mark" aria-hidden="true"></span><span data-boot-zh="准备就绪" data-boot-en="Ready">准备就绪</span></li>
+            </ol>
           </div>
         </div>
         <div class="boot-recovery" id="boot-recovery">

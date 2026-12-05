@@ -165,11 +165,9 @@ describe("workspace.html 工作台启动占位", () => {
   });
 });
 
-/* ── 2026-11-24 启动体验专项：布局契约（垂直截断 / 短高度 / 两宿主同源） ──
- * 样式自 2026-11-24 起只有一份 `src/boot/bootSplashCss.css`，由 vite 插件
- * （`src/boot/bootSplashInline.ts`）在 dev/build 的 transformIndexHtml 阶段内联进两个
- * 宿主的 `<style>`。因此这里锁定三件事：（a）HTML 里只留注入标记、不再手抄规则；
- * （b）注入后两宿主拿到逐字相同的样式；（c）样式本体满足布局契约。
+/* ── 启动占位共享布局契约（垂直截断 / 短高度 / 恢复） ──
+ * `bootSplashInline` 在 dev/build 中为两个宿主内联 `bootSplashCss.css`，
+ * 大工作台再追加独立的品牌布局。HTML 只留注入标记，共享恢复规则只有一个来源。
  * jsdom 不能证明布局，真实几何与「按钮是否可点」由 Playwright 在 264×112 … 960×600
  * 六个尺寸 + 明暗两主题取证（tmp/acceptance/boot-home-responsive/）。 */
 /** 去掉 CSS 注释再断言：契约里的「旧写法」说明会提到被禁止的写法本身。 */
@@ -195,11 +193,11 @@ describe("启动占位样式单一来源（两宿主同源）", () => {
     }
   });
 
-  it("注入后两宿主拿到逐字相同的样式，缺标记直接抛错（不产出无样式占位）", () => {
-    const indexCss = styleBlock(injectBootSplashCss(html, bootCssSource));
-    const workspaceCss = styleBlock(injectBootSplashCss(workspaceHtml, bootCssSource));
+  it("两宿主注入同一份共享样式，缺标记直接抛错", () => {
+    const indexCss = stripComments(styleBlock(htmlWithStyles)).trim();
+    const workspaceCss = stripComments(styleBlock(workspaceHtmlWithStyles)).trim();
     expect(indexCss).toBe(workspaceCss);
-    expect(indexCss).toContain(bootCssSource.trim());
+    expect(indexCss).toBe(sharedCss.trim());
     expect(indexCss).not.toContain(BOOT_SPLASH_MARKER);
     expect(indexCss).toContain("#boot-splash {");
     expect(() => injectBootSplashCss("<html><body></body></html>", bootCssSource)).toThrow(/标记/);
@@ -280,11 +278,11 @@ describe("启动占位样式单一来源（两宿主同源）", () => {
   });
 });
 
-describe("工作台启动占位与主窗口同源（slow 骨架屏）", () => {
-  it("slow 态有中性骨架屏，不伪造任务数据与进度", () => {
+describe("两宿主共用中性恢复骨架屏", () => {
+  it("工作台超时可显示骨架屏，骨架屏只包含布局形状", () => {
     expect(workspaceHtml).toContain('id="boot-skeleton"');
     expect(workspaceHtml).toContain("boot-sk-row");
-    expect(sharedCss).toMatch(/#boot-splash\[data-state="slow"\] #boot-skeleton \{ display: flex; \}/);
+    expect(sharedCss).toMatch(/#boot-splash\[data-state="timeout"\] #boot-skeleton \{\s*display: flex;/);
     expect(sharedCss).toMatch(/#boot-splash\[data-state="error"\] #boot-skeleton \{ display: none; \}/);
     // 骨架屏是纯形状层：无文本节点、无百分比。
     const skeleton = workspaceHtml.slice(
@@ -306,10 +304,6 @@ describe("工作台启动占位与主窗口同源（slow 骨架屏）", () => {
     }
     expect(sharedCss).toMatch(/--boot-sk-base: rgba\(35, 40, 64, 0\.08\)/);
     expect(sharedCss).toMatch(/--boot-sk-base: rgba\(255, 255, 255, 0\.08\)/);
-    // 两宿主经由同一份样式拿到同一组取值。
-    expect(styleBlock(injectBootSplashCss(html, bootCssSource))).toBe(
-      styleBlock(injectBootSplashCss(workspaceHtml, bootCssSource)),
-    );
   });
 });
 

@@ -23,7 +23,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bootInit, bootReady } from "./bootProtocol";
+import { BOOT_REVEAL_MS, BOOT_SLOW_MS, bootInit, bootReady } from "./bootProtocol";
 
 const watchdogSource = readFileSync(
   resolve(process.cwd(), "public/boot/boot-watchdog.js"),
@@ -194,6 +194,47 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-theme");
   delete (window as unknown as Record<string, unknown>).__TASK_DOCK_BOOT__;
   window.localStorage.clear();
+});
+
+describe("工作台启动阶段进度", () => {
+  it("随真实阶段推进，在慢启动时维持当前进度", () => {
+    const harness = createHarness({ html: workspaceHtml, locale: "en-US" });
+    const progress = document.querySelector<HTMLProgressElement>("#boot-progress")!;
+    const value = document.getElementById("boot-progress-value")!;
+    const steps = [...document.querySelectorAll("#boot-progress-steps li")];
+
+    expect(progress.value).toBe(0);
+    expect(steps[0].getAttribute("aria-current")).toBe("step");
+    harness.api.stage("bootstrap-start");
+    expect(progress.value).toBe(0);
+
+    harness.api.stage("modules");
+    expect(value.textContent).toBe("33%");
+    harness.fire(BOOT_SLOW_MS);
+    expect(value.textContent).toBe("33%");
+
+    harness.api.stage("settings");
+    expect(value.textContent).toBe("67%");
+    expect(steps.slice(0, 2).every((step) => step.hasAttribute("data-complete"))).toBe(true);
+    expect(steps[2].getAttribute("aria-current")).toBe("step");
+    expect(steps[3].hasAttribute("data-complete")).toBe(false);
+
+    harness.api.stage("workspace-ready");
+    expect(progress.value).toBe(progress.max);
+    expect(value.textContent).toBe("100%");
+    expect(steps.every((step) => step.hasAttribute("data-complete") && !step.hasAttribute("aria-current"))).toBe(true);
+    expect(document.getElementById("boot-status")?.textContent).toBe("Workspace ready");
+  });
+
+  it("React 接管错误时的 ready 不算完成工作台启动", () => {
+    const harness = createHarness({ html: workspaceHtml });
+    harness.api.stage("modules");
+    harness.fire(BOOT_REVEAL_MS);
+    harness.api.ready();
+
+    expect(document.getElementById("boot-progress-value")?.textContent).toBe("33%");
+    expect(document.getElementById("boot-splash")?.classList.contains("is-leaving")).toBe(true);
+  });
 });
 
 describe("1. 主窗同步初始化异常（bootInit）", () => {

@@ -20,10 +20,11 @@
 //!   `src/main.tsx` 动态加载 `./mainApp` 的独立生命周期（`state.appImport`）；
 //! - `bootStage("react-root")`：createRoot() 调用发起；
 //! - `bootStage("mounted")`：createRoot().render() 同步调用已发起；
-//! - `bootStage("settings")`：设置读取落定（成功或失败）；
+//! - `bootStage("settings")`：主窗设置读取落定；工作台设置读取成功；
+//! - `bootStage("workspace-ready")`：工作台设置、路由与项目恢复完成，且无读取错误；
 //! - `bootStage("ready")`：bootReady() 时由 watchdog 自动记录；
-//! - `bootReady()`：设置落定后（成功 → 露出工作区；失败 → 露出 ShellBootState
-//!   重试 UI）以及 ErrorBoundary 接管渲染时 —— 都算「React 接管」；
+//! - `bootReady()`：主窗设置落定、工作台三项恢复完成，或读取失败后恢复卡、
+//!   ErrorBoundary 接管渲染时 —— 都算「React 接管」，不等同于启动成功；
 //! - `markRenderTakeover(error)`：ErrorBoundary 先声明「渲染错误已被接管」，随后
 //!   watchog 看到同一实例的 window.onerror 时不会误判为致命启动失败；
 //! - `bootFail(info)`：仅用于 React 无法渲染的关键失败（bootstrap 动态导入失败、
@@ -57,6 +58,7 @@ export type BootStageName =
   | "react-root"
   | "mounted"
   | "settings"
+  | "workspace-ready"
   | "ready"
   | `init:${string}:${"start" | "end"}`;
 

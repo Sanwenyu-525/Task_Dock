@@ -6,8 +6,8 @@ import type { Plugin } from "vite";
  * 启动占位样式的单一来源收口（2026-11-24）。
  *
  * `index.html`（主窗口）与 `workspace.html`（工作台窗口）的 `<style>` 里只保留
- * {@link BOOT_SPLASH_MARKER}；Vite 在 dev 与 build 的 `transformIndexHtml` 阶段把
- * `bootSplashCss.css` 内联进去。这样既保住「启动界面零外部样式依赖、资源失败时恢复卡
+ * {@link BOOT_SPLASH_MARKER}；Vite 在 dev 与 build 的 `transformIndexHtml` 阶段内联
+ * 共享的 `bootSplashCss.css`，并为工作台追加 `bootShowcaseCss.css`。这样既保住「启动界面零外部样式依赖、资源失败时恢复卡
  * 仍有样式」这条硬约束，也不再需要两份 519 行的手抄副本。
  *
  * 契约由 `src/test/bootSplash.test.ts` 锁定：HTML 里只允许出现标记（不得再写回具体规则）、
@@ -19,6 +19,7 @@ export const BOOT_SPLASH_MARKER = "/* boot-splash-shared:inject */";
 const HOST_PAGES = new Set(["index.html", "workspace.html"]);
 
 export const BOOT_SPLASH_CSS_FILE = fileURLToPath(new URL("./bootSplashCss.css", import.meta.url));
+const BOOT_SHOWCASE_CSS_FILE = fileURLToPath(new URL("./bootShowcaseCss.css", import.meta.url));
 
 export function readBootSplashCss(): string {
   return readFileSync(BOOT_SPLASH_CSS_FILE, "utf8");
@@ -42,7 +43,11 @@ export function bootSplashInline(): Plugin {
       handler(html, ctx) {
         const page = ctx.filename.split(/[\\/]/).pop() ?? "";
         if (!HOST_PAGES.has(page)) return html;
-        return injectBootSplashCss(html, readBootSplashCss());
+        const shared = readBootSplashCss();
+        const css = page === "workspace.html"
+          ? `${shared.trimEnd()}\n\n${readFileSync(BOOT_SHOWCASE_CSS_FILE, "utf8")}`
+          : shared;
+        return injectBootSplashCss(html, css);
       },
     },
   };

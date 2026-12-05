@@ -10,25 +10,24 @@
 //! 唯一大型完整工作台的组合入口；窗口 label / 几何持久化 / 生命周期保持不变。
 //!
 //! 启动占位交接（docs/boot/README.md §3）：workspace.html 的静态占位由
-//! `public/boot/boot-watchdog.js` 驱动，React 侧必须在**设置落定**（成功或失败）
-//! 后调用 `bootReady()`——失败时外壳会显示 `wb-boot` 错误卡，也算「React 已接管」。
-//! 这里不读 `#root` 是否有子节点，避免把「设置加载门」误当成就绪（与主窗口同一判据）。
+//! `public/boot/boot-watchdog.js` 驱动；这里只记录设置成功读取的阶段。
+//! `WorkbenchShell` 在设置、路由与项目恢复完成后移除占位；设置或项目读取失败时
+//! 则及时交给现有 `wb-boot` 恢复卡，避免静态占位挡住重试入口。
 
 import { useEffect } from "react";
-import { bootReady, bootStage } from "../boot/bootProtocol";
+import { bootStage } from "../boot/bootProtocol";
 import { useSettingsStore } from "../store/useSettingsStore";
 import WorkbenchShell from "../workbench/WorkbenchShell";
 
 export default function WorkspaceApp() {
   const settings = useSettingsStore((s) => s.settings);
   const loadError = useSettingsStore((s) => s.loadError);
-  const settingsSettled = settings !== null || loadError !== null;
+  const settingsReady = settings !== null && loadError === null;
 
   useEffect(() => {
-    if (!settingsSettled) return;
-    bootStage("settings"); // 阶段信号：设置读取落定（只记时间，不写诊断）
-    bootReady();
-  }, [settingsSettled]);
+    if (!settingsReady) return;
+    bootStage("settings");
+  }, [settingsReady]);
 
   return <WorkbenchShell />;
 }

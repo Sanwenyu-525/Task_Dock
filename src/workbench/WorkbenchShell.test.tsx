@@ -3,7 +3,8 @@
 //!
 //! 业务面板全部用轻量替身：本测试只验证外壳契约，不重复测各页面自身行为。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const folderPicker = vi.hoisted(() => ({
@@ -32,6 +33,7 @@ const bridge = vi.hoisted(() => ({
   onWorkbenchNavigate: vi.fn(),
   workbenchTakeNav: vi.fn(),
   workbenchNavAck: vi.fn(),
+  workbenchUiReady: vi.fn(),
   onSettingsChanged: vi.fn(),
   onWorkspaceProjectsChanged: vi.fn(),
   // 第四轮窗口级实时订阅：只验证壳层注册/释放，事件链在 workbenchLiveSync 专项测试。
@@ -55,6 +57,11 @@ const bridge = vi.hoisted(() => ({
 vi.mock("../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge")>();
   return { ...actual, ...bridge };
+});
+
+vi.mock("../boot/bootProtocol", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../boot/bootProtocol")>();
+  return { ...actual, bootStage: vi.fn(), bootReady: vi.fn() };
 });
 
 vi.mock("../lib/actionDataEvents", () => ({
@@ -99,6 +106,7 @@ vi.mock("../components/ui/TooltipLayer", () => ({ default: () => null }));
 vi.mock("../store/useHotkeysStore", () => ({ useHotkeysRuntime: () => undefined }));
 
 import WorkbenchShell from "./WorkbenchShell";
+import { bootReady, bootStage } from "../boot/bootProtocol";
 import { registerTabGuard } from "../lib/tabGuard";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useTasksStore } from "../store/useTasksStore";
@@ -122,6 +130,8 @@ function unlisten(): Promise<() => void> {
 }
 
 beforeEach(() => {
+  vi.mocked(bootReady).mockClear();
+  vi.mocked(bootStage).mockClear();
   bridge.workspaceProjectList.mockResolvedValue({ projects: [] });
   bridge.devProjectList.mockResolvedValue({ projects: [] });
   bridge.workspaceSetActiveProject.mockResolvedValue({ ok: true });
@@ -133,6 +143,7 @@ beforeEach(() => {
   bridge.onWorkbenchNavigate.mockImplementation(unlisten);
   bridge.workbenchTakeNav.mockResolvedValue(null);
   bridge.workbenchNavAck.mockResolvedValue(undefined);
+  bridge.workbenchUiReady.mockReset().mockResolvedValue(undefined);
   bridge.fetchTask.mockRejectedValue(new Error("任务不存在"));
   bridge.onSettingsChanged.mockImplementation(unlisten);
   bridge.onWorkspaceProjectsChanged.mockImplementation(unlisten);
@@ -197,6 +208,73 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("WorkbenchShell", () => {
+  it("启动占位等待设置恢复，不把已返回的项目列表当成工作台就绪", async () => {
+    useSettingsStore.setState({ settings: null });
+    render(<WorkbenchShell />);
+    await waitFor(() => expect(bridge.workspaceProjectList).toHaveBeenCalled());
+    expect(bootReady).not.toHaveBeenCalled();
+    expect(bootStage).not.toHaveBeenCalledWith("workspace-ready");
+
+    act(() => useSettingsStore.setState({ settings: SETTINGS as never }));
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    expect(bootStage).toHaveBeenCalledWith("workspace-ready");
+    expect(bootReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("启动占位等待项目与路由恢复，完成后按顺序交接且 StrictMode 不重复通知", async () => {
+    let resolveProjects!: (value: { projects: [] }) => void;
+    bridge.workspaceProjectList.mockReturnValue(new Promise<{ projects: [] }>((resolve) => {
+      resolveProjects = resolve;
+    }));
+    useSettingsStore.setState({
+      settings: {
+        ...SETTINGS,
+        workbench_layout: { version: 2, route: "agents" },
+      } as never,
+    });
+    render(<StrictMode><WorkbenchShell /></StrictMode>);
+    await waitFor(() => expect(bridge.workspaceProjectList).toHaveBeenCalled());
+    expect(bootReady).not.toHaveBeenCalled();
+    expect(bridge.workbenchUiReady).not.toHaveBeenCalled();
+
+    await act(async () => resolveProjects({ projects: [] }));
+    await screen.findByTestId("agents-panel");
+    expect(bootStage).toHaveBeenCalledExactlyOnceWith("workspace-ready");
+    expect(bootReady).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(bootStage).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(bootReady).mock.invocationCallOrder[0],
+    );
+    expect(bridge.workbenchUiReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("启动占位在设置失败时交给恢复卡，不记录 workspace-ready 或重复交接", async () => {
+    useSettingsStore.setState({ settings: null });
+    render(<WorkbenchShell />);
+    act(() => useSettingsStore.setState({ loadError: "读取设置失败" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("读取设置失败");
+    expect(bootReady).toHaveBeenCalledTimes(1);
+    expect(bootStage).not.toHaveBeenCalledWith("workspace-ready");
+    expect(bridge.workbenchUiReady).not.toHaveBeenCalled();
+
+    act(() => useSettingsStore.setState({ loadError: "仍无法读取设置" }));
+    expect(bootReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("启动占位在项目失败时交给原恢复卡，重试成功仍沿用 React 界面", async () => {
+    bridge.workspaceProjectList.mockRejectedValueOnce(new Error("读取项目失败"));
+    render(<WorkbenchShell />);
+    expect((await screen.findByRole("alert")).textContent).toContain("读取项目失败");
+    expect(bootReady).toHaveBeenCalledTimes(1);
+    expect(bootStage).not.toHaveBeenCalledWith("workspace-ready");
+    expect(bridge.workbenchUiReady).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    expect(bootReady).toHaveBeenCalledTimes(1);
+    expect(bootStage).not.toHaveBeenCalledWith("workspace-ready");
+    expect(bridge.workbenchUiReady).toHaveBeenCalledTimes(1);
+  });
+
   it("没有项目也能启动到首页，并从唯一注册中心渲染侧栏", async () => {
     render(<WorkbenchShell />);
     expect(await screen.findByRole("heading", { name: "工作台首页", level: 2 })).toBeTruthy();
