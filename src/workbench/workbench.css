@@ -211,8 +211,6 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   /* 整行拖拽时任何位置都不能选中文字；行内按钮仍保留点击语义。 */
   user-select: none;
   -webkit-user-select: none;
-  /* 拖拽时其它行平滑让位；只过渡 transform，悬停/选中颜色仍即时响应。 */
-  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 /* 可拖拽行沿用同一套网格；整行都是拖拽面，手柄只是视觉提示。 */
 .wb-nav-item.has-grip {
@@ -2139,7 +2137,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   }
 }
 
-/* 拖拽期间分组标题只是视觉辅助：弱化但不移动，避免与让位中的行抢注意力。 */
+.wb-nav-item, .wb-nav-group {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
 .wb-nav-group.is-dragging {
   opacity: 0.5;
 }
@@ -2162,7 +2162,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wb-nav-item,
+  :is(.wb-nav-item, .wb-nav-group),
   .wb-nav-grip,
   .wb-nav-hide {
     transition: none;

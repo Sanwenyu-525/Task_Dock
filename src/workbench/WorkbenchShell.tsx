@@ -89,6 +89,7 @@ import WorkbenchPresetMenu from "./WorkbenchPresetMenu";
 import WorkbenchPinButton from "./WorkbenchPinButton";
 import WorkbenchToolbarMore from "./WorkbenchToolbarMore";
 import WorkbenchWindowControls from "./WorkbenchWindowControls";
+import { buildWorkbenchNavSections, navGroupDragStyle } from "./workbenchNavSections";
 import { WorkbenchDetailHostProvider } from "./pageDetail";
 import "./createProjectDialog.css";
 
@@ -2270,48 +2271,10 @@ export default function WorkbenchShell() {
     recentFeatureIds,
   ]);
 
-  // 导航分节：只把连续且同属一个分组的入口归为一段。分组归属来自
-  // `navigation_layout.leftGroups`（跨组拖拽时与顺序一起落库）；缺省按注册中心
-  // 分组回退。因此跨组后入口真正归入落点分组，侧栏不会反复出现同一个标题。
-  const navSections = useMemo(() => {
-    type NavSectionKey = "core" | "flow" | "system";
-    const sectionOf = (entry: NavEntry): NavSectionKey => {
-      const group = leftGroups?.[entry.id] ?? entry.group;
-      if (group === "system") return "system";
-      if (group === "core") return "core";
-      return "flow";
-    };
-    const labels: Record<NavSectionKey, string> = {
-      core: t("nav.group.core"),
-      flow: t("nav.group.flow"),
-      system: t("nav.group.system"),
-    };
-    const sections: Array<{
-      key: string;
-      section: NavSectionKey;
-      label: string;
-      items: NavEntry[];
-    }> = [];
-    const seenSections = new Set<NavSectionKey>();
-    for (const entry of entriesToRender) {
-      const section = sectionOf(entry);
-      const last = sections[sections.length - 1];
-      if (!last || last.section !== section) {
-        // 旧配置可能留下被隔开的重复分组段：只抑制重复标题，不重写分组归属，
-        // 也不改变入口顺序；正常拖拽只会改动被拖入口，其他归属保持不变。
-        const repeated = seenSections.has(section);
-        sections.push({
-          key: `${section}-${entry.id}`,
-          section,
-          label: repeated ? "" : labels[section],
-          items: [],
-        });
-        if (!repeated) seenSections.add(section);
-      }
-      sections[sections.length - 1].items.push(entry);
-    }
-    return sections;
-  }, [entriesToRender, leftGroups, t]);
+  const navSections = useMemo(
+    () => buildWorkbenchNavSections(entriesToRender, leftGroups, t),
+    [entriesToRender, leftGroups, t],
+  );
 
   // 名称度量只跟“实际渲染出来的文字”有关：入口顺序/显隐/语言变化时才重新量。
   // fixedEntries / entriesToRender 每次渲染都是新数组，这里收敛成一个字符串，
@@ -2814,11 +2777,12 @@ export default function WorkbenchShell() {
               aria-hidden="true"
             />
           )}
-          {navSections.map((section) => (
+          {navSections.map((section, sectionIndex) => (
             <Fragment key={section.key}>
               {section.label && (
                 <div
                   className={`wb-nav-group${navDrag.draggingId ? " is-dragging" : ""}`}
+                  style={navGroupDragStyle(navSections, sectionIndex, navDrag)}
                   role="presentation"
                 >
                   {section.label}

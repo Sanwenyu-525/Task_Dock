@@ -26,7 +26,7 @@
 
 不适用、也不得借本条改动：
 
-- 导航宽度、分组标题、选中态、徽标、隐藏按钮、排序持久化链路。
+- 导航宽度、分组标题的常态布局、选中态、徽标、隐藏按钮、排序持久化链路。
 - 其它可排序列表（文件工作区、暂存分区、工作空间内导航、剪贴板分组）；
   它们的同类问题只登记，不在本条下顺手修改。
 
@@ -72,6 +72,8 @@
   因此**不会**被吸附在槽位里的预览顶边盖住，也不会压进上一行的文字带。
 - 预览 `top = slotTop`（相对自身槽位的 `transform: translateY(slotTop - 源槽位 top)`）。
 - 行间距 1px、行高 40px：预览占满槽位后与下一行只会重叠 1px 透明边框，视觉无遮挡。
+- 跨过分组标题时，标题也要让位。向上拖时标题跟随其上方紧邻行，向下拖时跟随其下方紧邻行。
+  紧邻行没有让位时，标题保留原位。这样行与标题在过渡期间维持原有间隔，标题无需参与落点计算。
 
 ### 3.3 插入关系语义
 
@@ -105,7 +107,7 @@
 | Active | 当前页 | `--accent` 文字与图标、600 字重。展开时无底色，图标轨使用 `--accent-soft` 底色 | `.wb-nav-item.active` |
 | Handle Hover | 指针在行内或键盘聚焦 | 手柄提亮到 `--accent` + 8% 强调底 | `.wb-nav-item:hover .wb-nav-grip` |
 | Dragging | 越 6px 纵向阈值 | 独立浮起预览（抬升面 + 26% 强调描边 + `--elev-2`） | `.wb-nav-item.is-dragging` |
-| Source Slot | 拖拽中 | 保留布局槽位（`transform` 不脱离文档流），邻居按行距让位 | `reorderShifts()` |
+| Source Slot | 拖拽中 | 保留布局槽位（`transform` 不脱离文档流），邻居及被跨过的标题同步让位 | `reorderShifts()`、`navGroupDragStyle()` |
 | Drop Before / After | 有效落点 | 内容区 2px 强调线，位于目标槽位顶部 | `.wb-nav-drop-indicator` |
 | Invalid Drop | 指针离开列表横向范围 | 隐藏指示线；预览回自有槽位并降级描边/阴影 | `data-nav-drop-valid="false"` |
 | Cancelled | Escape / `pointercancel` / 窗口失焦 / 卸载 | 预览与让位平滑回位，不提交 | `cleanup()` + `onCancel` |
@@ -144,7 +146,7 @@ pointerdown(整行，排除 [data-nav-hide] / .wb-nav-actions)
 - **不叠加第二套占位**：占位 = 被拖行保留的布局槽位 + 邻居按「行高 + 行距」让位。
   额外的 ghost/spacer 会与让位后的邻居重叠（行背景透明，ghost 会透出来），
   并制造额外空白，因此明确不引入。
-- **过渡**：让位与预览共用 `160ms cubic-bezier(0.2,0,0,1)`（落在规范建议的 120–160ms）。
+- **过渡**：标题、让位行与预览共用 `160ms cubic-bezier(0.2,0,0,1)`，系统启用减少动态效果时一并关闭过渡。
 
 ## 8. 响应式、滚动、性能
 
@@ -168,7 +170,8 @@ pointerdown(整行，排除 [data-nav-hide] / .wb-nav-actions)
 2. `WorkbenchShell.dragSort.test.tsx`：指示线只在有效落点出现、`top` 等于目标槽位顶部、
    指针横向离开列表时消失、预览位移等于槽位差（非指针位移）、松手一次写入、
    Escape/`pointercancel` 清理、连续快速拖拽只落最后一次、重启后顺序恢复。
-3. CSS 契约：手柄轨道宽度取 `--wb-nav-handle-track`、`pointer-events: none`、
+3. `workbenchNavSections.test.ts`：跨组双向拖动时，只有被跨过的标题与相邻行同步位移。
+4. CSS 契约：手柄轨道宽度取 `--wb-nav-handle-track`、`pointer-events: none`、
    指示器 `left/right` 使用 inset 变量且 `pointer-events: none`、预览
    `pointer-events: none` + `--z-sticky`、指示器 `--z-content`。
 
@@ -176,7 +179,7 @@ pointerdown(整行，排除 [data-nav-hide] / .wb-nav-actions)
 
 - 普通态、向上拖拽、向下拖拽、分组边界、拖拽完成、深色主题六组截图。
 - 逐项确认：手柄完整可见、指示线不与图标/文字/徽标/× 重叠、只有一条线、
-  预览不遮挡指示线、行无横向跳动、松手后无残影。
+  预览不遮挡指示线、让位后的导航行与分组标题无重叠、行无横向跳动、松手后无残影。
 
 只通过 `tsc` 或构建不算通过；未执行的真实运行态必须写「未验证」。
 
@@ -202,3 +205,4 @@ pointerdown(整行，排除 [data-nav-hide] / .wb-nav-actions)
 | 日期 | 变更 | 证据 |
 |---|---|---|
 | 2026-12-05 | 建立本规范；指示器独立成层（内容区 inset + `--z-content`）、手柄轨道变量化、预览改为槽位吸附 + `--z-sticky`、无效落点隐藏指示线 | `docs/acceptance/nav-drag-visual-2026-12-05/report.md` |
+| 2026-12-05 | 跨分组拖拽时让标题随相邻行同步让位，修复组首或组尾导航项移进标题所占空间的问题 | `src/workbench/workbenchNavSections.test.ts`、`scripts/acceptance-nav-drag-visual.mjs` |
