@@ -302,7 +302,7 @@ flowchart TD
 - 无背景底板、渐变、固定品牌色；不使用 Emoji / PNG；
 - 组件默认 18px / stroke 1.75，工作台侧栏按 20px 图标槽呈现；Agent 另有 10–14px 行内用法；
 - 组件库的模块间保留空隙，Agent 用实心星芒表达核心，两者按等比缩放呈现；
-- 选中态由 `.wb-nav-item.active .wb-nav-icon { color: var(--accent) }` 驱动，强调色 Token 与选中色同源，不出现图标自带固定色；
+- 工作台左侧导航统一用 `--text-secondary` 渲染图标，槽内的 `--icon-accent` 跟随图标颜色；选中时名称使用 `--accent`，收起为图标轨时用浅底色标识当前页；
 - 2026-12-01 提案的历史视觉证据见 `evidence/2026-12-01-nav-icons/`。
 
 ### F. 工作台外壳（`src/workbench/`）

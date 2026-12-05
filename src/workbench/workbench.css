@@ -229,9 +229,6 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--accent);
   font-weight: 600;
 }
-.wb-nav-item.active .wb-nav-icon {
-  color: var(--accent);
-}
 .wb-nav-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -264,6 +261,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 .wb-nav-icon {
+  /* 共享图标的强调细节在侧栏统一使用图标自身颜色。 */
+  --icon-accent: currentColor;
+  color: var(--text-secondary);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -303,6 +303,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
    因此图标始终水平垂直居中、行高稳定 40px、悬停也不跳动。 */
 .wb-root[data-nav-compact="true"] .wb-nav-label {
   display: none;
+}
+/* 图标轨没有文字，当前页用浅底色标识。 */
+.wb-root[data-nav-compact="true"] .wb-nav-item.active {
+  background: var(--accent-soft);
 }
 /* 徽标也在图标轨里隐藏：计数并入名称 tooltip（nav.labelWithCount）。 */
 .wb-root[data-nav-compact="true"] .wb-nav-badge {

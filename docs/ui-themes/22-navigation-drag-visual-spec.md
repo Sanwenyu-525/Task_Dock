@@ -102,7 +102,7 @@
 |---|---|---|---|
 | Default | 无 hover/选中/拖拽 | 透明底、`--text-secondary`、手柄 `opacity .72` | `.wb-nav-item` |
 | Hover | 指针在行内（非拖拽期） | `--surface-hover` 底 + `--text-primary` | `.wb-nav-item:hover` |
-| Active | 当前页 | `--accent` 文字/图标、600 字重、无底色 | `.wb-nav-item.active` |
+| Active | 当前页 | `--accent` 文字、600 字重、灰色图标。展开时无底色，图标轨使用 `--accent-soft` 底色 | `.wb-nav-item.active` |
 | Handle Hover | 指针在行内或键盘聚焦 | 手柄提亮到 `--accent` + 8% 强调底 | `.wb-nav-item:hover .wb-nav-grip` |
 | Dragging | 越 6px 纵向阈值 | 独立浮起预览（抬升面 + 26% 强调描边 + `--elev-2`） | `.wb-nav-item.is-dragging` |
 | Source Slot | 拖拽中 | 保留布局槽位（`transform` 不脱离文档流），邻居按行距让位 | `reorderShifts()` |
