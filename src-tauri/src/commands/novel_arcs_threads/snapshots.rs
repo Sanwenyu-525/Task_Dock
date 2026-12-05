@@ -37,6 +37,22 @@ pub fn story_thread_snapshot_impl(
     })
 }
 
+pub fn story_thread_read_impl(
+    db: &Db,
+    project: &str,
+    delete_id: Option<&str>,
+) -> AppResult<serde_json::Value> {
+    let Some(id) = delete_id else {
+        return Ok(serde_json::json!(story_thread_snapshot_impl(db, project)?));
+    };
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = story_thread_delete_impact_in_conn(&tx, project, id)?;
+        tx.commit()?;
+        Ok(result)
+    })
+}
+
 pub fn story_thread_snapshot_in_conn(
     conn: &Connection,
     project_id: &str,

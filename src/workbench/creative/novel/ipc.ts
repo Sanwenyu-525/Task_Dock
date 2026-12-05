@@ -365,7 +365,7 @@ export function novelSceneChapterImpact(projectId: string, chapterId: string) {
 
 export { novelCharacterArcSnapshot, novelCharacterArcSave, novelCharacterArcDelete, novelCharacterArcNodeSave, novelCharacterArcNodeDelete, novelRelationStageSave, novelRelationStageDelete } from "./arcIpc";
 
-export { novelStoryThreadSnapshot, novelStoryThreadSave, novelStoryThreadDelete, novelStoryThreadLinksSet } from "./threadIpc";
+export { novelStoryThreadSnapshot, novelStoryThreadSave, novelStoryThreadDelete, novelStoryThreadDeleteImpact, novelStoryThreadLinksSet } from "./threadIpc";
 
 // ── 正文版本与修订审校（Phase 4，v107） ──────────────────────────────
 

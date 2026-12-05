@@ -727,7 +727,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
     deleteTarget,
     setDraft,
     setLinks,
-    setDeleteTarget,
+    askDelete, cancelDelete,
     startCreate,
     selectThread,
     saveThread,
@@ -983,7 +983,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                               aria-label={`删除线索条目 ${thread.title}`}
                               data-tip="删除条目"
                               disabled={archived || saving}
-                              onClick={() => setDeleteTarget(thread)}
+                              onClick={() => void askDelete(thread)}
                             >
                               <Trash2 size={12} />
                             </button>
@@ -1065,7 +1065,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                             type="button"
                             className="novel-btn novel-btn-danger"
                             disabled={archived || saving || editor.missing}
-                            onClick={() => setDeleteTarget(selected)}
+                            onClick={() => void askDelete(selected)}
                           >
                             删除条目
                           </button>
@@ -1113,10 +1113,10 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
         confirmLabel="删除条目"
         detail={
           deleteTarget
-            ? `“${deleteTarget.title}”的设置位置、预期/实际回收关联与状态历史会删除；章节、场景与人物不受影响。`
+            ? `“${deleteTarget.target.title}”的 ${deleteTarget.impact.links} 条关联、${deleteTarget.impact.statusHistory} 条状态历史会删除。章节、场景与人物保留。`
             : undefined
         }
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={cancelDelete}
         onConfirm={() => void deleteThread()}
       />
       <div className="novel-thread-footnote novel-meta">

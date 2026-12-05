@@ -211,15 +211,20 @@ pub fn story_thread_save_in_conn(
 }
 
 pub fn story_thread_delete_impl(db: &Db, project: &str, id: &str) -> AppResult<()> {
-    story_thread_delete_checked_impl(db, project, id, None)
+    story_thread_delete_checked_impl(db, project, id, None, None)
 }
 pub fn story_thread_delete_checked_impl(
     db: &Db,
     project: &str,
     id: &str,
     expected: Option<i64>,
+    preview_hash: Option<&str>,
 ) -> AppResult<()> {
     db.with_transaction(|conn| {
+        if let Some(hash) = preview_hash {
+            let revision = expected.ok_or_else(|| AppError::Validation("删除预览需要版本".into()))?;
+            require_story_thread_delete_preview(conn, project, id, revision, hash)?;
+        }
         story_thread_delete_in_conn(conn, project, id, expected, &Principal::local(Source::Ui))
     })
 }

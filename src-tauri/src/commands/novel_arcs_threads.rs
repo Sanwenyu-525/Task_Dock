@@ -732,8 +732,9 @@ pub fn novel_relation_stage_delete(
 pub fn novel_story_thread_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
-) -> AppResult<NovelStoryThreadSnapshot> {
-    story_thread_snapshot_impl(&db, &project_id)
+    delete_id: Option<String>,
+) -> AppResult<serde_json::Value> {
+    story_thread_read_impl(&db, &project_id, delete_id.as_deref())
 }
 
 #[tauri::command]
@@ -753,8 +754,9 @@ pub fn novel_story_thread_delete(
     project_id: String,
     id: String,
     expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelArcOk> {
-    story_thread_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
+    story_thread_delete_checked_impl(&db, &project_id, &id, expected_revision, preview_hash.as_deref())?;
     Ok(NovelArcOk { ok: true })
 }
 
@@ -1375,10 +1377,7 @@ mod tests {
 }
 
 mod snapshots;
-pub use snapshots::{
-    character_arc_snapshot_impl, character_arc_snapshot_in_conn, story_thread_snapshot_impl,
-    story_thread_snapshot_in_conn,
-};
+pub use snapshots::*;
 
 mod arc_outline_references;
 use arc_outline_references::ensure_outline_node;

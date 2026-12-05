@@ -99,4 +99,40 @@ export async function verifyCreativeScenarios({ workspace, button, visible, unti
     assert.equal(chapterNode(), body);
     return { cliRevision: external.revision, desktopRevision: saved.revision };
   });
+
+  await check("线索删除确认校验关联目标变化", async () => {
+    const title = "验收待删除线索";
+    const thread = saveNovel("thread", { draft: { threadKind: "clue", title } });
+    cli("novel", "thread", "links-set", ...scope, "--payload", JSON.stringify({
+      id: thread.id, expectedRevision: thread.revision,
+      links: [{ role: "evidence", targetType: "chapter", targetId: chapter.id, note: "章节证据" }],
+    }));
+    const preview = () => cli("novel", "thread", "delete-impact", ...scope, "--thread-id", thread.id);
+    const readThreads = () => cli("novel", "thread", "snapshot", ...scope).threads;
+    const remove = button(`删除线索条目 ${title}`);
+    const dialog = workspace.getByRole("dialog", { name: "删除伏笔/线索？" });
+    await remove.click();
+    await visible(dialog);
+    const previous = preview();
+    const currentChapter = cli("novel", "chapter", "get", ...scope, "--chapter-id", chapter.id);
+    saveNovel("chapter", { id: chapter.id, expectedRevision: currentChapter.revision, title: "关联目标改名后的章节" });
+    const current = preview();
+    assert.equal(current.target.revision, previous.target.revision);
+    assert.notEqual(current.previewHash, previous.previewHash);
+    await button("删除条目", dialog).click();
+    const error = workspace.getByText(/条目、关联或状态历史已变化，请重新预览并确认/).first();
+    const outcome = await until(async () => {
+      if (!readThreads().some((candidate) => candidate.id === thread.id)) return "deleted";
+      return await error.isVisible() ? "rejected" : null;
+    }, "确认结果明确拒绝或删除");
+    assert.equal(outcome, "rejected", "关联目标已经变化，旧确认必须保留线索");
+    await remove.click();
+    await visible(dialog.getByText(/1 条关联/));
+    await visible(dialog.getByText(/\d+ 条状态历史/));
+    await button("删除条目", dialog).click();
+    await remove.waitFor({ state: "hidden" });
+    assert(!readThreads().some((candidate) => candidate.id === thread.id));
+    assert.equal(chapterNode(), body);
+    return { staleConfirmation: outcome, confirmedLinks: current.impact.links, confirmedHistory: current.impact.statusHistory };
+  });
 }

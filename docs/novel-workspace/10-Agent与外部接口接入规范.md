@@ -78,7 +78,7 @@
 | `novel_relation_stage_delete` | `relation-stage delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_story_thread_snapshot` | `thread snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_thread_save` | `thread save`。真实 CLI 和 WebView2 验证外部新建、桌面旧草稿拒绝、采用新版后的桌面保存与 CLI 回读。 |
-| `novel_story_thread_delete` | `thread delete-impact/delete`；完整关联/历史指纹与真实 CLI 确认删除通过，原生待验 |
+| `novel_story_thread_delete` | `thread delete-impact/delete`。真实 CLI 和 WebView2 验证同一影响指纹，关联目标变化后拒绝旧确认，重新预览后删除线索并保留章节正文。 |
 | `novel_story_thread_links_set` | `thread links-set`；共享版本、完整替换、长载荷文件与真实 CLI 进程通过，原生待验 |
 | `novel_continuity_snapshot` | `continuity snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_continuity_run` | `continuity run`；聚合版本、规则/范围、失效与重新检出及真实 CLI 进程通过，原生联动待验 |
@@ -466,6 +466,12 @@ Breaking Change: No，无迁移。三个共享界面写入归属待确认，未�
 CLI使用公共limit入参（默认50），范围外值按各投影上限约束；原IPC默认20和响应形状保持不变。三个读取复用连接内核心和项目授权，归档/只读允许读取，未授权与撤权均拒绝；不新增写权限、MCP/REST/import承诺或数据表。多个SQL语句的计数/内容/版本共享读事务；原UI最近章节与规划摘要也补齐同快照读取。
 
 定向4项、全小说261项、Agent公共层537项、真实CLI进程专项1项及工作树MSVC编译通过。本机显式只读调用三投影、Project Manifest/119项能力发现、100/50限额、正文不返回与读取不改变资源版本/Operation数量通过。异常正文、非窗口事件、节点/剧情线明细用BLOB夹具验证投影不会退回全量加载；两个独立文件数据库连接验证原UI与CLI摘要的一致快照。证据及原生未覆盖项见[开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No。
+
+### 桌面线索删除复用 CLI 影响预览（2026-12-05）
+
+线索关联目标改名后，线索自身版本可以保持不变。桌面现在从同一业务核心读取影响及指纹，在确认框展示关联和状态历史的实际数量。确认删除时在同一写事务重算指纹，版本或影响已变化时拒绝旧确认。再次预览并确认后删除线索及其从属数据，保留关联目标和正文。
+
+既有快照 IPC 增加可选 `deleteId`，既有删除 IPC 增加可选 `previewHash`。旧调用形状和 CLI 响应保持兼容，当前桌面只允许使用完整预览确认。无迁移，已发布操作数量保持 119 项。Breaking Change: No。
 
 ### 公共写作事项的额外链路（2026-12-04，进行中）
 

@@ -72,6 +72,36 @@ pub(super) fn command(
 }
 
 #[test]
+fn desktop_thread_confirmation_rejects_changed_link_target_at_same_revision() {
+    let (db, principal, id, chapter) = setup("thread-ui-delete-preview");
+    command(&db, &principal, "links-set", links_input(&id, 1, &chapter), "link-for-ui-delete")
+        .unwrap();
+    let preview = business::story_thread_read_impl(&db, "cli-novel", Some(&id)).unwrap();
+    assert_eq!(preview, novel::preview_thread_deletion(&db, &principal, "cli-novel", &id).unwrap());
+    assert_eq!(preview["impact"]["links"], 1);
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE novel_chapters SET title='章节外部改名' WHERE id=?1", [&chapter])?;
+        Ok(())
+    }).unwrap();
+    let fresh = business::story_thread_read_impl(&db, "cli-novel", Some(&id)).unwrap();
+    let revision = preview["target"]["revision"].as_i64();
+    assert_eq!(fresh["target"]["revision"].as_i64(), revision);
+    assert_ne!(fresh["previewHash"], preview["previewHash"]);
+    assert!(matches!(
+        business::story_thread_delete_checked_impl(&db, "cli-novel", &id, revision, preview["previewHash"].as_str()),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(get(&db, &principal, &id), fresh["target"]);
+    business::story_thread_delete_checked_impl(&db, "cli-novel", &id, revision, fresh["previewHash"].as_str()).unwrap();
+    assert!(novel::get_thread(&db, &principal, "cli-novel", &id).is_err());
+    db.with_read(|conn| {
+        let title: String = conn.query_row("SELECT title FROM novel_chapters WHERE id=?1", [&chapter], |row| row.get(0))?;
+        assert_eq!(title, "章节外部改名");
+        Ok(())
+    }).unwrap();
+}
+
+#[test]
 fn thread_history_shared_revision_and_frozen_replay_protect_both_forms() {
     let (db, p, id, chapter) = setup("thread-shared");
     let first = get(&db, &p, &id);
@@ -124,7 +154,7 @@ fn thread_history_shared_revision_and_frozen_replay_protect_both_forms() {
     );
     assert_eq!(get(&db, &p, &id), cleared);
     assert!(matches!(
-        business::story_thread_delete_checked_impl(&db, "cli-novel", &id, Some(3)),
+        business::story_thread_delete_checked_impl(&db, "cli-novel", &id, Some(3), None),
         Err(AppError::Conflict(_))
     ));
     let ui = business::story_thread_save_checked_impl(

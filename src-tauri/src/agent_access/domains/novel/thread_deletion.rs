@@ -1,38 +1,18 @@
 //! 删除指纹覆盖条目、关联和完整状态历史，保留关联目标。
 use super::super::{
     idempotency,
-    policy::{read_snapshot, resolve_authorized_project},
+    policy::{hide_missing_resource, read_snapshot, resolve_authorized_project},
     registry::DomainKind,
     revision::read_revision_snapshot,
 };
-use super::{
-    threads::{detail, RESOURCE},
-    DeleteInput,
-};
+use super::{threads::RESOURCE, DeleteInput};
 use crate::{
     agent_access::{store::WriteGuard, Principal},
     commands::novel_arcs_threads as business,
     db::Db,
     error::{AppError, AppResult},
 };
-use rusqlite::Connection;
 use serde_json::{json, Value};
-
-fn preview(conn: &Connection, project: &str, id: &str) -> AppResult<Value> {
-    let target = detail(conn, project, id)?;
-    let hash = idempotency::fingerprint(
-        "novel.story_thread.delete",
-        &json!({
-            "projectId": project, "target": target,
-        }),
-    );
-    Ok(
-        json!({"projectId":project,"target":target,"previewHash":hash,
-        "impact":{"links":target["links"].as_array().map_or(0, Vec::len),
-        "statusHistory":target["statusHistory"].as_array().map_or(0, Vec::len),
-        "referencedTargetsDeleted":0}}),
-    )
-}
 
 pub fn preview_thread_deletion(
     db: &Db,
@@ -42,7 +22,7 @@ pub fn preview_thread_deletion(
 ) -> AppResult<Value> {
     read_snapshot(db, |conn| {
         let project = resolve_authorized_project(conn, p, project, DomainKind::Novel, false)?;
-        preview(conn, &project, id)
+        business::story_thread_delete_impact_in_conn(conn, &project, id).map_err(hide_missing_resource)
     })
 }
 
@@ -69,14 +49,9 @@ pub fn delete_thread(
             if !input.confirm {
                 return Err(AppError::Validation("删除必须明确 confirm=true".into()));
             }
-            let current = preview(conn, &project, &input.id)?;
-            if current["target"]["revision"].as_i64() != Some(input.expected_revision)
-                || current["previewHash"].as_str() != Some(input.preview_hash.as_str())
-            {
-                return Err(AppError::Conflict(
-                    "条目、关联或状态历史已变化，请重新预览并确认".into(),
-                ));
-            }
+            let current = business::require_story_thread_delete_preview(
+                conn, &project, &input.id, input.expected_revision, &input.preview_hash,
+            ).map_err(hide_missing_resource)?;
             business::story_thread_delete_in_conn(
                 conn,
                 &project,

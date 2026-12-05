@@ -340,3 +340,42 @@ pub fn read_thread_detail_in_conn(
         warnings,
     })
 }
+
+pub fn story_thread_delete_impact_in_conn(
+    conn: &Connection,
+    project: &str,
+    id: &str,
+) -> AppResult<serde_json::Value> {
+    use crate::agent_access::domains::idempotency::fingerprint;
+    use serde_json::json;
+
+    ensure_novel_project(conn, project, false)?;
+    let detail = read_thread_detail_in_conn(conn, project, id)?;
+    let links = detail.links.len();
+    let status_history = detail.status_history.len();
+    let target = json!(detail);
+    let hash = fingerprint(
+        "novel.story_thread.delete",
+        &json!({"projectId":project, "target":target}),
+    );
+    Ok(json!({"projectId":project,"target":target,"previewHash":hash,
+        "impact":{"links":links,"statusHistory":status_history,"referencedTargetsDeleted":0}}))
+}
+
+pub fn require_story_thread_delete_preview(
+    conn: &Connection,
+    project: &str,
+    id: &str,
+    revision: i64,
+    hash: &str,
+) -> AppResult<serde_json::Value> {
+    let current = story_thread_delete_impact_in_conn(conn, project, id)?;
+    if current["target"]["revision"].as_i64() != Some(revision)
+        || current["previewHash"].as_str() != Some(hash)
+    {
+        return Err(AppError::Conflict(
+            "条目、关联或状态历史已变化，请重新预览并确认".into(),
+        ));
+    }
+    Ok(current)
+}

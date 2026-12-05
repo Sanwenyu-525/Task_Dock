@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { NovelStoryThread, StoryThreadDraft, StoryThreadLinkDraft } from "./arcsThreads";
 import { emptyThreadDraft, threadDraftFrom, validateThreadDraft } from "./arcsThreads";
-import { novelStoryThreadSave, novelStoryThreadLinksSet, novelStoryThreadDelete } from "./ipc";
+import { novelStoryThreadSave, novelStoryThreadLinksSet, novelStoryThreadDelete, novelStoryThreadDeleteImpact } from "./ipc";
+import type { NovelStoryThreadDeleteImpact } from "./threadIpc";
 import { requireNovelRevision, useNovelWriteSession } from "./useNovelWriteSession";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { errorText } from "./shared";
@@ -44,7 +45,7 @@ export function useThreadEditor(
   const [baseline, setBaseline] = useState<Baseline>(emptyBaseline);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelStoryThread | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<NovelStoryThreadDeleteImpact | null>(null);
   const actual = data.threads.find((row) => row.id === selectedId) ?? null;
   const actualLinks = useMemo(() => linkDrafts(data.links.filter((row) => row.threadId === selectedId)), [data.links, selectedId]);
   const dirty = !sameDraft(draft, baseline.draft) || !sameLinks(links, baseline.links);
@@ -131,13 +132,34 @@ export function useThreadEditor(
       await data.reloadCore();
     } finally { if (ticket.finish()) setSaving(false); }
   }
+  async function askDelete(thread: NovelStoryThread) {
+    if (!scopeReady) return;
+    const ticket = session.begin(); if (!ticket) return;
+    setSaving(true); setSaveError(null);
+    try {
+      const expected = requireNovelRevision(thread.revision);
+      const preview = await novelStoryThreadDeleteImpact(projectId, thread.id);
+      if (!ticket.current()) return;
+      if (preview?.projectId !== projectId || preview.target?.id !== thread.id || preview.target.revision !== expected ||
+          !preview.previewHash || !Number.isSafeInteger(preview.impact?.links) || !Number.isSafeInteger(preview.impact.statusHistory)) {
+        throw new Error("未取得当前线索的删除影响，请重新读取后预览");
+      }
+      setDeleteTarget(preview);
+    } catch (error) {
+      if (!ticket.current()) return;
+      const message = errorText(error);
+      setSaveError(message);
+      onNotice("error", `预览删除「${thread.title}」失败：${message}`);
+      await data.reloadCore();
+    } finally { if (ticket.finish()) setSaving(false); }
+  }
   async function deleteThread() {
     if (!scopeReady || !deleteTarget) return;
-    const target = deleteTarget;
+    const { target, previewHash } = deleteTarget;
     const ticket = session.begin(); if (!ticket) return;
     setDeleteTarget(null); setSaving(true); setSaveError(null);
     try {
-      await novelStoryThreadDelete(projectId, target.id, requireNovelRevision(target.revision));
+      await novelStoryThreadDelete(projectId, target.id, target.revision, previewHash);
       if (!ticket.current()) return;
       if (selectedId === target.id) reset();
       onNotice("ok", `已删除「${target.title}」`); await data.reload();
@@ -153,7 +175,7 @@ export function useThreadEditor(
     selectedId: scopeReady ? selectedId : null, selected: scopeReady ? selected : null,
     creating: scopeReady && creating, draft: scopeReady ? draft : emptyThreadDraft(),
     links: scopeReady ? links : [], saving: scopeReady && saving, saveError: scopeReady ? saveError : null,
-    deleteTarget: scopeReady ? deleteTarget : null, missing, dirty, setDraft, setLinks, setDeleteTarget,
+    deleteTarget: scopeReady ? deleteTarget : null, missing, dirty, setDraft, setLinks, askDelete, cancelDelete: () => setDeleteTarget(null),
     clearSelection: reset, selectThread: adopt, discard, saveThread, saveLinks, deleteThread,
     startCreate() { reset(); setCreating(true); },
   };

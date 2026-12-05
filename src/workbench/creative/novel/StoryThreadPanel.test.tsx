@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   novelScenePlanningSnapshot: vi.fn(),
   novelStoryPlanningSnapshot: vi.fn(),
   novelStoryThreadDelete: vi.fn(),
+  novelStoryThreadDeleteImpact: vi.fn(),
   novelStoryThreadLinksSet: vi.fn(),
   novelStoryThreadSave: vi.fn(),
   novelStoryThreadSnapshot: vi.fn(),
@@ -105,6 +106,7 @@ function filterCharacters(query?: string): NovelCharacter[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.novelStoryThreadDeleteImpact.mockResolvedValue({ projectId: "p1", target: thread, impact: { links: 1, statusHistory: 1 }, previewHash: "preview" });
   api.novelCharacterList.mockImplementation(async (_projectId: string, query?: string) => {
     const rows = filterCharacters(query);
     const page = rows.slice(0, 50);
@@ -469,23 +471,21 @@ describe("StoryThreadPanel · 状态矩阵与写操作守卫（2026-12-02）", (
     await screen.findByRole("heading", { name: "铜钥匙" });
 
     fireEvent.click(screen.getByRole("button", { name: "删除条目" }));
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消" }));
     expect(api.novelStoryThreadDelete).not.toHaveBeenCalled();
   });
 
-  it("删除：确认后带版本号调用删除接口", async () => {
+  it("删除：展示影响计数，确认后带相同版本和指纹", async () => {
     api.novelStoryThreadDelete.mockResolvedValue({ ok: true });
     render(<StoryThreadPanel {...props()} />);
     await screen.findByRole("heading", { name: "铜钥匙" });
 
     fireEvent.click(screen.getByRole("button", { name: "删除条目" }));
+    const dialog = await screen.findByRole("dialog", { name: "删除伏笔/线索？" });
+    expect(within(dialog).getByText(/1 条关联、1 条状态历史/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除条目" }));
     await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "删除条目" }).length).toBe(2),
-    );
-    const confirmButtons = screen.getAllByRole("button", { name: "删除条目" });
-    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
-    await waitFor(() =>
-      expect(api.novelStoryThreadDelete).toHaveBeenCalledWith("p1", "thread-1", 1),
+      expect(api.novelStoryThreadDelete).toHaveBeenCalledWith("p1", "thread-1", 1, "preview"),
     );
   });
 
@@ -496,8 +496,8 @@ describe("StoryThreadPanel · 状态矩阵与写操作守卫（2026-12-02）", (
     await screen.findByRole("heading", { name: "铜钥匙" });
 
     fireEvent.click(screen.getByRole("button", { name: "删除条目" }));
-    const confirmButtons = screen.getAllByRole("button", { name: "删除条目" });
-    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    const dialog = await screen.findByRole("dialog", { name: "删除伏笔/线索？" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除条目" }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toContain("删除失败"),

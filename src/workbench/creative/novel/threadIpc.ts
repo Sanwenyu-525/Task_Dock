@@ -14,6 +14,17 @@ export function novelStoryThreadSnapshot(projectId: string) {
   });
 }
 
+export type NovelStoryThreadDeleteImpact = {
+  projectId: string;
+  target: { id: string; title: string; revision: number };
+  impact: { links: number; statusHistory: number };
+  previewHash: string;
+};
+
+export function novelStoryThreadDeleteImpact(projectId: string, id: string) {
+  return creativeInvoke<NovelStoryThreadDeleteImpact>("novel_story_thread_snapshot", { projectId, deleteId: id });
+}
+
 export function novelStoryThreadSave(
   projectId: string,
   draft: StoryThreadDraft,
@@ -28,8 +39,8 @@ export function novelStoryThreadSave(
   });
 }
 
-export function novelStoryThreadDelete(projectId: string, id: string, expectedRevision?: number) {
-  return creativeInvoke<{ ok: true }>("novel_story_thread_delete", { projectId, id, expectedRevision });
+export function novelStoryThreadDelete(projectId: string, id: string, expectedRevision: number, previewHash: string) {
+  return creativeInvoke<{ ok: true }>("novel_story_thread_delete", { projectId, id, expectedRevision, previewHash });
 }
 
 export function novelStoryThreadLinksSet(

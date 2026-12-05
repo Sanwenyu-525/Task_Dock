@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import type { AgentOperation } from "../../../lib/bridge";
 const api=vi.hoisted(()=>({novelStoryThreadSnapshot:vi.fn(),novelStoryThreadSave:vi.fn(),novelStoryThreadLinksSet:vi.fn(),novelStoryThreadDelete:vi.fn(),
+  novelStoryThreadDeleteImpact:vi.fn(),
   novelChapterList:vi.fn(),novelCharacterList:vi.fn(),novelScenePlanningSnapshot:vi.fn(),novelTimelineSnapshot:vi.fn(),novelStoryPlanningSnapshot:vi.fn()}));
 vi.mock("./ipc",()=>api);
 vi.mock("../../../hooks/useMainUiVisible",()=>({useFullViewVisible:()=>true}));
@@ -23,6 +24,16 @@ beforeEach(()=>{
   api.novelStoryPlanningSnapshot.mockResolvedValue({plotlines:[],nodes:[]});
 });
 afterEach(cleanup);
+
+it("旧后端返回普通快照时无法确认删除", async () => {
+  api.novelStoryThreadDeleteImpact.mockResolvedValue(snapshot());
+  render(<StoryThreadPanel {...props} />);
+  await screen.findByRole("heading", { name: "钥匙" });
+  fireEvent.click(screen.getByRole("button", { name: "删除条目" }));
+  await waitFor(() => expect(props.onNotice).toHaveBeenCalledWith("error", expect.stringContaining("未取得当前线索的删除影响")));
+  expect(screen.queryByRole("dialog", { name: "删除伏笔/线索？" })).toBeNull();
+  expect(api.novelStoryThreadDelete).not.toHaveBeenCalled();
+});
 
 it("CLI Operation 刷新保留表单；冲突后明确放弃才读取最新版本",async()=>{
   render(<StoryThreadPanel {...props}/>);
