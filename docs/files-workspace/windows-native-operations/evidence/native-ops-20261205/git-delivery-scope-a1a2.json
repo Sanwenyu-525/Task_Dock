@@ -1,14 +1,15 @@
 {
-  "generatedAt": "2026-12-05T03:45:48.612Z",
-  "head": "61c5aa153b7c4aaa73557b0e9d5f289d136ddbc5",
-  "scopeFingerprint": "92FD82EA721DAD8985C66536522855A61DE369904D6EB3F1045EDEAB8DC447BB",
+  "generatedAt": "2026-12-05T03:46:50.652Z",
+  "commit": "4741c12005e3c0abec9582da1166f568bb491264",
+  "baseHead": "61c5aa153b7c4aaa73557b0e9d5f289d136ddbc5",
+  "scopeFingerprint": "D0A3D4A9ED0044AE89E7777FF9620F75EBE9A8651DC81D060123EA9F6127DAD6",
   "fileCount": 38,
-  "bridgeNote": "工作树 bridge.ts 含其他会话改动；本轮仅提交索引中 HEAD+terminalKind 的 5 行改动",
+  "fingerprintBasis": "sha256(git show HEAD:<path>)，排除本清单自身以避免自引用；与提交 blob 完全一致",
   "perFile": {
-    "docs/README.md": "1A943416DC8D432EBB8E984CFCEB793655D6A257B6A5283C77DF2AE6A60FE9D9",
-    "docs/acceptance/files-workspace.md": "D73AE4ED1B7CDD5D4D5694B90F5A97AB82B6B2C1C1832CC1B74AE8FD6BFB8B6C",
-    "docs/architecture/files-workspace.md": "7D2CE556161E5E56571F0AEA331DDE4AD65E2E55AB7987FB8B833516C9E5B944",
-    "docs/features/files-workspace.md": "7ACC012EFC4870FA59B2E763E3D3A46A582DBAE4691DF3DF9E9F542926F70857",
+    "docs/README.md": "7A3AEE1B7C78284BDF588983E846F72654FD4081B96D76CF576FCCB6CE050DEA",
+    "docs/acceptance/files-workspace.md": "9059494E925F68154BE85DFFE8D69E8D352F70325A7A038457920FDE561F3124",
+    "docs/architecture/files-workspace.md": "85245C167E8A76AE20184FC7E5C1E16B1AB47205FF0ECF5796EE38ECB0920528",
+    "docs/features/files-workspace.md": "C5AEFDC993F638E20189FF72BB9A5DAB9D069D758F23D30FE0DD47E25C90E97D",
     "docs/files-workspace/windows-native-operations/01-现状审计与目标架构.md": "26D1AA60AB423C7EF949599246270BEA8CE25ACB448079F2758504E6C8014FA8",
     "docs/files-workspace/windows-native-operations/02-UI与交互规范.md": "40B44BF45C019B1936BA07B048848F7FC489BDD71E89ADC05783E588B2FC4FD6",
     "docs/files-workspace/windows-native-operations/03-分阶段实施计划与接口边界.md": "C8332CD255E5396A41625CA2C3966855492D9AD4E80513DC77F6AD6E4E735B61",
@@ -20,7 +21,6 @@
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/cargo-terminal-tests.log": "B1DE0F7C71E32A0C376CF218DFB43CC523435F8FF00AE82833FC82E7A041FA81",
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/docs-check-final.log": "185DA11E528B08876EB9A7B100FE972628827ACED174371E8ACE60F8824D67E2",
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/docs-check-strict-final.log": "2719123F366DF52898D51D7E547D206AA3E73C3A63FA7C996F32E5884AEEE9B4",
-    "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/git-delivery-scope-a1a2.json": "1034C65471E2CF180153C2B2A77EDBD6EC7C0173A00541A84FD9BD47C7546185",
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/native-ops-provenance.json": "5632087336E950075685D28736B11CCE64C20A995B9BA22E8FF8A084E7208526",
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/native-ops-summary.md": "C322BC3EEAFD023604C518640D38C124A9ED174E9B3D1448750D52CAC8A8B1D5",
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/native-ops.log": "0835FD4D2F4C6A6BA9EF5CCBEDEB1983BEE7294312E5D4FA6E83899826270C38",
@@ -33,21 +33,22 @@
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/styles-guard-final.log": "0C92F96CD8FCEFA1BC810BEB46D73E116E18E841612FFFF2F43E320007FFA480",
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/typecheck-final.log": "3AF1445D43D99D43D03167CC9CA4E84D624C6299D99BFA6D5E0957986E5AF6B1",
     "docs/files-workspace/windows-native-operations/evidence/native-ops-20261205/vitest-files-lib.log": "837718C54DDF43C728E592B75D7F24A168F11BB346D5253956B6B1B56A6FB407",
-    "docs/testing/files-workspace.md": "60E60EA71C00801536FF9980031C298B12AC659A3F5B8A934A67507530BB7DCE",
+    "docs/testing/files-workspace.md": "C5B5DEC6ECFD9FD727001612979802DB2707B1BBAD8313050CCF698E1279494A",
     "scripts/acceptance-files-native-ops.mjs": "522E3E43282CC4686C995161FAFB06993FE5286747DA0141F3B6DCB601131CA8",
-    "src-tauri/src/commands/file_workspace.rs": "257A4EB2DE6D50EF45E2F539FF58738D2C01E94B48859B90CAAB5D2C0241B21B",
+    "src-tauri/src/commands/file_workspace.rs": "973B11316E038E7A97573DF4A0C0E97AF3EBE380B1E179F4B94270D703E26051",
     "src/components/files/FilePane.addressBar.test.tsx": "1549A11F7561851732B905E7855B4AC37102191B1FBC2CCE36D1C26F26373826",
     "src/components/files/FilePane.tsx": "DFF1326C28DBCB5AEDC235B46C13CF39ABED9554A4DCA33C83ACEE909C9D1CEF",
     "src/components/files/files.css": "262483C1A9F545E4540554298E2EF3919E8B13FAC7091BA015D56962E79ED4A1",
+    "src/lib/bridge.ts": "2727569A3AE1B83925D0E0C7D8545C5A0E85C8527DA5D816572C233F8A7F0B76",
     "src/lib/filesWorkspace/addressInput.test.ts": "D0518C68C272F637047E79323D0773275BF65E3F510A5731E2E1CD5E5C289279",
     "src/lib/filesWorkspace/addressInput.ts": "A17DAA75A72674B4A0876BC6BB5F724D18AE9B91EC296C08BB419123929EFECE",
     "src/locales/en-US/files-navigation.ts": "BDFE0DDA366FE868A8D07FB256D2B0ACA61C9C38E2C9790A199ABFAEA0EF0270",
-    "src/locales/zh-CN/files-navigation.ts": "CF12E2E6E466D952964809D26FF875592721890F0BB4D5DF67765955F8F3052F",
-    "src/lib/bridge.ts(HEAD+terminal-kind-only)": "2727569A3AE1B83925D0E0C7D8545C5A0E85C8527DA5D816572C233F8A7F0B76"
+    "src/locales/zh-CN/files-navigation.ts": "CF12E2E6E466D952964809D26FF875592721890F0BB4D5DF67765955F8F3052F"
   },
+  "bridgeNote": "工作树 bridge.ts 仍含其他会话改动；提交内仅 5 行 terminalKind 改动",
   "sharedWorktree": {
-    "total": 125,
-    "notOwnedByThisRound": 86,
-    "note": "其他会话未提交/未跟踪改动，本轮未写入、未还原、未代交"
+    "total": 87,
+    "notOwnedByThisRound": 87,
+    "note": "本轮交付后剩余工作区改动，均非本轮交付内容；未还原、未清理、未代交"
   }
 }
