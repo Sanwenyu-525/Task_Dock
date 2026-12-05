@@ -8,6 +8,7 @@ import { Maximize2, Minus, Plus, Scan } from "lucide-react";
 import { fsPreviewImage, fsReadBinary } from "../../../lib/bridge";
 import { useLocale } from "../../../hooks/useLocale";
 import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
+import { usePointerPanScroll } from "../../../hooks/usePointerPanScroll";
 import { errorMessage } from "../../../lib/errors";
 import { IMAGE_MAX_BYTES, IMAGE_ORIGINAL_BYTES, SVG_MAX_BYTES, extOf } from "./previewKind";
 import {
@@ -49,6 +50,8 @@ export default function FileImagePreview({ path, name, size, revisionKey }: Prop
   /** Ctrl+滚轮缩放前记录的指针在图片内的相对位置；缩放后据此把同一处留在指针下。 */
   const zoomAnchor = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  /** 放大后按住画面平移：与 Ctrl+滚轮缩放共用同一滚动容器。 */
+  const pan = usePointerPanScroll();
 
   useEffect(() => {
     let cancelled = false;
@@ -230,14 +233,27 @@ export default function FileImagePreview({ path, name, size, revisionKey }: Prop
 
   return (
     <div ref={rootRef} className="fw-preview-image">
-      <div ref={viewportRef} className="fw-preview-image-viewport" data-fit={fit ? "true" : "false"}>
+      <div
+        ref={viewportRef}
+        className="fw-preview-image-viewport"
+        data-fit={fit ? "true" : "false"}
+        onPointerDown={pan.onPointerDown}
+        onPointerMove={pan.onPointerMove}
+        onPointerUp={pan.onPointerUp}
+        onPointerCancel={pan.onPointerCancel}
+        onLostPointerCapture={pan.onLostPointerCapture}
+        // 双击切换适应/原始比例。挂在滚动容器而不是 img 上：指针捕获会把 click 的
+        // target 重定向到捕获元素，挂在容器上两种情况都能收到；拖拽后由 movedRef 守住。
+        onDoubleClick={() => {
+          if (!pan.movedRef.current) toggleFit();
+        }}
+      >
         <img
           ref={imgRef}
           src={src}
           alt={name}
           draggable={false}
           onError={onImageError}
-          onDoubleClick={toggleFit}
           style={
             fit
               ? { maxWidth: "100%", maxHeight: "100%" }
