@@ -103,7 +103,7 @@
 | 项目根 revision（乐观并发） | 已实现 | `workspace_projects.revision`（v93）+ `update_project_fields_tx` 同事务读→比对→+1；`check_expected_revision_tx` 唯一实现 |
 | REST 双聚合端点 | 已实现 | `PATCH /api/v1/projects/{id}`（根聚合，返回 ProjectSummary）+ `PATCH /api/v1/plans/{planId}`（计划聚合，只含执行状态/排序，严格 PlanId，返回 PlanningProject）；旧执行状态传项目端点 → 400 指路 |
 | MCP 根读模型 + 计划工具 | 已实现 | `taskdock_list_projects/get_project/update_project` 按项目根（根 revision、activePlanId、plans）；新增 `taskdock_get_plan`/`taskdock_update_plan`；`project_id` 接受旧计划 ID 归一根 |
-| CLI project update | 已实现 | `taskdock project update <id> --name/--description/--status active\|archived/--target-date/--base-revision`；走 `perms::require` + `update_project_fields_tx`；操作记录 `project.update` |
+| CLI project update | 已实现 | `taskdock project update <id> --name/--description/--goal/--status active\|archived/--target-date/--base-revision`；共享项目根校验；操作记录 `project.update` |
 | 创建授权单事务 | 已实现 | `agent_access::project_creation::create_for_agent(_in_conn)`：MCP/CLI/REST 三入口共用；授权失败整体回滚；**仅 created=true 授权**，重放不恢复已撤销授权 |
 | 幂等 fail-closed | 已实现 | 缺行 ID Agent 创建拒绝；Agent 永不进人类历史兜底；actor/principal 记真实主体 |
 | 双 revision 独立性 | 已测试 | 改根只动根 revision；计划只改执行状态只动计划 revision；各自过期分别 409/Conflict |

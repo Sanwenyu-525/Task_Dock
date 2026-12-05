@@ -54,6 +54,7 @@ fn registered_objects_through_real_cli_processes() {
     }
     mcp_auth::grant_project(&db, &agent.info.id, "cli-novel").unwrap();
     let invoke = |args: Vec<String>, code: i32| -> Value {
+        let route = args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
         let output = Command::new(&binary)
             .arg("--json")
             .args(args)
@@ -66,7 +67,7 @@ fn registered_objects_through_real_cli_processes() {
         assert_eq!(
             output.status.code(),
             Some(code),
-            "stdout={} stderr={}",
+            "{route} stdout={} stderr={}",
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
@@ -279,6 +280,7 @@ fn registered_objects_through_real_cli_processes() {
     let continuity_finding = continuity_process::verify_continuity(&db, &invoke, &dir);
     chapter_placement_process::verify_chapter_placement(&invoke);
     projection_process::verify_projections(&db, &invoke);
+    verify_project_metadata(&invoke);
     let item_deletion = workspace_items_process::verify(&db, &invoke, &dir);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
     workspace_items_process::verify_revoked(&invoke, &dir, item_deletion);
@@ -378,4 +380,34 @@ fn registered_objects_through_real_cli_processes() {
     // 仅清理本测试新建的唯一目录；失败时保留数据库用于定位。
     drop(db);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn verify_project_metadata(invoke: &impl Fn(Vec<String>, i32) -> Value) {
+    let args = |values: &[&str]| values.iter().map(|value| (*value).to_owned()).collect();
+    let summary = || invoke(args(&["project", "get", "cli-novel"]), 0)["data"]["summary"].clone();
+    let update = |revision: i64, options: &[&str], exit_code: i32| {
+        let base = revision.to_string();
+        let mut command = vec!["project", "update", "cli-novel", "--base-revision", &base];
+        command.extend_from_slice(options);
+        invoke(args(&command), exit_code)
+    };
+    let original = summary();
+    let revision = original["revision"].as_i64().unwrap();
+    assert!(original["activePlanId"].is_null());
+    assert!(original["targetDate"].is_null());
+    let fields = ["--goal", "合订第一卷", "--target-date", "2027-01-26"];
+    let saved = update(revision, &fields, 0);
+    assert_eq!(saved["data"]["goal"], "合订第一卷");
+    let after = summary();
+    assert_eq!(after["targetDate"], "2027-01-26");
+    assert_eq!(after["goal"], "合订第一卷");
+    assert_eq!(after["revision"], revision + 1);
+    update(revision, &["--goal", "旧写入"], 5);
+    update(revision + 1, &["--goal", "不能写入", "意外参数"], 2);
+    assert_eq!(summary(), after);
+    update(revision + 1, &["--goal", "", "--target-date", ""], 0);
+    let cleared = summary();
+    assert_eq!(cleared["goal"], "");
+    assert!(cleared["targetDate"].is_null());
+    assert_eq!(cleared["revision"], revision + 2);
 }

@@ -17,7 +17,7 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
                           [--root <绝对目录>] [--dir-mode metadata_only|attach_existing|create_new]
                           [--request-id ID]
   taskdock project update <project_id|plan_id> --base-revision N
-                          [--name ...] [--description ...]
+                          [--name ...] [--description ...] [--goal ...]
                           [--status active|archived] [--target-date YYYY-MM-DD]
   taskdock task list [--project ID] [--status pending|completed|all] [--search KW] [--limit N]
   taskdock task get <task_id>

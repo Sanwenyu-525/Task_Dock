@@ -89,7 +89,7 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 |---|---|---|
 | `taskdock://manifest` | 工作空间 manifest（协议/接口/能力） | 否 |
 | `taskdock://projects` | 项目列表摘要 | 否（≤50） |
-| `taskdock://projects/{id}` | 项目详情 | 否 |
+| `taskdock://projects/{id}` | 项目详情，`summary.targetDate` 为空表示未设置 | 否 |
 | `taskdock://projects/{id}/context` | 该项目上下文（Markdown） | 否（受预算限制） |
 | `taskdock://tasks` | 任务快照（≤200，含 pending/completed，含 `revision`） | 否 |
 | `taskdock://plans/current` | 当前计划 | 否 |

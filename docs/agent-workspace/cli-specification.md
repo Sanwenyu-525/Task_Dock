@@ -178,6 +178,10 @@ CLI 写成功后，UI 通过既有事件机制刷新（CLI 是独立进程，无
 基础信息和目标资料均按打开时的项目根版本保存；CLI 并发更新后，旧版本写入返回冲突。
 基础信息的桌面 IPC 新增可选 `expectedProjectRevision`，旧调用方可省略，CLI 参数与版本口径保持兼容。
 
+`project get <项目 ID>` 的 `data.summary` 提供 `goal`、`description`、`targetDate` 和项目根 `revision`。使用
+`project update <项目 ID> --base-revision N --goal "…" --target-date YYYY-MM-DD` 修改目标和日期。
+省略字段保留原值，传入空字符串可清空目标或日期。未知参数及多余位置参数在写入前拒绝。Breaking Change: No。
+
 ## `taskdock project create`（2026-11-21）
 
 ```text

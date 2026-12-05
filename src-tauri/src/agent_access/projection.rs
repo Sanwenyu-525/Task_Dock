@@ -265,36 +265,18 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
         let plans = db.with_read(|conn| {
             crate::project_hub::service::list_plan_summaries(conn, &project_id)
         })?;
-        let summary = super::service::ProjectSummary {
-            id: project.id.clone(),
-            name: project.name.clone(),
-            kind: project.kind.clone(),
-            status: project.status.clone(),
-            description: project.note.clone(),
-            goal: String::new(),
-            root_path: project.root_path.clone(),
-            root_exists: project.root_exists,
-            active_plan_id: active_plan.clone(),
-            plan_count: plans.len() as i64,
-            updated_at: project.updated_at.clone(),
-            revision: 0,
-            feature_total: 0,
-            feature_done: 0,
-            task_total: project.task_link_count,
-            item_total: project.item_count,
-        };
         let mut body = format!(
             "# {}\n\n- project_id: `{}`\n- kind: {}\n- status: {}\n- root_path: `{}`\n- active_plan_id: `{}`\n- plans: {}\n- items: {}\n- linked_tasks: {}\n- updated_at: {}\n\n",
-            summary.name,
-            summary.id,
-            summary.kind,
-            summary.status,
+            project.name,
+            project_id,
+            project.kind,
+            project.status,
             project.root_path,
             active_plan.as_deref().unwrap_or("-"),
             plans.len(),
-            summary.item_total,
-            summary.task_total,
-            summary.updated_at
+            project.item_count,
+            project.task_link_count,
+            project.updated_at
         );
         if !project.note.trim().is_empty() {
             body.push_str(&format!("## 说明\n\n{}\n", project.note));
@@ -304,7 +286,7 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
             "project",
             &project_id,
             0,
-            &summary.updated_at,
+            &project.updated_at,
             body,
         )?;
 
@@ -345,7 +327,7 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
                 "plan",
                 &project_id,
                 0,
-                &summary.updated_at,
+                &project.updated_at,
                 text,
             )?;
         }
@@ -369,7 +351,7 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
                 "plan",
                 &project_id,
                 0,
-                &summary.updated_at,
+                &project.updated_at,
                 text,
             )?;
         }
@@ -387,7 +369,7 @@ pub fn export_all(db: &Db, row: &workspace::WorkspaceRow) -> AppResult<ExportRep
                 "context",
                 &project_id,
                 0,
-                &summary.updated_at,
+                &project.updated_at,
                 ctx.markdown,
             )?;
         }

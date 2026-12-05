@@ -618,7 +618,7 @@ fn execute_inner(
                 let patch = crate::project_hub::service::ProjectRootPatch {
                     name: take_flag(args, "--name"),
                     description: take_flag(args, "--description"),
-                    // 项目根生命周期状态只允许 active | archived（服务层同域校验）。
+                    goal: take_flag(args, "--goal"),
                     lifecycle_status: match take_flag(args, "--status") {
                         Some(raw) => {
                             let status = raw.trim().to_string();
@@ -642,13 +642,14 @@ fn execute_inner(
                     },
                     ..Default::default()
                 };
-                // 项目根元数据写：先做统一授权（身份 → scope → 能力 → grant）。
-                // 授权必须在参数完整性之前：无 grant 的主体应得到 FORBIDDEN，
-                // 而不是被用法错误掩盖成「参数不全」。
+                // 无项目授权时先返回 FORBIDDEN，避免被缺少参数掩盖。
                 perms::require(db, principal, Capability::ProjectsWrite, &root)?;
+                if let Some(unexpected) = args.first() {
+                    return Err(usage_err(&format!("未知参数 {unexpected}")));
+                }
                 // 外部写入口必须携带版本令牌，且至少一个可写字段。
                 if patch.is_empty() {
-                    return Err(usage_err("project update 需要至少一个字段（--name/--description/--status/--target-date）"));
+                    return Err(usage_err("project update 需要至少一个字段（--name/--description/--goal/--status/--target-date）"));
                 }
                 if patch.expected_project_revision.is_none() {
                     return Err(usage_err(
@@ -2142,6 +2143,10 @@ mod project_update_tests {
                 &root,
                 "--name",
                 "更新后",
+                "--goal",
+                "完成第一卷",
+                "--target-date",
+                "2027-01-26",
                 "--base-revision",
                 "1",
             ]),
@@ -2149,17 +2154,11 @@ mod project_update_tests {
         )
         .expect("本机用户更新项目");
 
-        assert_eq!(
-            outcome.data["id"].as_str(),
-            Some(root.as_str()),
-            "data.id 是项目根"
-        );
-        assert_eq!(outcome.data["name"], serde_json::json!("更新后"));
-        assert_eq!(
-            outcome.data["revision"],
-            serde_json::json!(2),
-            "更新后 revision 递增"
-        );
+        assert_eq!(outcome.data["id"].as_str(), Some(root.as_str()));
+        assert_eq!(outcome.data["name"], "更新后");
+        assert_eq!(outcome.data["goal"], "完成第一卷");
+        assert_eq!(outcome.data["targetDate"], "2027-01-26");
+        assert_eq!(outcome.data["revision"], 2);
     }
 
     #[test]

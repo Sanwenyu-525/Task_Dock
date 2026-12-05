@@ -57,11 +57,11 @@ pub struct ProjectSummary {
     /// 项目类型（general / novel / game / ai_comic / development）
     pub kind: String,
     pub status: String,
-    /// 项目描述：事实源是 `workspace_projects.description` 列（PATCH /projects 可写），
-    /// 不再混用工作空间「备注」（note）。
+    /// 项目根 `description`，独立于工作空间备注 `note`。
     pub description: String,
     /// 项目目标：事实源是 `workspace_projects.goal` 列（PATCH /projects 可写）。
     pub goal: String,
+    pub target_date: Option<String>,
     pub root_path: String,
     pub root_exists: bool,
     pub active_plan_id: Option<String>,
@@ -77,7 +77,7 @@ pub struct ProjectSummary {
 pub fn project_summary(db: &Db, project: &WorkspaceProject) -> AppResult<ProjectSummary> {
     // 项目根 revision 唯一事实源 = workspace_projects.revision（v93 列），
     // 与 REST PATCH /projects/{id} 的并发判定同一来源；计划 revision 只保护计划行。
-    let (plan_count, feature_total, feature_done, active_plan_id, revision, description, goal) = db
+    let (plan_count, feature_total, feature_done, active_plan_id, revision, description, goal, target_date) = db
         .with_read(|conn| {
             let row = conn.query_row(
                 "SELECT
@@ -88,11 +88,8 @@ pub fn project_summary(db: &Db, project: &WorkspaceProject) -> AppResult<Project
                (SELECT COUNT(*) FROM planning_features f
                   JOIN planning_projects p ON p.id = f.project_id
                  WHERE p.workspace_project_id = ?1 AND f.status = 'completed'),
-               (SELECT active_plan_id FROM workspace_projects WHERE id = ?1),
-               (SELECT revision FROM workspace_projects WHERE id = ?1),
-               (SELECT COALESCE(description, '') FROM workspace_projects WHERE id = ?1),
-               (SELECT COALESCE(goal, '') FROM workspace_projects WHERE id = ?1)
-             ",
+               active_plan_id, revision, COALESCE(description, ''), COALESCE(goal, ''), target_date
+               FROM workspace_projects WHERE id = ?1",
                 rusqlite::params![project.id],
                 |r| {
                     Ok((
@@ -103,6 +100,7 @@ pub fn project_summary(db: &Db, project: &WorkspaceProject) -> AppResult<Project
                         r.get::<_, i64>(4)?,
                         r.get::<_, String>(5)?,
                         r.get::<_, String>(6)?,
+                        r.get::<_, Option<String>>(7)?,
                     ))
                 },
             )?;
@@ -115,6 +113,7 @@ pub fn project_summary(db: &Db, project: &WorkspaceProject) -> AppResult<Project
         status: project.status.clone(),
         description,
         goal,
+        target_date,
         root_path: project.root_path.clone(),
         root_exists: project.root_exists,
         active_plan_id,
@@ -220,9 +219,10 @@ pub fn get_project(db: &Db, principal: &Principal, id: &str) -> AppResult<Projec
         conn.query_row(
             "SELECT active_plan_id FROM workspace_projects WHERE id = ?1",
             rusqlite::params![project_id],
-            |r| r.get(0),
+            |r| r.get::<_, Option<String>>(0),
         )
         .optional()
+        .map(Option::flatten)
         .map_err(AppError::from)
     })?;
     let plans =

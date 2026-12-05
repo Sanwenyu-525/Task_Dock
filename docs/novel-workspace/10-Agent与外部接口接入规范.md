@@ -84,7 +84,7 @@
 | `novel_continuity_run` | `continuity run`；聚合版本、规则/范围、失效与重新检出及真实 CLI 进程通过，原生联动待验 |
 | `novel_continuity_finding_update` | `continuity-finding update`；版本、状态历史、原因与真实 CLI 进程通过，原生联动待验 |
 | `novel_continuity_finding_delete` | `continuity-finding delete-impact/delete`；终态限制、完整证据/历史指纹与冻结重放通过，原生联动待验 |
-| `novel_continuity_ai_import` | `continuity ai-import`；整批校验、规范化去重、容量与20条大载荷文件的真实进程导入通过，原生联动待验 |
+| `novel_continuity_ai_import` | `continuity ai-import`。真实 CLI 已验证大批量导入，真实 WebView2 已验证已打开的面板显示导入结果。 |
 | `novel_chapter_delete_impact` | 新增 `chapter delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 | `novel_volume_delete_impact` | 新增 `volume delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 | `novel_manuscript_revision_list` | `revision list`；分页/一致快照与真实 CLI 进程通过，原生待验 |
@@ -94,12 +94,12 @@
 | `novel_manuscript_revision_restore` | `revision restore-impact/restore`；确认/版本/哈希/恢复前快照与真实 CLI 进程通过，原生待验 |
 | `novel_manuscript_revision_delete` | `revision delete-impact/delete`；保留最新及审校证据/真实 CLI 进程通过，原生待验 |
 | `novel_review_snapshot` | `review snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_review_round_save` | `review-round save`；聚合版本、范围收窄、原子响应与真实 CLI 进程通过，原生联动待验 |
+| `novel_review_round_save` | `review-round save`。真实 CLI 已验证聚合版本、范围收窄与原子响应，真实 WebView2 已验证新建轮次自动出现。 |
 | `novel_review_round_delete` | `review-round delete-impact/delete`；完整问题/历史指纹、级联与冻结重放通过，原生联动待验 |
-| `novel_review_issue_save` | `review-issue save`；状态历史、共享版本、父轮次联动与真实 CLI 进程通过，原生联动待验 |
+| `novel_review_issue_save` | `review-issue save`。真实 CLI 已验证状态历史、共享版本与父轮次联动，真实 WebView2 已验证新建问题自动出现。 |
 | `novel_review_issue_delete` | `review-issue delete-impact/delete`；确认、历史清理、父版本与真实 CLI 进程通过，原生联动待验 |
 | `novel_story_planning_snapshot` | `planning snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_story_brief_save` | `brief get/save`；UI/CLI共享版本、冻结重放、长梗概文件与真实进程通过，原生待验 |
+| `novel_story_brief_save` | `brief get/save`；共享版本、冻结重放、长梗概文件与真实进程通过，原生概览已验证自动接收 CLI 修改 |
 | `novel_outline_node_save` | `outline save`；原子关联、版本、隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_outline_node_delete` | `outline delete-impact/delete`；子树/弧光影响与真实 CLI 进程通过，原生待验 |
 | `novel_outline_node_move` | `outline move`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
@@ -109,7 +109,7 @@
 | `novel_plotline_reorder` | `plotline reorder`；完整集合、聚合版本与冻结重放通过，原生待验 |
 | `novel_outline_node_plotlines_set` | `outline plotlines-set`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_timeline_snapshot` | `timeline snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_timeline_event_save` | `timeline-event save`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_timeline_event_save` | `timeline-event save`；真实 CLI 已验证，真实 WebView2 已验证时间线接收外部修改 |
 | `novel_timeline_event_delete` | `timeline-event delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_timeline_relation_save` | `timeline-relation save`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_timeline_relation_delete` | `timeline-relation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
@@ -117,25 +117,25 @@
 | `novel_event_presentation_save` | `event-presentation save`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_event_presentation_delete` | `event-presentation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_scene_planning_snapshot` | `scene snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_scene_save` | `scene save`；内容与关联原子保存、移章联动及真实 CLI 进程通过，原生待验 |
+| `novel_scene_save` | `scene save`；原子保存、移章联动及真实 CLI 进程通过，真实 WebView2 已验证场景接收外部修改 |
 | `novel_scene_delete` | `scene delete-impact/delete`；版本/指纹保护、引用版本联动及真实 CLI 进程通过，原生待验 |
 | `novel_scene_reorder` | `scene reorder`；完整无重复同章集合、共享版本及真实 CLI 进程通过，原生待验 |
 | `novel_scene_links_set` | `scene links-set`；完整替换、幂等/回滚及真实 CLI 进程通过，原生待验 |
 | `novel_scene_chapter_impact` | 复用 `chapter delete-impact` 的 impact.cascade.scenes / presentations；旧入口委托同一聚合核心，原生联动待验 |
-| `novel_character_list` | 已有入口：`character list`（本轮未复验） |
+| `novel_character_list` | `character list`；2026-12-05 新版真实 CLI 复验通过 |
 | `novel_character_get` | 新增 `character get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_character_save` | `character save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
-| `novel_character_delete` | `character delete-impact/delete`，完整指纹/强关联清理/真实CLI进程通过；原生联动待验 |
+| `novel_character_delete` | `character delete-impact/delete`；真实 CLI 与原生强关联清理通过，正文及弱引用保留 |
 | `novel_character_relation_list` | `novel relation list/get`；真实 CLI 与隔离后端已验证 |
 | `novel_character_relation_save` | `novel relation save`；真实 CLI 与隔离后端已验证 |
 | `novel_character_relation_delete` | `novel relation delete-impact/delete`；真实 CLI 确认解除已验证 |
-| `novel_worldview_list` | 已有入口：`worldview list`（本轮未复验） |
+| `novel_worldview_list` | `worldview list`；2026-12-05 新版真实 CLI 复验通过 |
 | `novel_worldview_get` | 新增 `worldview get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
-| `novel_worldview_save` | `worldview save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
-| `novel_worldview_delete` | `worldview delete-impact/delete`，地点解绑/弱证据保留/真实CLI进程通过；原生联动待验 |
-| `novel_entity_ref_list` | 已有入口：`ref list`（本轮未复验） |
+| `novel_worldview_save` | `worldview save --payload JSON`；真实 CLI 与原生界面双向版本流通过 |
+| `novel_worldview_delete` | `worldview delete-impact/delete`；真实 CLI 通过，原生验证章节引用清理、场景与事件地点解绑及正文保留 |
+| `novel_entity_ref_list` | `ref list`，指定章节用 `ref snapshot --chapter-id`；新版真实 CLI 复验通过 |
 | `novel_entity_ref_add` | `ref add`，聚合版本/回滚/真实CLI进程通过；原生待验 |
-| `novel_entity_ref_update` | `ref update`，草稿版本/回滚/真实CLI进程通过；原生待验 |
+| `novel_entity_ref_update` | `ref update`；真实 CLI 与原生冲突回归通过，草稿保留、明确放弃以及双向版本流已验证 |
 | `novel_entity_ref_delete` | `ref delete-impact/delete`，保留实体和章节/冻结重放/真实CLI进程通过；原生待验 |
 | `novel_entity_ref_reorder` | `ref reorder`，完整分组/版本/回滚/真实CLI进程通过；原生待验 |
 | `novel_overview_stats` | `overview stats`；聚合/授权及真实 CLI 进程通过，原生联动待验 |
@@ -143,10 +143,10 @@
 | `novel_volume_list` | 新增 `volume list` 分页/版本；注册 Agent、完整回归与真实进程通过，原生联动待验 |
 | `novel_volume_save` | 新增 `volume save --payload JSON`；注册 Agent、完整回归与真实进程通过，原生联动待验 |
 | `novel_volume_delete` | 新增 `volume delete`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
-| `novel_chapter_list` | 已有入口：`chapter list`（本轮未复验） |
-| `novel_chapter_get` | 已有入口：`chapter get / content`（本轮未复验） |
+| `novel_chapter_list` | `chapter list`；2026-12-05 新版真实 CLI 复验通过 |
+| `novel_chapter_get` | `chapter get / content`；新版真实 CLI 复验通过 |
 | `novel_chapter_save` | 新增 `chapter save --payload JSON`；创建/改名/移动/排序，不改正文；完整回归与真实进程通过，原生联动待验 |
-| `novel_chapter_save_content` | 已有入口：`chapter update-content`（本轮未复验） |
+| `novel_chapter_save_content` | `chapter update-content`；新版真实 CLI 写入、回读与旧版本拒绝通过 |
 | `novel_chapter_delete` | 新增 `chapter delete`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 
 ### 当前验证记录
@@ -471,6 +471,6 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 
 已发布小说专业IPC的82项覆盖与119项操作清单，另有公共项目服务的写作事项、普通任务关联和设置。公共 `project item list|get|save|delete-impact|delete --project-id ID` 支持小说及其他项目类型，沿用事项原生业务核心、身份权限、版本与幂等。Development 专用别名限定开发项目。本组不扩充小说领域计数，MCP/REST/文件入口范围保持。参数与兼容边界见[共用事项CLI规范](../agent-workspace/development-items-acceptance.md#10-共用事项-cli-与小说写作事项2026-12-04)。
 
-原生已验证概览接收 CLI 企划修改、人物草稿冲突与删除、世界观双向版本流、写作事项双向刷新、CLI 关联任务后从界面解除，以及本章资料接收引用备注更新。共用事项删除已通过独立 CLI 进程和桌面组件回归；桌面级联删除、世界观删除、项目设置同步及本章资料旧草稿冲突仍待原生验证。证据见[开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No。
+原生已验证概览接收 CLI 企划修改、人物草稿冲突与删除、世界观双向版本流及地点删除、写作事项双向刷新与级联确认、CLI 关联任务后从界面解除、本章资料备注冲突与双向保存。新版真实 CLI 复验旧列表及正文读写，运行时发现 119 个小说操作。其余各项的原生验收按上表保留。证据见[开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No。
 
-项目设置已补齐外部提交刷新和基础信息的项目根版本校验。设置只读时重读 CLI 提交后的项目资料，编辑时保持草稿；旧版本提交会被拒绝。这一行为已经通过组件和事务回归，原生双向实测仍在验收范围内。
+原生项目设置已验证 CLI 改名、描述、项目目标和目标日期自动刷新。基础信息和目标资料的旧草稿均被拒且无写入，采用新版后从桌面保存，CLI 可回读最新项目根资料。[联合验收脚本与证据](../development/novel-story-planning-cli.md#可复跑的桌面联合验收)。

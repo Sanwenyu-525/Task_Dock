@@ -197,10 +197,36 @@ CLI授权、计数、内容与资源版本来自同一SQLite读取快照。最�
 
 实际独立 CLI 进程专项通过，覆盖小说过期预览、明确级联、跨进程重放一次、撤权拒绝及 SQLite 写入检查；证据见 `common-item-delete-real-process.log`、`common-item-delete-process-binaries.json`。随后加入游戏对象关联后，当前工作树 MSVC 构建和 Rust 定向 10 项通过，证据见 `common-item-delete-game-links-rust.log`。桌面组件已验证确认框显示子项与游戏对象关联数量、取消不写和提交携带原预览，最新整组测试与 TypeScript 见 `common-item-delete-settings-ui-final.log`、`common-item-delete-settings-typecheck-final.log`。
 
-仍待原生 Dev 确认桌面事项级联删除、世界观删除、项目设置双向同步、本章资料旧稿冲突。文档已同步原公共接口说明、功能矩阵和小说接入清单。Breaking Change: No；无数据库迁移、依赖或启动方式变化。
+原生确认见下文。文档已同步原公共接口说明、功能矩阵和小说接入清单。Breaking Change: No；无数据库迁移、依赖或启动方式变化。
 
 ## 项目设置与 CLI 并发（2026-12-05）
 
 设置页此前只在切换项目时加载目标资料，且基础设置保存携带整份旧名称与备注，可能覆盖 CLI 刚保存的名称。只读状态现在订阅当前项目的提交并刷新根快照与项目列表；编辑期间保留草稿。基础设置由列表快照取得同一事务读取的项目根版本，保存时与项目字段一起比对，冲突整笔拒绝。复用原项目根 revision，无数据库迁移；旧桌面调用仍可省略新增版本参数。Breaking Change: No。
 
-外部更新复现在 `project-settings-external-before.log`。改后定向 Rust 工作空间 23 项、公共事项 10 项、前端 7 文件 166 项、完整 TypeScript 和实际独立 CLI 进程均通过。证据见 `novel-shared-settings-rust-final.log`、`common-item-delete-game-links-tests-final.log`、`novel-shared-settings-ui-final.log`、`novel-shared-settings-typecheck-final.log`、`novel-shared-settings-real-cli-final.log`。已验证项目根改名后旧基础表单不写备注，重新取得版本后可保留新版标题并补写备注。项目设置的原生双向验证仍待执行。
+外部更新复现在 `project-settings-external-before.log`。改后定向 Rust 工作空间 23 项、公共事项 10 项、前端 7 文件 166 项、完整 TypeScript 和实际独立 CLI 进程均通过。证据见 `novel-shared-settings-rust-final.log`、`common-item-delete-game-links-tests-final.log`、`novel-shared-settings-ui-final.log`、`novel-shared-settings-typecheck-final.log`、`novel-shared-settings-real-cli-final.log`。已验证项目根改名后旧基础表单不写备注，重新取得版本后可保留新版标题并补写备注。
+
+## 原生联合验收补记（2026-12-05）
+
+按 `7aac124` 冻结源码构建命名独立的 Debug 实例，使用 1422 前端与隔离测试数据库。构建来源、运行路径和交互树在 `novel-shared-native-source-final.json`、`novel-shared-native-runtime-final.json`、`novel-shared-native-steps-final.jsonl`。
+
+- 项目设置：CLI 修改标题和描述，已打开的设置页自动刷新。编辑备注时 CLI 并发改名，旧保存不推进第 4 版且保留草稿。重新打开后原生保存，CLI `project get` 读回第 5 版和新版标题，描述保持。证据 `novel-shared-native-settings-roundtrip.json`。
+- 共用事项：首次原生预览显示一个子项，CLI 再创建后代后旧确认被拒，三行及正文保留。重新预览显示两个子项，原生确认后级联删除三行并推进三项删除版本，CLI 列表只剩原独立事项，章节、人物、设定和引用计数保留。证据 `novel-shared-native-delete-roundtrip.json`。
+- 世界观：CLI 与原生预览均显示一个章节引用、一个场景地点绑定和一个事件地点绑定。原生确认后测试地点删除、引用清理、场景和事件地点置空，章节正文完整，外键检查无错误。证据 `novel-shared-native-worldview-delete.json`。
+- 本章资料：CLI 在旧备注草稿期间提交第 5 版，桌面回车和重读均保留旧稿且不覆盖 CLI。明确放弃后采用新版，再从桌面保存，CLI 读回第 6 版，正文内容和第 2 版均保持。证据 `novel-shared-native-ref-draft.json`。
+- 独立 CLI 复验人物、世界观和出场引用列表、章节列表与正文读取、正文写入和过期写入拒绝，并发现 119 个小说操作。证据 `novel-shared-legacy-cli-recheck.json`。
+
+其他领域的原生场景仍按接入清单逐项验收，本批未执行正式安装包流程。
+
+## 可复跑的桌面联合验收
+
+启动与 Dev 二进制对应的前端，再指定待验 CLI 运行 [联合验收脚本](../../scripts/acceptance-novel-cli.mjs)。需要 Windows、WebView2、Node 22 和仓库依赖。
+
+```text
+node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422
+```
+
+脚本创建新数据目录并运行独立 CLI。在真实 Tauri WebView2 中执行控件操作，再通过 CLI 和 SQLite 核对版本、持久状态以及正文保留。结果和二进制 SHA-256 写入 `tmp/acceptance/novel-cli/run-*/evidence.json`。覆盖项目基础信息与目标资料的旧稿保护、共用事项、本章资料、时间线与场景接收外部提交、审校与连续性接收外部写入、世界观解绑。原生窗口手感和正式安装包未在脚本中验证。
+
+最终 CLI 构建与 `7aac124` 隔离 Dev 实例运行七组场景通过，证据 `tmp/acceptance/novel-cli/run-wdNHd0/evidence.json`。脚本先启动主应用迁移数据库，CLI 写完测试数据后再打开工作台，避免建库和工作台首次读取互相竞态。
+
+CLI 项目根补齐 `--goal` 更新与 `summary.targetDate` 回读。真实进程用遗留项目发现没有活动计划时会出现 `DATABASE` 错误，根因是把空 `active_plan_id` 解码为必填字符串。现按可空字段读取，旧项目无需迁移即可返回详情。Rust 项目更新 5 项通过，独立注册 Agent 进程组通过，包含无活动计划、设置及清空目标与日期、旧版本和多余参数拒绝。证据 `project-metadata-rust-tests-final.log`、`project-metadata-real-process-final.log`、`project-metadata-process-hashes.json`。

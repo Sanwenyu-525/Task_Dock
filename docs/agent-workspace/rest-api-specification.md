@@ -44,7 +44,7 @@ HTTP 状态映射：`VALIDATION→400`、`UNAUTHORIZED→401`、`FORBIDDEN→403
 | GET | `/api/v1/manifest` | 任一 read | 工作空间 manifest |
 | GET | `/api/v1/openapi.json` | 无 | OpenAPI 3.0 文档（不含示例密钥） |
 | GET | `/api/v1/projects` | `projects.read` | `limit`/`offset`/`q` |
-| GET | `/api/v1/projects/{id}` | `projects.read` | 项目详情 |
+| GET | `/api/v1/projects/{id}` | `projects.read` | 项目详情；`summary.targetDate` 是项目根目标日期，未设置时返回 `null`（新增字段，Breaking Change: No） |
 | GET | `/api/v1/projects/{id}/status` | `projects.read` | 进度/功能计数/阻塞 |
 | GET | `/api/v1/tasks` | `tasks.read` | `status`/`view`/`category`/`tag`/`priority`/`q`/`limit`/`offset` |
 | GET | `/api/v1/tasks/{id}` | `tasks.read` | 含 `revision`/`updated_at` |

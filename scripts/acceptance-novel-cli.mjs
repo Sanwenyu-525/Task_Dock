@@ -1,0 +1,360 @@
+/** 真实 CLI / SQLite / Tauri WebView2 联合验收。用法：node scripts/acceptance-novel-cli.mjs --help */
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createWriteStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
+import { parseArgs } from "node:util";
+import { chromium } from "playwright";
+import { attachMainWindow, listTargets } from "./acceptance/cdp-main-window.mjs";
+
+const { values } = parseArgs({ options: {
+  cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
+} });
+if (values.help) {
+  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422");
+  console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
+  process.exit(0);
+}
+assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
+assert(values.cli && values.gui && values.origin, "必须显式指定 CLI、Dev 二进制与前端 origin");
+const origin = new URL(values.origin);
+assert.equal(origin.protocol, "http:");
+assert(["localhost", "127.0.0.1"].includes(origin.hostname), "仅允许本机隔离 Dev 服务");
+assert.equal(origin.href, `${origin.origin}/`, "origin 不能包含路径、凭据或查询参数");
+const cliBin = path.resolve(values.cli);
+const guiBin = path.resolve(values.gui);
+const workspaceUrl = new URL("workspace.html", origin).href;
+const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+const evidence = { origin: origin.origin, binaries: { cli: digest(cliBin), gui: digest(guiBin) }, steps: [] };
+const root = path.resolve("tmp/acceptance/novel-cli");
+mkdirSync(root, { recursive: true });
+const runDir = mkdtempSync(path.join(root, "run-"));
+const dataDir = path.join(runDir, "data");
+mkdirSync(dataDir);
+const database = path.join(dataDir, "task-dock.db");
+const env = { ...process.env, TASK_DOCK_DATA_DIR: dataDir, TASKDOCK_DB_PATH: database };
+delete env.TASKDOCK_AGENT_TOKEN;
+delete env.TASKDOCK_CLI_READONLY;
+const pageLog = [];
+let gui;
+let browser;
+let workspace;
+
+function cli(...args) {
+  const text = execFileSync(cliBin, ["--json", ...args], {
+    env, encoding: "utf8", windowsHide: true, timeout: 20000,
+  });
+  const response = JSON.parse(text);
+  assert.equal(response.error, null);
+  assert(Object.hasOwn(response, "data"), "CLI 成功信封缺少 data");
+  return response.data;
+}
+
+function readDb(sql, ...bindings) {
+  const db = new DatabaseSync(database, { readOnly: true });
+  try { return db.prepare(sql).get(...bindings); }
+  finally { db.close(); }
+}
+
+async function until(check, description, timeout = 30000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const result = await check();
+    if (result) return result;
+    await delay(200);
+  }
+  throw new Error(`等待超时：${description}`);
+}
+
+async function freePort() {
+  const socket = createServer();
+  await new Promise((resolve, reject) => socket.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const port = socket.address().port;
+  await new Promise((resolve) => socket.close(resolve));
+  return port;
+}
+
+async function identify(page) {
+  return page.evaluate(() => {
+    const tauri = window.__TAURI_INTERNALS__;
+    return { label: tauri?.metadata?.currentWindow?.label ?? null,
+      tauri: typeof tauri?.invoke === "function", mounted: !!document.querySelector("#root")?.childElementCount };
+  }).catch(() => null);
+}
+
+async function launchDev() {
+  const verified = await fetch(workspaceUrl, { signal: AbortSignal.timeout(5000) });
+  assert(verified.ok, `工作台 Dev 页面 HTTP ${verified.status}`);
+  const port = await freePort();
+  const output = createWriteStream(path.join(runDir, "gui.log"));
+  // 先让主应用迁移数据库，测试数据写完后再打开工作台，消除启动读表与建夹具的竞态。
+  gui = spawn(guiBin, ["--autostart"], { env: {
+    ...env, WEBVIEW2_USER_DATA_FOLDER: path.join(runDir, "webview2"),
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
+  }, stdio: ["ignore", "pipe", "pipe"] });
+  gui.on("error", (error) => output.write(`${error.stack}\n`));
+  gui.stdout.pipe(output, { end: false });
+  gui.stderr.pipe(output, { end: false });
+  gui.once("close", () => output.end());
+  await until(async () => {
+    if (gui.exitCode !== null) throw new Error(`Dev 实例提前退出 ${gui.exitCode}，检查 gui.log`);
+    return (await listTargets(port).catch(() => [])).length > 0;
+  }, "隔离 Dev 实例的 CDP", 60000);
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
+  const pages = () => browser.contexts().flatMap((context) => context.pages())
+    .filter((page) => page.url().startsWith(`${origin.origin}/`));
+  const main = await attachMainWindow({ port, deadlineMs: 60000, log: (entry) => pageLog.push(entry),
+    probe: (target) => {
+      const candidate = pages().find((page) => page.url() === target.url);
+      return candidate ? identify(candidate) : null;
+    },
+  });
+  assert(main.ok, main.reason);
+  return { mainPage: pages().find((page) => page.url() === main.target.url), pages };
+}
+
+async function openWorkspace({ mainPage, pages }, projectId) {
+  await mainPage.evaluate((id) => window.__TAURI_INTERNALS__.invoke("open_project_workspace_window", {
+    projectId: id, requestId: 1,
+  }), projectId);
+  return until(async () => {
+    for (const page of pages()) {
+      if (page.url() !== workspaceUrl) continue;
+      const identity = await identify(page);
+      if (identity?.label === "workspace" && identity.tauri && identity.mounted) return page;
+    }
+  }, "带真实 IPC 的工作台窗口", 60000);
+}
+
+const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
+const visible = (locator) => locator.waitFor({ state: "visible", timeout: 15000 });
+async function check(name, run) {
+  const result = await run();
+  evidence.steps.push({ name, result });
+  console.log(`通过：${name}`);
+}
+
+try {
+  const dev = await launchDev();
+  const projectName = "CLI 联合验收小说";
+  const project = cli("project", "create", "--name", projectName, "--kind", "novel", "--dir-mode", "metadata_only").project;
+  const scope = ["--project-id", project.id];
+  const summary = () => cli("project", "get", project.id).summary;
+  const patchProject = (...fields) => cli("project", "update", project.id, "--base-revision", `${summary().revision}`, ...fields);
+  const saveItem = (payload) => cli("project", "item", "save", ...scope, "--payload", JSON.stringify(payload));
+  const item = saveItem({ title: "测试父事项", stage: "验收" });
+  const child = saveItem({ title: "测试子事项", stage: "验收", parent_id: item.id });
+  const saveNovel = (resource, payload) => cli("novel", resource, "save", ...scope, "--payload", JSON.stringify(payload));
+  const volume = saveNovel("volume", { title: "验收卷" });
+  const chapter = saveNovel("chapter", { title: "验收章", volumeId: volume.id });
+  const hero = saveNovel("character", { name: "测试人物" });
+  const world = saveNovel("worldview", { name: "测试地点", kind: "location" });
+  const timelineRevision = () => cli("novel", "timeline", "snapshot", ...scope).timelineRevision;
+  const sceneRevision = () => cli("novel", "scene", "snapshot", ...scope).sceneRevision;
+  const eventDraft = { title: "验收事件", summary: "", timeKind: "unknown", startValue: "", endValue: "",
+    timePrecision: "unknown", calendarRef: "", relativeAnchorEventId: null, relativeOffset: "",
+    locationId: world.id, status: "planned" };
+  const sceneDraft = { title: "验收场景", chapterId: chapter.id, summary: "", sortOrder: 0, sceneGoal: "",
+    conflict: "", outcome: "", povCharacterId: hero.id, locationId: world.id, storyTimeRef: "",
+    targetWordCount: 500, emotionalStart: "", emotionalEnd: "", status: "planned" };
+  const event = saveNovel("timeline-event", { draft: eventDraft, expectedRevision: timelineRevision() });
+  const scene = saveNovel("scene", { draft: sceneDraft, expectedRevision: sceneRevision() });
+  const chapterScope = [...scope, "--chapter-id", chapter.id];
+  const body = "验收正文保持完整。";
+  cli("novel", "chapter", "update-content", ...chapterScope, "--content", body, "--expected-revision", `${chapter.revision}`);
+  const refs = () => cli("novel", "ref", "snapshot", ...chapterScope);
+  for (const [entityType, entityId] of [["character", hero.id], ["worldview", world.id]]) {
+    cli("novel", "ref", "add", ...scope, "--payload", JSON.stringify({
+      chapterId: chapter.id, entityType, entityId, note: "初始引用", expectedRevision: refs().refsRevision,
+    }));
+  }
+  evidence.projectId = project.id;
+  const rootNode = () => readDb("SELECT name, description, note, revision FROM workspace_projects WHERE id=?", project.id);
+  const chapterNode = () => readDb("SELECT content FROM novel_chapters WHERE id=?", chapter.id).content;
+  workspace = await openWorkspace(dev, project.id);
+  await button("项目设置", workspace.getByRole("main", { name: "工作空间" })).click({ timeout: 60000 });
+
+  await check("项目设置双向更新与旧稿拒绝", async () => {
+    const rootSection = workspace.getByRole("region", { name: "项目目标资料" });
+    await visible(rootSection);
+    patchProject("--name", "CLI 已更新项目", "--description", "CLI 提交的描述",
+      "--goal", "CLI 写入项目目标", "--target-date", "2027-01-26");
+    await visible(rootSection.getByText("CLI 提交的描述", { exact: true }));
+    await visible(rootSection.getByText("CLI 写入项目目标", { exact: true }));
+    await visible(rootSection.getByText("2027-01-26", { exact: true }));
+    assert.equal(summary().targetDate, "2027-01-26");
+    await button("编辑").click();
+    await workspace.getByLabel("项目备注").fill("本机未提交备注");
+    patchProject("--name", "CLI 并发改名");
+    const external = rootNode();
+    await button("保存").click();
+    await visible(workspace.getByText(/项目已在别处更新，当前填写内容已保留/));
+    assert.equal(await workspace.getByLabel("项目备注").inputValue(), "本机未提交备注");
+    assert.deepEqual(rootNode(), external);
+    await button("取消").click();
+    await button("编辑").click();
+    const input = workspace.getByLabel("项目名称");
+    await until(async () => (await input.inputValue()) === "CLI 并发改名", "项目名称采用最新版");
+    await input.fill("桌面保存后的项目");
+    await button("保存").click();
+    await input.waitFor({ state: "hidden" });
+    assert.equal(summary().name, "桌面保存后的项目");
+    assert.equal(rootNode().description, external.description);
+    return { staleRevision: external.revision, savedRevision: summary().revision };
+  });
+
+  await check("项目目标资料保护草稿并可从 CLI 回读", async () => {
+    const rootSection = workspace.getByRole("region", { name: "项目目标资料" });
+    const goal = rootSection.getByLabel("项目目标", { exact: true });
+    await button("编辑目标资料", rootSection).click();
+    await goal.fill("待合并的旧目标");
+    patchProject("--goal", "CLI 并发提交的目标", "--target-date", "2027-02-26");
+    const external = summary();
+    await button("保存目标资料", rootSection).click();
+    await visible(rootSection.getByRole("alert").filter({ hasText: /当前填写内容已保留/ }));
+    assert.equal(await goal.inputValue(), "待合并的旧目标");
+    assert.equal(summary().revision, external.revision);
+    assert.equal(summary().goal, external.goal);
+    await button("取消", rootSection).click();
+    await visible(rootSection.getByText("2027-02-26", { exact: true }));
+    await button("编辑目标资料", rootSection).click();
+    assert.equal(await goal.inputValue(), "CLI 并发提交的目标");
+    await goal.fill("桌面保存后的项目目标");
+    await button("保存目标资料", rootSection).click();
+    await goal.waitFor({ state: "hidden" });
+    const saved = summary();
+    assert.equal(saved.goal, "桌面保存后的项目目标");
+    assert.equal(saved.targetDate, external.targetDate);
+    assert.equal(saved.revision, external.revision + 1);
+    return { cliRevision: external.revision, desktopRevision: saved.revision, targetDate: saved.targetDate };
+  });
+
+  await check("写作事项级联冲突与再次确认", async () => {
+    await button("推进").click();
+    const remove = button("删除事项「测试父事项」");
+    await remove.click();
+    const dialog = workspace.getByRole("dialog", { name: "删除事项？" });
+    await visible(dialog.getByText(/1 个子事项/));
+    const grandchild = saveItem({ title: "CLI 新增的后代", stage: "验收", parent_id: child.id });
+    const ids = [item.id, child.id, grandchild.id];
+    const remaining = () => readDb("SELECT COUNT(*) AS total FROM workspace_items WHERE id IN (?,?,?)", ...ids).total;
+    await button("删除事项和子项", dialog).click();
+    await visible(workspace.getByText(/请重新预览事项及其子项/));
+    assert.equal(remaining(), 3);
+    await remove.click();
+    await visible(dialog.getByText(/2 个子事项/));
+    await button("删除事项和子项", dialog).click();
+    await remove.waitFor({ state: "hidden" });
+    assert.equal(remaining(), 0);
+    assert.equal(chapterNode(), body);
+    return { staleRemaining: 3, confirmedRemaining: remaining() };
+  });
+
+  await check("本章引用拒绝旧稿并双向保存", async () => {
+    await button("写作工作台").click();
+    await button("验收章").click();
+    await button("本章资料").click();
+    await button("展开「测试人物」的出现类型与本章备注").click();
+    const note = workspace.getByLabel("「测试人物」本章备注", { exact: true });
+    await note.fill("本机旧备注草稿");
+    const target = refs().refs.find((ref) => ref.entityId === hero.id);
+    cli("novel", "ref", "update", ...scope, "--payload", JSON.stringify({
+      id: target.id, expectedRevision: target.revision, note: "CLI 最新备注",
+    }));
+    await visible(workspace.getByText(/备注基于旧版本，草稿仍保留/));
+    await note.press("Enter");
+    const reread = () => cli("novel", "ref", "get", ...scope, "--ref-id", target.id);
+    const external = reread();
+    assert.equal(external.note, "CLI 最新备注");
+    assert.equal(await note.inputValue(), "本机旧备注草稿");
+    await button("重新读取本章资料").click();
+    assert.equal(await note.inputValue(), "本机旧备注草稿");
+    await button("放弃「测试人物」的备注修改").click();
+    assert.equal(await note.inputValue(), "CLI 最新备注");
+    await note.fill("桌面复核后的引用备注");
+    await note.press("Enter");
+    const saved = await until(() => {
+      const current = reread();
+      return current.note === "桌面复核后的引用备注" ? current : null;
+    }, "CLI 回读桌面提交的引用备注");
+    assert.equal(saved.revision, external.revision + 1);
+    assert.equal(chapterNode(), body);
+    return { cliRevision: external.revision, desktopRevision: saved.revision };
+  });
+
+  await check("时间线和场景接收 CLI 外部更新", async () => {
+    await button("故事规划").click();
+    await button("时间线").click();
+    await visible(workspace.getByText("验收事件", { exact: true }).first());
+    const nextEvent = saveNovel("timeline-event", { id: event.id, expectedRevision: timelineRevision(),
+      draft: { ...eventDraft, title: "CLI 更新的时间线事件" } });
+    await visible(workspace.getByText("CLI 更新的时间线事件", { exact: true }).first());
+    await button("写作工作台").click();
+    await button("场景").click();
+    await visible(workspace.getByText("验收场景", { exact: true }).first());
+    const nextScene = saveNovel("scene", { id: scene.id, expectedRevision: sceneRevision(),
+      draft: { ...sceneDraft, title: "CLI 更新的场景" } });
+    await visible(workspace.getByText("CLI 更新的场景", { exact: true }).first());
+    return { timelineRevision: nextEvent.revision, sceneRevision: nextScene.revision };
+  });
+
+  await check("审校与连续性接收 CLI 写入", async () => {
+    await button("修订与审校").click();
+    const nav = workspace.getByRole("navigation", { name: "修订与审校子模块" });
+    await button("修订与审校", nav).click();
+    await visible(workspace.getByText("还没有审校轮次", { exact: true }));
+    const round = saveNovel("review-round", { draft: { name: "CLI 新增的审校轮次" } });
+    await button("审校轮次 CLI 新增的审校轮次").click();
+    await visible(workspace.getByText("本轮暂无问题", { exact: true }));
+    const issue = saveNovel("review-issue", { draft: { roundId: round.id, chapterId: chapter.id,
+      title: "CLI 写入的审校问题", evidence: "真实章正文" } });
+    await visible(workspace.getByText("CLI 写入的审校问题", { exact: true }).first());
+    await button("连续性", nav).click();
+    await visible(workspace.getByText("还没有检查结果", { exact: true }));
+    const snapshot = () => cli("novel", "continuity", "snapshot", ...scope);
+    cli("novel", "continuity", "ai-import", ...scope, "--payload", JSON.stringify({
+      expectedRevision: snapshot().revision,
+      candidates: [{ title: "CLI 导入的连续性建议", explanation: "章节目标核对", severity: "medium",
+        confidence: 0.7, targetType: "chapter", targetId: chapter.id, scopeChapterId: chapter.id,
+        evidence: [{ refType: "chapter", refId: chapter.id, role: "support", label: "章证据", excerpt: body }] }],
+    }));
+    await visible(workspace.getByText("CLI 导入的连续性建议", { exact: true }).first());
+    assert.equal(chapterNode(), body);
+    return { reviewIssueRevision: issue.revision, continuityRevision: snapshot().revision };
+  });
+
+  await check("世界观删除解除绑定并保留章节正文", async () => {
+    await button("人物与世界观").click();
+    await button("世界观资料").click();
+    await workspace.getByRole("button", { name: /^测试地点 地点/ }).click();
+    await button("编辑").click();
+    await button("删除设定").click();
+    const dialog = workspace.getByRole("dialog", { name: "删除设定？" });
+    await visible(dialog.getByText(/章节出场引用 1 项/));
+    await visible(dialog.getByText(/场景地点绑定 1 项；事件地点绑定 1 项/));
+    await button("删除设定", dialog).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(readDb("SELECT COUNT(*) AS total FROM novel_worldview_entries WHERE id=?", world.id).total, 0);
+    assert.equal(readDb("SELECT COUNT(*) AS total FROM novel_entity_refs WHERE entity_id=?", world.id).total, 0);
+    assert.equal(readDb("SELECT location_id FROM novel_scene_plans WHERE id=?", scene.id).location_id, null);
+    assert.equal(readDb("SELECT location_id FROM novel_timeline_events WHERE id=?", event.id).location_id, null);
+    assert.equal(chapterNode(), body);
+    return { worldviewsRemaining: 0, referencesRemaining: 0 };
+  });
+  evidence.status = "passed";
+} catch (error) {
+  evidence.status = "failed";
+  evidence.error = String(error.stack ?? error);
+  await workspace?.screenshot({ path: path.join(runDir, "failure.png"), timeout: 5000 }).catch(() => {});
+  process.exitCode = 1;
+  console.error(error);
+} finally {
+  writeFileSync(path.join(runDir, "evidence.json"), JSON.stringify({ ...evidence, pageLog }, null, 2));
+  await browser?.close().catch(() => {});
+  if (gui?.pid && gui.exitCode === null) gui.kill();
+  console.log(`证据：${runDir}`);
+}
