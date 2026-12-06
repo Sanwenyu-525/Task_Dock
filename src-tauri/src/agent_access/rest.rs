@@ -4,7 +4,8 @@
 //! - 远程访问本轮不实现：只绑定环回地址，设置项里只有「未开放」；
 //! - 必须携带 `Authorization: Bearer tdm_...`（Agent Token，库内只存 SHA-256）；
 //! - 拒绝带 `Origin` 的请求，不返回 CORS 头（浏览器页面无法直接调用）；
-//! - body ≤ 1MiB（Content-Length 与流式累计双重校验，缺 Content-Length 也受限）、
+//! - 普通 body ≤ 1MiB；知识创建/更新容纳 2MiB 正文的 JSON 最坏转义及 1MiB 封套，
+//!   Content-Length 与流式累计双重校验（缺 Content-Length 也受限）；
 //!   请求预算 20s（body 读取与 dispatch 共享同一 deadline，超时 408）、
 //!   限流 120 次/分（固定窗口）、POST 支持 `Idempotency-Key` 24h（指纹 + 进行中占位）。
 //!
@@ -432,14 +433,18 @@ pub struct RestStatus {
     pub remote_allowed: bool,
 }
 
+mod body;
 mod dispatch;
 mod handle;
 mod http;
 mod idempotency;
+#[cfg(test)]
+mod knowledge_transport_tests;
 mod lifecycle;
 mod openapi;
 mod state;
 
+pub(crate) use body::*;
 pub(crate) use dispatch::*;
 pub(crate) use handle::*;
 pub(crate) use http::*;

@@ -422,7 +422,7 @@ pub fn create_text_impl(
     title: &str,
     content: &str,
 ) -> AppResult<(ImportReport, Option<String>)> {
-    db.with_conn(|conn| create_text_impl_in_conn(conn, kb_id, title, content))
+    db.with_transaction(|conn| create_text_impl_in_conn(conn, kb_id, title, content))
 }
 
 /// 连接级写入（v82）：供文件导入在**带守卫的写事务**内复用。
@@ -436,48 +436,46 @@ pub fn create_text_impl_in_conn(
     title: &str,
     content: &str,
 ) -> AppResult<(ImportReport, Option<String>)> {
+    let (report, id) = create_or_match_text(conn, kb_id, title, content)?;
+    let created = (report.imported > 0).then_some(id);
+    Ok((report, created))
+}
+
+/// 返回创建或按同库正文哈希实际命中的文档 ID。调用方持有写事务。
+pub(crate) fn create_or_match_text(
+    conn: &Connection,
+    kb_id: &str,
+    title: &str,
+    content: &str,
+) -> AppResult<(ImportReport, String)> {
     let title = check_text(title, "文档标题", 200)?;
-    let content = cap_content(content.trim().to_string());
-    if content.is_empty() {
-        return Err(AppError::Validation("正文不能为空".into()));
-    }
+    let content = validate_text_content(content)?;
     let hash = content_hash(content.as_bytes());
-    let doc_id = {
-        ensure_kb(conn, kb_id)?;
-        if find_duplicate(conn, kb_id, &hash, None)?.is_some() {
-            None
-        } else {
-            let id = uuid::Uuid::new_v4().to_string();
-            let now = now_iso();
-            upsert_and_index(
-                conn,
-                &id,
-                kb_id,
-                &title,
-                "text",
-                "imported",
-                None,
-                None,
-                "text/markdown",
-                &content,
-                &hash,
-                &now,
-                None,
-            )?;
-            Some(id)
-        }
-    };
+    ensure_kb(conn, kb_id)?;
     let mut report = ImportReport::new();
-    match doc_id {
-        Some(id) => {
-            report.push(&title, "imported", "");
-            let doc = read_doc(conn, &id)?;
-            report.documents.push(doc);
-            Ok((report, Some(id)))
-        }
-        None => {
-            report.push(&title, "duplicate", "库内已存在相同内容");
-            Ok((report, None))
-        }
+    if let Some(id) = find_duplicate(conn, kb_id, &hash, None)? {
+        report.push(&title, "duplicate", "库内已存在相同内容");
+        return Ok((report, id));
     }
+
+    let id = uuid::Uuid::new_v4().to_string();
+    let now = now_iso();
+    upsert_and_index(
+        conn,
+        &id,
+        kb_id,
+        &title,
+        "text",
+        "imported",
+        None,
+        None,
+        "text/markdown",
+        content,
+        &hash,
+        &now,
+        None,
+    )?;
+    report.push(&title, "imported", "");
+    report.documents.push(read_doc(conn, &id)?);
+    Ok((report, id))
 }

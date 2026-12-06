@@ -258,7 +258,7 @@ fn lock_category_directory(path: &Path) -> Option<HandleGuard> {
 }
 
 #[cfg(windows)]
-fn final_path_for_handle(
+pub(crate) fn final_path_for_handle(
     handle: windows_sys::Win32::Foundation::HANDLE,
 ) -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;
@@ -278,7 +278,7 @@ fn final_path_for_handle(
 }
 
 #[cfg(windows)]
-fn normalized_windows_path(path: &Path) -> String {
+pub(crate) fn normalized_windows_path(path: &Path) -> String {
     let value = path.to_string_lossy().replace('/', "\\");
     let value = if let Some(rest) = value.strip_prefix("\\\\?\\UNC\\") {
         format!("\\\\{rest}")

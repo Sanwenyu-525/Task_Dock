@@ -5,7 +5,8 @@
 //! - 仅绑定 127.0.0.1，端口由系统分配（bind :0，独立于 http_ingest 端口）；
 //! - 双层凭据：bridge token（mcp-transport.json，保护端口本身）+
 //!   agent token（header `X-TaskDock-Agent-Token`，确立身份与授权）；
-//! - 请求体上限 256KB、头部/请求超时、并发上限（连接 32 / 在途请求 8）；
+//! - 普通请求体上限 256KiB；知识写入专路径允许 JSON 转义后的 2MiB 正文；
+//!   头部/请求超时、并发上限（连接 32 / 在途请求 8）对两条路径一致；
 //! - 日志只记录方法/路径/状态/耗时，绝不记录请求体、token 或 agent 凭据；
 //! - 仅在设置 mcp_server_enabled=true 时由生命周期适配器启动，关闭即释放端口。
 
@@ -16,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::Full;
 use hyper::body::Incoming;
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE};
 use hyper::service::service_fn;
@@ -32,11 +33,11 @@ use crate::mcp::auth::{self, McpAgentRow};
 use crate::mcp::tools::{run_tool_call, ToolCtx};
 use crate::mcp::{audit, ChangeEmitter, PlanningChanged, PLANNING_CHANGED_EVENT};
 
-const MAX_BODY: usize = 256 * 1024;
+mod request_body;
+use request_body::{read_body, KNOWLEDGE_PATH};
 const MAX_CONNECTIONS: usize = 32;
 const MAX_INFLIGHT: usize = 8;
 const HEADER_TIMEOUT: Duration = Duration::from_secs(5);
-const BODY_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// stdio → bridge 的 agent token 请求头（bridge token 走标准 Authorization: Bearer）。
@@ -112,6 +113,7 @@ fn http1_request(
     addr: SocketAddr,
     bridge_token: &str,
     agent_token: &str,
+    path: &str,
     body: &str,
 ) -> Result<(u16, String), TransportFailure> {
     use std::io::{Read, Write};
@@ -122,7 +124,7 @@ fn http1_request(
     let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
     let head = format!(
-        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {bridge_token}\r\n{AGENT_TOKEN_HEADER}: {agent_token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {bridge_token}\r\n{AGENT_TOKEN_HEADER}: {agent_token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream
@@ -177,10 +179,22 @@ pub fn post_json(body: &str) -> Result<String, TransportFailure> {
             detail: "MCP 凭据含换行或不可见字符，已拒绝发送请求头".into(),
         });
     }
+    let path = request_body::path(body);
+    let max_body = request_body::limit(path == KNOWLEDGE_PATH);
+    if body.len() > max_body {
+        return Err(TransportFailure::Rejected {
+            code: 413,
+            detail: request_body::limit_message(max_body),
+        });
+    }
     let addr = SocketAddr::from(([127, 0, 0, 1], cfg.port));
-    let (status, resp) = http1_request(addr, &cfg.token, &agent_token, body)?;
+    let (status, resp) = http1_request(addr, &cfg.token, &agent_token, path, body)?;
     match status {
         200..=299 => Ok(resp),
+        413 => Err(TransportFailure::Rejected {
+            code: 413,
+            detail: request_body::limit_message(max_body),
+        }),
         code => Err(TransportFailure::Rejected {
             code,
             detail: format!("bridge 返回 HTTP {code}"),
@@ -220,34 +234,6 @@ fn json_response(status: StatusCode, body: Value) -> Response<Full<Bytes>> {
         .unwrap_or_else(|_| Response::new(Full::new(Bytes::from_static(b"{}"))))
 }
 
-async fn read_body(req: Request<Incoming>) -> Result<Vec<u8>, Response<Full<Bytes>>> {
-    if let Some(len) = req
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<u64>().ok())
-    {
-        if len > MAX_BODY as u64 {
-            return Err(json_response(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                json!({ "error": "payload too large" }),
-            ));
-        }
-    }
-    let limited = Limited::new(req.into_body(), MAX_BODY);
-    match tokio::time::timeout(BODY_TIMEOUT, limited.collect()).await {
-        Ok(Ok(collected)) => Ok(collected.to_bytes().to_vec()),
-        Ok(Err(_)) => Err(json_response(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            json!({ "error": "payload too large or unreadable" }),
-        )),
-        Err(_) => Err(json_response(
-            StatusCode::REQUEST_TIMEOUT,
-            json!({ "error": "body read timeout", "retryable": true }),
-        )),
-    }
-}
-
 /// 未知身份的失败尝试也写审计（agent_row_id=NULL；绝不写 token 本身）。
 fn audit_unknown_token(state: &BridgeState, detail: &str) {
     let entry = audit::AuditEntry {
@@ -268,6 +254,7 @@ fn audit_unknown_token(state: &BridgeState, detail: &str) {
 }
 
 async fn handle_mcp_post(state: &BridgeState, req: Request<Incoming>) -> Response<Full<Bytes>> {
+    let knowledge_frame = req.uri().path() == KNOWLEDGE_PATH;
     // 先取 header（body 读取会消费 req）
     let agent_token = req
         .headers()
@@ -276,7 +263,12 @@ async fn handle_mcp_post(state: &BridgeState, req: Request<Incoming>) -> Respons
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    let body = match read_body(req).await {
+    if knowledge_frame {
+        if let Err(resp) = request_body::authenticate_large_frame(state, agent_token.as_deref()) {
+            return resp;
+        }
+    }
+    let body = match read_body(req, knowledge_frame).await {
         Ok(b) => b,
         Err(resp) => return resp,
     };
@@ -286,6 +278,12 @@ async fn handle_mcp_post(state: &BridgeState, req: Request<Incoming>) -> Respons
             return json_response(StatusCode::BAD_REQUEST, json!({ "error": "invalid json" }))
         }
     };
+    if knowledge_frame && !request_body::is_knowledge_write_value(&value) {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "error": "知识大帧仅支持 JSON-RPC 2.0 的知识创建和更新工具" }),
+        );
+    }
     let id = value.get("id").cloned().unwrap_or(Value::Null);
 
     // agent token → 身份（失败返回 JSON-RPC -32001，HTTP 200 以便 stdio 原样转发）
@@ -443,7 +441,7 @@ async fn handle_request(req: Request<Incoming>, state: Arc<BridgeState>) -> Resp
     state.requests.fetch_add(1, Ordering::Relaxed);
 
     let response = match (method.as_str(), path.as_str()) {
-        ("POST", "/mcp") => {
+        ("POST", "/mcp" | KNOWLEDGE_PATH) => {
             // 第一层：bridge token（保护端口本身；失败不读 body、不留审计正文）
             let authorized = req
                 .headers()

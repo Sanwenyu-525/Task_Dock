@@ -2,6 +2,24 @@
 
 use super::*;
 
+/// v140：受管副本删除意图与业务删除同事务保存，独立于已删除的知识库/文档。
+/// 本机队列不带外键或路径唯一约束；跨设备备份不继承删除意图。
+pub(crate) const MIGRATION_140: &str = r#"
+CREATE TABLE knowledge_managed_delete_jobs (
+  id INTEGER PRIMARY KEY,
+  kb_id TEXT NOT NULL,
+  doc_id TEXT NOT NULL,
+  managed_rel_path TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','failed','done')),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_knowledge_managed_delete_jobs_retry
+  ON knowledge_managed_delete_jobs(attempts, id) WHERE status IN ('pending','failed');
+"#;
+
 pub fn row_to_base(row: &rusqlite::Row<'_>) -> rusqlite::Result<KnowledgeBase> {
     let kind: String = row.get(3)?;
     let project_id: Option<String> = row.get(4)?;

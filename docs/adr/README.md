@@ -72,6 +72,8 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0039](0039-office-file-preview.md) | 文件工作区在本机排版办公文件，旧 Office 可回退到正文 | Accepted（2026-12-06） |
 | [0040](0040-local-file-editors.md) | 文件工作区独立编辑文本、DOCX，磁盘保存由宿主管理 | Accepted（2026-12-06） |
 | [0041](0041-windows-single-build-slot.md) | Windows 重型构建共享一路，等待中的手动 Dev 优先 | Accepted（2026-12-06） |
+| [0042](0042-knowledge-managed-delete.md) | 在业务删除事务中登记知识库托管副本，按文件恢复清理 | Proposed（2026-12-06） |
+| [0043](0043-windows-archive-publication.md) | Windows ZIP 文件按句柄发布，解压独占最终目录并按创建身份清理 | Proposed（实现已调整，独立架构批准待确认） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 

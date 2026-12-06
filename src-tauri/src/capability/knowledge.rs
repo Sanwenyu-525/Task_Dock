@@ -29,10 +29,23 @@ const MAX_FOLDER_DEPTH: usize = 8;
 const MAX_FOLDER_BYTES: usize = 32 * 1024 * 1024;
 /// 导入明细最多返回条数（计数仍完整）。
 const MAX_REPORT_ITEMS: usize = 200;
+
+/// 桌面托管文件跟随实际打开的数据库，包括便携与隔离实例。
+pub(crate) fn profile_data_dir(db: &Db) -> AppResult<PathBuf> {
+    let file = db
+        .path()
+        .ok_or_else(|| AppError::Validation("知识库缺少本机数据库路径".into()))?;
+    let mut dir = std::path::absolute(file)?;
+    dir.pop();
+    Ok(dir)
+}
+
 mod bases;
+mod cleanup;
 mod docs;
 mod import;
 mod links;
+mod managed_file;
 mod refresh;
 mod schema;
 mod search;
@@ -40,6 +53,7 @@ mod types;
 mod validation;
 
 pub use bases::*;
+pub(crate) use cleanup::retry_managed_deletes;
 pub use docs::*;
 pub use import::*;
 pub use links::*;

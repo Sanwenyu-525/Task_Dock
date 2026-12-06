@@ -683,70 +683,23 @@ pub fn create_knowledge_guarded(
 ) -> AppResult<KnowledgeDoc> {
     perms::require(db, principal, Capability::KnowledgeWrite, "")?;
     store::check_text("title", &input.title, 200)?;
+    // resolve_kb 可能创建默认库，先拒绝无效正文，避免失败请求留下空库。
+    kb::validate_text_content(&input.content)?;
     let kb_id = resolve_kb(db, input.kb_id.as_deref(), input.kb_name.as_deref())?;
-    let title = input.title.clone();
-    let content = input.content.clone();
-    let (report, doc_id, created_revision) = db.with_transaction(|conn| {
+    let doc_id = db.with_transaction(|conn| {
         guard.check(conn)?;
-        let (report, doc_id) = kb::create_text_impl_in_conn(conn, &kb_id, &title, &content)?;
-        // 版本推进与文档写入同事务：不存在「文档已建但版本未记」的窗口。
-        let (revision, created_id) = match doc_id.as_deref() {
-            Some(id) => {
-                let updated_at: String = conn.query_row(
-                    "SELECT updated_at FROM knowledge_documents WHERE id=?1",
-                    rusqlite::params![id],
-                    |r| r.get(0),
-                )?;
-                let revision =
-                    store::bump_revision(conn, "knowledge", id, principal, &updated_at, "")?;
-                (Some(revision), Some(id.to_string()))
-            }
-            None => (None, None),
-        };
-        if let Some(id) = created_id.as_deref() {
-            guard.record_operation(conn, "knowledge", id)?;
+        let (report, id) = kb::create_or_match_text(conn, &kb_id, &input.title, &input.content)?;
+        // 去重命中复用原 ID 与版本；只有新建文档才产生写入记录。
+        if let Some(created) = report.documents.first() {
+            store::bump_revision(conn, "knowledge", &id, principal, &created.updated_at, "")?;
+            guard.record_operation(conn, "knowledge", &id)?;
         }
         guard.complete(conn)?;
-        Ok((report, doc_id, revision))
+        Ok(id)
     })?;
-    let doc_id = match doc_id {
-        Some(id) => id,
-        None => {
-            // 内容重复：返回库内同 hash 的既有文档，让调用方拿到稳定 id（不新建副本）。
-            let hash_doc = db.with_read(|conn| {
-                Ok(conn
-                    .query_row(
-                        "SELECT id FROM knowledge_documents WHERE kb_id = ?1
-                     AND content_hash = (SELECT content_hash FROM knowledge_documents
-                       WHERE kb_id = ?1 AND title = ?2 ORDER BY updated_at DESC LIMIT 1)
-                     ORDER BY updated_at DESC LIMIT 1",
-                        rusqlite::params![kb_id, input.title],
-                        |r| r.get::<_, String>(0),
-                    )
-                    .ok())
-            })?;
-            match hash_doc {
-                Some(id) => id,
-                None => {
-                    return Err(AppError::Conflict(format!(
-                        "知识写入未产生文档（{} 条重复），且无法定位既有文档",
-                        report.duplicates
-                    )))
-                }
-            }
-        }
-    };
     let detail = kb::get_document_impl(db, &doc_id, None)?;
-    let revision = match created_revision {
-        Some(revision) => revision,
-        // 重复内容：既有文档没有新写入，回读当前有效版本，不额外推进。
-        None => {
-            let (counter, counter_at, _) =
-                db.with_read(|conn| store::read_revision(conn, "knowledge", &doc_id))?;
-            store::effective_revision(counter, &counter_at, &detail.document.updated_at)
-        }
-    };
     let project_id = knowledge_project_id(db, &detail.document.kb_id);
+    let doc = doc_out(db, detail)?;
     store::log_activity(
         db,
         &store::ActivityEntry {
@@ -759,11 +712,11 @@ pub fn create_knowledge_guarded(
             success: true,
             error_code: "",
             detail: "写入知识文档",
-            revision: Some(revision),
+            revision: Some(doc.revision),
             duration_ms: 0,
         },
     );
-    doc_out(db, detail)
+    Ok(doc)
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

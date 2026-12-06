@@ -96,6 +96,15 @@ pub(crate) fn detach_component_row(table: &str, row: &mut Map<String, Value>) {
 }
 
 const ROLLBACK_FILE: &str = "device-index.sqlite";
+const KNOWLEDGE_DELETE_JOBS: &str = "knowledge_managed_delete_jobs";
+
+fn has_table(conn: &Connection, table: &str) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+        [table],
+        |row| row.get(0),
+    )?)
+}
 
 fn rollback_tables() -> impl DoubleEndedIterator<Item = &'static str> {
     COMPONENT_TABLES.iter().copied().chain([
@@ -146,6 +155,10 @@ pub(super) fn save_rollback_tables(conn: &Connection, session: &Path) -> AppResu
     for table in rollback_tables() {
         copy_table(conn, &tx, table, true)?;
     }
+    // 测试及旧恢复点可能早于 v140；删除队列只在本机恢复点中留底。
+    if has_table(conn, KNOWLEDGE_DELETE_JOBS)? {
+        copy_table(conn, &tx, KNOWLEDGE_DELETE_JOBS, true)?;
+    }
     Ok(tx.commit()?)
 }
 
@@ -166,6 +179,12 @@ pub(crate) fn restore_rollback_tables(conn: &Connection, session: &Path) -> AppR
             &snapshot
         };
         copy_table(source, conn, table, false)?;
+    }
+    if has_table(conn, KNOWLEDGE_DELETE_JOBS)? {
+        conn.execute("DELETE FROM knowledge_managed_delete_jobs", [])?;
+        if has_table(&snapshot, KNOWLEDGE_DELETE_JOBS)? {
+            copy_table(&snapshot, conn, KNOWLEDGE_DELETE_JOBS, false)?;
+        }
     }
     Ok(())
 }
@@ -219,6 +238,53 @@ fn save_skill_index(tx: &Connection, session: &Path) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_rollback_restores_delete_jobs_and_accepts_snapshots_before_v140() {
+        let db = Db::open_in_memory().unwrap();
+        let session = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&session).unwrap();
+        db.with_conn(|conn| {
+            conn.execute_batch(
+                "INSERT INTO knowledge_managed_delete_jobs
+                 (kb_id,doc_id,managed_rel_path,status,attempts,last_error,created_at,updated_at)
+                 VALUES ('removed-kb','removed-doc','removed-kb/copy.txt','failed',2,'locked','1','2');",
+            )?;
+            save_rollback_tables(conn, &session)?;
+            conn.execute_batch(
+                "DELETE FROM knowledge_managed_delete_jobs;
+                 INSERT INTO knowledge_managed_delete_jobs(kb_id,doc_id,managed_rel_path)
+                 VALUES ('new-kb','new-doc','new-kb/copy.txt');",
+            )?;
+            let tx = conn.unchecked_transaction()?;
+            restore_rollback_tables(&tx, &session)?;
+            tx.commit()?;
+            let restored: (String, i64, String, String, String) = conn.query_row(
+                "SELECT managed_rel_path,attempts,last_error,created_at,updated_at
+                 FROM knowledge_managed_delete_jobs WHERE status='failed'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )?;
+            assert_eq!(
+                restored,
+                ("removed-kb/copy.txt".into(), 2, "locked".into(), "1".into(), "2".into())
+            );
+            // 较早恢复点没有删除队列：兼容该恢复点，并使新产生的删除意图失效。
+            let snapshot = Connection::open(session.join(ROLLBACK_FILE))?;
+            snapshot.execute("DROP TABLE knowledge_managed_delete_jobs", [])?;
+            drop(snapshot);
+            let tx = conn.unchecked_transaction()?;
+            restore_rollback_tables(&tx, &session)?;
+            tx.commit()?;
+            assert_eq!(
+                conn.query_row("SELECT COUNT(*) FROM knowledge_managed_delete_jobs", [], |r| r.get::<_, i64>(0))?,
+                0
+            );
+            Ok(())
+        })
+        .unwrap();
+        std::fs::remove_dir_all(session).unwrap();
+    }
 
     #[test]
     fn old_device_snapshot_restores_the_same_component_state_as_a_direct_upgrade() {

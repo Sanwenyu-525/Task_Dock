@@ -10,6 +10,7 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 ```
 
 - 协议：JSON-RPC 2.0；版本协商 `2024-11-05` / `2025-06-18`（未知回退最老版本）。
+- 普通 loopback 请求帧上限为 256 KiB。通过 stdio 创建或更新知识时，较长请求使用内部 `/mcp/knowledge`，最大 12.25 MiB，容纳 JSON 转义。服务端在接收大帧前验证凭据，解析后复核工具并执行原有知识写权限检查。实际正文超过 2,097,152 个 UTF-8 字节会被拒绝。客户端继续调用原工具名，Breaking Change 为 No。
 - 已实现方法：`initialize`、`ping`、`notifications/*`、`tools/list`、`tools/call`。
   **v76 新增**：`resources/list`、`resources/read`、`prompts/list`、`prompts/get`。
   未实现的方法返回 `-32601`（客户端可降级），不伪造能力。

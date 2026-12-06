@@ -222,6 +222,20 @@ pub fn read_text_file(path: &Path) -> AppResult<(String, String)> {
     read_text_file_detailed(path).map_err(|failure| AppError::Validation(failure.tagged()))
 }
 
+/// 纯文本按原始 UTF-8 字节数校验；尺寸内仍去除首尾空白后写入和查重。
+pub fn validate_text_content(raw: &str) -> AppResult<&str> {
+    if raw.len() > MAX_DOCUMENT_BYTES {
+        return Err(AppError::Validation(format!(
+            "正文超过 {MAX_DOCUMENT_BYTES} UTF-8 字节上限"
+        )));
+    }
+    let content = raw.trim();
+    if content.is_empty() {
+        return Err(AppError::Validation("正文不能为空".into()));
+    }
+    Ok(content)
+}
+
 /// 按字节上限截断，保证字符边界。
 pub fn cap_content(mut text: String) -> String {
     if text.len() <= MAX_DOCUMENT_BYTES {

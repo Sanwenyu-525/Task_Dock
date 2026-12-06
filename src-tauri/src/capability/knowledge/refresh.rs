@@ -145,34 +145,12 @@ pub fn rebuild_kb_impl(db: &Db, data_dir: &Path, kb_id: &str) -> AppResult<Rebui
 
 /// 删除文档：引用模式只删记录；导入模式同时删除受管副本；原文件永不删除。
 pub fn delete_document_impl(db: &Db, data_dir: &Path, id: &str) -> AppResult<DeleteDocReport> {
-    let (managed, source_mode): (Option<String>, String) = db.with_read(|conn| {
+    let jobs = db.with_transaction(|conn| {
         let doc = read_doc(conn, id)?;
-        let managed: Option<String> = conn
-            .query_row(
-                "SELECT managed_rel_path FROM knowledge_documents WHERE id=?1",
-                [id],
-                |r| r.get(0),
-            )
-            .optional()?
-            .flatten();
-        Ok((managed, doc.source_mode))
+        let jobs = cleanup::enqueue(conn, &doc.kb_id, Some(id))?;
+        conn.execute("DELETE FROM knowledge_documents WHERE id=?1", [id])?;
+        Ok(jobs)
     })?;
-    db.with_conn(|conn| {
-        let n = conn.execute("DELETE FROM knowledge_documents WHERE id=?1", [id])?;
-        if n == 0 {
-            return Err(AppError::NotFound(format!("知识文档不存在: {id}")));
-        }
-        Ok::<_, AppError>(())
-    })?;
-    let mut deleted_copy = false;
-    if source_mode == "imported" {
-        if let Some(rel) = managed {
-            if let Some(path) = safe_managed_path(&knowledge_root(data_dir), &rel) {
-                if std::fs::remove_file(path).is_ok() {
-                    deleted_copy = true;
-                }
-            }
-        }
-    }
+    let deleted_copy = cleanup::run_jobs(db, data_dir, &jobs) != 0;
     Ok(DeleteDocReport { deleted_copy })
 }

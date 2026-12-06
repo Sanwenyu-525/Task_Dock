@@ -300,6 +300,13 @@ fn answer(line: &str, out: &mut impl Write) -> std::io::Result<()> {
             401 => unauthorized(&id, &detail).to_string(),
             403 => forbidden(&id, &detail).to_string(),
             400 => error(id.clone(), INVALID_REQUEST, &detail).to_string(),
+            413 => error_with_data(
+                id.clone(),
+                INVALID_PARAMS,
+                &detail,
+                json!({"retryable":false}),
+            )
+            .to_string(),
             _ => unavailable(&id, &detail).to_string(),
         },
     };

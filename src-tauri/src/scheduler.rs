@@ -23,7 +23,25 @@ pub fn start_scheduler(app: AppHandle, db: Arc<Db>, hub: Arc<AgentHub>) {
     tauri::async_runtime::spawn(async move {
         tracing::info!("提醒调度引擎启动（1s 粒度）");
         let mut tick_count: u64 = 0;
+        let mut knowledge_cleanup: Option<tokio::task::JoinHandle<()>> = None;
         loop {
+            // 与知识库导入 IPC 使用同一根目录。阻塞文件操作不占用提醒循环。
+            if tick_count % 60 == 0
+                && knowledge_cleanup
+                    .as_ref()
+                    .is_none_or(|job| job.is_finished())
+            {
+                let db = db.clone();
+                knowledge_cleanup = Some(tokio::task::spawn_blocking(move || {
+                    let result =
+                        crate::capability::knowledge::profile_data_dir(&db).and_then(|dir| {
+                            crate::capability::knowledge::retry_managed_deletes(&db, &dir)
+                        });
+                    if let Err(error) = result {
+                        tracing::warn!(%error, "知识库清理队列读取失败");
+                    }
+                }));
+            }
             if let Err(e) = tick(&app, &db, &hub).await {
                 tracing::error!("提醒调度 tick 失败: {}", e);
             }

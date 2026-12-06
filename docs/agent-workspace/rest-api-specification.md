@@ -3,7 +3,7 @@
 - 监听：`127.0.0.1:<port>`，默认端口 `47911`，默认**关闭**；仅在设置开启时启动。
 - 远程访问：**未实现**，设置项仅提示「未开放」。禁止把数据库/文件暴露到公网。
 - 认证：`Authorization: Bearer tdm_…`（agent token）。无 Cookie、无 CORS 头。
-- 拒绝：带 `Origin` 头的请求（浏览器跨站）、非 JSON 的写请求、超大 body（>1 MiB）。
+- 带 `Origin` 头的请求和非 JSON 写请求会被拒绝。通用请求体上限为 1 MiB。`POST /knowledge` 和 `PATCH /knowledge/{id}` 允许 JSON 转义后的请求体最大 13 MiB，解码后的正文上限为 2,097,152 个 UTF-8 字节，包含首尾空白。超限会返回错误，保留原有正文与索引。
 - 请求 ID：客户端可传 `X-Request-Id`，否则服务端生成；出现在响应与审计中。
 - 超时：请求 20s；body 读取 5s；连接 120s。
 - 限流：每 Agent 120 请求/分钟（突发 20）；超限 `429` + `Retry-After: 1`。

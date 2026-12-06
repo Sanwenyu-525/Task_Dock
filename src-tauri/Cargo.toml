@@ -222,6 +222,10 @@ reqwest = { version = "0.13", default-features = false, features = [
 # 传递依赖同版本，已在 Cargo.lock 中，不新增下载。
 percent-encoding = "2"
 
+[target.'cfg(unix)'.dependencies]
+# 知识库副本删除用目录句柄相对操作；复用 Cargo.lock 中的版本，不猜测平台 ABI。
+rustix = { version = "=1.1.5", features = ["fs"] }
+
 # 开发构建的 PDB 体积控制（2026-11-05）：完整调试信息让 target/debug 下的 .pdb
 # 膨胀到 15 GiB 级别。line-tables-only 只保留文件/行号表（崩溃栈仍可定位到文件和行），
 # 不生成类型/局部变量/内联信息，显著压缩 PDB。需要完整变量时临时覆盖：

@@ -176,30 +176,14 @@ pub fn set_favorite_impl(db: &Db, id: &str, favorite: bool) -> AppResult<Knowled
 
 /// 删除知识库：级联删除文档/分块/关联；导入模式的受管副本一并删除，原文件永不删除。
 pub fn delete_base_impl(db: &Db, data_dir: &Path, id: &str) -> AppResult<DeleteKbReport> {
-    let managed: Vec<String> = db.with_read(|conn| {
+    let (deleted_docs, jobs) = db.with_transaction(|conn| {
         ensure_kb(conn, id)?;
-        let mut stmt = conn.prepare(
-            "SELECT managed_rel_path FROM knowledge_documents \
-             WHERE kb_id = ?1 AND managed_rel_path IS NOT NULL AND managed_rel_path <> ''",
-        )?;
-        let rows = stmt.query_map([id], |r| r.get::<_, String>(0))?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+        let deleted_docs = count_docs(conn, id)? as usize;
+        let jobs = cleanup::enqueue(conn, id, None)?;
+        conn.execute("DELETE FROM knowledge_bases WHERE id=?1", [id])?;
+        Ok((deleted_docs, jobs))
     })?;
-    let deleted_docs = db.with_conn(|conn| {
-        ensure_kb(conn, id)?;
-        let n = conn.execute("DELETE FROM knowledge_bases WHERE id = ?1", [id])?;
-        Ok::<_, AppError>(n)
-    })?;
-    let mut deleted_copies = 0usize;
-    let root = knowledge_root(data_dir);
-    for rel in managed {
-        if let Some(path) = safe_managed_path(&root, &rel) {
-            if std::fs::remove_file(&path).is_ok() {
-                deleted_copies += 1;
-            }
-        }
-    }
-    let _ = std::fs::remove_dir(root.join(id));
+    let deleted_copies = cleanup::run_jobs(db, data_dir, &jobs);
     Ok(DeleteKbReport {
         deleted_docs,
         deleted_copies,

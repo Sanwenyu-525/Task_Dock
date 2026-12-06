@@ -31,7 +31,7 @@ pub mod steps;
 
 use crate::error::{AppError, AppResult};
 
-/// 单个知识文档可索引的最大正文字节数（2 MiB）。超出按截断处理并记录原因。
+/// 单个知识文档可索引的最大正文字节数（2 MiB）。纯文本超限拒绝，文件提取保留截断边界。
 pub const MAX_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
 
 /// 单个知识库的文档数上限（防止一次导入把库撑爆）。

@@ -281,6 +281,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "knowledge_documents",
     "knowledge_chunks",
     "knowledge_links",
+    // v140：本机删除意图只写空 section；本机恢复点另存队列供失败回滚。
+    "knowledge_managed_delete_jobs",
     "capability_skills",
     "external_mcp_servers",
     "external_mcp_confirmed_tools",
@@ -1711,6 +1713,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["knowledge_documents"],
         true
     ),
+    rule!("knowledge_managed_delete_jobs", "cache", "none", 727, &[], true),
     rule!(
         "capability_skills",
         "core",
@@ -2049,6 +2052,7 @@ pub fn is_local_transient_table(table: &str) -> bool {
     matches!(
         table,
         "game_cli_local_requests"
+            | "knowledge_managed_delete_jobs"
             | "shelf_file_ops"
             | "shelf_trash"
             | "mobile_devices"

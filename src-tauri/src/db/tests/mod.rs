@@ -77,3 +77,4 @@ mod part_04;
 mod part_05;
 mod part_06;
 mod part_07;
+mod knowledge_delete_jobs;

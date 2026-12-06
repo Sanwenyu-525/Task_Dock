@@ -100,12 +100,11 @@ pub fn capability_kb_update(
 
 #[tauri::command]
 pub async fn capability_kb_delete(
-    app: tauri::AppHandle,
     db: State<'_, Arc<Db>>,
     id: String,
 ) -> AppResult<DeleteKbReport> {
     let db = db.inner().clone();
-    let dir = data_dir(&app)?;
+    let dir = knowledge::profile_data_dir(&db)?;
     blocking(move || knowledge::delete_base_impl(&db, &dir, &id)).await
 }
 
@@ -170,7 +169,6 @@ pub fn capability_document_chunks(
 
 #[tauri::command]
 pub async fn capability_document_import_file(
-    app: tauri::AppHandle,
     db: State<'_, Arc<Db>>,
     kb_id: String,
     path: String,
@@ -178,7 +176,7 @@ pub async fn capability_document_import_file(
     title: Option<String>,
 ) -> AppResult<ImportReport> {
     let db = db.inner().clone();
-    let dir = data_dir(&app)?;
+    let dir = knowledge::profile_data_dir(&db)?;
     blocking(move || {
         let (report, _) =
             knowledge::import_selected_file(&db, &dir, &kb_id, &path, &mode, title.as_deref())?;
@@ -189,14 +187,13 @@ pub async fn capability_document_import_file(
 
 #[tauri::command]
 pub async fn capability_document_import_folder(
-    app: tauri::AppHandle,
     db: State<'_, Arc<Db>>,
     kb_id: String,
     path: String,
     mode: String,
 ) -> AppResult<ImportReport> {
     let db = db.inner().clone();
-    let dir = data_dir(&app)?;
+    let dir = knowledge::profile_data_dir(&db)?;
     blocking(move || knowledge::import_folder_impl(&db, &dir, &kb_id, &path, &mode)).await
 }
 
@@ -233,34 +230,31 @@ pub fn capability_document_create_text(
 
 #[tauri::command]
 pub async fn capability_document_reindex(
-    app: tauri::AppHandle,
     db: State<'_, Arc<Db>>,
     id: String,
 ) -> AppResult<KnowledgeDocument> {
     let db = db.inner().clone();
-    let dir = data_dir(&app)?;
+    let dir = knowledge::profile_data_dir(&db)?;
     blocking(move || knowledge::reindex_document_impl(&db, &dir, &id)).await
 }
 
 #[tauri::command]
 pub async fn capability_kb_rebuild(
-    app: tauri::AppHandle,
     db: State<'_, Arc<Db>>,
     kb_id: String,
 ) -> AppResult<RebuildReport> {
     let db = db.inner().clone();
-    let dir = data_dir(&app)?;
+    let dir = knowledge::profile_data_dir(&db)?;
     blocking(move || knowledge::rebuild_kb_impl(&db, &dir, &kb_id)).await
 }
 
 #[tauri::command]
 pub async fn capability_document_delete(
-    app: tauri::AppHandle,
     db: State<'_, Arc<Db>>,
     id: String,
 ) -> AppResult<DeleteDocReport> {
     let db = db.inner().clone();
-    let dir = data_dir(&app)?;
+    let dir = knowledge::profile_data_dir(&db)?;
     blocking(move || knowledge::delete_document_impl(&db, &dir, &id)).await
 }
 

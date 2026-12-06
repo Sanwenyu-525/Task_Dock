@@ -423,7 +423,9 @@ pub(crate) fn call(
             "taskdock_create_knowledge" => {
                 let input = service::KnowledgeCreateInput {
                     title: need(args, "title")?,
-                    content: need(args, "content")?,
+                    content: arg_str(args, "content")
+                        .ok_or_else(|| AppError::Validation("缺少参数 content".into()))?
+                        .to_owned(),
                     kb_id: arg_str(args, "kb_id").map(str::to_string),
                     kb_name: arg_str(args, "kb_name").map(str::to_string),
                 };

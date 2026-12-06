@@ -52,10 +52,7 @@ pub fn update_knowledge_guarded(
         }
         let title = title.unwrap_or(doc_title);
         if let Some(content) = content {
-            let content = content.trim().to_string();
-            if content.is_empty() {
-                return Err(validation("正文不能为空"));
-            }
+            let content = kb::validate_text_content(&content)?;
             let hash = {
                 use sha2::Digest;
                 let digest = sha2::Sha256::digest(content.as_bytes());
