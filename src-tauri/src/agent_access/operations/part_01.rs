@@ -313,16 +313,11 @@ pub fn clear_emitter() {
     }
 }
 
-/// 主进程启动时注册 Tauri 发射器（只注册一次）。
-pub fn init_event_emitter(app: &tauri::AppHandle) {
-    let app = app.clone();
-    set_emitter(Arc::new(move |operation: AgentOperation| {
-        let _ = tauri::Emitter::emit(&app, OPERATION_EVENT, &operation);
-    }));
-}
-
 /// 推送一次操作状态。**best-effort**：事件失败绝不影响已提交的业务。
-pub fn notify(operation: &AgentOperation) {
+pub fn notify(db: &Db, operation: &AgentOperation) {
+    if operation.interface == "cli" {
+        super::dirty_signal::notify(db);
+    }
     let emitter = emitter_slot().read().ok().and_then(|slot| slot.clone());
     if let Some(emitter) = emitter {
         // 发射器内部已忽略错误；这里再包一层，防御第三方实现 panic 影响业务线程。
@@ -550,7 +545,7 @@ pub fn start(
     })?;
     // 只登记本进程启动的操作；长操作由共享调度器续租，短操作在首次 tick 前已结束。
     track(&operation.id);
-    notify(&operation);
+    notify(db, &operation);
     Ok(operation)
 }
 
@@ -610,7 +605,7 @@ pub fn update_target(
     }
     let operation = get(db, operation_id)?;
     if let Some(op) = &operation {
-        notify(op);
+        notify(db, op);
     }
     Ok(operation)
 }
@@ -642,7 +637,7 @@ pub fn update_phase(
     }
     let operation = get(db, operation_id)?;
     if let Some(op) = &operation {
-        notify(op);
+        notify(db, op);
     }
     Ok(operation)
 }
@@ -767,7 +762,7 @@ pub fn complete(
     // 事务外完成：无论是否命中（可能已在业务事务内完成），本进程都不再需要续租。
     untrack(operation_id);
     if let Some(op) = &operation {
-        notify(op);
+        notify(db, op);
     }
     Ok(operation)
 }
@@ -775,7 +770,7 @@ pub fn complete(
 /// 读取当前记录并广播一次（事务内已完成时，提交后用它补发事件）。
 pub fn notify_current(db: &Db, operation_id: &str) {
     if let Ok(Some(op)) = get(db, operation_id) {
-        notify(&op);
+        notify(db, &op);
     }
 }
 
@@ -821,7 +816,7 @@ pub fn append_detail(
     }
     let operation = get(db, operation_id)?;
     if let Some(op) = &operation {
-        notify(op);
+        notify(db, op);
     }
     Ok(operation)
 }

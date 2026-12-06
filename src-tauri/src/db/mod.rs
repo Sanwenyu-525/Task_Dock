@@ -51,6 +51,11 @@ pub struct Db {
 }
 
 impl Db {
+    /// 实际打开的数据库路径；内存数据库没有跨进程通知地址。
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
     /// 打开（或创建）数据库并执行迁移。
     pub fn open(path: &Path) -> AppResult<Self> {
         if let Some(parent) = path.parent() {

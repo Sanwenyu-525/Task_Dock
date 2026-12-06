@@ -16,9 +16,9 @@
 
 import { create } from "zustand";
 import { isTauri } from "@tauri-apps/api/core";
+import { startAgentOperationSync } from "../lib/agentOperationSync";
 import {
   agentOperationsSync,
-  onAgentOperationChanged,
   type AgentOperation,
   type AgentOperationCursor,
   type AgentOperationStatus,
@@ -33,13 +33,8 @@ const FLASH_MS: Record<Exclude<AgentOperationStatus, "running">, number> = {
 };
 
 const RECENT_LIMIT = 20;
-/**
- * 可见期的同步间隔：独立 CLI 只能靠它被感知。
- * 4s 是「感知及时」与「一次索引查询」之间的折中；隐藏时完全停止查询。
- */
-const POLL_VISIBLE_MS = 4000;
-/** 隐藏时的检查点间隔（只检查可见性，不发查询）。 */
-const POLL_HIDDEN_MS = 20000;
+/** 快速 CLI 写入从首次观测起给一个短暂的窗口提示，资源徽标按各自的时长停留。 */
+const CLI_WINDOW_MS = 1200;
 /** 单页条数（后端上限 100）。 */
 const SYNC_PAGE = 100;
 /** 单轮最多连续读取页数：高频事件下也能收敛，但不会占满一次轮询。 */
@@ -148,6 +143,7 @@ function isVisible(op: AgentOperation, now: number): boolean {
 
 const flashDeadlines = new Map<string, number>();
 const flashTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let cliWindowTimer: ReturnType<typeof setTimeout> | undefined;
 
 function clearFlashTimer(id: string): void {
   const timer = flashTimers.get(id);
@@ -183,7 +179,7 @@ export interface AgentOperationsState {
   active: AgentOperation[];
   /** 最近结束的操作（时间倒序，含失败/冲突/中断）。 */
   recent: AgentOperation[];
-  /** 窗口首次看到就已结束的最新 Agent CLI 操作；与该条资源提示一起过期。 */
+  /** 最近首次观测到的 Agent CLI 操作；仅用于短时窗口反馈。 */
   cliReceiptId: string | null;
   activeCount: number;
   cursor: AgentOperationCursor | null;
@@ -273,6 +269,14 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
     const byId: Record<string, AgentOperation> = { ...state.byId };
 
     let { recent, cliReceiptId } = state;
+    if (flash && !prev && op.interface === "cli" && op.actorKind === "agent") {
+      cliReceiptId = op.id;
+      clearTimeout(cliWindowTimer);
+      cliWindowTimer = setTimeout(() => {
+        cliWindowTimer = undefined;
+        set({ cliReceiptId: null });
+      }, CLI_WINDOW_MS);
+    }
     if (op.status === "running") {
       byId[op.id] = op;
       scheduleFlashExpiry(op.id, op.status);
@@ -282,12 +286,9 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       if (flash) {
         byId[op.id] = op;
         scheduleFlashExpiry(op.id, op.status);
-        // CLI 的全部执行过程可能落在两次同步之间；用真实终态补一次窗口提示。
-        if (!prev && op.interface === "cli" && op.actorKind === "agent") cliReceiptId = op.id;
       } else {
         // 启动恢复：历史终态不进入资源索引，避免无关卡片在启动时集体闪一下。
         delete byId[op.id];
-        if (cliReceiptId === op.id) cliReceiptId = null;
         flashDeadlines.delete(op.id);
         clearFlashTimer(op.id);
       }
@@ -332,11 +333,12 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       if (ops.length > 0) index[key] = ops;
       else delete index[key];
     }
-    set({ byId, index, cliReceiptId: state.cliReceiptId === id ? null : state.cliReceiptId });
+    set({ byId, index });
   },
 
   syncNow: async () => {
     if (inflightSync) return inflightSync;
+    const epoch = syncEpoch;
     set({ syncing: true });
     inflightSync = (async () => {
       // 每页成功后才推进本地游标：中途失败时下一次从上一页末尾继续，不跳行也不重放。
@@ -346,6 +348,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
         for (;;) {
           const bootstrap = cursor === null;
           const result = await agentOperationsSync(cursor, SYNC_PAGE);
+          if (epoch !== syncEpoch) return;
           const batch = result.operations ?? [];
           // 无游标页只把历史终态放进「最近记录」，不触发资源闪烁；
           // 同轮带游标的后续页已是增量，与实时事件一样按真实变更闪烁。
@@ -370,6 +373,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
           lastSyncPages: pages,
         });
       } catch (error) {
+        if (epoch !== syncEpoch) return;
         // 失败不回退已经合并的状态；游标停在最后一页成功的位置，下次继续。
         set({
           cursor,
@@ -378,13 +382,17 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
           lastSyncPages: pages,
         });
       } finally {
-        inflightSync = null;
+        if (epoch === syncEpoch) inflightSync = null;
       }
     })();
     return inflightSync;
   },
 
   reset: () => {
+    syncEpoch++;
+    inflightSync = null;
+    clearTimeout(cliWindowTimer);
+    cliWindowTimer = undefined;
     for (const timer of flashTimers.values()) clearTimeout(timer);
     flashTimers.clear();
     flashDeadlines.clear();
@@ -415,27 +423,8 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
 // ── 单例同步（事件 + 低频游标）──────────────────────────────────
 
 let inflightSync: Promise<void> | null = null;
-let pollTimer: ReturnType<typeof setTimeout> | null = null;
-let visibilityBound = false;
-
-function schedulePoll(delay: number): void {
-  if (pollTimer !== null) clearTimeout(pollTimer);
-  pollTimer = setTimeout(() => {
-    pollTimer = null;
-    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-    if (hidden) {
-      // 应用不可见：不发起查询，只保留一个很轻的检查点。
-      schedulePoll(POLL_HIDDEN_MS);
-      return;
-    }
-    void useAgentOperationsStore
-      .getState()
-      .syncNow()
-      .finally(() => schedulePoll(POLL_VISIBLE_MS));
-  }, delay);
-  // 不阻止进程退出（Node/测试环境）。
-  (pollTimer as unknown as { unref?: () => void }).unref?.();
-}
+let syncEpoch = 0;
+let stopSync: (() => void) | null = null;
 
 /**
  * 幂等启动：注册事件监听 + 首次游标恢复 + 可见期低频同步。
@@ -451,43 +440,27 @@ export function ensureAgentOperationSync(): void {
     };
   }
   // 浏览器预览 / 单元测试没有 Tauri IPC：不注册监听、不轮询，页面照常渲染。
-  if (!isTauri()) return;
-  const state = useAgentOperationsStore.getState();
-  if (!state.subscribed) {
-    useAgentOperationsStore.setState({ subscribed: true });
-    try {
-      onAgentOperationChanged((payload) =>
-        useAgentOperationsStore.getState().ingest(payload),
-      ).catch(() => {
-        // 监听注册失败：保留游标同步，不视为致命错误。
-        useAgentOperationsStore.setState({ subscribed: false });
-      });
-    } catch {
-      useAgentOperationsStore.setState({ subscribed: false });
-    }
-  }
-  if (!visibilityBound && typeof document !== "undefined") {
-    visibilityBound = true;
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
-        // 回到前台立即补一次，缩短「错过事件」的窗口。
-        schedulePoll(0);
-      }
-    });
-  }
-  schedulePoll(0);
+  if (!isTauri() || stopSync) return;
+  stopSync = startAgentOperationSync(
+    async () => {
+      const epoch = syncEpoch;
+      if (inflightSync) await inflightSync;
+      if (epoch === syncEpoch) await useAgentOperationsStore.getState().syncNow();
+    },
+    (payload) => useAgentOperationsStore.getState().ingest(payload),
+    (subscribed) => useAgentOperationsStore.setState({ subscribed }),
+  );
 }
 
 /** 测试与热重载：停止同步、清空状态，不影响数据库。 */
 export function resetAgentOperationSync(): void {
-  if (pollTimer !== null) {
-    clearTimeout(pollTimer);
-    pollTimer = null;
-  }
-  inflightSync = null;
+  stopSync?.();
+  stopSync = null;
   useAgentOperationsStore.setState({ subscribed: false });
   useAgentOperationsStore.getState().reset();
 }
+
+if (import.meta.hot) import.meta.hot.dispose(resetAgentOperationSync);
 
 /** 资源维度查询（供 hook 使用的稳定空数组）。 */
 export function selectResourceOperations(

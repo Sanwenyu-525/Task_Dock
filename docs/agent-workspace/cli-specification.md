@@ -171,8 +171,8 @@ taskdock sync resolve <conflict_id> --resolution db|file|dismiss [--json]
 
 ## 7. 与 UI 的一致性
 
-CLI 写成功后，UI 通过既有事件机制刷新（CLI 是独立进程，无法 emit Tauri 事件 → UI 在
-`agent-activity` 轮询/页面激活时刷新；文档明确该限制，不做假实时）。
+Windows CLI 将操作状态写入数据库后通知同库桌面。可见窗口随即读取操作记录并展示反馈；
+收到提交结果后，受影响的业务视图刷新。通知不可用时，可见窗口每 4 秒补读一次，恢复可见时也会补读。
 
 工作台设置页在只读状态接收当前项目 `project.update` 的提交并重读项目资料。编辑期间保留草稿，
 基础信息和目标资料均按打开时的项目根版本保存；CLI 并发更新后，旧版本写入返回冲突。

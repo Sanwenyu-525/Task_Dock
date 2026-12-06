@@ -18,7 +18,8 @@ CLI（独立进程） ─┐
 MCP（loopback）  ─┼→ 既有 service / sync 写路径 → SQLite（业务表 + agent_operations）
 REST（loopback） ─┤                                      │
 文件受控导入     ─┘                                      ├→ Tauri 事件 agent-operation-changed（进程内）
-                                                          └→ 游标增量查询 agent_operations_sync（跨进程/补漏）
+                                                          └→ Windows CLI 通知桌面 → agent-operations-dirty
+                                                             → agent_operations_sync（游标读取，也定时补漏）
                                                                      │
                                                      useAgentOperationsStore（唯一订阅者）
                                                                      │
@@ -43,6 +44,7 @@ REST（loopback） ─┤                                      │
 | 入口接入 | `agent_access/cli.rs`、`mcp/tools.rs`、`agent_access/rest.rs`、`agent_access/sync.rs` |
 | Tauri 命令 | `agent_access/commands.rs`（`agent_operations_sync` / `_active` / `_list`） |
 | 前端状态 | `src/store/useAgentOperationsStore.ts` |
+| 跨进程唤醒与单窗读取调度 | `src-tauri/src/agent_access/operations/dirty_signal.rs`、`src/lib/agentOperationSync.ts` |
 | 公共组件 | `src/components/agents/operations/*` |
 | 用户编辑保护 | `commands::tasks::update_task_cas` + `TaskEditorView` |
 
@@ -180,6 +182,8 @@ REST（loopback） ─┤                                      │
    - `planning-changed`：业务数据刷新（沿用 v37 的去抖 + 代际守卫）；
    - `agent-operation-changed`：操作过程展示（本功能）。
 
+Windows 桌面另发内部事件 `agent-operations-dirty`，载荷为 `null`，表示操作记录可重新读取。Breaking Change: No。旧版 CLI 和桌面仍可通过数据库同步。
+
 ---
 
 ## 4. 数据库设计
@@ -222,7 +226,7 @@ REST（loopback） ─┤                                      │
 | 场景 | 机制 |
 |---|---|
 | MCP / REST / 文件（主进程内） | Tauri 事件即时推送 + 游标兜底 |
-| 独立 CLI 进程 | 只能写数据库；前端用 `agent_operations_sync` 增量读取 |
+| Windows 独立 CLI 进程 | 操作状态落库后，唤醒同一会话、使用同一数据库的桌面；桌面广播 `agent-operations-dirty`（载荷为 `null`），可见窗口立即调用 `agent_operations_sync` |
 | 事件丢失 / 应用重启 | 游标同步（数据库为真源） |
 
 游标语义（v86.1）：
@@ -237,8 +241,8 @@ REST（loopback） ─┤                                      │
 - `hasMore=true` 时前端连续读取，但**单轮最多 5 页**（每页 100 条），剩余留到下一轮；
 - 某一页失败时保留已合并状态与上一页游标，下一轮从断点继续，不重放已完成页。
 
-频率：**可见时 4 秒一次**（一次按索引的增量查询）；页面隐藏时不查询（只保留一个轻量检查点），
-回到前台立即补一次。没有 Redis / Kafka / 消息队列。
+可见窗口合并同一批唤醒。查询期间收到后续通知，当前查询结束后立即补读。
+空闲时每 4 秒按游标补漏，覆盖旧版 CLI、其他平台和通知丢失。隐藏时暂停调度，恢复可见时立即读取。
 
 ### 5.1 业务刷新桥（非 MCP 入口）
 
@@ -288,7 +292,8 @@ REST（loopback） ─┤                                      │
   只从既有操作仓库派生展示状态，不新增监听后端事件、业务轮询、数据库字段或接口。
 - 已认证外部 Agent 处于 `running` 时，主窗口和工作台在各自可见期间显示紫色边光。
   当独立 CLI 在两次同步之间完成写入，窗口首次读到的就是终态。此时也点亮紫边，任务行显示 Agent 身份与实际结果。
-  成功提示从收到结果起保留约 4.2 秒，失败、冲突与中断沿用上节对应的资源提示时长。活动计数始终按真实运行态计算。
+  快速 CLI 操作从窗口首次观察到该操作起点亮约 1.2 秒，期间收到终态不会重新计时。
+  超过 1.2 秒仍在运行的操作持续点亮，直至完成。任务行另行计时，成功徽标保留约 4.2 秒，其他终态沿用上节时长。活动计数始终按真实运行态计算。
 - 并发操作共用一层边光。重复同步同一条记录不会延长提示，启动时恢复的历史终态和普通本机 CLI 写入均不触发紫边。
 - 真实原生窗口会裁剪窗外像素，因此边光绘制在窗口**内沿**，继承宿主圆角与连续曲线，
   最大化沿用直角；`pointer-events:none` 且不进入可访问性树，不拦截标题栏、缩放或业务输入。
@@ -296,10 +301,10 @@ REST（loopback） ─┤                                      │
   不更改 Win32 区域或 DWM 配置。
 - 胶囊期与页面隐藏时不绘制，卸载释放 Page Visibility 监听；系统「减少动态效果」保留静态紫色边光。
   这是操作过程提示，不代表 Agent 获得 UI 控制权，不自动切页或选中资源。
-- 独立 CLI 在窗口下一次同步时得到反馈，可见期间的同步间隔仍为约 4 秒。
 - 工作台左侧导航沿用既有行布局、拖拽及焦点行为，使用平面底色与文字状态，拖动不再添加浮起投影。
 - 原始样式验收见 `tmp/acceptance/agent-operation-visual-feedback-20261203/`。真实 CLI 缺陷复现见
   `tmp/acceptance/cli-ui-feedback-20261205/`，修复后的隔离桌面复验见 `tmp/acceptance/cli-ui-feedback-fix-20261205/`。
+  Windows 主动唤醒与紫边停留时长的真实 CLI 对照在 `tmp/acceptance/cli-wake-20261205/`，包含隔离桌面观察、构建来源和旧版轮询对照。
 
 ---
 
@@ -399,6 +404,7 @@ npm run typecheck → 本任务文件通过；全仓仍有 1 处既有错误
 | 分页同步 | `hasMore 连续分页直到读完…`、`hasMore 始终为真时单轮最多 5 页…`、`游标不再推进时立即停止` |
 | 同步失败保留 | `同步失败保留已合并状态与上一页游标`、`同步失败后重试可从游标继续` |
 | 启动恢复不误闪 | `启动恢复不闪烁历史终态，但增量同步会闪烁` |
+| 快速 CLI 反馈 | `agentOperationSync.test.ts` 覆盖唤醒合并、查询中的后续提交和隐藏恢复；`AgentOperationWindowFeedback.test.tsx` 分别验证短操作、持续运行和任务行计时 |
 | 展示契约 | `AgentOperationIndicator.test.tsx`（身份、+N、无操作不渲染、宿主类名、其他资源不命中） |
 
 ```

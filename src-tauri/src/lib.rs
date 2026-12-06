@@ -720,9 +720,6 @@ pub fn run() {
 
             let handle = app.handle().clone();
 
-            // Agent 操作可视化：事件只做低延迟推送，事实来源始终是数据库。
-            agent_access::operations::init_event_emitter(&handle);
-
             // 投屏控制栏窗口服务：登记 AppHandle，供 vd_start 的伴随窗口线程使用。
             commands::projection_window::init(&handle);
 
@@ -747,6 +744,7 @@ pub fn run() {
             }
 
             let db = Arc::new(Db::open(&data_dir.join("task-dock.db")).expect("数据库打开失败"));
+            agent_access::operations::init_event_emitter(&handle, &db);
             // 剪贴板静态加密（ADR-0012）：启动即把已落库的 CEK 信封加载进进程缓存，
             // 否则重启后读不到已加密的正文。信封不存在时保持为空（不凭空创建密钥）；
             // 失败只告警，读取加密记录时由各调用点 fail-closed 报告。
@@ -2619,6 +2617,7 @@ pub fn run() {
             }
             // 进程真正退出前清空拖入暂存：不留悬空临时文件与 GIT 表项。
             if let tauri::RunEvent::Exit = event {
+                agent_access::operations::shutdown_event_emitter(app_handle);
                 if let Some(drag) = app_handle.try_state::<Arc<dragdrop::DragDropState>>() {
                     drag.clear();
                 }

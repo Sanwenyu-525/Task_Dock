@@ -1712,7 +1712,7 @@ export const onPlanningChanged = (
 
 // ── Agent 操作生命周期（v86）────────────────────────────────────
 // 事件只承载元数据，前端按 operationId 合并；丢失后由游标同步补齐。
-// 注意：独立 CLI 进程不会发 Tauri 事件，`agentOperationsSync` 是跨进程唯一通道。
+// 独立 CLI 唤醒桌面后由 `agentOperationsSync` 读取真实状态；该接口也负责定时补漏。
 
 export const AGENT_OPERATION_CHANGED_EVENT = "agent-operation-changed";
 
@@ -1720,6 +1720,9 @@ export const onAgentOperationChanged = (
   cb: (payload: AgentOperationChangeEvent) => void,
 ): Promise<UnlistenFn> =>
   listen<AgentOperationChangeEvent>(AGENT_OPERATION_CHANGED_EVENT, (e) => cb(e.payload));
+
+export const onAgentOperationsDirty = (wake: () => void): Promise<UnlistenFn> =>
+  listen<null>("agent-operations-dirty", wake);
 
 /** 游标增量同步：只读取游标之后的变更，不重复全量拉取。 */
 export const agentOperationsSync = (cursor: AgentOperationCursor | null, limit = 50) =>

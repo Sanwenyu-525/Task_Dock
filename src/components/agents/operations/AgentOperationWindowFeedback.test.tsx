@@ -48,9 +48,14 @@ describe("AgentOperationWindowFeedback", () => {
     expect(container.querySelectorAll(".agent-op-window-feedback")).toHaveLength(1);
     expect(useAgentOperationsStore.getState().activeCount).toBe(0);
     expect(useAgentOperationsStore.getState().index["task:task-1"]?.[0].status).toBe("committed");
-    act(() => { vi.advanceTimersByTime(3000); store.ingest(done); });
-    act(() => vi.advanceTimersByTime(1300));
+    act(() => { vi.advanceTimersByTime(700); store.ingest(done); });
+    act(() => vi.advanceTimersByTime(499));
+    expect(container.childElementCount).toBe(1);
+    act(() => vi.advanceTimersByTime(1));
     expect(container.firstChild).toBeNull();
+    expect(useAgentOperationsStore.getState().index["task:task-1"]?.[0].status).toBe("committed");
+    act(() => vi.advanceTimersByTime(3100));
+    expect(useAgentOperationsStore.getState().index["task:task-1"]).toBeUndefined();
   });
 
   it("启动历史和普通 CLI 终态不亮，连续的 Agent 短操作共用一层直到最新提示到期", () => {
@@ -64,11 +69,26 @@ describe("AgentOperationWindowFeedback", () => {
     });
     expect(container.firstChild).toBeNull();
     act(() => store.ingest(done));
-    act(() => vi.advanceTimersByTime(2000));
+    act(() => vi.advanceTimersByTime(800));
     act(() => store.ingest({ ...done, id: "second" }));
-    act(() => vi.advanceTimersByTime(2300));
+    act(() => vi.advanceTimersByTime(500));
     expect(container.childElementCount).toBe(1);
-    act(() => vi.advanceTimersByTime(2000));
+    act(() => vi.advanceTimersByTime(700));
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("CLI 在两次通知间快速完成时，从首次亮起计时，任务行立即显示真实结果", () => {
+    vi.useFakeTimers();
+    const { container } = render(<AgentOperationWindowFeedback />);
+    const running = operation({ interface: "cli" });
+    const store = useAgentOperationsStore.getState();
+    act(() => store.ingest(running));
+    act(() => vi.advanceTimersByTime(30));
+    act(() => store.ingest({ ...running, status: "committed", phase: "done", stateRevision: 2 }));
+    expect(useAgentOperationsStore.getState().activeCount).toBe(0);
+    expect(useAgentOperationsStore.getState().index["task:task-1"]?.[0].status).toBe("committed");
+    expect(container.childElementCount).toBe(1);
+    act(() => vi.advanceTimersByTime(1170));
     expect(container.firstChild).toBeNull();
   });
 
@@ -82,11 +102,13 @@ describe("AgentOperationWindowFeedback", () => {
   });
 
   it("多 Agent 只绘制一层，最后一个运行操作结束后移除", () => {
+    vi.useFakeTimers();
     act(() => {
       useAgentOperationsStore.getState().ingest(operation());
       useAgentOperationsStore.getState().ingest(operation({ id: "external-2", agentId: "other", interface: "cli" }));
     });
     const { container } = render(<AgentOperationWindowFeedback />);
+    act(() => vi.advanceTimersByTime(1600));
     expect(container.childElementCount).toBe(1);
     act(() => useAgentOperationsStore.getState().ingest(operation({ status: "committed", phase: "done", stateRevision: 2 })));
     expect(container.childElementCount).toBe(1);

@@ -76,6 +76,20 @@ afterEach(() => {
 });
 
 describe("agent operations store", () => {
+  it("重置后忽略旧同步的迟到结果，并保留新同步", async () => {
+    let finish!: (result: ReturnType<typeof page>) => void;
+    bridge.agentOperationsSync.mockImplementationOnce(() =>
+      new Promise<ReturnType<typeof page>>((resolve) => { finish = resolve; }));
+    const obsolete = state().syncNow();
+    resetAgentOperationSync();
+    bridge.agentOperationsSync.mockResolvedValueOnce(page([op({ id: "new" })]));
+    await state().syncNow();
+    finish(page([op({ id: "stale" })]));
+    await obsolete;
+    expect(state().active.map((item) => item.id)).toEqual(["new"]);
+    expect(state().cursor?.id).toBe("new");
+  });
+
   it("运行中的操作进入资源索引与活动列表", () => {
     state().ingest(op());
     expect(state().active).toHaveLength(1);

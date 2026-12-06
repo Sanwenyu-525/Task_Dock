@@ -304,7 +304,7 @@ pub fn run_tool_call(
             }
             WriteResult::Fresh(outcome) => {
                 if let Some(op) = &completed_operation {
-                    operations::notify(op);
+                    operations::notify(&ctx.db, op);
                 }
                 if let Some(changed) = outcome.changed {
                     (ctx.emit)(changed);

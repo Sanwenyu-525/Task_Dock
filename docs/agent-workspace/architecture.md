@@ -173,8 +173,8 @@ start(running) ──▶ writing ──▶ committed（MCP 与业务同事务；
       └────────────────┴──▶ interrupted（租约过期、结果不可确定）
 ```
 
-- 事实来源是数据库；`agent-operation-changed` 事件只降低延迟，前端只保留一个游标做增量同步，
-  独立 CLI 进程因此也能被感知。
+- 操作状态以数据库为准。进程内通过 `agent-operation-changed` 推送操作；Windows CLI 在状态落库后
+  通过按数据库隔离的具名事件唤醒桌面。每个可见窗口用同一个游标处理即时通知和定时补读。
 - 终态不可回退；`interrupted → committed` 是唯一例外（业务确实提交了）。
 - 与 `planning-changed` 职责分离：前者刷业务数据，后者展示操作过程。
 - `agent_activity_logs` 仍是追加式审计，不被改造成运行状态表。

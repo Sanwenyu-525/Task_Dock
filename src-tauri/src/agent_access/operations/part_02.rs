@@ -90,7 +90,7 @@ pub fn fail_with(
     untrack(operation_id);
     let operation = get(db, operation_id)?;
     if let Some(op) = &operation {
-        notify(op);
+        notify(db, op);
     }
     Ok(operation)
 }
@@ -144,7 +144,7 @@ pub fn interrupt_stale(db: &Db) -> AppResult<u32> {
             affected += 1;
             untrack(&id);
             if let Ok(Some(op)) = get(db, &id) {
-                notify(&op);
+                notify(db, &op);
             }
         }
     }

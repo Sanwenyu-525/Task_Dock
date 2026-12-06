@@ -9,7 +9,7 @@
 //!
 //! 四个入口的接入点：
 //! ```text
-//! CLI  ── 独立进程：写命令开始/结束各一次；前端靠 SQLite 游标增量同步
+//! CLI  ── 独立进程：写命令开始/结束各一次；Windows 提示桌面立即做 SQLite 游标同步
 //! MCP  ── bridge 进程内：操作完成与业务写入、审计同一事务提交
 //! REST ── 请求认证后开始；幂等重放不创建新操作；超时/断开按真实提交结果收敛
 //! File ── 受控导入：数据库提交与文件归档分开记录，归档失败不改写为业务失败
@@ -72,7 +72,7 @@ pub const MAX_SWEEP: usize = 200;
 
 // ── 事件发射（进程内）────────────────────────────────────────────
 //
-// CLI 是独立进程，拿不到 Tauri 事件；它只写数据库，前端用游标同步补齐。
+// CLI 是独立进程，提交后用无载荷系统事件唤醒桌面，前端仍从数据库游标同步。
 // 进程内的 MCP / REST / 文件导入经此回调即时推送，事件丢失不影响事实。
 
 static EMITTER: OnceLock<RwLock<Option<OperationEmitter>>> = OnceLock::new();
@@ -127,6 +127,8 @@ mod tests;
 
 mod part_01;
 mod part_02;
+mod dirty_signal;
 
 pub use part_01::*;
 pub use part_02::*;
+pub use dirty_signal::{init_event_emitter, shutdown_event_emitter};
