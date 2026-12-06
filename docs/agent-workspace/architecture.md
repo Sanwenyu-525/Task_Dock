@@ -264,7 +264,7 @@ Agent 侧所有「项目」引用统一解析到 `workspace_projects.id`：
 `domain_cli_novel.rs` 解析小说 CLI，`cli_write.rs` 只分类写操作与资源指针。
 卷持久化复用 `commands/project_workspace/novel_volumes.rs`，原命令函数路径通过父模块重导出保持兼容。
 这是对已有模块的内部划分，不引入第二套权限、版本、事务或运行时反射分发；
-具体入口覆盖与验证见[小说接入规范](../novel-workspace/10-Agent与外部接口接入规范.md#6-完整-cli-接通任务2026-11-29-启动进行中)。
+具体入口覆盖与验证见[小说接入清单](../novel-workspace/10-Agent与外部接口接入规范.md#6-cli-接入清单与验收)。
 
 领域层按入口复用业务事务：
 

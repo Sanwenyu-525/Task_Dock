@@ -1373,7 +1373,6 @@ function TimelineRelations({
   refresh,
   onNotice,
   revision,
-  readToken,
   onGuardChange,
 }: {
   projectId: string;
@@ -1385,7 +1384,6 @@ function TimelineRelations({
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
   revision: number | undefined;
-  readToken: TimelineSnapshot;
   onGuardChange: (guard: TimelineGuardState | null) => void;
 }) {
   const initialDraft = { target: "", relationType: "before" as RelationType, hard: false, note: "" };
@@ -1401,8 +1399,8 @@ function TimelineRelations({
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const relations = incomingRows.filter((row) => !deletedIds.has(row.id));
   const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
-  const tokenRef = useRef(readToken); tokenRef.current = readToken;
-  useEffect(() => { setDeleteTarget(null); }, [readToken]);
+  const revisionRef = useRef(revision); revisionRef.current = revision;
+  useEffect(() => { setDeleteTarget(null); }, [revision]);
   const relationEventOptions: SelectOption<string>[] = events
     .filter((event) => event.id !== selected?.id)
     .map((event) => ({ value: event.id, label: event.title }));
@@ -1420,9 +1418,8 @@ function TimelineRelations({
   }
   async function removeRelation(id: string) {
     if (form.dirty || saving) return;
-    const token = readToken;
     await form.run(() => novelTimelineDeleteImpact(projectId, "timeline-relation", id), (preview) => {
-      if (tokenRef.current !== token) throw new Error("时间线已更新，请重新预览");
+      if (revisionRef.current !== revision) throw new Error("时间线已更新，请重新预览");
       requireTimelinePreview(preview, projectId, "timeline-relation", id, revision!); setDeleteTarget(preview);
     }, false);
   }
@@ -1554,7 +1551,6 @@ function TimelinePresentations({
   refresh,
   onNotice,
   revision,
-  readToken,
   onGuardChange,
 }: {
   projectId: string;
@@ -1567,7 +1563,6 @@ function TimelinePresentations({
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
   revision: number | undefined;
-  readToken: TimelineSnapshot;
   onGuardChange: (guard: TimelineGuardState | null) => void;
 }) {
   const initialDraft = { chapterId: chapters[0]?.id ?? "", sceneId: "", order: 0, mode: "present" as PresentationMode, disclosure: "full" as DisclosureLevel, note: "" };
@@ -1585,8 +1580,8 @@ function TimelinePresentations({
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const presentations = incomingRows.filter((row) => !deletedIds.has(row.id));
   const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
-  const tokenRef = useRef(readToken); tokenRef.current = readToken;
-  useEffect(() => { setDeleteTarget(null); }, [readToken]);
+  const revisionRef = useRef(revision); revisionRef.current = revision;
+  useEffect(() => { setDeleteTarget(null); }, [revision]);
   const chapterOptions: SelectOption<string>[] = chapters.map((chapter) => ({
     value: chapter.id,
     label: chapter.title,
@@ -1608,9 +1603,8 @@ function TimelinePresentations({
   }
   async function removePresentation(id: string) {
     if (form.dirty || saving) return;
-    const token = readToken;
     await form.run(() => novelTimelineDeleteImpact(projectId, "event-presentation", id), (preview) => {
-      if (tokenRef.current !== token) throw new Error("时间线已更新，请重新预览");
+      if (revisionRef.current !== revision) throw new Error("时间线已更新，请重新预览");
       requireTimelinePreview(preview, projectId, "event-presentation", id, revision!); setDeleteTarget(preview);
     }, false);
   }
@@ -2149,7 +2143,6 @@ function TimelineDetail({
         {tab === "relations" && (
           <TimelineRelations
             revision={snapshot.timelineRevision}
-            readToken={snapshot}
             onGuardChange={relationGuard}
             projectId={projectId}
             selected={selected}
@@ -2199,7 +2192,6 @@ function TimelineDetail({
         {tab === "presentations" && (
           <TimelinePresentations
             revision={snapshot.timelineRevision}
-            readToken={snapshot}
             onGuardChange={presentationGuard}
             projectId={projectId}
             selected={selected}

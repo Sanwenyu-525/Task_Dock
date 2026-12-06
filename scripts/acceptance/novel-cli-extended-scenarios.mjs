@@ -56,12 +56,17 @@ export async function verifyTimelineDelete({ workspace, button, visible, until, 
     await remove.click();
     await visible(dialog.getByText(/1 条关系、1 条呈现/));
     const second = link(late.id);
-    await button("删除事件", dialog).click();
+    const attempted = await button("删除事件", dialog).click({ timeout: 3000 }).then(() => true, async (error) => {
+      // 后台先读到新版本时，旧确认框会在点击前失效。
+      if (await dialog.isVisible()) throw error;
+      return false;
+    });
     const verdict = await until(async () => {
       if (!timeline().events.some((row) => row.id === target.id)) return "deleted";
+      if (!attempted) return "invalidated";
       return await workspace.getByRole("alert").filter({ hasText: /已变化，请重新(?:读取|预览)/ }).first().isVisible() ? "rejected" : null;
     }, "时间线旧确认明确被拒或删除");
-    assert.equal(verdict, "rejected");
+    assert(["rejected", "invalidated"].includes(verdict));
     assert(timeline().relations.some((row) => row.id === first.id));
     assert(timeline().relations.some((row) => row.id === second.id));
     if (await dialog.isVisible()) await button("取消", dialog).click();

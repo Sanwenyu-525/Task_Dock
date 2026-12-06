@@ -253,6 +253,16 @@ python scripts/acceptance/isolated_desktop.py -- node scripts/acceptance-novel-c
 
 时间线旧确认被拒后，界面仍可能保留旧聚合版本。第二次点击删除时，后端返回新版本的预览，旧快照无法通过校验，复现证据见 `tmp/acceptance/novel-cli/run-KCFlYf/evidence.json`。事件、关系、呈现和参与方写入遇到版本冲突后主动补读，等待补读结束后再开放操作。脏草稿由原有守卫保留，删除仍须重新打开预览并确认。时间线前端回归 57 项通过。
 
+主动补读与后台 Operation 同时返回时，后一份同版本快照会让已打开的新确认框消失，复现见 `tmp/acceptance/novel-cli/run-s0vHNv/evidence.json`。事件、关系和呈现改为仅在时间线版本推进时关闭旧预览。跨模块引用在时间线版本不变时仍可改变删除影响，确认提交照常由事务核对指纹。
+
 新增四个独立 Windows 桌面场景，通过 CLI 与 SQLite 回读归档及恢复、时间线旧确认拒绝与再次确认、场景双向排序、删除场景后呈现与审校证据保留。定向证据见 `tmp/acceptance/novel-cli/run-1BS981/evidence.json`，合并后的 28 个场景全部通过，证据见 `tmp/acceptance/novel-cli/run-yv3vuk/evidence.json`。场景移章用例按证据标识比较移动前后的记录，避免同一时间导入的目标记录与支持记录交换位置时误判丢失。
+
+在独立小说中追加八个 Windows 桌面用例，验证字数目标旧稿、最近章节与时间线事件、故事企划摘要、历史快照全文和行级差异、章节人物引用、大纲与剧情线排序、时间线与场景关联。每个写入场景通过独立 CLI 回读版本、关系或保留的数据。八个定向用例通过，证据见 `tmp/acceptance/novel-cli/run-TXyR1a/evidence.json`。
+
+使用同一验收 CLI 二进制执行注册 Agent 真实进程用例，通过授权、跨项目拒绝、幂等重放和持久化回读。项目 Manifest 与运行时注册表逐项比对通过，共 119 项小说 CLI 操作。证据位于 `tmp/acceptance/novel-cli-completion/final-novel-registered-cli-process-20261206.log` 及 `final-cli-discovery-ba156add2fb945eba19a88cd51a0a8be/`。时间线生产入口的限定 TypeScript 检查通过，见同目录 `timeline-scoped-typecheck-20261206.log`。
+
+章节删除覆盖场景及叙事呈现：CLI 预览、旧 WebView2 IPC 和当前桌面确认框均返回 1 个场景、1 条叙事呈现。确认后保留原时间线事件、其他章节正文以及已解除定位的审校证据。见 `tmp/acceptance/novel-cli/run-f6vlcN/evidence.json` 的已通过步骤。该次联合运行在之后的章节引用用例进入了上一个项目留下的「场景」页签，脚本现明确选择「正文」。
+
+最终复跑在同一个独立 Windows 桌面使用两个独立小说项目，36 个场景全部通过。最新时间线复验记录旧确认被后端拒绝，重新预览后按两条关系执行删除并保留两个关联事件。完整证据与二进制 SHA-256 见 `tmp/acceptance/novel-cli/run-XzjpEZ/evidence.json`。开发版验收已完成，正式安装包行为留在发布验收流程。
 
 CLI 项目根补齐 `--goal` 更新与 `summary.targetDate` 回读。真实进程用遗留项目发现没有活动计划时会出现 `DATABASE` 错误，根因是把空 `active_plan_id` 解码为必填字符串。现按可空字段读取，旧项目无需迁移即可返回详情。Rust 项目更新 5 项通过，独立注册 Agent 进程组通过，包含无活动计划、设置及清空目标与日期、旧版本和多余参数拒绝。证据 `project-metadata-rust-tests-final.log`、`project-metadata-real-process-final.log`、`project-metadata-process-hashes.json`。

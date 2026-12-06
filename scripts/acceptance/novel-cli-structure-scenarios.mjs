@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function verifyStructureScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, chapterNode, body }) {
+export async function verifyStructureScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, event, sceneDraft, chapterNode, body }) {
   const openMenu = async (name) => {
     const trigger = button(name);
     // 树行默认隐藏更多操作，指针进入字数和操作区后才启用按钮。
@@ -49,6 +49,13 @@ export async function verifyStructureScenarios({ workspace, button, visible, unt
 
   await check("章节删除预览保留审校问题与证据", async () => {
     const chapter = saveNovel("chapter", { title: "验收审校解绑章节" });
+    const scenes = () => cli("novel", "scene", "snapshot", ...scope);
+    const timeline = () => cli("novel", "timeline", "snapshot", ...scope);
+    const scene = saveNovel("scene", { expectedRevision: scenes().sceneRevision,
+      draft: { ...sceneDraft, title: "章节删除影响内的场景", chapterId: chapter.id, locationId: null } });
+    const presentation = saveNovel("event-presentation", { expectedRevision: timeline().timelineRevision,
+      draft: { eventId: event.id, chapterId: chapter.id, sceneId: scene.id, presentationOrder: 0,
+        presentationMode: "flashback", disclosureLevel: "partial", note: "章节删除影响内的呈现" } });
     const round = saveNovel("review-round", { draft: { name: "章节删除审校验收" } });
     const evidence = "章节删除时应保留的证据";
     const issue = saveNovel("review-issue", { draft: { roundId: round.id, chapterId: chapter.id, title: "正文定位解绑", evidence } });
@@ -59,16 +66,29 @@ export async function verifyStructureScenarios({ workspace, button, visible, unt
     await visible(button(`章节「${laterChapter.title}」更多操作`));
     assert(await open.isVisible(), "CLI 刷新章节树后，已打开的章节菜单应继续可操作");
     await open.getByRole("menuitem", { name: "删除章节", exact: true }).click();
+    const cascade = dialog.getByRole("region", { name: "永久删除" });
+    const { impact, projectId } = cli("novel", "chapter", "delete-impact", ...scope, "--chapter-id", chapter.id);
+    assert.equal(impact.cascade.scenes, 1);
+    assert.equal(impact.cascade.presentations, 1);
+    const legacyImpact = await workspace.evaluate((args) => window.__TAURI_INTERNALS__.invoke("novel_scene_chapter_impact", args),
+      { projectId, chapterId: chapter.id });
+    assert.deepEqual(legacyImpact, [impact.cascade.scenes, impact.cascade.presentations]);
+    await visible(cascade.getByText("场景：1 个", { exact: true }));
+    await visible(cascade.getByText("叙事呈现：1 条", { exact: true }));
     const detached = dialog.getByRole("region", { name: "解除引用，保留记录" });
     await visible(detached.getByText(/审校问题：1 条/));
     assert.equal(await dialog.getByRole("region", { name: "永久删除" }).getByText(/审校问题/).count(), 0);
     await button("删除", dialog).click();
     await dialog.waitFor({ state: "hidden" });
     assert(!hasResource("chapter", chapter.id));
+    assert(!scenes().scenes.some((row) => row.id === scene.id));
+    const after = timeline();
+    assert(!after.presentations.some((row) => row.id === presentation.id));
+    assert(after.events.some((row) => row.id === event.id));
     const preserved = cli("novel", "review-issue", "get", ...scope, "--issue-id", issue.id);
     assert.equal(preserved.chapterId, null);
     assert.equal(preserved.evidence, evidence);
     assert.equal(chapterNode(), body);
-    return { reviewBindingsDetached: 1, evidencePreserved: true, menuSurvivesRefresh: true };
+    return { reviewBindingsDetached: 1, evidencePreserved: true, menuSurvivesRefresh: true, legacyImpact };
   });
 }

@@ -50,10 +50,14 @@ it("删除预览只读并绑定版本指纹，成功后旧快照不复活已删�
   await act(async () => h.result.current.askDelete()); expect(api.novelTimelineEventDelete).not.toHaveBeenCalled();
   await act(async () => h.result.current.deleteEvent()); expect(api.novelTimelineEventDelete).toHaveBeenCalledExactlyOnceWith("p1", "a", 1, "hash"); expect(h.result.current.snapshot.events.map((e) => e.id)).toEqual(["b"]); expect(h.result.current.selected).toBeNull();
 });
-it("刷新使旧确认失效，锚点阻断和旧后端普通快照都不能触发删除", async () => {
+it("同版本刷新保留确认，版本推进后关闭旧确认，锚点和无效预览禁止删除", async () => {
   const h = renderHook((p) => useTimelineEditor(p), { initialProps: props });
-  await act(async () => h.result.current.askDelete()); h.rerender({ ...props, snapshot: { ...snapshot } }); expect(h.result.current.deleteTarget).toBeNull();
-  api.novelTimelineDeleteImpact.mockResolvedValueOnce({ ...preview(), blockedByAnchors: [{ id: "b", title: "依赖" }] });
+  await act(async () => h.result.current.askDelete());
+  h.rerender({ ...props, snapshot: { ...snapshot } });
+  expect(h.result.current.deleteTarget?.previewHash).toBe("hash");
+  h.rerender({ ...props, snapshot: { ...snapshot, timelineRevision: 2 } });
+  expect(h.result.current.deleteTarget).toBeNull();
+  api.novelTimelineDeleteImpact.mockResolvedValueOnce({ ...preview(2), blockedByAnchors: [{ id: "b", title: "依赖" }] });
   await act(async () => h.result.current.askDelete()); expect(h.result.current.saveError).toContain("相对锚点"); expect(h.result.current.deleteTarget).toBeNull();
   api.novelTimelineDeleteImpact.mockResolvedValueOnce(snapshot); await act(async () => h.result.current.askDelete()); expect(h.result.current.deleteTarget).toBeNull(); expect(api.novelTimelineEventDelete).not.toHaveBeenCalled();
 });

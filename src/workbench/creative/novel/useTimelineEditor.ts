@@ -29,7 +29,7 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
     const next = { ...before }; if (guard) next[name] = guard; else delete next[name]; return next;
   }), []);
   const pending = useRef(false), written = useRef(0), active = useRef(true), generation = useRef(0);
-  const sourceRef = useRef(source); sourceRef.current = source;
+  const revisionRef = useRef(revision); revisionRef.current = revision;
   useEffect(() => { active.current = true; return () => { active.current = false; generation.current += 1; }; }, []);
   const childDirty = Object.values(guards).some((g) => g?.dirty);
   const childPending = Object.values(guards).some((g) => g?.pending);
@@ -39,7 +39,7 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
   const behind = written.current > (revision ?? 0) || childWaiting;
   const conflict = behind || Boolean(session && session.revision !== revision);
   const missingVersion = !Number.isSafeInteger(revision) || revision! < 0;
-  useEffect(() => { setDeleteTarget(null); }, [source]);
+  useEffect(() => { setDeleteTarget(null); }, [revision]);
   useEffect(() => {
     const state = latest.current;
     if (pending.current || state.childPending || state.childDirty || state.eventDirty || state.session?.creating || written.current > (revision ?? 0)) return;
@@ -96,11 +96,10 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
   }
   async function askDelete() {
     if (blocked || navigationLocked || !selectedId) return;
-    const token = source;
     await run(async (valid) => {
       const preview = await novelTimelineDeleteImpact(projectId, "timeline-event", selectedId);
       if (!valid()) return;
-      if (sourceRef.current !== token) throw new Error("时间线已更新，请重新预览");
+      if (revisionRef.current !== revision) throw new Error("时间线已更新，请重新预览");
       requireTimelinePreview(preview, projectId, "timeline-event", selectedId, revision!); setDeleteTarget(preview);
     });
   }

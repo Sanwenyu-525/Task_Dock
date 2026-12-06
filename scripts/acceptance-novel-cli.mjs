@@ -19,6 +19,8 @@ import { verifyArcSafety } from "./acceptance/novel-cli-arc-safety.mjs";
 import { verifySceneMove } from "./acceptance/novel-cli-scene-move.mjs";
 import { verifyRelationshipConfirmation } from "./acceptance/novel-cli-relationship-confirmation.mjs";
 import { verifyNovelArchive, verifySceneOrderAndDelete, verifyTimelineDelete } from "./acceptance/novel-cli-extended-scenarios.mjs";
+import { verifyChapterRefSortAndDelete, verifyOverview, verifyRevisionDiff } from "./acceptance/novel-cli-overview-history-scenarios.mjs";
+import { verifyOutlineChanges, verifyTimelineAndSceneLinks } from "./acceptance/novel-cli-planning-links-scenarios.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
@@ -149,16 +151,12 @@ async function check(name, run) {
   console.log(`通过：${name}`);
 }
 
-try {
-  const dev = await launchDev();
-  const projectName = "CLI 联合验收小说";
+function createNovelFixture(projectName) {
   const project = cli("project", "create", "--name", projectName, "--kind", "novel", "--dir-mode", "metadata_only").project;
   const scope = ["--project-id", project.id];
   const summary = () => cli("project", "get", project.id).summary;
   const patchProject = (...fields) => cli("project", "update", project.id, "--base-revision", `${summary().revision}`, ...fields);
   const saveItem = (payload) => cli("project", "item", "save", ...scope, "--payload", JSON.stringify(payload));
-  const item = saveItem({ title: "测试父事项", stage: "验收" });
-  const child = saveItem({ title: "测试子事项", stage: "验收", parent_id: item.id });
   const saveNovel = (resource, payload) => cli("novel", resource, "save", ...scope, "--payload", JSON.stringify(payload));
   const volume = saveNovel("volume", { title: "验收卷" });
   const chapter = saveNovel("chapter", { title: "验收章", volumeId: volume.id });
@@ -183,9 +181,20 @@ try {
       chapterId: chapter.id, entityType, entityId, note: "初始引用", expectedRevision: refs().refsRevision,
     }));
   }
-  evidence.projectId = project.id;
   const rootNode = () => readDb("SELECT name, description, note, revision FROM workspace_projects WHERE id=?", project.id);
   const chapterNode = () => readDb("SELECT content FROM novel_chapters WHERE id=?", chapter.id).content;
+  return { project, scope, summary, patchProject, saveItem, saveNovel, volume, chapter, hero, world,
+    timelineRevision, sceneRevision, eventDraft, sceneDraft, event, scene, chapterScope, body, refs, rootNode, chapterNode };
+}
+
+try {
+  const dev = await launchDev();
+  const fixture = createNovelFixture("CLI 联合验收小说");
+  const { project, scope, summary, patchProject, saveItem, saveNovel, volume, chapter, hero, world,
+    timelineRevision, sceneRevision, eventDraft, sceneDraft, event, scene, chapterScope, body, refs, rootNode, chapterNode } = fixture;
+  const item = saveItem({ title: "测试父事项", stage: "验收" });
+  const child = saveItem({ title: "测试子事项", stage: "验收", parent_id: item.id });
+  evidence.projectId = project.id;
   workspace = await openWorkspace(dev, project.id);
   await button("项目设置", workspace.getByRole("main", { name: "工作空间" })).click({ timeout: 60000 });
 
@@ -368,7 +377,7 @@ try {
   });
   await verifyCreativeScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
   await verifyManuscriptScenario({ workspace, button, visible, until, check, cli, scope, saveNovel });
-  await verifyStructureScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, chapterNode, body });
+  await verifyStructureScenarios({ workspace, button, visible, until, check, cli, scope, saveNovel, event, sceneDraft, chapterNode, body });
   await verifyReviewSafety({ workspace, button, visible, until, check, cli, scope, saveNovel, chapter, chapterNode, body });
   await verifyArcSafety({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
   await verifySceneMove({ workspace, button, visible, check, cli, scope, saveNovel, chapter, event, sceneDraft, chapterNode, body });
@@ -376,6 +385,20 @@ try {
   await verifyNovelArchive({ workspace, button, visible, until, check, cli, scope, patchProject, summary, saveNovel, chapterNode, body });
   await verifyTimelineDelete({ workspace, button, visible, until, check, cli, scope, saveNovel, chapter, chapterNode, body });
   await verifySceneOrderAndDelete({ workspace, button, visible, until, check, cli, scope, saveNovel, volume, sceneDraft, event, chapterNode, body });
+
+  // 排序等操作提交整个分组，用独立小说避免依赖前面用例留下的节点或剧情线。
+  const supplementalName = "CLI 扩展验收小说";
+  const supplemental = createNovelFixture(supplementalName);
+  await workspace.getByRole("combobox", { name: "工作空间项目" }).click();
+  await workspace.getByRole("option", { name: new RegExp(supplementalName) }).click();
+  await visible(workspace.getByRole("heading", { name: supplementalName, exact: true }));
+  evidence.supplementalProjectId = supplemental.project.id;
+  const context = { workspace, button, visible, until, check, cli, ...supplemental };
+  await verifyOverview(context);
+  await verifyRevisionDiff(context);
+  await verifyChapterRefSortAndDelete(context);
+  await verifyOutlineChanges(context);
+  await verifyTimelineAndSceneLinks(context);
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";

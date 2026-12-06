@@ -2,7 +2,7 @@
 
 当前 CLI 覆盖固定业务基准 **79/79** 及增量辅助读取 **3/3**，均已通过自动化与真实 CLI 进程验证。运行时小说操作定义为 **119 项**，辅助详情及预览单独计数。桌面联动进度见下方接入清单和[可复跑的桌面联合验收](../development/novel-story-planning-cli.md#可复跑的桌面联合验收)。
 
-当前工作树实际注册82项小说IPC：固定基准79项之外还有最近章节、规划摘要、最近时间线事件三个增量辅助读取，现均已接入CLI。增量读取单独跟踪，不能用79项基准掩盖后续新增入口。
+本次清单覆盖已提交主线的 82 项小说 IPC，包括 79 项固定基准与最近章节、规划摘要、最近时间线事件三项增量读取。共享工作树另有开发中的 14 项资料来源、扫描及导入 IPC，后续 CLI 接入按外部资料导入专题维护。本文的验收数量以本次清单和对应二进制为准。
 
 概览订阅目标、卷章、人物、设定以及故事企划、大纲、剧情线、时间线的已提交操作；CLI提交后通过既有统一操作同步重读，暂停期间的补读仍复用公共机制。默认展开与手动卷切换的竞态及验证边界见[开发记录](../development/novel-story-planning-cli.md)。
 
@@ -58,14 +58,16 @@
 - 不把 planned AI 辅助声明为可调用。
 - 不自动删除卷/章/人物等破坏性数据，除非有明确授权和二次确认。
 
-## 6. 完整 CLI 接通任务（2026-11-29 启动，进行中）
+## 6. CLI 接入清单与验收
 
 目标：桌面现有小说业务全部具备可发现、可授权、可验证的 CLI 链路，不以部分基础读写作为完成条件。
 基准固定为2026-11-29启动接通任务时的79项小说IPC业务；下表用于逐项追踪业务覆盖，CLI 与 IPC 不要求一对一同名。
-通用项目/事项/关联/设置复用已有公共 CLI，后续须共同验证；未实现的出版导出、写作日历、AI 辅助不伪装成现有能力。
+通用项目、事项、任务关联和设置使用已有公共 CLI，并纳入桌面联合验收。出版导出、写作日历和计划中的 AI 辅助另由各专题跟踪。
 
 写入验收统一要求：项目授权与归属、归档只读、版本前置条件、requestId 幂等、Operation 与业务同事务、UI 修改后冲突检测、失败回滚；删除/恢复/覆盖还须明确确认与影响预览。
 真实 CLI 隔离数据调用与回读、注册 Agent 权限负例、并发与重放均通过后才标为已验证。
+
+2026-12-06 完成本清单的 CLI 接通及联合验收。独立 Windows Dev 桌面的 36 个场景全部通过，覆盖下表的写入、版本冲突、破坏性操作确认，以及公共项目、事项、关联与设置。证据及复跑命令见[桌面联合验收记录](../development/novel-story-planning-cli.md#可复跑的桌面联合验收)。正式安装包行为未执行。
 
 | 既有业务入口 | CLI 对应 / 当前进度 |
 |---|---|
@@ -88,9 +90,9 @@
 | `novel_chapter_delete_impact` | `chapter delete-impact`。真实 CLI 与 WebView2 验证预览区分永久删除和审校引用解除。 |
 | `novel_volume_delete_impact` | `volume delete-impact`。真实 CLI 与 WebView2 验证旧卷内章节数与重新预览后的最新章节数。 |
 | `novel_manuscript_revision_list` | `revision list`。CLI 与桌面版本列表同时确认恢复前快照出现，过期恢复期间历史数量保持。 |
-| `novel_manuscript_revision_get` | `revision get`；项目隔离/完整性与真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_get` | `revision get`。真实 CLI 返回历史快照全文，独立 Windows 桌面「查看全文」显示相同内容。 |
 | `novel_manuscript_revision_create` | `revision create`。独立 CLI 创建历史快照后，真实桌面已打开的版本列表显示并可选中该快照。 |
-| `novel_manuscript_revision_diff` | `revision diff`；历史/当前正文对比与真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_diff` | `revision diff`。真实 CLI 和独立 Windows 桌面对比历史快照与当前正文，核对修改行及变化计数。 |
 | `novel_manuscript_revision_restore` | `revision restore-impact/restore`。真实 CLI 与 WebView2 验证新正文和新审校关联均会拒绝旧确认，重新预览后生成恢复前快照。 |
 | `novel_manuscript_revision_delete` | `revision delete-impact/delete`。真实 CLI 与 WebView2 验证新增审校引用后拒绝旧确认，重新预览后只解除引用，保留最新快照、正文和证据。 |
 | `novel_review_snapshot` | `review snapshot`。真实 CLI 与桌面核对外部新增的轮次和问题、旧删除确认与重新确认后的列表。 |
@@ -101,27 +103,27 @@
 | `novel_story_planning_snapshot` | `planning snapshot`。真实 CLI 与桌面核对大纲和剧情线的外部创建、双向保存及节点关联解除。 |
 | `novel_story_brief_save` | `brief get/save`；共享版本、冻结重放、长梗概文件与真实进程通过，原生概览已验证自动接收 CLI 修改 |
 | `novel_outline_node_save` | `outline save`。真实 CLI 和 WebView2 验证外部新建节点带剧情线关联，桌面改名及 CLI 回读。 |
-| `novel_outline_node_delete` | `outline delete-impact/delete`；子树/弧光影响与真实 CLI 进程通过，原生待验 |
-| `novel_outline_node_move` | `outline move`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
-| `novel_outline_reorder` | `outline reorder`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_outline_node_delete` | `outline delete-impact/delete`。桌面预览并确认子树和剧情线关联的影响，独立 CLI 回读已删除子节点及保留的其他节点、剧情线和正文。 |
+| `novel_outline_node_move` | `outline move`。真实 CLI 将节点换到另一父级，已打开的桌面大纲树更新归属。 |
+| `novel_outline_reorder` | `outline reorder`。真实 CLI 和桌面双向保存同级节点顺序，核对聚合版本。 |
 | `novel_plotline_save` | `plotline get/save`。真实 CLI 和 WebView2 验证外部新建与桌面改名回读。 |
 | `novel_plotline_delete` | `plotline delete-impact/delete`。真实 CLI 验证完整关联指纹和弱引用保留，真实 WebView2 验证影响计数、桌面确认、节点解绑及正文保留。 |
-| `novel_plotline_reorder` | `plotline reorder`；完整集合、聚合版本与冻结重放通过，原生待验 |
-| `novel_outline_node_plotlines_set` | `outline plotlines-set`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_plotline_reorder` | `plotline reorder`。真实 CLI 调整顺序后桌面自动刷新，从桌面重新排序后 CLI 回读下一版。 |
+| `novel_outline_node_plotlines_set` | `outline plotlines-set`。桌面显示 CLI 设置的关联，桌面再勾选一条剧情线后 CLI 回读。 |
 | `novel_timeline_snapshot` | `timeline snapshot`。真实 CLI 从快照取得时间线版本并修改事件，已打开的桌面时间线显示新标题。 |
 | `novel_timeline_event_save` | `timeline-event save`；真实 CLI 已验证，真实 WebView2 已验证时间线接收外部修改 |
 | `novel_timeline_event_delete` | `timeline-event delete-impact/delete`。独立 Windows 桌面拒绝新增关系前打开的旧确认，刷新后可预览最新影响，确认后保留关联事件和正文。 |
 | `novel_timeline_relation_save` | `timeline-relation save`。真实 CLI 为当前事件新增的关系进入已打开时间线的最新删除预览，并改变聚合版本。 |
-| `novel_timeline_relation_delete` | `timeline-relation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
-| `novel_timeline_event_links_set` | `timeline-event links-set`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_timeline_relation_delete` | `timeline-relation delete-impact/delete`。桌面预览并确认单条关系删除，独立 CLI 回读两端事件保留。 |
+| `novel_timeline_event_links_set` | `timeline-event links-set`。真实 CLI 设置事件参与人物，桌面实时显示并可解除，CLI 回读最新关联。 |
 | `novel_event_presentation_save` | `event-presentation save`。真实 CLI 创建呈现后，独立 Windows 桌面在事件和场景的删除预览中计入该呈现。 |
-| `novel_event_presentation_delete` | `event-presentation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_event_presentation_delete` | `event-presentation delete-impact/delete`。桌面预览并确认单条呈现删除，CLI 回读事件和正文保留。 |
 | `novel_scene_planning_snapshot` | `scene snapshot`。真实 CLI 从快照取得场景版本并修改场景，已打开的场景列表显示新标题。 |
 | `novel_scene_save` | `scene save`。真实 CLI 与 WebView2 验证外部修改和移章，叙事呈现随迁，原审校定位与连续性范围提示失效，证据和作者状态保留。 |
 | `novel_scene_delete` | `scene delete-impact/delete`。真实桌面确认影响后删除场景，独立 CLI 回读叙事呈现、审校证据和原章节正文保留。 |
 | `novel_scene_reorder` | `scene reorder`。独立 CLI 调整整组顺序，已打开的场景列表自动更新，桌面调整后由 CLI 回读顺序和下一版版本。 |
-| `novel_scene_links_set` | `scene links-set`；完整替换、幂等/回滚及真实 CLI 进程通过，原生待验 |
-| `novel_scene_chapter_impact` | 复用 `chapter delete-impact` 的 impact.cascade.scenes / presentations；旧入口委托同一聚合核心，原生联动待验 |
+| `novel_scene_links_set` | `scene links-set`。真实 CLI 设置场景参与人物，桌面实时显示并可解除，CLI 回读场景保留。 |
+| `novel_scene_chapter_impact` | `chapter delete-impact` 的 `impact.cascade.scenes` / `presentations`。真实 CLI、旧 WebView2 IPC 和当前章节删除预览均返回相同计数，删除后保留事件及其他章节正文。 |
 | `novel_character_list` | `character list`；2026-12-05 新版真实 CLI 复验通过 |
 | `novel_character_get` | 新增 `character get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_character_save` | `character save --payload JSON`。真实 CLI 创建人物后，桌面可搜索并选择该人物，随后显示 CLI 为其创建的弧光；局部更新、版本和幂等另有真实 CLI 验证。 |
@@ -136,10 +138,10 @@
 | `novel_entity_ref_list` | `ref list`，指定章节用 `ref snapshot --chapter-id`；新版真实 CLI 复验通过 |
 | `novel_entity_ref_add` | `ref add`。真实 CLI 添加人物和设定引用，桌面本章资料可展开人物引用并保存备注。 |
 | `novel_entity_ref_update` | `ref update`；真实 CLI 与原生冲突回归通过，草稿保留、明确放弃以及双向版本流已验证 |
-| `novel_entity_ref_delete` | `ref delete-impact/delete`，保留实体和章节/冻结重放/真实CLI进程通过；原生待验 |
-| `novel_entity_ref_reorder` | `ref reorder`，完整分组/版本/回滚/真实CLI进程通过；原生待验 |
-| `novel_overview_stats` | `overview stats`；聚合/授权及真实 CLI 进程通过，原生联动待验 |
-| `novel_project_goal_save` | `goal save --payload JSON`；版本/清除/幂等/真实进程和组件草稿冲突保护通过，原生联动待验 |
+| `novel_entity_ref_delete` | `ref delete-impact/delete`。真实 CLI 查看解绑影响，桌面解除单条人物出场引用，CLI 回读人物档案、同章其他引用及正文保留。 |
+| `novel_entity_ref_reorder` | `ref reorder`。CLI 与已打开的本章资料双向核对同组人物的完整顺序和版本。 |
+| `novel_overview_stats` | `overview stats`。真实 CLI 与桌面核对章节统计、字数目标及清除后的状态。 |
+| `novel_project_goal_save` | `goal save --payload JSON`。桌面保留 CLI 更新前的字数草稿并拒绝旧保存，重新读取后可更新与清除，独立 CLI 回读最新版本。 |
 | `novel_volume_list` | `volume list`。独立 CLI 回读卷列表，与真实桌面的卷章树和确认删除后的状态一致；分页另有真实 CLI 验证。 |
 | `novel_volume_save` | `volume save --payload JSON`。已打开的桌面章节树显示独立 CLI 新建的卷，卷菜单可打开影响预览。 |
 | `novel_volume_delete` | `volume delete`。真实 CLI 与 WebView2 验证新增章节会使旧确认失效，重新预览确认后级联删除且其他章正文保留。 |
@@ -501,11 +503,11 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 
 解除人物关系前显示会删除的关系阶段数及保留的人物。确认后的写事务校验原预览的关系版本和影响指纹。关系列表 IPC 增加可选 `deleteId`，解除 IPC 增加可选 `projectId`、`previewHash`，旧调用形状和发布 CLI 继续兼容。无迁移或新增操作。Breaking Change: No。
 
-### 公共写作事项的额外链路（2026-12-04，进行中）
+### 公共写作事项的额外链路（2026-12-04）
 
 已发布小说专业IPC的82项覆盖与119项操作清单，另有公共项目服务的写作事项、普通任务关联和设置。公共 `project item list|get|save|delete-impact|delete --project-id ID` 支持小说及其他项目类型，沿用事项原生业务核心、身份权限、版本与幂等。Development 专用别名限定开发项目。本组不扩充小说领域计数，MCP/REST/文件入口范围保持。参数与兼容边界见[共用事项CLI规范](../agent-workspace/development-items-acceptance.md#10-共用事项-cli-与小说写作事项2026-12-04)。
 
-原生已验证概览接收 CLI 企划修改、人物草稿冲突与删除、世界观双向版本流及地点删除、写作事项双向刷新与级联确认、CLI 关联任务后从界面解除、本章资料备注冲突与双向保存。新版真实 CLI 复验旧列表及正文读写，运行时发现 119 个小说操作。其余各项的原生验收按上表保留。证据见[开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No。
+原生已验证概览接收 CLI 企划修改、人物草稿冲突与删除、世界观双向版本流及地点删除、写作事项双向刷新与级联确认、CLI 关联任务后从界面解除、本章资料备注冲突与双向保存。新版真实 CLI 复验旧列表及正文读写，运行时发现 119 个小说操作。其他场景的证据见[开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No。
 
 原生项目设置已验证 CLI 改名、描述、项目目标和目标日期自动刷新。基础信息和目标资料的旧草稿均被拒且无写入，采用新版后从桌面保存，CLI 可回读最新项目根资料。[联合验收脚本与证据](../development/novel-story-planning-cli.md#可复跑的桌面联合验收)。
 
