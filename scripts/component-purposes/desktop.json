@@ -1,0 +1,669 @@
+{
+  "src/App.tsx": {
+    "App": ["workspace", "主窗口装配停靠胶囊、吸附提示和微件桥接，订阅任务、Agent 与设置以协调桌面入口。"]
+  },
+  "src/capture/CaptureApp.tsx": {
+    "CaptureApp": ["editing", "快速捕获窗口维护草稿内容、类型和附件，提交用户刚记录的事项。"]
+  },
+  "src/components/CompactView.tsx": {
+    "CompactView": ["workspace", "紧凑窗口把快速录入、最近待办与活跃 Agent 放在同一页，可跳转到任务列表。"]
+  },
+  "src/components/DeferredView.tsx": {
+    "DeferredView": ["infrastructure", "模式视图首次访问后记录 visited，控制子视图何时首次挂载。"]
+  },
+  "src/components/ErrorBoundary.tsx": {
+    "ErrorBoundary": ["feedback", "主窗口和独立小窗发生渲染异常时显示错误提示及恢复按钮。"]
+  },
+  "src/components/FullView.tsx": {
+    "FullView": ["workspace", "完整窗口将侧边导航与各功能页组合，通过活动页签切换工作区域。"],
+    "PageSlot": ["layout", "在完整窗口的页面槽中包裹活动上下文与错误边界，保持已挂载页面实例。"]
+  },
+  "src/components/global-search/GlobalSearchCommands.tsx": {
+    "GlobalSearchCommands": ["actions", "在全局搜索的命令分组列出可执行命令，点击行后将所选命令交给面板执行。"]
+  },
+  "src/components/global-search/GlobalSearchDialog.tsx": {
+    "GlobalSearchDialog": ["selection", "全局搜索框输入关键词、切换分类并选中匹配结果，支持键盘定位。"]
+  },
+  "src/components/global-search/GlobalSearchPhrase.tsx": {
+    "GlobalSearchPhrase": ["actions", "在搜索面板内将解析出的短语拆成查询与写入候选，交由两类操作行处理。"],
+    "QueryRows": ["actions", "将短语解析出的查询候选渲染为可点击行，激活后执行对应查询。"],
+    "WriteRows": ["actions", "在全局搜索中展示写入候选和变更信息，允许用户激活对应操作。"]
+  },
+  "src/components/global-search/GlobalSearchResults.tsx": {
+    "GlobalSearchResults": ["navigation", "在全局搜索弹窗按分类列出结果，高亮命中词，键盘或点击可打开对应对象。"]
+  },
+  "src/components/graph-canvas/GraphCanvas.tsx": {
+    "GraphCanvas": ["layout", "为关系图视口绘制可配置网格背景，承载调用方传入的节点和连线。"]
+  },
+  "src/components/graph-canvas/GraphCanvasViewport.tsx": {
+    "GraphCanvasViewport": ["layout", "管理图画布的指针拖动与视口变换，将位置和缩放变化反馈给宿主。"]
+  },
+  "src/components/help/ContextHelpButton.tsx": {
+    "ContextHelpButton": ["feedback", "点问号会展开当前功能的说明浮层，并提供进入完整帮助的入口。"]
+  },
+  "src/components/help/HelpArticleBody.tsx": {
+    "HelpArticleBody": ["display", "在帮助中心把文章分节、段落和适用状态渲染出来，可复制操作步骤。"]
+  },
+  "src/components/help/HelpCenterPanel.tsx": {
+    "ArticleRow": ["navigation", "在帮助中心按文章标题和状态列出入口，点行打开该篇正文。"],
+    "HelpCenterPanel": ["workspace", "将文章搜索、分类、阅读视图及返回来源组织成帮助中心。"]
+  },
+  "src/components/help/HelpFeatureLink.tsx": {
+    "HelpFeatureLink": ["navigation", "在帮助文章下显示关联功能的可用状态，并跳转到对应页面。"]
+  },
+  "src/components/history/HistoryPanel.tsx": {
+    "HistoryPanel": ["workspace", "把通知和 Agent 事件汇成可筛选的时间轴，可定位关联任务或清理历史。"]
+  },
+  "src/components/inbox/CaptureAppendDialog.tsx": {
+    "CaptureAppendDialog": ["selection", "在收集箱追加笔记时搜索并选中已有笔记，再确认写入目标。"]
+  },
+  "src/components/inbox/CaptureAttachmentStrip.tsx": {
+    "CaptureAttachmentStrip": ["display", "在收集条目下显示附件缩略图，点开后可逐张查看原图。"]
+  },
+  "src/components/inbox/CaptureDeliveryDialog.tsx": {
+    "CaptureDeliveryDialog": ["selection", "将收集条目投递到暂存架前，列出分区供选择并确认投递。"]
+  },
+  "src/components/inbox/CaptureFocusPane.tsx": {
+    "CaptureFocusPane": ["workspace", "收集箱专注模式逐条处理收集记录，处理成功后转到下一项。"]
+  },
+  "src/components/inbox/CaptureInboxPanel.tsx": {
+    "CaptureInboxPanel": ["workspace", "收集箱提供新增、分类筛选、搜索和批量处理待办收集记录的入口。"]
+  },
+  "src/components/life/LifePanel.tsx": {
+    "LifePanel": ["workspace", "生活页汇集购买记录、生活待办和票据资料，支持打开相应记录编辑器。"]
+  },
+  "src/components/lifecycle/ModuleRunControl.tsx": {
+    "ModuleRunControl": ["actions", "页面标题栏或资源管理页用同一按钮暂停、恢复指定模块。"]
+  },
+  "src/components/MinimalView.tsx": {
+    "MinimalView": ["display", "极简浮窗显示全局待办和 Agent 状态，点击可打开工作台。"]
+  },
+  "src/components/mobile/MobilePairingDialog.tsx": {
+    "MobilePairingDialog": ["feedback", "手机配对弹层显示配对凭据与进度，再给出配对成功或失败的反馈。"]
+  },
+  "src/components/mobile/MobileTransferPanel.tsx": {
+    "MobileTransferPanel": ["workspace", "手机互传页在文件互传和投屏等子面板之间切换。"]
+  },
+  "src/components/mobile/virtual-display/advanced-section.tsx": {
+    "AdvancedSection": ["editing", "在手机投屏高级设置里修改多会话、剪贴板和画面参数，并可运行诊断。"]
+  },
+  "src/components/mobile/virtual-display/app-picker.tsx": {
+    "AppIcon": ["display", "在 Android 应用列表显示应用图标，图片不可读时改用占位图标。"],
+    "AppPicker": ["selection", "在投屏前搜索手机应用、选择包名或手动指定应用，支持收藏。"],
+    "AppRow": ["selection", "将 Android 应用渲染为可选行，区分当前选中和收藏状态。"]
+  },
+  "src/components/mobile/virtual-display/device-tools.tsx": {
+    "DeviceTools": ["selection", "在手机投屏的设备连接卡上选择设备，可刷新设备并复查工具链状态。"]
+  },
+  "src/components/mobile/virtual-display/mode-picker.tsx": {
+    "ModePicker": ["selection", "在投屏创建流程的模式卡片中选择一种模式，将结果传给宿主。"]
+  },
+  "src/components/mobile/virtual-display/projection-controls/ProjectionActions.tsx": {
+    "ProjectionActions": ["actions", "在投屏工具栏提供截屏及展开更多操作的按钮。"]
+  },
+  "src/components/mobile/virtual-display/projection-controls/ProjectionMoreMenu.tsx": {
+    "ProjectionMoreMenu": ["actions", "在投屏会话的更多菜单里查看连接信息、运行诊断或结束会话。"]
+  },
+  "src/components/mobile/virtual-display/projection-controls/ProjectionNavigation.tsx": {
+    "ProjectionNavigation": ["navigation", "从投屏工具栏向手机发送返回、主页和最近任务三个导航动作。"]
+  },
+  "src/components/mobile/virtual-display/projection-controls/ProjectionToolbar.tsx": {
+    "ProjectionToolbar": ["actions", "在投屏控制栏内组合手机导航、截图与更多操作入口。"]
+  },
+  "src/components/mobile/virtual-display/projection-controls/ProjectionTooltip.tsx": {
+    "ProjectionTooltipLayer": ["infrastructure", "为投屏控制栏提供提示上下文，集中管理悬停提示的位置和显隐时机。"],
+    "ProjectionTooltipTrigger": ["infrastructure", "将投屏控制按钮的悬停和键盘焦点事件连接到共用的提示层。"]
+  },
+  "src/components/mobile/virtual-display/ProjectionToolbar.tsx": {
+    "ProjectionToolbar": ["actions", "独立投屏控制窗把手机导航、截图、锁定和关闭映射为会话回调。"]
+  },
+  "src/components/mobile/virtual-display/screenshot-preview.tsx": {
+    "ScreenshotPreview": ["feedback", "投屏截屏后先显示图像或读取错误，由用户决定保存、加入暂存架或放弃。"]
+  },
+  "src/components/mobile/virtual-display/session-list.tsx": {
+    "SessionList": ["display", "在投屏页列出运行中的会话及状态，每项可聚焦窗口、截图或关闭。"]
+  },
+  "src/components/mobile/VirtualDisplaySection.tsx": {
+    "VirtualDisplaySection": ["workspace", "为 Android 屏幕控制整合设备检测、模式与应用选择、启动和会话管理。"]
+  },
+  "src/components/navigation/AppPicker.tsx": {
+    "AppPicker": ["selection", "为任务关联目标选择已安装的应用、当前窗口或手工登记的目标。"],
+    "ManualAddForm": ["editing", "在任务关联目标面板输入可执行文件、网址或目录的名称与位置，登记新目标。"]
+  },
+  "src/components/navigation/TargetMenu.tsx": {
+    "TargetAvatar": ["display", "在任务卡及其目标菜单中展示关联目标的头像或类型图标。"],
+    "TargetMenu": ["navigation", "在任务的多个关联目标之间选择并跳转，也可一次打开全部目标。"],
+    "TargetTypeIcon": ["display", "在任务目标菜单中按网页、文件、目录、Agent 等类型渲染不同图标。"]
+  },
+  "src/components/navigation/WorkspaceLauncher.tsx": {
+    "WorkspaceLauncher": ["actions", "从任务工作区批量启动关联目标，并逐项显示打开状态。"]
+  },
+  "src/components/notes/NoteCategoryManager.tsx": {
+    "CategoryIcon": ["display", "在笔记分类管理器中将分类的图标设置渲染为对应图形。"],
+    "NoteCategoryManager": ["editing", "在笔记分类对话框新建、改名、修改外观、排序或删除分类。"]
+  },
+  "src/components/notes/NoteEditor.tsx": {
+    "NoteEditor": ["editing", "维护笔记标题和正文草稿，保存内容并管理标签、模板与关联。"],
+    "SaveIndicator": ["feedback", "在笔记编辑器用图标和文字反馈草稿的保存中、成功或失败状态。"]
+  },
+  "src/components/notes/NoteShelfLinkDialog.tsx": {
+    "NoteShelfLinkDialog": ["selection", "给笔记添加暂存条目引用时，搜索并多选要关联的条目。"]
+  },
+  "src/components/notes/NotesPanel.tsx": {
+    "NotesPanel": ["workspace", "把笔记搜索与分类列表、编辑器和分类管理组合成笔记页面。"]
+  },
+  "src/components/onboarding/OnboardingOverlay.tsx": {
+    "OnboardingOverlay": ["navigation", "引导卡片按步骤说明功能，可从当前步骤跳到对应页面。"]
+  },
+  "src/components/onboarding/ReopenOnboardingButton.tsx": {
+    "ReopenOnboardingButton": ["actions", "从设置或帮助中心按钮重新启动首次使用引导。"]
+  },
+  "src/components/resource/charts.tsx": {
+    "ChartSwatch": ["display", "为资源占比图的图例显示与对应分段相同的颜色。"],
+    "MiniMeter": ["display", "在资源进程行或卷条内显示紧凑占用条，支持中性配色。"],
+    "StackedBar": ["display", "按调用方给定的总量绘制分段占比，供磁盘和数据占用展示。"],
+    "TrendSparkline": ["display", "用 SVG 折线绘制资源采样趋势，在缺失采样处断开。"],
+    "UsageBar": ["display", "以横条展现磁盘或内存容量的使用比例。"],
+    "UsageRing": ["display", "用圆环、数值和图注展示资源使用率，供概览卡片使用。"]
+  },
+  "src/components/resource/DiskSpaceAnalyzer.tsx": {
+    "DiskSpaceAnalyzer": ["workspace", "选择目录后分析直接子目录占用与大文件，可从扫描结果定位路径。"]
+  },
+  "src/components/resource/DiskStoragePanel.tsx": {
+    "DiskStoragePanel": ["display", "在磁盘管理中列出应用各类数据的占用，使用分段占比条展示分布。"]
+  },
+  "src/components/resource/MemorySegment.tsx": {
+    "MemorySegment": ["workspace", "内存分区汇集系统和应用内存用量，提供缓存释放操作及其结果。"]
+  },
+  "src/components/resource/OverviewSegment.AttentionBar.tsx": {
+    "AttentionBar": ["feedback", "在资源概览提示需关注的项目，支持展开查看具体原因。"]
+  },
+  "src/components/resource/OverviewSegment.ChartCard.tsx": {
+    "ChartCard": ["display", "在资源概览用环图和明细展现磁盘或内存指标，并提供分区入口。"]
+  },
+  "src/components/resource/OverviewSegment.MetricGrid.tsx": {
+    "MetricGrid": ["display", "汇总应用 CPU、内存和缓存等指标，在概览中展示可清理量。"]
+  },
+  "src/components/resource/OverviewSegment.SummaryGrid.tsx": {
+    "SummaryGrid": ["display", "将磁盘、内存、CPU 和应用缓存分别呈现为带数值的摘要卡片。"]
+  },
+  "src/components/resource/OverviewSegment.TrendSection.tsx": {
+    "TrendSection": ["display", "在资源概览并列呈现磁盘与内存的短时采样趋势。"]
+  },
+  "src/components/resource/OverviewSegment.tsx": {
+    "OverviewSegment": ["workspace", "将容量摘要、关注事项、指标与趋势组成资源概览，可进入各诊断分区。"]
+  },
+  "src/components/resource/OverviewSegment.VolumeStrip.tsx": {
+    "VolumeStrip": ["display", "在资源概览并排展示各磁盘卷的使用率与卷标。"]
+  },
+  "src/components/resource/ProcessDiagnostics.tsx": {
+    "ProcessDiagnostics": ["display", "在资源页列出可刷新的进程指标，支持排序及展开归属信息。"],
+    "ProcessLine": ["display", "在进程诊断中展示单行进程数据，展开后可看用量及归属说明。"]
+  },
+  "src/components/resource/ResourceManagementPanel.Detail.tsx": {
+    "ResourceManagementPanelDetail": ["display", "在资源页右侧详情栏呈现当前快照的性能指标和缺失值状态。"]
+  },
+  "src/components/resource/ResourceManagementPanel.DiskSegment.tsx": {
+    "ResourceManagementPanelDiskSegment": ["workspace", "磁盘分区串联卷容量、垃圾清理、目录分析和应用占用。"]
+  },
+  "src/components/resource/ResourceManagementPanel.DiskVolumes.tsx": {
+    "ResourceManagementPanelDiskVolumes": ["display", "在资源管理中逐卷显示容量和使用率，供比较磁盘分区。"]
+  },
+  "src/components/resource/ResourceManagementPanel.Head.tsx": {
+    "ResourceManagementPanelHead": ["actions", "在资源管理标题栏展示快照信息并提供手动刷新入口。"]
+  },
+  "src/components/resource/ResourceManagementPanel.Tabs.tsx": {
+    "ResourceManagementPanelTabs": ["navigation", "在资源管理侧边栏以鼠标或键盘切换概览、磁盘等分区。"]
+  },
+  "src/components/resource/ResourceManagementPanel.tsx": {
+    "ResourceManagementPanel": ["workspace", "管理资源分区、按需读取快照，并将当前选择联动到详情栏。"]
+  },
+  "src/components/resource/ResourceSection.tsx": {
+    "ResourceSection": ["layout", "为资源管理子区提供折叠头和保留子树的内容容器。"]
+  },
+  "src/components/resource/RuntimeModulesSection.tsx": {
+    "RuntimeModulesSection": ["workspace", "在资源管理中列出各模块的运行状态，并集中控制暂停和恢复。"]
+  },
+  "src/components/resource/UserJunkSection.ActionsBar.tsx": {
+    "UserJunkActionsBar": ["actions", "在磁盘垃圾清理区触发扫描或打开清理确认。"]
+  },
+  "src/components/resource/UserJunkSection.CategoryList.tsx": {
+    "UserJunkCategoryList": ["selection", "在垃圾清理区用复选框选择要扫描或处理的类别。"]
+  },
+  "src/components/resource/UserJunkSection.ConfirmPanel.tsx": {
+    "UserJunkConfirmPanel": ["feedback", "清理用户垃圾前列出确认提示并等待用户执行或取消。"]
+  },
+  "src/components/resource/UserJunkSection.RecycleEntry.tsx": {
+    "UserJunkRecycleEntry": ["navigation", "从磁盘清理页的回收站入口跳转到对应位置。"]
+  },
+  "src/components/resource/UserJunkSection.ResultPanel.tsx": {
+    "UserJunkResultPanel": ["feedback", "在垃圾清理完成后列出各项处理结果和失败信息。"]
+  },
+  "src/components/resource/UserJunkSection.tsx": {
+    "UserJunkSection": ["workspace", "串联垃圾类别选择、扫描、确认与清理结果，完成磁盘清理流程。"]
+  },
+  "src/components/roadmap/FeatureAgentLinks.tsx": {
+    "FeatureAgentLinks": ["display", "在规划功能详情列出关联 Agent 与该功能上的操作记录，显示读取状态并支持定位。"]
+  },
+  "src/components/roadmap/FeatureListView.tsx": {
+    "FeatureListView": ["workspace", "在规划中心切换功能列表和详情，查看或维护所选功能。"]
+  },
+  "src/components/roadmap/FeatureRoadmapPanel.tsx": {
+    "FeatureCard": ["display", "在内置路线图按功能显示状态徽标，展开卡片可阅读具体说明。"],
+    "FeatureRoadmapPanel": ["workspace", "结合关键词筛选和功能卡片浏览内置功能目录。"]
+  },
+  "src/components/roadmap/FeatureTaskLinks.tsx": {
+    "FeatureTaskLinks": ["layout", "为规划功能挂载任务关联区，按项目、计划和功能切换重建局部状态。"],
+    "ScopedFeatureTaskLinks": ["editing", "在功能详情维护关联任务及关系，支持只读查看。"],
+    "TaskPicker": ["selection", "从项目任务列表选择待关联的任务和关系类型，确认后返回规划功能。"]
+  },
+  "src/components/roadmap/MilestonesView.tsx": {
+    "MilestonesView": ["workspace", "在规划中心查看里程碑列表，进入编辑器并查看所含功能。"]
+  },
+  "src/components/roadmap/PlanningBits.tsx": {
+    "PlanningFeatureStatusBadge": ["display", "在规划视图把功能状态映射为对应的 StatusBadge。"],
+    "PlanningProgressBar": ["display", "把规划功能的进度值绘制成进度条，供卡片与看板复用。"]
+  },
+  "src/components/roadmap/PlanningCenterPanel.tsx": {
+    "PlanningCenterPanel": ["workspace", "在规划中心切换内置路线图和协作规划，保留各自上下文。"]
+  },
+  "src/components/roadmap/PlanningEditors.tsx": {
+    "EditorShell": ["layout", "为项目、功能和里程碑编辑页提供返回按钮、标题和内容槽位。"],
+    "FeatureEditorView": ["editing", "在规划功能表单录入名称、说明、验收标准、优先级等并保存。"],
+    "MilestoneEditorView": ["editing", "在里程碑表单编辑名称、描述和目标日期。"],
+    "ProjectEditorView": ["editing", "在规划项目表单维护项目信息和状态，提交新建或编辑结果。"]
+  },
+  "src/components/roadmap/PlanningFeatureCard.tsx": {
+    "PlanningActivityRow": ["display", "在功能详情按条列出规划活动及发生时间。"],
+    "PlanningFeatureCard": ["display", "在规划功能卡中显示状态、优先级和进展，展开后可查看或记录更新。"]
+  },
+  "src/components/roadmap/PlanningKanban.tsx": {
+    "KanbanCard": ["display", "在看板列内显示单项功能的状态与进度，并提供打开、更新状态入口。"],
+    "PlanningKanban": ["workspace", "将规划功能按状态组织成看板，可筛选并调整卡片状态。"]
+  },
+  "src/components/roadmap/PlanningWorkspace.tsx": {
+    "PlanningWorkspace": ["workspace", "以当前全局项目为上下文解析规划计划，并在规划视图之间切换。"]
+  },
+  "src/components/roadmap/ProjectHubDomainSummary.tsx": {
+    "ComicSummary": ["display", "在项目中枢用指标与分镜条目展示漫画剧集和分镜制作进度。"],
+    "DevelopmentSummary": ["display", "在项目中枢展示开发项目的专业指标及带状态标记的最近记录。"],
+    "DomainLine": ["display", "在专业进展摘要中并排呈现单项指标的名称和值，可附状态色。"],
+    "DomainMetric": ["display", "在项目中枢的领域摘要中显示指标名称、主数值和补充信息。"],
+    "GameSummary": ["display", "在项目中枢用指标与明细行汇总游戏项目的工作进展。"],
+    "GeneralSummary": ["display", "在通用项目中枢汇总事项、里程碑、资料及关联任务。"],
+    "NovelSummary": ["display", "在小说项目中枢汇总卷章、字数、角色与最近章节更新。"],
+    "ProjectHubDomainSummary": ["display", "根据项目类型和读取结果切换对应的专业进展摘要。"],
+    "ToneDot": ["display", "为开发项目摘要的状态条目渲染对应色点。"]
+  },
+  "src/components/roadmap/ProjectsView.tsx": {
+    "ProjectsView": ["workspace", "展示当前项目的规划概览，提供进入项目编辑或处理空状态的入口。"]
+  },
+  "src/components/settings/AppManagement.tsx": {
+    "AppManagement": ["workspace", "在设置中维护应用快捷方式、已保存目标和导航偏好。"]
+  },
+  "src/components/settings/AudioSettings.tsx": {
+    "AudioSoundSettingsPage": ["editing", "在声音设置中调整统一提示音的启用状态和播放配置。"],
+    "TtsCacheSettingsPage": ["workspace", "展示本地语音缓存及占用，提供缓存设置与清理操作。"],
+    "TtsSettingsPage": ["editing", "在语音播报设置中选音色、调整配置并试听。"]
+  },
+  "src/components/settings/DiagnosticsLogsSection.tsx": {
+    "DiagnosticsLogsSection": ["workspace", "在诊断设置查看日志状态和摘要，控制详细日志并打开相关入口。"]
+  },
+  "src/components/settings/hotkeys/HotkeysSection.tsx": {
+    "HotkeysSection": ["editing", "在快捷键设置中修改组合键或恢复默认，反馈保存失败。"]
+  },
+  "src/components/settings/McpAccessSection.tsx": {
+    "McpAccessSection": ["workspace", "管理 MCP 接入身份、客户端配置、诊断与操作审计记录。"]
+  },
+  "src/components/settings/MobileSyncSection.tsx": {
+    "MobileSyncSection": ["workspace", "在手机互传功能中管理配对设备并选择、发送和查看文件。"]
+  },
+  "src/components/settings/NavigationPreview.tsx": {
+    "NavigationPreview": ["display", "按当前导航配置即时渲染可见入口，供设置页面预览。"]
+  },
+  "src/components/settings/NavigationVisibilitySection.tsx": {
+    "NavigationVisibilitySection": ["editing", "在导航设置中编辑不同界面的入口可见性与顺序。"]
+  },
+  "src/components/settings/pages/AgentSettingsPage.tsx": {
+    "AgentSettingsPage": ["workspace", "在 Agent 接入设置中管理接入配置并复制客户端所需信息。"]
+  },
+  "src/components/settings/pages/AppearanceSettingsPage.tsx": {
+    "AppearanceSettingsPage": ["editing", "在外观设置页选择并更改主题、视觉预设等界面偏好。"]
+  },
+  "src/components/settings/pages/AppsSettingsPage.tsx": {
+    "AppsSettingsPage": ["workspace", "在设置中心的应用管理页承载快捷方式与登记目标管理。"]
+  },
+  "src/components/settings/pages/BackupRecord.tsx": {
+    "BackupRecord": ["display", "在备份设置中显示单条备份记录及部分数据、截断等状态。"]
+  },
+  "src/components/settings/pages/ClipboardSettingsPage.tsx": {
+    "ClipboardSettingsPage": ["workspace", "在剪贴板设置中维护采集配置、隐私授权、排除规则并查看统计。"]
+  },
+  "src/components/settings/pages/DataBackupSettingsPage.tsx": {
+    "DataBackupSettingsPage": ["workspace", "在数据设置中执行备份、恢复与数据审查，并呈现操作结果。"]
+  },
+  "src/components/settings/pages/DeveloperSettingsPage.tsx": {
+    "DeveloperSettingsPage": ["editing", "在开发者设置页切换开发功能开关并配置模拟选项。"]
+  },
+  "src/components/settings/pages/DiagnosticsLogsSettingsPage.tsx": {
+    "DiagnosticsLogsSettingsPage": ["workspace", "在设置中心的诊断与日志页承载日志状态、配置和工具入口。"]
+  },
+  "src/components/settings/pages/DiagnosticsSettingsPage.tsx": {
+    "DiagnosticsSettingsPage": ["workspace", "在性能诊断设置读取诊断结果，并提供相应的检查与处理操作。"]
+  },
+  "src/components/settings/pages/FeaturesSettingsPage.tsx": {
+    "FeaturesSettingsPage": ["editing", "在功能管理设置页用开关和选项调整模块可用性。"]
+  },
+  "src/components/settings/pages/HelpSettingsPage.tsx": {
+    "HelpSettingsPage": ["navigation", "从帮助设置打开帮助中心或重新进入首次使用教程。"]
+  },
+  "src/components/settings/pages/NavigationSettingsPage.tsx": {
+    "NavigationSettingsPage": ["editing", "在导航设置中切换要编辑的界面并预览可见性配置。"]
+  },
+  "src/components/settings/pages/NotificationSettingsPage.tsx": {
+    "NotificationSettingsPage": ["editing", "在通知设置中使用开关和数值输入调整通知行为。"]
+  },
+  "src/components/settings/pages/ResourceCleanupSettingsPage.tsx": {
+    "ResourceCleanupSettingsPage": ["navigation", "从资源清理设置入口转到资源管理工作区。"]
+  },
+  "src/components/settings/pages/WindowHotkeysSettingsPage.tsx": {
+    "WindowHotkeysSettingsPage": ["editing", "在设置中维护窗口行为、开机自启和快捷键。"]
+  },
+  "src/components/settings/ResourceCleanupSection.tsx": {
+    "ResourceCleanupSection": ["workspace", "先预估可回收资源，再执行清理并展示实际处理报告。"]
+  },
+  "src/components/settings/SettingsGroup.tsx": {
+    "SettingsGroup": ["layout", "在设置页面以标题、说明和内容区组织同类配置项。"]
+  },
+  "src/components/settings/SettingsNavigation.tsx": {
+    "SettingsNavigation": ["navigation", "在设置中心通过分组侧栏或窄窗选择器定位具体设置页。"]
+  },
+  "src/components/settings/SettingsPageLayout.tsx": {
+    "SettingsPageLayout": ["layout", "为设置子页面统一提供标题、图标、说明和内容容器。"]
+  },
+  "src/components/settings/SettingsPanel.tsx": {
+    "SettingsPanel": ["workspace", "组织设置导航、响应式布局和当前设置页，并协调相关弹层。"]
+  },
+  "src/components/settings/VoicePackManager.tsx": {
+    "VoicePackManager": ["workspace", "管理语音包列表、安装状态与对已安装语音包的操作。"]
+  },
+  "src/components/settings/VoicePicker.tsx": {
+    "VoicePicker": ["selection", "在语音播报设置中筛选音色并提交当前选择。"]
+  },
+  "src/components/shelf/DropTargetForm.tsx": {
+    "DropTargetForm": ["editing", "在投递目标表单中设置目标目录、文件操作及冲突策略。"]
+  },
+  "src/components/shelf/DropTargetManager.tsx": {
+    "DropTargetManager": ["workspace", "在暂存架管理投递目标及其顺序、可见性和最近投递结果。"],
+    "OrphanReport": ["feedback", "当投递目标已移除时仍显示遗留的失败或部分完成报告。"],
+    "TargetReport": ["feedback", "在投递目标卡下展开最近投递的计数、逐项结果及恢复操作。"],
+    "TargetRow": ["actions", "对单个投递目标提供打开、编辑、调整顺序和切换可见性的按钮。"]
+  },
+  "src/components/shelf/ShelfBatchLinkDialog.tsx": {
+    "ShelfBatchLinkDialog": ["selection", "为一批暂存条目选择关联的项目或任务，再提交关联。"]
+  },
+  "src/components/shelf/ShelfContextMenu.tsx": {
+    "ShelfContextMenu": ["actions", "在暂存条目的指针菜单中提供针对该条目的操作。"]
+  },
+  "src/components/shelf/ShelfDetail.tsx": {
+    "ShelfDetail": ["display", "在暂存条目详情显示文件或文本预览和关联信息，并提供文件操作入口。"],
+    "ShelfDetailThumb": ["display", "在暂存条目详情头部呈现缩略图，点击可查看原图。"]
+  },
+  "src/components/shelf/ShelfDuplicateDialog.tsx": {
+    "ShelfDuplicateDialog": ["display", "在暂存架对话框中按匹配情况展示重复内容检测报告。"]
+  },
+  "src/components/shelf/ShelfFileOpPanel.tsx": {
+    "ShelfFileOpPanel": ["actions", "在暂存架选择目录和冲突策略后移动、复制或导出文件，并显示操作报告。"]
+  },
+  "src/components/shelf/ShelfFilters.tsx": {
+    "FilterChip": ["selection", "在暂存筛选浮层以勾选标记表示当前选中的条件。"],
+    "ShelfFilters": ["selection", "在暂存架按类型、分组和收藏状态组合筛选，可清空所选条件。"]
+  },
+  "src/components/shelf/ShelfGroupDeliveryDialog.tsx": {
+    "ShelfGroupDeliveryDialog": ["actions", "从暂存分区选择投递目标，预览文件操作后确认执行。"]
+  },
+  "src/components/shelf/ShelfGroupManager.tsx": {
+    "ShelfGroupManager": ["editing", "为暂存分区接入新建、重命名、删除与外观编辑，并提供分区投递入口。"]
+  },
+  "src/components/shelf/ShelfImageLightbox.tsx": {
+    "ShelfImageLightbox": ["display", "在图片灯箱中放大、切换和浏览暂存图片。"]
+  },
+  "src/components/shelf/ShelfItemCard.tsx": {
+    "ShelfItemCard": ["display", "在暂存架用缩略图、名称及文件信息呈现可选、可预览的单个条目。"]
+  },
+  "src/components/shelf/ShelfPanel.tsx": {
+    "ShelfPanel": ["workspace", "在完整模式的暂存架入口挂载文件暂存工作区。"]
+  },
+  "src/components/shelf/ShelfRecycleDialog.tsx": {
+    "ShelfRecycleDialog": ["feedback", "外部文件拖入垃圾桶后列出目标，等待确认回收或取消。"]
+  },
+  "src/components/shelf/ShelfRulesDialog.tsx": {
+    "ShelfRulesDialog": ["editing", "编辑暂存规则并预览匹配和冲突后再应用。"]
+  },
+  "src/components/shelf/ShelfTagDialog.tsx": {
+    "ShelfTagDialog": ["editing", "为所选暂存条目批量添加或移除标签，可复用最近的标签。"]
+  },
+  "src/components/shelf/ShelfToolbar.tsx": {
+    "ShelfToolbar": ["actions", "在暂存架工具条集中提供添加、粘贴、搜索及筛选等操作。"]
+  },
+  "src/components/shelf/ShelfWorkspace.tsx": {
+    "CleanupPanel": ["workspace", "在暂存架清理面板预览待处理内容并执行清理。"],
+    "Icon": ["display", "暂存架渲染分区标题时，按该分区配置选择并显示图标。"],
+    "ShelfSectionHead": ["layout", "为文件夹或文件分区排布标题、说明与条目计数。"],
+    "ShelfWorkspace": ["workspace", "管理暂存架的文件与分区，串联筛选、预览、选择和投递。"]
+  },
+  "src/components/SnapOverlay.tsx": {
+    "SnapOverlay": ["feedback", "在拖拽窗口接近停靠位置时呈现吸附候选提示和停靠线。"]
+  },
+  "src/components/TabLeaveGuard.tsx": {
+    "TabLeaveGuard": ["feedback", "页面有未保存更改时提示离开风险，提供继续或取消操作。"]
+  },
+  "src/components/tasks/ActiveReminders.tsx": {
+    "ActiveReminders": ["feedback", "在任务页读取当前提醒并处理稍后提醒或取消。"],
+    "ActiveRemindersView": ["feedback", "在提醒面板按共享时钟刷新倒计时，并允许展开进行中的提醒。"],
+    "ReminderRows": ["feedback", "把待提醒任务和剩余时间逐行列出，提供推迟与取消入口。"]
+  },
+  "src/components/tasks/analytics/TaskAnalyticsPanel.tsx": {
+    "TaskAnalyticsPanel": ["display", "在任务分析页按选定时间范围展示任务统计与图表。"]
+  },
+  "src/components/tasks/QuickAdd.tsx": {
+    "QuickAdd": ["editing", "在任务页输入自然语言创建任务，先展示解析结果供确认。"]
+  },
+  "src/components/tasks/QuickReminder.tsx": {
+    "QuickReminder": ["editing", "在任务页快速输入提醒内容和时间并创建提醒。"]
+  },
+  "src/components/tasks/TaskEditorView.tsx": {
+    "TaskEditorView": ["editing", "在任务编辑视图维护标题、描述、重复规则、时间和关联目标。"]
+  },
+  "src/components/tasks/TaskItem.tsx": {
+    "TaskItem": ["display", "在任务列表呈现单项待办及状态，可标记完成、编辑或打开关联工作区。"]
+  },
+  "src/components/tasks/TasksPanel.tsx": {
+    "TasksPanel": ["workspace", "将快捷创建、日期筛选、任务列表及任务编辑组织成任务页。"]
+  },
+  "src/components/TitleBar.tsx": {
+    "MenuButton": ["actions", "在标题栏以图标和箭头触发对应的下拉操作菜单。"],
+    "TitleBar": ["actions", "在桌面窗口标题栏提供模式、主题、固定窗口等快捷操作。"]
+  },
+  "src/components/Toast.tsx": {
+    "ToastItem": ["feedback", "对单条 Toast 显示其状态、消息和操作，控制暂停及关闭。"]
+  },
+  "src/components/transfer/SendToMenu.tsx": {
+    "SendToMenu": ["actions", "从发送菜单选择目标操作，将所选资源交给对应分发器。"]
+  },
+  "src/components/transfer/TargetPicker.tsx": {
+    "TargetPicker": ["selection", "在发送文件前选择目标目录并反馈位置校验结果。"]
+  },
+  "src/components/transfer/TransferConfirmDialog.tsx": {
+    "TransferConfirmDialog": ["feedback", "发送操作执行前预览参数与目标，确认后按同一快照执行。"]
+  },
+  "src/components/transfer/TransferDrawer.tsx": {
+    "TransferDrawer": ["layout", "根据主窗口或工作台宿主，在相应位置承载工作篮面板。"]
+  },
+  "src/components/transfer/TransferPanel.tsx": {
+    "TransferPanel": ["workspace", "在工作篮集中查看待传条目、选择投递目标并执行文件传输。"]
+  },
+  "src/components/ui/AppIcon.tsx": {
+    "AppIcon": ["display", "为应用或导航目标加载真实图标，读取失败时显示替代内容。"]
+  },
+  "src/components/ui/CalendarGrid.tsx": {
+    "CalendarGrid": ["selection", "在日期控件中浏览月份、移动焦点并选中具体日期。"]
+  },
+  "src/components/ui/DropdownMenuLevel.tsx": {
+    "DropdownMenuLevel": ["actions", "为下拉菜单渲染当前层的操作项，支持键盘选择及进入子菜单。"]
+  },
+  "src/components/ui/NavIcons.tsx": {
+    "IconFrame": ["layout", "为导航图标提供共用的 SVG 尺寸、描边及绘制容器。"]
+  },
+  "src/components/ui/TooltipLayer.tsx": {
+    "TooltipLayer": ["feedback", "全局监听带提示的控件，在悬停或聚焦时显示对应的提示浮层。"]
+  },
+  "src/components/vault/VaultPanel.tsx": {
+    "BackupTab": ["workspace", "在保险箱设置导出加密备份、检查备份信息并执行导入。"],
+    "CategoryRail": ["navigation", "在保险箱侧栏列出分类，点选后切换显示的记录。"],
+    "DeleteVaultDialog": ["feedback", "删除整个保险箱前要求输入确认文本，确认后调用删除操作。"],
+    "GeneratorTab": ["actions", "根据长度及字符集选项生成密码并显示强度，供保险箱用户使用。"],
+    "MasterPasswordDialog": ["editing", "输入当前主密码与两次新密码，提交修改保险箱主密码。"],
+    "RecordEditor": ["editing", "在保险箱记录表单按记录类型维护标题、账号与秘密字段。"],
+    "RecoverySetupDialog": ["editing", "在凭恢复密钥进入的流程中录入并确认新的保险箱主密码。"],
+    "RegenerateRecoveryDialog": ["feedback", "重新生成恢复密钥后显示分组内容，要求用户确认已妥善保存。"],
+    "SecurityTab": ["editing", "在安全设置中维护锁定策略，提供更换主密码等安全操作。"],
+    "VaultHome": ["workspace", "保险箱解锁后将记录搜索、筛选、选择、字段显示和复制放在同一页面。"],
+    "VaultLockScreen": ["selection", "在锁定界面选择解锁方式，输入凭据并反馈解锁结果。"],
+    "VaultOnboarding": ["workspace", "在首次创建保险箱时设置主密码、查看强度并确认恢复凭据。"],
+    "VaultPanel": ["workspace", "依据保险箱状态在初始化、解锁和记录管理页面间切换。"],
+    "VaultSettingsDialog": ["workspace", "以设置对话框组织保险箱安全、生成器、备份等配置页面。"]
+  },
+  "src/components/visual-workbench/VisualCanvasSidebar.tsx": {
+    "VisualCanvasSidebar": ["navigation", "在视觉画布的侧栏按关键字与类型筛选并定位页面或对象。"]
+  },
+  "src/components/visual-workbench/VisualCreateDialog.tsx": {
+    "VisualCreateDialog": ["editing", "在视觉工作台为新资源指定类型、标题，创建或导入内容。"]
+  },
+  "src/components/visual-workbench/VisualPropertiesPanel.tsx": {
+    "LinkTargetPicker": ["selection", "为画布上的关系搜索并选定一个可关联的项目对象。"],
+    "VisualPropertiesPanel": ["editing", "在画布属性栏为选中对象添加、删除关联或更改关系类型。"]
+  },
+  "src/components/visual-workbench/VisualResourceCatalogDialog.tsx": {
+    "VisualResourceCatalogDialog": ["selection", "在视觉资源目录挑选模板或样式，用于新建资源或应用样式。"]
+  },
+  "src/components/visual-workbench/VisualResourcePreview.tsx": {
+    "PrototypePreview": ["display", "以交互模拟器呈现视觉原型的页面和交互效果。"],
+    "RecipeViewer": ["display", "阅读视觉资源中的配方说明和代码片段，并可复制。"],
+    "VisualResourcePreview": ["display", "根据资源内容在配方、原型与关系图预览之间选择对应呈现方式。"]
+  },
+  "src/components/visual-workbench/VisualTemplateOriginDetails.tsx": {
+    "PinnedTemplateDialog": ["display", "打开视觉作品所固定的模板版本，查看模板资源及读取状态。"],
+    "VisualTemplateOriginDetails": ["navigation", "在视觉作品的来源信息中打开固定模板详情。"]
+  },
+  "src/components/visual-workbench/VisualWorkbenchPanel.tsx": {
+    "ProjectVisualWorkbench": ["workspace", "在选定项目里管理视觉文档、画布和资源，并处理编辑及离开状态。"],
+    "VisualWorkbenchPanel": ["workspace", "在视觉工作台页面挂载当前项目的画布工作区。"]
+  },
+  "src/components/widgets/AgentStatusWidget.tsx": {
+    "AgentStatusWidget": ["display", "在 Agent 状态微件显示会话运行、等待与异常情况，并可打开来源。"]
+  },
+  "src/components/widgets/DependencyWidgets.tsx": {
+    "EfficiencyWidget": ["display", "将效率统计源的指标列入微件，数据未就绪时显示连接提示。"],
+    "FocusCountdown": ["display", "在专注微件内按共享时钟更新运行中或即将结束的倒计时。"],
+    "FocusTimerWidget": ["display", "从专注数据源读取计时状态，在桌面微件显示剩余时间。"],
+    "Unavailable": ["feedback", "当专注或效率数据源不可用时，在微件卡内提示原因。"]
+  },
+  "src/components/widgets/NextReminderWidget.tsx": {
+    "Countdown": ["display", "在提醒微件内依据共享时钟更新距提醒触发的剩余时间。"],
+    "NextReminderWidget": ["display", "读取下一次提醒及其状态，将结果交给微件的展示体。"],
+    "ReminderBody": ["display", "为主窗口和桌面微件展示下一条提醒的预计时间及稍后提醒状态。"]
+  },
+  "src/components/widgets/QuickActionsWidget.tsx": {
+    "QuickActionsWidget": ["navigation", "从微件快捷按钮跳转到已有功能入口。"]
+  },
+  "src/components/widgets/TodayTasksWidget.tsx": {
+    "TodayTasksWidget": ["display", "在今日任务微件显示到期、逾期数量及待办列表。"]
+  },
+  "src/components/widgets/WidgetBody.tsx": {
+    "WidgetBody": ["layout", "依微件类型挂载任务、提醒、Agent 或专注等对应内容。"]
+  },
+  "src/components/widgets/WidgetCard.tsx": {
+    "WidgetCard": ["layout", "为微件内容提供可拖动的卡片壳、标题及管理按钮。"]
+  },
+  "src/components/widgets/WidgetLibrary.tsx": {
+    "WidgetLibrary": ["selection", "在微件库挑选要添加到工作台的微件。"]
+  },
+  "src/components/widgets/WidgetsPanel.tsx": {
+    "WidgetConfigRail": ["editing", "在详情栏更改所选微件的尺寸和显示参数。"],
+    "WidgetsPanel": ["workspace", "在微件管理中心组织当前卡片、微件库及桌面添加操作。"]
+  },
+  "src/components/WindowResizeGrips.tsx": {
+    "WindowResizeGrips": ["layout", "在窗口边缘提供调整大小的拖动区域，供桌面窗口布局使用。"]
+  },
+  "src/components/workbench/DevWorkbenchPanel.tsx": {
+    "AgentSummarySection": ["display", "在开发工作台汇总 Agent 的会话与运行状态，提供查看入口。"],
+    "AttentionSection": ["feedback", "在开发工作台列出需要关注的事件，并提供回到来源的入口。"],
+    "CurrentTaskEmpty": ["selection", "尚无当前任务时从最近待办中明确选定一条任务。"],
+    "CurrentTaskSection": ["workspace", "在工作台处理当前任务、关联信息与提醒，可完成任务或恢复现场。"],
+    "DevWorkbenchPanel": ["workspace", "以当前开发任务串联 Agent 状态、需关注事件和窗口现场。"],
+    "RecentSection": ["navigation", "在开发工作台从最近任务或已保存上下文回到对应工作。"],
+    "WorkSiteSection": ["actions", "针对当前任务展示已保存的窗口组合并提供恢复操作。"]
+  },
+  "src/components/workbench/WorkbenchHandoff.tsx": {
+    "WorkbenchHandoff": ["navigation", "从主窗口的旧入口打开对应工作台页面，同时反馈打开状态。"]
+  },
+  "src/components/workflows/ScenarioWorkspaceView.tsx": {
+    "ScenarioWorkspaceView": ["workspace", "在场景工作区搜索和管理场景草稿，进入场景编辑流程。"]
+  },
+  "src/components/workflows/WorkflowEditorView.tsx": {
+    "StepParamsForm": ["editing", "在工作流编辑器为当前步骤录入或清除对应的参数。"],
+    "WorkflowEditorView": ["editing", "维护工作流名称、描述和步骤，保存修改并处理未保存草稿。"]
+  },
+  "src/components/workflows/WorkflowHistoryView.tsx": {
+    "WorkflowHistoryView": ["display", "分页显示工作流运行历史，展开单次运行可查看明细。"]
+  },
+  "src/components/workflows/WorkflowRunView.tsx": {
+    "SceneReceiptList": ["feedback", "在进入场景的步骤下逐项显示执行回执。"],
+    "WorkflowRunView": ["workspace", "在工作流运行详情启动或控制执行并查看各步骤的结果。"]
+  },
+  "src/components/workflows/WorkflowsPanel.tsx": {
+    "WorkflowsPanel": ["workspace", "在工作流面板串联工作流列表、模板、编辑器和运行记录。"]
+  },
+  "src/components/workspace/WorkspaceProjectsPanel.tsx": {
+    "WorkspaceProjectsPanel": ["workspace", "在工作空间页面查看项目列表，并通过表单建立项目。"]
+  },
+  "src/context-menu/ContextMenuApp.tsx": {
+    "ContextMenuApp": ["actions", "在独立透明弹窗根据右键目标渲染菜单，执行选中动作并反馈结果。"]
+  },
+  "src/grouping/GroupManager.tsx": {
+    "GroupManager": ["editing", "在统一分区管理器新建、改名、排序和设置分区外观。"],
+    "Icon": ["display", "分区管理器依据已配置的图标键选择并渲染列表行图标。"]
+  },
+  "src/grouping/GroupSection.tsx": {
+    "GroupSection": ["layout", "把标题、图标、计数与可折叠内容组合成支持投放的分区容器。"],
+    "Icon": ["display", "在可折叠分区标题中显示为当前分区选定的图标。"]
+  },
+  "src/i18n/LanguageSetting.tsx": {
+    "LanguageSetting": ["selection", "在设置页选择语言偏好，并将当前选择写入语言设置。"]
+  },
+  "src/notifications/NotificationActions.tsx": {
+    "NotificationActions": ["actions", "将通知提供的动作渲染为按钮，点击后回传动作标识。"]
+  },
+  "src/notifications/NotificationCard.tsx": {
+    "NotificationCard": ["feedback", "显示通知状态、正文和动作，支持关闭与到期处理。"]
+  },
+  "src/notifications/NotificationIcon.tsx": {
+    "NotificationIcon": ["display", "在通知卡中为不同通知状态、提醒与摘要选用对应图标。"]
+  },
+  "src/notifications/NotificationStack.tsx": {
+    "NotificationStack": ["layout", "在通知窗口排布多张通知卡，管理堆叠和互斥展开。"]
+  },
+  "src/notifications/NotificationWindow.tsx": {
+    "NotificationWindow": ["infrastructure", "在独立通知窗口接收宿主事件，管理通知卡的显示、展开与退出。"]
+  },
+  "src/tab-hint/TabHintApp.tsx": {
+    "TabHintApp": ["feedback", "在独立透明窗口显示悬停标签对应的提示内容。"]
+  },
+  "src/toolbar/ToolbarApp.tsx": {
+    "ToolbarApp": ["actions", "在独立投屏控制窗口将导航、截图及诊断操作发送给当前会话。"]
+  },
+  "src/widgets/WidgetWindow.tsx": {
+    "WidgetWindow": ["infrastructure", "为桌面微件提供独立窗口宿主，连接状态快照并处理窗口操作。"]
+  }
+}

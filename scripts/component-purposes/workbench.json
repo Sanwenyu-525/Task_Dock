@@ -1,0 +1,1200 @@
+{
+  "src/workbench/creative/comic/AssetsPanel.tsx": {
+    "AssetsPanel": [
+      "workspace",
+      "漫剧素材页登记本地版本与外部生成记录，并提供同镜头版本比较、采用和拒收。"
+    ]
+  },
+  "src/workbench/creative/comic/CharactersPanel.tsx": {
+    "CharactersPanel": [
+      "workspace",
+      "角色与场景页把档案列表、参考图编辑和关联剧集使用统计放在同一工作区。"
+    ],
+    "ReferenceImageField": [
+      "editing",
+      "角色及场景表单通过路径输入、选择图片和清除回调维护参考图，并可展开预览。"
+    ]
+  },
+  "src/workbench/creative/comic/ComicOverviewPanel.tsx": {
+    "ComicOverviewPanel": [
+      "workspace",
+      "漫剧生产控制台汇总数据库中的剧集、镜头和素材状态，提供今日重点及各制作模块入口。"
+    ],
+    "SectionUnavailable": [
+      "feedback",
+      "生产控制台某类数据读取失败时显示区域不可用说明，并调用该区域的重试回调。"
+    ]
+  },
+  "src/workbench/creative/comic/EpisodeInspector.tsx": {
+    "EpisodeInspector": [
+      "display",
+      "剧集编辑旁展示当前出场角色、本集形象覆盖和镜头状态统计，可查看档案及分镜。"
+    ]
+  },
+  "src/workbench/creative/comic/EpisodeProductionCheck.tsx": {
+    "EpisodeProductionCheck": [
+      "feedback",
+      "对已保存剧集执行制作检查，显示镜头时长和问题报告，并把问题定位到剧本或镜头。"
+    ]
+  },
+  "src/workbench/creative/comic/EpisodesPanel.tsx": {
+    "EpisodesPanel": [
+      "workspace",
+      "剧集页管理顺序、剧本和出场角色，组合本集形象编辑、速览及制作检查。"
+    ]
+  },
+  "src/workbench/creative/comic/MediaPreview.tsx": {
+    "MediaPreview": [
+      "display",
+      "分镜及素材详情用 FileImagePreview 展示路径图片，对缺失文件和未接入的视频预览给出占位说明。"
+    ],
+    "MediaThumb": [
+      "display",
+      "剧集、分镜和角色列表请求本地图片缩略图，无法解码时呈现对应媒体类型图标。"
+    ]
+  },
+  "src/workbench/creative/comic/PromptsPanel.tsx": {
+    "PromptsPanel": [
+      "workspace",
+      "漫剧提示词页管理模板版本和默认版本，按剧集镜头渲染、复制提示词并捕获 Skill 快照。"
+    ]
+  },
+  "src/workbench/creative/comic/shared.tsx": {
+    "ArchivedBanner": [
+      "feedback",
+      "剧集、分镜等写入口上方说明项目归档后的只读限制及恢复方式。"
+    ],
+    "Field": [
+      "layout",
+      "剧集和分镜表单用 label、字段标签、可选提示和 children 组织单个输入区域。"
+    ],
+    "LoadError": [
+      "feedback",
+      "漫剧列表加载失败时以 alert 展示错误原文，并提供调用 onRetry 的重试按钮。"
+    ]
+  },
+  "src/workbench/creative/comic/ShotsPanel.tsx": {
+    "ShotsPanel": [
+      "workspace",
+      "分镜页按剧集浏览和重排镜头，编辑画面、时长、出场角色并核对关联素材版本。"
+    ]
+  },
+  "src/workbench/creative/comic/workspaceUI.tsx": {
+    "ComicEmpty": [
+      "feedback",
+      "剧集速览和生产控制台无记录或无选中项时显示标题、下一步提示及可选操作。"
+    ],
+    "ComicMetric": [
+      "display",
+      "生产控制台与剧集速览以标签和数值呈现真实统计，传入 onClick 时可进入对应模块。"
+    ],
+    "ComicPanel": [
+      "layout",
+      "漫剧控制台及角色档案用 section 分隔标题、元信息、操作与可滚动内容区。"
+    ],
+    "ComicWorkbench": [
+      "layout",
+      "剧集和角色页面按 sidebar、主体 children 与可选 inspector 构成工作区网格。"
+    ],
+    "ComicWorkspace": [
+      "layout",
+      "漫剧各制作页面以 comic-workspace 容器承载固定标题和剩余高度的主体。"
+    ],
+    "ComicWorkspaceHeader": [
+      "layout",
+      "漫剧页面标题区排列对象类型、标题、元信息、说明和右侧操作插槽。"
+    ]
+  },
+  "src/workbench/creative/CreativeModuleHost.tsx": {
+    "CreativeModuleHost": [
+      "infrastructure",
+      "项目工作空间按项目类型与 moduleId 解析制作模块，包裹错误边界并为未接入模块返回不可用状态。"
+    ]
+  },
+  "src/workbench/creative/development/AgentsPanel.tsx": {
+    "AgentsPanel": [
+      "workspace",
+      "Agent 接续页按关联任务汇总交接包、轮次和人工验收记录，并提供登记及后续处理入口。"
+    ]
+  },
+  "src/workbench/creative/development/BuildTracePanel.tsx": {
+    "BuildTracePanel": [
+      "workspace",
+      "构建与验收页只读解析集成台账、查看构建日志，并维护任务构建关联和人工验收记录。"
+    ]
+  },
+  "src/workbench/creative/development/GitRiskPanel.tsx": {
+    "RepoRiskPanel": [
+      "workspace",
+      "仓库与风险页只读探测分支、HEAD、逐文件改动及风险清单，保留本机探测快照和工作台入口。"
+    ]
+  },
+  "src/workbench/creative/development/ItemsPanel.tsx": {
+    "ItemsPanel": [
+      "workspace",
+      "开发事项页切换看板、列表和统计视图，提供搜索、新建子事项、状态切换及详情编辑。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleGraphView.tsx": {
+    "LifecycleGraphView": [
+      "display",
+      "研发工作项关系图按中心对象和深度呈现节点及直接或间接路径，并支持局部分支、查看和关系操作。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleImportDialog.tsx": {
+    "LifecycleImportDialog": [
+      "editing",
+      "导入需求清单时填写计划与来源、粘贴或选取文件，预览查重后勾选条目确认写入。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleIssueDialog.tsx": {
+    "LifecycleIssueDialog": [
+      "editing",
+      "研发工作项新建弹窗选择可写计划并编辑 IssueDraft，提交创建需求或 Bug 后返回真实引用。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleObjectDetail.tsx": {
+    "LifecycleActionDialog": [
+      "editing",
+      "工作项处置弹窗根据操作编辑需求、方案、审阅理由或回归证据，并按当前版本确认保存。"
+    ],
+    "LifecycleObjectDetail": [
+      "display",
+      "工作项完整详情显示验收要求、复现步骤、证据及方案任务草案，按当前状态提供可用处置入口。"
+    ],
+    "LifecycleObjectSummary": [
+      "display",
+      "列表侧栏与完整详情展示工作项状态、来源、优先级、导入出处及关联对象，供研发人员核对追溯。"
+    ],
+    "PlanFields": [
+      "editing",
+      "方案编辑表单用输入框、文本域及优先级选择维护方案正文和可增删的任务草案。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleQualityPanel.tsx": {
+    "AcceptanceForm": [
+      "editing",
+      "人工验收表单逐条选择结论、关联可用证据并填写代码快照后登记验收记录。"
+    ],
+    "LifecycleQualityPanel": [
+      "workspace",
+      "功能质量页读取功能标准、任务和证据覆盖，支持刷新代码快照、查看来源及登记逐条人工验收。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleQualityView.tsx": {
+    "LifecycleQualityView": [
+      "display",
+      "质量待办按功能原生状态和质量状态筛选队列，选择功能后进入对应质量与验收详情。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleRelationDialog.tsx": {
+    "LifecycleRelationDialog": [
+      "editing",
+      "建立追溯关系时选择本项目已有功能或任务，也可填写新功能及验收标准后创建并关联。"
+    ],
+    "LifecycleUnlinkDialog": [
+      "actions",
+      "关系图解除弹窗核对来源与端点版本，确认后只删除追溯关系并保留两端业务对象。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleReleaseForms.tsx": {
+    "LifecyclePublishDialog": [
+      "editing",
+      "版本发布或撤回登记填写实际目标、方式和证据，按版本状态保存已发生的事实。"
+    ],
+    "LifecycleReleaseEditor": [
+      "editing",
+      "版本草稿表单编辑版本号、目标日期、变更和已知问题，并明确勾选纳入范围的功能与 Bug。"
+    ],
+    "LifecycleRetroDialog": [
+      "editing",
+      "版本复盘填写问题、原因和改进行动，选择反馈计划与类型后建立保留版本来源的新工作项。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleReleasesView.tsx": {
+    "LifecycleReleasesView": [
+      "workspace",
+      "版本页分页查看范围及证据快照，并提供维护草稿、登记发布撤回和复盘回流需求的流程。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleRoadmapView.tsx": {
+    "LifecycleRoadmapView": [
+      "display",
+      "研发路线图把已有起止日期画成区间或单日标记，列出未排程对象并可定位阶段、里程碑和工作项。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleViews.tsx": {
+    "DateValue": [
+      "display",
+      "工作项列表与看板把目标日期渲染为 time，无效日期显示待确认。"
+    ],
+    "ItemTitle": [
+      "navigation",
+      "工作项列表和看板的标题按钮单击选择对象，按 Enter 调用 onOpen 打开该对象详情。"
+    ],
+    "LifecycleBoard": [
+      "display",
+      "研发看板按对象类型或原生状态分列展示工作项，可折叠列并通过拖动或按钮发起需确认的状态操作。"
+    ],
+    "LifecycleList": [
+      "display",
+      "研发工作项表格展示状态、计划、负责人和日期，支持选中、多选、复制引用及导出当前条目。"
+    ],
+    "LifecycleToolbar": [
+      "selection",
+      "研发工作项工具条通过 Select 和 SearchField 选择计划范围、类型、状态、优先级及标题查询。"
+    ],
+    "OpenButton": [
+      "navigation",
+      "工作项列表和看板中调用 onOpen，把当前条目及触发元素传给完整详情入口。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/LifecycleWorkspace.tsx": {
+    "LifecycleWorkspace": [
+      "workspace",
+      "研发管理聚合工作项列表、看板、关系图、路线图、质量和版本视图，并编排新建、导入及详情操作。"
+    ]
+  },
+  "src/workbench/creative/development/lifecycle/RequirementImpact.tsx": {
+    "RequirementImpact": [
+      "display",
+      "需求行和详情按实现功能列出影响 Bug 及各自状态，支持展开更多记录和查看关联对象。"
+    ]
+  },
+  "src/workbench/creative/development/OverviewPanel.tsx": {
+    "OverviewPanel": [
+      "workspace",
+      "开发概览汇总事项、关联任务、研发计划和 Git 构建风险，给出待推进事项及模块入口。"
+    ]
+  },
+  "src/workbench/creative/development/ui.tsx": {
+    "D1Card": [
+      "layout",
+      "研发各页用 section 组织标题图标、操作、children 与可选页脚，划分独立业务区域。"
+    ],
+    "D1Chip": [
+      "display",
+      "Agent 接续和构建页用带 tone 与 size 的 span 展示状态、标记和可选小图标。"
+    ],
+    "D1DetailPane": [
+      "layout",
+      "开发事项详情按宿主情况放入 WorkbenchPageDetail 或 aside，并排列编号、元信息和关闭按钮。"
+    ],
+    "D1Empty": [
+      "feedback",
+      "研发卡片没有协作任务或记录时显示 children 说明及可选补建操作。"
+    ],
+    "D1Note": [
+      "feedback",
+      "Agent 接续与构建页用带语气的说明条呈现归档、读取范围或异常提示及后续操作。"
+    ],
+    "D1Stat": [
+      "display",
+      "研发概览以图标、标签和数值展示统计，事项页传入 onClick 与 pressed 后可切换对应筛选。"
+    ]
+  },
+  "src/workbench/creative/game/GameAcceptanceSection.tsx": {
+    "GameAcceptanceSection": [
+      "workspace",
+      "游戏对象验收与发布区域选择设计和构建基线，登记阻断、豁免、不可变验收决定及发布引用。"
+    ]
+  },
+  "src/workbench/creative/game/GameAssetEditor.tsx": {
+    "GameAssetEditor": [
+      "editing",
+      "游戏资源登记表单编辑名称、类型、路径和关联对象，重新定位模式通过 onSave 保存新的路径引用。"
+    ]
+  },
+  "src/workbench/creative/game/GameAssetRegistry.tsx": {
+    "GameAssetRegistry": [
+      "workspace",
+      "游戏资源区域筛选类型与路径状态、诊断路径，并编排登记、编辑、重新定位及打开文件操作。"
+    ]
+  },
+  "src/workbench/creative/game/GameAssetRow.tsx": {
+    "GameAssetRow": [
+      "display",
+      "资源登记列表逐行展示名称、类型、路径状态和关联事项，并提供编辑、重新定位及打开回调。"
+    ]
+  },
+  "src/workbench/creative/game/GameAssetsPanel.tsx": {
+    "GameAssetsPanel": [
+      "workspace",
+      "游戏资产模块入口按 projectId 重置内容会话，承载资源登记、引擎识别和制作事项页面。"
+    ],
+    "GameAssetsPanelContent": [
+      "workspace",
+      "游戏资产页组合文件引用登记、引擎自动识别或手动指定，以及制作事项的维护流程。"
+    ]
+  },
+  "src/workbench/creative/game/GameBuildsPanel.tsx": {
+    "GameBuildsPanel": [
+      "workspace",
+      "游戏构建与测试页分别维护人工构建和测试记录，展示状态、日志及产物路径引用。"
+    ]
+  },
+  "src/workbench/creative/game/GameContentDialog.tsx": {
+    "GameContentDialog": [
+      "workspace",
+      "游戏内容工作台管理对象及关系、工程实现引用和设计版本，并编排试玩、质量、交接及验收视图。"
+    ]
+  },
+  "src/workbench/creative/game/GameHandoffCreateForm.tsx": {
+    "GameHandoffCreateForm": [
+      "editing",
+      "对象交接表单选择制作任务和设计版本，编辑目标、边界、验收标准及上下文预算后保存交接包。"
+    ]
+  },
+  "src/workbench/creative/game/GameHandoffDeliveryForm.tsx": {
+    "GameHandoffDeliveryForm": [
+      "editing",
+      "成果回执表单填写提交人、摘要、变更文件、测试及证据和未验证范围，交给独立核验流程。"
+    ]
+  },
+  "src/workbench/creative/game/GameHandoffDetailSummary.tsx": {
+    "GameHandoffDetailSummary": [
+      "display",
+      "交接详情展示执行方、任务、固定对象版本、目标边界及上下文统计，并标出归档或过期交接。"
+    ]
+  },
+  "src/workbench/creative/game/GameHandoffReportList.tsx": {
+    "GameHandoffReportList": [
+      "display",
+      "交接记录列表逐条展示回执的完成项、提交引用、测试证据、未验证范围和核验状态。"
+    ]
+  },
+  "src/workbench/creative/game/GameHandoffSection.tsx": {
+    "GameHandoffSection": [
+      "workspace",
+      "对象 Agent 交接区编排新建交接包、成果回执、独立核验及取消流程，并保留历次回执可追溯。"
+    ]
+  },
+  "src/workbench/creative/game/GameHandoffVerifyForm.tsx": {
+    "GameHandoffVerifyForm": [
+      "editing",
+      "独立核验表单选择结论、填写核验人与核验说明，通过 submitVerify 登记最新回执的核验结果。"
+    ]
+  },
+  "src/workbench/creative/game/GameObjectWorkbench.tsx": {
+    "GameObjectWorkbench": [
+      "layout",
+      "内容对象工作台用 SectionTabs 和保留挂载的 tabpanel 组织设计、制作、试玩、质量与交接插槽。"
+    ]
+  },
+  "src/workbench/creative/game/GamePlaytestSection.tsx": {
+    "GamePlaytestSection": [
+      "workspace",
+      "游戏对象试玩区登记绑定构建或外部版本的试玩会话，追加观察并维护解决、忽略和事项关联。"
+    ]
+  },
+  "src/workbench/creative/game/GameQualitySection.tsx": {
+    "GameQualitySection": [
+      "workspace",
+      "游戏对象质量区维护测试用例、关联已登记构建并追加测试运行，保存历史用例快照和实际结果。"
+    ]
+  },
+  "src/workbench/creative/game/lifecycle/DecisionForm.tsx": {
+    "DecisionForm": [
+      "editing",
+      "游戏阶段评审表单填写决定理由，按返工或新迭代模式选择阶段、反馈及制作事项后调用 onSave。"
+    ]
+  },
+  "src/workbench/creative/game/lifecycle/EvidenceForm.tsx": {
+    "EvidenceForm": [
+      "editing",
+      "游戏生命周期证据表单选择类型并填写来源、发生时间和引用，发布证据还可填写版本、产物及回滚方案。"
+    ]
+  },
+  "src/workbench/creative/game/lifecycle/EvidenceReference.tsx": {
+    "EvidenceReference": [
+      "selection",
+      "阶段证据表单按证据类型读取构建、测试或设计候选，也允许明确输入关联记录 ID。"
+    ]
+  },
+  "src/workbench/creative/game/lifecycle/GameLifecyclePanel.tsx": {
+    "GameLifecyclePanel": [
+      "workspace",
+      "游戏生命周期模块检查项目类型并按 projectId 创建阶段、门禁、证据及评审的工作会话。"
+    ],
+    "LifecycleWorkspace": [
+      "workspace",
+      "游戏研发页展示当前迭代和阶段门禁，编排证据登记、评审返工、新迭代及历史记录。"
+    ]
+  },
+  "src/workbench/creative/game/lifecycle/GateEvidenceDialog.tsx": {
+    "GateEvidenceDialog": [
+      "display",
+      "点击阶段评审依据后读取当前或更早历史证据，并在弹窗中展示该证据详情。"
+    ]
+  },
+  "src/workbench/creative/game/lifecycle/LifecycleJournal.tsx": {
+    "EvidenceDetail": [
+      "display",
+      "阶段依据弹窗和证据记录展开区列出来源、发生时间、登记人、关联记录、产物哈希及回滚方案。"
+    ],
+    "LifecycleJournal": [
+      "display",
+      "游戏研发生命周期的记录区按游标加载更早事件与证据，合并后交给 Records 展示。"
+    ],
+    "Records": [
+      "display",
+      "游戏阶段记录以可展开列表分别展示证据或评审事件的时间、迭代、阶段和理由。"
+    ]
+  },
+  "src/workbench/creative/general/MaterialsPanel.tsx": {
+    "MaterialsPanel": [
+      "workspace",
+      "通用项目资料页按类型浏览并维护文件、目录、链接和笔记引用，可选择本地路径及打开关联资源。"
+    ]
+  },
+  "src/workbench/creative/general/MilestonesPanel.tsx": {
+    "MilestonesPanel": [
+      "workspace",
+      "通用项目阶段页汇总真实进度，应用项目模板并维护关联事项和任务的里程碑。"
+    ]
+  },
+  "src/workbench/creative/ModuleBoundary.tsx": {
+    "ModuleBoundary": [
+      "infrastructure",
+      "制作模块的 React 错误边界捕获渲染异常、记录堆栈，并允许重置错误后重试当前模块。"
+    ]
+  },
+  "src/workbench/creative/novel/AbilityDetailView.tsx": {
+    "AbilityDetailView": [
+      "display",
+      "世界观能力条目详情展示简介、标签、真实章节引用和同类条目统计，提供编辑入口并明确缺失字段。"
+    ]
+  },
+  "src/workbench/creative/novel/ArcDeletionDialog.tsx": {
+    "ArcDeletionDialog": [
+      "actions",
+      "删除人物弧光或节点前用 ConfirmDialog 呈现关联影响，确认后把具体删除目标交回 onConfirm。"
+    ]
+  },
+  "src/workbench/creative/novel/BriefNoteExcerpt.tsx": {
+    "BriefNoteExcerpt": [
+      "actions",
+      "故事企划中的摘录按钮打开本书关联笔记选择弹窗，开始把笔记内容追加到草稿的流程。"
+    ],
+    "BriefNoteExcerptDialog": [
+      "editing",
+      "企划摘录弹窗分页选择本书笔记、核对正文并选目标字段，确认后只追加到企划草稿。"
+    ]
+  },
+  "src/workbench/creative/novel/ChapterContextPanel.tsx": {
+    "ChapterContextPanel": [
+      "editing",
+      "正文旁的本章资料面板维护人物与设定引用、出现类型、本章备注和顺序，并保存章节关联。"
+    ]
+  },
+  "src/workbench/creative/novel/CharacterArcPanel.tsx": {
+    "ArcFields": [
+      "editing",
+      "人物弧光字段区编辑名称、状态、排序、概述以及初始信念、目标、缺陷、挑战和终局状态。"
+    ],
+    "ArcJourneyBody": [
+      "display",
+      "所选人物弧光以成长阶段和关键事件时间线展示初始信念、转折、终局及关联章节场景。"
+    ],
+    "ArcList": [
+      "navigation",
+      "人物弧光侧栏搜索并选择人物，再通过弧光标题切换成长轨迹详情，同时提供新建和删除入口。"
+    ],
+    "ArcMainEmpty": [
+      "feedback",
+      "成长轨迹主区未选人物或弧光时，在 WorkspacePanel 中展示 EmptyState 和下一步操作。"
+    ],
+    "AuxDegradedNote": [
+      "feedback",
+      "关系阶段辅助数据读取失败时说明是否正在展示旧数据，并提供重新读取按钮。"
+    ],
+    "CharacterArcPanel": [
+      "workspace",
+      "人物弧光模块组合人物选择、成长轨迹、弧光节点编辑和独立的关系阶段维护，并管理只读及草稿冲突。"
+    ],
+    "NodeEditor": [
+      "editing",
+      "弧光节点编辑区填写标题和类型，并选择章节、场景、时间事件或大纲 Beat 后保存节点。"
+    ],
+    "RelationStagePanel": [
+      "workspace",
+      "关系阶段视图选择人物关系，浏览阶段历史并创建、编辑或删除关联章节场景和事件的阶段记录。"
+    ],
+    "RetryButton": [
+      "actions",
+      "弧光节点及关系阶段读取失败时以重试按钮调用所属数据源传入的 onClick。"
+    ]
+  },
+  "src/workbench/creative/novel/CharactersPanel.tsx": {
+    "CharactersPanel": [
+      "workspace",
+      "人物档案页搜索分页列表、查看与编辑性格动机及阵营，维护人物关系和出场章节。"
+    ]
+  },
+  "src/workbench/creative/novel/ContinuityPanel.tsx": {
+    "ContinuityPanel": [
+      "workspace",
+      "连续性检查页配置范围和规则、运行检查并浏览 Finding，记录作者确认的状态及处理历史。"
+    ],
+    "Detail": [
+      "display",
+      "连续性问题详情对比证据和时间状态，展示处理历史，并允许填写处理原因后确认问题状态。"
+    ],
+    "EvidenceIcon": [
+      "display",
+      "连续性证据行按章节场景、线索、时间事件或人物引用类型返回对应定位图标。"
+    ],
+    "FindingRow": [
+      "navigation",
+      "连续性问题列表按钮显示风险、规则及标题，单击调用 onSelect 切换当前问题详情。"
+    ]
+  },
+  "src/workbench/creative/novel/EntityDetailLayout.tsx": {
+    "EntityChapterList": [
+      "display",
+      "物品和能力详情把关联章节的标签及备注渲染成列表，供作者核对使用位置。"
+    ],
+    "EntityDetailCard": [
+      "layout",
+      "世界观实体详情用 section 包裹标题、提示及 children，组织简介和基础信息等区域。"
+    ],
+    "EntityDetailHeader": [
+      "layout",
+      "世界观详情头部排列类型图标、名称、元信息与编辑入口，并按归档状态控制入口。"
+    ],
+    "EntityDetailLayout": [
+      "layout",
+      "世界观实体详情把 main 放入主体区，把可选 rail 放入右侧 aside。"
+    ],
+    "EntityField": [
+      "display",
+      "实体详情的 dt 与 dd 展示字段标签和值，缺失信息明确显示暂未提供。"
+    ],
+    "EntityFieldList": [
+      "layout",
+      "组织、物品等实体详情以 dl 容纳 EntityField 字段行，形成描述列表结构。"
+    ],
+    "EntityMetaItem": [
+      "display",
+      "世界观实体标题旁用 span 呈现类型、成员数或章节引用等传入元信息和可选图标。"
+    ]
+  },
+  "src/workbench/creative/novel/EventDetailView.tsx": {
+    "EventDetailView": [
+      "display",
+      "世界观事件条目显示简介、标签和按章节引用派生的呈现范围，对尚无数据的事件字段留明确占位。"
+    ]
+  },
+  "src/workbench/creative/novel/FactionDetailView.tsx": {
+    "FactionDetailView": [
+      "display",
+      "势力组织详情展示简介、标签、已加载核心成员与章节关联，并把未提供的组织属性明确占位。"
+    ],
+    "MemberCard": [
+      "display",
+      "组织详情的成员卡显示姓名首字、正式姓名及别名，帮助作者识别已加载成员。"
+    ]
+  },
+  "src/workbench/creative/novel/ItemDetailView.tsx": {
+    "ItemDetailView": [
+      "display",
+      "物品详情显示简介、类型、标签、首次出现和关联章节，对来历及归属等缺失字段明确占位。"
+    ]
+  },
+  "src/workbench/creative/novel/novelGraph/NovelGraphStage.tsx": {
+    "NovelGraphStage": [
+      "display",
+      "设定图谱用 GraphCanvas 和 SVG 呈现已加载实体及关系线，支持缩放、聚焦和节点边选择。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelImportPlanDialog.tsx": {
+    "NovelImportPlanDialog": [
+      "actions",
+      "外部资料导入前展示新建、更新、溯源、跳过及冲突计划，确认后调用 onApply 应用计划。"
+    ],
+    "PlanStat": [
+      "display",
+      "导入预览用 strong 数字和 span 标签显示各处置类型的计划数量。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelOverviewSummary.tsx": {
+    "ActivityIcon": [
+      "display",
+      "小说总览的近期活动按章节、人物、世界观或时间线类型显示对应图标。"
+    ],
+    "FocusSuggestionList": [
+      "navigation",
+      "小说总览把写作建议显示为按钮列表，单击 suggestion.run 进入建议对应的下一步。"
+    ],
+    "NovelOverviewSummary": [
+      "workspace",
+      "小说总览汇总字数、卷章进度、近期活动和创作关注项，并提供继续正文及制作模块入口。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelSourceConflictHistory.tsx": {
+    "NovelSourceConflictHistory": [
+      "display",
+      "外部资料冲突区读取已解决记录，列出章节、处置结果与时间，供作者追查导入处理。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelSourcePreview.tsx": {
+    "NovelSourcePreview": [
+      "display",
+      "来源文件预览展示编码、字符行数、各分节边界和文本开头，并允许逐节排除导入内容。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelSourcesConflicts.tsx": {
+    "NovelSourcesConflicts": [
+      "actions",
+      "导入冲突区对具体章节提供保留本地、采用来源及解除关联，替换正文前再次确认。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelSourcesDialog.tsx": {
+    "NovelSourcesDialog": [
+      "workspace",
+      "外部资料弹窗组合来源目录扫描、文件选择、分节预览、导入计划和冲突解决流程。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelSourcesFileList.tsx": {
+    "NovelSourcesFileList": [
+      "selection",
+      "外部资料文件区按路径和状态查找文件，用复选框选择导入文件并可触发切分预览。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelSourcesToolbar.tsx": {
+    "NovelSourcesToolbar": [
+      "actions",
+      "外部资料工具条选择来源目录，提供添加、扫描、取消扫描和解除登记操作并显示扫描进度。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelTextExportPanel.tsx": {
+    "NovelTextExportPanel": [
+      "actions",
+      "出版页导出已保存全书 TXT，显示分页导出历史和每次章节版本，并可打开已导出文件。"
+    ]
+  },
+  "src/workbench/creative/novel/PlotlineBoard.tsx": {
+    "PlotlineBoard": [
+      "editing",
+      "故事规划的剧情线编辑器维护名称、类型、摘要及顺序，删除前展示节点关联影响并保留大纲节点。"
+    ]
+  },
+  "src/workbench/creative/novel/ProjectProgressPanel.tsx": {
+    "ProjectProgressPanel": [
+      "workspace",
+      "小说项目推进页汇总写作目标、章节场景、事项和计划快照，并提供对应推进入口。"
+    ]
+  },
+  "src/workbench/creative/novel/PublishOverviewPanel.tsx": {
+    "PublishOverviewPanel": [
+      "workspace",
+      "出版与交付页核对目录、正文阅读和准备清单，组合全书文本导出及每章交付版本记录。"
+    ]
+  },
+  "src/workbench/creative/novel/RefSection.tsx": {
+    "RefSection": [
+      "editing",
+      "人物及设定档案的章节引用区选择章节、人物出现类型和备注，保存或解除具体章节关联。"
+    ]
+  },
+  "src/workbench/creative/novel/ReviewPanel.tsx": {
+    "ReviewPanel": [
+      "workspace",
+      "修订与审校页管理轮次、检查维度和章节版本定位，编辑问题证据建议并保留状态变化历史。"
+    ],
+    "SeverityIcon": [
+      "display",
+      "审校问题行与详情按 critical、high、medium 等严重度呈现对应风险图标。"
+    ]
+  },
+  "src/workbench/creative/novel/RevisionPanel.tsx": {
+    "IssueRow": [
+      "navigation",
+      "修订总览问题按钮显示严重度、类型及状态，单击 onOpen 进入该审校问题。"
+    ],
+    "RevisionPanel": [
+      "workspace",
+      "修订总览按卷章选择快照、比较历史与当前正文，并关联展示审校问题及正文定位入口。"
+    ]
+  },
+  "src/workbench/creative/novel/ScenePlanningPanel.tsx": {
+    "ArchivedSceneBanner": [
+      "feedback",
+      "场景规划页用 status 横幅说明归档后无法新增、编辑、排序和删除，并指出恢复方式。"
+    ],
+    "CandidateMultiPicker": [
+      "selection",
+      "场景参与人物选择器搜索候选并以 checkbox 调用 onToggle，回显已选人物及读取状态。"
+    ],
+    "CandidateSinglePicker": [
+      "selection",
+      "场景字段中的 POV 人物或地点选择器搜索候选，以单选输入更新所选对象。"
+    ],
+    "Placeholder": [
+      "display",
+      "场景上下文或字段缺少可提供信息时，以统一占位 span 呈现 PLACEHOLDER 文案。"
+    ],
+    "SceneAside": [
+      "display",
+      "场景右栏汇总所属章节、字数、章节内顺序、更新时间及已保存的各类关联。"
+    ],
+    "SceneFields": [
+      "editing",
+      "场景基础信息区通过标题输入、POV 和地点选择及文本字段维护场景草稿。"
+    ],
+    "SceneLinks": [
+      "editing",
+      "场景关联区勾选人物、剧情线、大纲 Beat 和时间事件，按独立关联行保存参与对象。"
+    ],
+    "ScenePlanningContent": [
+      "workspace",
+      "场景规划会话组合卷章场景树、场景草稿、关联维护和上下文右栏，并处理排序与版本冲突。"
+    ],
+    "ScenePlanningPanel": [
+      "workspace",
+      "场景规划模块入口按 projectId 创建独立会话，承载目录浏览、场景编辑及关联维护。"
+    ],
+    "SceneTree": [
+      "navigation",
+      "场景侧栏按卷章分组，点击章节或场景按钮定位编辑对象，并支持展开分组和场景排序。"
+    ],
+    "SelectedCandidateChips": [
+      "selection",
+      "场景候选选择器以标签回显已选对象，点击移除按钮把对象 ID 传给 onRemove。"
+    ]
+  },
+  "src/workbench/creative/novel/SettingsGraphPanel.tsx": {
+    "DetailPanel": [
+      "display",
+      "设定关系图谱详情展示选中实体的基本信息、关联章节及关系路径，供作者核对局部网络。"
+    ],
+    "KindIcon": [
+      "display",
+      "设定图谱节点和路径片段按实体 kind 从 KIND_ICONS 取图标并绑定对应 data-kind。"
+    ],
+    "ListStage": [
+      "display",
+      "设定图谱列表视图用源、关系、目标三列表格展示可见关系，同时列出无可见关系的独立实体。"
+    ],
+    "PathNode": [
+      "display",
+      "图谱详情的关系路径片段把实体类型图标与 node.label 并排显示。"
+    ],
+    "RefsBlock": [
+      "display",
+      "图谱实体详情展示章节引用及读取状态，失败时提供重试而不把未知引用显示为无记录。"
+    ],
+    "SettingsGraphPanel": [
+      "workspace",
+      "设定关系图谱页读取人物、设定和关系，提供筛选、网络层级列表视图、路径核对与实体详情。"
+    ],
+    "TreeStage": [
+      "display",
+      "设定图谱层级视图按实体类型分组展示节点，选择节点后更新当前详情。"
+    ]
+  },
+  "src/workbench/creative/novel/shared.tsx": {
+    "ArchivedBanner": [
+      "feedback",
+      "人物、设定和审校页面用 status 横幅提示归档只读及恢复后才能修改的限制。"
+    ],
+    "Field": [
+      "layout",
+      "弧光、时间线等小说表单用 label 组织字段名称、可选提示与传入输入控件。"
+    ],
+    "FormSection": [
+      "layout",
+      "弧光节点及时间线表单以带标题、说明和 children 的 section 分隔各组编辑字段。"
+    ],
+    "LoadError": [
+      "feedback",
+      "本章资料和候选选择等读取失败时，用 alert 展示错误原文并提供 onRetry 重试入口。"
+    ],
+    "TagEditor": [
+      "editing",
+      "人物、审校及企划表单以文本输入解析逗号分隔标签，调用 onChange 更新标签数组。"
+    ]
+  },
+  "src/workbench/creative/novel/StoryBriefForm.tsx": {
+    "BriefForm": [
+      "editing",
+      "故事企划编辑器维护书名、题材、读者、卖点、主题和叙事约束，支持笔记摘录及保存草稿。"
+    ]
+  },
+  "src/workbench/creative/novel/StoryBriefHelp.tsx": {
+    "SpbMetaRow": [
+      "display",
+      "企划只读信息用 dt 与 dd 显示字段和值，空值显示未填写。"
+    ]
+  },
+  "src/workbench/creative/novel/StoryPlanningPanel.tsx": {
+    "OutlineBoard": [
+      "editing",
+      "大纲编辑器搜索和选择树节点，编辑标题摘要、父级及章节关联，并通过拖动调整同级顺序。"
+    ],
+    "StoryArchivedBanner": [
+      "feedback",
+      "故事规划页说明归档后企划、大纲和剧情线只读，恢复项目后才能继续修改。"
+    ],
+    "StoryPlanningPanel": [
+      "workspace",
+      "故事规划页以子视图组合故事企划、大纲结构与剧情线，协调数据刷新及未保存编辑状态。"
+    ]
+  },
+  "src/workbench/creative/novel/StoryThreadPanel.tsx": {
+    "StoryThreadPanel": [
+      "workspace",
+      "伏笔与线索页筛选条目，维护埋设与回收位置、关联证据和状态历史，并显示规则提醒。"
+    ],
+    "ThreadFields": [
+      "editing",
+      "线索表单编辑标题、类型、状态、重要度、条目说明以及预期和实际回收说明。"
+    ],
+    "ThreadHistory": [
+      "display",
+      "线索详情列出每次显式状态变化的日期、前后状态、原因及当时位置，说明记录不会随章节自动变更。"
+    ],
+    "ThreadLinksEditor": [
+      "editing",
+      "线索位置与证据编辑器按埋设、预期回收、实际回收或相关对象维护章节场景和人物等关联。"
+    ],
+    "ThreadPayoff": [
+      "display",
+      "线索回收概览展示当前状态、重要度以及埋设、预期和实际回收位置，并指出失效关联。"
+    ],
+    "ThreadWarnings": [
+      "feedback",
+      "线索详情把 warningsForThread 产生的提醒列成清单，提示作者核对后显式保存状态。"
+    ]
+  },
+  "src/workbench/creative/novel/TimelineDeleteConfirm.tsx": {
+    "TimelineDeleteConfirm": [
+      "actions",
+      "时间线删除确认展示将删除的事件、关系和呈现数量及解除的关联影响，确认后调用删除回调。"
+    ]
+  },
+  "src/workbench/creative/novel/TimelineFormNotice.tsx": {
+    "TimelineFormNotice": [
+      "feedback",
+      "时间线编辑遇到缺版本、冲突或待刷新时提示草稿保留，提供重新读取与放弃修改操作。"
+    ]
+  },
+  "src/workbench/creative/novel/TimelinePanel.tsx": {
+    "ArchivedTimelineBanner": [
+      "feedback",
+      "故事时间线顶部用 status 横幅说明归档后的新增、编辑及删除限制。"
+    ],
+    "CandidateMultiPicker": [
+      "selection",
+      "事件参与人物和关联设定选择器搜索候选，以复选框调用 onToggle 并回显已选项。"
+    ],
+    "CandidateSinglePicker": [
+      "selection",
+      "事件地点字段按关键词搜索候选，以单选输入更新所选对象及名称。"
+    ],
+    "SelectedCandidateChips": [
+      "selection",
+      "时间线候选选择区展示已选对象标签，并通过 onRemove 移除指定 ID 的选择。"
+    ],
+    "TimelineBoard": [
+      "display",
+      "故事事件主视图按列表或泳道呈现事件，支持人物剧情线等条件筛选及事件选择。"
+    ],
+    "TimelineDetail": [
+      "editing",
+      "事件详情通过字段、时间关系、参与方和叙事呈现页签维护当前事件，分别保存字段与关联。"
+    ],
+    "TimelineDetailRail": [
+      "display",
+      "事件详情右栏汇总前置后续及因果关系、参与方和叙事呈现，提供跳转相应维护页签的入口。"
+    ],
+    "TimelineFields": [
+      "editing",
+      "事件字段表单填写名称摘要、时间类型精度、原始时间语义及相对锚点和地点。"
+    ],
+    "TimelineLinks": [
+      "editing",
+      "事件参与方编辑器搜索并选择人物、设定、剧情线和大纲节点，维护独立保存的事件关联。"
+    ],
+    "TimelinePanel": [
+      "workspace",
+      "故事时间线模块按项目重建会话，承载事件视图、详情编辑和时间及叙事关联维护。"
+    ],
+    "TimelinePanelSession": [
+      "workspace",
+      "时间线工作会话协调事件、关系和辅助数据读取，组合事件主视图及可保存的详情编辑区。"
+    ],
+    "TimelinePresentations": [
+      "editing",
+      "事件叙事呈现区列出已有呈现，选择章节场景、读者接触顺序与方式后新增或删除呈现记录。"
+    ],
+    "TimelineRelations": [
+      "editing",
+      "事件时间关系区选择目标事件、关系类型和硬软约束，保存或删除早于、因果等有向关系。"
+    ]
+  },
+  "src/workbench/creative/novel/WorldviewPanel.tsx": {
+    "WorldviewPanel": [
+      "workspace",
+      "世界观页按地点、组织、物品、能力和事件浏览设定，展示类型专属详情并维护条目及章节引用。"
+    ]
+  },
+  "src/workbench/GenericItemsPanel.tsx": {
+    "GenericItemsPanel": [
+      "workspace",
+      "项目通用事项页按阶段分组浏览，支持快速添加、状态筛选切换和条目详情编辑。"
+    ]
+  },
+  "src/workbench/ManuscriptDeleteDialog.tsx": {
+    "ManuscriptDeleteDialog": [
+      "actions",
+      "删除卷章前查询并展示正文、快照及各业务关联的影响，让作者明确选择先保存或丢弃草稿。"
+    ]
+  },
+  "src/workbench/NovelManuscriptPanel.tsx": {
+    "NovelManuscriptPanel": [
+      "editing",
+      "小说正文编辑器维护卷章目录、标题和正文，处理自动保存与多端冲突，并在侧栏维护本章资料。"
+    ]
+  },
+  "src/workbench/pageDetail.tsx": {
+    "WorkbenchDetailEmpty": [
+      "feedback",
+      "工作台详情栏缺少选中内容时，以图标和传入说明呈现空态。"
+    ],
+    "WorkbenchDetailFacts": [
+      "display",
+      "任务、研发对象及多种页面的详情栏用 dl 展示传入的标签和值，并过滤空行。"
+    ],
+    "WorkbenchDetailHostProvider": [
+      "infrastructure",
+      "工作台壳层和剪贴板详情向后代提供右栏 HTMLElement 宿主，供页面详情通过 Portal 投送内容。"
+    ],
+    "WorkbenchPageDetail": [
+      "layout",
+      "各工作台页面把标题、操作和 children 组成详情卡并投送到右栏，隐藏保活页面时停止投送。"
+    ]
+  },
+  "src/workbench/ProjectContext.tsx": {
+    "ProjectContextProvider": [
+      "infrastructure",
+      "工作台壳层通过 React Context 向后代提供当前项目上下文 value，本身不渲染业务界面。"
+    ]
+  },
+  "src/workbench/projectManagement/CapabilityView.tsx": {
+    "CapabilityView": [
+      "workspace",
+      "项目能力页管理能力需求与掌握差距，组合列表、需求编辑和知识库、Skill 等资源关联。"
+    ],
+    "RequirementForm": [
+      "editing",
+      "能力需求表单填写名称类别、必要程度、当前与目标掌握程度及需求状态，提交项目能力需求。"
+    ],
+    "ResourceSection": [
+      "editing",
+      "能力资源区选择知识库、Skill、MCP、Agent 或工作流建立关联，并可校验可用性和解除有权限的关联。"
+    ]
+  },
+  "src/workbench/projectManagement/DeliveryView.tsx": {
+    "DeletedDeliverables": [
+      "display",
+      "交付页只读列出已删除交付物及删除时间，保留查看验收历史的入口。"
+    ],
+    "DeliverableDetail": [
+      "display",
+      "交付物详情显示类型、阶段、文件链接、交付证据及提交验收时间，并可打开实际文件或外链。"
+    ],
+    "DeliverableForm": [
+      "editing",
+      "交付物登记表单编辑名称、类型、关联阶段、文件路径、外部链接及排序，通过 onSubmit 保存。"
+    ],
+    "DeliverableHistory": [
+      "display",
+      "交付物详情和已删除记录中读取并列出验收历史，加载失败时保留错误和重试入口。"
+    ],
+    "DeliveryView": [
+      "workspace",
+      "项目交付页按状态查看交付物，编排登记、编辑、提交验收及历史追溯，并保留已删除记录入口。"
+    ]
+  },
+  "src/workbench/projectManagement/GoalsSection.tsx": {
+    "GoalsSection": [
+      "editing",
+      "结构化目标区搜索与筛选目标，编辑父目标、衡量指标和状态，删除前核对级联子目标影响。"
+    ]
+  },
+  "src/workbench/ProjectManagementPanel.tsx": {
+    "PlanView": [
+      "workspace",
+      "目标与计划视图组合项目基本信息、结构化目标、当前阻塞、阶段和里程碑，并提供来源详情入口。"
+    ],
+    "ProjectManagementPanel": [
+      "workspace",
+      "项目或研发管理页读取项目根快照，通过视图切换组织目标计划、能力、交付和研发工作项流程。"
+    ]
+  },
+  "src/workbench/ProjectOverviewCards.tsx": {
+    "ProjectOverviewCards": [
+      "display",
+      "项目概览按布局卡片展示真实项目信息、事项目录、关联任务及类型能力状态，并提供相关模块入口。"
+    ]
+  },
+  "src/workbench/ProjectPlanContainers.tsx": {
+    "ProjectPlanContainers": [
+      "workspace",
+      "项目计划管理入口按 projectId 创建独立会话，承载计划清单、新建恢复和当前计划切换。"
+    ],
+    "ScopedContainers": [
+      "workspace",
+      "计划管理会话核对幂等创建结果，展示计划清单并提供新建、激活和恢复计划的确认流程。"
+    ]
+  },
+  "src/workbench/ProjectSettingsPanel.tsx": {
+    "ProjectSettingsPanel": [
+      "editing",
+      "项目设置维护名称、根目录、目标日期和描述，并配置开发仓库关联及项目资源，保存时保留版本冲突草稿。"
+    ]
+  },
+  "src/workbench/ProjectTaskLinksPanel.tsx": {
+    "ProjectTaskLinksPanel": [
+      "workspace",
+      "任务关联页选择任务来源并筛选候选，建立或解除项目任务关系，遇到功能或需求阻塞时展示可定位来源。"
+    ]
+  },
+  "src/workbench/ProjectWorkspaceEmpty.tsx": {
+    "ProjectWorkspaceEmpty": [
+      "feedback",
+      "没有工作空间项目时说明专业模块与全局功能的关系，并提供新建项目按钮。"
+    ]
+  },
+  "src/workbench/ProjectWorkspaceHeader.tsx": {
+    "ProjectWorkspaceHeader": [
+      "layout",
+      "项目页头组织项目名、类型状态、目标、根目录与项目设置操作，并在窄窗把操作收进更多菜单。"
+    ]
+  },
+  "src/workbench/ProjectWorkspacePanel.tsx": {
+    "ProjectWorkspacePanel": [
+      "workspace",
+      "项目工作空间编排专属导航、概览、管理、专业制作模块和设置，协调项目切换、草稿守卫及对象定位。"
+    ]
+  },
+  "src/workbench/TaskIssueBlockers.tsx": {
+    "TaskIssueBlockers": [
+      "feedback",
+      "任务解除关联受阻时查询反向需求或 Bug，说明解除顺序并提供具体阻塞对象入口。"
+    ]
+  },
+  "src/workbench/WorkbenchBuildStatus.tsx": {
+    "WorkbenchBuildStatus": [
+      "display",
+      "工作台状态栏显示构建提交信息，详情弹窗对照打包元数据与运行时 Git 探测并可复制诊断 JSON。"
+    ]
+  },
+  "src/workbench/WorkbenchContextPane.tsx": {
+    "Unavailable": [
+      "feedback",
+      "工作台上下文区读取不到关联来源时，以静态文字解释该区域不可用。"
+    ],
+    "WorkbenchContextPane": [
+      "display",
+      "工作台右栏汇总当前任务、项目目录、开发仓库和 Agent 的真实上下文，并提供对应对象入口。"
+    ]
+  },
+  "src/workbench/WorkbenchHome.tsx": {
+    "WorkbenchHome": [
+      "workspace",
+      "工作台首页组合今日任务、项目、Agent、资源和工作流概览，点击具体对象可继续对应工作。"
+    ]
+  },
+  "src/workbench/WorkbenchPageHeader.tsx": {
+    "WorkbenchPageHeader": [
+      "layout",
+      "任务、项目和资源等工作台页面统一排列图标、标题、副标题、元信息和操作插槽。"
+    ]
+  },
+  "src/workbench/WorkbenchPinButton.tsx": {
+    "WorkbenchPinButton": [
+      "actions",
+      "标题栏置顶按钮通过 useWorkbenchPin.toggle 切换原生窗口置顶，并回显 pressed 与忙碌状态。"
+    ]
+  },
+  "src/workbench/WorkbenchPresetMenu.tsx": {
+    "WorkbenchPresetMenu": [
+      "selection",
+      "标题栏视觉主题菜单以 DropdownMenu 展示预设选项，当前名称进入触发器标签。"
+    ]
+  },
+  "src/workbench/WorkbenchShell.tsx": {
+    "RouteBoundary": [
+      "infrastructure",
+      "工作台每个功能槽位包装 ErrorBoundary，限制渲染错误影响范围并在重新进入页面时重置错误。"
+    ],
+    "RouteSlot": [
+      "infrastructure",
+      "工作台路由槽位通过 FeatureView 按需加载页面，提供 active 上下文、保活显隐和独立错误边界。"
+    ],
+    "WorkbenchShell": [
+      "workspace",
+      "桌面工作台主壳组合全局导航、项目上下文、功能路由、详情栏和状态栏，协调窗口及未保存内容生命周期。"
+    ]
+  },
+  "src/workbench/WorkbenchThemeMenu.tsx": {
+    "WorkbenchThemeMenu": [
+      "selection",
+      "标题栏颜色模式菜单展示 useThemeMenuItems 的选项及当前模式图标，供用户切换配色。"
+    ]
+  },
+  "src/workbench/workbenchTitlebarItems.tsx": {
+    "PRESET_ICON": [
+      "display",
+      "此导出绑定 lucide Palette，作为 WorkbenchPresetMenu 标题栏视觉主题触发按钮的图标。"
+    ]
+  },
+  "src/workbench/WorkbenchToolbarMore.tsx": {
+    "WorkbenchToolbarMore": [
+      "actions",
+      "窄窗标题栏更多菜单整合颜色模式、视觉预设和置顶操作，复用各操作的数据及回调。"
+    ]
+  },
+  "src/workbench/WorkbenchWindowControls.tsx": {
+    "WorkbenchWindowControls": [
+      "actions",
+      "工作台标题栏提供原生最小化、最大化还原和关闭按钮，关闭交给保存事务协调器并回显忙碌状态。"
+    ]
+  },
+  "src/workbench/WorkspaceNavigation.tsx": {
+    "WorkspaceNavigation": [
+      "navigation",
+      "项目专属侧栏按分组和模块入口切换工作内容，支持折叠及进入模块显隐排序编辑。"
+    ]
+  },
+  "src/workbench/WorkspaceSplit.tsx": {
+    "WorkspaceSplit": [
+      "layout",
+      "正文、人物及全局业务页面以 aside 和主体构成分栏，提供拖动、键盘及双击重置侧栏宽度。"
+    ]
+  },
+  "src/workspace/ProjectLayoutEditor.tsx": {
+    "ProjectLayoutEditor": [
+      "editing",
+      "模块布局弹窗调整项目导航分组和模块顺序及显隐，保存当前项目布局并固定概览入口。"
+    ]
+  },
+  "src/workspace/ProjectWorkspaceExtras.tsx": {
+    "ProjectProgressCard": [
+      "display",
+      "项目概览展示通用事项和关联任务的真实完成度、状态数量及读取失败时的旧数据提示。"
+    ],
+    "ProjectResourcesCard": [
+      "editing",
+      "项目资源区搜索已有笔记、选择 Agent 会话或填写产物路径，登记和解除关联并分页查看已有资源。"
+    ]
+  },
+  "src/workspace/WorkspaceApp.tsx": {
+    "WorkspaceApp": [
+      "infrastructure",
+      "工作空间 WebView 根入口观察设置就绪状态并记录启动阶段，挂载实际承载业务的 WorkbenchShell。"
+    ]
+  }
+}

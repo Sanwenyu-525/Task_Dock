@@ -1,0 +1,1632 @@
+{
+  "src/components/actions/ActionCenterPanel.tsx": {
+    "ActionCenterPanel": [
+      "workspace",
+      "聚合需介入、通知、历史和运行态，供用户筛选行动并查看任务上下文、标记处理结果。"
+    ]
+  },
+  "src/components/agents/AgentPanel.tsx": {
+    "AgentLiveOverflow": [
+      "display",
+      "在运行监控中列出快照之外的实时会话，并按页继续读取，让用户查看超出首屏上限的记录。"
+    ],
+    "AgentLiveOverflowItem": [
+      "display",
+      "显示单个实时会话的标题、来源、状态与轮次数，展开后呈现该会话的实时轮次。"
+    ],
+    "AgentNode": [
+      "display",
+      "将 Agent 的连接状态、真实实例和会话组织成可展开树，供运行监控核对执行归属。"
+    ],
+    "AgentOnboardView": [
+      "workspace",
+      "串联接入配置预览、确认安装、真实链路验证与结果，供用户完成 Agent 接入流程。"
+    ],
+    "AgentPanel": [
+      "workspace",
+      "整合运行监控、历史搜索、统计与来源接入管理，供用户管理 Agent 到会话和任务的完整链路。"
+    ],
+    "AgentRunCard": [
+      "display",
+      "在会话轮次列表显示任务标题、执行状态、时间和待处理数，并提供待办转任务入口。"
+    ],
+    "CustomSourceForm": [
+      "editing",
+      "提供来源 ID、显示名称输入及注册删除回调，供用户维护自定义 Agent 来源。"
+    ],
+    "EndpointInfo": [
+      "display",
+      "展示 HTTP 事件端点、鉴权令牌和文件投递路径，供接入者查看或复制上报配置。"
+    ],
+    "HistorySearchResults": [
+      "display",
+      "呈现后端分页命中的历史会话及真实来源实例标签，供用户查看搜索结果并继续加载。"
+    ],
+    "LiveRunsPager": [
+      "display",
+      "为展开的会话读取并显示实时轮次卡片，供监控用户继续查看快照外轮次。"
+    ],
+    "RunList": [
+      "display",
+      "分区显示某会话的实时与历史轮次、数量和分页结果，供用户追溯执行记录。"
+    ],
+    "SessionList": [
+      "display",
+      "在实例下展示实时和历史会话并保留定位目标，供用户展开、刷新和分页追溯会话。"
+    ],
+    "SessionNode": [
+      "display",
+      "展示会话标识、状态、轮次数和关联规划，供用户展开记录或按来源能力恢复会话。"
+    ],
+    "SourceCard": [
+      "display",
+      "展示发现来源的健康状态、接入方式和配置目录，并附连接验证入口供用户判断接入情况。"
+    ]
+  },
+  "src/components/agents/AgentPlanningLinks.tsx": {
+    "AgentPlanningLinks": [
+      "navigation",
+      "列出当前 Agent 会话关联的规划功能，并通过打开回调跳到对应项目和功能。"
+    ]
+  },
+  "src/components/agents/MockControls.tsx": {
+    "MockControls": [
+      "actions",
+      "在开发者设置收集模拟标题和结果后启动状态跃迁场景，供开发者触发通知与任务联动验证。"
+    ]
+  },
+  "src/components/agents/operations/AgentOperationHighlight.tsx": {
+    "AgentOperationHighlight": [
+      "feedback",
+      "按资源 ID 查询 Agent 操作并给任务、笔记等宿主元素附加操作高亮与状态指示。"
+    ]
+  },
+  "src/components/agents/operations/AgentOperationIndicator.tsx": {
+    "AgentOperationIndicator": [
+      "feedback",
+      "把正在执行或已结束的 Agent 操作渲染成状态芯片，供用户即时辨认资源操作结果。"
+    ]
+  },
+  "src/components/agents/operations/AgentOperationTimeline.tsx": {
+    "AgentOperationTimeline": [
+      "display",
+      "按时间列出 Agent、动作、资源、接口和修订号，供功能详情与接入页追溯操作记录。"
+    ]
+  },
+  "src/components/agents/operations/AgentOperationWindowFeedback.tsx": {
+    "AgentOperationWindowFeedback": [
+      "feedback",
+      "检测外部 Agent 正在操作或 CLI 回执后显示窗口反馈层，让用户感知工作台发生操作。"
+    ]
+  },
+  "src/components/agents/stats/AgentStatsView.tsx": {
+    "AgentStatsView": [
+      "workspace",
+      "组合时间与来源筛选、统计卡、趋势和会话表，供用户分析真实或测试 Agent 工作时间。"
+    ],
+    "SourceRow": [
+      "display",
+      "在来源统计表展示执行等待时长、完成失败数与失败率，缺少事件明细时明确显示未知。"
+    ],
+    "StatCard": [
+      "display",
+      "用图标、标签、数值和说明展示一项 Agent 汇总指标，供统计页对比执行与等待数据。"
+    ]
+  },
+  "src/components/agents/stats/WorkTimeTrend.tsx": {
+    "WorkTimeTrend": [
+      "display",
+      "将趋势点绘成带刻度的 SVG 柱图，供统计页用户比较各时间段工作时长。"
+    ]
+  },
+  "src/components/apps/AppsPanel.tsx": {
+    "AppsPanel": [
+      "workspace",
+      "组合应用分类、网格、运行状态、收藏与配置详情，供用户发现、启动和管理本机应用。"
+    ]
+  },
+  "src/components/apps/browser/BrowserWorkspace.tsx": {
+    "BrowserWorkspace": [
+      "workspace",
+      "整合网址分区、卡片、批量操作与编辑对话框，供用户管理常用网址并用外部浏览器打开。"
+    ],
+    "Icon": [
+      "display",
+      "读取网址分区配置的图标并在分区导航和标题处绘制，帮助用户识别当前网址分组。"
+    ]
+  },
+  "src/components/apps/browser/WebsiteEditorDialog.tsx": {
+    "WebsiteEditorDialog": [
+      "editing",
+      "提供网址、名称、分区和打开浏览器表单及保存校验，供用户新增或修改常用网址。"
+    ]
+  },
+  "src/components/apps/browser/WebsiteFavicon.tsx": {
+    "WebsiteFavicon": [
+      "display",
+      "读取网址图标缓存并在失败时显示站点首字母，供网址卡片稳定呈现站点标识。"
+    ]
+  },
+  "src/components/apps/TargetEditForm.tsx": {
+    "TargetEditForm": [
+      "editing",
+      "编辑应用显示名、启动参数、工作目录、窗口提示和收藏隐藏状态，并确认保存或放弃更改。"
+    ]
+  },
+  "src/components/capability/AgentAccessSection.tsx": {
+    "AgentAccessSection": [
+      "workspace",
+      "聚合 Agent 接口状态、操作时间线、授权策略和同步冲突，供接入管理者查看与配置访问能力。"
+    ]
+  },
+  "src/components/capability/CapabilityCenterPanel.tsx": {
+    "CapabilityCenterPanel": [
+      "workspace",
+      "按页签承载知识库、Skill、MCP、上下文和配方，供用户在能力中心切换完整业务模块。"
+    ]
+  },
+  "src/components/capability/context/AssemblyPreviewPanel.tsx": {
+    "AssemblyPreviewPanel": [
+      "display",
+      "展示上下文组装后的分节、来源、排除项和预算占用，供用户运行预览后核对实际提供的上下文。"
+    ]
+  },
+  "src/components/capability/context/ProfileList.tsx": {
+    "ProfileList": [
+      "navigation",
+      "通过配置条目选择回调切换上下文详情，并显示默认与作用域标记，供用户定位要维护的配置。"
+    ]
+  },
+  "src/components/capability/context/ResourceConfigPanel.tsx": {
+    "ResourceConfigPanel": [
+      "editing",
+      "编辑上下文名称、规则、项目和知识库等资源绑定，通过草稿补丁回调维护配置。"
+    ]
+  },
+  "src/components/capability/context/ResourcePicker.tsx": {
+    "ResourcePicker": [
+      "selection",
+      "用可搜索组合框和可移除芯片维护已选资源 ID，供上下文配置选择知识库、Skill、工具或任务。"
+    ]
+  },
+  "src/components/capability/context/TaskBindingPanel.tsx": {
+    "TaskBindingPanel": [
+      "editing",
+      "提供项目、任务与配置选择及保存解绑回调，供用户修改任务使用的上下文配置。"
+    ]
+  },
+  "src/components/capability/context/TaskContextPanel.tsx": {
+    "TaskContextPanel": [
+      "workspace",
+      "协调项目任务候选、上下文绑定保存和组装预览对话框，供用户完成任务上下文绑定与检查。"
+    ]
+  },
+  "src/components/capability/ContextSection.tsx": {
+    "ContextSection": [
+      "workspace",
+      "组合配置列表、资源编辑、组装预览和任务绑定，并处理复制删除与未保存草稿确认。"
+    ]
+  },
+  "src/components/capability/knowledge/DocDetailColumn.tsx": {
+    "DocDetailColumn": [
+      "display",
+      "在知识文档详情列切换正文、分块、诊断和关联对象，供用户阅读并核对索引与来源信息。"
+    ]
+  },
+  "src/components/capability/knowledge/DocListColumn.tsx": {
+    "DocListColumn": [
+      "navigation",
+      "列出选中知识库的文档与搜索命中，通过选择文档回调打开详情，供用户找到目标资料。"
+    ]
+  },
+  "src/components/capability/knowledge/ImportDialog.tsx": {
+    "ImportDialog": [
+      "workspace",
+      "按文件、笔记、收集箱等来源收集导入参数并展示逐项报告和重试，供用户完成知识导入流程。"
+    ]
+  },
+  "src/components/capability/knowledge/KbEditDialog.tsx": {
+    "KbEditDialog": [
+      "editing",
+      "编辑知识库名称、描述、类型与归属并校验提交，供用户创建或修改知识库。"
+    ]
+  },
+  "src/components/capability/knowledge/KbNavColumn.tsx": {
+    "KbNavColumn": [
+      "navigation",
+      "按作用域列出知识库并在选择时切换文档列，供用户浏览库、收藏和处理失效归属。"
+    ]
+  },
+  "src/components/capability/knowledge/KnowledgeChunkList.tsx": {
+    "KnowledgeChunkList": [
+      "display",
+      "分页呈现文档索引块、命中标记和块正文，供知识库用户核对检索实际使用的内容。"
+    ]
+  },
+  "src/components/capability/knowledge/KnowledgeDocumentReader.tsx": {
+    "KnowledgeDocumentReader": [
+      "display",
+      "依据文档类型切换阅读与源码呈现，供用户阅读知识文档正文和格式化内容。"
+    ]
+  },
+  "src/components/capability/knowledge/LinkPickerField.tsx": {
+    "LinkPickerField": [
+      "editing",
+      "选择关联对象类型与候选并填写标签后添加，供用户为知识文档维护业务关联。"
+    ]
+  },
+  "src/components/capability/KnowledgeSection.tsx": {
+    "KnowledgeSection": [
+      "workspace",
+      "统筹知识库导航、文档搜索分页、阅读详情、导入与关联，供用户完成知识管理流程。"
+    ]
+  },
+  "src/components/capability/mcp/JsonBlock.tsx": {
+    "JsonBlock": [
+      "display",
+      "将 JSON 或指定语言内容高亮到 pre 代码块，供 MCP 概览和调试器阅读结构化返回值。"
+    ]
+  },
+  "src/components/capability/mcp/McpCallDebugger.tsx": {
+    "McpCallDebugger": [
+      "workspace",
+      "按工具输入 Schema 生成参数表单并处理风险确认、调用和响应查看，供用户调试外部 MCP 工具。"
+    ]
+  },
+  "src/components/capability/mcp/McpDetailPanel.tsx": {
+    "McpDetailPanel": [
+      "workspace",
+      "汇集服务器开关、连接测试及概览工具资源提示词历史页签，供用户检查和管理单个 MCP 服务。"
+    ]
+  },
+  "src/components/capability/mcp/McpHistoryTab.tsx": {
+    "McpHistoryTab": [
+      "display",
+      "分页展开 MCP 调用的时间、工具、耗时和错误，供用户追溯服务调用结果。"
+    ]
+  },
+  "src/components/capability/mcp/McpOverviewTab.tsx": {
+    "McpOverviewTab": [
+      "display",
+      "展示 MCP 传输、命令、环境键名、连接时间与服务器信息，供用户核对当前服务配置。"
+    ]
+  },
+  "src/components/capability/mcp/McpPromptsTab.tsx": {
+    "McpPromptsTab": [
+      "display",
+      "只读列出提示词名称、说明与参数并允许复制名称，供用户了解服务暴露的提示词。"
+    ]
+  },
+  "src/components/capability/mcp/McpResourcesTab.tsx": {
+    "McpResourcesTab": [
+      "display",
+      "只读列出资源 URI、说明和 MIME 类型并允许复制 URI，供用户查看服务资源清单。"
+    ]
+  },
+  "src/components/capability/mcp/McpServerList.tsx": {
+    "McpServerList": [
+      "navigation",
+      "通过服务器按钮选择详情并附连接状态和错误摘要，供用户定位要检查的 MCP 服务。"
+    ]
+  },
+  "src/components/capability/mcp/McpToolsTab.tsx": {
+    "McpToolsTab": [
+      "workspace",
+      "组合工具风险列表和选中工具的调用调试器，供用户选择工具并验证输入输出。"
+    ]
+  },
+  "src/components/capability/McpServersSection.tsx": {
+    "McpServersSection": [
+      "workspace",
+      "组合宿主状态、外部服务器列表、详情和新增编辑导出对话框，供用户维护 MCP 接入。"
+    ]
+  },
+  "src/components/capability/recipes/MultiPicker.tsx": {
+    "MultiPicker": [
+      "selection",
+      "以搜索组合框和移除芯片维护配方步骤的资源多选值，供用户选择步骤依赖。"
+    ]
+  },
+  "src/components/capability/recipes/RecipeList.tsx": {
+    "RecipeList": [
+      "navigation",
+      "按全局与项目分组列出配方并回调选中 ID，供用户切换配方编辑与运行详情。"
+    ]
+  },
+  "src/components/capability/recipes/RunChecker.tsx": {
+    "RunChecker": [
+      "workspace",
+      "组合运行项目选择、预检风险、执行取消和步骤输出历史，供用户检查并执行能力配方。"
+    ]
+  },
+  "src/components/capability/recipes/StepEditor.tsx": {
+    "StepEditor": [
+      "editing",
+      "提供步骤排序删除、资源与参数输入并回传步骤修改，供用户编排能力配方内容。"
+    ]
+  },
+  "src/components/capability/RecipesSection.tsx": {
+    "RecipesSection": [
+      "workspace",
+      "整合配方列表、名称步骤编辑、导入导出与预检执行，供用户管理能力编排流程。"
+    ]
+  },
+  "src/components/capability/skills/SkillCommandManual.tsx": {
+    "ManualBody": [
+      "display",
+      "读取命令手册并展示产出、评审标准及后续建议，供用户理解所选 Skill 命令的用法。"
+    ],
+    "SkillCommandManual": [
+      "display",
+      "展示所选命令手册和聊天请求文案，支持手册变体、复制与来源跳转，供用户准备使用 Skill。"
+    ]
+  },
+  "src/components/capability/skills/SkillCommandView.tsx": {
+    "SkillCommandView": [
+      "navigation",
+      "按命令分组与按钮切换手册并保留返回路径，供用户找到适合当前任务的 Skill 命令。"
+    ]
+  },
+  "src/components/capability/skills/SkillDetailPane.tsx": {
+    "SkillDetailPane": [
+      "workspace",
+      "组合 Skill 使用指南、安装信息、文件浏览与文档保存，供用户理解并维护选中 Skill。"
+    ]
+  },
+  "src/components/capability/skills/SkillEvidenceLine.tsx": {
+    "Icon": [
+      "display",
+      "按引用文件路径选择资源图标，在 Skill 说明中的文件链接旁提示资源类型。"
+    ],
+    "SkillEvidenceLine": [
+      "display",
+      "把指南文字中的资源引用渲染为带图标链接，供用户阅读步骤时打开对应文件。"
+    ]
+  },
+  "src/components/capability/skills/SkillFilePreview.tsx": {
+    "CodeSource": [
+      "display",
+      "将 Skill 源文件按语言高亮为代码行，超出预算时用纯文本供用户阅读。"
+    ],
+    "SkillFilePreview": [
+      "display",
+      "读取选中文件并呈现图片、Markdown 或源码及截断说明，供用户查看 Skill 实际资源内容。"
+    ]
+  },
+  "src/components/capability/skills/SkillFileTree.tsx": {
+    "SkillFileTree": [
+      "navigation",
+      "按目录展开、搜索和键盘导航选择 Skill 文件，通过文件回调切换右侧预览。"
+    ]
+  },
+  "src/components/capability/skills/SkillGuideView.tsx": {
+    "SkillGuideView": [
+      "display",
+      "组合适用场景、输入输出、步骤和资源引用，供首次使用者理解 Skill 能做什么及如何使用。"
+    ]
+  },
+  "src/components/capability/skills/SkillInstallationInfo.tsx": {
+    "CopyHashButton": [
+      "actions",
+      "复制安装信息中的完整哈希并短暂显示勾选结果，供用户核对 Skill 包与文件指纹。"
+    ],
+    "SkillInstallationInfo": [
+      "display",
+      "展示 Skill 适配器、来源路径、作用域、哈希与风险说明，供用户检查安装信息并管理启用状态。"
+    ]
+  },
+  "src/components/capability/skills/SkillInstanceList.tsx": {
+    "SkillInstanceList": [
+      "navigation",
+      "按来源分组和筛选列出 Skill 实例并回调选择，供用户定位指南、冲突与安装管理详情。"
+    ]
+  },
+  "src/components/capability/skills/SkillPrincipleApplication.tsx": {
+    "SkillPrincipleApplication": [
+      "display",
+      "呈现原则型 Skill 的检查步骤和可复制请求，供用户结合选中规则准备审查或修改任务。"
+    ]
+  },
+  "src/components/capability/skills/SkillPrincipleRules.tsx": {
+    "SkillPrincipleRules": [
+      "display",
+      "按必守、条件、建议和例外展示规则与替代做法，并可引用原文或选入应用请求。"
+    ]
+  },
+  "src/components/capability/skills/SkillPrincipleView.tsx": {
+    "ScopedGuide": [
+      "display",
+      "读取选定适用范围的原则文件并组合规则与应用步骤，供用户查看对应场景的具体要求。"
+    ],
+    "SkillPrincipleView": [
+      "display",
+      "切换原则适用对象并呈现对应范围指南，供用户理解当前 Skill 对不同目标的规则。"
+    ]
+  },
+  "src/components/capability/skills/SkillSourceNav.tsx": {
+    "SkillSourceNav": [
+      "navigation",
+      "提供 Agent 来源、自定义根目录和扫描项目入口，供用户切换 Skill 来源并查看扫描范围状态。"
+    ],
+    "StateBadge": [
+      "feedback",
+      "按来源能力布尔状态显示有效或无效徽标，让用户辨认 Skill 适配器的安装与扫描能力。"
+    ]
+  },
+  "src/components/capability/skills/SkillStepData.tsx": {
+    "SkillStepData": [
+      "display",
+      "解析步骤的数据引用并展示可定位文件链接，供用户理解 Skill 命令需要的数据来源。"
+    ]
+  },
+  "src/components/capability/skills/SkillWorkflowView.tsx": {
+    "SkillWorkflowView": [
+      "display",
+      "按场景展示起点、输入输出和分步流程，供使用者阅读 Skill 完整操作路径。"
+    ],
+    "Step": [
+      "display",
+      "在流程中展开步骤说明、输入、命令、输出和文件引用，供用户核对每一步应做的操作。"
+    ]
+  },
+  "src/components/capability/SkillsSection.tsx": {
+    "SkillsSection": [
+      "workspace",
+      "组合来源导航、实例筛选、详情和扫描导入入口，供用户发现、理解和管理本机 Skill。"
+    ]
+  },
+  "src/components/capsule/AgentsLite.tsx": {
+    "AgentsLite": [
+      "workspace",
+      "在胶囊中组合 Agent 状态筛选、轮次展开、待办处理和完整管理入口，供桌面快速查看运行现场。"
+    ]
+  },
+  "src/components/capsule/AppsLite.tsx": {
+    "AppsLite": [
+      "workspace",
+      "在胶囊中管理应用磁贴、运行状态、收藏排序与启动关闭，供用户快速操作常用本机应用。"
+    ]
+  },
+  "src/components/capsule/CapsuleDock.tsx": {
+    "CapsuleDock": [
+      "layout",
+      "按贴边阶段装配轨道、标签和当前轻面板，并统一面板关闭与尺寸区域，形成桌面胶囊外壳。"
+    ]
+  },
+  "src/components/capsule/CapsuleLeaveGuard.tsx": {
+    "CapsuleLeaveGuard": [
+      "feedback",
+      "检测待切页意图后提示未保存修改，并提供继续编辑或放弃切换，防止胶囊内草稿静默丢失。"
+    ]
+  },
+  "src/components/capsule/CapsuleRail.tsx": {
+    "CapsuleRail": [
+      "navigation",
+      "渲染胶囊分类按钮、Agent 入口和工作空间快捷入口，供用户展开目标轻面板或进入专业窗口。"
+    ]
+  },
+  "src/components/capsule/CapsuleWing.tsx": {
+    "CapsuleWing": [
+      "display",
+      "依据停靠边绘制带渐变高光的 SVG 翼片轮廓，为胶囊轨道提供可见外观。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.FilterBar.tsx": {
+    "ClipboardLiteFilterBar": [
+      "selection",
+      "组合类型分段与搜索输入并回传筛选值，供胶囊用户缩小剪贴板条目范围。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.Footer.tsx": {
+    "ClipboardLiteFooter": [
+      "navigation",
+      "显示轻面板条目上限并提供完整剪贴板按钮，供用户从快捷列表进入完整工作区。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.GroupRow.tsx": {
+    "ClipboardLiteGroupRow": [
+      "display",
+      "展示剪贴板分组封面、名称与数量并附预览复制粘贴按钮，供胶囊用户识别和使用截图组。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.ItemRow.tsx": {
+    "ClipboardLiteItemRow": [
+      "display",
+      "展示剪贴板条目缩略图、标题与元信息，并提供复制和目标窗口入口供桌面快速使用。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.ListBody.tsx": {
+    "ClipboardLiteListBody": [
+      "display",
+      "按查询结果呈现剪贴板条目或分组行及加载错误空态，供胶囊用户查看当前筛选内容。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.PanelHead.tsx": {
+    "ClipboardLitePanelHead": [
+      "actions",
+      "在剪贴板面板标题区提供监听暂停恢复与重查按钮，并显示当前监听状态。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.tsx": {
+    "ClipboardLite": [
+      "workspace",
+      "协调剪贴板查询、监听状态、复制与二级预览栈，供用户在胶囊完成查找和使用内容。"
+    ]
+  },
+  "src/components/capsule/ClipboardLite.ViewStack.tsx": {
+    "ClipboardLiteViewStack": [
+      "layout",
+      "按视图栈装配图片、文本、文件、分组和目标窗口视图，并控制顶层可交互区域。"
+    ]
+  },
+  "src/components/capsule/ClipboardLiteViews.FilesView.tsx": {
+    "ClipboardLiteFilesView": [
+      "display",
+      "在胶囊详情列出剪贴板文件名与目录，并附复制文件列表入口供用户核对所存文件。"
+    ]
+  },
+  "src/components/capsule/ClipboardLiteViews.GroupView.tsx": {
+    "ClipboardLiteGroupView": [
+      "display",
+      "分页展示截图组缩略图与总数，供胶囊用户查看组内图片并进入原图或逐项粘贴。"
+    ]
+  },
+  "src/components/capsule/ClipboardLiteViews.ImageView.tsx": {
+    "ClipboardLiteImageView": [
+      "display",
+      "按需读取剪贴板原图并支持组内前后切换，供用户在胶囊查看图片和读取异常。"
+    ]
+  },
+  "src/components/capsule/ClipboardLiteViews.Shell.tsx": {
+    "ClipboardLiteShell": [
+      "layout",
+      "为剪贴板二级视图安排可拖标题、返回关闭按钮、正文和页脚槽位，统一轻面板结构。"
+    ]
+  },
+  "src/components/capsule/ClipboardLiteViews.TextView.tsx": {
+    "ClipboardLiteTextView": [
+      "display",
+      "读取完整文本并显示正文、截断和错误信息，供胶囊用户预览与复制文本内容。"
+    ]
+  },
+  "src/components/capsule/ClipboardTargetView.tsx": {
+    "ClipboardTargetView": [
+      "workspace",
+      "协调目标窗口读取、复制切换和粘贴恢复结果，供胶囊用户把当前剪贴板条目送入其他窗口。"
+    ]
+  },
+  "src/components/capsule/DockFormToggle.tsx": {
+    "DockFormToggle": [
+      "actions",
+      "调用停靠形态切换回调恢复胶囊外形，供贴边用户从当前形态切回胶囊。"
+    ]
+  },
+  "src/components/capsule/DragStatusNotice.tsx": {
+    "DragStatusNotice": [
+      "feedback",
+      "展示拖入结果的等级、标题、错误码与可展开详情，并提供诊断入口让用户确认投递结果。"
+    ]
+  },
+  "src/components/capsule/EdgeTab.tsx": {
+    "EdgeTab": [
+      "navigation",
+      "提供贴边极简标签的点击和向内拖动入口，供用户恢复最近胶囊面板并查看 Agent 状态提示。"
+    ]
+  },
+  "src/components/capsule/InboxDropPane.tsx": {
+    "DropCard": [
+      "actions",
+      "将目录目标渲染为可投递卡片并显示松手结果和管理菜单，供用户拖入内容或打开投递目录。"
+    ],
+    "InboxDropPane": [
+      "workspace",
+      "组合目录目标、原生拖入、剪贴板投递、批次结果与最近暂存，供用户完成桌面收集投递流程。"
+    ]
+  },
+  "src/components/capsule/InboxLite.tsx": {
+    "InboxLite": [
+      "workspace",
+      "组合待处理捕获列表、详情展开、归档删除和投递页签，供胶囊用户快速处理收集内容。"
+    ]
+  },
+  "src/components/capsule/InboxRecentShelf.tsx": {
+    "InboxRecentShelf": [
+      "workspace",
+      "提供最近暂存切片、添加文件、复制、拖出和收藏删除，供用户暂存内容后继续投递或处理。"
+    ]
+  },
+  "src/components/capsule/panelClose.tsx": {
+    "PanelCloseProvider": [
+      "infrastructure",
+      "通过 React Context 向轻面板后代提供统一关闭回调，本身只传递服务与子节点。"
+    ]
+  },
+  "src/components/capsule/PanelKit.tsx": {
+    "EmptyState": [
+      "feedback",
+      "在轻面板无数据或读取失败时显示图标、说明与可选重试动作，让用户知道当前状态。"
+    ],
+    "PanelCloseButton": [
+      "actions",
+      "读取面板关闭上下文并渲染关闭按钮，供各级胶囊内容收起整个面板。"
+    ],
+    "PanelHead": [
+      "layout",
+      "安排轻面板可拖标题、说明、操作槽和统一关闭按钮，供六类轻面板复用标题结构。"
+    ],
+    "Segmented": [
+      "selection",
+      "将候选值渲染成带选中态的分段按钮并回传值，供任务、Agent 等轻面板选择筛选范围。"
+    ]
+  },
+  "src/components/capsule/PanelResizeHandle.tsx": {
+    "PanelResizeHandle": [
+      "layout",
+      "通过指针和键盘调整轻面板宽度并提交尺寸，供用户改变胶囊面板的可用布局空间。"
+    ]
+  },
+  "src/components/capsule/PlanningLite.tsx": {
+    "BuiltinFeatureRow": [
+      "display",
+      "展示内置路线图功能的优先级、状态、说明和阻塞原因，供胶囊用户展开了解功能进度。"
+    ],
+    "FeatureRow": [
+      "display",
+      "展示项目规划功能、里程碑和步骤完成情况，供胶囊用户查看详情并勾选步骤。"
+    ],
+    "PlanningLite": [
+      "workspace",
+      "组合项目选择、规划功能筛选、进度与步骤操作，供胶囊用户快速查看和推进项目计划。"
+    ]
+  },
+  "src/components/capsule/TasksLite.tsx": {
+    "TasksLite": [
+      "workspace",
+      "组合任务分段、详情、快速新增、完成重开撤销与专注入口，供用户在桌面胶囊处理任务。"
+    ]
+  },
+  "src/components/clipboard/AgentExportPanel.CompatSection.tsx": {
+    "AgentExportCompatSection": [
+      "display",
+      "展示已探测 Agent 的安装、窗口和导入能力及限制，供用户判断本地导出包可怎样交给 Agent。"
+    ]
+  },
+  "src/components/clipboard/AgentExportPanel.ResultCard.tsx": {
+    "AgentExportResultCard": [
+      "feedback",
+      "在导出后显示已生成未发送的文件包、目录、文件数和警告，供用户确认结果并复制路径。"
+    ]
+  },
+  "src/components/clipboard/AgentExportPanel.tsx": {
+    "AgentExportPanel": [
+      "actions",
+      "提供剪贴板内容的本地文件包导出与预览确认入口，供用户手动把 Markdown 和图片交给 Agent。"
+    ]
+  },
+  "src/components/clipboard/ClipboardConsentDialog.tsx": {
+    "ClipboardConsentDialog": [
+      "feedback",
+      "展示自动采集范围并让用户接受或拒绝授权，以图片富文本文件开关明确本次授权内容。"
+    ]
+  },
+  "src/components/clipboard/ClipboardDrawer.tsx": {
+    "ClipboardDrawer": [
+      "workspace",
+      "按全局打开状态挂载抽屉版剪贴板工作区，供工作台用户临时处理剪贴板内容。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupCard.tsx": {
+    "ClipboardGroupCard": [
+      "display",
+      "展示分组封面、内容构成、收藏置顶与关联摘要，并附复制粘贴和详情入口供用户识别分组。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupDetail.FooterPanel.tsx": {
+    "ClipboardGroupFooterPanel": [
+      "actions",
+      "组合任务现场项目关联、Agent 导出及删除分组内容入口，供用户对当前分组执行后续处理。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupDetail.Header.tsx": {
+    "ClipboardGroupDetailHeader": [
+      "actions",
+      "在分组标题旁提供返回、置顶、收藏和保留条目删除动作，供用户管理当前剪贴板分组。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupDetail.MemberList.tsx": {
+    "ClipboardGroupMemberList": [
+      "editing",
+      "呈现组内条目并提供拆分勾选、上下移动与移除回调，供用户编辑剪贴板分组构成和顺序。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupDetail.MetaActions.tsx": {
+    "ClipboardGroupMetaActions": [
+      "actions",
+      "组合分组复制预检、富文本文件复制、逐项粘贴、结束收集及重命名动作，供用户处理当前组。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupDetail.ShotThumb.tsx": {
+    "ShotThumb": [
+      "display",
+      "按可见性读取截图预览并回退缩略图，供分组成员列表查看图片并打开大图。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupDetail.SplitBar.tsx": {
+    "ClipboardGroupSplitBar": [
+      "editing",
+      "根据已选成员收集新分组名并提交拆分，供用户将当前组内容整理成新分组。"
+    ]
+  },
+  "src/components/clipboard/ClipboardGroupDetail.tsx": {
+    "ClipboardGroupDetail": [
+      "workspace",
+      "协调分组读取、复制、重命名、成员排序拆分、关联和图片预览，供用户完整管理一个剪贴板分组。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemCard.tsx": {
+    "ClipboardItemCard": [
+      "display",
+      "按内容类型呈现文本、图片或文件摘要及来源信息，并附选择、复制、收藏和预览入口。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemDetail.HtmlBlock.tsx": {
+    "HtmlBlock": [
+      "display",
+      "在安全阅读与源码之间呈现富文本，并提供纯文本或富文本复制，供用户检查剪贴板 HTML。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemDetail.MetaSection.tsx": {
+    "MetaSection": [
+      "display",
+      "展示条目标题、采集时间和来源应用窗口，并附手动标题修改，供用户核对内容采集环境。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemDetail.OcrSection.tsx": {
+    "OcrSection": [
+      "workspace",
+      "组合本机文字提取、识别结果、复制搜索和设为标题，供用户从剪贴板图片中获取可用文字。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemDetail.PathBlock.tsx": {
+    "PathBlock": [
+      "display",
+      "列出文件完整路径与存在状态并附打开定位复制入口，供用户查看剪贴板中的实际文件。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemDetail.TextBlock.tsx": {
+    "TextBlock": [
+      "display",
+      "以普通文本或代码阅读方式显示完整条目正文，并提供复制代码，供用户检查文本内容。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemDetail.tsx": {
+    "ClipboardItemDetail": [
+      "workspace",
+      "协调单条剪贴板内容读取、类型预览、OCR、标题和业务关联操作，供用户查看并处理完整条目。"
+    ]
+  },
+  "src/components/clipboard/ClipboardItemDetail.UrlBlock.tsx": {
+    "UrlBlock": [
+      "display",
+      "展示链接域名和完整网址，校验有效性后提供打开复制，供用户检查已采集链接。"
+    ]
+  },
+  "src/components/clipboard/ClipboardPanel.tsx": {
+    "ClipboardPanel": [
+      "workspace",
+      "按主页面可见性激活页面版剪贴板工作区，并在抽屉打开时让位，供用户使用完整剪贴板页面。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.Footer.tsx": {
+    "ClipboardWorkspaceFooter": [
+      "display",
+      "显示监听状态、条目分组数量与图片缓存大小，并附清空和设置入口供用户了解工作区规模。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.Header.tsx": {
+    "ClipboardWorkspaceHeader": [
+      "actions",
+      "在工作区页头提供监听暂停恢复、授权查看和状态重查，供用户控制自动采集并处理配置异常。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.ItemList.tsx": {
+    "ClipboardWorkspaceItemList": [
+      "display",
+      "渲染筛选后的条目或分组卡及加载分页空态，供用户浏览剪贴板历史内容。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.Layout.tsx": {
+    "ClipboardWorkspaceLayout": [
+      "layout",
+      "装配工作区头部、筛选侧栏、列表详情、预览右栏与页脚，供页面和抽屉共享剪贴板布局。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.RailDetail.tsx": {
+    "ClipboardWorkspaceRailDetail": [
+      "display",
+      "在右栏显示所选条目的图片、正文、文件清单和来源事实，供用户保持列表同时快速预览。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.SelectBars.tsx": {
+    "ClipboardWorkspaceSelectBars": [
+      "actions",
+      "对已选条目和分组提供复制、粘贴、建组合并与删除，供用户集中处理批量选择。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.Sidebar.tsx": {
+    "ClipboardWorkspaceSidebar": [
+      "navigation",
+      "提供历史与分组视图切换，并承载时间来源收藏筛选，供用户定位剪贴板浏览范围。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.Toolbar.tsx": {
+    "ClipboardWorkspaceToolbar": [
+      "actions",
+      "组合搜索范围、刷新、批量管理与加入工作篮入口，供用户在剪贴板工作区执行常用操作。"
+    ]
+  },
+  "src/components/clipboard/ClipboardWorkspace.tsx": {
+    "ClipboardWorkspace": [
+      "workspace",
+      "管理剪贴板活跃订阅、筛选详情、批量操作和授权对话框，协调页面与抽屉的完整使用流程。"
+    ]
+  },
+  "src/components/clipboard/CopySwitchPanel.tsx": {
+    "CopySwitchPanel": [
+      "workspace",
+      "读取目标窗口并协调复制切换、粘贴及失败重试反馈，供用户把一条剪贴板内容送到目标应用。"
+    ]
+  },
+  "src/components/clipboard/CopySwitchTargetRow.tsx": {
+    "CopySwitchTargetRow": [
+      "actions",
+      "用目标窗口标题图标与独立按钮触发复制切换或粘贴，供用户直接把内容送入指定窗口。"
+    ]
+  },
+  "src/components/clipboard/HtmlReader.tsx": {
+    "HtmlReader": [
+      "display",
+      "将经过白名单处理的 HTML 文档渲染为可阅读正文，并提示解析失败或截断，供剪贴板与暂存详情使用。"
+    ]
+  },
+  "src/components/clipboard/ImageLightbox.Canvas.tsx": {
+    "ImageLightboxCanvas": [
+      "display",
+      "显示原图、加载错误与上一张下一张按钮，供灯箱用户查看图片并在序列中浏览。"
+    ]
+  },
+  "src/components/clipboard/ImageLightbox.Toolbar.tsx": {
+    "ImageLightboxToolbar": [
+      "actions",
+      "提供放大缩小、适应窗口、实际尺寸、复制原图和另存为，供用户操作当前灯箱图片。"
+    ]
+  },
+  "src/components/clipboard/ImageLightbox.tsx": {
+    "ImageLightbox": [
+      "display",
+      "组合原图画布和工具栏并管理组内序列、缩放拖动与分页，供用户查看剪贴板图片细节。"
+    ]
+  },
+  "src/components/clipboard/Media.tsx": {
+    "ClipboardHeroImage": [
+      "display",
+      "按需读取卡片大预览并回退缩略图，供历史卡片和右侧预览稳定展示剪贴板图片。"
+    ],
+    "ClipboardLargeImage": [
+      "display",
+      "读取并显示原图及缺失错误状态，供条目详情查看图片并进入大图灯箱。"
+    ],
+    "ClipboardThumb": [
+      "display",
+      "渲染按需加载的剪贴板缩略图与缺图占位，供分组卡和轻列表以小图识别内容。"
+    ]
+  },
+  "src/components/clipboard/PastePanel.HelpIntro.tsx": {
+    "PastePanelHelpIntro": [
+      "display",
+      "说明目标选择、粘贴间隔、取消恢复和结果未确认含义，供用户在开始逐项粘贴前理解操作。"
+    ]
+  },
+  "src/components/clipboard/PastePanel.JobCard.tsx": {
+    "PastePanelJobCard": [
+      "feedback",
+      "显示粘贴进度、逐项状态和不确定结果，并提供确认收到、重发及继续，让用户确认实际处置。"
+    ]
+  },
+  "src/components/clipboard/PastePanel.RecoveryBar.tsx": {
+    "PastePanelRecoveryBar": [
+      "feedback",
+      "提示其他正在运行或可恢复的粘贴任务，并提供取消与继续入口，让用户处理未结束任务。"
+    ]
+  },
+  "src/components/clipboard/PastePanel.TargetList.tsx": {
+    "PastePanelTargetList": [
+      "selection",
+      "把可见窗口渲染为单选卡片并回传 HWND 与 PID，供用户明确选择逐项粘贴目标。"
+    ]
+  },
+  "src/components/clipboard/PastePanel.tsx": {
+    "PastePanel": [
+      "workspace",
+      "统筹目标窗口选择、条目顺序、开始取消恢复及不确定项处置，供用户完成逐项粘贴流程。"
+    ]
+  },
+  "src/components/clipboard/ProjectLinkBar.tsx": {
+    "ProjectLinkBar": [
+      "editing",
+      "提供项目候选和已关联芯片的新增解除操作，供用户维护剪贴板条目或分组的项目关系。"
+    ]
+  },
+  "src/components/clipboard/TargetIcon.tsx": {
+    "TargetIcon": [
+      "display",
+      "按窗口身份读取应用图标并提供通用窗口占位，供复制粘贴目标列表识别目标应用。"
+    ]
+  },
+  "src/components/clipboard/TaskLinkBar.tsx": {
+    "TaskLinkBar": [
+      "editing",
+      "用任务组合框与关联按钮写入当前条目或分组的任务关系，供用户将资料绑定到任务。"
+    ]
+  },
+  "src/components/clipboard/WorkspaceLinkBar.tsx": {
+    "WorkspaceLinkBar": [
+      "editing",
+      "读取工作现场候选并提交关联，供用户把剪贴板条目或分组附到已保存现场。"
+    ]
+  },
+  "src/components/collab/CollabPanel.tsx": {
+    "AiGenerateBar": [
+      "actions",
+      "收集可视化类型与描述后调用生成任务并显示历史状态，供协作用户生成可继续编辑的图表或原型。"
+    ],
+    "CollabPanel": [
+      "workspace",
+      "组合项目下需求 Bug、方案和可视化列表及详情，供用户处理证据、审批和任务拆解协作流程。"
+    ],
+    "IssueDetailView": [
+      "workspace",
+      "展示问题复现与关联方案，并收集证据、解决说明和验收动作，供用户推进需求或 Bug 闭环。"
+    ],
+    "PlanDetailView": [
+      "workspace",
+      "整合方案正文编辑、审批修改、任务进度与关联可视化，供用户审阅并推进协作方案。"
+    ]
+  },
+  "src/components/collab/editors/AnnotationRenderer.tsx": {
+    "AnnotationRenderer": [
+      "display",
+      "在只读 SVG 层绘制图片标注且关闭指针交互，供图片预览展示已有标注。"
+    ],
+    "AnnotationShape": [
+      "display",
+      "按标注形状绘制椭圆、线、文字或矩形，供只读预览与标注编辑画布复用图形呈现。"
+    ]
+  },
+  "src/components/collab/editors/AssetImage.tsx": {
+    "AssetImage": [
+      "display",
+      "通过受控资产标识读取图片并呈现加载和解码错误，供原型与图片标注界面显示真实素材。"
+    ]
+  },
+  "src/components/collab/editors/graph-editor-theme.tsx": {
+    "GraphNodeVisual": [
+      "display",
+      "根据节点类型与主题绘制形状和文字，供图表编辑画布显示一致的节点外观。"
+    ],
+    "NodeShape": [
+      "display",
+      "将主题形状配置转换成 rect、polygon 或 path，供图表节点显示对应图形轮廓。"
+    ]
+  },
+  "src/components/collab/editors/GraphEditor.tsx": {
+    "GraphEditor": [
+      "editing",
+      "提供节点连线增改、属性布局、撤销重做与版本保存，供用户编辑流程架构或数据流图。"
+    ]
+  },
+  "src/components/collab/editors/GraphPreview.tsx": {
+    "GraphPreview": [
+      "display",
+      "将图表源码渲染成图片并提供缩放重置和错误重试，供用户在详情或资源预览中阅读图表。"
+    ]
+  },
+  "src/components/collab/editors/ImageAnnotator.tsx": {
+    "AnnotationEditor": [
+      "editing",
+      "支持导入替换图片、绘制移动标注、编辑说明严重度并保存版本，供用户修改图片证据标注。"
+    ],
+    "ImageAnnotator": [
+      "editing",
+      "按文档类型接入图片标注编辑器或静态图片阅读器，供可视化编辑页处理图片类文档。"
+    ]
+  },
+  "src/components/collab/editors/ImageRenderer.tsx": {
+    "ImageRenderer": [
+      "display",
+      "只读展示受控图片、标注图层及标注说明列表，供用户预览静态图或图片证据。"
+    ]
+  },
+  "src/components/collab/editors/PrototypeEditor.tsx": {
+    "PrototypeEditor": [
+      "editing",
+      "提供原型页面、组件拖放尺寸属性、撤销和版本保存，供用户制作可交互界面原型。"
+    ]
+  },
+  "src/components/collab/editors/PrototypeInteractionSimulator.tsx": {
+    "PrototypeInteractionSimulator": [
+      "display",
+      "以模拟状态运行原型的页面跳转、输入与弹窗事件，供用户预览原型交互效果。"
+    ]
+  },
+  "src/components/collab/editors/PrototypePageManager.tsx": {
+    "PrototypePageManager": [
+      "editing",
+      "提供页面切换、新增、重命名和删除回调，供原型编辑者维护多页面结构。"
+    ]
+  },
+  "src/components/collab/editors/PrototypePropertiesPanel.tsx": {
+    "PrototypePropertiesPanel": [
+      "editing",
+      "编辑选中原型组件的标签、样式、素材、事件与层级，供用户调整组件表现和交互。"
+    ]
+  },
+  "src/components/collab/editors/PrototypeRenderer.tsx": {
+    "PrototypeRenderer": [
+      "display",
+      "按原型页面数据渲染按钮、输入框、图片等并派发配置事件，供编辑预览和交互模拟展示页面。"
+    ]
+  },
+  "src/components/collab/IssueFields.tsx": {
+    "IssueFields": [
+      "editing",
+      "编辑问题类型、标题、优先级、验收要求及 Bug 复现环境，供协作与研发流程创建修改问题。"
+    ]
+  },
+  "src/components/collab/VisualViewer.tsx": {
+    "VisualViewer": [
+      "workspace",
+      "协调可视化预览、对应编辑器、版本比较恢复与导出，供用户管理一份可视化文档的全流程。"
+    ]
+  },
+  "src/components/collection/CollectionPanel.tsx": {
+    "CollectionPanel": [
+      "workspace",
+      "聚合收集箱、暂存架与笔记子页，并接入分类侧栏和清理控制，供用户处理收集到的内容。"
+    ]
+  },
+  "src/components/collection/CollectionRail.tsx": {
+    "CollectionRail": [
+      "navigation",
+      "提供暂存类型与分组范围入口并显示空间和投递目标，供用户定位收集内容与管理落点。"
+    ]
+  },
+  "src/components/component-library/AssetActions.tsx": {
+    "AssetActions": [
+      "actions",
+      "为当前资产生成可预览和复制的使用修改排错提示词，供开发者把准确组件上下文带入聊天。"
+    ],
+    "TokenDetails": [
+      "display",
+      "展示 Token 定义值、当前主题生效值、源码和覆盖项，供开发者理解设计变量的实际取值。"
+    ]
+  },
+  "src/components/component-library/AssetInspector.tsx": {
+    "AssetInspector": [
+      "workspace",
+      "按需加载资产详情并进入聚焦工作台，供用户查看元数据或真实组件预览并处理加载失败。"
+    ]
+  },
+  "src/components/component-library/CatalogCards.tsx": {
+    "AssetCard": [
+      "display",
+      "用真实预览、样式摘要或色板及路径标签展示一项资产，供开发者识别组件并打开详情。"
+    ],
+    "VirtualAssetGrid": [
+      "layout",
+      "按可视区域和行高定位资产卡片，供大目录网格滚动时保持有限挂载数量。"
+    ]
+  },
+  "src/components/component-library/CatalogSidebar.tsx": {
+    "CatalogSidebar": [
+      "navigation",
+      "按用途组织浏览入口并提供功能条件和技术筛选，供开发者从实际需求定位组件资产。"
+    ]
+  },
+  "src/components/component-library/CatalogViews.tsx": {
+    "AssetRow": [
+      "display",
+      "在资产表或分组列表中呈现名称、模块、层级、预览和源码路径，供开发者比较并打开条目。"
+    ],
+    "GroupView": [
+      "display",
+      "将资产按模块类型或层级分组并显示可折叠标题和数量，供开发者浏览分组目录。"
+    ],
+    "ListView": [
+      "display",
+      "以可排序虚拟表呈现组件资产元数据，供开发者比较名称、范围和预览能力。"
+    ],
+    "TreeView": [
+      "navigation",
+      "按模块和目录展开资产树并回调打开选中资产，供开发者沿源码结构定位组件。"
+    ]
+  },
+  "src/components/component-library/CatalogWorkbench.tsx": {
+    "CatalogWorkbench": [
+      "workspace",
+      "组合搜索、用途条件筛选、卡片列表树视图与详情停靠区，供用户检索和检查组件资产。"
+    ]
+  },
+  "src/components/component-library/ComponentLibraryPanel.tsx": {
+    "ComponentLibraryPanel": [
+      "workspace",
+      "整合内置外部源选择、项目扫描、资产目录和详情，供开发者接入并管理组件库资源。"
+    ],
+    "ScanBanner": [
+      "feedback",
+      "展示扫描阶段、解析数量和进度并在可取消阶段提供取消，让用户了解资产扫描状态。"
+    ]
+  },
+  "src/components/component-library/ComponentPreview.tsx": {
+    "ComponentPreview": [
+      "display",
+      "按受控登记场景展示真实组件或对应缩略图，供目录卡片与详情查看组件实际外观。"
+    ]
+  },
+  "src/components/component-library/FocusWorkbench.tsx": {
+    "FocusTree": [
+      "navigation",
+      "按模块目录列出同源资产并回调切换选中项，供聚焦工作台用户连续浏览其他组件。"
+    ],
+    "FocusWorkbench": [
+      "workspace",
+      "依据资产是否具有可运行预览选择 React 或元数据聚焦工作台，供开发者深入检查当前资产。"
+    ],
+    "MetadataFocusWorkbench": [
+      "workspace",
+      "组合资产树、样式 Token 或源码示例、Storybook 与元数据检查器，供开发者检查非运行型资产。"
+    ],
+    "ReactFocusWorkbench": [
+      "workspace",
+      "组合真实预览、场景尺寸主题、属性调试和交互事件记录，供开发者完整验证一个组件场景。"
+    ]
+  },
+  "src/components/component-library/MetadataInspector.tsx": {
+    "MetadataInspector": [
+      "display",
+      "按契约源码依赖页签展示资产 Props、导出、解析状态和使用位置，供开发者检查接入条件。"
+    ],
+    "MetadataProps": [
+      "display",
+      "依据资产类型呈现样式事实、Hook 签名或 Props 类型默认值，供开发者阅读资产公开契约。"
+    ]
+  },
+  "src/components/component-library/preview/adapters/FilesToolbarStyleSample.tsx": {
+    "FilesToolbarStyleSample": [
+      "display",
+      "用内存文件来源与作用域挂载真实文件工具栏，供样式资产详情展示可切换的工具栏样本。"
+    ]
+  },
+  "src/components/component-library/PropsPlayground.tsx": {
+    "Control": [
+      "editing",
+      "按属性类型选择开关数字选择器或文本输入，并回传新值，供开发者修改预览 Props。"
+    ],
+    "PropsPlayground": [
+      "editing",
+      "列出可编辑基础属性并提供重置场景和初始值，供开发者即时调整当前组件预览。"
+    ]
+  },
+  "src/components/component-library/RebindSourceButton.tsx": {
+    "RebindSourceButton": [
+      "actions",
+      "选择目录后探测框架并确认重新绑定外部源，供路径缺失的组件项目恢复可扫描位置。"
+    ]
+  },
+  "src/components/component-library/SourceScanButton.tsx": {
+    "SourceScanButton": [
+      "actions",
+      "按源目录有效性提供重新扫描或重绑定入口，供用户更新外部组件源索引。"
+    ]
+  },
+  "src/components/component-library/StorybookPreviewPanel.tsx": {
+    "StorybookPreviewPanel": [
+      "workspace",
+      "协调本机 Storybook 连接、匹配搜索和隔离预览打开，供开发者查看外部项目的真实 Story。"
+    ],
+    "StoryRow": [
+      "navigation",
+      "展示 Story 标题标识和匹配原因并调用打开回调，供用户进入独立 Story 预览窗口。"
+    ]
+  },
+  "src/components/component-library/StyleAssetPreview.tsx": {
+    "StyleAssetPreview": [
+      "display",
+      "用受控元素或源码规则展示样式变体、尺寸和状态，供开发者查看样式资产的实际效果。"
+    ]
+  },
+  "src/components/component-library/VirtualRows.tsx": {
+    "VirtualRows": [
+      "layout",
+      "根据滚动位置和固定行高安排有限可见行及占位高度，供组件目录表树和分组列表复用虚拟布局。"
+    ]
+  },
+  "src/components/context/TaskContextDrawer.tsx": {
+    "TaskContextDrawer": [
+      "workspace",
+      "整合任务关联窗口、工作现场、捕获内容与行动记录，供用户围绕任务保存恢复现场并打开上下文资源。"
+    ]
+  },
+  "src/components/context/TaskFeatureLinks.tsx": {
+    "ScopedTaskFeatureLinks": [
+      "navigation",
+      "查询任务在指定项目下关联的功能并提供打开详情按钮，供用户从任务追溯规划功能。"
+    ],
+    "TaskFeatureLinks": [
+      "navigation",
+      "按已有项目作用域或项目选择器呈现任务功能链接，供任务上下文和项目任务页跳转关联功能。"
+    ],
+    "TaskProjectChooser": [
+      "selection",
+      "读取项目候选并用下拉框确定查询作用域，供没有当前项目的任务上下文选择关联功能项目。"
+    ]
+  },
+  "src/components/devwork/DevAcceptanceSection.tsx": {
+    "DevAcceptanceSection": [
+      "workspace",
+      "汇集任务验收要求、Agent 轮次候选、证据输入与历史记录，供用户记录并追溯开发验收结论。"
+    ]
+  },
+  "src/components/devwork/DevHandoffSection.tsx": {
+    "DevHandoffSection": [
+      "workspace",
+      "组合交接包草稿、项目背景、资料选择、预览和版本记录，供用户准备并保存可交给 Agent 的开发上下文。"
+    ]
+  },
+  "src/components/devwork/DevProjectContext.tsx": {
+    "DevProjectContext": [
+      "workspace",
+      "提供开发项目探测、选择、新建与删除及当前目录信息，供用户建立并维护开发工作现场归属。"
+    ]
+  },
+  "src/components/diagnostics/DiagnosticsCenterPanel.tsx": {
+    "DiagnosticsCenterPanel": [
+      "workspace",
+      "组合诊断指标、事件筛选、操作链详情和导出清理，供用户定位故障并收集可追溯诊断证据。"
+    ]
+  },
+  "src/components/diagnostics/ExportPreviewDialog.tsx": {
+    "ExportPreviewDialog": [
+      "feedback",
+      "导出前显示范围、条目数、大小和脱敏说明并确认是否包含安全审计，供用户检查将生成的诊断包。"
+    ]
+  },
+  "src/components/diagnostics/FeatureLoadSection.tsx": {
+    "FeatureLoadSection": [
+      "display",
+      "展示功能模块的加载数量、耗时和最近事件表，供诊断用户核对页面按需加载状态。"
+    ]
+  },
+  "src/components/diagnostics/PerformanceSection.tsx": {
+    "PerformanceSection": [
+      "display",
+      "以可排序展开表显示调用次数、失败率、平均最大和分位耗时，供用户分析诊断性能指标。"
+    ]
+  },
+  "src/components/diagnostics/SecurityAuditSection.tsx": {
+    "SecurityAuditSection": [
+      "workspace",
+      "组合安全来源覆盖、审计筛选、事件详情和清理确认，供用户检查访问行为并管理审计记录。"
+    ]
+  },
+  "src/components/feature/FeatureView.tsx": {
+    "FeatureView": [
+      "infrastructure",
+      "按激活状态加载并保活或释放功能模块，统一上报生命周期和提供加载失败重试宿主。"
+    ]
+  },
+  "src/components/focus/FocusCapsuleBadge.tsx": {
+    "BadgeIcon": [
+      "display",
+      "根据暂停、休息或专注状态选择计时图标，供胶囊专注徽标快速区分当前阶段。"
+    ],
+    "FocusCapsuleBadge": [
+      "feedback",
+      "显示真实专注会话的阶段和倒计时并附暂停完成控制，让胶囊用户感知当前专注状态。"
+    ]
+  },
+  "src/components/focus/FocusWorkspace.tsx": {
+    "FocusWorkspace": [
+      "workspace",
+      "组合任务选择、专注休息计时、暂停完成、时长偏好与历史，供用户完成整个专注管理流程。"
+    ]
+  },
+  "src/components/files/BatchRenameDialog.tsx": {
+    "BatchRenameDialog": [
+      "editing",
+      "编辑批量命名规则并预览新旧文件名后执行，供用户重命名文件并逐项确认未完成结果。"
+    ]
+  },
+  "src/components/files/DetailsSummary.tsx": {
+    "DetailsSummary": [
+      "display",
+      "显示当前文件或多选集合的名称、类型、大小与未知提示，供用户在窗格底部快速核对选择摘要。"
+    ]
+  },
+  "src/components/files/DuplicateFinderDialog.tsx": {
+    "DuplicateFinderDialog": [
+      "workspace",
+      "组合目录范围、扫描哈希验证、重复组与删除确认，供用户查找并处理重复文件。"
+    ]
+  },
+  "src/components/files/editor/DocxFileEditor.tsx": {
+    "DocxFileEditor": [
+      "editing",
+      "加载本地 DOCX 编辑运行时并接入内容变化和保存回调，供文件编辑对话框修改 Word 文档。"
+    ],
+    "LocalizedToolbar": [
+      "actions",
+      "为 DOCX 工具栏注入当前翻译和保存回调，供文档编辑者执行格式及保存操作。"
+    ]
+  },
+  "src/components/files/editor/FileEditorDialog.tsx": {
+    "EditorSession": [
+      "editing",
+      "协调文件加载、文本或 DOCX 编辑、保存及未保存关闭重载确认，供用户安全修改当前文件。"
+    ],
+    "FileEditorDialog": [
+      "editing",
+      "按编辑请求创建独立编辑会话对话框，供文件窗格用户打开选中文件进行修改。"
+    ]
+  },
+  "src/components/files/editor/TextFileEditor.tsx": {
+    "TextFileEditor": [
+      "editing",
+      "挂载文本编辑器、按扩展名加载语法并报告字节变化和换行格式，供用户编辑文本源码文件。"
+    ]
+  },
+  "src/components/files/FileList.tsx": {
+    "EntryDeleteButton": [
+      "actions",
+      "阻止行级事件冒泡后回调删除指定文件条目，供列表和网格用户执行独立删除动作。"
+    ],
+    "FileList": [
+      "display",
+      "按列表或网格虚拟呈现文件条目并支持排序选中框选，供用户浏览当前目录和定位文件。"
+    ],
+    "GridCell": [
+      "display",
+      "以真实媒体缩略图或类型图标呈现文件名与拖放提示，供文件网格用户识别单个条目。"
+    ],
+    "ListRow": [
+      "display",
+      "以名称、修改时间、大小和类型列显示文件条目，供用户比较目录内容并选择或打开文件。"
+    ]
+  },
+  "src/components/files/FilePane.tsx": {
+    "DropPreview": [
+      "feedback",
+      "根据拖拽落点显示分栏、交换、合并或不可投递提示，让用户预知松手后的文件现场变化。"
+    ],
+    "EditHandle": [
+      "layout",
+      "在布局编辑模式提供窗格拖动和键盘重排手柄，供用户调整多窗格位置。"
+    ],
+    "FilePane": [
+      "workspace",
+      "组合标签路径导航、文件列表、预览和上下文操作，供用户在一个窗格内浏览并管理真实目录。"
+    ],
+    "FreeMenu": [
+      "actions",
+      "复用文件窗格菜单宿主在指针位置呈现上下文动作，供用户操作当前文件或目录。"
+    ]
+  },
+  "src/components/files/FilePaneMenu.tsx": {
+    "FilePaneMenu": [
+      "actions",
+      "将传入操作项放到指针锚点的 DropdownMenu 并处理关闭，供文件窗格统一执行右键动作。"
+    ]
+  },
+  "src/components/files/FilePreviewPane.tsx": {
+    "FilePreviewPane": [
+      "display",
+      "在检查器中切换文件预览与元数据，并展示目录或多选概览，供用户查看当前选择详情。"
+    ]
+  },
+  "src/components/files/FilesWorkspacePanel.tsx": {
+    "FilesWorkspacePanel": [
+      "workspace",
+      "整合多窗格现场、文件与回收站、布局模板和统一操作对话框，供用户完成文件管理流程。"
+    ],
+    "FwCutBanner": [
+      "feedback",
+      "显示当前待剪切文件数量并提供清除入口，让用户辨认仍等待粘贴的剪切状态。"
+    ],
+    "FwDragGhost": [
+      "feedback",
+      "订阅文件拖拽状态并显示跟随预览及落点语义，让用户确认正在拖动的内容和预期操作。"
+    ],
+    "SplitRender": [
+      "layout",
+      "递归选择文件窗格或分割节点渲染，供多窗格工作区按照持久化布局树安排内容。"
+    ],
+    "SplitWithDivider": [
+      "layout",
+      "渲染两侧子窗格与可拖键盘分隔条，并提交分割比例，供用户调整文件布局空间。"
+    ]
+  },
+  "src/components/files/FilesWorkspaceToolbar.tsx": {
+    "FilesWorkspaceToolbar": [
+      "navigation",
+      "提供文件与回收站页签及项目全局现场范围切换，供用户选择文件工作区的数据源和浏览现场。"
+    ]
+  },
+  "src/components/files/FolderCompareDialog.tsx": {
+    "FolderCompareDialog": [
+      "workspace",
+      "组合左右目录选择、差异与哈希检查、勾选和双向复制确认，供用户比较并同步目录内容。"
+    ]
+  },
+  "src/components/files/OpenFolderLocations.tsx": {
+    "DirRow": [
+      "navigation",
+      "展示目录名、路径与固定状态并回调打开目录，供用户从常用位置进入文件窗格。"
+    ],
+    "LocationSection": [
+      "display",
+      "按快速位置或卷的查询状态展示标题、条目、空态和重试，供打开目录页面解释可用位置。"
+    ],
+    "OpenFolderLocations": [
+      "navigation",
+      "组合快速目录与磁盘卷入口，并区分未挂载卷，供用户选择要在工作区打开的位置。"
+    ]
+  },
+  "src/components/files/OperationPreviewDialog.tsx": {
+    "OperationPreviewDialog": [
+      "feedback",
+      "在文件操作前呈现预演冲突、完整性和风险确认，供用户核对后继续或取消执行。"
+    ]
+  },
+  "src/components/files/OperationQueueBar.tsx": {
+    "OperationQueueBar": [
+      "feedback",
+      "显示文件任务进度、速度、剩余时间和失败明细，并提供暂停取消重试，让用户确认操作执行状态。"
+    ]
+  },
+  "src/components/files/preview/CsvTableView.tsx": {
+    "CsvTableView": [
+      "display",
+      "把 CSV 解析结果呈现为带行列表头的只读表，并说明截断范围，供文件与知识文档阅读。"
+    ]
+  },
+  "src/components/files/preview/FileAudioPreview.tsx": {
+    "AudioElement": [
+      "display",
+      "承载实际 audio 元素并派发播放时间和错误事件，供音频预览控制条播放当前文件。"
+    ],
+    "FileAudioPreview": [
+      "display",
+      "提供音频播放暂停、进度、时长和音量控件，供用户在文件预览中试听本机音频。"
+    ]
+  },
+  "src/components/files/preview/FileImagePreview.tsx": {
+    "FileImagePreview": [
+      "display",
+      "读取图片并支持指针缩放拖动、适应窗口与实际尺寸，供用户查看文件图像细节。"
+    ]
+  },
+  "src/components/files/preview/FileInfoHeader.tsx": {
+    "FileInfoHeader": [
+      "display",
+      "按文件类型展示图标、名称、大小、修改时间和路径，供预览弹窗与检查器说明当前对象。"
+    ]
+  },
+  "src/components/files/preview/FileMarkdownView.tsx": {
+    "MarkdownView": [
+      "display",
+      "将解析的 Markdown 块和搜索匹配渲染成阅读正文，供文件预览、笔记和 Skill 指南阅读。"
+    ]
+  },
+  "src/components/files/preview/FileOfficePreview.tsx": {
+    "FileOfficePreview": [
+      "display",
+      "管理 Office 解析会话并提供文档页或工作表切换与只读降级内容，供用户预览办公文件。"
+    ]
+  },
+  "src/components/files/preview/FilePdfPreview.tsx": {
+    "FilePdfPreview": [
+      "display",
+      "渲染 PDF 页面并提供页码跳转、翻页与缩放适宽，供用户在文件预览中阅读 PDF。"
+    ]
+  },
+  "src/components/files/preview/FilePreviewContent.tsx": {
+    "FilePreviewContent": [
+      "display",
+      "按目标类型选择图片文本 PDF 音视频或 Office 阅读器，供弹窗与检查器统一预览文件内容。"
+    ]
+  },
+  "src/components/files/preview/FileTextPreview.tsx": {
+    "FileTextPreview": [
+      "display",
+      "提供文本源码与 Markdown CSV JSON 结构阅读、搜索高亮和显示选项，供用户检查文本文件。"
+    ],
+    "PreviewToolbarPortal": [
+      "layout",
+      "将预览工具放到宿主指定的工具槽或原位渲染，供文本检查器复用页签同行布局。"
+    ]
+  },
+  "src/components/files/preview/FileVideoPreview.tsx": {
+    "FileVideoPreview": [
+      "display",
+      "获取受控媒体地址并呈现视频播放器与加载错误，供用户在文件预览中观看本机视频。"
+    ],
+    "VideoElement": [
+      "display",
+      "渲染带原生控制条的 video 并上报就绪错误，卸载停止媒体，供文件视频预览实际播放。"
+    ]
+  },
+  "src/components/files/preview/JsonTreeView.tsx": {
+    "JsonRow": [
+      "display",
+      "递归显示 JSON 键、值、类型和可展开子节点，供用户阅读结构化文件数据。"
+    ],
+    "JsonTreeView": [
+      "display",
+      "管理 JSON 节点展开状态并提供全部展开收起，供文件和知识库用户浏览数据树。"
+    ]
+  },
+  "src/components/files/preview/PreviewState.tsx": {
+    "PreviewError": [
+      "feedback",
+      "统一显示预览错误、原因和恢复提示及重试按钮，让用户知道文件读取失败并可继续处理。"
+    ],
+    "PreviewLoading": [
+      "feedback",
+      "以状态区域显示加载图标和文字，让用户了解文件预览仍在读取内容。"
+    ],
+    "PreviewUnsupported": [
+      "feedback",
+      "用文件疑问图标和说明提示类型不支持，让用户明确当前内容无法内嵌预览。"
+    ]
+  },
+  "src/components/files/QuickPreviewDialog.tsx": {
+    "QuickPreviewDialog": [
+      "display",
+      "在独立预览弹窗中展示文件内容、信息和前后文件浏览，并提示版本变化，供用户快速阅读目录文件。"
+    ]
+  },
+  "src/components/files/RecycleWorkspaceView.tsx": {
+    "FreeMenu": [
+      "actions",
+      "按指针位置渲染回收站菜单项并依次执行关闭与动作回调，供用户处理选中回收站项目。"
+    ],
+    "RecycleWorkspaceView": [
+      "workspace",
+      "组合回收站统计、筛选列表、文件详情、还原冲突与永久删除，供用户管理系统回收站内容。"
+    ]
+  },
+  "src/components/files/TransferConflictDialog.tsx": {
+    "TransferConflictDialog": [
+      "feedback",
+      "列出同名冲突并让用户逐项或批量确认保留、跳过和覆盖策略，供文件传输继续前明确决策。"
+    ]
+  },
+  "src/components/files/TrashDropTarget.tsx": {
+    "TrashDropTarget": [
+      "actions",
+      "把文件拖拽经过垃圾桶时登记为统一删除落点并显示悬停态，供用户用拖放触发回收站操作。"
+    ]
+  },
+  "src/components/files/WorkspaceFoldersDialog.tsx": {
+    "WorkspaceFoldersDialog": [
+      "editing",
+      "编辑工作区目录的路径、标签与角色并提供移除确认，供用户维护文件现场关联目录。"
+    ]
+  },
+  "src/components/files/WorkspaceSearchDialog.tsx": {
+    "WorkspaceSearchDialog": [
+      "workspace",
+      "组合多目录范围、文件名类型深度大小筛选、扫描进度和结果定位，供用户跨窗格搜索文件。"
+    ]
+  }
+}
