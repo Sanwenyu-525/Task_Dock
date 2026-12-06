@@ -265,6 +265,33 @@ html[data-theme="light"] .fw-root {
   --ui-resizer-line: var(--color-border-default);
 }
 
+.fw-divider[aria-orientation="vertical"]::after {
+  inset-block: var(--ui-resizer-line-width);
+}
+
+/* 顶层左右分栏借用卡片上下的留白，避免多层分割时盖住相邻卡片。 */
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::before,
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: calc(var(--space-8) * 2);
+  height: var(--space-1);
+  background: var(--fw-surface-raised);
+  clip-path: polygon(0 0, 100% 0, 90% 100%, 10% 100%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::before {
+  bottom: calc(100% + var(--space-1-5));
+}
+
+.fw-workarea-main > .fw-split > .fw-divider > .fw-divider-caps::after {
+  top: calc(100% + var(--space-1-5));
+  transform: translateX(-50%) scaleY(-1);
+}
+
 .fw-divider-ratio {
   position: absolute;
   left: 50%;

@@ -613,6 +613,7 @@ export function SplitWithDivider({
           }
         }}
       >
+        {horizontal && <span className="fw-divider-caps" aria-hidden="true" />}
         {ratioHint && <span className="fw-divider-ratio">{ratioHint}</span>}
       </div>
       {ratioMenu && (
