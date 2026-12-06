@@ -1,6 +1,6 @@
 # 小说故事规划 CLI 接入
 
-最新进展（2026-12-05）：CLI 固定业务 79/79、增量辅助读取 3/3，覆盖当前 82 项已发布小说 IPC。十六组真实桌面全量脚本已通过，另有七组审校、连续性、场景移章和弧光定向场景通过。原生验收按[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)逐项记录。
+最新进展（2026-12-06）：CLI 固定业务 79/79、增量辅助读取 3/3，覆盖当前 82 项已发布小说 IPC。联合脚本在独立 Windows 桌面完整通过 24 个场景。各入口的原生验收进度见[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)。
 
 ## 根因与修改
 
@@ -219,10 +219,10 @@ CLI授权、计数、内容与资源版本来自同一SQLite读取快照。最�
 
 ## 可复跑的桌面联合验收
 
-启动与 Dev 二进制对应的前端，再指定待验 CLI 运行 [联合验收脚本](../../scripts/acceptance-novel-cli.mjs)。需要 Windows、WebView2、Node 22 和仓库依赖。
+启动与 Dev 二进制对应的前端，再通过[独立桌面启动器](../ACCEPTANCE_ROUTING.md#51-隔离实例)运行[联合验收脚本](../../scripts/acceptance-novel-cli.mjs)。需要 Windows、WebView2、Node 22、Python 和仓库依赖。
 
 ```text
-node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422
+python scripts/acceptance/isolated_desktop.py -- node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422
 ```
 
 脚本创建新数据目录并运行独立 CLI。在真实 Tauri WebView2 中执行控件操作，再通过 CLI 和 SQLite 核对版本、持久状态以及正文保留。结果和二进制 SHA-256 写入 `tmp/acceptance/novel-cli/run-*/evidence.json`。覆盖项目基础信息与目标资料的旧稿保护、共用事项、本章资料、时间线与场景接收外部提交、审校与连续性接收外部写入、世界观解绑。原生窗口手感和正式安装包未在脚本中验证。
@@ -246,5 +246,9 @@ node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --ori
 桌面人物弧光、弧光节点和关系阶段删除共用 CLI 影响预览，确认时写事务验证版本及指纹。真实桌面验证新增节点后拒绝旧弧光确认，再次预览明确删除两个节点。单独删除节点与阶段后，CLI 确认弧光、人物关系和正文保留。两组定向证据 `tmp/acceptance/novel-cli/run-mKejew/evidence.json`。隔离 MSVC 构建通过，审校、连续性和弧光共 106 项前端回归通过。同一新版 CLI 的独立注册 Agent 进程专项 1 项通过，证据 `tmp/acceptance/novel-cli-completion/review-arc-exact-real-cli-process.log`。
 
 整套脚本发现删除所选人物最后一条弧光后会跳到另一人物，复现见 `tmp/acceptance/novel-cli/run-HudtNK/evidence.json`。弧光快照的人物摘要只覆盖已有弧光的人物，现只在没有显式选择时用它回填默认人物。带另一位有弧光人物的原生复验验证了删除后保留原选择、继续新建和操作同一人物的弧光，证据 `tmp/acceptance/novel-cli/run-2wiLiC/evidence.json`，该次弧光组件回归 46 项通过。
+
+旧版人物面板点「解除关系」后立即删除关系及既有阶段。真实桌面在已有一个阶段时复现，证据 `tmp/acceptance/novel-cli/run-KKfuE2/evidence.json`。当前桌面先读取 CLI 同源影响，确认框显示会删除的阶段数，写入使用已确认的项目、版本和指纹。人物和关系面板相关回归 49 项通过。
+
+2026-12-06 独立 Windows 桌面完整通过 24 个场景。CLI 在确认框打开后新增阶段，旧确认被拒并保留两个阶段，重新预览后才删除关系及两阶段，CLI 和 SQLite 回读确认人物档案及正文保留。整套证据含 CLI 和 Dev 二进制哈希，见 `tmp/acceptance/novel-cli/run-ZWAMKr/evidence.json`。独立桌面启动器 4 项自检通过，受影响前端生产入口的限定 TypeScript 检查通过。验收使用 Dev 构建，因首轮 LLVM 内存不足，重试仅调整隔离构建的调试信息和代码生成单元数。
 
 CLI 项目根补齐 `--goal` 更新与 `summary.targetDate` 回读。真实进程用遗留项目发现没有活动计划时会出现 `DATABASE` 错误，根因是把空 `active_plan_id` 解码为必填字符串。现按可空字段读取，旧项目无需迁移即可返回详情。Rust 项目更新 5 项通过，独立注册 Agent 进程组通过，包含无活动计划、设置及清空目标与日期、旧版本和多余参数拒绝。证据 `project-metadata-rust-tests-final.log`、`project-metadata-real-process-final.log`、`project-metadata-process-hashes.json`。

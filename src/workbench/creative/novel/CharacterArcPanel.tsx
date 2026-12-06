@@ -43,7 +43,6 @@ import type {
   CharacterArcNodeDraft,
   NovelCharacterArc,
   NovelCharacterArcNode,
-  NovelRelationStage,
   RelationStageDraft,
   StageRelationType,
 } from "./arcsThreads";

@@ -129,25 +129,6 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("CharactersPanel", () => {
-  it("外部关系更新保留新增描述，解除携带列表的新版本", async () => {
-    useAgentOperationsStore.setState({ recent: [] });
-    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
-    fireEvent.click(await screen.findByText("林雷"));
-    await screen.findByText("好友 · 挚友");
-    fireEvent.change(screen.getByRole("textbox", { name: "关系描述" }), { target: { value: "未提交关系描述" } });
-    api.novelCharacterRelationList.mockResolvedValue({ relations: [{ ...relation, revision: 2, description: "外部关系" }] });
-    act(() => useAgentOperationsStore.setState({ recent: [{ id: "external-relation", projectId: "p1",
-      resourceKind: "novel.character_relation", status: "committed" } as AgentOperation] }));
-    await screen.findByText("好友 · 外部关系");
-    expect(screen.getByDisplayValue("未提交关系描述")).toBeTruthy();
-    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
-    fireEvent.click(screen.getByRole("button", { name: "解除关系" }));
-    await waitFor(() => expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("r1", 2));
-    await screen.findByText("还没有关系记录");
-    expect(screen.getByText("可把当前人物与其他人物关联，关系会双向可查。")).toBeTruthy();
-    expect(screen.getByDisplayValue("未提交关系描述")).toBeTruthy();
-  });
-
   it("外部提交刷新列表和干净详情，不覆盖未保存人物草稿", async () => {
     useAgentOperationsStore.setState({ recent: [] });
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);

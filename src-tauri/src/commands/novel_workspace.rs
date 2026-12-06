@@ -17,6 +17,7 @@ use serde::Serialize;
 use std::sync::Arc;
 use tauri::State;
 
+use crate::agent_access::{domains::novel as agent_novel, store::NoGuard, Principal, Source};
 use crate::agents::now_iso;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -140,8 +141,23 @@ pub fn novel_character_relation_list(
     character_id: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
-) -> AppResult<NovelRelationsList> {
-    novel_character_relation_list_response(&db, &project_id, character_id.as_deref(), limit, offset)
+    delete_id: Option<String>,
+) -> AppResult<serde_json::Value> {
+    if let Some(id) = delete_id {
+        return agent_novel::preview_relation_deletion(
+            &db,
+            &Principal::local(Source::Ui),
+            &project_id,
+            &id,
+        );
+    }
+    Ok(serde_json::json!(novel_character_relation_list_response(
+        &db,
+        &project_id,
+        character_id.as_deref(),
+        limit,
+        offset,
+    )?))
 }
 
 #[tauri::command]
@@ -174,8 +190,30 @@ pub fn novel_character_relation_delete(
     db: State<'_, Arc<Db>>,
     id: String,
     expected_revision: Option<i64>,
+    project_id: Option<String>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelOk> {
-    novel_character_relation_delete_checked_impl(&db, &id, expected_revision)?;
+    if let Some(preview_hash) = preview_hash {
+        let project_id = project_id
+            .ok_or_else(|| AppError::Validation("解除关系必须指定预览项目".into()))?;
+        let expected_revision = expected_revision
+            .ok_or_else(|| AppError::Validation("解除关系必须指定预览版本".into()))?;
+        agent_novel::delete_relation(
+            &db,
+            &Principal::local(Source::Ui),
+            &project_id,
+            agent_novel::DeleteInput {
+                id,
+                expected_revision,
+                preview_hash,
+                confirm: true,
+            },
+            &uuid::Uuid::new_v4().to_string(),
+            &NoGuard,
+        )?;
+    } else {
+        novel_character_relation_delete_checked_impl(&db, &id, expected_revision)?;
+    }
     Ok(NovelOk { ok: true })
 }
 

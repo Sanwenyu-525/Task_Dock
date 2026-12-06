@@ -63,6 +63,17 @@ export function novelCharacterRelationSave(input: {
   );
 }
 
-export function novelCharacterRelationDelete(id: string, expectedRevision?: number) {
-  return creativeInvoke<{ ok: true }>("novel_character_relation_delete", { id, expectedRevision });
+export type RelationDeletionPreview = {
+  projectId: string;
+  target: NovelCharacterRelation & { revision: number };
+  impact: { relationStages: number };
+  previewHash: string;
+};
+
+export function novelCharacterRelationDeletePreview(projectId: string, id: string) {
+  return creativeInvoke<RelationDeletionPreview>("novel_character_relation_list", { projectId, deleteId: id });
+}
+
+export function novelCharacterRelationDelete(projectId: string, id: string, expectedRevision: number, previewHash: string) {
+  return creativeInvoke<{ ok: true }>("novel_character_relation_delete", { projectId, id, expectedRevision, previewHash });
 }

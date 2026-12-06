@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   novelCharacterList: vi.fn(), novelCharacterSave: vi.fn(), novelCharacterDelete: vi.fn(),
-  novelCharacterRelationList: vi.fn(), novelCharacterRelationSave: vi.fn(), novelCharacterRelationDelete: vi.fn(),
+  novelCharacterRelationList: vi.fn(), novelCharacterRelationSave: vi.fn(), novelCharacterRelationDelete: vi.fn(), novelCharacterRelationDeletePreview: vi.fn(),
   novelWorldviewList: vi.fn(), novelWorldviewSave: vi.fn(), novelWorldviewDelete: vi.fn(),
   novelEntityRefList: vi.fn(), novelEntityRefAdd: vi.fn(), novelEntityRefDelete: vi.fn(), novelEntityRefUpdate: vi.fn(),
   novelChapterList: vi.fn(), novelVolumeList: vi.fn(),
@@ -11,8 +11,10 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 vi.mock("./entityIpc", async (original) => ({ ...await original<typeof import("./entityIpc")>(), novelEntityDeleteImpact: vi.fn() }));
 import { novelEntityDeleteImpact } from "./entityIpc";
+import type { AgentOperation } from "../../../lib/bridge";
+import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import { entityDeletePreview } from "./entityDeleteFixtures";
-import { charA } from "./characterRelationFixtures";
+import { charA, charB, relation } from "./characterRelationFixtures";
 import { worldview } from "./chapterContextFixtures";
 import { CharactersPanel } from "./CharactersPanel";
 import { WorldviewPanel } from "./WorldviewPanel";
@@ -20,6 +22,7 @@ import { WorldviewPanel } from "./WorldviewPanel";
 const props = { projectId: "p1", projectName: "小说", kind: "novel" as const, rootPath: null, rootExists: false, devProjectId: null, switchModule: vi.fn(), archived: false, onNotice: vi.fn() };
 beforeEach(() => {
   vi.resetAllMocks();
+  useAgentOperationsStore.setState({ recent: [] });
   api.novelCharacterList.mockResolvedValue({ characters: [charA], total: 1 });
   api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
   api.novelWorldviewList.mockResolvedValue({ entries: [{ ...worldview("w1", "location", "桥头"), revision: 1 }], filteredTotal: 1, offset: 0, truncated: false });
@@ -28,6 +31,33 @@ beforeEach(() => {
   api.novelCharacterDelete.mockResolvedValue({ ok: true }); api.novelWorldviewDelete.mockResolvedValue({ ok: true });
 });
 afterEach(cleanup);
+
+it("外部关系更新保留新增描述，解除前确认阶段影响与版本", async () => {
+  api.novelCharacterList.mockResolvedValue({ characters: [charA, charB] });
+  api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
+  api.novelCharacterRelationDelete.mockResolvedValue({ ok: true });
+  render(<CharactersPanel {...props} />);
+  fireEvent.click(await screen.findByText("林雷"));
+  await screen.findByText("好友 · 挚友");
+  fireEvent.change(screen.getByRole("textbox", { name: "关系描述" }), { target: { value: "未提交关系描述" } });
+  api.novelCharacterRelationList.mockResolvedValue({ relations: [{ ...relation, revision: 2, description: "外部关系" }] });
+  act(() => useAgentOperationsStore.setState({ recent: [{ id: "external-relation", projectId: "p1",
+    resourceKind: "novel.character_relation", status: "committed" } as AgentOperation] }));
+  await screen.findByText("好友 · 外部关系");
+  expect(screen.getByDisplayValue("未提交关系描述")).toBeTruthy();
+  api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+  api.novelCharacterRelationDeletePreview.mockResolvedValue({ projectId: "p1",
+    target: { ...relation, revision: 2 }, impact: { relationStages: 2 }, previewHash: "relation-proof" });
+  fireEvent.click(screen.getByRole("button", { name: "解除关系" }));
+  const confirmation = await screen.findByRole("dialog", { name: "解除人物关系？" });
+  expect(within(confirmation).getByText(/2 个关系阶段/)).toBeTruthy();
+  expect(api.novelCharacterRelationDelete).not.toHaveBeenCalled();
+  fireEvent.click(within(confirmation).getByRole("button", { name: "确认解除" }));
+  await waitFor(() => expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("p1", "r1", 2, "relation-proof"));
+  await screen.findByText("还没有关系记录");
+  expect(screen.getByText("可把当前人物与其他人物关联，关系会双向可查。")).toBeTruthy();
+  expect(screen.getByDisplayValue("未提交关系描述")).toBeTruthy();
+});
 
 it("人物界面展示完整预览计数，确认后向原生接口传递该预览版本和指纹", async () => {
   const preview = entityDeletePreview("p1", "ca", "林雷", "character", 5);

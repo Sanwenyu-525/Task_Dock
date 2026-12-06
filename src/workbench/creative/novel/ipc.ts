@@ -97,7 +97,7 @@ export function novelCharacterDelete(id: string, confirmation?: EntityDeleteConf
 
 // ── 人物关系 ──────────────────────────────────────────────────────────
 
-export { novelCharacterRelationList, novelCharacterRelationSave, novelCharacterRelationDelete } from "./relationIpc";
+export { novelCharacterRelationList, novelCharacterRelationSave, novelCharacterRelationDelete, novelCharacterRelationDeletePreview } from "./relationIpc";
 
 // ── 世界观设定 ────────────────────────────────────────────────────────
 

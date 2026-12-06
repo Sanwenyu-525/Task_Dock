@@ -128,7 +128,7 @@
 | `novel_character_delete` | `character delete-impact/delete`；真实 CLI 与原生强关联清理通过，正文及弱引用保留 |
 | `novel_character_relation_list` | `novel relation list/get`；真实 CLI 与隔离后端已验证 |
 | `novel_character_relation_save` | `novel relation save`；真实 CLI 与隔离后端已验证 |
-| `novel_character_relation_delete` | `novel relation delete-impact/delete`；真实 CLI 确认解除已验证 |
+| `novel_character_relation_delete` | `novel relation delete-impact/delete`。独立 Windows 桌面验证预览后新增关系阶段会阻止旧确认，重新确认后删除关系及阶段，保留人物档案。 |
 | `novel_worldview_list` | `worldview list`；2026-12-05 新版真实 CLI 复验通过 |
 | `novel_worldview_get` | 新增 `worldview get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_worldview_save` | `worldview save --payload JSON`；真实 CLI 与原生界面双向版本流通过 |
@@ -496,6 +496,10 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 ### 桌面弧光、节点与关系阶段删除复用 CLI 影响预览（2026-12-05）
 
 弧光确认显示会随之删除的节点数。节点及关系阶段确认展示归属关系会保留。新增或变更子节点时，写事务根据最新影响拒绝旧确认。既有快照增加可选 `deletePreview`，三个删除 IPC 增加可选 `previewHash`。保持旧调用形状与发布 CLI 兼容，无迁移或新增操作。Breaking Change: No。
+
+### 桌面解除人物关系复用 CLI 影响预览（2026-12-05）
+
+解除人物关系前显示会删除的关系阶段数及保留的人物。确认后的写事务校验原预览的关系版本和影响指纹。关系列表 IPC 增加可选 `deleteId`，解除 IPC 增加可选 `projectId`、`previewHash`，旧调用形状和发布 CLI 继续兼容。无迁移或新增操作。Breaking Change: No。
 
 ### 公共写作事项的额外链路（2026-12-04，进行中）
 

@@ -7,7 +7,7 @@ import type { AgentOperation } from "../../../lib/bridge";
 import { relation } from "./characterRelationFixtures";
 
 const api = vi.hoisted(() => ({ novelCharacterRelationList: vi.fn(),
-  novelCharacterRelationSave: vi.fn(), novelCharacterRelationDelete: vi.fn() }));
+  novelCharacterRelationSave: vi.fn(), novelCharacterRelationDelete: vi.fn(), novelCharacterRelationDeletePreview: vi.fn() }));
 const visibility = vi.hoisted(() => ({ visible: true }));
 vi.mock("./ipc", () => api);
 vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => visibility.visible }));
@@ -19,12 +19,14 @@ function publish(projectId = "p1", status: AgentOperation["status"] = "committed
     resourceKind: "novel.character_relation", projectId, status } as AgentOperation] }));
 }
 function props() { return { projectId: "p1", characterId: "ca", archived: false, onNotice: vi.fn() }; }
+const preview = { projectId: "p1", target: relation, impact: { relationStages: 2 }, previewHash: "relation-proof" };
 beforeEach(() => {
   vi.clearAllMocks(); visibility.visible = true; operation = 0;
   useAgentOperationsStore.setState({ recent: [] });
   api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
   api.novelCharacterRelationSave.mockResolvedValue({ relation });
   api.novelCharacterRelationDelete.mockResolvedValue({ ok: true });
+  api.novelCharacterRelationDeletePreview.mockResolvedValue(preview);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -38,8 +40,11 @@ it("外部更新刷新关系并保留新增草稿，解除使用当前可见版�
   expect(result.current.relationDesc).toBe("尚未提交");
   expect(result.current.relationTarget).toBe("cb");
   api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
-  await act(async () => { await result.current.removeRelation("r1"); });
-  expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("r1", 2);
+  api.novelCharacterRelationDeletePreview.mockResolvedValue({ ...preview, target: { ...relation, revision: 2 } });
+  await act(async () => { await result.current.previewRemoval("r1"); });
+  expect(api.novelCharacterRelationDelete).not.toHaveBeenCalled();
+  await act(async () => { await result.current.confirmRemoval(); });
+  expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("p1", "r1", 2, "relation-proof");
   expect(result.current.relations).toHaveLength(0);
   expect(result.current.relationDesc).toBe("尚未提交");
 });
@@ -49,11 +54,13 @@ it("缺少版本时只刷新，用户再次操作前不能自动解除", async (
   const input = props();
   const { result } = renderHook(() => useCharacterRelations(input));
   await waitFor(() => expect(result.current.relations).toHaveLength(1));
-  await act(async () => { await result.current.removeRelation("r1"); });
+  await act(async () => { await result.current.previewRemoval("r1"); });
+  expect(api.novelCharacterRelationDeletePreview).not.toHaveBeenCalled();
   expect(api.novelCharacterRelationDelete).not.toHaveBeenCalled();
   expect(input.onNotice).toHaveBeenCalledWith("error", expect.stringContaining("版本未读取"));
   await waitFor(() => expect(result.current.relations[0].revision).toBe(1));
-  await act(async () => { await result.current.removeRelation("r1"); });
+  await act(async () => { await result.current.previewRemoval("r1"); });
+  await act(async () => { await result.current.confirmRemoval(); });
   expect(api.novelCharacterRelationDelete).toHaveBeenCalledTimes(1);
 });
 
@@ -73,11 +80,15 @@ it("过期解除失败后回读新版本，保留草稿且不自动重试", asyn
   const { result } = renderHook(() => useCharacterRelations(input));
   await waitFor(() => expect(result.current.relations).toHaveLength(1));
   act(() => result.current.setRelationDesc("保留此稿"));
+  await act(async () => { await result.current.previewRemoval("r1"); });
   api.novelCharacterRelationDelete.mockRejectedValue(new Error("版本冲突"));
   api.novelCharacterRelationList.mockResolvedValue({ relations: [{ ...relation, revision: 2 }] });
-  await act(async () => { await result.current.removeRelation("r1"); });
+  publish();
+  await waitFor(() => expect(result.current.relations[0].revision).toBe(2));
+  await act(async () => { await result.current.confirmRemoval(); });
   expect(api.novelCharacterRelationDelete).toHaveBeenCalledTimes(1);
-  expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("r1", 1);
+  expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("p1", "r1", 1, "relation-proof");
+  expect(result.current.removal).toBeNull();
   expect(result.current.relations[0].revision).toBe(2);
   expect(result.current.relationDesc).toBe("保留此稿");
   expect(input.onNotice).toHaveBeenCalledWith("error", expect.stringContaining("版本冲突"));
@@ -150,8 +161,9 @@ it("切换人物后旧事件处理器不能写入先前的人物关系", async (
   const previous = result.current;
   api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
   rerender({ ...input, characterId: "cb" });
-  await act(async () => { await previous.addRelation(); await previous.removeRelation("r1"); });
+  await act(async () => { await previous.addRelation(); await previous.previewRemoval("r1"); await previous.confirmRemoval(); });
   expect(api.novelCharacterRelationSave).not.toHaveBeenCalled();
+  expect(api.novelCharacterRelationDeletePreview).not.toHaveBeenCalled();
   expect(api.novelCharacterRelationDelete).not.toHaveBeenCalled();
   expect(input.onNotice).not.toHaveBeenCalled();
 });
@@ -161,9 +173,10 @@ it("归档后旧事件处理器也不能继续写入", async () => {
   const { result, rerender } = renderHook((p) => useCharacterRelations(p), { initialProps: input });
   await waitFor(() => expect(result.current.relations).toHaveLength(1));
   act(() => result.current.setRelationTarget("cb"));
+  await act(async () => { await result.current.previewRemoval("r1"); });
   const previous = result.current;
   rerender({ ...input, archived: true });
-  await act(async () => { await previous.addRelation(); await previous.removeRelation("r1"); });
+  await act(async () => { await previous.addRelation(); await previous.confirmRemoval(); });
   expect(api.novelCharacterRelationSave).not.toHaveBeenCalled();
   expect(api.novelCharacterRelationDelete).not.toHaveBeenCalled();
 });
@@ -172,9 +185,10 @@ it("卸载后保留的处理器不能再提交或解除关系", async () => {
   const { result, unmount } = renderHook(() => useCharacterRelations(props()));
   await waitFor(() => expect(result.current.relations).toHaveLength(1));
   act(() => result.current.setRelationTarget("cb"));
+  await act(async () => { await result.current.previewRemoval("r1"); });
   const previous = result.current;
   unmount();
-  await act(async () => { await previous.addRelation(); await previous.removeRelation("r1"); });
+  await act(async () => { await previous.addRelation(); await previous.confirmRemoval(); });
   expect(api.novelCharacterRelationSave).not.toHaveBeenCalled();
   expect(api.novelCharacterRelationDelete).not.toHaveBeenCalled();
 });
@@ -187,7 +201,7 @@ it("切换人物的首个提交周期立即隐藏旧列表和草稿，不能使�
     useLayoutEffect(() => {
       if (p.characterId !== "cb") return;
       transition = { rows: state.relations.length, draft: state.relationDesc, loading: state.relationLoading };
-      void state.removeRelation("r1");
+      void state.previewRemoval("r1");
       void state.addRelation();
     }, [p.characterId]);
     return state;

@@ -71,7 +71,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   const relationCharacterId = editor.row?.id ?? null;
   const { relations, relationError, relationLoading, relationTarget, setRelationTarget,
     relationType, setRelationType, relationDesc, setRelationDesc, relationBusy,
-    loadRelations, addRelation, removeRelation } = useCharacterRelations({
+    loadRelations, addRelation, previewRemoval, confirmRemoval, cancelRemoval, removal } = useCharacterRelations({
       projectId, characterId: relationCharacterId, archived, onNotice,
     });
 
@@ -732,11 +732,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 <ul className="novel-ref-list">
                   {relations.map((relation) => (
                     <li key={relation.id} className="novel-ref-row">
-                      <span className="novel-ref-title">
-                        {relation.fromName}
-                        {" → "}
-                        {relation.toName}
-                      </span>
+                      <span className="novel-ref-title">{`${relation.fromName} → ${relation.toName}`}</span>
                       <span className="novel-ref-note">
                         {RELATION_TYPE_LABELS[relation.relationType]}
                         {relation.description ? ` · ${relation.description}` : ""}
@@ -745,7 +741,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                         type="button"
                         className="novel-btn-ghost"
                         disabled={archived || relationBusy}
-                        onClick={() => void removeRelation(relation.id)}
+                        onClick={() => void previewRemoval(relation.id)}
                         aria-label="解除关系"
                       >
                         解绑
@@ -820,6 +816,9 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         onCancel={editor.cancelDelete}
         onConfirm={() => void removeCharacter()}
       />
+      <ConfirmDialog open={removal !== null} title="解除人物关系？" danger confirmLabel="确认解除"
+        detail={removal ? `“${removal.target.fromName} → ${removal.target.toName}”及其 ${removal.impact.relationStages} 个关系阶段会删除。两个人物档案将保留。` : undefined}
+        onCancel={cancelRemoval} onConfirm={() => void confirmRemoval()} />
     </section>
   );
 }

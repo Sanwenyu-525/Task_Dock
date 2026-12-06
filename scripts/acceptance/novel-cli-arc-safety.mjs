@@ -4,9 +4,13 @@ export async function verifyArcSafety({ workspace, button, visible, until, check
   const snapshot = () => cli("novel", "arc", "snapshot", ...scope);
   const primaryNav = workspace.getByRole("navigation", { name: "工作空间模块", exact: true });
   let character;
+  let relation;
+  let stage;
   await check("弧光旧删除确认拒绝后来加入的节点", async () => {
     saveNovel("arc", { draft: { characterId: hero.id, title: "保留的其他人物弧光" } });
     character = saveNovel("character", { name: "复核弧光归属人物" });
+    relation = saveNovel("relation", { fromCharacterId: hero.id, toCharacterId: character.id, relationType: "friend" });
+    stage = saveNovel("relation-stage", { relationId: relation.id, draft: { label: "关系阶段删除单项验收", relationType: "friend" } });
     await button("人物与世界观", primaryNav).click();
     await button("弧光").click();
     await workspace.getByRole("tab", { name: "人物弧光", exact: true }).click();
@@ -48,12 +52,13 @@ export async function verifyArcSafety({ workspace, button, visible, until, check
     await until(() => !snapshot().nodes.some((entry) => entry.id === node.id), "CLI 回读节点已经删除");
     assert(snapshot().arcs.some((entry) => entry.id === arc.id));
 
-    const relation = saveNovel("relation", { fromCharacterId: hero.id, toCharacterId: character.id, relationType: "friend" });
-    const stage = saveNovel("relation-stage", { relationId: relation.id, draft: { label: "关系阶段删除单项验收", relationType: "friend" } });
     await workspace.getByRole("tab", { name: "关系阶段", exact: true }).click();
     const selector = workspace.getByRole("combobox", { name: "关系阶段所属关系" });
-    await selector.click();
-    await workspace.getByRole("option", { name: /复核弧光归属人物/ }).click();
+    await visible(selector);
+    if (!(await selector.textContent())?.includes(character.name)) {
+      await selector.press("ArrowDown");
+      await workspace.getByRole("option", { name: new RegExp(character.name) }).click();
+    }
     await button(`删除关系阶段 ${stage.label}`).click();
     const stageDialog = workspace.getByRole("dialog", { name: "删除关系阶段？" });
     await button("删除阶段", stageDialog).click();

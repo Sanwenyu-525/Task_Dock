@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreativeModuleProps } from "../types";
 import type { NovelCharacterRelation, RelationType } from "./types";
-import { novelCharacterRelationList, novelCharacterRelationSave, novelCharacterRelationDelete } from "./ipc";
+import { novelCharacterRelationList, novelCharacterRelationSave, novelCharacterRelationDelete, novelCharacterRelationDeletePreview } from "./ipc";
+import type { RelationDeletionPreview } from "./relationIpc";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { errorText } from "./shared";
 
@@ -17,6 +18,7 @@ export function useCharacterRelations({ projectId, characterId, archived, onNoti
   const [relationType, setRelationType] = useState<RelationType>("friend");
   const [relationDesc, setRelationDesc] = useState("");
   const [relationBusy, setRelationBusy] = useState(false);
+  const [removal, setRemoval] = useState<RelationDeletionPreview | null>(null);
   const [stateScope, setStateScope] = useState({ projectId, characterId });
   const scope = useRef({ projectId, characterId, archived });
   scope.current = { projectId, characterId, archived };
@@ -57,13 +59,13 @@ export function useCharacterRelations({ projectId, characterId, archived, onNoti
   useEffect(() => {
     query.current += 1; generation.current += 1; busy.current = false;
     setRelationBusy(false); setRelations([]); setRelationError(null); setRelationLoading(false);
-    setRelationTarget(""); setRelationDesc(""); setRelationType("friend");
+    setRelationTarget(""); setRelationDesc(""); setRelationType("friend"); setRemoval(null);
     setStateScope({ projectId, characterId });
     if (characterId) void loadRelations();
   }, [projectId, characterId, loadRelations]);
   useProjectOperationRefresh(projectId, KINDS, () => { void loadRelations(); }, relationBusy || relationLoading);
 
-  async function mutate(action: () => Promise<unknown>, success: string, failure: string, clearDraft: boolean) {
+  async function mutate(action: (current: () => boolean) => Promise<unknown>, success: string | null, failure: string, clearDraft: boolean) {
     const target = scope.current;
     if (!canMutate()) return;
     const token = generation.current;
@@ -71,8 +73,8 @@ export function useCharacterRelations({ projectId, characterId, archived, onNoti
       scope.current.projectId === target.projectId && scope.current.characterId === target.characterId;
     busy.current = true; setRelationBusy(true);
     try {
-      await action();
-      if (!current()) return;
+      await action(current);
+      if (!current() || !success) return;
       notice.current("ok", success);
       if (clearDraft) { setRelationTarget(""); setRelationDesc(""); }
       await loadRelations();
@@ -95,7 +97,7 @@ export function useCharacterRelations({ projectId, characterId, archived, onNoti
       toCharacterId: relationTarget, relationType, description: relationDesc.trim() }),
       "关系已保存", "保存关系失败", true);
   }
-  async function removeRelation(id: string) {
+  async function previewRemoval(id: string) {
     if (!canMutate()) return;
     const revision = rows.current.find((row) => row.id === id)?.revision;
     if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
@@ -103,12 +105,28 @@ export function useCharacterRelations({ projectId, characterId, archived, onNoti
       void loadRelations();
       return;
     }
-    await mutate(() => novelCharacterRelationDelete(id, revision), "关系已解除", "解除关系失败", false);
+    await mutate(async (current) => {
+      const preview = await novelCharacterRelationDeletePreview(projectId, id);
+      if (!current()) return;
+      if (preview?.projectId !== projectId || preview.target?.id !== id || preview.target.revision !== revision ||
+          !preview.previewHash || !Number.isSafeInteger(preview.impact?.relationStages)) {
+        throw new Error("未取得当前关系的解除影响，请重新读取后预览");
+      }
+      setRemoval(preview);
+    }, null, "解除影响读取失败", false);
+  }
+  async function confirmRemoval() {
+    if (!removal || !canMutate()) return;
+    const { target, previewHash } = removal;
+    setRemoval(null);
+    await mutate(() => novelCharacterRelationDelete(projectId, target.id, target.revision, previewHash),
+      "关系已解除", "解除关系失败", false);
   }
   return { relations: inScope ? relations : [], relationError: inScope ? relationError : null,
     relationLoading: Boolean(characterId) && (!inScope || relationLoading),
     relationTarget: inScope ? relationTarget : "", setRelationTarget,
     relationType: inScope ? relationType : "friend", setRelationType,
     relationDesc: inScope ? relationDesc : "", setRelationDesc, relationBusy: inScope && relationBusy,
-    loadRelations, addRelation, removeRelation };
+    loadRelations, addRelation, previewRemoval, confirmRemoval, cancelRemoval: () => setRemoval(null),
+    removal: inScope && !archived ? removal : null };
 }

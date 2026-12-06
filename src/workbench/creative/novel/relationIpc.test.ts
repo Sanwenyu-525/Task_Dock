@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { creativeInvoke } from "../ipc";
-import { novelCharacterRelationList } from "./relationIpc";
+import { novelCharacterRelationDelete, novelCharacterRelationDeletePreview, novelCharacterRelationList } from "./relationIpc";
 
 vi.mock("../ipc", () => ({ creativeInvoke: vi.fn() }));
 const invoke = vi.mocked(creativeInvoke);
@@ -31,6 +31,15 @@ describe("novel character relation IPC pagination", () => {
     await novelCharacterRelationList("p", undefined, { limit: 0 });
     expect(invoke).toHaveBeenCalledExactlyOnceWith("novel_character_relation_list", {
       projectId: "p", characterId: null, limit: 0,
+    });
+  });
+
+  it("从只读入口获取影响，解除时传回同一项目、版本和指纹", async () => {
+    await novelCharacterRelationDeletePreview("p", "relation");
+    expect(invoke).toHaveBeenNthCalledWith(1, "novel_character_relation_list", { projectId: "p", deleteId: "relation" });
+    await novelCharacterRelationDelete("p", "relation", 7, "preview");
+    expect(invoke).toHaveBeenNthCalledWith(2, "novel_character_relation_delete", {
+      projectId: "p", id: "relation", expectedRevision: 7, previewHash: "preview",
     });
   });
 });

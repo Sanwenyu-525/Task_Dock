@@ -17,6 +17,7 @@ import { verifyStructureScenarios } from "./acceptance/novel-cli-structure-scena
 import { verifyReviewSafety } from "./acceptance/novel-cli-review-safety.mjs";
 import { verifyArcSafety } from "./acceptance/novel-cli-arc-safety.mjs";
 import { verifySceneMove } from "./acceptance/novel-cli-scene-move.mjs";
+import { verifyRelationshipConfirmation } from "./acceptance/novel-cli-relationship-confirmation.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
@@ -370,6 +371,7 @@ try {
   await verifyReviewSafety({ workspace, button, visible, until, check, cli, scope, saveNovel, chapter, chapterNode, body });
   await verifyArcSafety({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
   await verifySceneMove({ workspace, button, visible, check, cli, scope, saveNovel, chapter, event, sceneDraft, chapterNode, body });
+  await verifyRelationshipConfirmation({ workspace, button, visible, until, check, cli, scope, saveNovel, chapterNode, body });
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";
