@@ -1359,79 +1359,89 @@ pub fn run() {
                 });
             }
 
-            // 默认启动：大型完整工作台（workspace 窗口）是唯一的大型主界面。
-            // 位置：DB / 设置 / 托盘 / 快捷键 / 窗口服务全部就绪之后、启动里程碑之前，
-            // 满足「必要状态准备完毕再创建」；窗口隐藏创建，前端首帧就绪（
-            // `workbench_ui_ready`）后才真正显示，避免先露出空白窗口。
-            //
-            // 自启动后台驻留；发送到由暂存入库完成后导航工作台。
-            let workspace_created = if startup_opens_workbench(startup_intent, headless) {
-                match project_workspace_window::open_workbench_on_startup(&handle, &db) {
-                    Ok(created) => created,
-                    Err(error) => {
-                        diagnostics::event(
-                            diagnostics::DiagLevel::Error,
-                            "workbench",
-                            "startup-open",
-                            "failed",
-                        )
-                        .window(project_workspace_window::WINDOW_LABEL)
-                        .status(diagnostics::DiagStatus::Failed)
-                        .message(format!("启动打开大型工作台失败: {error}"))
-                        .from_error(&error)
-                        .emit();
-                        // 失败广播明确错误；托盘/快捷入口可再次打开工作台。
-                        project_workspace_window::fallback_to_main(
-                            &handle,
-                            &format!("大型工作台打开失败：{error}"),
-                        );
-                        false
+            let open_workbench = startup_opens_workbench(startup_intent, headless);
+            let finish_startup = move || {
+                // 默认启动：大型完整工作台（workspace 窗口）是唯一的大型主界面。
+                // 位置：DB / 设置 / 托盘 / 快捷键 / 窗口服务全部就绪之后、启动里程碑之前，
+                // 满足「必要状态准备完毕再创建」；窗口隐藏创建，前端首帧就绪（
+                // `workbench_ui_ready`）后才真正显示，避免先露出空白窗口。
+                //
+                // 自启动后台驻留；发送到由暂存入库完成后导航工作台。
+                let workspace_created = if open_workbench {
+                    match project_workspace_window::open_workbench_on_startup(&handle, &db) {
+                        Ok(created) => created,
+                        Err(error) => {
+                            diagnostics::event(
+                                diagnostics::DiagLevel::Error,
+                                "workbench",
+                                "startup-open",
+                                "failed",
+                            )
+                            .window(project_workspace_window::WINDOW_LABEL)
+                            .status(diagnostics::DiagStatus::Failed)
+                            .message(format!("启动打开大型工作台失败: {error}"))
+                            .from_error(&error)
+                            .emit();
+                            // 失败广播明确错误；托盘/快捷入口可再次打开工作台。
+                            project_workspace_window::fallback_to_main(
+                                &handle,
+                                &format!("大型工作台打开失败：{error}"),
+                            );
+                            false
+                        }
                     }
-                }
-            } else {
-                false
-            };
+                } else {
+                    false
+                };
 
-            tracing::info!("Task Dock 启动完成（数据目录: {:?}）", data_dir);
-            // 显式里程碑（不依赖 tracing 的 INFO：正常模式下 INFO 不落盘）。
-            diagnostics::event(
-                diagnostics::DiagLevel::Info,
-                "system",
-                "startup",
-                "ready",
-            )
-            .status(diagnostics::DiagStatus::Success)
-            .message("应用启动完成")
-            .metadata(
-                "mode",
-                serde_json::Value::String(
-                    db::Settings::load(&db)
-                        .map(|settings| settings.mode.clone())
-                        .unwrap_or_else(|_| "unknown".to_string()),
-                ),
-            )
-            // 启动环境快照：判断「看到的到底是不是这一版」只需这一条记录。
-            // 只记标识、目录、PID 与意图，不含任何令牌/口令。
-            .metadata("dev", serde_json::json!(tauri::is_dev()))
-            .metadata("pid", serde_json::json!(std::process::id()))
-            .metadata(
-                "instanceIdentifier",
-                serde_json::Value::String(handle.config().identifier.clone()),
-            )
-            .metadata(
-                "dataDir",
-                serde_json::Value::String(data_dir.display().to_string()),
-            )
-            .metadata(
-                "intent",
-                serde_json::Value::String(format!("{startup_intent:?}")),
-            )
-            .metadata(
-                "workspaceCreated",
-                serde_json::json!(workspace_created),
-            )
-            .emit();
-            let _ = handle.emit("app-ready", ());
+                tracing::info!("Task Dock 启动完成（数据目录: {:?}）", data_dir);
+                // 显式里程碑（不依赖 tracing 的 INFO：正常模式下 INFO 不落盘）。
+                diagnostics::event(
+                    diagnostics::DiagLevel::Info,
+                    "system",
+                    "startup",
+                    "ready",
+                )
+                .status(diagnostics::DiagStatus::Success)
+                .message("应用启动完成")
+                .metadata(
+                    "mode",
+                    serde_json::Value::String(
+                        db::Settings::load(&db)
+                            .map(|settings| settings.mode.clone())
+                            .unwrap_or_else(|_| "unknown".to_string()),
+                    ),
+                )
+                // 启动环境快照：判断「看到的到底是不是这一版」只需这一条记录。
+                // 只记标识、目录、PID 与意图，不含任何令牌/口令。
+                .metadata("dev", serde_json::json!(tauri::is_dev()))
+                .metadata("pid", serde_json::json!(std::process::id()))
+                .metadata(
+                    "instanceIdentifier",
+                    serde_json::Value::String(handle.config().identifier.clone()),
+                )
+                .metadata(
+                    "dataDir",
+                    serde_json::Value::String(data_dir.display().to_string()),
+                )
+                .metadata(
+                    "intent",
+                    serde_json::Value::String(format!("{startup_intent:?}")),
+                )
+                .metadata(
+                    "workspaceCreated",
+                    serde_json::json!(workspace_created),
+                )
+                .emit();
+                let _ = handle.emit("app-ready", ());
+            };
+            if open_workbench {
+                // 工作台打开会持有创建锁并等待原生事件线程服务 Tauri 调用。
+                // setup 必须先返回，启动就绪信号仍在工作台创建结束后发布。
+                tauri::async_runtime::spawn_blocking(finish_startup);
+            } else {
+                finish_startup();
+            }
             Ok(())
         })
         .invoke_handler(production_workspace_commands::with_production_workspace_commands![

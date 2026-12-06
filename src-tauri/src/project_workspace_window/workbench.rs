@@ -94,7 +94,7 @@ pub(crate) fn fallback_to_main(app: &AppHandle, message: &str) {
     }
 }
 
-/// 启动阶段打开大型工作台：依赖（DB/设置/托盘/快捷键）就绪后调用。
+/// 启动阶段打开大型工作台：依赖（DB/设置/托盘/快捷键）就绪后在后台调用。
 /// 窗口隐藏创建，等前端首帧就绪后再显示；失败由调用方走 `fallback_to_main`。
 pub fn open_workbench_on_startup(app: &AppHandle, db: &Db) -> AppResult<bool> {
     let (created, _) = open_or_focus_workbench(app, db, None, None, None, OpenReveal::WhenReady)?;
@@ -104,9 +104,8 @@ pub fn open_workbench_on_startup(app: &AppHandle, db: &Db) -> AppResult<bool> {
 /// 用户唤回工作台的统一入口（托盘左键 / 第二实例）：存在则聚焦，已关闭则重建。
 ///
 /// 单实例回调运行在 `WM_COPYDATA` 的同步派发里（第二个实例最多等 10s），
-/// 因此创建窗口投递到主线程消息循环的下一拍，不在 SendMessage 回调里嵌套
-/// 创建 WebView。托盘左键（同步事件回调）同样走本函数：重建路径已投递到
-/// 主线程，不在托盘回调里嵌套创建。需要**事务结果**的入口（托盘右键菜单）
+/// 因此冷建交给后台，避免在 SendMessage 或托盘回调里等待创建锁或嵌套创建
+/// WebView。需要**事务结果**的入口（托盘右键菜单）
 /// 用 `open_or_focus_workbench_with_result`。
 pub fn focus_or_open_workbench(app: &AppHandle) {
     if crate::headless_ui() {
@@ -117,23 +116,12 @@ pub fn focus_or_open_workbench(app: &AppHandle) {
         let _ = reveal_workbench(&win);
         return;
     }
-    let app_for_main = app.clone();
-    let posted = app.run_on_main_thread(move || {
-        let app = app_for_main;
-        let result = match app.try_state::<Arc<Db>>() {
-            Some(db) => open_or_focus_workbench(&app, &db, None, None, None, OpenReveal::Immediate)
-                .map(|_| ()),
-            None => Err(AppError::Unavailable(
-                "数据库尚未就绪，无法打开大型工作台".to_string(),
-            )),
-        };
-        if let Err(error) = result {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = open_from_native_entry(&app, None) {
             fallback_to_main(&app, &format!("大型工作台打开失败：{error}"));
         }
     });
-    if let Err(error) = posted {
-        fallback_to_main(app, &format!("大型工作台打开失败：{error}"));
-    }
 }
 
 /// 打开/聚焦工作台并等待**真实结果**（托盘右键「打开完整工作台」等需要事务
@@ -142,7 +130,7 @@ pub fn focus_or_open_workbench(app: &AppHandle) {
 /// 与 `focus_or_open_workbench`（fire-and-forget）共用同一条创建/聚焦路径，
 /// 不复制第二套窗口创建逻辑：
 /// - 窗口已存在：同步聚焦，立即成功；
-/// - 窗口不存在：创建投递到主线程，oneshot 等待真实结果（有界 12s），
+/// - 窗口不存在：等待后台创建的真实结果（有界 12s），
 ///   创建失败如实报错——调用方（菜单）据此保留行内反馈而不是假装成功。
 pub async fn open_or_focus_workbench_with_result(app: &AppHandle) -> Result<(), String> {
     open_workbench_target_with_result(app, None).await
@@ -166,30 +154,23 @@ pub async fn open_workbench_target_with_result(
             return reveal_workbench(&win).map_err(|error| error.to_string());
         }
     }
-    let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
-    let app_for_main = app.clone();
-    let posted = app.run_on_main_thread(move || {
-        let app = app_for_main;
-        let result = match app.try_state::<Arc<Db>>() {
-            Some(db) => {
-                open_or_focus_workbench(&app, &db, None, target, None, OpenReveal::Immediate)
-                    .map(|_| ())
-                    .map_err(|error| error.to_string())
-            }
-            None => Err("数据库尚未就绪，无法打开大型工作台".to_string()),
-        };
-        // 调用方超时放弃后 rx 可能已关闭：发送失败只说明本次等待过期，
-        // 窗口仍会按主线程闭包的结果继续创建/报错，不影响下一次请求。
-        let _ = tx.send(result);
+    let app = app.clone();
+    let open = tauri::async_runtime::spawn_blocking(move || {
+        open_from_native_entry(&app, target).map_err(|error| error.to_string())
     });
-    if let Err(error) = posted {
-        return Err(format!("无法调度窗口创建：{error}"));
-    }
-    match tokio::time::timeout(std::time::Duration::from_secs(12), rx).await {
+    // 调用方超时只停止等待，后台已受理的打开仍然完成。
+    match tokio::time::timeout(Duration::from_secs(12), open).await {
         Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err("窗口创建任务被取消".to_string()),
+        Ok(Err(error)) => Err(format!("窗口创建任务结束异常：{error}")),
         Err(_) => Err("打开完整工作台超时，请重试".to_string()),
     }
+}
+
+fn open_from_native_entry(app: &AppHandle, target: Option<WorkbenchNavTarget>) -> AppResult<()> {
+    let db = app.try_state::<Arc<Db>>().ok_or_else(|| {
+        AppError::Unavailable("数据库尚未就绪，无法打开大型工作台".into())
+    })?;
+    open_or_focus_workbench(app, &db, None, target, None, OpenReveal::Immediate).map(|_| ())
 }
 
 /// 同步系统回调只投递异步任务，不在托盘/热键线程嵌套创建 WebView。
@@ -245,6 +226,8 @@ pub(crate) fn open_or_focus_workbench(
     if crate::headless_ui() {
         return Err(AppError::Unavailable("无头运行不允许打开工作台".into()));
     }
+    // 调用方必须在后台线程等待此锁。Tauri 在查询显示器、创建 WebView 和读取
+    // 窗口状态时会同步等待事件线程，事件线程若反过来等此锁就会互锁。
     // 串行化创建：并发调用都可能先看到「窗口不存在」，Tauri 会拒绝第二个 label。
     // 拿锁后二次读取，第二个调用者直接走聚焦路径（不会多建一个工作台）。
     let _guard = OPEN_LOCK

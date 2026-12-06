@@ -1988,6 +1988,8 @@ unsupported`，字节与流落到 `data_dir/drag-incoming` 的暂存副本，前
 
 ### 1. 窗口职责（唯一大型宿主）
 
+普通启动在数据库、设置和托盘准备完成后，由后台线程串行创建或聚焦 `workspace`。Windows 在创建 WebView2 时会嵌套处理消息。如果此时再次启动应用，单实例的 `WM_COPYDATA` 回调会在同一事件线程执行。旧入口在该回调中同步创建第二个 WebView，重复取得 Wry 的 WebContext 锁，导致首个窗口无响应。因此系统回调只投递冷启动请求，事件线程继续处理窗口消息。启动就绪事件在创建返回后发出，导航请求继续使用各自的回执。独立桌面回归见 [工作台普通启动与并发打开](../scripts/acceptance/workbench-startup.mjs)。
+
 | 角色 | 窗口 label | 职责 |
 |---|---|---|
 | Quick Surface Host | `main` | 常驻的贴边胶囊、吸附、提醒音和桌面微件数据服务；胶囊快捷操作可直接使用，需要完整页面的动作导航到 `workspace` |
