@@ -26,11 +26,11 @@ import {
 } from "../../files/preview/codeHighlight";
 import { renderTokens } from "../../files/preview/tokenRender";
 import { StatusBadge } from "../../ui";
-import { resolveSkillResourcePath } from "./skillUsageGuide";
+import { inlineText, resolveSkillResourcePath } from "./skillUsageGuide";
 
 interface SkillFilePreviewProps {
   installationId: string;
-  file: { relativePath: string; category?: SkillFileNode["category"] } | null;
+  file: { relativePath: string; category?: SkillFileNode["category"]; heading?: string } | null;
   onOpenFile: (path: string) => void;
   onRequestEditDocument: () => void;
 }
@@ -48,6 +48,7 @@ export default function SkillFilePreview({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [markdownMode, setMarkdownMode] = useState<MarkdownMode>("reading");
+  const [showFullDocument, setShowFullDocument] = useState(false);
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState("");
 
@@ -62,6 +63,7 @@ export default function SkillFilePreview({
     setError(null);
     setContent(null);
     setMarkdownMode("reading");
+    setShowFullDocument(false);
     setCopied(false);
     capabilitySkillFileContent(installationId, file.relativePath)
       .then((next) => {
@@ -82,6 +84,15 @@ export default function SkillFilePreview({
     if (!content || content.kind !== "markdown") return null;
     return parseMarkdown(content.content);
   }, [content]);
+  const section = useMemo(() => {
+    if (!markdown || !file?.heading) return null;
+    const start = markdown.blocks.findIndex(block => block.type === "heading" &&
+      inlineText(block.children).replace(/\s+/g, " ").trim() === file.heading);
+    const heading = markdown.blocks[start];
+    if (heading?.type !== "heading") return null;
+    const next = markdown.blocks.findIndex((block, i) => i > start && block.type === "heading" && block.level <= heading.level);
+    return markdown.blocks.slice(start, next < 0 ? undefined : next);
+  }, [markdown, file?.heading]);
 
   if (!file) {
     return (
@@ -159,9 +170,13 @@ export default function SkillFilePreview({
             >
               {t("cap.skill.viewSource")}
             </button>
+            {section && markdownMode === "reading" && <button type="button" className="sk-mode-btn"
+              onClick={() => setShowFullDocument(value => !value)}>
+              {showFullDocument ? file.heading : t("cap.skill.guide.fullDocument")}
+            </button>}
           </div>
           {markdownMode === "reading" ? (
-            <MarkdownView blocks={markdown.blocks} matches={[]} activeMatch={-1}
+            <MarkdownView blocks={section && !showFullDocument ? section : markdown.blocks} matches={[]} activeMatch={-1}
               onOpenLink={href => void openExternalUrl(href).catch(cause => setActionError(errorMessage(cause)))}
               renderPackageLink={(href, label) => {
                 const relative = resolveSkillResourcePath(href);

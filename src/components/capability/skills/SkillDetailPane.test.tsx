@@ -110,13 +110,82 @@ describe("SkillDetailPane 使用指南与预览", () => {
 
   it("编号步骤展开所用文件后，能预览该步作者提到的模板", async () => {
     renderDetail("## How to Use This Skill\n### Step 1: Draft\n先预览[周报模板](templates/report.md)确认栏目。");
-    const summary = await screen.findByText("这一步用到的文件");
-    expect(summary.closest("li")?.textContent).toContain("Step 1: Draft");
+    const summary = (await screen.findByText("Step 1: Draft")).closest("summary")!;
     const details = summary.closest("details")!;
     expect(details.open).toBe(false);
     fireEvent.click(summary);
     fireEvent.click(await within(details).findByRole("button", { name: /预览周报模板/ }));
     expect(await screen.findByRole("heading", { name: "周报样式" })).toBeTruthy();
     expect(api.capabilitySkillFileContent).toHaveBeenCalledWith("s1", "templates/report.md");
+  });
+
+  it("按场景定位步骤或原文清单，返回保留用户选中的起点", async () => {
+    const body = [
+      "## Quick Reference", "Check the contrast of your primary action.",
+      "## How to Use This Skill",
+      "| Scenario | Trigger Examples | Start From |", "|---|---|---|",
+      "| New page | Build a dashboard | Step 1 |", "| Review UI | Audit the page | Quick Reference checklist above |",
+      "### Step 1: Gather requirements", "Extract information from the request:", "- **Audience**: Who will use it?",
+      "### Step 2: Generate a report (REQUIRED)", "Run the report command.",
+      "1. Returns a report with recommendations",
+    ].join("\n");
+    api.capabilitySkillFileContent.mockResolvedValue(content("SKILL.md", body));
+    renderDetail(body);
+    const jump = await screen.findByRole("button", { name: "Step 1" });
+    fireEvent.click(jump);
+    const step = screen.getByText("Step 1: Gather requirements").closest("summary")!;
+    expect(step.closest("details")?.open).toBe(true);
+    expect(document.activeElement).toBe(step);
+    const scenario = screen.getByRole("combobox", { name: "选择要做的任务" });
+    fireEvent.click(scenario);
+    fireEvent.click(screen.getByRole("option", { name: /Review UI/ }));
+    const checklist = screen.getByRole("button", { name: "Quick Reference checklist above" });
+    expect(screen.queryByRole("heading", { name: "预期产出" })).toBeNull();
+    fireEvent.click(checklist);
+    expect(await screen.findByRole("heading", { name: "Quick Reference" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "How to Use This Skill" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看完整说明" }));
+    expect(screen.getByRole("heading", { name: "How to Use This Skill" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "返回使用指南" }));
+    expect(document.activeElement).toBe(checklist);
+    expect(scenario.textContent).toContain("Review UI");
+  });
+
+  it.each([false, true])("展开步骤才核对数据表，重名时保留作者说明（重名=%s）", async duplicate => {
+    api.capabilitySkillFiles.mockImplementation(async (query: SkillFileQuery) => {
+      const dir = query.relativeDir ?? "";
+      const dirs = duplicate ? ["data", "archive"] : ["data"];
+      return page(query, dir ? [node(dir + "/rules.csv")] : dirs.map(name => ({ ...node(name), isDir: true })));
+    });
+    renderDetail("## Workflow\n### Step 1: Match a style\nRead rules from `rules.csv` to choose a style.");
+    const summary = (await screen.findByText("Step 1: Match a style")).closest("summary")!;
+    expect(api.capabilitySkillFiles).not.toHaveBeenCalled();
+    fireEvent.click(summary);
+    // jsdom 没有浏览器的异步 toggle 通知。
+    fireEvent(summary.closest("details")!, new Event("toggle"));
+    expect(await screen.findByText("这一步读取的数据")).toBeTruthy();
+    if (duplicate) {
+      await vi.waitFor(() => expect(api.capabilitySkillFiles).toHaveBeenCalledWith(expect.objectContaining({ relativeDir: "archive" })));
+      expect(screen.queryByRole("button", { name: /预览rules.csv/ })).toBeNull();
+    } else {
+      const table = await screen.findByRole("button", { name: /预览rules.csv.*data\/rules.csv/ });
+      fireEvent.click(table);
+      expect(await screen.findByText("data/rules.csv")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "返回使用指南" }));
+      expect(document.activeElement).toBe(table);
+    }
+  });
+
+  it("场景入口能展开并聚焦折叠在后面的第六步", async () => {
+    const steps = Array.from({ length: 6 }, (_, i) => `### Step ${i + 1}: Stage ${i + 1}\nRead the note.`);
+    renderDetail(["## Workflow", "| Scenario | Start From |", "|---|---|",
+      "| Last check | Step 6 |", ...steps].join("\n"));
+    const rest = (await screen.findByText("还有 1 项")).closest("details")!;
+    expect(rest.open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Step 6" }));
+    expect(rest.open).toBe(true);
+    const last = within(rest).getByText("Step 6: Stage 6").closest("summary")!;
+    expect(last.closest("details")?.open).toBe(true);
+    expect(document.activeElement).toBe(last);
   });
 });

@@ -1,10 +1,18 @@
 import { parseMarkdown, type MdBlock, type MdInline } from "../../files/preview/markdownParse";
+import { blockText, compact, firstParagraph, inlineText } from "./skillGuideMarkdown";
+import { buildSkillGuideDetails, type SkillGeneratedFile, type SkillGuideRoute, type SkillGuideStep } from "./skillGuideDetails";
+
+export { inlineText } from "./skillGuideMarkdown";
+export type { SkillGeneratedFile, SkillGuideRoute, SkillGuideStep } from "./skillGuideDetails";
 
 export interface SkillUsageGuide {
   purpose: string;
   inputs: string[];
   outputs: string[];
   steps: string[];
+  stepDetails: SkillGuideStep[];
+  routes: SkillGuideRoute[];
+  generatedFiles: SkillGeneratedFile[];
   outline: { title: string; text: string }[];
   resources: { path: string; context: string; label: string; step?: string }[];
   excerpt: string;
@@ -22,37 +30,6 @@ const SECTION_NAMES: Record<Section, RegExp> = {
 const AUXILIARY_SECTION = /^(示例|样例|反例|参考|注意|限制|风险|安全|故障排查|更新记录|元数据|不适用|跳过|examples?|samples?|references?|notes?|caveats?|warnings?|limitations?|troubleshooting|security|history|skip|when not to use|do not use)(?:$|[\s：:（(])/i;
 const STEP_HEADING = /^(?:(?:step|phase)\s+\d+|第[一二三四五六七八九十\d]+步|(?:步骤|阶段)\s*[一二三四五六七八九十\d]+)/i;
 const RESOURCE_DIR = /^(scripts|references|prompts|assets|templates|examples)\//i;
-
-const compact = (text: string) => text.replace(/\s+/g, " ").trim();
-
-function inlineText(nodes: MdInline[]): string {
-  return nodes.map(node => {
-    if (node.type === "text" || node.type === "code") return node.value;
-    if (node.type === "break") return "\n";
-    if ("children" in node) return inlineText(node.children);
-    return ""; // 图片不是用法说明，也不提取图片地址。
-  }).join("");
-}
-
-function blockText(block: MdBlock): string {
-  switch (block.type) {
-    case "heading":
-    case "paragraph": return inlineText(block.children);
-    case "quote": return block.blocks.map(blockText).join("\n");
-    case "list": return block.items.map(item => item.blocks.map(blockText).join("\n")).join("\n");
-    case "table": return block.rows.map(row => row.map(inlineText).join("：")).join("\n");
-    default: return ""; // 不把代码、HTML 猜成输入、产出或执行步骤。
-  }
-}
-
-function firstParagraph(block: MdBlock): string {
-  if (block.type === "paragraph") {
-    const text = compact(inlineText(block.children));
-    return /[\p{L}\p{N}]/u.test(text) ? text : "";
-  }
-  const children = block.type === "quote" ? block.blocks : block.type === "list" ? block.items.flatMap(item => item.blocks) : [];
-  return children.map(firstParagraph).find(text => /[\p{L}\p{N}]/u.test(text)) ?? "";
-}
 
 function sectionOf(label: string): Section | null {
   const name = compact(label).replace(/^(?:\d+[.)、]\s*|[一二三四五六七八九十]+[、.]\s*)/, "")
@@ -92,11 +69,11 @@ export function resolveSkillResourcePath(rawHref: string): string | null {
  */
 export function buildSkillUsageGuide(body: string): SkillUsageGuide {
   const parsed = parseMarkdown(body);
-  const guide: SkillUsageGuide = { purpose: "", inputs: [], outputs: [], steps: [], outline: [], resources: [], excerpt: "", truncated: parsed.truncated };
+  const guide: SkillUsageGuide = { purpose: "", inputs: [], outputs: [], steps: [], stepDetails: [], routes: [], generatedFiles: [], outline: [], resources: [], excerpt: "", truncated: parsed.truncated };
   const blocks = parsed.blocks;
   const purpose: string[] = [];
   type StepGroup = { numbered: boolean };
-  const headings: { level: number; section: Section | null; auxiliary: boolean; group: StepGroup | null; step?: string }[] = [];
+  const headings: { level: number; section: Section | null; auxiliary: boolean; group: StepGroup | null; step?: string; preparation: boolean }[] = [];
   const stepCandidates: { text: string; group: StepGroup | null; authorHeading: boolean }[] = [];
   const outline: SkillUsageGuide["outline"] = [];
   let outlineSection: SkillUsageGuide["outline"][number] | null = null;
@@ -193,8 +170,9 @@ export function buildSkillUsageGuide(body: string): SkillUsageGuide {
         stepGroup!.numbered = true;
         add("steps", text, true);
       }
-      const step = section === "steps" ? (stepHeading ? compact(text) : parent?.step) : undefined;
-      headings.push({ level: block.level, section, auxiliary, group: stepGroup, step });
+      const step = !auxiliary ? (stepHeading ? compact(text) : parent?.step) : undefined;
+      const preparation = /^(?:prerequisites?|setup|前置条件|先决条件|环境准备)$/i.test(compact(text)) || !!parent?.preparation;
+      headings.push({ level: block.level, section, auxiliary, group: stepGroup, step, preparation });
       resourcesIn(block);
     } else {
       resourcesIn(block);
@@ -202,6 +180,9 @@ export function buildSkillUsageGuide(body: string): SkillUsageGuide {
       if (headings[headings.length - 1]?.auxiliary) continue;
       const section = headings[headings.length - 1]?.section ?? null;
       stepGroup = headings[headings.length - 1]?.group ?? null;
+      if (headings.at(-1)?.preparation && block.type === "paragraph"
+        && (/^(?:if|when|若|如果|当).*?(?:install|安装|setup|配置)/i.test(text)
+          || (text.endsWith(":") && block.children.every(node => node.type === "strong" || node.type === "break" || (node.type === "text" && !node.value.trim()))))) continue;
       if (block.type === "list") block.items.forEach(item => addText(item.blocks.map(blockText).join("\n"), section));
       else if (block.type === "table") block.rows.forEach(row => addText(row.map(inlineText).join("："), section === "steps" ? null : section));
       else if (block.type === "code" && section === "steps" && /^(?:bash|sh|zsh|shell|console|cmd|ps1|powershell)?$/i.test(block.lang)) {
@@ -211,6 +192,8 @@ export function buildSkillUsageGuide(body: string): SkillUsageGuide {
     }
   }
   guide.steps = stepCandidates.filter(step => !step.group?.numbered || step.authorHeading).map(step => step.text);
+  Object.assign(guide, buildSkillGuideDetails(blocks, guide.steps));
+  guide.resources = guide.resources.filter(ref => !guide.generatedFiles.some(file => file.path === ref.path && file.context === ref.context && file.step === ref.step));
   if (!guide.steps.length) guide.outline = outline.filter(section => section.text);
   guide.purpose = purpose.join("\n");
   const plain = excerpt.join("\n");

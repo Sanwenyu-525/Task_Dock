@@ -16,7 +16,7 @@ import { buildSkillUsageGuide } from "./skillUsageGuide";
 import type { SkillRow } from "./types";
 
 type DetailView = "guide" | "files" | "source";
-type SelectedFile = { relativePath: string; category?: SkillFileNode["category"] };
+type SelectedFile = { relativePath: string; category?: SkillFileNode["category"]; heading?: string };
 
 interface SkillDetailPaneProps {
   row: SkillRow | null;
@@ -101,9 +101,9 @@ export default function SkillDetailPane({ row, active, onRowChanged }: SkillDeta
     }
   }
 
-  function openFromGuide(path: string, button: HTMLButtonElement) {
+  function openFromGuide(path: string, button: HTMLButtonElement, heading?: string) {
     origin.current = button;
-    setSelectedFile({ relativePath: path });
+    setSelectedFile({ relativePath: path, heading });
     setView("files");
   }
 

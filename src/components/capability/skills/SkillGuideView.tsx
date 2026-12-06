@@ -1,50 +1,12 @@
-import type { ReactNode } from "react";
-import { BookOpen, ClipboardList, Code2, FileText, LayoutTemplate, MessageSquareText, PackageCheck } from "lucide-react";
+import SkillEvidenceLine from "./SkillEvidenceLine";
+import { BookOpen, ClipboardList, PackageCheck } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
 import type { SkillUsageGuide as Guide } from "./skillUsageGuide";
 import { useSkillGuideFiles } from "./useSkillGuideFiles";
+import SkillWorkflowView from "./SkillWorkflowView";
 import "./skillGuide.css";
 
-type OpenResource = (path: string, origin: HTMLButtonElement) => void;
-
-function resourceIcon(path: string) {
-  switch (path.split("/")[0].toLowerCase()) {
-    case "prompts": return MessageSquareText;
-    case "templates": return LayoutTemplate;
-    case "scripts": return Code2;
-    default: return FileText;
-  }
-}
-
-function EvidenceLine({ line, references, onOpen }: {
-  line: string;
-  references: Guide["resources"];
-  onOpen: OpenResource;
-}) {
-  const { t } = useLocale();
-  const nodes: ReactNode[] = [];
-  const extra: ReactNode[] = [];
-  let offset = 0;
-  for (const ref of references) {
-    const Icon = resourceIcon(ref.path);
-    const label = ref.label || ref.path;
-    const button = (
-      <button key={ref.path + nodes.length} type="button" className="sk-guide-link"
-        aria-label={t("cap.skill.guide.openFile", { name: label, path: ref.path })}
-        title={ref.path} onClick={(event) => onOpen(ref.path, event.currentTarget)}>
-        <Icon size={13} aria-hidden="true" />{label}
-      </button>
-    );
-    const index = line.indexOf(label, offset);
-    if (index < 0) {
-      extra.push(button);
-    } else {
-      nodes.push(line.slice(offset, index), button);
-      offset = index + label.length;
-    }
-  }
-  return <>{nodes}{line.slice(offset)}{extra.length > 0 && <span className="sk-guide-extra">{extra}</span>}</>;
-}
+type OpenResource = (path: string, origin: HTMLButtonElement, heading?: string) => void;
 
 export default function SkillGuideView({ guide, description, onOpen, installationId }: {
   guide: Guide;
@@ -68,13 +30,17 @@ export default function SkillGuideView({ guide, description, onOpen, installatio
     }
   }
   const line = (value: string) => (
-    <EvidenceLine line={value} references={byContext.get(value) ?? []} onOpen={onOpen} />
+    <SkillEvidenceLine line={value} references={byContext.get(value) ?? []} onOpen={onOpen} />
   );
   const facts = new Set([...guide.inputs, ...guide.outputs, ...guide.steps]);
   const outline = guide.outline.filter(section => !facts.has(section.text) && section.text !== description);
   const displayed = new Set([...facts, ...outline.map(section => section.text)]);
   stepContexts.forEach(contexts => contexts.forEach(context => displayed.add(context)));
-  const standalone = [...byContext.keys()].filter(context => !displayed.has(context));
+  const hasWorkflow = guide.stepDetails.length > 0;
+  const stepPaths = new Set(guide.resources.filter(ref => ref.step).map(ref => ref.path));
+  const standalone = [...byContext.entries()].filter(([context, refs]) =>
+    !displayed.has(context) && (!hasWorkflow || refs.some(ref => !stepPaths.has(ref.path)))
+  ).map(([context]) => context);
   const blocks = (values: string[], ordered = false) => {
     const Tag = ordered ? "ol" : "ul";
     const limit = ordered ? 5 : 3;
@@ -97,7 +63,8 @@ export default function SkillGuideView({ guide, description, onOpen, installatio
   };
   return (
     <div className="sk-guide">
-      {facts.size > 0 && (
+      {hasWorkflow && <SkillWorkflowView guide={guide} installationId={installationId} indexedPaths={index?.paths} onOpen={onOpen} />}
+      {!hasWorkflow && facts.size > 0 && (
         <div className="sk-guide-facts">
           {([
             ["cap.skill.guide.inputs", ClipboardList, guide.inputs],
@@ -110,7 +77,7 @@ export default function SkillGuideView({ guide, description, onOpen, installatio
           ))}
         </div>
       )}
-      {guide.steps.length > 0 && <section>
+      {!hasWorkflow && guide.steps.length > 0 && <section>
         <h3>{t("cap.skill.guide.steps")}</h3>
         {blocks(guide.steps, true)}
       </section>}

@@ -113,6 +113,59 @@
 .sk-guide-outline details { border-bottom: 1px solid var(--border-subtle); padding-block: var(--space-2); }
 .sk-guide-outline summary { cursor: pointer; font-weight: 600; }
 .sk-guide-outline p { color: var(--text-secondary); margin-top: var(--space-1); }
+.sk-workflow-start {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: center;
+  gap: var(--space-1-5) var(--space-2);
+}
+.sk-workflow-start h3 { grid-column: 1 / -1; margin: 0; }
+.sk-workflow-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.sk-workflow-jump svg, .sk-workflow-step summary > svg { flex-shrink: 0; }
+.sk-workflow-steps, .sk-workflow-children { margin: 0; padding: 0; list-style: none; }
+.sk-workflow-steps > li { border-bottom: 1px solid var(--border-subtle); }
+.sk-workflow-children { border-inline-start: 2px solid var(--border-subtle); margin-inline-start: var(--space-2); padding-inline-start: var(--space-3); }
+.sk-workflow-step > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 var(--space-1-5);
+  padding-block: var(--space-2);
+  cursor: pointer;
+}
+.sk-workflow-step > summary:hover { background: var(--color-bg-surface-secondary); }
+.sk-workflow-step > summary::-webkit-details-marker { display: none; }
+.sk-workflow-step[open] > summary > svg { transform: rotate(90deg); }
+.sk-workflow-step-label { font-weight: 600; }
+.sk-workflow-hint { grid-column: 2 / -1; }
+.sk-workflow-hint, .sk-workflow-status, .sk-workflow-files > span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.sk-workflow-body { display: grid; gap: var(--space-2); padding: 0 0 var(--space-3) var(--space-5); }
+.sk-workflow-body ul { margin: 0; padding-inline-start: var(--space-4); }
+.sk-workflow-files { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
+.sk-workflow-command {
+  margin: 0;
+  padding: var(--space-2);
+  border-inline-start: 2px solid var(--border-subtle);
+  background: var(--color-bg-surface-secondary);
+  font-size: var(--font-size-caption);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sk-workflow-step > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sk-detail > *,
 .sk-files > * { flex-shrink: 0; }
 .sk-detail :is(.sk-preview, .sk-preview-wrap, .sk-files) { min-width: 0; }
