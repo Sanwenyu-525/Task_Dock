@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "./shared";
+import { isTimelineVersionConflict } from "./timelinePreview";
 export interface TimelineGuardState { dirty: boolean; pending: boolean; waiting?: boolean; discard: () => void }
 export type TimelineGuardChange = (form: "links" | "relation" | "presentation", guard: TimelineGuardState | null) => void;
 /** 四类时间线表单共享起始版本与异步生命周期；界面决定各自的草稿形状。 */
-export function useTimelineDraft<T>({ scopeKey, initialDraft, revision, archived, onGuardChange, onError }: {
+export function useTimelineDraft<T>({ scopeKey, initialDraft, revision, archived, onGuardChange, onError, refresh }: {
   scopeKey: string; initialDraft: T; revision: number | undefined; archived: boolean;
   onGuardChange?: (guard: TimelineGuardState | null) => void;
   onError?: (message: string) => void;
+  refresh?: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState(initialDraft);
   const [baseline, setBaseline] = useState(() => JSON.stringify(initialDraft));
@@ -56,7 +58,16 @@ export function useTimelineDraft<T>({ scopeKey, initialDraft, revision, archived
       const accepted = committed ? baseRevision! + 1 : baseRevision!;
       if (committed) written.current = accepted;
       await success(value, accepted);
-    } catch (reason) { if (valid()) { const message = errorText(reason); setError(message); onError?.(message); } }
+    } catch (reason) {
+      if (valid()) {
+        const message = errorText(reason);
+        setError(message);
+        onError?.(message);
+        if (refresh && isTimelineVersionConflict(reason, message)) await refresh().catch((readError) => {
+          if (valid()) setError(`${message}。读取失败：${errorText(readError)}`);
+        });
+      }
+    }
     finally { if (valid()) { pending.current = false; setSaving(false); } }
   }
   return { draft, setDraft, dirty, saving, error, setError, baseRevision, missingVersion, conflict, behind, discard, acceptDraft, run };

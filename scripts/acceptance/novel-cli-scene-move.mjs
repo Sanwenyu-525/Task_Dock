@@ -23,6 +23,8 @@ export async function verifySceneMove({ workspace, button, visible, check, cli, 
     }));
     const finding = continuity().findings.find((row) => row.title === findingTitle);
     assert.equal(finding?.scopeValid, true);
+    const support = finding.evidence.find((row) => row.refType === "scene" && row.refId === scene.id && row.role === "support");
+    assert.equal(support?.excerpt, "原证据");
 
     const mainNav = workspace.getByRole("navigation", { name: "工作空间模块", exact: true });
     await button("修订与审校", mainNav).click();
@@ -51,7 +53,7 @@ export async function verifySceneMove({ workspace, button, visible, check, cli, 
     assert.equal(old.scopeChapterId, chapter.id);
     assert.equal(old.scopeSceneId, scene.id);
     assert.equal(old.status, finding.status);
-    assert.equal(old.evidence[0].excerpt, "原证据");
+    assert.deepEqual(old.evidence.find((row) => row.id === support.id), support);
     await button("连续性", subNav).click();
     await button(`连续性问题 ${findingTitle}`).click();
     await visible(workspace.getByText("历史范围已失效，请重新检查", { exact: true }).first());

@@ -251,4 +251,8 @@ python scripts/acceptance/isolated_desktop.py -- node scripts/acceptance-novel-c
 
 2026-12-06 独立 Windows 桌面完整通过 24 个场景。CLI 在确认框打开后新增阶段，旧确认被拒并保留两个阶段，重新预览后才删除关系及两阶段，CLI 和 SQLite 回读确认人物档案及正文保留。整套证据含 CLI 和 Dev 二进制哈希，见 `tmp/acceptance/novel-cli/run-ZWAMKr/evidence.json`。独立桌面启动器 4 项自检通过，受影响前端生产入口的限定 TypeScript 检查通过。验收使用 Dev 构建，因首轮 LLVM 内存不足，重试仅调整隔离构建的调试信息和代码生成单元数。
 
+时间线旧确认被拒后，界面仍可能保留旧聚合版本。第二次点击删除时，后端返回新版本的预览，旧快照无法通过校验，复现证据见 `tmp/acceptance/novel-cli/run-KCFlYf/evidence.json`。事件、关系、呈现和参与方写入遇到版本冲突后主动补读，等待补读结束后再开放操作。脏草稿由原有守卫保留，删除仍须重新打开预览并确认。时间线前端回归 57 项通过。
+
+新增四个独立 Windows 桌面场景，通过 CLI 与 SQLite 回读归档及恢复、时间线旧确认拒绝与再次确认、场景双向排序、删除场景后呈现与审校证据保留。定向证据见 `tmp/acceptance/novel-cli/run-1BS981/evidence.json`，合并后的 28 个场景全部通过，证据见 `tmp/acceptance/novel-cli/run-yv3vuk/evidence.json`。场景移章用例按证据标识比较移动前后的记录，避免同一时间导入的目标记录与支持记录交换位置时误判丢失。
+
 CLI 项目根补齐 `--goal` 更新与 `summary.targetDate` 回读。真实进程用遗留项目发现没有活动计划时会出现 `DATABASE` 错误，根因是把空 `active_plan_id` 解码为必填字符串。现按可空字段读取，旧项目无需迁移即可返回详情。Rust 项目更新 5 项通过，独立注册 Agent 进程组通过，包含无活动计划、设置及清空目标与日期、旧版本和多余参数拒绝。证据 `project-metadata-rust-tests-final.log`、`project-metadata-real-process-final.log`、`project-metadata-process-hashes.json`。

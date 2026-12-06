@@ -1389,7 +1389,7 @@ function TimelineRelations({
   onGuardChange: (guard: TimelineGuardState | null) => void;
 }) {
   const initialDraft = { target: "", relationType: "before" as RelationType, hard: false, note: "" };
-  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:relation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message) });
+  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:relation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message), refresh });
   const { target, relationType, hard, note } = form.draft;
   const setTarget = (target: string) => form.setDraft((s) => ({ ...s, target }));
   const setRelationType = (relationType: RelationType) => form.setDraft((s) => ({ ...s, relationType }));
@@ -1571,7 +1571,7 @@ function TimelinePresentations({
   onGuardChange: (guard: TimelineGuardState | null) => void;
 }) {
   const initialDraft = { chapterId: chapters[0]?.id ?? "", sceneId: "", order: 0, mode: "present" as PresentationMode, disclosure: "full" as DisclosureLevel, note: "" };
-  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:presentation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message) });
+  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:presentation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message), refresh });
   const { chapterId, sceneId, order, mode, disclosure, note } = form.draft;
   const setChapterId = (chapterId: string) => form.setDraft((s) => ({ ...s, chapterId }));
   const setSceneId = (sceneId: string) => form.setDraft((s) => ({ ...s, sceneId }));
@@ -2023,7 +2023,7 @@ function TimelineDetail({
   const relationGuard = useCallback((guard: TimelineGuardState | null) => onGuardChange("relation", guard), [onGuardChange]);
   const presentationGuard = useCallback((guard: TimelineGuardState | null) => onGuardChange("presentation", guard), [onGuardChange]);
   const initialLinks = selected ? snapshot.eventLinks.filter((link) => link.eventId === selected.id).map(({ entityType, entityId, role, note }) => ({ entityType, entityId, role, note })) : [];
-  const linksForm = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:links`, initialDraft: initialLinks, revision: snapshot.timelineRevision, archived, onGuardChange: linksGuard, onError: (message) => onNotice("error", message) });
+  const linksForm = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:links`, initialDraft: initialLinks, revision: snapshot.timelineRevision, archived, onGuardChange: linksGuard, onError: (message) => onNotice("error", message), refresh });
   const links = linksForm.draft;
   const setLinks = (links: EventLinkDraft[]) => linksForm.setDraft(links);
   const linksSaving = linksForm.saving;

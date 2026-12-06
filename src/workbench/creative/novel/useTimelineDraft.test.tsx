@@ -42,3 +42,19 @@ it("只读预览不推进版本，失败保存保持草稿可重试", async () =
   act(() => h.result.current.setDraft({ text: "未提交", links: [] })); await act(async () => h.result.current.run(async () => { throw new Error("冲突"); }, success));
   expect(h.result.current.draft.text).toBe("未提交"); expect(h.result.current.error).toContain("冲突"); expect(h.result.current.dirty).toBe(true);
 });
+it("外部版本冲突立即补读并保留关系、呈现或关联的本地草稿", async () => {
+  const initial = { ...props, refresh: vi.fn() };
+  const h = renderHook((p) => useTimelineDraft(p), { initialProps: initial });
+  initial.refresh.mockImplementationOnce(async () => h.rerender({ ...initial, revision: 2 }));
+  const write = vi.fn().mockRejectedValue("时间线事件、关系、呈现或关联已变化，请重新读取后确认");
+  const success = vi.fn();
+  act(() => h.result.current.setDraft({ text: "未提交的文字", links: ["a"] }));
+
+  await act(async () => h.result.current.run(write, success));
+
+  expect(initial.refresh).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledExactlyOnceWith(1);
+  expect(success).not.toHaveBeenCalled();
+  expect(h.result.current.conflict).toBe(true);
+  expect(h.result.current.draft).toEqual({ text: "未提交的文字", links: ["a"] });
+});

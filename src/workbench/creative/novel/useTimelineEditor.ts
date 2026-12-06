@@ -6,7 +6,7 @@ import { emptyEventDraft, eventDraftFrom, validateTimelineEventDraft, type Novel
 import type { TimelineSnapshot } from "./timelineData";
 import type { SavedTimelineEvent, TimelineDeleteImpact } from "./timelineIpc";
 import type { TimelineGuardChange, TimelineGuardState } from "./useTimelineDraft";
-import { requireTimelinePreview } from "./timelinePreview";
+import { isTimelineVersionConflict, requireTimelinePreview } from "./timelinePreview";
 import { errorText } from "./shared";
 type Session = { row: NovelTimelineEvent | null; creating: boolean; draft: TimelineEventDraft; baseline: string; revision: number | undefined };
 function sessionFor(row: NovelTimelineEvent | undefined, revision: number | undefined): Session | null {
@@ -70,7 +70,18 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
     pending.current = true; setSaving(true); setSaveError(null);
     const epoch = generation.current;
     const valid = () => active.current && generation.current === epoch;
-    try { await task(valid); } catch (error) { if (valid()) { const message = errorText(error); setSaveError(message); onNotice("error", message); } }
+    try {
+      await task(valid);
+    } catch (error) {
+      if (valid()) {
+        const message = errorText(error);
+        setSaveError(message);
+        onNotice("error", message);
+        if (isTimelineVersionConflict(error, message)) await refresh().catch((reason) => {
+          if (valid()) setSaveError(`${message}。读取失败：${errorText(reason)}`);
+        });
+      }
+    }
     finally { if (valid()) { pending.current = false; setSaving(false); } }
   }
   async function saveEvent() {

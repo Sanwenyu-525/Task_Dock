@@ -18,6 +18,7 @@ import { verifyReviewSafety } from "./acceptance/novel-cli-review-safety.mjs";
 import { verifyArcSafety } from "./acceptance/novel-cli-arc-safety.mjs";
 import { verifySceneMove } from "./acceptance/novel-cli-scene-move.mjs";
 import { verifyRelationshipConfirmation } from "./acceptance/novel-cli-relationship-confirmation.mjs";
+import { verifyNovelArchive, verifySceneOrderAndDelete, verifyTimelineDelete } from "./acceptance/novel-cli-extended-scenarios.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
@@ -372,6 +373,9 @@ try {
   await verifyArcSafety({ workspace, button, visible, until, check, cli, scope, saveNovel, hero, chapter, chapterNode, body });
   await verifySceneMove({ workspace, button, visible, check, cli, scope, saveNovel, chapter, event, sceneDraft, chapterNode, body });
   await verifyRelationshipConfirmation({ workspace, button, visible, until, check, cli, scope, saveNovel, chapterNode, body });
+  await verifyNovelArchive({ workspace, button, visible, until, check, cli, scope, patchProject, summary, saveNovel, chapterNode, body });
+  await verifyTimelineDelete({ workspace, button, visible, until, check, cli, scope, saveNovel, chapter, chapterNode, body });
+  await verifySceneOrderAndDelete({ workspace, button, visible, until, check, cli, scope, saveNovel, volume, sceneDraft, event, chapterNode, body });
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";

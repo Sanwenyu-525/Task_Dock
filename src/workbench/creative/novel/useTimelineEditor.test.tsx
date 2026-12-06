@@ -57,6 +57,34 @@ it("刷新使旧确认失效，锚点阻断和旧后端普通快照都不能触�
   await act(async () => h.result.current.askDelete()); expect(h.result.current.saveError).toContain("相对锚点"); expect(h.result.current.deleteTarget).toBeNull();
   api.novelTimelineDeleteImpact.mockResolvedValueOnce(snapshot); await act(async () => h.result.current.askDelete()); expect(h.result.current.deleteTarget).toBeNull(); expect(api.novelTimelineEventDelete).not.toHaveBeenCalled();
 });
+it("旧删除确认冲突后补读，只有再次预览并确认才按新版删除", async () => {
+  const h = renderHook((p) => useTimelineEditor(p), { initialProps: props });
+  api.novelTimelineEventDelete.mockRejectedValueOnce("时间线事件、关系、呈现或关联已变化，请重新读取后确认");
+  props.refresh.mockImplementationOnce(async () => h.rerender({ ...props, snapshot: { ...snapshot, timelineRevision: 2 } }));
+
+  await act(async () => h.result.current.askDelete());
+  await act(async () => h.result.current.deleteEvent());
+
+  expect(props.refresh).toHaveBeenCalledTimes(1);
+  expect(h.result.current.deleteTarget).toBeNull();
+  expect(h.result.current.selectedId).toBe("a");
+  expect(api.novelTimelineEventDelete).toHaveBeenCalledExactlyOnceWith("p1", "a", 1, "hash");
+
+  api.novelTimelineDeleteImpact.mockResolvedValueOnce({ ...preview(2), previewHash: "fresh" });
+  await act(async () => h.result.current.askDelete());
+  expect(h.result.current.deleteTarget?.previewHash).toBe("fresh");
+  expect(api.novelTimelineEventDelete).toHaveBeenCalledTimes(1);
+  await act(async () => h.result.current.deleteEvent());
+  expect(api.novelTimelineEventDelete).toHaveBeenLastCalledWith("p1", "a", 2, "fresh");
+});
+it("删除预览发现新版本时补读且不打开未核对的确认框", async () => {
+  const h = renderHook(() => useTimelineEditor(props));
+  api.novelTimelineDeleteImpact.mockResolvedValueOnce(preview(2));
+  await act(async () => h.result.current.askDelete());
+  expect(props.refresh).toHaveBeenCalledTimes(1);
+  expect(h.result.current.deleteTarget).toBeNull();
+  expect(api.novelTimelineEventDelete).not.toHaveBeenCalled();
+});
 it("双提交只有一次写，卸载晚到响应不通知或刷新", async () => {
   let resolve!: (value: unknown) => void; api.novelTimelineEventSave.mockImplementation(() => new Promise((done) => { resolve = done; }));
   const h = renderHook(() => useTimelineEditor(props)); act(() => { void h.result.current.saveEvent(); void h.result.current.saveEvent(); }); expect(api.novelTimelineEventSave).toHaveBeenCalledTimes(1);
