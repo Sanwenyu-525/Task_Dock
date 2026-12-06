@@ -3,7 +3,6 @@ import { charA, charB, relation } from "./characterRelationFixtures";
  * @vitest-environment jsdom
  */
 //! 小说人物模块（B2）前端测试：列表渲染、空状态五态、归档只读、保存失败可见。
-//! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +26,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", () => api);
+vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 vi.mock("./entityIpc", async (original) => ({ ...await original<typeof import("./entityIpc")>(), novelEntityDeleteImpact: vi.fn() }));
 import { novelEntityDeleteImpact } from "./entityIpc";
 import { entityDeletePreview } from "./entityDeleteFixtures";

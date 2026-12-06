@@ -27,6 +27,7 @@ export function useNovelEntityEditor<D extends { name: string }, R extends Row>(
   const actions = useEntityActionScope(scopeKey);
   const [session, setSession] = useState<Session<D, R> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EntityDeletePreview | null>(null);
   const active = session?.key === scopeKey ? session : null;
@@ -41,7 +42,7 @@ export function useNovelEntityEditor<D extends { name: string }, R extends Row>(
   const conflict = Boolean(active?.id && row && knownVersion(row.revision) && row.revision !== active.revision);
   const problem = !versionReady ? "缺少读取时的版本，请重新读取后再保存。" : conflict ? "条目已由外部修改；草稿仍保留，请放弃修改后采用新版本。" : "";
   const canSave = Boolean(active && !archived && !busy && versionReady && !conflict);
-  useEffect(() => { setSession(null); setBusy(false); setError(null); setDeleteTarget(null); }, [scopeKey]);
+  useEffect(() => { setSession(null); setBusy(false); setOpening(false); setError(null); setDeleteTarget(null); }, [scopeKey]);
   useEffect(() => { setDeleteTarget(null); }, [rows]);
 
   function adopt(value: R) {
@@ -64,6 +65,33 @@ export function useNovelEntityEditor<D extends { name: string }, R extends Row>(
     if (active?.id === value.id && !creating) return false;
     if (!canNavigate() || !validRow(value)) return false;
     adopt(value); return true;
+  }
+
+  async function selectById(id: string) {
+    if (latest.current?.id === id || !canNavigate()) return false;
+    const token = actions.begin();
+    if (!token) return false;
+    setBusy(true);
+    setOpening(true);
+    setDeleteTarget(null);
+    try {
+      const value = await adapter.get(id);
+      if (!actions.current(token)) return false;
+      if (!validRow(value, id)) throw new Error("读取结果不属于当前项目中的目标条目");
+      const current = latest.current;
+      if (current && JSON.stringify(current.draft) !== current.baseline) {
+        onNotice("info", "请先保存或放弃当前草稿，再切换条目。");
+        return false;
+      }
+      onRow(value);
+      adopt(value);
+      return true;
+    } catch (cause) {
+      if (actions.current(token)) onNotice("error", `无法打开${noun}：${errorText(cause)}`);
+      return false;
+    } finally {
+      if (actions.finish(token)) { setBusy(false); setOpening(false); }
+    }
   }
   function startNew(initial = adapter.empty) {
     if (!canNavigate() || archived) return false;
@@ -152,8 +180,8 @@ export function useNovelEntityEditor<D extends { name: string }, R extends Row>(
       return false;
     } finally { if (actions.finish(token)) setBusy(false); }
   }
-  return { selectedId: active?.id ?? null, creating, draft: active?.draft ?? adapter.empty, dirty, row, busy, error, problem, canSave, deleteTarget,
-    select, startNew, close, discard, beginEdit, save, reread, requestDelete, remove,
+  return { selectedId: active?.id ?? null, creating, draft: active?.draft ?? adapter.empty, dirty, row, busy, opening, error, problem, canSave, deleteTarget,
+    select, selectById, startNew, close, discard, beginEdit, save, reread, requestDelete, remove,
     cancelDelete: () => { if (actions.active() && !actions.pending()) setDeleteTarget(null); },
     setDraft: (value: SetStateAction<D>) => { if (actions.active()) setSession((old) => old?.key === scopeKey ? { ...old, draft: typeof value === "function" ? (value as (draft: D) => D)(old.draft) : value } : old); },
   };

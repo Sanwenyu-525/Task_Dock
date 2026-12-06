@@ -40,6 +40,8 @@ interface RefSectionProps {
   title?: string;
   /** 引用列表变化时把当前条目的章节引用交给上层，用于档案页头指标。 */
   onRefsChange?: (refs: NovelEntityRef[]) => void;
+  /** 从真实引用打开正文；查看章节不受归档只读限制。 */
+  onOpenChapter?: (chapterId: string) => void;
 }
 
 const APPEARANCE_OPTIONS: SelectOption<AppearanceType>[] = APPEARANCE_TYPE_ORDER.map(
@@ -55,6 +57,7 @@ export function RefSection({
   onNotice,
   title,
   onRefsChange,
+  onOpenChapter,
 }: RefSectionProps) {
   const [refs, setRefs] = useState<NovelEntityRef[]>([]);
   const [refsRevision, setRefsRevision] = useState<number>();
@@ -210,6 +213,14 @@ export function RefSection({
   const currentScope = (target: typeof scopeRef.current) => mountedRef.current
     && target.projectId === scopeRef.current.projectId && target.entityType === scopeRef.current.entityType
     && target.entityId === scopeRef.current.entityId;
+  const canOpenChapter = (ref: NovelEntityRef) => Boolean(scopeRef.current.entityId
+    && ref.projectId === scopeRef.current.projectId && ref.entityType === scopeRef.current.entityType
+    && ref.entityId === scopeRef.current.entityId && ref.chapterId && ref.chapterExists !== false);
+
+  function openChapter(ref: NovelEntityRef) {
+    if (!mountedRef.current || writingRef.current || !canOpenChapter(ref)) return;
+    onOpenChapter?.(ref.chapterId);
+  }
 
   async function addRef() {
     if (!entityId || disabled || busy || writingRef.current || versionUnavailable || chaptersLoading || chaptersError) return;
@@ -361,9 +372,22 @@ export function RefSection({
         <ul className="novel-ref-list">
           {refs.map((ref) => (
             <li key={ref.id} className="novel-ref-row">
-              <span className="novel-ref-title" data-tip={refChapterLabel(ref)}>
-                {refChapterLabel(ref)}
-              </span>
+              {onOpenChapter && canOpenChapter(ref) ? (
+                <button
+                  type="button"
+                  className="novel-btn-ghost novel-ref-title"
+                  data-tip={`打开正文：${refChapterLabel(ref)}`}
+                  aria-label={`打开「${refChapterLabel(ref)}」正文`}
+                  disabled={busy}
+                  onClick={() => openChapter(ref)}
+                >
+                  {refChapterLabel(ref)}
+                </button>
+              ) : (
+                <span className="novel-ref-title" data-tip={refChapterLabel(ref)}>
+                  {refChapterLabel(ref)}
+                </span>
+              )}
               {isCharacter && ref.appearanceType && (
                 <span
                   className="novel-chip novel-chip-sm"

@@ -7,6 +7,7 @@
 //! 不依赖随机延时（时序断言才是这轮的核心）。
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -94,6 +95,7 @@ function renderSection(options?: {
   archived?: boolean;
   entityType?: "character" | "worldview";
   onNotice?: ReturnType<typeof vi.fn>;
+  onOpenChapter?: (chapterId: string) => void;
 }) {
   const onNotice = options?.onNotice ?? vi.fn();
   const view = render(
@@ -103,6 +105,7 @@ function renderSection(options?: {
       entityId={options?.entityId === undefined ? "ca" : options.entityId}
       disabled={options?.archived ?? false}
       onNotice={onNotice}
+      onOpenChapter={options?.onOpenChapter}
       title="出场章节"
     />,
   );
@@ -127,6 +130,87 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+describe("RefSection · 打开正文", () => {
+  it("同名章节按真实引用 ID 打开，不按标题反查", async () => {
+    const onOpenChapter = vi.fn();
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [refOnStage, refMentioned] });
+    renderSection({ onOpenChapter });
+
+    fireEvent.click(await screen.findByRole("button", { name: "打开「第一卷 / 第一章」正文" }));
+    fireEvent.click(screen.getByRole("button", { name: "打开「第二卷 / 第一章」正文" }));
+
+    expect(onOpenChapter.mock.calls).toEqual([["c1"], ["c2"]]);
+    expect(api.novelEntityRefDelete).not.toHaveBeenCalled();
+  });
+
+  it("章节标题使用原生按钮，Enter 与空格均可打开", async () => {
+    const user = userEvent.setup();
+    const onOpenChapter = vi.fn();
+    renderSection({ onOpenChapter });
+    const button = await screen.findByRole("button", { name: "打开「第一卷 / 第一章」正文" });
+
+    button.focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+
+    expect(onOpenChapter.mock.calls).toEqual([["c1"], ["c1"]]);
+  });
+
+  it("归档仍可打开正文，解绑保持只读", async () => {
+    const onOpenChapter = vi.fn();
+    renderSection({ archived: true, onOpenChapter });
+    const button = await screen.findByRole("button", { name: "打开「第一卷 / 第一章」正文" });
+
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+    expect(onOpenChapter).toHaveBeenCalledWith("c1");
+    expect((screen.getByRole("button", { name: /解除与/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it.each([
+    { projectId: "other-project" },
+    { entityId: "other-character" },
+    { entityType: "worldview" as const },
+    { chapterId: "" },
+    { chapterExists: false },
+  ])("不为范围不匹配或已失效的引用提供跳转：%j", async (change) => {
+    const onOpenChapter = vi.fn();
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [{ ...refOnStage, ...change }] });
+    renderSection({ onOpenChapter });
+
+    fireEvent.click(await screen.findByText("第一卷 / 第一章"));
+
+    expect(screen.queryByRole("button", { name: /打开「/ })).toBeNull();
+    expect(onOpenChapter).not.toHaveBeenCalled();
+  });
+
+  it("切换人物后未完成重读时，旧人物引用不能打开正文", async () => {
+    const onOpenChapter = vi.fn();
+    const { view } = renderSection({ onOpenChapter });
+    await screen.findByRole("button", { name: "打开「第一卷 / 第一章」正文" });
+    const nextRefs = deferred<{ refsRevision: number; refs: NovelEntityRef[] }>();
+    api.novelEntityRefList.mockReturnValueOnce(nextRefs.promise);
+
+    view.rerender(<RefSection projectId="p1" entityType="character" entityId="cb" disabled={false}
+      onNotice={vi.fn()} onOpenChapter={onOpenChapter} />);
+
+    expect(screen.queryByRole("button", { name: /打开「/ })).toBeNull();
+    fireEvent.click(screen.getByText("第一卷 / 第一章"));
+    expect(onOpenChapter).not.toHaveBeenCalled();
+
+    nextRefs.resolve({ refsRevision: 4, refs: [{ ...refMentioned, entityId: "cb" }] });
+    fireEvent.click(await screen.findByRole("button", { name: "打开「第二卷 / 第一章」正文" }));
+    expect(onOpenChapter).toHaveBeenCalledWith("c2");
+  });
+
+  it("未传回调时保持原有文本展示", async () => {
+    renderSection();
+
+    expect(await screen.findByText("第一卷 / 第一章")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /打开「/ })).toBeNull();
+  });
+});
 
 describe("RefSection · 并发与错误", () => {
   it("章节与引用两个请求同时启动时都能生效，不互相作废", async () => {

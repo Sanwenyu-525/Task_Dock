@@ -228,4 +228,49 @@ export async function verifyDailyWriting({ workspace, check, until, visible, rea
     assert.equal(outline(nodeId).target_chapter_id, secondId);
     return { secondId, ...restored, screenshot };
   });
+
+  await check("从人物关系打开另一端，再从其出场记录直达对应章节", async () => {
+    const character = async (name) => (await invoke("novel_character_save", { projectId, name,
+      aliases: "", intro: "", appearance: "", background: "", motivation: "", faction: "", status: "active", notes: "", tags: [], expectedRevision: 0,
+    })).character;
+    const first = await character("测绘员甲");
+    const second = await character("守塔人乙");
+    const { relation } = await invoke("novel_character_relation_save", { projectId, fromCharacterId: first.id,
+      toCharacterId: second.id, relationType: "friend", description: "保管同一张海图", expectedRevision: 0 });
+    const scope = { projectId, entityType: "character", entityId: second.id, chapterId: secondId };
+    const { refsRevision } = await invoke("novel_entity_ref_list", scope);
+    await invoke("novel_entity_ref_add", { ...scope, appearanceType: "on_stage", note: "本章交出海图", expectedRevision: refsRevision });
+    const before = chapter(secondId).content;
+
+    await planning("企划");
+    await button("打开首章继续写").click();
+    await visible(editor("第一章"));
+    assert.equal(await editor("第一章").inputValue(), chapter(firstId).content);
+    await button("人物与世界观", nav()).click();
+    const entityNav = workspace.getByRole("navigation", { name: "人物与世界观子模块", exact: true });
+    await button("人物", entityNav).click();
+    const panel = workspace.getByRole("region", { name: "人物档案", exact: true });
+    await panel.getByRole("button", { name: new RegExp(first.name) }).click();
+    const name = panel.getByRole("textbox", { name: "姓名", exact: true });
+    const toSecond = button(`打开「${second.name}」的人物档案`, panel);
+    await visible(toSecond);
+    await name.fill("未保存的测绘员草稿");
+    await toSecond.click();
+    assert.equal(await name.inputValue(), "未保存的测绘员草稿");
+    await button("放弃修改", panel).click();
+    await toSecond.click();
+    await until(async () => await name.inputValue() === second.name, "打开关系另一端的准确档案");
+    await button(`打开「${first.name}」的人物档案`, panel).click();
+    await until(async () => await name.inputValue() === first.name, "从关系反向打开原人物档案");
+    await toSecond.click();
+    const appearance = panel.getByRole("button", { name: /^打开「.+」正文$/ });
+    await visible(appearance);
+    assert((await appearance.textContent()).includes(secondTitle));
+    const screenshot = await shot("character-linked-chapter");
+    await appearance.press("Enter");
+    await visible(editor(secondTitle));
+    assert.equal(await editor(secondTitle).inputValue(), before);
+    assert.equal(chapter(secondId).content, before);
+    return { relationId: relation.id, characterId: second.id, previousChapterId: firstId, chapterId: secondId, screenshot };
+  });
 }

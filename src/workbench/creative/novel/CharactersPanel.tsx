@@ -34,6 +34,7 @@ import { useNovelEntityEditor } from "./useNovelEntityEditor";
 import { characterEditorAdapter } from "./entityEditorAdapters";
 import { entityDeleteText } from "./entityDeleteText";
 import { useCharacterRelations } from "./useCharacterRelations";
+import { CharacterRelationsList } from "./CharacterRelationsList";
 import { refChapterLabel } from "./chapterLabels";
 import "./charactersProfile.css";
 
@@ -49,7 +50,9 @@ const RELATION_OPTIONS: SelectOption<RelationType>[] = (
 const PAGE_LIMIT = 200;
 const EXTERNAL_KINDS = ["novel.character"];
 
-export function CharactersPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+type Props = CreativeModuleProps & { openManuscriptChapter?: (chapterId: string | null) => void };
+
+export function CharactersPanel({ projectId, archived, onNotice, openManuscriptChapter }: Props) {
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -74,6 +77,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     loadRelations, addRelation, previewRemoval, confirmRemoval, cancelRemoval, removal } = useCharacterRelations({
       projectId, characterId: relationCharacterId, archived, onNotice,
     });
+  const relationWriteBlocked = relationBusy || editor.opening;
 
   // 卸载保护：最先声明，确保卸载时两个代次都作废，在途回调不再写已卸载组件。
   const mountedRef = useRef(true);
@@ -677,7 +681,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   disabled={!editor.canSave}
                   onClick={() => void saveCharacter()}
                 >
-                  {saving ? "保存中…" : "保存人物"}
+                  {editor.opening ? "正在打开…" : saving ? "保存中…" : "保存人物"}
                 </button>
                 <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃修改</button>
                 <button
@@ -728,28 +732,9 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   hint="可把当前人物与其他人物关联，关系会双向可查。"
                 />
               )}
-              {relations.length > 0 && (
-                <ul className="novel-ref-list">
-                  {relations.map((relation) => (
-                    <li key={relation.id} className="novel-ref-row">
-                      <span className="novel-ref-title">{`${relation.fromName} → ${relation.toName}`}</span>
-                      <span className="novel-ref-note">
-                        {RELATION_TYPE_LABELS[relation.relationType]}
-                        {relation.description ? ` · ${relation.description}` : ""}
-                      </span>
-                      <button
-                        type="button"
-                        className="novel-btn-ghost"
-                        disabled={archived || relationBusy}
-                        onClick={() => void previewRemoval(relation.id)}
-                        aria-label="解除关系"
-                      >
-                        解绑
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {relations.length > 0 && <CharacterRelationsList relations={relations} projectId={projectId}
+                characterId={selectedId} openingDisabled={saving || relationBusy} removalDisabled={archived || relationWriteBlocked}
+                onOpen={(id) => void editor.selectById(id)} onRemove={(id) => void previewRemoval(id)} />}
 
               {!archived && (
                 <div className="novel-ref-add">
@@ -759,20 +744,20 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                     onChange={setRelationTarget}
                     placeholder="选择人物"
                     ariaLabel="关系对象"
-                    disabled={relationBusy || relationTargetOptions.length === 0}
+                    disabled={relationWriteBlocked || relationTargetOptions.length === 0}
                   />
                   <Select
                     value={relationType}
                     options={RELATION_OPTIONS}
                     onChange={setRelationType}
                     ariaLabel="关系类型"
-                    disabled={relationBusy}
+                    disabled={relationWriteBlocked}
                   />
                   <input
                     type="text"
                     className="novel-input"
                     value={relationDesc}
-                    disabled={relationBusy}
+                    disabled={relationWriteBlocked}
                     placeholder="关系描述（可选）"
                     aria-label="关系描述"
                     onChange={(event) => setRelationDesc(event.target.value)}
@@ -780,7 +765,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   <button
                     type="button"
                     className="novel-btn"
-                    disabled={relationBusy || !relationTarget}
+                    disabled={relationWriteBlocked || !relationTarget}
                     onClick={() => void addRelation()}
                   >
                     {relationBusy ? "保存中…" : "添加关系"}
@@ -797,6 +782,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   onNotice={onNotice}
                   title="出场章节"
                   onRefsChange={setEntityRefs}
+                  onOpenChapter={openManuscriptChapter}
                 />
               </aside>
               )}
