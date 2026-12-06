@@ -266,7 +266,7 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-divider[aria-orientation="vertical"]::after {
-  inset-block: var(--ui-resizer-line-width);
+  inset-block: var(--radius-card);
 }
 
 /* 顶层左右分栏借用卡片上下的留白，避免多层分割时盖住相邻卡片。 */
