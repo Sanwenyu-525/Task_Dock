@@ -385,6 +385,8 @@ pub(crate) struct ParsedImport {
     notifications: Vec<NotificationRowData>,
     /// v3：用户确认过的导航目标（可信启动配置）
     nav_targets: Vec<NavTargetRowData>,
+    /// v128：浏览器分区（非扩展表，先于 nav_targets 恢复）
+    browser_groups: Vec<BrowserGroupRowData>,
     /// v3：任务 ↔ 导航目标关联（导入后必须原样恢复，否则用户工作区配置丢失）
     task_nav_targets: Vec<TaskNavTargetRowData>,
     /// v3：导航诊断流水（允许指向已删除目标，不参与引用完整性校验）
@@ -462,8 +464,44 @@ pub struct NavTargetRowData {
     pub last_used_at: Option<String>,
     #[serde(default)]
     pub use_count: i64,
+    /// v128 起：单个网址指定的浏览器（application 目标 id）。旧导出无此字段 → None。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_target_id: Option<String>,
+    /// v128 起：网址所属浏览器分区；None = 未分组。旧导出无此字段 → 未分组。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_group_id: Option<String>,
+    /// v128 起：分区内手动排序位次；0 = 未手动排序。
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub browser_sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
+}
+
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
+}
+
+/// 浏览器分区（v128）：导出 / 分块备份共用行结构。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrowserGroupRowData {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub sort_order: i64,
+    #[serde(default = "default_group_icon")]
+    pub icon_key: String,
+    #[serde(default = "default_group_color")]
+    pub color_token: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+fn default_group_icon() -> String {
+    "globe".into()
+}
+
+fn default_group_color() -> String {
+    "neutral".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

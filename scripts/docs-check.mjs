@@ -1175,15 +1175,40 @@ function readDesktopMigrationFacts(rootDir, source = "worktree") {
   if (start < 0) {
     return { status: "parse_error", path: sourceResult.path, reason: "未找到 MIGRATIONS" };
   }
-  const endMatch = text.slice(start).match(/\n\];/);
-  if (!endMatch) {
-    return { status: "parse_error", path: sourceResult.path, reason: "未找到 MIGRATIONS 闭合" };
-  }
-  const block = text.slice(start, start + endMatch.index);
   const entries = [];
-  const pattern = /^\s{4}(?:\(\s*(\d+)\s*,|(?:crate::[\w:]+::)?MIGRATION_(\d+)\b)/gm;
-  for (const match of block.matchAll(pattern)) {
-    entries.push(Number(match[1] ?? match[2]));
+  function readArray(arrayText) {
+    const literal = arrayText.match(/=\s*&\[([\s\S]*?)\];/);
+    if (!literal) return false;
+    const pattern = /^(?: {4}|^)(?:\(\s*(\d+)\s*,|(?:crate::[\w:]+::)?MIGRATION_(\d+)\b)/gm;
+    const values = [...literal[1].matchAll(pattern)].map((match) => Number(match[1] ?? match[2]));
+    entries.push(...values);
+    return values.length > 0;
+  }
+  if (text.slice(start).startsWith("pub(crate) const MIGRATIONS: MigrationTable")) {
+    const assembly = text.slice(start).match(/let mut table = Vec::new\(\);([\s\S]*?)\n\s*table\s*\n/);
+    if (!assembly) return { status: "parse_error", path: sourceResult.path, reason: "未找到分片迁移装配" };
+    const operations = assembly[1].trim().split(";");
+    for (const raw of operations) {
+      const line = raw.trim();
+      if (!line) continue;
+      const part = line.match(/^table\.extend_from_slice\(MIGRATIONS_PART_(\d+)\)$/);
+      const push = line.match(/^table\.push\(\(\s*(\d+)\s*,/);
+      if (push) {
+        entries.push(Number(push[1]));
+      } else if (part) {
+        const name = `MIGRATIONS_PART_${part[1]}`;
+        const path = sourceResult.path.replace(/\.rs$/, `/part_${part[1]}.rs`);
+        const shard = readSourceForCheck(rootDir, [path], source, `const ${name}:`);
+        if (shard.status !== "ok") return shard;
+        if (!readArray(shard.text.slice(shard.text.indexOf(`const ${name}:`)))) {
+          return { status: "parse_error", path, reason: "迁移分片没有可识别条目" };
+        }
+      } else {
+        return { status: "parse_error", path: sourceResult.path, reason: "无法识别迁移装配顺序" };
+      }
+    }
+  } else {
+    readArray(text.slice(start));
   }
   if (entries.length === 0) {
     return { status: "parse_error", path: sourceResult.path, reason: "MIGRATIONS 解析为 0 条" };

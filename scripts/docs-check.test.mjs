@@ -1082,6 +1082,26 @@ test("governance: split migration and backup modules are resolved", () => {
   }
 });
 
+test("governance: ordered migration shards and appended SQL files are counted", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "src-tauri/src/db/mod.rs", "pub(crate) use migrations::MIGRATIONS;");
+    write(root, "src-tauri/src/db/migrations.rs", `pub(crate) const MIGRATIONS: MigrationTable = MigrationTable;
+let mut table = Vec::new();
+table.extend_from_slice(MIGRATIONS_PART_01);
+table.push((2, include_str!("feature.sql")));
+table
+`);
+    write(root, "src-tauri/src/db/migrations/part_01.rs", "pub(crate) const MIGRATIONS_PART_01: &[(i64, &str)] = &[MIGRATION_1];");
+    const { data } = jsonCli(root, ["--strict"]);
+    assert.equal(data.governance.databaseFacts.desktopWorktree.latest, 2);
+    assert.equal(data.governance.databaseFacts.desktopWorktree.entries, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("governance: mobile HEAD and worktree migration sequences must agree", () => {
   const root = fixture();
   try {

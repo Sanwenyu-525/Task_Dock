@@ -37,6 +37,7 @@ pub mod novel_arcs_threads;
 pub mod novel_continuity;
 pub mod novel_delete_impact;
 pub mod novel_revisions;
+pub mod novel_sources;
 pub mod novel_story_planning;
 pub mod novel_timeline_scene;
 pub mod novel_workspace;

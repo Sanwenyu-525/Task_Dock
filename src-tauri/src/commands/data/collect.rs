@@ -90,11 +90,13 @@ pub(super) fn collect(db: &Db) -> AppResult<serde_json::Value> {
                 agent_origin: r.get(9)?,
             }))?;
         // v3：导航目标（用户确认过的可信启动配置）
+        // v128：浏览器分区归属与排序位次必须随导出保留（None = 未分组）。
         let nav_targets: Vec<NavTargetRowData> = query_rows(&tx,
             "SELECT id, display_name, target_type, app_key, exe_path, launch_args, working_dir,
                     app_user_model_id, url, path, agent_source_id, agent_session_id,
                     window_title_hint, icon, category, favorite, hidden, last_used_at,
-                    use_count, created_at, updated_at
+                    use_count, created_at, updated_at, browser_target_id, browser_group_id,
+                    browser_sort_order
              FROM navigation_targets",
             |r| Ok(NavTargetRowData {
                 id: r.get(0)?, display_name: r.get(1)?, target_type: r.get(2)?, app_key: r.get(3)?,
@@ -105,6 +107,18 @@ pub(super) fn collect(db: &Db) -> AppResult<serde_json::Value> {
                 favorite: r.get::<_, i64>(15)? != 0, hidden: r.get::<_, i64>(16)? != 0,
                 last_used_at: r.get(17)?, use_count: r.get(18)?,
                 created_at: r.get(19)?, updated_at: r.get(20)?,
+                browser_target_id: r.get(21)?,
+                browser_group_id: r.get(22)?,
+                browser_sort_order: r.get::<_, i64>(23)?,
+            }))?;
+        // v128：浏览器分区（非扩展表；导出时与网址一起，恢复顺序在其后）
+        let browser_groups: Vec<BrowserGroupRowData> = query_rows(&tx,
+            "SELECT id, name, sort_order, icon_key, color_token, created_at, updated_at
+             FROM browser_groups ORDER BY sort_order, created_at",
+            |r| Ok(BrowserGroupRowData {
+                id: r.get(0)?, name: r.get(1)?, sort_order: r.get(2)?,
+                icon_key: r.get(3)?, color_token: r.get(4)?,
+                created_at: r.get(5)?, updated_at: r.get(6)?,
             }))?;
         // v3：任务 ↔ 导航目标关联（工作区配置本体）
         let task_nav_targets: Vec<TaskNavTargetRowData> = query_rows(&tx,
@@ -157,6 +171,7 @@ pub(super) fn collect(db: &Db) -> AppResult<serde_json::Value> {
             "agent_events": events,
             "notification_history": notifications,
             "navigation_targets": nav_targets,
+            "browser_groups": browser_groups,
             "task_navigation_targets": task_nav_targets,
             "navigation_log": nav_logs,
             "settings": serde_json::Value::Object(settings),

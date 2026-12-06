@@ -661,4 +661,8 @@ CREATE INDEX idx_component_scan_runs_source
     (124, crate::commands::planning::schema::MIGRATION_124),
     // 可视化弱关联：实体删除与最后一个任务项目来源解除时事务内清理。
     crate::collab::schema::MIGRATION_125,
+    // 项目管理业务闭环（v126，2026-12-04）：目标 / 能力需求 / 交付物的行级乐观并发版本，
+    // 以及交付物验收记录四列（提交时间 / 验收意见 / 驳回原因 / 驳回时间）。
+    // 纯追加列，不删数据、不改既有迁移文本；审计记录复用 project_events，不新建历史表。
+    crate::project_hub::schema::MIGRATION_126,
 ];

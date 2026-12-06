@@ -183,6 +183,13 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_continuity_findings",
     "novel_continuity_finding_evidence",
     "novel_continuity_finding_history",
+    // 小说 v127：溯源与冲突随正文备份，扫描目录和缓存仅用于本机。
+    "novel_chapter_source_provenance",
+    "novel_import_conflicts",
+    "novel_source_root_settings",
+    "novel_source_scan_runs",
+    "novel_source_files",
+    "novel_source_file_sections",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -308,6 +315,15 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "plan_dependencies",
     "task_plan_links",
     "task_capability_links",
+    // 工作项端点与版本先于引用它们的关系、验收与复盘记录恢复。
+    "collab_issue_feature_links",
+    "collab_issue_task_links",
+    "development_lifecycle_operations",
+    "development_lifecycle_import_items",
+    "development_feature_reviews",
+    "development_releases",
+    "development_release_events",
+    "development_release_retros",
     // 全局跨 Tab 联动（v79）：规则已声明 extended=true，必须同时登记到本表，
     // 否则写侧不产出 section、读侧却按 registry 计数校验，整包被判定“缺少扩展数据表”。
     "transfer_contents",
@@ -418,7 +434,15 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("agent_events", "agent", "protected", 90, &[], false),
     rule!("task_agent_links", "core", "all", 100, &["tasks"], false),
     rule!("notification_history", "agent", "recent", 110, &[], false),
-    rule!("navigation_targets", "navigation", "all", 120, &[], false),
+    rule!("browser_groups", "navigation", "all", 118, &[], false),
+    rule!(
+        "navigation_targets",
+        "navigation",
+        "all",
+        120,
+        &["browser_groups"],
+        false
+    ),
     rule!(
         "task_navigation_targets",
         "navigation",
@@ -1185,6 +1209,58 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!(
+        "novel_chapter_source_provenance",
+        "core",
+        "all",
+        698,
+        &["workspace_projects", "novel_chapters"],
+        true
+    ),
+    rule!(
+        "novel_import_conflicts",
+        "core",
+        "all",
+        699,
+        &[
+            "workspace_projects",
+            "novel_chapters",
+            "novel_chapter_source_provenance"
+        ],
+        true
+    ),
+    rule!(
+        "novel_source_root_settings",
+        "core",
+        "all",
+        701,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_source_scan_runs",
+        "core",
+        "all",
+        702,
+        &["novel_source_root_settings"],
+        true
+    ),
+    rule!(
+        "novel_source_files",
+        "core",
+        "all",
+        703,
+        &["novel_source_root_settings"],
+        true
+    ),
+    rule!(
+        "novel_source_file_sections",
+        "core",
+        "all",
+        704,
+        &["novel_source_files"],
+        true
+    ),
+    rule!(
         "game_project_facts",
         "core",
         "all",
@@ -1916,6 +1992,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!("entity_links", "core", "all", 805, &[], true),
+    rule!("collab_issue_feature_links", "core", "all", 810, &["workspace_projects","collab_issues","planning_features"], true),
+    rule!("collab_issue_task_links", "core", "all", 811, &["workspace_projects","collab_issues","tasks"], true),
+    rule!("development_lifecycle_operations", "core", "all", 812, &["workspace_projects"], true),
+    rule!("development_lifecycle_import_items", "core", "all", 813, &["workspace_projects","collab_issues"], true),
+    rule!("development_feature_reviews", "core", "all", 814, &["workspace_projects","planning_features"], true),
+    rule!("development_releases", "core", "all", 815, &["workspace_projects"], true),
+    rule!("development_release_events", "core", "all", 816, &["development_releases"], true),
+    rule!("development_release_retros", "core", "all", 817, &["development_releases","collab_issues","planning_projects"], true),
     rule!("capability_context_task_bindings", "core", "all", 830, &["tasks", "workspace_task_links", "capability_contexts"], true),
     rule!("component_sources", "core", "all", 831, &["workspace_projects"], true),
     rule!("component_entries", "core", "all", 832, &["component_sources"], true),
@@ -1970,5 +2054,10 @@ pub fn is_local_transient_table(table: &str) -> bool {
             // Agent 操作是短期过程状态：租约与执行进程绑定本机，恢复他机备份后
             // 旧 running 行永远等不到心跳，只会变成假「运行中」。
             | "agent_operations"
+            // v127：这些行记录本机绝对路径或扫描状态。
+            | "novel_source_root_settings"
+            | "novel_source_scan_runs"
+            | "novel_source_files"
+            | "novel_source_file_sections"
     )
 }

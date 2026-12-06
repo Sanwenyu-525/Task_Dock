@@ -126,9 +126,13 @@ END;
 mod part_01;
 mod part_02;
 mod part_03;
+mod part_04;
+mod part_05;
 pub(crate) use part_01::MIGRATIONS_PART_01;
 pub(crate) use part_02::MIGRATIONS_PART_02;
 pub(crate) use part_03::MIGRATIONS_PART_03;
+pub(crate) use part_04::MIGRATIONS_PART_04;
+pub(crate) use part_05::MIGRATIONS_PART_05;
 
 pub(crate) const MIGRATIONS: MigrationTable = MigrationTable;
 
@@ -142,6 +146,10 @@ impl MigrationTable {
                 table.extend_from_slice(MIGRATIONS_PART_01);
                 table.extend_from_slice(MIGRATIONS_PART_02);
                 table.extend_from_slice(MIGRATIONS_PART_03);
+                table.extend_from_slice(MIGRATIONS_PART_04);
+                table.extend_from_slice(MIGRATIONS_PART_05);
+                table.push((129, include_str!("../development_lifecycle/relations_schema.sql")));
+                table.push((130, include_str!("../development_lifecycle/delivery_schema.sql")));
                 table
             });
         TABLE.as_slice()

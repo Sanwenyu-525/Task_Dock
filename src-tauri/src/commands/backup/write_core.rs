@@ -450,7 +450,28 @@ pub fn write_small_sections(writer: &mut BundleWriter, tx: &Connection) -> AppRe
         )?;
     }
     {
-        let mut stmt = tx.prepare("SELECT id, display_name, target_type, app_key, exe_path, launch_args, working_dir, app_user_model_id, url, path, agent_source_id, agent_session_id, window_title_hint, icon, category, favorite, hidden, last_used_at, use_count, created_at, updated_at FROM navigation_targets ORDER BY id")?;
+        // v128：浏览器分区（非扩展表；恢复顺序早于 navigation_targets）
+        let mut stmt = tx.prepare("SELECT id, name, sort_order, icon_key, color_token, created_at, updated_at FROM browser_groups ORDER BY sort_order, created_at")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(data::BrowserGroupRowData {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                sort_order: r.get(2)?,
+                icon_key: r.get(3)?,
+                color_token: r.get(4)?,
+                created_at: r.get(5)?,
+                updated_at: r.get(6)?,
+            })
+        })?;
+        write_rows(
+            writer,
+            "browser_groups",
+            rows.map(|r| r.map_err(AppError::from)),
+            CHUNK_ROWS,
+        )?;
+    }
+    {
+        let mut stmt = tx.prepare("SELECT id, display_name, target_type, app_key, exe_path, launch_args, working_dir, app_user_model_id, url, path, agent_source_id, agent_session_id, window_title_hint, icon, category, favorite, hidden, last_used_at, use_count, created_at, updated_at, browser_target_id, browser_group_id, browser_sort_order FROM navigation_targets ORDER BY id")?;
         let rows = stmt.query_map([], |r| {
             Ok(data::NavTargetRowData {
                 id: r.get(0)?,
@@ -474,6 +495,9 @@ pub fn write_small_sections(writer: &mut BundleWriter, tx: &Connection) -> AppRe
                 use_count: r.get(18)?,
                 created_at: r.get(19)?,
                 updated_at: r.get(20)?,
+                browser_target_id: r.get(21)?,
+                browser_group_id: r.get(22)?,
+                browser_sort_order: r.get(23)?,
             })
         })?;
         write_rows(

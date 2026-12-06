@@ -30,6 +30,7 @@ pub mod focus;
 mod fs_safety;
 pub mod fsops;
 pub mod global_search;
+pub mod grouping;
 pub mod hotkeys;
 pub mod lifecycle;
 mod magnetic;

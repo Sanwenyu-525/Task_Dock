@@ -113,6 +113,8 @@ pub(crate) fn import_parsed_with(
                 "agent_sessions",
                 "agent_instances",
                 "navigation_targets",
+                // v128：网址行删除后再清分区（外键 SET NULL 不会误伤其他项目数据）
+                "browser_groups",
                 "navigation_log",
                 "notification_history",
                 "recurrence_rules",
@@ -232,6 +234,18 @@ pub(crate) fn import_parsed_with(
                     stmt.execute(rusqlite::params![n.id, n.kind, n.title, n.body, n.ref_type, n.ref_id, n.occurrence, n.is_read as i64, n.created_at, n.agent_origin])?;
                 }
             }
+            // v128：浏览器分区先于网址写入（navigation_targets 有真实外键）
+            for g in &parsed.browser_groups {
+                conn.execute(
+                    "INSERT INTO browser_groups
+                       (id, name, sort_order, icon_key, color_token, created_at, updated_at)
+                     VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                    rusqlite::params![
+                        g.id, g.name, g.sort_order, g.icon_key, g.color_token,
+                        g.created_at, g.updated_at,
+                    ],
+                )?;
+            }
             // v3：导航目标（用户确认过的可信启动配置）→ 必须在任务关联之前写入
             for t in &parsed.nav_targets {
                 conn.execute(
@@ -239,14 +253,16 @@ pub(crate) fn import_parsed_with(
                        (id, display_name, target_type, app_key, exe_path, launch_args, working_dir,
                         app_user_model_id, url, path, agent_source_id, agent_session_id,
                         window_title_hint, icon, category, favorite, hidden, last_used_at,
-                        use_count, created_at, updated_at)
-                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
+                        use_count, created_at, updated_at, browser_target_id, browser_group_id,
+                        browser_sort_order)
+                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)",
                     rusqlite::params![
                         t.id, t.display_name, t.target_type, t.app_key, t.exe_path, t.launch_args,
                         t.working_dir, t.app_user_model_id, t.url, t.path, t.agent_source_id,
                         t.agent_session_id, t.window_title_hint, t.icon, t.category,
                         t.favorite as i64, t.hidden as i64, t.last_used_at, t.use_count,
-                        t.created_at, t.updated_at,
+                        t.created_at, t.updated_at, t.browser_target_id, t.browser_group_id,
+                        t.browser_sort_order,
                     ],
                 )?;
             }

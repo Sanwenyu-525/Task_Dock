@@ -6,9 +6,9 @@
 | 文档类型 | Architecture |
 | 责任模块 | 桌面数据库 / 移动端本地数据库 |
 | 维护角色 | 架构与数据治理负责人 |
-| 最后更新 | 2026-12-01 |
-| 最后源码核对 | 2026-12-01 |
-| 核对基准 | 本轮核对实际 HEAD `main@44c6cc4`（桌面 v119/117）；历史复验基线 `main@17f3fd5`（116/116 隔离库测试所在提交，保留为历史记录）；当前工作区迁移事实为 v122/120（在 v120 收集暂存 V2、v121 迁移之上追加 v122 可视化跨工作空间），备份 216 条、移动端 v12；工作区存在其他未提交修改，本文只登记检查器读取到的源码现状；已集成基线、已发布版本本轮未单独核对 |
+| 最后更新 | 2026-12-06 |
+| 最后源码核对 | 2026-12-06 |
+| 核对基准 | 以 `main@d83cce0` 为合入前基线，纳入 v126–v130。合入结果的桌面、备份和移动端计数见 §1.1。 |
 | 适用范围 | 桌面 `src-tauri/src/db/`、各模块 store、移动端 `apps/mobile/src/db/` |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | `src-tauri/src/db/mod.rs`、`src-tauri/src/commands/backup.rs`、`src-tauri/src/project_hub/service.rs`、`apps/mobile/src/db/schema.ts`、`apps/mobile/src/db/database.ts`；测试文件存在不等于本轮已执行 |
@@ -16,36 +16,38 @@
 
 ---
 
-## 1. 现状事实（2026-12-01 源码核对，基准 `main@44c6cc4`）
+## 1. 现状事实
 
 | 项 | 事实 |
 |---|---|
 | 主库位置 | Tauri `app_data_dir()` 下的 `task-dock.db`；应用标识 `com.taskdock.desktop`。`TASK_DOCK_DATA_DIR` 可覆盖数据目录（测试/便携模式同时隔离数据库、备份与缓存） |
 | 连接模型 | 单写连接 `Mutex<Connection>` + 3 只读连接（`READ_POOL_SIZE = 3`）；WAL、`foreign_keys=ON`、`busy_timeout=5s`；只读连接 `query_only=true` |
-| 迁移 | 已提交 HEAD `main@44c6cc4`：`MIGRATIONS` 共 **117 个顶层登记条目**，最新登记版本 **v119**（能力中心：Skill 领域模型、文件索引、确认令牌、默认 Profile、运行状态，`crate::capability::schema::MIGRATION_118`/`MIGRATION_119`）；当前工作区（并行 DB 拆分的 `src-tauri/src/db/migrations.rs`）为 **120 条**，在 117 条基础上追加 v120（`crate::navigation::MIGRATION_120`，`navigation_targets.browser_target_id`，纯追加列）、v121（收集与暂存 V2：分区外观、笔记分类/标签、来源关系、Shelf 弱引用、投递记录）与 v122（可视化跨工作空间：`collab_visual_assets.workspace_project_id` 回填、`collab_visual_links` 新表）。HEAD 编号 1–86、88、89、90–109、111–119，**缺口 v87、v110**，登记顺序中 **v89 在 v88 之前**（源码注释说明 v89 编号必须大于已落库最高版本 v88）。v118/v119 已进入 HEAD `src-tauri/src/db/mod.rs` 的注册列表；并行的 DB 拆分工作区 `src-tauri/src/db/migrations.rs` 也保留同样两条，合并时不得丢失。本文只登记源码现状，不修改迁移源码。混合内联 SQL 与 `crate::*::MIGRATION_N` 外部常量；`BEGIN IMMEDIATE` + `execute_batch` + `user_version` + `COMMIT`，失败 `ROLLBACK` |
+| 迁移 | 登记入口为 `src-tauri/src/db/migrations.rs`，包含分片 SQL 与模块常量。按登记顺序执行，每次迁移用事务更新 `user_version`，失败时回滚。历史编号缺口和登记顺序见 §1.1。 |
 | 事务 API | `with_transaction()`（`TransactionBehavior`）、`with_read()`（`try_lock` 跳过忙连接）、`with_conn()` |
 | Repository 现状 | 各模块 store 层并存，覆盖不完整；具体类清单以当前源码为准，不在本文固化易漂移计数 |
-| 备份 | 已提交 HEAD `main@44c6cc4` 的 `BACKUP_TABLES` 为 **210 条登记规则**；当前工作区为 **216 条**（新增 `note_categories`、`note_tags`、`note_capture_sources`、`note_shelf_links`、`capture_shelf_deliveries`、`collab_visual_links`，`src-tauri/src/commands/backup/schema.rs`）。计数方式为从 `BACKUP_TABLES` 数组到闭合 `];` 按顶层 `rule!` 计数，表名无重复 |
+| 备份 | 从 `src-tauri/src/commands/backup/schema.rs` 的 `BACKUP_TABLES` 数组按顶层 `rule!` 统计。每条规则描述表的备份范围、恢复顺序和依赖。 |
 | 移动端 | `expo-sqlite` 唯一入口在 `apps/mobile/src/db/`；`MIGRATIONS` 为 **v1–v12 共 12 个条目**，最新版本 **v12**，`SCHEMA_VERSION` 取最后一项；Outbox 表 + 三态补丁 + 同事务。桌面 `user_version` 与移动端 `user_version` 相互独立，不能互相推断 |
 
 ### 1.1 最小事实登记（供 `docs-check` 机器核对）
 
 | 事实项 | 值 | 口径 |
 |---|---|---|
-| 桌面迁移最新版本 | v119 | 已提交 HEAD `main@44c6cc4` |
-| 桌面迁移注册条目 | 117 | 已提交 HEAD |
+| 桌面迁移最新版本 | v130 | 本批提交，研发交付与复盘 |
+| 桌面迁移注册条目 | 128 | 计入 v126–v130 |
 | 桌面迁移编号缺口 | v87、v110 | 已提交 HEAD |
 | 桌面迁移登记顺序异常 | v88 | 已提交 HEAD；v89 先于 v88 登记 |
-| 桌面迁移在途最新版本 | v122 | 当前工作区；新增 v122（可视化跨工作空间：资产根列 + `collab_visual_links`，纯追加表/列） |
-| 桌面迁移在途注册条目 | 120 | 当前工作区；在 HEAD 117 条基础上追加 v120、v121、v122 |
+| 桌面迁移在途最新版本 | v130 | 本批独立检出 |
+| 桌面迁移在途注册条目 | 128 | 按实际分片装配顺序统计 |
 | 移动端迁移最新版本 | v12 | HEAD 与工作区一致 |
 | 移动端迁移注册条目 | 12 | HEAD 与工作区一致 |
-| 备份表登记规则 | 229 | 本表覆盖当前源码登记。12 项换机与本机策略见 [ADR-0037](../adr/0037-capability-assets-backup.md)。 |
+| 备份表登记规则 | 244 | 含 v127–v130 的 15 条规则。12 项换机与本机策略见 [ADR-0037](../adr/0037-capability-assets-backup.md)。 |
 
 > 本表是 `docs-check` 的定向事实输入：标签与值格式必须保持稳定。“已提交 HEAD”由 `git show HEAD:<path>` 读取，“工作区在途”读取当前文件；提取失败时检查器报告 `database_fact_doc_error` / `database_fact_source_error`，不会回落为 0 或猜测值。若源码迁移或备份规则变化，必须同时更新本表并重跑检查。
 
-> 本节区分四类状态：`main@44c6cc4` 已提交源码（桌面 v119 / 117 条，备份 210 条，移动端 v12）、当前工作区修改（桌面 v122 / 120 条，新增 v120 浏览器覆盖列、v121 收集暂存 V2 与 v122 可视化资产根/关联表；仍不能据此写成已集成或已发布）、已集成基线（本轮未单独核对）、已发布版本（本轮未单独核对）。历史复验基线 `main@17f3fd5` 的 116/116 是隔离副本的进程内库测试，不是当前 HEAD 的原生验证，也不替代本节源码事实。工作区状态只证明“当前代码这样写”，不证明已提交、已集成或已发布；本文件不修改任何迁移源码。备份/恢复和项目删除测试只登记为 `test_covered`，本轮未重跑，不能写成 `test_executed` 或 `PASS`。
+历史基线 `main@44c6cc4` 的桌面迁移为 v119，共 117 条。当前登记仅反映源码。桌面运行与升级恢复的验证见[开发工作空间验收记录](../workspaces/development/ACCEPTANCE.md)。
 
+
+v126 为项目目标、能力需求及交付物加入修订号和交付验收记录；v127 登记小说外部资料；v128 登记网址分组；v129、v130 保存研发对象关系、导入回执、人工验收与版本历史。旧库按版本顺序升级，配套备份按外键顺序恢复分组、网址与研发记录。本批的版本范围止于 v130。详见[开发工作空间架构](../workspaces/development/ARCHITECTURE.md#研发工作项与追溯)。
 
 ## 2. 数据访问规范
 

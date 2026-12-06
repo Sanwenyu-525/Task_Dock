@@ -387,3 +387,32 @@ pub const MIGRATION_93: (i64, &str) = (
 ALTER TABLE workspace_projects ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
 "#,
 );
+
+/// v126：项目管理业务闭环的行级乐观并发与交付物验收记录。
+///
+/// 背景（`docs/project-hub/13-项目管理业务闭环规范.md`）：
+/// - `project_goals` / `project_capability_requirements` / `project_deliverables` 三张表
+///   在 v78 就已存在，但此前只有创建流程写入与只读快照，没有生产写入 API。
+///   本轮补齐写入面时需要行级乐观并发：项目根 revision（v93）保护项目根聚合，
+///   计划 revision（v37）保护计划聚合，**都不能**用来保护这三张项目级业务行。
+/// - 交付物验收需要「提交时间 / 验收意见 / 驳回原因 / 驳回时间」，
+///   既有表只有 `produced_at` / `accepted_at`，不足以表达驳回与重新提交。
+///
+/// 迁移策略：**纯追加列，不删除、不改写任何既有行**。
+/// - `revision DEFAULT 1`：既有行从 1 起步；不传 expectedRevision 的内部调用完全不变。
+/// - 验收四列均可空或空串：既有 `planned` / `produced` / `accepted` 行无需回填。
+/// - 不新建历史表：审计记录复用既有 `project_events`（有 `payload_json` 与
+///   `idx_pevent_project` 索引，且 `plan_ops` 已有 `plan_created` 复用先例）。
+pub const MIGRATION_126: (i64, &str) = (
+    126,
+    r#"
+ALTER TABLE project_goals ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE project_capability_requirements ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE project_deliverables ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE project_deliverables ADD COLUMN submitted_at TEXT;
+ALTER TABLE project_deliverables ADD COLUMN review_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE project_deliverables ADD COLUMN reject_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE project_deliverables ADD COLUMN rejected_at TEXT;
+"#,
+);

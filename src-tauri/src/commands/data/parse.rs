@@ -331,6 +331,7 @@ pub(super) fn parse_and_validate_src(
         notifications: table_rows(src, "notification_history")?,
         // v1/v2 文件没有这三张表 → 返回空表（向后兼容，不视为损坏）
         nav_targets: table_rows(src, "navigation_targets")?,
+        browser_groups: table_rows(src, "browser_groups")?,
         task_nav_targets: table_rows(src, "task_navigation_targets")?,
         nav_logs: table_rows(src, "navigation_log")?,
         settings: data
@@ -374,6 +375,32 @@ pub(super) fn parse_and_validate_src(
     dup_check(&parsed.sessions, |s| s.id.clone(), "agent_sessions")?;
     dup_check(&parsed.runs, |r| r.id.clone(), "agent_runs")?;
     dup_check(&parsed.nav_targets, |t| t.id.clone(), "navigation_targets")?;
+    dup_check(&parsed.browser_groups, |g| g.id.clone(), "browser_groups")?;
+    // v128：网址分区引用必须能在同一文件内解析（恢复会先整体清空 browser_groups）。
+    {
+        let group_ids: std::collections::HashSet<&str> =
+            parsed.browser_groups.iter().map(|g| g.id.as_str()).collect();
+        for target in &parsed.nav_targets {
+            if let Some(group_id) = target.browser_group_id.as_deref() {
+                if !group_ids.contains(group_id) {
+                    return Err(AppError::Validation(format!(
+                        "navigation_targets[{}] 引用了不存在的浏览器分区: {}",
+                        target.id, group_id
+                    )));
+                }
+                if target.target_type != "url" {
+                    return Err(AppError::Validation(format!(
+                        "navigation_targets[{}] 不是网址，不能属于浏览器分区",
+                        target.id
+                    )));
+                }
+            }
+        }
+        for group in &parsed.browser_groups {
+            crate::grouping::validate_group_name(&group.name)?;
+            crate::grouping::validate_group_visuals(&group.icon_key, &group.color_token)?;
+        }
+    }
     dup_check(
         &parsed.task_nav_targets,
         |l| l.id.clone(),
