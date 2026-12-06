@@ -27,6 +27,8 @@ export interface OverlayEntry {
   kind: OverlayKind;
   /** Escape 命中这一层时执行的动作（只执行一次） */
   onEscape: () => void;
+  /** 受控弹窗可能需要确认才能关闭，由实际关闭时的清理函数退栈。 */
+  releaseOnClose?: boolean;
   /** 该层对应的 DOM 根节点；用于判定嵌套深度（内层优先于外层）。 */
   root?: HTMLElement | null;
   /**
@@ -167,9 +169,10 @@ export function installEscapeDispatcher(win: Window = window): () => void {
     if (e.isComposing || e.keyCode === 229) return;
     const top = topOverlay();
     if (!top) return;
-    // 同步摘除：同一次按键绝不会连关两层
-    const i = stack.indexOf(top);
-    if (i >= 0) stack.splice(i, 1);
+    if (!top.releaseOnClose) {
+      const i = stack.indexOf(top);
+      if (i >= 0) stack.splice(i, 1);
+    }
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();

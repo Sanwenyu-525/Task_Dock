@@ -1,5 +1,13 @@
 # 文件工作区验收矩阵
 
+### 2026-12-06 独立文件编辑与 Word 重开
+
+在文件工作区选中一个 DOCX，点击「编辑」，把合成巡检记录的「尚待复核」改为「已经复核」后保存。Microsoft Word 16.0.14334 在独立 Windows 桌面重开了输出。逐格核对三行三列的表格，嵌入 PNG 字节相同；原件与输出在 Word 窗口中的表格、图题与图片区域逐像素一致。结论限该样本。
+
+最终复测在独立桌面复用手动 Dev 的 1421 端口和本轮编译的原生程序，通过 `fs_editor_read` / `fs_editor_save` 读写样本，再用 Word 重开。另在 CodeMirror 中编辑 JSON，Ctrl+S 后核对 UTF-8 BOM 与 CRLF。外部程序改写同一文件后再次保存，界面提示冲突、保留草稿，磁盘仍是外部写入的内容。
+
+本地证据见 `tmp/acceptance/file-editor-20261206/` 下的 `run-20261206-153435/acceptance.log`、`comparison.json` 和 Word 对照图 `before.png`、`after.png`。本轮覆盖开发态及 Microsoft Word，WPS、复杂多页文档与安装包未执行。
+
 ### 2026-12-06 办公文件快速预览
 
 在隔离桌面的 Debug WebView2 中，从文件工作区选中条目并按空格打开。Word、Excel、PowerPoint 各测新旧两种格式，另外检查 ODT、ODS、ODP 和带中文的 RTF。还在侧栏检查了 Word，验证了 README、JSON5、Kotlin 脚本、NFO 的文本预览，共 20 项通过。多页 Word 和演示可翻到第二页，工作簿可切换到第二张表。用户报告的旧 DOC 在排版解析器拒绝该文件后显示了 954 个字符的正文。验收仅记录字符数和匹配结果。此轮覆盖开发态，未执行安装包测试。

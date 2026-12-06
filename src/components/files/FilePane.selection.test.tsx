@@ -30,6 +30,7 @@ vi.mock("../../hooks/useLocale", () => ({
 }));
 
 import FilePane from "./FilePane";
+import { __resetDirCacheForTests } from "../../lib/filesWorkspace/dirCache";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import {
   cancelFwDrag,
@@ -70,6 +71,7 @@ function setupStore(): void {
 }
 
 beforeEach(() => {
+  __resetDirCacheForTests();
   bridgeMocks.fsListDir.mockResolvedValue(fixtureEntries());
   bridgeMocks.fsDirSignature.mockResolvedValue({ exists: true, isDir: true, modifiedMs: 1 });
   bridgeMocks.fsOpen.mockResolvedValue(undefined);
@@ -206,6 +208,20 @@ describe("FilePane 键盘焦点与选择", () => {
     );
     fireEvent.keyDown(window, { key: "Enter" });
     await waitFor(() => expect(bridgeMocks.fsOpen).toHaveBeenCalledWith(`${DIR}\\file-01.txt`));
+  });
+
+  it("检查器打开时也可从选区编辑；旧 DOC 交给默认程序，多选隐藏入口", async () => {
+    const listing = fixtureEntries();
+    listing.entries.push({ ...listing.entries[0], name: "实习日记.DOC", ext: "doc", category: "doc" });
+    bridgeMocks.fsListDir.mockResolvedValue(listing);
+    await renderPane({ inspector: true });
+    clickRow("实习日记.DOC");
+    fireEvent.click(await screen.findByRole("button", { name: "fw.action.editExternal" }));
+    expect(bridgeMocks.fsOpen).toHaveBeenCalledWith(`${DIR}\\实习日记.DOC`);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    clickRow("file-00.txt", true);
+    expect(screen.queryByRole("button", { name: "fw.action.editExternal" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "fw.action.edit" })).toBeNull();
   });
 
   it("无选中不渲染操作条；选中后操作条是 pane-body 与 footer 之间的真实布局行", async () => {

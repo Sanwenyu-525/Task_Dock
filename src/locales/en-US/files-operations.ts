@@ -1,4 +1,7 @@
+import { messages as editorMessages } from "./files-editor";
+
 export const messages = {
+  ...editorMessages,
   "fw.conflict.title": "{count} name conflict(s)",
   "fw.conflict.aria": "Resolve name conflicts",
   "fw.conflict.body": "Resolve shared destination names in {target}. You can choose for each item or start with a bulk choice.",

@@ -1,0 +1,178 @@
+.fw-editor-mask {
+  padding: var(--space-6);
+}
+
+.fw-editor-dialog.ui-dialog {
+  width: min(96vw, 100%);
+  max-width: none;
+  height: 92vh;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.fw-editor-dialog .ui-dialog-body {
+  padding: 0;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fw-editor-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.fw-editor-dialog .ui-dialog-title,
+.fw-editor-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.fw-editor-heading strong,
+.fw-editor-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-editor-heading strong {
+  font-size: var(--font-size-body);
+}
+
+.fw-editor-path,
+.fw-editor-shortcut,
+.fw-editor-format,
+.fw-editor-status {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.fw-editor-shortcut {
+  margin-right: auto;
+}
+
+.fw-editor-status {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.fw-editor-status.is-dirty {
+  color: var(--color-warning);
+}
+
+.fw-editor-error,
+.fw-editor-readonly {
+  padding: var(--space-2) var(--space-4);
+  flex-shrink: 0;
+}
+
+.fw-editor-error {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--font-size-secondary);
+}
+
+.fw-editor-error > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.fw-editor-error > svg {
+  flex-shrink: 0;
+}
+
+.fw-editor-readonly {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.fw-editor-loading {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: var(--color-text-secondary);
+}
+
+.fw-text-editor,
+.fw-docx-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fw-text-editor-mount {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fw-text-editor-mount .cm-editor {
+  height: 100%;
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  font-size: var(--font-size-body);
+}
+
+.fw-text-editor-mount .cm-scroller {
+  overflow: auto;
+  font-family: var(--font-mono), "Microsoft YaHei", sans-serif;
+  line-height: var(--line-height-body);
+}
+
+.fw-text-editor-mount .cm-content {
+  padding: var(--space-3) 0;
+  caret-color: var(--color-text-primary);
+}
+
+.fw-text-editor-mount .cm-gutters,
+.fw-text-editor-mount .cm-panels {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface-secondary);
+  border-color: var(--color-border-default);
+}
+
+.fw-text-editor-mount .cm-activeLine,
+.fw-text-editor-mount .cm-activeLineGutter {
+  background: var(--color-bg-hover);
+}
+
+.fw-text-editor-mount .cm-selectionBackground,
+.fw-text-editor-mount .cm-focused .cm-selectionBackground {
+  background: var(--color-bg-selected);
+}
+
+.fw-editor-format {
+  padding: var(--space-1) var(--space-4);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.fw-docx-viewport {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 960px) {
+  .fw-editor-mask {
+    padding: var(--space-2);
+  }
+
+  .fw-editor-dialog.ui-dialog {
+    width: 100%;
+    height: 96vh;
+  }
+
+  .fw-editor-shortcut {
+    display: none;
+  }
+}

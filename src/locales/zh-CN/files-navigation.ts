@@ -208,6 +208,8 @@ export const messages = {
   "fw.action.copyPath": "复制路径",
   "fw.action.reveal": "定位",
   "fw.action.preview": "预览",
+  "fw.action.edit": "编辑",
+  "fw.action.editExternal": "用默认程序编辑",
   "fw.action.batchRename": "批量重命名",
   "fw.action.compare": "比较",
   "fw.quick.noSelection": "请先选择文件",

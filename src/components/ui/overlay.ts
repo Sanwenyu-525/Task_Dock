@@ -65,6 +65,7 @@ export function useOverlayLayer(
     const entry: OverlayEntry = {
       kind,
       onEscape: () => cb.current(),
+      releaseOnClose: kind === "dialog",
       get root() {
         return rootRef?.current ?? null;
       },

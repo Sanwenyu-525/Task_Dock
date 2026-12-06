@@ -16,6 +16,7 @@
 //! 本模块不依赖 Tauri/前端类型；缓存准入用 Tokio，Win32 探测用有界工作线程。
 
 pub mod duplicates;
+pub mod editor;
 pub mod identity;
 pub mod known_folders;
 pub mod preview;

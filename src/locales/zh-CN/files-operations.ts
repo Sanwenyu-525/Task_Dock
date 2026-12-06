@@ -1,4 +1,7 @@
+import { messages as editorMessages } from "./files-editor";
+
 export const messages = {
+  ...editorMessages,
   "fw.conflict.title": "{count} 项同名冲突",
   "fw.conflict.aria": "同名冲突处理",
   "fw.conflict.body": "目标目录 {target} 有同名冲突。可逐项选择，也可先设定全部，再单独调整。",

@@ -10,6 +10,7 @@ import type {
 } from "./contracts/models";
 
 export * from "./contracts/models";
+export { readEditorFile, saveEditorFile, type EditorFileRead } from "./filesWorkspace/editorIo";
 import type {
   FolderRole,
   ProjectFolderBinding,

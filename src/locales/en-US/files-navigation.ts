@@ -208,6 +208,8 @@ export const messages = {
   "fw.action.copyPath": "Copy path",
   "fw.action.reveal": "Reveal",
   "fw.action.preview": "Preview",
+  "fw.action.edit": "Edit",
+  "fw.action.editExternal": "Edit in default app",
   "fw.action.batchRename": "Batch rename",
   "fw.action.compare": "Compare",
   "fw.quick.noSelection": "Select files first",

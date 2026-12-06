@@ -21,6 +21,7 @@ pub mod game_workspace;
 pub mod dragdrop;
 pub mod duplicate_delete;
 pub mod file_workspace;
+pub mod file_editor;
 pub mod file_workspace_folders;
 pub mod focus;
 pub mod game_content;

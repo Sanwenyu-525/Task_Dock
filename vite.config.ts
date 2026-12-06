@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { syncPdfjsAssets } from "./scripts/pdfjs-assets.mjs";
 import { syncOfficePreviewAssets } from "./scripts/office-preview-assets.mjs";
+import { fileEditorNotices } from "./scripts/file-editor-notices.mjs";
 import { bootSplashInline } from "./src/boot/bootSplashInline";
 
 // PDF 预览的 CMap/字体/WASM 必须随包本地提供（禁止 CDN）：配置求值时同步到 public/pdfjs。
@@ -15,7 +16,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig({
   // 启动占位样式单一来源：把 src/boot/bootSplashCss.css 内联进 index.html / workspace.html
   // 的 <style>（两处只留注入标记）。先于其它插件执行，避免 HTML 处理顺序影响标记位置。
-  plugins: [bootSplashInline(), react()],
+  plugins: [bootSplashInline(), react(), fileEditorNotices()],
   clearScreen: false,
   // 多页入口：index.html（主窗）+ context-menu.html（右键菜单弹窗）
   // + notification.html（六状态桌面通知窗口）+ capture.html（全局快速捕获窗口）
@@ -29,6 +30,7 @@ export default defineConfig({
     format: "es",
   },
   build: {
+    license: { fileName: "licenses/dependencies.md" },
     // 多入口时共享 CSS 会被拆成独立 chunk，浏览器按 chunk 顺序加载会让
     // styles-themes.css 排在 styles.css 之前，覆盖关系反转。合并为单文件，
     // 保持 import 顺序（base → themes → ui）。

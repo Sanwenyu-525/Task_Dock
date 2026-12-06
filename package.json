@@ -54,6 +54,15 @@
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/language-data": "6.5.2",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@docx-editor.dev/core": "2.43.0",
+    "@docx-editor.dev/i18n": "2.43.0",
+    "@docx-editor.dev/react": "2.43.0",
     "@floating-ui/react": "^0.27.20",
     "@silurus/ooxml": "0.91.1",
     "@silurus/ooxml-legacy-office": "0.91.1",

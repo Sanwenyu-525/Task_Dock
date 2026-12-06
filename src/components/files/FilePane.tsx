@@ -74,6 +74,7 @@ import {
   ensureDir,
   loadMore,
   refreshDir,
+  invalidateDirs,
   reloadIfChanged,
   subscribeDir,
   getDirState,
@@ -89,6 +90,8 @@ import {
 } from "../../lib/filesWorkspace/paneSearch";
 import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearchSession";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";
+import FileEditorDialog, { type FileEditorRequest } from "./editor/FileEditorDialog";
+import { fileEditKind } from "./editor/fileEditKind";
 import { invalidateThumbnailDir } from "./preview/thumbnails";
 import { formatSize, CATEGORY_LABEL } from "../../lib/filesWorkspace/fileMeta";
 import {
@@ -556,6 +559,7 @@ export default function FilePane({
   const [dialogInput, setDialogInput] = useState("");
   const [propsData, setPropsData] = useState<FsStat | null>(null);
   const [selectionInfoOpen, setSelectionInfoOpen] = useState(false);
+  const [editorRequest, setEditorRequest] = useState<FileEditorRequest | null>(null);
   const [deletePermanent, setDeletePermanent] = useState(false);
   /** 键盘/鼠标焦点文件：允许「一个焦点 + 多个选中」；与 selection.paths 分离。 */
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
@@ -989,6 +993,7 @@ export default function FilePane({
     return listing.filter((entry) => selectedSet.has(joinPath(dirPath, entry.name)));
   }, [dirState?.listing, selectedSet, dirPath]);
 
+  const editKind = selectedPaths.length === 1 ? fileEditKind(selectedEntries[0]) : null;
   const selectionSummary = useMemo(() => {
     const summary = summarizeSelection(selectedEntries);
     const types = new Map<string, number>();
@@ -3325,6 +3330,21 @@ export default function FilePane({
             {t("fw.status.selected", { count: selectedPaths.length })}
           </span>
           <span className="fw-selection-divider" aria-hidden="true" />
+          {editKind && (
+            <button
+              type="button"
+              className="fw-selection-btn"
+              aria-label={t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}
+              data-tip={t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}
+              onClick={() => {
+                if (editKind === "external") openSelected();
+                else setEditorRequest({ requestId: crypto.randomUUID(), path: selectedPaths[0], kind: editKind });
+              }}
+            >
+              <Pencil size={13} aria-hidden="true" />
+              <span>{t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}</span>
+            </button>
+          )}
 
           {selectedPaths.length === 1 && !renderInspector && (
             <>
@@ -3643,6 +3663,17 @@ export default function FilePane({
           menuLabel={menu.entry ? menu.entry.name : dirPath}
           items={menuItems}
           onClose={() => setMenu(null)}
+        />
+      )}
+
+      {editorRequest && (
+        <FileEditorDialog
+          request={editorRequest}
+          onClose={() => setEditorRequest(null)}
+          onSaved={(path) => {
+            const dir = parentOf(path);
+            if (dir) invalidateDirs([dir]);
+          }}
         />
       )}
 

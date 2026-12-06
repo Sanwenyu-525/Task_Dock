@@ -174,6 +174,10 @@ export function extOf(name: string): string {
   return name.slice(dot + 1).toLowerCase();
 }
 
+export function isTextFileName(name: string): boolean {
+  return TEXT_EXT.has(extOf(name)) || TEXT_BASENAMES.has(name.toLowerCase());
+}
+
 /**
  * 预览类型判定：**扩展名优先**（用户对文件名的直觉），未知扩展名再退回后端
  * `category`；Office 走本地文档解析，未知二进制格式绝不丢给文本读取。
@@ -189,7 +193,7 @@ export function getPreviewKind(
   if (IMAGE_EXT.has(ext)) return "image";
   if (VIDEO_EXT.has(ext)) return "video";
   if (AUDIO_EXT.has(ext)) return "audio";
-  if (TEXT_EXT.has(ext) || TEXT_BASENAMES.has(entry.name.toLowerCase())) return "text";
+  if (isTextFileName(entry.name)) return "text";
   switch (entry.category) {
     case "image":
       return "image";

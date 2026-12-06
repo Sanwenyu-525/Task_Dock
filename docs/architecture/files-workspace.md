@@ -73,6 +73,7 @@ SQLite（db/mod.rs MIGRATIONS 末尾追加） + 设置键 file_workspace_layouts
 | 复制/移动/删除 | `fs_copy_paths`、`fs_move_paths`、`fs_delete_paths` | 逐条报告；删除默认回收站 |
 | 任务 | `fs_copy_job_start`、`fs_move_job_start`、`fs_delete_job_start`、`fs_job_status`、`fs_job_cancel`、`fs_job_pause`、`fs_job_resume`、`fs_job_retry`、`fs_job_report`、`fs_batch_rename_job_start` | 事件 `recycle:job-progress`；`paused` 为协作式暂停，在条目/批次边界生效；retry 仅复制/移动/删除失败项 |
 | 预览 | `fs_preview_image`、`fs_read_text`、`fs_preview_media_url`、`fs_release_preview_url`、`fs_thumbnail` | 短期 token + Range；只读 |
+| 独立编辑 | `fs_editor_read({path})`、`fs_editor_save({path,base64,expectedRevision})` | 完整文本 ≤8 MiB，DOCX ≤32 MiB。读取返回字节、格式、只读状态及版本。保存遇到 `CONFLICT` 时保留草稿；已写入但未能复核新版本时返回 `revision: null`，下次保存前须重读。如有未清理的恢复副本，返回 `backupPath`。新增命令，Breaking Change: No。见 [ADR-0040](../adr/0040-local-file-editors.md) |
 | 系统 | `fs_open`、`fs_open_with`、`fs_reveal`、`fs_show_properties`、`fs_open_terminal`、`fs_drag_out` | `fs_show_properties` 走常驻 STA + `SHObjectProperties`；`fs_open_with` 走主线程 `SHOpenWithDialog`（UTF-16，IPC 先返回）；均不写文件 |
 | 回收站 | `recycle_stats/list/sync/sync_status/sync_cancel/restore/purge/empty` | 索引只是缓存，Shell 为准；清空按 `EmptyOutcome` 五态收口，取消/未核实不得当成功 |
 | 手机文件 | `mobile_file_list/offer/delete/reveal/open_inbox/import_shelf/thumbnail` | 文件本体在 `data_dir/mobile_files` |
