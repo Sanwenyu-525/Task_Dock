@@ -22,8 +22,9 @@ export function useRevisionActions(
   const creationRevision = useRef<number | undefined>(undefined);
   const [restoreTarget, setRestore] = useState<ManuscriptActionPreview | null>(null);
   const [deleteTarget, setDelete] = useState<ManuscriptActionPreview | null>(null);
+  const [restoredRevisionNo, setRestoredRevisionNo] = useState<number | null>(null);
   function discard() { setOpen(false); setNote(""); setSource("manual"); creationRevision.current = undefined; }
-  useEffect(() => { discard(); setBusy(false); setActionError(null); setRestore(null); setDelete(null); }, [projectId, data.chapterId]);
+  useEffect(() => { discard(); setBusy(false); setActionError(null); setRestore(null); setDelete(null); setRestoredRevisionNo(null); }, [projectId, data.chapterId]);
   useModuleGuard({ id: `novel-revisions:${projectId}`, label: "快照备注", dirty: createOpen && (note.length > 0 || source !== "manual"), discard });
 
   function setCreateOpen(value: SetStateAction<boolean>) {
@@ -89,12 +90,12 @@ export function useRevisionActions(
     if (!data.scopeReady || !restoreTarget) return;
     const { target, chapter, previewHash } = restoreTarget;
     const ticket = session.begin(); if (!ticket) return;
-    setBusy(true); setActionError(null);
+    setBusy(true); setActionError(null); setRestoredRevisionNo(null);
     try {
       const saved = await novelManuscriptRevisionRestore(projectId, target.id, chapter.contentSha256, chapter.revision, previewHash);
       if (!ticket.current()) return;
-      setRestore(null); await data.loadVersions(data.chapterId, target.id);
-      if (ticket.current()) onNotice("ok", `已恢复第 ${saved.restoredFromRevisionNo} 版；恢复前正文已保存为自动快照`);
+      setRestore(null); data.setCompareId(null); await data.loadVersions(data.chapterId, target.id);
+      if (ticket.current()) setRestoredRevisionNo(saved.restoredFromRevisionNo);
     } catch (error) {
       if (!ticket.current()) return;
       const message = errorText(error); setRestore(null); setActionError(message); onNotice("error", message);
@@ -118,5 +119,5 @@ export function useRevisionActions(
     } finally { if (ticket.finish()) setBusy(false); }
   }
   return { busy, actionError, source, setSource, note, setNote, createOpen, setCreateOpen,
-    restoreTarget, setRestoreTarget, deleteTarget, setDeleteTarget, createSnapshot, restore, deleteSnapshot };
+    restoreTarget, setRestoreTarget, deleteTarget, setDeleteTarget, restoredRevisionNo, createSnapshot, restore, deleteSnapshot };
 }

@@ -145,6 +145,7 @@ export interface NovelManuscriptPanelProps {
   onInitialChapterApplied?: () => void;
   /** 交给壳层执行离开前落盘，并定位故事规划的大纲页。 */
   onOpenOutline?: () => void;
+  onOpenRevisions?: (chapterId: string) => void;
   /**
    * 壳层沉浸模式：进入时自动收起目录与资料栏，退出时恢复进入前状态。
    * 不改变项目 key 与保存事务，组件不重挂。
@@ -192,6 +193,7 @@ export default function NovelManuscriptPanel({
   initialChapterId,
   onInitialChapterApplied,
   onOpenOutline,
+  onOpenRevisions,
   immersiveMode = false,
 }: NovelManuscriptPanelProps) {
   const [volumes, setVolumes] = useState<NovelVolume[]>([]);
@@ -2459,6 +2461,10 @@ export default function NovelManuscriptPanel({
                   )}
                 </nav>
                 <div className="novel-msx-head-right">
+                  {onOpenRevisions && selectedId && (
+                    <button type="button" className="ws-btn" disabled={busy || chapterLoading}
+                      onClick={() => onOpenRevisions(selectedId)}>版本与差异</button>
+                  )}
                   {onOpenOutline && <button type="button" className="ws-btn" disabled={archived || busy || chapterLoading}
                     onClick={onOpenOutline}>按大纲写下一章</button>}
                   <span

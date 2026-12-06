@@ -106,14 +106,15 @@ export interface RevisionPanelProps extends CreativeModuleProps {
   openManuscriptChapter?: (chapterId: string | null) => void;
 }
 
-export function RevisionPanel({ projectId, archived, onNotice, switchModule, navigateTo, openManuscriptChapter }: RevisionPanelProps) {
+export function RevisionPanel({ projectId, archived, onNotice, switchModule, navigateTo, openManuscriptChapter,
+  navigationRequest, onNavigationConsumed }: RevisionPanelProps) {
   const data = useRevisionData(projectId);
   const actions = useRevisionActions({ projectId, archived, onNotice }, data);
   const { chapters, volumes, snapshot, chapterId, list, selectedId, compareId, diff, loadError,
     preview, previewOpen, previewLoading, previewError, setChapterId, setSelectedId, setCompareId,
     setPreviewError, setPreviewOpen, loadInitial, loadVersions, togglePreview } = data;
   const { source, note, createOpen, restoreTarget, deleteTarget, setSource, setNote, setCreateOpen,
-    setRestoreTarget, setDeleteTarget, createSnapshot, restore, deleteSnapshot } = actions;
+    setRestoreTarget, setDeleteTarget, restoredRevisionNo, createSnapshot, restore, deleteSnapshot } = actions;
   const busy = data.busy || actions.busy;
   /** 写操作失败提示（创建/恢复/删除）；diff 失败由 data.actionError 单独承担，二者不混用。 */
   const writeError = actions.actionError;
@@ -123,6 +124,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   const [focusIndex, setFocusIndex] = useState(0);
   const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(new Set());
   const [chapterQuery, setChapterQuery] = useState("");
+  const [consumedNavigationId, setConsumedNavigationId] = useState<string | null>(null);
   const retryTimer = useRef<number | null>(null);
   useEffect(() => { setFocusIndex(0); }, [chapterId]);
   useEffect(() => { setCollapsedVolumes(new Set()); setChapterQuery(""); }, [projectId]);
@@ -130,12 +132,36 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   useProjectOperationRefresh(projectId, REVISION_OPERATION_KINDS, () => { void data.reload(); },
     busy || createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || !data.initialLoaded);
 
+  useEffect(() => {
+    const request = navigationRequest;
+    if (!request || request.target.moduleId !== "revisions" || consumedNavigationId === request.id) return;
+    const consume = () => { setConsumedNavigationId(request.id); onNavigationConsumed?.(request.id); };
+    if (Date.now() - request.createdAt >= 20_000) {
+      onNotice("info", "章节版本定位请求已过期，请从正文重新打开。");
+      consume(); return;
+    }
+    if (!data.initialLoaded || loadError) return;
+    if (createOpen || restoreTarget || deleteTarget || actions.busy) {
+      onNotice("info", "当前快照操作已保留，请先完成或取消，再重新打开目标章节。");
+      consume(); return;
+    }
+    const targetChapterId = request.target.chapterId;
+    const chapter = chapters.find((row) => row.id === targetChapterId && row.projectId === projectId);
+    if (chapter) {
+      setChapterQuery(""); setCollapsedVolumes(new Set()); setChapterId(chapter.id); setCompareId(null);
+    } else onNotice("info", "目标章节已不存在或不属于当前项目，无法查看版本。");
+    consume();
+  }, [navigationRequest, consumedNavigationId, data.initialLoaded, loadError, createOpen, restoreTarget,
+    deleteTarget, actions.busy, chapters, projectId, setChapterId, setCompareId, onNotice, onNavigationConsumed]);
+
   const revisionOptions = useMemo(
-    () =>
-      (list?.revisions ?? []).map((revision) => ({
+    () => [
+      { value: "", label: "当前正文" },
+      ...(list?.revisions ?? []).map((revision) => ({
         value: revision.id,
         label: revisionLabel(revision),
       })),
+    ],
     [list],
   );
   const selected = list?.revisions.find((revision) => revision.id === selectedId) ?? null;
@@ -225,6 +251,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   }
 
   if (!data.initialLoaded) return <WorkspaceState kind="loading" title="正在读取稿件历史" />;
+  if (navigationRequest?.target.moduleId === "revisions" && consumedNavigationId !== navigationRequest.id && !loadError) {
+    return <WorkspaceState kind="loading" title="正在定位本章版本历史" />;
+  }
 
   const summary = snapshot?.summary;
   const stats = diff?.stats ?? { equal: 0, added: 0, removed: 0, changed: 0 };
@@ -419,7 +448,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                 kind="no-data"
                 density="inline"
                 title="本章暂无快照"
-                hint="在右侧建立第一个快照，之后就能对比与恢复。"
+                hint="创建首个快照后，即可对比与恢复。"
               />
             ) : (
               <ul className="novel-rev-snap-list">
@@ -446,10 +475,11 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                           <span className="novel-rev-meta">
                             {stamp(revision.createdAt)} · {revision.wordCount} 字
                           </span>
+                          {revision.matchesCurrent && <span className="novel-rev-meta">与当前正文一致</span>}
                         </span>
                         {isLatest ? (
                           <span className="novel-rev-badge">
-                            {revision.matchesCurrent ? "当前" : "最新"}
+                            最新快照
                           </span>
                         ) : null}
                       </button>
@@ -505,6 +535,14 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
 
         <section className="novel-rev-main" aria-label="版本对比">
           {writeError && <p className="novel-rev-error" role="alert">{writeError}</p>}
+          {restoredRevisionNo !== null && (
+            <div className="novel-rev-head">
+              <p className="novel-rev-meta" role="status">已恢复第 {restoredRevisionNo} 版。恢复前正文已保留为自动快照。</p>
+              <button type="button" className="novel-btn" onClick={gotoManuscript}>
+                <BookOpen size={13} /> {openManuscriptChapter ? "回本章继续写作" : "打开正文模块继续写作"}
+              </button>
+            </div>
+          )}
           {loadError && !list ? (
             <p className="novel-rev-meta" role="status">
               版本列表读取失败；请在「快照」面板重试，已选的对比目标不会改动正文。
@@ -604,11 +642,11 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                           "章节"}
                       </h3>
                       <span className="novel-rev-pill">
-                        {selected.matchesCurrent ? "当前正文" : "历史版本"}
+                        历史快照 v{selected.revisionNo}
                       </span>
                     </div>
                     <div className="novel-rev-toolbar">
-                      <span className="novel-rev-badge" title={`基准版本：${revisionLabel(selected)}`}>
+                      <span className="novel-rev-badge" data-tip={`基准快照：${revisionLabel(selected)}`}>
                         基准：{revisionLabel(selected)}
                       </span>
                       <Select
@@ -722,11 +760,8 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                             <History size={13} aria-hidden="true" />
                             对比{" "}
                             <span className="novel-rev-ver">
-                              {diff?.to.revisionNo != null ? `v${diff.to.revisionNo}` : "当前"}
+                              {diff?.to.revisionNo != null ? `v${diff.to.revisionNo}` : "当前正文"}
                             </span>
-                            {diff && diff.to.revisionId == null && (
-                              <span className="novel-rev-badge is-accent">当前</span>
-                            )}
                           </span>
                           <span className="novel-rev-meta">
                             {diff?.to.label ?? "当前正文"} · {diff?.to.wordCount ?? selected.wordCount} 字
@@ -828,19 +863,19 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                       <h4>版本信息</h4>
                       <ul className="novel-rev-info-list">
                         <li>
-                          <span className="novel-rev-info-label">当前版本</span>
-                          <span>{diff?.to.label ?? revisionLabel(selected)}</span>
+                          <span className="novel-rev-info-label">选中快照</span>
+                          <span>{revisionLabel(selected)}</span>
                         </li>
                         <li>
-                          <span className="novel-rev-info-label">上次修改</span>
+                          <span className="novel-rev-info-label">快照创建</span>
                           <span>{stamp(selected.createdAt)}</span>
                         </li>
                         <li>
-                          <span className="novel-rev-info-label">修改人</span>
+                          <span className="novel-rev-info-label">创建人</span>
                           <span>{selected.createdBy || "—"}</span>
                         </li>
                         <li>
-                          <span className="novel-rev-info-label">累计修改</span>
+                          <span className="novel-rev-info-label">本次对比</span>
                           <span>
                             +{stats.added} · -{stats.removed} · 修改 {stats.changed}
                           </span>

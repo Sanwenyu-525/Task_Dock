@@ -65,6 +65,16 @@ it("同轮重复恢复只写一次，切章后的晚到成功不通知或刷新�
   h.rerender({projectId:"p1",archived:false,current:revisionDataFixture({chapterId:"ch2"})});
   await act(async()=>{resolve({restoredFromRevisionNo:1});await Promise.all([first,second]);});
   expect(current.loadVersions).not.toHaveBeenCalled();expect(notice).not.toHaveBeenCalled();
+  expect(current.setCompareId).not.toHaveBeenCalled();expect(h.result.current.restoredRevisionNo).toBeNull();
+});
+it("恢复成功清除历史对比目标，切章后不保留上一章的恢复反馈",async()=>{
+  const current=revisionDataFixture({compareId:"r2"});const h=hook(current);
+  await act(async()=>h.result.current.setRestoreTarget(revisionFixture()));
+  api.novelManuscriptRevisionRestore.mockResolvedValue({restoredFromRevisionNo:1});
+  await act(()=>h.result.current.restore());
+  expect(current.setCompareId).toHaveBeenCalledWith(null);expect(h.result.current.restoredRevisionNo).toBe(1);
+  h.rerender({projectId:"p1",archived:false,current:revisionDataFixture({chapterId:"ch2"})});
+  expect(h.result.current.restoredRevisionNo).toBeNull();
 });
 it("缺少正文版本时禁止创建，保留可复制的备注",async()=>{
   const list=revisionListFixture();delete list.chapter.revision;

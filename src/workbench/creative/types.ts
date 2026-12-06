@@ -91,6 +91,7 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
  */
 export type CreativeNavigationTarget =
   | { moduleId: "review"; issueId: string }
+  | { moduleId: "revisions"; chapterId: string }
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
   | { moduleId: "characters"; characterId: string; sceneId?: undefined }

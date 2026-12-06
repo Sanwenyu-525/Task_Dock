@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { revisionListFixture } from "./revisionCliFixtures";
+import { revisionFixture, revisionListFixture } from "./revisionCliFixtures";
 import { issue, props, round, snapshotOf } from "./reviewCliFixtures";
 
 const api = vi.hoisted(() => ({
@@ -31,6 +31,42 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("修订跨模块导航", () => {
+  it("正文定位请求等待章节加载并按 ID 进入同名章节的版本页", async () => {
+    let resolve!: (value: unknown) => void;
+    api.novelChapterList.mockReturnValue(new Promise((done) => { resolve = done; }));
+    api.novelManuscriptRevisionList.mockImplementation(async (_projectId, id) => ({
+      chapter: { ...revisionListFixture().chapter, id, title: "同名章节" },
+      revisions: [revisionFixture({ chapterId: id })],
+    }));
+    api.novelManuscriptRevisionDiff.mockResolvedValue({ from: {}, to: {}, stats: { equal: 0, added: 0, removed: 0, changed: 0 }, lines: [] });
+    const onNavigationConsumed = vi.fn();
+    render(<RevisionPanel {...props()} onNavigationConsumed={onNavigationConsumed}
+      navigationRequest={{ id: "revision-nav", createdAt: Date.now(), target: { moduleId: "revisions", chapterId: "ch2" } }} />);
+    expect(screen.queryByRole("button", { name: "新建快照" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "创建首个快照" })).toBeNull();
+    resolve({ chapters: ["ch1", "ch2"].map((id) => ({ id, projectId: "p1", title: "同名章节", volumeId: null, wordCount: 4 })) });
+    await waitFor(() => expect(api.novelManuscriptRevisionDiff).toHaveBeenLastCalledWith("p1", "ch2", "r1", null));
+    expect(screen.getAllByRole("button", { name: "同名章节" })[1].getAttribute("aria-current")).toBe("true");
+    expect(onNavigationConsumed).toHaveBeenCalledTimes(1);
+    expect(onNavigationConsumed).toHaveBeenCalledWith("revision-nav");
+  });
+
+  it.each([
+    ["missing", "p1", Date.now(), "目标章节已不存在或不属于当前项目"],
+    ["ch2", "other-project", Date.now(), "目标章节已不存在或不属于当前项目"],
+    ["ch2", "p1", 0, "章节版本定位请求已过期"],
+  ] as const)("无效或过期定位安全消费，不按标题猜章节：%s / %s", async (chapterId, owner, createdAt, message) => {
+    api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "同名章节" },
+      { id: "ch2", projectId: owner, title: "同名章节" }] });
+    const p = props();
+    const onNavigationConsumed = vi.fn();
+    render(<RevisionPanel {...p} onNavigationConsumed={onNavigationConsumed}
+      navigationRequest={{ id: "bad-nav", createdAt, target: { moduleId: "revisions", chapterId } }} />);
+    await waitFor(() => expect(onNavigationConsumed).toHaveBeenCalledWith("bad-nav"));
+    expect(p.onNotice).toHaveBeenCalledWith("info", expect.stringContaining(message));
+    expect(api.novelManuscriptRevisionList).not.toHaveBeenCalledWith("p1", "ch2");
+  });
+
   it("选中第二章后回正文携带第二章，不退回普通模块切换", async () => {
     const openManuscriptChapter = vi.fn();
     const p = props();
