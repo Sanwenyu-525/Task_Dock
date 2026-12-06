@@ -1,25 +1,26 @@
 /*! 小说工作空间概览（第五轮视觉重构，2026-11-27）。
  *
- * 结构：左主区（书籍 Hero → DataCard 指标 → 继续创作/创作进度 → 卷章结构/最近编辑）
- * + 右栏（下一步重点 / 项目简介 / 快速操作）。全新项目主区只渲染一个完整引导。
+ * 结构：书籍 Hero / 继续创作与进度 / DataCard 指标；
+ * 下方依次为「卷章结构 / 最近编辑 / 快速操作」与「下一步重点 / 项目简介」。
+ * 全新项目主区只渲染一个完整引导，保留项目简介与快速操作。
  *
  * 约束：
  * - 只用 Design System v1.0 语义 Token；不写第二套色板，不硬编码颜色/圆角；
- * - 响应式查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - 响应式查询概览根容器 novel-overview，行布局作为其后代响应，不写视口断点；
  * - 所有数据卡在窄容器下可单列；长标题、长题材名必须省略而不是撑破布局；
  * - 动效只做 120–160ms 的宽度/颜色过渡，并尊重 prefers-reduced-motion。
  */
 
 .novel-ov {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 316px);
+  display: flex;
+  flex-direction: column;
   gap: var(--card-gap, var(--space-3-5));
-  align-items: start;
+  container-type: inline-size;
+  container-name: novel-overview;
   min-width: 0;
 }
 
-.novel-ov-main,
-.novel-ov-aside {
+.novel-ov-main {
   display: flex;
   flex-direction: column;
   gap: var(--card-gap, var(--space-3-5));
@@ -446,7 +447,7 @@
   text-decoration: none;
 }
 
-/* ── 左主区两列 ─────────────────────────────────────────────────── */
+/* ── 概览分行布局 ───────────────────────────────────────────────── */
 .novel-ov-row {
   display: grid;
   grid-template-columns: minmax(0, 0.77fr) minmax(0, 1fr);
@@ -455,12 +456,21 @@
   min-width: 0;
 }
 
-/* 两列分界线必须和上方五张指标卡的第二条 gutter 重合：
-   959px 主栏下为「卷数」右缘 678px /「总章节」左缘 690px。
-   卡片按行等高，避免短卡下方留出整块空白。 */
-.novel-ov-row--top,
-.novel-ov-row--bottom {
+/* 上方继续创作 / 进度沿用原有分界；下方两排独立表达内容比例。 */
+.novel-ov-row--top {
   grid-template-columns: minmax(0, 0.77fr) minmax(0, 1fr);
+}
+
+.novel-ov-row--bottom {
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.72fr) minmax(0, 0.96fr);
+}
+
+.novel-ov-row--details {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.novel-ov-row--details[data-empty="true"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* ── 继续创作（主卡：明确的主操作）──────────────────────────────── */
@@ -1027,8 +1037,7 @@
   white-space: nowrap;
 }
 
-/* ── 右栏：下一步重点 ───────────────────────────────────────────── */
-/* ── 右栏：下一步重点（右栏唯一主卡）────────────────────────────── */
+/* ── 下一步重点 ─────────────────────────────────────────────────── */
 .novel-ov-focus--primary {
   border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
   background:
@@ -1143,7 +1152,7 @@
   white-space: nowrap;
 }
 
-/* ── 右栏：写作节奏 ─────────────────────────────────────────────── */
+/* ── 创作进度中的写作节奏 ───────────────────────────────────────── */
 .novel-ov-chip {
   padding: 1px 7px;
   border-radius: var(--radius-pill);
@@ -1216,7 +1225,7 @@
   );
 }
 
-/* ── 右栏：项目简介 ─────────────────────────────────────────────── */
+/* ── 项目简介 ───────────────────────────────────────────────────── */
 .novel-ov-facts {
   display: flex;
   flex-direction: column;
@@ -1257,7 +1266,7 @@
   white-space: nowrap;
 }
 
-/* ── 右栏：快速操作（低权重工具区，不抢主卡）────────────────────── */
+/* ── 快速操作（低权重工具区，不抢主卡）──────────────────────────── */
 .novel-ov-quick {
   border-color: transparent;
   background: transparent;
@@ -1311,25 +1320,18 @@
 }
 
 /* ── 容器响应式 ─────────────────────────────────────────────────── */
-@container ui-page (max-width: 1180px) {
-  .novel-ov {
-    grid-template-columns: minmax(0, 1fr);
+@container novel-overview (max-width: 1120px) {
+  .novel-ov-row--bottom {
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
   }
 
-  .novel-ov-aside {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
-
-  .novel-ov-focus {
+  .novel-ov-row--bottom > .novel-ov-quick {
     grid-column: 1 / -1;
   }
 }
 
-@container ui-page (max-width: 980px) {
-  .novel-ov-row--top,
-  .novel-ov-row--bottom {
+@container novel-overview (max-width: 980px) {
+  .novel-ov-row--top {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1342,12 +1344,14 @@
   }
 }
 
-@container ui-page (max-width: 760px) {
-  .novel-ov-aside {
+@container novel-overview (max-width: 760px) {
+  .novel-ov-row--bottom,
+  .novel-ov-row--details,
+  .novel-ov-row--details[data-empty="true"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .novel-ov-focus {
+  .novel-ov-row--bottom > .novel-ov-quick {
     grid-column: auto;
   }
 
@@ -1382,7 +1386,7 @@
   }
 }
 
-@container ui-page (max-width: 580px) {
+@container novel-overview (max-width: 580px) {
   .novel-ov-stats {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -8,6 +8,7 @@
 //!
 //! 2026-11-29 UI 治理：五类统计统一走 DataCard；右栏收敛为「下一步重点 /
 //! 项目简介 / 快速操作」三块，写作节奏并入创作进度；全新项目主区只保留一个完整引导。
+//! 2026-12-06 布局调整：卷章 / 最近编辑 / 快速操作同排，下一步重点 / 项目简介另排。
 //!
 //! 数据口径（不得为了视觉效果编造）：
 //! - 统计仍来自 `novel_overview_stats`（后端整表聚合）；章节/分卷明细来自既有
@@ -1056,6 +1057,80 @@ export function NovelOverviewSummary({
   const coverMark = (projectName?.trim()?.[0] ?? "书").toUpperCase();
   const rawTitle = projectName?.trim() || "未命名作品";
 
+  const quickActions = (
+    <section className="novel-ov-card novel-ov-quick" aria-label="快速操作">
+      <header className="novel-ov-card-head">
+        <h3>
+          <Zap size={14} aria-hidden="true" /> 快速操作
+        </h3>
+      </header>
+      <div className="novel-ov-quick-grid">
+        {/* 目标页的创建入口由各页面自己持有：概览只负责「前往」，不假装已进入创建态。 */}
+        <button
+          type="button"
+          className="novel-ov-quick-btn"
+          disabled={!onOpenModule}
+          data-tip={
+            !onOpenModule
+              ? "当前入口不可用"
+              : archived
+                ? "项目已归档，仅查看正文"
+                : "前往正文创作，在左侧章节列表新建章节"
+          }
+          onClick={() => onOpenModule?.("manuscript")}
+        >
+          {archived ? <BookOpen size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
+          {archived ? "查看正文" : "前往正文创作"}
+        </button>
+        <button
+          type="button"
+          className="novel-ov-quick-btn"
+          disabled={!onOpenModule}
+          data-tip={
+            !onOpenModule
+              ? "当前入口不可用"
+              : archived
+                ? "项目已归档，仅查看人物档案"
+                : "前往人物档案，在页面内新建人物"
+          }
+          onClick={() => onOpenModule?.("characters")}
+        >
+          <Users size={13} aria-hidden="true" /> {archived ? "查看人物档案" : "前往人物档案"}
+        </button>
+        <button
+          type="button"
+          className="novel-ov-quick-btn"
+          disabled={!onOpenModule}
+          data-tip={
+            !onOpenModule
+              ? "当前入口不可用"
+              : archived
+                ? "项目已归档，仅查看世界观资料"
+                : "前往世界观设定，在页面内新建条目"
+          }
+          onClick={() => onOpenModule?.("worldview")}
+        >
+          <Globe2 size={13} aria-hidden="true" /> {archived ? "查看世界观资料" : "前往世界观设定"}
+        </button>
+        <button
+          type="button"
+          className="novel-ov-quick-btn"
+          disabled={!onOpenModule}
+          data-tip={
+            !onOpenModule
+              ? "当前入口不可用"
+              : archived
+                ? "项目已归档，仅查看时间线"
+                : "前往时间线，在页面内新建事件"
+          }
+          onClick={() => onOpenModule?.("timeline")}
+        >
+          <CalendarDays size={13} aria-hidden="true" /> {archived ? "查看时间线" : "前往时间线"}
+        </button>
+      </div>
+    </section>
+  );
+
   return (
     <div className="novel-ov" aria-label="小说工作空间概览">
       <div className="novel-ov-main">
@@ -1526,7 +1601,7 @@ export function NovelOverviewSummary({
         {showFullOverview && (
           <>
 
-        {/* ── 卷章结构 + 最近编辑 ──────────────────────────────────── */}
+        {/* ── 卷章结构 / 最近编辑 / 快速操作 ───────────────────────── */}
         <div className="novel-ov-row novel-ov-row--bottom">
           <section className="novel-ov-card novel-ov-structure" aria-label="卷章结构">
             <header className="novel-ov-card-head">
@@ -1851,13 +1926,19 @@ export function NovelOverviewSummary({
                 </p>
               )}
           </section>
+
+          {quickActions}
         </div>
           </>
         )}
       </div>
 
-      {/* ── 右栏：辅助定位；全新项目时只保留项目简介与快捷操作 ──────── */}
-      <aside className="novel-ov-aside" aria-label="创作焦点与项目信息">
+      {/* ── 下一步重点 / 项目简介；空项目保留简介与快捷操作 ────────── */}
+      <section
+        className="novel-ov-row novel-ov-row--details"
+        data-empty={!showFullOverview}
+        aria-label="创作焦点与项目信息"
+      >
         {showFullOverview && (
           <section className="novel-ov-card novel-ov-focus novel-ov-focus--primary" aria-label="下一步重点">
             <header className="novel-ov-card-head">
@@ -2037,78 +2118,8 @@ export function NovelOverviewSummary({
           </dl>
         </section>
 
-        <section className="novel-ov-card novel-ov-quick" aria-label="快速操作">
-          <header className="novel-ov-card-head">
-            <h3>
-              <Zap size={14} aria-hidden="true" /> 快速操作
-            </h3>
-          </header>
-          <div className="novel-ov-quick-grid">
-            {/* 目标页的创建入口由各页面自己持有：概览只负责「前往」，不假装已进入创建态。 */}
-            <button
-              type="button"
-              className="novel-ov-quick-btn"
-              disabled={!onOpenModule}
-              data-tip={
-                !onOpenModule
-                  ? "当前入口不可用"
-                  : archived
-                    ? "项目已归档，仅查看正文"
-                    : "前往正文创作，在左侧章节列表新建章节"
-              }
-              onClick={() => onOpenModule?.("manuscript")}
-            >
-             {archived ? <BookOpen size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
-              {archived ? "查看正文" : "前往正文创作"}
-            </button>
-            <button
-              type="button"
-              className="novel-ov-quick-btn"
-              disabled={!onOpenModule}
-              data-tip={
-                !onOpenModule
-                  ? "当前入口不可用"
-                  : archived
-                    ? "项目已归档，仅查看人物档案"
-                    : "前往人物档案，在页面内新建人物"
-              }
-              onClick={() => onOpenModule?.("characters")}
-            >
-              <Users size={13} aria-hidden="true" /> {archived ? "查看人物档案" : "前往人物档案"}
-            </button>
-            <button
-              type="button"
-              className="novel-ov-quick-btn"
-              disabled={!onOpenModule}
-              data-tip={
-                !onOpenModule
-                  ? "当前入口不可用"
-                  : archived
-                    ? "项目已归档，仅查看世界观资料"
-                    : "前往世界观设定，在页面内新建条目"
-              }
-              onClick={() => onOpenModule?.("worldview")}
-            >
-              <Globe2 size={13} aria-hidden="true" /> {archived ? "查看世界观资料" : "前往世界观设定"}
-            </button>
-            <button
-              type="button"
-              className="novel-ov-quick-btn"
-              disabled={!onOpenModule}
-              data-tip={
-                !onOpenModule
-                  ? "当前入口不可用"
-                  : archived
-                    ? "项目已归档，仅查看时间线"
-                    : "前往时间线，在页面内新建事件"
-              }
-              onClick={() => onOpenModule?.("timeline")}
-            >
-              <CalendarDays size={13} aria-hidden="true" /> {archived ? "查看时间线" : "前往时间线"}
-            </button>
-          </div>
-        </section>
-      </aside>
+        {!showFullOverview && quickActions}
+      </section>
     </div>
   );
 }

@@ -31,16 +31,17 @@ const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" },
   "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
-  "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" }, help: { type: "boolean" },
+  "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" },
+  "overview-layout-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only]");
-  console.log("--candidate-only 和 --daily-writing-only 只使用桌面，允许省略 --cli。");
+  console.log("node scripts/acceptance-novel-cli.mjs [--cli <taskdock.exe>] --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only | --overview-layout-only]");
+  console.log("--candidate-only、--daily-writing-only 和 --overview-layout-only 只使用桌面，允许省略 --cli。");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-assert(values.gui && values.origin && (values.cli || values["candidate-only"] || values["daily-writing-only"]), "必须指定 Dev 二进制与前端 origin；CLI 联验还需 --cli");
+assert(values.gui && values.origin && (values.cli || values["candidate-only"] || values["daily-writing-only"] || values["overview-layout-only"]), "必须指定 Dev 二进制与前端 origin；CLI 联验还需 --cli");
 const origin = new URL(values.origin);
 assert.equal(origin.protocol, "http:");
 assert(["localhost", "127.0.0.1"].includes(origin.hostname), "仅允许本机隔离 Dev 服务");
@@ -259,6 +260,12 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["overview-layout-only"]) {
+    const { seedOverviewLayout, verifyOverviewLayout } = await import("./acceptance/novel-overview-layout.mjs");
+    const projectId = await seedOverviewLayout(dev.mainPage);
+    workspace = await openWorkspace(dev, projectId);
+    return verifyOverviewLayout({ workspace, check, runDir });
+  }
   if (values["daily-writing-only"]) {
     workspace = await openWorkspace(dev, null);
     return verifyDailyWriting({ workspace, check, until, visible, readDb, runDir, restartWorkspace });
