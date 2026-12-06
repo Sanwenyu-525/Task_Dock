@@ -20,7 +20,7 @@ Skill 建议；Skill 是开发工具指导，不是产品运行时能力，也�
 
 | 开发任务 | 优先读取的 Skill ID / 使用边界 |
 |---|---|
-| 产品 UI/UX 审查、工作空间信息组织、资源可视化 | [taskdock-ux-review](../taskdock-ux-review/SKILL.md)，从用户任务审查业务关系、使用路径、操作结果与视觉层级 |
+| 打磨工作空间 UI、审查产品体验、优化跨页流程或资源可视化 | 优先使用项目级 [taskdock-ux-review](../.agents/skills/taskdock-ux-review/SKILL.md)，从用户任务检查入口、操作结果与视觉层级 |
 | 新增页面、重新设计 UI | `frontend-design` + `ui-ux-pro-max`；设置、资源、规划等工作台页也可用 `impeccable` 作主设计 Skill |
 | 现有页面视觉精修 | `impeccable`（polish / critique）；仅在适用页面加入 `design-taste-frontend` |
 | 排版、间距、颜色、视觉层级 | `ui-ux-pro-max` + 适用的 Taste；产品 UI 可用 `impeccable` typeset / layout |
