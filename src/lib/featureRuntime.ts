@@ -179,6 +179,7 @@ interface Record_ {
 }
 
 const records = new Map<string, Record_>();
+let builtinsInstalled = false;
 const codeCache = new Map<string, unknown>();
 const inFlightLoads = new Map<string, Promise<unknown>>();
 const listeners = new Set<Listener>();
@@ -274,6 +275,13 @@ function buildSnapshot(rec: Record_): FeatureSnapshot {
 function transition(rec: Record_, state: FeatureState): void {
   rec.state = state;
   commit(rec);
+}
+
+/** Dev 热更新可能生成多个注册表模块实例，它们共用当前窗口的运行时记录。 */
+export function installBuiltinFeatures(definitions: readonly FeatureDefinition[]): void {
+  if (builtinsInstalled) return;
+  for (const definition of definitions) registerFeature(definition);
+  builtinsInstalled = true;
 }
 
 /**
@@ -645,6 +653,7 @@ export function getFeatureRuntimeRevision(): number {
  */
 export function __resetFeatureRuntimeForTests(): void {
   records.clear();
+  builtinsInstalled = false;
   codeCache.clear();
   inFlightLoads.clear();
   listeners.clear();

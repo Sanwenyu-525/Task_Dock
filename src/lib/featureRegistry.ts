@@ -16,7 +16,7 @@
 //! - `preload: "hover"`：悬停/聚焦导航项时预取代码（不初始化任何业务）；
 //!   `"idle"`：仅留给「用户极可能进入」的默认页；`"never"`：设置类/低频重页。
 
-import { registerFeature, type FeatureDefinition } from "./featureRuntime";
+import { installBuiltinFeatures, type FeatureDefinition } from "./featureRuntime";
 import type { Tab } from "../store/useUiStore";
 import type { WorkbenchRoute } from "./workbenchLayout";
 
@@ -267,8 +267,6 @@ export const FEATURE_DEFINITIONS = [
 /** 页面功能的字面量联合：外壳/路由槽用它接住 ID 拼写错误（编译期失败）。 */
 export type PageFeatureId = (typeof FEATURE_DEFINITIONS)[number]["id"];
 
-let installed = false;
-
 /**
  * 安装注册表（幂等）。
  *
@@ -276,12 +274,5 @@ let installed = false;
  * 不做任何 import。放在模块顶层副作用也可以，但显式调用更容易在测试里隔离。
  */
 export function installFeatureRegistry(): void {
-  if (installed) return;
-  installed = true;
-  for (const definition of FEATURE_DEFINITIONS) registerFeature(definition);
-}
-
-/** 仅测试使用：允许在清空 runtime 之后重新安装。 */
-export function __resetFeatureRegistryForTests(): void {
-  installed = false;
+  installBuiltinFeatures(FEATURE_DEFINITIONS);
 }

@@ -12,6 +12,7 @@ import {
   disposeFeature,
   getFeatureRuntimeSummary,
   getFeatureSnapshot,
+  installBuiltinFeatures,
   isFeatureLoaded,
   listFeatureEvents,
   listFeatureSnapshots,
@@ -61,6 +62,24 @@ describe("featureRuntime", () => {
     expect(() =>
       registerFeature({ id: "test:dup", label: "x", load: async () => ({ default: {} }) }),
     ).toThrow(/重复注册/);
+  });
+
+  it("同一运行时复用首个内置注册表，即使 Dev 重新求值生成了新 loader", async () => {
+    const first = vi.fn(async () => ({ default: "first" }));
+    const reloaded = vi.fn(async () => ({ default: "reloaded" }));
+    installBuiltinFeatures([{ id: "page:workbench", label: "工作台", load: first }]);
+    installBuiltinFeatures([{ id: "page:workbench", label: "工作台", load: reloaded }]);
+
+    await loadFeature("page:workbench");
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(reloaded).not.toHaveBeenCalled();
+  });
+
+  it("重置运行时后可以安装新的内置表", () => {
+    installBuiltinFeatures([{ id: "page:first", label: "旧页面" }]);
+    __resetFeatureRuntimeForTests();
+    installBuiltinFeatures([{ id: "page:next", label: "新页面" }]);
+    expect(listFeatureSnapshots().map((page) => page.id)).toEqual(["page:next"]);
   });
 
   it("并发加载只执行一次 import，重复请求被合并", async () => {
