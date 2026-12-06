@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
 import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
+import TextFontSizeControl from "../TextFontSizeControl";
+import { stepTextFontSize } from "../textFontSize";
 import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { openExternalUrl } from "../../../lib/externalLinks";
@@ -76,9 +78,6 @@ interface Props {
 }
 
 type ViewMode = "reading" | "source";
-
-const FONT_MIN = 11;
-const FONT_MAX = 20;
 
 export default function FileTextPreview({ path, name, size, revisionKey, variant = "dialog", onNotice }: Props) {
   const { t } = useLocale();
@@ -230,7 +229,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
    */
   const zoomFontByWheel = (direction: 1 | -1, event: WheelEvent) => {
     const current = fontSizeRef.current;
-    const next = Math.min(FONT_MAX, Math.max(FONT_MIN, current + direction));
+    const next = stepTextFontSize(current, direction);
     if (next === current) return;
     const element = scrollRef.current;
     if (element && element.scrollHeight > 0) {
@@ -249,7 +248,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
   /** A-/A+ 与滚轮共用同一档位；按钮连点时 ref 同步，不会互相覆盖。 */
   const stepFont = (direction: 1 | -1) => {
     const current = fontSizeRef.current;
-    const next = Math.min(FONT_MAX, Math.max(FONT_MIN, current + direction));
+    const next = stepTextFontSize(current, direction);
     if (next === current) return;
     fontSizeRef.current = next;
     setFontSize(next);
@@ -445,35 +444,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
           </div>
         )}
 
-        <div className="fw-preview-toolbar-group">
-          <button
-            type="button"
-            className="fw-icon-btn"
-            aria-label={t("fw.preview.fontSmaller")}
-            data-tip={t("fw.preview.fontSmaller")}
-            disabled={fontSize <= FONT_MIN}
-            onClick={() => stepFont(-1)}
-          >
-            <span className="fw-preview-font-btn" aria-hidden="true">
-              A-
-            </span>
-          </button>
-          <span className="fw-preview-font-value" aria-hidden="true">
-            {fontSize}
-          </span>
-          <button
-            type="button"
-            className="fw-icon-btn"
-            aria-label={t("fw.preview.fontLarger")}
-            data-tip={t("fw.preview.fontLarger")}
-            disabled={fontSize >= FONT_MAX}
-            onClick={() => stepFont(1)}
-          >
-            <span className="fw-preview-font-btn" aria-hidden="true">
-              A+
-            </span>
-          </button>
-        </div>
+        <TextFontSizeControl value={fontSize} onStep={stepFont} className="fw-preview-toolbar-group" />
 
         <div className="fw-preview-toolbar-group fw-preview-toolbar-group--copy">
           <button

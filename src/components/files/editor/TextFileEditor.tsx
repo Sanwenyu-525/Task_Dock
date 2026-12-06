@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import type { EditorHandle } from "./FileEditorDialog";
 import { applyTextEdits, decodeEditableText, encodeEditableText, TextEncodingError } from "./textEncoding";
 import { useLocale } from "../../../hooks/useLocale";
+import { useCtrlWheelZoom } from "../../../hooks/useCtrlWheelZoom";
+import TextFontSizeControl from "../TextFontSizeControl";
+import { stepTextFontSize, type TextFontStep } from "../textFontSize";
 
 interface Props {
   bytes: Uint8Array;
@@ -28,10 +31,26 @@ export default function TextFileEditor({ bytes, path, readOnly, onReady, onChang
   callbacks.current = { onReady, onChange, onError, t, locale };
   const reconfigureLocale = useRef<(() => void) | undefined>(undefined);
   const [format, setFormat] = useState("");
+  const [fontSize, setFontSize] = useState<number | null>(null);
+  const fontSizeRef = useRef<number | null>(null);
+  const applyFontSize = useRef<((size: number) => void) | undefined>(undefined);
+
+  const stepFont = (direction: TextFontStep) => {
+    const current = fontSizeRef.current;
+    if (current === null || !applyFontSize.current) return;
+    const next = stepTextFontSize(current, direction);
+    if (next === current) return;
+    fontSizeRef.current = next;
+    applyFontSize.current(next);
+    setFontSize(next);
+  };
+  useCtrlWheelZoom(mount, stepFont, { enabled: fontSize !== null });
 
   useEffect(() => {
     let alive = true;
     let destroy: (() => void) | undefined;
+    fontSizeRef.current = null;
+    setFontSize(null);
     void (async () => {
       let model = decodeEditableText(bytes);
       const initialModel = model;
@@ -43,6 +62,7 @@ export default function TextFileEditor({ bytes, path, readOnly, onReady, onChang
       if (!alive || !mount.current) return;
       const phrases = new Compartment();
       const contentAttributes = new Compartment();
+      const fontStyle = new Compartment();
       const localeConfig = () => EditorState.phrases.of(callbacks.current.locale === "zh-CN" ? CHINESE_PHRASES : {});
       const attributes = () => view.EditorView.contentAttributes.of({ "aria-label": callbacks.current.t("fw.editor.textAria"), lang: callbacks.current.locale, spellcheck: "false" });
       const editor = new view.EditorView({
@@ -53,6 +73,7 @@ export default function TextFileEditor({ bytes, path, readOnly, onReady, onChang
             phrases.of(localeConfig()), EditorState.readOnly.of(readOnly),
             view.EditorView.editable.of(!readOnly), view.EditorView.lineWrapping,
             contentAttributes.of(attributes()),
+            fontStyle.of([]),
             view.lineNumbers(), view.highlightActiveLineGutter(), view.drawSelection(), view.highlightActiveLine(),
             commands.history(), search.highlightSelectionMatches(),
             language.syntaxHighlighting(language.defaultHighlightStyle), language.bracketMatching(),
@@ -73,7 +94,17 @@ export default function TextFileEditor({ bytes, path, readOnly, onReady, onChang
         }),
       });
       reconfigureLocale.current = () => editor.dispatch({ effects: [phrases.reconfigure(localeConfig()), contentAttributes.reconfigure(attributes())] });
-      destroy = () => { reconfigureLocale.current = undefined; editor.destroy(); };
+      applyFontSize.current = (size) => {
+        editor.dispatch({ effects: fontStyle.reconfigure(view.EditorView.editorAttributes.of({ style: `font-size: ${size}px` })) });
+        editor.requestMeasure();
+      };
+      // 首次沿用 .cm-editor 的现有 CSS（--font-size-body），只在用户调节后覆盖显示字号。
+      const initialFontSize = Number.parseFloat(window.getComputedStyle(editor.dom).fontSize);
+      if (Number.isFinite(initialFontSize)) {
+        fontSizeRef.current = initialFontSize;
+        setFontSize(initialFontSize);
+      }
+      destroy = () => { reconfigureLocale.current = undefined; applyFontSize.current = undefined; fontSizeRef.current = null; editor.destroy(); };
       setFormat(`${model.encoding} · ${model.newlineLabel}`);
       callbacks.current.onReady({ getBytes: async () => encodeEditableText(mixed ? model : {
         ...model, raw: editor.state.doc.sliceString(0, undefined, model.newline),
@@ -97,7 +128,10 @@ export default function TextFileEditor({ bytes, path, readOnly, onReady, onChang
   return (
     <div className="fw-text-editor">
       <div ref={mount} className="fw-text-editor-mount" />
-      <div className="fw-editor-format">{format ? format.replace("mixed", t("fw.editor.mixedNewlines")) : t("fw.editor.loadingText")}</div>
+      <div className="fw-editor-format fw-text-editor-status">
+        <span>{format ? format.replace("mixed", t("fw.editor.mixedNewlines")) : t("fw.editor.loadingText")}</span>
+        <TextFontSizeControl value={fontSize} onStep={stepFont} preserveFocus />
+      </div>
     </div>
   );
 }

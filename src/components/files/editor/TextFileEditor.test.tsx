@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
@@ -18,6 +18,79 @@ afterAll(() => {
 afterEach(() => { cleanup(); useLocaleStore.setState({ locale: "zh-CN" }); });
 
 describe("CodeMirror 文本文件编辑适配器", () => {
+  it("从实际 CSS 字号开始，按钮与 Ctrl 滚轮共用范围且保留视图、焦点、选区和保存字节", async () => {
+    // 用不同于默认 14px 的真实规则确认适配器读取 computed style，没有写死初始字号。
+    const style = document.createElement("style");
+    style.textContent = ".fw-text-editor-mount .cm-editor { font-size: 17px; }";
+    document.head.append(style);
+    try {
+      let handle: EditorHandle | null = null;
+      const ready = vi.fn((value: EditorHandle) => { handle = value; });
+      const changed = vi.fn();
+      const initial = new TextEncoder().encode("\uFEFF第一行\r\n第二行\r\n");
+      render(<TextFileEditor bytes={initial} path="D:\\文本.txt" readOnly={false}
+        onReady={ready} onChange={changed} onError={vi.fn()} />);
+      await waitFor(() => expect(handle).not.toBeNull());
+      const content = screen.getByLabelText("文本编辑区域");
+      const view = EditorView.findFromDOM(content)!;
+      const destroy = vi.spyOn(view, "destroy");
+      const larger = screen.getByRole<HTMLButtonElement>("button", { name: "增大字号" });
+      expect(screen.getByText("17")).toBeTruthy();
+      expect(view.dom.style.fontSize).toBe("");
+      act(() => view.dispatch({ selection: { anchor: 1, head: 3 } }));
+      expect(document.activeElement).toBe(content);
+      expect(fireEvent.mouseDown(larger)).toBe(false);
+      fireEvent.click(larger);
+      expect(view.dom.style.fontSize).toBe("18px");
+      act(() => {
+        fireEvent.wheel(view.scrollDOM, { deltaY: -100, ctrlKey: true });
+        fireEvent.wheel(view.scrollDOM, { deltaY: -100, ctrlKey: true });
+      });
+      expect(view.dom.style.fontSize).toBe("20px");
+      expect(larger.disabled).toBe(true);
+      expect(fireEvent.wheel(view.scrollDOM, { deltaY: -100 })).toBe(true);
+      expect(view.dom.style.fontSize).toBe("20px");
+      act(() => {
+        for (let index = 0; index < 12; index++) {
+          expect(fireEvent.wheel(view.scrollDOM, { deltaY: 100, ctrlKey: true })).toBe(false);
+        }
+      });
+      expect(view.dom.style.fontSize).toBe("11px");
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "减小字号" }).disabled).toBe(true);
+      expect(EditorView.findFromDOM(content)).toBe(view);
+      expect(view.state.selection.main.anchor).toBe(1);
+      expect(view.state.selection.main.head).toBe(3);
+      expect(document.activeElement).toBe(content);
+      expect(Array.from(await handle!.getBytes())).toEqual(Array.from(initial));
+      expect(changed).not.toHaveBeenCalled();
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(destroy).not.toHaveBeenCalled();
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("缩放后的内容编辑与撤销仍保留原始编码和混合换行", async () => {
+    const style = document.createElement("style");
+    style.textContent = ".fw-text-editor-mount .cm-editor { font-size: 14px; }";
+    document.head.append(style);
+    try {
+      let handle: EditorHandle | null = null;
+      const initial = new TextEncoder().encode("一\r\n二\r\n三\n四");
+      render(<TextFileEditor bytes={initial} path="D:\\文本.txt" readOnly={false}
+        onReady={(value) => { handle = value; }} onChange={vi.fn()} onError={vi.fn()} />);
+      await waitFor(() => expect(handle).not.toBeNull());
+      const view = EditorView.findFromDOM(screen.getByLabelText("文本编辑区域"))!;
+      act(() => view.dispatch({ changes: { from: 5, to: 6, insert: "" } }));
+      fireEvent.click(screen.getByRole("button", { name: "增大字号" }));
+      expect(view.dom.style.fontSize).toBe("15px");
+      act(() => { undo(view); });
+      expect(await handle!.getBytes()).toEqual(initial);
+    } finally {
+      style.remove();
+    }
+  });
+
   it("实际编辑内容经完整编码保存，保留中文、BOM 和 CRLF；卸载销毁实例", async () => {
     let handle: EditorHandle | null = null;
     const changed = vi.fn();
