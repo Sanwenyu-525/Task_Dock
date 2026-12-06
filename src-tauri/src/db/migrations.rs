@@ -128,6 +128,8 @@ mod part_02;
 mod part_03;
 mod part_04;
 mod part_05;
+#[path = "../mobile_sync/files/upload_schema_compat.rs"]
+mod upload_schema_compat;
 pub(crate) use part_01::MIGRATIONS_PART_01;
 pub(crate) use part_02::MIGRATIONS_PART_02;
 pub(crate) use part_03::MIGRATIONS_PART_03;
@@ -150,6 +152,9 @@ impl MigrationTable {
                 table.extend_from_slice(MIGRATIONS_PART_05);
                 table.push((129, include_str!("../development_lifecycle/relations_schema.sql")));
                 table.push((130, include_str!("../development_lifecycle/delivery_schema.sql")));
+                table.push((131, include_str!("../component_library/schema.sql")));
+                table.push((132, include_str!("../mobile_sync/files/upload_schema.sql")));
+                table.push((133, include_str!("../commands/novel_sources/cli_requests.sql")));
                 table
             });
         TABLE.as_slice()
@@ -185,9 +190,14 @@ pub fn apply_migrations(
     for (version, sql) in migrations {
         if *version > current {
             conn.execute_batch("BEGIN IMMEDIATE")?;
-            let applied = conn
-                .execute_batch(sql)
-                .and_then(|_| conn.pragma_update(None, "user_version", *version));
+            let applied = if *version == 132
+                && *sql == include_str!("../mobile_sync/files/upload_schema.sql")
+            {
+                upload_schema_compat::migrate(conn)
+            } else {
+                conn.execute_batch(sql)
+            }
+            .and_then(|_| conn.pragma_update(None, "user_version", *version));
             match applied {
                 Ok(()) => {
                     conn.execute_batch("COMMIT")?;

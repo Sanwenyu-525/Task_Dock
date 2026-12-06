@@ -190,6 +190,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_source_scan_runs",
     "novel_source_files",
     "novel_source_file_sections",
+    "novel_source_cli_requests",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -1261,6 +1262,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!(
+        "novel_source_cli_requests",
+        "core",
+        "all",
+        705,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
         "game_project_facts",
         "core",
         "all",
@@ -2056,6 +2065,7 @@ pub fn is_local_transient_table(table: &str) -> bool {
             | "agent_operations"
             // v127：这些行记录本机绝对路径或扫描状态。
             | "novel_source_root_settings"
+            | "novel_source_cli_requests"
             | "novel_source_scan_runs"
             | "novel_source_files"
             | "novel_source_file_sections"

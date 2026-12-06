@@ -1098,17 +1098,36 @@ fn commit_scan_inner(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCommi
             )?;
         }
         for token in &payload.tokens {
+            let selector = token.theme_name.as_deref().unwrap_or("<legacy-unresolved>");
+            let definition_key = format!(
+                "{}#{}#{}#{}#{}",
+                token.relative_file_path,
+                selector,
+                token.token_name,
+                token.line.unwrap_or(-1),
+                token.content_hash
+            );
+            // A partial legacy scan can update a named definition without replacing the full index.
+            // Keep its ID when the file hash changes, and keep other definitions of the same token.
             conn.execute(
                 "INSERT INTO component_tokens
                    (id, source_id, token_name, category, raw_value, theme_name, relative_file_path,
-                    line, content_hash, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-                 ON CONFLICT(source_id, token_name, theme_name) DO UPDATE SET
+                    line, content_hash, updated_at, selector, definition_key)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, COALESCE(
+                   (SELECT definition_key FROM component_tokens
+                    WHERE source_id = ?2 AND definition_key = ?12),
+                   (SELECT definition_key FROM component_tokens
+                    WHERE ?13 AND source_id = ?2 AND token_name = ?3 AND theme_name = ?6
+                      AND relative_file_path = ?7 AND line IS ?8 AND selector = ?11
+                    ORDER BY updated_at DESC, rowid DESC LIMIT 1),
+                   ?12))
+                 ON CONFLICT(source_id, definition_key) DO UPDATE SET
                    category = excluded.category,
                    raw_value = excluded.raw_value,
                    relative_file_path = excluded.relative_file_path,
                    line = excluded.line,
                    content_hash = excluded.content_hash,
+                   definition_key = ?12,
                    updated_at = excluded.updated_at",
                 rusqlite::params![
                     format!("ckt_{}", uuid::Uuid::new_v4()),
@@ -1121,6 +1140,9 @@ fn commit_scan_inner(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCommi
                     token.line,
                     token.content_hash,
                     timestamp,
+                    selector,
+                    definition_key,
+                    !full_replace,
                 ],
             )?;
         }

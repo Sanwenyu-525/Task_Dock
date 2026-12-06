@@ -104,15 +104,14 @@ fn rollback_tables() -> impl DoubleEndedIterator<Item = &'static str> {
     ])
 }
 
-// 从已迁移的业务库取列名。只接受固定表；每次只在内存中保存一行。
+// 列名取自实际来源。读旧快照时，目标库后来新增的列使用目标默认值。
 fn copy_table(
     source: &Connection,
     target: &Connection,
-    business: &Connection,
     table: &str,
     create: bool,
 ) -> AppResult<()> {
-    let schema = business.prepare(&format!("SELECT * FROM {table} LIMIT 0"))?;
+    let schema = source.prepare(&format!("SELECT * FROM {table} LIMIT 0"))?;
     let columns = schema
         .column_names()
         .into_iter()
@@ -145,7 +144,7 @@ pub(super) fn save_rollback_tables(conn: &Connection, session: &Path) -> AppResu
         Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     let tx = snapshot.transaction()?;
     for table in rollback_tables() {
-        copy_table(conn, &tx, conn, table, true)?;
+        copy_table(conn, &tx, table, true)?;
     }
     Ok(tx.commit()?)
 }
@@ -156,13 +155,50 @@ pub(crate) fn restore_rollback_tables(conn: &Connection, session: &Path) -> AppR
         return Ok(());
     } // 较早版本留下的恢复日志。
     let snapshot = Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let legacy_components = upgrade_legacy_component_snapshot(&snapshot)?;
     for table in rollback_tables().rev() {
         conn.execute(&format!("DELETE FROM {table}"), [])?;
     }
     for table in rollback_tables() {
-        copy_table(&snapshot, conn, conn, table, false)?;
+        let source = if COMPONENT_TABLES.contains(&table) {
+            legacy_components.as_ref().unwrap_or(&snapshot)
+        } else {
+            &snapshot
+        };
+        copy_table(source, conn, table, false)?;
     }
     Ok(())
+}
+
+// 回滚日志可能跨越 v131。用原迁移升级临时 SQLite 库中的组件表，
+// 使绑定、发布状态和 Token 定义与直接升级业务库一致，原恢复点仍可重试。
+fn upgrade_legacy_component_snapshot(snapshot: &Connection) -> AppResult<Option<Connection>> {
+    if snapshot
+        .prepare("SELECT * FROM component_sources LIMIT 0")?
+        .column_index("published_status")
+        .is_ok()
+    {
+        return Ok(None);
+    }
+    let mut staging = Connection::open("")?; // SQLite 自动管理并回收临时数据库文件。
+    let tx = staging.transaction()?;
+    for &(version, sql) in crate::db::MIGRATIONS.iter() {
+        match version {
+            117 => {
+                tx.execute_batch(sql)?;
+                for &table in COMPONENT_TABLES {
+                    copy_table(snapshot, &tx, table, false)?;
+                }
+            }
+            131 => {
+                tx.execute_batch(sql)?;
+                break;
+            }
+            _ => {}
+        }
+    }
+    tx.commit()?;
+    Ok(Some(staging))
 }
 
 fn save_skill_index(tx: &Connection, session: &Path) -> AppResult<()> {
@@ -178,4 +214,67 @@ fn save_skill_index(tx: &Connection, session: &Path) -> AppResult<()> {
     out.flush()?;
     out.get_ref().sync_all()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_device_snapshot_restores_the_same_component_state_as_a_direct_upgrade() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let migrations = crate::db::MIGRATIONS.as_slice();
+        let cut = migrations
+            .iter()
+            .position(|(version, _)| *version == 131)
+            .unwrap();
+        crate::db::apply_migrations(&conn, 0, &migrations[..cut]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO component_sources
+            (id,name,source_kind,scope,root_path,last_scan_id,created_at,updated_at) VALUES
+            ('a','old','local_project','global','C:/Kit','scan','1','1'),
+            ('b','new','local_project','global','C:/kit',NULL,'1','2');
+            INSERT INTO component_tokens
+            (id,source_id,token_name,relative_file_path,updated_at) VALUES
+            ('token','a','--ink','base.css','1');",
+        )
+        .unwrap();
+        let session = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&session).unwrap();
+        save_rollback_tables(&conn, &session).unwrap();
+        crate::db::apply_migrations(&conn, 130, &migrations[cut..=cut]).unwrap();
+        let state = |db: &Connection| {
+            db.query_row(
+                "SELECT a.root_path IS NULL, a.last_error, b.root_path, a.published_scan_id,
+                    a.published_status, t.definition_key FROM component_sources a
+             JOIN component_sources b ON b.id='b' JOIN component_tokens t ON t.source_id=a.id
+             WHERE a.id='a'",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, bool>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                    ))
+                },
+            )
+            .unwrap()
+        };
+        let expected = state(&conn);
+        assert!(expected.0 && expected.1.contains("C:/Kit"));
+        assert_eq!(expected.4, "partial");
+        assert!(expected.5.contains("base.css"));
+        for _ in 0..2 {
+            let tx = conn.transaction().unwrap();
+            tx.execute("DELETE FROM component_tokens", []).unwrap();
+            tx.execute("DELETE FROM component_sources", []).unwrap();
+            restore_rollback_tables(&tx, &session).unwrap();
+            tx.commit().unwrap();
+            assert_eq!(state(&conn), expected);
+        }
+        std::fs::remove_dir_all(session).unwrap();
+    }
 }
