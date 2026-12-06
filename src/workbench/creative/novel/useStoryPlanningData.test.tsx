@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ novelStoryPlanningSnapshot: vi.fn(), novelChapterList: vi.fn() }));
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+const api = vi.hoisted(() => ({ novelStoryPlanningSnapshot: vi.fn(), novelChapterList: vi.fn(), novelVolumeList: vi.fn() }));
 const refresh = vi.hoisted(() => ({ run: () => {} }));
 vi.mock("./ipc", () => api);
 vi.mock("../../../hooks/useProjectOperationRefresh", () => ({
@@ -10,6 +10,7 @@ vi.mock("../../../hooks/useProjectOperationRefresh", () => ({
 import { useStoryPlanningData } from "./useStoryPlanningData";
 const snapshot = (title: string) => ({ brief: { title }, briefRevision: 1, nodes: [], plotlines: [], nodePlotlines: [] });
 afterEach(cleanup);
+beforeEach(() => { api.novelVolumeList.mockResolvedValue({ volumes: [] }); });
 it("拒绝 A→B→A 晚到读取、旧刷新闭包和卸载后的刷新", async () => {
   const pending: Array<(value: unknown) => void> = [];
   api.novelStoryPlanningSnapshot.mockImplementation(() => new Promise((done) => pending.push(done)));

@@ -9,6 +9,10 @@ use serde::Serialize;
 use std::{path::Path, sync::Arc};
 use tauri::State;
 
+mod writes;
+pub use writes::save_in_conn;
+pub(crate) use writes::save_retained_note_in_conn;
+
 pub const MIGRATION_69: (i64, &str) = (
     69,
     r#"
@@ -139,33 +143,9 @@ pub fn save_impl(
     label: &str,
     note: &str,
 ) -> AppResult<WorkspaceResourceLink> {
-    let target = normalize(kind, target)?;
-    if label.chars().count() > 240
-        || label.chars().any(char::is_control)
-        || note.chars().count() > 4000
-        || note.contains('\0')
-    {
-        return Err(AppError::Validation("关联标题或备注超出范围".into()));
-    }
     let mut result = db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
-        project_gate(&tx, project_id, true)?;
-        let existing: Option<String> = tx.query_row("SELECT id FROM workspace_resource_links
-            WHERE project_id=?1 AND kind=?2 AND target=?3", params![project_id, kind, target], |r| r.get(0)).optional()?;
-        if existing.is_none() {
-            let count: i64 = tx.query_row("SELECT COUNT(*) FROM workspace_resource_links WHERE project_id=?1", [project_id], |r| r.get(0))?;
-            if count >= MAX_LINKS { return Err(AppError::Validation("项目资源关联已达 2000 条上限".into())); }
-            if kind != "artifact" && !target_exists(&tx, kind, &target)? {
-                return Err(AppError::NotFound("要关联的笔记或 Agent 会话不存在".into()));
-            }
-        }
-        let id = existing.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        let now = now_iso();
-        tx.execute("INSERT INTO workspace_resource_links(id,project_id,kind,target,label,note,created_at,updated_at)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?7) ON CONFLICT(project_id,kind,target) DO UPDATE SET
-            label=excluded.label,note=excluded.note,updated_at=excluded.updated_at",
-            params![id,project_id,kind,target,label.trim(),note,now])?;
-        let result = read_link(&tx, &id)?;
+        let result = save_in_conn(&tx, project_id, kind, target, label, note)?;
         tx.commit()?;
         Ok(result)
     })?;

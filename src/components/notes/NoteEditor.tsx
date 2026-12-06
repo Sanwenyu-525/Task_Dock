@@ -42,6 +42,7 @@ import {
   type SaveState,
 } from "../../store/useNotesStore";
 import NoteShelfLinkDialog from "./NoteShelfLinkDialog";
+import { NovelCandidateDialog } from "../../workbench/creative/novel/NovelCandidateDialog";
 
 const MAX_TITLE = 200;
 const MAX_CONTENT = 200_000;
@@ -118,6 +119,7 @@ export default function NoteEditor() {
   const [tagDraft, setTagDraft] = useState("");
   const [shelfLinks, setShelfLinks] = useState<NoteShelfLink[]>([]);
   const [shelfLinkOpen, setShelfLinkOpen] = useState(false);
+  const [candidateId, setCandidateId] = useState<string | null>(null);
 
   /** 标记/关联类写入失败必须反馈，不能被空 catch 吞掉。 */
   const reportActionFailure = (label: string) => (e: unknown) =>
@@ -422,6 +424,17 @@ export default function NoteEditor() {
 
       <div className="notes-meta-row">
         <SaveIndicator state={saveState} text={statusText} />
+        {activeTags.includes("小说灵感") && <button type="button" className="btn sm"
+          disabled={saveState === "failed" || !!conflict}
+          onClick={async () => {
+            try {
+              await flushSave();
+              const current = useNotesStore.getState();
+              if (current.activeId === active.id && current.saveState === "saved") setCandidateId(active.id);
+            } catch (e) { showToast(errorMessage(e), { kind: "error" }); }
+          }}>{t("notes.novelCandidate")}</button>}
+        {candidateId === active.id && <NovelCandidateDialog key={active.id} noteId={active.id}
+          title={active.title} original={active.content} onClose={() => setCandidateId(null)} />}
         {active.source_capture_id && captureSources.length === 0 && (
           <button
             type="button"

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ novelStoryPlanningSnapshot: vi.fn(), novelChapterList: vi.fn(), novelOutlineNodeSave: vi.fn(), novelOutlineNodeDeleteImpact: vi.fn(), novelOutlineNodeDelete: vi.fn(), novelOutlineNodeMove: vi.fn(), novelOutlineReorder: vi.fn(), novelOutlineNodePlotlinesSet: vi.fn() }));
+const api = vi.hoisted(() => ({ novelStoryPlanningSnapshot: vi.fn(), novelChapterList: vi.fn(), novelVolumeList: vi.fn(), novelOutlineNodeSave: vi.fn(), novelOutlineNodeDeleteImpact: vi.fn(), novelOutlineNodeDelete: vi.fn(), novelOutlineNodeMove: vi.fn(), novelOutlineReorder: vi.fn(), novelOutlineNodePlotlinesSet: vi.fn() }));
 vi.mock("./ipc", () => api);
 import { StoryPlanningPanel } from "./StoryPlanningPanel";
 import type { NovelStoryPlanningSnapshot } from "./storyPlanning";
@@ -10,6 +10,7 @@ const snapshot: NovelStoryPlanningSnapshot = { brief: null, outlineRevision: 1, 
 const props = { projectId: "p1", projectName: "小说", kind: "novel" as const, rootPath: null, rootExists: false, devProjectId: null, switchModule: vi.fn(), archived: false, onNotice: vi.fn() };
 beforeEach(() => {
   vi.clearAllMocks(); api.novelStoryPlanningSnapshot.mockResolvedValue(snapshot); api.novelChapterList.mockResolvedValue({ chapters: [] });
+  api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelOutlineNodeDelete.mockResolvedValue({ ok: true });
   api.novelOutlineNodeDeleteImpact.mockResolvedValue({ projectId: "p1", target: { ...node, revision: 1, plotlineIds: [] }, previewHash: "hash", nodes: [node], impact: { descendants: 0, nodesDeleted: 1, nodeLinksRemoved: 2, arcNodesDetached: 3, arcsTouched: 1, chaptersDeleted: 0 } });
 });

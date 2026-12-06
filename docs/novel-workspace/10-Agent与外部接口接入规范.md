@@ -518,3 +518,23 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 原生项目设置已验证 CLI 改名、描述、项目目标和目标日期自动刷新。基础信息和目标资料的旧草稿均被拒且无写入，采用新版后从桌面保存，CLI 可回读最新项目根资料。[联合验收脚本与证据](../development/novel-story-planning-cli.md#可复跑的桌面联合验收)。
 
 已打开的工作台在收到已提交的项目根 Operation 后刷新项目选择器。真实 WebView2 验证了 CLI 新建的小说直接出现在已打开的下拉列表中。列表并发读取时以最后发起的请求更新界面。此修复复用已有 Operation 同步，无 API 或数据库变化。
+
+## 小说候选的桌面接口（v138）
+
+三个新增接口仅面向桌面 UI，不自动注册 CLI、MCP 或 REST：
+
+| IPC | 参数 / 结果 |
+| --- | --- |
+| `novel_candidate_get` | `{noteId}`；返回 null 或候选记录 |
+| `novel_candidate_save` | `{noteId,sample,researchNoteIds,status,reason,expectedRevision}`；`status` 只接受 `candidate/shelved`，搁置原因去空白后必填；首次保存传入 `expectedRevision: 0` |
+| `novel_candidate_adopt` | `{noteId,projectName,reason,expectedRevision}`；立项原因必填，使用该候选最新已保存的非空样稿和调研，返回完整候选 |
+
+候选结构为 `{noteId,sample,researchNoteIds,status,reason,projectId,revision,history}`；`history` 保存 `{status:'shelved'|'adopted',reason}`，进入搁置、修改搁置原因或正式立项时追加，恢复候选和修改样稿不清除旧决策。相同内容保存、成功立项请求重放均不重复追加。
+
+`novel_candidates` 由独立迁移 v138 建立，样稿最多 8 MiB，调研最多 100 条，原因最多 4000 字符。原灵感笔记 ID 是候选身份；笔记、项目和调研均为稳定弱引用，没有删除级联。新候选要求原笔记存在，新加调研要求笔记存在；已有候选的样稿、已保存调研 ID 和决策在笔记丢失后仍可读取。正式立项通过 `workspace_resource_links(kind='note')` 挂载原笔记及调研，目标丢失时保留关联并返回 `targetExists=false`，不补造笔记、不改笔记原文或原归属。
+
+立项在同一写事务内调用统一 `creation::create_with_conn`，同时写入项目根和初始计划、首章原样稿、基础 draft 企划、资源关联及 adopted 候选。新项目采用 metadata-only，不创建外部目录；企划只建立作品名与可编辑空骨架，不自动复制或推测笔记内容。首章之后的编辑不会回写候选原样稿。
+
+候选保存与立项均检查 `expectedRevision`，跨窗口旧版本返回冲突。立项以原 noteId、项目名、原因和已读版本形成稳定请求摘要；同一成功请求重放只返回原候选，参数变化或再次立项拒绝。任一步失败回滚全链路，重试无需补造项目或清理孤儿数据。v138 将候选表登记到现有 core 备份与恢复顺序，旧备份没有候选段时不生成候选；不修改已发布迁移和 manifest 版本。
+
+Breaking Change: No。聚焦用例位于 `src-tauri/src/commands/novel_candidates/tests.rs`，覆盖版本冲突、原因校验、历史保留、首章与原样稿分离、弱引用、失败重试及跨窗口重复立项。实际执行结果见[立项与重开验收](13-测试验收与质量门禁.md#8-立项前试写与重开)。

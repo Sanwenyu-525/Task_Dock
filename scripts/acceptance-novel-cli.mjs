@@ -24,28 +24,42 @@ import { verifyOutlineChanges, verifyTimelineAndSceneLinks } from "./acceptance/
 import { recordAuthoringNotes, verifyAuthoringHandoffs } from "./acceptance/novel-authoring-handoffs.mjs";
 import { verifyNovelTextExports } from "./acceptance/novel-text-exports.mjs";
 import { verifyNovelNotesRetrieval } from "./acceptance/novel-notes-retrieval.mjs";
+import { verifyNovelCandidateLifecycle } from "./acceptance/novel-candidate-lifecycle.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" },
   "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
-  "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" }, help: { type: "boolean" },
+  "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
+  "candidate-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only]");
+  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only]");
+  console.log("--candidate-only 只使用桌面，允许省略 --cli。");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-assert(values.cli && values.gui && values.origin, "必须显式指定 CLI、Dev 二进制与前端 origin");
+assert(values.gui && values.origin && (values.cli || values["candidate-only"]), "必须指定 Dev 二进制与前端 origin；CLI 联验还需 --cli");
 const origin = new URL(values.origin);
 assert.equal(origin.protocol, "http:");
 assert(["localhost", "127.0.0.1"].includes(origin.hostname), "仅允许本机隔离 Dev 服务");
 assert.equal(origin.href, `${origin.origin}/`, "origin 不能包含路径、凭据或查询参数");
-const cliBin = path.resolve(values.cli);
+const cliBin = values.cli ? path.resolve(values.cli) : null;
 const guiBin = path.resolve(values.gui);
 const workspaceUrl = new URL("workspace.html", origin).href;
 const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
-const evidence = { origin: origin.origin, binaries: { cli: digest(cliBin), gui: digest(guiBin) }, steps: [] };
+const evidence = { origin: origin.origin, binaries: { ...(cliBin ? { cli: digest(cliBin) } : {}), gui: digest(guiBin) }, steps: [] };
+if (values["candidate-only"]) {
+  const sources = [
+    "src/components/notes/NoteEditor.tsx", "src/workbench/creative/novel/NovelCandidateDialog.tsx",
+    "src/workbench/creative/novel/CandidateResearch.tsx", "src/workbench/creative/novel/candidateIpc.ts",
+    "src/workbench/creative/novel/StoryPlanningPanel.tsx", "src/workbench/creative/novel/useStoryPlanningData.ts",
+    "src/workbench/creative/novel/firstPublicationChapter.ts", "src-tauri/src/commands/novel_candidates.rs",
+    "src-tauri/src/commands/novel_candidates/adopt.rs", "src-tauri/src/commands/novel_candidates/store.rs",
+    "src-tauri/src/commands/novel_candidates/schema.sql",
+  ];
+  evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
+}
 const root = path.resolve("tmp/acceptance/novel-cli");
 mkdirSync(root, { recursive: true });
 const runDir = mkdtempSync(path.join(root, "run-"));
@@ -59,8 +73,10 @@ const pageLog = [];
 let gui;
 let browser;
 let workspace;
+let launchCount = 0;
 
 function cli(...args) {
+  assert(cliBin, "该验收场景需要独立 CLI");
   const text = execFileSync(cliBin, ["--json", ...args], {
     env, encoding: "utf8", windowsHide: true, timeout: 20000,
   });
@@ -106,9 +122,10 @@ async function launchDev() {
   const verified = await fetch(workspaceUrl, { signal: AbortSignal.timeout(5000) });
   assert(verified.ok, `工作台 Dev 页面 HTTP ${verified.status}`);
   const port = await freePort();
-  const output = createWriteStream(path.join(runDir, "gui.log"));
+  const log = ++launchCount === 1 ? "gui.log" : `gui-restart-${launchCount - 1}.log`;
+  const output = createWriteStream(path.join(runDir, log));
   // 先让主应用迁移数据库，测试数据写完后再打开工作台，消除启动读表与建夹具的竞态。
-  gui = spawn(guiBin, ["--autostart"], { env: {
+  gui = spawn(guiBin, ["--autostart"], { windowsHide: true, env: {
     ...env, WEBVIEW2_USER_DATA_FOLDER: path.join(runDir, "webview2"),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
   }, stdio: ["ignore", "pipe", "pipe"] });
@@ -116,6 +133,7 @@ async function launchDev() {
   gui.stdout.pipe(output, { end: false });
   gui.stderr.pipe(output, { end: false });
   gui.once("close", () => output.end());
+  (evidence.processes ??= []).push({ pid: gui.pid, dataDir, database, log, startedAt: new Date().toISOString() });
   await until(async () => {
     if (gui.exitCode !== null) throw new Error(`Dev 实例提前退出 ${gui.exitCode}，检查 gui.log`);
     return (await listTargets(port).catch(() => [])).length > 0;
@@ -131,6 +149,24 @@ async function launchDev() {
   });
   assert(main.ok, main.reason);
   return { mainPage: pages().find((page) => page.url() === main.target.url), pages };
+}
+
+/** 只结束本脚本持有的隔离实例，等待真实退出，再以原数据库启动下一进程。 */
+async function restartWorkspace() {
+  const previous = gui;
+  assert(previous?.pid && previous.exitCode === null && previous.signalCode === null, "重启前本轮 Dev 子进程必须仍在运行");
+  assert(previous.kill(), "未能结束本轮隔离 Dev 子进程");
+  await until(() => previous.exitCode !== null || previous.signalCode !== null, "本轮 Dev 子进程真实退出", 15000);
+  await browser?.close().catch(() => {});
+  browser = undefined;
+  workspace = undefined;
+  const next = await launchDev();
+  assert.notEqual(gui.pid, previous.pid, "必须创建新进程，不能以页面 reload 冒充重启");
+  workspace = await openWorkspace(next, null);
+  const restart = { previousPid: previous.pid, pid: gui.pid, previousExitCode: previous.exitCode,
+    previousSignal: previous.signalCode, dataDir, database, restartedAt: new Date().toISOString() };
+  (evidence.restarts ??= []).push(restart);
+  return { workspace, ...restart };
 }
 
 async function openWorkspace({ mainPage, pages }, projectId) {
@@ -201,6 +237,22 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["candidate-only"]) {
+    await check("空隔离库从正常首页打开工作台，尚无笔记、候选或小说", async () => {
+      const counts = {
+        novels: readDb("SELECT COUNT(*) AS count FROM workspace_projects WHERE kind='novel'").count,
+        notes: readDb("SELECT COUNT(*) AS count FROM notes").count,
+        candidates: readDb("SELECT COUNT(*) AS count FROM novel_candidates").count,
+      };
+      assert.deepEqual(counts, { novels: 0, notes: 0, candidates: 0 });
+      workspace = await openWorkspace(dev, null);
+      return counts;
+    });
+    evidence.candidateLifecycle = await verifyNovelCandidateLifecycle({
+      workspace, button, visible, until, check, readDb, runDir, restartWorkspace,
+    });
+    return;
+  }
   if (values["notes-only"]) {
     await check("空库未建书时从正常首页打开工作台", async () => {
       const before = readDb("SELECT COUNT(*) AS count FROM workspace_projects WHERE kind='novel'");
@@ -445,6 +497,9 @@ async function verifyWorkspace() {
 
 try {
   await verifyWorkspace();
+  for (const [file, hash] of Object.entries(evidence.sources ?? {})) {
+    assert.equal(digest(file), hash, `验收期间源码发生变化：${file}`);
+  }
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";

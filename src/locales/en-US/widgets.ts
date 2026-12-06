@@ -2,6 +2,7 @@ export const messages = {
 
   "notes.title": "Quick notes",
   "notes.new": "New note",
+  "notes.novelCandidate": "Develop novel idea",
   "notes.searchPlaceholder": "Search titles or content",
   "notes.searchAria": "Search notes",
   "notes.clearSearch": "Clear search",

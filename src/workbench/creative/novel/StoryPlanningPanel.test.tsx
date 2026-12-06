@@ -7,6 +7,7 @@ import type { NovelChapterSummary } from "./types";
 const api = vi.hoisted(() => ({
   novelStoryPlanningSnapshot: vi.fn(),
   novelChapterList: vi.fn(),
+  novelVolumeList: vi.fn(),
   novelOutlineNodeSave: vi.fn(),
   novelOutlineNodeMove: vi.fn(),
   novelOutlineReorder: vi.fn(),
@@ -79,7 +80,7 @@ function makeSnapshot(overrides: Partial<NovelStoryPlanningSnapshot> = {}): Nove
   return { brief, briefRevision: 1, outlineRevision: 1, nodes: [], plotlines: [], nodePlotlines: [], ...overrides };
 }
 
-function renderPanel(archived = false) {
+function renderPanel(archived = false, overrides: Partial<Parameters<typeof StoryPlanningPanel>[0]> = {}) {
   return render(
     <StoryPlanningPanel
       projectId="p1"
@@ -91,6 +92,7 @@ function renderPanel(archived = false) {
       switchModule={vi.fn()}
       archived={archived}
       onNotice={vi.fn()}
+      {...overrides}
     />,
   );
 }
@@ -104,6 +106,99 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot());
   api.novelChapterList.mockResolvedValue({ chapters });
+  api.novelVolumeList.mockResolvedValue({ volumes: [], truncated: false });
+});
+
+it("企划按分卷与卷内顺序直接打开首章，不取最近编辑或列表首项", async () => {
+  const openManuscriptChapter = vi.fn();
+  api.novelVolumeList.mockResolvedValue({ volumes: [{ id: "v2", sortOrder: 1 }, { id: "v1", sortOrder: 0 }] });
+  api.novelChapterList.mockResolvedValue({ chapters: [
+    { ...chapters[0], id: "unfiled", volumeId: null, sortOrder: -1 },
+    { ...chapters[0], id: "v2-first", volumeId: "v2", sortOrder: 0 },
+    { ...chapters[0], id: "v1-second", volumeId: "v1", sortOrder: 1 },
+    { ...chapters[0], id: "v1-first", title: "真正的首章", volumeId: "v1", sortOrder: 0 },
+  ] });
+  renderPanel(false, { openManuscriptChapter });
+  fireEvent.click(await screen.findByRole("button", { name: "打开首章继续写" }));
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith("v1-first");
+  expect(screen.getByText(/按出版顺序打开首章：真正的首章/)).toBeTruthy();
+});
+
+it("没有章节时明确前往正文创建首章，不自动创建章节", async () => {
+  const openManuscriptChapter = vi.fn();
+  api.novelChapterList.mockResolvedValue({ chapters: [] });
+  renderPanel(false, { openManuscriptChapter });
+  fireEvent.click(await screen.findByRole("button", { name: "开始写作" }));
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith(null);
+  expect(screen.getByText(/进入正文后，在章节目录中新建第一章/)).toBeTruthy();
+});
+
+it("未保存企划时禁用正文入口并保留草稿，取消编辑后可以继续写", async () => {
+  const openManuscriptChapter = vi.fn();
+  renderPanel(false, { openManuscriptChapter });
+  fireEvent.click(await screen.findByRole("button", { name: "编辑企划" }));
+  fireEvent.change(screen.getByLabelText(/作品名称（必填）/), { target: { value: "未保存企划" } });
+  const writing = screen.getByRole("button", { name: "打开首章继续写" }) as HTMLButtonElement;
+  expect(writing.disabled).toBe(true);
+  fireEvent.click(writing);
+  expect(openManuscriptChapter).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("未保存企划")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  fireEvent.click(screen.getByRole("button", { name: "打开首章继续写" }));
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith("c1");
+});
+
+it("归档企划只显示查看首章，不提供继续写文案", async () => {
+  const openManuscriptChapter = vi.fn();
+  renderPanel(true, { openManuscriptChapter });
+  fireEvent.click(await screen.findByRole("button", { name: "查看首章" }));
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith("c1");
+  expect(screen.queryByRole("button", { name: "打开首章继续写" })).toBeNull();
+  expect(screen.getByText(/归档项目仅可查看/)).toBeTruthy();
+});
+
+it("企划保存期间即使没有字段差异也阻止进入正文，保存成功后恢复", async () => {
+  const openManuscriptChapter = vi.fn();
+  let finishSave = () => {};
+  api.novelStoryBriefSave.mockImplementationOnce(() => new Promise<void>((resolve) => { finishSave = resolve; }));
+  renderPanel(false, { openManuscriptChapter });
+  fireEvent.click(await screen.findByRole("button", { name: "编辑企划" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
+  const writing = screen.getByRole("button", { name: "打开首章继续写" }) as HTMLButtonElement;
+  expect(writing.disabled).toBe(true);
+  fireEvent.click(writing);
+  expect(openManuscriptChapter).not.toHaveBeenCalled();
+  await act(async () => finishSave());
+  await waitFor(() => expect(writing.disabled).toBe(false));
+  fireEvent.click(writing);
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith("c1");
+});
+
+it("未注入章节定位时只宣称打开正文，并走现有模块切换", async () => {
+  const switchModule = vi.fn();
+  renderPanel(false, { switchModule });
+  fireEvent.click(await screen.findByRole("button", { name: "打开正文" }));
+  expect(switchModule).toHaveBeenCalledExactlyOnceWith("manuscript");
+  expect(screen.queryByText(/按出版顺序打开首章/)).toBeNull();
+});
+
+it("分卷顺序读取失败不阻断企划编辑，正文入口诚实降级", async () => {
+  const openManuscriptChapter = vi.fn();
+  api.novelVolumeList.mockRejectedValue(new Error("分卷读取失败"));
+  renderPanel(false, { openManuscriptChapter });
+  expect(await screen.findByRole("button", { name: "编辑企划" })).toBeTruthy();
+  expect(screen.getByText(/暂时无法确定首章：分卷读取失败/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "打开正文" }));
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+it("章节截断时不把不完整列表误判为出版首章", async () => {
+  const openManuscriptChapter = vi.fn();
+  api.novelChapterList.mockResolvedValue({ chapters, truncated: true });
+  renderPanel(false, { openManuscriptChapter });
+  fireEvent.click(await screen.findByRole("button", { name: "打开正文" }));
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith(null);
+  expect(screen.getByText(/章节或分卷列表未完整读取/)).toBeTruthy();
 });
 
 it("首次加载显示加载态，不渲染空态或 0 条统计", async () => {

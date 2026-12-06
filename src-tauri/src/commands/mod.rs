@@ -37,6 +37,7 @@ pub mod navigation;
 pub mod notes;
 pub mod novel_arcs_threads;
 pub mod novel_continuity;
+pub mod novel_candidates;
 pub mod novel_delete_impact;
 pub mod novel_exports;
 pub mod novel_exports_ipc;

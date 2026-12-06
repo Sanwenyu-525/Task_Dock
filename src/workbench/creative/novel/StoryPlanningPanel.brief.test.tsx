@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ novelStoryPlanningSnapshot: vi.fn(), novelChapterList: vi.fn(), novelStoryBriefSave: vi.fn() }));
+const api = vi.hoisted(() => ({ novelStoryPlanningSnapshot: vi.fn(), novelChapterList: vi.fn(), novelVolumeList: vi.fn(), novelStoryBriefSave: vi.fn() }));
 const operation = vi.hoisted(() => ({ refresh: () => {} }));
 vi.mock("./ipc", () => api);
 vi.mock("../../../hooks/useProjectOperationRefresh", () => ({
@@ -20,6 +20,7 @@ it("草稿未保存时不切走页签，外部提交后仍保留草稿与起始�
   const value = { brief, briefRevision: 1, nodes: [], plotlines: [], nodePlotlines: [] };
   api.novelStoryPlanningSnapshot.mockResolvedValue(value);
   api.novelChapterList.mockResolvedValue({ chapters: [] });
+  api.novelVolumeList.mockResolvedValue({ volumes: [] });
   render(<StoryPlanningPanel projectId="p1" projectName="小说" kind="novel" rootPath={null} rootExists={false} devProjectId={null} switchModule={vi.fn()} archived={false} onNotice={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: /编辑企划/ }));
   fireEvent.change(screen.getByLabelText(/作品名称（必填）/), { target: { value: "我的草稿" } });

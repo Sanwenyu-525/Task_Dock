@@ -3,6 +3,7 @@ export const messages = {
   // ── 快速笔记（quick-notes） ──
   "notes.title": "快速笔记",
   "notes.new": "新建笔记",
+  "notes.novelCandidate": "选题与试写",
   "notes.searchPlaceholder": "搜索标题或正文",
   "notes.searchAria": "搜索笔记",
   "notes.clearSearch": "清除搜索",

@@ -582,12 +582,16 @@ function treeCycleChildren(
 
 // ── 主面板 ──────────────────────────────────────────────────────────
 
-export function StoryPlanningPanel({ projectId, projectName, archived, onNotice }: CreativeModuleProps) {
+interface StoryPlanningPanelProps extends CreativeModuleProps {
+  openManuscriptChapter?: (chapterId: string | null) => void;
+}
+
+export function StoryPlanningPanel({ projectId, projectName, archived, onNotice, switchModule, openManuscriptChapter }: StoryPlanningPanelProps) {
   const [plotlineDirty, setPlotlineDirty] = useState(false);
   const [briefDirty, setBriefDirty] = useState(false);
   const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>("brief");
-  const { snapshot, chapters, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
+  const { snapshot, chapters, firstChapter, chapterOrderError, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
   useEffect(() => {
     setTab("brief");
     setBriefDirty(false);
@@ -597,6 +601,15 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
   const firstLoadFailed = Boolean(loadError) && snapshot === null;
   const staleRefreshFailed = Boolean(loadError) && snapshot !== null;
   const tabsLocked = briefDirty || plotlineDirty || outlineDirty;
+  const writingLabel = firstChapter && openManuscriptChapter
+    ? (archived ? "查看首章" : "打开首章继续写")
+    : chapters.length === 0 && !archived ? "开始写作" : "打开正文";
+
+  function openWriting() {
+    if (tabsLocked || loading) return;
+    if (openManuscriptChapter) openManuscriptChapter(firstChapter?.id ?? null);
+    else void switchModule("manuscript");
+  }
 
   return (
     <section className="novel-planning-root novel-sp-root" aria-label="故事规划">
@@ -604,6 +617,11 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
         title="故事规划"
         subtitle="故事企划、大纲结构与剧情线：创作定位、层级节点与叙事轨迹统一维护；大纲是创作计划，不改写正文。"
         testId="story-planning-header"
+        primary={snapshot && tab === "brief" ? (
+          <button type="button" className="novel-btn" disabled={tabsLocked || loading} onClick={openWriting}>
+            <BookOpenText size={14} /> {writingLabel}
+          </button>
+        ) : undefined}
       />
 
       {archived && <StoryArchivedBanner />}
@@ -650,6 +668,16 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
             aria-labelledby="sp-tab-brief"
             hidden={tab !== "brief"}
           >
+            <p className="novel-meta">
+              {tabsLocked ? "请先保存或取消未保存的故事规划修改，再进入正文。" :
+                chapters.length === 0
+                  ? (archived ? "当前还没有章节；项目已归档，恢复为进行中后可在正文创建第一章。" : "当前还没有章节；进入正文后，在章节目录中新建第一章。")
+                  : chapterOrderError
+                    ? `暂时无法确定首章：${chapterOrderError}`
+                    : firstChapter && openManuscriptChapter
+                      ? `按出版顺序打开首章：${firstChapter.title}。${archived ? "归档项目仅可查看。" : ""}`
+                      : "进入正文后，在章节目录中选择要继续写的章节。"}
+            </p>
             <BriefForm
               key={projectId}
               projectId={projectId}

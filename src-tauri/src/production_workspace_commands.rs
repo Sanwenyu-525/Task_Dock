@@ -3,6 +3,9 @@
 macro_rules! with_production_workspace_commands {
     ($($other:tt)*) => {
         tauri::generate_handler![
+            commands::novel_candidates::novel_candidate_get,
+            commands::novel_candidates::novel_candidate_save,
+            commands::novel_candidates::novel_candidate_adopt,
             commands::novel_exports_ipc::novel_export_create,
             commands::novel_exports_ipc::novel_export_list,
             commands::novel_exports_ipc::novel_export_get,
