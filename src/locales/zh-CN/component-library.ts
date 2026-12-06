@@ -1,4 +1,14 @@
 export const messages = {
+  "cl.rebind.action": "重新绑定目录",
+  "cl.rebind.pick": "重新绑定「{name}」的目录",
+  "cl.rebind.checking": "正在检查目录…",
+  "cl.rebind.title": "重新绑定组件来源",
+  "cl.rebind.binding": "正在绑定…",
+  "cl.rebind.confirm": "绑定并重新扫描",
+  "cl.rebind.detail": "将目录重新绑定到「{name}」，保留原来源身份、项目归属和现有索引。",
+  "cl.rebind.directory": "本机目录",
+  "cl.rebind.detached": "「{name}」尚未绑定本机目录。请使用“重新绑定目录”保留原来源并扫描。",
+  "cl.rebind.detachedHint": "重新绑定本机目录后，可按原来源重新扫描组件。",
   // ── 导航 ──
   "nav.componentLibrary": "组件库",
 

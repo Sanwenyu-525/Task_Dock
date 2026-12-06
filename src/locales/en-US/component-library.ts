@@ -1,4 +1,14 @@
 export const messages = {
+  "cl.rebind.action": "Rebind folder",
+  "cl.rebind.pick": "Rebind the folder for “{name}”",
+  "cl.rebind.checking": "Checking folder…",
+  "cl.rebind.title": "Rebind component source",
+  "cl.rebind.binding": "Binding…",
+  "cl.rebind.confirm": "Bind and rescan",
+  "cl.rebind.detail": "Bind the folder to “{name}” while keeping its source identity, project ownership, and existing index.",
+  "cl.rebind.directory": "Local folder",
+  "cl.rebind.detached": "“{name}” has no local folder binding. Use “Rebind folder” to scan under the original source.",
+  "cl.rebind.detachedHint": "Rebind a local folder to rescan components under the original source.",
   // ── Navigation ──
   "nav.componentLibrary": "Component Library",
 

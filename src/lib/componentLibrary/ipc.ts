@@ -91,6 +91,8 @@ export function probeProjectFramework(rootPath: string): Promise<FrameworkProbe>
 }
 
 export function addComponentSource(input: {
+  /** 显式重绑已解绑的原来源；省略时保留新增目录语义。 */
+  sourceId?: string;
   rootPath: string;
   scope: "global" | "project";
   projectId?: string | null;
@@ -101,6 +103,7 @@ export function addComponentSource(input: {
     scope: input.scope,
     projectId: input.projectId ?? null,
     name: input.name ?? null,
+    ...(input.sourceId !== undefined ? { sourceId: input.sourceId } : {}),
   });
 }
 

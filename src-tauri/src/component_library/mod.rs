@@ -25,6 +25,9 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+mod rebind;
+mod source_annotations;
+use rebind::assert_source_scope;
 pub mod storybook;
 
 /// 单次扫描的上限：宁可少扫并如实报告，也不让 UI 卡死。
@@ -696,23 +699,6 @@ fn load_source(db: &Db, source_id: &str) -> AppResult<ComponentSource> {
     })
 }
 
-/// 项目作用域校验：project source 必须携带与记录一致的项目 ID；
-/// 仅传 projectId 不能越权读取其他项目的私有源。
-fn assert_source_scope(source: &ComponentSource, project_id: Option<&str>) -> AppResult<()> {
-    if source.scope == "project" {
-        let required = source.project_id.as_deref().unwrap_or("");
-        if required.is_empty() {
-            return Err(AppError::Validation("项目级组件源缺少 projectId".into()));
-        }
-        if project_id != Some(required) {
-            return Err(AppError::Validation(
-                "projectId 与组件源作用域不一致，拒绝访问".into(),
-            ));
-        }
-    }
-    Ok(())
-}
-
 pub fn list_sources_impl(db: &Db, project_id: Option<&str>) -> AppResult<Vec<ComponentSource>> {
     db.with_conn(|conn| {
         let sql = if project_id.is_some() {
@@ -1047,6 +1033,7 @@ fn commit_scan_inner(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCommi
     }
 
     let transaction_result = db.with_transaction(|conn| {
+        let user_categories = source_annotations::user_categories(conn, &source_id)?;
         if full_replace {
             conn.execute(
                 "DELETE FROM component_entries WHERE source_id = ?1",
@@ -1065,6 +1052,9 @@ fn commit_scan_inner(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCommi
                 .unwrap_or_else(|| {
                     stable_component_key(&component.relative_file_path, &component.export_name)
                 });
+            let (category, category_origin) = user_categories.get(&key)
+                .map(|category| (category.as_str(), "user"))
+                .unwrap_or((component.category.as_str(), component.category_origin.as_str()));
             let props_json = serde_json::to_string(&component.props)?;
             conn.execute(
                 "INSERT INTO component_entries
@@ -1095,8 +1085,8 @@ fn commit_scan_inner(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCommi
                     component.export_kind,
                     component.relative_file_path,
                     component.line_start,
-                    component.category,
-                    component.category_origin,
+                    category,
+                    category_origin,
                     component.description.clone().unwrap_or_default(),
                     component.props_type_name,
                     props_json,
@@ -1271,7 +1261,11 @@ pub fn component_library_source_add(
     scope: String,
     project_id: Option<String>,
     name: Option<String>,
+    source_id: Option<String>,
 ) -> AppResult<ComponentSource> {
+    if let Some(source_id) = source_id {
+        return rebind::rebind_source_impl(&db, &source_id, &root_path, &scope, project_id.as_deref());
+    }
     add_source_impl(
         &db,
         &root_path,

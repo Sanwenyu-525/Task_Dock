@@ -4,7 +4,7 @@
 //! 页面不执行用户代码，预览只走 `PREVIEW_REGISTRY` 白名单。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Boxes, Check, Copy, FolderPlus, RefreshCw, Trash2 } from "lucide-react";
+import { Boxes, Check, Copy, FolderPlus, Trash2 } from "lucide-react";
 
 import { t, type MessageKey } from "../../i18n";
 import { BUILTIN_MANIFEST } from "../../lib/componentLibrary/builtinManifest.generated";
@@ -16,6 +16,7 @@ import type {
 import { builtinToCatalog, hookToCatalog, scannedToCatalog, styleToCatalog, type CatalogAsset } from "./catalogModel";
 import CatalogWorkbench, { AssetCard } from "./CatalogWorkbench";
 import FocusWorkbench from "./FocusWorkbench";
+import SourceScanButton from "./SourceScanButton";
 import {
   addComponentSource,
   listComponentSources,
@@ -628,17 +629,11 @@ export default function ComponentLibraryPanel() {
               className="cl-source-choice"
               size="sm"
             />
-            {isBuiltin ? null : (
-              <button
-                type="button"
-                className="btn sm cl-ghost"
-                onClick={() => void runScan(effectiveSourceId)}
-                disabled={Boolean(scanning)}
-              >
-                <RefreshCw size={14} aria-hidden="true" />
-                {t("cl.action.rescan")}
-              </button>
-            )}
+            <SourceScanButton source={currentSource} projectId={projectId} scanning={Boolean(scanning)}
+              onScan={(id) => void runScan(id)} onRebound={(source) => {
+                setSources((previous) => previous.map((item) => item.id === source.id ? { ...item, ...source } : item));
+                void runScan(source.id);
+              }} />
             {!isBuiltin ? (
               <button
                 type="button"
@@ -653,6 +648,9 @@ export default function ComponentLibraryPanel() {
         }
       />
 
+      {currentSource?.sourceKind === "local_project" && currentSource.rootPath === null && (
+        <p className="cl-notice cl-notice--warning" role="status">{t("cl.rebind.detached", { name: currentSource.name })}</p>
+      )}
       <div className="cl-tabsbar">
         <SectionTabs
           items={[
@@ -712,11 +710,12 @@ export default function ComponentLibraryPanel() {
       ) : (tab === "engineering" ? engineeringItems : reusableItems).length === 0 ? (
         <EmptyState
           title={isBuiltin ? t("cl.state.empty") : t("cl.state.externalEmpty")}
-          hint={isBuiltin ? t("cl.state.emptyHint") : t("cl.state.externalEmptyHint")}
+          hint={isBuiltin ? t("cl.state.emptyHint") : currentSource?.rootPath === null
+              ? t("cl.rebind.detachedHint") : t("cl.state.externalEmptyHint")}
           icon={<Boxes size={22} aria-hidden="true" />}
           size="sm"
           action={
-            isBuiltin ? undefined : (
+            isBuiltin || currentSource?.rootPath === null ? undefined : (
               <button type="button" className="btn sm primary" onClick={() => void runScan(effectiveSourceId)}>
                 {t("cl.action.rescan")}
               </button>
