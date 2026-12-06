@@ -22,6 +22,7 @@ interface KbEditDialogProps {
   base: KnowledgeBase | null;
   projects: ReadonlyArray<{ id: string; name: string }>;
   activeProjectId?: string | null;
+  defaultProjectId: string | null;
   busy: boolean;
   onClose: () => void;
   onSubmit: (payload: KbEditPayload) => Promise<boolean>;
@@ -34,6 +35,7 @@ export default function KbEditDialog({
   base,
   projects,
   activeProjectId,
+  defaultProjectId,
   busy,
   onClose,
   onSubmit,
@@ -58,11 +60,11 @@ export default function KbEditDialog({
     } else {
       setName("");
       setDescription("");
-      setKind("personal");
-      setProjectId("");
+      setKind(defaultProjectId ? "project" : "personal");
+      setProjectId(defaultProjectId ?? "");
       setWorkspaceId("");
     }
-  }, [open, mode, base]);
+  }, [open, mode, base, defaultProjectId]);
 
   function handleKindChange(next: KnowledgeBaseKind) {
     setKind(next);

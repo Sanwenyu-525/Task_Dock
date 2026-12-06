@@ -9,8 +9,6 @@
 //! - 无库/空库都有固定层级的主区域引导，空库五种来源入口只出现一次。
 
 import {
-  ArrowLeft,
-  BookOpen,
   Download,
   FilePlus2,
   FileText,
@@ -46,18 +44,13 @@ import KnowledgeListHeader from "./KnowledgeListHeader";
 
 interface DocListColumnProps {
   t: Translator;
-  base: KnowledgeBase | null;
+  base: KnowledgeBase;
   docs: KnowledgeDocument[];
   total: number;
   hasMore: boolean;
   docsLoading: boolean;
   docsMoreBusy: boolean;
   docsError: string | null;
-  listsLoading: boolean;
-  listsError: string | null;
-  globalKbCount: number | null;
-  onRetryLists: () => void;
-  onNewKb: () => void;
   onLoadDocs: (kbId: string, append: boolean) => void;
   activeDocId: string | null;
   searchDraft: string;
@@ -96,11 +89,6 @@ export default function DocListColumn({
   docsLoading,
   docsMoreBusy,
   docsError,
-  listsLoading,
-  listsError,
-  globalKbCount,
-  onRetryLists,
-  onNewKb,
   onLoadDocs,
   activeDocId,
   searchDraft,
@@ -127,51 +115,6 @@ export default function DocListColumn({
   onDeleteKb,
   onBackToNav,
 }: DocListColumnProps) {
-  if (!base) {
-    const scopeEmpty = (globalKbCount ?? 0) > 0;
-    return (
-      <div className="cap-col kb-docs">
-        <div className="cap-col-head">
-          <span>{t("cap.kb.listTitle")}</span>
-          <button type="button" className="btn xs kb-back" onClick={onBackToNav}>
-            <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToNav")}
-          </button>
-        </div>
-        {listsLoading ? (
-          <EmptyState role="status" title={t("cap.kb.loading")} />
-        ) : listsError ? (
-          <EmptyState
-            role="alert"
-            title={t("cap.kb.listsLoadError")}
-            hint={listsError}
-            action={
-              <button type="button" className="btn sm" onClick={onRetryLists}>
-                {t("common.retry")}
-              </button>
-            }
-          />
-        ) : (
-          <div className="kb-main-empty kb-onboard">
-            <div className="kb-empty-icon" aria-hidden="true">
-              <BookOpen size={26} />
-            </div>
-            <h3>
-              {scopeEmpty
-                ? t("cap.kb.scopeEmpty.title")
-                : t("cap.kb.onboarding.title")}
-            </h3>
-            <p className="cap-muted">
-              {scopeEmpty ? t("cap.kb.scopeEmpty.hint") : t("cap.kb.onboarding.hint")}
-            </p>
-            <button type="button" className="btn primary" onClick={onNewKb}>
-              {t("cap.kb.onboarding.cta")}
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
   const importActions: Array<{ kind: ImportKind; label: string; icon: typeof Upload }> = [
     { kind: "file", label: t("cap.kb.importFile"), icon: Upload },
     { kind: "folder", label: t("cap.kb.importFolder"), icon: FolderPlus },

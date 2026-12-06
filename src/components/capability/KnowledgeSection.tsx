@@ -1,7 +1,7 @@
 //! 知识库专业工作台（第三轮作用域专项，2026-12-04）。
 //!
 //! 三栏业务结构：
-//! - 左栏：作用域导航（全部 / 全局 / 当前项目 / 未归属）+ 每库文档/已索引/失败统计；
+//! - 通栏：作用域切换与新建；左栏：库导航与库内统计；
 //! - 中栏：普通文档列表（分页、status/sourceKind 过滤）或全文检索结果；
 //! - 右栏：文档工作区（内容预览 / 索引诊断 / 关联资源），仅选中文档时存在。
 //!
@@ -10,7 +10,7 @@
 //! 检索草稿与已提交查询分离，输入不会触发普通列表请求。
 //!
 //! 反馈边界：成功/失败/删除/重建/外链错误统一走全局 Toast；知识库 Grid 只允许
-//! nav/docs/detail 三个槽位，通知与弹窗不得参与主 Grid 排版。
+//! 通栏和 nav/docs/detail 槽位，通知与弹窗不得参与主 Grid 排版。
 //!
 //! 安全边界：引用模式只索引原文件；导入模式由知识库托管副本；删除文档不删除用户原文件。
 
@@ -50,6 +50,8 @@ import { useLocale } from "../../hooks/useLocale";
 import { ConfirmDialog } from "../ui";
 import { useOptionalProjectContext } from "../../workbench/ProjectContext";
 import KbNavColumn from "./knowledge/KbNavColumn";
+import KnowledgeWorkspaceFrame, { type KnowledgeMobilePane } from "./knowledge/KnowledgeWorkspaceFrame";
+import KnowledgeScopeStatus from "./knowledge/KnowledgeScopeStatus";
 import DocListColumn from "./knowledge/DocListColumn";
 import DocDetailColumn from "./knowledge/DocDetailColumn";
 import ImportDialog from "./knowledge/ImportDialog";
@@ -62,7 +64,6 @@ const DOC_PAGE_LIMIT = 50;
 const SEARCH_PAGE_LIMIT = 50;
 
 /** 窄窗口步骤式导航：知识库导航 / 文档列表 / 文档详情。 */
-export type KnowledgeMobilePane = "nav" | "list" | "detail";
 
 type ToastKind = "info" | "success" | "warning" | "error";
 
@@ -145,7 +146,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
   const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
 
   // ── 侧栏折叠与窄屏分步 ──
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const allScopesButton = useRef<HTMLButtonElement>(null);
   const [mobilePane, setMobilePane] = useState<KnowledgeMobilePane>("nav");
 
   // ── 对话框 ──
@@ -336,9 +337,6 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         const nextKbId = keep ? currentKbId : (nextBases[0]?.id ?? null);
         if (nextKbId !== currentKbId) {
           selectKnowledgeBase(nextKbId, "keep");
-        } else if (!keepSelection && nextBases.length === 0 && nextStats.kbCount === 0) {
-          // In compact layout the primary onboarding CTA is the document step.
-          setMobilePane("list");
         }
         return nextBases;
       } catch (e) {
@@ -985,17 +983,19 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
   const withDetail = selectedDocId !== null;
 
   return (
-    <div
-      className={`cap-section knowledge-section${leftCollapsed ? " nav-collapsed" : ""}${
-        withDetail ? " has-detail" : ""
-      }`}
-      data-pane={mobilePane}
-    >
-      <div className={`kb-nav-slot${leftCollapsed ? " is-collapsed" : ""}`}>
+    <KnowledgeWorkspaceFrame
+      t={t}
+      scope={scope}
+      activeProjectId={activeProjectId}
+      mobilePane={mobilePane}
+      hasSelectedBase={selectedBase !== null}
+      hasDetail={withDetail}
+      allScopesButton={allScopesButton}
+      onScopeChange={selectScope}
+      onCreate={openCreateKb}
+      navigation={bases.length > 0 ? (
         <KbNavColumn
           t={t}
-          scope={scope}
-          onScopeChange={selectScope}
           bases={bases}
           projects={projects}
           selectedId={selectedKbId}
@@ -1006,67 +1006,65 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
           error={listsError}
           onRetry={() => void loadLists(true)}
           busy={kbBusy}
-          collapsed={leftCollapsed}
-          onToggleCollapse={() => setLeftCollapsed((value) => !value)}
           activeProjectId={activeProjectId}
           onToggleFavorite={toggleFavorite}
           onRecover={recoverBase}
-          onNewKb={openCreateKb}
         />
-        {leftCollapsed ? (
-          <button
-            type="button"
-            className="kb-collapse-rail"
-            aria-label={t("cap.kb.expand")}
-            title={t("cap.kb.expand")}
-            onClick={() => setLeftCollapsed(false)}
-          >
-            ›
-          </button>
-        ) : null}
-      </div>
-
-      <div className="kb-docs-slot">
-        <DocListColumn
-          t={t}
-          base={selectedBase}
-          docs={docs}
-          total={docTotal}
-          hasMore={hasMore}
-          docsLoading={docsLoading}
-          docsMoreBusy={docsMoreBusy}
-          docsError={docsError}
-          listsLoading={listsLoading}
-          listsError={listsError}
-          globalKbCount={stats?.kbCount ?? null}
-          onRetryLists={() => void loadLists(true)}
-          onNewKb={openCreateKb}
-          onLoadDocs={loadDocs}
-          activeDocId={selectedDocId}
-          searchDraft={searchDraft}
-          onSearchDraftChange={setSearchDraft}
-          activeSearchQuery={activeSearchQuery}
-          searchResult={searchResult}
-          searchBusy={searchBusy}
-          searchMoreBusy={searchMoreBusy}
-          searchError={searchError}
-          onSearch={() => void runSearch()}
-          onClearSearch={clearSearch}
-          onLoadMoreSearch={() => void loadMoreSearch()}
-          status={docStatus}
-          onStatusChange={handleStatusChange}
-          sourceKind={docSourceKind}
-          onSourceKindChange={handleSourceKindChange}
-          onClearFilters={clearFilters}
-          onSelectDoc={(id, hit) => void selectDoc(id, hit)}
-          onImport={openImport}
-          onRebuild={() => void rebuildKb()}
-          rebuildBusy={rebuildBusy}
-          kbBusy={kbBusy}
-          onEditKb={openEditKb}
-          onDeleteKb={() => setDeleteKbOpen(true)}
-          onBackToNav={() => setMobilePane("nav")}
-        />
+      ) : null}
+    >
+      <div className={`kb-docs-slot${selectedBase ? "" : " is-scope-status"}`}>
+        {selectedBase ? (
+          <DocListColumn
+            t={t}
+            base={selectedBase}
+            docs={docs}
+            total={docTotal}
+            hasMore={hasMore}
+            docsLoading={docsLoading}
+            docsMoreBusy={docsMoreBusy}
+            docsError={docsError}
+            onLoadDocs={loadDocs}
+            activeDocId={selectedDocId}
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            activeSearchQuery={activeSearchQuery}
+            searchResult={searchResult}
+            searchBusy={searchBusy}
+            searchMoreBusy={searchMoreBusy}
+            searchError={searchError}
+            onSearch={() => void runSearch()}
+            onClearSearch={clearSearch}
+            onLoadMoreSearch={() => void loadMoreSearch()}
+            status={docStatus}
+            onStatusChange={handleStatusChange}
+            sourceKind={docSourceKind}
+            onSourceKindChange={handleSourceKindChange}
+            onClearFilters={clearFilters}
+            onSelectDoc={(id, hit) => void selectDoc(id, hit)}
+            onImport={openImport}
+            onRebuild={() => void rebuildKb()}
+            rebuildBusy={rebuildBusy}
+            kbBusy={kbBusy}
+            onEditKb={openEditKb}
+            onDeleteKb={() => setDeleteKbOpen(true)}
+            onBackToNav={() => setMobilePane("nav")}
+          />
+        ) : (
+          <KnowledgeScopeStatus
+            t={t}
+            scope={scope}
+            projectId={scopeContext.projectId}
+            projects={projects}
+            otherScopesHaveBases={scope !== "all" && (stats?.kbCount ?? 0) > 0}
+            loading={listsLoading}
+            error={listsError}
+            onShowAll={() => {
+              allScopesButton.current?.focus();
+              selectScope("all");
+            }}
+            onRetry={() => void loadLists(true)}
+          />
+        )}
       </div>
 
       {withDetail ? (
@@ -1106,6 +1104,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         base={kbDialog?.base ?? null}
         projects={projects}
         activeProjectId={activeProjectId}
+        defaultProjectId={kbDialog?.context.projectId ?? null}
         busy={kbBusy}
         onClose={() => setKbDialog(null)}
         onSubmit={submitKb}
@@ -1152,6 +1151,6 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         onConfirm={() => void deleteDoc()}
         onCancel={() => setDeleteDocOpen(false)}
       />
-    </div>
+    </KnowledgeWorkspaceFrame>
   );
 }

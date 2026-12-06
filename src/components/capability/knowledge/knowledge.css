@@ -9,18 +9,19 @@
  * 宽屏：
  * - 无文档：导航 + 文档列表两栏；
  * - 有文档：导航 + 文档列表 + 文档工作区三栏；
- * - 左栏折叠：30px rail + 剩余内容，rail 是隐藏面板的兄弟元素。
+ * - 第一行是通栏工具区；左栏折叠后工作区收回整列宽度。
  */
 .knowledge-section {
   display: grid;
   grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-2-5);
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
 }
 
-/* 根 Grid 只有三个槽位；通知/弹窗/浮层不得成为直接子节点。 */
+/* 通栏与工作槽位可缩小，通知和弹窗通过既有浮层呈现。 */
 .knowledge-section > * {
   min-width: 0;
   min-height: 0;
@@ -30,12 +31,12 @@
   grid-template-columns: minmax(190px, 230px) minmax(280px, 400px) minmax(420px, 1fr);
 }
 
-.knowledge-section.nav-collapsed {
-  grid-template-columns: 30px minmax(0, 1fr);
+.knowledge-section:is(.nav-collapsed, .without-base) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .knowledge-section.nav-collapsed.has-detail {
-  grid-template-columns: 30px minmax(280px, 400px) minmax(420px, 1fr);
+  grid-template-columns: minmax(280px, 400px) minmax(420px, 1fr);
 }
 
 /* 所有 slot 最小尺寸为 0：各列独立滚动，不让内容把网格撑破。 */
@@ -49,33 +50,19 @@
 }
 
 .kb-nav-slot > .kb-nav,
-.kb-docs-slot > .kb-docs,
+.kb-docs-slot > :is(.kb-docs, .kb-scope-status),
 .kb-detail-slot > .kb-detail {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
 }
 
-.kb-nav-slot.is-collapsed > .kb-nav {
+.kb-nav-slot.is-collapsed {
   display: none;
 }
 
-.kb-collapse-rail {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  width: 30px;
-  padding: var(--space-2) 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.kb-collapse-rail:hover {
-  border-color: var(--accent);
-  color: var(--text-primary);
+.kb-workspace-toolbar {
+  grid-column: 1 / -1;
 }
 
 /* ── 左栏：统计、分组与条目 ── */
@@ -84,14 +71,15 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: 0 var(--space-2-5);
+  padding: var(--space-2) var(--space-1) var(--space-1);
+  border-block-start: 1px solid var(--color-border-subtle);
 }
 
 .kb-stat-line {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--space-1) / 2);
   font-size: var(--font-size-micro);
 }
 
@@ -266,12 +254,6 @@
   white-space: nowrap;
 }
 
-.kb-empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1-5);
-}
-
 /* ── 主区域空态：无库引导 / 空库来源入口 ── */
 
 .kb-main-empty {
@@ -286,9 +268,6 @@
   text-align: left;
 }
 
-.kb-onboard {
-  max-width: 460px;
-}
 
 .kb-main-empty h3 {
   margin: 0;
@@ -627,9 +606,9 @@
   .knowledge-section.has-detail {
     grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
   }
-  .knowledge-section.nav-collapsed,
+  .knowledge-section:is(.nav-collapsed, .without-base),
   .knowledge-section.nav-collapsed.has-detail {
-    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .knowledge-section.has-detail .kb-docs-slot {
     display: none;
@@ -652,7 +631,7 @@
 @container cap-body (max-width: 760px) {
   .knowledge-section,
   .knowledge-section.has-detail,
-  .knowledge-section.nav-collapsed,
+  .knowledge-section:is(.nav-collapsed, .without-base),
   .knowledge-section.nav-collapsed.has-detail {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -666,13 +645,11 @@
   .knowledge-section[data-pane="detail"] .kb-detail-slot {
     display: flex;
   }
-  /* 窄屏忽略折叠状态：导航本身就是当前步骤。 */
-  .knowledge-section .kb-collapse-rail,
-  .knowledge-section .kb-nav-slot.is-collapsed > .kb-nav {
-    display: none;
-  }
-  .knowledge-section[data-pane="nav"] .kb-nav-slot.is-collapsed > .kb-nav {
+  .knowledge-section .kb-docs-slot.is-scope-status {
     display: flex;
+  }
+  .kb-workspace-toolbar .kb-toggle-nav {
+    display: none;
   }
   .kb-back {
     display: inline-flex;

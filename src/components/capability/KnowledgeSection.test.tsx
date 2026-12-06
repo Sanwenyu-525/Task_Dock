@@ -3,7 +3,7 @@
  */
 //! 知识库工作台专项整改（2026-12-01）：
 //! 作用域下推、列表/检索拆分、检索分页与去重、详情代次隔离、关闭详情、
-//! 无空详情列、窄屏步骤、折叠 rail、收藏/恢复不触发选择、无嵌套按钮、
+//! 无空详情列、窄屏步骤、收藏/恢复不触发选择、无嵌套按钮、
 //! 导入/删除刷新与索引分块诊断。
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -533,16 +533,6 @@ describe("KnowledgeSection 专项整改", () => {
     expect(document.querySelector(".kb-detail-slot")).toBeNull();
   });
 
-  it("折叠导航后由兄弟 rail 重新展开", async () => {
-    await renderList();
-    fireEvent.click(screen.getByRole("button", { name: "折叠侧栏" }));
-    const rail = await screen.findByRole("button", { name: "展开侧栏" });
-    expect(document.querySelector(".kb-nav-slot button button")).toBeNull();
-
-    fireEvent.click(rail);
-    expect(screen.getByText("知识库导航")).toBeTruthy();
-  });
-
   it("收藏与恢复是独立按钮，不触发知识库选择，也不存在嵌套按钮", async () => {
     api.capabilityKbList.mockResolvedValue([base, secondBase]);
     api.capabilityDocumentList.mockImplementation(async (kbId: string) =>
@@ -557,14 +547,6 @@ describe("KnowledgeSection 专项整改", () => {
     await waitFor(() => expect(api.capabilityKbSetFavorite).toHaveBeenCalledWith("kb2", true));    expect(api.capabilityDocumentList.mock.calls.length).toBe(before);
 
     expect(document.querySelector("button button")).toBeNull();
-  });
-
-  it("没有知识库时给出可执行的新建入口", async () => {
-    api.capabilityKbList.mockResolvedValue([]);
-    render(<KnowledgeSection />);
-    await screen.findByText("还没有知识库");
-    expect(within(document.querySelector(".kb-nav-slot") as HTMLElement).getAllByRole("button", { name: "新建知识库" })).toHaveLength(1);
-    expect(within(document.querySelector(".kb-docs-slot") as HTMLElement).getAllByRole("button", { name: "新建知识库" })).toHaveLength(1);
   });
 
   it("知识库为空时五种导入入口只出现一次，并显示库名与数量", async () => {
@@ -695,8 +677,8 @@ describe("KnowledgeSection 专项整改", () => {
   it("列表加载失败显示错误态而不是空库", async () => {
     api.capabilityKbList.mockRejectedValue(new Error("数据库不可用"));
     render(<KnowledgeSection />);
-    await screen.findByText("加载失败，请重试");
     await screen.findByText("知识库列表加载失败");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByText("还没有知识库")).toBeNull();
     expect(screen.getAllByRole("button", { name: "重试" }).length).toBeGreaterThan(0);
   });
@@ -730,6 +712,7 @@ describe("KnowledgeSection 专项整改", () => {
     );
     const section = document.querySelector(".knowledge-section") as HTMLElement;
     expect(Array.from(section.children).map((node) => node.className)).toEqual([
+      "kb-workspace-toolbar",
       "kb-nav-slot",
       "kb-docs-slot",
       "kb-detail-slot",
@@ -786,7 +769,7 @@ describe("KnowledgeSection 专项整改", () => {
     await screen.findByText("知识库列表加载失败");
     expect(screen.queryByText("资料库")).toBeNull();
     expect(screen.queryByText("设定.md")).toBeNull();
-    expect(screen.getByText("加载失败，请重试")).toBeTruthy();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
   it("快速切换知识库时旧文档请求不覆盖新库列表", async () => {

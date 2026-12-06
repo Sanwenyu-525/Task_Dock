@@ -136,12 +136,15 @@ export const messages = {
   "cap.kb.group.query": "Search and filters",
   "cap.kb.group.manage": "Document management",
   "cap.kb.onboarding.title": "Create your first knowledge base",
-  "cap.kb.onboarding.hint":
-    "A knowledge base indexes files, notes and captures into a searchable document workspace. Create one, then import from any of the five sources.",
-  "cap.kb.onboarding.cta": "New knowledge base",
-  "cap.kb.scopeEmpty.title": "No knowledge base in this scope",
-  "cap.kb.scopeEmpty.hint":
-    "Switch to All to browse existing knowledge bases, or create one in this scope.",
+  "cap.kb.onboarding.hint": "Create a knowledge base to add files, notes, or text and search their contents.",
+  "cap.kb.scopeEmpty.project.title": "No knowledge bases in this project",
+  "cap.kb.scopeEmpty.projectNamedTitle": "No knowledge bases in {name}",
+  "cap.kb.scopeEmpty.project.hint": "Create a knowledge base for this project, then add files, notes, or text.",
+  "cap.kb.scopeEmpty.global.title": "No global knowledge bases",
+  "cap.kb.scopeEmpty.global.hint": "Choose Global when creating a knowledge base to make it available across projects.",
+  "cap.kb.scopeEmpty.unowned.title": "No unassigned knowledge bases",
+  "cap.kb.scopeEmpty.unowned.hint": "Knowledge bases that need to be reassigned appear here.",
+  "cap.kb.scopeEmpty.showAll": "View all knowledge bases",
   "cap.kb.emptyKb.title": "\"{name}\" is empty",
   "cap.kb.emptyKb.count": "{count} docs",
   "cap.kb.emptyKb.hint":
