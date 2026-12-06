@@ -39,6 +39,8 @@ export interface LifeDocumentLink {
   /** 原图实际传输到桌面后的稳定引用；未传输时为 null。 */
   remote_ref: string | null;
   remote_source: "shelf_item" | "file" | null;
+  /** 互传记录是否仍在当前桌面数据库，旧桌面响应可能未提供。 */
+  local_file_available?: boolean | null;
   transfer_state: "local" | "metadata_only" | "transferred" | "missing";
   created_at: string;
   updated_at: string;
@@ -225,10 +227,11 @@ export const lifeDocumentLinkDelete = (linkId: string) =>
 export const lifeDocumentLinkGet = (linkId: string) =>
   invoke<LifeDocumentLink | null>("life_document_link_get", { linkId });
 
-export const lifeDocumentLinksList = (ownerType?: string | null, ownerId?: string | null) =>
+export const lifeDocumentLinksList = (ownerType?: string | null, ownerId?: string | null, page?: { offset: number; limit: number }) =>
   invoke<LifeDocumentLink[]>("life_document_links_list", {
     ownerType: ownerType ?? null,
     ownerId: ownerId ?? null,
+    ...page,
   });
 
 /**

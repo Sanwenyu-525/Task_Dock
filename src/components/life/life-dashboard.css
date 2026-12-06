@@ -105,6 +105,35 @@
   min-width: 0;
 }
 
+.life-receipt-list > li,
+.life-receipt-pages {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.life-receipt-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.life-link-open svg,
+.life-receipt-row > svg {
+  flex: none;
+}
+
+.life-link-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.life-receipt-pages {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+}
+
 .life-section {
   padding: var(--space-4);
   border: 1px solid var(--color-border-default);
@@ -166,8 +195,13 @@
   overflow-y: auto;
 }
 
+.life-receipt-list {
+  overflow-x: hidden;
+}
+
 .life-detail {
   max-height: 50vh;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 

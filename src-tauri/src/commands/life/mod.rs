@@ -212,7 +212,12 @@ pub(crate) const MAX_QUANTITY_INT_DIGITS: usize = 12;
 // ── 查询实现 ────────────────────────────────────────────────
 
 const ITEM_SUMMARY_SQL: &str = r#"
-WITH purchases AS (
+WITH item_events AS (
+  SELECT ei.item_id, COUNT(DISTINCT ei.event_id) AS cnt
+  FROM life_event_items ei JOIN life_events e ON e.id = ei.event_id
+  WHERE e.event_type = 'purchase' AND e.deleted_at IS NULL
+  GROUP BY ei.item_id
+), purchases AS (
   SELECT ei.item_id AS item_id,
          e.id AS event_id,
          e.occurred_at AS occurred_at,
@@ -225,9 +230,9 @@ WITH purchases AS (
          ei.amount_scale AS amount_scale,
          ROW_NUMBER() OVER (
            PARTITION BY ei.item_id
-           ORDER BY e.occurred_at DESC, e.created_at DESC, e.id DESC
+           ORDER BY e.occurred_at DESC, e.created_at DESC, e.id DESC, ei.id ASC
          ) AS rn,
-         COUNT(*) OVER (PARTITION BY ei.item_id) AS cnt
+         (SELECT ie.cnt FROM item_events ie WHERE ie.item_id = ei.item_id) AS cnt
   FROM life_event_items ei
   JOIN life_events e ON e.id = ei.event_id
   WHERE e.event_type = 'purchase' AND e.deleted_at IS NULL
@@ -235,7 +240,9 @@ WITH purchases AS (
 SELECT i.id, i.name, i.normalized_name, i.category, i.note, i.aliases, i.updated_at,
        p.occurred_at, p.quantity_value, p.quantity_unit, p.unit_price_minor,
        p.total_price_minor, p.currency, p.amount_scale, p.cnt,
-       (SELECT p2.occurred_at FROM purchases p2 WHERE p2.item_id = i.id AND p2.rn = 2) AS prev_at
+       (SELECT p2.occurred_at FROM purchases p2
+         WHERE p2.item_id = i.id AND p2.event_id <> p.event_id
+         ORDER BY p2.rn LIMIT 1) AS prev_at
 FROM life_items i
 LEFT JOIN purchases p ON p.item_id = i.id AND p.rn = 1
 WHERE i.deleted_at IS NULL
@@ -280,70 +287,7 @@ pub fn life_events_recent(
     event_type: Option<String>,
 ) -> AppResult<Vec<LifeEventSummary>> {
     let limit = limit.unwrap_or(20).clamp(1, 100) as i64;
-    db.with_read(|conn| {
-        let mut stmt = conn.prepare(
-            "SELECT e.id, e.event_type, e.title, e.description, e.occurred_at, e.merchant,
-                    (SELECT GROUP_CONCAT(ei.item_name_snapshot, '、')
-                       FROM life_event_items ei WHERE ei.event_id = e.id),
-                    (SELECT COUNT(*) FROM life_document_links l
-                       WHERE l.owner_type = 'event' AND l.owner_id = e.id AND l.deleted_at IS NULL)
-             FROM life_events e
-             WHERE e.deleted_at IS NULL AND (?1 IS NULL OR e.event_type = ?1)
-             ORDER BY e.occurred_at DESC, e.created_at DESC, e.id DESC
-             LIMIT ?2",
-        )?;
-        let mut rows = stmt
-            .query_map(params![event_type, limit], |row| {
-                let names: Option<String> = row.get(6)?;
-                Ok(LifeEventSummary {
-                    id: row.get(0)?,
-                    event_type: row.get(1)?,
-                    title: row.get(2)?,
-                    description: row.get(3)?,
-                    occurred_at: row.get(4)?,
-                    merchant: row.get(5)?,
-                    item_names: names
-                        .unwrap_or_default()
-                        .split('、')
-                        .filter(|s| !s.is_empty())
-                        .map(|s| s.to_string())
-                        .collect(),
-                    total_price_minor: None,
-                    currency: String::new(),
-                    amount_scale: 2,
-                    totals: Vec::new(),
-                    link_count: row.get::<_, Option<i64>>(7)?.unwrap_or(0),
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        drop(stmt);
-
-        // 金额按币种在 Rust 侧分组，不在 SQL 里 SUM/MAX：SQL 无法表达「不同货币不可相加」。
-        // 事件上限 100，逐事件读取明细是本地小查询，换取规则可测试、可解释。
-        let mut items_stmt = conn.prepare(
-            "SELECT total_price_minor, currency, amount_scale
-               FROM life_event_items WHERE event_id = ?1",
-        )?;
-        for summary in &mut rows {
-            let entries = items_stmt
-                .query_map(params![summary.id], |row| {
-                    Ok((
-                        row.get::<_, Option<i64>>(0)?,
-                        row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                        row.get::<_, Option<i64>>(2)?.unwrap_or(2),
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            summary.totals = group_currency_totals(&entries)?;
-            if summary.totals.len() == 1 {
-                let only = &summary.totals[0];
-                summary.total_price_minor = Some(only.total_price_minor);
-                summary.currency = only.currency.clone();
-                summary.amount_scale = only.amount_scale;
-            }
-        }
-        Ok(rows)
-    })
+    db.with_read(|conn| queries::recent_events(conn, limit, event_type))
 }
 
 #[tauri::command]
@@ -440,7 +384,6 @@ pub fn life_event_create(
 
     let event_id = format!("le_{}", Uuid::new_v4());
     let now = now_iso();
-    let db_ref: &Db = &**db;
     db.with_transaction(|conn| {
         conn.execute(
             "INSERT INTO life_events
@@ -451,7 +394,7 @@ pub fn life_event_create(
         for item in &items {
             let (item_id, snapshot) = resolve_item_in_tx(conn, item, &now)?;
             let (quantity, unit, unit_price, total_price, currency, amount_scale, note) =
-                build_event_item_values(db_ref, item)?;
+                build_event_item_values(conn, item)?;
             let row_id = format!("lei_{}", Uuid::new_v4());
             conn.execute(
                 "INSERT INTO life_event_items
@@ -486,176 +429,7 @@ pub fn life_event_update(
     event_id: String,
     input: LifeEventInput,
 ) -> AppResult<LifeEventDetail> {
-    let now = now_iso();
-    let db_ref: &Db = &**db;
-    db.with_transaction(|conn| {
-        let existing = load_event(conn, &event_id)?
-            .ok_or_else(|| AppError::NotFound("生活记录不存在或已删除".into()))?;
-        let event_type = match input.event_type.as_deref() {
-            Some("maintenance") => "maintenance",
-            Some("general") => "general",
-            Some("purchase") => "purchase",
-            None => existing.event_type.as_str(),
-            Some(other) => {
-                return Err(AppError::Validation(format!("不支持的事件类型：{}", other)))
-            }
-        };
-        let occurred_at = match input
-            .occurred_at
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-        {
-            Some(raw) => parse_occurred_at(raw)?,
-            None => existing.occurred_at.clone(),
-        };
-        let title = input
-            .title
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(existing.title.as_str())
-            .to_string();
-        validate_text(&title, "标题", 120)?;
-        let description = input
-            .description
-            .as_deref()
-            .map(str::trim)
-            .unwrap_or(existing.description.as_str())
-            .to_string();
-        validate_text(&description, "描述", 2000)?;
-        let merchant = input
-            .merchant
-            .as_deref()
-            .map(str::trim)
-            .unwrap_or(existing.merchant.as_str())
-            .to_string();
-        validate_text(&merchant, "商家", 80)?;
-        conn.execute(
-            "UPDATE life_events
-             SET event_type = ?1, title = ?2, description = ?3, occurred_at = ?4,
-                 merchant = ?5, updated_at = ?6
-             WHERE id = ?7 AND deleted_at IS NULL",
-            params![
-                event_type,
-                title,
-                description,
-                occurred_at,
-                merchant,
-                now,
-                event_id
-            ],
-        )?;
-
-        if let Some(new_items) = input.items.as_ref() {
-            if event_type == "purchase" && new_items.is_empty() {
-                return Err(AppError::Validation("购买记录至少需要一个商品".into()));
-            }
-            let current = load_event_items(conn, &event_id)?;
-            let shared = current.len().min(new_items.len());
-            for index in 0..shared {
-                let item = &new_items[index];
-                let row = &current[index];
-                let (item_id, snapshot) = match item
-                    .item_id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
-                    Some(id) => {
-                        let name: Option<String> = conn
-                            .query_row(
-                                "SELECT name FROM life_items WHERE id = ?1 AND deleted_at IS NULL",
-                                params![id],
-                                |r| r.get(0),
-                            )
-                            .optional()?;
-                        match name {
-                            Some(name) => (Some(id.to_string()), name),
-                            None => {
-                                // 显式 ID 失效：只有调用方同时给了新名称时才重建商品，
-                                // 否则如实报错，不静默回退到旧快照。
-                                if item
-                                    .name
-                                    .as_deref()
-                                    .map(str::trim)
-                                    .filter(|s| !s.is_empty())
-                                    .is_some()
-                                {
-                                    let (new_id, snapshot) = resolve_item_in_tx(conn, item, &now)?;
-                                    (Some(new_id), snapshot)
-                                } else {
-                                    return Err(AppError::NotFound(
-                                        "关联商品不存在或已删除".into(),
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                    None => {
-                        let (new_id, snapshot) = resolve_item_in_tx(conn, item, &now)?;
-                        (Some(new_id), snapshot)
-                    }
-                };
-                let (quantity, unit, unit_price, total_price, currency, amount_scale, note) =
-                    build_event_item_values(db_ref, item)?;
-                conn.execute(
-                    "UPDATE life_event_items
-                     SET item_id = ?1, item_name_snapshot = ?2, quantity_value = ?3,
-                         quantity_unit = ?4, unit_price_minor = ?5, total_price_minor = ?6,
-                         currency = ?7, amount_scale = ?8, note = ?9, updated_at = ?10
-                     WHERE id = ?11",
-                    params![
-                        item_id,
-                        snapshot,
-                        quantity,
-                        unit,
-                        unit_price,
-                        total_price,
-                        currency,
-                        amount_scale,
-                        note,
-                        now,
-                        row.id
-                    ],
-                )?;
-            }
-            for item in new_items.iter().skip(shared) {
-                let (item_id, snapshot) = resolve_item_in_tx(conn, item, &now)?;
-                let (quantity, unit, unit_price, total_price, currency, amount_scale, note) =
-                    build_event_item_values(db_ref, item)?;
-                conn.execute(
-                    "INSERT INTO life_event_items
-                     (id, event_id, item_id, item_name_snapshot, quantity_value, quantity_unit,
-                      unit_price_minor, total_price_minor, currency, amount_scale, note,
-                      created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
-                    params![
-                        format!("lei_{}", Uuid::new_v4()),
-                        event_id,
-                        item_id,
-                        snapshot,
-                        quantity,
-                        unit,
-                        unit_price,
-                        total_price,
-                        currency,
-                        amount_scale,
-                        note,
-                        now
-                    ],
-                )?;
-            }
-            // 用户显式提交的 items 是完整列表：多余旧行按删除处理（触发器写墓碑）。
-            for row in current.iter().skip(shared) {
-                conn.execute(
-                    "DELETE FROM life_event_items WHERE id = ?1",
-                    params![row.id],
-                )?;
-            }
-        }
-        Ok(())
-    })?;
-    db.with_read(|conn| load_event_detail(conn, &event_id))
+    event_update::update_life_event(&db, event_id, input)
 }
 
 #[tauri::command]
@@ -826,8 +600,18 @@ pub fn life_document_links_list(
     db: State<'_, Arc<Db>>,
     owner_type: Option<String>,
     owner_id: Option<String>,
+    offset: Option<u32>,
+    limit: Option<u32>,
 ) -> AppResult<Vec<LifeDocumentLink>> {
-    db.with_read(|conn| load_links(conn, owner_type.as_deref(), owner_id.as_deref()))
+    db.with_read(|conn| {
+        load_links_page(
+            conn,
+            owner_type.as_deref(),
+            owner_id.as_deref(),
+            i64::from(offset.unwrap_or(0)),
+            i64::from(limit.unwrap_or(200)),
+        )
+    })
 }
 
 // ── 测试 ────────────────────────────────────────────────────
@@ -835,6 +619,13 @@ pub fn life_document_links_list(
 #[cfg(test)]
 #[path = "../life_tests.rs"]
 mod tests;
+
+mod queries;
+pub use queries::{load_link, load_links, load_links_page, map_link_row, LINK_COLUMNS};
+mod event_update;
+pub use event_update::{build_event_item_values, resolve_currency};
+#[cfg(test)]
+mod audit_tests;
 
 mod part_01;
 mod part_02;

@@ -383,6 +383,8 @@ pub struct LifeDocumentLink {
     /// 原图实际传输到桌面后的稳定引用；未传输时为 None。
     pub remote_ref: Option<String>,
     pub remote_source: Option<String>,
+    /// file 远端引用对应的本机已接收记录是否仍可用；其它来源不派生。
+    pub local_file_available: Option<bool>,
     pub transfer_state: String,
     pub created_at: String,
     pub updated_at: String,
@@ -759,63 +761,6 @@ pub fn load_event_items(conn: &Connection, event_id: &str) -> AppResult<Vec<Life
     Ok(rows)
 }
 
-pub fn load_links(
-    conn: &Connection,
-    owner_type: Option<&str>,
-    owner_id: Option<&str>,
-) -> AppResult<Vec<LifeDocumentLink>> {
-    let mut sql = String::from(
-        "SELECT id, owner_type, owner_id, document_ref, document_source, document_name,
-                mime, byte_size, remote_ref, remote_source, transfer_state, created_at, updated_at
-         FROM life_document_links WHERE deleted_at IS NULL",
-    );
-    if owner_type.is_some() {
-        sql.push_str(" AND owner_type = ?1");
-    }
-    if owner_id.is_some() {
-        if owner_type.is_some() {
-            sql.push_str(" AND owner_id = ?2");
-        } else {
-            sql.push_str(" AND owner_id = ?1");
-        }
-    }
-    sql.push_str(" ORDER BY created_at DESC, id DESC LIMIT 200");
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = match (owner_type, owner_id) {
-        (Some(t), Some(i)) => stmt
-            .query_map(params![t, i], map_link_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?,
-        (Some(t), None) => stmt
-            .query_map(params![t], map_link_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?,
-        (None, Some(i)) => stmt
-            .query_map(params![i], map_link_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?,
-        (None, None) => stmt
-            .query_map([], map_link_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?,
-    };
-    Ok(rows)
-}
-
-pub fn map_link_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LifeDocumentLink> {
-    Ok(LifeDocumentLink {
-        id: row.get(0)?,
-        owner_type: row.get(1)?,
-        owner_id: row.get(2)?,
-        document_ref: row.get(3)?,
-        document_source: row.get(4)?,
-        document_name: row.get(5)?,
-        mime: row.get(6)?,
-        byte_size: row.get(7)?,
-        remote_ref: row.get(8)?,
-        remote_source: row.get(9)?,
-        transfer_state: row.get(10)?,
-        created_at: row.get(11)?,
-        updated_at: row.get(12)?,
-    })
-}
-
 pub fn load_event(conn: &Connection, event_id: &str) -> AppResult<Option<LifeEvent>> {
     let mut stmt = conn.prepare(
         "SELECT id, event_type, title, description, occurred_at, merchant, source,
@@ -838,17 +783,4 @@ pub fn load_event(conn: &Connection, event_id: &str) -> AppResult<Option<LifeEve
         })
         .optional()?;
     Ok(row)
-}
-
-pub fn load_link(conn: &Connection, link_id: &str) -> AppResult<Option<LifeDocumentLink>> {
-    let link = conn
-        .query_row(
-            "SELECT id, owner_type, owner_id, document_ref, document_source, document_name,
-                    mime, byte_size, remote_ref, remote_source, transfer_state, created_at, updated_at
-             FROM life_document_links WHERE id = ?1 AND deleted_at IS NULL",
-            params![link_id],
-            map_link_row,
-        )
-        .optional()?;
-    Ok(link)
 }

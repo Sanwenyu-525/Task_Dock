@@ -322,11 +322,10 @@
 }
 
 .life-history-list li {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: var(--space-2) 56px var(--space-2) 2px;
+  padding: var(--space-2) 2px;
   border-bottom: 1px solid var(--border-subtle);
   min-width: 0;
 }
@@ -360,10 +359,9 @@
 
 .life-history-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 2px;
-  position: absolute;
-  top: 6px;
-  right: 0;
 }
 
 .life-detail-links {
@@ -380,6 +378,7 @@
 
 .life-link-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
@@ -413,7 +412,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
-  flex: 1 1 auto;
+  flex: 1 1 8rem;
   min-width: 0;
   padding: 5px 7px;
   border: 1px solid var(--border-subtle);
@@ -436,6 +435,7 @@
 .life-banner {
   display: flex;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 7px;
   padding: var(--space-2) var(--space-2-5);

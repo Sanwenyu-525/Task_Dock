@@ -31,7 +31,7 @@ fn insert_purchase(
         )?;
         let (item_id, snapshot) = resolve_item_in_tx(conn, &item, &now)?;
         let (quantity, unit, unit_price, total_price, currency_value, amount_scale, note) =
-            build_event_item_values(db, &item)?;
+            build_event_item_values(conn, &item)?;
         conn.execute(
             "INSERT INTO life_event_items
              (id, event_id, item_id, item_name_snapshot, quantity_value, quantity_unit,
@@ -341,21 +341,6 @@ fn empty_db_has_no_items_and_no_demo_data() {
         .with_read(|conn| list_life_items_inner(conn, &LifeItemFilter::default()))
         .unwrap();
     assert!(items.is_empty(), "空库不得返回任何示例商品");
-}
-
-#[test]
-fn amount_without_currency_and_default_requires_explicit_choice() {
-    let db = Db::open_in_memory().unwrap();
-    let item = LifeItemInput {
-        name: Some("大米".into()),
-        total_price: Some("48".into()),
-        ..Default::default()
-    };
-    let err = build_event_item_values(&db, &item).unwrap_err();
-    match err {
-        AppError::Validation(message) => assert!(message.contains("请选择货币")),
-        other => panic!("期望校验错误，实际 {other:?}"),
-    }
 }
 
 #[test]
@@ -774,7 +759,10 @@ fn contract_money_parsing() {
                 total_price: Some(vector.input.clone()),
                 ..Default::default()
             };
-            let message = validation_text(build_event_item_values(db, &item).unwrap_err());
+            let message = validation_text(
+                db.with_read(|conn| build_event_item_values(conn, &item))
+                    .unwrap_err(),
+            );
             assert!(
                 message.contains(&pattern),
                 "空货币金额 {:?} 的错误信息不符：{message}",

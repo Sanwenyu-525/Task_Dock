@@ -652,6 +652,9 @@ fn patch_money(patch: &Map<String, Value>, key: &str) -> AppResult<Option<i64>> 
     match patch_i64(patch, key)? {
         None => Ok(None),
         Some(value) if value < 0 => Err(AppError::Validation(format!("{key} 不能为负数"))),
+        Some(value) if value > crate::commands::life::MAX_AMOUNT_MINOR => {
+            Err(AppError::Validation(format!("{key} 金额超出可用范围")))
+        }
         Some(value) => Ok(Some(value)),
     }
 }
@@ -1195,6 +1198,9 @@ fn insert_life_document_link_from_patch(conn: &Connection, op: &SyncOp) -> AppRe
         .trim()
         .to_string();
     let byte_size = patch_i64(&op.patch, "byteSize")?;
+    if byte_size.is_some_and(|size| size < 0) {
+        return Err(AppError::Validation("byteSize 不能为负数".into()));
+    }
     let remote_ref = match patch_string(&op.patch, "remoteRef")? {
         Some(value) if !value.trim().is_empty() => {
             let trimmed = value.trim().to_string();
@@ -1220,6 +1226,11 @@ fn insert_life_document_link_from_patch(conn: &Connection, op: &SyncOp) -> AppRe
     let transfer_state = validate_transfer_state(
         &patch_string(&op.patch, "transferState")?.unwrap_or_else(|| "metadata_only".to_string()),
     )?;
+    if transfer_state == "transferred" && (remote_ref.is_none() || remote_source.is_none()) {
+        return Err(AppError::Validation(
+            "已传输票据必须带远端引用和来源".into(),
+        ));
+    }
     let created_at = patch_iso_optional(&op.patch, "createdAt")?.unwrap_or_else(now_iso);
     let updated_at =
         patch_iso_optional(&op.patch, "updatedAt")?.unwrap_or_else(|| created_at.clone());
@@ -1299,6 +1310,9 @@ fn update_life_document_link_from_patch(
     } else {
         row.byte_size
     };
+    if byte_size.is_some_and(|size| size < 0) {
+        return Err(AppError::Validation("byteSize 不能为负数".into()));
+    }
     let remote_ref = if patch.contains_key("remoteRef") {
         match patch_string(patch, "remoteRef")? {
             Some(value) if !value.trim().is_empty() => {
@@ -1333,6 +1347,11 @@ fn update_life_document_link_from_patch(
         Some(value) => validate_transfer_state(&value)?,
         None => row.transfer_state.clone(),
     };
+    if transfer_state == "transferred" && (remote_ref.is_none() || remote_source.is_none()) {
+        return Err(AppError::Validation(
+            "已传输票据必须带远端引用和来源".into(),
+        ));
+    }
     let now = now_iso();
     conn.execute(
         "UPDATE life_document_links
@@ -1364,49 +1383,5 @@ fn update_life_document_link_from_patch(
 fn _life_event_input_contract_marker(_input: &LifeEventInput) {}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn patch(key: &str, value: serde_json::Value) -> serde_json::Map<String, Value> {
-        let mut map = serde_json::Map::new();
-        map.insert(key.to_string(), value);
-        map
-    }
-
-    #[test]
-    fn patch_quantity_keeps_legacy_zero_without_accepting_garbage() {
-        // 同步复制的是既有记录，不能因为输入层现在要求正数就让历史 0 卡住同步。
-        assert_eq!(
-            patch_quantity(
-                &patch("quantityValue", Value::String("0".into())),
-                "quantityValue"
-            )
-            .unwrap()
-            .as_deref(),
-            Some("0")
-        );
-        assert_eq!(
-            patch_quantity(
-                &patch("quantityValue", Value::String("5.500".into())),
-                "quantityValue"
-            )
-            .unwrap()
-            .as_deref(),
-            Some("5.5")
-        );
-        assert_eq!(
-            patch_quantity(&patch("quantityValue", Value::Null), "quantityValue").unwrap(),
-            None
-        );
-        assert!(patch_quantity(
-            &patch("quantityValue", Value::String("1,000".into())),
-            "quantityValue"
-        )
-        .is_err());
-        assert!(patch_quantity(
-            &patch("quantityValue", Value::String("1e3".into())),
-            "quantityValue"
-        )
-        .is_err());
-    }
-}
+#[path = "life_sync_audit_tests.rs"]
+mod tests;

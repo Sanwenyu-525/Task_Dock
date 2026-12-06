@@ -455,7 +455,7 @@ fn search_hits_life_items_events_and_receipts_with_stable_target_ids() {
             )?;
             c.execute(
                 "INSERT INTO life_event_items (id,event_id,item_id,item_name_snapshot,quantity_value,quantity_unit,total_price_minor,currency,created_at,updated_at) \
-                 VALUES ('lei1','le1','li1','大米','5','kg',4800,'CNY','2026-11-16T00:00:00Z','2026-11-16T00:00:00Z')",
+                 SELECT value,'le1','li1','大米','5','kg',4800,'CNY','2026-11-16T00:00:00Z','2026-11-16T00:00:00Z' FROM json_each('[\"lei1\",\"lei2\"]')",
                 [],
             )?;
             c.execute(
@@ -476,9 +476,9 @@ fn search_hits_life_items_events_and_receipts_with_stable_target_ids() {
     let rs = run_search(&db, "大米", &["life".into()], 0).unwrap();
     assert_eq!(rs.groups.len(), 1);
     let items = &rs.groups[0].items;
-    assert!(items
-        .iter()
-        .any(|i| i.kind == "life_item" && i.target_id.as_deref() == Some("li1")));
+    let product = items.iter().find(|i| i.kind == "life_item").unwrap();
+    assert_eq!(product.target_id.as_deref(), Some("li1"));
+    assert!(product.subtitle.contains("共 1 次"));
     assert!(items
         .iter()
         .any(|i| i.kind == "life_event" && i.target_id.as_deref() == Some("le1")));

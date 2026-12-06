@@ -112,6 +112,47 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("生活页独立查询与保活刷新", () => {
+  it("概览和票据同时失败仍能使用购买与待办，重试仅重读失败区块", async () => {
+    vi.mocked(life.lifeOverview).mockRejectedValueOnce(new Error("统计失败"));
+    vi.mocked(life.lifeDocumentLinksList).mockRejectedValueOnce(new Error("票据失败")).mockResolvedValue([link]);
+    render(<LifePanel />);
+    await screen.findByText(/概览读取失败/);
+    expect(await screen.findByText("交水费")).toBeTruthy();
+    expect(document.querySelector(".life-event-row")?.textContent).toContain("大米");
+    const receipts = screen.getByRole("region", { name: "票据资料" });
+    fireEvent.click(within(receipts).getByRole("button", { name: "重试" }));
+    await within(receipts).findByText("新小票.jpg");
+    expect(life.lifeEventsRecent).toHaveBeenCalledTimes(1);
+    expect(life.lifeOverview).toHaveBeenCalledTimes(1);
+  });
+
+  it("翻页可定位旧票据所属商品，返回上一页重新读取对应区间", async () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ ...link, id: String(i), document_name: `票据${i}.jpg` }));
+    vi.mocked(life.lifeDocumentLinksList).mockImplementation(async (type, _id, page) =>
+      type === "item" ? [many[7]] : many.slice(page?.offset, (page?.offset ?? 0) + (page?.limit ?? 200)));
+    render(<LifePanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "下一页票据" }));
+    fireEvent.click(await screen.findByRole("button", { name: "查看票据7.jpg关联的商品" }));
+    await waitFor(() => expect(document.querySelector(".life-link-row.is-focused")?.textContent).toContain("票据7.jpg"));
+    fireEvent.click(screen.getByRole("button", { name: "上一页票据" }));
+    await screen.findByRole("button", { name: "查看票据0.jpg关联的商品" });
+  });
+
+  it("保活隐藏时保留搜索意图，定位失败会关闭先前商品详情", async () => {
+    const wrap = (visible: boolean) => <WorkbenchPageActiveContext.Provider value={visible}><LifePanel /></WorkbenchPageActiveContext.Provider>;
+    const view = render(wrap(true));
+    await openHistory();
+    view.rerender(wrap(false));
+    act(() => useGlobalSearchStore.setState({ pendingLocate: { category: "life", id: "old", kind: "life_receipt",
+      parentId: "removed", keyword: "旧票据.jpg", token: 1, workspaceProjectId: null } }));
+    expect(life.lifeDocumentLinkGet).not.toHaveBeenCalled();
+    expect(useGlobalSearchStore.getState().pendingLocate?.id).toBe("old");
+    vi.mocked(life.lifeDocumentLinkGet).mockResolvedValue(null);
+    view.rerender(wrap(true));
+    await screen.findByText(/该票据关联已被解除/);
+    expect(screen.queryByRole("button", { name: "编辑 大米" })).toBeNull();
+    expect((screen.getByLabelText("搜索商品") as HTMLInputElement).value).toBe("");
+  });
   it("主动搜索回到商品列表，且只重查商品，不牵连其他区块", async () => {
     render(<LifePanel />);
     await openHistory();
@@ -223,12 +264,39 @@ describe("生活购买编辑与票据", () => {
     expect(life.lifeEventUpdate).not.toHaveBeenCalled();
   });
 
+  it("关联票据在暂存架按类型读取，可翻到较早文件并关联", async () => {
+    const older = { ...receipt, id: "older-file", display_name: "旧发票.pdf", kind: "file" as const };
+    vi.mocked(bridge.shelfList).mockImplementation(async (opts) => {
+      if (opts?.kind !== "file") return { items: [], total: 0 };
+      return { items: opts.offset ? [older] : Array.from({ length: 50 }, (_, i) => ({
+        ...older, id: `new-${i}`, display_name: `收据 ${i}`,
+      })), total: 51 };
+    });
+    render(<LifePanel />);
+    await openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "添加票据" }));
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多暂存文件" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /旧发票/ }));
+    fireEvent.click(screen.getByRole("button", { name: "关联" }));
+    await waitFor(() => expect(life.lifeDocumentLinkCreate).toHaveBeenCalledWith(expect.objectContaining({ document_ref: older.id })));
+  });
+
+  it("恢复后缺少本机互传记录的票据显示缺失，点击时提示重发", async () => {
+    vi.mocked(life.lifeDocumentLinksList).mockResolvedValue([{ ...link, document_source: "capture_asset",
+      transfer_state: "metadata_only", remote_source: "file", remote_ref: "expired", local_file_available: false }]);
+    render(<LifePanel />);
+    const missing = await screen.findByText("本机无互传记录");
+    fireEvent.click(missing);
+    expect(bridge.mobileFileReveal).not.toHaveBeenCalled();
+    expect(useUiStore.getState().showToast).toHaveBeenCalledWith(expect.stringContaining("手机原图"), { kind: "warning" });
+  });
+
   it("再次购买读取票据，预填商品后仍能关联本次新票据", async () => {
     render(<LifePanel />);
     await openHistory();
     fireEvent.click(screen.getByRole("button", { name: "记录本次购买" }));
     await screen.findByRole("dialog", { name: "记录购买" });
-    await waitFor(() => expect(bridge.shelfList).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(bridge.shelfList).toHaveBeenCalledWith({ kind: "image", offset: 0, limit: 50, sort: "recent" }));
     expect((screen.getByLabelText(/^商品名称/) as HTMLInputElement).value).toBe("大米");
     expect((screen.getByLabelText("单位") as HTMLInputElement).value).toBe("kg");
     expect((screen.getByLabelText("数量") as HTMLInputElement).value).toBe("");

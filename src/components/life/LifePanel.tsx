@@ -27,10 +27,7 @@ import {
   lifeEventDelete,
   lifeEventDetail,
   lifeEventUpdate,
-  lifeEventsRecent,
   lifeItemHistory,
-  lifeItemsList,
-  lifeOverview,
   formatLifeDate,
   formatMoneyMinor,
   type LifeDocumentLink,
@@ -39,13 +36,10 @@ import {
   type LifeEventSummary,
   type LifeItemHistory,
   type LifeItemSummary,
-  type LifeOverview,
 } from "../../lib/lifeBridge";
 import {
-  listTasks,
   mobileFileReveal,
   shelfGetItem,
-  shelfList,
   shelfOpenItem,
   shelfReadImage,
   toggleTask,
@@ -59,14 +53,15 @@ import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import { useUiStore } from "../../store/useUiStore";
 import { ConfirmDialog, Dialog, EmptyState, SearchField, Select } from "../ui";
 import ShelfImageLightbox from "../shelf/ShelfImageLightbox";
-import { LifeStats, RecentPurchases, LifeTasks, LifeReceipts } from "./LifeDashboardSections";
+import { useLifeDashboard, LIFE_CATEGORY } from "./useLifeDashboard";
+import { useReceiptChoices } from "./useReceiptChoices";
+import { LifeReadStatus, LifeStats, RecentPurchases, LifeTasks, LifeReceipts } from "./LifeDashboardSections";
 import { receiptStateInfo } from "./receiptState";
 import "./life-ui.css";
 import "./life-dashboard.css";
 
 export { receiptStateInfo, type ReceiptAction, type ReceiptState } from "./receiptState";
 
-const LIFE_CATEGORY = "生活";
 const CURRENCY_OPTIONS = [
   { value: "CNY", label: "CNY 人民币" },
   { value: "USD", label: "USD 美元" },
@@ -155,6 +150,13 @@ function emptyForm(currency: string): PurchaseForm {
   };
 }
 
+// 详情只预载最近的关联。定向打开较老的票据时，再按 ID 读取并确认归属。
+async function includeFocusedReceipt(links: LifeDocumentLink[], id: string | null, type: "item" | "event", owner: string) {
+  if (!id || links.some(link => link.id === id)) return links;
+  const target = await lifeDocumentLinkGet(id);
+  return target?.owner_type === type && target.owner_id === owner ? [...links, target] : links;
+}
+
 export default function LifePanel() {
   const pageActive = useWorkbenchPageActive() ?? true;
   const settings = useSettingsStore((s) => s.settings);
@@ -163,22 +165,19 @@ export default function LifePanel() {
 
   const defaultCurrency = (settings?.life_default_currency ?? "").trim().toUpperCase();
 
-  const [items, setItems] = useState<LifeItemSummary[]>([]);
-  const [overview, setOverview] = useState<LifeOverview | null>(null);
-  const [events, setEvents] = useState<LifeEventSummary[]>([]);
-  const [links, setLinks] = useState<LifeDocumentLink[]>([]);
-  const [lifeTasks, setLifeTasks] = useState<Task[]>([]);
   const [query, setQuery] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [itemsLoading, setItemsLoading] = useState(true);
-  const [itemsError, setItemsError] = useState<string | null>(null);
+  const dashboard = useLifeDashboard(pageActive, activeQuery);
+  const { overview, events, tasks, links, items: catalog, reload: loadAll } = dashboard;
+  const items = catalog.data ?? [];
+  const itemsLoading = !catalog.data && !catalog.error;
+  const itemsError = catalog.error;
   const [taskBusyIds, setTaskBusyIds] = useState<Set<string>>(new Set());
 
   const [detail, setDetail] = useState<DetailState | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const catalogHeading = useRef<HTMLHeadingElement>(null);
+  const focusedReceipt = useRef<HTMLDivElement>(null);
 
   const [form, setForm] = useState<PurchaseForm | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -188,77 +187,17 @@ export default function LifePanel() {
 
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkTarget, setLinkTarget] = useState<{ type: "event" | "item"; id: string; label: string } | null>(null);
-  const [shelfChoices, setShelfChoices] = useState<ShelfItem[]>([]);
+  const { choices: shelfChoices, loading: receiptChoicesLoading, error: receiptLoadError, hasMore: moreChoices, load: loadReceiptChoices } = useReceiptChoices();
   const [shelfChoiceId, setShelfChoiceId] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
-  const [receiptLoadError, setReceiptLoadError] = useState<string | null>(null);
-  const [receiptChoicesLoading, setReceiptChoicesLoading] = useState(false);
-
   const [previewShelf, setPreviewShelf] = useState<ShelfItem | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
 
-  const requestSeq = useRef(0);
-  const itemsSeq = useRef(0);
-  const tasksSeq = useRef(0);
   const detailSeq = useRef(0);
   const editSeq = useRef(0);
-  const receiptChoicesSeq = useRef(0);
   const taskFlights = useRef(new Set<string>());
-  const previousLoad = useRef({ active: false, search: "" });
-
-  const loadItems = useCallback(async (search: string) => {
-    const seq = ++itemsSeq.current;
-    setItemsLoading(true);
-    setItemsError(null);
-    try {
-      const next = await lifeItemsList({ query: search || null, limit: 60 });
-      if (seq === itemsSeq.current) setItems(next);
-    } catch (error) {
-      if (seq === itemsSeq.current) setItemsError(errorMessage(error));
-    } finally {
-      if (seq === itemsSeq.current) setItemsLoading(false);
-    }
-  }, []);
-
-  const loadLifeTasks = useCallback(async () => {
-    const seq = ++tasksSeq.current;
-    const pending = await listTasks({ category: LIFE_CATEGORY, status: "pending", limit: 30 });
-    if (seq !== tasksSeq.current) return;
-    const completed = pending.length < 30
-      ? await listTasks({ category: LIFE_CATEGORY, status: "completed", sort: "completed", limit: 30 - pending.length })
-      : [];
-    if (seq !== tasksSeq.current) return;
-    // 两次读取之间可能刚好完成了一项任务，采用后一次读取的状态。
-    const completedIds = new Set(completed.map((task) => task.id));
-    setLifeTasks([...pending.filter((task) => !completedIds.has(task.id)), ...completed]);
-  }, []);
-
-  const loadAll = useCallback(async () => {
-    const { active, search } = previousLoad.current;
-    if (!active) return;
-    const seq = ++requestSeq.current;
-    setLoading(true);
-    setLoadError(null);
-    const itemsLoad = loadItems(search);
-    try {
-      const [nextOverview, nextEvents, nextLinks] = await Promise.all([
-        lifeOverview(),
-        lifeEventsRecent(20, "purchase"),
-        lifeDocumentLinksList(null, null),
-        loadLifeTasks(),
-      ]);
-      if (seq !== requestSeq.current) return;
-      setOverview(nextOverview);
-      setEvents(nextEvents);
-      setLinks(nextLinks);
-    } catch (error) {
-      if (seq === requestSeq.current) setLoadError(errorMessage(error));
-    } finally {
-      if (seq === requestSeq.current) setLoading(false);
-      await itemsLoad;
-    }
-  }, [loadItems, loadLifeTasks]);
+  const pageVisible = useRef(pageActive);
 
   // 搜索防抖 250ms；空关键词回到全量列表。
   useEffect(() => {
@@ -267,28 +206,13 @@ export default function LifePanel() {
   }, [query]);
 
   useEffect(() => {
-    const previous = previousLoad.current;
-    previousLoad.current = { active: pageActive, search: activeQuery };
-    if (!pageActive) {
-      requestSeq.current += 1;
-      itemsSeq.current += 1;
-      tasksSeq.current += 1;
-      return;
-    }
-    // 保活页面重新可见时回读，任务编辑器或手机同步后的结果才能在返回时出现。
-    if (!previous.active) void loadAll();
-    else if (previous.search !== activeQuery) void loadItems(activeQuery);
-  }, [activeQuery, pageActive, loadAll, loadItems]);
-
-  useEffect(() => () => {
-    requestSeq.current += 1;
-    itemsSeq.current += 1;
-    tasksSeq.current += 1;
-    detailSeq.current += 1;
-    editSeq.current += 1;
-    receiptChoicesSeq.current += 1;
-    previousLoad.current.active = false;
-  }, []);
+    pageVisible.current = pageActive;
+    return () => {
+      pageVisible.current = false;
+      detailSeq.current += 1;
+      editSeq.current += 1;
+    };
+  }, [pageActive]);
 
   const closeDetail = useCallback(() => {
     // 关闭即作废在途请求：晚到的响应不得把详情重新打开。
@@ -315,7 +239,8 @@ export default function LifePanel() {
           lifeDocumentLinksList("item", itemId),
         ]);
         if (seq !== detailSeq.current) return;
-        setDetail({ kind: "item", id: itemId, item: history, links: nextLinks, focusLinkId });
+        const links = await includeFocusedReceipt(nextLinks, focusLinkId, "item", itemId);
+        if (seq === detailSeq.current) setDetail({ kind: "item", id: itemId, item: history, links, focusLinkId });
       } catch (error) {
         // 旧请求失败不得关闭或污染用户已经打开的新详情。
         if (seq !== detailSeq.current) return;
@@ -335,7 +260,8 @@ export default function LifePanel() {
         // 事件详情已由后端合并「事件级 + 事件内商品的商品级」票据，前端不再拼装。
         const next = await lifeEventDetail(eventId);
         if (seq !== detailSeq.current) return;
-        setDetail({ kind: "event", id: eventId, event: next, links: next.links, focusLinkId });
+        const links = await includeFocusedReceipt(next.links, focusLinkId, "event", eventId);
+        if (seq === detailSeq.current) setDetail({ kind: "event", id: eventId, event: next, links, focusLinkId });
       } catch (error) {
         if (seq !== detailSeq.current) return;
         setDetailError(errorMessage(error));
@@ -361,12 +287,19 @@ export default function LifePanel() {
   //   再打开对应详情，禁止用「事件打不开就当商品」的异常回退去猜。
   const pendingLocate = useGlobalSearchStore((s) => s.pendingLocate);
   const consumeLocate = useGlobalSearchStore((s) => s.consumeLocate);
+  const wasVisible = useRef(pageActive);
   useEffect(() => {
-    if (!pendingLocate || pendingLocate.category !== "life") return;
+    const returning = !wasVisible.current && pageActive;
+    wasVisible.current = pageActive;
+    if (returning && detail && pendingLocate?.category !== "life") void refreshDetail(detail);
+  }, [pageActive, detail, pendingLocate, refreshDetail]);
+  useEffect(() => {
+    if (!pageActive || !pendingLocate || pendingLocate.category !== "life") return;
     const intent = pendingLocate;
     consumeLocate();
-    setQuery(intent.keyword ?? "");
+    closeDetail();
     if (intent.kind === "life_item") {
+      setQuery(intent.keyword ?? "");
       void selectItem(intent.id);
       return;
     }
@@ -400,16 +333,15 @@ export default function LifePanel() {
         setDetailError(`定位票据失败：${errorMessage(error)}`);
       }
     })();
-  }, [pendingLocate, consumeLocate, selectItem, openEvent]);
+  }, [pageActive, pendingLocate, consumeLocate, closeDetail, selectItem, openEvent]);
 
   const toggleLifeTask = async (task: Task) => {
     if (taskFlights.current.has(task.id)) return;
     taskFlights.current.add(task.id);
     setTaskBusyIds(new Set(taskFlights.current));
-    tasksSeq.current += 1;
     try {
       await toggleTask(task.id);
-      await loadLifeTasks();
+      await tasks.reload();
     } catch (error) {
       showToast(`更新待办失败：${errorMessage(error)}`, { kind: "error" });
     } finally {
@@ -417,22 +349,6 @@ export default function LifePanel() {
       setTaskBusyIds(new Set(taskFlights.current));
     }
   };
-
-  const loadReceiptChoices = useCallback(async () => {
-    const seq = ++receiptChoicesSeq.current;
-    setReceiptChoicesLoading(true);
-    setReceiptLoadError(null);
-    setShelfChoices([]);
-    try {
-      const page = await shelfList({ kind: "all", limit: 100, sort: "recent" });
-      if (seq !== receiptChoicesSeq.current) return;
-      setShelfChoices(page.items.filter((item) => item.kind === "image" || item.kind === "file"));
-    } catch (error) {
-      if (seq === receiptChoicesSeq.current) setReceiptLoadError(errorMessage(error));
-    } finally {
-      if (seq === receiptChoicesSeq.current) setReceiptChoicesLoading(false);
-    }
-  }, []);
 
   const openCreate = () => {
     editSeq.current += 1;
@@ -576,7 +492,7 @@ export default function LifePanel() {
         });
       }
       await loadAll();
-      if (!previousLoad.current.active || selectedDetail !== detailSeq.current) return;
+      if (!pageVisible.current || selectedDetail !== detailSeq.current) return;
       const primaryItem = saved.items[0]?.item_id;
       if (primaryItem) await selectItem(primaryItem);
     } catch (error) {
@@ -674,7 +590,9 @@ export default function LifePanel() {
   const openLink = async (link: LifeDocumentLink) => {
     const state = receiptStateInfo(link);
     if (state.action === "missing") {
-      showToast("票据原文件缺失：关联仍保留，但文件已被删除或从未传输成功。", {
+      showToast(link.remote_source === "file" && link.local_file_available === false
+        ? "这台电脑没有对应的互传记录。票据关联仍在，可从手机原图重新发送。"
+        : "票据原文件缺失：关联仍保留，但文件已被删除或从未传输成功。", {
         kind: "warning",
       });
       return;
@@ -765,7 +683,6 @@ export default function LifePanel() {
     return map;
   }, [detail]);
 
-  const recentLinks = links.slice(0, 6);
   const showDetail = detail !== null;
   const eventDetail = detail?.kind === "event" ? detail.event : null;
   const itemDetail = detail?.kind === "item" ? detail.item : null;
@@ -778,6 +695,9 @@ export default function LifePanel() {
   useEffect(() => {
     if (detailId) catalogHeading.current?.scrollIntoView?.({ block: "nearest" });
   }, [detailId, detailKind]);
+  useEffect(() => {
+    focusedReceipt.current?.scrollIntoView?.({ block: "nearest" });
+  }, [detail]);
 
   return (
     <div className="life-panel page-fill ui-page-frame">
@@ -795,26 +715,11 @@ export default function LifePanel() {
         </button>
       </header>
 
-      {loadError && (
-        <div className="life-banner error" role="alert">
-          <AlertCircle size={14} aria-hidden="true" />
-          <span>加载失败：{loadError}</span>
-          <button type="button" className="btn sm" onClick={() => void loadAll()}>
-            重试
-          </button>
-        </div>
-      )}
-
-      <LifeStats overview={overview} />
+      <LifeStats overview={overview.data} />
+      {overview.error && <LifeReadStatus label="概览" section={overview} />}
 
       <div className={`life-body ${showDetail ? "has-detail" : ""}`}>
-        {overview ? (
-          <RecentPurchases events={events} selectedId={eventDetail?.event.id} onOpen={openEvent} />
-        ) : (
-          <section className="life-section life-recent" aria-label="最近购买">
-            <p className="life-muted" role="status">{loading ? "正在读取购买记录…" : "购买记录暂时无法显示"}</p>
-          </section>
-        )}
+        <RecentPurchases section={events} selectedId={eventDetail?.event.id} onOpen={openEvent} />
 
         <aside className="life-side life-section" aria-label={showDetail ? "生活详情" : "商品列表"}>
           <div className="life-section-head">
@@ -842,6 +747,7 @@ export default function LifePanel() {
                   <X size={13} aria-hidden="true" />
                 </button>
               </div>
+              {eventDetail.event.description && <p className="life-muted">整笔备注 · {eventDetail.event.description}</p>}
               <ul className="life-detail-items">
                 {eventDetail.items.map((item) => {
                   const itemId = item.item_id;
@@ -854,6 +760,7 @@ export default function LifePanel() {
                         </span>
                       </div>
                       <span>{formatMoneyMinor(item.total_price_minor, item.currency, item.amount_scale) || "未记录金额"}</span>
+                      {item.unit_price_minor != null && <span className="life-muted">单价 · {formatMoneyMinor(item.unit_price_minor, item.currency, item.amount_scale)}</span>}
                       {item.note && <span className="life-muted">{item.note}</span>}
                       {itemId && (
                         <button type="button" className="btn sm" aria-label={`查看${item.item_name_snapshot}的购买历史`}
@@ -895,10 +802,11 @@ export default function LifePanel() {
                     return (
                       <div
                         key={link.id}
+                        ref={link.id === focusLinkId ? focusedReceipt : undefined}
                         className={`life-link-row${focusLinkId === link.id ? " is-focused" : ""}`}
                       >
                         <button type="button" className="life-link-open" onClick={() => void openLink(link)}>
-                          <ReceiptText size={13} aria-hidden="true" /> {link.document_name || "生活票据"}
+                          <ReceiptText size={13} aria-hidden="true" /><span>{link.document_name || "生活票据"}</span>
                         </button>
                         <span className="life-muted life-link-owner">
                           {link.owner_type === "item" ? (ownerName ? `商品票据 · ${ownerName}` : "商品票据") : "事件票据"}
@@ -961,7 +869,7 @@ export default function LifePanel() {
               <div className="life-history">
                 <div className="life-section-head">
                   <h3>购买历史</h3>
-                  <span className="life-muted">{itemDetail.total_count} 条</span>
+                  <span className="life-muted">{itemDetail.total_count} 笔购买{itemDetail.purchases.length >= 50 ? " · 最近 50 条明细" : ""}</span>
                 </div>
                 {itemDetail.purchases.length === 0 ? (
                   <p className="life-muted">尚无购买记录</p>
@@ -983,6 +891,7 @@ export default function LifePanel() {
                             {[purchase.merchant, purchase.note].filter(Boolean).join(" · ")}
                           </p>
                         )}
+                        {purchase.event_note && <p className="life-muted">整笔备注 · {purchase.event_note}</p>}
                         {purchase.links.length > 0 && (
                           <div className="life-history-links">
                             {purchase.links.map((link) => (
@@ -993,6 +902,7 @@ export default function LifePanel() {
                           </div>
                         )}
                         <div className="life-history-actions">
+                          <button type="button" className="btn sm" onClick={() => void openEvent(purchase.event_id)}>查看整笔记录</button>
                           <button type="button" className="icon-btn sm" aria-label={`编辑 ${purchase.item_name}`} data-tip="编辑" onClick={() => void openEdit(purchase.event_id)}>
                             <Pencil size={12} aria-hidden="true" />
                           </button>
@@ -1004,7 +914,7 @@ export default function LifePanel() {
                             onClick={() => setDeleteTarget({
                               id: purchase.event_id,
                               title: purchase.item_name,
-                              item_names: events.find((event) => event.id === purchase.event_id)?.item_names ?? [],
+                              item_names: events.data?.find((event) => event.id === purchase.event_id)?.item_names ?? [],
                             })}
                           >
                             <Trash2 size={12} aria-hidden="true" />
@@ -1025,10 +935,11 @@ export default function LifePanel() {
                     return (
                       <div
                         key={link.id}
+                        ref={link.id === focusLinkId ? focusedReceipt : undefined}
                         className={`life-link-row${focusLinkId === link.id ? " is-focused" : ""}`}
                       >
                         <button type="button" className="life-link-open" onClick={() => void openLink(link)}>
-                          <ReceiptText size={13} aria-hidden="true" /> {link.document_name || "生活票据"}
+                          <ReceiptText size={13} aria-hidden="true" /><span>{link.document_name || "生活票据"}</span>
                         </button>
                         <span className={`life-chip ${receipt.tone}`}>{receipt.label}</span>
                         <button type="button" className="btn sm" onClick={() => void removeLink(link)}>解除</button>
@@ -1069,7 +980,7 @@ export default function LifePanel() {
                   {itemsError ? (
                     <div className="life-banner error" role="alert">
                       <span>商品读取失败：{itemsError}</span>
-                      <button type="button" className="btn sm" onClick={() => void loadItems(activeQuery)}>重试</button>
+                      <button type="button" className="btn sm" onClick={() => void catalog.reload()}>重试</button>
                     </div>
                   ) : itemsLoading ? (
                     <div className="life-loading" role="status">
@@ -1102,12 +1013,10 @@ export default function LifePanel() {
             </>
           )}
         </aside>
-        {overview && (
-          <>
-            <LifeTasks tasks={lifeTasks} busyIds={taskBusyIds} onAdd={() => openTaskEditor(undefined, LIFE_CATEGORY)} onToggle={toggleLifeTask} />
-            <LifeReceipts links={recentLinks} total={overview.receipt_count} onOpen={openLink} />
-          </>
-        )}
+        <LifeTasks section={tasks} busyIds={taskBusyIds} onAdd={() => openTaskEditor(undefined, LIFE_CATEGORY)} onToggle={toggleLifeTask} />
+        <LifeReceipts section={links} total={overview.data?.receipt_count} onOpen={openLink}
+          page={dashboard.receiptPage} onPage={dashboard.setReceiptPage}
+          onLocate={(link) => void (link.owner_type === "item" ? selectItem : openEvent)(link.owner_id, { focusLinkId: link.id })} />
       </div>
 
       {/* 记录购买：默认只要求商品名称，其余字段选填。 */}
@@ -1247,6 +1156,7 @@ export default function LifePanel() {
                 size="sm"
               />
             </label>
+            {moreChoices && <button type="button" className="btn sm" disabled={receiptChoicesLoading} onClick={() => void loadReceiptChoices(true)}>加载更多暂存文件</button>}
             {receiptLoadError && (
               <p className="life-hint">读取文件暂存失败：{receiptLoadError}。仍可先保存购买记录，稍后单独添加票据。</p>
             )}
@@ -1281,9 +1191,9 @@ export default function LifePanel() {
             {receiptLoadError && <button className="btn sm" type="button" onClick={() => void loadReceiptChoices()}>重试</button>}
           </div>
         )}
-        {receiptChoicesLoading ? (
+        {receiptChoicesLoading && !shelfChoices.length ? (
           <p className="life-muted" role="status">正在读取暂存文件…</p>
-        ) : receiptLoadError ? null : shelfChoices.length === 0 ? (
+        ) : receiptLoadError && !shelfChoices.length ? null : shelfChoices.length === 0 ? (
           <p className="life-muted">文件暂存中没有图片或文件。请先在「收集与暂存」里导入票据。</p>
         ) : (
           <ul className="life-shelf-list">
@@ -1304,6 +1214,7 @@ export default function LifePanel() {
             ))}
           </ul>
         )}
+        {moreChoices && <button type="button" className="btn sm" disabled={receiptChoicesLoading || linking} onClick={() => void loadReceiptChoices(true)}>加载更多暂存文件</button>}
       </Dialog>
 
       <ConfirmDialog

@@ -9,9 +9,8 @@ pub fn load_event_detail_links(
     conn: &Connection,
     event_id: &str,
 ) -> AppResult<Vec<LifeDocumentLink>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, owner_type, owner_id, document_ref, document_source, document_name,
-                mime, byte_size, remote_ref, remote_source, transfer_state, created_at, updated_at
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {LINK_COLUMNS}
          FROM life_document_links
          WHERE deleted_at IS NULL
            AND ((owner_type = 'event' AND owner_id = ?1)
@@ -20,7 +19,7 @@ pub fn load_event_detail_links(
                     WHERE event_id = ?1 AND item_id IS NOT NULL)))
          ORDER BY created_at DESC, id DESC
          LIMIT 200",
-    )?;
+    ))?;
     let rows = stmt
         .query_map(params![event_id], map_link_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -51,7 +50,7 @@ pub fn list_purchases_for_item(
          FROM life_event_items ei
          JOIN life_events e ON e.id = ei.event_id
          WHERE ei.item_id = ?1 AND e.event_type = 'purchase' AND e.deleted_at IS NULL
-         ORDER BY e.occurred_at DESC, e.created_at DESC, e.id DESC
+         ORDER BY e.occurred_at DESC, e.created_at DESC, e.id DESC, ei.id ASC
          LIMIT ?2",
     )?;
     let rows = stmt
@@ -83,16 +82,17 @@ pub fn attach_event_links(conn: &Connection, purchases: &mut [LifePurchase]) -> 
     if purchases.is_empty() {
         return Ok(());
     }
-    let mut stmt = conn.prepare(
-        "SELECT id, owner_type, owner_id, document_ref, document_source, document_name,
-                mime, byte_size, remote_ref, remote_source, transfer_state, created_at, updated_at
+    let event_ids: Vec<&str> = purchases.iter().map(|row| row.event_id.as_str()).collect();
+    let placeholders = vec!["?"; event_ids.len()].join(",");
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {LINK_COLUMNS}
          FROM life_document_links
          WHERE deleted_at IS NULL AND owner_type = 'event'
-         ORDER BY created_at DESC, id DESC
-         LIMIT 1000",
-    )?;
+           AND owner_id IN ({placeholders})
+         ORDER BY created_at DESC, id DESC"
+    ))?;
     let rows = stmt
-        .query_map([], map_link_row)?
+        .query_map(rusqlite::params_from_iter(event_ids), map_link_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut by_owner: HashMap<String, Vec<LifeDocumentLink>> = HashMap::new();
     for link in rows {
@@ -102,8 +102,8 @@ pub fn attach_event_links(conn: &Connection, purchases: &mut [LifePurchase]) -> 
             .push(link);
     }
     for purchase in purchases.iter_mut() {
-        if let Some(links) = by_owner.remove(&purchase.event_id) {
-            purchase.links = links;
+        if let Some(links) = by_owner.get(&purchase.event_id) {
+            purchase.links = links.clone();
         }
     }
     Ok(())
@@ -215,97 +215,6 @@ pub fn resolve_item_in_tx(
         params![id, raw_name, normalized, category, aliases_json, note, now, now],
     )?;
     Ok((id, raw_name.to_string()))
-}
-
-pub fn resolve_currency(
-    db: &Db,
-    input_currency: Option<&str>,
-    has_amount: bool,
-) -> AppResult<String> {
-    let explicit = normalize_currency(input_currency)?;
-    if !explicit.is_empty() {
-        return Ok(explicit);
-    }
-    if !has_amount {
-        return Ok(String::new());
-    }
-    let fallback = crate::db::Settings::load(db)
-        .map(|s| s.life_default_currency.trim().to_uppercase())
-        .unwrap_or_default();
-    if fallback.is_empty() {
-        return Err(AppError::Validation(
-            "请选择货币：未配置默认货币时不自动假设人民币".into(),
-        ));
-    }
-    normalize_currency(Some(fallback.as_str()))
-}
-
-pub fn build_event_item_values(
-    db: &Db,
-    input: &LifeItemInput,
-) -> AppResult<(
-    Option<String>,
-    String,
-    Option<i64>,
-    Option<i64>,
-    String,
-    i64,
-    String,
-)> {
-    let quantity = match input.quantity_value.as_deref() {
-        Some(raw) => canonical_quantity(raw)?,
-        None => None,
-    };
-    let unit = input
-        .quantity_unit
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    validate_text(&unit, "单位", 16)?;
-    let has_amount = input
-        .unit_price
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .is_some()
-        || input
-            .total_price
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .is_some();
-    let currency = resolve_currency(db, input.currency.as_deref(), has_amount)?;
-    let scale = resolve_amount_scale(&currency, input.amount_scale)?;
-    let unit_price = match input
-        .unit_price
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(raw) => Some(parse_minor(raw, scale)?),
-        None => None,
-    };
-    let total_price = match input
-        .total_price
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(raw) => Some(parse_minor(raw, scale)?),
-        None => None,
-    };
-    let note = input.note.as_deref().unwrap_or("").trim().to_string();
-    validate_text(&note, "备注", 500)?;
-    Ok((
-        quantity,
-        unit,
-        unit_price,
-        total_price,
-        currency,
-        scale,
-        note,
-    ))
 }
 
 pub fn display_date(iso: &str) -> String {

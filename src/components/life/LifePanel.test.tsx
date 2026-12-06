@@ -232,12 +232,12 @@ describe("LifePanel 生活页（A06 响应式）", () => {
   it("记录购买先显示保存再显示取消，取消不提交记录", async () => {
     render(<LifePanel />);
     await screen.findAllByText("大米");
-    fireEvent.click(screen.getByRole("button", { name: "记录购买", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "记录购买" }));
 
     const dialog = screen.getByRole("dialog", { name: "记录购买" });
     const actions = within(dialog).getAllByRole("button");
-    const save = within(dialog).getByRole("button", { name: "保存", exact: true });
-    const cancel = within(dialog).getByRole("button", { name: "取消", exact: true });
+    const save = within(dialog).getByRole("button", { name: "保存" });
+    const cancel = within(dialog).getByRole("button", { name: "取消" });
     expect(actions.indexOf(save)).toBeLessThan(actions.indexOf(cancel));
 
     fireEvent.change(within(dialog).getByLabelText("商品名称 *"), {

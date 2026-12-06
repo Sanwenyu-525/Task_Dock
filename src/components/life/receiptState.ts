@@ -47,6 +47,9 @@ export function receiptStateInfo(link: LifeDocumentLink): ReceiptState {
     };
   }
   if (remoteRef && link.remote_source === "file") {
+    if (link.local_file_available === false) {
+      return { label: "本机无互传记录", tone: "missing", action: "missing", shelfRef: null, mobileFileId: null };
+    }
     return {
       label: "已到电脑 · 待导入",
       tone: "metadata_only",

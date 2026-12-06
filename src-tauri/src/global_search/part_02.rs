@@ -284,7 +284,7 @@ pub fn search_life(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
     {
         let mut stmt = conn.prepare(
             "SELECT i.id, i.name, i.note, i.category,
-                    (SELECT COUNT(*) FROM life_event_items ei
+                    (SELECT COUNT(DISTINCT e.id) FROM life_event_items ei
                        JOIN life_events e ON e.id = ei.event_id
                        WHERE ei.item_id = i.id AND e.event_type = 'purchase'
                          AND e.deleted_at IS NULL) AS cnt,
