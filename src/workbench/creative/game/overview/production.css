@@ -1,0 +1,152 @@
+/* 制作事项：平面分行，状态与阶段从属于事项标题；小窗通过自然换行保留可读宽度。 */
+.ws-items-table-row[data-game-focus]:focus {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+  background-color: var(--color-bg-selected);
+}
+.game-production-overview {
+  min-width: 0;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+}
+
+.game-production-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.game-production-heading h2 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.game-production-caption {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.game-production-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.game-production-count strong {
+  font-size: var(--font-size-card-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.game-production-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.game-production-progress progress {
+  appearance: none;
+  min-width: 0;
+  width: 100%;
+  height: var(--space-1-5);
+  border: 0 solid;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--color-bg-active);
+}
+
+.game-production-progress progress::-webkit-progress-bar { background: transparent; }
+.game-production-progress progress::-webkit-progress-value { background: var(--color-success); }
+.game-production-progress progress::-moz-progress-bar { background: var(--color-success); }
+
+.game-production-list { list-style: none; margin: 0; padding: 0; }
+.game-production-list li { border-top: 1px solid var(--color-border-subtle); }
+
+.game-production-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game-production-item:hover { background: var(--color-bg-hover); }
+.game-production-item:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: -2px; }
+.game-production-item > svg { flex-shrink: 0; color: var(--color-text-muted); }
+.game-production-item-content { flex: 1; min-width: 0; }
+
+.game-production-item-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-secondary);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.game-production-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.game-production-item-status { color: var(--color-text-muted); white-space: nowrap; }
+.game-production-item-status[data-status="blocked"] { color: var(--color-error); }
+.game-production-item-status[data-status="doing"] { color: var(--color-info); }
+.game-production-item-status[data-status="done"] { color: var(--color-success); }
+.game-production-item-stage { color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+.game-production-state,
+.game-production-empty {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.game-production-state { color: var(--color-text-secondary); }
+.game-production-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-error); }
+.game-production-error > span { flex: 1 1 70%; min-width: 0; }
+.game-production-empty strong { font-weight: 500; }
+.game-production-empty p { margin: var(--space-1) 0 0; color: var(--color-text-muted); }
+
+.game-production-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.game-production-footer > button { margin-left: auto; white-space: normal; }

@@ -367,6 +367,7 @@ export default function GenericItemsPanel({
                     </div>
                     {group.items.map((it) => (
                       <div key={it.id} className="ws-items-table-row" role="listitem"
+                        data-game-focus={kind === "game" && visualItemId === it.id || undefined}
                         ref={visualItemId === it.id ? focusedVisualRow : undefined}
                         tabIndex={visualItemId === it.id ? -1 : undefined}>
                         <span className="ws-items-col-title" data-tip={it.title}>{it.title}</span>

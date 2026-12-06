@@ -30,10 +30,10 @@ import { novelOverviewStats } from "./creative/novel/ipc";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import CreativeModuleHost from "./creative/CreativeModuleHost";
 import ProjectManagementPanel from "./ProjectManagementPanel";
-// 专业工作进展：ADR-0027 之后它只服务「游戏 / 通用」这两类没有原生专业概览的 Profile。
+// 通用项目沿用跨领域摘要，专业概览各自读取所属领域数据。
 import ProjectHubDomainSummary from "../components/roadmap/ProjectHubDomainSummary";
 import OverviewPanel from "./creative/development/OverviewPanel";
-import GameRequirementsEntry from "./creative/game/requirements/GameRequirementsEntry";
+import GameOverview from "./creative/game/overview/GameOverview";
 import ItemsPanel from "./creative/development/ItemsPanel";
 import type { DevPageProps } from "./creative/development/pageProps";
 import type {
@@ -641,12 +641,12 @@ export default function ProjectWorkspacePanel({
       setVisualItemFocus(null);
     }
   }, [activeModule, visualBackHere]);
-  const focusVisualWorkspaceItem = async (id: string, documentId: string): Promise<boolean> => {
+  const focusWorkspaceItem = async (id: string, documentId?: string): Promise<boolean> => {
     if (!selectedId || !(await switchModule("items")) || selectedIdRef.current !== selectedId) return false;
     // A linked item can have been added by another window since this list loaded.
     // Reload the project list before the destination can treat the cache miss as final.
     if (ctx.status !== "loading" && !ctx.items.some((item) => item.id === id)) void ctx.reload();
-    setVisualBack({ projectId: selectedId, documentId, destination: "items" });
+    setVisualBack(documentId === undefined ? null : { projectId: selectedId, documentId, destination: "items" });
     setVisualItemFocus({ projectId: selectedId, id, token: ++visualObjectToken.current });
     return true;
   };
@@ -1123,7 +1123,8 @@ export default function ProjectWorkspacePanel({
           Global 模式保持原工具栏（含加载态与「布局」入口）。 */}
       {!immersiveMode && (
         <>
-          <div className={`ws-tabs ui-toolbar-row${profile.kind === "novel" && activeModule === "manuscript" ? " ws-tabs--manuscript" : ""}`}>
+          <div data-game-overview={profile.kind === "game" && activeModule === "overview" || undefined}
+            className={`ws-tabs ui-toolbar-row${profile.kind === "novel" && activeModule === "manuscript" ? " ws-tabs--manuscript" : ""}`}>
             <SectionNavigation
               items={
                 groupedNav
@@ -1214,10 +1215,12 @@ export default function ProjectWorkspacePanel({
           // 项目身份作为组件身份：切项目立即销毁旧概览的风险/构建/交接/计划本地状态，
           // 首帧不会展示上一项目数据；请求代次保护仍在 OverviewPanel 内保留。
           <OverviewPanel key={`dev-overview:${devPageProps.projectId}`} {...devPageProps} />
+        ) : profile.kind === "game" ? (
+          <GameOverview key={project.id} project={project} ctx={ctx}
+            onSwitchModule={(id) => void switchModule(id)} onOpenItem={(id) => void focusWorkspaceItem(id)}
+            onOpenDevWorkbench={() => void openDevWorkbench()} />
         ) : (
           <>
-            {profile.kind === "game" && <GameRequirementsEntry key={project.id} projectId={project.id}
-              archived={project.status === "archived"} onSwitchModule={(id) => void switchModule(id)} />}
             <section className="ws-overview" aria-label="项目概览与快捷入口">
               <div className="ws-overview-stats">
                 <div className="ws-stat">
@@ -1312,11 +1315,7 @@ export default function ProjectWorkspacePanel({
                 );
               })}
             </div>
-            {/* 专业工作进展（ADR-0027 Phase 2）：只在**没有原生专业概览**的
-                Profile 补这一块（游戏 / 通用）。小说、开发、漫剧各自已有概览统计，
-                再挂一次就是同一统计被两个组件重复请求和重复展示。
-                组件自身带项目代际与归属校验，切项目不会残留上一个项目的数据。 */}
-            {project && (profile.kind === "game" || profile.kind === "general") ? (
+            {project && profile.kind === "general" ? (
               <ProjectHubDomainSummary
                 projectId={project.id}
                 projectKind={profile.kind}
@@ -1386,7 +1385,7 @@ export default function ProjectWorkspacePanel({
             }
           }}
           registerLeaveGuard={registerVisualLeaveGuard}
-          onOpenWorkspaceItem={focusVisualWorkspaceItem}
+          onOpenWorkspaceItem={focusWorkspaceItem}
           onOpenPlanningFeature={focusVisualPlanningFeature}
           immersiveMode={immersiveMode}
           onToggleImmersive={() => window.dispatchEvent(new Event(WORKBENCH_IMMERSIVE_TOGGLE_EVENT))}
