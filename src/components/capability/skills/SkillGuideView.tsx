@@ -4,15 +4,17 @@ import { useLocale } from "../../../hooks/useLocale";
 import type { SkillUsageGuide as Guide } from "./skillUsageGuide";
 import { useSkillGuideFiles } from "./useSkillGuideFiles";
 import SkillWorkflowView from "./SkillWorkflowView";
+import SkillCommandView from "./SkillCommandView";
 import "./skillGuide.css";
 
 type OpenResource = (path: string, origin: HTMLButtonElement, heading?: string) => void;
 
-export default function SkillGuideView({ guide, description, onOpen, installationId }: {
+export default function SkillGuideView({ guide, description, onOpen, installationId, skillName }: {
   guide: Guide;
   description: string;
   onOpen: OpenResource;
   installationId: string;
+  skillName: string;
 }) {
   const { t } = useLocale();
   const index = useSkillGuideFiles(installationId, guide.resources);
@@ -61,8 +63,7 @@ export default function SkillGuideView({ guide, description, onOpen, installatio
       </details>}
     </>;
   };
-  return (
-    <div className="sk-guide">
+  const authorGuide = <>
       {hasWorkflow && <SkillWorkflowView guide={guide} installationId={installationId} indexedPaths={index?.paths} onOpen={onOpen} />}
       {!hasWorkflow && facts.size > 0 && (
         <div className="sk-guide-facts">
@@ -99,6 +100,17 @@ export default function SkillGuideView({ guide, description, onOpen, installatio
         <h3>{t("cap.skill.guide.resources")}</h3>
         {blocks(standalone)}
       </section>}
+  </>;
+  return (
+    <div className="sk-guide">
+      {guide.commandGuide ? <>
+        <SkillCommandView catalog={guide.commandGuide} skillName={skillName} installationId={installationId}
+          index={index} onOpen={onOpen} />
+        <details className="sk-guide-more sk-command-author">
+          <summary>{t("cap.skill.commands.setupAndSource")}</summary>
+          <div className="sk-guide">{authorGuide}</div>
+        </details>
+      </> : authorGuide}
       <div className="sk-guide-footer">
         {index?.failed ? <p className="sk-guide-missing">{t("cap.skill.guide.indexFailed")}</p>
           : index && !index.paths.size && <p className="sk-guide-missing">{t("cap.skill.guide.noReferences")}</p>}

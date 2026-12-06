@@ -139,7 +139,7 @@ Write the report.
   });
 
   it("空值和超长正文有稳定结果", () => {
-    expect(buildSkillUsageGuide(" \n\n")).toEqual({ purpose: "", inputs: [], outputs: [], steps: [], stepDetails: [], routes: [], generatedFiles: [], outline: [], resources: [], excerpt: "", truncated: false });
+    expect(buildSkillUsageGuide(" \n\n")).toEqual({ purpose: "", inputs: [], outputs: [], steps: [], stepDetails: [], routes: [], generatedFiles: [], commandGuide: null, outline: [], resources: [], excerpt: "", truncated: false });
     expect(buildSkillUsageGuide("文字".repeat(400)).excerpt).toHaveLength(601);
   });
 

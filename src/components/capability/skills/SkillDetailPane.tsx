@@ -176,6 +176,8 @@ export default function SkillDetailPane({ row, active, onRowChanged }: SkillDeta
   }
 
   const description = guide?.purpose.split("\n")[0] || row.description || guide?.excerpt.split("\n").find(text => text !== row.name) || t("cap.skill.noDescription");
+  const introEnd = guide?.commandGuide && description.length > 240
+    ? /^.{35,220}?(?=:\s|[。.!?](?:\s|$))/.exec(description)?.[0].length : undefined;
   const parseError = docDocument?.parseError || row.parseError;
   return (
     <section className="sk-detail" aria-label={row.name}>
@@ -190,7 +192,9 @@ export default function SkillDetailPane({ row, active, onRowChanged }: SkillDeta
           {row.missing && <StatusBadge tone="danger" size="sm">{t("cap.skill.missing")}</StatusBadge>}
           {!row.enabled && <StatusBadge tone="neutral" size="sm">{t("cap.skill.status.disabled")}</StatusBadge>}
         </div>
-        <p className="sk-overview-desc">{description}</p>
+        <p className="sk-overview-desc">{introEnd ? description.slice(0, introEnd) : description}</p>
+        {introEnd && <details className="sk-guide-more"><summary>{t("cap.skill.commands.moreIntro")}</summary>
+          <p className="sk-overview-desc">{description.slice(introEnd).replace(/^[:。.!?]\s*/, "")}</p></details>}
         {parseError && <div className="sk-overview-warning">
           <FileWarning size={13} />{t("cap.skill.parseError")} · {parseError}
         </div>}
@@ -209,7 +213,7 @@ export default function SkillDetailPane({ row, active, onRowChanged }: SkillDeta
         ))}
       </div>
       <div hidden={view !== "guide"}>
-        {guide ? <SkillGuideView guide={guide} description={description} onOpen={openFromGuide} installationId={row.id} />
+        {guide ? <SkillGuideView guide={guide} description={description} onOpen={openFromGuide} installationId={row.id} skillName={row.name} />
           : readError ? <div className="sk-detail-error" role="alert">
             {t("cap.skill.guide.error", { error: readError })}
             <button type="button" className="btn sm" onClick={() => setRevision(value => value + 1)}>{t("common.retry")}</button>

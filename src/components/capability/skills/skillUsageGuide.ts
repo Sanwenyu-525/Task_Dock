@@ -1,9 +1,13 @@
 import { parseMarkdown, type MdBlock, type MdInline } from "../../files/preview/markdownParse";
 import { blockText, compact, firstParagraph, inlineText } from "./skillGuideMarkdown";
 import { buildSkillGuideDetails, type SkillGeneratedFile, type SkillGuideRoute, type SkillGuideStep } from "./skillGuideDetails";
+import { skillCommandsFromBlocks, type SkillCommandGuide } from "./skillCommandGuide";
+import { skillPackagePath } from "./skillGuidePaths";
 
 export { inlineText } from "./skillGuideMarkdown";
 export type { SkillGeneratedFile, SkillGuideRoute, SkillGuideStep } from "./skillGuideDetails";
+export { resolveSkillResourcePath } from "./skillGuidePaths";
+export type { SkillCommand, SkillCommandGuide, SkillCommandReference } from "./skillCommandGuide";
 
 export interface SkillUsageGuide {
   purpose: string;
@@ -13,6 +17,7 @@ export interface SkillUsageGuide {
   stepDetails: SkillGuideStep[];
   routes: SkillGuideRoute[];
   generatedFiles: SkillGeneratedFile[];
+  commandGuide: SkillCommandGuide | null;
   outline: { title: string; text: string }[];
   resources: { path: string; context: string; label: string; step?: string }[];
   excerpt: string;
@@ -29,38 +34,11 @@ const SECTION_NAMES: Record<Section, RegExp> = {
 };
 const AUXILIARY_SECTION = /^(示例|样例|反例|参考|注意|限制|风险|安全|故障排查|更新记录|元数据|不适用|跳过|examples?|samples?|references?|notes?|caveats?|warnings?|limitations?|troubleshooting|security|history|skip|when not to use|do not use)(?:$|[\s：:（(])/i;
 const STEP_HEADING = /^(?:(?:step|phase)\s+\d+|第[一二三四五六七八九十\d]+步|(?:步骤|阶段)\s*[一二三四五六七八九十\d]+)/i;
-const RESOURCE_DIR = /^(scripts|references|prompts|assets|templates|examples)\//i;
 
 function sectionOf(label: string): Section | null {
   const name = compact(label).replace(/^(?:\d+[.)、]\s*|[一二三四五六七八九十]+[、.]\s*)/, "")
     .replace(/\s*[（(][^）)]*[）)]$/, "").replace(/[：:]$/, "").trim();
   return (Object.keys(SECTION_NAMES) as Section[]).find(key => SECTION_NAMES[key].test(name)) ?? null;
-}
-
-/** 这里只确认路径的词法边界；文件是否存在仍须由后端文件接口确认。 */
-function packagePath(raw: string, fromLink: boolean): string | null {
-  let path = raw.trim();
-  // 连续编码不能绕过 URL、绝对路径或穿越检查。
-  for (let count = 0; count < 3; count++) {
-    try {
-      const decoded = decodeURIComponent(path);
-      if (decoded === path) break;
-      path = decoded.trim();
-    } catch { return null; }
-  }
-  if (/%[\da-f]{2}/i.test(path) || /[:\x00-\x1f\x7f]/.test(path) || /^[\\/]/.test(path)) return null;
-  path = path.split(/[?#]/, 1)[0].replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
-  if (!path || /^[~$]/.test(path) || /[<>|*$"'`{}()[\],;]/.test(path) || (!fromLink && /\s/.test(path))) return null;
-  if (path.split("/").some(part => !part || /^\.+$/.test(part) || part !== part.trim())) return null;
-  if (!/\.[a-z\d]{1,12}$/i.test(path)) return null;
-  // 代码中的普通项目文件、输出目录和裸 SKILL.md 不构成包内资源证据。
-  if (!fromLink && !RESOURCE_DIR.test(path)) return null;
-  return path;
-}
-
-/** 将正文中的包内文件链接规范化；目录、URL、动态路径及越界路径返回 null。 */
-export function resolveSkillResourcePath(rawHref: string): string | null {
-  return packagePath(rawHref, true);
 }
 
 /**
@@ -69,7 +47,7 @@ export function resolveSkillResourcePath(rawHref: string): string | null {
  */
 export function buildSkillUsageGuide(body: string): SkillUsageGuide {
   const parsed = parseMarkdown(body);
-  const guide: SkillUsageGuide = { purpose: "", inputs: [], outputs: [], steps: [], stepDetails: [], routes: [], generatedFiles: [], outline: [], resources: [], excerpt: "", truncated: parsed.truncated };
+  const guide: SkillUsageGuide = { purpose: "", inputs: [], outputs: [], steps: [], stepDetails: [], routes: [], generatedFiles: [], commandGuide: skillCommandsFromBlocks(parsed.blocks), outline: [], resources: [], excerpt: "", truncated: parsed.truncated };
   const blocks = parsed.blocks;
   const purpose: string[] = [];
   type StepGroup = { numbered: boolean };
@@ -100,7 +78,7 @@ export function buildSkillUsageGuide(body: string): SkillUsageGuide {
     if (!explicit && section) add(section, text);
   };
   const addResource = (raw: string, label: string, context: string, fromLink: boolean, preserveContext = false) => {
-    const path = packagePath(raw, fromLink);
+    const path = skillPackagePath(raw, fromLink);
     const field = /^([^：:\n]{1,40})[：:]\s*([^\n]+)$/.exec(context.trim());
     const text = preserveContext ? context.trim() : compact(field && sectionOf(field[1]) ? field[2] : context);
     const step = headings.at(-1)?.step;
