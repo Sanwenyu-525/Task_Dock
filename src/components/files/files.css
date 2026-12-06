@@ -3601,6 +3601,7 @@ button.fw-dir-row-main:hover {
 
 .fw-preview-panel .ui-dialog-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -3611,6 +3612,8 @@ button.fw-dir-row-main:hover {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 
 .fw-preview-counter {
@@ -3983,21 +3986,27 @@ button.fw-dir-row-main:hover {
   pointer-events: none;
 }
 
-.fw-preview-hint {
+/* 快捷键始终直显；空间不足时自然换行，不把说明藏进悬停提示。 */
+.fw-preview-shortcut-help {
   flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
   margin: 0;
-  text-align: center;
-  font-size: 11px;
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-body);
 }
 
-@media (max-width: 900px) {
-  .fw-preview-hint {
-    display: none;
-  }
+.fw-preview-shortcut-help > svg {
+  flex-shrink: 0;
+}
+
+.fw-preview-shortcut-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 720px) {

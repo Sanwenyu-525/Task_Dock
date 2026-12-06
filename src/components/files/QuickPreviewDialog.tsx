@@ -10,11 +10,12 @@
 //! 与「两个播放器同时存在」。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ExternalLink, PanelRightOpen, RefreshCw } from "lucide-react";
+import { AlertTriangle, ExternalLink, Keyboard, PanelRightOpen, RefreshCw } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { useLocale } from "../../hooks/useLocale";
 import { fsOpen, fsStat, type FsEntry } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
+import type { MessageKey } from "../../i18n";
 import { getDirState, subscribeDir, type DirState } from "../../lib/filesWorkspace/dirCache";
 import { joinPath, samePath } from "../../lib/filesWorkspace/pathUtils";
 import { revisionKey, revisionOf, type PreviewRevision } from "../../lib/filesWorkspace/previewRevision";
@@ -24,7 +25,7 @@ import FilePreviewContent from "./preview/FilePreviewContent";
 import { PreviewUnsupported } from "./preview/PreviewState";
 import { FileBrowsePosition, FileBrowseStage } from "./FileBrowseControls";
 import { fileBrowseStepForKey } from "./fileBrowseKeyboard";
-import { getPreviewKind, previewPanelLayout } from "./preview/previewKind";
+import { getPreviewKind, previewPanelLayout, type PreviewKind } from "./preview/previewKind";
 
 export { createPreviewTokenTracker, type PreviewTokenTracker } from "./preview/mediaToken";
 
@@ -52,6 +53,17 @@ interface Props {
    */
   onReturnToPanel?: () => void;
 }
+
+/** 快捷键只列当前预览类型实际支持的操作。 */
+const SHORTCUT_KEY: Record<PreviewKind, MessageKey | null> = {
+  pdf: "fw.preview.shortcut.pdf",
+  image: "fw.preview.shortcut.image",
+  video: null,
+  audio: null,
+  text: "fw.preview.shortcut.text",
+  office: null,
+  unsupported: null,
+};
 
 export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }: Props) {
   const { t } = useLocale();
@@ -198,6 +210,12 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
         }
       : null;
 
+  const contentShortcut = SHORTCUT_KEY[kind];
+  const shortcutHint = [
+    files.length > 1 ? t("fw.preview.shortcut.files") : null,
+    contentShortcut ? t(contentShortcut) : null,
+    t("fw.preview.shortcut.close"),
+  ].filter(Boolean).join(" · ");
   const previous = index > 0 ? files[index - 1] : null;
   const next = index < files.length - 1 ? files[index + 1] : null;
   const previousLabel = previous ? `${t("fw.preview.previous")}：${previous.name}` : t("fw.preview.previous");
@@ -233,7 +251,7 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
         ) : (
           <span className="fw-preview-title-note" title={title}>{title || t("fw.preview.title")}</span>
         )}
-        <FileBrowsePosition label={t("fw.preview.fileIndex", { index: files.length ? index + 1 : 0, total: files.length })} />
+        <FileBrowsePosition fileName={current?.name} label={t("fw.preview.fileIndex", { index: files.length ? index + 1 : 0, total: files.length })} />
       </span>}
       size="lg"
       ariaLabel={t("fw.preview.title")}
@@ -241,7 +259,10 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
       panelClassName={`fw-preview-panel fw-preview-layout-${panelLayout}${files.length > 1 ? " is-navigable" : ""}`}
       footer={
         <>
-          <p className="fw-preview-hint">{t("fw.preview.hint")}</p>
+          <p className="fw-preview-shortcut-help" data-tip={shortcutHint}>
+            <Keyboard size={13} aria-hidden="true" />
+            <span className="fw-preview-shortcut-text">{shortcutHint}</span>
+          </p>
           <div className="fw-preview-actions">
             {onReturnToPanel ? (
               <button type="button" className="btn" onClick={onReturnToPanel}>

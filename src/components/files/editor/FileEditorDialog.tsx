@@ -4,9 +4,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, FilePenLine, Loader2, Save } from "lucide-react";
 import { Dialog } from "../../ui/Dialog";
 import { errorMessage } from "../../../lib/errors";
+import { syncTruncatedTip } from "../../../lib/nameTip";
 import { useLocale } from "../../../hooks/useLocale";
 import { readEditorFile, saveEditorFile, type EditorFileRead } from "../../../lib/bridge";
-import { samePath } from "../../../lib/filesWorkspace/pathUtils";
+import { basename, samePath } from "../../../lib/filesWorkspace/pathUtils";
 import { FileBrowsePosition, FileBrowseStage } from "../FileBrowseControls";
 import { fileBrowseStepForKey, type FileBrowseStep } from "../fileBrowseKeyboard";
 import TextFileEditor from "./TextFileEditor";
@@ -73,7 +74,7 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
   const contentEpoch = useRef(0);
   const navigationRoot = useRef<HTMLSpanElement>(null);
   const guardHintId = useId();
-  const name = request.path.split(/[\\/]/).pop() ?? request.path;
+  const name = basename(request.path);
 
   function updateDirty(value: boolean) { dirtyRef.current = value; setDirty(value); }
   function updateGuard(action: EditorAction | null) { guardRef.current = action; setGuard(action); }
@@ -197,21 +198,27 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
   const neighbourLabel = (delta: FileBrowseStep) => {
     const label = t(delta === -1 ? "fw.preview.previous" : "fw.preview.next");
     const target = files[index + delta];
-    return target ? `${label}：${target.path.split(/[\\/]/).pop() ?? target.path}` : label;
+    return target ? `${label}：${basename(target.path)}` : label;
   };
   const guardKind = guard?.kind;
   const guardTitle = guardKind === "reload" ? "fw.editor.reloadTitle" : guardKind === "switch" ? "fw.editor.switchTitle" : "fw.editor.closeTitle";
   const guardAria = guardKind === "reload" ? "fw.editor.reloadAria" : guardKind === "switch" ? "fw.editor.switchAria" : "fw.editor.closeAria";
-  const guardHint = guardKind === "reload" ? "fw.editor.discardReloadHint" : guardKind === "switch" ? "fw.editor.switchHint" : "fw.editor.closeHint";
+  const guardHint = guard?.kind === "switch"
+    ? t("fw.editor.switchHint", { name, target: basename(files[guard.index].path) })
+    : t(guardKind === "reload" ? "fw.editor.discardReloadHint" : "fw.editor.closeHint", { name });
   const shortcutHint = [files.length > 1 ? t("fw.editor.browseShortcut") : null,
-    t("fw.editor.shortcut")].filter(Boolean).join(" · ");
+    t(loaded && !loaded.file.readonly ? "fw.editor.shortcut" : "fw.editor.closeShortcut")].filter(Boolean).join(" · ");
 
   return (
     <>
       <Dialog open onClose={requestClose} ariaLabel={t("fw.editor.aria", { name })}
         className="fw-editor-mask" panelClassName="fw-editor-dialog" dismissOnScrim={false}
         title={<span ref={navigationRoot} className="fw-editor-heading"><FilePenLine size={18} aria-hidden="true" />
-          <span className="fw-editor-identity"><strong>{name}</strong><span className="fw-editor-path">{request.path}</span></span>
+          <span className="fw-editor-identity" tabIndex={0} data-tip-full="" data-tip-placement="bottom"
+            onFocus={(e) => syncTruncatedTip(e.currentTarget, ".fw-editor-path", request.path)}
+            onMouseEnter={(e) => syncTruncatedTip(e.currentTarget, ".fw-editor-path", request.path)}>
+            <strong>{name}</strong><span className="fw-editor-path">{request.path}</span>
+          </span>
           <span className={`fw-editor-status${dirty ? " is-dirty" : ""}`} role="status">
           {t(saving ? "fw.editor.saving" : dirty ? "fw.editor.dirty" : needsReload ? "fw.editor.savedNeedsReload" : saved ? "fw.editor.saved" : loaded?.file.readonly ? "fw.editor.readOnly" : "fw.editor.editing")}
           </span>
@@ -260,7 +267,7 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
             onClick={() => updateGuard(null)} disabled={saving}>{t("fw.editor.keepEditing")}</button>
         </>}
       >
-        <p id={guardHintId}>{t(guardHint, { name })}</p>
+        <p id={guardHintId} className="fw-editor-guard-message">{guardHint}</p>
       </Dialog>
     </>
   );

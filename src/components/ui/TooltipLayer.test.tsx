@@ -26,6 +26,36 @@ function Harness() {
   );
 }
 
+function DynamicHarness({
+  label,
+  fallback = false,
+  disabled,
+  present = true,
+}: {
+  label: string;
+  fallback?: boolean;
+  disabled?: "native" | "aria";
+  present?: boolean;
+}) {
+  return (
+    <>
+      {present && (
+        <button
+          type="button"
+          data-tip={fallback ? undefined : label}
+          data-tip-skip={disabled ? "1" : undefined}
+          aria-label={label}
+          disabled={disabled === "native"}
+          aria-disabled={disabled === "aria" ? true : undefined}
+        >
+          <span aria-hidden="true" />
+        </button>
+      )}
+      <TooltipLayer />
+    </>
+  );
+}
+
 afterEach(() => {
   cleanup();
   setWindowEscapeHandler(null);
@@ -165,6 +195,55 @@ describe("全局提示条层", () => {
 
     fireEvent.pointerDown(btn);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+});
+
+describe("当前控件的动态提示", () => {
+  it.each([false, true])("键盘切换后同步当前锚点的新文案（aria-label 回退：%s）", async (fallback) => {
+    const { rerender } = render(<DynamicHarness label="下一个：第二章.md" fallback={fallback} />);
+    const button = screen.getByRole("button");
+    fireEvent.keyDown(window, { key: "Tab" });
+    fireEvent.focusIn(button);
+    await waitFor(() => expect(screen.getByRole("tooltip").textContent).toBe("下一个：第二章.md"));
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    rerender(<DynamicHarness label="下一个：第三章.md" fallback={fallback} />);
+
+    await waitFor(() => expect(screen.getByRole("tooltip").textContent).toBe("下一个：第三章.md"));
+  });
+
+  it("悬停等待期间文案变化时，到点读取最新文案", async () => {
+    const { rerender } = render(<DynamicHarness label="下一个：第二章.md" />);
+    fireEvent.mouseOver(screen.getByRole("button"));
+    rerender(<DynamicHarness label="下一个：第三章.md" />);
+
+    await waitFor(() => expect(screen.getByRole("tooltip").textContent).toBe("下一个：第三章.md"));
+  });
+
+  it.each(["native", "aria"] as const)("当前锚点进入 %s 禁用态后收起提示", async (disabled) => {
+    const { rerender } = render(<DynamicHarness label="下一个：第二章.md" />);
+    fireEvent.keyDown(window, { key: "Tab" });
+    fireEvent.focusIn(screen.getByRole("button"));
+    await waitFor(() => expect(screen.getByRole("tooltip")).toBeTruthy());
+
+    rerender(<DynamicHarness label="下一个：第二章.md" disabled={disabled} />);
+
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+
+  it.each(["native", "aria", "removed"] as const)("悬停等待期间进入 %s 状态后不弹出旧提示", async (state) => {
+    const { rerender } = render(<DynamicHarness label="下一个：第二章.md" />);
+    fireEvent.mouseOver(screen.getByRole("button"));
+    rerender(
+      <DynamicHarness
+        label="下一个：第二章.md"
+        disabled={state === "removed" ? undefined : state}
+        present={state !== "removed"}
+      />,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 });
 

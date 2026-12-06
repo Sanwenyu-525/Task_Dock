@@ -36,6 +36,7 @@ export function FileBrowseButton({
       aria-label={label}
       aria-busy={busy || undefined}
       data-tip={`${label}（${arrow}）`}
+      data-tip-skip={disabled || busy ? "1" : undefined}
       disabled={disabled || busy}
       onClick={() => onStep(direction)}
     >
@@ -91,10 +92,10 @@ export function FileBrowseStage({
   );
 }
 
-export function FileBrowsePosition({ label, className }: { label: string; className?: string }) {
+export function FileBrowsePosition({ label, fileName, className }: { label: string; fileName?: string; className?: string }) {
   return (
     <span className={className ?? "fw-file-browse-position"} aria-live="polite" aria-atomic="true">
-      {label}
+      {fileName && <span className="sr-only">{fileName} · </span>}{label}
     </span>
   );
 }

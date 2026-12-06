@@ -222,6 +222,13 @@
   border-radius: var(--radius-7);
 }
 
+/* 核对完整文件路径时须能读到末段文件名。 */
+.ui-tooltip.is-full {
+  display: block;
+  max-width: min(64ch, var(--popover-max-w, 100vw));
+  -webkit-line-clamp: unset;
+}
+
 .ui-tooltip-anchor {
   display: inline-flex;
 }

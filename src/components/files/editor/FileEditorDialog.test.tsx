@@ -105,6 +105,12 @@ describe("编辑文件队列与未保存保护", () => {
     const document = stage.querySelector(".fw-editor-document") as HTMLElement;
     expect(within(header).queryByRole("button", { name: /^下一个文件/ })).toBeNull();
     expect(within(header).getByText("文件 2 / 3")).toBeTruthy();
+    const identity = within(header).getByText("你好.txt").parentElement!;
+    expect(identity.hasAttribute("data-tip")).toBe(false);
+    Object.defineProperty(within(identity).getByText(request.path), "scrollWidth", { value: 400 });
+    fireEvent.focus(identity);
+    expect(identity.getAttribute("data-tip")).toBe(request.path);
+    expect(identity.tabIndex).toBe(0);
     expect(previous().closest(".fw-file-browse-rail")?.classList.contains("is-left")).toBe(true);
     expect(next().closest(".fw-file-browse-rail")?.classList.contains("is-right")).toBe(true);
     expect(document.contains(text)).toBe(true);
@@ -167,7 +173,8 @@ describe("编辑文件队列与未保存保护", () => {
     render(<FileEditorDialog request={browseRequest} onClose={vi.fn()} />);
     await edit();
     fireEvent.click(next());
-    expect(screen.getByRole("dialog", { name: "切换文件前处理未保存的更改" })).toBeTruthy();
+    const guard = screen.getByRole("dialog", { name: "切换文件前处理未保存的更改" });
+    expect(within(guard).getByText("即将打开「后一份.docx」。要保存对「你好.txt」的更改吗？")).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
@@ -343,8 +350,8 @@ describe("独立文件编辑器对话框", () => {
     await edit();
     fireEvent.click(screen.getAllByRole("button", { name: /^关闭$/ })[0]);
     expect(screen.getByRole("dialog", { name: "未保存的更改" })).toBeTruthy();
-    const save = screen.getByRole("button", { name: "保存并关闭", exact: true });
-    const discard = screen.getByRole("button", { name: "不保存并关闭", exact: true });
+    const save = screen.getByRole("button", { name: "保存并关闭" });
+    const discard = screen.getByRole("button", { name: "不保存并关闭" });
     expect(save.compareDocumentPosition(discard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));

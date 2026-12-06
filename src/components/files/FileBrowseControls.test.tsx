@@ -25,6 +25,7 @@ describe("文件浏览控件", () => {
     const onStep = vi.fn();
     const { rerender } = render(<FileBrowseButton direction={1} label="下一个" onStep={onStep} disabled />);
     const button = screen.getByRole("button", { name: "下一个" });
+    expect(button.hasAttribute("data-tip-skip")).toBe(true);
     fireEvent.click(button);
     rerender(<FileBrowseButton direction={1} label="下一个" onStep={onStep} busy />);
     expect(screen.getByRole("button", { name: "下一个" })).toBe(button);
@@ -39,8 +40,9 @@ describe("文件浏览控件", () => {
     expect(position.className).toBe("fw-preview-counter");
     expect(position.getAttribute("aria-live")).toBe("polite");
     expect(position.getAttribute("aria-atomic")).toBe("true");
-    rerender(<FileBrowsePosition label="2 / 3" className="fw-preview-counter" />);
+    rerender(<FileBrowsePosition label="2 / 3" fileName="交接记录.pdf" className="fw-preview-counter" />);
     expect(screen.getByText("2 / 3")).toBe(position);
+    expect(position.textContent).toBe("交接记录.pdf · 2 / 3");
   });
 
   it("左右轨道与正文并列，切换内容时保留箭头节点、端点和异步保护", () => {

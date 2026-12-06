@@ -221,12 +221,19 @@ export default function TooltipLayer() {
       }, delay);
     };
     const show = (hit: TipHit) => {
-      const { el, text } = hit;
+      const { el } = hit;
+      // 悬停延迟内文案、禁用态或挂载状态都可能变化，显示前重新读取。
+      const latest = el.isConnected ? find(el) : null;
+      if (!latest || latest.el !== el) {
+        currentRef.current = null;
+        setTip(null);
+        return;
+      }
       currentRef.current = el;
       anchorRef.current = el;
       setTip({
         el,
-        text,
+        text: latest.text,
         placement: readPlacement(el),
         offset: readOffset(el),
         padding: readPadding(el),
@@ -309,6 +316,33 @@ export default function TooltipLayer() {
     };
   }, []);
 
+  // 只观察当前可见锚点；同一按钮切换目标后，无须重新悬停也能同步提示。
+  useEffect(() => {
+    if (!tip) return;
+    const observer = new MutationObserver(() => {
+      if (currentRef.current !== tip.el) return;
+      const latest = tip.el.isConnected ? resolveTip(tip.el) : null;
+      if (!latest || latest.el !== tip.el) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = undefined;
+        currentRef.current = null;
+        setTip(null);
+        return;
+      }
+      setTip((current) =>
+        current?.el === tip.el && current.text !== latest.text ? { ...current, text: latest.text } : current
+      );
+    });
+    observer.observe(tip.el, {
+      attributes: true,
+      attributeFilter: ["data-tip", "aria-label", "title", "data-tip-skip"],
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, [tip]);
+
   // 显式居中定位：先把浮动层交回 Popover（floating-ui 负责首次渲染与尺寸变量），
   // 再按锚点/气泡实际矩形计算中心对齐 + 边界收敛；尺寸测不出时保持 null 回退。
   const floatingRef = useRef<HTMLDivElement | null>(null);
@@ -385,7 +419,7 @@ export default function TooltipLayer() {
       layer={null}
       offsetPx={tip?.offset ?? DEFAULT_OFFSET}
       role="tooltip"
-      className={tip?.compact ? "ui-tooltip is-compact" : "ui-tooltip"}
+      className={tip?.el.hasAttribute("data-tip-full") ? "ui-tooltip is-full" : tip?.compact ? "ui-tooltip is-compact" : "ui-tooltip"}
       restoreFocus={false}
       dismissOnOutsidePress={false}
       flipToSide={false}
