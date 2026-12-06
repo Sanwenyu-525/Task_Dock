@@ -71,6 +71,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0038](0038-novel-authoring-lifecycle.md) | 小说选题、研究、企划、修订、交付与渠道反馈的领域交接 | Proposed（2026-12-06） |
 | [0039](0039-office-file-preview.md) | 文件工作区在本机排版办公文件，旧 Office 可回退到正文 | Accepted（2026-12-06） |
 | [0040](0040-local-file-editors.md) | 文件工作区独立编辑文本、DOCX，磁盘保存由宿主管理 | Accepted（2026-12-06） |
+| [0041](0041-windows-single-build-slot.md) | Windows 重型构建共享一路，等待中的手动 Dev 优先 | Accepted（2026-12-06） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 

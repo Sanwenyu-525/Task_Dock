@@ -47,7 +47,7 @@ Release 构建（本地临时构建；正式验收仍使用集成快照）：
 
 ```powershell
 Set-Location -LiteralPath "D:\Develop\task_dock\apps\mobile\android"
-& "D:\Develop\mobile-stack-tools\gradle-9.4.1\bin\gradle.bat" assembleRelease `
+& ..\..\..\scripts\with-agent-build.ps1 "D:\Develop\mobile-stack-tools\gradle-9.4.1\bin\gradle.bat" assembleRelease `
   -g "D:\Develop\mobile-stack-tools\gradle-home" `
   -I "D:\Develop\mobile-stack-tools\rn-mirrors.gradle" `
   -PreactNativeArchitectures=arm64-v8a `
@@ -65,12 +65,12 @@ Gradle Home 有两套，别混用：默认 `~/.gradle`（已缓存 Gradle 9.4.1�
 共享 `D:\Develop\mobile-stack-tools\gradle-home`（`gradle.properties` 里代理写死 `127.0.0.1:7897`，
 该端口随时可能失效——本机 Clash 实际监听端口会变，失效时任何下载都会失败）。
 
-构建命令直接执行，不再经过队列；并行任务需协调 Gradle 输出目录与资源。
+Windows 的 Android 调试与打包 npm 命令自动等待[共享构建名额](../DEVELOPMENT.md#windows-本机重型构建并发)。自定义 Gradle 命令也通过上例的 PowerShell 入口执行。
 `-g` 指共享 Gradle Home（复用缓存），`-I` 是 Maven 镜像初始化脚本——本机不加镜像会在
 仓库 TLS 握手阶段失败。没有这套工具链时用 wrapper：
 
 ```bash
-cd apps/mobile/android && ./gradlew assembleRelease
+npm --prefix apps/mobile run build:android
 ```
 
 产物：`android/app/build/outputs/apk/release/app-release.apk`。
@@ -165,7 +165,7 @@ adb pull <设备路径> tmp/.../pulled.apk && sha256sum tmp/.../pulled.apk   # �
 | 正式 Release | 命令行显式 `-Pandroid.enableMinifyInReleaseBuilds=true` | `TASKDOCK_UPLOAD_*` 四个环境变量 | 对外发布；必须验证混淆版 APK 后才可声明支持 |
 
 `npm run build:android` 已显式带 `-Pandroid.enableMinifyInReleaseBuilds=false`，
-与默认配置一致；要构建混淆包请直接执行 Gradle 并显式传 `true`。
+与默认配置一致；构建混淆包时按 §3 通过共享入口调用 Gradle 并显式传 `true`。
 
 正式签名只读环境变量，仓库不生成、不保存任何密钥：
 

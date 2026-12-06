@@ -33,6 +33,7 @@ function copyIsolatedTool(home) {
   assert.notEqual(isolated, source, "复制的名额脚本必须使用测试专属名称");
   assert.equal(isolated.includes(productionMutex), false, "不得残留真实名额名称（含继承子名额）");
   writeFileSync(join(dir, "with-agent-build.ps1"), isolated, "utf8");
+  writeFileSync(join(dir, "wait-legacy-dev.ps1"), "param([scriptblock]$CheckCaller)\n");
 }
 
 // 与 CLI 一致：不同 Agent 的 shell 可能没有把 Git 放进 PATH

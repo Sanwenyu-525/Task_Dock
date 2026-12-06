@@ -25,12 +25,12 @@ Release 操作以 [INTEGRATION_BUILD](INTEGRATION_BUILD.md) 为准；规则归�
 | 命令 | 实际用途 | 执行方式 | 什么时候用 |
 |---|---|---|---|
 | `npm run dev` | **仅**启动 Vite 前端开发服务器（固定端口 1420），没有 Tauri 外壳 | 直接执行 | 只调样式/纯前端逻辑、且不需要 IPC/原生能力时 |
-| `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式**；交互终端遇共享 `target` 构建锁会自动改用优先级构建目录（§2.5） | 直接执行 | 绝大多数功能开发与 Dev 功能验收 |
-| `npm run tauri dev -- --priority` | 强制用独立构建目录 `src-tauri/target-dev-prio` | 直接执行 | 需要复用该目录的缓存时，仍遵守[本机单路构建规则](#windows-本机重型构建并发) |
-| `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | Windows 启动时占用后台构建名额 | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
+| `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式** | Windows 等待共享名额，手动优先，监听结束释放 | 绝大多数功能开发与 Dev 功能验收 |
+| `npm run tauri dev -- --priority` | 强制用独立构建目录 `src-tauri/target-dev-prio` | 同上 | 需要复用该目录的缓存时 |
+| `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | Windows 等待共享名额，监听结束释放 | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
 | `npm run typecheck` | TypeScript 类型检查（`tsc --noEmit`） | 直接执行 | 提交前静态检查 |
 | `npm test` | 前端自动化测试（`vitest run`） | 直接执行 | 提交前与回归 |
-| `npm run build` | TypeScript 检查 + Vite 生产构建（产物 `dist/`） | Agent 使用[后台构建入口](#windows-本机重型构建并发) | 需要产物或跑依赖 `dist/` 的 Rust 测试时 |
+| `npm run build` | TypeScript 检查 + Vite 生产构建（产物 `dist/`） | Windows 自动等待共享名额 | 需要产物或跑依赖 `dist/` 的 Rust 测试时 |
 | `npm run tauri build` | 运行 Tauri 打包 | Windows 共用后台构建名额 | 本地打包诊断，记录为临时工作树包 |
 | `npm run integrate -- build --snapshot <快照> --platform <p>` | 正式集成快照构建（Release 正式验收的唯一来源） | Windows 共用后台构建名额 | Release 正式验收、正式交付 |
 
@@ -60,7 +60,7 @@ npm run build
 # 诊断日志中的 IPC failed 不应当作“注册缺失”直接改代码。
 
 # 单元测试（前端 vitest / 后端 cargo test）
-# 两个入口直接执行；并行构建需协调输出目录与端口。
+# Windows 上 Cargo 测试会等待与手动 Dev 共享的构建名额。
 npm test
 npm run cargo -- test
 
@@ -422,8 +422,8 @@ npm run cargo -- test --release --test actions_perf -- --ignored --nocapture
 npm run cargo -- test --release --test clipboard_perf -- --ignored --nocapture
 ```
 
-`npm run cargo --` 在 `src-tauri/` 直接执行（遵守 `rust-toolchain.toml`）。
-门禁脚本 `scripts/perf/gate-run.sh` 同样直接执行并记录日志。
+`npm run cargo --` 在 `src-tauri/` 执行（遵守 `rust-toolchain.toml`），Windows 重型命令自动等待共享名额。
+门禁脚本 `scripts/perf/gate-run.sh` 也通过共享入口构建并记录日志。
 
 前端渲染采样（需先构建并生成预览 harness）：
 
@@ -636,15 +636,15 @@ CARGO_PROFILE_DEV_DEBUG=2 cargo build              # bash / Git Bash
 未跟踪文件不计，未提交内容本身不做哈希）。`dirty=true` 的构建不应视为干净快照。
 exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 
-### 7.8 构建直接执行（2026-11-19）
+### 7.8 构建入口
 
-项目已移除构建调度器，保留原命令及 `:raw` 兼容入口。Windows 后台重型命令执行前先申请下述名额。
+项目保留原命令及 `:raw` 兼容入口。Windows 重型命令通过本机共享名额串行执行。
 历史 `.git/taskdock-build-sched/` 日志保留，
 不自动删除、不终止仍在运行的其他会话进程。
 
-调度器移除原因见 [ADR-0007](adr/0007-remove-build-scheduler.md)。
+调度器移除原因见 [ADR-0007](adr/0007-remove-build-scheduler.md)，单路等待决策见 [ADR-0041](adr/0041-windows-single-build-slot.md)。
 
-并行构建需自行协调共享的 target、dist 和端口；优先局部验证。磁盘守卫、Dev 实例复用、集成快照、
+优先局部验证。磁盘守卫、Dev 实例复用、集成快照、
 独立构建工作区与构建日志仍保留。正式构建继续走 `npm run integrate -- build`。
 失败按实际退出码记录，不自动重试；Cargo 在 `src-tauri/` 内执行（根目录可用 `npm run cargo -- <参数>`），
 `cargo test` 需要 `dist/`。
@@ -657,7 +657,7 @@ Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录
 
 日常在终端照常执行 `npm run tauri dev`。后台运行的 Dev、`dev:head`、Cargo 构建、Tauri 打包
 （含 `tauri:raw`）、候选包、集成工具实际执行的构建与检查，以及独立桌面启动器直接执行的 Cargo/Rustc
-共用同一名额。后台 Dev 在整个监听期间随时可能重编，退出后释放名额。`dev:head -- --prepare-only` 只准备工作树。
+共用同一名额。前端生产构建、Android 调试和打包 npm 入口（含对应 `:raw`）也自动加入。`dev:head -- --prepare-only` 只准备工作树。
 
 仓库根目录的 `npm run cargo -- <参数>` 自动在 `src-tauri` 中执行。一次性脚本、旧快照或有自定义
 工作目录的验收，应从当前主仓调用 `node <主仓>/scripts/agent-build-command.mjs exec cargo <参数>`，
@@ -668,12 +668,12 @@ Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录
 .\scripts\with-agent-build.ps1 npm.cmd run build
 ```
 
-脚本在命令执行期间持有 Windows 命名互斥量，并返回子命令退出码。同一命令链可逐层调用已接入的入口；
-同一层的独立子构建仍需串行。若名额已被占用，脚本提示并以 75 退出；
-等当前构建结束再尝试。验收启动器须等待其构建子进程退出，让名额覆盖整个编译过程。
-交互终端的手动 Dev 直接启动，后台脚本的互斥锁只覆盖后台入口。Agent 启动前须核对手动及旧入口，
-已有重型构建时等它自然结束。手动 Dev 的监听可能在后台构建期间触发重编时，优先复用已有 Dev 做验收。
-等监听结束或暂停、当前编译和链接均已退出后，再启动后台重型构建。轻量检查可以并行。
+名额占用时，命令在当前终端等待，当前构建自然结束后自动继续。已经排队的交互终端 Dev 优先于等待中的后台命令。
+等待期间可用 Ctrl+C 取消自己的请求。新入口也会等先前已启动的 Task Dock Dev 监听退出。旧工作树、临时命令和直接调用的编译工具须从当前主仓的共享入口启动。
+
+Dev 从启动到监听退出一直持有名额，覆盖首次编译、应用空闲和保存 Rust 文件后的重编。开发验收优先复用现有实例。
+需要让后台继续时，正常退出 Dev 监听即可。轻量检查可并行。共享入口返回子命令退出码，同一命令链支持嵌套，相邻子构建串行。
+验收启动器应在前台运行构建并等待它结束。
 后台直接调用 Cargo 编译或测试时显式使用 `--jobs 1`。经 Tauri 或集成工具调用 Cargo 时，在启动命令的环境中设置 `CARGO_BUILD_JOBS=1`。
 启动后台 Release 或重试内存耗尽的构建前，还要检查 Windows 可用物理内存和系统提交余量（任务管理器「性能 → 内存」中，提交上限减去已提交量）。
 若上次因内存耗尽失败，结合该次编译的峰值判断余量是否足够，再通过共享入口重试。

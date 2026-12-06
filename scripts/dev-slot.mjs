@@ -235,7 +235,9 @@ function launchTauriInSlot(paths) {
     TASKDOCK_DEV_PORT: process.env.TASKDOCK_DEV_PORT ?? String(SLOT_DEV_PORT),
   };
   // watcher 存续期间仍可能热重编；名额覆盖完整子树，退出后才释放。
-  const launch = agentBuildCommand(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm run tauri dev"]);
+  const manual = (process.stdin.isTTY === true || process.stdout.isTTY === true)
+    && !process.env.TASK_DOCK_ACCEPTANCE_DESKTOP;
+  const launch = agentBuildCommand(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm run tauri dev"], { manual });
   return new Promise((resolve) => {
     const child = spawn(launch.command, launch.args, {
       cwd: paths.worktree, env, stdio: "inherit", windowsHide: false,

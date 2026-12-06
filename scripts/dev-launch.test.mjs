@@ -7,6 +7,7 @@ import {
   instanceIdentifier,
   instanceMutexName,
   isOwnDebugExe,
+  isManualDev,
   parseBuildHolders,
   parseLockProbe,
   parseMutexProbe,
@@ -15,7 +16,22 @@ import {
   planDevReuse,
   priorityTargetDir,
   resolveInstanceIdentity,
+  shouldGuardTauri,
 } from "./dev-launch.mjs";
+
+test("手动 Dev 使用优先级，但与后台 Dev 一样必须获得名额", () => {
+  const background = { stdinTTY: false, stdoutTTY: false, acceptanceDesktop: false };
+  assert.equal(isManualDev(background), false);
+  assert.equal(isManualDev({ ...background, stdinTTY: true }), true);
+  assert.equal(isManualDev({ ...background, stdoutTTY: true }), true);
+  assert.equal(isManualDev({ ...background, stdoutTTY: true, acceptanceDesktop: true }), false);
+  assert.equal(shouldGuardTauri(["dev"]), true);
+  assert.equal(shouldGuardTauri(["build"]), true);
+  assert.equal(shouldGuardTauri(["dev", "--explain"]), false);
+  assert.equal(shouldGuardTauri(["dev", "--help"]), false);
+  assert.equal(shouldGuardTauri(["build", "--help"]), false);
+  assert.equal(shouldGuardTauri(["info"]), false);
+});
 
 test("parseProcessList: 只接受 pid|path 行，忽略噪声与无效 PID", () => {
   const stdout = [

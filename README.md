@@ -65,6 +65,8 @@ npm install
 npm run tauri dev
 ```
 
+Windows 上，手动 Dev 和后台构建共用一个名额。已有构建时，终端会等待；当前构建结束后，排队的手动 Dev 优先启动。Dev 监听期间持续占用名额，退出后后台构建会自动继续。
+
 构建安装包：
 
 ```powershell

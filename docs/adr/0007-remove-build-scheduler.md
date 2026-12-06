@@ -38,4 +38,4 @@ Accepted
 
 2026-12-06 补充：多个独立 Cargo target 同时编译曾使开发机可用物理内存降到 0.22 GiB。
 最初给后台构建和手动 Dev 各留一路。随后 Release 与 Dev 同时编译时耗尽了 Windows 提交内存，用户将本机上限收紧为**手动与后台合计一路**。
-后台入口继续使用互斥锁，名额占用时立即返回。手动 Dev 与后台的启动顺序由调用方按[开发规范](../DEVELOPMENT.md#windows-本机重型构建并发)协调。
+最初的后台互斥入口在名额占用时立即返回，手动 Dev 由调用方协调。此处的 Windows 重型构建策略已由 [ADR-0041](0041-windows-single-build-slot.md) 替代。

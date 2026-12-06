@@ -6,8 +6,8 @@
   "scripts": {
     "start": "expo start",
     "start:raw": "expo start",
-    "android": "expo run:android",
-    "android:raw": "expo run:android",
+    "android": "node ../../scripts/agent-build-command.mjs exec node node_modules/expo/bin/cli run:android",
+    "android:raw": "node ../../scripts/agent-build-command.mjs exec node node_modules/expo/bin/cli run:android",
     "prebuild": "expo prebuild --platform android",
     "prebuild:raw": "expo prebuild --platform android",
     "typecheck": "tsc --noEmit",
@@ -17,8 +17,8 @@
     "test:watch": "vitest",
     "icons:generate": "node scripts/gen-ui-icons.mjs",
     "icons:check": "node scripts/gen-ui-icons.mjs --check",
-    "build:android": "cd android && gradlew.bat assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false",
-    "build:android:raw": "cd android && gradlew.bat assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false"
+    "build:android": "cd android && powershell.exe -NoProfile -ExecutionPolicy Bypass -File ../../../scripts/with-agent-build.ps1 ./gradlew.bat assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false",
+    "build:android:raw": "cd android && powershell.exe -NoProfile -ExecutionPolicy Bypass -File ../../../scripts/with-agent-build.ps1 ./gradlew.bat assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false"
   },
   "dependencies": {
     "expo": "~58.0.23",

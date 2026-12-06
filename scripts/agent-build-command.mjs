@@ -18,7 +18,7 @@ function windowsArgument(value) {
   return '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, "$1$1") + '"';
 }
 
-export function agentBuildCommand(command, args, { platform = process.platform } = {}) {
+export function agentBuildCommand(command, args, { platform = process.platform, manual = false } = {}) {
   if (platform !== "win32") return { command, args };
   // npm and npx are batch shims. Start their JS entry point to preserve literal arguments.
   const npm = /^(npm|npx)(?:\.cmd)?$/i.exec(path.win32.basename(command));
@@ -40,7 +40,7 @@ export function agentBuildCommand(command, args, { platform = process.platform }
   return {
     command: "powershell.exe",
     args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-      "-File", path.join(scriptsDir, "with-agent-build.ps1"), "--native-argv",
+      "-File", path.join(scriptsDir, "with-agent-build.ps1"), ...(manual ? ["--manual"] : []), "--native-argv",
       command, ":" + Buffer.from(line).toString("base64")],
   };
 }
