@@ -1428,7 +1428,7 @@ export default function ProjectWorkspacePanel({
           switchModule={(id) => switchModule(id as WorkspaceModuleId)}
           // 仅运行时透传的专业模块扩展（不进入 CreativeModuleProps 公共契约）：
           // 出版页「正文预览 / 新建」需要跳正文并定位章节。
-          {...{ openManuscriptChapter, ...(storyPlanningEntry?.projectId === project.id ? { initialTab: storyPlanningEntry.initialTab } : {}) }}
+          {...{ openManuscriptChapter, confirmModuleLeave, ...(storyPlanningEntry?.projectId === project.id ? { initialTab: storyPlanningEntry.initialTab } : {}) }}
           navigationRequest={creativeNavigation}
           onNavigationConsumed={consumeCreativeNavigation}
           navigateTo={navigateToCreative}

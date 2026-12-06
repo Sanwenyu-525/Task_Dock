@@ -1303,7 +1303,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     {actionError && <p className="novel-field-error">{actionError}</p>}
                   </FormSection>
                 ) : selectedIssue ? (
-                  <ReviewIssueDetail
+                  <ReviewIssueDetail projectId={projectId} navigateTo={navigateTo}
                     issue={selectedIssue}
                     history={issueHistory}
                     hasManuscriptChapter={Boolean(manuscriptChapter)}

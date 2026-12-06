@@ -53,6 +53,7 @@ import type { NovelManuscriptRevision } from "./revisionsReview";
 import { errorText, LoadError, ArchivedBanner } from "./shared";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+import { NovelPublishTargets } from "./NovelPublishTargets";
 import { NovelTextExportPanel } from "./NovelTextExportPanel";
 import "./publishOverview.css";
 
@@ -79,19 +80,6 @@ const READY_STATE_META: Record<ReadyState, { label: string; cls: string }> = {
   unavailable: { label: "未接入", cls: "is-pending" },
 };
 
-/**
- * 规划中的导出 / 交付目标：后端尚无对应命令，只做只读约定展示。
- * 不渲染按钮、复选框或进度条；「未接入」是能力状态，不代表当前有可导出成品。
- */
-const EXPORT_TARGETS = [
-  { key: "epub", label: "EPUB 电子书", desc: "适合电子阅读器与主流阅读 App" },
-  { key: "pdf", label: "PDF 文档", desc: "高保真排版，适合发布与归档" },
-  { key: "docx", label: "DOCX 文档", desc: "便于二次编辑与协作" },
-  { key: "ebook", label: "电子书发布", desc: "EPUB / MOBI 等渠道上架" },
-  { key: "docs", label: "文档交付", desc: "DOCX / PDF 对外交付" },
-  { key: "serial", label: "平台连载", desc: "同步至连载平台" },
-] as const;
-
 interface VolumeSummary {
   id: string;
   title: string;
@@ -106,6 +94,7 @@ export interface PublishOverviewPanelProps extends CreativeModuleProps {
    * 未注入时退回只切到正文模块，不假装已经定位。
    */
   openManuscriptChapter?: (chapterId: string | null) => void;
+  confirmModuleLeave?: () => Promise<boolean>;
 }
 
 export function PublishOverviewPanel({
@@ -114,6 +103,10 @@ export function PublishOverviewPanel({
   archived,
   switchModule,
   openManuscriptChapter,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
+  confirmModuleLeave,
 }: PublishOverviewPanelProps) {
   const [stats, setStats] = useState<NovelOverviewStats | null>(null);
   const [volumes, setVolumes] = useState<VolumeSummary[]>([]);
@@ -609,6 +602,7 @@ export function PublishOverviewPanel({
           </WorkspacePanel>
 
           <NovelTextExportPanel key={projectId} projectId={projectId} archived={archived}
+            {...{ navigationRequest, onNavigationConsumed, navigateTo, switchModule, confirmModuleLeave }}
             hasChapters={chapters.length > 0} readGeneration={readGeneration} onExported={() => {
               if (projectRef.current === projectId) setReadGeneration(n => n + 1);
             }} />
@@ -967,25 +961,7 @@ export function PublishOverviewPanel({
               )}
             </WorkspacePanel>
 
-            <WorkspacePanel title="其他格式与渠道" testId="publish-formats">
-              <WorkspaceState
-                kind="unavailable"
-                density="inline"
-                title="以下格式和发布渠道尚未接入"
-                testId="publish-export-unavailable"
-              />
-              <ul className="novel-pub-targets">
-                {EXPORT_TARGETS.map((target) => (
-                  <li key={target.key} className="novel-pub-target">
-                    <span className="novel-pub-target-text">
-                      <span className="novel-pub-target-title">{target.label}</span>
-                      <span className="novel-pub-target-desc">{target.desc}</span>
-                    </span>
-                    <span className="novel-pub-tag">未接入</span>
-                  </li>
-                ))}
-              </ul>
-            </WorkspacePanel>
+            <NovelPublishTargets />
           </div>
         </>
       )}

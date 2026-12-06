@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+
+const projectName = "回声试读验收";
+const readerName = "试读读者甲";
+const roundName = "第一轮试读审校";
+const chapterTitle = "回声";
+const feedbackTitle = "第二卷的钟声动机不清楚";
+const originalFeedback = "  试读副本里，主人公尚未看到铜钟，\n但听声后马上认出了它。  ";
+const deferredTitle = "另一个可暂缓的观察";
+
+function invoke(page, command, args) {
+  return page.evaluate(([name, payload]) => window.__TAURI_INTERNALS__.invoke(name, payload), [command, args]);
+}
+
+export async function seedBetaReadFlow(main) {
+  const { project } = await invoke(main, "workspace_project_save", { name: projectName, kind: "novel" });
+  const projectId = project.id;
+  assert.deepEqual(await invoke(main, "novel_beta_read_snapshot", { projectId }), { rounds: [], feedback: [] });
+  const make = async (volumeTitle, content, order) => {
+    const { volume } = await invoke(main, "novel_volume_save", { projectId, title: volumeTitle, sortOrder: order });
+    const { chapter } = await invoke(main, "novel_chapter_save", { projectId, title: chapterTitle, volumeId: volume.id, sortOrder: 0 });
+    await invoke(main, "novel_chapter_save_content", { id: chapter.id, content });
+    return chapter.id;
+  };
+  const otherChapterId = await make("第一卷", "河对岸传来回声。", 0);
+  const chapterId = await make("第二卷", "他听到回声，认出了铜钟。", 1);
+  const old = await invoke(main, "novel_export_create", { projectId });
+  await invoke(main, "novel_chapter_save_content", { id: chapterId, content: "他听见三短一长的钟鸣，想起昨晚在泵房见过的铜钟。" });
+  const latest = await invoke(main, "novel_export_create", { projectId });
+  const exported = old.chapters.find((chapter) => chapter.chapterId === chapterId);
+  assert(exported);
+  assert.equal(exported.revisionNo, 1);
+  assert.equal(latest.chapters.find((chapter) => chapter.chapterId === chapterId).revisionNo, 2);
+  const { items } = await invoke(main, "novel_export_list", { projectId });
+  const oldIndex = items.findIndex((item) => item.id === old.record.id);
+  assert.notEqual(oldIndex, -1);
+  const reviewRound = await invoke(main, "novel_review_round_save", { projectId, draft: { name: roundName } });
+  return { projectId, otherChapterId, chapterId, oldExportId: old.record.id, oldRevisionId: exported.revisionId, oldOrdinal: items.length - oldIndex, reviewRoundId: reviewRound.id };
+}
+
+export async function verifyBetaReadFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace,
+  projectId, otherChapterId, chapterId, oldExportId, oldRevisionId, oldOrdinal, reviewRoundId }) {
+  const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
+  const exportPanel = () => workspace.getByTestId("novel-text-export");
+  const betaRead = () => workspace.getByTestId("novel-beta-read");
+  const detail = () => betaRead().getByRole("region", { name: `试读反馈：${feedbackTitle}`, exact: true });
+  const feedback = (title = feedbackTitle) => readDb("SELECT id,round_id,chapter_id,body,issue_id FROM novel_beta_read_feedback WHERE project_id=? AND title=?", projectId, title);
+  const issue = (id) => readDb("SELECT id,round_id,chapter_id,revision_id,status FROM novel_review_issues WHERE project_id=? AND id=?", projectId, id);
+  const capture = async (label) => {
+    const screenshot = `beta-read-${label}.png`;
+    await workspace.screenshot({ path: path.join(runDir, screenshot) });
+    return screenshot;
+  };
+  const openOldExport = async () => {
+    const nav = workspace.getByRole("navigation", { name: "工作空间模块", exact: true });
+    await nav.waitFor({ timeout: 90000 });
+    await button("出版与交付", nav).click();
+    const skip = button("跳过引导");
+    if (await skip.isVisible()) await skip.click();
+    const exportRecords = exportPanel().getByRole("button", { name: /^导出记录/ });
+    await exportRecords.click();
+    const list = exportPanel().getByRole("list", { name: "已导出的文件", exact: true });
+    await list.getByRole("button", { name: new RegExp(`第 ${oldOrdinal} 次`) }).click();
+    await button("试读反馈", exportPanel()).click();
+  };
+  const select = async (name, expected) => {
+    const trigger = betaRead().getByRole("combobox", { name, exact: true });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click({ trial: true });
+    await trigger.click();
+    await workspace.getByRole("listbox", { name, exact: true }).getByRole("option", { name: expected }).click();
+  };
+  const saveFeedback = async (title, body, chapter) => {
+    const form = betaRead().getByRole("form", { name: "记录原始试读反馈", exact: true });
+    await form.getByRole("textbox", { name: /^反馈标题/ }).fill(title);
+    await form.getByRole("textbox", { name: /^反馈原文/ }).fill(body);
+    if (chapter) await select("反馈章节", chapter);
+    await button("保存原始反馈", form).click();
+    await until(() => feedback(title), `原始反馈「${title}」已保存`);
+    await visible(betaRead().getByRole("region", { name: `试读反馈：${title}`, exact: true }));
+  };
+  let feedbackId;
+  let issueId;
+
+  await check("从旧导出登记试读并保存两条独立反馈，同名章节按卷和历史版本区分", async () => {
+    await openOldExport();
+    const form = betaRead().getByRole("form", { name: "登记试读副本", exact: true });
+    await form.getByRole("textbox", { name: /^试读读者/ }).fill(readerName);
+    await button("登记试读副本", form).click();
+    const registered = await until(() => readDb("SELECT id,export_id FROM novel_beta_read_rounds WHERE project_id=? AND reader=?", projectId, readerName), "绑定旧导出的试读副本已保存");
+    assert.equal(registered.export_id, oldExportId);
+    await saveFeedback(feedbackTitle, originalFeedback, /^2\. 第二卷 \/ 回声 · v1$/);
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    assert.equal(feedback().chapter_id, chapterId);
+    assert.notEqual(feedback().chapter_id, otherChapterId);
+    assert.equal(feedback().round_id, registered.id);
+    feedbackId = feedback().id;
+    await saveFeedback(deferredTitle, "可等全书再核对叙述节奏。", "全书反馈，不绑定章节");
+    assert.equal(feedback(deferredTitle).issue_id, null);
+    return { exportId: oldExportId, feedbackId, screenshot: await capture("captured") };
+  });
+
+  await check("作者只转换选中的反馈，审校问题绑定原发出 v1，重复请求沿用原问题", async () => {
+    await betaRead().getByRole("button", { name: new RegExp(feedbackTitle) }).click();
+    await select("目标审校轮次", new RegExp(roundName));
+    await button("转为审校问题", detail()).click();
+    issueId = await until(() => feedback()?.issue_id, "原始反馈与审校问题关联已提交");
+    const linked = issue(issueId);
+    assert.equal(linked.chapter_id, chapterId);
+    assert.equal(linked.revision_id, oldRevisionId);
+    assert.equal(linked.round_id, reviewRoundId);
+    assert.equal(linked.status, "open");
+    assert.equal(feedback().body, originalFeedback);
+    assert.equal(feedback(deferredTitle).issue_id, null);
+    assert.deepEqual(await invoke(workspace, "novel_beta_read_feedback_convert", { projectId, feedbackId, reviewRoundId }), { issueId, created: false });
+    await visible(button("打开关联审校问题", detail()));
+    return { issueId, revisionId: oldRevisionId, screenshot: await capture("converted") };
+  });
+
+  await check("从反馈打开同一审校问题，能看原版本并返回同一原始反馈", async () => {
+    await button("打开关联审校问题", detail()).click();
+    const review = workspace.locator(".novel-rv-detail");
+    await visible(review.getByRole("heading", { name: feedbackTitle, exact: true }));
+    await visible(review.getByText(/回声.*导出时版本 v1/));
+    const reviewScreenshot = await capture("source");
+    await button("查看试读反馈", review).click();
+    await visible(detail());
+    await until(() => detail().evaluate((node) => node === document.activeElement), "只有匹配的历史反馈取得焦点");
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    return { issueId, feedbackId, screenshots: [reviewScreenshot, await capture("returned")] };
+  });
+
+  await check("重启后旧导出、原始反馈、未转换意见与审校关系仍可找回", async () => {
+    const restart = await restartWorkspace({ graceful: true });
+    workspace = restart.workspace;
+    const projects = workspace.getByRole("region", { name: "工作空间项目" });
+    await projects.getByRole("button", { name: new RegExp(projectName) }).click({ timeout: 90000 });
+    await openOldExport();
+    await betaRead().getByRole("button", { name: new RegExp(feedbackTitle) }).click();
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    await visible(betaRead().getByRole("button", { name: new RegExp(deferredTitle) }));
+    assert.equal(feedback().id, feedbackId);
+    assert.equal(feedback().issue_id, issueId);
+    await button("打开关联审校问题", detail()).click();
+    await visible(workspace.locator(".novel-rv-detail").getByRole("heading", { name: feedbackTitle, exact: true }));
+    return { feedbackId, issueId, previousPid: restart.previousPid, pid: restart.pid, screenshot: await capture("reopened") };
+  });
+}

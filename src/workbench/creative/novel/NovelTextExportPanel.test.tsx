@@ -8,6 +8,11 @@ import * as api from "./exportIpc";
 vi.mock("./exportIpc", () => ({
   novelExportList: vi.fn(), novelExportGet: vi.fn(), novelExportCreate: vi.fn(), novelExportOpen: vi.fn(),
 }));
+vi.mock("./NovelBetaReadPanel", () => ({
+  NovelBetaReadPanel: ({ exportDetail, initialFeedbackId }: { exportDetail: NovelExportDetail; initialFeedbackId?: string }) => (
+    <p>{`试读副本 ${exportDetail.record.id} / ${initialFeedbackId ?? "未指定反馈"}`}</p>
+  ),
+}));
 
 const detail: NovelExportDetail = {
   record: { id: "batch", projectId: "p", projectName: "书", fileName: "书.txt", filePath: "D:/exports/书.txt",
@@ -63,4 +68,30 @@ it("零章和失败均不给出成功记录，作者可以重新尝试", async (
   expect(screen.queryByText("已导出 1 章")).toBeNull();
   fireEvent.click(button);
   await waitFor(() => expect(screen.getByText("已导出 1 章")).toBeTruthy());
+});
+
+it("审校回跳按原导出 ID 读取历史，不要求该批次在当前历史分页", async () => {
+  vi.mocked(api.novelExportList).mockResolvedValue({ items: [], total: 0, truncated: false });
+  const onNavigationConsumed = vi.fn();
+  render(<NovelTextExportPanel {...props} onNavigationConsumed={onNavigationConsumed} navigationRequest={{
+    id: "back-to-feedback", createdAt: Date.now(),
+    target: { moduleId: "publish", exportId: "batch", betaReadFeedbackId: "feedback-1" },
+  }} />);
+  expect(await screen.findByText("试读副本 batch / feedback-1")).toBeTruthy();
+  expect(api.novelExportGet).toHaveBeenCalledExactlyOnceWith("p", "batch");
+  expect(onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("back-to-feedback");
+});
+
+it("拒绝放弃试读草稿时，同页收起和切换导出都保留当前试读副本", async () => {
+  const confirmModuleLeave = vi.fn().mockResolvedValue(false);
+  render(<NovelTextExportPanel {...props} confirmModuleLeave={confirmModuleLeave} />);
+  fireEvent.click(await screen.findByRole("button", { name: "导出记录（1）" }));
+  fireEvent.click(await screen.findByRole("button", { name: /书\.txt/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "试读反馈" }));
+  expect(await screen.findByText("试读副本 batch / 未指定反馈")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "收起试读反馈" }));
+  fireEvent.click(screen.getByRole("button", { name: /书\.txt/ }));
+  await waitFor(() => expect(confirmModuleLeave).toHaveBeenCalledTimes(2));
+  expect(api.novelExportGet).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("试读副本 batch / 未指定反馈")).toBeTruthy();
 });

@@ -1,0 +1,189 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { dirtyModuleGuard } from "../../../lib/moduleGuard";
+import { NovelBetaReadPanel } from "./NovelBetaReadPanel";
+import * as api from "./betaReadIpc";
+import type { BetaReadFeedback, BetaReadRound } from "./betaReadIpc";
+import type { NovelExportDetail } from "./exportIpc";
+import { novelChapterList } from "./ipc";
+import { novelReviewSnapshot } from "./reviewIpc";
+import type { NovelReviewRound, NovelReviewSnapshot } from "./revisionsReview";
+
+vi.mock("./betaReadIpc", () => ({
+  novelBetaReadSnapshot: vi.fn(), novelBetaReadRoundCreate: vi.fn(),
+  novelBetaReadFeedbackCreate: vi.fn(), novelBetaReadFeedbackConvert: vi.fn(),
+}));
+vi.mock("./reviewIpc", () => ({ novelReviewSnapshot: vi.fn() }));
+vi.mock("./ipc", () => ({ novelChapterList: vi.fn() }));
+
+const edition: NovelExportDetail = {
+  record: { id: "export-1", projectId: "p", projectName: "书", fileName: "书.txt", filePath: "D:/exports/书.txt",
+    relativePath: "novel-exports/p/export-1/书.txt", fileExists: true, createdAt: "2026-12-06T08:00:00Z",
+    format: "txt", encoding: "utf-8", createdBy: "user", byteCount: 50, wordCount: 6, chapterCount: 2, contentSha256: "hash" },
+  chapters: [
+    { position: 0, chapterTitle: "同名", volumeId: "vol-1", volumeTitle: "卷一", chapterId: "c1", revisionId: "v3", revisionNo: 3,
+      contentSha256: "hash1", wordCount: 3, charCount: 3 },
+    { position: 1, chapterTitle: "同名", volumeId: "vol-2", volumeTitle: "卷二", chapterId: "c2", revisionId: "v8", revisionNo: 8,
+      contentSha256: "hash2", wordCount: 3, charCount: 3 },
+  ],
+};
+const readerRound: BetaReadRound = { id: "reader-1", projectId: "p", exportId: "export-1", reader: "小林", createdAt: "2026-12-06T09:00:00Z" };
+const original: BetaReadFeedback = { id: "feedback-1", projectId: "p", roundId: "reader-1", chapterId: "c2", title: "转折生硬",
+  body: "人物为何忽然改变决定？\n希望补充铺垫。", createdAt: "2026-12-06T10:00:00Z", issueId: null, issueAvailable: false, sourceAvailable: true };
+const bookRound: NovelReviewRound = {
+  id: "review-1", projectId: "p", roundNo: 1, name: "结构复核", goal: "", scopeKind: "book", scopeVolumeId: null,
+  scopeChapterId: null, scopeSceneId: null, scopeVolumeTitle: "", scopeChapterTitle: "", scopeSceneTitle: "", scopeValid: true,
+  dimensions: [], status: "active", startedAt: "", endedAt: "", issueCount: 0, unresolvedCount: 0, fixedCount: 0, highCount: 0,
+  createdAt: "", updatedAt: "",
+};
+function reviews(rounds = [bookRound]): NovelReviewSnapshot {
+  return { rounds, issues: [], history: [], summary: { rounds: rounds.length, activeRounds: 1, issues: 0, unresolved: 0, fixed: 0, high: 0, stale: 0 } };
+}
+const props = { projectId: "p", exportDetail: edition, archived: false, onOpenIssue: vi.fn(), onOpenReview: vi.fn() };
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [original] });
+  vi.mocked(api.novelBetaReadRoundCreate).mockResolvedValue(readerRound);
+  vi.mocked(api.novelBetaReadFeedbackCreate).mockResolvedValue({ ...original, id: "feedback-new" });
+  vi.mocked(api.novelBetaReadFeedbackConvert).mockResolvedValue({ issueId: "issue-1", created: true });
+  vi.mocked(novelReviewSnapshot).mockResolvedValue(reviews());
+  vi.mocked(novelChapterList).mockResolvedValue({ chapters: [
+    { id: "c1", projectId: "p", volumeId: "vol-1", title: "同名", wordCount: 3, sortOrder: 0, createdAt: "", updatedAt: "" },
+    { id: "c2", projectId: "p", volumeId: "vol-2", title: "同名", wordCount: 3, sortOrder: 1, createdAt: "", updatedAt: "" },
+  ], truncated: false });
+});
+afterEach(cleanup);
+
+it("登记人工交付的副本，按导出卷/顺序/快照区分同名章，保存后可单独转审校", async () => {
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [], feedback: [] });
+  render(<NovelBetaReadPanel {...props} />);
+  await screen.findByText("这一版还没有试读登记。登记读者后，可以逐条记录反馈。");
+  fireEvent.change(screen.getByRole("textbox", { name: "试读读者（必填）" }), { target: { value: "小林" } });
+  expect(dirtyModuleGuard()?.label()).toBe("试读登记与反馈草稿");
+  const register = screen.getByRole("button", { name: "登记试读副本" });
+  fireEvent.click(register); fireEvent.click(register);
+  await screen.findByText("已登记 小林 的试读副本");
+  expect(api.novelBetaReadRoundCreate).toHaveBeenCalledExactlyOnceWith("p", "export-1", "小林");
+  expect(screen.getByRole("combobox", { name: "试读读者" }).textContent).toContain("登记时间");
+  fireEvent.click(screen.getByRole("combobox", { name: "反馈章节" }));
+  expect(screen.getByRole("option", { name: "1. 卷一 / 同名 · v3" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("option", { name: "2. 卷二 / 同名 · v8" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "反馈标题（必填）" }), { target: { value: original.title } });
+  fireEvent.change(screen.getByRole("textbox", { name: "反馈原文（必填）" }), { target: { value: original.body } });
+  const save = screen.getByRole("button", { name: "保存原始反馈" });
+  fireEvent.click(save); fireEvent.click(save);
+  const saved = await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  expect(api.novelBetaReadFeedbackCreate).toHaveBeenCalledExactlyOnceWith("p", "reader-1", "c2", original.title, original.body);
+  expect(within(saved).getByText("2. 卷二 / 同名 · v8")).toBeTruthy();
+  expect(api.novelBetaReadFeedbackConvert).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(saved);
+  expect(dirtyModuleGuard()).toBeNull();
+});
+
+it("重开归档项目后深链定位读者及原始反馈，可打开当前关联的问题", async () => {
+  const target = { ...original, id: "feedback-2", roundId: "reader-2", title: "另一位读者", issueId: "issue-2", issueAvailable: true };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({
+    rounds: [readerRound, { ...readerRound, id: "reader-2", reader: "阿青" }], feedback: [original, target],
+  });
+  render(<NovelBetaReadPanel {...props} archived initialFeedbackId="feedback-2" />);
+  const detail = await screen.findByRole("region", { name: "试读反馈：另一位读者" });
+  await waitFor(() => expect(document.activeElement).toBe(detail));
+  expect(screen.getByRole("combobox", { name: "试读读者" }).textContent).toContain("阿青");
+  expect((screen.getByRole("textbox", { name: "反馈标题（必填）" }) as HTMLInputElement).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "转为审校问题" })).toBeNull();
+  fireEvent.click(within(detail).getByRole("button", { name: "打开关联审校问题" }));
+  expect(props.onOpenIssue).toHaveBeenCalledExactlyOnceWith("issue-2");
+  expect(detail.textContent).toContain("希望补充铺垫。");
+});
+
+it("读取失败可重试，反馈保存失败保留文本和离开守卫，重试后才算保存", async () => {
+  vi.mocked(api.novelBetaReadSnapshot).mockRejectedValueOnce(new Error("试读数据库忙"));
+  vi.mocked(api.novelBetaReadFeedbackCreate).mockRejectedValueOnce(new Error("反馈写入失败"));
+  render(<NovelBetaReadPanel {...props} />);
+  expect((await screen.findByRole("alert")).textContent).toContain("试读数据库忙");
+  fireEvent.click(screen.getByRole("button", { name: "重试读取试读记录" }));
+  await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  const title = screen.getByRole("textbox", { name: "反馈标题（必填）" });
+  const body = screen.getByRole("textbox", { name: "反馈原文（必填）" });
+  fireEvent.change(title, { target: { value: "未保存标题" } });
+  fireEvent.change(body, { target: { value: "原始意见不能丢" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存原始反馈" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("反馈写入失败");
+  expect((title as HTMLInputElement).value).toBe("未保存标题");
+  expect((body as HTMLTextAreaElement).value).toBe("原始意见不能丢");
+  expect(dirtyModuleGuard()?.isDirty()).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "保存原始反馈" }));
+  await screen.findByText("原始试读反馈已保存");
+  expect((title as HTMLInputElement).value).toBe("");
+  expect(dirtyModuleGuard()).toBeNull();
+});
+
+it("转换失败可重试，成功关联后不再提供第二次转换，原文持续保留", async () => {
+  vi.mocked(api.novelBetaReadFeedbackConvert).mockRejectedValueOnce(new Error("轮次已结束"));
+  render(<NovelBetaReadPanel {...props} />);
+  await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  const convert = screen.getByRole("button", { name: "转为审校问题" });
+  fireEvent.click(convert);
+  expect((await screen.findByRole("alert")).textContent).toContain("轮次已结束");
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [{ ...original, issueId: "issue-1", issueAvailable: true }] });
+  fireEvent.click(convert); fireEvent.click(convert);
+  const open = await screen.findByRole("button", { name: "打开关联审校问题" });
+  expect(api.novelBetaReadFeedbackConvert).toHaveBeenCalledTimes(2);
+  expect(api.novelBetaReadFeedbackConvert).toHaveBeenLastCalledWith("p", "feedback-1", "review-1");
+  expect(screen.queryByRole("button", { name: "转为审校问题" })).toBeNull();
+  fireEvent.click(open);
+  expect(props.onOpenIssue).toHaveBeenCalledWith("issue-1");
+  expect(screen.getByRole("region", { name: "试读反馈：转折生硬" }).textContent).toContain("希望补充铺垫。");
+});
+
+it("无可用轮次时可去创建，重开后保留已保存原始反馈，失效关联不允许再次转换", async () => {
+  vi.mocked(novelReviewSnapshot).mockResolvedValue(reviews([]));
+  const view = render(<NovelBetaReadPanel {...props} />);
+  await screen.findByText(/没有范围匹配且未结束的审校轮次/);
+  fireEvent.click(screen.getByRole("button", { name: "前往审校创建轮次" }));
+  expect(props.onOpenReview).toHaveBeenCalledOnce();
+  expect(dirtyModuleGuard()).toBeNull();
+  view.unmount();
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [{ ...original, issueId: "deleted-issue" }] });
+  render(<NovelBetaReadPanel {...props} initialFeedbackId="feedback-1" />);
+  await screen.findByText("关联审校问题已不可用，原始反馈仍保留。");
+  expect(screen.queryByRole("button", { name: "转为审校问题" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "打开关联审校问题" })).toBeNull();
+});
+
+it("转审校按当前章节归属筛选轮次，历史卷名只呈现导出版本", async () => {
+  const volumeRound = { ...bookRound, scopeKind: "volume" as const, scopeVolumeId: "vol-1", id: "old-volume", name: "旧卷复核" };
+  const movedRound = { ...volumeRound, scopeVolumeId: "vol-2", id: "new-volume", name: "现卷复核" };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [{ ...original, chapterId: "c1" }] });
+  vi.mocked(novelChapterList).mockResolvedValue({ chapters: [
+    { id: "c1", projectId: "p", volumeId: "vol-2", title: "现在改名", wordCount: 3, sortOrder: 0, createdAt: "", updatedAt: "" },
+  ], truncated: false });
+  vi.mocked(novelReviewSnapshot).mockResolvedValue(reviews([
+    bookRound, volumeRound, movedRound, { ...bookRound, id: "ended", name: "已结束", status: "completed" },
+    { ...bookRound, id: "scene", name: "场景审校", scopeKind: "scene" },
+    { ...bookRound, id: "invalid", name: "已失效", scopeValid: false },
+  ]));
+  render(<NovelBetaReadPanel {...props} />);
+  await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  expect(screen.getByText("1. 卷一 / 同名 · v3")).toBeTruthy();
+  fireEvent.click(screen.getByRole("combobox", { name: "目标审校轮次" }));
+  expect(screen.getByRole("option", { name: /现卷复核/ })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /旧卷复核|已结束|场景审校|已失效/ })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: /现卷复核/ }));
+  fireEvent.click(screen.getByRole("button", { name: "转为审校问题" }));
+  await waitFor(() => expect(api.novelBetaReadFeedbackConvert).toHaveBeenCalledWith("p", "feedback-1", "new-volume"));
+});
+
+it("审校轮次读取失败不丢原始反馈，刷新后恢复可转换的轮次", async () => {
+  vi.mocked(novelReviewSnapshot).mockRejectedValueOnce(new Error("审校快照暂不可读"));
+  render(<NovelBetaReadPanel {...props} />);
+  await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  expect((await screen.findByRole("alert")).textContent).toContain("审校快照暂不可读");
+  expect((screen.getByRole("button", { name: "转为审校问题" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("region", { name: "试读反馈：转折生硬" }).textContent).toContain("希望补充铺垫。");
+  fireEvent.click(screen.getByRole("button", { name: "刷新审校轮次" }));
+  await waitFor(() => expect((screen.getByRole("button", { name: "转为审校问题" }) as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.novelBetaReadFeedbackConvert).not.toHaveBeenCalled();
+});

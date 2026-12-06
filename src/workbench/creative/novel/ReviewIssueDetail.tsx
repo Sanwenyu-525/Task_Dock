@@ -1,6 +1,8 @@
 /** 审校问题只读呈现；轮次、筛选、编辑与写入由 ReviewPanel 持有。 */
 import { useLayoutEffect, useRef } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, ShieldAlert } from "lucide-react";
+import type { CreativeModuleProps } from "../types";
+import { ReviewIssueBetaReadSource } from "./ReviewIssueBetaReadSource";
 import type {
   NovelReviewHistoryEntry,
   NovelReviewIssue,
@@ -46,6 +48,8 @@ export function SeverityIcon({ severity, size = 12 }: { severity: ReviewIssueSev
 }
 
 type Props = {
+  projectId: string;
+  navigateTo?: CreativeModuleProps["navigateTo"];
   issue: NovelReviewIssue;
   history: NovelReviewHistoryEntry[];
   hasManuscriptChapter: boolean;
@@ -54,7 +58,7 @@ type Props = {
 };
 
 /** 不读取数据；只在已消费的外部深链请求下滚动/对焦，不干预普通选择或保存。 */
-export function ReviewIssueDetail({ issue, history, hasManuscriptChapter, reveal, onRevealed }: Props) {
+export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasManuscriptChapter, reveal, onRevealed }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (!reveal) return;
@@ -99,6 +103,13 @@ export function ReviewIssueDetail({ issue, history, hasManuscriptChapter, reveal
           {issue.sourceDetail ? ` · ${issue.sourceDetail}` : ""}
         </span>
       </div>
+      <ReviewIssueBetaReadSource
+        key={JSON.stringify([projectId, issue.id, issue.revision, issue.sourceDetail])}
+        projectId={projectId}
+        issueId={issue.id}
+        hasSourceMarker={issue.sourceDetail.startsWith("试读反馈：")}
+        navigateTo={navigateTo}
+      />
       {issue.description ? (
         <p className="novel-rv-detail-desc">{issue.description}</p>
       ) : (

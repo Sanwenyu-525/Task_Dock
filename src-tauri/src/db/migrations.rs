@@ -162,6 +162,7 @@ impl MigrationTable {
                 table.push((138, include_str!("../commands/novel_candidates/schema.sql")));
                 table.push((139, include_str!("../commands/game_workspace/requirements/schema.sql")));
                 table.push((140, crate::capability::knowledge::MIGRATION_140));
+                table.push((141, crate::commands::novel_beta_read::MIGRATION_SQL));
                 table
             });
         TABLE.as_slice()

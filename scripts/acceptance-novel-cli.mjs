@@ -33,16 +33,17 @@ const { values } = parseArgs({ options: {
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
   "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" },
   "overview-layout-only": { type: "boolean" }, "revision-flow-only": { type: "boolean" },
-  "review-flow-only": { type: "boolean" }, "continuity-flow-only": { type: "boolean" }, help: { type: "boolean" },
+  "review-flow-only": { type: "boolean" }, "continuity-flow-only": { type: "boolean" },
+  "beta-read-flow-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node scripts/acceptance-novel-cli.mjs [--cli <taskdock.exe>] --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only | --overview-layout-only | --revision-flow-only | --review-flow-only | --continuity-flow-only]");
-  console.log("--candidate-only、--daily-writing-only、--overview-layout-only、--revision-flow-only、--review-flow-only 和 --continuity-flow-only 只使用桌面，允许省略 --cli。");
+  console.log("node scripts/acceptance-novel-cli.mjs [--cli <taskdock.exe>] --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only | --overview-layout-only | --revision-flow-only | --review-flow-only | --continuity-flow-only | --beta-read-flow-only]");
+  console.log("--candidate-only、--daily-writing-only、--overview-layout-only、--revision-flow-only、--review-flow-only、--continuity-flow-only 和 --beta-read-flow-only 只使用桌面，允许省略 --cli。");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-const desktopOnlyModes = ["candidate-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only"];
+const desktopOnlyModes = ["candidate-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "beta-read-flow-only"];
 assert(values.gui && values.origin && (values.cli || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；CLI 联验还需 --cli");
 const origin = new URL(values.origin);
 assert.equal(origin.protocol, "http:");
@@ -91,6 +92,13 @@ if (values["continuity-flow-only"]) {
     "src/workbench/useWorkspaceCreativeNavigation.ts", "src/workbench/creative/types.ts",
     ...["ContinuityPanel.tsx", "ContinuityFindingDetail.tsx", "useContinuityActions.ts", "ManuscriptChapterNavigation.tsx"].map((file) => "src/workbench/creative/novel/" + file),
     "scripts/acceptance-novel-cli.mjs", "scripts/acceptance/novel-continuity-flow.mjs"];
+  evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
+}
+if (values["beta-read-flow-only"]) {
+  const sources = ["src/workbench/ProjectWorkspacePanel.tsx", "src/workbench/creative/types.ts",
+    ...["NovelBetaReadPanel.tsx", "NovelTextExportPanel.tsx", "PublishOverviewPanel.tsx", "ReviewIssueBetaReadSource.tsx", "ReviewPanel.tsx", "betaReadIpc.ts"].map((file) => "src/workbench/creative/novel/" + file),
+    ...["convert.rs", "schema.sql", "sources.rs", "store.rs", "writes.rs"].map((file) => "src-tauri/src/commands/novel_beta_read/" + file),
+    "scripts/acceptance-novel-cli.mjs", "scripts/acceptance/novel-beta-read-flow.mjs"];
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
 }
 const root = path.resolve("tmp/acceptance/novel-cli");
@@ -172,7 +180,7 @@ async function launchDev() {
     return (await listTargets(port).catch(() => [])).length > 0;
   }, "隔离 Dev 实例的 CDP", 60000);
   browser = await connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
-  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["continuity-flow-only"]) {
+  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["continuity-flow-only"] || values["beta-read-flow-only"]) {
     const listen = (page) => {
       page.on("pageerror", (error) => pageLog.push({ event: "pageerror", message: String(error) }));
       page.on("console", (message) => {
@@ -284,6 +292,12 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["beta-read-flow-only"]) {
+    const { seedBetaReadFlow, verifyBetaReadFlow } = await import("./acceptance/novel-beta-read-flow.mjs");
+    const fixture = await seedBetaReadFlow(dev.mainPage);
+    workspace = await openWorkspace(dev, fixture.projectId);
+    return verifyBetaReadFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
+  }
   if (values["continuity-flow-only"]) {
     const { seedContinuityFlow, verifyContinuityFlow } = await import("./acceptance/novel-continuity-flow.mjs");
     const fixture = await seedContinuityFlow(dev.mainPage);
