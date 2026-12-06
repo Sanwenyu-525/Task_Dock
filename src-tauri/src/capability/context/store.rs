@@ -440,6 +440,17 @@ pub fn task_binding_set_impl(
     db.with_transaction(|conn| {
         // 空串语义：解绑该任务上的上下文绑定（07 §2 修订）。
         if profile_id.trim().is_empty() {
+            if let Some(project) = project_id {
+                let other_project: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM capability_context_task_bindings
+                     WHERE task_id=?1 AND project_id IS NOT ?2)",
+                    params![task_id, project],
+                    |row| row.get(0),
+                )?;
+                if other_project {
+                    return Err(AppError::Conflict("任务绑定已切换到其他项目，请刷新后重试".into()));
+                }
+            }
             conn.execute(
                 "DELETE FROM capability_context_task_bindings WHERE task_id=?1",
                 [&task_id],
@@ -461,6 +472,9 @@ pub fn task_binding_set_impl(
             return Err(AppError::NotFound(format!("任务不存在: {task_id}")));
         }
         let profile = read_context(conn, profile_id)?;
+        if profile.scope_kind == "orphaned" {
+            return Err(AppError::Validation("上下文所属项目已删除，请先重新指定归属".into()));
+        }
 
         // 任务当前关联的项目集合。
         let linked: Vec<String> = {

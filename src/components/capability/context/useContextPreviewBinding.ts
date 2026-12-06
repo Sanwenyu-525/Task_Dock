@@ -62,21 +62,23 @@ export function useContextPreviewBinding(t: Translator, identity: string, onErro
     finally { if (epoch === generation.current && request === taskRequest.current) setBindingBusy(false); }
   }
 
-  async function updateBinding(profileId: string) {
-    if (!selectedTaskId) return;
+  async function updateBinding(profileId: string, projectId: string | null = null) {
+    if (!selectedTaskId) return false;
     const epoch = generation.current;
     const request = ++taskRequest.current;
     setBindingBusy(true);
     try {
       // 归属由后端当前任务链接与所选 Profile 核验，不能复用旧绑定的项目缓存。
-      const saved = await capabilityContextTaskBindingSet(selectedTaskId, profileId, null);
-      if (epoch !== generation.current || request !== taskRequest.current) return;
+      const saved = await capabilityContextTaskBindingSet(selectedTaskId, profileId, projectId);
+      if (epoch !== generation.current || request !== taskRequest.current) return false;
       setBinding(profileId ? saved : null);
       onNotice(t(profileId ? "cap.ctx.bindingSaved" : "cap.ctx.bindingCleared"));
+      return true;
     } catch (e) { if (epoch === generation.current && request === taskRequest.current) onError(errorMessage(e)); }
     finally { if (epoch === generation.current && request === taskRequest.current) setBindingBusy(false); }
+    return false;
   }
 
   return { preview, binding, selectedTaskId, bindingBusy, reset, clearPreview, runPreview, selectTask,
-    saveBinding: updateBinding, unbind: () => updateBinding("") };
+    saveBinding: updateBinding, unbind: (projectId: string | null = null) => updateBinding("", projectId) };
 }

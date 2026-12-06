@@ -57,6 +57,7 @@ import { NOTIFICATION_KIND_LABELS, AGENT_STATE_LABELS, formatRelative } from "..
 import { groupHistory } from "../../lib/historyGroup";
 import { useLocale } from "../../hooks/useLocale";
 import { useFullViewVisible } from "../../hooks/useMainUiVisible";
+import { useTaskNavigation } from "../../hooks/useTaskNavigation";
 import type { MessageKey } from "../../i18n";
 
 type KindFilter = "all" | "notification" | "event";
@@ -128,6 +129,7 @@ function mergeRefresh<T extends { id: string }>(
 export default function HistoryPanel() {
   const { t: tr } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
+  const { openTask, openingTaskId, feedback } = useTaskNavigation();
   /** 右栏宿主存在时，展开内容投送到右栏；右栏关闭时保留内联详情作为降级。 */
   const detailHost = useWorkbenchDetailHost();
   /** 只过滤已加载记录：历史没有后端全文检索接口，不假装搜索全库。 */
@@ -311,6 +313,10 @@ export default function HistoryPanel() {
 
   async function onEntryClick(key: string, notification?: NotificationRow) {
     setDetailKey((k) => (k === key ? null : key));
+    await markEntryRead(notification);
+  }
+
+  async function markEntryRead(notification?: NotificationRow) {
     if (notification && !notification.is_read) {
       try {
         await markNotificationRead(notification.id);
@@ -515,39 +521,53 @@ export default function HistoryPanel() {
             <div className="history-list">
               {g.entries.map((e) => {
                 const open = detailKey === e.key;
+                const taskId = e.notification?.ref_type === "task" ? e.notification.ref_id : null;
                 return (
                   <div
                     key={e.key}
                     className={`history-item surface-card surface-card--interactive kind-${e.kind === "event" ? `event-${e.event?.state}` : e.source} ${e.unread ? "unread" : ""}`}
-                    onClick={() => onEntryClick(e.key, e.notification)}
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={open}
-                    onKeyDown={(ev) => {
-                      // role=button 的键盘契约：Enter 与 Space 都要能展开/收起
-                      if (ev.key === "Enter" || ev.key === " ") {
-                        ev.preventDefault();
-                        onEntryClick(e.key, e.notification);
-                      }
-                    }}
                   >
-                    <div className="history-head">
-                      {e.unread && <span className="history-unread-dot" aria-hidden="true" />}
-                      {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                      <span className={`history-kind ${e.kind === "event" ? `ev-${e.event?.state}` : `nk-${e.source}`}`}>
-                        {e.kind === "event" ? <AgentIcon size={10} /> : <Bell size={10} />}
-                        {e.kind === "event"
-                          ? `${e.source} · ${AGENT_STATE_LABELS[e.event?.state ?? ""] ?? e.event?.state}`
-                          : NOTIFICATION_KIND_LABELS[e.source] ?? e.source}
+                    <button
+                      type="button"
+                      className="history-entry-toggle"
+                      onClick={() => onEntryClick(e.key, e.notification)}
+                      aria-expanded={open}
+                    >
+                      <span className="history-head">
+                        {e.unread && <span className="history-unread-dot" aria-hidden="true" />}
+                        {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                        <span className={`history-kind ${e.kind === "event" ? `ev-${e.event?.state}` : `nk-${e.source}`}`}>
+                          {e.kind === "event" ? <AgentIcon size={10} /> : <Bell size={10} />}
+                          {e.kind === "event"
+                            ? `${e.source} · ${AGENT_STATE_LABELS[e.event?.state ?? ""] ?? e.event?.state}`
+                            : NOTIFICATION_KIND_LABELS[e.source] ?? e.source}
+                        </span>
+                        <span className="history-title">
+                          {e.kind === "notification" ? e.notification?.title : e.event?.message || e.event?.session_external_id}
+                        </span>
+                        {e.count > 1 && <span className="history-count" title={`${e.count} 条连续相同记录`}>×{e.count}</span>}
+                        <span className="history-time">{formatRelative(e.iso)}</span>
                       </span>
-                      <span className="history-title">
-                        {e.kind === "notification" ? e.notification?.title : e.event?.message || e.event?.session_external_id}
-                      </span>
-                      {e.count > 1 && <span className="history-count" title={`${e.count} 条连续相同记录`}>×{e.count}</span>}
-                      <span className="history-time">{formatRelative(e.iso)}</span>
-                    </div>
-                    {e.kind === "notification" && e.notification?.body && !open && (
-                      <div className="history-body">{e.notification.body}</div>
+                      {e.kind === "notification" && e.notification?.body && !open && (
+                        <span className="history-body">{e.notification.body}</span>
+                      )}
+                    </button>
+                    {taskId && (
+                      <div className="history-task-action">
+                        <button
+                          type="button"
+                          className="btn sm"
+                          aria-label={`打开任务：${e.notification?.title ?? "任务提醒"}`}
+                          disabled={openingTaskId === taskId}
+                          onClick={() => {
+                            void markEntryRead(e.notification);
+                            void openTask(taskId);
+                          }}
+                        >
+                          {openingTaskId === taskId ? "正在打开…" : "打开任务"}
+                        </button>
+                        {feedback?.taskId === taskId && <p role="status">{feedback.message}</p>}
+                      </div>
                     )}
                     {open && !detailHost && (
                       <div className="history-detail">

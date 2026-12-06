@@ -51,6 +51,7 @@ const bridge = vi.hoisted(() => ({
   resourceSnapshot: vi.fn(),
   // taskId 不在当前列表时的权威读取（P1-02）。
   fetchTask: vi.fn(),
+  workbenchOpenWindow: vi.fn(),
   // R13: 新建项目的工作目录校验（workspacePath 契约）。
   workspacePathCheck: vi.fn(),
 }));
@@ -115,6 +116,8 @@ import { useActionsStore } from "../store/useActionsStore";
 import { useCaptureStore } from "../store/useCaptureStore";
 import { useUiStore } from "../store/useUiStore";
 import { useGlobalSearchStore } from "../store/useGlobalSearchStore";
+import { AppError } from "../lib/errors";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 const SETTINGS = {
   mode: "full",
@@ -146,6 +149,7 @@ beforeEach(() => {
   bridge.workbenchNavAck.mockResolvedValue(undefined);
   bridge.workbenchUiReady.mockReset().mockResolvedValue(undefined);
   bridge.fetchTask.mockRejectedValue(new Error("任务不存在"));
+  bridge.workbenchOpenWindow.mockReset().mockRejectedValue(new Error("工作台只能由主窗口打开"));
   bridge.onSettingsChanged.mockImplementation(unlisten);
   bridge.onWorkspaceProjectsChanged.mockImplementation(unlisten);
   bridge.onAgentChanged.mockClear();
@@ -209,6 +213,28 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("WorkbenchShell", () => {
+  it("workspace 真窗口标签下首页任务走本窗导航，不调用仅主窗可用的开窗 IPC", async () => {
+    const original = Object.getOwnPropertyDescriptor(window, "__TAURI_INTERNALS__");
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: { metadata: { currentWindow: { label: "workspace" } } } });
+    const target = { id: "local-task", title: "本窗任务", status: "pending", priority: 2, due_at: null, created_at: "2026-12-06T00:00:00Z", updated_at: "2026-12-06T00:00:00Z" };
+    bridge.listTasks.mockResolvedValue([target]);
+    bridge.fetchTask.mockResolvedValue(target);
+    try {
+      expect(getCurrentWindow().label).toBe("workspace");
+      render(<WorkbenchShell />);
+      const taskButton = await screen.findAllByRole("button", { name: /本窗任务/ });
+      await act(async () => { fireEvent.click(taskButton[0]); });
+      await waitFor(() => expect(useUiStore.getState().context.task?.id).toBe("local-task"));
+      expect(bridge.fetchTask).toHaveBeenCalledWith("local-task");
+      expect(bridge.workbenchOpenWindow).not.toHaveBeenCalled();
+      expect(bridge.workbenchNavAck).not.toHaveBeenCalledWith(expect.objectContaining({ requestId: expect.any(Number) }));
+    } finally {
+      cleanup();
+      if (original) Object.defineProperty(window, "__TAURI_INTERNALS__", original);
+      else Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    }
+  });
+
   it("启动占位等待设置恢复，不把已返回的项目列表当成工作台就绪", async () => {
     useSettingsStore.setState({ settings: null });
     render(<WorkbenchShell />);
@@ -829,6 +855,81 @@ describe("WorkbenchShell", () => {
     );
     expect(bridge.fetchTask).toHaveBeenCalledWith("t-hidden");
     expect(useUiStore.getState().context.task?.id).toBe("t-hidden");
+  });
+
+  it("缓存中同名任务不会替代 ID 回读，缓存中已删除对象也不打开", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    useTasksStore.setState({ tasks: [{ id: "a", title: "同名" }, { id: "b", title: "同名" }] as never });
+    bridge.fetchTask.mockRejectedValue(new AppError("目标不存在", { code: "NOT_FOUND" }));
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9303, target: { tab: "tasks", taskId: "b" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9303, status: "failed", error: "该任务已删除，无法打开" }));
+    expect(bridge.fetchTask).toHaveBeenCalledWith("b");
+    expect(useUiStore.getState().context.open).toBe(false);
+    expect(screen.getByRole("heading", { name: "工作台首页", level: 2 }).closest("[hidden]")).toBeNull();
+  });
+
+  it("数据库失败保留原页面并回执真实原因，不误报删除", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.fetchTask.mockRejectedValue(new AppError("数据库暂时不可用", { code: "DATABASE_BUSY" }));
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9304, target: { tab: "tasks", taskId: "busy" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9304, status: "failed", error: expect.stringContaining("数据库暂时不可用") }));
+    expect(useUiStore.getState().context.open).toBe(false);
+    expect(screen.getByRole("heading", { name: "工作台首页", level: 2 }).closest("[hidden]")).toBeNull();
+  });
+
+  it("草稿确认期间任务被删除，恢复原页面而不打开旧缓存", async () => {
+    bridge.fetchTask.mockResolvedValueOnce({ id: "gone-after-confirm", title: "待确认任务" });
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    const unregister = registerTabGuard({ id: "task-gone-guard", label: () => "草稿", isBusy: () => false, isDirty: () => true, discard: vi.fn() });
+    try {
+      bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9306, target: { tab: "tasks", taskId: "gone-after-confirm" } });
+      window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+      await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9306, status: "pending", error: null }));
+      bridge.fetchTask.mockRejectedValue(new AppError("目标不存在", { code: "NOT_FOUND" }));
+      act(() => useUiStore.getState().confirmPendingTab());
+      await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9306, status: "failed", error: "该任务已删除，无法打开" }));
+      expect(useUiStore.getState().context.open).toBe(false);
+      expect(screen.getByRole("heading", { name: "工作台首页", level: 2 }).closest("[hidden]")).toBeNull();
+    } finally { unregister(); }
+  });
+
+  it("任务回读期间手动离开首页，迟到结果不会抢回任务页", async () => {
+    let resolveTask!: (task: { id: string; title: string }) => void;
+    bridge.fetchTask.mockReturnValue(new Promise((resolve) => { resolveTask = resolve; }));
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9305, target: { tab: "tasks", taskId: "slow" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(bridge.fetchTask).toHaveBeenCalledWith("slow"));
+    act(() => useUiStore.getState().setTab("agents", { force: true }));
+    await act(async () => { resolveTask({ id: "slow", title: "迟到任务" }); });
+    await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9305, status: "cancelled", error: null }));
+    expect(useUiStore.getState().tab).toBe("agents");
+    expect(useUiStore.getState().context.open).toBe(false);
+  });
+
+  it("连续导航的晚响应不会覆盖后来已打开的任务", async () => {
+    let resolveFirst!: (task: { id: string; title: string }) => void;
+    bridge.fetchTask.mockImplementation((id: string) => id === "first"
+      ? new Promise((resolve) => { resolveFirst = resolve; })
+      : Promise.resolve({ id: "second", title: "同名任务" }));
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9307, target: { tab: "tasks", taskId: "first" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(bridge.fetchTask).toHaveBeenCalledWith("first"));
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9308, target: { tab: "tasks", taskId: "second" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(useUiStore.getState().context.task?.id).toBe("second"));
+    await act(async () => { resolveFirst({ id: "first", title: "同名任务" }); });
+    await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9307, status: "cancelled", error: null }));
+    expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9308, status: "succeeded", error: null });
+    expect(useUiStore.getState().context.task?.id).toBe("second");
   });
 
   it("任务编辑深链读取真实任务后在工作台打开编辑器", async () => {

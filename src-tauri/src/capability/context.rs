@@ -24,6 +24,7 @@ pub(crate) const MAX_CONTEXT_CHARS_LIMIT: usize = 40_000;
 mod assemble;
 mod picker;
 mod store;
+mod task;
 mod types;
 
 pub use assemble::assemble_impl;
@@ -34,6 +35,8 @@ pub use store::{
     set_default_impl, task_binding_get_impl, task_binding_set_impl,
 };
 pub(crate) use store::{read_context, validate_config, CONTEXT_COLUMNS};
+pub(crate) use task::resolve_task_context;
+pub use task::task_preview_impl;
 pub use types::*;
 
 #[cfg(test)]

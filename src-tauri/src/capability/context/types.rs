@@ -180,6 +180,8 @@ pub struct ContextBudget {
 #[serde(rename_all = "camelCase")]
 pub struct AssemblyPreview {
     pub profile_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile_source: Option<TaskProfileSource>,
     pub profile_name: String,
     pub project_id: Option<String>,
     pub sections: Vec<BundleSection>,
@@ -187,6 +189,15 @@ pub struct AssemblyPreview {
     pub excluded: Vec<ContextExclusion>,
     pub budget: ContextBudget,
     pub generated_at: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskProfileSource {
+    TaskBinding,
+    ProjectDefault,
+    GlobalDefault,
+    SafeDefault,
 }
 
 /// 删除默认 Profile 后的回退提示；不静默按 `updated_at` 推断下一个默认。

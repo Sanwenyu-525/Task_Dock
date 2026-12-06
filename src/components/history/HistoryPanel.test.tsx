@@ -4,7 +4,9 @@
 //! 历史面板：全局未读、筛选/分页口径、刷新空隙与订阅生命周期。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as renderReact, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import userEvent from "@testing-library/user-event";
 
 const bridge = vi.hoisted(() => ({
   notificationPage: vi.fn(),
@@ -16,6 +18,7 @@ const bridge = vi.hoisted(() => ({
   onNotification: vi.fn(),
   onAgentChanged: vi.fn(),
 }));
+const nav = vi.hoisted(() => ({ openWorkbench: vi.fn() }));
 vi.mock("../../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/bridge")>();
   return { ...actual, ...bridge };
@@ -24,6 +27,16 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
 import HistoryPanel from "./HistoryPanel";
 import { WorkbenchPageActiveContext, __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import type { AgentEventPage, AgentEventRow, NotificationPage, NotificationRow } from "../../lib/bridge";
+import { TaskNavigationContext } from "../../workbench/taskNavigation";
+
+function render(ui: ReactNode) {
+  return renderReact(ui, { wrapper: ({ children }) => (
+    <TaskNavigationContext.Provider value={(taskId) => {
+      const initial = nav.openWorkbench({ tab: "tasks", taskId });
+      return { initial, settled: initial, acknowledge: () => {} };
+    }}>{children}</TaskNavigationContext.Provider>
+  ) });
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -69,6 +82,7 @@ function eventPageOf(items: AgentEventRow[], extra: Partial<AgentEventPage> = {}
 beforeEach(() => {
   setWindowHostRole("workbench");
   vi.clearAllMocks();
+  nav.openWorkbench.mockReset().mockResolvedValue({ ok: true, pending: false, status: "succeeded" });
   bridge.notificationPage.mockResolvedValue(notificationPageOf([]));
   bridge.listAgentEvents.mockResolvedValue(eventPageOf([]));
   bridge.notificationInboxStats.mockResolvedValue({ unread: 0, total: 0 });
@@ -80,6 +94,50 @@ beforeEach(() => {
 });
 
 afterEach(() => { cleanup(); __resetWindowHostForTests(); });
+
+describe("历史提醒打开任务", () => {
+  it("打开动作始终可见、传递 ID，保留展开及标已读语义", async () => {
+    bridge.notificationPage.mockResolvedValue(notificationPageOf([notif("a"), { ...notif("b", "2026-10-29T11:00:00Z"), title: "提醒 a" }]));
+    render(<HistoryPanel />);
+    const buttons = await screen.findAllByRole("button", { name: "打开任务：提醒 a" });
+    expect(buttons).toHaveLength(2);
+    const row = buttons[0].closest(".history-item") as HTMLElement;
+    const toggle = row.querySelector(".history-entry-toggle") as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const user = userEvent.setup();
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(bridge.markNotificationRead).toHaveBeenCalledWith("b");
+    const action = within(row).getByRole("button", { name: "打开任务：提醒 a" });
+    action.focus();
+    await user.keyboard(" ");
+    expect(nav.openWorkbench).toHaveBeenCalledWith({ tab: "tasks", taskId: "task-b" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(within(row).queryByRole("button", { name: /收起/ })).toBeNull();
+  });
+
+  it("已删除提示留在原提醒旁，历史详情与已读状态保留", async () => {
+    bridge.notificationPage.mockResolvedValue(notificationPageOf([notif("gone")]));
+    nav.openWorkbench.mockResolvedValue({ ok: false, pending: false, status: "failed", error: "该任务已删除，无法打开" });
+    render(<HistoryPanel />);
+    const button = await screen.findByRole("button", { name: "打开任务：提醒 gone" });
+    const row = button.closest(".history-item") as HTMLElement;
+    await act(async () => { fireEvent.click(row.querySelector(".history-entry-toggle") as HTMLElement); });
+    await act(async () => { fireEvent.click(button); });
+    expect(within(row).getByRole("status").textContent).toBe("该任务已删除，无法打开");
+    expect(row.querySelector(".history-detail")).not.toBeNull();
+    expect(row.classList.contains("unread")).toBe(false);
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("非任务通知不提供打开任务动作", async () => {
+    bridge.notificationPage.mockResolvedValue(notificationPageOf([{ ...notif("agent"), ref_type: "agent" }]));
+    render(<HistoryPanel />);
+    await screen.findByText("提醒 agent");
+    expect(screen.queryByRole("button", { name: /打开任务/ })).toBeNull();
+  });
+});
 
 describe("HistoryPanel 订阅生命周期", () => {
   it("卸载后才兑现的监听 Promise 会被立即反订阅", async () => {
@@ -368,7 +426,7 @@ describe("HistoryPanel A15 响应式接入与长文本/空态", () => {
     );
     render(<HistoryPanel />);
     const title = await screen.findByText("事件 e-long");
-    fireEvent.click(title.closest(".history-item") as HTMLElement);
+    fireEvent.click(title.closest("button") as HTMLElement);
 
     const detail = await waitFor(() => {
       const el = document.querySelector(".history-detail");
@@ -387,7 +445,7 @@ describe("HistoryPanel A15 响应式接入与长文本/空态", () => {
     bridge.listAgentEvents.mockResolvedValue(eventPageOf([]));
     render(<HistoryPanel />);
     const title = await screen.findByText("提醒 n-long");
-    fireEvent.click(title.closest(".history-item") as HTMLElement);
+    fireEvent.click(title.closest("button") as HTMLElement);
 
     const detail = await waitFor(() => {
       const el = document.querySelector(".history-detail");

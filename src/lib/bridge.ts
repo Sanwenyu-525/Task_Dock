@@ -3665,6 +3665,7 @@ export const capabilityPickerOptions = (projectId?: string | null) =>
 /** 真实后端装配预览：来源、预算、截断与排除原因。 */
 export const capabilityContextPreview = (opts: {
   id?: string;
+  taskId?: string;
   projectId?: string | null;
   query?: string;
   maxChars?: number;

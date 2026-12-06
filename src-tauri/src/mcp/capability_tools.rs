@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 
-use crate::capability::context::{self, ContextConfig};
+use crate::capability::context;
 use crate::capability::skills::{self, SkillAccessContext, SkillSummary};
 use crate::error::AppError;
 use crate::mcp::permissions::{self, Capability};
@@ -426,90 +426,7 @@ pub(crate) fn call(
                 }
             };
 
-            let profile = match &project_id {
-                Some(pid) => ctx
-                    .db
-                    .with_read(|conn| {
-                        conn.query_row(
-                            "SELECT id, config_json FROM capability_contexts WHERE project_id=?1 \
-                             ORDER BY updated_at DESC LIMIT 1",
-                            [pid],
-                            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-                        )
-                        .optional()
-                        .map_err(AppError::from)
-                    })
-                    .map_err(ToolError::Failed)?,
-                None => None,
-            };
-
             let skills_read = has_global(ctx, Capability::SkillsRead)?;
-            let mut omitted_kinds: Vec<&str> = Vec::new();
-            let (profile_id, mut config) = match profile {
-                Some((id, raw)) => {
-                    let config: ContextConfig = serde_json::from_str(&raw).unwrap_or_default();
-                    (Some(id), config)
-                }
-                None => {
-                    // 安全默认：只取项目/工作区绑定的知识库 + 当前上下文适用的 Skill；
-                    // 不自动读取全部知识库，也不自动绑定任何 MCP 工具。
-                    let (kb_ids, skill_ids) = ctx
-                        .db
-                        .with_read(|conn| {
-                            let kb_ids: Vec<String> = match &project_id {
-                                Some(pid) => {
-                                    let mut stmt = conn.prepare(
-                                        "SELECT id FROM knowledge_bases \
-                                         WHERE project_id=?1 OR workspace_id=?1 \
-                                         ORDER BY favorite DESC, updated_at DESC",
-                                    )?;
-                                    let rows = stmt.query_map([pid], |r| r.get::<_, String>(0))?;
-                                    rows.collect::<Result<Vec<_>, _>>()?
-                                }
-                                None => Vec::new(),
-                            };
-                            let skill_ids = if skills_read {
-                                let access = SkillAccessContext {
-                                    project_id: project_id.as_deref(),
-                                    workspace_id: project_id.as_deref(),
-                                    agent_row_id: Some(&ctx.agent.row_id),
-                                };
-                                skills::list_applicable_conn(conn, &access)?
-                                    .into_iter()
-                                    .map(|s| s.id)
-                                    .collect()
-                            } else {
-                                Vec::new()
-                            };
-                            Ok((kb_ids, skill_ids))
-                        })
-                        .map_err(ToolError::Failed)?;
-                    (
-                        None,
-                        ContextConfig {
-                            kb_ids,
-                            skill_ids,
-                            mcp_tools: Vec::new(),
-                            task_ids: vec![task_id.clone()],
-                            rules: String::new(),
-                        },
-                    )
-                }
-            };
-
-            // 知识：独立按 `kb_access` 过滤（全局授权只覆盖全局库，项目库还要 Grant；
-            // 知识库级授权只放行该库）。Profile 中越权/失效的库直接剔除，不让整个装配失败。
-            // omittedKinds 按「规范化请求集合 vs 规范化授权集合」判定：只要请求中
-            // 有任意一个库被过滤，就记录 knowledge；不因剩余资源非空而漏报。
-            let requested_kbs = normalized_ids(&config.kb_ids);
-            config.kb_ids = authorized_kb_ids(ctx, &config.kb_ids)?;
-            let authorized_kbs = normalized_ids(&config.kb_ids);
-            if !requested_kbs.is_subset(&authorized_kbs) {
-                omitted_kinds.push("knowledge");
-            }
-
-            // Skill：需要 skills.read；作用域匹配 + 项目 Grant 后只保留真实可见的 Skill。
-            // 没有 skills.read 时不得返回任何 Skill 名称/正文/来源路径。
             let access = SkillAccessContext {
                 project_id: project_id.as_deref(),
                 workspace_id: project_id.as_deref(),
@@ -523,6 +440,35 @@ pub(crate) fn call(
             } else {
                 Vec::new()
             };
+            let resolved = context::resolve_task_context(
+                &ctx.db,
+                &task_id,
+                project_id.as_deref(),
+                &applicable,
+            )
+            .map_err(ToolError::Failed)?;
+            let assemble_query = resolved.search_query(query.as_deref());
+            let mut config = resolved.config;
+            let mut omitted_kinds: Vec<&str> = Vec::new();
+
+            // 知识：独立按 `kb_access` 过滤（全局授权只覆盖全局库，项目库还要 Grant；
+            // 知识库级授权只放行该库）。Profile 中越权/失效的库直接剔除，不让整个装配失败。
+            // omittedKinds 按「规范化请求集合 vs 规范化授权集合」判定：只要请求中
+            // 有任意一个库被过滤，就记录 knowledge；不因剩余资源非空而漏报。
+            let requested_kbs = normalized_ids(&config.kb_ids);
+            config.kb_ids = authorized_kb_ids(ctx, &config.kb_ids)?;
+            let authorized_kbs = normalized_ids(&config.kb_ids);
+            if !requested_kbs.is_subset(&authorized_kbs)
+                || resolved
+                    .excluded
+                    .iter()
+                    .any(|item| item.kind == "knowledge")
+            {
+                omitted_kinds.push("knowledge");
+            }
+
+            // Skill：需要 skills.read；作用域匹配 + 项目 Grant 后只保留真实可见的 Skill。
+            // 没有 skills.read 时不得返回任何 Skill 名称/正文/来源路径。
             let requested_skills = normalized_ids(&config.skill_ids);
             if skills_read {
                 config
@@ -540,17 +486,18 @@ pub(crate) fn call(
             }
 
             // 任务：Profile 里的其他任务也必须逐条通过 tasks.read 与项目 Grant；
-            // 当前目标任务已在入口验证，随后补入（不允许借用 profile 读取未授权任务）。
+            // 配置解析已补入当前任务；按 Agent 的实时授权再次过滤。
             let requested_tasks = normalized_ids(&config.task_ids);
             config.task_ids = authorized_task_ids(ctx, &config.task_ids)?;
             let authorized_tasks = normalized_ids(&config.task_ids);
-            if !requested_tasks.is_subset(&authorized_tasks) {
+            if !requested_tasks.is_subset(&authorized_tasks)
+                || resolved.excluded.iter().any(|item| item.kind == "task")
+            {
                 omitted_kinds.push("tasks");
             }
-            if !config.task_ids.iter().any(|id| id == &task_id) {
-                config.task_ids.push(task_id.clone());
+            if resolved.excluded.iter().any(|item| item.kind == "mcp") {
+                omitted_kinds.push("mcp");
             }
-            let assemble_query = query.as_deref().unwrap_or(&title);
             // Profile 的项目身份必须一直传到装配层：不能把 config 当临时配置后丢失
             // project_id，否则装配会退化为「全局」并可能读到项目私有内容。
             let bundle = context::assemble_impl(
@@ -560,7 +507,7 @@ pub(crate) fn call(
                 project_id.as_deref(),
                 // 真实 Agent 身份：agent 级 Skill 只对当前 Agent 可见。
                 Some(&ctx.agent.row_id),
-                Some(assemble_query),
+                Some(&assemble_query),
                 Some(max_chars),
             )
             .map_err(ToolError::Failed)?;
@@ -568,8 +515,8 @@ pub(crate) fn call(
             let mut bundle_value = serde_json::to_value(&bundle).map_err(AppError::from)?;
             crate::mcp::redaction::redact_local_paths(&mut bundle_value);
             let skills_json: Vec<Value> = applicable.iter().map(skill_json).collect();
-            let policy = if profile_id.is_some() {
-                "使用项目绑定的上下文配置；知识只来自授权知识库，Skill 需 skills.read + 作用域/项目 Grant，任务需 tasks.read + 项目 Grant。"
+            let policy = if resolved.profile_id.is_some() {
+                "使用任务生效的上下文配置；知识只来自授权知识库，Skill 需 skills.read + 作用域/项目 Grant，任务需 tasks.read + 项目 Grant。"
             } else {
                 "未配置项目上下文：安全默认只包含授权知识库、适用 Skill 与当前任务；未自动读取全部知识库，也未自动绑定 MCP 工具。"
             };
@@ -577,7 +524,8 @@ pub(crate) fn call(
                 json!({
                     "task": { "id": task_id, "title": title, "description": description, "status": status },
                     "projectId": project_id,
-                    "contextProfileId": profile_id,
+                    "contextProfileId": resolved.profile_id,
+                    "profileSource": resolved.source,
                     "bundle": bundle_value,
                     "skills": skills_json,
                     "omittedKinds": omitted_kinds,

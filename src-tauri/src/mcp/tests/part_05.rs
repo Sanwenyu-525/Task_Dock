@@ -130,8 +130,8 @@ fn task_context_capabilities_are_not_interchangeable_and_filter_sections() {
     .unwrap();
     db.with_conn(|conn| {
         conn.execute(
-            "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at) \
-             VALUES('ctx-legacy-a','历史 A 配置','',?1,?2,?3,?3)",
+            "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at,is_default) \
+             VALUES('ctx-legacy-a','历史 A 配置','',?1,?2,?3,?3,1)",
             rusqlite::params![project_a, legacy, now],
         )?;
         Ok::<_, crate::error::AppError>(())
@@ -215,8 +215,8 @@ fn mixed_authorization_reports_each_omitted_kind_once_and_keeps_allowed_resource
     .unwrap();
     db.with_conn(|conn| {
         conn.execute(
-            "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at) \
-             VALUES('ctx-mixed','混合授权','',?1,?2,?3,?3)",
+            "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at,is_default) \
+             VALUES('ctx-mixed','混合授权','',?1,?2,?3,?3,1)",
             rusqlite::params![project_a, config, now],
         )?;
         Ok::<_, crate::error::AppError>(())

@@ -12,10 +12,15 @@ import type { Translator } from "./shared";
 export interface TaskBindingPanelProps {
   t: Translator;
   tasks: readonly { id: string; title: string; status: string }[];
+  projects: readonly { id: string; name: string }[];
+  projectId: string;
   profiles: readonly CapabilityContextProfile[];
   binding: CapabilityContextTaskBinding | null;
   selectedTaskId: string;
   busy: boolean;
+  loading: boolean;
+  onProjectChange: (projectId: string) => void;
+  onPreview: () => void;
   onTaskSelect: (taskId: string) => void;
   onSave: (profileId: string) => void;
   onUnbind: () => void;
@@ -24,28 +29,42 @@ export interface TaskBindingPanelProps {
 export default function TaskBindingPanel({
   t,
   tasks,
+  projects,
+  projectId,
   profiles,
   binding,
   selectedTaskId,
   busy,
+  loading,
+  onProjectChange,
+  onPreview,
   onTaskSelect,
   onSave,
   onUnbind,
 }: TaskBindingPanelProps) {
   const [profileId, setProfileId] = useState("");
+  const foreignBinding = binding && (binding.projectId ?? "") !== projectId;
+  const currentBinding = foreignBinding ? null : binding;
 
   useEffect(() => {
-    setProfileId(binding?.profileId ?? "");
-  }, [selectedTaskId, binding?.profileId]);
+    setProfileId(currentBinding?.profileId ?? "");
+  }, [selectedTaskId, currentBinding?.profileId]);
 
-  const taskOptions = useMemo(
-    () => tasks.map((task) => ({ value: task.id, label: task.title, hint: task.status })),
-    [tasks],
-  );
+  const taskOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of tasks) counts.set(task.title, (counts.get(task.title) ?? 0) + 1);
+    return tasks.map((task) => ({
+      value: task.id,
+      label: counts.get(task.title) === 1 ? task.title : `${task.title} · ${task.id}`,
+      hint: task.status,
+    }));
+  }, [tasks]);
 
   const profileOptions = useMemo(
-    () => profiles.map((profile) => ({ value: profile.id, label: profile.name })),
-    [profiles],
+    () => profiles.filter((profile) => profile.scopeKind !== "orphaned" &&
+      (profile.projectId ?? "") === projectId)
+      .map((profile) => ({ value: profile.id, label: profile.name })),
+    [profiles, projectId],
   );
 
   const boundProfile = binding
@@ -58,6 +77,17 @@ export default function TaskBindingPanel({
       <p className="cap-muted">{t("cap.ctx.bindingHint")}</p>
       <div className="cap-form ctx-binding-form">
         <label>
+          {t("cap.ctx.taskProject")}
+          <Select
+            value={projectId}
+            options={[{ value: "", label: t("cap.ctx.taskGlobal") },
+              ...projects.map((project) => ({ value: project.id, label: project.name }))]}
+            onChange={onProjectChange}
+            ariaLabel={t("cap.ctx.taskProject")}
+            block
+          />
+        </label>
+        <label>
           {t("cap.ctx.bindingTask")}
           <Combobox
             value={selectedTaskId}
@@ -68,12 +98,14 @@ export default function TaskBindingPanel({
             emptyText={t("cap.ctx.pickerEmpty")}
             ariaLabel={t("cap.ctx.pickTasks")}
             size="sm"
-            disabled={busy}
+            disabled={loading}
           />
         </label>
         <label>
           {t("cap.ctx.bindingCurrent")}
-          {binding ? (
+          {foreignBinding ? (
+            <span className="cap-muted">{t("cap.ctx.bindingOtherProject")}</span>
+          ) : currentBinding ? (
             boundProfile ? (
               <span className="cap-inline">{boundProfile.name}</span>
             ) : (
@@ -99,7 +131,7 @@ export default function TaskBindingPanel({
           <button
             type="button"
             className="btn sm primary"
-            disabled={busy || !selectedTaskId || !profileId}
+            disabled={busy || loading || !selectedTaskId || !profileOptions.some((profile) => profile.value === profileId)}
             onClick={() => onSave(profileId)}
           >
             {t("cap.ctx.bindingSave")}
@@ -107,13 +139,22 @@ export default function TaskBindingPanel({
           <button
             type="button"
             className="btn sm"
-            disabled={busy || !binding}
+            disabled={busy || !currentBinding}
             onClick={onUnbind}
           >
             {t("cap.ctx.bindingUnbind")}
           </button>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={loading || !selectedTaskId}
+            onClick={onPreview}
+          >
+            {t("cap.ctx.taskPreviewRun")}
+          </button>
         </div>
       </div>
+      {loading ? <p className="cap-muted">{t("cap.ctx.optionsLoading")}</p> : null}
     </div>
   );
 }

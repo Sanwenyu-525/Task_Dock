@@ -647,6 +647,7 @@ fn task_context_profile_project_id_reaches_assembly() {
         },
     )
     .unwrap();
+    crate::capability::context::set_default_impl(&db, &profile.id).unwrap();
     let agent = db
         .with_conn(|conn| crate::mcp::auth::find_active_agent_by_row_id(conn, "row-a"))
         .unwrap()

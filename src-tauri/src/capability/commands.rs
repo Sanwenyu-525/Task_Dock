@@ -629,10 +629,17 @@ pub fn capability_context_assemble(
 pub fn capability_context_preview(
     db: State<'_, Arc<Db>>,
     id: Option<String>,
+    task_id: Option<String>,
     project_id: Option<String>,
     query: Option<String>,
     max_chars: Option<usize>,
 ) -> AppResult<AssemblyPreview> {
+    if let Some(task) = task_id {
+        if id.is_some() {
+            return Err(crate::error::AppError::Validation("请选择任务实际上下文或单份配置预览".into()));
+        }
+        return context::task_preview_impl(&db, &task, project_id.as_deref(), query.as_deref(), max_chars);
+    }
     context::preview_impl(
         &db,
         id.as_deref(),

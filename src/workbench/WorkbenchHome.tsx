@@ -36,6 +36,7 @@ import {
 
 import AgentIcon, { type IconComponent } from "../components/ui/AgentIcon";
 import { useLocale } from "../hooks/useLocale";
+import { useTaskNavigation } from "../hooks/useTaskNavigation";
 import { useTasksStore } from "../store/useTasksStore";
 import { useAgentsStore } from "../store/useAgentsStore";
 import { useWorkflowsStore } from "../store/useWorkflowsStore";
@@ -48,6 +49,7 @@ import { clearTip, syncTruncatedTip } from "../lib/nameTip";
 import type { WorkbenchRoute } from "../lib/workbenchLayout";
 import type { MessageKey } from "../i18n/messages";
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
+import "./WorkbenchHome.css";
 
 interface Props {
   projects: WorkspaceProject[];
@@ -159,6 +161,23 @@ function nameTipProps(selector: string, text: string) {
   };
 }
 
+/** 同名行优先展示简短且唯一的描述，其余用稳定 ID 辨识。 */
+function TaskRowName({ task, peers }: { task: Task; peers: Task[] }) {
+  const sameTitle = peers.filter((item) => item.title === task.title);
+  if (sameTitle.length < 2) return <span className="wb-row-title">{task.title}</span>;
+  const description = task.description?.trim() ?? "";
+  const hint = description && description.length <= 60
+    && sameTitle.filter((item) => item.description?.trim() === description).length === 1
+    ? description
+    : `任务 ID：${task.id}`;
+  return (
+    <span className="wb-row-name">
+      <span className="wb-row-title">{task.title}</span>{" "}
+      <span className="wb-row-hint">{hint}</span>
+    </span>
+  );
+}
+
 export default function WorkbenchHome({
   projects,
   projectsLoading,
@@ -168,6 +187,7 @@ export default function WorkbenchHome({
   onQuickAddTask,
 }: Props) {
   const { t } = useLocale();
+  const { openTask, openingTaskId, feedback } = useTaskNavigation();
   const stats = useTasksStore((s) => s.stats);
   const tasks = useTasksStore((s) => s.tasks);
   const snapshot = useAgentsStore((s) => s.snapshot);
@@ -313,6 +333,8 @@ export default function WorkbenchHome({
         </span>
       </header>
 
+      {feedback && <p className="wb-inline-warn" role="status">{feedback.message}</p>}
+
       {snapshotError && (
         <p className="wb-inline-warn" role="status">
           {t("workbench.agentSnapshotError", { error: snapshotError })}
@@ -338,10 +360,11 @@ export default function WorkbenchHome({
                     <button
                       type="button"
                       className="wb-row"
-                      onClick={() => onNavigate("tasks")}
+                      onClick={() => void openTask(task.id)}
+                      disabled={openingTaskId === task.id}
                       {...nameTipProps(".wb-row-title", task.title)}
                     >
-                      <span className="wb-row-title">{task.title}</span>
+                      <TaskRowName task={task} peers={focusTasks} />
                       {(task.priority === 0 || task.priority === 1) && (
                         <span className={`wb-pri-chip is-p${task.priority}`}>P{task.priority}</span>
                       )}
@@ -460,10 +483,11 @@ export default function WorkbenchHome({
                   <button
                     type="button"
                     className={`wb-row${task.status === "completed" ? " is-done" : ""}`}
-                    onClick={() => onNavigate("tasks")}
+                    onClick={() => void openTask(task.id)}
+                    disabled={openingTaskId === task.id}
                     {...nameTipProps(".wb-row-title", task.title)}
                   >
-                    <span className="wb-row-title">{task.title}</span>
+                    <TaskRowName task={task} peers={recentTasks} />
                     <span className="wb-row-meta">
                       {task.status === "completed"
                         ? t("workbench.taskStatusCompleted")
@@ -624,7 +648,7 @@ export default function WorkbenchHome({
         <WorkbenchPageDetail
           title={t("workbench.contextCurrentTask")}
           actions={
-            <button type="button" className="wb-panel-more" onClick={() => onNavigate("tasks")}>
+            <button type="button" className="wb-panel-more" onClick={() => void openTask(focusTask.id)} disabled={openingTaskId === focusTask.id}>
               {t("nav.tasks")} <ArrowRight size={11} aria-hidden="true" />
             </button>
           }

@@ -229,6 +229,7 @@ export interface CapabilityContextBudget {
 }
 
 export interface CapabilityAssemblyPreview {
+  profileSource?: "task_binding" | "project_default" | "global_default" | "safe_default";
   profileId: string | null;
   profileName: string;
   projectId: string | null;

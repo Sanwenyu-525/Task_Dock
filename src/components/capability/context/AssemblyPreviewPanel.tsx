@@ -13,11 +13,12 @@ export interface AssemblyPreviewPanelProps {
   preview: CapabilityAssemblyPreview | null;
   loading: boolean;
   error: string | null;
-  query: string;
-  maxChars: string;
+  query?: string;
+  maxChars?: string;
+  taskTitle?: string;
   projectName: string | null;
-  onQueryChange: (value: string) => void;
-  onMaxCharsChange: (value: string) => void;
+  onQueryChange?: (value: string) => void;
+  onMaxCharsChange?: (value: string) => void;
   onRun: () => void;
 }
 
@@ -26,8 +27,9 @@ export default function AssemblyPreviewPanel({
   preview,
   loading,
   error,
-  query,
-  maxChars,
+  query = "",
+  maxChars = "4000",
+  taskTitle,
   projectName,
   onQueryChange,
   onMaxCharsChange,
@@ -36,8 +38,8 @@ export default function AssemblyPreviewPanel({
   return (
     <div className="cap-detail ctx-preview">
       <div className="cap-card">
-        <div className="cap-card-title">{t("cap.ctx.previewTitle")}</div>
-        <div className="cap-form ctx-preview-fields">
+        <div className="cap-card-title">{t(taskTitle === undefined ? "cap.ctx.previewTitle" : "cap.ctx.taskPreviewTitle")}</div>
+        {taskTitle === undefined ? <div className="cap-form ctx-preview-fields">
           <label>
             {t("cap.ctx.queryLabel")}
             <input
@@ -45,7 +47,7 @@ export default function AssemblyPreviewPanel({
               value={query}
               placeholder={t("cap.ctx.queryPlaceholder")}
               aria-label={t("cap.ctx.queryPlaceholder")}
-              onChange={(event) => onQueryChange(event.target.value)}
+              onChange={(event) => onQueryChange?.(event.target.value)}
             />
           </label>
           <label>
@@ -57,13 +59,21 @@ export default function AssemblyPreviewPanel({
               max={40000}
               value={maxChars}
               aria-label={t("cap.ctx.budget")}
-              onChange={(event) => onMaxCharsChange(event.target.value)}
+              onChange={(event) => onMaxCharsChange?.(event.target.value)}
             />
           </label>
           <button type="button" className="btn sm" disabled={loading} onClick={onRun}>
             {t("cap.ctx.previewRun")}
           </button>
-        </div>
+        </div> : (
+          <div className="cap-sources">
+            <span className="cap-list-title">{t("cap.ctx.taskPreviewTask", { task: taskTitle })}</span>
+            <p className="cap-muted">{t("cap.ctx.taskPreviewHint")}</p>
+            <button type="button" className="btn sm" disabled={loading} onClick={onRun}>
+              {t("cap.ctx.previewRun")}
+            </button>
+          </div>
+        )}
       </div>
 
       {loading ? <p className="cap-muted">{t("cap.ctx.previewLoading")}</p> : null}
@@ -85,7 +95,12 @@ export default function AssemblyPreviewPanel({
       {preview ? (
         <>
           <div className="cap-card">
-            <div className="cap-inline">
+            <div className="cap-sources">
+              {taskTitle !== undefined && preview.profileSource ? (
+                <span className="cap-list-title" role="status">
+                  {t("cap.ctx.profileSource", { source: t(`cap.ctx.profileSource.${preview.profileSource}`) })}
+                </span>
+              ) : null}
               <span className="cap-muted">{t("cap.ctx.previewProfile", { name: preview.profileName || "—" })}</span>
               <span className="cap-muted">
                 {preview.projectId && projectName

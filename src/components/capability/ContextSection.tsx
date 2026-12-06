@@ -25,7 +25,7 @@ import "./context/context.css";
 import ProfileList from "./context/ProfileList";
 import ResourceConfigPanel from "./context/ResourceConfigPanel";
 import AssemblyPreviewPanel from "./context/AssemblyPreviewPanel";
-import TaskBindingPanel from "./context/TaskBindingPanel";
+import TaskContextPanel from "./context/TaskContextPanel";
 import { EMPTY_CONFIG, profileToDraft, type ContextDraft } from "./context/shared";
 import { useContextPreviewBinding } from "./context/useContextPreviewBinding";
 
@@ -54,7 +54,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
   draftRef.current = draft;
   dirtyRef.current = dirty;
   const related = useContextPreviewBinding(t, String(selectionEpoch.current), setError, setNotice);
-  const { preview, binding, selectedTaskId, bindingBusy, selectTask, saveBinding, unbind } = related;
+  const { preview } = related;
 
   const [discardTarget, setDiscardTarget] = useState<{ target: string | null } | "new" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -443,19 +443,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
         )}
       </div>
 
-      {draft ? (
-        <TaskBindingPanel
-          t={t}
-          tasks={options?.tasks ?? []}
-          profiles={profiles}
-          binding={binding}
-          selectedTaskId={selectedTaskId}
-          busy={bindingBusy}
-          onTaskSelect={selectTask}
-          onSave={saveBinding}
-          onUnbind={unbind}
-        />
-      ) : null}
+      <TaskContextPanel t={t} active={active} projects={projects} profiles={profiles} />
 
       <p className="cap-muted ctx-agent-note">{t("cap.ctx.agentAccessNote")}</p>
 

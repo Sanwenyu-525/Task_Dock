@@ -51,10 +51,10 @@
   padding: 0 var(--space-1);
 }
 
-/* 任务级绑定：三项配置同排，避免占满整块高度；窄容器再退回单列。 */
+/* 任务范围、选择和绑定同排；窄容器退回单列。 */
 .capability-panel .cap-form.ctx-binding-form {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: end;
   gap: var(--space-2-5);
 }
@@ -87,6 +87,16 @@
 
 .ctx-budget-meter::-webkit-meter-optimum-value {
   background: var(--accent);
+}
+
+.ctx-task-dialog .capability-panel {
+  height: auto;
+}
+
+.ctx-task-dialog .cap-list-title,
+.ctx-task-dialog .cap-source-line {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @container cap-body (max-width: 760px) {

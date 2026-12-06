@@ -8,7 +8,7 @@
 //! - 被省略号截断的名称要能查看全文（悬停 + 键盘聚焦，复用全局 `data-tip`）；
 //! - 日期走 i18n 格式化，跨午夜后「今日」判定必须重算。
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
@@ -23,11 +23,13 @@ const h = vi.hoisted(() => ({
   tasks: [] as unknown[],
   stats: { pending: 4, overdue: 1 },
   workflows: [] as unknown[],
+  openWorkbench: vi.fn(),
 }));
 
 beforeEach(() => {
   h.tasks = [];
   h.workflows = [];
+  h.openWorkbench.mockReset().mockResolvedValue({ ok: true, pending: false, status: "succeeded" });
 });
 
 vi.mock("../store/useTasksStore", () => ({
@@ -61,6 +63,7 @@ import { formatLocalizedDate } from "../i18n/format";
 import * as bridge from "../lib/bridge";
 import type { WorkspaceProject } from "../lib/bridge";
 import { useShelfStore } from "../store/useShelfStore";
+import { TaskNavigationContext } from "./taskNavigation";
 
 function project(overrides: Partial<WorkspaceProject> = {}): WorkspaceProject {
   return {
@@ -90,6 +93,10 @@ function renderHome(overrides: {
   projects?: WorkspaceProject[];
 } = {}) {
   return render(
+    <TaskNavigationContext.Provider value={(taskId) => {
+      const initial = h.openWorkbench({ tab: "tasks", taskId });
+      return { initial, settled: initial, acknowledge: () => {} };
+    }}>
     <WorkbenchHome
       projects={overrides.projects ?? []}
       projectsLoading={false}
@@ -97,11 +104,54 @@ function renderHome(overrides: {
       onSelectProjectAndOpen={overrides.onSelectProjectAndOpen ?? vi.fn()}
       onCreateProject={overrides.onCreateProject ?? vi.fn()}
       onQuickAddTask={overrides.onQuickAddTask ?? vi.fn()}
-    />,
+    />
+    </TaskNavigationContext.Provider>,
   );
 }
 
 describe("WorkbenchHome", () => {
+  it("同名同状态的今日与最近任务显示不同描述，唯一标题不增加辨识行", () => {
+    const due_at = "2026-01-01T00:00:00Z";
+    h.tasks = [task({ id: "a", title: "同名任务", description: "检查导出结果", due_at }), task({ id: "b", title: "同名任务", description: "复查移动端回执", due_at }), task({ id: "unique", title: "唯一任务", due_at })];
+    renderHome();
+    for (const title of ["今日重点", "最近任务"]) {
+      const section = screen.getByRole("region", { name: title });
+      expect(within(section).getByRole("button", { name: /同名任务 检查导出结果/ })).toBeTruthy();
+      expect(within(section).getByRole("button", { name: /同名任务 复查移动端回执/ })).toBeTruthy();
+      expect(within(section).getByRole("button", { name: /唯一任务/ }).querySelector(".wb-row-hint")).toBeNull();
+    }
+  });
+
+  it("同名任务没有可区分的简短描述时显示不同任务 ID", () => {
+    h.tasks = [task({ id: "a", title: "同名任务", description: "相同描述" }), task({ id: "b", title: "同名任务", description: "相同描述" })];
+    renderHome();
+    const section = screen.getByRole("region", { name: "最近任务" });
+    expect(within(section).getByRole("button", { name: /同名任务 任务 ID：a/ })).toBeTruthy();
+    expect(within(section).getByRole("button", { name: /同名任务 任务 ID：b/ })).toBeTruthy();
+  });
+
+  it("今日重点与最近任务中的同名行都按各自 ID 打开", async () => {
+    h.tasks = [task({ id: "same-a", title: "同名任务", due_at: "2026-01-01T00:00:00Z" }), task({ id: "same-b", title: "同名任务" })];
+    renderHome();
+    const focus = screen.getByRole("region", { name: "今日重点" });
+    await act(async () => { fireEvent.click(within(focus).getAllByRole("button", { name: /同名任务/ })[0]); });
+    expect(h.openWorkbench).toHaveBeenLastCalledWith({ tab: "tasks", taskId: "same-a" });
+    const recent = screen.getByRole("region", { name: "最近任务" });
+    await act(async () => { fireEvent.click(within(recent).getAllByRole("button", { name: /同名任务/ })[1]); });
+    expect(h.openWorkbench).toHaveBeenLastCalledWith({ tab: "tasks", taskId: "same-b" });
+  });
+
+  it("任务打开失败时首页保留可见原因，按钮可重试", async () => {
+    h.tasks = [task()];
+    h.openWorkbench.mockResolvedValue({ ok: false, pending: false, status: "failed", error: "该任务已删除，无法打开" });
+    const onNavigate = vi.fn();
+    renderHome({ onNavigate });
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /示例任务/ })[0]); });
+    expect(screen.getByRole("status").textContent).toBe("该任务已删除，无法打开");
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect((screen.getAllByRole("button", { name: /示例任务/ })[0] as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("没有项目也能渲染问候、空态与真实 Agent 计数", () => {
     renderHome();
 
@@ -311,7 +361,7 @@ function fakeFits(el: HTMLElement, width = 140) {
 describe("首页名称截断提示", () => {
   const LONG = "跨模块对齐的超长名称 / English / C:\\deep\\path\\to\\file.md";
 
-  it("任务行：悬停与键盘聚焦都能看到全名，点击行为不变", () => {
+  it("任务行：悬停与键盘聚焦都能看到全名，点击携带精确任务 ID", async () => {
     h.tasks = [task({ id: "t-long", title: LONG })];
     const onNavigate = vi.fn();
     renderHome({ onNavigate });
@@ -332,7 +382,8 @@ describe("首页名称截断提示", () => {
     expect(row.hasAttribute("data-tip")).toBe(false);
 
     fireEvent.click(row);
-    expect(onNavigate).toHaveBeenCalledWith("tasks");
+    await waitFor(() => expect(h.openWorkbench).toHaveBeenCalledWith({ tab: "tasks", taskId: "t-long" }));
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("项目卡与工作流：同一套提示，不新增固定宽度", () => {

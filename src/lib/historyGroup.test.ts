@@ -12,6 +12,18 @@ function ev(id: string, src: string, state: string, receivedAt: string, over: Pa
 }
 
 describe("groupHistory", () => {
+  it("同名但关联不同任务的提醒不聚合，同一任务的重复提醒仍聚合", () => {
+    const notifications = [
+      { ...notif("a1", "reminder", "同名任务", "2026-10-25T11:00:00Z"), ref_type: "task", ref_id: "a" },
+      { ...notif("a2", "reminder", "同名任务", "2026-10-25T10:00:00Z"), ref_type: "task", ref_id: "a" },
+      { ...notif("b", "reminder", "同名任务", "2026-10-25T09:00:00Z"), ref_type: "task", ref_id: "b" },
+    ];
+    const entries = groupHistory(notifications, [], { now: NOW })[0].entries;
+    expect(entries).toHaveLength(2);
+    expect(entries[0].count).toBe(2);
+    expect(entries.map((entry) => entry.notification?.ref_id)).toEqual(["a", "b"]);
+  });
+
   it("合并通知与事件并按时间倒序", () => {
     const groups = groupHistory(
       [notif("n1", "reminder", "提醒A", "2026-10-25T11:00:00Z")],

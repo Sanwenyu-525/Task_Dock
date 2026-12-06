@@ -86,6 +86,7 @@ import TaskContextDrawer from "../components/context/TaskContextDrawer";
 import { attachDragCursorSession } from "../lib/dragCursorSession";
 
 import WorkbenchHome from "./WorkbenchHome";
+import { createTaskNavigationTransaction, TaskNavigationContext, type TaskNavigationTransaction } from "./taskNavigation";
 import WorkbenchContextPane from "./WorkbenchContextPane";
 import WorkbenchThemeMenu from "./WorkbenchThemeMenu";
 import WorkbenchPresetMenu from "./WorkbenchPresetMenu";
@@ -206,7 +207,7 @@ import {
 import { resolveWorkspaceProfile, WORKSPACE_PROFILES } from "../workspace/workspaceProfiles";
 import { pickFolder } from "../lib/filesWorkspace/folderPicker";
 import { checkWorkspacePath } from "../lib/workspacePath";
-import { errorMessage } from "../lib/errors";
+import { errorMessage, normalizeError } from "../lib/errors";
 import { logEvent } from "../lib/diagnostics";
 import { withTimeout } from "../lib/timeout";
 import { WorkbenchPageActiveContext } from "../lib/windowHost";
@@ -580,6 +581,16 @@ export default function WorkbenchShell() {
   const routeHydratedRef = useRef(false);
   const projectHydratedRef = useRef(false);
   const handledNavRef = useRef<Set<number>>(new Set());
+  const taskNavigationSeq = useRef(0);
+  const localTaskRequests = useRef(new Map<number, TaskNavigationTransaction>());
+  const localTaskRequestSeq = useRef(0);
+  useEffect(() => () => {
+    taskNavigationSeq.current += 1;
+    for (const transaction of localTaskRequests.current.values()) {
+      transaction.acknowledge({ status: "cancelled", error: "工作台已关闭" });
+    }
+    localTaskRequests.current.clear();
+  }, []);
   /**
    * 活跃项目的「选择意图」序号：用户手动选择/导航提交都会推进。
    * 写入队列只保证最后一次**值**落库；序号用于让迟到导航提交识别自己是否已被
@@ -944,6 +955,7 @@ export default function WorkbenchShell() {
   // ── 导航操作 ────────────────────────────────────────────────────────
   const goRoute = useCallback(
     (next: WorkbenchRoute): TabSwitchResult => {
+      taskNavigationSeq.current += 1;
       if (next === "home") {
         // 首页不卸载任何页面（DeferredView 保活），未保存草稿不会被丢弃。
         setAtHome(true);
@@ -1459,6 +1471,12 @@ export default function WorkbenchShell() {
   // ── 跨窗口导航：拉取 + 应用 + 回执 ───────────────────────────────────
   const ackNav = useCallback(
     (requestId: number, status: WorkbenchNavStatus, error: string | null = null) => {
+      const local = localTaskRequests.current.get(requestId);
+      if (requestId < 0) {
+        local?.acknowledge({ status, error });
+        if (status !== "pending") localTaskRequests.current.delete(requestId);
+        return;
+      }
       void workbenchNavAck({ requestId, status, error }).catch((e) => {
         logEvent({
           level: "WARN",
@@ -1477,6 +1495,9 @@ export default function WorkbenchShell() {
     if (handledNavRef.current.has(request.requestId)) return;
     handledNavRef.current.add(request.requestId);
     if (handledNavRef.current.size > 64) handledNavRef.current.clear();
+    const navigationSeq = ++taskNavigationSeq.current;
+    const originRoute = routeRef.current;
+    const originTab = useUiStore.getState().tab;
 
     // 新导航取代仍停在 pending 的旧事务：旧请求按 cancelled 收敛，避免它的
     // 调用方只能等到超时，也避免用户确认旧确认条时覆盖新目标。
@@ -1537,6 +1558,31 @@ export default function WorkbenchShell() {
             : null;
     if (unsupported || invalidContext) {
       ackNav(request.requestId, "failed", unsupported || invalidContext);
+      return;
+    }
+    // 定位任务必须回读真实记录：列表可能过期，不能把已删除任务从缓存重新打开。
+    // 读取失败时尚未切页，发起入口能原位展示回执原因。
+    let task: Awaited<ReturnType<typeof fetchTask>> | undefined;
+    const readTask = async (): Promise<string | null> => {
+      if (!target.taskId) return null;
+      try {
+        task = await fetchTask(target.taskId);
+        return null;
+      } catch (error) {
+        const normalized = normalizeError(error);
+        return normalized.code === "NOT_FOUND" && !normalized.legacy
+          ? "该任务已删除，无法打开"
+          : `无法定位任务 ${target.taskId}：${errorMessage(error)}`;
+      }
+    };
+    const taskError = target.taskId ? await readTask() : null;
+    if (navigationSeq !== taskNavigationSeq.current || routeRef.current !== originRoute
+      || useUiStore.getState().tab !== originTab) {
+      ackNav(request.requestId, "cancelled");
+      return;
+    }
+    if (taskError) {
+      ackNav(request.requestId, "failed", taskError);
       return;
     }
     navAppliedRef.current = true;
@@ -1628,38 +1674,12 @@ export default function WorkbenchShell() {
         ui.requestAppsAdd();
       }
     };
-    /**
-     * taskId 精确定位：当前列表只是缓存，可能被筛选/分页/冷启动截断。
-     * 列表中没有时按 ID 读取真实任务；读取失败就明确回执失败，不能把
-     * 「页面上没找到」包装成导航成功。
-     */
-    const focusTask = async (): Promise<string | null> => {
-      const taskId = target.taskId;
-      if (!taskId) return null;
-      let task = useTasksStore
-        .getState()
-        .tasks.find((item) => String(item.id) === taskId);
-      if (!task) {
-        logEvent({
-          level: "INFO",
-          module: "workbench-nav",
-          action: "focus-task",
-          event: "task-not-in-list",
-          message: taskId,
-        });
-        try {
-          task = await fetchTask(taskId);
-        } catch (e) {
-          return `无法定位任务 ${taskId}：${errorMessage(e)}`;
-        }
-      }
-      if (target.sub === "edit-task") useUiStore.getState().openEditorNow(task);
-      else useUiStore.getState().openContext(task);
-      return null;
-    };
-
     if (target.tab === "home") {
       const projectError = await commitProject();
+      if (navigationSeq !== taskNavigationSeq.current) {
+        ackNav(request.requestId, "cancelled");
+        return;
+      }
       if (projectError) {
         ackNav(request.requestId, "failed", `切换项目失败：${projectError}`);
         return;
@@ -1670,14 +1690,33 @@ export default function WorkbenchShell() {
     }
 
     let resolved = false;
+    let waitingForGuard = false;
     const finish = async (resolution: "confirmed" | "cancelled") => {
       if (resolved) return;
       resolved = true;
-      if (resolution === "cancelled") {
+      if (resolution === "cancelled" || navigationSeq !== taskNavigationSeq.current) {
         ackNav(request.requestId, "cancelled");
         return;
       }
+      // 等待草稿确认期间目标也可能被删除；失败恢复发起页面，保留提醒详情。
+      if (waitingForGuard && target.taskId) {
+        const error = await readTask();
+        if (navigationSeq !== taskNavigationSeq.current) {
+          ackNav(request.requestId, "cancelled");
+          return;
+        }
+        if (error) {
+          useUiStore.getState().setTab(originTab, { force: true });
+          setAtHome(originRoute === "home");
+          ackNav(request.requestId, "failed", error);
+          return;
+        }
+      }
       const projectError = await commitProject();
+      if (navigationSeq !== taskNavigationSeq.current) {
+        ackNav(request.requestId, "cancelled");
+        return;
+      }
       if (projectError) {
         // 上下文没写成功：把页面退回原路由，避免「看着新页面却是旧项目」。
         useUiStore.getState().setTab(previousTab, { force: true });
@@ -1694,11 +1733,9 @@ export default function WorkbenchShell() {
       }
       setAtHome(false);
       applySub();
-      const taskError = await focusTask();
-      if (taskError) {
-        // 页面已切换，但目标对象没有真实可见：回执失败并给出具体原因。
-        ackNav(request.requestId, "failed", taskError);
-        return;
+      if (task) {
+        if (target.sub === "edit-task") useUiStore.getState().openEditorNow(task);
+        else useUiStore.getState().openContext(task);
       }
       applyObjectIntent();
       ackNav(request.requestId, "succeeded");
@@ -1716,6 +1753,7 @@ export default function WorkbenchShell() {
       return;
     }
     if (result === "pending") {
+      waitingForGuard = true;
       // 不是终态：确认/取消后由 onResolve 回最终结果（用户可见确认条在工作台内）。
       ackNav(request.requestId, "pending");
       return;
@@ -1724,6 +1762,16 @@ export default function WorkbenchShell() {
     await rollbackProject();
     ackNav(request.requestId, "failed", t("workbench.navBlocked"));
   };
+
+  const navigateTask = useCallback((taskId: string) => {
+    const requestId = --localTaskRequestSeq.current;
+    const transaction = createTaskNavigationTransaction();
+    localTaskRequests.current.set(requestId, transaction);
+    void applyNavRef.current({ requestId, target: { tab: "tasks", taskId } }).catch((error) => {
+      ackNav(requestId, "failed", errorMessage(error));
+    });
+    return transaction;
+  }, [ackNav]);
 
   useEffect(() => {
     let disposed = false;
@@ -2811,6 +2859,7 @@ export default function WorkbenchShell() {
   } as CSSProperties;
 
   return (
+    <TaskNavigationContext.Provider value={navigateTask}>
     <div
       ref={rootRef}
       className={`wb-root${compact ? " is-compact" : ""}`}
@@ -3932,6 +3981,7 @@ export default function WorkbenchShell() {
         />
       ) : null}
     </div>
+    </TaskNavigationContext.Provider>
   );
 
   /** 首页快捷入口：项目页需要先有项目时不强制跳转，直接打开新建弹层。 */

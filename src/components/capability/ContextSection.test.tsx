@@ -176,12 +176,30 @@ describe("ContextSection v118", () => {
 });
 
 describe("上下文选择与迟到响应回归", () => {
+  it("没有 Profile 时仍可从任务入口查看后端安全默认上下文", async () => {
+    api.capabilityContextList.mockResolvedValue([]);
+    api.capabilityContextPreview.mockResolvedValue({ ...preview, profileId: null, profileName: "", projectId: null,
+      profileSource: "safe_default" });
+    render(<ContextSection />);
+    const picker = await screen.findByRole("combobox", { name: "选择任务" });
+    await waitFor(() => expect((picker as HTMLInputElement).disabled).toBe(false));
+    fireEvent.keyDown(picker, { key: "ArrowDown" }); fireEvent.keyDown(picker, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "查看任务资料" }));
+    const dialog = await screen.findByRole("dialog", { name: "任务实际上下文" });
+    expect(await within(dialog).findByText("配置来源：安全默认配置")).toBeTruthy();
+    expect(api.capabilityContextPreview).toHaveBeenCalledWith({ taskId: "t1", projectId: null, maxChars: 8000 });
+    expect(api.capabilityContextGet).not.toHaveBeenCalled();
+  });
+
   it("首次选择未绑定任务后可提交绑定，解绑后仍显示同一任务", async () => {
     api.capabilityContextTaskBindingGet.mockResolvedValue(null);
     render(<ContextSection />);
     await screen.findByDisplayValue("项目默认 Profile");
     const panel = screen.getByText("任务级 Profile 绑定").closest(".cap-card") as HTMLElement;
+    fireEvent.click(within(panel).getByRole("combobox", { name: "任务项目范围" }));
+    fireEvent.click(await screen.findByRole("option", { name: "项目 A" }));
     const taskPicker = within(panel).getByRole("combobox", { name: "选择任务" });
+    await waitFor(() => expect((taskPicker as HTMLInputElement).disabled).toBe(false));
     fireEvent.keyDown(taskPicker, { key: "ArrowDown" });
     fireEvent.keyDown(taskPicker, { key: "Enter" });
     await waitFor(() => expect(api.capabilityContextTaskBindingGet).toHaveBeenCalledWith("t1"));
@@ -189,10 +207,10 @@ describe("上下文选择与迟到响应回归", () => {
     fireEvent.click(within(panel).getByRole("combobox", { name: "绑定 Profile" }));
     fireEvent.click(await screen.findByRole("option", { name: "项目默认 Profile" }));
     fireEvent.click(within(panel).getByRole("button", { name: "保存绑定" }));
-    await waitFor(() => expect(api.capabilityContextTaskBindingSet).toHaveBeenCalledWith("t1", "p-default", null));
+    await waitFor(() => expect(api.capabilityContextTaskBindingSet).toHaveBeenCalledWith("t1", "p-default", "prj-a"));
     await waitFor(() => expect((within(panel).getByRole("button", { name: "解除绑定" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(panel).getByRole("button", { name: "解除绑定" }));
-    await waitFor(() => expect(api.capabilityContextTaskBindingSet).toHaveBeenLastCalledWith("t1", "", null));
+    await waitFor(() => expect(api.capabilityContextTaskBindingSet).toHaveBeenLastCalledWith("t1", "", "prj-a"));
     expect((taskPicker as HTMLInputElement).value).toBe("整理周报");
   });
 

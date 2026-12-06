@@ -421,6 +421,18 @@ pub fn preview_impl(
         })?;
     }
 
+    Ok(finish_preview(profile_id, profile_name, None, effective_project, bundle, excluded, max_chars.unwrap_or(12_000)))
+}
+
+pub(super) fn finish_preview(
+    profile_id: Option<String>,
+    profile_name: String,
+    profile_source: Option<TaskProfileSource>,
+    project_id: Option<String>,
+    bundle: ContextBundle,
+    mut excluded: Vec<ContextExclusion>,
+    max_chars: usize,
+) -> AssemblyPreview {
     if bundle.truncated {
         excluded.push(ContextExclusion {
             kind: "budget".into(),
@@ -430,9 +442,7 @@ pub fn preview_impl(
         });
     }
 
-    let max = max_chars
-        .unwrap_or(12_000)
-        .clamp(200, MAX_CONTEXT_CHARS_LIMIT);
+    let max = max_chars.clamp(200, MAX_CONTEXT_CHARS_LIMIT);
     let budget = ContextBudget {
         max_chars: max,
         used_chars: bundle.total_chars,
@@ -447,14 +457,15 @@ pub fn preview_impl(
             .collect(),
     };
 
-    Ok(AssemblyPreview {
+    AssemblyPreview {
         profile_id,
+        profile_source,
         profile_name,
-        project_id: effective_project,
+        project_id,
         sections: bundle.sections,
         sources: bundle.sources,
         excluded,
         budget,
         generated_at: now_iso(),
-    })
+    }
 }

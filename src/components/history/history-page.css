@@ -163,6 +163,36 @@
   min-width: 0;
 }
 
+.history-panel .history-entry-toggle {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-panel .history-entry-toggle .history-body {
+  display: block;
+}
+
+.history-panel .history-task-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.history-panel .history-task-action p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
 .history-panel .history-detail {
   min-width: 0;
 }

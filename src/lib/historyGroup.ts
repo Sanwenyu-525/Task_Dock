@@ -43,13 +43,15 @@ export function dayLabel(ts: number, now = Date.now()): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** 连续重复判定：同来源 + 同状态（事件）或同类型 + 同标题（通知）。 */
+/** 连续重复判定：事件按来源/状态；通知还必须关联同一对象，避免同名任务入口被吞并。 */
 function sameSignature(a: HistoryEntry, b: HistoryEntry): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === "event") {
     return a.source === b.source && a.event?.state === b.event?.state;
   }
-  return a.source === b.source && a.title === b.title;
+  return a.source === b.source && a.title === b.title
+    && a.notification?.ref_type === b.notification?.ref_type
+    && a.notification?.ref_id === b.notification?.ref_id;
 }
 
 /**
