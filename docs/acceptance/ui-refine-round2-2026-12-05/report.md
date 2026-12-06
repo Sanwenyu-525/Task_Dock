@@ -112,7 +112,7 @@ quotaPercent = quotaBytes > 0 ? min(100, managed_bytes / quotaBytes * 100) : 0
 - 生成链路：`npx vite build` → `node scripts/make-preview.mjs` → `node scripts/serve-preview.mjs`（`http://localhost:4173/workbench-preview.html`）→ `node scripts/ui-refine-round2-shots.mjs`。
 - 规模：5 场景 × 4 宽度（960/1200/1440/1920）× Light/Dark = **40 张 PNG**，全部重新生成于最终版代码。
 - 高度：960/1200/1440 为 900，1920 为 1080；`deviceScaleFactor=1`。
-- 目录：[`screenshots/`](./screenshots/)
+- 截图位于 `screenshots/`。代表性文件为 [1440 px 浅色暂存架截图](./screenshots/01-shelf-grid-1440-light.png)。
 
 | 场景 | 覆盖 | 代表性文件 |
 | --- | --- | --- |
