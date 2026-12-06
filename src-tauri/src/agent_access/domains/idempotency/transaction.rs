@@ -21,6 +21,20 @@ impl WriteGuard for StackedGuard<'_> {
         self.operation.record_operation(conn, kind, id)
     }
 
+    fn record_operation_at_revision(
+        &self,
+        conn: &Connection,
+        kind: &str,
+        id: &str,
+        revision: i64,
+    ) -> AppResult<()> {
+        self.cache.record_operation(conn, kind, id)?;
+        self.outer
+            .record_operation_at_revision(conn, kind, id, revision)?;
+        self.operation
+            .record_operation_at_revision(conn, kind, id, revision)
+    }
+
     fn record_response(&self, conn: &Connection, response_json: &str) -> AppResult<()> {
         self.cache.record_response(conn, response_json)?;
         self.outer.record_response(conn, response_json)?;

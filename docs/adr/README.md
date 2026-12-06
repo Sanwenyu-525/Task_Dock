@@ -65,6 +65,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0030](0030-shared-graph-canvas.md) | 公共交互画布与业务专属数据/渲染分离 | **Accepted**；实施和验收状态单独记录，不改变 ADR-0029。 |
 | [0032](0032-cli-operation-wakeup.md) | Windows CLI 写入后唤醒桌面读取操作 | **Proposed（已实现，架构批准待确认）** |
 | [0033](0033-retire-floating-panel.md) | 完整业务入口统一到大型工作台，主窗承载胶囊、提醒与微件，原生验收隔离桌面 | Accepted（2026-12-05） |
+| [0036](0036-game-project-production-lifecycle.md) | 游戏项目阶段证据、候选审批、渠道回执和运营反馈回流 | Proposed（已实施，独立架构批准待确认） |
 | [0037](0037-capability-assets-backup.md) | Full 携带知识与 Skill 受管原件，Quick 保留记录，外部来源在目标设备手动绑定 | Accepted（2026-12-06） |
 | [0038](0038-novel-authoring-lifecycle.md) | 小说选题、研究、企划、修订、交付与渠道反馈的领域交接 | Proposed（2026-12-06） |
 | [0039](0039-office-file-preview.md) | 文件工作区在本机排版办公文件，旧 Office 可回退到正文 | Accepted（2026-12-06） |

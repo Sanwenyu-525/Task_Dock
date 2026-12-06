@@ -64,6 +64,7 @@ export type CreativeModuleId =
   // 小说 Phase 5：连续性检查
   | "continuity"
   // 游戏 G1
+  | "gameLifecycle"
   | "assets"
   | "builds"
   // AI 漫剧 C1

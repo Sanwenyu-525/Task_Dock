@@ -170,6 +170,15 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock game test list|create --project-id ID [--payload JSON]
   taskdock game handoff get --project-id ID --handoff-id ID
   taskdock game delivery create --project-id ID --payload JSON
+  taskdock game lifecycle get --project-id ID
+  taskdock game lifecycle history --project-id ID [--before-revision N]
+  taskdock game lifecycle record|review|iterate --project-id ID (--payload JSON | --payload-file PATH)
+  taskdock game content list --project-id ID [--object-type TYPE] [--keyword TEXT]
+  taskdock game content get --project-id ID --object-id ID
+  taskdock game content save --project-id ID (--payload JSON | --payload-file PATH)
+  taskdock game design list --project-id ID --object-id ID
+  taskdock game design create|approve --project-id ID (--payload JSON | --payload-file PATH)
+  游戏阶段评审、发布批准与设计版本批准需要本机用户身份。
   taskdock general stats get --project-id ID
   taskdock general milestone list|save --project-id ID [--payload JSON]
   taskdock general material list --project-id ID
@@ -237,8 +246,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     (
         "game",
-        "facts|asset|build|test|handoff|delivery",
-        "游戏领域：引擎事实、资源、构建、测试、对象交接与回执",
+        "facts|asset|build|test|handoff|delivery|lifecycle|content|design",
+        "游戏领域：阶段、策划对象、设计版本、引擎事实、资源、构建、测试、交接与回执",
     ),
     (
         "general",

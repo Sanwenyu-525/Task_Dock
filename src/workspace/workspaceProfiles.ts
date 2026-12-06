@@ -16,6 +16,7 @@
 //! 本模块是纯数据 + 纯函数（不依赖 React / Tauri / DOM），便于单测锁定
 //! 「能力声明与真实实现一致」「五种类型的导航与首页不同」。
 
+import { gameWorkspaceProfile } from "./gameWorkspaceProfile";
 import type { WorkspaceKind } from "../lib/bridge";
 
 /**
@@ -68,6 +69,7 @@ export type WorkspaceModuleId =
   | "publish"
   | "projectProgress"
   // 游戏 G1
+  | "gameLifecycle"
   | "assets"
   | "builds"
   // 漫剧 C1
@@ -94,6 +96,7 @@ export type WorkspaceCapabilityId =
   | "dev.acceptance"
   | "game.items"
   | "game.assets"
+  | "game.lifecycle"
   | "game.build"
   | "comic.episodes"
   | "comic.shots"
@@ -252,6 +255,15 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
     provider: "game_builds / game_tests（v60）",
     condition: "游戏项目；归档只读",
     fallback: "本轮只支持手动登记；未接入 Unity/Unreal/Godot 引擎执行器，不渲染自动构建按钮",
+  },
+  "game.lifecycle": {
+    id: "game.lifecycle",
+    label: "游戏研发生命周期",
+    summary: "追踪研发阶段、构建测试证据、发布审批与运营反馈迭代。",
+    state: "available",
+    provider: "game_lifecycle_get / apply / history",
+    condition: "游戏项目；归档或停运后阶段记录只读",
+    fallback: "缺少发布依据时显示原因，可补录外部证据后复核。",
   },
   "comic.episodes": {
     id: "comic.episodes",
@@ -651,18 +663,6 @@ const DEV_MODULES: WorkspaceModule[] = [
   { id: "settings", label: "设置" },
 ];
 
-const GAME_MODULES: WorkspaceModule[] = [
-  { id: "overview", label: "概览" },
-  { id: "projectManagement", label: "项目管理" },
-  { id: "visuals", label: "可视化" },
-  { id: "items", label: "制作事项" },
-  // G1：资源关联与构建/测试记录
-  { id: "assets", label: "游戏资源" },
-  { id: "builds", label: "构建与测试" },
-  { id: "links", label: "任务关联" },
-  { id: "settings", label: "设置" },
-];
-
 const COMIC_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "projectManagement", label: "项目管理" },
@@ -779,32 +779,7 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
     ],
     recommendedTools: ["在开发工作台打开", "打开开发项目根目录"],
   },
-  game: {
-    kind: "game",
-    label: "游戏",
-    icon: "gamepad",
-    modules: GAME_MODULES,
-    defaultModule: "overview",
-    homeCards: [
-      { id: "game-project", title: "游戏项目", body: "project", capability: "core.project" },
-      { id: "game-items", title: "制作事项", body: "items", capability: "game.items" },
-      { id: "game-build", title: "构建与测试", body: "build", capability: "game.build" },
-      { id: "game-assets", title: "资源关联", body: "assets", capability: "game.assets" },
-      { id: "game-links", title: "关联任务", body: "links", capability: "core.taskLinks" },
-    ],
-    capabilities: [
-      "core.project",
-      "core.items",
-      "core.taskLinks",
-      "core.layout",
-      "game.items",
-      "game.assets",
-      "game.build",
-      "game.projectDetect",
-      "game.test",
-    ],
-    recommendedTools: ["用阶段字段记录关卡/系统制作进度"],
-  },
+  game: gameWorkspaceProfile,
   ai_comic: {
     kind: "ai_comic",
     label: "AI 漫剧",
@@ -1038,6 +1013,7 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "continuity" ||
     value === "publish" ||
     value === "projectProgress" ||
+    value === "gameLifecycle" ||
     value === "assets" ||
     value === "builds" ||
     value === "episodes" ||

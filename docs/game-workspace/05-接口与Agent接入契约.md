@@ -1,13 +1,22 @@
 # 05 · 接口与 Agent 接入契约
 
+## 项目研发生命周期
+
+桌面读取 `game_lifecycle_get({projectId})`，返回阶段、轮次、revision、只读状态、阶段退出条件、近期证据与活动。门禁项包含结论、原因与关联证据 ID。项目质量门禁还返回 `blockers`，按严重度列出有效 P0 / P1 的记录 ID、标题、所属对象 ID 与名称。旧评审快照可缺少该字段。历史通过 `game_lifecycle_history({projectId,beforeRevision?})` 按 revision 倒序读取，每页最多 100 条活动和该页登记的证据；下一页使用返回的 `nextBeforeRevision`。
+
+`game_lifecycle_apply({projectId,expectedRevision,action})` 与 CLI 调用同一领域实现。可登记证据、作阶段评审、开启新迭代。服务端只接受本项目的有效引用，写入时重新检查归档状态、源记录版本及发布依据。CLI 另外实施调用人鉴权、项目授权、请求幂等与写入审计。CLI 写操作只回传最新记录；完整历史使用读取入口。[游戏 CLI 契约与示例](../agent-workspace/cli-specification.md#游戏研发生命周期)
+
+Breaking Change: No。新增接口，已有构建、测试和对象登记命令保持兼容。旧项目首次读取从第 1 轮立项开始。
+
 ## 1. 前端 IPC 规则
 
-游戏 IPC 唯一包装层：`src/workbench/creative/game/ipc.ts`。所有调用经 `creativeInvoke`，组件禁止直接 `invoke()`。
+游戏 IPC 由 `src/workbench/creative/game/ipc.ts`、资源和生命周期的类型化包装提供，统一经 `creativeInvoke` 调用。
 
 游戏台账与漫剧制作命令由 `src-tauri/src/production_workspace_commands.rs` 集中登记，随 `lib.rs` 的统一 Tauri handler 编译，以便新增领域命令时只改专业清单。内容对象、试玩、验收和交接命令继续在 `lib.rs` 登记。
 
 当前命令族如下。
 
+- 项目生命周期：`game_lifecycle_get/apply/history`，见本页的「项目研发生命周期」。
 - 项目/台账：`game_project_detect`、`game_project_facts_get/save`、`game_asset_list/save/relocate/delete`、`game_build_list/save/delete`、`game_test_list/save/delete`、`game_overview_stats`
 - 内容对象 M0：`game_content_list/get/save/set_lifecycle`、`game_content_relation_list/create/delete`
 - 跨域关联与实现引用：`game_content_link_list/create/delete`、`game_content_implementation_list/create/delete/resolve/refresh/open`

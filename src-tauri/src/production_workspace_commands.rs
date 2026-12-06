@@ -19,6 +19,9 @@ macro_rules! with_production_workspace_commands {
             commands::game_workspace::game_test_delete,
             // 游戏项目中枢摘要
             commands::game_workspace::game_overview_stats,
+            commands::game_workspace::game_lifecycle_get,
+            commands::game_workspace::game_lifecycle_apply,
+            commands::game_workspace::game_lifecycle_history,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

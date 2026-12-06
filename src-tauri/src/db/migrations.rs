@@ -155,6 +155,9 @@ impl MigrationTable {
                 table.push((131, include_str!("../component_library/schema.sql")));
                 table.push((132, include_str!("../mobile_sync/files/upload_schema.sql")));
                 table.push((133, include_str!("../commands/novel_sources/cli_requests.sql")));
+                table.push((134, include_str!("../commands/game_workspace/lifecycle/schema.sql")));
+                table.push((135, include_str!("../commands/game_workspace/lifecycle/artifact.sql")));
+                table.push((136, include_str!("../agent_access/domains/game/local_cli_replay.sql")));
                 table
             });
         TABLE.as_slice()

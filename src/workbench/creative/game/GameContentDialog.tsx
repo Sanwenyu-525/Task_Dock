@@ -98,6 +98,7 @@ import { itemStatusLabel } from "./common";
 
 export interface GameContentDialogProps {
   initialView?: ObjectView;
+  initialObjectId?: string;
   open: boolean;
   onClose: () => void;
   projectId: string;
@@ -321,9 +322,9 @@ export default function GameContentDialog({
   projectId,
   archived,
   initialView = "design",
+  initialObjectId,
 }: GameContentDialogProps) {
   const readonly = archived;
-
   const [objects, setObjects] = useState<GameContentObject[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -333,7 +334,7 @@ export default function GameContentDialog({
   const [query, setQuery] = useState("");
   const [listToken, setListToken] = useState(0);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialObjectId ?? null);
   const [detail, setDetail] = useState<GameContentDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -457,9 +458,8 @@ export default function GameContentDialog({
       setComparison(null);
       setImpact(null);
       setImpactError(null);
-      return;
-    }
-  }, [open]);
+    } else if (initialObjectId) setSelectedId(initialObjectId);
+  }, [open, initialObjectId]);
 
   useEffect(() => {
     if (!open) return;

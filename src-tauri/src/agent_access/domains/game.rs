@@ -21,153 +21,22 @@ use crate::commands::game_workspace::{
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::mcp::permissions::Capability;
 
 use super::policy::{
     page_window, project_relative_path, read_snapshot, resolve_authorized_project,
     resource_access_error, resource_owner_scope,
 };
-use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
+use super::registry::{DomainKind, DomainOperationDef};
 use super::revision::{bump_revision_from, read_revision_snapshot};
+
+pub(crate) mod content;
+pub(crate) mod lifecycle;
+mod local_replay;
+pub(crate) mod operations;
+pub use operations::OPERATIONS;
 
 pub const MAX_CREATE_PAYLOAD_BYTES: usize = 16 * 1024;
 pub(crate) const CONFIRMABLE_ENGINES: &[&str] = &["unity", "unreal", "godot", "custom"];
-
-pub const OPERATIONS: &[DomainOperationDef] = &[
-    DomainOperationDef {
-        id: "game.facts.get",
-        domain: DomainKind::Game,
-        access: OperationAccess::Read,
-        resource_kind: "game.facts",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "game.facts.confirm",
-        domain: DomainKind::Game,
-        access: OperationAccess::Write,
-        resource_kind: "game.facts",
-        permission: Capability::ProjectsWrite,
-        interfaces: &[
-            Interface::Cli,
-            Interface::Mcp,
-            Interface::Rest,
-            Interface::File,
-        ],
-        // 仅首次创建不需要版本；已有事实必须提供 ID 和当前版本。
-        revision_required: false,
-        request_id_required: true,
-        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
-    },
-    DomainOperationDef {
-        id: "game.asset.list",
-        domain: DomainKind::Game,
-        access: OperationAccess::Read,
-        resource_kind: "game.asset",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "game.asset.save",
-        domain: DomainKind::Game,
-        access: OperationAccess::Write,
-        resource_kind: "game.asset",
-        permission: Capability::ProjectsWrite,
-        interfaces: &[
-            Interface::Cli,
-            Interface::Mcp,
-            Interface::Rest,
-            Interface::File,
-        ],
-        // 新建没有旧版本；更新必须在领域核心提供 expected_revision。
-        revision_required: false,
-        request_id_required: true,
-        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
-    },
-    DomainOperationDef {
-        id: "game.build.list",
-        domain: DomainKind::Game,
-        access: OperationAccess::Read,
-        resource_kind: "game.build",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "game.test.list",
-        domain: DomainKind::Game,
-        access: OperationAccess::Read,
-        resource_kind: "game.test",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "game.build.create",
-        domain: DomainKind::Game,
-        access: OperationAccess::Write,
-        resource_kind: "game.build",
-        permission: Capability::ProjectsWrite,
-        interfaces: &[
-            Interface::Cli,
-            Interface::Mcp,
-            Interface::Rest,
-            Interface::File,
-        ],
-        revision_required: false,
-        request_id_required: true,
-        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
-    },
-    DomainOperationDef {
-        id: "game.test.create",
-        domain: DomainKind::Game,
-        access: OperationAccess::Write,
-        resource_kind: "game.test",
-        permission: Capability::ProjectsWrite,
-        interfaces: &[
-            Interface::Cli,
-            Interface::Mcp,
-            Interface::Rest,
-            Interface::File,
-        ],
-        revision_required: false,
-        request_id_required: true,
-        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
-    },
-    DomainOperationDef {
-        id: "game.handoff.get",
-        domain: DomainKind::Game,
-        access: OperationAccess::Read,
-        resource_kind: "game.handoff",
-        permission: Capability::HandoffsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "game.delivery.create",
-        domain: DomainKind::Game,
-        access: OperationAccess::Write,
-        resource_kind: "game.delivery",
-        permission: Capability::HandoffsWrite,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        // 交接版本与对象 revision 由领域核心复核；通用 revision 字段不适用。
-        revision_required: false,
-        request_id_required: true,
-        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
-    },
-];
 
 /// 人工确认引擎，不接收扫描证据、路径或执行参数；省略版本表示未知。
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -24,11 +24,16 @@ pub fn game_content_save_impl(
     db: &Db,
     input: GameContentSaveInput,
 ) -> AppResult<GameContentObject> {
-    db.with_transaction(|conn| {
-        let saved = save_in_conn(conn, input)?;
-        sync_design_draft_after_edit(conn, &saved)?;
-        Ok(saved)
-    })
+    db.with_transaction(|conn| game_content_save_in_conn(conn, input))
+}
+
+pub(crate) fn game_content_save_in_conn(
+    conn: &Connection,
+    input: GameContentSaveInput,
+) -> AppResult<GameContentObject> {
+    let saved = save_in_conn(conn, input)?;
+    sync_design_draft_after_edit(conn, &saved)?;
+    Ok(saved)
 }
 
 pub(super) fn save_in_conn(

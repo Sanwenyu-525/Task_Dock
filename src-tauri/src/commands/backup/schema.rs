@@ -1,6 +1,8 @@
 //! 备份表策略事实：表清单、快速备份限额与恢复顺序（数据文件，改动需同步 schema 覆盖测试）。
 
-use super::*;
+#[macro_use]
+mod rules;
+pub use rules::BackupTableRule;
 
 pub const BUNDLE_FORMAT: &str = "taskdock-bundle";
 pub const BUNDLE_VERSION: i64 = 1;
@@ -227,6 +229,10 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_handoffs",
     "game_delivery_reports",
     "game_delivery_verifications",
+    // 项目级生命周期：先恢复证据，后恢复引用证据的活动和审核快照。
+    "game_lifecycle_evidence",
+    "game_lifecycle_activity",
+    "game_cli_local_requests",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
@@ -361,33 +367,6 @@ pub const PRE_PLANNING_EXTENDED_TABLES: &[&str] = &[
     "action_acks",
     "clipboard_snapshot_links",
 ];
-
-/// 备份分类：决定快速备份策略与恢复顺序。
-#[derive(Debug, Clone, Copy, Serialize)]
-pub struct BackupTableRule {
-    pub table: &'static str,
-    pub class: &'static str,
-    /// all = 全量；recent = 按上限截断；protected = 最近 + 受保护行
-    pub quick_policy: &'static str,
-    /// 恢复写入顺序（小的先写，满足外键依赖）
-    pub restore_order: u32,
-    pub depends_on: &'static [&'static str],
-    /// true = 使用通用行格式（扩展模块）
-    pub extended: bool,
-}
-
-macro_rules! rule {
-    ($table:expr, $class:expr, $quick:expr, $order:expr, $dep:expr, $ext:expr) => {
-        BackupTableRule {
-            table: $table,
-            class: $class,
-            quick_policy: $quick,
-            restore_order: $order,
-            depends_on: $dep,
-            extended: $ext,
-        }
-    };
-}
 
 pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("task_categories", "core", "all", 10, &[], false),
@@ -1532,6 +1511,23 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!(
+        "game_lifecycle_evidence",
+        "core",
+        "all",
+        806,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "game_lifecycle_activity",
+        "core",
+        "all",
+        807,
+        &["workspace_projects", "game_lifecycle_evidence"],
+        true
+    ),
+    rule!("game_cli_local_requests", "cache", "none", 808, &["workspace_projects"], true),
+    rule!(
         "comic_episodes",
         "core",
         "all",
@@ -2041,7 +2037,8 @@ pub fn is_local_transient_table(table: &str) -> bool {
     // 指向不存在路径的记录；按本机瞬时状态处理。
     matches!(
         table,
-        "shelf_file_ops"
+        "game_cli_local_requests"
+            | "shelf_file_ops"
             | "shelf_trash"
             | "mobile_devices"
             | "sync_changes"
