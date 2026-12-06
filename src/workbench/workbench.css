@@ -1899,13 +1899,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   background: var(--surface-raised);
   color: var(--text-primary);
 }
-/* 焦点只在最外圈画一道：字段自身的 1px 边框在聚焦时让位（透明），
-   否则与外圈 outline 形成两个嵌套边框。outline 内收 1px 正好压在原边框位置，
-   视觉上是一圈 2px 强调色描边，而不是「大圈 + 小圈」。 */
-.wb-search-field:focus-within {
-  border-color: transparent;
-}
+/* 仅在显示焦点环时隐藏原边框，鼠标聚焦时仍保留搜索框外圈。 */
 .wb-search-field:has(:focus-visible) {
+  border-color: transparent;
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
