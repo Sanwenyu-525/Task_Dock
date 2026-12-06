@@ -52,9 +52,10 @@ import {
 } from "./continuity";
 import { Field, LoadError } from "./shared";
 import { ContinuityFindingDetail } from "./ContinuityFindingDetail";
+import { FindingRow } from "./ContinuityFindingRow";
 import "./continuityDetail.css";
 
-const CONTINUITY_OPERATION_KINDS = ["novel.continuity", "novel.continuity_finding", "novel.chapter", "novel.volume", "novel.scene"] as const;
+const CONTINUITY_OPERATION_KINDS = ["novel.continuity", "novel.continuity_finding", "novel.chapter", "novel.volume", "novel.scene", "novel.story_thread", "novel.timeline"] as const;
 
 const SCOPE_OPTIONS: SelectOption<ContinuityScope>[] = CONTINUITY_SCOPES.map((scope) => ({
   value: scope,
@@ -98,40 +99,6 @@ function groupFindings(findings: NovelContinuityFinding[]) {
       return b.lastSeenAt.localeCompare(a.lastSeenAt);
     }),
   }));
-}
-
-function FindingRow({
-  finding,
-  selected,
-  onSelect,
-}: {
-  finding: NovelContinuityFinding;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`novel-continuity-row is-sev-${finding.severity}${selected ? " is-selected" : ""}`}
-      aria-label={`连续性问题 ${finding.title}`}
-      aria-current={selected ? "true" : undefined}
-      onClick={onSelect}
-    >
-      <span className={`novel-severity ${SEVERITY_TONE[finding.severity]}`}>
-        {continuitySeverityLabel(finding.severity)}
-      </span>
-      <span className="novel-continuity-row-main">
-        <strong>{finding.title}</strong>
-        <span className="novel-continuity-row-meta">
-          {continuitySourceLabel(finding.source)} · {finding.ruleTitle} ·{" "}
-          {locationLabel(finding)}
-        </span>
-      </span>
-      <span className={`novel-badge ${statusClass(finding.status)}`}>
-        {continuityStatusLabel(finding.status)}
-      </span>
-    </button>
-  );
 }
 
 export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
@@ -655,6 +622,8 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   navigationUnavailable={auxError || loadError ? "关联资料读取失败，刷新核实当前章节与场景后再打开正文。" : undefined}
                   reveal={pendingReveal === selected.id}
                   onRevealed={() => setPendingReveal(null)}
+                  navigateTo={loadError ? undefined : navigateTo}
+                  refreshKey={snapshot}
                 />
               ) : (
                 <WorkspaceState

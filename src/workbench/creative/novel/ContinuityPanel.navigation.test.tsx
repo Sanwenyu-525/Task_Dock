@@ -5,7 +5,7 @@ import type { CreativeNavigationRequest } from "../types";
 import type { NovelContinuityRun } from "./continuity";
 import { props, finding, snapshot } from "./continuityCliFixtures";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
-const api = vi.hoisted(() => ({ novelChapterList: vi.fn(), novelScenePlanningSnapshot: vi.fn(), novelContinuitySnapshot: vi.fn(), novelContinuityRun: vi.fn(), novelContinuityFindingUpdate: vi.fn(), novelContinuityFindingDelete: vi.fn(), novelContinuityFindingDeletePreview: vi.fn() }));
+const api = vi.hoisted(() => ({ novelChapterList: vi.fn(), novelScenePlanningSnapshot: vi.fn(), novelTimelineSnapshot: vi.fn(), novelStoryThreadSnapshot: vi.fn(), novelContinuitySnapshot: vi.fn(), novelContinuityRun: vi.fn(), novelContinuityFindingUpdate: vi.fn(), novelContinuityFindingDelete: vi.fn(), novelContinuityFindingDeletePreview: vi.fn() }));
 vi.mock("./ipc", () => api);
 vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 import { ContinuityPanel } from "./ContinuityPanel";
@@ -25,6 +25,8 @@ beforeEach(() => {
   vi.resetAllMocks(); useAgentOperationsStore.setState({ recent: [] });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter("ch1", "第一章"), chapter("ch2", "第二章")] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
+  api.novelTimelineSnapshot.mockResolvedValue({ events: [], relations: [], presentations: [], eventLinks: [] });
+  api.novelStoryThreadSnapshot.mockResolvedValue({ threads: [], links: [], statusHistory: [], warnings: [] });
   api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding()], 7));
   api.novelContinuityRun.mockResolvedValue({ createdCount: 0, refreshedCount: 1, staleCount: 0 });
   api.novelContinuityFindingUpdate.mockResolvedValue({ ok: true });

@@ -7,6 +7,8 @@ import { CONTINUITY_STATUS_TONES, confidenceText, continuityActions, continuityS
 import type { NovelChapterSummary } from "./types";
 import type { NovelScenePlan } from "./timelineScene";
 import { Field } from "./shared";
+import type { CreativeModuleProps } from "../types";
+import { ContinuityObjectLink, ContinuityObjectNavigation } from "./ContinuityObjectNavigation";
 
 const SEVERITY_TONE: Record<ContinuitySeverity, string> = { high: "is-danger", medium: "is-warn", low: "is-muted" };
 const DELETABLE_STATUSES: ContinuityStatus[] = ["dismissed", "fixed", "stale"];
@@ -49,9 +51,11 @@ interface DetailProps {
   navigationUnavailable?: string;
   reveal: boolean;
   onRevealed: () => void;
+  navigateTo?: CreativeModuleProps["navigateTo"];
+  refreshKey: unknown;
 }
 
-export function ContinuityFindingDetail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked, chapters, scenes, onOpenChapter, navigationUnavailable, reveal, onRevealed }: DetailProps) {
+export function ContinuityFindingDetail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked, chapters, scenes, onOpenChapter, navigationUnavailable, reveal, onRevealed, navigateTo, refreshKey }: DetailProps) {
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -114,6 +118,8 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
   ) : <span>{chapter.title}</span>;
 
   return (
+    <ContinuityObjectNavigation projectId={finding.projectId} findingId={finding.id} scenes={scenes}
+      sceneUnavailable={Boolean(navigationUnavailable)} refreshKey={refreshKey} blocked={busy || writeBlocked} onNavigate={navigateTo}>
     <section className="novel-cnt-detail" aria-label="连续性问题详情">
       <div className="novel-cnt-toolbar">
         <span className="novel-cnt-index" role="status">
@@ -163,11 +169,12 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
 
       <p className="novel-cnt-explanation">{finding.explanation}</p>
 
-      <div className="novel-continuity-target">
+      <section className="novel-continuity-target" aria-label="发现目标">
         <span>目标</span>
         <strong>{finding.targetLabel || finding.targetId}</strong>
         <span className="novel-meta">{finding.targetType}</span>
-      </div>
+        <ContinuityObjectLink refType={finding.targetType} refId={finding.targetId} />
+      </section>
 
       <section className="novel-cnt-section" aria-label="关联正文">
         <h4>关联正文</h4>
@@ -209,6 +216,7 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
                 )}
                 {chapter ? openButton(chapter) :
                   ["chapter", "scene"].includes(item.refType) && <p className="novel-meta">引用已失效或所属章节不可用。</p>}
+                <ContinuityObjectLink refType={item.refType} refId={item.refId} />
               </article>
               );
             })}
@@ -233,6 +241,7 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
               <li className="novel-cnt-timeline-item" key={item.id}>
                 <span className="novel-cnt-evidence-label">{item.label || item.refId}</span>
                 {item.excerpt ? <p>{item.excerpt}</p> : null}
+                <ContinuityObjectLink refType={item.refType} refId={item.refId} />
               </li>
             ))}
           </ul>
@@ -262,7 +271,10 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
             <div className="novel-cnt-info-row" key={item.id}>
               <EvidenceIcon item={item} />
               <span className="novel-cnt-info-label">{evidenceTypeLabel(item.refType)}</span>
-              <span className="novel-cnt-info-value">{item.label || item.refId}</span>
+              <span className="novel-cnt-info-value">
+                {item.label || item.refId}
+                <ContinuityObjectLink refType={item.refType} refId={item.refId} />
+              </span>
             </div>
           ))}
         </div>
@@ -388,5 +400,6 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
         </p>
       </section>
     </section>
+    </ContinuityObjectNavigation>
   );
 }

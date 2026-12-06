@@ -5,7 +5,7 @@
 //! 不会自动把条目改成已回收——状态只能由作者在表单里显式保存。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Link2, Plus, Trash2 } from "lucide-react";
+import { Link2, Plus, Trash2 } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -40,18 +40,18 @@ import {
   THREAD_STATUS_LABELS,
   THREAD_STATUSES,
   THREAD_TARGET_TYPE_LABELS,
-  THREAD_WARNING_LABELS,
   filterStoryThreads,
-  statusHistoryForThread,
   threadTargetTypesForRole,
   validateThreadDraft,
-  warningsForThread,
 } from "./arcsThreads";
 import { Field, FormSection, LoadError, errorText } from "./shared";
 import { useThreadEditor } from "./useThreadEditor";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { useThreadData, THREAD_REF_GROUP_LABELS, type ThreadRefGroup, type ThreadDataState } from "./useThreadData";
 import type { ThreadRefErrors } from "./useThreadData";
+import { ThreadHistory, ThreadWarnings } from "./StoryThreadStatusRecords";
+import { StoryThreadDetailHeader } from "./StoryThreadDetailHeader";
+import { useContinuityObjectNavigation } from "./useContinuityObjectNavigation";
 import "./storyThread.css";
 
 const THREAD_OPERATION_KINDS = ["novel.plotlines", "novel.story_thread", "novel.chapter", "novel.volume", "novel.character", "novel.timeline", "novel.scene"] as const;
@@ -557,70 +557,6 @@ function ThreadLinksEditor({
   );
 }
 
-function ThreadWarnings({
-  thread,
-  data,
-}: {
-  thread: NovelStoryThread;
-  data: ThreadDataState;
-}) {
-  const warnings = warningsForThread(data.warnings, thread.id);
-  if (warnings.length === 0) return null;
-  return (
-    <section className="novel-thread-warnings" aria-label="线索提醒">
-      <header className="novel-arc-section-head">
-        <div>
-          <h3>检查提醒</h3>
-          <p className="novel-meta">只提示，不自动改状态；确认后再保存。</p>
-        </div>
-        <AlertTriangle size={15} />
-      </header>
-      <ul>
-        {warnings.map((warning, index) => (
-          <li key={`${warning.kind}-${warning.linkId ?? index}`}>
-            <strong>{THREAD_WARNING_LABELS[warning.kind] ?? warning.kind}</strong>
-            <span>{warning.message}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function ThreadHistory({ thread, data }: { thread: NovelStoryThread; data: ThreadDataState }) {
-  const history = statusHistoryForThread(data.statusHistory, thread.id);
-  return (
-    <section className="novel-thread-history" aria-label="线索状态历史">
-      <header className="novel-arc-section-head">
-        <div>
-          <h3>状态历史</h3>
-          <p className="novel-meta">只在状态变化时追加，原因与当时位置可追溯。</p>
-        </div>
-      </header>
-      {history.length === 0 ? (
-        <p className="novel-meta">
-          尚无状态变更记录；保存条目时修改状态才会追加历史，章节写完不会自动改变状态。
-        </p>
-      ) : (
-        <ul>
-          {history.slice(0, 8).map((entry) => (
-            <li key={entry.id}>
-              <span className="novel-thread-history-time">{entry.changedAt.slice(0, 10)}</span>
-              <span>
-                {entry.fromStatus
-                  ? `${THREAD_STATUS_LABELS[entry.fromStatus as ThreadStatus] ?? entry.fromStatus} → `
-                  : ""}
-                {THREAD_STATUS_LABELS[entry.toStatus as ThreadStatus] ?? entry.toStatus}
-                {entry.reason ? ` · ${entry.reason}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 /**
  * 回收链路摘要：埋设位置 → 预期回收 → 实际回收，按业务时序横向排列；
  * 状态徽标与重要度、失效关联单独成行。未回收不会显示为已回收。
@@ -681,7 +617,7 @@ function ThreadPayoff({
   );
 }
 
-export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
   const data = useThreadData(projectId);
   const [kind, setKind] = useState<ThreadKind | "all">("all");
   const [status, setStatus] = useState<ThreadStatus | "all">("all");
@@ -734,6 +670,21 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
     saveLinks,
     deleteThread,
   } = editor;
+  const { activeLocation, returnToFinding } = useContinuityObjectNavigation({
+    moduleId: "threads", projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice,
+    ready: data.loaded && !data.loading && !data.loadError, blocked: editor.dirty || saving || creating, selectedId,
+    locate: (target) => {
+      const link = target.threadLinkId
+        ? data.links.find((row) => row.id === target.threadLinkId && row.projectId === projectId)
+        : null;
+      const threadId = target.threadLinkId ? link?.threadId : target.threadId;
+      const thread = data.threads.find((row) => row.id === threadId && row.projectId === projectId);
+      if (!thread) return null;
+      setKind("all"); setStatus("all"); setImportance("all"); setQuery("");
+      selectThread(thread);
+      return thread.id;
+    },
+  });
   useProjectOperationRefresh(projectId, THREAD_OPERATION_KINDS, () => { void data.reload(); }, saving || data.loading);
 
   /** 清除视图筛选条件：条目数据不变，选中项交给自动选择恢复。 */
@@ -1007,18 +958,8 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
               <div className="novel-detail thread-detail">
                 {(selected || creating) ? (
                   <>
-                    <header className="novel-detail-head">
-                      <div>
-                        <p className="novel-meta">{creating ? "新建伏笔/线索" : "条目详情"}</p>
-                        <h2>{creating ? "未命名条目" : selected?.title ?? "选择条目"}</h2>
-                        {selected && (
-                          <p className="novel-meta">
-                            {THREAD_KIND_LABELS[selected.threadKind]} ·{" "}
-                            {THREAD_STATUS_LABELS[selected.status]} · {selected.importance} 级
-                          </p>
-                        )}
-                      </div>
-                    </header>
+                    <StoryThreadDetailHeader projectId={projectId} creating={creating} selected={selected}
+                      links={data.links} activeLocation={activeLocation} returnToFinding={returnToFinding} saving={saving} />
                     {saveError && (
                       <div className="novel-banner novel-banner-error" role="alert">
                         {saveError}

@@ -10,8 +10,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
   BookOpen,
   ChevronRight,
   FileText,
@@ -56,7 +54,9 @@ import {
 } from "./timelineScene";
 import { Field, FormSection, LoadError, errorText } from "./shared";
 import { useSceneEditor } from "./useSceneEditor";
-import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS, type SceneVolume } from "./useSceneData";
+import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS } from "./useSceneData";
+import { ScenePlanningTree } from "./ScenePlanningTree";
+import { useScenePlanningNavigation } from "./useScenePlanningNavigation";
 import "./sceneBoard.css";
 
 const SCENE_STATUS_OPTIONS: SelectOption<SceneStatus>[] = SCENE_STATUSES.map((status) => ({
@@ -953,215 +953,6 @@ function SceneAside({
   );
 }
 
-/* ── 左栏：章节 / 场景树 ───────────────────────────────────────────── */
-
-interface VolumeGroup {
-  key: string;
-  title: string;
-  chapters: NovelChapterSummary[];
-}
-
-function SceneTree({
-  chapters,
-  volumes,
-  characters,
-  scenesByChapter,
-  chapterId,
-  selectedId,
-  query,
-  archived,
-  busy,
-  onSelectChapter,
-  onSelectScene,
-  onClearQuery,
-  onMove,
-  onDelete,
-}: {
-  chapters: NovelChapterSummary[];
-  volumes: SceneVolume[];
-  characters: NovelCharacter[];
-  scenesByChapter: Map<string, NovelScenePlan[]>;
-  chapterId: string;
-  selectedId: string | null;
-  query: string;
-  archived: boolean;
-  busy: boolean;
-  onSelectChapter: (chapterId: string) => void;
-  onSelectScene: (scene: NovelScenePlan) => void;
-  onClearQuery: () => void;
-  onMove: (scene: NovelScenePlan, direction: -1 | 1) => void;
-  onDelete: (scene: NovelScenePlan) => void;
-}) {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const povNameById = useMemo(
-    () => new Map(characters.map((item) => [item.id, item.name])),
-    [characters],
-  );
-
-  const groups = useMemo<VolumeGroup[]>(() => {
-    const q = query.trim();
-    const matchChapter = (chapter: NovelChapterSummary) => {
-      if (!q) return true;
-      if (chapter.title.includes(q)) return true;
-      return (scenesByChapter.get(chapter.id) ?? []).some((scene) => scene.title.includes(q));
-    };
-    const volumeIds = new Set(volumes.map((volume) => volume.id));
-    const list: VolumeGroup[] = volumes
-      .slice()
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((volume) => ({
-        key: volume.id,
-        title: volume.title,
-        chapters: chapters.filter(
-          (chapter) => chapter.volumeId === volume.id && matchChapter(chapter),
-        ),
-      }));
-    const orphans = chapters.filter(
-      (chapter) => !chapter.volumeId || !volumeIds.has(chapter.volumeId),
-    );
-    if (orphans.length > 0) {
-      list.push({
-        key: "__orphan__",
-        title: "未分卷",
-        chapters: orphans.filter(matchChapter),
-      });
-    }
-    return list;
-  }, [chapters, volumes, scenesByChapter, query]);
-
-  function toggleGroup(key: string) {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
-
-  const visibleChapters = groups.reduce((sum, group) => sum + group.chapters.length, 0);
-  if (query.trim() && visibleChapters === 0) {
-    // 搜索/筛选无结果：回显关键词并给清除入口，不能显示「还没有章节」。
-    return (
-      <WorkspaceState
-        kind="no-results"
-        title={`没有匹配「${query.trim()}」的章节或场景`}
-        hint="换一个关键词，或清除搜索查看全部章节。"
-        action={
-          <button type="button" className="novel-btn-ghost" onClick={onClearQuery}>
-            清除搜索
-          </button>
-        }
-      />
-    );
-  }
-
-  return (
-    <ul className="novel-scb-tree">
-      {groups.map((group) => {
-        const open = query.trim() ? true : !collapsed.has(group.key);
-        return (
-          <li key={group.key} className="novel-scb-tree-group">
-            <button
-              type="button"
-              className="novel-scb-tree-row"
-              aria-expanded={open}
-              onClick={() => toggleGroup(group.key)}
-            >
-              <ChevronRight size={13} />
-              <span className="novel-scb-row-name">{group.title}</span>
-              <span className="novel-scb-badge">{group.chapters.length}</span>
-            </button>
-            {open && (
-              <div className="novel-scb-tree-children">
-                {group.chapters.map((chapter) => {
-                  const chapterScenes = scenesByChapter.get(chapter.id) ?? [];
-                  const isActive = chapterId === chapter.id;
-                  return (
-                    <div key={chapter.id}>
-                      <button
-                        type="button"
-                        className={`novel-scb-tree-row${isActive ? " is-active" : ""}`}
-                        aria-current={isActive ? "true" : undefined}
-                        onClick={() => onSelectChapter(chapter.id)}
-                      >
-                        <BookOpen size={13} />
-                        <span className="novel-scb-row-name">{chapter.title}</span>
-                        <span className="novel-scb-badge">{chapterScenes.length}</span>
-                      </button>
-                      {isActive &&
-                        chapterScenes.map((scene, index) => (
-                          <div className="novel-scb-tree-children" key={scene.id}>
-                            <div className="novel-scb-tree-row-wrap">
-                              <button
-                                type="button"
-                                className={`novel-scb-tree-row${selectedId === scene.id ? " is-active" : ""}`}
-                                aria-label={`场景 ${scene.title}`}
-                                aria-current={selectedId === scene.id ? "true" : undefined}
-                                onClick={() => onSelectScene(scene)}
-                              >
-                                <FileText size={13} />
-                                <span className="novel-scb-row-text">
-                                  <span className="novel-scb-row-name">{scene.title}</span>
-                                  <span className="novel-scb-row-meta">
-                                    {SCENE_STATUS_LABELS[scene.status]}
-                                    {scene.povCharacterId
-                                      ? ` · POV ${
-                                          povNameById.get(scene.povCharacterId) ?? "已选对象"
-                                        }`
-                                      : ""}
-                                    {scene.targetWordCount > 0
-                                      ? ` · 计划 ${scene.targetWordCount} 字`
-                                      : ""}
-                                  </span>
-                                </span>
-                              </button>
-                              <span className="novel-scb-row-actions">
-                                <button
-                                  type="button"
-                                  className="novel-icon-btn"
-                                  aria-label={`上移场景 ${scene.title}`}
-                                  data-tip="上移"
-                                  disabled={archived || busy || index === 0}
-                                  onClick={() => onMove(scene, -1)}
-                                >
-                                  <ArrowUp size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="novel-icon-btn"
-                                  aria-label={`下移场景 ${scene.title}`}
-                                  data-tip="下移"
-                                  disabled={archived || busy || index === chapterScenes.length - 1}
-                                  onClick={() => onMove(scene, 1)}
-                                >
-                                  <ArrowDown size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="novel-icon-btn"
-                                  aria-label={`删除场景 ${scene.title}`}
-                                  data-tip="删除场景"
-                                  disabled={archived || busy}
-                                  onClick={() => onDelete(scene)}
-                                >
-                                  <Trash2 size={12} />
-                                </button>
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 /* ── 面板主体 ──────────────────────────────────────────────────────── */
 
 export function ScenePlanningPanel(props: CreativeModuleProps) {
@@ -1173,6 +964,9 @@ function ScenePlanningContent({
   archived,
   onNotice,
   switchModule,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
 }: CreativeModuleProps) {
   const data = useSceneData(projectId);
   const editor = useSceneEditor({ projectId, data, archived, refresh: data.reload, onNotice });
@@ -1182,6 +976,8 @@ function ScenePlanningContent({
   const linksError = null;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"fields" | "links">("fields");
+  const navigation = useScenePlanningNavigation({ projectId, data, editor, navigationRequest, onNavigationConsumed,
+    navigateTo, onNotice, reveal: () => { setQuery(""); setTab("fields"); } });
   const chapterScenes = useMemo(() => sceneChapterScenes({ scenes: editor.scenes, links: data.links }, chapterId), [editor.scenes, data.links, chapterId]);
   const chapterOptions = useMemo(() => data.chapters.map((item) => ({ value: item.id, label: item.title })), [data.chapters]);
   const scenesByChapter = useMemo(() => {
@@ -1231,6 +1027,10 @@ function ScenePlanningContent({
   return (
     <div className="novel-scb-root">
       {archived && <ArchivedSceneBanner />}
+      {navigation.returnToFinding && <div className="novel-scb-actions">
+        <button type="button" className="novel-btn-ghost" disabled={navigation.blocked} onClick={navigation.returnToFinding}>返回连续性发现</button>
+        {navigation.blocked && <p className="novel-muted">先保存或放弃当前场景草稿，再返回连续性发现。</p>}
+      </div>}
       {data.coreLoaded && (editor.conflict || editor.missingVersion) && <div className="novel-banner novel-banner-error" role="alert">
         {editor.missingVersion ? "未取得场景版本，请重新加载后编辑。" : "场景或关联已变化，草稿已保留；请复制所需内容，重新读取后再保存。"}
         <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void data.reload()}>重新读取场景</button>
@@ -1403,7 +1203,9 @@ function ScenePlanningContent({
               <p className="novel-muted">
                 切换章节不会改写正文；章节已写内容：{chapter?.wordCount ?? 0} 字。
               </p>
-              <SceneTree
+              <ScenePlanningTree
+                revealRequestId={navigation.activeLocation?.requestId}
+                revealSceneId={navigation.activeLocation?.target.sceneId}
                 chapters={data.chapters}
                 volumes={data.volumes}
                 characters={data.characters}
@@ -1421,7 +1223,7 @@ function ScenePlanningContent({
               />
             </aside>
 
-            <section className="novel-scb-main" aria-label="场景详情">
+            <section className="novel-scb-main" aria-label="场景详情" data-scene-id={selectedId ?? undefined}>
               {!selected && !creating ? (
                 <EmptyState
                   size="lg"
@@ -1473,7 +1275,7 @@ function ScenePlanningContent({
                   <section className="novel-scb-hero">
                     <div className="novel-scb-hero-main">
                       <p className="novel-muted">{creating ? "新建场景" : "场景详情"}</p>
-                      <h2 className="novel-scb-hero-title">
+                      <h2 className="novel-scb-hero-title" ref={navigation.titleRef} tabIndex={-1}>
                         {creating ? "未命名场景" : selected?.title ?? "场景"}
                       </h2>
                       <div className="novel-scb-tags">

@@ -40,7 +40,11 @@ export function useContinuityActions(o: Options) {
         o.selectedRules, requireNovelRevision(o.data.snapshot?.revision));
       if (!o.data.current()) return;
       await o.data.loadAll(false);
-      if (o.data.current()) o.onNotice("ok", `检查完成：新增 ${result.createdCount}，刷新 ${result.refreshedCount}，转待复核 ${result.staleCount}。`);
+      if (o.data.current()) {
+        const changed = result.createdCount + result.refreshedCount;
+        const detected = changed > 0 ? `检出 ${changed} 条，新增 ${result.createdCount} 条` : "本次所选规则未检出问题";
+        o.onNotice("ok", `${detected}，${result.staleCount} 条原问题转为需复核。`);
+      }
     }, true);
   }
   async function updateFinding(status: ContinuityStatus, reason: string) {

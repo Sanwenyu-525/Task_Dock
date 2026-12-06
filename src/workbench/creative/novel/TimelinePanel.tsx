@@ -35,7 +35,7 @@ import {
   WorkspaceState,
   type SelectOption,
 } from "../../../components/ui";
-import { novelCharacterList, novelTimelineEventLinksSet, novelTimelineRelationDelete, novelTimelineRelationSave, novelEventPresentationDelete, novelEventPresentationSave, novelWorldviewList } from "./ipc";
+import { novelCharacterList, novelTimelineEventLinksSet, novelWorldviewList } from "./ipc";
 import type { CreativeModuleProps } from "../types";
 import type {
   EventLinkDraft,
@@ -45,23 +45,17 @@ import type {
   NovelScenePlan,
   NovelTimelineEvent,
   NovelTimelineRelation,
-  PresentationMode,
   TimeKind,
   TimePrecision,
   TimelineEventDraft,
   TimelineFieldErrors,
-  DisclosureLevel,
-  RelationType,
 } from "./timelineScene";
 import {
   DISCLOSURE_LEVEL_LABELS,
-  DISCLOSURE_LEVELS,
   EVENT_LINK_ENTITY_LABELS,
   EVENT_STATUSES,
   EVENT_STATUS_LABELS,
   PRESENTATION_MODE_LABELS,
-  PRESENTATION_MODES,
-  RELATION_TYPES,
   RELATION_TYPE_LABELS,
   TIME_KINDS,
   TIME_KIND_LABELS,
@@ -70,8 +64,6 @@ import {
   anchorChain,
   eventTimeLabel,
   validateTimelineEventDraft,
-  validateTimelineRelationDraft,
-  validatePresentationDraft,
 } from "./timelineScene";
 import {
   WORLDVIEW_KIND_LABELS,
@@ -86,9 +78,9 @@ import { useTimelineEditor } from "./useTimelineEditor";
 import { useTimelineDraft, type TimelineGuardState, type TimelineGuardChange } from "./useTimelineDraft";
 import { TimelineFormNotice } from "./TimelineFormNotice";
 import { TimelineDeleteConfirm } from "./TimelineDeleteConfirm";
-import { requireTimelinePreview } from "./timelinePreview";
-import type { TimelineDeleteImpact } from "./timelineIpc";
-import { novelTimelineDeleteImpact } from "./ipc";
+import { TimelineRelations } from "./TimelineRelationEditor";
+import { TimelinePresentations } from "./TimelinePresentationEditor";
+import { TimelineContinuityReturn, useTimelineContinuityDetail, useTimelineContinuityNavigation, type TimelineContinuityLocation, type TimelineDetailTab } from "./useTimelineContinuityNavigation";
 import {
   TIMELINE_REF_GROUP_LABELS,
   buildEventLinkNames,
@@ -106,7 +98,7 @@ import "./timelineCards.css";
 import "./timeline.css";
 
 type ViewMode = "timeline" | "lanes" | "list";
-type DetailTab = "fields" | "relations" | "links" | "presentations";
+type DetailTab = TimelineDetailTab;
 
 const TIME_KIND_OPTIONS: SelectOption<TimeKind>[] = TIME_KINDS.map((kind) => ({
   value: kind,
@@ -120,19 +112,6 @@ const EVENT_STATUS_OPTIONS: SelectOption<EventStatus>[] = EVENT_STATUSES.map((st
   value: status,
   label: EVENT_STATUS_LABELS[status],
 }));
-const RELATION_TYPE_OPTIONS: SelectOption<RelationType>[] = RELATION_TYPES.map((kind) => ({
-  value: kind,
-  label: RELATION_TYPE_LABELS[kind],
-}));
-const PRESENTATION_MODE_OPTIONS: SelectOption<PresentationMode>[] = PRESENTATION_MODES.map((mode) => ({
-  value: mode,
-  label: PRESENTATION_MODE_LABELS[mode],
-}));
-const DISCLOSURE_OPTIONS: SelectOption<DisclosureLevel>[] = DISCLOSURE_LEVELS.map((level) => ({
-  value: level,
-  label: DISCLOSURE_LEVEL_LABELS[level],
-}));
-
 function ArchivedTimelineBanner() {
   return (
     <div className="novel-banner novel-banner-archived" role="status">
@@ -510,6 +489,7 @@ function CandidateSinglePicker({
 /** 事件看板：时间轴按关联分组铺卡片；泳道按剧情线/人物关联展开；列表是窄窗替代。 */
 function TimelineBoard({
   snapshot,
+  navigationRequestId,
   selectedId,
   onSelect,
   onCreate,
@@ -523,6 +503,7 @@ function TimelineBoard({
   archived,
 }: {
   snapshot: TimelineSnapshot;
+  navigationRequestId?: string;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onCreate: () => void;
@@ -552,6 +533,7 @@ function TimelineBoard({
     setFilterLocation("");
     setFilterPrecision("");
   }
+  useEffect(() => { if (navigationRequestId) clearFilters(); }, [navigationRequestId]);
 
   const filtersActive = Boolean(
     query.trim() ||
@@ -1364,387 +1346,6 @@ function TimelineLinks({
   );
 }
 
-function TimelineRelations({
-  projectId,
-  selected,
-  relations: incomingRows,
-  events,
-  archived,
-  saving,
-  refresh,
-  onNotice,
-  revision,
-  onGuardChange,
-}: {
-  projectId: string;
-  selected: NovelTimelineEvent | null;
-  relations: NovelTimelineRelation[];
-  events: NovelTimelineEvent[];
-  archived: boolean;
-  saving: boolean;
-  refresh: () => Promise<void>;
-  onNotice: CreativeModuleProps["onNotice"];
-  revision: number | undefined;
-  onGuardChange: (guard: TimelineGuardState | null) => void;
-}) {
-  const initialDraft = { target: "", relationType: "before" as RelationType, hard: false, note: "" };
-  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:relation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message), refresh });
-  const { target, relationType, hard, note } = form.draft;
-  const setTarget = (target: string) => form.setDraft((s) => ({ ...s, target }));
-  const setRelationType = (relationType: RelationType) => form.setDraft((s) => ({ ...s, relationType }));
-  const setHard = (hard: boolean) => form.setDraft((s) => ({ ...s, hard }));
-  const setNote = (note: string) => form.setDraft((s) => ({ ...s, note }));
-  const [errors, setErrors] = useState<TimelineFieldErrors>({});
-  const localSaving = form.saving;
-  const error = form.error;
-  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
-  const relations = incomingRows.filter((row) => !deletedIds.has(row.id));
-  const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
-  const revisionRef = useRef(revision); revisionRef.current = revision;
-  useEffect(() => { setDeleteTarget(null); }, [revision]);
-  const relationEventOptions: SelectOption<string>[] = events
-    .filter((event) => event.id !== selected?.id)
-    .map((event) => ({ value: event.id, label: event.title }));
-
-  async function addRelation() {
-    if (!selected || saving) return;
-    const draft = { fromEventId: selected.id, toEventId: target, relationType, hardConstraint: hard, note };
-    const validation = validateTimelineRelationDraft(draft);
-    if (Object.keys(validation).length) { setErrors(validation); return; }
-    setErrors({});
-    await form.run((expected) => novelTimelineRelationSave(projectId, draft, null, expected), async (saved, accepted) => {
-      if (saved.revision !== accepted) throw new Error("未取得保存后的时间线版本，请重新读取");
-      form.acceptDraft(initialDraft, accepted); onNotice("ok", "事件关系已保存"); await refresh();
-    });
-  }
-  async function removeRelation(id: string) {
-    if (form.dirty || saving) return;
-    await form.run(() => novelTimelineDeleteImpact(projectId, "timeline-relation", id), (preview) => {
-      if (revisionRef.current !== revision) throw new Error("时间线已更新，请重新预览");
-      requireTimelinePreview(preview, projectId, "timeline-relation", id, revision!); setDeleteTarget(preview);
-    }, false);
-  }
-  async function confirmDelete() {
-    if (!deleteTarget || form.dirty || saving) return;
-    const preview = deleteTarget; setDeleteTarget(null);
-    await form.run(() => novelTimelineRelationDelete(projectId, preview.target.id, preview.target.revision, preview.previewHash), async (_result, accepted) => {
-      setDeletedIds((before) => new Set([...before, preview.target.id])); form.acceptDraft(initialDraft, accepted);
-      onNotice("ok", "事件关系已删除"); await refresh();
-    });
-  }
-
-  if (!selected) {
-    return <p className="novel-muted">先保存事件，再建立早于/晚于/因果/依赖等关系。</p>;
-  }
-
-  return (
-    <div className="novel-timeline-relations">
-      <TimelineFormNotice {...form} onDiscard={form.discard} onReload={refresh} />
-      <p className="novel-meta">
-        关系有方向：本事件「早于」目标事件，或「晚于」目标事件。硬约束会参与循环校验；不确定时应使用软约束。
-      </p>
-      {error && <div className="novel-banner novel-banner-error" role="alert">{error}</div>}
-      <FormSection title="已有关系">
-        {relations.length === 0 ? (
-          <p className="novel-muted">尚无关系。</p>
-        ) : (
-          <ul className="novel-timeline-relation-list">
-            {relations.map((relation) => {
-              const fromTitle =
-                events.find((event) => event.id === relation.fromEventId)?.title ?? "未知事件";
-              const toTitle =
-                events.find((event) => event.id === relation.toEventId)?.title ?? "未知事件";
-              const isCurrentFrom = relation.fromEventId === selected.id;
-              return (
-                <li key={relation.id}>
-                  <span className="novel-timeline-relation-main">
-                    <strong>{fromTitle}</strong>
-                    <span>{RELATION_TYPE_LABELS[relation.relationType]}</span>
-                    <strong>{toTitle}</strong>
-                    {relation.hardConstraint && <span className="novel-status is-warn">硬约束</span>}
-                    {!isCurrentFrom && <span className="novel-count">反向关系</span>}
-                  </span>
-                  {relation.note && <span className="novel-meta">{relation.note}</span>}
-                  <button
-                    type="button"
-                    className="novel-icon-btn"
-                    aria-label="删除事件关系"
-                    data-tip="删除事件关系"
-                    disabled={archived || saving || localSaving || form.conflict || form.missingVersion}
-                    onClick={() => void removeRelation(relation.id)}
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </FormSection>
-      <FormSection title="新增关系">
-        <div className="novel-field-grid">
-          <Field label="目标事件">
-            <Select
-              ariaLabel="关系目标事件"
-              value={target}
-              options={relationEventOptions}
-              placeholder="选择事件"
-              disabled={archived || saving || localSaving}
-              onChange={setTarget}
-            />
-            {errors.toEvent && <span className="novel-field-error">{errors.toEvent}</span>}
-          </Field>
-          <Field label="关系">
-            <Select
-              ariaLabel="关系类型"
-              value={relationType}
-              options={RELATION_TYPE_OPTIONS}
-              disabled={archived || saving || localSaving}
-              onChange={setRelationType}
-            />
-          </Field>
-          <Field label="约束">
-            <label className="novel-check-row">
-              <input
-                type="checkbox"
-                checked={hard}
-                disabled={archived || saving || localSaving}
-                onChange={(event) => setHard(event.target.checked)}
-              />
-              <span>硬约束（参与循环校验）</span>
-            </label>
-          </Field>
-          <Field label="备注" htmlFor="timeline-relation-note">
-            <input
-              id="timeline-relation-note"
-              className="novel-input"
-              value={note}
-              disabled={archived || saving || localSaving}
-              onChange={(event) => setNote(event.target.value)}
-            />
-            {errors.note && <span className="novel-field-error">{errors.note}</span>}
-          </Field>
-        </div>
-        <div className="novel-form-actions">
-          <button
-            type="button"
-            className="novel-btn novel-btn-primary"
-            disabled={archived || saving || localSaving || form.conflict || form.missingVersion || !target}
-            onClick={() => void addRelation()}
-          >
-            {localSaving ? "保存中…" : "添加关系"}
-          </button>
-        </div>
-      </FormSection>
-      <TimelineDeleteConfirm preview={deleteTarget} group="timeline-relation" onCancel={() => setDeleteTarget(null)} onConfirm={() => void confirmDelete()} />
-    </div>
-  );
-}
-
-function TimelinePresentations({
-  projectId,
-  selected,
-  presentations: incomingRows,
-  chapters,
-  scenes,
-  archived,
-  saving,
-  refresh,
-  onNotice,
-  revision,
-  onGuardChange,
-}: {
-  projectId: string;
-  selected: NovelTimelineEvent | null;
-  presentations: NovelEventPresentation[];
-  chapters: NovelChapterSummary[];
-  scenes: NovelScenePlan[];
-  archived: boolean;
-  saving: boolean;
-  refresh: () => Promise<void>;
-  onNotice: CreativeModuleProps["onNotice"];
-  revision: number | undefined;
-  onGuardChange: (guard: TimelineGuardState | null) => void;
-}) {
-  const initialDraft = { chapterId: chapters[0]?.id ?? "", sceneId: "", order: 0, mode: "present" as PresentationMode, disclosure: "full" as DisclosureLevel, note: "" };
-  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:presentation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message), refresh });
-  const { chapterId, sceneId, order, mode, disclosure, note } = form.draft;
-  const setChapterId = (chapterId: string) => form.setDraft((s) => ({ ...s, chapterId }));
-  const setSceneId = (sceneId: string) => form.setDraft((s) => ({ ...s, sceneId }));
-  const setOrder = (order: number) => form.setDraft((s) => ({ ...s, order }));
-  const setMode = (mode: PresentationMode) => form.setDraft((s) => ({ ...s, mode }));
-  const setDisclosure = (disclosure: DisclosureLevel) => form.setDraft((s) => ({ ...s, disclosure }));
-  const setNote = (note: string) => form.setDraft((s) => ({ ...s, note }));
-  const [errors, setErrors] = useState<TimelineFieldErrors>({});
-  const localSaving = form.saving;
-  const error = form.error;
-  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
-  const presentations = incomingRows.filter((row) => !deletedIds.has(row.id));
-  const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
-  const revisionRef = useRef(revision); revisionRef.current = revision;
-  useEffect(() => { setDeleteTarget(null); }, [revision]);
-  const chapterOptions: SelectOption<string>[] = chapters.map((chapter) => ({
-    value: chapter.id,
-    label: chapter.title,
-  }));
-  const sceneOptions: SelectOption<string>[] = scenes
-    .filter((scene) => scene.chapterId === chapterId)
-    .map((scene) => ({ value: scene.id, label: scene.title }));
-
-  async function addPresentation() {
-    if (!selected || saving) return;
-    const draft = { eventId: selected.id, chapterId, sceneId: sceneId || null, presentationOrder: Number(order), presentationMode: mode, disclosureLevel: disclosure, note };
-    const validation = validatePresentationDraft(draft);
-    if (Object.keys(validation).length) { setErrors(validation); return; }
-    setErrors({});
-    await form.run((expected) => novelEventPresentationSave(projectId, draft, null, expected), async (saved, accepted) => {
-      if (saved.revision !== accepted) throw new Error("未取得保存后的时间线版本，请重新读取");
-      form.acceptDraft(initialDraft, accepted); onNotice("ok", "叙事呈现已保存"); await refresh();
-    });
-  }
-  async function removePresentation(id: string) {
-    if (form.dirty || saving) return;
-    await form.run(() => novelTimelineDeleteImpact(projectId, "event-presentation", id), (preview) => {
-      if (revisionRef.current !== revision) throw new Error("时间线已更新，请重新预览");
-      requireTimelinePreview(preview, projectId, "event-presentation", id, revision!); setDeleteTarget(preview);
-    }, false);
-  }
-  async function confirmDelete() {
-    if (!deleteTarget || form.dirty || saving) return;
-    const preview = deleteTarget; setDeleteTarget(null);
-    await form.run(() => novelEventPresentationDelete(projectId, preview.target.id, preview.target.revision, preview.previewHash), async (_result, accepted) => {
-      setDeletedIds((before) => new Set([...before, preview.target.id])); form.acceptDraft(initialDraft, accepted);
-      onNotice("ok", "叙事呈现已删除"); await refresh();
-    });
-  }
-
-  if (!selected) {
-    return <p className="novel-muted">先保存事件，再记录读者在哪个章节/场景获知它。</p>;
-  }
-
-  return (
-    <div className="novel-timeline-presentations">
-      <TimelineFormNotice {...form} onDiscard={form.discard} onReload={refresh} />
-      <p className="novel-meta">
-        呈现顺序是读者接触顺序，独立于故事时间；同一事件可以顺叙、回忆、伏笔、转述、梦境或复述。
-      </p>
-      {error && <div className="novel-banner novel-banner-error" role="alert">{error}</div>}
-      <FormSection title="已有呈现">
-        {presentations.length === 0 ? (
-          <p className="novel-muted">尚未记录叙事呈现；事件仍可单独存在。</p>
-        ) : (
-          <ul className="novel-timeline-presentation-list">
-            {presentations.map((presentation) => (
-              <li key={presentation.id}>
-                <span className="novel-timeline-presentation-main">
-                  <strong>{chapterLabel(chapters, presentation.chapterId)}</strong>
-                  <span>{sceneLabel(scenes, presentation.sceneId)}</span>
-                  <span>顺序 {presentation.presentationOrder}</span>
-                  <span>{PRESENTATION_MODE_LABELS[presentation.presentationMode]}</span>
-                  <span>{DISCLOSURE_LEVEL_LABELS[presentation.disclosureLevel]}</span>
-                </span>
-                {presentation.note && <span className="novel-meta">{presentation.note}</span>}
-                <button
-                  type="button"
-                  className="novel-icon-btn"
-                  aria-label="删除叙事呈现"
-                  data-tip="删除叙事呈现"
-                  disabled={archived || saving || localSaving || form.conflict || form.missingVersion}
-                  onClick={() => void removePresentation(presentation.id)}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </FormSection>
-      <FormSection title="新增呈现">
-        <div className="novel-field-grid">
-          <Field label="章节">
-            <Select
-              ariaLabel="呈现章节"
-              value={chapterId}
-              options={chapterOptions}
-              placeholder="选择章节"
-              disabled={archived || saving || localSaving || chapters.length === 0}
-              onChange={(id) => {
-                setChapterId(id);
-                setSceneId("");
-              }}
-            />
-            {errors.chapter && <span className="novel-field-error">{errors.chapter}</span>}
-          </Field>
-          <Field label="场景（可空）">
-            <Select
-              ariaLabel="呈现场景"
-              value={sceneId}
-              options={sceneOptions}
-              placeholder="章节级呈现，不指定场景"
-              disabled={archived || saving || localSaving || !chapterId}
-              onChange={setSceneId}
-            />
-          </Field>
-          <Field label="叙事顺序" htmlFor="timeline-presentation-order">
-            <input
-              id="timeline-presentation-order"
-              type="number"
-              min={0}
-              className="novel-input"
-              value={order}
-              disabled={archived || saving || localSaving}
-              onChange={(event) => setOrder(Number(event.target.value))}
-            />
-            {errors.presentationOrder && (
-              <span className="novel-field-error">{errors.presentationOrder}</span>
-            )}
-            <p className="novel-tlx-field-hint">读者接触顺序，不是故事时间</p>
-          </Field>
-          <Field label="呈现方式">
-            <Select
-              ariaLabel="呈现方式"
-              value={mode}
-              options={PRESENTATION_MODE_OPTIONS}
-              disabled={archived || saving || localSaving}
-              onChange={setMode}
-            />
-          </Field>
-          <Field label="披露程度">
-            <Select
-              ariaLabel="披露程度"
-              value={disclosure}
-              options={DISCLOSURE_OPTIONS}
-              disabled={archived || saving || localSaving}
-              onChange={setDisclosure}
-            />
-          </Field>
-          <Field label="备注" htmlFor="timeline-presentation-note">
-            <input
-              id="timeline-presentation-note"
-              className="novel-input"
-              value={note}
-              disabled={archived || saving || localSaving}
-              onChange={(event) => setNote(event.target.value)}
-            />
-            {errors.note && <span className="novel-field-error">{errors.note}</span>}
-          </Field>
-        </div>
-        <div className="novel-form-actions">
-          <button
-            type="button"
-            className="novel-btn novel-btn-primary"
-            disabled={archived || saving || localSaving || form.conflict || form.missingVersion || chapters.length === 0}
-            onClick={() => void addPresentation()}
-          >
-            {localSaving ? "保存中…" : "添加呈现"}
-          </button>
-        </div>
-      </FormSection>
-      <TimelineDeleteConfirm preview={deleteTarget} group="event-presentation" onCancel={() => setDeleteTarget(null)} onConfirm={() => void confirmDelete()} />
-    </div>
-  );
-}
-
 /** 详情页只读摘要轨：时间关系 / 参与方 / 出场记录，全部派生自已加载快照；编辑跳对应页签。 */
 function TimelineDetailRail({
   selected,
@@ -1987,6 +1588,7 @@ function TimelineDetail({
   onNotice,
   editState,
   onGuardChange,
+  location,
 }: {
   projectId: string;
   selected: NovelTimelineEvent | null;
@@ -2012,6 +1614,7 @@ function TimelineDetail({
   onNotice: CreativeModuleProps["onNotice"];
   editState: Pick<ReturnType<typeof useTimelineEditor>, "eventDirty" | "navigationLocked" | "conflict" | "missingVersion" | "behind" | "discardEventEdits">;
   onGuardChange: TimelineGuardChange;
+  location: TimelineContinuityLocation;
 }) {
   const [tab, setTab] = useState<DetailTab>("fields");
   const linksGuard = useCallback((guard: TimelineGuardState | null) => onGuardChange("links", guard), [onGuardChange]);
@@ -2024,6 +1627,7 @@ function TimelineDetail({
   const linksSaving = linksForm.saving;
   const linksError = linksForm.error;
   useEffect(() => { setTab("fields"); }, [selected?.id]);
+  const detailRef = useTimelineContinuityDetail(location, tab, setTab);
 
   const selectedRelations = selected
     ? snapshot.relations.filter(
@@ -2051,11 +1655,11 @@ function TimelineDetail({
   ];
 
   return (
-    <aside className="novel-timeline-detail novel-tlx-detail" aria-label="时间线事件详情">
+    <aside ref={detailRef} className="novel-timeline-detail novel-tlx-detail" aria-label="时间线事件详情" data-timeline-event-id={selected?.id}>
       <header className="novel-tlx-detail-head">
         <div className="novel-tlx-detail-title-wrap">
           <div className="novel-tlx-detail-title-row">
-            <h2>{creating ? "未命名事件" : selected?.title ?? "事件"}</h2>
+            <h2 tabIndex={-1}>{creating ? "未命名事件" : selected?.title ?? "事件"}</h2>
             {selected && (
               <span className={`novel-tlx-detail-status ${statusTone(selected.status)}`}>
                 {EVENT_STATUS_LABELS[selected.status]}
@@ -2143,6 +1747,8 @@ function TimelineDetail({
 
         {tab === "relations" && (
           <TimelineRelations
+            key={selected?.id ?? "new"}
+            location={location}
             revision={snapshot.timelineRevision}
             onGuardChange={relationGuard}
             projectId={projectId}
@@ -2192,6 +1798,8 @@ function TimelineDetail({
 
         {tab === "presentations" && (
           <TimelinePresentations
+            key={selected?.id ?? "new"}
+            location={location}
             revision={snapshot.timelineRevision}
             onGuardChange={presentationGuard}
             projectId={projectId}
@@ -2228,7 +1836,8 @@ function TimelineDetail({
   );
 }
 
-function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleProps) {
+function TimelinePanelSession(props: CreativeModuleProps) {
+  const { projectId, archived, onNotice } = props;
   const data = useTimelineData(projectId);
   const {
     chapters,
@@ -2243,6 +1852,7 @@ function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleP
     refsLoading,
   } = data;
   const editor = useTimelineEditor({ projectId, snapshot: data.snapshot, archived, refresh: data.reload, onNotice });
+  const navigation = useTimelineContinuityNavigation(props, data, editor);
   const { snapshot, selected, selectedId, creating, draft, setDraft, saving, saveError, deleteTarget, cancelDelete, selectEvent, startCreate, saveEvent, askDelete, deleteEvent } = editor;
   const locations = useMemo(() => worldviews.filter((entry) => entry.kind === "location"), [worldviews]);
 
@@ -2285,6 +1895,7 @@ function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleP
         testId="timeline-header"
       />
       {archived && <ArchivedTimelineBanner />}
+      <TimelineContinuityReturn onReturn={navigation.returnToFinding} blocked={editor.navigationLocked || editor.conflict || editor.creating} />
       {phase === "loading" && (
         <WorkspaceState
           kind="loading"
@@ -2366,6 +1977,7 @@ function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleP
           )}
           <div className="novel-timeline-layout novel-tlx-layout">
             <TimelineBoard
+              navigationRequestId={navigation.activeLocation?.requestId}
               snapshot={snapshot}
               selectedId={selectedId}
               onSelect={selectEvent}
@@ -2381,6 +1993,7 @@ function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleP
             />
             {(selected || creating) && (
               <TimelineDetail
+                location={navigation.activeLocation}
                 key={projectId}
                 editState={editor}
                 onGuardChange={editor.onGuardChange}

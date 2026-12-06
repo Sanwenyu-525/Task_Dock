@@ -1,0 +1,40 @@
+import { useEffect, useRef } from "react";
+import type { CreativeModuleProps } from "../types";
+import { useContinuityObjectNavigation } from "./useContinuityObjectNavigation";
+import type { useSceneData } from "./useSceneData";
+import type { useSceneEditor } from "./useSceneEditor";
+import "./scenePlanningNavigation.css";
+
+/** 场景详情的定位与焦点生命周期；编辑状态仍由原场景编辑器持有。 */
+export function useScenePlanningNavigation({ projectId, data, editor, navigationRequest, onNavigationConsumed, navigateTo, onNotice, reveal }: {
+  projectId: string;
+  data: ReturnType<typeof useSceneData>;
+  editor: ReturnType<typeof useSceneEditor>;
+  reveal: () => void;
+} & Pick<CreativeModuleProps, "navigationRequest" | "onNavigationConsumed" | "navigateTo" | "onNotice">) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const focusedRequest = useRef("");
+  const blocked = editor.dirty || editor.creating || editor.saving || editor.conflict || Boolean(editor.deleteTarget);
+  const navigation = useContinuityObjectNavigation({
+    moduleId: "scenePlanning", projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice,
+    ready: data.coreLoaded && !data.coreLoading && data.coreError === null,
+    blocked, selectedId: editor.selectedId,
+    locate: target => {
+      const scene = editor.scenes.find(row => row.id === target.sceneId && row.projectId === projectId);
+      if (!scene) return null;
+      editor.selectScene(scene);
+      reveal();
+      return scene.id;
+    },
+  });
+
+  useEffect(() => {
+    const location = navigation.activeLocation;
+    if (!location || location.target.sceneId !== editor.selectedId || focusedRequest.current === location.requestId || !titleRef.current) return;
+    titleRef.current.focus({ preventScroll: true });
+    titleRef.current.scrollIntoView({ block: "nearest" });
+    focusedRequest.current = location.requestId;
+  }, [navigation.activeLocation, editor.selectedId, data.auxLoaded]);
+
+  return { ...navigation, titleRef, blocked };
+}

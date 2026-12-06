@@ -89,15 +89,27 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
  * 一致的请求；对象不存在、项目已切换或请求过期时必须安全丢弃，不允许按序号/
  * 标题猜测目标。新增对象类型需扩展本联合，不允许在模块内传任意字符串。
  */
+export type ContinuityFindingTarget = { moduleId: "continuity"; findingId: string };
+
 export type ManuscriptIssueReturnTarget =
   | { moduleId: "review"; issueId: string }
-  | { moduleId: "continuity"; findingId: string };
+  | ContinuityFindingTarget;
 
 export type CreativeNavigationTarget =
   | ManuscriptIssueReturnTarget
   | { moduleId: "revisions"; chapterId: string }
   | { moduleId: "publish"; exportId: string; betaReadFeedbackId: string }
   | { moduleId: "manuscript"; chapterId: string; returnTo: ManuscriptIssueReturnTarget }
+  | ({ moduleId: "threads"; returnTo?: ContinuityFindingTarget } & (
+      | { threadId: string; threadLinkId?: never }
+      | { threadId?: never; threadLinkId: string }
+    ))
+  | ({ moduleId: "timeline"; returnTo?: ContinuityFindingTarget } & (
+      | { eventId: string; relationId?: never; presentationId?: never }
+      | { eventId?: never; relationId: string; presentationId?: never }
+      | { eventId?: never; relationId?: never; presentationId: string }
+    ))
+  | { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget }
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
   | { moduleId: "characters"; characterId: string; sceneId?: undefined }
