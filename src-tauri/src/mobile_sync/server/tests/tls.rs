@@ -1,6 +1,7 @@
 //! TLS 握手与明文拒绝测试。
 
 use super::*;
+use crate::mobile_sync::tls;
 
 #[tokio::test]
 async fn tls_handshake_succeeds_and_health_reports_v2() {

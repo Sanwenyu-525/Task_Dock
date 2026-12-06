@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-11-19 |
+| 最后更新 | 2026-12-05 |
 | 适用范围 | Rust 后端 `src-tauri/src/` |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §2.2/§3.2/§4.2/§4.3 |
@@ -24,6 +24,15 @@
 **裁剪原则**：简单 CRUD（单个表、无跨实体规则）允许 Command → Repository 直连，不强制经过 Application/Domain 全套。只有涉及事务编排、跨实体规则、状态机的用例才引入 Application。
 
 2026-11-30 小说 CLI 增量保留既有业务核心与公开命令路径，按职责拆出卷持久化、CLI 分发、写操作分类与操作清单；权限/版本/幂等仍由统一 Agent Access 层编排。当前模块路径与事务所有权见[Agent 领域接入架构](../agent-workspace/architecture.md#专业领域接入-phase-1novel--comic2026-11-23)，入口能力与验收进度由小说专题维护。
+
+### 任务完成的事务边界
+
+桌面和 Agent 共用 [tasks/completion.rs](../../src-tauri/src/commands/tasks/completion.rs)。普通任务按读取时的版本标记完成，同步关闭待触发提醒并写入完成事件。重复任务按原截止时间推进期次，只在推进成功时记录该期完成。调度器自动推进也使用同一个期次推进函数，但不写用户完成事件。
+
+事务由入口持有，以便把各自的操作完整提交或回滚。
+
+- [桌面切换](../../src-tauri/src/commands/tasks/lifecycle.rs) 支持完成和重新打开。重复任务的规则耗尽、消失或期次已被并发推进时，返回数据库中的当前任务。
+- [Agent 完成](../../src-tauri/src/agent_access/service/part_02.rs) 对已完成的任务幂等返回。期次冲突时报告冲突，规则耗尽或消失时走普通完成。业务写入、版本推进与写入守卫在同一事务中提交。
 
 ## 2. lib.rs 上帝文件拆分（P0）
 
@@ -65,7 +74,7 @@ Db (保留公开 API 作为 Facade)
 - 备份表清单（143 张）可数据化为常量数组，但不删任何表；
 - 用隔离测试库做全版本迁移回放，验证备份与恢复；不碰生产库、不清用户数据。
 
-Application Service 迁移（Command 去 SQL）：优先 `commands/tasks.rs`(98 处)、`backup.rs`(170 处)、`data.rs`(108 处)。每个模块：定义 Repository trait → 实现 → Command 改为调用 → 测试行为不变。
+Application Service 迁移优先关注任务、备份及数据管理，原始 SQL 计数见[架构审计](CURRENT_STATE_AUDIT.md)。任务完成的当前事务边界见 §1。后续需要拆分持久化层的用例按 Repository trait、具体实现、Command 接入的顺序迁移，并验证原有行为。
 
 ## 4. 命令层规范
 

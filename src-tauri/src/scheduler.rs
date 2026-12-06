@@ -1095,15 +1095,11 @@ mod tests {
         task_id
     }
 
-    fn advance(db: &Db, task_id: &str, due_local: chrono::DateTime<chrono::Local>) {
+    fn advance_at_due(db: &Db, task_id: &str, due_local: chrono::DateTime<chrono::Local>) {
+        let due = due_local.with_timezone(&Utc);
         db.with_conn(|conn| {
             let tx = conn.unchecked_transaction()?;
-            let _ = advance_recurrence_tx(
-                &tx,
-                task_id,
-                Some(&due_local.with_timezone(&Utc).to_rfc3339()),
-                &Utc::now(),
-            )?;
+            advance_recurrence_tx(&tx, task_id, Some(&due.to_rfc3339()), &due)?;
             tx.commit()?;
             Ok::<_, AppError>(())
         })
@@ -1131,7 +1127,7 @@ mod tests {
             .with_ymd_and_hms(2026, 10, 10, 9, 0, 0)
             .unwrap();
         let task_id = seed_rule_task(&db, "monthly", 2, "[]", Some(10), None, "2026-08-10", due);
-        advance(&db, &task_id, due);
+        advance_at_due(&db, &task_id, due);
         let next = due_of(&db, &task_id);
         assert_eq!(
             (next.year(), next.month(), next.day()),
@@ -1150,7 +1146,7 @@ mod tests {
             .with_ymd_and_hms(2026, 11, 9, 10, 0, 0)
             .unwrap();
         let task_id = seed_rule_task(&db, "monthly", 1, "[1]", None, Some(2), "2026-11-09", due);
-        advance(&db, &task_id, due);
+        advance_at_due(&db, &task_id, due);
         let next = due_of(&db, &task_id);
         assert_eq!(
             (next.year(), next.month(), next.day()),
@@ -1179,7 +1175,7 @@ mod tests {
             "2026-10-30",
             due,
         );
-        advance(&db, &task_id, due);
+        advance_at_due(&db, &task_id, due);
         let next = due_of(&db, &task_id);
         assert_eq!(
             (next.year(), next.month(), next.day()),

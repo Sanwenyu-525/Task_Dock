@@ -1,4 +1,7 @@
 use super::*;
+use crate::commands::tasks::completion::complete_occurrence_tx;
+pub use crate::commands::tasks::completion::mark_task_completed;
+use crate::scheduler::AdvanceOutcome;
 
 /// 带**事务内守卫**的完成任务（v82 文件导入 / REST 幂等共用）。
 ///
@@ -40,31 +43,16 @@ pub fn complete_task_guarded(
             )));
         }
         let updated = if task.recurrence.is_some() {
-            // 重复任务：完成即消耗当前期次并推进（期次 CAS 保证不重复推进）。
-            let outcome =
-                crate::scheduler::advance_recurrence_tx(conn, id, task.due_at.as_deref(), &chrono::Utc::now())?;
-            match &outcome {
-                crate::scheduler::AdvanceOutcome::Advanced { from_due, .. } => {
-                    crate::task_analytics::record_completion(
-                        conn,
-                        id,
-                        &now,
-                        from_due.as_deref(),
-                        &task.category,
-                        task.priority as i64,
-                        "recurring",
-                    )?;
-                    get_task_in_conn(conn, id)?
-                }
+            match complete_occurrence_tx(conn, &task, &now)? {
+                AdvanceOutcome::Advanced { .. } => get_task_in_conn(conn, id)?,
                 // 并发完成同一期：期次已被推进，本次不重复记录完成事件。
-                crate::scheduler::AdvanceOutcome::Conflict => {
+                AdvanceOutcome::Conflict => {
                     return Err(AppError::Conflict(
                         "重复任务期次已被其他请求推进，请刷新后重试".into(),
                     ))
                 }
                 // 规则结束 / 无规则：按普通任务完成处理。
-                crate::scheduler::AdvanceOutcome::Exhausted
-                | crate::scheduler::AdvanceOutcome::NoRule => {
+                AdvanceOutcome::Exhausted | AdvanceOutcome::NoRule => {
                     mark_task_completed(conn, id, &task, &now)?
                 }
             }
@@ -99,37 +87,6 @@ pub fn complete_task_guarded(
     );
     task.revision = Some(next);
     Ok(task)
-}
-
-/// 普通任务完成：条件更新 + 提醒关闭 + 完成统计，全部在调用方事务内。
-pub fn mark_task_completed(
-    conn: &rusqlite::Connection,
-    id: &str,
-    task: &Task,
-    now: &str,
-) -> AppResult<Task> {
-    let changed = conn.execute(
-        "UPDATE tasks SET status='completed', completed_at=?1, updated_at=?1
-         WHERE id=?2 AND status='pending' AND updated_at=?3",
-        rusqlite::params![now, id, task.updated_at],
-    )?;
-    if changed != 1 {
-        return Err(AppError::Conflict("任务已发生变化，请刷新后重试".into()));
-    }
-    conn.execute(
-        "UPDATE task_reminders SET fired=1, fired_at=?1 WHERE task_id=?2 AND fired=0",
-        rusqlite::params![now, id],
-    )?;
-    crate::task_analytics::record_completion(
-        conn,
-        id,
-        now,
-        task.due_at.as_deref(),
-        &task.category,
-        task.priority as i64,
-        "once",
-    )?;
-    get_task_in_conn(conn, id)
 }
 
 /// 任务真实归属项目（活动日志与权限过滤共用）；无关联返回空串。

@@ -417,6 +417,7 @@ mod trace_wiring_tests {
     }
 }
 
+pub(crate) mod completion;
 mod core;
 mod lifecycle;
 mod links;

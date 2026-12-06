@@ -6,6 +6,7 @@ pub(crate) use crate::db::Db;
 mod common;
 pub(crate) use common::*;
 
+mod completion;
 mod part_01;
 mod part_02;
 mod part_03;

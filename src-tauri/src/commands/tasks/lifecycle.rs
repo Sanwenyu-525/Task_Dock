@@ -1,3 +1,4 @@
+use super::completion::{complete_occurrence_tx, mark_task_completed};
 use super::*;
 
 /// 统计内核（命令层与 MCP 共用，避免两套口径）。
@@ -245,61 +246,16 @@ pub fn toggle_task_checked(db: &Db, id: &str, undo_updated_at: Option<&str>) -> 
     }
     let now = now_iso();
     if task.status == "pending" {
-        if task.recurrence.is_some() {
-            // 重复任务：完成即推进到下一次，任务本身保持 pending（循环任务）。
-            //
-            // 期次身份 = 进入本函数时读到的 due_at。推进函数用 `WHERE due_at IS ?`
-            // 做 CAS：并发双击时只有一个请求能把期次推进，后到者得到 Conflict，
-            // 既不重复推进也不重复写事件。只有 AdvanceOutcome::Advanced 才记事件，
-            // 因此自动到期推进（调度器）不会被误记成用户完成。
-            return db.with_conn(|conn| {
-                let tx = conn.unchecked_transaction()?;
-                let outcome = crate::scheduler::advance_recurrence_tx(
-                    &tx,
-                    id,
-                    task.due_at.as_deref(),
-                    &Utc::now(),
-                )?;
-                if let crate::scheduler::AdvanceOutcome::Advanced { from_due, .. } = &outcome {
-                    crate::task_analytics::record_completion(
-                        &tx,
-                        id,
-                        &now,
-                        from_due.as_deref(),
-                        &task.category,
-                        task.priority as i64,
-                        "recurring",
-                    )?;
-                }
-                let updated = get_task_in_conn(&tx, id)?;
-                tx.commit()?;
-                tracing::debug!(task_id = %id, ?outcome, "重复任务完成处理完成");
-                Ok(updated)
-            });
-        }
         db.with_conn(|conn| {
             let tx = conn.unchecked_transaction()?;
-            let changed = tx.execute(
-                "UPDATE tasks SET status = 'completed', completed_at = ?1, updated_at = ?1 WHERE id = ?2 AND status = 'pending' AND updated_at = ?3",
-                rusqlite::params![now, id, task.updated_at],
-            )?;
-            if changed != 1 {
-                return Err(AppError::Conflict("任务已发生变化，请刷新后重试".into()));
-            }
-            tx.execute(
-                "UPDATE task_reminders SET fired = 1, fired_at = ?1 WHERE task_id = ?2 AND fired = 0",
-                rusqlite::params![now, id],
-            )?;
-            crate::task_analytics::record_completion(
-                &tx,
-                id,
-                &now,
-                task.due_at.as_deref(),
-                &task.category,
-                task.priority as i64,
-                "once",
-            )?;
-            let updated = get_task_in_conn(&tx, id)?;
+            let updated = if task.recurrence.is_some() {
+                // 桌面切换操作始终回读当前期次，包括其他请求已推进或规则已耗尽的情况。
+                let outcome = complete_occurrence_tx(&tx, &task, &now)?;
+                tracing::debug!(task_id = %id, ?outcome, "重复任务期次推进结果");
+                get_task_in_conn(&tx, id)?
+            } else {
+                mark_task_completed(&tx, id, &task, &now)?
+            };
             tx.commit()?;
             Ok(updated)
         })
