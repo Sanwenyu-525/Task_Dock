@@ -11,7 +11,8 @@ import "./briefNoteExcerpt.css";
 
 type ExcerptField = "audience" | "premise" | "synopsis";
 type Note = { id: string; title: string; content: string };
-type NoteRead = { linkId: string; note?: Note; error?: string };
+type NoteRead = { linkId: string; target: string; note?: Note; error?: string };
+type ExcerptDraft = { field: ExcerptField | ""; excerpt: string };
 const FIELDS = [
   { value: "audience", label: "目标读者", limit: 200 },
   { value: "premise", label: "核心卖点", limit: 1000 },
@@ -47,8 +48,7 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
   const [selected, setSelected] = useState<WorkspaceResourceLink | null>(null);
   const [read, setRead] = useState<NoteRead | null>(null);
   const [noteRetry, setNoteRetry] = useState(0);
-  const [field, setField] = useState<ExcerptField | "">("");
-  const [excerpt, setExcerpt] = useState("");
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, ExcerptDraft>>({});
   const [selection, setSelection] = useState<{ read: NoteRead; text: string } | null>(null);
   const originalRef = useRef<HTMLTextAreaElement>(null);
   const appendSelectionRef = useRef<HTMLButtonElement>(null);
@@ -62,26 +62,37 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
     setListError(null);
     void workspaceResourceList(projectId, "note", offset, PAGE_SIZE).then((result) => {
       if (!active) return;
-      setPage(result);
-      setSelected((current) => current ? result.links.find((link) => link.id === current.id && link.targetExists) ?? null : null);
+      const links = result.links.filter(link => link.projectId === projectId && link.kind === "note");
+      setPage({ ...result, links });
+      setSelected((current) => current ? links.find((link) => link.id === current.id
+        && link.target === current.target && link.targetExists) ?? null : null);
     }, (error) => { if (active) setListError(errorText(error)); });
     return () => { active = false; };
   }, [projectId, offset, listRetry]);
 
   useEffect(() => {
-    if (!selected || !selected.targetExists) return;
+    if (!selected || selected.projectId !== projectId || selected.kind !== "note" || !selected.targetExists) return;
     let active = true;
     setRead(null);
     // 不列全局笔记，也不在选择前读取正文。
     void creativeInvoke<Note>("notes_get", { id: selected.target }).then((note) => {
-      if (active) setRead({ linkId: selected.id, note });
+      if (!active) return;
+      setRead(note.id === selected.target ? { linkId: selected.id, target: selected.target, note }
+        : { linkId: selected.id, target: selected.target, error: "返回的笔记与所选来源不一致，请重试读取原文。" });
     }, (error) => {
-      if (active) setRead({ linkId: selected.id, error: errorText(error) });
+      if (active) setRead({ linkId: selected.id, target: selected.target, error: errorText(error) });
     });
     return () => { active = false; };
-  }, [selected, noteRetry]);
+  }, [selected, noteRetry, projectId]);
 
-  const currentRead = read?.linkId === selected?.id ? read : null;
+  const currentRead = selected?.projectId === projectId && selected.kind === "note" && selected.targetExists
+    && read?.linkId === selected.id && read.target === selected.target ? read : null;
+  const noteId = currentRead?.note?.id;
+  const { field, excerpt } = noteId && noteDrafts[noteId] ? noteDrafts[noteId] : { field: "" as const, excerpt: "" };
+  const updateNoteDraft = (update: (current: ExcerptDraft) => ExcerptDraft) => {
+    if (!noteId || disabled || !page) return;
+    setNoteDrafts(current => ({ ...current, [noteId]: update(current[noteId] ?? { field: "", excerpt: "" }) }));
+  };
   const selectedText = page && !disabled && selection?.read === currentRead ? selection?.text ?? "" : "";
   const target = FIELDS.find((option) => option.value === field);
   const separator = field === "audience" ? "；" : "\n\n";
@@ -106,6 +117,7 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
     }>
       <div className="novel-spb-card-body">
         <p className="novel-meta">确认只修改草稿，保存企划后生效。</p>
+        <p className="novel-meta">摘录和目标字段按笔记分别保留，切回后可继续编辑；确认仅追加当前笔记的内容。</p>
         {disabled && <p className="novel-banner" role="status">企划当前无法修改，请先处理只读或更新状态。</p>}
         <section aria-label="本书关联笔记">
           <h3>本书关联笔记</h3>
@@ -153,15 +165,18 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
           <button type="button" ref={appendSelectionRef} className="novel-btn-ghost" disabled={!selectedText} onClick={() => {
             const input = originalRef.current;
             if (!selectedText || !input || input.value.slice(input.selectionStart, input.selectionEnd) !== selectedText) return;
-            setExcerpt((current) => `${current}${current ? "\n\n" : ""}${selectedText}`);
+            updateNoteDraft(current => ({ ...current, excerpt: `${current.excerpt}${current.excerpt ? "\n\n" : ""}${selectedText}` }));
           }}>追加选中文字</button>
           <Field label="追加到企划字段" htmlFor="brief-note-field">
             <Select<ExcerptField> id="brief-note-field" ariaLabel="追加到企划字段" value={field} options={FIELDS}
-              placeholder="请选择字段" disabled={disabled} onChange={setField} />
+              placeholder="请选择字段" disabled={disabled} onChange={field => updateNoteDraft(current => ({ ...current, field }))} />
           </Field>
           <Field label="摘录或我的结论" htmlFor="brief-note-excerpt">
             <textarea id="brief-note-excerpt" aria-label="摘录或我的结论" className="novel-textarea" rows={5} value={excerpt} disabled={disabled}
-              onChange={(event) => setExcerpt(event.target.value)} />
+              onChange={(event) => {
+                const excerpt = event.target.value;
+                updateNoteDraft(current => ({ ...current, excerpt }));
+              }} />
           </Field>
           {target && <Field label={`${target.label}追加后预览`} htmlFor="brief-note-result" hint={`${length} / ${target.limit} 字；${field === "audience" ? "单行字段，以中文分号连接，摘录中的换行也转为分号。" : "保留原字段，在末尾另起一段。"}`}>
             <textarea id="brief-note-result" aria-label={`${target.label}追加后预览`} className="novel-textarea" rows={5} readOnly value={result} aria-invalid={tooLong} />

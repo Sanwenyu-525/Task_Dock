@@ -215,7 +215,65 @@ it("显式追加原文实际选区，保留作者结论；无选区、换笔记�
   view.rerender(<BriefForm {...props} archived />);
   expect(add().disabled).toBe(true);
   fireEvent.click(add());
-  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe(`我已写的结论\n\n${content.slice(2, 6)}`);
+  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe("");
+});
+
+it("A/B 笔记分别保留结论和目标字段，回切找回各自草稿，确认只追加当前 B 的字段", async () => {
+  api.list.mockResolvedValue(page([link(), link("n2")]));
+  start();
+  await selectNote();
+  selectField("核心卖点");
+  writeExcerpt("A 的卖点判断");
+  await selectNote("n2");
+  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe("");
+  expect(screen.getByRole("combobox", { name: "追加到企划字段" }).textContent).toContain("请选择字段");
+  expect(confirm().disabled).toBe(true);
+  selectField("目标读者");
+  writeExcerpt("B 的读者判断");
+  await selectNote();
+  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe("A 的卖点判断");
+  expect(screen.getByRole("combobox", { name: "追加到企划字段" }).textContent).toContain("核心卖点");
+  expect((screen.getByLabelText("核心卖点追加后预览") as HTMLTextAreaElement).value).toBe("原卖点\n\nA 的卖点判断");
+  await selectNote("n2");
+  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe("B 的读者判断");
+  expect(screen.getByRole("combobox", { name: "追加到企划字段" }).textContent).toContain("目标读者");
+  fireEvent.click(confirm());
+  expect((screen.getByLabelText(/^目标读者选填/) as HTMLInputElement).value).toBe("原读者；B 的读者判断");
+  expect((screen.getByLabelText(/^核心卖点选填/) as HTMLTextAreaElement).value).toBe("原卖点");
+  fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
+  await waitFor(() => expect(api.save).toHaveBeenCalledWith("p1", expect.objectContaining({
+    audience: "原读者；B 的读者判断", premise: "原卖点", synopsis: "原梗概",
+  }), 3));
+});
+
+it("所读笔记 ID 与关联目标不符时阻止确认，重试和回切不污染各自结论", async () => {
+  api.list.mockResolvedValue(page([link(), link("n2")]));
+  start();
+  await selectNote();
+  selectField("核心卖点");
+  writeExcerpt("A 的独立判断");
+  api.invoke.mockResolvedValueOnce({ id: "n1", title: "错误来源", content: "不属于 B 的原文" });
+  fireEvent.click(screen.getByRole("button", { name: "关联笔记n2" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("返回的笔记与所选来源不一致");
+  expect(screen.queryByLabelText("笔记原文：错误来源")).toBeNull();
+  expect(screen.queryByLabelText("摘录或我的结论")).toBeNull();
+  expect(confirm().disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "重试读取原文" }));
+  await screen.findByLabelText("笔记原文：原文n2");
+  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe("");
+  await selectNote();
+  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe("A 的独立判断");
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it("关联列表混入其他项目笔记时不展示或读取，只提供本书来源", async () => {
+  api.list.mockResolvedValue(page([{ ...link("foreign"), projectId: "p2" }, link()]));
+  start();
+  await screen.findByRole("button", { name: "关联笔记n1" });
+  expect(screen.queryByRole("button", { name: "关联笔记foreign" })).toBeNull();
+  expect(api.invoke).not.toHaveBeenCalled();
+  await selectNote();
+  expect(api.invoke).toHaveBeenCalledExactlyOnceWith("notes_get", { id: "n1" });
 });
 
 it("取消不会追加或保存，关闭后重开不默认选中也不保留上次结论", async () => {
@@ -239,8 +297,12 @@ it("快速换笔记后迟到的原文不覆盖当前选择", async () => {
   start();
   fireEvent.click(await screen.findByRole("button", { name: "关联笔记n1" }));
   await selectNote("n2");
+  selectField("故事梗概");
+  writeExcerpt("B 的结论不被旧读取替换");
   await act(async () => old.resolve({ id: "n1", title: "旧原文", content: "迟到" }));
   expect((screen.getByLabelText("笔记原文：原文n2") as HTMLTextAreaElement).value).toBe("第二条");
+  expect((screen.getByLabelText("摘录或我的结论") as HTMLTextAreaElement).value).toBe("B 的结论不被旧读取替换");
+  expect((screen.getByLabelText("故事梗概追加后预览") as HTMLTextAreaElement).value).toBe("原梗概\n\nB 的结论不被旧读取替换");
   expect(screen.queryByLabelText("笔记原文：旧原文")).toBeNull();
 });
 
