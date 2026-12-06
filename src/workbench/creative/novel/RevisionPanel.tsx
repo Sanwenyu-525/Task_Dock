@@ -52,6 +52,7 @@ import {
 import { ArchivedBanner, Field, LoadError } from "./shared";
 import { useRevisionData } from "./useRevisionData";
 import { useRevisionActions } from "./useRevisionActions";
+import { useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import "./revisionOverview.css";
 
@@ -122,37 +123,14 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   const [highlightChanges, setHighlightChanges] = useState(true);
   const [diffView, setDiffView] = useState<"diff" | "all">("diff");
   const [focusIndex, setFocusIndex] = useState(0);
-  const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(new Set());
-  const [chapterQuery, setChapterQuery] = useState("");
-  const [consumedNavigationId, setConsumedNavigationId] = useState<string | null>(null);
+  const { collapsedVolumes, setCollapsedVolumes, chapterQuery, setChapterQuery, consumedNavigationId, manuscriptReturn } =
+    useRevisionChapterNavigation({ projectId, navigationRequest, onNavigationConsumed, onNotice, data,
+      blocked: createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || actions.busy });
   const retryTimer = useRef<number | null>(null);
   useEffect(() => { setFocusIndex(0); }, [chapterId]);
-  useEffect(() => { setCollapsedVolumes(new Set()); setChapterQuery(""); }, [projectId]);
   useEffect(() => () => { if (retryTimer.current !== null) window.clearTimeout(retryTimer.current); }, []);
   useProjectOperationRefresh(projectId, REVISION_OPERATION_KINDS, () => { void data.reload(); },
     busy || createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || !data.initialLoaded);
-
-  useEffect(() => {
-    const request = navigationRequest;
-    if (!request || request.target.moduleId !== "revisions" || consumedNavigationId === request.id) return;
-    const consume = () => { setConsumedNavigationId(request.id); onNavigationConsumed?.(request.id); };
-    if (Date.now() - request.createdAt >= 20_000) {
-      onNotice("info", "章节版本定位请求已过期，请从正文重新打开。");
-      consume(); return;
-    }
-    if (!data.initialLoaded || loadError) return;
-    if (createOpen || restoreTarget || deleteTarget || actions.busy) {
-      onNotice("info", "当前快照操作已保留，请先完成或取消，再重新打开目标章节。");
-      consume(); return;
-    }
-    const targetChapterId = request.target.chapterId;
-    const chapter = chapters.find((row) => row.id === targetChapterId && row.projectId === projectId);
-    if (chapter) {
-      setChapterQuery(""); setCollapsedVolumes(new Set()); setChapterId(chapter.id); setCompareId(null);
-    } else onNotice("info", "目标章节已不存在或不属于当前项目，无法查看版本。");
-    consume();
-  }, [navigationRequest, consumedNavigationId, data.initialLoaded, loadError, createOpen, restoreTarget,
-    deleteTarget, actions.busy, chapters, projectId, setChapterId, setCompareId, onNotice, onNavigationConsumed]);
 
   const revisionOptions = useMemo(
     () => [
@@ -232,6 +210,10 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   function gotoManuscript() {
     if (chapterId && !chapters.some((chapter) => chapter.id === chapterId)) {
       onNotice("info", "所选章节已不存在，请刷新后重新选择。");
+      return;
+    }
+    if (navigateTo && manuscriptReturn?.projectId === projectId && manuscriptReturn.chapterId === chapterId) {
+      navigateTo({ moduleId: "manuscript", chapterId, returnTo: manuscriptReturn.target });
       return;
     }
     if (openManuscriptChapter) {

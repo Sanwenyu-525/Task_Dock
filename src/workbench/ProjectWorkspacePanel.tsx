@@ -42,6 +42,7 @@ import { ConfirmDialog, WorkspaceState } from "../components/ui";
 import { activeModuleGuard, type ModuleGuardEntry } from "../lib/moduleGuard";
 import WorkspaceNavigation from "./WorkspaceNavigation";
 import { useWorkspaceCreativeNavigation } from "./useWorkspaceCreativeNavigation";
+import { useProjectManuscriptIssueReturn } from "./creative/novel/useRevisionChapterNavigation";
 import {
   workspaceModuleIcon,
   workspaceNavGroupIcon,
@@ -258,9 +259,7 @@ export default function ProjectWorkspacePanel({
   const [pendingManuscriptChapterId, setPendingManuscriptChapterId] = useState<string | null>(
     null,
   );
-  const [manuscriptIssueReturn, setManuscriptIssueReturn] = useState<{
-    projectId: string; chapterId: string; target: ManuscriptIssueReturnTarget;
-  } | null>(null);
+  const [manuscriptIssueReturn, setManuscriptIssueReturn] = useProjectManuscriptIssueReturn(selectedId);
   const [storyPlanningEntry, setStoryPlanningEntry] = useState<{ projectId: string; initialTab: "outline" } | null>(null);
   const [moduleSaveFailed, setModuleSaveFailed] = useState(false);
   /** 非正文模块有未保存表单时的离开确认文案；null = 未在询问。 */
@@ -738,10 +737,6 @@ export default function ProjectWorkspacePanel({
     switchModule,
     openManuscriptChapter,
   );
-
-  useEffect(() => {
-    setManuscriptIssueReturn(null);
-  }, [selectedId]);
 
   /**
    * 一级分组切换：所有模块跳转仍然统一经过 `switchModule`（含正文 flush 与
@@ -1400,7 +1395,9 @@ export default function ProjectWorkspacePanel({
           initialChapterId={pendingManuscriptChapterId}
           onInitialChapterApplied={() => setPendingManuscriptChapterId(null)}
           onOpenOutline={openStoryOutline}
-          onOpenRevisions={(chapterId) => navigateToCreative({ moduleId: "revisions", chapterId })}
+          onOpenRevisions={(chapterId) => navigateToCreative({ moduleId: "revisions", chapterId,
+            ...(manuscriptIssueReturn?.projectId === project.id && manuscriptIssueReturn.chapterId === chapterId
+              ? { returnTo: manuscriptIssueReturn.target } : {}) })}
           issueReturn={manuscriptIssueReturn?.projectId === project.id
             ? { ...manuscriptIssueReturn, onReturn: () => navigateToCreative(manuscriptIssueReturn.target) }
             : undefined}

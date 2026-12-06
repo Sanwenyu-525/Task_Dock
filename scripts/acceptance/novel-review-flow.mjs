@@ -106,7 +106,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     return { issueId, roundId, chapterId, screenshot: await capture("recorded") };
   });
 
-  await check("从问题打开第二章，修改正文后立即返回原问题并落盘", async () => {
+  await check("从问题打开第二章并查看本章版本，回正文改稿后仍能返回原问题", async () => {
     await button("打开关联正文", detail()).click();
     const editor = workspace.getByRole("textbox", { name: chapterTitle + "正文", exact: true });
     await visible(editor);
@@ -114,6 +114,16 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     const returnToIssue = button("返回审校问题");
     await visible(returnToIssue);
     const screenshot = await capture("chapter");
+    await button("版本与差异").click();
+    await button("创建首个快照").click();
+    await workspace.getByRole("textbox", { name: /^快照备注/ }).fill("审校改稿前的版本");
+    await button("创建快照").click();
+    await visible(button("第 1 版快照"));
+    const versionsScreenshot = await capture("versions");
+    await button("回正文").click();
+    await visible(editor);
+    assert.equal(await editor.inputValue(), original);
+    await returnToIssue.waitFor({ state: "visible", timeout: 5000 });
     await editor.fill(revised);
     await returnToIssue.click();
     await verifyReturnPosition();
@@ -122,7 +132,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     assert.equal(body(chapterId), revised);
     assert.equal(body(firstId), firstBody);
     assert.equal(issue().status, "accepted");
-    return { issueId, chapterId, screenshot, returnedDetail: await capture("returned") };
+    return { issueId, chapterId, screenshot, versionsScreenshot, returnedDetail: await capture("returned") };
   });
 
   await check("标为已修复后保留原问题、证据和处理原因", async () => {

@@ -116,11 +116,17 @@ export async function verifyContinuityFlow({ workspace, check, until, visible, r
     return { emptyRun: empty.id, positiveRun: found.id, findingId: savedFinding.id, screenshot: emptyScreenshot };
   });
 
-  await check("从连续性证据打开第二章，改稿后保存并返回同一问题", async () => {
+  await check("从连续性证据打开第二章，查看本章版本后改稿并返回同一问题", async () => {
     const evidence = detail().getByRole("region", { name: "证据", exact: true });
     await button(`打开正文：${targetTitle}`, evidence).click();
     await visible(editor());
     assert.equal(await editor().inputValue(), original);
+    await button("版本与差异").click();
+    await visible(button("创建首个快照"));
+    await button("回正文").click();
+    await visible(editor());
+    assert.equal(await editor().inputValue(), original);
+    await button("返回连续性问题").waitFor({ state: "visible", timeout: 5000 });
     await editor().fill(revised);
     await button("返回连续性问题").click();
     await verifyReturned();
