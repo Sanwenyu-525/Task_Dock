@@ -119,10 +119,26 @@
       "将趋势点绘成带刻度的 SVG 柱图，供统计页用户比较各时间段工作时长。"
     ]
   },
+  "src/components/apps/AppsLauncherLayout.tsx": {
+    "AppsLauncherLayout": [
+      "layout",
+      "为应用与网址启动器组织页头、分类导航、搜索筛选和内容区，按当前区域提供添加与管理入口。"
+    ]
+  },
   "src/components/apps/AppsPanel.tsx": {
     "AppsPanel": [
       "workspace",
       "组合应用分类、网格、运行状态、收藏与配置详情，供用户发现、启动和管理本机应用。"
+    ]
+  },
+  "src/components/apps/browser/BrowserGroupNavigation.tsx": {
+    "BrowserGroupNavigation": [
+      "navigation",
+      "在网址工作区切换分组和未分组视图，显示条目数量，并可进入分组管理。"
+    ],
+    "Icon": [
+      "display",
+      "在网址分组导航按钮内根据该分组的图标键显示装饰图标，分组名称由旁边的文字提供。"
     ]
   },
   "src/components/apps/browser/BrowserWorkspace.tsx": {
@@ -1382,6 +1398,10 @@
     ]
   },
   "src/components/files/editor/FileEditorDialog.tsx": {
+    "EditorBrowser": [
+      "navigation",
+      "在文件编辑对话框中保存本次浏览队列和当前位置，切换文件时为目标文件打开独立编辑会话。"
+    ],
     "EditorSession": [
       "editing",
       "协调文件加载、文本或 DOCX 编辑、保存及未保存关闭重载确认，供用户安全修改当前文件。"
@@ -1395,6 +1415,16 @@
     "TextFileEditor": [
       "editing",
       "挂载文本编辑器、按扩展名加载语法并报告字节变化和换行格式，供用户编辑文本源码文件。"
+    ]
+  },
+  "src/components/files/FileBrowseControls.tsx": {
+    "FileBrowseButton": [
+      "navigation",
+      "在文件预览或编辑器中按上一项或下一项切换文件，切换忙碌时禁用按钮。"
+    ],
+    "FileBrowsePosition": [
+      "display",
+      "在文件预览或编辑器中显示当前浏览位置，并向辅助技术播报位置变化。"
     ]
   },
   "src/components/files/FileList.tsx": {
