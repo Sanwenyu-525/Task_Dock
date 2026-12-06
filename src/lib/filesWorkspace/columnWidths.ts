@@ -5,7 +5,7 @@
 //! 名称列保持 minmax(0,1fr) 弹性占满（自动吸收总宽变化），不参与存储。
 //!
 //! 行尾竖线（2026-11-30 用户确认的级联语义）：它同时是「列区右边界」和「行尾留白左边界」。
-//! 向左拖时列区总宽收窄，按「类型→大小→修改日期→名称」从右往左逐列压到各自最小宽度；
+//! 向左拖时列区总宽收窄，按可见列从右往左逐列压到各自最小宽度；
 //! 一列到最小宽度后不再变窄，整列随线左移、改压左边一列（弹性名称列不再替所有列吸收位移，
 //! 表头不会整排被线带过去）。向右拖按同一顺序回涨到压缩前的自然宽度（`base`；缺省时固定列不回涨）。
 
@@ -35,21 +35,9 @@ export function trailPadFor(ghost: number): number {
   return Math.max(44, ghost + TRAIL_BUTTON_CHROME);
 }
 
-/**
- * 拖行尾竖线（窄栏回退路径，只调留白）：线随光标走，向右（delta>0）→ 纯空白变窄。
- * 宽栏由 `applyTrailResize` 接管（列宽级联压缩）；窄栏 CSS 隐藏类型列时不改列宽，
- * 仍用本函数，避免压缩一个不可见的列宽。
- */
-export function applyTrailDrag(
-  ghost: number,
-  delta: number,
-): { ghost: number; applied: number } {
-  const next = Math.min(Math.max(round(ghost - delta), MIN_TRAIL_GHOST), MAX_TRAIL_GHOST);
-  return { ghost: next, applied: round(ghost - next) };
-}
-
-/** 表头（=行）左侧 chrome：左内边距 8 + 图标轨 15 + 4×8 列距 = 55（不含行尾预留带）。 */
-const HEAD_LEFT_CHROME = 55;
+const HEAD_COLUMN_GAP = 8;
+/** 左内边距 8 + 图标轨 15 + 图标与名称之间的列距；每多一列再加一个列距。 */
+const HEAD_NAME_CHROME = 8 + 15 + HEAD_COLUMN_GAP;
 
 /** 行尾竖线级联拖拽的结果。 */
 export interface TrailResizeResult {
@@ -62,17 +50,12 @@ export interface TrailResizeResult {
 }
 
 /**
- * 行尾竖线的级联拖拽（宽栏唯一计算入口，2026-11-30 用户确认）：
- * - 线向左（`delta < 0`）：列区总宽收窄，先把最右「类型」压到 `MIN_COL_WIDTHS.type`，
- *   再依次压「大小」「修改日期」，最后才是名称（保底 `MIN_NAME_WIDTH`）。轮到哪列收窄，
- *   哪列才移动左缘，右侧列整体跟着左移——即用户口径的「一列到最小宽度后向左让位」。
+ * 行尾竖线拖拽：
+ * - 线向左（`delta < 0`）：从最右可见列向左依次压到各列下限，最后才轮到名称（保底
+ *   `MIN_NAME_WIDTH`）。正在缩小的列保持左缘原位，已经到下限的右侧列随之左移。
  * - 线向右（`delta > 0`）：按同一顺序回涨，目标是压缩前的自然宽度 `base`；未传 `base`
  *   时固定列不回涨（只有名称列吸收预留带收缩），避免把某一列涨过它压缩前的宽度。
- * - 列宽变化量与行尾预留带变化量相等，弹性名称列（minmax(0,1fr)）不被牵连，
- *   因此表头不会整排跟着分隔线平移。
- *
- * `headWidth` 是表头内容盒宽度（= 行内容盒宽度）：列区宽 = headWidth - 左侧 chrome - 行尾预留带。
- * 窄栏（类型列被 CSS 隐藏）不进本函数，由调用方退回 `applyTrailDrag`。
+ * `headWidth` 是表头宽度，等于 `.fw-body` 的容器查询宽度，包含表头内边距。
  */
 export function applyTrailResize(
   headWidth: number,
@@ -88,48 +71,46 @@ export function applyTrailResize(
   const wantedGhost = Math.min(Math.max(ghost - round(delta), MIN_TRAIL_GHOST), MAX_TRAIL_GHOST);
   const dPadWant = trailPadFor(wantedGhost) - padNow;
 
+  // 与 files.css 容器查询对应。隐藏列不占轨道，最窄档的日期轨道上限为 96px。
+  const columns: readonly ListColumn[] =
+    headWidth > 560 ? ["type", "size", "time"] : headWidth > 440 ? ["size", "time"] : ["time"];
+  const maxVisibleTime = headWidth <= 360 ? 96 : MAX_COL_WIDTHS.time;
   const now = {
-    time: effectiveColWidth(widths, "time"),
+    time: Math.min(effectiveColWidth(widths, "time"), maxVisibleTime),
     size: effectiveColWidth(widths, "size"),
     type: effectiveColWidth(widths, "type"),
   };
-  const nameNow = Math.max(
+  const fixedWidth = columns.reduce((total, col) => total + now[col] + HEAD_COLUMN_GAP, 0);
+  const nameRoom = Math.max(
     0,
-    headWidth - HEAD_LEFT_CHROME - padNow - now.time - now.size - now.type,
+    Math.floor(headWidth - HEAD_NAME_CHROME - padNow - fixedWidth - MIN_NAME_WIDTH),
   );
-  const nameRoom = Math.max(0, nameNow - MIN_NAME_WIDTH);
 
-  // 收窄容量按「类型→大小→日期→名称」顺序累加；回涨不受容量限制（线向右最多回到 4px）。
+  // 名称列只吸收可见固定列用完后的位移。
   let dPad = dPadWant;
   if (dPad > 0) {
-    const capacity =
-      Math.max(0, now.type - MIN_COL_WIDTHS.type) +
-      Math.max(0, now.size - MIN_COL_WIDTHS.size) +
-      Math.max(0, now.time - MIN_COL_WIDTHS.time) +
-      nameRoom;
+    const capacity = columns.reduce(
+      (room, col) => room + Math.max(0, now[col] - MIN_COL_WIDTHS[col]),
+      nameRoom,
+    );
     dPad = Math.min(dPad, capacity);
   }
 
-  const next = { ...now };
+  const changed: ColWidths = {};
   let remaining = Math.abs(dPad);
-  if (remaining > 0) {
-    const shrinking = dPad > 0;
-    for (const col of ["type", "size", "time"] as const) {
-      if (remaining <= 0) break;
-      // 回涨上限是压缩前的自然宽度（`base`），不是 MAX：否则压缩后回拖会把
-      // 最右列一路涨到 200px，而它原本可能只有 56px。
-      const limit = shrinking
-        ? MIN_COL_WIDTHS[col]
-        : Math.min(
-            MAX_COL_WIDTHS[col],
-            base ? effectiveColWidth(base, col) : next[col],
-          );
-      const room = Math.max(0, shrinking ? next[col] - limit : limit - next[col]);
-      const take = Math.min(room, remaining);
-      next[col] += shrinking ? -take : take;
-      remaining -= take;
-    }
-    // 固定列吸不完的增减量落在名称列：它保持 minmax(0,1fr)，由 grid 自动吸收，不写存储。
+  const shrinking = dPad > 0;
+  for (const col of columns) {
+    if (remaining <= 0) break;
+    const natural = base ? Math.min(MAX_COL_WIDTHS[col], effectiveColWidth(base, col)) : now[col];
+    const visibleNatural = col === "time" ? Math.min(natural, maxVisibleTime) : natural;
+    const limit = shrinking ? MIN_COL_WIDTHS[col] : visibleNatural;
+    const room = Math.max(0, shrinking ? now[col] - limit : limit - now[col]);
+    const take = Math.min(room, remaining);
+    if (take === 0) continue;
+    // 回涨到可见上限时恢复原设置，以便放宽分栏后仍能显示原来的日期列宽。
+    const next = now[col] + (shrinking ? -take : take);
+    changed[col] = !shrinking && next === limit ? natural : next;
+    remaining -= take;
   }
 
   const padFinal = padNow + dPad;
@@ -138,9 +119,12 @@ export function applyTrailResize(
       ? round(padFinal - TRAIL_BUTTON_CHROME)
       : Math.min(wantedGhost, DEFAULT_TRAIL_GHOST);
 
-  const changed: ColWidths = {};
-  for (const col of ["time", "size", "type"] as const) {
-    if (next[col] !== effectiveColWidth(widths, col)) changed[col] = next[col];
+  // 在不同宽度的分栏里回到默认留白时，也恢复先前压缩、现在被隐藏的列。
+  if (base && dPad < 0 && ghostFinal <= DEFAULT_TRAIL_GHOST) {
+    for (const col of LIST_COLUMNS) {
+      const natural = base[col];
+      if (natural !== undefined && natural > effectiveColWidth(widths, col)) changed[col] = natural;
+    }
   }
   return { widths: changed, ghost: ghostFinal, applied: round(ghost - ghostFinal) };
 }
@@ -182,8 +166,7 @@ const round = (value: number) => Math.round(value);
  * 分隔线随光标移动：左列 +delta、右列 -delta，两侧各自钳制上下限；
  * name-time 边界的左列是弹性名称列——只施加名称保底约束，不落存储。
  * 任何一侧钳到限后位移停在钳制点（与 Windows 一致）。
- * 行尾那条竖线不属于列边界：宽栏走 `applyTrailResize`（级联压缩），窄栏走 `applyTrailDrag`
- * （只调留白）。
+ * 行尾竖线由 `applyTrailResize` 按可见列计算。
  */
 export function applyBoundaryDrag(
   containerWidth: number,

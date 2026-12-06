@@ -1644,8 +1644,8 @@ html[data-theme="light"] .fw-root {
 .fw-col-handle--type { grid-column: 5; }
 
 /* 行尾留白手柄（2026-11-30）：骑在「与删除按钮右缘共线」的那条竖线上。
-   走手是网格项（类型列轨道 + end 对齐），再用负右 margin 把它推到
-   `--fw-trail-ghost` 处；拖动改的是留白宽度，不是列宽（线跟鼠标、只动这一条线）。 */
+   手柄锚定在最后一个可见列的右缘，用负右 margin 对齐到 `--fw-trail-ghost`；
+   向左拖时按可见列的最小宽度逐列收窄。 */
 .fw-col-handle--trail {
   grid-column: 5;
   justify-self: end;
@@ -4298,7 +4298,7 @@ button.fw-dir-row-main:hover {
   .fw-col-handle--type {
     display: none;
   }
-  /* 类型列隐藏后内容盒右缘落在大小列：留白手柄改挂第 4 列（仍可拖留白宽度）。 */
+  /* 类型列隐藏后，留白手柄改挂在大小列右缘。 */
   .fw-col-handle--trail {
     grid-column: 4;
   }
@@ -4329,7 +4329,7 @@ button.fw-dir-row-main:hover {
 @container (max-width: 360px) {
   .fw-row,
   .fw-list-head {
-    --fw-col-time: 96px;
+    grid-template-columns: var(--fw-col-icon) var(--fw-col-name) min(var(--fw-col-time), 96px);
   }
   .fw-row-time,
   .fw-list-head .fw-row-time {

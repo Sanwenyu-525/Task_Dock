@@ -11,7 +11,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
@@ -355,7 +355,7 @@ describe("表头与文件行共用列定义", () => {
     const b360 = containerBlock("@container (max-width: 360px)");
     expect(b360).toContain(".fw-row,");
     expect(b360).toContain(".fw-list-head");
-    expect(b360).toContain("--fw-col-time: 96px");
+    expect(b360).toContain("min(var(--fw-col-time), 96px)");
     expect(b360).toContain("font-size: 10.5px");
   });
 
@@ -490,6 +490,7 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
   it("行尾留白手柄：双击回默认 16px，键盘 →/← 步进 8（线跟鼠标语义）", () => {
     useFilesWorkspaceStore.setState({ trailGhost: 40 });
     const { container } = renderList();
+    withHeadWidth(container, 520);
     const trail = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
     // → = 线右移 = 留白变窄（40-8）。
     fireEvent.keyDown(trail, { key: "ArrowRight" });
@@ -500,10 +501,10 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
     expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
   });
 
-  /** jsdom 无布局：把表头 clientWidth 伪装成指定宽度，让行尾线走宽栏/窄栏分支。 */
+  /** jsdom 无布局：提供表头宽度以覆盖容器查询的各个宽度档。 */
   function withHeadWidth(container: HTMLElement, width: number): void {
     const head = container.querySelector<HTMLElement>(".fw-list-head")!;
-    Object.defineProperty(head, "clientWidth", { configurable: true, get: () => width });
+    vi.spyOn(head, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, width, 26));
   }
 
   it("宽栏行尾线按列最小宽度级联：先压类型列，再压大小列；留白同步变宽", () => {
@@ -609,16 +610,27 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
     expect(useFilesWorkspaceStore.getState().trailBaseWidths).toBeNull();
   });
 
-  it("窄栏（表头 ≤560，类型列被 CSS 隐藏）退回只调留白，不写列宽", () => {
-    useFilesWorkspaceStore.setState({ colWidths: {}, trailGhost: 16 });
+  it("窄栏向左拖行尾线：大小列到下限后才压修改日期列", async () => {
+    useFilesWorkspaceStore.setState({ colWidths: { type: 88 }, trailGhost: 16 });
     const { container } = renderList();
     withHeadWidth(container, 520);
-    fireEvent.keyDown(container.querySelector<HTMLElement>(".fw-col-handle--trail")!, {
-      key: "ArrowLeft",
-    });
-    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(24);
-    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({});
-    expect(useFilesWorkspaceStore.getState().trailBaseWidths).toBeNull();
+    const trail = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
+    const body = container.querySelector<HTMLElement>(".fw-body")!;
+
+    fireEvent.pointerDown(trail, { button: 0, pointerId: 11, clientX: 500 });
+    fireEvent.pointerMove(trail, { pointerId: 11, clientX: 492 });
+    await waitFor(() => expect(body.style.getPropertyValue("--fw-col-size")).toBe("68px"));
+    expect(body.style.getPropertyValue("--fw-col-time")).toBe("");
+
+    fireEvent.pointerMove(trail, { pointerId: 11, clientX: 460 });
+    await waitFor(() => expect(body.style.getPropertyValue("--fw-col-time")).toBe("106px"));
+    expect(body.style.getPropertyValue("--fw-col-size")).toBe("48px");
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ type: 88 });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
+
+    fireEvent.pointerUp(trail, { pointerId: 11, clientX: 460 });
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ type: 88, size: 48, time: 106 });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(56);
   });
 });
 
