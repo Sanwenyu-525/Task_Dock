@@ -144,6 +144,7 @@ mod builds;
 mod facts;
 mod lifecycle;
 mod records;
+pub(crate) mod requirements;
 mod validation;
 
 pub use asset_paths::game_asset_relocate_impl;
@@ -175,6 +176,7 @@ pub(crate) use records::{
     game_test_get_in_conn, game_test_list_page_in_conn, game_test_save_in_conn,
 };
 pub(crate) use validation::*;
+pub use requirements::*;
 
 #[cfg(test)]
 mod tests;

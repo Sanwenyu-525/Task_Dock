@@ -8,6 +8,27 @@
 
 Breaking Change: No。新增接口，已有构建、测试和对象登记命令保持兼容。旧项目首次读取从第 1 轮立项开始。
 
+## 玩家需求追溯（v139）
+
+桌面 IPC：
+
+| 命令 | 输入与结果 |
+|---|---|
+| `game_requirement_list` | `projectId`、可选 `limit/offset`；返回 `requirements`、`total`、`readOnly` |
+| `game_requirement_get` | `projectId`、`id`；返回 `requirement`、`readOnly` 和 `links`，每条关联携带来源 `target` 的实际状态、明细及失效原因 |
+| `game_requirement_create` | `input: {projectId,title,problem,goal,acceptanceCriteria}`；返回完整需求详情 |
+| `game_requirement_update` | `input` 为完整需求字段，加 `id`、`expectedRevision`；版本过期返回冲突 |
+| `game_requirement_targets` | `projectId`、`kind`、可选 `limit/offset`；分页返回 `targets` 与 `total` |
+| `game_requirement_link/unlink` | `projectId`、`id`、`kind`、`targetId`；返回更新后的需求详情 |
+
+`kind` 只允许 `design_version`、`workspace_item`、`test`、`release_receipt`。新增关联须显式选择同项目有效来源；不根据同名、阶段或事项完成状态猜测关系。来源的 `valid` 表示引用是否有效，结果是否通过仍须读取测试等来源的真实状态。IPC 列表默认每页 100 条，上限 500；CLI 的 `list/targets` 默认 50 条，上限 200。`get` 返回该需求全部已建立的关联。
+
+CLI 的 `game requirement list/get/targets/create/update/link/unlink` 对应 `game.requirement.*`，这些 Agent operation 的开放接口为 CLI，见[调用参数与示例](../agent-workspace/cli-specification.md#游戏玩家需求追溯)。读取要求 `projects.read`，写入要求 `projects.write`；注册 Agent 必须取得项目授权，项目参数不能由载荷覆盖。CLI 未指定 `--request-id` 时自动生成；需要超时重试时显式传入稳定 ID，使用同一项目、ID 和载荷回放原结果。写入沿用游戏 CLI 的事务、幂等回执和审计；`update` 另外校验需求 revision。归档项目只读，所有写入口重新核对 active 状态。
+
+CLI 的 `create/update` 载荷上限 1 MiB，匹配最多 50 条多语言验收标准，长文本使用 `--payload-file`；`link/unlink` 载荷上限 16 KiB。该字节上限不替代领域层对各字段字符数与验收标准条数的校验。
+
+`game_lifecycle_apply` 的 `brief` 证据可选 `referenceId`，引用同项目玩家需求并保存内容指纹。需求正文变化使当前引用失效，需重新登记；历史评审保留当时快照。未引用需求的原有立项材料继续有效。Breaking Change: No；既有命令与旧数据不强制新增需求引用。
+
 ## 1. 前端 IPC 规则
 
 游戏 IPC 由 `src/workbench/creative/game/ipc.ts`、资源和生命周期的类型化包装提供，统一经 `creativeInvoke` 调用。
@@ -17,6 +38,7 @@ Breaking Change: No。新增接口，已有构建、测试和对象登记命令�
 当前命令族如下。
 
 - 项目生命周期：`game_lifecycle_get/apply/history`，见本页的「项目研发生命周期」。
+- 玩家需求：`game_requirement_list/get/create/update/targets/link/unlink`，见本页的「玩家需求追溯」。
 - 项目/台账：`game_project_detect`、`game_project_facts_get/save`、`game_asset_list/save/relocate/delete`、`game_build_list/save/delete`、`game_test_list/save/delete`、`game_overview_stats`
 - 内容对象 M0：`game_content_list/get/save/set_lifecycle`、`game_content_relation_list/create/delete`
 - 跨域关联与实现引用：`game_content_link_list/create/delete`、`game_content_implementation_list/create/delete/resolve/refresh/open`

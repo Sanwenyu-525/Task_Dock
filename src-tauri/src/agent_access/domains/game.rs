@@ -33,6 +33,7 @@ pub(crate) mod content;
 pub(crate) mod lifecycle;
 mod local_replay;
 pub(crate) mod operations;
+pub(crate) mod requirements;
 pub use operations::OPERATIONS;
 
 pub const MAX_CREATE_PAYLOAD_BYTES: usize = 16 * 1024;

@@ -9,6 +9,8 @@ use task_dock_lib::mcp::{auth, permissions};
 
 #[path = "game_lifecycle_cli/local_replay.rs"]
 mod local_replay;
+#[path = "game_lifecycle_cli/requirements.rs"]
+mod requirements;
 
 struct Run {
     dir: PathBuf,

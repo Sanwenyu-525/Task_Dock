@@ -4,6 +4,7 @@ import { Dialog } from "../../../../components/ui";
 import { errorMessage } from "../../../../lib/errors";
 import type { CreativeModuleProps } from "../../types";
 import GameContentDialog from "../GameContentDialog";
+import GameRequirementsDialog from "../requirements/GameRequirementsDialog";
 import type { ObjectView } from "../GameObjectWorkbench";
 import { applyLifecycle, getLifecycle, isEvidenceKind, stageLabel, type EvidenceKind, type Lifecycle, type LifecycleAction } from "./api";
 import DecisionForm, { type DecisionMode } from "./DecisionForm";
@@ -24,6 +25,7 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
   const [editError, setEditError] = useState("");
   const [status, setStatus] = useState("");
   const [history, setHistory] = useState(false);
+  const [requirementsOpen, setRequirementsOpen] = useState(false);
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
   const [content, setContent] = useState<{ view: ObjectView; objectId?: string } | null>(null);
   const alive = useRef(true);
@@ -119,7 +121,8 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
             <button className="ws-btn ws-btn-quiet" disabled={!canWrite} onClick={() => open("iterate")}>开启新迭代</button>
           </div>}
         </section>
-        <nav className="gl-related" aria-label="关联制作工作"><button className="ws-btn ws-btn-quiet" onClick={() => setContent({ view: "design" })}><Layers size={14} /> 内容设计</button>
+        <nav className="gl-related" aria-label="关联制作工作"><button className="ws-btn ws-btn-quiet" onClick={() => setRequirementsOpen(true)}>玩家需求</button>
+          <button className="ws-btn ws-btn-quiet" onClick={() => setContent({ view: "design" })}><Layers size={14} /> 内容设计</button>
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("items")}><ListTodo size={14} /> 制作事项</button>
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("assets")}><Files size={14} /> 游戏资源</button>
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("builds")}><PackageCheck size={14} /> 构建与测试</button></nav>
@@ -132,6 +135,8 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
         </section>
       </div>
     </div>
+    {requirementsOpen && <GameRequirementsDialog projectId={projectId} archived={readOnly} onClose={() => setRequirementsOpen(false)}
+      onSwitchModule={(id) => void switchModule(id)} />}
     {content && <GameContentDialog open onClose={() => { if (content.view === "quality") reload(); setContent(null); }} projectId={projectId} archived={readOnly}
       initialView={content.view} initialObjectId={content.objectId} />}
     {evidenceId && <GateEvidenceDialog key={evidenceId} data={data} id={evidenceId} onClose={() => setEvidenceId(null)} />}

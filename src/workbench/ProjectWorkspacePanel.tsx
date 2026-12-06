@@ -33,6 +33,7 @@ import ProjectManagementPanel from "./ProjectManagementPanel";
 // 专业工作进展：ADR-0027 之后它只服务「游戏 / 通用」这两类没有原生专业概览的 Profile。
 import ProjectHubDomainSummary from "../components/roadmap/ProjectHubDomainSummary";
 import OverviewPanel from "./creative/development/OverviewPanel";
+import GameRequirementsEntry from "./creative/game/requirements/GameRequirementsEntry";
 import ItemsPanel from "./creative/development/ItemsPanel";
 import type { DevPageProps } from "./creative/development/pageProps";
 import type {
@@ -1215,6 +1216,8 @@ export default function ProjectWorkspacePanel({
           <OverviewPanel key={`dev-overview:${devPageProps.projectId}`} {...devPageProps} />
         ) : (
           <>
+            {profile.kind === "game" && <GameRequirementsEntry key={project.id} projectId={project.id}
+              archived={project.status === "archived"} onSwitchModule={(id) => void switchModule(id)} />}
             <section className="ws-overview" aria-label="项目概览与快捷入口">
               <div className="ws-overview-stats">
                 <div className="ws-stat">

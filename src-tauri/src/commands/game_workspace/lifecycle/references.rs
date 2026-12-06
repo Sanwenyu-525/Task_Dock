@@ -5,13 +5,15 @@ use super::types::GameLifecycleEvidenceKind::{self, *};
 use super::types::GameLifecycleQualityBlocker;
 use crate::error::{AppError, AppResult};
 
-pub(super) fn reference_revision(
+pub(in crate::commands::game_workspace) fn reference_revision(
     conn: &Connection,
     project_id: &str,
     kind: GameLifecycleEvidenceKind,
     id: &str,
 ) -> AppResult<Option<String>> {
     let sql = match kind {
+        Brief => "SELECT json_array(title, problem, goal, acceptance_criteria_json)
+                  FROM game_requirements WHERE project_id = ?1 AND id = ?2",
         Design => "SELECT json_array(content_hash, version_no, approved_at)
                    FROM game_design_versions
                    WHERE project_id = ?1 AND id = ?2 AND status = 'approved'",
@@ -32,7 +34,7 @@ pub(super) fn reference_revision(
                )"
         }
         Feedback => "SELECT updated_at FROM game_playtest_observations WHERE project_id = ?1 AND id = ?2",
-        Brief | Operations | ReleaseReceipt => return Ok(None),
+        Operations | ReleaseReceipt => return Ok(None),
     };
     let snapshot = conn
         .query_row(sql, params![project_id, id], |row| row.get::<_, String>(0))
@@ -50,13 +52,14 @@ pub(super) fn validate_reference(
         (Build | Test | ReleasePlan, None) => Err(AppError::Validation(
             "请选择当前项目对应的构建或测试记录".into(),
         )),
-        (Brief | Operations, Some(_)) => Err(AppError::Validation("此类证据不接受记录 ID".into())),
+        (Operations, Some(_)) => Err(AppError::Validation("此类证据不接受记录 ID".into())),
         (_, None) => Ok(None),
         (_, Some(id)) => reference_revision(conn, project_id, kind, id)?
             .map(Some)
             .ok_or_else(|| {
                 AppError::Validation(
                     match kind {
+                        Brief => "请选择当前游戏项目的玩家需求",
                         Design => "请选择当前项目已批准的设计版本",
                         Test => "请选择当前项目已通过且绑定成功构建的测试记录",
                         Feedback => "请选择当前项目的试玩观察",

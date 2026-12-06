@@ -238,6 +238,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_lifecycle_activity",
     "game_cli_local_requests",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
+    "game_requirements",
+    "game_requirement_links",
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
     // 排在 scenes 之后。2026-11-17 集成修复：此前 shots(161) 在 scenes(163) 之前，
@@ -1540,6 +1542,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         650,
         &["workspace_projects"],
+    rule!("game_requirements", "core", "all", 825, &["workspace_projects"], true),
+    rule!("game_requirement_links", "core", "all", 826, &["workspace_projects", "game_requirements"], true),
         true
     ),
     rule!(

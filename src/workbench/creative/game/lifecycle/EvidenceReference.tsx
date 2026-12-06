@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Select from "../../../../components/ui/Select";
 import { errorMessage } from "../../../../lib/errors";
 import { gameBuildList, gameContentDesignVersionList, gameContentList, gameTestList } from "../ipc";
+import { listRequirements, REQUIREMENT_PAGE_SIZE } from "../requirements/api";
 import type { EvidenceKind } from "./api";
 
 type Choice = { value: string; label: string };
@@ -36,22 +37,28 @@ export default function EvidenceReference({ projectId, kind, value, onChange }: 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const lookup = ["build", "test", "design", "release_plan", "release_receipt"].includes(kind);
-  const optional = kind === "design" || kind === "feedback";
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const lookup = ["brief", "build", "test", "design", "release_plan", "release_receipt"].includes(kind);
+  const optional = kind === "brief" || kind === "design" || kind === "feedback";
   useEffect(() => {
     if (!lookup || manual) return;
     let current = true;
     setLoading(true);
     setChoices([]);
     setError("");
-    choicesFor(projectId, kind, object?.value ?? "").then((rows) => {
+    const load = kind === "brief" ? listRequirements(projectId, offset).then((page) => {
+      if (current) setTotal(page.total);
+      return page.requirements.map((row) => ({ value: row.id, label: row.title }));
+    }) : choicesFor(projectId, kind, object?.value ?? "");
+    load.then((rows) => {
       if (current) setChoices(rows);
     }, (cause) => { if (current) setError(errorMessage(cause)); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [projectId, kind, object, manual, lookup, attempt]);
+  }, [projectId, kind, object, manual, lookup, attempt, offset]);
   if (!lookup && kind !== "feedback") return null;
-  const label = kind === "test" ? "关联测试" : kind === "design" ? "批准的设计版本"
+  const label = kind === "brief" ? "关联玩家需求" : kind === "test" ? "关联测试" : kind === "design" ? "批准的设计版本"
     : kind === "feedback" ? "试玩观察 ID" : "关联构建";
   const pickingObject = kind === "design" && !object;
   if (manual || kind === "feedback") return <div className="gl-field">
@@ -60,7 +67,7 @@ export default function EvidenceReference({ projectId, kind, value, onChange }: 
     {lookup && <button type="button" className="ws-btn ws-btn-quiet" onClick={() => { setManual(false); onChange(""); }}>从项目中选择</button>}
   </div>;
   return <div className="gl-field">
-    <span>{pickingObject ? "游戏内容对象（外部设计可留空）" : label}</span>
+    <span>{pickingObject ? "游戏内容对象（外部设计可留空）" : kind === "brief" ? "关联玩家需求（可选）" : label}</span>
     <div className="gl-controls">
       <Select ariaLabel={pickingObject ? "游戏内容对象" : label} value={pickingObject ? "" : value} disabled={loading}
         options={[{ ...blank, label: loading ? "读取中…" : choices.length ? "选择记录" : "暂无可选记录" }, ...choices]}
@@ -71,6 +78,12 @@ export default function EvidenceReference({ projectId, kind, value, onChange }: 
       {object && <button className="ws-btn ws-btn-quiet" type="button" onClick={() => { setObject(null); onChange(""); }}>{object.label} · 重选对象</button>}
       <button className="ws-btn ws-btn-quiet" type="button" onClick={() => setManual(true)}>输入记录 ID</button>
     </div>
+    {kind === "brief" && total > REQUIREMENT_PAGE_SIZE && <div className="gl-controls">
+      <button type="button" className="ws-btn ws-btn-quiet" disabled={loading || offset === 0}
+        onClick={() => { onChange(""); setOffset(offset - REQUIREMENT_PAGE_SIZE); }}>上一页需求</button>
+      <button type="button" className="ws-btn ws-btn-quiet" disabled={loading || offset + REQUIREMENT_PAGE_SIZE >= total}
+        onClick={() => { onChange(""); setOffset(offset + REQUIREMENT_PAGE_SIZE); }}>下一页需求</button>
+    </div>}
     {error && <div className="gl-error" role="alert">{error} <button type="button" className="ws-btn" onClick={() => setAttempt((n) => n + 1)}>重新读取</button></div>}
   </div>;
 }

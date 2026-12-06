@@ -171,6 +171,82 @@ const fn cli_op(
 
 pub(crate) const PROJECT_OPERATIONS: &[(&str, &str, DomainOperationDef)] = &[
     (
+        "requirement",
+        "list",
+        cli_op(
+            "game.requirement.list",
+            "game.requirement",
+            OperationAccess::Read,
+            false,
+        ),
+    ),
+    (
+        "requirement",
+        "get",
+        cli_op(
+            "game.requirement.get",
+            "game.requirement",
+            OperationAccess::Read,
+            false,
+        ),
+    ),
+    (
+        "requirement",
+        "targets",
+        cli_op(
+            "game.requirement.targets",
+            "game.requirement",
+            OperationAccess::Read,
+            false,
+        ),
+    ),
+    (
+        "requirement",
+        "create",
+        DomainOperationDef {
+            max_payload_bytes: Some(1024 * 1024),
+            ..cli_op(
+                "game.requirement.create",
+                "game.requirement",
+                OperationAccess::Write,
+                false,
+            )
+        },
+    ),
+    (
+        "requirement",
+        "update",
+        DomainOperationDef {
+            max_payload_bytes: Some(1024 * 1024),
+            ..cli_op(
+                "game.requirement.update",
+                "game.requirement",
+                OperationAccess::Write,
+                true,
+            )
+        },
+    ),
+    (
+        "requirement",
+        "link",
+        cli_op(
+            "game.requirement.link",
+            "game.requirement",
+            OperationAccess::Write,
+            false,
+        ),
+    ),
+    (
+        "requirement",
+        "unlink",
+        cli_op(
+            "game.requirement.unlink",
+            "game.requirement",
+            OperationAccess::Write,
+            false,
+        ),
+    ),
+    (
         "lifecycle",
         "get",
         cli_op(

@@ -37,7 +37,7 @@ fn usage(detail: &str) -> AppError {
         "{detail}；用法：taskdock domain <manifest|ops> --project-id ID \
          | taskdock novel <volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|export> <action> --project-id ID \
          | taskdock comic <episode|shot|media|character|scene|prompt|skill|generation> <action> --project-id ID \
-         | taskdock game <facts|asset|build|test|handoff|delivery|lifecycle|content|design> <action> --project-id ID \
+         | taskdock game <facts|asset|build|test|handoff|delivery|lifecycle|content|design|requirement> <action> --project-id ID \
          | taskdock general <milestone|material|stats> <action> --project-id ID \
          | taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link|item> <action> --project-id ID"
     ))
@@ -57,7 +57,7 @@ mod tests {
             ("comic", "episode|shot|media|character|scene|prompt|skill|generation"),
             (
                 "game",
-                "facts|asset|build|test|handoff|delivery|lifecycle|content|design",
+                "facts|asset|build|test|handoff|delivery|lifecycle|content|design|requirement",
             ),
             ("general", "milestone|material|stats"),
             (

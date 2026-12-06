@@ -25,12 +25,41 @@ pub(super) fn execute_game(
     };
     if operation.access == registry::OperationAccess::Write {
         let input = parse_payload(args, operation.id)?;
-        let value = if resource == "lifecycle" {
-            game::lifecycle::apply(db, principal, &project, operation, input, request_id, guard)?
-        } else {
-            game::content::write(db, principal, &project, operation, input, request_id, guard)?
+        let value = match resource {
+            "lifecycle" => game::lifecycle::apply(
+                db, principal, &project, operation, input, request_id, guard,
+            )?,
+            "requirement" => game::requirements::write(
+                db, principal, &project, operation, input, request_id, guard,
+            )?,
+            _ => {
+                game::content::write(db, principal, &project, operation, input, request_id, guard)?
+            }
         };
         return Ok((value, None));
+    }
+    if resource == "requirement" {
+        let id = if action == "get" {
+            Some(required(args, "--requirement-id")?)
+        } else {
+            None
+        };
+        let kind = if action == "targets" {
+            Some(
+                serde_json::from_value(json!(required(args, "--kind")?))
+                    .map_err(|_| usage("未知的需求关联类型"))?,
+            )
+        } else {
+            None
+        };
+        if !args.is_empty() {
+            return Err(usage("读取命令包含额外参数"));
+        }
+        if let Some(id) = id {
+            return Ok((game::requirements::get(db, principal, &project, &id)?, None));
+        }
+        let (rows, page) = game::requirements::list(db, principal, &project, kind, limit, offset)?;
+        return Ok((rows, Some(page)));
     }
     let object = if matches!(
         (resource, action.as_str()),

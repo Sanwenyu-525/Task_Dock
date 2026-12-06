@@ -2,6 +2,12 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    #[cfg(debug_assertions)]
+    if args.get(1).is_some_and(|arg| arg == "--cli") {
+        std::process::exit(task_dock_lib::agent_access::cli::main_entry(
+            args[2..].to_vec(),
+        ));
+    }
     if args
         .get(1)
         .is_some_and(|arg| arg == "--recycle-empty-worker")

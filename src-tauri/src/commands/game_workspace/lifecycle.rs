@@ -12,6 +12,7 @@ use super::validation::{
 use super::{now_iso, AppError, AppResult, Db};
 use rusqlite::Connection;
 
+pub(super) use references::reference_revision as game_lifecycle_reference_revision;
 pub(crate) use types::*;
 
 pub(crate) fn game_lifecycle_get_in_conn(

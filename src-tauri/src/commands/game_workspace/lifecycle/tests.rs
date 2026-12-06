@@ -67,6 +67,32 @@ fn record_tested_build(db: &Db, id: &str) {
 }
 
 #[test]
+fn concept_review_tracks_the_selected_requirements_content_and_project() {
+    use crate::commands::game_workspace::requirements::{
+        game_requirement_create_impl, game_requirement_update_impl, GameRequirementInput,
+        GameRequirementUpdateInput,
+    };
+    let db = Db::open_in_memory().unwrap();
+    let project_id = project(&db, "港口", "game");
+    let other = project(&db, "另一游戏", "game");
+    let input = GameRequirementInput {
+        project_id: project_id.clone(), title: "港门提示".into(), problem: "无法判断还缺几盏灯".into(),
+        goal: "显示剩余数量".into(), acceptance_criteria: vec!["两盏时提示还差一盏".into()],
+    };
+    let record = game_requirement_create_impl(&db, input.clone()).unwrap().requirement;
+    assert!(apply(&db, &other, 0, evidence(Brief, Some(&record.id))).is_err());
+    assert!(transition(&db, &project_id, evidence(Brief, Some(&record.id))).gate.ready);
+    game_requirement_update_impl(&db, GameRequirementUpdateInput {
+        id: record.id.clone(), project_id: project_id.clone(), expected_revision: record.revision,
+        title: input.title, goal: input.goal, problem: input.problem,
+        acceptance_criteria: vec!["收齐时提示可入港".into()],
+    }).unwrap();
+    assert!(!get(&db, &project_id).unwrap().gate.ready);
+    assert!(apply(&db, &project_id, 1, approve()).is_err());
+    assert!(transition(&db, &project_id, evidence(Brief, Some(&record.id))).gate.ready);
+}
+
+#[test]
 fn goes_from_concept_to_live_ops_and_routes_feedback_into_a_new_iteration() {
     let db = Db::open_in_memory().unwrap();
     let id = project(&db, "全生命周期", "game");

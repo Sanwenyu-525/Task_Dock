@@ -195,6 +195,13 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
 | `game.lifecycle.record` | — | — | `game lifecycle record` |
 | `game.lifecycle.review` | — | — | `game lifecycle review`（本机审批） |
 | `game.lifecycle.iterate` | — | — | `game lifecycle iterate` |
+| `game.requirement.list` | — | — | `game requirement list` |
+| `game.requirement.get` | — | — | `game requirement get` |
+| `game.requirement.targets` | — | — | `game requirement targets` |
+| `game.requirement.create` | — | — | `game requirement create` |
+| `game.requirement.update` | — | — | `game requirement update` |
+| `game.requirement.link` | — | — | `game requirement link` |
+| `game.requirement.unlink` | — | — | `game requirement unlink` |
 | `game.content.object.list` | — | — | `game content list` |
 | `game.content.object.get` | — | — | `game content get` |
 | `game.content.object.save` | — | — | `game content save` |
@@ -212,6 +219,7 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
   资源保存只登记安全的项目相对引用，不读取文件，未知大小与修改时间返回 `sizeBytes=0`、
   `modifiedAt=""`；旧绝对路径登记仍由桌面管理。
   生命周期与策划命令按项目授权，覆盖阶段证据、审批、发布回执、反馈回流、对象和设计版本。参数见 [CLI 规范](cli-specification.md#游戏研发生命周期)。
+  玩家需求命令管理独立需求与四类来源的显式追溯关联，读取与写入分别要求 `projects.read/write`，归档项目只读；参数见 [玩家需求 CLI](cli-specification.md#游戏玩家需求追溯)。
 - **通用**保存 `general_milestones`。创建省略 `id` 与 `expected_revision`，更新提供两者。
   必填 `title`，可选 `target_date`、`status`、`note` 和 `sort_order`。更新省略字段时保留
   原值与既有任务、事项关联，空字符串可清除日期或备注。资料可新建无内嵌凭据的 HTTP(S) 链接，
@@ -223,5 +231,5 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
 
 后续能力包括开发实时探测和 Agent 创建构建关联。
 
-本节的七个写操作也支持[受限 JSON 文件导入](synchronization.md)。列表与详情通过 CLI、MCP、REST 查询。
+引擎确认、资源保存、构建/测试创建、通用里程碑/资料保存、开发任务关联这七个写操作也支持[受限 JSON 文件导入](synchronization.md)。其余操作的开放入口以表中登记为准。
 2026-11-25 新增引擎确认、资源保存、资料详情/保存和构建追溯查询；Breaking Change: No，沿用旧表与桌面 IPC。

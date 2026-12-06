@@ -141,7 +141,7 @@ taskdock sync resolve <conflict_id> --resolution db|file|dismiss [--json]
 ```
 
 - stdout 只输出结果；诊断、进度、警告一律 stderr。
-- 分页：`meta.pagination`；`limit` 默认 20，上限 200；`offset` 上限 10000。
+- 分页：`meta.pagination`；`limit` 默认 50，上限 200；`offset` 为从 0 开始的偏移。
 - 字段筛选：`--fields title,status,due_at`（逗号分隔，未知字段报 `VALIDATION`）。
 - 非 `--json`：人类可读表格/段落；空结果输出 `（无结果）`。
 - Agent 可用 `taskdock context get --task-id <id> --format compact_json --budget 1500 --json`。
@@ -248,7 +248,7 @@ taskdock development build-trace list --project-id <开发项目ID> --task-id <�
 
 ### 游戏研发生命周期
 
-`taskdock project create --kind game --dir-mode metadata_only --name ...` 建立游戏项目。`project item` 管理事项，`game content` 管理策划对象，`game design` 管理设计版本，`game lifecycle` 管理项目阶段。生命周期与策划的新增操作通过 CLI 开放，并出现在 `domain manifest`。读取要求 `projects.read`，写入要求 `projects.write`，注册 Agent 均须取得项目授权。新增写命令使用 camelCase，证据登记载荷上限 96 KiB，内容保存上限 1 MiB，其余上限 16 KiB。阶段评审与设计版本批准要求本机用户身份。
+`taskdock project create --kind game --dir-mode metadata_only --name ...` 建立游戏项目。`project item` 管理事项，`game content` 管理策划对象，`game design` 管理设计版本，`game lifecycle` 管理项目阶段。生命周期与策划的新增操作通过 CLI 开放，并出现在 `domain manifest`。读取要求 `projects.read`，写入要求 `projects.write`，注册 Agent 均须取得项目授权。新增写命令使用 camelCase，证据登记载荷上限 96 KiB，内容保存及玩家需求创建/更新上限 1 MiB，其余上限 16 KiB。长文本使用 `--payload-file`。阶段评审与设计版本批准要求本机用户身份。
 
 | 命令组 | 子命令 | 参数与结果 |
 | --- | --- | --- |
@@ -263,11 +263,11 @@ taskdock development build-trace list --project-id <开发项目ID> --task-id <�
 | `game design` | `create` | `objectId`、当前对象 `expectedRevision`、可选 `summary`，保存当前对象的设计草案快照 |
 | `game design` | `approve` | 已阅读版本的 `id` 和 `expectedContentHash`，指纹变更后需重新核对 |
 
-新项目从 `concept` 开始，后续为 `pre_production`、`prototype`、`vertical_slice`、`production`、`alpha`、`beta`、`release`、`live_ops`、`retired`。阶段门禁要求以 `gate.requirements` 的当前响应为准。`brief` 对应立项材料，`design` 可关联已批准的本项目设计版本。`build` 和 `test` 使用 `game build create` 与 `game test create` 返回的台账 ID，测试须与同一候选构建对应。构建和测试登记保留 `unverified` 来源信息，阶段批准会保留人工审核意见。
+新项目从 `concept` 开始，后续为 `pre_production`、`prototype`、`vertical_slice`、`production`、`alpha`、`beta`、`release`、`live_ops`、`retired`。阶段门禁要求以 `gate.requirements` 的当前响应为准。`brief` 对应立项材料，可选用 `referenceId` 引用本项目玩家需求；引用后的需求内容变化会使当前依据失效，未引用需求的既有材料保持兼容。`design` 可关联已批准的本项目设计版本。`build` 和 `test` 使用 `game build create` 与 `game test create` 返回的台账 ID，测试须与同一候选构建对应。构建和测试登记保留 `unverified` 来源信息，阶段批准会保留人工审核意见。
 
 生命周期写命令返回更新后的阶段、门禁和最新记录。使用 `get` 读取近期记录，使用 `history` 翻查更早的活动与证据。
 
-本机用户调用 `game lifecycle`、`game content` 和 `game design` 的写命令时，24 小时内以原 `--request-id`、原项目和原载荷重试会返回成功时保存的结果。复用请求 ID 提交不同内容会返回冲突。本机用户和注册 Agent 的请求 ID 分别生效，回放时仍按当前项目状态检查访问权限。
+本机用户调用 `game lifecycle`、`game content`、`game design` 和 `game requirement` 的写命令时，24 小时内以原 `--request-id`、原项目和原载荷重试会返回成功时保存的结果。复用请求 ID 提交不同内容会返回冲突。本机用户和注册 Agent 的请求 ID 分别生效，回放时仍按当前项目状态检查访问权限。
 
 `release` 先登记 `release_plan` 和同构建 `test`，在计划内填写外部 CI 或包库中的产物定位 `artifactRef` 与产物的 64 位十六进制 SHA-256 摘要。本机评审批准候选后仍处于 `release`。外部发布完成后登记 `release_receipt`，提供回执来源、获批构建 ID 和实际发布包的 `artifactSha256`。回执中的构建和产物摘要须与获批候选一致，再由本机评审确认进入运营。`feedback` 可用于运营回流，`iterate` 开启新一轮并重新满足对应门禁。`operations` 登记运营复盘与停运计划，批准后进入 `retired`，项目档案随后可由 `project update --status archived` 归档。平台发布与实际构建测试由外部工具完成，CLI 管理登记、证据关系和审批状态。
 
@@ -283,6 +283,33 @@ taskdock --json game lifecycle record --project-id $project --request-id ([guid]
 ```
 
 在 Windows 的 Visual Studio C++ 开发环境中，从仓库根目录运行 `cargo +stable-x86_64-pc-windows-msvc test --locked --manifest-path src-tauri/Cargo.toml --test game_lifecycle_cli -- --nocapture`。测试在 `tmp/acceptance/game-lifecycle-cli` 使用独立数据库和本轮凭据。
+
+### 游戏玩家需求追溯
+
+`game requirement` 通过 CLI 和 `domain manifest` 开放，读取要求 `projects.read`，写入要求 `projects.write`，注册 Agent 还须取得目标项目授权。所有命令使用 `--project-id ID`；写命令使用 `--payload` / `--payload-file`，载荷不接受 `projectId`。未传 `--request-id` 时 CLI 自动生成；需要超时重试时显式传入稳定 ID，以原项目、ID 和原载荷重试可回放成功结果。`create/update` 载荷上限 1 MiB，容纳最多 50 条多语言验收标准，长文本使用 `--payload-file`；`link/unlink` 上限 16 KiB。归档项目可读，不可新增、修改或增删关联。
+
+| 子命令 | 参数与结果 |
+|---|---|
+| `list` | `--limit/--offset` 分页，默认 50 条、上限 200；返回需求列表和分页信息 |
+| `get` | `--requirement-id ID`；返回 `requirement`、`readOnly` 和四类 `links` 的来源详情 |
+| `targets` | `--kind design_version\|workspace_item\|test\|release_receipt`，分页默认 50 条、上限 200；返回同项目可选来源及真实状态 |
+| `create` | 载荷为 `title`、`problem`、`goal`、`acceptanceCriteria`；返回新需求 |
+| `update` | 完整需求字段，加 `id`、`expectedRevision`；过期 revision 返回冲突 |
+| `link/unlink` | `id`、`kind`、`targetId`；返回需求，重复关联与解除不存在的关联不重复修改 |
+
+来源关联必须显式选择，保存稳定 ID；不存在或失效的来源保留原 ID 与原因。`valid` 只表示引用完整性，不表示测试成功或需求完成。验收标准为 1–50 条可测文本，需求内容字段及数据库兼容规则见[游戏数据字典](../game-workspace/04-领域模型与数据字典.md#28-玩家需求与显式关联v139)。需求正文变化会使已引用它的 `brief` 内容指纹过期，关联增删不会。
+
+Debug 桌面可用 `task-dock --cli <同样参数>` 调用与独立 `taskdock.exe` 完全相同的 CLI 入口，适用于单构建 Dev 的同版联调。
+
+例如，先写入 UTF-8 JSON 文件，再创建需求并显式关联制作事项：
+
+```powershell
+taskdock --json game requirement create --project-id $project --request-id $createRequest --payload-file $requirementPayload
+taskdock --json game requirement link --project-id $project --request-id $linkRequest --payload-file $linkPayload
+taskdock --json game requirement get --project-id $project --requirement-id $requirementId
+```
+
+其中需求载荷为 `{"title":"闪避可预期","problem":"玩家难以判断无敌窗口","goal":"明确提示并稳定触发闪避反馈","acceptanceCriteria":["提示覆盖完整无敌窗口"]}`，关联载荷为 `{"id":"需求ID","kind":"workspace_item","targetId":"本项目制作事项ID"}`。这些操作只登记与关联研发事实，不执行引擎或自动完成验收。Breaking Change: No。
 
 ### 开发事项（2026-11-28）
 
