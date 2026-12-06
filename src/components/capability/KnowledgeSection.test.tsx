@@ -965,7 +965,7 @@ describe("KnowledgeSection 专项整改", () => {
       hits: [hit],
     });
     await renderList();
-    expect(screen.getByText("文档 2")).toBeTruthy();
+    expect(await screen.findByText("文档 2")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Alpha" } });
     expect(screen.getByText(/检索草稿未提交/)).toBeTruthy();

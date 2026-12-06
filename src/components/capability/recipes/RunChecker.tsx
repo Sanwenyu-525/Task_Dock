@@ -19,6 +19,7 @@ import {
   type Translator,
 } from "./shared";
 import { formatCapabilityTime } from "../formatTime";
+import RecipeStepOutput from "./RecipeStepOutput";
 
 export interface RunCheckerProps {
   t: Translator;
@@ -29,6 +30,7 @@ export interface RunCheckerProps {
   prepareError: string | null;
   preparing: boolean;
   savedVersion: string | null;
+  dirty: boolean;
   runDetail: CapabilityRecipeRun | null;
   runs: CapabilityRecipeRunPage | null;
   running: boolean;
@@ -48,6 +50,7 @@ export default function RunChecker({
   prepareError,
   preparing,
   savedVersion,
+  dirty,
   runDetail,
   runs,
   running,
@@ -76,12 +79,14 @@ export default function RunChecker({
         {scopeKind === "global" ? (
           <p className="cap-muted">{t("cap.recipe.globalScopeNote")}</p>
         ) : null}
-        <label className="rcp-run-project">
+        {scopeKind === "project" ? <p>{t("cap.recipe.fixedRunProject", {
+          name: projects.find(project => project.id === runProjectId)?.name ?? runProjectId,
+        })}</p> : <label className="rcp-run-project">
           {t("cap.recipe.selectProject")}
           <Select
             value={runProjectId}
             options={[
-              { value: "", label: t("cap.recipe.noProject") },
+              { value: "", label: t("cap.recipe.globalResources") },
               ...projects.map((project) => ({ value: project.id, label: project.name })),
             ]}
             onChange={onProjectChange}
@@ -89,16 +94,17 @@ export default function RunChecker({
             block
             disabled={busy || running}
           />
-        </label>
+        </label>}
         <button
           type="button"
           className="btn sm primary"
-          disabled={busy || running || preparing}
+          disabled={busy || running || preparing || dirty || !savedVersion}
           onClick={onRunClick}
         >
           <Play size={12} aria-hidden="true" />{" "}
           {preparing || busy ? t("cap.recipe.running") : t("cap.recipe.run")}
         </button>
+        {dirty || !savedVersion ? <p className="cap-muted">{t("cap.recipe.saveBeforeRun")}</p> : null}
       </div>
 
       {prepareError ? (
@@ -165,6 +171,7 @@ export default function RunChecker({
             ) : null}
           </div>
           {runDetail.error ? <span className="cap-danger">{runDetail.error}</span> : null}
+          <span className="cap-muted">{formatCapabilityTime(runDetail.startedAt)}</span>
           {runDetail.steps.map((step) => (
             <div key={step.index} className="cap-step">
               <div className="cap-step-head">
@@ -181,7 +188,7 @@ export default function RunChecker({
               ) : null}
               {step.detail ? <span className="cap-danger">{t("cap.recipe.stepError", { error: step.detail })}</span> : null}
               <div className="cap-muted">{t("cap.recipe.stepOutput")}</div>
-              <pre className="cap-content">{JSON.stringify(step.output, null, 2)}</pre>
+              <RecipeStepOutput t={t} step={step} />
             </div>
           ))}
         </div>
@@ -198,6 +205,7 @@ export default function RunChecker({
                 key={item.id}
                 type="button"
                 className="cap-hit"
+                aria-pressed={runDetail?.id === item.id}
                 disabled={running || busy}
                 onClick={() => onOpenRun(item.id)}
               >

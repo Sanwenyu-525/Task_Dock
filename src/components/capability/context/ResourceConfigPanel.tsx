@@ -4,6 +4,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import { Select } from "../../ui";
+import { pickerScopeLabel } from "../pickerScopeLabel";
 import type {
   CapabilityContextConfig,
   CapabilityPickerOptions,
@@ -15,6 +16,7 @@ export interface ResourceConfigPanelProps {
   t: Translator;
   draft: ContextDraft;
   options: CapabilityPickerOptions | null;
+  optionsLoading: boolean;
   projects: readonly { id: string; name: string }[];
   busy: boolean;
   onDraftPatch: (patch: Partial<ContextDraft>) => void;
@@ -26,6 +28,7 @@ export default function ResourceConfigPanel({
   t,
   draft,
   options,
+  optionsLoading,
   projects,
   busy,
   onDraftPatch,
@@ -35,13 +38,13 @@ export default function ResourceConfigPanel({
   const kbOptions: PickerOption[] = (options?.knowledgeBases ?? []).map((kb) => ({
     value: kb.id,
     label: kb.name,
-    hint: t("cap.ctx.scopeHint", { scope: kb.scope }),
+    hint: t("cap.ctx.scopeHint", { scope: pickerScopeLabel(t, kb.scope) }),
   }));
 
   const skillOptions: PickerOption[] = (options?.skills ?? []).map((skill) => ({
     value: skill.id,
     label: skill.name,
-    hint: `${t("cap.ctx.scopeHint", { scope: skill.scope })} · ${riskLabel(t, skill.riskLevel)}`,
+    hint: `${t("cap.ctx.scopeHint", { scope: pickerScopeLabel(t, skill.scope) })} · ${riskLabel(t, skill.riskLevel)}`,
   }));
 
   const toolOptions: PickerOption[] = (options?.mcpTools ?? []).map((tool) => ({
@@ -136,6 +139,7 @@ export default function ResourceConfigPanel({
 
       <div className="cap-card">
         <div className="cap-card-title">{t("cap.ctx.bindKb")}</div>
+        {draft.projectId && <p className="cap-muted">{t("cap.ctx.projectKnowledgeHint")}</p>}
         <ResourcePicker
           t={t}
           options={kbOptions}
@@ -143,6 +147,7 @@ export default function ResourceConfigPanel({
           onChange={(kbIds) => onConfigPatch({ kbIds })}
           ariaLabel={t("cap.ctx.pickKb")}
           disabled={busy}
+          loading={optionsLoading}
         />
       </div>
 
@@ -155,6 +160,7 @@ export default function ResourceConfigPanel({
           onChange={(skillIds) => onConfigPatch({ skillIds })}
           ariaLabel={t("cap.ctx.pickSkills")}
           disabled={busy}
+          loading={optionsLoading}
         />
       </div>
 
@@ -167,6 +173,7 @@ export default function ResourceConfigPanel({
           onChange={onToolChange}
           ariaLabel={t("cap.ctx.pickTools")}
           disabled={busy}
+          loading={optionsLoading}
         />
       </div>
 
@@ -179,6 +186,7 @@ export default function ResourceConfigPanel({
           onChange={(taskIds) => onConfigPatch({ taskIds })}
           ariaLabel={t("cap.ctx.pickTasks")}
           disabled={busy}
+          loading={optionsLoading}
         />
       </div>
     </div>

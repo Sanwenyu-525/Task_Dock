@@ -2,6 +2,17 @@
 // Only keys added by the D1 knowledge workbench; legacy keys remain in capture.ts.
 
 export const messages = {
+  "cap.kb.link.nameUnavailable": "Name unavailable",
+  "cap.kb.link.annotation": "Label: {label}",
+  "cap.kb.link.savedLabelHint": "Showing saved label; not matched to current options · ID: {id}",
+  "cap.kb.link.unresolvedHint": "Target name has not been resolved · ID: {id}",
+  "cap.kb.usage.title": "Use in AI tasks",
+  "cap.kb.usage.hint": "Bind this knowledge base in Project context, or add a Knowledge search step in Capability recipes. To use a global base in a project, first link its documents to that project under Linked resources.",
+  "cap.kb.import.documents": "Documents from this import",
+  "cap.kb.import.documentsTruncated": "Showing {shown} of {total} documents here. Find the rest in the knowledge base document list.",
+  "cap.kb.import.viewDocument": "View document",
+  "cap.kb.import.openDocument": "View document: {title}",
+  "cap.kb.link.projectScopeHint": "In the project view, link only this project or its tasks. Manage other link types in All or Global.",
   // ── Left column: scope navigation and stats ──
   "cap.kb.nav.title": "Knowledge navigation",
   "cap.kb.nav.globalStats": "Global stats",

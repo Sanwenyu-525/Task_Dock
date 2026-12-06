@@ -1,4 +1,5 @@
 export const messages = {
+  "cap.ctx.projectKnowledgeHint": "This project can use its own documents. To include a document from a global library, open the document and link it to this project under Related resources.",
   // Capability center context workspace v118 messages (per-domain file).
 
   // ── Profile list ──────────────────────────────────────────────
@@ -8,9 +9,9 @@ export const messages = {
   "cap.ctx.defaultBadge": "Default",
   "cap.ctx.setDefault": "Set as default",
   "cap.ctx.defaultDeleteHint":
-    "This profile is the explicit default for its project. After deletion the project has no default profile; tasks without an explicit binding fall back to the safe fallback policy.",
+    "This profile is the explicit default for its scope. After deletion the scope has no default profile; tasks without an explicit binding fall back to the safe fallback policy.",
   "cap.ctx.entrySummary": "{kb} KB · {skills} skills · {tools} tools · {tasks} tasks",
-  "cap.ctx.setDefaultDone": "Profile set as project default",
+  "cap.ctx.setDefaultDone": "Profile set as default for this scope",
   "cap.ctx.setDefaultError": "Set as default failed: {error}",
   "cap.ctx.nameRequired": "Profile name cannot be empty",
   "cap.ctx.orphanHint": "The original project was deleted. Confirm bound resources are still available before converting to global.",
@@ -24,6 +25,9 @@ export const messages = {
   "cap.ctx.pickerSearch": "Search candidates…",
   "cap.ctx.pickerEmpty": "No options available",
   "cap.ctx.pickerSelected": "{count} selected",
+  "cap.ctx.pickerReference": "Resource reference: {id}",
+  "cap.ctx.pickerUnavailable": "Unavailable in this scope. Remove it and select again.",
+  "cap.ctx.profileUsageHint": "Save a profile to set it as the default or bind it to a task. Use “View task context” below to see the context that task actually uses.",
   "cap.ctx.scopeHint": "Scope: {scope}",
   "cap.ctx.riskHint": "Risk: {risk}",
   "cap.ctx.optionsLoading": "Loading candidates…",
@@ -34,7 +38,7 @@ export const messages = {
   "cap.ctx.previewRun": "Refresh preview",
   "cap.ctx.previewLoading": "Assembling…",
   "cap.ctx.previewError": "Assembly preview failed: {error}",
-  "cap.ctx.previewEmpty": "No preview yet. Adjust resource bindings and click “Assemble preview”.",
+  "cap.ctx.previewEmpty": "No preview yet. Adjust resource bindings and click “Refresh preview”.",
   "cap.ctx.previewProfile": "Profile: {name}",
   "cap.ctx.previewProject": "Project: {project}",
   "cap.ctx.previewNoProject": "Project: none",

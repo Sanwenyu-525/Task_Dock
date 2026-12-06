@@ -168,6 +168,34 @@ async function openRecipe() {
 }
 
 beforeEach(() => resetMocks(blockedPlan));
+
+it("从配方读出检索来源和笔记去向，运行后列表和详情显示同一结果", async () => {
+  resetMocks({ ...confirmPlan, steps: [] });
+  const completed = { ...runningRun, status: "succeeded", steps: [
+    { index: 0, stepType: "knowledge_search", status: "succeeded", detail: "", durationMs: 3,
+      output: { query: "回滚", total: 4, hits: [{ title: "上线检查", snippet: "安装后无法启动时回滚。" }] } },
+    { index: 1, stepType: "save_note", status: "succeeded", detail: "", durationMs: 1,
+      output: { noteId: "note-1", title: "发布核对" } },
+  ] };
+  api.capabilityRecipeGet.mockResolvedValue({ ...recipeDetail, steps: [
+    { type: "knowledge_search", kbIds: ["kb1"], query: "回滚", limit: 1 }, { type: "save_note", title: "发布核对" },
+  ] });
+  api.capabilityRecipeRuns.mockResolvedValueOnce({ ...runsPage, total: 0, items: [] })
+    .mockResolvedValue({ ...runsPage, items: [completed] });
+  api.capabilityRecipeRun.mockResolvedValue(completed);
+  api.capabilityRecipeRunGet.mockResolvedValue(completed);
+  render(<RecipesSection />);
+  const row = (await screen.findByText("周报流程")).closest("button")!;
+  fireEvent.click(row);
+  expect(await screen.findByText(/从产品手册检索.*回滚/)).toBeTruthy();
+  expect(screen.getByText(/前面步骤的输出保存为笔记《发布核对》/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "执行" }));
+  expect(await screen.findByText("已保存笔记《发布核对》")).toBeTruthy();
+  expect(screen.getByText("“回滚”匹配 4 条，返回 1 条")).toBeTruthy();
+  expect(screen.getByText("上线检查")).toBeTruthy();
+  expect(within(row).getByText("成功")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "打开笔记" })).toBeTruthy();
+});
 afterEach(cleanup);
 
 describe("RecipesSection v118", () => {

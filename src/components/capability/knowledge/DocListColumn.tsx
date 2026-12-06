@@ -42,6 +42,7 @@ import {
   type Translator,
 } from "./shared";
 import { formatCapabilityTime } from "../formatTime";
+import KnowledgeListHeader from "./KnowledgeListHeader";
 
 interface DocListColumnProps {
   t: Translator;
@@ -57,7 +58,7 @@ interface DocListColumnProps {
   globalKbCount: number | null;
   onRetryLists: () => void;
   onNewKb: () => void;
-  onRetryDocs: () => void;
+  onLoadDocs: (kbId: string, append: boolean) => void;
   activeDocId: string | null;
   searchDraft: string;
   onSearchDraftChange: (value: string) => void;
@@ -81,7 +82,6 @@ interface DocListColumnProps {
   kbBusy: boolean;
   onEditKb: () => void;
   onDeleteKb: () => void;
-  onLoadMore: () => void;
   onBackToNav: () => void;
 }
 
@@ -101,7 +101,7 @@ export default function DocListColumn({
   globalKbCount,
   onRetryLists,
   onNewKb,
-  onRetryDocs,
+  onLoadDocs,
   activeDocId,
   searchDraft,
   onSearchDraftChange,
@@ -125,7 +125,6 @@ export default function DocListColumn({
   kbBusy,
   onEditKb,
   onDeleteKb,
-  onLoadMore,
   onBackToNav,
 }: DocListColumnProps) {
   if (!base) {
@@ -208,17 +207,13 @@ export default function DocListColumn({
 
   return (
     <div className="cap-col kb-docs">
-      <div className="cap-col-head">
-        <span className="cap-ellipsis">{base.name}</span>
-        <span className="cap-inline">
-          <span className={`cap-muted kb-doc-total${searchMode ? " is-search" : ""}`}>
-            {displayTotal}
-          </span>
-          <button type="button" className="btn xs kb-back" onClick={onBackToNav}>
-            <ArrowLeft size={12} aria-hidden="true" /> {t("cap.kb.backToNav")}
-          </button>
-        </span>
-      </div>
+      <KnowledgeListHeader
+        t={t}
+        base={base}
+        totalLabel={displayTotal}
+        searchMode={searchMode}
+        onBackToNav={onBackToNav}
+      />
 
       {!emptyKb ? (
         <div
@@ -418,7 +413,7 @@ export default function DocListColumn({
               title={t("cap.kb.docsLoadError")}
               hint={docsError}
               action={
-                <button type="button" className="btn sm" onClick={onRetryDocs}>
+                <button type="button" className="btn sm" onClick={() => onLoadDocs(base.id, false)}>
                   {t("common.retry")}
                 </button>
               }
@@ -497,7 +492,7 @@ export default function DocListColumn({
             <button
               type="button"
               className="btn xs kb-load-more"
-              onClick={onLoadMore}
+              onClick={() => onLoadDocs(base.id, true)}
               disabled={docsLoading || docsMoreBusy}
             >
               {docsMoreBusy ? t("cap.kb.loading") : t("cap.kb.more")}

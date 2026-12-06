@@ -29,6 +29,8 @@ interface ImportDialogProps {
   kbId: string | null;
   onClose: () => void;
   onSubmitted: (report: KnowledgeImportReport) => void;
+  onOpenDocument: (docId: string) => void;
+  canOpenDocument: () => boolean;
 }
 
 const ITEM_STATUS_TONE: Record<KnowledgeImportItem["status"], "success" | "warning" | "neutral" | "danger"> = {
@@ -37,6 +39,8 @@ const ITEM_STATUS_TONE: Record<KnowledgeImportItem["status"], "success" | "warni
   duplicate: "neutral",
   failed: "danger",
 };
+
+const MAX_RESULT_DOCUMENTS = 20;
 
 const ITEM_STATUS_KEY: Record<KnowledgeImportItem["status"],
   | "cap.kb.import.item.imported"
@@ -56,6 +60,8 @@ export default function ImportDialog({
   kbId,
   onClose,
   onSubmitted,
+  onOpenDocument,
+  canOpenDocument,
 }: ImportDialogProps) {
   const [mode, setMode] = useState<KnowledgeSourceMode>("reference");
   const [path, setPath] = useState("");
@@ -213,7 +219,7 @@ export default function ImportDialog({
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
+            {report ? t("common.close") : t("common.cancel")}
           </button>
           <button type="button" className="btn primary" disabled={busyNow} onClick={() => void submit()}>
             {t("cap.import")}
@@ -328,12 +334,43 @@ export default function ImportDialog({
         {report ? (
           <div className="kb-import-report">
             <div className="cap-card-title">{t("cap.kb.import.reportTitle")}</div>
-            <div className="kb-import-summary">
+            <div className="kb-import-summary" role="status">
               <span>{t("cap.kb.import.item.imported")}: {report.imported}</span>
               <span>{t("cap.kb.import.item.skipped")}: {report.skipped}</span>
               <span>{t("cap.kb.import.item.duplicate")}: {report.duplicates}</span>
               <span>{t("cap.kb.import.item.failed")}: {report.failed}</span>
             </div>
+            {report.documents.length > 0 ? (
+              <div className="kb-import-documents">
+                <div className="cap-card-title">{t("cap.kb.import.documents")}</div>
+                {report.documents.slice(0, MAX_RESULT_DOCUMENTS).map((doc) => (
+                  <div key={doc.id} className="kb-import-document">
+                    <span className="cap-ellipsis" data-tip={doc.title}>{doc.title}</span>
+                    <button
+                      type="button"
+                      className="btn xs"
+                      disabled={busyNow}
+                      aria-label={t("cap.kb.import.openDocument", { title: doc.title })}
+                      onClick={() => {
+                        if (!canOpenDocument()) return;
+                        onClose();
+                        onOpenDocument(doc.id);
+                      }}
+                    >
+                      {t("cap.kb.import.viewDocument")}
+                    </button>
+                  </div>
+                ))}
+                {report.documents.length > MAX_RESULT_DOCUMENTS ? (
+                  <p className="cap-muted">
+                    {t("cap.kb.import.documentsTruncated", {
+                      shown: MAX_RESULT_DOCUMENTS,
+                      total: report.documents.length,
+                    })}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {report.imported + report.skipped + report.duplicates + report.failed >
             report.items.length ? (
               <p className="cap-muted">

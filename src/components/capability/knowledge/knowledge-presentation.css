@@ -1,0 +1,60 @@
+/* 知识库用途、导入文档结果及关联对象呈现；布局骨架继续归 knowledge.css。 */
+.kb-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.kb-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.kb-usage {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-secondary);
+}
+
+.kb-usage summary {
+  cursor: pointer;
+}
+
+.kb-usage p {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.kb-link-target {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kb-link-identity {
+  font-size: var(--font-size-micro);
+}
+
+.kb-import-documents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.kb-import-document {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.kb-import-document > button {
+  flex-shrink: 0;
+}

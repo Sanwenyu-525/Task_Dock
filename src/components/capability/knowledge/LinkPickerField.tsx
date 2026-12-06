@@ -49,12 +49,15 @@ const KIND_LABEL_KEY: Record<TargetKind,
 interface LinkPickerFieldProps {
   t: Translator;
   projectId?: string | null;
+  ownerProjectId?: string | null;
   disabled?: boolean;
   /** 返回 true 表示父组件已完成添加；失败保留用户当前选择。 */
   onAdd: (kind: TargetKind, targetId: string, label: string) => Promise<boolean>;
+  /** 复用本字段已加载的候选，让详情解析关联名称；不额外读取每个目标。 */
+  onOptionsLoaded?: (kind: TargetKind, options: ReadonlyArray<PickerOption>) => void;
 }
 
-export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkPickerFieldProps) {
+export default function LinkPickerField({ t, projectId, ownerProjectId, disabled, onAdd, onOptionsLoaded }: LinkPickerFieldProps) {
   const [kind, setKind] = useState<TargetKind>("task");
   const [targetId, setTargetId] = useState("");
   const [label, setLabel] = useState("");
@@ -63,7 +66,10 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const supported = SUPPORTED_KINDS.includes(kind);
+  // 项目视图只展示本项目可见的关联，避免保存后被 read_links 过滤掉。
+  const visibleKind = projectId && kind !== "task" && kind !== "project" ? "task" : kind;
+  const supported = SUPPORTED_KINDS.includes(visibleKind);
+  const targetProjectId = projectId ?? ownerProjectId;
 
   useEffect(() => {
     if (disabled) return;
@@ -74,28 +80,31 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
     }
     let cancelled = false;
     setLoadingOptions(true);
+    setOptions([]);
     setOptionsError(null);
     void (async () => {
       try {
         let next: PickerOption[] = [];
-        if (kind === "task") {
+        if (visibleKind === "task") {
           const picked = await capabilityPickerOptions(projectId ?? null);
           next = picked.tasks.map((task) => ({
             value: task.id,
             label: task.title,
             hint: task.status,
           }));
-        } else if (kind === "project") {
+        } else if (visibleKind === "project") {
           const response = await workspaceProjectList();
-          next = response.projects.map((project) => ({ value: project.id, label: project.name }));
-        } else if (kind === "note") {
+          next = response.projects
+            .filter((project) => !targetProjectId || project.id === targetProjectId)
+            .map((project) => ({ value: project.id, label: project.name }));
+        } else if (visibleKind === "note") {
           const notes = await notesList({ limit: 50 });
           next = notes.map((note) => ({
             value: note.id,
             label: note.title,
             hint: note.excerpt,
           }));
-        } else if (kind === "workflow") {
+        } else if (visibleKind === "workflow") {
           const workflows = await workflowList();
           next = workflows.map((workflow) => ({
             value: workflow.id,
@@ -103,11 +112,15 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
             hint: workflow.description,
           }));
         }
-        if (!cancelled) setOptions(next);
+        if (!cancelled) {
+          setOptions(next);
+          onOptionsLoaded?.(visibleKind, next);
+        }
       } catch (e) {
         if (!cancelled) {
           setOptions([]);
           setOptionsError(errorMessage(e));
+          onOptionsLoaded?.(visibleKind, []);
         }
       } finally {
         if (!cancelled) setLoadingOptions(false);
@@ -116,7 +129,7 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
     return () => {
       cancelled = true;
     };
-  }, [kind, projectId, disabled, supported]);
+  }, [visibleKind, projectId, targetProjectId, disabled, supported, onOptionsLoaded]);
 
   function handleKindChange(next: string) {
     if (submitting) return;
@@ -131,11 +144,14 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
     if (disabled || submitting) return;
     if (!supported) return;
     const target = targetId.trim();
-    if (!target) return;
+    const selected = options.find((option) => option.value === target);
+    if (!target || loadingOptions || !selected) return;
     setSubmitting(true);
     try {
       // 等待父组件真实完成添加：成功才清空，失败（false/抛出）保留选择与 label。
-      const ok = await onAdd(kind, target, label.trim());
+      // 空标签保存所选对象的名称快照；自定义标签仍保持用户原意。
+      const savedLabel = label.trim() || Array.from(selected.label.replace(/\p{Cc}/gu, " ")).slice(0, 120).join("");
+      const ok = await onAdd(visibleKind, target, savedLabel);
       if (ok) {
         setTargetId("");
         setLabel("");
@@ -151,11 +167,10 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
     <div className="kb-link-picker">
       <div className="cap-inline">
         <Select
-          value={kind}
-          options={(Object.keys(KIND_LABEL_KEY) as TargetKind[]).map((item) => ({
-            value: item,
-            label: t(KIND_LABEL_KEY[item]),
-          }))}
+          value={visibleKind}
+          options={(Object.keys(KIND_LABEL_KEY) as TargetKind[])
+            .filter((item) => !projectId || item === "task" || item === "project")
+            .map((item) => ({ value: item, label: t(KIND_LABEL_KEY[item]) }))}
           onChange={handleKindChange}
           ariaLabel={t("cap.doc.linkTarget")}
           size="sm"
@@ -169,12 +184,13 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
           searchPlaceholder={t("cap.kb.link.pickerPlaceholder")}
           ariaLabel={t("cap.kb.link.pickerPlaceholder")}
           size="sm"
-          disabled={disabled || submitting || !supported}
+          disabled={disabled || submitting || !supported || loadingOptions}
         />
       </div>
+      {projectId ? <p className="cap-muted">{t("cap.kb.link.projectScopeHint")}</p> : null}
       {!supported ? (
         <p className="cap-muted">
-          {kind === "agent_session" ? t("cap.kb.link.unsupported.session") : t("cap.kb.link.unsupported.file")}
+          {visibleKind === "agent_session" ? t("cap.kb.link.unsupported.session") : t("cap.kb.link.unsupported.file")}
         </p>
       ) : loadingOptions ? (
         <p className="cap-muted">{t("cap.kb.link.optionsLoading")}</p>
@@ -196,7 +212,7 @@ export default function LinkPickerField({ t, projectId, disabled, onAdd }: LinkP
       <button
         type="button"
         className="btn sm"
-        disabled={disabled || submitting || !supported || !targetId.trim()}
+        disabled={disabled || submitting || !supported || loadingOptions || !options.some((option) => option.value === targetId)}
         onClick={() => void submit()}
       >
         <Link2 size={12} aria-hidden="true" />

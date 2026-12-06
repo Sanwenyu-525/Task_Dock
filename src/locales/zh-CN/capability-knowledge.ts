@@ -2,6 +2,17 @@
 // 仅承载 D1 知识库工作台新增键；历史键仍在 capture.ts，本文件不重复定义。
 
 export const messages = {
+  "cap.kb.link.nameUnavailable": "名称未解析",
+  "cap.kb.link.annotation": "标签：{label}",
+  "cap.kb.link.savedLabelHint": "名称来自已保存标签，尚未匹配当前候选 · 标识：{id}",
+  "cap.kb.link.unresolvedHint": "尚未取得目标名称 · 标识：{id}",
+  "cap.kb.usage.title": "如何用于 AI 任务",
+  "cap.kb.usage.hint": "在「项目上下文」中绑定知识库，或在「能力配方」中添加「知识检索」步骤。全局库用于项目时，可先在文档的「关联资源」中关联该项目。",
+  "cap.kb.import.documents": "本次生成的文档",
+  "cap.kb.import.documentsTruncated": "此处展示前 {shown} / {total} 篇文档，其余文档可在知识库列表查看。",
+  "cap.kb.import.viewDocument": "查看文档",
+  "cap.kb.import.openDocument": "查看文档：{title}",
+  "cap.kb.link.projectScopeHint": "当前项目视图只支持关联本项目及其任务；其他类型请在「全部」或「全局」视图管理。",
   // ── 左栏：作用域导航与统计 ──
   "cap.kb.nav.title": "知识库导航",
   "cap.kb.nav.globalStats": "全局统计",

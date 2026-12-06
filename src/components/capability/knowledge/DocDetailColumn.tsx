@@ -6,7 +6,7 @@
 //! - 索引诊断展示真实元信息与分块（KnowledgeChunkList，按需加载）；
 //! - 关联继续复用 LinkPickerField，不提供手输内部 ID。
 
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { ArrowLeft, Link2, RefreshCw, Trash2, X } from "lucide-react";
 import { EmptyState, StatusBadge } from "../../ui";
 import type {
@@ -36,6 +36,7 @@ interface DocDetailColumnProps {
   error: string | null;
   base: KnowledgeBase | null;
   projectId: string | null;
+  projects?: ReadonlyArray<{ id: string; name: string }>;
   docBusy: boolean;
   linksBusy: boolean;
   lastHitOffset: number | null;
@@ -65,6 +66,7 @@ export default function DocDetailColumn({
   error,
   base,
   projectId,
+  projects = [],
   docBusy,
   linksBusy,
   lastHitOffset,
@@ -77,12 +79,23 @@ export default function DocDetailColumn({
   onAddLink,
   onNotice,
 }: DocDetailColumnProps) {
-  const [tab, setTab] = useState<KnowledgeDetailTab>("content");
+  const [tabSelection, setTabSelection] = useState<{ docId: string | undefined; tab: KnowledgeDetailTab }>({
+    docId: doc?.id, tab: "content",
+  });
+  const tab = tabSelection.docId === doc?.id ? tabSelection.tab : "content";
+  const [linkNames, setLinkNames] = useState<Record<string, string>>({});
+  const cacheLinkNames = useCallback((kind: KnowledgeLink["targetKind"], options: ReadonlyArray<{ value: string; label: string }>) => {
+    setLinkNames((current) => ({
+      ...Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(`${kind}:`))),
+      ...Object.fromEntries(options.map((option) => [`${kind}:${option.value}`, option.label])),
+    }));
+  }, []);
 
-  // 文档切换（含加载中置空）时在提交阶段回到内容 Tab，
-  // 避免旧文档的诊断/关联状态在新文档首帧短暂显示。
+  // 文档身份变化的首帧即使用内容 Tab，提交时清理选择与名称缓存，
+  // 避免短暂挂载旧 Tab，也避免多发一次候选读取。
   useLayoutEffect(() => {
-    setTab("content");
+    setTabSelection({ docId: doc?.id, tab: "content" });
+    setLinkNames({});
   }, [doc?.id]);
 
   const stable = !!doc && !loading && !error;
@@ -173,7 +186,7 @@ export default function DocDetailColumn({
                 role="tab"
                 aria-selected={tab === item}
                 className={`btn xs${tab === item ? " primary" : ""}`}
-                onClick={() => setTab(item)}
+                onClick={() => setTabSelection({ docId: doc.id, tab: item })}
               >
                 {t(TAB_LABEL_KEY[item])}
               </button>
@@ -248,30 +261,47 @@ export default function DocDetailColumn({
                     <p className="cap-muted">{t("cap.kb.link.emptyHint")}</p>
                   ) : (
                     <div className="kb-link-list">
-                      {doc.links.map((link) => (
-                        <div key={link.id} className="cap-inline">
-                          <span className="cap-muted">
-                            {linkKindLabel(t, link.targetKind)}
-                            {link.label ? ` · ${link.label}` : ""}
-                          </span>
-                          <button
-                            type="button"
-                            className="icon-btn sm"
-                            aria-label={t("cap.doc.removeLink")}
-                            disabled={linksBusy}
-                            onClick={() => onRemoveLink(link.id)}
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ))}
+                      {doc.links.map((link) => {
+                        const targetName = (link.targetKind === "project"
+                          ? projects.find((project) => project.id === link.targetId)?.name
+                          : undefined) ?? linkNames[`${link.targetKind}:${link.targetId}`];
+                        return (
+                          <div key={link.id} className="cap-inline">
+                            <div className="kb-link-target">
+                              <span className="cap-list-title">
+                                {linkKindLabel(t, link.targetKind)} · {targetName || link.label || t("cap.kb.link.nameUnavailable")}
+                              </span>
+                              {targetName && link.label && link.label !== targetName ? (
+                                <span className="cap-muted">{t("cap.kb.link.annotation", { label: link.label })}</span>
+                              ) : null}
+                              {!targetName ? (
+                                <span className="cap-muted kb-link-identity">
+                                  {t(link.label ? "cap.kb.link.savedLabelHint" : "cap.kb.link.unresolvedHint", { id: link.targetId })}
+                                </span>
+                              ) : null}
+                            </div>
+                            <button
+                              type="button"
+                              className="icon-btn sm"
+                              aria-label={t("cap.doc.removeLink")}
+                              disabled={linksBusy}
+                              onClick={() => onRemoveLink(link.id)}
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   <LinkPickerField
+                    key={doc.id}
                     t={t}
                     projectId={projectId}
+                    ownerProjectId={base?.projectId ?? base?.workspaceId}
                     disabled={linksBusy}
                     onAdd={onAddLink}
+                    onOptionsLoaded={cacheLinkNames}
                   />
                 </div>
               </div>

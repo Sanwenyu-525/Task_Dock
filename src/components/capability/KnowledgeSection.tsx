@@ -56,6 +56,7 @@ import ImportDialog from "./knowledge/ImportDialog";
 import KbEditDialog, { type KbEditPayload } from "./knowledge/KbEditDialog";
 import type { ImportKind } from "./knowledge/shared";
 import "./knowledge/knowledge.css";
+import "./knowledge/knowledge-presentation.css";
 
 const DOC_PAGE_LIMIT = 50;
 const SEARCH_PAGE_LIMIT = 50;
@@ -1040,9 +1041,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
           globalKbCount={stats?.kbCount ?? null}
           onRetryLists={() => void loadLists(true)}
           onNewKb={openCreateKb}
-          onRetryDocs={() => {
-            if (selectedKbId) void loadDocs(selectedKbId, false);
-          }}
+          onLoadDocs={loadDocs}
           activeDocId={selectedDocId}
           searchDraft={searchDraft}
           onSearchDraftChange={setSearchDraft}
@@ -1066,9 +1065,6 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
           kbBusy={kbBusy}
           onEditKb={openEditKb}
           onDeleteKb={() => setDeleteKbOpen(true)}
-          onLoadMore={() => {
-            if (selectedKbId) void loadDocs(selectedKbId, true);
-          }}
           onBackToNav={() => setMobilePane("nav")}
         />
       </div>
@@ -1082,6 +1078,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
             error={detailError}
             base={selectedBase}
             projectId={docProjectId ?? null}
+            projects={projects}
             docBusy={docBusy}
             linksBusy={linkBusy}
             lastHitOffset={lastHitOffset}
@@ -1123,6 +1120,8 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
           kbId={importTarget.kbId}
           onClose={() => setImportTarget((current) => current === importTarget ? null : current)}
           onSubmitted={(report) => void refreshAfterImport(report, importTarget)}
+          onOpenDocument={selectDoc}
+          canOpenDocument={() => currentSelection(importTarget.context, importTarget.kbId)}
         />
       ) : null}
 

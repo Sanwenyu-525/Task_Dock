@@ -15,6 +15,7 @@ import {
 export interface ProfileListProps {
   t: Translator;
   profiles: readonly CapabilityContextProfile[];
+  projects: readonly { id: string; name: string }[];
   selectedId: string | null;
   busy: boolean;
   onSelect: (id: string) => void;
@@ -25,6 +26,7 @@ export interface ProfileListProps {
 export default function ProfileList({
   t,
   profiles,
+  projects,
   selectedId,
   busy,
   onSelect,
@@ -39,9 +41,12 @@ export default function ProfileList({
             key={profile.id}
             className={`cap-list-item${profile.id === selectedId ? " active" : ""}`}
             role="button"
-            tabIndex={0}
-            onClick={() => onSelect(profile.id)}
+            tabIndex={busy ? -1 : 0}
+            aria-pressed={profile.id === selectedId}
+            aria-disabled={busy}
+            onClick={() => { if (!busy) onSelect(profile.id); }}
             onKeyDown={(event) => {
+              if (busy || event.target !== event.currentTarget) return;
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
                 onSelect(profile.id);
@@ -59,6 +64,13 @@ export default function ProfileList({
                 {scopeLabel(t, profile.scopeKind)}
               </StatusBadge>
             </span>
+            {profile.projectId ? (
+              <span className="cap-list-meta cap-ellipsis" data-tip={projects.find((project) => project.id === profile.projectId)?.name ?? profile.projectId}>
+                {t("cap.ctx.previewProject", {
+                  project: projects.find((project) => project.id === profile.projectId)?.name ?? profile.projectId,
+                })}
+              </span>
+            ) : null}
             <span className="cap-list-meta">{entrySummary(t, profile)}</span>
             {!profile.isDefault ? (
               <button

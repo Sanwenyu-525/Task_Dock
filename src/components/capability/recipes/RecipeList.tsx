@@ -33,6 +33,7 @@ export default function RecipeList({
         key={recipe.id}
         type="button"
         className={`cap-list-item${recipe.id === selectedId ? " active" : ""}`}
+        aria-pressed={recipe.id === selectedId}
         disabled={busy}
         onClick={() => onSelect(recipe.id)}
       >
@@ -44,6 +45,7 @@ export default function RecipeList({
             </StatusBadge>
           ) : null}
         </span>
+        {recipe.description && <span className="rcp-list-description">{recipe.description}</span>}
         <span className="cap-list-meta">
           {t("cap.recipe.stepCount", { count: recipe.stepCount })}
           {owner ? ` · ${t("cap.recipe.ownerProject", { name: owner })}` : ""}

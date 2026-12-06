@@ -34,6 +34,12 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
   const { runProjectId, setRunProjectId, plan, prepareError, preparing, runs, runDetail,
     running, confirmQueue, confirmIndex, startRun, approveCurrent, cancelConfirm, openRun, cancelRun } = run;
   const busy = saving || run.busy;
+  useEffect(() => {
+    const latest = runs?.items[0];
+    if (!latest) return;
+    setRecipes(items => items.map(item => item.id === latest.recipeId
+      ? { ...item, lastRunAt: latest.startedAt, lastRunStatus: latest.status } : item));
+  }, [runs]);
   const selectionRequest = useRef(0);
   const [discardTarget, setDiscardTarget] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -68,6 +74,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
   useEffect(() => {
     if (!active) return;
     let alive = true;
+    setOptions(null);
     void capabilityPickerOptions(draft?.projectId || runProjectId || null).then((next) => {
       if (alive) setOptions(next);
     }).catch((e) => { if (alive) setError(errorMessage(e)); });
@@ -76,6 +83,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
 
   useEffect(() => {
     if (!dirty) return;
+    setNotice(null);
     const handler = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
@@ -103,6 +111,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
   }
 
   function selectRecipe(id: string) {
+    setNotice(null);
     if (id === "new") { selectionRequest.current += 1; editor.newRecipe(); }
     else void openRecipe(id);
   }
@@ -363,6 +372,7 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
                 prepareError={prepareError}
                 preparing={preparing}
                 savedVersion={savedRecipe?.updatedAt ?? null}
+                dirty={dirty}
                 runDetail={runDetail}
                 runs={runs}
                 running={running}

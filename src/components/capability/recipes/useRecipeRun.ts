@@ -14,7 +14,8 @@ export function useRecipeRun({ t, draft, savedRecipe, dirty, active, onError }: 
   t: Translator; draft: RecipeDraft | null; savedRecipe: CapabilityRecipe | null;
   dirty: boolean; active: boolean; onError: (error: string) => void;
 }) {
-  const [runProjectId, setProjectId] = useState("");
+  const [selectedProjectId, setProjectId] = useState("");
+  const runProjectId = draft?.projectId || selectedProjectId;
   const [plan, setPlan] = useState<CapabilityRecipeRunPlan | null>(null);
   const [prepareError, setPrepareError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -47,7 +48,7 @@ export function useRecipeRun({ t, draft, savedRecipe, dirty, active, onError }: 
 
   useEffect(() => {
     runRequest.current += 1;
-    setRunDetail(null); setRuns(null); setProjectId(savedRecipe?.projectId ?? "");
+    setRunDetail(null); setRuns(null); setProjectId("");
   }, [draft?.id]);
 
   useEffect(() => {

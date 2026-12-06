@@ -43,10 +43,12 @@ export default function ResourcePicker({
 
   const selectedOptions = useMemo(
     () =>
-      selected
-        .map((value) => byValue.get(value))
-        .filter((item): item is PickerOption => Boolean(item)),
-    [selected, byValue],
+      selected.map((value) => byValue.get(value) ?? {
+        value,
+        label: t("cap.ctx.pickerReference", { id: value }),
+        hint: loading ? undefined : t("cap.ctx.pickerUnavailable"),
+      }),
+    [selected, byValue, loading, t],
   );
 
   return (
@@ -72,7 +74,7 @@ export default function ResourcePicker({
         <div className="ctx-picker-chips" aria-label={t("cap.ctx.pickerSelected", { count: selectedOptions.length })}>
           {selectedOptions.map((option) => (
             <span key={option.value} className="ctx-chip">
-              <span className="ctx-chip-label cap-ellipsis" title={option.label}>
+              <span className="ctx-chip-label cap-ellipsis" data-tip={option.label}>
                 {option.label}
               </span>
               {option.hint ? <span className="ctx-chip-hint">{option.hint}</span> : null}

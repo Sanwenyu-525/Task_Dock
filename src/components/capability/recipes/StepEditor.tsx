@@ -3,6 +3,7 @@
 //! 知识检索（知识库多选 + query + limit）、MCP 工具调用（Server/工具选择 + 参数 JSON + 风险提示）、
 //! 保存笔记（标题/内容模板）。保存前校验由 `shared.validateRecipe` 统一完成。
 
+import { useState } from "react";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Select, StatusBadge } from "../../ui";
 import type {
@@ -11,6 +12,7 @@ import type {
 } from "../../../lib/bridge";
 import MultiPicker, { type PickerOption } from "./MultiPicker";
 import { riskLabel, stepLabel, type Translator } from "./shared";
+import { pickerScopeLabel } from "../pickerScopeLabel";
 
 export interface StepEditorProps {
   t: Translator;
@@ -46,7 +48,7 @@ export default function StepEditor({
   const kbOptions: PickerOption[] = (options?.knowledgeBases ?? []).map((kb) => ({
     value: kb.id,
     label: kb.name,
-    hint: kb.scope,
+    hint: pickerScopeLabel(t, kb.scope),
   }));
 
   const toolOptions: PickerOption[] = (options?.mcpTools ?? []).map((tool) => ({
@@ -64,6 +66,21 @@ export default function StepEditor({
         )
       : undefined;
 
+  const [expanded, setExpanded] = useState(() => step.type === "knowledge_search" ? !step.query
+    : step.type === "mcp_tool" ? !step.toolName : !step.title);
+  let summary: string;
+  if (step.type === "knowledge_search") {
+    const sources = step.kbIds.map(id => kbOptions.find(kb => kb.value === id)?.label ?? t("cap.recipe.unavailableKb"));
+    const scope = !sources.length ? t("cap.recipe.visibleSources") : !options
+      ? t("cap.recipe.sourceCount", { count: sources.length }) : sources.join(t("cap.recipe.separator"));
+    summary = step.query.trim() ? t("cap.recipe.searchSummary", { scope, query: step.query, count: step.limit })
+      : t("cap.recipe.searchSetup");
+  } else if (step.type === "save_note") {
+    summary = t(index > 0 ? "cap.recipe.noteSummary" : "cap.recipe.firstNoteSummary", { title: step.title || t("cap.recipe.untitled") });
+  } else {
+    summary = step.toolName ? t("cap.recipe.toolSummary", { tool: currentTool ? currentTool.serverName + " / " + currentTool.toolName : step.toolName })
+      : t("cap.recipe.toolSetup");
+  }
   return (
     <div className="cap-step rcp-step">
       <div className="cap-step-head">
@@ -100,6 +117,9 @@ export default function StepEditor({
         </button>
       </div>
 
+      <p className="rcp-step-summary">{summary}</p>
+      <details className="rcp-step-settings" open={expanded || issues.length > 0} onToggle={e => setExpanded(e.currentTarget.open)}>
+        <summary>{t("cap.recipe.stepSettings")}</summary>
       {step.type === "knowledge_search" ? (
         <div className="cap-form">
           <label>
@@ -108,6 +128,7 @@ export default function StepEditor({
               t={t}
               options={kbOptions}
               selected={step.kbIds}
+              loading={!options}
               onChange={(kbIds) => onStepChange(index, { ...step, kbIds })}
               ariaLabel={t("cap.recipe.kb")}
               disabled={disabled}
@@ -201,6 +222,7 @@ export default function StepEditor({
         </label>
       ) : null}
 
+      </details>
       {issues.length > 0 ? (
         <div className="cap-danger" role="alert">
           {issues.map((issue) => (

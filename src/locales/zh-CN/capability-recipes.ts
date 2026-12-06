@@ -1,4 +1,23 @@
 export const messages = {
+  "cap.recipe.fixedRunProject": "运行项目：{name}",
+  "cap.recipe.globalResources": "仅使用全局资料",
+  "cap.recipe.visibleSources": "当前范围内可见的知识库",
+  "cap.recipe.sourceCount": "已选的 {count} 个知识库",
+  "cap.recipe.separator": "、",
+  "cap.recipe.unavailableKb": "当前不可用的知识库",
+  "cap.recipe.searchSummary": "从{scope}检索“{query}”，最多返回 {count} 条匹配片段。",
+  "cap.recipe.searchSetup": "填写查询词，选择从哪些知识库提取匹配片段。",
+  "cap.recipe.noteSummary": "把前面步骤的输出保存为笔记《{title}》。",
+  "cap.recipe.firstNoteSummary": "创建笔记《{title}》。放在检索或工具调用后，可将其输出一并保存。",
+  "cap.recipe.toolSummary": "调用 {tool} 并记录工具的返回内容。",
+  "cap.recipe.toolSetup": "选择工具并填写参数，以获取该工具的返回内容。",
+  "cap.recipe.noOutputYet": "当前记录暂无输出。",
+  "cap.recipe.outputTruncated": "输出较长，运行记录仅保存了以下节选。",
+  "cap.recipe.matches": "“{query}”匹配 {total} 条，返回 {count} 条",
+  "cap.recipe.savedNote": "已保存笔记《{title}》",
+  "cap.recipe.openNote": "打开笔记",
+  "cap.recipe.toolResult": "{tool} 的返回结果",
+  "cap.recipe.rawOutput": "查看原始输出",
   // 能力中心 recipes 工作台 v118 文案（按域独立维护；共享基础键见 capability-center/capture）。
 
   // ── 列表分组 ──────────────────────────────────────────────────

@@ -19,6 +19,7 @@ export interface MultiPickerProps {
   onChange: (next: string[]) => void;
   ariaLabel: string;
   disabled?: boolean;
+  loading?: boolean;
 }
 
 export default function MultiPicker({
@@ -28,6 +29,7 @@ export default function MultiPicker({
   onChange,
   ariaLabel,
   disabled = false,
+  loading = false,
 }: MultiPickerProps) {
   const byValue = useMemo(() => {
     const map = new Map<string, PickerOption>();
@@ -37,10 +39,9 @@ export default function MultiPicker({
 
   const selectedOptions = useMemo(
     () =>
-      selected
-        .map((value) => byValue.get(value))
-        .filter((item): item is PickerOption => Boolean(item)),
-    [selected, byValue],
+      selected.map(value => byValue.get(value) ?? { value, label: t("cap.ctx.pickerReference", { id: value }),
+        hint: loading ? undefined : t("cap.ctx.pickerUnavailable") }),
+    [selected, byValue, t, loading],
   );
 
   function toggle(value: string) {

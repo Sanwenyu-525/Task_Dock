@@ -1,4 +1,5 @@
 export const messages = {
+  "cap.ctx.projectKnowledgeHint": "项目可以使用本项目的文档。要引用全局库中的某篇文档，请先在知识库打开它，从「关联资源」关联到本项目。",
   // 能力中心 context 工作台 v118 文案（按域独立维护；共享基础键见 capability-center/capture）。
 
   // ── Profile 列表 ──────────────────────────────────────────────
@@ -8,9 +9,9 @@ export const messages = {
   "cap.ctx.defaultBadge": "默认",
   "cap.ctx.setDefault": "设为默认",
   "cap.ctx.defaultDeleteHint":
-    "该 Profile 是项目的显式默认项；删除后项目将没有默认 Profile，未显式绑定的任务按安全回退策略处理。",
+    "该 Profile 是当前范围的显式默认项；删除后该范围将没有默认 Profile，未显式绑定的任务按安全回退策略处理。",
   "cap.ctx.entrySummary": "{kb} 库 · {skills} Skill · {tools} 工具 · {tasks} 任务",
-  "cap.ctx.setDefaultDone": "已设为项目默认 Profile",
+  "cap.ctx.setDefaultDone": "已设为当前范围的默认 Profile",
   "cap.ctx.setDefaultError": "设为默认失败：{error}",
   "cap.ctx.nameRequired": "Profile 名称不能为空",
   "cap.ctx.orphanHint": "原项目已删除；转为全局前请确认其中绑定的资源仍然可用。",
@@ -24,6 +25,9 @@ export const messages = {
   "cap.ctx.pickerSearch": "搜索候选…",
   "cap.ctx.pickerEmpty": "没有可选项",
   "cap.ctx.pickerSelected": "已选 {count} 项",
+  "cap.ctx.pickerReference": "资源引用：{id}",
+  "cap.ctx.pickerUnavailable": "当前范围不可选，可移除后重新选择",
+  "cap.ctx.profileUsageHint": "保存的 Profile 可设为默认或绑定任务；下方「查看任务资料」展示该任务实际使用的上下文。",
   "cap.ctx.scopeHint": "作用域：{scope}",
   "cap.ctx.riskHint": "风险：{risk}",
   "cap.ctx.optionsLoading": "候选加载中…",
@@ -34,7 +38,7 @@ export const messages = {
   "cap.ctx.previewRun": "刷新预览",
   "cap.ctx.previewLoading": "正在装配…",
   "cap.ctx.previewError": "装配预览失败：{error}",
-  "cap.ctx.previewEmpty": "尚无预览结果；调整资源配置后点击「装配预览」。",
+  "cap.ctx.previewEmpty": "尚无预览结果；调整资源配置后点击「刷新预览」。",
   "cap.ctx.previewProfile": "Profile：{name}",
   "cap.ctx.previewProject": "项目：{project}",
   "cap.ctx.previewNoProject": "项目：未绑定",

@@ -1,4 +1,23 @@
 export const messages = {
+  "cap.recipe.fixedRunProject": "Run in project: {name}",
+  "cap.recipe.globalResources": "Global resources only",
+  "cap.recipe.visibleSources": "available knowledge bases in this scope",
+  "cap.recipe.sourceCount": "{count} selected knowledge bases",
+  "cap.recipe.separator": ", ",
+  "cap.recipe.unavailableKb": "Unavailable knowledge base",
+  "cap.recipe.searchSummary": "Search {scope} for “{query}” and return up to {count} matching excerpts.",
+  "cap.recipe.searchSetup": "Enter a query and choose where to look for matching excerpts.",
+  "cap.recipe.noteSummary": "Save the preceding steps’ output to the note “{title}”.",
+  "cap.recipe.firstNoteSummary": "Create the note “{title}”. Place this step after a search or tool call to include its output.",
+  "cap.recipe.toolSummary": "Call {tool} and record its response.",
+  "cap.recipe.toolSetup": "Choose a tool and provide its arguments to capture the response.",
+  "cap.recipe.noOutputYet": "No output recorded.",
+  "cap.recipe.outputTruncated": "Only this excerpt was retained in the run record.",
+  "cap.recipe.matches": "“{query}” matched {total} excerpts and returned {count}.",
+  "cap.recipe.savedNote": "Saved note “{title}”",
+  "cap.recipe.openNote": "Open note",
+  "cap.recipe.toolResult": "Response from {tool}",
+  "cap.recipe.rawOutput": "View raw output",
   // Capability center recipes workspace v118 messages (per-domain file).
 
   // ── List groups ────────────────────────────────────────────────

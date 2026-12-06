@@ -33,6 +33,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
   const { t } = useLocale();
   const [profiles, setProfiles] = useState<CapabilityContextProfile[]>([]);
   const [options, setOptions] = useState<CapabilityPickerOptions | null>(null);
+  const [optionsLoading, setOptionsLoading] = useState(true);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
   useEffect(() => {
     if (!active) return;
     setOptions(null);
+    setOptionsLoading(true);
     const projectId = draft?.projectId || null;
     let cancelled = false;
     void capabilityPickerOptions(projectId)
@@ -111,6 +113,9 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
       })
       .catch((e) => {
         if (!cancelled) setError(t("cap.ctx.optionsError", { error: errorMessage(e) }));
+      })
+      .finally(() => {
+        if (!cancelled) setOptionsLoading(false);
       });
     return () => {
       cancelled = true;
@@ -162,12 +167,14 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
   );
 
   function patchDraft(patch: Partial<ContextDraft>) {
+    setNotice(null);
     related.reset();
     setDraft((current) => (current ? { ...current, ...patch } : current));
     setDirty(true);
   }
 
   function patchConfig(patch: Partial<ContextDraft["config"]>) {
+    setNotice(null);
     related.reset();
     setDraft((current) =>
       current ? { ...current, config: { ...current.config, ...patch } } : current,
@@ -342,6 +349,8 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
         {dirty ? <span className="cap-muted">{t("cap.ctx.unsaved")}</span> : null}
       </div>
 
+      <p className="cap-muted">{t("cap.ctx.profileUsageHint")}</p>
+
       {notice ? <p className="cap-muted" role="status">{notice}</p> : null}
       {error ? (
         <div className="cap-warning" role="alert">
@@ -373,6 +382,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
             <ProfileList
               t={t}
               profiles={profiles}
+              projects={projects}
               selectedId={selectedId}
               busy={busy}
               onSelect={requestSelect}
@@ -414,6 +424,7 @@ export default function ContextSection({ active = true }: { active?: boolean }) 
                 t={t}
                 draft={draft}
                 options={options}
+                optionsLoading={optionsLoading}
                 projects={projects}
                 busy={busy}
                 onDraftPatch={patchDraft}
