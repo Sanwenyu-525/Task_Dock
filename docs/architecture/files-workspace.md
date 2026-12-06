@@ -60,6 +60,7 @@ SQLite（db/mod.rs MIGRATIONS 末尾追加） + 设置键 file_workspace_layouts
   ≤256KB）。不写 `workbench_layout` / `navigation_layout` / `workspace_instances.layout_json`。
 - **唯一文件 mutation 通道**：`bridge.ts` → Tauri 命令 → `file_workspace` / `fsops`。
   UI 不直接调用 Win32；`fs_open/fs_reveal` 是只读系统动作。
+- 快速预览与独立编辑共用 `FileBrowseButton`、`FileBrowsePosition` 和 `fileBrowseStepForKey`，统一方向键对输入区、IME 与顶层弹窗的处理。两个窗口各自持有打开时的文件列表，编辑会话负责保存、冲突和放弃修改确认。
 - **唯一回收站通道**：`recycle_*` 命令；普通文件工作区不得直接操作 `$Recycle.Bin`。
 - **唯一暂存架**：`shelf` 模块；文件工作区只调用 `shelf_add_paths` 与接收 `taskdock-fw-deliver`。
 - **唯一设备传输**：`mobile_sync` + `mobile_files` 表；不新建协议。

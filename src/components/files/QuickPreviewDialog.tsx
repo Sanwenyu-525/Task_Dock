@@ -10,7 +10,7 @@
 //! 与「两个播放器同时存在」。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, PanelRightOpen, RefreshCw } from "lucide-react";
+import { AlertTriangle, ExternalLink, PanelRightOpen, RefreshCw } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { useLocale } from "../../hooks/useLocale";
 import { fsOpen, fsStat, type FsEntry } from "../../lib/bridge";
@@ -22,6 +22,8 @@ import { useUiStore } from "../../store/useUiStore";
 import FileInfoHeader from "./preview/FileInfoHeader";
 import FilePreviewContent from "./preview/FilePreviewContent";
 import { PreviewUnsupported } from "./preview/PreviewState";
+import { FileBrowseButton, FileBrowsePosition } from "./FileBrowseControls";
+import { fileBrowseStepForKey } from "./fileBrowseKeyboard";
 import { getPreviewKind, previewPanelLayout } from "./preview/previewKind";
 
 export { createPreviewTokenTracker, type PreviewTokenTracker } from "./preview/mediaToken";
@@ -51,15 +53,6 @@ interface Props {
   onReturnToPanel?: () => void;
 }
 
-/** 键盘事件是否应归输入控件/媒体控件自己处理（预览不抢这些按键）。 */
-function ownsKey(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el || typeof el.closest !== "function") return false;
-  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
-  if (el.isContentEditable) return true;
-  return Boolean(el.closest("video, audio, [role='slider']"));
-}
-
 export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }: Props) {
   const { t } = useLocale();
   const showToast = useUiStore((state) => state.showToast);
@@ -75,6 +68,7 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
   /** 用户在弹窗内显式刷新后采用的版本（按小写路径索引）。 */
   const [overrides, setOverrides] = useState<Record<string, PreviewRevision>>({});
   const [refreshing, setRefreshing] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   /** 同一路径的同一 IPC 错误短时间重复点击只提示一次（不吞异常、不关闭弹窗）。 */
   const lastOpenError = useRef<{ key: string; at: number } | null>(null);
 
@@ -177,15 +171,12 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
   useEffect(() => {
     if (!request) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (ownsKey(event.target)) return;
-      if (event.key === "ArrowLeft" && index > 0) {
-        event.preventDefault();
-        selectIndex(index - 1);
-      } else if (event.key === "ArrowRight" && index < files.length - 1) {
-        event.preventDefault();
-        selectIndex(index + 1);
-      }
+      const direction = fileBrowseStepForKey(event, stageRef.current);
+      if (direction === null) return;
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= files.length) return;
+      event.preventDefault();
+      selectIndex(nextIndex);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -239,29 +230,12 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
       footer={
         <>
           <div className="fw-preview-nav" role="group" aria-label={t("fw.preview.navAria")}>
-            <button
-              type="button"
-              className="fw-icon-btn"
-              disabled={index <= 0}
-              aria-label={t("fw.preview.previous")}
-              data-tip={t("fw.preview.previous")}
-              onClick={() => selectIndex(index - 1)}
-            >
-              <ChevronLeft size={14} aria-hidden="true" />
-            </button>
-            <span className="fw-preview-counter" aria-live="polite">
-              {t("fw.preview.counter", { index: files.length ? index + 1 : 0, total: files.length })}
-            </span>
-            <button
-              type="button"
-              className="fw-icon-btn"
-              disabled={index >= files.length - 1}
-              aria-label={t("fw.preview.next")}
-              data-tip={t("fw.preview.next")}
-              onClick={() => selectIndex(index + 1)}
-            >
-              <ChevronRight size={14} aria-hidden="true" />
-            </button>
+            <FileBrowseButton direction={-1} label={t("fw.preview.previous")}
+              disabled={index <= 0} onStep={(direction) => selectIndex(index + direction)} />
+            <FileBrowsePosition className="fw-preview-counter"
+              label={t("fw.preview.counter", { index: files.length ? index + 1 : 0, total: files.length })} />
+            <FileBrowseButton direction={1} label={t("fw.preview.next")}
+              disabled={index >= files.length - 1} onStep={(direction) => selectIndex(index + direction)} />
           </div>
           <p className="fw-preview-hint">{t("fw.preview.hint")}</p>
           <div className="fw-preview-actions">
@@ -310,7 +284,7 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
             </button>
           </div>
         )}
-        <div className="fw-preview-stage" data-kind={kind} data-preview-path={currentPath}>
+        <div className="fw-preview-stage" ref={stageRef} data-kind={kind} data-preview-path={currentPath}>
           {target ? (
             <FilePreviewContent
               target={target}

@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { FileEditorRequest } from "./editor/FileEditorDialog";
 
 const bridgeMocks = vi.hoisted(() => ({
   fsListDir: vi.fn(),
@@ -25,6 +26,8 @@ const bridgeMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/bridge", () => bridgeMocks);
+const openEditor = vi.hoisted(() => vi.fn((_props: { request: FileEditorRequest }) => null));
+vi.mock("./editor/FileEditorDialog", () => ({ default: openEditor }));
 vi.mock("../../hooks/useLocale", () => ({
   useLocale: () => ({ t: (key: string) => key, locale: "zh-CN" }),
 }));
@@ -222,6 +225,34 @@ describe("FilePane 键盘焦点与选择", () => {
     clickRow("file-00.txt", true);
     expect(screen.queryByRole("button", { name: "fw.action.editExternal" })).toBeNull();
     expect(screen.queryByRole("button", { name: "fw.action.edit" })).toBeNull();
+  });
+
+  it("从列表中间编辑时，按当前显示顺序传入可在窗口内编辑的文件", async () => {
+    const listing = fixtureEntries(2);
+    const item = listing.entries[0];
+    listing.entries.unshift(
+      { ...item, name: "file-zz.docx", ext: "docx" },
+      { ...item, name: "file-aa.png", ext: "png" },
+      { ...item, name: "file-old.doc", ext: "doc" },
+      { ...item, name: "file-folder.txt", kind: "dir" },
+      { ...item, name: "file-link.txt", kind: "link" },
+      { ...item, name: "other.md", ext: "md" },
+    );
+    bridgeMocks.fsListDir.mockResolvedValue(listing);
+    await renderPane();
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { search: "file-" }));
+    await waitFor(() => expect(screen.queryByText("other.md")).toBeNull());
+    clickRow("file-01.txt");
+    fireEvent.click(await screen.findByRole("button", { name: "fw.action.edit" }));
+    expect(openEditor.mock.lastCall?.[0].request).toMatchObject({
+      path: `${DIR}\\file-01.txt`,
+      files: [
+        { path: `${DIR}\\file-00.txt`, kind: "text" },
+        { path: `${DIR}\\file-01.txt`, kind: "text" },
+        { path: `${DIR}\\file-zz.docx`, kind: "docx" },
+      ],
+    });
+    expect(bridgeMocks.fsOpen).not.toHaveBeenCalled();
   });
 
   it("无选中不渲染操作条；选中后操作条是 pane-body 与 footer 之间的真实布局行", async () => {

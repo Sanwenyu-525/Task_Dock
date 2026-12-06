@@ -90,7 +90,7 @@ import {
 } from "../../lib/filesWorkspace/paneSearch";
 import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearchSession";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";
-import FileEditorDialog, { type FileEditorRequest } from "./editor/FileEditorDialog";
+import FileEditorDialog, { type FileEditorRequest, type FileEditorTarget } from "./editor/FileEditorDialog";
 import { fileEditKind } from "./editor/fileEditKind";
 import { invalidateThumbnailDir } from "./preview/thumbnails";
 import { formatSize, CATEGORY_LABEL } from "../../lib/filesWorkspace/fileMeta";
@@ -993,7 +993,10 @@ export default function FilePane({
     return listing.filter((entry) => selectedSet.has(joinPath(dirPath, entry.name)));
   }, [dirState?.listing, selectedSet, dirPath]);
 
-  const editKind = selectedPaths.length === 1 ? fileEditKind(selectedEntries[0]) : null;
+  const editEntry = selectedPaths.length === 1
+    ? selectedEntries[0] ?? visibleEntries.find((entry) => samePath(joinPath(dirPath, entry.name), selectedPaths[0]))
+    : undefined;
+  const editKind = fileEditKind(editEntry);
   const selectionSummary = useMemo(() => {
     const summary = summarizeSelection(selectedEntries);
     const types = new Map<string, number>();
@@ -3330,15 +3333,22 @@ export default function FilePane({
             {t("fw.status.selected", { count: selectedPaths.length })}
           </span>
           <span className="fw-selection-divider" aria-hidden="true" />
-          {editKind && (
+          {editKind && editEntry && (
             <button
               type="button"
               className="fw-selection-btn"
               aria-label={t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}
               data-tip={t(editKind === "external" ? "fw.action.editExternal" : "fw.action.edit")}
               onClick={() => {
-                if (editKind === "external") openSelected();
-                else setEditorRequest({ requestId: crypto.randomUUID(), path: selectedPaths[0], kind: editKind });
+                if (editKind === "external") {
+                  onEntryActivate(editEntry);
+                  return;
+                }
+                const files = visibleEntries.flatMap<FileEditorTarget>((entry) => {
+                  const kind = fileEditKind(entry);
+                  return kind === "text" || kind === "docx" ? [{ path: joinPath(dirPath, entry.name), kind }] : [];
+                });
+                setEditorRequest({ requestId: crypto.randomUUID(), path: selectedPaths[0], kind: editKind, files });
               }}
             >
               <Pencil size={13} aria-hidden="true" />
