@@ -29,7 +29,7 @@ GlobalSearchDialog（常挂载，open 控制渲染）
 - **不建第二套数据库**：直接查询现有业务表；无复制表、无派生索引（见 §10 性能）。
 - **只读**：搜索不写任何业务表；`with_read` 连接本身 `query_only`。
 
-## 2. 数据源列表（8 类）
+## 2. 数据源列表（11 类）
 
 | 分类 | 表 | 搜索字段 | 备注 |
 |---|---|---|---|
@@ -41,10 +41,9 @@ GlobalSearchDialog（常挂载，open 控制渲染）
 | agents | `agent_sessions` + `agent_runs`（JOIN `agent_sources`） | 会话标题、外部 ID、来源名、轮次任务标题 | 强制 `origin='real'` 且来源 `hidden=0`（对齐 snapshot_query 隔离）；不触碰对话内容/payload/meta |
 | workspace | `workspace_snapshots`（LEFT JOIN `tasks`） | 现场名、备注、关联任务标题 | 恢复现场绝不因点击搜索结果触发 |
 | planning | `planning_projects` + `planning_features` + `planning_milestones` | 名称/标题、描述 | 含归档项目（副标题标注「已归档」）；与 featureCatalog 内置功能目录无关 |
-
-未来快速笔记（quick notes）落地后：在 `run_search` 增加一个 `search_notes(conn, ...)` 分支 +
-`CATEGORIES` 加一项 + 前端 `GLOBAL_SEARCH_CATEGORIES/LABELS` 与 `openResult` 各加一档即可，
-无需改动搜索框架（轻量适配器模式）。
+| notes | 笔记存储的 `search_in_conn` | 笔记搜索结果 | 携带笔记 ID，定位到笔记 |
+| life | 商品、生活事件和票据 | 商品名、事件或票据等来源字段 | 查询有效记录，按对象类型定位 |
+| knowledge | 知识文档与知识库 | 已编入搜索的知识文档信息 | 返回文档和知识库 ID |
 
 ## 3. 查询接口
 
