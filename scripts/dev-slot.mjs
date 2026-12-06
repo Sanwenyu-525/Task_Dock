@@ -15,6 +15,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentBuildCommand } from "./agent-build-command.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
@@ -233,8 +234,10 @@ function launchTauriInSlot(paths) {
     WEBVIEW2_USER_DATA_FOLDER: paths.webview2Dir,
     TASKDOCK_DEV_PORT: process.env.TASKDOCK_DEV_PORT ?? String(SLOT_DEV_PORT),
   };
+  // watcher 存续期间仍可能热重编；名额覆盖完整子树，退出后才释放。
+  const launch = agentBuildCommand(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm run tauri dev"]);
   return new Promise((resolve) => {
-    const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm run tauri dev"], {
+    const child = spawn(launch.command, launch.args, {
       cwd: paths.worktree, env, stdio: "inherit", windowsHide: false,
     });
     child.on("error", (error) => {

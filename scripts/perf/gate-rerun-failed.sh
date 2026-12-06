@@ -33,8 +33,8 @@ bash scripts/perf/source-fingerprint.sh 2>/dev/null | tee -a "$OUT_DIR/gate-reru
 { ( cd src-tauri && rustup show active-toolchain && cargo -V && rustc -vV ) 2>&1; } \
   | tee -a "$OUT_DIR/gate-rerun-fingerprint-$STAMP.txt"
 
-run_gate test-all cargo test --all --no-fail-fast
-run_gate perf-clipboard cargo test --release --test clipboard_perf -- --ignored --nocapture
+run_gate test-all npm --prefix "$REPO_ROOT" run cargo -- test --all --no-fail-fast
+run_gate perf-clipboard npm --prefix "$REPO_ROOT" run cargo -- test --release --test clipboard_perf -- --ignored --nocapture
 
 echo "" | tee "$OUT_DIR/gate-rerun-fingerprint-$STAMP.txt"
 echo "源码指纹（复跑后）" | tee -a "$OUT_DIR/gate-rerun-fingerprint-$STAMP.txt"

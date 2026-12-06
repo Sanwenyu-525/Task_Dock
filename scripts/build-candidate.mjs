@@ -29,6 +29,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentBuildCommand, isAgentBuildBusy } from "./agent-build-command.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lockPath = path.join(repoRoot, ".build-candidate.lock");
@@ -331,17 +332,18 @@ async function build() {
     if (precheck.status !== 0) throw new Error("build-guard precheck 未通过");
 
     const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-    /* Windows 下 .cmd 不能直接 spawn（EINVAL），必须经 shell 解析；参数均为无空格常量。 */
-    const child = spawn(npmCmd, ["run", "tauri:raw", "--", "build"], {
+    const launch = agentBuildCommand(npmCmd, ["run", "tauri:raw", "--", "build"]);
+    const child = spawn(launch.command, launch.args, {
       cwd: repoRoot,
       env: { ...process.env, CARGO_TARGET_DIR: targetDir },
       stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
       windowsHide: true,
     });
     const logPath = path.join(outDir, "build.log");
     writeFileSync(logPath, "");
+    let outputTail = "";
     const tee = (chunk) => {
+      outputTail = (outputTail + chunk.toString()).slice(-1024);
       process.stdout.write(chunk);
       writeFileSync(logPath, chunk, { flag: "a" });
     };
@@ -349,8 +351,12 @@ async function build() {
     child.stderr.on("data", tee);
     const exitCode = await new Promise((resolve, reject) => {
       child.on("error", reject);
-      child.on("exit", (code) => resolve(code ?? 1));
+      child.on("close", (code) => resolve(code ?? 1));
     });
+    if (isAgentBuildBusy(exitCode, outputTail)) {
+      console.error(`后台构建名额已被占用，本次候选构建未执行（exit 75）。日志：${logPath}`);
+      return 75;
+    }
     if (exitCode !== 0) throw new Error(`tauri build 失败（exit ${exitCode}），日志：${logPath}`);
 
     const exe = path.join(targetDir, "release", "task-dock.exe");

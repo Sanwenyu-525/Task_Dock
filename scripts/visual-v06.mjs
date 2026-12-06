@@ -10,6 +10,7 @@
 import { chromium } from "playwright";
 import { mkdirSync, existsSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { agentBuildCommand } from "./agent-build-command.mjs";
 
 /**
  * 截图落盘。并发构建/索引器会偶发占住目标文件（Windows 返回 errno -4094），
@@ -35,7 +36,8 @@ mkdirSync(OUT, { recursive: true });
 // 否则 /preview.html 会被 SPA 回退成 index.html，页面拿不到 Tauri mock。
 if (!existsSync("dist/index.html")) {
   console.log("dist/index.html 不存在，先执行 npm run build …");
-  execFileSync("npm", ["run", "build"], { stdio: "inherit" });
+  const build = agentBuildCommand("npm", ["run", "build"]);
+  execFileSync(build.command, build.args, { stdio: "inherit" });
 }
 execFileSync(process.execPath, ["scripts/make-preview.mjs"], { stdio: "inherit" });
 

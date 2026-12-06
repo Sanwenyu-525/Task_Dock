@@ -153,7 +153,11 @@ def main(args):
         executable = shutil.which(command[0])
         if not executable:
             raise FileNotFoundError(command[0])
-        return subprocess.run([executable, *command[1:]], stdin=sys.stdin, stdout=sys.stdout,
+        argv = [executable, *command[1:]]
+        if Path(executable).name.lower() in {"cargo.exe", "rustc.exe"}:
+            guard = Path(__file__).resolve().parents[1] / "agent-build-command.mjs"
+            argv = ["node", str(guard), "exec", *argv]
+        return subprocess.run(argv, stdin=sys.stdin, stdout=sys.stdout,
                               stderr=sys.stderr, creationflags=subprocess.CREATE_NO_WINDOW).returncode
     return run_isolated(command)
 

@@ -23,7 +23,7 @@
 `scripts/build-candidate.mjs`（`npm run build:candidate`）：
 
 1. **独立 target 目录**：默认 `src-tauri/target-candidate-<yyyyMMdd-HHmmss>`，不与 `target-integration` 共享；可用 `--target-dir` 指定。
-2. **构建互斥锁**：仓库根 `.build-candidate.lock`（已加入 `.gitignore`），`wx` 独占创建，退出时释放；冲突即失败并打印占用信息。
+2. **构建互斥锁**：仓库根 `.build-candidate.lock`（已加入 `.gitignore`）保护候选包目录。Windows 在启动 Tauri 打包前还会申请[后台构建名额](../DEVELOPMENT.md#windows-本机重型构建并发)，占用时返回 75。
 3. **先跑磁盘预检**：调用 `scripts/build-guard.mjs precheck`，失败不构建。
 4. **记录二进制事实**：写 `binary.json`（size、完整 SHA256、归零 bundle 标记后的指纹、bundle 类型）、`binary.sha256`、`BUILD_INFO.md`。
 5. **载荷校验**：安装包复制进候选目录后解包比对：

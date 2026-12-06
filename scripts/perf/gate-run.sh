@@ -80,7 +80,7 @@ run_cargo clippy clippy --all-targets --all-features -- -D warnings
 run_cargo test-all test --all-targets --no-fail-fast
 run_cargo clipboard-lib test --lib clipboard::
 # 前端：直接调用 npm 入口。
-run_gate tsc npm run build
+run_gate tsc node "$REPO_ROOT/scripts/agent-build-command.mjs" exec npm run build
 run_gate vitest npm run test
 
 if [ "${GATE_SKIP_PERF:-0}" != "1" ]; then

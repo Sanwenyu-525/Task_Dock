@@ -27,12 +27,12 @@ Release 操作以 [INTEGRATION_BUILD](INTEGRATION_BUILD.md) 为准；规则归�
 | `npm run dev` | **仅**启动 Vite 前端开发服务器（固定端口 1420），没有 Tauri 外壳 | 直接执行 | 只调样式/纯前端逻辑、且不需要 IPC/原生能力时 |
 | `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式**；交互终端遇共享 `target` 构建锁会自动改用优先级构建目录（§2.5） | 直接执行 | 绝大多数功能开发与 Dev 功能验收 |
 | `npm run tauri dev -- --priority` | 同上，但**强制**用自己的构建目录 `src-tauri/target-dev-prio`，不排队等共享 `target` 的构建锁 | 直接执行 | 共享 `target` 被别人的 `cargo build/test` 长期占着，不想等锁时 |
-| `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | 直接执行 | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
+| `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | Windows 启动时占用后台构建名额 | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
 | `npm run typecheck` | TypeScript 类型检查（`tsc --noEmit`） | 直接执行 | 提交前静态检查 |
 | `npm test` | 前端自动化测试（`vitest run`） | 直接执行 | 提交前与回归 |
 | `npm run build` | TypeScript 检查 + Vite 生产构建（产物 `dist/`） | 直接执行 | 需要产物或跑依赖 `dist/` 的 Rust 测试时 |
-| `npm run tauri build` | 直接运行 Tauri 打包 | 直接执行 | 本地打包诊断，记录为临时工作树包 |
-| `npm run integrate -- build --snapshot <快照> --platform <p>` | 正式集成快照构建（Release 正式验收的唯一来源） | 直接执行 | Release 正式验收、正式交付 |
+| `npm run tauri build` | 运行 Tauri 打包 | Windows 共用后台构建名额 | 本地打包诊断，记录为临时工作树包 |
+| `npm run integrate -- build --snapshot <快照> --platform <p>` | 正式集成快照构建（Release 正式验收的唯一来源） | Windows 共用后台构建名额 | Release 正式验收、正式交付 |
 
 > `npm run tauri dev` 与 `npm run dev` 的区别：后者只有浏览器里的 Vite 页面，**没有** Tauri 外壳，
 > 因此拿不到真实 IPC、真实 SQLite、真实 Win32 窗口，也不能作为「真实桌面运行」的证据。
@@ -638,8 +638,8 @@ exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 
 ### 7.8 构建直接执行（2026-11-19）
 
-按用户要求移除构建调度器。根目录与移动端 npm 命令直接执行工具，不再维护队列、槽位、优先级、
-心跳与调度 provenance。`:raw` 命令保留为兼容别名。历史 `.git/taskdock-build-sched/` 日志保留，
+项目已移除构建调度器，保留原命令及 `:raw` 兼容入口。Windows 后台重型命令执行前先申请下述名额。
+历史 `.git/taskdock-build-sched/` 日志保留，
 不自动删除、不终止仍在运行的其他会话进程。
 
 调度器移除原因见 [ADR-0007](adr/0007-remove-build-scheduler.md)。
@@ -655,18 +655,24 @@ exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 合用另一路。Cargo 编译或测试、Tauri 打包、前端生产构建和 Android 构建都计入；同一条命令的
 Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录、worktree 和子代理共用这个上限。
 
-Agent 从 PowerShell 用以下入口执行整条前台构建命令，例如在仓库根目录运行：
+日常在终端照常执行 `npm run tauri dev`。后台运行的 Dev、`dev:head`、Cargo 构建、Tauri 打包
+（含 `tauri:raw`）、候选包、集成工具实际执行的构建与检查，以及独立桌面启动器直接执行的 Cargo/Rustc
+共用同一名额。后台 Dev 在整个监听期间随时可能重编，退出后释放名额。`dev:head -- --prepare-only` 只准备工作树。
+
+仓库根目录的 `npm run cargo -- <参数>` 自动在 `src-tauri` 中执行。一次性脚本、旧快照或有自定义
+工作目录的验收，应从当前主仓调用 `node <主仓>/scripts/agent-build-command.mjs exec cargo <参数>`，
+保留自己的工作目录、工具链和 target。PowerShell 也可以直接包住整条前台命令。例如：
 
 ```powershell
 .\scripts\with-agent-build.ps1 cargo test --manifest-path src-tauri/Cargo.toml --lib --jobs 1
 .\scripts\with-agent-build.ps1 npm.cmd run build
 ```
 
-脚本在命令执行期间持有 Windows 命名互斥量，并返回子命令退出码。若名额已被占用，脚本提示并以 75 退出；
+脚本在命令执行期间持有 Windows 命名互斥量，并返回子命令退出码。同一命令链可逐层调用已接入的入口；
+同一层的独立子构建仍需串行。若名额已被占用，脚本提示并以 75 退出；
 等当前构建结束再尝试。验收启动器须等待其构建子进程退出，让名额覆盖整个编译过程。
 启动前也要看已有的手动或旧入口构建；两路已满或内存已吃紧时，先做轻量检查。
 如果启动器异常退出，先确认其编译子进程已经结束，再使用释放的名额。
-用户继续直接运行 `npm run tauri dev`。
 
 ## 八、多 Agent 并行协作与 Worktree 隔离
 

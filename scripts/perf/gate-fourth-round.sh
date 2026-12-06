@@ -31,16 +31,16 @@ run() {
 }
 
 FAIL=0
-run fmt cargo fmt --all -- --check || FAIL=1
-run clippy cargo clippy --all-targets --all-features || FAIL=1
-run test-all cargo test --all-targets --no-fail-fast || FAIL=1
-run test-clipboard cargo test --lib clipboard:: || FAIL=1
+run fmt npm --prefix "$ROOT" run cargo -- fmt --all -- --check || FAIL=1
+run clippy npm --prefix "$ROOT" run cargo -- clippy --all-targets --all-features || FAIL=1
+run test-all npm --prefix "$ROOT" run cargo -- test --all-targets --no-fail-fast || FAIL=1
+run test-clipboard npm --prefix "$ROOT" run cargo -- test --lib clipboard:: || FAIL=1
 
 if [ "$SKIP_FRONTEND" != "skip" ]; then
   cd "$ROOT"
   run tsc npx tsc --noEmit || FAIL=1
   run vitest npx vitest run || FAIL=1
-  run npm-build npm run build || FAIL=1
+  run npm-build node "$ROOT/scripts/agent-build-command.mjs" exec npm run build || FAIL=1
 fi
 
 echo "[gate] 汇总前缀=$STAMP 失败标记=$FAIL"

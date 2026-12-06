@@ -18,6 +18,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
+import { agentBuildCommand, tauriNeedsBuildSlot } from "./agent-build-command.mjs";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -440,13 +441,27 @@ function wakeRunningInstance(exe, identity) {
   return 0;
 }
 
-/** 直接执行本地 Tauri CLI，参数按数组原样传递；`--config` 覆盖串插在子命令之后。 */
+/** 交互终端里的普通 dev 留给人工；后台和独立桌面始终共用 Agent 名额。 */
+export function shouldGuardTauri(args, {
+  stdinTTY = process.stdin.isTTY === true,
+  stdoutTTY = process.stdout.isTTY === true,
+  acceptanceDesktop = Boolean(process.env.TASK_DOCK_ACCEPTANCE_DESKTOP),
+} = {}) {
+  if (args[0] === "dev" && args.includes("--explain")) return false;
+  if (args[0] === "dev" && (stdinTTY || stdoutTTY) && !acceptanceDesktop) return false;
+  return tauriNeedsBuildSlot(args);
+}
+
+/** 执行本地 Tauri CLI，参数按数组原样传递；`--config` 覆盖串插在子命令之后。 */
 function runTauri(tailArgs, extraArgs = [], env = process.env) {
   const args = tailArgs.length
     ? [tailArgs[0], ...extraArgs, ...tailArgs.slice(1)]
     : extraArgs;
+  const launch = shouldGuardTauri(tailArgs)
+    ? agentBuildCommand(process.execPath, [TAURI_CLI, ...args])
+    : { command: process.execPath, args: [TAURI_CLI, ...args] };
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [TAURI_CLI, ...args], {
+    const child = spawn(launch.command, launch.args, {
       stdio: "inherit", cwd: REPO_ROOT, windowsHide: false, env,
     });
     child.on("error", (error) => {

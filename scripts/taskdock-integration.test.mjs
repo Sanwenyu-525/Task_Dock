@@ -2,20 +2,38 @@
 //!
 //! 全部用例在系统临时目录里自建一次性 Git 仓库，不读写本仓库的工作树、
 //! 构建缓存或验收证据；每个用例结束删除自己的临时目录。
+//! 工具及依赖复制到各自临时目录，复制的 PowerShell 名额使用唯一名称，不争抢真实后台名额。
 //!
 //!   npm run test:scripts   （或 node --test scripts/taskdock-integration.test.mjs）
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const TOOL = join(dirname(fileURLToPath(import.meta.url)), "taskdock-integration.mjs");
+const SCRIPTS = dirname(fileURLToPath(import.meta.url));
+function toolForRepo(repo) { return join(dirname(repo), "test-tool", "taskdock-integration.mjs"); }
+
+function copyIsolatedTool(home) {
+  const dir = join(home, "test-tool");
+  mkdirSync(dir, { recursive: true });
+  for (const name of ["taskdock-integration.mjs", "integration-state.mjs", "agent-build-command.mjs"]) {
+    copyFileSync(join(SCRIPTS, name), join(dir, name));
+  }
+  const productionMutex = "Global\\TaskDock.AgentHeavyBuild";
+  const fixtureMutex = `Global\\TaskDock.IntegrationTest.${randomUUID()}`;
+  const source = readFileSync(join(SCRIPTS, "with-agent-build.ps1"), "utf8");
+  const isolated = source.replaceAll(productionMutex, fixtureMutex);
+  assert.notEqual(isolated, source, "复制的名额脚本必须使用测试专属名称");
+  assert.equal(isolated.includes(productionMutex), false, "不得残留真实名额名称（含继承子名额）");
+  writeFileSync(join(dir, "with-agent-build.ps1"), isolated, "utf8");
+}
 
 // 与 CLI 一致：不同 Agent 的 shell 可能没有把 Git 放进 PATH
 function resolveGitBinary() {
@@ -58,7 +76,7 @@ function git(repo, args) {
 }
 
 function run(repo, args, envExtra = {}) {
-  const r = spawnSync(process.execPath, [TOOL, ...args], {
+  const r = spawnSync(process.execPath, [toolForRepo(repo), ...args], {
     cwd: repo, encoding: "utf8", env: { ...ENV, ...envExtra }, timeout: RUN_TIMEOUT_MS,
   });
   const note = r.error ? `\n[spawn ${r.error.code ?? r.error.message}]` : "";
@@ -67,7 +85,7 @@ function run(repo, args, envExtra = {}) {
 
 // 只读命令的告警走 stderr，解析 JSON 时只取 stdout，避免告警文本污染 JSON。
 function runJson(repo, args) {
-  const r = spawnSync(process.execPath, [TOOL, ...args], {
+  const r = spawnSync(process.execPath, [toolForRepo(repo), ...args], {
     cwd: repo, encoding: "utf8", env: ENV, timeout: RUN_TIMEOUT_MS,
   });
   return { status: r.status, payload: JSON.parse(r.stdout), out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
@@ -82,6 +100,7 @@ function write(repo, relPath, content) {
 /** 一次性仓库：base 提交含 README、src/app.txt、src/other.txt 与 emit.mjs（构建桩）。 */
 function makeRepo() {
   const home = mkdtempSync(join(tmpdir(), "tdi-"));
+  copyIsolatedTool(home);
   const repo = join(home, "demo");
   mkdirSync(repo, { recursive: true });
   git(repo, ["init", "-q", "-b", "main"]);
@@ -144,7 +163,7 @@ function writeJsonFile(path, value) { mkdirSync(dirname(path), { recursive: true
 
 function runAsync(repo, args, envExtra = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [TOOL, ...args], { cwd: repo, env: { ...ENV, ...envExtra }, windowsHide: true });
+    const child = spawn(process.execPath, [toolForRepo(repo), ...args], { cwd: repo, env: { ...ENV, ...envExtra }, windowsHide: true });
     let output = "";
     let settled = false;
     const finish = (status, note = "") => {
