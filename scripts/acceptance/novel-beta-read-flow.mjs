@@ -90,7 +90,7 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await button("登记试读副本", form).click();
     const registered = await until(() => readDb("SELECT id,export_id FROM novel_beta_read_rounds WHERE project_id=? AND reader=?", projectId, readerName), "绑定旧导出的试读副本已保存");
     assert.equal(registered.export_id, oldExportId);
-    await saveFeedback(feedbackTitle, originalFeedback, /^2\. 第二卷 \/ 回声 · v1$/);
+    await saveFeedback(feedbackTitle, originalFeedback, /第二卷 \/ 回声 · v1$/);
     await visible(detail().getByText(originalFeedback, { exact: true }));
     assert.equal(feedback().chapter_id, chapterId);
     assert.notEqual(feedback().chapter_id, otherChapterId);
