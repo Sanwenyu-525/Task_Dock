@@ -203,12 +203,16 @@ describe("布局操作", () => {
     expect(withTabs).toHaveLength(2);
   });
 
-  it("toggleMaximize 往复", () => {
+  it("最大化非活动窗格时，快捷键也切到可见窗格", () => {
     const a = state().activePaneId;
-    state().toggleMaximize(a);
-    expect(state().maximizedPaneId).toBe(a);
-    state().toggleMaximize(a);
+    const b = state().splitPane(a, "horizontal", "C:\\Downloads")!;
+    state().setActivePane(a);
+    state().toggleMaximize(b);
+    expect(state().maximizedPaneId).toBe(b);
+    expect(state().activePaneId).toBe(b);
+    state().toggleMaximize(b);
     expect(state().maximizedPaneId).toBeNull();
+    expect(state().activePaneId).toBe(b);
   });
 });
 
@@ -522,7 +526,7 @@ describe("splitPane 复制当前标签会话", () => {
     const a = state().activePaneId;
     const treeBefore = state().tree;
     const historyBefore = state().layoutHistory.length;
-    expect(state().splitPane(a, "horizontal", "D:\\ignored")).toBeNull();
+    expect(state().splitPane(a, "horizontal")).toBeNull();
     expect(state().tree).toBe(treeBefore);
     expect(state().layoutHistory).toHaveLength(historyBefore);
     expect(Object.keys(state().panes)).toHaveLength(1);
@@ -534,6 +538,21 @@ describe("splitPane 复制当前标签会话", () => {
     }));
     expect(state().splitPane(a, "horizontal", null)).toBeNull();
     expect(paneIds(state().tree)).toHaveLength(1);
+  });
+
+  it("从空窗格打开指定目录，撤销与重做恢复对应的标签会话", () => {
+    const a = state().activePaneId;
+    const path = "C:\\Users\\test\\Downloads";
+    const b = state().splitPane(a, "horizontal", path)!;
+    const tab = state().panes[b].tabs[0];
+    expect(tab).toMatchObject({ path, openedPath: path, history: [path], historyIndex: 0 });
+    expect(state().panes[a].tabs).toEqual([]);
+    expect(state().recentDirs[0]).toBe(path);
+    expect(state().undoLayout()).toBe(true);
+    expect(paneIds(state().tree)).toEqual([a]);
+    expect(state().panes[a].tabs).toEqual([]);
+    expect(state().redoLayout()).toBe(true);
+    expect(state().panes[b].tabs).toEqual([tab]);
   });
 });
 

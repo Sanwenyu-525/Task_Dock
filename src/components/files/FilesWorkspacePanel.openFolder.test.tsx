@@ -53,6 +53,7 @@ import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { FILE_WORKSPACE_SETTING_KEY, FILE_WORKSPACE_VERSION } from "../../lib/filesWorkspace/persist";
 import { cancelFwDrag, clearFwClipboard } from "../../lib/filesWorkspace/interactions";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";
+import { MAX_PANES, paneIds } from "../../lib/filesWorkspace/model";
 
 const DIR = "D:\\open-folder-test";
 
@@ -148,6 +149,21 @@ async function renderPanel() {
 }
 
 describe("打开文件夹对话框", () => {
+  it("焦点在按钮上时，空格让按钮处理而不预览所选文件", async () => {
+    await renderPanel();
+    const button = screen.getByRole("button", { name: enMessages["fw.toolbar.addFolder"] });
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [`${DIR}\\sample.txt`]));
+    const onPreview = vi.fn();
+    window.addEventListener(FW_EVENT.previewRequest, onPreview);
+    try {
+      button.focus();
+      expect(fireEvent.keyDown(button, { key: " ", code: "Space" })).toBe(true);
+      expect(onPreview).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(FW_EVENT.previewRequest, onPreview);
+    }
+  });
+
   it("按照 kind 本地化所有 Known Folder，保留重定向路径与不可用状态", async () => {
     bridgeMocks.fsKnownFoldersList.mockResolvedValue([
       fullDesktop,
@@ -165,6 +181,78 @@ describe("打开文件夹对话框", () => {
     expect((downloads as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText("后端下载")).toBeNull();
     expect(bridgeMocks.fsPlaces).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Split left", "horizontal", "before"],
+    ["Split right", "horizontal", "after"],
+    ["Split above", "vertical", "before"],
+    ["Split below", "vertical", "after"],
+  ] as const)("%s 打开下载目录时新建独立会话并保留原窗格", async (label, direction, side) => {
+    const target = "C:\\Users\\Tester\\Downloads";
+    bridgeMocks.fsKnownFoldersList.mockResolvedValue([
+      { ...fullDesktop, id: "downloads", kind: "downloads", path: target },
+    ]);
+    await renderPanel();
+    act(() => {
+      const state = useFilesWorkspaceStore.getState();
+      state.openInPane("pane-1", `${DIR}\\nested`, "replace");
+      state.patchTab("pane-1", state.panes["pane-1"].activeTabId!, {
+        search: "old-filter", viewMode: "grid", showHidden: true,
+      });
+    });
+    const source = useFilesWorkspaceStore.getState().panes["pane-1"];
+    const modal = await openDialog();
+    fireEvent.click(within(modal).getByRole("radio", { name: label }));
+    fireEvent.click(await within(modal).findByRole("button", { name: /^Downloads/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const state = useFilesWorkspaceStore.getState();
+    const newPaneId = state.activePaneId;
+    expect(newPaneId).not.toBe("pane-1");
+    expect(state.panes["pane-1"]).toEqual(source);
+    expect(state.tree).toMatchObject({
+      type: "split", direction,
+      first: { paneId: side === "before" ? newPaneId : "pane-1" },
+      second: { paneId: side === "before" ? "pane-1" : newPaneId },
+    });
+    expect(state.panes[newPaneId].tabs).toHaveLength(1);
+    expect(state.panes[newPaneId].tabs[0]).toMatchObject({
+      openedPath: target, path: target, history: [target], historyIndex: 0,
+      search: "", viewMode: "list", showHidden: false,
+    });
+    expect(state.panes[newPaneId].tabs[0].tabId).not.toBe(source.activeTabId);
+  });
+
+  it("分栏已满时保留打开弹窗并显示失败，不把未打开目录记入最近目录", async () => {
+    const target = "C:\\Users\\Tester\\Downloads";
+    bridgeMocks.fsKnownFoldersList.mockResolvedValue([
+      { ...fullDesktop, id: "downloads", kind: "downloads", path: target },
+    ]);
+    await renderPanel();
+    act(() => {
+      const queue = ["pane-1"];
+      while (paneIds(useFilesWorkspaceStore.getState().tree).length < MAX_PANES) {
+        const paneId = queue.shift()!;
+        const newPaneId = useFilesWorkspaceStore.getState().splitPane(paneId, "horizontal");
+        expect(newPaneId).not.toBeNull();
+        queue.push(paneId, newPaneId!);
+      }
+    });
+    const before = useFilesWorkspaceStore.getState();
+    const modal = await openDialog();
+    fireEvent.click(within(modal).getByRole("radio", { name: "Split right" }));
+    fireEvent.click(await within(modal).findByRole("button", { name: /^Downloads/ }));
+
+    expect(screen.getByRole("dialog")).toBe(modal);
+    expect(within(modal).getByRole("alert").textContent).toBe(
+      "Could not open a new pane. The layout may be full or the source pane may have closed.",
+    );
+    const after = useFilesWorkspaceStore.getState();
+    expect(after.tree).toEqual(before.tree);
+    expect(after.panes).toEqual(before.panes);
+    expect(after.recentDirs).toEqual(before.recentDirs);
+    expect(after.recentDirs).not.toContain(target);
   });
 
   it("卷行用前端语言显示盘名保留卷标、格式、类型、状态、容量；缓存和临时身份不掩盖离线", async () => {

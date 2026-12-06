@@ -365,6 +365,7 @@ export const messages = {
   "fw.pick.unreachable": "Network path unreachable: {path}",
   "fw.pick.invalidPath": "Invalid path: {path}",
   "fw.pick.unreadable": "Cannot read folder: {path} {error}",
+  "fw.pick.splitFailed": "Could not open a new pane. The layout may be full or the source pane may have closed.",
   "fw.dialog.browse": "Browse folder…",
   "fw.dialog.browsing": "Opening the system picker…",
   "fw.dialog.openByPath": "Open this path",

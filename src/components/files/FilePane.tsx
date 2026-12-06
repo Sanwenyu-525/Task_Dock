@@ -1308,6 +1308,7 @@ export default function FilePane({
       }
       if (store.getState().activePaneId !== paneId || isFwDragging()) return;
       const key = e.key;
+      if (key === "Enter" && target instanceof Element && target.closest('button, a[href], [role="button"]')) return;
       if (key === "Escape") {
         // 全局 Escape 已负责清空选区；这里同步退出 roving focus，
         // 避免无选择时仍残留一圈「像已选中」的键盘焦点轮廓。
@@ -2227,6 +2228,9 @@ export default function FilePane({
   const canForward = tab ? tab.historyIndex < tab.history.length - 1 : false;
   const canUp = Boolean(parentOf(dirPath));
 
+  // Store 先移除窗格，布局树随后卸载此组件。
+  if (!pane) return null;
+
   /** 空态菜单项：真·空窗格的顶部「更多」与右键共用同一份定义；
    *  有标签但无目录（空白标签）时不含「关闭空窗格」，关闭走标签自身的 x。 */
   const emptyPaneMenuItems = [
@@ -2296,6 +2300,106 @@ export default function FilePane({
     </div>
   );
 
+  const paneHeader = (
+    <div className="fw-pane-header">
+      <div className="fw-pane-tabbar" ref={tabbarRef} role="tablist" aria-label={t("fw.tabs.aria")}>
+        {pane.tabs.map(renderTab)}
+        {dirPath && (
+          <button
+            type="button"
+            className="fw-tab-add"
+            aria-label={t("fw.tab.new")}
+            data-tip={t("fw.tab.new")}
+            onClick={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
+          >
+            <Plus size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <div className="fw-pane-tabbar-actions">
+        {pane.tabs.length === 0 && (
+          <DropdownMenu
+            menuLabel={t("fw.pane.more")}
+            placement="bottom-end"
+            trigger={({ ref, expanded, onClick, onKeyDown }) => (
+              <button
+                ref={ref}
+                type="button"
+                className="fw-icon-btn"
+                aria-haspopup="menu"
+                aria-expanded={expanded}
+                aria-label={t("fw.pane.more")}
+                data-tip={t("fw.pane.more")}
+                onClick={onClick}
+                onKeyDown={onKeyDown}
+              >
+                <MoreHorizontal size={14} aria-hidden="true" />
+              </button>
+            )}
+            items={emptyPaneMenuItems}
+          />
+        )}
+        <button
+          type="button"
+          className="fw-icon-btn"
+          aria-label={t("fw.pane.close")}
+          data-tip={t(totalPanes <= 1 ? "fw.pane.closeLast" : "fw.pane.close")}
+          disabled={totalPanes <= 1}
+          onClick={requestClosePane}
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+
+  const closePaneDialog = (
+    <Dialog
+      open={closePrompt !== null}
+      onClose={() => setClosePrompt(null)}
+      title={t("fw.dialog.closePaneTitle")}
+      size="sm"
+      ariaLabel={t("fw.dialog.closePaneTitle")}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={() => setClosePrompt(null)}>
+            {t("common.cancel")}
+          </button>
+          <button type="button" className="btn" onClick={() => resolveClosePrompt("stash")}>
+            {t("fw.dialog.closePaneStash", { count: closePrompt?.unplaced.length ?? 0 })}
+          </button>
+          <button type="button" className="btn danger" onClick={() => resolveClosePrompt("discard")}>
+            {t("fw.dialog.closePaneDiscard")}
+          </button>
+        </>
+      }
+    >
+      {closePrompt && (
+        <div className="fw-close-prompt">
+          <p>
+            {t("fw.dialog.closePaneBody", {
+              count: closePrompt.tabs.length,
+              max: closePrompt.capacity,
+              unplaced: closePrompt.unplaced.length,
+            })}
+          </p>
+          <ul className="fw-tab-list">
+            {closePrompt.tabs.map((item) => (
+              <li key={item.tabId} title={item.path}>
+                {tabTitle(item)}
+              </li>
+            ))}
+          </ul>
+          {closePrompt.unplaced.length > 0 && (
+            <p className="fw-close-warn">
+              {t("fw.dialog.closePaneUnplaced", { count: closePrompt.unplaced.length })}
+            </p>
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+
   // ── 空窗格（未打开目录）─────────────────────────────────────────────
   if (!tab || !dirPath) {
     const chip = (path: string) => (
@@ -2324,47 +2428,7 @@ export default function FilePane({
         {layoutEditMode && (
           <EditHandle paneId={paneId} onPointerDown={(e) => beginDragCandidate(e, null, null, true)} />
         )}
-        {/* 统一窗格框架：有标签但无目录（空白标签）也渲染标签栏，关闭走标签自身 x；
-            真·空窗格（tabs 为空）才在顶部右侧提供「更多」与「关闭空窗格」。 */}
-        <div className="fw-pane-tabbar" ref={tabbarRef} role="tablist" aria-label={t("fw.tabs.aria")}>
-          {pane.tabs.map(renderTab)}
-          {pane.tabs.length === 0 && (
-            <div className="fw-pane-tabbar-actions">
-              <DropdownMenu
-                menuLabel={t("fw.pane.more")}
-                placement="bottom-end"
-                trigger={({ ref, expanded, onClick, onKeyDown }) => (
-                  <button
-                    ref={ref}
-                    type="button"
-                    className="fw-icon-btn"
-                    aria-haspopup="menu"
-                    aria-expanded={expanded}
-                    aria-label={t("fw.pane.more")}
-                    data-tip={t("fw.pane.more")}
-                    onClick={onClick}
-                    onKeyDown={onKeyDown}
-                  >
-                    <MoreHorizontal size={14} aria-hidden="true" />
-                  </button>
-                )}
-                items={emptyPaneMenuItems}
-              />
-              <button
-                type="button"
-                className="fw-icon-btn"
-                aria-label={t("fw.pane.closeEmptyPane")}
-                data-tip={totalPanes <= 1 ? t("fw.pane.closeLast") : t("fw.pane.closeEmptyPane")}
-                disabled={totalPanes <= 1}
-                onClick={() => {
-                  store.getState().closeEmptyPane(paneId);
-                }}
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-        </div>
+        {paneHeader}
         <div className={`fw-pane-body${stackInspector ? " is-inspector-stacked" : ""}`} ref={bodyRef}>
           <div className="fw-pane-content">
             <div className="fw-empty-pane" onContextMenu={onEmptyContextMenu}>
@@ -2412,6 +2476,7 @@ export default function FilePane({
         <div className="fw-pane-status">
           <span className="fw-status-count">{t("fw.status.noDir")}</span>
         </div>
+        {closePaneDialog}
         {/* 空态右键菜单：与正常目录的 menu 分离，避免两套菜单互相污染 */}
         {emptyMenu && (
           <FreeMenu
@@ -2473,19 +2538,7 @@ export default function FilePane({
       {layoutEditMode && (
         <EditHandle paneId={paneId} onPointerDown={(e) => beginDragCandidate(e, null, null, true)} />
       )}
-      {/* 标签栏 */}
-      <div className="fw-pane-tabbar" ref={tabbarRef} role="tablist" aria-label={t("fw.tabs.aria")}>
-        {pane.tabs.map(renderTab)}
-        <button
-          type="button"
-          className="fw-tab-add"
-          aria-label={t("fw.tab.new")}
-          data-tip={t("fw.tab.new")}
-          onClick={() => window.dispatchEvent(new CustomEvent(FW_EVENT.openFolder, { detail: paneId }))}
-        >
-          <Plus size={13} aria-hidden="true" />
-        </button>
-      </div>
+      {paneHeader}
 
       {/* 导航工具栏 */}
       <div className="fw-pane-toolbar">
@@ -3695,51 +3748,7 @@ export default function FilePane({
         }}
       />
 
-      {/* 关闭区域：容量不足时列出会被收纳/关闭的标签，绝不静默丢弃 */}
-      <Dialog
-        open={closePrompt !== null}
-        onClose={() => setClosePrompt(null)}
-        title={t("fw.dialog.closePaneTitle")}
-        size="sm"
-        ariaLabel={t("fw.dialog.closePaneTitle")}
-        footer={
-          <>
-            <button type="button" className="btn" onClick={() => setClosePrompt(null)}>
-              {t("common.cancel")}
-            </button>
-            <button type="button" className="btn" onClick={() => resolveClosePrompt("stash")}>
-              {t("fw.dialog.closePaneStash", { count: closePrompt?.unplaced.length ?? 0 })}
-            </button>
-            <button type="button" className="btn danger" onClick={() => resolveClosePrompt("discard")}>
-              {t("fw.dialog.closePaneDiscard")}
-            </button>
-          </>
-        }
-      >
-        {closePrompt && (
-          <div className="fw-close-prompt">
-            <p>
-              {t("fw.dialog.closePaneBody", {
-                count: closePrompt.tabs.length,
-                max: closePrompt.capacity,
-                unplaced: closePrompt.unplaced.length,
-              })}
-            </p>
-            <ul className="fw-tab-list">
-              {closePrompt.tabs.map((item) => (
-                <li key={item.tabId} title={item.path}>
-                  {tabTitle(item)}
-                </li>
-              ))}
-            </ul>
-            {closePrompt.unplaced.length > 0 && (
-              <p className="fw-close-warn">
-                {t("fw.dialog.closePaneUnplaced", { count: closePrompt.unplaced.length })}
-              </p>
-            )}
-          </div>
-        )}
-      </Dialog>
+      {closePaneDialog}
 
       {/* 属性 */}
       <Dialog

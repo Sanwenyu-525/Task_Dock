@@ -139,7 +139,7 @@ export interface LayoutSnapshot {
   maximizedPaneId: string | null;
   stashed: FolderTab[];
   /**
-   * 由这次布局操作「顺带创建」的标签 ID（目前只有 splitPane 会复制当前目录）。
+   * 由这次布局操作创建的标签 ID（分割时新建标签或复制会话）。
    * 撤销这一步时必须同时丢弃它们，否则 restoreSnapshot 会把它们当成「快照之后
    * 新打开的目录」救援回来，导致撤销后多出一个重复标签。
    */
@@ -1238,25 +1238,32 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
       return true;
     },
 
-    splitPane: (paneId, direction, _openPath, side = "after") => {
+    splitPane: (paneId, direction, openPath, side = "after") => {
       const s = get();
-      // 没有可复制的活动标签时不产生窗格（也不写历史）——避免空窗格凭空出现。
-      // openPath 仅为签名兼容保留：新窗格一律复制当前标签的完整会话，而非按路径重建。
+      const path = openPath == null ? null : normalizePath(openPath);
       const pane = s.panes[paneId];
       const activeTab = pane?.tabs.find((t) => t.tabId === pane.activeTabId);
-      if (!activeTab) return null;
+      if (!pane || path === "") return null;
+      // 指定目录时建立独立会话，直接分割时复制当前标签的完整会话。
+      const tab = path ? makeTab(path) : activeTab && duplicateTab(activeTab);
+      if (!tab) return null;
       const result = splitPaneInTree(s.tree, paneId, direction, side);
       if (!result) return null;
-      const copy = duplicateTab(activeTab);
       const history = recordHistory("split", paneId);
       set((st) => {
         const panes = ensurePaneState(st.panes, result.tree);
-        panes[result.newPaneId] = { tabs: [copy], activeTabId: copy.tabId };
-        return { tree: result.tree, panes, activePaneId: result.newPaneId, maximizedPaneId: null };
+        panes[result.newPaneId] = { tabs: [tab], activeTabId: tab.tabId };
+        return {
+          tree: result.tree,
+          panes,
+          activePaneId: result.newPaneId,
+          maximizedPaneId: null,
+          recentDirs: path ? dedupeDirs(st.recentDirs, path).slice(0, MAX_RECENT_DIRS) : st.recentDirs,
+        };
       });
-      // 撤销分割时必须同时丢弃这个复制标签，否则 undo 后会多出一个重复目录。
+      // 撤销分割时一并移除该操作创建的标签。
       if (history) {
-        history.createdTabIds = [...(history.createdTabIds ?? []), copy.tabId];
+        history.createdTabIds = [...(history.createdTabIds ?? []), tab.tabId];
       }
       schedulePersist(get);
       return result.newPaneId;
@@ -1470,8 +1477,11 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     },
 
     toggleMaximize: (paneId) => {
-      set((s) => ({ maximizedPaneId: s.maximizedPaneId === paneId ? null : paneId }));
-      // 最大化不改变树形状，但也持久化（下次恢复直接最大化）。
+      if (!hasPane(get().tree, paneId)) return;
+      set((s) => ({
+        activePaneId: paneId,
+        maximizedPaneId: s.maximizedPaneId === paneId ? null : paneId,
+      }));
       schedulePersist(get);
     },
 

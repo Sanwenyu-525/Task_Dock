@@ -403,21 +403,21 @@ export function SplitWithDivider({
     return () => ro.disconnect();
   }, []);
 
+  const measuredSize = horizontal ? containerSize.width : containerSize.height;
   const bounds = useMemo(() => {
-    const measured = horizontal ? containerSize.width : containerSize.height;
-    const size = measured || 1000;
+    const size = measuredSize || 1000;
     const min = Math.min(0.45, minPx / Math.max(size, minPx * 2));
     const max = 1 - min;
     return { value: Math.min(max, Math.max(min, node.ratio)), min, max };
-  }, [containerSize.height, containerSize.width, horizontal, minPx, node.ratio]);
+  }, [measuredSize, minPx, node.ratio]);
 
   // 容器缩到当前比例超出合法区间时，把 store 也收敛到同一有效值，避免
   // 「Store 比例 / ARIA / 实际布局」三者分叉（只在越界时写一次）。
   useEffect(() => {
-    if (Math.abs(node.ratio - bounds.value) > 0.0005) {
+    if (measuredSize > 0 && Math.abs(node.ratio - bounds.value) > 0.0005) {
       store.getState().updateRatio(node.id, bounds.value);
     }
-  }, [bounds.value, node.id, node.ratio, store]);
+  }, [bounds.value, measuredSize, node.id, node.ratio, store]);
 
   const setHint = (ratio: number) => {
     const pct = Math.round(ratio * 100);
@@ -2141,7 +2141,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         }
         return;
       }
-      if (e.code === "Space") {
+      if (e.code === "Space" && !(target instanceof Element && target.closest('button, [role="button"]'))) {
         const s0 = store.getState();
         const current = s0.selection[s0.activePaneId]?.paths ?? [];
         if (current.length === 1) {
@@ -2384,24 +2384,33 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     setPickError(pickFailureText(result));
   };
 
-  const openFolderAt = (paneId: string, path: string, mode: OpenFolderMode) => {
+  const openFolderAt = (
+    paneId: string,
+    path: string,
+    mode: OpenFolderMode,
+    onError = (message: string) => showToast(message, { kind: "warning" }),
+  ): boolean => {
     const s = store.getState();
-    s.recordRecentDir(path);
-    if (mode === "replace") {
-      s.openInPane(paneId, path, "replace");
-      return true;
-    }
-    if (mode === "newTab") {
-      const ok = s.openInPane(paneId, path, "newTab");
-      if (!ok) showToast(t("fw.pane.tabLimit", { max: MAX_TABS_PER_PANE }), { kind: "warning" });
+    if (mode === "replace" || mode === "newTab") {
+      const ok = s.openInPane(paneId, path, mode);
+      if (!ok) onError(t("fw.pane.tabLimit", { max: MAX_TABS_PER_PANE }));
       return ok;
     }
     const direction: SplitDirection = mode === "left" || mode === "right" ? "horizontal" : "vertical";
     const side = mode === "left" || mode === "top" ? "before" : "after";
-    return Boolean(s.splitPane(paneId, direction, path, side));
+    if (s.splitPane(paneId, direction, path, side)) return true;
+    onError(t("fw.pick.splitFailed"));
+    return false;
   };
 
-  const browseFolder = async (paneId: string, mode: OpenFolderMode) => {
+  const openFolderFromDialog = (path: string) => {
+    if (!openFolder || !openFolderAt(openFolder.paneId, path, openFolder.mode, setPickError)) return;
+    setFolderPath("");
+    setPickError(null);
+    setOpenFolder(null);
+  };
+
+  const browseFolder = async (paneId: string, mode: OpenFolderMode, fromDialog = false) => {
     if (pickBusy) return;
     setPickBusy(true);
     setPickError(null);
@@ -2417,8 +2426,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         showToast(pickFailureText(result), { kind: "error" });
         return;
       }
-      openFolderAt(paneId, result.path, mode);
-      setOpenFolder(null);
+      if (fromDialog) openFolderFromDialog(result.path);
+      else openFolderAt(paneId, result.path, mode);
     } finally {
       setPickBusy(false);
     }
@@ -2434,10 +2443,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       return;
     }
     if (result.status !== "ok") return;
-    openFolderAt(openFolder.paneId, result.path, openFolder.mode);
-    setFolderPath("");
-    setPickError(null);
-    setOpenFolder(null);
+    openFolderFromDialog(result.path);
   };
 
   const closeOtherPanes = (keepPaneId: string) => {
@@ -3033,7 +3039,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                 type="button"
                 className="fw-path-browse"
                 disabled={pickBusy || !openFolder}
-                onClick={() => openFolder && void browseFolder(openFolder.paneId, openFolder.mode)}
+                onClick={() => openFolder && void browseFolder(openFolder.paneId, openFolder.mode, true)}
               >
                 <FolderSearch size={12} aria-hidden="true" />
                 {pickBusy ? t("fw.dialog.browsing") : t("fw.dialog.browse")}
@@ -3056,10 +3062,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                   key={path}
                   path={path}
                   pinned={pinnedDirs.some((p) => p.toLowerCase() === path.toLowerCase())}
-                  onOpen={() => {
-                    if (openFolder) openFolderAt(openFolder.paneId, path, openFolder.mode);
-                    setOpenFolder(null);
-                  }}
+                  onOpen={() => openFolderFromDialog(path)}
                   onPin={() => store.getState().togglePinnedDir(path)}
                 />
               ))}
@@ -3074,10 +3077,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                   key={path}
                   path={path}
                   pinned
-                  onOpen={() => {
-                    if (openFolder) openFolderAt(openFolder.paneId, path, openFolder.mode);
-                    setOpenFolder(null);
-                  }}
+                  onOpen={() => openFolderFromDialog(path)}
                   onPin={() => store.getState().togglePinnedDir(path)}
                 />
               ))}
@@ -3091,10 +3091,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                 path={project.rootPath}
                 name={project.name}
                 pinned={pinnedDirs.some((p) => p.toLowerCase() === project.rootPath!.toLowerCase())}
-                onOpen={() => {
-                  if (openFolder) openFolderAt(openFolder.paneId, project.rootPath!, openFolder.mode);
-                  setOpenFolder(null);
-                }}
+                onOpen={() => openFolderFromDialog(project.rootPath!)}
                 onPin={() => store.getState().togglePinnedDir(project.rootPath!)}
               />
             </div>
@@ -3103,10 +3100,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           {openFolder && (
             <OpenFolderLocations
               pinnedDirs={pinnedDirs}
-              onOpen={(path) => {
-                openFolderAt(openFolder.paneId, path, openFolder.mode);
-                setOpenFolder(null);
-              }}
+              onOpen={openFolderFromDialog}
               onPin={(path) => store.getState().togglePinnedDir(path)}
             />
           )}

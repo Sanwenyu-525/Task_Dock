@@ -1,11 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * R10 Agent B：空窗格 / 空白标签三态 UI 回归。
- * - A 真·空窗格（tabs=[]）：顶部有「更多」与「关闭空窗格」，点击调 closeEmptyPane；
- *   totalPanes<=1 时禁用并给出 closeLast 提示；右键含打开文件夹/输入路径/关闭空窗格。
- * - B 空白标签（tabs>0 但无 dirPath）：渲染标签栏，不显示「关闭空窗格」（关闭走标签 x）。
- * - 标签 Tooltip 含名称 + 完整 openedPath，title 也指向 openedPath。
+ * 空窗格、空白标签和打开目录时的窗格关闭行为。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,6 +32,7 @@ vi.mock("../../hooks/useLocale", () => ({
 
 import FilePane from "./FilePane";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
+import { MAX_TABS_PER_PANE } from "../../lib/filesWorkspace/model";
 import {
   bindSettingsStore,
   __flushFilesWorkspaceWrites,
@@ -53,7 +50,8 @@ const memSettings: {
 bindSettingsStore(() => memSettings);
 
 // 测试 mock 的 useLocale 为 identity（t(key)=key），断言直接用 locale key。
-const CLOSE_LABEL = "fw.pane.closeEmptyPane";
+const CLOSE_LABEL = "fw.pane.close";
+const CLOSE_EMPTY_LABEL = "fw.pane.closeEmptyPane";
 const START = "D:\\origin\\Proj";
 
 type SeedTab = { tabId: string; path: string; openedPath?: string; history?: string[] };
@@ -110,20 +108,19 @@ afterEach(async () => {
 });
 
 describe("A 真·空窗格（tabs=[]）", () => {
-  it("渲染关闭按钮，点击调用 closeEmptyPane(paneId)", async () => {
+  it("点击顶部关闭后移除空窗格", async () => {
     hydrateLayout([
       emptyPane("pane-1"),
       dirPane("pane-2", "t2", "D:\\other"),
     ]);
-    const spy = vi.spyOn(useFilesWorkspaceStore.getState(), "closeEmptyPane").mockReturnValue(true);
     renderPane();
 
     const button = (await screen.findByLabelText(CLOSE_LABEL)) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     expect(button.getAttribute("data-tip")).toBe(CLOSE_LABEL);
     fireEvent.click(button);
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith("pane-1");
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"]).toBeUndefined();
+    expect(useFilesWorkspaceStore.getState().activePaneId).toBe("pane-2");
   });
 
   it("只有一个窗格时关闭按钮禁用，提示至少保留一个区域", async () => {
@@ -150,7 +147,7 @@ describe("A 真·空窗格（tabs=[]）", () => {
     const labels = screen.getAllByRole("menuitem").map((el) => el.textContent ?? "");
     expect(labels).toContain("fw.pane.browseFolder");
     expect(labels).toContain("fw.pane.inputPath");
-    expect(labels).toContain(CLOSE_LABEL);
+    expect(labels).toContain(CLOSE_EMPTY_LABEL);
   });
 
   it("只有一个窗格时右键菜单的关闭项禁用", async () => {
@@ -164,14 +161,14 @@ describe("A 真·空窗格（tabs=[]）", () => {
     await screen.findByRole("menu");
     const closeItem = screen
       .getAllByRole("menuitem")
-      .find((el) => el.textContent === CLOSE_LABEL) as HTMLElement;
+      .find((el) => el.textContent === CLOSE_EMPTY_LABEL) as HTMLElement;
     expect(closeItem).toBeTruthy();
     expect(closeItem.getAttribute("aria-disabled")).toBe("true");
   });
 });
 
 describe("B 空白标签（tabs>0 但无有效 dirPath）", () => {
-  it("渲染标签栏，但不显示关闭空窗格按钮", async () => {
+  it("同时显示窗格关闭与标签关闭按钮，最后一个窗格的关闭入口禁用", async () => {
     hydrateLayout([
       {
         paneId: "pane-1",
@@ -182,8 +179,7 @@ describe("B 空白标签（tabs>0 但无有效 dirPath）", () => {
     renderPane();
 
     expect(await screen.findByText("Proj")).toBeTruthy();
-    expect(screen.queryByLabelText(CLOSE_LABEL)).toBeNull();
-    // 关闭入口是标签自身的 x。
+    expect((screen.getByRole("button", { name: CLOSE_LABEL }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("tab").querySelector(".fw-tab-close")).toBeTruthy();
   });
 
@@ -200,5 +196,53 @@ describe("B 空白标签（tabs>0 但无有效 dirPath）", () => {
     const label = await screen.findByText("Proj");
     expect(label.getAttribute("data-tip")).toBe(`Proj\n${START}`);
     expect(label.getAttribute("title")).toBe(START);
+  });
+
+  it("空白标签无法转移时显示容量对话框，取消保留窗格和标签", async () => {
+    hydrateLayout([
+      dirPane("pane-1", "t1", ""),
+      {
+        paneId: "pane-2",
+        tabs: Array.from({ length: MAX_TABS_PER_PANE }, (_, index) => ({
+          tabId: `full-${index}`,
+          path: `D:\\other\\${index}`,
+        })),
+        activeTabId: "full-0",
+      },
+    ]);
+    renderPane();
+
+    fireEvent.click(screen.getByRole("button", { name: CLOSE_LABEL }));
+    await screen.findByRole("dialog", { name: "fw.dialog.closePaneTitle" });
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].tabId).toBe("t1");
+  });
+});
+
+describe("C 已打开目录", () => {
+  it("窗格关闭按钮位于滚动标签栏之外，关闭后将标签转移到剩余窗格", async () => {
+    hydrateLayout([
+      dirPane("pane-1", "t1", START),
+      dirPane("pane-2", "t2", "C:\\Downloads"),
+    ]);
+    bridgeMocks.fsListDir.mockResolvedValue({
+      path: START,
+      truncated: false,
+      entries: [{ name: "visible.txt", kind: "file", sizeBytes: 1, modifiedMs: 1 }],
+    });
+    renderPane();
+    await screen.findByText("visible.txt");
+
+    const button = screen.getByRole("button", { name: CLOSE_LABEL });
+    expect(screen.getByRole("tablist").contains(button)).toBe(false);
+    button.focus();
+    expect(fireEvent.keyDown(button, { key: "Enter", code: "Enter" })).toBe(true);
+    expect(bridgeMocks.fsOpen).not.toHaveBeenCalled();
+    fireEvent.click(button);
+
+    const state = useFilesWorkspaceStore.getState();
+    expect(state.panes["pane-1"]).toBeUndefined();
+    expect(state.panes["pane-2"].tabs.map((tab) => tab.path)).toEqual(["C:\\Downloads", START]);
+    expect(state.activePaneId).toBe("pane-2");
   });
 });

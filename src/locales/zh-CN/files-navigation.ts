@@ -365,6 +365,7 @@ export const messages = {
   "fw.pick.unreachable": "网络路径不可达：{path}",
   "fw.pick.invalidPath": "路径格式不合法：{path}",
   "fw.pick.unreadable": "无法读取目录：{path} {error}",
+  "fw.pick.splitFailed": "无法新建分栏，布局可能已达上限，或原窗格已关闭。",
   "fw.dialog.browse": "浏览文件夹…",
   "fw.dialog.browsing": "正在打开系统选择器…",
   "fw.dialog.openByPath": "打开此路径",

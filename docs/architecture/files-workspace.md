@@ -851,6 +851,11 @@ interface FolderTab {
 | `remapTabPaths` | model/pathUtils 邻近 | 新增 | 目录改名/移动的精确路径映射 |
 | `closePane/closeOtherPanes` | Store | 复用 | 既有容量保护/lastPane 保护，空窗格关闭复用而非另起 |
 
+2026-12-06 修正 `splitPane` 对显式目录的处理：`openPath` 为有效非空目录时用 `makeTab(path)`
+建立独立会话，不要求来源有活动标签；省略或传 `null` 时仍用 `duplicateTab(activeTab)`。
+空白路径、无活动标签的直接分割及树容量/深度阻止均不写布局或历史。两条路径继续共用原布局树、
+`createdTabIds` 撤销和持久化，不新增 Store、IPC、数据库字段或迁移。Breaking Change: No。
+
 ### 12.5 持久化兼容（设置键 `file_workspace_layouts` 稳定）
 
 - `PersistedTab` 以**可选字段**追加：`openedPath?`、`history?`、`historyIndex?`、`viewMode?`、
@@ -869,6 +874,13 @@ interface FolderTab {
 | 搜索框双重聚焦边框 | `.fw-searchbox:focus-within` 画容器边框（`files.css:964`），其内 `input` 未挂 `.input-embedded`、不在 `styles-ui.css:397-422` 豁免清单 → 主题层 `input:focus{box-shadow:--control-shadow-focus}`（`styles-themes.css:2670`）与 `input[type=text]:focus{box-shadow:--inset-shadow-focus}`（3364）仍生效 → 两层 | 把 `.fw-searchbox input` 纳入「内层不画焦点层」规则，只保留容器一层焦点反馈；Tab/点击聚焦与 focus-visible 保留 |
 | 表头对齐 | `FileList.tsx:877-883` 表头 span 与 `FilePane` 列宽需共用同一份 `--fw-col-*`（`files.css:1015-1030` 已定义 grid 列）；日期/大小 `justify-self:end`，名称左对齐 | 表头与文件行共用同一列定义（已具备则需复核窄栏/滚动同步），表头文字在列内居中或按类型一致对齐，禁止两套百分比/固定 margin |
 | 窗格关闭 vs 标签关闭 | 空窗格提前返回 `FilePane.tsx:1385`（`!tab || !dirPath`）导致空窗格无统一工具栏/关闭入口 | 拆分「公共窗格框架 + 空态内容」：空窗格顶部右侧保留更多菜单 + `x` 关闭按钮（`totalPanes<=1` 禁用 + Tooltip），标签关闭仅在 `fw-tab-close`；两种状态严格区分 |
+
+2026-12-06 将专用窗格关闭按钮统一到无标签、空白标签和正常目录三种状态的顶部右侧，
+替代 R10 只在无标签时显示的规则。按钮复用 `requestClosePane → closePane` 的标签转移、容量提示
+和收纳流程，最后一个窗格禁用；标签 `x` 继续只关闭标签。`closeEmptyPane/closeAllEmptyPanes`
+及空窗格专属右键仍以 `tabs.length===0` 为边界。标签滚动区与操作区分开布局，关闭和菜单控件不随标签横向滚走。
+最大化同步切换活动窗格，目录快捷键随可见窗格生效。按钮获得键盘焦点时，Enter 和 Space 交给按钮处理。
+分割比例在容器首次取得有效尺寸后才按实际边界收敛并写回，避免恢复时按估算尺寸覆盖已保存比例。
 
 ### 12.7 性能与安全约束（R10）
 

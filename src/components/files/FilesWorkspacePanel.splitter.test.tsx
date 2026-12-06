@@ -222,6 +222,21 @@ describe("分割线键盘调整", () => {
 });
 
 describe("容器尺寸变化后的 ARIA 边界", () => {
+  it("首次尚未测得宽度时保留已存的 20%，实测宽容器后不产生比例改写", () => {
+    containerWidth = 0;
+    hydrate(0.2);
+    const els = renderSplitter();
+    expect(currentRatio()).toBeCloseTo(0.2, 6);
+    expect(useFilesWorkspaceStore.getState().layoutHistory).toHaveLength(0);
+
+    containerWidth = 1600;
+    act(() => resizeCallbacks.forEach((cb) => cb()));
+    els.refresh();
+
+    expectRatioConsistent(els, { ratio: 0.2, min: MIN_PANE_W / 1600, max: 1 - MIN_PANE_W / 1600 });
+    expect(useFilesWorkspaceStore.getState().layoutHistory).toHaveLength(0);
+  });
+
   it("800px → 400px：min/max 重算，越界比例收敛到新边界并同步 Store/布局", () => {
     const els = renderSplitter();
     fireEvent.keyDown(els.divider, { key: "End", shiftKey: false });
