@@ -25,7 +25,15 @@ beforeEach(() => {
   useLocaleStore.setState({ locale: "zh-CN", preference: "zh-CN" });
   vi.mocked(pickFolder).mockReset().mockResolvedValue({ status: "ok", path: "D:/restored-ui" });
   vi.mocked(probeProjectFramework).mockReset().mockResolvedValue(probe);
-  vi.mocked(addComponentSource).mockReset().mockResolvedValue({ ...source, rootPath: "D:/restored-ui" });
+  const boundSource = {
+    ...source,
+    rootPath: "D:/restored-ui",
+    publishedScanId: null,
+    publishedScanAt: null,
+    publishedStatus: null,
+    lastScanReport: null,
+  };
+  vi.mocked(addComponentSource).mockReset().mockResolvedValue(boundSource);
 });
 afterEach(() => { cleanup(); useLocaleStore.setState({ locale: "zh-CN", preference: "zh-CN" }); });
 

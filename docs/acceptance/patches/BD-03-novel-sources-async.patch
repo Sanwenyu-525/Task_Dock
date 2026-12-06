@@ -1,0 +1,364 @@
+diff --git a/src/workbench/creative/novel/useNovelSources.ts b/src/workbench/creative/novel/useNovelSources.ts
+index 14183dc..c6c9803 100644
+--- a/src/workbench/creative/novel/useNovelSources.ts
++++ b/src/workbench/creative/novel/useNovelSources.ts
+@@ -120,6 +120,7 @@ export function useNovelSources({
+   const [addBusy, setAddBusy] = useState(false);
+   const openRef = useRef(open);
+   const fileRead = useRef(0);
++  const planRead = useRef(0);
+   const filesScope = JSON.stringify([projectId, activeRootId, statusFilter, debouncedQuery, open]);
+   const filesScopeRef = useRef(filesScope);
+   filesScopeRef.current = filesScope;
+@@ -127,6 +128,12 @@ export function useNovelSources({
+
+   openRef.current = open;
+
++  useEffect(() => {
++    setPlan(null);
++    setPlanBusy(false);
++    return () => { planRead.current += 1; };
++  }, [open, projectId, activeRootId]);
++
+   const activeRoot = useMemo(
+     () => roots.find((root) => root.id === activeRootId) ?? null,
+     [roots, activeRootId],
+@@ -239,9 +246,10 @@ export function useNovelSources({
+   }, !open);
+
+   useEffect(() => {
++    setFiles([]);
++    setFileTotal(0);
+     setSelectedFileIds(new Set());
+     setPreviewRequest(null);
+-    setPlan(null);
+     setFileQuery("");
+     setDebouncedQuery("");
+     setStatusFilter("");
+@@ -303,6 +311,8 @@ export function useNovelSources({
+
+   const buildPlan = async () => {
+     if (selectedFiles.length === 0 || planBusy) return;
++    const request = ++planRead.current;
++    const isCurrent = () => request === planRead.current && openRef.current;
+     setPlanBusy(true);
+     setError(null);
+     try {
+@@ -312,15 +322,15 @@ export function useNovelSources({
+           sectionKeys: sectionSelection.keysFor(file.id) ?? null,
+         })),
+       });
+-      if (!openRef.current) return;
++      if (!isCurrent()) return;
+       setPlan(value);
+       if (value.summary.create + value.summary.update + value.summary.link + value.summary.conflict === 0) {
+         onNotice("info", "所选分节已同步，无需导入");
+       }
+     } catch (err) {
+-      if (openRef.current) setError(errorMessage(err));
++      if (isCurrent()) setError(errorMessage(err));
+     } finally {
+-      if (openRef.current) setPlanBusy(false);
++      if (isCurrent()) setPlanBusy(false);
+     }
+   };
+
+diff --git a/src/workbench/creative/novel/useNovelSources.async.test.ts b/src/workbench/creative/novel/useNovelSources.async.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/workbench/creative/novel/useNovelSources.async.test.ts
+@@ -0,0 +1,294 @@
++// @vitest-environment jsdom
++import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { NovelImportPlan, NovelSourceFile, NovelSourceFilePreview, NovelSourceRoot } from "../../../lib/bridge";
++
++const api = vi.hoisted(() => ({
++  novelSourceRootList: vi.fn(), novelSourceFileList: vi.fn(), novelImportConflictList: vi.fn(), novelSourceScanList: vi.fn(),
++  novelImportApply: vi.fn(), novelImportConflictResolve: vi.fn(), novelImportPreview: vi.fn(), novelSourceFilePreview: vi.fn(),
++  novelSourceRootDelete: vi.fn(), novelSourceRootSave: vi.fn(), novelSourceScanCancel: vi.fn(), novelSourceScanStart: vi.fn(), novelSourceScanStatus: vi.fn(),
++}));
++vi.mock("../../../lib/bridge", () => api);
++vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
++vi.mock("../../../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: vi.fn() }));
++import { useNovelSources } from "./useNovelSources";
++
++function deferred<T>() {
++  let resolve!: (value: T) => void;
++  let reject!: (reason: Error) => void;
++  const promise = new Promise<T>((accept, fail) => { resolve = accept; reject = fail; });
++  return { promise, resolve, reject };
++}
++function root(id: string): NovelSourceRoot {
++  return { id, projectId: "p1", folderPath: `D:/fixtures/${id}`, sourceKind: "project_folder", role: "source", enabled: true,
++    recursive: true, maxDepth: 8, includeHidden: false, includeExtensions: ["md"], excludePatterns: [], status: "ready",
++    lastScanAt: null, lastScanId: null, fileCount: 1, readyCount: 1, createdAt: "", updatedAt: "" };
++}
++function file(id: string, rootId = "A"): NovelSourceFile {
++  return { id, projectId: "p1", rootId, relativePath: `${id}.md`, fileName: `${id}.md`, ext: "md", sizeBytes: 4,
++    modifiedMs: null, contentHash: null, parseStatus: "parsed", sectionCount: 1, importedChapterCount: 0,
++    lastScanId: null, lastSeenAt: "", errorCode: null };
++}
++function preview(source: NovelSourceFile): NovelSourceFilePreview {
++  return { file: source, encoding: "utf8", hasBom: false, charCount: 4, lineCount: 1, splitMethod: "markdown", sections: [], textPreview: source.id, truncated: false };
++}
++function mount() {
++  const onNotice = vi.fn();
++  return { onNotice, ...renderHook(({ open }) => useNovelSources({ open, projectId: "p1", archived: false, onNotice }), { initialProps: { open: true } }) };
++}
++beforeEach(() => {
++  vi.resetAllMocks();
++  api.novelSourceRootList.mockResolvedValue({ items: [root("A"), root("B")] });
++  api.novelSourceFileList.mockImplementation(async ({ rootId }) => ({ items: [file(`file-${rootId}`, rootId)], total: 1 }));
++  api.novelImportConflictList.mockResolvedValue({ items: [], total: 0 });
++  api.novelSourceScanList.mockResolvedValue({ items: [] });
++});
++afterEach(cleanup);
++
++describe("小说来源异步身份隔离", () => {
++  it("旧根文件晚到不能覆盖新根，A→B→A 也不能接收第一轮 A", async () => {
++    const oldPage = deferred<{ items: NovelSourceFile[]; total: number }>();
++    api.novelSourceFileList.mockImplementationOnce(() => oldPage.promise);
++    const { result } = mount();
++    await waitFor(() => expect(api.novelSourceFileList).toHaveBeenCalledWith(expect.objectContaining({ rootId: "A" })));
++    act(() => result.current.setActiveRootId("B"));
++    await waitFor(() => expect(result.current.files[0]?.id).toBe("file-B"));
++    act(() => result.current.setActiveRootId("A"));
++    await waitFor(() => expect(result.current.files[0]?.id).toBe("file-A"));
++    await act(async () => oldPage.resolve({ items: [file("obsolete-A")], total: 1 }));
++    expect(result.current.activeRootId).toBe("A");
++    expect(result.current.files[0]?.id).toBe("file-A");
++  });
++
++  it("旧请求失败不能污染新根错误或提前结束新根 loading", async () => {
++    const oldPage = deferred<{ items: NovelSourceFile[]; total: number }>();
++    const newPage = deferred<{ items: NovelSourceFile[]; total: number }>();
++    api.novelSourceFileList.mockImplementation(({ rootId }) => rootId === "A" ? oldPage.promise : newPage.promise);
++    const { result } = mount();
++    await waitFor(() => expect(api.novelSourceFileList).toHaveBeenCalledTimes(1));
++    act(() => result.current.setActiveRootId("B"));
++    await waitFor(() => expect(api.novelSourceFileList).toHaveBeenCalledTimes(2));
++    await act(async () => oldPage.reject(new Error("obsolete failure")));
++    expect(result.current.loadingFiles).toBe(true);
++    expect(result.current.error).toBeNull();
++    expect(result.current.files).toEqual([]);
++    await act(async () => newPage.resolve({ items: [file("file-B", "B")], total: 1 }));
++    expect(result.current.loadingFiles).toBe(false);
++  });
++
++  it("同一根筛选变化后，旧筛选响应不能覆盖当前结果", async () => {
++    const oldPage = deferred<{ items: NovelSourceFile[]; total: number }>();
++    api.novelSourceFileList.mockImplementationOnce(() => oldPage.promise);
++    const { result } = mount();
++    await waitFor(() => expect(api.novelSourceFileList).toHaveBeenCalledTimes(1));
++    act(() => result.current.setStatusFilter("missing"));
++    await waitFor(() => expect(result.current.files[0]?.id).toBe("file-A"));
++    await act(async () => oldPage.resolve({ items: [file("obsolete-filter")], total: 1 }));
++    expect(result.current.files[0]?.id).toBe("file-A");
++  });
++
++  it("同一根连续预览以最后选择为准", async () => {
++    const first = deferred<NovelSourceFilePreview>();
++    api.novelSourceFileList.mockResolvedValue({ items: [file("first"), file("second")], total: 2 });
++    api.novelSourceFilePreview.mockImplementation((_projectId, fileId) => fileId === "first" ? first.promise : Promise.resolve(preview(file("second"))));
++    const { result } = mount();
++    await waitFor(() => expect(result.current.files).toHaveLength(2));
++    act(() => { void result.current.openPreview(file("first")); });
++    await waitFor(() => expect(api.novelSourceFilePreview).toHaveBeenCalledWith("p1", "first"));
++    await act(async () => result.current.openPreview(file("second")));
++    await waitFor(() => expect(result.current.preview?.file.id).toBe("second"));
++    await act(async () => first.resolve(preview(file("first"))));
++    expect(result.current.preview?.file.id).toBe("second");
++  });
++
++  it("切根后旧预览不能恢复，预览忙态会清除", async () => {
++    const first = deferred<NovelSourceFilePreview>();
++    api.novelSourceFilePreview.mockReturnValue(first.promise);
++    const { result } = mount();
++    await waitFor(() => expect(result.current.files).toHaveLength(1));
++    act(() => { void result.current.openPreview(result.current.files[0]); });
++    expect(result.current.previewBusy).toBe(true);
++    act(() => result.current.setActiveRootId("B"));
++    await waitFor(() => expect(result.current.files[0]?.id).toBe("file-B"));
++    await act(async () => first.resolve(preview(file("first"))));
++    expect(result.current.preview).toBeNull();
++    expect(result.current.previewBusy).toBe(false);
++  });
++
++  it("关闭后重新打开，不接收上一会话的文件结果", async () => {
++    const oldPage = deferred<{ items: NovelSourceFile[]; total: number }>();
++    api.novelSourceFileList.mockImplementationOnce(() => oldPage.promise);
++    const { result, rerender } = mount();
++    await waitFor(() => expect(api.novelSourceFileList).toHaveBeenCalledTimes(1));
++    rerender({ open: false });
++    rerender({ open: true });
++    await waitFor(() => expect(result.current.files[0]?.id).toBe("file-A"));
++    await act(async () => oldPage.resolve({ items: [file("obsolete-session")], total: 1 }));
++    expect(result.current.files[0]?.id).toBe("file-A");
++  });
++
++  it("切根后旧导入预览计划不得重新打开", async () => {
++    const pending = deferred<NovelImportPlan>();
++    api.novelImportPreview.mockReturnValue(pending.promise);
++    const { result, onNotice } = mount();
++    await waitFor(() => expect(result.current.files).toHaveLength(1));
++    act(() => result.current.toggleFile(result.current.files[0]));
++    act(() => { void result.current.buildPlan(); });
++    act(() => result.current.setActiveRootId("B"));
++    await waitFor(() => expect(result.current.files[0]?.id).toBe("file-B"));
++    await act(async () => pending.resolve({ planId: "old-plan", summary: { create: 1, update: 0, link: 0 } } as NovelImportPlan));
++    expect(result.current.plan).toBeNull();
++    expect(result.current.planBusy).toBe(false);
++    expect(onNotice).not.toHaveBeenCalled();
++  });
++
++  it("切根后旧扫描启动回执不得覆盖新根扫描状态", async () => {
++    const pending = deferred<{ scan: { id: string; rootId: string; status: string } }>();
++    api.novelSourceScanStart.mockReturnValue(pending.promise);
++    const { result, onNotice } = mount();
++    await waitFor(() => expect(result.current.files).toHaveLength(1));
++    act(() => { void result.current.startScan(); });
++    act(() => result.current.setActiveRootId("B"));
++    await waitFor(() => expect(result.current.files[0]?.id).toBe("file-B"));
++    await act(async () => pending.resolve({ scan: { id: "scan-A", rootId: "A", status: "queued" } }));
++    expect(result.current.scan).toBeNull();
++    expect(result.current.scanBusy).toBe(false);
++    expect(onNotice).not.toHaveBeenCalled();
++  });
++});
++
++it("同根关闭重开后重新读取预览，旧回执不能结束新预览忙态", async () => {
++  const pending = deferred<NovelSourceFilePreview>();
++  const current = deferred<NovelSourceFilePreview>();
++  api.novelSourceFilePreview.mockReturnValueOnce(pending.promise).mockReturnValueOnce(current.promise);
++  const { result, rerender } = mount();
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => { void result.current.openPreview(result.current.files[0]); });
++  expect(result.current.previewBusy).toBe(true);
++  rerender({ open: false });
++  rerender({ open: true });
++  await waitFor(() => expect(api.novelSourceFilePreview).toHaveBeenCalledTimes(2));
++  await act(async () => pending.resolve(preview(file("file-A"))));
++  expect(result.current.preview).toBeNull();
++  expect(result.current.previewBusy).toBe(true);
++  await act(async () => current.resolve({ ...preview(file("file-A")), textPreview: "fresh-preview" }));
++  expect(result.current.preview?.textPreview).toBe("fresh-preview");
++  expect(result.current.previewBusy).toBe(false);
++});
++
++it("同根关闭重开后旧导入计划不能留下永久忙态", async () => {
++  const pending = deferred<NovelImportPlan>();
++  api.novelImportPreview.mockReturnValue(pending.promise);
++  const { result, rerender } = mount();
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => result.current.toggleFile(result.current.files[0]));
++  act(() => { void result.current.buildPlan(); });
++  expect(result.current.planBusy).toBe(true);
++  rerender({ open: false });
++  rerender({ open: true });
++  await act(async () => pending.resolve({ planId: "closed-plan", summary: { create: 1, update: 0, link: 0 } } as NovelImportPlan));
++  expect(result.current.plan).toBeNull();
++  expect(result.current.planBusy).toBe(false);
++});
++
++it("切根加载期间立即清空旧根文件与总数", async () => {
++  const page = deferred<{ items: NovelSourceFile[]; total: number }>();
++  const { result } = mount();
++  await waitFor(() => expect(result.current.files[0]?.id).toBe("file-A"));
++  api.novelSourceFileList.mockReturnValueOnce(page.promise);
++  act(() => result.current.setActiveRootId("B"));
++  expect(result.current.files).toEqual([]);
++  expect(result.current.fileTotal).toBe(0);
++  expect(result.current.loadingFiles).toBe(true);
++  await act(async () => page.resolve({ items: [file("file-B", "B")], total: 1 }));
++  expect(result.current.files[0]?.id).toBe("file-B");
++});
++
++it("新会话可以创建计划，旧计划失败不能污染错误或结束新请求忙态", async () => {
++  const oldPlan = deferred<NovelImportPlan>();
++  const newPlan = deferred<NovelImportPlan>();
++  api.novelImportPreview.mockReturnValueOnce(oldPlan.promise).mockReturnValueOnce(newPlan.promise);
++  const { result, rerender } = mount();
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => result.current.toggleFile(result.current.files[0]));
++  act(() => { void result.current.buildPlan(); });
++  rerender({ open: false });
++  rerender({ open: true });
++  expect(result.current.planBusy).toBe(false);
++  act(() => { void result.current.buildPlan(); });
++  expect(api.novelImportPreview).toHaveBeenCalledTimes(2);
++  await act(async () => oldPlan.reject(new Error("obsolete-plan-error")));
++  expect(result.current.error).toBeNull();
++  expect(result.current.planBusy).toBe(true);
++  await act(async () => newPlan.resolve({ planId: "current-plan", summary: { create: 1, update: 0, link: 0, conflict: 0 } } as NovelImportPlan));
++  expect(result.current.plan?.planId).toBe("current-plan");
++  expect(result.current.planBusy).toBe(false);
++});
++
++it("项目往返切换后不接收第一轮项目计划", async () => {
++  const pending = deferred<NovelImportPlan>();
++  api.novelImportPreview.mockReturnValue(pending.promise);
++  const onNotice = vi.fn();
++  const { result, rerender } = renderHook(({ projectId }) => useNovelSources({ open: true, projectId, archived: false, onNotice }), { initialProps: { projectId: "p1" } });
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => result.current.toggleFile(result.current.files[0]));
++  act(() => { void result.current.buildPlan(); });
++  rerender({ projectId: "p2" });
++  rerender({ projectId: "p1" });
++  await act(async () => pending.resolve({ planId: "old-project-plan", summary: { create: 1, update: 0, link: 0, conflict: 0 } } as NovelImportPlan));
++  expect(result.current.plan).toBeNull();
++  expect(result.current.planBusy).toBe(false);
++  expect(onNotice).not.toHaveBeenCalled();
++});
++
++it("卸载后导入预览回执不能发出提示", async () => {
++  const pending = deferred<NovelImportPlan>();
++  api.novelImportPreview.mockReturnValue(pending.promise);
++  const { result, unmount, onNotice } = mount();
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => result.current.toggleFile(result.current.files[0]));
++  act(() => { void result.current.buildPlan(); });
++  unmount();
++  await act(async () => pending.resolve({ planId: "unmounted-plan", summary: { create: 0, update: 0, link: 0, conflict: 0 } } as NovelImportPlan));
++  expect(onNotice).not.toHaveBeenCalled();
++});
++
++it("保留当前预览随文件内容哈希更新并拒绝旧内容的行为", async () => {
++  const stale = deferred<NovelSourceFilePreview>();
++  const freshFile = { ...file("file-A"), contentHash: "fresh-content" };
++  api.novelSourceFilePreview.mockReturnValueOnce(stale.promise).mockResolvedValueOnce({ ...preview(freshFile), textPreview: "fresh" });
++  const { result } = mount();
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => result.current.openPreview(result.current.files[0]));
++  await waitFor(() => expect(api.novelSourceFilePreview).toHaveBeenCalledTimes(1));
++  api.novelSourceFileList.mockResolvedValue({ items: [freshFile], total: 1 });
++  act(() => result.current.setStatusFilter("parsed"));
++  await waitFor(() => expect(result.current.preview?.textPreview).toBe("fresh"));
++  await act(async () => stale.resolve(preview(file("file-A"))));
++  expect(api.novelSourceFilePreview).toHaveBeenCalledTimes(2);
++  expect(result.current.preview?.textPreview).toBe("fresh");
++});
++
++it("保留仅预览当前文件列表中有效文件的门禁", async () => {
++  const { result } = mount();
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => result.current.openPreview(file("unknown-file")));
++  expect(api.novelSourceFilePreview).not.toHaveBeenCalled();
++  expect(result.current.preview).toBeNull();
++  expect(result.current.previewBusy).toBe(false);
++});
++
++it("保留扫描启动等待期间禁止导入的门禁", async () => {
++  const pending = deferred<{ scan: { id: string; rootId: string; status: string } }>();
++  api.novelSourceScanStart.mockReturnValue(pending.promise);
++  const { result } = mount();
++  await waitFor(() => expect(result.current.files).toHaveLength(1));
++  act(() => result.current.toggleFile(result.current.files[0]));
++  expect(result.current.canImport).toBe(true);
++  act(() => { void result.current.startScan(); });
++  expect(result.current.scanBusy).toBe(true);
++  expect(result.current.canImport).toBe(false);
++  await act(async () => pending.resolve({ scan: { id: "scan-A", rootId: "A", status: "queued" } }));
++  expect(result.current.scanning).toBe(true);
++  expect(result.current.canImport).toBe(false);
++});

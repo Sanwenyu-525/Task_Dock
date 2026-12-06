@@ -38,6 +38,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 选择开发/验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 对应任务；前端指南查询见 §6 |
 | 文档治理与模板 | [文档治理规范](engineering/DOCUMENTATION_GOVERNANCE.md)、[模板索引](templates/README.md) |
 | 工程门禁 | [QUALITY_GATES](engineering/QUALITY_GATES.md)；文档检查命令 `npm run docs:check` / `docs:check:strict` |
+| 2026-12 全模块专项 | [工程审计、修复与回归](acceptance/full-project-audit-2026-12.md) · [产品能力评估与路线图](acceptance/product-capability-assessment-2026-12.md) |
 
 ## 模块入口
 
