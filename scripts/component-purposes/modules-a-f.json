@@ -249,6 +249,12 @@
       "依据文档类型切换阅读与源码呈现，供用户阅读知识文档正文和格式化内容。"
     ]
   },
+  "src/components/capability/knowledge/KnowledgeListHeader.tsx": {
+    "KnowledgeListHeader": [
+      "display",
+      "在文档列表顶部显示当前知识库名称、文档统计与可展开的用途说明，提供返回知识库导航的入口。"
+    ]
+  },
   "src/components/capability/knowledge/LinkPickerField.tsx": {
     "LinkPickerField": [
       "editing",

@@ -481,6 +481,12 @@
       "企划摘录弹窗分页选择本书笔记、核对正文并选目标字段，确认后只追加到企划草稿。"
     ]
   },
+  "src/workbench/creative/novel/CandidateResearch.tsx": {
+    "CandidateResearch": [
+      "selection",
+      "在小说选题中按关键词分页选择调研笔记，查看已关联笔记的摘要，并可移除关联。"
+    ]
+  },
   "src/workbench/creative/novel/ChapterContextPanel.tsx": {
     "ChapterContextPanel": [
       "editing",
@@ -599,6 +605,12 @@
     "ItemDetailView": [
       "display",
       "物品详情显示简介、类型、标签、首次出现和关联章节，对来历及归属等缺失字段明确占位。"
+    ]
+  },
+  "src/workbench/creative/novel/NovelCandidateDialog.tsx": {
+    "NovelCandidateDialog": [
+      "editing",
+      "从灵感笔记进入小说选题，关联调研、编辑试写样稿和决定原因，保存候选、搁置或采用并创建小说项目。"
     ]
   },
   "src/workbench/creative/novel/novelGraph/NovelGraphStage.tsx": {
