@@ -13,6 +13,7 @@ pub mod commands;
 pub mod context;
 pub mod evidence;
 pub mod issue;
+mod issue_disposition;
 pub mod mcp_tools;
 pub mod model;
 pub mod plan;

@@ -238,4 +238,5 @@ lto = true
 opt-level = "s"
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["rt", "macros"] }

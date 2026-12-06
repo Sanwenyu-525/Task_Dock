@@ -652,8 +652,8 @@ export interface WorkspaceProfile {
 
 const DEV_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
-  { id: "projectManagement", label: "项目管理" },
-  { id: "visuals", label: "可视化" },
+  { id: "projectManagement", label: "研发管理" },
+  { id: "visuals", label: "设计画布" },
   { id: "items", label: "开发事项" },
   // D1：开发项目关联 / Git 风险 / Agent 接续 / 构建验收追溯
   { id: "git", label: "仓库与风险" },

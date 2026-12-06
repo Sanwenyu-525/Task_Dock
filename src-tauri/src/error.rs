@@ -25,6 +25,16 @@ pub enum AppError {
     Json(#[from] serde_json::Error),
     #[error("校验失败: {0}")]
     Validation(String),
+    /// 业务守卫：最后一个项目任务来源仍被功能关系占用。
+    ///
+    /// 与 `Validation` 的区别只在错误码：前端按 `TASK_LINK_BLOCKED_BY_FEATURE`
+    /// 展示「查看阻塞功能」入口，不依赖中文文案匹配；Agent/REST 通道仍按校验类
+    /// 错误对外（见 `agent_access::error_code`），不扩大外部契约。
+    #[error("校验失败: {0}")]
+    TaskLinkBlockedByFeature(String),
+    /// 最后一个项目任务来源仍被需求/Bug 的强关系占用。
+    #[error("校验失败: {0}")]
+    TaskLinkBlockedByIssue(String),
     #[error("未找到: {0}")]
     NotFound(String),
     #[error("Agent 接入错误: {0}")]
@@ -186,6 +196,18 @@ impl AppError {
                 severity: ErrorSeverity::Warning,
                 retryable: true,
             },
+            AppError::TaskLinkBlockedByFeature(_) => ErrorMeta {
+                code: "TASK_LINK_BLOCKED_BY_FEATURE",
+                category: ErrorCategory::Validation,
+                severity: ErrorSeverity::Warning,
+                retryable: false,
+            },
+            AppError::TaskLinkBlockedByIssue(_) => ErrorMeta {
+                code: "TASK_LINK_BLOCKED_BY_ISSUE",
+                category: ErrorCategory::Validation,
+                severity: ErrorSeverity::Warning,
+                retryable: false,
+            },
             AppError::NotFound(_) => ErrorMeta {
                 code: "NOT_FOUND",
                 category: ErrorCategory::NotFound,
@@ -267,6 +289,8 @@ impl AppError {
             AppError::Json(_) => "数据格式错误".to_string(),
             AppError::Tauri(_) => "窗口服务调用失败".to_string(),
             AppError::Validation(m) => sanitize(m),
+            AppError::TaskLinkBlockedByFeature(m) => sanitize(m),
+            AppError::TaskLinkBlockedByIssue(m) => sanitize(m),
             AppError::NotFound(m) => sanitize(m),
             AppError::Agent(m) => sanitize(m),
             AppError::Overloaded(m) => {
@@ -315,6 +339,8 @@ impl AppError {
     pub fn duplicate(&self) -> Self {
         match self {
             AppError::Validation(m) => AppError::Validation(m.clone()),
+            AppError::TaskLinkBlockedByFeature(m) => AppError::TaskLinkBlockedByFeature(m.clone()),
+            AppError::TaskLinkBlockedByIssue(m) => AppError::TaskLinkBlockedByIssue(m.clone()),
             AppError::NotFound(m) => AppError::NotFound(m.clone()),
             AppError::Overloaded(m) => AppError::Overloaded(m.clone()),
             AppError::Unavailable(m) => AppError::Unavailable(m.clone()),

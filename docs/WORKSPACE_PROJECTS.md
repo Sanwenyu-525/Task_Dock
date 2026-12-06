@@ -1292,3 +1292,36 @@ add 校验制造四类脏数据（A 引用指向 B 人物 / B 世界观、人物
 - **旧验收脚本待同步**：`scripts/acceptance-novel-chapter-context.mjs` 仍用
   `section[aria-label="小说进度"]` 与旧概览文案，无法匹配当前 `小说工作台概览`；本轮证据改用
   `tmp/acceptance/novel-workspace-redesign/probe/` 下的独立走查脚本，旧脚本需在后续验收修复时更新。
+
+## 21. 项目管理业务闭环（2026-12-04）
+
+项目工作空间「项目管理」模块的三个子视图从只读摘要升级为完整业务闭环：
+结构化目标 CRUD、能力需求 CRUD、交付物写入与验收状态机。
+
+**权威规范**：[`docs/project-hub/13-项目管理业务闭环规范.md`](project-hub/13-项目管理业务闭环规范.md)。
+本节只登记与本文件（工作空间数据模型）相关的数据边界。
+
+### 21.1 数据边界
+
+| 表 | 归属 | 本轮变化 |
+|---|---|---|
+| `workspace_projects` | 项目根（唯一事实来源） | **不变**。目标 / 目标日期 / 描述 / 生命周期的编辑仍在项目设置 |
+| `project_goals` | 结构化目标（项目级） | 新增 `revision` 列；新增正式 CRUD |
+| `project_capabilities` | 全局能力定义（跨项目共享） | **不变**。删除项目能力需求不得删除能力定义；不改 `mastery` |
+| `project_capability_requirements` | 项目 × 能力需求关系 | 新增 `revision` 列；新增正式 CRUD |
+| `project_deliverables` | 正式交付物登记 | 新增 `revision` + `submitted_at` / `review_note` / `reject_reason` / `rejected_at`；新增写入与状态流转 |
+| `capability_resource_links` | 能力 ↔ 资源关联 | **不变**。沿用 v89 的 `project_id` + `scope`；删除需求时只清本项目私有关联 |
+| `workspace_resource_links` | 项目现场笔记 / Agent 会话 / 外部产物 | **不变**。交付物登记**不**写此表，两者不合并（ADR-0027 §3.7） |
+| `project_events` | 项目事件 | **不变**。复用为交付物 / 目标 / 能力需求的审计记录，不新建历史表 |
+
+### 21.2 迁移
+
+v126（纯追加列，不删数据）：三个表的行级 `revision` + 交付物验收四列。
+登记在 `src-tauri/src/project_hub/schema.rs` 与 `src-tauri/src/db/migrations/part_03.rs`。
+
+### 21.3 不变量
+
+1. 删除交付物登记**绝不**删除操作系统中的原始文件（只建引用）。
+2. 删除某项目的能力需求**绝不**删除其他项目共享的能力定义，也**绝不**删除资源本体。
+3. 归档项目在三个视图上的全部写操作均被后端拒绝（前端同时禁用）。
+4. 行级 `revision`、项目根 `revision`（v93）、计划 `revision`（v37）三者互不替代。

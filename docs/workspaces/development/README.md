@@ -2,17 +2,17 @@
 
 | 字段 | 值 |
 |---|---|
-| 文档状态 | Active（D1 九模块与项目切换隔离） |
+| 文档状态 | Active（D1 九模块与研发生命周期） |
 | 文档类型 | Workspace Domain Documentation |
 | 责任模块 | Development Workspace（D1） |
-| 最后更新 | 2026-12-03 |
-| 最后源码核对 | 2026-12-03（D1 九模块导航与项目切换隔离） |
+| 最后更新 | 2026-12-05 |
+| 最后源码核对 | 2026-12-06（研发管理入口、需求处置、追溯、质量与版本） |
 | 核对基准 | `main@0e83188`（本轮工作树基线；工作树含其他并行任务未提交改动） |
 | 关联决策 | ADR-0013（沉浸式专业工作空间模式）、ADR-0027（公共项目管理模块） |
 
 ## 1. 文档目的
 
-本目录描述 Task Dock 的开发工作空间（Development Workspace / D1）：它是五类专业项目工作空间之一，负责组织开发事项、仓库风险、Agent 接续、构建验收追溯和任务关联。
+开发工作空间（Development Workspace / D1）是五类专业项目工作空间之一。「研发管理 → 工作项」串起需求分诊、方案与任务、缺陷修复、人工验收、版本登记与复盘。仓库风险、Agent 接续、构建与交付物仍从原有模块进入。
 
 本目录不替代统一项目工作空间、沉浸模式，也不替代旧的开发工作台（DevWorkbench）。
 
@@ -33,7 +33,7 @@
 | [`DOMAIN.md`](DOMAIN.md) | 领域定位、九个导航模块职责、公共/D1 专业边界、实体与能力边界 | Current |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 当前调用链、双导航呈现、状态所有权、项目切换隔离、数据流和架构红线 | Current |
 | [`ACCEPTANCE.md`](ACCEPTANCE.md) | 九模块验收矩阵、项目切换隔离专项矩阵、测试覆盖和证据要求 | Current |
-| [长期研发需求管理与交付闭环](long-term-delivery/README.md) | 文档 01–10 与校验包；v124 Feature-Task 后端已实施，P2 前端尚未接入 | Proposed；不替代 D1 验收 |
+| [长期研发需求管理与交付闭环](long-term-delivery/README.md) | 原始设计与阶段记录；当前关系、验收和版本交付见本目录架构与验收记录 | 方案与历史证据 |
 | [`IMPLEMENTATION_PROMPT.md`](IMPLEMENTATION_PROMPT.md) | 第二轮修复任务原文 | **Completed / Historical / Do Not Re-run** |
 
 `IMPLEMENTATION_PROMPT.md` 是第二轮历史任务书，保留用于追溯当时的范围、约束和验收要求；它不再是当前待执行任务，不得按其中的旧状态重新开工。

@@ -16,6 +16,7 @@ pub mod diagnostics;
 // 本清单与 `lib.rs` 的命令注册、`db/mod.rs` 的迁移追加由集成负责人统一维护。
 pub mod comic_workspace;
 pub mod development_workspace;
+pub mod development_lifecycle_actions;
 pub mod game_workspace;
 // 游戏内容对象（v101，M0）：注册表 / 关系 / 三类扩展表，与 game_workspace 分文件避免热点冲突。
 pub mod dragdrop;

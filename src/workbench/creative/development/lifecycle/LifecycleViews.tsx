@@ -1,0 +1,452 @@
+import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { ExternalLink, GripVertical } from "lucide-react";
+import { SearchField, Select, WorkspaceState } from "../../../../components/ui";
+import { formatLocalizedDate } from "../../../../i18n/format";
+import { lifecycleRefKey } from "../../../../lib/developmentLifecycle";
+import { copyText } from "../../../../lib/clipboard";
+import type {
+  LifecyclePlan,
+  LifecyclePlanScope,
+  LifecycleTypeFilter,
+  WorkItem,
+} from "../../../../lib/developmentLifecycle";
+import { STATUS_DEFINITIONS } from "./lifecycleStatus";
+export { LIFECYCLE_NATIVE_STATUS_LABELS } from "./lifecycleStatus";
+import { RequirementImpact } from "./RequirementImpact";
+import "./lifecycle.css";
+import { saveViewPreference } from "./lifecyclePreferences";
+
+export interface LifecycleViewOption {
+  value: string;
+  label: string;
+}
+
+export interface LifecycleFilters {
+  type: "all" | LifecycleTypeFilter;
+  status: string;
+  priority: string;
+  query: string;
+  planScope: LifecyclePlanScope;
+  planningProjectId?: string;
+}
+
+const TYPE_OPTIONS: LifecycleViewOption[] = [
+  { value: "all", label: "全部对象" },
+  { value: "requirement", label: "需求" },
+  { value: "bug", label: "Bug" },
+  { value: "feature", label: "功能" },
+  { value: "task", label: "任务" },
+  { value: "collab_plan", label: "方案" },
+];
+
+const TYPE_LABELS: Record<string, string> = {
+  requirement: "功能需求", issue: "需求", bug: "Bug", feature: "功能",
+  improvement: "改进需求", architecture: "架构需求", performance: "性能需求",
+  security: "安全需求", tech_debt: "技术债务", other: "其他需求",
+  feature_request: "功能需求", task: "任务", collab_plan: "方案", visual: "设计文档",
+};
+
+function namespaceFor(type: LifecycleFilters["type"]) {
+  return type === "bug" || type === "requirement" ? "issue" : type;
+}
+
+function itemType(item: WorkItem): LifecycleTypeFilter | "visual" {
+  return item.ref.kind === "issue" ? item.displayKind === "bug" ? "bug" : "requirement" : item.ref.kind;
+}
+
+function typeLabel(item: WorkItem) {
+  return TYPE_LABELS[item.displayKind] ?? item.displayKind;
+}
+
+/** 冻结枚举不依赖已加载对象；未知原生值从已读快照补齐。 */
+export function getLifecycleFilterOptions(items: readonly WorkItem[] = [], type: LifecycleFilters["type"] = "all"): {
+  statusOptions: LifecycleViewOption[];
+  priorityOptions: LifecycleViewOption[];
+} {
+  const statuses = new Map<string, LifecycleViewOption>();
+  const priorities = new Map<string, LifecycleViewOption>();
+  const namespaces = type === "all" ? Object.keys(STATUS_DEFINITIONS) : [namespaceFor(type)];
+  for (const namespace of namespaces) {
+    for (const [value, label] of STATUS_DEFINITIONS[namespace] ?? []) {
+      const key = `${namespace}:${value}`;
+      statuses.set(key, { value: key, label });
+    }
+    const values = namespace === "issue" ? ["P0", "P1", "P2", "P3"]
+      : namespace === "feature" ? ["P0", "P1", "P2"]
+      : namespace === "task" ? ["0", "1", "2", "3"] : [];
+    for (const value of values) {
+      const key = `${namespace}:${value}`;
+      priorities.set(key, { value: key, label: value });
+    }
+  }
+  for (const item of items) {
+    if (type !== "all" && itemType(item) !== type) continue;
+    const status = item.nativeStatus;
+    const statusKey = `${status.namespace}:${status.value}`;
+    if (!statuses.has(statusKey)) statuses.set(statusKey, { value: statusKey, label: status.label });
+    if (item.priority) {
+      const priority = item.priority;
+      const key = `${priority.namespace}:${priority.raw}`;
+      if (!priorities.has(key)) priorities.set(key, { value: key, label: priority.label });
+    }
+  }
+  const distinguish = (options: Iterable<LifecycleViewOption>) => {
+    const all = [...options];
+    return all.map((option) => ({ ...option, label: type === "all"
+      ? `${option.label}（${TYPE_LABELS[option.value.split(":")[0]] ?? "其他"}）` : option.label }));
+  };
+  return { statusOptions: distinguish(statuses.values()), priorityOptions: distinguish(priorities.values()) };
+}
+
+export function getLifecycleStatusColumns(items: readonly WorkItem[] = [], type: LifecycleFilters["type"] = "all"): LifecycleViewOption[] {
+  return getLifecycleFilterOptions(items, type).statusOptions;
+}
+
+export interface LifecycleToolbarProps {
+  filters: LifecycleFilters;
+  onFiltersChange: (next: LifecycleFilters) => void;
+  plans: readonly LifecyclePlan[];
+  statusOptions: readonly LifecycleViewOption[];
+  priorityOptions: readonly LifecycleViewOption[];
+  disabled?: boolean;
+  typeLocked?: boolean;
+  preferenceKey?: string;
+}
+
+export function LifecycleToolbar({
+  filters, onFiltersChange, plans, statusOptions, priorityOptions, disabled = false, typeLocked = false, preferenceKey,
+}: LifecycleToolbarProps) {
+  const update = (patch: Partial<LifecycleFilters>) => onFiltersChange({ ...filters, ...patch });
+  const fieldsId = useId();
+  const [expanded, setExpanded] = useState(() => {
+    try { return preferenceKey ? localStorage.getItem(preferenceKey) === "expanded" : false; }
+    catch { return false; }
+  });
+  const activeCount = [filters.planScope !== "project", filters.type !== "all" && !typeLocked,
+    filters.status !== "all", filters.priority !== "all"].filter(Boolean).length;
+  return (
+    <div className="dwl-filter-container">
+    <div className="dwl-toolbar" role="group" aria-label="工作项筛选">
+      <button type="button" className="btn small dwl-filter-toggle" aria-expanded={expanded} aria-controls={fieldsId}
+        onClick={() => {
+          setExpanded(!expanded);
+          if (preferenceKey) saveViewPreference(preferenceKey, expanded ? "collapsed" : "expanded");
+        }}>{expanded ? "收起筛选" : activeCount ? `筛选（${activeCount}）` : "筛选"}</button>
+      <div id={fieldsId} className={`dwl-filter-fields${expanded ? " is-expanded" : ""}`}>
+      <label className="dwl-filter">
+        <span>范围</span>
+        <Select value={filters.planScope} ariaLabel="工作项范围" disabled={disabled}
+          options={[
+            { value: "project", label: "本项目非归档计划" },
+            { value: "current", label: "当前计划" },
+            { value: "history", label: "历史计划（含归档）" },
+          ]}
+          onChange={(planScope) => update({ planScope, planningProjectId: undefined })} />
+      </label>
+      {filters.planScope === "history" ? (
+        <label className="dwl-filter">
+          <span>历史计划</span>
+          <Select value={filters.planningProjectId ?? "all"} ariaLabel="历史计划" disabled={disabled}
+            options={[
+              { value: "all", label: "全部历史计划" },
+              ...plans.map((plan) => ({ value: plan.id,
+                label: `${plan.title}${plan.archived ? "（已归档）" : plan.active ? "（当前）" : ""}` })),
+            ]}
+            onChange={(value) => update({ planningProjectId: value === "all" ? undefined : value })} />
+        </label>
+      ) : null}
+      <label className="dwl-filter">
+        <span>对象</span>
+        <Select value={filters.type} options={TYPE_OPTIONS} ariaLabel="工作项类型" disabled={disabled || typeLocked}
+          onChange={(type) => update({ type: type as LifecycleFilters["type"], status: "all", priority: "all" })} />
+      </label>
+      <label className="dwl-filter">
+        <span>状态</span>
+        <Select value={filters.status} ariaLabel="工作项状态" disabled={disabled}
+          options={[{ value: "all", label: "全部状态" }, ...statusOptions]}
+          onChange={(status) => update({ status })} />
+      </label>
+      <label className="dwl-filter">
+        <span>优先级</span>
+        <Select value={filters.priority} ariaLabel="工作项优先级" disabled={disabled}
+          options={[{ value: "all", label: "全部优先级" }, ...priorityOptions]}
+          onChange={(priority) => update({ priority })} />
+      </label>
+      </div>
+      <div className="dwl-search">
+        <SearchField value={filters.query} onChange={(query) => update({ query })}
+          ariaLabel="搜索工作项" placeholder="搜索标题" disabled={disabled} />
+      </div>
+    </div>
+    </div>
+  );
+}
+
+export interface LifecycleViewProps {
+  items: readonly WorkItem[];
+  selectedRef: WorkItem["ref"] | null;
+  onSelect: (ref: WorkItem["ref"], trigger?: HTMLElement) => void;
+  onOpen: (ref: WorkItem["ref"], trigger?: HTMLElement) => void;
+  onInspectRelation?: (source: WorkItem["ref"], target: WorkItem["ref"], trigger: HTMLElement) => void;
+  emptyMessage?: string;
+}
+
+function ItemTitle({ item, onSelect, onOpen }: Pick<LifecycleViewProps, "onSelect" | "onOpen"> & {
+  item: WorkItem;
+}) {
+  const select = (event: MouseEvent<HTMLButtonElement>) => onSelect(item.ref, event.currentTarget);
+  const key = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onOpen(item.ref, event.currentTarget);
+  };
+  return <button type="button" className="dwl-item-title" onClick={select} onKeyDown={key}
+    aria-label={`选择${typeLabel(item)}：${item.title}`} data-tip={item.title}>{item.title}</button>;
+}
+
+function OpenButton({ item, onOpen }: { item: WorkItem; onOpen: LifecycleViewProps["onOpen"] }) {
+  return <button type="button" className="ws-btn ws-btn-quiet dwl-open"
+    aria-label={`打开详情：${item.title}`} onClick={(event) => onOpen(item.ref, event.currentTarget)}>
+    <ExternalLink size={13} aria-hidden="true" /><span>打开详情</span>
+  </button>;
+}
+
+function DateValue({ value }: { value: string }) {
+  const formatted = formatLocalizedDate(value);
+  return formatted ? <time dateTime={value}>{formatted}</time> : <span>日期待确认</span>;
+}
+
+export function LifecycleList({ items, selectedRef, onSelect, onOpen, onInspectRelation,
+  emptyMessage = "没有匹配的工作项，可调整筛选条件。",
+}: LifecycleViewProps) {
+  const [checked, setChecked] = useState<Set<string> | null>(null);
+  const [copyResult, setCopyResult] = useState("");
+  const batch = checked?.size ? items.filter(item => checked.has(lifecycleRefKey(item.ref))) : [];
+  function toggleItem(key: string) {
+    setCopyResult("");
+    setChecked(current => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+  function exportSelected() {
+    const records = batch.map(({ ref, title, nativeStatus, planningProjectTitle }) => ({ ref, title, nativeStatus, planningProjectTitle }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(records, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "研发工作项.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+  if (!items.length) return <WorkspaceState kind="no-data" title={emptyMessage} density="block" />;
+  const hasAssignee = items.some((item) => item.assignee);
+  const hasDate = items.some((item) => item.dueAt);
+  const selectedKey = selectedRef ? lifecycleRefKey(selectedRef) : null;
+  return (<>
+    {checked && <div className="lifecycle-actions" role="group" aria-label="已选工作项操作">
+      <span role="status">已选 {batch.length} 项</span>
+      <button className="btn small" type="button" onClick={() => {
+        setChecked(batch.length === items.length ? new Set() : new Set(items.map(item => lifecycleRefKey(item.ref))));
+        setCopyResult("");
+      }}>{batch.length === items.length ? "取消全选" : "选择全部已加载项"}</button>
+      <button className="btn small" type="button" disabled={!batch.length} onClick={async () => {
+        const ok = await copyText(JSON.stringify(batch.map(item => item.ref), null, 2));
+        setCopyResult(ok ? `已复制 ${batch.length} 个工作项引用` : "复制失败，可重试或导出已选项");
+      }}>复制引用</button>
+      <button className="btn small" type="button" disabled={!batch.length} onClick={exportSelected}>导出已选项</button>
+      {copyResult && <span role="status">{copyResult}</span>}
+    </div>}
+    <div className="dwl-list-scroll" role="region" aria-label="工作项列表，可横向滚动" tabIndex={0}>
+      <table className="dwl-table">
+        <caption className="dwl-sr-only">当前筛选的工作项</caption>
+        <thead><tr>
+          <th scope="col">标题 <button type="button" className="btn ghost small" aria-pressed={checked !== null}
+            onClick={() => { setChecked(checked ? null : new Set()); setCopyResult(""); }}>{checked ? "退出多选" : "多选"}</button></th>
+          <th scope="col">类型</th><th scope="col">状态</th>
+          <th scope="col">优先级</th><th scope="col">所属计划</th>
+          {hasAssignee ? <th scope="col">负责人</th> : null}
+          {hasDate ? <th scope="col">目标日期</th> : null}
+          <th scope="col">详情</th>
+        </tr></thead>
+        <tbody>{items.map((item) => {
+          const selected = lifecycleRefKey(item.ref) === selectedKey;
+          return <tr key={lifecycleRefKey(item.ref)} className={selected ? "is-selected" : undefined}
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("button,input,summary")) return;
+              onSelect(item.ref, event.currentTarget.querySelector<HTMLButtonElement>(".dwl-item-title") ?? undefined);
+            }}>
+            <th scope="row" aria-label={item.title}>{checked && <input type="checkbox" checked={checked.has(lifecycleRefKey(item.ref))}
+              aria-label={`加入多选：${item.title}`} onChange={() => toggleItem(lifecycleRefKey(item.ref))} />}
+              <ItemTitle item={item} onSelect={onSelect} onOpen={onOpen} />
+              <RequirementImpact item={item} compact onInspect={(ref, trigger) =>
+                onInspectRelation ? onInspectRelation(item.ref, ref, trigger) : onSelect(ref, trigger)} />
+              {selected ? <span className="dwl-sr-only">已选中</span> : null}
+            </th>
+            <td>{typeLabel(item)}</td>
+            <td><span className="dwl-status">{item.nativeStatus.label}</span>
+              {item.archived ? <span className="dwl-archived">归档只读</span> : null}</td>
+            <td>{item.priority?.label ?? "未设置"}</td>
+            <td>{item.planningProjectTitle ?? "未关联计划"}</td>
+            {hasAssignee ? <td>{item.assignee || "未分配"}</td> : null}
+            {hasDate ? <td>{item.dueAt ? <DateValue value={item.dueAt} /> : "未排期"}</td> : null}
+            <td><OpenButton item={item} onOpen={onOpen} /></td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div></>
+  );
+}
+
+export interface LifecycleBoardProps extends LifecycleViewProps {
+  typeFilter: LifecycleFilters["type"];
+  statusColumns?: readonly LifecycleViewOption[];
+  onRequestAction?: (ref: WorkItem["ref"], actionId: string, trigger?: HTMLElement) => void;
+}
+
+const DRAG_MIME = "application/x-taskdock-lifecycle-item";
+const DROP_ACTIONS: Record<string, Record<string, string>> = {
+  issue: { open: "reopen", triaged: "triage", in_progress: "start", resolved: "resolve", verified: "verify", closed: "close" },
+  collab_plan: { in_review: "submit" },
+};
+const ACTION_LABELS: Record<string, string> = {
+  triage: "标记已分诊", start: "开始处理", resolve: "记录处理结果", verify: "人工验证", submit: "提交审阅",
+  reopen: "重新打开", close: "关闭工作项",
+};
+
+function allowedTargets(item: WorkItem, type: LifecycleFilters["type"]) {
+  const namespace = item.nativeStatus.namespace;
+  if (type === "all" || itemType(item) !== type || item.archived || namespace !== item.ref.kind) return [];
+  return (STATUS_DEFINITIONS[namespace] ?? []).flatMap(([value]) => {
+    const action = DROP_ACTIONS[namespace]?.[value];
+    return value !== item.nativeStatus.value && action && item.actions.some((entry) => entry.id === action && entry.enabled)
+      ? [{ column: `${namespace}:${value}`, action }] : [];
+  });
+}
+
+function readCollapsedColumns(key: string): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(value) && value.length <= 100
+      && value.every((entry) => typeof entry === "string" && entry.length <= 120) ? value : [];
+  } catch { return []; }
+}
+
+export function LifecycleBoard({ items, selectedRef, onSelect, onOpen, onInspectRelation, typeFilter, statusColumns, onRequestAction,
+  emptyMessage = "没有匹配的工作项，可调整筛选条件。",
+}: LifecycleBoardProps) {
+  const boardId = useId();
+  const preferenceKey = `task-dock:lifecycle:${items[0]?.ref.workspaceProjectId ?? ""}:board:columns:${typeFilter}`;
+  const [columnState, setColumnState] = useState(() => ({ key: preferenceKey, columns: readCollapsedColumns(preferenceKey) }));
+  const collapsedColumns = columnState.key === preferenceKey ? columnState.columns : readCollapsedColumns(preferenceKey);
+  const drag = useRef<{ key: string; trigger?: HTMLElement } | null>(null);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dropColumn, setDropColumn] = useState<string | null>(null);
+  const clearDrag = () => { drag.current = null; setDragKey(null); setDropColumn(null); };
+  useEffect(() => {
+    clearDrag();
+    return () => { drag.current = null; };
+  }, [items, typeFilter]);
+  useEffect(() => { setColumnState({ key: preferenceKey, columns: readCollapsedColumns(preferenceKey) }); }, [preferenceKey]);
+  function toggleColumn(value: string) {
+    const columns = collapsedColumns.includes(value) ? collapsedColumns.filter((entry) => entry !== value) : [...collapsedColumns, value];
+    setColumnState({ key: preferenceKey, columns });
+    saveViewPreference(preferenceKey, JSON.stringify(columns));
+    clearDrag();
+  }
+  function acceptsDrop(event: DragEvent<HTMLElement>, collapsed: boolean) {
+    if (event.target instanceof Element && event.target.closest(".dwl-column-heading")) return false;
+    return !collapsed || event.target instanceof Element && Boolean(event.target.closest(".dwl-collapsed-dropzone"));
+  }
+  function dropAction(column: string) {
+    const source = items.find((item) => lifecycleRefKey(item.ref) === drag.current?.key);
+    const action = source && onRequestAction && allowedTargets(source, typeFilter).find((target) => target.column === column)?.action;
+    return source && action ? { source, action } : null;
+  }
+  function beginDrag(event: DragEvent<HTMLElement>, item: WorkItem) {
+    if (!onRequestAction || !allowedTargets(item, typeFilter).length) { event.preventDefault(); return; }
+    const key = lifecycleRefKey(item.ref);
+    event.dataTransfer.setData(DRAG_MIME, key);
+    event.dataTransfer.effectAllowed = "move";
+    drag.current = { key, trigger: event.currentTarget.closest(".dwl-card")?.querySelector<HTMLButtonElement>(".dwl-item-title") ?? undefined };
+    setDragKey(key);
+  }
+  function drop(event: DragEvent<HTMLElement>, column: string) {
+    if (!drag.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = dropAction(column);
+    if (target && event.dataTransfer.getData(DRAG_MIME) === drag.current.key) {
+      onRequestAction?.(target.source.ref, target.action, drag.current.trigger);
+    }
+    clearDrag();
+  }
+  if (!items.length) return <WorkspaceState kind="no-data" title={emptyMessage} density="block" />;
+  const mixed = typeFilter === "all";
+  const columns = mixed
+    ? TYPE_OPTIONS.filter((option) => items.some((item) => itemType(item) === option.value))
+    : [...new Map([...(statusColumns ?? []), ...getLifecycleStatusColumns(items, typeFilter)]
+      .map((column) => [column.value, column])).values()];
+  const selectedKey = selectedRef ? lifecycleRefKey(selectedRef) : null;
+  return <div className="dwl-board-view">
+    <p className="dwl-board-hint">{mixed
+      ? "全部对象按类型分组浏览。选择一种类型可按业务状态查看。"
+      : "按业务原生状态分列；状态操作请打开详情。"}</p>
+    <div className={`dwl-board-scroll${dragKey ? " is-dragging" : ""}`} role="region" aria-label="工作项看板，可横向滚动" tabIndex={0}
+      onDragEnd={clearDrag} onDrop={() => { if (drag.current) clearDrag(); }}
+      onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropColumn(null); }}
+      onKeyDown={(event) => { if (event.key === "Escape" && drag.current) { event.preventDefault(); event.stopPropagation(); clearDrag(); } }}>
+      <div className="dwl-board">{columns.map((column, index) => {
+        const grouped = items.filter((item) => (mixed ? itemType(item)
+          : `${item.nativeStatus.namespace}:${item.nativeStatus.value}`) === column.value);
+        const collapsed = collapsedColumns.includes(column.value);
+        const contentId = `${boardId}-column-${index}`;
+        return <section className={`dwl-board-column${collapsed ? " is-collapsed" : ""}${dragKey && dropAction(column.value) ? " can-drop" : ""}${dropColumn === column.value ? " is-drop-target" : ""}`}
+          key={column.value} aria-label={`${column.label}工作项`}
+          onDragOver={(event) => {
+            if (!drag.current || !Array.from(event.dataTransfer.types).includes(DRAG_MIME)) return;
+            if (!acceptsDrop(event, collapsed) || !dropAction(column.value)) { setDropColumn(null); return; }
+            event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "move"; setDropColumn(column.value);
+          }} onDrop={(event) => { if (acceptsDrop(event, collapsed)) drop(event, column.value); else clearDrag(); }}>
+          <div className="dwl-column-heading"><h3>{column.label}<span>已加载 {grouped.length}</span></h3>
+            <button className="btn ghost small" type="button" aria-expanded={!collapsed} aria-controls={contentId}
+              aria-label={`${collapsed ? "展开" : "收起"}${column.label}列`} onClick={() => toggleColumn(column.value)}>{collapsed ? "展开" : "收起"}</button>
+          </div>
+          <div className="dwl-drop-line" aria-hidden="true" />
+          {collapsed && <div className="dwl-collapsed-dropzone" role="region" aria-label={`${column.label}放置区`}>
+            <p>{dragKey ? dropAction(column.value) ? "放到这里，后续操作仍需确认" : "当前工作项不能放到此状态" : "列已收起；展开可查看工作项和状态操作"}</p>
+          </div>}
+          <div id={contentId} hidden={collapsed}>
+          {grouped.length ? <ul className="dwl-board-cards">{grouped.map((item) => (
+            <li className={`dwl-card${lifecycleRefKey(item.ref) === selectedKey ? " is-selected" : ""}`}
+              key={lifecycleRefKey(item.ref)}>
+              {onRequestAction && allowedTargets(item, typeFilter).length > 0 && <button type="button"
+                className="dwl-drag-handle" draggable aria-label={`选择或拖动${typeLabel(item)}：${item.title}`}
+                data-tip="拖动到可用状态列，后续操作将在详情中确认" onDragStart={(event) => beginDrag(event, item)}
+                onClick={(event) => onSelect(item.ref, event.currentTarget)}><GripVertical size={14} aria-hidden="true" /></button>}
+              <ItemTitle item={item} onSelect={onSelect} onOpen={onOpen} />
+              <div className="dwl-card-meta"><span>{typeLabel(item)}</span>
+                <span className="dwl-status">{item.nativeStatus.label}</span>
+                {item.priority ? <span>{item.priority.label}</span> : null}
+                {item.archived ? <span className="dwl-archived">归档只读</span> : null}</div>
+              <RequirementImpact item={item} compact onInspect={(ref, trigger) =>
+                onInspectRelation ? onInspectRelation(item.ref, ref, trigger) : onSelect(ref, trigger)} />
+              {item.planningProjectTitle ? <p className="dwl-card-plan">{item.planningProjectTitle}</p> : null}
+              <div className="dwl-card-meta">
+                {item.assignee ? <span>负责人：{item.assignee}</span> : null}
+                {item.dueAt ? <DateValue value={item.dueAt} /> : null}
+              </div>
+              <OpenButton item={item} onOpen={onOpen} />
+              {onRequestAction && <div className="dwl-state-actions" role="group" aria-label={`${item.title}的可用状态操作`}>
+                {allowedTargets(item, typeFilter).map(({ action }) => <button type="button" className="ws-btn ws-btn-quiet"
+                  key={action} onClick={(event) => onRequestAction(item.ref, action, event.currentTarget)}>
+                  {action === "resolve" && item.displayKind === "bug" ? "记录修复" : ACTION_LABELS[action]}</button>)}
+              </div>}
+            </li>
+          ))}</ul> : <p className="dwl-empty-column">暂无工作项</p>}
+          </div>
+        </section>;
+      })}</div>
+    </div>
+  </div>;
+}

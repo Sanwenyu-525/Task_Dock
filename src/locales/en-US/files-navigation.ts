@@ -227,6 +227,7 @@ export const messages = {
   "fw.menu.deletePermanent": "Delete permanently…",
   "fw.persist.failed": "Failed to save layout: {error} (data kept in this session; retry or check disk/permissions)",
   "fw.menu.props": "File information",
+  "fw.menu.transferContextChanged": "The file location changed. Please select it again.",
   "fw.menu.newFolder": "New folder",
   "fw.menu.newFile": "New file",
   "fw.menu.newFolderName": "New folder",

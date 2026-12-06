@@ -192,6 +192,12 @@ export interface ProjectWorkspacePanelProps {
    */
   registerCloseModule?: (read: (() => string) | null) => void;
   /**
+   * 向壳层登记「本页不要通用上下文栏」。正文模块自带「本章资料」右栏，再叠一层
+   * 通用上下文栏会把正文压到无法停靠资料栏；登记后壳层整栏不渲染，页面也就不会
+   * 再向宿主投送详情卡。只在本页生效，不写回用户的 `detailOpen` 偏好。
+   */
+  registerDetailSuppressed?: (suppressed: boolean) => void;
+  /**
    * 沉浸模式（ADR-0013）：壳层算出的有效呈现，只决定导航怎么摆。
    * true 时显示 Profile 驱动的纵向专属导航并隐藏横向模块导航；
    * 模块状态、切换事务和业务内容完全共用同一条实现。
@@ -214,6 +220,7 @@ export default function ProjectWorkspacePanel({
   onNotice,
   registerProjectLeaveGuard,
   registerCloseModule,
+  registerDetailSuppressed,
   immersiveMode = false,
 }: ProjectWorkspacePanelProps) {
   const selectedId = project?.id ?? null;
@@ -235,10 +242,19 @@ export default function ProjectWorkspacePanel({
   const [visualReturnFocus, setVisualReturnFocus] =
     useState<{ projectId: string; documentId: string; token: number } | null>(null);
   const visualObjectToken = useRef(0);
+  const [graphReturnProject, setGraphReturnProject] = useState<string | null>(null);
+  const [lifecycleObjectFocus, setLifecycleObjectFocus] = useState<{
+    token: number; ref: import("../lib/developmentLifecycle").EntityRef;
+  } | null>(null);
+  const lifecycleFocusToken = useRef(0);
+  const [lifecycleReturnProject, setLifecycleReturnProject] = useState<string | null>(null);
   useEffect(() => {
     setVisualBack(null);
     setVisualItemFocus(null);
     setVisualReturnFocus(null);
+    setGraphReturnProject(null);
+    setLifecycleObjectFocus(null);
+    setLifecycleReturnProject(null);
   }, [selectedId]);
   /**
    * 对象级跨模块导航（P2-2）：壳层本地一次性请求，不写布局、不进全局 store。
@@ -491,6 +507,15 @@ export default function ProjectWorkspacePanel({
     return () => registerCloseModule(null);
   }, [registerCloseModule]);
 
+  // 正文模块隐藏外壳通用上下文栏：它自带「本章资料」右栏，叠一层通用上下文栏会把
+  // 正文压到无法停靠资料栏（1536 视口实测工作帧仅 ~699px，E ≤ 820.5px 只能走抽屉）。
+  // 只在 novel + manuscript 生效；切换模块直接覆盖，卸载时复位，用户偏好不被写回。
+  const suppressShellContext = profile.kind === "novel" && activeModule === "manuscript";
+  useEffect(() => {
+    registerDetailSuppressed?.(suppressShellContext);
+  }, [registerDetailSuppressed, suppressShellContext]);
+  useEffect(() => () => registerDetailSuppressed?.(false), [registerDetailSuppressed]);
+
   // 项目切换：清空模块覆盖与一次性交互状态（旧项目的编辑表单不得套到新项目）。
   useEffect(() => {
     setLocalModule(null);
@@ -588,6 +613,16 @@ export default function ProjectWorkspacePanel({
   );
 
   const visualBackHere = visualBack?.projectId === selectedId ? visualBack : null;
+  const graphCanvasOpen = !!graphReturnProject && graphReturnProject === selectedId && activeModule === "visuals";
+  const visitedGraphCanvas = useRef(false);
+  useEffect(() => {
+    if (graphCanvasOpen) {
+      visitedGraphCanvas.current = true;
+    } else if (visitedGraphCanvas.current) {
+      visitedGraphCanvas.current = false;
+      setGraphReturnProject(null);
+    }
+  }, [graphCanvasOpen]);
   const visualItemHere = visualItemFocus?.projectId === selectedId ? visualItemFocus : null;
   const visualReturnHere = visualReturnFocus?.projectId === selectedId ? visualReturnFocus : null;
   const visitedVisualDestination = useRef<typeof visualBack>(null);
@@ -1284,14 +1319,40 @@ export default function ProjectWorkspacePanel({
         </div>
       )}
 
-      {activeModule === "projectManagement" && project && (
+      {(activeModule === "projectManagement" || graphCanvasOpen) && project && (
+        <div hidden={graphCanvasOpen} style={graphCanvasOpen ? undefined : { display: "contents" }}>
+        {lifecycleReturnProject === project.id && !graphCanvasOpen && <button className="btn ghost small" type="button"
+          onClick={() => void switchModule("links").then((opened) => { if (opened) setLifecycleReturnProject(null); })}>返回任务关联</button>}
         <ProjectManagementPanel
           key={project.id}
           project={project}
           archived={project.status === "archived"}
           onNotice={onNotice}
           onSwitchModule={(id) => void switchModule(id)}
+          visible={!graphCanvasOpen}
+          focusLifecycleObject={lifecycleObjectFocus}
+          onLifecycleFocusConsumed={(token) => setLifecycleObjectFocus((current) => current?.token === token ? null : current)}
+          onOpenVisual={(ref) => {
+            if (ref.workspaceProjectId !== project.id || ref.kind !== "visual") return;
+            setGraphReturnProject(project.id);
+            setVisualReturnFocus({ projectId: project.id, documentId: ref.id, token: ++visualObjectToken.current });
+            void switchModule("visuals").then((opened) => {
+              if (!opened && selectedIdRef.current === project.id) {
+                setGraphReturnProject(null);
+                setVisualReturnFocus(null);
+              }
+            });
+          }}
         />
+        </div>
+      )}
+
+      {graphCanvasOpen && (
+        <div className="ui-toolbar-row">
+          <button type="button" className="btn ghost small" onClick={() => void switchModule("projectManagement")}>
+            返回研发关系图
+          </button>
+        </div>
       )}
 
       {activeModule === "visuals" && project && (
@@ -1402,10 +1463,19 @@ export default function ProjectWorkspacePanel({
           status={ctx.status}
           error={ctx.error}
           actionError={ctx.actionError}
+          actionErrorCode={ctx.actionErrorCode}
           archived={archived}
           subjectLabel={TASK_LINK_SUBJECT[profile.kind]}
           onAddLink={addTaskLink}
           onRemoveLink={removeTaskLink}
+          onOpenLifecycleObject={profile.kind === "development" ? (ref) => {
+            if (ref.workspaceProjectId !== selectedId) return;
+            void switchModule("projectManagement").then((opened) => {
+              if (!opened || selectedIdRef.current !== ref.workspaceProjectId) return;
+              setLifecycleReturnProject(ref.workspaceProjectId);
+              setLifecycleObjectFocus({ token: ++lifecycleFocusToken.current, ref });
+            });
+          } : undefined}
           onRetry={() => {
             void context.reload();
             if (profile.kind === "development") setDevSourceReloadKey((key) => key + 1);

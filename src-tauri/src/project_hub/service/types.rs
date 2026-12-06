@@ -41,6 +41,8 @@ pub struct ProjectGoal {
     pub status: String,
     pub source: String,
     pub sort_order: i64,
+    /// 行级乐观并发版本（v126）：只随本行写入递增，与项目根 / 计划 revision 独立。
+    pub revision: i64,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -108,6 +110,13 @@ pub struct ProjectCapabilityRequirement {
     /// 已做过可用性校验（`last_checked_at IS NOT NULL`）的关联数。
     /// `resource_count=0` = 确认没有资源；`resource_count>0 && verified=0` = 关联了但从未校验。
     pub verified_resource_count: i64,
+    /// 需求行级乐观并发版本（v126）：与能力定义、项目根、计划版本都无关。
+    pub revision: i64,
+    /// 仅创建结果有意义：本次是否复用了既有的共享能力定义。
+    ///
+    /// 快照读取的行恒为 `false`；复用时不修改既有定义的说明与掌握度。
+    #[serde(default)]
+    pub capability_reused: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -136,6 +145,15 @@ pub struct ProjectDeliverable {
     pub evidence: String,
     pub produced_at: Option<String>,
     pub accepted_at: Option<String>,
+    /// 最近一次提交验收的时间（v126）；重新提交会覆盖它，历史在 `project_events`。
+    pub submitted_at: Option<String>,
+    /// 验收意见（通过 / 驳回均可填）。
+    pub review_note: String,
+    /// 驳回原因；驳回时必填，重新提交后保留为上次驳回记录。
+    pub reject_reason: String,
+    pub rejected_at: Option<String>,
+    /// 行级乐观并发版本（v126）。
+    pub revision: i64,
 }
 
 #[derive(Serialize, Clone, Debug)]

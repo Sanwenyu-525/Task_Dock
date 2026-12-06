@@ -480,7 +480,7 @@ pub fn get_issue(conn: &Connection, actor: &Actor, id: &str) -> AppResult<IssueD
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
-    let evidence = super::evidence::list_evidence(conn, actor, "issue", id).unwrap_or_default();
+    let evidence = super::evidence::list_issue_evidence(conn, actor, &issue)?;
     let evidence_count = evidence.len() as i64;
 
     let plan_ids: Vec<String> = conn
@@ -693,8 +693,8 @@ pub fn verify_bug(
     }
     let evidence: Option<i64> = conn
         .query_row(
-            "SELECT 1 FROM collab_evidence WHERE id=?1 AND subject_id=?2",
-            rusqlite::params![evidence_id, id],
+            &format!("SELECT 1 {} AND e.id=?3", super::evidence::ISSUE_EVIDENCE_SCOPE),
+            rusqlite::params![id, current.project_id, evidence_id],
             |r| r.get(0),
         )
         .optional()?;

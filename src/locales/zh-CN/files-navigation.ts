@@ -227,6 +227,7 @@ export const messages = {
   "fw.menu.deletePermanent": "永久删除…",
   "fw.persist.failed": "布局保存失败：{error}（数据仍在当前会话中，重试或检查磁盘/权限）",
   "fw.menu.props": "文件信息",
+  "fw.menu.transferContextChanged": "文件位置已改变，请重新选择。",
   "fw.menu.newFolder": "新建文件夹",
   "fw.menu.newFile": "新建文件",
   "fw.menu.newFolderName": "新建文件夹",

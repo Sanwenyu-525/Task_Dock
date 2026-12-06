@@ -9,6 +9,8 @@ import { Info, Link2, Loader2, Plus, RefreshCw } from "lucide-react";
 import DataCard from "../components/ui/DataCard";
 import EmptyState from "../components/ui/EmptyState";
 import type { WorkspaceTaskLink } from "../lib/contracts/models";
+import { TASK_LINK_BLOCKED_BY_FEATURE, TASK_LINK_BLOCKED_BY_ISSUE } from "../lib/errors";
+import type { EntityRef } from "../lib/developmentLifecycle";
 import type {
   TaskPickerState,
   TaskPickerStatus,
@@ -19,6 +21,7 @@ import { SearchField, WorkspaceState } from "../components/ui";
 import { formatTaskDay, taskPriorityLabel } from "./projectPanelText";
 import { Dialog } from "../components/ui";
 import { TaskFeatureLinks } from "../components/context/TaskFeatureLinks";
+import { TaskIssueBlockers } from "./TaskIssueBlockers";
 import "./ProjectTaskLinksPanel.css";
 
 type LinkAction = "add" | "remove";
@@ -56,6 +59,8 @@ export interface ProjectTaskLinksPanelProps {
   error?: string | null;
   /** 单独的写操作错误，不污染读取状态。 */
   actionError?: string | null;
+  /** 写操作稳定业务码：恢复入口只按码判断，不匹配中文文案。 */
+  actionErrorCode?: string | null;
   archived: boolean;
   /** 「开发事项 / 写作 / 游戏制作…」等本类型的领域名词。 */
   subjectLabel: string;
@@ -63,6 +68,7 @@ export interface ProjectTaskLinksPanelProps {
   onRemoveLink: (taskId: string) => Promise<WorkspaceActionResult | void> | WorkspaceActionResult | void;
   /** 重新读取项目上下文（已关联任务读取失败时的重试入口）。 */
   onRetry?: () => void;
+  onOpenLifecycleObject?: (ref: EntityRef) => void;
 }
 
 export default function ProjectTaskLinksPanel({
@@ -76,11 +82,13 @@ export default function ProjectTaskLinksPanel({
   status,
   error,
   actionError,
+  actionErrorCode,
   archived,
   subjectLabel,
   onAddLink,
   onRemoveLink,
   onRetry,
+  onOpenLifecycleObject,
 }: ProjectTaskLinksPanelProps) {
   const [linkQuery, setLinkQuery] = useState("");
   const [linkStatusFilter, setLinkStatusFilter] = useState<TaskPickerStatus>("all");
@@ -93,8 +101,13 @@ export default function ProjectTaskLinksPanel({
   const inFlight = useRef(false);
   const [failedRemoval, setFailedRemoval] = useState<{ taskId: string; title: string } | null>(null);
   const [showBlockers, setShowBlockers] = useState(false);
-  const hasBlockers = Boolean(failedRemoval && workspaceProjectId &&
-    actionError?.includes("此任务仍关联本项目的功能") && actionError?.includes("请先解除对应功能关联"));
+  // 恢复入口只看稳定业务码：后端文案调整不得改变入口是否出现。
+  const hasBlockers = Boolean(
+    failedRemoval &&
+      workspaceProjectId &&
+      actionErrorCode === TASK_LINK_BLOCKED_BY_FEATURE,
+  );
+  const hasIssueBlockers = Boolean(failedRemoval && workspaceProjectId && actionErrorCode === TASK_LINK_BLOCKED_BY_ISSUE);
   const pickerSearchRef = useRef<HTMLInputElement>(null);
 
   /** 读取失败且没有缓存数据：不能把「0 项 / 未关联」当成真实结果。 */
@@ -172,8 +185,16 @@ export default function ProjectTaskLinksPanel({
 
   return (
     <section className="ws-links-page" aria-label="任务关联">
+      {hasIssueBlockers && failedRemoval && <div className="ws-links-banner" role="status">
+        <span>{actionError}</span>
+        <button type="button" className="btn sm" onClick={() => setShowBlockers(true)}>查看阻塞的需求与 Bug</button>
+      </div>}
+      {hasIssueBlockers && failedRemoval && showBlockers && <Dialog open title="阻塞任务解除的需求与 Bug" onClose={() => setShowBlockers(false)}>
+        <TaskIssueBlockers workspaceProjectId={workspaceProjectId!} taskId={failedRemoval.taskId} onOpen={onOpenLifecycleObject
+          ? (ref) => { setShowBlockers(false); onOpenLifecycleObject(ref); } : undefined} />
+      </Dialog>}
       {hasBlockers && failedRemoval && <div className="ws-links-banner" role="status">
-        <span>「{failedRemoval.title}」仍关联功能。先解除指定关系，再返回这里手动解除任务关联。</span>
+        <span>{actionError ?? `「${failedRemoval.title}」仍关联功能。先解除指定关系，再返回这里手动解除任务关联。`}</span>
         <button type="button" className="btn sm" onClick={() => setShowBlockers(true)}>查看阻塞的关联功能</button>
       </div>}
       {hasBlockers && failedRemoval && showBlockers && <Dialog open title="阻塞任务解除的功能关系" onClose={() => setShowBlockers(false)}>

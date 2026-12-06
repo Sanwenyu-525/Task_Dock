@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { errorMessage } from "../lib/errors";
+import { errorMessage, normalizeError } from "../lib/errors";
 import {
   devProjectList,
   devProjectProbe,
@@ -58,6 +58,7 @@ const EMPTY: ProjectContextState = {
   projectId: null,
   status: "idle",
   error: null,
+  errorCode: null,
   errorScope: null,
   navStatus: "loading",
   navError: null,
@@ -193,6 +194,7 @@ export function useWorkspaceProjectContext(
             projectId: pid,
             status: failed.length > 0 ? "error" : pending > 0 ? "loading" : "ready",
             error,
+            errorCode: null,
             errorScope: error ? "load" : null,
             navStatus:
               instanceOutcome.status === "ready"
@@ -292,6 +294,7 @@ export function useWorkspaceProjectContext(
       projectId,
       status: "loading",
       error: null,
+      errorCode: null,
       errorScope: null,
       navStatus: "loading",
       navError: null,
@@ -399,7 +402,13 @@ export function useWorkspaceProjectContext(
           setLastStaleNotice(`${label}已在原项目执行，当前项目界面不更新`);
           return "stale";
         }
-        setState((s) => (s.projectId === pid ? { ...s, error: errorMessage(e), errorScope: "write" } : s));
+        // 保留稳定业务码：页面据此选择恢复入口，不匹配中文文案。
+        const code = normalizeError(e).code;
+        setState((s) =>
+          s.projectId === pid
+            ? { ...s, error: errorMessage(e), errorCode: code, errorScope: "write" }
+            : s,
+        );
         return "failed";
       }
       if (!isCurrent(gen, pid)) {
@@ -408,7 +417,9 @@ export function useWorkspaceProjectContext(
       }
       // 写成功后清掉上一次写失败：读取错误（整页无数据）保持不动，直到重新读取成功。
       setState((s) =>
-        s.projectId === pid && s.errorScope === "write" ? { ...s, error: null, errorScope: null } : s,
+        s.projectId === pid && s.errorScope === "write"
+          ? { ...s, error: null, errorCode: null, errorScope: null }
+          : s,
       );
       await commitRefresh(pid, gen, refresh);
       return "ok";
@@ -436,6 +447,7 @@ export function useWorkspaceProjectContext(
             ...s,
             status: "loading",
             error: null,
+            errorCode: null,
             errorScope: null,
             navStatus: s.instance ? "ready" : "loading",
             navError: null,
@@ -780,6 +792,7 @@ export function useWorkspaceProjectContext(
     itemsError: state.itemsError,
     linksError: state.linksError,
     actionError: state.errorScope === "write" ? state.error : null,
+    actionErrorCode: state.errorScope === "write" ? state.errorCode : null,
     items: state.items,
     links: state.links,
     instance: state.instance,

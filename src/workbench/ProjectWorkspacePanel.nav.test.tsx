@@ -2221,14 +2221,15 @@ describe("模块级未保存离开保护", () => {
 
   it("脏时 switchModule 被拦截：取消保留原模块，确认后丢弃并放行", async () => {
     const discard = vi.fn();
+    renderPanel();
+    await waitFor(() => expect(primaryItems()).toHaveLength(10));
+    // 概览挂载后再注册待编辑表单，确保断言命中当前活动的脏守卫。
     unregister = registerModuleGuard({
       id: "novel-character-form",
       label: () => "人物编辑表单",
       isDirty: () => true,
       discard,
     });
-    renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(10));
 
     fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
     const dialog = await screen.findByRole("dialog", { name: "放弃未保存的修改？" });
@@ -2254,17 +2255,18 @@ describe("模块级未保存离开保护", () => {
 
   it("项目切换前同样询问脏模块：取消返回 false，确认丢弃后返回 true", async () => {
     const discard = vi.fn();
+    let leaveGuard: (() => Promise<boolean>) | null = null;
+    renderPanelWithLeaveGuard((guard) => {
+      leaveGuard = guard;
+    });
+    await waitFor(() => expect(leaveGuard).not.toBeNull());
+    // 概览挂载后再注册待编辑表单，确保断言命中当前活动的脏守卫。
     unregister = registerModuleGuard({
       id: "novel-worldview-form",
       label: () => "世界观设定表单",
       isDirty: () => true,
       discard,
     });
-    let leaveGuard: (() => Promise<boolean>) | null = null;
-    renderPanelWithLeaveGuard((guard) => {
-      leaveGuard = guard;
-    });
-    await waitFor(() => expect(leaveGuard).not.toBeNull());
 
     const cancelled = leaveGuard!();
     const dialog = await screen.findByRole("dialog", { name: "放弃未保存的修改？" });

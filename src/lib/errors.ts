@@ -13,6 +13,8 @@ import { logIpcFailure, logIpcSuccess, markLogged } from "./diagnostics";
 
 export const ERROR_CODES = [
   "VALIDATION_ERROR",
+  "TASK_LINK_BLOCKED_BY_FEATURE",
+  "TASK_LINK_BLOCKED_BY_ISSUE",
   "NOT_FOUND",
   "PERMISSION_DENIED",
   "PERMISSION_REQUIRED",
@@ -32,6 +34,9 @@ export const ERROR_CODES = [
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
+/** 最后一个项目任务来源仍被功能关系占用：前端据此展示「查看阻塞功能」，不匹配中文文案。 */
+export const TASK_LINK_BLOCKED_BY_FEATURE: ErrorCode = "TASK_LINK_BLOCKED_BY_FEATURE";
+export const TASK_LINK_BLOCKED_BY_ISSUE: ErrorCode = "TASK_LINK_BLOCKED_BY_ISSUE";
 export type ErrorCategory =
   | "validation"
   | "not_found"
@@ -129,6 +134,18 @@ const CODE_META: Record<
   { category: ErrorCategory; severity: ErrorSeverity; retryable: boolean; fallback: string }
 > = {
   VALIDATION_ERROR: { category: "validation", severity: "warning", retryable: true, fallback: "输入内容不合法" },
+  TASK_LINK_BLOCKED_BY_FEATURE: {
+    category: "validation",
+    severity: "warning",
+    retryable: false,
+    fallback: "任务仍被功能关系占用，需先解除对应功能关联",
+  },
+  TASK_LINK_BLOCKED_BY_ISSUE: {
+    category: "validation",
+    severity: "warning",
+    retryable: false,
+    fallback: "任务仍被需求或 Bug 关系占用，需先解除对应关系",
+  },
   NOT_FOUND: { category: "not_found", severity: "warning", retryable: false, fallback: "目标不存在" },
   PERMISSION_DENIED: { category: "permission", severity: "error", retryable: false, fallback: "没有操作权限" },
   PERMISSION_REQUIRED: { category: "permission", severity: "warning", retryable: true, fallback: "需要开启系统权限" },

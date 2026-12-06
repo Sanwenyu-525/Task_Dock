@@ -42,7 +42,15 @@ pub fn summary_sql() -> &'static str {
             (SELECT COUNT(*) FROM project_capability_requirements r
               WHERE r.project_id = p.id) AS capability_count,
             (SELECT COUNT(*) FROM project_capability_requirements r
-              WHERE r.project_id = p.id AND r.assessment_level IS NULL) AS capability_gap_count,
+              WHERE r.project_id = p.id
+                AND r.assessment_level IN ('expert', 'proficient', 'basic', 'learning', 'none')
+                AND r.target_level IN ('expert', 'proficient', 'basic', 'learning', 'none')
+                AND (CASE r.assessment_level
+                       WHEN 'expert' THEN 5 WHEN 'proficient' THEN 4 WHEN 'basic' THEN 3
+                       WHEN 'learning' THEN 2 ELSE 1 END)
+                  < (CASE r.target_level
+                       WHEN 'expert' THEN 5 WHEN 'proficient' THEN 4 WHEN 'basic' THEN 3
+                       WHEN 'learning' THEN 2 ELSE 1 END)) AS capability_gap_count,
             (SELECT COUNT(*) FROM project_deliverables d WHERE d.project_id = p.id) AS deliverable_count
        FROM workspace_projects p"
 }
@@ -129,7 +137,8 @@ pub fn load_features(conn: &Connection, plan_id: Option<&str>) -> AppResult<Vec<
 
 pub fn load_goals(conn: &Connection, project_id: &str) -> AppResult<Vec<ProjectGoal>> {
     let mut stmt = conn.prepare(
-        "SELECT id, parent_id, title, note, kind, metric, target_value, unit, status, source, sort_order
+        "SELECT id, parent_id, title, note, kind, metric, target_value, unit, status, source,
+                sort_order, revision
          FROM project_goals WHERE project_id = ?1 ORDER BY sort_order, created_at",
     )?;
     let rows = stmt.query_map(params![project_id], |r| {
@@ -145,6 +154,7 @@ pub fn load_goals(conn: &Connection, project_id: &str) -> AppResult<Vec<ProjectG
             status: r.get(8)?,
             source: r.get(9)?,
             sort_order: r.get(10)?,
+            revision: r.get(11)?,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
@@ -234,7 +244,8 @@ pub fn load_capabilities(
                     AND (l.project_id = r.project_id OR l.scope = 'global')),
                 (SELECT COUNT(*) FROM capability_resource_links l
                   WHERE l.capability_id = c.id AND l.last_checked_at IS NOT NULL
-                    AND (l.project_id = r.project_id OR l.scope = 'global'))
+                    AND (l.project_id = r.project_id OR l.scope = 'global')),
+                r.revision
          FROM project_capability_requirements r
          JOIN project_capabilities c ON c.id = r.capability_id
          WHERE r.project_id = ?1
@@ -259,6 +270,8 @@ pub fn load_capabilities(
             resource_count: r.get(13)?,
             available_resource_count: r.get(14)?,
             verified_resource_count: r.get(15)?,
+            revision: r.get(16)?,
+            capability_reused: false,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
@@ -311,7 +324,8 @@ pub fn load_deliverables(
 ) -> AppResult<Vec<ProjectDeliverable>> {
     let mut stmt = conn.prepare(
         "SELECT id, title, kind, status, phase_id, target_path, external_url, evidence,
-                produced_at, accepted_at
+                produced_at, accepted_at, submitted_at, review_note, reject_reason,
+                rejected_at, revision
          FROM project_deliverables
          WHERE project_id = ?1
          ORDER BY sort_order, created_at",
@@ -328,6 +342,11 @@ pub fn load_deliverables(
             evidence: r.get(7)?,
             produced_at: r.get(8)?,
             accepted_at: r.get(9)?,
+            submitted_at: r.get(10)?,
+            review_note: r.get(11)?,
+            reject_reason: r.get(12)?,
+            rejected_at: r.get(13)?,
+            revision: r.get(14)?,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)

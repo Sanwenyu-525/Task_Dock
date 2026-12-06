@@ -63,6 +63,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0028](0028-external-agent-project-isolation.md) | 外部 Agent 访问 Task Dock：readonly 不越过项目 Grant；任务上下文/ Skill / 发现边界 / Token 配置与权限 UI 收口 | Accepted（2026-12-01；实现与验证状态以正文及 09 台账为准） |
 | [0029](0029-visual-workbench-cross-workspace-capability.md) | 可视化工作台作为跨工作空间公共能力：公共 visuals 模块、三种项目身份、Visual Link、Resource Catalog、Agent 接入边界 | **Proposed（待用户确认）**。后续实现与独立验收见[可视化工作台第二轮报告](../visual-workbench/12-第二轮整改验收报告.md)，不视为 ADR 批准。 |
 | [0030](0030-shared-graph-canvas.md) | 公共交互画布与业务专属数据/渲染分离 | **Accepted**；实施和验收状态单独记录，不改变 ADR-0029。 |
+| [0031](0031-development-lifecycle-trace-and-release.md) | 开发项目缺失关系采用领域外键，功能验收和软件版本保留历史快照 | **Proposed（实现中，架构批准待确认）** |
 | [0032](0032-cli-operation-wakeup.md) | Windows CLI 写入后唤醒桌面读取操作 | **Proposed（已实现，架构批准待确认）** |
 | [0033](0033-retire-floating-panel.md) | 完整业务入口统一到大型工作台，主窗承载胶囊、提醒与微件，原生验收隔离桌面 | Accepted（2026-12-05） |
 | [0036](0036-game-project-production-lifecycle.md) | 游戏项目阶段证据、候选审批、渠道回执和运营反馈回流 | Proposed（已实施，独立架构批准待确认） |

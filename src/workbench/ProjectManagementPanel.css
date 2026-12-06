@@ -424,6 +424,25 @@
     font-size: var(--font-size-micro);
     color: var(--text-secondary);
   }
+
+  /* 窄容器下的结构化目标：标题独占可用宽度，说明换行显示，
+     不能被指标/说明/操作按钮挤成逐字竖排（第二轮 UI 走查 400px 缺陷）。 */
+  .pm-goal-item {
+    align-items: flex-start;
+  }
+
+  .pm-goal-item .ws-flex {
+    flex: 1 1 220px;
+    min-width: 12ch;
+  }
+
+  .pm-goal-item .pm-ellipsis {
+    flex: 1 1 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ADR-0027: plan identity and actions wrap independently in a narrow workbench. */
@@ -460,4 +479,213 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* ── 业务闭环新增：筛选条、表单、交付统计与详情 ─────────────────────── */
+
+.pm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-filter {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-filter > span {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.pm-filter .ws-input {
+  min-width: 0;
+}
+
+.pm-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  min-width: 0;
+}
+
+.pm-form h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.pm-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-field > span {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.pm-field-wide {
+  grid-column: 1 / -1;
+}
+
+.pm-form-error {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  color: var(--status-error);
+}
+
+.pm-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.pm-goal-item {
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.pm-cap-gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-cap-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-resource-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* ── 交付与验收：统计 + 列表 + 详情 ─────────────────────────────────── */
+
+.pm-delivery-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+}
+
+.pm-delivery-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-delivery-stats dt {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.pm-delivery-stats dd {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.pm-delivery-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pm-delivery-list li {
+  display: block;
+}
+
+.pm-delivery-list .pm-cap {
+  width: 100%;
+}
+
+.pm-delivery-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  min-width: 0;
+}
+
+.pm-delivery-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-delivery-detail-head h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.pm-delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pm-delivery-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-delivery-history h5 {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* 窄容器：表单与交付两栏降为单列，按钮不被截断。 */
+@container ui-page (max-width: 879px) {
+  .pm-delivery-grid,
+  .pm-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

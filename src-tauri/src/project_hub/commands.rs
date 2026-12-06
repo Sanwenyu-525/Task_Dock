@@ -336,6 +336,214 @@ pub async fn project_hub_resource_validate(
     .map_err(|error| background_error("项目资源可用性校验失败", error))?
 }
 
+// ── 结构化目标（v126）──────────────────────────────────────────────
+
+/// 新增结构化目标。
+#[tauri::command]
+pub async fn project_hub_goal_create(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    input: service::GoalInput,
+) -> AppResult<service::ProjectGoal> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::create_goal(db.as_ref(), &project_id, input)
+    })
+    .await
+    .map_err(|error| background_error("新增目标失败", error))?
+}
+
+/// 修改结构化目标（携带行级 `expectedRevision`）。
+#[tauri::command]
+pub async fn project_hub_goal_update(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    goal_id: String,
+    patch: service::GoalPatch,
+) -> AppResult<service::ProjectGoal> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::update_goal(db.as_ref(), &project_id, &goal_id, patch)
+    })
+    .await
+    .map_err(|error| background_error("修改目标失败", error))?
+}
+
+/// 删除结构化目标：返回实际级联删除的子目标数量。
+#[tauri::command]
+pub async fn project_hub_goal_delete(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    goal_id: String,
+    expected_revision: i64,
+) -> AppResult<service::GoalDeleteOutcome> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::delete_goal(db.as_ref(), &project_id, &goal_id, expected_revision)
+    })
+    .await
+    .map_err(|error| background_error("删除目标失败", error))?
+}
+
+// ── 能力需求（v126）────────────────────────────────────────────────
+
+/// 创建项目能力需求：能力定义按 `(name, category)` 复用，不重复建能力。
+#[tauri::command]
+pub async fn project_hub_capability_requirement_create(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    input: service::CapabilityRequirementInput,
+) -> AppResult<service::ProjectCapabilityRequirement> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::create_capability_requirement(db.as_ref(), &project_id, input)
+    })
+    .await
+    .map_err(|error| background_error("创建能力需求失败", error))?
+}
+
+/// 修改项目能力需求（评估等级 / 必要程度 / 阶段 / 状态等）。
+#[tauri::command]
+pub async fn project_hub_capability_requirement_update(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    requirement_id: String,
+    patch: service::CapabilityRequirementPatch,
+) -> AppResult<service::ProjectCapabilityRequirement> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::update_capability_requirement(db.as_ref(), &project_id, &requirement_id, patch)
+    })
+    .await
+    .map_err(|error| background_error("修改能力需求失败", error))?
+}
+
+/// 删除项目能力需求：只删需求关系与本项目私有关联，**不删**能力定义与资源本体。
+#[tauri::command]
+pub async fn project_hub_capability_requirement_delete(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    requirement_id: String,
+    expected_revision: i64,
+) -> AppResult<service::CapabilityRequirementDeleteOutcome> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::delete_capability_requirement(
+            db.as_ref(),
+            &project_id,
+            &requirement_id,
+            expected_revision,
+        )
+    })
+    .await
+    .map_err(|error| background_error("删除能力需求失败", error))?
+}
+
+// ── 正式交付物与验收（v126）────────────────────────────────────────
+
+/// 登记交付物（初始 `planned`）。
+#[tauri::command]
+pub async fn project_hub_deliverable_create(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    input: service::DeliverableInput,
+) -> AppResult<service::ProjectDeliverable> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::create_deliverable(db.as_ref(), &project_id, input)
+    })
+    .await
+    .map_err(|error| background_error("登记交付物失败", error))?
+}
+
+/// 编辑交付物登记（已验收交付物内容只读）。
+#[tauri::command]
+pub async fn project_hub_deliverable_update(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    deliverable_id: String,
+    patch: service::DeliverablePatch,
+) -> AppResult<service::ProjectDeliverable> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::update_deliverable(db.as_ref(), &project_id, &deliverable_id, patch)
+    })
+    .await
+    .map_err(|error| background_error("修改交付物失败", error))?
+}
+
+/// 交付物状态流转：`submit` / `accept` / `reject`，非法转换由服务层拒绝。
+#[tauri::command]
+pub async fn project_hub_deliverable_transition(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    deliverable_id: String,
+    action: service::DeliverableAction,
+    expected_revision: i64,
+    input: Option<service::DeliverableTransitionInput>,
+) -> AppResult<service::ProjectDeliverable> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::transition_deliverable(
+            db.as_ref(),
+            &project_id,
+            &deliverable_id,
+            action,
+            expected_revision,
+            input.unwrap_or_default(),
+        )
+    })
+    .await
+    .map_err(|error| background_error("交付物状态变更失败", error))?
+}
+
+/// 删除交付物登记：只删登记行，**不删**操作系统中的原始文件。
+#[tauri::command]
+pub async fn project_hub_deliverable_delete(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    deliverable_id: String,
+    expected_revision: i64,
+) -> AppResult<()> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::delete_deliverable(db.as_ref(), &project_id, &deliverable_id, expected_revision)
+    })
+    .await
+    .map_err(|error| background_error("删除交付物登记失败", error))?
+}
+
+/// 单个交付物的验收记录（来自 `project_events`，只增不改）。
+///
+/// 删除登记后仍可读取：历史以事件为准，不要求 `project_deliverables` 行存在。
+#[tauri::command]
+pub async fn project_hub_deliverable_history(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    deliverable_id: String,
+) -> AppResult<Vec<service::ProjectDeliverableHistoryItem>> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::deliverable_history(db.as_ref(), &project_id, &deliverable_id)
+    })
+    .await
+    .map_err(|error| background_error("读取交付物验收记录失败", error))?
+}
+
+/// 已删除的交付物登记（只读历史入口）。
+#[tauri::command]
+pub async fn project_hub_deleted_deliverables(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+) -> AppResult<Vec<service::DeletedDeliverableSummary>> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service::deleted_deliverables(db.as_ref(), &project_id)
+    })
+    .await
+    .map_err(|error| background_error("读取已删除交付物清单失败", error))?
+}
+
 // ── 工作目录校验 ─────────────────────────────────────────────────────
 
 /// 工作目录校验结果：前端 `src/lib/workspacePath.ts` 是唯一消费入口。

@@ -352,6 +352,25 @@ pub fn attach_text(
     Ok(row)
 }
 
+// Bug 沿用 Issue 身份。早期证据使用两种 subject_kind，必须同时核对真实计划和项目根。
+pub(super) const ISSUE_EVIDENCE_SCOPE: &str = "FROM collab_evidence e
+    JOIN collab_issues i ON i.id=e.subject_id AND i.project_id=e.project_id
+    JOIN planning_projects p ON p.id=i.project_id
+    WHERE i.id=?1 AND i.project_id=?2
+      AND (i.workspace_project_id='' OR i.workspace_project_id=p.workspace_project_id)
+      AND (e.workspace_project_id='' OR e.workspace_project_id=p.workspace_project_id)
+      AND (e.subject_kind='issue' OR (i.kind='bug' AND e.subject_kind='bug'))";
+
+pub(super) fn list_issue_evidence(conn: &Connection, actor: &Actor, issue: &super::model::Issue) -> AppResult<Vec<Evidence>> {
+    actor.require(Capability::VisualRead)?;
+    let sql = format!("SELECT e.id,e.project_id,e.subject_kind,e.subject_id,e.kind,e.title,e.path,e.sha256,e.size_bytes,
+        e.mime,e.meta_json,e.created_by,e.source,e.created_at {ISSUE_EVIDENCE_SCOPE} ORDER BY e.created_at DESC,e.id");
+    let mut stmt = conn.prepare(&sql)?;
+    let result = stmt.query_map(rusqlite::params![issue.id, issue.project_id], map_row)?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(result)
+}
+
 pub fn list_evidence(
     conn: &Connection,
     actor: &Actor,

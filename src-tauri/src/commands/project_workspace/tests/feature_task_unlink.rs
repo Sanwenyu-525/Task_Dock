@@ -83,9 +83,40 @@ fn add_milestone(db: &Db, plan_id: &str, node_id: &str, kind: &str) {
 
 fn assert_requires_feature_unlink(db: &Db, project_id: &str) {
     match workspace_task_unlink_impl(db, project_id, TASK).unwrap_err() {
-        AppError::Validation(message) => assert!(message.contains("先解除对应功能关联")),
-        other => panic!("expected Validation, got {other}"),
+        // 第三轮起用独立业务码区分「最后一个项目任务来源被功能关系阻塞」；
+        // 面向用户的中文文案保持不变。
+        AppError::TaskLinkBlockedByFeature(message) | AppError::Validation(message) => {
+            assert!(message.contains("先解除对应功能关联"))
+        }
+        other => panic!("expected blocked-by-feature error, got {other}"),
     }
+}
+
+#[test]
+fn last_source_block_returns_stable_business_code_and_keeps_chinese_message() {
+    let (db, project_id, _, feature_id) = setup();
+    planning::add_feature_task_link_impl(&db, &project_id, &feature_id, TASK, "implements", "qa")
+        .unwrap();
+    let error = workspace_task_unlink_impl(&db, &project_id, TASK).unwrap_err();
+    let payload = serde_json::to_value(&error).unwrap();
+    assert_eq!(payload["code"], "TASK_LINK_BLOCKED_BY_FEATURE");
+    assert_eq!(payload["category"], "validation");
+    assert_eq!(payload["retryable"], false);
+    assert_eq!(
+        payload["message"],
+        "此任务仍关联本项目的功能，且没有其他有效项目任务来源；请先解除对应功能关联"
+    );
+    // 阻塞错误不会顺手删除关系，也不是可重试的瞬时失败。
+    assert_eq!(
+        planning::list_feature_task_links_impl(&db, &project_id, &feature_id)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        workspace_task_link_list_impl(&db, &project_id).unwrap().len(),
+        1
+    );
 }
 
 #[test]
@@ -255,7 +286,7 @@ fn agent_service_guards_last_source_without_success_activity_and_preserves_idemp
         agent_service::set_project_task_link(&db, &principal, &project_id, TASK, false, &NoGuard)
             .err()
             .expect("last source must fail");
-    assert!(matches!(err, AppError::Validation(message) if message.contains("先解除对应功能关联")));
+    assert!(matches!(err, AppError::TaskLinkBlockedByFeature(message) if message.contains("先解除对应功能关联")));
     assert_eq!(activity_count(), 0);
     assert_eq!(
         workspace_task_link_list_impl(&db, &project_id)

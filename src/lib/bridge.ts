@@ -347,6 +347,21 @@ import type {
   ProjectHubResourceCandidate,
   ProjectHubResourceLink,
   ProjectHubResourceLinkInput,
+  ProjectHubGoal,
+  ProjectHubCapability,
+  ProjectHubDeliverable,
+  ProjectGoalInput,
+  ProjectGoalPatch,
+  ProjectGoalDeleteOutcome,
+  CapabilityRequirementInput,
+  CapabilityRequirementPatch,
+  CapabilityRequirementDeleteOutcome,
+  DeliverableInput,
+  DeliverablePatch,
+  DeliverableAction,
+  DeliverableTransitionInput,
+  ProjectDeliverableHistoryItem,
+  DeletedDeliverableSummary,
 } from "./contracts/models";
 
 
@@ -3601,6 +3616,119 @@ export const projectHubResourceUnlink = (projectId: string, linkId: string) =>
 /** 重新校验资源可用性。 */
 export const projectHubResourceValidate = (projectId: string, linkId: string) =>
   invoke<ProjectHubResourceLink>("project_hub_resource_validate", { projectId, linkId });
+
+// ── 项目管理业务闭环（v126）：目标 / 能力需求 / 交付物与验收 ─────────
+
+/** 新增结构化目标。 */
+export const projectHubGoalCreate = (projectId: string, input: ProjectGoalInput) =>
+  invoke<ProjectHubGoal>("project_hub_goal_create", { projectId, input });
+
+/** 修改结构化目标（携带行级 expectedRevision）。 */
+export const projectHubGoalUpdate = (projectId: string, goalId: string, patch: ProjectGoalPatch) =>
+  invoke<ProjectHubGoal>("project_hub_goal_update", { projectId, goalId, patch });
+
+/** 删除结构化目标：返回实际级联删除的子目标数量。 */
+export const projectHubGoalDelete = (
+  projectId: string,
+  goalId: string,
+  expectedRevision: number,
+) =>
+  invoke<ProjectGoalDeleteOutcome>("project_hub_goal_delete", {
+    projectId,
+    goalId,
+    expectedRevision,
+  });
+
+/** 创建项目能力需求：能力定义按 (name, category) 复用，不重复建能力。 */
+export const projectHubCapabilityRequirementCreate = (
+  projectId: string,
+  input: CapabilityRequirementInput,
+) =>
+  invoke<ProjectHubCapability>("project_hub_capability_requirement_create", { projectId, input });
+
+/** 修改项目能力需求（评估等级 / 必要程度 / 阶段 / 状态等）。 */
+export const projectHubCapabilityRequirementUpdate = (
+  projectId: string,
+  requirementId: string,
+  patch: CapabilityRequirementPatch,
+) =>
+  invoke<ProjectHubCapability>("project_hub_capability_requirement_update", {
+    projectId,
+    requirementId,
+    patch,
+  });
+
+/** 删除项目能力需求：只删需求关系与本项目私有关联，不删能力定义与资源本体。 */
+export const projectHubCapabilityRequirementDelete = (
+  projectId: string,
+  requirementId: string,
+  expectedRevision: number,
+) =>
+  invoke<CapabilityRequirementDeleteOutcome>("project_hub_capability_requirement_delete", {
+    projectId,
+    requirementId,
+    expectedRevision,
+  });
+
+/** 登记交付物（初始 planned）。 */
+export const projectHubDeliverableCreate = (projectId: string, input: DeliverableInput) =>
+  invoke<ProjectHubDeliverable>("project_hub_deliverable_create", { projectId, input });
+
+/** 编辑交付物登记（已验收交付物内容只读）。 */
+export const projectHubDeliverableUpdate = (
+  projectId: string,
+  deliverableId: string,
+  patch: DeliverablePatch,
+) =>
+  invoke<ProjectHubDeliverable>("project_hub_deliverable_update", {
+    projectId,
+    deliverableId,
+    patch,
+  });
+
+/** 交付物状态流转：非法转换由后端拒绝。 */
+export const projectHubDeliverableTransition = (
+  projectId: string,
+  deliverableId: string,
+  action: DeliverableAction,
+  expectedRevision: number,
+  input: DeliverableTransitionInput = {},
+) =>
+  invoke<ProjectHubDeliverable>("project_hub_deliverable_transition", {
+    projectId,
+    deliverableId,
+    action,
+    expectedRevision,
+    input,
+  });
+
+/** 删除交付物登记：只删登记行，绝不删除操作系统中的原始文件。 */
+export const projectHubDeliverableDelete = (
+  projectId: string,
+  deliverableId: string,
+  expectedRevision: number,
+) =>
+  invoke<void>("project_hub_deliverable_delete", {
+    projectId,
+    deliverableId,
+    expectedRevision,
+  });
+
+/** 单个交付物的验收记录（来自 project_events，只增不改）。 */
+export const projectHubDeliverableHistory = (projectId: string, deliverableId: string) =>
+  invoke<ProjectDeliverableHistoryItem[]>("project_hub_deliverable_history", {
+    projectId,
+    deliverableId,
+  });
+
+/**
+ * 已删除的交付物登记（只读历史入口）。
+ *
+ * 删除只删 `project_deliverables` 行，验收事件仍保留；该命令从
+ * `deliverable_deleted` 事件派生清单，供界面打开已删除登记的验收记录。
+ */
+export const projectHubDeletedDeliverables = (projectId: string) =>
+  invoke<DeletedDeliverableSummary[]>("project_hub_deleted_deliverables", { projectId });
 
 /** 工作目录校验原始结果（`workspace_path_check`）：只含事实，不含 canonicalize 后的路径。 */
 export interface WorkspacePathCheckResult {

@@ -1,0 +1,352 @@
+//! Scoped desktop entry points for the existing Collab domain writes.
+
+use std::sync::Arc;
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Deserialize;
+use tauri::State;
+
+use crate::collab::{actor::Actor, issue::load_issue, model::*, plan::load_plan, service::Core};
+use crate::db::Db;
+use crate::error::{AppError, AppResult};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleWriteRef {
+    workspace_project_id: String,
+    planning_project_id: String,
+    kind: String,
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum LifecycleIssueAction {
+    Edit {
+        patch: Box<IssuePatch>,
+    },
+    Triage,
+    Start,
+    Resolve {
+        resolution: String,
+    },
+    Close {
+        reason: String,
+    },
+    Reject {
+        reason: String,
+    },
+    Reopen {
+        reason: String,
+    },
+    Duplicate {
+        target: LifecycleWriteRef,
+        expected_target_revision: i64,
+        reason: String,
+    },
+    AttachEvidence {
+        title: String,
+        evidence_text: String,
+    },
+    Verify {
+        evidence_id: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LifecyclePlanAction {
+    Edit { patch: PlanPatch },
+    Submit,
+    Review { decision: String, note: String },
+    CreateTasks,
+}
+
+fn require_writable_plan(conn: &Connection, root: &str, plan: &str) -> AppResult<()> {
+    let statuses: Option<(String, bool)> = conn
+        .query_row(
+            "SELECT w.status, p.archived FROM workspace_projects w
+             JOIN planning_projects p ON p.workspace_project_id = w.id
+             WHERE w.id = ?1 AND p.id = ?2 AND w.kind = 'development'",
+            params![root, plan],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    match statuses {
+        None => Err(AppError::NotFound("未找到此开发项目的计划".into())),
+        Some((root_status, false)) if root_status == "active" => Ok(()),
+        _ => Err(AppError::Forbidden("归档项目或计划只能读取".into())),
+    }
+}
+
+fn require_current_object(
+    conn: &Connection,
+    target: &LifecycleWriteRef,
+    plan: &str,
+    status: &str,
+    revision: i64,
+    expected: i64,
+) -> AppResult<()> {
+    let sql = if target.kind == "issue" {
+        "SELECT EXISTS (SELECT 1 FROM collab_issues WHERE id=?1 AND (workspace_project_id='' OR workspace_project_id=?2))"
+    } else {
+        "SELECT EXISTS (SELECT 1 FROM collab_plans WHERE id=?1 AND (workspace_project_id='' OR workspace_project_id=?2))"
+    };
+    let compatible_owner: bool = conn.query_row(
+        sql,
+        params![target.id, target.workspace_project_id],
+        |row| row.get(0),
+    )?;
+    if plan != target.planning_project_id || !compatible_owner {
+        return Err(AppError::NotFound("未找到此计划的研发工作项".into()));
+    }
+    if status == "archived" {
+        return Err(AppError::Forbidden("已归档的工作项只能读取".into()));
+    }
+    if revision != expected {
+        return Err(AppError::Conflict("工作项已被更新，请读取最新版本".into()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn development_lifecycle_create_issue(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    planning_project_id: String,
+    input: IssueInput,
+) -> AppResult<IssueCreateResult> {
+    create_issue_for_lifecycle(&db, &workspace_project_id, &planning_project_id, &input)
+}
+
+pub fn create_issue_for_lifecycle(
+    db: &Db,
+    root: &str,
+    plan: &str,
+    input: &IssueInput,
+) -> AppResult<IssueCreateResult> {
+    db.with_transaction(|conn| {
+        require_writable_plan(conn, root, plan)?;
+        Core::new(conn).create_issue(&Actor::ui(), plan, input)
+    })
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn development_lifecycle_write_issue(
+    db: State<'_, Arc<Db>>,
+    target: LifecycleWriteRef,
+    expected_revision: i64,
+    action: LifecycleIssueAction,
+) -> AppResult<Issue> {
+    write_issue_for_lifecycle(&db, &target, expected_revision, action)
+}
+
+pub fn write_issue_for_lifecycle(
+    db: &Db,
+    target: &LifecycleWriteRef,
+    expected: i64,
+    action: LifecycleIssueAction,
+) -> AppResult<Issue> {
+    db.with_transaction(|conn| write_issue(conn, target, expected, action))
+}
+
+fn write_issue(
+    conn: &Connection,
+    target: &LifecycleWriteRef,
+    expected: i64,
+    action: LifecycleIssueAction,
+) -> AppResult<Issue> {
+    if target.kind != "issue" {
+        return Err(AppError::Validation("此操作需要需求或 Bug 引用".into()));
+    }
+    require_writable_plan(
+        conn,
+        &target.workspace_project_id,
+        &target.planning_project_id,
+    )?;
+    let id = &target.id;
+    let current = load_issue(conn, id)?;
+    require_current_object(
+        conn,
+        target,
+        &current.project_id,
+        &current.status,
+        current.revision,
+        expected,
+    )?;
+    let core = Core::new(conn);
+    let actor = Actor::ui();
+    let status = current.status.as_str();
+    let bug = current.kind == "bug";
+
+    match action {
+        LifecycleIssueAction::Edit { patch } if patch.status.is_none() => {
+            core.update_issue(&actor, id, expected, &patch)
+        }
+        LifecycleIssueAction::Triage if status == "open" => core.update_issue(
+            &actor,
+            id,
+            expected,
+            &IssuePatch {
+                status: Some("triaged".into()),
+                ..Default::default()
+            },
+        ),
+        LifecycleIssueAction::Start if matches!(status, "open" | "triaged") => core.update_issue(
+            &actor,
+            id,
+            expected,
+            &IssuePatch {
+                status: Some("in_progress".into()),
+                ..Default::default()
+            },
+        ),
+        LifecycleIssueAction::Resolve { resolution }
+            if bug && matches!(status, "open" | "triaged" | "in_progress") =>
+        {
+            core.resolve_bug(&actor, id, expected, &resolution)
+        }
+        LifecycleIssueAction::Resolve { resolution } if !bug => {
+            core.resolve_issue(&actor, id, expected, &resolution)
+        }
+        LifecycleIssueAction::Close { reason } => core.close_issue(&actor, id, expected, &reason),
+        LifecycleIssueAction::Reject { reason } => core.reject_issue(&actor, id, expected, &reason),
+        LifecycleIssueAction::Reopen { reason } => core.reopen_issue(&actor, id, expected, &reason),
+        LifecycleIssueAction::Duplicate {
+            target: duplicate,
+            expected_target_revision,
+            reason,
+        } => {
+            if duplicate.kind != "issue"
+                || duplicate.workspace_project_id != target.workspace_project_id
+                || duplicate.planning_project_id != target.planning_project_id
+            {
+                return Err(AppError::Validation(
+                    "重复目标必须是本项目同一计划内的需求或 Bug".into(),
+                ));
+            }
+            let other = load_issue(conn, &duplicate.id)?;
+            require_current_object(
+                conn,
+                &duplicate,
+                &other.project_id,
+                &other.status,
+                other.revision,
+                expected_target_revision,
+            )?;
+            core.mark_duplicate_issue(
+                &actor,
+                id,
+                expected,
+                &duplicate.id,
+                expected_target_revision,
+                &reason,
+            )
+        }
+        LifecycleIssueAction::AttachEvidence {
+            title,
+            evidence_text,
+        } => {
+            core.attach_evidence_text(
+                &actor,
+                &current.project_id,
+                &EvidenceInput {
+                    subject_kind: "issue".into(),
+                    subject_id: id.clone(),
+                    kind: "test".into(),
+                    title,
+                    text: Some(evidence_text),
+                    path: None,
+                    mime: None,
+                    meta: None,
+                },
+            )?;
+            Ok(current)
+        }
+        LifecycleIssueAction::Verify { evidence_id } if bug && status == "resolved" => {
+            core.verify_bug(&actor, id, expected, &evidence_id)
+        }
+        _ => Err(AppError::Conflict("当前状态无法执行该操作".into())),
+    }
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn development_lifecycle_create_plan(
+    db: State<'_, Arc<Db>>,
+    target: LifecycleWriteRef,
+    expected_revision: i64,
+) -> AppResult<Plan> {
+    db.with_transaction(|conn| {
+        if target.kind != "issue" {
+            return Err(AppError::Validation("请选择来源需求或 Bug".into()));
+        }
+        require_writable_plan(
+            conn,
+            &target.workspace_project_id,
+            &target.planning_project_id,
+        )?;
+        let issue = load_issue(conn, &target.id)?;
+        require_current_object(
+            conn,
+            &target,
+            &issue.project_id,
+            &issue.status,
+            issue.revision,
+            expected_revision,
+        )?;
+        Core::new(conn).create_plan_from_issue(&Actor::ui(), &target.id)
+    })
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn development_lifecycle_write_plan(
+    db: State<'_, Arc<Db>>,
+    target: LifecycleWriteRef,
+    expected_revision: i64,
+    action: LifecyclePlanAction,
+) -> AppResult<Plan> {
+    db.with_transaction(|conn| {
+        if target.kind != "collab_plan" {
+            return Err(AppError::Validation("此操作需要研发方案引用".into()));
+        }
+        require_writable_plan(
+            conn,
+            &target.workspace_project_id,
+            &target.planning_project_id,
+        )?;
+        let id = &target.id;
+        let current = load_plan(conn, id)?;
+        require_current_object(
+            conn,
+            &target,
+            &current.project_id,
+            &current.status,
+            current.revision,
+            expected_revision,
+        )?;
+        let core = Core::new(conn);
+        let actor = Actor::ui();
+        match action {
+            LifecyclePlanAction::Edit { patch } => {
+                if !matches!(current.status.as_str(), "draft" | "changes_requested")
+                    || patch.status.is_some()
+                    || patch.review_note.is_some()
+                {
+                    return Err(AppError::Conflict(
+                        "此处仅可编辑草稿或退回方案的内容与任务拆解".into(),
+                    ));
+                }
+                core.update_plan(&actor, id, expected_revision, &patch)
+            }
+            LifecyclePlanAction::Submit => core.submit_plan(&actor, id, expected_revision),
+            LifecyclePlanAction::Review { decision, note } => {
+                core.review_plan(&actor, id, expected_revision, &decision, Some(&note))
+            }
+            LifecyclePlanAction::CreateTasks => Ok(core.create_tasks_from_plan(&actor, id)?.plan),
+        }
+    })
+}

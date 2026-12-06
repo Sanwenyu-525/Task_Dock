@@ -1,5 +1,6 @@
 //! 工作空间项目上下文契约；实现与事项/任务读取共用同一类型。
 import type { WorkspaceItem, WorkspaceItemStatus, WorkspaceTaskLink, WorkspaceInstance } from "../lib/bridge";
+import type { ErrorCode } from "../lib/errors";
 import type { WorkspaceLayoutConfig, WorkspaceModuleId } from "./workspaceProfiles";
 import type { WorkspaceItemDeletePreview } from "./workspaceItemDeletion";
 
@@ -21,6 +22,8 @@ export interface ProjectContextState {
   projectId: string | null;
   status: WorkspaceLoadStatus;
   error: string | null;
+  /** 最近一次写入错误的稳定业务码；读取错误不设置。 */
+  errorCode: ErrorCode | null;
   errorScope: WorkspaceErrorScope | null;
   /** 导航状态只看项目实例读取，不被事项/任务关联失败污染。 */
   navStatus: WorkspaceNavLoadStatus;
@@ -58,6 +61,8 @@ export interface WorkspaceProjectContext {
   linksError: string | null;
   /** 最近一次写入失败的原因；操作级提示使用，不占顶部读取横幅。 */
   actionError: string | null;
+  /** 最近一次写入失败的稳定业务码（如 TASK_LINK_BLOCKED_BY_FEATURE）；UI 按码选择恢复入口。 */
+  actionErrorCode: ErrorCode | null;
   items: WorkspaceItem[];
   links: WorkspaceTaskLink[];
   instance: WorkspaceInstance | null;

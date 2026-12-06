@@ -110,6 +110,14 @@ function statValue(testId: string): string {
 afterEach(cleanup);
 
 describe("ProjectTaskLinksPanel", () => {
+  it("需求关系仅按专门业务码显示恢复入口，不能误用功能阻塞入口", async () => {
+    render(<ProjectTaskLinksPanel {...props({ links: [link], workspaceProjectId: "p1",
+      actionError: "阻塞提示可变化", actionErrorCode: "TASK_LINK_BLOCKED_BY_ISSUE",
+      onRemoveLink: vi.fn().mockResolvedValue("failed") })} />);
+    fireEvent.click(screen.getByRole("button", { name: "解除关联" }));
+    expect(await screen.findByRole("button", { name: "查看阻塞的需求与 Bug" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "查看阻塞的关联功能" })).toBeNull();
+  });
   it("读取失败且无数据：显示错误与重试，计数显示「—」而不是 0", () => {
     const onRetry = vi.fn();
     render(
@@ -363,6 +371,48 @@ describe("ProjectTaskLinksPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "解除关联" }));
     await waitFor(() => expect(onRemoveLink).toHaveBeenCalledWith("t1"));
     expect(onAddLink).not.toHaveBeenCalled();
+  });
+
+  it("解除被功能关系阻塞时按稳定错误码展示恢复入口，不匹配中文文案", async () => {
+    const message =
+      "此任务仍关联本项目的功能，且没有其他有效项目任务来源；请先解除对应功能关联";
+    const onRemoveLink = vi.fn().mockResolvedValue("failed");
+
+    // 只有中文文案、业务码仍是普通校验错误：不出现恢复入口（证明不做文案匹配）。
+    render(
+      <ProjectTaskLinksPanel
+        {...props({
+          links: [link],
+          workspaceProjectId: "p1",
+          actionError: message,
+          actionErrorCode: "VALIDATION_ERROR",
+          onRemoveLink,
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "解除关联" }));
+    await waitFor(() => expect(onRemoveLink).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "查看阻塞的关联功能" })).toBeNull();
+
+    cleanup();
+    const blocked = vi.fn().mockResolvedValue("failed");
+    render(
+      <ProjectTaskLinksPanel
+        {...props({
+          links: [link],
+          workspaceProjectId: "p1",
+          actionError: message,
+          actionErrorCode: "TASK_LINK_BLOCKED_BY_FEATURE",
+          onRemoveLink: blocked,
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "解除关联" }));
+    // 阻塞入口可操作；不自动重试原始解除，也不删除功能关系。
+    expect(
+      await screen.findByRole("button", { name: "查看阻塞的关联功能" }),
+    ).toBeTruthy();
+    expect(blocked).toHaveBeenCalledTimes(1);
   });
 
   it("顶部刷新同时重读已关联上下文并重新查询可关联任务", () => {

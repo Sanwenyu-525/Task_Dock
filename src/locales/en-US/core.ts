@@ -71,6 +71,8 @@ export const messages = {
   "datePicker.today": "Today",
 
   "errors.VALIDATION_ERROR": "Invalid input. Check it and try again.",
+  "errors.TASK_LINK_BLOCKED_BY_FEATURE": "The task is still used by a feature relation. Remove that feature link first.",
+  "errors.TASK_LINK_BLOCKED_BY_ISSUE": "A requirement or bug is linked to this task. Review and remove the corresponding link first.",
   "errors.NOT_FOUND": "The item does not exist or was deleted.",
   "errors.PERMISSION_DENIED": "You do not have permission for this action.",
   "errors.PERMISSION_REQUIRED": "A system permission is required. Enable it in Settings and try again.",

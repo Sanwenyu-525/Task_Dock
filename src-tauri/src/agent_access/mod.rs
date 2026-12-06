@@ -399,6 +399,8 @@ impl Envelope {
 pub fn error_code(err: &AppError) -> &'static str {
     match err {
         AppError::Validation(_) => "VALIDATION",
+        // 桌面 IPC 用更具体的业务码；Agent/REST 对外仍按校验类错误，不扩大外部契约。
+        AppError::TaskLinkBlockedByFeature(_) | AppError::TaskLinkBlockedByIssue(_) => "VALIDATION",
         AppError::NotFound(_) => "NOT_FOUND",
         AppError::Conflict(_) => "CONFLICT",
         AppError::Agent(_) => "FORBIDDEN",
@@ -415,7 +417,11 @@ pub fn error_code(err: &AppError) -> &'static str {
 
 fn error_details(err: &AppError) -> Value {
     match err {
-        AppError::Validation(msg) | AppError::NotFound(msg) | AppError::Conflict(msg) => {
+        AppError::Validation(msg)
+        | AppError::TaskLinkBlockedByFeature(msg)
+        | AppError::TaskLinkBlockedByIssue(msg)
+        | AppError::NotFound(msg)
+        | AppError::Conflict(msg) => {
             serde_json::json!({ "reason": msg })
         }
         AppError::Agent(msg) => serde_json::json!({ "reason": msg }),

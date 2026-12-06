@@ -2,12 +2,12 @@
 
 | 字段 | 值 |
 |---|---|
-| 文档状态 | Current（九模块导航与项目切换隔离后） |
+| 文档状态 | Current（九模块与研发生命周期） |
 | 文档类型 | Architecture |
 | 责任模块 | Development Workspace（D1）+ Workbench Integration |
-| 最后更新 | 2026-12-03 |
-| 最后源码核对 | 2026-12-03 |
-| 核对基准 | `main@0e83188`（本轮工作树基线；含其他并行任务未提交改动） |
+| 最后更新 | 2026-12-06 |
+| 最后源码核对 | 2026-12-06（工作项、关系、排期、验收、版本与复盘） |
+| 核对基准 | D1 基线 `main@0e83188`；工作项 L1 从 `main@885586c` 开始，关系、质量与版本部分从 `main@439f941` 的共享工作树继续实施 |
 | 关联决策 | ADR-0013（沉浸式专业工作空间模式）、ADR-0027（公共项目管理模块） |
 
 ## 1. 架构结论
@@ -62,7 +62,33 @@ WorkbenchShell
                     └── BuildTracePanel
 ```
 
-九模块入口由 `workspaceProfiles.ts` 的 `DEV_MODULES` 声明：概览、项目管理、可视化、开发事项、仓库与风险、Agent 接续、构建与验收、任务关联、设置。`ProjectWorkspacePanel` 的 `BUILTIN_MODULES` 只包含壳层直接渲染的入口（`overview`、`projectManagement`、`visuals`、`manuscript`、`items`、`links`、`settings`）；`DEV_CREATIVE_MODULES` 只注册 `git`、`agents`、`builds` 三个 D1 专业模块。公共项目管理与可视化不得下放为 D1 专业模块。
+九模块入口由 `workspaceProfiles.ts` 的 `DEV_MODULES` 声明：概览、研发管理、设计画布、开发事项、仓库与风险、Agent 接续、构建与验收、任务关联、设置。研发管理与设计画布分别沿用公共模块 ID `projectManagement` 和 `visuals`。`ProjectWorkspacePanel` 的 `BUILTIN_MODULES` 包含壳层直接渲染的入口（`overview`、`projectManagement`、`visuals`、`manuscript`、`items`、`links`、`settings`），`DEV_CREATIVE_MODULES` 注册 `git`、`agents`、`builds`。
+
+### 研发工作项与追溯
+
+`development_lifecycle_items` 用工作空间根、计划范围和筛选限定 SQLite 读事务。列表按更新时间、类型和 ID 稳定排序，游标绑定查询范围。分域计数和列表共用读事务。任务从根级关联及已有计划关系投影，按任务 ID 去重。`development_lifecycle_object` 根据类型化引用校验归属，读取摘要和已有直接关系。
+
+两条 IPC 均可在非 Bug 的需求对象上返回 `requirementTrace`（Breaking Change: No）。同一读事务按本页需求批量读取 `implemented_by` 功能，再读取通过 `affects` 指向这些功能的 Bug。两端核验项目根，关联对象可在本项目其他计划或当前列表筛选范围以外。影响摘要包含 `open`、`triaged`、`in_progress` 和等待人工验证的 `resolved`。每条需求最多返回 20 项功能，每项功能最多返回 20 条 Bug，超过任一上限标记 `truncated`。无实现关系返回空数组，读取不可用时省略该字段。沿用已有表及关系，历史记录无需迁移。
+
+`development_lifecycle_create_issue`、`development_lifecycle_write_issue` 和 `development_lifecycle_write_plan` 是向后兼容的新增桌面 IPC。每次在同一写事务内验证开发项目、计划归属、归档和适用的版本条件，再调用 Collab Core。审核、回归验证和方案拆解采用专门动作。既有 IPC 及数据库表继续由对应领域维护。
+
+需求处置使用专门 Collab Core 动作：普通需求可从 `open/triaged/in_progress` 记录处理结果到 `resolved`；正常关闭时 Bug 必须为 `verified`，普通需求必须为 `resolved`。分诊拒绝仅允许 `open/triaged`，保存具体理由后写入已有 `closed`，其处置说明与审计标记为拒绝，不代表完成或验收通过。`resolved/verified/closed` 可凭理由重新打开到 `open`，旧解决说明和证据保留。关闭、拒绝、重开和明确重复关系均由具备审阅权限的本机人工确认，核对 revision、项目与计划归属并拒绝归档写入。重复必须选择同一计划内实际存在的另一条需求/Bug，保存 `duplicate` 关系，不自动关闭、合并或删除对象。普通更新仍禁止直接设置 `verified/closed/archived`。这些动作仅扩展现有桌面动作联合类型，Breaking Change: No；复用 `status/resolution`、已有关系与审计表，无数据库迁移。
+
+`LifecycleWorkspace` 随当前根装配，读取请求在离开时失效。详情优先使用工作台公用宿主，宿主不可用时从中央工作区访问。关系图复用 GraphCanvas 展示所选工作项的局部邻接，导航沿用规划、任务与设计画布的原入口。路线图只读取已有排期和阶段依赖。
+
+每个项目的筛选、筛选栏展开状态及列表和看板的滚动位置保存在当前设备，并按视图区分。第一次切换视图沿用当前筛选，质量视图限定为功能。沿详情中的关联对象往返使用当前项目内的类型化引用。重新读取列表时保留已加载页数。窄内容区常显搜索，可按需展开筛选。离开项目后丢弃对象选择和返回记录。
+
+看板按项目和对象类型记住收起的列。折叠标题负责展开，标题下的独立放置区接收当前对象允许的状态操作。有效拖动打开与键盘按钮相同的领域表单，确认后才写入状态。
+
+关系图默认展示一跳，可一次展开二跳或只展开指定分支。共享邻居仍有其他可见路径时会保留。Bug 的详情和验证动作都从同一计划与项目内读取证据，兼容历史的 `issue` 和 `bug` 两种主体标记。
+
+列表通常使用单条联合查询。某个数据源异常时，在同一读事务中重新识别可用来源；保留可读对象，标明失败来源，并将受影响的计数标为不可用。数据源恢复后须刷新再翻页。单个对象的正文按所属领域读取，关系数据异常时在详情中单独提示。项目归属、访问权限和无效筛选仍按原契约拒绝。
+
+桌面 IPC 使用 `development_lifecycle_` 前缀。关系与导入入口为 `link`、`unlink`、`links`、`create_feature`、`feature_task`、`graph`、`import_preview` 和 `import_commit`。功能与任务的关联沿用 Planning 表，核对两端修订；解绑还要核对原关系 ID。研发方案从 `create_plan` 创建，草稿修改和审阅经原 Collab 服务。排期和质量从 `roadmap`、`quality_queue`、`quality` 读取。人工逐项结论经 `accept` 写入。清单与复盘经 `releases` 和 `write_release` 访问；版本每页 20 条，支持通过原版本 ID 定位。Issue 详情可反查导入行和来源版本。Breaking Change: No。
+
+v129 添加两张有类型的 Collab 关系表、操作回执和导入来源。v130 添加功能验收快照、版本清单、发布事件与复盘记录。两步均为独立事务，旧库升级后这些表为空。新增表在全量和快速备份中完整保留，旧备份按自身 registry 恢复。归档保留历史。删除实体时清除其直接关系，清单保留登记时的标题和依据。回退到旧版需要升级前的备份，单独移除新表会丢失这些历史。
+
+功能验收逐项保存标准、人工结论与当时的证据摘要，并绑定需求修订、关联范围及人工指定的代码或构建快照。代码对照使用最近一次仓库探测。干净仓库重复探测同一提交可复用记录；工作树存在改动时，即使文件名相同，新探测也要求复验。已知当前提交与登记快照不符时保留历史记录。版本发布前再次比对草稿中的对象和追溯快照，变更需要用户重新核对。复盘与新建改进或缺陷共用事务。设计取舍见 [ADR-0031](../../adr/0031-development-lifecycle-trace-and-release.md)。
 
 ## 3. 状态所有权
 

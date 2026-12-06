@@ -417,8 +417,13 @@ fn ensure_task_links_project_writable(conn: &rusqlite::Connection, project_id: &
 }
 
 /// 关联现有任务：只存关联，不复制任务内容；重复关联幂等。
+///
+/// 独立写入口必须自己开启 `BEGIN IMMEDIATE` 事务：归档状态检查、任务存在检查与
+/// `INSERT OR IGNORE` 必须在同一写事务内完成。否则并发归档可能在「读到 active」
+/// 与「写入关联」之间提交，留下归档后新增的关联行。已有事务内的调用者继续复用
+/// [`workspace_task_link_add_tx`]，不得在这里重复开启嵌套事务。
 pub fn workspace_task_link_add_impl(db: &Db, project_id: &str, task_id: &str) -> AppResult<()> {
-    db.with_conn(|conn| workspace_task_link_add_tx(conn, project_id, task_id))
+    db.with_transaction(|conn| workspace_task_link_add_tx(conn, project_id, task_id))
 }
 
 /// 连接级关联（v82）：供文件导入在**带守卫的写事务**内复用。
@@ -491,11 +496,16 @@ pub fn workspace_task_unlink_tx(
 
     // 与 v124 创建关系的项目归属口径一致：本项目的计划关联可继续提供归属
     // （包括无阶段行），但其他项目或开发面板的手工弱引用不能替代项目关联。
+    // 结构化错误码让前端按标识展示「查看阻塞功能」，不再匹配中文文案；文案本身保持
+    // 面向用户的原有语义。
     if has_feature_link && !has_plan_link {
-        return Err(AppError::Validation(
+        return Err(AppError::TaskLinkBlockedByFeature(
             "此任务仍关联本项目的功能，且没有其他有效项目任务来源；请先解除对应功能关联"
                 .into(),
         ));
+    }
+    if !has_plan_link {
+        crate::development_lifecycle::links::ensure_task_unlink_allowed(conn, project_id, task_id)?;
     }
 
     conn.execute(

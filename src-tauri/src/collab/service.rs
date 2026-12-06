@@ -75,6 +75,22 @@ impl<'a> Core<'a> {
         issue::update_issue(self.conn, actor, id, expected_revision, patch)
     }
 
+    pub fn resolve_issue(&self, actor: &Actor, id: &str, revision: i64, reason: &str) -> AppResult<Issue> {
+        super::issue_disposition::resolve(self.conn, actor, id, revision, reason)
+    }
+    pub fn close_issue(&self, actor: &Actor, id: &str, revision: i64, reason: &str) -> AppResult<Issue> {
+        super::issue_disposition::close(self.conn, actor, id, revision, reason)
+    }
+    pub fn reject_issue(&self, actor: &Actor, id: &str, revision: i64, reason: &str) -> AppResult<Issue> {
+        super::issue_disposition::reject(self.conn, actor, id, revision, reason)
+    }
+    pub fn reopen_issue(&self, actor: &Actor, id: &str, revision: i64, reason: &str) -> AppResult<Issue> {
+        super::issue_disposition::reopen(self.conn, actor, id, revision, reason)
+    }
+    pub fn mark_duplicate_issue(&self, actor: &Actor, id: &str, revision: i64, target: &str, target_revision: i64, reason: &str) -> AppResult<Issue> {
+        super::issue_disposition::duplicate(self.conn, actor, id, revision, target, target_revision, reason)
+    }
+
     pub fn get_issue(&self, actor: &Actor, id: &str) -> AppResult<IssueDetail> {
         issue::get_issue(self.conn, actor, id)
     }

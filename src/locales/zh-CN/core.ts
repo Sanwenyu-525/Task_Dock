@@ -77,6 +77,8 @@ export const messages = {
 
   // ── 结构化错误码（只按 code 映射，不匹配后端文案） ──
   "errors.VALIDATION_ERROR": "输入内容不合法，请检查后重试",
+  "errors.TASK_LINK_BLOCKED_BY_FEATURE": "任务仍被功能关系占用，请先解除对应功能关联",
+  "errors.TASK_LINK_BLOCKED_BY_ISSUE": "需求或 Bug 仍关联此任务，请先查看并解除对应关系",
   "errors.NOT_FOUND": "目标不存在或已被删除",
   "errors.PERMISSION_DENIED": "没有执行该操作的权限",
   "errors.PERMISSION_REQUIRED": "需要先在系统设置中开启相关权限",

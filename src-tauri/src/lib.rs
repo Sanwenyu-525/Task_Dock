@@ -18,6 +18,7 @@ pub mod component_library;
 pub mod context_menu;
 pub mod db;
 pub mod desktop_ops;
+pub mod development_lifecycle;
 pub mod devwork;
 pub mod diagnostics;
 mod drag_signal;
@@ -1778,6 +1779,19 @@ pub fn run() {
             project_hub::commands::project_hub_resource_link,
             project_hub::commands::project_hub_resource_unlink,
             project_hub::commands::project_hub_resource_validate,
+            // 项目管理业务闭环（v126）：结构化目标 / 能力需求 / 交付物与验收。
+            project_hub::commands::project_hub_goal_create,
+            project_hub::commands::project_hub_goal_update,
+            project_hub::commands::project_hub_goal_delete,
+            project_hub::commands::project_hub_capability_requirement_create,
+            project_hub::commands::project_hub_capability_requirement_update,
+            project_hub::commands::project_hub_capability_requirement_delete,
+            project_hub::commands::project_hub_deliverable_create,
+            project_hub::commands::project_hub_deliverable_update,
+            project_hub::commands::project_hub_deliverable_transition,
+            project_hub::commands::project_hub_deliverable_delete,
+            project_hub::commands::project_hub_deliverable_history,
+            project_hub::commands::project_hub_deleted_deliverables,
             project_hub::commands::workspace_path_check,
             // Agent MCP Server（v37）：管理命令（第二轮 UI 使用）
             mcp::commands::mcp_status,
@@ -2196,6 +2210,27 @@ pub fn run() {
             commands::workflows::workflow_list_runs,
             // 全局搜索（v0.9，统一只读检索层）
             commands::global_search::global_search,
+            // 开发项目生命周期：工作项 / 显式关系 / 人工验收 / 版本与复盘。
+            development_lifecycle::development_lifecycle_items,
+            development_lifecycle::development_lifecycle_object,
+            development_lifecycle::links::development_lifecycle_link,
+            development_lifecycle::feature_task::development_lifecycle_feature_task,
+            development_lifecycle::links::development_lifecycle_unlink,
+            development_lifecycle::links::development_lifecycle_links,
+            development_lifecycle::links::development_lifecycle_create_feature,
+            development_lifecycle::graph::development_lifecycle_graph,
+            development_lifecycle::import::development_lifecycle_import_preview,
+            development_lifecycle::import::development_lifecycle_import_commit,
+            development_lifecycle::quality_queue::development_lifecycle_quality_queue,
+            development_lifecycle::roadmap::development_lifecycle_roadmap,
+            development_lifecycle::quality::development_lifecycle_quality,
+            development_lifecycle::quality::development_lifecycle_accept,
+            development_lifecycle::releases::development_lifecycle_releases,
+            development_lifecycle::releases::development_lifecycle_write_release,
+            commands::development_lifecycle_actions::development_lifecycle_create_issue,
+            commands::development_lifecycle_actions::development_lifecycle_write_issue,
+            commands::development_lifecycle_actions::development_lifecycle_write_plan,
+            commands::development_lifecycle_actions::development_lifecycle_create_plan,
             // 开发工作台（v48）：项目登记 / git 只读探测 / 交接文档版本 / 敏感扫描 / 验收记录
             commands::dev_workbench::dev_project_list,
             commands::dev_workbench::dev_project_save,
