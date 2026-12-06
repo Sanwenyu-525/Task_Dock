@@ -64,6 +64,12 @@ export interface DropPayloadMeta {
   skipped: number;
 }
 
+export type FileDropPayloadHandler = (
+  payload: DragPayloadView,
+  point: DropPoint | null,
+  meta: DropPayloadMeta,
+) => void;
+
 export interface FileDropConsumer {
   /** 稳定标识，仅用于诊断与去重（同一对象重复注册会被忽略） */
   id: string;
@@ -100,6 +106,12 @@ export interface FileDropConsumer {
     point: DropPoint | null,
     meta: { operationId: string },
   ) => void;
+  /** 接受时冻结本次载荷处理器；省略则沿用onPayload，清理由既有会话统一负责。 */
+  capturePayload?: (
+    probe: DragProbe,
+    point: DropPoint | null,
+    meta: { operationId: string },
+  ) => FileDropPayloadHandler;
   /**
    * 载荷就绪（`kind` 为任意可识别类型，包括本地文件）。
    *
@@ -141,6 +153,7 @@ interface PendingDropSession {
   point: DropPoint | null;
   createdAt: number;
   timer: ReturnType<typeof setTimeout> | null;
+  payloadHandler?: FileDropPayloadHandler;
 }
 
 /** 挂起会话上限：与后端 `MAX_STAGE_OPS` 一致，绝不让 Map 无界增长。 */
@@ -189,7 +202,7 @@ function rememberSession(
   operationId: string,
   consumer: FileDropConsumer,
   point: DropPoint | null,
-): void {
+): PendingDropSession {
   while (pending.size >= MAX_PENDING) {
     const oldest = [...pending.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
     if (!oldest) break;
@@ -207,6 +220,7 @@ function rememberSession(
     dropSession(operationId, "pending-expired");
   }, PENDING_TTL_MS);
   pending.set(operationId, session);
+  return session;
 }
 
 /** 释放某个消费者名下的全部未完成会话（面板卸载）。 */
@@ -352,8 +366,9 @@ function handleAccepted(payload: DragAcceptedEvent): void {
     void discardOperation(operationId, "accepted-without-consumer");
     return;
   }
-  rememberSession(operationId, consumer, point);
+  const session = rememberSession(operationId, consumer, point);
   consumer.onAccepted?.(probe, point, { operationId });
+  session.payloadHandler = consumer.capturePayload?.(probe, point, { operationId });
 }
 
 /** 载荷就绪：只投递给**该 operationId 对应**的消费者。 */
@@ -383,6 +398,10 @@ function handlePayload(event: DragPayloadEvent): void {
     skipped: typeof event.skipped === "number" ? event.skipped : 0,
   };
 
+  if (session.payloadHandler) {
+    session.payloadHandler(payload, point, meta);
+    return;
+  }
   if (session.consumer.onPayload) {
     session.consumer.onPayload(payload, point, meta);
     return;

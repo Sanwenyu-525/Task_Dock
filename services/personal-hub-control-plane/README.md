@@ -33,6 +33,8 @@ schema 校验选型：**zod**（与 TS 类型推断契合，`.strict()` 拒绝�
 
 ## 接口契约摘要
 
+签名 HTTP 请求的时间戳超出有效窗口时，服务返回 HTTP 400 和 `STALE_TIMESTAMP`。WebSocket 身份校验沿用 `IDENTITY_MISMATCH`。成功响应及签名格式兼容原客户端。
+
 - HTTP（POST + JSON，body 含 `timestamp`/`nonce`/`signature`）：
   `/v1/devices/register`、`/v1/devices/get`、`/v1/devices/revoke`、
   `/v1/invitations/create`、`/v1/pairing/request`、`/v1/pairing/requests/list`、

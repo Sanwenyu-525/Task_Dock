@@ -118,6 +118,13 @@ export function subscribeDir(
   return () => {
     set?.delete(listener);
     if (set && set.size === 0) listeners.delete(key);
+    if (![...listeners.keys()].some((candidate) => sameDir(candidate.slice(3), path))) {
+      const eventKey = dirEventKey(path);
+      const pending = pendingEventReload.get(eventKey);
+      if (pending !== undefined) clearTimeout(pending);
+      pendingEventReload.delete(eventKey);
+      lastEventReload.delete(eventKey);
+    }
   };
 }
 
@@ -130,10 +137,29 @@ const EVENT_RELOAD_MIN_MS = 250;
 let dirEventsReady = false;
 let unlistenDirEvents: (() => void) | null = null;
 const lastEventReload = new Map<string, number>();
+const pendingEventReload = new Map<string, ReturnType<typeof setTimeout>>();
+
+function dirEventKey(path: string): string {
+  return path.replace(/[\\/]+$/, "").toLowerCase();
+}
 
 function sameDir(a: string, b: string): boolean {
-  const norm = (value: string) => value.replace(/[\\/]+$/, "").toLowerCase();
-  return norm(a) === norm(b);
+  return dirEventKey(a) === dirEventKey(b);
+}
+
+function subscribedDirKeys(path: string): string[] {
+  return [...listeners.keys()].filter((key) => listeners.get(key)?.size &&
+    sameDir(key.slice(3), path) && cache.has(key));
+}
+
+function reloadChangedDirectory(path: string): void {
+  for (const key of subscribedDirKeys(path)) {
+    const hidden = key.startsWith("h1:");
+    const dirPath = key.slice(3);
+    loadDir(dirPath, hidden, true);
+    // 同步签名，避免紧接着的轮询把同一次变化再判成「又变了」。
+    void refreshSignature(dirPath, hidden);
+  }
 }
 
 /**
@@ -149,20 +175,27 @@ function ensureDirEventBridge(): void {
   void listen<{ path?: string }>(DIR_CHANGED_EVENT, (event) => {
     const changed = event.payload?.path;
     if (typeof changed !== "string" || changed.length === 0) return;
+    if (subscribedDirKeys(changed).length === 0) return;
+    const key = dirEventKey(changed);
     const now = Date.now();
-    const last = lastEventReload.get(changed) ?? 0;
-    if (now - last < EVENT_RELOAD_MIN_MS) return;
-    lastEventReload.set(changed, now);
-    for (const key of [...listeners.keys()]) {
-      if (!listeners.get(key)?.size) continue;
-      const hidden = key.startsWith("h1:");
-      const dirPath = key.slice(3);
-      if (!sameDir(dirPath, changed)) continue;
-      if (!cache.has(key)) continue;
-      loadDir(dirPath, hidden, true);
-      // 同步签名，避免紧接着的轮询把同一次变化再判成「又变了」。
-      void refreshSignature(dirPath, hidden);
+    const last = lastEventReload.get(key);
+    const remaining = last === undefined ? 0 : EVENT_RELOAD_MIN_MS - (now - last);
+    if (remaining > 0) {
+      // 保留窗口内的最后一次变更；原地写文件不会改变父目录签名。
+      if (!pendingEventReload.has(key)) {
+        pendingEventReload.set(key, setTimeout(() => {
+          pendingEventReload.delete(key);
+          lastEventReload.set(key, Date.now());
+          reloadChangedDirectory(changed);
+        }, remaining));
+      }
+      return;
     }
+    const pending = pendingEventReload.get(key);
+    if (pending !== undefined) clearTimeout(pending);
+    pendingEventReload.delete(key);
+    lastEventReload.set(key, now);
+    reloadChangedDirectory(changed);
   })
     .then((fn) => {
       unlistenDirEvents = fn;
@@ -178,6 +211,8 @@ export function resetDirEventBridgeForTests(): void {
   unlistenDirEvents?.();
   unlistenDirEvents = null;
   dirEventsReady = false;
+  for (const timer of pendingEventReload.values()) clearTimeout(timer);
+  pendingEventReload.clear();
   lastEventReload.clear();
 }
 

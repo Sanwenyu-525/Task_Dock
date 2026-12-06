@@ -10,6 +10,7 @@
 //! - 页面形态没有「关闭」按钮（那是抽屉才有的）。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WorkbenchPageActiveContext, __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -141,6 +142,7 @@ async function openCardMenu(user: TestUser, index = 0) {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   vi.clearAllMocks();
   resetClipboardRequestState();
   bridge.clipboardView.mockResolvedValue(makeView());
@@ -206,6 +208,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __resetWindowHostForTests();
   cleanup();
   vi.restoreAllMocks();
   useUiStore.setState({ tab: "tasks", clipboardOpen: false, toast: null });
@@ -1006,5 +1009,22 @@ describe("操作反馈与离场", () => {
     await waitFor(() =>
       expect(bridge.clipboardCopyItemsFiles).toHaveBeenCalledWith(["ci0", "ciimg"]),
     );
+  });
+});
+
+
+describe("工作台宿主的剪贴板活跃态", () => {
+  it.each(["minimal", "compact"])("旧主窗%s设置不阻止工作台页面加载", async (mode) => {
+    useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, mode } as never });
+    render(<ClipboardPanel />);
+    await waitFor(() => expect(bridge.clipboardView).toHaveBeenCalled());
+  });
+
+  it("隐藏页面不加载，页面重新可见后才加载", async () => {
+    const view = render(<WorkbenchPageActiveContext.Provider value={false}><ClipboardPanel /></WorkbenchPageActiveContext.Provider>);
+    await act(async () => { await Promise.resolve(); });
+    expect(bridge.clipboardView).not.toHaveBeenCalled();
+    view.rerender(<WorkbenchPageActiveContext.Provider value={true}><ClipboardPanel /></WorkbenchPageActiveContext.Provider>);
+    await waitFor(() => expect(bridge.clipboardView).toHaveBeenCalled());
   });
 });

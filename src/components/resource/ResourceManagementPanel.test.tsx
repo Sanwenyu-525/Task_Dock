@@ -4,6 +4,7 @@
 //! 资源管理页面：分区切换不重复采样、按需加载、内存释放反馈、清理量回填概览。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -131,6 +132,7 @@ function tab(name: string) {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   mocks.lifecycleStatus.mockReset().mockResolvedValue([]);
   mocks.recycleStats.mockReset().mockResolvedValue({
     items: 0,
@@ -215,6 +217,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __resetWindowHostForTests();
   cleanup();
   // 这个测试会改全局设置 Store；还原避免影响后续用例。
   useSettingsStore.setState({ settings: null });

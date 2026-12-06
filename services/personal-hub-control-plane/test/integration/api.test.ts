@@ -24,6 +24,51 @@ describe('HTTP API（注入）', () => {
     expect(res.json().status).toBe('ok');
   });
 
+  it.each([-600_000, 600_000])('注册请求时间偏差 %dms 返回明确的过期错误', async (skew) => {
+    const { app } = makeHarness();
+    const hub = createIdentity();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/devices/register',
+        payload: hub.signed({
+          deviceId: hub.deviceId,
+          deviceType: 'windows-hub',
+          displayName: 'Hub',
+          identityPublicKey: hub.identityPublicKey,
+          identityFingerprint: hub.identityFingerprint,
+          ...baseFields(),
+          timestamp: new Date(Date.now() + skew).toISOString(),
+        }),
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('STALE_TIMESTAMP');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('已注册设备的过期查询返回400而不是内部故障', async () => {
+    const { app, deps } = makeHarness();
+    const hub = createIdentity();
+    await registerIdentity(deps, hub);
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/devices/get',
+        payload: hub.signed({
+          deviceId: hub.deviceId,
+          ...baseFields(),
+          timestamp: new Date(Date.now() - 600_000).toISOString(),
+        }),
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('STALE_TIMESTAMP');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('注册 → 签发 TURN 凭证 → 更新在线状态，全链路通过', async () => {
     const { app } = makeHarness();
     const hub = createIdentity();
@@ -157,6 +202,25 @@ describe('HTTP API（注入）', () => {
 });
 
 describe('WSS 信令（mock socket）', () => {
+  it('过期WSS认证保持既有IDENTITY_MISMATCH错误码且不能认证', async () => {
+    const harness = makeHarness();
+    const hub = createIdentity();
+    await registerIdentity(harness.deps, hub);
+    const mock = makeMockSocket();
+    handleSignalingSocket(mock.socket, harness.deps);
+    mock.emitMessage({
+      id: 'stale-auth', type: 'auth', payload: hub.signed({
+        deviceId: hub.deviceId, ...baseFields(),
+        timestamp: new Date(Date.now() - 600_000).toISOString(),
+      }),
+    });
+    await tick();
+    expect(mock.responses[0]).toMatchObject({ id: 'stale-auth', ok: false, error: { code: 'IDENTITY_MISMATCH' } });
+    mock.emitMessage({ id: 'still-unauthenticated', type: 'presence.get' });
+    await tick();
+    expect(mock.responses[1]).toMatchObject({ id: 'still-unauthenticated', ok: false, error: { code: 'AUTH_REQUIRED' } });
+  });
+
   it('未认证先发信令被拒，auth 后签名密文被原样转发', async () => {
     const harness = makeHarness();
     const hub = createIdentity();

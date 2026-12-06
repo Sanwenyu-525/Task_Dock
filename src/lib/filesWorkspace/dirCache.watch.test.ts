@@ -26,6 +26,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
   DIR_CHANGED_EVENT,
+  getDirState,
   loadDir,
   resetDirEventBridgeForTests,
   subscribeDir,
@@ -108,6 +109,83 @@ describe("dirCache 目录变化事件", () => {
 
     expect(bridgeMocks.fsListDir.mock.calls.length).toBe(before + 1);
     off();
+  });
+
+  it("窗口内连续原地写入在尾沿再次加载最终状态，大小写共享节流窗口", async () => {
+    vi.useFakeTimers();
+    const off = subscribeDir("D:\\BurstTail", false, () => {});
+    try {
+      loadDir("D:\\BurstTail", false);
+      await flush();
+      const handler = eventMocks.handlers.get(DIR_CHANGED_EVENT)!;
+      handler({ payload: { path: "D:\\BurstTail" } });
+      await flush();
+      expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(100);
+      bridgeMocks.fsListDir.mockResolvedValue(listing([{ name: "final.txt" }]));
+      handler({ payload: { path: "d:\\bursttail\\" } });
+      handler({ payload: { path: "D:\\BurstTail" } });
+      await vi.advanceTimersByTimeAsync(149);
+      expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(3);
+      expect(getDirState("D:\\BurstTail", false).listing?.[0].name).toBe("final.txt");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(3);
+    } finally {
+      off();
+    }
+  });
+
+  it("最后一位订阅者离开时取消尾沿刷新，重订阅可立即刷新", async () => {
+    vi.useFakeTimers();
+    const path = "D:\\UnsubscribeTail";
+    const off = subscribeDir(path, false, () => {});
+    loadDir(path, false);
+    await flush();
+    const handler = eventMocks.handlers.get(DIR_CHANGED_EVENT)!;
+    handler({ payload: { path } });
+    handler({ payload: { path } });
+    await flush();
+    off();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(2);
+
+    const nextOff = subscribeDir(path, false, () => {});
+    try {
+      handler({ payload: { path } });
+      await flush();
+      expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(3);
+    } finally {
+      nextOff();
+    }
+  });
+
+  it("同目录仍有另一隐藏项订阅时保留尾沿，reset清理待执行刷新", async () => {
+    vi.useFakeTimers();
+    const path = "D:\\SharedTail";
+    const off = subscribeDir(path, false, () => {});
+    const hiddenOff = subscribeDir(path, true, () => {});
+    try {
+      loadDir(path, false);
+      loadDir(path, true);
+      await flush();
+      const handler = eventMocks.handlers.get(DIR_CHANGED_EVENT)!;
+      handler({ payload: { path } });
+      handler({ payload: { path } });
+      off();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(5);
+
+      handler({ payload: { path } });
+      resetDirEventBridgeForTests();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(bridgeMocks.fsListDir).toHaveBeenCalledTimes(5);
+    } finally {
+      off();
+      hiddenOff();
+    }
   });
 
   it("事件通道不可用时退回轮询，不抛错", async () => {

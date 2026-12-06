@@ -82,13 +82,9 @@ export class PairingRequestStore {
     private readonly rateLimiter: RateLimiter,
   ) {}
 
-  /** assertFresh 抛出的是普通 Error；统一转成 SecurityError 以得到稳定错误码。 */
+  /** 使用统一时间校验，保留各配对入口的稳定错误码。 */
   private assertFreshOrThrow(timestamp: string): void {
-    try {
-      assertFresh(timestamp, Date.now(), this.config.maxClockSkewMs);
-    } catch {
-      throw new SecurityError('STALE_TIMESTAMP');
-    }
+    assertFresh(timestamp, Date.now(), this.config.maxClockSkewMs);
   }
 
   /** 契约 §1：nonce 按 (deviceId, nonce) 去重，重复即重放。 */

@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { isBase64OfLength } from '../crypto/signatures.js';
+import { SecurityError } from '../core/errors.js';
 
 const SIGNED_BASE = {
   timestamp: z.string().datetime({ message: 'timestamp must be UTC ISO-8601' }),
@@ -35,7 +36,7 @@ export function assertFresh(
 ): void {
   const ts = Date.parse(timestamp);
   if (!Number.isFinite(ts) || Math.abs(nowMs - ts) > maxSkewMs) {
-    throw new Error('STALE_TIMESTAMP');
+    throw new SecurityError('STALE_TIMESTAMP');
   }
 }
 

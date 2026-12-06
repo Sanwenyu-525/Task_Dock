@@ -980,3 +980,32 @@ describe("原生桥会话并发：按 operationId 独立管理", () => {
     c.off();
   });
 });
+
+
+describe("接受时冻结的载荷处理器", () => {
+  it("会话持有接受时处理器，重复accepted/payload不重新捕获或重复投递", async () => {
+    enableBridge();
+    let target = "original";
+    const delivered = vi.fn();
+    const fallback = vi.fn();
+    const capture = vi.fn(() => {
+      const snapshot = target;
+      return () => delivered(snapshot);
+    });
+    registerFileDropConsumer({ id: "captured", priority: 1, claim: () => true,
+      onDrop: () => {}, onPayload: fallback, capturePayload: capture });
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    emitBridge("taskdock://drag-probe", { phase: "enter", point: { x: 4, y: 4 }, probe: { kind: "image" } });
+    const accepted = { operationId: "capture-once", point: { x: 4, y: 4 }, probe: { kind: "image" } };
+    emitBridge("taskdock://drag-accepted", accepted);
+    target = "new";
+    emitBridge("taskdock://drag-accepted", accepted);
+    const payload = { operationId: "capture-once", payload: { kind: "image", count: 1, items: [] } };
+    emitBridge("taskdock://drag-payload", payload);
+    emitBridge("taskdock://drag-payload", payload);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(delivered).toHaveBeenCalledExactlyOnceWith("original");
+    expect(fallback).not.toHaveBeenCalled();
+    expect(fileDropPendingCount()).toBe(0);
+  });
+});

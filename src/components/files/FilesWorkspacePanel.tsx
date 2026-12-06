@@ -126,7 +126,7 @@ import {
   GLOBAL_STATE_KEY,
   normalizePersisted,
 } from "../../lib/filesWorkspace/persist";
-import { dropTargetAt, registerFileDropConsumer, discardOperation } from "../../lib/fileDrop";
+import { dropTargetAt, registerFileDropConsumer, discardOperation, type FileDropPayloadHandler } from "../../lib/fileDrop";
 import {
   canDropToDirectory,
   fileUrlOf,
@@ -1814,22 +1814,24 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
      * `[data-fw-path]` + `data-fw-kind="dir"` 与内部拖拽完全同一套标记，
      * 命不中才退回窗格当前目录（空窗格 dir 为 null）。
      */
+    type ExternalDropHit = { paneId: string; tabId: string | null; dir: string | null; folder: string | null; stateKey: string };
     const hitPane = (
       point: { x: number; y: number } | null,
-    ): { paneId: string; dir: string | null; folder: string | null } | null => {
+    ): ExternalDropHit | null => {
       if (!point) return null;
       const paneId = dropTargetAt(point, "data-fw-pane-id");
       if (!paneId) return null;
       const s = store.getState();
       const pane = s.panes[paneId];
-      const dir = pane?.tabs.find((x) => x.tabId === pane.activeTabId)?.path ?? null;
+      const tab = pane?.tabs.find((x) => x.tabId === pane.activeTabId);
+      const dir = tab?.path ?? null;
       const el =
         typeof document.elementFromPoint === "function"
           ? document.elementFromPoint(point.x, point.y)
           : null;
       const row = el?.closest?.("[data-fw-path]") as HTMLElement | null;
       const folder = row?.dataset.fwKind === "dir" ? row.dataset.fwPath ?? null : null;
-      return { paneId, dir, folder: folder && folder.length > 0 ? folder : null };
+      return { paneId, tabId: tab?.tabId ?? null, dir, folder: folder && folder.length > 0 ? folder : null, stateKey: s.stateKey };
     };
     /** 最终落点目录：鼠标下的子文件夹优先于窗格当前目录。 */
     const hitDirOf = (hit: { dir: string | null; folder: string | null }): string | null =>
@@ -1859,6 +1861,14 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       } catch {
         return false;
       }
+    };
+    const dropContextValid = (hit: ExternalDropHit) => {
+      const state = store.getState();
+      const pane = state.panes[hit.paneId];
+      if (!pane || state.stateKey !== hit.stateKey) return false;
+      const tab = pane.tabs.find((item) => item.tabId === pane.activeTabId);
+      return hit.tabId === null ? pane.tabs.length === 0 :
+        Boolean(tab && tab.tabId === hit.tabId && hit.dir && samePath(tab.path, hit.dir));
     };
     const consumer = {
       id: "files-workspace",
@@ -1893,9 +1903,20 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         }
         void requestTransfer(paths, dir, "copy");
       },
-      onPayload: (payload: DragPayloadView, point: { x: number; y: number } | null, meta: { operationId: string }) => {
+      capturePayload: (_probe: unknown, point: { x: number; y: number } | null): FileDropPayloadHandler => {
+        const hit = hitPane(point);
         onHoverZone(null);
-        const hit = point ? hitPane(point) : null;
+        return (payload, payloadPoint, meta) => consumer.onPayload(payload, payloadPoint, meta, hit);
+      },
+      onPayload: (payload: DragPayloadView, point: { x: number; y: number } | null, meta: { operationId: string }, acceptedHit?: ExternalDropHit | null): void => {
+        onHoverZone(null);
+        // 旧直接调用仍即时命中；原生会话由capturePayload冻结目标，不再命中新DOM。
+        const hit = acceptedHit === undefined ? hitPane(point) : acceptedHit;
+        if (acceptedHit && !dropContextValid(acceptedHit)) {
+          void discardOperation(meta.operationId, "files-workspace-context-changed");
+          showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+          return;
+        }
         // 最终目录：鼠标下的子文件夹 > 窗格当前目录；都没有时才是「没有落点」。
         const dir = hit ? hitDirOf(hit) : null;
         // 网页图片：浏览器只给 HTML/URL，没有本地文件；拖进窗格即保存到该目录。

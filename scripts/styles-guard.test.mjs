@@ -3,7 +3,31 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { analyzeCss, analyzeTsxInline, diffCounts } from "./styles-guard.mjs";
+
+test("全树审计继续检查已删除路径之后的新文件，显式错误路径仍报错", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "td-style-guard-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const guard = fileURLToPath(new URL("./styles-guard.mjs", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [guard, ...args], { cwd, encoding: "utf8" });
+  execFileSync("git", ["init", "--quiet"], { cwd });
+  mkdirSync(join(cwd, "src"));
+  const oldFile = join(cwd, "src", "old.css");
+  writeFileSync(oldFile, ".old {}");
+  execFileSync("git", ["add", "--", "src/old.css"], { cwd });
+  unlinkSync(oldFile);
+  assert.equal(run("--all").status, 0);
+  writeFileSync(join(cwd, "src", "new.css"), ".new { padding: 7px; }");
+  const result = run("--all");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /src\/new\.css/);
+  assert.equal(run("--files", "src/old.css").status, 2);
+});
 
 test("Token、0px、1px 边框都不计字面值", () => {
   const result = analyzeCss(`

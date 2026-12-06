@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { __resetWindowHostForTests, setWindowHostRole } from "../lib/windowHost";
 const api = vi.hoisted(() => ({
   novelVolumeList: vi.fn(),
   novelVolumeSave: vi.fn(),
@@ -72,6 +73,7 @@ function saveResult(id: string, content: string) {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   vi.clearAllMocks();
   api.novelVolumeList.mockResolvedValue({ volumes: [volume] });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
@@ -81,7 +83,7 @@ beforeEach(() => {
   novelContextApi.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
   novelContextApi.novelEntityRefList.mockResolvedValue({ refs: [] });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); __resetWindowHostForTests(); });
 function renderPanel(options?: {
   archived?: boolean;
   projectId?: string;

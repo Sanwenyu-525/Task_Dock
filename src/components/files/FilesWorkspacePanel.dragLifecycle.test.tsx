@@ -48,14 +48,26 @@ const bridgeMocks = vi.hoisted(() => ({
 vi.mock("../../lib/bridge", () => bridgeMocks);
 
 /** 捕获面板注册的外部拖入消费者，直接驱动 onPayload（物理 OLE 无法在 jsdom 复现）。 */
-const dropConsumer = vi.hoisted(() => ({ current: null as unknown }));
+const dropConsumer = vi.hoisted(() => ({ current: null as unknown, dispatch: false }));
+const nativeDropBridge = vi.hoisted(() => ({ handlers: new Map<string, (event: { payload: unknown }) => void>() }));
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: async () => () => {},
+    listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
+      nativeDropBridge.handlers.set(name, handler);
+      return () => { nativeDropBridge.handlers.delete(name); };
+    },
+  }),
+}));
 vi.mock("../../lib/fileDrop", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/fileDrop")>();
   return {
     ...actual,
     registerFileDropConsumer: (consumer: unknown) => {
       dropConsumer.current = consumer;
+      const off = dropConsumer.dispatch ? actual.registerFileDropConsumer(consumer as Parameters<typeof actual.registerFileDropConsumer>[0]) : null;
       return () => {
+        off?.();
         dropConsumer.current = null;
       };
     },
@@ -92,6 +104,7 @@ import {
   updateFwHover,
 } from "../../lib/filesWorkspace/interactions";
 import { registerFileJob } from "../../lib/filesWorkspace/fileJobs";
+import { __resetFileDrop, fileDropPendingCount } from "../../lib/fileDrop";
 import type { FileJobSnapshot } from "../../lib/bridge";
 
 const SRC = "D:\\src";
@@ -230,6 +243,9 @@ function expectNoFileIpc(): void {
 }
 
 beforeEach(() => {
+  __resetFileDrop();
+  nativeDropBridge.handlers.clear();
+  dropConsumer.dispatch = false;
   Object.values(bridgeMocks).forEach((fn) => vi.mocked(fn).mockClear());
   paneProps.current.length = 0;
   bridgeMocks.fsCopyJobStart.mockResolvedValue(jobSnapshot("copy"));
@@ -248,6 +264,8 @@ afterEach(() => {
   cancelFwDrag();
   clearFwClipboard();
   cleanup();
+  __resetFileDrop();
+  nativeDropBridge.handlers.clear();
   useSettingsStore.setState({ settings: null });
 });
 
@@ -1307,5 +1325,91 @@ describe("双剪贴板互通（FW-FILE-005）", () => {
     // 让异步 resolve 链跑完再断言无 IPC。
     await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalled());
     expectNoFileIpc();
+  });
+});
+
+
+describe("AC-03 原生事件分发冻结目标", () => {
+  const point = { x: 10, y: 10 };
+  const probe = { kind: "image", canShelf: true, canDirectory: true };
+  const payload = { kind: "image", count: 1, items: [{ name: "a.png", size: 1, itemKind: "image" }] };
+  const emitNative = (name: string, data: unknown) => nativeDropBridge.handlers.get("taskdock://drag-" + name)?.({ payload: data });
+  const accept = (operationId: string) => {
+    emitNative("probe", { phase: "enter", point, probe });
+    emitNative("accepted", { operationId, point, probe });
+  };
+  const deliver = (operationId: string) => emitNative("payload", { operationId, point, payload, failures: [], skipped: 0 });
+  async function fixture() {
+    dropConsumer.dispatch = true;
+    const view = render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(nativeDropBridge.handlers.has("taskdock://drag-payload")).toBe(true));
+    bridgeMocks.dragPayloadCommitFolder.mockResolvedValue(report);
+    return { view, hit: mountFolderRow() };
+  }
+
+  it("DOM行变化仍使用accepted目标，重复事件不改快照或重复提交", async () => {
+    const { hit } = await fixture();
+    try {
+      act(() => accept("simple-dom"));
+      document.querySelector<HTMLElement>("[data-fw-kind='dir']")!.dataset.fwPath = "D:\\dst\\new-row";
+      act(() => emitNative("accepted", { operationId: "simple-dom", point, probe }));
+      act(() => { deliver("simple-dom"); deliver("simple-dom"); });
+      await waitFor(() => expect(bridgeMocks.dragPayloadCommitFolder).toHaveBeenCalledExactlyOnceWith("simple-dom", FOLDER));
+      expect(fileDropPendingCount()).toBe(0);
+    } finally { hit.restore(); }
+  });
+
+  it("窗格切换目录后拒绝载荷，不误投新目录", async () => {
+    const { hit } = await fixture();
+    try {
+      act(() => accept("simple-context"));
+      act(() => useFilesWorkspaceStore.getState().openInPane("pane-2", "D:\\new-dir", "replace"));
+      act(() => deliver("simple-context"));
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("simple-context"));
+      expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
+      expect(fileDropPendingCount()).toBe(0);
+    } finally { hit.restore(); }
+  });
+
+  it("卸载由会话释放，已排队的迟到原生事件不能调用捕获闭包", async () => {
+    const { view, hit } = await fixture();
+    try {
+      act(() => accept("simple-unmounted"));
+      const queued = nativeDropBridge.handlers.get("taskdock://drag-payload")!;
+      view.unmount();
+      expect(fileDropPendingCount()).toBe(0);
+      act(() => queued({ payload: { operationId: "simple-unmounted", point, payload } }));
+      await waitFor(() => expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("simple-unmounted"));
+      expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
+    } finally { hit.restore(); }
+  });
+
+  it("既有10分钟TTL释放闭包，迟到payload不回退到旧onPayload", async () => {
+    const { hit } = await fixture();
+    vi.useFakeTimers();
+    try {
+      act(() => accept("simple-expired"));
+      expect(fileDropPendingCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(fileDropPendingCount()).toBe(0);
+      act(() => deliver("simple-expired"));
+      expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("simple-expired");
+      expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
+    } finally { hit.restore(); vi.useRealTimers(); }
+  });
+
+  it("既有8槽上限释放最旧回调，保留其他会话的冻结目标", async () => {
+    const { hit } = await fixture();
+    try {
+      for (let i = 0; i < 9; i++) act(() => accept("simple-limit-" + i));
+      expect(fileDropPendingCount()).toBe(8);
+      act(() => deliver("simple-limit-0"));
+      expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalledWith("simple-limit-0");
+      expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
+      act(() => deliver("simple-limit-8"));
+      await waitFor(() => expect(bridgeMocks.dragPayloadCommitFolder).toHaveBeenCalledWith("simple-limit-8", FOLDER));
+      expect(fileDropPendingCount()).toBe(7);
+    } finally { hit.restore(); }
   });
 });

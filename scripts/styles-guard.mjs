@@ -290,6 +290,8 @@ function main(argv) {
     try {
       afterSource = args.mode === "staged" ? readFromIndex(file) : readFileSync(resolve(file), "utf8");
     } catch (error) {
+      // 全树枚举包含已从工作树删除、仍在索引中的文件。
+      if (args.mode === "all" && error.code === "ENOENT") continue;
       process.stderr.write(`\n[styles-guard] 读取 ${file} 失败: ${error.message}\n`);
       return 2;
     }

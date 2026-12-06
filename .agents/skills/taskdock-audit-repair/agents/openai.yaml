@@ -1,0 +1,4 @@
+interface:
+  display_name: "Task Dock 架构审计与修复"
+  short_description: "按模块追踪业务链路，分配文件责任并用独立回归验证已确认缺陷的修复"
+  default_prompt: "使用 $taskdock-audit-repair 审计 Task Dock 的实际模块和跨入口契约，分批修复已确认的问题并交付回归证据。"

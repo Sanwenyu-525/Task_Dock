@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 
 import { useAgentsStore } from "../../store/useAgentsStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
@@ -185,6 +186,7 @@ function emitAgentChanged(
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   // 折叠偏好走 localStorage；每个用例从默认展开状态开始，避免跨用例串状态
   localStorage.clear();
   ipc.discoveryScan.mockResolvedValue(SCAN);
@@ -210,6 +212,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __resetWindowHostForTests();
   cleanup();
   vi.clearAllMocks();
   localStorage.clear();

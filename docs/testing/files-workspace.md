@@ -34,6 +34,7 @@
 | `layoutTransfer.test.ts` | 布局增减时的标签分配、收纳、容量阻止 |
 | `persist.test.ts` | 状态归一化、上限、损坏回退、RMW |
 | `dirCache.test.ts` | 目录缓存、分页 `nextOffset`、停滞保护、失效 |
+| `dirCache.watch.test.ts` | 同目录突发事件首次立即刷新、最后一次合并刷新，取消最后一个订阅时释放定时器 |
 | `pathUtils.test.ts` | 路径规范化、父级、面包屑、子路径判断 |
 | `interactions.test.ts` | 拖拽效果、落点、文件剪贴板、取消 |
 | `transfer.test.ts` | 冲突探测、目标选择、移动后源清理 |
@@ -71,7 +72,7 @@
 | `WorkspaceSearchDialog.test.tsx` | 输入防抖、只保留最后一代 |
 | `FilesWorkspacePanel.splitter.test.tsx` | 分割线/比例 |
 | `FilesWorkspacePanel.drawer.test.tsx` | 抽屉/模板/收纳 |
-| `FilesWorkspacePanel.dragLifecycle.test.tsx` | 外部拖入/取消/生命周期 |
+| `FilesWorkspacePanel.dragLifecycle.test.tsx` | 外部拖入、取消与清理；富载荷延迟时保留松手目标，项目或窗格上下文失效时拒绝提交 |
 | `QuickPreviewDialog.test.tsx` / `.lifecycle.test.tsx` | 预览类型、token 生命周期 |
 | `DuplicateFinderDialog.test.tsx` | 扫描完整性、取消、删除门禁 |
 | `FolderCompareDialog.test.tsx` | 对比、预算、禁用同步 |

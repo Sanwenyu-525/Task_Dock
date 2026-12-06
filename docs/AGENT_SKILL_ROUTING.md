@@ -30,6 +30,7 @@ Skill 建议；Skill 是开发工具指导，不是产品运行时能力，也�
 | React 组件开发、重构、性能优化 | `vercel-react-best-practices`，只应用当前 React/Vite/Tauri 栈适用条目 |
 | Web 交互、无障碍和界面规范检查 | `web-design-guidelines`；按其要求读取当前规则来源 |
 | 完整前端页面交付 | 一个主设计 Skill + React Skill + UI 审查 Skill；动态交互增加动效及状态过渡检查 |
+| 全模块架构审计与分批修复 | [taskdock-audit-repair](../.agents/skills/taskdock-audit-repair/SKILL.md)，协调文件责任、跨入口契约、缺陷台账和独立回归 |
 | 验收、性能审计、整改提示词 | 项目本地 Skill 优先：`taskdock-ui-acceptance`（视觉/原生窗口专项）、`taskdock-acceptance`（功能链路与回归）、`taskdock-performance-audit`（常驻资源）、`taskdock-remediation-prompt`（仅生成提示词） |
 | 浏览器操作、网页任务 | Task Dock 自身 UI 走查/验收走项目通道（`scripts/serve-preview.mjs` + Playwright、CDP 真机），不用 `ego-browser` 替代，也不因其 description 自称默认而优先选用；通用外部网页任务可用 `ego-browser`（宿主机真实执行、非沙箱，遵守根 AGENTS.md 的数据边界） |
 | 移动端新增页面/视觉/动效 | 先读 `apps/mobile/AGENTS.md` 第 7 节；再按上表选 `frontend-design` / `ui-ux-pro-max` / `impeccable` / `animate`，只取适用于 Flat、touch-first 的原则 |

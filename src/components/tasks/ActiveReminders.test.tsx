@@ -14,7 +14,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 
 import { useUiStore } from "../../store/useUiStore";
-import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
+import { WorkbenchPageActiveContext, __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import { clockRunning } from "../../lib/sharedClock";
 import ActiveReminders from "./ActiveReminders";
 import type { ActiveReminder } from "../../lib/bridge";
@@ -93,6 +93,7 @@ async function expandList(user: ReturnType<typeof userEvent.setup>) {
 
 describe("ActiveReminders", () => {
   beforeEach(() => {
+    setWindowHostRole("workbench");
     vi.clearAllMocks();
     // 反订阅收集器是模块级的：清空，避免把上个用例已释放的 off 算进来
     firedOffs.length = 0;
@@ -101,11 +102,10 @@ describe("ActiveReminders", () => {
     useUiStore.getState().showToast(null);
     taskStats.mockResolvedValue({ pending: 0, overdue: 0, due_today: 0, completed_today: 0, next_due_at: null });
     listTasks.mockResolvedValue([]);
-    // 页面活跃态是全局 store 派生：清掉跨用例的停靠相位残留
-    useEdgeSnapStore.setState({ phase: "free", dockedEdge: null });
   });
   afterEach(() => {
     cleanup();
+    __resetWindowHostForTests();
   });
 
   it("无提醒时不渲染", async () => {
@@ -238,23 +238,23 @@ describe("ActiveReminders", () => {
     }
   });
 
-  it("停靠隐藏期不渲染倒计时并释放共享时钟，恢复可见时重新订阅", async () => {
+  it("页面隐藏期不渲染倒计时并释放共享时钟，恢复可见时重新订阅", async () => {
     const user = userEvent.setup();
     activeReminders.mockResolvedValue([
       item({ taskId: "t1", taskTitle: "停靠测试", remindAt: new Date(Date.now() + 30 * 60_000).toISOString() }),
     ]);
-    const view = render(<ActiveReminders />);
+    const view = render(<WorkbenchPageActiveContext.Provider value={true}><ActiveReminders /></WorkbenchPageActiveContext.Provider>);
     await screen.findByRole("button", { name: "展开提醒列表" });
     await expandList(user);
     expect(await screen.findByText("停靠测试")).toBeTruthy();
     expect(clockRunning()).toBe(true);
-    // 停靠（主界面 display:none + inert）：行组件不渲染 → 最后一个时钟
+    // 页面隐藏（page active=false）：行组件不渲染 → 最后一个时钟
     // 消费者退出 → 共享定时器释放，不为隐藏页面每秒空转。
-    act(() => useEdgeSnapStore.setState({ phase: "docked-revealed" }));
+    view.rerender(<WorkbenchPageActiveContext.Provider value={false}><ActiveReminders /></WorkbenchPageActiveContext.Provider>);
     expect(screen.queryByText("停靠测试")).toBeNull();
     expect(clockRunning()).toBe(false);
-    // 解除停靠：重新挂载 → 重新订阅；items 与展开状态保留在容器，无重新拉取闪烁。
-    act(() => useEdgeSnapStore.setState({ phase: "free" }));
+    // 页面恢复可见：重新挂载 → 重新订阅；items 与展开状态保留在容器，无重新拉取闪烁。
+    view.rerender(<WorkbenchPageActiveContext.Provider value={true}><ActiveReminders /></WorkbenchPageActiveContext.Provider>);
     expect(await screen.findByText("停靠测试")).toBeTruthy();
     expect(clockRunning()).toBe(true);
     view.unmount();
