@@ -1,0 +1,233 @@
+.life-head,
+.life-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.life-head {
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.life-title-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-card);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.life-title h1 {
+  margin: 0;
+  font-size: var(--font-size-page-title);
+  line-height: 1.25;
+}
+
+.life-title p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.life-stats.ui-adaptive-grid {
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-border-default);
+  overflow: hidden;
+}
+
+.life-stat {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg-surface);
+  max-width: none;
+}
+
+.life-stat + .life-stat {
+  border-inline-start: 1px solid var(--color-border-default);
+}
+
+.life-stat dt,
+.life-stat dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.life-stat dt svg,
+.life-section-head h2 svg,
+.life-event-row > svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.life-stat dd {
+  margin: var(--space-1) 0 0;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+
+.life-stat strong {
+  font-size: var(--font-size-page-title);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--color-text-primary);
+}
+
+.life-body {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-areas: "recent catalog" "tasks receipts";
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.life-recent { grid-area: recent; }
+.life-side { grid-area: catalog; }
+.life-tasks { grid-area: tasks; }
+.life-receipts { grid-area: receipts; }
+
+.life-section,
+.life-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.life-section {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.life-section-head,
+.life-section-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.life-section-head {
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.life-section-head h2,
+.life-section-head h3 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+}
+
+.life-search {
+  width: 100%;
+  min-width: 0;
+}
+
+.life-section .empty-state {
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface-secondary);
+}
+
+.life-section .empty-hint {
+  padding: 0;
+  max-width: 32em;
+  font-size: var(--font-size-caption);
+}
+
+.life-recent .empty-state {
+  gap: var(--space-1-5);
+}
+
+.life-items {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.life-event-list,
+.life-item-list,
+.life-task-list,
+.life-receipt-list {
+  max-height: 36vh;
+  overflow-y: auto;
+}
+
+.life-detail {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.life-event-list > li + li,
+.life-item-list > li + li,
+.life-task-list > li + li,
+.life-receipt-list > li + li {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.life-event-row[aria-current="true"] {
+  background: var(--color-bg-selected);
+}
+
+.life-event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.life-task-list .is-done .life-task-check {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+}
+
+@container ui-page (max-width: 680px) {
+  .life-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "recent" "catalog" "tasks" "receipts";
+  }
+
+  .life-body.has-detail {
+    grid-template-areas: "catalog" "recent" "tasks" "receipts";
+  }
+
+  .life-detail {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@container ui-page (max-width: 500px) {
+  .life-stats.ui-adaptive-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .life-stat,
+  .life-section {
+    padding: var(--space-3);
+  }
+
+  .life-stat:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .life-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--color-border-default);
+  }
+}

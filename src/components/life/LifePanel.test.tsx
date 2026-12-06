@@ -204,7 +204,7 @@ function seed() {
   vi.mocked(lifeOverview).mockResolvedValue(OVERVIEW);
   vi.mocked(lifeEventsRecent).mockResolvedValue([EVENT]);
   vi.mocked(lifeDocumentLinksList).mockResolvedValue([LINK]);
-  vi.mocked(listTasks).mockResolvedValue([TASK]);
+  vi.mocked(listTasks).mockImplementation(async (filter) => filter?.status === "pending" ? [TASK] : []);
   vi.mocked(lifeEventDetail).mockResolvedValue(EVENT_DETAIL);
   vi.mocked(lifeItemHistory).mockResolvedValue(HISTORY);
 }
@@ -250,7 +250,7 @@ describe("LifePanel 生活页（A06 响应式）", () => {
     render(<LifePanel />);
     await screen.findAllByText("大米");
 
-    const search = screen.getByLabelText("搜索商品或购买记录") as HTMLInputElement;
+    const search = screen.getByLabelText("搜索商品") as HTMLInputElement;
     fireEvent.change(search, { target: { value: "大米" } });
     expect(search.value).toBe("大米");
 
@@ -262,7 +262,7 @@ describe("LifePanel 生活页（A06 响应式）", () => {
   it("记录切换到详情后主区块与筛选保留，详情面板带可关闭标识", async () => {
     render(<LifePanel />);
     await screen.findAllByText("大米");
-    const search = (await screen.findByLabelText("搜索商品或购买记录")) as HTMLInputElement;
+    const search = (await screen.findByLabelText("搜索商品")) as HTMLInputElement;
     fireEvent.change(search, { target: { value: "大米" } });
 
     const eventRow = await waitFor(() => {
@@ -280,7 +280,7 @@ describe("LifePanel 生活页（A06 响应式）", () => {
     expect(screen.getByRole("heading", { name: "最近购买" })).not.toBeNull();
     expect(screen.getByRole("heading", { name: "生活待办" })).not.toBeNull();
     expect(screen.getByRole("heading", { name: "票据资料" })).not.toBeNull();
-    expect((screen.getByLabelText("搜索商品或购买记录") as HTMLInputElement).value).toBe("大米");
+    expect((screen.getByLabelText("搜索商品") as HTMLInputElement).value).toBe("大米");
 
     const closeBtn = screen.getByRole("button", { name: "关闭详情" });
     expect(closeBtn).not.toBeNull();

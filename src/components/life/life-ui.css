@@ -1,172 +1,14 @@
-/* 生活页布局：只使用语义 Token 与共享原语，不写死颜色/圆角/阴影。
-   根节点 .life-panel 同时挂 .ui-page-frame（container-name: ui-page，只测量），
-   所有 @container 规则只作用于后代，不查询容器自身；宽窗口双栏，窄内容区
-   自动降为单栏并由主体滚动区统一滚动；列表各自独立滚动，不横向溢出。 */
-
 .life-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2-5);
+  gap: var(--space-4);
   min-height: 0;
   min-width: 0;
   height: 100%;
   /* 垂直保持 14/16px 节奏；水平走全局页面留白 Token，与其它功能页同一档。 */
   padding: var(--space-3-5) var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5))) var(--space-4);
-  overflow: hidden;
-  color: var(--text-primary);
-}
-
-.life-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2-5) var(--space-4);
-  flex: none;
-  min-width: 0;
-}
-
-.life-head-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2-5) var(--space-3-5);
-  min-width: 0;
-  flex: 1 1 320px;
-}
-
-.life-title {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  min-width: 0;
-}
-
-.life-title-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.life-title h1 {
-  margin: 0;
-  font-size: 19px;
-  line-height: 1.25;
-  letter-spacing: 0.2px;
-}
-
-.life-title p {
-  margin: 2px 0 0;
-  font-size: var(--font-size-caption);
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.life-search {
-  flex: 1 1 220px;
-  max-width: 340px;
-  min-width: 0;
-}
-
-.life-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1-5);
-  flex: none;
-}
-
-.life-actions .btn {
-  white-space: nowrap;
-}
-
-/* 概览统计卡片区：列数交给 .ui-adaptive-grid 按容器宽度自然算出，
-   这里只覆盖本页密度的最小卡宽与间距。 */
-.life-stats {
-  --ui-card-min: 105px;
-  --ui-grid-gap: 8px;
-  flex: none;
-}
-
-.life-stat {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) 11px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
-  min-width: 0;
-}
-
-.life-stat span {
-  font-size: var(--font-size-11-5);
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.life-stat strong {
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-}
-
-.life-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(310px, 1fr);
-  gap: var(--space-2-5);
-  min-height: 0;
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-}
-
-.life-main,
-.life-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2-5);
-  min-width: 0;
-  min-height: 0;
   overflow: auto;
-  overscroll-behavior: contain;
-  padding-right: 2px;
-}
-
-.life-section,
-.life-items,
-.life-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: 11px var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-raised);
-}
-
-.life-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2-5);
-  min-width: 0;
-}
-
-.life-section-head h2,
-.life-section-head h3 {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 650;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
+  color: var(--text-primary);
 }
 
 .life-muted {
@@ -175,26 +17,6 @@
   line-height: 1.45;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.life-section-head .life-muted {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.life-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-2-5) 0 var(--space-1);
-  color: var(--text-secondary);
-  font-size: var(--font-size-12-5);
-}
-
-.life-empty p {
-  margin: 0;
 }
 
 .life-loading {
@@ -640,6 +462,9 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.life-field-row > .life-field {
   flex: 1 1 160px;
 }
 
@@ -715,61 +540,6 @@
   background: var(--surface-overlay);
   box-shadow: var(--shadow-raised);
   font-size: var(--font-size-caption);
-}
-
-/* ── 窄内容区降级（容器查询，只作用于 .ui-page-frame 的后代）──────────────────
-   断点按内容区宽度，不按窗口宽度；容器自身布局不在此查询内修改。 */
-
-@container ui-page (max-width: 1080px) {
-  .life-body {
-    grid-template-columns: minmax(0, 1.15fr) minmax(270px, 0.85fr);
-  }
-
-  .life-search {
-    max-width: 260px;
-  }
-}
-
-@container ui-page (max-width: 860px) {
-  .life-body {
-    display: flex;
-    flex-direction: column;
-    overflow: auto;
-  }
-
-  .life-main,
-  .life-side {
-    overflow: visible;
-    padding-right: 0;
-  }
-
-  /* 窄内容区：详情/商品列表下置到主区块之前，随主体滚动区统一滚动。 */
-  .life-side {
-    order: -1;
-  }
-}
-
-@container ui-page (max-width: 560px) {
-  .life-head-main {
-    flex-basis: 100%;
-  }
-
-  .life-search {
-    max-width: none;
-    flex-basis: 100%;
-  }
-
-  .life-actions {
-    width: 100%;
-  }
-
-  .life-actions .btn {
-    flex: 1 1 auto;
-  }
-
-  .life-event-row {
-    flex-wrap: wrap;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

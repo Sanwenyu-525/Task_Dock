@@ -9,15 +9,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  CalendarDays,
-  Check,
-  ChevronRight,
-  FileImage,
   Loader2,
   Pencil,
   Plus,
   ReceiptText,
-  RotateCcw,
   ShoppingBasket,
   Trash2,
   X,
@@ -38,7 +33,6 @@ import {
   lifeOverview,
   formatLifeDate,
   formatMoneyMinor,
-  type LifeCurrencyTotal,
   type LifeDocumentLink,
   type LifeEventDetail,
   type LifeEventInput,
@@ -59,12 +53,18 @@ import {
   type Task,
 } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
+import { useWorkbenchPageActive } from "../../lib/windowHost";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import { useUiStore } from "../../store/useUiStore";
-import { ConfirmDialog, Dialog, SearchField, Select } from "../ui";
+import { ConfirmDialog, Dialog, EmptyState, SearchField, Select } from "../ui";
 import ShelfImageLightbox from "../shelf/ShelfImageLightbox";
+import { LifeStats, RecentPurchases, LifeTasks, LifeReceipts } from "./LifeDashboardSections";
+import { receiptStateInfo } from "./receiptState";
 import "./life-ui.css";
+import "./life-dashboard.css";
+
+export { receiptStateInfo, type ReceiptAction, type ReceiptState } from "./receiptState";
 
 const LIFE_CATEGORY = "生活";
 const CURRENCY_OPTIONS = [
@@ -77,128 +77,12 @@ const CURRENCY_OPTIONS = [
   { value: "KWD", label: "KWD 科威特第纳尔（3 位小数）" },
 ];
 
-/** 单条记录金额展示：单币种一行；多币种逐行列出，绝不把不同货币合成一个数。 */
-function eventAmountText(event: LifeEventSummary): string {
-  const totals: LifeCurrencyTotal[] = event.totals ?? [];
-  if (totals.length > 0) {
-    return totals
-      .map((total) => {
-        const amount = formatMoneyMinor(total.total_price_minor, total.currency, total.amount_scale);
-        return total.currency ? amount : `未标注货币 ${amount}`;
-      })
-      .join("\n");
-  }
-  return formatMoneyMinor(event.total_price_minor, event.currency, event.amount_scale) || "未记金额";
-}
-
 /** 输入提示随所选货币的 ISO 精度变化，避免 KWD/JPY 被固定文案误导。 */
 function currencyMaxScale(currency: string): number {
   const code = currency.trim().toUpperCase();
   if (code === "JPY") return 0;
   if (code === "KWD") return 3;
   return 2;
-}
-
-/** 票据在桌面端可执行的动作。`pending` = 原图还不在本机，任何“打开”都会说谎。 */
-export type ReceiptAction = "shelf" | "mobile_file" | "pending" | "missing" | "unsupported";
-
-export interface ReceiptState {
-  /** 徽标文案：描述文件现在真实在哪，不只看 transfer_state。 */
-  label: string;
-  /** 复用既有 life-chip 色调类，不新增平行视觉机制。 */
-  tone: "local" | "transferred" | "metadata_only" | "missing";
-  action: ReceiptAction;
-  /** 桌面端可直接打开的暂存架条目 id。 */
-  shelfRef: string | null;
-  /** 文件互传记录 id（文件已到电脑，但尚未导入暂存架）。 */
-  mobileFileId: string | null;
-}
-
-/**
- * 票据状态判定。
- *
- * `transfer_state` 只说明“同步到哪一步”，不能单独决定展示：
- * - `remote_source=shelf_item`：原图已导入桌面暂存架，可直接预览；
- * - `remote_source=file`：文件已到电脑（文件互传接收目录），但**尚未导入暂存架**，
- *   不能再显示“原图尚未传输”，只能定位文件并提示导入；
- * - `document_source=shelf_item` 且无远端引用：桌面自己选的暂存架文件；
- * - `document_source=capture_asset` 且无远端引用：只有元数据同步，原图仍在手机。
- */
-export function receiptStateInfo(link: LifeDocumentLink): ReceiptState {
-  const remoteRef = (link.remote_ref ?? "").trim();
-  const docRef = (link.document_ref ?? "").trim();
-  if (link.transfer_state === "missing") {
-    return {
-      label: "原始文件缺失",
-      tone: "missing",
-      action: "missing",
-      shelfRef: null,
-      mobileFileId: null,
-    };
-  }
-  if (remoteRef && link.remote_source === "shelf_item") {
-    return {
-      label: "已导入暂存架",
-      tone: "transferred",
-      action: "shelf",
-      shelfRef: remoteRef,
-      mobileFileId: null,
-    };
-  }
-  if (remoteRef && link.remote_source === "file") {
-    return {
-      label: "已到电脑 · 待导入",
-      tone: "metadata_only",
-      action: "mobile_file",
-      shelfRef: null,
-      mobileFileId: remoteRef,
-    };
-  }
-  if (link.transfer_state === "transferred") {
-    // 数据库里不该出现：transferred 必须带 remote_ref（B2 已禁止裸创建）。
-    // 展示成异常而不是“待传输”，避免把损坏状态伪装成正常流程。
-    return {
-      label: "状态异常 · 缺少远端引用",
-      tone: "missing",
-      action: "pending",
-      shelfRef: null,
-      mobileFileId: null,
-    };
-  }
-  if (link.document_source === "shelf_item") {
-    return {
-      label: "本机文件",
-      tone: "local",
-      action: "shelf",
-      shelfRef: docRef,
-      mobileFileId: null,
-    };
-  }
-  if (link.document_source === "capture_asset") {
-    return {
-      label: "仅元数据同步",
-      tone: "metadata_only",
-      action: "pending",
-      shelfRef: null,
-      mobileFileId: null,
-    };
-  }
-  if (link.document_source === "file") {
-    return {
-      label: "本机文件引用",
-      tone: "local",
-      action: "unsupported",
-      shelfRef: null,
-      mobileFileId: null,
-    };
-  }
-  return {
-    label: "任务附件",
-    tone: "local",
-    action: "unsupported",
-    shelfRef: null,
-    mobileFileId: null,
-  };
 }
 
 /** 详情数据与它的关联票据是一个整体：切换实体时一起失效，不保留上一实体的任何字段。 */
@@ -222,6 +106,7 @@ type DetailState =
 interface PurchaseForm {
   mode: "create" | "edit";
   eventId: string | null;
+  originalEvent: LifeEventDetail | null;
   name: string;
   category: string;
   date: string;
@@ -255,6 +140,7 @@ function emptyForm(currency: string): PurchaseForm {
   return {
     mode: "create",
     eventId: null,
+    originalEvent: null,
     name: "",
     category: "",
     date: todayLocal(),
@@ -270,6 +156,7 @@ function emptyForm(currency: string): PurchaseForm {
 }
 
 export default function LifePanel() {
+  const pageActive = useWorkbenchPageActive() ?? true;
   const settings = useSettingsStore((s) => s.settings);
   const showToast = useUiStore((s) => s.showToast);
   const openTaskEditor = useUiStore((s) => s.openEditor);
@@ -285,14 +172,18 @@ export default function LifePanel() {
   const [activeQuery, setActiveQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [itemsLoading, setItemsLoading] = useState(true);
+  const [itemsError, setItemsError] = useState<string | null>(null);
+  const [taskBusyIds, setTaskBusyIds] = useState<Set<string>>(new Set());
 
   const [detail, setDetail] = useState<DetailState | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const catalogHeading = useRef<HTMLHeadingElement>(null);
 
   const [form, setForm] = useState<PurchaseForm | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<LifeEventSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Pick<LifeEventSummary, "id" | "title" | "item_names"> | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
@@ -302,44 +193,72 @@ export default function LifePanel() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const [receiptLoadError, setReceiptLoadError] = useState<string | null>(null);
+  const [receiptChoicesLoading, setReceiptChoicesLoading] = useState(false);
 
   const [previewShelf, setPreviewShelf] = useState<ShelfItem | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
 
   const requestSeq = useRef(0);
+  const itemsSeq = useRef(0);
+  const tasksSeq = useRef(0);
   const detailSeq = useRef(0);
+  const editSeq = useRef(0);
+  const receiptChoicesSeq = useRef(0);
+  const taskFlights = useRef(new Set<string>());
+  const previousLoad = useRef({ active: false, search: "" });
 
-  const loadAll = useCallback(async (search: string) => {
+  const loadItems = useCallback(async (search: string) => {
+    const seq = ++itemsSeq.current;
+    setItemsLoading(true);
+    setItemsError(null);
+    try {
+      const next = await lifeItemsList({ query: search || null, limit: 60 });
+      if (seq === itemsSeq.current) setItems(next);
+    } catch (error) {
+      if (seq === itemsSeq.current) setItemsError(errorMessage(error));
+    } finally {
+      if (seq === itemsSeq.current) setItemsLoading(false);
+    }
+  }, []);
+
+  const loadLifeTasks = useCallback(async () => {
+    const seq = ++tasksSeq.current;
+    const pending = await listTasks({ category: LIFE_CATEGORY, status: "pending", limit: 30 });
+    if (seq !== tasksSeq.current) return;
+    const completed = pending.length < 30
+      ? await listTasks({ category: LIFE_CATEGORY, status: "completed", sort: "completed", limit: 30 - pending.length })
+      : [];
+    if (seq !== tasksSeq.current) return;
+    // 两次读取之间可能刚好完成了一项任务，采用后一次读取的状态。
+    const completedIds = new Set(completed.map((task) => task.id));
+    setLifeTasks([...pending.filter((task) => !completedIds.has(task.id)), ...completed]);
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    const { active, search } = previousLoad.current;
+    if (!active) return;
     const seq = ++requestSeq.current;
     setLoading(true);
     setLoadError(null);
+    const itemsLoad = loadItems(search);
     try {
-      const [nextItems, nextOverview, nextEvents, nextLinks, nextTasks] = await Promise.all([
-        lifeItemsList({ query: search || null, limit: 60 }),
+      const [nextOverview, nextEvents, nextLinks] = await Promise.all([
         lifeOverview(),
         lifeEventsRecent(20, "purchase"),
         lifeDocumentLinksList(null, null),
-        listTasks({ category: LIFE_CATEGORY, limit: 30 }),
+        loadLifeTasks(),
       ]);
       if (seq !== requestSeq.current) return;
-      setItems(nextItems);
       setOverview(nextOverview);
       setEvents(nextEvents);
       setLinks(nextLinks);
-      setLifeTasks(
-        [...nextTasks].sort((a, b) => {
-          if (a.status !== b.status) return a.status === "pending" ? -1 : 1;
-          const left = a.due_at ? Date.parse(a.due_at) : Number.MAX_SAFE_INTEGER;
-          const right = b.due_at ? Date.parse(b.due_at) : Number.MAX_SAFE_INTEGER;
-          return left - right;
-        }),
-      );
     } catch (error) {
       if (seq === requestSeq.current) setLoadError(errorMessage(error));
     } finally {
       if (seq === requestSeq.current) setLoading(false);
+      await itemsLoad;
     }
-  }, []);
+  }, [loadItems, loadLifeTasks]);
 
   // 搜索防抖 250ms；空关键词回到全量列表。
   useEffect(() => {
@@ -348,8 +267,28 @@ export default function LifePanel() {
   }, [query]);
 
   useEffect(() => {
-    void loadAll(activeQuery);
-  }, [activeQuery, loadAll]);
+    const previous = previousLoad.current;
+    previousLoad.current = { active: pageActive, search: activeQuery };
+    if (!pageActive) {
+      requestSeq.current += 1;
+      itemsSeq.current += 1;
+      tasksSeq.current += 1;
+      return;
+    }
+    // 保活页面重新可见时回读，任务编辑器或手机同步后的结果才能在返回时出现。
+    if (!previous.active) void loadAll();
+    else if (previous.search !== activeQuery) void loadItems(activeQuery);
+  }, [activeQuery, pageActive, loadAll, loadItems]);
+
+  useEffect(() => () => {
+    requestSeq.current += 1;
+    itemsSeq.current += 1;
+    tasksSeq.current += 1;
+    detailSeq.current += 1;
+    editSeq.current += 1;
+    receiptChoicesSeq.current += 1;
+    previousLoad.current.active = false;
+  }, []);
 
   const closeDetail = useCallback(() => {
     // 关闭即作废在途请求：晚到的响应不得把详情重新打开。
@@ -357,6 +296,11 @@ export default function LifePanel() {
     setDetail(null);
     setDetailError(null);
   }, []);
+
+  const handleQueryChange = (value: string) => {
+    setQuery(value);
+    if (value !== query) closeDetail();
+  };
 
   const selectItem = useCallback(
     async (itemId: string, options?: { focusLinkId?: string | null }) => {
@@ -459,76 +403,102 @@ export default function LifePanel() {
   }, [pendingLocate, consumeLocate, selectItem, openEvent]);
 
   const toggleLifeTask = async (task: Task) => {
+    if (taskFlights.current.has(task.id)) return;
+    taskFlights.current.add(task.id);
+    setTaskBusyIds(new Set(taskFlights.current));
+    tasksSeq.current += 1;
     try {
       await toggleTask(task.id);
-      const nextTasks = await listTasks({ category: LIFE_CATEGORY, limit: 30 });
-      setLifeTasks(
-        [...nextTasks].sort((a, b) => {
-          if (a.status !== b.status) return a.status === "pending" ? -1 : 1;
-          return (a.due_at ? Date.parse(a.due_at) : Number.MAX_SAFE_INTEGER) -
-            (b.due_at ? Date.parse(b.due_at) : Number.MAX_SAFE_INTEGER);
-        }),
-      );
+      await loadLifeTasks();
     } catch (error) {
       showToast(`更新待办失败：${errorMessage(error)}`, { kind: "error" });
+    } finally {
+      taskFlights.current.delete(task.id);
+      setTaskBusyIds(new Set(taskFlights.current));
     }
   };
 
   const loadReceiptChoices = useCallback(async () => {
+    const seq = ++receiptChoicesSeq.current;
+    setReceiptChoicesLoading(true);
     setReceiptLoadError(null);
+    setShelfChoices([]);
     try {
       const page = await shelfList({ kind: "all", limit: 100, sort: "recent" });
+      if (seq !== receiptChoicesSeq.current) return;
       setShelfChoices(page.items.filter((item) => item.kind === "image" || item.kind === "file"));
     } catch (error) {
-      setReceiptLoadError(errorMessage(error));
+      if (seq === receiptChoicesSeq.current) setReceiptLoadError(errorMessage(error));
+    } finally {
+      if (seq === receiptChoicesSeq.current) setReceiptChoicesLoading(false);
     }
   }, []);
 
   const openCreate = () => {
+    editSeq.current += 1;
     setFormError(null);
     setForm(emptyForm(defaultCurrency));
     void loadReceiptChoices();
   };
 
-  const openEdit = async (purchase: LifeItemHistory["purchases"][number]) => {
+  const openRepeatPurchase = (item: LifeItemSummary) => {
+    editSeq.current += 1;
+    setFormError(null);
+    setForm({
+      ...emptyForm(defaultCurrency || item.last_currency),
+      name: item.name,
+      category: item.category,
+      unit: item.last_quantity_unit,
+    });
+    void loadReceiptChoices();
+  };
+
+  const openEdit = async (eventId: string) => {
+    const seq = ++editSeq.current;
+    const selectedDetail = detailSeq.current;
     setFormError(null);
     // 事件级更新是「整组商品行替换」：包含多件商品时不允许在这里单行编辑，
     // 否则会静默删除同事件的其他商品行。
+    let originalEvent: LifeEventDetail;
     try {
-      const detail = await lifeEventDetail(purchase.event_id);
-      if (detail.items.length > 1) {
-        showToast("该购买记录包含多件商品，请在详情中整体编辑；此处不支持只改其中一行。", {
+      originalEvent = await lifeEventDetail(eventId);
+      if (seq !== editSeq.current || selectedDetail !== detailSeq.current) return;
+      if (originalEvent.items.length !== 1) {
+        showToast("当前编辑器仅支持含一件商品的购买记录，无法在此编辑这条记录。", {
           kind: "warning",
         });
         return;
       }
     } catch (error) {
+      if (seq !== editSeq.current || selectedDetail !== detailSeq.current) return;
       showToast(`读取购买记录失败：${errorMessage(error)}`, { kind: "error" });
       return;
     }
+    const originalItem = originalEvent.items[0];
     setForm({
       mode: "edit",
-      eventId: purchase.event_id,
-      name: purchase.item_name,
+      eventId,
+      originalEvent,
+      name: originalItem.item_name_snapshot,
       category: detail?.kind === "item" ? (detail.item?.item.category ?? "") : "",
-      date: formatLifeDate(purchase.occurred_at),
-      quantity: purchase.quantity_value ?? "",
-      unit: purchase.quantity_unit,
+      date: formatLifeDate(originalEvent.event.occurred_at),
+      quantity: originalItem.quantity_value ?? "",
+      unit: originalItem.quantity_unit,
       total:
-        purchase.total_price_minor === null
+        originalItem.total_price_minor === null
           ? ""
-          : minorToDecimalText(purchase.total_price_minor, purchase.amount_scale),
-      currency: purchase.currency,
-      amountScale: purchase.amount_scale,
-      merchant: purchase.merchant,
-      note: purchase.note,
+          : minorToDecimalText(originalItem.total_price_minor, originalItem.amount_scale),
+      currency: originalItem.currency,
+      amountScale: originalItem.amount_scale,
+      merchant: originalEvent.event.merchant,
+      note: originalItem.note,
       receiptId: "",
     });
     void loadReceiptChoices();
   };
 
   const savePurchase = async () => {
-    if (!form) return;
+    if (!form || saving) return;
     const name = form.name.trim();
     if (!name) {
       setFormError("请填写商品名称");
@@ -538,18 +508,31 @@ export default function LifePanel() {
       setFormError("已填写金额时必须选择货币");
       return;
     }
+    const originalItem = form.originalEvent?.items[0];
+    if (originalItem?.unit_price_minor != null &&
+      originalItem.currency.trim().toUpperCase() !== form.currency.trim().toUpperCase()) {
+      setFormError("该记录含已保存的单价，当前编辑器不支持修改单价。请保留原货币，避免单价被误改币种。");
+      return;
+    }
     setSaving(true);
     setFormError(null);
+    const selectedDetail = detailSeq.current;
     const input: LifeEventInput = {
       event_type: "purchase",
-      occurred_at: form.date || null,
-      merchant: form.merchant.trim() || null,
+      occurred_at: form.originalEvent && formatLifeDate(form.originalEvent.event.occurred_at) === form.date
+        ? form.originalEvent.event.occurred_at
+        : form.date || null,
+      merchant: form.mode === "edit" ? form.merchant.trim() : form.merchant.trim() || null,
       items: [
         {
+          item_id: originalItem?.item_name_snapshot === name ? originalItem.item_id : null,
           name,
           category: form.category.trim() || null,
           quantity_value: form.quantity.trim() || null,
           quantity_unit: form.unit.trim() || null,
+          unit_price: originalItem?.unit_price_minor != null
+            ? minorToDecimalText(originalItem.unit_price_minor, originalItem.amount_scale)
+            : null,
           total_price: form.total.trim() || null,
           currency: form.currency.trim() || null,
           amount_scale: form.mode === "edit" ? form.amountScale : null,
@@ -592,13 +575,10 @@ export default function LifePanel() {
           kind: "success",
         });
       }
-      await loadAll(activeQuery);
-      if (detail?.kind === "item") {
-        await selectItem(detail.id);
-      } else {
-        const primaryItem = saved.items[0]?.item_id;
-        if (primaryItem) await selectItem(primaryItem);
-      }
+      await loadAll();
+      if (!previousLoad.current.active || selectedDetail !== detailSeq.current) return;
+      const primaryItem = saved.items[0]?.item_id;
+      if (primaryItem) await selectItem(primaryItem);
     } catch (error) {
       // 失败保留全部表单内容，不关闭对话框。
       setFormError(errorMessage(error));
@@ -608,15 +588,16 @@ export default function LifePanel() {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
+    const selectedDetail = detailSeq.current;
     setDeleting(true);
     try {
       await lifeEventDelete(deleteTarget.id);
       setDeleteTarget(null);
       if (detail?.kind === "event" && detail.id === deleteTarget.id) closeDetail();
       showToast("购买记录已删除", { kind: "success" });
-      await loadAll(activeQuery);
-      if (detail?.kind === "item") await selectItem(detail.id);
+      await loadAll();
+      if (detail?.kind === "item" && selectedDetail === detailSeq.current) await selectItem(detail.id);
     } catch (error) {
       showToast(`删除失败：${errorMessage(error)}`, { kind: "error" });
     } finally {
@@ -643,21 +624,20 @@ export default function LifePanel() {
     setLinkDialogOpen(true);
     setLinkError(null);
     setShelfChoiceId(null);
-    try {
-      const page = await shelfList({ kind: "all", limit: 100, sort: "recent" });
-      setShelfChoices(page.items.filter((item) => item.kind === "image" || item.kind === "file"));
-    } catch (error) {
-      setLinkError(errorMessage(error));
-    }
+    await loadReceiptChoices();
   };
 
   const saveLink = async () => {
+    if (linking || receiptChoicesLoading) return;
     if (!linkTarget || !shelfChoiceId) {
       setLinkError("请选择一张票据文件");
       return;
     }
     const choice = shelfChoices.find((item) => item.id === shelfChoiceId);
-    if (!choice) return;
+    if (!choice) {
+      setLinkError("所选票据已不在文件暂存中，请重新选择。");
+      return;
+    }
     setLinking(true);
     setLinkError(null);
     try {
@@ -669,7 +649,7 @@ export default function LifePanel() {
         document_name: choice.display_name,
         mime: "",
         byte_size: choice.byte_size,
-        transfer_state: "local",
+        transfer_state: choice.exists_state === "ok" ? "local" : "missing",
       });
       setLinkDialogOpen(false);
       showToast("票据已关联", { kind: "success" });
@@ -683,7 +663,7 @@ export default function LifePanel() {
           links: [created, ...current.links.filter((link) => link.id !== created.id)],
         };
       });
-      await loadAll(activeQuery);
+      await loadAll();
     } catch (error) {
       setLinkError(errorMessage(error));
     } finally {
@@ -769,7 +749,7 @@ export default function LifePanel() {
       setDetail((state) =>
         state ? { ...state, links: state.links.filter((item) => item.id !== link.id) } : state,
       );
-      await loadAll(activeQuery);
+      await loadAll();
     } catch (error) {
       showToast(`解除关联失败：${errorMessage(error)}`, { kind: "error" });
     }
@@ -792,185 +772,56 @@ export default function LifePanel() {
   const detailLinks = detail?.links ?? [];
   const focusLinkId = detail?.focusLinkId ?? null;
 
+  // 单列时详情会移到列表上方，将新打开的标题带回可见区域。
+  const detailId = detail?.id;
+  const detailKind = detail?.kind;
+  useEffect(() => {
+    if (detailId) catalogHeading.current?.scrollIntoView?.({ block: "nearest" });
+  }, [detailId, detailKind]);
+
   return (
     <div className="life-panel page-fill ui-page-frame">
       <header className="life-head ui-toolbar-row">
-        <div className="life-head-main">
-          <div className="life-title">
-            <span className="life-title-icon" aria-hidden="true">
-              <ShoppingBasket size={18} />
-            </span>
-            <div>
-              <h1>生活</h1>
-              <p>购买记录、生活待办与票据保存在本机，可通过局域网与手机同步。</p>
-            </div>
+        <div className="life-title">
+          <span className="life-title-icon" aria-hidden="true"><ShoppingBasket size={22} /></span>
+          <div>
+            <h1>生活</h1>
+            <p>购买记录、待办与票据保存在本机，可通过局域网与手机同步。</p>
           </div>
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            ariaLabel="搜索商品或购买记录"
-            placeholder="搜索商品，例如「大米」"
-            className="life-search"
-          />
         </div>
         <span className="ui-toolbar-spacer" aria-hidden="true" />
-        <div className="life-actions">
-          <button type="button" className="btn sm primary" onClick={openCreate}>
-            <Plus size={13} aria-hidden="true" /> 记录购买
-          </button>
-          <button type="button" className="btn sm" onClick={() => openTaskEditor(undefined, LIFE_CATEGORY)}>
-            <CalendarDays size={13} aria-hidden="true" /> 新增生活待办
-          </button>
-          <button type="button" className="btn sm" onClick={() => void openLinkDialog()}>
-            <ReceiptText size={13} aria-hidden="true" /> 添加票据
-          </button>
-        </div>
+        <button type="button" className="btn primary" onClick={openCreate}>
+          <Plus size={15} aria-hidden="true" /> 记录购买
+        </button>
       </header>
 
       {loadError && (
         <div className="life-banner error" role="alert">
           <AlertCircle size={14} aria-hidden="true" />
           <span>加载失败：{loadError}</span>
-          <button type="button" className="btn sm" onClick={() => void loadAll(activeQuery)}>
+          <button type="button" className="btn sm" onClick={() => void loadAll()}>
             重试
           </button>
         </div>
       )}
 
-      <div className="life-stats ui-adaptive-grid" aria-label="生活概览">
-        <div className="life-stat">
-          <span>商品</span>
-          <strong>{overview?.item_count ?? 0}</strong>
-        </div>
-        <div className="life-stat">
-          <span>购买次数</span>
-          <strong>{overview?.purchase_count ?? 0}</strong>
-        </div>
-        <div className="life-stat">
-          <span>近 30 天</span>
-          <strong>{overview?.purchases_last_30_days ?? 0}</strong>
-        </div>
-        <div className="life-stat">
-          <span>票据</span>
-          <strong>{overview?.receipt_count ?? 0}</strong>
-        </div>
-      </div>
+      <LifeStats overview={overview} />
 
       <div className={`life-body ${showDetail ? "has-detail" : ""}`}>
-        <div className="life-main">
-          <section className="life-section" aria-labelledby="life-recent-title">
-            <div className="life-section-head">
-              <h2 id="life-recent-title">最近购买</h2>
-              <span className="life-muted">{events.length} 条</span>
-            </div>
-            {events.length === 0 ? (
-              <div className="life-empty">
-                <p>尚无购买记录</p>
-                <button type="button" className="btn sm" onClick={openCreate}>
-                  记录第一笔购买
-                </button>
-              </div>
-            ) : (
-              <ul className="life-event-list">
-                {events.map((event) => (
-                  <li key={event.id}>
-                    <button
-                      type="button"
-                      className="life-event-row"
-                      onClick={() => void openEvent(event.id)}
-                    >
-                      <span className="life-event-date">{formatLifeDate(event.occurred_at)}</span>
-                      <span className="life-event-body">
-                        <span className="life-event-title">
-                          {event.item_names.length > 0 ? event.item_names.join("、") : event.title}
-                        </span>
-                        <span className="life-muted">
-                          {[event.merchant, event.link_count > 0 ? `${event.link_count} 张票据` : ""]
-                            .filter(Boolean)
-                            .join(" · ") || "购买记录"}
-                        </span>
-                      </span>
-                      <span className="life-event-amount">{eventAmountText(event)}</span>
-                      <ChevronRight size={13} aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+        {overview ? (
+          <RecentPurchases events={events} selectedId={eventDetail?.event.id} onOpen={openEvent} />
+        ) : (
+          <section className="life-section life-recent" aria-label="最近购买">
+            <p className="life-muted" role="status">{loading ? "正在读取购买记录…" : "购买记录暂时无法显示"}</p>
           </section>
+        )}
 
-          <section className="life-section" aria-labelledby="life-todo-title">
-            <div className="life-section-head">
-              <h2 id="life-todo-title">生活待办</h2>
-              <span className="life-muted">复用任务系统 · 分类「生活」</span>
-            </div>
-            {lifeTasks.length === 0 ? (
-              <div className="life-empty">
-                <p>暂无生活待办</p>
-                <button type="button" className="btn sm" onClick={() => openTaskEditor(undefined, LIFE_CATEGORY)}>
-                  新增待办
-                </button>
-              </div>
-            ) : (
-              <ul className="life-task-list">
-                {lifeTasks.map((task) => (
-                  <li key={task.id} className={task.status === "completed" ? "is-done" : ""}>
-                    <button
-                      type="button"
-                      className="life-task-check"
-                      aria-label={task.status === "pending" ? `完成 ${task.title}` : `恢复 ${task.title}`}
-                      onClick={() => void toggleLifeTask(task)}
-                    >
-                      {task.status === "pending" ? <Check size={13} aria-hidden="true" /> : <RotateCcw size={13} aria-hidden="true" />}
-                    </button>
-                    <span className="life-task-title">{task.title}</span>
-                    <span className="life-muted life-task-time">
-                      {task.remind_at
-                        ? `提醒 ${formatLifeDate(task.remind_at)}`
-                        : task.due_at
-                          ? `截止 ${formatLifeDate(task.due_at)}`
-                          : "未设置时间"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="life-section" aria-labelledby="life-receipt-title">
-            <div className="life-section-head">
-              <h2 id="life-receipt-title">票据资料</h2>
-              <span className="life-muted">只存引用，原图不复制</span>
-            </div>
-            {recentLinks.length === 0 ? (
-              <div className="life-empty">
-                <p>暂无票据</p>
-                <button type="button" className="btn sm" onClick={() => void openLinkDialog()}>
-                  从文件暂存关联
-                </button>
-              </div>
-            ) : (
-              <ul className="life-receipt-list">
-                {recentLinks.map((link) => {
-                  const receipt = receiptStateInfo(link);
-                  return (
-                    <li key={link.id}>
-                      <button type="button" className="life-receipt-row" onClick={() => void openLink(link)}>
-                        <FileImage size={14} aria-hidden="true" />
-                        <span className="life-receipt-name">{link.document_name || "生活票据"}</span>
-                        <span className={`life-chip ${receipt.tone}`}>
-                          {receipt.label}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        <aside className="life-side" aria-label={showDetail ? "生活详情" : "商品列表"}>
+        <aside className="life-side life-section" aria-label={showDetail ? "生活详情" : "商品列表"}>
+          <div className="life-section-head">
+            <h2 ref={catalogHeading}>{detailKind === "event" ? "记录详情" : detailKind === "item" ? "商品详情" : "商品"}</h2>
+            {!showDetail && !itemsLoading && !itemsError && <span className="life-muted">{items.length} 个{activeQuery ? "匹配" : ""}</span>}
+          </div>
+          <SearchField value={query} onChange={handleQueryChange} ariaLabel="搜索商品" placeholder="搜索商品名称或别名" className="life-search" />
           {detailError && (
             <div className="life-banner error" role="alert">
               <AlertCircle size={14} aria-hidden="true" /> {detailError}
@@ -992,40 +843,46 @@ export default function LifePanel() {
                 </button>
               </div>
               <ul className="life-detail-items">
-                {eventDetail.items.map((item) => (
-                  <li key={item.id}>
-                    <div className="life-detail-item-title">
-                      <strong>{item.item_name_snapshot}</strong>
-                      <span className="life-muted">
-                        {item.quantity_value ? `${item.quantity_value}${item.quantity_unit}` : ""}
-                      </span>
-                    </div>
-                    <span>{formatMoneyMinor(item.total_price_minor, item.currency, item.amount_scale) || "未记录金额"}</span>
-                    {item.note && <span className="life-muted">{item.note}</span>}
-                  </li>
-                ))}
+                {eventDetail.items.map((item) => {
+                  const itemId = item.item_id;
+                  return (
+                    <li key={item.id}>
+                      <div className="life-detail-item-title">
+                        <strong>{item.item_name_snapshot}</strong>
+                        <span className="life-muted">
+                          {item.quantity_value ? `${item.quantity_value}${item.quantity_unit}` : ""}
+                        </span>
+                      </div>
+                      <span>{formatMoneyMinor(item.total_price_minor, item.currency, item.amount_scale) || "未记录金额"}</span>
+                      {item.note && <span className="life-muted">{item.note}</span>}
+                      {itemId && (
+                        <button type="button" className="btn sm" aria-label={`查看${item.item_name_snapshot}的购买历史`}
+                          onClick={() => void selectItem(itemId)}>
+                          查看商品历史
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               <div className="life-detail-actions">
-                <button
-                  type="button"
-                  className="btn sm"
-                  disabled={!eventDetail.items[0]?.item_id}
-                  onClick={() => {
-                    const itemId = eventDetail.items[0]?.item_id;
-                    if (itemId) void selectItem(itemId);
-                  }}
-                >
-                  查看商品历史
-                </button>
+                {eventDetail.event.event_type === "purchase" && eventDetail.items.length === 1 && (
+                  <button type="button" className="btn sm" onClick={() => void openEdit(eventDetail.event.id)}>
+                    <Pencil size={12} aria-hidden="true" /> 编辑记录
+                  </button>
+                )}
                 <button type="button" className="btn sm" onClick={() => void openLinkDialog()}>
                   添加票据
                 </button>
-                <button type="button" className="btn sm danger" onClick={() => {
-                  const summary = events.find((event) => event.id === eventDetail.event.id);
-                  if (summary) setDeleteTarget(summary);
-                }}>
-                  删除记录
-                </button>
+                {eventDetail.event.event_type === "purchase" && (
+                  <button type="button" className="btn sm danger" onClick={() => setDeleteTarget({
+                    id: eventDetail.event.id,
+                    title: eventDetail.event.title,
+                    item_names: eventDetail.items.map((item) => item.item_name_snapshot),
+                  })}>
+                    删除记录
+                  </button>
+                )}
               </div>
               <div className="life-detail-links">
                 <h3>关联票据</h3>
@@ -1092,17 +949,7 @@ export default function LifePanel() {
                 <button
                   type="button"
                   className="btn sm primary"
-                  onClick={() => {
-                    const base = emptyForm(defaultCurrency || itemDetail.item.last_currency);
-                    setFormError(null);
-                    setForm({
-                      ...base,
-                      name: itemDetail.item.name,
-                      category: itemDetail.item.category,
-                      unit: itemDetail.item.last_quantity_unit,
-                      currency: base.currency || itemDetail.item.last_currency,
-                    });
-                  }}
+                  onClick={() => openRepeatPurchase(itemDetail.item)}
                 >
                   <Plus size={12} aria-hidden="true" /> 记录本次购买
                 </button>
@@ -1146,7 +993,7 @@ export default function LifePanel() {
                           </div>
                         )}
                         <div className="life-history-actions">
-                          <button type="button" className="icon-btn sm" aria-label={`编辑 ${purchase.item_name}`} data-tip="编辑" onClick={() => void openEdit(purchase)}>
+                          <button type="button" className="icon-btn sm" aria-label={`编辑 ${purchase.item_name}`} data-tip="编辑" onClick={() => void openEdit(purchase.event_id)}>
                             <Pencil size={12} aria-hidden="true" />
                           </button>
                           <button
@@ -1154,24 +1001,11 @@ export default function LifePanel() {
                             className="icon-btn sm"
                             aria-label={`删除 ${purchase.item_name} 的这条记录`}
                             data-tip="删除这条记录"
-                            onClick={() => {
-                              const summary = events.find((event) => event.id === purchase.event_id);
-                              setDeleteTarget(
-                                summary ?? {
-                                  id: purchase.event_id,
-                                  event_type: "purchase",
-                                  title: purchase.item_name,
-                                  description: "",
-                                  occurred_at: purchase.occurred_at,
-                                  merchant: purchase.merchant,
-                                  item_names: [purchase.item_name],
-                                  total_price_minor: purchase.total_price_minor,
-                                  currency: purchase.currency,
-                                  amount_scale: purchase.amount_scale,
-                                  link_count: purchase.links.length,
-                                },
-                              );
-                            }}
+                            onClick={() => setDeleteTarget({
+                              id: purchase.event_id,
+                              title: purchase.item_name,
+                              item_names: events.find((event) => event.id === purchase.event_id)?.item_names ?? [],
+                            })}
                           >
                             <Trash2 size={12} aria-hidden="true" />
                           </button>
@@ -1232,23 +1066,18 @@ export default function LifePanel() {
                   加载中只显示占位，避免把商品列表误当成事件内容。 */}
               {(!detail || detail.kind === "item") && (
                 <div className="life-items">
-                  <div className="life-section-head">
-                    <h2>商品</h2>
-                    <span className="life-muted">{items.length} 个</span>
-                  </div>
-                  {loading ? (
+                  {itemsError ? (
+                    <div className="life-banner error" role="alert">
+                      <span>商品读取失败：{itemsError}</span>
+                      <button type="button" className="btn sm" onClick={() => void loadItems(activeQuery)}>重试</button>
+                    </div>
+                  ) : itemsLoading ? (
                     <div className="life-loading" role="status">
-                      <Loader2 size={14} className="spin" aria-hidden="true" /> 加载中…
+                      <Loader2 size={14} className="spin" aria-hidden="true" /> 正在读取商品…
                     </div>
                   ) : items.length === 0 ? (
-                    <div className="life-empty">
-                      <p>{activeQuery ? "尚无购买记录" : "还没有商品记录"}</p>
-                      {!activeQuery && (
-                        <button type="button" className="btn sm" onClick={openCreate}>
-                          记录购买
-                        </button>
-                      )}
-                    </div>
+                    <EmptyState size="sm" title={activeQuery ? "没有找到匹配的商品" : "还没有商品记录"}
+                      hint={activeQuery ? "试试其他名称或别名。" : "记录购买后，可在这里查看每种商品的购买历史。"} />
                   ) : (
                     <ul className="life-item-list">
                       {items.map((item) => (
@@ -1273,6 +1102,12 @@ export default function LifePanel() {
             </>
           )}
         </aside>
+        {overview && (
+          <>
+            <LifeTasks tasks={lifeTasks} busyIds={taskBusyIds} onAdd={() => openTaskEditor(undefined, LIFE_CATEGORY)} onToggle={toggleLifeTask} />
+            <LifeReceipts links={recentLinks} total={overview.receipt_count} onOpen={openLink} />
+          </>
+        )}
       </div>
 
       {/* 记录购买：默认只要求商品名称，其余字段选填。 */}
@@ -1323,11 +1158,11 @@ export default function LifePanel() {
                 />
               </label>
               <label className="life-field">
-                <span>分类</span>
+                <span>新商品分类</span>
                 <input
                   className="input"
                   value={form.category}
-                  placeholder="选填，如 主食"
+                  placeholder="已有商品沿用原分类"
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
                 />
               </label>
@@ -1353,7 +1188,7 @@ export default function LifePanel() {
               </label>
               <label className="life-field">
                 <span>
-                  金额{form.currency ? `（最多 ${currencyMaxScale(form.currency)} 位小数）` : ""}
+                  金额{form.currency ? `（最多 ${form.amountScale ?? currencyMaxScale(form.currency)} 位小数）` : ""}
                 </span>
                 <input
                   className="input"
@@ -1408,6 +1243,7 @@ export default function LifePanel() {
                 onChange={(value) => setForm({ ...form, receiptId: value })}
                 placeholder="不关联票据"
                 ariaLabel="关联票据"
+                disabled={receiptChoicesLoading}
                 size="sm"
               />
             </label>
@@ -1424,27 +1260,30 @@ export default function LifePanel() {
       {/* 关联票据：只从文件暂存挑选，复用既有图片查看器。 */}
       <Dialog
         open={linkDialogOpen}
-        onClose={() => setLinkDialogOpen(false)}
+        onClose={() => { if (!linking) setLinkDialogOpen(false); }}
         title={`添加票据${linkTarget ? ` · ${linkTarget.label}` : ""}`}
         size="md"
         footer={
           <>
-            <button type="button" className="btn sm" onClick={() => setLinkDialogOpen(false)}>
+            <button type="button" className="btn sm" disabled={linking} onClick={() => setLinkDialogOpen(false)}>
               取消
             </button>
-            <button type="button" className="btn sm primary" disabled={linking || !shelfChoiceId} onClick={() => void saveLink()}>
+            <button type="button" className="btn sm primary" disabled={linking || receiptChoicesLoading || !shelfChoiceId} onClick={() => void saveLink()}>
               {linking ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
               关联
             </button>
           </>
         }
       >
-        {linkError && (
+        {(linkError || receiptLoadError) && (
           <div className="life-banner error" role="alert">
-            <AlertCircle size={14} aria-hidden="true" /> {linkError}
+            <AlertCircle size={14} aria-hidden="true" /> {linkError ?? receiptLoadError}
+            {receiptLoadError && <button className="btn sm" type="button" onClick={() => void loadReceiptChoices()}>重试</button>}
           </div>
         )}
-        {shelfChoices.length === 0 ? (
+        {receiptChoicesLoading ? (
+          <p className="life-muted" role="status">正在读取暂存文件…</p>
+        ) : receiptLoadError ? null : shelfChoices.length === 0 ? (
           <p className="life-muted">文件暂存中没有图片或文件。请先在「收集与暂存」里导入票据。</p>
         ) : (
           <ul className="life-shelf-list">
@@ -1455,6 +1294,7 @@ export default function LifePanel() {
                     type="radio"
                     name="life-shelf-choice"
                     checked={shelfChoiceId === choice.id}
+                    disabled={linking}
                     onChange={() => setShelfChoiceId(choice.id)}
                   />
                   <span>{choice.display_name}</span>
@@ -1471,8 +1311,8 @@ export default function LifePanel() {
         title="删除这条生活记录？"
         detail={
           <span>
-            「{deleteTarget?.item_names?.join("、") || deleteTarget?.title}」将从购买历史中删除；
-            原始票据文件不会删除，手机端会在下次同步时移除副本。
+            将删除「{deleteTarget?.item_names.join("、") || deleteTarget?.title}」所在的整笔记录及全部商品明细。
+            原始票据文件会保留，删除将在下次同步时同步到手机。
           </span>
         }
         confirmLabel="删除"

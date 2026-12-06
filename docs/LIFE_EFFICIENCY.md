@@ -1,8 +1,7 @@
 # 生活效率系统 v1（Life Efficiency）
 
-> 状态：第一阶段工程修复完成（2026-11-22）。本文是**当前规范**；实际执行过的命令、退出码与结论见
+> 桌面生活页更新于 2026-12-06，当前交互见第 3 节。2026-11-22 第一阶段的验证记录保存在
 > [验收报告](acceptance/life-efficiency-v1/report.md) 与 [测试结果](acceptance/life-efficiency-v1/test-results.md)。
-> 未完成项与风险以验收报告的「剩余风险」为准，不以本文替代验收结论。
 
 ## 1. 范围
 
@@ -87,8 +86,11 @@
 - 全局搜索：`life` 分类覆盖商品、事件与票据。票据结果的 `target_id` 是 owner_id、`parent_id` 是
   `life_document_links.id`；定位时用 `parentId` 调 `life_document_link_get` 明确 `owner_type`，
   再打开对应详情并高亮该票据；没有关联 id 或关联已解除时明确报错，不做 try/catch 猜 owner。
-- 主题/响应式：复用语义 Token 与 `life-ui.css` 容器查询；窄窗单列、宽窗分栏。
-- 命令：`src-tauri/src/commands/life.rs` 暴露 item/event/history/detail/update/delete/link/list/get
+- 首页按最近购买、商品、生活待办和票据展示。页首可直接记录购买，待办从本区新增。商品区按名称或别名搜索，单独读取匹配结果；购买记录、待办、票据和概览保持可见。切回生活页时重新读取列表，以显示在任务编辑器中保存的待办。
+- 生活待办最多显示 30 项，未完成项优先，余下位置按完成时间倒序显示已完成项。勾选完成后，可以在列表中恢复仍显示的任务。
+- 打开商品或购买记录后，可以在详情中关联暂存文件。单商品购买支持直接编辑；编辑时保留未修改的购买时间和已有单价。多商品购买可查看各商品历史，删除确认针对整笔购买。
+- 主题与响应式沿用共享控件和语义 Token。宽内容区上排为购买与商品、下排为待办与票据。窄内容区改为单列，打开的详情排在前面。
+- 命令：`src-tauri/src/commands/life/` 暴露 item/event/history/detail/update/delete/link/list/get
   命令，前端经 `src/lib/lifeBridge.ts` 调用，不直接访问数据库。
 - 备份：`backup.rs` 的 `BACKUP_TABLES` 包含四张 life 表；恢复后校验商品、购买日期与关联一致性。
 
