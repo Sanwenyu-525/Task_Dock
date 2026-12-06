@@ -1,6 +1,7 @@
 .novel-candidate,
 .candidate-fields,
 .candidate-research,
+.candidate-reference,
 .candidate-field,
 .candidate-research details[open] {
   display: grid;
@@ -9,17 +10,18 @@
 .novel-candidate { gap: var(--space-3); }
 .candidate-heading,
 .candidate-actions,
-.candidate-reference,
+.candidate-reference-head,
 .candidate-option {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
 }
-.candidate-heading,
-.candidate-reference { justify-content: space-between; }
+.candidate-heading { justify-content: space-between; }
+.candidate-reference-head { flex-wrap: wrap; }
 .candidate-heading strong,
-.candidate-reference > div,
+.candidate-reference-head strong,
 .candidate-option span { min-width: 0; overflow-wrap: anywhere; }
+.candidate-reference-head strong { flex: 1; }
 .candidate-heading span,
 .novel-candidate p,
 .candidate-option small { color: var(--color-text-secondary); }

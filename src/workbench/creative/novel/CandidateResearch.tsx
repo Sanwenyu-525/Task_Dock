@@ -4,6 +4,7 @@ import { errorMessage } from "../../../lib/errors";
 import { creativeInvoke } from "../ipc";
 
 interface ResearchNote { id: string; title: string; excerpt: string }
+interface LinkedResearchNote { id: string; title: string; content: string }
 
 export function CandidateResearch({ noteId, ids, disabled, onChange }: {
   noteId: string; ids: string[]; disabled: boolean; onChange: (ids: string[]) => void;
@@ -11,7 +12,8 @@ export function CandidateResearch({ noteId, ids, disabled, onChange }: {
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<ResearchNote[]>([]);
-  const [linked, setLinked] = useState<ResearchNote[]>([]);
+  const [linked, setLinked] = useState<LinkedResearchNote[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -22,9 +24,9 @@ export function CandidateResearch({ noteId, ids, disabled, onChange }: {
     void Promise.all(ids.map(async (id) => {
       try {
         const note = await creativeInvoke<{title: string; content: string}>("notes_get", { id });
-        return { id, title: note.title, excerpt: note.content.slice(0, 160) };
+        return { id, title: note.title, content: note.content };
       } catch {
-        return { id, title: "暂时无法读取这条笔记", excerpt: "" };
+        return { id, title: "暂时无法读取这条笔记", content: "" };
       }
     })).then((rows) => { if (active) setLinked(rows); });
     return () => { active = false; };
@@ -44,11 +46,22 @@ export function CandidateResearch({ noteId, ids, disabled, onChange }: {
 
   return <fieldset className="candidate-research">
     <legend>关联调研笔记</legend>
-    {linked.map((note) => <div className="candidate-reference" key={note.id}>
-      <div><strong>{note.title || "无标题笔记"}</strong>{note.excerpt && <p>{note.excerpt}</p>}</div>
-      {!disabled && <button type="button" className="btn sm" aria-label={`移除关联 ${note.title}`}
-        onClick={() => onChange(ids.filter((id) => id !== note.id))}>移除关联</button>}
-    </div>)}
+    {linked.filter((note) => ids.includes(note.id)).map((note) => {
+      const title = note.title || "无标题笔记";
+      const expanded = expandedId === note.id;
+      const disclosureLabel = expanded ? "收起调研原文" : "查看调研原文";
+      return <div className="candidate-reference" key={note.id}>
+        <div className="candidate-reference-head">
+          <strong>{title}</strong>
+          {note.content && <button type="button" className="btn sm" aria-expanded={expanded} aria-label={`${disclosureLabel}：${title}`}
+            onClick={() => setExpandedId(expanded ? null : note.id)}>{disclosureLabel}</button>}
+          {!disabled && <button type="button" className="btn sm" aria-label={`移除关联 ${title}`}
+            onClick={() => onChange(ids.filter((id) => id !== note.id))}>移除关联</button>}
+        </div>
+        {note.content && (expanded ? <textarea rows={6} readOnly value={note.content} aria-label={`调研原文：${title}`} />
+          : <p>{note.content.slice(0, 160)}</p>)}
+      </div>;
+    })}
     {!disabled && <details>
       <summary>选择调研笔记</summary>
       <input className="input" aria-label="搜索调研笔记" placeholder="搜索已标记的调研笔记"

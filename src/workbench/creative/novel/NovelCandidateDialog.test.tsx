@@ -5,9 +5,10 @@ import { NovelCandidateDialog } from "./NovelCandidateDialog";
 import type { NovelCandidate } from "./candidateIpc";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), adopt: vi.fn(), list: vi.fn(),
-  open: vi.fn(), projectContext: vi.fn(), setTab: vi.fn() }));
+  invoke: vi.fn(), open: vi.fn(), projectContext: vi.fn(), setTab: vi.fn() }));
 vi.mock("./candidateIpc", () => ({ getCandidate: api.get, saveCandidate: api.save, adoptCandidate: api.adopt }));
 vi.mock("../../../lib/bridge", () => ({ notesList: api.list }));
+vi.mock("../ipc", () => ({ creativeInvoke: api.invoke }));
 vi.mock("../../../lib/workbenchNav", () => ({ openWorkbenchAndWait: api.open }));
 vi.mock("../../ProjectContext", () => ({ useOptionalProjectContext: api.projectContext }));
 vi.mock("../../../store/useUiStore", () => ({ useUiStore: { getState: () => ({ setTab: api.setTab }) } }));
@@ -98,4 +99,24 @@ it("立项失败后按已保存的版本重试，不重复保存样稿", async (
   await waitFor(() => expect(api.adopt).toHaveBeenCalledTimes(2));
   expect(api.save).toHaveBeenCalledTimes(1);
   expect(api.adopt.mock.calls[0]).toEqual(api.adopt.mock.calls[1]);
+});
+
+it("可就地展开调研笔记完整原文，收起时保留未保存的样稿和决定", async () => {
+  const content = `${"同类作品的背景摘记。".repeat(22)}\n\n调研结论：重复使用时间能力会削弱人物选择。`;
+  api.get.mockResolvedValue({ ...base, researchNoteIds: ["research"] });
+  api.invoke.mockResolvedValue({ title: "时间题材读者观察", content });
+  await show();
+  await screen.findByText("时间题材读者观察");
+  enter("试写样稿", "未保存的试写");
+  enter("决定原因", "先看调研结论");
+  click("查看调研原文：时间题材读者观察");
+  const source = screen.getByLabelText("调研原文：时间题材读者观察") as HTMLTextAreaElement;
+  expect(source.value).toBe(content);
+  expect(source.readOnly).toBe(true);
+  click("收起调研原文：时间题材读者观察");
+  expect(screen.queryByLabelText("调研原文：时间题材读者观察")).toBeNull();
+  expect((screen.getByLabelText("试写样稿") as HTMLTextAreaElement).value).toBe("未保存的试写");
+  expect((screen.getByLabelText("决定原因") as HTMLTextAreaElement).value).toBe("先看调研结论");
+  expect(api.invoke).toHaveBeenCalledWith("notes_get", { id: "research" });
+  expect(api.save).not.toHaveBeenCalled();
 });

@@ -6,7 +6,8 @@ const samples = [
     sample: "雨声淹没了钟声。林舟推开钟楼的门，发现手背上写着一个陌生的名字。" },
   { key: "shelved", template: "小说灵感", title: "把梦寄给昨天", original: "原始灵感：邮差可以把梦送到昨天，但收件人无法回信。",
     sample: "最后一封梦抵达时，邮差已经忘了寄信人的脸。" },
-  { key: "research", template: "同类作品与读者观察", title: "时间题材读者的期待", original: "调研原文：读者期待时间规则可核对，人物的每次选择都付出代价。" },
+  { key: "research", template: "同类作品与读者观察", title: "时间题材读者对回溯规则、人物代价和开篇悬念的观察",
+    original: `${"读者记录：希望时间规则一开始就可核对，每次选择都需要付出代价。\n".repeat(8)}\n调研结论：重复使用回溯能力应让守夜人的记忆损失加剧。` },
 ];
 const projectName = "雨夜钟楼";
 const adoptionReason = "采用原因：记忆代价能持续推动人物选择，调研也支持清晰的时间规则。";
@@ -33,7 +34,9 @@ export async function verifyNovelCandidateLifecycle(context) {
   let chapter;
 
   async function openNotes() {
-    await workspace.locator('[data-nav-entry="collection"] .wb-nav-page').click();
+    const collect = workspace.locator('[data-nav-entry="collection"] .wb-nav-page');
+    await visible(collect);
+    await collect.press("Enter");
     const tabs = workspace.getByRole("tablist", { name: "收集与暂存子页" });
     await visible(tabs);
     await tabs.getByRole("tab", { name: "笔记", exact: true }).click();
@@ -62,6 +65,16 @@ export async function verifyNovelCandidateLifecycle(context) {
   async function closeCandidate(dialog) {
     await button("返回笔记", dialog).click();
     await dialog.waitFor({ state: "hidden" });
+  }
+  async function openResearchOriginal(dialog, research) {
+    const open = button(`查看调研原文：${research.title}`, dialog);
+    await visible(open);
+    await open.press("Enter");
+    const original = dialog.getByRole("textbox", { name: `调研原文：${research.title}`, exact: true });
+    await visible(original);
+    assert.equal(await original.inputValue(), research.content);
+    assert(await original.evaluate((element) => element.readOnly));
+    return original;
   }
   async function checkOriginals() {
     for (const note of originals) {
@@ -179,6 +192,42 @@ export async function verifyNovelCandidateLifecycle(context) {
     return { noteId: shelved.id, revision: row.revision, screenshot };
   });
 
+  await check("候选内用键盘回查完整调研原文，阅读过程中保留未保存的样稿和决定", async () => {
+    const dialog = await openCandidate(primary);
+    const draft = `${primary.sample}\n\n阅读调研前还在改的试写。`;
+    const reason = "再核对末段的读者判断。";
+    const sample = dialog.getByLabel("试写样稿", { exact: true });
+    const decision = dialog.getByLabel("决定原因", { exact: true });
+    await sample.fill(draft);
+    await decision.fill(reason);
+    const original = await openResearchOriginal(dialog, research);
+    const screenshot = await capture("research-original");
+    await button(`收起调研原文：${research.title}`, dialog).press("Enter");
+    await original.waitFor({ state: "hidden" });
+    assert.equal(await sample.inputValue(), draft);
+    assert.equal(await decision.inputValue(), reason);
+    assert.equal(candidateRow(primary.id).sample, primary.sample);
+    const originalSize = await workspace.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+    let narrowScreenshot;
+    try {
+      await workspace.setViewportSize({ width: 880, height: 900 });
+      const narrowOriginal = await openResearchOriginal(dialog, research);
+      const fits = await narrowOriginal.evaluate((element) => {
+        const reference = element.closest(".candidate-reference");
+        return reference.scrollWidth <= reference.clientWidth && element.getBoundingClientRect().right <= window.innerWidth;
+      });
+      assert(fits, "长标题和原文操作在窄窗口内不能横向溢出");
+      narrowScreenshot = await capture("research-original-narrow");
+      await button(`收起调研原文：${research.title}`, dialog).press("Enter");
+    } finally {
+      await workspace.setViewportSize(originalSize);
+    }
+    await sample.fill(primary.sample);
+    await decision.fill("");
+    await closeCandidate(dialog);
+    return { noteId: research.id, originalLength: research.content.length, screenshot, narrowScreenshot };
+  });
+
   await check("主候选采用并立项，只创建一本小说与一章并保留独立样稿", async () => {
     const dialog = await openCandidate(primary);
     assert.equal(await dialog.getByLabel("试写样稿", { exact: true }).inputValue(), primary.sample);
@@ -216,10 +265,10 @@ export async function verifyNovelCandidateLifecycle(context) {
   });
 
   await check("真正退出本场 Dev 子进程，以同一数据库启动新进程并重新打开工作台", async () => {
-    const restarted = await restartWorkspace();
+    const restarted = await restartWorkspace({ graceful: true });
     workspace = restarted.workspace;
     assert(restarted.previousPid && restarted.pid && restarted.previousPid !== restarted.pid);
-    assert(restarted.previousExitCode !== null || restarted.previousSignal !== null);
+    assert.equal(restarted.previousExitCode, 0);
     checkSingleBook();
     return { previousPid: restarted.previousPid, pid: restarted.pid, database: restarted.database,
       dataDir: restarted.dataDir, previousExitCode: restarted.previousExitCode, previousSignal: restarted.previousSignal,
@@ -234,6 +283,7 @@ export async function verifyNovelCandidateLifecycle(context) {
     assert.equal(await adoptedDialog.getByLabel("采用原因", { exact: true }).inputValue(), adoptionReason);
     assert(await adoptedDialog.getByLabel("试写样稿", { exact: true }).evaluate((element) => element.readOnly));
     await visible(adoptedDialog.locator(".candidate-reference").getByText(research.title, { exact: true }));
+    await openResearchOriginal(adoptedDialog, research);
     assert.equal(await button("采用并立项", adoptedDialog).count(), 0, "已采用候选不能再次立项");
     const adoptedScreenshot = await capture("adopted-recovered");
     await closeCandidate(adoptedDialog);
