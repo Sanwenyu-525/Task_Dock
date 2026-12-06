@@ -333,25 +333,25 @@ export default function GoalsSection({
                   <span className={`ws-badge ${goal.status === "achieved" ? "ws-badge-available" : ""}`}>
                     {goalStatusLabel(goal.status)}
                   </span>
-                  <span className="ws-flex">
+                  <span className="ws-flex pm-goal-title">
                     {goal.title}
                     {goal.kind === "subgoal" ? (
                       <span className="ws-meta"> · {goalKindLabel(goal.kind)}</span>
                     ) : null}
                   </span>
                   {goal.metric ? (
-                    <span className="ws-meta">
+                    <span className="ws-meta pm-goal-metric">
                       指标：{goal.metric}
                       {goal.targetValue == null ? "" : ` ${goal.targetValue}`}
                       {goal.unit ? ` ${goal.unit}` : ""}
                     </span>
                   ) : null}
-                  {goal.note ? <span className="ws-meta pm-ellipsis">{goal.note}</span> : null}
+                  {goal.note ? <span className="ws-meta pm-ellipsis pm-goal-note">{goal.note}</span> : null}
                   {!readOnly ? (
                     <>
                       <button
                         type="button"
-                        className="ws-btn ws-btn-quiet"
+                        className="ws-btn ws-btn-quiet pm-goal-edit"
                         aria-label={`编辑目标：${goal.title}`}
                         onClick={() => openEdit(goal)}
                       >
@@ -359,7 +359,7 @@ export default function GoalsSection({
                       </button>
                       <button
                         type="button"
-                        className="ws-btn ws-btn-quiet"
+                        className="ws-btn ws-btn-quiet pm-goal-delete"
                         aria-label={`删除目标：${goal.title}`}
                         onClick={() => setPendingDelete(goal)}
                       >

@@ -5,6 +5,7 @@ import { queryLifecycleReleases, writeLifecycleRelease, type LifecycleRelease, t
 import { queryDevelopmentReleaseCandidates } from "../../../../lib/developmentReleaseCandidates";
 import { errorMessage } from "../../../../lib/errors";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
+import "./lifecycleQualityRelease.css";
 
 const ITEM_LABELS = { feature: "功能", bug: "Bug", deliverable: "交付物", build: "构建" };
 const itemKey = (item: { kind: LifecycleReleaseKind; id: string }) => JSON.stringify([item.kind, item.id]);
@@ -49,36 +50,39 @@ export function LifecycleReleaseEditor({ root, release, snapshot, items, onClose
   const selected = chosen.map(({ kind: itemKind, id }) => ({ kind: itemKind, id }));
   function searchCandidates() { setQuery(search.trim()); setCursor(undefined); setPreviousPages([]); setRefresh((value) => value + 1); }
   const input = { version: version.trim(), targetDate: date || null, notes, knownIssues, items: selected };
-  return <section className="lifecycle-form" aria-label="编辑版本清单">
-    <h3>{release ? "维护版本草稿" : "建立版本清单"}</h3>
-    <p>保存版本范围与证据快照。登记发布事实由后续确认完成，此处不会执行部署。</p>
+  return <section className="lifecycle-form lifecycle-delivery-form" aria-label="编辑版本清单">
+    <header className="lifecycle-delivery-heading"><h3>{release ? "维护版本草稿" : "建立版本清单"}</h3>
+      <span className="lifecycle-delivery-status" data-state="draft">草稿</span></header>
+    <p className="lifecycle-delivery-hint">先选择本次范围，再保存版本与证据快照。发布事实将在保存后单独登记。</p>
+    <div className="lifecycle-delivery-fields">
     <label>版本号<input className="input" value={version} disabled={mutation.busy} onChange={(event) => setVersion(event.target.value)} /></label>
     <label>目标日期<input className="input" type="date" value={date} disabled={mutation.busy} onChange={(event) => setDate(event.target.value)} /></label>
+    </div>
     <label>变更说明<textarea className="input" value={notes} disabled={mutation.busy} onChange={(event) => setNotes(event.target.value)} /></label>
     <label>已知问题<textarea className="input" value={knownIssues} disabled={mutation.busy} onChange={(event) => setKnownIssues(event.target.value)} /></label>
     <fieldset className="lifecycle-criterion" disabled={mutation.busy}><legend>明确选择本版本包含范围</legend>
-      <p role="status">已选择 {chosen.length} / 100 项；切换查找条件或翻页会保留选择。</p>
-      {!!chosen.length && <section aria-label="已选择的版本范围"><ul className="lifecycle-records">{chosen.map((item) =>
-        <li key={itemKey(item)}><span>{ITEM_LABELS[item.kind]} · {item.title}</span>
+      <p className="lifecycle-delivery-hint" role="status">已选择 {chosen.length} / 100 项；切换查找条件或翻页会保留选择。</p>
+      {!!chosen.length && <section className="lifecycle-release-chosen" aria-label="已选择的版本范围"><ul className="lifecycle-records lifecycle-delivery-list">{chosen.map((item) =>
+        <li key={itemKey(item)}><span className="lifecycle-delivery-record">{ITEM_LABELS[item.kind]} · {item.title}</span>
           <button className="btn ghost small" type="button" aria-label={`移除${ITEM_LABELS[item.kind]}：${item.title}`}
             onClick={() => setChosen((previous) => previous.filter((row) => itemKey(row) !== itemKey(item)))}>移除</button></li>)}</ul></section>}
-      <form role="search" aria-label="查找版本候选" className="lifecycle-actions" onSubmit={(event) => { event.preventDefault(); searchCandidates(); }}>
+      <form role="search" aria-label="查找版本候选" className="lifecycle-actions lifecycle-release-search" onSubmit={(event) => { event.preventDefault(); searchCandidates(); }}>
         <Select ariaLabel="查找版本对象类型" value={kind}
         onChange={(value) => { setKind(value); setQuery(search.trim()); setCursor(undefined); setPreviousPages([]); }} options={[
           { value: "feature", label: "功能" }, { value: "bug", label: "Bug" },
           { value: "deliverable", label: "交付物" }, { value: "build", label: "构建" }]} />
         <SearchField ariaLabel="查找版本范围" value={search} onChange={setSearch} />
         <button className="btn small" type="submit">查找本项目对象</button></form>
-      <p>交付物可按标题、路径、链接或证据查找；构建可按构建号、仓库名称、仓库路径或备注查找。留空可逐页浏览本项目全部候选。</p>
+      <p className="lifecycle-delivery-hint">交付物支持标题、路径、链接或证据；构建支持构建号、仓库或备注。留空可逐页浏览全部候选。</p>
       {candidates.busy && query !== null && <p role="status">正在查找版本候选…</p>}
       {candidates.error && <p role="alert">{errorMessage(candidates.error)}</p>}
-      <ul className="lifecycle-records lifecycle-scope-picker">{options.map((item) => <li key={itemKey(item)}><label>
+      <ul className="lifecycle-records lifecycle-scope-picker lifecycle-delivery-list lifecycle-release-candidates">{options.map((item) => <li key={itemKey(item)}><label>
         <input type="checkbox" checked={chosen.some((row) => itemKey(row) === itemKey(item))}
           disabled={candidates.data?.readOnly || (chosen.length >= 100 && !chosen.some((row) => itemKey(row) === itemKey(item)))}
           onChange={(event) => { const checked = event.target.checked; setChosen((previous) => checked
             ? previous.some((row) => itemKey(row) === itemKey(item)) ? previous : [...previous, item]
             : previous.filter((row) => itemKey(row) !== itemKey(item))); }} />
-        {ITEM_LABELS[item.kind]} · {item.title}</label><span>{item.detail}</span></li>)}</ul>
+        <span>{ITEM_LABELS[item.kind]} · {item.title}</span></label><span className="lifecycle-delivery-hint">{item.detail}</span></li>)}</ul>
       {!options.length && (query === null || !candidates.busy) && <p>{query === null ? "当前没有候选。先建立功能、记录 Bug 或登记构建与交付物，再选择版本范围。" : "没有符合条件的本项目候选，请调整查找条件。"}</p>}
       {query !== null && candidates.data && <div className="lifecycle-actions">
         <span>当前第 {previousPages.length + 1} 页 · {candidates.data.total === null ? "总数暂不可用" : `共 ${candidates.data.total} 项`}</span>

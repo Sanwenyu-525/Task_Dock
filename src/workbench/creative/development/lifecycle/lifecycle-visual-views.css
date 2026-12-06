@@ -1,0 +1,68 @@
+.dwl-visual-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--color-border-default);
+  min-width: 0;
+}
+
+.dwl-visual-heading > div:first-child { flex: 1 1 var(--layout-card-min); min-width: 0; }
+.dwl-visual-heading h3 { margin: 0; color: var(--color-text-primary); font-size: var(--font-size-section-title); font-weight: 600; }
+.dwl-visual-heading p { margin: var(--space-1) 0 0; color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.dwl-visual-hint { color: var(--color-text-secondary); font-size: var(--font-size-secondary); overflow-wrap: anywhere; }
+p.dwl-visual-hint { margin: 0; }
+
+.dwl-visual-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.dwl-visual-field > label { color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+.dwl-graph-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); min-width: 0; }
+.dwl-graph-filters > .dwl-visual-field { flex: 1 1 calc(var(--layout-card-min) / 2); }
+.dwl-graph-filters > .dwl-graph-center { flex: 2 1 var(--layout-card-min); }
+.dwl-graph-branches { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); min-width: 0; }
+.dwl-graph-branches > .dwl-visual-field { flex: 1 1 var(--layout-card-min); max-width: var(--layout-card-max); }
+.dwl-graph-branches > .dwl-visual-hint { flex: 1 1 var(--layout-card-min); align-self: center; }
+
+.dwl-graph-canvas-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); min-width: 0; }
+.dwl-visual-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+.dwl-visual-legend > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.dwl-legend-center { width: var(--space-3); height: var(--space-3); border: 1px solid var(--color-border-focus); border-radius: var(--radius-xs); background: var(--color-bg-selected); }
+.dwl-legend-line { width: var(--space-6); border-block-start: 2px solid var(--color-border-strong); }
+.dwl-legend-line.is-derived { border-block-start-style: dashed; }
+.dwl-graph-zoom { min-width: calc(var(--space-6) * 2); color: var(--color-text-secondary); text-align: center; font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; }
+.dwl-graph-node-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin-block-start: auto; }
+.dwl-graph-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.dwl-graph-caption p { margin: 0; }
+.dwl-graph-relations { border-block-start: 1px solid var(--color-border-default); padding-block-start: var(--space-3); }
+.dwl-graph-relations > summary { cursor: pointer; color: var(--color-text-primary); font-size: var(--font-size-secondary); }
+.dwl-graph-relations > summary:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; border-radius: var(--radius-xs); }
+.dwl-graph-relations > ul { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; max-height: 35vh; overflow: auto; }
+.dwl-graph-relations li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; padding-block-end: var(--space-2); border-block-end: 1px solid var(--color-border-default); }
+.dwl-graph-relations .lifecycle-relation-button { flex: 1 1 var(--layout-card-min); }
+
+.dwl-roadmap-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-5); color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.dwl-roadmap-summary strong { color: var(--color-text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dwl-roadmap-summary > .dwl-visual-hint { margin-inline-start: auto; }
+.dwl-roadmap-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.dwl-roadmap-section-heading h4 { margin: 0; font-size: var(--font-size-card-title); font-weight: 600; }
+.dwl-roadmap-section-heading h4 > span { margin-inline-start: var(--space-2); color: var(--color-text-secondary); font-size: var(--font-size-secondary); font-weight: 400; }
+.dwl-legend-range { width: var(--space-6); height: var(--space-2); background: var(--color-border-focus); border-radius: var(--radius-xs); }
+.dwl-legend-point { width: var(--space-1); height: var(--space-4); margin-inline: var(--space-2); background: var(--color-border-focus); }
+.dwl-roadmap-table { min-width: calc(var(--layout-card-min) * 3); }
+.dwl-roadmap-table th:first-child { width: 28%; }
+.dwl-roadmap-table thead th:nth-child(2) { min-width: calc(var(--layout-card-min) / 2); }
+.dwl-roadmap-table thead th:nth-child(3) { width: 32%; }
+.dwl-roadmap-view .dwl-roadmap-table td:last-child { white-space: normal; min-width: calc(var(--layout-card-min) / 2); }
+.dwl-roadmap-axis { display: flex; justify-content: space-between; gap: var(--space-2); margin-block-start: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-micro); font-weight: 400; font-variant-numeric: tabular-nums; }
+.dwl-roadmap-row-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-block-start: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+.dwl-roadmap-dates > span { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dwl-roadmap-dates > span + span { margin-block-start: var(--space-1); }
+.dwl-roadmap-table .lifecycle-date-track { margin-inline: var(--space-1); min-width: var(--layout-card-min); }
+.dwl-roadmap-date-warning { margin-block-start: var(--space-2); color: var(--color-text-secondary); font-size: var(--font-size-caption); }
+.dwl-roadmap-dependencies { display: grid; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-4); color: var(--color-text-primary); font-size: var(--font-size-secondary); overflow-wrap: anywhere; }
+.dwl-roadmap-unscheduled { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); min-width: 0; }
+.dwl-roadmap-unscheduled-list { display: grid; gap: 0; padding: 0; margin: 0; list-style: none; }
+.dwl-roadmap-unscheduled-list > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-6); padding-block: var(--space-3); border-block-end: 1px solid var(--color-border-default); }
+.dwl-roadmap-unscheduled-list > li > div:first-child { display: grid; gap: var(--space-1); flex: 2 1 var(--layout-card-min); min-width: 0; }
+.dwl-roadmap-pending-dependencies { display: grid; gap: var(--space-1); flex: 1 1 var(--layout-card-min); min-width: 0; }

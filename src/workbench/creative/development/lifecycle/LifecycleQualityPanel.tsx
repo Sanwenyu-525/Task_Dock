@@ -6,6 +6,7 @@ import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
 import { dwsGitRiskProbe } from "../ipc";
 import LifecycleEvidenceDetail, { type LifecycleEvidenceRef } from "./LifecycleEvidenceDetail";
+import "./lifecycleQualityRelease.css";
 
 const VERDICTS = { pass: "通过", fail: "失败", blocked: "阻塞", waived: "豁免" };
 type DraftResult = Omit<LifecycleCriterionResult, "verdict"> & { verdict: "" | LifecycleCriterionResult["verdict"] };
@@ -35,9 +36,20 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
     return result;
   }, true, refresh);
   const data = quality.data;
-  return <section className="lifecycle-detail-body" aria-label="功能质量与验收">
-    <div className="lifecycle-actions"><h3>{data?.title ?? "功能质量与验收"}</h3>
-      <button className="btn ghost small" type="button" onClick={onClose}>返回验收待办</button>
+  const reviewState = data?.history.some((record) => record.current) ? "current" : data?.history.length ? "stale" : "unrecorded";
+  return <section className="lifecycle-detail-body lifecycle-delivery-view" aria-label="功能质量与验收">
+    <header className="lifecycle-delivery-heading"><h3>{data?.title ?? "功能质量与验收"}</h3>
+      <button className="btn ghost small" type="button" onClick={onClose}>返回验收待办</button></header>
+    {data && <dl className="lifecycle-delivery-facts" aria-label="当前验收状态">
+      <div><dt>人工验收</dt><dd><span className="lifecycle-delivery-status" data-state={reviewState}>
+        {reviewState === "current" ? "对应当前读取快照已有记录" : reviewState === "stale" ? "范围有变化，待复验" : "未登记人工验收"}</span></dd></div>
+      <div><dt>可读证据</dt><dd>{data.evidence.filter((entry) => entry.available).length} / {data.evidence.length} 项</dd></div>
+      <div className="lifecycle-delivery-snapshot"><dt>代码快照</dt><dd>{data.codeSnapshot || "未记录"}</dd></div>
+    </dl>}
+    <div className="lifecycle-actions">
+      {!readOnly && data && !data.readOnly && data.criteria.trim() && !editing && <button className="btn primary" type="button"
+        onClick={() => setEditing(true)}>登记人工验收</button>}
+      <button className="btn small" type="button" onClick={onFeature}>打开功能与标准</button>
       <button className="btn small" type="button" disabled={quality.busy || editing} onClick={() => setRefresh((value) => value + 1)}>刷新证据</button>
       {!readOnly && data && !data.readOnly && <button className="btn small" type="button" disabled={probe.busy || quality.busy}
         onClick={() => void probe.run(workspaceProjectId, () => dwsGitRiskProbe(workspaceProjectId), ({ risk }) => {
@@ -46,32 +58,28 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
             : "探测完成，但探测记录未写入；当前验收范围未自动更新。");
           setRefresh((value) => value + 1); onChanged();
         })}>{probe.busy ? "正在探测代码…" : "更新代码快照"}</button>}
-      <button className="btn small" type="button" onClick={onFeature}>打开功能与标准</button>
       <button className="btn ghost small" type="button" onClick={onEvidence}>查看项目全部交接</button></div>
     {quality.busy && <p role="status">正在读取功能、任务和证据的实际覆盖范围…</p>}
     {quality.error && <p role="alert">{errorMessage(quality.error)}</p>}
     {probe.error && <p role="alert">代码探测失败：{errorMessage(probe.error)}</p>}
     {probeNotice && <p role="status">{probeNotice}</p>}
     {data && <>
-      <p>任务完成、构建成功与人工验收是分别保存的事实，下面的登记不会自动完成需求或功能。</p>
-      <section><h4>验收标准</h4><p className="lifecycle-prose">{data.criteria || "尚未填写验收标准，请在功能编辑器中补充。"}</p></section>
-      <section aria-label="可追溯证据"><h4>证据与覆盖范围</h4>
+      <p className="lifecycle-delivery-hint">人工验收独立留痕，不会自动完成任务、需求或功能。已有记录仅对应保存时的快照。</p>
+      <section className="lifecycle-delivery-section"><h4>验收标准</h4><p className="lifecycle-prose">{data.criteria || "尚未填写验收标准，请在功能编辑器中补充。"}</p></section>
+      <section className="lifecycle-delivery-section" aria-label="可追溯证据"><h4>证据与覆盖范围</h4>
         {!data.evidence.length && <p>尚无可读取证据。可从关联任务、功能交接与人工验收入口补充，也可如实登记失败或阻塞。</p>}
         {data.truncated && <p role="status">证据已截断，仅展示当前读取范围，不能据此认定全功能已通过。</p>}
         {data.unavailableSources.length > 0 && <p role="status">部分来源读取失败：{data.unavailableSources.join("、")}。其余记录仍可查看。</p>}
-        <ul className="lifecycle-records">{data.evidence.map((entry) => <li key={`${entry.kind}:${entry.id}`}>
+        <ul className="lifecycle-records lifecycle-delivery-list">{data.evidence.map((entry) => <li key={`${entry.kind}:${entry.id}`}>
           <details><summary>{entry.title} · {entry.available ? "可读取" : "引用失效或不可读取"}</summary>
             <p className="lifecycle-prose">{entry.detail}</p><time dateTime={entry.at}>{formatLocalizedDateTime(entry.at)}</time>
-            <button className="btn ghost small" type="button" onClick={() => setEvidence(entry)}>查看证据正文与结果</button>
-          </details></li>)}</ul>
+          </details><button className="btn ghost small" type="button" onClick={() => setEvidence(entry)}>查看证据正文与结果</button></li>)}</ul>
       </section>
-      {!readOnly && !data.readOnly && data.criteria.trim() && !editing && <button className="btn" type="button"
-        onClick={() => setEditing(true)}>登记人工验收</button>}
       {editing && !readOnly && !data.readOnly && <AcceptanceForm quality={data} workspaceProjectId={workspaceProjectId}
         onClose={() => setEditing(false)} onChanged={() => { setEditing(false); setRefresh((value) => value + 1); onChanged(); }} />}
-      <section aria-label="人工验收历史"><h4>人工验收历史</h4>
+      <section className="lifecycle-delivery-section" aria-label="人工验收历史"><h4>人工验收历史</h4>
         {!data.history.length && <p>还没有人工验收记录。</p>}
-        <ul className="lifecycle-records">{data.history.map((record) => <li key={record.id}><details>
+        <ul className="lifecycle-records lifecycle-delivery-list">{data.history.map((record) => <li key={record.id}><details>
           <summary>{formatLocalizedDateTime(record.at)} · {record.current ? "对应当前读取快照" : "历史快照，当前范围需重新核对"}</summary>
           <p>验收者：{record.actor} · 代码快照：{record.codeSnapshot ?? "未记录"}</p>
           <button className="btn ghost small" type="button" onClick={() => setEvidence({ kind: "review", id: record.id,
@@ -108,7 +116,7 @@ function AcceptanceForm({ quality, workspaceProjectId, onClose, onChanged }: {
   }
   const payload = { expectedRevision: base.revision, criteriaVersion: base.criteriaVersion, scopeVersion: base.scopeVersion,
     codeSnapshot: snapshot.trim(), results: results as LifecycleCriterionResult[] };
-  return <section className="lifecycle-form" aria-label="人工验收登记">
+  return <section className="lifecycle-form lifecycle-delivery-form" aria-label="人工验收登记">
     <h4>逐条核对并确认</h4>
     <label>适用代码或构建快照<input className="input" value={snapshot} disabled={mutation.busy}
       placeholder="明确填写提交号或构建快照" onChange={(event) => setSnapshot(event.target.value)} /></label>

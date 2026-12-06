@@ -426,7 +426,7 @@ export default function CapabilityView({
                   onClick={() => setSelectedId(capability.id)}
                 >
                   <span className="pm-cap-head">
-                    <strong>{capability.name}</strong>
+                    <strong className="pm-item-title">{capability.name}</strong>
                     <span className="ws-badge">{necessityLabel(capability.necessity)}</span>
                   </span>
                   <span className="ws-meta">

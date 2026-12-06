@@ -270,7 +270,7 @@ export default function ProjectManagementPanel({
   }, [reload]);
 
   return (
-    <section className="pm-panel" aria-label={panelTitle}>
+    <section className={`pm-panel${isDevelopment ? " pm-panel-development" : ""}`} aria-label={panelTitle}>
       <header className="pm-head">
         <div className="pm-head-title">
           <Target size={16} aria-hidden="true" />
@@ -339,17 +339,19 @@ export default function ProjectManagementPanel({
         />
       ) : null}
 
-      <SectionTabs
-        items={(isDevelopment ? [WORK_ITEMS_TAB, ...VIEW_TABS] : VIEW_TABS).map((tab) => ({
-          id: tab.key,
-          label: tab.label,
-          icon: tab.icon,
-        }))}
-        activeId={view}
-        onChange={(id) => setView(id as ProjectManagementView)}
-        aria-label={`${panelTitle}视图`}
-        idPrefix="pm"
-      />
+      <div className="pm-view-navigation">
+        <SectionTabs
+          items={(isDevelopment ? [WORK_ITEMS_TAB, ...VIEW_TABS] : VIEW_TABS).map((tab) => ({
+            id: tab.key,
+            label: tab.label,
+            icon: tab.icon,
+          }))}
+          activeId={view}
+          onChange={(id) => setView(id as ProjectManagementView)}
+          aria-label={`${panelTitle}视图`}
+          idPrefix="pm"
+        />
+      </div>
 
       {isDevelopment && <div id="pm-panel-workItems" className={view === "workItems" ? "pm-view" : undefined} role="tabpanel"
         aria-labelledby="pm-tab-workItems" hidden={view !== "workItems"}>
@@ -510,7 +512,7 @@ function PlanView({
 
   return (
     <div className="pm-plan">
-      <section className="pm-section" aria-label="项目基本信息">
+      <section className="pm-section pm-project-basics" aria-label="项目基本信息">
         <h3>项目基本信息</h3>
         <div className="ws-fact-list">
           <div className="ws-fact">
@@ -622,7 +624,10 @@ function PlanView({
                   {orderedPhases.map((phase) => {
                     const status = phaseStatuses.get(phase.id) ?? "upcoming";
                     const meta = PHASE_STATUS_META[status];
-                    const { total, done } = phaseProgress(phase);
+                    const progressLabel = [
+                      phase.featureCount > 0 && `功能 ${phase.completedFeatureCount}/${phase.featureCount}`,
+                      phase.taskCount > 0 && `任务 ${phase.completedTaskCount}/${phase.taskCount}`,
+                    ].filter(Boolean).join(" · ");
                     const activeRow = phase.id === activePhaseId;
                     return (
                       <button
@@ -634,10 +639,12 @@ function PlanView({
                       >
                         <span className="pm-phase-track-head">
                           <span className="ws-flex">{phase.name}</span>
-                          <span className={`ws-badge ${meta.badge}`}>{meta.label}</span>
+                          <span className={`ws-badge ${meta.badge}`}>
+                            {status === "completed" && phase.taskCount > phase.completedTaskCount ? "功能已完成" : meta.label}
+                          </span>
                         </span>
                         <span className="ws-meta">
-                          {total > 0 ? `功能/任务 ${done}/${total}` : "待评估"}
+                          {progressLabel || "待评估"}
                           {phase.targetDate ? ` · 目标 ${phase.targetDate}` : ""}
                         </span>
                       </button>

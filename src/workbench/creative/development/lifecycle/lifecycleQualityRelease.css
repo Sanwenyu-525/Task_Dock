@@ -1,0 +1,77 @@
+.lifecycle-delivery-view h3,
+.lifecycle-delivery-view h4,
+.lifecycle-delivery-view h5,
+.lifecycle-delivery-form h3,
+.lifecycle-delivery-form h4 { margin: 0; }
+
+.lifecycle-delivery-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.lifecycle-delivery-heading > h3,
+.lifecycle-delivery-heading > h4 { flex: 1 1 var(--layout-card-min); min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-delivery-heading > .lifecycle-actions { min-width: 0; }
+.lifecycle-delivery-hint { color: var(--color-text-secondary); font-size: var(--font-size-secondary); overflow-wrap: anywhere; }
+.lifecycle-delivery-section { display: grid; gap: var(--space-2); min-width: 0; }
+.lifecycle-delivery-section > h5 { font-size: var(--font-size-body); }
+
+.lifecycle-delivery-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--color-border-default);
+}
+
+.lifecycle-delivery-facts > div { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
+.lifecycle-delivery-facts dt { color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.lifecycle-delivery-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.lifecycle-delivery-facts .lifecycle-delivery-snapshot { flex: 1 1 var(--layout-card-min); }
+.lifecycle-delivery-snapshot dd { font-weight: 400; font-size: var(--font-size-secondary); }
+
+.lifecycle-delivery-status {
+  display: inline-block;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lifecycle-delivery-status[data-state="stale"] { background: var(--color-warning-bg); color: var(--color-warning); }
+.lifecycle-delivery-status[data-state="current"],
+.lifecycle-delivery-status[data-state="published"] { background: var(--color-bg-selected); color: var(--color-text-primary); }
+.lifecycle-delivery-list { gap: 0; padding: 0; list-style: none; }
+.lifecycle-delivery-list > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); padding-block: var(--space-3); min-width: 0; }
+.lifecycle-delivery-record { display: grid; flex: 1 1 var(--layout-card-min); gap: var(--space-1); min-width: 0; }
+.lifecycle-delivery-record > .dwl-item-title { display: block; overflow-wrap: anywhere; }
+.lifecycle-delivery-list > li > details { flex: 1 1 var(--layout-card-min); min-width: 0; }
+.lifecycle-delivery-list summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.lifecycle-delivery-list details[open] > summary { margin-block-end: var(--space-2); }
+.lifecycle-delivery-list details > time { display: block; margin-block-start: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.lifecycle-delivery-list details h6 { margin-block: var(--space-3) var(--space-2); font-size: var(--font-size-secondary); }
+.lifecycle-delivery-list details > ul { display: grid; gap: var(--space-2); padding-inline-start: var(--space-4); }
+.lifecycle-release-list > li { padding-inline: var(--space-3); border-radius: var(--radius-sm); }
+.lifecycle-release-list > li[data-selected="true"] { background: var(--color-bg-selected); }
+.lifecycle-release-detail { padding-block-start: var(--space-2); }
+.lifecycle-release-history > li { display: grid; justify-items: start; }
+
+.lifecycle-delivery-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); min-width: 0; }
+.lifecycle-delivery-fields > label { display: flex; flex: 1 1 var(--layout-card-min); flex-direction: column; gap: var(--space-1); min-width: 0; }
+.lifecycle-delivery-form p { margin: 0; }
+.lifecycle-delivery-form legend { max-width: 100%; overflow-wrap: anywhere; }
+.lifecycle-release-chosen { max-height: calc(var(--layout-row-min) * 5); overflow: auto; }
+.lifecycle-release-search { align-items: stretch; }
+.lifecycle-release-search > .ui-search { flex: 1 1 var(--layout-card-min); min-width: 0; }
+.lifecycle-release-candidates > li { display: grid; gap: var(--space-1); }
+.lifecycle-release-candidates label { min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-release-candidates input[type="checkbox"] { flex-shrink: 0; }

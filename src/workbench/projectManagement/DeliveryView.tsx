@@ -541,7 +541,7 @@ export default function DeliveryView({
                         onClick={() => setSelectedId(item.id)}
                       >
                         <span className="pm-cap-head">
-                          <strong>
+                          <strong className="pm-item-title">
                             {item.status === "accepted" ? (
                               <CheckCircle2 size={12} aria-hidden="true" />
                             ) : (

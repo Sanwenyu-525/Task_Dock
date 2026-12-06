@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Bug, CalendarRange, ClipboardCheck, Columns3, GitFork, List, ListPlus, Package, Plus, RefreshCw } from "lucide-react";
 import { Dialog, SectionTabs, WorkspaceState } from "../../../../components/ui";
 import { fetchTask } from "../../../../lib/bridge";
 import { lifecycleRefKey, queryLifecycleObject, type EntityRef } from "../../../../lib/developmentLifecycle";
@@ -22,8 +23,11 @@ const LifecycleQualityView = lazy(() => import("./LifecycleQualityView"));
 const LifecycleReleasesView = lazy(() => import("./LifecycleReleasesView"));
 const LifecycleImportDialog = lazy(() => import("./LifecycleImportDialog"));
 
-const MODES = [{ id: "list", label: "列表" }, { id: "board", label: "看板" }, { id: "graph", label: "关系图" },
-  { id: "roadmap", label: "路线图" }, { id: "quality", label: "质量" }, { id: "releases", label: "版本" }] as const;
+const MODES = [
+  { id: "list", label: "列表", icon: List }, { id: "board", label: "看板", icon: Columns3 },
+  { id: "graph", label: "关系图", icon: GitFork }, { id: "roadmap", label: "路线图", icon: CalendarRange },
+  { id: "quality", label: "质量", icon: ClipboardCheck }, { id: "releases", label: "版本", icon: Package },
+] as const;
 type Mode = typeof MODES[number]["id"];
 function filtersFor(mode: Mode, filters: LifecycleFilters): LifecycleFilters {
   return mode === "quality" && filters.type !== "feature"
@@ -256,20 +260,20 @@ export function LifecycleWorkspace({ workspaceProjectId, active, archived, onPla
       clearSelection(true);
     }
   }}>
-    {mode !== "releases" && <LifecycleToolbar key={mode} preferenceKey={`${modeKey}:${mode}:disclosure`}
-      filters={filters} onFiltersChange={updateFilters} plans={plans}
-      statusOptions={options.statusOptions} priorityOptions={options.priorityOptions} typeLocked={mode === "quality"} />}
-    <div className="lifecycle-actions">
+    <div className="dwl-view-bar">
       <SectionTabs idPrefix={radioId} items={MODES} activeId={mode} onChange={changeMode} aria-label="工作项视图" size="sm" />
-      {canCreate && <>
-        <button type="button" className="btn" onClick={() => setCreate("requirement")}>新建需求</button>
-        <button type="button" className="btn" onClick={() => setCreate("bug")}>新建 Bug</button>
-        <button type="button" className="btn" onClick={() => setImporting(true)}>导入清单</button>
-      </>}
-      <button type="button" className="btn ghost" onClick={reload} disabled={list.busy}>刷新工作项</button>
-      {mode !== "releases" && hasFilters && <button type="button" className="btn ghost small"
-        onClick={() => { setQuery(""); updateFilters(filtersFor(mode, DEFAULT_FILTERS)); }}>清除筛选</button>}
+      {mode !== "releases" && <button type="button" className="btn ghost small dwl-refresh" aria-label="刷新工作项"
+        data-tip="刷新工作项" onClick={reload} disabled={list.busy}><RefreshCw size={15} aria-hidden="true" /></button>}
     </div>
+    {mode !== "releases" && <LifecycleToolbar key={mode} preferenceKey={`${modeKey}:${mode}:disclosure`}
+      filters={filters} onFiltersChange={updateFilters} plans={plans} typeLocked={mode === "quality"}
+      statusOptions={options.statusOptions} priorityOptions={options.priorityOptions}
+      onClear={hasFilters ? () => { setQuery(""); updateFilters(filtersFor(mode, DEFAULT_FILTERS)); } : undefined}
+      actions={canCreate && mode !== "quality" && <>
+        <button type="button" className="btn primary small" onClick={() => setCreate("requirement")}><Plus size={14} aria-hidden="true" />新建需求</button>
+        <button type="button" className="btn small" onClick={() => setCreate("bug")}><Bug size={14} aria-hidden="true" />新建 Bug</button>
+        <button type="button" className="btn ghost small" onClick={() => setImporting(true)}><ListPlus size={14} aria-hidden="true" />导入清单</button>
+      </>} />}
     {mode === "releases" && versionReturn && <button className="btn ghost small" type="button" onClick={() => {
       changeMode(versionReturn.mode); select(versionReturn.ref); setFullDetail(versionReturn.fullDetail); setVersionTarget(undefined); setVersionReturn(null);
     }}>返回来源需求</button>}
