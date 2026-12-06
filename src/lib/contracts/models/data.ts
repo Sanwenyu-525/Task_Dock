@@ -10,6 +10,7 @@ export interface BackupEntry {
   kind?: string | null;
   /** 快速备份为 true（事件/通知按上限截断，不含归档） */
   partial?: boolean | null;
+  partial_reasons?: string[] | null;
   totals?: Record<string, number> | null;
   /** 被截断的数据表（partial 时非空） */
   truncated_tables?: string[] | null;

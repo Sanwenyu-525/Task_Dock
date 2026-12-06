@@ -598,7 +598,7 @@ pub fn list_backups(app: tauri::AppHandle) -> AppResult<Vec<serde_json::Value>> 
             "name": name,
             "size": meta.len(),
             "modified": chrono::DateTime::<chrono::Utc>::from(meta.modified()?).to_rfc3339(),
-            // 旧版单文件 JSON 备份没有 kind/partial（null），仍可导入
+            "partial_reasons": bundle.as_ref().and_then(|m| m.get("partial_reasons")),
             "kind": bundle.as_ref().and_then(|m| m.get("kind")).cloned().unwrap_or(serde_json::Value::Null),
             "partial": bundle.as_ref().and_then(|m| m.get("partial")).cloned().unwrap_or(serde_json::Value::Null),
             "totals": bundle.as_ref().and_then(|m| m.get("counts")).cloned().unwrap_or(serde_json::Value::Null),

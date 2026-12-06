@@ -87,6 +87,7 @@ pub(crate) fn trusted_dest_roots(data_dir: &Path) -> Vec<PathBuf> {
 /// 一次恢复会话的可信路径集合：staging/vault 只能落在会话目录，
 /// 目标文件只能落在应用数据目录的资产/归档子目录。
 pub(crate) struct TrustedPlan {
+    data_dir: PathBuf,
     staging: PathBuf,
     vault: PathBuf,
     dest_roots: Vec<PathBuf>,
@@ -95,6 +96,7 @@ pub(crate) struct TrustedPlan {
 pub(crate) fn trusted_plan(data_dir: &Path, journal: &RestoreJournal) -> AppResult<TrustedPlan> {
     let session = checked_session_dir(data_dir, &journal.session_id)?;
     Ok(TrustedPlan {
+        data_dir: data_dir.to_owned(),
         staging: session.join("staging"),
         vault: session.join("vault"),
         dest_roots: trusted_dest_roots(data_dir),
@@ -126,6 +128,21 @@ pub(crate) fn validate_planned(trusted: &TrustedPlan, file: &PlannedFile) -> App
     ensure_within(Path::new(&file.staged), &trusted.staging, "暂存路径")?;
     ensure_within(Path::new(&file.vault), &trusted.vault, "恢复前副本路径")?;
     let dest = Path::new(&file.dest);
+    if file.kind == "asset"
+        && (file.rel.starts_with("knowledge/") || file.rel.starts_with("skills/"))
+    {
+        let expected =
+            backup::capability_assets::ensure_capability_destination(&trusted.data_dir, &file.rel)?;
+        if dest != expected
+            || Path::new(&file.staged) != trusted.staging.join("assets").join(&file.rel)
+            || Path::new(&file.vault) != trusted.vault.join("assets").join(&file.rel)
+        {
+            return Err(AppError::Validation(
+                "恢复日志中的能力资产路径不匹配".into(),
+            ));
+        }
+        return Ok(());
+    }
     if !within_any(dest, &trusted.dest_roots) {
         return Err(AppError::Validation(format!(
             "恢复日志中的目标文件越界（不在允许目录内）: {}",

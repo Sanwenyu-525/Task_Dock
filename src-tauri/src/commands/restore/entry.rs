@@ -65,8 +65,7 @@ pub fn restore_bundle(
             data_dir,
             journal,
             AppError::Validation(
-                "该备份是快速/部分备份：事件、通知、导航流水与剪贴板历史按上限截断，且不含事件归档。\
-                 确认要恢复部分数据后，请显式勾选确认再重试。"
+                "该文件是部分备份。请核对备份记录中的缺件和截断项目，确认后再恢复部分数据。"
                     .into(),
             ),
         );
@@ -90,6 +89,9 @@ pub fn restore_bundle(
                     .into(),
             );
         }
+    }
+    if let Err(error) = capabilities::prepare_rows(&read, data_dir) {
+        return abort(data_dir, journal, error);
     }
     let parsed = match data::validate_bundle(db, &read.data, &read.rows_dir) {
         Ok(parsed) => parsed,
@@ -247,6 +249,9 @@ pub fn restore_bundle(
     journal.phase = "files_committed".into();
     let _ = write_journal(data_dir, &mut journal);
     let mut warnings = read.warnings.clone();
+    if let Err(error) = capabilities::index_restored_skills(db, data_dir, &journal) {
+        return rollback_outcome(data_dir, db, journal, &error);
+    }
     // 协作资产行内的 path 是上一台设备的绝对路径：文件已提交，这里改写为当前数据目录，
     // 文件缺失/校验不符的行会被标记 missing，保证数据库中不留指向不存在文件的路径。
     match remap_collab_asset_paths(db, data_dir) {
@@ -301,26 +306,6 @@ pub fn restore_bundle(
         config_summary,
         warnings,
     ))
-}
-
-pub(crate) fn rollback_outcome(
-    data_dir: &Path,
-    db: &Db,
-    mut journal: RestoreJournal,
-    cause: &AppError,
-) -> AppResult<RestoreOutcome> {
-    let message = cause.to_string();
-    match do_rollback(data_dir, db, &mut journal, &message) {
-        Ok(()) => Err(AppError::Agent(format!(
-            "{}（已自动回滚到恢复前状态，原数据库与磁盘文件均未改变；恢复点：{}）",
-            message,
-            journal
-                .pre_backup
-                .clone()
-                .unwrap_or_else(|| "未生成".into())
-        ))),
-        Err(e) => Err(e),
-    }
 }
 
 /// 旧版 JSON 导出文件恢复：无磁盘资产，但同样生成完整恢复点并写入提交标记。
@@ -515,6 +500,9 @@ pub(crate) fn recover_pending_inner(
                     let cause = AppError::Agent(format!("恢复续跑失败: {}", e));
                     return rollback_recovery(data_dir, db, journal, &cause);
                 }
+                if let Err(error) = capabilities::index_restored_skills(db, data_dir, &journal) {
+                    return rollback_recovery(data_dir, db, journal, &error);
+                }
                 let (warnings, _) = apply_config_if_needed(data_dir, &mut journal);
                 for warning in warnings {
                     tracing::warn!("恢复续跑时应用用户配置: {}", warning);
@@ -568,22 +556,4 @@ pub(crate) fn recover_pending_inner(
             }))
         }
     }
-}
-
-pub(crate) fn rollback_recovery(
-    data_dir: &Path,
-    db: &Db,
-    mut journal: RestoreJournal,
-    cause: &AppError,
-) -> AppResult<Option<RecoveryOutcome>> {
-    let message = cause.to_string();
-    do_rollback(data_dir, db, &mut journal, &message)?;
-    cleanup_session(data_dir, &journal.session_id);
-    remove_journal(data_dir);
-    Ok(Some(RecoveryOutcome {
-        session_id: journal.session_id,
-        state: RestoreState::RolledBack,
-        action: "rolled_back".into(),
-        message: "续跑校验失败，已回滚到恢复前状态".into(),
-    }))
 }

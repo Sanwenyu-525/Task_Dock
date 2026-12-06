@@ -52,6 +52,7 @@ pub fn read_bundle_impl(
     let mut staged: Vec<StagedArchive> = Vec::new();
     let mut asset_sinks: HashMap<String, AssetSink> = HashMap::new();
     let mut staged_assets: Vec<StagedAsset> = Vec::new();
+    let mut capability_budget = super::read_support::CapabilityStagingBudget::default();
     let mut integrity: Option<serde_json::Value> = None;
     let mut sealed_seen = false;
     // 密封备份的 BEK 与 backup_id：`clipboard_sealed` 必须先于 `asset_sealed` 出现，
@@ -303,6 +304,16 @@ pub fn read_bundle_impl(
                     )));
                 }
                 let chunk = value.get("chunk").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                if rel.starts_with("knowledge/") || rel.starts_with("skills/") {
+                    capability_budget.accept(
+                        header
+                            .as_ref()
+                            .ok_or_else(|| AppError::Validation("备份缺少头记录".into()))?,
+                        rel,
+                        size,
+                        chunk,
+                    )?;
+                }
                 let content = value.get("data").and_then(|v| v.as_str()).unwrap_or("");
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(content)
@@ -336,6 +347,11 @@ pub fn read_bundle_impl(
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
                 safe_asset_rel(rel)?;
+                if rel.starts_with("knowledge/") || rel.starts_with("skills/") {
+                    return Err(AppError::Validation(
+                        "能力资产不得使用剪贴板密封记录".into(),
+                    ));
+                }
                 let size = value.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
                 let sha = value
                     .get("sha256")
@@ -483,7 +499,7 @@ pub fn read_bundle_impl(
         .unwrap_or(false);
     // 可选用户配置：旧备份没有该字段 → None（本机配置保持不变）。
     // 单字段损坏只跳过该部分并产生 warning，绝不因此拒绝整个备份。
-    let (config, config_warnings) = match header.get("config") {
+    let (config, mut config_warnings) = match header.get("config") {
         None | Some(serde_json::Value::Null) => (None, Vec::new()),
         Some(value) => crate::user_preferences::parse_bundle_config(value),
     };
@@ -527,6 +543,34 @@ pub fn read_bundle_impl(
 
     // 资产校验：每个数据库引用必须有同名文件且大小/哈希一致；也不接受未引用的多余文件。
     // 暂存架托管文件带 `shelf/` 命名空间前缀，与剪贴板资产分开校验。
+    let capability_version = header
+        .get("capability_assets_version")
+        .map(|v| {
+            v.as_i64()
+                .ok_or_else(|| AppError::Validation("能力资产版本无效".into()))
+        })
+        .transpose()?;
+    let kind = match header.get("backup_kind").and_then(|v| v.as_str()) {
+        Some("full") => BackupKind::Full,
+        Some("quick") => BackupKind::Quick,
+        _ if capability_version.is_none() => BackupKind::Quick,
+        _ => return Err(AppError::Validation("能力资产清单缺少有效备份类型".into())),
+    };
+    let local_recovery_snapshot = header.get("local_recovery_snapshot").and_then(|v| v.as_bool()) == Some(true);
+    if local_recovery_snapshot
+        && (kind != BackupKind::Full || capability_version != Some(1) || header["partial"] != true)
+    {
+        return Err(AppError::Validation("缺件恢复点必须是带清单的部分 Full 备份".into()));
+    }
+    config_warnings.extend(capability_assets::validate_capability_assets_for_snapshot(
+        rows_dir,
+        kind,
+        capability_version,
+        header.get("capability_assets_manifest"),
+        &staged_assets,
+        !materialize,
+        local_recovery_snapshot,
+    )?);
     let mut clip_assets = Vec::new();
     let mut shelf_staged = Vec::new();
     let mut voice_staged = Vec::new();
@@ -538,6 +582,8 @@ pub fn read_bundle_impl(
             voice_staged.push(asset);
         } else if asset.rel.starts_with("collab/") {
             collab_staged.push(asset);
+        } else if asset.rel.starts_with("knowledge/") || asset.rel.starts_with("skills/") {
+            continue;
         } else {
             clip_assets.push(asset);
         }
@@ -850,57 +896,6 @@ pub fn read_bundle_impl(
         config,
         warnings: config_warnings,
     })
-}
-
-/// 未密封的备份是否携带剪贴板行：需要提示用户这是一次性明文→本机密文迁移。
-///
-/// 只看头部的全库计数，不解析正文；计数为 0 或缺失时视为没有剪贴板数据，不做误导性提示。
-pub fn clipboard_legacy_needs_migration(header: &serde_json::Value) -> bool {
-    if header
-        .get("clipboard_sealed")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
-    {
-        return false;
-    }
-    let Some(counts) = header.get("totals").and_then(|v| v.as_object()) else {
-        return false;
-    };
-    BACKUP_TABLES
-        .iter()
-        .filter(|rule| rule.class == "clipboard")
-        .any(|rule| counts.get(rule.table).and_then(|v| v.as_i64()).unwrap_or(0) > 0)
-}
-
-/// 读取首行元信息（备份列表展示用；不校验整个文件）。
-pub fn bundle_meta(path: &Path) -> Option<serde_json::Value> {
-    let file = File::open(path).ok()?;
-    let mut reader = BufReader::new(file);
-    let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
-    let value: serde_json::Value = serde_json::from_str(line.trim_end()).ok()?;
-    if value.get("format").and_then(|v| v.as_str()) != Some(BUNDLE_FORMAT) {
-        return None;
-    }
-    Some(serde_json::json!({
-        "format": "bundle",
-        "kind": value.get("backup_kind").cloned().unwrap_or(serde_json::Value::Null),
-        "partial": value.get("partial").cloned().unwrap_or(serde_json::Value::Bool(true)),
-        "partial_reasons": value.get("partial_reasons").cloned().unwrap_or(serde_json::Value::Null),
-        "truncated_tables": value.get("truncated_tables").cloned().unwrap_or(serde_json::Value::Null),
-        "counts": value.get("totals").cloned().unwrap_or(serde_json::Value::Null),
-        "manifest_version": value.get("manifest_version").cloned().unwrap_or(serde_json::Value::Null),
-        "extended_modules": value.get("extended_modules").cloned().unwrap_or(serde_json::Value::Bool(false)),
-        // 可选用户配置（快捷键 / 语言 / 微件布局）；旧备份缺省即 false。
-        "config_included": value.get("config_included").cloned().unwrap_or(serde_json::Value::Bool(false)),
-        // 剪贴板段是否加密：true 时恢复必须输入备份口令。
-        "clipboard_sealed": value.get("clipboard_sealed").cloned().unwrap_or(serde_json::Value::Bool(false)),
-        "clipboard_recovery_slot": value.get("clipboard_recovery_slot").cloned().unwrap_or(serde_json::Value::Bool(false)),
-        "clipboard_assets_sealed": value.get("clipboard_assets_sealed").cloned().unwrap_or(serde_json::Value::Bool(false)),
-        // 未密封且确有剪贴板行：导入时需要一次性明文→本机密文迁移提示。
-        "clipboard_migration_required": clipboard_legacy_needs_migration(&value),
-        "exported_at": value.get("exported_at").cloned().unwrap_or(serde_json::Value::Null),
-    }))
 }
 
 /// 流式计算文件大小与 SHA-256（恢复续跑时校验目标文件是否已是提交内容）。

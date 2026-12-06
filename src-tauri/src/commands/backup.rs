@@ -35,21 +35,25 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 mod assets;
+pub(crate) mod capability_assets;
 mod commit;
+mod metadata;
 mod read_bundle;
 mod read_support;
 mod schema;
 mod types;
 mod write_bundle;
 mod write_core;
+mod write_options;
 
 pub use assets::*;
 pub use commit::*;
+pub use metadata::*;
 pub use read_bundle::*;
 pub use read_support::*;
 pub use schema::*;
 pub use types::*;
-pub use write_bundle::*;
+pub use write_options::*;
 pub use write_core::*;
 
 #[cfg(test)]

@@ -181,7 +181,7 @@ pub async fn capability_document_import_file(
     let dir = data_dir(&app)?;
     blocking(move || {
         let (report, _) =
-            knowledge::import_file_impl(&db, &dir, &kb_id, &path, &mode, title.as_deref())?;
+            knowledge::import_selected_file(&db, &dir, &kb_id, &path, &mode, title.as_deref())?;
         Ok(report)
     })
     .await

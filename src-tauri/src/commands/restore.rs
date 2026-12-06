@@ -32,6 +32,7 @@ pub(crate) use crate::commands::data::{self, ImportOptions};
 pub(crate) use crate::db::Db;
 pub(crate) use crate::error::{AppError, AppResult};
 
+mod capabilities;
 mod commit;
 mod entry;
 mod journal;
@@ -44,7 +45,7 @@ mod types;
 
 pub(crate) use commit::*;
 pub use entry::{recover_pending, restore_bundle, restore_legacy_json};
-pub(crate) use entry::{recover_pending_inner, rollback_outcome, rollback_recovery};
+pub(crate) use entry::recover_pending_inner;
 pub(crate) use journal::*;
 pub(crate) use paths::*;
 pub(crate) use plan::*;

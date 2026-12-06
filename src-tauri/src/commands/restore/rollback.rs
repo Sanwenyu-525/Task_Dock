@@ -74,7 +74,12 @@ pub(crate) fn do_rollback(
     match journal.pre_backup.as_deref() {
         Some(pre) => {
             let rows_dir = session_dir(data_dir, &journal.session_id).join("rollback-rows");
-            if let Err(e) = rollback_db(db, Path::new(pre), &rows_dir) {
+            if let Err(e) = rollback_db(db, Path::new(pre), &rows_dir).and_then(|_| {
+                capabilities::restore_rollback_index(
+                    db,
+                    &session_dir(data_dir, &journal.session_id),
+                )
+            }) {
                 errors.push(format!("恢复数据库失败: {}", e));
             }
         }
@@ -152,7 +157,13 @@ pub(crate) fn write_pre_backup(
         // 恢复点也包含当前用户配置：配置恢复失败/回滚时可用它找回原快捷键/偏好。
         data_dir: Some(data_dir),
     };
-    backup::write_bundle_without_voice_gate(db, sources, &path, BackupKind::Full)?;
+    backup::write_bundle_without_voice_gate(
+        db,
+        sources,
+        &path,
+        BackupKind::Full,
+        &checked_session_dir(data_dir, session_id)?,
+    )?;
     Ok(path)
 }
 
@@ -277,4 +288,42 @@ pub(crate) fn success_outcome(
         config,
         warnings,
     }
+}
+
+pub(crate) fn rollback_outcome(
+    data_dir: &Path,
+    db: &Db,
+    mut journal: RestoreJournal,
+    cause: &AppError,
+) -> AppResult<RestoreOutcome> {
+    let message = cause.to_string();
+    match do_rollback(data_dir, db, &mut journal, &message) {
+        Ok(()) => Err(AppError::Agent(format!(
+            "{}（已自动回滚到恢复前状态，原数据库与磁盘文件均未改变；恢复点：{}）",
+            message,
+            journal
+                .pre_backup
+                .clone()
+                .unwrap_or_else(|| "未生成".into())
+        ))),
+        Err(e) => Err(e),
+    }
+}
+
+pub(crate) fn rollback_recovery(
+    data_dir: &Path,
+    db: &Db,
+    mut journal: RestoreJournal,
+    cause: &AppError,
+) -> AppResult<Option<RecoveryOutcome>> {
+    let message = cause.to_string();
+    do_rollback(data_dir, db, &mut journal, &message)?;
+    cleanup_session(data_dir, &journal.session_id);
+    remove_journal(data_dir);
+    Ok(Some(RecoveryOutcome {
+        session_id: journal.session_id,
+        state: RestoreState::RolledBack,
+        action: "rolled_back".into(),
+        message: "续跑校验失败，已回滚到恢复前状态".into(),
+    }))
 }

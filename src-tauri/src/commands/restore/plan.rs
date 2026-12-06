@@ -13,6 +13,10 @@ pub(crate) fn build_plan(
 ) -> AppResult<Vec<PlannedFile>> {
     let mut plan = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
+    capabilities::check_skill_directories(
+        data_dir,
+        read.assets.iter().map(|asset| asset.rel.as_str()),
+    )?;
     for asset in &read.assets {
         let rel = asset.rel.clone();
         backup::safe_asset_rel(&rel)?;
@@ -37,6 +41,18 @@ pub(crate) fn build_plan(
                 &rel,
                 asset,
                 voice_pack_dir.join(filename),
+                vault_root.join("assets").join(&rel),
+            )?;
+        } else if rel.starts_with("skills/") || rel.starts_with("knowledge/") {
+            let destination =
+                backup::capability_assets::ensure_capability_destination(data_dir, &rel)?;
+            push_planned(
+                &mut plan,
+                &mut seen,
+                "asset",
+                &rel,
+                asset,
+                destination,
                 vault_root.join("assets").join(&rel),
             )?;
         } else if let Some(sub) = rel.strip_prefix("collab/") {

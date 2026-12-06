@@ -1,60 +1,10 @@
-//! 备份写入口：quick/full、口令加密与恢复密钥编排。
+//! 在一致的数据库读快照中输出备份与受管资产。
 
 use super::*;
 
-/// 写备份（quick/full）。返回实际文件大小与 SHA-256。
-pub fn write_bundle(
-    db: &Db,
-    sources: BackupSources<'_>,
-    target: &Path,
-    kind: BackupKind,
-) -> AppResult<BackupWriteResult> {
-    let _gate = crate::audio::voice_packs::asset_gate_read();
-    Ok(write_bundle_inner(db, sources, target, kind, None, false)?.0)
-}
-
-/// 写带口令加密剪贴板段的备份：剪贴板类表合并为单条 `clipboard_sealed` 记录，
-/// 其余表仍按原有分块格式写入；恢复时必须提供同一口令。
-pub fn write_bundle_sealed(
-    db: &Db,
-    sources: BackupSources<'_>,
-    target: &Path,
-    kind: BackupKind,
-    passphrase: &str,
-) -> AppResult<BackupWriteResult> {
-    let _gate = crate::audio::voice_packs::asset_gate_read();
-    Ok(write_bundle_inner(db, sources, target, kind, Some(passphrase), false)?.0)
-}
-
-/// 同上，并额外生成一次性恢复密钥（返回文本仅此一次可见，用于口令丢失后的恢复）。
-pub fn write_bundle_sealed_with_recovery(
-    db: &Db,
-    sources: BackupSources<'_>,
-    target: &Path,
-    kind: BackupKind,
-    passphrase: &str,
-) -> AppResult<(BackupWriteResult, Option<String>)> {
-    let _gate = crate::audio::voice_packs::asset_gate_read();
-    write_bundle_inner(db, sources, target, kind, Some(passphrase), true)
-}
-
-/// 恢复流程已持有语音资产写门禁时使用，避免恢复点备份再次获取读锁而死锁。
-pub(crate) fn write_bundle_without_voice_gate(
-    db: &Db,
-    sources: BackupSources<'_>,
-    target: &Path,
-    kind: BackupKind,
-) -> AppResult<BackupWriteResult> {
-    Ok(write_bundle_inner(db, sources, target, kind, None, false)?.0)
-}
-
-pub fn write_bundle_inner(
-    db: &Db,
-    sources: BackupSources<'_>,
-    target: &Path,
-    kind: BackupKind,
-    clipboard_passphrase: Option<&str>,
-    with_recovery: bool,
+pub(super) fn write_bundle_snapshot(
+    db: &Db, sources: BackupSources<'_>, target: &Path, kind: BackupKind,
+    clipboard_passphrase: Option<&str>, with_recovery: bool, rollback_session: Option<&Path>,
 ) -> AppResult<(BackupWriteResult, Option<String>)> {
     let voice_pack_dir = sources
         .data_dir
@@ -81,7 +31,7 @@ pub fn write_bundle_inner(
         Some(config) => Some(serde_json::to_value(config)?),
         None => None,
     };
-    let config_warnings = collected.warnings;
+    let mut warnings = collected.warnings;
     // 信封在进入读事务前创建：Argon2id 派生不必占着数据库读锁。
     let sealed_clipboard = match clipboard_passphrase {
         Some(pass) => Some(backup_crypto::create(Some(pass), with_recovery)?),
@@ -90,6 +40,17 @@ pub fn write_bundle_inner(
     let result = db.with_read(|conn| {
             let tx = conn.unchecked_transaction()?;
             let totals = table_counts(&tx)?;
+            if let Some(session) = rollback_session {
+                // 与恢复点的业务表取同一 SQLite 快照，仅本机回滚使用。
+                let mut out = BufWriter::new(File::create_new(session.join("capability_skill_files.jsonl"))?);
+                let mut query = tx.prepare("SELECT json_array(installation_id, relative_path, is_dir, size_bytes, modified_at, category, file_hash) FROM capability_skill_files")?;
+                for row in query.query_map([], |r| r.get::<_, String>(0))? {
+                    out.write_all(row?.as_bytes())?;
+                    out.write_all(b"\n")?;
+                }
+                out.flush()?;
+                out.get_ref().sync_all()?;
+            }
             let event_limit = if kind.is_full() { -1 } else { QUICK_EVENT_LIMIT };
             let notif_limit = if kind.is_full() {
                 -1
@@ -126,6 +87,12 @@ pub fn write_bundle_inner(
                     }
                 }
             }
+            let capabilities = capability_assets::prepare_capability_assets_for_snapshot(
+                &tx, sources.data_dir, kind, rollback_session.is_some(),
+            )?;
+            let partial = partial || capabilities.incomplete_snapshot;
+            partial_reasons.extend(capabilities.warnings.iter().cloned());
+            warnings.extend(capabilities.warnings.iter().cloned());
             let exported_at = chrono::Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
             let mut header = serde_json::json!({
                 "record": "header",
@@ -133,6 +100,9 @@ pub fn write_bundle_inner(
                 "format": BUNDLE_FORMAT,
                 "bundle_version": BUNDLE_VERSION,
                 "manifest_version": MANIFEST_VERSION,
+                "capability_assets_version": 1,
+                "local_recovery_snapshot": capabilities.incomplete_snapshot,
+                "capability_assets_manifest": &capabilities.manifest,
                 "extended_modules": true,
                 "export_version": data::EXPORT_VERSION,
                 "backup_kind": kind.as_str(),
@@ -498,6 +468,9 @@ pub fn write_bundle_inner(
             }
             counts.insert("voice_assets".into(), voice_assets.len() as i64);
             counts.insert("voice_asset_bytes".into(), voice_bytes as i64);
+            let (files, bytes) = capability_assets::write_capability_assets(&mut writer, &capabilities)?;
+            counts.insert("capability_assets".into(), files as i64);
+            counts.insert("capability_asset_bytes".into(), bytes as i64);
             // 各命名空间分开计数：暂存架/语音/协作资产有自己的键，读取端按类别核对。
             counts.insert("assets".into(), assets as i64);
             counts.insert("asset_bytes".into(), asset_bytes as i64);
@@ -559,7 +532,7 @@ pub fn write_bundle_inner(
             sha256,
             counts,
             config_included,
-            warnings: config_warnings,
+            warnings,
         },
         recovery_code,
     ))

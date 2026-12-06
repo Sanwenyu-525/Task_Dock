@@ -25,26 +25,13 @@ import {
   type BackupEntry,
   type TestDataAudit,
 } from "../../../lib/bridge";
-import { formatBytes } from "../../../lib/clipboardUi";
-import { formatLocalStamp } from "../../../lib/format";
+import BackupRecord from "./BackupRecord";
 import { useSettingsStore } from "../../../store/useSettingsStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { useLocale } from "../../../hooks/useLocale";
-import type { MessageKey } from "../../../i18n";
 
 function sumAuditCounts(c: AuditTableCounts): number {
   return c.events + c.sessions + c.runs + c.instances + c.notifications;
-}
-
-/** 备份类型只按后端元数据判断；未知值明确标未知，绝不猜测为完整。 */
-function backupKindLabel(
-  kind: string | null | undefined,
-  t: (key: MessageKey) => string,
-): string {
-  if (kind === "quick") return t("settings.data.kind.quick");
-  if (kind === "full") return t("settings.data.kind.full");
-  if (!kind) return t("settings.data.kind.legacy");
-  return t("settings.data.kind.unknown");
 }
 
 export default function DataBackupSettingsPage() {
@@ -172,6 +159,7 @@ export default function DataBackupSettingsPage() {
           : meta.format === "legacy-json"
             ? t("settings.data.importLegacy")
             : t("settings.data.importFull"),
+        ...(meta.partial_reasons ?? []),
         truncated.length
           ? t("settings.data.importTruncated", {
               tables: truncated.join(t("settings.data.listSeparator")),
@@ -443,52 +431,7 @@ export default function DataBackupSettingsPage() {
       >
         {backups.length > 0 ? (
           <div className="backup-list backup-record-list">
-            {backups.slice(0, 8).map((b) => {
-              // 只展示真实 modified 元数据（含本地时区）；不从文件名推断时间。
-              const stamp = formatLocalStamp(b.modified);
-              const truncatedTables = b.truncated_tables ?? [];
-              return (
-                <div key={b.name} className="backup-item backup-record">
-                  <div className="backup-record-head">
-                    <span className="backup-record-kind">{backupKindLabel(b.kind, t)}</span>
-                    <span className="backup-record-flags">
-                      {b.partial && <span className="chip">{t("settings.data.partial")}</span>}
-                      {truncatedTables.length > 0 && (
-                        <span
-                          className="chip"
-                          title={t("settings.data.truncatedTitle", {
-                            tables: truncatedTables.join(t("settings.data.listSeparator")),
-                          })}
-                        >
-                          {t("settings.data.truncated", { count: truncatedTables.length })}
-                        </span>
-                      )}
-                      {b.extended_modules && (
-                        <span className="chip">{t("settings.data.extended")}</span>
-                      )}
-                      {b.config_included && (
-                        <span className="chip">{t("settings.data.configIncluded")}</span>
-                      )}
-                    </span>
-                    <span className="backup-record-size">{formatBytes(b.size)}</span>
-                  </div>
-                  <div className="backup-record-sub">
-                    <span className="backup-record-time">
-                      {stamp
-                        ? t("settings.data.stamp", {
-                            date: stamp.date,
-                            time: stamp.time,
-                            zone: stamp.zone,
-                          })
-                        : t("settings.data.timeUnknown")}
-                    </span>
-                    <span className="backup-record-name" title={b.name} dir="ltr">
-                      {b.name}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+            {backups.slice(0, 8).map((entry) => <BackupRecord key={entry.name} entry={entry} />)}
           </div>
         ) : dataLoadError ? null : (
           <EmptyState

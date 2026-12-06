@@ -3,17 +3,39 @@
 use super::*;
 
 pub fn is_bundle(path: &Path) -> AppResult<bool> {
-    let file = File::open(path)?;
-    let mut reader = BufReader::new(file);
-    let mut first = String::new();
-    reader.read_line(&mut first)?;
-    if first.trim().is_empty() {
-        return Ok(false);
+    sniff_bundle_header(BufReader::new(File::open(path)?), MAX_LINE_BYTES)
+}
+
+fn sniff_bundle_header(reader: impl BufRead, limit: usize) -> AppResult<bool> {
+    let mut first = Vec::new();
+    reader
+        .take(limit as u64 + 1)
+        .read_until(b'\n', &mut first)?;
+    if first.len() > limit {
+        // 标准分块头交给正式读取器报告超限，旧版单行 JSON 保持原导入入口。
+        let prefix = first.trim_ascii_start();
+        return Ok(prefix.starts_with(br#"{"record":"header""#));
     }
+    let first = std::str::from_utf8(&first)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(first.trim_end()) {
         return Ok(v.get("format").and_then(|x| x.as_str()) == Some(BUNDLE_FORMAT));
     }
     Ok(false)
+}
+
+#[cfg(test)]
+#[test]
+fn format_probe_bounds_first_line_and_preserves_legacy_routing() {
+    let header = format!("{{\"format\":\"{BUNDLE_FORMAT}\"}}\n");
+    assert!(sniff_bundle_header(header.as_bytes(), header.len()).unwrap());
+    assert!(!sniff_bundle_header(b"".as_slice(), 8).unwrap());
+    let mut legacy = std::io::Cursor::new(b"{\"tasks\":[1,2,3,4]}".as_slice());
+    assert!(!sniff_bundle_header(&mut legacy, 8).unwrap());
+    assert_eq!(legacy.position(), 9);
+    assert!(
+        sniff_bundle_header(br#"{"record":"header","extra":"too long"}"#.as_slice(), 20).unwrap()
+    );
 }
 
 /// 把校验过的归档从暂存目录提交到正式归档目录（逐个原子替换）。

@@ -14,6 +14,30 @@ pub fn import_file_impl(
     mode: &str,
     title: Option<&str>,
 ) -> AppResult<(ImportReport, Option<String>)> {
+    import_file(db, data_dir, kb_id, raw_path, mode, title, false)
+}
+
+/// 工作台选择单个文件时，允许按同库同内容恢复一条缺少原件的绑定。
+pub fn import_selected_file(
+    db: &Db,
+    data_dir: &Path,
+    kb_id: &str,
+    raw_path: &str,
+    mode: &str,
+    title: Option<&str>,
+) -> AppResult<(ImportReport, Option<String>)> {
+    import_file(db, data_dir, kb_id, raw_path, mode, title, true)
+}
+
+fn import_file(
+    db: &Db,
+    data_dir: &Path,
+    kb_id: &str,
+    raw_path: &str,
+    mode: &str,
+    title: Option<&str>,
+    allow_rebind: bool,
+) -> AppResult<(ImportReport, Option<String>)> {
     let mode = normalize_mode(mode)?;
 
     // 1) 先校验知识库身份：非法/不存在的 KB 在创建任何目录或副本之前直接失败。
@@ -90,23 +114,29 @@ pub fn import_file_impl(
     // 两种模式都记录来源路径：引用模式指向原文件，导入模式保留来源以便追溯。
     let source_path = Some(display.clone());
 
-    let result = db.with_conn(|conn| {
+    let result = db.with_transaction(|conn| {
         ensure_kb(conn, kb_id)?;
-        if count_docs(conn, kb_id)? >= MAX_DOCUMENTS_PER_KB {
-            return Err(AppError::Validation(format!(
-                "知识库文档数已达上限 {MAX_DOCUMENTS_PER_KB}"
-            )));
-        }
-        let existing: Option<String> = conn
+        let mut existing: Option<String> = conn
             .query_row(
                 "SELECT id FROM knowledge_documents WHERE kb_id=?1 AND source_path=?2",
                 params![kb_id, source_path],
                 |r| r.get(0),
             )
             .optional()?;
-        let duplicate = find_duplicate(conn, kb_id, &hash, existing.as_deref())?;
-        if duplicate.is_some() {
-            return Ok::<_, AppError>((None, true));
+        if let Some(duplicate) = find_duplicate(conn, kb_id, &hash, existing.as_deref())? {
+            let detached: bool = allow_rebind && existing.is_none() && conn.query_row(
+                "SELECT source_kind='file' AND source_mode=?2 AND source_path IS NULL AND managed_rel_path IS NULL FROM knowledge_documents WHERE id=?1",
+                params![duplicate,mode], |row| row.get(0),
+            )?;
+            if !detached {
+                return Ok::<_, AppError>((None, true));
+            }
+            existing = Some(duplicate);
+        }
+        if existing.is_none() && count_docs(conn, kb_id)? >= MAX_DOCUMENTS_PER_KB {
+            return Err(AppError::Validation(format!(
+                "知识库文档数已达上限 {MAX_DOCUMENTS_PER_KB}"
+            )));
         }
         let doc_id = existing
             .clone()

@@ -93,6 +93,44 @@ impl AssetSink {
     }
 }
 
+/// 在创建暂存文件之前约束声明的大小与路径数量，最终仍按清单和实读摘要复核。
+#[derive(Default)]
+pub(super) struct CapabilityStagingBudget {
+    paths: BTreeSet<String>,
+    bytes: u64,
+}
+
+impl CapabilityStagingBudget {
+    pub(super) fn accept(
+        &mut self,
+        header: &serde_json::Value,
+        rel: &str,
+        size: u64,
+        chunk: u32,
+    ) -> AppResult<()> {
+        if header["backup_kind"] != "full"
+            || header["capability_assets_version"].as_i64() != Some(1)
+        {
+            return Err(AppError::Validation(
+                "只有声明能力资产清单的完整备份可携带受管原件".into(),
+            ));
+        }
+        if chunk == 0 {
+            self.bytes = self
+                .bytes
+                .checked_add(size)
+                .ok_or_else(|| AppError::Validation("能力资产大小溢出".into()))?;
+            if self.bytes > capability_assets::MAX_TOTAL_BYTES
+                || self.paths.len() >= capability_assets::MAX_FILES
+                || !self.paths.insert(rel.to_uppercase())
+            {
+                return Err(AppError::Validation("能力资产重复或超过暂存预算".into()));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// 明文与密封资产记录共用的分块写入：统一做顺序、大小与 SHA-256 校验，
 /// 避免两条读取分支出现不同口径。
 #[allow(clippy::too_many_arguments)]
@@ -127,7 +165,11 @@ pub fn ingest_asset_chunk(
                 if let Some(parent) = dest.parent() {
                     std::fs::create_dir_all(parent)?;
                 }
-                let f = File::create(&dest)?;
+                let f = if rel.starts_with("skills/") || rel.starts_with("knowledge/") {
+                    File::create_new(&dest)?
+                } else {
+                    File::create(&dest)?
+                };
                 (dest, Some(BufWriter::new(f)))
             } else {
                 (PathBuf::new(), None)

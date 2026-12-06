@@ -4,7 +4,7 @@
 //! 历史面板：全局未读、筛选/分页口径、刷新空隙与订阅生命周期。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const bridge = vi.hoisted(() => ({
   notificationPage: vi.fn(),

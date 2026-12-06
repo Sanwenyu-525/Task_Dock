@@ -93,6 +93,10 @@ pub fn write_archive(writer: &mut BundleWriter, path: &Path, name: &str) -> AppR
 /// 剪贴板资产相对路径校验：仅允许 `images/<name>.png` 与 `thumbs/<name>.png`；
 /// 暂存架托管文件（v0.8）额外允许 `shelf/<files|images|thumbs>/<name>` 命名空间。
 pub(crate) fn safe_asset_rel(rel: &str) -> AppResult<&Path> {
+    if rel.starts_with("knowledge/") || rel.starts_with("skills/") {
+        capability_assets::validate_capability_asset_rel(rel)?;
+        return Ok(Path::new(rel));
+    }
     if rel.is_empty() || rel.contains(['\\', '\0']) {
         return Err(AppError::Validation("资产路径为空或包含非法字符".into()));
     }

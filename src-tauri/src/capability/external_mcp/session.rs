@@ -3,6 +3,15 @@
 
 use super::*;
 
+#[path = "bounded_io.rs"]
+mod bounded_io;
+use bounded_io::{pump_stdout, read_stderr_line, OutputFrame};
+
+// 按线上字节限制，包含换行；不截断JSON，也不因正常突发丢弃协议帧。
+const MAX_STDOUT_LINE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_STDERR_LINE_BYTES: usize = 64 * 1024;
+const STDOUT_QUEUE_CAPACITY: usize = 8;
+
 // ── stdio 会话 ─────────────────────────────────────────────────────
 
 /// 子进程允许继承的平台启动变量白名单（按平台裁剪）。
@@ -66,7 +75,7 @@ pub(crate) fn build_child_env(
 pub(crate) struct Session {
     pub(crate) child: Child,
     pub(crate) stdin: ChildStdin,
-    pub(crate) rx: Receiver<String>,
+    pub(crate) rx: Receiver<OutputFrame>,
     pub(crate) stderr: Arc<Mutex<VecDeque<String>>>,
     pub(crate) deadline: Instant,
     /// 当前阶段单次请求超时（连接阶段 / 调用阶段）。
@@ -102,30 +111,32 @@ impl Session {
         let stdout = child.stdout.take().ok_or("无法读取 MCP Server 标准输出")?;
         let stderr = child.stderr.take().ok_or("无法读取 MCP Server 标准错误")?;
 
-        let (tx, rx) = mpsc::channel::<String>();
+        let (tx, rx) = mpsc::sync_channel(STDOUT_QUEUE_CAPACITY);
         std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines() {
-                match line {
-                    Ok(line) => {
-                        if tx.send(line).is_err() {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
+            pump_stdout(BufReader::new(stdout), tx, MAX_STDOUT_LINE_BYTES);
         });
         let stderr_buf = Arc::new(Mutex::new(VecDeque::new()));
         let stderr_sink = stderr_buf.clone();
         std::thread::spawn(move || {
-            let reader = BufReader::new(stderr);
-            for line in reader.lines().map_while(Result::ok) {
+            let mut reader = BufReader::new(stderr);
+            let mut bytes = Vec::new();
+            loop {
+                let truncated =
+                    match read_stderr_line(&mut reader, MAX_STDERR_LINE_BYTES, &mut bytes) {
+                        Ok((false, _)) => break,
+                        Ok((true, truncated)) => truncated,
+                        Err(_) => break,
+                    };
+                let line = String::from_utf8_lossy(&bytes);
+                let mut excerpt = truncate_chars(line.trim_end_matches(['\r', '\n']), 300);
+                if truncated {
+                    excerpt.push_str(" [stderr行超过64KiB，已截断]");
+                }
                 let mut buf = stderr_sink.lock().unwrap_or_else(|e| e.into_inner());
                 if buf.len() >= MAX_STDERR_LINES {
                     buf.pop_front();
                 }
-                buf.push_back(truncate_chars(&line, 300));
+                buf.push_back(excerpt);
             }
         });
 
@@ -165,7 +176,7 @@ impl Session {
             }
             let wait = self.deadline.saturating_duration_since(now);
             match self.rx.recv_timeout(wait) {
-                Ok(line) => {
+                Ok(Ok(line)) => {
                     let Ok(value) = serde_json::from_str::<Value>(&line) else {
                         // 某些 Server 会把日志写到 stdout：忽略非 JSON 行。
                         continue;
@@ -184,6 +195,7 @@ impl Session {
                         return Ok(value);
                     }
                 }
+                Ok(Err(error)) => return Err(error),
                 Err(mpsc::RecvTimeoutError::Timeout) => return Err(self.timeout_error()),
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
                     let exit = self
