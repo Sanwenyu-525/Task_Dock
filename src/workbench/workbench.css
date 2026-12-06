@@ -1983,7 +1983,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   padding: 1px var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-5);
-  background: var(--surface-base);
+  background: transparent;
   font-family: inherit;
   font-size: var(--font-size-10);
   color: var(--text-tertiary);
