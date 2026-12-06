@@ -40,6 +40,7 @@ Android 任务先读 [移动端规范](apps/mobile/AGENTS.md)。
 ## 5. 检查与验收
 
 - 先做定向检查，按影响扩大；命令与运行纪律见 [DEVELOPMENT](docs/DEVELOPMENT.md) 对应章节。
+- Windows 本机最多同时两路重型构建，给用户手动构建预留一路。所有 Agent 的重型构建共用[后台构建名额](docs/DEVELOPMENT.md#windows-本机重型构建并发)，包括独立 target、worktree 和子代理。
 - 普通功能默认走 [Dev 功能验收](docs/DEVELOPMENT.md#23-dev-功能验收操作规范)，隔离数据并确认实例运行当前代码。
   Release 专属行为才走 [统一集成/构建/验收](docs/INTEGRATION_BUILD.md)，正式包只来自集成快照。
 - 按 [验收路由](docs/ACCEPTANCE_ROUTING.md) 选择通道、记录证据与结论；自动化/浏览器结果不能替代原生和系统层验证。

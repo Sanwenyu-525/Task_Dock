@@ -649,6 +649,25 @@ exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 失败按实际退出码记录，不自动重试；Cargo 在 `src-tauri/` 内执行（根目录可用 `npm run cargo -- <参数>`），
 `cargo test` 需要 `dist/`。
 
+#### Windows 本机重型构建并发
+
+这台开发机最多同时承受两路重型构建。给手动 `npm run tauri dev` 及其热重编预留一路，所有 Agent
+合用另一路。Cargo 编译或测试、Tauri 打包、前端生产构建和 Android 构建都计入；同一条命令的
+Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录、worktree 和子代理共用这个上限。
+
+Agent 从 PowerShell 用以下入口执行整条前台构建命令，例如在仓库根目录运行：
+
+```powershell
+.\scripts\with-agent-build.ps1 cargo test --manifest-path src-tauri/Cargo.toml --lib --jobs 1
+.\scripts\with-agent-build.ps1 npm.cmd run build
+```
+
+脚本在命令执行期间持有 Windows 命名互斥量，并返回子命令退出码。若名额已被占用，脚本提示并以 75 退出；
+等当前构建结束再尝试。验收启动器须等待其构建子进程退出，让名额覆盖整个编译过程。
+启动前也要看已有的手动或旧入口构建；两路已满或内存已吃紧时，先做轻量检查。
+如果启动器异常退出，先确认其编译子进程已经结束，再使用释放的名额。
+用户继续直接运行 `npm run tauri dev`。
+
 ## 八、多 Agent 并行协作与 Worktree 隔离
 
 遵守根 [AGENTS.md](../AGENTS.md) 的 Git 安全底线；本章维护并行与隔离的操作规则：
