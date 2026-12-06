@@ -178,6 +178,7 @@ function makeImpact(overrides: Partial<ImpactFixture> = {}): ImpactFixture {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.removeItem("taskdock.novel.manuscript.resume:p1");
   api.novelVolumeList.mockResolvedValue({ volumes: [volume] });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
   api.novelChapterGet.mockResolvedValue({ chapter: { ...chapter, content: "初稿内容" } });

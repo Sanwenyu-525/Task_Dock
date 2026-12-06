@@ -25,21 +25,22 @@ import { recordAuthoringNotes, verifyAuthoringHandoffs } from "./acceptance/nove
 import { verifyNovelTextExports } from "./acceptance/novel-text-exports.mjs";
 import { verifyNovelNotesRetrieval } from "./acceptance/novel-notes-retrieval.mjs";
 import { verifyNovelCandidateLifecycle } from "./acceptance/novel-candidate-lifecycle.mjs";
+import { verifyDailyWriting } from "./acceptance/novel-daily-writing.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" },
   "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
-  "candidate-only": { type: "boolean" }, help: { type: "boolean" },
+  "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only]");
-  console.log("--candidate-only 只使用桌面，允许省略 --cli。");
+  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only]");
+  console.log("--candidate-only 和 --daily-writing-only 只使用桌面，允许省略 --cli。");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-assert(values.gui && values.origin && (values.cli || values["candidate-only"]), "必须指定 Dev 二进制与前端 origin；CLI 联验还需 --cli");
+assert(values.gui && values.origin && (values.cli || values["candidate-only"] || values["daily-writing-only"]), "必须指定 Dev 二进制与前端 origin；CLI 联验还需 --cli");
 const origin = new URL(values.origin);
 assert.equal(origin.protocol, "http:");
 assert(["localhost", "127.0.0.1"].includes(origin.hostname), "仅允许本机隔离 Dev 服务");
@@ -58,6 +59,13 @@ if (values["candidate-only"]) {
     "src-tauri/src/commands/novel_candidates/adopt.rs", "src-tauri/src/commands/novel_candidates/store.rs",
     "src-tauri/src/commands/novel_candidates/schema.sql",
   ];
+  evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
+}
+if (values["daily-writing-only"]) {
+  const sources = ["src/workbench/ProjectWorkspacePanel.tsx", "src/workbench/NovelManuscriptPanel.tsx",
+    ...["StoryPlanningPanel.tsx", "OutlineChapterAction.tsx", "useOutlineEditor.ts", "useManuscriptResume.ts",
+      "NovelOverviewSummary.tsx", "useStoryPlanningData.ts", "outlineIpc.ts"].map((file) => "src/workbench/creative/novel/" + file),
+    "src-tauri/src/commands/novel_story_planning/outline_chapter.rs", "scripts/acceptance/novel-daily-writing.mjs"];
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
 }
 const root = path.resolve("tmp/acceptance/novel-cli");
@@ -139,6 +147,18 @@ async function launchDev() {
     return (await listTargets(port).catch(() => [])).length > 0;
   }, "隔离 Dev 实例的 CDP", 60000);
   browser = await connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
+  if (values["daily-writing-only"]) {
+    const listen = (page) => {
+      page.on("pageerror", (error) => pageLog.push({ event: "pageerror", message: String(error) }));
+      page.on("console", (message) => {
+        if (message.type() === "error") pageLog.push({ event: "console-error", message: message.text().slice(0, 800) });
+      });
+    };
+    for (const context of browser.contexts()) {
+      context.pages().forEach(listen);
+      context.on("page", listen);
+    }
+  }
   const pages = () => browser.contexts().flatMap((context) => context.pages())
     .filter((page) => page.url().startsWith(`${origin.origin}/`));
   const main = await attachMainWindow({ port, deadlineMs: 60000, log: (entry) => pageLog.push(entry),
@@ -152,11 +172,13 @@ async function launchDev() {
 }
 
 /** 只结束本脚本持有的隔离实例，等待真实退出，再以原数据库启动下一进程。 */
-async function restartWorkspace() {
+async function restartWorkspace({ graceful = false } = {}) {
   const previous = gui;
   assert(previous?.pid && previous.exitCode === null && previous.signalCode === null, "重启前本轮 Dev 子进程必须仍在运行");
-  assert(previous.kill(), "未能结束本轮隔离 Dev 子进程");
-  await until(() => previous.exitCode !== null || previous.signalCode !== null, "本轮 Dev 子进程真实退出", 15000);
+  if (graceful) await workspace.evaluate(() => window.__TAURI_INTERNALS__.invoke("quit_app"));
+  else assert(previous.kill(), "未能结束本轮隔离 Dev 子进程");
+  await until(() => previous.exitCode !== null || previous.signalCode !== null, "本轮 Dev 子进程真实退出", 30000);
+  if (graceful) assert.equal(previous.exitCode, 0, "应通过应用退出流程正常结束");
   await browser?.close().catch(() => {});
   browser = undefined;
   workspace = undefined;
@@ -237,6 +259,10 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["daily-writing-only"]) {
+    workspace = await openWorkspace(dev, null);
+    return verifyDailyWriting({ workspace, check, until, visible, readDb, runDir, restartWorkspace });
+  }
   if (values["candidate-only"]) {
     await check("空隔离库从正常首页打开工作台，尚无笔记、候选或小说", async () => {
       const counts = {

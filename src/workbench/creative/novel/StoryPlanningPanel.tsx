@@ -50,6 +50,7 @@ import {
 } from "./storyPlanning";
 import { Field, LoadError } from "./shared";
 import { useOutlineEditor } from "./useOutlineEditor";
+import { OutlineChapterAction } from "./OutlineChapterAction";
 import { PlotlineBoard } from "./PlotlineBoard";
 import { BriefForm } from "./StoryBriefForm";
 import { useStoryPlanningData } from "./useStoryPlanningData";
@@ -104,24 +105,30 @@ function OutlineBoard({
   projectId,
   snapshot,
   chapters,
+  volumes,
+  volumeError,
   archived,
   refresh,
   onNotice,
   onGoPlotlines,
   onDirtyChange,
+  openManuscriptChapter,
 }: {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
   chapters: NovelChapterSummary[];
+  volumes: Array<{ id: string; title: string; sortOrder: number }>;
+  volumeError: string | null;
   archived: boolean;
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
   onGoPlotlines: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  openManuscriptChapter?: (chapterId: string | null) => void;
 }) {
   const { nodes, selected, selectedId, creating, draft, setDraft, plotlineIds, setPlotlineIds,
     errors, saving, saveError, deleteTarget, cancelDelete, select, startNew, save, moveNode,
-    reorder, askDelete, confirmDelete, discardOutlineEdits, dirty, conflict, missingVersion } =
+    reorder, askDelete, confirmDelete, discardOutlineEdits, createChapter, dirty, conflict, missingVersion } =
     useOutlineEditor({ projectId, snapshot, archived, refresh, onNotice, onDirtyChange });
   const blocked = archived || saving || missingVersion;
   const actionBlocked = blocked || dirty || conflict;
@@ -445,6 +452,9 @@ function OutlineBoard({
                     onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
                   />
                 </Field>
+                {!creating && <OutlineChapterAction node={selected} projectId={projectId} chapters={chapters} volumes={volumes} volumeError={volumeError}
+                  archived={archived} blocked={saving || dirty || conflict || missingVersion}
+                  dirty={dirty} saving={saving} onCreate={createChapter} onOpen={openManuscriptChapter} />}
                 {plotlines.length > 0 ? (
                   <fieldset className="novel-outline-plotlines">
                     <legend>关联剧情线</legend>
@@ -584,19 +594,20 @@ function treeCycleChildren(
 
 interface StoryPlanningPanelProps extends CreativeModuleProps {
   openManuscriptChapter?: (chapterId: string | null) => void;
+  initialTab?: PlanningTab;
 }
 
-export function StoryPlanningPanel({ projectId, projectName, archived, onNotice, switchModule, openManuscriptChapter }: StoryPlanningPanelProps) {
+export function StoryPlanningPanel({ projectId, projectName, archived, onNotice, switchModule, openManuscriptChapter, initialTab = "brief" }: StoryPlanningPanelProps) {
   const [plotlineDirty, setPlotlineDirty] = useState(false);
   const [briefDirty, setBriefDirty] = useState(false);
   const [outlineDirty, setOutlineDirty] = useState(false);
-  const [tab, setTab] = useState<PlanningTab>("brief");
-  const { snapshot, chapters, firstChapter, chapterOrderError, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
+  const [tab, setTab] = useState<PlanningTab>(initialTab);
+  const { snapshot, chapters, volumes, volumeError, firstChapter, chapterOrderError, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
   useEffect(() => {
-    setTab("brief");
+    setTab(initialTab);
     setBriefDirty(false);
     setPlotlineDirty(false); setOutlineDirty(false);
-  }, [projectId]);
+  }, [projectId, initialTab]);
 
   const firstLoadFailed = Boolean(loadError) && snapshot === null;
   const staleRefreshFailed = Boolean(loadError) && snapshot !== null;
@@ -698,10 +709,13 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 projectId={projectId}
                 snapshot={snapshot}
                 chapters={chapters}
+                volumes={volumes}
+                volumeError={volumeError}
                 archived={archived}
                 refresh={refresh}
                 onNotice={onNotice}
                 onGoPlotlines={() => setTab("plotlines")}
+                openManuscriptChapter={openManuscriptChapter}
               />
             </div>
           )}

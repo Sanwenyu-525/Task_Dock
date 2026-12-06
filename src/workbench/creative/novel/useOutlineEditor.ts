@@ -3,7 +3,7 @@ import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
 import { novelOutlineNodeSave, novelOutlineNodeMove, novelOutlineNodeDelete, novelOutlineNodeDeleteImpact, novelOutlineReorder } from "./ipc";
 import { canMoveOutlineNode, validateOutlineNodeDraft, type NovelOutlineNode, type OutlineNodeDraft, type NovelStoryPlanningSnapshot, type FieldErrors } from "./storyPlanning";
-import type { OutlineDeleteImpact } from "./outlineIpc";
+import { novelOutlineChapterCreate, type OutlineDeleteImpact } from "./outlineIpc";
 import { errorText } from "./shared";
 
 type Session = { id: string | null; creating: boolean; draft: OutlineNodeDraft; baseline: OutlineNodeDraft; ids: string[]; baselineIds: string[]; revision: number | undefined };
@@ -35,6 +35,7 @@ export function useOutlineEditor({ projectId, snapshot, archived, refresh, onNot
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<OutlineDeleteImpact | null>(null);
+  const [chapterToOpen, setChapterToOpen] = useState<{ id: string; open: (id: string) => void } | null>(null);
   const scopeRef = useRef({ projectId, generation: 0, active: true });
   if (scopeRef.current.projectId !== projectId) scopeRef.current = { projectId, generation: 0, active: true };
   const pending = useRef(false);
@@ -68,6 +69,11 @@ export function useOutlineEditor({ projectId, snapshot, archived, refresh, onNot
     setSession(sessionFor(nodes.find((node) => node.id === session?.id) ?? nodes[0], snapshot)); setErrors({}); setSaveError(null);
   }
   useModuleGuard({ id: `novel-story-planning-outline:${projectId}`, label: "大纲节点编辑", dirty: dirty || saving, discard: discardOutlineEdits });
+  useEffect(() => {
+    if (!chapterToOpen || saving || dirty) return;
+    setChapterToOpen(null);
+    chapterToOpen.open(chapterToOpen.id);
+  }, [chapterToOpen, saving, dirty]);
   async function run(task: (valid: () => boolean) => Promise<void>) {
     const scope = scopeRef.current; if (pending.current || !scope.active) return;
     const generation = scope.generation; const valid = () => scopeRef.current === scope && scope.active && scope.generation === generation;
@@ -99,6 +105,20 @@ export function useOutlineEditor({ projectId, snapshot, archived, refresh, onNot
       if (!valid()) return; writtenRevision.current = revision! + 1;
       setSession(sessionFor(rows.find((node) => node.id === id), { ...snapshot, outlineRevision: writtenRevision.current }));
       onNotice("ok", "大纲顺序已更新"); await refresh();
+    });
+  }
+  async function createChapter(openChapter: (chapterId: string) => void, volumeId: string | null = null) {
+    if (blocked || dirty || conflict || !selected || selected.nodeKind !== "chapter_ref" || !session) return;
+    await run(async (valid) => {
+      const result = await novelOutlineChapterCreate(projectId, selected.id, session.revision!, volumeId);
+      if (!valid()) return;
+      if (result.chapter.projectId !== projectId || result.node.id !== selected.id || result.node.targetChapterId !== result.chapter.id ||
+          !Number.isSafeInteger(result.node.revision)) throw new Error("未取得完整的建章结果，请重新读取大纲");
+      writtenRevision.current = result.node.revision;
+      setSession(sessionFor(result.node, { ...snapshot, outlineRevision: result.node.revision }));
+      onNotice("ok", result.created ? `已创建空白章节「${result.chapter.title}」并关联大纲` : `已关联章节「${result.chapter.title}」`);
+      await refresh();
+      if (valid()) setChapterToOpen({ id: result.chapter.id, open: openChapter });
     });
   }
   async function reorder(parent: string | null, ids: string[]) {
@@ -135,5 +155,5 @@ export function useOutlineEditor({ projectId, snapshot, archived, refresh, onNot
   return { nodes, selected, selectedId: session?.id ?? null, creating: session?.creating ?? false, draft: session?.draft ?? null,
     setDraft: (draft: OutlineNodeDraft) => setSession((s) => s ? { ...s, draft } : null), plotlineIds: session?.ids ?? [], setPlotlineIds,
     errors, saving, saveError, deleteTarget, cancelDelete: () => { if (!pending.current) setDeleteTarget(null); },
-    select, startNew, save, moveNode, reorder, askDelete, confirmDelete, discardOutlineEdits, dirty, conflict, missingVersion };
+    select, startNew, save, moveNode, createChapter, reorder, askDelete, confirmDelete, discardOutlineEdits, dirty, conflict, missingVersion };
 }

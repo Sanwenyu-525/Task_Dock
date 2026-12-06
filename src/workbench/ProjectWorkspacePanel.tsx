@@ -266,6 +266,7 @@ export default function ProjectWorkspacePanel({
   const [pendingManuscriptChapterId, setPendingManuscriptChapterId] = useState<string | null>(
     null,
   );
+  const [storyPlanningEntry, setStoryPlanningEntry] = useState<{ projectId: string; initialTab: "outline" } | null>(null);
   const [moduleSaveFailed, setModuleSaveFailed] = useState(false);
   /** 非正文模块有未保存表单时的离开确认文案；null = 未在询问。 */
   const [moduleLeaveLabel, setModuleLeaveLabel] = useState<string | null>(null);
@@ -703,6 +704,17 @@ export default function ProjectWorkspacePanel({
 
   const switchModuleRef = useRef(switchModule);
   switchModuleRef.current = switchModule;
+  useEffect(() => {
+    if (activeModule !== "storyPlanning") setStoryPlanningEntry(null);
+  }, [activeModule, selectedId]);
+  const openStoryOutline = () => {
+    if (!selectedId) return;
+    const entry = { projectId: selectedId, initialTab: "outline" as const };
+    setStoryPlanningEntry(entry);
+    void switchModule("storyPlanning").then((switched) => {
+      if (!switched) setStoryPlanningEntry((current) => current === entry ? null : current);
+    });
+  };
 
   /**
    * 专业模块请求「跳到正文并定位章节」（如出版页正文预览）。
@@ -1419,6 +1431,7 @@ export default function ProjectWorkspacePanel({
           registerFlush={registerManuscriptFlush}
           initialChapterId={pendingManuscriptChapterId}
           onInitialChapterApplied={() => setPendingManuscriptChapterId(null)}
+          onOpenOutline={openStoryOutline}
           immersiveMode={immersiveMode}
         />
       )}
@@ -1443,7 +1456,7 @@ export default function ProjectWorkspacePanel({
           switchModule={(id) => switchModule(id as WorkspaceModuleId)}
           // 仅运行时透传的专业模块扩展（不进入 CreativeModuleProps 公共契约）：
           // 出版页「正文预览 / 新建」需要跳正文并定位章节。
-          {...{ openManuscriptChapter }}
+          {...{ openManuscriptChapter, ...(storyPlanningEntry?.projectId === project.id ? { initialTab: storyPlanningEntry.initialTab } : {}) }}
           navigationRequest={creativeNavigation}
           onNavigationConsumed={consumeCreativeNavigation}
           navigateTo={navigateToCreative}

@@ -409,6 +409,12 @@ Breaking Change: No。旧impl保持兼容，IPC增加可选版本/指纹参数�
 
 本批验证：后端定向12项、隔离全小说220项、Agent Access496项、显式真实CLI进程专项1项、前端十一文件69项与独立TypeScript通过；当前工作树Rust检查通过。本机CLI补验五类写Operation的聚合指针、提交版本及只读拒绝无变更。全仓TypeScript仍受其他任务NavIcons测试未使用变量阻断；文档链接/命令严格检查通过，完整治理检查受迁移解析器阻断。原生、通用联合及旧读取补充尚未完成，证据见[开发记录](../development/novel-story-planning-cli.md)。
 
+### 从章节引用创建正文（桌面 IPC）
+
+`novel_outline_chapter_create({projectId,nodeId,expectedRevision,volumeId?})` 返回 `{chapter,node,created}`。`chapter` 是章节摘要，`node` 含当前大纲版本和剧情线关联。未绑定的已保存 `chapter_ref` 要求最新大纲版本，服务在一个事务里以节点标题创建空章、更新目标章节并推进大纲版本。传卷 ID 时追加到同项目卷末，省略时追加到未分卷末尾。
+
+对已绑定节点重试返回已有章和 `created=false`。归档写入、跨项目、错误节点类型和未绑定节点的过期请求被拒绝。桌面通过已有章节读取路径打开已关联正文，归档时可查看。沿用现有表与版本资源。Breaking Change: No。
+
 ## 时间线 CLI、共享版本与删除确认（2026-12-03）
 
 新增CLI-only `novel.timeline_event.get/save/links_set/delete_impact/delete`、`novel.timeline_relation.get/save/delete_impact/delete`、`novel.event_presentation.get/save/delete_impact/delete`。共13个Operation定义，覆盖七项既有写业务；累计 **69/79，仍有10项待接通**。运行时 `domain ops` 小说定义共99项，与79业务基准分开统计，不默认扩展MCP/REST/import。

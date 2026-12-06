@@ -1,7 +1,13 @@
 import { creativeInvoke } from "../ipc";
 import type { NovelOutlineNode, OutlineNodeDraft, NovelNodePlotlineLink } from "./storyPlanning";
+import type { NovelChapterSummary } from "./types";
 
 export interface SavedOutlineNode extends NovelOutlineNode { revision: number; plotlineIds: string[] }
+export function novelOutlineChapterCreate(projectId: string, nodeId: string, expectedRevision: number, volumeId?: string | null) {
+  return creativeInvoke<{ chapter: NovelChapterSummary; node: SavedOutlineNode; created: boolean }>("novel_outline_chapter_create", {
+    projectId, nodeId, expectedRevision, volumeId: volumeId ?? null,
+  });
+}
 export interface OutlineDeleteImpact {
   projectId: string;
   target: SavedOutlineNode;

@@ -62,6 +62,7 @@ import {
 import { errorMessage } from "../lib/errors";
 import { elapsedMs, manuscriptTrace } from "./manuscriptDiagnostics";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
+import { readManuscriptResume, useManuscriptResume } from "./creative/novel/useManuscriptResume";
 
 const AUTOSAVE_MS = 900;
 const EXTERNAL_KINDS = ["novel.volume", "novel.chapter"];
@@ -142,6 +143,8 @@ export interface NovelManuscriptPanelProps {
   initialChapterId?: string | null;
   /** 已消费 initialChapterId；父级据此清掉暂存的章节 ID，避免下次进入反复跳转。 */
   onInitialChapterApplied?: () => void;
+  /** 交给壳层执行离开前落盘，并定位故事规划的大纲页。 */
+  onOpenOutline?: () => void;
   /**
    * 壳层沉浸模式：进入时自动收起目录与资料栏，退出时恢复进入前状态。
    * 不改变项目 key 与保存事务，组件不重挂。
@@ -188,6 +191,7 @@ export default function NovelManuscriptPanel({
   registerFlush,
   initialChapterId,
   onInitialChapterApplied,
+  onOpenOutline,
   immersiveMode = false,
 }: NovelManuscriptPanelProps) {
   const [volumes, setVolumes] = useState<NovelVolume[]>([]);
@@ -279,6 +283,9 @@ export default function NovelManuscriptPanel({
    */
   const [editorEngaged, setEditorEngaged] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const initialFocusRef = useRef(Boolean(initialChapterId));
+  const rememberPosition = useManuscriptResume(projectId, selectedId,
+    chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading && (Boolean(draft.trim()) || editorEngaged), textareaRef, initialFocusRef.current);
   const treeScrollRef = useRef<HTMLDivElement | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
   const previousFrameWidth = useRef<number | null>(null);
@@ -599,6 +606,9 @@ export default function NovelManuscriptPanel({
       setVolumes(volumeResult.volumes);
       setChapters(chapterResult.chapters);
       const requested = initialAppliedRef.current ? null : initialChapterIdRef.current;
+      const rememberedId = readManuscriptResume(projectId)?.chapterId;
+      const remembered = chapterResult.chapters.find((c) => c.id === rememberedId && c.projectId === projectId);
+      if (!selectedRef.current && !requested && remembered) initialFocusRef.current = true;
       setSelectedId((current) => {
         if (requested) {
           // 必须同时校验章节存在且属于当前项目：不能把上一项目的 ID 当成有效目标。
@@ -609,7 +619,7 @@ export default function NovelManuscriptPanel({
           return target?.id ?? chapterResult.chapters[0]?.id ?? null;
         }
         if (current && chapterResult.chapters.some((c) => c.id === current)) return current;
-        return chapterResult.chapters[0]?.id ?? null;
+        return remembered?.id ?? chapterResult.chapters[0]?.id ?? null;
       });
       if (requested) {
         initialAppliedRef.current = true;
@@ -952,6 +962,7 @@ export default function NovelManuscriptPanel({
         if (!mountedRef.current || token !== chapterTokenRef.current) return;
         setChapter(result.chapter);
         setDraft(result.chapter.content);
+        if (initialFocusRef.current) setEditorEngaged(true);
         savedRef.current = result.chapter.content;
         // 读取时的正文哈希就是本次编辑会话的保存基线。
         shaRef.current = result.chapter.contentSha256 ?? null;
@@ -2430,6 +2441,8 @@ export default function NovelManuscriptPanel({
                   )}
                 </nav>
                 <div className="novel-msx-head-right">
+                  {onOpenOutline && <button type="button" className="ws-btn" disabled={archived || busy || chapterLoading}
+                    onClick={onOpenOutline}>按大纲写下一章</button>}
                   <span
                     className="novel-msx-pill"
                     data-tone={savePill.tone}
@@ -2567,8 +2580,11 @@ export default function NovelManuscriptPanel({
                   spellCheck={false}
                   placeholder="在这里写正文…（纯文本，自动保存）"
                   aria-label={`${chapter?.title ?? "章节"}正文`}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={() => {
+                  onChange={(e) => { setDraft(e.target.value); rememberPosition(e.currentTarget); }}
+                  onSelect={(e) => rememberPosition(e.currentTarget)}
+                  onScroll={(e) => rememberPosition(e.currentTarget)}
+                  onBlur={(e) => {
+                    rememberPosition(e.currentTarget);
                     if (!archived) void flushRef.current();
                   }}
                 />

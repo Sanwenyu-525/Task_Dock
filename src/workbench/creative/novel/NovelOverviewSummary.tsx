@@ -75,6 +75,7 @@ import type { NovelTimelineEvent } from "./timelineScene";
 import { formatLocalizedDate } from "../../../i18n/format";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { useNovelGoalEditor, MAX_TARGET_WORDS } from "./useNovelGoalEditor";
+import { readManuscriptResume } from "./useManuscriptResume";
 import "./novelOverview.css";
 
 const EXTERNAL_KINDS = ["novel.project_goal", "novel.chapter", "novel.volume", "novel.character", "novel.worldview", "novel.story_brief", "novel.outline", "novel.plotlines", "novel.timeline"];
@@ -615,6 +616,14 @@ export function NovelOverviewSummary({
   }, [stats, targetWords]);
 
   const lastChapter = stats?.lastChapter ?? null;
+  const resumeId = readManuscriptResume(projectId)?.chapterId;
+  const resumeChapter = chapters.find((row) => row.projectId === projectId && row.id === resumeId);
+  const resumeUnconfirmed = Boolean(resumeId) && !resumeChapter && (chaptersState !== "ready" || chaptersTruncated);
+  const resumeLoading = resumeUnconfirmed && chaptersState === "loading";
+  const continueChapter = resumeChapter ? {
+    ...resumeChapter, chapterId: resumeChapter.id,
+    volumeTitle: volumes.find((row) => row.id === resumeChapter.volumeId)?.title ?? null,
+  } : lastChapter;
 
   const sortedChapters = useMemo(
     () => chapters.slice().sort((a, b) => a.sortOrder - b.sortOrder),
@@ -836,6 +845,7 @@ export function NovelOverviewSummary({
         ? `故事企划读取失败：${storySummaryError}`
         : "故事企划读取失败，可到「故事企划」重试或补全。";
     }
+    if (brief) return archived ? "项目已归档，故事企划尚未填写一句话梗概。" : "故事企划已建立，补充一句话梗概，让概览先立住整本书的方向。";
     if (archived) return "项目已归档，故事企划暂未填写。";
     return "还没有故事企划。补一句话梗概，让概览先立住整本书的方向。";
   }, [archived, brief, briefFailed, extrasLoading, projectNote, storySummaryError]);
@@ -1080,6 +1090,239 @@ export function NovelOverviewSummary({
           </div>
         </section>
 
+        {/* ── 继续创作 + 创作进度 ──────────────────────────────────── */}
+        {showFullOverview && (
+        <div className="novel-ov-row novel-ov-row--top">
+          <section className="novel-ov-card novel-ov-continue" aria-label="继续创作">
+            <header className="novel-ov-card-head">
+              <h3>
+                <PenLine size={14} aria-hidden="true" /> 继续创作
+              </h3>
+            </header>
+            <div className="novel-ov-continue-body">
+              <span className="novel-ov-continue-icon" aria-hidden="true">
+                <BookOpenText size={20} />
+              </span>
+              <div className="novel-ov-continue-main">
+                {resumeUnconfirmed ? (
+                  <>
+                    <strong className="novel-ov-continue-title">{resumeLoading ? "正在读取上次写作位置…" : "上次写作位置暂未确认"}</strong>
+                    <span className="novel-ov-continue-meta">{resumeLoading ? "确认章节后即可回到停笔处。" : chaptersError ?? "章节列表未完整读取，请重新读取后继续。"}</span>
+                    {!resumeLoading && <button type="button" className="novel-ov-inline-link" onClick={() => loadStructure(projectRef.current)}>重新读取章节</button>}
+                  </>
+                ) : continueChapter ? (
+                  <>
+                    <span className="novel-ov-chip">{resumeChapter ? "上次写作" : "最近保存"}</span>
+                    <strong className="novel-ov-continue-title" title={continueChapter.title}>
+                      {continueChapter.title}
+                    </strong>
+                    <span className="novel-ov-continue-volume">
+                      {continueChapter.volumeTitle || "未分卷"}
+                    </span>
+                    <span className="novel-ov-continue-meta">
+                      上次编辑：{formatActivityTime(continueChapter.updatedAt)}
+                      <span className="novel-ov-sep" aria-hidden="true">|</span>
+                      {formatCount(continueChapter.wordCount)} 字
+                    </span>
+                  </>
+                ) : statsFailed ? (
+                  <>
+                    <strong className="novel-ov-continue-title">最近章节读取失败</strong>
+                    <span className="novel-ov-continue-meta">
+                      统计未返回，稍后重试即可恢复最近章节。
+                    </span>
+                    <button
+                      type="button"
+                      className="novel-ov-inline-link"
+                      onClick={() => void load(projectRef.current)}
+                    >
+                      重试统计
+                    </button>
+                  </>
+                ) : statsReady ? (
+                  <>
+                    <strong className="novel-ov-continue-title">还没有章节</strong>
+                    <span className="novel-ov-continue-meta">从第一章开始，让这本书真正开始。</span>
+                  </>
+                ) : (
+                  <>
+                    <strong className="novel-ov-continue-title">正在读取最近章节…</strong>
+                    <span className="novel-ov-continue-meta">统计返回后会显示上次保存的章节。</span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="ws-btn ws-btn-primary novel-ov-continue-btn"
+                disabled={resumeUnconfirmed}
+                aria-busy={resumeLoading}
+                onClick={() => {
+                  if (resumeUnconfirmed) return;
+                  if (continueChapter) onOpenManuscript(continueChapter.chapterId);
+                  else onOpenManuscript();
+                }}
+              >
+                <BookOpen size={13} aria-hidden="true" />
+                {resumeLoading ? "读取中…" : resumeUnconfirmed ? "暂不可继续" : continueChapter ? (archived ? "查看正文" : "打开正文") : archived ? "查看正文" : "开始写作"}
+                <ChevronRight size={12} aria-hidden="true" />
+              </button>
+            </div>
+            {error && statsReady && (
+              <p className="novel-ov-note novel-ov-note--warn">最近章节来自上次读取，统计刷新失败。</p>
+            )}
+          </section>
+
+          <section className="novel-ov-card novel-ov-progress" aria-label="创作进度">
+            <header className="novel-ov-card-head">
+              <h3>
+                <Target size={14} aria-hidden="true" /> 创作进度
+              </h3>
+              <button
+                type="button"
+                className="novel-ov-link"
+                disabled={!onOpenModule}
+                onClick={() => onOpenModule?.("manuscript")}
+              >
+                查看详细进度 <ChevronRight size={12} aria-hidden="true" />
+              </button>
+            </header>
+
+            {statsFailed ? (
+              <div className="novel-ov-local-error" role="alert">
+                <span>创作进度读取失败：{error}</span>
+                <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void load(projectRef.current)}>
+                  重试
+                </button>
+              </div>
+            ) : statsReady ? (
+              <>
+                <div className="novel-ov-overall">
+                  <div className="novel-ov-overall-head">
+                    <span>
+                      <BookOpenText size={12} aria-hidden="true" /> {overallLabel}
+                    </span>
+                    <strong>{formatPercent(overallPercent)}</strong>
+                  </div>
+                  {overallPercent !== null ? (
+                    <div
+                      className="novel-ov-bar novel-ov-bar--overall"
+                      role="progressbar"
+                      aria-label={rate !== null ? "全书目标完成率" : "章节完成度"}
+                      aria-valuemin={0}
+                      aria-valuemax={Math.max(100, overallPercent)}
+                      aria-valuenow={Math.max(0, overallPercent)}
+                      aria-valuetext={formatPercent(overallPercent)}
+                    >
+                      <span style={{ width: `${Math.min(100, Math.max(0, overallPercent))}%` }} />
+                    </div>
+                  ) : (
+                    <p className="novel-ov-note">
+                      {stats.chapters === 0
+                        ? "还没有章节，章节完成度暂不可计算。"
+                        : "章节列表与统计不一致或超过防御上限，暂不计算全量完成度。"}
+                    </p>
+                  )}
+                </div>
+
+                {volumeRows.length > 0 ? (
+                  <ul className="novel-ov-volume-progress">
+                    {volumeRows.map((volume) => (
+                      <li key={volume.id} className="novel-ov-vp-row">
+                        <span className="novel-ov-vp-icon" aria-hidden="true">
+                          <Layers3 size={12} />
+                        </span>
+                        <span className="novel-ov-vp-title" title={volume.title}>
+                          {volume.title}
+                        </span>
+                        {volume.completion !== null ? (
+                          <span
+                            className="novel-ov-bar novel-ov-bar--volume"
+                            role="progressbar"
+                            aria-label={`${volume.title}章节完成度`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={Math.min(100, Math.max(0, volume.completion))}
+                            aria-valuetext={formatPercent(volume.completion)}
+                          >
+                            <span
+                              style={{
+                                width: `${Math.min(100, Math.max(0, volume.completion))}%`,
+                              }}
+                            />
+                          </span>
+                        ) : (
+                          <span
+                            className="novel-ov-bar novel-ov-bar--volume"
+                            data-empty="true"
+                            role="img"
+                            aria-label={`${volume.title}尚无章节或数据未完整读取`}
+                          />
+                        )}
+                        <span
+                          className="novel-ov-vp-percent"
+                          title={
+                            volume.chapters.length > 0
+                              ? `${volume.written} / ${volume.chapters.length} 章有正文`
+                              : "尚无章节"
+                          }
+                        >
+                          {formatPercent(volume.completion)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="novel-ov-note">
+                    还没有分卷。可先在正文里新建卷，或从未分卷章节开始。
+                  </p>
+                )}
+
+                {stats.chapters === 0 ? (
+                  <p className="novel-ov-note">
+                    这本书还没有章节：分卷、章节与字数都会在正文保存后自动累计。
+                  </p>
+                ) : weekly ? (
+                  <div className="novel-ov-rhythm-inline">
+                    <div className="novel-ov-rhythm-inline-head">
+                      <span className="novel-ov-chip">近 7 天保存</span>
+                      <strong>{formatCount(stats.recentWords)} 字</strong>
+                      <span className="novel-ov-note">{stats.recentChapters} 章有保存</span>
+                    </div>
+                    <div
+                      className="novel-ov-rhythm-spark"
+                      role="img"
+                      aria-label="近 7 天每天有保存记录的章节数"
+                    >
+                      {weekly.days.map((day, index) => (
+                        <span
+                          className="novel-ov-rhythm-spark-col"
+                          key={day.date.toISOString()}
+                          title={`周${day.label}：${day.chapters} 章有保存`}
+                        >
+                          <span
+                            style={{ height: `${(day.chapters / weekly.max) * 100}%` }}
+                            data-today={index === weekly.days.length - 1 ? "true" : "false"}
+                          />
+                        </span>
+                      ))}
+                    </div>
+                    <p className="novel-ov-note">按章节保存日期汇总，不代表新增字数。</p>
+                  </div>
+                ) : (
+                  <p className="novel-ov-note novel-ov-note--warn">
+                    {chaptersTruncated
+                      ? `章节列表超过 5000 条防御上限（统计共 ${formatCount(stats.chapters)} 章），完成度与近 7 天明细不按部分列表计算。`
+                      : "章节明细读取失败，章节完成度与近 7 天明细暂不可用。"}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="novel-ov-note">正在读取创作进度…</p>
+            )}
+          </section>
+        </div>
+        )}
+
         {error && (
           <div className="novel-ov-error" role="alert">
             <span>
@@ -1282,228 +1525,6 @@ export function NovelOverviewSummary({
 
         {showFullOverview && (
           <>
-
-        {/* ── 继续创作 + 创作进度 ──────────────────────────────────── */}
-        <div className="novel-ov-row novel-ov-row--top">
-          <section className="novel-ov-card novel-ov-continue" aria-label="继续创作">
-            <header className="novel-ov-card-head">
-              <h3>
-                <PenLine size={14} aria-hidden="true" /> 继续创作
-              </h3>
-            </header>
-            <div className="novel-ov-continue-body">
-              <span className="novel-ov-continue-icon" aria-hidden="true">
-                <BookOpenText size={20} />
-              </span>
-              <div className="novel-ov-continue-main">
-                {lastChapter ? (
-                  <>
-                    <span className="novel-ov-chip">最近保存</span>
-                    <strong className="novel-ov-continue-title" title={lastChapter.title}>
-                      {lastChapter.title}
-                    </strong>
-                    <span className="novel-ov-continue-volume">
-                      {lastChapter.volumeTitle || "未分卷"}
-                    </span>
-                    <span className="novel-ov-continue-meta">
-                      上次编辑：{formatActivityTime(lastChapter.updatedAt)}
-                      <span className="novel-ov-sep" aria-hidden="true">|</span>
-                      {formatCount(lastChapter.wordCount)} 字
-                    </span>
-                  </>
-                ) : statsFailed ? (
-                  <>
-                    <strong className="novel-ov-continue-title">最近章节读取失败</strong>
-                    <span className="novel-ov-continue-meta">
-                      统计未返回，稍后重试即可恢复最近章节。
-                    </span>
-                    <button
-                      type="button"
-                      className="novel-ov-inline-link"
-                      onClick={() => void load(projectRef.current)}
-                    >
-                      重试统计
-                    </button>
-                  </>
-                ) : statsReady ? (
-                  <>
-                    <strong className="novel-ov-continue-title">还没有章节</strong>
-                    <span className="novel-ov-continue-meta">从第一章开始，让这本书真正开始。</span>
-                  </>
-                ) : (
-                  <>
-                    <strong className="novel-ov-continue-title">正在读取最近章节…</strong>
-                    <span className="novel-ov-continue-meta">统计返回后会显示上次保存的章节。</span>
-                  </>
-                )}
-              </div>
-              <button
-                type="button"
-                className="ws-btn ws-btn-primary novel-ov-continue-btn"
-                onClick={() => {
-                  if (lastChapter) onOpenManuscript(lastChapter.chapterId);
-                  else onOpenManuscript();
-                }}
-              >
-                <BookOpen size={13} aria-hidden="true" />
-                {lastChapter ? (archived ? "查看正文" : "打开正文") : archived ? "查看正文" : "开始写作"}
-                <ChevronRight size={12} aria-hidden="true" />
-              </button>
-            </div>
-            {error && statsReady && (
-              <p className="novel-ov-note novel-ov-note--warn">最近章节来自上次读取，统计刷新失败。</p>
-            )}
-          </section>
-
-          <section className="novel-ov-card novel-ov-progress" aria-label="创作进度">
-            <header className="novel-ov-card-head">
-              <h3>
-                <Target size={14} aria-hidden="true" /> 创作进度
-              </h3>
-              <button
-                type="button"
-                className="novel-ov-link"
-                disabled={!onOpenModule}
-                onClick={() => onOpenModule?.("manuscript")}
-              >
-                查看详细进度 <ChevronRight size={12} aria-hidden="true" />
-              </button>
-            </header>
-
-            {statsFailed ? (
-              <div className="novel-ov-local-error" role="alert">
-                <span>创作进度读取失败：{error}</span>
-                <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void load(projectRef.current)}>
-                  重试
-                </button>
-              </div>
-            ) : statsReady ? (
-              <>
-                <div className="novel-ov-overall">
-                  <div className="novel-ov-overall-head">
-                    <span>
-                      <BookOpenText size={12} aria-hidden="true" /> {overallLabel}
-                    </span>
-                    <strong>{formatPercent(overallPercent)}</strong>
-                  </div>
-                  {overallPercent !== null ? (
-                    <div
-                      className="novel-ov-bar novel-ov-bar--overall"
-                      role="progressbar"
-                      aria-label={rate !== null ? "全书目标完成率" : "章节完成度"}
-                      aria-valuemin={0}
-                      aria-valuemax={Math.max(100, overallPercent)}
-                      aria-valuenow={Math.max(0, overallPercent)}
-                      aria-valuetext={formatPercent(overallPercent)}
-                    >
-                      <span style={{ width: `${Math.min(100, Math.max(0, overallPercent))}%` }} />
-                    </div>
-                  ) : (
-                    <p className="novel-ov-note">
-                      {stats.chapters === 0
-                        ? "还没有章节，章节完成度暂不可计算。"
-                        : "章节列表与统计不一致或超过防御上限，暂不计算全量完成度。"}
-                    </p>
-                  )}
-                </div>
-
-                {volumeRows.length > 0 ? (
-                  <ul className="novel-ov-volume-progress">
-                    {volumeRows.map((volume) => (
-                      <li key={volume.id} className="novel-ov-vp-row">
-                        <span className="novel-ov-vp-icon" aria-hidden="true">
-                          <Layers3 size={12} />
-                        </span>
-                        <span className="novel-ov-vp-title" title={volume.title}>
-                          {volume.title}
-                        </span>
-                        {volume.completion !== null ? (
-                          <span
-                            className="novel-ov-bar novel-ov-bar--volume"
-                            role="progressbar"
-                            aria-label={`${volume.title}章节完成度`}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={Math.min(100, Math.max(0, volume.completion))}
-                            aria-valuetext={formatPercent(volume.completion)}
-                          >
-                            <span
-                              style={{
-                                width: `${Math.min(100, Math.max(0, volume.completion))}%`,
-                              }}
-                            />
-                          </span>
-                        ) : (
-                          <span
-                            className="novel-ov-bar novel-ov-bar--volume"
-                            data-empty="true"
-                            role="img"
-                            aria-label={`${volume.title}尚无章节或数据未完整读取`}
-                          />
-                        )}
-                        <span
-                          className="novel-ov-vp-percent"
-                          title={
-                            volume.chapters.length > 0
-                              ? `${volume.written} / ${volume.chapters.length} 章有正文`
-                              : "尚无章节"
-                          }
-                        >
-                          {formatPercent(volume.completion)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="novel-ov-note">
-                    还没有分卷。可先在正文里新建卷，或从未分卷章节开始。
-                  </p>
-                )}
-
-                {stats.chapters === 0 ? (
-                  <p className="novel-ov-note">
-                    这本书还没有章节：分卷、章节与字数都会在正文保存后自动累计。
-                  </p>
-                ) : weekly ? (
-                  <div className="novel-ov-rhythm-inline">
-                    <div className="novel-ov-rhythm-inline-head">
-                      <span className="novel-ov-chip">近 7 天保存</span>
-                      <strong>{formatCount(stats.recentWords)} 字</strong>
-                      <span className="novel-ov-note">{stats.recentChapters} 章有保存</span>
-                    </div>
-                    <div
-                      className="novel-ov-rhythm-spark"
-                      role="img"
-                      aria-label="近 7 天每天有保存记录的章节数"
-                    >
-                      {weekly.days.map((day, index) => (
-                        <span
-                          className="novel-ov-rhythm-spark-col"
-                          key={day.date.toISOString()}
-                          title={`周${day.label}：${day.chapters} 章有保存`}
-                        >
-                          <span
-                            style={{ height: `${(day.chapters / weekly.max) * 100}%` }}
-                            data-today={index === weekly.days.length - 1 ? "true" : "false"}
-                          />
-                        </span>
-                      ))}
-                    </div>
-                    <p className="novel-ov-note">按章节保存日期汇总，不代表新增字数。</p>
-                  </div>
-                ) : (
-                  <p className="novel-ov-note novel-ov-note--warn">
-                    {chaptersTruncated
-                      ? `章节列表超过 5000 条防御上限（统计共 ${formatCount(stats.chapters)} 章），完成度与近 7 天明细不按部分列表计算。`
-                      : "章节明细读取失败，章节完成度与近 7 天明细暂不可用。"}
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="novel-ov-note">正在读取创作进度…</p>
-            )}
-          </section>
-        </div>
 
         {/* ── 卷章结构 + 最近编辑 ──────────────────────────────────── */}
         <div className="novel-ov-row novel-ov-row--bottom">

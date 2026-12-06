@@ -6,9 +6,7 @@
 //! - 章节是弱引用（删除章节后节点保留、目标置空）；
 //! - Plotline 独立存储，与节点多对多；
 //! - 归档项目读取允许、写入拒绝；父链循环与跨项目引用在命令事务内校验。
-//!
-//! 本文件不注册 Agent operation，也不写正文：大纲调整不自动改正文。
-
+//! 大纲调整不自动改正文；显式按章纲创建空章与绑定在同一事务完成。
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -1244,3 +1242,5 @@ pub use outline_order::{
 };
 mod outline_reads;
 pub use outline_reads::{outline_delete_impact_in_conn, outline_node_detail_in_conn};
+mod outline_chapter;
+pub use outline_chapter::*;

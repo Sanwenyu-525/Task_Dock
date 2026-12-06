@@ -12,6 +12,8 @@ type Data = {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
   chapters: NovelChapterSummary[];
+  volumes: Array<{ id: string; title: string; sortOrder: number }>;
+  volumeError: string | null;
   firstChapter: NovelChapterSummary | null;
   chapterOrderError: string | null;
 };
@@ -49,6 +51,9 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
           ? "未取得分卷顺序，请到正文目录选择章节。" : null);
       setData({
         projectId, snapshot, chapters: chapters.chapters, chapterOrderError,
+        volumes: volumeResult.value?.volumes ?? [],
+        volumeError: volumeResult.error || (volumeResult.value?.truncated ? "分卷列表未完整读取，请重新读取。"
+          : !Array.isArray(volumeResult.value?.volumes) ? "未取得分卷列表，请重新读取。" : null),
         firstChapter: chapterOrderError ? null : firstPublicationChapter(chapters.chapters, volumeResult.value!.volumes),
       });
     } catch (error) {
@@ -74,6 +79,7 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
   const current = data?.projectId === projectId ? data : null;
   return {
     snapshot: current?.snapshot ?? null, chapters: current?.chapters ?? [],
+    volumes: current?.volumes ?? [], volumeError: current?.volumeError ?? null,
     firstChapter: current?.firstChapter ?? null, chapterOrderError: current?.chapterOrderError ?? null,
     loading, loadError, load, refresh,
   };

@@ -2297,6 +2297,7 @@ pub fn run() {
             commands::novel_story_planning::novel_story_planning_summary,
             commands::novel_story_planning::novel_story_brief_save,
             commands::novel_story_planning::novel_outline_node_save,
+            commands::novel_story_planning::novel_outline_chapter_create,
             commands::novel_story_planning::novel_outline_node_delete,
             commands::novel_story_planning::novel_outline_node_move,
             commands::novel_story_planning::novel_outline_reorder,
