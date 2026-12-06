@@ -190,6 +190,17 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
 | `development.build_trace.list` | `taskdock_development_list_build_trace` | `GET development/build-trace?task_id=ID` | `development build-trace list --task-id ID` |
 | `game.build.create` | `taskdock_game_create_build` | `POST game/builds` | `game build create` |
 | `game.test.create` | `taskdock_game_create_test` | `POST game/tests` | `game test create` |
+| `game.lifecycle.get` | — | — | `game lifecycle get` |
+| `game.lifecycle.history` | — | — | `game lifecycle history` |
+| `game.lifecycle.record` | — | — | `game lifecycle record` |
+| `game.lifecycle.review` | — | — | `game lifecycle review`（本机审批） |
+| `game.lifecycle.iterate` | — | — | `game lifecycle iterate` |
+| `game.content.object.list` | — | — | `game content list` |
+| `game.content.object.get` | — | — | `game content get` |
+| `game.content.object.save` | — | — | `game content save` |
+| `game.design.version.list` | — | — | `game design list` |
+| `game.design.version.create` | — | — | `game design create` |
+| `game.design.version.approve` | — | — | `game design approve`（本机审批） |
 | `general.milestone.save` | `taskdock_general_save_milestone` | `POST general/milestones` | `general milestone save` |
 | `development.task_link.create` | `taskdock_development_create_task_link` | `POST development/task-links` | `development task-link create` |
 
@@ -200,6 +211,7 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
   通过 `verificationStatus=unverified` 表明验证状态。提交测试时可关联当前项目的构建。
   资源保存只登记安全的项目相对引用，不读取文件，未知大小与修改时间返回 `sizeBytes=0`、
   `modifiedAt=""`；旧绝对路径登记仍由桌面管理。
+  生命周期与策划命令按项目授权，覆盖阶段证据、审批、发布回执、反馈回流、对象和设计版本。参数见 [CLI 规范](cli-specification.md#游戏研发生命周期)。
 - **通用**保存 `general_milestones`。创建省略 `id` 与 `expected_revision`，更新提供两者。
   必填 `title`，可选 `target_date`、`status`、`note` 和 `sort_order`。更新省略字段时保留
   原值与既有任务、事项关联，空字符串可清除日期或备注。资料可新建无内嵌凭据的 HTTP(S) 链接，

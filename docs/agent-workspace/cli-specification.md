@@ -206,9 +206,9 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 
 `taskdock domain manifest --project-id ID --json` 可查询当前项目的领域能力。
 游戏、通用、开发命令见[功能矩阵](feature-matrix.md)。读取列表用 `--limit` 和 `--offset`。
-新增写命令用 `--payload JSON`，对象字段与 [REST 请求体](rest-api-specification.md)一致。
+同时开放 REST 的写命令使用 [REST 请求体](rest-api-specification.md)约定的字段。CLI 专属命令的参数见下文。
 注册 Agent 应为每次逻辑写入使用独立的 `--request-id`，遇到超时以原 ID 和原载荷重试。
-领域写入取得幂等执行权后才记录操作。重放已提交结果或收到在途冲突时，操作历史保留原记录。
+注册 Agent 的领域写入取得幂等执行权后才记录操作。重放已提交结果或收到在途冲突时，操作历史保留原记录。
 
 领域命令结构（与 `domain_cli.rs` 错误提示一致，五个组同一格式）：
 
@@ -216,7 +216,7 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 taskdock domain manifest|ops --project-id ID
 taskdock novel <volume|chapter|character|worldview|ref> <action> --project-id ID
 taskdock comic <episode|shot|media|character|scene> <action> --project-id ID
-taskdock game <facts|asset|build|test> <action> --project-id ID
+taskdock game <facts|asset|build|test|handoff|delivery|lifecycle|content|design> <action> --project-id ID
 taskdock general <milestone|material|stats> <action> --project-id ID
 taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link|item> <action> --project-id ID
 ```
@@ -245,6 +245,44 @@ taskdock development build-trace list --project-id <开发项目ID> --task-id <�
 更新时提供两者；从资源列表或资料详情/列表取得 `revision`。载荷上限分别为 16 KiB、32 KiB。
 游戏只登记项目相对引用，资料只新建无内嵌凭据的 HTTP(S) 链接；字段、缺省保留与目标安全规则
 见 [REST 请求体](rest-api-specification.md)。构建追溯为已有任务构建关联的分页只读摘要，不产生构建或验收结论。
+
+### 游戏研发生命周期
+
+`taskdock project create --kind game --dir-mode metadata_only --name ...` 建立游戏项目。`project item` 管理事项，`game content` 管理策划对象，`game design` 管理设计版本，`game lifecycle` 管理项目阶段。生命周期与策划的新增操作通过 CLI 开放，并出现在 `domain manifest`。读取要求 `projects.read`，写入要求 `projects.write`，注册 Agent 均须取得项目授权。新增写命令使用 camelCase，证据登记载荷上限 96 KiB，内容保存上限 1 MiB，其余上限 16 KiB。阶段评审与设计版本批准要求本机用户身份。
+
+| 命令组 | 子命令 | 参数与结果 |
+| --- | --- | --- |
+| `game lifecycle` | `get` | 返回当前 `stage`、`iteration`、`revision`、`gate` 及最近记录 |
+| `game lifecycle` | `history` | `--before-revision N` 为可选游标，按 `nextBeforeRevision` 向前翻页，每页最多 100 条活动 |
+| `game lifecycle` | `record` | `expectedRevision`、`kind`、`title`、`details`、`source`，可选 `referenceId` 与含时区的 `occurredAt`。发布计划要求 `version`、`channel`、`rollbackPlan`、`artifactRef` 和 `artifactSha256`，发布回执要求 `artifactSha256` |
+| `game lifecycle` | `review` | `expectedRevision`、`decision`（`approve` 或 `revise`）、`reason` |
+| `game lifecycle` | `iterate` | `expectedRevision`、`targetStage`、`reason`，可按业务规则携带 `feedbackId` 和 `itemId` |
+| `game content` | `list` / `get` | 列表可用 `--object-type`、`--keyword`、`--limit` 与 `--offset`。详情要求 `--object-id`，返回 `object` 与机制 `parameters` |
+| `game content` | `save` | 必填 `objectType`、`name`，可选 `slug`、`summary`、`parentObjectId`、`sortOrder`、`fields`、`parameterRows`。更新携带 `id`、当前 `expectedRevision` 和完整对象编辑字段 |
+| `game design` | `list` | `--object-id` 加分页参数，返回版本 ID、状态、设计快照及 `contentHash` |
+| `game design` | `create` | `objectId`、当前对象 `expectedRevision`、可选 `summary`，保存当前对象的设计草案快照 |
+| `game design` | `approve` | 已阅读版本的 `id` 和 `expectedContentHash`，指纹变更后需重新核对 |
+
+新项目从 `concept` 开始，后续为 `pre_production`、`prototype`、`vertical_slice`、`production`、`alpha`、`beta`、`release`、`live_ops`、`retired`。阶段门禁要求以 `gate.requirements` 的当前响应为准。`brief` 对应立项材料，`design` 可关联已批准的本项目设计版本。`build` 和 `test` 使用 `game build create` 与 `game test create` 返回的台账 ID，测试须与同一候选构建对应。构建和测试登记保留 `unverified` 来源信息，阶段批准会保留人工审核意见。
+
+生命周期写命令返回更新后的阶段、门禁和最新记录。使用 `get` 读取近期记录，使用 `history` 翻查更早的活动与证据。
+
+本机用户调用 `game lifecycle`、`game content` 和 `game design` 的写命令时，24 小时内以原 `--request-id`、原项目和原载荷重试会返回成功时保存的结果。复用请求 ID 提交不同内容会返回冲突。本机用户和注册 Agent 的请求 ID 分别生效，回放时仍按当前项目状态检查访问权限。
+
+`release` 先登记 `release_plan` 和同构建 `test`，在计划内填写外部 CI 或包库中的产物定位 `artifactRef` 与产物的 64 位十六进制 SHA-256 摘要。本机评审批准候选后仍处于 `release`。外部发布完成后登记 `release_receipt`，提供回执来源、获批构建 ID 和实际发布包的 `artifactSha256`。回执中的构建和产物摘要须与获批候选一致，再由本机评审确认进入运营。`feedback` 可用于运营回流，`iterate` 开启新一轮并重新满足对应门禁。`operations` 登记运营复盘与停运计划，批准后进入 `retired`，项目档案随后可由 `project update --status archived` 归档。平台发布与实际构建测试由外部工具完成，CLI 管理登记、证据关系和审批状态。
+
+以下 PowerShell 示例从新项目读取 revision 并登记立项证据。
+
+```powershell
+$project = (taskdock --json project create --kind game --dir-mode metadata_only --name '新游戏' | ConvertFrom-Json).data.project.id
+$state = (taskdock --json game lifecycle get --project-id $project | ConvertFrom-Json).data
+$payloadPath = Join-Path $PWD 'game-brief.json'
+@{ expectedRevision = $state.revision; kind = 'brief'; title = '立项材料'; details = '核心循环、MVP 范围、风险和负责人'; source = '立项评审' } |
+  ConvertTo-Json -Compress | Set-Content -LiteralPath $payloadPath -Encoding utf8NoBOM
+taskdock --json game lifecycle record --project-id $project --request-id ([guid]::NewGuid().ToString()) --payload-file $payloadPath
+```
+
+在 Windows 的 Visual Studio C++ 开发环境中，从仓库根目录运行 `cargo +stable-x86_64-pc-windows-msvc test --locked --manifest-path src-tauri/Cargo.toml --test game_lifecycle_cli -- --nocapture`。测试在 `tmp/acceptance/game-lifecycle-cli` 使用独立数据库和本轮凭据。
 
 ### 开发事项（2026-11-28）
 

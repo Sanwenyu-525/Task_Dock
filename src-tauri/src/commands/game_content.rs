@@ -72,6 +72,10 @@ pub use design_versions::{
     game_content_design_version_approve_impl, game_content_design_version_create_impl,
     game_content_design_version_list_impl,
 };
+pub(crate) use design_versions::{
+    game_content_design_version_approve_in_conn, game_content_design_version_create_in_conn,
+    game_content_design_version_list_in_conn,
+};
 pub use impact::game_content_impact_analysis_impl;
 pub use implementation::{
     game_content_implementation_create_impl, game_content_implementation_delete_impl,
@@ -88,6 +92,10 @@ pub use links::{
     game_content_link_create_impl, game_content_link_delete_impl, game_content_link_list_impl,
 };
 pub use object_queries::{game_content_get_impl, game_content_list_impl};
+pub(crate) use object_queries::{
+    game_content_list_in_conn, game_content_object_and_parameters, load_object,
+};
+pub(crate) use object_save::game_content_save_in_conn;
 pub use object_save::{game_content_save_impl, game_content_set_lifecycle_impl};
 pub use object_types::{
     GameContentDetail, GameContentEdge, GameContentFields, GameContentFieldsInput, GameContentList,

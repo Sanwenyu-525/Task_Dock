@@ -67,7 +67,7 @@ fn map_object(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentObject> {
     })
 }
 
-pub(super) fn load_object(
+pub(crate) fn load_object(
     conn: &Connection,
     project_id: &str,
     id: &str,
@@ -118,6 +118,19 @@ pub fn game_content_list_impl(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> AppResult<GameContentList> {
+    db.with_read(|conn| {
+        game_content_list_in_conn(conn, project_id, object_type, keyword, limit, offset)
+    })
+}
+
+pub(crate) fn game_content_list_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    object_type: Option<String>,
+    keyword: Option<String>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentList> {
     let project_id = project_id.trim().to_string();
     if project_id.is_empty() {
         return Err(AppError::Validation("项目 ID 不能为空".into()));
@@ -131,28 +144,41 @@ pub fn game_content_list_impl(
     let limit = limit.unwrap_or(50).clamp(1, MAX_LIST_ROWS);
     let offset = offset.unwrap_or(0).max(0);
 
-    db.with_read(|conn| {
-        ensure_game_project(conn, &project_id, false)?;
-        let total: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM game_content_objects o
+    ensure_game_project(conn, &project_id, false)?;
+    let total: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM game_content_objects o
              WHERE o.project_id = ?1
                AND (?2 IS NULL OR o.object_type = ?2)
                AND (?3 IS NULL OR o.name LIKE '%' || ?3 || '%'
                     OR o.slug LIKE '%' || ?3 || '%'
                     OR o.summary LIKE '%' || ?3 || '%')",
-            params![project_id, object_type, keyword],
-            |r| r.get(0),
-        )?;
-        let objects = query_objects(
-            conn,
-            &project_id,
-            object_type.as_deref(),
-            keyword.as_deref(),
-            limit,
-            offset,
-        )?;
-        Ok(GameContentList { objects, total })
-    })
+        params![project_id, object_type, keyword],
+        |r| r.get(0),
+    )?;
+    let objects = query_objects(
+        conn,
+        &project_id,
+        object_type.as_deref(),
+        keyword.as_deref(),
+        limit,
+        offset,
+    )?;
+    Ok(GameContentList { objects, total })
+}
+
+/// Agent 读取所选对象及其结构化参数。
+pub(crate) fn game_content_object_and_parameters(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<(
+    GameContentObject,
+    Vec<super::object_types::GameContentParameter>,
+)> {
+    let object = load_object(conn, project_id, object_id)?
+        .ok_or_else(|| AppError::NotFound("内容对象不存在".into()))?;
+    let parameters = load_parameters(conn, project_id, object_id)?;
+    Ok((object, parameters))
 }
 
 pub fn game_content_get_impl(db: &Db, id: &str) -> AppResult<GameContentDetail> {

@@ -215,6 +215,18 @@ pub fn game_content_design_version_list_impl(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> AppResult<GameContentDesignVersionList> {
+    db.with_read(|conn| {
+        game_content_design_version_list_in_conn(conn, project_id, object_id, limit, offset)
+    })
+}
+
+pub(crate) fn game_content_design_version_list_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentDesignVersionList> {
     let project_id = project_id.trim().to_string();
     let object_id = object_id.trim().to_string();
     if project_id.is_empty() || object_id.is_empty() {
@@ -222,97 +234,114 @@ pub fn game_content_design_version_list_impl(
     }
     let limit = limit.unwrap_or(50).clamp(1, MAX_LIST_ROWS);
     let offset = offset.unwrap_or(0).max(0);
-    db.with_read(|conn| {
-        ensure_game_project(conn, &project_id, false)?;
-        ensure_object_exists(conn, &project_id, &object_id)?;
-        let total: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM game_design_versions
+    ensure_game_project(conn, &project_id, false)?;
+    ensure_object_exists(conn, &project_id, &object_id)?;
+    let total: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM game_design_versions
              WHERE project_id = ?1 AND object_id = ?2",
-            params![project_id, object_id],
-            |r| r.get(0),
-        )?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {DESIGN_VERSION_COLUMNS} FROM game_design_versions
+        params![project_id, object_id],
+        |r| r.get(0),
+    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {DESIGN_VERSION_COLUMNS} FROM game_design_versions
              WHERE project_id = ?1 AND object_id = ?2
              ORDER BY version_no DESC, id DESC LIMIT ?3 OFFSET ?4"
-        ))?;
-        let rows = stmt.query_map(params![project_id, object_id, limit, offset], |row| {
-            design_version_from_row(row)
-        })?;
-        let versions = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(GameContentDesignVersionList { versions, total })
-    })
+    ))?;
+    let rows = stmt.query_map(params![project_id, object_id, limit, offset], |row| {
+        design_version_from_row(row)
+    })?;
+    let versions = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(GameContentDesignVersionList { versions, total })
 }
 
 pub fn game_content_design_version_create_impl(
     db: &Db,
     input: GameContentDesignVersionInput,
 ) -> AppResult<GameContentDesignVersion> {
-    db.with_transaction(|conn| {
-        let project_id = input.project_id.trim().to_string();
-        let object_id = input.object_id.trim().to_string();
-        if project_id.is_empty() || object_id.is_empty() {
-            return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
-        }
-        let summary = clean_text(
-            input.summary,
-            "版本说明",
-            MAX_DESIGN_VERSION_SUMMARY_CHARS,
-            false,
-        )?;
-        let author = clean_text(
-            input.author,
-            "版本作者",
-            MAX_DESIGN_VERSION_AUTHOR_CHARS,
-            false,
-        )?;
-        ensure_game_project(conn, &project_id, true)?;
-        ensure_object_linkable(conn, &project_id, &object_id)?;
-        let parent: Option<String> = conn
-            .query_row(
-                "SELECT id FROM game_design_versions
+    db.with_transaction(|conn| game_content_design_version_create_in_conn(conn, input))
+}
+
+pub(crate) fn game_content_design_version_create_in_conn(
+    conn: &Connection,
+    input: GameContentDesignVersionInput,
+) -> AppResult<GameContentDesignVersion> {
+    let project_id = input.project_id.trim().to_string();
+    let object_id = input.object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let summary = clean_text(
+        input.summary,
+        "版本说明",
+        MAX_DESIGN_VERSION_SUMMARY_CHARS,
+        false,
+    )?;
+    let author = clean_text(
+        input.author,
+        "版本作者",
+        MAX_DESIGN_VERSION_AUTHOR_CHARS,
+        false,
+    )?;
+    ensure_game_project(conn, &project_id, true)?;
+    ensure_object_linkable(conn, &project_id, &object_id)?;
+    let parent: Option<String> = conn
+        .query_row(
+            "SELECT id FROM game_design_versions
                  WHERE project_id = ?1 AND object_id = ?2
                  ORDER BY version_no DESC, id DESC LIMIT 1",
-                params![project_id, object_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        insert_design_version(
-            conn,
-            &project_id,
-            &object_id,
-            parent.as_deref(),
-            &summary,
-            &author,
-            "draft",
+            params![project_id, object_id],
+            |r| r.get(0),
         )
-    })
+        .optional()?;
+    insert_design_version(
+        conn,
+        &project_id,
+        &object_id,
+        parent.as_deref(),
+        &summary,
+        &author,
+        "draft",
+    )
 }
 
 pub fn game_content_design_version_approve_impl(
     db: &Db,
     id: &str,
 ) -> AppResult<GameContentDesignVersion> {
+    db.with_transaction(|conn| game_content_design_version_approve_in_conn(conn, id, None))
+}
+
+pub(crate) fn game_content_design_version_approve_in_conn(
+    conn: &Connection,
+    id: &str,
+    scoped_review: Option<(&str, &str)>,
+) -> AppResult<GameContentDesignVersion> {
     let id = id.trim().to_string();
     if id.is_empty() {
         return Err(AppError::Validation("设计版本 ID 不能为空".into()));
     }
-    db.with_transaction(|conn| {
-        let version = design_version_by_id(conn, &id)?
-            .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))?;
-        ensure_game_project(conn, &version.project_id, true)?;
-        ensure_object_linkable(conn, &version.project_id, &version.object_id)?;
-        if version.status == "approved" {
-            return Ok(version);
-        }
-        let now = now_iso();
-        conn.execute(
-            "UPDATE game_design_versions
+    let version = design_version_by_id(conn, &id)?
+        .filter(|version| {
+            scoped_review.is_none_or(|(project_id, _)| version.project_id == project_id)
+        })
+        .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))?;
+    if scoped_review.is_some_and(|(_, hash)| version.content_hash != hash) {
+        return Err(AppError::Conflict(
+            "设计版本内容已变更，请重新读取并核对内容".into(),
+        ));
+    }
+    ensure_game_project(conn, &version.project_id, true)?;
+    ensure_object_linkable(conn, &version.project_id, &version.object_id)?;
+    if version.status == "approved" {
+        return Ok(version);
+    }
+    let now = now_iso();
+    conn.execute(
+        "UPDATE game_design_versions
              SET status = 'approved', approved_at = ?1, updated_at = ?1
              WHERE id = ?2 AND status = 'draft'",
-            params![now, id],
-        )?;
-        design_version_by_id(conn, &id)?
-            .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))
-    })
+        params![now, id],
+    )?;
+    design_version_by_id(conn, &id)?
+        .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))
 }

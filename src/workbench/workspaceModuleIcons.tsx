@@ -111,6 +111,7 @@ export const WORKSPACE_MODULE_ICONS: Record<WorkspaceModuleId, WorkspaceModuleIc
   settingAbility: Sparkles,
   historyEvent: History,
   // 游戏 / 漫剧 / 开发
+  gameLifecycle: Route,
   assets: Images,
   builds: PackageCheck,
   episodes: Clapperboard,

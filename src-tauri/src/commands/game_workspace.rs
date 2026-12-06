@@ -142,6 +142,7 @@ mod asset_paths;
 mod assets;
 mod builds;
 mod facts;
+mod lifecycle;
 mod records;
 mod validation;
 
@@ -162,6 +163,10 @@ pub(crate) use facts::{
 };
 pub use facts::{
     game_project_detect_impl, game_project_facts_get_impl, game_project_facts_save_impl,
+};
+pub(crate) use lifecycle::{
+    game_lifecycle_apply_in_conn, game_lifecycle_get_in_conn, game_lifecycle_history_in_conn,
+    GameLifecycleAction, GameLifecycleHistoryPage, GameLifecycleState,
 };
 pub use records::{
     game_overview_stats_impl, game_test_delete_impl, game_test_list_impl, game_test_save_impl,
@@ -364,4 +369,44 @@ pub fn game_overview_stats(
     project_id: String,
 ) -> AppResult<GameOverviewStats> {
     game_overview_stats_impl(&db, &project_id)
+}
+
+#[tauri::command]
+pub(crate) async fn game_lifecycle_get(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+) -> AppResult<GameLifecycleState> {
+    let db = Arc::clone(&db);
+    tauri::async_runtime::spawn_blocking(move || lifecycle::get(&db, &project_id))
+        .await
+        .map_err(|err| AppError::Unavailable(format!("读取游戏生命周期失败：{err}")))?
+}
+
+#[tauri::command]
+pub(crate) async fn game_lifecycle_apply(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    expected_revision: i64,
+    action: GameLifecycleAction,
+) -> AppResult<GameLifecycleState> {
+    let db = Arc::clone(&db);
+    tauri::async_runtime::spawn_blocking(move || {
+        lifecycle::apply(&db, &project_id, expected_revision, action)
+    })
+    .await
+    .map_err(|err| AppError::Unavailable(format!("更新游戏生命周期失败：{err}")))?
+}
+
+#[tauri::command]
+pub(crate) async fn game_lifecycle_history(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    before_revision: Option<i64>,
+) -> AppResult<GameLifecycleHistoryPage> {
+    let db = Arc::clone(&db);
+    tauri::async_runtime::spawn_blocking(move || {
+        db.with_read(|conn| game_lifecycle_history_in_conn(conn, &project_id, before_revision))
+    })
+    .await
+    .map_err(|err| AppError::Unavailable(format!("读取游戏生命周期历史失败：{err}")))?
 }

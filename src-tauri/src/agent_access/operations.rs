@@ -125,10 +125,12 @@ const SECRET_MARKERS: &[&str] = &[
 #[cfg(test)]
 mod tests;
 
+mod guard;
 mod part_01;
 mod part_02;
 mod dirty_signal;
 
+pub use guard::OperationGuard;
 pub use part_01::*;
 pub use part_02::*;
 pub use dirty_signal::{init_event_emitter, shutdown_event_emitter};

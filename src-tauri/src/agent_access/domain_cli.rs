@@ -15,9 +15,11 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::cli::take_flag;
-use super::domains::{comic, development, game, general, manifest, novel, registry};
+use super::domains::{comic, development, general, manifest, novel, registry};
 use super::Principal;
 
+#[path = "domain_cli_game.rs"]
+mod game_cli;
 #[path = "domain_cli_novel.rs"]
 mod novel_cli;
 use novel_cli::execute_novel;
@@ -35,7 +37,7 @@ fn usage(detail: &str) -> AppError {
         "{detail}；用法：taskdock domain <manifest|ops> --project-id ID \
          | taskdock novel <volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review> <action> --project-id ID \
          | taskdock comic <episode|shot|media|character|scene|prompt|skill|generation> <action> --project-id ID \
-         | taskdock game <facts|asset|build|test|handoff|delivery> <action> --project-id ID \
+         | taskdock game <facts|asset|build|test|handoff|delivery|lifecycle|content|design> <action> --project-id ID \
          | taskdock general <milestone|material|stats> <action> --project-id ID \
          | taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link|item> <action> --project-id ID"
     ))
@@ -53,7 +55,10 @@ mod tests {
             ("domain", "manifest|ops"),
             ("novel", "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review"),
             ("comic", "episode|shot|media|character|scene|prompt|skill|generation"),
-            ("game", "facts|asset|build|test|handoff|delivery"),
+            (
+                "game",
+                "facts|asset|build|test|handoff|delivery|lifecycle|content|design",
+            ),
             ("general", "milestone|material|stats"),
             (
                 "development",
@@ -143,43 +148,13 @@ pub fn execute(
         "domain" => execute_domain(db, principal, sub, args),
         "novel" => execute_novel(db, principal, sub, args, request_id, limit, offset, guard),
         "comic" => execute_comic(db, principal, sub, args, request_id, limit, offset, guard),
-        "game" | "general" | "development" => {
+        "game" => game_cli::execute_game(db, principal, sub, args, request_id, limit, offset, guard),
+        "general" | "development" => {
             let action = take_action(args);
             let project = required_project(args)?;
             let page = |items, page| Ok((items, Some(page)));
             let unpaged = |data| Ok((data, None));
             match (group, sub, action.as_str()) {
-                ("game", "facts", "get") => {
-                    unpaged(to_value(game::get_facts(db, principal, &project)?)?)
-                }
-                ("game", "facts", "confirm") => {
-                    let input = parse_payload(args, "game.facts.confirm")?;
-                    unpaged(to_value(game::confirm_facts_with_request(
-                        db, principal, &project, input, request_id, guard,
-                    )?)?)
-                }
-                ("game", "asset", "list") => {
-                    let (items, info) = game::list_assets(db, principal, &project, limit, offset)?;
-                    page(to_value(items)?, info)
-                }
-                ("game", "asset", "save") => {
-                    let input = parse_payload(args, "game.asset.save")?;
-                    unpaged(to_value(game::save_asset_with_request(
-                        db, principal, &project, input, request_id, guard,
-                    )?)?)
-                }
-                ("game", "build", "list") => {
-                    let (items, info) = game::list_builds(db, principal, &project, limit, offset)?;
-                    page(to_value(items)?, info)
-                }
-                ("game", "test", "list") => {
-                    let (items, info) = game::list_tests(db, principal, &project, limit, offset)?;
-                    page(to_value(items)?, info)
-                }
-                ("game", "handoff", "get") => {
-                    let handoff_id = required(args, "--handoff-id")?;
-                    unpaged(game::get_handoff(db, principal, &project, &handoff_id)?)
-                }
                 ("general", "milestone", "list") => {
                     let (items, info) =
                         general::list_milestones(db, principal, &project, limit, offset)?;
@@ -250,24 +225,6 @@ pub fn execute(
                         db, principal, &project, input, request_id, guard,
                     )?;
                     unpaged(development::item_response(&item)?)
-                }
-                ("game", "build", "create") => {
-                    let input = parse_payload(args, "game.build.create")?;
-                    unpaged(to_value(game::create_build_with_request(
-                        db, principal, &project, input, request_id, guard,
-                    )?)?)
-                }
-                ("game", "test", "create") => {
-                    let input = parse_payload(args, "game.test.create")?;
-                    unpaged(to_value(game::create_test_with_request(
-                        db, principal, &project, input, request_id, guard,
-                    )?)?)
-                }
-                ("game", "delivery", "create") => {
-                    let input = parse_payload(args, "game.delivery.create")?;
-                    unpaged(game::submit_delivery_with_request(
-                        db, principal, &project, input, request_id, guard,
-                    )?)
                 }
                 ("general", "milestone", "save") => {
                     let input = parse_payload(args, "general.milestone.save")?;
