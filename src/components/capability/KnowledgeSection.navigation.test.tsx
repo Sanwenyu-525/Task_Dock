@@ -3,7 +3,7 @@
  */
 //! 知识库通栏工具区、作用域空态与新建归属的用户流程回归。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   capabilityKbCreate: vi.fn(),
   capabilityDocumentList: vi.fn(),
   capabilityDocumentGet: vi.fn(),
+  capabilityDocumentImportFile: vi.fn(),
   workspaceProjectList: vi.fn(),
 }));
 
@@ -23,7 +24,7 @@ vi.mock("../../lib/filesWorkspace/folderPicker", () => ({ pickFolder: vi.fn() })
 import KnowledgeSection from "./KnowledgeSection";
 import { ProjectContextProvider, type ProjectContextValue } from "../../workbench/ProjectContext";
 import { useUiStore } from "../../store/useUiStore";
-import type { KnowledgeBase, KnowledgeDocument } from "../../lib/bridge";
+import type { KnowledgeBase, KnowledgeDocument, KnowledgeImportReport } from "../../lib/bridge";
 
 const base: KnowledgeBase = {
   id: "global-kb",
@@ -70,6 +71,12 @@ function renderProject() {
   render(<ProjectContextProvider value={projectContext()}><KnowledgeSection /></ProjectContextProvider>);
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 function selectButton(name: string) {
   return within(document.querySelector(".kb-nav-slot") as HTMLElement).getByRole("button", {
     name: new RegExp(name),
@@ -105,6 +112,114 @@ afterEach(() => {
 });
 
 describe("知识库通栏导航与空态", () => {
+  it.each([["全部", "全局"], ["全局", "全部"]])("%s 切到 %s 时同一全局库的列表和正文持续显示", async (from, to) => {
+    render(<KnowledgeSection />);
+    await screen.findByText(doc.title);
+    if (from === "全局") {
+      const fromButton = screen.getByRole("button", { name: from });
+      fireEvent.click(fromButton);
+      await waitFor(() => expect(fromButton.getAttribute("aria-pressed")).toBe("true"));
+    }
+    const docTitle = screen.getByText(doc.title);
+    const docsSlot = docTitle.closest(".kb-docs-slot") as HTMLElement;
+    fireEvent.click(docTitle);
+    const reader = await screen.findByText("参考资料正文");
+    const toggle = screen.getByRole("button", { name: "折叠侧栏" });
+    const list = deferred<KnowledgeBase[]>();
+    api.capabilityKbList.mockReturnValueOnce(list.promise);
+
+    fireEvent.click(screen.getByRole("button", { name: to }));
+    expect(screen.getByRole("button", { name: "折叠侧栏" })).toBe(toggle);
+    expect(within(docsSlot).getByText(doc.title)).toBe(docTitle);
+    expect(screen.getByText("参考资料正文")).toBe(reader);
+
+    await act(async () => list.resolve([base]));
+    expect(screen.getByRole("button", { name: to }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("参考资料正文")).toBe(reader);
+  });
+
+  it("全部的项目库只在全部仍被选中时可见，全局结果确认后只替换库清单", async () => {
+    const project = { ...base, id: "project-kb", name: "仅项目资料", ownership: "project" as const, kind: "project" as const, projectId: "p1" };
+    api.capabilityKbList.mockResolvedValue([base, project]);
+    render(<KnowledgeSection />);
+    fireEvent.click(await screen.findByText(doc.title));
+    const reader = await screen.findByText("参考资料正文");
+    const list = deferred<KnowledgeBase[]>();
+    api.capabilityKbList.mockReturnValueOnce(list.promise);
+
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    expect(screen.getByRole("button", { name: "全部" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(project.name)).toBeTruthy();
+    await act(async () => list.resolve([base]));
+    expect(screen.getByRole("button", { name: "全局" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText(project.name)).toBeNull();
+    expect(screen.getByText("参考资料正文")).toBe(reader);
+  });
+
+  it("全局清单返回空时清除当前正文并显示全局空态", async () => {
+    render(<KnowledgeSection />);
+    fireEvent.click(await screen.findByText(doc.title));
+    await screen.findByText("参考资料正文");
+    api.capabilityKbList.mockResolvedValueOnce([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    await screen.findByRole("heading", { name: "暂无全局知识库" });
+    expect(screen.queryByText("参考资料正文")).toBeNull();
+    expectSingleEmptyState();
+  });
+
+  it("返回当前作用域可取消在途切换，迟到的目标清单不会移除正文", async () => {
+    render(<KnowledgeSection />);
+    fireEvent.click(await screen.findByText(doc.title));
+    const reader = await screen.findByText("参考资料正文");
+    const list = deferred<KnowledgeBase[]>();
+    api.capabilityKbList.mockReturnValueOnce(list.promise);
+
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    fireEvent.click(screen.getByRole("button", { name: "全部" }));
+    await act(async () => list.resolve([]));
+    expect(screen.getByRole("button", { name: "全部" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("参考资料正文")).toBe(reader);
+  });
+
+  it("作用域确认时可接续同一个库尚未返回的详情请求", async () => {
+    const detail = { ...doc, content: "延迟返回的正文", truncated: false, links: [] };
+    const request = deferred<typeof detail>();
+    api.capabilityDocumentGet.mockReturnValueOnce(request.promise);
+    render(<KnowledgeSection />);
+    fireEvent.click(await screen.findByText(doc.title));
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "全局" }).getAttribute("aria-pressed")).toBe("true"));
+
+    await act(async () => request.resolve(detail));
+    expect(await screen.findByText(detail.content)).toBeTruthy();
+    expect(api.capabilityDocumentGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("等待全局首读期间完成的导入会刷新同库的新文档", async () => {
+    const imported = deferred<KnowledgeImportReport>();
+    api.capabilityDocumentImportFile.mockReturnValueOnce(imported.promise);
+    render(<KnowledgeSection />);
+    await screen.findByText(doc.title);
+    fireEvent.click(screen.getByRole("button", { name: "导入文件" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("文件/文件夹路径"), { target: { value: "D:\\docs\\new.md" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "导入" }));
+    expect(api.capabilityDocumentImportFile).toHaveBeenCalled();
+
+    const firstGlobal = deferred<KnowledgeBase[]>();
+    api.capabilityKbList.mockReturnValueOnce(firstGlobal.promise);
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    await act(async () => imported.resolve({ imported: 1, skipped: 0, duplicates: 0, failed: 0, items: [], documents: [] }));
+    expect(api.capabilityKbList).toHaveBeenCalledTimes(2);
+    const newDoc = { ...doc, id: "new-doc", title: "刚导入.md" };
+    api.capabilityDocumentList.mockResolvedValue({ documents: [doc, newDoc], total: 2, offset: 0, limit: 50, hasMore: false });
+    await act(async () => firstGlobal.resolve([base]));
+
+    expect(await screen.findByText(newDoc.title)).toBeTruthy();
+    expect(api.capabilityKbList.mock.calls.map(([, , scope]) => scope)).toEqual(["all", "global", "global"]);
+  });
+
   it("当前项目无库时只显示一处项目空态，查看全部能自动选择已有全局库", async () => {
     api.capabilityKbList.mockImplementation(async (_page, _size, scope) => scope === "project" ? [] : [base]);
     renderProject();

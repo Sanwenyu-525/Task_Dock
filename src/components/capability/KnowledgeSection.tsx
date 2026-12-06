@@ -22,14 +22,12 @@ import {
   capabilityDocumentReindex,
   capabilityKbCreate,
   capabilityKbDelete,
-  capabilityKbList,
   capabilityKbRebuild,
   capabilityKbSetFavorite,
   capabilityKbUpdate,
   capabilityKnowledgeLinkAdd,
   capabilityKnowledgeLinkRemove,
   capabilityKnowledgeSearch,
-  capabilityKnowledgeStats,
   workspaceProjectList,
   type KnowledgeBase,
   type KnowledgeDocStatus,
@@ -57,33 +55,14 @@ import DocDetailColumn from "./knowledge/DocDetailColumn";
 import ImportDialog from "./knowledge/ImportDialog";
 import KbEditDialog, { type KbEditPayload } from "./knowledge/KbEditDialog";
 import type { ImportKind } from "./knowledge/shared";
+import { isSharedScopeSwitch, makeScopeContext, readScopeLists, requestProjectId, sameScope, type ScopeContext } from "./knowledge/scope";
 import "./knowledge/knowledge.css";
 import "./knowledge/knowledge-presentation.css";
 
 const DOC_PAGE_LIMIT = 50;
 const SEARCH_PAGE_LIMIT = 50;
 
-/** 窄窗口步骤式导航：知识库导航 / 文档列表 / 文档详情。 */
-
 type ToastKind = "info" | "success" | "warning" | "error";
-
-type ScopeContext = Readonly<{ scope: KnowledgeListScope; projectId: string | null; scopeKey: string }>;
-
-function makeScopeContext(scope: KnowledgeListScope, projectId: string | null): ScopeContext {
-  // 当前项目不是查询身份：只有项目视图携带项目 ID。
-  const queryProjectId = scope === "project" ? projectId : null;
-  return { scope, projectId: queryProjectId, scopeKey: JSON.stringify([scope, queryProjectId]) };
-}
-
-function requestProjectId(context: ScopeContext): string | undefined {
-  return context.scope === "project" ? (context.projectId ?? undefined) : undefined;
-}
-
-function sameScope(current: ScopeContext, requested: ScopeContext): boolean {
-  // Reference identity also rejects an earlier project→global→project trip with the same key.
-  return current === requested && current.scopeKey === requested.scopeKey;
-}
-
 
 function notify(message: string, kind: ToastKind = "success") {
   useUiStore.getState().showToast(message, { kind });
@@ -252,7 +231,13 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
     setLastHitOffset(null);
   }, []);
 
-  /** 作用域切换的同步失效：列表、选中 KB、文档、检索与分页全部立即清空。 */
+  const closeScopeDialogs = useCallback(() => {
+    setKbDialog(null);
+    setImportTarget(null);
+    setDeleteKbOpen(false);
+    setDeleteDocOpen(false);
+  }, []);
+
   const resetForScopeChange = useCallback(() => {
     listGenRef.current += 1;
     selectedKbIdRef.current = null;
@@ -264,29 +249,9 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
     setBases([]);
     setListsError(null);
     setListsLoading(true);
-    setKbDialog(null);
-    setImportTarget(null);
-    setDeleteKbOpen(false);
-    setDeleteDocOpen(false);
+    closeScopeDialogs();
     setMobilePane("nav");
-  }, [resetDetailView, resetDocsView, resetSearchView]);
-
-  const applyScope = useCallback(
-    (next: KnowledgeListScope, projectId: string | null) => {
-      const context = makeScopeContext(next, projectId);
-      if (scopeContextRef.current.scopeKey === context.scopeKey) return;
-      // Publish the exact request tuple synchronously, before effects or async completions run.
-      scopeContextRef.current = context;
-      resetForScopeChange();
-      setScopeContext(context);
-    },
-    [resetForScopeChange],
-  );
-
-  const selectScope = useCallback(
-    (next: KnowledgeListScope) => applyScope(next, activeProjectId),
-    [applyScope, activeProjectId],
-  );
+  }, [closeScopeDialogs, resetDetailView, resetDocsView, resetSearchView]);
 
   /**
    * 统一选择知识库：清详情、清检索（含草稿与结果）、重置两套分页。
@@ -312,35 +277,50 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
   const loadLists = useCallback((
     keepSelection = true,
     requested = scopeContextRef.current,
+    switchOnResult = false,
   ): Promise<KnowledgeBase[] | null> => {
-    if (!mountedRef.current || !sameScope(scopeContextRef.current, requested)) return Promise.resolve(null);
+    if (!mountedRef.current || (!switchOnResult && !sameScope(scopeContextRef.current, requested))) return Promise.resolve(null);
     const pending = activeListRead.current;
-    if (pending?.context === requested) return pending.promise;
+    if (pending?.context === requested || (switchOnResult && pending?.context.scopeKey === requested.scopeKey)) return pending.promise;
     const gen = ++listGenRef.current;
-    const current = () => mountedRef.current
-      && listGenRef.current === gen
-      && sameScope(scopeContextRef.current, requested);
-    setListsLoading(true);
-    setListsError(null);
+    const current = () => mountedRef.current && listGenRef.current === gen;
+    const publishScope = () => {
+      scopeContextRef.current = requested;
+      setScopeContext(requested);
+    };
+    if (!switchOnResult) {
+      setListsLoading(true);
+      setListsError(null);
+    }
     const promise = (async () => {
       try {
-        const [nextStats, nextBases] = await Promise.all([
-          capabilityKnowledgeStats(),
-          capabilityKbList(undefined, undefined, requested.scope, requestProjectId(requested)),
-        ]);
+        const [nextStats, nextBases] = await readScopeLists(requested);
         if (!current()) return null;
+        if (switchOnResult) {
+          publishScope();
+          closeScopeDialogs();
+          resetSearchView();
+        }
         setStats(nextStats);
+        setListsError(null);
         visibleBasesRef.current = nextBases;
         setBases(nextBases);
         const currentKbId = selectedKbIdRef.current;
         const keep = keepSelection && currentKbId && nextBases.some((item) => item.id === currentKbId);
         const nextKbId = keep ? currentKbId : (nextBases[0]?.id ?? null);
         if (nextKbId !== currentKbId) {
-          selectKnowledgeBase(nextKbId, "keep");
+          selectKnowledgeBase(nextKbId, switchOnResult ? "nav" : "keep");
         }
         return nextBases;
       } catch (e) {
-        if (current()) setListsError(errorMessage(e));
+        if (current()) {
+          if (switchOnResult) {
+            publishScope();
+            resetForScopeChange();
+            setListsLoading(false);
+          }
+          setListsError(errorMessage(e));
+        }
         return null;
       } finally {
         if (current()) setListsLoading(false);
@@ -351,14 +331,36 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
       if (activeListRead.current?.promise === promise) activeListRead.current = null;
     });
     return promise;
-  }, [selectKnowledgeBase]);
+  }, [closeScopeDialogs, resetForScopeChange, resetSearchView, selectKnowledgeBase]);
 
-  const refreshLatestLists = useCallback(async (expected?: ScopeContext) => {
-    const current = expected ?? scopeContextRef.current;
-    const pending = activeListRead.current;
+  const applyScope = useCallback((next: KnowledgeListScope, projectId: string | null) => {
+    const context = makeScopeContext(next, projectId);
+    const previous = scopeContextRef.current;
+    if (previous.scopeKey === context.scopeKey) {
+      const pending = activeListRead.current;
+      if (pending && pending.context !== previous) {
+        listGenRef.current += 1;
+        activeListRead.current = null;
+        setListsLoading(false);
+      }
+      return;
+    }
+    if (active && selectedKbIdRef.current && isSharedScopeSwitch(previous, context)) {
+      void loadLists(true, context, true);
+      return;
+    }
+    scopeContextRef.current = context;
+    resetForScopeChange();
+    setScopeContext(context);
+    if (active) void loadLists(false, context);
+  }, [active, loadLists, resetForScopeChange]);
+
+  const selectScope = (next: KnowledgeListScope) => applyScope(next, activeProjectId);
+
+  const refreshLatestLists = useCallback(async () => {
     // Do not replace a new scope's initial read with a completion from an old mutation.
-    if (pending?.context === current) await pending.promise;
-    return loadLists(true, expected);
+    while (activeListRead.current) await activeListRead.current.promise;
+    return loadLists();
   }, [loadLists]);
 
   useLayoutEffect(() => {
@@ -369,8 +371,8 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
   }, [activeProjectId, applyScope]);
 
   useEffect(() => {
-    if (active) void loadLists(Boolean(selectedKbIdRef.current), scopeContext);
-  }, [active, loadLists, scopeContext]);
+    if (active && !activeListRead.current) void loadLists();
+  }, [active, loadLists]);
 
   useEffect(() => {
     void workspaceProjectList()
@@ -393,7 +395,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
     const current = () =>
       mountedRef.current &&
       docsGenRef.current === gen &&
-      sameScope(scopeContextRef.current, context) &&
+      requestProjectId(scopeContextRef.current) === projectId &&
       selectedKbIdRef.current === kbId;
     if (append) {
       setDocsMoreBusy(true);
@@ -471,7 +473,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
   // ── 文档详情：docId + scopeKey + generation 三重校验 ──
   const selectDoc = useCallback(async (id: string, hit?: KnowledgeSearchHit) => {
     const gen = ++detailGenRef.current;
-    const context = scopeContextRef.current;
+    const projectId = requestProjectId(scopeContextRef.current);
     selectedDocIdRef.current = id;
     setSelectedDocId(id);
     // 先清空旧正文，避免旧文档内容在新文档加载期间闪现。
@@ -483,10 +485,10 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
     const current = () =>
       mountedRef.current &&
       detailGenRef.current === gen &&
-      sameScope(scopeContextRef.current, context) &&
+      requestProjectId(scopeContextRef.current) === projectId &&
       selectedDocIdRef.current === id;
     try {
-      const detail = await capabilityDocumentGet(id, requestProjectId(context));
+      const detail = await capabilityDocumentGet(id, projectId);
       if (!current()) return;
       setSelectedDoc(detail);
     } catch (e) {
@@ -784,17 +786,14 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
 
   // Dialog calls this with the original import session closure, even after it is unmounted.
   async function refreshAfterImport(report: KnowledgeImportReport, origin: NonNullable<typeof importTarget>) {
+    // 等首读确定目标库的可见性，再决定是否刷新最新作用域。
+    while (activeListRead.current) await activeListRead.current.promise;
     const current = scopeContextRef.current;
-    if (!sameScope(current, origin.context)) {
-      // 跨作用域时等现有首读确认可见性，不为无关来源额外刷新新列表。
-      const pending = activeListRead.current;
-      if (pending?.context === current) await pending.promise;
-    }
     if (inScope(current) && (
       sameScope(current, origin.context) || visibleBasesRef.current.some((base) => base.id === origin.kbId)
     )) {
-      await refreshLatestLists(current);
-      if (inScope(current)) await refreshAffectedDocs(origin.kbId);
+      await loadLists(true, current);
+      if (visibleBasesRef.current.some((base) => base.id === origin.kbId)) await refreshAffectedDocs(origin.kbId);
     }
     if (mountedRef.current) notify(
       t("cap.kb.import.toast", {
@@ -831,6 +830,11 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
     }
   }
 
+  function currentDocument(context: ScopeContext, kbId: string, docId: string, gen: number) {
+    return mountedRef.current && selectedKbIdRef.current === kbId && selectedDocIdRef.current === docId
+      && detailGenRef.current === gen && requestProjectId(scopeContextRef.current) === requestProjectId(context);
+  }
+
   async function deleteDoc() {
     const doc = selectedDoc;
     if (!doc || doc.id !== selectedDocIdRef.current || detailLoading || detailError || docBusy) return;
@@ -843,7 +847,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         result.deletedCopy ? t("cap.doc.deletedWithCopy") : t("cap.doc.deletedIndexOnly"),
         "success",
       );
-      if (currentSelection(context, doc.kbId) && selectedDocIdRef.current === doc.id && detailGenRef.current === gen) {
+      if (currentDocument(context, doc.kbId, doc.id, gen)) {
         setDeleteDocOpen(false);
         closeDocDetail();
       }
@@ -867,9 +871,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
       await capabilityDocumentReindex(docId);
       if (mountedRef.current) notify(t("cap.doc.reindexed"), "success");
       await refreshLatestLists();
-      const stillCurrent = () =>
-        currentSelection(context, kbId) && selectedDocIdRef.current === docId
-        && detailGenRef.current === detailGenAtStart;
+      const stillCurrent = () => currentDocument(context, kbId, docId, detailGenAtStart);
       if (stillCurrent()) {
         try {
           const detail = await capabilityDocumentGet(docId, requestProjectId(context));
@@ -917,7 +919,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
     label: string,
   ): Promise<boolean> {
     if (!selectedDoc || linkBusy) return false;
-    const docId = selectedDoc.id;
+    const { id: docId, kbId } = selectedDoc;
     const gen = detailGenRef.current;
     const context = scopeContextRef.current;
     setLinkBusy(true);
@@ -929,12 +931,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         label,
         requestProjectId(context),
       );
-      if (
-        mountedRef.current &&
-        selectedDocIdRef.current === docId &&
-        detailGenRef.current === gen &&
-        sameScope(scopeContextRef.current, context)
-      ) {
+      if (currentDocument(context, kbId, docId, gen)) {
         setSelectedDoc((previous) =>
           previous && previous.id === docId ? { ...previous, links } : previous,
         );
@@ -951,7 +948,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
 
   async function removeLink(linkIdValue: string) {
     if (!selectedDoc || linkBusy) return;
-    const docId = selectedDoc.id;
+    const { id: docId, kbId } = selectedDoc;
     const gen = detailGenRef.current;
     const context = scopeContextRef.current;
     setLinkBusy(true);
@@ -961,12 +958,7 @@ export default function KnowledgeSection({ active = true }: { active?: boolean }
         linkIdValue,
         requestProjectId(context),
       );
-      if (
-        mountedRef.current &&
-        selectedDocIdRef.current === docId &&
-        detailGenRef.current === gen &&
-        sameScope(scopeContextRef.current, context)
-      ) {
+      if (currentDocument(context, kbId, docId, gen)) {
         setSelectedDoc((previous) =>
           previous && previous.id === docId ? { ...previous, links } : previous,
         );

@@ -46,7 +46,7 @@ vi.mock("../../lib/filesWorkspace/folderPicker", () => ({ pickFolder: vi.fn() })
 import KnowledgeSection from "./KnowledgeSection";
 import { ProjectContextProvider, type ProjectContextValue } from "../../workbench/ProjectContext";
 import { useUiStore } from "../../store/useUiStore";
-import type { KnowledgeDocument, KnowledgeImportReport, KnowledgeLink, KnowledgeSearchPage } from "../../lib/bridge";
+import type { KnowledgeBase, KnowledgeDocument, KnowledgeImportReport, KnowledgeLink, KnowledgeSearchPage } from "../../lib/bridge";
 
 const base = {
   id: "kb1",
@@ -748,17 +748,17 @@ describe("KnowledgeSection 专项整改", () => {
     expect(document.querySelector(".knowledge-section > .cap-warning")).toBeNull();
   });
 
-  it("切换作用域立即清空旧列表，不等新响应", async () => {
+  it("切换到未归属时立即清空旧列表，不等新响应", async () => {
     await renderList();
-    const slow = deferred<(typeof base)[]>();
+    const slow = deferred<KnowledgeBase[]>();
     api.capabilityKbList.mockImplementationOnce(() => slow.promise);
-    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    fireEvent.click(screen.getByRole("button", { name: "未归属" }));
 
     await waitFor(() => expect(screen.queryByText("资料库")).toBeNull());
     expect(screen.queryByText("设定.md")).toBeNull();
     expect(document.querySelector(".kb-doc-empty")).toBeNull();
-    slow.resolve([{ ...base, id: "g1", name: "全局库", ownership: "global" }]);
-    await screen.findAllByText("全局库");
+    slow.resolve([{ ...base, id: "u1", name: "未归属资料库", kind: "project", ownership: "unowned" }]);
+    await screen.findAllByText("未归属资料库");
   });
 
   it("作用域请求失败时不回填旧作用域数据", async () => {
