@@ -49,7 +49,9 @@ const openDiagnosticsOperationMock = vi.hoisted(() =>
     status: "succeeded",
   })),
 );
+const openWorkbenchPageMock = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({
+  openWorkbenchPage: openWorkbenchPageMock,
   openFullApp: openFullAppMock,
   openDiagnosticsOperation: openDiagnosticsOperationMock,
 }));
@@ -1779,6 +1781,15 @@ describe("InboxDropPane", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "在暂存架中查看" }));
     await waitFor(() => expect(openFullAppMock).toHaveBeenCalled());
     expect(useGlobalSearchStore.getState().pendingLocate).toBeNull();
+  });
+
+  it("文件工作区直达独立工作台，导航失败仍在胶囊显示原因", async () => {
+    openWorkbenchPageMock.mockResolvedValueOnce({ status: "failed", error: "工作台暂不可用" });
+    render(<InboxDropPane />);
+    fireEvent.click(await screen.findByRole("button", { name: "文件工作区" }));
+    expect(openWorkbenchPageMock).toHaveBeenCalledWith("files");
+    expect(openFullAppMock).not.toHaveBeenCalled();
+    expect(await screen.findByText("工作台暂不可用")).toBeTruthy();
   });
 
   it("「管理」入口：导航成功后才置位一次性意图", async () => {

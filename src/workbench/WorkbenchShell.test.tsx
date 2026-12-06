@@ -651,6 +651,23 @@ describe("WorkbenchShell", () => {
     });
   });
 
+  it.each([undefined, "feature-b"])("把指定计划及其可选功能交给项目工作空间定位（%s）", async (featureId) => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.workbenchTakeNav.mockResolvedValueOnce({
+      requestId: 9160,
+      target: { tab: "roadmap", projectId: "p1", sub: "plan:plan-b", objectId: featureId },
+    });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+      requestId: 9160, status: "succeeded", error: null,
+    }));
+    expect(useUiStore.getState().tab).toBe("workspace");
+    expect(useUiStore.getState().roadmapFocusRequest).toMatchObject({
+      projectId: "p1", planId: "plan-b", featureId,
+    });
+  });
+
   it("apps + objectId=add：真实导航成功后写入添加弹层意图（P1-1）", async () => {
     render(<WorkbenchShell />);
     await screen.findByRole("heading", { name: "工作台首页", level: 2 });

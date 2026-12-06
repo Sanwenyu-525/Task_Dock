@@ -29,6 +29,7 @@ import {
   openAppsAdd,
   openFullApp,
   openPanelOrWorkbench,
+  openRoadmapFocus,
   openWorkbenchTaskFocus,
 } from "./actions";
 
@@ -92,5 +93,23 @@ describe("动作级/对象级意图经协议下发（P1-1 / P1-2）", () => {
     void openWorkbenchTaskFocus("t-9");
     await vi.waitFor(() => expect(openWorkbench).toHaveBeenCalledTimes(1));
     expect(openWorkbench).toHaveBeenCalledWith({ tab: "workbench", taskId: "t-9" });
+  });
+
+  it("计划定位独立传递项目根与 plan sub，不伪造功能 ID", async () => {
+    await openRoadmapFocus({ projectId: "root-1", planId: "plan-2" });
+    expect(openWorkbench).toHaveBeenCalledWith({
+      tab: "roadmap", projectId: "root-1", objectId: null, sub: "plan:plan-2",
+    });
+  });
+
+  it("功能定位保留所属计划，兼容不带计划的旧调用", async () => {
+    await openRoadmapFocus({ projectId: "root-1", planId: "plan-2", featureId: "feature-3" });
+    expect(openWorkbench).toHaveBeenLastCalledWith({
+      tab: "roadmap", projectId: "root-1", objectId: "feature-3", sub: "plan:plan-2",
+    });
+    await openRoadmapFocus({ projectId: "root-1", featureId: "feature-3" });
+    expect(openWorkbench).toHaveBeenLastCalledWith({
+      tab: "roadmap", projectId: "root-1", objectId: "feature-3",
+    });
   });
 });

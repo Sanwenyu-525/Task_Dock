@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { useTasksStore, type TaskLiteScope } from "../../store/useTasksStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
+import { useFocusStore } from "../../store/useFocusStore";
 import { fetchTask, undoTaskCompletion, type Task } from "../../lib/bridge";
 import { describeRecurrence } from "../../lib/format";
 import useImeComposition from "../../hooks/useImeComposition";
@@ -125,6 +126,9 @@ function scopeOf(filter: Filter): TaskLiteScope {
 
 export default function TasksLite() {
   const { t, locale } = useLocale();
+  // 专注快照与事件由同一面板的 FocusCapsuleBadge 获取。
+  const focusIdle = useFocusStore((s) => s.snapshot !== null && !s.snapshot.active);
+  const focusBusy = useFocusStore((s) => s.loading || !!s.busyAction || !!s.error);
   const items = useTasksStore((s) => s.lite);
   const liteScope = useTasksStore((s) => s.liteScope);
   const liteSearch = useTasksStore((s) => s.liteSearch);
@@ -730,6 +734,16 @@ export default function TasksLite() {
                     </div>
                   ) : null}
                   <div className="cap-detail-actions">
+                    {!isDone && focusIdle && (
+                      <button
+                        type="button"
+                        className="cap-mini"
+                        disabled={focusBusy}
+                        onClick={() => void useFocusStore.getState().start(task.id)}
+                      >
+                        {t("focus.start")}
+                      </button>
+                    )}
                     {completed ? (
                       <button
                         type="button"

@@ -1535,7 +1535,8 @@ v80 追加 `quick_capture_attachments`（草稿/条目图片元数据，文件�
   可读）与 `focus_daily_stats`（按本地日期聚合）；两表登记 `BACKUP_TABLES`（class=focus，
   快速备份全量）与 `EXTENDED_TABLES`。偏好存 `application_settings` 的 `focus_*` 键。
 - **入口**：任务页「专注与休息」子视图（按需挂载，关闭即卸载），胶囊面板顶部状态徽标
-  （无活动会话返回 null，不占位、不新增轮询）。
+  （显示当前阶段和剩余时间）。在胶囊任务详情可为该待办开始专注，任务面板接入同一个
+  `useFocusStore` 的暂停、继续和结束操作。面板关闭后由后端继续计时。
   2026-11-12：改为**独立工作视图**（`TasksPanel` 单一 `mode` 状态：list / focus / analytics）。
   进入后只保留「← 返回任务 + 专注模式」头部与 `FocusWorkspace`，任务列表专用工具栏
   （概览 / 快速添加 / 日期 / 搜索 / 状态 / 排序 / 提醒摘要）全部不渲染；返回按钮与 Escape

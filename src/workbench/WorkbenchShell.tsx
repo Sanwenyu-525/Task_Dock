@@ -1482,10 +1482,17 @@ export default function WorkbenchShell() {
      * 不静默丢弃 projectId，也不留一个指向已退役页面的空回执。
      */
     const hubDeepLink = target.tab === "roadmap" && !!normalizeProjectId(target.projectId);
+    const planId = hubDeepLink && target.sub?.startsWith("plan:")
+      ? target.sub.slice(5).trim()
+      : undefined;
+    if (target.tab === "roadmap" && target.sub && !planId) {
+      ackNav(request.requestId, "failed", "计划定位需要项目 ID 和有效的 plan:<计划 ID>");
+      return;
+    }
     const effectiveTab: Tab = hubDeepLink ? "workspace" : (target.tab as Tab);
     // 对象级定位必须真的有消费者：objectId 当前只承载三类**工作台窗口内**的
     // 一次性意图（规划功能聚焦 / 诊断操作链 / 应用页添加弹层），其余宁可明确
-    // 拒绝，也不能悄悄丢掉 ID 却回执「已精确定位」。sub 只支持收集与暂存子页。
+    // 拒绝，也不能悄悄丢掉 ID 却回执「已精确定位」。sub 可指定收集子页或项目中的计划。
     const objectSupported =
       target.tab === "roadmap" ||
       target.tab === "diagnostics" ||
@@ -1496,8 +1503,8 @@ export default function WorkbenchShell() {
         : target.tab === "roadmap" && !target.projectId
           ? "规划功能定位需要项目上下文（projectId）"
           : null
-      : target.sub && target.tab !== "inbox" && target.tab !== "shelf"
-        ? "sub 仅支持收集与暂存入口"
+      : target.sub && !planId && target.tab !== "inbox" && target.tab !== "shelf"
+        ? "sub 仅支持收集与暂存子页或项目计划定位"
         : target.taskId && target.tab !== "tasks" && target.tab !== "workbench"
           ? "taskId 仅支持任务页或开发工作台"
           : null;
@@ -1570,13 +1577,14 @@ export default function WorkbenchShell() {
       if (hubDeepLink) {
         moduleRequestSeq.current += 1;
         setModuleRequest({ token: moduleRequestSeq.current, module: "projectManagement" });
+        if (targetProject && (target.objectId || planId)) {
+          ui.requestRoadmapFocus({ projectId: targetProject, featureId: target.objectId || undefined, planId });
+        }
+        return;
       }
       const objectId = target.objectId;
       if (!objectId) return;
-      if (target.tab === "roadmap") {
-        const planId = target.sub?.startsWith("plan:") ? target.sub.slice(5) : undefined;
-        ui.requestRoadmapFocus({ projectId: targetProject as string, featureId: objectId, planId });
-      } else if (target.tab === "diagnostics") {
+      if (target.tab === "diagnostics") {
         ui.requestDiagnosticsOperation(objectId);
       } else if (target.tab === "apps" && objectId === "add") {
         // 应用页添加弹层：AppsPanel 消费 token（自带脏编辑器守卫与单弹层状态）。

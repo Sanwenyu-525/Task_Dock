@@ -11995,6 +11995,10 @@ code {
   scrollbar-width: thin;
 }
 .cap-detail-desc.is-muted { color: var(--cap-text-3); }
+.cap-agent-pending-detail .cap-detail-desc {
+  max-height: none;
+  overflow: visible;
+}
 .cap-detail-row {
   display: flex;
   gap: 7px;

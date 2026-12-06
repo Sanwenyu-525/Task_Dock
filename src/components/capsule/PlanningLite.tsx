@@ -1,25 +1,25 @@
-//! 规划中心面板（胶囊内）：当前项目的功能列表、步骤勾选与完整入口。
+//! 规划面板（胶囊内）：当前计划的功能列表、步骤勾选与项目/计划完整入口。
 //!
-//! 边界：重型编辑（项目 / 功能 / 里程碑 CRUD、看板与历史）仍在完整规划中心；
+//! 边界：重型编辑（项目 / 功能 / 里程碑 CRUD、看板与历史）留在项目工作空间；
 //! 胶囊只复用 `usePlanningStore` 的既有数据与命令，不新增 IPC、不新增轮询：
 //! - 挂载时 `loadPlans()`，并按既有 `activePlanId` / 第一个未归档项目选择一次；
 //!   选择用挂载标记守卫，空项目不会让 effect 反复重发 IPC（v0.7 的 P0 回归点）；
 //! - `planning-changed` 订阅由 store 统一懒注册，面板不复制第二套刷新逻辑；
-//! - 切换项目只走 `selectProject`（带请求代际，旧响应自动丢弃）；
+//! - 切换计划只走 `selectPlan`（带请求代际，旧响应自动丢弃）；
 //! - 步骤勾选走 `updateStep`，失败保留后端原状并提示，不做乐观伪造。
 //!
 //! 项目切换采用面板内二级视图（不是浮层菜单）：胶囊是 Win32 `SetWindowRgn`
 //! 裁剪窗口，弹出到面板外的下拉菜单会被裁掉；二级视图始终落在 340×440 的
 //! 可见矩形内，也沿用既有的 PanelKit 外壳与胶囊行样式。
 //!
-//! 数据来源有两种（与完整规划中心一致）：
-//! - 我的项目：用户自建 `planning_*` 数据，可勾选步骤；
+//! 数据来源有两种：
+//! - 我的计划：用户自建 `planning_*` 数据，可勾选步骤；
 //! - 内置路线图：`lib/featureCatalog.ts` 静态目录（只读），不触达用户数据。
 //! 用户没有任何项目时默认落到内置路线图，否则面板只剩一个空态，用户会以为
 //! 「路线图没显示」；有项目时仍在顶部分段开关手动切换。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, FolderKanban, Map as MapIcon } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FolderKanban, FolderOpen, Map as MapIcon } from "lucide-react";
 import {
   type PlanningFeature,
   type PlanningFeatureStatus,
@@ -40,9 +40,8 @@ import { PlanningFeatureStatusBadge, PlanningProgressBar } from "../roadmap/Plan
 import { useLocale } from "../../hooks/useLocale";
 import { SearchField } from "../ui";
 import {
-  openWorkbenchPageWithToast,
+  openWorkbenchPage,
   openRoadmapFocus,
-  withWorkbenchToast,
 } from "./actions";
 import { EmptyState, PanelHead, Segmented, type SegOption } from "./PanelKit";
 
@@ -137,6 +136,8 @@ export default function PlanningLite() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busyStep, setBusyStep] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [navigationError, setNavigationError] = useState<string | null>(null);
+  const lastNavigation = useRef(0);
   /** 首次读取完成前不渲染「还没有项目」空态，避免加载中的一帧误报。 */
   const [bootedState, setBootedState] = useState(false);
   const noticeTimer = useRef<number | null>(null);
@@ -236,12 +237,40 @@ export default function PlanningLite() {
     })).filter((g) => g.items.length > 0);
   }, [search]);
 
-  /** 已选择项目时的完整规划入口：直达唯一工作台规划中心（项目级定位随导航事务下发）。 */
-  const openFullPlanning = useCallback(() => {
-    void openWorkbenchPageWithToast("roadmap", activePlanId ?? undefined);
-  }, [activePlanId]);
+  const activeProjectId = activePlan?.workspace_project_id?.trim() || null;
+  const navigate = useCallback(async (request: ReturnType<typeof openRoadmapFocus>) => {
+    const sequence = ++lastNavigation.current;
+    setNavigationError(null);
+    const initial = await request;
+    const result = initial.pending ? await initial.settled : initial;
+    if (sequence === lastNavigation.current && result.status === "failed") {
+      setNavigationError(result.error ?? t("common.failed"));
+    }
+  }, [t]);
+  const feedback = navigationError ?? (activePlan && !activeProjectId && source === "mine"
+    ? t("capsule.planning.unlinkedPlan") : null);
+  const navigationFeedback = feedback && (
+    <div className="cap-item cap-error-row" role="alert">
+      <p className="cap-detail-desc">{feedback}</p>
+    </div>
+  );
+  /** 计划 ID 与项目根分别传递；未补链旧计划只保留胶囊内操作，不冒充项目根。 */
+  const openFullPlanning = useCallback((featureId?: string) => {
+    if (!activePlan) {
+      void navigate(openWorkbenchPage("workspace"));
+    } else if (!activeProjectId) {
+      setNavigationError(t("capsule.planning.unlinkedPlan"));
+    } else {
+      void navigate(openRoadmapFocus({
+        projectId: activeProjectId,
+        planId: activePlan.id,
+        ...(featureId ? { featureId } : {}),
+      }));
+    }
+  }, [activePlan, activeProjectId, navigate, t]);
 
   const openProject = (id: string) => {
+    setNavigationError(null);
     setExpandedId(null);
     setView("features");
     void usePlanningStore.getState().selectPlan(id);
@@ -296,6 +325,7 @@ export default function PlanningLite() {
             </button>
           }
         />
+        {navigationFeedback}
         <div className="cap-list">
           {!bootedState || (plansLoading && plans.length === 0) ? (
             <EmptyState
@@ -316,7 +346,7 @@ export default function PlanningLite() {
               icon={<FolderKanban size={22} strokeWidth={1.6} aria-hidden="true" />}
               text={t("capsule.planning.emptyProjects")}
               actionLabel={t("capsule.planning.createInFull")}
-              onAction={() => void openWorkbenchPageWithToast("roadmap")}
+              onAction={() => void navigate(openWorkbenchPage("workspace"))}
             />
           )}
           {orderedPlans.map((project) => (
@@ -355,8 +385,8 @@ export default function PlanningLite() {
             <MapIcon size={12} strokeWidth={1.8} aria-hidden="true" />
             {t("capsule.planning.footPickProject")}
           </span>
-          <button type="button" className="cap-link" onClick={openFullPlanning}>
-            {t("capsule.planning.openFull")}
+          <button type="button" className="cap-link" onClick={() => openFullPlanning()}>
+            {t("capsule.planning.openFullPlan")}
             <ChevronRight size={12} strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
@@ -393,17 +423,32 @@ export default function PlanningLite() {
         }
         actions={
           showingBuiltin ? undefined : (
-            <button
-              type="button"
-              className="cap-iconbtn"
-              aria-label={t("capsule.planning.switchAria")}
-              onClick={() => setView("plans")}
-            >
-              <FolderKanban size={16} strokeWidth={2} aria-hidden="true" />
-            </button>
+            <>
+              {activeProjectId && (
+                <button
+                  type="button"
+                  className="cap-iconbtn"
+                  aria-label={t("capsule.planning.openWorkspaceProject")}
+                  data-tip={t("capsule.planning.openWorkspaceProject")}
+                  data-tip-placement="bottom"
+                  onClick={() => void navigate(openWorkbenchPage("workspace", activeProjectId))}
+                >
+                  <FolderOpen size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                className="cap-iconbtn"
+                aria-label={t("capsule.planning.switchAria")}
+                onClick={() => setView("plans")}
+              >
+                <FolderKanban size={16} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </>
           )
         }
       />
+      {navigationFeedback}
 
       <Segmented
         label={t("capsule.planning.sourceAria")}
@@ -446,6 +491,7 @@ export default function PlanningLite() {
                 <BuiltinFeatureRow
                   key={f.id}
                   feature={f}
+                  onOpen={() => void navigate(openWorkbenchPage("roadmap"))}
                   open={expandedId === f.id}
                   onToggle={() => setExpandedId((cur) => (cur === f.id ? null : f.id))}
                 />
@@ -469,7 +515,7 @@ export default function PlanningLite() {
             icon={<FolderKanban size={22} strokeWidth={1.6} aria-hidden="true" />}
             text={t("capsule.planning.emptyProjects")}
             actionLabel={t("capsule.planning.createInFull")}
-            onAction={() => void openWorkbenchPageWithToast("roadmap")}
+            onAction={() => void navigate(openWorkbenchPage("workspace"))}
           />
         )}
 
@@ -532,7 +578,7 @@ export default function PlanningLite() {
               }
               onAction={
                 features.length === 0 && activePlan
-                  ? () => void withWorkbenchToast(openRoadmapFocus({ projectId: activePlan.id }))
+                  ? () => openFullPlanning()
                   : undefined
               }
             />
@@ -544,7 +590,7 @@ export default function PlanningLite() {
             <FeatureRow
               key={feature.id}
               feature={feature}
-              projectId={activePlan.id}
+              onOpen={() => openFullPlanning(feature.id)}
               open={expandedId === feature.id}
               busyStep={busyStep}
               onToggle={() => setExpandedId((cur) => (cur === feature.id ? null : feature.id))}
@@ -560,7 +606,7 @@ export default function PlanningLite() {
             <MapIcon size={12} strokeWidth={1.8} aria-hidden="true" />
             {t("capsule.planning.builtinFoot")}
           </span>
-          <button type="button" className="cap-link" onClick={() => void openWorkbenchPageWithToast("roadmap")}>
+          <button type="button" className="cap-link" onClick={() => void navigate(openWorkbenchPage("roadmap"))}>
             {t("capsule.planning.openFull")}
             <ChevronRight size={12} strokeWidth={2.2} aria-hidden="true" />
           </button>
@@ -576,8 +622,8 @@ export default function PlanningLite() {
               <i style={{ width: `${donePct}%` }} />
             </span>
           ) : null}
-          <button type="button" className="cap-link" onClick={openFullPlanning}>
-            {t("capsule.planning.openFull")}
+          <button type="button" className="cap-link" onClick={() => openFullPlanning()}>
+            {t("capsule.planning.openFullPlan")}
             <ChevronRight size={12} strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
@@ -588,15 +634,14 @@ export default function PlanningLite() {
 
 function FeatureRow({
   feature,
-  projectId,
+  onOpen,
   open,
   busyStep,
   onToggle,
   onToggleStep,
 }: {
   feature: PlanningFeature;
-  /** 所属项目 id：完整规划入口按它下发一次性定位意图（功能详情直达该功能）。 */
-  projectId: string | null;
+  onOpen: () => void;
   open: boolean;
   busyStep: string | null;
   onToggle: () => void;
@@ -714,13 +759,9 @@ function FeatureRow({
             <button
               type="button"
               className="cap-mini"
-              onClick={() =>
-                projectId
-                  ? void withWorkbenchToast(openRoadmapFocus({ projectId, featureId: feature.id }))
-                  : void openWorkbenchPageWithToast("roadmap")
-              }
+              onClick={onOpen}
             >
-              {t("capsule.planning.openFull")}
+              {t("capsule.planning.openFullPlan")}
             </button>
           </div>
         </div>
@@ -736,10 +777,12 @@ function FeatureRow({
  */
 function BuiltinFeatureRow({
   feature,
+  onOpen,
   open,
   onToggle,
 }: {
   feature: FeatureEntry;
+  onOpen: () => void;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -797,7 +840,7 @@ function BuiltinFeatureRow({
             </div>
           ) : null}
           <div className="cap-detail-actions">
-            <button type="button" className="cap-mini" onClick={() => void openWorkbenchPageWithToast("roadmap")}>
+            <button type="button" className="cap-mini" onClick={onOpen}>
               {t("capsule.planning.openFull")}
             </button>
           </div>

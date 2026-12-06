@@ -53,7 +53,7 @@ import { useShelfStore } from "../../store/useShelfStore";
 import { DropdownMenu } from "../ui";
 import DropTargetForm from "../shelf/DropTargetForm";
 import type { ShelfDropReport, ShelfDropTarget, ShelfPasteReport, ShelfCollectedEvent } from "../../lib/bridge";
-import { openDiagnosticsOperation, openFullApp } from "./actions";
+import { openDiagnosticsOperation, openFullApp, openWorkbenchPage } from "./actions";
 import DragStatusNotice, {
   type DragStatusTone,
 } from "./DragStatusNotice";
@@ -251,6 +251,8 @@ export default function InboxDropPane() {
   const [formBusy, setFormBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [filesError, setFilesError] = useState<string | null>(null);
+  const [openingFiles, setOpeningFiles] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   /** 「重试失败项」在途：同一批次只允许一个重试（drop 内部还有同目标单飞兜底）。 */
   const [retryBusy, setRetryBusy] = useState(false);
@@ -1560,7 +1562,10 @@ export default function InboxDropPane() {
       )}
       </div>
 
-      {/* 底栏固定在面板底部：列表状态给「添加目标 / 管理」；表单状态只给
+      {editing === null && filesError && (
+        <div className="cap-drop-error" role="alert">{filesError}</div>
+      )}
+      {/* 底栏固定在面板底部：列表状态给投递、文件工作区与管理入口；表单状态只给
           「保存 / 取消」，避免出现两套主操作或一个禁用的重复按钮。 */}
       <div className={`cap-drop-foot${editing !== null ? " is-form" : ""}`}>
         {editing !== null ? (
@@ -1593,6 +1598,26 @@ export default function InboxDropPane() {
             <button type="button" className="cap-mini" onClick={() => setEditing("new")}>
               <Plus size={12} strokeWidth={2.4} aria-hidden="true" />{" "}
               {t("capsule.inboxDrop.addTarget")}
+            </button>
+            <button
+              type="button"
+              className="cap-link"
+              disabled={openingFiles}
+              onClick={async () => {
+                setFilesError(null);
+                setOpeningFiles(true);
+                try {
+                  const nav = await openWorkbenchPage("files");
+                  const result = nav.pending ? await nav.settled : nav;
+                  if (alive.current && result.status === "failed") setFilesError(result.error ?? t("common.failed"));
+                } catch (error) {
+                  if (alive.current) setFilesError(errorMessage(error));
+                } finally {
+                  if (alive.current) setOpeningFiles(false);
+                }
+              }}
+            >
+              {t("nav.files")}
             </button>
             <button
               type="button"

@@ -181,22 +181,26 @@ export function openWorkbenchTaskFocus(taskId: string): Promise<WorkbenchNavOutc
 }
 
 /**
- * 打开唯一工作台的规划中心并提交项目级/功能级定位：**一次导航事务**。
+ * 打开唯一工作台的项目管理并提交计划/功能定位：**一次导航事务**。
  *
  * `featureId` 经跨窗协议 objectId 下发（形态收敛 P2 补全）：工作台外壳校验
  * 「roadmap 必须携带 projectId」后写入工作台窗口的一次性意图，由
- * PlanningWorkspace 消费 token 完成精确定位；目标项目/功能可能已被删除——
+ * PlanningWorkspace 消费 token 完成精确定位；projectId 必须是项目根 ID，
+ * planId 是独立的计划 ID，经 sub 传递，不能把计划 ID 当作项目根。
+ * 目标项目/计划/功能可能已被删除——
  * 由工作台按「尽力定位 + 明确反馈」兜底，不在导航前预改规划 store 状态。
  * 里程碑级聚焦协议暂不支持（objectId 单值无法区分两类对象），不在此传。
  */
 export function openRoadmapFocus(target: {
   projectId: string;
+  planId?: string;
   featureId?: string;
 }): Promise<WorkbenchNavOutcome> {
   return openWorkbench({
     tab: "roadmap",
     projectId: target.projectId,
     objectId: target.featureId ?? null,
+    ...(target.planId ? { sub: `plan:${target.planId}` } : {}),
   });
 }
 

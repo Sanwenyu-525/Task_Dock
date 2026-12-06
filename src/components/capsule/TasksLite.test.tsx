@@ -10,10 +10,11 @@
 //! 常规任务面板断言保持有效：chip 不影响既有列表渲染。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useTasksStore } from "../../store/useTasksStore";
+import { useFocusStore, type FocusSnapshot } from "../../store/useFocusStore";
 import TasksLite from "./TasksLite";
 import { invalidateDevProjectCache } from "../devwork/DevProjectContext";
 import type { DevGitInfo, DevProject, Task } from "../../lib/bridge";
@@ -109,8 +110,21 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useFocusStore.setState(useFocusStore.getInitialState());
   vi.clearAllMocks();
   useSettingsStore.setState({ settings: null });
+});
+
+it("从展开的待办开始专注，传递任务 ID，已有会话时不重复开始", async () => {
+  const start = vi.fn();
+  // 此视图只消费快照的 active 字段；快照读取和会话状态转换由徽标的测试覆盖。
+  useFocusStore.setState({ start, snapshot: { active: null } as FocusSnapshot });
+  render(<TasksLite />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看「重构剪贴板模块」详情" }));
+  fireEvent.click(screen.getByRole("button", { name: "开始专注" }));
+  expect(start).toHaveBeenCalledWith(FIX_TASK.id);
+  act(() => useFocusStore.setState({ snapshot: { active: { state: "paused" } } as FocusSnapshot }));
+  expect(screen.queryByRole("button", { name: "开始专注" })).toBeNull();
 });
 
 describe("TasksLite · 当前项目 chip", () => {

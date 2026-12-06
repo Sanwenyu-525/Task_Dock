@@ -103,7 +103,11 @@ describe("契约：规划中心直达工作台（形态收敛 2026-11-14，取�
   it("工具面板经 openRoadmapFocus/openWorkbenchPage 直达唯一工作台规划中心", () => {
     expect(PLANNING_LITE).toContain("openRoadmapFocus");
     // actions.ts 的两个规划入口都必须经工作台导航事务：
-    // openFullPlanning → 页面级落点；openRoadmapFocus → objectId 携带功能级聚焦。
+    // 项目根、计划、功能各自保留身份；旧计划不得用自己的 ID 冒充项目根。
+    expect(PLANNING_LITE).toContain("activePlan?.workspace_project_id");
+    expect(PLANNING_LITE).toContain("planId: activePlan.id");
+    expect(PLANNING_LITE).not.toContain('openWorkbenchPage("roadmap", activePlanId');
+    expect(CAPSULE_ACTIONS).toContain("sub: `plan:${target.planId}`");
     expect(CAPSULE_ACTIONS).toMatch(/openWorkbench\(\{\s*tab:\s*"roadmap"/);
     // 旧的主窗一次性定位意图（requestRoadmapFocus）消费者面板已不在主窗渲染，
     // 胶囊动作层不得再下发（下发即悬空）。

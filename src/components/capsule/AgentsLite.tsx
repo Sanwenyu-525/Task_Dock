@@ -9,16 +9,17 @@
 //! 效果图里的 Agent 名称、会话数、轮次都只是视觉示例；这里全部来自
 //! `useAgentsStore.snapshot`（本地事件流），没有的字段（如进度百分比）不显示，
 //! 也不提供后端不支持的「暂停 / 重启 / 新建 Agent」。
-//! 每个 Agent 能做的只有两件真实存在的事：打开它的会话，或进入完整 Agent 页。
+//! 待处理事项可在面板内展开并逐条复制；会话跳转与完整 Agent 页沿用既有入口。
 //!
 //! 「行动」入口只做导航：行动中心的数据、刷新与门控归完整页
 //! （`useActionsStore` / `ActionCenterPanel`）。胶囊不再订阅一份聚合 feed，
 //! 也不轮询；用户关闭行动中心时入口隐藏，避免给出只能看到「已关闭」的死入口。
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Activity, ArrowUpRight, ChevronRight, RefreshCw } from "lucide-react";
 import AgentIcon from "../ui/AgentIcon";
 import { openAgentSession } from "../../lib/bridge";
+import { copyText } from "../../lib/clipboard";
 import { startTracedOperation } from "../../lib/diagnostics";
 import { useAgentsStore } from "../../store/useAgentsStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -69,6 +70,33 @@ export default function AgentsLite() {
   const [filter, setFilter] = useState<AgentFilter>("all");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+  const [copying, setCopying] = useState<{ runId: string; index: number } | null>(null);
+  const copyBusyRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  // 复制只走受控剪贴板通道，不把待处理正文写入诊断或生成第二份业务记录。
+  const copyPending = async (runId: string, index: number, text: string) => {
+    if (copyBusyRef.current) return;
+    copyBusyRef.current = true;
+    setCopying({ runId, index });
+    try {
+      const ok = await copyText(text);
+      if (mountedRef.current) {
+        setNotice(t(ok ? "capsule.agents.pendingCopied" : "capsule.agents.pendingCopyFailed"));
+      }
+    } catch {
+      if (mountedRef.current) setNotice(t("capsule.agents.pendingCopyFailed"));
+    } finally {
+      copyBusyRef.current = false;
+      if (mountedRef.current) setCopying(null);
+    }
+  };
 
   // 面板打开时补一次快照（既有的节流/单飞机制保证不会打爆 IPC）
   useEffect(() => {
@@ -240,71 +268,113 @@ export default function AgentsLite() {
             (x) => x.source_id === r.source_id,
           ).length;
           const hue = avatarHue(r.source_id || title);
+          const pendingExpanded = expandedRunId === r.id;
           return (
-            <div className="cap-item cap-agent-row" key={r.id}>
-              <span
-                className="cap-tile tile-sm"
-                style={{ "--app-hue": String(hue) } as CSSProperties}
-                aria-hidden="true"
-              >
-                <span className="cap-agent-initial">{title.slice(0, 1).toUpperCase()}</span>
-              </span>
-              <span className="cap-main">
-                <span className="cap-agent-head">
-                  <span className="cap-agent-name" title={title}>
-                    {title}
+            <div className="cap-task-group" key={r.id}>
+              <div className="cap-item cap-agent-row">
+                <span
+                  className="cap-tile tile-sm"
+                  style={{ "--app-hue": String(hue) } as CSSProperties}
+                  aria-hidden="true"
+                >
+                  <span className="cap-agent-initial">{title.slice(0, 1).toUpperCase()}</span>
+                </span>
+                <span className="cap-main">
+                  <span className="cap-agent-head">
+                    <span className="cap-agent-name" title={title}>
+                      {title}
+                    </span>
+                    <span className={`cap-state state-${r.status}`}>{label}</span>
                   </span>
-                  <span className={`cap-state state-${r.status}`}>{label}</span>
-                </span>
-                <span className="cap-agent-meta">
-                  {t("capsule.agents.metaSessions", { count: sessionCount })}
-                  <i className="sep" aria-hidden="true" />
-                  {t("capsule.agents.metaRuns", { count: runCount })}
-                  {stamp(r.updated_at) ? (
-                    <>
-                      <i className="sep" aria-hidden="true" />
-                      {stamp(r.updated_at)}
-                    </>
-                  ) : null}
-                </span>
-                {r.pending_items.length > 0 ? (
-                  // 摘要直接复用快照里的 pending_items（不新起消息队列）：
-                  // 数量之外给出第一条内容，用户不必进完整页才知道要确认什么。
-                  <span className="cap-agent-meta cap-agent-pending">
-                    {t("capsule.agents.pendingItems", { count: r.pending_items.length })}
+                  <span className="cap-agent-meta">
+                    {t("capsule.agents.metaSessions", { count: sessionCount })}
                     <i className="sep" aria-hidden="true" />
-                    <span className="cap-agent-pending-text">{r.pending_items[0]}</span>
+                    {t("capsule.agents.metaRuns", { count: runCount })}
+                    {stamp(r.updated_at) ? (
+                      <>
+                        <i className="sep" aria-hidden="true" />
+                        {stamp(r.updated_at)}
+                      </>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-              <span className="cap-agent-side">
-                {externalSessionId ? (
-                  <button
-                    type="button"
-                    className="cap-mini"
-                    aria-label={t("capsule.agents.openSessionAria", { title })}
-                    onClick={() => void open(r.source_id, externalSessionId)}
-                  >
-                    {t("capsule.agents.openBtn")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="cap-mini is-icon"
-                    aria-label={t("capsule.agents.viewAria", { title })}
-                    onClick={() => openFullApp("agents")}
-                  >
-                    <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden="true" />
-                  </button>
-                )}
-              </span>
+                  {r.pending_items.length > 0 ? (
+                    // 摘要直接复用快照里的 pending_items（不新起消息队列）：
+                    // 数量之外给出第一条内容，用户不必进完整页才知道要确认什么。
+                    <span className="cap-agent-meta cap-agent-pending">
+                      {t("capsule.agents.pendingItems", { count: r.pending_items.length })}
+                      <i className="sep" aria-hidden="true" />
+                      <span className="cap-agent-pending-text">{r.pending_items[0]}</span>
+                    </span>
+                  ) : null}
+                  {r.pending_items.length > 0 && (
+                    <span className="cap-detail-actions">
+                      <button
+                        type="button"
+                        className="cap-mini"
+                        aria-label={t("capsule.agents.pendingToggleAria", { title })}
+                        aria-expanded={pendingExpanded}
+                        aria-controls={`cap-agent-pending-${r.id}`}
+                        onClick={() => setExpandedRunId(pendingExpanded ? null : r.id)}
+                      >
+                        {t(pendingExpanded ? "capsule.agents.pendingCollapse" : "capsule.agents.pendingView")}
+                      </button>
+                    </span>
+                  )}
+                </span>
+                <span className="cap-agent-side">
+                  {externalSessionId ? (
+                    <button
+                      type="button"
+                      className="cap-mini"
+                      aria-label={t("capsule.agents.openSessionAria", { title })}
+                      onClick={() => void open(r.source_id, externalSessionId)}
+                    >
+                      {t("capsule.agents.openBtn")}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cap-mini is-icon"
+                      aria-label={t("capsule.agents.viewAria", { title })}
+                      onClick={() => openFullApp("agents")}
+                    >
+                      <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              </div>
+              {r.pending_items.length > 0 && pendingExpanded && (
+                <div
+                  className="cap-task-detail cap-agent-pending-detail"
+                  id={`cap-agent-pending-${r.id}`}
+                  role="list"
+                  aria-label={t("capsule.agents.pendingListAria", { title })}
+                >
+                  {r.pending_items.map((item, index) => (
+                    <div className="cap-detail-row" role="listitem" key={index}>
+                      <span className="cap-detail-label" aria-hidden="true">{index + 1}.</span>
+                      <p className="cap-detail-desc">{item}</p>
+                      <button
+                        type="button"
+                        className="cap-mini"
+                        aria-label={t("capsule.agents.pendingCopyAria", { index: index + 1, title })}
+                        disabled={copying !== null}
+                        aria-busy={copying?.runId === r.id && copying.index === index}
+                        onClick={() => void copyPending(r.id, index, item)}
+                      >
+                        {t("common.copy")}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
       <div className="cap-foot">
-        <span className="cap-foot-note">
+        <span className="cap-foot-note" role="status" aria-live="polite">
           {notice ??
             (snapshotError !== null
               ? t("capsule.agents.staleNote")

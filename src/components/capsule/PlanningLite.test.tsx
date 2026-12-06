@@ -11,7 +11,7 @@
 //! - 读取失败显示重试且不冒充「还没有项目」；完整入口仍可用。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const planningListProjects = vi.fn();
 const planningListFeatures = vi.fn();
@@ -19,10 +19,10 @@ const planningListMilestones = vi.fn();
 const planningUpdateStep = vi.fn();
 const onPlanningChanged = vi.fn(async (_cb: () => void) => () => {});
 const openWorkbenchPage = vi.fn(
-  async (_tab: string, _projectId?: string | null) => ({ status: "succeeded" }),
+  async (_tab: string, _projectId?: string | null) => ({ status: "succeeded", error: null as string | null }),
 );
 const openRoadmapFocus = vi.fn(
-  async (_target: { projectId: string; featureId?: string }) => ({ status: "succeeded" }),
+  async (_target: { projectId: string; planId?: string; featureId?: string }) => ({ status: "succeeded", error: null as string | null }),
 );
 
 vi.mock("../../lib/bridge", () => ({
@@ -53,12 +53,10 @@ vi.mock("../../lib/bridge", () => ({
 }));
 
 vi.mock("./actions", () => ({
-  // 形态收敛（2026-11-14）：完整规划直达唯一工作台，失败经统一 toast 反馈。
-  // openWorkbenchPageWithToast(tab, projectId) = 页面级落点（内部含失败反馈）；
-  // openRoadmapFocus({ projectId, featureId? }) = 项目/功能级定位。
-  openWorkbenchPageWithToast: (tab: string, projectId?: string | null) => openWorkbenchPage(tab, projectId),
-  openRoadmapFocus: (target: { projectId: string; featureId?: string }) => openRoadmapFocus(target),
-  withWorkbenchToast: (p: unknown) => Promise.resolve(p),
+  // 完整规划直达唯一工作台，失败由面板内可见区域呈现。
+  // openRoadmapFocus({ projectId, planId, featureId? }) = 项目根/计划/功能定位。
+  openWorkbenchPage: (tab: string, projectId?: string | null) => openWorkbenchPage(tab, projectId),
+  openRoadmapFocus: (target: { projectId: string; planId?: string; featureId?: string }) => openRoadmapFocus(target),
 }));
 
 vi.mock("../roadmap/PlanningBits", () => ({
@@ -77,6 +75,7 @@ import PlanningLite from "./PlanningLite";
 function project(over: Partial<PlanningProject> = {}): PlanningProject {
   return {
     id: "p1",
+    workspace_project_id: "wp1",
     name: "产品路线",
     description: "",
     status: "in_progress",
@@ -165,6 +164,8 @@ beforeEach(() => {
   onPlanningChanged.mockClear();
   openWorkbenchPage.mockReset();
   openRoadmapFocus.mockReset();
+  openWorkbenchPage.mockResolvedValue({ status: "succeeded", error: null });
+  openRoadmapFocus.mockResolvedValue({ status: "succeeded", error: null });
   resetStore();
 });
 
@@ -206,7 +207,7 @@ describe("PlanningLite", () => {
 
     render(<PlanningLite />);
 
-    await waitFor(() => expect(screen.getByText("这个项目还没有功能")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("这个计划还没有功能")).toBeTruthy());
     await new Promise((resolve) => window.setTimeout(resolve, 60));
     expect(planningListProjects).toHaveBeenCalledTimes(1);
     expect(planningListFeatures).toHaveBeenCalledTimes(1);
@@ -222,17 +223,20 @@ describe("PlanningLite", () => {
       screen.getByRole("tab", { name: "内置路线图" }).getAttribute("aria-selected"),
     ).toBe("true");
     expect(screen.getByText(/内置路线图 · \d+ 项 · 已实现 \d+/)).toBeTruthy();
-    expect(screen.queryByText("还没有规划项目")).toBeNull();
-    expect(screen.queryByText("去完整规划中心创建")).toBeNull();
+    expect(screen.queryByText("还没有计划")).toBeNull();
+    expect(screen.queryByText("去工作空间创建项目")).toBeNull();
     expect(planningListFeatures).not.toHaveBeenCalled();
     expect(planningListMilestones).not.toHaveBeenCalled();
 
     // 只读目录也能就地展开详情，不需要额外 IPC。
     fireEvent.click(screen.getByRole("button", { name: "查看「全局快速捕获」详情" }));
     expect(screen.getByRole("button", { name: "收起「全局快速捕获」详情" })).toBeTruthy();
+    const detail = screen.getByRole("button", { name: "收起「全局快速捕获」详情" }).getAttribute("aria-controls");
+    fireEvent.click(within(document.getElementById(detail!)!).getByRole("button", { name: "完整规划" }));
+    expect(openWorkbenchPage).toHaveBeenCalledWith("roadmap", undefined);
   });
 
-  it("来源开关：内置路线图与我的项目互不影响，切回恢复用户功能", async () => {
+  it("来源开关：内置路线图与我的计划互不影响，切回恢复用户功能", async () => {
     planningListProjects.mockResolvedValue([project()]);
     planningListFeatures.mockResolvedValue([feature()]);
     planningListMilestones.mockResolvedValue([]);
@@ -245,7 +249,7 @@ describe("PlanningLite", () => {
     expect(screen.queryByText("登录流程")).toBeNull();
     expect(screen.getByText("只读 · 来自功能目录")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: "我的项目" }));
+    fireEvent.click(screen.getByRole("tab", { name: "我的计划" }));
     expect(await screen.findByText("登录流程")).toBeTruthy();
     expect(screen.queryByText("全局快速捕获")).toBeNull();
   });
@@ -302,25 +306,25 @@ describe("PlanningLite", () => {
     render(<PlanningLite />);
     await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: "切换规划项目" }));
-    fireEvent.click(screen.getByRole("button", { name: "打开项目「增长实验」" }));
+    fireEvent.click(screen.getByRole("button", { name: "切换计划" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看计划「增长实验」" }));
 
     await waitFor(() => expect(planningListFeatures).toHaveBeenCalledWith("p2"));
     await waitFor(() => expect(screen.getByText("邀请码实验")).toBeTruthy());
   });
 
-  it("项目读取失败：显示重试，不冒充「还没有规划项目」", async () => {
+  it("计划读取失败：显示重试，不冒充「还没有计划」", async () => {
     planningListProjects.mockRejectedValue(new Error("network down"));
 
     render(<PlanningLite />);
 
-    await waitFor(() => expect(screen.getByText("项目列表读取失败")).toBeTruthy());
-    expect(screen.queryByText("还没有规划项目")).toBeNull();
+    await waitFor(() => expect(screen.getByText("计划列表读取失败")).toBeTruthy());
+    expect(screen.queryByText("还没有计划")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => expect(planningListProjects).toHaveBeenCalledTimes(2));
   });
 
-  it("底栏「完整规划」直达唯一工作台规划中心（项目级定位随导航事务下发）", async () => {
+  it("底栏「完整计划」分别携带项目根和计划 ID，不把计划 ID 当项目根", async () => {
     planningListProjects.mockResolvedValue([project()]);
     planningListFeatures.mockResolvedValue([feature()]);
     planningListMilestones.mockResolvedValue([]);
@@ -328,27 +332,27 @@ describe("PlanningLite", () => {
     render(<PlanningLite />);
     await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy());
 
-    // 已选择项目：完整规划直达工作台并携带项目定位（不经旧完整面板中转）
-    fireEvent.click(screen.getByRole("button", { name: /完整规划/ }));
-    expect(openWorkbenchPage).toHaveBeenCalledWith("roadmap", "p1");
+    // 根与计划使用不同 ID，防止工作台把 p1 当成不存在的项目根。
+    fireEvent.click(screen.getByRole("button", { name: "完整计划" }));
+    expect(openRoadmapFocus).toHaveBeenCalledWith({ projectId: "wp1", planId: "p1" });
+    expect(openWorkbenchPage).not.toHaveBeenCalled();
   });
 
-  it("未选择项目（读取失败）时底栏「完整规划」仍直达工作台，但不携带项目定位", async () => {
-    // 项目列表读取失败 → 没有可定位的目标；底部入口直达规划中心页面，
-    // 不能带着空/陈旧的项目 id 下发定位（否则工作台会提示项目不存在）。
+  it("未选择计划（读取失败）时完整入口去工作空间，不携带陈旧项目定位", async () => {
+    // 没有可定位计划时去工作空间；不能把陈旧的计划 id 下发为项目根。
     planningListProjects.mockRejectedValue(new Error("planning db unavailable"));
 
     render(<PlanningLite />);
 
-    const button = await screen.findByRole("button", { name: /完整规划/ });
+    const button = await screen.findByRole("button", { name: "完整计划" });
     fireEvent.click(button);
     expect(openWorkbenchPage).toHaveBeenCalledTimes(1);
-    expect(openWorkbenchPage.mock.calls[0][0]).toBe("roadmap");
+    expect(openWorkbenchPage.mock.calls[0][0]).toBe("workspace");
     expect(openWorkbenchPage.mock.calls[0][1]).toBeUndefined();
     expect(openRoadmapFocus).not.toHaveBeenCalled();
   });
 
-  it("功能详情的「完整规划」直达规划中心并定位到所属项目（openRoadmapFocus）", async () => {
+  it("功能详情的完整入口携带项目根、计划和功能 ID", async () => {
     planningListProjects.mockResolvedValue([project()]);
     planningListFeatures.mockResolvedValue([feature()]);
     planningListMilestones.mockResolvedValue([]);
@@ -356,17 +360,78 @@ describe("PlanningLite", () => {
     render(<PlanningLite />);
     await waitFor(() => expect(screen.getByText("登录流程")).toBeTruthy());
 
-    // 展开功能详情 → 点详情里的「完整规划」（底栏同名按钮之外，取详情内的 cap-mini）。
+    // 展开功能详情，点击详情内的完整计划入口。
     // 功能级聚焦经跨窗协议 objectId 下发，由工作台窗口内 PlanningWorkspace 消费。
     fireEvent.click(screen.getByRole("button", { name: /查看「登录流程」详情/ }));
     const detailBtn = screen
-      .getAllByRole("button", { name: "完整规划" })
+      .getAllByRole("button", { name: "完整计划" })
       .find((el) => el.className.includes("cap-mini"));
     expect(detailBtn).toBeTruthy();
     fireEvent.click(detailBtn!);
     expect(openRoadmapFocus).toHaveBeenCalledTimes(1);
-    expect(openRoadmapFocus).toHaveBeenCalledWith({ projectId: "p1", featureId: "f1" });
+    expect(openRoadmapFocus).toHaveBeenCalledWith({ projectId: "wp1", planId: "p1", featureId: "f1" });
     expect(openWorkbenchPage).not.toHaveBeenCalled();
+  });
+
+  it("打开所属项目只使用项目根，不改变胶囊当前计划", async () => {
+    planningListProjects.mockResolvedValue([project()]);
+    planningListFeatures.mockResolvedValue([feature()]);
+    planningListMilestones.mockResolvedValue([]);
+    render(<PlanningLite />);
+    await screen.findByText("登录流程");
+    fireEvent.click(screen.getByRole("button", { name: "打开所属项目" }));
+    expect(openWorkbenchPage).toHaveBeenCalledWith("workspace", "wp1");
+    expect(usePlanningStore.getState().activePlanId).toBe("p1");
+    expect(openRoadmapFocus).not.toHaveBeenCalled();
+  });
+
+  it("空计划的添加入口仍定位该计划，而不是项目的默认计划", async () => {
+    planningListProjects.mockResolvedValue([project()]);
+    planningListFeatures.mockResolvedValue([]);
+    planningListMilestones.mockResolvedValue([]);
+    render(<PlanningLite />);
+    fireEvent.click(await screen.findByRole("button", { name: "去完整计划添加" }));
+    expect(openRoadmapFocus).toHaveBeenCalledWith({ projectId: "wp1", planId: "p1" });
+  });
+
+  it("未关联旧计划保留功能和步骤，但完整入口明确反馈且不错误导航", async () => {
+    planningListProjects.mockResolvedValue([project({ workspace_project_id: null })]);
+    planningListFeatures.mockResolvedValue([feature()]);
+    planningListMilestones.mockResolvedValue([]);
+    render(<PlanningLite />);
+    await screen.findByText("登录流程");
+    expect(screen.queryByRole("button", { name: "打开所属项目" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "完整计划" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看「登录流程」详情" }));
+    expect(screen.getByRole("button", { name: "完成步骤「设计表单」" })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "完整计划" })
+      .find((el) => el.className.includes("cap-mini"))!);
+    expect(screen.getByText("该计划未关联项目（旧数据），无法打开完整计划")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "切换计划" }));
+    expect(screen.getByRole("alert").textContent).toContain("该计划未关联项目");
+    expect(openRoadmapFocus).not.toHaveBeenCalled();
+    expect(openWorkbenchPage).not.toHaveBeenCalled();
+  });
+
+  it.each(["项目", "计划", "功能"])("%s导航失败原因留在胶囊面板内，切换视图仍可见", async (target) => {
+    planningListProjects.mockResolvedValue([project()]);
+    planningListFeatures.mockResolvedValue([feature()]);
+    planningListMilestones.mockResolvedValue([]);
+    const failure = { status: "failed", error: "目标工作台不可用，请重试或检查窗口状态" };
+    const pending = { status: "pending", error: null, pending: true, settled: Promise.resolve(failure) };
+    openWorkbenchPage.mockResolvedValue(pending);
+    openRoadmapFocus.mockResolvedValue(failure);
+    render(<PlanningLite />);
+    await screen.findByText("登录流程");
+    if (target === "项目") fireEvent.click(screen.getByRole("button", { name: "打开所属项目" }));
+    else if (target === "功能") {
+      fireEvent.click(screen.getByRole("button", { name: "查看「登录流程」详情" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "完整计划" })
+        .find((el) => el.className.includes("cap-mini"))!);
+    } else fireEvent.click(screen.getByRole("button", { name: "完整计划" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(failure.error);
+    fireEvent.click(screen.getByRole("button", { name: "切换计划" }));
+    expect(screen.getByRole("alert").textContent).toContain(failure.error);
   });
 
   it("快速查找：客户端过滤已加载功能（含内置目录），不新增 IPC", async () => {

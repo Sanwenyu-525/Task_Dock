@@ -1,4 +1,4 @@
-//! 胶囊专注徽标：只展示当前状态与剩余时间，不承载任何控制。
+//! 胶囊专注徽标。任务面板可就地暂停、继续或结束当前计时。
 //!
 //! 数据与工作台共用同一个 store 与同一组后端事件（引用计数保证全应用只有
 //! 一组监听）；倒计时同样只做「快照 remaining_ms − 经过时间」的展示级推算，
@@ -37,14 +37,17 @@ function BadgeIcon({ active }: { active: FocusSessionView }) {
 }
 
 export interface FocusCapsuleBadgeProps {
-  /** 点击后打开专注工作台；不传则只作为状态展示。 */
+  /** 徽标作为工作台入口时的点击动作。 */
   onClick?: () => void;
+  showControls?: boolean;
   className?: string;
 }
 
-export default function FocusCapsuleBadge({ onClick, className }: FocusCapsuleBadgeProps) {
+export default function FocusCapsuleBadge({ onClick, className, showControls = false }: FocusCapsuleBadgeProps) {
   const snapshot = useFocusStore((s) => s.snapshot);
   const snapshotAt = useFocusStore((s) => s.snapshotAt);
+  const busy = useFocusStore((s) => s.loading || !!s.busyAction);
+  const error = useFocusStore((s) => s.error);
   const now = useSharedClock();
   const { t } = useLocale();
 
@@ -66,6 +69,16 @@ export default function FocusCapsuleBadge({ onClick, className }: FocusCapsuleBa
   }, []);
 
   const active = snapshot?.active ?? null;
+  if (showControls && error) {
+    return (
+      <div className="cap-item cap-error-row" role="alert">
+        <span className="cap-error-text">{t("focus.title")} · {error}</span>
+        <button type="button" className="cap-mini" disabled={busy} onClick={() => void useFocusStore.getState().load()}>
+          {t("common.retry")}
+        </button>
+      </div>
+    );
+  }
   if (!active) return null;
 
   const remaining = remainingFromSnapshot(active, snapshotAt, now);
@@ -76,17 +89,14 @@ export default function FocusCapsuleBadge({ onClick, className }: FocusCapsuleBa
     className ?? ""
   }`.trim();
 
-  if (!onClick) {
-    return (
-      <span className={classes} role="status" aria-label={ariaLabel} data-tip={ariaLabel}>
-        <BadgeIcon active={active} />
-        <span className="focus-capsule-label">{label}</span>
-        <span className="focus-capsule-time">{text}</span>
-      </span>
-    );
-  }
-
-  return (
+  const content = (
+    <>
+      <BadgeIcon active={active} />
+      <span className="focus-capsule-label">{label}</span>
+      <span className="focus-capsule-time">{text}</span>
+    </>
+  );
+  if (onClick) return (
     <button
       type="button"
       className={classes}
@@ -94,9 +104,26 @@ export default function FocusCapsuleBadge({ onClick, className }: FocusCapsuleBa
       aria-label={ariaLabel}
       data-tip={ariaLabel}
     >
-      <BadgeIcon active={active} />
-      <span className="focus-capsule-label">{label}</span>
-      <span className="focus-capsule-time">{text}</span>
+      {content}
     </button>
+  );
+  const badge = <span className={classes} role="status" aria-label={ariaLabel} data-tip={ariaLabel}>{content}</span>;
+  if (!showControls) return badge;
+  const paused = active.state === "paused";
+  return (
+    <div className="cap-actions" role="group" aria-label={t("focus.title")}>
+      {badge}
+      <button
+        type="button"
+        className="cap-mini"
+        disabled={busy}
+        onClick={() => void (paused ? useFocusStore.getState().resume() : useFocusStore.getState().pause())}
+      >
+        {t(paused ? "focus.resume" : "focus.pause")}
+      </button>
+      <button type="button" className="cap-mini" disabled={busy} onClick={() => void useFocusStore.getState().finish()}>
+        {t(active.kind === "focus" ? "focus.finishFocus" : "focus.finishBreak")}
+      </button>
+    </div>
   );
 }

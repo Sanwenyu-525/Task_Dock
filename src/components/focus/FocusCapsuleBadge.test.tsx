@@ -2,7 +2,7 @@
 //! 胶囊专注徽标测试：无会话不占位、运行/暂停/休息的状态与剩余时间展示、可选点击。
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../lib/errors", () => ({
@@ -180,5 +180,34 @@ describe("FocusCapsuleBadge", () => {
     const button = screen.getByRole("button");
     await userEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("在任务胶囊暂停、继续、结束，按命令返回的会话状态更新", async () => {
+    const running = session();
+    installStore(running);
+    await act(async () => { render(<FocusCapsuleBadge showControls />); });
+    invoke.mockResolvedValueOnce(snapshot({ ...running, state: "paused" }));
+    await userEvent.click(screen.getByRole("button", { name: "暂停" }));
+    expect(invoke).toHaveBeenCalledWith("focus_pause", undefined);
+    invoke.mockResolvedValueOnce(snapshot(running));
+    await userEvent.click(screen.getByRole("button", { name: "继续" }));
+    expect(invoke).toHaveBeenCalledWith("focus_resume", undefined);
+    invoke.mockResolvedValueOnce(snapshot(null));
+    await userEvent.click(screen.getByRole("button", { name: "结束专注" }));
+    expect(invoke).toHaveBeenCalledWith("focus_finish", undefined);
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  it("任务胶囊的快照不可用时可以重读，其他面板保持状态展示", async () => {
+    installStore(session());
+    const view = render(<FocusCapsuleBadge showControls />);
+    await waitFor(() => expect(useFocusStore.getState().loading).toBe(false));
+    act(() => useFocusStore.setState({ error: "计时状态读取失败" }));
+    expect(screen.getByRole("alert").textContent).toContain("计时状态读取失败");
+    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    view.rerender(<FocusCapsuleBadge />);
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

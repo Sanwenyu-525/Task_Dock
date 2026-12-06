@@ -145,7 +145,7 @@ export const TASKS_ARTICLES: readonly HelpArticle[] = [
           },
           {
             type: "paragraph",
-            text: "专注进行中，悬浮胶囊会显示当前阶段与剩余时间；每日专注记录与历史在专注页查看，按本地日期聚合。",
+            text: "在停靠胶囊的「任务」中展开一条待办，点击「开始专注」。计时期间可在任务面板暂停、继续或结束，切换到其他胶囊面板也能查看剩余时间。每日记录和历史在专注页查看。",
           },
           {
             type: "tip",
@@ -183,7 +183,7 @@ export const TASKS_ARTICLES: readonly HelpArticle[] = [
           },
           {
             type: "paragraph",
-            text: "While a focus session runs, the floating capsule in full mode shows the current phase and remaining time. Daily focus records and history live on the focus page, grouped by local date.",
+            text: "In the docked capsule, expand a pending task and select Start focus. You can pause, resume, or finish the timer in the task panel and see the remaining time in other capsule panels. Daily records and history are available on the focus page.",
           },
           {
             type: "tip",

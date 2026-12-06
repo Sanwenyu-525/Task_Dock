@@ -259,7 +259,7 @@ export default function CapsuleDock() {
           {/* 面板宽度 → CSS 变量（拖拽时只重渲染这个空组件，不重渲染面板内容） */}
           <PanelWidthStyle panelRef={panelRef} />
           {/* 专注状态徽标：无活动会话时返回 null，不占位、不新增轮询 */}
-          <FocusCapsuleBadge className="capsule-focus-slot" />
+          <FocusCapsuleBadge className="capsule-focus-slot" showControls={activeCategory === "tasks"} />
           {/* 胶囊内的未保存草稿确认：全局确认条在 inert 的完整窗口里，面板内必须
               有一份可见入口，否则拦截后的导航看起来像没反应。 */}
           <CapsuleLeaveGuard />
