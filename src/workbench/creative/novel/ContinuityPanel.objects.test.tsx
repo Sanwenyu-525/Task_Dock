@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { props, finding, snapshot } from "./continuityCliFixtures";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
-const api = vi.hoisted(() => ({ novelChapterList: vi.fn(), novelScenePlanningSnapshot: vi.fn(), novelTimelineSnapshot: vi.fn(), novelStoryThreadSnapshot: vi.fn(), novelContinuitySnapshot: vi.fn(), novelContinuityRun: vi.fn(), novelContinuityFindingUpdate: vi.fn(), novelContinuityFindingDelete: vi.fn(), novelContinuityFindingDeletePreview: vi.fn() }));
+const api = vi.hoisted(() => ({ novelChapterList: vi.fn(), novelScenePlanningSnapshot: vi.fn(), novelTimelineSnapshot: vi.fn(), novelStoryThreadSnapshot: vi.fn(), novelWorldviewGet: vi.fn(), novelContinuitySnapshot: vi.fn(), novelContinuityRun: vi.fn(), novelContinuityFindingUpdate: vi.fn(), novelContinuityFindingDelete: vi.fn(), novelContinuityFindingDeletePreview: vi.fn() }));
 vi.mock("./ipc", () => api);
 vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 import { ContinuityPanel } from "./ContinuityPanel";
@@ -19,6 +19,7 @@ beforeEach(() => {
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [{ id: "sc1", projectId: "p1", chapterId: "ch1", title: "当前场景" }], links: [] });
   api.novelTimelineSnapshot.mockResolvedValue(timelineData());
   api.novelStoryThreadSnapshot.mockResolvedValue(threadData());
+  api.novelWorldviewGet.mockResolvedValue({ entry: { id: "place-1", projectId: "p1", name: "当前地点名称" } });
   api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding()], 7));
   api.novelContinuityFindingUpdate.mockResolvedValue({ ok: true });
 });
@@ -31,6 +32,7 @@ it.each([
   ["timeline_relation", "rel1", "打开时间关系", { moduleId: "timeline", relationId: "rel1" }],
   ["presentation", "pres1", "打开事件呈现", { moduleId: "timeline", presentationId: "pres1" }],
   ["scene", "sc1", "打开场景", { moduleId: "scenePlanning", sceneId: "sc1" }],
+  ["worldview", "place-1", "打开世界观条目", { moduleId: "worldview", entryId: "place-1" }],
 ] as const)("从 %s 发现目标和独立证据打开精确原对象并返回同一问题", async (refType, refId, label, target) => {
   const original = finding({ targetType: refType, targetId: refId, targetLabel: "检查时的名称",
     evidence: [{ ...finding().evidence[0], refType, refId, label: "检查时的证据名称", excerpt: "旧证据原文仍需对照。" }] });
@@ -49,6 +51,32 @@ it.each([
   await waitFor(() => expect(api.novelTimelineSnapshot).toHaveBeenCalledTimes(1));
   expect(api.novelStoryThreadSnapshot).toHaveBeenCalledTimes(1);
   if (refType === "scene") expect(within(evidence).getByRole("button", { name: "打开正文：第一章" })).toBeTruthy();
+  if (refType === "worldview") expect(api.novelWorldviewGet).toHaveBeenCalledExactlyOnceWith(refId);
+  else expect(api.novelWorldviewGet).not.toHaveBeenCalled();
+});
+
+it("只开放仍在本项目的地点，外部删除后保留旧证据并撤下入口", async () => {
+  const item = finding().evidence[0];
+  const original = finding({ evidence: [
+    { ...item, refType: "worldview", refId: "place-1", label: "本项目地点", excerpt: "保留本项目的历史地点" },
+    { ...item, id: "foreign-evidence", refType: "worldview", refId: "place-2", label: "旧外部引用" },
+  ] });
+  api.novelContinuitySnapshot.mockImplementation(async () => snapshot([original], 7));
+  api.novelWorldviewGet.mockImplementation((id: string) => Promise.resolve({
+    entry: { id, projectId: id === "place-1" ? "p1" : "p2", name: "同名地点" },
+  }));
+  render(<ContinuityPanel {...props({ navigateTo: vi.fn() })} />);
+  const local = await screen.findByRole("article", { name: "证据 本项目地点" });
+  const foreign = screen.getByRole("article", { name: "证据 旧外部引用" });
+  await within(local).findByRole("button", { name: "打开世界观条目" });
+  await within(foreign).findByText("原对象已不存在或不属于当前项目。");
+  expect(within(foreign).queryByRole("button", { name: "打开世界观条目" })).toBeNull();
+
+  api.novelWorldviewGet.mockRejectedValue({ code: "NOT_FOUND", message: "资源不存在" });
+  act(() => useAgentOperationsStore.setState({ recent: [{ id: "place-deleted", resourceKind: "novel.worldview", projectId: "p1", status: "committed" } as never] }));
+  await within(local).findByText("原对象已不存在或不属于当前项目。");
+  expect(within(local).getByText("保留本项目的历史地点")).toBeTruthy();
+  expect(within(local).queryByRole("button", { name: "打开世界观条目" })).toBeNull();
 });
 
 it("失效或外项目引用保留历史证据，不按相同标题替代对象", async () => {

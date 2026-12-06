@@ -101,7 +101,8 @@ if (values["continuity-objects-only"]) {
     ...["ContinuityPanel.tsx", "ContinuityFindingDetail.tsx", "ContinuityFindingRow.tsx", "ContinuityObjectNavigation.tsx", "useContinuityActions.ts",
       "useContinuityObjectNavigation.ts", "TimelinePanel.tsx", "TimelineExistingRecords.tsx", "TimelineRelationEditor.tsx",
       "TimelinePresentationEditor.tsx", "useTimelineContinuityNavigation.tsx", "StoryThreadPanel.tsx", "StoryThreadDetailHeader.tsx",
-      "ScenePlanningPanel.tsx", "ScenePlanningTree.tsx", "useScenePlanningNavigation.ts", "scenePlanningNavigation.css"].map((file) => "src/workbench/creative/novel/" + file),
+      "ScenePlanningPanel.tsx", "ScenePlanningTree.tsx", "useScenePlanningNavigation.ts", "scenePlanningNavigation.css",
+      "WorldviewPanel.tsx", "WorldviewEntryList.tsx", "useWorldviewContinuityNavigation.ts"].map((file) => "src/workbench/creative/novel/" + file),
     "scripts/acceptance-novel-cli.mjs", "scripts/acceptance/novel-continuity-objects.mjs"];
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
 }

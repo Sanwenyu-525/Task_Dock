@@ -55,7 +55,7 @@ import { ContinuityFindingDetail } from "./ContinuityFindingDetail";
 import { FindingRow } from "./ContinuityFindingRow";
 import "./continuityDetail.css";
 
-const CONTINUITY_OPERATION_KINDS = ["novel.continuity", "novel.continuity_finding", "novel.chapter", "novel.volume", "novel.scene", "novel.story_thread", "novel.timeline"] as const;
+const CONTINUITY_OPERATION_KINDS = ["novel.continuity", "novel.continuity_finding", "novel.chapter", "novel.volume", "novel.scene", "novel.story_thread", "novel.timeline", "novel.worldview"] as const;
 
 const SCOPE_OPTIONS: SelectOption<ContinuityScope>[] = CONTINUITY_SCOPES.map((scope) => ({
   value: scope,

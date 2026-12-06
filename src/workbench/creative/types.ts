@@ -110,6 +110,7 @@ export type CreativeNavigationTarget =
       | { eventId?: never; relationId?: never; presentationId: string }
     ))
   | { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget }
+  | { moduleId: "worldview"; entryId: string; returnTo?: ContinuityFindingTarget }
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
   | { moduleId: "characters"; characterId: string; sceneId?: undefined }

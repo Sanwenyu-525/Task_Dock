@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, History, Link2, MapPin, Trash2, Users } from "lucide-react";
 import { WorkspaceState } from "../../../components/ui";
 import { CONTINUITY_STATUS_TONES, confidenceText, continuityActions, continuitySeverityLabel, continuitySourceLabel,
@@ -117,8 +117,13 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
     </button>
   ) : <span>{chapter.title}</span>;
 
+  const worldviewIds = useMemo(() => [...new Set([
+    ...(finding.targetType === "worldview" ? [finding.targetId] : []),
+    ...finding.evidence.filter(item => item.refType === "worldview").map(item => item.refId),
+  ])], [finding.targetType, finding.targetId, finding.evidence]);
+
   return (
-    <ContinuityObjectNavigation projectId={finding.projectId} findingId={finding.id} scenes={scenes}
+    <ContinuityObjectNavigation projectId={finding.projectId} findingId={finding.id} scenes={scenes} worldviewIds={worldviewIds}
       sceneUnavailable={Boolean(navigationUnavailable)} refreshKey={refreshKey} blocked={busy || writeBlocked} onNavigate={navigateTo}>
     <section className="novel-cnt-detail" aria-label="连续性问题详情">
       <div className="novel-cnt-toolbar">

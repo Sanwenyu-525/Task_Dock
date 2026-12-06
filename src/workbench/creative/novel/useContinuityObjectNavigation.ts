@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CreativeModuleProps, CreativeNavigationTarget } from "../types";
 
-type ObjectModule = "threads" | "timeline" | "scenePlanning";
+type ObjectModule = "threads" | "timeline" | "scenePlanning" | "worldview";
 type ObjectTargets = { [Module in ObjectModule]: Extract<CreativeNavigationTarget, { moduleId: Module }> };
 type ObjectTarget<M extends ObjectModule> = ObjectTargets[M];
 

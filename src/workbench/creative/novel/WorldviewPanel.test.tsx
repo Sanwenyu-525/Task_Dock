@@ -34,17 +34,8 @@ import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
 import type { NovelCharacter, NovelWorldviewEntry } from "./types";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import type { AgentOperation } from "../../../lib/bridge";
-
-/** 可控 Promise：用于竞态用例里让旧请求在新请求之后才返回。 */
-function deferred<T = unknown>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+import { __resetWindowHostForTests, setWindowHostRole } from "../../../lib/windowHost";
+import { deferred } from "./worldviewNavigationTestFixtures";
 
 function makeCharacter(id: string, name: string, faction: string): NovelCharacter {
   return {
@@ -188,6 +179,7 @@ function worldviewResult(
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   vi.clearAllMocks();
   vi.mocked(novelEntityDeleteImpact).mockResolvedValue(entityDeletePreview("p1", "w1", "艾尔王国", "worldview"));
   api.novelWorldviewList.mockResolvedValue(worldviewResult([kingdom, sword]));
@@ -201,7 +193,7 @@ beforeEach(() => {
   api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); __resetWindowHostForTests(); });
 
 describe("WorldviewPanel", () => {
   it("外部提交刷新只读详情，进入编辑使用最新值并保护未保存草稿", async () => {

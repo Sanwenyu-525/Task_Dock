@@ -5,13 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Box,
-  CalendarDays,
   Compass,
   Globe2,
   MapPin,
-  Package,
-  Shield,
-  Sparkles,
 } from "lucide-react";
 import {
   ConfirmDialog,
@@ -39,6 +35,8 @@ import {
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
 import { RefSection } from "./RefSection";
 import { useNovelEntityEditor } from "./useNovelEntityEditor";
+import { useWorldviewContinuityNavigation } from "./useWorldviewContinuityNavigation";
+import { WorldviewEntryList, WORLDVIEW_KIND_ICONS as KIND_STAT_ICONS } from "./WorldviewEntryList";
 import { worldviewEditorAdapter } from "./entityEditorAdapters";
 import { entityDeleteText } from "./entityDeleteText";
 import type { SettingDetailProps } from "./settingDetailProps";
@@ -67,15 +65,6 @@ const KIND_FILTERS: Array<{ value: WorldviewKind | "all"; label: string }> = [
 ];
 
 type KindFilter = WorldviewKind | "all";
-
-const KIND_STAT_ICONS: Record<WorldviewKind, typeof MapPin> = {
-  location: MapPin,
-  faction: Shield,
-  event: CalendarDays,
-  item: Package,
-  ability: Sparkles,
-  custom: Box,
-};
 
 const WORLDVIEW_KINDS = Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[];
 
@@ -119,6 +108,9 @@ export function WorldviewPanel({
   projectId,
   archived,
   onNotice,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
   locationContext = false,
   kindContext,
 }: WorldviewPanelProps) {
@@ -376,6 +368,17 @@ export function WorldviewPanel({
   const detailEntry = editor.row;
   const effectiveKind: KindFilter = fixedKind ?? kindFilter;
   const worldviewDirty = editor.dirty;
+  const navigation = useWorldviewContinuityNavigation({
+    projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice, selectedId, fixedKind,
+    blocked: worldviewDirty || saving || creating || Boolean(editor.problem) || Boolean(deleteTarget),
+    select: editor.select,
+    reveal: entry => {
+      setEntries(old => [...old.filter(row => row.id !== entry.id), entry]);
+      setSearch("");
+      if (!fixedKind) setKindFilter(entry.kind);
+      setEditing(false);
+    },
+  });
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
     void loadEntries(); void loadCounts();
   }, worldviewDirty || saving || creating);
@@ -935,36 +938,7 @@ export function WorldviewPanel({
             )}
 
             {listState === "ready" && (
-            <ul className="novel-list">
-          {entries.map((entry) => (
-            <li key={entry.id}>
-              <button
-                type="button"
-                className={`novel-list-row${entry.id === selectedId ? " is-active" : ""}`}
-                onClick={() => selectEntry(entry)}
-              >
-                <span className="novel-row-kind-icon" data-kind={entry.kind} aria-hidden="true">
-                  {(() => {
-                    const Icon = KIND_STAT_ICONS[entry.kind];
-                    return <Icon size={15} />;
-                  })()}
-                </span>
-                <span className="novel-row-main">
-                  <span className="novel-row-line">
-                    <span className="novel-row-name">{entry.name}</span>
-                  </span>
-                  <span className="novel-row-meta">
-                    {WORLDVIEW_KIND_LABELS[entry.kind]}
-                    {entry.tags.length > 0 ? ` · ${entry.tags.join("、")}` : ""}
-                  </span>
-                  {entry.description.trim() && (
-                    <span className="novel-wvo-row-excerpt">{entry.description.trim()}</span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
-            </ul>
+              <WorldviewEntryList entries={entries} selectedId={selectedId} onSelect={selectEntry} />
             )}
             {listState === "ready" && moreError && (
               <div className="novel-world-counts-error" role="alert">
@@ -1023,8 +997,18 @@ export function WorldviewPanel({
           </div>
         }
       >
-        <div className="novel-detail novel-wvo-detail" ref={detailRef}>
+        <div className="novel-detail novel-wvo-detail" ref={detailRef} data-worldview-entry-id={selectedId ?? undefined}>
         {archived && <ArchivedBanner />}
+        {navigation.activeLocation && (
+          <div className="novel-form-actions" ref={navigation.focusRef} tabIndex={-1} role="group" aria-label="连续性世界观证据">
+            <span role="status">已定位世界观条目「{detailEntry?.name}」</span>
+            {navigation.returnToFinding && (
+              <button type="button" className="novel-btn-ghost" disabled={navigation.blocked} onClick={navigation.returnToFinding}>
+                返回连续性发现
+              </button>
+            )}
+          </div>
+        )}
 
         {/*
           右侧只负责「当前条目详情」状态：集合为空 / 筛选无结果 / 列表失败

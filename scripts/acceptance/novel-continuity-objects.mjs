@@ -30,8 +30,9 @@ export async function seedContinuityObjects(main) {
     links: [{ role: "actual_payoff", targetType: "chapter", targetId: discarded.id, note: "原回收关联备注" }],
   });
   await invoke("novel_chapter_delete", { id: discarded.id });
-  const makePlace = async (name) => (await save("novel_worldview_save", { kind: "location", name, description: "", tags: [] })).entry;
-  const library = await makePlace("旧书库");
+  const makePlace = async (name, description = "") => (await save("novel_worldview_save", { kind: "location", name, description, tags: [] })).entry;
+  const library = await makePlace("旧书库", "侧门通往地下档案室");
+  const otherLibrary = await makePlace("旧书库", "同名地点在城西，不用于本场景");
   const gate = await makePlace(waterGate);
   const makeEvent = (title, startValue) => save("novel_timeline_event_save", {
     draft: {
@@ -61,11 +62,11 @@ export async function seedContinuityObjects(main) {
   });
   const { revision } = await save("novel_continuity_snapshot", {});
   await save("novel_continuity_run", { scopeKind: "book", ruleIds: Object.values(rules), expectedRevision: revision });
-  return { projectId, chapter, thread, threadLink, early, late, relation, scene, otherScene, presentation, gate };
+  return { projectId, chapter, thread, threadLink, early, late, relation, scene, otherScene, presentation, gate, library, otherLibrary };
 }
 
 export async function verifyContinuityObjects({
-  workspace, check, until, visible, readDb, runDir, projectId, thread, threadLink, early, late, relation, scene, presentation, gate,
+  workspace, check, until, visible, readDb, runDir, projectId, thread, threadLink, early, late, relation, scene, presentation, gate, library, otherLibrary,
 }) {
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const detail = workspace.getByRole("region", { name: "连续性问题详情", exact: true });
@@ -176,6 +177,37 @@ export async function verifyContinuityObjects({
     const screenshot = await capture("relation-saved");
     await returnTo(saved);
     return { findingId: saved.id, relationId: relation.id, screenshot, rerunId: await rerun(rules.relation, saved) };
+  });
+
+  await check("世界观证据打开两个同名地点中的原记录，编辑后返回并回读", async () => {
+    const saved = await open(rules.scene);
+    const libraryEvidence = evidence.getByRole("article", { name: `证据 ${library.name}`, exact: true });
+    const located = workspace.locator(`[data-worldview-entry-id="${library.id}"]`);
+    const jump = workspace.getByRole("group", { name: "连续性世界观证据", exact: true });
+    const place = (id) => readDb("SELECT name,description FROM novel_worldview_entries WHERE id=?", id);
+    await follow(libraryEvidence, "worldview", library.id);
+    await focusedHeading(jump, "原世界观条目定位反馈进入视口并获得焦点");
+    await visible(located.getByText(library.description, { exact: true }));
+    await button("编辑", located).click();
+    const updatedName = "旧书库（地下档案室）";
+    const updatedDescription = "从内院侧门进入地下档案室。";
+    await located.getByRole("textbox", { name: "名称", exact: true }).fill(updatedName);
+    await located.getByRole("textbox", { name: "描述", exact: true }).fill(updatedDescription);
+    await button("保存设定", located).click();
+    await until(() => place(library.id)?.description === updatedDescription, "原世界观条目已保存");
+    assert.deepEqual({ ...place(library.id) }, { name: updatedName, description: updatedDescription });
+    assert.deepEqual({ ...place(otherLibrary.id) }, { name: otherLibrary.name, description: otherLibrary.description });
+    await returnTo(saved);
+    await visible(libraryEvidence.getByText(library.name, { exact: true }));
+    await follow(evidence, "worldview", gate.id);
+    await visible(workspace.locator(`[data-worldview-entry-id="${gate.id}"]`));
+    await returnTo(saved);
+    await follow(libraryEvidence, "worldview", library.id);
+    await focusedHeading(jump, "第二次打开仍定位当前世界观条目");
+    await visible(located.getByText(updatedDescription, { exact: true }));
+    const screenshot = await capture("worldview-saved");
+    await returnTo(saved);
+    return { findingId: saved.id, entryId: library.id, sameNameEntryId: otherLibrary.id, secondEvidenceId: gate.id, screenshot };
   });
 
   await check("原场景地点与事件对齐，回到同一发现后复检", async () => {

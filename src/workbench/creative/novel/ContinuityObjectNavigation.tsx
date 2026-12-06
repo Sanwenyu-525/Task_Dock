@@ -1,11 +1,18 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { normalizeError } from "../../../lib/errors";
 import type { CreativeModuleProps, CreativeNavigationTarget } from "../types";
 import type { NovelStoryThreadSnapshot } from "./arcsThreads";
 import type { NovelScenePlan, NovelTimelineSnapshot } from "./timelineScene";
-import { novelStoryThreadSnapshot, novelTimelineSnapshot } from "./ipc";
+import { novelStoryThreadSnapshot, novelTimelineSnapshot, novelWorldviewGet } from "./ipc";
 import { errorText } from "./shared";
 
 type ReadResult<T> = { projectId: string; refreshKey: unknown; value: T | null; error: string | null };
+type WorldviewRead = {
+  projectId: string;
+  refreshKey: unknown;
+  ids: string[];
+  entries: Map<string, { available: boolean; error?: string }>;
+};
 type ObjectContext = {
   projectId: string;
   findingId: string;
@@ -13,20 +20,23 @@ type ObjectContext = {
   sceneUnavailable: boolean;
   timeline: ReadResult<NovelTimelineSnapshot> | null;
   threads: ReadResult<NovelStoryThreadSnapshot> | null;
+  worldview: WorldviewRead | null;
+  worldviewIds: string[];
   refreshKey: unknown;
   blocked: boolean;
   onNavigate?: CreativeModuleProps["navigateTo"];
 };
 const Context = createContext<ObjectContext | null>(null);
 
-type Props = Omit<ObjectContext, "timeline" | "threads"> & { children: ReactNode };
+type Props = Omit<ObjectContext, "timeline" | "threads" | "worldview"> & { children: ReactNode };
 
 /** 一次读取同项目快照供整份详情复用，历史证据保持原样；每行不发请求。 */
 export function ContinuityObjectNavigation(props: Props) {
-  const { projectId, refreshKey } = props;
+  const { projectId, refreshKey, worldviewIds } = props;
   const enabled = Boolean(props.onNavigate);
   const [timeline, setTimeline] = useState<ReadResult<NovelTimelineSnapshot> | null>(null);
   const [threads, setThreads] = useState<ReadResult<NovelStoryThreadSnapshot> | null>(null);
+  const [worldview, setWorldview] = useState<WorldviewRead | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let current = true;
@@ -47,7 +57,24 @@ export function ContinuityObjectNavigation(props: Props) {
     });
     return () => { current = false; };
   }, [projectId, refreshKey, enabled]);
-  return <Context.Provider value={{ ...props, timeline, threads }}>{props.children}</Context.Provider>;
+  useEffect(() => {
+    if (!enabled || worldviewIds.length === 0) return;
+    let current = true;
+    // 世界观列表有分页，逐个读取本条发现实际引用的 ID，并在各证据行之间复用。
+    void Promise.all(worldviewIds.map(async id => {
+      try {
+        const { entry } = await novelWorldviewGet(id);
+        return [id, { available: entry?.id === id && entry.projectId === projectId }] as const;
+      } catch (error) {
+        const failure = normalizeError(error);
+        return [id, { available: false, error: failure.code === "NOT_FOUND" ? undefined : failure.message }] as const;
+      }
+    })).then(rows => {
+      if (current) setWorldview({ projectId, refreshKey, ids: worldviewIds, entries: new Map(rows) });
+    });
+    return () => { current = false; };
+  }, [projectId, refreshKey, enabled, worldviewIds]);
+  return <Context.Provider value={{ ...props, timeline, threads, worldview }}>{props.children}</Context.Provider>;
 }
 
 const LABELS: Record<string, string> = {
@@ -57,6 +84,7 @@ const LABELS: Record<string, string> = {
   timeline_relation: "打开时间关系",
   scene: "打开场景",
   presentation: "打开事件呈现",
+  worldview: "打开世界观条目",
 };
 
 /** 只接受当前快照里同项目的稳定对象，不按标题或关联端点替代缺失对象。 */
@@ -72,6 +100,15 @@ export function ContinuityObjectLink({ refType, refId }: { refType: string; refI
     if (context.sceneUnavailable) unavailable = "场景引用尚未核实，请刷新后重试。";
     else if (context.scenes.some(row => row.id === refId && row.projectId === projectId)) {
       target = { moduleId: "scenePlanning", sceneId: refId, returnTo };
+    }
+  } else if (refType === "worldview") {
+    const read = context.worldview;
+    if (read?.projectId !== projectId || read.refreshKey !== refreshKey || read.ids !== context.worldviewIds) {
+      unavailable = "正在核实原对象…";
+    } else {
+      const entry = read.entries.get(refId);
+      if (entry?.available) target = { moduleId: "worldview", entryId: refId, returnTo };
+      else if (entry?.error) unavailable = `原对象读取失败：${entry.error}。请刷新后重试。`;
     }
   } else {
     const read = ["thread", "thread_link"].includes(refType) ? context.threads : context.timeline;
