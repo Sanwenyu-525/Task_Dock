@@ -283,6 +283,24 @@ export default function NovelManuscriptPanel({
    */
   const [editorEngaged, setEditorEngaged] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const resumeWritingRequested = useRef(false);
+  const [resumeWritingToken, setResumeWritingToken] = useState(0);
+  const resumeWriting = () => {
+    resumeWritingRequested.current = true;
+    if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });
+    setEditorEngaged(true);
+    setResumeWritingToken((value) => value + 1);
+  };
+  useLayoutEffect(() => {
+    if (!resumeWritingRequested.current || (narrowLayout && inspectorOpen)) return;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    resumeWritingRequested.current = false;
+    const { selectionStart, selectionEnd, selectionDirection, scrollTop } = textarea;
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+    textarea.scrollTop = scrollTop;
+  }, [resumeWritingToken, narrowLayout, inspectorOpen, editorEngaged]);
   const initialFocusRef = useRef(Boolean(initialChapterId));
   const rememberPosition = useManuscriptResume(projectId, selectedId,
     chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading && (Boolean(draft.trim()) || editorEngaged), textareaRef, initialFocusRef.current);
@@ -2713,6 +2731,8 @@ export default function NovelManuscriptPanel({
               archived={archived}
               onNotice={onNotice}
               onCountsChange={setChapterCounts}
+              active={inspectorOpen && !(narrowLayout && chapterLoading)}
+              onResumeWriting={archived ? undefined : resumeWriting}
             />
           </aside>
         )}

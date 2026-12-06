@@ -177,6 +177,7 @@ describe("NovelManuscriptPanel · 820px 资料抽屉", () => {
     resizeTo(820);
     const textarea = screen.getByLabelText("第一章正文") as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: "抽屉开合期间的草稿" } });
+    expect(screen.getByText("待保存")).toBeTruthy();
     const callsBefore = contextApi.novelEntityRefList.mock.calls.length;
 
     fireEvent.click(inspectorToggle());
@@ -188,7 +189,10 @@ describe("NovelManuscriptPanel · 820px 资料抽屉", () => {
     expect(same).toBe(textarea);
     expect(same.value).toBe("抽屉开合期间的草稿");
     expect(contextApi.novelEntityRefList.mock.calls.length).toBe(callsBefore);
-    expect(screen.getByText("待保存")).toBeTruthy();
+    await waitFor(() => {
+      expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+      expect(api.novelChapterSaveContent.mock.calls[0].slice(0, 2)).toEqual(["c1", "抽屉开合期间的草稿"]);
+    }, { timeout: 2000 });
   });
 });
 

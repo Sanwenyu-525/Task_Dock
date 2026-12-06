@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { LoadError, errorText } from "./shared";
+import { ChapterOutlineReference } from "./ChapterOutlineReference";
 import { useChapterRefEditor, type ChapterRefAddInput } from "./useChapterRefEditor";
 import {
   novelCharacterList,
@@ -164,6 +165,9 @@ export interface ChapterContextPanelProps {
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   /** 把本章资料计数回传给正文头部（人物 / 地点）。 */
   onCountsChange?: (counts: ChapterRefCounts) => void;
+  /** 资料栏隐藏时暂停大纲参照读取。 */
+  active?: boolean;
+  onResumeWriting?: () => void;
 }
 
 export function ChapterContextPanel({
@@ -173,6 +177,8 @@ export function ChapterContextPanel({
   archived,
   onNotice,
   onCountsChange,
+  active = true,
+  onResumeWriting,
 }: ChapterContextPanelProps) {
   /**
    * 渲染期推进作用域：effect 还没跑，异步回调已经能判断自己是否过期。
@@ -855,6 +861,8 @@ export function ChapterContextPanel({
       {archived && (
         <p className="chapter-context-hint is-warn">项目已归档，本章资料只读；恢复为进行中后才能修改。</p>
       )}
+
+      <ChapterOutlineReference projectId={projectId} chapterId={scope.chapterId} active={active} onResumeWriting={onResumeWriting} />
 
       {refsError && (
         <LoadError

@@ -1,0 +1,92 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { novelStoryPlanningSnapshot } from "./ipc";
+import { errorText } from "./shared";
+import { OUTLINE_NODE_KIND_LABELS, OUTLINE_NODE_STATUS_LABELS, type NovelOutlineNode } from "./storyPlanning";
+import "./chapterOutlineReference.css";
+
+interface ChapterOutlineReferenceProps {
+  projectId: string;
+  chapterId: string;
+  active: boolean;
+  onResumeWriting?: () => void;
+}
+
+/** 只读参照已保存的大纲；按章隔离请求，不参与正文草稿和选区的生命周期。 */
+export function ChapterOutlineReference(props: ChapterOutlineReferenceProps) {
+  return <ChapterOutlineReferenceContent key={`${props.projectId}/${props.chapterId}`} {...props} />;
+}
+
+function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResumeWriting }: ChapterOutlineReferenceProps) {
+  const contentId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [nodes, setNodes] = useState<NovelOutlineNode[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const loadedRevision = useRef(-1);
+
+  useEffect(() => {
+    if (!active || !expanded || loadedRevision.current === reload) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    void novelStoryPlanningSnapshot(projectId).then((snapshot) => {
+      if (cancelled) return;
+      loadedRevision.current = reload;
+      setNodes(snapshot.nodes.filter((node) => node.targetChapterId === chapterId)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)));
+      setLoading(false);
+    }).catch((cause: unknown) => {
+      if (!cancelled) {
+        setError(errorText(cause));
+        setLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [projectId, chapterId, active, expanded, reload]);
+
+  return (
+    <section className="chapter-context-group chapter-outline-reference" aria-label="本章大纲参考">
+      <header className="chapter-context-group-head">
+        <h4>
+          <button type="button" className="chapter-outline-toggle" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded((value) => !value)}>
+            {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+            本章大纲
+          </button>
+        </h4>
+      </header>
+      <div id={contentId} className="chapter-outline-content" hidden={!expanded} aria-busy={loading}>
+        <p className="chapter-context-hint">已保存的大纲摘要，仅供写作参照；正文保持独立。大纲有改动时可重新读取。</p>
+        <div className="chapter-outline-actions">
+          <button
+            type="button"
+            className="chapter-context-refresh"
+            aria-label="重新读取本章大纲"
+            data-tip="重新读取已保存的大纲摘要，不改动正文"
+            disabled={loading}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setReload((value) => value + 1)}
+          >
+            <RefreshCw size={11} aria-hidden="true" /> 重新读取
+          </button>
+          {onResumeWriting && <button type="button" className="novel-btn" onClick={onResumeWriting}>回正文续写</button>}
+        </div>
+        {loading && <p className="chapter-context-hint" role="status">正在读取本章大纲…</p>}
+        {error && (
+          <p className="novel-inline-error" role="alert">
+            {nodes === null ? "本章大纲读取失败" : "刷新失败，仍显示上次读取的大纲"}：{error}。可重新读取。
+          </p>
+        )}
+        {nodes?.length === 0 && <p className="chapter-context-hint">本章尚未关联大纲节点，可在故事规划的大纲中关联章节；也可以直接写正文。</p>}
+        {nodes?.map((node) => (
+          <article className="chapter-outline-node" key={node.id}>
+            <h5>{node.title}</h5>
+            <p className="chapter-context-hint">{OUTLINE_NODE_KIND_LABELS[node.nodeKind]} · {OUTLINE_NODE_STATUS_LABELS[node.status]}</p>
+            <p className="chapter-outline-summary">{node.summary.trim() ? node.summary : "此节点尚未填写大纲摘要。"}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}

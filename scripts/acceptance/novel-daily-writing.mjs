@@ -5,10 +5,10 @@ import path from "node:path";
 export async function verifyDailyWriting({ workspace, check, until, visible, readDb, runDir, restartWorkspace }) {
   const book = "潮汐档案";
   const secondTitle = "第二章 · 潮水退去后，封存三十年的航线第一次露出海面";
-  const synopsis = "核对旧航线和父亲的签名；摘要留在大纲。";
+  let synopsis = "核对旧航线和父亲的签名；摘要留在大纲。";
   const sample = "灯塔熄灭前，守塔人收到一封没有日期的信。";
   const firstText = sample + "\n\n她把信封压在航图下，记下最后一次闪光。";
-  const longText = Array.from({ length: 65 }, (_, i) => `第${i + 1}段　潮声追着小艇，测绘员在旧海图上补下一笔。`).join("\n\n");
+  let longText = Array.from({ length: 65 }, (_, i) => `第${i + 1}段　潮声追着小艇，测绘员在旧海图上补下一笔。`).join("\n\n");
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const editor = (name) => workspace.getByRole("textbox", { name: name + "正文", exact: true });
   const invoke = (cmd, args) => workspace.evaluate(([command, input]) =>
@@ -125,11 +125,65 @@ export async function verifyDailyWriting({ workspace, check, until, visible, rea
     return { ...saved, selected: longText.slice(saved.start, saved.end), screenshot: await shot("stopping-point") };
   });
 
+  const originalSize = await workspace.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  for (const [width, drawer] of [[1920, false], [1100, true]]) {
+    await check(`从${drawer ? "窄窗资料抽屉" : "宽窗停靠资料栏"}核对本章大纲，回原停笔处继续输入`, async () => {
+      await workspace.setViewportSize({ width, height: 900 });
+      const area = editor(secondTitle);
+      await area.press("Control+End");
+      for (let i = 0; i < 9; i++) await area.press("ArrowUp");
+      await area.press("Home");
+      await area.press("Shift+ArrowRight");
+      const before = await pos(area);
+      assert(before.focused && before.start > 0 && before.end === before.start + 1);
+      const inspectorToggle = button("本章资料");
+      if (await inspectorToggle.getAttribute("aria-expanded") !== "true") await inspectorToggle.click();
+      const inspector = workspace.locator('aside[aria-label="本章资料"]');
+      await visible(inspector);
+      assert.equal(await inspector.getAttribute("data-drawer") === "true", drawer);
+      const toggle = button("本章大纲", inspector);
+      if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+      const reference = inspector.getByRole("region", { name: "本章大纲参考", exact: true });
+      await visible(reference.getByText(secondTitle, { exact: true }));
+      await visible(reference.getByText(synopsis, { exact: true }));
+      if (!drawer) {
+        const snapshot = await invoke("novel_story_planning_snapshot", { projectId });
+        const { parentId, nodeKind, title, status, targetChapterId, sortOrder } = snapshot.nodes.find(node => node.id === nodeId);
+        synopsis += " 补核灯塔日志上的日期。";
+        await invoke("novel_outline_node_save", { projectId, id: nodeId, expectedRevision: snapshot.outlineRevision,
+          draft: { parentId, nodeKind, title, summary: synopsis, status, targetChapterId, sortOrder } });
+        await button("重新读取本章大纲", reference).click();
+        await visible(reference.getByText(synopsis, { exact: true }));
+      }
+      assert.equal(await area.inputValue(), longText);
+      const screenshot = await shot(drawer ? "outline-drawer" : "outline-docked");
+      await button("回正文续写", inspector).click();
+      const resumed = await until(async () => {
+        const value = await pos(area);
+        return value.focused && value.start === before.start && value.end === before.end && Math.abs(value.top - before.top) <= 3 && value;
+      }, "查阅大纲后回到原来的正文选区");
+      await inspector.waitFor({ state: drawer ? "hidden" : "visible" });
+      const text = drawer ? "与原图比对" : "沿旧航线寻找";
+      await workspace.keyboard.insertText(text);
+      longText = longText.slice(0, resumed.start) + text + longText.slice(resumed.end);
+      await until(() => chapter(secondId).content === longText, "查阅章纲后续写已保存");
+      assert.equal(outline(nodeId).summary, synopsis);
+      return { width, chapterId: secondId, nodeId, before, resumed, screenshot };
+    });
+  }
+
   await check("另一处保存第一章后，正常退出应用并用同库启动新进程", async () => {
+    await workspace.setViewportSize(originalSize);
+    const area = editor(secondTitle);
+    await area.press("Shift+ArrowRight");
+    await area.press("Shift+ArrowRight");
+    saved = await pos(area);
+    assert(saved.focused && saved.start > 0 && saved.end === saved.start + 2 && saved.top > 0);
     await invoke("novel_chapter_save_content", { id: firstId, content: firstText + "\n\n异地校字。" });
     assert.equal(readDb("SELECT id FROM novel_chapters WHERE project_id=? ORDER BY updated_at DESC LIMIT 1", projectId).id, firstId);
     const restarted = await restartWorkspace({ graceful: true });
     workspace = restarted.workspace;
+    await workspace.setViewportSize(originalSize);
     return { previousPid: restarted.previousPid, pid: restarted.pid, exitCode: restarted.previousExitCode };
   });
 

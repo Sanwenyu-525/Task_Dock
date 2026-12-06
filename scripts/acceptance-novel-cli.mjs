@@ -65,7 +65,8 @@ if (values["candidate-only"]) {
 if (values["daily-writing-only"]) {
   const sources = ["src/workbench/ProjectWorkspacePanel.tsx", "src/workbench/NovelManuscriptPanel.tsx",
     ...["StoryPlanningPanel.tsx", "OutlineChapterAction.tsx", "useOutlineEditor.ts", "useManuscriptResume.ts",
-      "NovelOverviewSummary.tsx", "useStoryPlanningData.ts", "outlineIpc.ts"].map((file) => "src/workbench/creative/novel/" + file),
+      "NovelOverviewSummary.tsx", "useStoryPlanningData.ts", "outlineIpc.ts", "ChapterContextPanel.tsx",
+      "ChapterOutlineReference.tsx", "chapterOutlineReference.css"].map((file) => "src/workbench/creative/novel/" + file),
     "src-tauri/src/commands/novel_story_planning/outline_chapter.rs", "scripts/acceptance/novel-daily-writing.mjs"];
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
 }

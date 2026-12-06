@@ -1,0 +1,51 @@
+.chapter-outline-node {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.chapter-outline-node h5 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-12-5);
+  overflow-wrap: anywhere;
+}
+
+.chapter-outline-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12-5);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chapter-outline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chapter-outline-toggle:focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
+
+.chapter-outline-content:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.chapter-outline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
