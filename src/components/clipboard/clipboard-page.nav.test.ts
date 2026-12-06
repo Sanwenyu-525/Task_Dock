@@ -1,6 +1,6 @@
 //! 剪贴板侧栏「历史 / 分组」导航的**结构守卫**（2026-11-24）。
 //!
-//! 两个入口并排一行，选中底块由全局滑动指示条（`components/ui/useTabStrip` +
+//! 两个入口并排一行，选中线由全局滑动指示条（`components/ui/useTabStrip` +
 //! `tab-strip.css`）画。这里只守轨道这一半的约束：
 //! - 容器必须是两列 grid + `position: relative`（绝对定位指示条的基准）；
 //! - 选中按钮自身不能再铺底色/描边，否则会盖住指示条、动画看不见；
@@ -35,12 +35,8 @@ describe("剪贴板导航：历史 / 分组并排 + 全局滑动指示条", () =
     expect(sections!.body).toMatch(/position:\s*relative/);
   });
 
-  it("选中按钮只换文字颜色，不再自铺底色盖住指示条", () => {
-    const active = rule(".clip-side-sections button.active");
-    expect(active).toBeDefined();
-    expect(active!.body).toMatch(/background:\s*transparent/);
-    expect(active!.body).toMatch(/border-color:\s*transparent/);
-    expect(active!.body).toMatch(/color:\s*var\(--text-primary\)/);
+  it("选中按钮由共享样式绘制，页面没有单独的选中外观", () => {
+    expect(rule(".clip-side-sections button.active")).toBeUndefined();
   });
 
   it("动画只有一个来源：页面 CSS 不再自带指示条与索引变量", () => {

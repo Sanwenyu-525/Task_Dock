@@ -127,7 +127,7 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("assets")}><Files size={14} /> 游戏资源</button>
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("builds")}><PackageCheck size={14} /> 构建与测试</button></nav>
         <section className="gl-records" aria-label="阶段档案"><div className="gl-section-head">
-          <div className="gl-record-switch" role="group" aria-label="档案视图">
+          <div className="gl-record-switch ui-horizontal-tabs" role="group" aria-label="档案视图">
             <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}>阶段证据</button>
             <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>决策历史</button></div>
           {!readOnly && <button className="ws-btn" disabled={!canWrite} onClick={() => open("evidence")}><Plus size={14} /> 登记证据</button>}</div>

@@ -479,7 +479,6 @@
   /* 文件工作区目录标签 */
   :root:not([data-theme="dark"]) {
     --color-fw-tabbar-bg: #f5f5f7;
-    --color-fw-tab-selected-bg: #ffffff;
     --color-fw-tab-text: #777b85;
     --color-fw-tab-selected-text: #292b32;
     --color-fw-tab-hover-bg: #ececf1;

@@ -10,6 +10,49 @@
   background: var(--accent-soft);
 }
 
+/* 横向页签从选中语义绘制指示线。使用按钮组或页面导航的轨道显式加 .ui-horizontal-tabs。 */
+:is([role="tablist"], .ui-horizontal-tabs):not([aria-orientation="vertical"]) {
+  --horizontal-tab-indicator-color: var(--color-brand);
+  --horizontal-tab-indicator: 2px solid var(--horizontal-tab-indicator-color);
+}
+
+:is([role="tablist"], .ui-horizontal-tabs):not([aria-orientation="vertical"])
+  > :is([role="tab"][aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [data-active="true"]) {
+  position: relative;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+:is([role="tablist"], .ui-horizontal-tabs):not([aria-orientation="vertical"])
+  > :is([role="tab"], [aria-pressed], [data-nav-item], [data-active]):focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+/* 已完成测量的轨道由 useTabStrip 绘制滑动线，其余页签直接绘制。 */
+:is([role="tablist"], .ui-horizontal-tabs):not(
+  [aria-orientation="vertical"],
+  :where([data-tab-pill="ready"]:has(> .ui-tab-pill[data-variant="underline"]))
+)
+  > :is([role="tab"][aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [data-active="true"])::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  border-block-end: var(--horizontal-tab-indicator);
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  :is([role="tablist"], .ui-horizontal-tabs):not([aria-orientation="vertical"]) {
+    --horizontal-tab-indicator-color: Highlight;
+  }
+}
+
 /* ── 拖拽光标语义（2026-11-05 · drag-cursor-feedback）────────────
    只表达「可拖 / 正在拖」，不参与命中判定，也不改变 Tauri startDragging。
    标题栏拖拽区挂 .ui-drag-surface（grab）；拖拽会话期间容器加 .is-dragging，

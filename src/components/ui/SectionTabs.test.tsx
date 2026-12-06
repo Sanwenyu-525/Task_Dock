@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SectionTabItem } from "./SectionTabs";
 
 import SectionTabs from "./SectionTabs";
-import sectionCss from "./section-navigation.css?raw";
+import chromeCss from "../../styles-ui/chrome.css?raw";
+import stripCss from "./tab-strip.css?raw";
 
 afterEach(cleanup);
 
@@ -130,24 +131,25 @@ describe("SectionTabs", () => {
     expect(screen.getByRole("tab", { name: "知识库" }).getAttribute("tabindex")).toBe("-1");
   });
 
-  it("选中底块由全局滑动指示条承担，指示条不占 tab 语义", () => {
+  it("全局滑动指示条使用下划线外观，并对辅助技术隐藏", () => {
     renderTabs();
     const list = screen.getByRole("tablist", { name: "能力中心" });
     expect(list.getAttribute("data-nav-kind")).toBe("tabs");
     const pill = list.querySelector(".ui-tab-pill");
     expect(pill).not.toBeNull();
-    expect(pill!.getAttribute("data-variant")).toBe("raised");
+    expect(pill!.getAttribute("data-variant")).toBe("underline");
     expect(pill!.getAttribute("aria-hidden")).toBe("true");
     // 指示条不是 tab，不会混进 roving tabindex 的候选集合
     expect(screen.getAllByRole("tab")).toHaveLength(4);
   });
 
-  it("项自身不再铺选中底色（否则会盖住指示条）", () => {
-    const tabsRule = [...sectionCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) =>
-      m[1].includes('[data-nav-kind="tabs"]') && m[1].includes("is-active"),
+  it("选中线从语义状态绘制，并在测量完成后交给滑动指示条", () => {
+    expect(chromeCss).toMatch(
+      /\[role="tab"\]\[aria-selected="true"\][^{}]*::after\s*\{[^}]*border-block-end:\s*var\(--horizontal-tab-indicator\)/,
     );
-    expect(tabsRule).toBeDefined();
-    expect(tabsRule![2]).toMatch(/background:\s*transparent/);
-    expect(tabsRule![2]).toMatch(/box-shadow:\s*none/);
+    expect(chromeCss).toContain(':where([data-tab-pill="ready"]:has(> .ui-tab-pill[data-variant="underline"]))');
+    expect(stripCss).toMatch(
+      /\.ui-tab-pill\[data-variant="underline"\]\s*\{[^}]*border-block-end:\s*var\(--horizontal-tab-indicator\)/,
+    );
   });
 });

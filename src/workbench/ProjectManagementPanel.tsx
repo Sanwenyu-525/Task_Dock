@@ -570,10 +570,10 @@ function PlanView({
             <Layers size={14} aria-hidden="true" /> 当前计划
           </h3>
           {hasPlan ? (
-            <div className="pm-mode-switch" role="group" aria-label="规划视图">
+            <div className="pm-mode-switch ui-horizontal-tabs" role="group" aria-label="规划视图">
               <button
                 type="button"
-                className={`ws-btn ws-btn-quiet ${planMode === "summary" ? "ws-btn-primary" : ""}`}
+                className="ws-btn ws-btn-quiet"
                 aria-pressed={planMode === "summary"}
                 onClick={() => onPlanMode("summary")}
               >
@@ -581,7 +581,7 @@ function PlanView({
               </button>
               <button
                 type="button"
-                className={`ws-btn ws-btn-quiet ${planMode !== "summary" ? "ws-btn-primary" : ""}`}
+                className="ws-btn ws-btn-quiet"
                 aria-pressed={planMode !== "summary"}
                 onClick={() => onPlanMode("edit")}
               >

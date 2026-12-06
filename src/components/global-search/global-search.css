@@ -163,12 +163,6 @@
     color: var(--text-primary);
   }
 
-  .gs-cat.active {
-    background: var(--accent-soft-bg, var(--color-bg-hover));
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
-
   .gs-cat:focus-visible {
     outline: 2px solid var(--focus-ring, var(--accent));
     outline-offset: 1px;

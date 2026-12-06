@@ -213,7 +213,7 @@ export default function SkillDetailPane({ row, active, onRowChanged, onResolvedD
           <FileWarning size={13} />{t("cap.skill.parseError")} · {parseError}
         </div>}
       </header>
-      <div className="sk-detail-nav" role="group" aria-label={t("cap.skill.overviewTitle")}>
+      <div className="sk-detail-nav ui-horizontal-tabs" role="group" aria-label={t("cap.skill.overviewTitle")}>
         {([
           ["guide", "cap.skill.guide.title", BookOpen],
           ["files", "cap.skill.filesTitle", FolderOpen],

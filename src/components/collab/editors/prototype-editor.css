@@ -61,12 +61,6 @@
   cursor: pointer;
 }
 
-.proto-page-tab.is-active {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--card-face));
-}
-
 .proto-page-edit {
   display: flex;
   align-items: center;

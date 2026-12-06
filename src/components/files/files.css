@@ -117,9 +117,7 @@ html[data-theme="light"] .fw-root {
   margin-left: auto;
 }
 
-/* 文件 / 回收站：标题栏内的二级页面入口。
-   样式必须随面板本体加载（files.css），不能放在懒加载的回收站 chunk，
-   否则首次进入文件工作区时入口没有激活底色与字重（原生验收发现）。 */
+/* 文件 / 回收站：标题栏内的二级页面入口，轨道随面板本体加载。 */
 .fw-source-switch {
   flex: 0 0 auto;
   display: inline-flex;
@@ -149,12 +147,6 @@ html[data-theme="light"] .fw-root {
 .fw-source-btn:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
-}
-
-.fw-source-btn.is-active {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--text-primary);
-  font-weight: 600;
 }
 
 .fw-source-btn:focus-visible {
@@ -411,12 +403,12 @@ html[data-theme="light"] .fw-root {
 
 /* 标签和窗格操作共用顶栏，只有标签区横向滚动。 */
 .fw-pane-header {
-  --fw-tab-curve-width: var(--space-1-5);
+  --fw-tab-gap: var(--space-1-5);
   flex: 0 0 auto;
   display: flex;
-  gap: var(--fw-tab-curve-width);
+  gap: var(--fw-tab-gap);
   padding-block-start: var(--space-1);
-  padding-inline-end: var(--fw-tab-curve-width);
+  padding-inline-end: var(--fw-tab-gap);
   min-height: 28px;
   background: var(--color-fw-tabbar-bg, color-mix(in srgb, var(--color-brand) 7%, var(--color-bg-surface)));
 }
@@ -426,8 +418,8 @@ html[data-theme="light"] .fw-root {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--fw-tab-curve-width);
-  padding-inline: var(--fw-tab-curve-width);
+  gap: var(--fw-tab-gap);
+  padding-inline: var(--fw-tab-gap);
   background: inherit;
   overflow-x: auto;
   scrollbar-width: none;
@@ -452,8 +444,7 @@ html[data-theme="light"] .fw-root {
   outline-offset: -2px;
 }
 
-/* 当前标签以底部曲线接续下方的窗格表面。
-   标签最小宽度 64px，空间不足时由标签栏横向滚动。 */
+/* 标签最小宽度 64px，空间不足时由标签栏横向滚动。 */
 .fw-tab {
   position: relative;
   display: inline-flex;
@@ -483,43 +474,9 @@ html[data-theme="light"] .fw-root {
   content: "";
   position: absolute;
   inset-block: var(--space-1-5);
-  inset-inline-start: calc(var(--fw-tab-curve-width) / -2);
+  inset-inline-start: calc(var(--fw-tab-gap) / -2);
   border-inline-start: 1px solid var(--color-fw-tab-divider, var(--color-border-default));
   pointer-events: none;
-}
-
-.fw-tab[aria-selected="true"] {
-  background: var(--color-fw-tab-selected-bg, var(--color-bg-surface));
-  color: var(--color-fw-tab-selected-text, var(--text-primary));
-  font-weight: 500;
-}
-
-.fw-tab[aria-selected="true"]::before,
-.fw-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset-block-end: 0;
-  inline-size: calc(var(--fw-tab-curve-width) + 1px);
-  block-size: var(--space-2-5);
-  background: var(--color-fw-tab-selected-bg, var(--color-bg-surface));
-  /* 6×10px 贝塞尔曲线由水平转向垂直，向内多盖 1px 以消除接缝。 */
-  clip-path: path("M 0 10 C 4 10 6 8 6 0 H 7 V 10 Z");
-  pointer-events: none;
-}
-
-.fw-tab[aria-selected="true"]::before {
-  left: calc(-1px - var(--fw-tab-curve-width));
-}
-
-.fw-tab[aria-selected="true"]::after {
-  right: calc(-1px - var(--fw-tab-curve-width));
-  transform: scaleX(-1);
-}
-
-@media (forced-colors: active) {
-  .fw-tab[aria-selected="true"] {
-    border-inline-color: Highlight;
-  }
 }
 
 @media (prefers-contrast: more) {
@@ -4606,11 +4563,6 @@ button.fw-dir-row-main:hover {
 
 .fw-preview-pane-tab:hover {
   background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.fw-preview-pane-tab.is-active {
-  background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent);
   color: var(--text-primary);
 }
 

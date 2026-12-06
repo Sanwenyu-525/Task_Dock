@@ -153,13 +153,6 @@
   cursor: pointer;
 }
 
-.tp-tab.is-active {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-  border-color: var(--border-subtle);
-  font-weight: 600;
-}
-
 .tp-tab-count {
   font-size: var(--font-size-10);
   color: var(--text-tertiary);

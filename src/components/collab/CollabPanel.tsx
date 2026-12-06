@@ -499,7 +499,7 @@ export default function CollabPanel() {
   return (
     <div className="collab-panel">
       <div className="collab-toolbar">
-        <div className="seg-group subtle" role="group" aria-label="协作中心视图">
+        <div className="seg-group subtle ui-horizontal-tabs" role="group" aria-label="协作中心视图">
           {([
             ["issues", "需求"],
             ["bugs", "Bug"],

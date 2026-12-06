@@ -220,12 +220,6 @@
   cursor: pointer;
 }
 
-.vault-tabs button.active {
-  background: var(--surface-raised);
-  color: var(--text-primary);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
-}
-
 .vault-unlock-input {
   width: 100%;
   font-size: var(--font-size-body);

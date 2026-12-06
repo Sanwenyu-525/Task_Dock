@@ -295,7 +295,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
       <div className="fw-preview-toolbar" role="toolbar" aria-label={t("fw.preview.toolbarAria")}>
         {structured && (
           <div
-            className="fw-preview-segment"
+            className="fw-preview-segment ui-horizontal-tabs"
             role="group"
             aria-label={
               markdown
@@ -307,7 +307,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
           >
             <button
               type="button"
-              className={`fw-preview-segment-btn${effectiveMode === "reading" ? " is-active" : ""}`}
+              className="fw-preview-segment-btn"
               aria-pressed={effectiveMode === "reading"}
               disabled={jsonFailed}
               data-tip={jsonFailed ? t("fw.preview.json.fallbackHint") : undefined}
@@ -331,7 +331,7 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
             </button>
             <button
               type="button"
-              className={`fw-preview-segment-btn${effectiveMode === "source" ? " is-active" : ""}`}
+              className="fw-preview-segment-btn"
               aria-pressed={effectiveMode === "source"}
               onClick={() => setMode("source")}
             >

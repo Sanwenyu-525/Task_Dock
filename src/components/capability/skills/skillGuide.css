@@ -16,8 +16,10 @@
 .sk-compact-nav,
 .sk-detail-nav {
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .sk-detail-nav {
   display: flex;
@@ -37,11 +39,8 @@
   font: inherit;
   font-size: var(--font-size-caption);
 }
-.sk-detail-nav button { border-bottom: 2px solid transparent; }
-.sk-detail-nav button[aria-pressed="true"] { border-color: var(--accent); }
-.sk-compact-nav button[aria-pressed="true"] { border-radius: var(--radius-sm); background: var(--accent-soft); }
-.sk-detail-nav button[aria-pressed="true"],
-.sk-compact-nav button[aria-pressed="true"] { font-weight: 600; color: var(--text-primary); }
+.sk-detail-nav button,
+.sk-compact-nav button { flex-shrink: 0; white-space: nowrap; }
 .sk-compact-nav button:disabled { cursor: default; opacity: .55; }
 .sk-guide-back { align-self: flex-start; padding-inline: 0; color: var(--accent); }
 .sk-detail-nav button:hover,

@@ -226,12 +226,6 @@
   transition: background 120ms ease, color 120ms ease;
 }
 
-.novel-graph-view-tab.is-active {
-  background: var(--surface-raised);
-  color: var(--accent);
-  font-weight: 600;
-}
-
 /* ── 图区：占满中栏剩余空间 ────────────────────────────────────────── */
 
 .novel-graph-stage {

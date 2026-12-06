@@ -735,29 +735,7 @@
   cursor: pointer;
 }
 
-.d1-viewswitch button[data-active="true"] {
-  background: var(--color-brand);
-  border-color: var(--color-brand);
-  color: var(--color-text-inverse);
-  font-weight: 500;
-}
-
-/* 开发事项使用与工作区上一级一致的抬升面；主 CTA 才使用实心品牌色。 */
-.d1-viewswitch--raised button[aria-pressed="true"] {
-  color: var(--accent);
-  font-weight: 650;
-}
-
-.d1-viewswitch--raised button[aria-pressed="true"]:hover:not(:disabled) {
-  background: transparent;
-}
-
-.d1-viewswitch--raised:not([data-tab-pill="ready"]) button[aria-pressed="true"] {
-  background: var(--surface-raised);
-  border-color: var(--border-subtle);
-}
-
-.d1-viewswitch button:hover:not([data-active="true"]):not(:disabled) { background: var(--color-bg-hover); }
+.d1-viewswitch button:hover:not(:disabled) { background: var(--color-bg-hover); }
 .d1-viewswitch button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .d1-toolbar-spacer { flex: 1 1 auto; }

@@ -28,12 +28,6 @@
   cursor: pointer;
 }
 .sk-principle-choices button:hover { border-color: var(--text-secondary); }
-.sk-principle-choices button[aria-pressed="true"] {
-  color: var(--text-primary);
-  font-weight: 600;
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
 .sk-principles section { min-width: 0; }
 .sk-principle-scope { display: grid; gap: var(--space-2); }
 .sk-principle-scope > p { color: var(--text-secondary); }

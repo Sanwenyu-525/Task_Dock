@@ -106,7 +106,7 @@ export default function SectionNavigation<T extends string = string>({
       aria-label={ariaLabel}
       data-size={size}
       data-orientation={orientation}
-      className={`section-nav${className ? ` ${className}` : ""}`}
+      className={`section-nav${orientation === "horizontal" ? " ui-horizontal-tabs" : ""}${className ? ` ${className}` : ""}`}
       onKeyDown={onKeyDown}
     >
       {items.map((item) => {

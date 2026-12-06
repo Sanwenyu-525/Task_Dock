@@ -194,7 +194,7 @@ flowchart TD
 
 #### SectionTabs
 - 路径/导出：`src/components/ui/SectionTabs.tsx` · index ✓
-- 职责：页面内容面板切换（WAI-ARIA Tabs，自动激活），选中块由全局 `useTabStrip` 绘制。
+- 职责：页面内容面板切换（WAI-ARIA Tabs，自动激活），选中线由全局 `useTabStrip` 绘制，见 [横向页签规范](15-section-navigation.md#31-横向页签选中样式)。
 - Props：`items: readonly SectionTabItem<T>[]`（`id/label/icon?/disabled?`）、`activeId`、`onChange`、`"aria-label"`、`idPrefix`（稳定 ID 基：`${idPrefix}-tab-${id}` / `${idPrefix}-panel-${id}`）、`size`、`className`。
 - 适用：页面内同层内容面板。不适用：模块/页面导航（`SectionNavigation`）、分段控件（筛选器语义）。
 - 使用：能力中心、Agent 接入、项目工作空间的「项目管理」等已迁移页面。
@@ -207,7 +207,7 @@ flowchart TD
 
 #### useTabStrip
 - 路径/导出：`src/components/ui/useTabStrip.ts` · index ✓
-- 职责：横向 tab 选中块的滑动动画与 pill 尺寸计算；`SectionTabs` 内部使用，页面不要自绘滑动选中块。
+- 职责：计算横向页签指示条尺寸与位置，供 `SectionTabs` 等轨道绘制滑动选中线。
 
 ### D. 状态与结构
 

@@ -1,8 +1,7 @@
 /*
  * SectionTabs / SectionNavigation 共享导航轨道（docs/ui-themes/15-section-navigation.md）。
  *
- * 统一视觉：沉降轨道（--surface-sunken + --border-subtle）+ raised 选中项 + accent 文字。
- * 颜色 / 圆角 / 阴影全部走语义 Token；两套预设与明暗主题共用本文件，不做局部覆盖。
+ * 横向轨道共用 styles-ui/chrome.css 的选中指示线，纵向导航使用沉降轨道与抬升选中项。
  * 轨道宽度随内容自适应（fit-content），溢出单行横向滚动、隐藏滚动条；项不压缩不换行。
  */
 
@@ -54,7 +53,7 @@
   box-shadow: var(--focus-ring);
 }
 
-.section-nav-item.is-active {
+:where(.section-nav[data-orientation="vertical"]) .section-nav-item.is-active {
   background: var(--surface-raised);
   color: var(--accent);
   border-color: var(--border-subtle);
@@ -94,21 +93,6 @@
   color: var(--text-primary);
 }
 
-/* 内容面板切换（SectionTabs）：选中底块改由全局滑动指示条画
-   （useTabStrip + tab-strip.css），项自身只保留文字色与字重，
-   否则项自己的底色会盖住指示条、滑动动画看不见。
-   模块导航（SectionNavigation，aria-current）不走这条规则，保持原选中面。 */
-.section-nav[data-nav-kind="tabs"] .section-nav-item.is-active {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-/* 选中项的 hover 不再铺灰，避免盖住指示条。 */
-.section-nav[data-nav-kind="tabs"] .section-nav-item:not(.is-active):hover {
-  background: var(--surface-hover);
-}
-
 .section-nav-item:disabled {
   color: var(--color-text-disabled);
   background: transparent;
@@ -125,6 +109,14 @@
   min-height: 26px;
   padding: 0 var(--space-2-5);
   font-size: var(--font-size-caption);
+}
+
+.section-nav:is([data-nav-kind="tabs"], .ui-horizontal-tabs) {
+  padding-block-end: 0;
+  background: transparent;
+  border-color: transparent;
+  border-block-end-color: var(--border-subtle);
+  border-radius: 0;
 }
 
 /* ── 纵向轨道（沉浸模式专属侧栏）───────────────────────────────────────

@@ -80,10 +80,8 @@ export default function ClipboardWorkspace({ variant, active, onClose }: Clipboa
   const view = useClipboardStore((s) => s.view);
   const filters = useClipboardStore((s) => s.filters);
   const section = useClipboardStore((s) => s.section);
-  // 侧栏「历史 / 分组」的选中底块走全局滑动指示条（useTabStrip），
-  // 与 SectionTabs 共用同一套动画与 reduced-motion 处理。
   const { stripRef: sideTabsRef, pillProps: sideTabsPill } = useTabStrip<HTMLDivElement>(section, {
-    variant: "accent",
+    variant: "underline",
   });
   const searchText = useClipboardStore((s) => s.searchText);
   const loading = useClipboardStore((s) => s.loading);

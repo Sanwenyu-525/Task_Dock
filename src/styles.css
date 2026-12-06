@@ -7173,12 +7173,6 @@ code {
   color: var(--text-primary);
 }
 
-.clip-view-tab.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .clip-view-tab:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
@@ -10707,12 +10701,6 @@ code {
   text-overflow: ellipsis;
 }
 .cap-seg-btn:hover { color: var(--cap-text-1); }
-.cap-seg-btn[aria-selected="true"] {
-  background: var(--cap-seg-active);
-  color: var(--accent);
-  font-weight: 650;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--border-subtle) 64%, transparent);
-}
 .cap-seg-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* 列表：竖向滚动，滚动条极细（面板内不出现系统粗滚动条） */
@@ -14128,14 +14116,6 @@ code {
 .planning-view-tab:hover {
   color: var(--text-primary);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
-}
-
-.planning-view-tab.is-active {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-  background: var(--surface-raised);
-  box-shadow: var(--card-shadow);
-  font-weight: 600;
 }
 
 .planning-view-tab:focus-visible {

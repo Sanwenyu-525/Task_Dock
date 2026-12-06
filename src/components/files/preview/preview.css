@@ -545,11 +545,6 @@ html[data-theme="light"] .fw-preview-text {
   background: var(--surface-hover);
 }
 
-.fw-preview-segment-btn.is-active {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent);
-}
-
 .fw-preview-search {
   display: flex;
   align-items: center;

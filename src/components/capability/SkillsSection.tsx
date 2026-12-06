@@ -257,7 +257,7 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
 
   return (
     <div className="cap-section sk-section">
-      <div className="sk-compact-nav" ref={compactNav} role="group" aria-label={t("cap.skill.guide.browse")}>
+      <div className="sk-compact-nav ui-horizontal-tabs" ref={compactNav} role="group" aria-label={t("cap.skill.guide.browse")}>
         {([
           ["nav", "cap.skill.navTitle"], ["list", "cap.skill.instancesTitle"], ["detail", "cap.skill.guide.detail"],
         ] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={compactPane === key}

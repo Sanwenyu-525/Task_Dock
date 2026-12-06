@@ -695,12 +695,6 @@
   color: var(--text-secondary);
 }
 
-.chapter-context-tab[aria-selected="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: var(--font-weight-semibold);
-}
-
 .chapter-context-tab:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: -1px;

@@ -185,7 +185,7 @@ export default function DocDetailColumn({
                 type="button"
                 role="tab"
                 aria-selected={tab === item}
-                className={`btn xs${tab === item ? " primary" : ""}`}
+                className="btn xs"
                 onClick={() => setTabSelection({ docId: doc.id, tab: item })}
               >
                 {t(TAB_LABEL_KEY[item])}

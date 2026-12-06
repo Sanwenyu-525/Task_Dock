@@ -1026,14 +1026,6 @@
   color: var(--text-primary);
 }
 
-/* 选中态只负责文字颜色：底色与描边由全局指示条（components/ui/tab-strip.css）画，
-   否则按钮自己的底色会盖住指示条，滑动动画就看不见了。 */
-.clip-side-sections button.active {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-primary);
-}
-
 .clip-side-sections button span {
   flex: 1 1 auto;
   min-width: 0;

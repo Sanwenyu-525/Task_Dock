@@ -132,9 +132,11 @@ describe("SectionNavigation（vertical）", () => {
   it("纵向轨道带 data-orientation，默认仍是 horizontal", () => {
     renderNav();
     expect(screen.getByRole("navigation").getAttribute("data-orientation")).toBe("horizontal");
+    expect(screen.getByRole("navigation").classList.contains("ui-horizontal-tabs")).toBe(true);
     cleanup();
     renderNav({ orientation: "vertical" });
     expect(screen.getByRole("navigation").getAttribute("data-orientation")).toBe("vertical");
+    expect(screen.getByRole("navigation").classList.contains("ui-horizontal-tabs")).toBe(false);
     // 语义不变：仍是 nav landmark + aria-current=page。
     expect(screen.getAllByRole("button")[0].getAttribute("aria-current")).toBe("page");
   });

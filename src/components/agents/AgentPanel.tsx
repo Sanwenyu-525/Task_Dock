@@ -1030,7 +1030,7 @@ export default function AgentPanel() {
               </div>
             )}
 
-            <div className="agents-rail-nav" role="tablist" aria-label={tr("agent.ui.sectionAria")}>
+            <div className="agents-rail-nav" role="tablist" aria-orientation="vertical" aria-label={tr("agent.ui.sectionAria")}>
               <button
                 className={`agents-rail-item ${section === "monitor" ? "is-active" : ""}`}
                 role="tab"

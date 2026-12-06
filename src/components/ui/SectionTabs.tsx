@@ -42,10 +42,8 @@ export default function SectionTabs<T extends string = string>({
   className,
   "aria-label": ariaLabel,
 }: SectionTabsProps<T>) {
-  // 选中底块由全局滑动指示条画（useTabStrip + tab-strip.css），
-  // 轨道本身只保留文字色，两项切换时底块滑过去而不是瞬间换色。
   const { stripRef, pillProps } = useTabStrip<HTMLDivElement>(activeId, {
-    variant: "raised",
+    variant: "underline",
   });
 
   // 横向溢出时保证选中项可见（窄容器轨道滚动）。

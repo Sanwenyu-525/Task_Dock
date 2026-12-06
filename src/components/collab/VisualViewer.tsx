@@ -225,16 +225,16 @@ export default function VisualViewer({
           </StatusBadge>
           <span className="collab-muted">v{doc.version}</span>
         </div>
-        <div className="collab-viewer-actions">
-          <button className={`btn ghost small ${tab === "preview" ? "is-active" : ""}`} onClick={openPreview}>
+        <div className="collab-viewer-actions ui-horizontal-tabs">
+          <button type="button" className="btn ghost small" aria-pressed={tab === "preview"} onClick={openPreview}>
             <Eye size={14} /> 预览
           </button>
           {canEdit && (
-            <button className={`btn ghost small ${tab === "edit" ? "is-active" : ""}`} onClick={() => { setEditorOpened(true); setTab("edit"); }} disabled={busy}>
+            <button type="button" className="btn ghost small" aria-pressed={tab === "edit"} onClick={() => { setEditorOpened(true); setTab("edit"); }} disabled={busy}>
               <Pencil size={14} /> 编辑
             </button>
           )}
-          <button className={`btn ghost small ${tab === "versions" ? "is-active" : ""}`} onClick={() => setTab("versions")}>
+          <button type="button" className="btn ghost small" aria-pressed={tab === "versions"} onClick={() => setTab("versions")}>
             <History size={14} /> 版本
           </button>
           <button className="btn ghost small" onClick={() => void exportFile()} disabled={busy}>

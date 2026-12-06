@@ -2,7 +2,7 @@
 //!
 //! 用法（任何 `role="tablist"` 容器都适用）：
 //! ```tsx
-//! const { stripRef, pillProps } = useTabStrip(activeId, { variant: "raised" });
+//! const { stripRef, pillProps } = useTabStrip(activeId, { variant: "underline" });
 //! <div ref={stripRef} role="tablist" aria-label="…">
 //!   <span {...pillProps} />
 //!   <button role="tab" aria-selected={active}>…</button>
@@ -21,10 +21,10 @@ import { useLayoutEffect, useRef } from "react";
 import type { MutableRefObject } from "react";
 import "./tab-strip.css";
 
-export type TabStripVariant = "raised" | "accent" | "seg";
+export type TabStripVariant = "underline" | "raised" | "accent" | "seg";
 
 export interface TabStripOptions {
-  /** 指示条外观：`raised` 抬升白面 / `accent` 主题色轻底 / `seg` 分段控件色。 */
+  /** 横向页签用 `underline`，其余变体为既有指示条外观。 */
   variant?: TabStripVariant;
   /** 选中项选择器；默认标准 `role="tab"` + `aria-selected`。 */
   activeSelector?: string;

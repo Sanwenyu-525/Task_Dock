@@ -93,7 +93,7 @@ export default function ItemsPanel({
 }: DevPageProps) {
   const [view, setView] = useState<ViewMode>("board");
   const { stripRef, pillProps } = useTabStrip<HTMLDivElement>(view, {
-    variant: "raised",
+    variant: "underline",
     activeSelector: 'button[aria-pressed="true"]',
   });
   const [query, setQuery] = useState("");
@@ -353,7 +353,7 @@ export default function ItemsPanel({
       ) : null}
 
       <div className="d1-toolbar">
-        <div ref={stripRef} className="d1-viewswitch d1-viewswitch--raised" role="group" aria-label="事项视图">
+        <div ref={stripRef} className="d1-viewswitch ui-horizontal-tabs" role="group" aria-label="事项视图">
           <span {...pillProps} />
           <button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}>
             <LayoutGrid size={13} /> 看板
