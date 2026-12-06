@@ -154,12 +154,17 @@ html[data-theme="light"] .fw-root {
   outline-offset: 1px;
 }
 
-/* 文件现场作用域切换（当前项目 / 全局文件）：复用「文件 / 回收站」分段控件样式，
-   只补截断与收缩，避免长项目名把标题区挤爆。 */
+/* 文件现场作用域切换：选中项使用强调色底，长项目名允许截断。 */
 .fw-scope-switch {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 320px;
+}
+
+.fw-scope-btn[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
 }
 
 .fw-scope-btn {

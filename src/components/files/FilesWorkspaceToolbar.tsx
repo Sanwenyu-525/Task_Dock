@@ -35,6 +35,7 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
           <div
             className="fw-source-switch fw-scope-switch"
             role="tablist"
+            data-tab-appearance="segmented"
             aria-label={t("fw.scope.switchLabel")}
           >
             <button

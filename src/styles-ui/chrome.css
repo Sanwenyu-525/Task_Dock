@@ -16,7 +16,7 @@
   --horizontal-tab-indicator: 2px solid var(--horizontal-tab-indicator-color);
 }
 
-:is([role="tablist"], .ui-horizontal-tabs):not([aria-orientation="vertical"])
+:is([role="tablist"], .ui-horizontal-tabs):not([aria-orientation="vertical"], [data-tab-appearance="segmented"])
   > :is([role="tab"][aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [data-active="true"]) {
   position: relative;
   background: transparent;
@@ -35,6 +35,7 @@
 /* 已完成测量的轨道由 useTabStrip 绘制滑动线，其余页签直接绘制。 */
 :is([role="tablist"], .ui-horizontal-tabs):not(
   [aria-orientation="vertical"],
+  [data-tab-appearance="segmented"],
   :where([data-tab-pill="ready"]:has(> .ui-tab-pill[data-variant="underline"]))
 )
   > :is([role="tab"][aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [data-active="true"])::after {
