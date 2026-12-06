@@ -89,10 +89,14 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
  * 一致的请求；对象不存在、项目已切换或请求过期时必须安全丢弃，不允许按序号/
  * 标题猜测目标。新增对象类型需扩展本联合，不允许在模块内传任意字符串。
  */
-export type CreativeNavigationTarget =
+export type ManuscriptIssueReturnTarget =
   | { moduleId: "review"; issueId: string }
+  | { moduleId: "continuity"; findingId: string };
+
+export type CreativeNavigationTarget =
+  | ManuscriptIssueReturnTarget
   | { moduleId: "revisions"; chapterId: string }
-  | { moduleId: "manuscript"; chapterId: string; reviewIssueId: string }
+  | { moduleId: "manuscript"; chapterId: string; returnTo: ManuscriptIssueReturnTarget }
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
   | { moduleId: "characters"; characterId: string; sceneId?: undefined }

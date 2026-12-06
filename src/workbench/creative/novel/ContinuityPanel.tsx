@@ -13,16 +13,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  History,
-  Link2,
-  MapPin,
   Play,
   ScrollText,
   ShieldCheck,
-  Trash2,
-  Users,
 } from "lucide-react";
 import {
   ConfirmDialog,
@@ -45,12 +38,9 @@ import {
   CONTINUITY_SCOPE_LABELS,
   CONTINUITY_SCOPES,
   CONTINUITY_STATUS_TONES,
-  confidenceText,
-  continuityActions,
   continuitySeverityLabel,
   continuitySourceLabel,
   continuityStatusLabel,
-  evidenceTypeLabel,
   filterFindings,
   locationLabel,
   stampText,
@@ -58,10 +48,10 @@ import {
   type ContinuityScope,
   type ContinuitySeverity,
   type ContinuityStatus,
-  type NovelContinuityEvidence,
   type NovelContinuityFinding,
 } from "./continuity";
 import { Field, LoadError } from "./shared";
+import { ContinuityFindingDetail } from "./ContinuityFindingDetail";
 import "./continuityDetail.css";
 
 const CONTINUITY_OPERATION_KINDS = ["novel.continuity", "novel.continuity_finding", "novel.chapter", "novel.volume", "novel.scene"] as const;
@@ -88,21 +78,8 @@ const SEVERITY_ORDER: Record<ContinuitySeverity, number> = {
 /** 结果分组顺序：待处理 → 需复核 → 已接受 → 已驳回 → 已修复。 */
 const STATUS_GROUP_ORDER: ContinuityStatus[] = ["new", "stale", "accepted", "dismissed", "fixed"];
 
-/** 可删除的状态；new/accepted 仍在处理中，后端也会拒绝。 */
-const DELETABLE_STATUSES: ContinuityStatus[] = ["dismissed", "fixed", "stale"];
-
 function statusClass(status: ContinuityStatus): string {
   return CONTINUITY_STATUS_TONES[status] ?? "";
-}
-
-/** 章节 / 场景引用：优先 Finding 自身定位，其次证据里的章节、场景条目。 */
-function refsOf(finding: NovelContinuityFinding, refTypes: string[], ownTitle: string): string[] {
-  const own = ownTitle ? [ownTitle] : [];
-  const fromEvidence = finding.evidence
-    .filter((item) => refTypes.includes(item.refType))
-    .map((item) => item.label || item.refId)
-    .filter(Boolean);
-  return Array.from(new Set([...own, ...fromEvidence]));
 }
 
 /** 按状态分组；组内先按严重度、再按最近检出排序，避免建议与严重问题混排。 */
@@ -121,15 +98,6 @@ function groupFindings(findings: NovelContinuityFinding[]) {
       return b.lastSeenAt.localeCompare(a.lastSeenAt);
     }),
   }));
-}
-
-function EvidenceIcon({ item }: { item: NovelContinuityEvidence }) {
-  if (item.refType === "chapter" || item.refType === "scene") return <MapPin size={15} />;
-  if (item.refType === "thread" || item.refType === "thread_link") return <Link2 size={15} />;
-  if (item.refType === "timeline_event" || item.refType === "timeline_relation") {
-    return <History size={15} />;
-  }
-  return <Users size={15} />;
 }
 
 function FindingRow({
@@ -166,312 +134,7 @@ function FindingRow({
   );
 }
 
-interface DetailProps {
-  finding: NovelContinuityFinding;
-  filtered: NovelContinuityFinding[];
-  archived: boolean;
-  busy: boolean;
-  onSelect: (id: string) => void;
-  reason: string;
-  onReasonChange: (value: string) => void;
-  onDiscardReason: () => void;
-  writeBlocked: boolean;
-  onAction: (status: ContinuityStatus, reason: string) => Promise<void>;
-  onDelete: (finding: NovelContinuityFinding) => void;
-}
-
-function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked }: DetailProps) {
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setError(null);
-  }, [finding.id]);
-
-  async function act(status: ContinuityStatus) {
-    if (!reason.trim()) {
-      setError("请填写处理原因，便于以后复核。");
-      return;
-    }
-    setError(null);
-    await onAction(status, reason.trim());
-  }
-
-  const index = filtered.findIndex((item) => item.id === finding.id);
-  const prev = index > 0 ? filtered[index - 1] : null;
-  const next = index >= 0 && index < filtered.length - 1 ? filtered[index + 1] : null;
-
-  const chapterRefs = refsOf(finding, ["chapter"], finding.scopeChapterTitle);
-  const sceneRefs = refsOf(finding, ["scene"], finding.scopeSceneTitle);
-  const timelineEvidence = finding.evidence.filter(
-    (item) => item.refType === "timeline_event" || item.refType === "timeline_relation",
-  );
-  const referenceEvidence = finding.evidence.filter(
-    (item) => item.refType !== "chapter" && item.refType !== "scene",
-  );
-  const canDelete = DELETABLE_STATUSES.includes(finding.status);
-
-  return (
-    <div className="novel-cnt-detail">
-      <div className="novel-cnt-toolbar">
-        <span className="novel-cnt-index" role="status">
-          {index < 0 ? "草稿记录" : `问题 ${index + 1} / ${filtered.length}`}
-        </span>
-        <div className="novel-cnt-nav">
-          <button
-            type="button"
-            className="novel-btn novel-btn-ghost novel-btn-icon"
-            disabled={!prev}
-            aria-label="上一条问题"
-            onClick={() => prev && onSelect(prev.id)}
-          >
-            <ChevronLeft size={15} />
-          </button>
-          <button
-            type="button"
-            className="novel-btn novel-btn-ghost novel-btn-icon"
-            disabled={!next}
-            aria-label="下一条问题"
-            onClick={() => next && onSelect(next.id)}
-          >
-            <ChevronRight size={15} />
-          </button>
-        </div>
-        <span className="novel-cnt-pills">
-          <span className={`novel-badge ${SEVERITY_TONE[finding.severity]}`}>
-            {continuitySeverityLabel(finding.severity)}风险
-          </span>
-          <span className="novel-badge is-accent">{continuitySourceLabel(finding.source)}</span>
-        </span>
-      </div>
-
-      <div className="novel-cnt-title-row">
-        {finding.severity === "high" ? (
-          <AlertTriangle className="novel-cnt-title-icon" size={18} />
-        ) : null}
-        <div className="novel-cnt-title-body">
-          <h3>{finding.title}</h3>
-          <div className="novel-review-issue-meta">
-            <span>规则：{finding.ruleTitle} v{finding.ruleVersion}</span>
-            <span>置信度 {confidenceText(finding.confidence)}</span>
-            <span>{locationLabel(finding)}</span>
-          </div>
-        </div>
-      </div>
-
-      <p className="novel-cnt-explanation">{finding.explanation}</p>
-
-      <div className="novel-continuity-target">
-        <span>目标</span>
-        <strong>{finding.targetLabel || finding.targetId}</strong>
-        <span className="novel-meta">{finding.targetType}</span>
-      </div>
-
-      <section className="novel-cnt-section" aria-label="证据">
-        <header className="novel-cnt-section-head">
-          <h4>证据对比</h4>
-          <span className="novel-meta">证据（{finding.evidence.length}）</span>
-        </header>
-        {finding.evidence.length === 0 ? (
-          <WorkspaceState
-            kind="no-data"
-            density="inline"
-            title="暂无可展示的证据"
-            hint="按定位章节 / 场景人工核对后再处理。"
-          />
-        ) : (
-          <div className="novel-cnt-evidence-grid">
-            {finding.evidence.map((item) => (
-              <article className="novel-cnt-evidence-card" key={item.id}>
-                <header>
-                  <span className="novel-badge">{evidenceTypeLabel(item.refType)}</span>
-                  <span className="novel-cnt-evidence-label">{item.label || item.refId}</span>
-                </header>
-                {item.excerpt ? (
-                  <p>{item.excerpt}</p>
-                ) : (
-                  <p className="novel-meta">暂无可展示片段。</p>
-                )}
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="novel-cnt-section" aria-label="时间与状态分析">
-        <header className="novel-cnt-section-head">
-          <h4>时间与状态分析</h4>
-        </header>
-        {timelineEvidence.length === 0 ? (
-          <WorkspaceState
-            kind="no-data"
-            density="inline"
-            title="暂未提供时间线状态节点"
-            hint="仅在存在时间事件或时间关系证据时列出。"
-          />
-        ) : (
-          <ul className="novel-cnt-timeline-list">
-            {timelineEvidence.map((item) => (
-              <li className="novel-cnt-timeline-item" key={item.id}>
-                <span className="novel-cnt-evidence-label">{item.label || item.refId}</span>
-                {item.excerpt ? <p>{item.excerpt}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="novel-cnt-section" aria-label="影响范围与关联资料">
-        <header className="novel-cnt-section-head">
-          <h4>影响范围与关联资料</h4>
-        </header>
-        <div className="novel-cnt-info-list">
-          <div className="novel-cnt-info-row">
-            <MapPin className="novel-cnt-info-icon" />
-            <span className="novel-cnt-info-label">关联章节</span>
-            <span className="novel-cnt-info-value">
-              {chapterRefs.length ? chapterRefs.join("、") : "暂未提供"}
-            </span>
-          </div>
-          <div className="novel-cnt-info-row">
-            <Users className="novel-cnt-info-icon" />
-            <span className="novel-cnt-info-label">关联场景</span>
-            <span className="novel-cnt-info-value">
-              {sceneRefs.length ? sceneRefs.join("、") : "暂未提供"}
-            </span>
-          </div>
-          {referenceEvidence.map((item) => (
-            <div className="novel-cnt-info-row" key={item.id}>
-              <EvidenceIcon item={item} />
-              <span className="novel-cnt-info-label">{evidenceTypeLabel(item.refType)}</span>
-              <span className="novel-cnt-info-value">{item.label || item.refId}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="novel-cnt-section" aria-label="修复建议">
-        <header className="novel-cnt-section-head">
-          <h4>可能原因与修复建议</h4>
-        </header>
-        <WorkspaceState
-          kind="unavailable"
-          density="inline"
-          title="独立原因分析与一键修复暂未接入"
-          hint="请在「处理与记录」中确认接受、驳回或标记已修复。"
-        />
-      </section>
-
-      <section className="novel-cnt-section novel-cnt-record" aria-label="处理与记录">
-        <header className="novel-cnt-section-head">
-          <h3>处理与记录</h3>
-        </header>
-        <div className="novel-cnt-info-list">
-          <div className="novel-cnt-info-row">
-            <span className="novel-cnt-info-label">问题状态</span>
-            <span className={`novel-badge ${statusClass(finding.status)}`}>
-              {continuityStatusLabel(finding.status)}
-            </span>
-          </div>
-          <div className="novel-cnt-info-row">
-            <span className="novel-cnt-info-label">处理备注</span>
-            <span className="novel-cnt-info-value">
-              {finding.statusReason || "暂未提供"}
-            </span>
-          </div>
-        </div>
-
-        {finding.history.length > 0 && (
-          <section className="novel-review-history" aria-label="状态历史">
-            <h4>状态历史</h4>
-            <ol>
-              {finding.history.map((item) => (
-                <li key={item.id}>
-                  <span>
-                    {item.fromStatus
-                      ? `${continuityStatusLabel(item.fromStatus)} → `
-                      : ""}
-                    {continuityStatusLabel(item.toStatus)}
-                  </span>
-                  <span className="novel-meta">
-                    {stampText(item.changedAt)} · {item.reason}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-
-        {finding.status === "fixed" && !reason ? (
-          <div className="novel-continuity-terminal" role="status">
-            <CheckCircle2 size={14} /> 已修复为终态；如再次检出，只刷新最近检出时间，状态不会自动回退。
-          </div>
-        ) : archived && !reason ? (
-          <div className="novel-banner novel-banner-archived" role="status">
-            项目已归档，连续性 Finding 只读；恢复为进行中后才能处理。
-          </div>
-        ) : (
-          <div className="novel-continuity-actions">
-            <Field label="处理原因" htmlFor="continuity-reason" hint="必填，写入状态历史">
-              <textarea
-                id="continuity-reason"
-                className="novel-input novel-continuity-reason"
-                rows={2}
-                value={reason}
-                maxLength={500}
-                placeholder="例如：确认是场景有意跨地点；或已补充实际回收位置。"
-                disabled={busy}
-                readOnly={archived}
-                onChange={(event) => { setError(null); onReasonChange(event.target.value); }}
-              />
-            </Field>
-            {error ? (
-              <p className="novel-review-error" role="alert">
-                <AlertTriangle size={14} /> {error}
-              </p>
-            ) : null}
-            {reason && <button type="button" className="novel-btn novel-btn-ghost" disabled={busy} onClick={() => { setError(null); onDiscardReason(); }}>放弃原因草稿</button>}
-            <div className="novel-continuity-action-buttons">
-              {continuityActions(finding.status).map((action) => (
-                <button
-                  key={action.to}
-                  type="button"
-                  className={`novel-btn ${
-                    action.to === "dismissed" ? "novel-btn-ghost" : "novel-btn-primary"
-                  }`}
-                  disabled={busy || archived || writeBlocked}
-                  onClick={() => void act(action.to)}
-                >
-                  {action.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {canDelete && !archived && (
-          <div className="novel-cnt-delete-row">
-            <button
-              type="button"
-              className="novel-btn novel-btn-danger"
-              disabled={busy || writeBlocked}
-              onClick={() => onDelete(finding)}
-            >
-              <Trash2 size={12} /> 删除这条已处理问题
-            </button>
-            <span className="novel-meta">
-              仅已驳回 / 已修复 / 需复核的 Finding 可删除；证据与状态历史会一起移除。
-            </span>
-          </div>
-        )}
-
-        <p className="novel-meta">
-          首次检出 {stampText(finding.firstSeenAt)} · 最近一次 {stampText(finding.lastSeenAt)}
-        </p>
-      </section>
-    </div>
-  );
-}
-
-export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
   const data = useContinuityData(projectId);
   const { snapshot, chapters, scenes, loading, loadError, auxError, loadAll } = data;
   const [refreshing, setRefreshing] = useState(false);
@@ -492,11 +155,14 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
   const [selectedRules, setSelectedRules] = useState<string[]>([]);
   const [filter, setFilter] = useState<ContinuityFilter>("open");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingReveal, setPendingReveal] = useState<string | null>(null);
+  const consumedNavigationRef = useRef<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContinuityFindingDeletePreview | null>(null);
   const rulesInitializedRef = useRef(false);
   useEffect(() => {
     setSelectedId(null); setScopeKind("book"); setScopeId(""); setSelectedRules([]); setFilter("open");
     setDeleteTarget(null); setReasonDraft(null); rulesInitializedRef.current = false;
+    setPendingReveal(null);
   }, [projectId, data.epoch]);
   useEffect(() => {
     if (snapshot && !rulesInitializedRef.current) {
@@ -512,10 +178,15 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
   const selected = liveSelected ?? reasonView?.target ?? null;
   const missing = Boolean(reasonView && !snapshot?.findings.some(row => row.id === reasonView.target.id));
   const groups = useMemo(() => groupFindings(filtered), [filtered]);
-  const hasRun = Boolean(snapshot?.summary.lastRunAt) || (snapshot?.runs.length ?? 0) > 0;
+  const lastCompletedRun = snapshot?.runs.find(run => run.status === "completed" && run.source !== "ai_suggestion" && run.ruleIds.length > 0);
+  const hasRun = Boolean(lastCompletedRun) || (snapshot?.findings.length ?? 0) > 0;
 
   useEffect(() => {
     if (reasonView) return;
+    if (liveSelected && !filtered.some(finding => finding.id === liveSelected.id)) {
+      setFilter("all");
+      return;
+    }
     if (filtered.length === 0) {
       if (selectedId !== null) setSelectedId(null);
       return;
@@ -523,7 +194,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
     if (!filtered.some((finding) => finding.id === selectedId)) {
       setSelectedId(filtered[0].id);
     }
-  }, [filtered, selectedId, reasonView]);
+  }, [filtered, selectedId, reasonView, liveSelected]);
 
   const scopeOptions: SelectOption<string>[] = useMemo(() =>
     scopeKind === "chapter"
@@ -550,6 +221,40 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
     onDeletePreview: setDeleteTarget, onUpdated: id => { setReasonDraft(null); setSelectedId(id); },
     onDeleted: id => { setDeleteTarget(null); setSelectedId(null); setReasonDraft(current => current?.target.id === id ? null : current); },
   });
+  useEffect(() => {
+    const request = navigationRequest;
+    if (!request || request.target.moduleId !== "continuity" || consumedNavigationRef.current === request.id) return;
+    const consume = () => { consumedNavigationRef.current = request.id; onNavigationConsumed?.(request.id); };
+    if (Date.now() - request.createdAt >= 20_000) {
+      onNotice("info", "连续性问题定位请求已过期，请重新打开该问题。"); consume(); return;
+    }
+    if (loading || !snapshot || loadError || !data.current()) return;
+    if (reasonDirty || busy) {
+      onNotice("info", "当前连续性处理原因已保留，请先处理或放弃草稿，再重新打开目标问题。"); consume(); return;
+    }
+    const findingId = request.target.findingId;
+    const finding = snapshot.findings.find(row => row.id === findingId && row.projectId === projectId);
+    if (!finding) onNotice("info", "目标连续性问题已不存在，无法定位。");
+    else {
+      if (!filtered.some(row => row.id === finding.id)) setFilter("all");
+      setSelectedId(finding.id); setPendingReveal(finding.id); setActionError(null);
+      const scene = finding.scopeValid !== false && scenes.find(row => row.id === finding.scopeSceneId && row.projectId === projectId);
+      const chapter = finding.scopeValid !== false && chapters.find(row => row.id === finding.scopeChapterId && row.projectId === projectId);
+      const restoredKind: ContinuityScope = scene ? "scene" : chapter ? "chapter" : "book";
+      const restoredId = scene ? scene.id : chapter ? chapter.id : null;
+      setScopeKind(restoredKind); setScopeId(restoredId ?? "");
+      const previousRun = snapshot.runs.find(run => run.status === "completed" && run.source !== "ai_suggestion" &&
+        run.scopeKind === restoredKind && run.scopeId === restoredId && run.ruleIds.includes(finding.ruleId));
+      const previousRules = previousRun?.ruleIds.filter(id => snapshot.rules.some(rule => rule.id === id));
+      setSelectedRules(previousRules ?? snapshot.rules.filter(rule => rule.id === finding.ruleId).map(rule => rule.id));
+    }
+    consume();
+  }, [navigationRequest, onNavigationConsumed, onNotice, loading, snapshot, loadError, data.current, projectId,
+    reasonDirty, busy, filtered, scenes, chapters, lastCompletedRun, setActionError]);
+  function openChapter(chapterId: string) {
+    if (busy || !data.current() || !selected || missing || auxError || loadError) return;
+    navigateTo?.({ moduleId: "manuscript", chapterId, returnTo: { moduleId: "continuity", findingId: selected.id } });
+  }
   function changeReason(value: string) {
     if (busy || !data.current() || !selected) return;
     setReasonDraft(value ? { target: reasonView?.target ?? selected, value, epoch: data.epoch } : null);
@@ -562,7 +267,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
   function selectFilter(value: ContinuityFilter) {
     if (busy || !data.current()) return;
     if (reasonDirty) { setActionError("请先处理或放弃当前原因草稿。"); return; }
-    setFilter(value);
+    setSelectedId(null); setFilter(value);
   }
   useProjectOperationRefresh(projectId, CONTINUITY_OPERATION_KINDS, () => { void refreshAll(false); }, busy || loading);
   useModuleGuard({ id: `novel-continuity:${projectId}`, label: "连续性处理原因", dirty: reasonDirty || busy,
@@ -824,8 +529,10 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                   size="lg"
                   className="novel-cnt-passed"
                   icon={<CheckCircle2 size={26} />}
-                  title="本次检查通过"
-                  hint={`范围：${snapshot.summary.lastRunScope || scopeText}；${snapshot.rules.length} 条规则均未发现新问题。后续检查只刷新检出时间，不会改动正文。`}
+                  title={lastCompletedRun?.findingsTotal === 0 ? "本次所选规则未检出问题" : "暂无保留的检查问题"}
+                  hint={lastCompletedRun
+                    ? `范围：${CONTINUITY_SCOPE_LABELS[lastCompletedRun.scopeKind]}${lastCompletedRun.scopeKind === "book" ? "" : ` · ${lastCompletedRun.scopeName}`}；本次运行所选 ${lastCompletedRun.ruleIds.length} 条规则。${lastCompletedRun.findingsTotal === 0 ? "结论仅覆盖此次运行的范围与规则。" : "历史结果已不在当前列表，不代表当时未检出问题。"}`
+                    : "尚无可核实的完成记录，请选择范围与规则后运行检查。"}
                 />
               ) : (
                 <>
@@ -930,7 +637,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
               bodyClassName="novel-cnt-detail-body"
             >
               {selected ? (
-                <Detail
+                <ContinuityFindingDetail
                   finding={selected}
                   filtered={filtered}
                   archived={archived}
@@ -942,6 +649,12 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                   writeBlocked={missing}
                   onAction={updateFinding}
                   onDelete={(finding) => void previewDelete(finding)}
+                  chapters={chapters}
+                  scenes={scenes}
+                  onOpenChapter={navigateTo && !auxError && !loadError ? openChapter : undefined}
+                  navigationUnavailable={auxError || loadError ? "关联资料读取失败，刷新核实当前章节与场景后再打开正文。" : undefined}
+                  reveal={pendingReveal === selected.id}
+                  onRevealed={() => setPendingReveal(null)}
                 />
               ) : (
                 <WorkspaceState

@@ -106,6 +106,7 @@ AI 指纹使用校验后的目标和标题，避免空白变体绕过去重；�
 - 四个命令：`novel_continuity_snapshot`、`novel_continuity_run`、`novel_continuity_finding_update`、`novel_continuity_ai_import`。
 - 归档项目可读 snapshot；运行、状态更新与 AI 导入均拒绝写入。
 - 前端 `ContinuityPanel` 提供范围/规则、运行、摘要、筛选、Finding 列表、证据、历史与状态动作；处理原因必填，归档只读，已修复终态提示。
+- 有效的章节证据和场景所属章可通过工作空间对象导航打开正文。返回时按原 Finding 标识定位详情，切换前由工作空间完成正文保存。重跑优先使用同范围最近包含该规则的有效运行配置，空结果按最近完成的实际规则检查说明覆盖范围。导航和报告读取现有记录，作者仍需确认处理结果。
 - Profile 模块由 14 个增为 15 个，`continuity` 归「修订与审校」组；新增能力 `novel.continuity`（available，provider v112）；旧布局自动追加新模块，不迁移旧顺序。
 - 本模块不写 Review Issue，也不复用 Issue 状态机；连续性问题与审校问题保持两套事实。
 

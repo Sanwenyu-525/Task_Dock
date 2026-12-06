@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceModuleId } from "../workspace/workspaceProfiles";
-import type { CreativeNavigationRequest, CreativeNavigationTarget } from "./creative/types";
+import type { CreativeNavigationRequest, CreativeNavigationTarget, ManuscriptIssueReturnTarget } from "./creative/types";
 
 /** 工作空间内的一次性对象定位请求，不写布局或全局状态。 */
 export function useWorkspaceCreativeNavigation(
   projectId: string | null,
   switchModule: (moduleId: WorkspaceModuleId) => Promise<boolean>,
-  openManuscriptChapter: (chapterId: string, reviewIssueId: string) => void,
+  openManuscriptChapter: (chapterId: string, returnTo: ManuscriptIssueReturnTarget) => void,
 ) {
   const [creativeNavigation, setCreativeNavigation] = useState<CreativeNavigationRequest | null>(null);
   const requestSequence = useRef(0);
@@ -18,7 +18,7 @@ export function useWorkspaceCreativeNavigation(
 
   const navigateToCreative = useCallback((target: CreativeNavigationTarget) => {
     if (target.moduleId === "manuscript") {
-      openManuscriptChapter(target.chapterId, target.reviewIssueId);
+      openManuscriptChapter(target.chapterId, target.returnTo);
       return;
     }
     const createdAt = Date.now();

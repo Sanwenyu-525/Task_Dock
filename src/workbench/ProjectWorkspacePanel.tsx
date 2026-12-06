@@ -36,7 +36,7 @@ import OverviewPanel from "./creative/development/OverviewPanel";
 import GameOverview from "./creative/game/overview/GameOverview";
 import ItemsPanel from "./creative/development/ItemsPanel";
 import type { DevPageProps } from "./creative/development/pageProps";
-import type { CreativeModuleId } from "./creative/types";
+import type { CreativeModuleId, ManuscriptIssueReturnTarget } from "./creative/types";
 import SectionNavigation from "../components/ui/SectionNavigation";
 import { ConfirmDialog, WorkspaceState } from "../components/ui";
 import { activeModuleGuard, type ModuleGuardEntry } from "../lib/moduleGuard";
@@ -258,8 +258,8 @@ export default function ProjectWorkspacePanel({
   const [pendingManuscriptChapterId, setPendingManuscriptChapterId] = useState<string | null>(
     null,
   );
-  const [manuscriptReviewReturn, setManuscriptReviewReturn] = useState<{
-    projectId: string; chapterId: string; issueId: string;
+  const [manuscriptIssueReturn, setManuscriptIssueReturn] = useState<{
+    projectId: string; chapterId: string; target: ManuscriptIssueReturnTarget;
   } | null>(null);
   const [storyPlanningEntry, setStoryPlanningEntry] = useState<{ projectId: string; initialTab: "outline" } | null>(null);
   const [moduleSaveFailed, setModuleSaveFailed] = useState(false);
@@ -582,7 +582,7 @@ export default function ProjectWorkspacePanel({
         const result = await context.saveModule(m);
         if (!mountedRef.current) return false;
         if (moduleClickSeqRef.current !== seq) return false;
-        if (m !== "manuscript") setManuscriptReviewReturn(null);
+        if (m !== "manuscript") setManuscriptIssueReturn(null);
         if (result === "failed") {
           setModuleSaveFailed(true);
           onNotice("error", "模块位置未保存：下次打开会回到上次成功保存的模块");
@@ -717,16 +717,16 @@ export default function ProjectWorkspacePanel({
    * 切换被取消时撤回暂存，避免下次普通进入正文突然跳章。
    */
   const openManuscriptChapter = useCallback(
-    (chapterId: string | null, reviewIssueId?: string) => {
+    (chapterId: string | null, target?: ManuscriptIssueReturnTarget) => {
       const projectId = selectedIdRef.current;
-      const reviewReturn = chapterId && reviewIssueId && projectId
-        ? { projectId, chapterId, issueId: reviewIssueId }
+      const issueReturn = chapterId && target && projectId
+        ? { projectId, chapterId, target }
         : null;
-      setManuscriptReviewReturn(reviewReturn);
+      setManuscriptIssueReturn(issueReturn);
       setPendingManuscriptChapterId(chapterId);
       void switchModule("manuscript", () => selectedIdRef.current === projectId).then((switched) => {
         if (switched) return;
-        setManuscriptReviewReturn((current) => current === reviewReturn ? null : current);
+        setManuscriptIssueReturn((current) => current === issueReturn ? null : current);
         setPendingManuscriptChapterId((current) => (current === chapterId ? null : current));
       });
     },
@@ -740,7 +740,7 @@ export default function ProjectWorkspacePanel({
   );
 
   useEffect(() => {
-    setManuscriptReviewReturn(null);
+    setManuscriptIssueReturn(null);
   }, [selectedId]);
 
   /**
@@ -1401,9 +1401,8 @@ export default function ProjectWorkspacePanel({
           onInitialChapterApplied={() => setPendingManuscriptChapterId(null)}
           onOpenOutline={openStoryOutline}
           onOpenRevisions={(chapterId) => navigateToCreative({ moduleId: "revisions", chapterId })}
-          reviewReturnChapterId={manuscriptReviewReturn?.projectId === project.id ? manuscriptReviewReturn.chapterId : undefined}
-          onReturnToReview={manuscriptReviewReturn?.projectId === project.id
-            ? () => navigateToCreative({ moduleId: "review", issueId: manuscriptReviewReturn.issueId })
+          issueReturn={manuscriptIssueReturn?.projectId === project.id
+            ? { ...manuscriptIssueReturn, onReturn: () => navigateToCreative(manuscriptIssueReturn.target) }
             : undefined}
           immersiveMode={immersiveMode}
         />

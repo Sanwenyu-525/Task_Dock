@@ -227,15 +227,18 @@ describe("ContinuityPanel", () => {
     expect(screen.queryByRole("button", { name: /一键应用/ })).toBeNull();
   });
 
-  it("运行过且 0 问题：明确显示本次检查通过与运行范围", async () => {
+  it("真实完成记录 0 问题：明确显示本次所选规则与运行范围", async () => {
     const clean = snapshot();
     clean.summary.lastRunAt = "2026-11-27T12:00:00+08:00";
     clean.summary.lastRunScope = "全书";
+    clean.runs = [{ id: "run-clean", projectId: "p1", scopeKind: "book", scopeId: null, scopeName: "全书",
+      ruleIds: ["thread.resolved_without_actual"], source: "deterministic", status: "completed", findingsTotal: 0,
+      newCount: 0, staleCount: 0, error: "", startedAt: clean.summary.lastRunAt, endedAt: clean.summary.lastRunAt, createdAt: clean.summary.lastRunAt }];
     api.novelContinuitySnapshot.mockResolvedValue(clean);
     render(<ContinuityPanel {...props()} />);
 
-    expect(await screen.findByText("本次检查通过")).toBeTruthy();
-    expect(screen.getByText(/2 条规则均未发现新问题/)).toBeTruthy();
+    expect(await screen.findByText("本次所选规则未检出问题")).toBeTruthy();
+    expect(screen.getByText(/本次运行所选 1 条规则/)).toBeTruthy();
     // 通过态不是空数据态：不显示「还没有检查结果」，也不给运行按钮的假主操作。
     expect(screen.queryByText("还没有检查结果")).toBeNull();
   });

@@ -1,9 +1,15 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { ManuscriptIssueReturnTarget } from "../types";
+
+export interface ManuscriptIssueReturn {
+  chapterId: string;
+  target: ManuscriptIssueReturnTarget;
+  onReturn: () => void;
+}
 
 export interface ManuscriptCrossModuleActionsProps {
   chapterId: string | null;
-  reviewReturnChapterId?: string;
-  onReturnToReview?: () => void;
+  issueReturn?: ManuscriptIssueReturn;
   onOpenRevisions?: (chapterId: string) => void;
   onOpenOutline?: () => void;
   archived: boolean;
@@ -12,8 +18,7 @@ export interface ManuscriptCrossModuleActionsProps {
 
 export function ManuscriptCrossModuleActions({
   chapterId,
-  reviewReturnChapterId,
-  onReturnToReview,
+  issueReturn,
   onOpenRevisions,
   onOpenOutline,
   archived,
@@ -27,9 +32,10 @@ export function ManuscriptCrossModuleActions({
       )}
       {onOpenOutline && <button type="button" className="ws-btn" disabled={archived || disabled}
         onClick={onOpenOutline}>按大纲写下一章</button>}
-      {onReturnToReview && chapterId === reviewReturnChapterId && (
-        <button type="button" className="ws-btn" disabled={disabled}
-          onClick={onReturnToReview}>返回审校问题</button>
+      {issueReturn && chapterId === issueReturn.chapterId && (
+        <button type="button" className="ws-btn" disabled={disabled} onClick={issueReturn.onReturn}>
+          {issueReturn.target.moduleId === "review" ? "返回审校问题" : "返回连续性问题"}
+        </button>
       )}
     </>
   );

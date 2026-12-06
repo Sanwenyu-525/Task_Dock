@@ -448,7 +448,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   function openIssueManuscript() {
     if (busy || loading || roundEditing || issueEditing || !data.current() || !selectedIssue || !manuscriptChapter) return;
     if (navigateTo) {
-      navigateTo({ moduleId: "manuscript", chapterId: manuscriptChapter.id, reviewIssueId: selectedIssue.id });
+      navigateTo({ moduleId: "manuscript", chapterId: manuscriptChapter.id, returnTo: { moduleId: "review", issueId: selectedIssue.id } });
     } else {
       void switchModule("manuscript");
     }

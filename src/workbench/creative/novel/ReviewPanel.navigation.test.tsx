@@ -155,7 +155,7 @@ describe("审校问题修稿链路", () => {
     const p = props({ navigateTo: vi.fn() });
     render(<ReviewPanel {...p} />);
     fireEvent.click(await screen.findByRole("button", { name: "打开关联正文" }));
-    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", reviewIssueId: "issue-1" });
+    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", returnTo: { moduleId: "review", issueId: "issue-1" } });
     expect(p.switchModule).not.toHaveBeenCalled();
     expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
   });
@@ -166,7 +166,7 @@ describe("审校问题修稿链路", () => {
     const p = props({ navigateTo: vi.fn() });
     render(<ReviewPanel {...p} />);
     fireEvent.click(await screen.findByRole("button", { name: "打开关联正文" }));
-    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", reviewIssueId: "issue-1" });
+    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", returnTo: { moduleId: "review", issueId: "issue-1" } });
   });
 
   it("关联章已删除时禁用精确正文入口，保留证据和说明", async () => {
@@ -187,7 +187,7 @@ describe("审校问题修稿链路", () => {
     render(<ReviewPanel {...p} />);
     fireEvent.click(await screen.findByRole("button", { name: "打开关联正文" }));
     expect(screen.getByText(/证据来自历史正文/)).toBeTruthy();
-    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", reviewIssueId: "issue-1" });
+    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", returnTo: { moduleId: "review", issueId: "issue-1" } });
     expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
   });
 

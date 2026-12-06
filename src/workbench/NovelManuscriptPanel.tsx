@@ -53,7 +53,7 @@ import {
   type NovelVolume,
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
-import { ManuscriptChapterStepper, ManuscriptCrossModuleActions } from "./creative/novel/ManuscriptChapterNavigation";
+import { ManuscriptChapterStepper, ManuscriptCrossModuleActions, type ManuscriptIssueReturn } from "./creative/novel/ManuscriptChapterNavigation";
 import { refChapterLabel } from "./creative/novel/chapterLabels";
 import {
   EMPTY_CHAPTER_REF_COUNTS,
@@ -146,8 +146,7 @@ export interface NovelManuscriptPanelProps {
   /** 交给壳层执行离开前落盘，并定位故事规划的大纲页。 */
   onOpenOutline?: () => void;
   onOpenRevisions?: (chapterId: string) => void;
-  reviewReturnChapterId?: string;
-  onReturnToReview?: () => void;
+  issueReturn?: ManuscriptIssueReturn;
   /**
    * 壳层沉浸模式：进入时自动收起目录与资料栏，退出时恢复进入前状态。
    * 不改变项目 key 与保存事务，组件不重挂。
@@ -196,8 +195,7 @@ export default function NovelManuscriptPanel({
   onInitialChapterApplied,
   onOpenOutline,
   onOpenRevisions,
-  reviewReturnChapterId,
-  onReturnToReview,
+  issueReturn,
   immersiveMode = false,
 }: NovelManuscriptPanelProps) {
   const [volumes, setVolumes] = useState<NovelVolume[]>([]);
@@ -2467,8 +2465,7 @@ export default function NovelManuscriptPanel({
                 <div className="novel-msx-head-right">
                   <ManuscriptCrossModuleActions
                     chapterId={selectedId}
-                    reviewReturnChapterId={reviewReturnChapterId}
-                    onReturnToReview={onReturnToReview}
+                    issueReturn={issueReturn}
                     onOpenRevisions={onOpenRevisions}
                     onOpenOutline={onOpenOutline}
                     archived={archived}
