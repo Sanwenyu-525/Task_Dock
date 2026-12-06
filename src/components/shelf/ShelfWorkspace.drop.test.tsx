@@ -84,6 +84,7 @@ import { createProductionShelfDependencies } from "./shelfDependencies.productio
 /** 业务测试统一装配生产依赖；预览隔离由 ShelfPanelAdapter.isolation 专项覆盖。 */
 const shelfDependencies = createProductionShelfDependencies();
 import { __resetFileDrop, fileDropListening } from "../../lib/fileDrop";
+import { __resetWindowHostForTests, setWindowHostRole, WorkbenchPageActiveContext } from "../../lib/windowHost";
 import { useShelfStore } from "../../store/useShelfStore";
 import { useDropTargetsStore, __resetDropSubmitGuard } from "../../store/useDropTargetsStore";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
@@ -228,6 +229,7 @@ async function renderShelf() {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   __resetFileDrop();
   // 清空 store 模块级的「重复提交」窗口：投递用例间同一目标+同一路径
   // 的 700ms 去重不得跨用例生效。
@@ -322,6 +324,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  __resetWindowHostForTests();
   __resetFileDrop();
   webview.listeners.clear();
 });
@@ -651,7 +654,8 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
     expect(api.shelfAddPaths.mock.calls[0][1]).toBe("managed");
   });
 
-  it("胶囊模式：隐藏的完整面板不注册拖入消费者", async () => {
+  it("后台胶囊宿主不注册拖入消费者", async () => {
+    setWindowHostRole("quick");
     useEdgeSnapStore.setState({ phase: "docked-visible" });
     render(<ShelfWorkspace active dependencies={shelfDependencies} />);
     await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
@@ -663,8 +667,8 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
     expect(fileDropListening()).toBe(false);
   });
 
-  it("docked-full：完整面板仍可见，继续接收拖入", async () => {
-    useEdgeSnapStore.setState({ phase: "docked-full" });
+  it("工作台继续接收拖入，不受主窗紧凑模式设置影响", async () => {
+    useSettingsStore.setState({ settings: { mode: "compact" } as never });
     await renderShelf();
 
     act(() => emitSession(["C:\\tmp\\a.png"], { x: 10, y: 10 }));
@@ -697,9 +701,12 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
     expect(api.shelfAddPaths).not.toHaveBeenCalled();
   });
 
-  it("极简/紧凑模式隐藏完整面板：不注册拖入消费者", async () => {
-    useSettingsStore.setState({ settings: { mode: "compact" } as never });
-    render(<ShelfWorkspace active dependencies={shelfDependencies} />);
+  it("工作台路由隐藏时不注册拖入消费者", async () => {
+    render(
+      <WorkbenchPageActiveContext.Provider value={false}>
+        <ShelfWorkspace active dependencies={shelfDependencies} />
+      </WorkbenchPageActiveContext.Provider>,
+    );
     await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await act(async () => {

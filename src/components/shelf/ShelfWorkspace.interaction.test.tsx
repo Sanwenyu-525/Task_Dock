@@ -55,6 +55,7 @@ import { createProductionShelfDependencies } from "./shelfDependencies.productio
 /** 业务测试统一装配生产依赖；预览隔离由 ShelfPanelAdapter.isolation 专项覆盖。 */
 const shelfDependencies = createProductionShelfDependencies();
 import { useShelfStore } from "../../store/useShelfStore";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
@@ -152,6 +153,7 @@ function preview(): ShelfRecyclePreview {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   // 折叠偏好持久化在 localStorage：用例间必须清空，否则前一个用例折叠过的
   // 分区会让后一个用例从「已折叠」开始，产生与断言无关的假失败。
   window.localStorage.clear();
@@ -249,6 +251,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  __resetWindowHostForTests();
   vi.restoreAllMocks();
 });
 

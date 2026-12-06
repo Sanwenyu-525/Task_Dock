@@ -71,6 +71,7 @@ import { createProductionShelfDependencies } from "./shelfDependencies.productio
 /** 业务测试统一装配生产依赖；预览隔离由 ShelfPanelAdapter.isolation 专项覆盖。 */
 const shelfDependencies = createProductionShelfDependencies();
 import { useShelfStore } from "../../store/useShelfStore";
+import { __resetWindowHostForTests, setWindowHostRole } from "../../lib/windowHost";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
 import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
@@ -159,6 +160,7 @@ function pasteReport(over: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   Object.values(api).forEach((fn) => fn.mockReset());
   api.shelfList.mockResolvedValue({ items: [], total: 0 });
   api.shelfGroups.mockResolvedValue([]);
@@ -266,6 +268,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  __resetWindowHostForTests();
   vi.restoreAllMocks();
 });
 
