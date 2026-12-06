@@ -697,61 +697,61 @@
 /* ════════════════════════════════════════════════════════════════
    五、工具栏：查找 / 视图 / 管理三组
    ────────────────────────────────────────────────────────────────
-   搜索与排序、筛选导航属于「查找」组；密度切换独立成组；批量与清理
-   属于管理组。组间 10px，组内 6px，窄窗整组换行而不是把按钮裁掉。
+   搜索保留起始宽度，其余空间按按钮实际宽度分配。空间不足时整组换行，
+   管理按钮在更窄的内容区也可换行。
    ════════════════════════════════════════════════════════════════ */
 .clipboard-page .clip-toolbar {
   flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: var(--space-2) var(--space-3);
+  padding-block-end: var(--space-3);
 }
 
 .clipboard-page .clip-toolbar-query {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  /* 842px 内容区（1600 工作台 + 右栏）仍能一行放下搜索/排序/筛选与
-     密度/批量/清理；再窄才整组换行。 */
-  flex: 1 1 460px;
+  gap: var(--space-1-5);
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .clipboard-page .clip-toolbar-query .clip-search {
-  flex: 1 1 320px;
-  min-width: 160px;
+  flex: 1 1 auto;
+  inline-size: 12rem;
+  min-inline-size: min(100%, 12rem);
+}
+
+.clipboard-page :is(.clip-toolbar-query, .clip-toolbar-manage) > button,
+.clipboard-page .clip-toolbar-query > .clip-search,
+.clipboard-page .clip-toolbar .clip-density-switch {
+  min-block-size: var(--layout-row-min);
+}
+
+.clipboard-page .clip-toolbar-query > .icon-btn {
+  inline-size: var(--layout-row-min);
 }
 
 .clipboard-page .clip-toolbar-tools {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-left: auto;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  max-inline-size: 100%;
+  margin-inline-start: auto;
 }
 
 .clipboard-page .clip-toolbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex: none;
 }
 
-.clipboard-page .clip-toolbar-divider {
-  flex: none;
-  width: 1px;
-  height: 20px;
-  background: var(--divider);
-}
-
-@container clip-page (max-width: 760px) {
-  .clipboard-page .clip-toolbar-query {
-    flex-basis: 100%;
-  }
-  .clipboard-page .clip-toolbar-tools {
-    width: 100%;
-    margin-left: 0;
-    justify-content: flex-start;
-  }
+.clipboard-page .clip-toolbar-manage {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
 }
 
 /* 排序按钮保留文字标签，避免和筛选/密度图标混成一片；窄窗跟随工具栏换行。 */

@@ -220,7 +220,6 @@ export default function ClipboardWorkspaceToolbar({
             </div>
           </div>
         )}
-        {!isDrawer && <span className="clip-toolbar-divider" aria-hidden="true" />}
         <div className="clip-toolbar-group clip-toolbar-manage">
           <button
             className={`btn sm ${batchMode ? "primary" : ""}`}
