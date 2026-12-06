@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkillFileNode, SkillFileQuery } from "../../../lib/contracts/models/capability-workspace";
 import type { SkillRow } from "./types";
@@ -62,7 +62,7 @@ describe("SkillDetailPane 使用指南与预览", () => {
     const resolved = vi.fn();
     render(<SkillDetailPane row={{ ...row, description: ">-" }} active onRowChanged={vi.fn()} onResolvedDescription={resolved} />);
     expect(await screen.findByText("检查已有页面， 核对设计约束。")).toBeTruthy();
-    expect(resolved).toHaveBeenCalledWith(row.id, "检查已有页面， 核对设计约束。");
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(row.id, "检查已有页面， 核对设计约束。"));
     expect(screen.queryByText(">-")).toBeNull();
   });
   it("首屏展示输入、步骤和产出，预览提示词后可复制并返回原步骤", async () => {
