@@ -14,12 +14,16 @@ mod backup;
 mod delivery;
 #[path = "development_lifecycle/detail.rs"]
 mod detail;
+#[path = "development_lifecycle/evidence_detail.rs"]
+mod evidence_detail;
 #[path = "development_lifecycle/ipc.rs"]
 mod ipc;
 #[path = "development_lifecycle/queries.rs"]
 mod queries;
 #[path = "development_lifecycle/relations.rs"]
 mod relations;
+#[path = "development_lifecycle/release_candidates.rs"]
+mod release_candidates;
 #[path = "development_lifecycle/requirement_trace.rs"]
 mod requirement_trace;
 #[cfg(debug_assertions)]

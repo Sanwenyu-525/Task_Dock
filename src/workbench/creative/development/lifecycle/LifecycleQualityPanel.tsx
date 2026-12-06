@@ -5,6 +5,7 @@ import { errorMessage } from "../../../../lib/errors";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
 import { dwsGitRiskProbe } from "../ipc";
+import LifecycleEvidenceDetail, { type LifecycleEvidenceRef } from "./LifecycleEvidenceDetail";
 
 const VERDICTS = { pass: "通过", fail: "失败", blocked: "阻塞", waived: "豁免" };
 type DraftResult = Omit<LifecycleCriterionResult, "verdict"> & { verdict: "" | LifecycleCriterionResult["verdict"] };
@@ -25,6 +26,7 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
 }) {
   const [refresh, setRefresh] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [evidence, setEvidence] = useState<LifecycleEvidenceRef | null>(null);
   const [probeNotice, setProbeNotice] = useState<string | null>(null);
   const probe = useLifecycleMutation();
   const quality = useLifecycleResource(JSON.stringify([workspaceProjectId, featureId]), async () => {
@@ -45,7 +47,7 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
           setRefresh((value) => value + 1); onChanged();
         })}>{probe.busy ? "正在探测代码…" : "更新代码快照"}</button>}
       <button className="btn small" type="button" onClick={onFeature}>打开功能与标准</button>
-      <button className="btn small" type="button" onClick={onEvidence}>前往交接与验收</button></div>
+      <button className="btn ghost small" type="button" onClick={onEvidence}>查看项目全部交接</button></div>
     {quality.busy && <p role="status">正在读取功能、任务和证据的实际覆盖范围…</p>}
     {quality.error && <p role="alert">{errorMessage(quality.error)}</p>}
     {probe.error && <p role="alert">代码探测失败：{errorMessage(probe.error)}</p>}
@@ -60,6 +62,7 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
         <ul className="lifecycle-records">{data.evidence.map((entry) => <li key={`${entry.kind}:${entry.id}`}>
           <details><summary>{entry.title} · {entry.available ? "可读取" : "引用失效或不可读取"}</summary>
             <p className="lifecycle-prose">{entry.detail}</p><time dateTime={entry.at}>{formatLocalizedDateTime(entry.at)}</time>
+            <button className="btn ghost small" type="button" onClick={() => setEvidence(entry)}>查看证据正文与结果</button>
           </details></li>)}</ul>
       </section>
       {!readOnly && !data.readOnly && data.criteria.trim() && !editing && <button className="btn" type="button"
@@ -71,11 +74,18 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
         <ul className="lifecycle-records">{data.history.map((record) => <li key={record.id}><details>
           <summary>{formatLocalizedDateTime(record.at)} · {record.current ? "对应当前读取快照" : "历史快照，当前范围需重新核对"}</summary>
           <p>验收者：{record.actor} · 代码快照：{record.codeSnapshot ?? "未记录"}</p>
+          <button className="btn ghost small" type="button" onClick={() => setEvidence({ kind: "review", id: record.id,
+            title: `${data.title} · 人工验收` })}>查看本次人工验收原结果</button>
           <ul>{record.results.map((result, index) => <li key={index}>{result.criterion}：{VERDICTS[result.verdict]}
-            {result.note ? ` · ${result.note}` : ""}{result.evidenceId ? ` · ${result.evidenceTitle ?? data.evidence.find((entry) => entry.id === result.evidenceId && entry.kind === result.evidenceKind)?.title ?? "历史证据引用"}` : ""}</li>)}</ul>
+            {result.note ? ` · ${result.note}` : ""}{result.evidenceId && <> · <button className="btn ghost small" type="button"
+              onClick={() => setEvidence({ kind: result.evidenceKind, id: result.evidenceId, title: result.evidenceTitle })}>
+              {result.evidenceTitle ?? data.evidence.find((entry) => entry.id === result.evidenceId && entry.kind === result.evidenceKind)?.title ?? "历史证据引用"}
+            </button></>}</li>)}</ul>
         </details></li>)}</ul>
       </section>
     </>}
+    {evidence && <LifecycleEvidenceDetail workspaceProjectId={workspaceProjectId} evidence={evidence}
+      sourceLabel="功能质量与验收" onClose={() => setEvidence(null)} />}
   </section>;
 }
 
@@ -87,6 +97,7 @@ function AcceptanceForm({ quality, workspaceProjectId, onClose, onChanged }: {
   const [snapshot, setSnapshot] = useState(quality.codeSnapshot ?? "");
   const [newCriteria, setNewCriteria] = useState<LifecycleQuality | null>(null);
   const [previous, setPrevious] = useState<DraftResult[]>([]);
+  const [inspectedEvidence, setInspectedEvidence] = useState<LifecycleEvidenceRef | null>(null);
   const mutation = useLifecycleMutation();
   const snapshotChanged = quality.scopeVersion !== base.scopeVersion || quality.criteriaVersion !== base.criteriaVersion || quality.revision !== base.revision;
   const valid = snapshot.trim() && !snapshotChanged && !newCriteria && !base.readOnly && results.length > 0 && results.every((row) => row.verdict
@@ -112,6 +123,9 @@ function AcceptanceForm({ quality, workspaceProjectId, onClose, onChanged }: {
         options={[{ value: "none", label: "未选择证据（通过必须选择）" }, ...base.evidence.map((entry) => ({
           value: JSON.stringify([entry.kind, entry.id]), label: entry.title, disabled: !entry.available,
         }))]} /></label>
+      {row.evidenceId && <button className="btn ghost small" type="button" aria-label={`查看第 ${index + 1} 项所选证据`}
+        onClick={() => setInspectedEvidence({ kind: row.evidenceKind, id: row.evidenceId,
+          title: base.evidence.find((entry) => entry.kind === row.evidenceKind && entry.id === row.evidenceId)?.title })}>查看所选证据正文</button>}
       <label>说明或豁免理由<textarea className="input" value={row.note} onChange={(event) => update(index, { note: event.target.value })} /></label>
     </fieldset>)}
     {previous.length > 0 && <details><summary>保留的旧标准草稿</summary><pre className="lifecycle-prose">{previous.map((row) => `${row.criterion}\n${row.note}`).join("\n\n")}</pre></details>}
@@ -129,5 +143,7 @@ function AcceptanceForm({ quality, workspaceProjectId, onClose, onChanged }: {
       onClick={() => void mutation.run(payload, (operationId) => acceptLifecycleFeature(workspaceProjectId, base.featureId,
         { ...payload, operationId }), onChanged)}>{mutation.busy ? "正在登记…" : "确认登记人工验收"}</button>
       <button className="btn" type="button" disabled={mutation.busy} onClick={onClose}>取消登记</button></div>
+    {inspectedEvidence && <LifecycleEvidenceDetail workspaceProjectId={workspaceProjectId} evidence={inspectedEvidence}
+      sourceLabel="人工验收登记" onClose={() => setInspectedEvidence(null)} />}
   </section>;
 }

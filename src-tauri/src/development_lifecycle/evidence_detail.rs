@@ -1,0 +1,135 @@
+//! Project-scoped lookup of original evidence; clients supply record IDs, never paths.
+
+mod files;
+mod records;
+
+use crate::{
+    collab::actor::{assert_workspace_scope, Actor},
+    commands::development_workspace::ensure_development_project,
+    db::Db,
+    error::{AppError, AppResult},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+use tauri::State;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EvidenceRequest {
+    pub workspace_project_id: String,
+    pub kind: String,
+    pub id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceDetail {
+    pub workspace_project_id: String,
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub available: bool,
+    pub unavailable_reason: Option<String>,
+    pub text: Option<String>,
+    pub mime: Option<String>,
+    pub preview_data_url: Option<String>,
+    pub record: Option<Value>,
+}
+
+impl EvidenceDetail {
+    fn unavailable(&mut self, reason: &str) {
+        self.available = false;
+        self.unavailable_reason = Some(reason.into());
+    }
+}
+
+pub fn read(db: &Db, request: &EvidenceRequest) -> AppResult<EvidenceDetail> {
+    if request.workspace_project_id.trim().is_empty()
+        || request.workspace_project_id.len() > 200
+        || request.id.trim().is_empty()
+        || request.id.len() > 200
+        || request.kind.len() > 40
+    {
+        return Err(AppError::Validation("项目或证据标识不能为空或过长".into()));
+    }
+    let record = db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        assert_workspace_scope(&tx, &Actor::ui(), &request.workspace_project_id)?;
+        ensure_development_project(&tx, &request.workspace_project_id, false)?;
+        let record = records::load(&tx, request)?;
+        tx.commit()?;
+        Ok(record)
+    })?;
+    let mut detail = EvidenceDetail {
+        workspace_project_id: request.workspace_project_id.clone(),
+        kind: request.kind.clone(),
+        id: request.id.clone(),
+        title: record
+            .as_ref()
+            .and_then(|r| {
+                ["title", "summary", "build_id"]
+                    .iter()
+                    .find_map(|key| r[*key].as_str())
+            })
+            .unwrap_or("证据原记录")
+            .into(),
+        available: record.is_some(),
+        unavailable_reason: None,
+        text: None,
+        mime: None,
+        preview_data_url: None,
+        record,
+    };
+    if detail.record.is_none() {
+        detail.unavailable(
+            if matches!(
+                request.kind.as_str(),
+                "collab" | "evidence" | "acceptance" | "handoff" | "build" | "review"
+            ) {
+                "原记录已删除或不属于当前项目"
+            } else {
+                "此历史证据类型暂不支持读取"
+            },
+        );
+        return Ok(detail);
+    }
+    // File I/O happens after the SQLite read transaction and its scope checks finish.
+    match request.kind.as_str() {
+        "collab" | "evidence" => files::collab(&mut detail),
+        "build" => files::build(&mut detail),
+        "handoff" => {
+            detail.text = detail
+                .record
+                .as_ref()
+                .and_then(|r| r["content_md"].as_str())
+                .map(str::to_owned)
+        }
+        "acceptance" => {
+            detail.text = detail
+                .record
+                .as_ref()
+                .and_then(|r| r["summary"].as_str())
+                .map(str::to_owned)
+        }
+        _ => {
+            detail.text = detail
+                .record
+                .as_ref()
+                .map(|r| serde_json::to_string_pretty(r))
+                .transpose()?
+        }
+    }
+    Ok(detail)
+}
+
+#[tauri::command]
+pub async fn development_lifecycle_evidence(
+    db: State<'_, Arc<Db>>,
+    request: EvidenceRequest,
+) -> AppResult<EvidenceDetail> {
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || read(&db, &request))
+        .await
+        .map_err(|error| AppError::Unavailable(format!("证据读取任务失败：{error}")))?
+}

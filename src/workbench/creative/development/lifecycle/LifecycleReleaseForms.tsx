@@ -2,11 +2,13 @@ import { useState } from "react";
 import { Dialog, SearchField, Select } from "../../../../components/ui";
 import { queryLifecycleItems, type LifecyclePlan, type WorkItem } from "../../../../lib/developmentLifecycle";
 import { queryLifecycleReleases, writeLifecycleRelease, type LifecycleRelease, type LifecycleReleaseKind, type LifecycleReleases } from "../../../../lib/developmentLifecycleDelivery";
+import { queryDevelopmentReleaseCandidates } from "../../../../lib/developmentReleaseCandidates";
 import { errorMessage } from "../../../../lib/errors";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
 
 const ITEM_LABELS = { feature: "功能", bug: "Bug", deliverable: "交付物", build: "构建" };
 const itemKey = (item: { kind: LifecycleReleaseKind; id: string }) => JSON.stringify([item.kind, item.id]);
+type ReleaseOption = { kind: LifecycleReleaseKind; id: string; title: string; detail: string };
 
 export function LifecycleReleaseEditor({ root, release, snapshot, items, onClose, onChanged }: {
   root: string; release: LifecycleRelease | null; snapshot: LifecycleReleases; items: readonly WorkItem[];
@@ -18,22 +20,34 @@ export function LifecycleReleaseEditor({ root, release, snapshot, items, onClose
   const [knownIssues, setKnownIssues] = useState(release?.knownIssues ?? "");
   const [revision, setRevision] = useState(release?.revision ?? 0);
   const [stillDraft, setStillDraft] = useState(true);
-  const [chosen, setChosen] = useState(() => (release?.items ?? []).map(itemKey));
+  const [chosen, setChosen] = useState<ReleaseOption[]>(() => release?.items ?? []);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState<string | null>(null);
-  const [kind, setKind] = useState<"feature" | "bug">("feature");
+  const [kind, setKind] = useState<LifecycleReleaseKind>("feature");
+  const [cursor, setCursor] = useState<string | undefined>();
+  const [previousPages, setPreviousPages] = useState<(string | undefined)[]>([]);
+  const [refresh, setRefresh] = useState(0);
   const mutation = useLifecycleMutation();
-  const candidates = useLifecycleResource(JSON.stringify([root, kind, query]), () => queryLifecycleItems({
-    workspaceProjectId: root, typeFilter: kind, query: query ?? "", limit: 100,
-  }), query !== null);
-  const domainItems = [...items, ...(candidates.data?.items ?? [])].filter((item) => item.ref.kind === "feature" || item.displayKind === "bug")
+  const candidates = useLifecycleResource(JSON.stringify([root, kind, query, cursor]), async () => {
+    if (kind === "deliverable" || kind === "build") return queryDevelopmentReleaseCandidates({
+      workspaceProjectId: root, kind, query: query ?? "", limit: 50, cursor,
+    });
+    const page = await queryLifecycleItems({ workspaceProjectId: root, typeFilter: kind, query: query ?? "", limit: 50, cursor });
+    return { items: page.items.map((item): ReleaseOption => ({ id: item.ref.id,
+      kind: item.ref.kind === "feature" ? "feature" : "bug", title: item.title, detail: item.nativeStatus.label })),
+      total: page.coverage.total, nextCursor: page.nextCursor, readOnly: page.readOnly };
+  }, query !== null, refresh);
+  const domainItems = items.filter((item) => item.ref.kind === "feature" || item.displayKind === "bug")
     .map((item) => ({ id: item.ref.id, kind: (item.ref.kind === "feature" ? "feature" : "bug") as LifecycleReleaseKind, title: item.title, detail: item.nativeStatus.label }));
-  const options = [...new Map([
+  const initialOptions = [...new Map([
     ...(release?.items ?? []), ...domainItems,
     ...snapshot.deliverables.map((item) => ({ ...item, kind: "deliverable" as const })),
     ...snapshot.builds.map((item) => ({ ...item, kind: "build" as const })),
   ].map((item) => [itemKey(item), item])).values()];
-  const selected = options.filter((item) => chosen.includes(itemKey(item))).map(({ kind: itemKind, id }) => ({ kind: itemKind, id }));
+  const options = query === null ? initialOptions : candidates.data?.items ?? [];
+  const nextCandidateCursor = candidates.data?.nextCursor;
+  const selected = chosen.map(({ kind: itemKind, id }) => ({ kind: itemKind, id }));
+  function searchCandidates() { setQuery(search.trim()); setCursor(undefined); setPreviousPages([]); setRefresh((value) => value + 1); }
   const input = { version: version.trim(), targetDate: date || null, notes, knownIssues, items: selected };
   return <section className="lifecycle-form" aria-label="编辑版本清单">
     <h3>{release ? "维护版本草稿" : "建立版本清单"}</h3>
@@ -43,25 +57,43 @@ export function LifecycleReleaseEditor({ root, release, snapshot, items, onClose
     <label>变更说明<textarea className="input" value={notes} disabled={mutation.busy} onChange={(event) => setNotes(event.target.value)} /></label>
     <label>已知问题<textarea className="input" value={knownIssues} disabled={mutation.busy} onChange={(event) => setKnownIssues(event.target.value)} /></label>
     <fieldset className="lifecycle-criterion" disabled={mutation.busy}><legend>明确选择本版本包含范围</legend>
-      <div className="lifecycle-actions"><Select ariaLabel="查找版本对象类型" value={kind}
-        onChange={(value) => { setKind(value); setQuery(null); }} options={[{ value: "feature", label: "功能" }, { value: "bug", label: "Bug" }]} />
+      <p role="status">已选择 {chosen.length} / 100 项；切换查找条件或翻页会保留选择。</p>
+      {!!chosen.length && <section aria-label="已选择的版本范围"><ul className="lifecycle-records">{chosen.map((item) =>
+        <li key={itemKey(item)}><span>{ITEM_LABELS[item.kind]} · {item.title}</span>
+          <button className="btn ghost small" type="button" aria-label={`移除${ITEM_LABELS[item.kind]}：${item.title}`}
+            onClick={() => setChosen((previous) => previous.filter((row) => itemKey(row) !== itemKey(item)))}>移除</button></li>)}</ul></section>}
+      <form role="search" aria-label="查找版本候选" className="lifecycle-actions" onSubmit={(event) => { event.preventDefault(); searchCandidates(); }}>
+        <Select ariaLabel="查找版本对象类型" value={kind}
+        onChange={(value) => { setKind(value); setQuery(search.trim()); setCursor(undefined); setPreviousPages([]); }} options={[
+          { value: "feature", label: "功能" }, { value: "bug", label: "Bug" },
+          { value: "deliverable", label: "交付物" }, { value: "build", label: "构建" }]} />
         <SearchField ariaLabel="查找版本范围" value={search} onChange={setSearch} />
-        <button className="btn small" type="button" onClick={() => setQuery(search.trim())}>查找本项目对象</button></div>
+        <button className="btn small" type="submit">查找本项目对象</button></form>
+      <p>交付物可按标题、路径、链接或证据查找；构建可按构建号、仓库名称、仓库路径或备注查找。留空可逐页浏览本项目全部候选。</p>
       {candidates.busy && query !== null && <p role="status">正在查找版本候选…</p>}
       {candidates.error && <p role="alert">{errorMessage(candidates.error)}</p>}
       <ul className="lifecycle-records lifecycle-scope-picker">{options.map((item) => <li key={itemKey(item)}><label>
-        <input type="checkbox" checked={chosen.includes(itemKey(item))} onChange={(event) => setChosen((previous) => event.target.checked
-          ? [...previous, itemKey(item)] : previous.filter((key) => key !== itemKey(item)))} />
+        <input type="checkbox" checked={chosen.some((row) => itemKey(row) === itemKey(item))}
+          disabled={candidates.data?.readOnly || (chosen.length >= 100 && !chosen.some((row) => itemKey(row) === itemKey(item)))}
+          onChange={(event) => { const checked = event.target.checked; setChosen((previous) => checked
+            ? previous.some((row) => itemKey(row) === itemKey(item)) ? previous : [...previous, item]
+            : previous.filter((row) => itemKey(row) !== itemKey(item))); }} />
         {ITEM_LABELS[item.kind]} · {item.title}</label><span>{item.detail}</span></li>)}</ul>
-      {!options.length && <p>当前没有候选。先建立功能、记录 Bug 或登记构建与交付物，再选择版本范围。</p>}
-      {candidates.data?.coverage.truncated && <p>搜索结果仅含前 100 项，请进一步缩小条件。</p>}
+      {!options.length && (query === null || !candidates.busy) && <p>{query === null ? "当前没有候选。先建立功能、记录 Bug 或登记构建与交付物，再选择版本范围。" : "没有符合条件的本项目候选，请调整查找条件。"}</p>}
+      {query !== null && candidates.data && <div className="lifecycle-actions">
+        <span>当前第 {previousPages.length + 1} 页 · {candidates.data.total === null ? "总数暂不可用" : `共 ${candidates.data.total} 项`}</span>
+        {!!previousPages.length && <button className="btn small" type="button" disabled={candidates.busy} onClick={() => {
+          setCursor(previousPages[previousPages.length - 1]); setPreviousPages((pages) => pages.slice(0, -1)); }}>上一页候选</button>}
+        {nextCandidateCursor && <button className="btn small" type="button" disabled={candidates.busy} onClick={() => {
+          setPreviousPages((pages) => [...pages, cursor]); setCursor(nextCandidateCursor); }}>下一页候选</button>}
+      </div>}
     </fieldset>
     {mutation.error && <p role="alert">{errorMessage(mutation.error)}；当前草稿已保留。</p>}
     {mutation.error && release && <button className="btn" type="button" disabled={mutation.busy} onClick={() => void mutation.run("refresh-draft",
       () => queryLifecycleReleases(root, { releaseId: release.id }), (value) => { const latest = value.releases.find((row) => row.id === release.id);
         if (latest) { setRevision(latest.revision); setStillDraft(latest.status === "draft"); } })}>读取最新版本并保留草稿</button>}
     {!stillDraft && <p role="alert">版本已不再是草稿。当前输入已保留，可核对后返回查看已保存记录。</p>}
-    <div className="lifecycle-actions"><button className="btn primary" type="button" disabled={!version.trim() || !selected.length || !stillDraft || mutation.busy}
+    <div className="lifecycle-actions"><button className="btn primary" type="button" disabled={!version.trim() || !selected.length || selected.length > 100 || !stillDraft || mutation.busy}
       onClick={() => void mutation.run({ ...input, releaseId: release?.id, revision }, (operationId) => writeLifecycleRelease(root,
         release ? { kind: "edit", operationId, releaseId: release.id, expectedRevision: revision, ...input }
           : { kind: "create", operationId, ...input }), onChanged)}>{mutation.busy ? "正在保存…" : "保存版本清单"}</button>

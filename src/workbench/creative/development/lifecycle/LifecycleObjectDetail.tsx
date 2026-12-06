@@ -12,6 +12,7 @@ import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { LIFECYCLE_RELATION_LABELS } from "../../../../lib/developmentLifecycleTrace";
 import { useLifecycleResource } from "./useLifecycleResource";
 import { RequirementImpact } from "./RequirementImpact";
+import LifecycleEvidenceDetail, { type LifecycleEvidenceRef } from "./LifecycleEvidenceDetail";
 
 const actionLabel = {
   edit: "编辑", triage: "标记已分诊", start: "开始处理", resolve: "记录修复",
@@ -83,7 +84,7 @@ export function LifecycleObjectSummary({ detail, onOpen, onSelect, onVersion }: 
   </div>;
 }
 
-export function LifecycleObjectDetail({ detail, onClose, onSelect, onChanged, initialAction, readOnly, onVersion, onReturn }: {
+export function LifecycleObjectDetail({ detail, onClose, onSelect, onChanged, initialAction, readOnly, onVersion, onReturn, returnLabel = "返回来源对象" }: {
   detail: LifecycleDetail;
   onClose: () => void;
   onSelect: (ref: EntityRef, trigger?: HTMLElement) => void;
@@ -92,12 +93,14 @@ export function LifecycleObjectDetail({ detail, onClose, onSelect, onChanged, in
   readOnly: boolean;
   onVersion?: (releaseId: string) => void;
   onReturn?: () => void;
+  returnLabel?: string;
 }) {
   const { item } = detail;
   const { kind, id, planningProjectId } = item.ref;
   const [issue, setIssue] = useState<IssueDetail | null>(null);
   const [plan, setPlan] = useState<PlanDetail | null>(null);
   const [action, setAction] = useState<Action | null>(null);
+  const [evidence, setEvidence] = useState<LifecycleEvidenceRef | null>(null);
   const actionHost = useRef<HTMLDivElement>(null);
   // 先建立外详情的栈层与恢复焦点，再挂专用动作层，避免首次同时挂载时内外顺序倒置。
   useEffect(() => {
@@ -125,7 +128,7 @@ export function LifecycleObjectDetail({ detail, onClose, onSelect, onChanged, in
   const issueFields = issue?.issue;
   const existingPlan = detail.relations.find((link) => link.ref.kind === "collab_plan");
   return <Dialog open title={item.title} onClose={onClose} size="lg">
-    {onReturn && <button type="button" className="btn ghost small" onClick={onReturn}>返回来源对象</button>}
+    {onReturn && <button type="button" className="btn ghost small" onClick={onReturn}>{returnLabel}</button>}
     <LifecycleObjectSummary detail={detail} onSelect={onSelect} onVersion={onVersion} />
     {failure && <p role="alert">{failure}{" "}<button type="button" className="btn small"
       onClick={() => setReadAgain((value) => value + 1)}>重试补充详情</button></p>}
@@ -140,7 +143,8 @@ export function LifecycleObjectDetail({ detail, onClose, onSelect, onChanged, in
       {issueFields.reproSteps.length > 0 && <section aria-label="复现步骤"><h4>复现步骤</h4>
         <ol>{issueFields.reproSteps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol></section>}
       {issue && issue.evidence.length > 0 && <section aria-label="证据"><h4>证据</h4>
-        <ul>{issue.evidence.map((record) => <li key={record.id}>{record.title}</li>)}</ul></section>}
+        <ul>{issue.evidence.map((record) => <li key={record.id}><button className="btn ghost small" type="button"
+          onClick={() => setEvidence({ kind: "collab", id: record.id, title: record.title })}>{record.title}</button></li>)}</ul></section>}
     </div>}
     {plan && <div className="lifecycle-detail-body">
       {plan.plan.solutionMd && <p>{plan.plan.solutionMd}</p>}
@@ -160,6 +164,8 @@ export function LifecycleObjectDetail({ detail, onClose, onSelect, onChanged, in
       && ((action !== "edit" && action !== "verify") || issue) && (action !== "editPlan" || plan)
       && <LifecycleActionDialog item={item} action={action} issue={issue} plan={plan} onSelect={onSelect}
       onClose={() => setAction(null)} onChanged={() => { setAction(null); onChanged(); }} />}
+    {evidence && <LifecycleEvidenceDetail workspaceProjectId={item.ref.workspaceProjectId} evidence={evidence}
+      sourceLabel={item.displayKind === "bug" ? "Bug 详情" : "工作项详情"} onClose={() => setEvidence(null)} />}
   </Dialog>;
 }
 
@@ -181,6 +187,7 @@ function LifecycleActionDialog({ item, action, issue, plan, onSelect, onClose, o
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
   const [evidenceId, setEvidenceId] = useState("");
+  const [inspectedEvidence, setInspectedEvidence] = useState<LifecycleEvidenceRef | null>(null);
   const [decision, setDecision] = useState<"approve" | "request_changes">("request_changes");
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -310,9 +317,14 @@ function LifecycleActionDialog({ item, action, issue, plan, onSelect, onClose, o
         value={text} disabled={busy} onChange={(event) => setText(event.target.value)} /></label>}
       {action === "verify" && <label>回归证据<Select value={evidenceId} onChange={setEvidenceId} ariaLabel="回归证据"
         placeholder="选择当前 Bug 的证据" options={(issue?.evidence ?? []).map((record) => ({ value: record.id, label: record.title }))} block disabled={busy} /></label>}
+      {action === "verify" && evidenceId && <button className="btn ghost small" type="button" disabled={busy}
+        onClick={() => setInspectedEvidence({ kind: "collab", id: evidenceId,
+          title: issue?.evidence.find((record) => record.id === evidenceId)?.title })}>查看所选回归证据</button>}
       {failure && <p role="alert">{failure}</p>}
       {conflict && <button type="button" className="btn" disabled={busy} onClick={refreshRevision}>读取最新版本并保留输入</button>}
     </div>
+    {inspectedEvidence && <LifecycleEvidenceDetail workspaceProjectId={item.ref.workspaceProjectId} evidence={inspectedEvidence}
+      sourceLabel="Bug 人工验证" onClose={() => setInspectedEvidence(null)} />}
   </Dialog>;
 }
 

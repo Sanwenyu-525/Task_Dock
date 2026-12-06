@@ -4,6 +4,7 @@ import { queryLifecycleReleases, type LifecycleRelease } from "../../../../lib/d
 import { errorMessage } from "../../../../lib/errors";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { LifecyclePublishDialog, LifecycleReleaseEditor, LifecycleRetroDialog } from "./LifecycleReleaseForms";
+import { LifecycleSnapshotSource, type SnapshotSource } from "./LifecycleSnapshotSource";
 import { useLifecycleResource } from "./useLifecycleResource";
 import { LIFECYCLE_RELATION_LABELS } from "../../../../lib/developmentLifecycleTrace";
 import { LIFECYCLE_NATIVE_STATUS_LABELS } from "./LifecycleViews";
@@ -32,10 +33,16 @@ export default function LifecycleReleasesView({ root, items, plans, active, revi
   useEffect(() => { setExactId(targetReleaseId); setSelected(targetReleaseId ?? null); }, [targetReleaseId]);
   const [edit, setEdit] = useState<LifecycleRelease | "new" | null>(null);
   const [dialog, setDialog] = useState<"publish" | "withdraw" | "feedback" | null>(null);
+  const [source, setSource] = useState<{ releaseId: string; target: SnapshotSource } | null>(null);
   const result = useLifecycleResource(JSON.stringify([root, exactId, beforeId]), () => queryLifecycleReleases(root,
     exactId ? { releaseId: exactId } : { beforeId }), active, revision + refresh);
   const data = result.data;
   const current = data?.releases.find((release) => release.id === selected) ?? null;
+  function sourceButton(target: SnapshotSource) {
+    if (!current) return null;
+    return <button className="btn ghost small" type="button" aria-label={`打开原记录：${target.title}`}
+      onClick={() => setSource({ releaseId: current.id, target })}>打开原记录</button>;
+  }
   const editable = active && !readOnly && data?.readOnly === false && !result.error;
   function changed() { setDialog(null); if (selected) setExactId(selected); setRefresh((value) => value + 1); onChanged(); }
   if (edit && data && editable) return <LifecycleReleaseEditor root={root} release={edit === "new" ? null : edit}
@@ -76,9 +83,11 @@ export default function LifecycleReleasesView({ root, items, plans, active, revi
       <section aria-label="版本范围快照"><h5>版本范围快照</h5><ul className="lifecycle-records">
         {current.items.map((item) => <li key={`${item.kind}:${item.id}`}><details>
           <summary>{KINDS[item.kind]} · {item.title}</summary><p className="lifecycle-prose">{snapshotDetail(item.detail, item.kind)}</p>
+          {sourceButton(item)}
           <h6>保存时的追溯信息</h6>
           {item.trace?.length ? <ul>{item.trace.map((record) => <li key={`${record.kind}:${record.id}`}>
             <strong>{KINDS[record.kind] ?? "来源记录"}：{record.title}</strong><p className="lifecycle-prose">{snapshotDetail(record.detail, record.kind)}</p>
+            {sourceButton(record)}
           </li>)}</ul> : <p>该快照未包含额外追溯条目。</p>}
         </details></li>)}</ul></section>
       <section aria-label="发布事件历史"><h5>发布与撤回事实</h5>
@@ -97,5 +106,7 @@ export default function LifecycleReleasesView({ root, items, plans, active, revi
     {current && editable && dialog && (dialog === "feedback" ? <LifecycleRetroDialog root={root} release={current} plans={plans}
       onClose={() => setDialog(null)} onChanged={changed} /> : <LifecyclePublishDialog root={root} release={current} kind={dialog}
       onClose={() => setDialog(null)} onChanged={changed} />)}
+    {active && source && current?.id === source.releaseId && <LifecycleSnapshotSource key={`${root}:${source.target.kind}:${source.target.id}`}
+      root={root} source={source.target} onClose={() => setSource(null)} />}
   </section>;
 }

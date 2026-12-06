@@ -2,6 +2,7 @@
 
 mod detail;
 mod evidence;
+pub mod evidence_detail;
 pub mod feature_task;
 pub mod graph;
 pub mod import;
@@ -11,6 +12,7 @@ pub mod quality;
 pub mod quality_queue;
 mod query;
 mod release_manifest;
+pub mod release_candidates;
 pub mod releases;
 mod requirement_trace;
 pub mod roadmap;

@@ -1,0 +1,87 @@
+import { useState } from "react";
+import { Dialog } from "../../../../components/ui";
+import { readDevelopmentEvidence } from "../../../../lib/developmentEvidence";
+import { errorMessage } from "../../../../lib/errors";
+import { useLifecycleResource } from "./useLifecycleResource";
+import "./lifecycleEvidence.css";
+
+export interface LifecycleEvidenceRef { kind: string; id: string; title?: string }
+
+const KINDS: Record<string, string> = { collab: "协作证据", evidence: "协作证据", acceptance: "人工验收记录",
+  handoff: "任务交接包", build: "构建记录", review: "功能人工验收" };
+const canonicalKind = (kind: string) => kind === "evidence" ? "collab" : kind;
+const VERDICTS = { pass: "通过", fail: "失败", blocked: "阻塞", waived: "豁免", not_verified: "未验证" };
+type ReviewResult = { criterion: string; verdict: keyof typeof VERDICTS; note: string; evidenceKind: string; evidenceId: string;
+  evidenceTitle?: string; evidenceDetail?: string };
+const textValue = (value: unknown) => typeof value === "string" ? value : "";
+
+function reviewResults(record: Record<string, unknown> | null): ReviewResult[] | null {
+  if (typeof record?.results_json !== "string") return null;
+  try {
+    const rows: unknown = JSON.parse(record.results_json);
+    return Array.isArray(rows) && rows.length > 0 && rows.every((row: unknown) => {
+      if (!row || typeof row !== "object") return false;
+      const entry = row as Record<string, unknown>;
+      return typeof entry.criterion === "string" && entry.criterion.trim()
+        && typeof entry.verdict === "string" && Object.hasOwn(VERDICTS, entry.verdict)
+        && [entry.note, entry.evidenceKind, entry.evidenceId].every((value) => typeof value === "string");
+    }) ? rows as ReviewResult[] : null;
+  } catch { return null; }
+}
+
+/** 只读详情始终留在来源页面上方，关闭后由公共 Dialog 恢复入口焦点。 */
+export default function LifecycleEvidenceDetail({ workspaceProjectId, evidence, sourceLabel, onClose }: {
+  workspaceProjectId: string; evidence: LifecycleEvidenceRef; sourceLabel: string; onClose: () => void;
+}) {
+  const [refresh, setRefresh] = useState(0);
+  const [reference, setReference] = useState<LifecycleEvidenceRef | null>(null);
+  const detail = useLifecycleResource(JSON.stringify([workspaceProjectId, evidence.kind, evidence.id]), async () => {
+    const result = await readDevelopmentEvidence({ workspaceProjectId, kind: evidence.kind, id: evidence.id });
+    if (result.workspaceProjectId !== workspaceProjectId || result.id !== evidence.id
+      || canonicalKind(result.kind) !== canonicalKind(evidence.kind)) throw new Error("证据详情与所选记录不一致");
+    return result;
+  }, true, refresh);
+  const data = detail.data;
+  const review = data?.kind === "review" ? reviewResults(data.record) : null;
+  const acceptance = data?.kind === "acceptance" && typeof data.record?.summary === "string"
+    && typeof data.record.verdict === "string" && Object.hasOwn(VERDICTS, data.record.verdict) ? data.record : null;
+  const snapshot = textValue(data?.record?.code_snapshot);
+  const actor = textValue(data?.record?.actor);
+  return <Dialog open title={data?.title || evidence.title || "证据详情"} ariaLabel="证据详情" size="lg" onClose={onClose}
+    footer={<button className="btn" type="button" onClick={onClose}>返回{sourceLabel}</button>}>
+    <div className="lifecycle-detail-body">
+      <p className="lifecycle-meta">来自{sourceLabel} · {KINDS[evidence.kind] ?? "历史证据引用"}。查看记录不会改变验收结论。</p>
+      {detail.busy && <p role="status">正在读取所选证据…</p>}
+      {detail.error && <p role="alert">证据读取失败：{errorMessage(detail.error)}</p>}
+      {(detail.error || data && !data.available) && <button className="btn small" type="button" disabled={detail.busy}
+        onClick={() => setRefresh((value) => value + 1)}>重试读取证据</button>}
+      {data && <>
+        {!data.available && <p role="status">证据当前不可用：{data.unavailableReason || "原始内容无法读取，保留的记录仍可核对。"}</p>}
+        {data.previewDataUrl && <section aria-label="证据图片"><h4>证据图片</h4>
+          <img className="lifecycle-evidence-image" src={data.previewDataUrl} alt={data.title || evidence.title || "证据原图"} /></section>}
+        {review && <section aria-label="人工验收原结果"><h4>逐条验收原结果</h4>
+          {actor && <p>验收者：{actor}</p>}{snapshot && <p>代码快照：{snapshot}</p>}
+          {!snapshot && textValue(data.record?.observed_head) && <p>读取时提交：{textValue(data.record?.observed_head)}</p>}
+          <ol className="lifecycle-records">{review.map((result, index) => <li key={index}>
+            <h4>{result.criterion}</h4><p>人工结论：{VERDICTS[result.verdict]}</p>
+            <p>备注：{result.note || "未填写"}</p>
+            {result.evidenceId ? <><p>证据：{KINDS[result.evidenceKind] ?? "历史证据引用"} · {result.evidenceId}</p>
+              <button className="btn ghost small" type="button" onClick={() => setReference({ kind: result.evidenceKind,
+                id: result.evidenceId, title: textValue(result.evidenceTitle) })}>{textValue(result.evidenceTitle) || "查看引用证据"}</button>
+              {textValue(result.evidenceDetail) && <p>{textValue(result.evidenceDetail)}</p>}</> : <p>证据：未关联</p>}
+          </li>)}</ol>
+        </section>}
+        {acceptance && <section aria-label="人工验收记录结果"><h4>人工验收结果</h4>
+          <p>人工结论：{VERDICTS[acceptance.verdict as keyof typeof VERDICTS]}</p>
+          <p className="lifecycle-prose">摘要：{textValue(acceptance.summary) || "未填写"}</p>
+        </section>}
+        {data.text && !review && !acceptance && <section aria-label="证据正文"><h4>证据正文与结果</h4><pre className="lifecycle-prose">{data.text}</pre></section>}
+        {!data.text && !data.previewDataUrl && !review && !acceptance && data.available && <p>这条记录没有文本正文，可展开原始记录核对结果。</p>}
+        {data.record != null && <details><summary>原始记录</summary>
+          <pre className="lifecycle-prose">{JSON.stringify(data.record, null, 2)}</pre></details>}
+      </>}
+    </div>
+    {reference && <LifecycleEvidenceDetail workspaceProjectId={workspaceProjectId} evidence={reference}
+      sourceLabel="人工验收原结果" onClose={() => setReference(null)} />}
+  </Dialog>;
+}
