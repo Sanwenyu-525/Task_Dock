@@ -6,7 +6,6 @@
 import { creativeInvoke } from "../ipc";
 import type { WorkspaceItem, WorkspaceItemStatus } from "../../../lib/bridge";
 import type {
-  GameAsset,
   GameBuild,
   GameContentDetail,
   GameContentDesignCompare,
@@ -99,35 +98,7 @@ export function gameProjectFactsSave(input: {
   });
 }
 
-// ── 游戏资源 ───────────────────────────────────────────────────────────
-
-export function gameAssetList(projectId: string) {
-  return creativeInvoke<{ assets: GameAsset[] }>("game_asset_list", { projectId });
-}
-
-export function gameAssetSave(input: {
-  id?: string | null;
-  projectId: string;
-  kind: string;
-  name: string;
-  path: string;
-  itemId?: string | null;
-  note?: string | null;
-}) {
-  return creativeInvoke<{ asset: GameAsset }>("game_asset_save", {
-    id: input.id ?? null,
-    projectId: input.projectId,
-    kind: input.kind,
-    name: input.name,
-    path: input.path,
-    itemId: input.itemId ?? null,
-    note: input.note ?? null,
-  });
-}
-
-export function gameAssetDelete(id: string) {
-  return creativeInvoke<{ ok: boolean }>("game_asset_delete", { id });
-}
+export { gameAssetList, gameAssetSave, gameAssetDelete, gameAssetRelocate } from "./gameAssetIpc";
 
 // ── 构建记录 ────────────────────────────────────────────────────────────
 

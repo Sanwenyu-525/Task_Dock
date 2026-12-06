@@ -4,9 +4,11 @@
 
 游戏 IPC 唯一包装层：`src/workbench/creative/game/ipc.ts`。所有调用经 `creativeInvoke`，组件禁止直接 `invoke()`。
 
-当前命令族（按领域分组，实际注册以 `lib.rs` 与 `ipc.ts` 为准）：
+游戏台账与漫剧制作命令由 `src-tauri/src/production_workspace_commands.rs` 集中登记，随 `lib.rs` 的统一 Tauri handler 编译，以便新增领域命令时只改专业清单。内容对象、试玩、验收和交接命令继续在 `lib.rs` 登记。
 
-- 项目/台账：`game_project_detect`、`game_project_facts_get/save`、`game_asset_list/save/delete`、`game_build_list/save/delete`、`game_test_list/save/delete`、`game_overview_stats`
+当前命令族如下。
+
+- 项目/台账：`game_project_detect`、`game_project_facts_get/save`、`game_asset_list/save/relocate/delete`、`game_build_list/save/delete`、`game_test_list/save/delete`、`game_overview_stats`
 - 内容对象 M0：`game_content_list/get/save/set_lifecycle`、`game_content_relation_list/create/delete`
 - 跨域关联与实现引用：`game_content_link_list/create/delete`、`game_content_implementation_list/create/delete/resolve/refresh/open`
 - 设计版本与影响：`game_content_design_version_list/create/approve/restore/compare`、`game_content_impact_analysis`
@@ -17,6 +19,12 @@
 - 复用能力：`workspace_item_list/save/delete`、`fs_open`（受控只读打开）
 
 新增命令同步更新 Rust command、IPC wrapper、前端类型、注册入口、单测/集成测试、Agent 接入（如适用）、能力目录和本文档。
+
+### 桌面资源引用诊断与重新定位（2026-12-06）
+
+`game_asset_list({ projectId })` 最多读取当前项目的前 500 条登记，同时返回各项的 `pathStatus` 和可选的 `pathStatusMessage`。诊断覆盖可用文件（`available`）、缺失文件（`missing`）、不可访问或指向目录（`inaccessible`）、相对引用越出工程根（`outside_project`），以及缺少有效解析条件（`unresolved`）。用户在桌面登记的工程外绝对路径可以是可用文件。Agent 清单继续仅读取登记元数据。
+
+`game_asset_relocate({ projectId, assetId, path, expectedUpdatedAt })` 接受新选文件的绝对路径，返回 `{ asset }`。服务端核对项目、归档状态与原记录的更新时间，在同一笔更新中保留资源 ID、名称、分类、备注和事项关联。原为相对引用且新文件位于项目内时继续以相对路径保存，随项目根目录移动仍可解析。记录被其他编辑更新时返回冲突，用户刷新后可以核对新路径再保存。路径变化沿用现有资源表和备份格式。Breaking Change: No。
 
 ## 2. Command 设计
 

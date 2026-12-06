@@ -39,6 +39,7 @@ pub mod navigation;
 pub mod nlp;
 mod notes;
 pub mod notification_window;
+mod production_workspace_commands;
 pub mod project_hub;
 mod project_workspace_window;
 pub mod quick_capture;
@@ -1429,7 +1430,7 @@ pub fn run() {
             let _ = handle.emit("app-ready", ());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(production_workspace_commands::with_production_workspace_commands![
             // 任务
             commands::tasks::list_tasks,
             commands::tasks::fetch_task,
@@ -2300,23 +2301,7 @@ pub fn run() {
             commands::novel_continuity::novel_continuity_finding_delete,
             commands::novel_continuity::novel_continuity_ai_import,
             // ── 创作工作台五线（B2/G1/C1/U1/D1，v59–v63，2026-11-16）──────────
-            // 五条线只写自己的领域文件（commands/*_workspace.rs）；命令注册点统一在这里，
-            // 集成负责人按各线交付清单登记，避免五线并发改 lib.rs。
-            // 游戏 G1（v60）：引擎识别 / 资源 / 构建 / 测试
-            commands::game_workspace::game_project_detect,
-            commands::game_workspace::game_project_facts_get,
-            commands::game_workspace::game_project_facts_save,
-            commands::game_workspace::game_asset_list,
-            commands::game_workspace::game_asset_save,
-            commands::game_workspace::game_asset_delete,
-            commands::game_workspace::game_build_list,
-            commands::game_workspace::game_build_save,
-            commands::game_workspace::game_build_delete,
-            commands::game_workspace::game_test_list,
-            commands::game_workspace::game_test_save,
-            commands::game_workspace::game_test_delete,
-            // 游戏 / 漫剧项目中枢摘要（只读聚合，不触发构建、探测或文件扫描）
-            commands::game_workspace::game_overview_stats,
+            // 漫剧制作与游戏台账命令由 production_workspace_commands 编译进同一 handler。
             // 游戏内容对象 M0（v101）：目录 / 详情 / 保存 / 归档 / 关系
             commands::game_content::game_content_list,
             commands::game_content::game_content_get,
@@ -2365,46 +2350,6 @@ pub fn run() {
             commands::game_handoff::game_content_handoff_cancel,
             commands::game_handoff::game_content_delivery_create,
             commands::game_handoff::game_content_delivery_verify,
-            // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
-            commands::comic_workspace::comic_episode_list,
-            commands::comic_workspace::comic_episode_get,
-            commands::comic_workspace::comic_episode_save,
-            commands::comic_workspace::comic_episode_delete,
-            commands::comic_workspace::comic_episode_reorder,
-            commands::comic_workspace::comic_shot_list,
-            commands::comic_workspace::comic_shot_get,
-            commands::comic_workspace::comic_shot_save,
-            commands::comic_workspace::comic_shot_delete,
-            commands::comic_workspace::comic_shot_reorder,
-            commands::comic_workspace::comic_character_list,
-            commands::comic_workspace::comic_character_save,
-            commands::comic_workspace::comic_character_delete,
-            commands::comic_workspace::comic_scene_list,
-            commands::comic_workspace::comic_scene_save,
-            commands::comic_workspace::comic_scene_delete,
-            commands::comic_workspace::comic_media_list,
-            commands::comic_workspace::comic_media_import,
-            commands::comic_workspace::comic_media_save,
-            commands::comic_workspace::comic_media_adopt,
-            commands::comic_workspace::comic_media_delete,
-            // AI 漫剧 C3（v96）：每集角色形象覆盖 / 提示词不可变版本 / Skill 快照 / 生成追溯
-            commands::comic_workspace::comic_episode_character_override_list,
-            commands::comic_workspace::comic_episode_character_override_save,
-            commands::comic_workspace::comic_episode_character_override_delete,
-            commands::comic_workspace::comic_prompt_template_list,
-            commands::comic_workspace::comic_prompt_template_save,
-            commands::comic_workspace::comic_prompt_version_list,
-            commands::comic_workspace::comic_prompt_version_create,
-            commands::comic_workspace::comic_prompt_version_set_default,
-            commands::comic_workspace::comic_prompt_context_get,
-            commands::comic_workspace::comic_prompt_render,
-            commands::comic_workspace::comic_skill_snapshot_capture,
-            commands::comic_workspace::comic_skill_snapshot_list,
-            commands::comic_workspace::comic_skill_snapshot_get,
-            commands::comic_workspace::comic_generation_record_create,
-            commands::comic_workspace::comic_generation_record_list,
-            // 漫剧项目中枢摘要（只读聚合，不加载剧集/分镜/素材行）
-            commands::comic_workspace::comic_overview_stats,
             // 通用 U1（v62）：模板 / 里程碑 / 项目资料 / 真实统计
             commands::general_workspace::general_apply_template,
             commands::general_workspace::general_milestone_list,

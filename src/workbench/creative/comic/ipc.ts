@@ -1,13 +1,14 @@
 //! AI 漫剧工作空间（C1）IPC 类型化包装：唯一出口是共享契约的 `creativeInvoke`。
 //!
 //! 约束（见 `../ipc.ts`）：参数 camelCase；禁止在组件里直接 `invoke`；
-//! 命令名必须与 `lib.rs` `generate_handler!` 登记一致（注册由集成负责人完成）。
+//! 命令名与桌面的 `production_workspace_commands.rs` 保持一致。
 
 import { creativeInvoke } from "../ipc";
 import { capabilitySkillList } from "../../../lib/bridge";
 import type {
   ComicCharacter,
   ComicEpisode,
+  ComicEpisodeProductionCheck,
   ComicEpisodeCharacterOverride,
   ComicGenerationRecordInput,
   ComicGenerationRun,
@@ -37,6 +38,13 @@ export function comicEpisodeList(projectId: string) {
 
 export function comicEpisodeGet(id: string) {
   return creativeInvoke<{ episode: ComicEpisode }>("comic_episode_get", { id });
+}
+
+export function comicEpisodeProductionCheck(projectId: string, episodeId: string) {
+  return creativeInvoke<ComicEpisodeProductionCheck>("comic_episode_production_check", {
+    projectId,
+    episodeId,
+  });
 }
 
 export interface EpisodeSaveInput {

@@ -2,19 +2,13 @@
 //!
 //! 与 `src-tauri/src/commands/game_workspace.rs` 的返回模型一一对应；字段 camelCase。
 
+import type { GameAssetKind } from "./assetTypes";
+export type { GameAsset, GameAssetKind } from "./assetTypes";
+
 /** 引擎类型（与后端 CHECK 约束一致）。 */
 export type GameEngine = "unity" | "unreal" | "godot" | "custom" | "unknown";
 /** 识别方式：自动扫描 / 用户手动指定。 */
 export type GameDetectionMethod = "auto" | "manual" | "unknown";
-/** 资源类型。 */
-export type GameAssetKind =
-  | "image"
-  | "model"
-  | "audio"
-  | "animation"
-  | "scene"
-  | "config"
-  | "other";
 /** 构建状态。 */
 export type GameBuildStatus = "planned" | "success" | "failed" | "canceled" | "unknown";
 /** 测试结果。 */
@@ -39,27 +33,6 @@ export interface GameDetectionReport {
   conflicts: string[];
   rootExists: boolean;
   rootPath: string;
-}
-
-export interface GameAsset {
-  id: string;
-  projectId: string;
-  kind: GameAssetKind;
-  name: string;
-  path: string;
-  relativePath: string;
-  /** inside = 项目根目录内；outside = 根目录之外（已标注，未复制文件）。 */
-  location: "inside" | "outside";
-  sizeBytes: number;
-  modifiedAt: string;
-  itemId: string | null;
-  note: string;
-  createdAt: string;
-  updatedAt: string;
-  /** 读时计算：登记路径当前是否存在。 */
-  pathExists: boolean;
-  /** 读时计算：关联事项是否仍存在（弱引用）。 */
-  itemExists: boolean;
 }
 
 export interface GameBuild {

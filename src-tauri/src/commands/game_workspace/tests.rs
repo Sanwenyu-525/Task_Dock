@@ -11,5 +11,6 @@ pub(crate) use crate::commands::project_workspace::{
 mod common;
 pub(crate) use common::*;
 
+mod asset_paths;
 mod part_01;
 mod part_02;

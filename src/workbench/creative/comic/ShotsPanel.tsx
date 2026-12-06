@@ -35,6 +35,7 @@ import {
 import { indexOverrides, episodeLookLabel, getEffectiveEpisodeCharacter } from "./episodeCharacters";
 import { ArchivedBanner, errorText, Field, LoadError } from "./shared";
 import { MediaPreview, MediaThumb } from "./MediaPreview";
+import { useShotNavigation } from "./useShotNavigation";
 import {
   ComicWorkspace,
   ComicWorkspaceHeader,
@@ -83,6 +84,8 @@ export function ShotsPanel({
   const [characters, setCharacters] = useState<ComicCharacter[]>([]);
   const [scenes, setScenes] = useState<ComicScene[]>([]);
   const [shots, setShots] = useState<ComicShot[]>([]);
+  /** 超出列表上限的定位目标单独保留，绝不混入用于重排的 shots。 */
+  const [locatedShot, setLocatedShot] = useState<ComicShot | null>(null);
   const [media, setMedia] = useState<ComicMediaVersion[]>([]);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string>("");
   /** 已完成加载的剧集 ID：对象级导航必须等它匹配后再选中镜头，避免拿到上一集数据。 */
@@ -167,7 +170,9 @@ export function ShotsPanel({
     void loadShots(activeEpisodeId);
   }, [loadShots, activeEpisodeId]);
 
-  function selectShot(shot: ComicShot) {
+  function selectShot(shot: ComicShot, outsideList = false) {
+    cancelPendingNavigation();
+    setLocatedShot(outsideList ? shot : null);
     setCreating(false);
     setSelectedId(shot.id);
     setDraft({
@@ -188,6 +193,8 @@ export function ShotsPanel({
   }
 
   function resetDetail(openForCreate: boolean) {
+    cancelPendingNavigation();
+    setLocatedShot(null);
     setSelectedId(null);
     setCreating(openForCreate);
     setDraft(EMPTY_DRAFT);
@@ -237,6 +244,7 @@ export function ShotsPanel({
 
   // 切剧集：关闭上一集的编辑态，避免把旧镜头草稿保存到新剧集。
   useEffect(() => {
+    setLocatedShot(null);
     setSelectedId(null);
     setCreating(false);
     setDraft(EMPTY_DRAFT);
@@ -247,55 +255,16 @@ export function ShotsPanel({
     setStatusFilter("all");
   }, [activeEpisodeId]);
 
-  /**
-   * 对象级导航（P2-2）：只消费 moduleId="shots" 的请求。
-   * 先切到目标剧集并等该集镜头加载完成，再选中镜头；任何一步对象不存在都
-   * 提示后清除，不回退成「第一集第一镜」猜测。
-   */
-  useEffect(() => {
-    if (!navigationRequest) return;
-    const request = navigationRequest;
-    const target = request.target;
-    if (target.moduleId !== "shots") return;
-    if (loading) return;
-    const requestedEpisode = target.episodeId ?? null;
-    const consume = () => onNavigationConsumed?.(request.id);
-
-    if (requestedEpisode && !episodes.some((episode) => episode.id === requestedEpisode)) {
-      onNotice("info", "目标剧集已不存在，无法定位分镜。");
-      consume();
-      return;
-    }
-    if (requestedEpisode && requestedEpisode !== activeEpisodeId) {
-      setActiveEpisodeId(requestedEpisode);
-      return; // 等该集镜头加载完成后再选中，避免拿到上一集数据
-    }
-    if (!episodes.length) {
-      onNotice("info", "项目内还没有剧集，无法定位分镜。");
-      consume();
-      return;
-    }
-    if (loadedEpisodeId !== activeEpisodeId) return;
-    if (target.shotId) {
-      const shot = shots.find((item) => item.id === target.shotId);
-      if (!shot) {
-        onNotice("info", "目标镜头已不存在，已停留在当前剧集。");
-        consume();
-        return;
-      }
-      selectShot(shot);
-    }
-    consume();
-  }, [
-    navigationRequest,
-    loading,
-    episodes,
-    activeEpisodeId,
-    loadedEpisodeId,
-    shots,
-    onNotice,
-    onNavigationConsumed,
-  ]);
+  const cancelPendingNavigation = useShotNavigation({
+    projectId, navigationRequest, onNotice, onNavigationConsumed, loading, episodes,
+    episodeId: activeEpisodeId, loadedEpisodeId, shots,
+    onEpisodeChange: setActiveEpisodeId,
+    onSelect: (shot, outsideList) => {
+      setQuery("");
+      setStatusFilter("all");
+      selectShot(shot, outsideList);
+    },
+  });
 
   // 本集形象覆盖随剧集刷新；失败只提示，不阻断分镜编辑（角色名仍可用全局档案）。
   useEffect(() => {
@@ -376,7 +345,7 @@ export function ShotsPanel({
       });
       onNotice("ok", selectedId ? "镜头已更新" : `已新建镜头 #${result.shot.shotNo}`);
       await loadShots(activeEpisodeId);
-      selectShot(result.shot);
+      selectShot(result.shot, !shots.some((shot) => shot.id === result.shot.id));
     } catch (error) {
       setSaveError(errorText(error));
       onNotice("error", `保存镜头失败：${errorText(error)}`);
@@ -441,7 +410,8 @@ export function ShotsPanel({
     return versions.find((version) => version.status === "adopted") ?? versions[0] ?? null;
   };
 
-  const selected = shots.find((shot) => shot.id === selectedId) ?? null;
+  const selected = shots.find((shot) => shot.id === selectedId) ??
+    (locatedShot?.id === selectedId ? locatedShot : null);
   const editorOpen = creating || selected !== null;
 
   const visibleShots = useMemo(() => {
@@ -644,6 +614,11 @@ export function ShotsPanel({
       </aside>
 
       <section className="comic-shots-main" aria-label="分镜表">
+        {locatedShot && selectedId === locatedShot.id ? (
+          <div className="ws-notice" data-tone="info" role="status">
+            已定位镜头 {locatedShot.shotNo}；该镜头不在当前加载的前 200 项中，请在镜头检查器查看。
+          </div>
+        ) : null}
         <div className="comic-shots-main-head">
           <div>
             <span className="comic-workspace-eyebrow">本集分镜</span>

@@ -1,0 +1,114 @@
+.game-asset-registry {
+  container-type: inline-size;
+}
+
+.game-asset-toolbar,
+.game-asset-summary,
+.game-asset-filters,
+.game-asset-heading,
+.game-asset-details,
+.game-asset-actions,
+.game-asset-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.game-asset-toolbar,
+.game-asset-summary {
+  justify-content: space-between;
+}
+
+.game-asset-toolbar .ws-subhead,
+.game-asset-editor .ws-subhead {
+  margin: 0;
+}
+
+.game-asset-filters,
+.game-asset-summary,
+.game-asset-details,
+.game-asset-heading {
+  flex-wrap: wrap;
+}
+
+.game-asset-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+
+.game-asset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border-default);
+}
+
+.game-asset-info,
+.game-asset-field {
+  min-width: 0;
+}
+
+.game-asset-heading strong,
+.game-asset-path,
+.game-asset-details {
+  overflow-wrap: anywhere;
+}
+
+.game-asset-path {
+  margin-block: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.game-asset-row-actions {
+  gap: var(--space-3);
+}
+
+.game-asset-editor {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+}
+
+.game-asset-fields {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  margin: var(--space-2) 0;
+  border: 0;
+}
+
+.game-asset-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.game-asset-path-field {
+  flex: 1 1 100%;
+}
+
+@container (max-width: 640px) {
+  .game-asset-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .game-asset-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .game-asset-filters > .ui-select-trigger,
+  .game-asset-field {
+    flex: 1 1 100%;
+  }
+}

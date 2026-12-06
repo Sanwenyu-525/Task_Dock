@@ -138,12 +138,15 @@ pub(crate) const MAX_LIST_ROWS: i64 = 500;
 
 mod types;
 pub use types::*;
+mod asset_paths;
 mod assets;
 mod builds;
 mod facts;
 mod records;
 mod validation;
 
+pub use asset_paths::game_asset_relocate_impl;
+pub(crate) use asset_paths::resolve_asset_path;
 pub use assets::{game_asset_delete_impl, game_asset_list_impl, game_asset_save_impl};
 pub(crate) use assets::{
     game_asset_get_in_conn, game_asset_list_page_in_conn, game_asset_save_in_conn,
@@ -207,10 +210,16 @@ pub fn game_project_facts_save(
 }
 
 #[tauri::command]
-pub fn game_asset_list(db: State<'_, Arc<Db>>, project_id: String) -> AppResult<GameAssetList> {
-    Ok(GameAssetList {
-        assets: game_asset_list_impl(&db, &project_id)?,
-    })
+pub async fn game_asset_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+) -> AppResult<GameAssetList> {
+    let db = db.inner().clone();
+    let assets =
+        tauri::async_runtime::spawn_blocking(move || game_asset_list_impl(&db, &project_id))
+            .await
+            .map_err(std::io::Error::other)??;
+    Ok(GameAssetList { assets })
 }
 
 #[tauri::command]
@@ -233,6 +242,23 @@ pub fn game_asset_save(
 pub fn game_asset_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<GameOk> {
     game_asset_delete_impl(&db, &id)?;
     Ok(GameOk { ok: true })
+}
+
+#[tauri::command]
+pub async fn game_asset_relocate(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    asset_id: String,
+    path: String,
+    expected_updated_at: String,
+) -> AppResult<GameAssetSaved> {
+    let db = db.inner().clone();
+    let asset = tauri::async_runtime::spawn_blocking(move || {
+        game_asset_relocate_impl(&db, project_id, asset_id, path, expected_updated_at)
+    })
+    .await
+    .map_err(std::io::Error::other)??;
+    Ok(GameAssetSaved { asset })
 }
 
 #[tauri::command]

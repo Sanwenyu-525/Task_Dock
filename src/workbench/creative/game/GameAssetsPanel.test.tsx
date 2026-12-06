@@ -297,4 +297,13 @@ describe("GameAssetsPanel", () => {
     // 保存后重新拉取列表。
     expect(api.workspaceItemList).toHaveBeenCalled();
   });
+
+  it("删除事项后资源登记立即标注失效关联", async () => {
+    api.gameAssetList.mockResolvedValue({ assets: [existingAsset] });
+    api.workspaceItemList.mockResolvedValueOnce({ items: [item] }).mockResolvedValue({ items: [] });
+    render(<GameAssetsPanel {...baseProps} />);
+    fireEvent.click(await screen.findByRole("button", { name: "删除事项" }));
+    await waitFor(() => expect(screen.getByText("事项（已删除）")).toBeTruthy());
+    expect(screen.getByText("玩家贴图")).toBeTruthy();
+  });
 });

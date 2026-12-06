@@ -43,10 +43,10 @@ import {
 import { buildEpisodeShotStats, EMPTY_EPISODE_STATS } from "./shotStats";
 import { ArchivedBanner, errorText, Field, LoadError } from "./shared";
 import { MediaThumb } from "./MediaPreview";
+import { EpisodeProductionCheck } from "./EpisodeProductionCheck";
+import { EpisodeInspector } from "./EpisodeInspector";
 import {
   ComicEmpty,
-  ComicMetric,
-  ComicPanel,
   ComicWorkbench,
   ComicWorkspace,
   ComicWorkspaceHeader,
@@ -151,6 +151,7 @@ export function EpisodesPanel({
 
   const seqRef = useRef(0);
   const overrideSeqRef = useRef(0);
+  const scriptRef = useRef<HTMLTextAreaElement>(null);
 
   const loadAll = useCallback(async () => {
     const token = ++seqRef.current;
@@ -473,6 +474,12 @@ export function EpisodesPanel({
 
   const selected = episodes.find((episode) => episode.id === selectedId) ?? null;
   const editorOpen = creating || selected !== null;
+  const hasUnsavedEpisodeChanges = Boolean(selected && (
+    draft.title !== selected.title || draft.episodeNo !== (selected.episodeNo > 0 ? String(selected.episodeNo) : "") ||
+    draft.synopsis !== selected.synopsis || draft.script !== selected.script ||
+    draft.status !== selected.status || draft.progress !== String(selected.progress) ||
+    JSON.stringify(draft.characterIds) !== JSON.stringify(selected.characterIds)
+  ));
   const savedRoster = useMemo(
     () => new Set(selected?.characterIds ?? []),
     [selected],
@@ -603,119 +610,37 @@ export function EpisodesPanel({
           </aside>
         }
         inspector={
-          selected ? (
-            <ComicPanel
-              title="本集速览"
-              meta="真实剧集与镜头数据"
-              className="comic-episodes-inspector"
-              bodyClassName="is-flush"
-              ariaLabel="本集速览"
-            >
-              <div className="comic-episode-inspector-pad">
-                <div className="comic-episode-inspector-metrics">
-                  <ComicMetric label="出场角色" value={draftCharacters.length} />
-                  <ComicMetric label="镜头" value={selectedStats?.total ?? 0} />
-                  <ComicMetric label="完成" value={selectedStats?.done ?? 0} />
-                </div>
-
-                <div className="comic-episode-inspector-section">
-                  <div className="comic-episode-inspector-head">
-                    <strong>出场角色</strong>
-                    <span>{draftCharacters.length} 人</span>
-                  </div>
-                  {draftCharacters.length === 0 ? (
-                    <p className="ws-meta">尚未勾选本集出场角色。</p>
-                  ) : (
-                    <ul className="comic-episode-cast-list">
-                      {draftCharacters.map((character) => {
-                        const override = overrideById.get(character.id) ?? null;
-                        const effective = getEffectiveEpisodeCharacter(character, override);
-                        return (
-                          <li key={character.id}>
-                            <span className="comic-episode-cast-name">
-                              {character.name}
-                              {override ? <em>本集覆盖</em> : null}
-                              {navigateTo ? (
-                                <button
-                                  type="button"
-                                  className="ws-btn ws-btn-quiet comic-cast-link"
-                                  aria-label={`查看角色档案：${character.name}`}
-                                  onClick={() =>
-                                    navigateTo({ moduleId: "characters", characterId: character.id })
-                                  }
-                                >
-                                  档案
-                                </button>
-                              ) : null}
-                            </span>
-                            <span className="comic-episode-cast-look">
-                              {override
-                                ? effective.appearanceLabel
-                                  ? `覆盖形象：${effective.appearanceLabel}`
-                                  : "本集形象已调整"
-                                : "全局基础形象"}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="comic-episode-inspector-section">
-                  <div className="comic-episode-inspector-head">
-                    <strong>镜头进度</strong>
-                    <span>{selectedStats?.doneRatio ?? 0}%</span>
-                  </div>
-                  <div className="comic-stats-bar" aria-hidden="true">
-                    <span style={{ width: `${selectedStats?.doneRatio ?? 0}%` }} />
-                  </div>
-                  <dl className="comic-episode-inspector-facts">
-                    <div>
-                      <dt>待办</dt>
-                      <dd>{selectedStats?.todo ?? 0}</dd>
-                    </div>
-                    <div>
-                      <dt>制作中</dt>
-                      <dd>{selectedStats?.doing ?? 0}</dd>
-                    </div>
-                    <div>
-                      <dt>阻塞</dt>
-                      <dd>{selectedStats?.blocked ?? 0}</dd>
-                    </div>
-                    <div>
-                      <dt>完成</dt>
-                      <dd>{selectedStats?.done ?? 0}</dd>
-                    </div>
-                  </dl>
-                </div>
-
-                <div className="comic-episode-inspector-actions">
-                  <button
-                    type="button"
-                    className="ws-btn"
-                    disabled={!selected}
-                    onClick={() => {
-                      if (selected && navigateTo) {
-                        navigateTo({ moduleId: "shots", episodeId: selected.id });
-                      } else {
-                        switchModule("shots");
-                      }
-                    }}
-                  >
-                    查看本集分镜
-                  </button>
-                  <button type="button" className="ws-btn" onClick={() => switchModule("characters")}>
-                    角色与场景
-                  </button>
-                </div>
-              </div>
-            </ComicPanel>
-          ) : (
-            <ComicPanel title="本集速览" meta="选择剧集后显示" bodyClassName="is-flush">
-              <ComicEmpty title="未选择剧集" hint="左侧列表选择一集后，这里显示角色与镜头进度。" />
-            </ComicPanel>
-          )
+          <EpisodeInspector
+            episode={selected}
+            characters={draftCharacters}
+            stats={selectedStats}
+            overrideById={overrideById}
+            productionCheck={
+              selected && selected.projectId === projectId ? <EpisodeProductionCheck
+                  key={`${projectId}:${selected.id}`}
+                  projectId={projectId}
+                  episodeId={selected.id}
+                  savedUpdatedAt={selected.updatedAt}
+                  hasUnsavedChanges={hasUnsavedEpisodeChanges}
+                  saving={saving}
+                  canLocateShot={Boolean(navigateTo)}
+                  onScript={() => {
+                    scriptRef.current?.scrollIntoView({ block: "center" });
+                    scriptRef.current?.focus();
+                  }}
+                  onShots={(shotId) => {
+                    if (navigateTo) navigateTo({ moduleId: "shots", episodeId: selected.id, shotId });
+                    else switchModule("shots");
+                  }}
+                /> : null
+            }
+            onCharacter={navigateTo ? (characterId) => navigateTo({ moduleId: "characters", characterId }) : undefined}
+            onShots={() => {
+              if (selected && navigateTo) navigateTo({ moduleId: "shots", episodeId: selected.id });
+              else switchModule("shots");
+            }}
+            onCharacters={() => switchModule("characters")}
+          />
         }
       >
         <div className="comic-episodes-main">
@@ -766,6 +691,7 @@ export function EpisodesPanel({
             <Field label="剧本内容" htmlFor="comic-ep-script">
               <textarea
                 id="comic-ep-script"
+                ref={scriptRef}
                 className="ws-textarea comic-script"
                 rows={10}
                 disabled={archived || saving}

@@ -56,43 +56,6 @@ pub(crate) enum GameAssetPathPolicy {
     ProjectRelativeReference,
 }
 
-pub(crate) fn resolve_asset_path(mut asset: GameAsset, root: Option<&Path>) -> GameAsset {
-    if !Path::new(&asset.path).is_absolute() {
-        // Agent 登记的相对引用仅在桌面读取时解析；没有项目根时保持未知，
-        // 绝不能相对应用工作目录探测或打开。
-        let reference = match validate_game_asset_relative_path(&asset.path) {
-            Ok(reference) => reference,
-            Err(_) => return asset,
-        };
-        let Some(root) = root else { return asset };
-        if !root.is_absolute() {
-            return asset;
-        }
-        let candidate = root.join(&reference);
-        asset.path = candidate.to_string_lossy().into_owned();
-        // UI 只给实际位于当前项目根内的相对登记显示打开入口；失效根、
-        // 缺失文件或链接越界都保持 path_exists=false。
-        if let (Ok(root), Ok(resolved)) = (root.canonicalize(), candidate.canonicalize()) {
-            asset.path_exists = resolved
-                .strip_prefix(&root)
-                .is_ok_and(|relative| !relative.as_os_str().is_empty());
-            if !asset.path_exists {
-                asset.location = "outside".into();
-            }
-        }
-        return asset;
-    }
-    asset.path_exists = Path::new(&asset.path).exists();
-    // 相对关系按当前根目录重新计算（根目录可能被修改）。
-    let (relative_path, location) = match Path::new(&asset.path).canonicalize() {
-        Ok(abs) => rel_and_location(root, &abs),
-        Err(_) => rel_and_location(root, Path::new(&asset.path)),
-    };
-    asset.relative_path = relative_path;
-    asset.location = location;
-    asset
-}
-
 pub(crate) fn row_to_asset_metadata(
     row: &rusqlite::Row<'_>,
     conn: &Connection,
@@ -114,6 +77,8 @@ pub(crate) fn row_to_asset_metadata(
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
         path_exists: false,
+        path_status: None,
+        path_status_message: None,
         item_exists,
     })
 }
@@ -160,9 +125,10 @@ pub fn game_asset_list_impl(db: &Db, project_id: &str) -> AppResult<Vec<GameAsse
         let assets = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok((root, assets))
     })?;
+    let canonical_root = asset_paths::canonical_project_root(root.as_deref());
     Ok(assets
         .into_iter()
-        .map(|asset| resolve_asset_path(asset, root.as_deref()))
+        .map(|asset| resolve_asset_path(asset, root.as_deref(), canonical_root.as_deref()))
         .collect())
 }
 
@@ -203,7 +169,12 @@ pub fn game_asset_save_impl(
         let root = project_root(conn, &saved.project_id)?;
         Ok((saved, root))
     })?;
-    Ok(resolve_asset_path(saved, root.as_deref()))
+    let canonical_root = asset_paths::canonical_project_root(root.as_deref());
+    Ok(resolve_asset_path(
+        saved,
+        root.as_deref(),
+        canonical_root.as_deref(),
+    ))
 }
 
 /// 共用业务校验与 SQL；外部模式无任何文件系统访问，事务由入口持有。

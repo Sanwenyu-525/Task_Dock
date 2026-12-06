@@ -5,11 +5,9 @@
 //! - 资源只存路径与元数据，不复制原文件；删除登记不删除外部文件；
 //! - 归档项目只读；非 game 类型防御性降级；失败可见 + 可重试。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  FolderOpen,
   Link2,
   Plus,
   RefreshCw,
@@ -18,22 +16,19 @@ import {
 
 import Select from "../../../components/ui/Select";
 import { errorMessage } from "../../../lib/errors";
-import { formatLocalizedDateTime } from "../../../i18n/format";
 import type { WorkspaceItem, WorkspaceItemStatus } from "../../../lib/bridge";
 import type { CreativeModuleProps } from "../types";
 import * as api from "./ipc";
 import {
-  GAME_ASSET_KINDS,
   GAME_ITEM_CATEGORIES,
-  assetKindLabel,
   categoryLabel,
   engineLabel,
-  type GameAsset,
   type GameDetectionReport,
   type GameEngine,
   type GameProjectFact,
 } from "./types";
-import { formatSize, itemCategory, itemCategoryLabel, itemStatusLabel } from "./common";
+import { itemCategory, itemCategoryLabel, itemStatusLabel } from "./common";
+import { GameAssetRegistry } from "./GameAssetRegistry";
 
 const ITEM_STATUS_OPTIONS: ReadonlyArray<{ value: WorkspaceItemStatus; label: string }> = [
   { value: "todo", label: "待办" },
@@ -50,16 +45,11 @@ interface ItemForm {
   stage: string;
 }
 
-interface AssetForm {
-  id?: string;
-  kind: string;
-  name: string;
-  path: string;
-  itemId: string;
-  note: string;
+export default function GameAssetsPanel(props: CreativeModuleProps) {
+  return <GameAssetsPanelContent key={props.projectId} {...props} />;
 }
 
-export default function GameAssetsPanel({
+function GameAssetsPanelContent({
   projectId,
   kind,
   archived,
@@ -72,47 +62,46 @@ export default function GameAssetsPanel({
   const [detection, setDetection] = useState<GameDetectionReport | null>(null);
   const [facts, setFacts] = useState<GameProjectFact | null>(null);
   const [items, setItems] = useState<WorkspaceItem[]>([]);
-  const [assets, setAssets] = useState<GameAsset[]>([]);
 
   const [itemStatusFilter, setItemStatusFilter] = useState<string>("");
   const [itemStageFilter, setItemStageFilter] = useState<string>("");
-  const [assetKindFilter, setAssetKindFilter] = useState<string>("");
 
   const [itemForm, setItemForm] = useState<ItemForm | null>(null);
-  const [assetForm, setAssetForm] = useState<AssetForm | null>(null);
   const [manualEngine, setManualEngine] = useState<GameEngine>("unknown");
   const [manualVersion, setManualVersion] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const live = useRef(true);
+  const readId = useRef(0);
+  const notice: CreativeModuleProps["onNotice"] = (...args) => { if (live.current) onNotice(...args); };
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; readId.current += 1; };
+  }, []);
+
   const reload = useCallback(async () => {
+    const request = ++readId.current;
     setLoading(true);
     setError(null);
     try {
-      const [det, itemRes, assetRes] = await Promise.all([
+      const [det, itemRes] = await Promise.all([
         api.gameProjectDetect(projectId),
         api.workspaceItemList(projectId),
-        api.gameAssetList(projectId),
       ]);
+      if (!live.current || request !== readId.current) return;
       setDetection(det.detection);
       setFacts(det.facts);
       setItems(itemRes.items);
-      setAssets(assetRes.assets);
     } catch (e) {
-      setError(errorMessage(e));
+      if (live.current && request === readId.current) setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (live.current && request === readId.current) setLoading(false);
     }
   }, [projectId]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  const itemById = useMemo(() => {
-    const map = new Map<string, WorkspaceItem>();
-    for (const item of items) map.set(item.id, item);
-    return map;
-  }, [items]);
+    if (kind === "game") void reload();
+  }, [reload, kind]);
 
   const filteredItems = useMemo(() => {
     return items.filter((it) => {
@@ -141,19 +130,15 @@ export default function GameAssetsPanel({
     return { total, done, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
   }, [items]);
 
-  const filteredAssets = useMemo(() => {
-    if (!assetKindFilter) return assets;
-    return assets.filter((a) => a.kind === assetKindFilter);
-  }, [assets, assetKindFilter]);
-
   async function runDetectAndPersist() {
     setSaving(true);
     try {
       const det = await api.gameProjectDetect(projectId);
+      if (!live.current) return;
       setDetection(det.detection);
       setFacts(det.facts);
       if (det.detection.engine === "unknown") {
-        onNotice("info", "未识别到已知引擎特征，可手动指定");
+        notice("info", "未识别到已知引擎特征，可手动指定");
       } else {
         let persisted = det.facts;
         if (persisted?.detectionMethod !== "manual") {
@@ -168,14 +153,14 @@ export default function GameAssetsPanel({
           setFacts(persisted);
         }
         if (persisted.detectionMethod === "manual") {
-          onNotice("info", "已保留手动指定的引擎；本次扫描结果仅作参考，可在下方重新保存手动指定");
+          notice("info", "已保留手动指定的引擎；本次扫描结果仅作参考，可在下方重新保存手动指定");
         } else {
-          onNotice("ok", "已按真实文件特征识别引擎并保存");
+          notice("ok", "已按真实文件特征识别引擎并保存");
         }
       }
-      await reload();
+      if (live.current) await reload();
     } catch (e) {
-      onNotice("error", errorMessage(e));
+      notice("error", errorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -191,10 +176,10 @@ export default function GameAssetsPanel({
         evidence: "用户手动指定",
         engineVersion: manualVersion || null,
       });
-      onNotice("ok", "已保存手动指定的引擎类型");
-      await reload();
+      notice("ok", "已保存手动指定的引擎类型");
+      if (live.current) await reload();
     } catch (e) {
-      onNotice("error", errorMessage(e));
+      notice("error", errorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -203,7 +188,7 @@ export default function GameAssetsPanel({
   async function saveItem() {
     if (!itemForm) return;
     if (!itemForm.title.trim()) {
-      onNotice("error", "事项标题不能为空");
+      notice("error", "事项标题不能为空");
       return;
     }
     setSaving(true);
@@ -217,10 +202,10 @@ export default function GameAssetsPanel({
         metadataJson: JSON.stringify({ category: itemForm.category }),
       });
       setItemForm(null);
-      onNotice("ok", "事项已保存");
-      await reload();
+      notice("ok", "事项已保存");
+      if (live.current) await reload();
     } catch (e) {
-      onNotice("error", errorMessage(e));
+      notice("error", errorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -230,85 +215,12 @@ export default function GameAssetsPanel({
     setSaving(true);
     try {
       await api.workspaceItemDelete(id);
-      onNotice("ok", "事项已删除");
-      await reload();
+      notice("ok", "事项已删除");
+      if (live.current) await reload();
     } catch (e) {
-      onNotice("error", errorMessage(e));
+      notice("error", errorMessage(e));
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function saveAsset() {
-    if (!assetForm) return;
-    if (!assetForm.name.trim() || !assetForm.path.trim()) {
-      onNotice("error", "资源名称与路径不能为空");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api.gameAssetSave({
-        id: assetForm.id ?? null,
-        projectId,
-        kind: assetForm.kind,
-        name: assetForm.name.trim(),
-        path: assetForm.path.trim(),
-        itemId: assetForm.itemId || null,
-        note: assetForm.note || null,
-      });
-      setAssetForm(null);
-      onNotice("ok", "资源已登记");
-      await reload();
-    } catch (e) {
-      onNotice("error", errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  /** 原生文件选择：只回填绝对路径与缺省名称，不复制原文件。 */
-  async function pickAssetFile() {
-    try {
-      const selected = await openFileDialog({
-        multiple: false,
-        directory: false,
-        title: "选择游戏资源文件",
-      });
-      if (typeof selected !== "string" || !selected) return;
-      const baseName = selected.split(/[\\/]/).pop() ?? "";
-      setAssetForm((prev) =>
-        prev
-          ? {
-              ...prev,
-              path: selected,
-              name: prev.name.trim() ? prev.name : baseName,
-            }
-          : prev,
-      );
-    } catch (e) {
-      onNotice("error", errorMessage(e));
-    }
-  }
-
-  async function deleteAsset(id: string) {
-    setSaving(true);
-    try {
-      await api.gameAssetDelete(id);
-      onNotice("ok", "资源登记已删除（原文件未改动）");
-      await reload();
-    } catch (e) {
-      onNotice("error", errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function openPath(path: string) {
-    if (!path) return;
-    try {
-      await api.fsOpen(path);
-    } catch (e) {
-      onNotice("error", errorMessage(e));
     }
   }
 
@@ -336,6 +248,8 @@ export default function GameAssetsPanel({
           </button>
         </div>
       )}
+
+      <GameAssetRegistry projectId={projectId} readonly={readonly} items={items} itemsLoaded={detection !== null} onNotice={notice} />
 
       {/* 引擎识别 */}
       <section className="ws-card" aria-label="引擎识别">
@@ -556,162 +470,6 @@ export default function GameAssetsPanel({
         )}
       </section>
 
-      {/* 游戏资源 */}
-      <section className="ws-card" aria-label="游戏资源">
-        <div className="ws-row">
-          <h3 className="ws-subhead" style={{ margin: 0 }}>
-            游戏资源
-          </h3>
-          <span className="ws-flex" />
-          <Select
-            ariaLabel="按类型筛选资源"
-            value={assetKindFilter}
-            options={[
-              { value: "", label: "全部类型" },
-              ...GAME_ASSET_KINDS.map((k) => ({ value: k.value, label: k.label })),
-            ]}
-            onChange={setAssetKindFilter}
-          />
-          {!readonly && (
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              onClick={() =>
-                setAssetForm({ kind: "image", name: "", path: "", itemId: "", note: "" })
-              }
-            >
-              <Plus size={13} aria-hidden="true" /> 登记资源
-            </button>
-          )}
-        </div>
-
-        {assetForm && (
-          <div className="ws-form-row">
-            <input
-              className="ws-input"
-              placeholder="资源名称"
-              value={assetForm.name}
-              onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })}
-            />
-            <Select
-              ariaLabel="资源类型"
-              value={assetForm.kind}
-              options={GAME_ASSET_KINDS}
-              onChange={(v) => setAssetForm({ ...assetForm, kind: v })}
-            />
-            <input
-              className="ws-input ws-flex-2"
-              placeholder="绝对路径（不复制原文件）"
-              value={assetForm.path}
-              onChange={(e) => setAssetForm({ ...assetForm, path: e.target.value })}
-            />
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              aria-label="选择资源文件"
-              disabled={saving}
-              onClick={() => void pickAssetFile()}
-            >
-              <FolderOpen size={13} /> 选择文件
-            </button>
-            <Select
-              ariaLabel="关联制作事项"
-              value={assetForm.itemId}
-              options={[
-                { value: "", label: "不关联事项" },
-                ...items.map((it) => ({ value: it.id, label: it.title })),
-              ]}
-              onChange={(v) => setAssetForm({ ...assetForm, itemId: v })}
-            />
-            <button type="button" className="ws-btn" disabled={saving} onClick={() => void saveAsset()}>
-              保存
-            </button>
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              onClick={() => setAssetForm(null)}
-            >
-              取消
-            </button>
-          </div>
-        )}
-
-        {assets.length === 0 ? (
-          <div className="ws-empty">暂无登记资源；可贴图、模型、音频、场景等资产的路径引用。</div>
-        ) : (
-          filteredAssets.map((asset) => {
-            const linked = asset.itemId ? itemById.get(asset.itemId) : undefined;
-            return (
-              <div key={asset.id} className="ws-row" data-asset-id={asset.id}>
-                <span className="ws-flex">
-                  {asset.name}
-                  <span className="ws-meta"> · {assetKindLabel(asset.kind)}</span>
-                  {asset.location === "outside" && (
-                    <span className="ws-badge ws-badge-soft">项目目录外</span>
-                  )}
-                </span>
-                {asset.pathExists ? (
-                  <span className="ws-path">
-                    {asset.relativePath || asset.path}
-                    <span className="ws-meta">
-                      {" "}
-                      · {formatSize(asset.sizeBytes)}
-                      {asset.modifiedAt ? ` · ${formatLocalizedDateTime(asset.modifiedAt)}` : ""}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="ws-state" data-tone="error" data-testid="asset-lost">
-                    <AlertTriangle size={12} aria-hidden="true" /> 文件丢失：{asset.path}
-                  </span>
-                )}
-                {asset.itemId && !asset.itemExists && (
-                  <span className="ws-badge ws-badge-unavailable">事项（已删除）</span>
-                )}
-                {linked && <span className="ws-badge ws-badge-soft">{linked.title}</span>}
-                {asset.pathExists && (
-                  <button
-                    type="button"
-                    className="ws-btn ws-btn-quiet"
-                    aria-label="打开原文件"
-                    onClick={() => void openPath(asset.path)}
-                  >
-                    <FolderOpen size={13} aria-hidden="true" />
-                  </button>
-                )}
-                {!readonly && (
-                  <>
-                    <button
-                      type="button"
-                      className="ws-btn ws-btn-quiet"
-                      aria-label="编辑资源"
-                      onClick={() =>
-                        setAssetForm({
-                          id: asset.id,
-                          kind: asset.kind,
-                          name: asset.name,
-                          path: asset.path,
-                          itemId: asset.itemId ?? "",
-                          note: asset.note,
-                        })
-                      }
-                    >
-                      <Link2 size={13} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-btn ws-btn-quiet ws-btn-danger"
-                      aria-label="删除资源登记"
-                      onClick={() => void deleteAsset(asset.id)}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-              </div>
-            );
-          })
-        )}
-      </section>
     </div>
   );
 }

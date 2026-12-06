@@ -32,6 +32,24 @@ export interface ComicEpisode {
   updatedAt: string;
 }
 
+/** 已存剧集的制作提示；全量计数与最多 100 项问题来自同一后端读快照。 */
+export interface ComicProductionIssue {
+  code: "script_empty" | "shots_empty" | "shot_description_missing" |
+    "shot_duration_missing" | "shot_blocked" | "shot_media_not_adopted";
+  message: string;
+  shotId: string | null;
+  shotNo: string | null;
+}
+
+export interface ComicEpisodeProductionCheck {
+  projectId: string;
+  episodeId: string;
+  shotCount: number;
+  totalDurationSec: number;
+  issueCount: number;
+  issues: ComicProductionIssue[];
+}
+
 export interface ComicShot {
   id: string;
   projectId: string;

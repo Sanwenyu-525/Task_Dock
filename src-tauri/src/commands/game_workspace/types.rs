@@ -47,10 +47,25 @@ pub struct GameAsset {
     pub note: String,
     pub created_at: String,
     pub updated_at: String,
-    /// 读时计算：登记路径当前是否存在（不落库）。
+    /// 桌面读时计算：路径当前是否指向允许打开的文件（不落库）。
     pub path_exists: bool,
+    /// 仅桌面读取探测；Agent 元数据读取不填充此字段。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_status: Option<GameAssetPathStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_status_message: Option<String>,
     /// 读时计算：关联事项是否仍存在（弱引用，不落库）。
     pub item_exists: bool,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GameAssetPathStatus {
+    Available,
+    Missing,
+    Inaccessible,
+    OutsideProject,
+    Unresolved,
 }
 
 #[derive(Serialize, Clone, Debug)]
