@@ -22,13 +22,14 @@ import { verifyNovelArchive, verifySceneOrderAndDelete, verifyTimelineDelete } f
 import { verifyChapterRefSortAndDelete, verifyOverview, verifyRevisionDiff } from "./acceptance/novel-cli-overview-history-scenarios.mjs";
 import { verifyOutlineChanges, verifyTimelineAndSceneLinks } from "./acceptance/novel-cli-planning-links-scenarios.mjs";
 import { recordAuthoringNotes, verifyAuthoringHandoffs } from "./acceptance/novel-authoring-handoffs.mjs";
+import { verifyNovelNotesRetrieval } from "./acceptance/novel-notes-retrieval.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" },
-  "authoring-only": { type: "boolean" }, help: { type: "boolean" },
+  "authoring-only": { type: "boolean" }, "notes-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only]");
+  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --notes-only]");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
@@ -131,9 +132,15 @@ async function launchDev() {
 }
 
 async function openWorkspace({ mainPage, pages }, projectId) {
-  await mainPage.evaluate((id) => window.__TAURI_INTERNALS__.invoke("open_project_workspace_window", {
-    projectId: id, requestId: 1,
-  }), projectId);
+  if (projectId) {
+    await mainPage.evaluate((id) => window.__TAURI_INTERNALS__.invoke("open_project_workspace_window", {
+      projectId: id, requestId: 1,
+    }), projectId);
+  } else {
+    await mainPage.evaluate(() => window.__TAURI_INTERNALS__.invoke("workbench_open_window", {
+      target: { tab: "home" }, projectId: null, requestId: 1,
+    }));
+  }
   return until(async () => {
     for (const page of pages()) {
       if (page.url() !== workspaceUrl) continue;
@@ -192,6 +199,22 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["notes-only"]) {
+    await check("空库未建书时从正常首页打开工作台", async () => {
+      const before = readDb("SELECT COUNT(*) AS count FROM workspace_projects WHERE kind='novel'");
+      assert.equal(before.count, 0);
+      assert.equal(readDb("SELECT COUNT(*) AS count FROM notes").count, 0);
+      workspace = await openWorkspace(dev, null);
+      return { novelProjects: before.count, notes: 0 };
+    });
+    await verifyNovelNotesRetrieval({ workspace, button, visible, until, check, readDb, runDir });
+    return check("完成笔记找回后仍未创建小说项目", async () => {
+      const after = readDb("SELECT COUNT(*) AS count FROM workspace_projects WHERE kind='novel'");
+      assert.equal(after.count, 0);
+      assert.equal(readDb("SELECT COUNT(*) AS count FROM notes").count, 2);
+      return { novelProjects: after.count, notes: 2 };
+    });
+  }
   const authoringNotes = await check("建书前用灵感与调研模板保存两条独立笔记",
     () => recordAuthoringNotes(dev.mainPage));
   const fixture = createNovelFixture("CLI 联合验收小说");

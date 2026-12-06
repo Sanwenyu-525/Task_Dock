@@ -57,6 +57,7 @@ function filteredNotes(db: Map<string, Note>, args: InvokeArgs): Note[] {
   return Array.from(db.values()).filter((item) => {
     if (args.pinnedOnly && !item.pinned) return false;
     if (args.favoriteOnly && !item.favorite) return false;
+    if (args.tag && !item.tags?.includes(String(args.tag))) return false;
     if (!query) return true;
     return (
       item.title.toLowerCase().includes(query) ||
@@ -168,7 +169,23 @@ function installFakeBackend(initial: Note[]) {
       case "notes_templates":
         return [
           { id: "meeting", name: "会议记录", content: "## 会议记录\n" },
+          { id: "novel-idea", name: "小说灵感", content: "一个画面：" },
+          { id: "novel-market-research", name: "同类作品与读者观察", content: "作品及来源：" },
         ];
+      case "notes_set_tags": {
+        const id = String(args.id);
+        const saved = { ...db.get(id)!, tags: args.tags as string[] };
+        db.set(id, saved);
+        return { ...saved };
+      }
+      case "notes_categories": return [];
+      case "notes_tags": {
+        const counts = new Map<string, number>();
+        for (const item of db.values()) {
+          for (const tag of item.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+        }
+        return [...counts].map(([tag, note_count]) => ({ tag, note_count }));
+      }
       case "notes_convert_capture": {
         const captureId = String(args.captureId);
         const existing = Array.from(db.values()).find(
@@ -648,6 +665,47 @@ describe("notes store 其他操作", () => {
     useNotesStore.getState().applyTemplate("meeting");
     const content = useNotesStore.getState().draft?.content ?? "";
     expect(content).toBe("已有内容\n\n## 会议记录\n");
+    expect(invoke.mock.calls.some(([command]) => command === "notes_set_tags")).toBe(false);
+  });
+
+  it("模板分类保留原标签，可继续修改正文并按类型找回", async () => {
+    const db = installFakeBackend([note({ id: "n1", title: "雪夜", tags: ["书单"] }), note({ id: "n2" })]);
+    await useNotesStore.getState().load();
+    await useNotesStore.getState().loadTemplates();
+    await useNotesStore.getState().select("n1");
+    const { applyTemplate, setActiveTags, updateDraft, flushSave, setTagFilter } = useNotesStore.getState();
+    const pending = applyTemplate("novel-idea");
+    const manual = setActiveTags(["书单", "待讨论"]);
+    await Promise.all([pending, manual, applyTemplate("novel-market-research"), applyTemplate("novel-idea")]);
+    expect(db.get("n1")?.tags).toEqual(["书单", "小说灵感", "待讨论", "同类作品与读者观察"]);
+    expect(db.get("n2")?.tags).toBeUndefined();
+    updateDraft({ content: "雪一直下。" });
+    await flushSave();
+    setTagFilter("小说灵感");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useNotesStore.getState().items.map(item => item.id)).toEqual(["n1"]);
+    expect(db.get("n1")?.content).toBe("雪一直下。");
+  });
+
+  it("标签写入失败仍保留草稿，可从标签栏补加而不重复插入模板", async () => {
+    const db = installFakeBackend([note({ id: "n1", content: "原稿" })]);
+    await useNotesStore.getState().load();
+    await useNotesStore.getState().loadTemplates();
+    await useNotesStore.getState().select("n1");
+    const backend = invoke.getMockImplementation()!;
+    let failed = false;
+    invoke.mockImplementation(async (command, args) => {
+      if (command === "notes_set_tags" && !failed) {
+        failed = true;
+        throw new Error("标签保存失败");
+      }
+      return backend(command, args);
+    });
+    await expect(useNotesStore.getState().applyTemplate("novel-idea")).rejects.toThrow("标签保存失败");
+    expect(useNotesStore.getState().draft?.content).toBe("原稿\n\n一个画面：");
+    await useNotesStore.getState().setActiveTags(["小说灵感"]);
+    expect(db.get("n1")?.tags).toEqual(["小说灵感"]);
+    expect(useNotesStore.getState().draft?.content).toBe("原稿\n\n一个画面：");
   });
 
   it("收集箱转笔记后刷新列表并选中新笔记，重试返回 duplicate", async () => {

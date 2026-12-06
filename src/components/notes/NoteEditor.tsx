@@ -395,7 +395,7 @@ export default function NoteEditor() {
           <Select
             value=""
             options={templateOptions}
-            onChange={(id) => applyTemplate(id)}
+            onChange={(id) => { void applyTemplate(id).catch(reportActionFailure(t("notes.tag.addFailed"))); }}
             placeholder={t("notes.editor.templatePlaceholder")}
             ariaLabel={t("notes.editor.templateAria")}
             size="sm"

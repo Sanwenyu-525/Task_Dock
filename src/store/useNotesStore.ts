@@ -352,7 +352,7 @@ export type NotesActions = {
   linkTask: (taskId: string | null) => Promise<void>;
   linkWorkspace: (workspaceId: string | null) => Promise<void>;
   remove: (id?: string) => Promise<boolean>;
-  applyTemplate: (templateId: string) => void;
+  applyTemplate: (templateId: string) => Promise<void>;
   /** 用户确认：用旧本地草稿覆盖当前编辑区（仍需手动/自动保存落库） */
   restoreOfferedDraft: () => void;
   /** 用户确认：丢弃旧本地草稿 */
@@ -651,6 +651,29 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
     }
   };
 
+  // 标签写入依序执行。连续使用两种模板时，后一项读取前一项已保存的标签。
+  let lastTagWrite = Promise.resolve();
+  const saveTagChanges = (id: string, added: string[], removed: string[] = []) => {
+    const write = lastTagWrite.then(async () => {
+      const note = await invokeCommand<Note>("notes_get", { id });
+      const current = note.tags ?? [];
+      const tags = [...new Set([...current.filter(tag => !removed.includes(tag)), ...added])];
+      const saved = tags.length === current.length && tags.every((tag, i) => tag === current[i])
+        ? note
+        : await invokeCommand<Note>("notes_set_tags", { id, tags });
+      // 标签变更不递增正文版本，回写时要保留此刻的正文、草稿和版本。
+      set(state => ({
+        active: state.active?.id === id ? { ...state.active, tags: saved.tags } : state.active,
+        items: state.items.map(item => item.id === id ? { ...item, tags: saved.tags } : item),
+      }));
+      await get().loadTaxonomy();
+      if (get().tagFilter) void fetchList();
+    });
+    // 当前调用方接收原错误，下一次修改仍然可以运行。
+    lastTagWrite = write.catch(() => undefined);
+    return write;
+  };
+
   return {
     ...initialState,
 
@@ -784,19 +807,10 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
     },
 
     setActiveTags: async (tags) => {
-      const id = get().activeId;
-      if (!id) return;
-      const note = await invokeCommand<Note>("notes_set_tags", { id, tags });
-      set((state) => ({
-        active: state.activeId === id ? note : state.active,
-        items: state.items.map((item) =>
-          item.id === id ? mergeSummary(item, note) : item,
-        ),
-      }));
-      await get().loadTaxonomy();
-      if (get().tagFilter && !tags.includes(get().tagFilter!)) {
-        void fetchList();
-      }
+      const active = get().active;
+      if (!active || active.id !== get().activeId) return;
+      const before = active.tags ?? [];
+      await saveTagChanges(active.id, tags.filter(tag => !before.includes(tag)), before.filter(tag => !tags.includes(tag)));
     },
 
     loadShelfLinks: async (noteId) => {
@@ -1228,13 +1242,16 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
       set({ localDraftOffer: null, restored: false });
     },
 
-    applyTemplate: (templateId) => {
+    applyTemplate: async (templateId) => {
       const state = get();
       const template = state.templates.find((item) => item.id === templateId);
       if (!template || !state.draft) return;
       const base = state.draft.content.replace(/\s+$/, "");
       const content = base ? `${base}\n\n${template.content}` : template.content;
       get().updateDraft({ content });
+      if (state.activeId && (template.id === "novel-idea" || template.id === "novel-market-research")) {
+        await saveTagChanges(state.activeId, [template.name]);
+      }
     },
 
     loadTemplates: async () => {

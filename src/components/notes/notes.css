@@ -541,6 +541,7 @@
     align-items: stretch;
   }
 
+  .notes-body,
   .notes-content-input {
     min-height: 120px;
   }
@@ -669,7 +670,13 @@
 }
 
 @container wb-content (max-width: 719px) {
+  .notes-link-field {
+    flex: 0 0 auto;
+  }
+
   .notes-main {
+    overflow-x: hidden;
+    overflow-y: auto;
     border-left: 0;
     padding-left: 0;
     border-top: 1px solid var(--border-subtle);
