@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
 import type { AgentOperation } from "../../../lib/bridge";
+import { dirtyModuleGuard } from "../../../lib/moduleGuard";
 import { overviewStatsFixture } from "./novelOverviewFixtures";
 
 const api = vi.hoisted(() => ({ novelOverviewStats: vi.fn(), novelProjectGoalSave: vi.fn(),
@@ -71,6 +72,25 @@ it("外部修改保留目标草稿，保存与清除都携带开始编辑的版�
   api.novelProjectGoalSave.mockResolvedValue({ ok: true });
   fireEvent.click(screen.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(api.novelProjectGoalSave).toHaveBeenLastCalledWith("p1", 200000, 2));
+});
+
+it("仅编辑过的目标拦截离开，明确放弃或取消后清除草稿", async () => {
+  render(<NovelOverviewSummary {...props} />);
+  const edit = await screen.findByRole("button", { name: "修改目标" });
+  fireEvent.click(edit);
+  expect(dirtyModuleGuard()).toBeNull();
+  fireEvent.change(screen.getByLabelText("全书目标字数"), { target: { value: "456789" } });
+  const guard = dirtyModuleGuard();
+  expect(guard?.label()).toBe("全书字数目标");
+  act(() => { guard?.discard(); });
+  expect(dirtyModuleGuard()).toBeNull();
+  expect(screen.queryByLabelText("全书目标字数")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "修改目标" }));
+  expect((screen.getByLabelText("全书目标字数") as HTMLInputElement).value).toBe("100000");
+  fireEvent.change(screen.getByLabelText("全书目标字数"), { target: { value: "456789" } });
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(dirtyModuleGuard()).toBeNull();
+  expect(api.novelProjectGoalSave).not.toHaveBeenCalled();
 });
 
 it("切项目期间旧保存失败不能污染新项目，也不能让新项目表单一直忙碌", async () => {

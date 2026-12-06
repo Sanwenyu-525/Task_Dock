@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useModuleGuard } from "../../../lib/moduleGuard";
 import { novelProjectGoalSave } from "./ipc";
 import { errorText } from "./shared";
 import type { NovelOverviewStats } from "./types";
@@ -12,6 +13,7 @@ export function useNovelGoalEditor(projectId: string, stats: NovelOverviewStats 
   const [targetInput, setTargetInput] = useState("");
   const [goalError, setGoalError] = useState<string | null>(null);
   const [savingGoal, setSavingGoal] = useState(false);
+  const initialInput = useRef("");
   const revision = useRef<number | undefined>(undefined);
   const generation = useRef(0);
   const mounted = useRef(false);
@@ -38,14 +40,19 @@ export function useNovelGoalEditor(projectId: string, stats: NovelOverviewStats 
   function beginEdit() {
     if (archived || savingGoal) return;
     revision.current = stats?.goalRevision;
-    setTargetInput(stats?.targetWords ? String(stats.targetWords) : "");
+    initialInput.current = stats?.targetWords ? String(stats.targetWords) : "";
+    setTargetInput(initialInput.current);
     setGoalError(null);
     setEditing(true);
   }
   function cancelEdit() {
-    if (savingGoal) return;
-    setEditing(false); setGoalError(null);
+    if (busy.current) return;
+    setEditing(false); setTargetInput(""); setGoalError(null);
   }
+  useModuleGuard({
+    id: `novel-overview-goal:${projectId}`, label: "全书字数目标",
+    dirty: savingGoal || (editing && targetInput.trim() !== initialInput.current), discard: cancelEdit,
+  });
   async function saveGoal(nextTarget: number) {
     if (archived || busy.current || !editing) return;
     if (revision.current === undefined) {
