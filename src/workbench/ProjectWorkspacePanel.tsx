@@ -36,15 +36,12 @@ import OverviewPanel from "./creative/development/OverviewPanel";
 import GameOverview from "./creative/game/overview/GameOverview";
 import ItemsPanel from "./creative/development/ItemsPanel";
 import type { DevPageProps } from "./creative/development/pageProps";
-import type {
-  CreativeModuleId,
-  CreativeNavigationRequest,
-  CreativeNavigationTarget,
-} from "./creative/types";
+import type { CreativeModuleId } from "./creative/types";
 import SectionNavigation from "../components/ui/SectionNavigation";
 import { ConfirmDialog, WorkspaceState } from "../components/ui";
 import { activeModuleGuard, type ModuleGuardEntry } from "../lib/moduleGuard";
 import WorkspaceNavigation from "./WorkspaceNavigation";
+import { useWorkspaceCreativeNavigation } from "./useWorkspaceCreativeNavigation";
 import {
   workspaceModuleIcon,
   workspaceNavGroupIcon,
@@ -257,16 +254,13 @@ export default function ProjectWorkspacePanel({
     setLifecycleObjectFocus(null);
     setLifecycleReturnProject(null);
   }, [selectedId]);
-  /**
-   * 对象级跨模块导航（P2-2）：壳层本地一次性请求，不写布局、不进全局 store。
-   * 目标模块消费后清空；项目切换/切换失败/超时都会丢弃，避免返回时残留定位。
-   */
-  const [creativeNavigation, setCreativeNavigation] =
-    useState<CreativeNavigationRequest | null>(null);
   /** 概览「继续写这一章」暂存的目标章节；正文面板消费后清空，普通切换模块不传。 */
   const [pendingManuscriptChapterId, setPendingManuscriptChapterId] = useState<string | null>(
     null,
   );
+  const [manuscriptReviewReturn, setManuscriptReviewReturn] = useState<{
+    projectId: string; chapterId: string; issueId: string;
+  } | null>(null);
   const [storyPlanningEntry, setStoryPlanningEntry] = useState<{ projectId: string; initialTab: "outline" } | null>(null);
   const [moduleSaveFailed, setModuleSaveFailed] = useState(false);
   /** 非正文模块有未保存表单时的离开确认文案；null = 未在询问。 */
@@ -321,8 +315,6 @@ export default function ProjectWorkspacePanel({
   const moduleClickSeqRef = useRef(0);
   /** 进行中的模块离开确认：并发切换复用同一次询问，避免叠加多个对话框。 */
   const moduleLeaveRef = useRef<PendingModuleLeave | null>(null);
-  /** 导航请求序号：同一毫秒内多次请求也必须得到不同 id。 */
-  const creativeNavigationSeqRef = useRef(0);
   /** 正文模块注册的落盘回调；null 表示当前未挂载正文编辑器。 */
   const manuscriptFlushRef = useRef<(() => Promise<boolean>) | null>(null);
   const visualLeaveRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -590,6 +582,7 @@ export default function ProjectWorkspacePanel({
         const result = await context.saveModule(m);
         if (!mountedRef.current) return false;
         if (moduleClickSeqRef.current !== seq) return false;
+        if (m !== "manuscript") setManuscriptReviewReturn(null);
         if (result === "failed") {
           setModuleSaveFailed(true);
           onNotice("error", "模块位置未保存：下次打开会回到上次成功保存的模块");
@@ -724,58 +717,31 @@ export default function ProjectWorkspacePanel({
    * 切换被取消时撤回暂存，避免下次普通进入正文突然跳章。
    */
   const openManuscriptChapter = useCallback(
-    (chapterId: string | null) => {
+    (chapterId: string | null, reviewIssueId?: string) => {
+      const projectId = selectedIdRef.current;
+      const reviewReturn = chapterId && reviewIssueId && projectId
+        ? { projectId, chapterId, issueId: reviewIssueId }
+        : null;
+      setManuscriptReviewReturn(reviewReturn);
       setPendingManuscriptChapterId(chapterId);
-      void switchModule("manuscript").then((switched) => {
+      void switchModule("manuscript", () => selectedIdRef.current === projectId).then((switched) => {
         if (switched) return;
+        setManuscriptReviewReturn((current) => current === reviewReturn ? null : current);
         setPendingManuscriptChapterId((current) => (current === chapterId ? null : current));
       });
     },
     [switchModule],
   );
 
-  /** 目标模块消费后清除；只接受当前请求 id，避免迟到的消费清掉后续请求。 */
-  const consumeCreativeNavigation = useCallback((requestId: string) => {
-    setCreativeNavigation((current) => (current?.id === requestId ? null : current));
-  }, []);
-
-  /**
-   * 一步完成「切模块 + 选中对象」。请求先落壳层状态再切换，目标模块（按
-   * activeModule 以 key 重挂）挂载时即可读到；切换被正文 flush 拦下时撤回请求。
-   */
-  const navigateToCreative = useCallback(
-    (target: CreativeNavigationTarget) => {
-      const id = `${Date.now().toString(36)}-${++creativeNavigationSeqRef.current}`;
-      const request: CreativeNavigationRequest = {
-        id,
-        target,
-        createdAt: Date.now(),
-      };
-      setCreativeNavigation(request);
-      void switchModule(target.moduleId as WorkspaceModuleId).then((switched) => {
-        if (!switched) {
-          setCreativeNavigation((current) => (current?.id === id ? null : current));
-        }
-      });
-    },
-    [switchModule],
+  const { creativeNavigation, navigateToCreative, consumeCreativeNavigation } = useWorkspaceCreativeNavigation(
+    selectedId,
+    switchModule,
+    openManuscriptChapter,
   );
 
-  // 项目切换立即作废旧请求：旧对象 ID 不得落到新项目；模块重挂后也不会补发。
   useEffect(() => {
-    setCreativeNavigation(null);
+    setManuscriptReviewReturn(null);
   }, [selectedId]);
-
-  // 目标对象不存在/未挂载时不能让请求无限期驻留；按 createdAt 计算剩余寿命，最多 20s。
-  useEffect(() => {
-    if (!creativeNavigation) return;
-    const requestId = creativeNavigation.id;
-    const remaining = Math.max(0, 20_000 - (Date.now() - creativeNavigation.createdAt));
-    const timer = window.setTimeout(() => {
-      setCreativeNavigation((current) => (current?.id === requestId ? null : current));
-    }, remaining);
-    return () => window.clearTimeout(timer);
-  }, [creativeNavigation]);
 
   /**
    * 一级分组切换：所有模块跳转仍然统一经过 `switchModule`（含正文 flush 与
@@ -1435,6 +1401,10 @@ export default function ProjectWorkspacePanel({
           onInitialChapterApplied={() => setPendingManuscriptChapterId(null)}
           onOpenOutline={openStoryOutline}
           onOpenRevisions={(chapterId) => navigateToCreative({ moduleId: "revisions", chapterId })}
+          reviewReturnChapterId={manuscriptReviewReturn?.projectId === project.id ? manuscriptReviewReturn.chapterId : undefined}
+          onReturnToReview={manuscriptReviewReturn?.projectId === project.id
+            ? () => navigateToCreative({ moduleId: "review", issueId: manuscriptReviewReturn.issueId })
+            : undefined}
           immersiveMode={immersiveMode}
         />
       )}

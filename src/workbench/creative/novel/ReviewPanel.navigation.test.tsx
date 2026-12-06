@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreativeNavigationRequest } from "../types";
 import { issue, props, round, snapshotOf } from "./reviewCliFixtures";
@@ -50,6 +50,52 @@ describe("审校问题一次性定位", () => {
     expect(p.onNavigationConsumed).toHaveBeenCalledTimes(1);
   });
 
+  it("成功深链提交目标详情后只滚内部主列，并将同一问题标题对焦一次", async () => {
+    const p = props({ onNavigationConsumed: vi.fn() });
+    const view = render(<div data-testid="outer"><ReviewPanel {...p} /></div>);
+    await screen.findByRole("heading", { name: "灯的颜色不一致" });
+    const column = document.querySelector<HTMLElement>(".novel-rv-issue-column")!;
+    const header = document.querySelector<HTMLElement>(".novel-rv-detail > .workspace-panel__head")!;
+    const body = document.querySelector<HTMLElement>(".novel-rv-detail-body")!;
+    const outer = screen.getByTestId("outer");
+    for (const scroller of [column, outer]) {
+      scroller.style.overflowY = "auto";
+      Object.defineProperties(scroller, { clientHeight: { value: 300 }, scrollHeight: { value: 1500 } });
+    }
+    column.scrollTop = 17; outer.scrollTop = 55; body.scrollTop = 135;
+    vi.spyOn(column, "getBoundingClientRect").mockReturnValue({ top: 100, bottom: 400 } as DOMRect);
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ top: 900 - column.scrollTop } as DOMRect));
+    const heading = screen.getByRole("heading", { name: "灯的颜色不一致" });
+    const focus = vi.spyOn(heading, "focus");
+    const windowScroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    const target = request();
+    view.rerender(<div data-testid="outer"><ReviewPanel {...p} navigationRequest={target} /></div>);
+    await screen.findByRole("heading", { name: "第二轮已修复问题" });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "第二轮已修复问题" }));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(column.scrollTop).toBe(800);
+    expect(body.scrollTop).toBe(0);
+    expect(outer.scrollTop).toBe(55);
+    expect(windowScroll).not.toHaveBeenCalled();
+    column.scrollTop = 12;
+    view.rerender(<div data-testid="outer"><ReviewPanel {...p} navigationRequest={target} /></div>);
+    expect(column.scrollTop).toBe(12);
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("普通列表点击不抢焦点，也不重置作者已滚动的详情位置", async () => {
+    render(<ReviewPanel {...props()} />);
+    const row = await screen.findByRole("button", { name: "审校问题 灯的颜色不一致" });
+    const column = document.querySelector<HTMLElement>(".novel-rv-issue-column")!;
+    const body = document.querySelector<HTMLElement>(".novel-rv-detail-body")!;
+    column.scrollTop = 70; body.scrollTop = 135;
+    row.focus();
+    fireEvent.click(row);
+    expect(document.activeElement).toBe(row);
+    expect(column.scrollTop).toBe(70);
+    expect(body.scrollTop).toBe(135);
+  });
+
   it("目标被删除时提示并消费请求，不按标题或首条猜测目标", async () => {
     const p = props({ navigationRequest: request("deleted"), onNavigationConsumed: vi.fn() });
     render(<ReviewPanel {...p} />);
@@ -89,10 +135,97 @@ describe("审校问题一次性定位", () => {
     fireEvent.click(await screen.findByRole("button", { name: "审校问题 灯的颜色不一致" }));
     fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
     fireEvent.change(screen.getByLabelText("问题标题"), { target: { value: "正在编辑的草稿" } });
+    screen.getByLabelText("问题标题").focus();
     view.rerender(<ReviewPanel {...p} navigationRequest={request()} />);
     await waitFor(() => expect(p.onNotice).toHaveBeenCalledWith("info", expect.stringContaining("草稿已保留")));
     expect((screen.getByLabelText("问题标题") as HTMLInputElement).value).toBe("正在编辑的草稿");
+    expect(document.activeElement).toBe(screen.getByLabelText("问题标题"));
     expect(screen.queryByText("目标问题详情")).toBeNull();
     expect(p.onNavigationConsumed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("审校问题修稿链路", () => {
+  beforeEach(() => {
+    api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", title: "B 第一章", volumeId: null }] });
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue({ status: "in_progress" })]));
+  });
+
+  it("从已保存的问题打开对应章节并携带原问题 ID，不自动修改正文或关闭问题", async () => {
+    const p = props({ navigateTo: vi.fn() });
+    render(<ReviewPanel {...p} />);
+    fireEvent.click(await screen.findByRole("button", { name: "打开关联正文" }));
+    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", reviewIssueId: "issue-1" });
+    expect(p.switchModule).not.toHaveBeenCalled();
+    expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+  });
+
+  it("只关联场景时使用已读取场景所属章，不根据标题猜测章节", async () => {
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue({ chapterId: null, sceneId: "scene-1" })]));
+    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [{ id: "scene-1", chapterId: "ch1", title: "灯下" }], links: [] });
+    const p = props({ navigateTo: vi.fn() });
+    render(<ReviewPanel {...p} />);
+    fireEvent.click(await screen.findByRole("button", { name: "打开关联正文" }));
+    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", reviewIssueId: "issue-1" });
+  });
+
+  it("关联章已删除时禁用精确正文入口，保留证据和说明", async () => {
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    const p = props({ navigateTo: vi.fn() });
+    render(<ReviewPanel {...p} />);
+    const open = await screen.findByRole<HTMLButtonElement>("button", { name: "打开关联正文" });
+    expect(open.disabled).toBe(true);
+    expect(screen.getByText("未找到可用的关联章节，无法打开对应正文。")).toBeTruthy();
+    expect(screen.getByText("第二段")).toBeTruthy();
+    fireEvent.click(open);
+    expect(p.navigateTo).not.toHaveBeenCalled();
+  });
+
+  it("历史证据失效时仅打开当前章节，并明确需要重新核对位置", async () => {
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue({ locationState: "stale" })]));
+    const p = props({ navigateTo: vi.fn() });
+    render(<ReviewPanel {...p} />);
+    fireEvent.click(await screen.findByRole("button", { name: "打开关联正文" }));
+    expect(screen.getByText(/证据来自历史正文/)).toBeTruthy();
+    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: "ch1", reviewIssueId: "issue-1" });
+    expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+  });
+
+  it("缺少精确导航时仅使用前往正文文案；草稿编辑时不显示离开入口", async () => {
+    const p = props();
+    render(<ReviewPanel {...p} />);
+    fireEvent.click(await screen.findByRole("button", { name: "前往正文" }));
+    expect(p.switchModule).toHaveBeenCalledWith("manuscript");
+    fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
+    expect(screen.queryByRole("button", { name: "前往正文" })).toBeNull();
+  });
+
+  it("标记已修复需要填写原因，保存后仍能核对原问题与历史，同时保留搜索条件", async () => {
+    const original = issue({ status: "in_progress" });
+    const fixed = issue({ status: "fixed", revision: 2 });
+    api.novelReviewIssueSave.mockResolvedValue(fixed);
+    const p = props({ navigateTo: vi.fn() });
+    render(<ReviewPanel {...p} />);
+    await screen.findByRole("button", { name: "编辑问题" });
+    fireEvent.change(screen.getByLabelText("搜索问题标题、描述或证据"), { target: { value: "灯的颜色" } });
+    fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "问题状态" }));
+    fireEvent.click(screen.getByRole("option", { name: "已修复" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
+    expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+    const reason = "已核对当前正文，统一为暖黄";
+    fireEvent.change(screen.getByLabelText(/^状态变更原因/), { target: { value: reason } });
+    api.novelReviewSnapshot.mockResolvedValue({
+      ...snapshotOf([round], [fixed]),
+      history: [{ id: "history-fixed", issueId: fixed.id, fromStatus: original.status, toStatus: "fixed", reason, changedAt: fixed.updatedAt }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
+    await waitFor(() => expect(p.onNotice).toHaveBeenCalledWith("ok", expect.stringContaining(fixed.title)));
+    expect(api.novelReviewIssueSave).toHaveBeenCalledWith("p1", expect.objectContaining({ status: "fixed", statusReason: reason }), "issue-1", 1);
+    expect(screen.getByRole("button", { name: "审校问题 灯的颜色不一致" })).toBeTruthy();
+    expect((screen.getByLabelText("搜索问题标题、描述或证据") as HTMLInputElement).value).toBe("灯的颜色");
+    expect(within(screen.getByRole("group", { name: "问题状态筛选" })).getByRole("button", { name: "全部" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/已核对当前正文，统一为暖黄/)).toBeTruthy();
+    expect(screen.getByText(/已修复；正文不会被自动改写/)).toBeTruthy();
   });
 });

@@ -11,12 +11,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  CheckCircle2,
   ChevronRight,
-  CircleAlert,
-  Info,
   Plus,
-  ShieldAlert,
   Trash2,
 } from "lucide-react";
 import {
@@ -34,6 +30,7 @@ import type { CreativeModuleProps } from "../types";
 import { novelManuscriptRevisionList } from "./ipc";
 import { useReviewData } from "./useReviewData";
 import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
+import { ReviewIssueDetail, SeverityIcon, STATUS_TONE, stamp } from "./ReviewIssueDetail";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import type {
@@ -105,16 +102,6 @@ const SEVERITY_RANK: Record<ReviewIssueSeverity, number> = {
   low: 3,
 };
 
-/** 状态徽标色调：open 需要处理、fixed 成功、误报/不修改降级为 muted。 */
-const STATUS_TONE: Record<ReviewIssueStatus, string> = {
-  open: "is-warn",
-  accepted: "is-accent",
-  in_progress: "is-accent",
-  fixed: "is-ok",
-  wont_fix: "is-muted",
-  false_positive: "is-muted",
-};
-
 const REVIEW_OPERATION_KINDS = [
   "novel.review_round",
   "novel.review_issue",
@@ -127,31 +114,11 @@ const REVIEW_OPERATION_KINDS = [
 /** 稳定的空轮次数组：首屏 snapshot 未到时不能每次渲染都新建引用。 */
 const EMPTY_ROUNDS: NovelReviewRound[] = [];
 
-function stamp(iso: string): string {
-  if (!iso) return "—";
-  return iso.replace("T", " ").slice(0, 16);
-}
-
 function roundStatusClass(status: ReviewRoundStatus): string {
   return status === "active" ? "is-active" : status === "completed" ? "is-done" : "";
 }
 
-/** 严重度图标：与文字、边框色共同表达，不只靠颜色区分。 */
-function SeverityIcon({ severity, size = 12 }: { severity: ReviewIssueSeverity; size?: number }) {
-  const props = { size, "aria-hidden": true } as const;
-  switch (severity) {
-    case "critical":
-      return <ShieldAlert {...props} />;
-    case "high":
-      return <AlertTriangle {...props} />;
-    case "medium":
-      return <CircleAlert {...props} />;
-    default:
-      return <Info {...props} />;
-  }
-}
-
-export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
+export function ReviewPanel({ projectId, archived, onNotice, switchModule, navigateTo, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
   const data = useReviewData(projectId);
   const { snapshot, chapters, scenes, volumes, loading, loadError, auxError, load } = data;
   const [roundBase, setRoundBase] = useState<NovelReviewRound | null>(null);
@@ -175,6 +142,7 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
   const [issueRevisions, setIssueRevisions] = useState<NovelManuscriptRevision[]>([]);
   const [revisionListError, setRevisionListError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [pendingIssueReveal, setPendingIssueReveal] = useState<string | null>(null);
 
   const revSeqRef = useRef(0);
   const consumedNavigationRef = useRef<string | null>(null);
@@ -187,6 +155,7 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
     setRoundDeleteTarget(null); setIssueDeleteTarget(null);
     setRoundErrors({}); setIssueErrors({}); setIssueRevisions([]); setRevisionListError(false);
     setIssueFilter("open"); setKeyword(""); setSeverityFilter(""); setSourceFilter(""); setChapterFilter("");
+    setPendingIssueReveal(null);
   }, [projectId, data.epoch]);
 
   const rounds = snapshot?.rounds ?? EMPTY_ROUNDS;
@@ -263,6 +232,9 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
   }, []);
 
   const selectedIssue = snapshot?.issues.find((issue) => issue.id === selectedIssueId) ?? null;
+  const manuscriptChapterId = selectedIssue?.chapterId ??
+    scenes.find((scene) => scene.id === selectedIssue?.sceneId)?.chapterId;
+  const manuscriptChapter = chapters.find((chapter) => chapter.id === manuscriptChapterId);
   const issueHistory = useMemo(
     () =>
       (snapshot?.history ?? [])
@@ -473,11 +445,24 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
     setIssueErrors({});
     setActionError(null);
   }
+  function openIssueManuscript() {
+    if (busy || loading || roundEditing || issueEditing || !data.current() || !selectedIssue || !manuscriptChapter) return;
+    if (navigateTo) {
+      navigateTo({ moduleId: "manuscript", chapterId: manuscriptChapter.id, reviewIssueId: selectedIssue.id });
+    } else {
+      void switchModule("manuscript");
+    }
+  }
   const { busy, actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue } = useReviewActions({
     projectId, archived, onNotice, data, roundDraft, issueDraft, roundBase, issueBase,
     roundDeleteTarget, issueDeleteTarget, setRoundErrors, setIssueErrors,
     onRoundSaved: saved => { setSelectedRoundId(saved.id); setRoundEditing(false); setRoundBase(null); },
-    onIssueSaved: saved => { setSelectedIssueId(saved.id); setIssueEditing(false); setIssueBase(null); },
+    onIssueSaved: saved => {
+      if ((issueFilter === "open" && !issueIsOpen(saved)) || (issueFilter === "fixed" && saved.status !== "fixed")) {
+        setIssueFilter("all");
+      }
+      setSelectedIssueId(saved.id); setIssueEditing(false); setIssueBase(null);
+    },
     onDeletePreview: (kind, preview) => kind === "review-round" ? setRoundDeleteTarget(preview) : setIssueDeleteTarget(preview),
     onRoundDeleted: () => { setRoundDeleteTarget(null); setSelectedRoundId(null); setRoundEditing(false); },
     onIssueDeleted: () => { setIssueDeleteTarget(null); setSelectedIssueId(null); setIssueEditing(false); },
@@ -520,6 +505,7 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
       setSelectedIssueId(issue.id);
       setIssueDraft(issueDraftFrom(issue));
       setActionError(null);
+      setPendingIssueReveal(issue.id);
     }
     consume();
   }, [navigationRequest, loading, snapshot, loadError, data.current, projectId, rounds,
@@ -1038,10 +1024,17 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
                     : undefined
                 }
                 actions={
-                  selectedIssue && !issueEditing && !archived ? (
-                    <button type="button" className="novel-btn" onClick={startEditIssue}>
-                      编辑问题
-                    </button>
+                  selectedIssue && !issueEditing ? (
+                    <>
+                      <button type="button" className="novel-btn" disabled={busy || loading || roundEditing || !manuscriptChapter} onClick={openIssueManuscript}>
+                        {navigateTo ? "打开关联正文" : "前往正文"}
+                      </button>
+                      {!archived && (
+                        <button type="button" className="novel-btn" onClick={startEditIssue}>
+                          编辑问题
+                        </button>
+                      )}
+                    </>
                   ) : undefined
                 }
                 bodyClassName="novel-rv-detail-body"
@@ -1127,8 +1120,9 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
                     </div>
 
                     {selectedIssue && selectedIssue.status !== issueDraft.status && (
-                      <Field label="状态变更原因" hint="必填；写入问题历史">
+                      <Field label="状态变更原因" htmlFor="review-issue-status-reason" hint="必填；写入问题历史">
                         <input
+                          id="review-issue-status-reason"
                           className="novel-input"
                           value={issueDraft.statusReason}
                           maxLength={500}
@@ -1309,73 +1303,13 @@ export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, 
                     {actionError && <p className="novel-field-error">{actionError}</p>}
                   </FormSection>
                 ) : selectedIssue ? (
-                  <div className="novel-rv-detail-text">
-                    <h4 className="novel-rv-detail-title">{selectedIssue.title}</h4>
-                    <div className="novel-review-issue-meta">
-                      <span className={`novel-rv-sev is-${selectedIssue.severity}`}>
-                        <SeverityIcon severity={selectedIssue.severity} />
-                        {REVIEW_ISSUE_SEVERITY_LABELS[selectedIssue.severity]}
-                      </span>
-                      <span className={`novel-rv-status ${STATUS_TONE[selectedIssue.status]}`}>
-                        {REVIEW_ISSUE_STATUS_LABELS[selectedIssue.status]}
-                      </span>
-                      <span>{issueLocationLabel(selectedIssue)}</span>
-                      {selectedIssue.chapterTitle && <span>{selectedIssue.chapterTitle}</span>}
-                      {selectedIssue.sceneTitle && <span>{selectedIssue.sceneTitle}</span>}
-                      <span>
-                        {REVIEW_ISSUE_TYPE_LABELS[selectedIssue.issueType]} ·{" "}
-                        {REVIEW_ISSUE_SOURCE_LABELS[selectedIssue.source]}
-                        {selectedIssue.sourceDetail ? ` · ${selectedIssue.sourceDetail}` : ""}
-                      </span>
-                    </div>
-                    {selectedIssue.description ? (
-                      <p className="novel-rv-detail-desc">{selectedIssue.description}</p>
-                    ) : (
-                      <p className="novel-meta">这条问题还没有补充描述。</p>
-                    )}
-                    {selectedIssue.evidence && (
-                      <div className="novel-rv-evidence">
-                        <span className="novel-rv-evidence-label">证据</span>
-                        <p>{selectedIssue.evidence}</p>
-                      </div>
-                    )}
-                    {selectedIssue.suggestedAction && (
-                      <div className="novel-rv-action">
-                        <span className="novel-rv-action-label">建议处理</span>
-                        <p>{selectedIssue.suggestedAction}</p>
-                      </div>
-                    )}
-                    {selectedIssue.status === "fixed" && (
-                      <p className="novel-meta">
-                        <CheckCircle2 size={12} aria-hidden="true" /> 已修复；正文不会被自动改写。
-                      </p>
-                    )}
-                    {issueHistory.length > 0 && (
-                      <div className="novel-review-history">
-                        <h4>状态历史</h4>
-                        <ol>
-                          {issueHistory.map((entry) => (
-                            <li key={entry.id}>
-                              <span>
-                                {entry.fromStatus
-                                  ? `${REVIEW_ISSUE_STATUS_LABELS[
-                                      entry.fromStatus as ReviewIssueStatus
-                                    ] ?? entry.fromStatus} → `
-                                  : "创建 → "}
-                                {REVIEW_ISSUE_STATUS_LABELS[
-                                  entry.toStatus as ReviewIssueStatus
-                                ] ?? entry.toStatus}
-                              </span>
-                              <span className="novel-meta">
-                                {stamp(entry.changedAt)}
-                                {entry.reason ? ` · ${entry.reason}` : ""}
-                              </span>
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
-                    )}
-                  </div>
+                  <ReviewIssueDetail
+                    issue={selectedIssue}
+                    history={issueHistory}
+                    hasManuscriptChapter={Boolean(manuscriptChapter)}
+                    reveal={pendingIssueReveal === selectedIssue.id && !roundEditing}
+                    onRevealed={() => setPendingIssueReveal(null)}
+                  />
                 ) : (
                   <WorkspaceState
                     kind="no-selection"

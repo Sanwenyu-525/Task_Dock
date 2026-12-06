@@ -14,7 +14,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   ChevronUp,
   GripVertical,
@@ -54,6 +53,7 @@ import {
   type NovelVolume,
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
+import { ManuscriptChapterStepper, ManuscriptCrossModuleActions } from "./creative/novel/ManuscriptChapterNavigation";
 import { refChapterLabel } from "./creative/novel/chapterLabels";
 import {
   EMPTY_CHAPTER_REF_COUNTS,
@@ -146,6 +146,8 @@ export interface NovelManuscriptPanelProps {
   /** 交给壳层执行离开前落盘，并定位故事规划的大纲页。 */
   onOpenOutline?: () => void;
   onOpenRevisions?: (chapterId: string) => void;
+  reviewReturnChapterId?: string;
+  onReturnToReview?: () => void;
   /**
    * 壳层沉浸模式：进入时自动收起目录与资料栏，退出时恢复进入前状态。
    * 不改变项目 key 与保存事务，组件不重挂。
@@ -194,6 +196,8 @@ export default function NovelManuscriptPanel({
   onInitialChapterApplied,
   onOpenOutline,
   onOpenRevisions,
+  reviewReturnChapterId,
+  onReturnToReview,
   immersiveMode = false,
 }: NovelManuscriptPanelProps) {
   const [volumes, setVolumes] = useState<NovelVolume[]>([]);
@@ -2461,12 +2465,15 @@ export default function NovelManuscriptPanel({
                   )}
                 </nav>
                 <div className="novel-msx-head-right">
-                  {onOpenRevisions && selectedId && (
-                    <button type="button" className="ws-btn" disabled={busy || chapterLoading}
-                      onClick={() => onOpenRevisions(selectedId)}>版本与差异</button>
-                  )}
-                  {onOpenOutline && <button type="button" className="ws-btn" disabled={archived || busy || chapterLoading}
-                    onClick={onOpenOutline}>按大纲写下一章</button>}
+                  <ManuscriptCrossModuleActions
+                    chapterId={selectedId}
+                    reviewReturnChapterId={reviewReturnChapterId}
+                    onReturnToReview={onReturnToReview}
+                    onOpenRevisions={onOpenRevisions}
+                    onOpenOutline={onOpenOutline}
+                    archived={archived}
+                    disabled={busy || chapterLoading}
+                  />
                   <span
                     className="novel-msx-pill"
                     data-tone={savePill.tone}
@@ -2498,29 +2505,7 @@ export default function NovelManuscriptPanel({
                       重试保存
                     </button>
                   )}
-                  {/* 上下章切换：按真实卷/章顺序导航，切换前仍走原有落盘守卫。 */}
-                  <div className="novel-msx-chapter-nav" role="group" aria-label="章节切换">
-                    <button
-                      type="button"
-                      className="novel-msx-chapter-btn"
-                      aria-label="上一章"
-                      data-tip={prevChapter ? `上一章：${prevChapter.title}` : "已经是第一章"}
-                      disabled={!prevChapter}
-                      onClick={() => prevChapter && void selectChapter(prevChapter.id)}
-                    >
-                      <ChevronLeft size={12} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="novel-msx-chapter-btn"
-                      aria-label="下一章"
-                      data-tip={nextChapter ? `下一章：${nextChapter.title}` : "已经是最后一章"}
-                      disabled={!nextChapter}
-                      onClick={() => nextChapter && void selectChapter(nextChapter.id)}
-                    >
-                      <ChevronRight size={12} aria-hidden="true" />
-                    </button>
-                  </div>
+                  <ManuscriptChapterStepper previous={prevChapter} next={nextChapter} onSelectChapter={selectChapter} />
                   <button
                     type="button"
                     className="ws-btn manuscript-inspector-toggle"
