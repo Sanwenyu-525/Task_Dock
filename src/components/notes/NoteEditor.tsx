@@ -451,19 +451,19 @@ export default function NoteEditor() {
             <>
               <button
                 type="button"
-                className="btn sm notes-retry-btn"
-                data-tip={t("notes.save.discardLocalTip")}
-                onClick={() => void reloadFromServer()}
-              >
-                <RefreshCw size={12} /> {t("notes.save.discardLocal")}
-              </button>
-              <button
-                type="button"
                 className="btn sm notes-retry-btn notes-danger"
                 data-tip={t("notes.save.overwriteTip")}
                 onClick={() => void retrySave(true)}
               >
                 <Undo2 size={12} /> {t("notes.save.overwrite")}
+              </button>
+              <button
+                type="button"
+                className="btn sm notes-retry-btn"
+                data-tip={t("notes.save.discardLocalTip")}
+                onClick={() => void reloadFromServer()}
+              >
+                <RefreshCw size={12} /> {t("notes.save.discardLocal")}
               </button>
             </>
           ) : (

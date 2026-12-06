@@ -400,20 +400,6 @@ export function TaskEditorSheet({
       <View style={styles.headerRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="取消"
-          accessibilityState={{ disabled: saving }}
-          disabled={saving}
-          onPress={requestClose}
-          hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-          style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.6 : 1 })}
-        >
-          <Text style={[styles.headerAction, { color: tokens.muted }]}>取消</Text>
-        </Pressable>
-        <Text style={[styles.heading, { color: tokens.text }]}>
-          {mode === "edit" ? "编辑任务" : "新建任务"}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
           accessibilityLabel={mode === "edit" ? "保存修改" : "保存任务"}
           accessibilityState={{ disabled: !canSave, busy: saving }}
           disabled={!canSave}
@@ -437,6 +423,20 @@ export function TaskEditorSheet({
               保存
             </Text>
           )}
+        </Pressable>
+        <Text style={[styles.heading, { color: tokens.text }]}>
+          {mode === "edit" ? "编辑任务" : "新建任务"}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="取消"
+          accessibilityState={{ disabled: saving }}
+          disabled={saving}
+          onPress={requestClose}
+          hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+          style={({ pressed }) => ({ opacity: saving ? 0.45 : pressed ? 0.6 : 1 })}
+        >
+          <Text style={[styles.headerAction, { color: tokens.muted }]}>取消</Text>
         </Pressable>
       </View>
 
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
   savePress: {
     minWidth: 44,
     minHeight: 32,
-    alignItems: "flex-end",
+    alignItems: "flex-start",
     justifyContent: "center",
   },
   errorBox: {

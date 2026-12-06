@@ -1195,11 +1195,11 @@ function DeliverableForm({
         </p>
       ) : null}
       <div className="pm-form-actions">
-        <button type="button" className="ws-btn ws-btn-quiet" disabled={saving} onClick={onCancel}>
-          取消
-        </button>
         <button type="button" className="ws-btn ws-btn-primary" disabled={saving} onClick={onSubmit}>
           {saving ? "保存中…" : mode === "create" ? "登记交付物" : "保存修改"}
+        </button>
+        <button type="button" className="ws-btn ws-btn-quiet" disabled={saving} onClick={onCancel}>
+          取消
         </button>
       </div>
     </div>

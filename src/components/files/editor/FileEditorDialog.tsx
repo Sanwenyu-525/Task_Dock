@@ -251,11 +251,11 @@ function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, 
       <Dialog open={guard !== null} onClose={() => { if (!busy.current) updateGuard(null); }} title={t(guardTitle)}
         ariaLabel={t(guardAria)} size="sm" dismissOnScrim={false}
         footer={<>
+          {guard && guardKind !== "reload" && !conflict && !needsReload ? <button type="button" className="btn primary" onClick={() => void save(guard)}
+            disabled={saving || !ready || loaded?.file.readonly}>{t(guardKind === "switch" ? "fw.editor.saveSwitch" : "fw.editor.saveClose")}</button> : null}
           <button type="button" className="btn danger" disabled={saving} onClick={() => {
             if (guard && !busy.current) completeAction(guard);
           }}>{t(guardKind === "reload" ? "fw.editor.discardReload" : guardKind === "switch" ? "fw.editor.discardSwitch" : "fw.editor.discardClose")}</button>
-          {guard && guardKind !== "reload" && !conflict && !needsReload ? <button type="button" className="btn primary" onClick={() => void save(guard)}
-            disabled={saving || !ready || loaded?.file.readonly}>{t(guardKind === "switch" ? "fw.editor.saveSwitch" : "fw.editor.saveClose")}</button> : null}
           <button type="button" className="btn" data-autofocus aria-describedby={guardHintId}
             onClick={() => updateGuard(null)} disabled={saving}>{t("fw.editor.keepEditing")}</button>
         </>}

@@ -247,9 +247,6 @@ export default function SkillDetailPane({ row, active, onRowChanged, onResolvedD
               <div className="sk-preview-head">
                 <span className="sk-preview-name">SKILL.md</span>
                 <span className="sk-toolbar-spacer" />
-                <button type="button" className="btn sm" onClick={() => leaveEditor()}>
-                  {t("common.cancel")}
-                </button>
                 <button
                   type="button"
                   className="btn sm primary"
@@ -257,6 +254,9 @@ export default function SkillDetailPane({ row, active, onRowChanged, onResolvedD
                   onClick={() => void saveDocument()}
                 >
                   {t("cap.skill.save")}
+                </button>
+                <button type="button" className="btn sm" onClick={() => leaveEditor()}>
+                  {t("common.cancel")}
                 </button>
               </div>
               <textarea

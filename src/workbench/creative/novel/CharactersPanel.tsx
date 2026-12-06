@@ -671,7 +671,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
               <div className="novel-form-actions">
                 {(saveError || editor.problem) && selectedId && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void editor.reread()}>重新读取人物</button>}
-                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn"
@@ -680,6 +679,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 >
                   {saving ? "保存中…" : "保存人物"}
                 </button>
+                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn-ghost is-danger"

@@ -1108,12 +1108,12 @@ function RecordEditor({
       panelClassName="vault-editor"
       footer={
         <>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            取消
-          </button>
           <button type="submit" form="vault-record-form" className="btn primary" disabled={busy}>
             {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />}
             保存
+          </button>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            取消
           </button>
         </>
       }
@@ -1684,11 +1684,11 @@ function MasterPasswordDialog({
       size="sm"
       footer={
         <>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            取消
-          </button>
           <button type="submit" form="vault-master-form" className="btn primary" disabled={busy}>
             保存
+          </button>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            取消
           </button>
         </>
       }

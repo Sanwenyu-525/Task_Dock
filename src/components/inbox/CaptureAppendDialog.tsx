@@ -166,9 +166,6 @@ export default function CaptureAppendDialog({
       dismissOnScrim={!busy}
       footer={
         <>
-          <button type="button" className="btn sm" disabled={busy} onClick={onClose}>
-            {t("notes.append.cancel")}
-          </button>
           <button
             type="button"
             className="btn primary sm"
@@ -177,6 +174,9 @@ export default function CaptureAppendDialog({
           >
             {busy ? <Loader2 size={12} className="notes-spin" /> : <StickyNote size={12} />}
             {t("notes.append.confirmCount", { count: captureIds.length })}
+          </button>
+          <button type="button" className="btn sm" disabled={busy} onClick={onClose}>
+            {t("notes.append.cancel")}
           </button>
         </>
       }

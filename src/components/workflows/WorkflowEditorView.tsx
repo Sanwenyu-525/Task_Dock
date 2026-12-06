@@ -556,12 +556,12 @@ export default function WorkflowEditorView({
       ) : null}
 
       <div className="wf-editor-actions">
-        <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
-          取消
-        </button>
         <button type="button" className="btn primary" onClick={() => void save()} disabled={busy}>
           {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
           保存
+        </button>
+        <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
+          取消
         </button>
       </div>
     </div>

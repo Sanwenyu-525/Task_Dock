@@ -612,6 +612,14 @@ function PageEditor({
           <>
             <Pressable
               accessibilityRole="button"
+              style={[styles.editorButton, styles.editorButtonPrimary, { backgroundColor: tokens.accentFill }]}
+              onPress={() => void applyCrop()}
+              disabled={busy}
+            >
+              <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>应用裁剪</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               style={[styles.editorButton, styles.editorButtonNeutral, { backgroundColor: tokens.inkBorder }]}
               onPress={() => {
                 setCropActive(false);
@@ -619,14 +627,6 @@ function PageEditor({
               }}
             >
               <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>取消裁剪</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.editorButton, styles.editorButtonPrimary, { backgroundColor: tokens.accentFill }]}
-              onPress={() => void applyCrop()}
-              disabled={busy}
-            >
-              <Text style={[styles.editorButtonText, { color: tokens.onInk }]}>应用裁剪</Text>
             </Pressable>
           </>
         ) : (

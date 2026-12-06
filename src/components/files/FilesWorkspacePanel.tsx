@@ -3192,11 +3192,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         ariaLabel={t("fw.template.saveTitle")}
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setSaveTemplateOpen(false)}>
-              {t("common.cancel")}
-            </button>
             <button type="button" className="btn primary" disabled={!templateName.trim()} onClick={() => void submitSaveTemplate()}>
               {t("common.confirm")}
+            </button>
+            <button type="button" className="btn" onClick={() => setSaveTemplateOpen(false)}>
+              {t("common.cancel")}
             </button>
           </>
         }
@@ -3324,9 +3324,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         ariaLabel={t("fw.template.applyTitle", { name: templatePending?.name ?? "" })}
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setTemplatePending(null)}>
-              {t("common.cancel")}
-            </button>
             <button type="button" className="btn" onClick={() => void saveThenApplyTemplate()}>
               {t("fw.template.saveThenApply")}
             </button>
@@ -3338,6 +3335,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
               }}
             >
               {t("fw.template.applyConfirm")}
+            </button>
+            <button type="button" className="btn" onClick={() => setTemplatePending(null)}>
+              {t("common.cancel")}
             </button>
           </>
         }

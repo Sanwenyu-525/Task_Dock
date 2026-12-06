@@ -298,6 +298,7 @@ function ScopedContainers({ projectId, projectRevision, activePlanId, readOnly, 
       </>}
       confirmLabel={choice.kind === "create" ? (pending ? "核实并继续" : "创建并激活")
         : choice.kind === "abandon" ? "确认放弃" : choice.kind === "restore" ? "确认恢复" : "确认激活"}
+      confirmFirst={choice.kind === "create"}
       onCancel={() => { if (!saving) { setChoice(null); setWriteError(null); } }}
       onConfirm={() => void submit()} />}
   </section>;

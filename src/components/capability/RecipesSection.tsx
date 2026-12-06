@@ -473,9 +473,6 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
         size="md"
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setImportOpen(false)}>
-              {t("common.cancel")}
-            </button>
             <button
               type="button"
               className="btn primary"
@@ -483,6 +480,9 @@ export default function RecipesSection({ active = true }: { active?: boolean }) 
               onClick={() => void importRecipe()}
             >
               {t("cap.import")}
+            </button>
+            <button type="button" className="btn" onClick={() => setImportOpen(false)}>
+              {t("common.cancel")}
             </button>
           </>
         }

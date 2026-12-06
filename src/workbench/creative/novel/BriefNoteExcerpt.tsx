@@ -95,13 +95,13 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
   return (
     <Dialog open onClose={onClose} title="从本书笔记摘录" size="lg" dismissOnScrim={false} footer={
       <>
-        <button type="button" className="btn" onClick={onClose}>取消</button>
         <button type="button" className="btn primary" disabled={!canAppend} onClick={() => {
           if (!canAppend || !field || !target) return;
           onChange({ ...draft, [field]: result });
           onNotice("info", `已追加到「${target.label}」草稿，请保存企划。`);
           onClose();
         }}>确认追加到草稿</button>
+        <button type="button" className="btn" onClick={onClose}>取消</button>
       </>
     }>
       <div className="novel-spb-card-body">

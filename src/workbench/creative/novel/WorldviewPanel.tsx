@@ -1179,7 +1179,6 @@ export function WorldviewPanel({
 
               <div className="novel-form-actions">
                 {(saveError || editor.problem) && selectedId && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void editor.reread()}>重新读取{ctxNoun}</button>}
-                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardWorldviewEdits}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn"
@@ -1188,6 +1187,7 @@ export function WorldviewPanel({
                 >
                   {saving ? "保存中…" : `保存${ctxNoun}`}
                 </button>
+                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardWorldviewEdits}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn-ghost is-danger"

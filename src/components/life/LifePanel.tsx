@@ -1120,12 +1120,12 @@ export default function LifePanel() {
         size="md"
         footer={
           <>
-            <button type="button" className="btn sm" disabled={saving} onClick={() => setForm(null)}>
-              取消
-            </button>
             <button type="button" className="btn sm primary" disabled={saving} onClick={() => void savePurchase()}>
               {saving ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
               保存
+            </button>
+            <button type="button" className="btn sm" disabled={saving} onClick={() => setForm(null)}>
+              取消
             </button>
           </>
         }
@@ -1265,12 +1265,12 @@ export default function LifePanel() {
         size="md"
         footer={
           <>
-            <button type="button" className="btn sm" disabled={linking} onClick={() => setLinkDialogOpen(false)}>
-              取消
-            </button>
             <button type="button" className="btn sm primary" disabled={linking || receiptChoicesLoading || !shelfChoiceId} onClick={() => void saveLink()}>
               {linking ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
               关联
+            </button>
+            <button type="button" className="btn sm" disabled={linking} onClick={() => setLinkDialogOpen(false)}>
+              取消
             </button>
           </>
         }

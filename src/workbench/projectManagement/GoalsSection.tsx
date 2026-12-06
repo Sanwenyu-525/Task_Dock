@@ -497,11 +497,11 @@ export default function GoalsSection({
             </p>
           ) : null}
           <div className="pm-form-actions">
-            <button type="button" className="ws-btn ws-btn-quiet" disabled={saving} onClick={closeEditor}>
-              取消
-            </button>
             <button type="button" className="ws-btn ws-btn-primary" disabled={saving} onClick={() => void submit()}>
               {saving ? "保存中…" : editor.mode === "create" ? "创建目标" : "保存修改"}
+            </button>
+            <button type="button" className="ws-btn ws-btn-quiet" disabled={saving} onClick={closeEditor}>
+              取消
             </button>
           </div>
         </div>

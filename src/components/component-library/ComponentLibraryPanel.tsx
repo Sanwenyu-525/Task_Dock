@@ -738,9 +738,6 @@ export default function ComponentLibraryPanel() {
         size="sm"
         footer={
           <>
-            <button type="button" className="btn sm cl-ghost" onClick={() => setPendingAdd(null)}>
-              {t("cl.add.cancel")}
-            </button>
             <button
               type="button"
               className="btn sm primary"
@@ -752,6 +749,9 @@ export default function ComponentLibraryPanel() {
               onClick={() => void confirmAddProject()}
             >
               {t("cl.add.confirm")}
+            </button>
+            <button type="button" className="btn sm cl-ghost" onClick={() => setPendingAdd(null)}>
+              {t("cl.add.cancel")}
             </button>
           </>
         }

@@ -67,10 +67,10 @@ export default function RebindSourceButton({ source, projectId, disabled, onRebo
     {!pending && error && <span role="alert">{error}</span>}
     <Dialog open={Boolean(pending)} onClose={() => { if (!busy) { setPending(null); setError(null); } }}
       title={t("cl.rebind.title")} size="sm" footer={<>
-        <button type="button" className="btn sm cl-ghost" disabled={busy} onClick={() => { setPending(null); setError(null); }}>{t("cl.add.cancel")}</button>
         <button type="button" className="btn sm primary" disabled={busy || !pending?.probe.supported} onClick={() => void confirm()}>
           {busy ? t("cl.rebind.binding") : t("cl.rebind.confirm")}
         </button>
+        <button type="button" className="btn sm cl-ghost" disabled={busy} onClick={() => { setPending(null); setError(null); }}>{t("cl.add.cancel")}</button>
       </>}>
       <div className="cl-add-dialog">
         <p>{t("cl.rebind.detail", { name: source.name })}</p>

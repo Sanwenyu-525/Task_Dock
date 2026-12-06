@@ -281,9 +281,6 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
       onDiscard={discardAndLeave}
       actions={
         <>
-          <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
-            取消
-          </button>
           <button
             type="button"
             className="btn primary"
@@ -292,6 +289,9 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
           >
             {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
             保存
+          </button>
+          <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
+            取消
           </button>
         </>
       }
@@ -470,9 +470,6 @@ export function FeatureEditorView({
       onDiscard={discardAndLeave}
       actions={
         <>
-          <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
-            取消
-          </button>
           <button
             type="button"
             className="btn primary"
@@ -481,6 +478,9 @@ export function FeatureEditorView({
           >
             {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
             {feature ? "保存" : "创建"}
+          </button>
+          <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
+            取消
           </button>
         </>
       }
@@ -670,9 +670,6 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
       onDiscard={discardAndLeave}
       actions={
         <>
-          <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
-            取消
-          </button>
           <button
             type="button"
             className="btn primary"
@@ -681,6 +678,9 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
           >
             {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
             {milestone ? "保存" : "创建"}
+          </button>
+          <button type="button" className="btn" onClick={requestLeave} disabled={busy}>
+            取消
           </button>
         </>
       }

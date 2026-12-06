@@ -104,7 +104,6 @@ export function NovelCandidateDialog({ noteId, title, original, onClose }: {
       <button type="button" className="btn" onClick={() => setDiscard(false)}>继续编辑</button>
       <button type="button" className="btn" onClick={onClose}>放弃修改并关闭</button>
     </> : <>
-      <button type="button" className="btn" disabled={busy} onClick={close}>返回笔记</button>
       {base && !adopted && <>
         <button type="button" className="btn" disabled={busy || !reason.trim()} onClick={() => void persist("shelved")}>搁置想法</button>
         <button type="button" className="btn" disabled={busy} onClick={() => void persist("candidate")}>
@@ -114,6 +113,7 @@ export function NovelCandidateDialog({ noteId, title, original, onClose }: {
       </>}
       {adopted && base?.projectId && <button type="button" className="btn primary" disabled={busy}
         onClick={() => { if (base.projectId) void openProject(base.projectId); }}>打开小说项目</button>}
+      <button type="button" className="btn" disabled={busy} onClick={close}>返回笔记</button>
     </>
   }>
     <div className="novel-candidate" onChange={() => setMessage("")} onKeyDown={(event) => {

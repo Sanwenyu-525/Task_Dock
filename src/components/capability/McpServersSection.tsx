@@ -344,11 +344,11 @@ export default function McpServersSection({ active = true }: { active?: boolean 
         size="md"
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setDialog(null)}>
-              {t("common.cancel")}
-            </button>
             <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
               {t("cap.save")}
+            </button>
+            <button type="button" className="btn" onClick={() => setDialog(null)}>
+              {t("common.cancel")}
             </button>
           </>
         }

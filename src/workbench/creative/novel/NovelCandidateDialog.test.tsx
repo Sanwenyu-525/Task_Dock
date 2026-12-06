@@ -57,6 +57,9 @@ it("在主窗口等工作台导航成功后才关闭选题", async () => {
 
 it("写样稿不会改原想法，采用时先保存已编辑样稿，再用新版本建书", async () => {
   await show();
+  const save = screen.getByRole("button", { name: "保存试写" });
+  const back = screen.getByRole("button", { name: "返回笔记" });
+  expect(save.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   enter("试写样稿", "  钟声响了。\n\n第二段");
   expect((screen.getByRole("button", { name: "采用并立项" }) as HTMLButtonElement).disabled).toBe(true);
   enter("决定原因", "开篇冲突清楚");

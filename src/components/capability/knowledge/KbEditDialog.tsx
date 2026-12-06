@@ -106,11 +106,11 @@ export default function KbEditDialog({
       size="sm"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void submit()}>
             {t("cap.save")}
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            {t("common.cancel")}
           </button>
         </>
       }

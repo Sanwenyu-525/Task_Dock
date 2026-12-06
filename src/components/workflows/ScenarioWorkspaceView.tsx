@@ -758,10 +758,10 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
           {refError ? <p className="wf-error-text" role="status">{refError}</p> : null}
           {viewError || error ? <p className="wf-error-text" role="alert">{viewError ?? error}</p> : null}
           <div className="wf-editor-actions">
-            <button type="button" className="btn" onClick={requestLeave} disabled={saving}>取消</button>
             <button type="button" className="btn primary" onClick={() => void saveDraft()} disabled={saving || !draft.name.trim()}>
               {saving ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null} 保存场景
             </button>
+            <button type="button" className="btn" onClick={requestLeave} disabled={saving}>取消</button>
           </div>
         </div>
       </section>

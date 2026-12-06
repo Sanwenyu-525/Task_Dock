@@ -218,11 +218,11 @@ export default function ImportDialog({
       size="md"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
-            {report ? t("common.close") : t("common.cancel")}
-          </button>
           <button type="button" className="btn primary" disabled={busyNow} onClick={() => void submit()}>
             {t("cap.import")}
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            {report ? t("common.close") : t("common.cancel")}
           </button>
         </>
       }

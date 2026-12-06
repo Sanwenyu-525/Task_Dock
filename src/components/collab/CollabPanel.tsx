@@ -883,9 +883,6 @@ export default function CollabPanel() {
         size="md"
         footer={
           <>
-            <button className="btn ghost small" onClick={() => setVisualDialog(null)}>
-              取消
-            </button>
             <button
               className="btn small"
               disabled={visualBusy}
@@ -901,6 +898,9 @@ export default function CollabPanel() {
               {visualDraft.kind === "static_image" || visualDraft.kind === "bug_annotation"
                 ? "选择图片并创建"
                 : "创建并编辑"}
+            </button>
+            <button className="btn ghost small" onClick={() => setVisualDialog(null)}>
+              取消
             </button>
           </>
         }
@@ -990,15 +990,15 @@ export default function CollabPanel() {
         size="sm"
         footer={
           <>
-            <button className="btn ghost small" onClick={() => setVisualDialog(null)}>
-              取消
-            </button>
             <button
               className="btn small"
               disabled={visualBusy}
               onClick={() => void handleImportVisual(visualDraft.kind === "bug_annotation" ? "bug_annotation" : "static_image")}
             >
               {visualBusy ? <Loader2 size={14} className="spin" /> : <ImagePlus size={14} />} 选择文件并创建
+            </button>
+            <button className="btn ghost small" onClick={() => setVisualDialog(null)}>
+              取消
             </button>
           </>
         }

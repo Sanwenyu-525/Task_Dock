@@ -3714,9 +3714,6 @@ export default function WorkbenchShell() {
         ariaLabel={t("workbench.newProject")}
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setCreateOpen(false)}>
-              {t("common.cancel")}
-            </button>
             <button
               type="button"
               className="btn primary"
@@ -3724,6 +3721,9 @@ export default function WorkbenchShell() {
               onClick={() => void submitCreateProject()}
             >
               {createBusy ? t("common.loading") : t("common.confirm")}
+            </button>
+            <button type="button" className="btn" onClick={() => setCreateOpen(false)}>
+              {t("common.cancel")}
             </button>
           </>
         }
@@ -3975,6 +3975,7 @@ export default function WorkbenchShell() {
           title="工作目录不存在"
           detail="工作目录当前不存在，仍要保存吗？"
           confirmLabel="仍然保存"
+          confirmFirst
           cancelLabel={t("common.cancel")}
           onConfirm={() => settleOfflineRoot(true)}
           onCancel={() => settleOfflineRoot(false)}

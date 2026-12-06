@@ -43,6 +43,25 @@ export function ManuscriptDeleteDialog({
   onConfirm,
   onReloadImpact,
 }: ManuscriptDeleteDialogProps) {
+  const confirmButton = (
+    <button
+      key="confirm"
+      type="button"
+      className="ws-btn ws-btn-danger"
+      disabled={blocked}
+      onClick={() => onConfirm(false)}
+    >
+      {busy ? (
+        <>
+          <Loader2 size={11} className="ws-spin" /> 删除中…
+        </>
+      ) : info.dirty ? (
+        "保存正文并更新影响"
+      ) : (
+        "删除"
+      )}
+    </button>
+  );
   return (
     <Dialog
       open
@@ -53,6 +72,7 @@ export function ManuscriptDeleteDialog({
       ariaLabel={info.kind === "chapter" ? "确认删除章节" : "确认删除卷"}
       footer={
         <>
+          {info.dirty && confirmButton}
           <button type="button" className="ws-btn" disabled={busy} onClick={onClose}>
             取消
           </button>
@@ -66,22 +86,7 @@ export function ManuscriptDeleteDialog({
               丢弃草稿并删除
             </button>
           )}
-          <button
-            type="button"
-            className="ws-btn ws-btn-danger"
-            disabled={blocked}
-            onClick={() => onConfirm(false)}
-          >
-            {busy ? (
-              <>
-                <Loader2 size={11} className="ws-spin" /> 删除中…
-              </>
-            ) : info.dirty ? (
-              "保存正文并更新影响"
-            ) : (
-              "删除"
-            )}
-          </button>
+          {!info.dirty && confirmButton}
         </>
       }
     >

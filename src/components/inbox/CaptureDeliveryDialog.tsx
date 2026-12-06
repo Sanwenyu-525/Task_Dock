@@ -187,9 +187,6 @@ export default function CaptureDeliveryDialog({
           )}
 
           <div className="capture-deliver-actions">
-            <button type="button" className="btn sm" disabled={busy} onClick={handleClose}>
-              {t("capture.deliver.cancel")}
-            </button>
             {failedItems.length > 0 ? (
               <button
                 type="button"
@@ -209,6 +206,9 @@ export default function CaptureDeliveryDialog({
                 <FolderInput size={12} /> {t("capture.deliver.submit", { count: captureIds.length })}
               </button>
             )}
+            <button type="button" className="btn sm" disabled={busy} onClick={handleClose}>
+              {t("capture.deliver.cancel")}
+            </button>
           </div>
         </div>
       )}

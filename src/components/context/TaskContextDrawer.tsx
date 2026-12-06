@@ -804,9 +804,6 @@ export default function TaskContextDrawer() {
                     已选 {captureSelected.size} / {captureWindows.length}
                   </span>
                   <span className="flex-spacer" />
-                  <button type="button" className="btn" onClick={() => setCaptureOpen(false)}>
-                    取消
-                  </button>
                   <button
                     type="button"
                     className="btn primary"
@@ -814,6 +811,9 @@ export default function TaskContextDrawer() {
                     disabled={busy === "capture" || captureSelected.size === 0}
                   >
                     保存现场
+                  </button>
+                  <button type="button" className="btn" onClick={() => setCaptureOpen(false)}>
+                    取消
                   </button>
                 </div>
               </section>

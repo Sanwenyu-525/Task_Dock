@@ -116,9 +116,6 @@ export default function NoteShelfLinkDialog({
       dismissOnScrim={!busy}
       footer={
         <>
-          <button type="button" className="btn sm" disabled={busy} onClick={onClose}>
-            {t("notes.shelfDialog.cancel")}
-          </button>
           <button
             type="button"
             className="btn primary sm"
@@ -127,6 +124,9 @@ export default function NoteShelfLinkDialog({
           >
             {busy ? <Loader2 size={12} className="notes-spin" /> : <Link2 size={12} />}
             {t("notes.shelfDialog.confirm", { count: selectedCount })}
+          </button>
+          <button type="button" className="btn sm" disabled={busy} onClick={onClose}>
+            {t("notes.shelfDialog.cancel")}
           </button>
         </>
       }

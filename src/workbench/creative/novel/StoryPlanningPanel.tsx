@@ -473,10 +473,10 @@ function OutlineBoard({
                   </p>
                 )}
                 <div className="novel-form-actions">
-                  <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardOutlineEdits}>放弃修改</button>
                   <button type="button" className="novel-btn" disabled={blocked || conflict} onClick={() => void save()}>
                     {saving ? "保存中…" : creating ? "创建节点" : "保存节点"}
                   </button>
+                  <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardOutlineEdits}>放弃修改</button>
                   {!creating && selected && (
                     <>
                       <button

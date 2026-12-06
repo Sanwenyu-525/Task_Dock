@@ -3703,11 +3703,11 @@ export default function FilePane({
         ariaLabel={dialog?.kind === "rename" ? t("fw.menu.rename") : t("fw.dialog.createTitle")}
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setDialog(null)}>
-              {t("common.cancel")}
-            </button>
             <button type="button" className="btn primary" disabled={!dialogInput.trim()} onClick={() => void submitDialog()}>
               {t("common.confirm")}
+            </button>
+            <button type="button" className="btn" onClick={() => setDialog(null)}>
+              {t("common.cancel")}
             </button>
           </>
         }

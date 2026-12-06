@@ -36,14 +36,14 @@ export default function VisualCreateDialog({
       size="sm"
       footer={
         <>
-          <button className="btn ghost small" onClick={onClose}>
-            取消
-          </button>
           <button className="btn ghost small" onClick={() => onCreate("blank")} disabled={busy}>
             空白画布
           </button>
           <button className="btn small" onClick={() => onCreate("sample")} disabled={busy}>
             <Sparkles size={14} /> 使用示例
+          </button>
+          <button className="btn ghost small" onClick={onClose}>
+            取消
           </button>
         </>
       }

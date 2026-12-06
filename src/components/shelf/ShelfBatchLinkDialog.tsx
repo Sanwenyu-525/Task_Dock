@@ -136,9 +136,6 @@ export default function ShelfBatchLinkDialog({
       ariaLabel="批量关联项目或任务"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
           <button
             type="button"
             className="btn primary"
@@ -147,6 +144,9 @@ export default function ShelfBatchLinkDialog({
           >
             {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Link2 size={14} aria-hidden="true" />}
             关联 {ids.length} 项
+          </button>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+            取消
           </button>
         </>
       }

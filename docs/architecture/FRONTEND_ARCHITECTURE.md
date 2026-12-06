@@ -58,6 +58,7 @@
 - 使用公共控件的窗口与组件库预览从 `src/windowControlStyles.ts` 引入主题、flat、Token 和控件结构。各窗口入口负责自己的骨架与专用样式。右键菜单和标签提示沿用轻量样式链。完整顺序由 [入口契约测试](../../src/styles-entry-contract.test.ts) 校验。
 - `html[data-preset|data-theme|data-material]` 三正交维度；组件 CSS 只引用语义变量。材质用实际生效值 `materialInfo.resolved`。
 - 新弹层接入 `src/lib/overlayStack.ts`，一次按键只关一层；图标按钮有 `aria-label`，提示用 `data-tip`。
+- 同一操作栏内，保存、创建或提交表单的按钮排在取消、关闭或放弃本次编辑的按钮之前。按 JSX 顺序布局，让视觉与 Tab 顺序一致。使用 `ConfirmDialog` 确认保存或提交时传 `confirmFirst`，其余确认框沿用默认顺序。
 - 不写原生 `<select>` 或裸 `z-index`，不绕过统一组件与弹层栈；控件提示不用 `title`。
 - 覆盖深/浅主题、两套视觉预设、DPI、遮挡、焦点/键盘/Escape；长文本截断或换行
   （`-webkit-line-clamp` 必须与 `overflow:hidden` 同声明），尊重 `prefers-reduced-motion`。

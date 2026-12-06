@@ -111,9 +111,9 @@ function TaskPicker({ workspaceProjectId, busy, failure, onConfirm, onClose }: {
   const matching = query.rows.filter((row) => row.title.toLowerCase().includes(filter.trim().toLowerCase()));
   const eligible = matching.some((task) => task.id === taskId);
   return <Dialog open title="关联已有研发任务" onClose={onClose} dismissOnScrim={!busy}
-    footer={<><button type="button" className="btn sm" onClick={onClose} disabled={busy}>取消</button>
-      <button type="button" className="btn sm primary" disabled={!eligible || busy}
-        onClick={() => onConfirm(taskId, relation)}>{busy ? "正在关联…" : "确认关联"}</button></>}>
+    footer={<><button type="button" className="btn sm primary" disabled={!eligible || busy}
+        onClick={() => onConfirm(taskId, relation)}>{busy ? "正在关联…" : "确认关联"}</button>
+      <button type="button" className="btn sm" onClick={onClose} disabled={busy}>取消</button></>}>
     <div className="feature-task-trace-picker">
       {query.kind === "loading" && <p role="status">正在读取项目任务…</p>}
       {query.kind === "error" && <p role="alert">任务读取失败：{query.message} <button className="btn sm" onClick={reload}>重试</button></p>}

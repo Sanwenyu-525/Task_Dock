@@ -240,9 +240,6 @@ export default function ProjectLayoutEditor({
       size="sm"
       footer={
         <>
-          <button type="button" className="ws-btn" onClick={onClose} disabled={saving}>
-            取消
-          </button>
           <button
             type="button"
             className="ws-btn ws-btn-primary"
@@ -250,6 +247,9 @@ export default function ProjectLayoutEditor({
             disabled={archived || saving}
           >
             {saving ? "保存中…" : "保存布局"}
+          </button>
+          <button type="button" className="ws-btn" onClick={onClose} disabled={saving}>
+            取消
           </button>
         </>
       }

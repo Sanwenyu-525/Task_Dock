@@ -89,6 +89,8 @@ export interface ConfirmDialogProps {
   detail?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** 确认按钮用于保存或提交表单时，将它排在取消按钮之前。 */
+  confirmFirst?: boolean;
   danger?: boolean;
   busy?: boolean;
   onConfirm: () => void;
@@ -102,11 +104,37 @@ export function ConfirmDialog({
   detail,
   confirmLabel = i18n("dialog.confirm"),
   cancelLabel = i18n("dialog.cancel"),
+  confirmFirst = false,
   danger = false,
   busy = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const cancelButton = (
+    <button
+      key="cancel"
+      type="button"
+      className="btn"
+      onClick={onCancel}
+      disabled={busy}
+      data-autofocus={danger ? true : undefined}
+    >
+      {cancelLabel}
+    </button>
+  );
+  const confirmButton = (
+    <button
+      key="confirm"
+      type="button"
+      className={`btn ${danger ? "danger" : "primary"}`}
+      onClick={onConfirm}
+      disabled={busy}
+      data-autofocus={danger ? undefined : true}
+    >
+      {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+      {confirmLabel}
+    </button>
+  );
   return (
     <Dialog
       open={open}
@@ -121,29 +149,7 @@ export function ConfirmDialog({
           {title}
         </span>
       }
-      footer={
-        <>
-          <button
-            type="button"
-            className="btn"
-            onClick={onCancel}
-            disabled={busy}
-            data-autofocus={danger ? true : undefined}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className={`btn ${danger ? "danger" : "primary"}`}
-            onClick={onConfirm}
-            disabled={busy}
-            data-autofocus={danger ? undefined : true}
-          >
-            {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
-            {confirmLabel}
-          </button>
-        </>
-      }
+      footer={confirmFirst ? [confirmButton, cancelButton] : [cancelButton, confirmButton]}
     >
       {detail ? <p className="ui-confirm-detail">{detail}</p> : null}
     </Dialog>

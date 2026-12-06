@@ -103,9 +103,6 @@ export default function ShelfTagDialog({ open, ids, store, onClose, onDone }: Sh
       ariaLabel="批量添加或移除标签"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
           <button
             type="button"
             className="btn primary"
@@ -118,6 +115,9 @@ export default function ShelfTagDialog({ open, ids, store, onClose, onDone }: Sh
               <Tag size={14} aria-hidden="true" />
             )}
             {mode === "add" ? "添加标签" : "移除标签"}
+          </button>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+            取消
           </button>
         </>
       }

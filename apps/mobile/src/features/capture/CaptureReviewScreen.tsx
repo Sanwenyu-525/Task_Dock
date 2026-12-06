@@ -855,6 +855,14 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
       <View style={styles.toolRow}>
         {cropActive ? (
           <>
+            <PressableScale
+              accessibilityLabel="应用裁剪"
+              onPress={() => void applyCrop()}
+              style={styles.toolSlot}
+              contentStyle={[styles.toolButton, { backgroundColor: tokens.accentFill }]}
+            >
+              <Text style={[styles.toolText, { color: tokens.onAccent }]}>应用裁剪</Text>
+            </PressableScale>
             <Pressable
               accessibilityRole="button"
               style={[styles.toolSlot, styles.toolButton, { backgroundColor: tokens.track }]}
@@ -865,14 +873,6 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
             >
               <Text style={[styles.toolText, { color: tokens.textSoft }]}>取消裁剪</Text>
             </Pressable>
-            <PressableScale
-              accessibilityLabel="应用裁剪"
-              onPress={() => void applyCrop()}
-              style={styles.toolSlot}
-              contentStyle={[styles.toolButton, { backgroundColor: tokens.accentFill }]}
-            >
-              <Text style={[styles.toolText, { color: tokens.onAccent }]}>应用裁剪</Text>
-            </PressableScale>
           </>
         ) : (
           <>

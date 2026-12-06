@@ -204,9 +204,6 @@ export default function ShelfRulesDialog({ open, onClose }: ShelfRulesDialogProp
       ariaLabel="暂存架收集规则"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose} disabled={busy !== null}>
-            关闭
-          </button>
           <button
             type="button"
             className="btn"
@@ -235,6 +232,9 @@ export default function ShelfRulesDialog({ open, onClose }: ShelfRulesDialogProp
               <Play size={14} aria-hidden="true" />
             )}
             保存并应用
+          </button>
+          <button type="button" className="btn" onClick={onClose} disabled={busy !== null}>
+            关闭
           </button>
         </>
       }

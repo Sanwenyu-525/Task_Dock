@@ -61,12 +61,12 @@ export function useVisualDraftGuard(readSession: () => ReadVisualEditSession | n
   const dialog = prompt ? (
     <Dialog open title="当前画布有未保存修改" size="sm" dismissOnScrim={false} onClose={() => void choose("cancel")}
       footer={<>
+        <button type="button" className="btn primary small" disabled={saving} onClick={() => void choose("save")}>
+          {saving ? "正在保存…" : prompt.mode === "export" ? "保存并导出" : "保存并继续"}
+        </button>
         <button type="button" className="btn small" data-autofocus disabled={saving} onClick={() => void choose("cancel")}>取消</button>
         <button type="button" className="btn small" disabled={saving} onClick={() => void choose("secondary")}>
           {prompt.mode === "export" ? "导出已保存版本" : "放弃修改并继续"}
-        </button>
-        <button type="button" className="btn primary small" disabled={saving} onClick={() => void choose("save")}>
-          {saving ? "正在保存…" : prompt.mode === "export" ? "保存并导出" : "保存并继续"}
         </button>
       </>}>
       <p>{prompt.mode === "export" ? "未保存的草稿不会包含在已保存版本中。" : `请先决定如何处理草稿，再${prompt.action}。`}</p>

@@ -119,11 +119,11 @@ export default function WebsiteEditorDialog({
         <>
           <span className="browser-dialog-hint">{t("browser.dialog.urlHint")}</span>
           <div className="browser-dialog-actions">
-            <button type="button" className="btn" onClick={onClose} disabled={busy}>
-              {t("browser.dialog.cancel")}
-            </button>
             <button type="button" className="btn primary" onClick={() => void save()} disabled={busy}>
               {busy ? t("browser.dialog.saving") : t("browser.dialog.save")}
+            </button>
+            <button type="button" className="btn" onClick={onClose} disabled={busy}>
+              {t("browser.dialog.cancel")}
             </button>
           </div>
         </>

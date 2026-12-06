@@ -107,11 +107,11 @@ export default function TargetEditForm({
       <div className="wf-head-row">
         <h3 className="wf-title">编辑「{target.display_name}」</h3>
         <div className="wf-head-actions">
-          <button type="button" className="btn sm" onClick={requestClose} disabled={busy}>
-            取消
-          </button>
           <button type="button" className="btn primary sm" onClick={() => void save()} disabled={busy}>
             {busy ? "保存中…" : "保存"}
+          </button>
+          <button type="button" className="btn sm" onClick={requestClose} disabled={busy}>
+            取消
           </button>
         </div>
       </div>

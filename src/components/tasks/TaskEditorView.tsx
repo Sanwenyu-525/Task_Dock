@@ -1249,12 +1249,12 @@ export default function TaskEditorView({ task, defaultCategory, onClose }: TaskE
           </button>
         )}
         <div className="flex-spacer" />
-        <button className="btn" onClick={requestLeave} disabled={busy}>
-          取消
-        </button>
         <button className="btn primary" onClick={() => void onSave()} disabled={busy}>
           {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
           保存
+        </button>
+        <button className="btn" onClick={requestLeave} disabled={busy}>
+          取消
         </button>
       </div>
 

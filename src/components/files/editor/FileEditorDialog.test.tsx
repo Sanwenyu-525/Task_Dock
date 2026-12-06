@@ -343,6 +343,9 @@ describe("独立文件编辑器对话框", () => {
     await edit();
     fireEvent.click(screen.getAllByRole("button", { name: /^关闭$/ })[0]);
     expect(screen.getByRole("dialog", { name: "未保存的更改" })).toBeTruthy();
+    const save = screen.getByRole("button", { name: "保存并关闭", exact: true });
+    const discard = screen.getByRole("button", { name: "不保存并关闭", exact: true });
+    expect(save.compareDocumentPosition(discard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(close).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
     expect((screen.getByLabelText("文本编辑区域") as HTMLTextAreaElement).value).toBe("修改稿");

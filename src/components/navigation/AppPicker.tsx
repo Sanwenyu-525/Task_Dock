@@ -1442,7 +1442,6 @@ export default function AppPicker({
             </div>
 
             <div className="app-picker-page-foot">
-              <button className="btn sm" onClick={onClose}>取消</button>
               <span className="flex-spacer" />
               <button
                 className="btn primary sm"
@@ -1455,6 +1454,7 @@ export default function AppPicker({
                     ? `添加已选应用（${selectedKeys.size}）`
                     : "添加已选应用"}
               </button>
+              <button className="btn sm" onClick={onClose}>取消</button>
             </div>
           </>
         )}

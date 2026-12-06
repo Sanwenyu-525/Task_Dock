@@ -11,13 +11,15 @@
 //! 不断言列宽、换行或可见性等布局结论；后端命令全部 mock，store 用真实实例。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import {
   lifeDocumentLinkGet,
   lifeDocumentLinkDelete,
   lifeDocumentLinksList,
   lifeEventDetail,
+  lifeEventCreate,
+  lifeEventUpdate,
   lifeEventsRecent,
   lifeItemHistory,
   lifeItemsList,
@@ -227,6 +229,27 @@ afterEach(() => {
 });
 
 describe("LifePanel 生活页（A06 响应式）", () => {
+  it("记录购买先显示保存再显示取消，取消不提交记录", async () => {
+    render(<LifePanel />);
+    await screen.findAllByText("大米");
+    fireEvent.click(screen.getByRole("button", { name: "记录购买", exact: true }));
+
+    const dialog = screen.getByRole("dialog", { name: "记录购买" });
+    const actions = within(dialog).getAllByRole("button");
+    const save = within(dialog).getByRole("button", { name: "保存", exact: true });
+    const cancel = within(dialog).getByRole("button", { name: "取消", exact: true });
+    expect(actions.indexOf(save)).toBeLessThan(actions.indexOf(cancel));
+
+    fireEvent.change(within(dialog).getByLabelText("商品名称 *"), {
+      target: { value: "取消测试商品" },
+    });
+    fireEvent.click(cancel);
+
+    expect(screen.queryByRole("dialog", { name: "记录购买" })).toBeNull();
+    expect(lifeEventCreate).not.toHaveBeenCalled();
+    expect(lifeEventUpdate).not.toHaveBeenCalled();
+  });
+
   it("根节点接入页面查询容器，工具栏与统计卡片使用共享原语", async () => {
     render(<LifePanel />);
 
