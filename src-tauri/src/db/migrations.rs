@@ -158,6 +158,7 @@ impl MigrationTable {
                 table.push((134, include_str!("../commands/game_workspace/lifecycle/schema.sql")));
                 table.push((135, include_str!("../commands/game_workspace/lifecycle/artifact.sql")));
                 table.push((136, include_str!("../agent_access/domains/game/local_cli_replay.sql")));
+                table.push((137, include_str!("../commands/novel_exports/schema.sql")));
                 table
             });
         TABLE.as_slice()

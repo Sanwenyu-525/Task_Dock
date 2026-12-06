@@ -315,3 +315,21 @@ taskdock development item save --project-id <开发项目ID> --request-id <请�
 `novel chapter delete-impact --chapter-id ID` / `novel volume delete-impact --volume-id ID` 先取一致快照预览；随后 `chapter delete` / `volume delete` 使用 `--payload`，提供 id、expectedRevision、previewHash、confirm=true，并保留项目 ID 与注册 Agent 的 requestId。预览后目标版本或卷内章节变化会拒绝删除，要求重新预览。
 
 注册 Agent 的删除响应与业务同事务缓存，重放仍按当前授权检查；本机未注册身份不承诺跨进程幂等。能力矩阵、完整载荷语义和本批验证状态以[小说接入规范](../novel-workspace/10-Agent与外部接口接入规范.md)为准，不能将这些增量描述为全部小说业务已接通。
+
+### 小说 TXT 版本导出（2026-12-06）
+
+```powershell
+taskdock novel export create --project-id <小说项目ID> --payload '{"confirm":true}' --request-id <本次导出请求ID> --json
+taskdock novel export list --project-id <小说项目ID> --limit 50 --offset 0 --json
+taskdock novel export get --project-id <小说项目ID> --export-id <导出记录ID> --json
+```
+
+范围固定为全书的已保存章节，按创建时的一致快照生成 UTF-8 TXT，并保留当时的章节标题、顺序与正文版本清单。输出固定到**当前数据库文件所在目录**的 `novel-exports` 子目录；不接收任意路径、范围或格式参数，项目不需要绑定外部目录。`create` 载荷只允许 `confirm:true`，上限 1 KiB；不修改当前正文或覆盖已有输出文件。
+
+`novel.export.create` 要求 `projects.write`、项目授权和进行中项目；`TASKDOCK_CLI_READONLY=1` 禁止创建。`novel.export.list/get` 要求 `projects.read` 和项目授权，归档后仍可读取。三项操作仅开放 CLI，不自动开放 MCP、REST 或文件导入；`domain manifest/ops` 可发现。成功操作资源类型为 `novel.export`。
+
+创建与详情返回 `{record,chapters}`，其中 `record.filePath` 为实际输出路径；列表返回 `{items,total,truncated}`，统一信封提供分页，均不返回章节正文。章节清单包含当时的标题、卷标题、顺序以及正文快照 `revisionId/revisionNo/contentSha256`。文件缺失时，历史记录保留并通过 `fileExists` 反映。
+
+注册 Agent 与本机 CLI 使用原 `requestId` 重放时返回原导出记录，不创建第二份文件；撤权或归档后的写重放仍拒绝。文件写入、正文快照、导出历史和成功响应由同一业务事务协调，提交失败回收本次创建的文件。文件系统和 SQLite 不具备跨介质事务，进程强制终止时的边界以导出实现与测试文档为准。
+
+Breaking Change: No（新增三个 CLI 操作和对应 IPC）。本批真实 CLI、桌面与文件失败场景的验证状态统一记录在[小说接入规范](../novel-workspace/10-Agent与外部接口接入规范.md)。

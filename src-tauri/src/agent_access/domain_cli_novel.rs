@@ -4,6 +4,8 @@ use super::*;
 mod arcs_cli;
 #[path = "domain_cli_novel_continuity.rs"]
 mod continuity_cli;
+#[path = "domain_cli_novel_exports.rs"]
+mod exports_cli;
 #[path = "domain_cli_novel_manuscripts.rs"]
 mod manuscripts_cli;
 #[path = "domain_cli_novel_outline.rs"]
@@ -34,6 +36,9 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if sub == "export" {
+        return exports_cli::execute(db, principal, &project, &action, args, request_id, limit, offset, guard);
+    }
     if sub == "ref" && action != "list" {
         return refs_cli::execute(db, principal, &project, &action, args, request_id, guard);
     }

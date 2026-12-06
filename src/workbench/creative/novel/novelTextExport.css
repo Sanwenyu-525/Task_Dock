@@ -1,0 +1,60 @@
+.novel-pub > .novel-text-export {
+  flex: 0 0 auto;
+}
+.novel-text-export-history,
+.novel-text-export-detail {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  min-width: 0;
+}
+.novel-text-export p,
+.novel-text-export h4 {
+  margin: 0;
+}
+.novel-text-export-list,
+.novel-text-export-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.novel-text-export-item,
+.novel-text-export-versions li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.novel-text-export-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.novel-text-export-item:hover,
+.novel-text-export-item[aria-pressed="true"] {
+  background: var(--color-bg-hover);
+}
+.novel-text-export-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.novel-text-export-path,
+.novel-text-export-item span {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.novel-text-export-path {
+  user-select: text;
+}
+.novel-text-export-detail {
+  border-block-start: 1px solid var(--color-border-subtle);
+  padding-block-start: var(--space-3);
+}

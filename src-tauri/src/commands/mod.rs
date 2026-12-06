@@ -37,6 +37,8 @@ pub mod notes;
 pub mod novel_arcs_threads;
 pub mod novel_continuity;
 pub mod novel_delete_impact;
+pub mod novel_exports;
+pub mod novel_exports_ipc;
 pub mod novel_revisions;
 pub mod novel_sources;
 pub mod novel_story_planning;

@@ -25,6 +25,8 @@ use super::revision::{bump_revision_from, read_revision_snapshot};
 const MAX_CHAPTER_BYTES: usize = 256 * 1024;
 
 mod deletion;
+mod exports;
+pub use exports::{create_export, get_export, list_exports, CreateExportInput};
 pub use deletion::{delete_resource, preview_deletion, DeleteInput, DeleteKind};
 mod objects;
 pub use objects::{

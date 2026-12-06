@@ -2,6 +2,8 @@
 use super::*;
 #[path = "cli_novel_brief_tests.rs"]
 mod brief_tests;
+#[path = "cli_novel_export_tests.rs"]
+mod export_tests;
 #[path = "cli_novel_outline_reference_tests.rs"]
 mod outline_reference_tests;
 #[path = "cli_novel_outline_safety_tests.rs"]

@@ -60,6 +60,12 @@
 
 ## 6. CLI 接入清单与验收
 
+### TXT 版本导出增量
+
+新增 `novel_export_create/list/get` 三个 IPC，对应 `taskdock novel export create/list/get` 与 `novel.export.create/list/get`。全书范围、确认载荷、项目授权、受管输出路径、历史响应和同请求重放规则见[CLI 规范](../agent-workspace/cli-specification.md#小说-txt-版本导出2026-12-06)。创建同一事务固化各章版本、TXT 与导出清单；不接受调用方文件路径。IPC 复用相同核心，文件工作在阻塞线程执行。另有 UI 专用 `novel_export_open({projectId,exportId})`，按已登记记录验证路径与文件后交给默认文本编辑器，不开放 CLI 开窗或任意路径访问。
+
+本增量独立于下方 79 项固定业务基准和既有 36 场景验收；新增回归位于 `src-tauri/src/agent_access/cli_novel_export_tests.rs`。当前实现与验证由本轮导出专题同步，既有验收结论不自动证明本增量通过。
+
 目标：桌面现有小说业务全部具备可发现、可授权、可验证的 CLI 链路，不以部分基础读写作为完成条件。
 基准固定为2026-11-29启动接通任务时的79项小说IPC业务；下表用于逐项追踪业务覆盖，CLI 与 IPC 不要求一对一同名。
 通用项目、事项、任务关联和设置使用已有公共 CLI，并纳入桌面联合验收。出版导出、写作日历和计划中的 AI 辅助另由各专题跟踪。

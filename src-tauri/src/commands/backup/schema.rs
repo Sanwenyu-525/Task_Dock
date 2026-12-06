@@ -179,6 +179,9 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_review_rounds",
     "novel_review_issues",
     "novel_review_issue_history",
+    // v137：保留交付批次和章节版本清单；外部 TXT 本身不随 SQLite 数据段打包。
+    "novel_exports",
+    "novel_export_chapters",
     // 小说 Phase 5（v112）：连续性运行 → Finding → 证据/状态历史；只含检查结果，
     // 不复制正文。Finding 依赖章节/场景/项目，恢复顺序排在其依赖之后。
     "novel_continuity_runs",
@@ -1154,6 +1157,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["novel_review_issues"],
         true
     ),
+    rule!("novel_exports", "core", "all", 1950, &["workspace_projects"], true),
+    rule!("novel_export_chapters", "core", "all", 1951, &["novel_exports"], true),
     // 小说 Phase 5（v112）：运行记录只依赖项目；Finding 依赖项目/章节/场景；
     // 证据与历史依赖 Finding。顺序与 EXTENDED_TABLES 一致。
     rule!(

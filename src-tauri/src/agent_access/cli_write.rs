@@ -39,6 +39,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
     }
     let (action, kind) = match (group, sub, third) {
+        ("novel", "export", Some("create")) => ("novel.export.create", "novel.export"),
         ("project", "item", Some("save")) => ("workspace.item.save", "development.item"),
         ("project", "item", Some("delete")) => ("workspace.item.delete", "development.item"),
         ("project", "create", _) => ("project.create", "project"),

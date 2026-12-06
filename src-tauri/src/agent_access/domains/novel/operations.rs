@@ -36,6 +36,19 @@ const fn cli_write(
 
 /// 小说领域显式开放的操作；接口支持按每项声明，不默认扩大到所有入口。
 pub const OPERATIONS: &[DomainOperationDef] = &[
+    DomainOperationDef {
+        id: "novel.export.create",
+        domain: DomainKind::Novel,
+        access: OperationAccess::Write,
+        resource_kind: "novel.export",
+        permission: Capability::ProjectsWrite,
+        interfaces: &[Interface::Cli],
+        revision_required: false,
+        request_id_required: true,
+        max_payload_bytes: Some(1024),
+    },
+    cli_read("novel.export.list", "novel.export"),
+    cli_read("novel.export.get", "novel.export"),
     cli_read("novel.chapter.recent", "novel.chapter"),
     cli_read("novel.story_planning.summary", "novel.story_planning"),
     cli_read("novel.timeline.recent", "novel.timeline"),

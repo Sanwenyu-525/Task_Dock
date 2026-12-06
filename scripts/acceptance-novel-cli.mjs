@@ -22,14 +22,16 @@ import { verifyNovelArchive, verifySceneOrderAndDelete, verifyTimelineDelete } f
 import { verifyChapterRefSortAndDelete, verifyOverview, verifyRevisionDiff } from "./acceptance/novel-cli-overview-history-scenarios.mjs";
 import { verifyOutlineChanges, verifyTimelineAndSceneLinks } from "./acceptance/novel-cli-planning-links-scenarios.mjs";
 import { recordAuthoringNotes, verifyAuthoringHandoffs } from "./acceptance/novel-authoring-handoffs.mjs";
+import { verifyNovelTextExports } from "./acceptance/novel-text-exports.mjs";
 import { verifyNovelNotesRetrieval } from "./acceptance/novel-notes-retrieval.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" },
-  "authoring-only": { type: "boolean" }, "notes-only": { type: "boolean" }, help: { type: "boolean" },
+  "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
+  "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --notes-only]");
+  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only]");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
@@ -214,6 +216,14 @@ async function verifyWorkspace() {
       assert.equal(readDb("SELECT COUNT(*) AS count FROM notes").count, 2);
       return { novelProjects: after.count, notes: 2 };
     });
+  }
+  if (values["export-only"] || values["export-desktop-only"]) {
+    const name = "海上来信";
+    const project = cli("project", "create", "--name", name, "--kind", "novel", "--dir-mode", "metadata_only").project;
+    evidence.projectId = project.id;
+    workspace = await openWorkspace(dev, project.id);
+    return verifyNovelTextExports({ project, name, workspace, button, visible, until, cli, check, runDir,
+      desktopOnly: values["export-desktop-only"] });
   }
   const authoringNotes = await check("建书前用灵感与调研模板保存两条独立笔记",
     () => recordAuthoringNotes(dev.mainPage));

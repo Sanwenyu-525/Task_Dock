@@ -21,6 +21,7 @@ const bridgeApi = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", () => api);
+vi.mock("./exportIpc", () => ({ novelExportList: vi.fn(async () => ({ items: [], total: 0 })) }));
 vi.mock("../../../lib/bridge", () => ({
   novelChapterGet: bridgeApi.novelChapterGet,
 }));
@@ -229,7 +230,7 @@ describe("出版与交付面板", () => {
     expect(screen.queryByLabelText("目标完成率")).toBeNull();
   });
 
-  it("未接入导出：只读展示规划目标与未接入标签，不渲染可点击按钮、复选框或进度", async () => {
+  it("全书 TXT 有真实入口，其余格式与发布渠道保留只读状态", async () => {
     renderPanel();
     await waitFor(() => {
       expect(screen.getByTestId("publish-export-unavailable")).toBeTruthy();
@@ -239,7 +240,8 @@ describe("出版与交付面板", () => {
     expect(exportPanel.textContent).toContain("EPUB 电子书");
     expect(exportPanel.textContent).toContain("PDF 文档");
     expect(exportPanel.textContent).toContain("平台连载");
-    expect(exportPanel.querySelectorAll(".novel-pub-tag")).toHaveLength(7);
+    expect(screen.getByRole("button", { name: "导出全书 TXT" })).toBeTruthy();
+    expect(exportPanel.querySelectorAll(".novel-pub-tag")).toHaveLength(6);
 
     // 未接入区不得出现可操作控件、复选框或虚构的导出状态。
     expect(exportPanel.querySelector("button")).toBeNull();

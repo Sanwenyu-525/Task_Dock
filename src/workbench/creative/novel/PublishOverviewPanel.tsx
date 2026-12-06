@@ -6,7 +6,7 @@
 //!   失败时显示「读取失败」并提供局部重试，不落成空数组或 0；
 //! - 章节正文经既有 `novel_chapter_get` 命令读取（复用正文工作台同一包装链路），
 //!   预览区只做只读排版，不复制正文编辑器的保存/草稿逻辑；
-//! - 格式导出、批量导出、封面素材、发布与交付、版本「查看全部」等尚无接口的能力，
+//! - TXT 全书导出与章节版本清单走出版接口；其他格式、封面素材、渠道发布等尚无接口的能力，
 //!   一律以紧凑「未接入」信息展示，不渲染可点击假按钮，不模拟进度或成品文件；
 //! - 「在正文中打开本章」「新建卷·章节」走壳层导航机制跳转正文模块，不在出版页
 //!   伪造读取或保存命令；
@@ -52,6 +52,8 @@ import type { NovelChapterSummary, NovelOverviewStats } from "./types";
 import type { NovelManuscriptRevision } from "./revisionsReview";
 import { errorText, LoadError, ArchivedBanner } from "./shared";
 import { formatLocalizedDateTime } from "../../../i18n/format";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+import { NovelTextExportPanel } from "./NovelTextExportPanel";
 import "./publishOverview.css";
 
 /** 字数本地化：千分位，与概览面板同一口径。 */
@@ -85,7 +87,6 @@ const EXPORT_TARGETS = [
   { key: "epub", label: "EPUB 电子书", desc: "适合电子阅读器与主流阅读 App" },
   { key: "pdf", label: "PDF 文档", desc: "高保真排版，适合发布与归档" },
   { key: "docx", label: "DOCX 文档", desc: "便于二次编辑与协作" },
-  { key: "txt", label: "TXT 文本", desc: "纯文本格式，体积小、兼容性高" },
   { key: "ebook", label: "电子书发布", desc: "EPUB / MOBI 等渠道上架" },
   { key: "docs", label: "文档交付", desc: "DOCX / PDF 对外交付" },
   { key: "serial", label: "平台连载", desc: "同步至连载平台" },
@@ -96,6 +97,8 @@ interface VolumeSummary {
   title: string;
   sortOrder: number;
 }
+
+const PUBLISH_OPERATIONS = ["novel.volume", "novel.chapter", "novel.export"] as const;
 
 export interface PublishOverviewPanelProps extends CreativeModuleProps {
   /**
@@ -124,6 +127,7 @@ export function PublishOverviewPanel({
   const [revisionError, setRevisionError] = useState<string | null>(null);
   const [revisionLoading, setRevisionLoading] = useState(false);
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
+  const [readGeneration, setReadGeneration] = useState(0);
 
   // 章节正文预览：body 为 null 表示尚未取到；空串表示本章确无正文。
   const [body, setBody] = useState<string | null>(null);
@@ -283,6 +287,7 @@ export function PublishOverviewPanel({
       // 分卷 / 章节清单为 null 时不覆写、不以空数组冒充成功空态；保留既有列表，避免崩溃。
       if (Array.isArray(volumeResult?.volumes)) setVolumes(volumeResult.volumes);
       if (Array.isArray(chapterResult?.chapters)) setChapters(chapterResult.chapters);
+      setReadGeneration(n => n + 1);
 
       // 次要维度：企划题材与审校轮次失败不阻断主信息展示，但必须如实记录。
       void loadGenre(token);
@@ -323,6 +328,7 @@ export function PublishOverviewPanel({
     }
     void loadAll();
   }, [projectId, loadAll]);
+  useProjectOperationRefresh(projectId, PUBLISH_OPERATIONS, loadAll);
 
   // 默认选中最近编辑章节；章节列表变化后纠正失效选中。
   useEffect(() => {
@@ -332,19 +338,20 @@ export function PublishOverviewPanel({
     }
     setSelectedChapterId((current) => {
       if (current && chapters.some((chapter) => chapter.id === current)) return current;
-      return stats?.lastChapter?.chapterId ?? chapters[0].id;
+      const recent = stats?.lastChapter?.chapterId;
+      return chapters.find(ch => ch.id === recent)?.id ?? chapters[0].id;
     });
   }, [chapters, stats]);
 
   // 版本快照跟随选中章节；读取失败记录错误态，不假装「暂无版本快照」。
   useEffect(() => {
     void loadRevisions(selectedChapterId);
-  }, [selectedChapterId, loadRevisions]);
+  }, [selectedChapterId, loadRevisions, readGeneration]);
 
   // 正文预览跟随选中章节；读取失败记录局部错误，目录与其他区不受影响。
   useEffect(() => {
     void loadBody(selectedChapterId);
-  }, [selectedChapterId, loadBody]);
+  }, [selectedChapterId, loadBody, readGeneration]);
 
   const volumeMap = useMemo(() => {
     const map = new Map<string, VolumeSummary>();
@@ -444,9 +451,9 @@ export function PublishOverviewPanel({
     },
     {
       key: "export",
-      label: "导出与发布准备",
+      label: "渠道发布",
       state: "unavailable",
-      note: "导出与发布接口尚未接入，当前不生成成品文件。",
+      note: "电子书上架和平台连载尚未接入。",
     },
   ];
 
@@ -487,7 +494,7 @@ export function PublishOverviewPanel({
     <section className="novel-pub" aria-label="出版总览">
       <PageHeader
         title="出版与交付"
-        subtitle="浏览作品卷章结构与正文，核对出版准备项；导出、排版与发布交付将在对应接口接入后开放。"
+        subtitle="核对全书目录与正文，导出文本并查看每章的交付版本。"
         secondary={
           <button
             type="button"
@@ -600,6 +607,11 @@ export function PublishOverviewPanel({
               </dl>
             </div>
           </WorkspacePanel>
+
+          <NovelTextExportPanel key={projectId} projectId={projectId} archived={archived}
+            hasChapters={chapters.length > 0} readGeneration={readGeneration} onExported={() => {
+              if (projectRef.current === projectId) setReadGeneration(n => n + 1);
+            }} />
 
           {/* ── 主体：卷章目录（左）+ 正文预览（右） ──────────────── */}
           <WorkspaceSplit
@@ -955,12 +967,11 @@ export function PublishOverviewPanel({
               )}
             </WorkspacePanel>
 
-            <WorkspacePanel title="导出与发布" testId="publish-formats">
+            <WorkspacePanel title="其他格式与渠道" testId="publish-formats">
               <WorkspaceState
                 kind="unavailable"
                 density="inline"
-                title="导出与发布尚未接入"
-                hint="以下为规划中的交付目标；当前不会生成成品文件，也不展示导出状态。"
+                title="以下格式和发布渠道尚未接入"
                 testId="publish-export-unavailable"
               />
               <ul className="novel-pub-targets">

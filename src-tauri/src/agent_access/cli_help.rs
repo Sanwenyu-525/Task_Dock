@@ -121,6 +121,9 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel review-issue delete-impact --project-id ID --issue-id ID
   taskdock novel review-issue delete --project-id ID --payload JSON
   taskdock novel revision list --project-id ID --chapter-id ID [--limit N] [--offset N]
+  taskdock novel export create --project-id ID --payload '{"confirm":true}' [--request-id ID]
+  taskdock novel export list --project-id ID [--limit N] [--offset N]
+  taskdock novel export get --project-id ID --export-id ID
   taskdock novel revision get --project-id ID --revision-id ID
   taskdock novel revision create --project-id ID --payload JSON
   taskdock novel revision diff --project-id ID --chapter-id ID --from-revision-id ID [--to-revision-id ID]
@@ -236,7 +239,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     (
         "novel",
-        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review",
+        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|export",
         "小说领域：卷/章节/人物/世界观/引用",
     ),
     (

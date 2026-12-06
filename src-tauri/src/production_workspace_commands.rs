@@ -1,8 +1,12 @@
-//! 两个专业工作空间的桌面 IPC 在编译期并入统一的 Tauri handler。
+//! 专业工作空间的桌面 IPC 在编译期并入统一的 Tauri handler。
 
 macro_rules! with_production_workspace_commands {
     ($($other:tt)*) => {
         tauri::generate_handler![
+            commands::novel_exports_ipc::novel_export_create,
+            commands::novel_exports_ipc::novel_export_list,
+            commands::novel_exports_ipc::novel_export_get,
+            commands::novel_exports_ipc::novel_export_open,
             // 游戏 G1（v60）：引擎识别 / 资源 / 构建 / 测试
             commands::game_workspace::game_project_detect,
             commands::game_workspace::game_project_facts_get,
