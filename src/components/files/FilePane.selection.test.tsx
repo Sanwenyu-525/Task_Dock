@@ -374,6 +374,39 @@ describe("右键保留多选 / 未选项调整选择", () => {
 });
 
 describe("框选后多选拖拽保持整组", () => {
+  it("普通单击多选中的一项，按下保留整组，松开仅选中点击项并更新锚点", async () => {
+    await renderPane();
+    clickRow("file-00.txt");
+    clickRow("file-01.txt", true);
+    clickRow("file-02.txt", true);
+    const path = `${DIR}\\file-01.txt`;
+    const row = screen.getByRole("option", { name: /file-01\.txt/ });
+    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    expect(selectionPaths()).toHaveLength(3);
+    fireEvent.pointerUp(row, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    expect(useFilesWorkspaceStore.getState().selection["pane-1"]).toEqual({ paths: [path], anchor: path });
+    expect(screen.getAllByRole("option", { selected: true })).toEqual([row]);
+    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(row, { button: 0, pointerId: 1 });
+    expect(selectionPaths()).toEqual([path]);
+  });
+
+  it("中断单击保留多选，Ctrl 单击已选项只移除该项", async () => {
+    await renderPane();
+    clickRow("file-00.txt");
+    clickRow("file-01.txt", true);
+    clickRow("file-02.txt", true);
+    const row = screen.getByRole("option", { name: /file-01\.txt/ });
+    const pointer = { button: 0, pointerId: 1, clientX: 100, clientY: 100 };
+    fireEvent.pointerDown(row, pointer);
+    fireEvent.pointerCancel(window, pointer);
+    fireEvent.pointerUp(window, pointer);
+    expect(selectionPaths()).toHaveLength(3);
+    fireEvent.pointerDown(row, { ...pointer, ctrlKey: true });
+    fireEvent.pointerUp(row, { ...pointer, ctrlKey: true });
+    expect(selectionPaths()).toEqual([`${DIR}\\file-00.txt`, `${DIR}\\file-02.txt`]);
+  });
+
   it("Escape 取消框选时恢复按下前选择集合", async () => {
     await renderPane();
     const row0 = screen.getByText("file-00.txt").closest("[data-fw-path]")!;

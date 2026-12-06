@@ -533,13 +533,13 @@ export default function FilePane({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
   const stackInspector = Boolean(renderInspector) && shouldStackPreviewPane(bodyWidth);
-  const dragCandidate = useRef<{ x: number; y: number; entry: FsEntry | null; tabId: string | null; paneDrag: boolean } | null>(null);
+  const dragCandidate = useRef<{ pointerId: number; x: number; y: number; entry: FsEntry | null; tabId: string | null; paneDrag: boolean } | null>(null);
   /** 文件拖拽手势（与 FileList 的 marquee-* 通过命中目标互斥，不另建协调器）。 */
   const gestureRef = useRef<FilePointerGesture>("idle");
   /** 框选按下时的选择基准：一次拖拽期间 Ctrl/Shift 语义稳定，Escape 可完整恢复。 */
   const marqueeBaseRef = useRef<{ paths: string[]; anchor: string | null } | null>(null);
-  /** Ctrl 点击已选项的取消选择延迟到 pointerup；若随后形成拖拽则保留整组选择。 */
-  const pendingCtrlToggle = useRef<string | null>(null);
+  /** 已选项的普通单击或 Ctrl 单击在松开时生效，拖动仍使用整组选区。 */
+  const pendingClick = useRef<{ path: string; pointerId: number; action: "selectOnly" | "remove" } | null>(null);
   const lastZoneRef = useRef<FwDropZone | null>(null);
 
   /**
@@ -1100,7 +1100,7 @@ export default function FilePane({
         // 协调器会话结束（finish/cancel/Esc/失焦/离开文档）：候选指针一并回收，
         // 避免取消后残留的 pointerdown 候选在下次悬停移动时被误判成新拖拽。
         dragCandidate.current = null;
-        pendingCtrlToggle.current = null;
+        pendingClick.current = null;
         if (lastZoneRef.current) {
           lastZoneRef.current = null;
           onHoverZone(null);
@@ -1134,20 +1134,20 @@ export default function FilePane({
     paneDrag = false,
   ) => {
     if (e.button !== 0) return;
-    pendingCtrlToggle.current = null;
+    pendingClick.current = null;
     // 布局编辑模式只允许「拖动整个区域」，文件与标签拖拽全部暂停，避免争抢命中区域。
     if (layoutEditMode && !paneDrag) return;
-    dragCandidate.current = { x: e.clientX, y: e.clientY, entry, tabId, paneDrag };
+    dragCandidate.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, entry, tabId, paneDrag };
     gestureRef.current = paneDrag ? "file-drag-pending" : "file-drag-pending";
   };
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const cand = dragCandidate.current;
-      if (!cand || isFwDragging()) return;
+      if (!cand || cand.pointerId !== e.pointerId || isFwDragging()) return;
       if (Math.hypot(e.clientX - cand.x, e.clientY - cand.y) < DRAG_THRESHOLD_PX) return;
       dragCandidate.current = null;
-      pendingCtrlToggle.current = null;
+      pendingClick.current = null;
       gestureRef.current = "file-drag-active";
       if (cand.paneDrag) {
         startFwDrag({ kind: "pane", fromPaneId: paneId }, e.clientX, e.clientY, e);
@@ -1159,22 +1159,25 @@ export default function FilePane({
         startFwDrag({ kind: "files", paths, fromPaneId: paneId }, e.clientX, e.clientY, e);
       }
     };
-    const onUp = () => {
-      const pending = pendingCtrlToggle.current;
-      pendingCtrlToggle.current = null;
+    const onUp = (e: PointerEvent) => {
+      const pending = pendingClick.current;
+      const pointerId = pending?.pointerId ?? dragCandidate.current?.pointerId;
+      if (e.button !== 0 || (pointerId !== undefined && pointerId !== e.pointerId)) return;
+      pendingClick.current = null;
       dragCandidate.current = null;
       gestureRef.current = "idle";
       if (pending) {
         const current = store.getState().selection[paneId]?.paths ?? [];
-        const next = current.filter((p) => p !== pending);
+        if (!current.includes(pending.path)) return;
+        const next = pending.action === "selectOnly" ? [pending.path] : current.filter((p) => p !== pending.path);
         store.getState().setSelection(paneId, next, next[0] ?? null);
       }
     };
     // pointercancel / 窗口失焦在协调器会话建立前就可能发生；与 onUp 不同，
-    // 取消不兑现 Ctrl 点击的选择翻转，只回收候选指针（根因层关闭幻影拖拽窗口）。
+    // 取消时保留按下前的选区。
     const onCancel = () => {
       dragCandidate.current = null;
-      pendingCtrlToggle.current = null;
+      pendingClick.current = null;
       gestureRef.current = "idle";
     };
     window.addEventListener("pointermove", onMove);
@@ -1202,7 +1205,7 @@ export default function FilePane({
     if (e.ctrlKey || e.metaKey) {
       if (current.includes(path)) {
         // 已选项的 Ctrl 点击先不取消：若用户拖动则整组参与；真正点击（pointerup）时才移除。
-        pendingCtrlToggle.current = path;
+        if (e.button === 0) pendingClick.current = { path, pointerId: e.pointerId, action: "remove" };
         return;
       }
       store.getState().setSelection(paneId, [...current, path], path);
@@ -1218,9 +1221,9 @@ export default function FilePane({
       }
       store.getState().setSelection(paneId, [path], path);
     } else if (!current.includes(path)) {
-      // 普通点击只在「点到未选项」时变成单选；按下已选中的任意一项必须保留整组选择，
-      // 否则多选拖拽会在 pointerdown 时折叠成单文件（原生回归发现）。
       store.getState().setSelection(paneId, [path], path);
+    } else if (e.button === 0 && current.length > 1) {
+      pendingClick.current = { path, pointerId: e.pointerId, action: "selectOnly" };
     }
   };
 
