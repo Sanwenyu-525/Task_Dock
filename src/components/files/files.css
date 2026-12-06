@@ -418,7 +418,7 @@ html[data-theme="light"] .fw-root {
   padding-block-start: var(--space-1);
   padding-inline-end: var(--fw-tab-curve-width);
   min-height: 28px;
-  background: color-mix(in srgb, var(--color-brand) 7%, var(--color-bg-surface));
+  background: var(--color-fw-tabbar-bg, color-mix(in srgb, var(--color-brand) 7%, var(--color-bg-surface)));
 }
 
 .fw-pane-tabbar {
@@ -455,6 +455,7 @@ html[data-theme="light"] .fw-root {
 /* 当前标签以底部曲线接续下方的窗格表面。
    标签最小宽度 64px，空间不足时由标签栏横向滚动。 */
 .fw-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -465,7 +466,7 @@ html[data-theme="light"] .fw-root {
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   border: 1px solid transparent;
   border-bottom: none;
-  color: var(--text-secondary);
+  color: var(--color-fw-tab-text, var(--text-secondary));
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
@@ -474,14 +475,22 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-tab:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
+  background: var(--color-fw-tab-hover-bg, var(--surface-hover));
+  color: var(--color-fw-tab-selected-text, var(--text-primary));
+}
+
+.fw-tab[aria-selected="false"] + .fw-tab[aria-selected="false"]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-1-5);
+  inset-inline-start: calc(var(--fw-tab-curve-width) / -2);
+  border-inline-start: 1px solid var(--color-fw-tab-divider, var(--color-border-default));
+  pointer-events: none;
 }
 
 .fw-tab[aria-selected="true"] {
-  position: relative;
-  background: var(--color-bg-surface);
-  color: var(--text-primary);
+  background: var(--color-fw-tab-selected-bg, var(--color-bg-surface));
+  color: var(--color-fw-tab-selected-text, var(--text-primary));
   font-weight: 500;
 }
 
@@ -492,7 +501,7 @@ html[data-theme="light"] .fw-root {
   inset-block-end: 0;
   inline-size: calc(var(--fw-tab-curve-width) + 1px);
   block-size: var(--space-2-5);
-  background: var(--color-bg-surface);
+  background: var(--color-fw-tab-selected-bg, var(--color-bg-surface));
   /* 6×10px 贝塞尔曲线由水平转向垂直，向内多盖 1px 以消除接缝。 */
   clip-path: path("M 0 10 C 4 10 6 8 6 0 H 7 V 10 Z");
   pointer-events: none;
@@ -510,6 +519,12 @@ html[data-theme="light"] .fw-root {
 @media (forced-colors: active) {
   .fw-tab[aria-selected="true"] {
     border-inline-color: Highlight;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .fw-tab[aria-selected="false"] {
+    color: var(--text-primary);
   }
 }
 

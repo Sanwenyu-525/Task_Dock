@@ -476,6 +476,16 @@
     --c-danger: var(--color-error);
   }
 
+  /* 文件工作区目录标签 */
+  :root:not([data-theme="dark"]) {
+    --color-fw-tabbar-bg: #f5f5f7;
+    --color-fw-tab-selected-bg: #ffffff;
+    --color-fw-tab-text: #777b85;
+    --color-fw-tab-selected-text: #292b32;
+    --color-fw-tab-hover-bg: #ececf1;
+    --color-fw-tab-divider: #e9e9ed;
+  }
+
   /* 浅色预设微差：只动窗口底色与装饰光，不动卡片/文字/边框 */
   :root[data-preset="frosted"][data-theme="light"],
   :root[data-preset="frosted"]:not([data-theme]) {
