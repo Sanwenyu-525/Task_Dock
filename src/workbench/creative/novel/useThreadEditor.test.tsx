@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ novelStoryThreadSave:vi.fn(),novelStoryThreadLinksSet:vi.fn(),novelStoryThreadDelete:vi.fn() }));
+const api = vi.hoisted(() => ({ novelStoryThreadSave:vi.fn(),novelStoryThreadLinksSet:vi.fn(),novelStoryThreadDelete:vi.fn(),novelStoryThreadDeleteImpact:vi.fn() }));
 vi.mock("./ipc", () => api);
 import { useThreadEditor } from "./useThreadEditor";
 import type { NovelStoryThread } from "./arcsThreads";
@@ -106,5 +106,34 @@ describe("故事线编辑基线",()=>{
     h.rerender({project:"p1",archived:false,current:data()});
     await act(()=>old());
     expect(api.novelStoryThreadSave).not.toHaveBeenCalled();
+  });
+  it("创建版条目不能接受关联写入后的新版预览，补读后才可确认",async()=>{
+    const initial=data();const h=hook(initial);
+    const preview={projectId:"p1",target:{id:"t1",title:"钥匙",revision:2},impact:{links:1,statusHistory:1},previewHash:"latest-impact"};
+    api.novelStoryThreadDeleteImpact.mockResolvedValue(preview);
+    await act(()=>h.result.current.askDelete(thread));
+    expect(h.result.current.deleteTarget).toBeNull();
+    expect(h.result.current.saveError).toContain("未取得当前线索的删除影响");
+    expect(initial.reloadCore).toHaveBeenCalledTimes(1);
+    expect(api.novelStoryThreadDelete).not.toHaveBeenCalled();
+    const latest=data({threads:[{...thread,revision:2}],links:[savedLink],snapshotVersion:2});
+    h.rerender({project:"p1",archived:false,current:latest});
+    expect(h.result.current.links).toEqual([draftLink]);
+    await act(()=>h.result.current.askDelete(h.result.current.selected!));
+    expect(h.result.current.deleteTarget).toEqual(preview);
+  });
+  it("同版本等价快照回读保留线索删除确认及原始指纹",async()=>{
+    const latestThread={...thread,revision:2};
+    const h=hook(data({threads:[latestThread],links:[savedLink]}));
+    const preview={projectId:"p1",target:{id:"t1",title:"钥匙",revision:2},impact:{links:1,statusHistory:1},previewHash:"confirmed-impact"};
+    api.novelStoryThreadDeleteImpact.mockResolvedValue(preview);
+    await act(()=>h.result.current.askDelete(latestThread));
+    const confirmed=h.result.current.deleteTarget;
+    h.rerender({project:"p1",archived:false,current:data({threads:[{...latestThread}],links:[{...savedLink}],snapshotVersion:2})});
+    expect(h.result.current.deleteTarget).toBe(confirmed);
+    expect(api.novelStoryThreadDeleteImpact).toHaveBeenCalledTimes(1);
+    api.novelStoryThreadDelete.mockResolvedValue({ok:true});
+    await act(()=>h.result.current.deleteThread());
+    expect(api.novelStoryThreadDelete).toHaveBeenCalledExactlyOnceWith("p1","t1",2,"confirmed-impact");
   });
 });

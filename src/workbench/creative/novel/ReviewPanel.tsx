@@ -151,7 +151,7 @@ function SeverityIcon({ severity, size = 12 }: { severity: ReviewIssueSeverity; 
   }
 }
 
-export function ReviewPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+export function ReviewPanel({ projectId, archived, onNotice, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
   const data = useReviewData(projectId);
   const { snapshot, chapters, scenes, volumes, loading, loadError, auxError, load } = data;
   const [roundBase, setRoundBase] = useState<NovelReviewRound | null>(null);
@@ -177,6 +177,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const [refreshing, setRefreshing] = useState(false);
 
   const revSeqRef = useRef(0);
+  const consumedNavigationRef = useRef<string | null>(null);
   useEffect(() => {
     revSeqRef.current += 1;
     setSelectedRoundId(null); setSelectedIssueId(null);
@@ -488,6 +489,41 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const roundMissing = Boolean(roundBase && !rounds.some(row => row.id === roundBase.id));
   const issueMissing = Boolean(issueBase && !snapshot?.issues.some(row => row.id === issueBase.id));
   const parentMissing = issueEditing && !rounds.some(row => row.id === issueDraft.roundId);
+
+  useEffect(() => {
+    const request = navigationRequest;
+    if (!request || request.target.moduleId !== "review" || consumedNavigationRef.current === request.id) return;
+    const consume = () => {
+      consumedNavigationRef.current = request.id;
+      onNavigationConsumed?.(request.id);
+    };
+    if (Date.now() - request.createdAt >= 20_000) {
+      onNotice("info", "审校问题定位请求已过期，请重新打开该问题。");
+      consume();
+      return;
+    }
+    if (loading || !snapshot || loadError || !data.current()) return;
+    if (roundEditing || issueEditing || busy) {
+      onNotice("info", "当前审校草稿已保留，请先保存或取消，再重新打开目标问题。");
+      consume();
+      return;
+    }
+    const issueId = request.target.issueId;
+    const issue = snapshot.issues.find((row) => row.id === issueId && row.projectId === projectId);
+    const round = issue && rounds.find((row) => row.id === issue.roundId && row.projectId === projectId);
+    if (!issue || !round) {
+      onNotice("info", "目标审校问题或所属轮次已不存在，无法定位。");
+    } else {
+      clearIssueFilters();
+      setSelectedRoundId(round.id);
+      setRoundDraft(roundDraftFrom(round));
+      setSelectedIssueId(issue.id);
+      setIssueDraft(issueDraftFrom(issue));
+      setActionError(null);
+    }
+    consume();
+  }, [navigationRequest, loading, snapshot, loadError, data.current, projectId, rounds,
+    roundEditing, issueEditing, busy, clearIssueFilters, onNotice, onNavigationConsumed, setActionError]);
 
   const summary = snapshot?.summary;
   const risks = summary ? reviewRiskNotes(summary) : [];

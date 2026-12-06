@@ -5,6 +5,7 @@ import { STORY_BRIEF_STATUS_LABELS, type NovelStoryBrief } from "./storyPlanning
 import { Field, TagEditor } from "./shared";
 import { BRIEF_HELP, BRIEF_STATUS_OPTIONS, SpbMetaRow } from "./StoryBriefHelp";
 import { useStoryBriefEditor } from "./useStoryBriefEditor";
+import { BriefNoteExcerpt } from "./BriefNoteExcerpt";
 
 export function BriefForm({
   projectId,
@@ -76,6 +77,9 @@ export function BriefForm({
       {saveError && <div className="novel-banner novel-banner-error" role="alert">{saveError}</div>}
 
       {(saveError || conflict || missingVersion) && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void onSaved()}>重新读取企划（保留草稿）</button>}
+
+      {editing && <BriefNoteExcerpt key={projectId} projectId={projectId} draft={draft}
+        disabled={archived || saving || conflict || missingVersion} onChange={setDraft} onNotice={onNotice} />}
 
       <div className="novel-spb-grid">
         <div className="novel-spb-main">

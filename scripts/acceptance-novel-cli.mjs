@@ -21,12 +21,14 @@ import { verifyRelationshipConfirmation } from "./acceptance/novel-cli-relations
 import { verifyNovelArchive, verifySceneOrderAndDelete, verifyTimelineDelete } from "./acceptance/novel-cli-extended-scenarios.mjs";
 import { verifyChapterRefSortAndDelete, verifyOverview, verifyRevisionDiff } from "./acceptance/novel-cli-overview-history-scenarios.mjs";
 import { verifyOutlineChanges, verifyTimelineAndSceneLinks } from "./acceptance/novel-cli-planning-links-scenarios.mjs";
+import { recordAuthoringNotes, verifyAuthoringHandoffs } from "./acceptance/novel-authoring-handoffs.mjs";
 
 const { values } = parseArgs({ options: {
-  cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, help: { type: "boolean" },
+  cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" },
+  "authoring-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
-  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422");
+  console.log("node scripts/acceptance-novel-cli.mjs --cli <taskdock.exe> --gui <Dev exe> --origin http://localhost:1422 [--authoring-only]");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
@@ -149,6 +151,7 @@ async function check(name, run) {
   evidence.steps.push({ name, result });
   delete evidence.currentStep;
   console.log(`通过：${name}`);
+  return result;
 }
 
 function createNovelFixture(projectName) {
@@ -187,8 +190,10 @@ function createNovelFixture(projectName) {
     timelineRevision, sceneRevision, eventDraft, sceneDraft, event, scene, chapterScope, body, refs, rootNode, chapterNode };
 }
 
-try {
+async function verifyWorkspace() {
   const dev = await launchDev();
+  const authoringNotes = await check("建书前用灵感与调研模板保存两条独立笔记",
+    () => recordAuthoringNotes(dev.mainPage));
   const fixture = createNovelFixture("CLI 联合验收小说");
   const { project, scope, summary, patchProject, saveItem, saveNovel, volume, chapter, hero, world,
     timelineRevision, sceneRevision, eventDraft, sceneDraft, event, scene, chapterScope, body, refs, rootNode, chapterNode } = fixture;
@@ -196,6 +201,9 @@ try {
   const child = saveItem({ title: "测试子事项", stage: "验收", parent_id: item.id });
   evidence.projectId = project.id;
   workspace = await openWorkspace(dev, project.id);
+  if (values["authoring-only"]) {
+    return verifyAuthoringHandoffs({ workspace, button, visible, until, check, cli, runDir, authoringNotes, ...fixture });
+  }
   await button("项目设置", workspace.getByRole("main", { name: "工作空间" })).click({ timeout: 60000 });
 
   await check("项目设置双向更新与旧稿拒绝", async () => {
@@ -399,6 +407,11 @@ try {
   await verifyChapterRefSortAndDelete(context);
   await verifyOutlineChanges(context);
   await verifyTimelineAndSceneLinks(context);
+  await verifyAuthoringHandoffs({ ...context, runDir, authoringNotes });
+}
+
+try {
+  await verifyWorkspace();
   evidence.status = "passed";
 } catch (error) {
   evidence.status = "failed";

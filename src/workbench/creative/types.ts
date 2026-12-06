@@ -89,6 +89,7 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
  * 标题猜测目标。新增对象类型需扩展本联合，不允许在模块内传任意字符串。
  */
 export type CreativeNavigationTarget =
+  | { moduleId: "review"; issueId: string }
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
   | { moduleId: "characters"; characterId: string; sceneId?: undefined }

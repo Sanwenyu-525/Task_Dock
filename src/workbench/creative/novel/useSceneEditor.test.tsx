@@ -55,6 +55,54 @@ it("删除预览必须完整、刷新后失效，冲突关闭确认", async () =
   api.novelSceneDelete.mockRejectedValueOnce(new Error("引用已变化")); await act(async () => h.result.current.deleteScene());
   expect(h.result.current.deleteTarget).toBeNull(); expect(h.result.current.saveError).toContain("引用已变化");
 });
+it("等价快照重载保留已确认的删除预览，提交仍使用原版本和指纹", async () => {
+  const h = renderHook((p) => useSceneEditor(p), { initialProps: props });
+  await act(async () => h.result.current.askDelete(scene));
+  const confirmed = h.result.current.deleteTarget;
+  expect(confirmed?.impact.presentationsDetached).toBe(2);
+  h.rerender({ ...props, data: { ...data, scenes: data.scenes.map((row) => ({ ...row })), links: [...data.links], chapters: data.chapters.map((row) => ({ ...row })) } });
+  expect(h.result.current.deleteTarget).toBe(confirmed);
+  expect(api.novelSceneDeleteImpact).toHaveBeenCalledTimes(1);
+  await act(async () => h.result.current.deleteScene());
+  expect(api.novelSceneDelete).toHaveBeenCalledExactlyOnceWith("p1", "s1", 1, "h-1");
+});
+it("同场景版本的跨模块影响变化仍提交原指纹，由后端拒绝旧确认", async () => {
+  const h = renderHook((p) => useSceneEditor(p), { initialProps: props });
+  await act(async () => h.result.current.askDelete(scene));
+  h.rerender({ ...props, data: { ...data, scenes: [...data.scenes], links: [...data.links] } });
+  expect(h.result.current.deleteTarget?.previewHash).toBe("h-1");
+  api.novelSceneDelete.mockRejectedValueOnce(new Error("删除影响已变化，请重新预览"));
+  await act(async () => h.result.current.deleteScene());
+  expect(api.novelSceneDelete).toHaveBeenCalledExactlyOnceWith("p1", "s1", 1, "h-1");
+  expect(h.result.current.deleteTarget).toBeNull();
+  expect(h.result.current.saveError).toContain("影响已变化");
+  expect(h.result.current.scenes).toHaveLength(2);
+});
+it.each([
+  ["场景版本", { ...props, data: { ...data, sceneRevision: 2 } }],
+  ["项目", { ...props, projectId: "p2" }],
+  ["归档", { ...props, archived: true }],
+])("%s变化后晚到的删除预览不能重新打开确认框", async (_name, nextProps) => {
+  let resolve!: (value: ReturnType<typeof preview>) => void;
+  api.novelSceneDeleteImpact.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  const h = renderHook((p) => useSceneEditor(p), { initialProps: props });
+  let pending!: Promise<void>;
+  act(() => { pending = h.result.current.askDelete(scene); });
+  h.rerender(nextProps);
+  await act(async () => { resolve(preview()); await pending; });
+  expect(h.result.current.deleteTarget).toBeNull();
+  await act(async () => h.result.current.deleteScene());
+  expect(api.novelSceneDelete).not.toHaveBeenCalled();
+});
+it("归档时关闭已打开的预览，不能提交先前确认", async () => {
+  const h = renderHook((p) => useSceneEditor(p), { initialProps: props });
+  await act(async () => h.result.current.askDelete(scene));
+  expect(h.result.current.deleteTarget).not.toBeNull();
+  h.rerender({ ...props, archived: true });
+  expect(h.result.current.deleteTarget).toBeNull();
+  await act(async () => h.result.current.deleteScene());
+  expect(api.novelSceneDelete).not.toHaveBeenCalled();
+});
 it("删除提交成功但刷新失败不复活；原始快照不可再次提交", async () => {
   props.refresh.mockRejectedValueOnce(new Error("刷新失败")); const h = renderHook(() => useSceneEditor(props));
   await act(async () => h.result.current.askDelete(scene)); await act(async () => h.result.current.deleteScene());

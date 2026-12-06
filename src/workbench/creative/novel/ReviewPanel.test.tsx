@@ -26,6 +26,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", () => api);
+vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 
 import { ReviewPanel } from "./ReviewPanel";
 import { round, issue, props, snapshotOf } from "./reviewCliFixtures";

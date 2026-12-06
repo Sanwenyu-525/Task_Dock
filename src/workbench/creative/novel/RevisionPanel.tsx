@@ -6,7 +6,7 @@
 //! 总览入口聚合三块真实能力：
 //! - 章节/卷树：来自 `novelChapterList` / `novelVolumeList`，问题计数来自审校快照；
 //! - 版本对比：历史快照 vs 另一个历史版本或当前正文（行级 LCS，后端计算）；
-//! - 审校问题栏：只渲染绑定到本章的真实问题，跨模块处理入口走 `switchModule("review")`。
+//! - 审校问题栏：只渲染绑定到本章的真实问题，跨模块定位走壳层一次性导航。
 //!
 //! 版本 = 当前正文的不可变历史副本，不参与编辑；恢复前自动保留当前正文，哈希不符拒绝覆盖。
 //! 快照正文只在按需预览时经 `novelManuscriptRevisionGet` 读取；删除只对非最新快照开放。
@@ -102,7 +102,11 @@ function groupByVolume(
   return [...groups.values()];
 }
 
-export function RevisionPanel({ projectId, archived, onNotice, switchModule }: CreativeModuleProps) {
+export interface RevisionPanelProps extends CreativeModuleProps {
+  openManuscriptChapter?: (chapterId: string | null) => void;
+}
+
+export function RevisionPanel({ projectId, archived, onNotice, switchModule, navigateTo, openManuscriptChapter }: RevisionPanelProps) {
   const data = useRevisionData(projectId);
   const actions = useRevisionActions({ projectId, archived, onNotice }, data);
   const { chapters, volumes, snapshot, chapterId, list, selectedId, compareId, diff, loadError,
@@ -190,12 +194,26 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
     retryTimer.current = window.setTimeout(() => setSelectedId(targetId), 0);
   }
 
-  function gotoIssueReview() {
-    if (switchModule) void switchModule("review");
+  function gotoIssueReview(issue?: NovelReviewIssue) {
+    if (issue && navigateTo) {
+      navigateTo({ moduleId: "review", issueId: issue.id });
+      return;
+    }
+    if (issue) onNotice("info", "当前入口只能打开审校模块，请在轮次中选择该问题。");
+    void switchModule("review");
   }
 
   function gotoManuscript() {
-    if (switchModule) void switchModule("manuscript");
+    if (chapterId && !chapters.some((chapter) => chapter.id === chapterId)) {
+      onNotice("info", "所选章节已不存在，请刷新后重新选择。");
+      return;
+    }
+    if (openManuscriptChapter) {
+      openManuscriptChapter(chapterId || null);
+      return;
+    }
+    if (chapterId) onNotice("info", "当前入口只能打开正文模块，请在目录中选择当前修订的章节。");
+    void switchModule("manuscript");
   }
 
   if (loadError && !chapters.length) {
@@ -228,6 +246,11 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
           </p>
         </div>
         <div className="novel-rev-head-badges">
+          {chapterId && (
+            <button type="button" className="novel-btn" onClick={gotoManuscript}>
+              <BookOpen size={13} /> {openManuscriptChapter ? "回正文" : "打开正文模块"}
+            </button>
+          )}
           <span className="novel-rev-badge">
             <FileClock size={12} /> {summary?.rounds ?? 0} 轮审校
           </span>
@@ -454,8 +477,8 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
             title={`审校问题（${chapterIssues.length}）`}
             actions={
               chapterIssues.length > 0 ? (
-                <button type="button" className="novel-rev-link" onClick={gotoIssueReview}>
-                  全部处理
+                <button type="button" className="novel-rev-link" onClick={() => gotoIssueReview()}>
+                  打开审校
                 </button>
               ) : undefined
             }
@@ -472,7 +495,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
               <ul className="novel-rev-issue-list">
                 {chapterIssues.map((issue) => (
                   <li key={issue.id}>
-                    <IssueRow issue={issue} onOpen={gotoIssueReview} />
+                    <IssueRow issue={issue} onOpen={() => gotoIssueReview(issue)} />
                   </li>
                 ))}
               </ul>
@@ -555,7 +578,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                   action={
                     emptyChapter ? (
                       <button type="button" className="novel-btn" onClick={gotoManuscript}>
-                        <BookOpen size={13} /> 去正文写作
+                        <BookOpen size={13} /> {openManuscriptChapter ? "去正文写作" : "打开正文模块"}
                       </button>
                     ) : (
                       <button

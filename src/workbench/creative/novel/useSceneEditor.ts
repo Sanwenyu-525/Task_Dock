@@ -30,6 +30,7 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
   const scope = useRef({ projectId, active: true });
   useEffect(() => { const current = scope.current; current.active = true; return () => { current.active = false; }; }, []);
   const revision = data.sceneRevision;
+  const previewContext = useRef({ projectId, archived, revision }); previewContext.current = { projectId, archived, revision };
   const dirty = Boolean(session && signature(session.draft, session.links) !== session.baseline);
   const latest = useRef({ session, dirty }); latest.current = { session, dirty };
   const behind = writtenRevision.current > (revision ?? 0);
@@ -37,7 +38,8 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
   const missingVersion = !Number.isSafeInteger(revision) || revision! < 0;
   const blocked = archived || saving || missingVersion || conflict;
   const selected = (behind ? session?.row : scenes.find((row) => row.id === session?.id)) ?? session?.row ?? null;
-  useEffect(() => { setDeleteTarget(null); }, [data.scenes, data.links, revision]);
+  // 同版本回读会重建数组；仅业务版本或作用域变化使确认失效，引用影响仍由提交指纹复核。
+  useEffect(() => { setDeleteTarget(null); }, [projectId, archived, revision]);
   useEffect(() => {
     if (pending.current || latest.current.dirty || latest.current.session?.creating || writtenRevision.current > (revision ?? 0)) return;
     const current = latest.current.session;
@@ -107,7 +109,8 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
     if (blocked || !navigationAllowed()) return;
     await run(async (valid) => {
       const preview = await novelSceneDeleteImpact(projectId, row.id);
-      if (!valid()) return;
+      if (!valid() || previewContext.current.projectId !== projectId || previewContext.current.archived) return;
+      if (previewContext.current.revision !== revision) throw new Error("场景已更新，请重新预览");
       const counts = ["scenesDeleted", "sceneLinksRemoved", "chaptersDeleted", "presentationsDetached", "arcNodesDetached", "relationStagesDetached", "threadHistoryDetached", "reviewIssuesDetached", "reviewRoundsTouched", "findingsDetached", "weakThreadLinksPreserved", "weakFindingsPreserved", "weakEvidencePreserved", "weakRunsPreserved"] as const;
       if (preview?.projectId !== projectId || preview.target?.id !== row.id || preview.target?.revision !== revision || typeof preview.previewHash !== "string" || !preview.previewHash || !Array.isArray(preview.target.links) || !preview.impact || counts.some((field) => !Number.isSafeInteger(preview.impact[field]) || preview.impact[field] < 0)) throw new Error("未取得完整删除预览，请重新读取场景");
       setDeleteTarget(preview);
@@ -116,6 +119,7 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
   async function deleteScene() {
     if (blocked || dirty || !deleteTarget) return;
     const preview = deleteTarget;
+    if (preview.projectId !== projectId || preview.target.revision !== revision) { setDeleteTarget(null); setSaveError("场景已更新，请重新预览"); return; }
     await run(async (valid) => {
       try {
         await novelSceneDelete(projectId, preview.target.id, preview.target.revision, preview.previewHash);

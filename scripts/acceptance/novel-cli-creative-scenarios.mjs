@@ -111,6 +111,10 @@ export async function verifyCreativeScenarios({ workspace, button, visible, unti
     const readThreads = () => cli("novel", "thread", "snapshot", ...scope).threads;
     const remove = button(`删除线索条目 ${title}`);
     const dialog = workspace.getByRole("dialog", { name: "删除伏笔/线索？" });
+    await workspace.getByRole("button").filter({ has: workspace.getByText(title, { exact: true }) }).click();
+    // 创建和关联是两次提交。先看到第二次提交的证据，再预览这一版的删除影响。
+    await visible(workspace.locator("summary").filter({ has: workspace.getByText("证据", { exact: true }) })
+      .getByText("已选 1", { exact: true }));
     await remove.click();
     await visible(dialog);
     const previous = preview();

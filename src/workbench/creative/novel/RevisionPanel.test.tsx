@@ -114,7 +114,7 @@ function props(overrides: Partial<CreativeModuleProps> = {}): CreativeModuleProp
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   api.novelChapterList.mockResolvedValue({
     chapters: [
       {
@@ -330,7 +330,9 @@ describe("RevisionPanel 快照列表与全文预览", () => {
     api.novelManuscriptRevisionList.mockRejectedValueOnce(new Error("版本表刷新失败"));
     render(<RevisionPanel {...props()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "新建快照" }));
+    const openCreate = await screen.findByRole<HTMLButtonElement>("button", { name: "新建快照" });
+    await waitFor(() => expect(openCreate.disabled).toBe(false));
+    fireEvent.click(openCreate);
     fireEvent.click(await screen.findByRole("button", { name: "创建快照" }));
 
     expect(await screen.findByText("快照列表刷新失败，正在显示上次加载的版本")).toBeTruthy();
