@@ -20,12 +20,13 @@
  * 只关闭本脚本自己拉起的终端进程，绝不动用户已有窗口。
  */
 
+import "./acceptance/isolated-desktop-entry.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 
 const REPO = path.resolve(".");
 const EXE = path.join(REPO, "src-tauri", "target", "debug", "task-dock.exe");
@@ -277,7 +278,7 @@ async function launchApp() {
     },
     { timeout: 180000, interval: 500, label: "CDP" },
   );
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
   page = await attachPage(async (candidate) => {
     const identity = await candidate.evaluate(() => ({
       label: window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? null,

@@ -3,7 +3,7 @@
 //   node cdp-bridge.mjs invoke <port> <command> '<jsonArgs>'
 //   node cdp-bridge.mjs edge-click <port> <title>
 //   node cdp-bridge.mjs edge-dump <port> <title>
-import { chromium } from 'playwright';
+import { connectIsolatedCDP } from "./isolated-cdp.mjs";
 import { attachMainWindow } from './cdp-main-window.mjs';
 
 const [, , action, portArg, ...rest] = process.argv;
@@ -16,7 +16,7 @@ function fail(message) {
 
 async function connect() {
   try {
-    return await chromium.connectOverCDP(`http://127.0.0.1:${port}`, {
+    return await connectIsolatedCDP(`http://127.0.0.1:${port}`, {
       timeout: 15000,
     });
   } catch (err) {

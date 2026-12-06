@@ -76,7 +76,6 @@ export default function CapsuleDock() {
   const edge = useEdgeSnapStore((s) => s.dockedEdge);
   const reveal = useEdgeSnapStore((s) => s.reveal);
   const collapse = useEdgeSnapStore((s) => s.collapse);
-  const formSwitch = useEdgeSnapStore((s) => s.formSwitch);
   const collapseToTab = useEdgeSnapStore((s) => s.collapseToTab);
   const tabTransition = useEdgeSnapStore((s) => s.tabTransition);
   const panelExiting = useEdgeSnapStore((s) => s.panelExiting);
@@ -237,7 +236,7 @@ export default function CapsuleDock() {
           expanded={expanded}
           onSelect={onSelect}
           onCollapse={closePanel}
-          onForm={formSwitch ? () => formSwitch("full") : undefined}
+          onForm={() => { void openWorkbenchHome(); }}
           onTab={collapseToTab ?? undefined}
           directEntryError={directError}
           onDirectEntry={openDirectEntry}

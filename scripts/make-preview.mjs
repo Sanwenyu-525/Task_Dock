@@ -1,6 +1,6 @@
 //! 生成视觉预览 harness（仅用于本地走查/截图，不进入发布包）：
 //!   node scripts/make-preview.mjs
-//! 读取 dist/index.html，注入 Tauri IPC mock（fixture 数据 + 事件桩），
+//! 读取 dist/workspace.html，注入 Tauri IPC mock（fixture 数据 + 事件桩），
 //! 输出 dist/preview.html + dist/preview-shim.js。
 //! 配合 `npx vite preview` 或任意静态服务器访问 /preview.html 使用。
 
@@ -10,7 +10,6 @@ import { dirname, join } from "node:path";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const dist = process.env.PREVIEW_DIST ? join(root, process.env.PREVIEW_DIST) : join(root, "dist");
-const html = readFileSync(join(dist, "index.html"), "utf8");
 
 // ── R12 预览夹具：PDF / SVG / WAV 在本地生成，不依赖网络与外部样本 ──────────
 function buildPreviewPdf() {
@@ -2542,10 +2541,11 @@ const shim = `
     }
   }
 
+  const windowLabel = ["preview.html", "workbench-preview.html", "workspace.html"].includes(location.pathname.split("/").pop()) ? "workspace" : "main";
   window.__TAURI_INTERNALS__ = {
     invoke,
     transformCallback: (cb) => ++cbId + 1000,
-    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" }, currentWebviewLabel: "main" },
+    metadata: { currentWindow: { label: windowLabel }, currentWebview: { label: windowLabel }, currentWebviewLabel: windowLabel },
     plugins: {},
   };
   window.__TAURI_OS_PLUGIN_INTERNALS__ = { platform: "win32", version: "10.0.26100", arch: "x86_64" };
@@ -2583,26 +2583,21 @@ const shim = `
 `;
 
 writeFileSync(join(dist, "preview-shim.js"), shim);
-const preview = html.replace(
-  /<script type="module"/,
-  '<script src="/preview-shim.js"></script>\n    <script type="module"',
-);
-writeFileSync(join(dist, "preview.html"), preview);
-
-// 统一工作台预览入口：同一份 shim 注入 dist/workspace.html，供 WorkbenchShell 走查。
+// 两个公开预览地址都使用完整工作台，避免访问退役的悬浮面板宿主。
 const wsHtml = readFileSync(join(dist, "workspace.html"), "utf8");
 const wsPreview = wsHtml.replace(
   /<script type="module"/,
   '<script src="/preview-shim.js"></script>\n    <script type="module"',
 );
 writeFileSync(join(dist, "workbench-preview.html"), wsPreview);
+writeFileSync(join(dist, "preview.html"), wsPreview);
 
 // 同时落到 .preview/：vite build 会清空 dist/，并发构建时 dist 里的 harness 会
 // 被抹掉，导致走查页面退化成 404/无 IPC mock。.preview/ 不参与构建，保留一份稳定副本，
 // 由 scripts/serve-preview.mjs 直接提供，dist/ 里的副本仅作兼容。
 mkdirSync(join(root, ".preview"), { recursive: true });
 writeFileSync(join(root, ".preview", "preview-shim.js"), shim);
-writeFileSync(join(root, ".preview", "preview.html"), preview);
+writeFileSync(join(root, ".preview", "preview.html"), wsPreview);
 writeFileSync(join(root, ".preview", "workbench-preview.html"), wsPreview);
 // 音频夹具：真实可播放的 WAV，供预览走查验证自定义控制条（不入库）。
 for (const dir of [join(dist, "fixtures"), join(root, ".preview", "fixtures")]) {

@@ -190,21 +190,30 @@ pub(super) async fn perform_menu_action(app: &AppHandle, action: String) -> Menu
             crate::toggle_main(app);
             ok_result(&db)
         }
+        "show-capsule" => match crate::commands::system::show_capsule_inner(app) {
+            Ok(()) => ok_result(&db),
+            Err(error) => err_result(&db, error.to_string()),
+        },
         "quick-add" => {
-            if let Some(win) = app.get_webview_window("main") {
-                crate::show_and_focus(&win);
+            let target = project_workspace_window::WorkbenchNavTarget {
+                tab: "tasks".to_string(),
+                sub: Some("new-task".to_string()),
+                ..Default::default()
+            };
+            match project_workspace_window::open_workbench_target_with_result(app, Some(target))
+                .await
+            {
+                Ok(()) => ok_result(&db),
+                Err(error) => err_result(&db, error),
             }
-            let _ = app.emit("focus-quick-add", ());
-            ok_result(&db)
         }
         // 托盘右键入口：热键被占用/不可用时仍能打开快速捕获窗口（不创建新窗口实例）。
         "quick-capture" => {
             crate::quick_capture::toggle(app);
             ok_result(&db)
         }
-        "mode:minimal" | "mode:compact" | "mode:full" => {
-            let mode = action.trim_start_matches("mode:").to_string();
-            match crate::commands::system::apply_mode_inner(app, &db, &mode) {
+        "mode:minimal" | "mode:compact" | "mode:full" | "snap-form:full" => {
+            match project_workspace_window::open_or_focus_workbench_with_result(app).await {
                 Ok(()) => ok_result(&db),
                 Err(e) => {
                     tracing::warn!("切换显示模式失败: {e}");
@@ -227,8 +236,8 @@ pub(super) async fn perform_menu_action(app: &AppHandle, action: String) -> Menu
             }
         }
         // 边缘吸附方式：只持久化偏好并广播；主窗口引擎负责原地切换（浮动窗口不移动）。
-        "snap-form:capsule" | "snap-form:full" => {
-            let form = action.trim_start_matches("snap-form:").to_string();
+        "snap-form:capsule" => {
+            let form = "capsule".to_string();
             match crate::commands::settings::validate_setting(
                 "snap_display_mode",
                 &serde_json::json!(form),
@@ -282,7 +291,13 @@ pub(super) async fn perform_menu_action(app: &AppHandle, action: String) -> Menu
         // 极简标签三项：菜单只转发命令，吸附状态机与窗口几何全部留在主窗引擎
         // （`useEdgeSnap` 拥有唯一的恢复/展开/解除事务），这里不复制第二套业务逻辑。
         // **等待主窗事务的真实结果**：emit 成功只代表请求已送达，不代表窗口已切换。
-        "tab:expand" | "tab:full" | "tab:undock" => {
+        "tab:expand" | "tab:full" => {
+            match project_workspace_window::open_or_focus_workbench_with_result(app).await {
+                Ok(()) => ok_result(&db),
+                Err(message) => err_result(&db, message),
+            }
+        }
+        "tab:undock" => {
             let forwarded = action.trim_start_matches("tab:").to_string();
             match run_tab_action(app, forwarded).await {
                 Ok(()) => ok_result(&db),

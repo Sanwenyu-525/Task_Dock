@@ -933,10 +933,10 @@ pub fn request_widget_snapshot(app: AppHandle, window: WebviewWindow) -> AppResu
     Ok(())
 }
 
-/// 微件内点击类操作：导航类动作先唤回主窗口，再把意图交给主窗口执行；
+/// 微件内点击类操作：导航动作进入工作台可靠队列，数据动作仍交给后台主窗；
 /// `retry-efficiency` / `refresh-reminder` 只是数据刷新，不抢占前台。
 #[tauri::command]
-pub fn dispatch_widget_action(
+pub async fn dispatch_widget_action(
     app: AppHandle,
     window: WebviewWindow,
     action: String,
@@ -944,19 +944,17 @@ pub fn dispatch_widget_action(
     task_id: Option<String>,
 ) -> AppResult<()> {
     let kind = caller_type(&window)?;
-    let navigates = matches!(
-        action.as_str(),
-        "open-task"
-            | "open-panel"
-            | "open-agents"
-            | "new-task"
-            | "capture"
-            | "clipboard"
-            | "workflows"
-            | "manage-reminders"
-    );
-    if navigates {
-        crate::commands::system::show_main_window(app.clone())?;
+    if action == "capture" {
+        crate::quick_capture::show(&app).await?;
+        return Ok(());
+    }
+    if let Some(target) = widget_workbench_target(&action, tab.as_deref(), task_id.as_deref()) {
+        return crate::project_workspace_window::open_workbench_target_with_result(
+            &app,
+            Some(target),
+        )
+        .await
+        .map_err(AppError::Unavailable);
     }
     emit_to_main(
         &app,
@@ -971,9 +969,65 @@ pub fn dispatch_widget_action(
     Ok(())
 }
 
+fn widget_workbench_target(
+    action: &str,
+    tab: Option<&str>,
+    task_id: Option<&str>,
+) -> Option<crate::project_workspace_window::WorkbenchNavTarget> {
+    use crate::project_workspace_window::WorkbenchNavTarget;
+    let mut target = WorkbenchNavTarget::default();
+    target.tab = match action {
+        "open-task" | "new-task" | "manage-reminders" => "tasks",
+        "open-panel" => tab.unwrap_or("tasks"),
+        "open-agents" => "agents",
+        "clipboard" => "clipboard",
+        "workflows" => "workflows",
+        _ => return None,
+    }
+    .to_string();
+    target.task_id = task_id.map(str::to_string);
+    target.sub = match action {
+        "open-task" => Some("edit-task".to_string()),
+        "new-task" | "manage-reminders" => Some(action.to_string()),
+        _ => None,
+    };
+    Some(target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn widget_navigation_retains_intent_and_data_refresh_stays_in_background() {
+        let target = widget_workbench_target("open-task", None, Some("task-1")).unwrap();
+        assert_eq!(target.tab, "tasks");
+        assert_eq!(target.sub.as_deref(), Some("edit-task"));
+        assert_eq!(target.task_id.as_deref(), Some("task-1"));
+        assert_eq!(
+            widget_workbench_target("new-task", None, None)
+                .unwrap()
+                .sub
+                .as_deref(),
+            Some("new-task")
+        );
+        assert_eq!(
+            widget_workbench_target("manage-reminders", None, None)
+                .unwrap()
+                .sub
+                .as_deref(),
+            Some("manage-reminders")
+        );
+        assert_eq!(
+            widget_workbench_target("open-panel", Some("widgets"), None)
+                .unwrap()
+                .tab,
+            "widgets"
+        );
+        for action in ["retry-efficiency", "refresh-reminder", "capture"] {
+            assert!(widget_workbench_target(action, None, None).is_none());
+        }
+    }
 
     fn area() -> WorkArea {
         WorkArea {

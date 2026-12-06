@@ -1,3 +1,5 @@
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/workbenchNav", () => ({ openWorkbench: navigate }));
 /**
  * @vitest-environment jsdom
  */
@@ -111,6 +113,8 @@ function item(id: string, content: string, extra = {}) {
 }
 
 beforeEach(() => {
+  navigate.mockReset();
+  navigate.mockResolvedValue({ ok: true, status: "succeeded" });
   localStorage.clear();
   quickCaptureList.mockReset();
   quickCaptureState.mockReset();
@@ -187,7 +191,7 @@ describe("InboxLite", () => {
     quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 2 });
     render(<InboxLite />);
     await screen.findByText("周一提醒我修登录页");
-    expect(quickCaptureList).toHaveBeenCalledWith("inbox", 8, 0);
+    expect(quickCaptureList).toHaveBeenCalledWith("inbox", null, null, 8, 0);
     expect(screen.getByText("产品灵感：深色主题")).toBeTruthy();
     expect(screen.getByText(/未处理 2 条/)).toBeTruthy();
   });
@@ -336,12 +340,10 @@ describe("InboxLite", () => {
     await screen.findByText("没有未处理的记录");
 
     fireEvent.click(screen.getByRole("button", { name: "快速笔记" }));
-    expect(useUiStore.getState().tab).toBe("inbox");
-    // 子页切换在导航 after 中执行，解除停靠完成后才写入。
-    await waitFor(() => expect(useUiStore.getState().collectionSub).toBe("notes"));
-    expect(useUiStore.getState().pendingTab).toBeNull();
+    expect(navigate).toHaveBeenCalledWith({ tab: "inbox", sub: "notes" });
+    expect(useUiStore.getState().tab).toBe("tasks");
+    expect(useUiStore.getState().collectionSub).toBe("inbox");
   });
-
   it("「快速笔记」导航保存中被拒绝：不提前改子页、不残留意图", async () => {
     const unregister = registerTabGuard({
       id: "inbox-lite-quick-notes-busy",
@@ -381,26 +383,12 @@ describe("InboxLite", () => {
       await screen.findByText("没有未处理的记录");
 
       fireEvent.click(screen.getByRole("button", { name: "快速笔记" }));
-      // 待确认期间：子页保持原值，意图只存在于待确认导航的事务里
-      expect(useUiStore.getState().tab).toBe("tasks");
+      expect(navigate).toHaveBeenCalledWith({ tab: "inbox", sub: "notes" });
       expect(useUiStore.getState().collectionSub).toBe("inbox");
-      expect(useUiStore.getState().pendingTab?.tab).toBe("inbox");
-
-      act(() => useUiStore.getState().cancelPendingTab());
-      expect(useUiStore.getState().collectionSub).toBe("inbox");
-
-      fireEvent.click(screen.getByRole("button", { name: "快速笔记" }));
-      act(() => useUiStore.getState().confirmPendingTab());
-      expect(discard).toHaveBeenCalledTimes(1);
-      expect(useUiStore.getState().tab).toBe("inbox");
-      // 子页切换在导航 after 中执行，解除停靠完成后才写入。
-      await waitFor(() => expect(useUiStore.getState().collectionSub).toBe("notes"));
       expect(useUiStore.getState().pendingTab).toBeNull();
-    } finally {
-      unregister();
-    }
+      expect(discard).not.toHaveBeenCalled();
+    } finally { unregister(); }
   });
-
   it("「快速笔记」只在快速收集子页出现，不干扰文件子页", async () => {
     quickCaptureList.mockResolvedValue([]);
     quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 0 });

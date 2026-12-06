@@ -10,11 +10,13 @@
  *
  * 隔离：数据目录 `tmp/acceptance/collab-round2/run-<stamp>/data`，不触碰真实用户数据。
  */
+import "./acceptance/isolated-desktop-entry.mjs";
+import { openWorkbenchPage } from "./acceptance/open-workbench-page.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 import { attachMainWindow } from "./acceptance/cdp-main-window.mjs";
 
 const KEEP = process.argv.includes("--keep");
@@ -203,7 +205,7 @@ async function launchGui() {
     },
     { timeout: 60000, label: "CDP 目标" },
   );
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
   const picked = await attachMainWindow({
     port: CDP_PORT,
     deadlineMs: 60000,
@@ -232,23 +234,8 @@ async function launchGui() {
   assert(page, "未找到主窗口页面");
   await page.waitForLoadState("domcontentloaded");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await dismissOnboarding();
   await page.waitForTimeout(800);
   log(`主窗口 ${picked.target.url}`);
-}
-
-async function dismissOnboarding() {
-  // 引导层在 React 首屏之后才挂载，过早点击会点不到；最多等 9s。
-  for (let i = 0; i < 30; i += 1) {
-    const skip = page.getByRole("button", { name: "跳过引导" });
-    if (await skip.count()) {
-      await skip.first().click();
-      await page.waitForTimeout(500);
-      return;
-    }
-    await page.waitForTimeout(300);
-  }
-  log("未出现引导层（可能已完成引导）");
 }
 
 async function invokeInPage(fn, arg) {
@@ -264,35 +251,14 @@ async function invokeInPage(fn, arg) {
   );
 }
 
-async function setTab(tab, target = page) {
-  await target.evaluate(async (t) => {
-    const m = await import("/src/store/useUiStore.ts");
-    m.useUiStore.getState().setTab(t);
-  }, tab);
-  await page.waitForTimeout(700);
+async function setTab(tab) {
+  page = await openWorkbenchPage(browser, tab);
 }
 
 /** 主窗口只保留入口，真正的协作中心在「完整工作台」窗口（workspace.html）。 */
 async function openWorkbench() {
   await setTab("roadmap");
-  const openBtn = page.getByRole("button", { name: /在完整工作台中打开/ });
-  if (await openBtn.count()) {
-    await openBtn.first().click();
-  }
-  const target = await waitFor(
-    async () => {
-      const pages = browser.contexts().flatMap((c) => c.pages());
-      return pages.find((p) => /workspace\.html/i.test(p.url())) ?? null;
-    },
-    { timeout: 30000, label: "工作台窗口" },
-  );
-  page = target;
-  await page.waitForLoadState("domcontentloaded");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await dismissOnboarding();
-  await setTab("roadmap");
-  await page.waitForTimeout(800);
-  log(`工作台 ${page.url()}`);
 }
 
 async function openCollabVisuals() {

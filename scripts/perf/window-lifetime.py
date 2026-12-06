@@ -69,4 +69,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from acceptance_desktop import enter_for_script
+    enter_for_script()
     main()

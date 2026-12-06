@@ -171,12 +171,20 @@ fn workbench_nav_payloads_are_camel_case() {
             task_id: Some("t1".into()),
             object_id: None,
             sub: None,
+            source_id: Some("codex".into()),
+            session_id: Some("session1".into()),
+            ref_id: Some("run1".into()),
+            dev_project_id: Some("dev1".into()),
         },
     })
     .unwrap();
     assert!(request.contains("\"requestId\":11"), "{request}");
     assert!(request.contains("\"projectId\":\"p1\""), "{request}");
     assert!(request.contains("\"taskId\":\"t1\""), "{request}");
+    assert!(request.contains("\"sourceId\":\"codex\""), "{request}");
+    assert!(request.contains("\"sessionId\":\"session1\""), "{request}");
+    assert!(request.contains("\"refId\":\"run1\""), "{request}");
+    assert!(request.contains("\"devProjectId\":\"dev1\""), "{request}");
 
     let ack = serde_json::to_string(&WorkbenchNavAckEvent {
         request_id: 11,

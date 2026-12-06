@@ -522,6 +522,10 @@ async function main(argv) {
       const probe = probeRuntime(instanceMutexName(identity?.identifier));
       const running = probe.processes.find((row) => isOwnDebugExe(row.path, exe)) ?? null;
       if (planDevReuse({ running, mutex: probe.mutex, identity }) === "wake") {
+        if (process.env.TASK_DOCK_ACCEPTANCE_DESKTOP) {
+          console.error("ENVIRONMENT BLOCKED: 验收数据目录已有实例，请为本轮独立桌面指定新的数据目录。");
+          process.exit(2);
+        }
         process.exit(wakeRunningInstance(exe, identity));
       }
       if (running) {

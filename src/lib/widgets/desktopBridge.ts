@@ -4,7 +4,7 @@
 //! 不缓存窗口状态、不轮询。事件订阅由调用方在卸载时释放。
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import {
   WIDGET_EVENTS,
@@ -16,7 +16,45 @@ import {
   type WidgetSnapshotRequestEvent,
   type WidgetWindowInfo,
 } from "./desktop";
-import type { WidgetDesktopState, WidgetType } from "./model";
+import type { WidgetConfig, WidgetDesktopState, WidgetItem, WidgetType } from "./model";
+import type { WidgetDesktopRuntime } from "../../store/useWidgetsStore";
+
+export type WidgetChangedFields<T> = { [K in keyof T]?: T[K] | null };
+export interface WidgetLayoutPatch {
+  widgetId: string;
+  fields: WidgetChangedFields<Pick<WidgetItem, "enabled" | "size" | "sort_order">>;
+  config: WidgetChangedFields<WidgetConfig>;
+  desktop: WidgetChangedFields<WidgetDesktopState>;
+}
+
+export type WidgetManagementCommand =
+  | { kind: "request" }
+  | {
+      kind: "update";
+      requestId: string;
+      patches: WidgetLayoutPatch[];
+      resetPositionIds: string[];
+      retryIds: string[];
+    };
+
+export interface WidgetManagementState {
+  widgets: WidgetItem[];
+  desktopRuntime: Record<string, WidgetDesktopRuntime>;
+  persistError: string | null;
+  requestId?: string;
+}
+
+const MANAGEMENT_COMMAND = "widget-management-command";
+const MANAGEMENT_STATE = "widget-management-state";
+
+export const sendWidgetManagementCommand = (command: WidgetManagementCommand): Promise<void> =>
+  emitTo("main", MANAGEMENT_COMMAND, command);
+export const publishWidgetManagementState = (state: WidgetManagementState): Promise<void> =>
+  emitTo("workspace", MANAGEMENT_STATE, state);
+export const onWidgetManagementCommand = (listener: (command: WidgetManagementCommand) => void): Promise<UnlistenFn> =>
+  listen<WidgetManagementCommand>(MANAGEMENT_COMMAND, ({ payload }) => listener(payload));
+export const onWidgetManagementState = (listener: (state: WidgetManagementState) => void): Promise<UnlistenFn> =>
+  listen<WidgetManagementState>(MANAGEMENT_STATE, ({ payload }) => listener(payload));
 
 function available(): boolean {
   return typeof window !== "undefined" && isTauri();

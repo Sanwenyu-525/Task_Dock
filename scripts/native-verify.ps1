@@ -41,6 +41,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+& (Join-Path $PSScriptRoot 'acceptance/check-desktop.ps1')
 Add-Type -AssemblyName System.Windows.Forms
 
 # Console output from python must be decoded as UTF-8; otherwise PowerShell 5.1

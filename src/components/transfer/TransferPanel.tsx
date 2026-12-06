@@ -44,7 +44,7 @@ import { fsStat } from "../../lib/bridge";
 import { CREATE_TASK_ACTION_ID } from "../../lib/crossTab/modules/tasks";
 import { ADD_TO_TRAY_ACTION } from "../../lib/crossTab/modules/tray";
 import { executeAction, getAction, resolveAvailableActions } from "../../lib/crossTab/actionRegistry";
-import { openFullApp } from "../capsule/actions";
+import { openWorkbenchPageWithToast } from "../capsule/actions";
 import * as client from "../../lib/crossTab/transferClient";
 import type {
   TransferAddResult,
@@ -1035,11 +1035,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
             <button
               type="button"
               className="btn sm"
-              onClick={() => {
-                const outcome = openFullApp("clipboard");
-                // 只有被草稿/保存中硬拒绝才是真失败；pending 由编辑器确认条接管。
-                if (outcome === "blocked") notify(t("transfer.openFullClipboardFailed"), "error");
-              }}
+              onClick={() => { void openWorkbenchPageWithToast("clipboard"); }}
             >
               <ExternalLink size={13} aria-hidden="true" /> {t("transfer.openFullClipboard")}
             </button>

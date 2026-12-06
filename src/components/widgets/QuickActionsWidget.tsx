@@ -5,8 +5,7 @@
 import { Clipboard, Inbox, Plus, Workflow } from "lucide-react";
 
 import { useLocale } from "../../hooks/useLocale";
-import { useUiStore } from "../../store/useUiStore";
-import { openFullApp, openWorkbenchPageWithToast } from "../capsule/actions";
+import { openFullTaskEditor, openFullApp, openWorkbenchPageWithToast } from "../capsule/actions";
 
 const ACTIONS = [
   {
@@ -14,8 +13,7 @@ const ACTIONS = [
     labelKey: "widgets.quickActions.newTask",
     icon: Plus,
     run: () => {
-      useUiStore.getState().setTab("tasks");
-      useUiStore.getState().bumpQuickAdd();
+      openFullTaskEditor();
     },
   },
   { key: "capture", labelKey: "widgets.quickActions.capture", icon: Inbox, run: () => openFullApp("inbox") },

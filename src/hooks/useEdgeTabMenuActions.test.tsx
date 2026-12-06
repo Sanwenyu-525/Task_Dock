@@ -49,6 +49,8 @@ describe("runTabMenuAction", () => {
   const undock = vi.fn(async () => true);
 
   beforeEach(() => {
+    openWorkbenchHome.mockReset();
+    openWorkbenchHome.mockResolvedValue({ status: "succeeded" });
     restoreTab.mockReset();
     formSwitch.mockReset();
     undock.mockReset();
@@ -65,9 +67,10 @@ describe("runTabMenuAction", () => {
     expect(formSwitch).not.toHaveBeenCalled();
   });
 
-  it("full：本次会话的形态切换，不写持久化偏好", async () => {
+  it("full：旧完整面板动作打开唯一工作台", async () => {
     await expect(runTabMenuAction("full")).resolves.toEqual({ ok: true });
-    expect(formSwitch).toHaveBeenCalledWith("full");
+    expect(formSwitch).not.toHaveBeenCalled();
+    expect(openWorkbenchHome).toHaveBeenCalledWith({ timeoutMs: 7000 });
     expect(restoreTab).not.toHaveBeenCalled();
   });
 
@@ -104,7 +107,7 @@ describe("runTabMenuAction", () => {
     expect(r.ok).toBe(false);
     expect(r.error).toContain("展开失败");
 
-    formSwitch.mockResolvedValue(false);
+    openWorkbenchHome.mockResolvedValue({ status: "failed", error: "工作台打开失败" });
     expect((await runTabMenuAction("full")).ok).toBe(false);
 
     undock.mockResolvedValue(false);
@@ -122,7 +125,7 @@ describe("runTabMenuAction", () => {
 
   it("引擎未注入时返回失败（不静默假装成功）", async () => {
     useEdgeSnapStore.setState({ restoreTab: null, formSwitch: null, undock: null });
-    for (const action of ["expand", "full", "undock"]) {
+    for (const action of ["expand", "undock"]) {
       const r = await runTabMenuAction(action);
       expect(r.ok).toBe(false);
       expect(r.error).toContain("窗口引擎未就绪");

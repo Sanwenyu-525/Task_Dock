@@ -58,7 +58,7 @@ function binding(
 const BINDINGS: HotkeyBindingView[] = [
   binding({
     action: "toggle_main_window",
-    label: "显示 / 隐藏主窗口",
+    label: "显示 / 隐藏工作台",
     description: "系统级",
     scope: "system_global",
     accelerator: "Ctrl+Alt+T",
@@ -237,7 +237,7 @@ describe("HotkeysSection 重置", () => {
       bindings: [
         binding({
           action: "toggle_main_window",
-          label: "显示 / 隐藏主窗口",
+          label: "显示 / 隐藏工作台",
           scope: "system_global",
           accelerator: "Ctrl+Alt+T",
           default_accelerator: "Ctrl+Alt+T",
@@ -255,7 +255,7 @@ describe("HotkeysSection 重置", () => {
 
     render(<HotkeysSection />);
     const button = screen.getByLabelText(
-      "恢复「显示 / 隐藏主窗口」默认快捷键",
+      "恢复「显示 / 隐藏工作台」默认快捷键",
     ) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
@@ -299,7 +299,7 @@ describe("HotkeysSection 三行结构", () => {
     expect(row).toBeTruthy();
 
     const head = row.querySelector(".hotkey-row-head") as HTMLElement;
-    expect(head.querySelector(".hotkey-name")?.textContent).toBe("显示 / 隐藏主窗口");
+    expect(head.querySelector(".hotkey-name")?.textContent).toBe("显示 / 隐藏工作台");
     const meta = head.querySelector(".hotkey-meta") as HTMLElement;
     expect(meta.querySelectorAll(".chip")).toHaveLength(2);
     expect(meta.textContent).toContain("系统级");
@@ -320,7 +320,7 @@ describe("HotkeysSection i18n", () => {
   it("切换语言后固定文案与动作名称按 action 映射到英文目录", () => {
     render(<HotkeysSection />);
     expect(screen.getByText("快捷键管理")).toBeTruthy();
-    expect(screen.getByText("显示 / 隐藏主窗口")).toBeTruthy();
+    expect(screen.getByText("显示 / 隐藏工作台")).toBeTruthy();
 
     act(() => {
       useLocaleStore.getState().setPreference("en-US");
@@ -328,11 +328,11 @@ describe("HotkeysSection i18n", () => {
 
     expect(screen.getByText("Keyboard shortcuts")).toBeTruthy();
     // 动作名称来自 hotkeys.action.<action>.label，而不是后端中文 label。
-    expect(screen.getByText("Show / hide main window")).toBeTruthy();
+    expect(screen.getByText("Show / hide workbench")).toBeTruthy();
     expect(screen.getByText("Reset all")).toBeTruthy();
     expect(
-      screen.getByLabelText('Edit the shortcut for "Show / hide main window"'),
+      screen.getByLabelText('Edit the shortcut for "Show / hide workbench"'),
     ).toBeTruthy();
-    expect(screen.queryByText("显示 / 隐藏主窗口")).toBeNull();
+    expect(screen.queryByText("显示 / 隐藏工作台")).toBeNull();
   });
 });

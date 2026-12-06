@@ -1,97 +1,20 @@
-//! 胶囊内的跨面板动作：快捷操作就地完成，完整功能直达唯一工作台。
-//!
-//! 三层形态收敛后的分流规则（2026-11-14）：
-//! - **快捷操作**（查看任务、快速编辑、Agent 状态、剪贴板、收集/暂存）留在主窗
-//!   快捷工具面板完成 → `openFullApp`（主窗这些页面仍是实时面板）；
-//! - **完整功能**（应用管理、规划中心、工作流、诊断、开发工作台等）只存在于
-//!   唯一大型工作台 → `openWorkbenchPage` 直达目标页，**禁止**再经
-//!   「旧完整面板 → 摘要交接页 → 工作台」的二次跳转。
-//!
-//! 导航事务语义（openFullApp）：返回值表示本次**主窗**导航事务的结果
-//! - switched：已切页并解除吸附，`after` 已执行；
-//! - pending：被未保存草稿拦截，`after` 绑定在待确认导航上，确认后才执行；
-//! - blocked：保存中等硬拒绝，未切页、不会执行 `after`；
-//! - workbench-rerouted：目标页不在快捷面板，已改道工作台导航事务——主窗事务
-//!   并未发生，调用方不得把它当「已切页」处理（工作台结果经 toast 反馈）。
-//!
-//! `after` 只允许放在导航成功之后执行（包括用户确认离开后的强制导航），
-//! 不能先写一次性意图再导航：取消或拒绝时意图会滞留，之后突然弹层。
+//! 胶囊的完整功能统一进入工作台；动作级意图随跨窗导航提交，取消时不残留。
 
-import { applyMode, type Task } from "../../lib/bridge";
-import { logEvent } from "../../lib/diagnostics";
+import { type Task, type WorkbenchNavTarget } from "../../lib/bridge";
 import { openWorkbench, type WorkbenchNavOutcome } from "../../lib/workbenchNav";
 import type { WorkbenchRoute } from "../../lib/workbenchLayout";
-import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
-import { useUiStore, type Tab, type TabSwitchResult } from "../../store/useUiStore";
+import { useUiStore, type Tab } from "../../store/useUiStore";
+import { isWorkbenchHost } from "../../lib/windowHost";
 
-/** 主窗快捷面板仍实时承载的页面；完整管理功能一律走 openWorkbenchPage。 */
-const QUICK_PANEL_TABS = new Set<Tab>(["tasks", "agents", "actions", "clipboard", "inbox", "shelf"]);
+/** 旧调用名兼容：全部完整页面统一由工作台承载。 */
+export type OpenFullAppResult = "workbench-rerouted";
 
-/**
- * openFullApp 的返回值：快捷页沿用主窗事务三态；改道工作台时返回
- * workbench-rerouted（异步事务的真实结果只能通过 toast/回执体现）。
- */
-export type OpenFullAppResult = TabSwitchResult | "workbench-rerouted";
-
-/**
- * 打开主窗快捷工具面板并定位到指定标签（仅限 QUICK_PANEL_TABS）。
- * 解除吸附时把目标模式一起传给引擎，避免"先恢复旧模式再切新模式"的两次缩放。
- *
- * 历史遗留的完整功能调用方（如诊断中心的 `after` 定位意图）传入非快捷页时：
- * 运行时自动改道 `openWorkbenchPage` 直达工作台对应页——宁可降级为页面级落点，
- * 也不回到「摘要交接页 → 再点一次」的二次跳转；`after` 里的主窗意图随迁移
- * 失效（其旧消费者面板已不在主窗渲染），用诊断 WARN 提醒调用方迁移。
- * 改道分支**不谎报 switched**：返回 workbench-rerouted，失败经 toast 呈现
- * 真实原因（工作台导航事务自带失败上报）。
- */
 export function openFullApp(tab: Tab, after?: () => void): OpenFullAppResult {
-  if (!QUICK_PANEL_TABS.has(tab)) {
-    logEvent({
-      level: "WARN",
-      module: "navigation",
-      action: "open_full_app",
-      event: "rerouted",
-      message: `${tab} 的完整界面已迁移到唯一工作台，openFullApp 自动改道 openWorkbenchPage（请迁移调用方）`,
-      metadata: { tab },
-    });
-    void openWorkbenchPageWithToast(tab);
-    return "workbench-rerouted";
-  }
-  return useUiStore.getState().setTab(tab, {
-    after: () => {
-      const undock = useEdgeSnapStore.getState().undock;
-      if (undock) {
-        const result = undock("full");
-        // 真实引擎返回 Promise<boolean>：解除停靠完成后再执行 after，避免在
-        // Win32 裁剪态里提前打开编辑器/选择器（会被裁掉或夺错焦点）。
-        // 既有的同步桩/旧实现返回 void 时保持原同步语义。
-        if (isThenable(result)) {
-          void result
-            .then((ok) => {
-              if (ok) after?.();
-            })
-            .catch(() => {});
-        } else {
-          after?.();
-        }
-      } else {
-        const result = applyMode("full");
-        if (isThenable(result)) {
-          void result.then(() => after?.()).catch(() => {});
-        } else {
-          after?.();
-        }
-      }
-    },
+  void withWorkbenchToast(openWorkbenchPage(tab)).then(async (outcome) => {
+    const final = outcome.pending ? await outcome.settled : outcome;
+    if (final.ok) after?.();
   });
-}
-
-function isThenable(value: unknown): value is Promise<unknown> {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
+  return "workbench-rerouted";
 }
 
 /**
@@ -134,10 +57,6 @@ export function openWorkbenchPageWithToast(tab: WorkbenchRoute, projectId?: stri
  * 后谎报「已切页」。
  */
 export function openPanelOrWorkbench(tab: Tab): void {
-  if (QUICK_PANEL_TABS.has(tab)) {
-    openFullApp(tab);
-    return;
-  }
   void openWorkbenchPageWithToast(tab);
 }
 
@@ -152,7 +71,23 @@ export function openPanelOrWorkbench(tab: Tab): void {
  * 第二次 setTab 会覆盖 pendingTab.after（编辑意图丢失），保存中则两次都被拒绝。
  */
 export function openTaskEditor(task?: Task): OpenFullAppResult {
-  return openFullApp("tasks", () => useUiStore.getState().openEditorNow(task ?? null));
+  void withWorkbenchToast(openWorkbench({ tab: "tasks", sub: task ? "edit-task" : "new-task", taskId: task?.id }));
+  return "workbench-rerouted";
+}
+
+/** 有明确跨窗意图的入口；工作台内由同一个协议消费者在导航提交后执行。 */
+export function openWorkbenchTarget(target: WorkbenchNavTarget): Promise<WorkbenchNavOutcome> {
+  return withWorkbenchToast(openWorkbench(target));
+}
+
+export function openShelfItem(id: string, kind: string): void {
+  void openWorkbenchTarget({ tab: "shelf", objectId: id, sub: `locate:${kind}` });
+}
+
+/** 微件本地模式在工作台使用当前编辑器；主窗转发跨窗导航。 */
+export function openFullTaskEditor(task?: Task): void {
+  if (isWorkbenchHost()) useUiStore.getState().openEditor(task);
+  else openTaskEditor(task);
 }
 
 /**

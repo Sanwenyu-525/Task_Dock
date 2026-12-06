@@ -4,10 +4,13 @@ import json, os, subprocess, threading, time, sqlite3
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from acceptance_desktop import check_target_pid
 
 BASE = Path(r'C:\Users\ASUS\AppData\Local\Temp\taskdock-accept-v05')
 EXE = BASE / 'task-dock-accept.exe'
 DATA = BASE / 'data-v3'
+own_pid = int((BASE/'app-v3.pid').read_text().strip())
+check_target_pid(own_pid)
 DB = DATA / 'task-dock.db'
 TS = time.strftime('%Y%m%d-%H%M%S')
 OUT = Path(r'D:\Develop\task_dock\docs\performance\results') / f'E6-quit-under-load-{TS}.json'
@@ -66,7 +69,6 @@ def other_taskdock_processes(own_pid):
     return others
 
 
-own_pid = int((BASE/'app-v3.pid').read_text().strip())
 others = other_taskdock_processes(own_pid)
 if others:
     print('[abort] 机器上存在其它 Task Dock 实例，托盘自动化无法区分实例，拒绝执行：', others)

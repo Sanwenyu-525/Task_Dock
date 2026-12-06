@@ -1,3 +1,4 @@
+import { setWindowHostRole } from "../lib/windowHost";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -493,6 +494,7 @@ describe("useActionsStore 分页与后台刷新", () => {
 // 恢复路径由 FullView / ActionCenterPanel 的可见性 effect 承担。
 
 describe("useActionsStore 消费者门控", () => {
+  beforeEach(() => setWindowHostRole("workbench"));
   it("默认设置（布局缺失→全可见）时有消费者", () => {
     expect(hasActionsFeedConsumer()).toBe(true);
     expect(shouldRefreshActions()).toBe(true);
@@ -529,15 +531,19 @@ describe("useActionsStore 消费者门控", () => {
     expect(hasActionsFeedConsumer()).toBe(true);
   });
 
-  it("主界面停靠胶囊期：即使入口可见也不算消费者（docked-full 除外）", () => {
+  it("后台主窗各相位都不承载页面消费者，工作台不受胶囊相位影响", () => {
+    setWindowHostRole("quick");
     useSettingsStore.setState({ settings: null });
     useUiStore.setState({ tab: "tasks" });
     act(() => useEdgeSnapStore.setState({ phase: "docked-revealed" }));
     expect(hasActionsFeedConsumer()).toBe(false);
     expect(shouldRefreshActions()).toBe(false);
     act(() => useEdgeSnapStore.setState({ phase: "docked-full" }));
-    expect(hasActionsFeedConsumer()).toBe(true);
+    expect(hasActionsFeedConsumer()).toBe(false);
     act(() => useEdgeSnapStore.setState({ phase: "free" }));
+    expect(hasActionsFeedConsumer()).toBe(false);
+    setWindowHostRole("workbench");
+    expect(hasActionsFeedConsumer()).toBe(true);
   });
 
   it("行动中心开关关闭时，即使有消费者也不调度", () => {
@@ -564,7 +570,8 @@ describe("useActionsStore 消费者门控", () => {
     useUiStore.setState({ tab: "tasks" });
   });
 
-  it("极简 / 紧凑模式：侧栏与行动页都不渲染，不算消费者（即使入口可见且 tab=actions）", () => {
+  it("旧极简 / 紧凑模式不激活主窗消费者，工作台忽略这些历史模式", () => {
+    setWindowHostRole("quick");
     useUiStore.setState({ tab: "actions" });
     act(() => useEdgeSnapStore.setState({ phase: "free" }));
     for (const mode of ["compact", "minimal"] as const) {
@@ -572,7 +579,8 @@ describe("useActionsStore 消费者门控", () => {
       expect(hasActionsFeedConsumer()).toBe(false);
       expect(shouldRefreshActions()).toBe(false);
     }
-    // 回到完整模式：同一状态下消费者恢复
+    // 页面消费者属于工作台，旧模式设置不再决定其可见性。
+    setWindowHostRole("workbench");
     useSettingsStore.setState({ settings: { mode: "full" } } as never);
     expect(hasActionsFeedConsumer()).toBe(true);
     useUiStore.setState({ tab: "tasks" });
@@ -589,14 +597,16 @@ describe("useActionsStore 消费者门控", () => {
       expect(shouldRefreshActions()).toBe(true);
 
       scheduleActionsRefresh();
-      // 去抖窗口内切到紧凑模式：聚合结果已没有 UI 消费者
+      // 调度窗口内切回后台主窗：聚合结果已没有 UI 消费者。
+      setWindowHostRole("quick");
       useSettingsStore.setState({ settings: { mode: "compact" } } as never);
       await act(async () => {
         vi.advanceTimersByTime(1500);
       });
       expect(feedMock).not.toHaveBeenCalled();
 
-      // 消费者恢复：由恢复路径（FullView / ActionCenterPanel）显式补一次刷新
+      // 工作台消费者恢复后显式补一次刷新。
+      setWindowHostRole("workbench");
       useSettingsStore.setState({ settings: { mode: "full" } } as never);
       await act(async () => {
         await useActionsStore.getState().load({ silent: true, countsOnly: true });

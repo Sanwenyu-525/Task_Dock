@@ -12,7 +12,9 @@ import { resetClipboardRequestState, useClipboardStore } from "../../store/useCl
 import { useUiStore } from "../../store/useUiStore";
 import ClipboardLite from "./ClipboardLite";
 import ClipboardPanel from "../clipboard/ClipboardPanel";
-import { registerTabGuard } from "../../lib/tabGuard";
+import { setWindowHostRole } from "../../lib/windowHost";
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/workbenchNav", () => ({ openWorkbench: navigate }));
 import { clearGroupPageCache, groupPageCacheKey, loadGroupPage } from "./ClipboardLiteViews";
 import { PanelCloseProvider } from "./panelClose";
 
@@ -104,6 +106,9 @@ function view(items: ClipboardItem[], groups: ClipboardGroup[] = []) {
 }
 
 beforeEach(() => {
+  setWindowHostRole("quick");
+  navigate.mockReset();
+  navigate.mockResolvedValue({ ok: true, status: "succeeded" });
   clipboardView.mockReset();
   clipboardGroupPage.mockReset();
   clipboardGroupItemPosition.mockReset();
@@ -664,80 +669,34 @@ describe("A4 截图组有界预览", () => {
     ).toBeTruthy();
 
     fireEvent.click(paste);
-    // 粘贴意图随导航 after 下发，解除停靠完成后才写入。
-    await waitFor(() =>
-      expect(useUiStore.getState().clipboardPasteRequest?.groupId).toBe("lite-group-paste"),
-    );
-    expect(useUiStore.getState().tab).toBe("clipboard");
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ tab: "clipboard", sub: "paste-group", objectId: "lite-group-paste" }));
+    expect(useUiStore.getState().clipboardPasteRequest).toBeNull();
+    expect(useUiStore.getState().tab).toBe("tasks");
   });
-
-  it("未保存草稿拦截：取消导航不产生粘贴意图，确认后才打开 PastePanel", async () => {
+  it("工作台有草稿待确认或取消时，主窗不提前写粘贴意图", async () => {
     const g = group({ id: "lite-group-nav", name: "截图组 导航", image_count: 2, item_count: 2 });
     clipboardView.mockResolvedValue(view([], [g]));
-    useUiStore.setState({ tab: "tasks", clipboardPasteRequest: null, pendingTab: null });
-    const discard = vi.fn();
-    const unregister = registerTabGuard({
-      id: "round2-note-guard",
-      label: () => "笔记",
-      isDirty: () => true,
-      isBusy: () => false,
-      discard,
-    });
+    navigate.mockResolvedValue({ ok: false, pending: true, status: "pending" });
     render(<ClipboardLite />);
-    await screen.findByText("截图组 导航");
-    const paste = screen.getByRole("button", { name: "逐项粘贴截图组「截图组 导航」" });
-
-    // 连续点击只留下一个待确认导航，不提前写意图。
+    const paste = await screen.findByRole("button", { name: "逐项粘贴截图组「截图组 导航」" });
     fireEvent.click(paste);
-    fireEvent.click(paste);
-    expect(useUiStore.getState().pendingTab?.tab).toBe("clipboard");
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     expect(useUiStore.getState().clipboardPasteRequest).toBeNull();
-    expect(useUiStore.getState().tab).toBe("tasks");
-
-    act(() => useUiStore.getState().cancelPendingTab());
-    expect(useUiStore.getState().pendingTab).toBeNull();
-    expect(useUiStore.getState().clipboardPasteRequest).toBeNull();
-
-    // 再次发起并确认离开：导航成功后才写意图，完整页面消费后打开 PastePanel。
+    navigate.mockResolvedValue({ ok: false, status: "cancelled" });
     fireEvent.click(paste);
-    act(() => useUiStore.getState().confirmPendingTab());
-    expect(discard).toHaveBeenCalledTimes(1);
-    expect(useUiStore.getState().tab).toBe("clipboard");
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(2));
+    expect(useUiStore.getState().clipboardPasteRequest).toBeNull();
     expect(useUiStore.getState().pendingTab).toBeNull();
-    // 意图在导航成功（含解除停靠完成）后写入，异步等待。
-    await waitFor(() =>
-      expect(useUiStore.getState().clipboardPasteRequest?.groupId).toBe("lite-group-nav"),
-    );
-
-    render(<ClipboardPanel />);
-    expect(await screen.findByText(/逐项粘贴 · 截图组 导航/)).toBeTruthy();
-    unregister();
   });
-
-  it("当前页面保存中：拒绝导航且不留下粘贴意图", async () => {
+  it("工作台拒绝粘贴导航时呈现真实错误，不留下主窗意图", async () => {
     const g = group({ id: "lite-group-busy", name: "截图组 保存中", image_count: 1, item_count: 1 });
     clipboardView.mockResolvedValue(view([], [g]));
-    useUiStore.setState({ tab: "tasks", clipboardPasteRequest: null, pendingTab: null, toast: null, toasts: [] });
-    const unregister = registerTabGuard({
-      id: "round2-busy-guard",
-      label: () => "笔记",
-      isDirty: () => false,
-      isBusy: () => true,
-      discard: vi.fn(),
-    });
+    navigate.mockResolvedValue({ ok: false, status: "failed", error: "工作台正在保存" });
     render(<ClipboardLite />);
-    await screen.findByText("截图组 保存中");
-    fireEvent.click(screen.getByRole("button", { name: "逐项粘贴截图组「截图组 保存中」" }));
-
-    expect(useUiStore.getState().tab).toBe("tasks");
-    expect(useUiStore.getState().pendingTab).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "逐项粘贴截图组「截图组 保存中」" }));
+    await waitFor(() => expect(useUiStore.getState().toasts.map((t) => t.message)).toContain("工作台正在保存"));
     expect(useUiStore.getState().clipboardPasteRequest).toBeNull();
-    expect(useUiStore.getState().toasts.map((t) => t.message)).toContain(
-      "正在保存，请等待完成后再切换页面",
-    );
-    unregister();
   });
-
   it("过期粘贴意图不会在之后进入剪贴板页时突然弹层", async () => {
     useUiStore.setState({
       tab: "clipboard",
@@ -749,6 +708,7 @@ describe("A4 截图组有界预览", () => {
         expiresAt: Date.now() - 1_000,
       },
     });
+    setWindowHostRole("workbench");
     render(<ClipboardPanel />);
     await waitFor(() => expect(useUiStore.getState().clipboardPasteRequest).toBeNull());
     expect(screen.queryByText(/逐项粘贴 · 过期组/)).toBeNull();
@@ -765,16 +725,10 @@ describe("A4 截图组有界预览", () => {
     await screen.findByText("意图 A");
     fireEvent.click(screen.getByRole("button", { name: "逐项粘贴截图组「意图 A」" }));
     fireEvent.click(screen.getByRole("button", { name: "逐项粘贴截图组「意图 B」" }));
-    // 两次点击各对应一次导航事务；after 异步执行，最后一次意图胜出。
-    await waitFor(() =>
-      expect(useUiStore.getState().clipboardPasteRequest?.groupId).toBe("seq-intent-b"),
-    );
-
-    render(<ClipboardPanel />);
-    expect(await screen.findByText(/逐项粘贴 · 意图 B/)).toBeTruthy();
-    expect(screen.queryByText(/逐项粘贴 · 意图 A/)).toBeNull();
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(2));
+    expect(navigate).toHaveBeenLastCalledWith({ tab: "clipboard", sub: "paste-group", objectId: "seq-intent-b" });
+    expect(useUiStore.getState().clipboardPasteRequest).toBeNull();
   });
-
   it("目标截图组已删除：仍打开粘贴面板并如实显示分组读取失败，不崩溃", async () => {
     useUiStore.setState({
       tab: "clipboard",
@@ -787,6 +741,7 @@ describe("A4 截图组有界预览", () => {
       },
     });
     clipboardGroup.mockRejectedValueOnce(new Error("分组已删除"));
+    setWindowHostRole("workbench");
     render(<ClipboardPanel />);
     expect(await screen.findByText(/逐项粘贴 · 已删除组/)).toBeTruthy();
     // 不进入执行状态，也没有伪造目标窗口。

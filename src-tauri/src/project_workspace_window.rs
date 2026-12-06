@@ -19,7 +19,7 @@
 //!   路径恢复。
 
 pub(crate) use std::collections::{HashMap, VecDeque};
-pub(crate) use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
+pub(crate) use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 pub(crate) use std::sync::{Arc, Condvar, LazyLock, Mutex, OnceLock};
 pub(crate) use std::time::{Duration, Instant};
 
@@ -38,20 +38,11 @@ pub(crate) use crate::window_layout;
 
 pub const WINDOW_LABEL: &str = "workspace";
 pub const EVENT_WINDOW_CLOSED: &str = "project-workspace-window-closed";
-/// 启动/重复启动路径打开工作台失败：主窗口据此展示可恢复的错误提示。
-/// 事件已显示主窗口只是兜底，不能让用户以为「启动成功但仍看到旧面板」。
+/// 启动/重复启动路径打开工作台失败：主窗宿主接收可恢复错误，不显示旧小面板。
 pub const EVENT_STARTUP_FAILED: &str = "workbench-startup-failed";
 pub const EVENT_OPEN_DEV_WORKBENCH: &str = "project-workspace-open-dev-workbench";
-/// 主窗口 → 工作空间窗口：本次「打开开发工作台」事务的**真实结果**回执。
-/// 事件已发送不等于用户看到了开发工作台（主窗口可能仍在胶囊里），
-/// 因此必须由主窗口在解除停靠、切页完成后再回传结果。
+/// 旧「打开开发工作台」事务的结果事件，转发统一工作台队列的真实回执。
 pub const EVENT_OPEN_DEV_WORKBENCH_RESULT: &str = "project-workspace-open-dev-workbench-result";
-
-/// 跨窗口请求序号：工作空间窗口发起，主窗口回执时带回同一个 id，
-/// 迟到的重复回执按 id 去重（不与后来的请求混淆）。
-static DEV_WORKBENCH_REQ_ID: AtomicI64 = AtomicI64::new(1);
-
-/// 分配下一个跨窗口请求序号（单调递增；迟到回执靠它去重）。
 
 /// 前端按视觉预设下发工作台窗口半径（与主窗 `apply_window_radius` 同一口径）。
 /// 返回 Win32 区域是否真正应用成功；失败时 CSS 弧仍在，前端不做阻断。
@@ -382,10 +373,9 @@ pub async fn open_project_workspace_window(
     })
 }
 
-/// 「在开发工作台打开」：校验工作空间与开发项目登记，显示主窗口并发出导航请求。
+/// 「在开发工作台打开」：校验工作空间与开发项目登记，进入统一工作台导航队列。
 ///
-/// 返回 `requestId`：事件只是**请求**，主窗口解除胶囊/切页完成后必须用
-/// `project_workspace_open_dev_workbench_ack` 回传真实结果（`EVENT_..._RESULT`）。
+/// 返回 `requestId`：受理不等于导航成功；工作台回执同时转发为旧结果事件。
 ///
 /// ## requestId 由调用方（工作空间窗口）生成
 /// 若由本命令分配再通过返回值传给前端，主窗口的回执可能**先于**命令响应到达
@@ -395,10 +385,9 @@ pub async fn open_project_workspace_window(
 ///
 /// ## 不在这里写 `workbench_current_project`
 /// 「切换当前开发项目」是导航事务的一部分：主窗口不存在、事件发送失败、被未保存
-/// 草稿拦截、用户取消都不应改写上下文。上下文提交由主窗口在确认导航真正生效时
-/// 完成，失败则由主窗口按原值回滚。
+/// 草稿拦截、用户取消都不应改写上下文。上下文提交由工作台确认导航生效后完成。
 #[tauri::command]
-pub fn project_workspace_open_dev_workbench(
+pub async fn project_workspace_open_dev_workbench(
     app: AppHandle,
     window: WebviewWindow,
     db: State<'_, Arc<Db>>,
@@ -433,26 +422,21 @@ pub fn project_workspace_open_dev_workbench(
             return Err(AppError::Validation("导航请求编号必须为正整数".to_string()));
         }
     }
-    // 主窗口不可用时直接失败：不修改任何上下文，也不返回「已受理」。
-    let Some(main) = app.get_webview_window(MAIN_LABEL) else {
-        return Err(AppError::NotFound(
-            "主窗口不可用，无法打开开发工作台".to_string(),
-        ));
-    };
-    let _ = main.unminimize();
-    let _ = main.show();
-    let _ = main.set_focus();
-    let request_id = request_id.unwrap_or_else(next_dev_workbench_request_id);
-    main.emit(
-        EVENT_OPEN_DEV_WORKBENCH,
-        OpenDevWorkbenchEvent {
-            request_id,
-            dev_project_id: dev_project_id.clone(),
-        },
-    )
-    .map_err(|e| AppError::Agent(format!("向主窗口发送打开请求失败：{e}")))?;
-    Ok(OpenDevWorkbenchRequest {
+    // 旧 IPC 也进入同一工作台导航队列；开发上下文由工作台通过草稿门禁后提交。
+    let (_, request_id) = open_or_focus_workbench(
+        &app,
+        &db,
+        None,
+        Some(WorkbenchNavTarget {
+            tab: "workbench".to_string(),
+            dev_project_id: Some(dev_project_id.clone()),
+            ..Default::default()
+        }),
         request_id,
+        OpenReveal::Immediate,
+    )?;
+    Ok(OpenDevWorkbenchRequest {
+        request_id: request_id.unwrap_or(0),
         dev_project_id,
     })
 }

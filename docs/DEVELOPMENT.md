@@ -152,7 +152,7 @@ powershell -ExecutionPolicy Bypass -NoProfile -File scripts/native-verify.ps1 `
    $env:TASK_DOCK_DATA_DIR = $taskData
    $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $taskData "webview2"
 
-   npm run tauri dev
+   python scripts/acceptance/isolated_desktop.py -- node scripts/dev-launch.mjs dev
    ```
    - `TASK_DOCK_DATA_DIR`：**受支持**。应用会据此派生独立的应用标识
      （`{identifier}.iso.{hash}`），单实例互斥锁与通知 AUMID 一并隔离（见 `src-tauri/src/lib.rs`
@@ -162,7 +162,7 @@ powershell -ExecutionPolicy Bypass -NoProfile -File scripts/native-verify.ps1 `
      指到任务目录，避免污染用户缓存。
    - 目录约定：Dev 调试产物放 `tmp/debug/<task-name>/`，验收证据放 `tmp/acceptance/<task-name>/`
      （`tmp/` 已被 `.gitignore` 忽略）。
-6. **启动或复用 `npm run tauri dev`**：由 `scripts/dev-launch.mjs` 直接执行 Tauri CLI。
+6. **启动验收实例**：Windows 原生验收由独立桌面启动器运行整个驱动和应用，复用限于本轮桌面、本轮数据目录的实例。独立桌面、命令示例与取证边界见[验收路由 §5.1](ACCEPTANCE_ROUTING.md#51-隔离实例)。交互式日常开发仍可直接运行 `npm run tauri dev`。
 7. **检查是否运行最新代码**：
    - 前端改动 → Vite HMR 自动生效（不必重启）；
    - Rust 改动 → 看 Tauri 的实际增量编译与重启日志，确认新二进制已替换并重启；

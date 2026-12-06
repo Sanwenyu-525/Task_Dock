@@ -9,7 +9,7 @@ import type { WidgetConfig } from "../../lib/widgets/model";
 import { todayPendingTasks } from "../../lib/widgets/selectors";
 import { useLocale } from "../../hooks/useLocale";
 import { useTasksStore } from "../../store/useTasksStore";
-import { useUiStore } from "../../store/useUiStore";
+import { openFullTaskEditor } from "../capsule/actions";
 import { openFullApp } from "../capsule/actions";
 
 export interface TodayTasksWidgetProps {
@@ -27,7 +27,7 @@ export default function TodayTasksWidget({ config, onOpenTask, onOpenPanel }: To
   const error = useTasksStore((s) => s.error);
   const statsError = useTasksStore((s) => s.statsError);
   const loading = useTasksStore((s) => s.loading);
-  const openEditor = useUiStore((s) => s.openEditor);
+  const openEditor = openFullTaskEditor;
 
   const maxItems = typeof config.maxItems === "number" ? config.maxItems : 5;
   const now = Date.now();

@@ -24,9 +24,9 @@ export const messages = {
   "capsule.collapse": "收起",
   "capsule.collapseAria": "收起功能面板",
   "capsule.collapsedAria": "功能面板已收起",
-  "capsule.toFull": "完整面板",
+  "capsule.toFull": "工作台",
   "capsule.toCapsule": "收缩为胶囊",
-  "capsule.toFullTip": "展开完整面板",
+  "capsule.toFullTip": "打开完整工作台",
   "capsule.toCapsuleTip": "临时收缩为胶囊（仅本次停靠会话，不改变默认吸附方式）",
   "capsule.toTabTip": "收起为极简标签",
   "capsule.toTabAria": "收起为极简标签",
@@ -45,7 +45,7 @@ export const messages = {
   // 极简标签右键菜单（三项，不增加第四项常驻功能）
   "capsule.tabMenu.group": "极简标签",
   "capsule.tabMenu.expand": "展开工具面板",
-  "capsule.tabMenu.full": "打开快捷工具面板",
+  "capsule.tabMenu.full": "打开完整工作台",
   "capsule.tabMenu.undock": "退出吸附",
   "capsule.tabMenu.failed": "操作未完成，请重试",
 

@@ -14,13 +14,13 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
     reviewedForVersion: "v0.11",
     translations: {
       "zh-CN": {
-        title: "快捷工具面板导览：导航、新建任务与徽标",
+        title: "完整工作台导览：导航、新建任务与徽标",
         summary:
-          "认识快捷工具面板左侧导航、顶部新建任务按钮与徽标数字的含义；完整管理功能在唯一的大型工作台。",
+          "认识完整工作台左侧导航、顶部新建任务按钮与徽标数字的含义；完整管理功能在唯一的大型工作台。",
         sections: [
           {
             type: "paragraph",
-            text: "快捷工具面板（主窗口的完整形态）是 task_dock 的快速操作入口：左侧是垂直导航栏，右侧是当前页面内容。需要项目管理、文件工作区、资源分析等复杂操作时，用导航里的「工作台」或「在完整工作台中打开」进入唯一的大型工作台；窗口本身仍可贴边吸附成胶囊。",
+            text: "完整工作台是 Task Dock 的唯一完整操作界面。任务、Agent、剪贴板、项目和设置等页面都在这里打开；Ctrl+Alt+T 可显示或隐藏工作台。胶囊是独立的贴边快捷入口，可从托盘菜单或「设置 → 窗口与快捷键 → 显示胶囊」开启。",
           },
           { type: "heading", text: "左侧导航" },
           {
@@ -48,13 +48,13 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
         ],
       },
       "en-US": {
-        title: "Quick tool panel tour: navigation, new task and badges",
+        title: "Workbench tour: navigation, new task and badges",
         summary:
-          "Get to know the quick tool panel's left navigation, the New task button and what the badge numbers mean. Full management lives in the single workbench.",
+          "Get to know the workbench's left navigation, the New task button and what the badge numbers mean. Full management lives in the single workbench.",
         sections: [
           {
             type: "paragraph",
-            text: "The quick tool panel (the main window's full form) is Task Dock's quick-action surface: a vertical navigation rail on the left and the current page on the right. For projects, the files workspace or resource analysis, open the single workbench from the Workbench entry or \"Open in the full workbench\". The window can still snap to a screen edge as a capsule.",
+            text: "The workbench is the only full interface for tasks, Agents, projects, clipboard and settings. Ctrl+Alt+T shows or hides it. Show the separate edge capsule from the tray or Settings → Window & hotkeys.",
           },
           { type: "heading", text: "Left navigation" },
           {
@@ -98,25 +98,25 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
     translations: {
       "zh-CN": {
         title: "胶囊与贴边吸附：收纳与恢复",
-        summary: "把窗口贴到屏幕边缘自动收纳成胶囊，拖离即可恢复快捷工具面板；两种形态可切换。",
+        summary: "从托盘或窗口设置显示胶囊，拖离或点击工作台入口会打开完整工作台。",
         sections: [
           {
             type: "paragraph",
-            text: "贴边吸附默认开启。把主窗口拖到屏幕上/下/左/右边缘，窗口会自动停靠并按所选形态收纳。",
+            text: "从托盘菜单或「设置 → 窗口与快捷键 → 显示胶囊」开启胶囊，没有历史停靠记录也能使用。",
           },
-          { type: "heading", text: "两种停靠形态" },
+          { type: "heading", text: "胶囊与工作台" },
           {
             type: "steps",
             items: [
               "胶囊形态：停靠后只保留一条分类轨道与悬浮胶囊，节省屏幕空间。",
-              "快捷工具面板形态：停靠后保留完整面板，贴边对齐，适合固定在屏幕一角。",
-              "切换形态：右键点击窗口标题栏或胶囊，选择「显示形态」；也可在设置中修改默认形态。",
+              "完整工作台：承载全部完整功能，与贴边胶囊分开显示。",
+              "打开完整功能：点击胶囊上的「工作台」或具体功能的完整入口，一步进入对应工作台页面。",
             ],
           },
-          { type: "heading", text: "恢复快捷工具面板" },
+          { type: "heading", text: "恢复完整工作台" },
           {
             type: "paragraph",
-            text: "把胶囊从边缘拖离（按住胶囊或轨道拖动），窗口会恢复为自由位置的快捷工具面板。拖离时窗口会锚定到光标位置，方便一步到位。",
+            text: "把胶囊从边缘拖离会隐藏胶囊并打开完整工作台。需要再次使用胶囊时，从托盘或窗口设置点击「显示胶囊」。",
           },
           {
             type: "note",
@@ -124,32 +124,32 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
           },
           {
             type: "tip",
-            text: "不想吸附时，可在「设置 → 窗口」关闭贴边吸附；关闭后窗口始终自由摆放。",
+            text: "不需要胶囊时，可在「设置 → 窗口与快捷键」关闭贴边吸附；完整工作台和后台提醒继续可用。",
           },
         ],
       },
       "en-US": {
         title: "Capsule and edge snapping: dock and restore",
         summary:
-          "Snap the window to a screen edge to collapse it into a capsule; drag it away to restore the quick tool panel.",
+          "Show the capsule from the tray or window settings. Dragging it away opens the workbench.",
         sections: [
           {
             type: "paragraph",
-            text: "Edge snapping is on by default. Drag the main window to the top/bottom/left/right edge of a screen and it docks into the shape you selected.",
+            text: "Show the capsule from the tray or Settings → Window & hotkeys. It also works without a previous docked position.",
           },
-          { type: "heading", text: "Two docked shapes" },
+          { type: "heading", text: "Capsule and workbench" },
           {
             type: "steps",
             items: [
               "Capsule shape: after docking only a category rail and the floating capsule remain, saving screen space.",
-              "Full panel shape: the full panel stays visible and aligned to the edge — good for a fixed corner.",
-              "Switch shapes: right-click the title bar or the capsule and choose the display shape, or change the default in Settings.",
+              "Workbench: the full interface runs separately from the edge capsule.",
+              "Open full features: use Workbench or a full-feature action in the capsule to open the corresponding workbench page.",
             ],
           },
-          { type: "heading", text: "Restore the quick tool panel" },
+          { type: "heading", text: "Restore the workbench" },
           {
             type: "paragraph",
-            text: "Drag the capsule away from the edge; the window returns to a free-floating quick tool panel anchored to your cursor.",
+            text: "Dragging the capsule away hides it and opens the workbench. Show the capsule again from the tray or window settings.",
           },
           {
             type: "note",
@@ -157,7 +157,7 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
           },
           {
             type: "tip",
-            text: "To disable snapping entirely, turn it off in Settings → Window; the window then stays free-floating.",
+            text: "Turn off edge snapping in Settings → Window & hotkeys when you do not need the capsule. The workbench and background reminders remain available.",
           },
         ],
       },
@@ -205,7 +205,7 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
           },
           {
             type: "tip",
-            text: "在快捷工具面板内想快速记一条，也可以用任务页顶部的快速录入框——它是同一能力的页面内子集。",
+            text: "在完整工作台内想快速记一条，也可以用任务页顶部的快速录入框——它是同一能力的页面内子集。",
           },
         ],
       },
@@ -433,7 +433,7 @@ export const QUICKSTART_ARTICLES: readonly HelpArticle[] = [
           { type: "heading", text: "引导长什么样" },
           {
             type: "paragraph",
-            text: "引导是右下角的页内卡片（不是全屏弹窗），不抢占焦点，不创建任何业务数据——每一步的按钮只做页面跳转。仅快捷工具面板（展开形态）显示；停靠或胶囊形态下不会出现。",
+            text: "引导是右下角的页内卡片（不是全屏弹窗），不抢占焦点，不创建任何业务数据——每一步的按钮只做页面跳转。引导仅在完整工作台显示，可从工作台帮助中心重开。",
           },
           { type: "heading", text: "三步内容" },
           {

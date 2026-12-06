@@ -1,6 +1,5 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { RotateCcw } from "lucide-react";
 import { useSettingsStore } from "./store/useSettingsStore";
 import { useTasksStore } from "./store/useTasksStore";
 import { useAgentsStore, scheduleAgentRefresh } from "./store/useAgentsStore";
@@ -13,41 +12,26 @@ import {
 import { useUiStore, type Tab } from "./store/useUiStore";
 import { useNavigationStore } from "./store/useNavigationStore";
 import { ensureAgentOperationSync } from "./store/useAgentOperationsStore";
-import { AgentOperationWindowFeedback } from "./components/agents/operations/AgentOperationWindowFeedback";
 import {
   ensureAgentOperationBusinessRefresh,
   disposeAgentOperationBusinessRefresh,
 } from "./lib/agentOperationRefresh";
 import { useEdgeSnap, useWindowPersistence } from "./hooks/useEdgeSnap";
 import { useHotkeysRuntime } from "./store/useHotkeysStore";
-import TitleBar from "./components/TitleBar";
-import MinimalView from "./components/MinimalView";
-import CompactView from "./components/CompactView";
-import FullView from "./components/FullView";
-import DeferredView from "./components/DeferredView";
-import WorkspaceLauncher from "./components/navigation/WorkspaceLauncher";
-import { GlobalSearchDialog } from "./components/global-search/GlobalSearchDialog";
-import MobilePairingDialog from "./components/mobile/MobilePairingDialog";
-import OnboardingOverlay from "./components/onboarding/OnboardingOverlay";
-import ClipboardDrawer from "./components/clipboard/ClipboardDrawer";
-import TransferDrawer from "./components/transfer/TransferDrawer";
 import { initializeCrossTabModules, disposeCrossTabModules } from "./lib/crossTab/initialize";
-import TaskContextDrawer from "./components/context/TaskContextDrawer";
 import Toast from "./components/Toast";
 import TooltipLayer from "./components/ui/TooltipLayer";
 import SnapOverlay from "./components/SnapOverlay";
 import { reportError } from "./lib/errorReport";
 import CapsuleDock from "./components/capsule/CapsuleDock";
-import DockFormToggle from "./components/capsule/DockFormToggle";
-import WindowResizeGrips from "./components/WindowResizeGrips";
 import WidgetDesktopBridge from "./components/widgets/WidgetDesktopBridge";
 import { useEdgeTabMenuActions } from "./hooks/useEdgeTabMenuActions";
 import { useEdgeSnapStore } from "./store/useEdgeSnapStore";
-import { isCapsuleMode, measureTitlebarHeight } from "./lib/edgeSnap";
-import { resolveWindowMode } from "./lib/windowMode";
+import { isCapsuleMode } from "./lib/edgeSnap";
+import { useCapsuleHostLifecycle } from "./hooks/useCapsuleHostLifecycle";
+import { openWorkbenchTarget } from "./components/capsule/actions";
 import { createSubscriptionScope } from "./lib/subscriptions";
 import { setWindowEscapeHandler } from "./lib/overlayStack";
-import { openDevWorkbenchInMainWindow } from "./lib/mainWindowNavigation";
 import {
   notifyUiReady,
   normalizeAgentChangedPayload,
@@ -57,8 +41,6 @@ import {
   onModeChanged,
   onNotification,
   onNotificationNavigate,
-  onProjectWorkspaceOpenDevWorkbench,
-  projectWorkspaceOpenDevWorkbenchAck,
   onQuickCaptureCreated,
   onReminderFired,
   onReminderSnoozed,
@@ -77,34 +59,6 @@ import { useLocale } from "./hooks/useLocale";
 import { installTaskActions, uninstallTaskActions } from "./lib/crossTab/modules/tasks";
 import { bootReady, bootStage } from "./boot/bootProtocol";
 
-/**
- * 启动占位（设置加载门）：设置尚未加载完成时，外壳不渲染「默认模式 + 默认导航」。
- *
- * 为什么需要：`mode` 与 `navigation_layout` 都来自设置。若在设置到达前先按默认值
- * 渲染，用户会看到完整面板与默认导航闪一下，再跳到真实模式/排序（P2 闪烁缺陷）。
- * 因此设置未就绪时只渲染中性占位，就绪后再按真实配置挂载视图。
- *
- * 边界：读取失败不能让窗口永久空白 —— `loadError` 非空时显示原因与重试入口
- * （重试走 `useSettingsStore.load`，成功后自动进入正常界面）。
- */
-function ShellBootState({ error, onRetry }: { error: string | null; onRetry: () => void }) {
-  const { t } = useLocale();
-  return (
-    <div className="shell-boot" role={error ? "alert" : "status"}>
-      <div className="shell-boot-card">
-        <p className="shell-boot-text">
-          {error ? t("shell.bootFailed", { error }) : t("shell.booting")}
-        </p>
-        {error && (
-          <button type="button" className="btn sm" onClick={onRetry}>
-            <RotateCcw size={12} aria-hidden="true" /> {t("common.retry")}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export default function App() {
   const { t } = useLocale();
   // 统一音频通知服务：主窗口唯一调度所有者（Agent/任务/日程 → 提示音 + TTS）。
@@ -116,14 +70,13 @@ export default function App() {
   const syncExternal = useSettingsStore((s) => s.syncExternal);
   const refreshTasks = useTasksStore((s) => s.refresh);
   const loadAgents = useAgentsStore((s) => s.load);
-  const bumpQuickAdd = useUiStore((s) => s.bumpQuickAdd);
   const loadNavLinks = useNavigationStore((s) => s.loadTaskLinks);
   const loadNavTargets = useNavigationStore((s) => s.loadTargets);
   const loadActions = useActionsStore((s) => s.load);
 
   // 显示模式是外壳唯一的视图判据：非法/缺失值必须在渲染前收敛，否则三个
   // `.view-slot` 可能同时不是 active（只剩标题栏与窗口背景的空白窗口）。
-  const mode = resolveWindowMode(settings?.mode);
+  const mode = "full";
   // 设置就绪门：`mode` 与 `navigation_layout` 都来自设置。设置未到达前不挂载任何
   // 模式视图（只渲染中性占位），避免「先显示默认完整面板与默认导航、再跳到真实
   // 配置」的启动闪烁；读取失败时由占位提供原因与重试入口，不会永久空白。
@@ -135,7 +88,6 @@ export default function App() {
   // 停靠期（docked-*）：窗口被 Win32 区域裁成分类胶囊（轨道 / 轨道+面板），
   // 主界面整块隐藏，只渲染 CapsuleDock —— 避免"看不见但可聚焦"的残留控件。
   const snapPhase = useEdgeSnapStore((s) => s.phase);
-  const dockedEdge = useEdgeSnapStore((s) => s.dockedEdge);
   // 胶囊模式只看停靠相位（不看 edge）：停靠期 Win32 仍可能裁成轨道，缺边时若
   // 回退显示主界面，完整工作区控件就会落进翼片区域（右侧只露一条翼片却带着
   // 开关/隐藏图标/页面文字）。缺边是瞬时不一致态，宁可不渲染任何内容。
@@ -147,12 +99,7 @@ export default function App() {
   useEdgeSnap(snapEnabled);
   useWindowPersistence();
 
-  // 预热标题栏高度实测缓存：拖离解除的鼠标锚定需要它把光标对到标题栏中心，
-  // 而停靠期主界面 display:none 量不到（回退设计常量）。主界面可见时量一次，
-  // 之后无论从哪种状态解除都用上真实值。
-  useEffect(() => {
-    if (!capsuleMode) measureTitlebarHeight();
-  }, [capsuleMode]);
+  useCapsuleHostLifecycle();
 
   // 跨 Tab 动作表 / 事件总线：不同 WebView 的 JS 模块状态互相隔离，
   // 主窗口也必须各自完成注册，否则工作篮里的「创建任务」等动作在这里不可用。
@@ -187,13 +134,6 @@ export default function App() {
     ensureAgentOperationBusinessRefresh();
     return disposeAgentOperationBusinessRefresh;
   }, [loadSettings, refreshTasks, loadAgents, loadNavLinks, loadNavTargets]);
-
-  // 启动占位的重试：与启动路径同一入口，成功后 settings 就绪、外壳自动进入正常界面。
-  const retrySettings = useCallback(() => {
-    void Promise.resolve(loadSettings()).catch((e) =>
-      reportError(e, { operation: "读取设置", retry: () => loadSettings() }),
-    );
-  }, [loadSettings]);
 
   // 启动协议 ready 信号（tmp/acceptance/startup-experience-v1/BOOT_PROTOCOL.md §3）：
   // 设置落定即 React 接管 —— 成功 → 露出真实工作区；失败 → 露出 ShellBootState
@@ -305,7 +245,7 @@ export default function App() {
     scope.add(onActionsDataInvalidated(() => {
       useActionsStore.getState().markExternalChange("list");
     }));
-    scope.add(onFocusQuickAdd(() => bumpQuickAdd()));
+    scope.add(onFocusQuickAdd(() => { void openWorkbenchTarget({ tab: "tasks", sub: "new-task" }); }));
     // 快速捕获产生新条目：只有 task / todo 真正建了任务，才刷新任务列表；
     // 普通文字/链接/想法没有任务，不能用它们触发无意义的任务全量刷新。
     // payload 以后端实现为准（kind/id/task_id/status，不含正文）。
@@ -342,15 +282,7 @@ export default function App() {
     // 读取 getState() 避免把 setTab 拉进依赖列表（store 引用恒定）。
     scope.add(onNotificationNavigate((p) => {
       const tab: Tab = p.tab === "history" || p.tab === "agents" || p.tab === "tasks" ? p.tab : "agents";
-      const ui = useUiStore.getState();
-      ui.setTab(tab);
-      if (tab === "agents" && p.sourceId && p.sessionId) {
-        ui.focusAgent({
-          sourceId: p.sourceId,
-          sessionId: p.sessionId,
-          refId: p.refId ?? null,
-        });
-      }
+      void openWorkbenchTarget({ tab, sourceId: p.sourceId, sessionId: p.sessionId, refId: p.refId });
     }));
     scope.add(onModeChanged((m) => {
       // 尺寸/持久化由后端完成；这里只同步 UI（不触发数据刷新，
@@ -361,9 +293,9 @@ export default function App() {
       // 托盘路径：后端已写库，这里同步 store 并应用 DOM 主题
       syncExternal({ theme: t });
     }));
-    scope.add(onSnapFormChanged((form) => {
+    scope.add(onSnapFormChanged((_form) => {
       // 右键菜单已持久化；这里同步偏好，吸附引擎订阅 store 后原地切换形态。
-      syncExternal({ snap_display_mode: form === "full" ? "full" : "capsule" });
+      syncExternal({ snap_display_mode: "capsule" });
     }));
     // 其他窗口（工作台）写入设置：重新读取权威值，避免两个 WebView 的导航/开关
     // 长期不一致。事件只带键名，不含值；读取失败保留当前值（不制造半套默认）。
@@ -377,42 +309,6 @@ export default function App() {
       }
       if (keys.every((key) => key === "workbench_layout")) return;
       void useSettingsStore.getState().load();
-    }));
-    scope.add(onProjectWorkspaceOpenDevWorkbench(({ requestId, devProjectId }) => {
-      // P0-02 / P0-A：不再「setTab 即成功」。完整事务（唤醒 → 退出胶囊 → 完整模式 →
-      // 提交开发项目上下文 → 导航门禁 → 校验 → 聚焦）走既有状态机，完成后回执真实结果；
-      // 草稿拦截时回 pending，用户确认/取消后再回一条最终结果（onSettled）。
-      // 回执按顺序发送：pending 与最终结果不能因为两次 invoke 并发而乱序
-      // （乱序时工作空间窗口可能先收到终态、再被迟到的 pending 覆盖）。
-      let ackChain: Promise<void> = Promise.resolve();
-      const ack = (outcome: Awaited<ReturnType<typeof openDevWorkbenchInMainWindow>>) => {
-        ackChain = ackChain.then(
-          () => send(outcome),
-          () => send(outcome),
-        );
-        return ackChain;
-      };
-      const send = async (outcome: Awaited<ReturnType<typeof openDevWorkbenchInMainWindow>>) => {
-        try {
-          await projectWorkspaceOpenDevWorkbenchAck({
-            requestId,
-            ok: outcome.ok,
-            pending: outcome.pending,
-            status: outcome.status,
-            error: outcome.error,
-          });
-        } catch (e) {
-          // 回执失败时工作空间窗口会超时并提示「未收到回执」，这里只记录
-          reportError(e, { operation: "回执开发工作台导航结果" });
-        }
-      };
-      void (async () => {
-        const outcome = await openDevWorkbenchInMainWindow(
-          { requestId, devProjectId },
-          { onSettled: (final) => void ack(final) },
-        );
-        await ack(outcome);
-      })();
     }));
     scope.add(onAppReady(() => {
       // refreshTasks 已包含 loadStats（useTasksStore.refresh），不再重复发一次统计 IPC
@@ -433,7 +329,7 @@ export default function App() {
       if (taskRefreshTimer !== null) window.clearTimeout(taskRefreshTimer);
       scope.dispose();
     };
-  }, [loadAgents, refreshTasks, bumpQuickAdd, syncExternal, loadNavLinks, t]);
+  }, [loadAgents, refreshTasks, syncExternal, loadNavLinks, t]);
 
   // 卸载（或热更新）时清掉未执行的行动中心刷新调度，避免遗留定时器
   useEffect(() => () => cancelActionsRefresh(), []);
@@ -467,56 +363,8 @@ export default function App() {
     <div
       className={`dock-window mode-${mode} material-${material}${capsuleMode ? " is-capsule" : ""}`}
     >
-      {/* 主界面：停靠期整体隐藏（display:none，同时 inert），
-          但保持挂载以保留三视图的内容状态与滚动位置。 */}
-      <div className="dock-app" inert={capsuleMode}>
-        <TitleBar />
-        <div className="dock-body">
-          {/* CSS 隐藏非当前项；DeferredView 让非当前模式在**首次激活前**不挂载，
-             首次激活后永久保留（切换保留内容状态与滚动位置，与常驻方案一致） */}
-          <div className={`view-slot ${mode === "minimal" ? "active" : ""}`}>
-            <DeferredView active={settingsReady && mode === "minimal"}>
-              <MinimalView />
-            </DeferredView>
-          </div>
-          <div className={`view-slot ${mode === "compact" ? "active" : ""}`}>
-            <DeferredView active={settingsReady && mode === "compact"}>
-              <CompactView />
-            </DeferredView>
-          </div>
-          <div className={`view-slot ${mode === "full" ? "active" : ""}`}>
-            {/* 启动占位只在设置未就绪时出现；它**不计入一次视图激活**
-                （DeferredView 的 active 仍要求 settingsReady），否则用户的真实模式
-                是极简/紧凑时，FullView 会在隐藏槽里白挂载一次（多付一次导航渲染
-                与任务查询）。 */}
-            {!settingsReady && (
-              <ShellBootState error={settingsLoadError} onRetry={retrySettings} />
-            )}
-            <DeferredView active={settingsReady && mode === "full"}>
-              <FullView />
-            </DeferredView>
-          </div>
-          <ClipboardDrawer />
-          <TransferDrawer />
-          <TaskContextDrawer />
-        </div>
-        <WorkspaceLauncher />
-        <GlobalSearchDialog />
-        {/* 手机配对：标题栏快捷入口与设置分区共用的唯一弹层实例。 */}
-        <MobilePairingDialog />
-        {/* 首次使用引导：页内卡片形态，仅完整模式且未完成时自我呈现（可跳过、
-            可从帮助中心重新打开）；停靠/胶囊期随 dock-app inert 一并失效。 */}
-        <OnboardingOverlay />
-      </div>
-      {capsuleMode && <CapsuleDock />}
-      {/* 完整面板停靠态：贴停靠边提供一个轻量「收缩为胶囊」入口（复用轨道按钮图标），
-          不占内容布局。主界面仍然完整可见、可操作。 */}
-      {snapPhase === "docked-full" && dockedEdge && <DockFormToggle edge={dockedEdge} />}
-      {/* 四角缩放：圆角区域裁掉了原生角热区，由区域内热区接住（胶囊/完整面板停靠期不需要，
-          停靠几何由吸附引擎维持，避免缩放把手破坏贴边齐平） */}
-      {!capsuleMode && snapPhase !== "docked-full" && <WindowResizeGrips />}
+      {settingsReady && capsuleMode && <CapsuleDock />}
       <SnapOverlay />
-      <AgentOperationWindowFeedback visible={!capsuleMode} />
       <Toast />
       <TooltipLayer />
       {/* 桌面微件的唯一数据所有者：主窗口常驻，负责按布局创建/销毁独立窗口、

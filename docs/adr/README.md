@@ -13,7 +13,7 @@
 | 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
 | 替代关系 | 无 |
 
-> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0032）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0033）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0032
+### 全局 ADR 0002–0033
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -64,6 +64,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0029](0029-visual-workbench-cross-workspace-capability.md) | 可视化工作台作为跨工作空间公共能力：公共 visuals 模块、三种项目身份、Visual Link、Resource Catalog、Agent 接入边界 | **Proposed（待用户确认）**。后续实现与独立验收见[可视化工作台第二轮报告](../visual-workbench/12-第二轮整改验收报告.md)，不视为 ADR 批准。 |
 | [0030](0030-shared-graph-canvas.md) | 公共交互画布与业务专属数据/渲染分离 | **Accepted**；实施和验收状态单独记录，不改变 ADR-0029。 |
 | [0032](0032-cli-operation-wakeup.md) | Windows CLI 写入后唤醒桌面读取操作 | **Proposed（已实现，架构批准待确认）** |
+| [0033](0033-retire-floating-panel.md) | 完整业务入口统一到大型工作台，主窗承载胶囊、提醒与微件，原生验收隔离桌面 | Accepted（2026-12-05） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 

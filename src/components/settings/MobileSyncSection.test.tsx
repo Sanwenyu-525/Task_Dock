@@ -7,6 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { setWindowHostRole, WorkbenchPageActiveContext } from "../../lib/windowHost";
+const openShelfItem = vi.hoisted(() => vi.fn());
 
 vi.mock("../../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/bridge")>();
@@ -27,10 +29,9 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-// 查看暂存项复用既有定位通道；测试里替换 openFullApp，直接执行 after 定位回调，
-// 避免 jsdom 下走到真实窗口停靠/模式切换逻辑。
+// 查看暂存项将定位意图交给工作台导航；测试不创建原生窗口。
 vi.mock("../capsule/actions", () => ({
-  openFullApp: vi.fn((_tab: string, after?: () => void) => after?.()),
+  openShelfItem,
 }));
 
 import MobileSyncSection from "./MobileSyncSection";
@@ -52,6 +53,11 @@ const filesMock = vi.mocked(mobileFileList);
 const groupsMock = vi.mocked(shelfGroups);
 const thumbMock = vi.mocked(mobileFileThumbnail);
 const importMock = vi.mocked(mobileFileImportShelf);
+
+beforeEach(() => {
+  setWindowHostRole("workbench");
+  openShelfItem.mockClear();
+});
 
 afterEach(() => {
   cleanup();
@@ -191,7 +197,8 @@ describe("MobileSyncSection 暂存架导入与来源标记", () => {
     expect(await screen.findByText("已加入暂存架：默认分组")).toBeTruthy();
     const viewBtn = screen.getByRole("button", { name: /查看暂存项/ });
     await userEvent.click(viewBtn);
-    expect(useGlobalSearchStore.getState().pendingLocate?.id).toBe("mf-mf-1");
+    expect(openShelfItem).toHaveBeenCalledWith("mf-mf-1", "file");
+    expect(useGlobalSearchStore.getState().pendingLocate).toBeNull();
   });
 
   it("待导入图片懒加载缩略图，默认分组导入后局部更新为已导入", async () => {
@@ -301,21 +308,20 @@ describe("MobileSyncSection 布局结构", () => {
 // 仅判 document.hidden 会让设备/文件轮询在后台继续跑，这里锁定「不可见即不轮询」。
 describe("MobileSyncSection 页面可见性门控", () => {
   it("页面不可见时不发起设备状态与文件列表轮询", async () => {
-    const previous = useSettingsStore.getState().settings;
     statusMock.mockClear();
     filesMock.mockClear();
-    useSettingsStore.setState({
-      settings: { ...(previous ?? {}), mode: "compact" } as never,
-    });
 
     try {
-      render(<MobileSyncSection />);
+      render(
+        <WorkbenchPageActiveContext.Provider value={false}>
+          <MobileSyncSection />
+        </WorkbenchPageActiveContext.Provider>,
+      );
       // 等一个轮询周期级别的时间片：若 effect 建立了定时器，这里会看到请求。
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(statusMock).not.toHaveBeenCalled();
       expect(filesMock).not.toHaveBeenCalled();
     } finally {
-      useSettingsStore.setState({ settings: previous });
       cleanup();
     }
   });

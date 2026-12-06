@@ -16,8 +16,8 @@
 //! - **稍后提醒**：等待卡「稍后提醒」把卡片暂存 SNOOZED（内存、上限 20），
 //!   调度器每秒 `poll_snoozed` 把到期卡片重新送展示窗口（用户主动请求，
 //!   不经 NotifyGate 额度；应用重启即丢弃，可接受）。
-//! - **导航**：用户点击「查看详情/立即处理/通知中心」才允许激活主窗口并
-//!   跳转对应标签页（notification-navigate 事件，主窗 App 订阅）。
+//! - **导航**：用户点击「查看详情/立即处理/通知中心」才允许激活工作台并
+//!   经可靠导航队列跳转对应标签页与任务/Agent 会话。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -988,7 +988,7 @@ fn resolve_session(
     }))
 }
 
-/// 用户点击跳转（查看详情/立即处理/通知中心）：激活主窗口、切换标签页，
+/// 用户点击跳转（查看详情/立即处理/通知中心）：激活工作台、切换标签页，
 /// 并在有可靠 ID 时复用已有 Agent 会话导航定位到对应会话/轮次。
 /// 只有这条用户主动路径允许夺取焦点；通知出现本身绝不调用。
 #[tauri::command]
@@ -1000,9 +1000,6 @@ pub async fn notification_navigate(
     session_id: Option<String>,
     ref_id: Option<String>,
 ) -> AppResult<NotificationNavigateResult> {
-    if let Some(win) = app.get_webview_window("main") {
-        crate::show_and_focus(&win);
-    }
     let tab = match target.as_str() {
         "history" => "history",
         "tasks" => "tasks",
@@ -1081,12 +1078,27 @@ pub async fn notification_navigate(
         }
     }
 
-    let mut payload = serde_json::Map::new();
-    payload.insert("tab".into(), tab.into());
-    for (key, value) in focus {
-        payload.insert(key, value);
-    }
-    let _ = app.emit_to("main", NAVIGATE_EVENT, serde_json::Value::Object(payload));
+    let target = crate::project_workspace_window::WorkbenchNavTarget {
+        tab: tab.to_string(),
+        task_id: (tab == "tasks").then(|| ref_id.clone()).flatten(),
+        sub: (tab == "tasks" && ref_id.is_some()).then(|| "edit-task".to_string()),
+        source_id: focus
+            .get("sourceId")
+            .and_then(|value| value.as_str())
+            .map(str::to_string),
+        session_id: focus
+            .get("sessionId")
+            .and_then(|value| value.as_str())
+            .map(str::to_string),
+        ref_id: focus
+            .get("refId")
+            .and_then(|value| value.as_str())
+            .map(str::to_string),
+        ..Default::default()
+    };
+    crate::project_workspace_window::open_workbench_target_with_result(&app, Some(target))
+        .await
+        .map_err(AppError::Unavailable)?;
 
     Ok(NotificationNavigateResult {
         tab: tab.to_string(),

@@ -242,8 +242,8 @@ function chooseRestoreMonitor(
 }
 
 /** 设置值 → 停靠形态；缺失/未知值一律回退到胶囊（老用户默认兼容）。 */
-function dockFormFromSetting(v: unknown): DockForm {
-  return v === "full" ? "full" : "capsule";
+function dockFormFromSetting(_v: unknown): DockForm {
+  return "capsule";
 }
 
 /**
@@ -496,7 +496,7 @@ export function useEdgeSnap(enabled: boolean) {
       if (readySent) return;
       readySent = true;
       void notifyUiReady().catch(() => {
-        // 失败不重试：后端 BLANK_REGION_FALLBACK_MS 后兜底撤销空白区域。
+        // 失败不重试：原生超时保护保留启动裁剪并记诊断，不揭示空的主窗。
       });
     }
 

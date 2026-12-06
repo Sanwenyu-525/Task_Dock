@@ -1,3 +1,4 @@
+import { openShelfItem } from "../capsule/actions";
 //! 手机互传页（左侧导航）：局域网配对状态、已授权设备与撤销。
 //!
 //! 交互约束：
@@ -49,12 +50,10 @@ import { useLocale } from "../../hooks/useLocale";
 import { useFullViewVisible } from "../../hooks/useMainUiVisible";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useUiStore } from "../../store/useUiStore";
-import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import {
   MOBILE_SYNC_CHANGED_EVENT,
   openMobilePairing,
 } from "../../lib/mobilePairing";
-import { openFullApp } from "../capsule/actions";
 import { ConfirmDialog } from "../ui/Dialog";
 import { DropdownMenu, NumberInput, Switch } from "../ui";
 
@@ -143,7 +142,6 @@ export default function MobileSyncSection() {
   const [shelfFailures, setShelfFailures] = useState<Record<string, string>>({});
   /** 每条记录最近一次选择的分组，失败重试时沿用上一次选择。 */
   const shelfGroupChoice = useRef<Record<string, string | null>>({});
-  const requestShelfLocate = useGlobalSearchStore((s) => s.requestShelfLocate);
 
   const mounted = useRef(false);
   const requestSeq = useRef(0);
@@ -400,9 +398,9 @@ export default function MobileSyncSection() {
   const viewShelfItem = useCallback(
     (file: MobileFile) => {
       if (!file.shelf_item_id) return;
-      openFullApp("shelf", () => requestShelfLocate(file.shelf_item_id!, "file"));
+      openShelfItem(file.shelf_item_id!, "file");
     },
-    [requestShelfLocate],
+    [],
   );
 
   const groupNameOf = (file: MobileFile): string => {
@@ -487,7 +485,7 @@ export default function MobileSyncSection() {
 
   const openSelectedInShelf = (file: MobileFile) => {
     if (!file.shelf_item_id) return;
-    openFullApp("shelf", () => requestShelfLocate(file.shelf_item_id!, "file"));
+    openShelfItem(file.shelf_item_id!, "file");
   };
 
   const renderInspector = () => {

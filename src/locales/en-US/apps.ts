@@ -221,7 +221,7 @@ export const messages = {
   "onboarding.stepOf": "Step {current} of {total}",
   "onboarding.title.1": "Meet Task Dock",
   "onboarding.body.1":
-    "The left navigation is grouped by purpose: Tasks, Agents, Actions and Clipboard are the everyday pages; Apps, Widgets and Workflows are there when you need them. Dock the window against a screen edge and it collapses into a capsule — drag it out to restore the full panel.",
+    "The left navigation is grouped by purpose: Tasks, Agents, Actions and Clipboard are the everyday pages; Apps, Widgets and Workflows are there when you need them. Use Ctrl+Alt+T to show or hide the workbench. Show the edge capsule from the tray or Settings → Window & hotkeys; dragging it away opens the workbench.",
   "onboarding.title.2": "Create your first task",
   "onboarding.body.2":
     "Press Ctrl+K or click \"New task\" in the top-left corner and just type a sentence: natural-language times (like \"remind me tomorrow at 3pm\"), repeat rules and early reminders are all supported.",

@@ -351,6 +351,10 @@ impl AgentHub {
     /// on_activated/on_dismissed 回调，Toast 在操作中心存续期间这些 COM 回调
     /// 把句柄与原生内存留在本进程，随通知条数线性累积（实测 ≈3 句柄/23KB 一条）。
     fn show_os_notification(&self, title: &str, body: &str) {
+        // 系统 Toast 交给 Shell，无法由 Win32 独立桌面隔离；自动验收只保留应用内提醒窗。
+        if crate::headless_ui() || std::env::var_os("TASK_DOCK_ACCEPTANCE_DESKTOP").is_some() {
+            return;
+        }
         NOTIFY_ATTEMPTED.fetch_add(1, Ordering::Relaxed);
         let result = tauri_winrt_notification::Toast::new(&self.toast_app_id())
             .title(title)
@@ -561,7 +565,7 @@ impl AgentHub {
     /// 窗口不存在或发送失败才回退 OS toast。两条路径互斥，绝不重复发送；
     /// 通知历史已在 ingest 事务内落库，与展示成败无关（失败不重试，计数可见）。
     fn deliver_popups(&self, popups: Vec<Popup>) {
-        if popups.is_empty() {
+        if popups.is_empty() || crate::headless_ui() {
             return;
         }
         if !crate::notification_window::show_cards(&self.app, &popups) {

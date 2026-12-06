@@ -11,7 +11,6 @@ import {
   Expand,
   Eye,
   LayoutGrid,
-  Minus,
   Monitor,
   Moon,
   PanelsTopLeft,
@@ -19,8 +18,6 @@ import {
   Plus,
   Power,
   Rocket,
-  Shrink,
-  Square,
   Sun,
   Zap,
   type LucideIcon,
@@ -29,6 +26,7 @@ import { t, type MessageKey } from "../i18n";
 
 export type MenuAction =
   | "show"
+  | "show-capsule"
   | "quick-add"
   | "quick-capture"
   | "open-workbench"
@@ -87,42 +85,17 @@ export const MENU_GROUPS: readonly MenuGroupDef[] = [
     key: "common",
     label: "常用操作",
     items: [
-      { key: "show", label: "显示/隐藏快捷工具面板", icon: Eye, action: "show" },
+      { key: "show", label: "显示/隐藏工作台", icon: Eye, action: "show" },
       { key: "quick-add", label: "快速添加任务", icon: Plus, action: "quick-add" },
       { key: "quick-capture", label: "快速捕获", icon: Zap, action: "quick-capture" },
     ],
   },
   {
     key: "layout",
-    // 三层产品形态（2026-11-14 形态收敛）：完整工作台是独立 workspace 窗口；
-    // 主窗 full 视图更名为「快捷工具面板」；极简=极简悬浮；compact 只是旧版
-    // 兼容形态（枚举/持久化不变），不再与三层并列为主要产品入口。
-    label: "界面形态",
+    label: "界面入口",
     items: [
       { key: "open-workbench", label: "打开完整工作台", icon: LayoutGrid, action: "open-workbench" },
-      { key: "mode-full", label: "展开快捷工具面板", icon: PanelsTopLeft, action: "mode:full", radio: "mode" },
-      { key: "mode-minimal", label: "切换极简悬浮", icon: Minus, action: "mode:minimal", radio: "mode" },
-      { key: "mode-compact", label: "紧凑模式（旧版兼容）", icon: Square, action: "mode:compact", radio: "mode" },
-    ],
-  },
-  {
-    key: "snap",
-    label: "吸附方式",
-    items: [
-      {
-        key: "snap-form-capsule",
-        label: "胶囊隐藏",
-        icon: Shrink,
-        action: "snap-form:capsule",
-        radio: "snapForm",
-      },
-      {
-        key: "snap-form-full",
-        label: "完整面板",
-        icon: Expand,
-        action: "snap-form:full",
-        radio: "snapForm",
-      },
+      { key: "show-capsule", label: "显示胶囊", icon: PanelsTopLeft, action: "show-capsule" },
     ],
   },
   {
@@ -225,7 +198,7 @@ export function validateMenuConfig(): string[] {
     if (seenActions.has(item.action)) problems.push(`动作重复: ${item.action}`);
     seenActions.add(item.action);
   }
-  for (const group of ["mode", "theme", "snapForm"] as const) {
+  for (const group of ["theme"] as const) {
     const radios = FLAT_ITEMS.filter((it) => it.radio === group);
     if (radios.length === 0) problems.push(`单选组 ${group} 为空`);
   }

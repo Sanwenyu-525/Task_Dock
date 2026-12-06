@@ -53,7 +53,7 @@ import { useShelfStore } from "../../store/useShelfStore";
 import { DropdownMenu } from "../ui";
 import DropTargetForm from "../shelf/DropTargetForm";
 import type { ShelfDropReport, ShelfDropTarget, ShelfPasteReport, ShelfCollectedEvent } from "../../lib/bridge";
-import { openDiagnosticsOperation, openFullApp, openWorkbenchPage } from "./actions";
+import { openDiagnosticsOperation, openWorkbenchTarget, openWorkbenchPage } from "./actions";
 import DragStatusNotice, {
   type DragStatusTone,
 } from "./DragStatusNotice";
@@ -223,7 +223,6 @@ export default function InboxDropPane() {
   const move = useDropTargetsStore((s) => s.move);
   const openDir = useDropTargetsStore((s) => s.openDir);
   const clearReport = useDropTargetsStore((s) => s.clearReport);
-  const requestManage = useDropTargetsStore((s) => s.requestManage);
 
   const [overId, setOverId] = useState<string | null>(null);
   /** 落点是否在「最近暂存」接收区：与 overId 互斥，由同一套实时命中决定。 */
@@ -1625,7 +1624,7 @@ export default function InboxDropPane() {
               onClick={() => {
                 // 一次性意图必须绑定在导航事务上：切页被未保存草稿拦截/保存中
                 // 拒绝时不能提前置位，否则之后进入暂存架会突然展开管理面板。
-                openFullApp("shelf", () => requestManage());
+                void openWorkbenchTarget({ tab: "shelf", sub: "manage" });
               }}
             >
               {t("capsule.inboxDrop.manage")}

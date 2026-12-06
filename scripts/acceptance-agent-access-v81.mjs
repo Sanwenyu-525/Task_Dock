@@ -5,6 +5,7 @@
  * 依赖：构建产物 task-dock.exe / taskdock.exe；使用独立的 TASK_DOCK_DATA_DIR 与
  * 独立工作空间目录，不触碰真实用户数据。
  */
+import "./acceptance/isolated-desktop-entry.mjs";
 import { spawnSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

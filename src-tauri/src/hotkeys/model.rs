@@ -81,8 +81,8 @@ const fn system(
 pub const ACTIONS: &[ActionDef] = &[
     system(
         "toggle_main_window",
-        "显示 / 隐藏主窗口",
-        "系统级：其他程序在前台时也能唤出或收起主窗口",
+        "显示 / 隐藏工作台",
+        "系统级：其他程序在前台时也能唤出或收起完整工作台",
         "Ctrl+Alt+T",
     ),
     system(

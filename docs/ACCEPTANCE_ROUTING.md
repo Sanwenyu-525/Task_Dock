@@ -226,6 +226,10 @@
 
 ### 5.1 隔离实例
 
+- Windows 原生自动验收须在新建的非活动 Win32 桌面运行驱动、应用和辅助进程。启动器需要 Windows Python 和 pywin32；缺少依赖或无法确认桌面归属时记录 `ENVIRONMENT BLOCKED`。启动器不切换用户输入桌面，运行结束关闭本轮进程树。
+- 自带 GUI 启动逻辑的仓库 Node 验收脚本自动进入独立桌面。临时脚本、PowerShell、Python、Debug/Release 可执行文件统一用 `python scripts/acceptance/isolated_desktop.py -- <可执行文件> [参数...]`，例如 `python scripts/acceptance/isolated_desktop.py -- pwsh -NoProfile -File tmp/acceptance/my-run/verify.ps1`。驱动在该桌面启动自己的实例；CDP、PID 和数据目录都应归属于本轮。运行旧二进制也使用这个入口。
+- 向既有实例发送真实提醒、控制托盘或注入故障时，应用与驱动也要放在同一次独立桌面启动中。只凭进程名、默认 HTTP 端口或已有的调试地址无法确认实例归属。
+- 验证窗口归属可运行 `python scripts/acceptance/test_isolated_desktop.py`。它创建真实 HWND，分别枚举测试桌面和输入桌面。隔离桌面与用户仍共享剪贴板等系统资源。带独立桌面标记的验收实例保留应用内提醒窗和历史，跳过 Windows Shell 系统通知。系统通知、物理输入及需要当前屏幕合成的项目使用独立测试机或测试会话补验。
 - 数据隔离用 `TASK_DOCK_DATA_DIR`，指向 `tmp/acceptance/<task-name>/...`。设置后应用标识按
   数据目录路径哈希派生为 `{identifier}.iso.{hash}`（`src-tauri/src/lib.rs` 的
   `instance_identifier_for`），单实例互斥锁与通知 AUMID 随之区分；同一目录的两个实例仍互斥。
@@ -239,7 +243,7 @@
 | 脚本/操作 | 状态改动 | 约束 |
 |---|---|---|
 | `corner-lab.ps1` | `SetCursorPos(2,2)` 移开鼠标、`SetForegroundWindow` 抢前台、置顶背景与窗口层级调整 | 属于会改变光标/焦点/窗口层级；同一时间只允许一个会话运行；证据中注明 |
-| `capture-native-set.ps1` | `Stop-Process -Force` **结束所有** `task-dock` 进程 | 并行会话期间**禁止使用**；仅在独占时间窗且获授权时使用 |
+| `capture-native-set.ps1` | 按主题调用 `native-verify.ps1`，由其启动并结束本轮实例 | 仅在独立验收桌面运行；涉及屏幕合成的结论按实际覆盖记录 |
 | 剪贴板验收脚本 | 写入并尝试恢复系统剪贴板 | 记录原值与恢复结果；恢复失败必须写明 |
 | `native-verify.ps1` / `corner-lab.ps1` | 启动并结束本次自己创建的实例 | 只结束本脚本启动的进程；不按镜像名批量结束 |
 

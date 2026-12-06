@@ -12,13 +12,15 @@
  * 说明：脚本通过 CDP 驱动真实 WebView2；页面内只调用**既有 store 动作**
  * （setTab / openEditor），不直接写业务数据。
  */
+import "./acceptance/isolated-desktop-entry.mjs";
+import { openWorkbenchPage } from "./acceptance/open-workbench-page.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 import { attachMainWindow } from "./acceptance/cdp-main-window.mjs";
 
 const argv = process.argv.slice(2);
@@ -370,7 +372,7 @@ async function launchGui() {
 
 async function attachPage() {
   if (browser) await browser.close().catch(() => {});
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
   const picked = await attachMainWindow({
     port: CDP_PORT,
     deadlineMs: 60000,
@@ -447,12 +449,6 @@ async function openWorkbenchPlanning() {
   await page.waitForTimeout(900);
 }
 
-/** 回到主窗口（任务页/编辑器场景）。 */
-async function useMainWindow() {
-  page = mainPage;
-  await page.waitForTimeout(300);
-}
-
 async function skipOnboarding() {
   const skip = page.getByRole("button", { name: "跳过引导" });
   if (await skip.count()) {
@@ -462,11 +458,7 @@ async function skipOnboarding() {
 }
 
 async function setTab(tab) {
-  await page.evaluate(async (t) => {
-    const m = await import("/src/store/useUiStore.ts");
-    m.useUiStore.getState().setTab(t);
-  }, tab);
-  await page.waitForTimeout(700);
+  page = await openWorkbenchPage(browser, tab);
 }
 
 async function openPlanningEditor() {
@@ -621,7 +613,6 @@ async function scenarioA() {
 }
 
 async function scenarioB(taskId) {
-  await useMainWindow();
   await setTab("tasks");
   await page.waitForSelector(`[data-task-id="${taskId}"]`, { timeout: 15000 });
   const before = dbGet("SELECT updated_at FROM tasks WHERE id = ?", taskId);

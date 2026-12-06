@@ -2,10 +2,6 @@
 
 use super::*;
 
-pub(crate) fn next_dev_workbench_request_id() -> i64 {
-    DEV_WORKBENCH_REQ_ID.fetch_add(1, Ordering::SeqCst)
-}
-
 // ── 工作台窗口外形（独立于主窗/胶囊的状态）──────────────────────────────
 //
 // 与 `window_shape` 的关系：区域算法、DPI 换算、缓存与回读全部复用
@@ -155,6 +151,14 @@ pub struct WorkbenchNavTarget {
     pub object_id: Option<String>,
     #[serde(default)]
     pub sub: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ref_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dev_project_id: Option<String>,
 }
 
 impl Default for WorkbenchNavTarget {
@@ -165,6 +169,10 @@ impl Default for WorkbenchNavTarget {
             task_id: None,
             object_id: None,
             sub: None,
+            source_id: None,
+            session_id: None,
+            ref_id: None,
+            dev_project_id: None,
         }
     }
 }
@@ -261,6 +269,10 @@ pub fn normalize_workbench_target(
     target.task_id = normalize_optional_field(target.task_id, "taskId")?;
     target.object_id = normalize_optional_field(target.object_id, "objectId")?;
     target.sub = normalize_optional_field(target.sub, "sub")?;
+    target.source_id = normalize_optional_field(target.source_id, "sourceId")?;
+    target.session_id = normalize_optional_field(target.session_id, "sessionId")?;
+    target.ref_id = normalize_optional_field(target.ref_id, "refId")?;
+    target.dev_project_id = normalize_optional_field(target.dev_project_id, "devProjectId")?;
     Ok(target)
 }
 
@@ -456,6 +468,19 @@ pub(crate) fn emit_nav_ack_event(
             EVENT_WORKBENCH_NAV_ACK,
             WorkbenchNavAckEvent {
                 request_id,
+                status: status.to_string(),
+                error: error.clone(),
+            },
+        );
+    }
+    // 旧开发工作台 API 的等待方仍按同一 requestId 接收最终结果。
+    if let Some(workspace) = app.get_webview_window(WINDOW_LABEL) {
+        let _ = workspace.emit(
+            EVENT_OPEN_DEV_WORKBENCH_RESULT,
+            OpenDevWorkbenchAckEvent {
+                request_id,
+                ok: status == ACK_STATUS_SUCCEEDED,
+                pending: status == ACK_STATUS_PENDING,
                 status: status.to_string(),
                 error,
             },

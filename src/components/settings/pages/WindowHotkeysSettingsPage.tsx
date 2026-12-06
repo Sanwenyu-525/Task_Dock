@@ -5,8 +5,9 @@ import { AppWindow } from "lucide-react";
 import { Select, Switch } from "../../ui";
 import SettingsPageLayout from "../SettingsPageLayout";
 import HotkeysSection from "../hotkeys/HotkeysSection";
-import { setAutostart, setHotkeysEnabled } from "../../../lib/bridge";
+import { setAutostart, setHotkeysEnabled, showCapsule } from "../../../lib/bridge";
 import { useSettingsStore } from "../../../store/useSettingsStore";
+import { reportError } from "../../../lib/errorReport";
 import { useLocale } from "../../../hooks/useLocale";
 
 export default function WindowHotkeysSettingsPage() {
@@ -41,20 +42,11 @@ export default function WindowHotkeysSettingsPage() {
         />
       </div>
       <div className="setting-row">
-        <span>{t("settings.window.snapMode")}</span>
-        <Select
-          ariaLabel={t("settings.window.snapMode")}
-          size="sm"
-          triggerClassName="settings-select-trigger"
-          align="end"
-          disabled={!settings.snap_enabled}
-          value={settings.snap_display_mode === "full" ? "full" : "capsule"}
-          options={[
-            { value: "capsule", label: t("settings.window.snapMode.capsule") },
-            { value: "full", label: t("settings.window.snapMode.full") },
-          ]}
-          onChange={(v) => useSettingsStore.getState().update({ snap_display_mode: v as "capsule" | "full" })}
-        />
+        <span>{t("settings.window.showCapsule")}</span>
+        <button type="button" className="btn sm" disabled={busyKey === "capsule"}
+          onClick={() => void withBusy("capsule", showCapsule).catch((error) => reportError(error, { operation: t("settings.window.showCapsule") }))}>
+          {t("settings.window.showCapsule")}
+        </button>
       </div>
       <div className="setting-note">{t("settings.window.snapNote")}</div>
       <div className="setting-row">

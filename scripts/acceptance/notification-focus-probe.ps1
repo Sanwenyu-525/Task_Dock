@@ -29,6 +29,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+& (Join-Path $PSScriptRoot 'check-desktop.ps1')
 
 # Windows PowerShell 5.1 does not load System.Net.Http by default.
 if (-not ([System.Management.Automation.PSTypeName]'System.Net.Http.HttpClient').Type) {
@@ -253,6 +254,8 @@ $script:pidNameCache = @{}
 $needle = "Task Dock " + [string][char]0x901A + [string][char]0x77E5
 
 $appProc = Get-Process -Id $AppProcessId -ErrorAction Stop
+& python (Join-Path $PSScriptRoot 'isolated_desktop.py') --check-pid $AppProcessId
+if ($LASTEXITCODE -ne 0) { throw 'The selected process is outside the acceptance job.' }
 $originalFg = [NtfFocus]::GetForegroundWindow()
 
 # Baseline: existing visible Notepad windows (Windows 11 Notepad can host several windows

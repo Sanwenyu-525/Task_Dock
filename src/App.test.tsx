@@ -1,3 +1,6 @@
+vi.mock("./hooks/useCapsuleHostLifecycle", () => ({ useCapsuleHostLifecycle: () => undefined }));
+const workbenchHome = vi.hoisted(() => vi.fn(async () => ({ status: "succeeded" })));
+vi.mock("./lib/workbenchNav", () => ({ openWorkbenchHome: workbenchHome }));
 /**
  * @vitest-environment jsdom
  */
@@ -308,106 +311,27 @@ afterEach(() => {
   useEdgeSnapStore.getState().reset();
 });
 
-describe("App · 停靠态外壳", () => {
-  it("未停靠：主界面可见，不挂载胶囊", () => {
+describe("App · 胶囊宿主外壳", () => {
+  it("自由态主窗没有旧小面板或缩放控件", () => {
     const { container } = render(<App />);
-    const root = container.querySelector(".dock-window")!;
-    expect(root.className).not.toContain("is-capsule");
-    const app = container.querySelector(".dock-app") as HTMLElement;
-    expect(app).toBeTruthy();
-    expect(app.hasAttribute("inert")).toBe(false);
-    expect(container.querySelector(".capsule-dock")).toBeNull();
-    // 圆角区域裁掉了原生角热区：非停靠态需要四角缩放命中层
-    expect(container.querySelectorAll(".resize-grip")).toHaveLength(4);
-  });
-
-  it("停靠折叠：根节点 is-capsule、主界面 inert、胶囊挂载", () => {
-    const { container } = render(<App />);
-    setSnap({ phase: "docked-hidden", dockedEdge: "left" });
-    const root = container.querySelector(".dock-window")!;
-    expect(root.className).toContain("is-capsule");
-    const app = container.querySelector(".dock-app") as HTMLElement;
-    expect(app.hasAttribute("inert")).toBe(true);
-    expect(container.querySelector(".capsule-dock")).toBeTruthy();
-    expect(container.querySelector(".capsule-panel")).toBeNull();
-    // 胶囊期窗口区域只剩轨道，四角热区必须不参与命中
+    expect(container.querySelector(".dock-app")).toBeNull();
+    expect(container.querySelector(".view-slot")).toBeNull();
     expect(container.querySelector(".resize-grip")).toBeNull();
   });
-
-  it("停靠展开：胶囊 + 面板同时存在", () => {
-    const { container } = render(<App />);
-    setSnap({ phase: "docked-revealed", dockedEdge: "top" });
-    expect(container.querySelector(".dock-window.is-capsule")).toBeTruthy();
-    expect(container.querySelector(".capsule-dock")).toBeTruthy();
-    expect(container.querySelector(".capsule-panel")).toBeTruthy();
-  });
-
-  it("只有相位没有停靠边：外壳仍按停靠收起，且不挂载空胶囊", () => {
-    const { container } = render(<App />);
-    setSnap({ phase: "docked-hidden", dockedEdge: null });
-    const root = container.querySelector(".dock-window")!;
-    // 缺边是停靠期的不变量破损瞬时态：宁可短暂空白，也不让完整界面落进 Win32 残留裁剪区
-    //（右侧曾出现只露一条翼片却带着完整控件）。CapsuleDock 无 edge 时返回 null，不产生空胶囊。
-    expect(root.className).toContain("is-capsule");
-    expect(container.querySelector(".capsule-dock")).toBeNull();
-    expect((container.querySelector(".dock-app") as HTMLElement).hasAttribute("inert")).toBe(true);
-  });
-
-  it("完整面板停靠：主界面保持可见，显示「收缩为胶囊」入口", () => {
-    const { container } = render(<App />);
-    setSnap({ phase: "docked-full", dockedEdge: "left" });
-    const root = container.querySelector(".dock-window")!;
-    expect(root.className).not.toContain("is-capsule");
-    const app = container.querySelector(".dock-app") as HTMLElement;
-    expect(app.hasAttribute("inert")).toBe(false);
-    expect(container.querySelector(".capsule-dock")).toBeNull();
-    // 完整面板停靠态：贴边悬浮一个收缩入口；停靠几何由引擎维持，四角热区不参与命中。
-    expect(container.querySelector(".cap-form-toggle")).toBeTruthy();
-    expect(container.querySelector(".resize-grip")).toBeNull();
-  });
-
-  it("停靠形态切换：完整面板 ↔ 胶囊随相位原地更新", () => {
-    const { container } = render(<App />);
-    setSnap({ phase: "docked-full", dockedEdge: "right" });
-    expect(container.querySelector(".cap-form-toggle")).toBeTruthy();
-    expect(container.querySelector(".capsule-dock")).toBeNull();
-
-    setSnap({ phase: "docked-hidden", dockedEdge: "right" });
-    expect(container.querySelector(".dock-window")!.className).toContain("is-capsule");
-    expect(container.querySelector(".capsule-dock")).toBeTruthy();
-    expect(container.querySelector(".cap-form-toggle")).toBeNull();
-
-    setSnap({ phase: "docked-full", dockedEdge: "right" });
-    expect(container.querySelector(".dock-window")!.className).not.toContain("is-capsule");
-    expect(container.querySelector(".cap-form-toggle")).toBeTruthy();
-    expect(container.querySelector(".capsule-dock")).toBeNull();
-  });
-});
-
-describe("App · 形态按钮只切换本次停靠会话", () => {
-  it("胶囊「完整面板」走会话级 formSwitch，不触碰设置更新", () => {
-    const formSwitch = vi.fn();
-    const { container } = render(<App />);
-    act(() => useEdgeSnapStore.setState({ formSwitch }));
+  it("停靠展开保留胶囊与快捷面板，完整按钮打开工作台", () => {
     setSnap({ phase: "docked-revealed", dockedEdge: "left" });
-    const button = container.querySelector(".cap-form") as HTMLButtonElement;
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    // 入口只表达「本次停靠会话切到完整面板」；长期偏好由设置页/右键菜单负责。
-    expect(formSwitch).toHaveBeenCalledWith("full");
-    expect(settingsMock.syncCalls).toHaveLength(0);
-  });
-
-  it("完整面板「收缩为胶囊」走会话级 formSwitch，不触碰设置更新", () => {
-    const formSwitch = vi.fn();
     const { container } = render(<App />);
-    act(() => useEdgeSnapStore.setState({ formSwitch }));
+    expect(container.querySelector(".capsule-rail")).toBeTruthy();
+    expect(container.querySelector(".capsule-panel")).toBeTruthy();
+    fireEvent.click(container.querySelector(".cap-form")!);
+    expect(workbenchHome).toHaveBeenCalled();
+    expect(container.querySelector(".dock-app")).toBeNull();
+  });
+  it("旧完整停靠相位也不会恢复旧业务外壳", () => {
     setSnap({ phase: "docked-full", dockedEdge: "right" });
-    const button = container.querySelector(".cap-form-toggle") as HTMLButtonElement;
-    expect(button).toBeTruthy();
-    fireEvent.click(button);
-    expect(formSwitch).toHaveBeenCalledWith("capsule");
-    expect(settingsMock.syncCalls).toHaveLength(0);
+    const { container } = render(<App />);
+    expect(container.querySelector(".dock-app")).toBeNull();
+    expect(container.querySelector(".cap-form-toggle")).toBeNull();
   });
 });
 
@@ -415,7 +339,7 @@ describe("App · 吸附形态事件同步", () => {
   it("snap-form-changed=full：同步 snap_display_mode=full", async () => {
     await renderApp();
     act(() => bridgeMock.emit("snap-form-changed", "full"));
-    expect(settingsMock.syncCalls).toEqual([{ snap_display_mode: "full" }]);
+    expect(settingsMock.syncCalls).toEqual([{ snap_display_mode: "capsule" }]);
   });
 
   it("snap-form-changed=capsule：同步 snap_display_mode=capsule", async () => {
@@ -438,7 +362,7 @@ describe("App · 吸附形态事件同步", () => {
       bridgeMock.emit("snap-form-changed", "capsule");
     });
     expect(settingsMock.syncCalls).toEqual([
-      { snap_display_mode: "full" },
+      { snap_display_mode: "capsule" },
       { snap_display_mode: "capsule" },
     ]);
   });

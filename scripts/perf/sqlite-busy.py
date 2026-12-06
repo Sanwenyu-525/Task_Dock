@@ -16,6 +16,7 @@
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -104,6 +105,9 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--out", default="docs/performance/results/E-sqlite-busy.json")
     args = ap.parse_args()
+    if os.name == "nt":
+        from acceptance_desktop import check_target_http
+        check_target_http(args.base)
 
     run_id = "sqlbusy-" + datetime.now().strftime("%Y%m%d-%H%M%S")
     before = stats_endpoint(args.base, args.token)

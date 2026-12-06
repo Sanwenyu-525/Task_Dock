@@ -1,3 +1,4 @@
+import { setWindowHostRole } from "../lib/windowHost";
 /**
  * @vitest-environment jsdom
  */
@@ -66,6 +67,7 @@ const DEFAULT_BINDINGS: HotkeyBindingView[] = [
 ];
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   ipc.invokeCommand.mockReset();
   ipc.errorMessage.mockClear();
   useHotkeysStore.setState({
@@ -222,13 +224,13 @@ describe("applyHotkeyAction", () => {
     expect(useUiStore.getState().clipboardOpen).toBe(false);
   });
 
-  it("数字键只在完整模式切换逻辑 Tab", () => {
+  it("工作台数字键不受旧主窗模式设置影响", () => {
     expect(applyHotkeyAction("switch_tab_tasks")).toBe(true);
     expect(useUiStore.getState().tab).toBe(TAB_ORDER[0]);
 
     useSettingsStore.setState({ settings: { mode: "compact" } as never });
-    expect(applyHotkeyAction("switch_tab_settings")).toBe(false);
-    expect(useUiStore.getState().tab).toBe(TAB_ORDER[0]);
+    expect(applyHotkeyAction("switch_tab_settings")).toBe(true);
+    expect(useUiStore.getState().tab).toBe("settings");
   });
 
   it("Ctrl+1…9 / Ctrl+0 与已发布的逻辑 Tab 顺序完全一致", () => {

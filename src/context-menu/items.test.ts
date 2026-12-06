@@ -26,16 +26,17 @@ const snap: MenuSnapshot = {
 };
 
 describe("菜单配置结构", () => {
-  it("按规范提供五组、共 14 项", () => {
+  it("按规范提供四组、共 10 项", () => {
     expect(MENU_GROUPS.map((g) => g.label)).toEqual([
       "常用操作",
-      "界面形态",
-      "吸附方式",
+      "界面入口",
       "外观与系统",
       "退出操作",
     ]);
-    expect(FLAT_ITEMS).toHaveLength(14);
+    expect(FLAT_ITEMS).toHaveLength(10);
     expect(FLAT_ITEMS.some((it) => it.action === "quick-capture")).toBe(true);
+    expect(FLAT_ITEMS.some((it) => it.action === "show-capsule")).toBe(true);
+    expect(FLAT_ITEMS.some((it) => it.action.startsWith("mode:") || it.action.startsWith("snap-form:"))).toBe(false);
   });
 
   it("通过配置校验（动作唯一、单选组非空）", () => {
@@ -46,7 +47,7 @@ describe("菜单配置结构", () => {
     const byAction = new Map(FLAT_ITEMS.map((it) => [it.action, it]));
     expect(byAction.size).toBe(FLAT_ITEMS.length);
     for (const a of ["mode:minimal", "mode:compact", "mode:full"] as const) {
-      expect(byAction.get(a)?.radio).toBe("mode");
+      expect(byAction.has(a)).toBe(false);
     }
     for (const a of ["theme:light", "theme:dark", "theme:system"] as const) {
       expect(byAction.get(a)?.radio).toBe("theme");
@@ -62,12 +63,10 @@ describe("菜单配置结构", () => {
 
 describe("isItemChecked", () => {
   it("单选组按快照字段比较", () => {
-    const compact = FLAT_ITEMS.find((it) => it.action === "mode:compact")!;
-    const full = FLAT_ITEMS.find((it) => it.action === "mode:full")!;
+
     const system = FLAT_ITEMS.find((it) => it.action === "theme:system")!;
     const dark = FLAT_ITEMS.find((it) => it.action === "theme:dark")!;
-    expect(isItemChecked(compact, snap)).toBe(true);
-    expect(isItemChecked(full, snap)).toBe(false);
+
     expect(isItemChecked(system, snap)).toBe(true);
     expect(isItemChecked(dark, snap)).toBe(false);
   });
@@ -93,10 +92,10 @@ describe("initialActiveIndex", () => {
 
   it("优先第一个勾选项", () => {
     // compact（界面形态组，兼容项殿后）在快照里勾选，按展平序定位
-    expect(initialActiveIndex(snap)).toBe(FLAT_ITEMS.findIndex((it) => it.action === "mode:compact"));
+    expect(initialActiveIndex(snap)).toBe(FLAT_ITEMS.findIndex((it) => it.action === "theme:system"));
   });
 
-  it("吸附方式缺省时按「胶囊隐藏」勾选（老库兼容）", () => {
+  it("旧模式与停靠偏好不再生成可见菜单模式项", () => {
     // 除吸附方式外都无勾选：`snap_display_mode` 为空按 capsule 处理，
     // 因此落点在吸附组的「胶囊隐藏」，而不是第一项。
     expect(
@@ -107,7 +106,7 @@ describe("initialActiveIndex", () => {
         visual_preset: "",
         snap_display_mode: "",
       }),
-    ).toBe(FLAT_ITEMS.findIndex((it) => it.action === "snap-form:capsule"));
+    ).toBe(0);
   });
 });
 
@@ -131,9 +130,9 @@ describe("tab 变体结构", () => {
     expect(validateTabMenuConfig()).toEqual([]);
   });
 
-  it("托盘菜单不受影响（仍是五组 14 项）", () => {
+  it("托盘菜单不受影响（仍是四组 10 项）", () => {
     expect(validateMenuConfig()).toEqual([]);
-    expect(flatItemsFor("tray")).toHaveLength(14);
+    expect(flatItemsFor("tray")).toHaveLength(10);
     expect(flatItemsFor("tab")).toHaveLength(3);
   });
 

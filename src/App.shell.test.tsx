@@ -15,7 +15,7 @@
 //! 导航配置写入只命中 `navigation_layout`：更新后 `mode/theme/material` 不得变化，
 //! 当前视图槽必须保持挂载。
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 
 const bridge = vi.hoisted(() => ({
@@ -72,6 +72,9 @@ vi.mock("./lib/bridge", async (importOriginal) => {
   };
 });
 
+vi.mock("./hooks/useCapsuleHostLifecycle", () => ({ useCapsuleHostLifecycle: () => undefined }));
+vi.mock("./components/widgets/WidgetDesktopBridge", () => ({ default: () => <div data-testid="widget-owner" /> }));
+vi.mock("./components/capsule/CapsuleDock", () => ({ default: () => <div data-testid="capsule" /> }));
 vi.mock("./hooks/useEdgeSnap", () => ({
   useEdgeSnap: () => undefined,
   useWindowPersistence: () => undefined,
@@ -124,175 +127,28 @@ import App from "./App";
 import { useSettingsStore } from "./store/useSettingsStore";
 import { useEdgeSnapStore } from "./store/useEdgeSnapStore";
 
-function activeSlots(): Element[] {
-  return [...document.querySelectorAll(".view-slot.active")];
-}
-
-/** 外壳必须始终「恰好一个有效视图槽」，且完整模式槽内有 `.full-view`。 */
-function expectShellAlive() {
-  expect(document.querySelectorAll(".dock-body")).toHaveLength(1);
-  const slots = activeSlots();
-  expect(slots).toHaveLength(1);
-  expect(slots[0].querySelector(".full-view"), "完整模式视图必须仍挂载").toBeTruthy();
-}
-
 beforeEach(() => {
   bridge.settings = { ...BASE };
   bridge.settingsError = null;
-  bridge.updateSettings.mockImplementation(async (patch: Record<string, unknown>) => ({
-    ...(bridge.settings as Record<string, unknown>),
-    ...patch,
-  }));
-  useSettingsStore.setState({ settings: null, materialInfo: null });
+  useSettingsStore.setState({ settings: BASE as never, materialInfo: null });
   useEdgeSnapStore.getState().reset();
 });
+afterEach(cleanup);
 
-afterEach(() => {
-  cleanup();
-  bridge.updateSettings.mockReset();
-  bridge.settingsError = null;
-  useSettingsStore.setState({ settings: null, materialInfo: null });
-  useEdgeSnapStore.getState().reset();
+it.each(["full", "compact", "minimal", "invalid"])("旧模式 %s 不再挂载小面板，常驻微件所有者仍运行", async (mode) => {
+  bridge.settings = { ...BASE, mode };
+  useSettingsStore.setState({ settings: { ...BASE, mode } as never });
+  const view = render(<App />);
+  await act(async () => {});
+  expect(view.container.querySelector(".dock-app")).toBeNull();
+  expect(view.container.querySelector(".view-slot")).toBeNull();
+  expect(screen.queryByTestId("titlebar")).toBeNull();
+  expect(screen.getByTestId("widget-owner")).toBeTruthy();
 });
-
-describe("App 外壳 · 主内容区不得整体消失", () => {
-  it("正常加载后存在唯一 active 视图槽与 .full-view", async () => {
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load();
-    });
-    expectShellAlive();
-  });
-
-  it("store 中的 mode 非法（损坏库/旧备份）时仍保持完整视图，不出现空白外壳", async () => {
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load();
-    });
-    // 绕过 store 归一化直接写非法值：外壳层必须兜住（不再依赖任何单一防线）
-    act(() => {
-      useSettingsStore.setState({
-        settings: { ...(bridge.settings as object), mode: "Full" } as never,
-      });
-    });
-    expectShellAlive();
-  });
-
-  it("后端返回非法 mode（load 路径）时 store 收敛为 full，外壳保持完整", async () => {
-    bridge.settings = { ...BASE, mode: "" };
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load();
-    });
-    expect(useSettingsStore.getState().settings?.mode).toBe("full");
-    expectShellAlive();
-  });
-
-  it("更新导航配置：只改 navigation_layout，mode/theme/material 不变且视图不卸载", async () => {
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load();
-    });
-    const before = useSettingsStore.getState().settings!;
-    await act(async () => {
-      await useSettingsStore.getState().update({
-        navigation_layout: {
-          version: 1,
-          left: ["tasks", "settings"],
-          capsule: ["tasks"],
-          known: { left: [], capsule: [] },
-        },
-      });
-    });
-    const after = useSettingsStore.getState().settings!;
-    expect(after.mode).toBe(before.mode);
-    expect(after.theme).toBe(before.theme);
-    expect(after.material).toBe(before.material);
-    expectShellAlive();
-  });
-
-  it("后端在导航写入的响应里带回非法 mode 时，store 收敛且外壳保持完整", async () => {
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load();
-    });
-    bridge.updateSettings.mockResolvedValueOnce({
-      ...(bridge.settings as object),
-      mode: "complete",
-      navigation_layout: { version: 1, left: ["settings"], capsule: [] },
-    });
-    await act(async () => {
-      await useSettingsStore.getState().update({
-        navigation_layout: { version: 1, left: ["settings"], capsule: [] },
-      });
-    });
-    expect(useSettingsStore.getState().settings?.mode).toBe("full");
-    expectShellAlive();
-  });
-
-  it("设置写入失败时保留旧配置，主内容区仍可操作（不清空界面）", async () => {
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load();
-    });
-    bridge.updateSettings.mockRejectedValueOnce(new Error("数据库被占用"));
-    await act(async () => {
-      await expect(
-        useSettingsStore.getState().update({ navigation_layout: { version: 1 } }),
-      ).rejects.toThrow();
-    });
-    expect(useSettingsStore.getState().settings?.mode).toBe("full");
-    expectShellAlive();
-  });
-});
-
-// ── 设置加载门（2026-11-06 P2 修复）──────────────────────────────────
-// 设置未加载完成前，`mode` 与 `navigation_layout` 只有默认值。旧实现先按默认值
-// 渲染完整面板与默认导航，设置到达后再跳到真实模式/排序（启动闪烁）。
-// 现在的契约：设置未就绪只渲染中性占位，就绪后按真实配置挂载；读取失败必须
-// 给出可操作的重试入口，不能变成永久空白。
-describe("App 外壳 · 设置加载门", () => {
-  it("设置未就绪：只渲染中性占位，不渲染默认导航/默认模式内容", () => {
-    render(<App />);
-    expect(document.querySelector(".shell-boot")).toBeTruthy();
-    expect(document.querySelector(".full-view")).toBeNull();
-    expect(document.querySelector(".compact-view")).toBeNull();
-    // 外壳结构仍在，且恰好一个视图槽处于 active（不是空白窗口）
-    expect(document.querySelector(".dock-body")).toBeTruthy();
-    expect(activeSlots()).toHaveLength(1);
-  });
-
-  it("真实模式是极简/紧凑时：加载门不把 FullView 误挂载到隐藏槽", async () => {
-    bridge.settings = { ...BASE, mode: "compact" };
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load();
-    });
-    expect(document.querySelector(".compact-view")).toBeTruthy();
-    // 占位不算一次视图激活：完整模式从未激活，FullView 不应挂载
-    expect(document.querySelector(".full-view")).toBeNull();
-    expect(document.querySelector(".shell-boot")).toBeNull();
-    expect(activeSlots()).toHaveLength(1);
-  });
-
-  it("读取失败：显示原因与重试入口；重试成功后进入正常界面", async () => {
-    bridge.settingsError = new Error("数据库被占用");
-    render(<App />);
-    await act(async () => {
-      await useSettingsStore.getState().load().catch(() => undefined);
-    });
-    const alert = document.querySelector(".shell-boot");
-    expect(alert?.getAttribute("role")).toBe("alert");
-    expect(alert?.textContent ?? "").toContain("设置读取失败");
-    expect(useSettingsStore.getState().loadError).toContain("数据库被占用");
-
-    // 重试：错误消失、真实配置生效
-    bridge.settingsError = null;
-    await act(async () => {
-      screen.getByRole("button", { name: "重试" }).click();
-    });
-    expect(useSettingsStore.getState().settings?.mode).toBe("full");
-    expect(document.querySelector(".shell-boot")).toBeNull();
-    expectShellAlive();
-  });
+it("停靠时只呈现保留的胶囊", async () => {
+  useEdgeSnapStore.setState({ phase: "docked-revealed", dockedEdge: "right" });
+  render(<App />);
+  await act(async () => {});
+  expect(screen.getByTestId("capsule")).toBeTruthy();
+  expect(screen.queryByTestId("titlebar")).toBeNull();
 });

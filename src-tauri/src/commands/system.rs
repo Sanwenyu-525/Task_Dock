@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -138,7 +138,13 @@ fn mode_min_size(mode: &str) -> (f64, f64) {
 
 /// 调整窗口尺寸到模式尺寸（含最小尺寸同步），托盘/命令/启动恢复共用。
 pub fn set_mode_window_size<R: tauri::Runtime>(win: &tauri::WebviewWindow<R>, mode: &str) {
-    let (w, h) = mode_size(mode);
+    let capsule = win
+        .hwnd()
+        .ok()
+        .is_some_and(|handle| capsule_active(handle.0 as isize));
+    let Some((w, h)) = mode_geometry(mode, capsule) else {
+        return;
+    };
     let (mw, mh) = mode_min_size(mode);
     let _ = win.set_min_size(Some(tauri::LogicalSize::new(mw, mh)));
     if let Err(e) = win.set_size(tauri::LogicalSize::new(w, h)) {
@@ -159,6 +165,14 @@ pub fn set_mode_window_size<R: tauri::Runtime>(win: &tauri::WebviewWindow<R>, mo
     }
 }
 
+fn mode_geometry(mode: &str, capsule: bool) -> Option<(f64, f64)> {
+    if capsule {
+        None
+    } else {
+        Some(mode_size(mode))
+    }
+}
+
 /// 应用显示模式（托盘菜单与命令共用）。
 pub fn apply_mode_inner<R: tauri::Runtime>(
     app: &AppHandle<R>,
@@ -170,6 +184,8 @@ pub fn apply_mode_inner<R: tauri::Runtime>(
         _ => "full".to_string(),
     };
     db.set_setting("mode", serde_json::json!(mode))?;
+    // 吸附引擎解除后的几何恢复仍走此入口；胶囊裁切存在时不改容器尺寸。
+    // 可见业务入口由工作台接管，此命令不显示任何窗口。
     if let Some(win) = app.get_webview_window("main") {
         set_mode_window_size(&win, &mode);
     }
@@ -253,13 +269,54 @@ pub fn get_agent_inbox_dir(app: tauri::AppHandle) -> AppResult<String> {
 }
 
 #[tauri::command]
-pub fn show_main_window(app: tauri::AppHandle) -> AppResult<()> {
-    if let Some(win) = app.get_webview_window("main") {
-        // 复用 show_and_focus：吸附隐藏态（窗口物理位置在屏外）时
-        // 会下发 snap-recall 让前端引擎安全展开，仅 show/focus 找不回窗口。
-        crate::show_and_focus(&win);
+pub async fn show_main_window(app: tauri::AppHandle) -> AppResult<()> {
+    crate::project_workspace_window::open_or_focus_workbench_with_result(&app)
+        .await
+        .map_err(crate::error::AppError::Unavailable)
+}
+
+static CAPSULE_SHOW_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// 受理胶囊显示请求；主窗的唯一吸附引擎完成裁切与定位后才揭示窗口。
+pub(crate) fn show_capsule_inner(app: &AppHandle) -> AppResult<()> {
+    if crate::headless_ui() {
+        return Err(crate::error::AppError::Unavailable(
+            "无头运行不允许显示胶囊".into(),
+        ));
     }
+    let main = app
+        .get_webview_window("main")
+        .ok_or_else(|| crate::error::AppError::NotFound("胶囊宿主尚未就绪".into()))?;
+    crate::commands::settings::update_settings(
+        app.clone(),
+        main.clone(),
+        app.state::<Arc<Db>>(),
+        serde_json::json!({ "snap_enabled": true, "snap_display_mode": "capsule" }),
+    )?;
+    CAPSULE_SHOW_PENDING.store(true, Ordering::SeqCst);
+    main.emit("capsule-show", ())?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn show_capsule(app: AppHandle, window: tauri::WebviewWindow) -> AppResult<()> {
+    if !matches!(window.label(), "main" | "workspace") {
+        return Err(crate::error::AppError::Validation(
+            "该窗口不能启用胶囊".into(),
+        ));
+    }
+    show_capsule_inner(&app)
+}
+
+/// 事件是快路径，未就绪/重载时的请求留待主窗挂载后领取。
+#[tauri::command]
+pub fn take_capsule_show_request(window: tauri::WebviewWindow) -> AppResult<bool> {
+    if window.label() != "main" {
+        return Err(crate::error::AppError::Validation(
+            "只有胶囊宿主可以领取显示请求".into(),
+        ));
+    }
+    Ok(CAPSULE_SHOW_PENDING.swap(false, Ordering::SeqCst))
 }
 
 /// 设置窗口圆角半径（逻辑像素）并立即应用到 Win32 窗口区域。
@@ -528,8 +585,7 @@ pub fn cancel_undock_anchor() {
     crate::magnetic::cancel_undock_anchor()
 }
 
-/// 前端首屏就绪：撤销启动阶段的 1×1 空白区域，让窗口按真实状态重算区域
-/// （停靠恢复已完成 → 轨道；无恢复 → 整窗）。幂等。
+/// 前端首屏就绪：胶囊已裁好才撤销启动 1×1 区域；恢复失败时保持隐藏裁切。幂等。
 ///
 /// 与 `show_main_window`（唤回：显示 + 聚焦 + snap-recall）职责不同：
 /// 这条只做启动放行，不抢焦点、不触发唤回，也不会在未撤销时重复写区域。
@@ -1237,6 +1293,19 @@ pub fn apply_menu_material<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mode_geometry_restores_free_host_without_resizing_capsule() {
+        for (mode, size) in [
+            ("minimal", (280.0, 140.0)),
+            ("compact", (400.0, 380.0)),
+            ("full", (400.0, 560.0)),
+            ("legacy", (400.0, 560.0)),
+        ] {
+            assert_eq!(mode_geometry(mode, false), Some(size));
+            assert_eq!(mode_geometry(mode, true), None);
+        }
+    }
 
     /// 主窗关闭策略（2026-11-22 P1）：所有分支第一步必须是阻止原生销毁，
     /// 绝不能用 hide()/close() 的副作用代替 prevent_close。

@@ -1,3 +1,4 @@
+import { openFullApp, openTaskEditor } from "../components/capsule/actions";
 /**
  * 自定义快捷键前端状态与运行时。
  *
@@ -10,9 +11,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 
 import { errorMessage, invokeCommand } from "../lib/errors";
-import { useSettingsStore } from "./useSettingsStore";
 import { TAB_ORDER, useUiStore } from "./useUiStore";
-import { resolveWindowMode } from "../lib/windowMode";
 import { WORKBENCH_IMMERSIVE_TOGGLE_EVENT } from "../lib/workbenchLayout";
 import { isWorkbenchHost } from "../lib/windowHost";
 import type { Tab } from "./useUiStore";
@@ -178,42 +177,31 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
-function isFullMode(): boolean {
-  // 工作台窗口本身就是完整功能宿主：主窗口的 mode（minimal/compact/full）与它无关。
-  // 不覆盖会让工作台里的 Ctrl+数字/Ctrl+Shift+C 永远被判定为「非完整模式」。
-  if (isWorkbenchHost()) return true;
-  return resolveWindowMode(useSettingsStore.getState().settings?.mode) === "full";
-}
-
 /** 执行应用内动作；返回 false 表示当前模式不适用，不应吞掉按键。 */
 export function applyHotkeyAction(action: string): boolean {
   const ui = useUiStore.getState();
   if (action === "quick_add_task") {
-    ui.bumpQuickAdd();
+    if (isWorkbenchHost()) ui.bumpQuickAdd();
+    else openTaskEditor();
     return true;
   }
   if (action === "open_clipboard") {
-    if (isFullMode()) {
-      ui.setTab("clipboard");
-      ui.closeClipboard();
-    } else if (ui.clipboardOpen) {
-      ui.closeClipboard();
-    } else {
-      ui.openClipboard();
-    }
+    if (!isWorkbenchHost()) { openFullApp("clipboard"); return true; }
+    ui.setTab("clipboard");
+    ui.closeClipboard();
     return true;
   }
   if (action.startsWith("switch_tab_")) {
-    if (!isFullMode()) return false;
     const tab = TAB_ACTIONS[action];
     if (!tab) return false;
-    ui.setTab(tab);
+    if (isWorkbenchHost()) ui.setTab(tab);
+    else openFullApp(tab);
     return true;
   }
   // P1 呈现模式切换（ADR-0013）：运行时只派发事件，由工作空间外壳消费。
   // 非完整模式（小组件/快速捕获）没有工作空间外壳，明确返回 false 表示未处理。
   if (action === "toggle_workbench_immersive") {
-    if (!isFullMode()) return false;
+    if (!isWorkbenchHost()) return false;
     window.dispatchEvent(new CustomEvent(WORKBENCH_IMMERSIVE_TOGGLE_EVENT));
     return true;
   }

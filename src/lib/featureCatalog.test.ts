@@ -358,3 +358,15 @@ describe("统计摘要", () => {
     expect(getFeatureById("not-exist")).toBeUndefined();
   });
 });
+
+it("工作台目录只宣传单一完整宿主与可发现的胶囊入口", () => {
+  const unified = getFeatureById("workbench.unified")!;
+  const shell = getFeatureById("workbench.shell")!;
+  expect(unified.description).toContain("全部完整功能");
+  expect(unified.entryPoints?.join(" ")).toContain("Ctrl+Alt+T");
+  expect(shell.entryPoints?.join(" ")).toContain("显示胶囊");
+  for (const feature of [unified, shell]) {
+    expect(feature.entryPoints?.join(" ")).not.toMatch(/完整模式|紧凑模式|极简悬浮/);
+    expect(feature.existingFeatures.join(" ")).not.toMatch(/三种产品形态|三层形态|CompactView|MinimalView/);
+  }
+});

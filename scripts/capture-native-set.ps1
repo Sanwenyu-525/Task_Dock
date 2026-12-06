@@ -16,19 +16,10 @@ param(
   [int]$H = 700
 )
 
-$ErrorActionPreference = "Continue"
+$ErrorActionPreference = "Stop"
+& (Join-Path $PSScriptRoot 'acceptance/check-desktop.ps1')
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
-
-function Stop-App {
-  Get-Process -Name "task-dock" -ErrorAction SilentlyContinue | Stop-Process -Force
-  $t = (Get-Date).AddSeconds(10)
-  while ((Get-Date) -lt $t) {
-    if (-not (Get-Process -Name "task-dock" -ErrorAction SilentlyContinue)) { break }
-    Start-Sleep -Milliseconds 200
-  }
-  Start-Sleep -Milliseconds 600
-}
 
 $combos = @(
   @{ name = "native-dream-light"; preset = "dream-gradient"; theme = "light" },
@@ -39,7 +30,6 @@ $combos = @(
 
 foreach ($c in $combos) {
   python scripts/seed-settings.py $DataDir "theme=$($c.theme)" "visual_preset=$($c.preset)" "mode=full" "material=$Material" "snap_enabled=false" "window_rect=$X,$Y,$W,$H" | Out-Null
-  Stop-App
   $out = Join-Path $OutDir ("{0}.png" -f $c.name)
   $o = powershell -ExecutionPolicy Bypass -NoProfile -File scripts/native-verify.ps1 -Out $out -DataDir $DataDir -WaitSeconds 20 2>&1
   $reg = ($o | Select-String -Pattern "region_probe").Line

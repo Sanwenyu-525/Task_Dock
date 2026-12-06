@@ -9,7 +9,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 import { attachMainWindow, listTargets } from "./acceptance/cdp-main-window.mjs";
 import { verifyCreativeScenarios } from "./acceptance/novel-cli-creative-scenarios.mjs";
 import { verifyManuscriptScenario } from "./acceptance/novel-cli-manuscript-scenarios.mjs";
@@ -113,7 +113,7 @@ async function launchDev() {
     if (gui.exitCode !== null) throw new Error(`Dev 实例提前退出 ${gui.exitCode}，检查 gui.log`);
     return (await listTargets(port).catch(() => [])).length > 0;
   }, "隔离 Dev 实例的 CDP", 60000);
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
   const pages = () => browser.contexts().flatMap((context) => context.pages())
     .filter((page) => page.url().startsWith(`${origin.origin}/`));
   const main = await attachMainWindow({ port, deadlineMs: 60000, log: (entry) => pageLog.push(entry),

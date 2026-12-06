@@ -1,7 +1,7 @@
 //! 与 Tauri 后端的类型化桥接层。
 
 import { invokeCommand as invoke } from "./errors";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AgentOperation,
   AgentOperationChangeEvent,
@@ -706,6 +706,17 @@ export const onAppExitBlocked = (cb: (reason: string) => void): Promise<Unlisten
   listen<{ reason: string }>("app-exit-blocked", (event) => cb(event.payload.reason));
 export const setAutostart = (enabled: boolean) => invoke<boolean>("set_autostart", { enabled });
 export const applyMode = (mode: string) => invoke<void>("apply_mode", { mode });
+
+/** 显示贴边胶囊；无历史停靠时由主窗吸附引擎选择可用边缘。 */
+export const showCapsule = () => invoke<void>("show_capsule");
+export const takeCapsuleShowRequest = () => invoke<boolean>("take_capsule_show_request");
+export const onCapsuleShow = (handler: () => void) =>
+  listen("capsule-show", () => handler());
+/** 胶囊显示失败反馈给当前唯一可见的完整宿主。 */
+export const reportCapsuleShowFailure = (message: string) =>
+  emitTo("workspace", "capsule-show-failed", { message });
+export const onCapsuleShowFailed = (handler: (message: string) => void) =>
+  listen<{ message: string }>("capsule-show-failed", (event) => handler(event.payload.message));
 
 // ── 液态玻璃右键菜单（v0.6）──
 export const hideContextMenu = () => invoke<void>("hide_context_menu");
@@ -3329,6 +3340,7 @@ export const capabilityKnowledgeSearch = (
   query: string,
   opts: {
     kbIds?: string[];
+    scope?: KnowledgeListScope;
     sourceKind?: KnowledgeSourceKind;
     projectId?: string;
     limit?: number;
@@ -3519,8 +3531,9 @@ export const capabilityRecipePrepareRun = (id: string, projectId?: string | null
 export const capabilityRecipeRun = (
   id: string,
   projectId: string | null,
-  approvals: CapabilityRecipeApproval[] = [],
-) => invoke<CapabilityRecipeRun>("capability_recipe_run", { id, projectId, approvals });
+  approvals: CapabilityRecipeApproval[],
+  recipeRevision: string,
+) => invoke<CapabilityRecipeRun>("capability_recipe_run", { id, projectId, approvals, recipeRevision });
 export const capabilityRecipeCancel = (runId: string) =>
   invoke<CapabilityRecipeRun>("capability_recipe_cancel", { runId });
 export const capabilityRecipeRuns = (recipeId?: string, offset = 0, limit = 50) =>

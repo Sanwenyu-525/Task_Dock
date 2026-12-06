@@ -1,3 +1,5 @@
+import { onCapsuleShowFailed } from "../lib/bridge";
+import OnboardingOverlay from "../components/onboarding/OnboardingOverlay";
 //! 统一大型完整工作台外壳（U0）。
 //!
 //! 窗口职责（唯一大型功能宿主，label = `workspace`）：
@@ -99,7 +101,10 @@ import { useNavDragSort } from "../hooks/useNavDragSort";
 import { useNavOrderDraft } from "../hooks/useNavOrderDraft";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
 import { useTasksStore } from "../store/useTasksStore";
+import { useWidgetsStore } from "../store/useWidgetsStore";
+import { connectWidgetManagement } from "../lib/widgets/managementSync";
 import { useActionsStore, attentionCount } from "../store/useActionsStore";
+import { useDropTargetsStore } from "../store/useDropTargetsStore";
 import { useCaptureStore } from "../store/useCaptureStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useAgentsStore } from "../store/useAgentsStore";
@@ -386,6 +391,7 @@ function toStatusDisks(disks: ResourceSnapshot["disks"]): StatusDiskRow[] {
 }
 
 export default function WorkbenchShell() {
+  useEffect(() => connectWidgetManagement("workspace", useWidgetsStore), []);
   const { t } = useLocale();
   const settingsReady = useWorkbenchLayoutReady();
   const settingsError = useSettingsStore((s) => s.loadError);
@@ -397,6 +403,14 @@ export default function WorkbenchShell() {
   const workspaceVisualFocus = useUiStore((s) => s.workspaceVisualFocusRequest);
   const setCollectionSub = useUiStore((s) => s.setCollectionSub);
   const bumpQuickAdd = useUiStore((s) => s.bumpQuickAdd);
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void onCapsuleShowFailed((message) => useUiStore.getState().showToast(message, { kind: "error" }))
+      .then((unlisten) => { if (disposed) unlisten(); else stop = unlisten; })
+      .catch((error) => logEvent({ level: "WARN", module: "capsule", action: "subscribe-show-failure", event: "subscribe-failed", message: errorMessage(error) }));
+    return () => { disposed = true; stop?.(); };
+  }, []);
   const showToast = useUiStore((s) => s.showToast);
 
   const stats = useTasksStore((s) => s.stats);
@@ -1496,7 +1510,9 @@ export default function WorkbenchShell() {
     const objectSupported =
       target.tab === "roadmap" ||
       target.tab === "diagnostics" ||
-      (target.tab === "apps" && target.objectId === "add");
+      (target.tab === "apps" && target.objectId === "add") ||
+      (target.tab === "clipboard" && target.sub === "paste-group") ||
+      (target.tab === "shelf" && !!target.sub?.startsWith("locate:"));
     const unsupported = target.objectId
       ? !objectSupported
         ? "工作台暂不支持对象级定位（objectId），请使用页面/项目/任务入口"
@@ -1504,12 +1520,23 @@ export default function WorkbenchShell() {
           ? "规划功能定位需要项目上下文（projectId）"
           : null
       : target.sub && !planId && target.tab !== "inbox" && target.tab !== "shelf"
+        && !(target.tab === "tasks" && ["new-task", "edit-task", "manage-reminders"].includes(target.sub))
+        && !(target.tab === "clipboard" && target.sub === "paste-group")
         ? "sub 仅支持收集与暂存子页或项目计划定位"
         : target.taskId && target.tab !== "tasks" && target.tab !== "workbench"
           ? "taskId 仅支持任务页或开发工作台"
           : null;
-    if (unsupported) {
-      ackNav(request.requestId, "failed", unsupported);
+    const invalidContext = target.devProjectId && target.tab !== "workbench"
+      ? "开发项目仅支持开发工作台"
+      : (target.sourceId || target.sessionId || target.refId) && (target.tab !== "agents" || !target.sourceId || !target.sessionId)
+        ? "Agent 定位需要 agents 页面及 sourceId/sessionId"
+        : target.sub === "edit-task" && !target.taskId
+          ? "编辑任务需要 taskId"
+          : target.sub === "paste-group" && !target.objectId
+            ? "逐项粘贴需要截图组 ID"
+            : null;
+    if (unsupported || invalidContext) {
+      ackNav(request.requestId, "failed", unsupported || invalidContext);
       return;
     }
     navAppliedRef.current = true;
@@ -1582,8 +1609,18 @@ export default function WorkbenchShell() {
         }
         return;
       }
+      if (target.tab === "tasks" && target.sub === "new-task") ui.openEditorNow(null);
+      if (target.tab === "agents" && target.sourceId && target.sessionId) {
+        ui.focusAgent({ sourceId: target.sourceId, sessionId: target.sessionId, refId: target.refId ?? null });
+      }
+      if (target.tab === "shelf" && target.sub === "manage") useDropTargetsStore.getState().requestManage();
       const objectId = target.objectId;
       if (!objectId) return;
+      if (target.tab === "shelf" && target.sub?.startsWith("locate:")) {
+        useGlobalSearchStore.getState().requestShelfLocate(objectId, target.sub.slice(7));
+      } else if (target.tab === "clipboard" && target.sub === "paste-group") {
+        ui.requestClipboardPaste(objectId, t("capsule.clipboard.groupName"));
+      }
       if (target.tab === "diagnostics") {
         ui.requestDiagnosticsOperation(objectId);
       } else if (target.tab === "apps" && objectId === "add") {
@@ -1616,7 +1653,8 @@ export default function WorkbenchShell() {
           return `无法定位任务 ${taskId}：${errorMessage(e)}`;
         }
       }
-      useUiStore.getState().openContext(task);
+      if (target.sub === "edit-task") useUiStore.getState().openEditorNow(task);
+      else useUiStore.getState().openContext(task);
       return null;
     };
 
@@ -1646,6 +1684,14 @@ export default function WorkbenchShell() {
         ackNav(request.requestId, "failed", `切换项目失败：${projectError}`);
         return;
       }
+      if (target.devProjectId) {
+        try { await useSettingsStore.getState().update({ workbench_current_project: target.devProjectId }); }
+        catch (e) {
+          useUiStore.getState().setTab(previousTab, { force: true });
+          ackNav(request.requestId, "failed", `切换开发项目失败：${errorMessage(e)}`);
+          return;
+        }
+      }
       setAtHome(false);
       applySub();
       const taskError = await focusTask();
@@ -1659,6 +1705,8 @@ export default function WorkbenchShell() {
     };
 
     const result = setTab(effectiveTab, {
+      // 同页编辑/定位也可能替换当前草稿，复用既有 after 门禁。
+      after: target.sub || target.taskId || target.objectId || target.devProjectId || target.sourceId ? () => {} : undefined,
       onResolve: (resolution) => {
         void finish(resolution);
       },
@@ -3605,6 +3653,7 @@ export default function WorkbenchShell() {
         <TaskContextDrawer />
       </ProjectContextProvider>
       <ClipboardDrawer />
+      <OnboardingOverlay onNavigate={goRoute} />
       <Toast />
       <TooltipLayer />
 

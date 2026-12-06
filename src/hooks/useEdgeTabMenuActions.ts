@@ -73,12 +73,10 @@ export async function runTabMenuAction(action: string): Promise<TabMenuActionRes
           : { ok: false, error: "展开失败：窗口正在切换或恢复未完成，请稍后重试" };
       }
       case "full": {
-        if (!s.formSwitch) return unavailable();
-        // 本次停靠会话的临时形态切换，不写持久化的默认吸附方式
-        const ok = await s.formSwitch("full");
-        return ok
-          ? OK
-          : { ok: false, error: "切换到完整面板失败，已保持原形态，请重试" };
+        const outcome = await openWorkbenchHome({ timeoutMs: 7000 });
+        return outcome.status === "failed"
+          ? { ok: false, error: outcome.error ?? "打开完整工作台失败，请重试" }
+          : OK;
       }
       case "undock": {
         if (!s.undock) return unavailable();

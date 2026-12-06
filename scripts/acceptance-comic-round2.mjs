@@ -15,12 +15,14 @@
  * 隔离：数据目录 `tmp/acceptance/comic-round2/run-<stamp>/data`，不触碰真实用户数据。
  * 证据：同目录下 screenshots/*.png、summary.md、acceptance.log。
  */
+import "./acceptance/isolated-desktop-entry.mjs";
+import { openWorkbenchPage } from "./acceptance/open-workbench-page.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 import crypto from "node:crypto";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 
 const KEEP = process.argv.includes("--keep");
 const EXE_ARG = process.argv.indexOf("--exe");
@@ -166,7 +168,7 @@ async function launchGui() {
   );
   log(`主窗口目标 ${target.id} ${target.url}`);
 
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
   // 按 Tauri 窗口 label 选主窗口：CDP 还会暴露 notification/capture 等辅助窗口，
   // 只按 URL 找会误把辅助页当主窗口（history：run-20261123-134232 曾落到 notification.html）。
   page = await waitFor(
@@ -196,30 +198,12 @@ async function launchGui() {
   await page
     .waitForFunction(() => !!document.querySelector("#root")?.children.length, { timeout: 90000 })
     .catch(() => log("React 首屏等待超时（继续尝试）"));
-  await dismissOnboarding();
   await wait(800);
   log(`主窗口 ${page.url()}`);
 }
 
-async function dismissOnboarding(target = page) {
-  for (let i = 0; i < 30; i += 1) {
-    const skip = target.getByRole("button", { name: "跳过引导" });
-    if (await skip.count()) {
-      await skip.first().click();
-      await wait(500);
-      return;
-    }
-    await wait(300);
-  }
-  log("未出现引导层（可能已完成引导）");
-}
-
-async function setTab(tab, target = page) {
-  await target.evaluate(async (t) => {
-    const m = await import("/src/store/useUiStore.ts");
-    m.useUiStore.getState().setTab(t);
-  }, tab);
-  await wait(800);
+async function setTab(tab) {
+  page = await openWorkbenchPage(browser, tab);
 }
 
 async function shot(name) {
@@ -230,23 +214,8 @@ async function shot(name) {
 }
 
 async function openWorkbench() {
-  await setTab("roadmap");
-  const openBtn = page.getByRole("button", { name: /在完整工作台中打开/ });
-  if (await openBtn.count()) await openBtn.first().click();
-  const target = await waitFor(
-    async () => {
-      const pages = browser.contexts().flatMap((c) => c.pages());
-      return pages.find((p) => /workspace\.html/i.test(p.url())) ?? null;
-    },
-    { timeout: 60000, label: "工作台窗口" },
-  );
-  page = target;
-  await page.waitForLoadState("domcontentloaded", { timeout: 90000 }).catch(() => log("loadState 等待超时（继续）"));
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await dismissOnboarding();
   await setTab("workspace");
-  await wait(800);
-  log(`工作台 ${page.url()}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 /** 种子数据全部走真实 IPC（bridge + 漫剧 ipc），不是直接改库。 */
@@ -468,7 +437,6 @@ async function pickProject(name) {
   log(`DB 可见项目数=${dbCount}，选择器为空，刷新工作台窗口后重试`);
   await page.reload({ waitUntil: "domcontentloaded", timeout: 90000 }).catch(() => {});
   await wait(2500);
-  await dismissOnboarding();
   await setTab("workspace");
   await wait(1500);
   if (await tryPick(8)) return;

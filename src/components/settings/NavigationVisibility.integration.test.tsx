@@ -71,7 +71,7 @@ const BASE = {
   snap_display_mode: "capsule",
   actions_enabled: true,
 };
-// 主窗口完整面板不渲染 workbenchOnly 入口（文件工作区等只接入统一工作台）。
+// 主窗口工作台不渲染 workbenchOnly 入口（文件工作区等只接入统一工作台）。
 const DEFAULT_LEFT_COUNT = defaultNavigationLayout().left.filter(
   (id) => navEntry(id)?.workbenchOnly !== true,
 ).length;
@@ -169,7 +169,7 @@ describe("导航显隐 · 主内容区始终有效", () => {
 
   it("快速连续切换多个入口：最后一次配置生效，界面不丢（含 20 次往返）", async () => {
     renderAll();
-    const names = ["应用", "微件", "行动", "剪贴板", "工作流", "历史", "规划中心"];
+    const names = ["应用", "微件", "行动", "剪贴板", "工作流", "历史", "路线图与协作"];
     // 仍走真实 React 事件与串行写入链，但用 fireEvent + 一次确定性冲刷代替 userEvent：
     // 指针事件模拟在并发跑全量套件时会把 5s 用例预算耗光，超时后未落地的写入还会
     // 污染后续用例的导航配置（表现为「侧栏少一项」）。两次点击之间仍等一次写入落地，
@@ -200,7 +200,7 @@ describe("导航显隐 · 主内容区始终有效", () => {
     expect(useSettingsStore.getState().settings?.material).toBe("solid");
   }, 15_000);
 
-  it("完整面板与胶囊配置互相独立，切换配置不影响主内容区", async () => {
+  it("工作台与胶囊配置互相独立，切换配置不影响主内容区", async () => {
     const user = userEvent.setup();
     renderAll();
 
@@ -214,7 +214,7 @@ describe("导航显隐 · 主内容区始终有效", () => {
       expect(layout.capsule).not.toContain("apps");
       expect(layout.left).toContain("apps");
     });
-    // 胶囊配置变化不改变完整面板侧栏
+    // 胶囊配置变化不改变工作台侧栏
     expect(railLabels()).toHaveLength(DEFAULT_LEFT_COUNT);
     expectContentAlive();
     expect(useSettingsStore.getState().settings?.mode).toBe("full");
@@ -296,7 +296,7 @@ describe("导航显隐 · 主内容区始终有效", () => {
     await user.click(switchFor("微件"));
     await waitFor(() => expect(railLabels()).toHaveLength(DEFAULT_LEFT_COUNT - 2));
 
-    await user.click(screen.getByRole("button", { name: "恢复完整面板默认导航配置" }));
+    await user.click(screen.getByRole("button", { name: "恢复工作台默认导航配置" }));
     await waitFor(() => expect(railLabels()).toHaveLength(DEFAULT_LEFT_COUNT));
     expectContentAlive();
     expect(useSettingsStore.getState().settings?.mode).toBe("full");

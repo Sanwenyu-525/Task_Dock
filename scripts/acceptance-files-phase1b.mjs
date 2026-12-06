@@ -29,12 +29,13 @@
  * 项目目录管理 UI、DPI/多显示器。
  */
 
+import "./acceptance/isolated-desktop-entry.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 import { createHash } from "node:crypto";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 
 const KEEP = process.argv.includes("--keep");
 const REPO = path.resolve(".");
@@ -307,7 +308,7 @@ async function startGuiOnce() {
     },
     { timeout: 180000, interval: 500, label: "CDP /json/list" },
   );
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
   page = await waitFor(
     async () => {
       for (const ctx of browser.contexts()) {

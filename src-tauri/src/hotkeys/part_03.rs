@@ -226,9 +226,13 @@ pub fn handle_shortcut(app: &AppHandle, shortcut: &tauri_plugin_global_shortcut:
                     "retryable": outcome.retryable,
                 });
                 let _ = app.emit(crate::shelf::ingest::EVENT_COLLECTED, payload);
-                if let Some(win) = app.get_webview_window("main") {
-                    crate::show_and_focus(&win);
-                }
+                crate::project_workspace_window::navigate_workbench(
+                    &app,
+                    crate::project_workspace_window::WorkbenchNavTarget {
+                        tab: "shelf".to_string(),
+                        ..Default::default()
+                    },
+                );
             });
             true
         }

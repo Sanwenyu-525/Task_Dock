@@ -15,6 +15,7 @@
 //! 边界：浏览器 harness 度量 ≠ 原生 WebView2 验收；窗口尺寸用视口覆盖模拟，
 //! 不是原生 resize，也不覆盖 OS 级 DPI。
 
+import "./acceptance/isolated-desktop-entry.mjs";
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 

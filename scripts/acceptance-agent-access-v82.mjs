@@ -13,6 +13,7 @@
  *
  * 退出码：全部通过 0；存在 FAIL 1；脚本异常 2。
  */
+import "./acceptance/isolated-desktop-entry.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

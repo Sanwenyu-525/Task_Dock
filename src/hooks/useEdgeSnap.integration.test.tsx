@@ -1432,10 +1432,16 @@ describe("拖离解除的鼠标锚定", () => {
 // 成功形态、快速切换只落最后一次、工作区/DPI 变化重建停靠几何、
 // 重启恢复按显示器身份与比例定位（含旧记录兼容）。
 
+// 仅用于验证历史完整几何状态的清理；产品入口与持久化 full 偏好均已退役。
+async function switchLegacyForm(form: "capsule" | "full") {
+  await act(async () => { void useEdgeSnapStore.getState().formSwitch?.(form); });
+  await advance(1400);
+}
+
 describe("完整面板与停靠形态事务", () => {
   const setPref = async (form: "capsule" | "full") => {
     await act(async () => {
-      await useSettingsStore.getState().update({ snap_display_mode: form });
+      void useEdgeSnapStore.getState().formSwitch?.(form);
       await Promise.resolve();
     });
     // 胶囊 → 完整必须等 `restoreModeSize` 的静止等待 + 二次稳定回读（约 1s）；
@@ -1443,7 +1449,7 @@ describe("完整面板与停靠形态事务", () => {
     await advance(1400);
   };
 
-  it("1) 偏好 full：停靠后保持完整面板，不裁区域、不写胶囊容器尺寸", async () => {
+  it("1) 偏好 full：按胶囊兼容恢复，不重新显示旧面板", async () => {
     await act(async () => {
       await useSettingsStore.getState().update({ snap_display_mode: "full" });
     });
@@ -1451,10 +1457,10 @@ describe("完整面板与停靠形态事务", () => {
     await advance(50);
     await dockLeft();
 
-    expect(phase()).toBe("docked-full");
+    expect(phase()).toBe("docked-visible");
     // 完整形态只允许一次「清胶囊区域」的 off，不得出现 rail/panel 裁剪。
-    expect(world.regionCalls.filter((c) => c.mode !== "off")).toHaveLength(0);
-    expect(world.size).toEqual({ width: 400, height: 560 });
+    expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
+    expect(world.size).toEqual({ width: 544, height: 476 });
     expect(world.pos.x).toBe(0);
   });
 
@@ -1465,6 +1471,7 @@ describe("完整面板与停靠形态事务", () => {
     mount();
     await advance(50);
     await dockLeft();
+    await switchLegacyForm("full");
     expect(phase()).toBe("docked-full");
     const sizeCalls = world.sizeCalls.length;
 
@@ -1523,6 +1530,7 @@ describe("完整面板与停靠形态事务", () => {
     mount();
     await advance(50);
     await dockLeft();
+    await switchLegacyForm("full");
     expect(phase()).toBe("docked-full");
 
     await setPref("capsule");
@@ -1545,7 +1553,7 @@ describe("完整面板与停靠形态事务", () => {
     expect(lastRegion()?.mode).toBe("off");
   });
 
-  it("8) 切换失败（区域写入不通过）：保持原形态并回滚偏好", async () => {
+  it("8) 旧几何切换失败：保持胶囊且不改写默认偏好", async () => {
     mount();
     await advance(50);
     await dockLeft();
@@ -1558,17 +1566,17 @@ describe("完整面板与停靠形态事务", () => {
     // docked-full，且几何仍是胶囊容器、偏好回滚到胶囊。
     expect(phase()).toBe("docked-hidden");
     expect(world.size).toEqual({ width: 544, height: 476 }); // 几何回滚到胶囊容器
-    expect(useSettingsStore.getState().settings?.snap_display_mode).toBe("capsule");
+    expect(useSettingsStore.getState().settings?.snap_display_mode ?? "capsule").toBe("capsule");
   });
 
-  it("9) 快速连续切换：只落最后一次目标（令牌丢弃旧结果）", async () => {
+  it("9) 快速连续切换：旧 full 偏好始终按胶囊解释", async () => {
     await act(async () => {
       await useSettingsStore.getState().update({ snap_display_mode: "full" });
     });
     mount();
     await advance(50);
     await dockLeft();
-    expect(phase()).toBe("docked-full");
+    expect(["docked-visible", "docked-hidden"]).toContain(phase());
 
     await act(async () => {
       void useSettingsStore.getState().update({ snap_display_mode: "capsule" });
@@ -1578,7 +1586,7 @@ describe("完整面板与停靠形态事务", () => {
     });
     await advance(2600);
 
-    expect(phase()).toBe("docked-full");
+    expect(["docked-visible", "docked-hidden"]).toContain(phase());
     expect(useSettingsStore.getState().settings?.snap_display_mode).toBe("full");
   });
 
@@ -1829,13 +1837,14 @@ describe("临时停靠形态与会话隔离", () => {
     expect(pref()).toBe("capsule");
   });
 
-  it("A2) 偏好 full → 临时收缩胶囊：拖离后再吸附仍回到完整面板", async () => {
+  it("A2) 偏好 full → 临时收缩胶囊：拖离后再吸附回胶囊", async () => {
     await act(async () => {
       await useSettingsStore.getState().update({ snap_display_mode: "full" });
     });
     mount();
     await advance(50);
     await dockLeft();
+    await switchLegacyForm("full");
     expect(phase()).toBe("docked-full");
 
     await tempForm("capsule");
@@ -1848,8 +1857,8 @@ describe("临时停靠形态与会话隔离", () => {
     expect(phase()).toBe("free");
 
     await dockLeft();
-    expect(phase()).toBe("docked-full");
-    expect(world.size).toEqual({ width: 400, height: 560 });
+    expect(phase()).toBe("docked-visible");
+    expect(world.size).toEqual({ width: 544, height: 476 });
     expect(pref()).toBe("full");
   });
 
@@ -1869,7 +1878,7 @@ describe("临时停靠形态与会话隔离", () => {
     expect(pref()).toBe("capsule");
   });
 
-  it("A4) 临时形态期间用户改默认偏好：最新明确设置优先，旧临时状态不反向覆盖", async () => {
+  it("A4) 临时形态期间用户改默认偏好：旧 full 偏好不恢复可见旧面板", async () => {
     mount();
     await advance(50);
     await dockLeft();
@@ -1884,7 +1893,7 @@ describe("临时停靠形态与会话隔离", () => {
       await Promise.resolve();
     });
     await advance(1400);
-    expect(phase()).toBe("docked-full");
+    expect(phase()).toBe("docked-hidden");
     expect(pref()).toBe("full");
   });
 
@@ -2095,6 +2104,7 @@ describe("沿边拖动的吸附意图", () => {
     mount();
     await advance(50);
     await dockLeft();
+    await switchLegacyForm("full");
     expect(phase()).toBe("docked-full");
     const sizeBefore = { ...world.size };
 
@@ -2122,6 +2132,7 @@ describe("沿边拖动的吸附意图", () => {
     mount();
     await advance(50);
     await dockLeft();
+    await switchLegacyForm("full");
 
     await move(0, 700);
     await advance(2200);
@@ -2224,6 +2235,7 @@ describe("快速拖动与事件合并的吸附意图", () => {
     mount();
     await advance(50);
     await dockLeft();
+    await switchLegacyForm("full");
     expect(phase()).toBe("docked-full");
     const sizeBefore = { ...world.size };
 
@@ -2495,7 +2507,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     expect(useSettingsStore.getState().settings?.snap_display_mode ?? "capsule").toBe("capsule");
   });
 
-  it("D2) 偏好 full 时同样的立即反向拖回：吸附为完整面板", async () => {
+  it("D2) 偏好 full 时同样的立即反向拖回：按胶囊兼容吸附", async () => {
     await act(async () => {
       await useSettingsStore.getState().update({ snap_display_mode: "full" });
     });
@@ -2504,7 +2516,7 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     mount();
     await advance(50);
     await dockLeft();
-    expect(phase()).toBe("docked-full");
+    expect(["docked-visible", "docked-hidden"]).toContain(phase());
 
     await dragTo(40, 300);
     await anchorDragTo(300, 300);
@@ -2517,8 +2529,8 @@ describe("拖离后重新吸附（capsule-redock 回归）", () => {
     await releasePointer();
     await advance(4000);
 
-    expect(phase()).toBe("docked-full");
-    expect(lastRegion()).toEqual({ mode: "off", edge: "left" });
+    expect(["docked-visible", "docked-hidden"]).toContain(phase());
+    expect(lastRegion()).toEqual({ mode: "rail", edge: "left" });
     expect(useSettingsStore.getState().settings?.snap_display_mode).toBe("full");
   });
 

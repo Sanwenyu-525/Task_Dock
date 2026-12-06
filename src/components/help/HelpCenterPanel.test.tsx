@@ -70,7 +70,7 @@ describe("帮助中心 · 分类浏览", () => {
     ]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }
-    expect(screen.getByText("快捷工具面板导览：导航、新建任务与徽标")).toBeTruthy();
+    expect(screen.getByText("完整工作台导览：导航、新建任务与徽标")).toBeTruthy();
   });
 
   it("切换分类显示对应文章；空分类显示空态", async () => {
@@ -84,7 +84,7 @@ describe("帮助中心 · 分类浏览", () => {
   it("打开文章显示正文、状态徽标与元信息；返回恢复列表", async () => {
     const user = userEvent.setup();
     render(<HelpCenterPanel />);
-    await user.click(screen.getByText("快捷工具面板导览：导航、新建任务与徽标"));
+    await user.click(screen.getByText("完整工作台导览：导航、新建任务与徽标"));
     // 正文要点与元信息（适用版本 / 复制按钮在含步骤文章出现）
     expect(screen.getByText("左侧导航")).toBeTruthy();
     expect(screen.getAllByText("已核对").length).toBeGreaterThan(0);
@@ -98,7 +98,7 @@ describe("帮助中心 · 分类浏览", () => {
   it("打开文章写入最近浏览；最近使用区块可清空", async () => {
     const user = userEvent.setup();
     render(<HelpCenterPanel />);
-    await user.click(screen.getByText("快捷工具面板导览：导航、新建任务与徽标"));
+    await user.click(screen.getByText("完整工作台导览：导航、新建任务与徽标"));
     await user.click(screen.getByRole("button", { name: "返回教程列表" }));
     expect(readRecentArticleIds()).toEqual(["help.quickstart.panel"]);
     expect(screen.getByText("最近使用")).toBeTruthy();
@@ -198,7 +198,7 @@ describe("帮助中心 · 翻译状态与语言", () => {
   it("en-US 下有英文版的文章正常显示英文正文且无缺失徽标", () => {
     setLocalePreference("en-US");
     render(<HelpCenterPanel />);
-    fireEvent.click(screen.getByText("Quick tool panel tour: navigation, new task and badges"));
+    fireEvent.click(screen.getByText("Workbench tour: navigation, new task and badges"));
     expect(screen.queryByText("This guide is not available in English yet")).toBeNull();
     expect(screen.queryByText("该教程暂无英文版")).toBeNull();
     expect(screen.getByText("Left navigation")).toBeTruthy();
@@ -213,7 +213,7 @@ describe("帮助中心 · 布局骨架（响应式接入）", () => {
     expect(root).toBeTruthy();
     expect(root?.classList.contains("ui-page-frame")).toBe(true);
     expect(container.querySelector(".help-list-scroll.page-scroll")).toBeTruthy();
-    await user.click(screen.getByText("快捷工具面板导览：导航、新建任务与徽标"));
+    await user.click(screen.getByText("完整工作台导览：导航、新建任务与徽标"));
     expect(container.querySelector(".help-reader-scroll.page-scroll")).toBeTruthy();
   });
 
@@ -221,7 +221,7 @@ describe("帮助中心 · 布局骨架（响应式接入）", () => {
     const user = userEvent.setup();
     render(<HelpCenterPanel />);
     expect(document.querySelector(".help-panel")?.classList.contains("has-article")).toBe(false);
-    await user.click(screen.getByText("快捷工具面板导览：导航、新建任务与徽标"));
+    await user.click(screen.getByText("完整工作台导览：导航、新建任务与徽标"));
     expect(document.querySelector(".help-panel")?.classList.contains("has-article")).toBe(true);
   });
 });

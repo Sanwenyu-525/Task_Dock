@@ -14,7 +14,6 @@ import { isTauri } from "@tauri-apps/api/core";
 
 import {
   activeReminders,
-  fetchTask,
   listTasks,
   onReminderFired,
   onReminderSnoozed,
@@ -52,7 +51,8 @@ import { useAgentsStore } from "../../store/useAgentsStore";
 import { useTasksStore } from "../../store/useTasksStore";
 import { useUiStore, type Tab } from "../../store/useUiStore";
 import { useWidgetsStore, type WidgetDesktopPhase } from "../../store/useWidgetsStore";
-import { openFullApp, openPanelOrWorkbench, openWorkbenchPageWithToast } from "../capsule/actions";
+import { connectWidgetManagement } from "../../lib/widgets/managementSync";
+import { openFullApp, openPanelOrWorkbench, openWorkbenchPageWithToast, openWorkbenchTarget } from "../capsule/actions";
 
 const REMINDER_DEBOUNCE_MS = 800;
 /** 任务 Store 一次操作可能连发多次通知；合并成一次后端查询。 */
@@ -113,6 +113,7 @@ function buildReminderSnapshot(
 }
 
 export default function WidgetDesktopBridge() {
+  useEffect(() => connectWidgetManagement("main", useWidgetsStore), []);
   const hydrated = useWidgetsStore((s) => s.hydrated);
   const widgets = useWidgetsStore((s) => s.widgets);
   const desktopResetSeq = useWidgetsStore((s) => s.desktopResetSeq);
@@ -698,32 +699,10 @@ export default function WidgetDesktopBridge() {
         // 其余监听并行注册；少一条都会让窗口行为不完整，全部成功才算就绪。
         await Promise.all([
           track(onWidgetAction((payload) => {
-      const ui = useUiStore.getState();
-      const tasks = useTasksStore.getState();
       switch (payload.action) {
-        case "open-task": {
-          const id = payload.taskId;
-          if (!id) break;
-          const local: Task | undefined =
-            tasks.tasks.find((item) => item.id === id) ??
-            tasks.lite?.find((item) => item.id === id);
-          if (local) {
-            ui.openEditor(local);
-            break;
-          }
-          // 任务页当前筛选可能不包含该任务：按 ID 取回后打开正确详情，
-          // 只把「任务页」当作最终失败兜底，不当作成功路径。
-          void fetchTask(id)
-            .then((task) => ui.openEditor(task))
-            .catch((error: unknown) => {
-              showToast(
-                t("widgets.desktop.taskOpenFailed", { message: errorMessage(error) }),
-                { kind: "error" },
-              );
-              ui.setTab("tasks");
-            });
+        case "open-task":
+          if (payload.taskId) void openWorkbenchTarget({ tab: "tasks", taskId: payload.taskId, sub: "edit-task" });
           break;
-        }
         case "open-panel":
           // 任意标签转发：快捷页就地打开；完整功能页直达工作台（不得经旧完整
           // 面板交接页中转，也不能把异步改道谎报为已切页）。
@@ -733,8 +712,7 @@ export default function WidgetDesktopBridge() {
           openFullApp("agents");
           break;
         case "new-task":
-          ui.setTab("tasks");
-          ui.bumpQuickAdd();
+          void openWorkbenchTarget({ tab: "tasks", sub: "new-task" });
           break;
         case "capture":
           openFullApp("inbox");

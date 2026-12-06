@@ -35,7 +35,7 @@ const getContext = vi.fn();
 const validateTarget = vi.fn();
 const previewTransfer = vi.fn();
 const addClipboardSelected = vi.fn();
-const openFullApp = vi.fn();
+const openWorkbenchPageWithToast = vi.fn();
 
 vi.mock("../../lib/bridge", () => ({
   clipboardView: vi.fn().mockResolvedValue({ items: [], total_items: 0 }),
@@ -45,7 +45,7 @@ vi.mock("../../lib/crossTab/modules/clipboard", () => ({
   addClipboardItemsToTray: (...args: unknown[]) => addClipboardSelected(...args),
 }));
 vi.mock("../capsule/actions", () => ({
-  openFullApp: (...args: unknown[]) => openFullApp(...args),
+  openWorkbenchPageWithToast: (...args: unknown[]) => openWorkbenchPageWithToast(...args),
 }));
 vi.mock("../../lib/crossTab/transferClient", () => ({
   DEFAULT_OPTIONS: {
@@ -289,16 +289,16 @@ describe("剪贴板 Tab 边界", () => {
     expect(useUiStore.getState().toast?.kind).toBe("success");
   });
 
-  it("打开完整剪贴板走真实导航（openFullApp），不是本地占位", async () => {
+  it("打开完整剪贴板走真实导航（openWorkbenchPageWithToast），不是本地占位", async () => {
     vi.mocked(clipboardView).mockResolvedValue(clipboardViewOf([clipOne]));
-    openFullApp.mockReturnValue("switched");
+    openWorkbenchPageWithToast.mockReturnValue("switched");
     render(<TransferPanel variant="dock" onClose={() => undefined} />);
     await screen.findByText("测试条目");
     await userEvent.click(screen.getByRole("tab", { name: /剪贴板历史/ }));
     await screen.findByText("剪贴板条目一");
 
     await userEvent.click(screen.getByRole("button", { name: /打开完整剪贴板/ }));
-    expect(openFullApp).toHaveBeenCalledWith("clipboard");
+    expect(openWorkbenchPageWithToast).toHaveBeenCalledWith("clipboard");
   });
 });
 

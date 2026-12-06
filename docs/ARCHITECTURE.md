@@ -1281,6 +1281,8 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
 这是"鼠标在吸附条与悬浮窗口之间来回跳动"的结构性修复。细节见
 [docs/ui-themes/13-capsule-redesign.md](ui-themes/13-capsule-redesign.md)。
 
+自 [ADR-0033](adr/0033-retire-floating-panel.md) 起，停靠期保留胶囊轨道、分类内容和极简标签。以下历史演进中的「完整面板」已退役。展开完整业务或脱离停靠时打开大型工作台。
+
 - 几何唯一来源：`src/lib/capsuleLayout.ts`（前端布局与命中判定）与
   `src-tauri/src/window_shape.rs::capsule_regions`（区域裁剪），两端单测锁定同一组常量
   （轨道 56×446、面板默认 340×440、间隙 8）。
@@ -1988,7 +1990,7 @@ unsupported`，字节与流落到 `data_dir/drag-incoming` 的暂存副本，前
 
 | 角色 | 窗口 label | 职责 |
 |---|---|---|
-| Quick Surface Host | `main` | 胶囊/贴边吸附/极简入口/快速任务/快速捕获/剪贴板与收集箱快捷操作/Agent 提示/完整工作台启动入口；**不再新增大型管理页** |
+| Quick Surface Host | `main` | 常驻的贴边胶囊、吸附、提醒音和桌面微件数据服务；胶囊快捷操作可直接使用，需要完整页面的动作导航到 `workspace` |
 | Full Workbench Host | `workspace` | 唯一大型完整功能宿主：全局导航、任务、Agent、开发工作台、项目工作空间、收集与暂存、剪贴板、应用、工作流、规划、资源、诊断、设置、手机互传；普通可缩放/最大化/任务栏可见/几何持久化 |
 | Auxiliary | `capture` / `notification` / `context-menu` / `tab-hint` / `widget-*` | 职责与生命周期不变 |
 
@@ -2074,7 +2076,7 @@ CSS `grabbing` 只表达前端会话态，技术边界见本章 1023–1033 节�
 （实测 `Shell_TrayWnd` 为 `TOOLWINDOW|TOPMOST`）与置顶小窗（截图贴图、画中画）不满足全屏覆盖，
 仍按「点击窗口外」收起。`was_focused` 只让真正
 拿到过焦点的窗口参与，避免「以 `visible(false)` 创建、揭示时前台被别的应用占着」产生的假失焦把刚
-显示的工作台收起。收起后由任务栏按钮、托盘、主窗口「打开完整工作台」或再次启动经同一条
+显示的工作台收起。收起后由任务栏按钮、托盘、胶囊「工作台」或再次启动经同一条
 `open_or_focus_workbench` 恢复（`unminimize` + `show` + `set_focus`）。
 
 **临时浮层识别（2026-11-29，Snipaste 截图回归）**：修复前只区分「前台是否本进程」。截图工具
@@ -2091,13 +2093,11 @@ CSS `grabbing` 只表达前端会话态，技术边界见本章 1023–1033 节�
 几何恢复路径不变；已保存快捷键配置不受影响（编辑组合治理只作用于新改动，见 §12「自定义
 快捷键」）。
 
-主窗口（`main`）不套用工作台口径：完整/紧凑/极简各自独立最小尺寸，极简下限按核心控件实测为
-**264×112**（240×96 会把「待办」挤成竖排），常量在 `window_layout::MAIN_*`，与 `tauri.conf.json`
-的启动 `minWidth/minHeight` 同源。
+主窗口（`main`）作为胶囊宿主，吸附引擎根据屏幕边缘和轨道状态设置几何。工作台有独立的窗口尺寸与持久化记录。
 
 ### 2. 单一导航注册中心
 
-工作台左侧导航、主窗口完整面板与胶囊轨道都使用 `src/lib/navigationRegistry.ts`：
+工作台左侧导航与胶囊轨道使用 `src/lib/navigationRegistry.ts`：
 同一稳定 ID、同一 `navigation_layout` 显隐/排序、同一 `locked` 规则（设置固定在底部）。
 工作台没有自己的入口数组；新增功能仍按注册中心流程登记。工作台额外只有「工作台首页」
 （`home`）这一个外壳级目标，它不是业务入口，不占用快捷键。
@@ -2107,7 +2107,7 @@ CSS `grabbing` 只表达前端会话态，技术边界见本章 1023–1033 节�
 代码：`src-tauri/src/project_workspace_window.rs`、`src/lib/workbenchNav.ts`、
 `src/lib/bridge.ts`、`src/workbench/WorkbenchShell.tsx`。
 
-1. 调用方（主窗口内的胶囊/完整面板）在 `invoke` **之前**生成 `requestId` 并登记回执监听
+1. 胶囊等主窗口调用方在 `invoke` **之前**生成 `requestId` 并登记回执监听
    （回执可能先于命令响应到达）。
 2. `workbench_open_window`：校验目标 tab 白名单（`home` + 全部逻辑 Tab）、项目存在性；
    窗口已存在则唤醒/显示/聚焦，不存在则创建；导航请求**先入队**（最多 8 条）再推
@@ -2127,11 +2127,14 @@ CSS `grabbing` 只表达前端会话态，技术边界见本章 1023–1033 节�
 6. 旧命令 `open_project_workspace_window` 保留为兼容：映射为「打开工作台并导航到项目页」，
    仍只允许主窗口调用。
 
+**IPC 兼容性**　`show_main_window` 保留原参数，改为唤起工作台。原悬浮面板的可见行为有意改变。工作台目标可选带 `taskId`、`objectId`、`sub`，以及用于定位 Agent 的 `sourceId`、`sessionId`、`refId`；旧的仅指定页面的调用仍有效。Breaking Change（IPC 签名）为 No。
+
+工作台或主窗口可调用 `show_capsule` 启用吸附。主窗口通过 `capsule-show` 和 `take_capsule_show_request` 领取请求，完成轨道挂载、裁剪和定位后再显示窗口。
+
 ### 4. 宿主角色与页面活跃状态
 
 - `src/lib/windowHost.ts`：`quick / workbench / auxiliary` 角色在窗口入口挂载前设置一次；
-  `useMainUiVisible` / `useFullViewVisible` 在工作台角色下不再读取主窗口的
-  `settings.mode` 与 `useEdgeSnapStore.phase`（工作台没有贴边吸附状态机）。
+  `useMainUiVisible` / `useFullViewVisible` 只在工作台角色且当前页面活跃时返回真。
 - 已访问页面用 `DeferredView` 保活（切页不丢草稿/滚动）；`WorkbenchPageActiveContext`
   为每个路由提供真实 `active`，隐藏页面经同一对钩子暂停剪贴板实时订阅、资源轮询等
   「消费者门控」刷新；恢复可见按各页面既有语义补刷。**后台服务本身不因页面隐藏而停止。**
@@ -2140,7 +2143,7 @@ CSS `grabbing` 只表达前端会话态，技术边界见本章 1023–1033 节�
   不会导航隐藏的主窗口页面。系统级快捷键仍由 Rust 常驻注册（仅窗口切换/快速捕获）。
 - 后台所有权：工作台**不**挂载 `useAudioNotifications`、`WidgetDesktopBridge`、贴边吸附、
   通知窗口调度；只订阅主题/设置广播与数据事件并按需重读权威数据。桌面微件的唯一数据
-  发布者仍是主窗口 `publish_widget_snapshot`（Rust 仅允许 `main`）。
+  发布者仍是主窗口 `publish_widget_snapshot`（Rust 仅允许 `main`）。工作台将桌面微件的布局、重试与位置重置请求发给主窗口；主窗口回传实际显示状态。两端挂载时交换当前状态，因此先打开工作台或先恢复微件均能完成同步。
 
 ### 5. 状态所有权
 
@@ -2186,12 +2189,7 @@ notification / autostart / global-shortcut / 窗口几何/拖拽权限。业务 
 
 - Phase A（外壳/无项目首页/导航/路由/错误边界/回执/布局）：**已实现**，自动化验证；
 - Phase B/C（全部完整功能页复用既有面板）：**已实现**，自动化与原生逐页走查通过；
-- Phase D（主窗口旧完整面板退役）：**已实现（2026-11-14）**。主窗口完整模式中
-  开发工作台/项目工作空间/应用/微件/手机互传/工作流/历史/规划/帮助/诊断/资源 11 个
-  大型管理页不再挂载第二套面板，退化为 `WorkbenchHandoff`（功能摘要 + 打开唯一工作台）；
-  任务、Agent、行动、剪贴板、收集与暂存仍是 Quick Surface 的一部分，设置仍是主窗口
-  自身窗口/外观配置入口。导航显隐/排序、Ctrl+数字语义（切到同一稳定入口，页面为兼容页）
-  与旧数据都不变；工作台侧栏直接打开对应完整页。
+- Phase D 在 2026-11-14 首先把 11 个大型管理页迁入工作台。2026-12-05 决定退役独立小面板，其余完整页面和操作入口由同一工作台承接；常驻主窗口继续提供胶囊、提醒和微件服务。见 [ADR-0033](adr/0033-retire-floating-panel.md)。
 - Phase E（开发/游戏/AI 漫剧/小说专业模块）：开发项目页与 Profile 模块已在工作台内复用；
   游戏/漫剧仍只有事项阶段承载（与旧边界一致）；小说（B1，2026-11-16）已接入
   v57 类型 + v58 `novel_volumes`/`novel_chapters`、`manuscript` 模块与纯文本正文自动保存，

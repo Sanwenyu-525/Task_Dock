@@ -59,9 +59,9 @@ export const messages = {
   "hotkeys.confirm.detail":
     "All shortcuts will be restored to their defaults and re-enabled. System-wide combos will be registered again; any failure is reported per row.",
   "hotkeys.confirm.ok": "Reset",
-  "hotkeys.action.toggleMainWindow.label": "Show / hide main window",
+  "hotkeys.action.toggleMainWindow.label": "Show / hide workbench",
   "hotkeys.action.toggleMainWindow.description":
-    "System-wide: show or hide the main window even when another app is in front",
+    "System-wide: show or hide the workbench even when another app is in front",
   "hotkeys.action.openQuickCapture.label": "Open quick capture",
   "hotkeys.action.openQuickCapture.description":
     "System-wide: open quick capture even when another app is in front",
@@ -73,32 +73,32 @@ export const messages = {
     "In-app: open quick add while a window is focused",
   "hotkeys.action.openClipboard.label": "Open clipboard",
   "hotkeys.action.openClipboard.description":
-    "In-app: open the clipboard page in the quick tools panel, or toggle the drawer in compact/minimal mode",
+    "In-app: open the clipboard page in the workbench",
   "hotkeys.action.switchTabTasks.label": "Switch to Tasks",
-  "hotkeys.action.switchTabTasks.description": "In-app: switch to the Tasks page in the quick tools panel",
+  "hotkeys.action.switchTabTasks.description": "In-app: switch to the Tasks page in the workbench",
   "hotkeys.action.switchTabAgents.label": "Switch to Agents",
-  "hotkeys.action.switchTabAgents.description": "In-app: switch to the Agents page in the quick tools panel",
+  "hotkeys.action.switchTabAgents.description": "In-app: switch to the Agents page in the workbench",
   "hotkeys.action.switchTabActions.label": "Switch to Actions",
-  "hotkeys.action.switchTabActions.description": "In-app: switch to the Actions page in the quick tools panel",
+  "hotkeys.action.switchTabActions.description": "In-app: switch to the Actions page in the workbench",
   "hotkeys.action.switchTabClipboard.label": "Switch to Clipboard",
   "hotkeys.action.switchTabClipboard.description":
-    "In-app: switch to the Clipboard page in the quick tools panel",
+    "In-app: switch to the Clipboard page in the workbench",
   "hotkeys.action.switchTabInbox.label": "Switch to Inbox",
-  "hotkeys.action.switchTabInbox.description": "In-app: switch to the Inbox section in the quick tools panel",
+  "hotkeys.action.switchTabInbox.description": "In-app: switch to the Inbox section in the workbench",
   "hotkeys.action.switchTabShelf.label": "Switch to File shelf",
   "hotkeys.action.switchTabShelf.description":
-    "In-app: switch to the File shelf section in the quick tools panel",
+    "In-app: switch to the File shelf section in the workbench",
   "hotkeys.action.switchTabWorkflows.label": "Switch to Workflows",
   "hotkeys.action.switchTabWorkflows.description":
-    "In-app: switch to the Workflows page in the quick tools panel",
+    "In-app: switch to the Workflows page in the workbench",
   "hotkeys.action.switchTabHistory.label": "Switch to History",
-  "hotkeys.action.switchTabHistory.description": "In-app: switch to the History page in the quick tools panel",
+  "hotkeys.action.switchTabHistory.description": "In-app: switch to the History page in the workbench",
   "hotkeys.action.switchTabRoadmap.label": "Switch to Roadmap & Collaboration",
   "hotkeys.action.switchTabRoadmap.description":
-    "In-app: switch to the Roadmap & Collaboration page in the quick tools panel",
+    "In-app: switch to the Roadmap & Collaboration page in the workbench",
   "hotkeys.action.switchTabSettings.label": "Switch to Settings",
   "hotkeys.action.switchTabSettings.description":
-    "In-app: switch to the Settings page in the quick tools panel",
+    "In-app: switch to the Settings page in the workbench",
   "hotkeys.reserved.ctrlAltDelete": "Windows security shortcut",
   "hotkeys.reserved.ctrlShiftEscape": "Windows Task Manager shortcut",
   "hotkeys.reserved.altTab": "Windows task switcher shortcut",
@@ -166,7 +166,7 @@ export const messages = {
   "nav.hideFailed": "Could not hide: {error}",
   "nav.lockedAria": "{label} navigation entry (pinned)",
   "nav.surfaceAria": "Choose the surface to configure",
-  "nav.surface.left": "Full panel",
+  "nav.surface.left": "Workbench",
   "nav.surface.capsule": "Docked capsule",
   "nav.hint.left": "Entries and their order in the left navigation.",
   "nav.hint.capsule": "Icons and their order on the docked capsule rail; the outline, snapping and window geometry are unchanged.",
@@ -186,7 +186,7 @@ export const messages = {
   "nav.reset": "Restore {surface} defaults",
   "nav.resetAria": "Restore default {surface} navigation",
   "nav.settingsNotLoaded": "Settings are still loading. Please wait.",
-  "nav.capsuleAllHidden": "All capsule icons are hidden: the \"Switch to full panel\" button on the rail still works, and you can re-enable entries here.",
+  "nav.capsuleAllHidden": "All capsule icons are hidden: the \"Open full workbench\" button on the rail still works, and you can re-enable entries here.",
   "nav.saveFailed": "Could not save: {error} (the last saved configuration is still shown)",
   "nav.saving": "Saving…",
 

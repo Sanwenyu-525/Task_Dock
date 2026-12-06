@@ -1,8 +1,7 @@
 //! 首次使用引导（页内卡片形态，非全屏 Modal）。
 //!
-//! 可见性门控（本组件自行判定，App.tsx 只挂载一次）：
-//! - 仅完整模式（mode=full）且设置已加载；停靠/胶囊期随 dock-app inert，
-//!   这里再显式排除，避免卡片浮在胶囊轨道上；
+//! 可见性门控（本组件自行判定，工作台外壳只挂载一次）：
+//! - 仅工作台宿主且设置已加载，胶囊与后台主窗不展示；
 //! - store.open（首次使用 / 未完成未跳过 / 从帮助中心重开）。
 //!
 //! Escape 经 overlayStack（sublayer 层）：一次按键只关本卡片，等价「跳过」。
@@ -13,10 +12,8 @@ import { X } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import { useOnboardingStore, ONBOARDING_STEP_COUNT } from "../../store/useOnboardingStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
-import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
-import { useUiStore } from "../../store/useUiStore";
-import { resolveWindowMode } from "../../lib/windowMode";
-import { isCapsuleMode } from "../../lib/edgeSnap";
+import { isWorkbenchHost } from "../../lib/windowHost";
+import { useUiStore, type Tab } from "../../store/useUiStore";
 import { useOverlayLayer } from "../ui/overlay";
 import type { MessageKey } from "../../i18n/messages";
 import "./onboarding.css";
@@ -32,7 +29,7 @@ const BODY_KEYS: readonly MessageKey[] = [
   "onboarding.body.3",
 ];
 
-export default function OnboardingOverlay() {
+export default function OnboardingOverlay({ onNavigate }: { onNavigate?: (tab: Tab) => void } = {}) {
   const { t } = useLocale();
   const open = useOnboardingStore((s) => s.open);
   const hydrated = useOnboardingStore((s) => s.hydrated);
@@ -45,11 +42,7 @@ export default function OnboardingOverlay() {
   const setTab = useUiStore((s) => s.setTab);
 
   const settings = useSettingsStore((s) => s.settings);
-  const snapPhase = useEdgeSnapStore((s) => s.phase);
-  const mode = resolveWindowMode(settings?.mode);
-  const capsuleMode = isCapsuleMode(snapPhase);
-  // 设置未加载完成前不展示：避免紧凑/极简用户在启动瞬间看到闪现
-  const visible = hydrated && open && settings !== null && mode === "full" && !capsuleMode;
+  const visible = hydrated && open && settings !== null && isWorkbenchHost();
 
   // 启动决定一次是否自动展示（store 内部幂等，重复调用无害）
   useEffect(() => {
@@ -88,7 +81,7 @@ export default function OnboardingOverlay() {
             type="button"
             className="btn sm"
             onClick={() => {
-              setTab("tasks");
+              (onNavigate ?? setTab)("tasks");
               next();
             }}
           >
@@ -98,7 +91,7 @@ export default function OnboardingOverlay() {
       )}
       {step === 2 && (
         <div className="onboarding-step-actions">
-          <button type="button" className="btn sm" onClick={() => setTab("settings")}>
+          <button type="button" className="btn sm" onClick={() => (onNavigate ?? setTab)("settings")}>
             {t("onboarding.openSettings")}
           </button>
         </div>

@@ -221,7 +221,7 @@ export const messages = {
   "onboarding.stepOf": "第 {current} 步，共 {total} 步",
   "onboarding.title.1": "认识 task_dock",
   "onboarding.body.1":
-    "左侧导航按用途分区：任务、Agent、行动、剪贴板是日常高频页；应用、微件、工作流按需启用。窗口贴到屏幕边缘会自动收纳成胶囊，拖出即可恢复完整面板。",
+    "左侧导航按用途分区：任务、Agent、行动、剪贴板是日常高频页；应用、微件、工作流按需启用。Ctrl+Alt+T 可显示或隐藏工作台；从托盘或「设置 → 窗口与快捷键 → 显示胶囊」开启贴边胶囊，拖离胶囊会打开工作台。",
   "onboarding.title.2": "完成第一个任务",
   "onboarding.body.2":
     "按 Ctrl+K 或点击左上角「新建任务」，一句话即可创建：支持自然语言时间（如「明天下午三点提醒我」）、重复规则与提前提醒。",

@@ -81,10 +81,10 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("渲染结构", () => {
-  it("渲染五组标题与全部 14 个菜单项", async () => {
+  it("渲染四组标题与全部 10 个菜单项", async () => {
     const { container } = render(<ContextMenuApp />);
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
-    const groupLabels = ["常用操作", "界面形态", "吸附方式", "外观与系统", "退出操作"];
+    const groupLabels = ["常用操作", "界面入口", "外观与系统", "退出操作"];
     for (const label of groupLabels) {
       expect(screen.getByText(label)).toBeTruthy();
     }
@@ -92,12 +92,12 @@ describe("渲染结构", () => {
     expect(screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(
       groupLabels,
     );
-    expect(container.querySelectorAll(".menu-sep")).toHaveLength(4);
-    expect(screen.getAllByRole("menuitem")).toHaveLength(5); // 显示/隐藏 · 快速添加 · 快速捕获 · 打开完整工作台 · 退出
-    expect(screen.getAllByRole("menuitemradio")).toHaveLength(8); // 3 形态 + 2 吸附方式 + 3 主题
+    expect(container.querySelectorAll(".menu-sep")).toHaveLength(3);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(6); // 显示/隐藏 · 快速添加 · 快速捕获 · 打开完整工作台 · 退出
+    expect(screen.getAllByRole("menuitemradio")).toHaveLength(3); // 3 形态 + 2 吸附方式 + 3 主题
     expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(1); // 自启动
     // 14 个可交互项，没有多余的按钮混进菜单
-    expect(container.querySelectorAll("button")).toHaveLength(14);
+    expect(container.querySelectorAll("button")).toHaveLength(10);
   });
 
   it("勾选态与设置快照同步（mode=compact / theme=dark / 自启动开）", async () => {
@@ -108,9 +108,9 @@ describe("渲染结构", () => {
     );
     fireShow();
     render(<ContextMenuApp />);
-    await waitFor(() => expect(screen.getByRole("menuitemradio", { name: "紧凑模式（旧版兼容）" }).getAttribute("aria-checked")).toBe("true"));
+    await waitFor(() => expect(screen.queryByRole("menuitemradio", { name: "紧凑模式（旧版兼容）" })).toBeNull());
     expect(screen.getByRole("menuitemradio", { name: "深色主题" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("menuitemradio", { name: "切换极简悬浮" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("menuitemradio", { name: "切换极简悬浮" })).toBeNull();
     expect(screen.getByRole("menuitemcheckbox", { name: "开机自启动" }).getAttribute("aria-checked")).toBe("true");
   });
 
@@ -122,17 +122,14 @@ describe("渲染结构", () => {
     expect(screen.getByRole("menuitemradio", { name: "跟随系统" }).getAttribute("aria-checked")).toBe("false");
   });
 
-  it("收到 snap-form-changed 事件时吸附方式勾选态实时更新", async () => {
+  it("旧停靠形态事件不会重新带回已退役的完整面板菜单", async () => {
     render(<ContextMenuApp />);
-    await waitFor(() =>
-      expect(screen.getByRole("menuitemradio", { name: "胶囊隐藏" }).getAttribute("aria-checked")).toBe("true"),
-    );
+    await screen.findByRole("menu");
     listenHandlers.get("snap-form-changed")?.({ payload: "full" });
-    await waitFor(() =>
-      expect(screen.getByRole("menuitemradio", { name: "完整面板" }).getAttribute("aria-checked")).toBe("true"),
-    );
-    expect(screen.getByRole("menuitemradio", { name: "胶囊隐藏" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("menuitemradio", { name: "完整面板" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "显示胶囊" })).toBeTruthy();
   });
+
 });
 
 describe("动作分发", () => {
@@ -144,12 +141,12 @@ describe("动作分发", () => {
     expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "quit" });
   });
 
-  it("点击单选项调用带参数动作（mode:compact）", async () => {
+  it("显示胶囊调用独立唤出动作", async () => {
     const user = userEvent.setup();
     render(<ContextMenuApp />);
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
-    await user.click(screen.getByRole("menuitemradio", { name: "紧凑模式（旧版兼容）" }));
-    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "mode:compact" });
+    await user.click(screen.getByRole("menuitem", { name: "显示胶囊" }));
+    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "show-capsule" });
   });
 
   it("挂载即回传实测内容高度（首开前完成 fit，无跳动）", async () => {
@@ -232,137 +229,18 @@ describe("动作分发", () => {
   });
 });
 
-describe("吸附方式", () => {
-  it("默认/缺省快照勾选「胶囊隐藏」（老库无该字段也按后端默认展示）", async () => {
-    invokeMock.mockImplementation((cmd) =>
-      cmd === "get_settings"
-        ? Promise.resolve({ ...settingsStub(), snap_display_mode: undefined })
-        : Promise.resolve(),
-    );
-    render(<ContextMenuApp />);
-    await waitFor(() =>
-      expect(screen.getByRole("menuitemradio", { name: "胶囊隐藏" }).getAttribute("aria-checked")).toBe("true"),
-    );
-    expect(screen.getByRole("menuitemradio", { name: "完整面板" }).getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("快照 snap_display_mode=full 时勾选「完整面板」", async () => {
-    invokeMock.mockImplementation((cmd) =>
-      cmd === "get_settings"
-        ? Promise.resolve(settingsStub({ snap_display_mode: "full" }))
-        : Promise.resolve(),
-    );
-    render(<ContextMenuApp />);
-    await waitFor(() =>
-      expect(screen.getByRole("menuitemradio", { name: "完整面板" }).getAttribute("aria-checked")).toBe("true"),
-    );
-    expect(screen.getByRole("menuitemradio", { name: "胶囊隐藏" }).getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("点击「完整面板」调用 snap-form:full，成功快照回传后勾选态更新", async () => {
-    const user = userEvent.setup();
-    actionResult = {
-      ok: true,
-      snapshot: { ...snapshotOf(settingsStub()), snap_display_mode: "full" },
-    };
-    render(<ContextMenuApp />);
-    await screen.findByRole("menu");
-    await user.click(screen.getByRole("menuitemradio", { name: "完整面板" }));
-    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "snap-form:full" });
-    await waitFor(() =>
-      expect(screen.getByRole("menuitemradio", { name: "完整面板" }).getAttribute("aria-checked")).toBe("true"),
-    );
-    expect(screen.getByRole("menuitemradio", { name: "胶囊隐藏" }).getAttribute("aria-checked")).toBe("false");
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("后端失败：行内反馈，权威快照仍勾选「胶囊隐藏」（不虚假勾选）", async () => {
-    const user = userEvent.setup();
-    actionResult = {
-      ok: false,
-      error: "切换吸附方式失败：数据库错误",
-      snapshot: snapshotOf(settingsStub()),
-    };
-    render(<ContextMenuApp />);
-    await screen.findByRole("menu");
-    await user.click(screen.getByRole("menuitemradio", { name: "完整面板" }));
-    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "snap-form:full" });
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("切换吸附方式失败"));
-    expect(screen.getByRole("menuitemradio", { name: "胶囊隐藏" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("menuitemradio", { name: "完整面板" }).getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("IPC 异常：反馈并回读权威快照，吸附组不残留乐观勾选", async () => {
-    const user = userEvent.setup();
-    invokeMock.mockImplementation((cmd) => {
-      if (cmd === "get_settings") return Promise.resolve(settingsStub());
-      if (cmd === "context_menu_action") return Promise.reject(new Error("ipc down"));
-      return Promise.resolve();
-    });
-    render(<ContextMenuApp />);
-    await screen.findByRole("menu");
-    await user.click(screen.getByRole("menuitemradio", { name: "完整面板" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("菜单命令未响应"));
-    expect(screen.getByRole("menuitemradio", { name: "胶囊隐藏" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("menuitemradio", { name: "完整面板" }).getAttribute("aria-checked")).toBe("false");
-  });
-});
-
 describe("键盘交互", () => {
-  it("show 后初始焦点落在勾选项，↑↓ 移动，Enter 触发当前项", async () => {
+  it("初始焦点在当前主题，键盘可移动到显示胶囊并执行", async () => {
     const user = userEvent.setup();
-    invokeMock.mockImplementation((cmd) =>
-      cmd === "get_settings"
-        ? Promise.resolve(settingsStub({ mode: "compact", theme: "dark" }))
-        : Promise.resolve(),
-    );
-    render(<ContextMenuApp />);
-    const menu = await screen.findByRole("menu");
-    fireShow();
-    // 初始焦点：第一个勾选项 = 紧凑模式（快照 mode=compact，兼容项殿后）
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "紧凑模式（旧版兼容）" })),
-    );
-    // ↓ 移到下一项（下一组：吸附方式「胶囊隐藏」），Enter 触发
-    await user.keyboard("{ArrowDown}");
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "胶囊隐藏" })),
-    );
-    await user.keyboard("{Enter}");
-    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "snap-form:capsule" });
-    void menu;
-  });
-
-  it("键盘导航顺序：界面形态 → 吸附方式 → 外观与系统，Enter 触发吸附动作", async () => {
-    const user = userEvent.setup();
-    invokeMock.mockImplementation((cmd) =>
-      cmd === "get_settings"
-        ? Promise.resolve(
-            settingsStub({ mode: "minimal", theme: "system", snap_display_mode: "capsule" }),
-          )
-        : Promise.resolve(),
-    );
+    invokeMock.mockImplementation((cmd) => cmd === "get_settings" ? Promise.resolve(settingsStub({ theme: "dark" })) : Promise.resolve());
     render(<ContextMenuApp />);
     await screen.findByRole("menu");
     fireShow();
-    // 初始焦点：第一个勾选项 = 切换极简悬浮（open-workbench 是一次性动作不参与勾选）
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "切换极简悬浮" })),
-    );
-    await user.keyboard("{ArrowDown}");
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "紧凑模式（旧版兼容）" })),
-    );
-    await user.keyboard("{ArrowDown}");
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "胶囊隐藏" })),
-    );
-    await user.keyboard("{ArrowDown}");
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "完整面板" })),
-    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "深色主题" })));
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "显示胶囊" })));
     await user.keyboard("{Enter}");
-    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "snap-form:full" });
+    expect(lastInvoke("context_menu_action")?.[1]).toEqual({ action: "show-capsule" });
   });
 
   it("Escape 关闭菜单（调用 hide_context_menu）", async () => {

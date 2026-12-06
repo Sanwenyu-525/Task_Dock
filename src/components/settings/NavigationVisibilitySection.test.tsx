@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-//! 设置页「导航自定义」展开区（统一导航架构）：完整面板 / 停靠胶囊独立配置、
+//! 设置页「导航自定义」展开区（统一导航架构）：工作台 / 停靠胶囊独立配置、
 //! 显隐、键盘排序、锁定入口保护、保存失败反馈与状态一致。
 //!
 //! 折叠外壳由 `SettingsPanel` 的 `Section` 负责，这里只测展开内容本身。
@@ -106,7 +106,7 @@ describe("导航自定义区块", () => {
     expect(screen.getByRole("button", { name: "上移 资源管理" })).toBeTruthy();
   });
 
-  it("完整面板与停靠胶囊独立配置，互不覆盖", async () => {
+  it("工作台与停靠胶囊独立配置，互不覆盖", async () => {
     const user = userEvent.setup();
     render(<NavigationVisibilitySection />);
 
@@ -123,7 +123,7 @@ describe("导航自定义区块", () => {
       capsule: string[];
     };
     expect(layout.capsule).not.toContain("apps");
-    // 完整面板的「应用」保持原显隐，不受胶囊配置影响
+    // 工作台的「应用」保持原显隐，不受胶囊配置影响
     expect(layout.left).toContain("apps");
   });
 
@@ -154,7 +154,7 @@ describe("导航自定义区块", () => {
     });
     render(<NavigationVisibilitySection />);
 
-    await user.click(screen.getByRole("button", { name: "恢复完整面板默认导航配置" }));
+    await user.click(screen.getByRole("button", { name: "恢复工作台默认导航配置" }));
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
     const layout = useSettingsStore.getState().settings?.navigation_layout as {
       left: string[];
@@ -173,7 +173,7 @@ describe("导航自定义区块", () => {
     await user.click(screen.getByRole("button", { name: "停靠胶囊" }));
 
     expect(screen.getByText(/常驻 0 \/ 7 项/)).toBeTruthy();
-    expect(screen.getByText(/切换为完整面板/)).toBeTruthy();
+    expect(screen.getByText(/打开完整工作台/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "恢复停靠胶囊默认导航配置" })).toBeTruthy();
   });
 
@@ -201,7 +201,7 @@ describe("导航自定义区块 · 英文", () => {
     __resetLocaleForTests();
   });
 
-  it("英文界面展示完整面板/胶囊入口、摘要与操作 aria-label", async () => {
+  it("英文界面展示工作台/胶囊入口、摘要与操作 aria-label", async () => {
     const user = userEvent.setup();
     setLocalePreference("en-US");
     render(<NavigationVisibilitySection />);
@@ -211,13 +211,13 @@ describe("导航自定义区块 · 英文", () => {
         `${defaultNavigationLayout().left.length} of ${entriesForSurface("left").length} pinned`,
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Full panel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Workbench" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Docked capsule" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Show Tasks navigation entry" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Settings navigation entry (pinned)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Move Tasks up" })).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Restore default Full panel navigation" }),
+      screen.getByRole("button", { name: "Restore default Workbench navigation" }),
     ).toBeTruthy();
 
     // 隐藏入口仍写入稳定 ID，不受英文文案影响
@@ -256,7 +256,7 @@ describe("排序按钮可见性与边界", () => {
     const down = screen.getByRole("button", { name: "下移 帮助" }) as HTMLButtonElement;
     expect(down.disabled).toBe(true);
     // 倒数第二位仍可下移
-    const upDown = screen.getByRole("button", { name: "下移 规划中心" }) as HTMLButtonElement;
+    const upDown = screen.getByRole("button", { name: "下移 路线图与协作" }) as HTMLButtonElement;
     expect(upDown.disabled).toBe(false);
   });
 
@@ -292,7 +292,7 @@ describe("排序按钮可见性与边界", () => {
       const labels = [
         ...document.querySelectorAll(".nav-visibility-row .nav-visibility-entry-label"),
       ].map((el) => el.textContent);
-      expect(labels).toEqual(["Agent", "收集箱", "任务", "剪贴板", "应用", "规划中心", "工作空间"]);
+      expect(labels).toEqual(["Agent", "收集箱", "任务", "剪贴板", "应用", "路线图与协作", "工作空间"]);
     });
   });
 
@@ -347,7 +347,7 @@ describe("写入串行：进行中状态与操作确定性", () => {
       true,
     );
     expect(
-      (screen.getByRole("button", { name: "恢复完整面板默认导航配置" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: "恢复工作台默认导航配置" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
 

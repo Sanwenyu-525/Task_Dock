@@ -7,6 +7,7 @@
 //! 覆盖：普通态 / 向下拖拽 / 向上拖拽 / 分组边界 / 松手完成 / 无效落点 / 取消 / 深色主题，
 //! 并在拖拽进行中测量「指示线 vs 手柄 / 图标 / 名称 / 徽标 / × / 预览」的像素关系。
 
+import "./acceptance/isolated-desktop-entry.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

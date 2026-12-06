@@ -6,10 +6,11 @@
 //!
 //! 用法：node scripts/acceptance/joint-ui-drive.mjs --port 9224 --out <dir> --cycles 8
 
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./isolated-cdp.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attachMainWindow } from "./cdp-main-window.mjs";
+import { openWorkbenchPage } from "./open-workbench-page.mjs";
 
 const args = process.argv.slice(2);
 function opt(name, fallback) {
@@ -34,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 async function connect() {
   const browser = await withRetry(
-    () => chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5000 }),
+    () => connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 5000 }),
     `CDP 连接失败：127.0.0.1:${port}`,
   );
   const targetLog = [];
@@ -72,7 +73,14 @@ async function connect() {
     await browser.close().catch(() => {});
     throw new Error(`已选中 target ${picked.target.targetId}（${picked.target.url}）但 Playwright 中找不到对应页面`);
   }
-  return { browser, page, target: picked.target, targetLog };
+  const workspace = await openWorkbenchPage(browser, "tasks");
+  const session = await workspace.context().newCDPSession(workspace);
+  try {
+    const { targetInfo } = await session.send("Target.getTargetInfo");
+    return { browser, page: workspace, target: { ...targetInfo, identity: { label: "workspace" } }, targetLog };
+  } finally {
+    await session.detach();
+  }
 }
 
 function findPageByUrl(browser, url) {
@@ -144,8 +152,8 @@ let locs;
 function bindLocators() {
   locs = {
     openBtn: page.locator('button[aria-label="打开智能剪贴板"]').first(),
-    navClipboard: page.locator('nav[aria-label="主导航"] button[aria-label^="剪贴板"]').first(),
-    navTasks: page.locator('nav[aria-label="主导航"] button[aria-label^="任务"]').first(),
+    navClipboard: page.locator('[data-nav-entry="clipboard"] .wb-nav-page').first(),
+    navTasks: page.locator('[data-nav-entry="tasks"] .wb-nav-page').first(),
     searchInput: page.locator('input[aria-label="搜索剪贴板历史"]').first(),
     closeBtn: page.locator('button[aria-label="关闭剪贴板"]').first(),
     backBtn: page.locator('button[aria-label="返回列表"]').first(),

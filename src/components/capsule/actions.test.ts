@@ -60,19 +60,19 @@ describe("openFullApp 改道语义（P0-1）", () => {
     expect(openWorkbench).toHaveBeenCalledWith({ tab: "workflows", projectId: null });
   });
 
-  it("快捷页走主窗事务：真实 switched 且不触发工作台导航", () => {
+  it("原快捷页同样直达工作台，不修改主窗标签", () => {
     const result = openFullApp("tasks");
-    expect(result).toBe("switched");
-    expect(useUiStore.getState().tab).toBe("tasks");
-    expect(openWorkbench).not.toHaveBeenCalled();
+    expect(result).toBe("workbench-rerouted");
+    expect(useUiStore.getState().tab).toBe("agents");
+    expect(openWorkbench).toHaveBeenCalledWith({ tab: "tasks", projectId: null });
   });
 });
 
 describe("openPanelOrWorkbench 分流（P0-2 / P1-3）", () => {
-  it("快捷页转发留在主窗实时面板，不进工作台协议", () => {
+  it("原快捷页转发直接进入工作台协议", () => {
     openPanelOrWorkbench("clipboard");
-    expect(openWorkbench).not.toHaveBeenCalled();
-    expect(useUiStore.getState().tab).toBe("clipboard");
+    expect(openWorkbench).toHaveBeenCalledWith({ tab: "clipboard", projectId: null });
+    expect(useUiStore.getState().tab).toBe("agents");
   });
 
   it("完整功能页直达工作台对应路由（失败经统一 toast 通道）", () => {

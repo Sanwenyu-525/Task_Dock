@@ -653,7 +653,7 @@ describe("CapsuleDock · 极简标签（Edge Tab）", () => {
   it("收起入口与「完整面板」入口相邻、位于其下方，点击调用 collapseToTab", () => {
     useEdgeSnapStore.setState({ formSwitch, collapseToTab });
     mountAt("docked-hidden");
-    const full = document.querySelector<HTMLButtonElement>('[aria-label="完整面板"]');
+    const full = document.querySelector<HTMLButtonElement>('[aria-label="工作台"]');
     const tab = document.querySelector<HTMLButtonElement>('[aria-label="收起为极简标签"]');
     expect(full).toBeTruthy();
     expect(tab).toBeTruthy();

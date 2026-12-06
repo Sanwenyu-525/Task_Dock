@@ -1,9 +1,10 @@
 /** * 文件工作区预览 Dev 桌面验收（真实 WebView2 + CDP；R14.2.1 收敛后含多窗格与窗口尺寸）。 * * 用法：node scripts/acceptance-files-r14-1.mjs [--keep] *       FW_ROUND=round14-2-1 node scripts/acceptance-files-r14-1.mjs（证据目录） *       FW_EXE=<release 或已安装的 task-dock.exe> node scripts/acceptance-files-r14-1.mjs * * 前置：dev 模式要求 `src-tauri/target/debug/task-dock.exe` 可用，Vite 1420 复用（未运行时由本脚本启动并只关闭自启进程）； *       设置 `FW_EXE` 后进入 release 模式：使用生产 `dist/`，不依赖 Vite，验收候选包/已安装副本。 * * 覆盖： *  1) 工作区就绪：夹具列全 *  2) 检查器读取文本（版本 V1） *  3) 外部改写同路径文件（size 变化）→ 工具栏刷新 → 预览显示 V2 *  4) 音频预览在页面切走后释放（元素消失 + 未激活占位），切回恢复 *  5) 页面切走期间外部改写 → 切回自动重列，预览显示 V3（无需手动刷新） *  6) 预览弹窗与检查器互斥：同一时刻只有一个音频实例 *  7) 检查器拖拽改变宽度并持久化 *  8) 运行期 pageerror / console.error 为空 *  9) R14.2.1：单窗格内联 / 720px 上限、双窗格活动切换、四宫格活动切换、窄窗格浮层、窗口尺寸变化 * * 不做：系统 DPI/多显示器、真实滚动帧率、生产构建（保持 ENVIRONMENT BLOCKED 口径）。 */ import { spawn, spawnSync } from "node:child_process";
+import "./acceptance/isolated-desktop-entry.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 import { createHash } from "node:crypto";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 const KEEP = process.argv.includes("--keep");
 const REPO = path.resolve(".");
 const RELEASE = !!process.env.FW_EXE;
@@ -460,7 +461,7 @@ async function startGuiOnce() {
     },
     { timeout: 180000, interval: 500, label: "CDP /json/list" },
   );
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, {
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, {
     timeout: 20000,
   });
   page = await waitFor(

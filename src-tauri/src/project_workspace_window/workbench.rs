@@ -24,6 +24,9 @@ pub(crate) fn plan_workbench_open(has_existing_window: bool) -> WorkbenchOpenPla
 /// 保存的最大化状态在这里兑现——先 show 再 maximize，保证系统记录的还原矩形
 /// 是用户保存的窗口位置，而不是隐藏创建时的默认位置。
 pub(crate) fn reveal_workbench(win: &WebviewWindow) -> AppResult<()> {
+    if crate::headless_ui() {
+        return Err(AppError::Unavailable("无头运行不允许显示工作台".into()));
+    }
     let _ = win.unminimize();
     if !win.is_visible().unwrap_or(false) {
         win.show()?;
@@ -70,24 +73,20 @@ pub(crate) fn spawn_startup_reveal_watchdog(app: AppHandle) {
     });
 }
 
-/// 打开失败时把用户带回可用界面：显示主面板（快捷工具面板职责仍在），
-/// 并广播明确错误文案——绝不静默停在旧界面还宣称启动成功。
+/// 打开失败时记录并广播错误；后台主窗只承载胶囊，不能回退退役的小面板。
 pub(crate) fn fallback_to_main(app: &AppHandle, message: &str) {
-    tracing::warn!(%message, "回退主面板");
-    // 记录「已经回退」这一事实：只有创建失败事件、没有回退事件时，
-    // 诊断中心无法区分「失败但窗口已恢复可用」与「失败且用户无界面」。
+    tracing::warn!(%message, "工作台打开失败");
     crate::diagnostics::event(
         crate::diagnostics::DiagLevel::Error,
         "workbench",
         "startup-fallback",
         "fallback",
     )
-    .window(MAIN_LABEL)
+    .window(WINDOW_LABEL)
     .status(crate::diagnostics::DiagStatus::Failed)
     .message(message.to_string())
     .emit();
     if let Some(main) = app.get_webview_window(MAIN_LABEL) {
-        crate::show_and_focus(&main);
         let _ = main.emit(
             EVENT_STARTUP_FAILED,
             serde_json::json!({ "message": message }),
@@ -110,6 +109,9 @@ pub fn open_workbench_on_startup(app: &AppHandle, db: &Db) -> AppResult<bool> {
 /// 主线程，不在托盘回调里嵌套创建。需要**事务结果**的入口（托盘右键菜单）
 /// 用 `open_or_focus_workbench_with_result`。
 pub fn focus_or_open_workbench(app: &AppHandle) {
+    if crate::headless_ui() {
+        return;
+    }
     if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
         STARTUP_REVEAL.store(false, Ordering::SeqCst);
         let _ = reveal_workbench(&win);
@@ -143,18 +145,37 @@ pub fn focus_or_open_workbench(app: &AppHandle) {
 /// - 窗口不存在：创建投递到主线程，oneshot 等待真实结果（有界 12s），
 ///   创建失败如实报错——调用方（菜单）据此保留行内反馈而不是假装成功。
 pub async fn open_or_focus_workbench_with_result(app: &AppHandle) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
-        STARTUP_REVEAL.store(false, Ordering::SeqCst);
-        return reveal_workbench(&win).map_err(|error| error.to_string());
+    open_workbench_target_with_result(app, None).await
+}
+
+/// 原生入口也使用持久导航队列；冷启动与页面重载期间不丢失动作上下文。
+pub async fn open_workbench_target_with_result(
+    app: &AppHandle,
+    target: Option<WorkbenchNavTarget>,
+) -> Result<(), String> {
+    if crate::headless_ui() {
+        return Err("无头运行不允许打开工作台".into());
+    }
+    let target = target
+        .map(|target| normalize_workbench_target(Some(target)))
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    if target.is_none() {
+        if let Some(win) = app.get_webview_window(WINDOW_LABEL) {
+            STARTUP_REVEAL.store(false, Ordering::SeqCst);
+            return reveal_workbench(&win).map_err(|error| error.to_string());
+        }
     }
     let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
     let app_for_main = app.clone();
     let posted = app.run_on_main_thread(move || {
         let app = app_for_main;
         let result = match app.try_state::<Arc<Db>>() {
-            Some(db) => open_or_focus_workbench(&app, &db, None, None, None, OpenReveal::Immediate)
-                .map(|_| ())
-                .map_err(|error| error.to_string()),
+            Some(db) => {
+                open_or_focus_workbench(&app, &db, None, target, None, OpenReveal::Immediate)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            }
             None => Err("数据库尚未就绪，无法打开大型工作台".to_string()),
         };
         // 调用方超时放弃后 rx 可能已关闭：发送失败只说明本次等待过期，
@@ -169,6 +190,16 @@ pub async fn open_or_focus_workbench_with_result(app: &AppHandle) -> Result<(), 
         Ok(Err(_)) => Err("窗口创建任务被取消".to_string()),
         Err(_) => Err("打开完整工作台超时，请重试".to_string()),
     }
+}
+
+/// 同步系统回调只投递异步任务，不在托盘/热键线程嵌套创建 WebView。
+pub fn navigate_workbench(app: &AppHandle, target: WorkbenchNavTarget) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = open_workbench_target_with_result(&app, Some(target)).await {
+            fallback_to_main(&app, &error);
+        }
+    });
 }
 
 #[derive(Debug, Deserialize)]
@@ -211,6 +242,9 @@ pub(crate) fn open_or_focus_workbench(
     request_id: Option<i64>,
     reveal: OpenReveal,
 ) -> AppResult<(bool, Option<i64>)> {
+    if crate::headless_ui() {
+        return Err(AppError::Unavailable("无头运行不允许打开工作台".into()));
+    }
     // 串行化创建：并发调用都可能先看到「窗口不存在」，Tauri 会拒绝第二个 label。
     // 拿锁后二次读取，第二个调用者直接走聚焦路径（不会多建一个工作台）。
     let _guard = OPEN_LOCK

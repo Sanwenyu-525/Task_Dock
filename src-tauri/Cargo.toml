@@ -105,6 +105,7 @@ windows-sys = { version = "0.60", features = [
   # 右键菜单（v0.6 整改）：EVENT_SYSTEM_FOREGROUND 钩子（事件驱动的菜单外点击关闭）
   "Win32_UI_Accessibility",
   "Win32_System_Threading",
+  "Win32_System_StationsAndDesktops",
   "Win32_System_ProcessStatus",
   # Android 虚拟屏 MVP：scrcpy 子进程加入 Job Object，task_dock 退出时一并回收
   "Win32_System_JobObjects",

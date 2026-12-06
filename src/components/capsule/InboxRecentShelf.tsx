@@ -1,3 +1,4 @@
+import { openShelfItem } from "./actions";
 //! 收集箱「文件」子页的最近暂存：把文件暂存架里最近几条搬进胶囊。
 //!
 //! 复用 `useShelfStore` 的轻量切片（`loadRecent` 只取 4 条）与既有后端命令，
@@ -26,7 +27,6 @@ import type { MessageKey, MessageParams } from "../../i18n";
 import { shelfFileTypeUi } from "../../lib/fileTypeUi";
 import { useLocale } from "../../hooks/useLocale";
 import { useShelfDragOut } from "../../hooks/useShelfDragOut";
-import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import { useShelfStore } from "../../store/useShelfStore";
 import { shelfDeleteFeedback } from "../shelf/shelfDeleteFeedback";
 import { openFullApp } from "./actions";
@@ -105,7 +105,6 @@ export default function InboxRecentShelf({
   const addPaths = useShelfStore((s) => s.addPaths);
   const updateItem = useShelfStore((s) => s.updateItem);
   const deleteItems = useShelfStore((s) => s.deleteItems);
-  const requestShelfLocate = useGlobalSearchStore((s) => s.requestShelfLocate);
   const [adding, setAdding] = useState(false);
   const [favoriteBusyId, setFavoriteBusyId] = useState<string | null>(null);
   /** 待确认删除的条目：确认面板直接替换该行内容，保证点击处可见。 */
@@ -150,7 +149,7 @@ export default function InboxRecentShelf({
     (item: ShelfItem) => {
       // 文本没有系统级打开目标：直接去完整暂存架看详情。
       if (item.kind === "text") {
-        openFullApp("shelf", () => requestShelfLocate(item.id, item.kind));
+        openShelfItem(item.id, item.kind);
         return;
       }
       if (item.kind !== "link" && item.exists_state === "missing") {
@@ -161,14 +160,14 @@ export default function InboxRecentShelf({
         onNotice(t("capsule.recentShelf.openFailed", { error: errorMessage(e) })),
       );
     },
-    [onNotice, requestShelfLocate, t],
+    [onNotice, t],
   );
 
   const locate = useCallback(
     (item: ShelfItem) => {
-      openFullApp("shelf", () => requestShelfLocate(item.id, item.kind));
+      openShelfItem(item.id, item.kind);
     },
-    [requestShelfLocate],
+    [],
   );
 
   const copyFile = useCallback(

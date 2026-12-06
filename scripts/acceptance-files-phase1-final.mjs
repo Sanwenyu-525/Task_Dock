@@ -29,12 +29,13 @@
  * 不做：Release、USB/网络映射盘/光驱/无盘符挂载卷、DPI/多显示器（标记 NOT_RUN）。
  */
 
+import "./acceptance/isolated-desktop-entry.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 
 const KEEP = process.argv.includes("--keep");
 const REPO = path.resolve(".");
@@ -237,7 +238,7 @@ async function launchApp() {
     },
     { timeout: 180000, interval: 500, label: "CDP /json/list" },
   );
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
   page = await waitFor(
     async () => {
       for (const ctx of browser.contexts()) {

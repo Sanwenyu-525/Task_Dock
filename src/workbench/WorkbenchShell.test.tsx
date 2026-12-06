@@ -1,3 +1,4 @@
+vi.mock("../components/onboarding/OnboardingOverlay", () => ({ default: () => null }));
 // @vitest-environment jsdom
 //! 工作台外壳：无项目启动、单一导航来源、路由切换与布局持久化。
 //!
@@ -828,6 +829,48 @@ describe("WorkbenchShell", () => {
     );
     expect(bridge.fetchTask).toHaveBeenCalledWith("t-hidden");
     expect(useUiStore.getState().context.task?.id).toBe("t-hidden");
+  });
+
+  it("任务编辑深链读取真实任务后在工作台打开编辑器", async () => {
+    useUiStore.getState().closeEditor();
+    bridge.fetchTask.mockResolvedValue({ id: "edit-hidden", title: "编辑目标" });
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9351, target: { tab: "tasks", taskId: "edit-hidden", sub: "edit-task" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9351, status: "succeeded", error: null }));
+    expect(useUiStore.getState().editor.task?.id).toBe("edit-hidden");
+    expect(useUiStore.getState().editor.open).toBe(true);
+  });
+
+  it("同页新建任务也保护草稿，取消不覆盖编辑器或留下创建意图", async () => {
+    useUiStore.getState().closeEditor();
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    useUiStore.getState().setTab("tasks", { force: true });
+    const unregister = registerTabGuard({ id: "new-task-guard", label: () => "草稿", isBusy: () => false, isDirty: () => true, discard: vi.fn() });
+    try {
+      bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9352, target: { tab: "tasks", sub: "new-task" } });
+      window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+      await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9352, status: "pending", error: null }));
+      expect(useUiStore.getState().editor.open).toBe(false);
+      act(() => useUiStore.getState().cancelPendingTab());
+      await waitFor(() => expect(bridge.workbenchNavAck).toHaveBeenCalledWith({ requestId: 9352, status: "cancelled", error: null }));
+      expect(useUiStore.getState().editor.open).toBe(false);
+    } finally { unregister(); }
+  });
+
+  it("Agent 通知和逐项粘贴深链在工作台保留精确意图", async () => {
+    useUiStore.getState().clearAgentFocus();
+    useUiStore.getState().clearClipboardPasteRequest();
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9353, target: { tab: "agents", sourceId: "s", sessionId: "session", refId: "run" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(useUiStore.getState().agentFocus).toMatchObject({ sourceId: "s", sessionId: "session", refId: "run" }));
+    bridge.workbenchTakeNav.mockResolvedValueOnce({ requestId: 9354, target: { tab: "clipboard", sub: "paste-group", objectId: "group-8" } });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+    await waitFor(() => expect(useUiStore.getState().clipboardPasteRequest?.groupId).toBe("group-8"));
   });
 
   it("场景 C-失败：任务不存在时回执 failed，不伪装成定位成功", async () => {

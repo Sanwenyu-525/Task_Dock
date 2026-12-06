@@ -1,3 +1,4 @@
+import { setWindowHostRole } from "../../lib/windowHost";
 /**
  * @vitest-environment jsdom
  */
@@ -26,6 +27,7 @@ function storedSkipped(): boolean {
 }
 
 beforeEach(() => {
+  setWindowHostRole("workbench");
   __resetOnboardingForTests();
   resetOverlayStack();
   seedFullMode();
@@ -49,7 +51,8 @@ describe("OnboardingOverlay · 可见性门控", () => {
     expect(screen.getByText("第 1 步，共 3 步")).toBeTruthy();
   });
 
-  it("紧凑模式不展示；设置未加载不展示；停靠胶囊期不展示", () => {
+  it("后台主窗不展示；设置未加载不展示；工作台不受旧模式影响", () => {
+    setWindowHostRole("quick");
     useSettingsStore.setState({ settings: { mode: "compact" } as never });
     const { container: c1 } = render(<OnboardingOverlay />);
     expect(c1.querySelector(".onboarding-card")).toBeNull();
@@ -59,9 +62,10 @@ describe("OnboardingOverlay · 可见性门控", () => {
     expect(c2.querySelector(".onboarding-card")).toBeNull();
 
     seedFullMode();
+    setWindowHostRole("workbench");
     useEdgeSnapStore.setState({ phase: "docked-visible" });
     const { container: c3 } = render(<OnboardingOverlay />);
-    expect(c3.querySelector(".onboarding-card")).toBeNull();
+    expect(c3.querySelector(".onboarding-card")).toBeTruthy();
   });
 
   it("本地存储不可读/不可写时仍可在当前会话完成引导", () => {

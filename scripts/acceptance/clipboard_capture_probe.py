@@ -343,4 +343,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from isolated_desktop import enter_for_script
+    enter_for_script()
     sys.exit(main())

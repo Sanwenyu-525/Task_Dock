@@ -993,4 +993,6 @@ def main() -> int:  # noqa: C901 - 顺序式验收脚本，保持线性可读
 
 
 if __name__ == "__main__":
+    from acceptance_desktop import enter_for_script
+    enter_for_script()
     sys.exit(main())

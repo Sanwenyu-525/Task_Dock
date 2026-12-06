@@ -15,11 +15,13 @@
  * 隔离：数据目录 `tmp/acceptance/comic-round3/run-<stamp>/data`，不触碰真实用户数据。
  * 证据：同目录 screenshots/*.png、summary.md、acceptance.log。
  */
+import "./acceptance/isolated-desktop-entry.mjs";
+import { openWorkbenchPage } from "./acceptance/open-workbench-page.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
-import { chromium } from "playwright";
+import { connectIsolatedCDP } from "./acceptance/isolated-cdp.mjs";
 
 const KEEP = process.argv.includes("--keep");
 const EXE_ARG = process.argv.indexOf("--exe");
@@ -173,7 +175,7 @@ async function launchGui() {
   );
   log(`主窗口目标 ${target.id} ${target.url}`);
 
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
+  browser = await connectIsolatedCDP(`http://127.0.0.1:${CDP_PORT}`, { timeout: 20000 });
   page = await waitFor(
     async () => {
       const pages = browser.contexts().flatMap((c) => c.pages());
@@ -199,28 +201,11 @@ async function launchGui() {
   await page
     .waitForFunction(() => !!document.querySelector("#root")?.children.length, { timeout: 120000 })
     .catch(() => {});
-  await dismissOnboarding();
   await wait(800);
 }
 
-async function dismissOnboarding(target = page) {
-  for (let i = 0; i < 30; i += 1) {
-    const skip = target.getByRole("button", { name: "跳过引导" });
-    if (await skip.count()) {
-      await skip.first().click();
-      await wait(500);
-      return;
-    }
-    await wait(300);
-  }
-}
-
-async function setTab(tab, target = page) {
-  await target.evaluate(async (t) => {
-    const m = await import("/src/store/useUiStore.ts");
-    m.useUiStore.getState().setTab(t);
-  }, tab);
-  await wait(800);
+async function setTab(tab) {
+  page = await openWorkbenchPage(browser, tab);
 }
 
 async function shot(name) {
@@ -231,22 +216,8 @@ async function shot(name) {
 }
 
 async function openWorkbench() {
-  await setTab("roadmap");
-  const openBtn = page.getByRole("button", { name: /在完整工作台中打开/ });
-  if (await openBtn.count()) await openBtn.first().click();
-  const target = await waitFor(
-    async () => {
-      const pages = browser.contexts().flatMap((c) => c.pages());
-      return pages.find((p) => /workspace\.html/i.test(p.url())) ?? null;
-    },
-    { timeout: 90000, label: "工作台窗口" },
-  );
-  page = target;
-  await page.waitForLoadState("domcontentloaded", { timeout: 120000 }).catch(() => {});
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await dismissOnboarding();
   await setTab("workspace");
-  await wait(1000);
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 async function pickProject(name) {
@@ -275,7 +246,6 @@ async function pickProject(name) {
   if (await tryPick(10)) return;
   await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 }).catch(() => {});
   await wait(2500);
-  await dismissOnboarding();
   await setTab("workspace");
   await wait(1500);
   if (await tryPick(10)) return;

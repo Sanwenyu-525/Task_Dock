@@ -306,7 +306,7 @@ describe("保存失败语义", () => {
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
 
     // 在途写入还没回来就恢复默认：丢弃意图，默认值排在它之后写入。
-    fireEvent.click(screen.getByRole("button", { name: "恢复完整面板默认导航配置" }));
+    fireEvent.click(screen.getByRole("button", { name: "恢复工作台默认导航配置" }));
     gate.resolve();
 
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(2));
@@ -326,7 +326,7 @@ describe("保存失败语义", () => {
     nudgeUp("剪贴板");
     expect(probeIds()).not.toEqual(original);
 
-    fireEvent.click(screen.getByRole("button", { name: "恢复完整面板默认导航配置" }));
+    fireEvent.click(screen.getByRole("button", { name: "恢复工作台默认导航配置" }));
 
     await waitFor(() => expect(savedLayout().left).toEqual(original));
     expect(probeIds()).toEqual(original);
@@ -411,7 +411,7 @@ describe("界面切换事务", () => {
     const moved = probeIds();
 
     const capsuleTab = screen.getByRole("button", { name: "停靠胶囊" }) as HTMLButtonElement;
-    const leftTab = screen.getByRole("button", { name: "完整面板" }) as HTMLButtonElement;
+    const leftTab = screen.getByRole("button", { name: "工作台" }) as HTMLButtonElement;
     fireEvent.click(capsuleTab);
 
     // 事务已开始：调整条收起，两个界面按钮都禁用（第二个切换请求无从发起）。
@@ -458,7 +458,7 @@ describe("界面切换事务", () => {
     gate.reject(new Error("disk full"));
 
     expect((await screen.findByRole("alert")).textContent).toContain("disk full");
-    // 没有切换：仍在完整面板，顺序回滚到已提交值。
+    // 没有切换：仍在工作台，顺序回滚到已提交值。
     expect(capsuleTab.getAttribute("aria-pressed")).toBe("false");
     expect(probeIds()).toEqual(original);
     // 事务锁已释放，可以重试。
@@ -476,7 +476,7 @@ describe("界面切换事务", () => {
 });
 
 describe("界面隔离", () => {
-  it("完整面板与胶囊各自的顺序互不覆盖", async () => {
+  it("工作台与胶囊各自的顺序互不覆盖", async () => {
     render(
       <>
         <NavigationVisibilitySection />
@@ -488,7 +488,7 @@ describe("界面隔离", () => {
     const leftMoved = probeIds();
     expect(leftMoved).not.toEqual(leftOriginal);
 
-    // 切到胶囊：先把完整面板的顺序落库，再操作胶囊
+    // 切到胶囊：先把工作台的顺序落库，再操作胶囊
     fireEvent.click(screen.getByRole("button", { name: "停靠胶囊" }));
     await waitFor(() => expect(savedLayout().left).toEqual(leftMoved));
     const capsuleOriginal = savedLayout().capsule;
@@ -501,12 +501,12 @@ describe("界面隔离", () => {
     fireEvent.pointerDown(downButton!, { pointerId: 2, button: 0, pointerType: "mouse" });
     fireEvent.pointerUp(window, { pointerId: 2 });
 
-    // 切回完整面板会 flush 胶囊顺序
-    fireEvent.click(screen.getByRole("button", { name: "完整面板" }));
+    // 切回工作台会 flush 胶囊顺序
+    fireEvent.click(screen.getByRole("button", { name: "工作台" }));
     await waitFor(() => {
       const saved = savedLayout();
       expect(saved.capsule).not.toEqual(capsuleOriginal);
-      // 胶囊的写入没有把完整面板的顺序带回旧值
+      // 胶囊的写入没有把工作台的顺序带回旧值
       expect(saved.left).toEqual(leftMoved);
     });
     expect(savedLayout().capsule.indexOf(capsuleId)).toBe(

@@ -50,8 +50,12 @@ const openDiagnosticsOperationMock = vi.hoisted(() =>
   })),
 );
 const openWorkbenchPageMock = vi.hoisted(() => vi.fn());
+const locateShelfMock = vi.hoisted(() => vi.fn());
+const openWorkbenchTargetMock = vi.hoisted(() => vi.fn(async (_target: unknown) => ({ status: "succeeded" })));
 vi.mock("./actions", () => ({
   openWorkbenchPage: openWorkbenchPageMock,
+  openShelfItem: locateShelfMock,
+  openWorkbenchTarget: openWorkbenchTargetMock,
   openFullApp: openFullAppMock,
   openDiagnosticsOperation: openDiagnosticsOperationMock,
 }));
@@ -298,6 +302,8 @@ beforeEach(() => {
   readShelfText.mockReset();
   copyClipboardText.mockReset();
   openDialog.mockReset();
+  openWorkbenchTargetMock.mockClear();
+  locateShelfMock.mockClear();
   openFullAppMock.mockReset();
   openFullAppMock.mockImplementation((_tab: string, after?: () => void) => {
     after?.();
@@ -1511,7 +1517,7 @@ describe("InboxDropPane", () => {
       ),
     );
     await waitFor(() => expect(deleteShelfItems).toHaveBeenCalledWith(["s1"], false));
-    await screen.findByText("已删除 1 项");
+    await screen.findByText(/^已删除 1 项/);
   });
 
   it("受保护条目删除需明确提示，确认后传 includeProtected", async () => {
@@ -1763,13 +1769,9 @@ describe("InboxDropPane", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "「报告.pdf」更多操作" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "在暂存架中查看" }));
-    await waitFor(() => {
-      const intent = useGlobalSearchStore.getState().pendingLocate;
-      expect(intent?.category).toBe("shelf");
-      expect(intent?.id).toBe("s1");
-    });
+    await waitFor(() => expect(locateShelfMock).toHaveBeenCalledWith("s1", "file"));
+    expect(useGlobalSearchStore.getState().pendingLocate).toBeNull();
   });
-
   it("导航被阻止时不残留定位意图（after 不会执行）", async () => {
     openFullAppMock.mockImplementationOnce(() => "blocked");
     dropTargets.mockResolvedValue([target()]);
@@ -1779,7 +1781,7 @@ describe("InboxDropPane", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "「报告.pdf」更多操作" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "在暂存架中查看" }));
-    await waitFor(() => expect(openFullAppMock).toHaveBeenCalled());
+    await waitFor(() => expect(locateShelfMock).toHaveBeenCalled());
     expect(useGlobalSearchStore.getState().pendingLocate).toBeNull();
   });
 
@@ -1799,8 +1801,8 @@ describe("InboxDropPane", () => {
     expect(useDropTargetsStore.getState().manageRequest).toBe(0);
 
     fireEvent.click(screen.getByRole("button", { name: "管理" }));
-    expect(openFullAppMock).toHaveBeenCalledWith("shelf", expect.any(Function));
-    expect(useDropTargetsStore.getState().manageRequest).toBe(1);
+    expect(openWorkbenchTargetMock).toHaveBeenCalledWith({ tab: "shelf", sub: "manage" });
+    expect(useDropTargetsStore.getState().manageRequest).toBe(0);
   });
 
   it("「管理」入口：导航被阻止时不残留一次性意图", async () => {
@@ -1810,7 +1812,7 @@ describe("InboxDropPane", () => {
     await screen.findByText("工作资料");
 
     fireEvent.click(screen.getByRole("button", { name: "管理" }));
-    await waitFor(() => expect(openFullAppMock).toHaveBeenCalled());
+    await waitFor(() => expect(openWorkbenchTargetMock).toHaveBeenCalled());
     // 未导航成功：之后手动进入暂存架也不会突然展开管理面板
     expect(useDropTargetsStore.getState().manageRequest).toBe(0);
   });

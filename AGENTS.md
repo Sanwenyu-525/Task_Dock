@@ -42,6 +42,7 @@ Android 任务先读 [移动端规范](apps/mobile/AGENTS.md)。
 - 普通功能默认走 [Dev 功能验收](docs/DEVELOPMENT.md#23-dev-功能验收操作规范)，隔离数据并确认实例运行当前代码。
   Release 专属行为才走 [统一集成/构建/验收](docs/INTEGRATION_BUILD.md)，正式包只来自集成快照。
 - 按 [验收路由](docs/ACCEPTANCE_ROUTING.md) 选择通道、记录证据与结论；自动化/浏览器结果不能替代原生和系统层验证。
+  Windows 原生自动验收使用[独立桌面启动器](scripts/acceptance/isolated_desktop.py)运行整条命令，临时脚本也适用；仅连接该桌面的验收实例，隔离不可用时记录环境阻塞。
   未执行写「未执行」，环境阻塞写 `ENVIRONMENT BLOCKED`，证据不足不得记为通过。
 - 安装/升级/卸载，以及移动光标、抢前台或操作其他应用前须获授权。
 

@@ -50,9 +50,8 @@ import { useCaptureStore } from "../../store/useCaptureStore";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
 import { useNotesStore } from "../../store/useNotesStore";
 import { useShelfStore } from "../../store/useShelfStore";
-import { useUiStore } from "../../store/useUiStore";
 import { DropdownMenu } from "../ui";
-import { openFullApp } from "./actions";
+import { openFullApp, openWorkbenchTarget } from "./actions";
 import InboxDropPane from "./InboxDropPane";
 import { EmptyState, PanelHead, Segmented, type SegOption } from "./PanelKit";
 
@@ -521,7 +520,7 @@ export default function InboxLite() {
                 type="button"
                 className="cap-link"
                 onClick={() =>
-                  openFullApp("inbox", () => useUiStore.getState().setCollectionSub("notes"))
+                  void openWorkbenchTarget({ tab: "inbox", sub: "notes" })
                 }
               >
                 {t("capsule.inbox.quickNotes")}

@@ -90,14 +90,6 @@ fn ack_status_derives_from_legacy_flags_and_rejects_unknown() {
     assert!(normalize_ack_status(false, false, Some("done")).is_err());
 }
 
-/// requestId 单调递增，迟到回执可按 id 去重。
-#[test]
-fn dev_workbench_request_ids_are_monotonic() {
-    let a = next_dev_workbench_request_id();
-    let b = next_dev_workbench_request_id();
-    assert!(b > a);
-}
-
 /// 工作台导航目标：只接受已注册功能 ID，可选上下文去空白、拒绝控制字符。
 #[test]
 fn workbench_target_requires_known_tab_and_trims_context() {
@@ -107,12 +99,31 @@ fn workbench_target_requires_known_tab_and_trims_context() {
         task_id: Some("   ".into()),
         object_id: None,
         sub: Some("notes".into()),
+        ..Default::default()
     }))
     .unwrap();
     assert_eq!(target.tab, "tasks");
     assert_eq!(target.project_id.as_deref(), Some("p1"));
     assert_eq!(target.task_id, None);
     assert_eq!(target.sub.as_deref(), Some("notes"));
+
+    let context = normalize_workbench_target(Some(WorkbenchNavTarget {
+        source_id: Some(" codex ".into()),
+        session_id: Some(" session-1 ".into()),
+        ref_id: Some(" run-1 ".into()),
+        dev_project_id: Some(" dev-1 ".into()),
+        ..Default::default()
+    }))
+    .unwrap();
+    assert_eq!(context.source_id.as_deref(), Some("codex"));
+    assert_eq!(context.session_id.as_deref(), Some("session-1"));
+    assert_eq!(context.ref_id.as_deref(), Some("run-1"));
+    assert_eq!(context.dev_project_id.as_deref(), Some("dev-1"));
+    assert!(normalize_workbench_target(Some(WorkbenchNavTarget {
+        source_id: Some("invalid\nsource".into()),
+        ..Default::default()
+    }))
+    .is_err());
 
     // 缺省目标 = 工作台首页
     assert_eq!(normalize_workbench_target(None).unwrap().tab, "home");

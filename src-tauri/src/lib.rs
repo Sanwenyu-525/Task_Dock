@@ -1,5 +1,6 @@
 //! Task Dock 应用入口：插件装配、窗口/托盘/热键、数据库与 Agent 总线初始化。
 
+mod acceptance_desktop;
 pub mod actions;
 pub mod agent_access;
 pub mod agent_stats;
@@ -79,16 +80,19 @@ use db::Db;
 static TRAY: OnceLock<TrayIcon> = OnceLock::new();
 static TRAY_STATE: AtomicU8 = AtomicU8::new(255);
 
-/// 启动「空白区域」兜底时长：前端就绪信号迟迟不到（webview 崩溃/加载失败）时，
-/// 必须把窗口恢复成正常区域，否则会留下一个只有 1px 的不可见窗口。
+/// 启动空白区域首次检查时长：仅在胶囊裁切就绪后撤销，不能超时放出空宿主。
 const BLANK_REGION_FALLBACK_MS: u64 = 4000;
 
-/// 启动就绪异常告警阈值：4s 兜底只负责让窗口可见；开发态 Vite 模块加载
-/// 5–8s 仍属正常，10s 后前端仍未确认就绪才写入诊断异常。
+/// 启动就绪异常告警阈值：开发态 Vite 模块加载 5–8s 仍属正常，
+/// 10s 后前端仍未确认就绪才写入诊断异常，与是否撤销空白区域独立。
 const STARTUP_READY_WARN_MS: u64 = 10_000;
 
-/// 前端是否已确认首屏就绪（`notify_ui_ready`）。只在启动告警线程里消费。
+/// 前端是否已确认首屏就绪（`notify_ui_ready`），供启动裁切保护与告警判断。
 pub(crate) static UI_READY: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn headless_ui() -> bool {
+    std::env::var_os("TASKDOCK_TEST_HEADLESS").is_some()
+}
 
 // ── 资源管理器「发送到」启动参数 ─────────────────────────────
 //
@@ -131,8 +135,8 @@ fn take_pending_send_to() -> Vec<String> {
 //
 // - `Normal`：手动启动（含 `npm run tauri dev` 与打包后双击）→ 显示工作台；
 // - `Autostart`：开机自启动（注册表参数 `--autostart`）→ 不弹大窗口、不抢焦点，
-//   保持原有的快捷面板可见性（尊重「后台驻留」意图）；
-// - `SendTo`：资源管理器「发送到」→ 明确要求把文件进暂存并回显，保留主面板。
+//   仅恢复已停靠的胶囊；
+// - `SendTo`：资源管理器「发送到」→ 把文件进暂存并在工作台回显。
 //
 // `SendTo` 优先于 `Autostart`：携带文件时用户的意图是「收下这些文件」。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,20 +157,17 @@ fn startup_intent_from_args(args: &[String]) -> StartupIntent {
 }
 
 /// 普通启动才把大型工作台作为首屏；自启动/发送到不抢占大窗口。
-fn startup_opens_workbench(intent: StartupIntent) -> bool {
-    matches!(intent, StartupIntent::Normal)
+fn startup_opens_workbench(intent: StartupIntent, headless: bool) -> bool {
+    !headless && matches!(intent, StartupIntent::Normal)
 }
 
 /// 主窗口（快捷入口宿主）在启动时是否可见。
 ///
 /// 普通启动默认不显示它（否则旧完整面板会先闪一下，再被工作台取代）；
 /// 只有上次退出就停在贴边胶囊态时保留胶囊，快捷入口不断档。
-/// 自启动/发送到保留原有可见性：这是入口本身的明确意图。
-fn startup_shows_quick_surface(intent: StartupIntent, docked_restore: bool) -> bool {
-    match intent {
-        StartupIntent::Normal => docked_restore,
-        StartupIntent::Autostart | StartupIntent::SendTo => true,
-    }
+/// 任意启动意图都只能恢复胶囊，不再显示退役的小面板。
+fn startup_shows_quick_surface(_intent: StartupIntent, docked_restore: bool) -> bool {
+    docked_restore
 }
 
 /// 把「发送到 Task Dock」的路径写入暂存架（引用模式），并通知前端刷新。
@@ -205,9 +206,13 @@ fn process_send_to(app: &AppHandle, paths: Vec<String>) {
             "retryable": outcome.retryable,
         });
         let _ = app.emit(shelf::ingest::EVENT_COLLECTED, payload);
-        if let Some(win) = app.get_webview_window("main") {
-            show_and_focus(&win);
-        }
+        project_workspace_window::navigate_workbench(
+            &app,
+            project_workspace_window::WorkbenchNavTarget {
+                tab: "shelf".to_string(),
+                ..Default::default()
+            },
+        );
     });
 }
 
@@ -604,10 +609,21 @@ pub(crate) static STARTUP_START: std::sync::OnceLock<std::time::Instant> =
     std::sync::OnceLock::new();
 
 pub fn run() {
+    if !headless_ui() {
+        if let Err(error) = acceptance_desktop::check_gui_launch() {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    }
     // 性能指标窗口起点：首屏就绪时由 `commands::system::notify_ui_ready` 收尾并落一次聚合。
     let _ = STARTUP_START.set(std::time::Instant::now());
     alloc_stats::init_from_env();
     let mut context = tauri::generate_context!();
+    if headless_ui() {
+        for window in &mut context.config_mut().app.windows {
+            window.create = false;
+        }
+    }
     let base_identifier = context.config().identifier.clone();
     // 必须在 `instance_identifier` 之前：单实例锁按数据目录派生，
     // 开发版与正式版因此成为两个互不拦截的实例。
@@ -624,10 +640,11 @@ pub fn run() {
                 return;
             }
             // 默认界面是大型工作台：重复启动优先聚焦已存在的工作台；已被关闭则
-            // 按同一创建路径重建。只有创建失败才回退主面板（并给出错误提示），
-            // 不再「再次展示旧完整面板」。
-            tracing::info!("检测到重复启动：唤醒大型工作台");
-            project_workspace_window::focus_or_open_workbench(app);
+            // 按同一创建路径重建；失败只报告错误，不唤出已退役的小面板。
+            if !headless_ui() {
+                tracing::info!("检测到重复启动：唤醒大型工作台");
+                project_workspace_window::focus_or_open_workbench(app);
+            }
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
@@ -700,7 +717,7 @@ pub fn run() {
 
             // 开发模式预检：Vite 未启动则不显示窗口，弹窗说明原因后退出，
             // 避免留下无边框幽灵错误页（窗口保持隐藏，见 tauri.conf.json visible:false）
-            if tauri::is_dev() {
+            if tauri::is_dev() && !headless_ui() {
                 if let Err(err) = dev_server_reachable(app) {
                     tracing::error!("开发服务器预检失败: {}", err);
                     let app_handle = app.handle().clone();
@@ -962,7 +979,7 @@ pub fn run() {
             //
             // 验收/无头 Agent 测试专用：跳过窗口、材质、吸附、快捷键与托盘 UI，
             // 只保留 REST / MCP / Hook / 接入管线。正常启动不设置该变量。
-            let headless = std::env::var_os("TASKDOCK_TEST_HEADLESS").is_some();
+            let headless = headless_ui();
             if headless {
                 tracing::warn!("TASKDOCK_TEST_HEADLESS 已设置：跳过主窗口与桌面 UI 初始化");
             }
@@ -1164,41 +1181,34 @@ pub fn run() {
                         std::thread::sleep(std::time::Duration::from_millis(
                             BLANK_REGION_FALLBACK_MS,
                         ));
-                        if clear_startup_blank(&fallback) {
-                            // 4s 只负责撤销空白区域（窗口先可见）；再等到 10s 仍未收到
-                            // 前端就绪才记异常，避免把开发态 5–8s 的正常加载记成故障。
-                            std::thread::sleep(std::time::Duration::from_millis(
-                                STARTUP_READY_WARN_MS.saturating_sub(
-                                    BLANK_REGION_FALLBACK_MS,
-                                ),
-                            ));
-                            if UI_READY.load(Ordering::SeqCst) {
-                                return;
-                            }
-                            // 记录成结构化启动诊断（而不是普通 tracing 文案）：诊断中心
-                            // 只显示「前端未就绪」无法判断是模块加载慢、Wry/WebView 故障，
-                            // 还是停靠恢复把窗口卡住；这里带上模式、实际尺寸与 DPI。
-                            let (w, h, scale) = fallback
-                                .get_webview_window("main")
-                                .and_then(|win| {
-                                    let size = win.outer_size().ok()?;
-                                    let scale = win.scale_factor().unwrap_or(1.0);
-                                    Some((size.width, size.height, scale))
-                                })
-                                .unwrap_or((0, 0, 1.0));
-                            diagnostics::emit(startup_timeout_event(
-                                STARTUP_READY_WARN_MS,
-                                &boot_mode,
-                                w,
-                                h,
-                                scale,
-                            ));
+                        let _ = clear_startup_blank(&fallback);
+                        // 胶囊未裁好就保留 1×1；未就绪的诊断仍独立在 10s 触发。
+                        std::thread::sleep(std::time::Duration::from_millis(
+                            STARTUP_READY_WARN_MS.saturating_sub(BLANK_REGION_FALLBACK_MS),
+                        ));
+                        if UI_READY.load(Ordering::SeqCst) {
+                            return;
                         }
+                        let (w, h, scale) = fallback
+                            .get_webview_window("main")
+                            .and_then(|win| {
+                                let size = win.outer_size().ok()?;
+                                let scale = win.scale_factor().unwrap_or(1.0);
+                                Some((size.width, size.height, scale))
+                            })
+                            .unwrap_or((0, 0, 1.0));
+                        diagnostics::emit(startup_timeout_event(
+                            STARTUP_READY_WARN_MS,
+                            &boot_mode,
+                            w,
+                            h,
+                            scale,
+                        ));
                     });
                 }
                 // 普通启动：旧完整面板（主窗 full 视图）不再作为首屏，也不先 show
                 // 再被工作台切换——那会闪一下并抢一次焦点。胶囊态例外（见判定函数）。
-                // 自启动/发送到保持原有主面板可见性。
+                // 自启动/发送到同样只允许恢复胶囊。
                 if show_quick_surface {
                     let _ = win.show();
                 } else {
@@ -1221,11 +1231,13 @@ pub fn run() {
             }
 
             // 托盘
-            setup_tray(app).expect("托盘初始化失败");
-            refresh_tray(&handle, AgentState::Idle);
-            tracing::info!("setup: 托盘初始化完成");
+            if !headless {
+                setup_tray(app).expect("托盘初始化失败");
+                refresh_tray(&handle, AgentState::Idle);
+                tracing::info!("setup: 托盘初始化完成");
+            }
 
-            // 验收/无头 Agent 测试专用：跳过四个辅助 WebView 窗口，保留托盘与 MCP/REST。
+            // 无头测试跳过桌面 UI；SKIP_AUX 仅跳过辅助窗口，保留托盘与 MCP/REST。
             // 正常启动不设置该变量，行为不变。
             if !headless && std::env::var_os("TASKDOCK_TEST_SKIP_AUX_WINDOWS").is_none() {
                 // 液态玻璃右键菜单：挂接弹窗窗口事件（失焦关闭 / 圆角区域）
@@ -1347,9 +1359,8 @@ pub fn run() {
             // 满足「必要状态准备完毕再创建」；窗口隐藏创建，前端首帧就绪（
             // `workbench_ui_ready`）后才真正显示，避免先露出空白窗口。
             //
-            // 自启动与「发送到」不抢占大窗口（见 `startup_shows_quick_surface`）：
-            // 前者是后台驻留，后者要的是暂存回显 + 主面板。
-            let workspace_created = if startup_opens_workbench(startup_intent) {
+            // 自启动后台驻留；发送到由暂存入库完成后导航工作台。
+            let workspace_created = if startup_opens_workbench(startup_intent, headless) {
                 match project_workspace_window::open_workbench_on_startup(&handle, &db) {
                     Ok(created) => created,
                     Err(error) => {
@@ -1364,8 +1375,7 @@ pub fn run() {
                         .message(format!("启动打开大型工作台失败: {error}"))
                         .from_error(&error)
                         .emit();
-                        // 失败不能静默退回旧界面：显示主面板并广播明确错误与恢复入口
-                        // （托盘 / 快捷入口「打开完整工作台」会重新尝试创建）。
+                        // 失败广播明确错误；托盘/快捷入口可再次打开工作台。
                         project_workspace_window::fallback_to_main(
                             &handle,
                             &format!("大型工作台打开失败：{error}"),
@@ -1622,6 +1632,8 @@ pub fn run() {
             commands::system::set_hotkeys_enabled,
             commands::system::get_agent_inbox_dir,
             commands::system::show_main_window,
+            commands::system::show_capsule,
+            commands::system::take_capsule_show_request,
             commands::system::save_snap_state,
             commands::system::get_snap_state,
             commands::system::hub_health,
@@ -2822,36 +2834,6 @@ pub fn request_exit(app: &AppHandle) {
     });
 }
 
-/// 主窗口「可见但大部分在屏外」（吸附隐藏态）判定。
-/// 托盘/快捷键等唤回入口必须据此通知前端吸附引擎安全展开——
-/// 仅 show()+set_focus() 无法找回物理位置在屏外的窗口。
-fn window_mostly_offscreen<R: tauri::Runtime>(win: &tauri::WebviewWindow<R>) -> bool {
-    (|| {
-        let pos = win.outer_position().ok()?;
-        let size = win.outer_size().ok()?;
-        let monitors = win.available_monitors().ok()?;
-        let rect = commands::settings::WindowRect {
-            x: pos.x,
-            y: pos.y,
-            w: size.width,
-            h: size.height,
-        };
-        let bounds: Vec<(i32, i32, u32, u32)> = monitors
-            .iter()
-            .map(|m| {
-                (
-                    m.position().x,
-                    m.position().y,
-                    m.size().width,
-                    m.size().height,
-                )
-            })
-            .collect();
-        Some(!commands::settings::is_rect_mostly_visible(&rect, &bounds))
-    })()
-    .unwrap_or(false)
-}
-
 /// 启动就绪超时的结构化诊断事件（纯构造，单测锁定模块/动作/错误码与元数据）。
 fn startup_timeout_event(
     elapsed_ms: u64,
@@ -2871,7 +2853,7 @@ fn startup_timeout_event(
     .error_category("unknown")
     .duration_ms(elapsed_ms)
     .message(format!(
-        "应用启动 {}ms 后前端仍未确认就绪（mode={}，窗口 {}x{}，scale={:.2}），窗口已先恢复可见",
+        "应用启动 {}ms 后前端仍未确认就绪（mode={}，窗口 {}x{}，scale={:.2}），胶囊宿主保持安全裁剪",
         elapsed_ms, mode, w, h, scale
     ))
     .metadata("mode", serde_json::Value::String(mode.to_string()))
@@ -2888,8 +2870,8 @@ fn startup_timeout_event(
 /// 这是「停靠态仍看到主窗口矩形」的启动路径修复：旧实现先露出完整主窗口
 /// （实测约 1.9s）再缩成胶囊。
 ///
-/// `notify_ui_ready`（前端就绪）或 `BLANK_REGION_FALLBACK_MS` 兜底会把空白
-/// 区域清掉；清掉后由 `apply` 按当前状态重算（停靠 → 轨道，未停靠 → 整窗）。
+/// 只有胶囊参数已经提交才能撤销空白区域；前端已就绪却未恢复胶囊时隐藏宿主，
+/// 保留裁切，后续显式显示胶囊成功会再次确认就绪。超时不能放出普通矩形。
 pub(crate) fn clear_startup_blank<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
     let Some(win) = app.get_webview_window("main") else {
         return false;
@@ -2897,44 +2879,62 @@ pub(crate) fn clear_startup_blank<R: tauri::Runtime>(app: &AppHandle<R>) -> bool
     let Ok(handle) = win.hwnd() else {
         return false;
     };
-    if !window_shape::take_blank(handle.0 as isize) {
+    let hwnd = handle.0 as isize;
+    if !window_shape::blank_for(hwnd) {
+        return false;
+    }
+    match startup_blank_action(
+        window_shape::is_capsule_mode(hwnd),
+        UI_READY.load(Ordering::SeqCst),
+    ) {
+        StartupBlankAction::Keep => return false,
+        StartupBlankAction::HideHost => {
+            if let Err(error) = win.hide() {
+                tracing::warn!(%error, "胶囊恢复失败后隐藏宿主失败，保留启动裁切");
+            }
+            return false;
+        }
+        StartupBlankAction::Clear => {}
+    }
+    if !window_shape::take_blank(hwnd) {
         return false;
     }
     window_shape::apply_on_main_thread(&win)
 }
 
-/// 唤回窗口：显示 + 还原最小化 + 聚焦。
-/// 主窗口不占任务栏（tauri.conf.json main `skipTaskbar=true`），最小化后任务栏
-/// 没有入口，所有唤回路径（托盘/热键/第二实例）都必须带 unminimize，
-/// 否则最小化的窗口 show() 后仍停留在最小化状态。
-pub(crate) fn show_and_focus(win: &tauri::WebviewWindow) {
-    let _ = win.show();
-    let _ = win.unminimize();
-    let _ = win.set_focus();
-    // 吸附隐藏态（物理位置在屏外）：通知前端引擎安全展开，
-    // 否则用户按托盘/快捷键后窗口仍然"看不见"。
-    if window_mostly_offscreen(win) {
-        let _ = win.app_handle().emit("snap-recall", ());
+#[derive(Debug, PartialEq, Eq)]
+enum StartupBlankAction {
+    Keep,
+    HideHost,
+    Clear,
+}
+
+fn startup_blank_action(capsule_ready: bool, ui_ready: bool) -> StartupBlankAction {
+    if !ui_ready {
+        StartupBlankAction::Keep
+    } else if capsule_ready {
+        StartupBlankAction::Clear
+    } else {
+        StartupBlankAction::HideHost
     }
-    // 恢复显示后重新校验区域：最小化/隐藏期间系统可能重置窗口区域，
-    // 不阻塞托盘菜单线程，直接投递到事件循环。
-    let w = win.clone();
-    let _ = win.run_on_main_thread(move || {
-        let _ = window_shape::apply(&w);
-    });
 }
 
 pub(crate) fn toggle_main(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        // 最小化中的窗口 is_visible 仍为 true，必须先判最小化，否则托盘/热键会误执行隐藏
-        if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(false) {
-            tracing::info!(action = "show", "MAIN_WINDOW_TOGGLED");
-            show_and_focus(&win);
-        } else {
-            tracing::info!(action = "hide", "MAIN_WINDOW_TOGGLED");
-            let _ = win.hide();
+    if let Some(win) = app.get_webview_window(project_workspace_window::WINDOW_LABEL) {
+        if workbench_should_minimize(
+            win.is_visible().unwrap_or(false),
+            win.is_minimized().unwrap_or(false),
+            win.is_focused().unwrap_or(false),
+        ) {
+            let _ = win.minimize();
+            return;
         }
     }
+    project_workspace_window::focus_or_open_workbench(app);
+}
+
+fn workbench_should_minimize(visible: bool, minimized: bool, focused: bool) -> bool {
+    visible && !minimized && focused
 }
 
 // ── 无头 CLI（--agentctl，供自动化联调）────────────────────
@@ -3294,7 +3294,7 @@ mod tests {
         let args = vec!["task-dock.exe".to_string()];
         assert_eq!(startup_intent_from_args(&args), StartupIntent::Normal);
         assert!(
-            startup_opens_workbench(StartupIntent::Normal),
+            startup_opens_workbench(StartupIntent::Normal, false),
             "手动启动 / npm run tauri dev 必须首屏大型工作台"
         );
         assert!(
@@ -3311,12 +3311,12 @@ mod tests {
             StartupIntent::Autostart
         );
         assert!(
-            !startup_opens_workbench(StartupIntent::Autostart),
+            !startup_opens_workbench(StartupIntent::Autostart, false),
             "开机自启动不应弹大窗口抢焦点"
         );
         assert!(
-            startup_shows_quick_surface(StartupIntent::Autostart, false),
-            "自启动仍保留原有快捷面板宿主"
+            !startup_shows_quick_surface(StartupIntent::Autostart, false),
+            "自启动时后台主窗不得暴露退役小面板"
         );
 
         let send_to = vec![
@@ -3325,8 +3325,8 @@ mod tests {
             "C:\\tmp\\a.txt".to_string(),
         ];
         assert_eq!(startup_intent_from_args(&send_to), StartupIntent::SendTo);
-        assert!(!startup_opens_workbench(StartupIntent::SendTo));
-        assert!(startup_shows_quick_surface(StartupIntent::SendTo, false));
+        assert!(!startup_opens_workbench(StartupIntent::SendTo, false));
+        assert!(!startup_shows_quick_surface(StartupIntent::SendTo, false));
     }
 
     #[test]
@@ -3342,9 +3342,36 @@ mod tests {
 
     #[test]
     fn docked_capsule_stays_available_on_manual_startup() {
-        assert!(
-            startup_shows_quick_surface(StartupIntent::Normal, true),
-            "上次停在胶囊态时必须保留快捷入口，而不是只显示工作台"
-        );
+        for intent in [
+            StartupIntent::Normal,
+            StartupIntent::Autostart,
+            StartupIntent::SendTo,
+        ] {
+            assert!(
+                startup_shows_quick_surface(intent, true),
+                "上次停在胶囊态时必须保留快捷入口"
+            );
+            assert!(
+                !startup_shows_quick_surface(intent, false),
+                "无胶囊状态时不得显示退役面板"
+            );
+            assert!(!startup_opens_workbench(intent, true), "无头启动不得打开工作台");
+        }
+    }
+
+    #[test]
+    fn workbench_toggle_recalls_unfocused_hidden_and_minimized_windows() {
+        assert!(workbench_should_minimize(true, false, true));
+        assert!(!workbench_should_minimize(true, false, false));
+        assert!(!workbench_should_minimize(true, true, true));
+        assert!(!workbench_should_minimize(false, false, true));
+    }
+
+    #[test]
+    fn startup_blank_stays_cropped_until_capsule_is_ready() {
+        assert_eq!(startup_blank_action(false, false), StartupBlankAction::Keep);
+        assert_eq!(startup_blank_action(false, true), StartupBlankAction::HideHost);
+        assert_eq!(startup_blank_action(true, false), StartupBlankAction::Keep);
+        assert_eq!(startup_blank_action(true, true), StartupBlankAction::Clear);
     }
 }
