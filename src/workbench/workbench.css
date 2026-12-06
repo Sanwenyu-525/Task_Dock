@@ -2054,7 +2054,6 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-tertiary);
   font: inherit;
@@ -2066,23 +2065,19 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   cursor: grab;
   transition:
     opacity 120ms ease,
-    color 120ms ease,
-    background-color 120ms ease;
+    color 120ms ease;
 }
 
-/* Handle Hover：只提亮手柄本身（轻背景），不改行宽、不挤文字。 */
+/* 悬停或行内聚焦时只提亮六点图标。 */
 .wb-nav-item:hover .wb-nav-grip,
 .wb-nav-item:focus-within .wb-nav-grip {
   opacity: 1;
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
-/* 拖拽中的手柄：强调色 + 稍强的背景，光标交给 grabbing（body 类与行内规则双保险）。 */
 .wb-nav-item.is-dragging .wb-nav-grip {
   opacity: 1;
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
   cursor: grabbing;
 }
 

@@ -105,7 +105,7 @@
 | Default | 无 hover/选中/拖拽 | 透明底、`--text-secondary`、手柄 `opacity .72` | `.wb-nav-item` |
 | Hover | 指针在行内（非拖拽期） | `--surface-hover` 底 + `--text-primary` | `.wb-nav-item:hover` |
 | Active | 当前页 | `--accent` 文字与图标、600 字重。展开时无底色，图标轨使用 `--accent-soft` 底色 | `.wb-nav-item.active` |
-| Handle Hover | 指针在行内或键盘聚焦 | 手柄提亮到 `--accent` + 8% 强调底 | `.wb-nav-item:hover .wb-nav-grip` |
+| Handle Hover | 指针在行内或行内控件获得焦点 | 六点图标提亮到 `--accent`，手柄背景在所有状态下均为透明 | `.wb-nav-item:hover .wb-nav-grip`、`.wb-nav-item:focus-within .wb-nav-grip` |
 | Dragging | 越 6px 纵向阈值 | 独立浮起预览（抬升面 + 26% 强调描边 + `--elev-2`） | `.wb-nav-item.is-dragging` |
 | Source Slot | 拖拽中 | 保留布局槽位（`transform` 不脱离文档流），邻居及被跨过的标题同步让位 | `reorderShifts()`、`navGroupDragStyle()` |
 | Drop Before / After | 有效落点 | 内容区 2px 强调线，位于目标槽位顶部 | `.wb-nav-drop-indicator` |

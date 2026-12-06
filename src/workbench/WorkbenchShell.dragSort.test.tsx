@@ -1022,6 +1022,11 @@ describe("拖拽手柄视觉与整行拖拽语义", () => {
     expect(cssRule(".wb-nav-grip")).toMatch(/height: 32px/);
     expect(cssRule(".wb-nav-grip")).toMatch(/background: transparent/);
     expect(cssRule(".wb-nav-grip")).toMatch(/opacity: 0\.72/);
+    for (const state of [":focus-within", ".is-dragging"]) {
+      const grip = cssRule(`.wb-nav-item${state} .wb-nav-grip`);
+      expect(grip).toContain("color: var(--accent)");
+      expect(grip).not.toMatch(/(?:background(?:-color)?|box-shadow):/);
+    }
     // 手柄已纯视觉化：不接收指针，整行才是拖拽入口（热区是整行 40px，不是 13px 图标）。
     expect(cssRule(".wb-nav-grip")).toMatch(/pointer-events: none/);
     expect(cssRule(".wb-nav-grip")).not.toMatch(/pointer-events: auto/);
