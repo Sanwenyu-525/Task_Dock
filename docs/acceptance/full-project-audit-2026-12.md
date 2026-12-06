@@ -80,7 +80,7 @@ flowchart TD
 | 用户全局 | 剪贴板条目、设置、收藏和暂存索引；项目关联另存 | 工作台剪贴板旧设置兼容已回归。真实系统剪贴板、敏感内容授权及清理未在用户环境操作 |
 | 项目 | workspace project ID、根目录、需求与事项、小说章节、领域资料、可视化文档 | 项目切换测试覆盖旧响应、空项目与读取失败。文件系统对象需另外校验路径及目录身份 |
 | Agent | 主体、工具授权、资源绑定、上下文预算、操作记录 | 能力中心原生夹具验证显式跨库阻断。外部第三方 Agent 实机调用及全接口权限组合未覆盖 |
-| 设备 | 桌面配对档案、Android SecureStore/Keystore 身份、本地 outbox 与传输任务；Hub 使用单独设备身份 | 移动协议与控制面签名分别回归。真实 Android 进程重建、撤销后重连及跨网传输未验证 |
+| 设备 | 桌面配对档案、Android SecureStore/Keystore 身份、本地 outbox 与传输任务；Hub 使用单独设备身份 | 移动可靠性批次已在 Android 16 真机强停上传并冷启动续传。撤销后跨端重连与跨网传输仍待验证 |
 | 会话 | 目录缓存、拖放 operationId、预览令牌、MCP 子进程和请求队列 | 已覆盖末次刷新、订阅释放、延迟载荷及有界协议读取。运行时会话与备份内容分开 |
 
 架构守卫报告 188 条命中，16 条已有例外，有效 172 条。其中 lib 反向引用 store 9 条、IPC 边界 1 条、平行源码目录 2 条、静态类型依赖循环 1 条、公共 UI 直接引用 159 条。平行目录 src-tauri/components 与 src-tauri/boot 在该次扫描分别有 354、2 个源码文件，未进入当前构建。类型依赖环涉及 knowledge 与 capability-workspace。报告模式退出 0；归属确认和逐处迁移仍是待办。
@@ -94,7 +94,7 @@ flowchart TD
 | 项目中枢、开发工作空间、路线图 | DevWorkbenchPanel、ProjectWorkspacePanel、PlanningCenterPanel → project_hub、development_lifecycle；项目、事项、需求、功能与任务关系各有实体 | 项目和注册表 8 文件 253 项，包括连续切换与失败回读 | 外部 Agent 对真实仓库执行、提交、完整验收与恢复 |
 | Agent 中心、专业 Agent | AgentPanel、agent_access/domain 分发至项目、小说、游戏等服务；工具有主体与作用域 | Agent 列表、状态与事件等组件回归；原生能力夹具检查跨项目资源 | 各领域第三方客户端、CLI、REST、MCP 的逐操作等价 |
 | 文件工作区、预览 | FilesWorkspacePanel → FilePane → file_workspace；布局在 file_workspace_layouts，目录缓存位于进程内，媒体预览 token 需释放 | 目录变更、双窗格、拖放生命周期；浏览器实见空态和目录操作入口 | 真实超大目录延迟、窗口缩放引起的布局跳动、媒体/PDF 解码 |
-| Windows 文件操作、回收站 | fsops 调度及 claims、stage 恢复账本、Shell 回收与 OLE probe/accepted/payload | 目标固化、失败与重复通知的组件和分发器测试 | 原生 OLE 虚拟文件、资源管理器移动、真实回收站与恢复 |
+| Windows 文件操作、回收站 | fsops 调度及 claims、stage 恢复账本、Shell 回收与 OLE probe/accepted/payload | 目标固化有组件测试。文件菜单批次已在 Windows 验证复制、移动、普通删除和回收站恢复 | 本次 OLE 虚拟文件松手后载荷延迟，期间切换项目、目录或窗格 |
 | 暂存架、收集箱 | CollectionPanel → ShelfWorkspace；路径引用、受管副本及文件转入具有不同存储语义 | CollectionPanel 与文件桥定向回归 | 系统拖入、引用失效后重新定位与恢复 |
 | 剪贴板 | ClipboardPanel、ClipboardWorkspace → commands/clipboard、ClipboardRuntime、SQLite 与图片资产 | 可见/隐藏、抽屉、compact/minimal 设置及列表操作；见 E-02 | Windows 监听、OCR、实际复制粘贴、加密资产恢复 |
 | 能力中心、Skill | CapabilityCenterPanel → SkillsSection → skill_scan、skills、skill_files；存储安装、索引、摘要及归属 | SkillsSection 11 项；原生定向扫描与作用域；本轮 Rust 结果见测试表 | 最新 Rust 在安装包中的行为、第三方实际目录编辑 |
@@ -103,8 +103,8 @@ flowchart TD
 | 小说来源、写作与专业工作台 | NovelSourcesDialog、useNovelSources → scan/import/plan；NovelManuscriptPanel 使用章节、修订、来源与冲突记录，保存检查 hash | 正文组件 43 项；来源独立补丁 8 项，工作台外部事件单测 | 作者批次合并补丁、原生来源导入、13 个专业模块逐端验证 |
 | 可视化 | VisualWorkbenchPanel → 项目作用域、文档、修订和资源；草稿保存校验 revision | 工作台 27 项、编辑会话 13 项 | 真实素材导入、图谱大图、正文跳转与重启 |
 | 通用、游戏与漫剧工作空间 | 按 project kind 选择里程碑、素材/构建、分集/镜头等模块；共用 workspace project | 游戏资源 14 项、漫剧分集 1 项、通用里程碑 4 项 | 实际引擎构建、媒体生成及各领域全部 CRUD |
-| 移动桌面与 Android | MobileTransferPanel、apps/mobile/App.tsx、PairingScreen → mobile_sync；本地 SQLite、SecureStore 与前台同步 | 配对、同步、文件任务、断开恢复的移动端定向测试 | 真机 SAF、后台限制、指纹轮换、跨设备一致性 |
-| 文件互传 | FilesScreen → fileTransferTasks → 固定指纹 HTTPS → 桌面 file_handlers；上传分块、校验、完成意图，导入暂存复用 import_to_shelf | 移动生命周期测试，桌面服务源码核对 | 两台真实设备传输、中断/重连及最终字节一致 |
+| 移动桌面与 Android | MobileTransferPanel、apps/mobile/App.tsx、PairingScreen → mobile_sync；本地 SQLite、SecureStore 与前台同步 | 定向测试，另有一台 vivo Android 16 真机的配对、SAF 下载和强停续传 | 锁屏后台、指纹轮换后重配对、双手机隔离与一致性 |
+| 文件互传 | FilesScreen → fileTransferTasks → 固定指纹 HTTPS → 桌面 file_handlers；上传分块、校验、完成意图，导入暂存复用 import_to_shelf | 移动可靠性批次使用隔离修复版桌面，经 Wi-Fi 核对双向文件 SHA-256 并验证手机隐藏后桌面副本仍在 | 真实断网重连、PC 异常退出对账，以及第二台物理手机观察同一投递记录 |
 | 远控、云信令 | Personal Hub 注册、邀请、批准、撤销及信令；局域网 ADB/scrcpy 是独立入口 | 控制面 66 项，内存存储、模拟 socket。鉴权过期退回明确业务码 | Hub 端到端 WebRTC 媒体、逐会话授权与输入仍缺，真实 PG/TLS/ADB 未验证 |
 | 资源管理、网站与应用收藏、应用启动 | ResourceManagementPanel、AppsPanel、BrowserWorkspace；网站/浏览器关联保存于 navigation_targets 等记录 | 资源管理、磁盘展示、浏览器工作区组件回归 | 实际启动系统应用、收藏导入、磁盘扫描与清理 |
 | 任务、专注、提醒、生活、笔记 | TasksPanel、LifePanel、FocusWorkspace、NotesPanel；提醒时间、专注会话及 CRUD 与工作台可见性联动 | 任务编辑、统计、快速新增、提醒订阅、专注与笔记；实际浏览器可见任务列表 | 到点系统通知、真实时钟跨进程、睡眠后恢复 |
@@ -184,14 +184,33 @@ flowchart TD
 - 共享工作树 v135 隔离库回放生产 v136 迁移后，248 张表的表名集合与注册表完全一致。本轮 12 条新增登记位于 830–841。另修正了开发空间探测记录与在途小说扫描都占用恢复顺序 702 的碰撞，将无依赖的开发空间探测移至 706。物理恢复顺序与旧包读取契约保持兼容。见 device-kernel-final.log、device-order-final.log。
 - 12 项补充策略及逐表依据见 [ADR-0037](../adr/0037-capability-assets-backup.md)。主 Agent 负责注册表、通用行序列化、导入事务与回滚。组件来源负责人交接可应用于现有工作树及原提交版的独立差异。测试负责人只负责新建的隔离恢复夹具。
 
+### 文档严格检查收尾（2026-12-06）
+
+共享树首次复跑 `npm run docs:check:strict` 得到 11 项错误。上一轮的 7 项全部复现，另增办公文件 ADR 的状态和数据库事实表的 3 个数值。以下按上次错误逐项对账。发布条件沿用现行门禁。
+
+| 上次错误 | 工作树核对结果 | 处置 |
+|---|---|---|
+| 1. ADR-0034 状态 | 正文与索引均为 Proposed | 移动负责人修正状态写法，保留原日期和待决策内容 |
+| 2. ADR-0035 状态 | 正文与索引均为 Accepted | 移动负责人修正状态写法，保留原日期 |
+| 3. 移动迁移版本序列 | HEAD 为 v1–v12，工作树为 v1–v13，两侧各自连续 | 待移动批次合入 v13 |
+| 4. 移动迁移最新版本 | HEAD v12，工作树 v13 | 同一迁移待合入 |
+| 5. 移动迁移登记条目 | HEAD 12 条，工作树 13 条 | 同一迁移待合入 |
+| 6. 备份规则数量 | HEAD 229 条，工作树 250 条，两侧各自无重名 | 21 条规则随归属模块及对应表一起合入 |
+| 7. 备份规则名称 | 逐名比对新增 21、移除 0。其中浏览器 1、开发空间 8、游戏 3、小说 9 | 保留原规则，按各批次依赖顺序集成 |
+
+本次新增的 4 项均已修正。办公预览负责人交接了 ADR-0039 的状态行，正文与索引均为 Accepted。数据库架构 §1.1 的工作树数据已更新为桌面 v137、135 条迁移和 250 条备份规则。桌面 v137 对应小说导出，v87 和 v110 是原有编号缺口。该事实表三行由相关负责人协调后在共享树更新，随对应源码批次提交。
+
+复跑结果为 **退出 1，剩余 5 项错误**，均为上表第 3–7 项。当前文档链接失效 0，历史链接失效 34，另有 63 条警告。39 份 ADR 的状态中 38 份匹配，1 份为已登记例外。原始输出与独立逐名清单位于本机 `tmp/acceptance/docs-strict-closeout-20261206/`。
+
 ## 发布前仍需完成的验证
 
 | 顺序 | 剩余问题及影响 | 完成条件 |
 |---|---|---|
 | P1 | 小说来源乱序补丁已单独验证，主树 hook 仍由原批次负责 | 原批次将补丁和测试合入后，重跑 A/B 乱序与同一来源关闭再打开 |
-| P1 | Windows OLE 及 Android 双端和远程互传缺少本批实机证明 | 独立桌面实际拖放并切换目标；两台授权设备离线重连，回读文件摘要、任务 ID 和最终状态 |
+| P1 | Windows 原生 OLE 延迟投递、双手机互传与真实断网恢复缺少实机证明 | 独立桌面拖入虚拟文件后切换目标。用两部手机核对同一投递的可见性与隐藏效果，断网重连后回读任务 ID 和摘要。[Windows 记录](files-workspace.md) · [手机互传记录](../mobile/08-file-transfer.md) |
+| P1 | 本地一体化投屏窗口、Hub 配对与跨网服务尚缺全链路验收 | 实机核对投屏窗口和输入，跨端核对 Hub 批准、撤销与重连。Hub 远控所需的客户端 WebRTC、逐会话授权、画面和输入仍待实现。[投屏](../mobile/13-android-screen-control.md) · [Hub 能力矩阵](../personal-hub/README.md) |
 | P1 | 产品评估发现上下文绑定与一个 MCP 入口的 Profile 选择规则不同 | 确认默认与回退顺序后，另行立项验证 UI/外部返回及权限范围 |
-| P2 | 文档状态及数据库登记计数随在途迁移变动，架构守卫仍有有效发现 | 在途迁移与 ADR 归属批次统一快照后重跑 strict；按模块消除依赖倒置、重复目录及类型环 |
+| P2 | 文档门禁有 5 项待源码合入，架构守卫仍有有效发现 | 移动 v13 与 21 条备份规则按序合入后再跑 strict；按模块消除依赖倒置、重复目录及类型环 |
 | P2 | 旧安装升级、新版整包恢复、第三方真实客户端、生产 PG/TLS、超大库和长时运行缺少环境证据 | 使用经过授权的版本、设备与隔离数据分别验收，记录指纹和资源曲线 |
 
 本批工程提交为 `fc8ae5d`（文件、控制面与工作台）、`8e1deba`（受管资产）、`b4b3cf0`（组件重绑）、`f8a35bc`（12 张表）。产品评估提交为 `4287203`。原始证据中的共享树 HEAD 也包含其他负责人提交。
