@@ -1536,14 +1536,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!("game_cli_local_requests", "cache", "none", 808, &["workspace_projects"], true),
+    rule!("game_requirements", "core", "all", 825, &["workspace_projects"], true),
+    rule!("game_requirement_links", "core", "all", 826, &["workspace_projects", "game_requirements"], true),
     rule!(
         "comic_episodes",
         "core",
         "all",
         650,
         &["workspace_projects"],
-    rule!("game_requirements", "core", "all", 825, &["workspace_projects"], true),
-    rule!("game_requirement_links", "core", "all", 826, &["workspace_projects", "game_requirements"], true),
         true
     ),
     rule!(
