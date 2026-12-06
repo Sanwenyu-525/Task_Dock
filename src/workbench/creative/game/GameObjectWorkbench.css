@@ -1,0 +1,6 @@
+.gc-object-workbench { min-width: 0; }
+.gc-object-workbench > [role="tabpanel"]:not([hidden]) {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}

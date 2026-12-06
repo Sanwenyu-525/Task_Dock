@@ -27,6 +27,7 @@ import GamePlaytestSection from "./GamePlaytestSection";
 import GameQualitySection from "./GameQualitySection";
 import GameAcceptanceSection from "./GameAcceptanceSection";
 import GameHandoffSection from "./GameHandoffSection";
+import GameObjectWorkbench, { type ObjectView } from "./GameObjectWorkbench";
 import "./game-content.css";
 import { errorMessage } from "../../../lib/errors";
 import type { WorkspaceItem } from "../../../lib/bridge";
@@ -96,6 +97,7 @@ import {
 import { itemStatusLabel } from "./common";
 
 export interface GameContentDialogProps {
+  initialView?: ObjectView;
   open: boolean;
   onClose: () => void;
   projectId: string;
@@ -318,6 +320,7 @@ export default function GameContentDialog({
   onClose,
   projectId,
   archived,
+  initialView = "design",
 }: GameContentDialogProps) {
   const readonly = archived;
 
@@ -2401,6 +2404,9 @@ export default function GameContentDialog({
         <p className="gc-muted">对象已归档：只读，恢复为草稿后才能编辑。</p>
       ) : null}
 
+      <GameObjectWorkbench key={detail.object.id} initialView={initialView}
+        production={<>{linkSection}{implementationSection}{impactSection}</>} quality={<>{qualitySection}{acceptanceSection}</>}
+        handoff={handoffSection} playtest={playtestSection}>
       <section className="gc-section" aria-label="对象字段">
         {GAME_CONTENT_FIELD_GROUPS[detail.object.objectType].map((group) => {
           const value = detail.object.fields[group.key] as string;
@@ -2561,20 +2567,7 @@ export default function GameContentDialog({
       </section>
 
       {designVersionSection}
-
-      {implementationSection}
-
-      {impactSection}
-
-      {qualitySection}
-
-      {acceptanceSection}
-
-      {handoffSection}
-
-      {playtestSection}
-
-      {linkSection}
+      </GameObjectWorkbench>
     </div>
   ) : null;
 

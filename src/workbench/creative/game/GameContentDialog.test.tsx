@@ -405,6 +405,12 @@ afterEach(() => {
   cleanup();
 });
 
+async function openObjectView(name: "工程与事项" | "试玩反馈") {
+  fireEvent.click(await screen.findByText("战斗系统"));
+  fireEvent.click(await screen.findByRole("tab", { name }));
+  await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+}
+
 describe("GameContentDialog", () => {
   it("加载目录并展示对象、类型与总数", async () => {
     render(<GameContentDialog {...baseProps} />);
@@ -708,8 +714,7 @@ describe("GameContentDialog", () => {
     });
     render(<GameContentDialog {...baseProps} />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("工程与事项");
 
     const rows = await screen.findAllByTestId("game-content-link");
     expect(rows).toHaveLength(2);
@@ -724,8 +729,7 @@ describe("GameContentDialog", () => {
 
   it("添加关联提交事项、资源类型与角色", async () => {
     render(<GameContentDialog {...baseProps} />);
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("工程与事项");
 
     fireEvent.click(screen.getByLabelText("关联目标"));
     fireEvent.click(await screen.findByText("程序：闪避判定 · 灰盒"));
@@ -747,8 +751,7 @@ describe("GameContentDialog", () => {
   it("关联保存失败时保留已选目标与角色输入", async () => {
     api.gameContentLinkCreate.mockRejectedValueOnce(new Error("项目已归档，关联只读"));
     render(<GameContentDialog {...baseProps} />);
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("工程与事项");
 
     fireEvent.click(screen.getByLabelText("关联目标"));
     fireEvent.click(await screen.findByText("程序：闪避判定 · 灰盒"));
@@ -781,8 +784,7 @@ describe("GameContentDialog", () => {
     });
     render(<GameContentDialog {...baseProps} />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("工程与事项");
 
     const rows = await screen.findAllByTestId("game-content-implementation-ref");
     expect(rows).toHaveLength(2);
@@ -815,8 +817,7 @@ describe("GameContentDialog", () => {
   it("添加工程实现引用提交类型、资源与角色", async () => {
     render(<GameContentDialog {...baseProps} />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("工程与事项");
 
     fireEvent.click(screen.getByLabelText("实现类型"));
     fireEvent.click(await screen.findByText("配置"));
@@ -842,8 +843,7 @@ describe("GameContentDialog", () => {
   it("项目归档时工程实现区只读", async () => {
     render(<GameContentDialog {...baseProps} archived />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("工程与事项");
 
     expect(screen.getByText("项目已归档，工程实现引用只读。")).toBeTruthy();
     expect(screen.getByText("项目已归档，设计版本只读。")).toBeTruthy();
@@ -983,8 +983,7 @@ describe("GameContentDialog", () => {
     });
     render(<GameContentDialog {...baseProps} />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("工程与事项");
 
     const counts = await screen.findByTestId("game-content-impact-counts");
     expect(counts.textContent).toContain("设计版本 2");
@@ -1002,8 +1001,7 @@ describe("GameContentDialog", () => {
     api.gameBuildList.mockResolvedValue({ builds: [build()] });
     render(<GameContentDialog {...baseProps} />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("试玩反馈");
 
     fireEvent.click(await screen.findByTestId("playtest-new-session"));
     const form = await screen.findByTestId("playtest-session-form");
@@ -1038,8 +1036,7 @@ describe("GameContentDialog", () => {
     });
     render(<GameContentDialog {...baseProps} />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("试玩反馈");
 
     const section = await screen.findByTestId("game-playtest-section");
     expect(section.textContent).toContain("构建 · Windows");
@@ -1066,8 +1063,7 @@ describe("GameContentDialog", () => {
     });
     render(<GameContentDialog {...baseProps} />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("试玩反馈");
 
     fireEvent.click(await screen.findByTestId("playtest-add-observation"));
     fireEvent.change(screen.getByLabelText("观察描述"), {
@@ -1095,8 +1091,7 @@ describe("GameContentDialog", () => {
     });
     render(<GameContentDialog {...baseProps} archived />);
 
-    fireEvent.click(await screen.findByText("战斗系统"));
-    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    await openObjectView("试玩反馈");
 
     expect(await screen.findByText("项目或对象已归档，试玩反馈只读。")).toBeTruthy();
     expect(screen.queryByTestId("playtest-new-session")).toBeNull();
