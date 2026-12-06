@@ -44,6 +44,8 @@ pub(crate) fn export_with_db(
         page_filter.export_limit(),
     );
     let summary = summary(dir, filter, diag.counters());
+    let truncated = page.truncated || summary.truncated || page.matched > page.items.len() as u64;
+    let complete = flush.flushed && !truncated;
     // 刷盘结果由调用方传入前已获取；这里只负责把它写进报告。
 
     let observed_last = page.items.first().map(|e| e.timestamp.clone());
@@ -60,6 +62,8 @@ pub(crate) fn export_with_db(
 
     let report = DiagnosticReport {
         schema: "taskdock.diagnostic-report/1",
+        truncated,
+        complete,
         generated_at: now_iso(),
         app: ReportApp {
             name: "Task Dock",
@@ -135,7 +139,7 @@ pub(crate) fn export_with_db(
         path: target.display().to_string(),
         bytes,
         records: report.records.len() as u64,
-        truncated: page.truncated,
+        truncated,
         flushed: flush.flushed,
         flush_issue: if flush.degraded() {
             Some(if flush.queue_full {
@@ -148,7 +152,7 @@ pub(crate) fn export_with_db(
         } else {
             None
         },
-        complete: flush.flushed && !page.truncated,
+        complete,
         includes_security_audit: include_security_audit,
     })
 }

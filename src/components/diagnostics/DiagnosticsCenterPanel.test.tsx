@@ -360,6 +360,83 @@ describe("DiagnosticsCenterPanel", () => {
     ).toBeTruthy();
   });
 
+  it("trace_id 独立行入口串联前端 DEBUG 与 Rust INFO，且按时间升序", async () => {
+    const traceId = "0123456789abcdef";
+    const tracePage = {
+      ...CHAIN_PAGE,
+      items: [
+        { ...CHAIN_PAGE.items[0], trace_id: traceId, operation_id: "rust-op", source: "rust", level: "INFO", module: "files" },
+        { ...CHAIN_PAGE.items[1], trace_id: traceId, operation_id: "frontend-op", source: "frontend", level: "DEBUG" },
+      ],
+    };
+    mocks.query.mockImplementation((filter: { traceId?: string }) =>
+      Promise.resolve(filter.traceId ? tracePage : {
+        ...PAGE,
+        items: [{ ...PAGE.items[0], operation_id: undefined, trace_id: traceId }],
+      }),
+    );
+    render(<DiagnosticsCenterPanel />);
+    await screen.findByRole("button", { name: /clipboard\/paste_batch/ });
+    fireEvent.click(rowButton());
+    expect(screen.queryByRole("button", { name: "diagnosticsCenter.list.chain" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "diagnosticsCenter.list.traceChain" }));
+    const timeline = await screen.findByRole("list", { name: "diagnosticsCenter.chain.title" });
+    expect(mocks.query.mock.calls[1][0]).toEqual({ traceId, limit: 200, offset: 0 });
+    const items = within(timeline).getAllByRole("listitem");
+    expect(items[0].textContent).toContain("DEBUGfrontend · clipboard/start");
+    expect(items[0].textContent).toContain("链-旧");
+    expect(items[1].textContent).toContain("INFOrust · files/finish");
+    expect(items[1].textContent).toContain("链-新");
+  });
+
+  it("手工 trace 输入只显式查询，刷新、预览及导出持续沿当前 Trace", async () => {
+    const traceId = "0123456789abcdef";
+    mocks.query.mockImplementation((filter: { traceId?: string }) =>
+      Promise.resolve(filter.traceId ? CHAIN_PAGE : PAGE),
+    );
+    render(<DiagnosticsCenterPanel />);
+    await screen.findByRole("button", { name: /clipboard\/paste_batch/ });
+    fireEvent.click(screen.getByRole("button", { name: "diagnosticsCenter.filter.advanced" }));
+    const input = screen.getByRole("textbox", { name: "diagnosticsCenter.filter.trace" });
+    const search = screen.getByRole("button", { name: "diagnosticsCenter.list.traceChain" });
+    expect((search as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input, { target: { value: `  ${traceId}  ` } });
+    expect(mocks.query).toHaveBeenCalledTimes(1);
+    const composing = fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(composing).toBe(false);
+    fireEvent.submit(input.closest("form")!);
+    await screen.findByRole("list", { name: "diagnosticsCenter.chain.title" });
+    expect(mocks.query.mock.calls[1][0]).toEqual({ traceId, limit: 200, offset: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "diagnosticsCenter.action.refresh" }));
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(3));
+    expect(mocks.query.mock.calls[2][0]).toEqual({ traceId, limit: 200, offset: 0 });
+    await screen.findByRole("list", { name: "diagnosticsCenter.chain.title" });
+    await openExportDialog();
+    expect(mocks.preview.mock.calls[0][0]).toEqual({ traceId });
+    await confirmExport();
+    await waitFor(() => expect(mocks.exportReport).toHaveBeenCalledTimes(1));
+    expect(mocks.exportReport.mock.calls[0][0]).toEqual({ traceId });
+  });
+
+  it("Trace 查询失败后重试保持 traceId，返回列表后忽略在途链响应", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const pending = new Promise((resolve) => { finish = resolve; });
+    mocks.query.mockResolvedValueOnce(PAGE).mockRejectedValueOnce(new Error("trace unavailable")).mockReturnValueOnce(pending);
+    render(<DiagnosticsCenterPanel />);
+    await screen.findByRole("button", { name: /clipboard\/paste_batch/ });
+    fireEvent.click(screen.getByRole("button", { name: "diagnosticsCenter.filter.advanced" }));
+    const input = screen.getByRole("textbox", { name: "diagnosticsCenter.filter.trace" });
+    fireEvent.change(input, { target: { value: "0123456789abcdef" } });
+    fireEvent.click(screen.getByRole("button", { name: "diagnosticsCenter.list.traceChain" }));
+    await screen.findByText(/diagnosticsCenter.chain.error/);
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    expect(mocks.query.mock.calls[2][0]).toEqual({ traceId: "0123456789abcdef", limit: 200, offset: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "diagnosticsCenter.chain.back" }));
+    finish(CHAIN_PAGE);
+    await waitFor(() => expect(screen.queryByRole("list", { name: "diagnosticsCenter.chain.title" })).toBeNull());
+    expect(screen.getByRole("button", { name: /clipboard\/paste_batch/ })).toBeTruthy();
+  });
+
   it("点击有 operation_id 的记录可查看操作链，查询不带列表筛选且时间线升序", async () => {
     mocks.query.mockImplementation((filter: { operationId?: string }) =>
       filter?.operationId ? Promise.resolve(CHAIN_PAGE) : Promise.resolve(PAGE),

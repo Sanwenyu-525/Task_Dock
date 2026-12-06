@@ -19,6 +19,8 @@ export interface DiagnosticEventRecord {
   event: string;
   session_id: string;
   operation_id?: string;
+  /** 跨前端与 Rust 的诊断链标识；旧日志可缺省。 */
+  trace_id?: string;
   window_id?: string;
   component?: string;
   stage?: string;
@@ -41,6 +43,8 @@ export interface DiagnosticQuery {
   statuses?: DiagnosticStatusValue[];
   windowIds?: string[];
   operationId?: string;
+  /** 精确匹配 trace_id；不限制事件来源或级别。 */
+  traceId?: string;
   text?: string;
   /** RFC3339（含时区） */
   since?: string;

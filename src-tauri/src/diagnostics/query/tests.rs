@@ -420,6 +420,40 @@ fn export_with_options_delegates_without_db() {
 }
 
 #[test]
+fn export_completeness_matches_record_limit_in_file_and_response() {
+    let dir = temp_dir("export-record-limit");
+    let handle = Diagnostics::init_at(dir.clone(), WriterConfig::default());
+    let path = dir.join(ACTIVE_FILE);
+    let filter = DiagnosticQuery::default();
+    for extra in [0, 1] {
+        std::fs::write(&path, b"{}\n".repeat(MAX_EXPORT_RECORDS + extra)).unwrap();
+        let preview = export_preview(&dir, &filter, false);
+        assert_eq!(preview.records, (MAX_EXPORT_RECORDS + extra) as u64);
+        assert_eq!(preview.truncated, extra > 0);
+        let result = export(
+            &dir,
+            &handle,
+            &filter,
+            crate::diagnostics::FlushOutcome::ok(),
+        )
+        .unwrap();
+        let file = std::fs::File::open(&result.path).unwrap();
+        let report: serde_json::Value =
+            serde_json::from_reader(std::io::BufReader::new(file)).unwrap();
+        assert_eq!(
+            report["records"].as_array().unwrap().len(),
+            MAX_EXPORT_RECORDS
+        );
+        assert_eq!(result.truncated, preview.truncated);
+        assert_eq!(result.complete, extra == 0);
+        assert_eq!(report["truncated"], result.truncated);
+        assert_eq!(report["complete"], result.complete);
+    }
+    handle.shutdown();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn large_log_export_is_bounded() {
     let dir = temp_dir("export-large");
     let handle = Diagnostics::init_at(dir.clone(), WriterConfig::default());

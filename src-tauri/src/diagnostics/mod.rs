@@ -44,7 +44,7 @@ mod writer;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -89,6 +89,8 @@ pub const VERBOSE_MAX_MINUTES: u32 = 120;
 
 /// 刷盘回执等待上限（写线程按 200ms 批次 flush，正常远小于此值）。
 const FLUSH_ACK_TIMEOUT: Duration = Duration::from_secs(2);
+/// 退出收尾等待上限；磁盘 IO 卡住时也不能无限阻塞退出线程。
+const SHUTDOWN_ACK_TIMEOUT: Duration = Duration::from_secs(2);
 /// 清理回执等待上限：超时即请求取消，避免"提示失败但稍后静默删除"。
 const CLEAR_ACK_TIMEOUT: Duration = Duration::from_secs(3);
 /// 写线程回报的取消哨兵值。
@@ -481,7 +483,8 @@ pub struct Diagnostics {
     session_id: String,
     started_at: String,
     started: Instant,
-    tx: SyncSender<writer::Msg>,
+    /// 仅在克隆/关闭发送端时持锁；实际投递与重试不持锁。
+    tx: Mutex<Option<SyncSender<writer::Msg>>>,
     counters: Arc<Counters>,
     /// 详细诊断模式到期的单调毫秒（相对 `started`）；0 = 正常模式。
     verbose_until_ms: AtomicU64,
@@ -493,7 +496,7 @@ pub struct Diagnostics {
     /// 动态日志级别回调（由 lib.rs 挂载 `tracing_subscriber::reload`）。
     /// 详细模式必须真正改变 `tracing` 过滤，否则 DEBUG 在进入诊断层之前就被丢弃。
     filter_reload: Mutex<Option<FilterReload>>,
-    join: Mutex<Option<JoinHandle<()>>>,
+    join: Mutex<Option<(JoinHandle<()>, Receiver<()>)>>,
     last_writer_error: Mutex<Option<String>>,
     /// 最近一次写失败的分类（与 `last_writer_error` 同时写入）。
     last_failure_kind: Mutex<Option<WriteFailureKind>>,
@@ -524,7 +527,7 @@ impl Diagnostics {
             session_id: uuid::Uuid::new_v4().to_string(),
             started_at: now_iso(),
             started: Instant::now(),
-            tx,
+            tx: Mutex::new(Some(tx)),
             counters: counters.clone(),
             verbose_until_ms: AtomicU64::new(0),
             disabled: AtomicBool::new(disabled),
@@ -536,12 +539,16 @@ impl Diagnostics {
             last_failure_kind: Mutex::new(None),
         });
         let thread_diag = diag.clone();
+        let (done_tx, done_rx) = sync_channel(1);
         let handle = std::thread::Builder::new()
             .name("diagnostics-writer".to_string())
-            .spawn(move || writer::run(dir, cfg, counters, rx, thread_diag))
+            .spawn(move || {
+                writer::run(dir, cfg, counters, rx, thread_diag);
+                let _ = done_tx.send(());
+            })
             .ok();
         if let Ok(mut slot) = diag.join.lock() {
-            *slot = handle;
+            *slot = handle.map(|handle| (handle, done_rx));
         }
         diag
     }
@@ -652,11 +659,15 @@ impl Diagnostics {
             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
             return false;
         }
+        let Some(sender) = self.sender() else {
+            self.counters.dropped.fetch_add(1, Ordering::Relaxed);
+            return false;
+        };
         let level = event.level;
         let mut boxed = Box::new(event);
         let mut retried = 0u8;
         loop {
-            match self.tx.try_send(writer::Msg::Event(boxed)) {
+            match sender.try_send(writer::Msg::Event(boxed)) {
                 Ok(()) => return true,
                 Err(std::sync::mpsc::TrySendError::Full(msg)) => {
                     if retried == 0 {
@@ -665,7 +676,7 @@ impl Diagnostics {
                     boxed = match msg {
                         writer::Msg::Event(ev) => ev,
                         other => {
-                            let _ = self.tx.try_send(other);
+                            let _ = sender.try_send(other);
                             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
                             return false;
                         }
@@ -709,11 +720,16 @@ impl Diagnostics {
         }
     }
 
+    fn sender(&self) -> Option<SyncSender<writer::Msg>> {
+        self.tx.lock().ok()?.as_ref().cloned()
+    }
+
     /// 有界投递消息：最多等待 `wait`，绝不在业务线程上无限阻塞。
     fn send_bounded(&self, mut msg: writer::Msg, wait: Duration) -> Result<(), &'static str> {
+        let sender = self.sender().ok_or("closed")?;
         let deadline = Instant::now() + wait;
         loop {
-            match self.tx.try_send(msg) {
+            match sender.try_send(msg) {
                 Ok(()) => return Ok(()),
                 Err(std::sync::mpsc::TrySendError::Full(back)) => {
                     if Instant::now() >= deadline {
@@ -743,7 +759,11 @@ impl Diagnostics {
             };
         }
         match ack_rx.recv_timeout(FLUSH_ACK_TIMEOUT) {
-            Ok(()) => FlushOutcome::ok(),
+            Ok(flushed) => FlushOutcome {
+                flushed,
+                timed_out: false,
+                queue_full: false,
+            },
             Err(_) => FlushOutcome {
                 flushed: false,
                 timed_out: true,
@@ -842,8 +862,12 @@ impl Diagnostics {
         }
     }
 
-    /// 停止写线程（幂等，退出流程专用）。有界入队 + 单飞，避免队列满时卡住退出。
+    /// 关闭入口并等待已接收事件收尾（幂等且有界，退出流程专用）。
     pub fn shutdown(&self) {
+        self.shutdown_with_timeout(SHUTDOWN_ACK_TIMEOUT);
+    }
+
+    fn shutdown_with_timeout(&self, wait: Duration) {
         if self
             .shutting_down
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -851,14 +875,25 @@ impl Diagnostics {
         {
             return;
         }
-        // 队列满时仍要尽量收尾：最多等 1 秒，随后直接 join（写线程会在断开时自行收尾）。
-        let _ = self.send_bounded(writer::Msg::Shutdown, Duration::from_secs(1));
-        let mut slot = match self.join.lock() {
-            Ok(guard) => guard,
-            Err(_) => return,
-        };
-        if let Some(handle) = slot.take() {
-            let _ = handle.join();
+        // 已克隆 sender 的并发投递仍可完成；最后一个 sender 释放后，写线程会先
+        // 排空队列再收到 Disconnected。退出不需要向可能已满的事件队列塞控制消息。
+        self.tx
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let thread = self.join.lock().ok().and_then(|mut slot| slot.take());
+        if let Some((handle, done)) = thread {
+            if done.recv_timeout(wait).is_err() {
+                self.counters.failures.fetch_add(1, Ordering::Relaxed);
+                let message = "诊断日志写线程未能在退出等待期限内完成收尾".to_string();
+                self.record_writer_error(message.clone(), WriteFailureKind::Unknown);
+                eprintln!("[diagnostics] {message}");
+            }
+            // 回执之后只回收已结束的线程；超时/线程仍在退出时释放 handle，
+            // 不再进入无界 join。磁盘可恢复时后台仍会继续处理已经接收的事件。
+            if handle.is_finished() {
+                let _ = handle.join();
+            }
         }
     }
 }

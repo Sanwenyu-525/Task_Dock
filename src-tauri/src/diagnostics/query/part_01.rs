@@ -66,6 +66,8 @@ pub struct DiagnosticQuery {
     pub window_ids: Vec<String>,
     /// 精确匹配一次操作（跨阶段、跨窗口找回完整链路）。
     pub operation_id: Option<String>,
+    /// 精确匹配跨前端/Rust 的链路；与 operation_id 可独立使用。
+    pub trace_id: Option<String>,
     /// 自由文本（message/action/module/component 的子串，忽略大小写）。
     pub text: Option<String>,
     /// RFC3339 起点（含）。
@@ -156,6 +158,16 @@ impl DiagnosticQuery {
             .filter(|s| !s.is_empty())
         {
             if event.operation_id.as_deref() != Some(op) {
+                return false;
+            }
+        }
+        if let Some(trace) = self
+            .trace_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if event.trace_id.as_deref() != Some(trace) {
                 return false;
             }
         }
@@ -693,6 +705,8 @@ pub struct ExportResult {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DiagnosticReport {
     pub(crate) schema: &'static str,
+    pub(crate) truncated: bool,
+    pub(crate) complete: bool,
     pub(crate) generated_at: String,
     pub(crate) app: ReportApp,
     pub(crate) range: ReportRange,
@@ -876,3 +890,7 @@ pub fn export(
 ) -> AppResult<ExportResult> {
     export_with_db(dir, diag, filter, flush, false, None)
 }
+
+#[cfg(test)]
+#[path = "trace_query_tests.rs"]
+mod trace_query_tests;

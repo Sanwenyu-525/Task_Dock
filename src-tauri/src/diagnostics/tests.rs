@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use super::*;
 
-fn temp_dir(tag: &str) -> PathBuf {
+pub(super) fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("taskdock-diag-{tag}-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -27,7 +27,7 @@ fn write_events(dir: &Path, events: &[DiagnosticEvent]) {
     file.flush().unwrap();
 }
 
-fn read_events(dir: &Path) -> Vec<DiagnosticEvent> {
+pub(super) fn read_events(dir: &Path) -> Vec<DiagnosticEvent> {
     let mut out = Vec::new();
     for file in query::list_files(dir) {
         let path = dir.join(&file.name);
@@ -70,7 +70,12 @@ fn rotation_trigger_config() -> WriterConfig {
     }
 }
 
-fn event(level: DiagLevel, module: &str, action: &str, message: &str) -> DiagnosticEvent {
+pub(super) fn event(
+    level: DiagLevel,
+    module: &str,
+    action: &str,
+    message: &str,
+) -> DiagnosticEvent {
     DiagnosticEvent::new(level, module, action, "failed").with_message(message)
 }
 

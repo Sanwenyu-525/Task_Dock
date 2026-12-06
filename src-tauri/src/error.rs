@@ -478,7 +478,8 @@ fn redact_secrets(raw: &str) -> String {
     for marker in MARKERS {
         let mut from = 0usize;
         loop {
-            let lower = out.to_lowercase();
+            // 标记都是 ASCII，按 ASCII 折叠才能保留原文的 UTF-8 字节偏移。
+            let lower = out.to_ascii_lowercase();
             let Some(rel) = lower.get(from..).and_then(|tail| tail.find(marker)) else {
                 break;
             };
@@ -626,6 +627,13 @@ mod tests {
         assert!(!msg.contains("SELECT"));
         assert!(!msg.contains("main.rs"));
         assert!(msg.contains("<已隐藏>"));
+    }
+
+    #[test]
+    fn sanitize_preserves_unicode_around_case_insensitive_markers() {
+        let message = "İstanbul 请求 TOKEN=测试凭据，完成";
+        let sanitized = sanitize_diagnostic(message, 400);
+        assert_eq!(sanitized, "İstanbul 请求 TOKEN=<已隐藏>，完成");
     }
 
     #[test]

@@ -133,7 +133,8 @@ IPC 查询参数使用 camelCase（项目参数规范）。
    - `module`/`action`/`event`/`stage` 归一化为标识符（非法字符替换、截断）；
    - `message`/`component` 复用 `error::sanitize_diagnostic`：单行化、去堆栈/SQL 行、
      隐藏用户目录（`C:\Users\<用户>`、`/home/<user>`）与凭证（`Authorization: Bearer <token>`、
-     `token=`、`api_key=`、`password=`…）、限长；
+     `token=`、`api_key=`、`password=`…）、限长。凭据标记按 ASCII 忽略大小写匹配，
+     使用原文的 UTF-8 边界替换值，保留相邻的多语言文本；
    - `metadata` 只保留 `ALLOWED_META_KEYS`（`src-tauri/src/diagnostics/privacy.rs`）且拒绝
      含 `token/password/secret/content/body/path/prompt` 等片段的键；
    - `tracing` 只提取白名单字段（`message`/`action`/`stage`/`operation_id`/`error_code`/
@@ -156,8 +157,8 @@ IPC 查询参数使用 camelCase（项目参数规范）。
   一并删除。三个上限互补——数量/容量防**空间**，时间防**长期堆积的过期现场**（低频使用时
   目录可能几个月不动，容量上限永远碰不到）。`max_age_days = 0` 表示关闭时间淘汰。
 - 启动时执行一次轻量保留检查；轮转后立即检查。
-- 写入：`BufWriter`（64 KiB）+ 200 ms 批次 flush；**不对每条日志 `sync_all`**，只在退出时
-  同步一次。
+- 写线程使用 64 KiB 的 `BufWriter`，按 200 ms 周期刷新待写数据。持续有事件到达时也执行刷新。
+  这是缓冲刷新周期，实际可见时间还取决于排队、线程调度和磁盘 I/O。
 - 失败降级：目录不可用/磁盘满/权限不足 → 只计数 + stderr 限流提示（30 s 一次）+ 60 s 退避，
   **不 panic、不向业务返回错误、不递归调用 `tracing`**。
 - **失败分类**（`WriteFailureKind`）：写失败按 `std::io::Error` 归类为 `disk_full` /
@@ -168,18 +169,21 @@ IPC 查询参数使用 camelCase（项目参数规范）。
 ## 8. 查询与摘要
 
 - `diagnostics_query`：分页（`limit ≤ 500`，`offset ≤ 100000`），支持级别/模块/错误码/
-  状态/窗口/`operation_id`/文本/时间范围过滤；单次扫描上限 20 万行 + 400 ms 预算，
+  状态/窗口/操作 ID/跨端追踪 ID/文本/时间范围过滤。IPC 中 `operationId` 和 `traceId`
+  分别精确匹配落盘的 `operation_id` 和 `trace_id`。单次扫描上限 20 万行 + 400 ms 预算，
   命中即置 `truncated`，并返回跳过（损坏/半截）行数。
 - `diagnostics_summary`：按 `module + action + error_code` 分组，权重为 `count` 之和，
   返回首次/最近时间、最近状态、是否恢复、样例文案与样例 `operation_id`，以及模块/错误码分布。
 - **操作链查询（诊断中心）**：按 `operation_id` 精确匹配，**不传** `levels` / `anomaliesOnly` /
   `since`，从而返回该操作所有已落盘级别（`DEBUG` 阶段仅详细诊断模式存在）；单次上限 200 条
   （取最新的 200 条，更早事件可能缺失并在界面明确提示），前端按时间升序渲染。默认异常列表
-  仍使用 `anomaliesOnly: true`（最低 WARN）。没有 `operation_id` 的事件不得按模块/操作猜测关联。
-- **异常聚合**：仅对 `WARN`/`ERROR`、无 `operation_id`、失败态、带错误码或文案的事件，
+  仍使用 `anomaliesOnly: true`（最低 WARN）。带 `trace_id` 的记录还可打开跨端链路，
+  按同一个追踪 ID 联查前端与 Rust 边界事件，包含没有 `operation_id` 的匹配记录。
+  两种链路均只按实际记录的 ID 关联。
+- **异常聚合**：仅对 `WARN`/`ERROR`、既无 `operation_id` 也无 `trace_id`、失败态、带错误码或文案的事件，
   按指纹（级别+模块+操作+事件+错误码）在 60 s 窗口内聚合：只写第一条原始行，窗口结束时写
   一条 `event=aggregated` 摘要行（`count` = 被抑制次数，`metadata.occurrences` = 总次数）。
-  聚合表容量 256，超限先落摘要再淘汰最旧。`CRITICAL` 与带 `operation_id` 的失败从不聚合。
+  聚合表容量 256，超限先落摘要再淘汰最旧。带有关联 ID 的失败逐条保留，便于按链查询。
 
 ## 9. 诊断报告（面向开发 Agent）
 
@@ -194,7 +198,11 @@ IPC 查询参数使用 camelCase（项目参数规范）。
   `lastWriterError`、`lastFailureKind`、详细模式剩余时间）；
 - `privacy` 说明：`localOnly: true` 与已脱敏字段列表。
 
-导出前会 `flush` 写线程（含聚合摘要），保证包含刚刚发生的异常；先写临时文件再 rename。
+导出前请求写线程刷新缓冲和聚合摘要，再写临时文件并重命名。
+命中超过 5,000 条时只导出最新的 5,000 条；即使扫描顺利完成，报告文件与 IPC 回执也都标记
+`truncated: true`、`complete: false`。恰好 5,000 条不会因条数标记截断。
+记录或摘要扫描超预算也标记截断；未确认刷新成功时 `complete` 为 `false`。本次运行若有已接收的
+内容因写盘失败而丢失，后续刷新仍会报告不完整，成功清理日志后重置这一状态。
 
 ## 10. 生命周期与资源
 
@@ -205,14 +213,19 @@ IPC 查询参数使用 camelCase（项目参数规范）。
   240 字符）、`文件名:行号`（**只取文件名**，绝不写绝对路径——绝对路径含用户名）、线程名。
   **不写**栈回溯全文（可能含用户目录与业务对象）。hook 自身包在 `catch_unwind` 里——hook 里再
   panic 会直接 abort，反而丢掉全部现场。写入走既有 `try_send` 背压路径，队列满则丢弃计数。
-- 退出：`request_exit` 在 `EXIT_READY` 前记录 `system/shutdown` 事件并 `shutdown()` 写线程
-  （刷出队列尾部与聚合摘要 + 一次 `sync_all`），然后加入线程。
+- 退出：`request_exit` 记录 `system/shutdown` 后关闭写入入口。写线程排空已接收事件，
+  刷出缓冲和聚合摘要，再同步活动文件。退出流程最多等待 2 秒，超时记入失败计数与最近写入错误；
+  若进程先于磁盘恢复而结束，尾部记录可能丢失。
 - 资源上限：队列 1024 条、聚合表 256 条、单文件 5 MB、总量 25 MB、保留期 14 天、
   查询 20 万行/400 ms、导出 5000 条。**内存不随运行时间增长**。
 - 前端：队列 128 条、每批 20 条、500 ms 间隔、最多 4 个在途批次；溢出优先丢
   DEBUG/INFO 并本地计数（`clientDiagnosticsStats()`）。
 
 ## 11. 错误归属与去重（前端）
+
+主窗口和完整工作台在挂载 React 前安装全局异常处理器。工作台的回调异常与未处理的
+Promise 拒绝分别记录为 `ui/uncaught_error` 和 `ui/unhandled_rejection`，窗口标识为
+`workspace`。工作台打开时同步详细诊断模式，窗口关闭时尽力发出队列中的尾批。
 
 一次真实失败只归属**一个主要诊断事件**：
 
@@ -267,7 +280,7 @@ IPC 查询参数使用 camelCase（项目参数规范）。
 
 ## 15. 已知限制
 
-- 前端队列在进程被强杀时最多丢 500 ms 的尾部事件；正常退出会尽力 flush。
+- 前端按 500 ms 周期调度发送；进程被强制终止时，排队和传输中的尾部事件都可能丢失。
 - 日志目录被外部持续占用（杀毒/索引器）时轮转可能失败：此时继续追加到同一文件，
   受总量上限保护，但单文件可能超过 5 MB。
 - 聚合会把"相同指纹的高频噪声"合并为计数；需要逐条排查时用 `operation_id` 或详细诊断模式。
@@ -275,13 +288,9 @@ IPC 查询参数使用 camelCase（项目参数规范）。
   校验只覆盖已接入的两条路径（设置持久化、导航布局）。
 - **panic 记录是最小化的**：只含脱敏消息、`文件名:行号` 与线程名，**不含栈回溯全文**
   （栈里可能有用户目录与业务对象）。需要完整栈时用开发构建复现。
-- **panic hook 只覆盖桌面端 Rust 侧**；Android 端目前**没有**崩溃捕获，也没有本地日志落盘
-  （见 `docs/architecture/unified-observability-design.md` §5 的补齐计划）。
-  > **更正（2026-11-20，logging-phase2）**：Android 侧已新增 `CrashHandler.kt` 与
-  > `FileLogSink.kt`（本地滚动文件 + 崩溃写文件并委托原 handler），JVM/JS 单测通过；并已在
-  > vivo V2323A / Android 16 真机验证崩溃文件落盘（`am crash` 生成 650 B 文件、10 帧、无敏感
-  > 路径）与重启恢复。Release 非 debuggable/无 root，包内文件内容未直接读取；7 天清理、低电量/
-  > 不同 ROM 未测。详见 §25.5。
+- 桌面 Rust panic hook 尽力将事件放入诊断队列，进程异常终止前可能来不及写盘。
+  Android 使用独立的 `FileLogSink` 在本机轮转日志，由 `CrashHandler` 写入崩溃文件后
+  委托原异常处理器。设备验证范围见 §25.5。
 - 日志保留期固定 14 天，**不可由用户配置**——保留期是「过期现场」的时间窗，调大只会让
   过期现场堆积，调小会让跨天问题无法复现。
 
@@ -294,8 +303,8 @@ IPC 查询参数使用 camelCase（项目参数规范）。
    `attach_filter_reload` 真正切换：正常 `info`，详细 `info,task_dock_lib=debug`
    （`RUST_LOG` 显式设置时始终以开发者意图为准）。仅本 crate 放开 DEBUG，第三方库仍不落盘。
 3. **刷盘结果**：`flush_blocking() -> FlushOutcome { flushed, timed_out, queue_full }`；入队
-   有界（300ms）+ 回执有界（2s）。导出把结果写进报告（`flushed`/`flushIssue`/`complete`），
-   不完整时如实标注。
+   有界（300ms）+ 回执有界（2s）。导出 IPC 返回 `flushed`、`flushIssue` 和 `complete`。
+   当前报告文件的完整性字段见 §9。
 4. **清理生命周期**：单飞（并发返回 `CONFLICT`）+ 有界入队 + 回执超时后**请求取消**；
    写线程在开始删除前检查取消标记，因此不会出现"界面失败、稍后静默删除"。
    `ClearOutcome.completed` 明确区分"已执行"与"未执行"。
@@ -728,6 +737,10 @@ ErrorBoundary）在 250ms 指纹窗口内只抑制事件本身，被抑制次数
 `docs/acceptance/logging-phase2-acceptance-report.md` 等三份报告。
 
 ### 25.1 `trace_id` 规则
+
+诊断中心支持从记录详情打开追踪链，也可输入追踪 ID 查询。刷新和导出沿用当前链路。
+旧日志仍可用操作 ID 查询。此次 IPC 新增可选参数 `traceId`，报告 JSON 新增布尔字段
+`truncated` 和 `complete`，沿用原 schema 标识。**Breaking Change: No**。
 
 - **形态**：16 位小写 hex（`^[0-9a-f]{16}$`）；生成方为前端入口或 Rust 命令入口。
 - **校验**：任何外部传入（前端 IPC、移动端回传、MCP 客户端）统一过

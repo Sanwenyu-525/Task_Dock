@@ -5,7 +5,7 @@
 //!   API；前端不重写日志扫描、聚合、恢复判定与导出逻辑。
 //! - **两种查询模式**：
 //!   1. 异常列表（默认）：`anomaliesOnly: true`，级别最低 WARN；
-//!   2. 操作链：只按 `operationId` 查询（不传 levels / anomaliesOnly），拿 DEBUG/INFO
+//!   2. 操作链：只按 `operationId` 或 `traceId` 查询（不传 levels / anomaliesOnly），拿 DEBUG/INFO
 //!      全量事件并按时间升序渲染。列表筛选条件绝不带入操作链查询。
 //! - **按需加载**：只在页面可见时请求一次；筛选/刷新/清理后显式再请求。
 //!   不注册定时器、不做后台轮询；页面隐藏时递增请求序号丢弃在途响应。
@@ -96,7 +96,8 @@ const INITIAL_FILTER: FilterDraft = {
 
 /** 操作链视图状态：`matched` 用于说明命中数，`items` 已按时间升序。 */
 interface ChainState {
-  operationId: string;
+  id: string;
+  kind: "operationId" | "traceId";
   items: DiagnosticEventRecord[];
   matched: number;
   truncated: boolean;
@@ -254,6 +255,7 @@ export default function DiagnosticsCenterPanel() {
   const [cleared, setCleared] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [chain, setChain] = useState<ChainState | null>(null);
+  const [traceDraft, setTraceDraft] = useState("");
   const [view, setView] = useState<DiagnosticsView>("runtime");
   const [exportOpen, setExportOpen] = useState(false);
   const [exportFilter, setExportFilter] = useState<DiagnosticQuery>({});
@@ -378,17 +380,18 @@ export default function DiagnosticsCenterPanel() {
   function onRefresh() {
     setCleared(false);
     if (chain) {
-      void openChain(chain.operationId);
+      void openChain(chain.id, chain.kind);
       return;
     }
     void load(offset);
   }
 
-  /** 操作链查询：只按 operationId，绝不带列表的 levels / anomaliesOnly / 时间范围。 */
-  async function openChain(operationId: string) {
+  /** 链查询只使用当前关联标识，不带列表的 levels / anomaliesOnly / 时间范围。 */
+  async function openChain(id: string, kind: ChainState["kind"] = "operationId") {
     const seq = ++chainSeq.current;
     setChain({
-      operationId,
+      id,
+      kind,
       items: [],
       matched: 0,
       truncated: false,
@@ -398,13 +401,14 @@ export default function DiagnosticsCenterPanel() {
     });
     try {
       const next = await diagnosticsQuery({
-        operationId,
+        [kind]: id,
         limit: CHAIN_LIMIT,
         offset: 0,
       });
       if (seq !== chainSeq.current) return;
       setChain({
-        operationId,
+        id,
+        kind,
         items: sortByTimeAsc(next.items),
         matched: next.matched,
         truncated: next.truncated,
@@ -415,7 +419,8 @@ export default function DiagnosticsCenterPanel() {
     } catch (e) {
       if (seq !== chainSeq.current) return;
       setChain({
-        operationId,
+        id,
+        kind,
         items: [],
         matched: 0,
         truncated: false,
@@ -526,7 +531,9 @@ export default function DiagnosticsCenterPanel() {
   async function onCopyChainSummary() {
     if (!chain || chain.items.length === 0) return;
     const lines = [
-      t("diagnosticsCenter.chain.copyTitle", { operationId: chain.operationId }),
+      chain.kind === "traceId"
+        ? t("diagnosticsCenter.chain.copyTraceTitle", { traceId: chain.id })
+        : t("diagnosticsCenter.chain.copyTitle", { operationId: chain.id }),
     ];
     for (const item of chain.items) {
       lines.push(
@@ -578,10 +585,10 @@ export default function DiagnosticsCenterPanel() {
   /** 点导出：先进入预览确认对话框；预览只读不落盘，确认后才真正导出。 */
   function onExport() {
     setActionError(null);
-    // 链视图下导出当前操作链（只按 operationId），列表视图才带列表筛选。
+    // 链视图下导出当前关联标识，列表视图才带列表筛选。
     let filter: DiagnosticQuery;
     if (chain) {
-      filter = { operationId: chain.operationId };
+      filter = { [chain.kind]: chain.id };
     } else {
       filter = buildListFilter(applied);
       delete filter.offset;
@@ -751,12 +758,33 @@ export default function DiagnosticsCenterPanel() {
                 <span>{t("diagnosticsCenter.list.chain")}</span>
               </button>
             </dd>
+          ) : item.trace_id ? (
+            <dd className="diag-center-mono">{t("diagnosticsCenter.list.none")}</dd>
           ) : (
             <dd className="diag-center-detail-note">
               {t("diagnosticsCenter.list.noOperation")}
             </dd>
           )}
         </div>
+        {item.trace_id && (
+          <div className="diag-center-detail diag-center-detail-wide">
+            <dt>{t("diagnosticsCenter.list.trace")}</dt>
+            <dd className="diag-center-op">
+              <span className="diag-center-mono diag-center-ellipsis" data-tip={item.trace_id}>
+                {item.trace_id}
+              </span>
+              {renderCopyButton(item.trace_id, t("diagnosticsCenter.list.trace"))}
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => void openChain(item.trace_id!, "traceId")}
+              >
+                <Link2 size={11} aria-hidden="true" />
+                <span>{t("diagnosticsCenter.list.traceChain")}</span>
+              </button>
+            </dd>
+          </div>
+        )}
         <div className="diag-center-detail">
           <dt>{t("diagnosticsCenter.list.session")}</dt>
           <dd className="diag-center-op">
@@ -864,16 +892,18 @@ export default function DiagnosticsCenterPanel() {
         <div className="diag-center-chain-meta">
           <span
             className="diag-center-mono diag-center-ellipsis"
-            data-tip={chain.operationId}
+            data-tip={chain.id}
           >
-            {chain.operationId}
+            {chain.id}
           </span>
           <button
             type="button"
             className="icon-btn sm"
-            aria-label={t("diagnosticsCenter.chain.copy")}
-            data-tip={t("diagnosticsCenter.chain.copy")}
-            onClick={() => void onCopyOperation(chain.operationId)}
+            aria-label={t(chain.kind === "traceId" ? "diagnosticsCenter.chain.copyTrace" : "diagnosticsCenter.chain.copy")}
+            data-tip={t(chain.kind === "traceId" ? "diagnosticsCenter.chain.copyTrace" : "diagnosticsCenter.chain.copy")}
+            onClick={() => void (chain.kind === "traceId"
+              ? copyText(chain.id, t("common.copied"))
+              : onCopyOperation(chain.id))}
           >
             <Copy size={11} aria-hidden="true" />
           </button>
@@ -905,7 +935,7 @@ export default function DiagnosticsCenterPanel() {
             <button
               type="button"
               className="btn sm"
-              onClick={() => void openChain(chain.operationId)}
+              onClick={() => void openChain(chain.id, chain.kind)}
             >
               {t("common.retry")}
             </button>
@@ -957,6 +987,9 @@ export default function DiagnosticsCenterPanel() {
                     <span className="diag-center-timeline-body">
                       <span className="diag-center-timeline-line">
                         <span className={levelClass(item.level)}>{item.level}</span>
+                        {chain.kind === "traceId" && (
+                          <span className="diag-center-timeline-stage">{item.source} · {item.module}/{item.action}</span>
+                        )}
                         {item.stage && (
                           <span className="diag-center-timeline-stage">{item.stage}</span>
                         )}
@@ -1376,6 +1409,37 @@ export default function DiagnosticsCenterPanel() {
                     />
                   </div>
                 </div>
+                <form
+                  className="diag-center-field"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (traceDraft.trim()) void openChain(traceDraft.trim(), "traceId");
+                  }}
+                >
+                  <label className="diag-center-field-label" htmlFor={`${advancedId}-trace`}>
+                    {t("diagnosticsCenter.filter.trace")}
+                  </label>
+                  <input
+                    id={`${advancedId}-trace`}
+                    name="traceId"
+                    className="diag-center-input diag-center-mono"
+                    type="text"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={traceDraft}
+                    placeholder={t("diagnosticsCenter.filter.tracePlaceholder")}
+                    onChange={(event) => setTraceDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                        event.preventDefault();
+                      }
+                    }}
+                  />
+                  <button type="submit" className="btn sm" disabled={!traceDraft.trim()}>
+                    {t("diagnosticsCenter.list.traceChain")}
+                  </button>
+                </form>
               </div>
             )}
           </section>

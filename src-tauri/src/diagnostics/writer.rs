@@ -26,13 +26,17 @@ use super::{
 /// 写线程消息。
 pub(crate) enum Msg {
     Event(Box<DiagnosticEvent>),
-    Flush(SyncSender<()>),
+    Flush(SyncSender<bool>),
     Clear {
         ack: SyncSender<Result<u64, String>>,
         /// 调用方超时后置位：写线程在开始删除前检查，避免"提示失败却删了"。
         cancelled: Arc<AtomicBool>,
     },
-    Shutdown,
+    #[cfg(test)]
+    Pause {
+        entered: SyncSender<()>,
+        resume: Receiver<()>,
+    },
 }
 
 /// 批次 flush 间隔：最多丢 200ms 的尾部日志，换来不做逐条写系统调用。
@@ -67,13 +71,14 @@ pub(crate) fn run(
 ) {
     let mut writer = Writer::new(dir, cfg, counters, diag);
     writer.startup();
+    let mut next_tick = Instant::now() + FLUSH_INTERVAL;
     loop {
-        match rx.recv_timeout(FLUSH_INTERVAL) {
+        match rx.recv_timeout(next_tick.saturating_duration_since(Instant::now())) {
             Ok(Msg::Event(event)) => writer.push(*event),
             Ok(Msg::Flush(ack)) => {
                 writer.flush_pending();
-                writer.flush_file();
-                let _ = ack.send(());
+                let flushed = writer.flush_file();
+                let _ = ack.send(flushed);
             }
             Ok(Msg::Clear { ack, cancelled }) => {
                 // 取消检查放在清理前：调用方超时后不再执行任何文件删除。
@@ -84,15 +89,21 @@ pub(crate) fn run(
                 };
                 let _ = ack.send(result);
             }
-            Ok(Msg::Shutdown) => {
-                writer.finish();
-                break;
+            #[cfg(test)]
+            Ok(Msg::Pause { entered, resume }) => {
+                let _ = entered.send(());
+                let _ = resume.recv();
             }
-            Err(RecvTimeoutError::Timeout) => writer.tick(),
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 writer.finish();
                 break;
             }
+        }
+        // 使用独立 deadline，而不是等待队列连续空闲 200ms；持续入队也必须刷盘。
+        if Instant::now() >= next_tick {
+            writer.tick();
+            next_tick = Instant::now() + FLUSH_INTERVAL;
         }
     }
 }
@@ -105,7 +116,8 @@ struct Writer {
     out: Option<BufWriter<File>>,
     bytes_in_file: u64,
     dirty: bool,
-    last_flush: Instant,
+    /// 已接收内容出现不可恢复的写入丢失；清理成功前不能再声称刷盘完整。
+    write_failed: bool,
     last_stderr: Option<Instant>,
     retry_after: Option<Instant>,
     agg: Aggregator,
@@ -126,7 +138,6 @@ impl Writer {
         diag: Arc<Diagnostics>,
     ) -> Self {
         let agg = Aggregator::new(cfg.agg_capacity, cfg.agg_window);
-        let now = Instant::now();
         Self {
             dir,
             cfg,
@@ -135,7 +146,7 @@ impl Writer {
             out: None,
             bytes_in_file: 0,
             dirty: false,
-            last_flush: now,
+            write_failed: false,
             last_stderr: None,
             retry_after: None,
             agg,
@@ -188,12 +199,14 @@ impl Writer {
             .unwrap_or(false)
         {
             // 磁盘/权限错误退避期内直接丢弃，避免错误风暴；已计入 dropped。
+            self.write_failed = true;
             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
             return;
         }
         let mut line = match serde_json::to_string(event) {
             Ok(text) => text,
             Err(e) => {
+                self.write_failed = true;
                 self.counters.dropped.fetch_add(1, Ordering::Relaxed);
                 self.fail(format!("诊断事件序列化失败: {e}"));
                 return;
@@ -203,6 +216,7 @@ impl Writer {
 
         if self.out.is_none() {
             if let Err(e) = self.open_active() {
+                self.write_failed = true;
                 self.counters.dropped.fetch_add(1, Ordering::Relaxed);
                 self.fail_io(format!("重新打开活动日志失败: {e}"), &e);
                 self.retry_after = Some(Instant::now() + ERROR_BACKOFF);
@@ -224,11 +238,13 @@ impl Writer {
         if self.rotate_degraded
             && degraded_should_drop(event.level, self.bytes_in_file, line.len() as u64)
         {
+            self.write_failed = true;
             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
             return;
         }
 
         let Some(out) = self.out.as_mut() else {
+            self.write_failed = true;
             self.counters.dropped.fetch_add(1, Ordering::Relaxed);
             return;
         };
@@ -239,6 +255,7 @@ impl Writer {
                 self.dirty = true;
             }
             Err(e) => {
+                self.write_failed = true;
                 self.counters.dropped.fetch_add(1, Ordering::Relaxed);
                 self.out = None;
                 self.fail_io(format!("写入诊断日志失败: {e}"), &e);
@@ -247,17 +264,17 @@ impl Writer {
         }
     }
 
-    fn flush_file(&mut self) {
+    fn flush_file(&mut self) -> bool {
         if !self.dirty {
-            return;
+            return self.out.is_some() && !self.write_failed;
         }
         if let Some(out) = self.out.as_mut() {
             match out.flush() {
                 Ok(()) => {
                     self.dirty = false;
-                    self.last_flush = Instant::now();
                 }
                 Err(e) => {
+                    self.write_failed = true;
                     self.out = None;
                     self.dirty = false;
                     self.fail_io(format!("刷新诊断日志失败: {e}"), &e);
@@ -265,6 +282,7 @@ impl Writer {
                 }
             }
         }
+        self.out.is_some() && !self.write_failed
     }
 
     /// 刷出所有待写内容（包括聚合表的摘要行）。
@@ -286,7 +304,7 @@ impl Writer {
                 .fetch_add(u64::from(summary.count), Ordering::Relaxed);
             self.write_line(&summary);
         }
-        if self.dirty && now.duration_since(self.last_flush) >= FLUSH_INTERVAL {
+        if self.dirty {
             self.flush_file();
         }
     }
@@ -491,6 +509,8 @@ impl Writer {
         self.bytes_in_file = 0;
         self.dirty = false;
         if failures.is_empty() {
+            self.write_failed = false;
+            self.retry_after = None;
             Ok(removed)
         } else {
             Err(format!(
@@ -535,6 +555,10 @@ impl Writer {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "writer_lifecycle_tests.rs"]
+mod lifecycle_tests;
 
 /// 测试专用：直接构造写线程状态并执行一次清理（验证取消标记不影响文件）。
 #[cfg(test)]
@@ -709,13 +733,14 @@ impl Aggregator {
     }
 }
 
-/// 只有“高频可恢复噪声”才聚合：WARN/ERROR、无操作 ID、失败态、带错误码或文案。
+/// 只有“高频可恢复噪声”才聚合：WARN/ERROR、无操作/链路 ID、失败态、带错误码或文案。
 ///
-/// 用户主动操作的失败一定带 `operation_id`，因此永远不会被合并；
+/// 带 `operation_id` 或 `trace_id` 的失败永远不会被合并，确保每条链路能独立找回；
 /// CRITICAL（数据一致性）也从不聚合，每次发生都必须独立可见。
 fn eligible(event: &DiagnosticEvent) -> bool {
     matches!(event.level, DiagLevel::Warn | DiagLevel::Error)
         && event.operation_id.is_none()
+        && event.trace_id.is_none()
         && matches!(event.status, None | Some(DiagStatus::Failed))
         && event.event != "aggregated"
         && (event.error_code.is_some() || event.message.is_some())

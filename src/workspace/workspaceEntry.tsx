@@ -17,6 +17,8 @@ import { createRoot } from "react-dom/client";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { bootFail, bootInit, bootStage } from "../boot/bootProtocol";
 import { initLocale } from "../i18n";
+import { installGlobalErrorHandlers } from "../lib/globalErrors";
+import { installDiagnosticsFlushHooks } from "../lib/diagnostics";
 import { setWindowHostRole } from "../lib/windowHost";
 import { installFeatureRegistry } from "../lib/featureRegistry";
 import { installNativeDragBridge } from "../lib/dragCursorSession";
@@ -38,6 +40,8 @@ bootStage("modules");
 // 宿主角色必须在挂载前确定：业务页面（useFullViewVisible 等）据此判断自己
 // 运行在唯一大型工作台，而不是主窗口的贴边/胶囊状态机里。
 bootInit("setWindowHostRole", () => setWindowHostRole("workbench"));
+bootInit("installGlobalErrorHandlers", installGlobalErrorHandlers);
+bootInit("installDiagnosticsFlushHooks", installDiagnosticsFlushHooks);
 // 工作台是功能最多的窗口：注册表只登记元数据，页面代码在首次进入时才下载。
 bootInit("installFeatureRegistry", () => installFeatureRegistry());
 // 顶栏 `data-tauri-drag-region="deep"` 的拖拽光标会话需要原生相位：Rust
