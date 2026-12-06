@@ -236,7 +236,7 @@ export async function verifyDailyWriting({ workspace, check, until, visible, rea
     const first = await character("测绘员甲");
     const second = await character("守塔人乙");
     const { relation } = await invoke("novel_character_relation_save", { projectId, fromCharacterId: first.id,
-      toCharacterId: second.id, relationType: "friend", description: "保管同一张海图", expectedRevision: 0 });
+      toCharacterId: second.id, relationType: "friend", description: "保管同一张海图" });
     const scope = { projectId, entityType: "character", entityId: second.id, chapterId: secondId };
     const { refsRevision } = await invoke("novel_entity_ref_list", scope);
     await invoke("novel_entity_ref_add", { ...scope, appearanceType: "on_stage", note: "本章交出海图", expectedRevision: refsRevision });

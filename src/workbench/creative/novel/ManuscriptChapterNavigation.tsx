@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { MouseEvent } from "react";
 import type { ManuscriptIssueReturnTarget } from "../types";
 
 export interface ManuscriptIssueReturn {
@@ -16,6 +17,11 @@ export interface ManuscriptCrossModuleActionsProps {
   disabled: boolean;
 }
 
+function keepEditorFocused(event: MouseEvent<HTMLButtonElement>) {
+  // 模块切换本身会等正文落盘，避免按下按钮时先触发失焦保存并移动顶栏。
+  if (event.button === 0) event.preventDefault();
+}
+
 export function ManuscriptCrossModuleActions({
   chapterId,
   issueReturn,
@@ -28,12 +34,12 @@ export function ManuscriptCrossModuleActions({
     <>
       {onOpenRevisions && chapterId && (
         <button type="button" className="ws-btn" disabled={disabled}
-          onClick={() => onOpenRevisions(chapterId)}>版本与差异</button>
+          onMouseDown={keepEditorFocused} onClick={() => onOpenRevisions(chapterId)}>版本与差异</button>
       )}
       {onOpenOutline && <button type="button" className="ws-btn" disabled={archived || disabled}
-        onClick={onOpenOutline}>按大纲写下一章</button>}
+        onMouseDown={keepEditorFocused} onClick={onOpenOutline}>按大纲写下一章</button>}
       {issueReturn && chapterId === issueReturn.chapterId && (
-        <button type="button" className="ws-btn" disabled={disabled} onClick={issueReturn.onReturn}>
+        <button type="button" className="ws-btn" disabled={disabled} onMouseDown={keepEditorFocused} onClick={issueReturn.onReturn}>
           {issueReturn.target.moduleId === "review" ? "返回审校问题" : "返回连续性问题"}
         </button>
       )}
