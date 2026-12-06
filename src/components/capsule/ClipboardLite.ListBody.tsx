@@ -28,7 +28,7 @@ interface ClipboardLiteListBodyProps {
   onOpenFull: () => void;
   onOpenView: (view: ClipboardLiteView) => void;
   onPasteGroup: (group: ClipboardGroup) => void;
-  onCopyGroup: (id: string) => void;
+  onCopyGroup: (group: ClipboardGroup) => void;
   onCopyItem: (id: string) => void;
   onCopySwitch: (item: ClipboardItem) => void;
 }

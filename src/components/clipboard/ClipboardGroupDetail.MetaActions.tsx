@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { ClipboardGroup } from "../../lib/bridge";
 import type { CopyPreflight } from "../../lib/clipboardUi";
-import { formatBytes, groupModeLabel, groupStatusLabel } from "../../lib/clipboardUi";
+import { formatBytes, groupFamily, groupModeLabel, groupStatusLabel } from "../../lib/clipboardUi";
 import type { LinkTask } from "./types";
 
 export interface ClipboardGroupMetaActionsProps {
@@ -50,6 +50,28 @@ export default function ClipboardGroupMetaActions({
   onCancelRename,
   onToggleTidy,
 }: ClipboardGroupMetaActionsProps) {
+  const imageGroup = groupFamily(group) === "image";
+  const copyRichButton = (
+    <button
+      className="btn sm"
+      onClick={onCopyRich}
+      disabled={busy !== null}
+      data-tip="按分组顺序复制为富文本，目标应用需要支持粘贴富文本图片"
+    >
+      <Copy size={11} /> 复制富文本
+    </button>
+  );
+  const copyFilesButton = (
+    <button
+      className="btn sm"
+      onClick={onCopyFiles}
+      disabled={busy !== null}
+      data-tip={imageGroup ? "以图片文件复制整组，可在支持附件粘贴的应用中使用" : "把文件与原图作为文件列表复制"}
+    >
+      <Files size={11} /> {imageGroup ? "复制整组图片" : "复制文件"}
+    </button>
+  );
+
   return (
     <>
       <div className="clip-detail-meta">
@@ -69,28 +91,14 @@ export default function ClipboardGroupMetaActions({
 
       {preflight.warnings.length > 0 && (
         <div className="clip-hint clip-copy-preflight" aria-label="整组复制预检">
-          整组 {group.item_count} 项 · 总计 {formatBytes(preflight.totalBytes)}。
+          富文本预检 · 整组 {group.item_count} 项 · 总计 {formatBytes(preflight.totalBytes)}。
           {preflight.warnings.join("；")}。
         </div>
       )}
 
       <div className="clip-group-actions">
-        <button
-          className="btn sm"
-          onClick={onCopyRich}
-          disabled={busy !== null}
-          data-tip="按分组顺序复制为富文本；图片受 6 MB 内嵌上限约束"
-        >
-          <Copy size={11} /> 复制富文本
-        </button>
-        <button
-          className="btn sm"
-          onClick={onCopyFiles}
-          disabled={busy !== null}
-          data-tip="仅把文件类条目作为文件列表复制；图片与文字不会变成文件"
-        >
-          <Files size={11} /> 复制文件
-        </button>
+        {imageGroup ? copyFilesButton : copyRichButton}
+        {imageGroup ? copyRichButton : copyFilesButton}
         <button className="btn sm" onClick={onOpenPaste} disabled={busy !== null || group.items.length === 0}>
           <Play size={11} /> 逐项粘贴
         </button>

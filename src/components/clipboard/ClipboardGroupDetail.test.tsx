@@ -145,6 +145,25 @@ afterEach(() => {
 });
 
 describe("分组详情", () => {
+  it("纯图片组的主操作通过文件模式复制，富文本仍可单独选择", async () => {
+    const user = userEvent.setup();
+    bridge.clipboardGroup.mockResolvedValue(
+      makeGroup([makeItem(0, { kind: "image" }), makeItem(1, { kind: "image" })]),
+    );
+    bridge.clipboardCopyGroupFiles.mockResolvedValue({ mode: "files", bytes: 36, warnings: [], item_count: 2 });
+    bridge.clipboardCopyGroupRich.mockResolvedValue({ mode: "html", bytes: 36, warnings: [], item_count: 2 });
+    render(<ClipboardGroupDetail groupId="g1" {...noProps} />);
+
+    const copyImages = await screen.findByRole("button", { name: "复制整组图片" });
+    const copyRich = screen.getByRole("button", { name: "复制富文本" });
+    expect(copyImages.nextElementSibling).toBe(copyRich);
+    await user.click(copyImages);
+    expect(bridge.clipboardCopyGroupFiles).toHaveBeenCalledExactlyOnceWith("g1");
+    expect(bridge.clipboardCopyGroupRich).not.toHaveBeenCalled();
+    await user.click(copyRich);
+    expect(bridge.clipboardCopyGroupRich).toHaveBeenCalledExactlyOnceWith("g1");
+  });
+
   it("默认只保留主操作，移除误分组条目的入口常驻", async () => {
     render(<ClipboardGroupDetail groupId="g1" {...noProps} />);
     await screen.findByText("截图集合");

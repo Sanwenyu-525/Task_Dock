@@ -15,7 +15,7 @@ interface ClipboardLiteGroupRowProps {
   copiedId: string | null;
   onPreview: (group: ClipboardGroup) => void;
   onPaste: (group: ClipboardGroup) => void;
-  onCopy: (id: string) => void;
+  onCopy: (group: ClipboardGroup) => void;
 }
 
 export default function ClipboardLiteGroupRow({
@@ -99,7 +99,7 @@ export default function ClipboardLiteGroupRow({
         type="button"
         className={`cap-mini is-icon${copiedId === g.id ? " is-ok" : ""}`}
         aria-label={t("capsule.clipboard.copyGroupAria", { name })}
-        onClick={() => void onCopy(g.id)}
+        onClick={() => void onCopy(g)}
       >
         {copiedId === g.id ? (
           <Check size={13} strokeWidth={2.6} aria-hidden="true" />

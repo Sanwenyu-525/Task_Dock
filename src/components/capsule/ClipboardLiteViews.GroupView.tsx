@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import type { ClipboardGroup, ClipboardGroupPage, ClipboardItem } from "../../lib/bridge";
+import { groupFamily } from "../../lib/clipboardUi";
 import { normalizeError } from "../../lib/errors";
 import { ClipboardThumb } from "../clipboard/Media";
 import { useFocusRestore, useOverlayLayer } from "../ui/overlay";
@@ -27,11 +28,12 @@ export function ClipboardLiteGroupView({
   onOpenImage,
 }: LiteViewProps & {
   group: ClipboardGroup;
-  onCopyGroup: (id: string) => Promise<boolean>;
+  onCopyGroup: (group: ClipboardGroup) => Promise<boolean>;
   onPasteGroup: (group: ClipboardGroup) => void;
   onOpenImage: (item: ClipboardItem, index: number, sequence: LiteImageSequence) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const imageGroup = groupFamily(group) === "image";
   useFocusRestore(true);
   useOverlayLayer("sublayer", true, onBack, rootRef);
   const [page, setPage] = useState<ClipboardGroupPage | null>(null);
@@ -143,9 +145,10 @@ export function ClipboardLiteGroupView({
             <button
               type="button"
               className="cap-mini"
-              onClick={() => void onCopyGroup(group.id)}
+              data-tip={imageGroup ? "以图片文件复制整组，可在支持附件粘贴的应用中使用" : "复制整组（富文本）"}
+              onClick={() => void onCopyGroup(group)}
             >
-              复制整组
+              {imageGroup ? "复制整组图片" : "复制整组"}
             </button>
             <button type="button" className="cap-link" onClick={onOpenFull}>
               完整剪贴板

@@ -22,6 +22,7 @@ const clipboardView = vi.fn();
 const clipboardGroupPage = vi.fn();
 const clipboardGroupItemPosition = vi.fn();
 const clipboardCopyItem = vi.fn();
+const clipboardCopyGroupFiles = vi.fn();
 const clipboardCopyGroupRich = vi.fn();
 const clipboardStatus = vi.fn();
 const clipboardItem = vi.fn();
@@ -37,6 +38,7 @@ vi.mock("../../lib/bridge", () => ({
   clipboardGroupPage: (...a: unknown[]) => clipboardGroupPage(...a),
   clipboardGroupItemPosition: (...a: unknown[]) => clipboardGroupItemPosition(...a),
   clipboardCopyItem: (...a: unknown[]) => clipboardCopyItem(...a),
+  clipboardCopyGroupFiles: (...a: unknown[]) => clipboardCopyGroupFiles(...a),
   clipboardCopyGroupRich: (...a: unknown[]) => clipboardCopyGroupRich(...a),
   clipboardStatus: (...a: unknown[]) => clipboardStatus(...a),
   clipboardItem: (...a: unknown[]) => clipboardItem(...a),
@@ -113,6 +115,7 @@ beforeEach(() => {
   clipboardGroupPage.mockReset();
   clipboardGroupItemPosition.mockReset();
   clipboardCopyItem.mockReset();
+  clipboardCopyGroupFiles.mockReset();
   clipboardCopyGroupRich.mockReset();
   clipboardStatus.mockReset();
   clipboardItem.mockReset();
@@ -144,6 +147,7 @@ beforeEach(() => {
     captureAllowed: true,
   });
   clipboardCopyItem.mockResolvedValue({ mode: "text", bytes: 1, warnings: [], sequence: 1 });
+  clipboardCopyGroupFiles.mockResolvedValue({ mode: "files", bytes: 1, warnings: [], sequence: 1 });
   clipboardCopyGroupRich.mockResolvedValue({ mode: "text", bytes: 1, warnings: [], sequence: 1 });
   clipboardThumb.mockResolvedValue(null);
   clearGroupPageCache();
@@ -551,8 +555,9 @@ describe("A4 截图组有界预览", () => {
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await screen.findByRole("button", { name: "查看截图组第 1 张图片" });
 
-    fireEvent.click(screen.getByRole("button", { name: "复制整组" }));
-    await waitFor(() => expect(clipboardCopyGroupRich).toHaveBeenCalledWith("lite-group-c"));
+    fireEvent.click(screen.getByRole("button", { name: "复制整组图片" }));
+    await waitFor(() => expect(clipboardCopyGroupFiles).toHaveBeenCalledWith("lite-group-c"));
+    expect(clipboardCopyGroupRich).not.toHaveBeenCalled();
   });
 
   it("9 张不是真实全部：明确剩余数量，按页加载更多后显示全部且返回保留", async () => {
@@ -668,10 +673,15 @@ describe("A4 截图组有界预览", () => {
       paste.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
+    fireEvent.click(copy);
+    await waitFor(() => expect(clipboardCopyGroupFiles).toHaveBeenCalledExactlyOnceWith(g.id));
+    expect(clipboardCopyGroupRich).not.toHaveBeenCalled();
+
     fireEvent.click(paste);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ tab: "clipboard", sub: "paste-group", objectId: "lite-group-paste" }));
     expect(useUiStore.getState().clipboardPasteRequest).toBeNull();
     expect(useUiStore.getState().tab).toBe("tasks");
+
   });
   it("工作台有草稿待确认或取消时，主窗不提前写粘贴意图", async () => {
     const g = group({ id: "lite-group-nav", name: "截图组 导航", image_count: 2, item_count: 2 });

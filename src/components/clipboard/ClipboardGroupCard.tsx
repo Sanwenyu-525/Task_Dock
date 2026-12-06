@@ -74,6 +74,7 @@ export default function ClipboardGroupCard({
 
   const counts = groupKindCounts(group);
   const family = groupFamily(group);
+  const imageGroup = family === "image";
   const composition = groupComposition(group);
   const compact = useCompactViewport(cardRef);
   const covers = (group.cover_items ?? []).slice(0, compact ? 1 : COVER_LIMIT);
@@ -115,11 +116,11 @@ export default function ClipboardGroupCard({
 
   const moreItems = [
     {
-      key: "copy-files",
-      label: "复制文件路径（整组）",
-      icon: <Files size={12} aria-hidden="true" />,
+      key: imageGroup ? "copy-rich" : "copy-files",
+      label: imageGroup ? "复制为富文本" : "复制文件（整组）",
+      icon: imageGroup ? <Copy size={12} aria-hidden="true" /> : <Files size={12} aria-hidden="true" />,
       disabled: locked,
-      onSelect: onCopyFiles,
+      onSelect: imageGroup ? onCopyRich : onCopyFiles,
     },
     {
       key: "pinned",
@@ -253,12 +254,12 @@ export default function ClipboardGroupCard({
         )}
         <button
           className="btn sm clip-copy-btn"
-          data-tip="复制整组（富文本）"
-          aria-label="复制整组内容"
-          onClick={onCopyRich}
+          data-tip={imageGroup ? "以图片文件复制整组，可在支持附件粘贴的应用中使用" : "复制整组（富文本）"}
+          aria-label={imageGroup ? undefined : "复制整组内容"}
+          onClick={imageGroup ? onCopyFiles : onCopyRich}
           disabled={locked}
         >
-          <Copy size={12} aria-hidden="true" /> 复制整组
+          <Copy size={12} aria-hidden="true" /> {imageGroup ? "复制整组图片" : "复制整组"}
         </button>
         {/* 逐项粘贴在复制右侧：与工具面板截图组行的操作顺序一致。 */}
         <button

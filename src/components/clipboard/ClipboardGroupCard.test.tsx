@@ -177,7 +177,7 @@ describe("ClipboardGroupCard 预览", () => {
         item_count: 2,
       }),
     );
-    fireEvent.keyDown(screen.getByRole("button", { name: "复制整组内容" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "复制整组图片" }), { key: "Enter" });
     expect(onDetail).not.toHaveBeenCalled();
   });
 
@@ -192,13 +192,13 @@ describe("ClipboardGroupCard 预览", () => {
     );
     expect(screen.getByRole("button", { name: "更多操作" })).toBeTruthy();
     // 高频入口直接可见：复制整组与逐项粘贴；详情由卡片主体承担，动作行不再重复。
-    expect(screen.getByRole("button", { name: "复制整组内容" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "复制整组图片" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "逐项粘贴" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "查看分组详情" })).toBeNull();
     expect(screen.queryByRole("button", { name: "删除分组" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
-    expect(await screen.findByText("复制文件路径（整组）")).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "复制为富文本" })).toBeTruthy();
     expect(screen.getByText("置顶分组")).toBeTruthy();
     expect(screen.getByText("收藏分组")).toBeTruthy();
     const del = screen.getByRole("menuitem", { name: /删除分组/ });

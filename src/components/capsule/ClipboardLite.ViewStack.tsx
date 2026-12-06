@@ -22,7 +22,7 @@ interface ClipboardLiteViewStackProps {
   onPushView: (view: ClipboardLiteView) => void;
   onOpenFull: () => void;
   onCopyItem: (id: string, what: string) => Promise<boolean>;
-  onCopyGroup: (id: string) => Promise<boolean>;
+  onCopyGroup: (group: ClipboardGroup) => Promise<boolean>;
   onPasteGroup: (group: ClipboardGroup) => void;
 }
 

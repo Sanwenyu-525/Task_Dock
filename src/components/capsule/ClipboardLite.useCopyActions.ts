@@ -6,11 +6,20 @@ import { useClipboardStore } from "../../store/useClipboardStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useLocale } from "../../hooks/useLocale";
 import {
+  clipboardCopyGroupFiles,
   clipboardCopyGroupRich,
   clipboardCopyItem,
+  type ClipboardGroup,
   type CopyReport,
 } from "../../lib/bridge";
+import { groupFamily } from "../../lib/clipboardUi";
 import { normalizeError } from "../../lib/errors";
+
+function copyGroupPayload(group: ClipboardGroup) {
+  return groupFamily(group) === "image"
+    ? clipboardCopyGroupFiles(group.id)
+    : clipboardCopyGroupRich(group.id);
+}
 
 export function useCopyActions(setCopied: (id: string) => void) {
   const { t } = useLocale();
@@ -65,10 +74,10 @@ export function useCopyActions(setCopied: (id: string) => void) {
     }
   };
 
-  const copyGroup = async (id: string) => {
+  const copyGroup = async (group: ClipboardGroup) => {
     try {
-      const r = await clipboardCopyGroupRich(id);
-      setCopied(id);
+      const r = await copyGroupPayload(group);
+      setCopied(group.id);
       const partial = copyPartialText(r);
       if (partial) showToast(partial, { kind: "info" });
     } catch (e) {
@@ -91,9 +100,9 @@ export function useCopyActions(setCopied: (id: string) => void) {
     }
   };
 
-  const copyDetailGroup = async (id: string): Promise<boolean> => {
+  const copyDetailGroup = async (group: ClipboardGroup): Promise<boolean> => {
     try {
-      const r = await clipboardCopyGroupRich(id);
+      const r = await copyGroupPayload(group);
       const partial = copyPartialText(r);
       showToast(
         partial ?? t("capsule.clipboard.copiedWhat", { what: t("capsule.clipboard.whatGroup") }),

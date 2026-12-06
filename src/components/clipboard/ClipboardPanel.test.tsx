@@ -550,6 +550,52 @@ describe("剪贴板主页面", () => {
     expect(await screen.findByText("调试截图")).toBeTruthy();
   });
 
+  it.each([
+    { name: "四张截图", imageCount: 4, expectedMode: "files" },
+    { name: "图片和文字", imageCount: 3, expectedMode: "html" },
+  ])("从分组卡复制$name时选择对应的剪贴板格式", async ({ name, imageCount, expectedMode }) => {
+    const user = userEvent.setup();
+    const group = {
+      id: "cg-copy",
+      name,
+      mode: "auto",
+      status: "closed",
+      favorite: false,
+      pinned: false,
+      created_at: "2026-10-29T00:00:00Z",
+      updated_at: "2026-10-29T00:00:00Z",
+      closed_at: null,
+      item_count: 4,
+      image_count: imageCount,
+      preview: "",
+      items: [],
+    };
+    bridge.clipboardView.mockResolvedValue({ ...makeView(), groups: [group] });
+    bridge.clipboardCopyGroupFiles.mockResolvedValue({
+      mode: "files", bytes: 50, warnings: [], sequence: 1, item_count: 4,
+    });
+    bridge.clipboardCopyGroupRich.mockResolvedValue({
+      mode: "html", bytes: 50, warnings: [], sequence: 1, item_count: 4,
+    });
+    render(<ClipboardPanel />);
+    await screen.findByText("第 0 条剪贴板预览");
+    await user.click(screen.getByRole("tab", { name: /分组/ }));
+    await user.click(await screen.findByRole("button", { name: /复制整组/ }));
+
+    const calls = expectedMode === "files"
+      ? [bridge.clipboardCopyGroupFiles, bridge.clipboardCopyGroupRich]
+      : [bridge.clipboardCopyGroupRich, bridge.clipboardCopyGroupFiles];
+    expect(calls[0]).toHaveBeenCalledExactlyOnceWith(group.id);
+    expect(calls[1]).not.toHaveBeenCalled();
+    expect(useUiStore.getState().toast?.message).toContain(expectedMode.toUpperCase());
+
+    if (expectedMode === "files") {
+      await openCardMenu(user);
+      await user.click(await screen.findByRole("menuitem", { name: "复制为富文本" }));
+      expect(bridge.clipboardCopyGroupRich).toHaveBeenCalledExactlyOnceWith(group.id);
+    }
+  });
+
   it("加载失败时显示错误并可重试", async () => {
     bridge.clipboardView.mockRejectedValueOnce(new Error("数据库暂时不可用"));
     render(<ClipboardPanel />);
