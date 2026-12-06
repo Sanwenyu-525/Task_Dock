@@ -845,7 +845,7 @@ export function noteFileDropListenerRecovered(): void {
   }
 }
 
-/** 在窗口关闭前尽量刷出队列（best-effort；进程被强杀时最多丢 500ms）。 */
+/** 在窗口关闭前尽量发出剩余事件。进程被强制终止时，队列和在途批次都可能丢失。 */
 export function installDiagnosticsFlushHooks(): void {
   if (installed || typeof window === "undefined") return;
   installed = true;

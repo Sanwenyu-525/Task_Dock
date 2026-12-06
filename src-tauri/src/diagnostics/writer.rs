@@ -39,7 +39,7 @@ pub(crate) enum Msg {
     },
 }
 
-/// 批次 flush 间隔：最多丢 200ms 的尾部日志，换来不做逐条写系统调用。
+/// 写线程按此周期刷新缓冲，排队与磁盘 I/O 也会影响事件的可见时间。
 const FLUSH_INTERVAL: Duration = Duration::from_millis(200);
 /// 写失败后的退避时长：避免磁盘满/权限错误时形成错误风暴。
 const ERROR_BACKOFF: Duration = Duration::from_secs(60);
