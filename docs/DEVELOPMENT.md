@@ -651,8 +651,8 @@ exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 
 #### Windows 本机重型构建并发
 
-这台开发机最多同时承受两路重型构建。给手动 `npm run tauri dev` 及其热重编预留一路，所有 Agent
-合用另一路。Cargo 编译或测试、Tauri 打包、前端生产构建和 Android 构建都计入；同一条命令的
+这台开发机的重型构建上限为两路。一路留给用户手动 `npm run tauri dev` 及其热重编。即使手动 Dev
+空闲，所有聊天及子代理仍合计最多一路后台构建。Cargo 编译或测试、Tauri 打包、前端生产构建和 Android 构建都计入。同一条命令的
 Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录、worktree 和子代理共用这个上限。
 
 日常在终端照常执行 `npm run tauri dev`。后台运行的 Dev、`dev:head`、Cargo 构建、Tauri 打包
@@ -671,7 +671,11 @@ Cargo、rustc、链接器等子进程合计一路。独立 target、临时目录
 脚本在命令执行期间持有 Windows 命名互斥量，并返回子命令退出码。同一命令链可逐层调用已接入的入口；
 同一层的独立子构建仍需串行。若名额已被占用，脚本提示并以 75 退出；
 等当前构建结束再尝试。验收启动器须等待其构建子进程退出，让名额覆盖整个编译过程。
-启动前也要看已有的手动或旧入口构建；两路已满或内存已吃紧时，先做轻量检查。
+启动前由 Agent 核对手动和旧入口正在运行的构建。两路已满或内存吃紧时，先做轻量检查。
+后台直接调用 Cargo 编译或测试时显式使用 `--jobs 1`。经 Tauri 或集成工具调用 Cargo 时，在启动命令的环境中设置 `CARGO_BUILD_JOBS=1`。
+启动后台 Release 或重试内存耗尽的构建前，等手动 Dev 当前的 `rustc` 和链接器自然退出，保持 Dev 窗口和监听运行。
+同时检查 Windows 可用物理内存和系统提交余量（任务管理器「性能 → 内存」中，提交上限减去已提交量）。
+若上次因内存耗尽失败，结合该次编译的峰值判断余量是否足够，再通过共享入口重试。
 如果启动器异常退出，先确认其编译子进程已经结束，再使用释放的名额。
 
 ## 八、多 Agent 并行协作与 Worktree 隔离
@@ -747,8 +751,8 @@ node scripts/worktree-guard.mjs cleanup  --task <name> [--target main] \
    node scripts/build-guard.mjs cleanup --dir "$CARGO_TARGET_DIR" --execute
    ```
 
-   每个任务独立 target 目录可避免 Cargo 文件锁串行化；不要并发共享同一个 target（不同
-   checkout 的源路径会让指纹反复失效，且锁竞争会串行构建）。共享 `node_modules` 的 junction
+   各工作树的后台重型构建仍共用[同一个名额](#windows-本机重型构建并发)。每个任务使用独立 target，以免不同
+   checkout 共用缓存导致指纹反复失效或争抢 Cargo 文件锁。共享 `node_modules` 的 junction
    在 `cleanup --execute` 前会先移除链接，不触碰主仓库依赖。
 5. 并行 `tauri dev` 共用 1420 端口会冲突（`vite.config.ts` 的 `strictPort: true`）：同一时刻只保留
    一个 dev 实例，其他 Agent 使用 `cargo test` / `vitest` / `npm run build`，或在各自任务中显式改端口。

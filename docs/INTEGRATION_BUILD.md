@@ -202,8 +202,8 @@ npm run integrate -- build --snapshot snap-02 --platform desktop --dry-run   # �
   登记失败（或缺少 `scripts/build-guard.mjs`）直接拒绝构建并写失败记录，不产生无法追踪的大缓存。
 - **磁盘与缓存**：桌面构建 `CARGO_TARGET_DIR=<主仓库>/src-tauri/target-integration`（绝对路径，
   与主工作区 target 分开）；构建前复用 `build-guard precheck`；构建结束按 build-guard 规则人工回收
-  （记录里的 `targetDir` 就是回收对象）。桌面 release 默认 `CARGO_BUILD_JOBS=2`（可用环境变量覆盖，
-  但会被记入记录），并在构建前写入可用/总内存快照；极低内存（默认低于
+  （记录里的 `targetDir` 就是回收对象）。桌面 release 工具默认 `CARGO_BUILD_JOBS=2`。本机 Agent 按[后台构建规则](DEVELOPMENT.md#windows-本机重型构建并发)显式设为 `1`。
+  工具记录实际值，并在构建前写入可用/总内存快照；极低内存（默认低于
   `TASKDOCK_MIN_FREE_MEM_MB=256`）直接写 `resource-error` 失败记录，不启动整包构建。
 - **失败分类**：失败构建按日志与退出状态归为 `source-error` / `dependency-error` / `resource-error` /
   `environment-error` / `packaging-error` / `unknown`，写 `failureClass` 与 `failureHint`；工具**不自动
