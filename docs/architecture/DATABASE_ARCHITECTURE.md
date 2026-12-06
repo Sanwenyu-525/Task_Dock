@@ -128,9 +128,9 @@ Command 只做 DTO 转换与调用，SQL 归零
 
 ## 9. 桌面与移动端迁移边界
 
-- **桌面**：`src-tauri/src/db/mod.rs` 的 `MIGRATIONS` 是唯一注册点，HEAD 最新 v119；v118（能力中心 Skill 领域模型与统一授权）和 v119（运行状态 CHECK 重建）已进入 HEAD 注册列表。并行的 DB 拆分工作区 `src-tauri/src/db/migrations.rs` 也保留同样两条，合并时不得丢失。当前工作区追加 v120（浏览器单网址覆盖列）、v121（收集与暂存 V2 表/列）与 v122（可视化资产根列/关联表）。模块迁移常量在各自模块中定义，新版本只能追加到末尾。已发布迁移不原地修改。
-- **移动端**：`apps/mobile/src/db/schema.ts` 的 `MIGRATIONS` 是独立序列，最新 v12；`SCHEMA_VERSION` 取最后一项。`apps/mobile/src/db/database.ts` 会校验序列连续性、拒绝 `user_version` 高于当前 `SCHEMA_VERSION` 的降级，并在同一事务内执行未完成迁移和写入 `PRAGMA user_version`。
-- 两端数据库文件、表结构和 `user_version` 都不共享；不能从桌面 v119（HEAD）推断移动端版本，也不能把移动端迁移登记到桌面 `MIGRATIONS`。
+- 桌面迁移由 `src-tauri/src/db/migrations.rs` 的 `MIGRATIONS` 按次序装配。新版本追加到末尾，已发布的 SQL 保留原文。已提交版本和工作树在途版本见 §1.1。
+- **移动端**：`apps/mobile/src/db/schema.ts` 的 `MIGRATIONS` 是独立序列。`SCHEMA_VERSION` 取最后一项。`apps/mobile/src/db/database.ts` 会校验序列连续性、拒绝 `user_version` 高于当前 `SCHEMA_VERSION` 的降级，并在同一事务内执行未完成迁移和写入 `PRAGMA user_version`。
+- 两端数据库文件、表结构和 `user_version` 都不共享；不能从桌面版本推断移动端版本，也不能把移动端迁移登记到桌面 `MIGRATIONS`。
 - `apps/mobile/src/db/` 是移动端唯一允许出现 SQL 的目录；桌面 UI 不直接访问数据库。
 
 ## 10. 本轮核对范围与未验证项
