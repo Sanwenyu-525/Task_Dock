@@ -172,7 +172,7 @@ pub(super) fn normalize_extended_row(
             )));
         }
     }
-    crate::commands::backup::device_tables::detach_component_row(table, &mut normalized);
+    crate::commands::backup::device_tables::detach_device_fields(table, &mut normalized);
     Ok(normalized)
 }
 

@@ -134,7 +134,7 @@ pub fn write_generic_table(
         for (index, name) in names.iter().enumerate() {
             fields.insert(name.clone(), value_to_json(row.get_ref(index)?));
         }
-        device_tables::detach_component_row(table, &mut fields);
+        device_tables::detach_device_fields(table, &mut fields);
         Ok(serde_json::Value::Object(fields))
     })?;
     let total = write_rows(writer, table, rows.map(|row| row.map_err(AppError::from)), CHUNK_ROWS)?;

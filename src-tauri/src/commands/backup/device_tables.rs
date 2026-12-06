@@ -66,7 +66,7 @@ pub(crate) fn binding_is_valid(conn: &Connection, row: &Map<String, Value>) -> A
 }
 
 /// 同时用于写包与导入预检。旧包或第三方导出的目录也须由目标设备重新授权。
-pub(crate) fn detach_component_row(table: &str, row: &mut Map<String, Value>) {
+pub(crate) fn detach_device_fields(table: &str, row: &mut Map<String, Value>) {
     match table {
         "component_sources" => {
             for name in [
@@ -91,7 +91,34 @@ pub(crate) fn detach_component_row(table: &str, row: &mut Map<String, Value>) {
             }
             row.insert("preview_mode".into(), Value::from("metadata_only"));
         }
+        "novel_chapter_source_provenance" => {
+            // 旧数据将本机授权目录存入来源标签。相对路径和节标识足以保留溯源。
+            if let Some(label) = row.get_mut("source_label") {
+                *label = Value::from("");
+            }
+        }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn novel_source_backup_detaches_only_local_root_label() {
+        let mut row = Map::from_iter([
+            ("source_label".into(), Value::from(r"C:\private\source")),
+            ("relative_path".into(), Value::from("draft/01.md")),
+            ("section_key".into(), Value::from("original-section")),
+        ]);
+        detach_device_fields("novel_chapter_source_provenance", &mut row);
+        assert_eq!(row["source_label"], "");
+        assert_eq!(row["relative_path"], "draft/01.md");
+        assert_eq!(row["section_key"], "original-section");
+        row.remove("source_label");
+        detach_device_fields("novel_chapter_source_provenance", &mut row);
+        assert!(!row.contains_key("source_label"));
     }
 }
 
