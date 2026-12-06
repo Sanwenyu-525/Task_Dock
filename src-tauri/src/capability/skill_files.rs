@@ -21,6 +21,9 @@ use crate::file_workspace::{validate_abs_path, validate_dir};
 
 use super::{content_hash, now_iso};
 
+pub(super) mod managed_index;
+use managed_index::load_install;
+
 /// 单文件文本预览上限（512 KiB）。
 pub const MAX_TEXT_BYTES: usize = 512 * 1024;
 /// 图片 data URL 上限（2 MiB）。
@@ -397,39 +400,10 @@ pub fn index_installation(
     })
 }
 
-// ── 安装实例行读取 ──────────────────────────────────────────────────
-
-struct InstallRow {
-    pub id: String,
-    pub name: String,
-    pub source_path: String,
-    pub source_kind: String,
-    pub missing: i64,
-}
-
-fn load_install(conn: &Connection, installation_id: &str) -> AppResult<InstallRow> {
-    let row = conn
-        .query_row(
-            "SELECT id, name, source_path, source_kind, missing FROM capability_skills WHERE id=?1",
-            [installation_id],
-            |r| {
-                Ok(InstallRow {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    source_path: r.get(2)?,
-                    source_kind: r.get(3)?,
-                    missing: r.get(4)?,
-                })
-            },
-        )
-        .optional()?
-        .ok_or_else(|| AppError::NotFound(format!("Skill 安装实例不存在: {installation_id}")))?;
-    Ok(row)
-}
-
 // ── 文件列表分页 ────────────────────────────────────────────────────
 
 pub fn list_files(db: &Db, query: &SkillFileQuery) -> AppResult<SkillFilePage> {
+    managed_index::ensure_managed_index(db, &query.installation_id)?;
     let dir = query.relative_dir.clone().unwrap_or_default();
     let dir = dir.trim_matches('/').to_string();
     let offset = query.offset.unwrap_or(0);

@@ -521,7 +521,7 @@ fn upsert_skill(db: &Db, managed_root: &Path, dir: &Path) -> AppResult<bool> {
         "discovered"
     };
     let now = now_iso();
-    db.with_conn(|conn| {
+    super::skill_files::managed_index::persist_skill_with_index(db, dir, source_kind, |conn| {
         let existing: Option<String> = conn
             .query_row(
                 "SELECT id FROM capability_skills WHERE source_path=?1",

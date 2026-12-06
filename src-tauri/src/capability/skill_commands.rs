@@ -55,11 +55,14 @@ pub fn capability_skill_scan_runs(
 
 /// 完整目录索引分页：不截断前 60 个文件。
 #[tauri::command]
-pub fn capability_skill_files(
+pub async fn capability_skill_files(
     db: State<'_, Arc<Db>>,
     query: skill_files::SkillFileQuery,
 ) -> AppResult<skill_files::SkillFilePage> {
-    skill_files::list_files(&db, &query)
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || skill_files::list_files(&db, &query))
+        .await
+        .map_err(|e| AppError::Agent(format!("后台文件索引失败: {e}")))?
 }
 
 /// 子文件读取：只接受 installationId + 授权范围内相对路径，拒绝绝对路径。

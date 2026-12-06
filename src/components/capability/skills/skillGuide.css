@@ -1,0 +1,120 @@
+.sk-overview-name {
+  margin: 0;
+  font-size: var(--font-size-section-title);
+  overflow-wrap: anywhere;
+}
+
+.sk-workbench .ui-search .ui-search-input::placeholder {
+  color: var(--text-secondary);
+}
+
+.sk-workbench .ui-status-badge.size-sm {
+  font-size: var(--font-size-micro);
+  color: color-mix(in srgb, var(--ui-status-tone) 75%, var(--text-primary));
+}
+
+.sk-compact-nav,
+.sk-detail-nav {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.sk-detail-nav {
+  display: flex;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sk-detail-nav button,
+.sk-compact-nav button,
+.sk-guide-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-caption);
+}
+.sk-detail-nav button { border-bottom: 2px solid transparent; }
+.sk-detail-nav button[aria-pressed="true"] { border-color: var(--accent); }
+.sk-compact-nav button[aria-pressed="true"] { border-radius: var(--radius-sm); background: var(--accent-soft); }
+.sk-detail-nav button[aria-pressed="true"],
+.sk-compact-nav button[aria-pressed="true"] { font-weight: 600; color: var(--text-primary); }
+.sk-compact-nav button:disabled { cursor: default; opacity: .55; }
+.sk-guide-back { align-self: flex-start; padding-inline: 0; color: var(--accent); }
+.sk-detail-nav button:hover,
+.sk-compact-nav button:enabled:hover,
+.sk-guide-back:hover { background: var(--surface-sunken); }
+
+.sk-guide,
+.sk-installation-info {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.sk-guide {
+  font-size: var(--font-size-body);
+  line-height: 1.65;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.sk-guide h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0 0 var(--space-1-5);
+  font-size: var(--font-size-card-title);
+  line-height: 1.4;
+}
+.sk-guide h3 svg { flex-shrink: 0; color: var(--text-secondary); }
+.sk-guide p { margin: 0; }
+.sk-guide-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface-secondary);
+}
+.sk-guide-facts section { min-width: 0; }
+.sk-guide-facts h3 { font-size: var(--font-size-caption); }
+.sk-guide-items,
+.sk-guide-steps {
+  display: grid;
+  gap: var(--space-1-5);
+  padding-inline-start: var(--space-5);
+  margin: 0;
+}
+.sk-guide-items:has(> :only-child) { padding: 0; list-style: none; }
+.sk-guide-steps li { padding: var(--space-1) 0 var(--space-1) var(--space-1); }
+.sk-guide-steps li::marker { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sk-guide-missing { color: var(--text-secondary); font-size: var(--font-size-caption); }
+.sk-guide-link,
+.sk-preview-local-link {
+  display: inline;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: .17em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.sk-guide-link svg { margin-inline: .15em; vertical-align: -.12em; }
+.sk-guide-extra { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sk-guide-footer { padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
+.sk-guide-footer > p { margin-bottom: var(--space-2); }
+.sk-guide-more summary { cursor: pointer; font-size: var(--font-size-caption); color: var(--text-secondary); padding-block: var(--space-1); }
+.sk-guide-outline details { border-bottom: 1px solid var(--border-subtle); padding-block: var(--space-2); }
+.sk-guide-outline summary { cursor: pointer; font-weight: 600; }
+.sk-guide-outline p { color: var(--text-secondary); margin-top: var(--space-1); }
+.sk-detail > *,
+.sk-files > * { flex-shrink: 0; }
+.sk-detail :is(.sk-preview, .sk-preview-wrap, .sk-files) { min-width: 0; }
+.sk-detail button:focus-visible,
+.sk-compact-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

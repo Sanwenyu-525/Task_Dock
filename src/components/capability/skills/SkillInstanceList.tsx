@@ -85,7 +85,7 @@ export default function SkillInstanceList({
           ariaLabel={t("cap.skill.filterScope")}
           size="sm"
           options={[
-            { value: "", label: t("common.all") },
+            { value: "", label: t("cap.skill.guide.allScopes") },
             ...SCOPE_ORDER.map((scope) => ({
               value: scope,
               label: t(`cap.skill.scope.${scope}` as "cap.skill.scope.user"),
@@ -95,10 +95,10 @@ export default function SkillInstanceList({
         />
         <Select
           value={riskFilter}
-          ariaLabel={t("cap.skill.filterSource")}
+          ariaLabel={t("cap.skill.guide.riskFilter")}
           size="sm"
           options={[
-            { value: "", label: t("common.all") },
+            { value: "", label: t("cap.skill.guide.allRisks") },
             { value: "low", label: t("cap.skill.risk.low") },
             { value: "medium", label: t("cap.skill.risk.medium") },
             { value: "high", label: t("cap.skill.risk.high") },
@@ -151,80 +151,73 @@ export default function SkillInstanceList({
               const hasParseError = Boolean(row.parseError);
               const conflict = conflicts.has(row.name) || row.nameConflict;
               return (
-                <div
-                  key={row.id}
-                  className={`sk-instance${row.id === selectedId ? " active" : ""}`}
-                  onClick={() => onSelect(row.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") onSelect(row.id);
-                  }}
-                >
-                  <div className="sk-instance-head">
-                    <span className="sk-instance-name">{row.name}</span>
-                    <StatusBadge tone={riskTone(row.riskLevel)} size="sm">
-                      {t(`cap.skill.risk.${row.riskLevel}` as "cap.skill.risk.low")}
-                    </StatusBadge>
-                  </div>
-                  <div className="sk-instance-meta">
-                    <span>{t(`cap.skill.scope.${rowScope(row)}` as "cap.skill.scope.user")}</span>
-                    {row.version ? <span>v{row.version}</span> : null}
-                    <span>{t("cap.skill.fileCount", { count: row.fileCount ?? 0 })}</span>
-                  </div>
-                  <div className="sk-instance-badges">
-                    {hasParseError ? (
-                      <StatusBadge tone="danger" size="sm">
-                        {t("cap.skill.status.parseFailed")}
+                <div key={row.id} className={`sk-instance${row.id === selectedId ? " active" : ""}`}>
+                  <button type="button" className="sk-instance-open" aria-pressed={row.id === selectedId}
+                    onClick={() => onSelect(row.id)}>
+                    <span className="sk-instance-head">
+                      <span className="sk-instance-name">{row.name}</span>
+                      <StatusBadge tone={riskTone(row.riskLevel)} size="sm">
+                        {t(`cap.skill.risk.${row.riskLevel}` as "cap.skill.risk.low")}
                       </StatusBadge>
-                    ) : null}
-                    {row.missing ? (
-                      <StatusBadge tone="danger" size="sm">{t("cap.skill.missing")}</StatusBadge>
-                    ) : null}
-                    {!row.enabled ? (
-                      <StatusBadge tone="neutral" size="sm">{t("cap.skill.status.disabled")}</StatusBadge>
-                    ) : null}
-                    {stale ? (
-                      <StatusBadge tone="warning" size="sm">{t("cap.skill.status.stale")}</StatusBadge>
-                    ) : null}
-                    {conflict ? (
-                      <StatusBadge tone="warning" size="sm">{t("cap.skill.status.conflict")}</StatusBadge>
-                    ) : null}
-                  </div>
-                  <div
-                    className="sk-instance-actions"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <Switch
-                      checked={row.enabled}
-                      onChange={(checked) => onToggleEnabled(row, checked)}
-                      label={t("cap.skill.lifecycleEnable")}
-                      ariaLabel={t("cap.skill.lifecycleEnable")}
-                    />
-                    <Select
-                      value={row.scope}
-                      ariaLabel={t("cap.skill.lifecycleScope")}
-                      size="sm"
-                      options={[
-                        { value: "global", label: t("cap.skill.scope.global") },
-                        { value: "project", label: t("cap.skill.scope.project") },
-                        { value: "workspace", label: t("cap.skill.scope.workspace") },
-                        { value: "agent", label: t("cap.skill.scope.agent") },
-                      ]}
-                      onChange={(value) => onChangeScope(row, value as SkillSummary["scope"])}
-                    />
-                    {row.sourceKind === "imported" ? (
-                      <button
-                        type="button"
-                        className="btn sm danger"
-                        onClick={() => onDelete(row)}
-                      >
-                        {t("cap.skill.lifecycleDelete")}
-                      </button>
-                    ) : (
-                      <span className="sk-instance-hint">{t("cap.skill.lifecycleDeleteHint")}</span>
-                    )}
-                  </div>
+                    </span>
+                    {row.description && <span className="sk-instance-desc">{row.description}</span>}
+                    <span className="sk-instance-meta">
+                      <span>{t(`cap.skill.scope.${rowScope(row)}` as "cap.skill.scope.user")}</span>
+                      {row.version ? <span>v{row.version}</span> : null}
+                      {row.fileCount != null ? <span>{t("cap.skill.fileCount", { count: row.fileCount })}</span> : null}
+                    </span>
+                    <span className="sk-instance-badges">
+                      {hasParseError ? (
+                        <StatusBadge tone="danger" size="sm">
+                          {t("cap.skill.status.parseFailed")}
+                        </StatusBadge>
+                      ) : null}
+                      {row.missing ? (
+                        <StatusBadge tone="danger" size="sm">{t("cap.skill.missing")}</StatusBadge>
+                      ) : null}
+                      {!row.enabled ? (
+                        <StatusBadge tone="neutral" size="sm">{t("cap.skill.status.disabled")}</StatusBadge>
+                      ) : null}
+                      {stale ? (
+                        <StatusBadge tone="warning" size="sm">{t("cap.skill.status.stale")}</StatusBadge>
+                      ) : null}
+                      {conflict ? (
+                        <StatusBadge tone="warning" size="sm">{t("cap.skill.status.conflict")}</StatusBadge>
+                      ) : null}
+                    </span>
+                  </button>
+                  <details className="sk-instance-manage">
+                    <summary>{t("cap.skill.guide.manage")}</summary>
+                    <div className="sk-instance-actions">
+                      <Switch
+                        checked={row.enabled}
+                        onChange={(checked) => onToggleEnabled(row, checked)}
+                        label={t("cap.skill.lifecycleEnable")}
+                        ariaLabel={t("cap.skill.lifecycleEnable")}
+                      />
+                      <Select
+                        value={row.scope}
+                        ariaLabel={t("cap.skill.lifecycleScope")}
+                        size="sm"
+                        options={[
+                          { value: "global", label: t("cap.skill.scope.global") },
+                          { value: "project", label: t("cap.skill.scope.project") },
+                          { value: "workspace", label: t("cap.skill.scope.workspace") },
+                          { value: "agent", label: t("cap.skill.scope.agent") },
+                        ]}
+                        onChange={(value) => onChangeScope(row, value as SkillSummary["scope"])}
+                      />
+                      {row.sourceKind === "imported" ? (
+                        <button
+                          type="button"
+                          className="btn sm danger"
+                          onClick={() => onDelete(row)}
+                        >
+                          {t("cap.skill.lifecycleDelete")}
+                        </button>
+                      ) : null}
+                    </div>
+                  </details>
                 </div>
               );
             })}

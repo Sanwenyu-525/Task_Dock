@@ -10,7 +10,7 @@
 
 .sk-workbench {
   display: grid;
-  grid-template-columns: minmax(220px, 264px) minmax(280px, 1fr) minmax(320px, 1.25fr);
+  grid-template-columns: minmax(190px, .7fr) minmax(225px, .9fr) minmax(360px, 1.8fr);
   gap: var(--space-2-5);
   min-height: 0;
   flex: 1 1 auto;
@@ -335,10 +335,35 @@
   gap: var(--space-1-5);
 }
 
-.sk-instance-hint {
-  font-size: var(--font-size-micro);
-  color: var(--text-tertiary);
+.sk-instance-open {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
 }
+.sk-instance-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+.sk-instance-manage summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+.sk-instance-manage[open] summary { margin-bottom: var(--space-2); }
 
 .sk-empty-actions {
   display: flex;
@@ -504,19 +529,12 @@
   min-height: 0;
 }
 
-.sk-files-title {
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
 .sk-tree {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
+  border-block-start: 1px solid var(--border-subtle);
   padding: var(--space-2);
 }
 
@@ -613,7 +631,7 @@
 
 .sk-tree-meta {
   font-size: var(--font-size-micro);
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -639,8 +657,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
   padding: var(--space-2-5);
   min-height: 180px;
 }
@@ -778,34 +794,13 @@
   color: var(--text-secondary);
 }
 
-/* 窄区降级：侧栏固定，列表/详情在右侧上下分区；单栏时三段各占一行。 */
-@container cap-body (max-width: 1020px) {
-  .sk-workbench {
-    grid-template-columns: minmax(180px, 210px) minmax(0, 1fr);
-    grid-template-rows: minmax(190px, 42%) minmax(0, 1fr);
-  }
-  .sk-nav {
-    grid-row: 1 / -1;
-  }
-  .sk-list {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .sk-detail {
-    grid-column: 2;
-    grid-row: 2;
-  }
-}
+/* 窄窗让当前层级使用整个工作区，保留目录、列表与详情的独立入口。 */
+.sk-compact-nav { display: none; }
 
-@container cap-body (max-width: 760px) {
-  .sk-workbench {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(160px, 28%) minmax(180px, 30%) minmax(0, 1fr);
-  }
-  .sk-nav,
-  .sk-list,
-  .sk-detail {
-    grid-column: auto;
-    grid-row: auto;
-  }
+@container cap-body (max-width: 1020px) {
+  .sk-compact-nav { display: flex; }
+  .sk-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .sk-workbench:not([data-pane="list"]) > .sk-list,
+  .sk-workbench:not([data-pane="nav"]) > .sk-nav,
+  .sk-workbench:not([data-pane="detail"]) > .sk-detail { display: none; }
 }

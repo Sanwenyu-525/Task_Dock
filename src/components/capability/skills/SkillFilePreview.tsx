@@ -11,6 +11,7 @@ import { Check, Copy, FileWarning, Loader2, Pencil } from "lucide-react";
 import { capabilitySkillFileContent } from "../../../lib/bridge";
 import { useLocale } from "../../../hooks/useLocale";
 import { copyText } from "../../../lib/clipboard";
+import { openExternalUrl } from "../../../lib/externalLinks";
 import { errorMessage } from "../../../lib/errors";
 import type {
   SkillFileContent,
@@ -25,11 +26,12 @@ import {
 } from "../../files/preview/codeHighlight";
 import { renderTokens } from "../../files/preview/tokenRender";
 import { StatusBadge } from "../../ui";
+import { resolveSkillResourcePath } from "./skillUsageGuide";
 
 interface SkillFilePreviewProps {
   installationId: string;
-  file: SkillFileNode | null;
-  editingDocument: boolean;
+  file: { relativePath: string; category?: SkillFileNode["category"] } | null;
+  onOpenFile: (path: string) => void;
   onRequestEditDocument: () => void;
 }
 
@@ -38,7 +40,7 @@ type MarkdownMode = "reading" | "source";
 export default function SkillFilePreview({
   installationId,
   file,
-  editingDocument,
+  onOpenFile,
   onRequestEditDocument,
 }: SkillFilePreviewProps) {
   const { t } = useLocale();
@@ -47,6 +49,7 @@ export default function SkillFilePreview({
   const [error, setError] = useState<string | null>(null);
   const [markdownMode, setMarkdownMode] = useState<MarkdownMode>("reading");
   const [copied, setCopied] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     if (!file) {
@@ -80,10 +83,6 @@ export default function SkillFilePreview({
     return parseMarkdown(content.content);
   }, [content]);
 
-  if (editingDocument) {
-    return null; // 编辑器由 DetailPane 承载。
-  }
-
   if (!file) {
     return (
       <div className="sk-preview sk-preview-empty">
@@ -112,25 +111,28 @@ export default function SkillFilePreview({
 
   if (!content) return null;
 
-  const isPrompt = file.category === "prompt";
+  const path = file.relativePath;
+  const name = path.split("/").pop() || path;
+  const isPrompt = file.category === "prompt" || (file.category == null && path.toLowerCase().startsWith("prompts/"));
 
   return (
     <div className="sk-preview">
       <div className="sk-preview-head">
-        <span className="sk-preview-name" data-tip={file.relativePath}>{file.name}</span>
+        <span className="sk-preview-name" data-tip={path}>{path}</span>
         {content.truncated ? (
           <StatusBadge tone="warning" size="sm">{t("cap.skill.previewTruncated")}</StatusBadge>
         ) : null}
-        {file.category === "manifest" ? (
+        {path.toLowerCase() === "skill.md" ? (
           <button type="button" className="btn sm" onClick={onRequestEditDocument}>
             <Pencil size={12} /> {t("cap.skill.editDoc")}
           </button>
         ) : null}
       </div>
 
+      {actionError && <p className="sk-detail-error" role="alert">{actionError}</p>}
       {content.kind === "image" ? (
         <div className="sk-preview-media">
-          <img src={content.content} alt={file.name} className="sk-preview-img" />
+          <img src={content.content} alt={name} className="sk-preview-img" />
         </div>
       ) : content.kind === "binary" || content.kind === "unsupported" || content.kind === "error" ? (
         <div className="sk-preview-unsupported">
@@ -159,13 +161,22 @@ export default function SkillFilePreview({
             </button>
           </div>
           {markdownMode === "reading" ? (
-            <MarkdownView blocks={markdown.blocks} matches={[]} activeMatch={-1} onOpenLink={() => undefined} />
+            <MarkdownView blocks={markdown.blocks} matches={[]} activeMatch={-1}
+              onOpenLink={href => void openExternalUrl(href).catch(cause => setActionError(errorMessage(cause)))}
+              renderPackageLink={(href, label) => {
+                const relative = resolveSkillResourcePath(href);
+                if (!relative) return null;
+                const target = path.slice(0, path.lastIndexOf("/") + 1) + relative;
+                return <button type="button" className="sk-preview-local-link" title={target}
+                  onClick={() => onOpenFile(target)}>{label}</button>;
+              }}
+            />
           ) : (
             <pre className="sk-preview-source">{content.content}</pre>
           )}
         </div>
       ) : content.kind === "code" ? (
-        <CodeSource content={content.content} fileName={file.name} />
+        <CodeSource content={content.content} fileName={name} />
       ) : (
         <pre className="sk-preview-source">{content.content}</pre>
       )}
@@ -176,9 +187,9 @@ export default function SkillFilePreview({
             type="button"
             className="btn sm"
             onClick={async () => {
-              await copyText(content.content);
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1600);
+              const success = await copyText(content.content);
+              setCopied(success);
+              setActionError(success ? "" : t("help.copyFailed"));
             }}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}

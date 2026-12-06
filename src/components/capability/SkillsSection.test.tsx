@@ -255,12 +255,27 @@ beforeEach(() => resetMocks());
 afterEach(cleanup);
 
 describe("SkillsSection v118", () => {
+  it("说明读取失败可重试，旧实例的迟到结果不会覆盖新指南", async () => {
+    let finish!: (value: unknown) => void;
+    api.capabilitySkillDocument.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    api.capabilitySkillDocument.mockRejectedValueOnce(new Error("磁盘不可读"));
+    api.capabilitySkillDocument.mockResolvedValue({ body: "## 输出\n新实例的报告" });
+    render(<SkillsSection />);
+    fireEvent.click(await screen.findByText("破损技能"));
+    expect(await screen.findByText(/无法读取使用说明.*磁盘不可读/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("新实例的报告")).toBeTruthy();
+    await act(async () => finish({ body: "## 输出\n上一实例的报告" }));
+    expect(screen.queryByText("上一实例的报告")).toBeNull();
+  });
+
   it.each([
     ["项目", "项目甲", "p1", null, null],
     ["工作区", "项目甲", null, "p1", null],
     ["Agent", "已注册代理", null, null, "registered-id"],
   ] as const)("调整%s作用域须提交选中的真实 ID", async (label, target, project, workspace, agent) => {
     render(<SkillsSection />);
+    fireEvent.click((await screen.findAllByText("管理安装"))[0]);
     const selects = await screen.findAllByRole("combobox", { name: "调整作用域" });
     fireEvent.click(selects[0]);
     fireEvent.click(screen.getByRole("option", { name: label }));
@@ -274,7 +289,7 @@ describe("SkillsSection v118", () => {
 
   it("指定项目扫描只枚举所选项目的根", async () => {
     render(<SkillsSection />);
-    await screen.findByText("SKILL.md");
+    await screen.findByRole("button", { name: "使用指南" });
     expect((screen.getByRole("button", { name: "扫描所选项目" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("combobox", { name: "扫描项目" }));
     fireEvent.click(screen.getByRole("option", { name: "项目甲" }));
@@ -323,6 +338,7 @@ describe("SkillsSection v118", () => {
 
   it("目录树可展开/折叠，面包屑随目录更新，超过 60 个文件通过分页继续加载", async () => {
     render(<SkillsSection />);
+    fireEvent.click(await screen.findByRole("button", { name: "文件资源" }));
     await screen.findByText("SKILL.md");
 
     // 展开 scripts 目录：发起子目录加载。
@@ -354,6 +370,7 @@ describe("SkillsSection v118", () => {
 
   it("按 category 渲染对应预览分支：Markdown/脚本/参考/提示词/图片/不支持格式", async () => {
     render(<SkillsSection />);
+    fireEvent.click(await screen.findByRole("button", { name: "文件资源" }));
     await screen.findByText("SKILL.md");
 
     // Markdown 阅读模式 + 源码切换。
@@ -388,6 +405,7 @@ describe("SkillsSection v118", () => {
 
   it("发现型 Skill 编辑前弹确认，保存时传完整 rawContent", async () => {
     render(<SkillsSection />);
+    fireEvent.click(await screen.findByRole("button", { name: "文件资源" }));
     await screen.findByText("SKILL.md");
     fireEvent.click(treeRow("SKILL.md"));
     await screen.findByText("正文内容");
@@ -433,7 +451,7 @@ describe("SkillsSection v118", () => {
     });
 
     render(<SkillsSection />);
-    await screen.findByText("SKILL.md");
+    await screen.findByRole("button", { name: "使用指南" });
     fireEvent.click(screen.getByRole("button", { name: /扫描全部项目/ }));
 
     // 诊断区出现「部分成功」与「权限不足」；partial 根不出现「目录丢失」断言式徽标。

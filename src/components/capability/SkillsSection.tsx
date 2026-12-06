@@ -4,7 +4,7 @@
 //! 边界：路径解析、作用域校验、授权判定全部在后端；前端只按契约调用，
 //! 不拼 Windows 路径、不截断文件列表、不把发现结果伪装成已加载。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   agentMcpList,
   workspaceProjectList,
@@ -56,6 +56,13 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
   const [riskFilter, setRiskFilter] = useState("");
   const [adapterFilter, setAdapterFilter] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [compactPane, setCompactPane] = useState<"list" | "detail" | "nav">("list");
+  const compactNav = useRef<HTMLDivElement>(null);
+  const workbench = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!compactNav.current?.getClientRects().length) return;
+    if (compactPane === "detail") workbench.current?.querySelector<HTMLElement>(".sk-overview-name")?.focus();
+  }, [compactPane, selectedId]);
   const [includeUserRoots, setIncludeUserRoots] = useState(true);
 
   const [projects, setProjects] = useState<SelectOption[]>([]);
@@ -247,14 +254,20 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
 
   return (
     <div className="cap-section sk-section">
-      <div className="sk-workbench">
+      <div className="sk-compact-nav" ref={compactNav} role="group" aria-label={t("cap.skill.guide.browse")}>
+        {([
+          ["nav", "cap.skill.navTitle"], ["list", "cap.skill.instancesTitle"], ["detail", "cap.skill.guide.detail"],
+        ] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={compactPane === key}
+          disabled={key === "detail" && !selectedRow} onClick={() => setCompactPane(key)}>{t(label)}</button>)}
+      </div>
+      <div className="sk-workbench" ref={workbench} data-pane={compactPane}>
         <SkillSourceNav
           adapters={adapters}
           customRoots={customRoots}
           runs={runs}
           lastReport={lastReport}
           activeAgentId={adapterFilter}
-          onSelectAgent={setAdapterFilter}
+          onSelectAgent={id => { setAdapterFilter(id); setCompactPane("list"); }}
           scanBusy={scanBusy}
           onScanAll={() => void runScan("all")}
           onScanSelected={() => void runScan("selected")}
@@ -279,7 +292,7 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
           riskFilter={riskFilter}
           onRiskFilterChange={setRiskFilter}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={id => { setSelectedId(id); setCompactPane("detail"); }}
           onToggleEnabled={toggleEnabled}
           onChangeScope={(row, scope) => {
             if (scope === "global") void changeScope(row, scope, null);
@@ -292,7 +305,7 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
           scanReport={lastReport}
           conflicts={conflicts}
         />
-        <SkillDetailPane key={selectedRow?.id} row={selectedRow} onRowChanged={() => void refreshList()} />
+        <SkillDetailPane key={selectedRow?.id} row={selectedRow} active={active} onRowChanged={() => void refreshList()} />
       </div>
       {scopeEdit && (
         <Dialog open title={scopeEdit.row.name} onClose={() => setScopeEdit(null)}>

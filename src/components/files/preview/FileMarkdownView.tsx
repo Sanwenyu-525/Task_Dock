@@ -17,6 +17,8 @@ export interface MarkdownViewProps {
   matches: readonly TextMatch[];
   activeMatch: number;
   onOpenLink: (href: string) => void;
+  /** 调用方可为受限资源包中的相对文件引用提供只读预览。 */
+  renderPackageLink?: (rawHref: string, label: ReactNode) => ReactNode;
 }
 
 function inlineNodes(
@@ -24,6 +26,7 @@ function inlineNodes(
   matches: readonly TextMatch[],
   activeMatch: number,
   onOpenLink: (href: string) => void,
+  renderPackageLink?: MarkdownViewProps["renderPackageLink"],
 ): ReactNode[] {
   const out: ReactNode[] = [];
   nodes.forEach((node, index) => {
@@ -43,13 +46,13 @@ function inlineNodes(
         );
         break;
       case "strong":
-        out.push(<strong key={`s${index}`}>{inlineNodes(node.children, matches, activeMatch, onOpenLink)}</strong>);
+        out.push(<strong key={`s${index}`}>{inlineNodes(node.children, matches, activeMatch, onOpenLink, renderPackageLink)}</strong>);
         break;
       case "em":
-        out.push(<em key={`e${index}`}>{inlineNodes(node.children, matches, activeMatch, onOpenLink)}</em>);
+        out.push(<em key={`e${index}`}>{inlineNodes(node.children, matches, activeMatch, onOpenLink, renderPackageLink)}</em>);
         break;
       case "del":
-        out.push(<del key={`d${index}`}>{inlineNodes(node.children, matches, activeMatch, onOpenLink)}</del>);
+        out.push(<del key={`d${index}`}>{inlineNodes(node.children, matches, activeMatch, onOpenLink, renderPackageLink)}</del>);
         break;
       case "link":
         out.push(
@@ -64,18 +67,25 @@ function inlineNodes(
               onOpenLink(node.href);
             }}
           >
-            {inlineNodes(node.children, matches, activeMatch, onOpenLink)}
+            {inlineNodes(node.children, matches, activeMatch, onOpenLink, renderPackageLink)}
           </a>,
         );
         break;
       case "link-blocked":
+        if (renderPackageLink) {
+          const rendered = renderPackageLink(node.rawHref, inlineNodes(node.children, matches, activeMatch, onOpenLink, renderPackageLink));
+          if (rendered != null) {
+            out.push(<Fragment key={`p${index}`}>{rendered}</Fragment>);
+            break;
+          }
+        }
         out.push(
           <span
             key={`b${index}`}
             className="fw-md-link is-blocked"
             data-tip={i18n("fw.preview.md.linkBlocked")}
           >
-            {inlineNodes(node.children, matches, activeMatch, onOpenLink)}
+            {inlineNodes(node.children, matches, activeMatch, onOpenLink, renderPackageLink)}
           </span>,
         );
         break;
@@ -122,6 +132,7 @@ function blockNodes(
   matches: readonly TextMatch[],
   activeMatch: number,
   onOpenLink: (href: string) => void,
+  renderPackageLink?: MarkdownViewProps["renderPackageLink"],
 ): ReactNode[] {
   return blocks.map((block, index) => {
     switch (block.type) {
@@ -129,14 +140,14 @@ function blockNodes(
         const Tag = `h${block.level}` as "h1";
         return (
           <Tag key={index} className={`fw-md-heading fw-md-h${block.level}`}>
-            {inlineNodes(block.children, matches, activeMatch, onOpenLink)}
+            {inlineNodes(block.children, matches, activeMatch, onOpenLink, renderPackageLink)}
           </Tag>
         );
       }
       case "paragraph":
         return (
           <p key={index} className="fw-md-paragraph">
-            {inlineNodes(block.children, matches, activeMatch, onOpenLink)}
+            {inlineNodes(block.children, matches, activeMatch, onOpenLink, renderPackageLink)}
           </p>
         );
       case "code":
@@ -144,7 +155,7 @@ function blockNodes(
       case "quote":
         return (
           <blockquote key={index} className="fw-md-quote">
-            {blockNodes(block.blocks, matches, activeMatch, onOpenLink)}
+            {blockNodes(block.blocks, matches, activeMatch, onOpenLink, renderPackageLink)}
           </blockquote>
         );
       case "list": {
@@ -168,7 +179,7 @@ function blockNodes(
                   </span>
                 )}
                 <div className="fw-md-list-body">
-                  {blockNodes(item.blocks, matches, activeMatch, onOpenLink)}
+                  {blockNodes(item.blocks, matches, activeMatch, onOpenLink, renderPackageLink)}
                 </div>
               </li>
             ))}
@@ -185,7 +196,7 @@ function blockNodes(
                 <tr>
                   {block.header.map((cell, cellIndex) => (
                     <th key={cellIndex} style={{ textAlign: block.align[cellIndex] ?? undefined }}>
-                      {inlineNodes(cell, matches, activeMatch, onOpenLink)}
+                      {inlineNodes(cell, matches, activeMatch, onOpenLink, renderPackageLink)}
                     </th>
                   ))}
                 </tr>
@@ -195,7 +206,7 @@ function blockNodes(
                   <tr key={rowIndex}>
                     {row.map((cell, cellIndex) => (
                       <td key={cellIndex} style={{ textAlign: block.align[cellIndex] ?? undefined }}>
-                        {inlineNodes(cell, matches, activeMatch, onOpenLink)}
+                        {inlineNodes(cell, matches, activeMatch, onOpenLink, renderPackageLink)}
                       </td>
                     ))}
                   </tr>
@@ -217,10 +228,10 @@ function blockNodes(
   });
 }
 
-export default function MarkdownView({ blocks, matches, activeMatch, onOpenLink }: MarkdownViewProps) {
+export default function MarkdownView({ blocks, matches, activeMatch, onOpenLink, renderPackageLink }: MarkdownViewProps) {
   const content = useMemo(
-    () => blockNodes(blocks, matches, activeMatch, onOpenLink),
-    [blocks, matches, activeMatch, onOpenLink],
+    () => blockNodes(blocks, matches, activeMatch, onOpenLink, renderPackageLink),
+    [blocks, matches, activeMatch, onOpenLink, renderPackageLink],
   );
   return <div className="fw-md-body">{content}</div>;
 }

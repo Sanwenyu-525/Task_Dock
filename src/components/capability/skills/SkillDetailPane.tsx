@@ -1,47 +1,36 @@
-//! 右栏：概览 + 文件资源管理器 + 风险与来源 + 文件预览。
-//!
-//! - 概览展示 Adapter、来源根、作用域、Package/Manifest 哈希、Agent 加载状态、
-//!   访问状态、风险提示与解析错误；加载状态 unknown 明确标注「无法验证」。
-//! - SKILL.md 编辑：读取返回 rawContent/body/frontmatter，保存传完整 raw；
-//!   发现型 Skill 进入编辑前必须提示会修改源目录；未保存草稿切换前显式确认。
-
-import { useEffect, useRef, useState } from "react";
-import { Copy, Check, FileWarning, ShieldAlert } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, BookOpen, FileWarning, FolderOpen, ShieldAlert } from "lucide-react";
 import {
-  capabilitySkillDelete,
-  capabilitySkillDocument,
-  capabilitySkillSaveDocument,
-  capabilitySkillSetEnabled,
-  type SkillSummary,
+  capabilitySkillDelete, capabilitySkillDocument, capabilitySkillSaveDocument,
+  capabilitySkillSetEnabled, type SkillSummary,
 } from "../../../lib/bridge";
 import { useLocale } from "../../../hooks/useLocale";
 import { errorMessage } from "../../../lib/errors";
-import { copyText } from "../../../lib/clipboard";
-import type {
-  SkillDocument,
-  SkillFileNode,
-} from "../../../lib/contracts/models/capability-workspace";
-import { ConfirmDialog, EmptyState, StatusBadge, Switch } from "../../ui";
+import type { SkillDocument, SkillFileNode } from "../../../lib/contracts/models/capability-workspace";
+import { ConfirmDialog, EmptyState, StatusBadge } from "../../ui";
 import SkillFileTree from "./SkillFileTree";
 import SkillFilePreview from "./SkillFilePreview";
-import { rowScope, type SkillRow } from "./types";
+import SkillInstallationInfo from "./SkillInstallationInfo";
+import SkillGuideView from "./SkillGuideView";
+import { buildSkillUsageGuide } from "./skillUsageGuide";
+import type { SkillRow } from "./types";
+
+type DetailView = "guide" | "files" | "source";
+type SelectedFile = { relativePath: string; category?: SkillFileNode["category"] };
 
 interface SkillDetailPaneProps {
   row: SkillRow | null;
+  active: boolean;
   onRowChanged: () => void;
 }
 
-const LOAD_STATE_KEY: Record<string, "unknown" | "loaded" | "notLoaded"> = {
-  unknown: "unknown",
-  loaded: "loaded",
-  not_loaded: "notLoaded",
-};
-
-export default function SkillDetailPane({ row, onRowChanged }: SkillDetailPaneProps) {
+export default function SkillDetailPane({ row, active, onRowChanged }: SkillDetailPaneProps) {
   const { t } = useLocale();
-  const [selectedFile, setSelectedFile] = useState<SkillFileNode | null>(null);
-
+  const [view, setView] = useState<DetailView>("guide");
+  const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
+  const [revision, setRevision] = useState(0);
   const [docDocument, setDocDocument] = useState<SkillDocument | null>(null);
+  const [readError, setReadError] = useState("");
   const [docDraft, setDocDraft] = useState("");
   const [docEditing, setDocEditing] = useState(false);
   const [docSaving, setDocSaving] = useState(false);
@@ -51,35 +40,43 @@ export default function SkillDetailPane({ row, onRowChanged }: SkillDetailPanePr
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pendingLeaveRef = useRef<(() => void) | null>(null);
+  const origin = useRef<HTMLButtonElement | null>(null);
+  const previewBack = useRef<HTMLButtonElement | null>(null);
+  const previewRegion = useRef<HTMLDivElement | null>(null);
+  const focusPreview = useRef(false);
+  const rowId = row?.id;
 
-  // 切换安装实例时重置文件选择；有未保存草稿先弹确认。
-  const lastRowRef = useRef<string | null>(null);
   useEffect(() => {
-    const nextId = row?.id ?? null;
-    if (lastRowRef.current && lastRowRef.current !== nextId) {
-      if (dirty) {
-        pendingLeaveRef.current = () => resetForRow();
-        setLeaveConfirmOpen(true);
-        return;
-      }
-      resetForRow();
-    } else {
-      resetForRow();
-    }
-    lastRowRef.current = nextId;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row?.id]);
-
-  function resetForRow() {
-    setSelectedFile(null);
+    if (!active || !rowId) return;
+    let current = true;
+    setReadError("");
     setDocDocument(null);
-    setDocDraft("");
-    setDocEditing(false);
-    setDirty(false);
-    setEditConfirmOpen(false);
-    setLeaveConfirmOpen(false);
-    pendingLeaveRef.current = null;
-  }
+    capabilitySkillDocument(rowId).then(doc => {
+      if (current) setDocDocument(doc);
+    }).catch((cause: unknown) => {
+      if (current) setReadError(errorMessage(cause));
+    });
+    return () => { current = false; };
+  }, [active, rowId, row?.updatedAt, revision]);
+
+  const guide = useMemo(() => docDocument && buildSkillUsageGuide(docDocument.body), [docDocument]);
+
+  useLayoutEffect(() => {
+    if (!origin.current) return;
+    if (view === "files") previewBack.current?.focus();
+    if (view === "guide") {
+      origin.current.focus();
+      origin.current = null;
+    }
+  }, [view]);
+
+  useLayoutEffect(() => {
+    if (focusPreview.current && previewRegion.current) {
+      previewRegion.current.focus({ preventScroll: true });
+      previewRegion.current.scrollIntoView?.({ block: "start" });
+      focusPreview.current = false;
+    }
+  }, [selectedFile]);
 
   if (!row) {
     return (
@@ -87,6 +84,34 @@ export default function SkillDetailPane({ row, onRowChanged }: SkillDetailPanePr
         <EmptyState title={t("cap.skill.select")} hint={t("cap.skill.selectHint")} />
       </section>
     );
+  }
+
+  function leaveEditor(action?: () => void) {
+    if (docSaving) return;
+    const leave = () => {
+      setDocEditing(false);
+      setDirty(false);
+      action?.();
+    };
+    if (dirty) {
+      pendingLeaveRef.current = leave;
+      setLeaveConfirmOpen(true);
+    } else {
+      leave();
+    }
+  }
+
+  function openFromGuide(path: string, button: HTMLButtonElement) {
+    origin.current = button;
+    setSelectedFile({ relativePath: path });
+    setView("files");
+  }
+
+  function previewFile(file: SelectedFile) {
+    leaveEditor(() => {
+      focusPreview.current = true;
+      setSelectedFile(file);
+    });
   }
 
   async function openEditor() {
@@ -120,23 +145,12 @@ export default function SkillDetailPane({ row, onRowChanged }: SkillDetailPanePr
       await capabilitySkillSaveDocument(row.id, docDraft);
       setNotice(t("cap.skill.docSaved"));
       setDirty(false);
-      const refreshed = await capabilitySkillDocument(row.id);
-      setDocDocument(refreshed);
-      setDocDraft(refreshed.rawContent);
+      setRevision(value => value + 1);
       onRowChanged();
     } catch (e) {
       setError(t("cap.skill.docSaveError", { error: errorMessage(e) }));
     } finally {
       setDocSaving(false);
-    }
-  }
-
-  function requestCancelEdit() {
-    if (dirty) {
-      pendingLeaveRef.current = () => setDocEditing(false);
-      setLeaveConfirmOpen(true);
-    } else {
-      setDocEditing(false);
     }
   }
 
@@ -161,154 +175,100 @@ export default function SkillDetailPane({ row, onRowChanged }: SkillDetailPanePr
     }
   }
 
-  const loadStateKey = row.agentLoadState
-    ? LOAD_STATE_KEY[row.agentLoadState] ?? "unknown"
-    : "unknown";
-
+  const description = guide?.purpose.split("\n")[0] || row.description || guide?.excerpt.split("\n").find(text => text !== row.name) || t("cap.skill.noDescription");
+  const parseError = docDocument?.parseError || row.parseError;
   return (
-    <section className="sk-detail">
-      {notice ? <p className="sk-notice">{notice}</p> : null}
-      {error ? (
-        <div className="sk-detail-error" role="alert">
-          <FileWarning size={13} className="sk-danger" /> {error}
-        </div>
-      ) : null}
-
-      <div className="sk-overview">
+    <section className="sk-detail" aria-label={row.name}>
+      {notice && <p className="sk-notice" role="status">{notice}</p>}
+      {error && <div className="sk-detail-error" role="alert"><FileWarning size={13} />{error}</div>}
+      <header className="sk-overview">
         <div className="sk-overview-head">
-          <span className="sk-overview-name">{row.name}</span>
+          <h2 className="sk-overview-name" tabIndex={-1}>{row.name}</h2>
           <StatusBadge tone={riskTone(row.riskLevel)} size="sm">
             {t(`cap.skill.risk.${row.riskLevel}` as "cap.skill.risk.low")}
           </StatusBadge>
-          {row.missing ? (
-            <StatusBadge tone="danger" size="sm">{t("cap.skill.missing")}</StatusBadge>
-          ) : null}
-          {!row.enabled ? (
-            <StatusBadge tone="neutral" size="sm">{t("cap.skill.status.disabled")}</StatusBadge>
-          ) : null}
+          {row.missing && <StatusBadge tone="danger" size="sm">{t("cap.skill.missing")}</StatusBadge>}
+          {!row.enabled && <StatusBadge tone="neutral" size="sm">{t("cap.skill.status.disabled")}</StatusBadge>}
         </div>
-        <p className="sk-overview-desc">{row.description || t("cap.skill.noDescription")}</p>
-
-        <dl className="sk-kv">
-          <dt>{t("cap.skill.metaAdapter")}</dt>
-          <dd>{row.adapterName || row.adapterId || "—"}</dd>
-          <dt>{t("cap.skill.metaSourceRoot")}</dt>
-          <dd data-tip={row.sourcePath}>{row.sourcePath || "—"}</dd>
-          <dt>{t("cap.skill.metaSourceScope")}</dt>
-          <dd>{t(`cap.skill.scope.${rowScope(row)}` as "cap.skill.scope.user")}</dd>
-          <dt>{t("cap.skill.metaPackageId")}</dt>
-          <dd className="sk-kv-code">{row.packageId || "—"}</dd>
-          <dt>{t("cap.skill.metaManifestHash")}</dt>
-          <dd className="sk-kv-code">
-            {row.manifestHash || "—"}
-            {row.manifestHash ? <CopyHashButton text={row.manifestHash} /> : null}
-          </dd>
-          <dt>{t("cap.skill.metaPackageHash")}</dt>
-          <dd className="sk-kv-code">
-            {row.packageHash || "—"}
-            {row.packageHash ? <CopyHashButton text={row.packageHash} /> : null}
-          </dd>
-          <dt>{t("cap.skill.metaLoadState")}</dt>
-          <dd>
-            <StatusBadge tone={loadStateKey === "loaded" ? "success" : "neutral"} size="sm">
-              {t(`cap.skill.loadState.${loadStateKey}` as "cap.skill.loadState.unknown")}
-            </StatusBadge>
-          </dd>
-          <dt>{t("cap.skill.metaAccess")}</dt>
-          <dd>{accessLabel(row.accessStatus, t)}</dd>
-        </dl>
-
-        {row.parseError ? (
-          <div className="sk-overview-warning">
-            <FileWarning size={12} className="sk-danger" />
-            <span>{t("cap.skill.parseError")}: {row.parseError}</span>
-          </div>
-        ) : null}
-
-        <div className="sk-overview-risk">
-          <div className="sk-overview-risk-title">
-            <ShieldAlert size={13} /> {t("cap.skill.riskNotes")}
-          </div>
-          {row.riskNotes.length === 0 ? (
-            <p className="sk-muted">{t("cap.skill.riskNotesEmpty")}</p>
-          ) : (
-            row.riskNotes.map((note, index) => (
-              <div key={`${note.kind}-${index}`} className="sk-risk-note">
-                <strong>{note.kind}</strong> · {note.detail}（{note.file}）
+        <p className="sk-overview-desc">{description}</p>
+        {parseError && <div className="sk-overview-warning">
+          <FileWarning size={13} />{t("cap.skill.parseError")} · {parseError}
+        </div>}
+      </header>
+      <div className="sk-detail-nav" role="group" aria-label={t("cap.skill.overviewTitle")}>
+        {([
+          ["guide", "cap.skill.guide.title", BookOpen],
+          ["files", "cap.skill.filesTitle", FolderOpen],
+          ["source", "cap.skill.guide.source", ShieldAlert],
+        ] as const).map(([key, label, Icon]) => (
+          <button key={key} type="button" aria-pressed={view === key} onClick={() => {
+            if (view !== key) leaveEditor(() => { origin.current = null; setView(key); });
+          }}>
+            <Icon size={14} aria-hidden="true" />{t(label)}
+          </button>
+        ))}
+      </div>
+      <div hidden={view !== "guide"}>
+        {guide ? <SkillGuideView guide={guide} description={description} onOpen={openFromGuide} installationId={row.id} />
+          : readError ? <div className="sk-detail-error" role="alert">
+            {t("cap.skill.guide.error", { error: readError })}
+            <button type="button" className="btn sm" onClick={() => setRevision(value => value + 1)}>{t("common.retry")}</button>
+          </div> : <p className="sk-muted" role="status">{t("cap.skill.previewLoading")}</p>}
+      </div>
+      {view === "source" && <SkillInstallationInfo row={row}
+        onToggle={checked => void toggleEnabled(checked)} onRemove={() => void remove()} />}
+      {view === "files" && <div className="sk-files">
+        {origin.current && <button ref={previewBack} type="button" className="sk-guide-back"
+          onClick={() => leaveEditor(() => setView("guide"))}>
+          <ArrowLeft size={14} aria-hidden="true" />{t("cap.skill.guide.back")}
+        </button>}
+        {selectedFile && <div className="sk-preview-wrap" ref={previewRegion} tabIndex={-1}
+          role="region" aria-label={t("cap.skill.previewTitle")}>
+          {docEditing ? (
+            <div className="sk-doc-editor">
+              <div className="sk-preview-head">
+                <span className="sk-preview-name">SKILL.md</span>
+                <span className="sk-toolbar-spacer" />
+                <button type="button" className="btn sm" onClick={() => leaveEditor()}>
+                  {t("common.cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  disabled={docSaving}
+                  onClick={() => void saveDocument()}
+                >
+                  {t("cap.skill.save")}
+                </button>
               </div>
-            ))
-          )}
-          <p className="sk-muted">{t("cap.skill.noExecution")}</p>
-        </div>
-
-        <div className="sk-overview-actions">
-          <Switch
-            checked={row.enabled}
-            onChange={(checked) => void toggleEnabled(checked)}
-            label={t("cap.skill.lifecycleEnable")}
-            ariaLabel={t("cap.skill.lifecycleEnable")}
-          />
-          {row.sourceKind === "imported" ? (
-            <button type="button" className="btn sm danger" onClick={() => void remove()}>
-              {t("cap.skill.lifecycleDelete")}
-            </button>
-          ) : (
-            <span className="sk-muted">{t("cap.skill.lifecycleDeleteHint")}</span>
-          )}
-        </div>
-      </div>
-
-      <div className="sk-files">
-        <div className="sk-files-title">{t("cap.skill.filesTitle")}</div>
-        <SkillFileTree
-          installationId={row.id}
-          selectedPath={selectedFile?.relativePath ?? null}
-          onSelectFile={setSelectedFile}
-        />
-      </div>
-
-      <div className="sk-preview-wrap">
-        {docEditing ? (
-          <div className="sk-doc-editor">
-            <div className="sk-preview-head">
-              <span className="sk-preview-name">SKILL.md</span>
-              <span className="sk-toolbar-spacer" />
-              <button type="button" className="btn sm" onClick={requestCancelEdit}>
-                {t("common.cancel")}
-              </button>
-              <button
-                type="button"
-                className="btn sm primary"
-                disabled={docSaving}
-                onClick={() => void saveDocument()}
-              >
-                {t("cap.skill.save")}
-              </button>
+              <textarea
+                className="sk-doc-textarea"
+                aria-label={t("cap.skill.editDoc")}
+                rows={16}
+                value={docDraft}
+                onChange={(event) => {
+                  setDocDraft(event.target.value);
+                  setDirty(true);
+                }}
+                spellCheck={false}
+              />
+              {docDocument?.parseError ? (
+                <p className="sk-overview-warning">{t("cap.skill.parseError")}: {docDocument.parseError}</p>
+              ) : null}
             </div>
-            <textarea
-              className="sk-doc-textarea"
-              rows={16}
-              value={docDraft}
-              onChange={(event) => {
-                setDocDraft(event.target.value);
-                setDirty(true);
-              }}
-              spellCheck={false}
+          ) : (
+            <SkillFilePreview
+              key={selectedFile.relativePath}
+              installationId={row.id}
+              file={selectedFile}
+              onOpenFile={path => previewFile({ relativePath: path })}
+              onRequestEditDocument={requestEditDocument}
             />
-            {docDocument?.parseError ? (
-              <p className="sk-overview-warning">{t("cap.skill.parseError")}: {docDocument.parseError}</p>
-            ) : null}
-          </div>
-        ) : (
-          <SkillFilePreview
-            installationId={row.id}
-            file={selectedFile}
-            editingDocument={false}
-            onRequestEditDocument={requestEditDocument}
-          />
-        )}
-      </div>
-
+          )}
+        </div>}
+        <SkillFileTree installationId={row.id} selectedPath={selectedFile?.relativePath ?? null}
+          onSelectFile={previewFile} />
+      </div>}
       <ConfirmDialog
         open={editConfirmOpen}
         title={t("cap.skill.discoveredEditTitle")}
@@ -345,38 +305,4 @@ export default function SkillDetailPane({ row, onRowChanged }: SkillDetailPanePr
 
 function riskTone(risk: SkillSummary["riskLevel"]): "success" | "warning" | "danger" {
   return risk === "high" ? "danger" : risk === "medium" ? "warning" : "success";
-}
-
-function accessLabel(
-  access: SkillRow["accessStatus"],
-  t: (key: "cap.skill.access.ok" | "cap.skill.access.unreadable" | "cap.skill.access.permission_denied" | "cap.skill.access.unknown") => string,
-): string {
-  switch (access) {
-    case "ok":
-      return t("cap.skill.access.ok");
-    case "unreadable":
-      return t("cap.skill.access.unreadable");
-    case "permission_denied":
-      return t("cap.skill.access.permission_denied");
-    default:
-      return t("cap.skill.access.unknown");
-  }
-}
-
-function CopyHashButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      className="sk-copy-btn"
-      aria-label="copy"
-      onClick={async () => {
-        await copyText(text);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
-      }}
-    >
-      {copied ? <Check size={11} /> : <Copy size={11} />}
-    </button>
-  );
 }
