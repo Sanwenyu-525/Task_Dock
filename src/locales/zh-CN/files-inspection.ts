@@ -244,6 +244,7 @@ export const messages = {
   "fw.preview.actualSize": "原始比例",
   "fw.preview.zoomControls": "缩放控制",
   "fw.preview.counter": "{index} / {total}",
+  "fw.preview.fileIndex": "文件 {index} / {total}",
   "fw.preview.navAria": "文件切换",
   "fw.preview.encodingLabel": "编码 {encoding}",
   "fw.preview.sizeLabel": "{size}",

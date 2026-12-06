@@ -12,6 +12,7 @@ interface Props {
   bytes: Uint8Array;
   path: string;
   readOnly: boolean;
+  autoFocus?: boolean;
   onReady: (handle: EditorHandle) => void;
   onChange: () => void;
   onError: (error: unknown) => void;
@@ -24,11 +25,11 @@ const CHINESE_PHRASES = {
   "close": "关闭", "Go to line": "跳转到行", "go": "跳转", "Selection deleted": "已删除选区",
 };
 
-export default function TextFileEditor({ bytes, path, readOnly, onReady, onChange, onError }: Props) {
+export default function TextFileEditor({ bytes, path, readOnly, autoFocus = true, onReady, onChange, onError }: Props) {
   const { t, locale } = useLocale();
   const mount = useRef<HTMLDivElement>(null);
-  const callbacks = useRef({ onReady, onChange, onError, t, locale });
-  callbacks.current = { onReady, onChange, onError, t, locale };
+  const callbacks = useRef({ onReady, onChange, onError, t, locale, autoFocus });
+  callbacks.current = { onReady, onChange, onError, t, locale, autoFocus };
   const reconfigureLocale = useRef<(() => void) | undefined>(undefined);
   const [format, setFormat] = useState("");
   const [fontSize, setFontSize] = useState<number | null>(null);
@@ -48,6 +49,8 @@ export default function TextFileEditor({ bytes, path, readOnly, onReady, onChang
 
   useEffect(() => {
     let alive = true;
+    const focusAtLoad = document.activeElement;
+    const panel = mount.current?.closest("[role='dialog']");
     let destroy: (() => void) | undefined;
     fontSizeRef.current = null;
     setFontSize(null);
@@ -109,7 +112,10 @@ export default function TextFileEditor({ bytes, path, readOnly, onReady, onChang
       callbacks.current.onReady({ getBytes: async () => encodeEditableText(mixed ? model : {
         ...model, raw: editor.state.doc.sliceString(0, undefined, model.newline),
       }) });
-      editor.focus();
+      const current = document.activeElement;
+      // 只把首次入口/默认面板焦点交给正文；加载中已选定的 Dialog 内控件保持原位。
+      const unchangedEntry = current === focusAtLoad && (!panel || !panel.contains(current));
+      if (callbacks.current.autoFocus && (current === document.body || current === panel || unchangedEntry)) editor.focus();
       const description = language.LanguageDescription.matchFilename(languages, path);
       if (description) {
         // 语法包慢到达不阻塞编辑；只为当前扩展名加载一份支持。

@@ -162,6 +162,7 @@ import {
 } from "../../lib/filesWorkspace/previewLayout";
 import { useFilesWorkspaceStore, tabTitle, type FileFilter, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
+import { hasOverlay } from "../../lib/overlayStack";
 
 const POLL_INTERVAL_MS = 4000;
 const DRAG_THRESHOLD_PX = 6;
@@ -1349,7 +1350,7 @@ export default function FilePane({
   useEffect(() => {
     if (!pageActive || layoutEditMode) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || hasOverlay("dialog")) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&

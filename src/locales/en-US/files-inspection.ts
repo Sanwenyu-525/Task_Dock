@@ -243,6 +243,7 @@ export const messages = {
   "fw.preview.actualSize": "Actual size",
   "fw.preview.zoomControls": "Zoom controls",
   "fw.preview.counter": "{index} / {total}",
+  "fw.preview.fileIndex": "File {index} / {total}",
   "fw.preview.navAria": "File navigation",
   "fw.preview.encodingLabel": "Encoding {encoding}",
   "fw.preview.sizeLabel": "{size}",

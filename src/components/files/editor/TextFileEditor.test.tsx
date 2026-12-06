@@ -18,6 +18,48 @@ afterAll(() => {
 afterEach(() => { cleanup(); useLocaleStore.setState({ locale: "zh-CN" }); });
 
 describe("CodeMirror 文本文件编辑适配器", () => {
+  it("浏览时不自动聚焦正文，用户仍可主动进入编辑", async () => {
+    const ready = vi.fn();
+    render(<TextFileEditor bytes={new TextEncoder().encode("正文")} path="D:\\文本.txt" readOnly={false}
+      autoFocus={false} onReady={ready} onChange={vi.fn()} onError={vi.fn()} />);
+    await waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    const content = screen.getByLabelText("文本编辑区域");
+    expect(document.activeElement).not.toBe(content);
+    act(() => content.focus());
+    expect(EditorView.findFromDOM(content)!.hasFocus).toBe(true);
+  });
+
+  it("异步加载期间焦点已经移动到其他控件时不抢回正文", async () => {
+    const ready = vi.fn();
+    render(<><button type="button">其他操作</button>
+      <TextFileEditor bytes={new TextEncoder().encode("正文")} path="D:\\文本.txt" readOnly={false}
+        onReady={ready} onChange={vi.fn()} onError={vi.fn()} /></>);
+    const button = screen.getByRole("button", { name: "其他操作" });
+    act(() => button.focus());
+    await waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("首次打开兼容 Dialog 默认聚焦面板和仍停在入口的焦点", async () => {
+    const ready = vi.fn();
+    const entry = render(<button type="button">编辑入口</button>);
+    act(() => screen.getByRole("button", { name: "编辑入口" }).focus());
+    const view = render(<div role="dialog" tabIndex={-1}>
+      <TextFileEditor bytes={new TextEncoder().encode("正文")} path="D:\\文本.txt" readOnly={false}
+        onReady={ready} onChange={vi.fn()} onError={vi.fn()} /></div>);
+    await waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    expect(document.activeElement).toBe(screen.getByLabelText("文本编辑区域"));
+    view.unmount();
+    ready.mockClear();
+    render(<div role="dialog" tabIndex={-1}>
+      <TextFileEditor bytes={new TextEncoder().encode("正文")} path="D:\\文本.txt" readOnly={false}
+        onReady={ready} onChange={vi.fn()} onError={vi.fn()} /></div>);
+    act(() => screen.getByRole("dialog").focus());
+    await waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    expect(document.activeElement).toBe(screen.getByLabelText("文本编辑区域"));
+    entry.unmount();
+  });
+
   it("从实际 CSS 字号开始，按钮与 Ctrl 滚轮共用范围且保留视图、焦点、选区和保存字节", async () => {
     // 用不同于默认 14px 的真实规则确认适配器读取 computed style，没有写死初始字号。
     const style = document.createElement("style");

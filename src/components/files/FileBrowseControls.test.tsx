@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FileBrowseButton, FileBrowsePosition } from "./FileBrowseControls";
+import { FileBrowseButton, FileBrowsePosition, FileBrowseStage } from "./FileBrowseControls";
 
 afterEach(cleanup);
 
@@ -41,5 +41,47 @@ describe("文件浏览控件", () => {
     expect(position.getAttribute("aria-atomic")).toBe("true");
     rerender(<FileBrowsePosition label="2 / 3" className="fw-preview-counter" />);
     expect(screen.getByText("2 / 3")).toBe(position);
+  });
+
+  it("左右轨道与正文并列，切换内容时保留箭头节点、端点和异步保护", () => {
+    const onStep = vi.fn();
+    const stage = (busy: boolean, content: string) => (
+      <FileBrowseStage navigable previousLabel="上一个：甲.txt" nextLabel="下一个：丙.txt"
+        previousDisabled busy={busy} onStep={onStep}
+        className="fw-preview-stage-shell" railClassName="fw-preview-navigation-rail">
+        <div data-testid="content">{content}</div>
+      </FileBrowseStage>
+    );
+    const { rerender } = render(stage(false, "乙.txt"));
+    const content = screen.getByTestId("content");
+    const shell = content.parentElement!;
+    const previous = screen.getByRole("button", { name: "上一个：甲.txt" });
+    const next = screen.getByRole("button", { name: "下一个：丙.txt" });
+    expect(shell.className).toContain("fw-file-browse-stage is-navigable");
+    expect(shell.className).toContain("fw-preview-stage-shell");
+    expect(Array.from(shell.children)).toEqual([previous.parentElement, content, next.parentElement]);
+    expect(previous.parentElement?.className).toContain("fw-preview-navigation-rail is-left");
+    expect(next.parentElement?.className).toContain("fw-preview-navigation-rail is-right");
+    fireEvent.click(previous);
+    fireEvent.click(next);
+    expect(onStep.mock.calls).toEqual([[1]]);
+
+    rerender(stage(true, "丙.txt"));
+    expect(screen.getByRole("button", { name: "下一个：丙.txt" })).toBe(next);
+    expect(next.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(next);
+    expect(onStep.mock.calls).toEqual([[1]]);
+  });
+
+  it("单文件不渲染轨道，正文拿回完整空间", () => {
+    const { container } = render(
+      <FileBrowseStage navigable={false} previousLabel="上一个" nextLabel="下一个" onStep={vi.fn()}>
+        <div>唯一文件</div>
+      </FileBrowseStage>,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(container.querySelector(".is-navigable")).toBeNull();
+    expect(container.querySelector(".fw-file-browse-rail")).toBeNull();
+    expect(screen.getByText("唯一文件").parentElement?.children.length).toBe(1);
   });
 });

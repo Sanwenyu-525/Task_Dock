@@ -142,6 +142,7 @@ import { useTransferStore } from "../../store/useTransferStore";
 import { resolvePathInputs } from "../../lib/crossTab/fileKinds";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useUiStore } from "../../store/useUiStore";
+import { hasOverlay } from "../../lib/overlayStack";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
 import { parentOf, basename, joinPath, normalizePath, samePath } from "../../lib/filesWorkspace/pathUtils";
@@ -2056,7 +2057,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       if (!hydrated) return;
       // 回收站视图有自己的选择/快捷键语义；普通文件快捷键不得作用于索引条目。
       if (sourceRef.current === "recycle") return;
-      if (previewRequest) return; // 预览打开时方向键/Escape 归预览对话框，不触发文件操作
+      if (previewRequest || hasOverlay("dialog")) return;
       const mod = e.ctrlKey || e.metaKey;
       // Windows 文件管理器习惯：Alt+Left/Right/Up 在活动窗格内前进/后退/上一级。
       // 必须在布局撤销之前处理，避免 Alt 组合被 Ctrl/Cmd 分支吞掉。

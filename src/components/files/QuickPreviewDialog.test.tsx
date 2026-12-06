@@ -97,7 +97,7 @@ describe("QuickPreviewDialog 媒体 token 释放", () => {
     await act(async () => first.resolve("http://taskdock-preview.localhost/tok-a"));
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
 
-    fireEvent.click(screen.getByLabelText("fw.preview.next"));
+    fireEvent.click(screen.getByLabelText(/^fw\.preview\.next(?:：|$)/));
     await waitFor(() => expect(mediaUrl).toHaveBeenCalledTimes(2));
     await act(async () => second.resolve("http://taskdock-preview.localhost/tok-b"));
 

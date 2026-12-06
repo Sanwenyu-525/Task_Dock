@@ -1,4 +1,4 @@
-//! 快速预览弹窗：文件信息头部 + 内容（含类型工具栏）+ 底部导航。
+//! 快速预览弹窗：文件信息头部 + 两侧文件导航 + 内容（含类型工具栏）+ 底部动作。
 //!
 //! 唯一入口与唯一容器：类型判定交给 `preview/previewKind`，内容渲染统一交给
 //! `preview/FilePreviewContent`（与右侧检查器共用同一套预览组件），
@@ -22,7 +22,7 @@ import { useUiStore } from "../../store/useUiStore";
 import FileInfoHeader from "./preview/FileInfoHeader";
 import FilePreviewContent from "./preview/FilePreviewContent";
 import { PreviewUnsupported } from "./preview/PreviewState";
-import { FileBrowseButton, FileBrowsePosition } from "./FileBrowseControls";
+import { FileBrowsePosition, FileBrowseStage } from "./FileBrowseControls";
 import { fileBrowseStepForKey } from "./fileBrowseKeyboard";
 import { getPreviewKind, previewPanelLayout } from "./preview/previewKind";
 
@@ -90,7 +90,7 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
 
   const current = files[index] ?? null;
   const kind = getPreviewKind(current);
-  const panelLayout = previewPanelLayout(kind, current?.ext ?? "");
+  const panelLayout = files.length > 1 ? "media" : previewPanelLayout(kind, current?.ext ?? "");
   const currentPath = current && request ? joinPath(request.dir, current.name) : request?.path ?? "";
 
   // 订阅当前目录：目录事件/刷新只更新「最新条目」，用于版本提示；不自动重载内容。
@@ -198,6 +198,11 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
         }
       : null;
 
+  const previous = index > 0 ? files[index - 1] : null;
+  const next = index < files.length - 1 ? files[index + 1] : null;
+  const previousLabel = previous ? `${t("fw.preview.previous")}：${previous.name}` : t("fw.preview.previous");
+  const nextLabel = next ? `${t("fw.preview.next")}：${next.name}` : t("fw.preview.next");
+
   /**
    * 用默认程序打开：失败必须给出可读反馈且**不关闭**当前预览
    * （与检查器 `runAction` 同一语义：errorMessage + error toast）。
@@ -222,21 +227,20 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
     <Dialog
       open
       onClose={onClose}
-      title={<span className="fw-preview-dialog-title">{t("fw.preview.title")}</span>}
+      title={<span className="fw-file-browse-heading">
+        {current ? (
+          <FileInfoHeader entry={effectiveEntry ?? current} path={currentPath} dir={request.dir} variant="dialog" />
+        ) : (
+          <span className="fw-preview-title-note" title={title}>{title || t("fw.preview.title")}</span>
+        )}
+        <FileBrowsePosition label={t("fw.preview.fileIndex", { index: files.length ? index + 1 : 0, total: files.length })} />
+      </span>}
       size="lg"
       ariaLabel={t("fw.preview.title")}
       className="fw-preview-dialog"
-      panelClassName={`fw-preview-panel fw-preview-layout-${panelLayout}`}
+      panelClassName={`fw-preview-panel fw-preview-layout-${panelLayout}${files.length > 1 ? " is-navigable" : ""}`}
       footer={
         <>
-          <div className="fw-preview-nav" role="group" aria-label={t("fw.preview.navAria")}>
-            <FileBrowseButton direction={-1} label={t("fw.preview.previous")}
-              disabled={index <= 0} onStep={(direction) => selectIndex(index + direction)} />
-            <FileBrowsePosition className="fw-preview-counter"
-              label={t("fw.preview.counter", { index: files.length ? index + 1 : 0, total: files.length })} />
-            <FileBrowseButton direction={1} label={t("fw.preview.next")}
-              disabled={index >= files.length - 1} onStep={(direction) => selectIndex(index + direction)} />
-          </div>
           <p className="fw-preview-hint">{t("fw.preview.hint")}</p>
           <div className="fw-preview-actions">
             {onReturnToPanel ? (
@@ -254,21 +258,11 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
               <ExternalLink size={13} aria-hidden="true" />
               {t("fw.preview.openDefault")}
             </button>
-            <button type="button" className="btn primary" onClick={onClose}>
-              {t("common.close")}
-            </button>
           </div>
         </>
       }
     >
       <div className="fw-preview-layout">
-        {current ? (
-          <FileInfoHeader entry={effectiveEntry ?? current} path={currentPath} dir={request.dir} variant="dialog" />
-        ) : (
-          <p className="fw-preview-title-note" title={title}>
-            {title}
-          </p>
-        )}
         {stale && (
           <div className="fw-preview-stale" role="status">
             <AlertTriangle size={14} aria-hidden="true" />
@@ -284,19 +278,24 @@ export default function QuickPreviewDialog({ request, onClose, onReturnToPanel }
             </button>
           </div>
         )}
-        <div className="fw-preview-stage" ref={stageRef} data-kind={kind} data-preview-path={currentPath}>
-          {target ? (
-            <FilePreviewContent
-              target={target}
-              variant="dialog"
-              onNotice={(message) => {
-                if (message) showToast(message, { kind: "error" });
-              }}
-            />
-          ) : (
-            <PreviewUnsupported hint={t("fw.preview.unsupported")} />
-          )}
-        </div>
+        <FileBrowseStage className="fw-preview-stage-shell" railClassName="fw-preview-navigation-rail"
+          navigable={files.length > 1} previousLabel={previousLabel} nextLabel={nextLabel}
+          previousDisabled={index <= 0} nextDisabled={index >= files.length - 1}
+          onStep={(direction) => selectIndex(index + direction)}>
+          <div className="fw-preview-stage" ref={stageRef} data-kind={kind} data-preview-path={currentPath}>
+            {target ? (
+              <FilePreviewContent
+                target={target}
+                variant="dialog"
+                onNotice={(message) => {
+                  if (message) showToast(message, { kind: "error" });
+                }}
+              />
+            ) : (
+              <PreviewUnsupported hint={t("fw.preview.unsupported")} />
+            )}
+          </div>
+        </FileBrowseStage>
       </div>
     </Dialog>
   );

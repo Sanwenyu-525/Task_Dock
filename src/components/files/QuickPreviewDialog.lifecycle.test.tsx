@@ -190,7 +190,7 @@ describe("QuickPreviewDialog 连续切换资源", () => {
     await waitFor(() => expect(mediaMock).toHaveBeenCalledTimes(1));
 
     for (let i = 1; i < COUNT; i += 1) {
-      fireEvent.click(screen.getByLabelText("fw.preview.next"));
+      fireEvent.click(screen.getByLabelText(/^fw\.preview\.next(?:：|$)/));
       await waitFor(() => expect(mediaMock).toHaveBeenCalledTimes(i + 1));
     }
 
@@ -223,7 +223,7 @@ describe("QuickPreviewDialog 连续切换资源", () => {
     const before = document.querySelector("audio");
     expect(before?.getAttribute("src")).toBe("http://taskdock-preview.localhost/tok-a");
 
-    fireEvent.click(screen.getByLabelText("fw.preview.next"));
+    fireEvent.click(screen.getByLabelText(/^fw\.preview\.next(?:：|$)/));
     await waitFor(() => expect(mediaMock).toHaveBeenCalledTimes(2));
     await act(async () => second.resolve("http://taskdock-preview.localhost/tok-b"));
 
@@ -361,7 +361,7 @@ describe("QuickPreviewDialog 已验证能力回归", () => {
     expect(videoEl).toBeTruthy();
     expect(videoEl?.hasAttribute("controls")).toBe(true);
 
-    fireEvent.click(screen.getByLabelText("fw.preview.next"));
+    fireEvent.click(screen.getByLabelText(/^fw\.preview\.next(?:：|$)/));
     await waitFor(() => expect(mediaMock).toHaveBeenCalledTimes(2));
     await act(async () => a.resolve("http://taskdock-preview.localhost/tok-aud"));
     await waitFor(() => expect(document.querySelector("audio")).toBeTruthy());

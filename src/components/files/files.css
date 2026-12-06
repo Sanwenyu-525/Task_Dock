@@ -5039,3 +5039,40 @@ button.fw-dir-row-main:hover {
   font-size: var(--font-size-caption);
   line-height: 1.4;
 }
+
+.ui-dialog.fw-preview-panel.fw-preview-layout-media.is-navigable {
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
+}
+
+.fw-preview-panel .ui-dialog-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.fw-preview-panel .fw-file-browse-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.fw-preview-panel .fw-file-browse-position {
+  width: 16ch;
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+.fw-preview-panel .fw-file-browse-heading > .fw-file-head {
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+@media (max-width: 720px) {
+  .ui-dialog.fw-preview-panel.fw-preview-layout-media.is-navigable {
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+}

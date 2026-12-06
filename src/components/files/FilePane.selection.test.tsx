@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { FileEditorRequest } from "./editor/FileEditorDialog";
+import { Dialog } from "../ui/Dialog";
 
 const bridgeMocks = vi.hoisted(() => ({
   fsListDir: vi.fn(),
@@ -122,6 +123,20 @@ function selectionPaths(): string[] {
 }
 
 describe("FilePane 键盘焦点与选择", () => {
+  it("文件对话框打开时，底层列表让出方向键和 Enter 并保留选区", async () => {
+    await renderPane();
+    clickRow("file-01.txt");
+    const before = selectionPaths();
+    const dialog = render(<Dialog open title="查看文件" onClose={vi.fn()} />);
+    const panel = screen.getByRole("dialog", { name: "查看文件" });
+    expect(fireEvent.keyDown(panel, { key: "ArrowRight" })).toBe(true);
+    expect(fireEvent.keyDown(panel, { key: "Enter" })).toBe(true);
+    expect(selectionPaths()).toEqual(before);
+    dialog.unmount();
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(selectionPaths()).toEqual([`${DIR}\\file-02.txt`]);
+  });
+
   it("方向键移动焦点并单选；Ctrl+方向只移动焦点不改变选中集合", async () => {
     await renderPane();
     fireEvent.pointerDown(screen.getByText("file-00.txt").closest("[data-fw-path]")!, {

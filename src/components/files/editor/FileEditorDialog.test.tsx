@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { useEffect, useRef } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readEditorFile, saveEditorFile } from "../../../lib/bridge";
 import FileEditorDialog, { type EditorHandle, type FileEditorRequest } from "./FileEditorDialog";
@@ -8,13 +8,19 @@ import FileEditorDialog, { type EditorHandle, type FileEditorRequest } from "./F
 const serialize = vi.hoisted(() => vi.fn<(value: string) => Promise<Uint8Array>>());
 vi.mock("../../../lib/bridge", () => ({ readEditorFile: vi.fn(), saveEditorFile: vi.fn() }));
 vi.mock("./TextFileEditor", () => ({
-  default: function MockTextEditor({ bytes, onReady, onChange, readOnly }: {
+  default: function MockTextEditor({ bytes, onReady, onChange, readOnly, autoFocus = true }: {
     bytes: Uint8Array;
-    onReady: (handle: EditorHandle) => void; onChange: () => void; readOnly: boolean;
+    onReady: (handle: EditorHandle) => void; onChange: () => void; readOnly: boolean; autoFocus?: boolean;
   }) {
     const draft = useRef(new TextDecoder().decode(bytes));
-    useEffect(() => { onReady({ getBytes: () => serialize(draft.current) }); }, []);
-    return <textarea aria-label="文本编辑区域" defaultValue={draft.current} readOnly={readOnly}
+    const input = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+      onReady({ getBytes: () => serialize(draft.current) });
+      const current = document.activeElement;
+      const panel = input.current?.closest("[role='dialog']");
+      if (autoFocus && (current === document.body || current === panel)) input.current?.focus();
+    }, []);
+    return <textarea ref={input} aria-label="文本编辑区域" defaultValue={draft.current} readOnly={readOnly}
       onChange={(event) => { draft.current = event.target.value; onChange(); }} />;
   },
 }));
@@ -88,6 +94,64 @@ describe("编辑文件队列与未保存保护", () => {
     expect(screen.getByText("文件 1 / 3")).toBeTruthy();
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it("切换箭头位于正文两侧独立区域，序号留在标题右端，DOCX 工具栏保留在正文内", async () => {
+    render(<FileEditorDialog request={browseRequest} onClose={vi.fn()} />);
+    const text = await screen.findByLabelText("文本编辑区域");
+    const dialog = screen.getByRole("dialog", { name: "编辑文件 你好.txt" });
+    const header = dialog.querySelector(".ui-dialog-head") as HTMLElement;
+    const stage = dialog.querySelector(".fw-editor-stage-shell") as HTMLElement;
+    const document = stage.querySelector(".fw-editor-document") as HTMLElement;
+    expect(within(header).queryByRole("button", { name: /^下一个文件/ })).toBeNull();
+    expect(within(header).getByText("文件 2 / 3")).toBeTruthy();
+    expect(previous().closest(".fw-file-browse-rail")?.classList.contains("is-left")).toBe(true);
+    expect(next().closest(".fw-file-browse-rail")?.classList.contains("is-right")).toBe(true);
+    expect(document.contains(text)).toBe(true);
+    expect(document.contains(previous())).toBe(false);
+    expect(document.contains(next())).toBe(false);
+    fireEvent.click(next());
+    const docx = await screen.findByLabelText("DOCX 编辑区域");
+    const docxDocument = docx.closest(".fw-editor-document") as HTMLElement;
+    expect(within(docxDocument).getByRole("button", { name: "DOCX 工具栏" })).toBeTruthy();
+    expect(next().closest(".fw-file-browse-rail")?.classList.contains("is-right")).toBe(true);
+  });
+
+  it.each(["pointer", "keyboard"] as const)("首次打开聚焦正文，%s 切换后方向键可连续浏览，主动进入正文后归还按键", async (source) => {
+    const textFiles = files.map((file) => ({ path: file.path.replace(/\.docx$/, ".txt"), kind: "text" as const }));
+    render(<FileEditorDialog request={{ ...request, files: textFiles }} onClose={vi.fn()} />);
+    const initial = await screen.findByLabelText("文本编辑区域");
+    await waitFor(() => expect(document.activeElement).toBe(initial));
+    act(() => previous().focus());
+    if (source === "pointer") fireEvent.click(previous());
+    else fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    await screen.findByText("文件 1 / 3");
+    const first = await screen.findByLabelText("文本编辑区域");
+    expect(document.activeElement).not.toBe(first);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    await screen.findByText("文件 2 / 3");
+    const second = await screen.findByLabelText("文本编辑区域");
+    expect(document.activeElement).not.toBe(second);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    await screen.findByText("文件 3 / 3");
+    const last = await screen.findByLabelText("文本编辑区域");
+    expect(document.activeElement).not.toBe(last);
+    act(() => last.focus());
+    fireEvent.keyDown(last, { key: "ArrowLeft" });
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(document.activeElement).toBe(last);
+  });
+
+  it("读取文件期间用户已选择其他控件时，加载完成保留该焦点", async () => {
+    const pending = defer<Awaited<ReturnType<typeof readEditorFile>>>();
+    read.mockReturnValueOnce(pending.promise);
+    render(<FileEditorDialog request={request} onClose={vi.fn()} />);
+    const close = screen.getAllByRole("button", { name: /^关闭$/ })[0];
+    act(() => close.focus());
+    await act(async () => pending.resolve({ path: request.path, kind: "text", size: 6,
+      base64: "5Y6f5paH", revision: "v1", readonly: false }));
+    await screen.findByLabelText("文本编辑区域");
+    expect(document.activeElement).toBe(close);
   });
 
   it("请求目标缺失时仅打开指定文件，单文件不提供无效箭头", async () => {

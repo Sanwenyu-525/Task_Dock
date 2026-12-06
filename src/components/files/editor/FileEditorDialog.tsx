@@ -7,7 +7,7 @@ import { errorMessage } from "../../../lib/errors";
 import { useLocale } from "../../../hooks/useLocale";
 import { readEditorFile, saveEditorFile, type EditorFileRead } from "../../../lib/bridge";
 import { samePath } from "../../../lib/filesWorkspace/pathUtils";
-import { FileBrowseButton, FileBrowsePosition } from "../FileBrowseControls";
+import { FileBrowsePosition, FileBrowseStage } from "../FileBrowseControls";
 import { fileBrowseStepForKey, type FileBrowseStep } from "../fileBrowseKeyboard";
 import TextFileEditor from "./TextFileEditor";
 import DocxFileEditor from "./DocxFileEditor";
@@ -28,6 +28,7 @@ interface SessionProps extends Props {
   request: FileEditorRequest;
   files: FileEditorTarget[];
   index: number;
+  autoFocus: boolean;
   onNavigate: (index: number) => void;
 }
 
@@ -40,13 +41,15 @@ function EditorBrowser(props: Props & { request: FileEditorRequest }) {
   const [files] = useState(() => props.request.files?.some((file) => samePath(file.path, props.request.path))
     ? props.request.files.map((file) => ({ ...file }))
     : [{ path: props.request.path, kind: props.request.kind }]);
-  const [index, setIndex] = useState(() => Math.max(0, files.findIndex((file) => samePath(file.path, props.request.path))));
+  const [{ index, autoFocus }, setLocation] = useState(() => ({
+    index: Math.max(0, files.findIndex((file) => samePath(file.path, props.request.path))), autoFocus: true,
+  }));
   // 每次换文件都卸载旧会话，旧读取、序列化和保存回包不能写入目标文件的状态。
   return <EditorSession key={index} {...props} request={{ ...props.request, ...files[index] }}
-    files={files} index={index} onNavigate={setIndex} />;
+    files={files} index={index} autoFocus={autoFocus} onNavigate={(index) => setLocation({ index, autoFocus: false })} />;
 }
 
-function EditorSession({ request, files, index, onNavigate, onClose, onSaved }: SessionProps) {
+function EditorSession({ request, files, index, autoFocus, onNavigate, onClose, onSaved }: SessionProps) {
   const { t } = useLocale();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadKey, setLoadKey] = useState(0);
@@ -212,22 +215,16 @@ function EditorSession({ request, files, index, onNavigate, onClose, onSaved }: 
           <span className={`fw-editor-status${dirty ? " is-dirty" : ""}`} role="status">
           {t(saving ? "fw.editor.saving" : dirty ? "fw.editor.dirty" : needsReload ? "fw.editor.savedNeedsReload" : saved ? "fw.editor.saved" : loaded?.file.readonly ? "fw.editor.readOnly" : "fw.editor.editing")}
           </span>
-          <span className="fw-editor-navigation" role="group" aria-label={t("fw.editor.navigation")}>
-          {files.length > 1 ? <FileBrowseButton direction={-1} label={neighbourLabel(-1)} disabled={index === 0 || guard !== null}
-            busy={saving} onStep={requestStep} /> : null}
           <FileBrowsePosition label={t("fw.editor.fileIndex", { index: index + 1, total: files.length })} />
-          {files.length > 1 ? <FileBrowseButton direction={1} label={neighbourLabel(1)} disabled={index === files.length - 1 || guard !== null}
-            busy={saving} onStep={requestStep} /> : null}
-          </span>
         </span>}
         footer={<>
           <span className="fw-editor-shortcut">{shortcutHint}</span>
-          <button type="button" className="btn" onClick={requestClose} disabled={saving}>{t("dialog.close")}</button>
           <button type="button" className="btn primary" onClick={() => void save()}
             disabled={!ready || !dirty || saving || loaded?.file.readonly || conflict || needsReload}>
             {saving ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
             {t("fw.editor.save")}
           </button>
+          <button type="button" className="btn" onClick={requestClose} disabled={saving}>{t("dialog.close")}</button>
         </>}
       >
         {error ? <div className="fw-editor-error" role="alert"><AlertTriangle size={16} aria-hidden="true" />
@@ -238,13 +235,18 @@ function EditorSession({ request, files, index, onNavigate, onClose, onSaved }: 
         {needsReload ? <div className="fw-editor-readonly" role="status">{t("fw.editor.reloadHint")}
           <button type="button" className="btn" onClick={reload}>{t("fw.editor.reload")}</button></div> : null}
         {backupPath ? <div className="fw-editor-readonly">{t("fw.editor.backupHint", { path: backupPath })}</div> : null}
-        <div className="fw-editor-document" data-file-browse-keys="content">
-        {loading ? <div className="fw-editor-loading" role="status">{t("fw.editor.loadingFile")}</div> : editorProps ? (
-          loaded?.file.kind === "docx"
-            ? <DocxFileEditor key={loadKey} {...editorProps} onSave={() => void save()} />
-            : <TextFileEditor key={loadKey} {...editorProps} />
-        ) : null}
-        </div>
+        <FileBrowseStage className="fw-editor-stage-shell" navigable={files.length > 1}
+          previousLabel={neighbourLabel(-1)} nextLabel={neighbourLabel(1)}
+          previousDisabled={index === 0 || guard !== null} nextDisabled={index === files.length - 1 || guard !== null}
+          busy={saving} onStep={requestStep}>
+          <div className="fw-editor-document" data-file-browse-keys="content">
+            {loading ? <div className="fw-editor-loading" role="status">{t("fw.editor.loadingFile")}</div> : editorProps ? (
+              loaded?.file.kind === "docx"
+                ? <DocxFileEditor key={loadKey} {...editorProps} onSave={() => void save()} />
+                : <TextFileEditor key={loadKey} {...editorProps} autoFocus={autoFocus} />
+            ) : null}
+          </div>
+        </FileBrowseStage>
       </Dialog>
       <Dialog open={guard !== null} onClose={() => { if (!busy.current) updateGuard(null); }} title={t(guardTitle)}
         ariaLabel={t(guardAria)} size="sm" dismissOnScrim={false}
@@ -252,10 +254,10 @@ function EditorSession({ request, files, index, onNavigate, onClose, onSaved }: 
           <button type="button" className="btn danger" disabled={saving} onClick={() => {
             if (guard && !busy.current) completeAction(guard);
           }}>{t(guardKind === "reload" ? "fw.editor.discardReload" : guardKind === "switch" ? "fw.editor.discardSwitch" : "fw.editor.discardClose")}</button>
-          <button type="button" className="btn" data-autofocus aria-describedby={guardHintId}
-            onClick={() => updateGuard(null)} disabled={saving}>{t("fw.editor.keepEditing")}</button>
           {guard && guardKind !== "reload" && !conflict && !needsReload ? <button type="button" className="btn primary" onClick={() => void save(guard)}
             disabled={saving || !ready || loaded?.file.readonly}>{t(guardKind === "switch" ? "fw.editor.saveSwitch" : "fw.editor.saveClose")}</button> : null}
+          <button type="button" className="btn" data-autofocus aria-describedby={guardHintId}
+            onClick={() => updateGuard(null)} disabled={saving}>{t("fw.editor.keepEditing")}</button>
         </>}
       >
         <p id={guardHintId}>{t(guardHint, { name })}</p>
