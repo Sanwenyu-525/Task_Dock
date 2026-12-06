@@ -333,6 +333,12 @@
       "按全局与项目分组列出配方并回调选中 ID，供用户切换配方编辑与运行详情。"
     ]
   },
+  "src/components/capability/recipes/RecipeStepOutput.tsx": {
+    "RecipeStepOutput": [
+      "display",
+      "在配方运行详情中展示各步骤的输出，包括知识检索命中、已保存笔记和工具返回的文本，并可打开对应笔记。"
+    ]
+  },
   "src/components/capability/recipes/RunChecker.tsx": {
     "RunChecker": [
       "workspace",
