@@ -135,12 +135,27 @@ describe("SectionTabs", () => {
     renderTabs();
     const list = screen.getByRole("tablist", { name: "能力中心" });
     expect(list.getAttribute("data-nav-kind")).toBe("tabs");
+    expect(list.classList.contains("ui-horizontal-tabs")).toBe(true);
     const pill = list.querySelector(".ui-tab-pill");
     expect(pill).not.toBeNull();
     expect(pill!.getAttribute("data-variant")).toBe("underline");
     expect(pill!.getAttribute("aria-hidden")).toBe("true");
     // 指示条不是 tab，不会混进 roving tabindex 的候选集合
     expect(screen.getAllByRole("tab")).toHaveLength(4);
+  });
+
+  it("分段外观保留按键和面板关联，使用浅色指示块", () => {
+    const onChange = vi.fn();
+    render(<SectionTabs items={ITEMS} activeId="knowledge" onChange={onChange}
+      idPrefix="mode" aria-label="视图模式" data-tab-appearance="segmented" />);
+    const list = screen.getByRole("tablist", { name: "视图模式" });
+    expect(list.classList.contains("ui-horizontal-tabs")).toBe(false);
+    expect(list.querySelector(".ui-tab-pill")?.getAttribute("data-variant")).toBe("accent");
+    const knowledge = screen.getByRole("tab", { name: "知识库" });
+    knowledge.focus();
+    fireEvent.keyDown(knowledge, { key: "ArrowRight" });
+    expect(onChange).toHaveBeenCalledWith("skills");
+    expect(screen.getByRole("tab", { name: "Skill" }).getAttribute("aria-controls")).toBe("mode-panel-skills");
   });
 
   it("选中线从语义状态绘制，并在测量完成后交给滑动指示条", () => {

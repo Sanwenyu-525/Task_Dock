@@ -986,21 +986,16 @@
   min-width: 0;
 }
 
-/* 历史/分组是一组有边界的导航：未选中项也有明确轮廓，不靠悬停才可辨认。
-   两项同处一行（2026-11-24）：侧栏宽度足够容纳「标签 + 数量」，上下堆叠会白占
-   一行高度，把类型筛选与高级筛选整体往下推。 */
+/* 历史/分组同处一行，保留两列计数布局；页面导航的选中线由公共层绘制。 */
 .clip-side-sections {
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
   padding: 3px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-base);
 }
 
-/* 选中底块由全局滑动指示条画（useTabStrip + components/ui/tab-strip.css），
+/* 选中线由全局滑动指示条画（useTabStrip + components/ui/tab-strip.css），
    这里只保留轨道布局；指示条的位移/过渡/reduced-motion 都在公共动画层。 */
 .clip-side-sections button {
   position: relative;
@@ -1033,7 +1028,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: inherit;
 }
 
 .clip-side-sections button em {

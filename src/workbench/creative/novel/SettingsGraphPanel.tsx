@@ -835,7 +835,7 @@ export function SettingsGraphPanel({ projectId, archived, switchModule, openManu
           <p className="novel-meta novel-graph-main-note">
             默认绘制所属/成员与人物关系。叙事来源需手动加载，只有真实可核对的关系才显示。
           </p>
-          <div className="novel-graph-view-tabs" role="tablist" aria-label="图谱视图切换">
+          <div className="novel-graph-view-tabs" role="tablist" aria-label="图谱视图切换" data-tab-appearance="segmented">
             {VIEW_TABS.map((tab) => {
               const Icon = tab.icon;
               return (

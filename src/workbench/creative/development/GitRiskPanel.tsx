@@ -441,7 +441,7 @@ export default function RepoRiskPanel({
               </button>
             }
           >
-            <div className="d1-viewswitch" role="tablist" aria-label="Git 工作区视图">
+            <div className="d1-viewswitch ui-horizontal-tabs" role="tablist" aria-label="Git 工作区视图">
               <button type="button" data-active={tab === "files" ? "true" : "false"} onClick={() => setTab("files")}>
                 <FileDiff size={13} /> 变更文件
               </button>

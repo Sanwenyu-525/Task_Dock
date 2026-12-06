@@ -4,7 +4,7 @@
 //! 所有写操作走 `src/lib/collab.ts`（IPC）→ `collab::service::Core`，前端不复制
 //! 业务规则（权限、审批状态机、版本冲突均由后端判定）。
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
@@ -60,7 +60,7 @@ import {
 } from "../../lib/collab";
 import { errorMessage } from "../../lib/errors";
 import { useUiStore } from "../../store/useUiStore";
-import { Dialog, EmptyState, Select, StatusBadge } from "../ui";
+import { Dialog, EmptyState, SectionTabs, Select, StatusBadge } from "../ui";
 import { graphTemplate, type GraphKind } from "./editors/graph-types";
 import {
   consumeVisualCollabFocus,
@@ -182,6 +182,7 @@ const EMPTY_DRAFT: IssueDraft = {
 };
 
 export default function CollabPanel() {
+  const tabsId = useId();
   const requestWorkspaceVisualFocus = useUiStore((s) => s.requestWorkspaceVisualFocus);
   const [projects, setProjects] = useState<PlanningProject[]>([]);
   const [projectId, setProjectId] = useState("");
@@ -499,28 +500,23 @@ export default function CollabPanel() {
   return (
     <div className="collab-panel">
       <div className="collab-toolbar">
-        <div className="seg-group subtle ui-horizontal-tabs" role="group" aria-label="协作中心视图">
-          {([
-            ["issues", "需求"],
-            ["bugs", "Bug"],
-            ["plans", "方案"],
-            ["visuals", "可视化"],
-          ] as Array<[View, string]>).map(([key, label]) => (
-            <button
-              key={key}
-              className={`seg-btn ${view === key ? "active" : ""}`}
-              onClick={() => {
-                setView(key);
-                setSelectedIssue(null);
-                setSelectedPlan(null);
-                setSelectedVisual(null);
-              }}
-              aria-pressed={view === key}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SectionTabs<View>
+          items={[
+            { id: "issues", label: "需求" },
+            { id: "bugs", label: "Bug" },
+            { id: "plans", label: "方案" },
+            { id: "visuals", label: "可视化" },
+          ]}
+          activeId={view}
+          onChange={(key) => {
+            setView(key);
+            setSelectedIssue(null);
+            setSelectedPlan(null);
+            setSelectedVisual(null);
+          }}
+          aria-label="协作中心视图"
+          idPrefix={tabsId}
+        />
         <label className="collab-project-select">
           <span className="collab-muted">项目</span>
           <Select
@@ -564,13 +560,20 @@ export default function CollabPanel() {
       ) : null}
 
       {!projectId ? (
-        <EmptyState
-          title="还没有规划项目"
-          hint="请先在「我的项目」中创建项目；协作中心的需求、方案与可视化都归属于项目。"
-          icon={<FileText size={20} />}
-        />
+        <div role="tabpanel" id={`${tabsId}-panel-${view}`} aria-labelledby={`${tabsId}-tab-${view}`}>
+          <EmptyState
+            title="还没有规划项目"
+            hint="请先在「我的项目」中创建项目；协作中心的需求、方案与可视化都归属于项目。"
+            icon={<FileText size={20} />}
+          />
+        </div>
       ) : (
-        <div className="collab-layout">
+        <div
+          className="collab-layout"
+          role="tabpanel"
+          id={`${tabsId}-panel-${view}`}
+          aria-labelledby={`${tabsId}-tab-${view}`}
+        >
           <aside className="collab-list-pane">
             {(view === "issues" || view === "bugs") && (
               <>

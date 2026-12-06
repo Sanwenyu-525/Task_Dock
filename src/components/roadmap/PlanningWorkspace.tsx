@@ -518,7 +518,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
     return (
       <div className="planning-workspace page-fill">
         <div className="planning-view-bar">
-          <div className="planning-view-tabs" role="tablist" aria-label="规划视图">
+        <div className="planning-view-tabs ui-horizontal-tabs" role="tablist" aria-label="规划视图">
             {VIEW_TABS.map((tab) => {
               const Icon = tab.icon;
               return (
@@ -570,7 +570,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
   return (
     <div className="planning-workspace page-fill">
       <div className="planning-view-bar">
-        <div className="planning-view-tabs" role="tablist" aria-label="规划视图">
+          <div className="planning-view-tabs ui-horizontal-tabs" role="tablist" aria-label="规划视图">
           {VIEW_TABS.map((tab) => {
             const Icon = tab.icon;
             return (

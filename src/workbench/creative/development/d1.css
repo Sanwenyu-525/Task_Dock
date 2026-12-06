@@ -171,38 +171,10 @@
   white-space: nowrap;
 }
 
-/* ── 一级模块导航：无底槽、选中态白底浅描边 ─────────────────────── */
+/* ── 一级模块导航行留白 ─────────────────────────────────────── */
 .wb-project-dev .ws-tabs {
   padding: 2px 0 var(--space-1-5);
   background: transparent;
-}
-
-.wb-project-dev .ws-tabs .section-nav {
-  padding: 0;
-  gap: var(--space-2);
-  background: transparent;
-  border: none;
-  border-radius: 0;
-}
-
-.wb-project-dev .ws-tabs .section-nav-item {
-  min-height: 32px;
-  padding: 0 var(--space-3-5);
-  border-radius: var(--d1-radius-sm);
-  font-size: var(--font-size-body);
-  color: var(--d1-secondary);
-}
-
-.wb-project-dev .ws-tabs .section-nav-item.is-active {
-  background: var(--d1-surface);
-  border-color: var(--d1-border);
-  color: var(--color-brand);
-  font-weight: 600;
-  box-shadow: var(--shadow-raised);
-}
-
-.wb-project-dev .ws-tabs .section-nav-item.is-active:hover {
-  background: var(--d1-surface);
 }
 
 /* ── 页面骨架 ───────────────────────────────────────────────── */
@@ -737,6 +709,31 @@
 
 .d1-viewswitch button:hover:not(:disabled) { background: var(--color-bg-hover); }
 .d1-viewswitch button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.d1-viewswitch.ui-horizontal-tabs {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.d1-viewswitch.ui-horizontal-tabs > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.d1-viewswitch[data-tab-appearance="segmented"] {
+  position: relative;
+}
+
+.d1-viewswitch[data-tab-appearance="segmented"] > button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.d1-viewswitch[data-tab-appearance="segmented"]:not([data-tab-pill="ready"]) > button[aria-pressed="true"] {
+  background: var(--color-brand-subtle);
+}
 
 .d1-toolbar-spacer { flex: 1 1 auto; }
 
@@ -1543,7 +1540,7 @@
   .d1-cols[data-cols="2"],
   .d1-cols[data-cols="4"],
   .d1-cols[data-cols="5"] { grid-template-columns: minmax(0, 1fr); }
-  .d1-viewswitch { flex-wrap: wrap; }
+  .d1-viewswitch[data-tab-appearance="segmented"] { flex-wrap: wrap; }
   .d1-viewswitch button { white-space: nowrap; }
   .wb-project-dev .wb-ph-heading {
     flex-direction: column;

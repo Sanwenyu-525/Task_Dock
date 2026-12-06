@@ -63,7 +63,7 @@ export default function MobileTransferPanel() {
 
       <div className="mobile-pane-nav">
         <div
-          className="mobile-pane-tabs"
+          className="mobile-pane-tabs ui-horizontal-tabs"
           role="tablist"
           aria-label={t("mobileTransfer.tabsLabel")}
         >

@@ -400,7 +400,7 @@ function VaultLockScreen({ startupError }: { startupError?: string }) {
             ? "输入主密码解锁。闲置或进入后台后会自动锁定。"
             : "恢复密钥适合主密码丢失时使用。解锁后只能查看，必须先设置新的主密码。"}
         </p>
-        <div className="vault-tabs" role="tablist">
+        <div className="vault-tabs" role="tablist" data-tab-appearance="segmented">
           <button
             type="button"
             role="tab"
@@ -1324,7 +1324,7 @@ function VaultSettingsDialog({
 
   return (
     <Dialog open={open} onClose={onClose} title="安全设置" size="lg" panelClassName="vault-settings">
-      <div className="vault-tabs" role="tablist">
+      <div className="vault-tabs ui-horizontal-tabs" role="tablist">
         {[
           ["security", "锁定与剪贴板"],
           ["generator", "密码生成器"],

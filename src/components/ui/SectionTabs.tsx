@@ -30,6 +30,8 @@ export interface SectionTabsProps<T extends string = string> {
   /** 稳定 ID 基：tab `${idPrefix}-tab-${id}`，panel `${idPrefix}-panel-${id}`。 */
   idPrefix: string;
   size?: "md" | "sm";
+  /** 使用浅色分段外观时，沿用同一组页签和面板的键盘及 ARIA 契约。 */
+  "data-tab-appearance"?: "navigation" | "segmented";
   className?: string;
 }
 
@@ -39,18 +41,19 @@ export default function SectionTabs<T extends string = string>({
   onChange,
   idPrefix,
   size = "md",
+  "data-tab-appearance": appearance = "navigation",
   className,
   "aria-label": ariaLabel,
 }: SectionTabsProps<T>) {
   const { stripRef, pillProps } = useTabStrip<HTMLDivElement>(activeId, {
-    variant: "underline",
+    variant: appearance === "segmented" ? "accent" : "underline",
   });
 
   // 横向溢出时保证选中项可见（窄容器轨道滚动）。
   // 只滚最近的横向可滚动祖先，不能用 scrollIntoView（会连带滚动页面/卡片网格）。
   useEffect(() => {
     revealWithinScroller(stripRef.current, stripRef.current?.querySelector<HTMLElement>('[aria-selected="true"]'));
-  }, [activeId, stripRef]);
+  }, [activeId, items, stripRef]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
@@ -80,7 +83,8 @@ export default function SectionTabs<T extends string = string>({
       aria-label={ariaLabel}
       data-size={size}
       data-nav-kind="tabs"
-      className={`section-nav${className ? ` ${className}` : ""}`}
+      data-tab-appearance={appearance}
+      className={`section-nav${appearance === "navigation" ? " ui-horizontal-tabs" : ""}${className ? ` ${className}` : ""}`}
       onKeyDown={onKeyDown}
     >
       <span {...pillProps} />

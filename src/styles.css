@@ -7173,6 +7173,12 @@ code {
   color: var(--text-primary);
 }
 
+.clip-view-tab[aria-selected="true"] {
+  background: var(--color-brand-subtle);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 .clip-view-tab:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
@@ -10701,7 +10707,24 @@ code {
   text-overflow: ellipsis;
 }
 .cap-seg-btn:hover { color: var(--cap-text-1); }
+.cap-seg-btn[aria-selected="true"] {
+  background: var(--cap-seg-active);
+  color: var(--cap-text-1);
+  font-weight: var(--font-weight-semibold);
+}
 .cap-seg-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.cap-inbox-tabs {
+  flex: 0 0 auto;
+  margin-block-end: var(--space-2);
+}
+
+.cap-inbox-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
 
 /* 列表：竖向滚动，滚动条极细（面板内不出现系统粗滚动条） */
 .cap-list {
@@ -14088,17 +14111,14 @@ code {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
-  padding: 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-base);
   min-width: 0;
+  overflow-x: auto;
 }
 
 .planning-view-tab {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 5px;
   padding: var(--space-1) 9px;
   border: 1px solid transparent;
@@ -14111,16 +14131,6 @@ code {
   white-space: nowrap;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.planning-view-tab:hover {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-}
-
-.planning-view-tab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
 }
 
 .planning-view-project {

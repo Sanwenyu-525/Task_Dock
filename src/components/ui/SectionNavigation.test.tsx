@@ -133,10 +133,12 @@ describe("SectionNavigation（vertical）", () => {
     renderNav();
     expect(screen.getByRole("navigation").getAttribute("data-orientation")).toBe("horizontal");
     expect(screen.getByRole("navigation").classList.contains("ui-horizontal-tabs")).toBe(true);
+    expect(screen.getByRole("navigation").querySelector(".ui-tab-pill")?.getAttribute("data-variant")).toBe("underline");
     cleanup();
     renderNav({ orientation: "vertical" });
     expect(screen.getByRole("navigation").getAttribute("data-orientation")).toBe("vertical");
     expect(screen.getByRole("navigation").classList.contains("ui-horizontal-tabs")).toBe(false);
+    expect(screen.getByRole("navigation").querySelector(".ui-tab-pill")).toBeNull();
     // 语义不变：仍是 nav landmark + aria-current=page。
     expect(screen.getAllByRole("button")[0].getAttribute("aria-current")).toBe("page");
   });

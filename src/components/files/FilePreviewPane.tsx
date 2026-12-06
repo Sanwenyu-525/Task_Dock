@@ -650,7 +650,7 @@ export default function FilePreviewPane({
 
         {hasContent && !contentSuspended && (
           <div
-            className="fw-preview-pane-tabs"
+            className="fw-preview-pane-tabs ui-horizontal-tabs"
             role="tablist"
             aria-label={t("fw.inspector.tabsAria")}
             onKeyDown={onTabKeyDown}

@@ -718,6 +718,7 @@ function TimelineBoard({
           onChange={(id) => setView(id)}
           aria-label="时间线视图"
           idPrefix="tlx-view"
+          data-tab-appearance="segmented"
           size="sm"
         />
         <div className="novel-tlx-head-actions">

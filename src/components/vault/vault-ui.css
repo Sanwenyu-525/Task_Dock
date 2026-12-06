@@ -202,15 +202,21 @@
 .vault-tabs {
   display: inline-flex;
   gap: 2px;
+  margin: var(--space-3-5) 0;
+  align-self: center;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.vault-tabs[data-tab-appearance="segmented"] {
   padding: 3px;
   border-radius: var(--radius-pill);
   background: var(--surface-hover);
   border: 1px solid var(--border-subtle);
-  margin: var(--space-3-5) 0;
-  align-self: center;
 }
 
 .vault-tabs button {
+  flex-shrink: 0;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
@@ -218,6 +224,16 @@
   padding: var(--space-1-5) var(--space-4);
   border-radius: var(--radius-pill);
   cursor: pointer;
+}
+
+.vault-tabs[data-tab-appearance="segmented"] button.active {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.vault-tabs button:hover {
+  background: var(--surface-hover);
 }
 
 .vault-unlock-input {

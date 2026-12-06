@@ -45,8 +45,6 @@
 .gl-requirements small, .gl-journal small { margin-top: var(--space-1); }
 .gl-gate-actions { border-top: 1px solid var(--color-border-default); padding-top: var(--space-3); }
 .gl-related { gap: var(--space-1); }
-.gl-record-switch { display: flex; gap: var(--space-1); }
-.gl-record-switch button { background: transparent; color: var(--color-text-secondary); border: none; padding: var(--space-2); font: inherit; cursor: pointer; }
 .gl-journal li { border-top: 1px solid var(--color-border-default); }
 .gl-journal summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-3); cursor: pointer; }
 .gl-journal summary::before { content: "›"; color: var(--color-text-secondary); }

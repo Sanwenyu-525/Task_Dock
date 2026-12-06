@@ -36,6 +36,24 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("二级内容面板复用公共页签，方向键切换后面板与选中项保持关联", () => {
+  render(<DocDetailColumn {...props} />);
+  const content = screen.getByRole("tab", { name: "内容预览" });
+  const diagnostics = screen.getByRole("tab", { name: "索引诊断" });
+  const tabs = screen.getByRole("tablist");
+  expect(tabs.getAttribute("data-nav-kind")).toBe("tabs");
+  expect(content.tabIndex).toBe(0);
+  content.focus();
+  fireEvent.keyDown(content, { key: "ArrowRight" });
+  const panel = screen.getByRole("tabpanel", { name: "索引诊断" });
+  expect(document.activeElement).toBe(diagnostics);
+  expect(diagnostics.getAttribute("aria-selected")).toBe("true");
+  expect(diagnostics.getAttribute("aria-controls")).toBe(panel.id);
+  expect(content.tabIndex).toBe(-1);
+  fireEvent.keyDown(diagnostics, { key: "Home" });
+  expect(screen.getByRole("tabpanel", { name: "内容预览" }).id).toBe(content.getAttribute("aria-controls"));
+});
+
 it("关联列表复用已有项目和批量任务名称，标签独立保留，旧记录有可区分标识", async () => {
   render(<DocDetailColumn {...props} />);
   fireEvent.click(screen.getByRole("tab", {name:"关联资源"}));

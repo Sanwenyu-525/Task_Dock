@@ -229,6 +229,9 @@ describe("ChapterContextPanel · 读取与计数", () => {
     await screen.findByText("林雷");
     const panel = screen.getByLabelText("本章资料");
     expect(panel.getAttribute("data-context-category")).toBe("all");
+    const categories = screen.getByRole("tablist", { name: "本章资料分类" });
+    expect(categories.getAttribute("data-tab-appearance")).toBe("segmented");
+    expect(categories.classList.contains("ui-horizontal-tabs")).toBe(false);
     const tabpanel = screen.getByRole("tabpanel");
     expect(tabpanel.id).toBe("chapter-context-panel");
     expect(tabpanel.getAttribute("aria-labelledby")).toBe("chapter-context-tab-all");

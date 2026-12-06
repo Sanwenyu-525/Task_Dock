@@ -27,13 +27,13 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
         {source === "recycle" && project && (
           <span className="fw-toolbar-project" data-tip={project.rootPath || undefined}>
             <FolderOpen size={12} aria-hidden="true" />
-            {project.name}
+            <span className="fw-toolbar-project-name">{project.name}</span>
           </span>
         )}
         {/* 文件现场作用域切换：只切浏览现场，不清空顶栏项目选择。 */}
         {source === "files" && (
           <div
-            className="fw-source-switch fw-scope-switch"
+            className="fw-scope-switch"
             role="tablist"
             data-tab-appearance="segmented"
             aria-label={t("fw.scope.switchLabel")}
@@ -67,7 +67,7 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
         )}
       </div>
 
-      <div className="fw-source-switch" role="tablist" aria-label={t("fw.recycle.sourceSwitch")}>
+      <div className="fw-source-switch ui-horizontal-tabs" role="tablist" aria-label={t("fw.recycle.sourceSwitch")}>
         <button
           type="button"
           role="tab"

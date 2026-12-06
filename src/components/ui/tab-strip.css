@@ -1,7 +1,8 @@
 /*
  * 横向 tab 的公共滑动指示条（2026-11-24）。
  *
- * 这里是**动画层**，不定义轨道/项的外观：横向 `role="tablist"` 或 .ui-horizontal-tabs 只要
+ * 这里是**动画层**，不定义轨道/项的外观。页面导航以 .ui-horizontal-tabs 接入公共指示线，
+ * 使用动画时由调用方：
  *   - 由调用方 `useTabStrip` 挂上 `data-tab-pill="ready"` 与几何变量，
  *   - 渲染一个 `<span {...pillProps} />`，
  * 选中指示线就会在项之间滑动。

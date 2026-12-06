@@ -225,7 +225,7 @@ export default function VisualViewer({
           </StatusBadge>
           <span className="collab-muted">v{doc.version}</span>
         </div>
-        <div className="collab-viewer-actions ui-horizontal-tabs">
+        <div className="collab-viewer-actions" role="group" aria-label="可视化编辑模式">
           <button type="button" className="btn ghost small" aria-pressed={tab === "preview"} onClick={openPreview}>
             <Eye size={14} /> 预览
           </button>

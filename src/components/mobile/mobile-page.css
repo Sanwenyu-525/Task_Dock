@@ -22,10 +22,6 @@
   align-items: stretch;
   gap: 3px;
   max-width: 100%;
-  padding: 3px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--inset-face);
 }
 
 .mobile-transfer-panel .mobile-pane-tab {
@@ -77,7 +73,7 @@
 .mobile-transfer-panel .mobile-pane-tab-title {
   color: inherit;
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: inherit;
   line-height: 1.35;
   white-space: nowrap;
 }

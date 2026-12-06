@@ -10,13 +10,8 @@
   min-height: 0;
 }
 
-/* 子页签行：签组可收缩；窄内容区允许换行，模块控制不被挤出可视区。 */
-.collection-head .seg-group {
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.collection-head .seg-btn {
+/* 子页签保持单行横向滚动；模块控制不进入导航轨道。 */
+.collection-head .collection-tabs {
   min-width: 0;
 }
 
@@ -25,8 +20,8 @@
     row-gap: var(--space-1-5);
   }
 
-  .collection-head .seg-group {
-    flex: 1 1 auto;
+  .collection-head .collection-tabs {
+    flex: 0 1 auto;
   }
 }
 

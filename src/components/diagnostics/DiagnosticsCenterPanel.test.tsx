@@ -310,6 +310,27 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("DiagnosticsCenterPanel", () => {
+  it("页签键盘切换关联活动面板，并卸载上一视图", async () => {
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+    const runtime = screen.getByRole("tab", { name: "diagnosticsCenter.tabs.runtime" });
+    runtime.focus();
+    fireEvent.keyDown(runtime, { key: "ArrowRight" });
+
+    const security = screen.getByRole("tab", { name: "diagnosticsCenter.tabs.security" });
+    const securityPanel = screen.getByRole("tabpanel", { name: "diagnosticsCenter.tabs.security" });
+    expect(document.activeElement).toBe(security);
+    expect(security.getAttribute("aria-controls")).toBe(securityPanel.id);
+    expect(screen.queryByRole("tabpanel", { name: "diagnosticsCenter.tabs.runtime" })).toBeNull();
+    await waitFor(() => expect(mocks.auditQuery).toHaveBeenCalled());
+
+    fireEvent.keyDown(security, { key: "End" });
+    expect(screen.getByRole("tabpanel", { name: "diagnosticsCenter.tabs.performance" })).toBeTruthy();
+    expect(screen.queryByRole("tabpanel", { name: "diagnosticsCenter.tabs.security" })).toBeNull();
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+    await waitFor(() => expect(mocks.metrics).toHaveBeenCalled());
+  });
+
   it("默认异常列表使用 anomaliesOnly 查询，概览错误/警告来自 24h 摘要", async () => {
     render(<DiagnosticsCenterPanel />);
     await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));

@@ -39,6 +39,11 @@ describe("剪贴板导航：历史 / 分组并排 + 全局滑动指示条", () =
     expect(rule(".clip-side-sections button.active")).toBeUndefined();
   });
 
+  it("页面导航轨道不铺底色或外围边框", () => {
+    const sections = rule(".clip-side-sections")!;
+    expect(sections.body).not.toMatch(/(?:^|;)\s*(?:background(?:-color)?|border(?:-color|-width|-style)?)\s*:/);
+  });
+
   it("动画只有一个来源：页面 CSS 不再自带指示条与索引变量", () => {
     expect(pageCss).not.toContain(".clip-side-indicator");
     expect(pageCss).not.toContain("--clip-tab-index");

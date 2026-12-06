@@ -486,6 +486,7 @@ describe("无障碍关系", () => {
     await waitFor(() => expect(codeText()).toContain("a = 1;"));
     const aside = document.querySelector("aside.fw-preview-pane");
     expect(aside?.id).toBe("fw-preview-pane");
+    expect(screen.getByRole("tablist").classList.contains("ui-horizontal-tabs")).toBe(true);
 
     const tabs = screen.getAllByRole("tab");
     expect(tabs).toHaveLength(2);

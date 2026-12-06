@@ -94,6 +94,12 @@
   gap: var(--space-1);
 }
 
+.pm-mode-switch > button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 .pm-list {
   display: flex;
   flex-direction: column;

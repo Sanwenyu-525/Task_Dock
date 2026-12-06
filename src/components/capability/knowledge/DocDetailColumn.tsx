@@ -6,9 +6,9 @@
 //! - 索引诊断展示真实元信息与分块（KnowledgeChunkList，按需加载）；
 //! - 关联继续复用 LinkPickerField，不提供手输内部 ID。
 
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useState } from "react";
 import { ArrowLeft, Link2, RefreshCw, Trash2, X } from "lucide-react";
-import { EmptyState, StatusBadge } from "../../ui";
+import { EmptyState, SectionTabs, StatusBadge } from "../../ui";
 import type {
   KnowledgeBase,
   KnowledgeDocumentDetail,
@@ -79,6 +79,7 @@ export default function DocDetailColumn({
   onAddLink,
   onNotice,
 }: DocDetailColumnProps) {
+  const tabIdPrefix = useId();
   const [tabSelection, setTabSelection] = useState<{ docId: string | undefined; tab: KnowledgeDetailTab }>({
     docId: doc?.id, tab: "content",
   });
@@ -178,22 +179,24 @@ export default function DocDetailColumn({
             <span className="cap-muted">{doc.mime || "—"}</span>
           </div>
 
-          <div className="kb-detail-tabs" role="tablist" aria-label={t("cap.doc.detailTitle")}>
-            {(Object.keys(TAB_LABEL_KEY) as KnowledgeDetailTab[]).map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={tab === item}
-                className="btn xs"
-                onClick={() => setTabSelection({ docId: doc.id, tab: item })}
-              >
-                {t(TAB_LABEL_KEY[item])}
-              </button>
-            ))}
-          </div>
+          <SectionTabs
+            items={(Object.keys(TAB_LABEL_KEY) as KnowledgeDetailTab[]).map((item) => ({
+              id: item, label: t(TAB_LABEL_KEY[item]),
+            }))}
+            activeId={tab}
+            onChange={(item) => setTabSelection({ docId: doc.id, tab: item })}
+            aria-label={t("cap.doc.detailTitle")}
+            idPrefix={tabIdPrefix}
+            size="sm"
+            className="kb-detail-tabs"
+          />
 
-          <div className="kb-detail-body" role="tabpanel">
+          <div
+            className="kb-detail-body"
+            role="tabpanel"
+            id={`${tabIdPrefix}-panel-${tab}`}
+            aria-labelledby={`${tabIdPrefix}-tab-${tab}`}
+          >
             {tab === "content" ? (
               <KnowledgeDocumentReader doc={doc} onNotice={onNotice} />
             ) : null}

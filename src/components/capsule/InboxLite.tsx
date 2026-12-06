@@ -50,10 +50,10 @@ import { useCaptureStore } from "../../store/useCaptureStore";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";
 import { useNotesStore } from "../../store/useNotesStore";
 import { useShelfStore } from "../../store/useShelfStore";
-import { DropdownMenu } from "../ui";
+import { DropdownMenu, SectionTabs, type SectionTabItem } from "../ui";
 import { openFullApp, openWorkbenchTarget } from "./actions";
 import InboxDropPane from "./InboxDropPane";
-import { EmptyState, PanelHead, Segmented, type SegOption } from "./PanelKit";
+import { EmptyState, PanelHead } from "./PanelKit";
 
 /** 上次使用的子页：纯前端偏好，损坏/不可读写时回落到快速收集。 */
 const SUB_STORAGE_KEY = "taskdock.capsule.inbox.sub.v1";
@@ -234,9 +234,9 @@ export default function InboxLite() {
     }
   };
 
-  const subOptions: readonly SegOption<InboxSub>[] = [
-    { value: "capture", label: t("capsule.inbox.sub.capture") },
-    { value: "drop", label: t("capsule.inbox.sub.drop") },
+  const subOptions: readonly SectionTabItem<InboxSub>[] = [
+    { id: "capture", label: t("capsule.inbox.sub.capture") },
+    { id: "drop", label: t("capsule.inbox.sub.drop") },
   ];
   const emptyContent = t("capsule.inbox.emptyContent");
 
@@ -294,16 +294,25 @@ export default function InboxLite() {
         }
       />
 
-      <Segmented
-        label={t("capsule.inbox.subAria")}
-        options={subOptions}
-        value={sub}
+      <SectionTabs
+        aria-label={t("capsule.inbox.subAria")}
+        idPrefix="capsule-inbox"
+        className="cap-inbox-tabs"
+        size="sm"
+        items={subOptions}
+        activeId={sub}
         onChange={(next) => {
           setSub(next);
           writeSub(next);
         }}
       />
 
+      <div
+        id={`capsule-inbox-panel-${sub}`}
+        role="tabpanel"
+        aria-labelledby={`capsule-inbox-tab-${sub}`}
+        className="cap-inbox-panel"
+      >
       {sub === "drop" ? (
         <InboxDropPane />
       ) : (
@@ -534,6 +543,7 @@ export default function InboxLite() {
           </div>
         </>
       )}
+      </div>
     </>
   );
 }

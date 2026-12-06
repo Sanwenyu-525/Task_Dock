@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Circle, CircleAlert, Files, Layers, ListTodo, PackageCheck, Plus, RefreshCw } from "lucide-react";
-import { Dialog } from "../../../../components/ui";
+import { Dialog, SectionTabs } from "../../../../components/ui";
 import { errorMessage } from "../../../../lib/errors";
 import type { CreativeModuleProps } from "../../types";
 import GameContentDialog from "../GameContentDialog";
@@ -16,6 +16,7 @@ import "./lifecycle.css";
 type Editor = { mode: "evidence" | DecisionMode; kind: EvidenceKind; base: Lifecycle };
 
 function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModuleProps) {
+  const recordsId = useId();
   const [data, setData] = useState<Lifecycle | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -127,11 +128,14 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("assets")}><Files size={14} /> 游戏资源</button>
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("builds")}><PackageCheck size={14} /> 构建与测试</button></nav>
         <section className="gl-records" aria-label="阶段档案"><div className="gl-section-head">
-          <div className="gl-record-switch ui-horizontal-tabs" role="group" aria-label="档案视图">
-            <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}>阶段证据</button>
-            <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>决策历史</button></div>
+          <SectionTabs items={[{ id: "evidence", label: "阶段证据" }, { id: "history", label: "决策历史" }]}
+            activeId={history ? "history" : "evidence"} onChange={(id) => setHistory(id === "history")}
+            idPrefix={recordsId} aria-label="档案视图" size="sm" />
           {!readOnly && <button className="ws-btn" disabled={!canWrite} onClick={() => open("evidence")}><Plus size={14} /> 登记证据</button>}</div>
-          <LifecycleJournal key={data.revision} data={data} showHistory={history} />
+          <div role="tabpanel" id={`${recordsId}-panel-${history ? "history" : "evidence"}`}
+            aria-labelledby={`${recordsId}-tab-${history ? "history" : "evidence"}`}>
+            <LifecycleJournal key={data.revision} data={data} showHistory={history} />
+          </div>
         </section>
       </div>
     </div>

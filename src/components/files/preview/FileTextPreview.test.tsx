@@ -97,9 +97,14 @@ describe("Markdown 阅读模式", () => {
     render(<FileTextPreview path="D:\\a\\README.md" name="README.md" size={MARKDOWN.length} />);
     await waitFor(() => expect(document.querySelector(".fw-md-h1")).toBeTruthy());
     expect(bridgeMocks.fsReadText).toHaveBeenCalledTimes(1);
+    const modes = screen.getByRole("group", { name: "fw.preview.md.modeAria" });
+    expect(modes.getAttribute("data-tab-appearance")).toBe("segmented");
+    expect(modes.classList.contains("ui-horizontal-tabs")).toBe(false);
+    expect(screen.getByRole("button", { name: "fw.preview.md.reading" }).getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(screen.getByText("fw.preview.md.source"));
     await waitFor(() => expect(document.querySelector(".fw-preview-code")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "fw.preview.md.source" }).getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector(".fw-md-body")).toBeNull();
     // 源码模式保留行号与 Markdown 语法着色。
     expect(document.querySelectorAll(".fw-preview-line-number").length).toBeGreaterThan(3);

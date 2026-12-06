@@ -298,10 +298,6 @@
   overflow-x: auto;
 }
 
-.diag-center .diag-tabs .seg-btn {
-  white-space: nowrap;
-}
-
 /* 非运行诊断视图：正文单列，不套用运行态的筛选侧栏网格。 */
 .diag-center .diag-body.is-view-security,
 .diag-center .diag-body.is-view-performance {

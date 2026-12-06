@@ -226,6 +226,12 @@
   transition: background 120ms ease, color 120ms ease;
 }
 
+.novel-graph-view-tab[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 /* ── 图区：占满中栏剩余空间 ────────────────────────────────────────── */
 
 .novel-graph-stage {

@@ -166,10 +166,10 @@ export default function KnowledgeDocumentReader({ doc, onNotice }: KnowledgeDocu
   return (
     <div className="kb-reader" data-mode={mode}>
       {structured ? (
-        <div className="cap-toolbar kb-reader-toolbar ui-horizontal-tabs">
+        <div className="kb-reader-toolbar seg-group subtle">
           <button
             type="button"
-            className="btn xs"
+            className={`seg-btn${mode === "reading" ? " active" : ""}`}
             aria-pressed={mode === "reading"}
             onClick={() => setMode("reading")}
           >
@@ -177,7 +177,7 @@ export default function KnowledgeDocumentReader({ doc, onNotice }: KnowledgeDocu
           </button>
           <button
             type="button"
-            className="btn xs"
+            className={`seg-btn${mode === "source" ? " active" : ""}`}
             aria-pressed={mode === "source"}
             onClick={() => setMode("source")}
           >

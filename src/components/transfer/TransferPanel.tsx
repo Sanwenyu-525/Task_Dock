@@ -641,7 +641,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
         )}
       </header>
 
-      <div className="tp-tabs" role="tablist" aria-label={t("transfer.title")}>
+      <div className="tp-tabs ui-horizontal-tabs" role="tablist" aria-label={t("transfer.title")}>
         <button
           type="button"
           role="tab"

@@ -429,12 +429,12 @@ export default function NavigationVisibilitySection({
 
   return (
     <div className="nav-visibility-body" ref={sectionRef}>
-      <div className="nav-visibility-tabs ui-horizontal-tabs" role="group" aria-label={t("nav.surfaceAria")}>
+      <div className="nav-visibility-tabs settings-segmented" role="group" aria-label={t("nav.surfaceAria")}>
         {(["left", "capsule"] as const).map((value) => (
           <button
             key={value}
             type="button"
-            className="btn sm"
+            className={`btn sm${surface === value ? " is-active" : ""}`}
             aria-pressed={surface === value}
             // 排他写入或切换事务期间禁用：切界面本身要等旧界面落库，
             // 期间再发起第二次切换只会产生另一份快照。

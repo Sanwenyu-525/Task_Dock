@@ -570,7 +570,7 @@ function PlanView({
             <Layers size={14} aria-hidden="true" /> 当前计划
           </h3>
           {hasPlan ? (
-            <div className="pm-mode-switch ui-horizontal-tabs" role="group" aria-label="规划视图">
+            <div className="pm-mode-switch" role="group" aria-label="规划视图" data-tab-appearance="segmented">
               <button
                 type="button"
                 className="ws-btn ws-btn-quiet"

@@ -404,6 +404,9 @@ describe("SettingsGraphPanel", () => {
   it("三视图切换真实可用：层级图选节点 → 详情展示；列表图成行；关系图回到全局视口", async () => {
     render(<SettingsGraphPanel {...props()} />);
     await selectFixtureNode();
+    const views = screen.getByRole("tablist", { name: "图谱视图切换" });
+    expect(views.getAttribute("data-tab-appearance")).toBe("segmented");
+    expect(views.classList.contains("ui-horizontal-tabs")).toBe(false);
 
     fireEvent.click(screen.getByRole("tab", { name: "层级图" }));
     const tree = await screen.findByRole("group", { name: "层级图" });

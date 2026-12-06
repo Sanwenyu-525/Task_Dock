@@ -23,7 +23,6 @@
 }
 .sk-detail-nav {
   display: flex;
-  border-bottom: 1px solid var(--border-subtle);
 }
 .sk-detail-nav button,
 .sk-compact-nav button,

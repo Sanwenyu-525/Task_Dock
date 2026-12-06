@@ -386,9 +386,7 @@
 }
 
 .kb-detail-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  flex: 0 0 auto;
 }
 
 .kb-detail-body {
@@ -442,6 +440,7 @@
 
 .kb-reader-toolbar {
   flex: 0 0 auto;
+  align-self: flex-start;
 }
 
 .kb-reader-doc {

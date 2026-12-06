@@ -111,12 +111,18 @@
   font-size: var(--font-size-caption);
 }
 
-.section-nav:is([data-nav-kind="tabs"], .ui-horizontal-tabs) {
+.section-nav.ui-horizontal-tabs {
   padding-block-end: 0;
+}
+
+.section-nav[data-tab-appearance="segmented"] > .section-nav-item[aria-selected="true"] {
   background: transparent;
-  border-color: transparent;
-  border-block-end-color: var(--border-subtle);
-  border-radius: 0;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.section-nav[data-tab-appearance="segmented"]:not([data-tab-pill="ready"]) > .section-nav-item[aria-selected="true"] {
+  background: var(--color-brand-subtle);
 }
 
 /* ── 纵向轨道（沉浸模式专属侧栏）───────────────────────────────────────

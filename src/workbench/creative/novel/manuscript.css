@@ -700,6 +700,12 @@
   outline-offset: -1px;
 }
 
+.chapter-context-tab[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 .chapter-context-tab-count {
   min-width: 14px;
   padding: 0 3px;

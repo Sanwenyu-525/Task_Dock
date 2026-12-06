@@ -91,4 +91,30 @@ describe("CollectionPanel", () => {
     expect(useUiStore.getState().tab).toBe("inbox");
     expect(screen.getByRole("tab", { name: "笔记" }).getAttribute("aria-selected")).toBe("true");
   });
+
+  it("方向键切换关联面板，保留逻辑 Tab 与单页挂载", async () => {
+    const user = userEvent.setup();
+    render(<CollectionPanel />);
+    const inbox = screen.getByRole("tab", { name: "快速收集" });
+    inbox.focus();
+    await user.keyboard("{ArrowRight}");
+
+    const shelf = screen.getByRole("tab", { name: "文件暂存" });
+    const panel = screen.getByRole("tabpanel", { name: "文件暂存" });
+    expect(document.activeElement).toBe(shelf);
+    expect(shelf.getAttribute("aria-controls")).toBe(panel.id);
+    expect(screen.queryByText("inbox-panel")).toBeNull();
+    expect(useUiStore.getState().tab).toBe("shelf");
+
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tabpanel", { name: "笔记" }).textContent).toBe("notes-panel");
+    expect(screen.queryByText("shelf-panel")).toBeNull();
+    expect(useUiStore.getState().tab).toBe("shelf");
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+
+    await user.keyboard("{Home}");
+    expect(screen.getByRole("tabpanel", { name: "快速收集" }).textContent).toBe("inbox-panel");
+    expect(screen.queryByText("notes-panel")).toBeNull();
+    expect(useUiStore.getState().tab).toBe("inbox");
+  });
 });

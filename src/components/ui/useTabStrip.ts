@@ -1,9 +1,9 @@
 //! 横向 tab 的滑动指示条（全局动画层，`tab-strip.css` 负责画）。
 //!
-//! 用法（任何 `role="tablist"` 容器都适用）：
+//! 页面导航在轨道上显式接入公共外观，测量按调用方的选中状态执行。
 //! ```tsx
 //! const { stripRef, pillProps } = useTabStrip(activeId, { variant: "underline" });
-//! <div ref={stripRef} role="tablist" aria-label="…">
+//! <div ref={stripRef} className="ui-horizontal-tabs" role="tablist" aria-label="…">
 //!   <span {...pillProps} />
 //!   <button role="tab" aria-selected={active}>…</button>
 //! </div>
@@ -66,9 +66,14 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
 
   useLayoutEffect(() => {
     const strip = stripRef.current;
-    if (!strip || !enabled) return;
+    if (!strip) return;
+    if (!enabled) {
+      strip.removeAttribute("data-tab-pill");
+      return;
+    }
 
     let frame: number | null = null;
+    let disposed = false;
 
     const run = () => {
       frame = null;
@@ -84,7 +89,7 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
     run();
 
     const schedule = () => {
-      if (frame !== null) return;
+      if (disposed || frame !== null) return;
       if (typeof requestAnimationFrame === "function") {
         frame = requestAnimationFrame(run);
       } else {
@@ -94,21 +99,35 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
 
     const observer =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
-    if (observer) {
+    const observeItems = () => {
+      if (!observer) return;
+      observer.disconnect();
       observer.observe(strip);
-      strip.querySelectorAll<HTMLElement>('[role="tab"]').forEach((tab) => observer.observe(tab));
-    }
+      Array.from(strip.children).forEach((item) => {
+        if (!item.classList.contains("ui-tab-pill")) observer.observe(item);
+      });
+    };
+    observeItems();
+
+    // 标签增删或重排时，轨道与当前项的宽度可能都没变，仍需重新测量左边距。
+    const mutations = new MutationObserver(() => {
+      observeItems();
+      schedule();
+    });
+    mutations.observe(strip, { childList: true });
 
     // WebView 首次加载字体时会重排一次，宽度可能变；字体就绪后补测一遍。
     const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
     fonts?.ready.then(schedule).catch(() => {});
 
     return () => {
+      disposed = true;
       if (frame !== null) {
         if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
         else window.clearTimeout(frame);
       }
       observer?.disconnect();
+      mutations.disconnect();
     };
   }, [activeKey, activeSelector, enabled]);
 

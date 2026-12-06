@@ -295,7 +295,8 @@ export default function FileTextPreview({ path, name, size, revisionKey, variant
       <div className="fw-preview-toolbar" role="toolbar" aria-label={t("fw.preview.toolbarAria")}>
         {structured && (
           <div
-            className="fw-preview-segment ui-horizontal-tabs"
+              className="fw-preview-segment"
+              data-tab-appearance="segmented"
             role="group"
             aria-label={
               markdown

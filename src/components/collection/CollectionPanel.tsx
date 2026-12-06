@@ -11,6 +11,7 @@
 //! - 子页身份 = 既有 Tab id（inbox / shelf），setTab(inbox|shelf) 会同步子页状态，
 //!   Ctrl+5 / Ctrl+6 与旧调用方语义不变。
 
+import { useId } from "react";
 import { Inbox } from "lucide-react";
 
 import { useUiStore } from "../../store/useUiStore";
@@ -22,10 +23,12 @@ import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
 import CollectionRail from "./CollectionRail";
 import { useLocale } from "../../hooks/useLocale";
+import SectionTabs from "../ui/SectionTabs";
 import "./collection-page.css";
 
 export default function CollectionPanel() {
   const { t } = useLocale();
+  const tabsId = useId();
   const sub = useUiStore((s) => s.collectionSub);
   const setTab = useUiStore((s) => s.setTab);
   const setCollectionSub = useUiStore((s) => s.setCollectionSub);
@@ -39,36 +42,22 @@ export default function CollectionPanel() {
       />
       <div className="collection-head">
         {/* 标题已由页面级页头承载；这里只保留子页签与模块控制，避免重复标题。 */}
-        <div className="seg-group" role="tablist" aria-label={t("collection.subTabs")}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sub === "inbox"}
-            className={`seg-btn ${sub === "inbox" ? "active" : ""}`}
-            onClick={() => setTab("inbox")}
-          >
-            {t("collection.inbox")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sub === "shelf"}
-            className={`seg-btn ${sub === "shelf" ? "active" : ""}`}
-            onClick={() => setTab("shelf")}
-          >
-            {t("collection.shelf")}
-          </button>
-          {/* 笔记是第三个子页，不占用逻辑 Tab / Ctrl+数字，只切子页状态 */}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sub === "notes"}
-            className={`seg-btn ${sub === "notes" ? "active" : ""}`}
-            onClick={() => setCollectionSub("notes")}
-          >
-            {t("collection.notes")}
-          </button>
-        </div>
+        <SectionTabs<"inbox" | "shelf" | "notes">
+          className="collection-tabs"
+          items={[
+            { id: "inbox", label: t("collection.inbox") },
+            { id: "shelf", label: t("collection.shelf") },
+            { id: "notes", label: t("collection.notes") },
+          ]}
+          activeId={sub}
+          onChange={(id) => {
+            // 笔记不占用逻辑 Tab / Ctrl+数字，只切子页状态。
+            if (id === "notes") setCollectionSub(id);
+            else setTab(id);
+          }}
+          aria-label={t("collection.subTabs")}
+          idPrefix={tabsId}
+        />
         {/* 暂存架子页：自动清理的暂停/恢复（手动清理与文件不受影响）。 */}
         {sub === "shelf" && (
           <>
@@ -77,7 +66,12 @@ export default function CollectionPanel() {
           </>
         )}
       </div>
-      <div className="collection-body">
+      <div
+        className="collection-body"
+        role="tabpanel"
+        id={`${tabsId}-panel-${sub}`}
+        aria-labelledby={`${tabsId}-tab-${sub}`}
+      >
         {sub === "shelf" ? (
           /* R5：分类/空间/投递目标提升为左侧导航；文件列表占满主区，
              选中文件详情由外壳右栏承担，不再在主区内复制第二套右栏。 */

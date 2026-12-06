@@ -56,7 +56,7 @@ export default function ClipboardWorkspaceSidebar({
         <h2>内容导航</h2>
       </div>
       <div
-        className="clip-side-sections"
+        className="clip-side-sections ui-horizontal-tabs"
         role="tablist"
         aria-label="剪贴板视图"
         ref={sideTabsRef}

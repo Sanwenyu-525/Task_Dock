@@ -390,6 +390,9 @@ describe("项目管理页", () => {
 
     renderPanel();
     await waitFor(() => expect(screen.getAllByText("开局阶段").length).toBeGreaterThan(0));
+    const modes = screen.getByRole("group", { name: "规划视图" });
+    expect(modes.getAttribute("data-tab-appearance")).toBe("segmented");
+    expect(modes.classList.contains("ui-horizontal-tabs")).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "编辑阶段与功能" }));
     expect(await screen.findByTestId("planning-stub")).toBeTruthy();

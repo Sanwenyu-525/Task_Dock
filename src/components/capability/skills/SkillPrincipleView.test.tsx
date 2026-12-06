@@ -38,6 +38,8 @@ describe("原则型 Skill 的已有页面任务", () => {
   it("首屏匹配对象和规则，审查到作者的停止点，选择修改才展开其余步骤", async () => {
     setup();
     expect(screen.getByRole("button", { name: "展示型网页" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "展示型网页" }).closest(".ui-horizontal-tabs")).toBeNull();
+    expect(screen.getByRole("button", { name: "适用例外" }).closest(".ui-horizontal-tabs")).toBeNull();
     expect(screen.getByText("网页标题最多两行")).toBeTruthy();
     expect(screen.queryByText("Apply changes.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "references/review.md" }));

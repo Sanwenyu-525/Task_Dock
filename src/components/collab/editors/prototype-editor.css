@@ -61,6 +61,12 @@
   cursor: pointer;
 }
 
+.proto-page-tab[aria-selected="true"] {
+  background: var(--color-bg-selected);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 .proto-page-edit {
   display: flex;
   align-items: center;

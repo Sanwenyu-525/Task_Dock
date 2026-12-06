@@ -545,6 +545,12 @@ html[data-theme="light"] .fw-preview-text {
   background: var(--surface-hover);
 }
 
+.fw-preview-segment-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 .fw-preview-search {
   display: flex;
   align-items: center;

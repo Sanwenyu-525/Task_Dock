@@ -362,6 +362,7 @@ describe("TimelinePanel · 三视图、归档只读与写操作失败反馈", ()
     seedTwoEvents();
     render(<TimelinePanel {...props()} />);
     await screen.findAllByText("入学与相识");
+    expect(screen.getByRole("tablist", { name: "时间线视图" }).getAttribute("data-tab-appearance")).toBe("segmented");
 
     expect(screen.getByRole("tab", { name: "时间轴" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "泳道" })).toBeTruthy();

@@ -62,10 +62,26 @@ it("并发修改后保留草稿，操作者核对新版本后才能再次保存"
 
 it("归档项目可查决策历史，隐藏登记与评审操作", async () => {
   render(<GameLifecyclePanel {...props} archived />);
-  fireEvent.click(await screen.findByRole("button", { name: "决策历史" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "决策历史" }));
   expect(screen.queryByRole("button", { name: "登记证据" })).toBeNull();
   expect(screen.queryByRole("button", { name: "批准阶段" })).toBeNull();
   expect(screen.getByText("项目的证据登记和评审决定会出现在这里。")).toBeTruthy();
+});
+
+it("档案页签支持键盘切换和面板关联，切换不重新读取生命周期", async () => {
+  render(<GameLifecyclePanel {...props} />);
+  const tabs = within(await screen.findByRole("tablist", { name: "档案视图" }));
+  const evidence = tabs.getByRole("tab", { name: "阶段证据" });
+  const history = tabs.getByRole("tab", { name: "决策历史" });
+  evidence.focus();
+  fireEvent.keyDown(evidence, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(history);
+  expect(history.getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tabpanel", { name: "决策历史" }).id).toBe(history.getAttribute("aria-controls"));
+  fireEvent.keyDown(history, { key: "Home" });
+  expect(document.activeElement).toBe(evidence);
+  expect(screen.getByRole("tabpanel", { name: "阶段证据" }).id).toBe(evidence.getAttribute("aria-controls"));
+  expect(api.getLifecycle).toHaveBeenCalledTimes(1);
 });
 
 it("列出质量阻断及其对象，处理后返回重新检查当前门禁", async () => {

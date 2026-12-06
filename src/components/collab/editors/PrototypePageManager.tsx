@@ -23,7 +23,7 @@ export default function PrototypePageManager({
   const active = pages.find((p) => p.id === activeId) ?? pages[0];
   return (
     <div className="proto-pages" aria-label="页面管理">
-      <div className="proto-page-tabs" role="tablist">
+      <div className="proto-page-tabs" role="tablist" aria-label="原型编辑页面" data-tab-appearance="segmented">
         {pages.map((page) => (
           <button
             key={page.id}

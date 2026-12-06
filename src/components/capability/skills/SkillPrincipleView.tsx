@@ -63,7 +63,7 @@ export default function SkillPrincipleView(props: Props) {
   return <div className="sk-principles">
     {choices.length > 0 && <section className="sk-principle-scope">
       <div className="sk-principle-head"><h3>{t("cap.skill.principles.targets")}</h3>
-        <div role="group" className="sk-principle-choices ui-horizontal-tabs" aria-label={t("cap.skill.principles.targets")}>
+        <div role="group" className="sk-principle-choices" aria-label={t("cap.skill.principles.targets")}>
           {choices.map((item, i) => <button type="button" key={i} aria-pressed={i === selected}
             onClick={() => setSelected(i)}>{text(item.label)}</button>)}
         </div>

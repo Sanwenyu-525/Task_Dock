@@ -114,7 +114,7 @@ export default function SettingsNavigation({
           }))}
           onChange={(id) => onSelectSection(firstSectionOf(id as SettingsCategoryId))}
         />
-        <div className="settings-nav-chips" role="group" aria-label={t("settings.category.aria")}>
+        <div className="settings-nav-chips ui-horizontal-tabs" role="group" aria-label={t("settings.category.aria")}>
           {pages.map((section) => {
             const active = section.id === activeSection;
             return (
@@ -123,6 +123,7 @@ export default function SettingsNavigation({
                 type="button"
                 id={navItemElementId(section.id)}
                 className={`settings-nav-chip${active ? " is-active" : ""}`}
+                data-nav-item
                 aria-current={active ? "true" : undefined}
                 onClick={() => onSelectSection(section.id)}
               >

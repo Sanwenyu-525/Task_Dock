@@ -150,6 +150,12 @@
   cursor: pointer;
 }
 
+.capability-panel .mcp-mode-switch button[aria-selected="true"] {
+  background: var(--color-bg-selected);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 /* ── 表单字段 ────────────────────────────────────────────────────────── */
 
 .capability-panel .mcp-form-fields {

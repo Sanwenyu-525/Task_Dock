@@ -138,6 +138,7 @@ flowchart TD
 | 改入口 import | `npx vitest run src/styles-entry-contract.test.ts src/styles-entry-scope.test.ts` |
 | 改滚动骨架 | `npx vitest run src/styles-page-scroll.test.ts` |
 | 改组件 | 对应 `src/components/ui/*.test.tsx` + 该组件被使用页面的回归 |
+| 改横向页面导航或业务选中规则 | `npx vitest run src/styles-horizontal-navigation.test.ts` 检查接入标记、边框、选中颜色、阴影与指示线覆盖。例外登记见 [导航规范](15-section-navigation.md#9-当前迁移清单2026-12-06) |
 | 改文档 | `npm run docs:check`（本地链接 + `npm run` 脚本存在性）；改动规范时加 `docs:check:strict` |
 | 构建产物检查 | `npm run build` 后由 `scripts/check-entry-css.mjs` 复查裸根规则 |
 

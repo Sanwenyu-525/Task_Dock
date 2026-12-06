@@ -104,12 +104,18 @@ html[data-theme="light"] .fw-root {
   background: var(--surface-overlay);
   color: var(--text-secondary);
   font-size: 11px;
+  min-width: 0;
+}
+
+.fw-toolbar-project-name {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .fw-toolbar-actions {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -117,16 +123,18 @@ html[data-theme="light"] .fw-root {
   margin-left: auto;
 }
 
-/* 文件 / 回收站：标题栏内的二级页面入口，轨道随面板本体加载。 */
-.fw-source-switch {
+/* 两组切换只共享布局；页面导航与作用域分段分别维护容器视觉。 */
+.fw-source-switch,
+.fw-scope-switch {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
+}
+
+/* 文件 / 回收站由公共 .ui-horizontal-tabs 绘制透明轨道与页面指示线。 */
+.fw-source-switch {
+  padding: var(--space-0-5);
 }
 
 .fw-source-btn {
@@ -159,6 +167,10 @@ html[data-theme="light"] .fw-root {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 320px;
+  padding: var(--space-0-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
 }
 
 .fw-scope-btn[aria-selected="true"] {
@@ -169,6 +181,12 @@ html[data-theme="light"] .fw-root {
 
 .fw-scope-btn {
   min-width: 0;
+}
+
+.fw-scope-btn:last-child,
+.fw-source-btn > svg,
+.fw-toolbar-project > svg {
+  flex-shrink: 0;
 }
 
 .fw-scope-btn-label {
@@ -473,6 +491,14 @@ html[data-theme="light"] .fw-root {
 .fw-tab:hover {
   background: var(--color-fw-tab-hover-bg, var(--surface-hover));
   color: var(--color-fw-tab-selected-text, var(--text-primary));
+}
+
+/* 目录标签是可关闭、可拖放的文档现场，不采用页面导航指示线。 */
+.fw-tab[aria-selected="true"] {
+  background: var(--surface-base);
+  border-color: var(--border-subtle);
+  color: var(--color-fw-tab-selected-text, var(--text-primary));
+  font-weight: var(--font-weight-semibold);
 }
 
 .fw-tab[aria-selected="false"] + .fw-tab[aria-selected="false"]::before {
@@ -4552,7 +4578,6 @@ button.fw-dir-row-main:hover {
   display: flex;
   gap: 2px;
   padding: 4px 8px;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .fw-preview-pane-tab {

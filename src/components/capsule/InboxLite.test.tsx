@@ -305,6 +305,31 @@ describe("InboxLite", () => {
     await screen.findByText("未处理的一条");
   });
 
+  it("方向键切换真实子页并同步焦点、面板关联和记忆", async () => {
+    quickCaptureList.mockResolvedValue([item("c1", "键盘切换前的记录")]);
+    quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 1 });
+    render(<InboxLite />);
+    await screen.findByText("键盘切换前的记录");
+
+    const captureTab = screen.getByRole("tab", { name: "快速收集" });
+    const filesTab = screen.getByRole("tab", { name: "文件" });
+    captureTab.focus();
+    fireEvent.keyDown(captureTab, { key: "ArrowRight" });
+    await screen.findByText("还没有文件投递目标");
+    expect(document.activeElement).toBe(filesTab);
+    expect(filesTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(filesTab.id);
+    expect(filesTab.getAttribute("aria-controls")).toBe(screen.getByRole("tabpanel").id);
+    expect(localStorage.getItem("taskdock.capsule.inbox.sub.v1")).toBe("drop");
+    expect(screen.queryByText("键盘切换前的记录")).toBeNull();
+
+    fireEvent.keyDown(filesTab, { key: "Home" });
+    await screen.findByText("键盘切换前的记录");
+    expect(document.activeElement).toBe(captureTab);
+    expect(captureTab.getAttribute("aria-selected")).toBe("true");
+    expect(localStorage.getItem("taskdock.capsule.inbox.sub.v1")).toBe("capture");
+  });
+
   it("记住上次使用的子页（localStorage），下次打开直达文件子页", async () => {
     quickCaptureList.mockResolvedValue([]);
     quickCaptureState.mockResolvedValue({ draft: null, last_type: "text", inbox_count: 0 });

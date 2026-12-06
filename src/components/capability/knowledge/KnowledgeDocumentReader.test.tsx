@@ -107,11 +107,18 @@ describe("KnowledgeDocumentReader", () => {
         })}
       />,
     );
-    expect(screen.getByRole("button", { name: "阅读" })).toBeTruthy();
+    const reading = screen.getByRole("button", { name: "阅读" });
+    const source = screen.getByRole("button", { name: "源码" });
+    expect(reading.closest(".seg-group")).toBeTruthy();
+    expect(reading.closest(".ui-horizontal-tabs")).toBeNull();
+    expect(reading.getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelector(".fw-csv-view")).toBeTruthy();
     expect(screen.getByText("名称")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "源码" }));
+    fireEvent.click(source);
+    expect(source.getAttribute("aria-pressed")).toBe("true");
+    expect(source.classList.contains("active")).toBe(true);
+    expect(reading.getAttribute("aria-pressed")).toBe("false");
     expect(container.querySelector(".fw-csv-view")).toBeNull();
     expect(container.textContent).toContain("名称,数量");
   });

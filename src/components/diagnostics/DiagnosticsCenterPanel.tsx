@@ -33,7 +33,7 @@ import { useFullViewVisible } from "../../hooks/useMainUiVisible";
 import { useUiStore } from "../../store/useUiStore";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pageDetail";
-import { ConfirmDialog, Select } from "../ui";
+import { ConfirmDialog, SectionTabs, Select } from "../ui";
 import { errorMessage } from "../../lib/errors";
 import {
   diagnosticsClear,
@@ -232,6 +232,7 @@ export default function DiagnosticsCenterPanel() {
   const consumeDiagnosticsOperation = useUiStore((s) => s.consumeDiagnosticsOperation);
   const fullVisible = useFullViewVisible();
   const advancedId = useId();
+  const tabsId = useId();
 
   const [status, setStatus] = useState<DiagnosticsStatus | null>(null);
   const [health, setHealth] = useState<DiagnosticSummary | null>(null);
@@ -1142,37 +1143,25 @@ export default function DiagnosticsCenterPanel() {
         }
       />
 
-      <div className="diag-tabs seg-group" role="tablist" aria-label={t("diagnosticsCenter.tabs.aria")}>
-        <button
-          type="button"
-          className={`seg-btn${view === "runtime" ? " active" : ""}`}
-          role="tab"
-          aria-selected={view === "runtime"}
-          onClick={() => setView("runtime")}
-        >
-          {t("diagnosticsCenter.tabs.runtime")}
-        </button>
-        <button
-          type="button"
-          className={`seg-btn${view === "security" ? " active" : ""}`}
-          role="tab"
-          aria-selected={view === "security"}
-          onClick={() => setView("security")}
-        >
-          {t("diagnosticsCenter.tabs.security")}
-        </button>
-        <button
-          type="button"
-          className={`seg-btn${view === "performance" ? " active" : ""}`}
-          role="tab"
-          aria-selected={view === "performance"}
-          onClick={() => setView("performance")}
-        >
-          {t("diagnosticsCenter.tabs.performance")}
-        </button>
-      </div>
+      <SectionTabs<DiagnosticsView>
+        className="diag-tabs"
+        items={[
+          { id: "runtime", label: t("diagnosticsCenter.tabs.runtime") },
+          { id: "security", label: t("diagnosticsCenter.tabs.security") },
+          { id: "performance", label: t("diagnosticsCenter.tabs.performance") },
+        ]}
+        activeId={view}
+        onChange={setView}
+        aria-label={t("diagnosticsCenter.tabs.aria")}
+        idPrefix={tabsId}
+      />
 
-      <div className={`page-scroll diag-body${chain ? " is-chain" : ""}${detailHost ? " has-detail-host" : ""} is-view-${view}`}>
+      <div
+        className={`page-scroll diag-body${chain ? " is-chain" : ""}${detailHost ? " has-detail-host" : ""} is-view-${view}`}
+        role="tabpanel"
+        id={`${tabsId}-panel-${view}`}
+        aria-labelledby={`${tabsId}-tab-${view}`}
+      >
         {view === "runtime" && (
         <>
         {/* 第二列内容流收敛为两个单一网格项（.diag-center-main）：隐式多行网格在

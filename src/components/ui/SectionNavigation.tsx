@@ -5,13 +5,15 @@
 //! Tab 键逐项停靠；方向键 / Home / End 只移动焦点，激活由 Enter/Space 走原生
 //! button click（沿用工作空间既有 moveNavFocus 契约，避免方向键误触切换门禁）。
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import type { ComponentType } from "react";
 import {
   isNavKeyForOrientation,
   nextNavIndex,
   type SectionNavOrientation,
 } from "./sectionNavKeyboard";
+import { useTabStrip } from "./useTabStrip";
+import { revealWithinScroller } from "../../lib/revealInScroller";
 import "./section-navigation.css";
 
 export interface SectionNavItem<T extends string = string> {
@@ -40,7 +42,7 @@ export interface SectionNavigationProps<T extends string = string> {
   "aria-label": string;
   /**
    * 激活项的表达方式：
-   * - `page`（默认）：当前页面，`aria-current="page"` + 主选中面；
+   * - `page`（默认）：当前页面，`aria-current="page"` + 选中指示；
    * - `group`：当前分组只是「包含当前页面」的容器，不声明 current、
    *   不使用叶子选中底，交给二级导航表达唯一选中页。
    */
@@ -67,17 +69,21 @@ export default function SectionNavigation<T extends string = string>({
   id,
   "aria-label": ariaLabel,
 }: SectionNavigationProps<T>) {
-  const navRef = useRef<HTMLElement>(null);
+  const horizontal = orientation === "horizontal";
+  const { stripRef: navRef, pillProps } = useTabStrip<HTMLElement>(activeId, {
+    variant: "underline",
+    activeSelector: '[aria-current="page"]',
+    enabled: horizontal && activeRole === "page",
+  });
 
-  // 溢出时保证当前模块（或当前分组）可见：横向看 inline 轴，纵向看 block 轴；
-  // 两个方向都传 `nearest`，不会把整页滚到顶。
+  // 横向只滚动最近的轨道；纵向保留侧栏当前项的就近定位。
   useEffect(() => {
-    navRef.current
-      ?.querySelector<HTMLElement>(
-        '.section-nav-item.is-active, .section-nav-item.is-group-active',
-      )
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId, orientation, activeRole]);
+    const active = navRef.current?.querySelector<HTMLElement>(
+      '.section-nav-item.is-active, .section-nav-item.is-group-active',
+    );
+    if (horizontal) revealWithinScroller(navRef.current, active);
+    else active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeId, activeRole, horizontal, items, navRef]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
@@ -106,9 +112,10 @@ export default function SectionNavigation<T extends string = string>({
       aria-label={ariaLabel}
       data-size={size}
       data-orientation={orientation}
-      className={`section-nav${orientation === "horizontal" ? " ui-horizontal-tabs" : ""}${className ? ` ${className}` : ""}`}
+      className={`section-nav${horizontal ? " ui-horizontal-tabs" : ""}${className ? ` ${className}` : ""}`}
       onKeyDown={onKeyDown}
     >
+      {horizontal && activeRole === "page" ? <span {...pillProps} /> : null}
       {items.map((item) => {
         const Icon = item.icon;
         const active = item.id === activeId;

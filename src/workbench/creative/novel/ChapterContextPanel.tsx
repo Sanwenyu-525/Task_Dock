@@ -832,7 +832,7 @@ export function ChapterContextPanel({
         </span>
       </header>
 
-      <nav className="chapter-context-tabs" role="tablist" aria-label="本章资料分类">
+      <nav className="chapter-context-tabs" role="tablist" aria-label="本章资料分类" data-tab-appearance="segmented">
         {categoryTabs.map((tab, index) => (
           <button
             key={tab.id}
