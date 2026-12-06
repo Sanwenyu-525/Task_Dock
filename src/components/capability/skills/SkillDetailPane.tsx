@@ -13,7 +13,8 @@ import SkillFilePreview from "./SkillFilePreview";
 import SkillInstallationInfo from "./SkillInstallationInfo";
 import SkillGuideView from "./SkillGuideView";
 import { buildSkillUsageGuide } from "./skillUsageGuide";
-import type { SkillRow } from "./types";
+import { isSkillDescriptionMarker, type SkillRow } from "./types";
+import { translatePrincipleText } from "../../../locales/zh-CN/skill-principle-terms";
 
 type DetailView = "guide" | "files" | "source";
 type SelectedFile = { relativePath: string; category?: SkillFileNode["category"]; heading?: string };
@@ -22,10 +23,11 @@ interface SkillDetailPaneProps {
   row: SkillRow | null;
   active: boolean;
   onRowChanged: () => void;
+  onResolvedDescription?: (id: string, description: string) => void;
 }
 
-export default function SkillDetailPane({ row, active, onRowChanged }: SkillDetailPaneProps) {
-  const { t } = useLocale();
+export default function SkillDetailPane({ row, active, onRowChanged, onResolvedDescription }: SkillDetailPaneProps) {
+  const { locale, t } = useLocale();
   const [view, setView] = useState<DetailView>("guide");
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
   const [revision, setRevision] = useState(0);
@@ -60,6 +62,17 @@ export default function SkillDetailPane({ row, active, onRowChanged }: SkillDeta
   }, [active, rowId, row?.updatedAt, revision]);
 
   const guide = useMemo(() => docDocument && buildSkillUsageGuide(docDocument.body), [docDocument]);
+  const stored = row?.description ?? "";
+  const resolved = useMemo(() => {
+    if (!isSkillDescriptionMarker(stored) || docDocument?.installationId !== rowId || !docDocument) return "";
+    const field = docDocument.frontmatterFields.find(f => f.key.toLowerCase() === "description")?.value;
+    if (field && !isSkillDescriptionMarker(field)) return field;
+    const block = /^description:[ \t]*[>|][-+]?[ \t]*\r?\n((?:[ \t]+[^\r\n]*(?:\r?\n|$))+)/mi.exec(docDocument.frontmatter);
+    return block?.[1].trim().replace(/\s+/g, " ") ?? "";
+  }, [stored, docDocument, rowId]);
+  useEffect(() => {
+    if (rowId && resolved) onResolvedDescription?.(rowId, resolved);
+  }, [rowId, resolved, onResolvedDescription]);
 
   useLayoutEffect(() => {
     if (!origin.current) return;
@@ -175,9 +188,10 @@ export default function SkillDetailPane({ row, active, onRowChanged }: SkillDeta
     }
   }
 
-  const description = guide?.purpose.split("\n")[0] || row.description || guide?.excerpt.split("\n").find(text => text !== row.name) || t("cap.skill.noDescription");
-  const introEnd = guide?.commandGuide && description.length > 240
+  const description = guide?.purpose.split("\n")[0] || resolved || (!isSkillDescriptionMarker(stored) && stored) || guide?.excerpt.split("\n").find(text => text !== row.name) || t("cap.skill.noDescription");
+  const introEnd = (guide?.commandGuide || guide?.principleGuide) && description.length > 240
     ? /^.{35,220}?(?=:\s|[。.!?](?:\s|$))/.exec(description)?.[0].length : undefined;
+  const intro = introEnd ? description.slice(0, introEnd) : description;
   const parseError = docDocument?.parseError || row.parseError;
   return (
     <section className="sk-detail" aria-label={row.name}>
@@ -192,7 +206,7 @@ export default function SkillDetailPane({ row, active, onRowChanged }: SkillDeta
           {row.missing && <StatusBadge tone="danger" size="sm">{t("cap.skill.missing")}</StatusBadge>}
           {!row.enabled && <StatusBadge tone="neutral" size="sm">{t("cap.skill.status.disabled")}</StatusBadge>}
         </div>
-        <p className="sk-overview-desc">{introEnd ? description.slice(0, introEnd) : description}</p>
+        <p className="sk-overview-desc">{guide?.principleGuide && locale === "zh-CN" ? translatePrincipleText(intro) : intro}</p>
         {introEnd && <details className="sk-guide-more"><summary>{t("cap.skill.commands.moreIntro")}</summary>
           <p className="sk-overview-desc">{description.slice(introEnd).replace(/^[:。.!?]\s*/, "")}</p></details>}
         {parseError && <div className="sk-overview-warning">

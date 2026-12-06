@@ -34,7 +34,7 @@ import type {
 import SkillSourceNav from "./skills/SkillSourceNav";
 import SkillInstanceList from "./skills/SkillInstanceList";
 import SkillDetailPane from "./skills/SkillDetailPane";
-import { detectNameConflicts, rowScope, type SkillRow } from "./skills/types";
+import { detectNameConflicts, isSkillDescriptionMarker, rowScope, type SkillRow } from "./skills/types";
 import { Dialog, Select, type SelectOption } from "../ui";
 import "./skills/skills.css";
 
@@ -45,6 +45,9 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
   const [customRoots, setCustomRoots] = useState<SkillCustomRoot[]>([]);
   const [runs, setRuns] = useState<SkillScanRunRecord[]>([]);
   const [rows, setRows] = useState<SkillRow[]>([]);
+  const resolveDescription = useCallback((id: string, description: string) => {
+    setRows(values => values.map(row => row.id === id && isSkillDescriptionMarker(row.description) ? { ...row, description } : row));
+  }, []);
 
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -305,7 +308,7 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
           scanReport={lastReport}
           conflicts={conflicts}
         />
-        <SkillDetailPane key={selectedRow?.id} row={selectedRow} active={active} onRowChanged={() => void refreshList()} />
+        <SkillDetailPane key={selectedRow?.id} row={selectedRow} active={active} onRowChanged={() => void refreshList()} onResolvedDescription={resolveDescription} />
       </div>
       {scopeEdit && (
         <Dialog open title={scopeEdit.row.name} onClose={() => setScopeEdit(null)}>

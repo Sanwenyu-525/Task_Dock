@@ -704,7 +704,7 @@ pub struct ParsedDoc {
     pub has_frontmatter: bool,
 }
 
-/// 极简 Frontmatter 解析：`---` 之间的 YAML 原样保留；单行 `key: value` 提取字段。
+/// 极简 Frontmatter 解析：YAML 原样保留，提取单行及折叠/字面多行字段。
 /// 不引入 YAML 依赖；未识别字段不丢弃（保留在 frontmatter 原文中）。
 pub fn parse_document(raw: &str) -> ParsedDoc {
     let text = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
@@ -723,20 +723,10 @@ pub fn parse_document(raw: &str) -> ParsedDoc {
                 let header = &rest[..end];
                 frontmatter = header.trim_end_matches(['\n', '\r']).to_string();
                 has_frontmatter = true;
-                for line in header.lines() {
-                    let Some((key, value)) = line.split_once(':') else {
-                        continue;
-                    };
-                    let key = key.trim().to_string();
-                    let value = value
-                        .trim()
-                        .trim_matches('"')
-                        .trim_matches('\'')
-                        .to_string();
-                    if !key.is_empty() {
-                        fields.push(FrontmatterField { key, value });
-                    }
-                }
+                fields = super::skills::frontmatter::parse_fields(header)
+                    .into_iter()
+                    .map(|(key, value)| FrontmatterField { key, value })
+                    .collect();
                 let after = &rest[end + 4..];
                 body = after.trim_start_matches(['\n', '\r']).to_string();
             } else {

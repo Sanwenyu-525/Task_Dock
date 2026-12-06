@@ -54,6 +54,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("SkillDetailPane 使用指南与预览", () => {
+  it("从已安装文档恢复旧多行简介，并把真实内容回填给当前列表项", async () => {
+    const body = "# 设计指南\r\n\r\n正文";
+    const frontmatter = "name: guide\r\ndescription: >-\r\n  检查已有页面，\r\n  核对设计约束。\r\nversion: 1";
+    api.capabilitySkillDocument.mockResolvedValue({ installationId: row.id, body, frontmatter,
+      frontmatterFields: [{ key: "description", value: ">-" }], rawContent: frontmatter + body, parseError: "" });
+    const resolved = vi.fn();
+    render(<SkillDetailPane row={{ ...row, description: ">-" }} active onRowChanged={vi.fn()} onResolvedDescription={resolved} />);
+    expect(await screen.findByText("检查已有页面， 核对设计约束。")).toBeTruthy();
+    expect(resolved).toHaveBeenCalledWith(row.id, "检查已有页面， 核对设计约束。");
+    expect(screen.queryByText(">-")).toBeNull();
+  });
   it("首屏展示输入、步骤和产出，预览提示词后可复制并返回原步骤", async () => {
     renderDetail([
       "## 准备材料", "本周工作记录", "## 使用步骤",

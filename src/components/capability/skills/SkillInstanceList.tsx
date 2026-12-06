@@ -10,7 +10,7 @@ import { useLocale } from "../../../hooks/useLocale";
 import type { SkillSummary } from "../../../lib/bridge";
 import { EmptyState, SearchField, Select, StatusBadge, Switch } from "../../ui";
 import type { SkillScanReportV2 } from "../../../lib/contracts/models/capability-workspace";
-import { SCOPE_ORDER, rowScope, type SkillRow } from "./types";
+import { SCOPE_ORDER, isSkillDescriptionMarker, rowScope, type SkillRow } from "./types";
 
 interface SkillInstanceListProps {
   rows: SkillRow[];
@@ -160,7 +160,7 @@ export default function SkillInstanceList({
                         {t(`cap.skill.risk.${row.riskLevel}` as "cap.skill.risk.low")}
                       </StatusBadge>
                     </span>
-                    {row.description && <span className="sk-instance-desc">{row.description}</span>}
+                    {row.description && !isSkillDescriptionMarker(row.description) && <span className="sk-instance-desc">{row.description}</span>}
                     <span className="sk-instance-meta">
                       <span>{t(`cap.skill.scope.${rowScope(row)}` as "cap.skill.scope.user")}</span>
                       {row.version ? <span>v{row.version}</span> : null}

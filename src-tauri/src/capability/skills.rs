@@ -15,6 +15,9 @@ use crate::error::{AppError, AppResult};
 
 use super::{content_hash, now_iso, skills_root, truncate_chars};
 
+#[path = "skill_frontmatter.rs"]
+pub(super) mod frontmatter;
+
 const MAX_SKILL_BYTES: usize = 512 * 1024;
 const MAX_SCAN_DIRS: usize = 200;
 const MAX_FILES: usize = 500;
@@ -86,7 +89,7 @@ pub struct SkillScanReport {
 
 // ── SKILL.md 解析 ─────────────────────────────────────────────────
 
-/// `---` frontmatter 的极简解析（YAML 子集：`key: value` 单行）。
+/// `---` frontmatter 的极简解析（单行字段及折叠/字面多行值）。
 /// 不引入 YAML 依赖；无法解析的字段按缺失处理，`format_ok=false`。
 pub fn parse_skill_md(raw: &str) -> (String, String, String, String, bool) {
     let text = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
@@ -101,19 +104,8 @@ pub fn parse_skill_md(raw: &str) -> (String, String, String, String, bool) {
             if let Some(end) = rest.find("\n---") {
                 let header = &rest[..end];
                 format_ok = true;
-                for line in header.lines() {
-                    let Some((key, value)) = line.split_once(':') else {
-                        continue;
-                    };
-                    let key = key.trim().to_ascii_lowercase();
-                    let value = value
-                        .trim()
-                        .trim_matches('"')
-                        .trim_matches('\'')
-                        .to_string();
-                    if !key.is_empty() {
-                        fields.insert(key, value);
-                    }
+                for (key, value) in frontmatter::parse_fields(header) {
+                    fields.insert(key.to_ascii_lowercase(), value);
                 }
                 body = &rest[end + 4..];
             }

@@ -3,11 +3,13 @@ import { blockText, compact, firstParagraph, inlineText } from "./skillGuideMark
 import { buildSkillGuideDetails, type SkillGeneratedFile, type SkillGuideRoute, type SkillGuideStep } from "./skillGuideDetails";
 import { skillCommandsFromBlocks, type SkillCommandGuide } from "./skillCommandGuide";
 import { skillPackagePath } from "./skillGuidePaths";
+import { skillPrinciplesFromBlocks, type SkillPrincipleGuide } from "./skillPrincipleGuide";
 
 export { inlineText } from "./skillGuideMarkdown";
 export type { SkillGeneratedFile, SkillGuideRoute, SkillGuideStep } from "./skillGuideDetails";
 export { resolveSkillResourcePath } from "./skillGuidePaths";
 export type { SkillCommand, SkillCommandGuide, SkillCommandReference } from "./skillCommandGuide";
+export type { SkillPrincipleGuide } from "./skillPrincipleGuide";
 
 export interface SkillUsageGuide {
   purpose: string;
@@ -18,6 +20,7 @@ export interface SkillUsageGuide {
   routes: SkillGuideRoute[];
   generatedFiles: SkillGeneratedFile[];
   commandGuide: SkillCommandGuide | null;
+  principleGuide: SkillPrincipleGuide | null;
   outline: { title: string; text: string }[];
   resources: { path: string; context: string; label: string; step?: string }[];
   excerpt: string;
@@ -47,7 +50,7 @@ function sectionOf(label: string): Section | null {
  */
 export function buildSkillUsageGuide(body: string): SkillUsageGuide {
   const parsed = parseMarkdown(body);
-  const guide: SkillUsageGuide = { purpose: "", inputs: [], outputs: [], steps: [], stepDetails: [], routes: [], generatedFiles: [], commandGuide: skillCommandsFromBlocks(parsed.blocks), outline: [], resources: [], excerpt: "", truncated: parsed.truncated };
+  const guide: SkillUsageGuide = { purpose: "", inputs: [], outputs: [], steps: [], stepDetails: [], routes: [], generatedFiles: [], commandGuide: skillCommandsFromBlocks(parsed.blocks), principleGuide: skillPrinciplesFromBlocks(parsed.blocks, "SKILL.md", parsed.truncated), outline: [], resources: [], excerpt: "", truncated: parsed.truncated };
   const blocks = parsed.blocks;
   const purpose: string[] = [];
   type StepGroup = { numbered: boolean };

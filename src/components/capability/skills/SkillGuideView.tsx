@@ -5,6 +5,7 @@ import type { SkillUsageGuide as Guide } from "./skillUsageGuide";
 import { useSkillGuideFiles } from "./useSkillGuideFiles";
 import SkillWorkflowView from "./SkillWorkflowView";
 import SkillCommandView from "./SkillCommandView";
+import SkillPrincipleView from "./SkillPrincipleView";
 import "./skillGuide.css";
 
 type OpenResource = (path: string, origin: HTMLButtonElement, heading?: string) => void;
@@ -108,6 +109,11 @@ export default function SkillGuideView({ guide, description, onOpen, installatio
           index={index} onOpen={onOpen} />
         <details className="sk-guide-more sk-command-author">
           <summary>{t("cap.skill.commands.setupAndSource")}</summary>
+          <div className="sk-guide">{authorGuide}</div>
+        </details>
+      </> : guide.principleGuide ? <>
+        <SkillPrincipleView guide={guide.principleGuide} installationId={installationId} skillName={skillName} index={index} onOpen={onOpen} />
+        <details className="sk-guide-more sk-command-author"><summary>{t("cap.skill.principles.author")}</summary>
           <div className="sk-guide">{authorGuide}</div>
         </details>
       </> : authorGuide}

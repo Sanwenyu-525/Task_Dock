@@ -14,6 +14,11 @@ import type {
 /** 安装实例行：契约摘要 + v118 扩展元信息（元信息可能缺省）。 */
 export type SkillRow = SkillSummary & Partial<SkillInstallationMeta>;
 
+/** 旧安装记录可能只保存了 YAML 多行标记。 */
+export function isSkillDescriptionMarker(value: string) {
+  return /^[>|][+-]?$/.test(value.trim());
+}
+
 /** 来源作用域展示顺序。 */
 export const SCOPE_ORDER: SkillSourceScope[] = [
   "user",

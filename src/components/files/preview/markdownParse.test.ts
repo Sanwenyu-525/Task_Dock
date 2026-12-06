@@ -18,6 +18,17 @@ function firstBlock(source: string): MdBlock {
 }
 
 describe("标题与段落", () => {
+  it("Windows 换行的标题、段落和表格可读，搜索偏移仍指向原文件", () => {
+    const raw = ["# 设计原则", "", "第一行", "第二行", "", "| 规则 | 做法 |", "| --- | --- |", "| 标题 | 删词 |"].join("\r\n");
+    const [heading, paragraph, table] = blocks(raw);
+    expect(heading.type).toBe("heading");
+    expect(paragraph).toMatchObject({ type: "paragraph", children: [
+      { type: "text", value: "第一行" }, { type: "break" }, { type: "text", value: "第二行", start: raw.indexOf("第二行") },
+    ] });
+    expect(table).toMatchObject({ type: "table", start: raw.indexOf("| 规则"), rows: [[
+      [{ value: "标题" }], [{ value: "删词", start: raw.indexOf("删词") }],
+    ]] });
+  });
   it("1-6 级标题与行内强调", () => {
     const heading = firstBlock("## 标题 **重点**");
     expect(heading.type).toBe("heading");

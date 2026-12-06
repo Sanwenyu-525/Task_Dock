@@ -72,6 +72,7 @@ export const DEFAULT_MAX_MARKDOWN_NODES = 20000;
 interface Line {
   text: string;
   start: number;
+  crlf: boolean;
 }
 
 interface Budget {
@@ -85,11 +86,16 @@ function splitLines(source: string): Line[] {
   let start = 0;
   for (let i = 0; i <= source.length; i += 1) {
     if (i === source.length || source.charCodeAt(i) === 10) {
-      lines.push({ text: source.slice(start, i), start });
+      const end = i > start && source.charCodeAt(i - 1) === 13 ? i - 1 : i;
+      lines.push({ text: source.slice(start, end), start, crlf: end < i });
       start = i + 1;
     }
   }
   return lines;
+}
+
+function joinInlineLines(lines: Line[]) {
+  return lines.map((line, index) => line.text + (index === lines.length - 1 ? "" : line.crlf ? "\r\n" : "\n")).join("");
 }
 
 // ── 链接安全 ────────────────────────────────────────────────────────────
@@ -160,10 +166,10 @@ export function parseInline(source: string, base: number, budget?: Budget): MdIn
       continue;
     }
 
-    if (ch === "\n") {
+    if (ch === "\n" || (ch === "\r" && source[i + 1] === "\n")) {
       // 软换行保留为换行：本地文件阅读里「按行写」比 CommonMark 的空格更符合预期。
       push({ type: "break" });
-      i += 1;
+      i += ch === "\r" ? 2 : 1;
       continue;
     }
 
@@ -369,7 +375,7 @@ function startsBlock(lines: Line[], index: number): boolean {
 
 function stripLine(line: Line, count: number): Line {
   const remove = Math.min(count, line.text.length - line.text.trimStart().length);
-  return { text: line.text.slice(remove), start: line.start + remove };
+  return { ...line, text: line.text.slice(remove), start: line.start + remove };
 }
 
 function pushBlock(budget: Budget, blocks: MdBlock[], block: MdBlock): void {
@@ -443,6 +449,7 @@ function parseBlocks(lines: Line[], from: number, to: number, depth: number, bud
         const markerLen = lines[j].text.indexOf(">") + 1;
         const extra = /^[ \t]?/.exec(lines[j].text.slice(markerLen))?.[0].length ?? 0;
         quoted.push({
+          crlf: lines[j].crlf,
           text: lines[j].text.slice(markerLen + extra),
           start: lines[j].start + markerLen + extra,
         });
@@ -450,7 +457,7 @@ function parseBlocks(lines: Line[], from: number, to: number, depth: number, bud
       }
       const inner =
         depth >= MAX_DEPTH
-          ? [{ type: "paragraph" as const, children: parseInline(quoted.map((q) => q.text).join("\n"), quoted[0]?.start ?? line.start, budget), start: quoted[0]?.start ?? line.start }]
+          ? [{ type: "paragraph" as const, children: parseInline(joinInlineLines(quoted), quoted[0]?.start ?? line.start, budget), start: quoted[0]?.start ?? line.start }]
           : parseBlocks(quoted, 0, quoted.length, depth + 1, budget);
       pushBlock(budget, blocks, { type: "quote", blocks: inner, start: line.start });
       i = j;
@@ -498,7 +505,7 @@ function parseBlocks(lines: Line[], from: number, to: number, depth: number, bud
       parts.push(line);
       j = i + 1;
     }
-    const joined = parts.map((item) => item.text).join("\n");
+    const joined = joinInlineLines(parts);
     pushBlock(budget, blocks, {
       type: "paragraph",
       children: parseInline(joined, parts[0].start, budget),
@@ -621,7 +628,7 @@ function tryParseList(
       contentStart += shift;
     }
 
-    const contentLines: Line[] = [{ text: content, start: contentStart }];
+    const contentLines: Line[] = [{ text: content, start: contentStart, crlf: lines[i].crlf }];
     let j = i + 1;
     let pendingBlank: Line[] = [];
     while (j < to) {
@@ -649,7 +656,7 @@ function tryParseList(
         ? [
             {
               type: "paragraph" as const,
-              children: parseInline(contentLines.map((line) => line.text).join("\n"), contentLines[0].start, budget),
+              children: parseInline(joinInlineLines(contentLines), contentLines[0].start, budget),
               start: contentLines[0].start,
             },
           ]
