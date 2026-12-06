@@ -174,6 +174,7 @@ pub(super) fn restore_rollback_index(db: &Db, session: &Path) -> AppResult<()> {
         return Ok(()); // 旧版本的本地恢复日志。
     }
     db.with_transaction(|conn| {
+        backup::device_tables::restore_rollback_tables(conn, session)?;
         conn.execute("DELETE FROM capability_skill_files", [])?;
         let mut insert = conn.prepare("INSERT INTO capability_skill_files
             (installation_id,relative_path,is_dir,size_bytes,modified_at,category,file_hash)

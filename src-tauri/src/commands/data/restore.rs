@@ -1,6 +1,10 @@
 //! 导入写库：单事务整体替换、恢复点与分块备份恢复入口。
 
 use super::*;
+#[path = "insert_rows.rs"]
+mod insert_rows;
+use insert_rows::insert_extended_rows;
+
 /// 导入核心：整体替换用户数据（校验 → 单事务）。任一步失败整体回滚，原库保持不变。
 pub fn import_value(db: &Db, data: &serde_json::Value) -> AppResult<()> {
     import_value_with(db, data, &ImportOptions::default())
@@ -76,9 +80,17 @@ pub(crate) fn import_parsed_with(
                     .collect()
             };
 
+            let preserve_bindings = !parsed.extended.tables.contains_key("capability_context_task_bindings");
+            if preserve_bindings {
+                crate::commands::backup::device_tables::preserve_target_bindings(conn)?;
+            }
             // 扩展模块先按依赖逆序清除（任务级联之前），再走旧表清除顺序。
             if parsed.extended.active {
+                let has_components = parsed.extended.tables.contains_key("component_sources");
                 for table in crate::commands::backup::EXTENDED_TABLES.iter().rev() {
+                    if crate::commands::backup::device_tables::keep_target_table(table, has_components) {
+                        continue;
+                    }
                     // 较旧 registry 没有语音表时保留本机语音包；显式空 section 会在
                     // parsed.tables 中存在，因此仍清空。registry 声明缺 section 已在预检拒绝。
                     if crate::audio::voice_packs::is_voice_table(table)
@@ -326,6 +338,11 @@ pub(crate) fn import_parsed_with(
                     )?;
                 }
             }
+            if preserve_bindings {
+                crate::commands::backup::device_tables::restore_target_bindings(conn)?;
+            }
+            // 旧式 JSON 也不能让已发放的一次性授权跨过恢复边界。
+            conn.execute_batch("DELETE FROM external_mcp_confirmations; DELETE FROM capability_skill_scan_runs;")?;
             if let Some(marker) = &options.commit_marker {
                 conn.execute(
                     "INSERT INTO application_settings (key, value, updated_at) VALUES (?1, ?2, ?3)
@@ -375,10 +392,9 @@ pub(crate) fn import_parsed_with(
             )?;
             if has_counter > 0 {
                 conn.execute(
-                    "UPDATE capture_ingest_counter \
-                     SET next_seq = MAX(next_seq, \
-                         (SELECT COALESCE(MAX(ingest_seq), 0) + 1 FROM quick_capture_items)) \
-                     WHERE id = 1",
+                    "INSERT INTO capture_ingest_counter (id, next_seq)
+                     VALUES (1, (SELECT COALESCE(MAX(ingest_seq), 0) + 1 FROM quick_capture_items))
+                     ON CONFLICT(id) DO UPDATE SET next_seq = MAX(next_seq, excluded.next_seq)",
                     [],
                 )?;
             }

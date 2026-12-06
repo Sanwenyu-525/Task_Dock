@@ -16,6 +16,9 @@ use fixture::*;
 #[path = "capability_assets_backup/repair_recovery.rs"]
 mod repair_recovery;
 
+#[path = "capability_assets_backup/device_tables.rs"]
+mod device_tables;
+
 fn capability_warning(warnings: &[String]) {
     assert!(
         warnings

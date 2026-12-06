@@ -41,15 +41,7 @@ pub(super) fn write_bundle_snapshot(
             let tx = conn.unchecked_transaction()?;
             let totals = table_counts(&tx)?;
             if let Some(session) = rollback_session {
-                // 与恢复点的业务表取同一 SQLite 快照，仅本机回滚使用。
-                let mut out = BufWriter::new(File::create_new(session.join("capability_skill_files.jsonl"))?);
-                let mut query = tx.prepare("SELECT json_array(installation_id, relative_path, is_dir, size_bytes, modified_at, category, file_hash) FROM capability_skill_files")?;
-                for row in query.query_map([], |r| r.get::<_, String>(0))? {
-                    out.write_all(row?.as_bytes())?;
-                    out.write_all(b"\n")?;
-                }
-                out.flush()?;
-                out.get_ref().sync_all()?;
+                device_tables::save_rollback_tables(&tx, session)?;
             }
             let event_limit = if kind.is_full() { -1 } else { QUICK_EVENT_LIMIT };
             let notif_limit = if kind.is_full() {

@@ -37,6 +37,7 @@ use crate::error::{AppError, AppResult};
 mod assets;
 pub(crate) mod capability_assets;
 mod commit;
+pub(crate) mod device_tables;
 mod metadata;
 mod read_bundle;
 mod read_support;

@@ -40,7 +40,7 @@
 | 桌面迁移在途注册条目 | 120 | 当前工作区；在 HEAD 117 条基础上追加 v120、v121、v122 |
 | 移动端迁移最新版本 | v12 | HEAD 与工作区一致 |
 | 移动端迁移注册条目 | 12 | HEAD 与工作区一致 |
-| 备份表登记规则 | 216 | 当前工作区；HEAD 仍 210，新增收集 V2 五表与可视化关联表 `collab_visual_links` 待提交 |
+| 备份表登记规则 | 229 | 本表覆盖当前源码登记。12 项换机与本机策略见 [ADR-0037](../adr/0037-capability-assets-backup.md)。 |
 
 > 本表是 `docs-check` 的定向事实输入：标签与值格式必须保持稳定。“已提交 HEAD”由 `git show HEAD:<path>` 读取，“工作区在途”读取当前文件；提取失败时检查器报告 `database_fact_doc_error` / `database_fact_source_error`，不会回落为 0 或猜测值。若源码迁移或备份规则变化，必须同时更新本表并重跑检查。
 

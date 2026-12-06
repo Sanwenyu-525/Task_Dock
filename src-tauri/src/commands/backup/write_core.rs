@@ -36,6 +36,9 @@ pub fn quick_item_sql() -> String {
 }
 
 pub fn generic_sql(table: &str, kind: BackupKind) -> AppResult<String> {
+    if table == "capability_context_task_bindings" {
+        return Ok(device_tables::binding_export_sql());
+    }
     if kind.is_full() {
         return Ok(format!("SELECT * FROM {} ORDER BY rowid", table));
     }
@@ -126,34 +129,16 @@ pub fn write_generic_table(
     let sql = generic_sql(table, kind)?;
     let mut stmt = conn.prepare(&sql)?;
     let names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
-    let mut rows = stmt.query([])?;
-    let mut buf: Vec<serde_json::Value> = Vec::with_capacity(CHUNK_ROWS);
-    let mut total = 0usize;
-    while let Some(row) = rows.next()? {
-        let mut map = serde_json::Map::with_capacity(names.len());
-        for (i, name) in names.iter().enumerate() {
-            map.insert(name.clone(), value_to_json(row.get_ref(i)?));
+    let rows = stmt.query_map([], |row| {
+        let mut fields = serde_json::Map::with_capacity(names.len());
+        for (index, name) in names.iter().enumerate() {
+            fields.insert(name.clone(), value_to_json(row.get_ref(index)?));
         }
-        buf.push(serde_json::Value::Object(map));
-        if buf.len() >= CHUNK_ROWS {
-            writer.line(&Section {
-                record: "section",
-                table,
-                rows: &buf,
-            })?;
-            total += buf.len();
-            buf.clear();
-        }
-    }
-    if !buf.is_empty() {
-        writer.line(&Section {
-            record: "section",
-            table,
-            rows: &buf,
-        })?;
-        total += buf.len();
-    } else if total == 0 {
-        // 扩展表即使为空也显式写 section：新格式必须能区分「空表」与「缺表」。
+        device_tables::detach_component_row(table, &mut fields);
+        Ok(serde_json::Value::Object(fields))
+    })?;
+    let total = write_rows(writer, table, rows.map(|row| row.map_err(AppError::from)), CHUNK_ROWS)?;
+    if total == 0 {
         writer.line(&Section {
             record: "section",
             table,

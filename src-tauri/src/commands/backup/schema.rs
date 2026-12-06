@@ -24,51 +24,8 @@ pub const QUICK_EXTENDED_LOG_LIMIT: i64 = 500;
 pub const RESTORE_COMMIT_KEY: &str = "restore_commit_id";
 /// 剪贴板段加密记录类型名（需备份口令才能恢复）。
 pub const CLIPBOARD_SEALED_RECORD: &str = "clipboard_sealed";
-/// 本机安全项与恢复内部标记：绝不进入任何导出文件。
-/// - `http_token`：本机服务凭据；
-/// - `restore_commit_id`：恢复内部标记；
-/// - `clipboard_crypto_envelope`：DPAPI 封装的剪贴板 CEK 只对当前 Windows 用户可用，
-///   带进备份既不能跨机解密，还会在恢复时覆盖本机密钥。剪贴板数据已随备份解密/重加密，
-///   恢复必须保留本机现有信封（没有则按开关新建）。
-pub const EXCLUDED_SETTINGS: &[&str] = &[
-    "http_token",
-    RESTORE_COMMIT_KEY,
-    "clipboard_crypto_envelope",
-];
-/// 本机隐私偏好：备份里可以带，但导入/恢复时一律不写回本机。
-///
-/// 剪贴板记录开关（是否记录、是否暂停）必须留在用户当前的选择上：
-/// 备份里存的是「备份那一刻」的值，用户后来关闭或暂停了记录，
-/// 恢复一份旧备份若把它写回去，就会在用户不知情时重新打开剪贴板采集。
-/// 缺省即开启的语义在这里尤其危险。
-pub const LOCAL_PRIVACY_SETTINGS: &[&str] = &[
-    "clipboard_enabled",
-    "clipboard_paused",
-    // 授权记录是「本机当前用户被告知并同意」的证明，绝不能被另一台机器/另一个用户的
-    // 备份静默带入；恢复后必须仍由本机用户自己确认。备份可以包含它，但不写回。
-    "clipboard_consent",
-    // 采集范围与授权记录绑定：恢复备份不得把图片/文件/HTML 范围打开到本机未授权的程度。
-    "clipboard_capture_images",
-    "clipboard_capture_files",
-    "clipboard_capture_html",
-    // 历史加密开关同样是本机隐私选择：恢复旧备份不能悄悄关掉（或打开）静态加密，
-    // 否则新采集数据的落盘形态会与用户当前预期不符。
-    "clipboard_encrypt_history",
-    // 恢复材料标记只对生成它的本机/本用户有意义：别的机器的「已生成」不能替代本机确认。
-    "clipboard_backup_recovery_issued_at",
-    "clipboard_crypto_recovery_risk_ack_at",
-    // 导出清理策略属于本机文件删除偏好：恢复旧备份不得开启自动清理，
-    // 也不得把保留天数改短后在下一次启动删除本机仍需保留的导出包。
-    "clipboard_export_retention_days",
-    "clipboard_export_auto_purge",
-];
-/// 设备相关设置：允许导出，但恢复后仍需按本机窗口/自启动状态重新校验。
-pub const DEVICE_SPECIFIC_SETTINGS: &[&str] = &[
-    "window_rect",
-    "snap_state",
-    "nav_window_memory",
-    "autostart",
-];
+mod settings;
+pub use settings::{DEVICE_SPECIFIC_SETTINGS, EXCLUDED_SETTINGS, LOCAL_PRIVACY_SETTINGS};
 
 /// 全量用户业务表（迁移新增用户数据表必须在此声明，schema 覆盖测试会强制失败）。
 pub const EXTENDED_TABLES: &[&str] = &[
@@ -359,6 +316,18 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "entity_links",
     // Agent 操作可视化（v86/v87）：短期运行状态，见 is_local_transient_table。
     "agent_operations",
+    "capability_context_task_bindings",
+    "component_sources",
+    "component_entries",
+    "component_usage_edges",
+    "component_dependency_edges",
+    "component_tokens",
+    "component_scan_runs",
+    "capability_skill_files",
+    "capability_skill_custom_roots",
+    "capability_skill_scan_runs",
+    "external_mcp_confirmations",
+    "capture_ingest_counter",
 ];
 
 /// 引入规划中心之前的扩展表集合（v0.7 前的备份没有 registry 头时按此校验完整性，
@@ -1596,7 +1565,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     ),
     // 探测快照是本机瞬时事实（分支 / dirty / worktree），跨机恢复无意义，
     // 但仍在 registry 中登记以满足 schema 覆盖测试。
-    rule!("dws_workspace_probes", "devwork", "all", 702, &[], true),
+    rule!("dws_workspace_probes", "devwork", "all", 706, &[], true),
     // 回收站索引（v68）：本机缓存，可从真实回收站重建；登记以满足 schema 覆盖，
     // 导出时按 is_local_transient_table 只写空 section，不进入任何备份。
     rule!("recycle_index", "cache", "none", 9000, &[], true),
@@ -1947,6 +1916,18 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!("entity_links", "core", "all", 805, &[], true),
+    rule!("capability_context_task_bindings", "core", "all", 830, &["tasks", "workspace_task_links", "capability_contexts"], true),
+    rule!("component_sources", "core", "all", 831, &["workspace_projects"], true),
+    rule!("component_entries", "core", "all", 832, &["component_sources"], true),
+    rule!("component_usage_edges", "local", "none", 833, &["component_entries"], true),
+    rule!("component_dependency_edges", "local", "none", 834, &["component_entries"], true),
+    rule!("component_tokens", "local", "none", 835, &["component_sources"], true),
+    rule!("component_scan_runs", "local", "none", 836, &["component_sources"], true),
+    rule!("capability_skill_files", "local", "none", 837, &["capability_skills"], true),
+    rule!("capability_skill_custom_roots", "local", "none", 838, &[], true),
+    rule!("capability_skill_scan_runs", "local", "none", 839, &[], true),
+    rule!("external_mcp_confirmations", "local", "none", 840, &["external_mcp_servers"], true),
+    rule!("capture_ingest_counter", "local", "none", 841, &[], true),
 ];
 
 pub fn table_rule(table: &str) -> Option<&'static BackupTableRule> {
@@ -1974,6 +1955,15 @@ pub fn is_local_transient_table(table: &str) -> bool {
             | "sync_ops"
             | "mobile_files"
             // 回收站索引是本机缓存：真实数据在系统回收站，绝不需要跨机迁移。
+            | "component_usage_edges"
+            | "component_dependency_edges"
+            | "component_tokens"
+            | "component_scan_runs"
+            | "capability_skill_files"
+            | "capability_skill_custom_roots"
+            | "capability_skill_scan_runs"
+            | "external_mcp_confirmations"
+            | "capture_ingest_counter"
             | "recycle_index"
             | "recycle_volume_state"
             | "recycle_restored_metadata"
