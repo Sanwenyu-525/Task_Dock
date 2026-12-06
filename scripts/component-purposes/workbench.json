@@ -1102,6 +1102,10 @@
     ]
   },
   "src/workbench/WorkbenchHome.tsx": {
+    "TaskRowName": [
+      "display",
+      "在工作台首页的关注任务和最近任务列表中显示标题；遇到同名任务时，附上可区分的简短描述或任务 ID。"
+    ],
     "WorkbenchHome": [
       "workspace",
       "工作台首页组合今日任务、项目、Agent、资源和工作流概览，点击具体对象可继续对应工作。"
