@@ -5,15 +5,17 @@
 
 import { createPortal } from "react-dom";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import type { BuiltinComponentMeta } from "../../../lib/componentLibrary/manifestTypes";
 import { t, type MessageKey } from "../../../i18n";
 import { buildUsageExampleFrom } from "../catalogModel";
-import { useFocusTrap, useOverlayLayer } from "../../ui/overlay";
+import { OverlayPortalContext, useFocusTrap, useOverlayLayer } from "../../ui/overlay";
 import PropsPlayground from "../PropsPlayground";
 import type { PreviewRegistryEntry } from "./registry";
-import type { PreviewScenario } from "./types";
+import type { PreviewLogEntry, PreviewScenario } from "./types";
+import { Select } from "../../ui";
+import { isNavKeyForOrientation, nextNavIndex } from "../../ui/sectionNavKeyboard";
 import {
   PREVIEW_SIZE_OPTIONS,
   PREVIEW_THEME_OPTIONS,
@@ -37,6 +39,9 @@ export interface FullPreviewProps {
   theme: PreviewThemeMode;
   onThemeChange: (theme: PreviewThemeMode) => void;
   onClose: () => void;
+  events?: PreviewLogEntry[];
+  onEvent?: (message: string) => void;
+  onClearEvents?: () => void;
 }
 
 export default function FullPreview({
@@ -54,15 +59,21 @@ export default function FullPreview({
   theme,
   onThemeChange,
   onClose,
+  events,
+  onEvent,
+  onClearEvents,
 }: FullPreviewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
 
   useOverlayLayer("dialog", true, onClose, rootRef);
   useFocusTrap(true, rootRef, { initial: closeRef });
 
   return createPortal(
     <div className="cl-full" role="dialog" aria-modal="true" aria-label={t("cl.full.aria", { name: component.name })} ref={rootRef}>
+      <div ref={setPortalHost} />
+      <OverlayPortalContext.Provider value={portalHost}>
       <header className="cl-full-head">
         <div className="cl-full-title">
           <button type="button" className="btn sm cl-ghost" onClick={onClose}>
@@ -77,23 +88,15 @@ export default function FullPreview({
         <div className="cl-full-controls">
           <label className="cl-full-control">
             <span>{t("cl.full.theme")}</span>
-            <select value={theme} onChange={(event) => onThemeChange(event.target.value as PreviewThemeMode)}>
-              {PREVIEW_THEME_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {t(option.labelKey as MessageKey)}
-                </option>
-              ))}
-            </select>
+            <Select value={theme} onChange={(value) => onThemeChange(value as PreviewThemeMode)}
+              options={PREVIEW_THEME_OPTIONS.map(option => ({ value: option.value, label: t(option.labelKey as MessageKey) }))}
+              ariaLabel={t("cl.full.theme")} size="sm" block />
           </label>
           <label className="cl-full-control">
             <span>{t("cl.full.size")}</span>
-            <select value={size} onChange={(event) => onSizeChange(event.target.value as PreviewSize)}>
-              {PREVIEW_SIZE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {t(option.labelKey as MessageKey)}
-                </option>
-              ))}
-            </select>
+            <Select value={size} onChange={(value) => onSizeChange(value as PreviewSize)}
+              options={PREVIEW_SIZE_OPTIONS.map(option => ({ value: option.value, label: t(option.labelKey as MessageKey) }))}
+              ariaLabel={t("cl.full.size")} size="sm" block />
           </label>
           <button type="button" className="btn sm cl-ghost" onClick={onResetScenario}>
             <RotateCcw size={14} aria-hidden="true" />
@@ -112,13 +115,24 @@ export default function FullPreview({
         <aside className="cl-full-rail">
           <section className="cl-full-block">
             <h3>{t("cl.full.scenarios")}</h3>
-            <div className="cl-full-scenarios" role="listbox" aria-label={t("cl.full.scenarios")}>
+            <div className="cl-full-scenarios" role="listbox" aria-label={t("cl.full.scenarios")}
+              onKeyDown={(event) => {
+                if (!isNavKeyForOrientation(event.key, "vertical")) return;
+                const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+                const next = nextNavIndex(event.key, options.indexOf(document.activeElement as HTMLButtonElement), options.length);
+                if (next < 0) return;
+                event.preventDefault();
+                options[next].focus();
+                const nextId = entry.scenarios[next].scenarioId;
+                if (nextId !== scenarioId) onScenarioChange(nextId);
+              }}>
               {entry.scenarios.map((item) => (
                 <button
                   key={item.scenarioId}
                   type="button"
                   role="option"
                   aria-selected={item.scenarioId === scenarioId}
+                  tabIndex={item.scenarioId === scenarioId ? 0 : -1}
                   className={`cl-full-scenario ${item.scenarioId === scenarioId ? "is-active" : ""}`}
                   onClick={() => onScenarioChange(item.scenarioId)}
                 >
@@ -177,6 +191,7 @@ export default function FullPreview({
                 exportName: component.exportName,
                 exportKind: component.exportKind,
                 visibility: component.visibility,
+                props: component.props,
               })}
             </pre>
           </section>
@@ -194,10 +209,14 @@ export default function FullPreview({
               size={size}
               theme={theme}
               showFeedback
+              events={events}
+              onEvent={onEvent}
+              onClearEvents={onClearEvents}
             />
           </div>
         </main>
       </div>
+      </OverlayPortalContext.Provider>
     </div>,
     document.body,
   );

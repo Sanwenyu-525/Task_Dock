@@ -56,6 +56,15 @@ test("命名数据、嵌套数组、元组、可选字段与回调参数和返�
   assert.ok(result.unresolved.some((item) => item.includes("HTMLButtonElement") && item.includes("真实对象")));
 });
 
+test("模块对象按传入字段标记，不暴露开发机的声明路径", () => {
+  const result = contract(`
+    import type * as Editor from "./external-editor";
+    export function Toolbar(props: { editor: typeof Editor }) { return null; }
+  `, "Toolbar", "component", { "external-editor.d.ts": "export declare function save(): void;" });
+  assert.ok(result.unresolved.some(item => item.includes("editor") && item.includes("外部依赖")));
+  assert.doesNotMatch(result.unresolved.join("\n"), /external-editor|[A-Z]:[\\/]|[\\"']\//i);
+});
+
 test("公共泛型保留约束、默认值与数组元素结构，不退回 SelectOption[]", () => {
   const result = contract(`
     interface SelectOption<T extends string = string> { value: T; label: string; disabled?: boolean }

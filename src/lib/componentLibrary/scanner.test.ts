@@ -189,12 +189,12 @@ describe("scanLocalProject V3", () => {
     expect(payload.components.every((component) => component.sourceId === "src-test")).toBe(true);
   });
 
-  it("不把普通函数和 Hook 计入组件；同文件多组件与匿名默认导出可追溯", async () => {
+  it("普通函数排除，Hook 作为独立资产；同文件多组件与匿名默认导出可追溯", async () => {
     prepare.mockResolvedValue(prepared(FILES));
     const outcome = await scanLocalProject("src-test");
-    const payload = commit.mock.calls[0][0] as { components: Array<{ name: string; relativeFilePath: string; exportKind: string }> };
+    const payload = commit.mock.calls[0][0] as { components: Array<{ name: string; relativeFilePath: string; exportKind: string; assetType: string }> };
     expect(payload.components.some((component) => component.name === "normalise")).toBe(false);
-    expect(payload.components.some((component) => component.name === "useThing")).toBe(false);
+    expect(payload.components.find((component) => component.name === "useThing")?.assetType).toBe("hook");
     expect(payload.components.filter((component) => component.relativeFilePath === "src/Multi.tsx").map((component) => component.name))
       .toEqual(expect.arrayContaining(["Internal", "PublicOne"]));
     expect(payload.components.some((component) => component.relativeFilePath === "src/default.tsx" && component.exportKind === "default"))
@@ -344,9 +344,18 @@ describe("scanLocalProject V3", () => {
 
   it("预算耗尽按 partial 提交，绝不覆盖上一次完整索引", async () => {
     prepare.mockResolvedValue(prepared(FILES));
-    await scanLocalProject("src-test", undefined, { budgetMs: 0 });
+    const outcome = await scanLocalProject("src-test", undefined, { budgetMs: 0 });
     const payload = commit.mock.calls[0][0] as { status: string; truncated: boolean };
     expect(payload.status).toBe("partial");
     expect(payload.truncated).toBe(true);
+    expect(outcome.warnings.join(" ")).toContain("预算耗尽");
+    expect(outcome.report.budgetExceeded).toBe(true);
+  });
+
+  it("原生截断即使没有文件错误也给出可见覆盖不足原因", async () => {
+    prepare.mockResolvedValue({ ...prepared(FILES), truncated: true, errors: [] });
+    const outcome = await scanLocalProject("src-test");
+    expect(outcome.warnings.join(" ")).toContain("覆盖不完整");
+    expect((commit.mock.calls[0][0] as { status: string }).status).toBe("partial");
   });
 });

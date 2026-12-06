@@ -1,10 +1,14 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../lib/clipboard", () => ({ copyText: vi.fn() }));
 
 import { t } from "../../i18n";
+import { copyText } from "../../lib/clipboard";
 import CatalogWorkbench, { type CatalogView } from "./CatalogWorkbench";
-import { hookToCatalog } from "./catalogModel";
+import { hookToCatalog, type CatalogAsset } from "./catalogModel";
 
 function asset(index: number, moduleGroup = "module-a") {
   const value = String(index).padStart(4, "0");
@@ -20,8 +24,190 @@ function scroll(element: HTMLElement, top: number) {
   fireEvent.scroll(element);
 }
 
+beforeEach(() => { vi.mocked(copyText).mockReset().mockResolvedValue(true); });
 afterEach(cleanup);
 describe("CatalogWorkbench V3.1.3 browsers", () => {
+  it.each<CatalogView>(["grid", "list", "tree", "group"])("%s 分面变化从新结果起点开始，视图切回不恢复旧结果的位置", (view) => {
+    const assets: CatalogAsset[] = Array.from({ length: 720 }, (_, index) => ({
+      ...asset(index), reach: index % 2 === 0 ? "global" : "module",
+    }));
+    const { container } = render(<CatalogWorkbench assets={assets} defaultView={view} onNotice={vi.fn()} />);
+    const viewport = () => container.querySelector<HTMLElement>(".cl-catalog .cl-virtual, .cl-catalog .cl-virtual-rows.is-virtual")!;
+    scroll(viewport(), 1800);
+    fireEvent.click(screen.getByRole("checkbox", { name: t("cl.asset.reach.global") }));
+    expect(viewport().scrollTop).toBe(0);
+    expect(container.querySelector(`[data-asset-id="${assets[0].id}"]`) ?? within(viewport()).getByRole("button", { name: new RegExp(assets[0].name) })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: t(view === "list" ? "cl.view.grid" : "cl.view.list") }));
+    fireEvent.click(screen.getByRole("button", { name: t(`cl.view.${view}`) }));
+    expect(viewport().scrollTop).toBe(0);
+  });
+
+  it("表头排序后从第一条结果开始，筛选清除后也回到起点", () => {
+    const { assets } = mount(720);
+    const list = screen.getByRole("table");
+    scroll(list, 44 * 300);
+    fireEvent.click(within(list).getByRole("button", { name: t("cl.list.name") }));
+    expect(list.scrollTop).toBe(0);
+    expect(within(list).getByRole("button", { name: assets[719].name })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: t("cl.asset.type.hook") }));
+    scroll(list, 44 * 300);
+    fireEvent.click(screen.getByRole("button", { name: t("cl.filter.clear") }));
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it("普通网格筛选也返回起点", () => {
+    const { container } = mount(60, "grid");
+    const grid = container.querySelector<HTMLElement>(".cl-grid")!;
+    const catalog = container.querySelector<HTMLElement>(".cl-catalog")!;
+    scroll(grid, 800);
+    scroll(catalog, 200);
+    fireEvent.click(screen.getByRole("checkbox", { name: t("cl.asset.type.hook") }));
+    expect(grid.scrollTop).toBe(0);
+    expect(catalog.scrollTop).toBe(0);
+  });
+
+  it("模块选择和移除筛选标签都返回新结果起点", () => {
+    const assets = Array.from({ length: 720 }, (_, index) => asset(index, index % 2 === 0 ? "module-a" : "module-b"));
+    render(<CatalogWorkbench assets={assets} defaultView="list" onNotice={vi.fn()} />);
+    const list = screen.getByRole("table");
+    scroll(list, 1800);
+    fireEvent.click(screen.getByRole("button", { name: t("cl.purpose.technical") }));
+    fireEvent.click(screen.getByRole("combobox", { name: t("cl.filter.module") }));
+    fireEvent.click(screen.getByRole("option", { name: "module-b (360)" }));
+    expect(list.scrollTop).toBe(0);
+    expect(within(list).getByRole("button", { name: assets[1].name })).toBeTruthy();
+    scroll(list, 1800);
+    fireEvent.click(screen.getByRole("button", { name: t("cl.filter.removeChip", { label: "module-b" }) }));
+    expect(list.scrollTop).toBe(0);
+    expect(within(list).getByRole("button", { name: assets[0].name })).toBeTruthy();
+  });
+
+  it("键盘切换网格排序后能看到新的第一项，焦点留在排序控件", () => {
+    const { container, assets } = mount(720, "grid");
+    const viewport = container.querySelector<HTMLElement>(".cl-virtual")!;
+    scroll(viewport, 1800);
+    const sort = screen.getByRole("combobox", { name: t("cl.sort.label") });
+    fireEvent.keyDown(sort, { key: "ArrowDown" });
+    fireEvent.keyDown(sort, { key: "ArrowDown" });
+    fireEvent.keyDown(sort, { key: "Enter" });
+    expect(viewport.scrollTop).toBe(0);
+    expect(container.querySelector(`[data-asset-id="${assets[719].id}"]`)).toBeTruthy();
+    expect(document.activeElement).toBe(sort);
+  });
+
+  it.each([false, true])("搜索无命中提供搜索建议，清空搜索保留分面并归还输入焦点（已选分面：%s）", (hasFacet) => {
+    mount(2);
+    if (hasFacet) fireEvent.click(screen.getByRole("checkbox", { name: t("cl.asset.type.hook") }));
+    const search = screen.getByRole("textbox", { name: t("cl.search.aria") });
+    fireEvent.change(search, { target: { value: "no-such-asset" } });
+    expect(screen.getByText(t("cl.search.none"))).toBeTruthy();
+    expect(screen.queryByText(t("cl.state.emptyHint"))).toBeNull();
+    expect(screen.getByText(t("cl.search.noResultsHint"))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: t("cl.search.clear") }));
+    expect((search as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(search);
+    expect((screen.getByRole("checkbox", { name: t("cl.asset.type.hook") }) as HTMLInputElement).checked).toBe(hasFacet);
+    expect(screen.getByRole("table").getAttribute("aria-rowcount")).toBe("3");
+  });
+
+  it("浏览不取详情，快速切换不会串项，加载失败后可以重试并复制提示词", async () => {
+    const user = userEvent.setup();
+    const assets = [asset(1), asset(2)];
+    let resolveFirst!: (value: CatalogAsset) => void;
+    const first = new Promise<CatalogAsset>(resolve => { resolveFirst = resolve; });
+    const loadDetail = vi.fn<(item: CatalogAsset) => Promise<CatalogAsset>>()
+      .mockReturnValueOnce(first)
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce({ ...assets[1], signature: "(selected: boolean)" });
+    const { container } = render(
+      <CatalogWorkbench assets={assets} loadDetail={loadDetail} defaultView="list" onNotice={vi.fn()} />,
+    );
+    const search = screen.getByRole("textbox", { name: t("cl.search.aria") });
+    fireEvent.change(search, { target: { value: "deliberately" } });
+    const list = within(screen.getByRole("table"));
+    const firstRow = list.getByRole("button", { name: assets[0].name });
+    const secondRow = list.getByRole("button", { name: assets[1].name });
+    expect(loadDetail).not.toHaveBeenCalled();
+    fireEvent.click(firstRow);
+    expect(screen.getByText(t("cl.detail.loading"))).toBeTruthy();
+    fireEvent.click(secondRow);
+    expect(await screen.findByText(t("cl.detail.loadFailed"))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t("cl.ai.label") })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("cl.detail.retry") }));
+    const promptButton = await screen.findByRole("button", { name: t("cl.ai.label") });
+    await act(async () => { resolveFirst(assets[0]); });
+    expect(container.querySelector(".cl-focus-name")?.textContent).toBe(assets[1].name);
+    expect(screen.getByText("(selected: boolean)")).toBeTruthy();
+    await user.click(promptButton);
+    const dialog = await screen.findByRole("dialog", { name: t("cl.ai.title", { name: assets[1].name }) });
+    const prompt = dialog.querySelector("pre")!.textContent!;
+    expect(prompt).toContain("(selected: boolean)");
+    expect(copyText).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: t("cl.ai.copyFull") }));
+    expect(copyText).toHaveBeenCalledExactlyOnceWith(prompt);
+    expect(await within(dialog).findByText(t("cl.ai.copied"))).toBeTruthy();
+    expect(loadDetail.mock.calls.map(([item]) => item.id)).toEqual([assets[0].id, assets[1].id, assets[1].id]);
+  });
+
+  it("查看和切换 AI 提示词不写剪贴板，复制逐字一致，换资产后显示当前内容", async () => {
+    const assets = [
+      { ...asset(1), signature: '(value: "<button>"): string' },
+      { ...asset(2), signature: "(current: number): boolean" },
+    ];
+    const onNotice = vi.fn();
+    render(<CatalogWorkbench assets={assets} defaultView="list" onNotice={onNotice} />);
+    const list = within(screen.getByRole("table"));
+    fireEvent.click(list.getByRole("button", { name: assets[0].name }));
+    const trigger = screen.getByRole("button", { name: t("cl.ai.label") });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: t("cl.ai.title", { name: assets[0].name }) });
+    const modes = within(dialog).getByRole("radiogroup");
+    const reuse = within(modes).getByRole("radio", { name: t("cl.ai.reuse") });
+    const portable = within(modes).getByRole("radio", { name: t("cl.ai.portable") });
+    expect(portable.getAttribute("aria-checked")).toBe("true");
+    expect(reuse.getAttribute("aria-checked")).toBe("false");
+    const preview = () => dialog.querySelector("pre")!;
+    const portablePrompt = preview().textContent!;
+    expect(portablePrompt).toContain(assets[0].name);
+    expect(portablePrompt).toContain(assets[0].signature);
+    expect(portablePrompt).not.toContain(assets[0].modulePath);
+    expect(preview().getAttribute("contenteditable")).toBeNull();
+    expect(preview().querySelector("button")).toBeNull();
+    expect(copyText).not.toHaveBeenCalled();
+
+    fireEvent.click(reuse);
+    expect(reuse.getAttribute("aria-checked")).toBe("true");
+    const reusePrompt = preview().textContent!;
+    expect(reusePrompt).toContain(assets[0].modulePath);
+    expect(portablePrompt).not.toBe(reusePrompt);
+    expect(copyText).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: t("cl.ai.copyFull") }));
+    expect(await within(dialog).findByText(t("cl.ai.copied"))).toBeTruthy();
+    expect(copyText).toHaveBeenNthCalledWith(1, reusePrompt);
+
+    fireEvent.click(portable);
+    expect(preview().textContent).toBe(portablePrompt);
+    expect(copyText).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: t("cl.ai.copyFull") }));
+    await waitFor(() => expect(copyText).toHaveBeenCalledTimes(2));
+    expect(copyText).toHaveBeenNthCalledWith(2, portablePrompt);
+    expect(onNotice).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: t("cl.ai.title", { name: assets[0].name }) })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: t("cl.view.inspectorClose") }));
+
+    fireEvent.click(list.getByRole("button", { name: assets[1].name }));
+    fireEvent.click(screen.getByRole("button", { name: t("cl.ai.label") }));
+    const next = await screen.findByRole("dialog", { name: t("cl.ai.title", { name: assets[1].name }) });
+    expect(within(next).getByRole("radio", { name: t("cl.ai.portable") }).getAttribute("aria-checked")).toBe("true");
+    const current = next.querySelector("pre")!.textContent!;
+    expect(current).toContain(assets[1].name);
+    expect(current).toContain(assets[1].signature);
+    expect(current).not.toContain(assets[0].signature);
+    expect(copyText).toHaveBeenCalledTimes(2);
+  });
+
   it("renders table headers and accessible sort direction, keeps full names and paths, and filters before sorting", () => {
     const { assets } = mount(720);
     const list = screen.getByRole("table");
@@ -84,8 +270,9 @@ describe("CatalogWorkbench V3.1.3 browsers", () => {
   });
 
   it("sets inspector width with Home, End and arrow keys", () => {
-    mount(2);
-    const handle = screen.getByRole("separator", { name: t("cl.focus.resizeInspector") });
+    const { container } = mount(2);
+    fireEvent.click(container.querySelector<HTMLButtonElement>(".cl-asset-open, .cl-card-hit")!);
+    const handle = screen.getAllByRole("separator", { name: t("cl.focus.resizeInspector") }).find(separator => separator.tabIndex === 0)!;
     expect(handle.getAttribute("aria-valuenow")).toBe("440");
     fireEvent.keyDown(handle, { key: "End" });
     expect(handle.getAttribute("aria-valuenow")).toBe("560");

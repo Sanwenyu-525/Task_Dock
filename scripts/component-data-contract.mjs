@@ -106,7 +106,10 @@ export function buildDataContract(checker, { name, node, propsType, signatures, 
     }
     // 外部的有限字面量联合可直接交付；ReactNode、事件等外部对象不向依赖内部递归。
     const literalsOnly = type.isUnion() && type.types.every((part) => part.flags & (ts.TypeFlags.Literal | ts.TypeFlags.Null | ts.TypeFlags.Undefined));
-    if (fromLibrary && !literalsOnly && !selectedFields) return missing(symbolName || label, "外部依赖类型未展开");
+    if (fromLibrary && !literalsOnly && !selectedFields) {
+      // TypeScript 用本机声明路径命名模块对象，提示词使用对应的属性名。
+      return missing(symbol.flags & ts.SymbolFlags.Module ? label : symbolName || label, "外部依赖类型未展开");
+    }
     if (!inline && !selectedFields && symbol && symbolName !== "__type" && symbolName !== "__object"
       && symbol.declarations?.some((decl) => ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl))) {
       return named(type, symbol, depth, label);

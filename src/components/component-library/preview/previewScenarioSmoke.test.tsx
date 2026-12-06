@@ -21,9 +21,9 @@ const perComponent: Record<string, number> = {};
 afterEach(() => cleanup());
 
 afterAll(async () => {
-  // V3.1.2 起独立证据目录：不再覆盖 evidence-v31 的 V3.1.1 历史结果。
-  const out = resolve("docs/component-library/evidence-v312/scenario-smoke.json");
-  await mkdir(resolve("docs/component-library/evidence-v312"), { recursive: true });
+  // 当前验收独立归档，不覆盖任何既有版本的证据。
+  const out = resolve("tmp/acceptance/component-library-source-20261205/scenario-smoke.json");
+  await mkdir(resolve("tmp/acceptance/component-library-source-20261205"), { recursive: true });
   await writeFile(out, `${JSON.stringify({
     checked,
     components: Object.keys(perComponent).length,

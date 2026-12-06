@@ -3,7 +3,7 @@
 //! 只渲染可见区 + 上下缓冲；离开可视区域即卸载行内容，避免一次挂载数百个
 //! 业务组件卡片/预览。小列表仍走普通渲染，避免无谓的滚动容器。
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export default function VirtualRows<T>({
   items,
@@ -19,6 +19,7 @@ export default function VirtualRows<T>({
   header,
   role = "list",
   revealRow = -1,
+  scrollResetKey,
 }: {
   items: T[];
   rowHeight: number;
@@ -33,6 +34,8 @@ export default function VirtualRows<T>({
   header?: ReactNode;
   role?: "list" | "table";
   revealRow?: number;
+  /** 仅值变化时重置，首次挂载仍恢复 initialScrollTop。 */
+  scrollResetKey?: number;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const initialTopRef = useRef(initialScrollTop);
@@ -40,6 +43,13 @@ export default function VirtualRows<T>({
   const scrollCallbackRef = useRef(onScrollTopChange);
   scrollCallbackRef.current = onScrollTopChange;
   const [viewport, setViewport] = useState({ height: maxHeight ?? 520, top: initialScrollTop });
+  const lastResetKey = useRef(scrollResetKey);
+  useLayoutEffect(() => {
+    if (lastResetKey.current === scrollResetKey) return;
+    lastResetKey.current = scrollResetKey;
+    if (hostRef.current) hostRef.current.scrollTop = 0;
+    setViewport((prev) => ({ ...prev, top: 0 }));
+  }, [scrollResetKey]);
 
   useEffect(() => {
     const el = hostRef.current;

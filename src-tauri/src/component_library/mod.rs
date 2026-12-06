@@ -25,10 +25,17 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+mod asset_metadata;
+mod index;
 mod rebind;
 mod source_annotations;
 use rebind::assert_source_scope;
+#[cfg(test)]
+mod index_tests;
 pub mod storybook;
+use asset_metadata::AssetMetadata;
+use index::commit_scan_inner;
+pub use index::{list_components_impl, list_tokens_impl};
 
 /// 单次扫描的上限：宁可少扫并如实报告，也不让 UI 卡死。
 pub const MAX_FILES: usize = 1200;
@@ -72,6 +79,10 @@ pub struct ComponentSource {
     pub component_count: i64,
     pub last_scan_at: Option<String>,
     pub last_error: Option<String>,
+    pub published_scan_id: Option<String>,
+    pub published_scan_at: Option<String>,
+    pub published_status: Option<String>,
+    pub last_scan_report: Option<JsonValue>,
 }
 
 /// 真实项目技术栈探测结果；UI 在接入确认前展示，扫描/提交两侧再次校验。
@@ -142,6 +153,8 @@ pub struct ScannedComponent {
     pub parse_status: String,
     pub content_hash: String,
     pub preview_mode: String,
+    #[serde(default, flatten)]
+    pub metadata: AssetMetadata,
 }
 
 #[derive(Debug, Deserialize)]
@@ -154,6 +167,10 @@ pub struct ScannedToken {
     pub relative_file_path: String,
     pub line: Option<i64>,
     pub content_hash: String,
+    #[serde(default)]
+    pub selector: String,
+    #[serde(default)]
+    pub definition_key: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -170,6 +187,8 @@ pub struct ScanCommitPayload {
     pub errors: Vec<String>,
     pub components: Vec<ScannedComponent>,
     pub tokens: Vec<ScannedToken>,
+    #[serde(default)]
+    pub report: JsonValue,
 }
 
 #[derive(Debug, Serialize)]
@@ -199,6 +218,9 @@ pub struct ComponentEntry {
     pub props: Vec<PropPayloadView>,
     pub parse_status: String,
     pub preview_mode: String,
+    pub content_hash: String,
+    #[serde(flatten)]
+    pub metadata: AssetMetadata,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -209,9 +231,14 @@ pub struct PropPayloadView {
     pub type_text: String,
     pub required: bool,
     pub default_value: Option<String>,
+    #[serde(default, deserialize_with = "nullable_string")]
     pub description: String,
     pub values: Option<Vec<String>>,
     pub control: String,
+}
+
+fn nullable_string<'de, D: serde::Deserializer<'de>>(value: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(value)?.unwrap_or_default())
 }
 
 #[derive(Debug, Serialize)]
@@ -224,6 +251,8 @@ pub struct TokenEntry {
     pub theme_name: Option<String>,
     pub relative_file_path: String,
     pub line: Option<i64>,
+    pub selector: String,
+    pub definition_key: String,
 }
 
 struct WalkOutcome {
@@ -384,6 +413,13 @@ fn is_sensitive(name: &str) -> bool {
 }
 
 fn is_supported(name: &str) -> bool {
+    if name.contains(".test.")
+        || name.contains(".spec.")
+        || name.contains(".stories.")
+        || matches!(name, "package-lock.json" | "npm-shrinkwrap.json")
+    {
+        return false;
+    }
     match Path::new(name).extension().and_then(|ext| ext.to_str()) {
         Some(ext) => SUPPORTED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()),
         None => false,
@@ -675,7 +711,9 @@ fn load_source(db: &Db, source_id: &str) -> AppResult<ComponentSource> {
         conn.query_row(
             "SELECT id, name, source_kind, scope, project_id, root_path, framework, scan_status,
                     last_scan_at, last_error,
-                    (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id)
+                    (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id),
+                    published_scan_id, published_scan_at, published_status,
+                    (SELECT report_json FROM component_scan_runs r WHERE r.id = s.last_scan_id)
              FROM component_sources s WHERE s.id = ?1",
             [source_id],
             |row| {
@@ -691,6 +729,13 @@ fn load_source(db: &Db, source_id: &str) -> AppResult<ComponentSource> {
                     component_count: row.get(10)?,
                     last_scan_at: row.get(8)?,
                     last_error: row.get(9)?,
+                    published_scan_id: row.get(11)?,
+                    published_scan_at: row.get(12)?,
+                    published_status: row.get(13)?,
+                    last_scan_report: row
+                        .get::<_, Option<String>>(14)?
+                        .and_then(|text| serde_json::from_str::<JsonValue>(&text).ok())
+                        .filter(|value| value.get("filesSeen").is_some()),
                 })
             },
         )
@@ -704,14 +749,18 @@ pub fn list_sources_impl(db: &Db, project_id: Option<&str>) -> AppResult<Vec<Com
         let sql = if project_id.is_some() {
             "SELECT id, name, source_kind, scope, project_id, root_path, framework, scan_status,
                     last_scan_at, last_error,
-                    (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id)
+                    (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id),
+                    published_scan_id, published_scan_at, published_status,
+                    (SELECT report_json FROM component_scan_runs r WHERE r.id = s.last_scan_id)
              FROM component_sources s
              WHERE s.scope = 'global' OR (s.scope = 'project' AND s.project_id = ?1)
              ORDER BY created_at ASC"
         } else {
             "SELECT id, name, source_kind, scope, project_id, root_path, framework, scan_status,
                     last_scan_at, last_error,
-                    (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id)
+                    (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id),
+                    published_scan_id, published_scan_at, published_status,
+                    (SELECT report_json FROM component_scan_runs r WHERE r.id = s.last_scan_id)
              FROM component_sources s
              WHERE s.scope = 'global'
              ORDER BY created_at ASC"
@@ -730,6 +779,13 @@ pub fn list_sources_impl(db: &Db, project_id: Option<&str>) -> AppResult<Vec<Com
                 component_count: row.get(10)?,
                 last_scan_at: row.get(8)?,
                 last_error: row.get(9)?,
+                published_scan_id: row.get(11)?,
+                published_scan_at: row.get(12)?,
+                published_status: row.get(13)?,
+                last_scan_report: row
+                    .get::<_, Option<String>>(14)?
+                    .and_then(|text| serde_json::from_str::<JsonValue>(&text).ok())
+                    .filter(|value| value.get("filesSeen").is_some()),
             })
         };
         let rows = if let Some(project_id) = project_id {
@@ -756,6 +812,7 @@ pub fn add_source_impl(
     if scope == "project" && project_id.unwrap_or("").trim().is_empty() {
         return Err(AppError::Validation("项目作用域必须指定 projectId".into()));
     }
+    let project_id = if scope == "global" { None } else { project_id };
     let canonical = PathBuf::from(root_path)
         .canonicalize()
         .map_err(|_| AppError::Validation("目录不存在或不可访问".into()))?;
@@ -785,7 +842,7 @@ pub fn add_source_impl(
         let existing: Option<String> = conn
             .query_row(
                 "SELECT id FROM component_sources
-                 WHERE root_path = ?1 AND scope = ?2 AND project_id IS ?3",
+                 WHERE root_path = ?1 COLLATE NOCASE AND scope = ?2 AND project_id IS ?3",
                 rusqlite::params![normalized, scope, project_id],
                 |row| row.get(0),
             )
@@ -960,302 +1017,6 @@ pub fn commit_scan_impl(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCo
     }
     result
 }
-
-fn commit_scan_inner(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCommitResult> {
-    if !matches!(payload.status.as_str(), "succeeded" | "partial") {
-        return Err(AppError::Validation(
-            "扫描状态只能是 succeeded 或 partial".into(),
-        ));
-    }
-    let source = load_source(db, &payload.source_id)?;
-    if source.source_kind != "local_project" {
-        return Err(AppError::Validation(
-            "只有本地项目源可以提交扫描结果".into(),
-        ));
-    }
-    assert_source_scope(&source, payload.project_id.as_deref())?;
-
-    let full_replace = payload.status == "succeeded" && !payload.truncated;
-    let component_total = payload.components.len() as i64;
-    let token_total = payload.tokens.len() as i64;
-    // 提交阶段再次探测，不能信任前端“仍然是 React”的旧状态；目录内技术栈变了就拒绝。
-    let root_path = source
-        .root_path
-        .clone()
-        .ok_or_else(|| AppError::Validation("该组件源没有本地目录".into()))?;
-    let root = PathBuf::from(root_path)
-        .canonicalize()
-        .map_err(|_| AppError::Validation("源目录已不可访问".into()))?;
-    if !root.is_dir() {
-        return Err(AppError::Validation("源目录已不存在".into()));
-    }
-    let probe = detect_framework_probe(&root);
-    if !probe.supported {
-        return Err(AppError::Validation(format!(
-            "扫描提交被拒绝：{}",
-            probe.reason
-        )));
-    }
-    let framework = probe.framework;
-    let timestamp = now();
-    let scan_id = payload.scan_id.clone();
-    let source_id = payload.source_id.clone();
-    let status = payload.status.clone();
-    let error_summary = if payload.errors.is_empty() {
-        None
-    } else {
-        Some(
-            payload
-                .errors
-                .join("\n")
-                .chars()
-                .take(2000)
-                .collect::<String>(),
-        )
-    };
-    let files_seen = payload.files_seen;
-    let files_parsed = payload.files_parsed;
-
-    // 取消与提交的竞态：事务开始前原子切换；提交开始后取消请求返回 false。
-    // 生产入口必须存在已注册任务，且任务必须属于当前 source；不允许跳过状态机。
-    let scan_task = find_scan_task(&payload.scan_id).ok_or_else(|| {
-        AppError::Validation("SCAN_TASK_NOT_FOUND: 扫描任务不存在或已释放，拒绝提交".into())
-    })?;
-    if scan_task.source_id != payload.source_id {
-        finish_scan_task(&payload.scan_id);
-        return Err(AppError::Validation(
-            "SCAN_TASK_SCOPE: 扫描任务不属于该组件源，拒绝提交".into(),
-        ));
-    }
-    if let Err(error) = begin_commit_task(&scan_task) {
-        finish_scan_task(&payload.scan_id);
-        return Err(error);
-    }
-
-    let transaction_result = db.with_transaction(|conn| {
-        let user_categories = source_annotations::user_categories(conn, &source_id)?;
-        if full_replace {
-            conn.execute(
-                "DELETE FROM component_entries WHERE source_id = ?1",
-                [&source_id],
-            )?;
-            conn.execute(
-                "DELETE FROM component_tokens WHERE source_id = ?1",
-                [&source_id],
-            )?;
-        }
-        for component in &payload.components {
-            let key = component
-                .id
-                .clone()
-                .filter(|value| !value.is_empty())
-                .unwrap_or_else(|| {
-                    stable_component_key(&component.relative_file_path, &component.export_name)
-                });
-            let (category, category_origin) = user_categories.get(&key)
-                .map(|category| (category.as_str(), "user"))
-                .unwrap_or((component.category.as_str(), component.category_origin.as_str()));
-            let props_json = serde_json::to_string(&component.props)?;
-            conn.execute(
-                "INSERT INTO component_entries
-                   (id, source_id, stable_key, name, export_name, export_kind, relative_file_path,
-                    line_start, category, category_origin, description, props_type_name, props_json,
-                    parse_status, preview_mode, content_hash, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
-                 ON CONFLICT(source_id, stable_key) DO UPDATE SET
-                   name = excluded.name,
-                   export_kind = excluded.export_kind,
-                   relative_file_path = excluded.relative_file_path,
-                   line_start = excluded.line_start,
-                   category = excluded.category,
-                   category_origin = excluded.category_origin,
-                   description = excluded.description,
-                   props_type_name = excluded.props_type_name,
-                   props_json = excluded.props_json,
-                   parse_status = excluded.parse_status,
-                   preview_mode = excluded.preview_mode,
-                   content_hash = excluded.content_hash,
-                   updated_at = excluded.updated_at",
-                rusqlite::params![
-                    format!("{source_id}:{key}"),
-                    source_id,
-                    key,
-                    component.name,
-                    component.export_name,
-                    component.export_kind,
-                    component.relative_file_path,
-                    component.line_start,
-                    category,
-                    category_origin,
-                    component.description.clone().unwrap_or_default(),
-                    component.props_type_name,
-                    props_json,
-                    component.parse_status,
-                    component.preview_mode,
-                    component.content_hash,
-                    timestamp,
-                ],
-            )?;
-        }
-        for token in &payload.tokens {
-            let selector = token.theme_name.as_deref().unwrap_or("<legacy-unresolved>");
-            let definition_key = format!(
-                "{}#{}#{}#{}#{}",
-                token.relative_file_path,
-                selector,
-                token.token_name,
-                token.line.unwrap_or(-1),
-                token.content_hash
-            );
-            // A partial legacy scan can update a named definition without replacing the full index.
-            // Keep its ID when the file hash changes, and keep other definitions of the same token.
-            conn.execute(
-                "INSERT INTO component_tokens
-                   (id, source_id, token_name, category, raw_value, theme_name, relative_file_path,
-                    line, content_hash, updated_at, selector, definition_key)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, COALESCE(
-                   (SELECT definition_key FROM component_tokens
-                    WHERE source_id = ?2 AND definition_key = ?12),
-                   (SELECT definition_key FROM component_tokens
-                    WHERE ?13 AND source_id = ?2 AND token_name = ?3 AND theme_name = ?6
-                      AND relative_file_path = ?7 AND line IS ?8 AND selector = ?11
-                    ORDER BY updated_at DESC, rowid DESC LIMIT 1),
-                   ?12))
-                 ON CONFLICT(source_id, definition_key) DO UPDATE SET
-                   category = excluded.category,
-                   raw_value = excluded.raw_value,
-                   relative_file_path = excluded.relative_file_path,
-                   line = excluded.line,
-                   content_hash = excluded.content_hash,
-                   definition_key = ?12,
-                   updated_at = excluded.updated_at",
-                rusqlite::params![
-                    format!("ckt_{}", uuid::Uuid::new_v4()),
-                    source_id,
-                    token.token_name,
-                    token.category,
-                    token.raw_value,
-                    token.theme_name,
-                    token.relative_file_path,
-                    token.line,
-                    token.content_hash,
-                    timestamp,
-                    selector,
-                    definition_key,
-                    !full_replace,
-                ],
-            )?;
-        }
-        conn.execute(
-            "INSERT INTO component_scan_runs
-               (id, source_id, status, started_at, finished_at, files_seen, files_parsed,
-                components_found, errors_text, scanner_version)
-             VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, 'ts-ast/1')",
-            rusqlite::params![
-                scan_id,
-                source_id,
-                status,
-                timestamp,
-                files_seen,
-                files_parsed,
-                component_total,
-                error_summary,
-            ],
-        )?;
-        conn.execute(
-            "UPDATE component_sources
-                SET scan_status = ?2, last_scan_id = ?3, last_scan_at = ?4,
-                    last_error = ?5, framework = ?6, updated_at = ?4
-              WHERE id = ?1",
-            rusqlite::params![
-                source_id,
-                status,
-                scan_id,
-                timestamp,
-                error_summary,
-                framework
-            ],
-        )?;
-        Ok(())
-    });
-    finish_scan_task(&payload.scan_id);
-    transaction_result?;
-
-    Ok(ScanCommitResult {
-        scan_id: payload.scan_id,
-        status: payload.status,
-        components: component_total,
-        tokens: token_total,
-        preserved_previous_index: !full_replace,
-    })
-}
-
-pub fn list_components_impl(
-    db: &Db,
-    source_id: &str,
-    project_id: Option<&str>,
-) -> AppResult<Vec<ComponentEntry>> {
-    let source = load_source(db, source_id)?;
-    assert_source_scope(&source, project_id)?;
-    db.with_conn(|conn| {
-        let mut statement = conn.prepare(
-            "SELECT id, source_id, name, export_name, export_kind, relative_file_path, line_start,
-                    category, category_origin, description, props_type_name, props_json,
-                    parse_status, preview_mode
-             FROM component_entries WHERE source_id = ?1 ORDER BY name COLLATE NOCASE ASC",
-        )?;
-        let rows = statement.query_map([source_id], |row| {
-            let props_json: String = row.get(11)?;
-            let props: Vec<PropPayloadView> = serde_json::from_str(&props_json).unwrap_or_default();
-            Ok(ComponentEntry {
-                id: row.get(0)?,
-                source_id: row.get(1)?,
-                name: row.get(2)?,
-                export_name: row.get(3)?,
-                export_kind: row.get(4)?,
-                relative_file_path: row.get(5)?,
-                line_start: row.get(6)?,
-                category: row.get(7)?,
-                category_origin: row.get(8)?,
-                description: row.get(9)?,
-                props_type_name: row.get(10)?,
-                props,
-                parse_status: row.get(12)?,
-                preview_mode: row.get(13)?,
-            })
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    })
-}
-
-pub fn list_tokens_impl(
-    db: &Db,
-    source_id: &str,
-    project_id: Option<&str>,
-) -> AppResult<Vec<TokenEntry>> {
-    let source = load_source(db, source_id)?;
-    assert_source_scope(&source, project_id)?;
-    db.with_conn(|conn| {
-        let mut statement = conn.prepare(
-            "SELECT id, token_name, category, raw_value, theme_name, relative_file_path, line
-             FROM component_tokens WHERE source_id = ?1 ORDER BY category ASC, token_name ASC",
-        )?;
-        let rows = statement.query_map([source_id], |row| {
-            Ok(TokenEntry {
-                id: row.get(0)?,
-                token_name: row.get(1)?,
-                category: row.get(2)?,
-                raw_value: row.get(3)?,
-                theme_name: row.get(4)?,
-                relative_file_path: row.get(5)?,
-                line: row.get(6)?,
-            })
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    })
-}
-
-// ── Tauri commands ────────────────────────────────────────────────────────
 
 #[tauri::command]
 pub fn component_library_source_list(
@@ -1519,6 +1280,7 @@ mod tests {
             parse_status: "complete".into(),
             content_hash: "abc".into(),
             preview_mode: "metadata_only".into(),
+            metadata: AssetMetadata::default(),
         };
         let first = commit_for_test(
             &db,
@@ -1533,6 +1295,7 @@ mod tests {
                 errors: vec![],
                 components: vec![component],
                 tokens: vec![],
+                report: JsonValue::Null,
             },
         )
         .unwrap();
@@ -1552,6 +1315,7 @@ mod tests {
                 errors: vec!["SCAN_LIMIT_REACHED".into()],
                 components: vec![],
                 tokens: vec![],
+                report: JsonValue::Null,
             },
         )
         .unwrap();
@@ -1770,6 +1534,7 @@ mod tests {
                 errors: vec![],
                 components: vec![],
                 tokens: vec![],
+                report: JsonValue::Null,
             },
         );
         assert!(commit.is_ok(), "提交开始后取消请求不得阻断已开始的提交");
@@ -1798,6 +1563,7 @@ mod tests {
                 errors: vec![],
                 components: vec![],
                 tokens: vec![],
+                report: JsonValue::Null,
             },
         );
         assert!(matches!(commit, Err(AppError::Validation(_))));
@@ -1847,6 +1613,7 @@ mod tests {
             errors: vec![],
             components: vec![],
             tokens: vec![],
+            report: JsonValue::Null,
         };
 
         // 未注册的 scanId 必须拒绝，不能跳过状态机直接提交。
@@ -1894,6 +1661,7 @@ mod tests {
             errors: vec![],
             components: vec![],
             tokens: vec![],
+            report: JsonValue::Null,
         };
 
         // source 在扫描期间被删除：提交拒绝且任务释放。
@@ -1901,7 +1669,7 @@ mod tests {
         register_scan_task(deleted_id, &source.id).unwrap();
         remove_source_impl(&db, &source.id, None).unwrap();
         let deleted = commit_scan_impl(&db, payload(deleted_id));
-        assert!(matches!(deleted, Err(AppError::Validation(_))));
+        assert!(matches!(deleted, Err(AppError::NotFound(_))), "{deleted:?}");
         assert!(find_scan_task(deleted_id).is_none());
 
         // 重新建源后框架被移除：提交再次探测失败，任务释放。
@@ -1917,6 +1685,7 @@ mod tests {
             errors: vec![],
             components: vec![],
             tokens: vec![],
+            report: JsonValue::Null,
         };
         let changed_id = "scan-framework-changed";
         register_scan_task(changed_id, &source.id).unwrap();

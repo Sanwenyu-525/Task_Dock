@@ -8,6 +8,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// 本组只验证项目与异步请求身份。大目录与真实组件在面板、清单和浏览器验收中覆盖。
+vi.mock("../../lib/componentLibrary/builtinCatalog.generated", async (original) => {
+  const { BUILTIN_CATALOG: catalog } = await original<typeof import("../../lib/componentLibrary/builtinCatalog.generated")>();
+  return { BUILTIN_CATALOG: { ...catalog, assets: catalog.assets.slice(0, 1), styleAssets: [], hooks: [], tokens: [] } };
+});
+
 vi.mock("../../lib/componentLibrary/ipc", () => ({
   listComponentSources: vi.fn(),
   listScannedComponents: vi.fn(),
@@ -31,7 +37,7 @@ import {
 import { scanLocalProject } from "../../lib/componentLibrary/scanner";
 import { ProjectContextProvider } from "../../workbench/ProjectContext";
 import type { WorkspaceProject } from "../../lib/bridge";
-import type { ComponentSourceSummary, ScannedComponentMeta } from "../../lib/componentLibrary/manifestTypes";
+import type { ExternalSourceSummary as ComponentSourceSummary, ExternalAssetMeta as ScannedComponentMeta } from "../../lib/componentLibrary/externalTypes";
 
 const project = (id: string) => ({ id, name: `项目 ${id}` }) as unknown as WorkspaceProject;
 
@@ -45,6 +51,7 @@ const globalSource: ComponentSourceSummary = {
   framework: "react",
   scanStatus: "succeeded",
   componentCount: 1,
+  publishedScanId: null, publishedScanAt: null, publishedStatus: null, lastScanReport: null,
   lastScanAt: null,
   lastError: null,
 };
@@ -74,6 +81,9 @@ function scanned(sourceId: string, name: string): ScannedComponentMeta {
     propsTypeName: null,
     parseStatus: "complete",
     contentHash: `hash-${name}`,
+    assetType: "react-component", moduleGroup: "ui", layer: "primitive", visibility: "module",
+    catalogScope: "engineering", reuseGroup: "none", catalogOrigin: "detected",
+    aliases: [], exportNames: [name], lineEnd: 2, diagnostics: [], style: null, dependencyModules: [], usageLocations: [],
     previewMode: "metadata_only",
   };
 }
@@ -122,6 +132,27 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("ComponentLibraryPanel 项目切换", () => {
+  it("部分扫描保留完整快照，设计页和空结果仍显示扫描边界", async () => {
+    const source: ComponentSourceSummary = {
+      ...sourceFor("a-source", "p-a", "A 私有"),
+      scanStatus: "partial", publishedStatus: "complete", publishedScanId: "previous",
+      publishedScanAt: "2026-12-01", lastScanAt: "2026-12-05",
+      lastScanReport: { filesSeen: 8, filesParsed: 6, filesSkipped: 2, componentsFound: 1, tokensFound: 0,
+        truncated: true, budgetExceeded: false, importsUnresolved: 0, skippedReasons: { oversized: 2 }, errors: [] },
+    };
+    vi.mocked(listComponentSources).mockResolvedValue([source]);
+    renderPanel("p-a");
+    await waitFor(() => expect(listComponentSources).toHaveBeenCalledWith("p-a"));
+    await chooseSource(/A 私有/);
+    await screen.findByText("AOnlyComponent");
+    fireEvent.click(screen.getByText(/扫描范围不完整/));
+    expect(screen.getByText("当前显示最近一次完整索引。")).toBeTruthy();
+    expect(screen.getByText("oversized × 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "设计系统" }));
+    fireEvent.change(screen.getByLabelText("搜索组件"), { target: { value: "unknown-asset" } });
+    expect(screen.getByText("索引不完整，更多资产可能尚未收录。")).toBeTruthy();
+  });
+
   it("A → B → A：私有源不残留，无效 sourceId 回退 builtin，旧项目数据清空", async () => {
     const view = renderPanel("p-a");
     await waitFor(() => expect(listComponentSources).toHaveBeenCalledWith("p-a"));

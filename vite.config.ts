@@ -58,7 +58,8 @@ export default defineConfig({
     // 禁止冷启动扫描整个多页面业务图：CJS/大型 UI 依赖显式预构建；Tauri 与 PDF
     // 等原生 ESM 保持按需加载。新增 CJS 依赖时须同步加入 include。
     noDiscovery: true,
-    include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime", "lucide-react", "@floating-ui/react", "zustand"],
+    // 外部组件扫描 Worker 动态导入 TypeScript。其 CommonJS 编译器入口需要先转为 ESM。
+    include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime", "lucide-react", "@floating-ui/react", "zustand", "typescript"],
     holdUntilCrawlEnd: false,
   },
   server: {

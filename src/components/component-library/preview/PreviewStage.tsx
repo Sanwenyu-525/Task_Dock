@@ -109,6 +109,8 @@ export interface PreviewStageProps {
   fillCanvas?: boolean;
   /** 将真实交互日志同步给外部检查器；舞台自身反馈仍可独立控制。 */
   onEvent?: (message: string) => void;
+  events?: PreviewLogEntry[];
+  onClearEvents?: () => void;
 }
 
 export default function PreviewStage({
@@ -122,15 +124,18 @@ export default function PreviewStage({
   showFeedback = true,
   fillCanvas = false,
   onEvent,
+  events: sharedEvents,
+  onClearEvents,
 }: PreviewStageProps) {
   const seq = useRef(0);
-  const [events, setEvents] = useState<PreviewLogEntry[]>([]);
+  const [localEvents, setEvents] = useState<PreviewLogEntry[]>([]);
+  const events = sharedEvents ?? localEvents;
   const log = useCallback((message: string) => {
     seq.current += 1;
     const entryValue = { id: seq.current, text: message };
-    setEvents((prev) => [entryValue, ...prev].slice(0, 8));
+    if (!sharedEvents) setEvents((prev) => [entryValue, ...prev].slice(0, 8));
     onEvent?.(message);
-  }, [onEvent]);
+  }, [onEvent, sharedEvents]);
 
   const handlers = buildPreviewHandlers({
     component,
@@ -175,7 +180,7 @@ export default function PreviewStage({
             <button
               type="button"
               className="cl-link"
-              onClick={() => setEvents([])}
+              onClick={() => onClearEvents ? onClearEvents() : setEvents([])}
               disabled={events.length === 0}
             >
               清空

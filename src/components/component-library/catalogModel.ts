@@ -12,13 +12,35 @@ import type {
   ComponentReuseGroup,
   ComponentVisibility,
   CategoryOrigin,
-  ScannedComponentMeta,
+  DesignTokenMeta,
   StyleAssetMeta,
 } from "../../lib/componentLibrary/manifestTypes";
 
-export type CatalogAssetType = "react-component" | "style" | "hook";
+import type { ScannedComponentMeta } from "../../lib/componentLibrary/manifestTypes";
+import type { ExternalAssetMetadata } from "../../lib/componentLibrary/externalTypes";
+export type CatalogAssetType = "react-component" | "style" | "hook" | "design-token";
+export type AssetReach = "global" | "shared" | "module" | "private" | "unknown";
+
+export interface CatalogToken {
+  name: string;
+  value: string;
+  source: string;
+  category: string;
+  line: number | null;
+  selector?: string;
+  scope?: string;
+  themeValues?: DesignTokenMeta["themeValues"];
+}
+
 
 export interface CatalogAsset {
+  reach?: AssetReach;
+  line?: number | null;
+  token?: CatalogToken;
+  signature?: string;
+  scanState?: string;
+  sourceLabel?: string;
+  projectId?: string | null;
   key: string;
   id: string;
   name: string;
@@ -27,7 +49,7 @@ export interface CatalogAsset {
   modulePath: string;
   moduleGroup: string;
   layer: ComponentLayer;
-  visibility: ComponentVisibility;
+  visibility: ComponentVisibility | "unknown";
   catalogScope: ComponentCatalogScope;
   reuseGroup: ComponentReuseGroup;
   catalogOrigin: CategoryOrigin;
@@ -45,6 +67,7 @@ export interface CatalogAsset {
   dependencyModules: string[];
   sourceId: string;
   builtin: BuiltinComponentMeta | null;
+  previewHost?: BuiltinComponentMeta;
   style: StyleAssetMeta | null;
   searchText: string;
 }
@@ -56,6 +79,7 @@ function normalize(text: string): string {
 function makeSearchText(input: {
   name: string;
   description: string;
+  purposeSummary?: string;
   modulePath: string;
   moduleGroup: string;
   aliases: string[];
@@ -65,18 +89,31 @@ function makeSearchText(input: {
 }): string {
   return normalize(
     [
-      input.name, input.description, input.modulePath, input.moduleGroup,
+      input.name, input.description, input.purposeSummary, input.modulePath, input.moduleGroup,
       input.exportName, ...(input.exportNames ?? []), ...input.aliases, input.category,
     ].filter(Boolean).join(" "),
   );
 }
 
+function moduleOf(path: string): string {
+  return path.match(/^src\/(?:components\/|workbench\/creative\/)?([^/]+)/)?.[1] ?? path.split("/")[0];
+}
+
+function componentReach(asset: ComponentAssetMeta): AssetReach {
+  if (asset.visibility === "public") return "global";
+  if (asset.visibility === "private") return "private";
+  return asset.usageLocations.some((usage) => moduleOf(usage.path) !== moduleOf(asset.modulePath))
+    ? "shared" : "module";
+}
+
 export function builtinToCatalog(asset: ComponentAssetMeta): CatalogAsset {
   return {
+    reach: asset.reach ?? componentReach(asset),
+    line: asset.lineStart,
     key: asset.id,
     id: asset.id,
     name: asset.name,
-    description: asset.description,
+    description: asset.purposeSummary || asset.description,
     assetType: "react-component",
     modulePath: asset.modulePath,
     moduleGroup: asset.moduleGroup,
@@ -93,7 +130,7 @@ export function builtinToCatalog(asset: ComponentAssetMeta): CatalogAsset {
     exportKind: asset.exportKind,
     props: asset.props,
     propsTypeName: asset.propsTypeName,
-    aliases: asset.aliases,
+    aliases: [...new Set([...asset.aliases, ...asset.exportNames])],
     usageLocations: asset.usageLocations,
     usageCount: asset.usageCount,
     dependencyModules: asset.dependencyModules,
@@ -104,77 +141,84 @@ export function builtinToCatalog(asset: ComponentAssetMeta): CatalogAsset {
   };
 }
 
+export function hasToolbarSample(style: StyleAssetMeta): boolean {
+  return style.source === "src/components/files/files.css" && style.selector === ".fw-toolbar";
+}
+
 export function styleToCatalog(asset: StyleAssetMeta): CatalogAsset {
+  const local = asset.scope === "module";
+  const moduleGroup = asset.moduleGroup ?? "ui";
   return {
+    reach: local ? "module" : "global",
+    line: asset.lineStart,
     key: asset.id,
     id: asset.id,
     name: asset.name,
     description: asset.description,
     assetType: "style",
     modulePath: asset.source,
-    moduleGroup: "ui",
-    layer: "primitive",
-    visibility: "public",
-    catalogScope: "reusable",
+    moduleGroup,
+    layer: local ? "internal" : "primitive",
+    visibility: local ? "module" : "public",
+    catalogScope: local || asset.previewCapability === "metadata-only" ? "engineering" : "reusable",
     reuseGroup: "style",
-    catalogOrigin: "configured",
-    previewCapability: "display",
-    previewReason: null,
+    catalogOrigin: asset.previewCapability === "metadata-only" ? "detected" : "configured",
+    previewCapability: hasToolbarSample(asset) ? "display" : asset.previewCapability ?? "display",
+    previewReason: asset.previewCapability === "metadata-only" ? "在所属页面的 CSS 作用域中使用。" : null,
     parseStatus: "complete",
-    category: "basic",
+    category: asset.category ?? "basic",
     exportName: "",
     exportKind: "named",
     props: [],
     propsTypeName: asset.selector,
-    aliases: [asset.selector],
+    aliases: asset.selectors ?? [asset.selector],
     usageLocations: [],
     usageCount: 0,
     dependencyModules: [],
     sourceId: "builtin",
     builtin: null,
     style: asset,
-    searchText: makeSearchText({ ...asset, modulePath: asset.source, moduleGroup: "ui", aliases: [asset.selector], category: "style" }),
+    searchText: makeSearchText({ ...asset, modulePath: asset.source, moduleGroup, aliases: asset.selectors ?? [asset.selector], category: ["style", asset.category, ...(asset.context ?? [])].filter(Boolean).join(" ") }),
   };
 }
 
-export function scannedToCatalog(asset: ScannedComponentMeta): CatalogAsset {
+export function tokenToCatalog(token: CatalogToken, key: string, sourceId: string): CatalogAsset {
+  const local = token.scope === "module";
+  const unconfirmed = token.scope === "unknown";
   return {
-    key: `scan:${asset.id}`,
-    id: asset.id,
-    name: asset.name,
-    description: asset.description,
-    assetType: "react-component",
-    modulePath: asset.relativeFilePath,
-    moduleGroup: "external",
-    layer: "business",
-    visibility: "module",
-    catalogScope: "engineering",
-    reuseGroup: "none",
-    catalogOrigin: "detected",
-    previewCapability: "metadata-only",
-    previewReason: "外部项目条目未登记静态预览；可通过 Storybook 隔离预览",
-    parseStatus: asset.parseStatus,
-    category: asset.category,
-    exportName: asset.exportName,
-    exportKind: asset.exportKind,
-    props: asset.props,
-    propsTypeName: asset.propsTypeName,
-    aliases: [asset.name, asset.exportName],
-    usageLocations: [],
-    usageCount: 0,
-    dependencyModules: [],
-    sourceId: asset.sourceId,
-    builtin: null,
-    style: null,
-    searchText: makeSearchText({
-      name: asset.name,
-      description: asset.description,
-      modulePath: asset.relativeFilePath,
-      moduleGroup: "external",
-      exportName: asset.exportName,
-      aliases: [asset.name],
-      category: asset.category,
-    }),
+    key, id: key, sourceId, token, name: token.name, line: token.line,
+    description: token.value, modulePath: token.source, moduleGroup: local || unconfirmed ? moduleOf(token.source) : "ui",
+    assetType: "design-token", layer: "primitive", visibility: unconfirmed ? "unknown" : local ? "module" : "public",
+    reach: unconfirmed ? "unknown" : local ? "module" : "global", catalogScope: "design-system", reuseGroup: "style",
+    catalogOrigin: "detected", previewCapability: "display", previewReason: null,
+    parseStatus: unconfirmed ? "partial" : "complete", category: token.category, exportName: "", exportKind: "unknown",
+    props: [], propsTypeName: null, aliases: [token.name], usageLocations: [], usageCount: 0,
+    dependencyModules: [], builtin: null, style: null,
+    searchText: normalize([token.name, token.category, token.value, token.source, token.selector].join(" ")),
+  };
+}
+
+export function scannedToCatalog(asset: ScannedComponentMeta & Partial<ExternalAssetMetadata>): CatalogAsset {
+  const style = asset.style ?? null;
+  const moduleGroup = asset.moduleGroup || moduleOf(asset.relativeFilePath);
+  const aliases = [...new Set([asset.name, ...asset.aliases ?? [], ...asset.exportNames ?? [], ...style ? [style.selector] : []])];
+  const visibility = asset.visibility ?? "module";
+  return {
+    key: `scan:${asset.sourceId}:${asset.id}`, id: asset.id, sourceId: asset.sourceId,
+    name: asset.name, description: asset.description, assetType: asset.assetType ?? "react-component",
+    line: asset.lineStart, modulePath: asset.relativeFilePath, moduleGroup,
+    layer: asset.layer ?? "internal", visibility,
+    reach: visibility === "private" ? "private" : visibility === "public" ? "global"
+      : asset.usageLocations?.some((usage) => moduleOf(usage.path) !== moduleOf(asset.relativeFilePath)) ? "shared"
+      : asset.visibility ? "module" : "unknown",
+    catalogScope: asset.catalogScope ?? "engineering", reuseGroup: asset.reuseGroup ?? "none",
+    catalogOrigin: asset.catalogOrigin ?? "detected", previewCapability: "metadata-only",
+    previewReason: asset.diagnostics?.join("；") || (style ? "在项目所属样式作用域使用。" : "通过项目已连接的 Storybook 查看对应场景。"),
+    parseStatus: asset.parseStatus, category: asset.category, exportName: asset.exportName,
+    exportKind: asset.exportKind, props: asset.props, propsTypeName: asset.propsTypeName,
+    aliases, usageLocations: asset.usageLocations ?? [], usageCount: asset.usageLocations?.length ?? 0,
+    dependencyModules: asset.dependencyModules ?? [], builtin: null, style,
+    searchText: makeSearchText({ ...asset, modulePath: asset.relativeFilePath, aliases, moduleGroup }),
   };
 }
 
@@ -183,17 +227,21 @@ export function hookToCatalog(hook: Record<string, unknown>): CatalogAsset {
   const modulePath = String(hook.modulePath ?? "");
   const id = String(hook.id ?? `hook:${modulePath}#${name}`);
   const description = String(hook.description ?? "");
+  const visibility = hook.visibility === "public" || hook.visibility === "module" ? hook.visibility : "private";
+  const exportKind = hook.exportKind === "default" || hook.exportKind === "named" ? hook.exportKind : "unknown";
+  const exportName = typeof hook.exportName === "string" ? hook.exportName : "";
+  const aliases = Array.isArray(hook.aliases) ? hook.aliases.filter((item): item is string => typeof item === "string") : [];
   const meta: BuiltinComponentMeta = {
     id,
     name,
-    exportName: name,
-    exportKind: "named",
+    exportName,
+    exportKind,
     modulePath,
     moduleGroup: String(hook.moduleGroup ?? "other"),
     assetType: "hook",
     isReactComponent: false,
     layer: "internal",
-    visibility: "module",
+    visibility,
     catalogScope: "engineering",
     reuseGroup: "none",
     catalogOrigin: "detected",
@@ -203,13 +251,17 @@ export function hookToCatalog(hook: Record<string, unknown>): CatalogAsset {
     categoryOrigin: "detected",
     description,
     props: [],
+    dataContract: hook.dataContract as BuiltinComponentMeta["dataContract"],
     propsTypeName: null,
     propsExtends: null,
     parseStatus: "partial",
     hasJSDoc: Boolean(description),
-    aliases: [name],
+    aliases,
   };
   return {
+    reach: visibility === "public" ? "global" : visibility === "private" ? "private" : "module",
+    line: typeof hook.lineStart === "number" ? hook.lineStart : undefined,
+    signature: typeof hook.signature === "string" ? hook.signature : undefined,
     key: id,
     id,
     name,
@@ -218,7 +270,7 @@ export function hookToCatalog(hook: Record<string, unknown>): CatalogAsset {
     modulePath,
     moduleGroup: meta.moduleGroup ?? "other",
     layer: "internal",
-    visibility: "module",
+    visibility,
     catalogScope: "engineering",
     reuseGroup: "none",
     catalogOrigin: "detected",
@@ -226,18 +278,18 @@ export function hookToCatalog(hook: Record<string, unknown>): CatalogAsset {
     previewReason: meta.previewReason ?? null,
     parseStatus: "partial",
     category: "unknown",
-    exportName: name,
-    exportKind: "named",
+    exportName,
+    exportKind,
     props: [],
     propsTypeName: null,
-    aliases: [name],
+    aliases,
     usageLocations: [],
     usageCount: 0,
     dependencyModules: [],
     sourceId: "builtin",
     builtin: meta,
     style: null,
-    searchText: makeSearchText({ name, description, modulePath, moduleGroup: meta.moduleGroup ?? "other", aliases: [name], category: "hook" }),
+    searchText: makeSearchText({ name, description, modulePath, moduleGroup: meta.moduleGroup ?? "other", aliases, category: "hook" }),
   };
 }
 
@@ -247,37 +299,5 @@ export function matchesCatalogQuery(asset: CatalogAsset, query: string): boolean
   return asset.searchText.includes(needle);
 }
 
-/** 根据最小元数据生成真实导出契约的示例，供详情与完整预览共用。 */
-export function buildUsageExampleFrom(input: {
-  modulePath: string;
-  name: string;
-  exportName: string;
-  exportKind: string;
-  visibility?: ComponentVisibility | null;
-}): string {
-  const moduleName = input.modulePath.replace(/\.(tsx?|jsx?)$/, "").replace(/^src\//, "");
-  const alias = input.exportName || input.name;
-  const importLine =
-    input.exportKind === "default"
-      ? `import ${alias} from "@/${moduleName}";`
-      : (input.visibility ?? "public") === "public"
-        ? `import { ${alias} } from "@/components/ui";`
-        : `import { ${alias} } from "@/${moduleName}";`;
-  return [importLine, "", "// 真实使用示例：按组件实际 Props 传入。", `<${input.name} />`].join("\n");
-}
 
-/** 生成符合真实导出契约的最小示例，不忽略 default / alias。 */
-export function buildUsageExample(asset: CatalogAsset): string {
-  if (asset.style) {
-    const variant = asset.style.variants[0]?.className ? ` ${asset.style.variants[0].className}` : "";
-    return `<!-- 真实公共类；无需 import 新的 Button 组件 -->\n<button class="${asset.style.selector.replace(/^\./, "")}${variant}">按钮</button>`;
-  }
-  const base = buildUsageExampleFrom(asset);
-  if (asset.previewCapability === "host-required") {
-    return base.replace(
-      "// 真实使用示例：按组件实际 Props 传入。",
-      "// 该组件依赖宿主（Store/IPC/文件系统）；请在真实业务 Provider 内使用，预览不执行业务写入。",
-    );
-  }
-  return base;
-}
+export { buildUsageExample, buildUsageExampleFrom } from "./assetPrompt";

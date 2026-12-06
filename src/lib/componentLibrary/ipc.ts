@@ -4,7 +4,8 @@
 //! 不把 6 个新命令塞进全量桥接清单，减少共享文件冲突面。
 
 import { invokeCommand } from "../errors";
-import type { ComponentSourceSummary, ScannedComponentMeta } from "./manifestTypes";
+import type { ScannedComponentMeta } from "./manifestTypes";
+import type { ExternalAssetMeta, ExternalScanReport, ExternalSourceSummary, ExternalToken } from "./externalTypes";
 
 export interface ScanFilePayload {
   relativePath: string;
@@ -46,6 +47,7 @@ export interface ScanCommitPayload {
   truncated: boolean;
   errors: string[];
   components: ScannedComponentMeta[];
+  report?: ExternalScanReport;
   tokens: Array<{
     tokenName: string;
     category: string;
@@ -54,6 +56,8 @@ export interface ScanCommitPayload {
     relativeFilePath: string;
     line: number | null;
     contentHash: string;
+    selector?: string;
+    definitionKey?: string;
   }>;
 }
 
@@ -77,8 +81,8 @@ export interface ComponentEntryRow extends Omit<ScannedComponentMeta, "props"> {
   }>;
 }
 
-export function listComponentSources(projectId?: string | null): Promise<ComponentSourceSummary[]> {
-  return invokeCommand<ComponentSourceSummary[]>("component_library_source_list", {
+export function listComponentSources(projectId?: string | null): Promise<ExternalSourceSummary[]> {
+  return invokeCommand<ExternalSourceSummary[]>("component_library_source_list", {
     projectId: projectId ?? null,
   });
 }
@@ -97,8 +101,8 @@ export function addComponentSource(input: {
   scope: "global" | "project";
   projectId?: string | null;
   name?: string;
-}): Promise<ComponentSourceSummary> {
-  return invokeCommand<ComponentSourceSummary>("component_library_source_add", {
+}): Promise<ExternalSourceSummary> {
+  return invokeCommand<ExternalSourceSummary>("component_library_source_add", {
     rootPath: input.rootPath,
     scope: input.scope,
     projectId: input.projectId ?? null,
@@ -147,8 +151,8 @@ export function commitComponentScan(payload: ScanCommitPayload): Promise<ScanCom
 export function listScannedComponents(
   sourceId: string,
   projectId?: string | null,
-): Promise<ComponentEntryRow[]> {
-  return invokeCommand<ComponentEntryRow[]>("component_library_component_list", {
+): Promise<ExternalAssetMeta[]> {
+  return invokeCommand<ExternalAssetMeta[]>("component_library_component_list", {
     sourceId,
     projectId: projectId ?? null,
   });
@@ -157,17 +161,7 @@ export function listScannedComponents(
 export function listScannedTokens(
   sourceId: string,
   projectId?: string | null,
-): Promise<
-  Array<{
-    id: string;
-    tokenName: string;
-    category: string;
-    rawValue: string;
-    themeName: string | null;
-    relativeFilePath: string;
-    line: number | null;
-  }>
-> {
+): Promise<ExternalToken[]> {
   return invokeCommand("component_library_token_list", {
     sourceId,
     projectId: projectId ?? null,

@@ -448,3 +448,188 @@
   font-size: 10px;
   color: var(--text-tertiary);
 }
+
+/* ── 资产检查器：标题、操作与预览设置各自成组 ───────────────── */
+
+.cl-root .cl-focus-workbench > .cl-focus-header {
+  flex: 0 0 auto;
+  gap: var(--space-3);
+  padding-block-end: var(--space-3);
+}
+
+.cl-root .cl-focus-workbench .cl-focus-name {
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-card-title);
+  line-height: var(--line-height-card-title);
+}
+
+.cl-root .cl-focus-workbench .cl-focus-path {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.cl-root .cl-focus-workbench.is-docked {
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.cl-root .cl-focus-workbench.is-docked .cl-focus-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  inline-size: 100%;
+}
+
+.cl-root .cl-focus-workbench.is-docked .cl-focus-name {
+  max-inline-size: none;
+}
+
+.cl-root .cl-focus-workbench.is-docked .cl-focus-identity .cl-focus-path {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  max-inline-size: 100%;
+}
+
+.cl-root .cl-focus-workbench.is-docked .cl-focus-header-controls {
+  inline-size: 100%;
+  margin-inline-start: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cl-root .cl-focus-workbench.is-docked .cl-docked-actions {
+  align-items: center;
+  flex: 1 1 auto;
+  inline-size: auto;
+  gap: var(--space-2);
+}
+
+.cl-root .cl-focus-preview-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  flex: 0 0 auto;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.cl-root .cl-focus-preview-controls > .cl-preview-control {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+
+.cl-root .cl-focus-preview-controls .cl-preview-control > span {
+  font-size: var(--font-size-micro);
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+}
+
+.cl-root .cl-focus-workbench.is-docked .cl-focus-workspace {
+  gap: var(--space-3);
+}
+
+.cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-workspace {
+  overflow: hidden;
+}
+
+.cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-canvas {
+  flex: 1 1 52%;
+  min-block-size: calc(var(--space-8) * 6);
+  padding: 0;
+}
+
+.cl-root .cl-focus-workbench.is-docked .cl-focus-canvas--runtime > .cl-preview-stage {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+.cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-inspector {
+  flex: 1 1 48%;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-inspector-body {
+  padding: var(--space-3);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* In short windows the canvas and properties share one scroll area. */
+@media (max-height: 740px) {
+  .cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-workspace {
+    overflow-y: auto;
+  }
+  .cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-canvas,
+  .cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-inspector {
+    flex: none;
+  }
+  .cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-inspector {
+    max-block-size: none;
+  }
+  .cl-root .cl-focus-workbench--runtime.is-docked .cl-focus-inspector-body {
+    overflow: visible;
+  }
+}
+
+.cl-root .cl-focus-inspector .cl-prop-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border: 0;
+  border-block-end: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.cl-root .cl-focus-inspector .cl-prop-row .cl-prop-type {
+  max-inline-size: none;
+  max-width: none;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* During a modal drawer the page owns containment, so both surfaces cover
+   the page header. Its workbench alias preserves the existing width queries. */
+.cl-root:has(.cl-v32-inspector[aria-modal="true"]) {
+  position: relative;
+  container-name: cl-page cl-workbench;
+}
+
+.cl-tab-panel > .cl-workbench:has(.cl-v32-inspector[aria-modal="true"]) {
+  container-type: normal;
+}
+
+.cl-root .cl-workbench > .cl-v32-layout:has(> .cl-v32-inspector[aria-modal="true"]) {
+  position: static;
+}
+
+.cl-root .cl-inspector-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--z-drawer) - 1);
+  border: 0;
+  border-radius: inherit;
+  background: var(--dialog-scrim);
+}
+
+.cl-root .cl-workbench:not(.is-focus) .cl-v32-inspector[aria-modal="true"] {
+  position: absolute;
+  inset-block: var(--space-3);
+  inset-inline-end: var(--space-3);
+  inline-size: min(640px, calc(100% - var(--space-6)));
+  z-index: var(--z-drawer);
+  overflow: hidden;
+  background: var(--surface-raised);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-overlay);
+}

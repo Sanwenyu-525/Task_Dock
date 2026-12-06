@@ -3,7 +3,7 @@
 //! 目录只做索引，Canvas/FullPreview/Inspector 共享同一个 `usePreviewSession`；
 //! 切换组件由父层用 key 重建会话，返回目录保留父层的搜索/筛选状态。
 
-import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import {
   ChevronLeft,
   Copy,
@@ -18,9 +18,14 @@ import {
 
 import { t, type MessageKey } from "../../i18n";
 import type { BuiltinComponentMeta } from "../../lib/componentLibrary/manifestTypes";
-import { buildUsageExample } from "./catalogModel";
-import type { CatalogAsset } from "./catalogModel";
+import { buildUsageExample, importExample } from "./assetPrompt";
+import { AssetActions, TokenDetails } from "./AssetActions";
+import { useOptionalProjectContext } from "../../workbench/ProjectContext";
+import MetadataInspector from "./MetadataInspector";
+import { hasToolbarSample, type CatalogAsset } from "./catalogModel";
 import FullPreview from "./preview/FullPreview";
+import { registeredHost } from "./preview/assetScenes";
+import PreviewWorkbench from "./preview/PreviewWorkbench";
 import PreviewStage from "./preview/PreviewStage";
 import PropsPlayground from "./PropsPlayground";
 import StyleAssetPreview from "./StyleAssetPreview";
@@ -33,20 +38,22 @@ import {
 } from "./preview/PreviewHost";
 import { previewEntryForAsset } from "./preview/registry";
 import { usePreviewSession } from "./preview/usePreviewSession";
-import { StatusBadge } from "../ui";
+import { SectionTabs, Select, StatusBadge } from "../ui";
 import VirtualRows from "./VirtualRows";
+
+const FilesToolbarStyleSample = lazy(() => import("./preview/adapters/FilesToolbarStyleSample"));
 
 type PreviewEntry = NonNullable<ReturnType<typeof previewEntryForAsset>>;
 
 type InspectorTab = "props" | "states" | "events" | "examples" | "source" | "deps";
 
-const INSPECTOR_TABS: Array<{ id: InspectorTab; label: string }> = [
-  { id: "props", label: "Props" },
-  { id: "states", label: "States" },
-  { id: "events", label: "Events" },
-  { id: "examples", label: "Examples" },
-  { id: "source", label: "Source" },
-  { id: "deps", label: "Dependencies" },
+const INSPECTOR_TABS: Array<{ id: InspectorTab; labelKey: MessageKey }> = [
+  { id: "props", labelKey: "cl.inspector.tab.props" },
+  { id: "states", labelKey: "cl.inspector.tab.states" },
+  { id: "events", labelKey: "cl.inspector.tab.events" },
+  { id: "examples", labelKey: "cl.inspector.tab.examples" },
+  { id: "source", labelKey: "cl.inspector.tab.source" },
+  { id: "deps", labelKey: "cl.inspector.tab.deps" },
 ];
 
 function dirOf(path: string): string {
@@ -137,123 +144,6 @@ function useFocusLayout() {
   };
 }
 
-function MetadataProps({ asset }: { asset: CatalogAsset }) {
-  if (asset.style) {
-    const style = asset.style;
-    return (
-      <div className="cl-props">
-        <div className="cl-prop-row">
-          <span className="cl-prop-name"><code>selector</code></span>
-          <span className="cl-prop-type"><code>{style.selector}</code></span>
-        </div>
-        <div className="cl-prop-row">
-          <span className="cl-prop-name"><code>states</code></span>
-          <span className="cl-prop-type">{style.states.join(" / ") || "—"}</span>
-        </div>
-        <div className="cl-prop-row">
-          <span className="cl-prop-name"><code>variants</code></span>
-          <span className="cl-prop-type">{style.variants.map((item) => item.label).join(" / ") || "—"}</span>
-        </div>
-        <div className="cl-prop-row">
-          <span className="cl-prop-name"><code>sizes</code></span>
-          <span className="cl-prop-type">{style.sizes.map((item) => item.label).join(" / ") || "—"}</span>
-        </div>
-      </div>
-    );
-  }
-  if (asset.props.length === 0) {
-    return <p className="cl-muted">未解析到 Props；该资产可能是 Hook、无参数组件或扫描未完成。</p>;
-  }
-  return (
-    <div className="cl-props">
-      {asset.props.map((prop) => (
-        <div className="cl-prop-row" key={prop.name}>
-          <span className="cl-prop-name">
-            <code>{prop.name}</code>
-            {prop.required ? <span className="cl-chip">必填</span> : null}
-          </span>
-          <span className="cl-prop-type"><code>{prop.type}</code></span>
-          <span className="cl-prop-default">默认值：{prop.defaultValue ?? "无"}</span>
-          {prop.description ? <p className="cl-prop-desc">{prop.description}</p> : null}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function MetadataInspector({ asset }: { asset: CatalogAsset }) {
-  const [tab, setTab] = useState<"props" | "source" | "deps">("props");
-  return (
-    <aside className="cl-focus-inspector" aria-label={t("cl.focus.inspector")}>
-      <div className="cl-focus-inspector-tabs" role="tablist" aria-label={t("cl.focus.inspector")}>
-        {([
-          ["props", "Props"],
-          ["source", "Source"],
-          ["deps", "Dependencies"],
-        ] as const).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`cl-focus-tab ${tab === id ? "is-active" : ""}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="cl-focus-inspector-body" role="tabpanel">
-        {tab === "props" ? (
-          <section className="cl-inspector-section">
-            <h4>Props <span className="cl-count">{asset.props.length}</span></h4>
-            {asset.propsTypeName ? <p className="cl-muted">类型：{asset.propsTypeName}</p> : null}
-            <MetadataProps asset={asset} />
-          </section>
-        ) : tab === "source" ? (
-          <section className="cl-inspector-section">
-            <h4>Source</h4>
-            <code className="cl-path">{asset.modulePath || "—"}</code>
-            <p className="cl-muted">导出：{asset.exportName || "—"} · 方式：{asset.exportKind === "default" ? "default" : "named"}</p>
-            <p className="cl-muted">解析状态：{asset.parseStatus || "unknown"}</p>
-            {asset.style ? (
-              <>
-                <h5>样式资产</h5>
-                <p className="cl-muted">选择器 {asset.style.selector}；真实 DOM 状态可在中央画布切换变体、尺寸与交互。</p>
-                <p className="cl-muted">{asset.style.usage}</p>
-              </>
-            ) : null}
-            <h5>无法预览原因</h5>
-            <p className="cl-muted">{asset.previewReason ?? "该资产没有可运行的静态预览，但元数据仍完整保留。"}</p>
-            {asset.builtin?.lineStart ? <p className="cl-muted">行号：{asset.builtin.lineStart}</p> : null}
-          </section>
-        ) : (
-          <section className="cl-inspector-section">
-            <h4>Dependencies</h4>
-            {asset.dependencyModules.length === 0 ? (
-              <p className="cl-muted">扫描未登记依赖模块。</p>
-            ) : (
-              <div className="cl-chipset">
-                {asset.dependencyModules.map((dependency) => <span className="cl-chip" key={dependency}>{dependency}</span>)}
-              </div>
-            )}
-            <h5>使用位置 <span className="cl-count">{asset.usageLocations.length}</span></h5>
-            {asset.usageLocations.length === 0 ? (
-              <p className="cl-muted">未登记使用位置。</p>
-            ) : (
-              <ul className="cl-try-list">
-                {asset.usageLocations.map((usage) => (
-                  <li key={`${usage.path}:${usage.line}`}><code className="cl-path">{usage.path}:{usage.line}</code></li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-      </div>
-    </aside>
-  );
-}
-
 function MetadataFocusWorkbench({
   asset,
   assets,
@@ -262,6 +152,7 @@ function MetadataFocusWorkbench({
   onBack,
   docked,
   onFocus,
+  onCopy,
 }: {
   asset: CatalogAsset;
   assets: CatalogAsset[];
@@ -270,9 +161,18 @@ function MetadataFocusWorkbench({
   onBack: () => void;
   docked?: boolean;
   onFocus?: () => void;
+  onCopy: (value: string, success: string) => void;
 }) {
   const layout = useFocusLayout();
   const [previewEvent, setPreviewEvent] = useState<string | null>(null);
+  const host = registeredHost(asset);
+  const project = useOptionalProjectContext();
+  const filesHost = asset.sourceId === "builtin" && (asset.builtin?.hostRoute === "files" ||
+    (asset.style?.scope === "module" && asset.style.moduleGroup === "files"));
+  const openFiles = async () => {
+    const { openWorkbenchPageWithToast } = await import("../capsule/actions");
+    await openWorkbenchPageWithToast("files", project?.projectId ?? null);
+  };
   const isExternal = !asset.builtin && asset.sourceId !== "builtin";
   return (
     <div
@@ -288,18 +188,19 @@ function MetadataFocusWorkbench({
         )}
         <div className="cl-focus-identity">
           <strong className="cl-focus-name" title={asset.name}>{asset.name}</strong>
-          <span className="cl-chip">{asset.modulePath}</span>
+          <span className="cl-chip cl-focus-path">{asset.modulePath}</span>
           <StatusBadge tone={toneFor(asset)} size="sm">{previewLabelFor(asset)}</StatusBadge>
+          {docked && <button type="button" className="icon-btn sm" data-close-inspector aria-label={t("cl.view.inspectorClose")} data-tip={t("cl.view.inspectorClose")} onClick={onBack}>
+            <X size={14} aria-hidden="true" />
+          </button>}
         </div>
         <div className="cl-focus-header-controls">
+          <AssetActions asset={asset} />
           {docked && (
             <div className="cl-docked-actions">
               <button type="button" className="btn sm" onClick={onFocus}>
                 <Maximize2 size={14} aria-hidden="true" />
                 {t("cl.view.focusOpen")}
-              </button>
-              <button type="button" className="icon-btn sm" aria-label={t("cl.view.inspectorClose")} data-tip={t("cl.view.inspectorClose")} onClick={onBack}>
-                <X size={14} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -344,17 +245,28 @@ function MetadataFocusWorkbench({
         ) : null}
 
         <main className="cl-focus-canvas" aria-label={t("cl.focus.canvas")}>
-          <div className="cl-scenario-bar">
-            <span className="cl-preview-sub">{asset.previewReason ?? "只读元数据资产；不执行项目代码。"}</span>
+          <div className={"cl-scenario-bar" + (host ? " cl-registered-host" : "")}>
+            <span className="cl-preview-sub">{host ? t(asset.builtin?.hostPreviewKind === "partial" ? "cl.host.partial" : "cl.host.owner") + " · " + host.component.name : asset.previewReason ?? t("cl.detail.metadataHint")}</span>
             <StatusBadge tone={toneFor(asset)} size="sm">{previewLabelFor(asset)}</StatusBadge>
           </div>
-          {asset.style ? (
+          {asset.token ? (
+            <TokenDetails asset={asset} onCopy={onCopy} />
+          ) : asset.style && asset.sourceId === "builtin" ? (
+            <>
+            {hasToolbarSample(asset.style) && (
+              <Suspense fallback={null}><FilesToolbarStyleSample /></Suspense>
+            )}
             <StyleAssetPreview
               asset={asset.style}
               interactive
               onAction={(message) => setPreviewEvent(message)}
             />
-          ) : isExternal ? (
+            </>
+          ) : asset.style ? (
+            <pre className="cl-code">{buildUsageExample(asset)}</pre>
+          ) : host ? (
+            <PreviewWorkbench component={host.component} entry={host.entry} />
+          ) : isExternal && asset.assetType === "react-component" ? (
             <StorybookPreviewPanel
               sourceId={asset.sourceId}
               componentName={asset.name}
@@ -366,6 +278,9 @@ function MetadataFocusWorkbench({
               <p>{asset.previewReason ?? t("cl.detail.metadataHint")}</p>
             </div>
           )}
+          {filesHost && <button type="button" className="btn sm cl-host-link" onClick={() => void openFiles()}>
+            {t("cl.host.openFiles")}
+          </button>}
           {previewEvent ? (
             <p className="cl-preview-sub" role="status">最近预览事件：{previewEvent}</p>
           ) : null}
@@ -379,7 +294,7 @@ function MetadataFocusWorkbench({
               aria-orientation="vertical"
               aria-label={t("cl.focus.resizeInspector")}
             />
-            <MetadataInspector asset={asset} />
+            {!asset.token && <MetadataInspector asset={asset} />}
           </>
         ) : null}
       </div>
@@ -533,6 +448,7 @@ export default function FocusWorkbench({
   }
   return (
     <MetadataFocusWorkbench
+      onCopy={onCopy}
       asset={asset}
       assets={assets}
       selectedKey={selectedKey}
@@ -569,6 +485,7 @@ function ReactFocusWorkbench({
 }) {
   const session = usePreviewSession(builtin, entry);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("props");
+  const inspectorId = useId();
   const layout = useFocusLayout();
   const [treeWidth, setTreeWidth] = useState(260);
   const [inspectorWidth, setInspectorWidth] = useState(340);
@@ -604,26 +521,9 @@ function ReactFocusWorkbench({
   const example = buildUsageExample(asset);
   const scenarioOptions = entry.scenarios.map((item) => ({ value: item.scenarioId, label: item.title }));
 
-  const inspectorTabs = (
-              <div className="cl-focus-inspector-tabs" role="tablist" aria-label={t("cl.focus.inspector")}>
-                {INSPECTOR_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={inspectorTab === tab.id}
-                    className={`cl-focus-tab ${inspectorTab === tab.id ? "is-active" : ""}`}
-                    onClick={() => setInspectorTab(tab.id)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-  );
-
   return (
     <div
-      className={`cl-focus-workbench ${docked ? "is-docked" : ""} ${layout.treeCollapsed ? "is-tree-collapsed" : ""} ${layout.inspectorCollapsed ? "is-inspector-collapsed" : ""}`}
+      className={`cl-focus-workbench cl-focus-workbench--runtime ${docked ? "is-docked" : ""} ${layout.treeCollapsed ? "is-tree-collapsed" : ""} ${layout.inspectorCollapsed ? "is-inspector-collapsed" : ""}`}
       data-focus-width={layout.width}
       style={{
         "--cl-focus-tree-width": `${treeWidth}px`,
@@ -639,10 +539,14 @@ function ReactFocusWorkbench({
         )}
         <div className="cl-focus-identity">
           <strong className="cl-focus-name" title={asset.name}>{asset.name}</strong>
-          <span className="cl-chip">{asset.modulePath}</span>
+          <span className="cl-chip cl-focus-path">{asset.modulePath}</span>
           <StatusBadge tone={toneFor(asset)} size="sm">{previewLabelFor(asset)}</StatusBadge>
+          {docked && <button type="button" className="icon-btn sm" data-close-inspector aria-label={t("cl.view.inspectorClose")} data-tip={t("cl.view.inspectorClose")} onClick={onBack}>
+            <X size={14} aria-hidden="true" />
+          </button>}
         </div>
         <div className="cl-focus-header-controls">
+          <AssetActions asset={asset} session={session} />
           {docked && (
             <div className="cl-docked-actions">
               <button type="button" className="btn sm" onClick={onFocus}>
@@ -650,54 +554,17 @@ function ReactFocusWorkbench({
                 {t("cl.view.focusOpen")}
               </button>
               <div className="cl-docked-copy-actions">
-                <button type="button" className="icon-btn sm" aria-label={t("cl.detail.copyImport")} data-tip={t("cl.detail.copyImport")}
+                {importExample(asset) && <button type="button" className="icon-btn sm" aria-label={t("cl.detail.copyImport")} data-tip={t("cl.detail.copyImport")}
                   onClick={() => onCopy(example.split("\n")[0], t("cl.copied"))}>
                   <Copy size={14} aria-hidden="true" />
-                </button>
+                </button>}
                 <button type="button" className="icon-btn sm" aria-label={t("cl.detail.copyPath")} data-tip={t("cl.detail.copyPath")}
                   onClick={() => onCopy(asset.modulePath, t("cl.copied"))}>
                   <FolderTree size={14} aria-hidden="true" />
                 </button>
               </div>
-              <button type="button" className="icon-btn sm" aria-label={t("cl.view.inspectorClose")} data-tip={t("cl.view.inspectorClose")} onClick={onBack}>
-                <X size={14} aria-hidden="true" />
-              </button>
             </div>
           )}
-          <label className="cl-preview-control">
-            <span>{t("cl.preview.scenarioAria")}</span>
-            <select
-              value={session.scenarioId}
-              onChange={(event) => session.setScenario(event.target.value)}
-              aria-label={t("cl.preview.scenarioAria")}
-            >
-              {scenarioOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <label className="cl-preview-control">
-            <span>{t("cl.preview.theme")}</span>
-            <select
-              value={session.theme}
-              onChange={(event) => session.setTheme(event.target.value as PreviewThemeMode)}
-              aria-label={t("cl.preview.themeAria")}
-            >
-              {PREVIEW_THEME_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{t(option.labelKey as MessageKey)}</option>
-              ))}
-            </select>
-          </label>
-          <label className="cl-preview-control">
-            <span>{t("cl.preview.size")}</span>
-            <select
-              value={session.size}
-              onChange={(event) => session.setSize(event.target.value as PreviewSize)}
-              aria-label={t("cl.preview.sizeAria")}
-            >
-              {PREVIEW_SIZE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{t(option.labelKey as MessageKey)}</option>
-              ))}
-            </select>
-          </label>
           <button type="button" className="btn sm cl-dialog-preview-action" onClick={() => session.setFullOpen(true)}>
             <Maximize2 size={14} aria-hidden="true" />
             {t("cl.preview.full")}
@@ -723,6 +590,21 @@ function ReactFocusWorkbench({
         </div>
       </header>
 
+      <div className="cl-focus-preview-controls" role="group" aria-label={t("cl.preview.title")}>
+        <label className="cl-preview-control">
+          <span>{t("cl.preview.scenarioAria")}</span>
+          <Select value={session.scenarioId} onChange={session.setScenario} options={scenarioOptions} ariaLabel={t("cl.preview.scenarioAria")} size="sm" block />
+        </label>
+        <label className="cl-preview-control">
+          <span>{t("cl.preview.theme")}</span>
+          <Select value={session.theme} onChange={(value) => session.setTheme(value as PreviewThemeMode)} options={PREVIEW_THEME_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey as MessageKey) }))} ariaLabel={t("cl.preview.themeAria")} size="sm" block />
+        </label>
+        <label className="cl-preview-control">
+          <span>{t("cl.preview.size")}</span>
+          <Select value={session.size} onChange={(value) => session.setSize(value as PreviewSize)} options={PREVIEW_SIZE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey as MessageKey) }))} ariaLabel={t("cl.preview.sizeAria")} size="sm" block />
+        </label>
+      </div>
+
       <div className={`cl-focus-workspace ${layout.treeCollapsed ? "is-tree-collapsed" : ""}`}>
         {!docked && !layout.treeCollapsed ? (
           <>
@@ -743,7 +625,6 @@ function ReactFocusWorkbench({
           </>
         ) : null}
 
-        {docked && inspectorTabs}
         <main className="cl-focus-canvas cl-focus-canvas--runtime" aria-label={t("cl.focus.canvas")}>
           <div className="cl-scenario-bar">
             <span className="cl-preview-sub">{session.scenario.description}</span>
@@ -788,8 +669,16 @@ function ReactFocusWorkbench({
               onPointerDown={startInspectorResize}
             />
             <aside className="cl-focus-inspector" aria-label={t("cl.focus.inspector")}>
-              {!docked && inspectorTabs}
-              <div className="cl-focus-inspector-body" role="tabpanel">
+              <SectionTabs
+                items={INSPECTOR_TABS.map(({ id, labelKey }) => ({ id, label: t(labelKey) }))}
+                activeId={inspectorTab}
+                onChange={setInspectorTab}
+                aria-label={t("cl.focus.inspector")}
+                idPrefix={inspectorId}
+                size="sm"
+                className="cl-inspector-tabs"
+              />
+              <div className="cl-focus-inspector-body" id={`${inspectorId}-panel-${inspectorTab}`} role="tabpanel" aria-labelledby={`${inspectorId}-tab-${inspectorTab}`} tabIndex={0}>
                 {inspectorTab === "props" ? (
                   <PropsPlayground
                     component={builtin}
@@ -801,25 +690,19 @@ function ReactFocusWorkbench({
                   />
                 ) : inspectorTab === "states" ? (
                   <section className="cl-inspector-section">
-                    <h4>States</h4>
+                    <h4>{t("cl.inspector.tab.states")}</h4>
                     <p className="cl-muted">场景、主题与尺寸与 Canvas/FullPreview 共用同一会话。</p>
                     <label className="cl-preview-control">
                       <span>{t("cl.preview.scenarioAria")}</span>
-                      <select value={session.scenarioId} onChange={(event) => session.setScenario(event.target.value)}>
-                        {scenarioOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                      </select>
+                      <Select value={session.scenarioId} onChange={session.setScenario} options={scenarioOptions} ariaLabel={t("cl.preview.scenarioAria")} size="sm" block />
                     </label>
                     <label className="cl-preview-control">
                       <span>{t("cl.preview.theme")}</span>
-                      <select value={session.theme} onChange={(event) => session.setTheme(event.target.value as PreviewThemeMode)}>
-                        {PREVIEW_THEME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey as MessageKey)}</option>)}
-                      </select>
+                      <Select value={session.theme} onChange={(value) => session.setTheme(value as PreviewThemeMode)} options={PREVIEW_THEME_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey as MessageKey) }))} ariaLabel={t("cl.preview.themeAria")} size="sm" block />
                     </label>
                     <label className="cl-preview-control">
                       <span>{t("cl.preview.size")}</span>
-                      <select value={session.size} onChange={(event) => session.setSize(event.target.value as PreviewSize)}>
-                        {PREVIEW_SIZE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.labelKey as MessageKey)}</option>)}
-                      </select>
+                      <Select value={session.size} onChange={(value) => session.setSize(value as PreviewSize)} options={PREVIEW_SIZE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey as MessageKey) }))} ariaLabel={t("cl.preview.sizeAria")} size="sm" block />
                     </label>
                     <div className="cl-inspector-actions">
                       <button type="button" className="btn sm cl-ghost" onClick={session.resetScenario}>
@@ -831,7 +714,7 @@ function ReactFocusWorkbench({
                 ) : inspectorTab === "events" ? (
                   <section className="cl-inspector-section">
                     <div className="cl-section-head">
-                      <h4>Events <span className="cl-count">{session.events.length}</span></h4>
+                      <h4>{t("cl.inspector.tab.events")} <span className="cl-count">{session.events.length}</span></h4>
                       <button type="button" className="cl-link" onClick={session.clearEvents} disabled={session.events.length === 0}>
                         清空
                       </button>
@@ -846,7 +729,7 @@ function ReactFocusWorkbench({
                   </section>
                 ) : inspectorTab === "examples" ? (
                   <section className="cl-inspector-section">
-                    <h4>Examples</h4>
+                    <h4>{t("cl.inspector.tab.examples")}</h4>
                     <h5>{session.scenario.title}</h5>
                     <p className="cl-muted">{session.scenario.description}</p>
                     {session.scenario.expectedInteractions.length > 0 ? (
@@ -904,6 +787,9 @@ function ReactFocusWorkbench({
           theme={session.theme}
           onThemeChange={session.setTheme}
           onClose={() => session.setFullOpen(false)}
+          events={session.events}
+          onEvent={session.logEvent}
+          onClearEvents={session.clearEvents}
         />
       ) : null}
     </div>

@@ -165,7 +165,9 @@ export function buildStyleAssets() {
     if (!text.includes(needle)) {
       throw new Error(`样式资产 ${asset.name} 的选择器不存在：${asset.selector} (${asset.source})`);
     }
-    return { ...asset };
+    const lineStart = text.slice(0, text.indexOf(needle)).split("\n").length;
+    return { ...asset, scope: "global", moduleGroup: "ui", category: "mixed",
+      selectors: [asset.selector], lineStart, previewCapability: "display" };
   });
 }
 

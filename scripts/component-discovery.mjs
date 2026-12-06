@@ -8,11 +8,14 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { COMPONENT_LIBRARY_CONFIG } from "./component-library.config.mjs";
+import { resolveComponentSymbol } from "./component-symbol-resolution.mjs";
+import { buildDataContract } from "./component-data-contract.mjs";
+import { capturePortableView } from "./component-portable-view.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,6 +33,7 @@ const CURATED_COMPOSITE = new Set([
   "PageHeader",
   "WorkspacePanel",
   "DataCard",
+  "ExpandableSideNavigation",
 ]);
 
 const CURATED_PRIMITIVE = new Set([
@@ -65,6 +69,7 @@ const PREVIEW_INTERACTIVE = new Set([
   "EmptyState",
   "PageHeader",
   "CollapsibleSection",
+  "ExpandableSideNavigation",
 ]);
 
 const PREVIEW_DISPLAY = new Set([
@@ -74,6 +79,12 @@ const PREVIEW_DISPLAY = new Set([
   "DataCard",
   "AgentIcon",
   "PointerClickIcon",
+  "HomeChartIcon",
+  "WorkbenchWindowIcon",
+  "AppsBoxIcon",
+  "ComponentHiveIcon",
+  "WidgetCardsIcon",
+  "WorkflowRouteIcon",
 ]);
 
 function readText(path) {
@@ -118,6 +129,7 @@ function isExcluded(rel) {
 function moduleGroupOf(rel) {
   const segments = rel.split("/");
   if (segments[0] !== "src") return "other";
+  if (segments.length === 2) return "app";
   if (segments[1] === "components") {
     if (segments[2] === "ui") return "ui";
     if (segments[2] === "component-library") return "component-library";
@@ -126,7 +138,7 @@ function moduleGroupOf(rel) {
     return segments[2] ?? "components";
   }
   if (segments[1] === "workbench") {
-    if (segments[2] === "creative") return "creative";
+    if (segments[2] === "creative") return segments.length <= 4 ? "creative" : `creative/${segments[3]}`;
     return "workbench";
   }
   return segments[1] ?? "other";
@@ -147,6 +159,16 @@ function headerSummary(text) {
   return (joined.split(/(?<=[。；;])/)[0] ?? joined).slice(0, 100);
 }
 
+function usageNotes(text) {
+  const lines = [];
+  for (const line of text.split("\n")) {
+    if (line.startsWith("//!")) lines.push(line.replace(/^\/\/!\s?/, ""));
+    else if (line.trim() && lines.length) break;
+    else if (line.trim() && !line.startsWith("\uFEFF//!")) break;
+  }
+  return lines.join("\n").trim();
+}
+
 function jsDocText(node) {
   const docs = ts.getJSDocCommentsAndTags(node).filter((doc) => ts.isJSDoc(doc));
   if (!docs.length) return "";
@@ -158,9 +180,21 @@ function jsDocText(node) {
   return "";
 }
 
+function portableTypePaths(text) {
+  return text.replace(/import\((["'])([^"']+)\1\)/g, (original, quote, specifier) => {
+    if (!isAbsolute(specifier)) return original;
+    const normalized = specifier.replaceAll("\\", "/");
+    const dependency = normalized.lastIndexOf("/node_modules/");
+    const projectPath = toRel(specifier);
+    const name = dependency >= 0 ? normalized.slice(dependency + "/node_modules/".length)
+      : projectPath.startsWith("../") || isAbsolute(projectPath) ? basename(specifier) : projectPath;
+    return "import(" + JSON.stringify(name) + ")";
+  });
+}
+
 function displayType(type, checker) {
   try {
-    return checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation).replace(/\s+/g, " ").trim();
+    return portableTypePaths(checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation)).replace(/\s+/g, " ").trim();
   } catch {
     return "unknown";
   }
@@ -285,6 +319,9 @@ function classifyLayer(rel, name, visibility, moduleGroup, category) {
 
 function categoryOf(name, moduleGroup, configured) {
   if (configured) return { category: configured, origin: "configured" };
+  if (["Tooltip", "StatusBadge", "EmptyState", "WorkspaceState"].includes(name)) return { category: "feedback", origin: "configured" };
+  if (["SectionTabs", "SectionNavigation", "ExpandableSideNavigation"].includes(name)) return { category: "navigation", origin: "configured" };
+  if (["PageHeader", "WorkspacePanel", "DataCard"].includes(name)) return { category: "layout", origin: "configured" };
   if (CURATED_PRIMITIVE.has(name)) return { category: "basic", origin: "configured" };
   if (CURATED_COMPOSITE.has(name)) return { category: "composite", origin: "configured" };
   // 不按名称或模块批量猜业务语义；无法确认保留 unknown。
@@ -398,7 +435,9 @@ function createProgram(root) {
   const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
   if (configFile.error) throw new Error(ts.flattenDiagnosticMessageText(configFile.error.messageText, "\n"));
   const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, root);
-  return ts.createProgram({ rootNames: parsed.fileNames, options: { ...parsed.options, noEmit: true } });
+  // 从生产文件与环境声明起步。编译器仍会解析它们实际导入的依赖。
+  const rootNames = parsed.fileNames.filter((file) => file.endsWith(".d.ts") || !isExcluded(toRel(file)));
+  return ts.createProgram({ rootNames, options: { ...parsed.options, noEmit: true } });
 }
 
 function symbolKey(symbol) {
@@ -409,15 +448,7 @@ function symbolKey(symbol) {
 }
 
 function resolveSymbol(checker, symbol) {
-  if (!symbol) return null;
-  if (symbol.flags & ts.SymbolFlags.Alias) {
-    try {
-      return checker.getAliasedSymbol(symbol);
-    } catch {
-      return symbol;
-    }
-  }
-  return symbol;
+  return resolveComponentSymbol(checker, symbol);
 }
 
 function declarationName(node) {
@@ -531,7 +562,12 @@ function detectComponent(checker, node, symbol) {
     }
     const type = checker.getTypeAtLocation(node.name);
     const signature = signatureOf(checker, type);
-    if (signature) return isComponentReturn(displayType(signature.getReturnType(), checker));
+    // 组件实例/图标选择结果（const Icon = map[k]）不是新的组件声明。
+    // 显式模块别名保留身份；未知工厂只在语义签名可确认时登记，Context 不冒充组件。
+    if (ts.isIdentifier(node.initializer)) return Boolean(signature) && isComponentReturn(displayType(signature.getReturnType(), checker));
+    if (ts.isCallExpression(node.initializer) && signature && type.getSymbol()?.getName() !== "Context") {
+      return isComponentReturn(displayType(signature.getReturnType(), checker));
+    }
     return false;
   }
   return false;
@@ -615,8 +651,14 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
   const aliasMap = buildAliasMap(checker, allSourceFiles);
   const usageMap = includeUsage ? buildUsageMap(checker, allSourceFiles) : new Map();
   const records = new Map();
-  const hookRecords = [];
+  const hookRecords = new Map();
   const unknownRecords = [];
+  const declarationExports = (decl, key) => {
+    const module = checker.getSymbolAtLocation(decl.getSourceFile());
+    return module ? checker.getExportsOfModule(module)
+      .filter((exported) => symbolKey(resolveSymbol(checker, exported)) === key)
+      .map((exported) => exported.getName()) : [];
+  };
 
   const addRecord = (symbol, node, file, displayName) => {
     const target = resolveSymbol(checker, symbol);
@@ -626,7 +668,11 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
     const rel = toRel(declFile.fileName);
     if (!isUnderRoot(rel)) return null;
     const key = symbolKey(target);
-    if (records.has(key)) return records.get(key);
+    if (records.has(key)) {
+      const existing = records.get(key);
+      existing.aliases = [...new Set([...existing.aliases, displayName])];
+      return existing;
+    }
     if (!detectComponent(checker, decl, target)) return null;
 
     const assetType = "react-component";
@@ -635,12 +681,13 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
     const visibility = publicSymbols.has(key) ? "public" : publicAliases.length ? "module" : "private";
     const type = componentTypeOf(checker, target, decl);
     const signature = signatureOf(checker, type);
-    const { props, propsTypeName } = propsOfSignature(checker, signature, decl);
+    const { props, propsTypeName, propsType } = propsOfSignature(checker, signature, decl);
     const defaults = collectDefaults(decl);
     const withDefaults = props.map((prop) => ({ ...prop, defaultValue: defaults.get(prop.name) ?? null }));
     const text = readText(declFile.fileName);
     const description = jsDocText(decl).split("\n")[0]?.trim() || headerSummary(text);
     const declName = declarationName(decl);
+    const name = declName === "default" ? displayName : declName;
     const stableKey = `${rel}#${declName}`;
     const categoryInfo = categoryOf(displayName, moduleGroup, COMPONENT_LIBRARY_CONFIG.categories?.[stableKey]);
     const layer = classifyLayer(rel, displayName, visibility, moduleGroup, categoryInfo.category);
@@ -649,13 +696,14 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
     const catalog = catalogOf(stableKey, visibility, layer, moduleGroup);
     const usage = usageMap.get(key) ?? [];
     const aliases = [...new Set([displayName, ...publicAliases])].filter(Boolean);
+    const localExports = declarationExports(decl, key);
     const record = {
       id: `taskdock:${stableKey}`,
       sourceKey: "builtin",
       stableKey,
-      name: displayName,
-      exportName: aliases.find((alias) => alias !== "default") ?? displayName,
-      exportKind: publicAliases.includes("default") ? "default" : "named",
+      name,
+      exportName: localExports.find((alias) => alias !== "default") ?? displayName,
+      exportKind: localExports.includes("default") ? "default" : localExports.length ? "named" : "unknown",
       modulePath: rel,
       moduleGroup,
       assetType,
@@ -670,19 +718,22 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
       category: categoryInfo.category,
       categoryOrigin: categoryInfo.origin,
       description,
+      usageNotes: usageNotes(text),
       propsTypeName,
       props: withDefaults,
+      dataContract: buildDataContract(checker, { name, node: decl, propsType, signatures: type?.getCallSignatures() }),
+      portableView: capturePortableView(decl, declFile),
       propsExtends: null,
       parseStatus: signature && (propsTypeName || withDefaults.length === 0) ? "complete" : "partial",
       hasJSDoc: Boolean(description),
       aliases,
-      exportNames: aliases,
+      exportNames: localExports,
       usageLocations: usage.slice(0, 20),
       usageCount: usage.length,
       dependencyModules: dependency.modules,
       declarationHash: hashText(text),
       lineStart: declarationLine(decl, declFile),
-      lineEnd: declarationLine(decl, declFile),
+      lineEnd: declFile.getLineAndCharacterOfPosition(decl.getEnd()).line + 1,
       unresolvedReason: null,
     };
     records.set(key, record);
@@ -694,6 +745,38 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
     const name = declarationName(node);
     if (!isComponentName(name)) return false;
     return Boolean(addRecord(symbol, node, file, name));
+  };
+
+  const addHook = (symbol, node) => {
+    const name = declarationName(node);
+    if (!/^use[A-Z]/.test(name) || !symbol) return;
+    const target = resolveSymbol(checker, symbol);
+    const decl = findComponentDeclaration(checker, target);
+    if (!decl) return;
+    const rel = toRel(decl.getSourceFile().fileName);
+    const key = symbolKey(target);
+    const hookType = componentTypeOf(checker, target, decl);
+    const signature = signatureOf(checker, hookType);
+    if (!signature || !isUnderRoot(rel) || hookRecords.has(key)) return;
+    const aliases = aliasMap.get(key) ?? [];
+    const localExports = declarationExports(decl, key);
+    hookRecords.set(key, {
+      id: `taskdock:${rel}#${name}`, name, modulePath: rel, assetType: "hook",
+      moduleGroup: moduleGroupOf(rel), layer: "internal",
+      visibility: publicSymbols.has(key) ? "public" : aliases.length ? "module" : "private",
+      catalogScope: "engineering", reuseGroup: "none", catalogOrigin: "detected",
+      previewCapability: "metadata-only", parseStatus: "partial",
+      signature: portableTypePaths(checker.signatureToString(signature)), aliases,
+      dataContract: buildDataContract(checker, { name, node: decl, signatures: hookType.getCallSignatures(), kind: "hook" }),
+      exportName: localExports.find((alias) => alias !== "default") ?? name,
+      exportNames: localExports,
+      exportKind: localExports.includes("default") ? "default" : localExports.length ? "named" : "unknown",
+      lineStart: declarationLine(decl, decl.getSourceFile()),
+      lineEnd: decl.getSourceFile().getLineAndCharacterOfPosition(decl.getEnd()).line + 1,
+      declarationHash: hashText(readText(decl.getSourceFile().fileName)),
+      description: jsDocText(decl).split("\n")[0] ?? "",
+      usageNotes: usageNotes(readText(decl.getSourceFile().fileName)),
+    });
   };
 
   for (const file of rootSourceFiles) {
@@ -710,10 +793,11 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
       exportedByTarget.set(target, list);
     }
 
-    for (const statement of file.statements) {
+    const visitDeclaration = (statement) => {
       if (ts.isFunctionDeclaration(statement) && statement.name) {
         const symbol = checker.getSymbolAtLocation(statement.name);
         if (symbol) addIfComponent(symbol, statement, file);
+        addHook(symbol, statement);
       } else if (ts.isClassDeclaration(statement) && statement.name) {
         const symbol = checker.getSymbolAtLocation(statement.name);
         if (symbol) addIfComponent(symbol, statement, file);
@@ -722,12 +806,15 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
           if (!ts.isIdentifier(declaration.name)) continue;
           const symbol = checker.getSymbolAtLocation(declaration.name);
           if (symbol) addIfComponent(symbol, declaration, file);
+          addHook(symbol, declaration);
         }
       } else if (ts.isExportAssignment(statement)) {
         const symbol = checker.getSymbolAtLocation(statement.expression);
         if (symbol) addIfComponent(symbol, statement.expression, file);
       }
-    }
+      ts.forEachChild(statement, visitDeclaration);
+    };
+    file.statements.forEach(visitDeclaration);
 
     // 导出别名：只在目标声明位于扫描范围内时合并到已有记录，不重复造条目。
     for (const [target, names] of exportedByTarget) {
@@ -735,45 +822,27 @@ export function discoverComponentAssets({ includeUsage = true } = {}) {
       const record = records.get(key);
       if (record) {
         record.aliases = [...new Set([...record.aliases, ...names])].sort();
-        record.exportNames = record.aliases;
       }
     }
 
-    // Hook 与无法确认的导出单独记录，避免混入 React 组件数量。
-    for (const exported of exportedSymbols) {
-      const target = resolveSymbol(checker, exported);
-      const decl = target?.declarations?.find((item) => ts.isFunctionDeclaration(item) || ts.isVariableDeclaration(item));
-      if (!decl) continue;
-      const name = exported.getName();
-      if (/^use[A-Z]/.test(name) && !records.has(symbolKey(target))) {
-        hookRecords.push({
-          id: `taskdock:${rel}#${name}`,
-          name,
-          modulePath: rel,
-          assetType: "hook",
-          moduleGroup: moduleGroupOf(rel),
-          layer: "internal",
-          visibility: "module",
-          catalogScope: "engineering",
-          reuseGroup: "none",
-          catalogOrigin: "detected",
-          previewCapability: "metadata-only",
-          parseStatus: "partial",
-          description: jsDocText(decl).split("\n")[0] ?? "",
-        });
-      }
-    }
   }
 
   // 未导出但已识别的内部组件也进入 records；上面遍历已经覆盖同文件声明。
   const assets = [...records.values()];
+  for (const asset of assets) {
+    const owner = assets.find((candidate) => candidate.modulePath === asset.modulePath && candidate.visibility !== "private" && candidate.id !== asset.id);
+    const configuredHost = COMPONENT_LIBRARY_CONFIG.hostPreviews?.[asset.stableKey];
+    asset.hostComponentId = configuredHost?.componentId ?? (asset.visibility === "private" ? owner?.id ?? null : null);
+    if (asset.hostComponentId) asset.hostPreviewKind = configuredHost?.kind ?? "owner";
+    asset.hostRoute = asset.moduleGroup === "files" ? "files" : null;
+  }
   assets.sort((a, b) => a.modulePath.localeCompare(b.modulePath) || a.name.localeCompare(b.name));
 
   return {
     program,
     checker,
     assets,
-    hooks: hookRecords.sort((a, b) => a.name.localeCompare(b.name)),
+    hooks: [...hookRecords.values()].sort((a, b) => a.modulePath.localeCompare(b.modulePath) || a.name.localeCompare(b.name)),
     unknown: unknownRecords,
     scannedFiles: rootSourceFiles.length,
     sourceFiles: rootSourceFiles.map((file) => toRel(file.fileName)),

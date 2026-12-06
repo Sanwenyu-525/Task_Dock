@@ -29,6 +29,7 @@ export const PREVIEW_COMPONENT_ID = {
     "src/components/ui/SectionNavigation.tsx",
     "SectionNavigation",
   ),
+  ExpandableSideNavigation: previewComponentId("src/components/ui/ExpandableSideNavigation.tsx", "ExpandableSideNavigation"),
   StatusBadge: previewComponentId("src/components/ui/StatusBadge.tsx", "StatusBadge"),
   EmptyState: previewComponentId("src/components/ui/EmptyState.tsx", "EmptyState"),
   WorkspaceState: previewComponentId(
@@ -72,6 +73,7 @@ export const PREVIEW_COMPONENT_ID = {
     "PointerClickIcon",
   ),
   FileList: previewComponentId("src/components/files/FileList.tsx", "FileList"),
+  FilePaneMenu: previewComponentId("src/components/files/FilePaneMenu.tsx", "FilePaneMenu"),
   ClipboardItemCard: previewComponentId(
     "src/components/clipboard/ClipboardItemCard.tsx",
     "ClipboardItemCard",

@@ -6,6 +6,7 @@
 import type { PreviewScenario } from "../types";
 import { basicScenarios } from "./basic";
 import { businessScenarios } from "./business";
+import { assetHostScenarios } from "./assetHosts";
 import { dateScenarios } from "./date";
 import { displayScenarios } from "./display";
 import { navigationScenarios } from "./navigation";
@@ -35,6 +36,7 @@ export function buildScenarioTable(
 export const SCENARIOS: Record<string, PreviewScenario[]> = buildScenarioTable([
   basicScenarios,
   businessScenarios,
+  assetHostScenarios,
   dateScenarios,
   overlayDialogScenarios,
   overlayMenuScenarios,

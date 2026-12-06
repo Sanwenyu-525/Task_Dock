@@ -3,19 +3,16 @@
 //! 事实源：内置组件来自构建期 Manifest；外部项目来自只读扫描索引（SQLite）。
 //! 页面不执行用户代码，预览只走 `PREVIEW_REGISTRY` 白名单。
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Boxes, Check, Copy, FolderPlus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Boxes, ChartNoAxesColumn, ChevronDown, FolderPlus, Trash2 } from "lucide-react";
 
-import { t, type MessageKey } from "../../i18n";
-import { BUILTIN_MANIFEST } from "../../lib/componentLibrary/builtinManifest.generated";
-import type {
-  ComponentPropMeta,
-  ComponentSourceSummary,
-  ScannedComponentMeta,
-} from "../../lib/componentLibrary/manifestTypes";
-import { builtinToCatalog, hookToCatalog, scannedToCatalog, styleToCatalog, type CatalogAsset } from "./catalogModel";
-import CatalogWorkbench, { AssetCard } from "./CatalogWorkbench";
-import FocusWorkbench from "./FocusWorkbench";
+import { getLocale, t } from "../../i18n";
+import { builtinCatalogAssets, loadCatalogDetail } from "./builtinCatalog";
+import type { ExternalAssetMeta, ExternalSourceSummary } from "../../lib/componentLibrary/externalTypes";
+import type { ComponentPropMeta } from "../../lib/componentLibrary/manifestTypes";
+import { scannedToCatalog, tokenToCatalog, type CatalogAsset } from "./catalogModel";
+import { previewCoverage } from "./preview/assetScenes";
+import CatalogWorkbench from "./CatalogWorkbench";
 import SourceScanButton from "./SourceScanButton";
 import {
   addComponentSource,
@@ -33,23 +30,13 @@ import "./component-library.css";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import EmptyState from "../ui/EmptyState";
 import PageHeader from "../ui/PageHeader";
-import SearchField from "../ui/SearchField";
 import SectionTabs from "../ui/SectionTabs";
 import Select from "../ui/Select";
-
-interface TokenItem {
-  key: string;
-  name: string;
-  value: string;
-  category: string;
-  source: string;
-  line: number | null;
-  themes: string[];
-}
 
 interface Notice {
   tone: "success" | "warning" | "error";
   text: string;
+  origin?: "copy";
 }
 
 function errorMessage(error: unknown): string {
@@ -73,15 +60,6 @@ function languageLabel(language: string): string {
   if (language === "typescript") return "TypeScript";
   if (language === "javascript") return "JavaScript";
   return "语言未知";
-}
-
-async function copyText(value: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function ScanBanner({ progress, onCancel }: { progress: ScanProgress; onCancel?: () => void }) {
@@ -113,195 +91,14 @@ export function ScanBanner({ progress, onCancel }: { progress: ScanProgress; onC
   );
 }
 
-function TokenExplorer({
-  tokens,
-  sourceLabel,
-  onCopy,
-}: {
-  tokens: TokenItem[];
-  sourceLabel: string;
-  onCopy: (value: string) => Promise<boolean>;
-}) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
-  const [copied, setCopied] = useState<string | null>(null);
-
-  const handleCopy = async (token: TokenItem) => {
-    const ok = await onCopy(token.name);
-    if (!ok) return;
-    setCopied(token.key);
-    window.setTimeout(() => setCopied((current) => (current === token.key ? null : current)), 1200);
-  };
-
-  const byName = useMemo(() => new Map(tokens.map((token) => [token.name, token.value])), [tokens]);
-
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const token of tokens) counts.set(token.category, (counts.get(token.category) ?? 0) + 1);
-    return ["all", ...["color", "typography", "spacing", "radius", "shadow", "motion", "other"].filter((id) => counts.has(id))];
-  }, [tokens]);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return tokens.filter((token) => {
-      if (category !== "all" && token.category !== category) return false;
-      if (!needle) return true;
-      return (
-        token.name.toLowerCase().includes(needle) ||
-        token.value.toLowerCase().includes(needle)
-      );
-    });
-  }, [tokens, query, category]);
-
-  const resolve = (value: string, depth = 0): string => {
-    if (depth > 4) return value;
-    const match = value.match(/^var\((--[\w-]+)(?:\s*,\s*(.+))?\)$/);
-    if (!match) return value;
-    const next = byName.get(match[1]);
-    return next ? resolve(next, depth + 1) : (match[2] ?? value);
-  };
-
-  return (
-    <div className="cl-tokens">
-      <div className="cl-tokens-bar">
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          placeholder={t("cl.tokens.search")}
-          ariaLabel={t("cl.tokens.searchAria")}
-          size="compact"
-        />
-        <div className="cl-chipset" role="group" aria-label={t("cl.design.tokenCategories")}>
-          {categories.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={`cl-chip-btn ${category === id ? "is-active" : ""}`}
-              aria-pressed={category === id}
-              onClick={() => setCategory(id)}
-            >
-              {id === "all" ? t("cl.tokens.category.all") : t(`cl.tokens.category.${id}` as MessageKey)}
-            </button>
-          ))}
-        </div>
-        <span className="cl-muted">{t("cl.tokens.count", { count: filtered.length })}</span>
-      </div>
-
-      {filtered.length === 0 ? (
-        <EmptyState title={t("cl.tokens.empty")} hint={t("cl.tokens.emptyHint")} size="sm" role="status" />
-      ) : (
-        <div className="cl-token-grid">
-          {filtered.map((token) => {
-            const resolved = resolve(token.value);
-            const isColor = token.category === "color" && /^(#|rgb|hsl|color-mix)/i.test(resolved);
-            return (
-              <button
-                key={token.key}
-                type="button"
-                className="cl-token-card"
-                title={`${token.name}\n${token.value}\n${token.source}${token.line ? `:${token.line}` : ""}`}
-                onClick={() => void handleCopy(token)}
-              >
-                <span className="cl-token-swatch" style={isColor ? { background: resolved } : undefined} aria-hidden="true">
-                  {!isColor ? token.category.slice(0, 2) : null}
-                </span>
-                <span className="cl-token-body">
-                  <code className="cl-token-name">{token.name}</code>
-                  <span className="cl-token-value">{token.value}</span>
-                  {resolved !== token.value ? <span className="cl-token-value cl-muted">→ {resolved}</span> : null}
-                  <span className="cl-token-meta">
-                    {token.themes.length > 0
-                      ? t("cl.tokens.themeOverrides", { count: token.themes.length })
-                      : sourceLabel}
-                  </span>
-                </span>
-                {copied === token.key ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function DesignSystem({
-  styles,
-  tokens,
-  sourceLabel,
-  onCopy,
-}: {
-  styles: CatalogAsset[];
-  tokens: TokenItem[];
-  sourceLabel: string;
-  onCopy: (value: string, successMessage?: string) => Promise<boolean>;
-}) {
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const designRef = useRef<HTMLDivElement>(null);
-  const focusRef = useRef<HTMLDivElement>(null);
-  const returnKey = useRef<string | null>(null);
-  const selected = styles.find((asset) => asset.key === selectedKey);
-  const isDetailOpen = Boolean(selected);
-
-  useLayoutEffect(() => {
-    if (isDetailOpen) {
-      focusRef.current?.querySelector<HTMLButtonElement>(".cl-focus-header button")?.focus();
-    } else if (returnKey.current) {
-      const card = Array.from(designRef.current?.querySelectorAll<HTMLElement>("[data-asset-id]") ?? [])
-        .find((element) => element.dataset.assetId === returnKey.current);
-      card?.querySelector<HTMLButtonElement>(".cl-card-hit")?.focus();
-      returnKey.current = null;
-    }
-  }, [isDetailOpen]);
-
-  return (
-    <>
-      <div className="cl-design" ref={designRef} hidden={isDetailOpen}>
-        <section className="cl-design-styles" aria-label={t("cl.design.styles")}>
-          <strong>{t("cl.design.styles")}</strong>
-          {styles.length ? (
-            <div className="cl-grid">
-              {styles.map((asset) => (
-                <AssetCard
-                  key={asset.key}
-                  asset={asset}
-                  selected={false}
-                  onOpen={() => {
-                    returnKey.current = asset.id;
-                    setSelectedKey(asset.key);
-                  }}
-                />
-              ))}
-            </div>
-          ) : <span className="cl-muted">{t("cl.design.noStyles")}</span>}
-        </section>
-        <TokenExplorer tokens={tokens} sourceLabel={sourceLabel} onCopy={onCopy} />
-      </div>
-      {selected ? (
-        <div className="cl-workbench is-focus" ref={focusRef}>
-          <FocusWorkbench
-            key={selected.key}
-            asset={selected}
-            assets={styles}
-            selectedKey={selected.key}
-            onSelect={(asset) => setSelectedKey(asset.key)}
-            onBack={() => setSelectedKey(null)}
-            onCopy={(value, message) => void onCopy(value, message)}
-          />
-        </div>
-      ) : null}
-    </>
-  );
-}
-
 export default function ComponentLibraryPanel() {
   const projectCtx = useOptionalProjectContext();
   const projectId = projectCtx?.projectId ?? null;
   const [tab, setTab] = useState<"components" | "engineering" | "design">("components");
-  const [sources, setSources] = useState<ComponentSourceSummary[]>([]);
+  const [sources, setSources] = useState<ExternalSourceSummary[]>([]);
   const [sourceId, setSourceId] = useState("builtin");
-  const [external, setExternal] = useState<ScannedComponentMeta[]>([]);
-  const [externalTokens, setExternalTokens] = useState<Array<{ id: string; tokenName: string; category: string; rawValue: string; themeName: string | null; relativeFilePath: string; line: number | null }>>([]);
+  const [external, setExternal] = useState<ExternalAssetMeta[]>([]);
+  const [externalTokens, setExternalTokens] = useState<Awaited<ReturnType<typeof listScannedTokens>>>([]);
   const [externalSourceId, setExternalSourceId] = useState<string | null>(null);
   const [externalProjectId, setExternalProjectId] = useState<string | null>(null);
   const [loadingKey, setLoadingKey] = useState<{
@@ -312,19 +109,24 @@ export default function ComponentLibraryPanel() {
   const [scanning, setScanning] = useState<ScanProgress | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  const [pendingRemove, setPendingRemove] = useState<ComponentSourceSummary | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<ExternalSourceSummary | null>(null);
   const [pendingAdd, setPendingAdd] = useState<{
     path: string;
     scope: "global" | "project";
     probe: FrameworkProbe | null;
   } | null>(null);
   const [probing, setProbing] = useState(false);
+  useEffect(() => {
+    if (notice?.tone !== "success") return;
+    const timer = window.setTimeout(() => setNotice(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const scanAbortRef = useRef<AbortController | null>(null);
   const previousProjectRef = useRef(projectId);
 
   /** 当前 sourceId 是否仍属于当前项目；无效时派生数据立即回退 builtin。 */
   const sourceOf = (id: string) => sources.find((source) => source.id === id) ?? null;
-  const sourceBelongs = (source: ComponentSourceSummary | null): boolean =>
+  const sourceBelongs = (source: ExternalSourceSummary | null): boolean =>
     Boolean(
       source &&
         (source.scope === "global" ||
@@ -361,7 +163,10 @@ export default function ComponentLibraryPanel() {
     setSourceId("builtin");
     setPendingAdd(null);
     setPendingRemove(null);
+    setNotice(null);
   }, [projectId]);
+
+  useEffect(() => () => { scanAbortRef.current?.abort(); scanAbortRef.current = null; }, []);
 
   // 无效/跨项目 sourceId 自动回退 builtin；不保留上一个项目的私有源。
   useEffect(() => {
@@ -441,57 +246,35 @@ export default function ComponentLibraryPanel() {
   }, [effectiveSourceId, isBuiltin, reloadToken, projectId, sources]);
 
   const items = useMemo<CatalogAsset[]>(() => {
-    if (isBuiltin) {
-      return [
-        ...BUILTIN_MANIFEST.assets.map(builtinToCatalog),
-        ...BUILTIN_MANIFEST.styleAssets.map(styleToCatalog),
-        ...BUILTIN_MANIFEST.hooks.map(hookToCatalog),
-      ];
-    }
+    if (isBuiltin) return builtinCatalogAssets;
     if (!externalVisible) return [];
-    return external.map(scannedToCatalog);
-  }, [isBuiltin, external, externalVisible]);
-
-  const reusableItems = useMemo(
-    () => items.filter((asset) => asset.catalogScope === "reusable"),
-    [items],
-  );
-  const engineeringItems = useMemo(
-    () => items.filter((asset) => asset.catalogScope === "engineering"),
-    [items],
-  );
-  const designStyleItems = useMemo(
-    () => items.filter((asset) => asset.assetType === "style"),
-    [items],
-  );
-
-  const tokens = useMemo<TokenItem[]>(() => {
-    if (isBuiltin) {
-      return BUILTIN_MANIFEST.tokens.map((token) => ({
-        key: token.name,
-        name: token.name,
-        value: token.value,
-        category: token.category,
-        source: token.source,
-        line: token.line,
-        themes: token.themes,
-      }));
+    const assets = external.map(scannedToCatalog);
+    for (const token of externalTokens) {
+      assets.push(tokenToCatalog({
+        name: token.tokenName, value: token.rawValue, source: token.relativeFilePath,
+        category: token.category, line: token.line, selector: token.selector || token.themeName || ":root",
+        scope: token.selector === "<legacy-unresolved>" ? "unknown"
+          : /^(?::root|html|body|\[data-(?:theme|preset|material))/.test(token.selector || token.themeName || ":root") ? "global" : "module",
+      }, "token:" + effectiveSourceId + ":" + token.id, effectiveSourceId));
     }
-    if (!externalVisible) return [];
-    return externalTokens.map((token) => ({
-      key: `${token.tokenName}:${token.themeName ?? "root"}`,
-      name: token.tokenName,
-      value: token.rawValue,
-      category: token.category,
-      source: token.relativeFilePath,
-      line: token.line,
-      themes: token.themeName ? [token.themeName] : [],
-    }));
-  }, [isBuiltin, externalTokens, externalVisible]);
+    return assets.map(asset => ({ ...asset, sourceLabel: currentSource?.name,
+      projectId: currentSource?.projectId, scanState: currentSource?.scanStatus }));
+  }, [isBuiltin, effectiveSourceId, externalVisible, external, externalTokens, currentSource]);
+
+  const engineeringItems = useMemo(() => items.filter(asset => asset.catalogScope === "engineering"), [items]);
+  const designItems = useMemo(() => items.filter(asset => asset.token || asset.style), [items]);
+  const tokenCount = useMemo(() => designItems.filter(asset => asset.token).length, [designItems]);
+  const reusableCount = useMemo(() => items.filter(asset => asset.catalogScope === "reusable").length, [items]);
+
+  const coverage = useMemo(() => isBuiltin ? previewCoverage(items) : null, [items, isBuiltin]);
+  const report = currentSource?.lastScanReport;
+  const incomplete = currentSource?.scanStatus === "partial" || currentSource?.publishedStatus === "partial";
+  const scanProblem = incomplete || currentSource?.scanStatus === "failed" || currentSource?.scanStatus === "cancelled";
 
   const refreshSources = useCallback(async () => {
     try {
-      setSources(await listComponentSources(projectId));
+      const rows = await listComponentSources(projectId);
+      if (previousProjectRef.current === projectId) setSources(rows);
     } catch {
       // 同首次加载：失败不覆盖当前 UI。
     }
@@ -505,27 +288,38 @@ export default function ComponentLibraryPanel() {
       setScanning({ phase: "prepare", done: 0, total: 1 });
       setNotice(null);
       try {
-        const outcome = await scanLocalProject(id, (progress) => setScanning(progress), {
+        const outcome = await scanLocalProject(id, (progress) => {
+          if (scanAbortRef.current === controller) setScanning(progress);
+        }, {
           projectId,
           signal: controller.signal,
         });
+        if (scanAbortRef.current !== controller) return;
+        if (outcome.cancelled || !outcome.result) {
+          setNotice({ tone: "warning", text: t("cl.scan.cancelled") });
+          await refreshSources();
+          return;
+        }
         setNotice({
-          tone: outcome.warnings.length ? "warning" : "success",
-          text: outcome.warnings.length
-            ? t("cl.scan.partial", { count: outcome.warnings.length })
+          tone: outcome.result.status === "partial" || outcome.warnings.length ? "warning" : "success",
+          text: outcome.result.status === "partial" || outcome.warnings.length
+            ? [t("cl.scan.partialResult"), ...outcome.warnings.slice(0, 3)].join(" · ")
             : t("cl.scan.done", { components: outcome.components, tokens: outcome.tokens, framework: outcome.report.framework }),
         });
         setReloadToken((value) => value + 1);
         await refreshSources();
       } catch (error) {
+        if (scanAbortRef.current !== controller) return;
         if (controller.signal.aborted) {
           setNotice({ tone: "warning", text: t("cl.scan.cancelled") });
         } else {
           setNotice({ tone: "error", text: t("cl.scan.failed", { message: errorMessage(error) }) });
         }
       } finally {
-        if (scanAbortRef.current === controller) scanAbortRef.current = null;
-        setScanning(null);
+        if (scanAbortRef.current === controller) {
+          scanAbortRef.current = null;
+          setScanning(null);
+        }
       }
     },
     [refreshSources, projectId],
@@ -536,12 +330,14 @@ export default function ComponentLibraryPanel() {
     setProbing(true);
     try {
       const picked = await pickFolder({ title: t("cl.action.addProject") });
+      if (previousProjectRef.current !== projectId) return;
       if (picked.status === "cancelled") return;
       if (picked.status === "invalid") {
         setNotice({ tone: "error", text: t("cl.error.folder", { message: picked.reason }) });
         return;
       }
       const probe = await probeProjectFramework(picked.path);
+      if (previousProjectRef.current !== projectId) return;
       setPendingAdd({
         path: picked.path,
         scope: projectId ? "project" : "global",
@@ -563,6 +359,7 @@ export default function ComponentLibraryPanel() {
     try {
       // 确认时再探测一次，避免对话框打开期间目录技术栈变化；Rust add/scan/commit 仍会再校验。
       const fresh = await probeProjectFramework(path);
+      if (previousProjectRef.current !== projectId) return;
       if (!fresh.supported) {
         setPendingAdd((current) => (current ? { ...current, probe: fresh } : current));
         setNotice({ tone: "warning", text: fresh.reason });
@@ -574,6 +371,7 @@ export default function ComponentLibraryPanel() {
         scope,
         projectId: scope === "project" ? projectId : null,
       });
+      if (previousProjectRef.current !== projectId) return;
       setSources((previous) => [...previous.filter((item) => item.id !== source.id), source]);
       setSourceId(source.id);
       await runScan(source.id);
@@ -601,13 +399,24 @@ export default function ComponentLibraryPanel() {
       label: `${source.name} · ${source.scope === "project" ? t("cl.scope.project") : t("cl.scope.global")}`,
     })),
   ];
+  const noticeElement = notice && (
+    <div className={`cl-notice cl-notice--${notice.tone}${notice.origin === "copy" ? " cl-copy-notice" : ""}`} role={notice.tone === "error" ? "alert" : "status"}>
+      {notice.text}
+    </div>
+  );
 
   return (
     <div className="cl-root">
       <PageHeader
         className="cl-v32-header"
         title={t("cl.title")}
-        subtitle={t("cl.subtitle")}
+        subtitle={
+          <span className="cl-kpis">
+            <span><strong>{reusableCount.toLocaleString(getLocale())}</strong> {t("cl.kpi.reusable")}</span>
+            <span><strong>{engineeringItems.length.toLocaleString(getLocale())}</strong> {t("cl.kpi.engineering")}</span>
+            <span><strong>{tokenCount.toLocaleString(getLocale())}</strong> {t("cl.kpi.tokens")}</span>
+          </span>
+        }
         primary={
           <button type="button" className="btn primary" onClick={() => void handleAddProject()} disabled={Boolean(scanning) || probing}>
             <FolderPlus size={15} aria-hidden="true" />
@@ -616,15 +425,16 @@ export default function ComponentLibraryPanel() {
         }
         secondary={
           <div className="cl-toolbar">
-              <dl className="cl-kpis">
-                <div><dt>{t("cl.kpi.reusable")}</dt><dd>{reusableItems.length}</dd></div>
-                <div><dt>{t("cl.kpi.engineering")}</dt><dd>{engineeringItems.length}</dd></div>
-                <div><dt>{t("cl.kpi.tokens")}</dt><dd>{tokens.length}</dd></div>
-              </dl>
             <Select
               value={effectiveSourceId}
               options={sourceOptions}
-              onChange={(next) => setSourceId(next)}
+              onChange={(next) => {
+                scanAbortRef.current?.abort();
+                scanAbortRef.current = null;
+                setScanning(null);
+                setNotice(null);
+                setSourceId(next);
+              }}
               ariaLabel={t("cl.source.label")}
               className="cl-source-choice"
               size="sm"
@@ -648,13 +458,10 @@ export default function ComponentLibraryPanel() {
         }
       />
 
-      {currentSource?.sourceKind === "local_project" && currentSource.rootPath === null && (
-        <p className="cl-notice cl-notice--warning" role="status">{t("cl.rebind.detached", { name: currentSource.name })}</p>
-      )}
       <div className="cl-tabsbar">
         <SectionTabs
           items={[
-            { id: "components", label: t("cl.tab.components") },
+            { id: "components", label: t("cl.tab.all") },
             { id: "engineering", label: t("cl.tab.engineering") },
             { id: "design", label: t("cl.tab.tokens") },
           ]}
@@ -664,19 +471,33 @@ export default function ComponentLibraryPanel() {
           idPrefix="cl-tabs"
           size="sm"
         />
-        <span className="cl-muted">
-          {tab === "engineering"
-            ? t("cl.count.engineering", { count: engineeringItems.length })
-            : tab === "design"
-              ? t("cl.count.design", { tokens: tokens.length, styles: designStyleItems.length })
-              : t("cl.count.reusable", {
-                  total: reusableItems.length,
-                  components: reusableItems.filter((asset) => asset.assetType === "react-component").length,
-                  styles: reusableItems.filter((asset) => asset.assetType === "style").length,
-                })}
-        </span>
+        {coverage && (
+          <details className="cl-preview-coverage cl-coverage-summary">
+            <summary>
+              <ChartNoAxesColumn size={15} aria-hidden="true" />
+              {t("cl.coverage.label")}
+              <ChevronDown size={13} aria-hidden="true" />
+            </summary>
+            <dl>{(["direct", "host", "partial", "missing"] as const).map(kind =>
+              <div key={kind}><dt>{t(("cl.coverage." + kind) as `cl.coverage.${typeof kind}`)}</dt><dd>{coverage[kind]}</dd></div>
+            )}</dl>
+          </details>
+        )}
       </div>
-
+      {currentSource?.sourceKind === "local_project" && currentSource.rootPath === null && (
+        <p className="cl-notice cl-notice--warning" role="status">{t("cl.rebind.detached", { name: currentSource.name })}</p>
+      )}
+      {currentSource && (
+        <details className={scanProblem ? "cl-notice cl-notice--warning" : "cl-preview-coverage"}>
+          <summary>{incomplete ? t("cl.scan.partialResult") : t("cl.scan.state." + currentSource.scanStatus as `cl.scan.state.${typeof currentSource.scanStatus}`)}{currentSource.lastScanAt && " · " + currentSource.lastScanAt}</summary>
+          {scanProblem && currentSource.publishedStatus && <p>{t(currentSource.publishedStatus === "complete" ? "cl.scan.retained" : "cl.scan.firstPartial")}</p>}
+          {currentSource.publishedScanAt && <p>{t("cl.scan.snapshot")} · {currentSource.publishedScanAt}</p>}
+          {report && <><p>{t("cl.scan.files", { parsed: report.filesParsed, seen: report.filesSeen, skipped: report.filesSkipped })}</p>
+            {Object.entries(report.skippedReasons).map(([reason, count]) => <div key={reason}>{reason} × {count}</div>)}
+            {report.errors.map((message, index) => <div key={index}>{message}</div>)}</>}
+          {currentSource.lastError && <p>{currentSource.lastError}</p>}
+        </details>
+      )}
       {scanning ? (
         <ScanBanner
           progress={scanning}
@@ -685,51 +506,42 @@ export default function ComponentLibraryPanel() {
           }}
         />
       ) : null}
-      {notice ? (
-        <div className={`cl-notice cl-notice--${notice.tone}`} role={notice.tone === "error" ? "alert" : "status"}>
-          {notice.text}
-        </div>
-      ) : null}
+      {notice?.origin !== "copy" && noticeElement}
 
-      {loading ? (
-        <EmptyState title={t("cl.state.loading")} size="sm" role="status" />
-      ) : loadError ? (
-        <EmptyState title={t("cl.state.loadError")} hint={loadError} size="sm" role="alert" />
-      ) : tab === "design" ? (
-        <DesignSystem
-          key={effectiveSourceId}
-          styles={designStyleItems}
-          tokens={tokens}
-          sourceLabel={isBuiltin ? t("cl.source.builtin") : (currentSource?.name ?? "")}
-          onCopy={async (value, successMessage = t("cl.copied")) => {
-            const ok = await copyText(value);
-            setNotice(ok ? { tone: "success", text: successMessage } : { tone: "error", text: t("cl.detail.copyFailed") });
-            return ok;
-          }}
-        />
-      ) : (tab === "engineering" ? engineeringItems : reusableItems).length === 0 ? (
-        <EmptyState
-          title={isBuiltin ? t("cl.state.empty") : t("cl.state.externalEmpty")}
-          hint={isBuiltin ? t("cl.state.emptyHint") : currentSource?.rootPath === null
+      <div className="cl-tab-panel" id={`cl-tabs-panel-${tab}`} role="tabpanel" aria-labelledby={`cl-tabs-tab-${tab}`}>
+        {loading ? (
+          <EmptyState title={t("cl.state.loading")} size="sm" role="status" />
+        ) : loadError ? (
+          <EmptyState title={t("cl.state.loadError")} hint={loadError} size="sm" role="alert" />
+        ) : !items.length ? (
+          <EmptyState
+            title={isBuiltin ? t("cl.state.empty") : t("cl.state.externalEmpty")}
+            hint={isBuiltin ? t("cl.state.emptyHint") : currentSource?.rootPath === null
               ? t("cl.rebind.detachedHint") : t("cl.state.externalEmptyHint")}
-          icon={<Boxes size={22} aria-hidden="true" />}
-          size="sm"
-          action={
-            isBuiltin || currentSource?.rootPath === null ? undefined : (
-              <button type="button" className="btn sm primary" onClick={() => void runScan(effectiveSourceId)}>
-                {t("cl.action.rescan")}
-              </button>
-            )
-          }
-        />
-      ) : (
-        <CatalogWorkbench
-          assets={tab === "engineering" ? engineeringItems : reusableItems}
-          scope={tab === "engineering" ? "engineering" : "reusable"}
-          defaultView={tab === "engineering" ? "list" : "grid"}
-          onNotice={(tone, text) => setNotice({ tone, text })}
-        />
-      )}
+            icon={<Boxes size={22} aria-hidden="true" />}
+            size="sm"
+            action={
+              isBuiltin || currentSource?.rootPath === null ? undefined : (
+                <button type="button" className="btn sm primary" onClick={() => void runScan(effectiveSourceId)}>
+                  {t("cl.action.rescan")}
+                </button>
+              )
+            }
+          />
+        ) : (
+          <CatalogWorkbench
+            key={effectiveSourceId}
+            assets={tab === "engineering" ? engineeringItems : tab === "design" ? designItems : items}
+            allAssets={items}
+            loadDetail={isBuiltin ? loadCatalogDetail : undefined}
+            partial={incomplete}
+            scope={tab}
+            defaultView={tab === "engineering" ? "list" : "grid"}
+            onNotice={(tone, text) => setNotice({ tone, text, origin: "copy" })}
+            copyNotice={notice?.origin === "copy" && noticeElement}
+          />
+        )}
+      </div>
 
       <Dialog
         open={Boolean(pendingAdd)}

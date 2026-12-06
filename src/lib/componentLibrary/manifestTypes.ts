@@ -48,6 +48,8 @@ export type ComponentPreviewCapability =
   | "metadata-only";
 
 export interface ComponentAssetMeta extends BuiltinComponentMeta {
+  /** 目录生成时由完整引用位置计算；详情仍保留完整引用列表。 */
+  reach?: "global" | "shared" | "module" | "private" | "unknown";
   sourceKey: string;
   stableKey: string;
   categoryOrigin: CategoryOrigin;
@@ -68,6 +70,10 @@ export interface ComponentAssetMeta extends BuiltinComponentMeta {
   usageCount: number;
   dependencyModules: string[];
   declarationHash: string;
+  /** 最近的同文件导出组件；只用于定位，不提升私有声明的可执行权限。 */
+  hostComponentId?: string | null;
+  hostRoute?: string | null;
+  hostPreviewKind?: "owner" | "partial";
 }
 
 export interface StyleAssetMeta {
@@ -81,6 +87,19 @@ export interface StyleAssetMeta {
   sizes: Array<{ id: string; label: string; className: string }>;
   demo: { element: string; text: string };
   usage: string;
+  scope?: "global" | "module";
+  moduleGroup?: string;
+  category?: string;
+  selectors?: string[];
+  lineStart?: number;
+  lineEnd?: number;
+  sourceHash?: string;
+  declarations?: string;
+  context?: string[];
+  /** 完整动画依赖仅随所选样式详情携带，包含原始外层条件。 */
+  keyframes?: Array<{ name: string; css: string; source: string; context: string[] }>;
+  unresolvedAnimations?: string[];
+  previewCapability?: "display" | "metadata-only";
 }
 
 /** 分类来源：扫描推断只允许 `detected`，人工/用户配置优先。 */
@@ -88,6 +107,12 @@ export type CategoryOrigin = "detected" | "configured" | "user";
 
 /** Props 控件类型；`readonly` 表示只展示、不参与交互式编辑。 */
 export type PropControl = "switch" | "number" | "select" | "text" | "readonly";
+
+/** 按需详情中的离线契约；未解析项必须随声明展示，不能当作完整实现。 */
+export interface PortableDataContract {
+  declaration: string;
+  unresolved: string[];
+}
 
 export interface ComponentPropMeta {
   name: string;
@@ -106,7 +131,7 @@ export interface BuiltinComponentMeta {
   id: string;
   name: string;
   exportName: string;
-  exportKind: "default" | "named";
+  exportKind: "default" | "named" | "unknown";
   /** 物理符号身份（内置资产生成物携带；旧消费方可忽略）。 */
   sourceKey?: string;
   stableKey?: string;
@@ -127,13 +152,24 @@ export interface BuiltinComponentMeta {
   usageCount?: number;
   dependencyModules?: string[];
   declarationHash?: string;
+  hostComponentId?: string | null;
+  hostRoute?: string | null;
+  hostPreviewKind?: "owner" | "partial";
   lineStart?: number | null;
   lineEnd?: number | null;
   /** 相对仓库根的源码路径。 */
   modulePath: string;
   category: ComponentCategory;
+  /** 按物理声明核对的主要用途及实际使用场景。旧目录和外部源可缺省。 */
+  purpose?: "selection" | "actions" | "navigation" | "display" | "feedback" | "layout" | "editing" | "workspace" | "infrastructure";
+  purposeSummary?: string;
   description: string;
   propsTypeName: string | null;
+  /** 声明模块头部维护的使用边界与约束，直接来自源码。 */
+  usageNotes?: string;
+  /** 不含项目 import 的有界 Props、回调和关联数据声明，仅存在于详情。 */
+  dataContract?: PortableDataContract;
+  portableView?: { structure: string[]; actions: string[] };
   props: ComponentPropMeta[];
   /** 继承/交叉的额外类型（如 `HTMLAttributes<...>`），未展开。 */
   propsExtends: string | null;
@@ -142,6 +178,7 @@ export interface BuiltinComponentMeta {
 }
 
 export interface DesignTokenMeta {
+  id?: string;
   name: string;
   value: string;
   category: "color" | "typography" | "spacing" | "radius" | "shadow" | "motion" | "other";
@@ -150,6 +187,10 @@ export interface DesignTokenMeta {
   line: number;
   /** 会在这些主题/预设选择器下被覆盖（最多 4 条）。 */
   themes: string[];
+  scope?: "global" | "module";
+  moduleGroup?: string;
+  selector?: string;
+  themeValues?: Array<{ selector: string; value: string; source: string; line: number }>;
 }
 
 export interface BuiltinManifest {
@@ -159,6 +200,7 @@ export interface BuiltinManifest {
     inputHash: string;
     configHash: string;
     scannerVersion: string;
+    thumbnailComponents?: string[];
     counts: {
       components: number;
       assets?: number;

@@ -46,6 +46,10 @@ const source = {
   componentCount: 0,
   lastScanAt: null,
   lastError: null,
+  publishedScanId: null,
+  publishedScanAt: null,
+  publishedStatus: null,
+  lastScanReport: null,
 };
 
 const scanOutcome = {

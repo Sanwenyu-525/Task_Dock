@@ -4,30 +4,25 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BUILTIN_MANIFEST } from "../../lib/componentLibrary/builtinManifest.generated";
 import ComponentPreview from "./ComponentPreview";
-import { PREVIEW_COMPONENT_ID } from "./preview/componentIds";
-import { PREVIEW_REGISTRY } from "./preview/registry";
+import { BUSINESS_THUMBNAIL_IDS, thumbnailFingerprint } from "./preview/businessThumbnails";
+import { BUSINESS_THUMBNAIL_CACHE } from "./preview/thumbnailCache.generated";
+import { defaultScenario, PREVIEW_REGISTRY } from "./preview/registry";
 
 afterEach(cleanup);
 
-const THUMBNAILS = [
-  [PREVIEW_COMPONENT_ID.ClipboardGroupCard, "clipboard-group"],
-  [PREVIEW_COMPONENT_ID.ClipboardItemCard, "clipboard-item"],
-  [PREVIEW_COMPONENT_ID.FileList, "file-list"],
-  [PREVIEW_COMPONENT_ID.ShelfPanel, "shelf"],
-  [PREVIEW_COMPONENT_ID.Toast, "toast"],
-] as const;
-
-describe("catalog business thumbnails", () => {
-  it.each(THUMBNAILS)("renders %s without mounting the interactive preview host", (id, kind) => {
-    const component = BUILTIN_MANIFEST.assets.find((item) => item.id === id);
-    expect(component).toBeDefined();
-    if (!component) throw new Error("Missing builtin asset");
-    expect(PREVIEW_REGISTRY[id].interaction).toBe("interactive");
-    expect(PREVIEW_REGISTRY[id].cardPreview).toBe(true);
-    const { container } = render(<ComponentPreview component={component} variant="card" />);
-    const thumbnail = container.querySelector(`[data-thumbnail="${kind}"]`);
-    expect(thumbnail).not.toBeNull();
-    expect(thumbnail?.querySelector("svg")).not.toBeNull();
-    expect(container.querySelector(".cl-preview-host, iframe, button, input, a")).toBeNull();
+describe("真实业务场景缩略缓存", () => {
+  it("目录卡片仅消费当前源码指纹的真实截图，不挂载业务宿主", () => {
+    expect(BUSINESS_THUMBNAIL_IDS).toHaveLength(5);
+    for (const id of BUSINESS_THUMBNAIL_IDS) {
+      const component = BUILTIN_MANIFEST.assets.find((asset) => asset.id === id)!;
+      const { container, unmount } = render(<ComponentPreview component={component} variant="card" theme="light" />);
+      const cached = BUSINESS_THUMBNAIL_CACHE[id];
+      const fingerprint = thumbnailFingerprint(BUILTIN_MANIFEST.meta.sourceHash, defaultScenario(PREVIEW_REGISTRY[id]).scenarioId);
+      expect(cached?.fingerprint, id).toBe(fingerprint);
+      expect(container.querySelector("img")?.getAttribute("src")).toBe(cached.light);
+      expect(container.querySelector("img")?.getAttribute("loading")).toBe("lazy");
+      expect(container.querySelector(".cl-preview-host, iframe, button, input, .cl-business-thumbnail")).toBeNull();
+      unmount();
+    }
   });
 });

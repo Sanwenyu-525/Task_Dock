@@ -11,6 +11,7 @@
 
 .cl-workbench-toolbar {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
@@ -20,33 +21,39 @@
 .cl-view-switch {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
+  padding: var(--space-1);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-raised);
+  background: var(--color-bg-surface);
   flex: 0 0 auto;
 }
 
 .cl-view-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 8px;
+  gap: var(--space-1);
+  min-block-size: var(--space-6);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: calc(var(--radius-sm) - 2px);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
 }
 
 .cl-view-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
 .cl-view-btn.is-active { background: var(--color-brand-subtle); color: var(--color-brand-text); }
+.cl-view-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .cl-workbench-search {
-  flex: 1 1 260px;
-  min-width: 180px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 0;
+  min-width: 0;
 }
+.cl-workbench-search > .ui-search { flex: 1 1 0; min-width: 0; }
 
 .cl-filterbar {
   display: none;
@@ -92,9 +99,8 @@
 }
 
 .cl-virtual {
-  flex: 1 1 auto;
-  min-height: 320px;
-  height: min(68vh, 720px);
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   border-radius: var(--radius-lg);
 }
@@ -425,27 +431,11 @@
   min-width: 0;
 }
 
-.cl-focus-inspector-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border-bottom: 1px solid var(--border-subtle);
-  overflow-x: auto;
+.cl-focus-inspector > .cl-inspector-tabs {
   flex: 0 0 auto;
+  margin: var(--space-1);
+  max-inline-size: calc(100% - var(--space-2));
 }
-.cl-focus-tab {
-  padding: 5px 8px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.cl-focus-tab:hover { background: var(--surface-hover); color: var(--text-primary); }
-.cl-focus-tab.is-active { background: var(--color-brand-subtle); color: var(--color-brand-text); }
 .cl-focus-inspector-body {
   flex: 1 1 auto;
   min-height: 0;

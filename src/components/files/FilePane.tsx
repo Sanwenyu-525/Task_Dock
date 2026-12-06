@@ -55,6 +55,7 @@ import {
 import DropdownMenu, { type DropdownMenuItem } from "../ui/DropdownMenu";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import FileList from "./FileList";
+import FilePaneMenu from "./FilePaneMenu";
 import DetailsSummary from "./DetailsSummary";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
@@ -288,63 +289,7 @@ const ADDRESS_ERROR_KEYS = {
 } as const;
 
 /** 自由定位菜单：复用 DropdownMenu 基元，用零尺寸固定定位触发器自动展开。 */
-function FreeMenu({
-  x,
-  y,
-  items,
-  menuLabel,
-  onClose,
-}: {
-  x: number;
-  y: number;
-  items: readonly DropdownMenuItem[];
-  menuLabel: string;
-  onClose: () => void;
-}) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const fired = useRef(false);
-  useEffect(() => {
-    if (fired.current) return;
-    fired.current = true;
-    triggerRef.current?.click();
-  }, []);
-  const anchorStyle: React.CSSProperties = {
-    position: "fixed",
-    left: x,
-    top: y,
-    width: 0,
-    height: 0,
-    opacity: 0,
-    pointerEvents: "none",
-    border: 0,
-    padding: 0,
-  };
-  return (
-    <DropdownMenu
-      menuLabel={menuLabel}
-      placement="bottom-start"
-      flipToSide={false}
-      trigger={({ ref, onClick, onKeyDown }) => (
-        <button
-          ref={(el) => {
-            triggerRef.current = el;
-            if (typeof ref === "function") ref(el);
-          }}
-          type="button"
-          aria-hidden="true"
-          tabIndex={-1}
-          style={anchorStyle}
-          onClick={onClick}
-          onKeyDown={onKeyDown}
-        />
-      )}
-      items={items}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    />
-  );
-}
+const FreeMenu = FilePaneMenu;
 
 /**
  * 布局编辑模式的区域把手：拖动交换位置（指针），方向键微调最近一层分割比例（键盘）。

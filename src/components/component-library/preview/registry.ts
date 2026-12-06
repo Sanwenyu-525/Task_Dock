@@ -191,6 +191,13 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     interaction: "display-only",
   },
   {
+    componentId: PREVIEW_COMPONENT_ID.ExpandableSideNavigation,
+    load: () => import("../../ui/ExpandableSideNavigation"),
+    name: "ExpandableSideNavigation",
+    interaction: "interactive",
+    playground: false,
+  },
+  {
     componentId: PREVIEW_COMPONENT_ID.EmptyState,
     load: () => import("../../ui/EmptyState"),
     name: "EmptyState",
@@ -282,6 +289,14 @@ export const PREVIEW_REGISTRATIONS: PreviewRegistration[] = [
     name: "FileList",
     interaction: "interactive",
     playground: false,
+  },
+  {
+    componentId: PREVIEW_COMPONENT_ID.FilePaneMenu,
+    load: () => import("../../files/FilePaneMenu"),
+    name: "FilePaneMenu",
+    interaction: "interactive",
+    playground: false,
+    cardPreview: false,
   },
   {
     componentId: PREVIEW_COMPONENT_ID.ClipboardItemCard,

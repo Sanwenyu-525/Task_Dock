@@ -51,14 +51,16 @@ const CONTROLLED_BUSINESS_PREVIEWS = [
   "Toast",
   "WorkbenchThemeMenu",
   "ShelfPanel",
+  "FilePaneMenu",
 ];
 
 describe("Preview Scenario 完整性", () => {
-  it("38 个组件按稳定 ID 唯一登记，名称仅作显示", () => {
+  it("公共与受控业务组件按稳定 ID 唯一登记，名称仅作显示", () => {
     const entries = Object.values(PREVIEW_REGISTRY);
-    expect(entries).toHaveLength(38);
-    expect(new Set(entries.map((entry) => entry.componentId)).size).toBe(38);
-    expect(new Set(entries.map((entry) => entry.name)).size).toBe(38);
+    const expected = componentNames().length + CONTROLLED_BUSINESS_PREVIEWS.length;
+    expect(entries).toHaveLength(expected);
+    expect(new Set(entries.map((entry) => entry.componentId)).size).toBe(expected);
+    expect(new Set(entries.map((entry) => entry.name)).size).toBe(expected);
     for (const entry of entries) {
       expect(PREVIEW_REGISTRY[entry.componentId], entry.name).toBe(entry);
     }

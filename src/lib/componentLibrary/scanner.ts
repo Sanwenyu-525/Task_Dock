@@ -40,6 +40,7 @@ export interface ScanReport {
   truncated: boolean;
   budgetExceeded: boolean;
   framework: string;
+  assetCounts?: { "react-component": number; hook: number; style: number };
   skippedReasons: Record<string, number>;
   errors: string[];
 }
@@ -166,7 +167,7 @@ export async function scanLocalProject(
     }
 
     report.filesParsed = parsed.filesParsed;
-    report.filesSkipped = Math.max(report.filesSkipped, parsed.filesSkipped);
+    report.filesSkipped += parsed.filesSkipped;
     report.reusedFiles = parsed.reusedFiles;
     report.declarations = parsed.declarations;
     report.importsResolved = parsed.importsResolved;
@@ -174,10 +175,17 @@ export async function scanLocalProject(
     report.skippedReasons = parsed.skippedReasons;
     report.errors.push(...parsed.errors);
     report.budgetExceeded = parsed.budgetExceeded;
+    report.assetCounts = {
+      "react-component": parsed.components.filter((asset) => asset.assetType === "react-component").length,
+      hook: parsed.components.filter((asset) => asset.assetType === "hook").length,
+      style: parsed.components.filter((asset) => asset.assetType === "style").length,
+    };
+    report.componentsFound = report.assetCounts["react-component"];
+    report.tokensFound = parsed.tokens.length;
 
     const truncated = prepared.truncated || parsed.budgetExceeded;
     const status: "succeeded" | "partial" =
-      truncated || report.errors.length || parsed.components.length === 0
+      truncated || report.errors.length || (parsed.components.length === 0 && parsed.tokens.length === 0)
         ? "partial"
         : "succeeded";
     onProgress?.({ phase: "commit", done: prepared.files.length, total: prepared.files.length });
@@ -199,24 +207,31 @@ export async function scanLocalProject(
       truncated,
       errors: [
         ...report.errors,
+        ...(prepared.truncated ? ["扫描范围达到文件、深度或总量上限，覆盖不完整"] : []),
         ...(parsed.budgetExceeded ? ["扫描时间预算耗尽，已按 partial 提交"] : []),
+        ...(parsed.components.length === 0 && parsed.tokens.length === 0 ? ["未识别到支持的资产；不能据此断言项目没有资产"] : []),
       ].slice(0, 50),
       components: payloadComponents,
-      tokens: parsed.tokens.slice(0, 4000),
+      tokens: parsed.tokens,
+      report: { ...report, truncated },
     });
 
-    report.componentsFound = parsed.components.length;
     report.tokensFound = parsed.tokens.length;
     report.truncated = truncated;
     report.durationMs = Math.round(performance.now() - startedAt);
 
     return {
       result,
-      components: parsed.components.length,
+      components: report.componentsFound,
       tokens: parsed.tokens.length,
       truncated,
       cancelled: false,
-      warnings: [...report.errors],
+      warnings: [
+        ...report.errors,
+        ...(prepared.truncated ? ["扫描范围达到文件、深度或总量上限，覆盖不完整"] : []),
+        ...(parsed.budgetExceeded ? ["扫描时间预算耗尽，已保留已发布索引"] : []),
+        ...(parsed.components.length === 0 && parsed.tokens.length === 0 ? ["未识别到支持的资产，结果不完整"] : []),
+      ],
       report,
     };
   } finally {

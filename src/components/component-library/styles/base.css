@@ -11,8 +11,16 @@
   padding: var(--space-4) var(--space-5) 0;
 }
 
-.cl-root > .page-header {
+.cl-root > .ui-page-header {
   flex: 0 0 auto;
+}
+
+.cl-tab-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
 }
 
 .cl-toolbar {
@@ -30,6 +38,52 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--color-border-default);
+  flex-wrap: wrap;
+}
+
+.cl-tabsbar:has(.cl-coverage-summary[open]) {
+  align-items: flex-start;
+}
+
+.cl-tabsbar .cl-coverage-summary {
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
+.cl-tabsbar .cl-coverage-summary summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-inline-start: auto;
+  min-block-size: var(--space-8);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  list-style: none;
+}
+
+.cl-coverage-summary summary::-webkit-details-marker { display: none; }
+.cl-coverage-summary[open] summary svg:last-child { transform: rotate(180deg); }
+.cl-coverage-summary summary:is(:hover, :focus-visible) {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+.cl-coverage-summary summary:focus-visible { box-shadow: var(--focus-ring); }
+.cl-tabsbar .cl-coverage-summary dl {
+  justify-content: flex-end;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  margin-block-start: var(--space-1);
+}
+
+.cl-result-count {
+  border-inline-start: 1px solid var(--color-border-default);
+  padding-inline-start: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cl-muted {

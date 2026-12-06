@@ -3,15 +3,10 @@
 //! 负责场景切换、受控值、尺寸/主题、完整预览入口与 Props Playground；
 //! 真实渲染交给 PreviewStage，避免页面层复制组件逻辑。
 
-import { useMemo, useState } from "react";
 import { Maximize2 } from "lucide-react";
 
 import type { BuiltinComponentMeta } from "../../../lib/componentLibrary/manifestTypes";
 import { t, type MessageKey } from "../../../i18n";
-import {
-  defaultEditableValues,
-  initialEditableValues,
-} from "../../../lib/componentLibrary/previewState";
 import { Select, StatusBadge } from "../../ui";
 import PropsPlayground from "../PropsPlayground";
 import FullPreview from "./FullPreview";
@@ -19,11 +14,9 @@ import PreviewStage from "./PreviewStage";
 import {
   PREVIEW_SIZE_OPTIONS,
   PREVIEW_THEME_OPTIONS,
-  usePreviewTheme,
-  type PreviewSize,
-  type PreviewThemeMode,
 } from "./PreviewHost";
-import { findScenario, type PreviewRegistryEntry } from "./registry";
+import type { PreviewRegistryEntry } from "./registry";
+import { usePreviewSession } from "./usePreviewSession";
 
 export default function PreviewWorkbench({
   component,
@@ -32,29 +25,8 @@ export default function PreviewWorkbench({
   component: BuiltinComponentMeta;
   entry: PreviewRegistryEntry;
 }) {
-  const initialScenario = entry.scenarios[0];
-  const [scenarioId, setScenarioId] = useState(initialScenario.scenarioId);
-  const [values, setValues] = useState<Record<string, unknown>>(() =>
-    initialEditableValues(component, initialScenario.initialProps),
-  );
-  const [size, setSize] = useState<PreviewSize>("auto");
-  const [fullOpen, setFullOpen] = useState(false);
-  const { mode: theme, setMode: setTheme } = usePreviewTheme("auto");
-
-  const scenario = findScenario(entry, scenarioId);
-  const previewProps = useMemo(
-    () => ({ ...scenario.initialProps, ...values }),
-    [scenario.initialProps, values],
-  );
-
-  const changeScenario = (nextId: string) => {
-    const next = findScenario(entry, nextId);
-    setScenarioId(next.scenarioId);
-    setValues(initialEditableValues(component, next.initialProps));
-  };
-
-  const changeTheme = (next: string) => setTheme(next as PreviewThemeMode);
-  const changeSize = (next: string) => setSize(next as PreviewSize);
+  const session = usePreviewSession(component, entry);
+  const { scenarioId, scenario, values, size, theme, fullOpen, previewProps } = session;
 
   return (
     <section className="cl-detail-section cl-preview-workbench" aria-label={`${component.name} ${t("cl.preview.title")}`}>
@@ -66,25 +38,17 @@ export default function PreviewWorkbench({
         <div className="cl-preview-head-actions">
           <label className="cl-preview-control">
             <span>{t("cl.preview.theme")}</span>
-            <select value={theme} onChange={(event) => changeTheme(event.target.value)} aria-label={t("cl.preview.themeAria")}>
-              {PREVIEW_THEME_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {t(option.labelKey as MessageKey)}
-                </option>
-              ))}
-            </select>
+            <Select value={theme} onChange={session.setTheme}
+              options={PREVIEW_THEME_OPTIONS.map(option => ({ value: option.value, label: t(option.labelKey as MessageKey) }))}
+              ariaLabel={t("cl.preview.themeAria")} size="sm" block />
           </label>
           <label className="cl-preview-control">
             <span>{t("cl.preview.size")}</span>
-            <select value={size} onChange={(event) => changeSize(event.target.value)} aria-label={t("cl.preview.sizeAria")}>
-              {PREVIEW_SIZE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {t(option.labelKey as MessageKey)}
-                </option>
-              ))}
-            </select>
+            <Select value={size} onChange={session.setSize}
+              options={PREVIEW_SIZE_OPTIONS.map(option => ({ value: option.value, label: t(option.labelKey as MessageKey) }))}
+              ariaLabel={t("cl.preview.sizeAria")} size="sm" block />
           </label>
-          <button type="button" className="btn sm" onClick={() => setFullOpen(true)}>
+          <button type="button" className="btn sm" onClick={() => session.setFullOpen(true)}>
             <Maximize2 size={14} aria-hidden="true" />
             {t("cl.preview.full")}
           </button>
@@ -95,7 +59,7 @@ export default function PreviewWorkbench({
         <div className="cl-scenario-select">
           <Select
             value={scenarioId}
-            onChange={changeScenario}
+            onChange={session.setScenario}
             options={entry.scenarios.map((item) => ({ value: item.scenarioId, label: item.title }))}
             ariaLabel={t("cl.preview.scenarioAria")}
             size="sm"
@@ -132,10 +96,13 @@ export default function PreviewWorkbench({
           component={component}
           scenario={scenario}
           props={previewProps}
-          onPropChange={(name, next) => setValues((prev) => ({ ...prev, [name]: next }))}
+          onPropChange={session.setValue}
           size={size}
           theme={theme}
           showFeedback
+          events={session.events}
+          onEvent={session.logEvent}
+          onClearEvents={session.clearEvents}
         />
       )}
 
@@ -143,9 +110,9 @@ export default function PreviewWorkbench({
         <PropsPlayground
           component={component}
           values={values}
-          onChange={(name, next) => setValues((prev) => ({ ...prev, [name]: next }))}
-          onReset={() => setValues(defaultEditableValues(component, scenario.initialProps))}
-          onResetScenario={() => setValues(initialEditableValues(component, scenario.initialProps))}
+          onChange={session.setValue}
+          onReset={session.resetDefaults}
+          onResetScenario={session.resetScenario}
           scenarioTitle={scenario.title}
         />
       ) : null}
@@ -156,16 +123,19 @@ export default function PreviewWorkbench({
           component={component}
           scenario={scenario}
           scenarioId={scenarioId}
-          onScenarioChange={changeScenario}
+          onScenarioChange={session.setScenario}
           props={previewProps}
-          onPropChange={(name, next) => setValues((prev) => ({ ...prev, [name]: next }))}
-          onReset={() => setValues(defaultEditableValues(component, scenario.initialProps))}
-          onResetScenario={() => setValues(initialEditableValues(component, scenario.initialProps))}
+          onPropChange={session.setValue}
+          onReset={session.resetDefaults}
+          onResetScenario={session.resetScenario}
           size={size}
-          onSizeChange={setSize}
+          onSizeChange={session.setSize}
           theme={theme}
-          onThemeChange={setTheme}
-          onClose={() => setFullOpen(false)}
+          onThemeChange={session.setTheme}
+          onClose={() => session.setFullOpen(false)}
+          events={session.events}
+          onEvent={session.logEvent}
+          onClearEvents={session.clearEvents}
         />
       ) : null}
     </section>

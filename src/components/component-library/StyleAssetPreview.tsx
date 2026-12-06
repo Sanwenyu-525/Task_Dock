@@ -30,6 +30,10 @@ export default function StyleAssetPreview({ asset, interactive = false, onAction
   const variant = asset.variants.find((item) => item.id === variantId) ?? asset.variants[0];
   const size = asset.sizes.find((item) => item.id === sizeId) ?? asset.sizes[0];
 
+  if (asset.previewCapability === "metadata-only") {
+    return <pre className="cl-source-code" data-style-source={asset.source}><code>{asset.selector}{" {\n"}{asset.declarations ?? ""}{"\n}"}</code></pre>;
+  }
+
   function handle(message: string) {
     if (interactive) onAction?.(message);
   }

@@ -7,7 +7,7 @@
 // - `src/styles-tokens.css` / `src/styles-themes.css` 的静态 Token；
 // - `scripts/style-assets.mjs` 登记的公共样式资产。
 //
-// 生成物：`src/lib/componentLibrary/builtinManifest.generated.ts`。
+// 生成物：`src/lib/componentLibrary/` 下的轻目录、详情分片与完整清单兼容入口。
 //
 // 设计约束：
 // - 不再只读取 `src/components/ui/index.ts` 的 25 个公共导出；
@@ -21,7 +21,7 @@
 //   node scripts/component-manifest.mjs --check    # 漂移检查（退出码 1 表示需重生成）
 
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -29,6 +29,9 @@ import ts from "typescript";
 import { COMPONENT_LIBRARY_CONFIG } from "./component-library.config.mjs";
 import { discoverComponentAssets } from "./component-discovery.mjs";
 import { buildStyleAssets } from "./style-assets.mjs";
+import { attachCuratedCss, discoverCssAssets } from "./component-style-discovery.mjs";
+import { renderManifestOutputs } from "./component-manifest-output.mjs";
+import { writeManifestOutputs } from "./component-manifest-files.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UI_DIR = join(ROOT, "src/components/ui");
@@ -460,13 +463,33 @@ function buildTokens() {
 
 function buildManifest() {
   const discovery = discoverComponentAssets();
-  const styleAssets = buildStyleAssets();
-  const tokens = buildTokens();
+  const reviews = new Map();
+  for (const file of ["modules-a-f.json", "workbench.json", "desktop.json"]) {
+    const modules = JSON.parse(readSource(join(ROOT, "scripts/component-purposes", file)));
+    for (const [path, symbols] of Object.entries(modules)) {
+      for (const [name, review] of Object.entries(symbols)) {
+        const key = path + "#" + name;
+        if (reviews.has(key)) throw new Error("重复的组件用途记录 " + key);
+        reviews.set(key, review);
+      }
+    }
+  }
+  for (const asset of discovery.assets) {
+    const review = reviews.get(asset.modulePath + "#" + asset.name);
+    if (review) [asset.purpose, asset.purposeSummary] = review;
+  }
+  const css = discoverCssAssets();
+  for (const rule of css.styleAssets) {
+    const description = COMPONENT_LIBRARY_CONFIG.styleDescriptions[rule.source]?.[rule.selector];
+    if (description) rule.description = description;
+  }
+  const styleAssets = [...attachCuratedCss(buildStyleAssets(), css.styleAssets), ...css.styleAssets];
+  const tokens = css.tokens;
 
   const publicAssets = discovery.assets.filter(
     (asset) => asset.visibility === "public" && asset.isReactComponent,
   );
-  // 兼容旧消费者：`components` 保持 25 个公开可预览组件；全量资产在 `assets`。
+  // 兼容旧消费者：`components` 保持公开可预览组件子集；全量资产在 `assets`。
   const components = publicAssets.map((asset) => ({
     id: asset.id,
     sourceKey: asset.sourceKey,
@@ -520,11 +543,22 @@ function buildManifest() {
 
   const hash = createHash("sha256");
   hash.update(discovery.inputHash);
+  hash.update(JSON.stringify([...reviews]));
+  hash.update(css.inputHash);
   hash.update(readSource(TOKENS_PATH));
   hash.update(readSource(THEMES_PATH));
   hash.update(JSON.stringify(COMPONENT_LIBRARY_CONFIG));
   hash.update(JSON.stringify(styleAssets));
   hash.update(COMPONENT_LIBRARY_CONFIG.scannerVersion);
+  // 真实场景缩略缓存也必须随 Adapter/场景/宿主变化失效；生成的缓存映射不参与自身指纹。
+  const hashPreviews = (dir) => {
+    for (const item of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(dir, item.name);
+      if (item.isDirectory()) hashPreviews(path);
+      else if (/\.(ts|tsx|css)$/.test(item.name) && !/\.(test|generated)\./.test(item.name)) hash.update(readSource(path));
+    }
+  };
+  hashPreviews(join(ROOT, "src/components/component-library/preview"));
 
   return {
     meta: {
@@ -536,6 +570,7 @@ function buildManifest() {
         .digest("hex")
         .slice(0, 16),
       scannerVersion: COMPONENT_LIBRARY_CONFIG.scannerVersion,
+      thumbnailComponents: COMPONENT_LIBRARY_CONFIG.thumbnailComponents.map((key) => `taskdock:${key}`),
       counts: {
         components: components.length,
         assets: discovery.assets.length,
@@ -567,35 +602,17 @@ function countBy(items, keyOf) {
 }
 
 function renderTypeScript(manifest) {
-  const json = JSON.stringify(manifest, null, 2);
-  return `// 由 scripts/component-manifest.mjs 生成，请勿手改。
-// 重新生成：node scripts/component-manifest.mjs
-// 事实源：scripts/component-library.config.mjs、TypeScript TypeChecker、全局样式与 Token。
-
-import type { BuiltinManifest } from "./manifestTypes";
-
-export const BUILTIN_MANIFEST: BuiltinManifest = ${json} as const;
-`;
+  return renderManifestOutputs(manifest);
 }
 
 function main() {
   const check = process.argv.includes("--check");
   const manifest = buildManifest();
-  const output = renderTypeScript(manifest);
+  const rendered = renderTypeScript(manifest);
+  try { writeManifestOutputs(dirname(OUT_PATH), rendered, { check }); }
+  catch (error) { console.error(error.message); process.exit(1); }
 
   if (check) {
-    let current = "";
-    try {
-      current = readSource(OUT_PATH);
-    } catch {
-      console.error("组件 Manifest 缺失，请运行 node scripts/component-manifest.mjs");
-      process.exit(1);
-    }
-    const normalize = (text) => text.replace(/"generatedAt": "[^"]*"/, '"generatedAt": "__DATE__"');
-    if (normalize(current) !== normalize(output)) {
-      console.error("组件 Manifest 与源码不同步，请运行 node scripts/component-manifest.mjs");
-      process.exit(1);
-    }
     console.log(
       `组件 Manifest 已同步：${manifest.meta.counts.assets} 个资产 / ` +
         `${manifest.meta.counts.reactComponents} 个 React 组件 / ${manifest.meta.counts.tokens} 个 Token`,
@@ -603,7 +620,6 @@ function main() {
     return;
   }
 
-  writeFileSync(OUT_PATH, output, "utf8");
   console.log(
     `已生成 ${OUT_PATH.replace(ROOT + "\\", "").replace(ROOT + "/", "")}：` +
       `${manifest.meta.counts.assets} 个资产 / ${manifest.meta.counts.reactComponents} 个 React 组件 / ` +

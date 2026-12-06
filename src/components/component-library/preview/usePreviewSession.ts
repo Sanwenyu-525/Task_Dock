@@ -2,7 +2,7 @@
 //!
 //! 不渲染 UI，只把场景、Props、尺寸、主题、完整预览开关与事件日志收敛成单一对象。
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { BuiltinComponentMeta } from "../../../lib/componentLibrary/manifestTypes";
 import {
@@ -20,6 +20,7 @@ import type { PreviewLogEntry } from "./types";
 export interface PreviewSession {
   scenarioId: string;
   scenario: ReturnType<typeof findScenario>;
+  scenarios: PreviewRegistryEntry["scenarios"];
   values: Record<string, unknown>;
   previewProps: Record<string, unknown>;
   size: PreviewSize;
@@ -49,6 +50,7 @@ export function usePreviewSession(
   const [size, setSize] = useState<PreviewSize>("auto");
   const [fullOpen, setFullOpen] = useState(false);
   const [events, setEvents] = useState<PreviewLogEntry[]>([]);
+  const eventSequence = useRef(0);
   const { mode: theme, setMode: setTheme } = usePreviewTheme("auto");
 
   const scenario = findScenario(entry, scenarioId);
@@ -64,12 +66,14 @@ export function usePreviewSession(
   };
 
   const logEvent = useCallback((message: string) => {
-    setEvents((prev) => [{ id: prev.length + 1, text: message }, ...prev].slice(0, 12));
+    const id = ++eventSequence.current;
+    setEvents((prev) => [{ id, text: message }, ...prev].slice(0, 12));
   }, []);
 
   return {
     scenarioId,
     scenario,
+    scenarios: entry.scenarios,
     values,
     previewProps,
     size,

@@ -1647,6 +1647,12 @@
       "组合回收站统计、筛选列表、文件详情、还原冲突与永久删除，供用户管理系统回收站内容。"
     ]
   },
+  "src/components/files/TextFontSizeControl.tsx": {
+    "TextFontSizeControl": [
+      "actions",
+      "在文件预览和文本编辑器工具栏显示当前阅读字号。A- 调用 onStep(-1)，A+ 调用 onStep(1)，每次调节 1 像素，范围 11–20。字号未知或控件禁用时两个按钮均禁用，到达上下限时禁用对应方向。鼠标调节时可保留编辑焦点。"
+    ]
+  },
   "src/components/files/TransferConflictDialog.tsx": {
     "TransferConflictDialog": [
       "feedback",

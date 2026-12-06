@@ -60,7 +60,10 @@ describe("内置组件 Manifest", () => {
 
   it("公开组件均有稳定 ID 的预览注册；受控业务预览也对应真实资产", () => {
     const publicIds = BUILTIN_MANIFEST.components.map((item) => item.id).sort();
-    for (const id of publicIds) expect(PREVIEW_REGISTRY_BY_ID[id], id).toBeTruthy();
+    for (const id of publicIds) {
+      expect(PREVIEW_REGISTRY_BY_ID[id], id).toBeTruthy();
+      expect(["interactive", "display"]).toContain(BUILTIN_MANIFEST.components.find((asset) => asset.id === id)?.previewCapability);
+    }
     const controlledBusinessIds = [
       "taskdock:src/components/files/FileList.tsx#FileList",
       "taskdock:src/components/clipboard/ClipboardItemCard.tsx#ClipboardItemCard",
@@ -69,6 +72,7 @@ describe("内置组件 Manifest", () => {
       "taskdock:src/components/Toast.tsx#Toast",
       "taskdock:src/workbench/WorkbenchThemeMenu.tsx#WorkbenchThemeMenu",
       "taskdock:src/components/shelf/ShelfPanel.tsx#ShelfPanel",
+      "taskdock:src/components/files/FilePaneMenu.tsx#FilePaneMenu",
     ];
     const registeredIds = Object.keys(PREVIEW_REGISTRY_BY_ID).sort();
     expect(registeredIds).toHaveLength(publicIds.length + controlledBusinessIds.length);
@@ -101,7 +105,7 @@ describe("内置组件 Manifest", () => {
       (asset) => asset.id === "taskdock:src/components/Toast.tsx#ToastItem",
     );
     expect(toastItem?.category).toBe("unknown");
-    const allowed = new Set(["basic", "composite", "layout", "business", "internal", "page", "unknown"]);
+    const allowed = new Set(["basic", "composite", "layout", "navigation", "feedback", "business", "internal", "page", "unknown"]);
     for (const asset of BUILTIN_MANIFEST.assets) {
       expect(allowed.has(asset.category), asset.id).toBe(true);
       expect(["detected", "configured", "user"]).toContain(asset.catalogOrigin);
@@ -110,9 +114,11 @@ describe("内置组件 Manifest", () => {
 
   it("样式资产选择器来自真实源码，且不冒充 React 组件", () => {
     expect(BUILTIN_MANIFEST.styleAssets.length).toBeGreaterThan(0);
+    const sources = new Map<string, string>();
+    const normalizeCss = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
     for (const style of BUILTIN_MANIFEST.styleAssets) {
-      const source = readFileSync(resolve(ROOT, style.source), "utf8");
-      expect(source.includes(style.selector), `${style.selector} in ${style.source}`).toBe(true);
+      if (!sources.has(style.source)) sources.set(style.source, normalizeCss(readFileSync(resolve(ROOT, style.source), "utf8")));
+      expect(sources.get(style.source)?.includes(normalizeCss(style.selector)), `${style.selector} in ${style.source}`).toBe(true);
       expect(style.id).not.toMatch(/#[A-Z]/);
     }
   });
@@ -125,5 +131,30 @@ describe("内置组件 Manifest", () => {
       expect(categories.has(token.category)).toBe(true);
       expect(existsSync(resolve(ROOT, token.source))).toBe(true);
     }
+  });
+  it("全 src 索引包含通知、分组、窗口与全局 Hook，局部样式和主题值可溯源", () => {
+    for (const path of ["src/notifications/NotificationCard.tsx", "src/components/shelf/ShelfGroupManager.tsx", "src/workspace/ProjectLayoutEditor.tsx"]) {
+      expect(BUILTIN_MANIFEST.assets.some((asset) => asset.modulePath === path), path).toBe(true);
+    }
+    expect(BUILTIN_MANIFEST.hooks.some((hook) => String(hook.modulePath).startsWith("src/hooks/") && Boolean(hook.signature))).toBe(true);
+    const scoped = BUILTIN_MANIFEST.styleAssets.filter((asset) => asset.source === "src/components/files/files.css");
+    expect(scoped.length).toBeGreaterThan(10);
+    expect(scoped.every((asset) => asset.scope === "module" && asset.declarations && asset.lineStart)).toBe(true);
+    expect(BUILTIN_MANIFEST.tokens.some((token) => token.name === "--color-agent-operation")).toBe(true);
+    expect(BUILTIN_MANIFEST.tokens.some((token) => token.scope === "module")).toBe(true);
+    expect(BUILTIN_MANIFEST.tokens.some((token) => (token.themeValues?.length ?? 0) > 1)).toBe(true);
+    expect(BUILTIN_MANIFEST.meta.coverage?.assets).toBe(BUILTIN_MANIFEST.assets.length);
+    expect(BUILTIN_MANIFEST.meta.coverage?.reactComponents).toBe(BUILTIN_MANIFEST.assets.length);
+  });
+
+  it("使用约束与私有组件宿主关系来自实际源码", () => {
+    const search = BUILTIN_MANIFEST.assets.find((asset) => asset.name === "SearchField");
+    expect(search?.usageNotes).toContain("不负责过滤、请求、防抖");
+    const menu = BUILTIN_MANIFEST.assets.find((asset) => asset.id === "taskdock:src/components/files/FilePane.tsx#FreeMenu");
+    expect(menu?.hostComponentId).toBe("taskdock:src/components/files/FilePaneMenu.tsx#FilePaneMenu");
+    const pane = BUILTIN_MANIFEST.assets.find((asset) => asset.id === "taskdock:src/components/files/FilePane.tsx#FilePane");
+    expect(pane?.hostPreviewKind).toBe("partial");
+    const panes = BUILTIN_MANIFEST.assets.filter((asset) => asset.name === "FilePane");
+    expect(panes.map((asset) => asset.id)).toEqual(["taskdock:src/components/files/FilePane.tsx#FilePane"]);
   });
 });

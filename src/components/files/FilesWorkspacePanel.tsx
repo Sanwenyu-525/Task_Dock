@@ -9,6 +9,7 @@
 //!   文件路径并以「复制」语义投递到命中的分栏——外部来源默认不删用户源文件；
 //! - Agent/其他模块入口：`openFilesWorkspacePath`（本文件导出）显式打开目录。
 
+import FilesWorkspaceToolbar from "./FilesWorkspaceToolbar";
 import { TransferConflictDialog } from "./TransferConflictDialog";
 import type { FsTransferDecision } from "../../lib/contracts/models/file-workspace";
 import {
@@ -49,10 +50,8 @@ import {
   Copy,
   Move,
   Scissors,
-  Trash2,
   Archive,
   Eye,
-  Globe,
 } from "lucide-react";
 
 import DropdownMenu, { type DropdownMenuItem } from "../ui/DropdownMenu";
@@ -2586,86 +2585,16 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   return (
     <div className={`fw-root${source === "recycle" ? " is-recycle-source" : ""}`} ref={rootRef}>
       {/* 顶部工具栏（不重复 Shell 既有功能） */}
-      <header className="fw-toolbar">
-        <div className="fw-toolbar-title">
-          <span className="fw-toolbar-glyph" aria-hidden="true">
-            {source === "recycle" ? <Trash2 size={18} strokeWidth={1.75} /> : <FolderTree size={18} strokeWidth={1.75} />}
-          </span>
-          <span className="fw-toolbar-name">
-            {source === "recycle" ? t("fw.recycle.title") : t("fw.title")}
-          </span>
-          {/* 回收站是全局视图：仍显示项目标识，但不提供服务层作用域切换。 */}
-          {source === "recycle" && project && (
-            <span className="fw-toolbar-project" data-tip={project.rootPath || undefined}>
-              <FolderOpen size={12} aria-hidden="true" />
-              {project.name}
-            </span>
-          )}
-          {/* 文件现场作用域切换：只切浏览现场，不清空顶栏项目选择。 */}
-          {source === "files" && (
-            <div
-              className="fw-source-switch fw-scope-switch"
-              role="tablist"
-              aria-label={t("fw.scope.switchLabel")}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={projectScoped}
-                className={`fw-source-btn fw-scope-btn${projectScoped ? " is-active" : ""}`}
-                disabled={!project}
-                data-tip={project?.rootPath || t("fw.scope.noProject")}
-                onClick={() => {
-                  scopeTouchedRef.current = true;
-                  setViewScope("project");
-                }}
-              >
-                <FolderOpen size={12} aria-hidden="true" />
-                <span className="fw-scope-btn-label">
-                  {project ? `${t("fw.scope.project")} · ${project.name}` : t("fw.scope.project")}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={!projectScoped}
-                className={`fw-source-btn fw-scope-btn${projectScoped ? "" : " is-active"}`}
-                data-tip={t("fw.scope.globalHint")}
-                onClick={() => {
-                  scopeTouchedRef.current = true;
-                  setViewScope("global");
-                }}
-              >
-                <Globe size={12} aria-hidden="true" />
-                <span className="fw-scope-btn-label">{t("fw.scope.global")}</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="fw-source-switch" role="tablist" aria-label={t("fw.recycle.sourceSwitch")}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={source === "files"}
-            className={`fw-source-btn${source === "files" ? " is-active" : ""}`}
-            onClick={() => setSource("files")}
-          >
-            <FolderOpen size={12} aria-hidden="true" />
-            {t("fw.recycle.sourceFiles")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={source === "recycle"}
-            className={`fw-source-btn${source === "recycle" ? " is-active" : ""}`}
-            onClick={() => setSource("recycle")}
-          >
-            <Trash2 size={12} aria-hidden="true" />
-            {t("fw.recycle.sourceRecycle")}
-          </button>
-        </div>
-
+      <FilesWorkspaceToolbar
+        source={source}
+        project={project}
+        projectScoped={projectScoped}
+        onScope={(scope) => {
+          scopeTouchedRef.current = true;
+          setViewScope(scope);
+        }}
+        onSource={setSource}
+      >
         {/* 垃圾桶拖放落点紧邻「文件/回收站」导航（架构 §2.5.4）；打开回收站
             由上面的 Tabs 负责，组件只承担拖放删除语义。回收站数据源下没有文件拖拽。 */}
         {source === "files" && <TrashDropTarget enabled />}
@@ -2881,7 +2810,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           />
           </div>
         </div>
-      </header>
+      </FilesWorkspaceToolbar>
 
       {/* 布局编辑模式：只在编辑期间占用一条窄提示栏，退出即恢复普通浏览 */}
       {layoutEditMode && (
