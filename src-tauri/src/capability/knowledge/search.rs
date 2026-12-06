@@ -48,6 +48,76 @@ pub fn search_in_conn(
     limit: u32,
     offset: u32,
 ) -> AppResult<KnowledgeSearchPage> {
+    search_scoped_in_conn(
+        conn,
+        query,
+        kb_ids,
+        source_kind,
+        project_id,
+        if project_id.is_some() {
+            "project"
+        } else {
+            "all"
+        },
+        limit,
+        offset,
+    )
+}
+
+/// 明确查询意图：all 供管理检索；global/project 供界面与执行层共用。
+#[allow(clippy::too_many_arguments)]
+pub fn search_scoped_impl(
+    db: &Db,
+    query: &str,
+    kb_ids: &[String],
+    source_kind: Option<&str>,
+    project_id: Option<&str>,
+    scope: &str,
+    limit: u32,
+    offset: u32,
+) -> AppResult<KnowledgeSearchPage> {
+    db.with_read(|conn| {
+        search_scoped_in_conn(
+            conn,
+            query,
+            kb_ids,
+            source_kind,
+            project_id,
+            scope,
+            limit,
+            offset,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn search_scoped_in_conn(
+    conn: &Connection,
+    query: &str,
+    kb_ids: &[String],
+    source_kind: Option<&str>,
+    project_id: Option<&str>,
+    scope: &str,
+    limit: u32,
+    offset: u32,
+) -> AppResult<KnowledgeSearchPage> {
+    let project_id = normalize_project_ref(project_id);
+    match scope {
+        "project" if project_id.is_none() => {
+            return Err(AppError::Validation("项目检索需要 projectId".into()))
+        }
+        "global" | "project" | "all" | "unowned" => {}
+        _ => {
+            return Err(AppError::Validation(
+                "检索作用域必须为 global|project|all|unowned".into(),
+            ))
+        }
+    }
+    if scope == "project" {
+        super::super::check_project(conn, project_id)?;
+    }
+    // 全局查询不得因传入项目编号或空 kbIds 变成全量管理查询。
+    let project_id = if scope == "project" { project_id } else { None };
     let q = query.trim();
     if q.is_empty() {
         return Err(AppError::Validation("搜索关键词不能为空".into()));
@@ -68,6 +138,13 @@ pub fn search_in_conn(
     );
 
     let mut kb_filter = String::new();
+    let global_filter = if scope == "global" {
+        " AND kb.kind='personal' AND kb.project_id IS NULL AND kb.workspace_id IS NULL"
+    } else if scope == "unowned" {
+        " AND kb.kind IN ('project','workspace') AND kb.project_id IS NULL AND kb.workspace_id IS NULL"
+    } else {
+        ""
+    };
     if !kb_ids.is_empty() {
         // 显式编号必须接在 ?1..?7 之后：匿名 ? 会与后面的 ?6/?7 复用编号，
         // 造成参数个数与绑定值不一致（SQLite InvalidParameterCount）。
@@ -98,7 +175,7 @@ pub fn search_in_conn(
                 WHERE d.status = 'indexed' \
                   AND (?4 IS NULL OR d.source_kind = ?4) \
                   AND (?5 IS NULL OR {hit_scope}) \
-                  AND (c.content LIKE ?3 ESCAPE '\\' OR d.title LIKE ?3 ESCAPE '\\'){kb_filter} \
+                  AND (c.content LIKE ?3 ESCAPE '\\' OR d.title LIKE ?3 ESCAPE '\\'){kb_filter}{global_filter} \
              ), ranked AS ( \
                 SELECT *, ROW_NUMBER() OVER ( \
                     PARTITION BY doc_id ORDER BY body_match ASC, ordinal ASC \
@@ -186,7 +263,7 @@ pub fn search_in_conn(
              WHERE d.status='indexed' \
                AND (?1 IS NULL OR d.source_kind = ?1) \
                AND (?2 IS NULL OR {count_scope}) \
-               AND (c.content LIKE ?3 ESCAPE '\\' OR d.title LIKE ?3 ESCAPE '\\')",
+               AND (c.content LIKE ?3 ESCAPE '\\' OR d.title LIKE ?3 ESCAPE '\\'){global_filter}",
         );
         if !kb_ids.is_empty() {
             count_sql.push_str(&format!(

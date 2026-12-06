@@ -4,7 +4,7 @@
 //! Skill 工作台 v118：Adapter 三态分离、文件树分页、预览分支、发现型编辑确认、
 //! 完整 raw 保存、partial 扫描状态与空态入口。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkillFileNode } from "../../lib/contracts/models/capability-workspace";
 
@@ -26,6 +26,7 @@ const api = vi.hoisted(() => ({
   capabilitySkillSetScope: vi.fn(),
   capabilitySkillDelete: vi.fn(),
   workspaceProjectList: vi.fn(),
+  agentMcpList: vi.fn(),
 }));
 
 const picker = vi.hoisted(() => ({ pickFolder: vi.fn() }));
@@ -239,7 +240,8 @@ function resetMocks(rows = [summaryS1, summaryS2, summaryS3]) {
   api.capabilitySkillSetScope.mockImplementation(async (id: string, scope: string) => ({ ...summaryS1, id, scope }));
   api.capabilitySkillDelete.mockResolvedValue(true);
   api.capabilitySkillImport.mockResolvedValue({ ...summaryS1, id: "s9", name: "新技能" });
-  api.workspaceProjectList.mockResolvedValue({ projects: [] });
+  api.workspaceProjectList.mockResolvedValue({ projects: [{ id: "p1", name: "项目甲", status: "active" }] });
+  api.agentMcpList.mockResolvedValue([{ id: "registered-id", agent_id: "adapter-id", display_name: "已注册代理", revoked_at: null }]);
 }
 
 function treeRow(name: string): HTMLElement {
@@ -253,6 +255,46 @@ beforeEach(() => resetMocks());
 afterEach(cleanup);
 
 describe("SkillsSection v118", () => {
+  it.each([
+    ["项目", "项目甲", "p1", null, null],
+    ["工作区", "项目甲", null, "p1", null],
+    ["Agent", "已注册代理", null, null, "registered-id"],
+  ] as const)("调整%s作用域须提交选中的真实 ID", async (label, target, project, workspace, agent) => {
+    render(<SkillsSection />);
+    const selects = await screen.findAllByRole("combobox", { name: "调整作用域" });
+    fireEvent.click(selects[0]);
+    fireEvent.click(screen.getByRole("option", { name: label }));
+    expect(api.capabilitySkillSetScope).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("combobox", { name: "作用域目标" }));
+    fireEvent.click(await screen.findByRole("option", { name: target }));
+    await waitFor(() => expect(api.capabilitySkillSetScope).toHaveBeenCalledWith(
+      "s1", project ? "project" : workspace ? "workspace" : "agent", project, workspace, agent,
+    ));
+  });
+
+  it("指定项目扫描只枚举所选项目的根", async () => {
+    render(<SkillsSection />);
+    await screen.findByText("SKILL.md");
+    expect((screen.getByRole("button", { name: "扫描所选项目" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("combobox", { name: "扫描项目" }));
+    fireEvent.click(screen.getByRole("option", { name: "项目甲" }));
+    fireEvent.click(screen.getByRole("button", { name: "扫描所选项目" }));
+    expect(api.capabilitySkillScan).toHaveBeenCalledWith(expect.objectContaining({
+      projectIds: ["p1"], scanAllProjects: false, includeUserRoots: false, customRootIds: [],
+    }));
+  });
+
+  it("旧搜索响应晚于新搜索时保留当前列表", async () => {
+    let finish!: (value: unknown[]) => void;
+    api.capabilitySkillList.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    api.capabilitySkillList.mockResolvedValue([{ ...summaryS1, id: "current", name: "当前结果" }]);
+    render(<SkillsSection />);
+    fireEvent.change(screen.getByPlaceholderText(/搜索 Skill/), { target: { value: "当前" } });
+    await screen.findAllByText("当前结果");
+    await act(async () => finish([{ ...summaryS1, name: "过时结果" }]));
+    expect(screen.queryAllByText("过时结果")).toHaveLength(0);
+  });
+
   it("Adapter 安装/接入/授权三态独立展示，未核实 Agent 明确标注", async () => {
     render(<SkillsSection />);
     await screen.findAllByText("演示技能");

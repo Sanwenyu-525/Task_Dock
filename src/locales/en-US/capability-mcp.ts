@@ -9,6 +9,7 @@ export const messages = {
 
   // Overview
   "cap.mcp.tab.overview": "Overview",
+  "cap.mcp.outcome.indeterminate": "Outcome unknown; the call may have taken effect",
   "cap.mcp.tab.history": "Debug & call history",
   "cap.mcp.serverInfo": "Server info",
   "cap.mcp.counts": "Capabilities",

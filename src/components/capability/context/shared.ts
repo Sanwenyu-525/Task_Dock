@@ -31,6 +31,13 @@ export const EMPTY_CONFIG: CapabilityContextConfig = {
   rules: "",
 };
 
+export function profileToDraft(profile: CapabilityContextProfile): ContextDraft {
+  return { id: profile.id, name: profile.name, description: profile.description,
+    projectId: profile.projectId ?? "", scopeKind: profile.scopeKind,
+    orphanProjectId: profile.orphanProjectId ?? null, isDefault: profile.isDefault,
+    config: { ...profile.config } };
+}
+
 /** 归属徽标色调。 */
 export function scopeTone(scopeKind: CapabilityContextProfile["scopeKind"]): StatusTone {
   if (scopeKind === "orphaned") return "warning";

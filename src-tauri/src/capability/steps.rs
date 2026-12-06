@@ -18,6 +18,12 @@ use super::{check_text, truncate_chars};
 
 const MAX_STEP_OUTPUT_CHARS: usize = 8000;
 
+#[derive(Clone, Copy)]
+pub enum KnowledgeExecutionScope<'a> {
+    Global,
+    Project(&'a str),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -113,13 +119,44 @@ pub fn execute_step(
     previous: &[(String, Value)],
     approval: Option<&str>,
 ) -> AppResult<StepExecution> {
+    execute_step_scoped(
+        db,
+        run_id,
+        step,
+        previous,
+        approval,
+        KnowledgeExecutionScope::Global,
+    )
+}
+
+pub fn execute_step_scoped(
+    db: &Db,
+    run_id: &str,
+    step: &CapabilityStep,
+    previous: &[(String, Value)],
+    approval: Option<&str>,
+    scope: KnowledgeExecutionScope<'_>,
+) -> AppResult<StepExecution> {
     let started = std::time::Instant::now();
+    let (project_id, search_scope) = match scope {
+        KnowledgeExecutionScope::Global => (None, "global"),
+        KnowledgeExecutionScope::Project(project) => (Some(project), "project"),
+    };
     match step {
         CapabilityStep::KnowledgeSearch {
             kb_ids,
             query,
             limit,
-        } => match super::knowledge::search_impl(db, query, kb_ids, None, None, *limit, 0) {
+        } => match super::knowledge::search_scoped_impl(
+            db,
+            query,
+            kb_ids,
+            None,
+            project_id,
+            search_scope,
+            *limit,
+            0,
+        ) {
             Ok(page) => Ok(StepExecution::succeeded(
                 json!({
                     "query": page.query,
@@ -221,11 +258,9 @@ fn execute_mcp_step(
                     &risk_level,
                 ));
             };
-            if report.is_error {
+            if !report.ok || report.is_error || report.error.is_some() || outcome.error.is_some() {
                 return Ok(StepExecution::failed(
-                    report
-                        .error
-                        .unwrap_or_else(|| "MCP 工具返回 isError=true".into()),
+                    report.error.or(outcome.error).unwrap_or_else(|| "MCP 工具调用未成功".into()),
                     duration_ms,
                     &risk_level,
                 ));
@@ -266,10 +301,9 @@ fn execute_mcp_step(
             risk_level,
             approval: None,
         }),
-        // `error`：参数非法等确定性失败记 failed；其余风险等级下调用结果可能不明，
-        // 记 indeterminate，交由运行层决定是否停止，且不自动重试。
+        // 结果是否未知由传输层的发送/响应证据判定，不能按工具风险等级猜测。
         _ => {
-            let indeterminate = risk_level != "low";
+            let indeterminate = outcome.status == "indeterminate";
             Ok(StepExecution {
                 status: if indeterminate {
                     "indeterminate".to_string()

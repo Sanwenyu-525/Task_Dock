@@ -65,7 +65,7 @@ export default function McpToolsTab({ server, tools, onCallCompleted }: McpTools
       </div>
 
       {selectedTool ? (
-        <McpCallDebugger server={server} tool={selectedTool} onCallCompleted={onCallCompleted} />
+        <McpCallDebugger key={selectedTool.name} server={server} tool={selectedTool} onCallCompleted={onCallCompleted} />
       ) : null}
     </div>
   );

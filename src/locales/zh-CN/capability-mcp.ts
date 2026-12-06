@@ -9,6 +9,7 @@ export const messages = {
 
   // 概览
   "cap.mcp.tab.overview": "概览",
+  "cap.mcp.outcome.indeterminate": "结果未知，调用可能已经生效",
   "cap.mcp.tab.history": "调试与调用历史",
   "cap.mcp.serverInfo": "Server 信息",
   "cap.mcp.counts": "能力数量",

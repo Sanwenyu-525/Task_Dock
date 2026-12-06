@@ -9,6 +9,7 @@ import { FolderInput, FolderPlus, FolderSearch, Layers3 } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
 import type { SkillSummary } from "../../../lib/bridge";
 import { EmptyState, SearchField, Select, StatusBadge, Switch } from "../../ui";
+import type { SkillScanReportV2 } from "../../../lib/contracts/models/capability-workspace";
 import { SCOPE_ORDER, rowScope, type SkillRow } from "./types";
 
 interface SkillInstanceListProps {
@@ -29,7 +30,7 @@ interface SkillInstanceListProps {
   onImport: () => void;
   onScanAll: () => void;
   onAddCustomRoot: () => void;
-  staleScanId: string | null;
+  scanReport: SkillScanReportV2 | null;
   conflicts: Set<string>;
 }
 
@@ -55,11 +56,12 @@ export default function SkillInstanceList({
   onImport,
   onScanAll,
   onAddCustomRoot,
-  staleScanId,
+  scanReport,
   conflicts,
 }: SkillInstanceListProps) {
   const { t } = useLocale();
 
+  const scannedRoots = new Set(scanReport?.roots.map(root => root.sourceRootId));
   const groups = new Map<string, SkillRow[]>();
   for (const row of rows) {
     const key = row.packageId ?? row.id;
@@ -145,7 +147,7 @@ export default function SkillInstanceList({
               </div>
             ) : null}
             {groupRows.map((row) => {
-              const stale = staleScanId !== null && row.lastScanId !== staleScanId;
+              const stale = Boolean(scanReport && row.sourceRootId && scannedRoots.has(row.sourceRootId) && row.lastScanId !== scanReport.scanId);
               const hasParseError = Boolean(row.parseError);
               const conflict = conflicts.has(row.name) || row.nameConflict;
               return (

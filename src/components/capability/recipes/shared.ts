@@ -101,9 +101,6 @@ export function validateRecipe(
 
   steps.forEach((step, index) => {
     if (step.type === "knowledge_search") {
-      if (step.kbIds.length === 0) {
-        issues.push({ stepIndex: index, message: t("cap.recipe.validation.kbRequired") });
-      }
       if (!step.query.trim()) {
         issues.push({ stepIndex: index, message: t("cap.recipe.validation.queryRequired") });
       }

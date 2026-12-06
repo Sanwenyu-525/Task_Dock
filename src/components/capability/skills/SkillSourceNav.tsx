@@ -19,7 +19,7 @@ import type {
   SkillScanReportV2,
   SkillScanRunRecord,
 } from "../../../lib/contracts/models/capability-workspace";
-import { Checkbox, StatusBadge, Switch } from "../../ui";
+import { Checkbox, Select, StatusBadge, Switch, type SelectOption } from "../../ui";
 import { SCOPE_ORDER, rootStatusTone, supportTone } from "./types";
 
 interface SkillSourceNavProps {
@@ -29,6 +29,9 @@ interface SkillSourceNavProps {
   lastReport: SkillScanReportV2 | null;
   activeAgentId: string | null;
   onSelectAgent: (agentId: string | null) => void;
+  projects: SelectOption[];
+  scanProject: string;
+  onScanProjectChange: (id: string) => void;
   scanBusy: boolean;
   onScanAll: () => void;
   onScanSelected: () => void;
@@ -59,6 +62,7 @@ export default function SkillSourceNav({
   lastReport,
   activeAgentId,
   onSelectAgent,
+  projects, scanProject, onScanProjectChange,
   scanBusy,
   onScanAll,
   onScanSelected,
@@ -188,6 +192,7 @@ export default function SkillSourceNav({
           <FolderSearch size={13} />
           <span>{t("cap.skill.rootsTitle")}</span>
         </div>
+        <p className="cap-muted">{t("cap.skill.scanRange")}</p>
         <div className="sk-nav-scan-actions">
           <Checkbox
             checked={includeUserRoots}
@@ -202,10 +207,14 @@ export default function SkillSourceNav({
           >
             <FolderSearch size={12} /> {t("cap.skill.scanAll")}
           </button>
+          <Select value={scanProject} options={projects} size="sm"
+            ariaLabel={t("cap.skill.scanProject")} placeholder={t("cap.skill.scanProject")}
+            onChange={onScanProjectChange}
+          />
           <button
             type="button"
             className="btn sm"
-            disabled={scanBusy}
+            disabled={scanBusy || !scanProject}
             onClick={onScanSelected}
           >
             <ShieldCheck size={12} /> {t("cap.skill.scanSelected")}

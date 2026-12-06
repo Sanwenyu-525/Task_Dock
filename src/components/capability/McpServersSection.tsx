@@ -5,7 +5,7 @@
 //! - Client 端（TaskDock 连外部 Server）在本页新增/测试/调用，风险授权以后端策略为准。
 //! 工具返回内容按不可信数据展示，不自动执行。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Plug, Plus, RefreshCw, Settings2, Trash2 } from "lucide-react";
 import {
   agentMcpStatus,
@@ -35,12 +35,26 @@ interface EnvRow {
   hasValue: boolean;
 }
 
-export default function McpServersSection() {
+export default function McpServersSection({ active = true }: { active?: boolean } = {}) {
   const { t } = useLocale();
   const [sideStatus, setSideStatus] = useState<McpStatus | null>(null);
   const [servers, setServers] = useState<ExternalMcpServer[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [testReport, setTestReport] = useState<McpConnectionReport | null>(null);
+  const [tested, setTested] = useState<{ id: string; report: McpConnectionReport } | null>(null);
+  const listGeneration = useRef(0);
+  const testGeneration = useRef(0);
+  const selection = useRef<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const selectServer = useCallback((id: string | null) => {
+    if (selection.current === id) return;
+    selection.current = id;
+    testGeneration.current++;
+    setSelectedId(id);
+    setTesting(false);
+    setTested(null);
+    setError(null);
+    setNotice(null);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +77,7 @@ export default function McpServersSection() {
   );
 
   const load = useCallback(async (keepSelection = true) => {
+    const generation = ++listGeneration.current;
     setLoading(true);
     setError(null);
     try {
@@ -70,29 +85,30 @@ export default function McpServersSection() {
         capabilityMcpServersList(),
         agentMcpStatus().catch(() => null),
       ]);
+      if (generation !== listGeneration.current) return;
       setServers(nextServers);
       setSideStatus(nextStatus);
-      setSelectedId((previous) => {
-        if (keepSelection && previous && nextServers.some((item) => item.id === previous)) {
-          return previous;
-        }
-        return nextServers[0]?.id ?? null;
-      });
+      if (!keepSelection || !nextServers.some(item => item.id === selection.current)) {
+        selectServer(nextServers[0]?.id ?? null);
+      }
     } catch (e) {
-      setError(errorMessage(e));
+      if (generation === listGeneration.current) setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (generation === listGeneration.current) setLoading(false);
     }
-  }, []);
+  }, [selectServer]);
 
   useEffect(() => {
-    void load(false);
-  }, [load]);
-
-  // 切换 Server 时清空上一次连接测试结果；调试会话与历史由详情面板自行持有。
-  useEffect(() => {
-    setTestReport(null);
-  }, [selectedId]);
+    if (active) {
+      setTesting(false);
+      setTested(null);
+      void load();
+    }
+    return () => {
+      listGeneration.current++;
+      testGeneration.current++;
+    };
+  }, [active, load]);
 
   function openCreate() {
     setFormName("");
@@ -143,7 +159,7 @@ export default function McpServersSection() {
       }
       setNotice(t("cap.mcp.saved"));
       setDialog(null);
-      setSelectedId(saved.id);
+      selectServer(saved.id);
       await load(true);
     } catch (e) {
       setError(errorMessage(e));
@@ -154,12 +170,15 @@ export default function McpServersSection() {
 
   async function test() {
     if (!selected) return;
-    setBusy(true);
+    const generation = ++testGeneration.current;
+    const current = () => generation === testGeneration.current && selection.current === selected.id;
+    setTesting(true);
     setError(null);
-    setTestReport(null);
+    setTested(null);
     try {
       const report = await capabilityMcpServerTest(selected.id);
-      setTestReport(report);
+      if (!current()) return;
+      setTested({ id: selected.id, report });
       if (report.ok) {
         setNotice(
           t("cap.mcp.testOk", {
@@ -170,9 +189,9 @@ export default function McpServersSection() {
       }
       await load(true);
     } catch (e) {
-      setError(errorMessage(e));
+      if (current()) setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      if (current()) setTesting(false);
     }
   }
 
@@ -182,7 +201,7 @@ export default function McpServersSection() {
     try {
       await capabilityMcpServerDelete(selected.id);
       setDeleteOpen(false);
-      setSelectedId(null);
+      selectServer(null);
       setNotice(t("cap.mcp.deleted"));
       await load(false);
     } catch (e) {
@@ -294,15 +313,17 @@ export default function McpServersSection() {
           servers={servers}
           selectedId={selectedId}
           loading={loading}
-          onSelect={setSelectedId}
+          onSelect={selectServer}
           onAdd={openCreate}
         />
 
         {selected ? (
           <McpDetailPanel
+            key={selected.id}
+            active={active}
             server={selected}
-            busy={busy}
-            testReport={testReport}
+            busy={busy || testing}
+            testReport={tested?.id === selected.id ? tested.report : null}
             onTest={() => void test()}
             onEdit={openEdit}
             onExport={() => setExportOpen(true)}

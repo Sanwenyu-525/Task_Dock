@@ -4,7 +4,7 @@
 //! 能力配方工作台（E2 · v118）：prepare 阻断即停、逐步确认带授权令牌调 run、
 //! 取消入口、运行历史展示步骤输出与 indeterminate 区分。
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -31,6 +31,7 @@ import RecipesSection from "./RecipesSection";
 
 const summary = {
   id: "r1",
+  recipeRevision: "revision-1",
   name: "周报流程",
   description: "检索上周进展并汇总",
   projectId: null,
@@ -43,6 +44,7 @@ const summary = {
 
 const recipeDetail = {
   id: "r1",
+  recipeRevision: "revision-1",
   name: "周报流程",
   description: "检索上周进展并汇总",
   projectId: null,
@@ -56,6 +58,7 @@ const recipeDetail = {
 
 const blockedPlan = {
   recipeId: "r1",
+  recipeRevision: "revision-1",
   projectId: null,
   scopeKind: "global" as const,
   blocked: true,
@@ -67,6 +70,7 @@ const blockedPlan = {
 
 const confirmPlan = {
   recipeId: "r1",
+  recipeRevision: "revision-1",
   projectId: null,
   scopeKind: "global" as const,
   blocked: false,
@@ -148,7 +152,7 @@ function resetMocks(plan: unknown) {
   api.capabilityRecipeRun.mockResolvedValue(runningRun);
   api.capabilityRecipeCancel.mockResolvedValue({ ...runningRun, status: "cancelled" });
   api.capabilityRecipeRuns.mockResolvedValue(runsPage);
-  api.capabilityRecipeRunGet.mockResolvedValue(indeterminateRun);
+  api.capabilityRecipeRunGet.mockImplementation(async (id: string) => id === "run-2" ? runningRun : indeterminateRun);
   api.capabilityPickerOptions.mockResolvedValue({
     knowledgeBases: [{ id: "kb1", name: "产品手册", scope: "project" }],
     skills: [],
@@ -196,11 +200,11 @@ describe("RecipesSection v118", () => {
     await waitFor(() => {
       expect(api.capabilityRecipeRun).toHaveBeenCalledWith("r1", null, [
         { index: 0, authorizationId: "auth-1" },
-      ]);
+      ], "revision-1");
     });
   });
 
-  it("运行中可取消，取消后不继续启动后续步骤", async () => {
+  it("启动返回运行身份后可请求取消，并展示后端取消结果", async () => {
     resetMocks(confirmPlan);
     render(<RecipesSection />);
     await openRecipe();
@@ -231,5 +235,163 @@ describe("RecipesSection v118", () => {
     });
     expect(await screen.findByText(/部分完成，结果未知/)).toBeTruthy();
     expect(screen.getByText(/可能已产生外部副作用/)).toBeTruthy();
+  });
+});
+
+describe("配方草稿与异步身份回归", () => {
+  it("其他窗口修改已保存配方时不沿用旧计划运行，重新选择可载入最新版本", async () => {
+    render(<RecipesSection />);
+    await openRecipe();
+    api.capabilityRecipeGet.mockResolvedValue({ ...recipeDetail, recipeRevision: "revision-2", updatedAt: "2026-12-06T00:00:00Z", name: "外部修改" });
+    api.capabilityRecipePrepareRun.mockResolvedValue({ ...blockedPlan, recipeRevision: "revision-2" });
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    await screen.findByText(/配方已在其他窗口修改/);
+    expect(api.capabilityRecipeRun).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByText("周报流程")[0].closest("button")!);
+    await screen.findByDisplayValue("外部修改");
+  });
+
+  it("移动后的保存参数按新顺序提交，前端 editorId 不进入后端契约", async () => {
+    api.capabilityRecipeGet.mockResolvedValue({ ...recipeDetail, steps: [
+      ...recipeDetail.steps, { ...recipeDetail.steps[0], args: { q: "第二步" } },
+    ] });
+    render(<RecipesSection />);
+    await openRecipe();
+    fireEvent.change(screen.getAllByLabelText("参数 JSON 编辑器")[0], { target: { value: '{"q":"第一步修改"}' } });
+    fireEvent.click(screen.getAllByRole("button", { name: "下移" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(api.capabilityRecipeSave).toHaveBeenCalledWith(expect.objectContaining({ steps: [
+      { ...recipeDetail.steps[0], args: { q: "第二步" } },
+      { ...recipeDetail.steps[0], args: { q: "第一步修改" } },
+    ] })));
+  });
+
+  it("隐藏再显示刷新列表和候选时不覆盖脏配方", async () => {
+    const view = render(<RecipesSection active />);
+    await openRecipe();
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "本地草稿" } });
+    view.rerender(<RecipesSection active={false} />);
+    api.capabilityRecipeList.mockClear();
+    api.capabilityPickerOptions.mockClear();
+    view.rerender(<RecipesSection active />);
+    await waitFor(() => expect(api.capabilityRecipeList).toHaveBeenCalled());
+    expect(api.capabilityPickerOptions).toHaveBeenCalled();
+    expect((screen.getByLabelText("名称") as HTMLInputElement).value).toBe("本地草稿");
+  });
+
+  it("移动和删除步骤时参数草稿及校验错误随步骤身份移动", async () => {
+    api.capabilityRecipeGet.mockResolvedValue({ ...recipeDetail, steps: [
+      ...recipeDetail.steps,
+      { ...recipeDetail.steps[0], args: { q: "第二步" } },
+    ] });
+    render(<RecipesSection />);
+    await openRecipe();
+    fireEvent.change(screen.getAllByLabelText("参数 JSON 编辑器")[0], { target: { value: "{bad" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText(/参数 JSON 不合法/);
+    fireEvent.click(screen.getAllByRole("button", { name: "下移" })[0]);
+    const editors = screen.getAllByLabelText("参数 JSON 编辑器") as HTMLTextAreaElement[];
+    expect(editors[0].value).toContain("第二步");
+    expect(editors[1].value).toBe("{bad");
+    expect(within(editors[1].closest(".rcp-step") as HTMLElement).getByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "删除步骤" })[0]);
+    expect((screen.getByLabelText("参数 JSON 编辑器") as HTMLTextAreaElement).value).toBe("{bad");
+  });
+
+  it("脏草稿切换新建需确认，取消保留原值", async () => {
+    render(<RecipesSection />);
+    await openRecipe();
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "未保存名称" } });
+    fireEvent.click(screen.getByRole("button", { name: "新建配方" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect((screen.getByLabelText("名称") as HTMLInputElement).value).toBe("未保存名称");
+  });
+
+  it("未保存编辑禁止 prepare；保存后运行使用保存版本并在再次编辑时废弃确认", async () => {
+    resetMocks(confirmPlan);
+    render(<RecipesSection />);
+    await openRecipe();
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "新版本" } });
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    await act(async () => {});
+    expect(api.capabilityRecipePrepareRun).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(api.capabilityRecipeSave).toHaveBeenCalled());
+    await waitFor(() => expect((screen.getByRole("button", { name: "保存" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    await screen.findByRole("button", { name: /确认并继续/ });
+    fireEvent.change(screen.getByLabelText("参数 JSON 编辑器"), { target: { value: '{"q":"再改参数"}' } });
+    expect(screen.queryByRole("button", { name: /确认并继续/ })).toBeNull();
+    expect(api.capabilityRecipeRun).not.toHaveBeenCalled();
+  });
+
+  it("保存后参数使用规范化结果，重开不会恢复旧参数文本", async () => {
+    api.capabilityRecipeSave.mockResolvedValue({ ...recipeDetail, steps: [{ ...recipeDetail.steps[0], args: { q: "保存值" } }] });
+    render(<RecipesSection />);
+    await openRecipe();
+    fireEvent.change(screen.getByLabelText("参数 JSON 编辑器"), { target: { value: '{"q":"输入值"}' } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect((screen.getByLabelText("参数 JSON 编辑器") as HTMLTextAreaElement).value).toContain("保存值"));
+  });
+
+  it("隐藏页不轮询，重新激活刷新当前运行，终态停止轮询", async () => {
+    resetMocks({ ...confirmPlan, steps: [] });
+    const view = render(<RecipesSection active />);
+    await openRecipe();
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    await screen.findByRole("button", { name: /取消运行/ });
+    view.rerender(<RecipesSection active={false} />);
+    api.capabilityRecipeRunGet.mockClear();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)); });
+    expect(api.capabilityRecipeRunGet).not.toHaveBeenCalled();
+    api.capabilityRecipeRunGet.mockResolvedValue({ ...runningRun, status: "succeeded", steps: [{ ...runningRun.steps[0], status: "succeeded" }] });
+    view.rerender(<RecipesSection active />);
+    await waitFor(() => expect(api.capabilityRecipeRunGet).toHaveBeenCalledWith("run-2"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /取消运行/ })).toBeNull());
+  });
+
+  it("取消状态下仍在执行的步骤继续观察到后端最终落盘输出", async () => {
+    resetMocks({ ...confirmPlan, steps: [] });
+    api.capabilityRecipeCancel.mockResolvedValue({ ...runningRun, status: "cancelled" });
+    render(<RecipesSection />);
+    await openRecipe();
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消运行" }));
+    await waitFor(() => expect(api.capabilityRecipeCancel).toHaveBeenCalled());
+    api.capabilityRecipeRunGet.mockResolvedValue({ ...runningRun, status: "cancelled", steps: [
+      { ...runningRun.steps[0], status: "succeeded", output: { text: "取消前已启动步骤最终输出" } },
+    ] });
+    expect(await screen.findByText(/取消前已启动步骤最终输出/, {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("取消前已发出的迟到 running 回包不能覆盖取消结果", async () => {
+    resetMocks({ ...confirmPlan, steps: [] });
+    let resolveOld!: (value: typeof runningRun) => void;
+    api.capabilityRecipeRunGet.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+    api.capabilityRecipeCancel.mockResolvedValue({ ...runningRun, status: "cancelled", steps: [{ ...runningRun.steps[0], status: "cancelled" }] });
+    render(<RecipesSection />);
+    await openRecipe();
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    const cancel = await screen.findByRole("button", { name: "取消运行" });
+    await waitFor(() => expect(api.capabilityRecipeRunGet).toHaveBeenCalled());
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "取消运行" })).toBeNull());
+    await act(async () => resolveOld(runningRun));
+    expect(screen.queryByRole("button", { name: "取消运行" })).toBeNull();
+  });
+
+  it("离开页面后的迟到 prepare 不恢复旧确认计划", async () => {
+    let resolvePrepare!: (value: typeof confirmPlan) => void;
+    api.capabilityRecipePrepareRun.mockImplementationOnce(() => new Promise((resolve) => { resolvePrepare = resolve; }));
+    const view = render(<RecipesSection active />);
+    await openRecipe();
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    await waitFor(() => expect(api.capabilityRecipePrepareRun).toHaveBeenCalled());
+    view.rerender(<RecipesSection active={false} />);
+    view.rerender(<RecipesSection active />);
+    await act(async () => resolvePrepare(confirmPlan));
+    expect(screen.queryByRole("button", { name: /确认并继续/ })).toBeNull();
+    expect(api.capabilityRecipeRun).not.toHaveBeenCalled();
   });
 });

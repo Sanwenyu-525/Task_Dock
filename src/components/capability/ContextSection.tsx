@@ -3,7 +3,7 @@
 //! 数据契约冻结：只调用 bridge v118 段的上下文命令；装配走后端 `capabilityContextPreview`，
 //! 本页不自行拼装上下文，也不修改 `agent_access::context` 权限逻辑。
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Copy, FileSearch, Trash2 } from "lucide-react";
 import {
   capabilityContextDelete,
@@ -11,16 +11,11 @@ import {
   capabilityContextGet,
   capabilityContextList,
   capabilityContextOrphanToGlobal,
-  capabilityContextPreview,
   capabilityContextSave,
   capabilityContextSetDefault,
-  capabilityContextTaskBindingGet,
-  capabilityContextTaskBindingSet,
   capabilityPickerOptions,
   workspaceProjectList,
-  type CapabilityAssemblyPreview,
   type CapabilityContextProfile,
-  type CapabilityContextTaskBinding,
   type CapabilityPickerOptions,
 } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
@@ -31,17 +26,10 @@ import ProfileList from "./context/ProfileList";
 import ResourceConfigPanel from "./context/ResourceConfigPanel";
 import AssemblyPreviewPanel from "./context/AssemblyPreviewPanel";
 import TaskBindingPanel from "./context/TaskBindingPanel";
-import { EMPTY_CONFIG, type ContextDraft } from "./context/shared";
+import { EMPTY_CONFIG, profileToDraft, type ContextDraft } from "./context/shared";
+import { useContextPreviewBinding } from "./context/useContextPreviewBinding";
 
-interface PreviewState {
-  data: CapabilityAssemblyPreview | null;
-  loading: boolean;
-  error: string | null;
-}
-
-const IDLE_PREVIEW: PreviewState = { data: null, loading: false, error: null };
-
-export default function ContextSection() {
+export default function ContextSection({ active = true }: { active?: boolean }) {
   const { t } = useLocale();
   const [profiles, setProfiles] = useState<CapabilityContextProfile[]>([]);
   const [options, setOptions] = useState<CapabilityPickerOptions | null>(null);
@@ -55,39 +43,51 @@ export default function ContextSection() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const [preview, setPreview] = useState<PreviewState>(IDLE_PREVIEW);
   const [query, setQuery] = useState("");
   const [maxChars, setMaxChars] = useState("4000");
 
-  const [binding, setBinding] = useState<CapabilityContextTaskBinding | null>(null);
-  const [bindingBusy, setBindingBusy] = useState(false);
+  const selectionEpoch = useRef(0);
+  const listRequest = useRef(0);
+  const initialized = useRef(false);
+  const draftRef = useRef(draft);
+  const dirtyRef = useRef(dirty);
+  draftRef.current = draft;
+  dirtyRef.current = dirty;
+  const related = useContextPreviewBinding(t, String(selectionEpoch.current), setError, setNotice);
+  const { preview, binding, selectedTaskId, bindingBusy, selectTask, saveBinding, unbind } = related;
 
   const [discardTarget, setDiscardTarget] = useState<{ target: string | null } | "new" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
+  useEffect(() => () => { selectionEpoch.current += 1; listRequest.current += 1; }, []);
+
   const loadProfiles = useCallback(async () => {
+    const request = ++listRequest.current;
     const next = await capabilityContextList();
-    setProfiles(next);
+    if (request === listRequest.current) setProfiles(next);
     return next;
   }, []);
 
   const load = useCallback(async () => {
+    const epoch = selectionEpoch.current;
     setLoading(true);
     setError(null);
     try {
-      const [nextProfiles, picked, projectResponse] = await Promise.all([
-        loadProfiles(),
-        capabilityPickerOptions(null).catch(() => null),
+      const profilesRequest = loadProfiles();
+      const request = listRequest.current;
+      const [nextProfiles, projectResponse] = await Promise.all([
+        profilesRequest,
         workspaceProjectList().catch(() => ({ projects: [] })),
       ]);
-      setProfiles(nextProfiles);
-      setOptions(picked);
+      if (epoch !== selectionEpoch.current || request !== listRequest.current) return;
       setProjects(projectResponse.projects.map((project) => ({ id: project.id, name: project.name })));
-      setSelectedId((previous) =>
-        previous && nextProfiles.some((item) => item.id === previous)
-          ? previous
-          : nextProfiles[0]?.id ?? null,
-      );
+      if (!initialized.current) {
+        initialized.current = true;
+        if (!draftRef.current) setSelectedId(nextProfiles[0]?.id ?? null);
+      } else if (draftRef.current?.id && !dirtyRef.current) {
+        const selected = nextProfiles.find((profile) => profile.id === draftRef.current?.id);
+        if (selected) setDraft(profileToDraft(selected));
+      }
     } catch (e) {
       setError(t("cap.ctx.loadError", { error: errorMessage(e) }));
     } finally {
@@ -96,47 +96,35 @@ export default function ContextSection() {
   }, [loadProfiles, t]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (active) void load();
+  }, [active, load]);
 
   // 草稿项目归属变化时，按项目作用域重新拉取选择器候选（后端据此校验归属）。
   useEffect(() => {
+    if (!active) return;
+    setOptions(null);
     const projectId = draft?.projectId || null;
     let cancelled = false;
     void capabilityPickerOptions(projectId)
       .then((picked) => {
         if (!cancelled) setOptions(picked);
       })
-      .catch(() => {
-        if (!cancelled) setOptions((current) => current);
+      .catch((e) => {
+        if (!cancelled) setError(t("cap.ctx.optionsError", { error: errorMessage(e) }));
       });
     return () => {
       cancelled = true;
     };
-  }, [draft?.projectId]);
+  }, [active, draft?.projectId, t]);
 
   const applyProfile = useCallback((profile: CapabilityContextProfile) => {
-    setDraft({
-      id: profile.id,
-      name: profile.name,
-      description: profile.description,
-      projectId: profile.projectId ?? "",
-      scopeKind: profile.scopeKind,
-      orphanProjectId: profile.orphanProjectId ?? null,
-      isDefault: profile.isDefault,
-      config: { ...profile.config },
-    });
+    setDraft(profileToDraft(profile));
     setDirty(false);
-    setPreview(IDLE_PREVIEW);
-    setBinding(null);
   }, []);
 
   useEffect(() => {
-    if (!selectedId) {
-      // 新建草稿（无 id）在切换时保留；已保存 Profile 取消选中则清空。
-      setDraft((current) => (current && !current.id ? current : null));
-      return;
-    }
+    if (!active || !selectedId || dirtyRef.current) return;
+    if (draftRef.current?.id === selectedId) return;
     let alive = true;
     setBusy(true);
     capabilityContextGet(selectedId)
@@ -146,9 +134,7 @@ export default function ContextSection() {
       .catch(() => {
         if (!alive) return;
         setError(t("cap.ctx.notFound"));
-        void loadProfiles().then((next) => {
-          if (alive) setProfiles(next);
-        });
+        void loadProfiles().catch((e) => { if (alive) setError(errorMessage(e)); });
       })
       .finally(() => {
         if (alive) setBusy(false);
@@ -156,7 +142,7 @@ export default function ContextSection() {
     return () => {
       alive = false;
     };
-  }, [selectedId, applyProfile, loadProfiles, t]);
+  }, [active, selectedId, applyProfile, loadProfiles, t]);
 
   // 草稿未保存时，关闭/刷新页面前浏览器原生兜底提示，不静默丢失草稿。
   useEffect(() => {
@@ -176,11 +162,13 @@ export default function ContextSection() {
   );
 
   function patchDraft(patch: Partial<ContextDraft>) {
+    related.reset();
     setDraft((current) => (current ? { ...current, ...patch } : current));
     setDirty(true);
   }
 
   function patchConfig(patch: Partial<ContextDraft["config"]>) {
+    related.reset();
     setDraft((current) =>
       current ? { ...current, config: { ...current.config, ...patch } } : current,
     );
@@ -189,11 +177,17 @@ export default function ContextSection() {
 
   /** 切换前草稿保护：有未保存修改时先弹确认，不静默丢失。 */
   function requestSelect(id: string | null) {
+    if (busy || (id !== null && id === selectedId)) return;
     if (dirty) {
       setDiscardTarget(id === null ? "new" : { target: id });
       return;
     }
-    setSelectedId(id);
+    if (id === null) startNew();
+    else {
+      selectionEpoch.current += 1;
+      related.reset();
+      setSelectedId(id);
+    }
   }
 
   function confirmDiscard() {
@@ -203,15 +197,17 @@ export default function ContextSection() {
     if (target === "new") {
       startNew();
     } else {
+      selectionEpoch.current += 1;
+      related.reset();
       setSelectedId(target?.target ?? null);
     }
   }
 
   function startNew() {
+    selectionEpoch.current += 1;
+    related.reset();
     setSelectedId(null);
     setDraft({ name: "", description: "", projectId: "", config: { ...EMPTY_CONFIG } });
-    setPreview(IDLE_PREVIEW);
-    setBinding(null);
     setDirty(true);
   }
 
@@ -221,6 +217,7 @@ export default function ContextSection() {
       setError(t("cap.ctx.nameRequired"));
       return;
     }
+    const epoch = selectionEpoch.current;
     setBusy(true);
     setError(null);
     try {
@@ -231,28 +228,32 @@ export default function ContextSection() {
         projectId: draft.projectId || null,
         config: draft.config,
       });
+      if (epoch !== selectionEpoch.current) return null;
       setNotice(t("cap.ctx.saved"));
-      setDirty(false);
-      const next = await loadProfiles();
-      setProfiles(next);
       setSelectedId(saved.id);
       applyProfile(saved);
+      void loadProfiles().catch((e) => setError(errorMessage(e)));
+      return saved;
     } catch (e) {
-      setError(t("cap.ctx.saveError", { error: errorMessage(e) }));
+      if (epoch === selectionEpoch.current) setError(t("cap.ctx.saveError", { error: errorMessage(e) }));
+      return null;
     } finally {
-      setBusy(false);
+      if (epoch === selectionEpoch.current) setBusy(false);
     }
   }
 
   async function duplicate() {
     if (!draft?.id) return;
+    const epoch = selectionEpoch.current;
     setBusy(true);
     setError(null);
     try {
       const copy = await capabilityContextDuplicate(draft.id);
+      if (epoch !== selectionEpoch.current) return;
       setNotice(t("cap.ctx.duplicated"));
-      const next = await loadProfiles();
-      setProfiles(next);
+      await loadProfiles();
+      selectionEpoch.current += 1;
+      related.reset();
       setSelectedId(copy.id);
       applyProfile(copy);
     } catch (e) {
@@ -268,12 +269,14 @@ export default function ContextSection() {
     setError(null);
     try {
       await capabilityContextDelete(draft.id);
+      selectionEpoch.current += 1;
       setDeleteOpen(false);
       setSelectedId(null);
       setDraft(null);
-      setPreview(IDLE_PREVIEW);
+      setDirty(false);
+      related.reset();
       setNotice(t("cap.ctx.deleted"));
-      setProfiles(await loadProfiles());
+      await loadProfiles();
     } catch (e) {
       setError(t("cap.ctx.deleteError", { error: errorMessage(e) }));
     } finally {
@@ -288,7 +291,9 @@ export default function ContextSection() {
     try {
       const saved = await capabilityContextOrphanToGlobal(draft.id);
       setNotice(t("cap.ctx.toGlobalDone"));
-      setProfiles(await loadProfiles());
+      await loadProfiles();
+      selectionEpoch.current += 1;
+      related.reset();
       setSelectedId(saved.id);
       applyProfile(saved);
     } catch (e) {
@@ -304,11 +309,15 @@ export default function ContextSection() {
     try {
       const saved = await capabilityContextSetDefault(id);
       setNotice(t("cap.ctx.setDefaultDone"));
-      setProfiles((current) =>
-        current.map((item) =>
-          item.id === saved.id ? { ...item, isDefault: saved.isDefault } : item,
-        ),
-      );
+      const sameScope = (item: { scopeKind?: CapabilityContextProfile["scopeKind"]; projectId?: string | null }) =>
+        (item.scopeKind ?? (item.projectId ? "project" : "global")) === saved.scopeKind &&
+        (item.projectId || null) === (saved.projectId || null);
+      setProfiles((current) => current.map((item) => item.id === saved.id
+        ? { ...item, isDefault: saved.isDefault }
+        : sameScope(item) ? { ...item, isDefault: false } : item));
+      setDraft((current) => current ? current.id === saved.id
+        ? { ...current, isDefault: saved.isDefault }
+        : sameScope(current) ? { ...current, isDefault: false } : current : current);
     } catch (e) {
       setError(t("cap.ctx.setDefaultError", { error: errorMessage(e) }));
     } finally {
@@ -317,67 +326,12 @@ export default function ContextSection() {
   }
 
   async function runPreview() {
-    if (!draft) return;
-    setPreview((current) => ({ ...current, loading: true, error: null }));
-    try {
-      const data = await capabilityContextPreview({
-        id: draft.id,
-        projectId: draft.projectId || null,
-        query: query.trim() || undefined,
-        maxChars: Number(maxChars) || undefined,
-      });
-      setPreview({ data, loading: false, error: null });
-    } catch (e) {
-      setPreview({ data: null, loading: false, error: t("cap.ctx.previewError", { error: errorMessage(e) }) });
-    }
-  }
-
-  async function selectTask(taskId: string) {
-    setBindingBusy(true);
-    setError(null);
-    try {
-      const bound = await capabilityContextTaskBindingGet(taskId);
-      setBinding(bound);
-    } catch (e) {
-      setError(errorMessage(e));
-      setBinding(null);
-    } finally {
-      setBindingBusy(false);
-    }
-  }
-
-  async function saveBinding(profileId: string) {
-    if (!binding) return;
-    setBindingBusy(true);
-    setError(null);
-    try {
-      const saved = await capabilityContextTaskBindingSet(
-        binding.taskId,
-        profileId,
-        binding.projectId,
-      );
-      setBinding(saved);
-      setNotice(t("cap.ctx.bindingSaved"));
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBindingBusy(false);
-    }
-  }
-
-  async function unbind() {
-    if (!binding) return;
-    setBindingBusy(true);
-    setError(null);
-    try {
-      await capabilityContextTaskBindingSet(binding.taskId, "", binding.projectId);
-      setBinding(null);
-      setNotice(t("cap.ctx.bindingCleared"));
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBindingBusy(false);
-    }
+    if (!draft || busy) return;
+    const epoch = selectionEpoch.current;
+    const saved = dirty || !draft.id ? await save() : null;
+    if (epoch !== selectionEpoch.current || ((dirty || !draft.id) && !saved)) return;
+    const profile = saved ? { ...saved, projectId: saved.projectId ?? "" } : draft;
+    await related.runPreview(profile, query, maxChars);
   }
 
   return (
@@ -410,7 +364,7 @@ export default function ContextSection() {
               hint={t("cap.ctx.emptyHint")}
               icon={<FileSearch size={18} />}
               action={
-                <button type="button" className="btn sm primary" onClick={startNew}>
+                <button type="button" className="btn sm primary" onClick={() => requestSelect(null)}>
                   {t("cap.ctx.new")}
                 </button>
               }
@@ -447,7 +401,7 @@ export default function ContextSection() {
                 </button>
                 {draft.id ? (
                   <>
-                    <button type="button" className="btn sm" disabled={busy} onClick={() => void duplicate()}>
+                    <button type="button" className="btn sm" disabled={busy || dirty} onClick={() => void duplicate()}>
                       <Copy size={12} aria-hidden="true" /> {t("cap.duplicate")}
                     </button>
                     <button type="button" className="btn sm" disabled={busy} onClick={() => setDeleteOpen(true)}>
@@ -471,13 +425,13 @@ export default function ContextSection() {
               <AssemblyPreviewPanel
                 t={t}
                 preview={preview.data}
-                loading={preview.loading}
+                loading={preview.loading || busy}
                 error={preview.error}
                 query={query}
                 maxChars={maxChars}
                 projectName={projectName(draft.projectId || null)}
-                onQueryChange={setQuery}
-                onMaxCharsChange={setMaxChars}
+                onQueryChange={(value) => { related.clearPreview(); setQuery(value); }}
+                onMaxCharsChange={(value) => { related.clearPreview(); setMaxChars(value); }}
                 onRun={() => void runPreview()}
               />
             </div>
@@ -495,6 +449,7 @@ export default function ContextSection() {
           tasks={options?.tasks ?? []}
           profiles={profiles}
           binding={binding}
+          selectedTaskId={selectedTaskId}
           busy={bindingBusy}
           onTaskSelect={selectTask}
           onSave={saveBinding}
@@ -505,7 +460,7 @@ export default function ContextSection() {
       <p className="cap-muted ctx-agent-note">{t("cap.ctx.agentAccessNote")}</p>
 
       <ConfirmDialog
-        open={discardTarget !== null}
+        open={active && discardTarget !== null}
         title={t("cap.ctx.discardTitle")}
         detail={t("cap.ctx.discardDetail")}
         busy={busy}
@@ -516,7 +471,7 @@ export default function ContextSection() {
       />
 
       <ConfirmDialog
-        open={deleteOpen}
+        open={active && deleteOpen}
         title={t("cap.ctx.deleteTitle", { name: draft?.name ?? "" })}
         detail={
           draft?.isDefault

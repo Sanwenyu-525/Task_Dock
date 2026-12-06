@@ -30,6 +30,11 @@ export const messages = {
 
   // ── Run checker ───────────────────────────────────────────────
   "cap.recipe.runChecker": "Run checker",
+  "cap.recipe.savedVersion": "Saved version: {version}",
+  "cap.recipe.saveBeforeRun": "Save your recipe changes before preparing and running the saved version.",
+  "cap.recipe.versionChanged": "The recipe changed in another window. Select it again to load the latest version before running.",
+  "cap.recipe.discardDetail": "This recipe has unsaved changes. Switching will discard the draft.",
+  "cap.recipe.kbScopeHint": "With no knowledge base selected, search the documents visible in the current run scope.",
   "cap.recipe.prepareTitle": "Run check result",
   "cap.recipe.selectProject": "Run project",
   "cap.recipe.globalScopeNote":

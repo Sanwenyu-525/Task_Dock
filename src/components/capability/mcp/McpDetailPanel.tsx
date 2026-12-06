@@ -1,7 +1,7 @@
 //! 右栏：Server 详情。头部为状态/启停/操作，下方按 SectionTabs 分区：
 //! 概览 / Tools / Resources / Prompts / 调试与调用历史。
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Database,
   History,
@@ -30,6 +30,7 @@ import McpHistoryTab from "./McpHistoryTab";
 type TabId = "overview" | "tools" | "resources" | "prompts" | "history";
 
 interface McpDetailPanelProps {
+  active: boolean;
   server: ExternalMcpServer;
   busy: boolean;
   testReport: McpConnectionReport | null;
@@ -51,7 +52,7 @@ function statusTone(status: ExternalMcpServer["status"], enabled: boolean): Stat
 }
 
 export default function McpDetailPanel({
-  server,
+  active, server,
   busy,
   testReport,
   onTest,
@@ -66,31 +67,34 @@ export default function McpDetailPanel({
   const [calls, setCalls] = useState<McpCallPage | null>(null);
   const [callsLoading, setCallsLoading] = useState(false);
 
+  const generation = useRef(0);
   const disabled = !server.enabled || server.status === "disabled";
 
   const loadCalls = useCallback(
     async (offset: number) => {
+      const request = ++generation.current;
       setCallsLoading(true);
       try {
         const page = await capabilityMcpCalls(server.id, offset, PAGE_SIZE);
+        if (generation.current !== request || page.items.some(row => row.serverId !== server.id)) return;
         setCalls((current) =>
           offset === 0 ? page : { ...page, items: [...(current?.items ?? []), ...page.items] },
         );
       } catch {
-        setCalls(null);
+        if (request === generation.current) setCalls(null);
       } finally {
-        setCallsLoading(false);
+        if (request === generation.current) setCallsLoading(false);
       }
     },
     [server.id],
   );
 
   useEffect(() => {
-    setCalls(null);
-    void loadCalls(0);
-  }, [loadCalls]);
+    if (active && tab === "history") void loadCalls(0);
+    return () => { generation.current++; };
+  }, [active, tab, loadCalls]);
 
-  const reloadCalls = useCallback(() => void loadCalls(0), [loadCalls]);
+  const invalidateCalls = useCallback(() => setCalls(null), []);
   const loadMore = useCallback(() => {
     if (!calls?.hasMore || callsLoading) return;
     void loadCalls(calls.items.length);
@@ -179,7 +183,7 @@ export default function McpDetailPanel({
         {tab === "overview" ? (
           <McpOverviewTab server={server} testReport={testReport} />
         ) : tab === "tools" ? (
-          <McpToolsTab server={server} tools={tools} onCallCompleted={reloadCalls} />
+          <McpToolsTab server={server} tools={tools} onCallCompleted={invalidateCalls} />
         ) : tab === "resources" ? (
           <McpResourcesTab resources={resources} />
         ) : tab === "prompts" ? (

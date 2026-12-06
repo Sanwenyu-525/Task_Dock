@@ -809,6 +809,38 @@ mod tests {
             && sc == "project"));
         assert!(rows.iter().all(|(_, _, _, sc)| *sc != "global"));
 
+        // 使用真实列表投影校验扫描来源，避免前端 Mock 补字段掩盖缺失。
+        let listed = skills::list_impl(&db, None, None, None, None).unwrap();
+        let codex = listed.iter().find(|s| s.name == "Beta").unwrap();
+        let codex_json = serde_json::to_value(codex).unwrap();
+        assert_eq!(codex_json["adapterId"], "codex");
+        assert_eq!(codex_json["sourceScope"], "project");
+        assert_eq!(codex_json["lastScanId"], report.scan_id);
+        let original_root_id = codex_json["sourceRootId"].clone();
+        assert!(report.roots.iter().any(|root| {
+            root.agent_id == "codex"
+                && root.source_root_id == codex_json["sourceRootId"].as_str().unwrap()
+        }));
+
+        // 来源目录仍在 p2，手工授权作用域改成 p1；只重扫 Codex 时保留该目标。
+        skills::set_scope_impl(&db, &codex.id, "project", Some("p1"), None, None).unwrap();
+        let mut selected = request(false, false, Some(vec!["p2".into()]));
+        selected.agent_ids = Some(vec!["codex".into()]);
+        let rescan = run_scan(&db, &data, &selected, None).unwrap();
+        let listed = skills::list_impl(&db, None, None, None, None).unwrap();
+        let codex = listed.iter().find(|s| s.name == "Beta").unwrap();
+        let claude = listed.iter().find(|s| s.name == "Alpha").unwrap();
+        assert_eq!(codex.project_id.as_deref(), Some("p1"));
+        assert_eq!(codex.scope, "project");
+        let codex_json = serde_json::to_value(codex).unwrap();
+        assert_eq!(codex_json["lastScanId"], rescan.scan_id);
+        assert_eq!(codex_json["sourceRootId"], original_root_id);
+        assert_eq!(
+            serde_json::to_value(claude).unwrap()["lastScanId"],
+            report.scan_id
+        );
+        assert!(rescan.roots.iter().all(|root| root.agent_id != "claude-code"));
+
         std::fs::remove_dir_all(data).ok();
         std::fs::remove_dir_all(p1).ok();
         std::fs::remove_dir_all(p2).ok();

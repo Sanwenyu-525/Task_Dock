@@ -28,6 +28,7 @@ export interface RunCheckerProps {
   plan: CapabilityRecipeRunPlan | null;
   prepareError: string | null;
   preparing: boolean;
+  savedVersion: string | null;
   runDetail: CapabilityRecipeRun | null;
   runs: CapabilityRecipeRunPage | null;
   running: boolean;
@@ -46,6 +47,7 @@ export default function RunChecker({
   plan,
   prepareError,
   preparing,
+  savedVersion,
   runDetail,
   runs,
   running,
@@ -61,6 +63,7 @@ export default function RunChecker({
     <div className="cap-detail rcp-checker">
       <div className="cap-card">
         <div className="cap-card-title">{t("cap.recipe.runChecker")}</div>
+        <p className="cap-muted">{t("cap.recipe.savedVersion", { version: savedVersion ?? "—" })}</p>
         {scopeKind === "global" ? (
           <p className="cap-muted">{t("cap.recipe.globalScopeNote")}</p>
         ) : null}
@@ -146,8 +149,8 @@ export default function RunChecker({
             <StatusBadge tone={runStatusTone(runDetail.status)} size="sm">
               {runStatusLabel(t, runDetail.status)}
             </StatusBadge>
-            {running ? (
-              <button type="button" className="btn sm" onClick={onCancelRun}>
+            {runDetail.status === "running" ? (
+              <button type="button" className="btn sm" disabled={busy} onClick={onCancelRun}>
                 <XCircle size={12} aria-hidden="true" /> {t("cap.recipe.cancelRun")}
               </button>
             ) : null}
@@ -186,6 +189,7 @@ export default function RunChecker({
                 key={item.id}
                 type="button"
                 className="cap-hit"
+                disabled={running || busy}
                 onClick={() => onOpenRun(item.id)}
               >
                 <span className="cap-list-title">

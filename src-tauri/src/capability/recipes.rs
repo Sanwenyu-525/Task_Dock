@@ -17,14 +17,21 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::mcp_auth;
-use super::steps::{cap_step_output, execute_step, CapabilityStep as RecipeStep};
+use super::steps::{cap_step_output, CapabilityStep as RecipeStep};
 use super::{check_project, check_text, now_iso, truncate_chars};
+
+mod runner;
+mod recovery;
+pub use runner::{start_impl, execute_prepared_impl, run_impl, cancel_impl};
+pub use recovery::recover_interrupted_runs_impl;
 
 const MAX_STEPS: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Recipe {
+    #[serde(default)]
+    pub recipe_revision: String,
     pub id: String,
     pub name: String,
     pub description: String,
@@ -142,6 +149,7 @@ pub struct RecipePlanStep {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecipeRunPlan {
+    pub recipe_revision: String,
     pub recipe_id: String,
     pub project_id: Option<String>,
     pub scope_kind: String,
@@ -207,6 +215,7 @@ const RECIPE_COLUMNS: &str =
 fn row_to_recipe(row: &rusqlite::Row<'_>) -> rusqlite::Result<Recipe> {
     let raw: String = row.get(5)?;
     Ok(Recipe {
+        recipe_revision: String::new(),
         id: row.get(0)?,
         name: row.get(1)?,
         description: row.get(2)?,
@@ -219,13 +228,15 @@ fn row_to_recipe(row: &rusqlite::Row<'_>) -> rusqlite::Result<Recipe> {
 }
 
 fn read_recipe(conn: &Connection, id: &str) -> AppResult<Recipe> {
-    conn.query_row(
+    let mut recipe = conn.query_row(
         &format!("SELECT {RECIPE_COLUMNS} FROM capability_recipes WHERE id=?1"),
         [id],
         row_to_recipe,
     )
     .optional()?
-    .ok_or_else(|| AppError::NotFound(format!("能力配方不存在: {id}")))
+    .ok_or_else(|| AppError::NotFound(format!("能力配方不存在: {id}")))?;
+    recipe.recipe_revision = runner::revision(&recipe)?;
+    Ok(recipe)
 }
 
 fn validate_steps(db: &Db, steps: &[RecipeStep]) -> AppResult<()> {
@@ -388,7 +399,18 @@ pub fn save_impl(db: &Db, input: RecipeInput) -> AppResult<Recipe> {
 }
 
 pub fn delete_impl(db: &Db, id: &str) -> AppResult<bool> {
-    db.with_conn(|conn| {
+    db.with_transaction(|conn| {
+        // 删除配方会级联删除运行记录，已经开始的步骤必须先完成记账。
+        let executing: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM capability_recipe_runs r WHERE r.recipe_id=?1 AND \
+             (r.status='running' OR (r.status='cancelled' AND EXISTS (SELECT 1 FROM json_each(r.steps_json) s \
+             WHERE json_extract(s.value,'$.status')='running'))))",
+            [id],
+            |row| row.get(0),
+        )?;
+        if executing {
+            return Err(AppError::Validation("配方仍有步骤在执行，请待步骤结束后删除".into()));
+        }
         let n = conn.execute("DELETE FROM capability_recipes WHERE id=?1", [id])?;
         if n == 0 {
             return Err(AppError::NotFound(format!("能力配方不存在: {id}")));
@@ -544,21 +566,16 @@ fn inspect_step(
             args,
             ..
         } => {
-            let row: Option<(String, i64, String)> = conn
-                .query_row(
-                    "SELECT name, enabled, tools_json FROM external_mcp_servers WHERE id=?1",
-                    [server_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .optional()?;
-            match row {
-                None => {
+            match super::external_mcp::read_server(conn, server_id) {
+                Err(AppError::NotFound(_)) => {
                     blocks.push(format!("MCP Server 不存在: {server_id}"));
                     label = format!("MCP 工具：{server_id}/{tool_name}");
                 }
-                Some((name, enabled, tools_json)) => {
+                Err(error) => return Err(error),
+                Ok(server) => {
+                    let name = &server.name;
                     label = format!("MCP 工具：{name}/{tool_name}");
-                    if enabled == 0 {
+                    if !server.enabled {
                         blocks.push(format!("Server 已禁用: {name} ({server_id})"));
                     }
                     if !args.is_object() {
@@ -567,17 +584,7 @@ fn inspect_step(
                     if args.to_string().chars().count() > 4000 {
                         blocks.push("MCP 工具参数超出 4000 字符上限".into());
                     }
-                    // 风险等级只读自 Server 快照；最终判定仍由策略入口统一处理。
-                    let tools: Vec<Value> = serde_json::from_str(&tools_json).unwrap_or_default();
-                    let snapshot = tools.iter().find(|t| {
-                        t.get("name").and_then(Value::as_str) == Some(tool_name.as_str())
-                    });
-                    risk_level = snapshot
-                        .and_then(|t| t.get("riskLevel").and_then(Value::as_str))
-                        .map(str::to_string)
-                        .unwrap_or_else(|| {
-                            super::external_mcp::assess_tool_risk(tool_name, "", &Value::Null).0
-                        });
+                    risk_level = super::external_mcp::tool_risk_level(&server, tool_name);
                     requires_confirmation = risk_level != "low";
                     if requires_confirmation {
                         warnings.push(format!("风险等级 {risk_level}，执行前需要用户确认"));
@@ -614,6 +621,7 @@ pub fn prepare_run_impl(db: &Db, id: &str, project_id: Option<&str>) -> AppResul
 
     let mut prepared: Vec<(StepPlan, RecipeStep)> = Vec::new();
     db.with_read(|conn| {
+        check_project(conn, effective.as_deref())?;
         for step in recipe.steps.iter() {
             let plan = inspect_step(conn, step, effective.as_deref())?;
             block_reasons.extend(plan.blocks.iter().cloned());
@@ -660,167 +668,23 @@ pub fn prepare_run_impl(db: &Db, id: &str, project_id: Option<&str>) -> AppResul
         .collect::<AppResult<Vec<_>>>()?;
 
     Ok(RecipeRunPlan {
+        recipe_revision: runner::revision(&recipe)?,
         recipe_id: recipe.id,
-        project_id: effective,
-        scope_kind: if recipe.project_id.is_some() {
+        scope_kind: if effective.is_some() {
             "project"
         } else {
             "global"
         }
         .into(),
+        project_id: effective,
         steps,
         blocked: !block_reasons.is_empty(),
         block_reasons,
     })
 }
 
-pub fn run_impl(
-    db: &Db,
-    id: &str,
-    project_id: Option<&str>,
-    approvals: Vec<RecipeApprovalInput>,
-) -> AppResult<RecipeRun> {
-    let recipe = get_impl(db, id)?;
-    if !recipe.enabled {
-        return Err(AppError::Validation("配方已禁用，请先启用".into()));
-    }
-    let effective = resolve_run_scope(&recipe, project_id)?;
-
-    // 运行前复核作用域/可用性/参数合法性；硬阻断落一条失败运行记录，不执行任何步骤。
-    let mut block_reasons: Vec<String> = Vec::new();
-    db.with_read(|conn| {
-        for step in &recipe.steps {
-            let plan = inspect_step(conn, step, effective.as_deref())?;
-            block_reasons.extend(plan.blocks);
-        }
-        Ok::<_, AppError>(())
-    })?;
-
-    let approval_map: HashMap<usize, Option<String>> = approvals
-        .into_iter()
-        .map(|a| {
-            (
-                a.index,
-                a.authorization_id
-                    .map(|v| v.trim().to_string())
-                    .filter(|v| !v.is_empty()),
-            )
-        })
-        .collect();
-
-    let run_id = uuid::Uuid::new_v4().to_string();
-    let started_at = now_iso();
-
-    if !block_reasons.is_empty() {
-        let finished_at = now_iso();
-        db.with_conn(|conn| {
-            conn.execute(
-                "INSERT INTO capability_recipe_runs(id,recipe_id,status,started_at,finished_at,steps_json,error) \
-                 VALUES (?1,?2,'failed',?3,?4,'[]',?5)",
-                params![run_id, id, started_at, finished_at, block_reasons.join("；")],
-            )?;
-            Ok::<_, AppError>(())
-        })?;
-        return get_run_impl(db, &run_id);
-    }
-
-    db.with_conn(|conn| {
-        conn.execute(
-            "INSERT INTO capability_recipe_runs(id,recipe_id,status,started_at,finished_at,steps_json,error) \
-             VALUES (?1,?2,'running',?3,NULL,'[]','')",
-            params![run_id, id, started_at],
-        )?;
-        Ok::<_, AppError>(())
-    })?;
-
-    let mut logs: Vec<RecipeRunStepLog> = Vec::new();
-    let mut failure: Option<String> = None;
-    let mut indeterminate = false;
-
-    for (index, step) in recipe.steps.iter().enumerate() {
-        // 取消后不得启动后续步骤。
-        let cancelled = db
-            .with_read(|conn| {
-                Ok::<_, AppError>(conn.query_row(
-                    "SELECT status FROM capability_recipe_runs WHERE id=?1",
-                    [&run_id],
-                    |r| r.get::<_, String>(0),
-                )?)
-            })
-            .unwrap_or_default();
-        if cancelled == "cancelled" {
-            break;
-        }
-
-        let previous: Vec<(String, Value)> = logs
-            .iter()
-            .map(|log| (log.step_type.clone(), log.output.clone()))
-            .collect();
-        let approval = approval_map.get(&index).and_then(|o| o.as_deref());
-        let execution = execute_step(db, &run_id, step, &previous, approval)?;
-
-        let message = execution.error.clone().unwrap_or_default();
-        logs.push(RecipeRunStepLog {
-            index,
-            step_type: step.kind().to_string(),
-            status: execution.status.clone(),
-            detail: truncate_chars(&message, 500),
-            output: cap_step_output(execution.output),
-            duration_ms: execution.duration_ms,
-            error: execution.error,
-        });
-
-        match execution.status.as_str() {
-            "succeeded" => {}
-            "indeterminate" => {
-                // 副作用结果未知：不自动重试，停止后续步骤。
-                indeterminate = true;
-                failure = Some(message);
-                break;
-            }
-            _ => {
-                failure = Some(message);
-                break;
-            }
-        }
-    }
-
-    let finished_at = now_iso();
-    let status = if indeterminate {
-        "indeterminate"
-    } else if failure.is_some() {
-        "failed"
-    } else {
-        "succeeded"
-    };
-    let steps_json = serde_json::to_string(&logs)?;
-    let error_text = failure.clone().unwrap_or_default();
-    db.with_conn(|conn| {
-        conn.execute(
-            "UPDATE capability_recipe_runs SET status=?2, finished_at=?3, steps_json=?4, error=?5 \
-             WHERE id=?1",
-            params![run_id, status, finished_at, steps_json, error_text],
-        )?;
-        Ok::<_, AppError>(())
-    })?;
-    get_run_impl(db, &run_id)
-}
-
-/// 取消运行：仅对 `running` 记录置 `cancelled`；循环内每步先检查取消标记，取消后不启动后续步骤。
-pub fn cancel_impl(db: &Db, run_id: &str) -> AppResult<RecipeRun> {
-    let existing = get_run_impl(db, run_id)?;
-    if existing.status == "running" {
-        db.with_conn(|conn| {
-            conn.execute(
-                "UPDATE capability_recipe_runs SET status='cancelled', finished_at=?2, \
-                 error=CASE WHEN error='' THEN ?3 ELSE error || '；' || ?3 END WHERE id=?1",
-                params![run_id, now_iso(), "运行已被用户取消"],
-            )?;
-            Ok::<_, AppError>(())
-        })?;
-    }
-    get_run_impl(db, run_id)
-}
+#[cfg(test)]
+mod regression_tests;
 
 pub fn get_run_impl(db: &Db, id: &str) -> AppResult<RecipeRun> {
     db.with_read(|conn| {

@@ -219,6 +219,7 @@ export default function McpCallDebugger({ server, tool, onCallCompleted }: McpCa
 
   const report = outcome?.report ?? null;
   const outcomeStatus = outcome?.status ?? null;
+  const succeeded = outcomeStatus === "ok" && report?.ok && !report.isError && !report.error && !outcome?.error;
   const riskReasons = tool.riskReasons ?? [];
 
   return (
@@ -466,10 +467,11 @@ export default function McpCallDebugger({ server, tool, onCallCompleted }: McpCa
           {report ? (
             <>
               <StatusBadge
-                tone={report.ok && !report.isError ? "success" : "danger"}
+                tone={succeeded ? "success" : "danger"}
                 size="sm"
               >
-                {report.ok && !report.isError ? t("cap.mcp.callOk") : t("cap.mcp.callFailed")}
+                {outcomeStatus === "indeterminate" ? t("cap.mcp.outcome.indeterminate") :
+                  succeeded ? t("cap.mcp.callOk") : t("cap.mcp.callFailed")}
               </StatusBadge>
               <span className="cap-muted">{t("cap.mcp.response.duration", { duration: report.durationMs })}</span>
               <span className="mcp-mode-switch">
@@ -509,9 +511,9 @@ export default function McpCallDebugger({ server, tool, onCallCompleted }: McpCa
             {t("cap.mcp.outcome.denied")}
             {outcome?.error ? `：${outcome.error}` : ""}
           </p>
-        ) : outcomeStatus === "error" ? (
+        ) : outcomeStatus === "error" || outcomeStatus === "indeterminate" || outcomeStatus === "failed" ? (
           <p className="mcp-field-error" role="alert">
-            {t("cap.mcp.outcome.error")}
+            {t(outcomeStatus === "indeterminate" ? "cap.mcp.outcome.indeterminate" : "cap.mcp.outcome.error")}
             {outcome?.error ? `：${outcome.error}` : ""}
           </p>
         ) : report ? (

@@ -87,6 +87,10 @@ pub struct McpConnectionReport {
 #[serde(rename_all = "camelCase")]
 pub struct McpCallReport {
     pub ok: bool,
+    /// 已开始写入 tools/call；写入失败也可能已有部分请求到达服务端。
+    pub request_sent: bool,
+    #[serde(skip)]
+    pub(crate) indeterminate: bool,
     pub duration_ms: i64,
     pub is_error: bool,
     pub content: Value,
@@ -136,8 +140,8 @@ impl McpSubject {
 
 /// 统一授权入口返回结果（与前端 `McpCallOutcome` 字段逐字一致）。
 ///
-/// `status`：`ok | confirmation_required | denied | disabled | error`；
-/// `report` 仅在 `status=ok` 时携带工具调用报告。
+/// `status`：`ok | failed | indeterminate | confirmation_required | denied | disabled | error`；
+/// 已尝试执行时携带 `report`，包括失败与结果未知。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpCallOutcome {

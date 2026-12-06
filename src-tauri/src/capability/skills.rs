@@ -38,6 +38,10 @@ pub struct SkillSummary {
     pub description: String,
     pub source_kind: String,
     pub source_path: String,
+    pub adapter_id: String,
+    pub source_scope: String,
+    pub source_root_id: String,
+    pub last_scan_id: String,
     pub scope: String,
     pub project_id: Option<String>,
     pub workspace_id: Option<String>,
@@ -284,7 +288,8 @@ fn collect_skill_files(dir: &Path, depth: usize, out: &mut Vec<String>) {
 // ── 行读取 ────────────────────────────────────────────────────────
 
 const SKILL_COLUMNS: &str = "id, name, description, source_kind, source_path, scope, project_id, \
-    workspace_id, agent_id, enabled, risk_level, risk_notes, version, format_ok, missing, updated_at";
+    workspace_id, agent_id, enabled, risk_level, risk_notes, version, format_ok, missing, updated_at, \
+    adapter_id, source_scope, source_root_id, last_scan_id";
 
 fn parse_notes(raw: &str) -> Vec<RiskNote> {
     serde_json::from_str(raw).unwrap_or_default()
@@ -309,6 +314,10 @@ fn row_to_skill(row: &rusqlite::Row<'_>, name_conflict: bool) -> rusqlite::Resul
         missing: row.get::<_, i64>(14)? != 0,
         name_conflict,
         updated_at: row.get(15)?,
+        adapter_id: row.get(16)?,
+        source_scope: row.get(17)?,
+        source_root_id: row.get(18)?,
+        last_scan_id: row.get(19)?,
     })
 }
 

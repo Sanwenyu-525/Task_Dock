@@ -814,6 +814,9 @@ pub fn run() {
             // 一键工作流：把上次异常退出遗留的 running/paused 运行标记为 interrupted
             //（绝不自动重放有副作用的步骤）。
             commands::workflows::recover_on_startup(&db);
+            if let Err(error) = capability::recipes::recover_interrupted_runs_impl(&db) {
+                tracing::warn!(%error, "恢复中断的能力配方运行失败");
+            }
             // Agent 操作可视化：上次进程退出时仍在 running 的操作按租约收敛为
             // interrupted（绝不伪造 committed），并按保留期清理旧记录。
             match agent_access::operations::interrupt_stale(&db) {

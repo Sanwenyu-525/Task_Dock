@@ -30,6 +30,11 @@ export const messages = {
 
   // ── 运行检查器 ─────────────────────────────────────────────────
   "cap.recipe.runChecker": "运行检查器",
+  "cap.recipe.savedVersion": "已保存版本：{version}",
+  "cap.recipe.saveBeforeRun": "请先保存配方修改，再检查并执行已保存版本。",
+  "cap.recipe.versionChanged": "配方已在其他窗口修改，请重新选择配方以载入最新版本后运行。",
+  "cap.recipe.discardDetail": "当前配方有未保存修改，切换将丢失草稿。",
+  "cap.recipe.kbScopeHint": "未选择知识库时，检索当前运行作用域内可见的资料。",
   "cap.recipe.prepareTitle": "运行检查结果",
   "cap.recipe.selectProject": "运行项目",
   "cap.recipe.globalScopeNote":

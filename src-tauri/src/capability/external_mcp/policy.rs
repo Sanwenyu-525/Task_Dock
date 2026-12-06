@@ -3,6 +3,40 @@
 
 use super::*;
 
+#[derive(Deserialize)]
+struct ToolCallResult {
+    content: Vec<ToolCallContent>,
+    #[serde(rename = "isError", default)]
+    is_error: bool,
+}
+
+// 只校验结果形状，不解释或执行工具返回内容。
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ToolCallContent {
+    Text {
+        text: String,
+    },
+    Image {
+        data: String,
+        #[serde(rename = "mimeType")]
+        mime_type: String,
+    },
+    Audio {
+        data: String,
+        #[serde(rename = "mimeType")]
+        mime_type: String,
+    },
+    Resource {
+        resource: serde_json::Map<String, Value>,
+    },
+    ResourceLink {
+        uri: String,
+        name: String,
+    },
+}
+
 // ── 统一风险授权与执行入口 ──────────────────────────────────────────
 
 pub(crate) fn tool_risk_level(server: &ExternalMcpServer, tool_name: &str) -> String {
@@ -25,6 +59,8 @@ pub(crate) fn execute_tool_call(
     let started = Instant::now();
     let mut report = McpCallReport {
         ok: false,
+        request_sent: false,
+        indeterminate: false,
         duration_ms: 0,
         is_error: false,
         content: Value::Null,
@@ -45,25 +81,38 @@ pub(crate) fn execute_tool_call(
             .negotiate()
             .map_err(|e| AppError::Validation(format!("MCP 初始化失败: {e}")))?;
         let result = session
-            .request(
+            .request_observed(
                 "tools/call",
                 json!({ "name": tool_name, "arguments": args }),
+                timeout,
             )
-            .map_err(|e| AppError::Validation(format!("工具调用失败: {e}")))?;
+            .map_err(|(e, sent, definitive)| {
+                report.request_sent = sent;
+                report.indeterminate = sent && !definitive;
+                AppError::Validation(format!("工具调用失败: {e}"))
+            })?;
+        report.request_sent = true;
         drop(session);
         Ok(result)
     })();
 
     report.duration_ms = started.elapsed().as_millis() as i64;
     match call_result {
-        Ok(result) => {
-            report.ok = true;
-            report.is_error = result
-                .get("isError")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            report.content = result.get("content").cloned().unwrap_or(result);
-        }
+        Ok(result) => match serde_json::from_value::<ToolCallResult>(result.clone()) {
+            Ok(parsed) => {
+                report.ok = true;
+                report.is_error = parsed.is_error;
+                let _ = parsed.content;
+                if report.is_error {
+                    report.error = Some("MCP 工具返回 isError=true".into());
+                }
+                report.content = result["content"].clone();
+            }
+            Err(_) => {
+                report.indeterminate = true;
+                report.error = Some("MCP 工具返回结构无效，无法确认执行结果".into());
+            }
+        },
         Err(error) => report.error = Some(truncate_chars(&error.to_string(), 500)),
     }
     Ok(report)
@@ -297,15 +346,33 @@ pub(crate) fn call_tool_with_policy_timeout(
                     Ok::<_, AppError>(())
                 });
             }
-            record_call(db, server_id, &tool_name, &report)?;
+            let mut error = report.error.clone();
+            let mut status = if report.indeterminate {
+                "indeterminate"
+            } else if !report.ok || report.is_error {
+                "failed"
+            } else {
+                "ok"
+            };
+            if let Err(audit_error) = record_call(db, server_id, &tool_name, &report) {
+                // 保留已知执行结果；记录失败必须阻止配方继续，但不能抹掉报告诱发重试。
+                error = Some(format!(
+                    "{}调用记录保存失败: {}",
+                    error.map(|e| format!("{e}；")).unwrap_or_default(),
+                    truncate_chars(&audit_error.to_string(), 300)
+                ));
+                if status == "ok" {
+                    status = "failed";
+                }
+            }
             Ok(McpCallOutcome {
-                status: "ok".into(),
+                status: status.into(),
                 risk_level,
                 requires_confirmation: false,
                 authorization_id: None,
                 confirmation_reason: String::new(),
                 report: Some(report),
-                error: None,
+                error,
             })
         }
     }
@@ -345,7 +412,9 @@ pub fn call_tool_with_timeout(
         timeout,
     )?;
     match outcome.status.as_str() {
-        "ok" => Ok(outcome.report.expect("ok 结果必须携带报告")),
+        "ok" | "failed" | "indeterminate" if outcome.report.is_some() => {
+            Ok(outcome.report.unwrap())
+        }
         _ => {
             let message = outcome.error.unwrap_or_else(|| {
                 if outcome.confirmation_reason.is_empty() {

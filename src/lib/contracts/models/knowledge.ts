@@ -151,7 +151,8 @@ export interface SkillRiskNote {
   file: string;
 }
 
-export interface SkillSummary {
+export interface SkillSummary extends Partial<Pick<import("./capability-workspace").SkillInstallationMeta,
+  "adapterId" | "sourceScope" | "sourceRootId" | "lastScanId">> {
   id: string;
   name: string;
   description: string;
@@ -241,6 +242,7 @@ export interface McpConnectionReport {
 }
 
 export interface McpCallReport {
+  requestSent: boolean;
   ok: boolean;
   durationMs: number;
   isError: boolean;
@@ -336,6 +338,7 @@ export type CapabilityRecipeStep =
   | { type: "save_note"; title: string };
 
 export interface CapabilityRecipe {
+  recipeRevision: string;
   id: string;
   name: string;
   description: string;

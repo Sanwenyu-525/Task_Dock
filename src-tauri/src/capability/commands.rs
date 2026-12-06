@@ -273,13 +273,15 @@ pub fn capability_knowledge_search(
     project_id: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
+    scope: Option<String>,
 ) -> AppResult<KnowledgeSearchPage> {
-    knowledge::search_impl(
+    knowledge::search_scoped_impl(
         &db,
         &query,
         &kb_ids.unwrap_or_default(),
         source_kind.as_deref(),
         project_id.as_deref(),
+        scope.as_deref().unwrap_or(if project_id.is_some() { "project" } else { "all" }),
         limit.unwrap_or(20),
         offset.unwrap_or(0),
     )
@@ -696,9 +698,19 @@ pub async fn capability_recipe_run(
     id: String,
     project_id: Option<String>,
     approvals: Vec<RecipeApprovalInput>,
+    recipe_revision: String,
 ) -> AppResult<RecipeRun> {
     let db = db.inner().clone();
-    blocking(move || recipes::run_impl(&db, &id, project_id.as_deref(), approvals)).await
+    let prepared = recipes::start_impl(&db, &id, project_id.as_deref(), approvals, Some(&recipe_revision))?;
+    let initial = prepared.initial.clone();
+    if initial.status == "running" {
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Err(error) = recipes::execute_prepared_impl(&db, prepared) {
+                tracing::error!("配方运行持久化失败: {}", error);
+            }
+        });
+    }
+    Ok(initial)
 }
 
 #[tauri::command]

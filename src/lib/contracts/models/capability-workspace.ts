@@ -192,7 +192,7 @@ export interface SkillDocument {
 
 /* ── MCP：统一风险授权结果 ─────────────────────────────────────── */
 
-export type McpCallStatus = "ok" | "confirmation_required" | "denied" | "disabled" | "error";
+export type McpCallStatus = "ok" | "confirmation_required" | "denied" | "disabled" | "error" | "failed" | "indeterminate";
 
 export interface McpCallOutcome {
   status: McpCallStatus;
@@ -266,6 +266,7 @@ export interface CapabilityRecipeRunPlanStep {
 }
 
 export interface CapabilityRecipeRunPlan {
+  recipeRevision: string;
   recipeId: string;
   projectId: string | null;
   scopeKind: "global" | "project";

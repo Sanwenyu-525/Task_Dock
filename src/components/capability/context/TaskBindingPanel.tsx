@@ -14,6 +14,7 @@ export interface TaskBindingPanelProps {
   tasks: readonly { id: string; title: string; status: string }[];
   profiles: readonly CapabilityContextProfile[];
   binding: CapabilityContextTaskBinding | null;
+  selectedTaskId: string;
   busy: boolean;
   onTaskSelect: (taskId: string) => void;
   onSave: (profileId: string) => void;
@@ -25,6 +26,7 @@ export default function TaskBindingPanel({
   tasks,
   profiles,
   binding,
+  selectedTaskId,
   busy,
   onTaskSelect,
   onSave,
@@ -34,7 +36,7 @@ export default function TaskBindingPanel({
 
   useEffect(() => {
     setProfileId(binding?.profileId ?? "");
-  }, [binding?.profileId]);
+  }, [selectedTaskId, binding?.profileId]);
 
   const taskOptions = useMemo(
     () => tasks.map((task) => ({ value: task.id, label: task.title, hint: task.status })),
@@ -58,7 +60,7 @@ export default function TaskBindingPanel({
         <label>
           {t("cap.ctx.bindingTask")}
           <Combobox
-            value={binding?.taskId ?? ""}
+            value={selectedTaskId}
             options={taskOptions}
             onChange={onTaskSelect}
             placeholder={t("cap.ctx.pickTasks")}
@@ -88,16 +90,16 @@ export default function TaskBindingPanel({
             options={profileOptions}
             onChange={setProfileId}
             placeholder={t("cap.ctx.bindingNone")}
-            ariaLabel={t("cap.ctx.bindingCurrent")}
+            ariaLabel={t("cap.ctx.bindingProfile")}
             block
-            disabled={busy || !binding}
+            disabled={busy || !selectedTaskId}
           />
         </label>
         <div className="cap-inline">
           <button
             type="button"
             className="btn sm primary"
-            disabled={busy || !binding || !profileId}
+            disabled={busy || !selectedTaskId || !profileId}
             onClick={() => onSave(profileId)}
           >
             {t("cap.ctx.bindingSave")}

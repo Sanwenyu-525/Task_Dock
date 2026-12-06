@@ -91,7 +91,7 @@ function notifyError(error: unknown) {
   notify(errorMessage(error), "error");
 }
 
-export default function KnowledgeSection() {
+export default function KnowledgeSection({ active = true }: { active?: boolean } = {}) {
   const { t } = useLocale();
   const projectCtx = useOptionalProjectContext();
   const activeProjectId = projectCtx?.projectId ?? null;
@@ -370,8 +370,8 @@ export default function KnowledgeSection() {
   }, [activeProjectId, applyScope]);
 
   useEffect(() => {
-    void loadLists(false, scopeContext);
-  }, [loadLists, scopeContext]);
+    if (active) void loadLists(Boolean(selectedKbIdRef.current), scopeContext);
+  }, [active, loadLists, scopeContext]);
 
   useEffect(() => {
     void workspaceProjectList()
@@ -460,13 +460,14 @@ export default function KnowledgeSection() {
 
   // 选中的知识库变化时加载第一页；过滤变化由事件处理器显式重载。
   useEffect(() => {
+    if (!active) return;
     if (!selectedKbId) {
       resetDocsView();
       return;
     }
     void loadDocs(selectedKbId, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedKbId]);
+  }, [active, selectedKbId]);
 
   // ── 文档详情：docId + scopeKey + generation 三重校验 ──
   const selectDoc = useCallback(async (id: string, hit?: KnowledgeSearchHit) => {
@@ -556,6 +557,7 @@ export default function KnowledgeSection() {
       activeSearchQueryRef.current === trimmed;
     try {
       const page = await capabilityKnowledgeSearch(trimmed, {
+        scope: context.scope,
         kbIds: kbId ? [kbId] : undefined,
         sourceKind: sourceKind || undefined,
         projectId,
@@ -603,6 +605,7 @@ export default function KnowledgeSection() {
       activeSearchQueryRef.current === query;
     try {
       const page = await capabilityKnowledgeSearch(query, {
+        scope: context.scope,
         kbIds: kbId ? [kbId] : undefined,
         sourceKind: sourceKind || undefined,
         projectId,

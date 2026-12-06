@@ -113,6 +113,7 @@ export default function StepEditor({
               disabled={disabled}
             />
           </label>
+          <p className="cap-muted">{t("cap.recipe.kbScopeHint")}</p>
           <label>
             {t("cap.recipe.query")}
             <input

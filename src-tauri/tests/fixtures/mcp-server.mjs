@@ -86,7 +86,7 @@ rl.on("line", (line) => {
   if (!method) return;
 
   if (method === "server/discover") {
-    if (mode === "legacy") {
+    if (mode === "legacy" || mode === "init_failure") {
       error(id, -32601, "Method not found: server/discover");
       return;
     }
@@ -99,7 +99,7 @@ rl.on("line", (line) => {
   }
 
   if (method === "initialize") {
-    if (mode === "modern") {
+    if (mode === "modern" || mode === "init_failure") {
       error(id, -32601, "Method not found: initialize (modern only)");
       return;
     }
@@ -143,6 +143,19 @@ rl.on("line", (line) => {
   if (method === "tools/call") {
     const name = params && params.name;
     const args = (params && params.arguments) || {};
+    if (mode.startsWith("recipe_")) {
+      if (args.callLog) fs.appendFileSync(args.callLog, `${name}\n`);
+      if (mode === "recipe_bad_error") { send({ jsonrpc: "2.0", id, error: null }); return; }
+      if (mode === "recipe_disconnect") { process.exit(23); }
+      if (mode === "recipe_malformed") { result(id, {}); return; }
+      if (mode === "recipe_rpc_error") { error(id, -32602, "Fixture rejected arguments"); return; }
+      const respond = () => result(id, {
+        content: [{ type: "text", text: "fixture result" }], isError: mode === "recipe_is_error",
+      });
+      if (mode === "recipe_slow") setTimeout(respond, 600);
+      else respond();
+      return;
+    }
     if (name === "echo") {
       result(id, { content: [{ type: "text", text: JSON.stringify(args) }], isError: false });
       return;

@@ -4,7 +4,7 @@
 //! 外部 MCP 工作台（Client 端）：双栏布局、分区切换、Schema 表单校验、统一授权确认、
 //! 禁用拦截、Resources/Prompts 未实现标注、调用历史渲染。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -186,6 +186,30 @@ async function renderSection() {
 }
 
 describe("McpServersSection 双栏工作台", () => {
+  it("切换服务后丢弃旧服务的迟到测试及历史", async () => {
+    const other = { ...server, id: "other", name: "第二服务" };
+    api.capabilityMcpServersList.mockResolvedValue([server, other]);
+    let completeTest!: (v: unknown) => void;
+    let completeHistory!: (v: unknown) => void;
+    api.capabilityMcpServerTest.mockReturnValue(new Promise(r => { completeTest = r; }));
+    api.capabilityMcpCalls.mockImplementation((id: string) => id === "srv1"
+      ? new Promise(r => { completeHistory = r; })
+      : Promise.resolve({ ...historyPage, items: [] }));
+    await renderSection();
+    fireEvent.click(screen.getByRole("button", { name: /测试连接/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /调用历史/ }));
+    fireEvent.click(screen.getByText("第二服务"));
+    fireEvent.click(screen.getByRole("tab", { name: /调用历史/ }));
+    await waitFor(() => expect(api.capabilityMcpCalls).toHaveBeenCalledWith("other", 0, 20));
+    await act(async () => {
+      completeHistory(historyPage);
+      completeTest({ ok: true, tools: [{ ...tools[0], name: "过时工具" }], durationMs: 12, resources: [], prompts: [] });
+    });
+    expect(screen.queryByText("permission denied")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Tools" }));
+    expect(screen.queryByText("过时工具")).toBeNull();
+  });
+
   it("渲染双栏布局，不再出现中间空列", async () => {
     await renderSection();
     const split = document.querySelector(".cap-split.two");

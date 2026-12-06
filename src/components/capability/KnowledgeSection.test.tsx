@@ -270,6 +270,7 @@ describe("KnowledgeSection 专项整改", () => {
     await waitFor(() => expect(api.capabilityKnowledgeSearch).toHaveBeenCalledTimes(1));
     expect(api.capabilityKnowledgeSearch).toHaveBeenCalledWith("Alpha", {
       kbIds: ["kb1"],
+      scope: "all",
       sourceKind: undefined,
       projectId: undefined,
       limit: 50,
@@ -347,6 +348,7 @@ describe("KnowledgeSection 专项整改", () => {
     expect(screen.getAllByText("命中A")).toHaveLength(1);
     expect(api.capabilityKnowledgeSearch).toHaveBeenLastCalledWith("Alpha", {
       kbIds: ["kb1"],
+      scope: "all",
       sourceKind: undefined,
       projectId: undefined,
       limit: 50,

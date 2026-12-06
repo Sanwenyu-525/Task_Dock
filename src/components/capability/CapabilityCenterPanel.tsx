@@ -18,6 +18,7 @@ import {
   Plug,
   Workflow,
 } from "lucide-react";
+import { useWorkbenchPageActive } from "../../lib/windowHost";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
@@ -54,18 +55,20 @@ export default function CapabilityCenterPanel() {
     setVisited((prev) => (prev.has(section) ? prev : new Set([...prev, section])));
   }, [section]);
 
+  const pageActive = useWorkbenchPageActive() ?? true;
   const renderSection = (id: SectionId) => {
+    const active = pageActive && id === section;
     switch (id) {
       case "knowledge":
-        return <KnowledgeSection />;
+        return <KnowledgeSection active={active} />;
       case "skills":
-        return <SkillsSection />;
+        return <SkillsSection active={active} />;
       case "mcp":
-        return <McpServersSection />;
+        return <McpServersSection active={active} />;
       case "context":
-        return <ContextSection />;
+        return <ContextSection active={active} />;
       case "recipes":
-        return <RecipesSection />;
+        return <RecipesSection active={active} />;
     }
   };
 

@@ -4,8 +4,10 @@
 //! 边界：路径解析、作用域校验、授权判定全部在后端；前端只按契约调用，
 //! 不拼 Windows 路径、不截断文件列表、不把发现结果伪装成已加载。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  agentMcpList,
+  workspaceProjectList,
   capabilitySkillAdapters,
   capabilitySkillCustomRootAdd,
   capabilitySkillCustomRootRemove,
@@ -33,9 +35,10 @@ import SkillSourceNav from "./skills/SkillSourceNav";
 import SkillInstanceList from "./skills/SkillInstanceList";
 import SkillDetailPane from "./skills/SkillDetailPane";
 import { detectNameConflicts, rowScope, type SkillRow } from "./skills/types";
+import { Dialog, Select, type SelectOption } from "../ui";
 import "./skills/skills.css";
 
-export default function SkillsSection() {
+export default function SkillsSection({ active = true }: { active?: boolean } = {}) {
   const { t } = useLocale();
 
   const [adapters, setAdapters] = useState<SkillAdapterInfo[]>([]);
@@ -55,7 +58,15 @@ export default function SkillsSection() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [includeUserRoots, setIncludeUserRoots] = useState(true);
 
-  const refreshList = useCallback(async () => {
+  const [projects, setProjects] = useState<SelectOption[]>([]);
+  const [agents, setAgents] = useState<SelectOption[]>([]);
+  const [scanProject, setScanProject] = useState("");
+  const [scopeEdit, setScopeEdit] = useState<{ row: SkillRow; scope: SkillSummary["scope"] } | null>(null);
+  const listGeneration = useRef(0);
+  const refreshList = useCallback(async (preferId?: string) => {
+    const generation = ++listGeneration.current;
+    if (!active) return;
+
     setListLoading(true);
     setListError(null);
     try {
@@ -63,35 +74,50 @@ export default function SkillsSection() {
         query: query.trim() || undefined,
         risk: riskFilter || undefined,
       });
+      if (generation !== listGeneration.current) return;
       const filtered = list.filter((row) => {
-        if (adapterFilter && (row as SkillRow).adapterId !== adapterFilter) return false;
+        if (adapterFilter && row.adapterId !== adapterFilter) return false;
         if (scopeFilter && rowScope(row) !== scopeFilter) return false;
         return true;
       });
       setRows(filtered);
-      setSelectedId((previous) =>
-        previous && filtered.some((item) => item.id === previous)
-          ? previous
-          : filtered[0]?.id ?? null,
-      );
+      setSelectedId(previous => {
+        const next = preferId ?? previous;
+        return filtered.some(row => row.id === next) ? next : filtered[0]?.id ?? null;
+      });
     } catch (e) {
-      setListError(errorMessage(e));
+      if (generation === listGeneration.current) setListError(errorMessage(e));
     } finally {
-      setListLoading(false);
+      if (generation === listGeneration.current) setListLoading(false);
     }
-  }, [query, riskFilter, adapterFilter, scopeFilter]);
+  }, [active, query, riskFilter, adapterFilter, scopeFilter]);
+  const currentRefresh = useRef(refreshList);
+  currentRefresh.current = refreshList;
 
   // 筛选条件变化时重新拉取列表。
   useEffect(() => {
     void refreshList();
+    return () => { listGeneration.current++; };
   }, [refreshList]);
 
   // 首次进入：Adapter 注册表、自定义目录、扫描历史、项目清单。
   useEffect(() => {
-    void capabilitySkillAdapters().then(setAdapters).catch(() => undefined);
-    void capabilitySkillCustomRoots().then(setCustomRoots).catch(() => undefined);
-    void capabilitySkillScanRuns().then(setRuns).catch(() => undefined);
-  }, []);
+    if (!active) return;
+    let current = true;
+    const failed = (e: unknown) => { if (current) setListError(errorMessage(e)); };
+    void capabilitySkillAdapters().then(value => { if (current) setAdapters(value); }).catch(failed);
+    void capabilitySkillCustomRoots().then(value => { if (current) setCustomRoots(value); }).catch(failed);
+    void capabilitySkillScanRuns().then(value => { if (current) setRuns(value); }).catch(failed);
+    void workspaceProjectList("active").then(({ projects: rows }) => {
+      if (!current) return;
+      setProjects(rows.map(row => ({ value: row.id, label: row.name })));
+      setScanProject(id => rows.some(row => row.id === id) ? id : "");
+    }).catch(failed);
+    void agentMcpList().then(rows => {
+      if (current) setAgents(rows.filter(row => !row.revoked_at).map(row => ({ value: row.id, label: row.display_name })));
+    }).catch(failed);
+    return () => { current = false; };
+  }, [active]);
 
   const refreshRuns = useCallback(async () => {
     try {
@@ -102,26 +128,27 @@ export default function SkillsSection() {
   }, []);
 
   const runScan = useCallback(
-    async (mode: "all" | "selected", customRootId?: string) => {
+    async (mode: "all" | "selected" | "custom", customRootId?: string) => {
+      if (mode === "selected" && !scanProject) return;
       setScanBusy(true);
       try {
         const report = await capabilitySkillScan({
           scanAllProjects: mode === "all",
-          includeUserRoots,
+          includeUserRoots: mode === "all" && includeUserRoots,
           agentIds: adapterFilter ? [adapterFilter] : undefined,
-          projectIds: undefined,
-          customRootIds: customRootId ? [customRootId] : undefined,
+          projectIds: mode === "selected" ? [scanProject] : undefined,
+          customRootIds: customRootId ? [customRootId] : mode === "all" ? undefined : [],
         });
         setLastReport(report);
         await refreshRuns();
-        await refreshList();
+        await currentRefresh.current();
       } catch (e) {
         setListError(t("cap.skill.scanFailed", { error: errorMessage(e) }));
       } finally {
         setScanBusy(false);
       }
     },
-    [includeUserRoots, adapterFilter, refreshList, refreshRuns, t],
+    [includeUserRoots, adapterFilter, scanProject, refreshRuns, t],
   );
 
   const addCustomRoot = useCallback(async () => {
@@ -166,47 +193,50 @@ export default function SkillsSection() {
     }
     try {
       const imported = await capabilitySkillImport(picked.path);
-      await refreshList();
-      setSelectedId(imported.id);
+      await currentRefresh.current(imported.id);
     } catch (e) {
       setListError(errorMessage(e));
     }
-  }, [t, refreshList]);
+  }, [t]);
 
   const toggleEnabled = useCallback(
     async (row: SkillRow, enabled: boolean) => {
       try {
         await capabilitySkillSetEnabled(row.id, enabled);
-        await refreshList();
+        await currentRefresh.current();
       } catch (e) {
         setListError(errorMessage(e));
       }
     },
-    [refreshList],
+    [],
   );
 
   const changeScope = useCallback(
-    async (row: SkillRow, scope: SkillSummary["scope"]) => {
+    async (row: SkillRow, scope: SkillSummary["scope"], target: string | null) => {
       try {
-        await capabilitySkillSetScope(row.id, scope);
-        await refreshList();
+        await capabilitySkillSetScope(row.id, scope,
+          scope === "project" ? target : null,
+          scope === "workspace" ? target : null,
+          scope === "agent" ? target : null);
+        setScopeEdit(null);
+        await currentRefresh.current();
       } catch (e) {
         setListError(errorMessage(e));
       }
     },
-    [refreshList],
+    [],
   );
 
   const removeSkill = useCallback(
     async (row: SkillRow) => {
       try {
         await capabilitySkillDelete(row.id);
-        await refreshList();
+        await currentRefresh.current();
       } catch (e) {
         setListError(errorMessage(e));
       }
     },
-    [refreshList],
+    [],
   );
 
   const conflicts = useMemo(() => detectNameConflicts(rows), [rows]);
@@ -228,12 +258,15 @@ export default function SkillsSection() {
           scanBusy={scanBusy}
           onScanAll={() => void runScan("all")}
           onScanSelected={() => void runScan("selected")}
+          projects={projects}
+          scanProject={scanProject}
+          onScanProjectChange={setScanProject}
           includeUserRoots={includeUserRoots}
           onToggleIncludeUserRoots={setIncludeUserRoots}
           onAddCustomRoot={addCustomRoot}
           onRemoveCustomRoot={removeCustomRoot}
           onToggleCustomRoot={toggleCustomRoot}
-          onRescanCustomRoot={(id) => void runScan("selected", id)}
+          onRescanCustomRoot={(id) => void runScan("custom", id)}
         />
         <SkillInstanceList
           rows={rows}
@@ -248,16 +281,30 @@ export default function SkillsSection() {
           selectedId={selectedId}
           onSelect={setSelectedId}
           onToggleEnabled={toggleEnabled}
-          onChangeScope={changeScope}
+          onChangeScope={(row, scope) => {
+            if (scope === "global") void changeScope(row, scope, null);
+            else setScopeEdit({ row, scope });
+          }}
           onDelete={removeSkill}
           onImport={importSkill}
           onScanAll={() => void runScan("all")}
           onAddCustomRoot={addCustomRoot}
-          staleScanId={lastReport?.scanId ?? null}
+          scanReport={lastReport}
           conflicts={conflicts}
         />
-        <SkillDetailPane row={selectedRow} onRowChanged={() => void refreshList()} />
+        <SkillDetailPane key={selectedRow?.id} row={selectedRow} onRowChanged={() => void refreshList()} />
       </div>
+      {scopeEdit && (
+        <Dialog open title={scopeEdit.row.name} onClose={() => setScopeEdit(null)}>
+          <Select
+            ariaLabel={t("cap.skill.scopeTarget")}
+            placeholder={t("cap.skill.scopeTarget")}
+            value={null}
+            options={scopeEdit.scope === "agent" ? agents : projects}
+            onChange={id => void changeScope(scopeEdit.row, scopeEdit.scope, id)}
+          />
+        </Dialog>
+      )}
     </div>
   );
 }

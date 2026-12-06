@@ -231,6 +231,17 @@ impl Session {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, String> {
+        self.request_observed(method, params, timeout)
+            .map_err(|(message, _, _)| message)
+    }
+
+    /// (错误、请求可能已发送、收到明确错误响应)。部分写入无法证明服务端未执行。
+    pub(crate) fn request_observed(
+        &mut self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, (String, bool, bool)> {
         let id = self.next_id();
         self.deadline = Instant::now() + timeout;
         let mut params = params;
@@ -254,12 +265,27 @@ impl Session {
             "id": id,
             "method": method,
             "params": params
-        }))?;
-        let response = self.recv_for(id)?;
-        if let Some(error) = response.get("error") {
-            return Err(jsonrpc_error_text(error));
+        }))
+        .map_err(|message| (message, true, false))?;
+        let response = self
+            .recv_for(id)
+            .map_err(|message| (message, true, false))?;
+        if response.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+            return Err(("MCP 响应缺少有效协议版本".into(), true, false));
         }
-        Ok(response.get("result").cloned().unwrap_or(json!({})))
+        if let Some(error) = response.get("error") {
+            if response.get("result").is_some()
+                || error.get("code").and_then(Value::as_i64).is_none()
+                || error.get("message").and_then(Value::as_str).is_none()
+            {
+                return Err(("MCP 错误响应格式无效".into(), true, false));
+            }
+            return Err((jsonrpc_error_text(error), true, true));
+        }
+        response
+            .get("result")
+            .cloned()
+            .ok_or_else(|| ("MCP 响应缺少 result".into(), true, false))
     }
 
     pub(crate) fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {

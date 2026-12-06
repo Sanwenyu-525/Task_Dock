@@ -243,8 +243,64 @@ fn tool_call_confirmation_risk_and_errors() {
     assert!(echo_report.ok && !echo_report.is_error);
     assert!(echo_report.content.to_string().contains("hello"));
     let failed = call_tool_with_policy(&db, &id, "fail", "{}", McpSubject::Direct, None).unwrap();
-    assert_eq!(failed.status, "ok");
+    assert_eq!(failed.status, "failed");
     assert!(failed.report.unwrap().is_error);
+}
+
+#[test]
+fn initialization_failure_never_sends_the_tool_request() {
+    let db = Db::open_in_memory().unwrap();
+    let id = stdio_fixture(&db, "init_failure", None);
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE external_mcp_servers SET tools_json=?2 WHERE id=?1",
+            params![id, r#"[{"name":"echo","annotations":{"readOnlyHint":true}}]"#],
+        )?;
+        Ok(())
+    }).unwrap();
+    let outcome = call_tool_with_policy(&db, &id, "echo", "{}", McpSubject::Direct, None).unwrap();
+    assert_eq!(outcome.status, "failed");
+    let report = outcome.report.unwrap();
+    assert!(!report.ok && !report.request_sent);
+    assert!(report.error.unwrap().contains("初始化失败"));
+}
+
+#[test]
+fn execution_failure_distinguishes_before_send_and_unknown_result() {
+    let db = Db::open_in_memory().unwrap();
+    let missing = server(&db, "taskdock-definitely-not-a-command");
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE external_mcp_servers SET tools_json=?2 WHERE id=?1",
+            params![missing, r#"[{"name":"list_items","annotations":{"readOnlyHint":true}}]"#],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let failed =
+        call_tool_with_policy(&db, &missing, "list_items", "{}", McpSubject::Direct, None).unwrap();
+    assert_eq!(failed.status, "failed");
+    assert_eq!(
+        serde_json::to_value(failed.report.unwrap()).unwrap()["requestSent"],
+        false
+    );
+
+    let id = stdio_fixture(&db, "modern", None);
+    assert!(test_server_impl(&db, &id).unwrap().ok);
+    let unknown = call_tool_with_policy_timeout(
+        &db,
+        &id,
+        "slow",
+        "{}",
+        McpSubject::Direct,
+        None,
+        Duration::from_millis(500),
+    )
+    .unwrap();
+    assert_eq!(unknown.status, "indeterminate");
+    let report = serde_json::to_value(unknown.report.unwrap()).unwrap();
+    assert_eq!(report["ok"], false);
+    assert_eq!(report["requestSent"], true);
 }
 
 #[test]
@@ -380,7 +436,7 @@ fn failed_medium_call_does_not_write_trust_record() {
         Some(&token),
     )
     .unwrap();
-    assert_eq!(attempted.status, "ok");
+    assert_eq!(attempted.status, "failed");
     assert!(!attempted.report.unwrap().ok);
 
     // 失败不得消耗首次确认额度：再次无令牌仍需确认。
