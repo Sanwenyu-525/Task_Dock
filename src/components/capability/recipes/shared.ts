@@ -23,8 +23,9 @@ const STEP_LABEL_KEY: Record<CapabilityRecipeStep["type"], MessageKey> = {
   save_note: "cap.recipe.step.note",
 };
 
-export function stepLabel(t: Translator, type: CapabilityRecipeStep["type"]): string {
-  return t(STEP_LABEL_KEY[type]);
+export function stepLabel(t: Translator, type: string): string {
+  if (!Object.prototype.hasOwnProperty.call(STEP_LABEL_KEY, type)) return type;
+  return t(STEP_LABEL_KEY[type as CapabilityRecipeStep["type"]]);
 }
 
 const RISK_LABEL_KEY: Record<string, MessageKey> = {

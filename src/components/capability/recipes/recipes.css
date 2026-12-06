@@ -3,14 +3,76 @@
  * 颜色/间距/圆角全部走语义 Token；步骤卡片/表单/JSON 基元复用 capability.css。
  */
 
-.rcp-split {
-  grid-template-columns: minmax(190px, 240px) minmax(280px, 1fr) minmax(280px, 360px);
-}
-
 .rcp-main-col,
 .rcp-checker-col {
   overflow-y: auto;
   min-height: 0;
+}
+
+/* 检查器沿用外栏边界，内部按标题与分隔线分组，给运行结果留出空间。 */
+.capability-panel .rcp-checker > .cap-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.capability-panel .rcp-checker > .cap-card ~ .cap-card {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.capability-panel .rcp-checker p {
+  margin: 0;
+}
+
+.capability-panel .rcp-checker .rcp-saved-version {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capability-panel .rcp-run-project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.capability-panel .rcp-checker .cap-card-title,
+.capability-panel .rcp-checker .cap-step-head,
+.capability-panel .rcp-checker .cap-list-title {
+  flex-wrap: wrap;
+}
+
+.capability-panel .rcp-checker .cap-list-title {
+  white-space: normal;
+}
+
+.capability-panel .rcp-checker .cap-step {
+  padding: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+}
+
+.capability-panel .rcp-checker .cap-step-head strong,
+.capability-panel .rcp-checker .cap-warning > span {
+  min-inline-size: 0;
+}
+
+.capability-panel .rcp-checker .cap-content {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.capability-panel .rcp-checker .cap-list-title,
+.capability-panel .rcp-checker .cap-danger,
+.capability-panel .rcp-checker .cap-warning,
+.capability-panel .rcp-checker .cap-step-head strong {
+  overflow-wrap: anywhere;
 }
 
 /* ── 列表分组 ───────────────────────────────────────────────── */
@@ -54,20 +116,4 @@
 
 .rcp-chip-hint {
   color: var(--text-tertiary);
-}
-
-/* 窄区降级：检查器列折到主列下方，两列保留可滚动。 */
-@container cap-body (max-width: 1020px) {
-  .rcp-split {
-    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
-  }
-  .rcp-checker-col {
-    grid-column: 1 / -1;
-  }
-}
-
-@container cap-body (max-width: 760px) {
-  .rcp-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

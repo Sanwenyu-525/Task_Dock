@@ -157,6 +157,10 @@
   background: var(--accent-soft);
 }
 
+.kb-nav-select > .cap-list-meta:empty {
+  display: none;
+}
+
 .kb-nav-select {
   grid-column: 1;
   grid-row: 1;
@@ -480,6 +484,22 @@
   color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.kb-reader-paper {
+  background: var(--surface-raised);
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  padding: var(--space-5) clamp(var(--space-3), 3cqi, var(--space-8));
+}
+
+.kb-reader-paper .kb-reader-plain {
+  max-width: 72ch;
+  margin-inline: auto;
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: 1.75;
 }
 
 .kb-reader-line {

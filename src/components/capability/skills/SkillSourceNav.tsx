@@ -121,24 +121,29 @@ export default function SkillSourceNav({
                 inactiveLabel={t("cap.skill.state.notAuthorized")}
               />
             </div>
-            <div className="sk-nav-roots">
-              {SCOPE_ORDER.map((scope) => {
-                const roots = adapter.roots.filter((root) => root.scope === scope);
-                if (roots.length === 0) return null;
-                return (
-                  <div key={scope} className="sk-nav-root-scope">
-                    <span className="sk-nav-root-scope-label">
-                      {t(`cap.skill.scope.${scope}` as "cap.skill.scope.user")}
-                    </span>
-                    {roots.map((root) => (
-                      <span key={root.sourceRootId} className="sk-nav-root-path" data-tip={root.pathTemplate}>
-                        {root.pathTemplate}
-                      </span>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
+            {adapter.roots.length > 0 && (
+              <details className="sk-root-disclosure">
+                <summary>{t("cap.skill.directoryRules")}</summary>
+                <div className="sk-nav-roots">
+                  {SCOPE_ORDER.map((scope) => {
+                    const roots = adapter.roots.filter((root) => root.scope === scope);
+                    if (roots.length === 0) return null;
+                    return (
+                      <div key={scope} className="sk-nav-root-scope">
+                        <span className="sk-nav-root-scope-label">
+                          {t(`cap.skill.scope.${scope}` as "cap.skill.scope.user")}
+                        </span>
+                        {roots.map((root) => (
+                          <span key={root.sourceRootId} className="sk-nav-root-path" data-tip={root.pathTemplate}>
+                            {root.pathTemplate}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
+            )}
           </div>
         ))}
       </div>

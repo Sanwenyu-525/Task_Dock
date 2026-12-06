@@ -97,6 +97,19 @@
   gap: var(--space-1);
 }
 
+.sk-root-disclosure > summary {
+  width: fit-content;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+}
+
+.sk-root-disclosure > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .sk-nav-roots {
   display: flex;
   flex-direction: column;
@@ -305,6 +318,10 @@
   color: var(--text-tertiary);
 }
 
+.sk-instance-badges:empty {
+  display: none;
+}
+
 .sk-instance-badges {
   display: flex;
   flex-wrap: wrap;
@@ -368,9 +385,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .sk-overview-head {

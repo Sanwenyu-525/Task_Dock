@@ -38,6 +38,7 @@ export const messages = {
   "cap.ctx.previewProfile": "Profile：{name}",
   "cap.ctx.previewProject": "项目：{project}",
   "cap.ctx.previewNoProject": "项目：未绑定",
+  "cap.ctx.queryLabel": "检索关键词",
   "cap.ctx.budgetTitle": "字符预算",
   "cap.ctx.budgetUsed": "已用 {used} / {max} 字符",
   "cap.ctx.budgetTruncated": "预算已截断：超出上限的内容未装配",

@@ -187,7 +187,7 @@ export default function KnowledgeDocumentReader({ doc, onNotice }: KnowledgeDocu
       ) : null}
 
       {mode === "reading" && markdownDoc ? (
-        <div className="kb-reader-doc">
+        <div className="kb-reader-doc kb-reader-paper">
           <MarkdownView
             blocks={markdownDoc.blocks}
             matches={[]}
@@ -220,7 +220,11 @@ export default function KnowledgeDocumentReader({ doc, onNotice }: KnowledgeDocu
         </div>
       ) : null}
 
-      {mode === "source" ? <div className="kb-reader-doc">{renderSource()}</div> : null}
+      {mode === "source" ? (
+        <div className={structured || codeLike ? "kb-reader-doc" : "kb-reader-doc kb-reader-paper"}>
+          {renderSource()}
+        </div>
+      ) : null}
 
       {notices.length > 0 ? (
         <ul className="kb-reader-notices">

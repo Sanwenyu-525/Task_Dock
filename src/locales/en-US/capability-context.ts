@@ -38,6 +38,7 @@ export const messages = {
   "cap.ctx.previewProfile": "Profile: {name}",
   "cap.ctx.previewProject": "Project: {project}",
   "cap.ctx.previewNoProject": "Project: none",
+  "cap.ctx.queryLabel": "Search keywords",
   "cap.ctx.budgetTitle": "Character budget",
   "cap.ctx.budgetUsed": "{used} / {max} chars used",
   "cap.ctx.budgetTruncated": "Budget truncated: content over the limit was not assembled",

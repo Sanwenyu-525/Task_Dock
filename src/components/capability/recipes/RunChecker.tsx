@@ -9,12 +9,12 @@ import type {
   CapabilityRecipeRun,
   CapabilityRecipeRunPage,
   CapabilityRecipeRunPlan,
-  CapabilityRecipeStep,
 } from "../../../lib/bridge";
 import {
   riskLabel,
   runStatusLabel,
   runStatusTone,
+  stepLabel,
   stepStatusLabel,
   type Translator,
 } from "./shared";
@@ -58,16 +58,25 @@ export default function RunChecker({
   onOpenRun,
 }: RunCheckerProps) {
   const blocked = plan?.blocked ?? false;
+  const versionLabel = t("cap.recipe.savedVersion", { version: formatCapabilityTime(savedVersion) });
+  const fullVersionLabel = t("cap.recipe.savedVersion", { version: savedVersion ?? "—" });
 
   return (
     <div className="cap-detail rcp-checker">
       <div className="cap-card">
         <div className="cap-card-title">{t("cap.recipe.runChecker")}</div>
-        <p className="cap-muted">{t("cap.recipe.savedVersion", { version: savedVersion ?? "—" })}</p>
+        <p
+          className="cap-muted rcp-saved-version"
+          data-tip={savedVersion ? fullVersionLabel : undefined}
+          tabIndex={savedVersion ? 0 : undefined}
+          aria-label={savedVersion ? fullVersionLabel : undefined}
+        >
+          {versionLabel}
+        </p>
         {scopeKind === "global" ? (
           <p className="cap-muted">{t("cap.recipe.globalScopeNote")}</p>
         ) : null}
-        <label>
+        <label className="rcp-run-project">
           {t("cap.recipe.selectProject")}
           <Select
             value={runProjectId}
@@ -160,7 +169,7 @@ export default function RunChecker({
             <div key={step.index} className="cap-step">
               <div className="cap-step-head">
                 <strong>
-                  {step.index + 1}. {step.stepType as CapabilityRecipeStep["type"]}
+                  {step.index + 1}. {stepLabel(t, step.stepType)}
                 </strong>
                 <StatusBadge tone={runStatusTone(step.status)} size="sm">
                   {stepStatusLabel(t, step.status)}

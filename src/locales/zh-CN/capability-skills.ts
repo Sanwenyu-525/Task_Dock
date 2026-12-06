@@ -1,5 +1,6 @@
 export const messages = {
   // ── Skill 工作台 v118：Agent / 目录来源导航 ─────────────────────────
+  "cap.skill.directoryRules": "扫描目录规则",
   "cap.skill.navTitle": "Agent 与目录来源",
   "cap.skill.navAllAgents": "全部 Agent",
   "cap.skill.support.supported": "目录规则已核实",

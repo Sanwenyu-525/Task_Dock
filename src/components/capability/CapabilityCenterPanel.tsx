@@ -74,19 +74,21 @@ export default function CapabilityCenterPanel() {
 
   return (
     <div className="capability-panel">
-      <WorkbenchPageHeader
-        icon={BrainCircuit}
-        title={t("cap.title")}
-        subtitle={t("cap.subtitle")}
-      />
-      <div className="cap-panel-head">
-        <SectionTabs
-          items={SECTIONS.map((item) => ({ id: item.id, label: t(item.labelKey), icon: item.icon }))}
-          activeId={section}
-          onChange={setSection}
-          aria-label={t("cap.title")}
-          idPrefix="cap"
+      <div className="cap-page-heading">
+        <WorkbenchPageHeader
+          icon={BrainCircuit}
+          title={t("cap.title")}
+          subtitle={t("cap.subtitle")}
         />
+        <div className="cap-panel-head">
+          <SectionTabs
+            items={SECTIONS.map((item) => ({ id: item.id, label: t(item.labelKey), icon: item.icon }))}
+            activeId={section}
+            onChange={setSection}
+            aria-label={t("cap.title")}
+            idPrefix="cap"
+          />
+        </div>
       </div>
       {SECTIONS.map((item) => {
         if (!visited.has(item.id)) return null;

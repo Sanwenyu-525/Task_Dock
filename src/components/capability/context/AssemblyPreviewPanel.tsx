@@ -37,23 +37,29 @@ export default function AssemblyPreviewPanel({
     <div className="cap-detail ctx-preview">
       <div className="cap-card">
         <div className="cap-card-title">{t("cap.ctx.previewTitle")}</div>
-        <div className="cap-inline">
-          <input
-            className="ws-input"
-            value={query}
-            placeholder={t("cap.ctx.queryPlaceholder")}
-            aria-label={t("cap.ctx.queryPlaceholder")}
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-          <input
-            className="ws-input"
-            type="number"
-            min={200}
-            max={40000}
-            value={maxChars}
-            aria-label={t("cap.ctx.budget")}
-            onChange={(event) => onMaxCharsChange(event.target.value)}
-          />
+        <div className="cap-form ctx-preview-fields">
+          <label>
+            {t("cap.ctx.queryLabel")}
+            <input
+              className="ws-input"
+              value={query}
+              placeholder={t("cap.ctx.queryPlaceholder")}
+              aria-label={t("cap.ctx.queryPlaceholder")}
+              onChange={(event) => onQueryChange(event.target.value)}
+            />
+          </label>
+          <label>
+            {t("cap.ctx.budgetTitle")}
+            <input
+              className="ws-input"
+              type="number"
+              min={200}
+              max={40000}
+              value={maxChars}
+              aria-label={t("cap.ctx.budget")}
+              onChange={(event) => onMaxCharsChange(event.target.value)}
+            />
+          </label>
           <button type="button" className="btn sm" disabled={loading} onClick={onRun}>
             {t("cap.ctx.previewRun")}
           </button>
@@ -79,13 +85,13 @@ export default function AssemblyPreviewPanel({
       {preview ? (
         <>
           <div className="cap-card">
-            <div className="cap-kv">
-              <dt>{t("cap.ctx.previewProfile", { name: preview.profileName || "—" })}</dt>
-              <dd>
+            <div className="cap-inline">
+              <span className="cap-muted">{t("cap.ctx.previewProfile", { name: preview.profileName || "—" })}</span>
+              <span className="cap-muted">
                 {preview.projectId && projectName
                   ? t("cap.ctx.previewProject", { project: projectName })
                   : t("cap.ctx.previewNoProject")}
-              </dd>
+              </span>
             </div>
           </div>
 
@@ -99,6 +105,13 @@ export default function AssemblyPreviewPanel({
                 })}
               </span>
             </div>
+            <meter
+              className="ctx-budget-meter"
+              aria-label={t("cap.ctx.budgetTitle")}
+              min={0}
+              max={preview.budget.maxChars}
+              value={preview.budget.usedChars}
+            />
             {preview.budget.truncated ? (
               <StatusBadge tone="warning" size="sm">
                 <AlertTriangle size={10} aria-hidden="true" /> {t("cap.ctx.budgetTruncated")}
@@ -107,7 +120,7 @@ export default function AssemblyPreviewPanel({
             <div className="cap-sources">
               {preview.budget.sections.map((section) => (
                 <span key={section.kind} className="cap-inline">
-                  <span>{section.kind}</span>
+                  <span>{preview.sections.find((item) => item.kind === section.kind)?.title ?? section.kind}</span>
                   <span className="cap-muted">
                     {t("cap.ctx.sectionChars", { chars: section.chars })}
                   </span>

@@ -4,6 +4,23 @@
  * 不改动 capability.css 既有规则。
  */
 
+.mcp-host-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mcp-host-settings {
+  margin-inline-start: auto;
+}
+
+.mcp-host-hint {
+  flex-basis: 100%;
+}
+
 .capability-panel .mcp-detail {
   gap: var(--space-2);
 }

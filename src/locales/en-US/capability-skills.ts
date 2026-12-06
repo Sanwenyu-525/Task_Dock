@@ -1,5 +1,6 @@
 export const messages = {
   // ── Skill workspace v118: Agent / source-root navigation ─────────────
+  "cap.skill.directoryRules": "Scan directory rules",
   "cap.skill.navTitle": "Agents & source roots",
   "cap.skill.navAllAgents": "All agents",
   "cap.skill.support.supported": "Verified rules",

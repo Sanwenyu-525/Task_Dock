@@ -4,20 +4,6 @@
  * 编辑区与预览区各自独立滚动，不产生页面跳动。
  */
 
-.ctx-section {
-  /* 三段式：Profile 列表 | 资源配置 | 装配预览 */
-}
-
-.ctx-split {
-  grid-template-columns: minmax(190px, 240px) minmax(280px, 1fr) minmax(280px, 360px);
-}
-
-.ctx-main-col,
-.ctx-preview-col {
-  overflow-y: auto;
-  min-height: 0;
-}
-
 /* ── 多选搜索选择器 ─────────────────────────────────────────── */
 
 .ctx-picker {
@@ -77,20 +63,33 @@
   grid-column: 1 / -1;
 }
 
-/* 窄区降级：预览列折到主列下方，两列保留可滚动。 */
-@container cap-body (max-width: 1020px) {
-  .ctx-split {
-    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
-  }
-  .ctx-preview-col {
-    grid-column: 1 / -1;
-  }
+.capability-panel .cap-form.ctx-preview-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  align-items: end;
+}
+
+.ctx-preview-fields .btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.ctx-budget-meter {
+  width: 100%;
+  height: var(--space-2);
+  appearance: none;
+}
+
+.ctx-budget-meter::-webkit-meter-bar {
+  background: var(--surface-sunken);
+  border: 0;
+}
+
+.ctx-budget-meter::-webkit-meter-optimum-value {
+  background: var(--accent);
 }
 
 @container cap-body (max-width: 760px) {
-  .ctx-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .capability-panel .cap-form.ctx-binding-form {
     grid-template-columns: minmax(0, 1fr);
   }

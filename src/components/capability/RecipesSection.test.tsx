@@ -228,6 +228,10 @@ describe("RecipesSection v118", () => {
     render(<RecipesSection />);
     await openRecipe();
 
+    const savedVersion = screen.getByLabelText(`已保存版本：${recipeDetail.updatedAt}`);
+    expect(savedVersion.textContent).not.toContain(recipeDetail.updatedAt);
+    expect(savedVersion.getAttribute("data-tip")).toBe(`已保存版本：${recipeDetail.updatedAt}`);
+
     await screen.findByText(/2026\/11\/30 10:00/).then((node) => node.closest("button")!.click());
 
     await waitFor(() => {
@@ -235,6 +239,31 @@ describe("RecipesSection v118", () => {
     });
     expect(await screen.findByText(/部分完成，结果未知/)).toBeTruthy();
     expect(screen.getByText(/可能已产生外部副作用/)).toBeTruthy();
+    const checker = screen.getByText("本次运行").closest(".rcp-checker") as HTMLElement;
+    expect(within(checker).getByText("1. MCP 工具")).toBeTruthy();
+    expect(within(checker).queryByText("1. mcp_tool")).toBeNull();
+  });
+
+  it("历史未知步骤类型保留后端原文，已保存版本保持完整并支持键盘查看", async () => {
+    const revision = "recipe-revision-0123456789abcdef0123456789abcdef";
+    api.capabilityRecipeGet.mockResolvedValue({ ...recipeDetail, updatedAt: revision });
+    api.capabilityRecipeRunGet.mockResolvedValue({
+      ...indeterminateRun,
+      steps: [{ ...indeterminateRun.steps[0], stepType: "future_recipe_step" }],
+    });
+    render(<RecipesSection />);
+    await openRecipe();
+
+    const version = screen.getByLabelText(`已保存版本：${revision}`);
+    expect(version.textContent).toBe(`已保存版本：${revision}`);
+    expect(version.getAttribute("data-tip")).toBe(`已保存版本：${revision}`);
+    expect(version.tabIndex).toBe(0);
+    version.focus();
+    expect(document.activeElement).toBe(version);
+
+    fireEvent.click((await screen.findByText(/2026\/11\/30 10:00/)).closest("button")!);
+    expect(await screen.findByText("1. future_recipe_step")).toBeTruthy();
+    expect(screen.getByText(/部分完成，结果未知/)).toBeTruthy();
   });
 });
 

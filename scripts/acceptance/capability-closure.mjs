@@ -286,7 +286,7 @@ try {
   await page.getByRole("button", { name: "执行", exact: true }).click();
   await page.getByRole("button", { name: "取消运行", exact: true }).waitFor();
   const detail = page.locator(".cap-card").filter({ has: page.getByText("本次运行", { exact: true }) });
-  await detail.getByText("2. mcp_tool", { exact: true }).waitFor();
+  await detail.getByText("2. MCP 工具", { exact: true }).waitFor();
   await page.getByRole("button", { name: "取消运行", exact: true }).click();
   const uiHistory = await ipc("capability_recipe_runs", { recipeId: uiRun.id });
   const uiId = uiHistory.items[0].id;

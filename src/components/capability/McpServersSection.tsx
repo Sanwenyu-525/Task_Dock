@@ -248,22 +248,10 @@ export default function McpServersSection({ active = true }: { active?: boolean 
   return (
     <div className="cap-section">
       {/* Server 端总览（只读）：认证/Agent 身份/Token/授权/审计仍在设置页管理。 */}
-      <div className="cap-card">
+      <div className="mcp-host-summary">
         <div className="cap-card-title">
           <Plug size={13} /> {t("cap.mcp.serverSide")}
-          <span className="cap-toolbar-spacer" />
-          <button
-            type="button"
-            className="btn sm"
-            onClick={() => {
-              requestSettingsSectionReveal("agent");
-              useUiStore.getState().setTab("settings");
-            }}
-          >
-            <Settings2 size={12} /> {t("cap.mcp.openSettings")}
-          </button>
         </div>
-        <p className="cap-muted">{t("cap.mcp.serverSideHint")}</p>
         {sideStatus ? (
           <div className="cap-inline">
             <StatusBadge tone={sideStatus.running ? "success" : "neutral"} size="sm">
@@ -287,6 +275,17 @@ export default function McpServersSection({ active = true }: { active?: boolean 
         ) : (
           <p className="cap-muted">{t("cap.mcp.sideUnavailable")}</p>
         )}
+        <button
+          type="button"
+          className="btn sm mcp-host-settings"
+          onClick={() => {
+            requestSettingsSectionReveal("agent");
+            useUiStore.getState().setTab("settings");
+          }}
+        >
+          <Settings2 size={12} /> {t("cap.mcp.openSettings")}
+        </button>
+        <p className="cap-muted mcp-host-hint">{t("cap.mcp.serverSideHint")}</p>
       </div>
 
       <div className="cap-toolbar">
