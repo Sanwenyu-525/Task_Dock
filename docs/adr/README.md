@@ -13,7 +13,7 @@
 | 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
 | 替代关系 | 无 |
 
-> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0033）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0033
+### 全局 ADR 索引
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -70,6 +70,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
 > **状态更正（2026-11-20，第二轮架构审计）**：本节原名「战略级冻结决策」并把 ADR-A01–A12 标注
+| [0038](0038-novel-authoring-lifecycle.md) | 小说选题、研究、企划、修订、交付与渠道反馈的领域交接 | Proposed（2026-12-06） |
 > 为「冻结（2026-11-19）」——该表述超出了实际治理状态。用户尚未对这批战略取舍做出最终确认，
 > 依第二轮整改要求，它们只是**战略草案**，不得宣称已正式 Accepted。
 
