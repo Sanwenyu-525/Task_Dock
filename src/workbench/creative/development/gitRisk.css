@@ -1,0 +1,51 @@
+.d1-git-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--d1-gap);
+  min-width: 0;
+}
+
+.d1-git-scroll {
+  max-block-size: clamp(12rem, 37vh, 22rem);
+  overflow-y: auto;
+  scroll-padding-block: var(--space-1);
+}
+
+.d1-git-scroll:focus-visible,
+.d1-git-scroll button:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.d1-git-search:focus-within {
+  border-color: var(--color-border-focus);
+}
+
+.d1-git-scroll .d1-file-row[aria-pressed="true"],
+.d1-git-risk-row[aria-pressed="true"] {
+  background: var(--color-bg-selected);
+}
+
+.d1-git-file-group-label {
+  max-inline-size: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.d1-git-risk-row {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.d1-git-risk-row:hover {
+  background: var(--color-bg-hover);
+}
+
+.d1-git-risk-row .d1-flag-main {
+  overflow-wrap: anywhere;
+}

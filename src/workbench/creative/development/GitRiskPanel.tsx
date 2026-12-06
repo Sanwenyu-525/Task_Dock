@@ -10,7 +10,6 @@
 //! - 安全检查（密钥泄漏 / 依赖漏洞 / 许可证）由独立工具承担，D1 只登记入口状态。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import {
   AlertTriangle,
   ChevronRight,
@@ -26,7 +25,6 @@ import {
   Loader2,
   RefreshCw,
   ScanLine,
-  Search,
   ShieldAlert,
   ShieldCheck,
   X,
@@ -34,81 +32,13 @@ import {
 import type { CreativeModuleProps } from "../types";
 import { errorMessage } from "../../../lib/errors";
 import { dwsGitRiskProbe, dwsRevealPath } from "./ipc";
-import type { DwsChangedFile, DwsProbeSnapshot, DwsRiskFlag, DwsRepoRisk } from "./types";
+import { bucketFiles, GitChangedFiles } from "./GitChangedFiles";
+import type { DwsProbeSnapshot, DwsRiskFlag, DwsRepoRisk } from "./types";
 import { D1Card, D1Chip, D1Empty, D1Note, relativeTime } from "./ui";
 import "./d1.css";
+import "./gitRisk.css";
 
 type TabKey = "files" | "commits" | "branch";
-
-interface FileBucket {
-  key: string;
-  label: string;
-  tone: "success" | "warning" | "info" | "danger";
-  files: DwsChangedFile[];
-}
-
-/** porcelain 两位状态码：X = 暂存区，Y = 工作区，`??` = 未跟踪。 */
-function splitStatus(status: string): { x: string; y: string; untracked: boolean; conflict: boolean } {
-  const raw = status.padEnd(2, " ").slice(0, 2);
-  const untracked = raw === "??";
-  const conflict = /^(UU|AA|DD|AU|UA|DU|UD)$/.test(raw);
-  return { x: raw[0] ?? " ", y: raw[1] ?? " ", untracked, conflict };
-}
-
-function bucketFiles(files: DwsChangedFile[]): FileBucket[] {
-  const buckets: Record<string, DwsChangedFile[]> = {
-    conflict: [],
-    staged: [],
-    unstaged: [],
-    untracked: [],
-  };
-  for (const file of files) {
-    const { x, y, untracked, conflict } = splitStatus(file.status);
-    if (conflict) buckets.conflict.push(file);
-    else if (untracked) buckets.untracked.push(file);
-    else if (x !== " ") buckets.staged.push(file);
-    else if (y !== " ") buckets.unstaged.push(file);
-    else buckets.unstaged.push(file);
-  }
-  const out: FileBucket[] = [
-    { key: "conflict", label: "未解决冲突", tone: "danger", files: buckets.conflict },
-    { key: "staged", label: "已暂存", tone: "success", files: buckets.staged },
-    { key: "unstaged", label: "未暂存", tone: "warning", files: buckets.unstaged },
-    { key: "untracked", label: "未跟踪", tone: "info", files: buckets.untracked },
-  ];
-  return out.filter((bucket) => bucket.files.length > 0);
-}
-
-function statusLetter(status: string): string {
-  const { x, y, untracked } = splitStatus(status);
-  if (untracked) return "??";
-  const pick = y !== " " ? y : x;
-  const map: Record<string, string> = { M: "M", A: "A", D: "D", R: "R", C: "C", U: "U", T: "T" };
-  return map[pick] ?? pick.trim() ?? "·";
-}
-
-/** porcelain 字母 → 中文状态（图标列保留字母，便于对照 git 输出）。 */
-function statusWord(letter: string): string {
-  const map: Record<string, string> = {
-    M: "修改",
-    A: "新增",
-    D: "删除",
-    R: "重命名",
-    C: "复制",
-    U: "冲突",
-    T: "类型变更",
-    "??": "未跟踪",
-  };
-  return map[letter] ?? (letter === "·" ? "未识别" : letter);
-}
-
-function statusToneClass(letter: string): "success" | "warning" | "danger" | "info" | "neutral" {
-  if (letter === "A" || letter === "??") return "success";
-  if (letter === "D") return "danger";
-  if (letter === "U") return "danger";
-  if (letter === "M") return "warning";
-  return "neutral";
-}
 
 const SEVERITY_LABEL: Record<string, string> = {
   blocker: "阻断",
@@ -178,6 +108,11 @@ export default function RepoRiskPanel({
   const [selectedRiskId, setSelectedRiskId] = useState<string | null>(null);
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
+  const fileDetailsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (selectedPath) fileDetailsRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedPath]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -224,7 +159,6 @@ export default function RepoRiskPanel({
   const stagedCount = buckets.find((b) => b.key === "staged")?.files.length ?? 0;
   const unstagedCount = buckets.find((b) => b.key === "unstaged")?.files.length ?? 0;
   const untrackedCount = buckets.find((b) => b.key === "untracked")?.files.length ?? 0;
-  const conflictCount = buckets.find((b) => b.key === "conflict")?.files.length ?? 0;
 
   // 探测结果与本机快照可能各带一份同样的风险标记：按 code/level/message/files 去重，
   // 否则清单和「风险待处理」数量会翻倍，与概览的计数对不上。
@@ -492,7 +426,7 @@ export default function RepoRiskPanel({
       ) : null}
 
       <div className="d1-cols-12">
-        <div className="d1-col-8">
+        <div className="d1-col-8 d1-git-column">
           <D1Card
             title="Git 工作区变更"
             ariaLabel="Git 工作区变更"
@@ -520,70 +454,27 @@ export default function RepoRiskPanel({
             </div>
 
             {tab === "files" ? (
-              <>
-                <div className="d1-filterbar" style={{ padding: "var(--space-2) var(--space-2-5)" }}>
-                  <div className="d1-search">
-                    <Search size={14} aria-hidden="true" />
-                    <input placeholder="搜索文件路径…" aria-label="搜索变更文件" readOnly value="" onClick={() => onNotice("info", "文件搜索将在 Git 变更清单接口扩展后提供")} />
-                  </div>
-                  <D1Chip tone="neutral" plain size="sm">全部 {fileCount}</D1Chip>
-                  <D1Chip tone="success" size="sm">已暂存 {stagedCount}</D1Chip>
-                  <D1Chip tone="warning" size="sm">未暂存 {unstagedCount}</D1Chip>
-                  <D1Chip tone="info" size="sm">未跟踪 {untrackedCount}</D1Chip>
-                </div>
-
-                {!repo?.changedFilesKnown ? (
-                  <D1Note tone="warning" icon={AlertTriangle}>
-                    改动清单未读取（详见右侧风险提示）；这不代表没有改动，也不代表工作区干净。
-                  </D1Note>
-                ) : fileCount === 0 ? (
-                  <D1Empty>
-                    当前没有未提交改动。
-                    <button type="button" className="d1-card-link" onClick={() => setTab("commits")}>
-                      查看提交历史
-                    </button>
-                  </D1Empty>
-                ) : (
-                  <div>
-                    {buckets.map((bucket) => (
-                      <section className="d1-filegroup" key={bucket.key} aria-label={`${bucket.label} ${bucket.files.length} 个文件`}>
-                        <header className="d1-filegroup-head">
-                          <ChevronRight size={12} aria-hidden="true" />
-                          <strong>{bucket.label}</strong>
-                          <span className="d1-count">({bucket.files.length})</span>
-                        </header>
-                        {bucket.files.map((file) => {
-                          const letter = statusLetter(file.status);
-                          return (
-                            <button
-                              type="button"
-                              className="d1-file-row"
-                              key={`${file.status}:${file.path}`}
-                              aria-selected={selectedPath === file.path}
-                              onClick={() => setSelectedPath(file.path)}
-                            >
-                              <span className="d1-file-status" data-tone={statusToneClass(letter)}>{letter}</span>
-                              <span className="d1-file-path" title={file.path}>{file.path}</span>
-                              <span className="d1-file-time">{file.group || "—"}</span>
-                              <span className="d1-file-time">{statusWord(letter)}</span>
-                            </button>
-                          );
-                        })}
-                      </section>
-                    ))}
-                    {repo?.truncated ? (
-                      <div className="d1-card-sub">
-                        改动条目超过探测上限，仅列出前 {fileCount} 项；请以仓库内 `git status` 为准。
-                      </div>
-                    ) : null}
-                    {conflictCount > 0 ? (
-                      <D1Note tone="danger" icon={AlertTriangle}>
-                        有 {conflictCount} 个文件存在未解决冲突，必须先人工解决并确认文件所有权后再提交。
-                      </D1Note>
-                    ) : null}
-                  </div>
-                )}
-              </>
+              !repo?.changedFilesKnown ? (
+                <D1Note tone="warning" icon={AlertTriangle}>
+                  改动清单未读取（详见右侧风险提示）；这不代表没有改动，也不代表工作区干净。
+                </D1Note>
+              ) : fileCount === 0 ? (
+                <D1Empty>
+                  当前没有未提交改动。
+                  <button type="button" className="d1-card-link" onClick={() => setTab("commits")}>
+                    查看提交历史
+                  </button>
+                </D1Empty>
+              ) : (
+                <GitChangedFiles
+                  key={repo.rootPath}
+                  buckets={buckets}
+                  fileCount={fileCount}
+                  truncated={repo.truncated}
+                  selectedPath={selectedPath}
+                  onSelect={setSelectedPath}
+                />
+              )
             ) : tab === "commits" ? (
               <D1Empty
                 actions={
@@ -631,9 +522,45 @@ export default function RepoRiskPanel({
               </div>
             )}
           </D1Card>
+          {tab === "files" && selectedFile ? (
+            <D1Card
+              title="文件详情"
+              ariaLabel="文件详情"
+              pad="tight"
+              actions={
+                <button type="button" className="d1-icon-btn" aria-label="关闭文件详情" onClick={() => setSelectedPath(null)}>
+                  <X size={14} />
+                </button>
+              }
+            >
+              <div ref={fileDetailsRef} className="d1-fields">
+                <div className="d1-field">
+                  <span className="d1-field-label"><FileText size={14} /> 路径</span>
+                  <span className="d1-field-value" data-mono="true" title={selectedFile.path}>{selectedFile.path}</span>
+                </div>
+                <div className="d1-field">
+                  <span className="d1-field-label"><FileDiff size={14} /> porcelain</span>
+                  <span className="d1-field-value" data-mono="true">{selectedFile.status}</span>
+                </div>
+                <div className="d1-field">
+                  <span className="d1-field-label"><FolderGit2 size={14} /> 所属目录</span>
+                  <span className="d1-field-value">{selectedFile.group || "—"}</span>
+                </div>
+              </div>
+              <D1Note tone="warning" icon={Info}>
+                diff 文本与增删行数需要 `git diff` 只读接口（本轮未接入）。这里只展示 porcelain 状态码，
+                不生成假的代码 diff。
+              </D1Note>
+              <div className="d1-card-foot" style={{ justifyContent: "flex-start" }}>
+                <button type="button" className="d1-btn" data-size="sm" onClick={() => reveal(repo?.rootPath ?? "")} disabled={!repo?.exists}>
+                  打开仓库目录
+                </button>
+              </div>
+            </D1Card>
+          ) : null}
         </div>
 
-        <div className="d1-col-4">
+        <div className="d1-col-4 d1-git-column">
           <D1Card
             title="风险清单"
             ariaLabel="风险清单"
@@ -652,6 +579,7 @@ export default function RepoRiskPanel({
                   className="d1-btn"
                   data-size="sm"
                   data-variant={riskFilter === item.key ? "soft" : "ghost"}
+                  aria-pressed={riskFilter === item.key}
                   onClick={() => setRiskFilter(item.key)}
                 >
                   {item.label}
@@ -665,13 +593,18 @@ export default function RepoRiskPanel({
                   : "风险规则未命中，但改动清单本身未读取，不能当成无风险。"}
               </D1Empty>
             ) : (
-              <div>
+              <div
+                key={`${repoIndex}:${riskFilter}`}
+                className="d1-git-scroll"
+                role="region"
+                aria-label="风险条目列表"
+                tabIndex={0}
+              >
                 {visibleRisks.map((risk) => (
                   <button
                     key={risk.id}
                     type="button"
-                    className="d1-flag"
-                    style={{ background: "transparent", border: "none", borderBottom: "1px solid var(--color-border-subtle)", width: "100%", textAlign: "left", cursor: "pointer" } as CSSProperties}
+                    className="d1-flag d1-git-risk-row"
                     onClick={() => setSelectedRiskId(risk.id)}
                     aria-pressed={selectedRisk?.id === risk.id}
                   >
@@ -779,43 +712,6 @@ export default function RepoRiskPanel({
           </D1Card>
         </div>
       </div>
-
-      {selectedFile ? (
-        <D1Card
-          title="文件详情"
-          ariaLabel="文件详情"
-          pad="tight"
-          actions={
-            <button type="button" className="d1-icon-btn" aria-label="关闭文件详情" onClick={() => setSelectedPath(null)}>
-              <X size={14} />
-            </button>
-          }
-        >
-          <div className="d1-fields">
-            <div className="d1-field">
-              <span className="d1-field-label"><FileText size={14} /> 路径</span>
-              <span className="d1-field-value" data-mono="true" title={selectedFile.path}>{selectedFile.path}</span>
-            </div>
-            <div className="d1-field">
-              <span className="d1-field-label"><FileDiff size={14} /> porcelain</span>
-              <span className="d1-field-value" data-mono="true">{selectedFile.status}</span>
-            </div>
-            <div className="d1-field">
-              <span className="d1-field-label"><FolderGit2 size={14} /> 所属目录</span>
-              <span className="d1-field-value">{selectedFile.group || "—"}</span>
-            </div>
-          </div>
-          <D1Note tone="warning" icon={Info}>
-            diff 文本与增删行数需要 `git diff` 只读接口（本轮未接入）。这里只展示 porcelain 状态码，
-            不生成假的代码 diff。
-          </D1Note>
-          <div className="d1-card-foot" style={{ justifyContent: "flex-start" }}>
-            <button type="button" className="d1-btn" data-size="sm" onClick={() => reveal(repo?.rootPath ?? "")} disabled={!repo?.exists}>
-              打开仓库目录
-            </button>
-          </div>
-        </D1Card>
-      ) : null}
 
       {advice ? (
         <D1Note tone="info" icon={ShieldAlert}>{advice}</D1Note>
