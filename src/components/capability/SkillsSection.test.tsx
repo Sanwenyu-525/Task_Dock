@@ -255,6 +255,32 @@ beforeEach(() => resetMocks());
 afterEach(cleanup);
 
 describe("SkillsSection v118", () => {
+  it("长说明可独立展开和收起，保留原有详情与安装管理入口", async () => {
+    const longDescription = "用于说明适用条件、准备材料和交付结果。".repeat(14) + "说明结束。";
+    api.capabilitySkillList.mockResolvedValue([
+      summaryS1,
+      { ...summaryS2, name: "长说明技能", description: longDescription },
+    ]);
+    render(<SkillsSection />);
+
+    const card = (await screen.findByText("长说明技能")).closest(".sk-instance") as HTMLElement;
+    const openSkill = within(card).getByRole("button", { name: /长说明技能/ });
+    const summary = within(card).getByText("展开说明").closest("summary") as HTMLElement;
+    const disclosure = summary.closest("details") as HTMLDetailsElement;
+    expect(disclosure.open).toBe(false);
+
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(true);
+    expect(disclosure.querySelector("p")?.textContent).toBe(longDescription);
+    expect(openSkill.getAttribute("aria-pressed")).toBe("false");
+    expect(within(card).getByText("管理安装")).toBeTruthy();
+
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(openSkill);
+    expect(openSkill.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("说明读取失败可重试，旧实例的迟到结果不会覆盖新指南", async () => {
     let finish!: (value: unknown) => void;
     api.capabilitySkillDocument.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));

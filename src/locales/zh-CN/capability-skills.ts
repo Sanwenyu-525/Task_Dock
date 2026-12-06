@@ -13,6 +13,8 @@ export const messages = {
   "cap.skill.guide.commandInputs": "命令需要的参数",
   "cap.skill.guide.optionalParameter": "可选",
   "cap.skill.guide.manage": "管理安装",
+  "cap.skill.guide.expandDescription": "展开说明",
+  "cap.skill.guide.collapseDescription": "收起说明",
   "cap.skill.guide.riskFilter": "风险等级",
   "cap.skill.guide.allScopes": "全部作用域",
   "cap.skill.guide.allRisks": "全部风险",

@@ -5,12 +5,13 @@
 //! - 状态徽标：解析失败 / 目录丢失 / 已禁用 / 结果过期 / 同名冲突；
 //!   空态必须给出扫描、添加目录、导入三个可执行入口。
 
-import { FolderInput, FolderPlus, FolderSearch, Layers3 } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderInput, FolderPlus, FolderSearch, Layers3 } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
 import type { SkillSummary } from "../../../lib/bridge";
 import { EmptyState, SearchField, Select, StatusBadge, Switch } from "../../ui";
 import type { SkillScanReportV2 } from "../../../lib/contracts/models/capability-workspace";
 import { SCOPE_ORDER, isSkillDescriptionMarker, rowScope, type SkillRow } from "./types";
+import "./skillListDescription.css";
 
 interface SkillInstanceListProps {
   rows: SkillRow[];
@@ -36,6 +37,25 @@ interface SkillInstanceListProps {
 
 function riskTone(risk: SkillSummary["riskLevel"]): "success" | "warning" | "danger" {
   return risk === "high" ? "danger" : risk === "medium" ? "warning" : "success";
+}
+
+function SkillListDescription({ description, expand, collapse }: { description: string; expand: string; collapse: string }) {
+  if (!description || isSkillDescriptionMarker(description)) return null;
+  if (description.length <= 180) return <p className="sk-instance-desc">{description}</p>;
+
+  return (
+    <details className="sk-instance-description">
+      <summary>
+        <span className="sk-instance-desc sk-instance-desc-preview" aria-hidden="true">{description}</span>
+        <span className="sk-instance-desc-action">
+          <ChevronDown size={14} aria-hidden="true" />
+          <span className="sk-instance-desc-expand">{expand}</span>
+          <span className="sk-instance-desc-collapse">{collapse}</span>
+        </span>
+      </summary>
+      <p className="sk-instance-desc">{description}</p>
+    </details>
+  );
 }
 
 export default function SkillInstanceList({
@@ -151,7 +171,7 @@ export default function SkillInstanceList({
               const hasParseError = Boolean(row.parseError);
               const conflict = conflicts.has(row.name) || row.nameConflict;
               return (
-                <div key={row.id} className={`sk-instance${row.id === selectedId ? " active" : ""}`}>
+                <article key={row.id} className={`sk-instance${row.id === selectedId ? " active" : ""}`}>
                   <button type="button" className="sk-instance-open" aria-pressed={row.id === selectedId}
                     onClick={() => onSelect(row.id)}>
                     <span className="sk-instance-head">
@@ -159,8 +179,8 @@ export default function SkillInstanceList({
                       <StatusBadge tone={riskTone(row.riskLevel)} size="sm">
                         {t(`cap.skill.risk.${row.riskLevel}` as "cap.skill.risk.low")}
                       </StatusBadge>
+                      <ChevronRight className="sk-instance-open-icon" size={14} aria-hidden="true" />
                     </span>
-                    {row.description && !isSkillDescriptionMarker(row.description) && <span className="sk-instance-desc">{row.description}</span>}
                     <span className="sk-instance-meta">
                       <span>{t(`cap.skill.scope.${rowScope(row)}` as "cap.skill.scope.user")}</span>
                       {row.version ? <span>v{row.version}</span> : null}
@@ -186,6 +206,11 @@ export default function SkillInstanceList({
                       ) : null}
                     </span>
                   </button>
+                  <SkillListDescription
+                    description={row.description}
+                    expand={t("cap.skill.guide.expandDescription")}
+                    collapse={t("cap.skill.guide.collapseDescription")}
+                  />
                   <details className="sk-instance-manage">
                     <summary>{t("cap.skill.guide.manage")}</summary>
                     <div className="sk-instance-actions">
@@ -218,7 +243,7 @@ export default function SkillInstanceList({
                       ) : null}
                     </div>
                   </details>
-                </div>
+                </article>
               );
             })}
           </div>
