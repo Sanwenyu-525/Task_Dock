@@ -7,23 +7,6 @@
   white-space: pre-wrap;
 }
 
-.sk-instance-description > summary {
-  display: grid;
-  gap: var(--space-1);
-  border-radius: var(--radius-xs);
-  list-style: none;
-  cursor: pointer;
-}
-
-.sk-instance-description > summary::-webkit-details-marker {
-  display: none;
-}
-
-.sk-instance-description > summary:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: -2px;
-}
-
 .sk-instance-desc-preview {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -37,23 +20,26 @@
   gap: var(--space-1);
   min-block-size: var(--space-6);
   width: fit-content;
+  margin-block-start: var(--space-1);
+  padding-inline: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
   color: var(--text-secondary);
+  font: inherit;
   font-size: var(--font-size-caption);
+  cursor: pointer;
 }
 
-.sk-instance-description > summary:hover .sk-instance-desc-action {
+.sk-instance-desc-action:hover {
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.sk-instance-description[open] .sk-instance-desc-action svg {
+.sk-instance-desc-action:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+}
+
+.sk-instance-desc-action[aria-expanded="true"] svg {
   transform: rotate(180deg);
-}
-
-.sk-instance-description[open] > .sk-instance-desc {
-  margin-block-start: var(--space-1);
-}
-
-.sk-instance-description[open] :is(.sk-instance-desc-preview, .sk-instance-desc-expand),
-.sk-instance-description:not([open]) .sk-instance-desc-collapse {
-  display: none;
 }

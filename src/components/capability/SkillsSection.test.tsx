@@ -252,31 +252,42 @@ function treeRow(name: string): HTMLElement {
 }
 
 beforeEach(() => resetMocks());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("SkillsSection v118", () => {
-  it("长说明可独立展开和收起，保留原有详情与安装管理入口", async () => {
+  it("只为溢出正文显示底部展开按钮，安装操作始终可用", async () => {
     const longDescription = "用于说明适用条件、准备材料和交付结果。".repeat(14) + "说明结束。";
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(38);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return this.textContent === longDescription && this.classList.contains("sk-instance-desc-preview") ? 76 : 38;
+    });
     api.capabilitySkillList.mockResolvedValue([
-      summaryS1,
+      { ...summaryS1, description: longDescription.replace("说明结束。", "完整可见。") },
       { ...summaryS2, name: "长说明技能", description: longDescription },
     ]);
     render(<SkillsSection />);
 
-    const card = (await screen.findByText("长说明技能")).closest(".sk-instance") as HTMLElement;
-    const openSkill = within(card).getByRole("button", { name: /长说明技能/ });
-    const summary = within(card).getByText("展开说明").closest("summary") as HTMLElement;
-    const disclosure = summary.closest("details") as HTMLDetailsElement;
-    expect(disclosure.open).toBe(false);
-
-    fireEvent.click(summary);
-    expect(disclosure.open).toBe(true);
-    expect(disclosure.querySelector("p")?.textContent).toBe(longDescription);
+    const openSkill = await screen.findByRole("button", { name: /长说明技能/, pressed: false });
+    const card = openSkill.closest(".sk-instance") as HTMLElement;
+    const toggle = within(card).getByRole("button", { name: /展开说明/ });
+    const text = within(card).getByText(longDescription);
+    expect(screen.getAllByRole("button", { name: /展开说明/ })).toEqual([toggle]);
+    expect(text.nextElementSibling).toBe(toggle);
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(within(card).getByRole("button", { name: /收起说明/, expanded: true })).toBe(toggle);
+    expect(within(card).getByText(longDescription)).toBe(text);
+    expect(text.nextElementSibling).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
     expect(openSkill.getAttribute("aria-pressed")).toBe("false");
-    expect(within(card).getByText("管理安装")).toBeTruthy();
-
-    fireEvent.click(summary);
-    expect(disclosure.open).toBe(false);
+    fireEvent.click(toggle);
+    expect(within(card).getByRole("button", { name: /展开说明/, expanded: false })).toBe(toggle);
+    fireEvent.click(within(card).getByRole("switch", { name: "启用 Skill" }));
+    expect(api.capabilitySkillSetEnabled).toHaveBeenCalledWith("s2", false);
+    expect(within(card).getByRole("combobox", { name: "调整作用域" })).toBeTruthy();
     fireEvent.click(openSkill);
     expect(openSkill.getAttribute("aria-pressed")).toBe("true");
   });
@@ -301,7 +312,6 @@ describe("SkillsSection v118", () => {
     ["Agent", "已注册代理", null, null, "registered-id"],
   ] as const)("调整%s作用域须提交选中的真实 ID", async (label, target, project, workspace, agent) => {
     render(<SkillsSection />);
-    fireEvent.click((await screen.findAllByText("管理安装"))[0]);
     const selects = await screen.findAllByRole("combobox", { name: "调整作用域" });
     fireEvent.click(selects[0]);
     fireEvent.click(screen.getByRole("option", { name: label }));

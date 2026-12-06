@@ -12,7 +12,6 @@ export const messages = {
   "cap.skill.guide.dataSources": "Data used by this step",
   "cap.skill.guide.commandInputs": "Command inputs",
   "cap.skill.guide.optionalParameter": "optional",
-  "cap.skill.guide.manage": "Manage installation",
   "cap.skill.guide.expandDescription": "Expand description",
   "cap.skill.guide.collapseDescription": "Collapse description",
   "cap.skill.guide.riskFilter": "Risk level",

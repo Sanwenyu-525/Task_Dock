@@ -6,6 +6,7 @@
 //!   空态必须给出扫描、添加目录、导入三个可执行入口。
 
 import { ChevronDown, ChevronRight, FolderInput, FolderPlus, FolderSearch, Layers3 } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useLocale } from "../../../hooks/useLocale";
 import type { SkillSummary } from "../../../lib/bridge";
 import { EmptyState, SearchField, Select, StatusBadge, Switch } from "../../ui";
@@ -39,22 +40,40 @@ function riskTone(risk: SkillSummary["riskLevel"]): "success" | "warning" | "dan
   return risk === "high" ? "danger" : risk === "medium" ? "warning" : "success";
 }
 
-function SkillListDescription({ description, expand, collapse }: { description: string; expand: string; collapse: string }) {
+function SkillListDescription({ name, description, expand, collapse }: {
+  name: string; description: string; expand: string; collapse: string;
+}) {
+  const textId = useId();
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [clipped, setClipped] = useState(false);
+
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text || expanded) return;
+    const measure = () => setClipped(text.scrollHeight > text.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [description, expanded]);
+
   if (!description || isSkillDescriptionMarker(description)) return null;
-  if (description.length <= 180) return <p className="sk-instance-desc">{description}</p>;
 
   return (
-    <details className="sk-instance-description">
-      <summary>
-        <span className="sk-instance-desc sk-instance-desc-preview" aria-hidden="true">{description}</span>
-        <span className="sk-instance-desc-action">
+    <div className="sk-instance-description">
+      <p ref={textRef} id={textId} className={`sk-instance-desc${expanded ? "" : " sk-instance-desc-preview"}`}>
+        {description}
+      </p>
+      {clipped || expanded ? (
+        <button type="button" className="sk-instance-desc-action" aria-expanded={expanded}
+          aria-controls={textId} onClick={() => setExpanded((current) => !current)}>
           <ChevronDown size={14} aria-hidden="true" />
-          <span className="sk-instance-desc-expand">{expand}</span>
-          <span className="sk-instance-desc-collapse">{collapse}</span>
-        </span>
-      </summary>
-      <p className="sk-instance-desc">{description}</p>
-    </details>
+          {expanded ? collapse : expand}<span className="sr-only"> {name}</span>
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -207,42 +226,36 @@ export default function SkillInstanceList({
                     </span>
                   </button>
                   <SkillListDescription
+                    name={row.name}
                     description={row.description}
                     expand={t("cap.skill.guide.expandDescription")}
                     collapse={t("cap.skill.guide.collapseDescription")}
                   />
-                  <details className="sk-instance-manage">
-                    <summary>{t("cap.skill.guide.manage")}</summary>
-                    <div className="sk-instance-actions">
-                      <Switch
-                        checked={row.enabled}
-                        onChange={(checked) => onToggleEnabled(row, checked)}
-                        label={t("cap.skill.lifecycleEnable")}
-                        ariaLabel={t("cap.skill.lifecycleEnable")}
-                      />
-                      <Select
-                        value={row.scope}
-                        ariaLabel={t("cap.skill.lifecycleScope")}
-                        size="sm"
-                        options={[
-                          { value: "global", label: t("cap.skill.scope.global") },
-                          { value: "project", label: t("cap.skill.scope.project") },
-                          { value: "workspace", label: t("cap.skill.scope.workspace") },
-                          { value: "agent", label: t("cap.skill.scope.agent") },
-                        ]}
-                        onChange={(value) => onChangeScope(row, value as SkillSummary["scope"])}
-                      />
-                      {row.sourceKind === "imported" ? (
-                        <button
-                          type="button"
-                          className="btn sm danger"
-                          onClick={() => onDelete(row)}
-                        >
-                          {t("cap.skill.lifecycleDelete")}
-                        </button>
-                      ) : null}
-                    </div>
-                  </details>
+                  <footer className="sk-instance-actions">
+                    <Switch
+                      checked={row.enabled}
+                      onChange={(checked) => onToggleEnabled(row, checked)}
+                      label={t("cap.skill.lifecycleEnable")}
+                      ariaLabel={t("cap.skill.lifecycleEnable")}
+                    />
+                    <Select
+                      value={row.scope}
+                      ariaLabel={t("cap.skill.lifecycleScope")}
+                      size="sm"
+                      options={[
+                        { value: "global", label: t("cap.skill.scope.global") },
+                        { value: "project", label: t("cap.skill.scope.project") },
+                        { value: "workspace", label: t("cap.skill.scope.workspace") },
+                        { value: "agent", label: t("cap.skill.scope.agent") },
+                      ]}
+                      onChange={(value) => onChangeScope(row, value as SkillSummary["scope"])}
+                    />
+                    {row.sourceKind === "imported" ? (
+                      <button type="button" className="btn sm danger" onClick={() => onDelete(row)}>
+                        {t("cap.skill.lifecycleDelete")}
+                      </button>
+                    ) : null}
+                  </footer>
                 </article>
               );
             })}
