@@ -915,10 +915,7 @@ fn quote_windows_arg(arg: &str) -> String {
     let mut backslashes = 0usize;
     for ch in arg.chars() {
         match ch {
-            '\\' => {
-                backslashes += 1;
-                out.push(ch);
-            }
+            '\\' => backslashes += 1,
             '"' => {
                 out.push_str(&"\\".repeat(backslashes * 2 + 1));
                 out.push('"');
@@ -1326,6 +1323,7 @@ mod terminal_tests {
     fn terminal_spawn_requests_a_new_console() {
         assert_eq!(TERMINAL_CREATE_NEW_CONSOLE, 0x0000_0010);
         assert_eq!(quote_windows_arg("D:\\Projects\\Task Dock"), "\"D:\\Projects\\Task Dock\"");
+        assert_eq!(quote_windows_arg("D:\\Task Dock\\"), "\"D:\\Task Dock\\\\\"");
         assert_eq!(quote_windows_arg("D:\\a&b;c`$(x)"), "D:\\a&b;c`$(x)");
     }
 

@@ -53,15 +53,20 @@ pub fn op_diagnostic_events(
 }
 
 // ── 创建 / 重命名 / 属性 ────────────────────────────────────────────────
+fn name_error(error: std::io::Error, name: &str) -> AppError {
+    if error.kind() == std::io::ErrorKind::AlreadyExists {
+        AppError::Conflict(format!("已存在同名条目: {name}"))
+    } else {
+        AppError::Io(error)
+    }
+}
+
 /// 新建目录：父目录必须存在；重名失败（不静默改名）。
 pub fn create_dir(parent: &Path, name: &str) -> AppResult<PathBuf> {
     let dir = validate_dir(parent)?;
     let name = sanitize_name(name)?;
     let target = dir.join(&name);
-    if target.exists() {
-        return Err(AppError::Conflict(format!("已存在同名条目: {name}")));
-    }
-    fs::create_dir(&target).map_err(|e| AppError::Io(e))?;
+    fs::create_dir(&target).map_err(|error| name_error(error, &name))?;
     Ok(target)
 }
 
@@ -70,10 +75,7 @@ pub fn create_file(parent: &Path, name: &str) -> AppResult<PathBuf> {
     let dir = validate_dir(parent)?;
     let name = sanitize_name(name)?;
     let target = dir.join(&name);
-    if target.exists() {
-        return Err(AppError::Conflict(format!("已存在同名条目: {name}")));
-    }
-    fs::File::create(&target).map_err(|e| AppError::Io(e))?;
+    fs::File::create_new(&target).map_err(|error| name_error(error, &name))?;
     Ok(target)
 }
 
@@ -87,12 +89,10 @@ pub fn rename(path: &Path, new_name: &str) -> AppResult<PathBuf> {
         .parent()
         .ok_or_else(|| AppError::Validation("路径没有父目录".into()))?;
     let target = parent.join(&name);
-    // 大小写-only 改名：Windows 的 exists() 大小写不敏感，若目标是与源同一路径键
-    // 则不是外部冲突，交给 fs::rename 真正改大小写。
-    if target.exists() && path_key(&target) != path_key(path) {
-        return Err(AppError::Conflict(format!("已存在同名条目: {name}")));
+    if target.as_os_str() != path.as_os_str() {
+        crate::shelf::fsops::rename_no_replace(path, &target)
+            .map_err(|error| name_error(error, &name))?;
     }
-    fs::rename(path, &target).map_err(|e| AppError::Io(e))?;
     Ok(target)
 }
 
