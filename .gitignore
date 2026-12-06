@@ -78,3 +78,4 @@ docs/performance/results/DIAG-*.jsonl
 
 # pdfjs-dist 运行时静态资源（由 vite.config 调用 scripts/pdfjs-assets.mjs 从依赖同步）
 public/pdfjs/
+public/office-preview/

@@ -713,7 +713,7 @@ fsops::start_delete（任务收尾，整批一次）
   读取失败/快速切换。缺口不变：侧边常驻详情面板、原生与资源管理器对照。
 
 #### FW-PREVIEW-001 文件内容预览 `P1` · `PARTIAL`（第一阶段已交付，待正式构建原生验收）
-- 目的/场景：不打开外部应用即可看图片/PDF/视频/音频/文本/代码；预览失败不伪造成功。
+- 目的/场景：选中文件按空格，在工作区查看图片、文档、表格、演示、PDF、音视频或文本。文件预览为只读，修改磁盘原件使用「用默认程序打开」。
 - 第一阶段范围（2026-11-19 R12）：图片、文本/代码、PDF、视频、音频；Office 等二进制明确标记
   不支持并保留外部打开入口。
 - 支持格式矩阵（唯一口径见 `src/components/files/preview/previewKind.ts`）：
@@ -725,7 +725,10 @@ fsops::start_delete（任务收尾，整批一次）
 | pdf | pdf | `fs_read_binary`（≤64 MiB） | pdf.js 本地单页 canvas，翻页/适应宽度/适应页面/缩放 | 超限/损坏/加密 → 错误 + 外部打开 |
 | video | mp4 webm mov m4v mkv avi | `fs_preview_media_url`（token + Range） | `<video controls>` | 编码不支持 → 错误态 |
 | audio | mp3 wav flac m4a aac ogg oga | `fs_preview_media_url` | 自定义控制条（播放/进度/时长/音量） | 同上 |
-| unsupported | docx xlsx pptx doc xls ppt zip 7z exe dll 及其他 | 不读取内容 | 「暂不支持内嵌预览」+ 外部打开 | 不把二进制丢给 `fs_read_text` |
+| office | doc/docx、xls/xlsx、ppt/pptx，同系列模板和放映文件，odt/ods/odp 及其模板，rtf | 本地读取，最大 64 MiB | 文档按页阅读、工作簿切换工作表、演示逐张查看。RTF 显示正文 | 旧版 Office 版式无法还原时尝试正文预览；加密、损坏或超限时保留外部打开入口 |
+| unsupported | zip、7z、exe、dll 等 | 不读取内容 | 「暂不支持内嵌预览」+ 外部打开 | 不把二进制丢给 `fs_read_text` |
+
+- 文本预览也覆盖无后缀的 README、LICENSE、Makefile，以及 JSON5、Properties、Dart、Kotlin 脚本、Zsh 和 NFO。JSON5 使用源码视图。
 
 - 实现：`QuickPreviewDialog.tsx`（唯一容器）+ `preview/` 下按类型拆分的渲染组件；
   `bridge.ts` 新增 `fsReadBinary`；Rust `fs_read_binary` / `FsBinaryPreview` /
@@ -829,7 +832,7 @@ fsops::start_delete（任务收尾，整批一次）
 - 预算：阅读模式最多解析 5000 行 / 20000 节点，超出标记「未完整解析」；模式切换只读内存，不重新读盘。
 - 明确不支持（避免误判为完整引擎）：引用式链接、脚注、定义列表、公式、图片渲染、内嵌 HTML。
 - 测试：`markdownParse.test.ts`（20）、`FileTextPreview.test.tsx`（6，含模式切换与搜索）。
-- 未完成：语法扩展（脚注/数学）、PDF 内搜索、Office 内嵌预览。
+- 待完成：语法扩展（脚注/数学）、PDF 内搜索。Office 支持范围见 FW-PREVIEW-001。
 
 #### FW-PREVIEW-004 文件内搜索 `P1` · `TESTING`
 - 目的/场景：在已打开文本/Markdown 中查找，不触发文件读取 IPC。

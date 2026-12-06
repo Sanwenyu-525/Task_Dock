@@ -32,6 +32,7 @@ fn delete_paths(paths: &[String], permanent: bool, protected: &[PathBuf]) -> App
 mod common;
 pub(crate) use common::*;
 
+mod listing_categories;
 mod part_01;
 mod part_02;
 mod part_03;

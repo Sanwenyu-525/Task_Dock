@@ -992,7 +992,8 @@ Vitest 46 文件 / 481 用例通过；`npm run typecheck` exit 0。Windows 原�
 | pdf | pdf | `fs_read_binary`（≤64 MiB） | pdfjs-dist 本地渲染当前页 canvas（逐页，不整本渲染） | 超限/损坏/加密 → 错误态 + 「用默认程序打开」 |
 | video | mp4 webm mov m4v mkv avi | `fs_preview_media_url`（短期 token + Range） | `<video controls>` | 编码不支持 → `onError` 错误态 |
 | audio | mp3 wav flac m4a aac ogg oga | `fs_preview_media_url` | `<audio>` + 自定义控制条（播放/进度/音量/时长） | 同上 |
-| unsupported | docx xlsx pptx doc xls ppt 及其他二进制 | 不读取内容 | 明确「暂不支持内嵌预览」+ 外部打开入口 | 不得把二进制丢给 `fs_read_text` |
+| office | Word、Excel、PowerPoint 新旧格式、OpenDocument、RTF | `fs_read_binary`（≤64 MiB） | 共享预览组件按需加载本地 Worker。文档按页、演示按张、表格按工作表呈现 | 旧二进制文件遇到不支持的版式时尝试提取正文。RTF 直接显示正文；加密、超限和读取异常保留各自的错误状态 |
+| unsupported | 压缩包、可执行文件等 | 不读取内容 | 明确「暂不支持内嵌预览」+ 外部打开入口 | 不得把二进制丢给 `fs_read_text` |
 
 格式识别唯一入口：`src/components/files/preview/previewKind.ts`
 （`getPreviewKind(entry)` / `isPreviewSupported(entry)` / `getPreviewSizeLimit(kind)` / `previewLanguage(ext)`）。
@@ -1007,6 +1008,7 @@ Vitest 46 文件 / 481 用例通过；`npm run typecheck` exit 0。Windows 原�
 | `preview/FileImagePreview.tsx` | 原始字节 Blob / Shell 回退、缩放/适应/双击、错误态 |
 | `preview/FileTextPreview.tsx` | 编码/截断/语言信息、行号高亮、复制内容 |
 | `preview/FilePdfPreview.tsx` | pdf.js 动态加载、单页渲染、翻页/缩放/适应、进度与错误 |
+| `preview/FileOfficePreview.tsx`、`lib/filesWorkspace/officePreview*.ts` | 检查器和弹窗共用只读视图。按文档类型加载本地排版资源，切换文件或关闭时销毁会话。旧 Office 的正文回退与 RTF 在可终止的独立 Worker 中处理，展示前 512 Ki 个 UTF-16 码元并标注截断 |
 | `preview/FileVideoPreview.tsx` | 视频播放与错误反馈（沿用 token URL） |
 | `preview/FileAudioPreview.tsx` | 自定义音频控制条（play/pause、seek、volume、时长） |
 
@@ -1076,6 +1078,7 @@ SVG 安全：SVG 只以 `Blob(image/svg+xml)` 喂给 `<img>`；不在 DOM 注入
 
 - `FsTextPreview` 新增 `encoding` 为兼容性新增字段；旧前端忽略该字段仍可工作。
 - `fs_read_binary` 只读、上限 64 MiB、不落盘、不缓存；关闭预览即释放引用。
+- 为覆盖未安装 Office 或缺少 Windows 预览组件的设备，两种 Office 预览路径均随应用分发，按需在本机解析。排版引擎、旧 Office 和 OpenDocument 扩展锁定同一版本并保留相对模块路径。Office 预览沿用已有 IPC 和文件保护规则。Breaking Change: No。
 - 图片/PDF 均不进入缩略图 LRU 缓存；PDF 单页 canvas 尺寸受容器与最大缩放约束。
 - 不改变现有虚拟列表、多窗格、标签、拖拽、dirCache 轮询与缓存机制。
 

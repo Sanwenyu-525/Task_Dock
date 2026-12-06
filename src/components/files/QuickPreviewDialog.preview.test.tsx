@@ -79,7 +79,7 @@ const code = (name: string) => entry(name, "code", "ts");
 const video = (name: string) => entry(name, "video", "mp4");
 const audio = (name: string) => entry(name, "audio", "mp3");
 const pdf = (name: string, size = 2048) => entry(name, "doc", "pdf", size);
-const docx = (name: string) => entry(name, "doc", "docx");
+const archive = (name: string) => entry(name, "archive", "zip");
 
 let requestSeq = 0;
 function requestFor(path: string, entries: FsEntry[]): PreviewRequest {
@@ -498,8 +498,8 @@ describe("视频 / 音频", () => {
 });
 
 describe("格式矩阵与导航", () => {
-  it("DOCX/XLSX/PPTX 明确标记不支持，且不读取二进制内容", async () => {
-    render(<QuickPreviewDialog request={requestFor("a.docx", [docx("a.docx")])} onClose={() => undefined} />);
+  it("不支持的压缩格式显示占位，且不读取二进制内容", async () => {
+    render(<QuickPreviewDialog request={requestFor("a.zip", [archive("a.zip")])} onClose={() => undefined} />);
 
     await screen.findByText("fw.preview.unsupported");
     expect(textMock).not.toHaveBeenCalled();
@@ -615,7 +615,7 @@ describe("格式矩阵与导航", () => {
 
     render(
       <QuickPreviewDialog
-        request={requestFor("manual.docx", [docx("manual.docx")])}
+        request={requestFor("manual.zip", [archive("manual.zip")])}
         onClose={vi.fn()}
       />,
     );

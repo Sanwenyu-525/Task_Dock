@@ -52,9 +52,9 @@ pub fn category_of(is_dir: bool, is_link: bool, ext: &str) -> &'static str {
         "mp4" | "mkv" | "mov" | "avi" | "webm" | "wmv" | "flv" | "m4v" => "video",
         "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "wma" => "audio",
         "md" | "txt" | "log" | "rst" => "text",
-        "doc" | "docx" | "pdf" | "rtf" | "odt" => "doc",
-        "xls" | "xlsx" | "csv" | "ods" | "tsv" => "sheet",
-        "ppt" | "pptx" | "odp" | "key" => "slide",
+        "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "pdf" | "rtf" | "odt" | "ott" => "doc",
+        "xls" | "xlt" | "xlsx" | "xlsm" | "xltx" | "xltm" | "csv" | "ods" | "ots" | "tsv" => "sheet",
+        "ppt" | "pot" | "pps" | "pptx" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" | "odp" | "otp" | "key" => "slide",
         "zip" | "7z" | "rar" | "tar" | "gz" | "bz2" | "xz" | "cab" | "iso" => "archive",
         "rs" | "ts" | "tsx" | "jsx" | "js" | "mjs" | "cjs" | "py" | "cs" | "cpp" | "cc" | "c"
         | "h" | "hpp" | "java" | "kt" | "swift" | "go" | "lua" | "php" | "rb" | "vue"

@@ -1,5 +1,11 @@
 # 文件工作区验收矩阵
 
+### 2026-12-06 办公文件快速预览
+
+在隔离桌面的 Debug WebView2 中，从文件工作区选中条目并按空格打开。Word、Excel、PowerPoint 各测新旧两种格式，另外检查 ODT、ODS、ODP 和带中文的 RTF。还在侧栏检查了 Word，验证了 README、JSON5、Kotlin 脚本、NFO 的文本预览，共 20 项通过。多页 Word 和演示可翻到第二页，工作簿可切换到第二张表。用户报告的旧 DOC 在排版解析器拒绝该文件后显示了 954 个字符的正文。验收仅记录字符数和匹配结果。此轮覆盖开发态，未执行安装包测试。
+
+本地证据位于 `tmp/acceptance/office-preview-20261206/run-20261206-142504/results.json`，相邻 `screenshots/` 保存公开或合成样本的界面截图。
+
 > Windows Phase 1 当前复核（2026-12-04），基线 `main@ec779f3`：见 [独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)。原 2026-12-03 文档并入、编译阻断及旧 Dev 结果为历史证据，不继承为当前结果；Dev 不替代 Release。
 
 - 日期：2026-11-18

@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { extOf, getPreviewKind, previewTypeLabel } from "./previewKind";
+import { officePreviewFamily } from "../../../lib/filesWorkspace/officePreview";
 
 export type FileTone =
   | "folder"
@@ -80,6 +81,11 @@ export function fileVisual(input: FileVisualInput): FileVisual {
   if (ARCHIVE_EXT.has(ext)) return { tone: "archive", Icon: FileArchive, label };
   const byCategory = BY_CATEGORY[input.category ?? ""];
   if (byCategory) return { ...byCategory, label };
+  if (kind === "office") {
+    const family = officePreviewFamily(ext);
+    const category = family === "xlsx" ? "sheet" : family === "pptx" ? "slide" : "doc";
+    return { ...BY_CATEGORY[category], label };
+  }
   if (kind === "image") return { tone: "image", Icon: FileImage, label };
   if (kind === "video") return { tone: "video", Icon: FileVideo, label };
   if (kind === "audio") return { tone: "audio", Icon: FileAudio, label };

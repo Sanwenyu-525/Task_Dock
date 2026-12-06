@@ -4,8 +4,9 @@
 //! 禁止在组件内再维护第二份扩展名白名单：加一种格式只改这一个文件。
 
 import type { FsEntry } from "../../../lib/bridge";
+import { isOfficePreviewExt, OFFICE_PREVIEW_MAX_BYTES } from "../../../lib/filesWorkspace/officePreview";
 
-export type PreviewKind = "image" | "pdf" | "text" | "video" | "audio" | "unsupported";
+export type PreviewKind = "image" | "pdf" | "text" | "video" | "audio" | "office" | "unsupported";
 
 /** 快速预览面板的尺寸策略：阅读 / 工作 / 媒体 / 紧凑信息。 */
 export type PreviewPanelLayout = "reading" | "work" | "media" | "compact";
@@ -19,7 +20,7 @@ export type PreviewPanelLayout = "reading" | "work" | "media" | "compact";
  */
 export function previewPanelLayout(kind: PreviewKind, ext: string): PreviewPanelLayout {
   if (kind === "unsupported") return "compact";
-  if (kind === "image" || kind === "pdf" || kind === "video" || kind === "audio") return "media";
+  if (kind === "image" || kind === "pdf" || kind === "video" || kind === "audio" || kind === "office") return "media";
   if (kind === "text") {
     const normalized = ext.toLowerCase();
     if (isMarkdownExt(normalized) || normalized === "txt" || normalized === "text" || normalized === "log") {
@@ -65,6 +66,9 @@ const VIDEO_EXT = new Set(["mp4", "m4v", "webm", "mov", "mkv", "avi"]);
 
 const AUDIO_EXT = new Set(["mp3", "wav", "flac", "m4a", "aac", "ogg", "oga"]);
 
+/** 无后缀只认明确的文本基本名，其他未知文件继续走不支持/后端类别。 */
+const TEXT_BASENAMES = new Set(["readme", "license", "makefile"]);
+
 const TEXT_EXT = new Set([
   "txt",
   "text",
@@ -72,9 +76,11 @@ const TEXT_EXT = new Set([
   "markdown",
   "json",
   "jsonc",
+  "json5",
   "csv",
   "tsv",
   "log",
+  "nfo",
   "yaml",
   "yml",
   "toml",
@@ -94,7 +100,11 @@ const TEXT_EXT = new Set([
   "ini",
   "cfg",
   "conf",
+  "properties",
+  "dart",
+  "kts",
   "sh",
+  "zsh",
   "bat",
   "cmd",
   "ps1",
@@ -118,6 +128,7 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   jsx: "JavaScript (JSX)",
   json: "JSON",
   jsonc: "JSON with Comments",
+  json5: "JSON5",
   css: "CSS",
   html: "HTML",
   htm: "HTML",
@@ -136,7 +147,11 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   ini: "INI",
   cfg: "Config",
   conf: "Config",
+  properties: "Properties",
+  dart: "Dart",
+  kts: "Kotlin Script",
   sh: "Shell",
+  zsh: "Shell",
   bat: "Batch",
   cmd: "Batch",
   ps1: "PowerShell",
@@ -148,6 +163,7 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   go: "Go",
   txt: "Plain Text",
   text: "Plain Text",
+  nfo: "Plain Text",
 };
 
 export function extOf(name: string): string {
@@ -160,7 +176,7 @@ export function extOf(name: string): string {
 
 /**
  * 预览类型判定：**扩展名优先**（用户对文件名的直觉），未知扩展名再退回后端
- * `category`；`doc`（DOCX/XLSX/PPTX）等二进制格式保持 unsupported，绝不丢给文本读取。
+ * `category`；Office 走本地文档解析，未知二进制格式绝不丢给文本读取。
  */
 export function getPreviewKind(
   entry: Pick<FsEntry, "name" | "category"> & { kind?: string } | null | undefined,
@@ -169,10 +185,11 @@ export function getPreviewKind(
   if (entry.kind === "dir") return "unsupported";
   const ext = extOf(entry.name);
   if (PDF_EXT.has(ext)) return "pdf";
+  if (isOfficePreviewExt(ext)) return "office";
   if (IMAGE_EXT.has(ext)) return "image";
   if (VIDEO_EXT.has(ext)) return "video";
   if (AUDIO_EXT.has(ext)) return "audio";
-  if (TEXT_EXT.has(ext)) return "text";
+  if (TEXT_EXT.has(ext) || TEXT_BASENAMES.has(entry.name.toLowerCase())) return "text";
   switch (entry.category) {
     case "image":
       return "image";
@@ -204,6 +221,8 @@ export function getPreviewSizeLimit(kind: PreviewKind, ext = ""): number | null 
       return PDF_MAX_BYTES;
     case "text":
       return TEXT_PREVIEW_BYTES;
+    case "office":
+      return OFFICE_PREVIEW_MAX_BYTES;
     default:
       return null;
   }
@@ -233,7 +252,7 @@ export function isDelimitedExt(ext: string): boolean {
 }
 
 /**
- * JSON 树形视图口径。`jsonc` 故意不算：它允许注释，`JSON.parse` 必然失败，
+ * JSON 树形视图口径。`jsonc` / `json5` 故意不算：允许注释等非标准语法，`JSON.parse` 可能失败，
  * 与其显示一条「无法解析」的假错误，不如保持源码视图。
  */
 export function isJsonExt(ext: string): boolean {

@@ -1,0 +1,53 @@
+.fw-preview-office {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fw-preview-office-content {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* 加载时宿主保持可测量，避免 Canvas 用零尺寸初始化。 */
+.fw-preview-office-host,
+.fw-preview-office-state,
+.fw-preview-office-text-scroll {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fw-preview-office-host[data-ready="false"] {
+  visibility: hidden;
+}
+
+.fw-preview-office-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.fw-preview-office-page-input {
+  width: 4ch;
+  text-align: center;
+}
+
+.fw-preview-office-text-scroll {
+  display: block;
+  font-size: var(--font-size-body);
+}
+
+.fw-preview-office-text {
+  white-space: pre-wrap;
+}

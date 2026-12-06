@@ -2,10 +2,12 @@ import { defineConfig } from "vite";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { syncPdfjsAssets } from "./scripts/pdfjs-assets.mjs";
+import { syncOfficePreviewAssets } from "./scripts/office-preview-assets.mjs";
 import { bootSplashInline } from "./src/boot/bootSplashInline";
 
 // PDF 预览的 CMap/字体/WASM 必须随包本地提供（禁止 CDN）：配置求值时同步到 public/pdfjs。
 syncPdfjsAssets();
+syncOfficePreviewAssets();
 
 // Tauri 开发服务器固定端口（与 tauri.conf.json devUrl 保持一致）
 const host = process.env.TAURI_DEV_HOST;

@@ -51,6 +51,29 @@ describe("getPreviewKind 格式矩阵", () => {
     expect(getPreviewKind(file(name))).toBe("video");
   });
 
+  it.each(["README", "readme", "LICENSE", "License", "Makefile", "makefile"])(
+    "真实类别为 other 的明确无后缀文本仍可预览：%s", (name) => {
+      expect(getPreviewKind(file(name, "other"))).toBe("text");
+      expect(isPreviewSupported(file(name, "other"))).toBe(true);
+    },
+  );
+
+  it.each(["a.json5", "a.properties", "a.dart", "a.kts", "a.zsh", "a.nfo", "INFO.NFO"])(
+    "真实类别为 other 的明确文本后缀仍可预览：%s", (name) => {
+      expect(getPreviewKind(file(name, "other"))).toBe("text");
+    },
+  );
+
+  it.each(["UNKNOWN", "payload", "README1", "README.old", "LICENSE.zip", "Makefile.backup", ".README"])(
+    "不扩大到其他无后缀或相似名称：%s", (name) => {
+      expect(getPreviewKind(file(name, "other"))).toBe("unsupported");
+    },
+  );
+
+  it("明确文本名的目录仍不进入文件预览", () => {
+    expect(getPreviewKind({ name: "README", category: "folder", kind: "dir" })).toBe("unsupported");
+  });
+
   it.each(["a.mp3", "a.wav", "a.flac", "a.m4a", "a.aac", "a.ogg", "a.oga"])("音频：%s", (name) => {
     expect(getPreviewKind(file(name))).toBe("audio");
   });
@@ -60,7 +83,16 @@ describe("getPreviewKind 格式矩阵", () => {
     expect(getPreviewKind(file("manual.pdf", "other"))).toBe("pdf");
   });
 
-  it.each(["a.docx", "a.xlsx", "a.pptx", "a.doc", "a.xls", "a.ppt", "a.zip", "a.7z", "a.exe", "a.dll"])(
+  it.each(["a.docx", "a.xlsx", "a.pptx", "a.doc", "a.xls", "a.ppt", "a.rtf", "a.odt", "a.ods", "a.odp", "a.docm", "a.xlsm", "a.pptm"])(
+    "Office 文档进入独立解析器，不误当纯文本：%s",
+    (name) => {
+      expect(getPreviewKind(file(name, "doc"))).toBe("office");
+      expect(getPreviewKind(file(name, "text"))).toBe("office");
+      expect(isPreviewSupported(file(name, "doc"))).toBe(true);
+    },
+  );
+
+  it.each(["a.xlsb", "a.zip", "a.7z", "a.exe", "a.dll"])(
     "二进制/未知格式不支持内嵌预览：%s",
     (name) => {
       expect(getPreviewKind(file(name, "doc"))).toBe("unsupported");
@@ -90,6 +122,7 @@ describe("getPreviewSizeLimit 上限口径", () => {
   it("PDF / 文本 / 流式媒体", () => {
     expect(getPreviewSizeLimit("pdf")).toBe(PDF_MAX_BYTES);
     expect(getPreviewSizeLimit("text")).toBe(TEXT_PREVIEW_BYTES);
+    expect(getPreviewSizeLimit("office")).toBe(64 * 1024 * 1024);
     expect(getPreviewSizeLimit("video")).toBeNull();
     expect(getPreviewSizeLimit("audio")).toBeNull();
     expect(getPreviewSizeLimit("unsupported")).toBeNull();
@@ -107,7 +140,7 @@ describe("语言标签与类型徽标", () => {
   it("文本徽标显示语言，二进制显示扩展名", () => {
     expect(previewTypeLabel("text", "ts")).toBe("TypeScript");
     expect(previewTypeLabel("pdf", "pdf")).toBe("PDF");
-    expect(previewTypeLabel("unsupported", "docx")).toBe("DOCX");
+    expect(previewTypeLabel("office", "docx")).toBe("DOCX");
   });
 
   it("纯文本不做关键字染色，代码类做", () => {
@@ -142,6 +175,13 @@ describe("结构化视图口径", () => {
     // 但类型判定仍是文本预览，源码视图照常可用。
     expect(getPreviewKind({ name: "a.jsonc", category: "text", kind: "file" })).toBe("text");
   });
+
+  it("JSON5 仅走只读源码视图，不当成标准 JSON 树", () => {
+    expect(isJsonExt("json5")).toBe(false);
+    expect(isJsonExt("JSON5")).toBe(false);
+    expect(getPreviewKind(file("settings.json5", "other"))).toBe("text");
+    expect(previewLanguage("json5")).toBe("JSON5");
+  });
 });
 
 describe("快速预览面板尺寸策略", () => {
@@ -159,9 +199,9 @@ describe("快速预览面板尺寸策略", () => {
   });
 
   it("媒体型：图片 / PDF / 视频 / 音频；不支持格式为紧凑信息面板", () => {
-    for (const kind of ["image", "pdf", "video", "audio"] as const) {
+    for (const kind of ["image", "pdf", "video", "audio", "office"] as const) {
       expect(previewPanelLayout(kind, "")).toBe("media");
     }
-    expect(previewPanelLayout("unsupported", "docx")).toBe("compact");
+    expect(previewPanelLayout("unsupported", "zip")).toBe("compact");
   });
 });

@@ -15,6 +15,7 @@ import FileImagePreview from "./FileImagePreview";
 import FilePdfPreview from "./FilePdfPreview";
 import FileVideoPreview from "./FileVideoPreview";
 import FileAudioPreview from "./FileAudioPreview";
+import FileOfficePreview from "./FileOfficePreview";
 import { PreviewUnsupported } from "./PreviewState";
 
 export type { FilePreviewTarget };
@@ -66,6 +67,8 @@ export default function FilePreviewContent({ target, variant = "dialog", onNotic
         return <FileVideoPreview key={version} {...common} />;
       case "audio":
         return <FileAudioPreview key={version} {...common} />;
+      case "office":
+        return <FileOfficePreview key={version} {...common} />;
       default:
         return <PreviewUnsupported hint={t("fw.preview.unsupported")} />;
     }

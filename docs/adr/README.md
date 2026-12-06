@@ -67,6 +67,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0033](0033-retire-floating-panel.md) | 完整业务入口统一到大型工作台，主窗承载胶囊、提醒与微件，原生验收隔离桌面 | Accepted（2026-12-05） |
 | [0037](0037-capability-assets-backup.md) | Full 携带知识与 Skill 受管原件，Quick 保留记录，外部来源在目标设备手动绑定 | Accepted（2026-12-06） |
 | [0038](0038-novel-authoring-lifecycle.md) | 小说选题、研究、企划、修订、交付与渠道反馈的领域交接 | Proposed（2026-12-06） |
+| [0039](0039-office-file-preview.md) | 文件工作区在本机排版办公文件，旧 Office 可回退到正文 | Accepted（2026-12-06） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
