@@ -60,6 +60,12 @@
 
 ## 6. CLI 接入清单与验收
 
+### 写作活动与日历
+
+v147 候选支持 `taskdock novel writing-activity get --project-id ID [--month YYYY-MM]`。返回当前设置、当前本地日期、所选月的净增和保存次数，以及连续写作天数。桌面与 CLI 读取同一份活动历史。
+
+`settings-save` 接受 `{enabled,timezone}`，`clear-preview [--date YYYY-MM-DD]` 返回指定日期或整书的记录数量与确认指纹。使用 `clear` 提交 `{date?,previewHash,confirm:true}`，日期范围须与预览一致，记录变化后需重新预览。两条写命令使用 `--payload` 或 `--payload-file`，可指定 `--request-id`。本机成功回执在有效期内重放，注册 Agent 沿用公共请求缓存。项目授权和归档状态由接入层与领域共同验证。既有 CLI 正文更新保留原行为，写作统计的记录来源为桌面正文保存。
+
 ### TXT 版本导出增量
 
 新增 `novel_export_create/list/get` 三个 IPC，对应 `taskdock novel export create/list/get` 与 `novel.export.create/list/get`。全书范围、确认载荷、项目授权、受管输出路径、历史响应和同请求重放规则见[CLI 规范](../agent-workspace/cli-specification.md#小说-txt-版本导出2026-12-06)。创建同一事务固化各章版本、TXT 与导出清单；不接受调用方文件路径。IPC 复用相同核心，文件工作在阻塞线程执行。另有 UI 专用 `novel_export_open({projectId,exportId})`，按已登记记录验证路径与文件后交给默认文本编辑器，不开放 CLI 开窗或任意路径访问。
@@ -382,6 +388,12 @@ Breaking Change: No。新增CLI与快照字段、可选IPC版本参数；无迁�
 - `novel chapter content --project-id ID --chapter-id ID` 新增 `contentSha256`，用于读取写入基线。`novel chapter research-save --project-id ID --payload-file PATH [--request-id ID]` 接受 `{chapterId,expectedContentSha256,source,anchor}`，也可用 `--payload`，上限 1 MiB。`source` 为 `{linkId,noteId,noteRevision,sourceExcerpts,appliedText}`。`anchor` 可为 `null`（整章）或 `{start,end,text}`（UTF-16 半开区间，正文先统一为 LF）。可选 `--chapter-id` 应与载荷一致。
 - `novel chapter research-list --project-id ID [--chapter-id ID] [--limit N --offset N]` 按项目或章节返回已授权的历史，附 `locationCurrent`、`chapterAvailable` 与 `sourceAvailable`。`novel chapter research-note --project-id ID --record-id ID` 回查原关联仍有效的当前笔记。
 - 保存同时验证章节正文哈希、原笔记版本与关联，成功后追加来源记录，并在同一事务持久化响应与 Operation。重复请求原样重放并重新核验权限。正文内容与版本号由正文保存链路维护。本组新增入口和 `chapter content` 追加字段无破坏性变更。
+
+### 世界观设定、事件和场景调研来源（v146）
+
+- `novel research save --project-id ID --payload-file PATH [--request-id ID]` 追加一条历史记录，支持 `--payload`。载荷为 `{targetKind,targetId,source:{linkId,noteId,noteRevision,sourceExcerpts,appliedText}}`，其中 `targetKind` 可为 `worldview`、`timeline_event` 或 `scene`。来源可用 `novel brief source-notes/source-note` 查询，原笔记及目标资料各自沿用现有数据。
+- `novel research list --project-id ID [--target-kind KIND [--target-id ID]] [--limit N --offset N]` 按整书、对象类型或单个对象分页。笔记授权过滤先于分页；结果标明原对象及原笔记是否还可访问。`novel research note --project-id ID --record-id ID` 读取仍经原关联开放的当前笔记。
+- 保存、Operation 和冻结响应在同一事务，重复请求重新核验权限。旧版删除确认在影响到的调研记录变化后失效；包括直接删对象与章卷级联删场景。新增 CLI 入口和删除影响字段为兼容扩展。
 
 ## 剧情线 CLI（2026-12-02）
 

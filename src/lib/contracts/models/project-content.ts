@@ -140,3 +140,43 @@ export interface NovelChapterSummary {
 export interface NovelChapter extends NovelChapterSummary {
   content: string;
 }
+
+/** 章卷删除影响快照。字段可能跨组重叠，各组分别展示。 */
+export interface NovelDeleteImpact {
+  targetKind: "chapter" | "volume";
+  chapterCount: number;
+  wordCount: number;
+  cascade: {
+    revisions: number;
+    revisionWordCount: number;
+    scenes: number;
+    sceneLinks: number;
+    presentations: number;
+    entityRefs: number;
+    entityRefsCharacter: number;
+    entityRefsWorldview: number;
+  };
+  nulled: {
+    reviewIssues: number;
+    reviewRounds: number;
+    arcNodes: number;
+    relationStages: number;
+    outlineNodes: number;
+    threadStatusHistory: number;
+    continuityFindingScopes: number;
+  };
+  weakInvalid: {
+    storyThreadLinks: number;
+    storyThreadLinkChapters: number;
+    storyThreadLinkScenes: number;
+    continuityFindingTargets: number;
+    continuityEvidence: number;
+    continuityRuns: number;
+    chapterResearch?: number;
+    objectResearchPreserved?: number;
+  };
+  preserved: {
+    timelineEvents: number;
+    timelineEventLinks: number;
+  };
+}

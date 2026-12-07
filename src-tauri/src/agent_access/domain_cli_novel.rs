@@ -6,6 +6,10 @@ mod brief_cli;
 mod character_adoptions_cli;
 #[path = "domain_cli_novel_chapter_research.rs"]
 mod chapter_research_cli;
+#[path = "domain_cli_novel_object_research.rs"]
+mod object_research_cli;
+#[path = "domain_cli_novel_writing_activity.rs"]
+mod writing_activity_cli;
 #[path = "domain_cli_novel_arcs.rs"]
 mod arcs_cli;
 #[path = "domain_cli_novel_continuity.rs"]
@@ -42,6 +46,14 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if sub == "writing-activity" {
+        return writing_activity_cli::execute(db, principal, &project, &action, args, request_id, guard);
+    }
+    if sub == "research" {
+        return object_research_cli::execute(
+            db, principal, &project, &action, args, request_id, limit, offset, guard,
+        );
+    }
     if sub == "chapter"
         && matches!(
             action.as_str(),

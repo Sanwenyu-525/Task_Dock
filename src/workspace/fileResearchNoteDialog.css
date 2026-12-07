@@ -1,0 +1,37 @@
+.file-research-note,
+.file-research-note-field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.file-research-note {
+  gap: var(--space-3);
+}
+
+.file-research-note-field > .input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.file-research-note-field > textarea {
+  resize: vertical;
+}
+
+.file-research-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.file-research-note-heading {
+  justify-content: space-between;
+}
+
+.file-research-note-meta {
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}

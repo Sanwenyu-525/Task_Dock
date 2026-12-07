@@ -3,7 +3,7 @@ import type { NovelSceneLink, NovelScenePlan, NovelScenePlanningSnapshot, SceneL
 export interface SavedScene extends NovelScenePlan { revision: number; links: NovelSceneLink[]; }
 export interface SceneDeleteImpact {
   projectId: string; target: SavedScene; previewHash: string;
-  impact: { scenesDeleted: number; sceneLinksRemoved: number; chaptersDeleted: number; presentationsDetached: number; arcNodesDetached: number; relationStagesDetached: number; threadHistoryDetached: number; reviewIssuesDetached: number; reviewRoundsTouched: number; findingsDetached: number; weakThreadLinksPreserved: number; weakFindingsPreserved: number; weakEvidencePreserved: number; weakRunsPreserved: number };
+  impact: { scenesDeleted: number; sceneLinksRemoved: number; chaptersDeleted: number; presentationsDetached: number; arcNodesDetached: number; relationStagesDetached: number; threadHistoryDetached: number; reviewIssuesDetached: number; reviewRoundsTouched: number; findingsDetached: number; weakThreadLinksPreserved: number; weakFindingsPreserved: number; weakEvidencePreserved: number; weakRunsPreserved: number; objectResearchPreserved?: number };
 }
 export function novelScenePlanningSnapshot(projectId: string) {
   return creativeInvoke<NovelScenePlanningSnapshot>("novel_scene_planning_snapshot", { projectId });

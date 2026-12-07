@@ -305,6 +305,13 @@ pub(crate) fn compute_impact_in_conn(
             params,
         )?;
 
+        let object_research_preserved = query_count(
+            conn, &format!(
+                "{cte} SELECT COUNT(*) FROM novel_object_research r
+                 WHERE r.project_id=?1 AND r.target_kind='scene' AND r.target_id IN {scenes}"
+            ), params,
+        )?;
+
         // 失去全部呈现的事件：在目标章节/卷内有呈现，且在目标范围外没有任何呈现。
         let lost_events = format!(
             "SELECT DISTINCT p.event_id FROM novel_event_presentations p
@@ -361,6 +368,7 @@ pub(crate) fn compute_impact_in_conn(
                 continuity_evidence,
                 continuity_runs,
                 chapter_research,
+                object_research_preserved,
             },
             preserved: NovelDeleteImpactPreserved {
                 timeline_events,

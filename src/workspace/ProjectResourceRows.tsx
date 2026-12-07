@@ -6,12 +6,15 @@ import { ProjectResourceSource } from "./ProjectResourceSource";
 
 const KIND_LABEL = { note: "笔记", agent_session: "Agent 会话", artifact: "产物" };
 
-export function ProjectResourceRows({ projectId, links, archived, onRemove, onNavigateAway }: {
+export function ProjectResourceRows({ projectId, links, archived, onRemove, onNavigateAway, withResearchOrigin,
+  onCreateResearchNote }: {
   projectId: string;
   links: readonly WorkspaceResourceLink[];
   archived: boolean;
   onRemove?: (link: WorkspaceResourceLink) => void;
   onNavigateAway?: () => void;
+  withResearchOrigin?: boolean;
+  onCreateResearchNote?: (link: WorkspaceResourceLink) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const scopedLinks = links.filter((link) => link.projectId === projectId);
@@ -43,6 +46,13 @@ export function ProjectResourceRows({ projectId, links, archived, onRemove, onNa
                   {note ? "查看原文" : "打开资料"}
                 </button>
               )}
+              {onCreateResearchNote && !archived && link.targetExists && link.kind === "artifact" &&
+                /\.(txt|md|markdown)$/i.test(link.target) && (
+                <button type="button" className="ws-btn ws-btn-quiet"
+                  aria-label={`记调研笔记 ${label}`} onClick={() => onCreateResearchNote(link)}>
+                  记调研笔记
+                </button>
+              )}
               {onRemove && <button type="button" className="ws-btn ws-btn-quiet"
                 aria-label={`解除与 ${label} 的关联`} data-tip="解除关联（不删除目标）"
                 disabled={archived} onClick={() => onRemove(link)}>
@@ -53,7 +63,7 @@ export function ProjectResourceRows({ projectId, links, archived, onRemove, onNa
         })}
       </ul>
       {source && <ProjectResourceSource key={`${source.id}:${source.target}`} link={source}
-        onClose={() => setOpenId(null)} onNavigateAway={onNavigateAway} />}
+        onClose={() => setOpenId(null)} onNavigateAway={onNavigateAway} withResearchOrigin={withResearchOrigin} />}
     </>
   );
 }

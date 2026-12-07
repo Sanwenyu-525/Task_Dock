@@ -112,7 +112,8 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
       if (!valid() || previewContext.current.projectId !== projectId || previewContext.current.archived) return;
       if (previewContext.current.revision !== revision) throw new Error("场景已更新，请重新预览");
       const counts = ["scenesDeleted", "sceneLinksRemoved", "chaptersDeleted", "presentationsDetached", "arcNodesDetached", "relationStagesDetached", "threadHistoryDetached", "reviewIssuesDetached", "reviewRoundsTouched", "findingsDetached", "weakThreadLinksPreserved", "weakFindingsPreserved", "weakEvidencePreserved", "weakRunsPreserved"] as const;
-      if (preview?.projectId !== projectId || preview.target?.id !== row.id || preview.target?.revision !== revision || typeof preview.previewHash !== "string" || !preview.previewHash || !Array.isArray(preview.target.links) || !preview.impact || counts.some((field) => !Number.isSafeInteger(preview.impact[field]) || preview.impact[field] < 0)) throw new Error("未取得完整删除预览，请重新读取场景");
+      const preserved = preview?.impact?.objectResearchPreserved ?? 0;
+      if (preview?.projectId !== projectId || preview.target?.id !== row.id || preview.target?.revision !== revision || typeof preview.previewHash !== "string" || !preview.previewHash || !Array.isArray(preview.target.links) || !preview.impact || counts.some((field) => !Number.isSafeInteger(preview.impact[field]) || preview.impact[field] < 0) || !Number.isSafeInteger(preserved) || preserved < 0) throw new Error("未取得完整删除预览，请重新读取场景");
       setDeleteTarget(preview);
     });
   }

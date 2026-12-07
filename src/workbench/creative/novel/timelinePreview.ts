@@ -10,7 +10,15 @@ export function isTimelineVersionConflict(error: unknown, message: string) {
 }
 
 export function requireTimelinePreview(preview: TimelineDeleteImpact, projectId: string, group: TimelineResourceGroup, id: string, revision: number) {
-  if (!preview || preview.projectId !== projectId || preview.kind !== operations[group] || preview.target?.id !== id || !Number.isSafeInteger(preview.target.revision) || !Number.isSafeInteger(revision) || typeof preview.previewHash !== "string" || !preview.previewHash || !Array.isArray(preview.blockedByAnchors) || !preview.impact || ["eventsDeleted", "relationsDeleted", "presentationsDeleted", "eventLinksRemoved", "arcNodesDetached", "relationStagesDetached", "threadHistoryDetached", "arcParentsTouched", "relationParentsTouched", "threadsTouched", "weakSceneLinksPreserved", "weakThreadLinksPreserved", "chaptersDeleted"].some((key) => !Number.isSafeInteger(preview.impact[key as keyof typeof preview.impact]) || preview.impact[key as keyof typeof preview.impact] < 0)) {
+  const requiredCounts = ["eventsDeleted", "relationsDeleted", "presentationsDeleted", "eventLinksRemoved", "arcNodesDetached",
+    "relationStagesDetached", "threadHistoryDetached", "arcParentsTouched", "relationParentsTouched", "threadsTouched",
+    "weakSceneLinksPreserved", "weakThreadLinksPreserved", "chaptersDeleted"] as const;
+  const preserved = preview?.impact?.objectResearchPreserved ?? 0;
+  if (!preview || preview.projectId !== projectId || preview.kind !== operations[group] || preview.target?.id !== id ||
+    !Number.isSafeInteger(preview.target.revision) || !Number.isSafeInteger(revision) || typeof preview.previewHash !== "string" ||
+    !preview.previewHash || !Array.isArray(preview.blockedByAnchors) || !preview.impact ||
+    requiredCounts.some(key => !Number.isSafeInteger(preview.impact[key]) || preview.impact[key] < 0) ||
+    !Number.isSafeInteger(preserved) || preserved < 0) {
     throw new Error("未取得当前版本的完整删除预览，请重新读取后再确认");
   }
   if (preview.target.revision !== revision) throw new TimelinePreviewVersionError("时间线已变化，请重新预览并确认");

@@ -179,6 +179,15 @@ impl MigrationTable {
                     145,
                     include_str!("../commands/novel_chapter_research/migration.sql"),
                 ));
+                table.push((
+                    146,
+                    include_str!("../commands/novel_object_research/migration.sql"),
+                ));
+                table.push((
+                    147,
+                    include_str!("../commands/novel_writing_activity/migration.sql"),
+                ));
+                table.push((148, crate::commands::workspace_resources::file_research::SCHEMA));
                 table
             });
         TABLE.as_slice()

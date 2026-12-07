@@ -15,6 +15,12 @@ macro_rules! with_production_workspace_commands {
             commands::novel_beta_read::novel_beta_read_feedback_create,
             commands::novel_beta_read::novel_beta_read_feedback_convert,
             commands::novel_beta_read::novel_beta_read_issue_source,
+            commands::novel_writing_activity::novel_writing_activity_get,
+            commands::novel_writing_activity::novel_writing_activity_settings_save,
+            commands::novel_writing_activity::novel_writing_activity_clear,
+            commands::workspace_resources::file_research::novel_file_research_preview,
+            commands::workspace_resources::file_research::novel_file_research_note_create,
+            commands::workspace_resources::file_research::novel_file_research_note_source,
             // 游戏 G1（v60）：引擎识别 / 资源 / 构建 / 测试
             commands::game_workspace::game_project_detect,
             commands::game_workspace::game_project_facts_get,

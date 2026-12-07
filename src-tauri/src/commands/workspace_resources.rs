@@ -9,6 +9,7 @@ use serde::Serialize;
 use std::{path::Path, sync::Arc};
 use tauri::State;
 
+pub mod file_research;
 mod writes;
 pub use writes::save_in_conn;
 pub(crate) use writes::save_retained_note_in_conn;

@@ -10,7 +10,7 @@ export interface TimelineDeleteImpact {
   target: { id: string; revision: number; title?: string };
   previewHash: string;
   blockedByAnchors: Array<{ id: string; title: string }>;
-  impact: { eventsDeleted: number; relationsDeleted: number; presentationsDeleted: number; eventLinksRemoved: number; arcNodesDetached: number; relationStagesDetached: number; threadHistoryDetached: number; arcParentsTouched: number; relationParentsTouched: number; threadsTouched: number; weakSceneLinksPreserved: number; weakThreadLinksPreserved: number; chaptersDeleted: number };
+  impact: { eventsDeleted: number; relationsDeleted: number; presentationsDeleted: number; eventLinksRemoved: number; arcNodesDetached: number; relationStagesDetached: number; threadHistoryDetached: number; arcParentsTouched: number; relationParentsTouched: number; threadsTouched: number; weakSceneLinksPreserved: number; weakThreadLinksPreserved: number; chaptersDeleted: number; objectResearchPreserved?: number };
 }
 export function novelTimelineDeleteImpact(projectId: string, kind: TimelineResourceGroup, id: string) {
   return creativeInvoke<TimelineDeleteImpact>("novel_timeline_snapshot", { projectId, deleteKind: kind, deleteId: id });

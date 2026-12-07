@@ -84,6 +84,12 @@ pub use thread_deletion::{delete_thread, preview_thread_deletion};
 
 mod chapter_reads;
 mod chapter_research;
+mod object_research;
+pub(crate) mod writing_activity;
+pub use object_research::{
+    get_object_research_note, list_object_research, save_object_research,
+    SaveObjectResearchInput,
+};
 pub use chapter_research::{
     get_chapter_research_note, list_chapter_research, save_chapter_research,
     SaveChapterResearchInput,

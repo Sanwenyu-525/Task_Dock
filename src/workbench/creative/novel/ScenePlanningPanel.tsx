@@ -28,6 +28,7 @@ import {
   type SelectOption,
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
+import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchControls";
 import { novelCharacterList, novelWorldviewList } from "./ipc";
 import {
   WORLDVIEW_KIND_LABELS,
@@ -1037,7 +1038,6 @@ function ScenePlanningContent({
         <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃草稿并读取当前场景</button>
       </div>}
 
-      {/* 核心快照失败：首次失败不得渲染空态；刷新失败保留旧场景并提示。 */}
       {coreStale && (
         <WorkspaceState
           kind="stale-error"
@@ -1156,9 +1156,7 @@ function ScenePlanningContent({
           <div className="novel-scb-layout">
             <aside className="novel-scb-rail" aria-label="章节与场景列表">
               <div className="novel-scb-rail-head">
-                <span className="novel-scb-rail-title">
-                  <BookOpen size={14} /> 章节列表
-                </span>
+                <span className="novel-scb-rail-title"><BookOpen size={14} /> 章节列表</span>
                 <button
                   type="button"
                   className="novel-btn"
@@ -1168,6 +1166,7 @@ function ScenePlanningContent({
                   <Plus size={13} /> 新建
                 </button>
               </div>
+              <ObjectResearchHistory projectId={projectId} targetKind="scene" navigateTo={navigateTo} />
               <SearchField
                 value={query}
                 onChange={setQuery}
@@ -1288,7 +1287,8 @@ function ScenePlanningContent({
                       </p>
                     </div>
                   </section>
-
+                  {!creating && selected && <ObjectResearchControls projectId={projectId} targetKind="scene" targetId={selected.id}
+                    targetTitle={selected.title} disabled={archived || saving} onNotice={onNotice} />}
                   <SectionTabs
                     items={[
                       { id: "fields" as const, label: "场景信息" },
@@ -1425,7 +1425,7 @@ function ScenePlanningContent({
         confirmLabel="删除场景"
         detail={
           deleteTarget
-            ? `“${deleteTarget.target.title}”及 ${deleteTarget.impact.sceneLinksRemoved} 条关联会删除；${deleteTarget.impact.presentationsDetached} 条叙事呈现、${deleteTarget.impact.arcNodesDetached} 个弧光节点、${deleteTarget.impact.relationStagesDetached} 个关系阶段、${deleteTarget.impact.reviewIssuesDetached} 个审校问题、${deleteTarget.impact.findingsDetached} 个连续性结果将解除场景定位。另保留 ${deleteTarget.impact.weakThreadLinksPreserved} 条线索弱关联、${deleteTarget.impact.weakFindingsPreserved} 个连续性弱目标、${deleteTarget.impact.weakEvidencePreserved} 条证据和 ${deleteTarget.impact.weakRunsPreserved} 条历史运行，场景目标将失效。正文、事件和历史文字保留。`
+            ? `“${deleteTarget.target.title}”及 ${deleteTarget.impact.sceneLinksRemoved} 条关联会删除；${deleteTarget.impact.presentationsDetached} 条叙事呈现、${deleteTarget.impact.arcNodesDetached} 个弧光节点、${deleteTarget.impact.relationStagesDetached} 个关系阶段、${deleteTarget.impact.reviewIssuesDetached} 个审校问题、${deleteTarget.impact.findingsDetached} 个连续性结果将解除场景定位。另保留 ${deleteTarget.impact.weakThreadLinksPreserved} 条线索弱关联、${deleteTarget.impact.weakFindingsPreserved} 个连续性弱目标、${deleteTarget.impact.weakEvidencePreserved} 条证据和 ${deleteTarget.impact.weakRunsPreserved} 条历史运行，场景目标将失效。正文、事件和历史文字保留。${(deleteTarget.impact.objectResearchPreserved ?? 0) > 0 ? `另有 ${deleteTarget.impact.objectResearchPreserved} 条调研记录保留，可从场景调研历史回看。` : ""}`
             : undefined
         }
         onCancel={editor.cancelDelete}

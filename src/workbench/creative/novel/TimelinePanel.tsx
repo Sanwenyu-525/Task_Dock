@@ -37,6 +37,7 @@ import {
 } from "../../../components/ui";
 import { novelCharacterList, novelTimelineEventLinksSet, novelWorldviewList } from "./ipc";
 import type { CreativeModuleProps } from "../types";
+import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchControls";
 import type {
   EventLinkDraft,
   EventStatus,
@@ -1683,6 +1684,8 @@ function TimelineDetail({
           </button>
         )}
       </header>
+      {!creating && selected && <ObjectResearchControls projectId={projectId} targetKind="timeline_event" targetId={selected.id}
+        targetTitle={selected.title} disabled={archived || saving} onNotice={onNotice} />}
       {saveError && <div className="novel-banner novel-banner-error" role="alert">{saveError}</div>}
       {!creating && selected && anchorChain(selected.id, events).length > 0 && (
         <div className="novel-timeline-anchor-chain">
@@ -1883,15 +1886,12 @@ function TimelinePanelSession(props: CreativeModuleProps) {
     nodes,
   });
   const refsRefreshingAfterFailure = refsLoading && failedRefs.length > 0;
-
   return (
-    <section
-      className="novel-planning-root novel-timeline-root novel-tlx-root"
-      aria-label="故事时间线"
-    >
+    <section className="novel-planning-root novel-timeline-root novel-tlx-root" aria-label="故事时间线">
       <PageHeader
         title="故事时间线"
         subtitle="按故事内时间组织事件顺序、参与方与叙事呈现；不确定的时间保留原始语义，不编造日期。"
+        secondary={<ObjectResearchHistory projectId={projectId} targetKind="timeline_event" navigateTo={props.navigateTo} />}
         testId="timeline-header"
       />
       {archived && <ArchivedTimelineBanner />}

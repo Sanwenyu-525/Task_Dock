@@ -3,9 +3,10 @@
 #[macro_use]
 mod rules;
 mod limits;
-pub use {limits::*, rules::BackupTableRule, settings::*};
-
+mod lookup;
 mod settings;
+mod transient;
+pub use {limits::*, lookup::*, rules::BackupTableRule, settings::*, transient::is_local_transient_table};
 
 /// 全量用户业务表（迁移新增用户数据表必须在此声明，schema 覆盖测试会强制失败）。
 pub const EXTENDED_TABLES: &[&str] = &[
@@ -167,6 +168,11 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_brief_adoptions",
     "novel_character_adoptions",
     "novel_chapter_research",
+    "novel_file_research_notes",
+    "novel_object_research",
+    "novel_writing_activity_settings",
+    "novel_writing_activity_events",
+    "novel_writing_activity_cli_requests",
     // 连续性检查结果不复制正文，Finding 在所属章节、场景和项目之后恢复。
     "novel_continuity_runs",
     "novel_continuity_findings",
@@ -1153,6 +1159,11 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("novel_brief_adoptions", "core", "all", 1955, &["workspace_projects"], true),
     rule!("novel_character_adoptions", "core", "all", 1956, &["workspace_projects"], true),
     rule!("novel_chapter_research", "core", "all", 1957, &["workspace_projects"], true),
+    rule!("novel_object_research", "core", "all", 1958, &["workspace_projects"], true),
+    rule!("novel_writing_activity_settings", "core", "all", 1959, &["workspace_projects"], true),
+    rule!("novel_writing_activity_events", "core", "all", 1960, &["workspace_projects"], true),
+    rule!("novel_writing_activity_cli_requests", "cache", "none", 1961, &["workspace_projects"], true),
+    rule!("novel_file_research_notes", "core", "all", 1962, &["workspace_projects"], true),
     // 连续性运行依赖项目；Finding 先于它的证据与状态历史恢复。
     rule!(
         "novel_continuity_runs",
@@ -2019,54 +2030,3 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("external_mcp_confirmations", "local", "none", 840, &["external_mcp_servers"], true),
     rule!("capture_ingest_counter", "local", "none", 841, &[], true),
 ];
-
-pub fn table_rule(table: &str) -> Option<&'static BackupTableRule> {
-    BACKUP_TABLES.iter().find(|r| r.table == table)
-}
-
-pub fn is_extended_table(table: &str) -> bool {
-    EXTENDED_TABLES.contains(&table)
-}
-
-/// 设备本地瞬时状态：只服务本机未完成操作恢复，绝不进入跨设备备份，
-/// 恢复旧备份时也一律忽略，防止用他机绝对路径删除/改写本机文件。
-pub fn is_local_transient_table(table: &str) -> bool {
-    // mobile_devices：令牌哈希是设备本地信任状态，随备份迁移到另一台机器会把
-    // 「已配对」关系一起带走；按本机瞬时状态处理，恢复旧备份时也不写回。
-    // sync_changes / sync_ops：同步游标与幂等日志与来源库绑定，同样不迁移。
-    // mobile_files：记录指向 data_dir/mobile_files 下的文件，随备份迁移会留下
-    // 指向不存在路径的记录；按本机瞬时状态处理。
-    matches!(
-        table,
-        "game_cli_local_requests"
-            | "knowledge_managed_delete_jobs"
-            | "shelf_file_ops"
-            | "shelf_trash"
-            | "mobile_devices"
-            | "sync_changes"
-            | "sync_ops"
-            | "mobile_files"
-            // 回收站索引是本机缓存：真实数据在系统回收站，绝不需要跨机迁移。
-            | "component_usage_edges"
-            | "component_dependency_edges"
-            | "component_tokens"
-            | "component_scan_runs"
-            | "capability_skill_files"
-            | "capability_skill_custom_roots"
-            | "capability_skill_scan_runs"
-            | "external_mcp_confirmations"
-            | "capture_ingest_counter"
-            | "recycle_index"
-            | "recycle_volume_state"
-            | "recycle_restored_metadata"
-            // Agent 操作是短期过程状态：租约与执行进程绑定本机，恢复他机备份后
-            // 旧 running 行永远等不到心跳，只会变成假「运行中」。
-            | "agent_operations"
-            // v127：这些行记录本机绝对路径或扫描状态。
-            | "novel_source_root_settings"
-            | "novel_source_cli_requests"
-            | "novel_source_scan_runs"
-            | "novel_source_files"
-            | "novel_source_file_sections"
-    )
-}

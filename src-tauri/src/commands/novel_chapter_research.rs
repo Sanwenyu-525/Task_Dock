@@ -11,14 +11,12 @@ use crate::notes::store::Note;
 
 mod anchor;
 mod reads;
-mod source;
+use super::novel_research_source as source;
+pub use super::novel_research_source::ResearchSourceDraft as ChapterResearchSourceDraft;
 mod store;
 pub use reads::*;
 pub use store::*;
 
-const MAX_SOURCE_EXCERPTS: usize = 30;
-const MAX_SOURCE_CHARS: usize = 20_000;
-const MAX_APPLIED_CHARS: usize = 4_000;
 const MAX_ANCHOR_CHARS: usize = 20_000;
 const MAX_HISTORY_LIMIT: i64 = 200;
 const MAX_HISTORY_OFFSET: i64 = 1_000_000;
@@ -29,17 +27,6 @@ pub struct ChapterResearchAnchor {
     pub start: u32,
     pub end: u32,
     pub text: String,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChapterResearchSourceDraft {
-    pub link_id: String,
-    pub note_id: String,
-    pub note_revision: i64,
-    #[serde(default)]
-    pub source_excerpts: Vec<String>,
-    pub applied_text: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

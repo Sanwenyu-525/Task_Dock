@@ -30,6 +30,32 @@ fn chapter_research_fingerprint_rows(
     let mut statement = conn.prepare(&format!(
         "SELECT * FROM novel_chapter_research WHERE project_id=?1 AND {scope} ORDER BY id"
     ))?;
+    persistent_rows(&mut statement, project, id)
+}
+
+fn scene_research_fingerprint_rows(
+    conn: &Connection,
+    project: &str,
+    kind: DeleteKind,
+    id: &str,
+) -> AppResult<Vec<Value>> {
+    let chapters = match kind {
+        DeleteKind::Chapter => "SELECT id FROM novel_chapters WHERE project_id=?1 AND id=?2",
+        DeleteKind::Volume => "SELECT id FROM novel_chapters WHERE project_id=?1 AND volume_id=?2",
+    };
+    let mut statement = conn.prepare(&format!(
+        "SELECT * FROM novel_object_research WHERE project_id=?1 AND target_kind='scene'
+         AND target_id IN (SELECT id FROM novel_scene_plans WHERE project_id=?1
+             AND chapter_id IN ({chapters})) ORDER BY id"
+    ))?;
+    persistent_rows(&mut statement, project, id)
+}
+
+fn persistent_rows(
+    statement: &mut rusqlite::Statement<'_>,
+    project: &str,
+    id: &str,
+) -> AppResult<Vec<Value>> {
     let rows = statement.query_map(rusqlite::params![project, id], |row| {
         let mut object = serde_json::Map::new();
         for (index, name) in row.as_ref().column_names().iter().enumerate() {
@@ -121,6 +147,8 @@ fn preview_in_conn(
     let mut fingerprint_input = preview.clone();
     fingerprint_input["chapterResearch"] =
         json!(chapter_research_fingerprint_rows(conn, project, kind, id)?);
+    fingerprint_input["sceneResearch"] =
+        json!(scene_research_fingerprint_rows(conn, project, kind, id)?);
     let hash = idempotency::fingerprint(kind.operation(), &fingerprint_input);
     preview["previewHash"] = json!(hash);
     Ok(preview)

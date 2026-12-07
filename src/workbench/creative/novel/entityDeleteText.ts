@@ -5,6 +5,7 @@ const LABELS: Record<string, string> = {
   sceneLinksRemoved: "场景参与关联", scenePovDetached: "场景视角绑定", sceneLocationsDetached: "场景地点绑定",
   eventLocationsDetached: "事件地点绑定", weakThreadLinksPreserved: "保留的伏笔与线索弱引用",
   weakContinuityEvidencePreserved: "保留的连续性证据", characterAdoptionsPreserved: "保留的人物调研记录",
+  objectResearchPreserved: "保留的调研记录",
 };
 export function entityDeleteText(preview: EntityDeletePreview, noun: string): string {
   const counts = Object.entries(LABELS).filter(([key]) => preview.impact[key] > 0)

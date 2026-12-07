@@ -339,35 +339,19 @@ pub fn novel_chapter_save_content_checked_impl(
 ) -> AppResult<NovelChapterSummary> {
     let expected = normalize_expected_sha256(expected_sha256);
     db.with_transaction(|conn| {
-        let (previous_at, stored_hash): (String, Option<String>) = conn
-            .query_row(
-                "SELECT updated_at, content_sha256 FROM novel_chapters WHERE id = ?1",
-                params![id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?
-            .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))?;
+        let (previous_at, current_hash, previous_words) = chapter_save_baseline(conn, id)?;
         if let Some(expected) = expected.as_deref() {
-            // 旧行未回填：按当前正文即时计算（只在没有哈希时多读一次正文）。
-            let current_hash = match stored_hash.filter(|hash| !hash.trim().is_empty()) {
-                Some(hash) => hash,
-                None => {
-                    let current: String = conn.query_row(
-                        "SELECT content FROM novel_chapters WHERE id = ?1",
-                        params![id],
-                        |row| row.get(0),
-                    )?;
-                    content_sha256(&current)
-                }
-            };
             if current_hash != expected {
                 return Err(AppError::Conflict(format!(
                     "content_conflict: 正文已被其他保存更新（当前 {current_hash}，期望 {expected}），请刷新后重试"
                 )));
             }
         }
-        let (_project_id, saved_at) =
-            novel_chapter_save_content_in_conn(conn, id, content)?;
+        let prepared = prepare_chapter_body(content)?;
+        let word_change = (current_hash != prepared.hash)
+            .then_some((previous_words, prepared.word_count));
+        let (project_id, saved_at) =
+            save_prepared_chapter_body(conn, id, prepared)?;
         // UI 自动保存正文同样推进版本；Agent 领域核心走 `_in_conn`，不会重复推进。
         crate::agent_access::domains::revision::note_ui_write(
             conn,
@@ -376,9 +360,39 @@ pub fn novel_chapter_save_content_checked_impl(
             &previous_at,
             &saved_at,
         )?;
+        if let Some((before, after)) = word_change {
+            crate::commands::novel_writing_activity::record_desktop_save_in_conn(
+                conn, &project_id, id, before, after, &saved_at,
+            )?;
+        }
         Ok(())
     })?;
     db.with_read(|conn| read_chapter_summary(conn, id))
+}
+
+/// 已有哈希时只读元数据；仅历史缺失哈希的章节需要读取旧正文回算。
+fn chapter_save_baseline(conn: &Connection, id: &str) -> AppResult<(String, String, i64)> {
+    let (updated_at, stored_hash, word_count): (String, Option<String>, i64) = conn
+        .query_row(
+            "SELECT updated_at, content_sha256, word_count FROM novel_chapters WHERE id = ?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))?;
+    if let Some(hash) = stored_hash.filter(|hash| !hash.trim().is_empty()) {
+        return Ok((updated_at, hash, word_count));
+    }
+    let content: String = conn.query_row(
+        "SELECT content FROM novel_chapters WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )?;
+    Ok((
+        updated_at,
+        content_sha256(&content),
+        count_chapter_words(&content),
+    ))
 }
 
 /// 规范化期望哈希：去空白、转小写、空串视为未传（旧前端可能传 null/空）。
@@ -396,9 +410,29 @@ pub fn novel_chapter_save_content_in_conn(
     id: &str,
     content: String,
 ) -> AppResult<(String, String)> {
+    save_prepared_chapter_body(conn, id, prepare_chapter_body(content)?)
+}
+
+struct PreparedChapterBody {
+    content: String,
+    word_count: i64,
+    hash: String,
+}
+
+fn prepare_chapter_body(content: String) -> AppResult<PreparedChapterBody> {
     let content = validate_chapter_body(&content)?;
-    let word_count = count_chapter_words(&content);
-    let hash = content_sha256(&content);
+    Ok(PreparedChapterBody {
+        word_count: count_chapter_words(&content),
+        hash: content_sha256(&content),
+        content,
+    })
+}
+
+fn save_prepared_chapter_body(
+    conn: &Connection,
+    id: &str,
+    prepared: PreparedChapterBody,
+) -> AppResult<(String, String)> {
     let project_id = chapter_project_id(conn, id)?;
     ensure_novel_project(conn, &project_id, true)?;
     let saved_at = now_iso();
@@ -406,7 +440,13 @@ pub fn novel_chapter_save_content_in_conn(
         "UPDATE novel_chapters
          SET content = ?2, word_count = ?3, content_sha256 = ?4, updated_at = ?5
          WHERE id = ?1",
-        params![id, content, word_count, hash, saved_at],
+        params![
+            id,
+            prepared.content,
+            prepared.word_count,
+            prepared.hash,
+            saved_at
+        ],
     )?;
     Ok((project_id, saved_at))
 }

@@ -260,6 +260,7 @@ import type {
   NovelVolume,
   NovelChapterSummary,
   NovelChapter,
+  NovelDeleteImpact,
   WorkbenchNavTarget,
   WorkbenchNavRequest,
   WorkbenchNavStatus,
@@ -2769,45 +2770,6 @@ export const novelChapterSaveContent = (
 
 export const novelChapterDelete = (id: string) =>
   invoke<{ ok: true }>("novel_chapter_delete", { id });
-
-/** 章卷删除影响快照。字段可能跨组重叠，各组分别展示。 */
-export interface NovelDeleteImpact {
-  targetKind: "chapter" | "volume";
-  chapterCount: number;
-  wordCount: number;
-  cascade: {
-    revisions: number;
-    revisionWordCount: number;
-    scenes: number;
-    sceneLinks: number;
-    presentations: number;
-    entityRefs: number;
-    entityRefsCharacter: number;
-    entityRefsWorldview: number;
-  };
-  nulled: {
-    reviewIssues: number;
-    reviewRounds: number;
-    arcNodes: number;
-    relationStages: number;
-    outlineNodes: number;
-    threadStatusHistory: number;
-    continuityFindingScopes: number;
-  };
-  weakInvalid: {
-    storyThreadLinks: number;
-    storyThreadLinkChapters: number;
-    storyThreadLinkScenes: number;
-    continuityFindingTargets: number;
-    continuityEvidence: number;
-    continuityRuns: number;
-    chapterResearch?: number;
-  };
-  preserved: {
-    timelineEvents: number;
-    timelineEventLinks: number;
-  };
-}
 
 /** 章节删除前影响快照：按项目 + 章节查询，旧项目/旧目标响应不得回写。 */
 export const novelChapterDeleteImpact = (projectId: string, chapterId: string) =>

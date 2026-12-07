@@ -66,6 +66,8 @@ pub struct NovelDeleteImpactWeakInvalid {
     pub continuity_runs: i64,
     /// 章节删除后保留、原章节定位失效的本章调研记录。
     pub chapter_research: i64,
+    /// 随受删场景保留、目标失效的对象调研历史。
+    pub object_research_preserved: i64,
 }
 
 /// 保留不受影响的对象。

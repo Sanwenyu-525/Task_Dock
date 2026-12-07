@@ -41,7 +41,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.list.mockReset();
   api.list.mockResolvedValue(page());
-  api.invoke.mockResolvedValue({ id: "n1", title: "当前调研笔记", content: "已关联笔记的完整原文" });
+  api.invoke.mockReset();
+  api.invoke.mockImplementation(async (command) => command === "notes_get"
+    ? { id: "n1", title: "当前调研笔记", content: "已关联笔记的完整原文" } : null);
 });
 afterEach(cleanup);
 
@@ -56,6 +58,37 @@ it("关闭时不读取，打开后只查本书笔记，并过滤其他项目或�
   expect(screen.queryByText("调研session")).toBeNull();
   expect(screen.queryByRole("button", { name: /解除与/ })).toBeNull();
   expect(api.invoke).not.toHaveBeenCalled();
+});
+
+it("从本书本地文本写调研，保存后回本书笔记，并按原关联显示失效来源", async () => {
+  const artifact = link("file", { kind: "artifact", target: "C:\\research.txt" });
+  api.list.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([artifact])).mockResolvedValueOnce(page());
+  api.invoke.mockImplementation(async (command: string) => {
+    if (command === "novel_file_research_preview") {
+      return { title: "research.txt", text: "可核对的一行原文", sha256: "a".repeat(64), truncated: false };
+    }
+    if (command === "novel_file_research_note_create") {
+      return { noteId: "n1", noteLinkId: "link-n1", title: "当场保存的调研" };
+    }
+    if (command === "notes_get") return { id: "n1", title: "当场保存的调研", content: "我的观察" };
+    return { sourceLabel: "research.txt", sourceLink: null };
+  });
+  render(<BookResearchResources {...props} />);
+  await screen.findByText(/本书还没有关联笔记/);
+  chooseKind("本地资料");
+  fireEvent.click(await screen.findByRole("button", { name: "记调研笔记 调研file" }));
+  const editor = await screen.findByRole("dialog", { name: "从资料记调研笔记" });
+  await within(editor).findByRole("textbox", { name: "本地资料原文" });
+  fireEvent.change(within(editor).getByRole("textbox", { name: "笔记标题" }), { target: { value: "当场保存的调研" } });
+  fireEvent.change(within(editor).getByRole("textbox", { name: "调研结论" }), { target: { value: "我的观察" } });
+  fireEvent.click(within(editor).getByRole("button", { name: "保存笔记并关联本书" }));
+  await screen.findByText(/已保存并关联「当场保存的调研」/);
+  expect(api.list).toHaveBeenLastCalledWith("p1", "note", 0, 20);
+  fireEvent.click(await screen.findByRole("button", { name: "查看原笔记 调研n1" }));
+  await screen.findByText("调研原件：research.txt");
+  expect(screen.getByText("当前不可用")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "查看原文件" })).toBeNull();
+  expect(api.invoke).toHaveBeenCalledWith("novel_file_research_note_source", { projectId: "p1", noteId: "n1" });
 });
 
 it("分页按当前类型读取，切换到本地资料从首页开始，重复选择当前类型不悬空", async () => {

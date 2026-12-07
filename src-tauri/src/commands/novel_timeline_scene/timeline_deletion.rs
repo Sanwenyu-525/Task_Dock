@@ -57,8 +57,21 @@ pub fn timeline_delete_impact_in_conn(
         TimelineResourceKind::Relation => impact["relationsDeleted"] = json!(1),
         TimelineResourceKind::Presentation => impact["presentationsDeleted"] = json!(1),
     }
+    let research = if matches!(kind, TimelineResourceKind::Event) {
+        Some(crate::commands::novel_object_research::object_research_deletion_fingerprint_in_conn(
+            conn, project, "timeline_event", id,
+        )?)
+    } else { None };
+    if let Some(research) = research.as_ref() {
+        impact["objectResearchPreserved"] = json!(research.count);
+    }
     body["impact"] = impact;
-    body["previewHash"] = json!(fingerprint("novel.timeline.delete", &body));
+    let hash = if let Some(research) = research {
+        fingerprint("novel.timeline.delete", &json!({
+            "preview": &body, "objectResearch": research,
+        }))
+    } else { fingerprint("novel.timeline.delete", &body) };
+    body["previewHash"] = json!(hash);
     Ok(body)
 }
 pub fn timeline_delete_in_conn(

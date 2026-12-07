@@ -66,8 +66,14 @@ pub fn scene_delete_impact_in_conn(conn: &Connection, project: &str, id: &str) -
         let rows=stmt.query_map(params![project,id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
         impact[field]=json!(rows.len());body[field]=json!(rows);
     }
+    let research = crate::commands::novel_object_research::object_research_deletion_fingerprint_in_conn(
+        conn, project, "scene", id,
+    )?;
+    impact["objectResearchPreserved"] = json!(research.count);
     body["impact"] = impact;
-    body["previewHash"] = json!(fingerprint("novel.scene.delete", &body));
+    body["previewHash"] = json!(fingerprint("novel.scene.delete", &json!({
+        "preview": &body, "objectResearch": research,
+    })));
     Ok(body)
 }
 pub fn scene_delete_checked_in_conn(

@@ -1,9 +1,6 @@
 //! textarea 使用 LF 和 UTF-16 半开区间；禁止把 surrogate 中间位置猜成合法边界。
 use super::*;
-
-pub(super) fn normalize_newlines(value: &str) -> String {
-    value.replace("\r\n", "\n").replace('\r', "\n")
-}
+use crate::commands::novel_research_source::normalize_newlines;
 
 fn utf16_byte_offset(value: &str, target: u32) -> Option<usize> {
     let mut units = 0;

@@ -76,6 +76,16 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   人物创建 expectedRevision=0；更新携带当前 revision。完整字段保存，field 仅接受 intro/appearance/background/motivation/faction/notes，载荷最多 4 MiB。
   来源使用 novel brief source-notes/source-note；历史按原笔记读取权限过滤，adoption-note 回读当前有效原笔记。
   taskdock novel worldview list|get|save --project-id ID [--worldview-id ID] [--kind KIND] [--query KW] [--payload JSON]
+  taskdock novel research save --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
+  taskdock novel research list --project-id ID [--target-kind worldview|timeline_event|scene] [--target-id ID] [--limit N --offset N]
+  taskdock novel research note --project-id ID --record-id ID
+  对象调研载荷：{targetKind:"worldview"|"timeline_event"|"scene",targetId,source:{linkId,noteId,noteRevision,sourceExcerpts,appliedText}}；最多 1 MiB，只追加来源记录，不修改目标字段或正文。
+  整书列表省略目标筛选；单对象同时提供 --target-kind 与 --target-id。来源复用 novel brief source-notes/source-note，历史先按原笔记读取权限过滤再分页。
+  taskdock novel writing-activity get --project-id ID [--month YYYY-MM]
+  taskdock novel writing-activity settings-save --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
+  taskdock novel writing-activity clear-preview --project-id ID [--date YYYY-MM-DD]
+  taskdock novel writing-activity clear --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
+  写作设置载荷：{enabled,timezone}；清除载荷：{date?,previewHash,confirm:true}。省略 date 才表示全书。
   taskdock novel ref list --project-id ID [--entity-type TYPE] [--entity-id ID]
   taskdock novel relation list|get|save|delete-impact|delete --project-id ID [--character-id ID] [--relation-id ID] [--payload JSON]
   taskdock novel timeline-event get --project-id ID --event-id ID
@@ -258,8 +268,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     (
         "novel",
-        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|export",
-        "小说领域：卷/章节/人物/世界观/引用",
+        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|research|writing-activity|export",
+        "小说领域：卷/章节/人物/世界观/引用/调研",
     ),
     (
         "comic",

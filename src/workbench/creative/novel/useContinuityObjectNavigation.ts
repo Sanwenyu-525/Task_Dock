@@ -30,17 +30,18 @@ export function useContinuityObjectNavigation<M extends ObjectModule>({
   useEffect(() => {
     const request = navigationRequest;
     if (!request || request.target.moduleId !== moduleId || consumed.current === request.id) return;
+    const fromFinding = "returnTo" in request.target && request.target.returnTo;
     const consume = () => {
       consumed.current = request.id;
       onNavigationConsumed?.(request.id);
     };
     if (Date.now() - request.createdAt >= 20_000) {
-      onNotice("info", "定位请求已过期，请从连续性发现重新打开原记录。");
+      onNotice("info", fromFinding ? "定位请求已过期，请从连续性发现重新打开原记录。" : "定位请求已过期，请重新打开原记录。");
       consume();
       return;
     }
     if (blocked) {
-      onNotice("info", "当前记录有未完成的修改，请先处理后再打开连续性证据。");
+      onNotice("info", fromFinding ? "当前记录有未完成的修改，请先处理后再打开连续性证据。" : "当前记录有未完成的修改，请先处理后再打开关联对象。");
       consume();
       return;
     }

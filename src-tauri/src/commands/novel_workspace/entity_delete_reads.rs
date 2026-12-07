@@ -105,10 +105,17 @@ pub fn entity_delete_impact_in_conn(
     } else {
         None
     };
-    let impact = json!({"charactersDeleted":usize::from(character),"worldviewsDeleted":usize::from(!character),"relationsDeleted":count("relations"),"arcsDeleted":count("arcs"),"arcNodesDeleted":count("arcNodes"),"relationStagesDeleted":count("stages"),"entityRefsDeleted":count("refs"),"timelineLinksRemoved":count("timelineLinks"),"sceneLinksRemoved":count("sceneLinks"),"scenePovDetached":if character {count("scenes")} else {0},"sceneLocationsDetached":if character {0} else {count("scenes")},"eventLocationsDetached":count("events"),"weakThreadLinksPreserved":count("weakThreadLinks"),"weakContinuityEvidencePreserved":count("weakEvidence"),"characterAdoptionsPreserved":count("characterAdoptions"),"chaptersDeleted":0,"manuscriptsDeleted":0});
-    let hash = fingerprint(
-        kind.delete_operation(),
-        &json!({"projectId":project,"target":target,"rows":captured,"refsRevision":refs_revision,"sceneRevision":scene_revision,"timelineRevision":timeline_revision}),
-    );
+    let research = if character { None } else {
+        Some(crate::commands::novel_object_research::object_research_deletion_fingerprint_in_conn(
+            conn, project, "worldview", id,
+        )?)
+    };
+    let mut impact = json!({"charactersDeleted":usize::from(character),"worldviewsDeleted":usize::from(!character),"relationsDeleted":count("relations"),"arcsDeleted":count("arcs"),"arcNodesDeleted":count("arcNodes"),"relationStagesDeleted":count("stages"),"entityRefsDeleted":count("refs"),"timelineLinksRemoved":count("timelineLinks"),"sceneLinksRemoved":count("sceneLinks"),"scenePovDetached":if character {count("scenes")} else {0},"sceneLocationsDetached":if character {0} else {count("scenes")},"eventLocationsDetached":count("events"),"weakThreadLinksPreserved":count("weakThreadLinks"),"weakContinuityEvidencePreserved":count("weakEvidence"),"characterAdoptionsPreserved":count("characterAdoptions"),"chaptersDeleted":0,"manuscriptsDeleted":0});
+    let mut hash_body = json!({"projectId":project,"target":target,"rows":captured,"refsRevision":refs_revision,"sceneRevision":scene_revision,"timelineRevision":timeline_revision});
+    if let Some(research) = research {
+        impact["objectResearchPreserved"] = json!(research.count);
+        hash_body["objectResearch"] = json!(research);
+    }
+    let hash = fingerprint(kind.delete_operation(), &hash_body);
     Ok(json!({"projectId":project,"target":target,"impact":impact,"previewHash":hash}))
 }

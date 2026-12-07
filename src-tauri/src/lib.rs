@@ -398,8 +398,7 @@ fn restore_window(app: &AppHandle, db: &Db) {
     // 记忆位置（越界则用默认位置）
     if let Some(rect) = db
         .get_setting("window_rect")
-        .ok()
-        .flatten()
+        .unwrap_or_default()
         .and_then(|v| serde_json::from_value::<commands::settings::WindowRect>(v).ok())
     {
         // 物理像素 60% 交集判定（与前端 lib/edgeSnap、save_window_rect 同口径）：
@@ -836,8 +835,7 @@ pub fn run() {
             // 缓存目录走 app_cache_dir/audio/tts（验收/便携模式随 TASK_DOCK_DATA_DIR 隔离），
             // 启动时不初始化 WinRT 引擎；只有实际播报/预生成时才合成。
             let audio_cache_dir = std::env::var_os("TASK_DOCK_DATA_DIR")
-                .map(std::path::PathBuf::from)
-                .map(|d| d.join("audio-cache").join("tts"))
+                .map(|d| std::path::PathBuf::from(d).join("audio-cache").join("tts"))
                 .or_else(|| {
                     handle
                         .path()
@@ -1404,8 +1402,7 @@ pub fn run() {
                     "mode",
                     serde_json::Value::String(
                         db::Settings::load(&db)
-                            .map(|settings| settings.mode.clone())
-                            .unwrap_or_else(|_| "unknown".to_string()),
+                            .map_or_else(|_| "unknown".into(), |settings| settings.mode),
                     ),
                 )
                 // 启动环境快照：判断「看到的到底是不是这一版」只需这一条记录。
@@ -2279,6 +2276,9 @@ pub fn run() {
             commands::novel_chapter_research::novel_chapter_research_save,
             commands::novel_chapter_research::novel_chapter_research_list,
             commands::novel_chapter_research::novel_chapter_research_note,
+            commands::novel_object_research::novel_object_research_save,
+            commands::novel_object_research::novel_object_research_list,
+            commands::novel_object_research::novel_object_research_note,
             commands::novel_workspace::novel_character_delete,
             commands::novel_workspace::novel_character_relation_list,
             commands::novel_workspace::novel_character_relation_save,

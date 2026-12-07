@@ -39,6 +39,13 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
     }
     let (action, kind) = match (group, sub, third) {
+        ("novel", "writing-activity", Some("settings-save")) => {
+            ("novel.writing_activity.settings_save", "novel.writing_activity")
+        }
+        ("novel", "writing-activity", Some("clear")) => {
+            ("novel.writing_activity.clear", "novel.writing_activity")
+        }
+        ("novel", "research", Some("save")) => ("novel.object_research.save", "novel.object_research"),
         ("novel", "export", Some("create")) => ("novel.export.create", "novel.export"),
         ("project", "item", Some("save")) => ("workspace.item.save", "development.item"),
         ("project", "item", Some("delete")) => ("workspace.item.delete", "development.item"),
@@ -205,10 +212,12 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
     let target = if action == "novel.manuscript_revision.restore"
         || action == "novel.manuscript_revision.create"
         || action == "novel.chapter_research.save"
+        || action == "novel.object_research.save"
     {
         // 目标章节/新快照 ID 由同事务业务结果填写，不能把输入快照 ID 当作章节 ID。
         String::new()
     } else if action.starts_with("novel.ref.")
+        || action.starts_with("novel.writing_activity.")
         || action.starts_with("novel.scene.")
         || action.starts_with("novel.outline")
         || action.starts_with("novel.timeline_event.")

@@ -1,4 +1,4 @@
-//! 小说「项目推进 / 项目总览」面板（只读执行汇总）。
+//! 小说「项目推进 / 项目总览」面板（执行汇总与写作活动入口）。
 //!
 //! 诚实降级原则：
 //! - 正文进度（字数 / 目标字数）、章节完成（字数 > 0 的章节数 / 总章节数）、
@@ -9,8 +9,8 @@
 //!   界面文案不写「本周新增」，也不展示 ±% 环比；
 //! - 项目计划摘要（阶段 / 里程碑 / 功能 / 交付物）来自 `project_hub_get_project` 计划快照，
 //!   只读展示，不复制项目管理的计划编辑器；编辑操作通过真实导航前往项目管理；
-//! - 创作日历、本周重点清单、日均 / 本月字数与完稿预估缺少本地数据模型，
-//!   以紧凑「未提供」小卡标注，不放假按钮、不填示例数据；
+//! - 写作日历独立读取成功保存的净增量；章节更新时间统计保留原口径；
+//! - 本周重点、日均与完稿预估仍不推算，不填示例数据；
 //! - 归档项目只读：保留归档横幅，本页不提供任何写入口。
 //!
 //! 布局（2026-11-29 UI 治理）：整体进度 Hero 为视觉主体；四项指标统一为 DataCard 网格；
@@ -37,6 +37,7 @@ import type { ProjectHubSnapshot, WorkspaceItem } from "../../../lib/bridge";
 import type { NovelChapterSummary, NovelOverviewStats } from "./types";
 import { errorText, LoadError, ArchivedBanner } from "./shared";
 import { formatLocalizedDate, formatLocalizedDateTime } from "../../../i18n/format";
+import { WritingActivityCalendar } from "./WritingActivityCalendar";
 import "./projectProgress.css";
 
 /** 字数本地化：千分位，与概览 / 出版总览面板同一口径。 */
@@ -349,7 +350,7 @@ export function ProjectProgressPanel({
     <section className="novel-prog" aria-label="项目推进 · 项目总览">
       <PageHeader
         title="项目推进"
-        subtitle="汇总正文、章节、场景、写作事项与项目计划的真实进展；本页只读，编辑请前往对应模块。"
+        subtitle="汇总正文、章节、场景、写作事项与项目计划的真实进展；写作日历记录成功保存的每日净增。"
         secondary={
           <button type="button" className="novel-btn novel-btn-ghost" onClick={retry}>
             刷新
@@ -551,7 +552,7 @@ export function ProjectProgressPanel({
                 </li>
               </ul>
               <p className="novel-prog-caption novel-meta">
-                日均字数、本月字数与预估完稿日期暂无每日字数数据，本页不推算。
+                每日净增与本月产出见下方写作日历；日均与预估完稿日期不推算。
               </p>
             </WorkspacePanel>
 
@@ -665,15 +666,6 @@ export function ProjectProgressPanel({
 
           {/* ── 未提供能力：紧凑小卡，不占整块空态 ────────────────────── */}
           <div className="novel-prog-pending-grid" aria-label="暂未提供的统计能力">
-            <article className="novel-prog-pending" aria-label="创作日历">
-              <h4 className="novel-prog-pending-title">创作日历</h4>
-              <WorkspaceState
-                kind="unavailable"
-                density="inline"
-                title="创作日历尚未接入"
-                hint="暂无按日排期与日程记录模型，日历网格与当日事项暂不展示。"
-              />
-            </article>
             <article className="novel-prog-pending" aria-label="当前重点">
               <h4 className="novel-prog-pending-title">当前重点（本周）</h4>
               <WorkspaceState
@@ -684,12 +676,12 @@ export function ProjectProgressPanel({
               />
             </article>
             <article className="novel-prog-pending" aria-label="字数预估">
-              <h4 className="novel-prog-pending-title">日均 / 本月字数与完稿预估</h4>
+              <h4 className="novel-prog-pending-title">日均字数与完稿预估</h4>
               <WorkspaceState
                 kind="unavailable"
                 density="inline"
-                title="暂无每日字数数据"
-                hint="不推算日均、本月字数或预估完稿日期。"
+                title="暂未提供完稿预估"
+                hint="本页不推算日均字数或预估完稿日期。"
               />
             </article>
           </div>
@@ -712,6 +704,7 @@ export function ProjectProgressPanel({
           }
         />
       ) : null}
+      <WritingActivityCalendar projectId={projectId} archived={archived} />
     </section>
   );
 }

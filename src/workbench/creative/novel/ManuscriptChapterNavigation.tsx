@@ -56,7 +56,7 @@ export function ManuscriptCrossModuleActions({
         </button>
       )}
       {currentBook && <BookResearchResources projectId={currentBook.id} projectName={currentBook.name}
-        open={resourcesProjectId === projectId} onClose={() => setResourcesProjectId(null)} />}
+        open={resourcesProjectId === projectId} archived={archived} onClose={() => setResourcesProjectId(null)} />}
     </>
   );
 }

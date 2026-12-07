@@ -33,12 +33,15 @@ const { values } = parseArgs({ options: {
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
   "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" },
   "project-resources-only": { type: "boolean" },
+  "writing-activity-only": { type: "boolean" },
+  "file-research-only": { type: "boolean" },
   "overview-layout-only": { type: "boolean" }, "revision-flow-only": { type: "boolean" },
   "review-flow-only": { type: "boolean" }, "continuity-flow-only": { type: "boolean" },
   "continuity-objects-only": { type: "boolean" },
   "selected-export-only": { type: "boolean" },
   "brief-adoptions-only": { type: "boolean" },
   "character-adoptions-only": { type: "boolean" }, "chapter-research-only": { type: "boolean" },
+  "object-research-only": { type: "boolean" },
   "beta-read-flow-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
@@ -50,12 +53,15 @@ if (values.help) {
   console.log("--brief-adoptions-only 验证企划摘录、正文续写和重开回查。提供 --cli 时继续验证 CLI 来源查找、采纳及重放。");
   console.log("--character-adoptions-only 验证人物调研摘录、本章资料回查与重开，提供 CLI 时加测历史和旧版本拒绝。");
   console.log("--chapter-research-only 验证正文选段调研、重开定位与失效提示，提供 CLI 时加测整章记录和旧正文版本拒绝。");
+  console.log("--object-research-only 验证地点、事件与场景的调研记录、重开和删除留痕。");
+  console.log("--writing-activity-only 验证正文活动、日历、重开和清除。提供 --cli 加测独立 CLI 和旧确认保护。");
+  console.log("--file-research-only 从正文的本书资料记下摘录和作者结论，到企划采纳并重开回查原文件。");
   console.log("--embedded-cli 使用当前 Debug 桌面程序的 --cli 无头入口；独立 CLI 程序使用 --cli <taskdock.exe>。");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only"];
+const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only", "object-research-only", "writing-activity-only", "file-research-only"];
 assert(!(values.cli && values["embedded-cli"]), "--cli 和 --embedded-cli 只能选一个");
 assert(values.gui && values.origin && (values.cli || values["embedded-cli"] || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；此模式还需要 CLI 入口");
 const origin = new URL(values.origin);
@@ -68,16 +74,33 @@ const cliPrefix = values["embedded-cli"] ? ["--cli"] : [];
 const workspaceUrl = new URL("workspace.html", origin).href;
 const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const evidence = { origin: origin.origin, binaries: { ...(cliBin ? { cli: digest(cliBin) } : {}), gui: digest(guiBin) }, steps: [] };
-if (values["project-resources-only"]) {
-  const files = ["src/workspace/ProjectWorkspaceExtras.tsx", "src/workspace/ProjectResourceRows.tsx",
+if (values["project-resources-only"] || values["file-research-only"]) {
+  const files = values["project-resources-only"] ? ["src/workspace/ProjectWorkspaceExtras.tsx", "src/workspace/ProjectResourceRows.tsx",
     "src/workspace/ProjectResourceSource.tsx", "src/workspace/projectResourceSource.css",
     "src/lib/filesWorkspace/reveal.ts",
     "src/workbench/creative/novel/ManuscriptChapterNavigation.tsx",
     "src/workbench/creative/novel/BookResearchResources.tsx", "src/workbench/creative/novel/bookResearchResources.css",
-    "scripts/acceptance/novel-project-resources.mjs"];
+    "scripts/acceptance/novel-project-resources.mjs"] : [
+    "src/workspace/fileResearchNoteApi.ts", "src/workspace/FileResearchNoteDialog.tsx", "src/workspace/FileResearchOrigin.tsx",
+    "src/workspace/ProjectResourceRows.tsx", "src/workspace/ProjectResourceSource.tsx",
+    "src/workbench/creative/novel/BookResearchResources.tsx",
+    "src-tauri/src/commands/workspace_resources/file_research.rs",
+    ...["read.rs", "write.rs", "schema.sql"].map(file => "src-tauri/src/commands/workspace_resources/file_research/" + file),
+    "scripts/acceptance/novel-file-research-flow.mjs",
+  ];
   evidence.sources = Object.fromEntries(files.map(file => [file, digest(file)]));
 }
 if (cliBin) evidence.cliEntrypoint = values["embedded-cli"] ? "debug-embedded" : "standalone";
+if (values["writing-activity-only"]) {
+  const sources = [
+    "src/workbench/creative/novel/ProjectProgressPanel.tsx",
+    "src/workbench/creative/novel/WritingActivityCalendar.tsx",
+    "src-tauri/src/commands/novel_writing_activity/mod.rs",
+    "src-tauri/src/commands/project_workspace/novel.rs",
+    "scripts/acceptance/novel-writing-activity.mjs",
+  ];
+  evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
+}
 if (values["candidate-only"]) {
   const sources = [
     "src/components/notes/NoteEditor.tsx", "src/workbench/creative/novel/NovelCandidateDialog.tsx",
@@ -180,6 +203,15 @@ if (values["chapter-research-only"]) {
   evidence.sources = Object.fromEntries(sources.map(file => [file, digest(file)]));
   evidence.channels = cliBin ? ["desktop", "cli"] : ["desktop"];
 }
+if (values["object-research-only"]) {
+  const sources = [
+    ...["ObjectResearchControls.tsx", "objectResearchIpc.ts", "WorldviewPanel.tsx", "TimelinePanel.tsx", "ScenePlanningPanel.tsx",
+      "NovelNoteExcerpt.tsx", "NovelNoteAdoptionHistory.tsx", "useContinuityObjectNavigation.ts"].map(file => "src/workbench/creative/novel/" + file),
+    "src-tauri/src/commands/novel_object_research.rs", "scripts/acceptance/novel-object-research.mjs",
+  ];
+  evidence.sources = Object.fromEntries(sources.map(file => [file, digest(file)]));
+  evidence.channels = cliBin ? ["desktop", "cli"] : ["desktop"];
+}
 const root = path.resolve("tmp/acceptance/novel-cli");
 mkdirSync(root, { recursive: true });
 const runDir = mkdtempSync(path.join(root, "run-"));
@@ -259,7 +291,7 @@ async function launchDev() {
     return (await listTargets(port).catch(() => [])).length > 0;
   }, "隔离 Dev 实例的 CDP", 60000);
   browser = await connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
-  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["continuity-flow-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"] || values["character-adoptions-only"] || values["chapter-research-only"]) {
+  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["continuity-flow-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"] || values["character-adoptions-only"] || values["chapter-research-only"] || values["object-research-only"]) {
     const listen = (page) => {
       page.on("pageerror", (error) => pageLog.push({ event: "pageerror", message: String(error) }));
       page.on("console", (message) => {
@@ -376,6 +408,26 @@ async function verifyWorkspace() {
     const fixture = await seedProjectResources(dev.mainPage, { runDir });
     workspace = await openWorkspace(dev, fixture.projectId);
     return verifyProjectResources({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
+  }
+  if (values["file-research-only"]) {
+    const { seedFileResearchFlow, verifyFileResearchFlow } = await import("./acceptance/novel-file-research-flow.mjs");
+    const fixture = await seedFileResearchFlow(dev.mainPage, { runDir });
+    workspace = await openWorkspace(dev, fixture.projectId);
+    return verifyFileResearchFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
+  }
+  if (values["writing-activity-only"]) {
+    const { seedWritingActivity, verifyWritingActivity } = await import("./acceptance/novel-writing-activity.mjs");
+    const fixture = await seedWritingActivity(dev.mainPage);
+    workspace = await openWorkspace(dev, fixture.projectId);
+    return verifyWritingActivity({ workspace, check, until, visible, readDb, runDir,
+      restartWorkspace, cli: cliBin ? cli : undefined, ...fixture });
+  }
+  if (values["object-research-only"]) {
+    const { seedObjectResearch, verifyObjectResearch } = await import("./acceptance/novel-object-research.mjs");
+    const fixture = await seedObjectResearch(dev.mainPage);
+    workspace = await openWorkspace(dev, fixture.projectId);
+    return verifyObjectResearch({ workspace, check, until, visible, readDb, runDir,
+      restartWorkspace, cli: cliBin ? cli : undefined, ...fixture });
   }
   if (values["chapter-research-only"]) {
     const { seedChapterResearch, verifyChapterResearch } = await import("./acceptance/novel-chapter-research.mjs");

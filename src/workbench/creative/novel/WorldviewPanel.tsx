@@ -36,6 +36,7 @@ import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } f
 import { RefSection } from "./RefSection";
 import { useNovelEntityEditor } from "./useNovelEntityEditor";
 import { useWorldviewContinuityNavigation } from "./useWorldviewContinuityNavigation";
+import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchControls";
 import { WorldviewEntryList, WORLDVIEW_KIND_ICONS as KIND_STAT_ICONS } from "./WorldviewEntryList";
 import { worldviewEditorAdapter } from "./entityEditorAdapters";
 import { entityDeleteText } from "./entityDeleteText";
@@ -713,10 +714,7 @@ export function WorldviewPanel({
     );
   }
 
-  /**
-   * 共用分派：按 `entry.kind` 路由到对应只读详情。统一页（无 kindContext）与旧
-   * kindContext / locationContext 入口走同一份映射，避免两套分派逻辑分叉。
-   */
+  // 固定类型入口与统一入口共用按 kind 分派的只读详情。
   function renderDetailBody() {
     if (!detailProps || !detailEntry) return null;
     switch (detailEntry.kind) {
@@ -784,6 +782,7 @@ export function WorldviewPanel({
       <PageHeader
         title="世界观资料"
         subtitle="集中记录地点、势力、物品、规则能力、历史事件与自定义设定，按类型分派详情并维护关联章节。"
+        secondary={<ObjectResearchHistory projectId={projectId} targetKind={null} navigateTo={navigateTo} />}
         testId="worldview-header"
       />
       {!inKindContext && (
@@ -1069,7 +1068,8 @@ export function WorldviewPanel({
           />
         )}
 
-        {/* 统一页与 kindContext 入口共用同一套 kind → 只读详情分派。 */}
+        {detailOpen && detailEntry && <ObjectResearchControls projectId={projectId} targetKind="worldview" targetId={detailEntry.id}
+          targetTitle={detailEntry.name} disabled={archived || saving} onNotice={onNotice} />}
         {renderDetailBody()}
 
         {editorOpen && (

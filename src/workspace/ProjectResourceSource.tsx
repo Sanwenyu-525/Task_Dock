@@ -5,6 +5,7 @@ import { fsStat, type FsStat, type WorkspaceResourceLink } from "../lib/bridge";
 import { errorMessage, invokeCommand } from "../lib/errors";
 import { basename, parentOf, samePath } from "../lib/filesWorkspace/pathUtils";
 import { openDirInFilesWorkspace, revealFileInFilesWorkspace } from "../lib/filesWorkspace/reveal";
+import { FileResearchOrigin } from "./FileResearchOrigin";
 import "./projectResourceSource.css";
 
 const QuickPreviewDialog = lazy(() => import("../components/files/QuickPreviewDialog"));
@@ -38,15 +39,17 @@ async function loadSource(kind: WorkspaceResourceLink["kind"], target: string): 
   };
 }
 
-export function ProjectResourceSource({ link, onClose, onNavigateAway }: {
+export function ProjectResourceSource({ link, onClose, onNavigateAway, withResearchOrigin }: {
   link: WorkspaceResourceLink;
   onClose: () => void;
   onNavigateAway?: () => void;
+  withResearchOrigin?: boolean;
 }) {
   const [loaded, setLoaded] = useState<Source | null>(null);
   const [readError, setReadError] = useState("");
   const [navigationError, setNavigationError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [origin, setOrigin] = useState<WorkspaceResourceLink | null>(null);
   const { kind, target } = link;
   const label = link.label || target;
   const isNote = kind === "note";
@@ -80,7 +83,7 @@ export function ProjectResourceSource({ link, onClose, onNavigateAway }: {
     } else setNavigationError("无法在文件工作区定位这条资料");
   }
 
-  return (
+  return (<>
     <Dialog open title={title} onClose={onClose} size="lg"
       footer={<button type="button" className="btn" onClick={onClose}>返回资料列表</button>}>
       {readError ? (
@@ -94,6 +97,7 @@ export function ProjectResourceSource({ link, onClose, onNavigateAway }: {
       ) : !loaded ? loading : loaded.kind === "note" ? (
         <>
           {loaded.note.title && loaded.note.title !== label && <p>当前标题 {loaded.note.title}</p>}
+          {withResearchOrigin && <FileResearchOrigin projectId={link.projectId} noteId={loaded.note.id} onOpen={setOrigin} />}
           {loaded.note.content ? (
             <textarea className="input project-resource-note-content" aria-label="笔记原文" rows={12}
               readOnly value={loaded.note.content} />
@@ -107,5 +111,7 @@ export function ProjectResourceSource({ link, onClose, onNavigateAway }: {
         </>
       )}
     </Dialog>
-  );
+    {origin && <ProjectResourceSource key={origin.id} link={origin} onClose={() => setOrigin(null)}
+      onNavigateAway={() => { onClose(); onNavigateAway?.(); }} />}
+  </>);
 }
