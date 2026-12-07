@@ -27,7 +27,12 @@ const TEST_RUN_SELECT: &str = "SELECT
   r.build_id, b.id, b.target, b.status, r.result, r.actual_result,
   r.evidence_asset_id, a.name, a.path, r.evidence_timecode, r.source,
   r.executed_by, r.executed_at, r.environment, r.item_id, i.id, i.title, i.status,
-  r.note, r.created_at
+  r.note, r.created_at,
+  CASE WHEN r.source = 'manual' THEN 'manual'
+       WHEN r.source = 'automated' AND er.execution_id IS NOT NULL THEN 'controlled'
+       WHEN r.source = 'imported' AND origin.run_id IS NOT NULL THEN 'imported'
+       ELSE 'legacy_unverified' END,
+  req.request_id, er.executor_id, origin.external_source, origin.external_record_id
 FROM game_test_runs r
 JOIN game_test_cases c
   ON c.id = r.case_id AND c.project_id = r.project_id
@@ -38,7 +43,10 @@ LEFT JOIN game_builds b
 LEFT JOIN game_assets a
   ON a.id = r.evidence_asset_id AND a.project_id = r.project_id
 LEFT JOIN workspace_items i
-  ON i.id = r.item_id AND i.project_id = r.project_id";
+  ON i.id = r.item_id AND i.project_id = r.project_id
+LEFT JOIN game_test_run_origins origin ON origin.run_id=r.id AND origin.project_id=r.project_id
+LEFT JOIN game_test_execution_receipts er ON er.run_id=r.id AND er.project_id=r.project_id
+LEFT JOIN game_test_execution_requests req ON req.id=er.execution_id AND req.project_id=r.project_id";
 
 fn test_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTestRun> {
     let snapshot_json: String = row.get(8)?;
@@ -61,6 +69,11 @@ fn test_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTes
         }
     });
     Ok(GameContentTestRun {
+        trust: row.get(29)?,
+        execution_request_id: row.get(30)?,
+        executor_id: row.get(31)?,
+        external_source: row.get(32)?,
+        external_record_id: row.get(33)?,
         id: row.get(0)?,
         project_id: row.get(1)?,
         object_id: row.get(2)?,
@@ -95,7 +108,7 @@ fn test_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTes
     })
 }
 
-fn load_test_run(
+pub(super) fn load_test_run(
     conn: &Connection,
     project_id: &str,
     run_id: &str,
@@ -116,6 +129,18 @@ pub fn game_content_test_run_list_impl(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> AppResult<GameContentTestRunList> {
+    db.with_read(|conn| {
+        game_content_test_run_list_in_conn(conn, project_id, object_id, limit, offset)
+    })
+}
+
+pub(crate) fn game_content_test_run_list_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentTestRunList> {
     let project_id = project_id.trim().to_string();
     let object_id = object_id.trim().to_string();
     if project_id.is_empty() || object_id.is_empty() {
@@ -123,7 +148,7 @@ pub fn game_content_test_run_list_impl(
     }
     let limit = limit.unwrap_or(100).clamp(1, MAX_TEST_RUNS);
     let offset = offset.unwrap_or(0).max(0);
-    db.with_read(|conn| {
+    {
         ensure_game_project(conn, &project_id, false)?;
         ensure_object_exists(conn, &project_id, &object_id)?;
         let total: i64 = conn.query_row(
@@ -148,7 +173,7 @@ pub fn game_content_test_run_list_impl(
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(GameContentTestRunList { runs, total })
-    })
+    }
 }
 
 fn ensure_test_item(conn: &Connection, project_id: &str, item_id: &str) -> AppResult<()> {
@@ -173,6 +198,26 @@ pub fn game_content_test_run_create_impl(
     db: &Db,
     input: GameContentTestRunInput,
 ) -> AppResult<GameContentTestRun> {
+    db.with_transaction(|conn| game_content_test_run_create_in_conn(conn, input))
+}
+
+pub(crate) fn game_content_test_run_create_in_conn(
+    conn: &Connection,
+    input: GameContentTestRunInput,
+) -> AppResult<GameContentTestRun> {
+    let source = input.source.as_deref().unwrap_or("manual");
+    if source != "manual" {
+        return Err(AppError::Validation(
+            "普通登记仅支持人工运行；外部导入需来源标识，自动运行须由受控执行器生成".into(),
+        ));
+    }
+    create_run_in_conn(conn, input)
+}
+
+pub(super) fn create_run_in_conn(
+    conn: &Connection,
+    input: GameContentTestRunInput,
+) -> AppResult<GameContentTestRun> {
     let project_id = input.project_id.trim().to_string();
     let object_id = input.object_id.trim().to_string();
     let case_id = input.case_id.trim().to_string();
@@ -191,7 +236,7 @@ pub fn game_content_test_run_create_impl(
         Some(input.actual_result),
         "实际结果",
         MAX_TEST_RUN_ACTUAL_CHARS,
-        matches!(result.as_str(), "failed" | "blocked"),
+        matches!(result.as_str(), "failed" | "blocked" | "skipped"),
     )?;
     let evidence_asset_id = optional_id(input.evidence_asset_id);
     let evidence_timecode = clean_text(
@@ -226,7 +271,7 @@ pub fn game_content_test_run_create_impl(
     let item_id = optional_id(input.item_id);
     let note = clean_text(Some(input.note), "运行备注", MAX_TEST_RUN_NOTE_CHARS, false)?;
 
-    db.with_transaction(|conn| {
+    {
         ensure_game_project(conn, &project_id, true)?;
         ensure_object_linkable(conn, &project_id, &object_id)?;
         let current = load_test_case(conn, &project_id, &case_id)?;
@@ -273,7 +318,8 @@ pub fn game_content_test_run_create_impl(
         }
 
         let snapshot = GameContentTestCaseSnapshot {
-            schema_version: 1,
+            schema_version: 2,
+            automation_kind: current.automation_kind.clone(),
             object_id: object_id.clone(),
             case_revision: current.revision,
             design_version_id: current.design_version_id.clone(),
@@ -324,5 +370,51 @@ pub fn game_content_test_run_create_impl(
             ],
         )?;
         load_test_run(conn, &project_id, &run_id)
-    })
+    }
+}
+
+pub(crate) fn game_content_test_run_import_in_conn(
+    conn: &Connection,
+    mut input: super::test_types::GameTestRunImportInput,
+) -> AppResult<GameContentTestRun> {
+    use sha2::{Digest, Sha256};
+    let external_source = clean_text(Some(input.external_source), "外部系统", 200, true)?;
+    let external_record_id = clean_text(Some(input.external_record_id), "外部记录 ID", 200, true)?;
+    input.run.source = Some("imported".into());
+    let payload = serde_json::json!({"projectId": input.run.project_id, "objectId": input.run.object_id,
+        "caseId": input.run.case_id, "revision": input.run.expected_case_revision,
+        "buildId": input.run.build_id, "result": input.run.result, "actualResult": input.run.actual_result,
+        "evidence": input.run.evidence_asset_id, "timecode": input.run.evidence_timecode,
+        "executedBy": input.run.executed_by, "executedAt": input.run.executed_at,
+        "environment": input.run.environment, "itemId": input.run.item_id, "note": input.run.note});
+    let fingerprint = format!("{:x}", Sha256::digest(payload.to_string().as_bytes()));
+    ensure_game_project(conn, &input.run.project_id, true)?;
+    let existing: Option<(String, String)> = conn
+        .query_row(
+            "SELECT run_id, payload_hash FROM game_test_run_origins
+         WHERE project_id=?1 AND external_source=?2 AND external_record_id=?3",
+            params![input.run.project_id, external_source, external_record_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    if let Some((id, hash)) = existing {
+        if hash != fingerprint {
+            return Err(AppError::Conflict("外部记录 ID 已用于不同测试内容".into()));
+        }
+        return load_test_run(conn, &input.run.project_id, &id);
+    }
+    let run = create_run_in_conn(conn, input.run)?;
+    conn.execute(
+        "INSERT INTO game_test_run_origins
+         (run_id,project_id,external_source,external_record_id,payload_hash)
+         VALUES (?1,?2,?3,?4,?5)",
+        params![
+            run.id,
+            run.project_id,
+            external_source,
+            external_record_id,
+            fingerprint
+        ],
+    )?;
+    load_test_run(conn, &run.project_id, &run.id)
 }

@@ -14,12 +14,12 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Rocket,
   ShieldAlert,
   XCircle,
 } from "lucide-react";
 
 import Select from "../../../components/ui/Select";
+import ContentAcceptanceDecisions from "./content/ContentAcceptanceDecisions";
 import { errorMessage } from "../../../lib/errors";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import {
@@ -38,7 +38,6 @@ import {
   gameAcceptanceConclusionLabel,
   gameAcceptanceGateStatusLabel,
   gameAcceptanceWaiverTargetLabel,
-  gameContentDesignStatusLabel,
   type GameAcceptanceBlocker,
   type GameAcceptanceBlockerInput,
   type GameAcceptanceBlockerSeverity,
@@ -969,69 +968,10 @@ export default function GameAcceptanceSection({
                 <Plus size={13} /> 追加验收决定
               </button>
             ) : null}
-            {overview?.decisions.length ? (
-              <ul className="gc-acceptance-decisions">
-                {overview.decisions.map((decision) => (
-                  <li key={decision.id} className={`gc-acceptance-decision gc-acceptance-decision-${decision.conclusion}`}>
-                    <div className="gc-acceptance-case-head">
-                      <b>{gameAcceptanceConclusionLabel(decision.conclusion)}</b>
-                      <span className="gc-acceptance-chip">
-                        门禁 {gameAcceptanceGateStatusLabel(decision.gateStatus)}
-                      </span>
-                    </div>
-                    <p className="gc-acceptance-meta">
-                      {decision.scope || "对象级验收"} · {decision.decidedBy} · {decision.decidedAt}
-                    </p>
-                    <p className="gc-acceptance-reason">{decision.rationale}</p>
-                    {decision.reasons.length > 0 ? (
-                      <ul className="gc-acceptance-reasons">
-                        {decision.reasons.map((reason) => (
-                          <li key={reason}>{reason}</li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <p className="gc-acceptance-meta">
-                      快照：强制 {decision.gateSummary.mandatoryTotal} / 通过 {decision.gateSummary.pass}
-                      {" / "}失败 {decision.gateSummary.fail}
-                      {" / "}豁免 {decision.gateSummary.waived}
-                      {" / "}P0 {decision.gateSummary.p0Open}
-                      {decision.snapshotValid ? "" : " · 快照解析失败"}
-                    </p>
-                    <p className="gc-acceptance-meta">
-                      设计 {decision.designVersionNo === null ? "已失效" : `v${decision.designVersionNo}`}
-                      {decision.designVersionStatus ? ` · ${gameContentDesignStatusLabel(decision.designVersionStatus)}` : ""}
-                      {" · "}构建 {decision.buildExists ? decision.buildTarget ?? decision.buildId.slice(0, 8) : "已删除"}
-                      {decision.buildStatus ? ` · ${buildStatusLabel(decision.buildStatus)}` : ""}
-                    </p>
-                    {canWrite && decision.conclusion === "approved" ? (
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet"
-                        onClick={() => {
-                          setReleaseError(null);
-                          setReleaseDraft({
-                            decisionId: decision.id,
-                            releaseName: "",
-                            channel: "",
-                            url: "",
-                            note: "",
-                          });
-                        }}
-                        disabled={busy}
-                        aria-label={`追加发布引用：${decision.id}`}
-                      >
-                        <Rocket size={12} /> 追加发布引用
-                      </button>
-                    ) : null}
-                    {decision.releaseCount > 0 ? (
-                      <p className="gc-acceptance-meta">已绑定 {decision.releaseCount} 条发布引用</p>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="gc-muted">暂无验收决定。</p>
-            )}
+            <ContentAcceptanceDecisions decisions={overview?.decisions ?? []} canWrite={canWrite} busy={busy} onRelease={(decisionId) => {
+              setReleaseError(null);
+              setReleaseDraft({ decisionId, releaseName: "", channel: "", url: "", note: "" });
+            }} />
           </div>
 
           {decisionFormOpen ? (

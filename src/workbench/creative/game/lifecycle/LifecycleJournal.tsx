@@ -38,6 +38,12 @@ function Records({ data, showHistory }: { data: Lifecycle; showHistory: boolean 
         {row.feedbackId && <p>反馈 · {data.evidence.find((e) => e.id === row.feedbackId)?.title ?? row.feedbackId}</p>}
         {row.itemId && <p>制作事项 · {row.itemId}</p>}
         {row.gate && <ul>{row.gate.requirements.map((req) => <li key={req.kind}>{req.label} · {req.reason}</li>)}</ul>}
+        {row.gate?.releaseScope && <div>
+          <strong>审批时的发布范围 · {row.gate.releaseScope.scope.releaseVersion} · 修订 {row.gate.releaseScope.scopeRevision}</strong>
+          <ul>{row.gate.releaseScope.scope.items.map((item) => <li key={item.objectId}>
+            {item.objectName} · {item.required ? "必需" : "可选"} · 对象修订 {item.objectRevision} · {item.runIds.length} 次关联运行
+          </li>)}</ul>
+        </div>}
       </div></details></li>)}</ul> : <p className="gl-muted">项目的证据登记和评审决定会出现在这里。</p>;
 }
 

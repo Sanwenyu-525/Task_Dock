@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 // ── 返回模型 ────────────────────────────────────────────────────────────
 
-/// 三类对象的专属字段合并为一层：按 `objectType` 只有对应字段有值。
+/// 对象的专属字段合并为一层：按 `objectType` 只有对应字段有值。
 /// 前端按类型分组展示，空串不渲染；M1 再按类型拆分 DTO。
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +23,13 @@ pub struct GameContentFields {
     pub entry_exit: String,
     pub gates: String,
     pub rewards: String,
+    /// 角色新增字段缺省且不输出空值，保持旧对象与设计快照 JSON / 哈希不变。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub character_role: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub character_motivation: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub character_background: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -119,6 +126,9 @@ pub struct GameContentFieldsInput {
     pub entry_exit: Option<String>,
     pub gates: Option<String>,
     pub rewards: Option<String>,
+    pub character_role: Option<String>,
+    pub character_motivation: Option<String>,
+    pub character_background: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]

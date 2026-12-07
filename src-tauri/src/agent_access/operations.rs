@@ -126,6 +126,8 @@ const SECRET_MARKERS: &[&str] = &[
 mod tests;
 
 mod guard;
+mod composite_guard;
+pub use composite_guard::CompositeGuard;
 mod part_01;
 mod part_02;
 mod dirty_signal;

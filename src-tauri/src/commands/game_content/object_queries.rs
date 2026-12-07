@@ -24,11 +24,13 @@ const OBJECT_SELECT: &str = "SELECT o.id, o.project_id, o.object_type, o.name, o
         COALESCE(m.state_rules, ''), COALESCE(m.parameters, ''), COALESCE(m.failure_cases, ''),
         COALESCE(l.objective, ''), COALESCE(l.flow, ''), COALESCE(l.entry_exit, ''),
         COALESCE(l.gates, ''), COALESCE(l.rewards, ''),
-        o.design_status, o.implementation_status, o.verification_status
+        o.design_status, o.implementation_status, o.verification_status,
+        COALESCE(c.role, ''), COALESCE(c.motivation, ''), COALESCE(c.background, '')
  FROM game_content_objects o
  LEFT JOIN game_systems s ON s.object_id = o.id AND s.project_id = o.project_id
  LEFT JOIN game_mechanics m ON m.object_id = o.id AND m.project_id = o.project_id
- LEFT JOIN game_levels l ON l.object_id = o.id AND l.project_id = o.project_id";
+ LEFT JOIN game_levels l ON l.object_id = o.id AND l.project_id = o.project_id
+ LEFT JOIN game_characters c ON c.object_id = o.id AND c.project_id = o.project_id";
 
 fn map_object(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentObject> {
     Ok(GameContentObject {
@@ -60,6 +62,9 @@ fn map_object(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentObject> {
             entry_exit: row.get(24)?,
             gates: row.get(25)?,
             rewards: row.get(26)?,
+            character_role: row.get(30)?,
+            character_motivation: row.get(31)?,
+            character_background: row.get(32)?,
         },
         design_status: row.get(27)?,
         implementation_status: row.get(28)?,

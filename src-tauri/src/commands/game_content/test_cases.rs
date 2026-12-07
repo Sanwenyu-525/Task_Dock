@@ -19,13 +19,14 @@ use super::validation::{clean_text, optional_id};
 const TEST_CASE_SELECT: &str = "SELECT
   c.id, c.project_id, c.object_id, c.design_version_id, dv.version_no, dv.status,
   c.title, c.precondition, c.steps, c.expected, c.platform, c.mandatory,
-  c.status, c.revision, c.note, c.created_at, c.updated_at
+  c.status, c.revision, c.note, c.created_at, c.updated_at, c.automation_kind
 FROM game_test_cases c
 LEFT JOIN game_design_versions dv
   ON dv.id = c.design_version_id AND dv.project_id = c.project_id";
 
 fn test_case_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTestCase> {
     Ok(GameContentTestCase {
+        automation_kind: row.get(17)?,
         id: row.get(0)?,
         project_id: row.get(1)?,
         object_id: row.get(2)?,
@@ -46,7 +47,7 @@ fn test_case_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTe
     })
 }
 
-pub(super) fn load_test_case(
+pub(crate) fn load_test_case(
     conn: &Connection,
     project_id: &str,
     case_id: &str,
@@ -91,6 +92,18 @@ pub fn game_content_test_case_list_impl(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> AppResult<GameContentTestCaseList> {
+    db.with_read(|conn| {
+        game_content_test_case_list_in_conn(conn, project_id, object_id, limit, offset)
+    })
+}
+
+pub(crate) fn game_content_test_case_list_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentTestCaseList> {
     let project_id = project_id.trim().to_string();
     let object_id = object_id.trim().to_string();
     if project_id.is_empty() || object_id.is_empty() {
@@ -98,7 +111,7 @@ pub fn game_content_test_case_list_impl(
     }
     let limit = limit.unwrap_or(50).clamp(1, MAX_TEST_CASES);
     let offset = offset.unwrap_or(0).max(0);
-    db.with_read(|conn| {
+    {
         ensure_game_project(conn, &project_id, false)?;
         ensure_object_exists(conn, &project_id, &object_id)?;
         let total: i64 = conn.query_row(
@@ -121,11 +134,18 @@ pub fn game_content_test_case_list_impl(
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(GameContentTestCaseList { cases, total })
-    })
+    }
 }
 
 pub fn game_content_test_case_save_impl(
     db: &Db,
+    input: GameContentTestCaseInput,
+) -> AppResult<GameContentTestCase> {
+    db.with_transaction(|conn| game_content_test_case_save_in_conn(conn, input))
+}
+
+pub(crate) fn game_content_test_case_save_in_conn(
+    conn: &Connection,
     input: GameContentTestCaseInput,
 ) -> AppResult<GameContentTestCase> {
     let project_id = input.project_id.trim().to_string();
@@ -168,7 +188,7 @@ pub fn game_content_test_case_save_impl(
     let design_version_id = optional_id(input.design_version_id);
     let case_id = optional_id(input.case_id);
 
-    db.with_transaction(|conn| {
+    {
         ensure_game_project(conn, &project_id, true)?;
         ensure_object_linkable(conn, &project_id, &object_id)?;
         validate_test_case_design_version(
@@ -199,7 +219,7 @@ pub fn game_content_test_case_save_impl(
                 "UPDATE game_test_cases
                  SET design_version_id = ?1, title = ?2, precondition = ?3, steps = ?4,
                      expected = ?5, platform = ?6, mandatory = ?7, note = ?8,
-                     revision = revision + 1, updated_at = ?9
+                     automation_kind = 'manual', revision = revision + 1, updated_at = ?9
                  WHERE id = ?10 AND project_id = ?11 AND revision = ?12",
                 params![
                     design_version_id,
@@ -246,5 +266,40 @@ pub fn game_content_test_case_save_impl(
             ],
         )?;
         load_test_case(conn, &project_id, &id)
+    }
+}
+
+pub fn game_content_test_case_automation_set_impl(
+    db: &Db,
+    input: &super::test_types::GameTestCaseAutomationInput,
+) -> AppResult<GameContentTestCase> {
+    if !matches!(input.automation_kind.as_str(), "manual" | "artifact_sha256") {
+        return Err(AppError::Validation("不支持的受控测试类型".into()));
+    }
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &input.project_id, true)?;
+        ensure_object_linkable(conn, &input.project_id, &input.object_id)?;
+        let case = load_test_case(conn, &input.project_id, &input.case_id)?;
+        if case.object_id != input.object_id || case.status != "active" {
+            return Err(AppError::Validation("用例不属于当前对象或已归档".into()));
+        }
+        if case.revision != input.expected_revision {
+            return Err(AppError::Conflict("用例已修改，请刷新后重新授权".into()));
+        }
+        if case.automation_kind == input.automation_kind {
+            return Ok(case);
+        }
+        conn.execute(
+            "UPDATE game_test_cases SET automation_kind=?1, revision=revision+1, updated_at=?2
+             WHERE project_id=?3 AND id=?4 AND revision=?5",
+            params![
+                input.automation_kind,
+                now_iso(),
+                input.project_id,
+                input.case_id,
+                input.expected_revision
+            ],
+        )?;
+        load_test_case(conn, &input.project_id, &input.case_id)
     })
 }

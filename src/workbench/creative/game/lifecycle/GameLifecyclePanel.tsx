@@ -11,9 +11,11 @@ import DecisionForm, { type DecisionMode } from "./DecisionForm";
 import EvidenceForm from "./EvidenceForm";
 import GateEvidenceDialog from "./GateEvidenceDialog";
 import LifecycleJournal from "./LifecycleJournal";
+import ReleaseScopeDialog from "./ReleaseScopeDialog";
+import type { ReleaseScope } from "./releaseScopeApi";
 import "./lifecycle.css";
 
-type Editor = { mode: "evidence" | DecisionMode; kind: EvidenceKind; base: Lifecycle };
+type Editor = { mode: "evidence" | DecisionMode; kind: EvidenceKind; base: Lifecycle; releaseScope?: ReleaseScope };
 
 function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModuleProps) {
   const recordsId = useId();
@@ -27,6 +29,7 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
   const [status, setStatus] = useState("");
   const [history, setHistory] = useState(false);
   const [requirementsOpen, setRequirementsOpen] = useState(false);
+  const [scopeOpen, setScopeOpen] = useState(false);
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
   const [content, setContent] = useState<{ view: ObjectView; objectId?: string } | null>(null);
   const alive = useRef(true);
@@ -48,10 +51,10 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
     return () => { live = false; };
   }, [projectId, attempt]);
 
-  function open(mode: Editor["mode"], kind?: EvidenceKind) {
+  function open(mode: Editor["mode"], kind?: EvidenceKind, releaseScope?: ReleaseScope) {
     if (!data) return;
     const pending = data.gate.requirements.find((req) => !req.met && isEvidenceKind(req.kind));
-    setEditor({ mode, base: data, kind: kind ?? (pending && isEvidenceKind(pending.kind) ? pending.kind : "feedback") });
+    setEditor({ mode, base: data, kind: kind ?? (pending && isEvidenceKind(pending.kind) ? pending.kind : "feedback"), releaseScope });
     setEditError("");
     setStatus("");
   }
@@ -62,7 +65,10 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
     setSaving(true);
     setEditError("");
     try {
-      const next = await applyLifecycle(projectId, editor.base.revision, action);
+      const scope = action.type === "record_evidence" && action.kind === "release_plan" ? editor.releaseScope : undefined;
+      const next = scope
+        ? await applyLifecycle(projectId, editor.base.revision, action, { scopeId: scope.id, scopeRevision: scope.revision })
+        : await applyLifecycle(projectId, editor.base.revision, action);
       if (next.projectId !== projectId) throw new Error("服务返回了其他项目的记录");
       if (alive.current) {
         setData(next);
@@ -109,7 +115,9 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
                       onClick={() => setContent({ view: "quality", objectId: issue.objectId })}>
                       <span>{issue.severity} · {issue.title}</span><small>{issue.objectTitle}</small>
                     </button></li>)}</ul></details>}</div>
-              {req.met && req.evidenceIds[0] && <button className="ws-btn ws-btn-quiet" aria-label={`查看${req.label}依据`}
+              {req.kind === "release_scope" && <button className="ws-btn ws-btn-quiet"
+                onClick={() => setScopeOpen(true)}>{req.met ? "查看范围" : "管理发布范围"}</button>}
+              {req.kind !== "release_scope" && req.met && req.evidenceIds[0] && <button className="ws-btn ws-btn-quiet" aria-label={`查看${req.label}依据`}
                 onClick={() => setEvidenceId(req.evidenceIds[0])}>查看依据</button>}
               {!req.met && canWrite && isEvidenceKind(req.kind) && <button className="ws-btn ws-btn-quiet"
                 aria-label={`登记${req.label}`} onClick={() => { if (isEvidenceKind(req.kind)) open("evidence", req.kind); }}>登记</button>}
@@ -126,7 +134,8 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
           <button className="ws-btn ws-btn-quiet" onClick={() => setContent({ view: "design" })}><Layers size={14} /> 内容设计</button>
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("items")}><ListTodo size={14} /> 制作事项</button>
           <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("assets")}><Files size={14} /> 游戏资源</button>
-          <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("builds")}><PackageCheck size={14} /> 构建与测试</button></nav>
+          <button className="ws-btn ws-btn-quiet" onClick={() => void switchModule("builds")}><PackageCheck size={14} /> 构建与测试</button>
+          <button className="ws-btn ws-btn-quiet" onClick={() => setScopeOpen(true)}>发布范围</button></nav>
         <section className="gl-records" aria-label="阶段档案"><div className="gl-section-head">
           <SectionTabs items={[{ id: "evidence", label: "阶段证据" }, { id: "history", label: "决策历史" }]}
             activeId={history ? "history" : "evidence"} onChange={(id) => setHistory(id === "history")}
@@ -141,6 +150,11 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
     </div>
     {requirementsOpen && <GameRequirementsDialog projectId={projectId} archived={readOnly} onClose={() => setRequirementsOpen(false)}
       onSwitchModule={(id) => void switchModule(id)} />}
+    {scopeOpen && <ReleaseScopeDialog key={data.iteration} projectId={projectId} iteration={data.iteration}
+      readOnly={readOnly || Boolean(error)} canRecordPlan={data.stage === "release" && canWrite}
+      onClose={() => setScopeOpen(false)} verificationRevision={attempt}
+      onSaved={reload} onPlan={(scope) => { setScopeOpen(false); open("evidence", "release_plan", scope); }}
+      onOpenObject={(objectId) => setContent({ view: "quality", objectId })} />}
     {content && <GameContentDialog open onClose={() => { if (content.view === "quality") reload(); setContent(null); }} projectId={projectId} archived={readOnly}
       initialView={content.view} initialObjectId={content.objectId} />}
     {evidenceId && <GateEvidenceDialog key={evidenceId} data={data} id={evidenceId} onClose={() => setEvidenceId(null)} />}
@@ -155,7 +169,8 @@ function LifecycleWorkspace({ projectId, archived, switchModule }: CreativeModul
           }}>{changed ? "采用当前版本" : "刷新并核对"}</button>
           {changed && <ul>{data.gate.requirements.map((req) => <li key={req.kind}>{req.label} · {req.reason}</li>)}</ul>}
         </div>}
-        {editor.mode === "evidence" ? <EvidenceForm data={editor.base} initialKind={editor.kind} busy={saving} disabled={editorDisabled} onSave={save} /> :
+        {editor.mode === "evidence" ? <EvidenceForm data={editor.base} initialKind={editor.kind} releaseScope={editor.releaseScope}
+          busy={saving} disabled={editorDisabled} onSave={save} /> :
           <DecisionForm mode={editor.mode} data={editor.base} busy={saving} disabled={editorDisabled} onSave={save} />}
       </>}
     </Dialog>

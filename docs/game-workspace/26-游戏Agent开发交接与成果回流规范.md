@@ -49,6 +49,8 @@ Agent 自述默认是 reported；可信执行器回执是 observed/verified 的�
 | UI | 对象详情“验收与发布”后新增交接区：装配表单、历史状态、回执卡、独立核验表单、过期/归档只读；760px 单列仅 CSS 静态检查，WebView2 原生最小宽 960，未取得真实窄视口 |
 | 备份 | 规则 695/696/697，恢复顺序 handoffs→reports→verifications |
 
+2026-12-07 补齐既有注册表声明的 REST 入口：GET `/api/v1/projects/{id}/game/handoffs/{handoffId}`、POST `/api/v1/projects/{id}/game/deliveries`。读取除项目读取授权外检查 `handoffs.read`，提交除项目写入授权外检查 `handoffs.write`；重放也重新校验真实能力。REST 必须携带 Bearer 与 `Idempotency-Key`，提交人仍由 Principal 注入、来源仍为 `reported`，不增加 Agent 自核验或自动化回执写入。固定受控测试的请求/读取能力是独立契约，见 [05 §3](05-接口与Agent接入契约.md#3-agent-领域操作当前基线)，不把成果文字改写成系统执行事实。
+
 **明确不做**：引擎/CI/Shell/任意文件执行；`source=observed` 或可信执行器；Agent 自核验；外部 Agent 运行平台。这些归 W7 专项 ADR 与安全评审。
 
 **验证**：`commands::game_handoff::tests` 6 passed；Agent 交接测试 1 passed；游戏线前端 58 passed；W6 完成后全项目 `npm run typecheck` 曾 exit 0，最后一次样式微调后定向 `tsconfig-w6.json` 复跑 exit 0（并行任务 novel 文件未完成时全项目 typecheck 可能失败，不归 W6）。真机与备份结果见 `tmp/acceptance/game-content-w6/evidence.md`。

@@ -1355,8 +1355,7 @@ export default function ProjectWorkspacePanel({
 
       {activeModule === "items" &&
         (profile.kind === "development" && visualBackHere?.destination !== "items" ? (
-          // 切项目重建事项面板：清空旧项目的选中、搜索、筛选、创建/编辑草稿，
-          // 避免旧事项 ID 在新项目里形成空白详情或跨项目写入。
+          // 切项目重建事项面板，清空选中、筛选和草稿，避免旧事项跨项目写入。
           <ItemsPanel key={`dev-items:${devPageProps.projectId}`} {...devPageProps} />
         ) : (
           <GenericItemsPanel
@@ -1374,6 +1373,7 @@ export default function ProjectWorkspacePanel({
             stageHint={STAGE_HINT[profile.kind]}
             emptyHint={ITEMS_EMPTY_HINT[profile.kind]}
             onAddItem={addItem}
+            onSaveItem={saveItem}
             onCycleItemStatus={cycleItemStatus}
             onRemoveItem={context.removeItem}
             onOpenOverview={() => void switchModule("overview")}

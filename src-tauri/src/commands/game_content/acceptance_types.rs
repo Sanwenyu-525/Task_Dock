@@ -71,6 +71,12 @@ pub struct GameAcceptanceGateSummary {
 #[serde(rename_all = "camelCase")]
 pub struct GameAcceptanceGateSnapshot {
     pub schema_version: i64,
+    #[serde(default)]
+    pub object_revision: Option<i64>,
+    #[serde(default)]
+    pub design_content_hash: Option<String>,
+    #[serde(default)]
+    pub build_fingerprint: Option<String>,
     pub object_id: String,
     pub design_version_id: String,
     pub build_id: String,
@@ -106,6 +112,8 @@ pub struct GameAcceptanceDecision {
     pub gate_summary: GameAcceptanceGateSummary,
     pub reasons: Vec<String>,
     pub snapshot_valid: bool,
+    pub current_valid: bool,
+    pub invalid_reasons: Vec<String>,
     pub release_count: i64,
     pub created_at: String,
 }

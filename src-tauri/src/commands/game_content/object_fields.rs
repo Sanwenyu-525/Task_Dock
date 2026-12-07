@@ -56,9 +56,31 @@ pub(super) fn fields_for_type(
                 || input.parameters.is_some()
                 || input.failure_cases.is_some()
         }
+        "character" => [
+            &input.goal,
+            &input.experience,
+            &input.rules,
+            &input.dependencies,
+            &input.purpose,
+            &input.triggers,
+            &input.preconditions,
+            &input.state_rules,
+            &input.parameters,
+            &input.failure_cases,
+            &input.objective,
+            &input.flow,
+            &input.entry_exit,
+            &input.gates,
+            &input.rewards,
+        ]
+        .iter()
+        .any(|field| field.is_some()),
         _ => false,
     };
-    if mismatch {
+    let has_character_fields = input.character_role.is_some()
+        || input.character_motivation.is_some()
+        || input.character_background.is_some();
+    if mismatch || (object_type != "character" && has_character_fields) {
         return Err(AppError::Validation("提交的字段与对象类型不匹配".into()));
     }
 
@@ -103,6 +125,23 @@ pub(super) fn fields_for_type(
             )?;
             assign_field(&mut fields.gates, input.gates.clone(), "门禁与阻塞")?;
             assign_field(&mut fields.rewards, input.rewards.clone(), "奖励")?;
+        }
+        "character" => {
+            assign_field(
+                &mut fields.character_role,
+                input.character_role.clone(),
+                "角色定位",
+            )?;
+            assign_field(
+                &mut fields.character_motivation,
+                input.character_motivation.clone(),
+                "角色动机",
+            )?;
+            assign_field(
+                &mut fields.character_background,
+                input.character_background.clone(),
+                "角色背景",
+            )?;
         }
         _ => unreachable!("object_type 已由 clean_enum 校验"),
     }
@@ -192,6 +231,17 @@ pub(super) fn upsert_fields(
                     fields.rewards,
                     now
                 ],
+            )?;
+        }
+        "character" => {
+            conn.execute(
+                "INSERT INTO game_characters (object_id, project_id, role, motivation, background, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(object_id) DO UPDATE SET role = excluded.role,
+                   motivation = excluded.motivation, background = excluded.background,
+                   updated_at = excluded.updated_at",
+                params![object_id, project_id, fields.character_role,
+                    fields.character_motivation, fields.character_background, now],
             )?;
         }
         _ => {}

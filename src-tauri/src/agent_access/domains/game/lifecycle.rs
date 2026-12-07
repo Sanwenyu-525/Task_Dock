@@ -14,9 +14,9 @@ pub(crate) fn get(db: &Db, principal: &Principal, project_ref: &str) -> AppResul
     read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
-        Ok(serde_json::to_value(game_lifecycle_get_in_conn(
-            conn, &project,
-        )?)?)
+        Ok(projection::for_agent(serde_json::to_value(
+            game_lifecycle_get_in_conn(conn, &project)?,
+        )?))
     })
 }
 
@@ -29,9 +29,9 @@ pub(crate) fn history(
     read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
-        Ok(serde_json::to_value(game_lifecycle_history_in_conn(
-            conn, &project, before,
-        )?)?)
+        Ok(projection::for_agent(serde_json::to_value(
+            game_lifecycle_history_in_conn(conn, &project, before)?,
+        )?))
     })
 }
 
@@ -93,7 +93,7 @@ pub(crate) fn apply(
             // 幂等缓存只保存本次写入的当前状态和最新记录，完整日志由查询入口返回。
             state.evidence.truncate(1);
             state.activity.truncate(1);
-            Ok(serde_json::to_value(state)?)
+            Ok(projection::for_agent(serde_json::to_value(state)?))
         },
     )
 }

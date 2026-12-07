@@ -141,6 +141,7 @@ pub(super) fn temp_dir(tag: &str) -> std::path::PathBuf {
 mod acceptance_gate;
 mod acceptance_records;
 mod backup;
+mod characters;
 mod design;
 mod implementation;
 mod links;

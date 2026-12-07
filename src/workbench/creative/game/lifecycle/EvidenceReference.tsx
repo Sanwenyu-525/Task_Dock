@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import Select from "../../../../components/ui/Select";
 import { errorMessage } from "../../../../lib/errors";
-import { gameBuildList, gameContentDesignVersionList, gameContentList, gameTestList } from "../ipc";
+import { gameBuildList, gameContentDesignVersionList, gameContentList } from "../ipc";
+import { gameTestFactList, gameTestTrustLabel } from "../testFactApi";
 import { listRequirements, REQUIREMENT_PAGE_SIZE } from "../requirements/api";
 import type { EvidenceKind } from "./api";
 
@@ -17,11 +18,6 @@ async function choicesFor(projectId: string, kind: EvidenceKind, objectId: strin
     const { versions } = await gameContentDesignVersionList({ projectId, objectId, limit: 100 });
     return versions.filter((row) => row.status === "approved")
       .map((row) => ({ value: row.id, label: `v${row.versionNo} · ${row.summary || row.contentHash.slice(0, 8)}` }));
-  }
-  if (kind === "test") {
-    const { tests } = await gameTestList(projectId);
-    return tests.filter((row) => row.result === "passed" && row.buildId)
-      .map((row) => ({ value: row.id, label: `${row.title} · ${row.testedAt}` }));
   }
   const { builds } = await gameBuildList(projectId);
   return builds.filter((row) => row.status === "success")
@@ -50,6 +46,10 @@ export default function EvidenceReference({ projectId, kind, value, onChange }: 
     const load = kind === "brief" ? listRequirements(projectId, offset).then((page) => {
       if (current) setTotal(page.total);
       return page.requirements.map((row) => ({ value: row.id, label: row.title }));
+    }) : kind === "test" ? gameTestFactList({ projectId, limit: REQUIREMENT_PAGE_SIZE, offset }).then((page) => {
+      if (current) setTotal(page.total);
+      return page.facts.filter((row) => row.result === "passed" && row.buildId && row.trust !== "legacy_unverified")
+        .map((row) => ({ value: row.factId, label: `${row.title} · ${gameTestTrustLabel[row.trust]} · ${row.executedAt}` }));
     }) : choicesFor(projectId, kind, object?.value ?? "");
     load.then((rows) => {
       if (current) setChoices(rows);
@@ -78,11 +78,11 @@ export default function EvidenceReference({ projectId, kind, value, onChange }: 
       {object && <button className="ws-btn ws-btn-quiet" type="button" onClick={() => { setObject(null); onChange(""); }}>{object.label} · 重选对象</button>}
       <button className="ws-btn ws-btn-quiet" type="button" onClick={() => setManual(true)}>输入记录 ID</button>
     </div>
-    {kind === "brief" && total > REQUIREMENT_PAGE_SIZE && <div className="gl-controls">
+    {(kind === "brief" || kind === "test") && total > REQUIREMENT_PAGE_SIZE && <div className="gl-controls">
       <button type="button" className="ws-btn ws-btn-quiet" disabled={loading || offset === 0}
-        onClick={() => { onChange(""); setOffset(offset - REQUIREMENT_PAGE_SIZE); }}>上一页需求</button>
+        onClick={() => { onChange(""); setOffset(offset - REQUIREMENT_PAGE_SIZE); }}>{kind === "test" ? "上一页测试" : "上一页需求"}</button>
       <button type="button" className="ws-btn ws-btn-quiet" disabled={loading || offset + REQUIREMENT_PAGE_SIZE >= total}
-        onClick={() => { onChange(""); setOffset(offset + REQUIREMENT_PAGE_SIZE); }}>下一页需求</button>
+        onClick={() => { onChange(""); setOffset(offset + REQUIREMENT_PAGE_SIZE); }}>{kind === "test" ? "下一页测试" : "下一页需求"}</button>
     </div>}
     {error && <div className="gl-error" role="alert">{error} <button type="button" className="ws-btn" onClick={() => setAttempt((n) => n + 1)}>重新读取</button></div>}
   </div>;

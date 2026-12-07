@@ -4,10 +4,10 @@ use crate::agents::now_iso;
 use crate::commands::game_workspace::ensure_game_project;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use rusqlite::params;
 use rusqlite::OptionalExtension;
+use rusqlite::{params, Connection};
 
-use super::acceptance_gate::acceptance_gate_for_conn;
+use super::acceptance_gate::{acceptance_decision_check_in_conn, acceptance_gate_for_conn};
 use super::acceptance_queries::{
     latest_approved_design_version, latest_successful_build, load_acceptance_blockers,
     load_acceptance_decision, load_acceptance_decisions, load_acceptance_waivers,
@@ -34,84 +34,111 @@ pub fn game_content_acceptance_overview_impl(
     design_version_id: Option<String>,
     build_id: Option<String>,
 ) -> AppResult<GameAcceptanceOverview> {
+    db.with_read(|conn| {
+        game_content_acceptance_overview_in_conn(
+            conn,
+            project_id,
+            object_id,
+            design_version_id,
+            build_id,
+        )
+    })
+}
+
+pub(crate) fn game_content_acceptance_overview_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    design_version_id: Option<String>,
+    build_id: Option<String>,
+) -> AppResult<GameAcceptanceOverview> {
+    if conn.is_autocommit() {
+        let tx = conn.unchecked_transaction()?;
+        let overview = game_content_acceptance_overview_in_conn(
+            &tx,
+            project_id,
+            object_id,
+            design_version_id,
+            build_id,
+        )?;
+        tx.commit()?;
+        return Ok(overview);
+    }
     let project_id = project_id.trim().to_string();
     let object_id = object_id.trim().to_string();
     if project_id.is_empty() || object_id.is_empty() {
         return Err(AppError::Validation("项目与对象不能为空".into()));
     }
-    db.with_read(|conn| {
-        ensure_game_project(conn, &project_id, false)?;
-        ensure_object_exists(conn, &project_id, &object_id)?;
+    ensure_game_project(conn, &project_id, false)?;
+    ensure_object_exists(conn, &project_id, &object_id)?;
 
-        let explicit_design = design_version_id
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty());
-        let selected_design_version_id = match explicit_design {
-            Some(id) => {
-                let version = design_version_by_id(conn, &id)?
-                    .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))?;
-                if version.project_id != project_id || version.object_id != object_id {
-                    return Err(AppError::NotFound(format!("设计版本不属于当前对象: {id}")));
-                }
-                if version.status != "approved" {
-                    return Err(AppError::Validation(
-                        "只有已批准的设计版本可以作为验收基线".into(),
-                    ));
-                }
-                Some(id)
+    let explicit_design = design_version_id
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let selected_design_version_id = match explicit_design {
+        Some(id) => {
+            let version = design_version_by_id(conn, &id)?
+                .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))?;
+            if version.project_id != project_id || version.object_id != object_id {
+                return Err(AppError::NotFound(format!("设计版本不属于当前对象: {id}")));
             }
-            None => latest_approved_design_version(conn, &project_id, &object_id)?,
-        };
-
-        let explicit_build = build_id
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty());
-        let selected_build_id = match explicit_build {
-            Some(id) => {
-                let status: Option<String> = conn
-                    .query_row(
-                        "SELECT status FROM game_builds
-                         WHERE id = ?1 AND project_id = ?2",
-                        params![id, project_id],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                let status = status.ok_or_else(|| {
-                    AppError::NotFound(format!("构建不存在或不属于当前项目: {id}"))
-                })?;
-                if status != "success" {
-                    return Err(AppError::Validation(
-                        "只有成功构建可以作为验收运行载体".into(),
-                    ));
-                }
-                Some(id)
+            if version.status != "approved" {
+                return Err(AppError::Validation(
+                    "只有已批准的设计版本可以作为验收基线".into(),
+                ));
             }
-            None => latest_successful_build(conn, &project_id)?,
-        };
+            Some(id)
+        }
+        None => latest_approved_design_version(conn, &project_id, &object_id)?,
+    };
 
-        let gate = match (&selected_design_version_id, &selected_build_id) {
-            (Some(design), Some(build)) => Some(acceptance_gate_for_conn(
-                conn,
-                &project_id,
-                &object_id,
-                design,
-                build,
-            )?),
-            _ => None,
-        };
-        let decisions = load_acceptance_decisions(conn, &project_id, &object_id)?;
-        let blockers = load_acceptance_blockers(conn, &project_id, &object_id)?;
-        let waivers = load_acceptance_waivers(conn, &project_id, &object_id)?;
-        let release_refs = load_release_refs(conn, &project_id, &object_id)?;
-        Ok(GameAcceptanceOverview {
-            selected_design_version_id,
-            selected_build_id,
-            gate,
-            decisions,
-            blockers,
-            waivers,
-            release_refs,
-        })
+    let explicit_build = build_id
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let selected_build_id = match explicit_build {
+        Some(id) => {
+            let status: Option<String> = conn
+                .query_row(
+                    "SELECT status FROM game_builds
+                     WHERE id = ?1 AND project_id = ?2",
+                    params![id, project_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let status = status
+                .ok_or_else(|| AppError::NotFound(format!("构建不存在或不属于当前项目: {id}")))?;
+            if status != "success" {
+                return Err(AppError::Validation(
+                    "只有成功构建可以作为验收运行载体".into(),
+                ));
+            }
+            Some(id)
+        }
+        None => latest_successful_build(conn, &project_id)?,
+    };
+
+    let gate = match (&selected_design_version_id, &selected_build_id) {
+        (Some(design), Some(build)) => Some(acceptance_gate_for_conn(
+            conn,
+            &project_id,
+            &object_id,
+            design,
+            build,
+        )?),
+        _ => None,
+    };
+    let decisions = load_acceptance_decisions(conn, &project_id, &object_id)?;
+    let blockers = load_acceptance_blockers(conn, &project_id, &object_id)?;
+    let waivers = load_acceptance_waivers(conn, &project_id, &object_id)?;
+    let release_refs = load_release_refs(conn, &project_id, &object_id)?;
+    Ok(GameAcceptanceOverview {
+        selected_design_version_id,
+        selected_build_id,
+        gate,
+        decisions,
+        blockers,
+        waivers,
+        release_refs,
     })
 }
 
@@ -247,6 +274,16 @@ pub fn game_release_ref_create_impl(
             return Err(AppError::Validation(
                 "只有已批准的验收决定可以追加发布引用".into(),
             ));
+        }
+        let (_, invalid_reasons) = acceptance_decision_check_in_conn(
+            conn,
+            &project_id,
+            &object_id,
+            &decision_id,
+            &decision.build_id,
+        )?;
+        if !invalid_reasons.is_empty() {
+            return Err(AppError::Validation(invalid_reasons.join("；")));
         }
         let id = uuid::Uuid::new_v4().to_string();
         let now = now_iso();

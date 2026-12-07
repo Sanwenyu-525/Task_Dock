@@ -52,17 +52,19 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
   useEffect(() => { void reload(); }, [reload]);
 
   async function run(action: () => Promise<void>, write = true) {
-    if (locked.current || (write && readonlyRef.current)) return;
+    if (locked.current || (write && readonlyRef.current)) return false;
     locked.current = true;
     setBusy(true);
     setError(null);
     try {
       await action();
+      return live.current;
     } catch (e) {
-      if (!live.current) return;
+      if (!live.current) return false;
       const message = errorMessage(e);
       setError(message);
       onNotice("error", message);
+      return false;
     } finally {
       locked.current = false;
       if (live.current) setBusy(false);
@@ -148,7 +150,7 @@ export function useGameAssetRegistry({ projectId, readonly, onNotice }: {
   }
 
   async function remove(asset: GameAsset) {
-    await run(async () => {
+    return run(async () => {
       await api.gameAssetDelete(asset.id);
       if (!live.current) return;
       if (draft?.asset?.id === asset.id) setDraft(null);

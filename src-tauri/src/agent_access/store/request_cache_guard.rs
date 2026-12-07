@@ -26,6 +26,10 @@ impl RequestCacheGuard {
 }
 
 impl WriteGuard for RequestCacheGuard {
+    fn request_id(&self) -> Option<&str> {
+        Some(&self.key)
+    }
+
     fn check(&self, conn: &Connection) -> AppResult<()> {
         let matched: i64 = conn.query_row(
             "SELECT COUNT(*) FROM agent_request_cache

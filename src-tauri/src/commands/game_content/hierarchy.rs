@@ -73,8 +73,10 @@ pub(super) fn ensure_parent(
 
 pub(super) fn relation_pair_allowed(source_type: &str, target_type: &str, relation: &str) -> bool {
     match relation {
-        // 机制可被系统或关卡使用；机制不能反过来「使用机制」自己和别的机制。
-        "uses_mechanic" => source_type != "mechanic" && target_type == "mechanic",
+        // 角色可使用机制；新类型不会因「不是机制」而自动获得该关系权限。
+        "uses_mechanic" => {
+            matches!(source_type, "system" | "level" | "character") && target_type == "mechanic"
+        }
         // 依赖不限类型组合；自指与环路由调用方单独拒绝。
         "depends_on" => true,
         _ => false,

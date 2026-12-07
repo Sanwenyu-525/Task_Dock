@@ -1,6 +1,47 @@
-.gc-object-workbench { min-width: 0; }
+.gc-object-workbench {
+  min-width: 0;
+}
 .gc-object-workbench > [role="tabpanel"]:not([hidden]) {
   display: grid;
   gap: var(--space-3);
   margin-top: var(--space-3);
+}
+
+.gc-workflow-guide {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.gc-object-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  overflow-wrap: anywhere;
+}
+
+.gc-object-workbench .gc-implementations li {
+  flex-wrap: wrap;
+}
+
+.gc-object-workbench .gc-implementations .gc-impl-main {
+  flex: 1 1 16ch;
+}
+
+.gc-object-workbench .gc-implementations .gc-impl-main strong,
+.gc-object-workbench .gc-implementations .gc-impl-main .gc-muted,
+.gc-object-workbench .gc-implementations .gc-impl-path {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gc-object-workbench .gc-implementations .gc-impl-path {
+  flex: 0 0 100%;
+  min-width: 0;
+  user-select: text;
 }

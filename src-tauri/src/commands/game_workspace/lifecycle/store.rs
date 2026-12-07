@@ -134,7 +134,9 @@ pub(super) fn stage_evidence(
                         AND a.evidence_id = e.id AND a.type = 'evidence_recorded'
                       WHERE e.project_id = ?1 AND e.iteration = ?2 AND e.stage = ?3 AND e.kind = ?4
                         AND (?5 IS NULL OR EXISTS(SELECT 1 FROM game_tests t
-                          WHERE t.project_id = ?1 AND t.id = e.reference_id AND t.build_id = ?5))
+                          WHERE t.project_id = ?1 AND t.id = e.reference_id AND t.build_id = ?5)
+                          OR EXISTS(SELECT 1 FROM game_test_runs r
+                          WHERE r.project_id = ?1 AND ('object_run:' || r.id) = e.reference_id AND r.build_id = ?5))
                       ORDER BY a.revision DESC LIMIT 1"
             ),
             params![

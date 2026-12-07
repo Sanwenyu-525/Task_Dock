@@ -29,10 +29,19 @@ use super::policy::{
 use super::registry::{DomainKind, DomainOperationDef};
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
+pub(crate) mod access;
+pub(crate) mod access_operations;
 pub(crate) mod content;
+mod handoff_access;
+use handoff_access::recover_delivery;
+pub use handoff_access::{
+    get_handoff, submit_delivery_in_conn, submit_delivery_with_guard, submit_delivery_with_request,
+    SubmitDeliveryInput,
+};
 pub(crate) mod lifecycle;
 mod local_replay;
 pub(crate) mod operations;
+pub(crate) mod projection;
 pub(crate) mod requirements;
 pub use operations::OPERATIONS;
 
@@ -345,160 +354,6 @@ fn validate_payload<T: Serialize>(input: &T) -> AppResult<()> {
         return Err(AppError::Validation("登记输入超过 16384 字节上限".into()));
     }
     Ok(())
-}
-
-pub fn get_handoff(
-    db: &Db,
-    principal: &Principal,
-    project_ref: &str,
-    handoff_id: &str,
-) -> AppResult<serde_json::Value> {
-    read_snapshot(db, |conn| {
-        let project =
-            resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
-        let handoff = get_handoff_context_in_conn(conn, &project, handoff_id)?;
-        resource_owner_scope(Ok(serde_json::to_value(handoff)?))
-    })
-}
-
-/// Agent 回执输入：身份、项目、requestId 由入口提供，不接受自报。
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct SubmitDeliveryInput {
-    pub handoff_id: String,
-    pub expected_handoff_revision: i64,
-    pub result: String,
-    pub summary: String,
-    #[serde(default)]
-    pub completed_items: Vec<String>,
-    #[serde(default)]
-    pub changed_files: Vec<String>,
-    #[serde(default)]
-    pub commit_refs: Vec<String>,
-    #[serde(default)]
-    pub test_commands: Vec<String>,
-    #[serde(default)]
-    pub test_results: Vec<String>,
-    #[serde(default)]
-    pub evidence: Vec<String>,
-    #[serde(default)]
-    pub unverified_scope: String,
-    #[serde(default)]
-    pub deviations: String,
-    #[serde(default)]
-    pub risks: String,
-    #[serde(default)]
-    pub rollback_plan: String,
-}
-
-fn delivery_command_input(
-    project_id: &str,
-    principal: &Principal,
-    request_id: &str,
-    input: SubmitDeliveryInput,
-) -> GameDeliveryCreateInput {
-    GameDeliveryCreateInput {
-        project_id: project_id.to_string(),
-        handoff_id: input.handoff_id,
-        expected_handoff_revision: input.expected_handoff_revision,
-        result: input.result,
-        summary: input.summary,
-        completed_items: input.completed_items,
-        changed_files: input.changed_files,
-        commit_refs: input.commit_refs,
-        test_commands: input.test_commands,
-        test_results: input.test_results,
-        evidence: input.evidence,
-        unverified_scope: input.unverified_scope,
-        deviations: input.deviations,
-        risks: input.risks,
-        rollback_plan: input.rollback_plan,
-        submitted_by: if principal.agent_id.trim().is_empty() {
-            "local".to_string()
-        } else {
-            principal.agent_id.clone()
-        },
-        request_id: request_id.to_string(),
-    }
-}
-
-fn recover_delivery(
-    conn: &Connection,
-    principal: &Principal,
-    project_ref: &str,
-    id: &str,
-) -> AppResult<serde_json::Value> {
-    let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
-    let report = get_delivery_report_in_conn(conn, &project, id)?;
-    Ok(serde_json::to_value(report)?)
-}
-
-pub fn submit_delivery_with_request(
-    db: &Db,
-    principal: &Principal,
-    project_ref: &str,
-    input: SubmitDeliveryInput,
-    request_id: &str,
-    guard: &dyn WriteGuard,
-) -> AppResult<serde_json::Value> {
-    let payload = serde_json::json!({"projectId": project_ref, "input": input});
-    super::idempotency::execute(
-        db,
-        principal,
-        "game.delivery.create",
-        project_ref,
-        request_id,
-        &payload,
-        guard,
-        |conn, kind, id| {
-            if kind != "game.delivery" {
-                return Err(resource_access_error());
-            }
-            recover_delivery(conn, principal, project_ref, id)
-        },
-        |conn, stacked| {
-            let project =
-                resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
-            let command = delivery_command_input(&project, principal, request_id, input);
-            validate_payload(&command)?;
-            let report = create_delivery_in_conn(conn, command)?;
-            stacked.record_operation(conn, "game.delivery", &report.id)?;
-            Ok(serde_json::to_value(report)?)
-        },
-    )
-}
-
-pub fn submit_delivery_with_guard(
-    db: &Db,
-    principal: &Principal,
-    project_ref: &str,
-    input: SubmitDeliveryInput,
-    request_id: &str,
-    guard: &dyn WriteGuard,
-) -> AppResult<serde_json::Value> {
-    db.with_transaction(|conn| {
-        guard.check(conn)?;
-        let value =
-            submit_delivery_in_conn(conn, principal, project_ref, input, request_id, guard)?;
-        guard.complete(conn)?;
-        Ok(value)
-    })
-}
-
-pub fn submit_delivery_in_conn(
-    conn: &Connection,
-    principal: &Principal,
-    project_ref: &str,
-    input: SubmitDeliveryInput,
-    request_id: &str,
-    guard: &dyn WriteGuard,
-) -> AppResult<serde_json::Value> {
-    let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
-    let command = delivery_command_input(&project, principal, request_id, input);
-    validate_payload(&command)?;
-    let report = create_delivery_in_conn(conn, command)?;
-    guard.record_operation(conn, "game.delivery", &report.id)?;
-    Ok(serde_json::to_value(report)?)
 }
 
 fn ensure_links(

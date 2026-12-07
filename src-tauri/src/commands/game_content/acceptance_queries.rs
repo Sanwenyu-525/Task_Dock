@@ -268,7 +268,12 @@ pub(super) fn load_acceptance_decisions(
             acceptance_decision_from_row,
         )?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows)
+    rows.into_iter()
+        .map(|mut row| {
+            update_decision_validity(conn, &mut row)?;
+            Ok(row)
+        })
+        .collect()
 }
 
 pub(super) fn load_acceptance_decision(
@@ -280,13 +285,33 @@ pub(super) fn load_acceptance_decision(
         "{ACCEPTANCE_DECISION_BASE}
          WHERE d.project_id = ?1 AND d.id = ?2"
     );
-    conn.query_row(
-        &sql,
-        params![project_id, decision_id],
-        acceptance_decision_from_row,
-    )
-    .optional()
-    .map_err(AppError::from)
+    let mut decision = conn
+        .query_row(
+            &sql,
+            params![project_id, decision_id],
+            acceptance_decision_from_row,
+        )
+        .optional()?;
+    if let Some(row) = decision.as_mut() {
+        update_decision_validity(conn, row)?;
+    }
+    Ok(decision)
+}
+
+fn update_decision_validity(
+    conn: &Connection,
+    decision: &mut GameAcceptanceDecision,
+) -> AppResult<()> {
+    let (_, reasons) = super::acceptance_gate::acceptance_decision_check_in_conn(
+        conn,
+        &decision.project_id,
+        &decision.object_id,
+        &decision.id,
+        &decision.build_id,
+    )?;
+    decision.current_valid = reasons.is_empty();
+    decision.invalid_reasons = reasons;
+    Ok(())
 }
 
 fn acceptance_decision_from_row(
@@ -323,6 +348,8 @@ fn acceptance_decision_from_row(
         gate_summary,
         reasons,
         snapshot_valid,
+        current_valid: false,
+        invalid_reasons: Vec::new(),
         release_count: row.get(17)?,
         created_at: row.get(16)?,
     })

@@ -1,0 +1,61 @@
+.game-production-item-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.game-production-item-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.game-production-item-field > label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.game-production-item-form > .ws-state,
+.game-production-item-form > .ws-meta,
+.game-production-item-wide {
+  grid-column: 1 / -1;
+}
+
+.game-production-item-field > .ws-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.game-production-item-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+  gap: var(--space-1);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.game-production-item-title > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-production-item-summary {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+@media (max-width: 640px) {
+  .game-production-item-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

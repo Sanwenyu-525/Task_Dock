@@ -3,6 +3,7 @@
 mod evidence;
 mod gate;
 mod references;
+mod snapshots;
 mod store;
 mod types;
 
@@ -153,6 +154,16 @@ pub(crate) fn game_lifecycle_apply_in_conn(
                 },
             )?;
             store::insert_evidence(conn, project_id, &row)?;
+            if row.kind == GameLifecycleEvidenceKind::ReleasePlan {
+                super::release_scope::bind_plan_in_conn(
+                    conn,
+                    project_id,
+                    &row.id,
+                    cursor.iteration,
+                    row.reference_id.as_deref().expect("发布计划已校验构建"),
+                    row.version.as_deref().expect("发布计划已校验版本"),
+                )?;
+            }
             activity.kind = "evidence_recorded".into();
             activity.evidence_id = Some(row.id);
         }

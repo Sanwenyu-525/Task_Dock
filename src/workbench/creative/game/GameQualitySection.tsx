@@ -6,7 +6,7 @@
 //! - 本区不显示“验收通过”百分比；验收决定在后续工作包汇总，单次运行不冒充最终结论；
 //! - 归档项目/对象只读，历史用例与运行保留。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -31,8 +31,6 @@ import {
 } from "./ipc";
 import {
   GAME_TEST_RESULTS,
-  GAME_TEST_RUN_SOURCES,
-  gameTestRunSourceLabel,
   testResultLabel,
   type GameAsset,
   type GameBuild,
@@ -43,6 +41,9 @@ import {
   type GameTestRunSource,
 } from "./types";
 import { itemStatusLabel } from "./common";
+import ContentTestRunHistory, { runTone } from "./content/ContentTestRunHistory";
+import { importObjectTestRun } from "./testExecutionApi";
+import GameTestExecutionDialog from "./GameTestExecutionDialog";
 
 export interface GameQualitySectionProps {
   projectId: string;
@@ -74,7 +75,9 @@ interface RunDraft {
   actualResult: string;
   evidenceAssetId: string;
   evidenceTimecode: string;
-  source: GameTestRunSource;
+  source: Exclude<GameTestRunSource, "automated">;
+  externalSource: string;
+  externalRecordId: string;
   executedBy: string;
   executedAt: string;
   environment: string;
@@ -112,18 +115,14 @@ function emptyRunDraft(caseId: string, buildId: string): RunDraft {
     evidenceAssetId: "",
     evidenceTimecode: "",
     source: "manual",
+    externalSource: "",
+    externalRecordId: "",
     executedBy: "",
     executedAt: localDateTimeValue(),
     environment: "",
     itemId: "",
     note: "",
   };
-}
-
-function runTone(result: GameTestResult): "available" | "unknown" | "missing" {
-  if (result === "passed") return "available";
-  if (result === "failed" || result === "blocked") return "missing";
-  return "unknown";
 }
 
 function caseDesignVersionLabel(testCase: GameContentTestCase): string {
@@ -138,7 +137,11 @@ function runTimeLabel(run: GameContentTestRun): string {
   return `${run.executedAt || "未填时间"} · ${testResultLabel(run.result)}`;
 }
 
-export default function GameQualitySection({
+export default function GameQualitySection(props: GameQualitySectionProps) {
+  return <ObjectQuality key={`${props.projectId}:${props.objectId}`} {...props} />;
+}
+
+function ObjectQuality({
   projectId,
   objectId,
   objectName,
@@ -151,11 +154,14 @@ export default function GameQualitySection({
   const [caseTotal, setCaseTotal] = useState(0);
   const [runs, setRuns] = useState<GameContentTestRun[]>([]);
   const [runTotal, setRunTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [busy, setBusy] = useState(false);
+  const writeLock = useRef(false);
+  const qualityRequest = useRef(0);
+  const targetRequest = useRef(0);
 
   const [builds, setBuilds] = useState<GameBuild[]>([]);
   const [targetsError, setTargetsError] = useState<string | null>(null);
@@ -169,6 +175,7 @@ export default function GameQualitySection({
   const [runFormError, setRunFormError] = useState<string | null>(null);
 
   const [historyCaseId, setHistoryCaseId] = useState<string | null>(null);
+  const [executionCaseId, setExecutionCaseId] = useState<string | null>(null);
 
   const approvedVersions = useMemo(
     () => designVersions.filter((version) => version.status === "approved"),
@@ -181,16 +188,18 @@ export default function GameQualitySection({
   const canWrite = !readonly;
 
   const loadTargets = useCallback(async () => {
+    const seq = ++targetRequest.current;
     setTargetsError(null);
     try {
       const result = await gameBuildList(projectId);
-      setBuilds(result.builds);
+      if (seq === targetRequest.current) setBuilds(result.builds);
     } catch (err) {
-      setTargetsError(errorMessage(err));
+      if (seq === targetRequest.current) setTargetsError(errorMessage(err));
     }
   }, [projectId]);
 
   const loadQuality = useCallback(async () => {
+    const seq = ++qualityRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -198,23 +207,26 @@ export default function GameQualitySection({
         gameContentTestCaseList({ projectId, objectId, limit: 200, offset: 0 }),
         gameContentTestRunList({ projectId, objectId, limit: 200, offset: 0 }),
       ]);
+      if (seq !== qualityRequest.current) return;
       setCases(caseResult.cases);
       setCaseTotal(caseResult.total);
       setRuns(runResult.runs);
       setRunTotal(runResult.total);
     } catch (err) {
-      setError(errorMessage(err));
+      if (seq === qualityRequest.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (seq === qualityRequest.current) setLoading(false);
     }
   }, [projectId, objectId]);
 
   useEffect(() => {
     void loadQuality();
+    return () => { qualityRequest.current += 1; };
   }, [loadQuality, refreshToken]);
 
   useEffect(() => {
     void loadTargets();
+    return () => { targetRequest.current += 1; };
   }, [loadTargets]);
 
   useEffect(() => {
@@ -292,10 +304,12 @@ export default function GameQualitySection({
   };
 
   const saveCase = async () => {
+    if (writeLock.current || !canWrite) return;
     if (!caseDraft.title.trim() || !caseDraft.steps.trim() || !caseDraft.expected.trim()) {
       setCaseFormError("用例标题、执行步骤和预期结果不能为空");
       return;
     }
+    writeLock.current = true;
     setBusy(true);
     setCaseFormError(null);
     try {
@@ -319,6 +333,7 @@ export default function GameQualitySection({
     } catch (err) {
       setCaseFormError(errorMessage(err));
     } finally {
+      writeLock.current = false;
       setBusy(false);
     }
   };
@@ -333,16 +348,20 @@ export default function GameQualitySection({
   };
 
   const saveRun = async () => {
-    if (!runDraft) return;
+    if (!runDraft || writeLock.current || !canWrite) return;
     if (!runDraft.buildId) {
       setRunFormError("测试运行必须关联已登记构建");
       return;
     }
     if (
-      (runDraft.result === "failed" || runDraft.result === "blocked") &&
+      (runDraft.result === "failed" || runDraft.result === "blocked" || runDraft.result === "skipped") &&
       !runDraft.actualResult.trim()
     ) {
-      setRunFormError("失败或阻塞运行必须填写实际结果");
+      setRunFormError("失败、阻塞或跳过的运行需填写实际结果和原因");
+      return;
+    }
+    if (runDraft.source === "imported" && (!runDraft.externalSource.trim() || !runDraft.externalRecordId.trim())) {
+      setRunFormError("外部导入需填写来源和原始记录 ID");
       return;
     }
     const testCase = cases.find((row) => row.id === runDraft.caseId);
@@ -350,10 +369,11 @@ export default function GameQualitySection({
       setRunFormError("测试用例已不存在，请刷新");
       return;
     }
+    writeLock.current = true;
     setBusy(true);
     setRunFormError(null);
     try {
-      await gameContentTestRunCreate({
+      const run = {
         projectId,
         objectId,
         caseId: runDraft.caseId,
@@ -369,7 +389,12 @@ export default function GameQualitySection({
         environment: runDraft.environment,
         itemId: runDraft.itemId || null,
         note: runDraft.note,
-      });
+      };
+      if (runDraft.source === "imported") {
+        await importObjectTestRun(run, runDraft.externalSource.trim(), runDraft.externalRecordId.trim());
+      } else {
+        await gameContentTestRunCreate(run);
+      }
       setRunCaseId(null);
       setRunDraft(null);
       setNotice("测试运行已追加；历史运行不被覆盖");
@@ -377,11 +402,13 @@ export default function GameQualitySection({
     } catch (err) {
       setRunFormError(errorMessage(err));
     } finally {
+      writeLock.current = false;
       setBusy(false);
     }
   };
 
   const selectedRunCase = cases.find((row) => row.id === runCaseId) ?? null;
+  const executionCase = cases.find((row) => row.id === executionCaseId) ?? null;
 
   return (
     <section className="gc-section gc-quality" aria-label="对象测试用例与运行">
@@ -634,8 +661,8 @@ export default function GameQualitySection({
                   </p>
                 ) : null}
 
-                {canWrite ? (
-                  <div className="gc-quality-case-actions">
+                <div className="gc-quality-case-actions">
+                  {canWrite && <>
                     <button
                       type="button"
                       className="ws-btn ws-btn-quiet"
@@ -654,6 +681,10 @@ export default function GameQualitySection({
                     >
                       <Pencil size={13} /> 编辑
                     </button>
+                  </>}
+                    {(canWrite || testCase.automationKind === "artifact_sha256" || caseRuns.some((run) => run.executorId)) &&
+                      <button type="button" className="ws-btn ws-btn-quiet" disabled={busy}
+                        onClick={() => setExecutionCaseId(testCase.id)}>受控产物校验</button>}
                     <button
                       type="button"
                       className="ws-btn ws-btn-quiet"
@@ -664,8 +695,7 @@ export default function GameQualitySection({
                     >
                       <History size={13} /> 历史 {caseRuns.length}
                     </button>
-                  </div>
-                ) : null}
+                </div>
 
                 {canWrite && builds.length === 0 ? (
                   <p className="gc-quality-error">
@@ -763,13 +793,10 @@ export default function GameQualitySection({
                       </label>
                       <label>
                         <span>来源</span>
-                        <Select<GameTestRunSource>
+                        <Select<RunDraft["source"]>
                           ariaLabel="测试运行来源"
                           value={runDraft.source}
-                          options={GAME_TEST_RUN_SOURCES.map((row) => ({
-                            value: row.value,
-                            label: row.label,
-                          }))}
+                          options={[{ value: "manual", label: "人工执行" }, { value: "imported", label: "外部导入" }]}
                           onChange={(value) =>
                             setRunDraft((prev) => (prev ? { ...prev, source: value } : prev))
                           }
@@ -777,6 +804,12 @@ export default function GameQualitySection({
                           block
                         />
                       </label>
+                      {runDraft.source === "imported" && <>
+                        <label><span>外部来源 *</span><input value={runDraft.externalSource} maxLength={160}
+                          onChange={(event) => setRunDraft({ ...runDraft, externalSource: event.target.value })} /></label>
+                        <label><span>原始记录 ID *</span><input value={runDraft.externalRecordId} maxLength={200}
+                          onChange={(event) => setRunDraft({ ...runDraft, externalRecordId: event.target.value })} /></label>
+                      </>}
                       <label>
                         <span>执行人</span>
                         <input
@@ -881,51 +914,7 @@ export default function GameQualitySection({
                   </div>
                 ) : null}
 
-                {historyOpen && caseRuns.length > 0 ? (
-                  <ul className="gc-quality-run-history" aria-label={`${testCase.title} 运行历史`}>
-                    {caseRuns.map((run) => (
-                      <li key={run.id}>
-                        <div className="gc-quality-run-head">
-                          <span className={`gc-quality-result gc-quality-result-${runTone(run.result)}`}>
-                            {run.result === "failed" ? <XCircle size={12} /> : <CheckCircle2 size={12} />}
-                            {testResultLabel(run.result)}
-                          </span>
-                          <span>{run.executedAt || "未填时间"}</span>
-                          <span>revision {run.caseRevision}</span>
-                          {!run.buildExists ? <span className="gc-quality-warn">构建已失效</span> : null}
-                          {run.evidenceAssetStatus === "missing" ? (
-                            <span className="gc-quality-warn">证据文件不可读</span>
-                          ) : null}
-                        </div>
-                        <p className="gc-quality-copy">
-                          <b>实际：</b>
-                          {run.actualResult || "未填写"}
-                        </p>
-                        <p className="gc-quality-meta">
-                          构建 {run.buildTarget || run.buildId}
-                          {run.source ? ` · ${gameTestRunSourceLabel(run.source)}` : ""}
-                          {run.executedBy ? ` · ${run.executedBy}` : ""}
-                          {run.environment ? ` · ${run.environment}` : ""}
-                        </p>
-                        {run.evidenceAssetName ? (
-                          <p className="gc-quality-meta">
-                            证据 {run.evidenceAssetName}
-                            {run.evidenceTimecode ? ` @ ${run.evidenceTimecode}` : ""}
-                          </p>
-                        ) : null}
-                        {run.itemExists ? (
-                          <p className="gc-quality-meta">
-                            关联事项 {run.itemTitle}
-                            {run.itemStatus ? ` · ${itemStatusLabel(run.itemStatus)}` : ""}
-                          </p>
-                        ) : run.itemId ? (
-                          <p className="gc-quality-warn">关联事项已失效</p>
-                        ) : null}
-                        {run.note ? <p className="gc-quality-copy gc-muted">{run.note}</p> : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                {historyOpen && caseRuns.length > 0 ? <ContentTestRunHistory caseTitle={testCase.title} runs={caseRuns} /> : null}
               </li>
             );
           })}
@@ -937,6 +926,8 @@ export default function GameQualitySection({
           运行历史只追加；要修改用例定义，请编辑用例后继续追加新运行，旧运行不会被重写。
         </p>
       ) : null}
+      {executionCase && <GameTestExecutionDialog testCase={executionCase} builds={builds} readOnly={readonly}
+        onClose={() => setExecutionCaseId(null)} onChanged={refresh} />}
     </section>
   );
 }

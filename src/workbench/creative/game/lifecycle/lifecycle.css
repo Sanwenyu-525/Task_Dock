@@ -60,6 +60,28 @@
 .gl-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .gl-field > button { justify-self: start; }
 .gl-form-footer { justify-content: flex-end; border-top: 1px solid var(--color-border-default); padding-top: var(--space-3); }
+.gl-scope-members {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+  margin-block: var(--space-2);
+  list-style: none;
+}
+.gl-scope-members > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-block-end: 1px solid var(--color-border-default);
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.gl-scope-members small { display: block; color: var(--color-text-secondary); }
+.gl-scope-members li label { display: flex; align-items: center; }
+@media (max-width: 540px) {
+  .gl-field-pair { grid-template-columns: minmax(0, 1fr); }
+}
 .gl-conflict { margin-bottom: var(--space-3); padding: var(--space-2); background: var(--color-warning-bg); }
 .gl-conflict ul { flex-basis: 100%; margin: 0; }
 @container (max-width: 700px) {

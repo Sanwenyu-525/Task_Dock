@@ -1,42 +1,5 @@
 use super::*;
 
-/// 组合守卫：业务守卫（严格）在前，操作收尾（best-effort）在后。
-///
-/// 顺序不可颠倒：业务守卫失败必须让事务整体回滚，此时操作收尾也随之回滚。
-pub struct CompositeGuard<'a> {
-    business: &'a (dyn crate::agent_access::store::WriteGuard + Sync),
-    operation: &'a OperationGuard,
-}
-
-impl<'a> CompositeGuard<'a> {
-    pub fn new(
-        business: &'a (dyn crate::agent_access::store::WriteGuard + Sync),
-        operation: &'a OperationGuard,
-    ) -> Self {
-        Self {
-            business,
-            operation,
-        }
-    }
-}
-
-impl crate::agent_access::store::WriteGuard for CompositeGuard<'_> {
-    fn check(&self, conn: &Connection) -> AppResult<()> {
-        self.business.check(conn)?;
-        self.operation.check(conn)
-    }
-
-    fn record_operation(&self, conn: &Connection, kind: &str, id: &str) -> AppResult<()> {
-        self.business.record_operation(conn, kind, id)?;
-        self.operation.record_operation(conn, kind, id)
-    }
-
-    fn complete(&self, conn: &Connection) -> AppResult<()> {
-        self.business.complete(conn)?;
-        self.operation.complete(conn)
-    }
-}
-
 /// 业务失败/回滚后收敛状态：`Conflict` → conflict，其余 → failed。
 pub fn fail(db: &Db, operation_id: &str, error: &AppError) -> AppResult<Option<AgentOperation>> {
     let status = if matches!(error, AppError::Conflict(_)) {
@@ -525,6 +488,11 @@ pub fn describe_rest_write(method: &str, path: &str) -> Option<(&'static str, &'
         return None;
     }
     let tail = &rest[2..];
+    if let Some(operation) =
+        crate::agent_access::domain_rest::game_adapter::describe_write(method, tail)
+    {
+        return Some(operation);
+    }
     let collection = tail.first().copied().unwrap_or("");
     let sub_action = tail.get(2).copied().unwrap_or("");
     // 领域写路由（v100）：PUT 章节正文 / PUT 素材版本 / POST 采用素材。

@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct GameContentTestCaseSnapshot {
     pub schema_version: i64,
+    #[serde(default)]
+    pub automation_kind: String,
     pub object_id: String,
     pub case_revision: i64,
     pub design_version_id: Option<String>,
@@ -23,6 +25,7 @@ pub struct GameContentTestCaseSnapshot {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct GameContentTestCase {
+    pub automation_kind: String,
     pub id: String,
     pub project_id: String,
     pub object_id: String,
@@ -69,6 +72,11 @@ pub struct GameContentTestCaseInput {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct GameContentTestRun {
+    pub trust: String,
+    pub execution_request_id: Option<String>,
+    pub executor_id: Option<String>,
+    pub external_source: Option<String>,
+    pub external_record_id: Option<String>,
     pub id: String,
     pub project_id: String,
     pub object_id: String,
@@ -127,4 +135,24 @@ pub struct GameContentTestRunInput {
     pub environment: String,
     pub item_id: Option<String>,
     pub note: String,
+}
+
+/// Imported records retain their external identity; ordinary creation cannot claim CI execution.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GameTestRunImportInput {
+    pub run: GameContentTestRunInput,
+    pub external_source: String,
+    pub external_record_id: String,
+}
+
+/// Only the desktop human command exposes this authorization; Agent case save has no such field.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GameTestCaseAutomationInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub case_id: String,
+    pub expected_revision: i64,
+    pub automation_kind: String,
 }

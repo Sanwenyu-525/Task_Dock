@@ -18,7 +18,7 @@ pub mod comic_workspace;
 pub mod development_workspace;
 pub mod development_lifecycle_actions;
 pub mod game_workspace;
-// 游戏内容对象（v101，M0）：注册表 / 关系 / 三类扩展表，与 game_workspace 分文件避免热点冲突。
+// 游戏内容对象：对象注册表、关系、类型扩展、设计版本与质量证据。
 pub mod dragdrop;
 pub mod duplicate_delete;
 pub mod file_workspace;

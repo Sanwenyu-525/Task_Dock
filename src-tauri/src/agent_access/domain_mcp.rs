@@ -20,6 +20,9 @@ use super::{Principal, Source};
 const MANIFEST_TOOL: &str = "taskdock_get_project_domain_manifest";
 
 /// MCP 操作 ID → 静态工具名。新增支持 MCP 的操作必须同时登记，契约测试会校验一一对应。
+#[path = "domain_mcp_game.rs"]
+mod game_adapter;
+
 pub const OP_TOOLS: &[(&str, &str)] = &[
     ("novel.chapter.list", "taskdock_novel_list_chapters"),
     ("novel.chapter.get", "taskdock_novel_get_chapter"),
@@ -112,6 +115,7 @@ fn tool_name(op_id: &str) -> Option<&'static str> {
         .iter()
         .find(|(id, _)| *id == op_id)
         .map(|(_, name)| *name)
+        .or_else(|| game_adapter::tool_name(op_id))
 }
 
 fn op_id_of(tool: &str) -> Option<&'static str> {
@@ -119,6 +123,7 @@ fn op_id_of(tool: &str) -> Option<&'static str> {
         .iter()
         .find(|(_, name)| *name == tool)
         .map(|(id, _)| *id)
+        .or_else(|| game_adapter::op_id(tool))
 }
 
 pub(crate) fn write_operation(tool: &str) -> Option<&'static registry::DomainOperationDef> {
@@ -629,7 +634,7 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 &["task_id"],
             ))
         }
-        _ => return None,
+        _ => return game_adapter::schema_for(op_id),
     };
     Some(schema(props, required))
 }
@@ -720,6 +725,9 @@ pub(crate) fn call(
     args: &Value,
     write_conn: Option<&rusqlite::Connection>,
 ) -> Option<Result<CallOutcome, ToolError>> {
+    if let Some(result) = game_adapter::call(ctx, name, args, write_conn) {
+        return Some(result);
+    }
     if !is_owned(name) {
         return None;
     }
@@ -1163,26 +1171,16 @@ pub(crate) fn call(
                 });
                 (json!({ "shot": shot, "revision": new_revision }), shot_id)
             }
-            "game.facts.get" => (
-                serde_json::to_value(game::get_facts(db, &principal, &raw_project)?)?,
-                raw_project.clone(),
-            ),
-            "game.asset.list" => {
-                let (items, page) = game::list_assets(db, &principal, &raw_project, limit, offset)?;
-                (page_list(items, page)?, raw_project.clone())
-            }
-            "game.build.list" => {
-                let (items, page) = game::list_builds(db, &principal, &raw_project, limit, offset)?;
-                (page_list(items, page)?, raw_project.clone())
-            }
-            "game.test.list" => {
-                let (items, page) = game::list_tests(db, &principal, &raw_project, limit, offset)?;
-                (page_list(items, page)?, raw_project.clone())
-            }
-            "game.handoff.get" => {
-                let id = need(args, "handoff_id")?;
-                (game::get_handoff(db, &principal, &raw_project, &id)?, id)
-            }
+            "game.facts.get" | "game.asset.list" | "game.build.list" | "game.test.list"
+            | "game.handoff.get" => game_adapter::registration_read(
+                db,
+                &principal,
+                &raw_project,
+                op,
+                args,
+                limit,
+                offset,
+            )?,
             "general.milestone.list" => {
                 let (items, page) =
                     general::list_milestones(db, &principal, &raw_project, limit, offset)?;

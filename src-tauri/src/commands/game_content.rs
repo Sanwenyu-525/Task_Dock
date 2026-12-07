@@ -41,13 +41,20 @@ mod schema_design;
 mod schema_objects;
 mod schema_testing;
 mod test_cases;
+mod test_execution;
+mod test_facts;
 mod test_runs;
 mod test_types;
 mod validation;
 
+pub(crate) use acceptance_decisions::game_content_acceptance_overview_in_conn;
 pub use acceptance_decisions::{
     game_content_acceptance_decision_create_impl, game_content_acceptance_overview_impl,
     game_release_ref_create_impl,
+};
+pub(crate) use acceptance_gate::{
+    acceptance_build_fingerprint_in_conn, acceptance_decision_check_in_conn,
+    acceptance_gate_for_conn, acceptance_snapshot_fingerprint, current_design_binding_in_conn,
 };
 pub use acceptance_types::{
     GameAcceptanceBlocker, GameAcceptanceBlockerInput, GameAcceptanceDecision,
@@ -119,13 +126,33 @@ pub use relations::{
 pub use schema_design::{MIGRATION_105, MIGRATION_108};
 pub use schema_objects::{MIGRATION_101, MIGRATION_104};
 pub use schema_testing::{MIGRATION_109, MIGRATION_113, MIGRATION_114};
-pub use test_cases::{game_content_test_case_list_impl, game_content_test_case_save_impl};
+pub use test_cases::{
+    game_content_test_case_automation_set_impl, game_content_test_case_list_impl,
+    game_content_test_case_save_impl,
+};
+pub(crate) use test_cases::{
+    game_content_test_case_list_in_conn, game_content_test_case_save_in_conn,
+    load_test_case as game_content_test_case_get_in_conn,
+};
+pub(crate) use test_execution::{
+    game_test_execution_get_by_request_in_conn, game_test_execution_get_in_conn,
+    game_test_execution_list_in_conn, game_test_execution_request_in_conn,
+};
+pub use test_execution::{game_test_execution_run_impl, GameTestExecution, GameTestExecutionInput};
+pub(crate) use test_facts::{
+    game_test_fact_get_in_conn, game_test_fact_list_in_conn, passed_test_revision_in_conn,
+    GameTestFactList,
+};
 pub use test_runs::{game_content_test_run_create_impl, game_content_test_run_list_impl};
+pub(crate) use test_runs::{
+    game_content_test_run_import_in_conn, game_content_test_run_list_in_conn,
+};
 pub use test_types::{
     GameContentTestCase, GameContentTestCaseInput, GameContentTestCaseList,
     GameContentTestCaseSnapshot, GameContentTestRun, GameContentTestRunInput,
     GameContentTestRunList,
 };
+pub(crate) use test_types::{GameTestCaseAutomationInput, GameTestRunImportInput};
 
 #[cfg(test)]
 mod tests;

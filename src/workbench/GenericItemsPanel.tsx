@@ -1,7 +1,7 @@
 //! 通用工作空间事项页（小说 / 漫剧 / 游戏 / 通用）：快速添加、按阶段分组的事项清单，
 //! 右栏「阶段工作量 / 待推进 / 小说写作节奏」概览。
 //!
-//! 从 ProjectWorkspacePanel 拆出：输入与筛选状态由本组件持有；写操作经 props 回到父级，
+//! 从 ProjectWorkspacePanel 拆出：筛选由本页持有，快速新增草稿归子组件；写操作经 props 回到父级，
 //! 父级继续负责 IPC 代次保护、归档拦截与错误提示。颜色沿用项目语义 Token。
 //!
 //! 多 kind 兼容：小说专属的「写作节奏与全书目标」卡片仅在 kind === "novel" 渲染；
@@ -11,7 +11,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { VisualWorkspaceItemFocus } from "../components/visual-workbench/visualTargetNavigation";
 import {
   ArrowUpRight,
-  ClipboardList,
   Plus,
   RefreshCw,
   Trash2,
@@ -25,8 +24,9 @@ import type { WorkspaceLoadStatus } from "../workspace/useWorkspaceProjectContex
 import type { WorkspaceProjectContext } from "../workspace/workspaceProjectContextTypes";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import { ITEM_STATUS_LABEL, formatWordCount } from "./projectPanelText";
-import { useModuleGuard } from "../lib/moduleGuard";
 import { useWorkspaceItemDeletion } from "./useWorkspaceItemDeletion";
+import GenericItemsQuickAdd from "./GenericItemsQuickAdd";
+import GameProductionItemEditor, { GameProductionItemSummary } from "./creative/game/GameProductionItemEditor";
 
 export interface GenericItemsPanelProps {
   projectId: string;
@@ -44,6 +44,7 @@ export interface GenericItemsPanelProps {
   emptyHint: string;
   /** 新增事项：父级负责标题校验、归档拦截与 IPC，返回结果供本组件决定是否清空输入。 */
   onAddItem: (title: string, stage: string) => Promise<"ok" | "failed" | "stale" | undefined>;
+  onSaveItem: WorkspaceProjectContext["saveItem"];
   onCycleItemStatus: (item: WorkspaceItem) => Promise<void>;
   onRemoveItem: WorkspaceProjectContext["removeItem"];
   onOpenOverview: () => void;
@@ -57,7 +58,11 @@ export interface GenericItemsPanelProps {
   onRetryNovelStats: () => void;
 }
 
-export default function GenericItemsPanel({
+export default function GenericItemsPanel(props: GenericItemsPanelProps) {
+  return <GenericItemsPanelContent key={props.projectId} {...props} />;
+}
+
+function GenericItemsPanelContent({
   projectId,
   items,
   status,
@@ -68,6 +73,7 @@ export default function GenericItemsPanel({
   stageHint,
   emptyHint,
   onAddItem,
+  onSaveItem,
   onCycleItemStatus,
   onRemoveItem,
   onOpenOverview,
@@ -79,14 +85,10 @@ export default function GenericItemsPanel({
   novelStatsError,
   onRetryNovelStats,
 }: GenericItemsPanelProps) {
-  const [newItemTitle, setNewItemTitle] = useState("");
-  const [newItemStage, setNewItemStage] = useState("");
+  const [gameEditor, setGameEditor] = useState<WorkspaceItem | null | undefined>(undefined);
   const [itemStatusFilter, setItemStatusFilter] = useState("all");
   const [itemStageFilter, setItemStageFilter] = useState("all");
   const [itemQuery, setItemQuery] = useState("");
-  /** 新增在途：防止重复提交；在途期间输入与按钮置灰。 */
-  const [adding, setAdding] = useState(false);
-  const addingRef = useRef(false);
   const deletion = useWorkspaceItemDeletion(projectId, archived, onRemoveItem);
   const childCount = deletion.target?.impact.descendantsDeleted ?? 0;
   const gameLinkCount = deletion.target?.impact.gameLinksDeleted ?? 0;
@@ -117,21 +119,6 @@ export default function GenericItemsPanel({
     row?.scrollIntoView?.({ block: "nearest" });
   }, [visualItemId]);
 
-  /** 快速添加表单草稿：标题 / 阶段有未提交内容，或新增在途时视为脏。
-   *  注册进既有模块守卫（与其他页面同一套机制），由壳层在切模块 / 切项目前询问；
-   *  本页不自建拦截对话框。 */
-  const draftDirty = newItemTitle.trim() !== "" || newItemStage.trim() !== "" || adding;
-  useModuleGuard({
-    id: "workspace-items-quick",
-    label: `快速添加${itemsNoun}`,
-    dirty: draftDirty,
-    discard: () => {
-      if (adding) return;
-      setNewItemTitle("");
-      setNewItemStage("");
-    },
-  });
-
   function clearFilters() {
     setItemStatusFilter("all");
     setItemStageFilter("all");
@@ -139,6 +126,7 @@ export default function GenericItemsPanel({
   }
 
   function focusTitleInput() {
+    if (kind === "game") { setGameEditor(null); return; }
     titleInputRef.current?.focus();
   }
 
@@ -213,77 +201,26 @@ export default function GenericItemsPanel({
     return Math.min(100, (novelStats.words / novelStats.targetWords) * 100);
   }, [novelStats]);
 
-  async function submit() {
-    if (addingRef.current || archived) return;
-    const title = newItemTitle.trim();
-    if (!title) return;
-    addingRef.current = true;
-    setAdding(true);
-    try {
-      const result = await onAddItem(newItemTitle, newItemStage);
-      // 仅在父级确认成功后清空草稿；失败 / 项目切换 / 归档拦截都保留已填内容。
-      if (result === "ok") {
-        setNewItemTitle("");
-        setNewItemStage("");
-      }
-    } finally {
-      addingRef.current = false;
-      setAdding(false);
-    }
-  }
-
   return (
         <div className="ws-items-page">
           {deletion.error && <p className="ws-meta" role="alert">{deletion.error}</p>}
-          <section className="ws-items-quick" aria-label={`快速添加${itemsNoun}`}>
-            <div className="ws-items-quick-head">
-              <span className="ws-items-quick-icon" aria-hidden="true">
-                <ClipboardList size={16} />
-              </span>
-              <strong>快速添加{itemsNoun}</strong>
-              <span className="ws-meta">按阶段归组，点击状态可依次切换</span>
-            </div>
-            <div className="ws-items-quick-form">
-              <input
-                ref={titleInputRef}
-                className="ws-input ws-items-title"
-                placeholder={`输入${itemsNoun}标题`}
-                aria-label={`${itemsNoun}标题`}
-                value={newItemTitle}
-                onChange={(e) => setNewItemTitle(e.target.value)}
-                disabled={archived || adding}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submit();
-                }}
-              />
-              <input
-                className="ws-input ws-items-stage"
-                placeholder={stageHint}
-                aria-label="阶段"
-                list="ws-item-stage-options"
-                value={newItemStage}
-                onChange={(e) => setNewItemStage(e.target.value)}
-                disabled={archived || adding}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submit();
-                }}
-              />
-              <datalist id="ws-item-stage-options">
-                {itemStageOptions.map((stage) => (
-                  <option key={stage} value={stage} />
-                ))}
-              </datalist>
-              <button
-                type="button"
-                className="ws-btn ws-btn-primary ws-items-add"
-                onClick={() => void submit()}
-                disabled={archived || adding || !newItemTitle.trim()}
-                data-tip={archived ? "项目已归档，恢复后可新增事项" : "添加事项（Enter 也可提交）"}
-              >
-                <Plus size={12} /> {adding ? "添加中…" : "添加"}
+          {kind === "game" ? (
+            <section className="ws-items-quick" aria-label="制作事项管理">
+              <div className="ws-items-quick-head">
+                <strong>制作事项</strong>
+                <span className="ws-meta">统一管理分类、负责人和进度；点击事项标题编辑。</span>
+              </div>
+              <button type="button" className="ws-btn ws-btn-primary" disabled={archived} onClick={() => setGameEditor(null)}>
+                <Plus size={12} aria-hidden="true" /> 新建制作事项
               </button>
-            </div>
-          </section>
+            </section>
+          ) : <GenericItemsQuickAdd archived={archived} itemsNoun={itemsNoun} stageHint={stageHint}
+            stages={itemStageOptions} titleInputRef={titleInputRef} onAddItem={onAddItem} />}
+          {kind === "game" && gameEditor !== undefined && (
+            <GameProductionItemEditor key={gameEditor?.id ?? "new"} projectId={projectId} item={gameEditor}
+              currentItem={gameEditor ? items.find((item) => item.id === gameEditor.id) : undefined}
+              archived={archived} stages={itemStageOptions} onSave={onSaveItem} onClose={() => setGameEditor(undefined)} />
+          )}
 
           <div className="ws-items-layout">
             <section className="ws-card ws-items-board" aria-label={`${itemsNoun}清单`}>
@@ -370,7 +307,12 @@ export default function GenericItemsPanel({
                         data-game-focus={kind === "game" && visualItemId === it.id || undefined}
                         ref={visualItemId === it.id ? focusedVisualRow : undefined}
                         tabIndex={visualItemId === it.id ? -1 : undefined}>
-                        <span className="ws-items-col-title" data-tip={it.title}>{it.title}</span>
+                        <span className="ws-items-col-title" data-tip={it.title}>
+                          {kind === "game" ? <button type="button" className="game-production-item-title"
+                            aria-label={`编辑制作事项「${it.title}」`} disabled={archived} onClick={() => setGameEditor(it)}>
+                            <span>{it.title}</span><GameProductionItemSummary item={it} />
+                          </button> : it.title}
+                        </span>
                         <span className="ws-items-col-stage">
                           {it.stage ? <span className="ws-badge ws-item-stage">{it.stage}</span> : <span className="ws-meta">未分阶段</span>}
                         </span>

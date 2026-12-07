@@ -24,6 +24,11 @@ use crate::error::AppResult;
 /// 实现方在事务开始时调用 [`WriteGuard::check`]，业务写入成功后调用
 /// [`WriteGuard::complete`]。任一步失败都会让外层事务回滚。
 pub trait WriteGuard {
+    /// 入口已经取得执行权的请求 ID；业务不得另外申请幂等占位。
+    fn request_id(&self) -> Option<&str> {
+        None
+    }
+
     /// 事务开始时校验：执行权是否仍属于本次执行者。
     fn check(&self, conn: &Connection) -> AppResult<()>;
 

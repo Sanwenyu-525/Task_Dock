@@ -4,7 +4,7 @@
 
 桌面读取 `game_lifecycle_get({projectId})`，返回阶段、轮次、revision、只读状态、阶段退出条件、近期证据与活动。门禁项包含结论、原因与关联证据 ID。项目质量门禁还返回 `blockers`，按严重度列出有效 P0 / P1 的记录 ID、标题、所属对象 ID 与名称。旧评审快照可缺少该字段。历史通过 `game_lifecycle_history({projectId,beforeRevision?})` 按 revision 倒序读取，每页最多 100 条活动和该页登记的证据；下一页使用返回的 `nextBeforeRevision`。
 
-`game_lifecycle_apply({projectId,expectedRevision,action})` 与 CLI 调用同一领域实现。可登记证据、作阶段评审、开启新迭代。服务端只接受本项目的有效引用，写入时重新检查归档状态、源记录版本及发布依据。CLI 另外实施调用人鉴权、项目授权、请求幂等与写入审计。CLI 写操作只回传最新记录；完整历史使用读取入口。[游戏 CLI 契约与示例](../agent-workspace/cli-specification.md#游戏研发生命周期)
+`game_lifecycle_apply({projectId,expectedRevision,action})` 与 CLI 调用同一领域实现。可登记证据、作阶段评审、开启新迭代。服务端只接受本项目的有效引用，写入时重新检查归档状态、源记录版本及发布依据。Agent 入口另外实施调用人鉴权、项目授权、请求幂等与写入审计。CLI 写操作只回传最新记录；完整历史使用读取入口。[游戏 CLI 契约与示例](../agent-workspace/cli-specification.md#游戏研发生命周期)
 
 Breaking Change: No。新增接口，已有构建、测试和对象登记命令保持兼容。旧项目首次读取从第 1 轮立项开始。
 
@@ -23,7 +23,7 @@ Breaking Change: No。新增接口，已有构建、测试和对象登记命令�
 
 `kind` 只允许 `design_version`、`workspace_item`、`test`、`release_receipt`。新增关联须显式选择同项目有效来源；不根据同名、阶段或事项完成状态猜测关系。来源的 `valid` 表示引用是否有效，结果是否通过仍须读取测试等来源的真实状态。IPC 列表默认每页 100 条，上限 500；CLI 的 `list/targets` 默认 50 条，上限 200。`get` 返回该需求全部已建立的关联。
 
-CLI 的 `game requirement list/get/targets/create/update/link/unlink` 对应 `game.requirement.*`，这些 Agent operation 的开放接口为 CLI，见[调用参数与示例](../agent-workspace/cli-specification.md#游戏玩家需求追溯)。读取要求 `projects.read`，写入要求 `projects.write`；注册 Agent 必须取得项目授权，项目参数不能由载荷覆盖。CLI 未指定 `--request-id` 时自动生成；需要超时重试时显式传入稳定 ID，使用同一项目、ID 和载荷回放原结果。写入沿用游戏 CLI 的事务、幂等回执和审计；`update` 另外校验需求 revision。归档项目只读，所有写入口重新核对 active 状态。
+CLI 的 `game requirement list/get/targets/create/update/link/unlink` 对应 `game.requirement.*`，写操作仍通过 CLI 开放，读取与覆盖关系另开放 MCP/REST，见[调用参数与示例](../agent-workspace/cli-specification.md#游戏玩家需求追溯)。读取要求 `projects.read`，写入要求 `projects.write`；注册 Agent 必须取得项目授权，项目参数不能由载荷覆盖。CLI 未指定 `--request-id` 时自动生成；需要超时重试时显式传入稳定 ID，使用同一项目、ID 和载荷回放原结果。写入沿用游戏 CLI 的事务、幂等回执和审计；`update` 另外校验需求 revision。归档项目只读，所有写入口重新核对 active 状态。
 
 CLI 的 `create/update` 载荷上限 1 MiB，匹配最多 50 条多语言验收标准，长文本使用 `--payload-file`；`link/unlink` 载荷上限 16 KiB。该字节上限不替代领域层对各字段字符数与验收标准条数的校验。
 
@@ -85,6 +85,37 @@ CLI 的 `create/update` 载荷上限 1 MiB，匹配最多 50 条多语言验收�
 | `game.delivery.create` | Write | 追加 Agent 成果回执；强制 request_id，提交人由 Principal 注入（W6） |
 
 读取使用 ProjectsRead / HandoffsRead，写入使用 ProjectsWrite / HandoffsWrite。写操作要求 request_id；更新有 revision 保护。文件导入仅对允许写操作开放。核验 operation 未注册，必须由独立人工路径完成。
+
+### 游戏策划与质量操作（2026-12-07）
+
+以下能力复用 `agent_access::domains::game`，CLI、MCP、REST 使用同一授权与领域核心。读取均要求 `projects.read` 与项目根授权，写入要求 `projects.write`、项目 active；身份、对象/用例归属及 revision 在同一事务内重新校验。Breaking Change: No。
+
+| Operation | CLI 子命令 | MCP 工具 | REST（前缀 `/api/v1/projects/{id}/game`） |
+|---|---|---|---|
+| `game.content.object.list/get/save` | `content list/get/save` | `taskdock_game_list_content_objects` / `get_content_object` / `save_content_object`（均带 `taskdock_game_` 前缀） | GET `/content`、GET `/content/{objectId}`、POST `/content` |
+| `game.design.version.list` | `design list` | `taskdock_game_list_design_versions` | GET `/design-versions?objectId=...` |
+| `game.requirement.list/get/targets` | `requirement list/get/targets` | `taskdock_game_list_requirements` / `get_requirement` / `list_requirement_targets`（均带同上前缀） | GET `/requirements`、`/requirements/{requirementId}`、`/requirement-targets?kind=...` |
+| `game.lifecycle.get/history` | `lifecycle get/history` | `taskdock_game_get_lifecycle` / `get_lifecycle_history`（均带同上前缀） | GET `/lifecycle`、`/lifecycle/history?beforeRevision=...` |
+| `game.test_case.list/save` | `test-case list/save` | `taskdock_game_list_test_cases` / `taskdock_game_save_test_case` | GET/POST `/test-cases` |
+| `game.test_run.list` | `test-run list` | `taskdock_game_list_test_runs` | GET `/test-runs?objectId=...` |
+| `game.test_fact.list` | `test-fact list` | `taskdock_game_list_test_facts` | GET `/test-facts` |
+| `game.test_execution.request/list` | `test-execution request/list` | `taskdock_game_request_test_execution` / `taskdock_game_list_test_executions` | POST/GET `/test-executions` |
+| `game.acceptance.list` | `acceptance list` | `taskdock_game_list_acceptance` | GET `/acceptance?objectId=...` |
+| `game.release_scope.list/get` | `release-scope list/get` | `taskdock_game_list_release_scopes` / `taskdock_game_get_release_scope` | GET `/release-scopes`、`/release-scopes/{scopeId}?revision=...` |
+
+对象/用例保存的输入为既有 camelCase 字段；项目只能由入口参数提供。新建省略资源 ID 与 `expectedRevision`，修订同时提供两者；对象保存只开放基础信息、设计字段与参数表，保留既有生命周期/设计/实现/验证状态。测试请求输入仅为 `objectId`、`caseId`、`expectedCaseRevision`、`buildId`、`expectedSha256`；业务 `requestId` 与请求人由入口注入。
+
+CLI 示例：`taskdock --json game test-case save --project-id P --request-id stable-key --payload-file case.json`，`case.json` 内容为 `{"objectId":"O","title":"冲刺距离","steps":"触发冲刺","expected":"前进五米"}`。读取对象用例/运行/验收使用 `--object-id O`；发布范围详情使用 `--scope-id S [--revision N]`。
+
+MCP 写入参数统一为 `{"project_id":"P","requestId":"stable-key","input":{...}}`，读取过滤字段使用 `object_id`、`scope_id`、`design_version_id`、`build_id` 等 snake_case。真实 stdio 入口仍为 `task-dock.exe --mcp-server`，通过隔离数据目录的 `mcp-transport.json` 连接已启用的本机 bridge；Agent token 使用 `TASKDOCK_MCP_TOKEN`。
+
+REST 写入必须有 Bearer token 和 `Idempotency-Key`；请求体直接为 input。服务端沿用外层已取得的幂等键与守卫，不在领域服务重新 claim；业务写入、资源指针、操作终态同事务，提交后响应丢失只能恢复读取。CLI/MCP/HTTP 重放仍检查当前授权，撤销、归档或能力收回不能靠旧缓存继续访问。
+
+文件入口仅开放 `game.content.object.save`、`game.test_case.save`、`game.test_execution.request` 这三类新写操作，使用 `taskdock.import/1` 信封。保存类修订把 revision 放在信封 `base_revision`，payload 不得再提供 `expectedRevision`；新建省略 ID 与 `base_revision`。执行请求以 payload `expectedCaseRevision` 固定用例版本，省略 `base_revision`。目录必须显式绑定同一项目与 `projects.write`；执行请求还必须绑定已注册 Agent，以便执行前重新核验发起人的真实权限。文件执行权沿用导入租约，不嵌套 REST/CLI 请求缓存；payload 声明的 Agent ID 不是身份凭据。
+
+普通 Agent 不能提交运行结果、自动化回执、`source`、执行人或 `automationKind`，也没有批准、豁免或独立核验 operation。测试请求只排队，需本机人工授权的用例与桌面触发固定受控执行代码；读取请求不等于已执行。测试运行证据与执行回执向 Agent 隐去本机绝对文件路径。对象运行/事实列表默认 50、上限 200；执行请求列表最多 200，发布范围列表最多 100 个最新快照，历史通过 scope ID 与 revision 显式读取。
+
+新增回归源码：`agent_access/tests_domain/game_quality.rs`（MCP 调用、真实 HTTP、CLI 映射、文件扫描与拒绝路径）、`tests/game_agent_quality.rs`（真实 CLI/MCP stdio 子进程）。本节记录接口实现；测试结果以本轮实际执行输出为准。
 
 ## 4. Agent 写入安全规则
 
