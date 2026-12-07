@@ -1,0 +1,63 @@
+//! 外部资料视图共享的状态文案与格式化。
+//!
+//! 状态与后端 `parse_status` 一一对应；未知新状态由后端先行拒绝，不在前端兜底猜语义。
+
+import type { NovelSourceParseStatus, NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
+
+export const ROOT_STATUS_LABEL: Record<NovelSourceRoot["status"], string> = {
+  unbound: "待绑定", disabled: "已停用", ready: "可扫描", missing: "目录缺失", permission_denied: "无读取权限",
+};
+
+export function sourceFolderLabel(path: string): string {
+  return path.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
+}
+
+export const STATUS_LABEL: Record<NovelSourceParseStatus, string> = {
+  pending: "待解析",
+  parsed: "已解析",
+  duplicate: "重复内容",
+  too_large: "超过 5 MiB",
+  unreadable: "编码/读取失败",
+  missing: "文件缺失",
+  unsupported: "不支持",
+};
+
+export const STATUS_TONE: Record<NovelSourceParseStatus, string> = {
+  pending: "muted",
+  parsed: "ok",
+  duplicate: "warn",
+  too_large: "warn",
+  unreadable: "error",
+  missing: "error",
+  unsupported: "warn",
+};
+
+export const SELECTABLE: NovelSourceParseStatus[] = ["pending", "parsed"];
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
+}
+
+export function formatWhen(value: string | null): string {
+  if (!value) return "尚未扫描";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+export function scanLabel(scan: NovelSourceScanRun | null): string {
+  if (!scan) return "尚未扫描";
+  if (scan.status === "running" || scan.status === "queued") {
+    return `扫描中：${scan.filesSeen} 个文件`;
+  }
+  if (scan.status === "succeeded") {
+    return `完成：新增 ${scan.filesNew}，变更 ${scan.filesChanged}，重复 ${scan.filesDuplicate}`;
+  }
+  if (scan.status === "partial") {
+    return `部分完成：${scan.filesSeen} 个文件，预算已到上限`;
+  }
+  if (scan.status === "cancelled") return "已取消";
+  return `失败：${scan.errorMessage ?? scan.errorCode ?? "未知原因"}`;
+}

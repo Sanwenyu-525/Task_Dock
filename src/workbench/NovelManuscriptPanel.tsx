@@ -23,7 +23,6 @@ import {
   MapPin,
   MoreHorizontal,
   MousePointerClick,
-  PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
@@ -39,6 +38,7 @@ import { ConfirmDialog, DropdownMenu, EmptyState, WorkspaceState, type DropdownM
 import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
+import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
 import "./creative/novel/manuscript.css";
 import "./manuscriptEditor.css";
 import {
@@ -654,7 +654,8 @@ export default function NovelManuscriptPanel({
     }
   }, [projectId]);
 
-  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
+  const refreshSourceImport = useCallback(() => {
+    if (!mountedRef.current || projectRef.current !== projectId) return;
     void loadTree(true);
     const id = selectedRef.current;
     if (!id || chapterLoading || savePromiseRef.current || conflictRef.current ||
@@ -675,7 +676,9 @@ export default function NovelManuscriptPanel({
         setError(errorMessage(e));
       }
     });
-  }, draft !== savedRef.current || saveState === "saving" || saveState === "conflict" ||
+  }, [chapterLoading, loadTree, projectId]);
+
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, refreshSourceImport, draft !== savedRef.current || saveState === "saving" || saveState === "conflict" ||
     busy || renaming !== null || deleteTarget !== null || newVolumeTitle.trim() !== "");
 
   // 项目切换：父级 selectProject 必须先 await flush，但这里仍做最后一道异步防线。
@@ -2217,26 +2220,19 @@ export default function NovelManuscriptPanel({
         maxWidth={320}
         sidebar={
           <div className="manuscript-tree" id={directoryId} inert={treeCollapsed}>
-            <div className="manuscript-tree-head">
-              <div className="manuscript-tree-head-copy">
-                <strong>卷章目录</strong>
-                <span className="ws-meta">
-                  全书 {totalWords} 字 · {chapters.length} 章 · {sortedVolumes.length} 卷
-                </span>
-              </div>
-              <button
-                type="button"
-                className="ws-btn ws-btn-quiet manuscript-tree-collapse"
-                ref={directoryCollapseRef}
-                aria-label="收起卷章目录"
-                aria-expanded={!treeCollapsed}
-                aria-controls={directoryId}
-                data-tip="收起卷章目录"
-                onClick={toggleTreeCollapsed}
-              >
-                <PanelLeftClose size={16} aria-hidden="true" />
-              </button>
-            </div>
+            <ManuscriptDirectoryHeader
+              projectId={projectId}
+              archived={archived}
+              totalWords={totalWords}
+              chapterCount={chapters.length}
+              volumeCount={sortedVolumes.length}
+              directoryId={directoryId}
+              treeCollapsed={treeCollapsed}
+              collapseButtonRef={directoryCollapseRef}
+              onToggleCollapsed={toggleTreeCollapsed}
+              onNotice={onNotice}
+              onImported={refreshSourceImport}
+            />
             <div className="manuscript-toolbar"><ChapterResearchHistory projectId={projectId} chapterId={null} onNotice={onNotice} /></div>
             {!loading && !error && hasContent && (
               <div className="manuscript-toolbar">

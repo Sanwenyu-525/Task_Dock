@@ -30,6 +30,11 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         .skip(2)
         .find(|a| !a.starts_with("--"))
         .map(String::as_str);
+    if (group, sub) == ("novel", "source") {
+        let def = crate::agent_access::domains::novel::source_operations::source_operation(third?)?;
+        return (def.access == crate::agent_access::domains::registry::OperationAccess::Write)
+            .then(|| (def.id, def.resource_kind, String::new()));
+    }
     if group == "game" {
         if let Some(def) = third.and_then(|action| {
             crate::agent_access::domains::game::operations::project_operation(sub, action)

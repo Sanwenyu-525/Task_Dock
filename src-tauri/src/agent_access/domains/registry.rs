@@ -144,6 +144,9 @@ static REGISTERED_OPERATIONS: std::sync::LazyLock<Vec<DomainOperationDef>> =
             }
         };
         push(super::novel::OPERATIONS);
+        for (_, def) in super::novel::source_operations::SOURCE_OPERATIONS {
+            push(std::slice::from_ref(def));
+        }
         push(super::comic::OPERATIONS);
         push(super::development::OPERATIONS);
         push(super::game::OPERATIONS);

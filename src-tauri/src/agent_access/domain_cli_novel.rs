@@ -28,6 +28,8 @@ mod refs_cli;
 mod reviews_cli;
 #[path = "domain_cli_novel_scenes.rs"]
 mod scenes_cli;
+#[path = "domain_cli_novel_sources.rs"]
+mod sources_cli;
 #[path = "domain_cli_novel_threads.rs"]
 mod threads_cli;
 #[path = "domain_cli_novel_timeline.rs"]
@@ -81,6 +83,9 @@ pub(super) fn execute_novel(
     }
     if sub == "export" {
         return exports_cli::execute(db, principal, &project, &action, args, request_id, limit, offset, guard);
+    }
+    if sub == "source" {
+        return sources_cli::execute(db, principal, &project, &action, args, request_id, limit, offset, guard);
     }
     if sub == "ref" && action != "list" {
         return refs_cli::execute(db, principal, &project, &action, args, request_id, guard);

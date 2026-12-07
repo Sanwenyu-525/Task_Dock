@@ -326,3 +326,6 @@ pub use entity_deletion::*;
 
 mod projections;
 pub use projections::*;
+
+pub(crate) mod source_operations;
+pub(crate) mod source_access;

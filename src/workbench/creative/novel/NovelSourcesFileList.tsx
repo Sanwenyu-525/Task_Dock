@@ -1,0 +1,131 @@
+//! 来源文件列表：路径搜索、状态筛选、多选与预览入口。
+//! 只有 `pending / parsed` 可选；重复、缺失、超限、编码失败一律只读展示。
+
+import { FileText, Loader2, Search } from "lucide-react";
+
+import type { NovelSourceFile, NovelSourceParseStatus } from "../../../lib/bridge";
+import { SELECTABLE, STATUS_LABEL, STATUS_TONE, formatBytes } from "./novelSourcesShared";
+
+export interface NovelSourcesFileListProps {
+  files: NovelSourceFile[];
+  total: number;
+  loading: boolean;
+  fileQuery: string;
+  onFileQuery: (value: string) => void;
+  statusFilter: NovelSourceParseStatus | "";
+  onStatusFilter: (value: NovelSourceParseStatus | "") => void;
+  selectedFileIds: Set<string>;
+  previewFileId: string | null;
+  archived: boolean;
+  hasRoot: boolean;
+  onToggleFile: (file: NovelSourceFile) => void;
+  onPreview: (file: NovelSourceFile) => void;
+}
+
+export function NovelSourcesFileList({
+  files,
+  total,
+  loading,
+  fileQuery,
+  onFileQuery,
+  statusFilter,
+  onStatusFilter,
+  selectedFileIds,
+  previewFileId,
+  archived,
+  hasRoot,
+  onToggleFile,
+  onPreview,
+}: NovelSourcesFileListProps) {
+  return (
+    <section className="novel-sources-files" aria-label="来源文件">
+      <div className="novel-sources-panel-head">
+        <strong>文件</strong>
+        <span className="ws-meta">{total} 个</span>
+      </div>
+      <div className="novel-sources-filters">
+        <label className="novel-sources-search">
+          <Search size={12} aria-hidden="true" />
+          <input
+            type="search"
+            className="ws-input"
+            value={fileQuery}
+            placeholder="搜索相对路径"
+            aria-label="搜索来源文件"
+            onChange={(event) => onFileQuery(event.target.value)}
+          />
+        </label>
+        <select
+          className="ws-input novel-sources-status-filter"
+          value={statusFilter}
+          aria-label="按文件状态筛选"
+          onChange={(event) => onStatusFilter(event.target.value as NovelSourceParseStatus | "")}
+        >
+          <option value="">全部状态</option>
+          {Object.entries(STATUS_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="novel-sources-list" role="list">
+        {loading ? (
+          <div className="novel-sources-placeholder">
+            <Loader2 size={14} className="ws-spin" /> 正在读取文件…
+          </div>
+        ) : files.length === 0 ? (
+          <div className="novel-sources-placeholder">
+            {hasRoot ? "没有符合条件的文件；先扫描目录。" : "先添加来源目录。"}
+          </div>
+        ) : (
+          files.map((file) => {
+            const selectable = SELECTABLE.includes(file.parseStatus);
+            const selected = selectedFileIds.has(file.id);
+            const isPreview = previewFileId === file.id;
+            return (
+              <div
+                key={file.id}
+                role="listitem"
+                className={`novel-sources-file${selected ? " is-selected" : ""}${
+                  isPreview ? " is-preview" : ""
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="novel-sources-check"
+                  checked={selected}
+                  disabled={!selectable || archived}
+                  aria-label={`选择 ${file.relativePath}`}
+                  onChange={() => onToggleFile(file)}
+                />
+                <button
+                  type="button"
+                  className="novel-sources-file-main"
+                  onClick={() => onPreview(file)}
+                  title={file.relativePath}
+                >
+                  <FileText size={13} aria-hidden="true" />
+                  <span className="novel-sources-file-copy">
+                    <span className="novel-sources-file-name">{file.relativePath}</span>
+                    <span className="novel-sources-file-meta">
+                      {formatBytes(file.sizeBytes)} ·{" "}
+                      {file.sectionCount > 0 ? `${file.sectionCount} 节` : "未解析"} ·{" "}
+                      {file.importedChapterCount} 章已导入
+                    </span>
+                  </span>
+                  <span
+                    className={`novel-sources-badge is-${STATUS_TONE[file.parseStatus]}`}
+                    title={file.errorCode ?? undefined}
+                  >
+                    {STATUS_LABEL[file.parseStatus]}
+                  </span>
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}

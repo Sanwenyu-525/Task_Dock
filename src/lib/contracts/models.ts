@@ -30,3 +30,4 @@ export * from "./models/file-workspace";
 export * from "./models/knowledge";
 export * from "./models/capability-workspace";
 export * from "./models/project-hub";
+export * from "./models/novel-sources";

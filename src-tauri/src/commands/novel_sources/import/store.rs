@@ -1,0 +1,312 @@
+use rusqlite::{params, OptionalExtension};
+
+use crate::agents::now_iso;
+use crate::error::{AppError, AppResult};
+
+use super::super::gate::ensure_root_exists;
+use super::super::types::NovelImportPlan;
+use super::{CachedFile, CachedSection, ChapterRow, ProvenanceRow};
+pub(super) fn verify_plan_against_db(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    plan: &NovelImportPlan,
+) -> AppResult<()> {
+    if let Some(volume_id) = plan.target_volume_id.as_deref() {
+        let exists: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM novel_volumes WHERE id = ?1 AND project_id = ?2",
+                params![volume_id, project_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(AppError::Conflict(
+                "import_plan_stale: 目标卷已被删除".into(),
+            ));
+        }
+    }
+    let existing_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+        params![project_id],
+        |row| row.get(0),
+    )?;
+    if existing_count + plan.summary.create
+        > crate::commands::project_workspace::MAX_NOVEL_CHAPTER_ROWS
+    {
+        return Err(AppError::Conflict(format!(
+            "chapter_limit: 项目章节数将超过 {}，请先归档/清理旧章",
+            crate::commands::project_workspace::MAX_NOVEL_CHAPTER_ROWS
+        )));
+    }
+    for item in &plan.items {
+        match item.action.as_str() {
+            "create" => {
+                let exists: Option<i64> = conn
+                    .query_row(
+                        "SELECT 1 FROM novel_chapter_source_provenance
+                         WHERE project_id = ?1 AND relative_path = ?2 AND section_key = ?3",
+                        params![project_id, item.relative_path, item.section_key],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                if exists.is_some() {
+                    return Err(AppError::Conflict(
+                        "import_plan_stale: 该分节已有溯源记录，请重新预览".into(),
+                    ));
+                }
+                let same_title: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM novel_chapters
+                     WHERE project_id = ?1 AND title = ?2",
+                    params![project_id, item.title],
+                    |row| row.get(0),
+                )?;
+                if same_title > 0 {
+                    return Err(AppError::Conflict(
+                        "import_plan_stale: 同名章节在预览后出现，请重新预览".into(),
+                    ));
+                }
+            }
+            "update" | "link" => {
+                let chapter = conn
+                    .query_row(
+                        "SELECT content_sha256 FROM novel_chapters
+                         WHERE id = ?1 AND project_id = ?2",
+                        params![item.chapter_id, project_id],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()?;
+                let expected = item.local_hash.as_deref().unwrap_or_default();
+                if chapter.as_deref() != Some(expected) {
+                    return Err(AppError::Conflict(
+                        "import_plan_stale: 章节在预览后已被修改，请重新预览".into(),
+                    ));
+                }
+                if item.action == "update" {
+                    let provenance = query_provenance_hashes(
+                        conn,
+                        project_id,
+                        &item.relative_path,
+                        &item.section_key,
+                    )?;
+                    let Some((base_source, base_chapter)) = provenance else {
+                        return Err(AppError::Conflict(
+                            "import_plan_stale: 来源溯源已变化，请重新预览".into(),
+                        ));
+                    };
+                    if Some(&base_source) != item.base_source_hash.as_ref()
+                        || Some(&base_chapter) != item.base_local_hash.as_ref()
+                    {
+                        return Err(AppError::Conflict(
+                            "import_plan_stale: 来源溯源已变化，请重新预览".into(),
+                        ));
+                    }
+                }
+            }
+            "conflict" => {
+                let chapter_hash = if let Some(chapter_id) = item.chapter_id.as_deref() {
+                    conn.query_row(
+                        "SELECT content_sha256 FROM novel_chapters
+                         WHERE id = ?1 AND project_id = ?2",
+                        params![chapter_id, project_id],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()?
+                } else {
+                    None
+                };
+                if chapter_hash.as_deref() != item.local_hash.as_deref() {
+                    return Err(AppError::Conflict(
+                        "import_plan_stale: 章节在预览后已被修改，请重新预览".into(),
+                    ));
+                }
+            }
+            "skip" => {}
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn upsert_provenance(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    chapter_id: &str,
+    file: &CachedFile,
+    section: &CachedSection,
+    chapter_hash: &str,
+) -> AppResult<()> {
+    let now = now_iso();
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT id FROM novel_chapter_source_provenance
+             WHERE chapter_id = ?1 AND provenance_kind = 'source_section'",
+            params![chapter_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match existing {
+        Some(id) => {
+            conn.execute(
+                "UPDATE novel_chapter_source_provenance
+                 SET project_id = ?2, source_label = ?3, source_file_id = ?4,
+                     relative_path = ?5, source_file_name = ?6, section_key = ?7,
+                     parser_id = 'novel_source_v1', parser_version = '1',
+                     last_imported_source_hash = ?8, last_synced_chapter_hash = ?9,
+                     imported_at = ?10, sync_enabled = 1, updated_at = ?10
+                 WHERE id = ?1",
+                params![
+                    id,
+                    project_id,
+                    file.source_label,
+                    file.file_id,
+                    file.relative_path,
+                    file.file_name,
+                    section.key,
+                    section.content_hash,
+                    chapter_hash,
+                    now
+                ],
+            )?;
+        }
+        None => {
+            conn.execute(
+                "INSERT INTO novel_chapter_source_provenance
+                 (id, project_id, chapter_id, provenance_kind, source_label, source_file_id,
+                  relative_path, source_file_name, section_key, parser_id, parser_version,
+                  last_imported_source_hash, last_synced_chapter_hash, imported_at,
+                  sync_enabled, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, 'source_section', ?4, ?5, ?6, ?7, ?8,
+                         'novel_source_v1', '1', ?9, ?10, ?11, 1, ?11, ?11)",
+                params![
+                    uuid::Uuid::new_v4().to_string(),
+                    project_id,
+                    chapter_id,
+                    file.source_label,
+                    file.file_id,
+                    file.relative_path,
+                    file.file_name,
+                    section.key,
+                    section.content_hash,
+                    chapter_hash,
+                    now
+                ],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn query_provenance_id(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    relative_path: &str,
+    section_key: &str,
+) -> AppResult<Option<String>> {
+    conn.query_row(
+        "SELECT id FROM novel_chapter_source_provenance
+         WHERE project_id = ?1 AND relative_path = ?2 AND section_key = ?3",
+        params![project_id, relative_path, section_key],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+pub(super) fn query_provenance_hashes(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    relative_path: &str,
+    section_key: &str,
+) -> AppResult<Option<(String, String)>> {
+    conn.query_row(
+        "SELECT last_imported_source_hash, last_synced_chapter_hash
+         FROM novel_chapter_source_provenance
+         WHERE project_id = ?1 AND relative_path = ?2 AND section_key = ?3",
+        params![project_id, relative_path, section_key],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+pub(super) fn load_chapters(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+) -> AppResult<Vec<ChapterRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, title, content_sha256, updated_at FROM novel_chapters
+         WHERE project_id = ?1 ORDER BY sort_order ASC, created_at ASC",
+    )?;
+    let rows = stmt.query_map(params![project_id], |row| {
+        Ok(ChapterRow {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            content_hash: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            updated_at: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub(super) fn load_provenance(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+) -> AppResult<Vec<((String, String), ProvenanceRow)>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, chapter_id, relative_path, section_key,
+                last_imported_source_hash, last_synced_chapter_hash
+         FROM novel_chapter_source_provenance
+         WHERE project_id = ?1 AND sync_enabled = 1",
+    )?;
+    let rows = stmt.query_map(params![project_id], |row| {
+        Ok((
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            ProvenanceRow {
+                id: row.get(0)?,
+                chapter_id: row.get(1)?,
+                base_source_hash: row.get(4)?,
+                base_chapter_hash: row.get(5)?,
+            },
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (relative_path, section_key, provenance) = row?;
+        out.push(((relative_path.to_lowercase(), section_key), provenance));
+    }
+    Ok(out)
+}
+
+pub(super) fn ensure_root_exists_for_file(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    file_id: &str,
+) -> AppResult<()> {
+    let exists: Option<String> = conn
+        .query_row(
+            "SELECT root_id FROM novel_source_files WHERE id = ?1 AND project_id = ?2",
+            params![file_id, project_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match exists {
+        Some(root_id) => ensure_root_exists(conn, project_id, &root_id),
+        None => Err(AppError::NotFound("来源文件不存在或已被删除".into())),
+    }
+}
+
+pub(super) fn file_root_label(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    root_id: &str,
+) -> AppResult<String> {
+    conn.query_row(
+        "SELECT folder_path FROM novel_source_root_settings
+         WHERE id = ?1 AND project_id = ?2",
+        params![root_id, project_id],
+        |row| row.get::<_, String>(0),
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("来源目录不存在".into()))
+}

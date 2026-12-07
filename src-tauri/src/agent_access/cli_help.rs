@@ -181,6 +181,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel review snapshot --project-id ID
   taskdock novel overview stats --project-id ID
   taskdock novel goal save --project-id ID --payload JSON
+  taskdock novel source limits|root-list|scan-list|file-list|conflict-list --project-id ID [--payload JSON]
+  taskdock novel source root-save|root-delete|scan-start|scan-status|scan-cancel|file-preview|import-preview|import-apply|conflict-resolve --project-id ID --payload JSON
   taskdock comic episode list|get --project-id ID [--episode-id ID]
   taskdock comic episode script --project-id ID --episode-id ID [--chunk-offset N] [--chunk-bytes N]
   taskdock comic episode update-script --project-id ID --episode-id ID (--content TEXT | --file PATH) --expected-revision N
@@ -268,7 +270,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     (
         "novel",
-        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|research|writing-activity|export",
+        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review|research|writing-activity|export|source",
         "小说领域：卷/章节/人物/世界观/引用/调研",
     ),
     (
