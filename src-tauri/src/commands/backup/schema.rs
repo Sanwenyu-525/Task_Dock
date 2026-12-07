@@ -170,8 +170,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // v141：保存作者登记的已发出试读稿本、原反馈与审校来源。
     "novel_beta_read_rounds",
     "novel_beta_read_feedback",
-    // 小说 Phase 5（v112）：连续性运行 → Finding → 证据/状态历史；只含检查结果，
-    // 不复制正文。Finding 依赖章节/场景/项目，恢复顺序排在其依赖之后。
+    "novel_brief_adoptions",
+    // 连续性检查结果不复制正文，Finding 在所属章节、场景和项目之后恢复。
     "novel_continuity_runs",
     "novel_continuity_findings",
     "novel_continuity_finding_evidence",
@@ -1154,8 +1154,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("novel_candidates", "core", "all", 1952, &[], true),
     rule!("novel_beta_read_rounds", "core", "all", 1953, &["workspace_projects"], true),
     rule!("novel_beta_read_feedback", "core", "all", 1954, &["workspace_projects", "novel_beta_read_rounds"], true),
-    // 小说 Phase 5（v112）：运行记录只依赖项目；Finding 依赖项目/章节/场景；
-    // 证据与历史依赖 Finding。顺序与 EXTENDED_TABLES 一致。
+    rule!("novel_brief_adoptions", "core", "all", 1955, &["workspace_projects"], true),
+    // 连续性运行依赖项目；Finding 先于它的证据与状态历史恢复。
     rule!(
         "novel_continuity_runs",
         "core",

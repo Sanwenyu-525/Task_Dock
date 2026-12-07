@@ -13,10 +13,16 @@ use super::novel_exports::{self as business, NovelExportDetail, NovelExportList}
 pub async fn novel_export_create(
     db: State<'_, Arc<Db>>,
     project_id: String,
+    chapter_ids: Option<Vec<String>>,
 ) -> AppResult<NovelExportDetail> {
     let db = Arc::clone(db.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        business::create_export_impl(&db, &project_id, &Principal::local(Source::Ui))
+        business::create_export_scoped_impl(
+            &db,
+            &project_id,
+            &Principal::local(Source::Ui),
+            chapter_ids.as_deref(),
+        )
     })
     .await
     .map_err(|_| AppError::Validation("导出任务未能完成，请检查导出历史".into()))?

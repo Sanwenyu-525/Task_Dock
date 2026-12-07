@@ -3,8 +3,9 @@ import { WorkspacePanel } from "../../../components/ui";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import type { CreativeModuleProps } from "../types";
 import { novelExportCreate, novelExportGet, novelExportList, novelExportOpen } from "./exportIpc";
-import type { NovelExportDetail, NovelExportRecord } from "./exportIpc";
+import type { NovelExportDetail } from "./exportIpc";
 import { NovelBetaReadPanel } from "./NovelBetaReadPanel";
+import { NovelExportSelectionDialog } from "./NovelExportSelectionDialog";
 import { errorText } from "./shared";
 import "./novelTextExport.css";
 
@@ -18,7 +19,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
 } & Partial<Pick<CreativeModuleProps, "navigationRequest" | "onNavigationConsumed" | "navigateTo">>) {
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
-  const [history, setHistory] = useState<{ items: NovelExportRecord[]; total: number } | null>(null);
+  const [history, setHistory] = useState<Awaited<ReturnType<typeof novelExportList>> | null>(null);
   const [listError, setListError] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [detail, setDetail] = useState<NovelExportDetail | null>(null);
@@ -26,14 +27,22 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [selecting, setSelecting] = useState(false);
   const [betaReadEntry, setBetaReadEntry] = useState<{ exportId: string; feedbackId?: string } | null>(null);
   const lock = useRef(false);
   const selection = useRef(0);
   const consumedNavigation = useRef<string | null>(null);
+  const alive = useRef(true);
+  const chapterSelectionAvailable = history?.supportsChapterSelection === true;
   const reload = () => setRefresh(n => n + 1);
   const canChangeExport = useCallback(async () => {
     return betaReadEntry && confirmModuleLeave ? confirmModuleLeave() : true;
   }, [betaReadEntry, confirmModuleLeave]);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; ++selection.current; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -45,9 +54,9 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
     return () => { active = false; };
   }, [projectId, offset, refresh, readGeneration]);
 
-  const create = async () => {
-    if (!(await canChangeExport())) return;
-    if (lock.current) return;
+  const create = async (chapterIds?: string[]) => {
+    if (archived || (chapterIds && (!chapterSelectionAvailable || !chapterIds.length)) || !(await canChangeExport())) return false;
+    if (lock.current) return false;
     lock.current = true;
     ++selection.current;
     setBusy(true);
@@ -56,17 +65,22 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
     setError("");
     setMessage("");
     try {
-      const result = await novelExportCreate(projectId);
+      const result = await novelExportCreate(projectId, chapterIds);
+      if (!alive.current) return false;
       setDetail(result);
       setOffset(0);
       setExpanded(true);
+      setSelecting(false);
+      reload();
       onExported();
       setMessage(`已导出 ${result.record.chapterCount} 章`);
+      return true;
     } catch (cause) {
-      setError(errorText(cause));
+      if (alive.current) setError(errorText(cause));
+      return false;
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   };
 
@@ -116,10 +130,17 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   const record = detail?.record;
   const betaReadOpen = Boolean(record && betaReadEntry?.exportId === record.id);
   return (
-    <WorkspacePanel title="文本导出" subtitle="按卷章目录导出已保存的全书正文，并记录每章版本。"
+    <WorkspacePanel title="文本导出" subtitle="按卷章目录导出全书或所选章节的已保存正文，并记录每章版本。"
       testId="novel-text-export" className="novel-text-export"
-      actions={<button type="button" className="novel-btn" disabled={archived || !hasChapters || busy}
-        onClick={() => void create()}>{busy ? "正在导出…" : "导出全书 TXT"}</button>}>
+      actions={<div className="novel-text-export-tools">
+        <button type="button" className="novel-btn" disabled={archived || !hasChapters || busy}
+          onClick={() => void create()}>{busy ? "正在导出…" : "导出全书 TXT"}</button>
+        <button type="button" className="novel-btn-ghost" disabled={archived || !hasChapters || busy || !chapterSelectionAvailable}
+          onClick={() => { setError(""); setSelecting(true); }}>选择章节导出</button>
+      </div>}>
+      <NovelExportSelectionDialog projectId={projectId} open={selecting} busy={busy} error={error}
+        onClose={() => { setSelecting(false); setError(""); }} onExport={create} />
+      {history && !chapterSelectionAvailable && <p className="novel-meta">当前桌面后端还不支持选章导出。</p>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
       <button type="button" className="novel-pub-link" aria-expanded={expanded}
@@ -140,7 +161,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
             <button type="button" className="novel-text-export-item" aria-pressed={record?.id === item.id}
               disabled={busy || readingId === item.id} onClick={() => void read(item.id)}>
               <strong>{item.fileName}</strong>
-              <span>第 {history.total - offset - index} 次 · {formatLocalizedDateTime(item.createdAt)} · {item.chapterCount} 章</span>
+              <span>第 {history.total - offset - index} 次 · {formatLocalizedDateTime(item.createdAt)} · {item.scopeKind === "selection" ? "选章" : "全书"} · {item.chapterCount} 章</span>
             </button>
           </li>)}
         </ul>}
@@ -152,6 +173,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
         {readingId && <p role="status">正在读取章节版本…</p>}
         {record && detail && <section aria-label="导出详情" className="novel-text-export-detail">
           <h4>{record.fileName}</h4>
+          <p data-testid="novel-export-scope">交付范围：{record.scopeKind === "selection" ? "选章" : "全书"} · {record.chapterCount} 章</p>
           <p className="novel-text-export-path">{record.filePath}</p>
           {record.fileExists ? <div className="novel-text-export-tools">
             <button type="button" className="novel-btn-ghost"
@@ -163,6 +185,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
                 );
               }}>打开 TXT 文件</button>
           </div> : <p>原位置未找到文件，仍可查看导出时的章节版本。</p>}
+          <p className="novel-meta">可登记这份交付稿的试读读者，反馈章节只取自下方实际清单。</p>
           <button type="button" className="novel-btn" aria-expanded={betaReadOpen}
             onClick={async () => {
               if (betaReadOpen && !(await canChangeExport())) return;
@@ -171,10 +194,11 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
           {betaReadOpen && <NovelBetaReadPanel key={record.id} projectId={projectId} archived={archived}
             exportDetail={detail} initialFeedbackId={betaReadEntry?.feedbackId}
             onOpenIssue={navigateTo ? (issueId) => navigateTo({ moduleId: "review", issueId }) : undefined} />}
-          <h4>导出时的章节版本</h4>
-          <ol className="novel-text-export-versions">
-            {detail.chapters.map(chapter => <li key={chapter.chapterId}>
-              <span>{chapter.position + 1}. {chapter.volumeTitle && `${chapter.volumeTitle} / `}{chapter.chapterTitle}</span>
+          <h4>本次交付的实际章节与版本</h4>
+          <p className="novel-meta">稿内序号表示这份交付稿的排列位置；卷名、原章名与版本均保存自导出时。</p>
+          <ol className="novel-text-export-versions" aria-label="本次交付的实际章节与版本">
+            {detail.chapters.map(chapter => <li key={chapter.chapterId} data-export-manifest-chapter-id={chapter.chapterId}>
+              <span>稿内第 {chapter.position + 1} 项 · {chapter.volumeTitle || "未分卷"} / {chapter.chapterTitle}{!chapter.wordCount && " · 空章（0 字）"}</span>
               <strong>v{chapter.revisionNo}</strong>
             </li>)}
           </ol>

@@ -119,6 +119,9 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "scene", Some("reorder")) => ("novel.scene.reorder", "novel.scene"),
         ("novel", "scene", Some("links-set")) => ("novel.scene.links_set", "novel.scene"),
         ("novel", "brief", Some("save")) => ("novel.story_brief.save", "novel.story_brief"),
+        ("novel", "brief", Some("save-with-adoptions")) => {
+            ("novel.story_brief.save_with_adoptions", "novel.story_brief")
+        }
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
         ("novel", "review-round", Some("save")) => {
             ("novel.review_round.save", "novel.review_round")
@@ -210,6 +213,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
                 | "novel.plotline.delete"
                 | "novel.plotline.reorder"
                 | "novel.story_brief.save"
+                | "novel.story_brief.save_with_adoptions"
                 | "novel.project_goal.save"
                 | "novel.continuity.run"
                 | "novel.continuity.ai_import"

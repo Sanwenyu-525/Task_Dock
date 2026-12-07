@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAX_EXPORT_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_SELECTION_BYTES: usize = 256 * 1024;
+
+fn book_scope() -> String {
+    "book".into()
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +17,8 @@ pub struct NovelExportRecord {
     pub file_name: String,
     pub format: String,
     pub encoding: String,
+    #[serde(default = "book_scope")]
+    pub scope_kind: String,
     pub content_sha256: String,
     pub byte_count: i64,
     pub word_count: i64,
@@ -52,4 +59,6 @@ pub struct NovelExportList {
     pub items: Vec<NovelExportRecord>,
     pub total: i64,
     pub truncated: bool,
+    #[serde(default)]
+    pub supports_chapter_selection: bool,
 }

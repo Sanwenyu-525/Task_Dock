@@ -6,6 +6,8 @@ import { Field, TagEditor } from "./shared";
 import { BRIEF_HELP, BRIEF_STATUS_OPTIONS, SpbMetaRow } from "./StoryBriefHelp";
 import { useStoryBriefEditor } from "./useStoryBriefEditor";
 import { BriefNoteExcerpt } from "./BriefNoteExcerpt";
+import { BriefAdoptionHistory } from "./BriefAdoptionHistory";
+import { BRIEF_ADOPTION_FIELDS } from "./storyBriefIpc";
 
 export function BriefForm({
   projectId,
@@ -28,7 +30,7 @@ export function BriefForm({
 }) {
   const {
     draft, setDraft, errors, saving, saveError, editing, beginEdit, discardEdits,
-    dirty, save, conflict, missingVersion,
+    dirty, save, conflict, missingVersion, adoptions, addAdoption, clearAdoption,
   } = useStoryBriefEditor({ projectId, brief, projectName, revision, archived, onSaved, onNotice, onDirtyChange });
 
   if (!brief && !editing) {
@@ -78,8 +80,28 @@ export function BriefForm({
 
       {(saveError || conflict || missingVersion) && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void onSaved()}>重新读取企划（保留草稿）</button>}
 
-      {editing && <BriefNoteExcerpt key={projectId} projectId={projectId} draft={draft}
-        disabled={archived || saving || conflict || missingVersion} onChange={setDraft} onNotice={onNotice} />}
+      <div className="novel-form-actions">
+        {editing && <BriefNoteExcerpt key={`excerpt-${projectId}`} projectId={projectId} draft={draft}
+          disabled={archived || saving || conflict || missingVersion || adoptions.length >= 30}
+          onChange={addAdoption} onNotice={onNotice} />}
+        {brief && <BriefAdoptionHistory key={`adoptions-${projectId}`} projectId={projectId} />}
+      </div>
+      {editing && adoptions.length > 0 && <section className="novel-spb-card" aria-label="待保存的摘录来源">
+        <div className="novel-spb-card-body">
+          <h3>待保存的摘录来源</h3>
+          {adoptions.length >= 30 && <p className="novel-meta">本次最多保存 30 条来源。请先保存企划，再继续摘录。</p>}
+          <ul className="novel-brief-note-list">
+            {adoptions.map((adoption, index) => <li className="novel-brief-adoption-pending" key={index}>
+              <div>
+                <strong>{BRIEF_ADOPTION_FIELDS[adoption.field]} · {adoption.noteTitle || "未命名笔记"}</strong>
+                <p className="novel-meta novel-brief-adoption-preview">{adoption.appliedText}</p>
+                {!draft[adoption.field].includes(adoption.appliedText) && <p className="novel-meta">写入文字已修改</p>}
+              </div>
+              <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => clearAdoption(index)}>仅保留字段文字</button>
+            </li>)}
+          </ul>
+        </div>
+      </section>}
 
       <div className="novel-spb-grid">
         <div className="novel-spb-main">

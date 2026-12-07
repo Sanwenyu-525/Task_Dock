@@ -64,7 +64,7 @@ export async function verifyNovelTextExports({ project, name, workspace, button,
   let desktop;
   await check("从出版页导出，全书文件重开后逐字节一致，每章版本可经 CLI 回读", async () => {
     await button("导出全书 TXT", panel).click();
-    await visible(details.getByRole("heading", { name: "导出时的章节版本" }));
+    await visible(details.getByRole("heading", { name: "本次交付的实际章节与版本" }));
     const items = await desktopList();
     assert.equal(items.total, 1);
     desktop = await desktopGet(items.items[0].id);

@@ -1,4 +1,4 @@
-//! 固定数据目录中的全书 TXT 导出；授权、文件与记录复用同一事务核心。
+//! 固定数据目录中的全书/选章 TXT 导出；授权、文件与记录复用同一事务核心。
 use super::*;
 use crate::commands::novel_exports as business;
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateExportInput {
     pub confirm: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapter_ids: Option<Vec<String>>,
 }
 
 fn database_path(db: &Db) -> AppResult<&std::path::Path> {
@@ -19,15 +21,16 @@ pub fn create_export(
     db: &Db,
     principal: &Principal,
     project: &str,
-    input: CreateExportInput,
+    mut input: CreateExportInput,
     request_id: &str,
     guard: &dyn WriteGuard,
 ) -> AppResult<Value> {
     if !input.confirm {
         return Err(AppError::Validation(
-            "导出全书需明确确认 confirm=true".into(),
+            "导出作品需明确确认 confirm=true".into(),
         ));
     }
+    input.chapter_ids = business::normalize_chapter_ids(input.chapter_ids.as_deref())?;
     let path = database_path(db)?;
     let mut files = business::ExportFileGuard::default();
     let payload = json!({"projectId":project,"input":input});
@@ -43,12 +46,13 @@ pub fn create_export(
         |conn, stacked| {
             let project =
                 resolve_authorized_project(conn, principal, project, DomainKind::Novel, true)?;
-            let record = business::create_export_in_conn(
+            let record = business::create_export_scoped_in_conn(
                 conn,
                 path,
                 &project,
                 principal,
                 Some(request_id),
+                input.chapter_ids.as_deref(),
                 &mut files,
             )?;
             stacked.record_operation(conn, "novel.export", &record.record.id)?;

@@ -2275,7 +2275,6 @@ pub fn run() {
             commands::project_workspace::novel_chapter_save,
             commands::project_workspace::novel_chapter_save_content,
             commands::project_workspace::novel_chapter_delete,
-            // 小说 B2（v59）：人物档案 / 人物关系 / 世界观设定 / 实体→章节引用
             commands::novel_workspace::novel_character_list,
             commands::novel_workspace::novel_character_get,
             commands::novel_workspace::novel_character_save,
@@ -2298,6 +2297,9 @@ pub fn run() {
             commands::novel_story_planning::novel_story_planning_snapshot,
             commands::novel_story_planning::novel_story_planning_summary,
             commands::novel_story_planning::novel_story_brief_save,
+            commands::novel_story_planning::brief_adoptions::novel_story_brief_save_with_adoptions,
+            commands::novel_story_planning::brief_adoptions::novel_story_brief_adoptions_list,
+            commands::novel_story_planning::brief_adoptions::novel_story_brief_adoption_note,
             commands::novel_story_planning::novel_outline_node_save,
             commands::novel_story_planning::novel_outline_chapter_create,
             commands::novel_story_planning::novel_outline_node_delete,
@@ -2324,7 +2326,6 @@ pub fn run() {
             commands::novel_timeline_scene::novel_scene_chapter_impact,
             commands::novel_delete_impact::novel_chapter_delete_impact,
             commands::novel_delete_impact::novel_volume_delete_impact,
-            // 小说 Phase 3（v106）：人物弧光 / 关系阶段 / Story Thread
             commands::novel_arcs_threads::novel_character_arc_snapshot,
             commands::novel_arcs_threads::novel_character_arc_save,
             commands::novel_arcs_threads::novel_character_arc_delete,
@@ -2336,7 +2337,6 @@ pub fn run() {
             commands::novel_arcs_threads::novel_story_thread_save,
             commands::novel_arcs_threads::novel_story_thread_delete,
             commands::novel_arcs_threads::novel_story_thread_links_set,
-            // 小说 Phase 4（v107）：正文版本快照 / 逐行对比 / 恢复 + 审校轮次与问题
             commands::novel_revisions::novel_manuscript_revision_list,
             commands::novel_revisions::novel_manuscript_revision_get,
             commands::novel_revisions::novel_manuscript_revision_create,

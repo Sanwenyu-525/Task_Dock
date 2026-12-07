@@ -282,12 +282,9 @@ export function novelEntityRefReorder(input: {
 }
 
 /** 复用 v58 既有命令：章节摘要列表（引用选择器；不含正文）。 */
-export function novelChapterList(projectId: string) {
+export function novelChapterList(projectId: string, page?: { limit: number; offset: number }) {
   return creativeInvoke<{ chapters: NovelChapterSummary[]; truncated: boolean }>(
-    "novel_chapter_list",
-    {
-      projectId,
-    },
+    "novel_chapter_list", { projectId, ...page },
   );
 }
 

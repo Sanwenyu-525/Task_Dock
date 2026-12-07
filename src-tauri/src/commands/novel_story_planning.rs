@@ -1195,8 +1195,8 @@ pub use snapshots::{
     story_planning_read_impl, story_planning_read_with_outline_impl, story_planning_snapshot_impl,
     story_planning_snapshot_in_conn, story_planning_summary_impl, story_planning_summary_in_conn,
 };
-
 mod brief;
+pub mod brief_adoptions;
 pub use brief::{
     read_story_brief_in_conn, story_brief_revision_in_conn, story_brief_save_checked_impl,
     story_brief_save_impl, story_brief_save_in_conn,

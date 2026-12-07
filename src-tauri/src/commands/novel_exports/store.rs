@@ -10,7 +10,7 @@ use super::files::hydrate_file;
 use super::types::{NovelExportChapter, NovelExportDetail, NovelExportList, NovelExportRecord};
 
 const SELECT: &str = "SELECT id,project_id,project_name,relative_path,file_name,format,encoding,
-    content_sha256,byte_count,word_count,chapter_count,created_by,created_at FROM novel_exports";
+    content_sha256,byte_count,word_count,chapter_count,created_by,created_at,scope_kind FROM novel_exports";
 
 pub(super) fn database_path(db: &Db) -> AppResult<&Path> {
     db.path()
@@ -32,6 +32,7 @@ fn record_from_row(row: &Row<'_>) -> rusqlite::Result<NovelExportRecord> {
         chapter_count: row.get(10)?,
         created_by: row.get(11)?,
         created_at: row.get(12)?,
+        scope_kind: row.get(13)?,
         file_path: String::new(),
         file_exists: false,
     })
@@ -75,6 +76,7 @@ pub fn list_exports_in_conn(
         items,
         total,
         truncated: offset + limit < total,
+        supports_chapter_selection: true,
     })
 }
 
@@ -130,11 +132,11 @@ pub(super) fn insert_record(
     request_actor: &str,
 ) -> AppResult<()> {
     conn.execute("INSERT INTO novel_exports (id,project_id,project_name,relative_path,file_name,
-        format,encoding,content_sha256,byte_count,word_count,chapter_count,created_by,created_at,request_id,request_actor)
-        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+        format,encoding,content_sha256,byte_count,word_count,chapter_count,created_by,created_at,request_id,request_actor,scope_kind)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
         params![record.id,record.project_id,record.project_name,record.relative_path,record.file_name,
             record.format,record.encoding,record.content_sha256,record.byte_count,record.word_count,
-            record.chapter_count,record.created_by,record.created_at,request,request_actor])?;
+            record.chapter_count,record.created_by,record.created_at,request,request_actor,record.scope_kind])?;
     Ok(())
 }
 

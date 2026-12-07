@@ -4,10 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceResourceLink, WorkspaceResourcePage } from "../../../lib/contracts/models";
 import type { NovelStoryBrief } from "./storyPlanning";
 
-const api = vi.hoisted(() => ({ list: vi.fn(), invoke: vi.fn(), save: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), invoke: vi.fn(), save: vi.fn(), saveWithAdoptions: vi.fn() }));
 vi.mock("../../../lib/bridge", async (original) => ({ ...await original<object>(), workspaceResourceList: api.list }));
 vi.mock("../ipc", () => ({ creativeInvoke: api.invoke }));
 vi.mock("./ipc", () => ({ novelStoryBriefSave: api.save }));
+vi.mock("./storyBriefIpc", async (original) => ({ ...await original<object>(), novelStoryBriefSaveWithAdoptions: api.saveWithAdoptions }));
 import { BriefForm } from "./StoryBriefForm";
 
 const brief: NovelStoryBrief = {
@@ -50,8 +51,9 @@ function confirm() { return screen.getByRole("button", { name: "确认追加到�
 beforeEach(() => {
   vi.clearAllMocks();
   api.list.mockResolvedValue(page());
-  api.invoke.mockImplementation((_command, { id }) => Promise.resolve({ id, title: `原文${id}`, content: `完整笔记${id}\n第二段` }));
+  api.invoke.mockImplementation((_command, { id }) => Promise.resolve({ id, title: `原文${id}`, content: `完整笔记${id}\n第二段`, revision: 2 }));
   api.save.mockResolvedValue(brief);
+  api.saveWithAdoptions.mockResolvedValue(brief);
   props.onSaved.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
@@ -59,7 +61,7 @@ afterEach(cleanup);
 it.each([
   ["目标读者", "audience", "原读者"], ["核心卖点", "premise", "原卖点"], ["故事梗概", "synopsis", "原梗概"],
 ])("从编辑入口选择笔记，确认追加%s后沿原版本保存，原笔记和其他字段保留", async (label, field, original) => {
-  const note = { id: "n1", title: "原文n1", content: "原始笔记，保持不变" };
+  const note = { id: "n1", title: "原文n1", content: "原始笔记，保持不变", revision: 8 };
   api.invoke.mockResolvedValue(note);
   render(<BriefForm {...props} />);
   expect(screen.queryByRole("button", { name: "从本书笔记摘录" })).toBeNull();
@@ -82,9 +84,10 @@ it.each([
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(api.save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
-  await waitFor(() => expect(api.save).toHaveBeenCalledWith("p1", expect.objectContaining({
+  await waitFor(() => expect(api.saveWithAdoptions).toHaveBeenCalledWith("p1", expect.objectContaining({
     ...briefDraft(), [field]: combined,
-  }), 3));
+  }), 3, [{ noteId: "n1", linkId: "link-n1", noteRevision: 8, field, sourceExcerpts: [], appliedText: "作者的新结论" }]));
+  expect(api.save).not.toHaveBeenCalled();
   expect(note.content).toBe("原始笔记，保持不变");
   expect(api.invoke).toHaveBeenCalledTimes(1);
 });
@@ -101,6 +104,23 @@ it("空态说明项目设置关联路径，不读取全局或默认笔记", asyn
   expect(api.invoke).not.toHaveBeenCalled();
   expect(confirm().disabled).toBe(true);
   expect(screen.getByRole("button", { name: "刷新关联笔记" })).toBeTruthy();
+});
+
+it("笔记改版导致保存失败时保留草稿及来源，明确移除来源后才走普通保存", async () => {
+  api.saveWithAdoptions.mockRejectedValue(new Error("笔记已更新，请重新确认来源"));
+  start();
+  await selectNote();
+  selectField("核心卖点");
+  writeExcerpt();
+  fireEvent.click(confirm());
+  fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("笔记已更新");
+  expect(screen.getByRole("region", { name: "待保存的摘录来源" }).textContent).toContain("原文n1");
+  expect((screen.getByLabelText(/^核心卖点选填/) as HTMLTextAreaElement).value).toBe("原卖点\n\n作者的新结论");
+  expect(api.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "仅保留字段文字" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
+  await waitFor(() => expect(api.save).toHaveBeenCalledWith("p1", expect.objectContaining({ premise: "原卖点\n\n作者的新结论" }), 3));
 });
 
 it("单页笔记完整呈现长标题并隐藏翻页信息，刷新仍然可用", async () => {
@@ -135,7 +155,7 @@ it("分页保留明确范围，翻页清除选中；列表失败可以重试", a
 it("失效笔记不可选，读取时删除会显示失败并支持原文重试", async () => {
   api.list.mockResolvedValue(page([link("missing", false), link()]));
   api.invoke.mockRejectedValueOnce(new Error("笔记不存在"))
-    .mockResolvedValueOnce({ id: "n1", title: "原文n1", content: "恢复后完整原文" });
+    .mockResolvedValueOnce({ id: "n1", title: "原文n1", content: "恢复后完整原文", revision: 2 });
   start();
   const missing = await screen.findByRole("button", { name: /关联笔记missing/ }) as HTMLButtonElement;
   expect(missing.disabled).toBe(true);
@@ -241,9 +261,9 @@ it("A/B 笔记分别保留结论和目标字段，回切找回各自草稿，确
   expect((screen.getByLabelText(/^目标读者选填/) as HTMLInputElement).value).toBe("原读者；B 的读者判断");
   expect((screen.getByLabelText(/^核心卖点选填/) as HTMLTextAreaElement).value).toBe("原卖点");
   fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
-  await waitFor(() => expect(api.save).toHaveBeenCalledWith("p1", expect.objectContaining({
+  await waitFor(() => expect(api.saveWithAdoptions).toHaveBeenCalledWith("p1", expect.objectContaining({
     audience: "原读者；B 的读者判断", premise: "原卖点", synopsis: "原梗概",
-  }), 3));
+  }), 3, [expect.objectContaining({ noteId: "n2", field: "audience", appliedText: "B 的读者判断" })]));
 });
 
 it("所读笔记 ID 与关联目标不符时阻止确认，重试和回切不污染各自结论", async () => {
@@ -293,7 +313,7 @@ it("取消不会追加或保存，关闭后重开不默认选中也不保留上�
 it("快速换笔记后迟到的原文不覆盖当前选择", async () => {
   const old = deferred<{ id: string; title: string; content: string }>();
   api.list.mockResolvedValue(page([link(), link("n2")]));
-  api.invoke.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ id: "n2", title: "原文n2", content: "第二条" });
+  api.invoke.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ id: "n2", title: "原文n2", content: "第二条", revision: 2 });
   start();
   fireEvent.click(await screen.findByRole("button", { name: "关联笔记n1" }));
   await selectNote("n2");
@@ -343,7 +363,8 @@ it("首次创建可从笔记填写空字段，仍需以零版本保存；刷新�
   writeExcerpt("新卖点");
   fireEvent.click(confirm());
   fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
-  await waitFor(() => expect(api.save).toHaveBeenCalledWith("p1", expect.objectContaining({ premise: "新卖点" }), 0));
+  await waitFor(() => expect(api.saveWithAdoptions).toHaveBeenCalledWith("p1", expect.objectContaining({ premise: "新卖点" }), 0,
+    [expect.objectContaining({ noteId: "n1", field: "premise" })]));
   fireEvent.click(screen.getByRole("button", { name: /创建企划/ }));
   fireEvent.click(screen.getByRole("button", { name: "从本书笔记摘录" }));
   await selectNote();

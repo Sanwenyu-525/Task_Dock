@@ -3,6 +3,47 @@
 use super::*;
 
 #[test]
+fn v142_novel_export_scope_preserves_existing_book_and_manifest() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+    let next = MIGRATIONS.iter().position(|(v, _)| *v == 142).unwrap();
+    apply_migrations(&conn, 0, &MIGRATIONS[..next]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO workspace_projects (id,name,kind,created_at,updated_at)
+         VALUES ('novel','旧稿','novel','2026-12-06','2026-12-06');
+         INSERT INTO novel_exports (id,project_id,project_name,relative_path,file_name,format,
+            encoding,content_sha256,byte_count,word_count,chapter_count,created_by,created_at)
+         VALUES ('old-export','novel','旧稿','old.txt','old.txt','txt','utf-8','hash',20,2,1,'author','2026-12-06');
+         INSERT INTO novel_export_chapters (export_id,project_id,position,chapter_id,chapter_title,
+            revision_id,revision_no,content_sha256,word_count,char_count)
+         VALUES ('old-export','novel',0,'chapter','旧章节','revision',3,'chapter-hash',2,2);",
+    )
+    .unwrap();
+
+    apply_migrations(&conn, 141, &MIGRATIONS[next..=next]).unwrap();
+    let historical: (String, String, i64) = conn
+        .query_row(
+            "SELECT scope_kind, revision_id, revision_no
+         FROM novel_exports JOIN novel_export_chapters ON novel_exports.id = export_id
+         WHERE novel_exports.id = 'old-export'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(historical, ("book".into(), "revision".into(), 3));
+    let version: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 142);
+    assert!(conn
+        .execute(
+            "UPDATE novel_exports SET scope_kind='selection' WHERE id='old-export'",
+            [],
+        )
+        .is_err());
+}
+
+#[test]
 fn v50_agent_links_migration_adds_columns_and_preserves_v49_rows() {
     let dir = std::env::temp_dir().join(format!("td-mig50-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();

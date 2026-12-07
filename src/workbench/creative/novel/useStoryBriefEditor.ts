@@ -3,9 +3,10 @@ import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
 import { novelStoryBriefSave } from "./ipc";
 import { validateStoryBriefDraft, type FieldErrors, type NovelStoryBrief, type StoryBriefDraft } from "./storyPlanning";
+import { novelStoryBriefSaveWithAdoptions, type PendingBriefAdoption } from "./storyBriefIpc";
 import { errorText } from "./shared";
 
-type Session = { draft: StoryBriefDraft; baseline: StoryBriefDraft; revision: number };
+type Session = { draft: StoryBriefDraft; baseline: StoryBriefDraft; revision: number; adoptions: PendingBriefAdoption[] };
 export function useStoryBriefEditor({ projectId, brief, projectName, revision, archived, onSaved, onNotice, onDirtyChange }: {
   projectId: string;
   brief: NovelStoryBrief | null;
@@ -30,7 +31,7 @@ export function useStoryBriefEditor({ projectId, brief, projectName, revision, a
   }, [projectId]);
   const draft = session?.draft ?? baseline;
   const editing = session !== null;
-  const dirty = session !== null && !sameBriefDraft(draft, session.baseline);
+  const dirty = session !== null && (session.adoptions.length > 0 || !sameBriefDraft(draft, session.baseline));
   useEffect(() => { onDirtyChange?.(dirty || saving); }, [dirty, saving, onDirtyChange]);
   const missingVersion = !Number.isSafeInteger(revision) || revision! < 0;
   const conflict = session !== null && session.revision !== revision;
@@ -42,7 +43,7 @@ export function useStoryBriefEditor({ projectId, brief, projectName, revision, a
   }
   function beginEdit() {
     if (archived || missingVersion || pending.current) return;
-    setSession({ draft: baseline, baseline, revision: revision! });
+    setSession({ draft: baseline, baseline, revision: revision!, adoptions: [] });
     setErrors({});
     setSaveError(null);
   }
@@ -58,6 +59,10 @@ export function useStoryBriefEditor({ projectId, brief, projectName, revision, a
       setSaveError("请先修正标红字段");
       return;
     }
+    if (session.adoptions.some((adoption) => !result.value[adoption.field].includes(adoption.appliedText))) {
+      setSaveError("有待保存的摘录文字已修改。请恢复该段文字，或选择「仅保留字段文字」后保存。");
+      return;
+    }
     const scope = lifetime.current;
     const epoch = scope.epoch;
     const valid = () => lifetime.current === scope && scope.epoch === epoch;
@@ -66,10 +71,16 @@ export function useStoryBriefEditor({ projectId, brief, projectName, revision, a
     setSaving(true);
     setSaveError(null);
     try {
-      await novelStoryBriefSave(projectId, result.value, session.revision);
+      if (session.adoptions.length) {
+        const adoptions = session.adoptions.map(({ linkId, noteId, noteRevision, field, sourceExcerpts, appliedText }) =>
+          ({ linkId, noteId, noteRevision, field, sourceExcerpts, appliedText }));
+        await novelStoryBriefSaveWithAdoptions(projectId, result.value, session.revision, adoptions);
+      } else {
+        await novelStoryBriefSave(projectId, result.value, session.revision);
+      }
       if (!valid()) return;
       setSession(null);
-      onNotice("ok", "故事企划已保存");
+      onNotice("ok", session.adoptions.length ? "故事企划与摘录来源已保存" : "故事企划已保存");
       await onSaved();
     } catch (error) {
       if (valid()) setSaveError(errorText(error));
@@ -81,7 +92,15 @@ export function useStoryBriefEditor({ projectId, brief, projectName, revision, a
     }
   }
   return {
-    draft, setDraft: (draft: StoryBriefDraft) => setSession((current) => current ? { ...current, draft } : null),
+    draft,
+    setDraft: (draft: StoryBriefDraft) => setSession((current) => current ? { ...current, draft } : null),
+    addAdoption: (draft: StoryBriefDraft, adoption: PendingBriefAdoption) => setSession((current) => current ? {
+      ...current, draft, adoptions: [...current.adoptions, adoption],
+    } : null),
+    clearAdoption: (index: number) => setSession((current) => current ? {
+      ...current, adoptions: current.adoptions.filter((_, itemIndex) => index !== itemIndex),
+    } : null),
+    adoptions: session?.adoptions ?? [],
     errors, saving, saveError, editing, beginEdit, discardEdits, dirty, save, conflict, missingVersion,
   };
 }

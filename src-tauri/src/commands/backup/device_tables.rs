@@ -102,7 +102,7 @@ pub(crate) fn detach_device_fields(table: &str, row: &mut Map<String, Value>) {
 }
 
 #[cfg(test)]
-mod tests {
+mod novel_source_tests {
     use super::*;
 
     #[test]

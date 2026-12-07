@@ -202,24 +202,173 @@ fn export_cli_response_failure_rolls_back_record_and_new_file() {
             .sum()
     }
     let (dir, db, principal) = export_fixture();
-    let error = novel::create_export(
-        &db,
-        &principal,
-        "cli-novel",
-        novel::CreateExportInput { confirm: true },
-        "response-failed-export",
-        &FailResponse,
-    )
-    .unwrap_err();
-    assert!(error.user_message().contains("模拟响应写入失败"));
+    for chapter_ids in [None, Some(vec!["export-chapter".into()])] {
+        let error = novel::create_export(
+            &db,
+            &principal,
+            "cli-novel",
+            novel::CreateExportInput {
+                confirm: true,
+                chapter_ids,
+            },
+            "response-failed-export",
+            &FailResponse,
+        )
+        .unwrap_err();
+        assert!(error.user_message().contains("模拟响应写入失败"));
+        assert_eq!(
+            novel::list_exports(&db, &principal, "cli-novel", None, None)
+                .unwrap()
+                .1
+                .total,
+            0
+        );
+        assert_eq!(text_file_count(&dir.join("novel-exports")), 0);
+    }
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn export_selection_cli_replays_order_independent_sets_for_registered_and_local_callers() {
+    let (dir, db, principal) = export_fixture();
+    db.with_conn(|conn| {
+        conn.execute("INSERT INTO novel_chapters(id,project_id,title,content,word_count,sort_order,created_at,updated_at)
+            VALUES('export-last','cli-novel','末章','尾稿',2,20,'2026-01-01','2026-01-01'),
+            ('export-excluded','cli-novel','排除章','不交付',3,10,'2026-01-01','2026-01-01')", [])?;
+        Ok(())
+    }).unwrap();
+    for caller in [&principal, &Principal::local(Source::Cli)] {
+        let request = format!(
+            "selection-{}",
+            caller.agent_row_id.as_deref().unwrap_or("local")
+        );
+        let first = create(
+            &db,
+            caller,
+            json!({"confirm":true,"chapterIds":["export-last","export-chapter"]}),
+            &request,
+        )
+        .unwrap();
+        assert_eq!(first["record"]["scopeKind"], "selection");
+        assert_eq!(first["chapters"][0]["chapterId"], "export-chapter");
+        assert_eq!(first["chapters"][1]["chapterId"], "export-last");
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE novel_chapters SET content='后来改写' WHERE id='export-chapter'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let replay = create(
+            &db,
+            caller,
+            json!({"confirm":true,"chapterIds":["export-chapter","export-last"]}),
+            &request,
+        )
+        .unwrap();
+        assert_eq!(first, replay);
+        for input in [
+            json!({"confirm":true}),
+            json!({"confirm":true,"chapterIds":["export-last"]}),
+        ] {
+            assert_eq!(
+                error_code(&create(&db, caller, input, &request).unwrap_err()),
+                "CONFLICT"
+            );
+        }
+        assert!(
+            std::fs::read_to_string(first["record"]["filePath"].as_str().unwrap())
+                .unwrap()
+                .contains("尾稿")
+        );
+    }
+    db.with_read(|conn| {
+        let excluded_snapshots: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE chapter_id='export-excluded'",
+            [],
+            |r| r.get(0),
+        )?;
+        assert_eq!(excluded_snapshots, 0);
+        Ok(())
+    })
+    .unwrap();
     assert_eq!(
         novel::list_exports(&db, &principal, "cli-novel", None, None)
             .unwrap()
             .1
             .total,
-        0
+        2
     );
-    assert_eq!(text_file_count(&dir.join("novel-exports")), 0);
     drop(db);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn export_selection_cli_supports_payload_file_and_rejects_empty_duplicate_and_foreign_ids() {
+    let (dir, db, principal) = export_fixture();
+    db.with_conn(|conn| {
+        conn.execute("INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at) VALUES('other-selection','别的作品','novel','active','2026','2026')", [])?;
+        conn.execute("INSERT INTO novel_chapters(id,project_id,title,content,word_count,created_at,updated_at) VALUES('foreign-chapter','other-selection','私有章节','不导出',3,'2026','2026')", [])?;
+        Ok(())
+    }).unwrap();
+    for input in [
+        json!({"confirm":true,"chapterIds":[]}),
+        json!({"confirm":true,"chapterIds":["export-chapter","export-chapter"]}),
+        json!({"confirm":true,"chapterIds":["missing"]}),
+        json!({"confirm":true,"chapterIds":["export-chapter","foreign-chapter"]}),
+        json!({"confirm":false,"chapterIds":["export-chapter"]}),
+    ] {
+        assert!(create(&db, &principal, input, "invalid-selection").is_err());
+    }
+    assert!(!dir.join("novel-exports").exists());
+    assert!(create(
+        &db,
+        &principal,
+        json!({"confirm":true,"chapterIds":["x".repeat(256 * 1024)]}),
+        "oversized-selection"
+    )
+    .is_err());
+    let payload_path = dir.join("selection.json");
+    std::fs::write(
+        &payload_path,
+        r#"{"confirm":true,"chapterIds":["export-chapter"]}"#,
+    )
+    .unwrap();
+    let result = execute_with_request(
+        &db,
+        &principal,
+        &Cli {
+            json: true,
+            limit: 50,
+            offset: 0,
+            fields: vec![],
+        },
+        vec![
+            "novel".into(),
+            "export".into(),
+            "create".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--payload-file".into(),
+            payload_path.to_str().unwrap().into(),
+        ],
+        "selection-file",
+        &store::NoGuard,
+    )
+    .unwrap();
+    assert_eq!(result.data["record"]["scopeKind"], "selection");
+    assert_eq!(result.data["record"]["chapterCount"], 1);
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn export_legacy_payload_fingerprint_remains_unchanged_when_selection_is_absent() {
+    let input: novel::CreateExportInput = serde_json::from_value(json!({"confirm":true})).unwrap();
+    assert_eq!(
+        serde_json::to_value(input).unwrap(),
+        json!({"confirm":true})
+    );
 }

@@ -1,4 +1,4 @@
-//! 只从本书明确关联的笔记读取原文；作者确认后仅追加到企划草稿。
+//! 只从本书明确关联的笔记读取原文，摘录随企划草稿一起保存。
 import { useEffect, useRef, useState } from "react";
 import { Dialog, Select } from "../../../components/ui";
 import { workspaceResourceList } from "../../../lib/bridge";
@@ -6,17 +6,18 @@ import type { WorkspaceResourceLink, WorkspaceResourcePage } from "../../../lib/
 import { creativeInvoke } from "../ipc";
 import type { CreativeModuleProps } from "../types";
 import type { StoryBriefDraft } from "./storyPlanning";
+import { BRIEF_ADOPTION_FIELDS, type BriefAdoptionField, type PendingBriefAdoption } from "./storyBriefIpc";
 import { Field, errorText } from "./shared";
 import "./briefNoteExcerpt.css";
 
-type ExcerptField = "audience" | "premise" | "synopsis";
-type Note = { id: string; title: string; content: string };
+type Note = { id: string; title: string; content: string; revision: number };
 type NoteRead = { linkId: string; target: string; note?: Note; error?: string };
-type ExcerptDraft = { field: ExcerptField | ""; excerpt: string };
+type ExcerptDraft = { field: BriefAdoptionField | ""; excerpt: string; selections: string[] };
+const EMPTY_EXCERPT: ExcerptDraft = { field: "", excerpt: "", selections: [] };
 const FIELDS = [
-  { value: "audience", label: "目标读者", limit: 200 },
-  { value: "premise", label: "核心卖点", limit: 1000 },
-  { value: "synopsis", label: "故事梗概", limit: 100000 },
+  { value: "audience", label: BRIEF_ADOPTION_FIELDS.audience, limit: 200 },
+  { value: "premise", label: BRIEF_ADOPTION_FIELDS.premise, limit: 1000 },
+  { value: "synopsis", label: BRIEF_ADOPTION_FIELDS.synopsis, limit: 100000 },
 ] as const;
 const PAGE_SIZE = 20;
 
@@ -24,7 +25,7 @@ interface Props {
   projectId: string;
   draft: StoryBriefDraft;
   disabled: boolean;
-  onChange: (draft: StoryBriefDraft) => void;
+  onChange: (draft: StoryBriefDraft, adoption: PendingBriefAdoption) => void;
   onNotice: CreativeModuleProps["onNotice"];
 }
 
@@ -77,8 +78,10 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
     // 不列全局笔记，也不在选择前读取正文。
     void creativeInvoke<Note>("notes_get", { id: selected.target }).then((note) => {
       if (!active) return;
-      setRead(note.id === selected.target ? { linkId: selected.id, target: selected.target, note }
-        : { linkId: selected.id, target: selected.target, error: "返回的笔记与所选来源不一致，请重试读取原文。" });
+      const error = note.id !== selected.target ? "返回的笔记与所选来源不一致，请重试读取原文。"
+        : !Number.isSafeInteger(note.revision) || note.revision < 1 ? "未取得笔记版本，请重试读取原文。" : null;
+      setRead(error ? { linkId: selected.id, target: selected.target, error }
+        : { linkId: selected.id, target: selected.target, note });
     }, (error) => {
       if (active) setRead({ linkId: selected.id, target: selected.target, error: errorText(error) });
     });
@@ -87,28 +90,34 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
 
   const currentRead = selected?.projectId === projectId && selected.kind === "note" && selected.targetExists
     && read?.linkId === selected.id && read.target === selected.target ? read : null;
-  const noteId = currentRead?.note?.id;
-  const { field, excerpt } = noteId && noteDrafts[noteId] ? noteDrafts[noteId] : { field: "" as const, excerpt: "" };
+  const note = currentRead?.note;
+  const noteKey = note ? `${note.id}:${note.revision}` : null;
+  const { field, excerpt, selections } = (noteKey && noteDrafts[noteKey]) || EMPTY_EXCERPT;
   const updateNoteDraft = (update: (current: ExcerptDraft) => ExcerptDraft) => {
-    if (!noteId || disabled || !page) return;
-    setNoteDrafts(current => ({ ...current, [noteId]: update(current[noteId] ?? { field: "", excerpt: "" }) }));
+    if (!noteKey || disabled || !page) return;
+    setNoteDrafts(current => ({ ...current, [noteKey]: update(current[noteKey] ?? EMPTY_EXCERPT) }));
   };
   const selectedText = page && !disabled && selection?.read === currentRead ? selection?.text ?? "" : "";
   const target = FIELDS.find((option) => option.value === field);
   const separator = field === "audience" ? "；" : "\n\n";
-  const addition = field === "audience" ? excerpt.replace(/[\r\n]+/g, "；") : excerpt;
+  const addition = field === "audience" ? excerpt.trim().replace(/[\r\n]+/g, "；") : excerpt.trim();
   const result = field ? `${draft[field]}${draft[field] ? separator : ""}${addition}` : "";
   const length = result.trim().length;
   const tooLong = Boolean(target && length > target.limit);
   const canAppend = !disabled && page && currentRead?.note && target && excerpt.trim() && !tooLong;
+  const overSelectionLimit = selections.length >= 30 ||
+    selections.reduce((total, text) => total + Array.from(text).length, Array.from(selectedText).length) > 20000;
   const changePage = (next: number) => { setSelected(null); setOffset(next); };
 
   return (
     <Dialog open onClose={onClose} title="从本书笔记摘录" size="lg" dismissOnScrim={false} footer={
       <>
         <button type="button" className="btn primary" disabled={!canAppend} onClick={() => {
-          if (!canAppend || !field || !target) return;
-          onChange({ ...draft, [field]: result });
+          if (!canAppend || !field || !target || !note || !selected) return;
+          onChange({ ...draft, [field]: result }, {
+            linkId: selected.id, noteId: note.id, noteRevision: note.revision, noteTitle: note.title,
+            field, sourceExcerpts: selections, appliedText: addition,
+          });
           onNotice("info", `已追加到「${target.label}」草稿，请保存企划。`);
           onClose();
         }}>确认追加到草稿</button>
@@ -116,8 +125,7 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
       </>
     }>
       <div className="novel-spb-card-body">
-        <p className="novel-meta">确认只修改草稿，保存企划后生效。</p>
-        <p className="novel-meta">摘录和目标字段按笔记分别保留，切回后可继续编辑；确认仅追加当前笔记的内容。</p>
+        <p className="novel-meta">保存企划时一起记录当前笔记、当时选中的原文和你实际写入字段的文字。</p>
         {disabled && <p className="novel-banner" role="status">企划当前无法修改，请先处理只读或更新状态。</p>}
         <section aria-label="本书关联笔记">
           <h3>本书关联笔记</h3>
@@ -158,17 +166,21 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
               onSelect={(event) => {
                 const input = event.currentTarget;
                 const text = input.value.slice(input.selectionStart, input.selectionEnd);
-                setSelection(!disabled && text ? { read: currentRead, text } : null);
+                setSelection(!disabled && text.trim() ? { read: currentRead, text } : null);
               }}
               onBlur={(event) => { if (event.relatedTarget !== appendSelectionRef.current) setSelection(null); }} />
           </Field>
-          <button type="button" ref={appendSelectionRef} className="novel-btn-ghost" disabled={!selectedText} onClick={() => {
+          <button type="button" ref={appendSelectionRef} className="novel-btn-ghost" disabled={!selectedText || overSelectionLimit} onClick={() => {
             const input = originalRef.current;
-            if (!selectedText || !input || input.value.slice(input.selectionStart, input.selectionEnd) !== selectedText) return;
-            updateNoteDraft(current => ({ ...current, excerpt: `${current.excerpt}${current.excerpt ? "\n\n" : ""}${selectedText}` }));
+            if (!selectedText || overSelectionLimit || !input || input.value.slice(input.selectionStart, input.selectionEnd) !== selectedText) return;
+            updateNoteDraft(current => ({
+              ...current, excerpt: `${current.excerpt}${current.excerpt ? "\n\n" : ""}${selectedText}`,
+              selections: [...current.selections, selectedText],
+            }));
           }}>追加选中文字</button>
+          {selectedText && overSelectionLimit && <p className="novel-meta" role="status">每条来源最多保留 30 段原文，共 20,000 字。请缩小选区或把摘录分条保存。</p>}
           <Field label="追加到企划字段" htmlFor="brief-note-field">
-            <Select<ExcerptField> id="brief-note-field" ariaLabel="追加到企划字段" value={field} options={FIELDS}
+            <Select<BriefAdoptionField> id="brief-note-field" ariaLabel="追加到企划字段" value={field} options={FIELDS}
               placeholder="请选择字段" disabled={disabled} onChange={field => updateNoteDraft(current => ({ ...current, field }))} />
           </Field>
           <Field label="摘录或我的结论" htmlFor="brief-note-excerpt">
@@ -178,6 +190,11 @@ function BriefNoteExcerptDialog({ projectId, draft, disabled, onChange, onNotice
                 updateNoteDraft(current => ({ ...current, excerpt }));
               }} />
           </Field>
+          {selections.length > 0 && <div className="novel-form-actions">
+            <span className="novel-meta">保留 {selections.length} 段当时选中的原文</span>
+            <button type="button" className="novel-btn-ghost" disabled={disabled}
+              onClick={() => updateNoteDraft(current => ({ ...current, selections: [] }))}>清除原文选区</button>
+          </div>}
           {target && <Field label={`${target.label}追加后预览`} htmlFor="brief-note-result" hint={`${length} / ${target.limit} 字；${field === "audience" ? "单行字段，以中文分号连接，摘录中的换行也转为分号。" : "保留原字段，在末尾另起一段。"}`}>
             <textarea id="brief-note-result" aria-label={`${target.label}追加后预览`} className="novel-textarea" rows={5} readOnly value={result} aria-invalid={tooLong} />
             {tooLong && <span className="novel-field-error" role="alert">追加后超过{target.label}的 {target.limit} 字上限，请自行缩短摘录或选择其他字段；不会截断内容。</span>}

@@ -55,6 +55,27 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("选章交付只列该批次原章和版本，整份稿件反馈不冒称全书且保存为空章关联", async () => {
+  const selection: NovelExportDetail = { record: { ...edition.record, scopeKind: "selection", chapterCount: 1 },
+    chapters: [{ ...edition.chapters[1], position: 0 }],
+  };
+  vi.mocked(api.novelBetaReadFeedbackCreate).mockResolvedValue({ ...original, id: "whole-selection", chapterId: null });
+  render(<NovelBetaReadPanel {...props} exportDetail={selection} />);
+  await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  expect(screen.getByText(/交付范围：选章 · 1 章/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("combobox", { name: "反馈章节" }));
+  expect(screen.getByRole("option", { name: "稿内第 1 项 · 卷二 / 同名 · v8" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /卷一/ })).toBeNull();
+  expect(screen.queryByRole("option", { name: /全书反馈/ })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: "整份交付稿反馈，不绑定章节" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "反馈标题（必填）" }), { target: { value: "整稿节奏" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "反馈原文（必填）" }), { target: { value: "这份选章稿节奏清楚。" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存原始反馈" }));
+  await screen.findByText("原始试读反馈已保存");
+  expect(api.novelBetaReadFeedbackCreate).toHaveBeenCalledExactlyOnceWith("p", "reader-1", null, "整稿节奏", "这份选章稿节奏清楚。");
+  expect(screen.getByRole("region", { name: "试读反馈：转折生硬" }).textContent).toContain("整份交付稿反馈");
+});
+
 it("登记人工交付的副本，按导出卷/顺序/快照区分同名章，保存后可单独转审校", async () => {
   vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [], feedback: [] });
   render(<NovelBetaReadPanel {...props} />);
@@ -67,15 +88,15 @@ it("登记人工交付的副本，按导出卷/顺序/快照区分同名章，�
   expect(api.novelBetaReadRoundCreate).toHaveBeenCalledExactlyOnceWith("p", "export-1", "小林");
   expect(screen.getByRole("combobox", { name: "试读读者" }).textContent).toContain("登记时间");
   fireEvent.click(screen.getByRole("combobox", { name: "反馈章节" }));
-  expect(screen.getByRole("option", { name: "1. 卷一 / 同名 · v3" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("option", { name: "2. 卷二 / 同名 · v8" }));
+  expect(screen.getByRole("option", { name: "稿内第 1 项 · 卷一 / 同名 · v3" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("option", { name: "稿内第 2 项 · 卷二 / 同名 · v8" }));
   fireEvent.change(screen.getByRole("textbox", { name: "反馈标题（必填）" }), { target: { value: original.title } });
   fireEvent.change(screen.getByRole("textbox", { name: "反馈原文（必填）" }), { target: { value: original.body } });
   const save = screen.getByRole("button", { name: "保存原始反馈" });
   fireEvent.click(save); fireEvent.click(save);
   const saved = await screen.findByRole("region", { name: "试读反馈：转折生硬" });
   expect(api.novelBetaReadFeedbackCreate).toHaveBeenCalledExactlyOnceWith("p", "reader-1", "c2", original.title, original.body);
-  expect(within(saved).getByText("2. 卷二 / 同名 · v8")).toBeTruthy();
+  expect(within(saved).getByText("稿内第 2 项 · 卷二 / 同名 · v8")).toBeTruthy();
   expect(api.novelBetaReadFeedbackConvert).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(saved);
   expect(dirtyModuleGuard()).toBeNull();
@@ -220,7 +241,7 @@ it("转审校按当前章节归属筛选轮次，历史卷名只呈现导出版�
   ]));
   render(<NovelBetaReadPanel {...props} />);
   await screen.findByRole("region", { name: "试读反馈：转折生硬" });
-  expect(screen.getByText("1. 卷一 / 同名 · v3")).toBeTruthy();
+  expect(screen.getByText("稿内第 1 项 · 卷一 / 同名 · v3")).toBeTruthy();
   fireEvent.click(screen.getByRole("combobox", { name: "目标审校轮次" }));
   expect(screen.getByRole("option", { name: /现卷复核/ })).toBeTruthy();
   expect(screen.queryByRole("option", { name: /旧卷复核|已结束|场景审校|已失效/ })).toBeNull();

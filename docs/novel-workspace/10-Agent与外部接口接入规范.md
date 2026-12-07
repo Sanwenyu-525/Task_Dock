@@ -544,3 +544,7 @@ CLI使用公共limit入参（默认50），范围外值按各投影上限约束�
 候选保存与立项均检查 `expectedRevision`，跨窗口旧版本返回冲突。立项以原 noteId、项目名、原因和已读版本形成稳定请求摘要；同一成功请求重放只返回原候选，参数变化或再次立项拒绝。任一步失败回滚全链路，重试无需补造项目或清理孤儿数据。v138 将候选表登记到现有 core 备份与恢复顺序，旧备份没有候选段时不生成候选；不修改已发布迁移和 manifest 版本。
 
 Breaking Change: No。聚焦用例位于 `src-tauri/src/commands/novel_candidates/tests.rs`，覆盖版本冲突、原因校验、历史保留、首章与原样稿分离、弱引用、失败重试及跨窗口重复立项。实际执行结果见[立项与重开验收](13-测试验收与质量门禁.md#8-立项前试写与重开)。
+
+## v142 与 v143 增量接口
+
+TXT 导出 `novel export create` 可在原确认载荷中可选传入 `chapterIds`，导出范围固定记录为全书或选章。企划新增 `source-notes`、`source-note`、`save-with-adoptions`、`adoptions` 和 `adoption-note`，按本书关联与主体笔记权限读取来源，保存时同时检查企划及笔记版本。桌面通过三个 `novel_story_brief_*adoption*` 命令保存与回查同一历史。Breaking Change 为 No，原导出和企划保存接口继续支持原调用。

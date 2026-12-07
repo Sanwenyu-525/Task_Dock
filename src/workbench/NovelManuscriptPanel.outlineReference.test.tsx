@@ -5,10 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ novelVolumeList: vi.fn(), novelChapterList: vi.fn(), novelChapterGet: vi.fn(), novelVolumeSave: vi.fn(), novelChapterSave: vi.fn(), novelChapterSaveContent: vi.fn() }));
 const context = vi.hoisted(() => ({ novelCharacterList: vi.fn(), novelWorldviewList: vi.fn(), novelEntityRefList: vi.fn(), novelEntityRefAdd: vi.fn(), novelEntityRefUpdate: vi.fn(), novelEntityRefDelete: vi.fn(), novelEntityRefReorder: vi.fn(), novelStoryPlanningSnapshot: vi.fn() }));
+const adoptions = vi.hoisted(() => ({ novelStoryBriefAdoptionsList: vi.fn() }));
 vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => context);
 vi.mock("../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: () => {} }));
-vi.mock("./creative/novel/NovelSourcesDialog", () => ({ NovelSourcesDialog: () => null }));
+vi.mock("./creative/novel/storyBriefIpc", async (original) => ({ ...await original<object>(), ...adoptions }));
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 
 const chapter = { id: "c2", projectId: "p1", volumeId: null, title: "第二章", wordCount: 6, sortOrder: 1, createdAt: "t", updatedAt: "t", contentSha256: "before" };
@@ -33,10 +34,17 @@ beforeEach(() => {
   context.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
   context.novelEntityRefList.mockResolvedValue({ refs: [], refsRevision: 0 });
   context.novelStoryPlanningSnapshot.mockResolvedValue({ brief: null, nodes: [{ id: "n1", projectId: "p1", parentId: null, nodeKind: "chapter_ref", title: "赴约", summary: "发现信件并决定赴约", status: "planned", targetChapterId: "c2", sortOrder: 1, createdAt: "t", updatedAt: "t" }], plotlines: [], nodePlotlines: [] });
+  adoptions.novelStoryBriefAdoptionsList.mockResolvedValue({ hasMore: false, items: [{
+    id: "adoption", linkId: "link", noteId: "note", noteTitle: "旧港调研", field: "synopsis",
+    sourceExcerpts: ["旧渡口只在潮退时露出来。"], appliedText: "退潮时从旧渡口离开。",
+    noteRevision: 1, briefRevision: 2, createdAt: "2026-12-07T01:00:00", sourceAvailable: false,
+  }] });
 });
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
-it.each([1400, 760])("%ipx 下查看本章大纲后，回正文续写保持原选区、滚动和保存目标", async (width) => {
+const references = [1400, 760].flatMap((width) => ["本章大纲", "企划摘录来源"].map((label) => ({ width, label })));
+
+it.each(references)("$width px 下查看$label 后，回正文续写保持原选区、滚动和保存目标", async ({ width, label }) => {
   const user = userEvent.setup();
   render(<NovelManuscriptPanel projectId="p1" archived={false} onNotice={vi.fn()} initialChapterId="c2" />);
   const textarea = await screen.findByLabelText<HTMLTextAreaElement>("第二章正文");
@@ -46,11 +54,22 @@ it.each([1400, 760])("%ipx 下查看本章大纲后，回正文续写保持原�
   const inspector = document.querySelector("#manuscript-chapter-context") as HTMLElement;
   if (inspector.hidden) fireEvent.click(screen.getByRole("button", { name: "本章资料" }));
   expect(context.novelStoryPlanningSnapshot).not.toHaveBeenCalled();
-  const toggle = screen.getByRole("button", { name: "本章大纲" });
+  expect(adoptions.novelStoryBriefAdoptionsList).not.toHaveBeenCalled();
+  const toggle = screen.getByRole("button", { name: label });
   toggle.focus(); fireEvent.click(toggle);
-  await screen.findByText("发现信件并决定赴约");
+  if (label === "本章大纲") {
+    await screen.findByText("发现信件并决定赴约");
+    expect(adoptions.novelStoryBriefAdoptionsList).not.toHaveBeenCalled();
+  } else {
+    expect(await screen.findByRole("dialog", { name: label })).toBeTruthy();
+    fireEvent.click(await screen.findByText("故事梗概 · 旧港调研"));
+    expect(screen.getByDisplayValue("旧渡口只在潮退时露出来。")).toBeTruthy();
+    expect(adoptions.novelStoryBriefAdoptionsList).toHaveBeenCalledExactlyOnceWith("p1", 12, 0);
+    expect(context.novelStoryPlanningSnapshot).not.toHaveBeenCalled();
+  }
   expect(screen.getByLabelText("第二章正文")).toBe(textarea);
   fireEvent.click(screen.getByRole("button", { name: "回正文续写" }));
+  expect(screen.queryByRole("dialog", { name: "企划摘录来源" })).toBeNull();
   expect(document.activeElement).toBe(textarea);
   expect([textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection, textarea.scrollTop]).toEqual([2, 4, "backward", 184]);
   expect(inspector.hidden).toBe(width === 760);

@@ -93,6 +93,10 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel plotline delete --project-id ID --payload JSON
   taskdock novel brief get --project-id ID
   taskdock novel brief save --project-id ID --payload JSON
+  taskdock novel brief source-notes|adoptions --project-id ID [--limit N --offset N]
+  taskdock novel brief source-note --project-id ID --link-id ID
+  taskdock novel brief save-with-adoptions --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
+  taskdock novel brief adoption-note --project-id ID --adoption-id ID
   taskdock novel planning snapshot --project-id ID
   taskdock novel arc snapshot --project-id ID
   taskdock novel arc get --project-id ID --arc-id ID

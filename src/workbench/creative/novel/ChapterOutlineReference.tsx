@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { BriefAdoptionHistory } from "./BriefAdoptionHistory";
 import { novelStoryPlanningSnapshot } from "./ipc";
 import { errorText } from "./shared";
 import { OUTLINE_NODE_KIND_LABELS, OUTLINE_NODE_STATUS_LABELS, type NovelOutlineNode } from "./storyPlanning";
@@ -12,7 +13,7 @@ interface ChapterOutlineReferenceProps {
   onResumeWriting?: () => void;
 }
 
-/** 只读参照已保存的大纲；按章隔离请求，不参与正文草稿和选区的生命周期。 */
+/** 按章隔离参考视图，查阅大纲和企划来源时保留当前正文草稿。 */
 export function ChapterOutlineReference(props: ChapterOutlineReferenceProps) {
   return <ChapterOutlineReferenceContent key={`${props.projectId}/${props.chapterId}`} {...props} />;
 }
@@ -55,6 +56,7 @@ function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResume
             本章大纲
           </button>
         </h4>
+        {active && <BriefAdoptionHistory projectId={projectId} label="企划摘录来源" onResumeWriting={onResumeWriting} />}
       </header>
       <div id={contentId} className="chapter-outline-content" hidden={!expanded} aria-busy={loading}>
         <p className="chapter-context-hint">已保存的大纲摘要，仅供写作参照；正文保持独立。大纲有改动时可重新读取。</p>

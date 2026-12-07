@@ -54,7 +54,11 @@ pub use outline::{
 mod outline_deletion;
 pub use outline_deletion::{delete_outline_node, preview_outline_deletion, DeleteOutlineInput};
 mod brief;
-pub use brief::{get_brief, save_brief, SaveBriefInput};
+pub use brief::{
+    get_brief, get_brief_adoption_note, get_brief_source_note, list_brief_adoptions,
+    list_brief_source_notes, save_brief, save_brief_with_adoptions, SaveBriefInput,
+    SaveBriefWithAdoptionsInput,
+};
 mod manuscripts;
 mod operations;
 pub use manuscripts::{

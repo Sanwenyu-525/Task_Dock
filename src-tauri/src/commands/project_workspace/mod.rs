@@ -282,8 +282,20 @@ pub fn novel_volume_delete(
 pub fn novel_chapter_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
+    limit: Option<u32>,
+    offset: Option<u32>,
 ) -> AppResult<NovelChapterList> {
-    let (chapters, truncated) = novel_chapter_list_checked_impl(&db, &project_id)?;
+    let (chapters, truncated) = if limit.is_none() && offset.is_none() {
+        novel_chapter_list_checked_impl(&db, &project_id)?
+    } else {
+        let offset = offset.unwrap_or_default();
+        let limit = limit.unwrap_or(200).clamp(1, 1000);
+        db.with_read(|conn| {
+            let (rows, total) = novel::novel_chapter_list_page_in_conn(conn, &project_id, limit, offset)?;
+            let has_more = offset.saturating_add(rows.len() as u32) < total;
+            Ok((rows, has_more))
+        })?
+    };
     Ok(NovelChapterList {
         chapters,
         truncated,

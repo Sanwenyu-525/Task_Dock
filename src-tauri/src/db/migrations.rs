@@ -163,6 +163,14 @@ impl MigrationTable {
                 table.push((139, include_str!("../commands/game_workspace/requirements/schema.sql")));
                 table.push((140, crate::capability::knowledge::MIGRATION_140));
                 table.push((141, crate::commands::novel_beta_read::MIGRATION_SQL));
+                table.push((
+                    142,
+                    include_str!("../commands/novel_exports/scope_migration.sql"),
+                ));
+                table.push((
+                    143,
+                    include_str!("../commands/novel_story_planning/brief_adoptions_migration.sql"),
+                ));
                 table
             });
         TABLE.as_slice()

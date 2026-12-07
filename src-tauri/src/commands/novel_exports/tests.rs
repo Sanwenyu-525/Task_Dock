@@ -16,6 +16,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 mod failures;
+mod selection;
 
 struct Scratch(PathBuf);
 impl Scratch {
@@ -104,6 +105,7 @@ fn utf8_export_uses_volume_order_and_preserves_body_bytes() {
     assert_eq!(export.chapters[0].content_sha256, content_hash(body));
     assert_eq!(export.record.encoding, "utf-8");
     assert_eq!(export.record.format, "txt");
+    assert_eq!(export.record.scope_kind, "book");
     assert!(export.record.file_exists);
     assert!(fs::canonicalize(&export.record.file_path)
         .unwrap()

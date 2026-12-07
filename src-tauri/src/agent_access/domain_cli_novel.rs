@@ -1,5 +1,7 @@
 //! 小说 CLI 静态分发，复用统一参数解析与领域用例。
 use super::*;
+#[path = "domain_cli_novel_brief.rs"]
+mod brief_cli;
 #[path = "domain_cli_novel_arcs.rs"]
 mod arcs_cli;
 #[path = "domain_cli_novel_continuity.rs"]
@@ -36,6 +38,11 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if sub == "brief" && action != "get" && action != "save" {
+        return brief_cli::execute(
+            db, principal, &project, &action, args, request_id, limit, offset, guard,
+        );
+    }
     if sub == "export" {
         return exports_cli::execute(db, principal, &project, &action, args, request_id, limit, offset, guard);
     }

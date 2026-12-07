@@ -18,7 +18,7 @@ import "./novelBetaRead.css";
 
 type ExportChapter = NovelExportDetail["chapters"][number];
 const chapterLabel = (chapter: ExportChapter) =>
-  `${chapter.position + 1}. ${chapter.volumeTitle || "未分卷"} / ${chapter.chapterTitle} · v${chapter.revisionNo}`;
+  `稿内第 ${chapter.position + 1} 项 · ${chapter.volumeTitle || "未分卷"} / ${chapter.chapterTitle} · v${chapter.revisionNo}`;
 
 function eligibleRound(round: NovelReviewRound, feedback: BetaReadFeedback, chapters: NovelChapterSummary[], projectId: string) {
   if (round.projectId !== projectId || !round.scopeValid || !["planned", "active"].includes(round.status)) return false;
@@ -169,6 +169,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   return <WorkspacePanel title="发布前试读" subtitle="登记已人工交付的导出副本，保存原始意见，再转为审校问题。"
     testId="novel-beta-read" className="novel-beta-read" bodyClassName="novel-beta-read-content">
     <p className="novel-meta">试读版本：{exportDetail.record.fileName} · 导出于 {formatLocalizedDateTime(exportDetail.record.createdAt)}</p>
+    <p className="novel-meta">交付范围：{exportDetail.record.scopeKind === "selection" ? "选章" : "全书"} · {exportDetail.record.chapterCount} 章。稿内序号只表示这份交付稿的顺序，原章名保持不变。</p>
     <p className="novel-meta">登记只保存在本项目中，请自行把这一版文件交给读者。</p>
     {archived && <p role="status">项目已归档，试读记录只读。</p>}
     {busy && !roundDialog && <p role="status">正在保存试读记录…</p>}
@@ -194,7 +195,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
         <Field label="反馈原文（必填）"><textarea className="novel-textarea" value={body} disabled={disabled} rows={4}
           onChange={event => setBody(event.target.value)} /></Field>
         <Field label="反馈章节（选填）"><Select ariaLabel="反馈章节" value={chapterId} disabled={disabled} block
-          options={[{ value: "", label: "全书反馈，不绑定章节" }, ...exportDetail.chapters.map(chapter => ({ value: chapter.chapterId, label: chapterLabel(chapter) }))]}
+          options={[{ value: "", label: "整份交付稿反馈，不绑定章节" }, ...exportDetail.chapters.map(chapter => ({ value: chapter.chapterId, label: chapterLabel(chapter) }))]}
           onChange={setChapterId} /></Field>
         <p className="novel-meta">章节和版本来自这次导出，保存后保留原始内容；后续处理记录在审校问题中。</p>
         <div className="novel-beta-read-actions">
@@ -213,7 +214,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
         </li>)}</ul>}
         {selected && <section className="novel-beta-read-detail" aria-label={`试读反馈：${selected.title}`} tabIndex={-1} ref={detailRef}>
           <h4>{selected.title}</h4><p className="novel-meta">记录时间 {formatLocalizedDateTime(selected.createdAt)}</p>
-          <p>{!selected.chapterId ? "全书反馈" : manifestChapter ? chapterLabel(manifestChapter) : "此章节不在当前导出清单中"}</p>
+          <p>{!selected.chapterId ? "整份交付稿反馈" : manifestChapter ? chapterLabel(manifestChapter) : "此章节不在当前导出清单中"}</p>
           <p className="novel-beta-read-body">{selected.body}</p>
           {selected.issueId ? <div className="novel-beta-read-actions">
             <p>{selected.issueAvailable ? `已关联审校问题${linkedIssue ? `：${linkedIssue.title}（${REVIEW_ISSUE_STATUS_LABELS[linkedIssue.status]}）` : ""}` : "关联审校问题已不可用，原始反馈仍保留。"}</p>
