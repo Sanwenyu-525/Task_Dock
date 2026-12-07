@@ -35,6 +35,23 @@ pub fn story_brief_save_checked_impl(
     let actor = crate::agent_access::Principal::local(crate::agent_access::Source::Ui);
     db.with_transaction(|conn| story_brief_save_in_conn(conn, project, draft, expected, &actor))
 }
+
+fn validate_brief_paragraphs(value: &str, field: &str, max_chars: usize) -> AppResult<String> {
+    let normalized = value.trim().replace("\r\n", "\n").replace('\r', "\n");
+    if normalized.chars().count() > max_chars {
+        return Err(AppError::Validation(format!(
+            "{field}超过 {max_chars} 字符"
+        )));
+    }
+    if normalized
+        .chars()
+        .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t'))
+    {
+        return Err(AppError::Validation(format!("{field}含非法控制字符")));
+    }
+    Ok(normalized)
+}
+
 pub fn story_brief_save_in_conn(
     conn: &Connection,
     project_id: &str,
@@ -48,10 +65,10 @@ pub fn story_brief_save_in_conn(
     }
     let title = validate_text(&draft.title, "作品名", MAX_TITLE_CHARS, false)?;
     let audience = validate_text(&draft.audience, "目标读者", MAX_TITLE_CHARS, true)?;
-    let premise = validate_text(&draft.premise, "一句话创意", MAX_SHORT_TEXT_CHARS, true)?;
+    let premise = validate_brief_paragraphs(&draft.premise, "核心卖点", MAX_SHORT_TEXT_CHARS)?;
     let logline = validate_text(&draft.logline, "Logline", MAX_SHORT_TEXT_CHARS, true)?;
     let theme = validate_text(&draft.theme, "主题", MAX_SHORT_TEXT_CHARS, true)?;
-    let synopsis = validate_text(&draft.synopsis, "故事梗概", MAX_SYNOPSIS_CHARS, true)?;
+    let synopsis = validate_brief_paragraphs(&draft.synopsis, "故事梗概", MAX_SYNOPSIS_CHARS)?;
     let tone = validate_text(&draft.tone, "基调", MAX_TITLE_CHARS, true)?;
     let pov = validate_text(&draft.pov_strategy, "视角策略", MAX_TITLE_CHARS, true)?;
     let tense = validate_text(&draft.tense, "叙事时态", MAX_TITLE_CHARS, true)?;
