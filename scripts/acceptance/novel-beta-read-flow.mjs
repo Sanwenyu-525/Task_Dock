@@ -35,12 +35,13 @@ export async function seedBetaReadFlow(main) {
   const { items } = await invoke(main, "novel_export_list", { projectId });
   const oldIndex = items.findIndex((item) => item.id === old.record.id);
   assert.notEqual(oldIndex, -1);
-  const reviewRound = await invoke(main, "novel_review_round_save", { projectId, draft: { name: roundName } });
-  return { projectId, otherChapterId, chapterId, oldExportId: old.record.id, oldRevisionId: exported.revisionId, oldOrdinal: items.length - oldIndex, reviewRoundId: reviewRound.id };
+  const review = await invoke(main, "novel_review_snapshot", { projectId });
+  assert.deepEqual(review.rounds, [], "默认场景必须由用户界面创建首个审校轮次");
+  return { projectId, otherChapterId, chapterId, oldExportId: old.record.id, oldRevisionId: exported.revisionId, oldOrdinal: items.length - oldIndex };
 }
 
 export async function verifyBetaReadFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace,
-  projectId, otherChapterId, chapterId, oldExportId, oldRevisionId, oldOrdinal, reviewRoundId }) {
+  projectId, otherChapterId, chapterId, oldExportId, oldRevisionId, oldOrdinal }) {
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const exportPanel = () => workspace.getByTestId("novel-text-export");
   const betaRead = () => workspace.getByTestId("novel-beta-read");
@@ -49,7 +50,7 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
   const issue = (id) => readDb("SELECT id,round_id,chapter_id,revision_id,status FROM novel_review_issues WHERE project_id=? AND id=?", projectId, id);
   const capture = async (label) => {
     const screenshot = `beta-read-${label}.png`;
-    await workspace.screenshot({ path: path.join(runDir, screenshot) });
+    await workspace.screenshot({ path: path.join(runDir, screenshot), animations: "disabled" });
     return screenshot;
   };
   const openOldExport = async () => {
@@ -82,6 +83,7 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
   };
   let feedbackId;
   let issueId;
+  let reviewRoundId;
 
   await check("从旧导出登记试读并保存两条独立反馈，同名章节按卷和历史版本区分", async () => {
     await openOldExport();
@@ -96,14 +98,53 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     assert.notEqual(feedback().chapter_id, otherChapterId);
     assert.equal(feedback().round_id, registered.id);
     feedbackId = feedback().id;
-    await saveFeedback(deferredTitle, "可等全书再核对叙述节奏。", "全书反馈，不绑定章节");
+    await saveFeedback(deferredTitle, "可等全书再核对叙述节奏。", /^(整份交付稿|全书)反馈，不绑定章节$/);
     assert.equal(feedback(deferredTitle).issue_id, null);
     return { exportId: oldExportId, feedbackId, screenshot: await capture("captured") };
   });
 
-  await check("作者只转换选中的反馈，审校问题绑定原发出 v1，重复请求沿用原问题", async () => {
+  await check("首份反馈没有审校轮次时原位创建并选中，原导出与选中反馈保持不变", async () => {
     await betaRead().getByRole("button", { name: new RegExp(feedbackTitle) }).click();
-    await select("目标审校轮次", new RegExp(roundName));
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    assert.equal(readDb("SELECT count(*) AS count FROM novel_review_rounds WHERE project_id=?", projectId).count, 0);
+    const target = betaRead().getByRole("combobox", { name: "目标审校轮次", exact: true });
+    assert.equal(await target.isEnabled(), false);
+    assert.equal(await button("转为审校问题", detail()).isEnabled(), false);
+    await button("新建审校轮次", detail()).click();
+    const dialog = workspace.getByRole("dialog", { name: "新建审校轮次", exact: true });
+    await visible(dialog);
+    await visible(dialog.getByText(/试读稿来源：.*第二卷 \/ 回声 · v1/));
+    const name = dialog.getByRole("textbox", { name: "轮次名称", exact: true });
+    await until(() => name.evaluate(node => node === document.activeElement), "打开表单后键盘焦点在轮次名称");
+    await name.fill(roundName);
+    await until(() => button("创建并选中", dialog).isEnabled(), "可以提交新的审校轮次");
+    const formScreenshot = await capture("review-round-form");
+    await name.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
+    const created = await until(() => readDb(
+      "SELECT id,project_id,name,scope_kind,scope_chapter_id,status FROM novel_review_rounds WHERE project_id=? AND name=?",
+      projectId, roundName), "从原反馈原位创建审校轮次");
+    reviewRoundId = created.id;
+    assert.equal(created.project_id, projectId);
+    assert.equal(created.scope_kind, "chapter");
+    assert.equal(created.scope_chapter_id, chapterId);
+    assert.equal(created.status, "planned");
+    assert.equal(readDb("SELECT count(*) AS count FROM novel_review_rounds WHERE project_id=?", projectId).count, 1);
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    await until(async () => (await target.textContent()).includes(roundName), "新轮次已自动选中，无需重新挑选");
+    assert.equal(await button("转为审校问题", detail()).isEnabled(), true);
+    assert.equal(feedback().id, feedbackId);
+    assert.equal(feedback().chapter_id, chapterId);
+    assert.equal(feedback().body, originalFeedback);
+    assert.equal(feedback().issue_id, null);
+    assert.equal(feedback(deferredTitle).issue_id, null);
+    assert.equal(readDb("SELECT export_id FROM novel_beta_read_rounds WHERE id=? AND project_id=?",
+      feedback().round_id, projectId).export_id, oldExportId);
+    return { feedbackId, reviewRoundId, exportId: oldExportId, scopeChapterId: chapterId,
+      screenshots: [formScreenshot, await capture("created-review-round")] };
+  });
+
+  await check("作者只转换选中的反馈，审校问题绑定原发出 v1，重复请求沿用原问题", async () => {
     await button("转为审校问题", detail()).click();
     issueId = await until(() => feedback()?.issue_id, "原始反馈与审校问题关联已提交");
     const linked = issue(issueId);
@@ -142,6 +183,8 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await visible(betaRead().getByRole("button", { name: new RegExp(deferredTitle) }));
     assert.equal(feedback().id, feedbackId);
     assert.equal(feedback().issue_id, issueId);
+    assert.equal(issue(issueId).round_id, reviewRoundId);
+    assert.equal(readDb("SELECT count(*) AS count FROM novel_review_rounds WHERE project_id=?", projectId).count, 1);
     await button("打开关联审校问题", detail()).click();
     await visible(workspace.locator(".novel-rv-detail").getByRole("heading", { name: feedbackTitle, exact: true }));
     return { feedbackId, issueId, previousPid: restart.previousPid, pid: restart.pid, screenshot: await capture("reopened") };

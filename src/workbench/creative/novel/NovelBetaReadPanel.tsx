@@ -2,14 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Select, WorkspacePanel } from "../../../components/ui";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import { useModuleGuard } from "../../../lib/moduleGuard";
+import { BetaReadReviewRoundDialog } from "./BetaReadReviewRoundDialog";
 import {
   novelBetaReadFeedbackConvert, novelBetaReadFeedbackCreate, novelBetaReadRoundCreate, novelBetaReadSnapshot,
   type BetaReadFeedback, type BetaReadSnapshot,
 } from "./betaReadIpc";
 import type { NovelExportDetail } from "./exportIpc";
 import { novelChapterList } from "./ipc";
-import { novelReviewSnapshot } from "./reviewIpc";
-import { REVIEW_ISSUE_STATUS_LABELS, REVIEW_ROUND_STATUS_LABELS, type NovelReviewRound, type NovelReviewSnapshot } from "./revisionsReview";
+import { novelReviewRoundSave, novelReviewSnapshot } from "./reviewIpc";
+import { REVIEW_ISSUE_STATUS_LABELS, REVIEW_ROUND_STATUS_LABELS, type NovelReviewRound, type NovelReviewRoundDraft,
+  type NovelReviewSnapshot } from "./revisionsReview";
 import { errorText, Field } from "./shared";
 import type { NovelChapterSummary } from "./types";
 import "./novelBetaRead.css";
@@ -28,13 +30,12 @@ function eligibleRound(round: NovelReviewRound, feedback: BetaReadFeedback, chap
 }
 
 /** 父层确认离开草稿后，按 projectId/exportId 挂载对应的不可变导出版本。 */
-export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialFeedbackId, onOpenIssue, onOpenReview }: {
+export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialFeedbackId, onOpenIssue }: {
   projectId: string;
   exportDetail: NovelExportDetail;
   archived: boolean;
   initialFeedbackId?: string;
   onOpenIssue?: (issueId: string) => void;
-  onOpenReview?: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<BetaReadSnapshot | null>(null);
   const [review, setReview] = useState<NovelReviewSnapshot | null>(null);
@@ -50,6 +51,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const [body, setBody] = useState("");
   const [chapterId, setChapterId] = useState("");
   const [reviewRoundId, setReviewRoundId] = useState("");
+  const [roundDialog, setRoundDialog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [message, setMessage] = useState("");
@@ -61,7 +63,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const consumedTarget = useRef("");
   const exportId = exportDetail.record.id;
   const draftDirty = Boolean(title || body || chapterId);
-  const dirty = Boolean(reader || draftDirty);
+  const dirty = Boolean(reader || draftDirty || roundDialog);
   const rounds = snapshot?.rounds.filter(row => row.projectId === projectId && row.exportId === exportId) ?? [];
   const selectedRoundId = rounds.some(row => row.id === roundId) ? roundId : rounds[0]?.id ?? "";
   const feedback = snapshot?.feedback.filter(row => row.projectId === projectId && row.roundId === selectedRoundId) ?? [];
@@ -116,7 +118,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
 
   const clearFeedbackDraft = () => { setTitle(""); setBody(""); setChapterId(""); };
   useModuleGuard({ id: `novel-beta-read:${projectId}:${exportId}`, label: "试读登记与反馈草稿", dirty: dirty || busy,
-    discard: () => { if (!lock.current) { setReader(""); clearFeedbackDraft(); } },
+    discard: () => { if (!lock.current) { setReader(""); clearFeedbackDraft(); setRoundDialog(false); } },
   });
 
   async function write(action: () => Promise<void>) {
@@ -138,6 +140,19 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     setSnapshot(old => old && { ...old, feedback: [...old.feedback, result] });
     clearFeedbackDraft(); setFeedbackId(result.id); setFocusId(result.id); setMessage("原始试读反馈已保存");
   });
+
+  const createReviewRound = (draft: NovelReviewRoundDraft) => {
+    if (!selected?.sourceAvailable || selected.issueId || !review) return;
+    void write(async () => {
+      const round = await novelReviewRoundSave(projectId, draft);
+      if (!alive.current) return;
+      setReview(old => old && { ...old, rounds: [...old.rounds, round] });
+      setReviewRoundId(round.id);
+      setFocusId(selected.id);
+      setRoundDialog(false);
+      setMessage(`已创建并选中「${round.name}」`);
+    });
+  };
   const convert = () => {
     if (!selected || selected.issueId || !selectedReviewRoundId || !selected.sourceAvailable) return;
     void write(async () => {
@@ -156,9 +171,9 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     <p className="novel-meta">试读版本：{exportDetail.record.fileName} · 导出于 {formatLocalizedDateTime(exportDetail.record.createdAt)}</p>
     <p className="novel-meta">登记只保存在本项目中，请自行把这一版文件交给读者。</p>
     {archived && <p role="status">项目已归档，试读记录只读。</p>}
-    {busy && <p role="status">正在保存试读记录…</p>}
+    {busy && !roundDialog && <p role="status">正在保存试读记录…</p>}
     {message && <p role="status">{message}</p>}
-    {actionError && <p role="alert">{actionError} 请保留输入后重试原操作。</p>}
+    {actionError && !roundDialog && <p role="alert">{actionError} 请保留输入后重试原操作。</p>}
     {loadError && <p role="alert">试读记录读取失败：{loadError} <button type="button" className="novel-pub-link" onClick={() => void reload()}>重试读取试读记录</button></p>}
     {loading && <p role="status">正在读取试读记录…</p>}
     <form className="novel-beta-read-form" aria-label="登记试读副本" onSubmit={event => { event.preventDefault(); void saveRound(); }}>
@@ -213,15 +228,23 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
               disabled={disabled || !selected.sourceAvailable || !eligible.length}
               options={eligible.map(row => ({ value: row.id, label: `第 ${row.roundNo} 轮 ${row.name}（${REVIEW_ROUND_STATUS_LABELS[row.status]}）` }))}
               placeholder="没有可用的审校轮次" onChange={setReviewRoundId} /></Field>
-            {!reviewError && !eligible.length && <p className="novel-meta">没有范围匹配且未结束的审校轮次。已保存反馈会保留，可先去创建轮次再回来。</p>}
+            {!reviewError && !eligible.length && <p className="novel-meta">没有范围匹配且未结束的审校轮次。创建一个轮次后，可以继续处理这条反馈。</p>}
             <div className="novel-beta-read-actions">
               <button type="button" className="novel-btn" disabled={disabled || !selected.sourceAvailable || !selectedReviewRoundId} onClick={convert}>转为审校问题</button>
-              {onOpenReview && <button type="button" className="novel-btn-ghost" disabled={archived || busy} onClick={onOpenReview}>前往审校创建轮次</button>}
+              <button type="button" className="novel-btn-ghost" disabled={disabled || !selected.sourceAvailable || !review}
+                onClick={() => { setActionError(""); setRoundDialog(true); }}>新建审校轮次</button>
               <button type="button" className="novel-pub-link" disabled={busy || loading} onClick={() => void reload()}>刷新审校轮次</button>
             </div>
           </div>}
         </section>}
       </div>
     </>}
+    {roundDialog && selected && <BetaReadReviewRoundDialog
+      chapter={selected.chapterId ? { id: selected.chapterId,
+        title: chapters.find(chapter => chapter.id === selected.chapterId && chapter.projectId === projectId)?.title
+          ?? manifestChapter?.chapterTitle ?? "当前反馈章节" } : null}
+      source={manifestChapter ? chapterLabel(manifestChapter) : undefined}
+      busy={busy} error={actionError} onClose={() => { setRoundDialog(false); setActionError(""); }}
+      onSave={createReviewRound} />}
   </WorkspacePanel>;
 }

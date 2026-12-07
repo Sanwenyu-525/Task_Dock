@@ -12,10 +12,10 @@ const PAGE_SIZE = 10;
 
 /** 父组件按 projectId 挂载，迟到的历史查询不能替换新选择或新导出。 */
 export function NovelTextExportPanel({ projectId, archived, hasChapters, readGeneration, onExported,
-  navigationRequest, onNavigationConsumed, navigateTo, switchModule, confirmModuleLeave }: {
+  navigationRequest, onNavigationConsumed, navigateTo, confirmModuleLeave }: {
   projectId: string; archived: boolean; hasChapters: boolean; readGeneration: number; onExported: () => void;
   confirmModuleLeave?: () => Promise<boolean>;
-} & Partial<Pick<CreativeModuleProps, "navigationRequest" | "onNavigationConsumed" | "navigateTo" | "switchModule">>) {
+} & Partial<Pick<CreativeModuleProps, "navigationRequest" | "onNavigationConsumed" | "navigateTo">>) {
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [history, setHistory] = useState<{ items: NovelExportRecord[]; total: number } | null>(null);
@@ -170,8 +170,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
             }}>{betaReadOpen ? "收起试读反馈" : "试读反馈"}</button>
           {betaReadOpen && <NovelBetaReadPanel key={record.id} projectId={projectId} archived={archived}
             exportDetail={detail} initialFeedbackId={betaReadEntry?.feedbackId}
-            onOpenIssue={navigateTo ? (issueId) => navigateTo({ moduleId: "review", issueId }) : undefined}
-            onOpenReview={switchModule ? () => { void switchModule("review"); } : undefined} />}
+            onOpenIssue={navigateTo ? (issueId) => navigateTo({ moduleId: "review", issueId }) : undefined} />}
           <h4>导出时的章节版本</h4>
           <ol className="novel-text-export-versions">
             {detail.chapters.map(chapter => <li key={chapter.chapterId}>

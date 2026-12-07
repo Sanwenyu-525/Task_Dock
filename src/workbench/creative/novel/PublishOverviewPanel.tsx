@@ -602,7 +602,7 @@ export function PublishOverviewPanel({
           </WorkspacePanel>
 
           <NovelTextExportPanel key={projectId} projectId={projectId} archived={archived}
-            {...{ navigationRequest, onNavigationConsumed, navigateTo, switchModule, confirmModuleLeave }}
+            {...{ navigationRequest, onNavigationConsumed, navigateTo, confirmModuleLeave }}
             hasChapters={chapters.length > 0} readGeneration={readGeneration} onExported={() => {
               if (projectRef.current === projectId) setReadGeneration(n => n + 1);
             }} />

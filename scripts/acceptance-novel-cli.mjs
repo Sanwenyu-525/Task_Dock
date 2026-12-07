@@ -119,7 +119,8 @@ if (values["continuity-objects-only"]) {
 }
 if (values["beta-read-flow-only"]) {
   const sources = ["src/workbench/ProjectWorkspacePanel.tsx", "src/workbench/creative/types.ts",
-    ...["NovelBetaReadPanel.tsx", "NovelTextExportPanel.tsx", "PublishOverviewPanel.tsx", "ReviewIssueBetaReadSource.tsx", "ReviewPanel.tsx", "betaReadIpc.ts"].map((file) => "src/workbench/creative/novel/" + file),
+    ...["BetaReadReviewRoundDialog.tsx", "NovelBetaReadPanel.tsx", "NovelTextExportPanel.tsx", "PublishOverviewPanel.tsx",
+      "ReviewIssueBetaReadSource.tsx", "ReviewPanel.tsx", "betaReadIpc.ts", "reviewIpc.ts"].map((file) => "src/workbench/creative/novel/" + file),
     ...["convert.rs", "schema.sql", "sources.rs", "store.rs", "writes.rs"].map((file) => "src-tauri/src/commands/novel_beta_read/" + file),
     "scripts/acceptance-novel-cli.mjs", "scripts/acceptance/novel-beta-read-flow.mjs"];
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
