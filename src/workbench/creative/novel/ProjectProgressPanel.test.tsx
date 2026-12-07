@@ -358,10 +358,18 @@ describe("ProjectProgressPanel 局部失败降级", () => {
     await waitFor(() => expect(planPanel.textContent).toContain("构思阶段"));
   });
 
-  it("辅助来源返回 null 时按局部失败降级，主统计区域照常渲染且不抛错", async () => {
+  it.each([
+    ["快照为空", null, false],
+    ["未填写企划", { brief: null, nodes: [], plotlines: [], nodePlotlines: [] }, true],
+    ["未填写题材", { brief: { genre: [] }, nodes: [], plotlines: [], nodePlotlines: [] }, true],
+    ["快照缺少企划字段", {}, false],
+    ["题材类型错误", { brief: { genre: "体育" } }, false],
+    ["IPC 拒绝", new Error("企划库忙"), false],
+  ])("题材%s时区分未填写与失败，其他空辅助来源局部降级", async (_name, snapshot, isEmpty) => {
     api.novelChapterList.mockResolvedValue(null);
     api.novelScenePlanningSnapshot.mockResolvedValue(null);
-    api.novelStoryPlanningSnapshot.mockResolvedValue(null);
+    if (snapshot instanceof Error) api.novelStoryPlanningSnapshot.mockRejectedValue(snapshot);
+    else api.novelStoryPlanningSnapshot.mockResolvedValue(snapshot);
     bridgeApi.workspaceItemList.mockResolvedValue(null);
     bridgeApi.projectHubGetProject.mockResolvedValue(null);
 
@@ -380,7 +388,16 @@ describe("ProjectProgressPanel 局部失败降级", () => {
 
     const planPanel = screen.getByTestId("progress-plan");
     expect(planPanel.textContent).toContain("计划快照返回为空");
-    expect(screen.getByText(/题材读取失败/)).toBeTruthy();
+    const genreRegion = document.querySelector(".novel-prog-hero-genre") as HTMLElement;
+    if (isEmpty) {
+      expect(genreRegion.textContent).toBe("题材暂未提供");
+      expect(within(genreRegion).queryByRole("button", { name: "重试" })).toBeNull();
+    } else {
+      expect(genreRegion.textContent).toContain("题材读取失败");
+      api.novelStoryPlanningSnapshot.mockResolvedValue({ brief: null, nodes: [], plotlines: [], nodePlotlines: [] });
+      fireEvent.click(within(genreRegion).getByRole("button", { name: "重试" }));
+      await waitFor(() => expect(genreRegion.textContent).toBe("题材暂未提供"));
+    }
   });
 });
 
@@ -419,26 +436,13 @@ describe("ProjectProgressPanel 计划摘要（只读）", () => {
 });
 
 describe("ProjectProgressPanel 首载与后台刷新", () => {
-  it("主数据首次读取失败时可见错误与重试，重试后重新加载", async () => {
-    api.novelOverviewStats.mockRejectedValue(new Error("数据库不可用"));
+  it.each([new Error("数据库不可用"), new Error("主库不可用"), null])("主数据首次读取失败（%s）时保留框架与辅助请求，可重试", async (result) => {
+    if (result instanceof Error) api.novelOverviewStats.mockRejectedValue(result);
+    else api.novelOverviewStats.mockResolvedValue(result);
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/数据库不可用/)).toBeTruthy();
-
-    api.novelOverviewStats.mockResolvedValue(statsWithGoal);
-    fireEvent.click(buttonByName("重试"));
-
-    await screen.findAllByText(/加时赛/);
-    expect(api.novelOverviewStats).toHaveBeenCalledTimes(2);
-  });
-
-  it("主统计首次失败时进入整页错误态，辅助来源照常请求且页面不抛错", async () => {
-    api.novelOverviewStats.mockRejectedValue(new Error("主库不可用"));
-    render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/主库不可用/)).toBeTruthy();
+    expect(screen.getByText(result instanceof Error ? result.message : "项目统计返回为空")).toBeTruthy();
     // 辅助来源仍被请求；其失败被隔离在各自区域，不把整页打成白屏。
     expect(api.novelChapterList).toHaveBeenCalled();
     expect(api.novelScenePlanningSnapshot).toHaveBeenCalled();
@@ -447,18 +451,10 @@ describe("ProjectProgressPanel 首载与后台刷新", () => {
     expect(bridgeApi.projectHubGetProject).toHaveBeenCalled();
     // 面板框架仍在，不是渲染期崩溃留下的空白页。
     expect(screen.getByText("项目推进")).toBeTruthy();
-  });
-
-  it("主统计返回 null 按主数据失败处理，不出现无错误提示的空白正文", async () => {
-    api.novelOverviewStats.mockResolvedValue(null);
-    render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
-
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/项目统计返回为空/)).toBeTruthy();
-
     api.novelOverviewStats.mockResolvedValue(statsWithGoal);
     fireEvent.click(buttonByName("重试"));
     await screen.findAllByText(/加时赛/);
+    expect(api.novelOverviewStats).toHaveBeenCalledTimes(2);
   });
 
   it("后台刷新失败保留旧数据，以 stale-error 提示且不升级为 alert", async () => {

@@ -195,7 +195,7 @@ export function ProjectProgressPanel({
         track(
           novelStoryPlanningSnapshot(id),
           (value) => {
-            const genreList = value?.brief?.genre;
+            const genreList = value?.brief === null ? [] : value?.brief?.genre;
             if (!Array.isArray(genreList)) {
               setGenreError("题材数据返回为空");
               return;
