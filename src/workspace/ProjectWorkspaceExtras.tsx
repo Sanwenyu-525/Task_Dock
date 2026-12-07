@@ -7,7 +7,7 @@
 //! - 归档项目：读取允许，新增/解除按后端 fail-closed 规则禁用。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
+import { Link2, Loader2, RefreshCw } from "lucide-react";
 
 import { ConfirmDialog, SearchField, Select } from "../components/ui";
 import {
@@ -24,17 +24,11 @@ import {
   type WorkspaceResourcePage,
 } from "../lib/bridge";
 import { errorMessage } from "../lib/errors";
-import { formatLocalizedDateTime } from "../i18n/format";
 import { useAgentsStore, scheduleAgentRefresh } from "../store/useAgentsStore";
+import { ProjectResourceRows } from "./ProjectResourceRows";
 
 const RESOURCE_PAGE_SIZE = 50;
 const EMPTY_SESSIONS: AgentSession[] = [];
-
-const KIND_LABEL: Record<WorkspaceResourceKind, string> = {
-  note: "笔记",
-  agent_session: "Agent 会话",
-  artifact: "产物",
-};
 
 function pathName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -519,33 +513,8 @@ export function ProjectResourcesCard({
           </p>
         )
       ) : (
-        <ul className="ws-resource-list">
-          {pageItems.map((link) => (
-            <li key={link.id} className={`ws-resource-row${link.targetExists ? "" : " is-missing"}`}>
-              <span className={`ws-resource-kind is-${link.kind}`}>{KIND_LABEL[link.kind]}</span>
-              <span className="ws-resource-main">
-                <span className="ws-resource-label" title={link.label}>{link.label}</span>
-                <span className="ws-resource-target" title={link.target}>{short(link.target, 72)}</span>
-              </span>
-              {!link.targetExists && (
-                <span className="ws-resource-missing" data-tip="目标当前不可用；关联仍保留">
-                  当前不可用
-                </span>
-              )}
-              <span className="ws-resource-time">{formatLocalizedDateTime(link.updatedAt)}</span>
-              <button
-                type="button"
-                className="ws-btn ws-btn-quiet"
-                aria-label={`解除与 ${link.label} 的关联`}
-                data-tip="解除关联（不删除目标）"
-                disabled={archived}
-                onClick={() => setRemoveTarget(link)}
-              >
-                <Unlink size={13} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ProjectResourceRows key={projectId} projectId={projectId} links={pageItems}
+          archived={archived} onRemove={setRemoveTarget} />
       )}
 
       <ConfirmDialog

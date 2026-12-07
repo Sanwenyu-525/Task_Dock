@@ -32,12 +32,14 @@ const { values } = parseArgs({ options: {
   "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
   "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" },
+  "project-resources-only": { type: "boolean" },
   "overview-layout-only": { type: "boolean" }, "revision-flow-only": { type: "boolean" },
   "review-flow-only": { type: "boolean" }, "continuity-flow-only": { type: "boolean" },
   "continuity-objects-only": { type: "boolean" },
   "beta-read-flow-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
+  console.log("--project-resources-only 核对项目设置与正文的关联资料原文、续写位置、重开回查及解除关联。只使用桌面，允许省略 --cli。");
   console.log("node scripts/acceptance-novel-cli.mjs [--cli <taskdock.exe>] --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only | --overview-layout-only | --revision-flow-only | --review-flow-only | --continuity-flow-only | --beta-read-flow-only]");
   console.log("--candidate-only、--daily-writing-only、--overview-layout-only、--revision-flow-only、--review-flow-only、--continuity-flow-only 和 --beta-read-flow-only 只使用桌面，允许省略 --cli。");
   console.log("--continuity-objects-only 验证连续性证据、原记录修改和复检的桌面往返，允许省略 --cli。");
@@ -45,7 +47,7 @@ if (values.help) {
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-const desktopOnlyModes = ["candidate-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "continuity-objects-only", "beta-read-flow-only"];
+const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "continuity-objects-only", "beta-read-flow-only"];
 assert(values.gui && values.origin && (values.cli || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；CLI 联验还需 --cli");
 const origin = new URL(values.origin);
 assert.equal(origin.protocol, "http:");
@@ -56,6 +58,15 @@ const guiBin = path.resolve(values.gui);
 const workspaceUrl = new URL("workspace.html", origin).href;
 const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const evidence = { origin: origin.origin, binaries: { ...(cliBin ? { cli: digest(cliBin) } : {}), gui: digest(guiBin) }, steps: [] };
+if (values["project-resources-only"]) {
+  const files = ["src/workspace/ProjectWorkspaceExtras.tsx", "src/workspace/ProjectResourceRows.tsx",
+    "src/workspace/ProjectResourceSource.tsx", "src/workspace/projectResourceSource.css",
+    "src/lib/filesWorkspace/reveal.ts",
+    "src/workbench/creative/novel/ManuscriptChapterNavigation.tsx",
+    "src/workbench/creative/novel/BookResearchResources.tsx", "src/workbench/creative/novel/bookResearchResources.css",
+    "scripts/acceptance/novel-project-resources.mjs"];
+  evidence.sources = Object.fromEntries(files.map(file => [file, digest(file)]));
+}
 if (values["candidate-only"]) {
   const sources = [
     "src/components/notes/NoteEditor.tsx", "src/workbench/creative/novel/NovelCandidateDialog.tsx",
@@ -304,6 +315,12 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["project-resources-only"]) {
+    const { seedProjectResources, verifyProjectResources } = await import("./acceptance/novel-project-resources.mjs");
+    const fixture = await seedProjectResources(dev.mainPage, { runDir });
+    workspace = await openWorkspace(dev, fixture.projectId);
+    return verifyProjectResources({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
+  }
   if (values["beta-read-flow-only"]) {
     const { seedBetaReadFlow, verifyBetaReadFlow } = await import("./acceptance/novel-beta-read-flow.mjs");
     const fixture = await seedBetaReadFlow(dev.mainPage);

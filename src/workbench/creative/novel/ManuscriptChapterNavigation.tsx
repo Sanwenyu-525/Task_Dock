@@ -1,6 +1,8 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { useOptionalProjectContext } from "../../ProjectContext";
 import type { ManuscriptIssueReturnTarget } from "../types";
+import { BookResearchResources } from "./BookResearchResources";
 
 export interface ManuscriptIssueReturn {
   chapterId: string;
@@ -30,8 +32,18 @@ export function ManuscriptCrossModuleActions({
   archived,
   disabled,
 }: ManuscriptCrossModuleActionsProps) {
+  const projectContext = useOptionalProjectContext();
+  const project = projectContext?.selectedProject;
+  const currentBook = project?.kind === "novel" && project.id === projectContext?.projectId ? project : null;
+  const projectId = currentBook?.id ?? null;
+  const [resourcesProjectId, setResourcesProjectId] = useState<string | null>(null);
+
+  useEffect(() => { setResourcesProjectId(null); }, [projectId]);
+
   return (
     <>
+      {projectId && <button type="button" className="ws-btn" disabled={disabled}
+        onMouseDown={keepEditorFocused} onClick={() => setResourcesProjectId(projectId)}>本书资料</button>}
       {onOpenRevisions && chapterId && (
         <button type="button" className="ws-btn" disabled={disabled}
           onMouseDown={keepEditorFocused} onClick={() => onOpenRevisions(chapterId)}>版本与差异</button>
@@ -43,6 +55,8 @@ export function ManuscriptCrossModuleActions({
           {issueReturn.target.moduleId === "review" ? "返回审校问题" : "返回连续性问题"}
         </button>
       )}
+      {currentBook && <BookResearchResources projectId={currentBook.id} projectName={currentBook.name}
+        open={resourcesProjectId === projectId} onClose={() => setResourcesProjectId(null)} />}
     </>
   );
 }

@@ -6,22 +6,47 @@ const filesStore = vi.hoisted(() => ({
   openPathInActive: vi.fn(),
   setSelection: vi.fn(),
   activePaneId: "pane-1",
+  hydrated: true,
 }));
 
 const uiStore = vi.hoisted(() => ({
   setTab: vi.fn(),
+  tab: "files",
+  showToast: vi.fn(),
+}));
+
+const listeners = vi.hoisted(() => ({
+  files: new Set<(state: { hydrated: boolean }) => void>(),
+  ui: new Set<(state: { tab: string }) => void>(),
 }));
 
 vi.mock("../../store/useFilesWorkspaceStore", () => ({
-  useFilesWorkspaceStore: { getState: () => filesStore },
+  useFilesWorkspaceStore: {
+    getState: () => filesStore,
+    subscribe: (fn: (state: { hydrated: boolean }) => void) => {
+      listeners.files.add(fn);
+      return () => { listeners.files.delete(fn); };
+    },
+  },
 }));
 vi.mock("../../store/useUiStore", () => ({
-  useUiStore: { getState: () => uiStore },
+  useUiStore: {
+    getState: () => uiStore,
+    subscribe: (fn: (state: { tab: string }) => void) => {
+      listeners.ui.add(fn);
+      return () => { listeners.ui.delete(fn); };
+    },
+  },
 }));
 
 import { openDirInFilesWorkspace, revealFileInFilesWorkspace } from "./reveal";
 
 beforeEach(() => {
+  listeners.files.clear();
+  listeners.ui.clear();
+  filesStore.hydrated = true;
+  filesStore.activePaneId = "pane-1";
+  uiStore.tab = "files";
   filesStore.openPathInActive.mockReset();
   filesStore.openPathInActive.mockReturnValue(true);
   filesStore.setSelection.mockReset();
@@ -63,5 +88,40 @@ describe("reveal 导航入口", () => {
     const result = openDirInFilesWorkspace("D:\\Work", false);
     expect(result.ok).toBe(true);
     expect(uiStore.setTab).not.toHaveBeenCalled();
+  });
+
+  it("首次切到文件页后在恢复出的活动窗格定位，而不是写入初始现场", async () => {
+    filesStore.hydrated = false;
+    uiStore.setTab.mockImplementation((_tab, options: { after: () => void }) => {
+      options.after();
+      return "switched";
+    });
+    const result = revealFileInFilesWorkspace("D:\\Work\\Docs\\a.txt");
+    expect(result).toEqual({ ok: true });
+    expect(filesStore.openPathInActive).not.toHaveBeenCalled();
+    filesStore.activePaneId = "project-pane";
+    filesStore.hydrated = true;
+    for (const notify of listeners.files) notify(filesStore);
+    await Promise.resolve();
+    expect(filesStore.openPathInActive).toHaveBeenCalledOnce();
+    expect(filesStore.setSelection).toHaveBeenCalledWith("project-pane", ["D:\\Work\\Docs\\a.txt"]);
+    expect(listeners.ui.size + listeners.files.size).toBe(0);
+  });
+
+  it("首次进入时的草稿拦截和离开页面都不会留下待打开目录", async () => {
+    filesStore.hydrated = false;
+    uiStore.setTab.mockReturnValueOnce("pending");
+    expect(openDirInFilesWorkspace("D:\\Work").reason).toBe("tab-pending");
+    expect(listeners.files.size).toBe(0);
+    const [, nav] = uiStore.setTab.mock.lastCall!;
+    nav.after(); // 已确认离开原页面，文件页仍在加载。
+    expect(listeners.files.size).toBe(1);
+    uiStore.tab = "workspace";
+    for (const notify of listeners.ui) notify(uiStore);
+    filesStore.hydrated = true;
+    for (const notify of listeners.files) notify(filesStore);
+    await Promise.resolve();
+    expect(filesStore.openPathInActive).not.toHaveBeenCalled();
+    expect(listeners.ui.size + listeners.files.size).toBe(0);
   });
 });

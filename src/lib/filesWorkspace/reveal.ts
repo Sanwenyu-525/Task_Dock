@@ -8,7 +8,8 @@
 //! 不静态 import `FilesWorkspacePanel`：那个模块是重页（按需加载），从资源管理页
 //! 直接 import 会把整页代码拉进首屏 chunk。
 
-import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";import { useUiStore } from "../../store/useUiStore";
+import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
+import { useUiStore, type TabSwitchResult } from "../../store/useUiStore";
 import { parentOf } from "./pathUtils";
 
 export type RevealFailure = "open-failed" | "tab-pending" | "tab-blocked";
@@ -18,21 +19,58 @@ export interface RevealResult {
   reason?: RevealFailure;
 }
 
-function activateFilesPage(): RevealResult {
-  const result = useUiStore.getState().setTab("files");
+function tabResult(result: TabSwitchResult): RevealResult {
   if (result === "switched") return { ok: true };
   // pending：已弹出未保存确认条，等用户确认；blocked：路由拒绝。
   return { ok: false, reason: result === "pending" ? "tab-pending" : "tab-blocked" };
 }
 
+function openLocation(dirPath: string, filePath?: string): boolean {
+  const store = useFilesWorkspaceStore.getState();
+  if (!store.openPathInActive(dirPath, "newTab")) return false;
+  if (filePath) {
+    const hydrated = useFilesWorkspaceStore.getState();
+    hydrated.setSelection(hydrated.activePaneId, [filePath]);
+  }
+  return true;
+}
+
+function revealLocation(dirPath: string, activate: boolean, filePath?: string): RevealResult {
+  const ui = useUiStore.getState();
+  const open = () => openLocation(dirPath, filePath);
+  if (!activate || useFilesWorkspaceStore.getState().hydrated) {
+    if (!open()) return { ok: false, reason: "open-failed" };
+    return activate ? tabResult(ui.setTab("files")) : { ok: true };
+  }
+
+  // 文件页首次进入才恢复当前现场。在恢复前写入标签会被整份布局覆盖。
+  return tabResult(ui.setTab("files", { after: () => {
+    const openWhenReady = () => {
+      if (useUiStore.getState().tab === "files" && !open()) {
+        useUiStore.getState().showToast("无法在文件工作区定位这条资料", { kind: "error" });
+      }
+    };
+    if (useFilesWorkspaceStore.getState().hydrated) {
+      openWhenReady();
+      return;
+    }
+    const stopWatchingFiles = useFilesWorkspaceStore.subscribe((state) => {
+      if (!state.hydrated) return;
+      stopWatchingFiles();
+      stopWatchingTab();
+      queueMicrotask(openWhenReady);
+    });
+    const stopWatchingTab = useUiStore.subscribe((state) => {
+      if (state.tab === "files") return;
+      stopWatchingFiles();
+      stopWatchingTab();
+    });
+  } }));
+}
+
 /** 在活动窗格打开目录（新标签），并按需切到文件页。 */
 export function openDirInFilesWorkspace(dirPath: string, activate = true): RevealResult {
-  if (!dirPath) return { ok: false, reason: "open-failed" };
-  const store = useFilesWorkspaceStore.getState();
-  if (!store.openPathInActive(dirPath, "newTab")) {
-    return { ok: false, reason: "open-failed" };
-  }
-  return activate ? activateFilesPage() : { ok: true };
+  return dirPath ? revealLocation(dirPath, activate) : { ok: false, reason: "open-failed" };
 }
 
 /** 定位文件：打开其父目录并选中该条目（不读取文件内容）。 */
@@ -40,11 +78,5 @@ export function revealFileInFilesWorkspace(filePath: string, activate = true): R
   if (!filePath) return { ok: false, reason: "open-failed" };
   const dirPath = parentOf(filePath);
   if (!dirPath) return { ok: false, reason: "open-failed" };
-  const store = useFilesWorkspaceStore.getState();
-  if (!store.openPathInActive(dirPath, "newTab")) {
-    return { ok: false, reason: "open-failed" };
-  }
-  const active = useFilesWorkspaceStore.getState().activePaneId;
-  useFilesWorkspaceStore.getState().setSelection(active, [filePath]);
-  return activate ? activateFilesPage() : { ok: true };
+  return revealLocation(dirPath, activate, filePath);
 }

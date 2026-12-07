@@ -1,0 +1,9 @@
+.book-research-resources {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.book-research-resources > p {
+  margin: 0;
+}
