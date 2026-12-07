@@ -53,6 +53,8 @@ import {
   type NovelVolume,
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
+import { ChapterResearchHistory, ChapterResearchPanel } from "./creative/novel/ChapterResearchPanel";
+import { chapterResearchWriter, focusResearchManuscript, type ChapterResearchAnchor } from "./creative/novel/chapterResearchManuscript";
 import { ManuscriptChapterStepper, ManuscriptCrossModuleActions, type ManuscriptIssueReturn } from "./creative/novel/ManuscriptChapterNavigation";
 import { refChapterLabel } from "./creative/novel/chapterLabels";
 import {
@@ -281,29 +283,25 @@ export default function NovelManuscriptPanel({
    * 只过滤卷名 / 章节名；不改变真实排序、不改变当前章节，也不参与保存决策。
    */
   const [treeQuery, setTreeQuery] = useState("");
-  /**
-   * 空白章节引导：选中章节但正文为空时，先显示「开始写这一章」的大空态；
-   * 用户点击后才渲染 textarea 并聚焦。只影响首次落笔，不参与保存状态机。
-   */
+  // 空白章节先显示写作引导，主动开始写作才挂载 textarea。
   const [editorEngaged, setEditorEngaged] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const resumeWritingRequested = useRef(false);
+  const resumeWritingRequested = useRef<{ anchor?: ChapterResearchAnchor } | null>(null);
   const [resumeWritingToken, setResumeWritingToken] = useState(0);
-  const resumeWriting = () => {
-    resumeWritingRequested.current = true;
+  const requestWritingFocus = (anchor?: ChapterResearchAnchor) => {
+    resumeWritingRequested.current = { anchor };
     if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });
     setEditorEngaged(true);
     setResumeWritingToken((value) => value + 1);
   };
+  const resumeWriting = () => requestWritingFocus();
   useLayoutEffect(() => {
-    if (!resumeWritingRequested.current || (narrowLayout && inspectorOpen)) return;
+    const requested = resumeWritingRequested.current;
+    if (!requested || (narrowLayout && inspectorOpen)) return;
     const textarea = textareaRef.current;
     if (!textarea) return;
-    resumeWritingRequested.current = false;
-    const { selectionStart, selectionEnd, selectionDirection, scrollTop } = textarea;
-    textarea.focus({ preventScroll: true });
-    textarea.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
-    textarea.scrollTop = scrollTop;
+    resumeWritingRequested.current = null;
+    focusResearchManuscript(textarea, requested.anchor);
   }, [resumeWritingToken, narrowLayout, inspectorOpen, editorEngaged]);
   const initialFocusRef = useRef(Boolean(initialChapterId));
   const rememberPosition = useManuscriptResume(projectId, selectedId,
@@ -337,7 +335,6 @@ export default function NovelManuscriptPanel({
   const deleteImpactTokenRef = useRef(0);
   const deleteTargetRef = useRef<DeleteTarget | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
-  // 通知回调只用于提示，不参与正文读取的 effect 依赖；父级重渲染不应触发重新读库。
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
   /** 概览带来的目标章节与消费回调：只在首次读树时使用，避免 effect 依赖抖动。 */
@@ -2201,9 +2198,10 @@ export default function NovelManuscriptPanel({
             : volumeEmptyState
           : chapterSelectState;
 
-  /** 记忆宽度可能大于当前 frame 允许值；渲染时夹住，不让旧宽度把正文压到 520px 以下。 */
   const renderedInspectorWidth = Math.min(inspectorWidth, inspectorMaxWidth ?? INSPECTOR_MAX_WIDTH);
-
+  const researchWriter = selectedId && chapterResearchWriter({ projectId, chapterId: selectedId, projectRef, chapterRef: selectedRef,
+    current: draftRef, persisted: savedRef, sha: shaRef, editor: textareaRef, flush: flushRef, archived: archivedRef, mounted: mountedRef,
+    resume: requestWritingFocus });
   return (
     <div
       className={`manuscript-root novel-msx-root${treeCollapsed ? " is-tree-collapsed" : ""}${
@@ -2239,8 +2237,7 @@ export default function NovelManuscriptPanel({
                 <PanelLeftClose size={16} aria-hidden="true" />
               </button>
             </div>
-            {/* 全书为空时不在树里再放一份创建入口：右侧大空态是唯一第一步。
-                有结构后才显示「新建卷」工具条，避免同一动作出现两次。 */}
+            <div className="manuscript-toolbar"><ChapterResearchHistory projectId={projectId} chapterId={null} onNotice={onNotice} /></div>
             {!loading && !error && hasContent && (
               <div className="manuscript-toolbar">
                 <input
@@ -2264,7 +2261,6 @@ export default function NovelManuscriptPanel({
                 </button>
               </div>
             )}
-            {/* 目录搜索只过滤卷名/章节名：纯前端、无 IPC、不读正文，也不改变选中章节。 */}
             {!loading && !error && hasContent && (
               <div className="manuscript-tree-search">
                 <Search size={13} className="manuscript-tree-search-icon" aria-hidden="true" />
@@ -2699,7 +2695,6 @@ export default function NovelManuscriptPanel({
             aria-label="本章资料"
             hidden={!inspectorOpen}
           >
-            {/* 窄容器下检查器是覆盖式抽屉：关闭入口浮在右上角，标题仍由资料面板提供，避免重复标题。 */}
             {narrowLayout && (
               <div className="manuscript-inspector-drawer-head">
                 <button
@@ -2721,6 +2716,9 @@ export default function NovelManuscriptPanel({
               onCountsChange={setChapterCounts}
               active={inspectorOpen && !(narrowLayout && chapterLoading)}
               onResumeWriting={archived ? undefined : resumeWriting}
+              researchSection={inspectorOpen && researchWriter && <ChapterResearchPanel key={JSON.stringify([projectId, selectedId])}
+                projectId={projectId} chapterId={selectedId} writer={researchWriter} canRecord={!archived && !chapterLoading && chapter?.id === selectedId && chapter?.projectId === projectId}
+                onNotice={onNotice} onResumeWriting={archived ? undefined : resumeWriting} />}
             />
           </aside>
         )}

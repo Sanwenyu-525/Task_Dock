@@ -2,6 +2,10 @@
 use super::*;
 #[path = "domain_cli_novel_brief.rs"]
 mod brief_cli;
+#[path = "domain_cli_novel_character_adoptions.rs"]
+mod character_adoptions_cli;
+#[path = "domain_cli_novel_chapter_research.rs"]
+mod chapter_research_cli;
 #[path = "domain_cli_novel_arcs.rs"]
 mod arcs_cli;
 #[path = "domain_cli_novel_continuity.rs"]
@@ -38,6 +42,26 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if sub == "chapter"
+        && matches!(
+            action.as_str(),
+            "research-save" | "research-list" | "research-note"
+        )
+    {
+        return chapter_research_cli::execute(
+            db, principal, &project, &action, args, request_id, limit, offset, guard,
+        );
+    }
+    if sub == "character"
+        && matches!(
+            action.as_str(),
+            "save-with-adoptions" | "adoptions" | "adoption-note"
+        )
+    {
+        return character_adoptions_cli::execute(
+            db, principal, &project, &action, args, request_id, limit, offset, guard,
+        );
+    }
     if sub == "brief" && action != "get" && action != "save" {
         return brief_cli::execute(
             db, principal, &project, &action, args, request_id, limit, offset, guard,

@@ -63,6 +63,7 @@ pub fn entity_delete_impact_in_conn(
             ("sceneLinks",None,"SELECT * FROM novel_scene_links WHERE project_id=?1 AND entity_type='character' AND entity_id=?2 ORDER BY id"),
             ("scenes",None,"SELECT * FROM novel_scene_plans WHERE project_id=?1 AND pov_character_id=?2 ORDER BY id"),
             ("weakThreadLinks",None,"SELECT * FROM novel_story_thread_links WHERE project_id=?1 AND target_type='character' AND target_id=?2 ORDER BY id"),
+            ("characterAdoptions",None,"SELECT * FROM novel_character_adoptions WHERE project_id=?1 AND character_id=?2 ORDER BY id"),
         ],
         NovelEntityKind::Worldview=>&[
             ("refs",None,"SELECT * FROM novel_entity_refs WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2 ORDER BY id"),
@@ -104,7 +105,7 @@ pub fn entity_delete_impact_in_conn(
     } else {
         None
     };
-    let impact = json!({"charactersDeleted":usize::from(character),"worldviewsDeleted":usize::from(!character),"relationsDeleted":count("relations"),"arcsDeleted":count("arcs"),"arcNodesDeleted":count("arcNodes"),"relationStagesDeleted":count("stages"),"entityRefsDeleted":count("refs"),"timelineLinksRemoved":count("timelineLinks"),"sceneLinksRemoved":count("sceneLinks"),"scenePovDetached":if character {count("scenes")} else {0},"sceneLocationsDetached":if character {0} else {count("scenes")},"eventLocationsDetached":count("events"),"weakThreadLinksPreserved":count("weakThreadLinks"),"weakContinuityEvidencePreserved":count("weakEvidence"),"chaptersDeleted":0,"manuscriptsDeleted":0});
+    let impact = json!({"charactersDeleted":usize::from(character),"worldviewsDeleted":usize::from(!character),"relationsDeleted":count("relations"),"arcsDeleted":count("arcs"),"arcNodesDeleted":count("arcNodes"),"relationStagesDeleted":count("stages"),"entityRefsDeleted":count("refs"),"timelineLinksRemoved":count("timelineLinks"),"sceneLinksRemoved":count("sceneLinks"),"scenePovDetached":if character {count("scenes")} else {0},"sceneLocationsDetached":if character {0} else {count("scenes")},"eventLocationsDetached":count("events"),"weakThreadLinksPreserved":count("weakThreadLinks"),"weakContinuityEvidencePreserved":count("weakEvidence"),"characterAdoptionsPreserved":count("characterAdoptions"),"chaptersDeleted":0,"manuscriptsDeleted":0});
     let hash = fingerprint(
         kind.delete_operation(),
         &json!({"projectId":project,"target":target,"rows":captured,"refsRevision":refs_revision,"sceneRevision":scene_revision,"timelineRevision":timeline_revision}),

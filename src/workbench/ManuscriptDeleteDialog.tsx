@@ -163,6 +163,8 @@ export function ManuscriptDeleteDialog({
               <li>连续性 Finding 目标：{impact.weakInvalid.continuityFindingTargets} 个</li>
               <li>连续性证据：{impact.weakInvalid.continuityEvidence} 条</li>
               <li>连续性运行记录：{impact.weakInvalid.continuityRuns} 次</li>
+              {(impact.weakInvalid.chapterResearch ?? 0) > 0 &&
+                <li>正文调研记录：{impact.weakInvalid.chapterResearch} 条，仍可在本书调研记录回看</li>}
               <li>
                 时间线事件：{impact.preserved.timelineEvents} 个（关联{" "}
                 {impact.preserved.timelineEventLinks} 条）；事件本体与关联保留，只是失去本章呈现

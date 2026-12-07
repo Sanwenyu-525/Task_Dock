@@ -64,6 +64,9 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "chapter", Some("update-content")) => {
             ("novel.chapter.content.update", "novel.chapter")
         }
+        ("novel", "chapter", Some("research-save")) => {
+            ("novel.chapter_research.save", "novel.chapter_research")
+        }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "continuity", Some("run")) => ("novel.continuity.run", "novel.continuity"),
         ("novel", "continuity", Some("ai-import")) => {
@@ -175,6 +178,9 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ),
         ("novel", "volume", Some("delete")) => ("novel.volume.delete", "novel.volume"),
         ("novel", "character", Some("save")) => ("novel.character.save", "novel.character"),
+        ("novel", "character", Some("save-with-adoptions")) => {
+            ("novel.character.save_with_adoptions", "novel.character")
+        }
         ("novel", "volume", Some("save")) => ("novel.volume.save", "novel.volume"),
         ("novel", "chapter", Some("save")) => ("novel.chapter.save", "novel.chapter"),
         ("novel", "worldview", Some("save")) => ("novel.worldview.save", "novel.worldview"),
@@ -198,6 +204,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
     // 其他非创建类命令的位置参数才是目标 ID（不能把动作名当资源 ID）。
     let target = if action == "novel.manuscript_revision.restore"
         || action == "novel.manuscript_revision.create"
+        || action == "novel.chapter_research.save"
     {
         // 目标章节/新快照 ID 由同事务业务结果填写，不能把输入快照 ID 当作章节 ID。
         String::new()
@@ -234,6 +241,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "workspace.item.save"
             | "workspace.item.delete"
             | "novel.character.save"
+            | "novel.character.save_with_adoptions"
             | "novel.continuity_finding.update"
             | "novel.continuity_finding.delete"
             | "novel.review_round.save"

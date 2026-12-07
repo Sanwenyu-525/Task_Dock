@@ -15,6 +15,38 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+fn chapter_research_fingerprint_rows(
+    conn: &Connection,
+    project: &str,
+    kind: DeleteKind,
+    id: &str,
+) -> AppResult<Vec<Value>> {
+    let scope = match kind {
+        DeleteKind::Chapter => "chapter_id=?2",
+        DeleteKind::Volume => {
+            "chapter_id IN (SELECT id FROM novel_chapters WHERE project_id=?1 AND volume_id=?2)"
+        }
+    };
+    let mut statement = conn.prepare(&format!(
+        "SELECT * FROM novel_chapter_research WHERE project_id=?1 AND {scope} ORDER BY id"
+    ))?;
+    let rows = statement.query_map(rusqlite::params![project, id], |row| {
+        let mut object = serde_json::Map::new();
+        for (index, name) in row.as_ref().column_names().iter().enumerate() {
+            let value = match row.get::<_, rusqlite::types::Value>(index)? {
+                rusqlite::types::Value::Null => Value::Null,
+                rusqlite::types::Value::Integer(value) => json!(value),
+                rusqlite::types::Value::Real(value) => json!(value),
+                rusqlite::types::Value::Text(value) => json!(value),
+                rusqlite::types::Value::Blob(value) => json!({"sqliteBlob":value}),
+            };
+            object.insert((*name).into(), value);
+        }
+        Ok(Value::Object(object))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 #[derive(Clone, Copy)]
 pub enum DeleteKind {
     Chapter,
@@ -85,7 +117,11 @@ fn preview_in_conn(
     let counts = impact::compute_impact_in_conn(conn, project, kind.target(id))?;
     let mut preview =
         json!({ "projectId": project, "target": target, "chapters": chapters, "impact": counts });
-    let hash = idempotency::fingerprint(kind.operation(), &preview);
+    // 私有来源只参与指纹，不随项目删除预览返回，避免绕过 notes.read。
+    let mut fingerprint_input = preview.clone();
+    fingerprint_input["chapterResearch"] =
+        json!(chapter_research_fingerprint_rows(conn, project, kind, id)?);
+    let hash = idempotency::fingerprint(kind.operation(), &fingerprint_input);
     preview["previewHash"] = json!(hash);
     Ok(preview)
 }

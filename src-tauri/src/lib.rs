@@ -67,7 +67,7 @@ pub mod workflows;
 pub mod workspace;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::error::AppError;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -232,8 +232,7 @@ fn tray_icon_bytes(state: AgentState) -> &'static [u8] {
     }
 }
 
-static TRAY_TOOLTIP_CACHE: std::sync::Mutex<Option<(String, std::time::Instant)>> =
-    std::sync::Mutex::new(None);
+static TRAY_TOOLTIP_CACHE: Mutex<Option<(String, std::time::Instant)>> = Mutex::new(None);
 const TOOLTIP_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn tray_tooltip(db: &Db) -> String {
@@ -299,10 +298,9 @@ pub fn refresh_tray(app: &AppHandle, state: AgentState) {
             let now = std::time::Instant::now();
             let mut cache = TRAY_TOOLTIP_CACHE.lock().unwrap_or_else(|e| e.into_inner());
             let due = icon_changed
-                || cache
-                    .as_ref()
-                    .map(|(_, at)| now.duration_since(*at) >= TOOLTIP_MIN_INTERVAL)
-                    .unwrap_or(true);
+                || cache.as_ref().map_or(true, |(_, at)| {
+                    now.duration_since(*at) >= TOOLTIP_MIN_INTERVAL
+                });
             if due {
                 let tooltip = tray_tooltip(&db);
                 let changed = cache.as_ref().map(|(t, _)| t != &tooltip).unwrap_or(true);
@@ -409,7 +407,7 @@ fn restore_window(app: &AppHandle, db: &Db) {
         // （或反之），跨屏/负坐标也不准确。空列表（断连）按不可见处理。
         let on_screen = win
             .available_monitors()
-            .map(|monitors| {
+            .is_ok_and(|monitors| {
                 let bounds: Vec<(i32, i32, u32, u32)> = monitors
                     .iter()
                     .map(|m| {
@@ -422,8 +420,7 @@ fn restore_window(app: &AppHandle, db: &Db) {
                     })
                     .collect();
                 commands::settings::is_rect_mostly_visible(&rect, &bounds)
-            })
-            .unwrap_or(false);
+            });
         if on_screen {
             // 前端保存的是**物理像素**（outerPosition/outerSize），这里必须按物理像素还原：
             // 若按逻辑像素还原，125% 缩放下窗口每次启动都会放大 25%（v0.5 遗留缺陷）。
@@ -447,8 +444,7 @@ fn restore_window(app: &AppHandle, db: &Db) {
             let quit_on_close = win_for_close
                 .app_handle()
                 .try_state::<std::sync::Arc<Db>>()
-                .map(|db| commands::settings::window_close_behavior_is_quit(db.inner()))
-                .unwrap_or(false);
+                .is_some_and(|db| commands::settings::window_close_behavior_is_quit(db.inner()));
             let behavior = if quit_on_close {
                 "quit_app"
             } else {
@@ -1165,8 +1161,7 @@ pub fn run() {
                     .and_then(|v| {
                         serde_json::from_value::<commands::system::WindowSnapState>(v).ok()
                     })
-                    .map(|s| s.is_valid() && s.edge != "none")
-                    .unwrap_or(false);
+                    .is_some_and(|s| s.is_valid() && s.edge != "none");
             // 启动意图只判定一次：后面的工作台启动与回退都用同一个结果。
             let show_quick_surface = startup_shows_quick_surface(startup_intent, docked_restore);
             if let Some(win) = handle.get_webview_window("main") {
@@ -2278,6 +2273,12 @@ pub fn run() {
             commands::novel_workspace::novel_character_list,
             commands::novel_workspace::novel_character_get,
             commands::novel_workspace::novel_character_save,
+            commands::novel_workspace::character_adoptions::novel_character_save_with_adoptions,
+            commands::novel_workspace::character_adoptions::novel_character_adoptions_list,
+            commands::novel_workspace::character_adoptions::novel_character_adoption_note,
+            commands::novel_chapter_research::novel_chapter_research_save,
+            commands::novel_chapter_research::novel_chapter_research_list,
+            commands::novel_chapter_research::novel_chapter_research_note,
             commands::novel_workspace::novel_character_delete,
             commands::novel_workspace::novel_character_relation_list,
             commands::novel_workspace::novel_character_relation_save,
@@ -3024,8 +3025,7 @@ pub fn agentctl(args: &[String]) -> i32 {
                 _ => a.config_status(&data_dir),
             };
             match r {
-                Ok(v) => {
-                    let mut obj = v;
+                Ok(mut obj) => {
                     if let Some(o) = obj.as_object_mut() {
                         o.insert(
                             "health".into(),

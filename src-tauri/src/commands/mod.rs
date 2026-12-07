@@ -39,6 +39,7 @@ pub mod novel_arcs_threads;
 pub mod novel_beta_read;
 pub mod novel_continuity;
 pub mod novel_candidates;
+pub mod novel_chapter_research;
 pub mod novel_delete_impact;
 pub mod novel_exports;
 pub mod novel_exports_ipc;

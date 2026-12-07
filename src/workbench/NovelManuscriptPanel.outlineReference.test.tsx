@@ -6,10 +6,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ novelVolumeList: vi.fn(), novelChapterList: vi.fn(), novelChapterGet: vi.fn(), novelVolumeSave: vi.fn(), novelChapterSave: vi.fn(), novelChapterSaveContent: vi.fn() }));
 const context = vi.hoisted(() => ({ novelCharacterList: vi.fn(), novelWorldviewList: vi.fn(), novelEntityRefList: vi.fn(), novelEntityRefAdd: vi.fn(), novelEntityRefUpdate: vi.fn(), novelEntityRefDelete: vi.fn(), novelEntityRefReorder: vi.fn(), novelStoryPlanningSnapshot: vi.fn() }));
 const adoptions = vi.hoisted(() => ({ novelStoryBriefAdoptionsList: vi.fn() }));
+const research = vi.hoisted(() => ({ novelChapterResearchList: vi.fn() }));
 vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => context);
 vi.mock("../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: () => {} }));
 vi.mock("./creative/novel/storyBriefIpc", async (original) => ({ ...await original<object>(), ...adoptions }));
+vi.mock("./creative/novel/chapterResearchIpc", async (original) => ({ ...await original<object>(), ...research }));
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 
 const chapter = { id: "c2", projectId: "p1", volumeId: null, title: "第二章", wordCount: 6, sortOrder: 1, createdAt: "t", updatedAt: "t", contentSha256: "before" };
@@ -78,4 +80,28 @@ it.each(references)("$width px 下查看$label 后，回正文续写保持原选
   fireEvent.blur(textarea);
   await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalled());
   expect(api.novelChapterSaveContent.mock.calls.at(-1)?.slice(0, 2)).toEqual(["c2", "一二续五六"]);
+});
+
+it.each([1400, 760])("%s px 在本章调研历史定位到原选段，保留正文和原编辑器", async (width) => {
+  research.novelChapterResearchList.mockResolvedValue({ hasMore: false, items: [{
+    id: "research", linkId: "link", noteId: "note", noteTitle: "渡口调研", noteRevision: 2,
+    chapterId: "c2", chapterTitle: "第二章", chapterAvailable: true, locationCurrent: true, contentSha256: "before",
+    sourceExcerpts: ["旧渡口只在潮退时露出来。"], appliedText: "核对士兵在渡口出现的时机。",
+    anchor: { start: 3, end: 5, text: "四五" }, createdAt: "2026-12-07T01:00:00", sourceAvailable: true,
+  }] });
+  render(<NovelManuscriptPanel projectId="p1" archived={false} onNotice={vi.fn()} initialChapterId="c2" />);
+  const textarea = await screen.findByLabelText<HTMLTextAreaElement>("第二章正文");
+  resizeTo(width);
+  const inspector = document.querySelector("#manuscript-chapter-context") as HTMLElement;
+  if (inspector.hidden) fireEvent.click(screen.getByRole("button", { name: "本章资料" }));
+  expect(research.novelChapterResearchList).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "本章调研记录" }));
+  fireEvent.click(await screen.findByText("正文选段 · 渡口调研"));
+  expect(research.novelChapterResearchList).toHaveBeenCalledExactlyOnceWith("p1", "c2", 12, 0);
+  fireEvent.click(screen.getByRole("button", { name: "定位正文选段" }));
+  expect(screen.queryByRole("dialog", { name: "本章调研记录" })).toBeNull();
+  expect(document.activeElement).toBe(textarea);
+  expect([textarea.selectionStart, textarea.selectionEnd, textarea.value]).toEqual([3, 5, "一二三四五六"]);
+  expect(inspector.hidden).toBe(width === 760);
+  expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
 });

@@ -30,7 +30,7 @@ pub struct SaveBriefWithAdoptionsInput {
     pub adoptions: Vec<adoptions::BriefAdoptionDraft>,
 }
 
-fn can_read_note(conn: &Connection, p: &Principal, note: &str) -> AppResult<bool> {
+pub(super) fn can_read_note(conn: &Connection, p: &Principal, note: &str) -> AppResult<bool> {
     match p.identity {
         Identity::LocalHuman | Identity::SystemInternal => Ok(true),
         Identity::RegisteredAgent => crate::mcp::permissions::can_read_note(
@@ -44,7 +44,7 @@ fn can_read_note(conn: &Connection, p: &Principal, note: &str) -> AppResult<bool
     }
 }
 
-fn require_note(conn: &Connection, p: &Principal, note: &str) -> AppResult<()> {
+pub(super) fn require_note(conn: &Connection, p: &Principal, note: &str) -> AppResult<()> {
     if can_read_note(conn, p, note)? {
         Ok(())
     } else {

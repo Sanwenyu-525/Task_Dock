@@ -8,7 +8,7 @@
 //!
 //! 引用快照、备注版本和跨卸载写锁见 useChapterRefEditor；候选搜索仍按页面作用域隔离。
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   Bookmark,
   CalendarClock,
@@ -28,6 +28,7 @@ import {
 
 import { LoadError, errorText } from "./shared";
 import { ChapterOutlineReference } from "./ChapterOutlineReference";
+import { CharacterAdoptionHistory } from "./CharacterAdoptionHistory";
 import { useChapterRefEditor, type ChapterRefAddInput } from "./useChapterRefEditor";
 import {
   novelCharacterList,
@@ -165,9 +166,9 @@ export interface ChapterContextPanelProps {
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   /** 把本章资料计数回传给正文头部（人物 / 地点）。 */
   onCountsChange?: (counts: ChapterRefCounts) => void;
-  /** 资料栏隐藏时暂停大纲参照读取。 */
   active?: boolean;
   onResumeWriting?: () => void;
+  researchSection?: ReactNode;
 }
 
 export function ChapterContextPanel({
@@ -179,11 +180,9 @@ export function ChapterContextPanel({
   onCountsChange,
   active = true,
   onResumeWriting,
+  researchSection,
 }: ChapterContextPanelProps) {
-  /**
-   * 渲染期推进作用域：effect 还没跑，异步回调已经能判断自己是否过期。
-   * 同一个 key 内 `scopeRef.current` 保持同一对象引用，可以安全当 memo 依赖。
-   */
+  // 渲染期推进作用域，让异步回调在 effect 之前也能判断自己是否过期。
   const scopeRef = useRef<PanelScope>({
     key: scopeKeyOf(projectId, chapterId),
     projectId,
@@ -480,7 +479,6 @@ export function ChapterContextPanel({
     if (await refEditor.addRef(input)) patchForm(scope.key, { [input.formField]: "" } as Partial<ScopedForm>);
   }
 
-  // ── 渲染 ──────────────────────────────────────────────────────────
   if (!scope.chapterId) {
     return (
       <div className="chapter-context" aria-label="本章资料">
@@ -489,7 +487,6 @@ export function ChapterContextPanel({
     );
   }
 
-  /** 展开/收起某行「出现类型 + 本章备注」。 */
   function toggleNote(ref: NovelEntityRef) {
     const key = scopeRef.current.key;
     patchForm(key, { openNoteId: form.openNoteId === ref.id ? null : ref.id });
@@ -631,6 +628,7 @@ export function ChapterContextPanel({
                 }
               }}
             />
+            {active && isCharacter && ref.entityName && ref.projectId === projectId && ref.chapterId === scope.chapterId && <CharacterAdoptionHistory projectId={projectId} characterId={ref.entityId} label={`查看「${ref.entityName}」的调研来源`} onResumeWriting={onResumeWriting} />}
           </div>
         )}
       </li>
@@ -863,6 +861,7 @@ export function ChapterContextPanel({
       )}
 
       <ChapterOutlineReference projectId={projectId} chapterId={scope.chapterId} active={active} onResumeWriting={onResumeWriting} />
+      {researchSection}
 
       {refsError && (
         <LoadError

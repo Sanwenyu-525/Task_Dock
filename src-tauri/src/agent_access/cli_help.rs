@@ -62,7 +62,19 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock domain ops
   taskdock novel volume list|get|save|delete-impact|delete --project-id ID [--volume-id ID] [--payload JSON]
   taskdock novel chapter list|get|save|delete-impact|delete|content|update-content --project-id ID [--chapter-id ID] [--payload JSON] [--content ... | --file path] [--expected-revision N]
+  taskdock novel chapter research-save --project-id ID [--chapter-id ID] (--payload JSON | --payload-file PATH) [--request-id ID]
+  taskdock novel chapter research-list --project-id ID [--chapter-id ID] [--limit N --offset N]
+  taskdock novel chapter research-note --project-id ID --record-id ID
+  正文调研载荷：{chapterId,expectedContentSha256,source:{linkId,noteId,noteRevision,sourceExcerpts,appliedText},anchor:null|{start,end,text}}；最多 1 MiB，不修改正文。
+  chapter content 响应含 contentSha256（原样存储正文 UTF-8 的 SHA256）；可选锚点按 LF 换行正文的 UTF16 半开区间计数，保存时同时校验 SHA 和选区原文。
+  来源选择复用 novel brief source-notes/source-note；research-list 先按原笔记权限过滤再分页，research-note 回读当前有效原笔记。
   taskdock novel character list|get|save --project-id ID [--character-id ID] [--query KW] [--payload JSON]
+  taskdock novel character save-with-adoptions --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
+  taskdock novel character adoptions --project-id ID [--character-id ID] [--limit N --offset N]
+  taskdock novel character adoption-note --project-id ID --adoption-id ID
+  人物采纳载荷：{id?,expectedRevision,draft:{name,aliases,intro,appearance,background,motivation,faction,status,notes,tags},adoptions:[{linkId,noteId,noteRevision,field,sourceExcerpts?,appliedText}]}。
+  人物创建 expectedRevision=0；更新携带当前 revision。完整字段保存，field 仅接受 intro/appearance/background/motivation/faction/notes，载荷最多 4 MiB。
+  来源使用 novel brief source-notes/source-note；历史按原笔记读取权限过滤，adoption-note 回读当前有效原笔记。
   taskdock novel worldview list|get|save --project-id ID [--worldview-id ID] [--kind KIND] [--query KW] [--payload JSON]
   taskdock novel ref list --project-id ID [--entity-type TYPE] [--entity-id ID]
   taskdock novel relation list|get|save|delete-impact|delete --project-id ID [--character-id ID] [--relation-id ID] [--payload JSON]

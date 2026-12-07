@@ -23,6 +23,8 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 mod chapters;
+pub mod character_adoptions;
+mod character_text;
 mod characters;
 mod gate;
 mod overview;

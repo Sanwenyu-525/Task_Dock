@@ -371,6 +371,18 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 
 Breaking Change: No。新增CLI与快照字段、可选IPC版本参数；无迁移、新依赖或部署变化。旧内部 impl 可省略版本，当前 UI 缺少版本时禁止编辑。背景与验证边界见[开发记录](../development/novel-story-planning-cli.md)，取舍见 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。
 
+### 人物调研来源（v144）
+
+- `novel character save-with-adoptions --project-id ID --payload-file PATH [--request-id ID]` 保存完整人物字段及其来源。载荷为 `{id?,expectedRevision,draft,adoptions}`，创建时版本为 `0`，更新需使用当前人物版本。支持 `--payload`，载荷上限 4 MiB。
+- 每条来源包含 `{linkId,noteId,noteRevision,field,sourceExcerpts,appliedText}`。字段为 `intro`、`appearance`、`background`、`motivation`、`faction` 或 `notes`，来源可复用 `novel brief source-notes/source-note`。保存同时校验项目、人物、笔记、原关联和实际字段文字。写入、版本和响应留痕在同一事务，重复请求原样重放且再次核验权限。
+- `novel character adoptions --project-id ID [--character-id ID] [--limit N --offset N]` 查询可访问历史；`novel character adoption-note --project-id ID --adoption-id ID` 读取原关联仍有效的笔记当前版本。按笔记授权过滤后再分页。现有 `novel character save` 保持兼容。本组 CLI 入口无破坏性变更。
+
+### 正文调研来源（v145）
+
+- `novel chapter content --project-id ID --chapter-id ID` 新增 `contentSha256`，用于读取写入基线。`novel chapter research-save --project-id ID --payload-file PATH [--request-id ID]` 接受 `{chapterId,expectedContentSha256,source,anchor}`，也可用 `--payload`，上限 1 MiB。`source` 为 `{linkId,noteId,noteRevision,sourceExcerpts,appliedText}`。`anchor` 可为 `null`（整章）或 `{start,end,text}`（UTF-16 半开区间，正文先统一为 LF）。可选 `--chapter-id` 应与载荷一致。
+- `novel chapter research-list --project-id ID [--chapter-id ID] [--limit N --offset N]` 按项目或章节返回已授权的历史，附 `locationCurrent`、`chapterAvailable` 与 `sourceAvailable`。`novel chapter research-note --project-id ID --record-id ID` 回查原关联仍有效的当前笔记。
+- 保存同时验证章节正文哈希、原笔记版本与关联，成功后追加来源记录，并在同一事务持久化响应与 Operation。重复请求原样重放并重新核验权限。正文内容与版本号由正文保存链路维护。本组新增入口和 `chapter content` 追加字段无破坏性变更。
+
 ## 剧情线 CLI（2026-12-02）
 
 新增 CLI-only 操作 `novel.plotline.get/save/delete_impact/delete/reorder`；五个辅助/写入口对应既有保存、删除、排序三项业务，不额外扩展 MCP/REST/import。本批三项既有业务经真实进程验证，累计 **57/79，仍有22项待接通**；源码Operation定义共79项，与业务基准不是同一计数口径。

@@ -29,6 +29,11 @@ mod exports;
 pub use exports::{create_export, get_export, list_exports, CreateExportInput};
 pub use deletion::{delete_resource, preview_deletion, DeleteInput, DeleteKind};
 mod objects;
+mod character_adoptions;
+pub use character_adoptions::{
+    get_character_adoption_note, list_character_adoptions, save_character_with_adoptions,
+    SaveCharacterWithAdoptionsInput,
+};
 pub use objects::{
     get_character, get_worldview, save_character, save_worldview, SaveCharacterInput,
     SaveWorldviewInput,
@@ -78,6 +83,11 @@ pub use operations::OPERATIONS;
 pub use thread_deletion::{delete_thread, preview_thread_deletion};
 
 mod chapter_reads;
+mod chapter_research;
+pub use chapter_research::{
+    get_chapter_research_note, list_chapter_research, save_chapter_research,
+    SaveChapterResearchInput,
+};
 use chapter_reads::chapter_dto;
 pub use chapter_reads::{
     get_chapter, list_chapters, read_chapter_content, AgentChapterContent, AgentChapterSummary,

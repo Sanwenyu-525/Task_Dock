@@ -312,12 +312,12 @@ pub fn novel_character_save_in_conn(
     }
     let name = validate_text(&name, "人物姓名", MAX_NAME_CHARS, false)?;
     let aliases = validate_text(&aliases, "别名", MAX_ALIASES_CHARS, true)?;
-    let intro = validate_text(&intro, "简介", MAX_LONG_TEXT_CHARS, true)?;
-    let appearance = validate_text(&appearance, "外貌与性格", MAX_LONG_TEXT_CHARS, true)?;
-    let background = validate_text(&background, "背景经历", MAX_LONG_TEXT_CHARS, true)?;
-    let motivation = validate_text(&motivation, "目标与动机", MAX_LONG_TEXT_CHARS, true)?;
-    let faction = validate_text(&faction, "阵营/身份/组织", MAX_LONG_TEXT_CHARS, true)?;
-    let notes = validate_text(&notes, "备注", MAX_LONG_TEXT_CHARS, true)?;
+    let intro = character_text::validate_character_text(&intro, "简介")?;
+    let appearance = character_text::validate_character_text(&appearance, "外貌与性格")?;
+    let background = character_text::validate_character_text(&background, "背景经历")?;
+    let motivation = character_text::validate_character_text(&motivation, "目标与动机")?;
+    let faction = character_text::validate_character_text(&faction, "阵营/身份/组织")?;
+    let notes = character_text::validate_character_text(&notes, "备注")?;
     let status = validate_enum(&status, "人物状态", CHARACTER_STATUSES)?;
     let tags_json = normalize_tags(tags)?;
     let id = id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());

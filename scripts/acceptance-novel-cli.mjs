@@ -38,6 +38,7 @@ const { values } = parseArgs({ options: {
   "continuity-objects-only": { type: "boolean" },
   "selected-export-only": { type: "boolean" },
   "brief-adoptions-only": { type: "boolean" },
+  "character-adoptions-only": { type: "boolean" }, "chapter-research-only": { type: "boolean" },
   "beta-read-flow-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
@@ -47,12 +48,14 @@ if (values.help) {
   console.log("--continuity-objects-only 验证连续性证据、原记录修改和复检的桌面往返，允许省略 --cli。");
   console.log("--selected-export-only 验证选章稿本、逐章版本和试读。提供 --cli 时同时验证独立 CLI 的选章与重复请求。");
   console.log("--brief-adoptions-only 验证企划摘录、正文续写和重开回查。提供 --cli 时继续验证 CLI 来源查找、采纳及重放。");
+  console.log("--character-adoptions-only 验证人物调研摘录、本章资料回查与重开，提供 CLI 时加测历史和旧版本拒绝。");
+  console.log("--chapter-research-only 验证正文选段调研、重开定位与失效提示，提供 CLI 时加测整章记录和旧正文版本拒绝。");
   console.log("--embedded-cli 使用当前 Debug 桌面程序的 --cli 无头入口；独立 CLI 程序使用 --cli <taskdock.exe>。");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only"];
+const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only"];
 assert(!(values.cli && values["embedded-cli"]), "--cli 和 --embedded-cli 只能选一个");
 assert(values.gui && values.origin && (values.cli || values["embedded-cli"] || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；此模式还需要 CLI 入口");
 const origin = new URL(values.origin);
@@ -153,6 +156,30 @@ if (values["brief-adoptions-only"]) {
   evidence.sources = Object.fromEntries(sources.map(file => [file, digest(file)]));
   evidence.channels = cliBin ? ["desktop", "cli"] : ["desktop"];
 }
+if (values["character-adoptions-only"]) {
+  const sources = [
+    ...["CharactersPanel.tsx", "CharacterProfileFields.tsx", "CharacterResearchControls.tsx", "CharacterAdoptionHistory.tsx",
+      "ChapterContextPanel.tsx", "characterAdoptionIpc.ts", "NovelNoteExcerpt.tsx", "NovelNoteAdoptionHistory.tsx", "entityEditorAdapters.ts"]
+      .map(file => "src/workbench/creative/novel/" + file),
+    "src-tauri/src/commands/novel_workspace/character_adoptions.rs",
+    "src-tauri/src/commands/novel_workspace/character_adoptions/reads.rs",
+    "src-tauri/src/commands/novel_workspace/character_adoptions/sources.rs",
+    "src-tauri/src/commands/novel_workspace/character_adoptions/migration.sql",
+    "src-tauri/src/agent_access/domains/novel/character_adoptions.rs", "scripts/acceptance/novel-character-adoptions.mjs",
+  ];
+  evidence.sources = Object.fromEntries(sources.map(file => [file, digest(file)]));
+  evidence.channels = cliBin ? ["desktop", "cli"] : ["desktop"];
+}
+if (values["chapter-research-only"]) {
+  const sources = [
+    "src/workbench/NovelManuscriptPanel.tsx",
+    ...["ChapterContextPanel.tsx", "ChapterResearchPanel.tsx", "chapterResearchIpc.ts", "chapterResearchManuscript.ts",
+      "NovelNoteExcerpt.tsx", "NovelNoteAdoptionHistory.tsx"].map(file => "src/workbench/creative/novel/" + file),
+    "src-tauri/src/commands/novel_chapter_research.rs", "scripts/acceptance/novel-chapter-research.mjs",
+  ];
+  evidence.sources = Object.fromEntries(sources.map(file => [file, digest(file)]));
+  evidence.channels = cliBin ? ["desktop", "cli"] : ["desktop"];
+}
 const root = path.resolve("tmp/acceptance/novel-cli");
 mkdirSync(root, { recursive: true });
 const runDir = mkdtempSync(path.join(root, "run-"));
@@ -232,7 +259,7 @@ async function launchDev() {
     return (await listTargets(port).catch(() => [])).length > 0;
   }, "隔离 Dev 实例的 CDP", 60000);
   browser = await connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
-  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["continuity-flow-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"]) {
+  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["continuity-flow-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"] || values["character-adoptions-only"] || values["chapter-research-only"]) {
     const listen = (page) => {
       page.on("pageerror", (error) => pageLog.push({ event: "pageerror", message: String(error) }));
       page.on("console", (message) => {
@@ -349,6 +376,20 @@ async function verifyWorkspace() {
     const fixture = await seedProjectResources(dev.mainPage, { runDir });
     workspace = await openWorkspace(dev, fixture.projectId);
     return verifyProjectResources({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
+  }
+  if (values["chapter-research-only"]) {
+    const { seedChapterResearch, verifyChapterResearch } = await import("./acceptance/novel-chapter-research.mjs");
+    const fixture = await seedChapterResearch(dev.mainPage);
+    workspace = await openWorkspace(dev, fixture.projectId);
+    return verifyChapterResearch({ workspace, check, until, visible, readDb, runDir,
+      restartWorkspace, cli: cliBin ? cli : undefined, ...fixture });
+  }
+  if (values["character-adoptions-only"]) {
+    const { seedCharacterAdoptions, verifyCharacterAdoptions } = await import("./acceptance/novel-character-adoptions.mjs");
+    const fixture = await seedCharacterAdoptions(dev.mainPage);
+    workspace = await openWorkspace(dev, fixture.projectId);
+    return verifyCharacterAdoptions({ workspace, check, until, visible, readDb, runDir,
+      restartWorkspace, cli: cliBin ? cli : undefined, ...fixture });
   }
   if (values["brief-adoptions-only"]) {
     const { seedBriefAdoptions, verifyBriefAdoptions } = await import("./acceptance/novel-brief-adoptions.mjs");

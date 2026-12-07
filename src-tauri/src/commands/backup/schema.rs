@@ -2,16 +2,10 @@
 
 #[macro_use]
 mod rules;
-pub use rules::BackupTableRule;
 mod limits;
-pub use limits::*;
+pub use {limits::*, rules::BackupTableRule, settings::*};
 
-/// 恢复提交标记：与业务数据同事务写入，用于崩溃恢复判定。
-pub const RESTORE_COMMIT_KEY: &str = "restore_commit_id";
-/// 剪贴板段加密记录类型名（需备份口令才能恢复）。
-pub const CLIPBOARD_SEALED_RECORD: &str = "clipboard_sealed";
 mod settings;
-pub use settings::{DEVICE_SPECIFIC_SETTINGS, EXCLUDED_SETTINGS, LOCAL_PRIVACY_SETTINGS};
 
 /// 全量用户业务表（迁移新增用户数据表必须在此声明，schema 覆盖测试会强制失败）。
 pub const EXTENDED_TABLES: &[&str] = &[
@@ -171,6 +165,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_beta_read_rounds",
     "novel_beta_read_feedback",
     "novel_brief_adoptions",
+    "novel_character_adoptions",
+    "novel_chapter_research",
     // 连续性检查结果不复制正文，Finding 在所属章节、场景和项目之后恢复。
     "novel_continuity_runs",
     "novel_continuity_findings",
@@ -1155,6 +1151,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("novel_beta_read_rounds", "core", "all", 1953, &["workspace_projects"], true),
     rule!("novel_beta_read_feedback", "core", "all", 1954, &["workspace_projects", "novel_beta_read_rounds"], true),
     rule!("novel_brief_adoptions", "core", "all", 1955, &["workspace_projects"], true),
+    rule!("novel_character_adoptions", "core", "all", 1956, &["workspace_projects"], true),
+    rule!("novel_chapter_research", "core", "all", 1957, &["workspace_projects"], true),
     // 连续性运行依赖项目；Finding 先于它的证据与状态历史恢复。
     rule!(
         "novel_continuity_runs",

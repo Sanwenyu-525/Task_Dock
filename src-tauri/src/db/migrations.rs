@@ -171,6 +171,14 @@ impl MigrationTable {
                     143,
                     include_str!("../commands/novel_story_planning/brief_adoptions_migration.sql"),
                 ));
+                table.push((
+                    144,
+                    include_str!("../commands/novel_workspace/character_adoptions/migration.sql"),
+                ));
+                table.push((
+                    145,
+                    include_str!("../commands/novel_chapter_research/migration.sql"),
+                ));
                 table
             });
         TABLE.as_slice()

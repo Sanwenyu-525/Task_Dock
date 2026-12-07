@@ -2770,10 +2770,7 @@ export const novelChapterSaveContent = (
 export const novelChapterDelete = (id: string) =>
   invoke<{ ok: true }>("novel_chapter_delete", { id });
 
-/**
- * 删除前影响快照（与 Rust `novel_chapter_delete_impact` / `novel_volume_delete_impact` 对齐）。
- * 所有字段都有真实计数（0 也展示）；前端不得用 total 相加掩盖各组重叠。
- */
+/** 章卷删除影响快照。字段可能跨组重叠，各组分别展示。 */
 export interface NovelDeleteImpact {
   targetKind: "chapter" | "volume";
   chapterCount: number;
@@ -2804,6 +2801,7 @@ export interface NovelDeleteImpact {
     continuityFindingTargets: number;
     continuityEvidence: number;
     continuityRuns: number;
+    chapterResearch?: number;
   };
   preserved: {
     timelineEvents: number;

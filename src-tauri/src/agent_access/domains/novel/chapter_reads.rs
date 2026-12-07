@@ -15,6 +15,7 @@ pub struct AgentChapterSummary {
 pub struct AgentChapterContent {
     pub chapter_id: String,
     pub content: String,
+    pub content_sha256: String,
     pub revision: i64,
     pub updated_at: String,
 }
@@ -91,6 +92,7 @@ pub fn read_chapter_content(
         )?;
         Ok(AgentChapterContent {
             chapter_id: chapter_id.to_string(),
+            content_sha256: crate::commands::project_workspace::content_sha256(&chapter.content),
             content: chapter.content,
             revision: snapshot.revision,
             updated_at: snapshot.updated_at,
