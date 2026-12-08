@@ -290,6 +290,8 @@ pub use continuity::{
 };
 mod continuity_deletion;
 pub use continuity_deletion::{delete_continuity_finding, preview_continuity_finding_deletion};
+mod continuity_review;
+pub use continuity_review::{convert_continuity_review, preview_continuity_review, read_continuity_review_source};
 pub use reviews::{get_review, save_review, ReviewKind, SaveReviewInput};
 mod review_deletion;
 pub use review_deletion::{delete_review, preview_review_deletion};

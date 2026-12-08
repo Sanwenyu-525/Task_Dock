@@ -59,7 +59,7 @@ export function useRevisionActions(
         }
         setRestore(preview);
       } else {
-        if (!preview.impact?.canDelete || preview.chapter.historyRevision !== requireNovelRevision(data.list.chapter.historyRevision) ||
+        if (typeof preview.impact?.canDelete !== "boolean" || preview.chapter.historyRevision !== requireNovelRevision(data.list.chapter.historyRevision) ||
             !Number.isSafeInteger(preview.impact.reviewReferencesCleared)) {
           throw new Error("稿件历史已变化或无法删除此快照，请重新读取版本列表");
         }
@@ -103,7 +103,7 @@ export function useRevisionActions(
     } finally { if (ticket.finish()) setBusy(false); }
   }
   async function deleteSnapshot() {
-    if (!data.scopeReady || !deleteTarget) return;
+    if (!data.scopeReady || !deleteTarget?.impact.canDelete) return;
     const { target, chapter, previewHash } = deleteTarget;
     const ticket = session.begin(); if (!ticket) return;
     setBusy(true); setActionError(null);

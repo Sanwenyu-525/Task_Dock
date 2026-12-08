@@ -85,6 +85,7 @@ import { TimelineContinuityReturn, useTimelineContinuityDetail, useTimelineConti
 import {
   TIMELINE_REF_GROUP_LABELS,
   buildEventLinkNames,
+  groupTimelineEventLinks,
   failedRefGroupsHaveData,
   failedTimelineRefGroups,
   fallbackEntityLabel,
@@ -548,15 +549,10 @@ function TimelineBoard({
   const events = snapshot.events;
   const eventLinks = snapshot.eventLinks;
 
-  const linksByEvent = useMemo(() => {
-    const map = new Map<string, NovelEventLink[]>();
-    for (const link of eventLinks) {
-      const list = map.get(link.eventId) ?? [];
-      list.push(link);
-      map.set(link.eventId, list);
-    }
-    return map;
-  }, [eventLinks]);
+  const linksByEvent = useMemo(
+    () => groupTimelineEventLinks(eventLinks),
+    [eventLinks],
+  );
 
   const anchorTitle = (event: NovelTimelineEvent) =>
     event.relativeAnchorEventId
@@ -591,6 +587,7 @@ function TimelineBoard({
         return false;
       if (
         filterLocation &&
+        event.locationId !== filterLocation &&
         !links.some((link) => link.entityType === "worldview" && link.entityId === filterLocation)
       )
         return false;

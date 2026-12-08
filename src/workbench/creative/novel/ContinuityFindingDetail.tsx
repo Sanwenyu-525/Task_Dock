@@ -9,6 +9,7 @@ import type { NovelScenePlan } from "./timelineScene";
 import { Field } from "./shared";
 import type { CreativeModuleProps } from "../types";
 import { ContinuityObjectLink, ContinuityObjectNavigation } from "./ContinuityObjectNavigation";
+import { ContinuityReviewLink } from "./ContinuityReviewLink";
 
 const SEVERITY_TONE: Record<ContinuitySeverity, string> = { high: "is-danger", medium: "is-warn", low: "is-muted" };
 const DELETABLE_STATUSES: ContinuityStatus[] = ["dismissed", "fixed", "stale"];
@@ -53,9 +54,10 @@ interface DetailProps {
   onRevealed: () => void;
   navigateTo?: CreativeModuleProps["navigateTo"];
   refreshKey: unknown;
+  onReviewBusyChange?: (busy: boolean) => void;
 }
 
-export function ContinuityFindingDetail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked, chapters, scenes, onOpenChapter, navigationUnavailable, reveal, onRevealed, navigateTo, refreshKey }: DetailProps) {
+export function ContinuityFindingDetail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked, chapters, scenes, onOpenChapter, navigationUnavailable, reveal, onRevealed, navigateTo, refreshKey, onReviewBusyChange }: DetailProps) {
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -284,6 +286,9 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
           ))}
         </div>
       </section>
+
+      <ContinuityReviewLink finding={finding} chapters={chapters} archived={archived} busy={busy}
+        blocked={writeBlocked || Boolean(reason.trim())} navigateTo={navigateTo} onBusyChange={onReviewBusyChange} />
 
       <section className="novel-cnt-section" aria-label="修复建议">
         <header className="novel-cnt-section-head">

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, ShieldAlert } from "lucide-react";
 import type { CreativeModuleProps } from "../types";
 import { ReviewIssueBetaReadSource } from "./ReviewIssueBetaReadSource";
+import { ReviewIssueContinuitySource } from "./ReviewIssueContinuitySource";
 import type {
   NovelReviewHistoryEntry,
   NovelReviewIssue,
@@ -108,6 +109,13 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasMa
         projectId={projectId}
         issueId={issue.id}
         hasSourceMarker={issue.sourceDetail.startsWith("试读反馈：")}
+        navigateTo={navigateTo}
+      />
+      <ReviewIssueContinuitySource
+        key={JSON.stringify(["continuity", projectId, issue.id, issue.revision, issue.sourceDetail])}
+        projectId={projectId}
+        issueId={issue.id}
+        hasSourceMarker={issue.sourceDetail.startsWith("连续性发现：")}
         navigateTo={navigateTo}
       />
       {issue.description ? (

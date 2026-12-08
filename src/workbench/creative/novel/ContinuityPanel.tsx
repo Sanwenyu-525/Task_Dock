@@ -42,6 +42,7 @@ import {
   continuitySourceLabel,
   continuityStatusLabel,
   filterFindings,
+  groupFindings,
   locationLabel,
   stampText,
   type ContinuityFilter,
@@ -70,41 +71,15 @@ const SEVERITY_TONE: Record<ContinuitySeverity, string> = {
   low: "is-muted",
 };
 
-const SEVERITY_ORDER: Record<ContinuitySeverity, number> = {
-  high: 0,
-  medium: 1,
-  low: 2,
-};
-
-/** 结果分组顺序：待处理 → 需复核 → 已接受 → 已驳回 → 已修复。 */
-const STATUS_GROUP_ORDER: ContinuityStatus[] = ["new", "stale", "accepted", "dismissed", "fixed"];
-
 function statusClass(status: ContinuityStatus): string {
   return CONTINUITY_STATUS_TONES[status] ?? "";
-}
-
-/** 按状态分组；组内先按严重度、再按最近检出排序，避免建议与严重问题混排。 */
-function groupFindings(findings: NovelContinuityFinding[]) {
-  const buckets = new Map<ContinuityStatus, NovelContinuityFinding[]>();
-  for (const finding of findings) {
-    const bucket = buckets.get(finding.status);
-    if (bucket) bucket.push(finding);
-    else buckets.set(finding.status, [finding]);
-  }
-  return STATUS_GROUP_ORDER.filter((status) => buckets.has(status)).map((status) => ({
-    status,
-    items: [...(buckets.get(status) ?? [])].sort((a, b) => {
-      const severityDelta = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-      if (severityDelta !== 0) return severityDelta;
-      return b.lastSeenAt.localeCompare(a.lastSeenAt);
-    }),
-  }));
 }
 
 export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
   const data = useContinuityData(projectId);
   const { snapshot, chapters, scenes, loading, loadError, auxError, loadAll } = data;
   const [refreshing, setRefreshing] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
   /** 后台刷新包裹层：保留旧数据可见，仅追加刷新中指示；不卸载列表。 */
   async function refreshAll(showSpinner = false) {
     setRefreshing(true);
@@ -183,11 +158,12 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
       ? CONTINUITY_SCOPE_LABELS.book
       : scopeOptions.find((option) => option.value === scopeId)?.label ??
         CONTINUITY_SCOPE_LABELS[scopeKind];
-  const { busy, running, actionError, setActionError, runCheck, updateFinding, previewDelete, deleteFinding } = useContinuityActions({
+  const { busy: findingBusy, running, actionError, setActionError, runCheck, updateFinding, previewDelete, deleteFinding } = useContinuityActions({
     projectId, archived, onNotice, data, scopeKind, scopeId, selectedRules, reasonTarget: reasonView?.target ?? null, deleteTarget,
     onDeletePreview: setDeleteTarget, onUpdated: id => { setReasonDraft(null); setSelectedId(id); },
     onDeleted: id => { setDeleteTarget(null); setSelectedId(null); setReasonDraft(current => current?.target.id === id ? null : current); },
   });
+  const busy = findingBusy || reviewBusy;
   useEffect(() => {
     const request = navigationRequest;
     if (!request || request.target.moduleId !== "continuity" || consumedNavigationRef.current === request.id) return;
@@ -624,6 +600,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   onRevealed={() => setPendingReveal(null)}
                   navigateTo={loadError ? undefined : navigateTo}
                   refreshKey={snapshot}
+                  onReviewBusyChange={setReviewBusy}
                 />
               ) : (
                 <WorkspaceState

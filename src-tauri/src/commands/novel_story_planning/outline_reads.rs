@@ -53,9 +53,17 @@ pub fn outline_delete_impact_in_conn(
         note_hash(&mut hash, "arc-ref", json!(arc));
     }
     let arc_count = arcs.iter().map(|a| &a.arc_id).collect::<HashSet<_>>().len();
+    let current = super::delete_references::read_current_references(
+        conn,
+        project,
+        id,
+        super::delete_references::ReferenceTarget::Outline,
+    )?;
+    note_hash(&mut hash, "current-references", json!(&current));
     let digest = format!("{:x}", hash.finalize());
     Ok(
-        json!({"projectId":project,"target":target,"previewHash":digest,"nodes":summaries,"nodeLinks":links,
-        "impact":{"nodesDeleted":summaries.len(),"descendants":summaries.len().saturating_sub(1),"nodeLinksRemoved":links.len(),"arcNodesDetached":arcs.len(),"arcsTouched":arc_count,"chaptersDeleted":0}}),
+        json!({"projectId":project,"target":target,"previewHash":digest,"nodes":summaries,"nodeLinks":links,"currentReferences":current,
+        "impact":{"nodesDeleted":summaries.len(),"descendants":summaries.len().saturating_sub(1),"nodeLinksRemoved":links.len(),"arcNodesDetached":arcs.len(),"arcsTouched":arc_count,"chaptersDeleted":0,
+        "sceneLinksRemoved":current.scene_links.len(),"eventLinksRemoved":current.event_links.len(),"scenesTouched":current.scenes.len(),"timelineEventsTouched":current.timeline_events.len()}}),
     )
 }

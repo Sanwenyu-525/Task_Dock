@@ -92,6 +92,10 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             "novel.continuity_finding.delete",
             "novel.continuity_finding",
         ),
+        ("novel", "continuity-finding", Some("review-convert")) => (
+            "novel.continuity_review.convert",
+            "novel.review_issue",
+        ),
         ("novel", "timeline-event", Some("save")) => {
             ("novel.timeline_event.save", "novel.timeline")
         }

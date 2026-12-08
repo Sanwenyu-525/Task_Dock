@@ -572,3 +572,11 @@ Breaking Change: No。聚焦用例位于 `src-tauri/src/commands/novel_candidate
 ## v142 与 v143 增量接口
 
 TXT 导出 `novel export create` 可在原确认载荷中可选传入 `chapterIds`，导出范围固定记录为全书或选章。企划新增 `source-notes`、`source-note`、`save-with-adoptions`、`adoptions` 和 `adoption-note`，按本书关联与主体笔记权限读取来源，保存时同时检查企划及笔记版本。桌面通过三个 `novel_story_brief_*adoption*` 命令保存与回查同一历史。Breaking Change 为 No，原导出和企划保存接口继续支持原调用。
+
+### 连续性发现转审校（v152）
+
+1. `taskdock novel continuity-finding review-preview --project-id ID --finding-id ID --review-round-id ID` 返回发现和审校轮次版本、证据、正文基线方案与 `previewHash`。
+2. `taskdock novel continuity-finding review-convert --project-id ID --payload-file PATH --request-id ID` 接受 `{findingId,reviewRoundId,expectedFindingRevision,expectedRoundRevision,previewHash,confirm:true}`。也可用 `--payload JSON`。范围、版本或预览变化时重新预览再确认。重复请求可重放，已转入的发现只返回原问题及凭证 ID。
+3. `taskdock novel continuity-finding review-source --project-id ID (--issue-id ID | --finding-id ID)` 按一端查回冻结来源。一端被删除后，另一端仍能读取快照；有原发现时可继续定位当前发现。
+
+桌面 IPC 为 `novel_continuity_review_preview`、`novel_continuity_review_convert`、`novel_continuity_review_source`。MCP 对应 `taskdock_novel_preview_continuity_review`、`taskdock_novel_convert_continuity_review` 和 `taskdock_novel_get_continuity_review_source`。MCP 参数使用 snake_case，既有请求键为 `requestId`。转换在同一事务内保存审校问题、来源，以及需要时的正文基线。目录、正文、发现状态和原证据保持原样。旧 API 继续可用。详见 [ADR-NOVEL-011](ADR-NOVEL-011-连续性检查Finding与证据模型.md#8-显式转入审校2026-12-08v152)。

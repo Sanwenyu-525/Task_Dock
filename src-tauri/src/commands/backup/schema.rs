@@ -173,7 +173,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_writing_activity_settings",
     "novel_writing_activity_events",
     "novel_writing_activity_cli_requests",
-    // 连续性检查结果不复制正文，Finding 在所属章节、场景和项目之后恢复。
+    "novel_continuity_review_links",
     "novel_continuity_runs",
     "novel_continuity_findings",
     "novel_continuity_finding_evidence",
@@ -1170,7 +1170,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("novel_writing_activity_events", "core", "all", 1960, &["workspace_projects"], true),
     rule!("novel_writing_activity_cli_requests", "cache", "none", 1961, &["workspace_projects"], true),
     rule!("novel_file_research_notes", "core", "all", 1962, &["workspace_projects"], true),
-    // 连续性运行依赖项目；Finding 先于它的证据与状态历史恢复。
+    rule!("novel_continuity_review_links", "core", "all", 1963, &["workspace_projects"], true),
     rule!(
         "novel_continuity_runs",
         "core",

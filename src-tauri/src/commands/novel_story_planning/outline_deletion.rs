@@ -77,6 +77,13 @@ pub fn outline_node_delete_in_conn(
         &project_id,
         &node_id,
     )?;
+    super::delete_references::detach_current_references(
+        conn,
+        &project_id,
+        &node_id,
+        super::delete_references::ReferenceTarget::Outline,
+        actor,
+    )?;
     conn.execute(
         "DELETE FROM novel_outline_nodes WHERE id = ?1 AND project_id = ?2",
         params![node_id, project_id],

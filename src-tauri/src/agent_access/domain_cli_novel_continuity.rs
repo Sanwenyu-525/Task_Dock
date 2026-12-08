@@ -23,6 +23,24 @@ pub(super) fn execute(
         ("continuity-finding", "get") => {
             novel::get_continuity_finding(db, p, project, &required(args, "--finding-id")?)?
         }
+        ("continuity-finding", "review-preview") => novel::preview_continuity_review(
+            db,
+            p,
+            project,
+            &required(args, "--finding-id")?,
+            &required(args, "--review-round-id")?,
+        )?,
+        ("continuity-finding", "review-convert") => {
+            let input = parse_payload::<crate::commands::novel_continuity::ContinuityReviewConvertInput>(
+                args, "novel.continuity_review.convert",
+            )?;
+            novel::convert_continuity_review(db, p, project, input, request, guard)?
+        }
+        ("continuity-finding", "review-source") => {
+            let issue = take_flag(args, "--issue-id");
+            let finding = take_flag(args, "--finding-id");
+            novel::read_continuity_review_source(db, p, project, issue.as_deref(), finding.as_deref())?
+        }
         ("continuity-finding", "update") => {
             let input = parse_payload::<novel::UpdateContinuityInput>(
                 args,

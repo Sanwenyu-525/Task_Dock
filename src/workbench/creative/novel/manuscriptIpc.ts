@@ -1,5 +1,6 @@
 import { creativeInvoke } from "../ipc";
 import type { NovelManuscriptRevision, NovelManuscriptRevisionList, NovelManuscriptRevisionDetail, NovelManuscriptRevisionDraft, NovelRevisionDiff, NovelRevisionRestoreResult } from "./revisionsReview";
+import type { ManuscriptExportBinding, ManuscriptBetaReadBinding } from "./manuscriptTypes";
 
 /** 章节版本列表：含当前正文哈希与字数，不返回历史正文。 */
 export function novelManuscriptRevisionList(projectId: string, chapterId: string) {
@@ -23,7 +24,12 @@ export type ManuscriptActionPreview = {
   target: NovelManuscriptRevision;
   chapter: { id: string; revision: number; historyRevision: number; contentSha256: string };
   previewHash: string;
-  impact: { canRestore: boolean; canDelete: boolean; reviewReferencesCleared: number; reviewLocationsMayChange: number };
+  exportBindings?: ManuscriptExportBinding[];
+  betaReadBindings?: ManuscriptBetaReadBinding[];
+  impact: {
+    canRestore: boolean; canDelete: boolean; reviewReferencesCleared: number; reviewLocationsMayChange: number;
+    exportReferencesRetained?: number; betaFeedbackReferences?: number; pendingBetaFeedbackBlocked?: number;
+  };
 };
 
 export function novelManuscriptRevisionPreview(projectId: string, revisionId: string, previewAction: ManuscriptPreviewAction) {

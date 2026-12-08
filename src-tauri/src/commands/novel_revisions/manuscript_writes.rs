@@ -197,6 +197,7 @@ pub fn revision_restore_in_conn(
 /// - 只能删除非当前最新的快照（最高 `revision_no` 必须保留，作为「最近正文」基线）；
 /// - 归属与项目双重校验；删除后引用该快照的审校问题 `revision_id` 由外键置空，
 ///   问题本身与证据保留；
+/// - 未转换的章级试读反馈引用该交付快照时禁止删除，避免反馈无法转为审校问题；
 /// - 快照表本身仍禁止 UPDATE（触发器不变），删除是唯一清理方式。
 pub fn revision_delete_impl(db: &Db, project_id: &str, revision_id: &str) -> AppResult<()> {
     revision_delete_checked_impl(db, project_id, revision_id, None, None, None)
@@ -259,6 +260,14 @@ pub fn revision_delete_in_conn(
             return Err(AppError::Validation(
                 "不能删除当前最新的正文快照：它是对照当前正文的基线，请保留".into(),
             ));
+        }
+        let (_, feedback) =
+            super::manuscript_previews::manuscript_delivery_bindings(conn, project_id, revision_id)?;
+        let pending = feedback.iter().filter(|row| row["blocksDelete"] == true).count();
+        if pending > 0 {
+            return Err(AppError::Validation(format!(
+                "此快照仍被 {pending} 条待转换的章级试读反馈引用，请先将反馈转为审校问题后再删除"
+            )));
         }
         let review_before = capture_review_references(
             conn,

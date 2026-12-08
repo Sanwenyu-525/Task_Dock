@@ -1219,12 +1219,12 @@ use node_plotlines::replace_node_plotlines_data;
 pub use node_plotlines::{
     node_plotlines_set_checked_impl, node_plotlines_set_impl, node_plotlines_set_in_conn,
 };
+mod delete_references;
 mod outline_deletion;
 pub use outline_deletion::{
     outline_delete_checked_impl, outline_delete_checked_in_conn, outline_node_delete_impl,
     outline_node_delete_in_conn,
 };
-
 mod outline_versions;
 use outline_versions::{check_outline_expected, normalize_outline_ref, touch_outline};
 pub use outline_versions::{

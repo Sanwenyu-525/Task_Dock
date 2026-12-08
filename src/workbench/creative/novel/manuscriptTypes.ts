@@ -99,6 +99,28 @@ export interface NovelRevisionRestoreResult {
   };
 }
 
+export interface ManuscriptExportBinding {
+  id: string;
+  fileName: string;
+  createdAt: string;
+  chapterId: string;
+  chapterTitle: string;
+  revisionNo: number;
+  contentSha256: string;
+}
+
+export interface ManuscriptBetaReadBinding {
+  id: string;
+  roundId: string;
+  exportId: string;
+  reader: string;
+  title: string;
+  chapterId: string | null;
+  chapterTitle: string;
+  issueId: string | null;
+  blocksDelete: boolean;
+}
+
 export function revisionSourceLabel(source: string): string {
   return REVISION_SOURCE_LABELS[source] ?? source;
 }

@@ -47,6 +47,17 @@ it("删除确认绑定快照与历史版本，不能静默接受后来的历史�
   await act(()=>h.result.current.deleteSnapshot());
   expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1","r1",1,3,"preview");
 });
+it("待转换试读反馈阻断删除时保留影响预览，不能从处理器绕过",async()=>{
+  api.novelManuscriptRevisionPreview.mockResolvedValueOnce({projectId:"p1",target:revisionFixture(),chapter:revisionListFixture().chapter,
+    previewHash:"blocked",impact:{canDelete:false,reviewReferencesCleared:0,pendingBetaFeedbackBlocked:1},
+    betaReadBindings:[{id:"feedback",title:"节奏反馈",reader:"读者甲",blocksDelete:true}]});
+  const current=revisionDataFixture();const h=hook(current);
+  await act(async()=>h.result.current.setDeleteTarget(revisionFixture()));
+  expect(h.result.current.deleteTarget?.previewHash).toBe("blocked");
+  expect(h.result.current.actionError).toBeNull();expect(current.loadVersions).not.toHaveBeenCalled();
+  await act(()=>h.result.current.deleteSnapshot());
+  expect(api.novelManuscriptRevisionDelete).not.toHaveBeenCalled();
+});
 it("归档和 A-B-A 项目切换阻止旧处理器提交",async()=>{
   const current=revisionDataFixture();const h=hook(current);
   await act(async()=>h.result.current.setRestoreTarget(revisionFixture()));const stale=h.result.current.restore;

@@ -215,6 +215,13 @@ pub fn plotline_delete_in_conn(
     }
     ensure_plotline_in_project(conn, &project_id, &plotline_id)?;
     let has_links: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM novel_outline_node_plotlines WHERE project_id=?1 AND plotline_id=?2)", params![project_id,plotline_id], |r|r.get(0))?;
+    super::delete_references::detach_current_references(
+        conn,
+        &project_id,
+        &plotline_id,
+        super::delete_references::ReferenceTarget::Plotline,
+        actor,
+    )?;
     conn.execute(
         "DELETE FROM novel_plotlines WHERE id = ?1 AND project_id = ?2",
         params![plotline_id, project_id],

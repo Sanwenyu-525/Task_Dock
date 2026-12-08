@@ -1,0 +1,56 @@
+use super::*;
+pub(super) fn schema_for(op_id: &str) -> Option<Value> {
+    let (props, required): (Value, &[&str]) = match op_id {
+        "novel.chapter.list" => (list_props(json!({})), &["project_id"]),
+        "novel.chapter.get" => (
+            json!({
+                "project_id": project_prop(),
+                "chapter_id": str_prop("章节 ID", 128),
+            }),
+            &["project_id", "chapter_id"],
+        ),
+        "novel.chapter.content.read" => (
+            json!({
+                "project_id": project_prop(),
+                "chapter_id": str_prop("章节 ID", 128),
+            }),
+            &["project_id", "chapter_id"],
+        ),
+        "novel.chapter.content.update" => (
+            json!({
+                "project_id": project_prop(),
+                "chapter_id": str_prop("章节 ID", 128),
+                "content": str_prop("章节正文；≤ 256KiB", 262144),
+                "expected_revision": int_prop("必填：读取结果中的 revision；不匹配返回冲突", 0, None),
+                "requestId": request_id_prop(),
+            }),
+            &[
+                "project_id",
+                "chapter_id",
+                "content",
+                "expected_revision",
+                "requestId",
+            ],
+        ),
+        "novel.character.list" => (
+            list_props(json!({"query": str_prop("按名称/别名模糊搜索", 200)})),
+            &["project_id"],
+        ),
+        "novel.worldview.list" => (
+            list_props(json!({
+                "kind": enum_prop("设定类型", crate::commands::novel_workspace::WORLDVIEW_KINDS),
+                "query": str_prop("按名称/描述模糊搜索", 200),
+            })),
+            &["project_id"],
+        ),
+        "novel.ref.list" => (
+            list_props(json!({
+                "entity_type": enum_prop("引用实体类型", crate::commands::novel_workspace::ENTITY_TYPES),
+                "entity_id": str_prop("实体 ID", 128),
+            })),
+            &["project_id"],
+        ),
+        _ => return review_bridge::schema_for(op_id),
+    };
+    Some(super::super::schema(props, required))
+}

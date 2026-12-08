@@ -65,6 +65,16 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await list.getByRole("button", { name: new RegExp(`第 ${oldOrdinal} 次`) }).click();
     await button("试读反馈", exportPanel()).click();
   };
+  const previewOldRevisionDeletion = async () => {
+    await button("修订与审校", workspace.getByRole("navigation", { name: "工作空间模块", exact: true })).click();
+    await button("版本", workspace.getByRole("navigation", { name: "修订与审校子模块", exact: true })).click();
+    const volume = workspace.locator(".novel-rev-tree-list > li")
+      .filter({ has: workspace.getByRole("button", { name: /^第二卷/ }) });
+    const volumeButton = volume.getByRole("button", { name: /^第二卷/ });
+    if ((await volumeButton.getAttribute("aria-expanded")) === "false") await volumeButton.click();
+    await button(chapterTitle, volume).click();
+    await button("删除第 1 版快照").click();
+  };
   const select = async (name, expected) => {
     const trigger = betaRead().getByRole("combobox", { name, exact: true });
     await trigger.scrollIntoViewIfNeeded();
@@ -101,6 +111,22 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await saveFeedback(deferredTitle, "可等全书再核对叙述节奏。", /^(整份交付稿|全书)反馈，不绑定章节$/);
     assert.equal(feedback(deferredTitle).issue_id, null);
     return { exportId: oldExportId, feedbackId, screenshot: await capture("captured") };
+  });
+
+  await check("版本删除预览保护试读 v1，并定位到需要该版本的原反馈", async () => {
+    await previewOldRevisionDeletion();
+    const dialog = workspace.getByRole("dialog", { name: "暂时不能删除这个快照", exact: true });
+    await visible(dialog.getByText(/仍被 1 条待转换的章级试读反馈引用/));
+    const listIndent = await dialog.getByRole("list").evaluate(node => Number.parseFloat(getComputedStyle(node).paddingInlineStart));
+    assert(listIndent >= 12, "保护提示需为反馈列表的项目符号保留左侧空间");
+    assert.equal(await button("删除快照", dialog).count(), 0);
+    assert.equal(readDb("SELECT id FROM novel_manuscript_revisions WHERE id=?", oldRevisionId).id, oldRevisionId);
+    const screenshot = await capture("protected-revision");
+    await button(feedbackTitle, dialog).click();
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    assert.equal(feedback().id, feedbackId);
+    assert.equal(feedback().issue_id, null);
+    return { feedbackId, revisionId: oldRevisionId, screenshot };
   });
 
   await check("首份反馈没有审校轮次时原位创建并选中，原导出与选中反馈保持不变", async () => {
@@ -188,5 +214,19 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await button("打开关联审校问题", detail()).click();
     await visible(workspace.locator(".novel-rv-detail").getByRole("heading", { name: feedbackTitle, exact: true }));
     return { feedbackId, issueId, previousPid: restart.previousPid, pid: restart.pid, screenshot: await capture("reopened") };
+  });
+
+  await check("反馈转换后，旧版删除改为正常确认并事先说明影响", async () => {
+    await previewOldRevisionDeletion();
+    const dialog = workspace.getByRole("dialog", { name: "删除这个历史快照？", exact: true });
+    await visible(dialog.getByText(/交付清单保留原版本编号与摘要/));
+    await visible(dialog.getByText(/原反馈及已转换问题的来源会保留/));
+    assert(await button("删除快照", dialog).isEnabled());
+    const screenshot = await capture("deletion-available");
+    await button("取消", dialog).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(readDb("SELECT id FROM novel_manuscript_revisions WHERE id=?", oldRevisionId).id, oldRevisionId);
+    assert.equal(feedback().issue_id, issueId);
+    return { issueId, revisionId: oldRevisionId, screenshot };
   });
 }

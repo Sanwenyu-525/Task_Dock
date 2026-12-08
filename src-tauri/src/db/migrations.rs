@@ -191,6 +191,7 @@ impl MigrationTable {
                 table.push((149, include_str!("../commands/game_workspace/release_scope/schema.sql")));
                 table.push((150, include_str!("../commands/game_content/schema_execution.sql")));
                 table.push((151, include_str!("../commands/game_content/schema_character.sql")));
+                table.push((152, include_str!("../commands/novel_continuity/review_bridge/migration.sql")));
                 table
             });
         TABLE.as_slice()

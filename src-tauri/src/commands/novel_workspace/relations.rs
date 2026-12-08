@@ -309,14 +309,15 @@ pub fn novel_character_relation_save_in_conn(
             Ok::<String, AppError>(id)
         }
         Some(id) => {
-            let existing: Option<String> = conn
+            let existing: Option<(String, String, String)> = conn
                 .query_row(
-                    "SELECT project_id FROM novel_character_relations WHERE id = ?1",
+                    "SELECT project_id, from_character_id, to_character_id
+                     FROM novel_character_relations WHERE id = ?1",
                     params![id],
-                    |row| row.get(0),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .optional()?;
-            let Some(owner) = existing else {
+            let Some((owner, existing_from, existing_to)) = existing else {
                 return Err(AppError::NotFound("关系不存在或已被删除".into()));
             };
             if owner != project_id {
@@ -327,6 +328,23 @@ pub fn novel_character_relation_save_in_conn(
             let to_owner = owner_of_character(conn, &to_character_id)?;
             if from_owner != project_id || to_owner != project_id {
                 return Err(AppError::Validation("关系人物不属于当前项目".into()));
+            }
+            let (stages, current_type): (i64, Option<String>) = conn.query_row(
+                "SELECT COUNT(*), MAX(CASE WHEN is_current=1 THEN relation_type END)
+                 FROM novel_relation_stages WHERE project_id=?1 AND relation_id=?2",
+                params![project_id, id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            if stages > 0 && (existing_from != from_character_id || existing_to != to_character_id)
+            {
+                return Err(AppError::Conflict(
+                    "关系已有历史阶段，不能更换关系人物或方向；请新建人物关系".into(),
+                ));
+            }
+            if current_type.is_some_and(|current| current != relation_type) {
+                return Err(AppError::Conflict(
+                    "关系类型由当前阶段确定，请到人物弧光修改当前阶段，或先取消当前阶段".into(),
+                ));
             }
             conn.execute(
                 "UPDATE novel_character_relations

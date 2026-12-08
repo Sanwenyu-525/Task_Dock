@@ -2,7 +2,7 @@
 //!
 //! ## 边界
 //! - 确定性/启发式规则只产生带证据的 Finding，不修改正文、时间线、人物、世界观或
-//!   Review Issue；作者确认/驳回只改变 Finding 自身状态。
+//!   Review Issue；作者确认/驳回只改变 Finding 自身状态。作者显式转换经独立桥接服务。
 //! - 运行记录保存范围、规则、耗时与计数；Finding 按 fingerprint 去重。
 //! - AI 只通过显式导入适配器产生 `ai_suggestion` Finding，不在本模块调用模型或
 //!   自动修改正式事实。
@@ -149,6 +149,10 @@ pub fn novel_continuity_ai_import(
 
 mod snapshots;
 pub use snapshots::{continuity_snapshot_impl, continuity_snapshot_in_conn};
+
+mod review_bridge;
+pub use review_bridge::*;
+pub mod review_bridge_ipc;
 
 #[cfg(test)]
 mod tests;

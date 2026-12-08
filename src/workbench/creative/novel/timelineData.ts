@@ -92,6 +92,17 @@ export function resolveTimelinePhase(input: {
   return "ready";
 }
 
+/** 按事件索引原始联接，供看板筛选读取，不改变联接顺序或内容。 */
+export function groupTimelineEventLinks(links: NovelEventLink[]): Map<string, NovelEventLink[]> {
+  const map = new Map<string, NovelEventLink[]>();
+  for (const link of links) {
+    const list = map.get(link.eventId) ?? [];
+    list.push(link);
+    map.set(link.eventId, list);
+  }
+  return map;
+}
+
 /**
  * 事件参与方名字映射：只解析首屏已加载的真实实体（人物 / 世界观 / 剧情线）。
  * 大纲节点不在看板入参内，`outline_node` 一律跳过，不猜测名称、不编造条目。

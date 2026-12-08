@@ -36,6 +36,7 @@ import {
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import type { NovelChapterSummary } from "./types";
+import { planningReferencesRemoved } from "./planningReferenceImpact";
 import {
   OUTLINE_NODE_KINDS,
   OUTLINE_NODE_KIND_LABELS,
@@ -564,11 +565,7 @@ function OutlineBoard({
         title="删除大纲节点？"
         danger
         confirmLabel="级联删除"
-        detail={
-          deleteTarget
-            ? `“${deleteTarget.target.title}”及其 ${deleteTarget.impact.descendants} 个子节点会一起删除；将移除 ${deleteTarget.impact.nodeLinksRemoved} 条剧情线关联，并解除 ${deleteTarget.impact.arcNodesDetached} 个弧光节点的引用；章节正文与弧光文字保留。`
-            : undefined
-        }
+        detail={deleteTarget && `「${deleteTarget.target.title}」及其 ${deleteTarget.impact.descendants} 个子节点会一起删除。将移除 ${deleteTarget.impact.nodeLinksRemoved} 条剧情线关联，并解除 ${deleteTarget.impact.arcNodesDetached} 个弧光节点的引用。${planningReferencesRemoved(deleteTarget.impact, deleteTarget.currentReferences)}场景、时间事件、章节正文与弧光文字保留。`}
         onCancel={cancelDelete}
         onConfirm={() => void confirmDelete()}
       />

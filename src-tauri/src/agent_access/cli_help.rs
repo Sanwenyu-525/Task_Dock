@@ -175,6 +175,9 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel continuity run --project-id ID --payload JSON
   taskdock novel continuity ai-import --project-id ID --payload JSON
   taskdock novel continuity-finding get --project-id ID --finding-id ID
+  taskdock novel continuity-finding review-preview --project-id ID --finding-id ID --review-round-id ID
+  taskdock novel continuity-finding review-convert --project-id ID (--payload JSON | --payload-file PATH) --request-id ID
+  taskdock novel continuity-finding review-source --project-id ID (--issue-id ID | --finding-id ID)
   taskdock novel continuity-finding update --project-id ID --payload JSON
   taskdock novel continuity-finding delete-impact --project-id ID --finding-id ID
   taskdock novel continuity-finding delete --project-id ID --payload JSON

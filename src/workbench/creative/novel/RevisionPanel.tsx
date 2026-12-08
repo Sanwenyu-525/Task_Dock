@@ -52,6 +52,7 @@ import {
 import { ArchivedBanner, Field, LoadError } from "./shared";
 import { useRevisionData } from "./useRevisionData";
 import { useRevisionActions } from "./useRevisionActions";
+import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import "./revisionOverview.css";
@@ -895,16 +896,10 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
         onConfirm={() => void restore()}
       />
 
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        danger
-        title="删除这个历史快照？"
-        confirmLabel="删除快照"
-        detail={
-          deleteTarget
-            ? `“${revisionLabel(deleteTarget.target)}”会从本章版本列表删除，解除 ${deleteTarget.impact.reviewReferencesCleared} 条审校引用。正文、最新快照、审校问题与证据保留。`
-            : undefined
-        }
+      <ManuscriptDeleteDialog
+        preview={deleteTarget}
+        busy={busy}
+        navigateTo={navigateTo}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void deleteSnapshot()}
       />

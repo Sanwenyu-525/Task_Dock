@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 
-use crate::agent_access::domains::{comic, development, game, general, manifest, novel, registry};
+use crate::agent_access::domains::{comic, development, game, general, manifest, registry};
 use crate::error::{AppError, AppResult};
 use crate::mcp::tools::{arg_str, outcome, schema, CallOutcome, ToolCtx, ToolDef, ToolError};
 use crate::mcp::PlanningChanged;
@@ -22,21 +22,10 @@ const MANIFEST_TOOL: &str = "taskdock_get_project_domain_manifest";
 /// MCP 操作 ID → 静态工具名。新增支持 MCP 的操作必须同时登记，契约测试会校验一一对应。
 #[path = "domain_mcp_game.rs"]
 mod game_adapter;
+#[path = "domain_mcp_novel.rs"]
+mod novel_adapter;
 
 pub const OP_TOOLS: &[(&str, &str)] = &[
-    ("novel.chapter.list", "taskdock_novel_list_chapters"),
-    ("novel.chapter.get", "taskdock_novel_get_chapter"),
-    (
-        "novel.chapter.content.read",
-        "taskdock_novel_get_chapter_content",
-    ),
-    (
-        "novel.chapter.content.update",
-        "taskdock_novel_update_chapter_content",
-    ),
-    ("novel.character.list", "taskdock_novel_list_characters"),
-    ("novel.worldview.list", "taskdock_novel_list_worldview"),
-    ("novel.ref.list", "taskdock_novel_list_entity_refs"),
     ("comic.episode.list", "taskdock_comic_list_episodes"),
     ("comic.episode.get", "taskdock_comic_get_episode"),
     (
@@ -116,6 +105,7 @@ fn tool_name(op_id: &str) -> Option<&'static str> {
         .find(|(id, _)| *id == op_id)
         .map(|(_, name)| *name)
         .or_else(|| game_adapter::tool_name(op_id))
+        .or_else(|| novel_adapter::tool_name(op_id))
 }
 
 fn op_id_of(tool: &str) -> Option<&'static str> {
@@ -124,6 +114,7 @@ fn op_id_of(tool: &str) -> Option<&'static str> {
         .find(|(_, name)| *name == tool)
         .map(|(id, _)| *id)
         .or_else(|| game_adapter::op_id(tool))
+        .or_else(|| novel_adapter::op_id(tool))
 }
 
 pub(crate) fn write_operation(tool: &str) -> Option<&'static registry::DomainOperationDef> {
@@ -207,55 +198,6 @@ fn write_schema(props: Value, required: &[&str]) -> Value {
 
 fn schema_for(op_id: &str) -> Option<Value> {
     let (props, required): (Value, &[&str]) = match op_id {
-        "novel.chapter.list" => (list_props(json!({})), &["project_id"]),
-        "novel.chapter.get" => (
-            json!({
-                "project_id": project_prop(),
-                "chapter_id": str_prop("章节 ID", 128),
-            }),
-            &["project_id", "chapter_id"],
-        ),
-        "novel.chapter.content.read" => (
-            json!({
-                "project_id": project_prop(),
-                "chapter_id": str_prop("章节 ID", 128),
-            }),
-            &["project_id", "chapter_id"],
-        ),
-        "novel.chapter.content.update" => (
-            json!({
-                "project_id": project_prop(),
-                "chapter_id": str_prop("章节 ID", 128),
-                "content": str_prop("章节正文；≤ 256KiB", 262144),
-                "expected_revision": int_prop("必填：读取结果中的 revision；不匹配返回冲突", 0, None),
-                "requestId": request_id_prop(),
-            }),
-            &[
-                "project_id",
-                "chapter_id",
-                "content",
-                "expected_revision",
-                "requestId",
-            ],
-        ),
-        "novel.character.list" => (
-            list_props(json!({"query": str_prop("按名称/别名模糊搜索", 200)})),
-            &["project_id"],
-        ),
-        "novel.worldview.list" => (
-            list_props(json!({
-                "kind": enum_prop("设定类型", crate::commands::novel_workspace::WORLDVIEW_KINDS),
-                "query": str_prop("按名称/描述模糊搜索", 200),
-            })),
-            &["project_id"],
-        ),
-        "novel.ref.list" => (
-            list_props(json!({
-                "entity_type": enum_prop("引用实体类型", crate::commands::novel_workspace::ENTITY_TYPES),
-                "entity_id": str_prop("实体 ID", 128),
-            })),
-            &["project_id"],
-        ),
         "comic.episode.list" => (list_props(json!({})), &["project_id"]),
         "comic.episode.get" => (
             json!({
@@ -634,7 +576,7 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 &["task_id"],
             ))
         }
-        _ => return game_adapter::schema_for(op_id),
+        _ => return game_adapter::schema_for(op_id).or_else(|| novel_adapter::schema_for(op_id)),
     };
     Some(schema(props, required))
 }
@@ -728,6 +670,9 @@ pub(crate) fn call(
     if let Some(result) = game_adapter::call(ctx, name, args, write_conn) {
         return Some(result);
     }
+    if let Some(result) = novel_adapter::call(ctx, name, args, write_conn) {
+        return Some(result);
+    }
     if !is_owned(name) {
         return None;
     }
@@ -756,95 +701,6 @@ pub(crate) fn call(
         let offset = opt_i64(args, "offset");
 
         let (value, id) = match op {
-            "novel.chapter.list" => {
-                let (items, page) = novel::list_chapters(
-                    db,
-                    &principal,
-                    &raw_project,
-                    opt_i64(args, "limit"),
-                    opt_i64(args, "offset"),
-                )?;
-                (page_list(items, page)?, raw_project.clone())
-            }
-            "novel.chapter.get" => {
-                let id = need(args, "chapter_id")?;
-                (
-                    serde_json::to_value(novel::get_chapter(db, &principal, &raw_project, &id)?)?,
-                    id,
-                )
-            }
-            "novel.chapter.content.read" => {
-                let id = need(args, "chapter_id")?;
-                (
-                    serde_json::to_value(novel::read_chapter_content(
-                        db,
-                        &principal,
-                        &raw_project,
-                        &id,
-                    )?)?,
-                    id,
-                )
-            }
-            "novel.chapter.content.update" => {
-                let conn =
-                    conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
-                let id = need(args, "chapter_id")?;
-                let content = raw_text(args, "content")?;
-                let revision = need_i64(args, "expected_revision")?;
-                let _request_id = need_request_id(args)?;
-                let (summary, new_revision) = novel::update_chapter_content_in_conn(
-                    conn,
-                    &principal,
-                    &raw_project,
-                    &id,
-                    content,
-                    revision,
-                    &crate::agent_access::store::NoGuard,
-                )?;
-                changed = Some(PlanningChanged {
-                    kind: "novel.chapter",
-                    project_id: Some(summary.chapter.project_id.clone()),
-                    plan_id: None,
-                    feature_id: None,
-                    revision: Some(new_revision),
-                });
-                (json!({ "summary": summary, "revision": new_revision }), id)
-            }
-            "novel.character.list" => {
-                let (items, page) = novel::list_characters(
-                    db,
-                    &principal,
-                    &raw_project,
-                    arg_str(args, "query"),
-                    opt_i64(args, "limit"),
-                    opt_i64(args, "offset"),
-                )?;
-                (page_list(items, page)?, raw_project.clone())
-            }
-            "novel.worldview.list" => {
-                let (items, page) = novel::list_worldview(
-                    db,
-                    &principal,
-                    &raw_project,
-                    arg_str(args, "kind"),
-                    arg_str(args, "query"),
-                    opt_i64(args, "limit"),
-                    opt_i64(args, "offset"),
-                )?;
-                (page_list(items, page)?, raw_project.clone())
-            }
-            "novel.ref.list" => {
-                let (items, page) = novel::list_refs(
-                    db,
-                    &principal,
-                    &raw_project,
-                    arg_str(args, "entity_type"),
-                    arg_str(args, "entity_id"),
-                    opt_i64(args, "limit"),
-                    opt_i64(args, "offset"),
-                )?;
-                (page_list(items, page)?, raw_project.clone())
-            }
             "comic.episode.list" => {
                 let (items, page) = comic::list_episodes(
                     db,

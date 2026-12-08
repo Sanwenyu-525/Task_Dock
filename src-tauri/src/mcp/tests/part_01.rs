@@ -1,6 +1,7 @@
 //! MCP 模块测试：授权、项目隔离、并发冲突、幂等、审计与 bridge 降级。分片 01/04。
 
 use super::*;
+mod schema_fields;
 
 // ── v94 项目身份契约：项目根读模型 / 计划聚合 ────────────────────────
 
@@ -501,8 +502,7 @@ fn tool_defs_are_complete_and_unique() {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        let has_rev = req.iter().any(|v| v == "expected_revision");
-        let has_updated = req.iter().any(|v| v == "expected_updated_at");
+        let has_revision = schema_fields::has_revision_tokens(d.name, &req);
         if crate::collab::mcp_tools::visual_writes::is_owned(d.name)
             || d.name == "taskdock_collab_create_visual_from_template"
         {
@@ -517,15 +517,14 @@ fn tool_defs_are_complete_and_unique() {
                 d.name
             );
             assert_eq!(
-                has_rev || has_updated,
-                op.revision_required,
+                has_revision, op.revision_required,
                 "{} 的固定并发令牌要求与注册中心不符",
                 d.name
             );
             continue;
         }
         assert!(
-            has_rev || has_updated || no_revision_required.contains(&d.name),
+            has_revision || no_revision_required.contains(&d.name),
             "{} 缺少并发令牌要求",
             d.name
         );

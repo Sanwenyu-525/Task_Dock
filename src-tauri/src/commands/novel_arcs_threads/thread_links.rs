@@ -88,16 +88,40 @@ pub fn story_thread_links_set_in_conn(
                 }
             }
         }
-        conn.execute(
-            "DELETE FROM novel_story_thread_links WHERE project_id = ?1 AND thread_id = ?2",
-            params![project_id, thread_id],
-        )?;
+        let existing = conn
+            .prepare(
+                "SELECT id, role, target_type, target_id FROM novel_story_thread_links
+                 WHERE project_id = ?1 AND thread_id = ?2",
+            )?
+            .query_map(params![project_id, thread_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    (
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                    ),
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        // 同一逻辑关联保留身份和创建时间，连续性证据仍能按原 ID 定位。
+        for (id, key) in existing {
+            if !seen.contains(&key) {
+                conn.execute(
+                    "DELETE FROM novel_story_thread_links
+                     WHERE project_id = ?1 AND thread_id = ?2 AND id = ?3",
+                    params![project_id, thread_id, id],
+                )?;
+            }
+        }
         let now = now_iso();
         for (role, target_type, target_id, note) in &normalized {
             conn.execute(
                 "INSERT INTO novel_story_thread_links
                  (id, project_id, thread_id, role, target_type, target_id, note, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(project_id, thread_id, role, target_type, target_id)
+                 DO UPDATE SET note = excluded.note",
                 params![
                     uuid::Uuid::new_v4().to_string(),
                     project_id,
@@ -127,3 +151,6 @@ pub fn story_thread_links_set_in_conn(
     let maps = load_target_maps(conn, project_id)?;
     read_thread_links(conn, project_id, &maps, Some(thread_id))
 }
+
+#[cfg(test)]
+mod tests;

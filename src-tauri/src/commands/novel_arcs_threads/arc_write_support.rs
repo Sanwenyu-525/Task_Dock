@@ -44,13 +44,46 @@ pub(super) fn touch_relation_parent(
     conn: &Connection,
     project: &str,
     id: &str,
+    current_type: Option<&str>,
     actor: &Principal,
 ) -> AppResult<()> {
-    let at: String = conn.query_row(
-        "SELECT updated_at FROM novel_character_relations WHERE project_id=?1 AND id=?2",
+    let (at, relation_type): (String, String) = conn.query_row(
+        "SELECT updated_at, relation_type FROM novel_character_relations WHERE project_id=?1 AND id=?2",
         params![project, id],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    bump_arc_version(conn, "novel.character_relation", id, &at, &at, None, actor)?;
+    let mut after = at.clone();
+    if let Some(current_type) = current_type.filter(|value| *value != relation_type) {
+        let duplicate: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM novel_character_relations other
+             JOIN novel_character_relations parent ON parent.id=?2 AND parent.project_id=?1
+             WHERE other.project_id=?1 AND other.id<>?2
+               AND other.from_character_id=parent.from_character_id
+               AND other.to_character_id=parent.to_character_id AND other.relation_type=?3)",
+            params![project, id, current_type],
+            |row| row.get(0),
+        )?;
+        if duplicate {
+            return Err(AppError::Conflict(
+                "该方向已存在同类型人物关系，请先整理关系后再设为当前阶段".into(),
+            ));
+        }
+        after = now_iso();
+        conn.execute(
+            "UPDATE novel_character_relations SET relation_type=?3, updated_at=?4
+             WHERE project_id=?1 AND id=?2",
+            params![project, id, current_type, after],
+        )?;
+    }
+    // 取消或删除当前阶段只结束当前标记，保留最后确认的关系类型；历史不自动回滚。
+    bump_arc_version(
+        conn,
+        "novel.character_relation",
+        id,
+        &at,
+        &after,
+        None,
+        actor,
+    )?;
     Ok(())
 }

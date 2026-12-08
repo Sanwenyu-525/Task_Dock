@@ -245,6 +245,33 @@ export function filterFindings(
   return findings.filter((finding) => finding.status === filter);
 }
 
+const SEVERITY_ORDER: Record<ContinuitySeverity, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+};
+
+/** 结果分组顺序：待处理 → 需复核 → 已接受 → 已驳回 → 已修复。 */
+const STATUS_GROUP_ORDER: ContinuityStatus[] = ["new", "stale", "accepted", "dismissed", "fixed"];
+
+/** 按状态分组；组内先按严重度、再按最近检出排序，避免建议与严重问题混排。 */
+export function groupFindings(findings: NovelContinuityFinding[]) {
+  const buckets = new Map<ContinuityStatus, NovelContinuityFinding[]>();
+  for (const finding of findings) {
+    const bucket = buckets.get(finding.status);
+    if (bucket) bucket.push(finding);
+    else buckets.set(finding.status, [finding]);
+  }
+  return STATUS_GROUP_ORDER.filter((status) => buckets.has(status)).map((status) => ({
+    status,
+    items: [...(buckets.get(status) ?? [])].sort((a, b) => {
+      const severityDelta = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
+      if (severityDelta !== 0) return severityDelta;
+      return b.lastSeenAt.localeCompare(a.lastSeenAt);
+    }),
+  }));
+}
+
 export function locationLabel(finding: NovelContinuityFinding): string {
   if (finding.scopeValid === false) return "历史范围已失效，请重新检查";
   if (finding.scopeSceneTitle) return `场景 · ${finding.scopeSceneTitle}`;

@@ -4,6 +4,7 @@ import type { CreativeModuleProps } from "../types";
 import { PLOTLINE_KINDS, PLOTLINE_KIND_LABELS, PLOTLINE_STATUSES, PLOTLINE_STATUS_LABELS, type PlotlineKind, type PlotlineStatus, type NovelStoryPlanningSnapshot } from "./storyPlanning";
 import { Field } from "./shared";
 import { usePlotlineEditor } from "./usePlotlineEditor";
+import { planningReferencesRemoved } from "./planningReferenceImpact";
 
 const PLOTLINE_KIND_OPTIONS: SelectOption<PlotlineKind>[] = PLOTLINE_KINDS.map((value) => ({
   value,
@@ -196,11 +197,7 @@ export function PlotlineBoard({
         title="删除剧情线？"
         danger
         confirmLabel="删除剧情线"
-        detail={
-          deleteTarget
-            ? `“${deleteTarget.target.name}”会移除 ${deleteTarget.impact.nodeLinksRemoved} 个节点关联；保留 ${deleteTarget.impact.weakThreadLinksPreserved} 个伏笔弱引用并标为失效。节点与正文保留。`
-            : undefined
-        }
+        detail={deleteTarget && `「${deleteTarget.target.name}」会移除 ${deleteTarget.impact.nodeLinksRemoved} 个节点关联。保留 ${deleteTarget.impact.weakThreadLinksPreserved} 个伏笔弱引用并标为失效。${planningReferencesRemoved(deleteTarget.impact, deleteTarget.currentReferences)}场景、时间事件、节点与正文保留。`}
         onCancel={cancelDelete}
         onConfirm={() => void confirmDelete()}
       />

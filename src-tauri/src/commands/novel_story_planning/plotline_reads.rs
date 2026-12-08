@@ -30,13 +30,21 @@ pub fn plotline_delete_impact_in_conn(
         Ok(json!({"id":r.get::<_,String>(0)?,"threadId":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,
             "note":r.get::<_,String>(3)?,"createdAt":r.get::<_,String>(4)?}))
     })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let current = super::delete_references::read_current_references(
+        conn,
+        project,
+        id,
+        super::delete_references::ReferenceTarget::Plotline,
+    )?;
     let hash = crate::agent_access::domains::idempotency::fingerprint(
         "novel.plotline.delete",
-        &json!({"projectId":project,"target":target,"nodeLinks":links,"weakThreadLinks":weak}),
+        &json!({"projectId":project,"target":target,"nodeLinks":links,"weakThreadLinks":weak,"currentReferences":current}),
     );
     Ok(
         json!({"projectId":project,"target":target,"previewHash":hash,
         "nodeLinks":links.iter().map(|row|json!({"id":row["id"],"nodeId":row["nodeId"]})).collect::<Vec<_>>(),
-        "impact":{"nodeLinksRemoved":links.len(),"weakThreadLinksPreserved":weak.len(),"nodesDeleted":0,"chaptersDeleted":0}}),
+        "currentReferences":current,
+        "impact":{"nodeLinksRemoved":links.len(),"weakThreadLinksPreserved":weak.len(),"nodesDeleted":0,"chaptersDeleted":0,
+        "sceneLinksRemoved":current.scene_links.len(),"eventLinksRemoved":current.event_links.len(),"scenesTouched":current.scenes.len(),"timelineEventsTouched":current.timeline_events.len()}}),
     )
 }

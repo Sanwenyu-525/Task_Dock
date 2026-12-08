@@ -10,7 +10,11 @@ const a: NovelPlotline = { id: "a", projectId: "p1", name: "主线", kind: "main
 const b: NovelPlotline = { ...a, id: "b", name: "支线", kind: "sub", sortOrder: 1 };
 const snapshot: NovelStoryPlanningSnapshot = { brief: null, plotlineRevision: 1, nodes: [], plotlines: [a, b], nodePlotlines: [] };
 const props = { projectId: "p1", snapshot, archived: false, refresh: vi.fn(), onNotice: vi.fn() };
-const preview = (revision = 1) => ({ projectId: "p1", target: { ...a, revision }, previewHash: `hash-${revision}`, impact: { nodeLinksRemoved: 2, weakThreadLinksPreserved: 1, nodesDeleted: 0, chaptersDeleted: 0 } });
+const preview = (revision = 1) => ({
+  projectId: "p1", target: { ...a, revision }, previewHash: `hash-${revision}`,
+  impact: { nodeLinksRemoved: 2, weakThreadLinksPreserved: 1, nodesDeleted: 0, chaptersDeleted: 0, eventLinksRemoved: 1, timelineEventsTouched: 1 },
+  currentReferences: { timelineEvents: [{ id: "e", title: "收到信", updatedAt: "t" }] },
+});
 beforeEach(() => {
   vi.clearAllMocks(); props.refresh.mockResolvedValue(undefined);
   api.novelPlotlineSave.mockResolvedValue(a); api.novelPlotlineReorder.mockResolvedValue([b, a]);
@@ -30,11 +34,12 @@ it("外部更新或删除时保留草稿，显式放弃后才接受新基线", a
   fireEvent.click(screen.getByRole("button", { name: "保存剧情线" }));
   await waitFor(() => expect(api.novelPlotlineSave).toHaveBeenCalledWith("p1", expect.objectContaining({ name: "支线" }), "b", 2));
 });
-it("删除预览列明两类关联，刷新后关闭旧确认并要求重新预览", async () => {
+it("删除预览列明需要解除的现行关联和保留的伏笔引用，刷新后重新预览", async () => {
   const view = render(<PlotlineBoard {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "删除" }));
   let dialog = await screen.findByRole("dialog");
   expect(dialog.textContent).toContain("2 个节点关联"); expect(dialog.textContent).toContain("1 个伏笔弱引用");
+  expect(dialog.textContent).toContain("1 个时间事件（「收到信」）将解除 1 条关联");
   view.rerender(<PlotlineBoard {...props} snapshot={{ ...snapshot, plotlineRevision: 2 }} />);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   api.novelPlotlineDeleteImpact.mockResolvedValue(preview(2));

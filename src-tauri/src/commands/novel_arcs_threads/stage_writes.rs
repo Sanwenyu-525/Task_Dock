@@ -209,7 +209,13 @@ pub fn relation_stage_save_in_conn(
             actor,
         )?;
     }
-    touch_relation_parent(conn, project_id, relation_id, actor)?;
+    touch_relation_parent(
+        conn,
+        project_id,
+        relation_id,
+        saved.is_current.then_some(saved.relation_type.as_str()),
+        actor,
+    )?;
     read_relation_stage(conn, project_id, &saved_id)
 }
 
@@ -249,6 +255,9 @@ pub fn relation_stage_delete_in_conn(
         expected_revision,
         actor,
     )?;
-    touch_relation_parent(conn, project_id, &before.relation_id, actor)?;
+    touch_relation_parent(conn, project_id, &before.relation_id, None, actor)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
