@@ -18,6 +18,7 @@ type Props = {
   issue: NovelReviewIssue;
   archived: boolean;
   blocked: boolean;
+  navigationBlocked?: boolean;
   navigateTo?: CreativeModuleProps["navigateTo"];
   onOpenManuscript?: (chapterId: string) => void;
   manuscriptChapterId?: string | null;
@@ -54,7 +55,7 @@ function ReviewIssueWorkflowContent(props: Props) {
     {archived && <p className="novel-meta">项目已归档，修订与复核只读，历史版本和人工结论仍可查看。</p>}
     <div className="novel-form-actions">
       {canStart && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("start")}>开始修订</button>}
-      {onOpenManuscript && <button type="button" className="novel-btn" disabled={blocked || working || Boolean(form) || !chapterId}
+      {onOpenManuscript && <button type="button" className="novel-btn" disabled={blocked || props.navigationBlocked || working || Boolean(form) || !chapterId}
         onClick={() => { if (chapterId) onOpenManuscript(chapterId); }}>{manuscriptLabel}</button>}
       {canReview && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("manual_review")}>记录复核</button>}
       {canReopen && !canReview && <button type="button" className="novel-btn" disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>}
@@ -66,7 +67,8 @@ function ReviewIssueWorkflowContent(props: Props) {
     </details>}
     {actionError && !form && <p className="novel-field-error" aria-live="polite">{actionError}</p>}
     {snapshot && <ReviewWorkflowHistory issueId={issue.id} entries={snapshot.entries} navigateTo={navigateTo} blocked={blocked || working || Boolean(form)} />}
-    {form && <ReviewWorkflowDialog form={form} busy={working} checking={loading} blocked={archived || blocked} outdated={outdated}
+    {form && <ReviewWorkflowDialog projectId={props.projectId} issueId={issue.id} hasContinuitySourceMarker={issue.sourceDetail.startsWith("连续性发现：")}
+      form={form} busy={working} checking={loading} blocked={archived || blocked} outdated={outdated}
       error={actionError || readError} onChange={workflow.update} onClose={workflow.close} onRefresh={() => void workflow.refresh()} onSubmit={() => void workflow.submit()} />}
   </section>;
 }

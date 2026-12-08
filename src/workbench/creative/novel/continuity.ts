@@ -3,6 +3,8 @@
 //! 边界：规则与 AI 只产生「带证据的建议」，本文件不提供任何修改正文/时间线/
 //! 设定/线索的写入口。状态流转必须作者填写原因，再次检出不会自动重开。
 
+import { toLocalInputValue } from "../../../lib/format";
+
 export const CONTINUITY_SCOPES = ["book", "chapter", "scene"] as const;
 export type ContinuityScope = (typeof CONTINUITY_SCOPES)[number];
 
@@ -334,6 +336,5 @@ export function confidenceText(confidence: number): string {
 }
 
 export function stampText(iso: string): string {
-  if (!iso) return "—";
-  return iso.replace("T", " ").slice(0, 16);
+  return toLocalInputValue(iso).replace("T", " ") || iso || "—";
 }

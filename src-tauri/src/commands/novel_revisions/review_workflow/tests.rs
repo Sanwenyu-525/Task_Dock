@@ -125,6 +125,7 @@ impl Fixture {
             expected_content_sha256: current.content_sha256,
             outcome: outcome.into(),
             conclusion: format!("作者明确确认 {outcome}"),
+            observation_id: None,
             request_id: uuid::Uuid::new_v4().to_string(),
             confirm: true,
         }
@@ -195,6 +196,7 @@ fn human() -> Principal {
 }
 
 mod boundaries;
+mod continuity;
 mod evidence_cases;
 mod flows;
 mod migration;

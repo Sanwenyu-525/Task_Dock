@@ -18,6 +18,20 @@ export type ReviewWorkflowCurrentEvidence = Omit<ReviewWorkflowEvidence, "revisi
   revisionNo: number | null;
   willCreateSnapshot: boolean;
 };
+export type ReviewWorkflowContinuityObservation = {
+  observationId: string;
+  findingId: string;
+  runId: string;
+  baselineId: string;
+  sequence: number;
+  outcome: "matched" | "not_matched";
+  coverage: "structured_rules";
+  ruleId: string;
+  ruleVersion: number;
+  ruleTitle: string;
+  createdAt: string;
+  createdBy: string;
+};
 export type ReviewWorkflowContext = {
   version: 1;
   cycleNo: number;
@@ -27,6 +41,7 @@ export type ReviewWorkflowContext = {
   before: ReviewWorkflowEvidence | null;
   after: ReviewWorkflowEvidence | null;
   outcome: ReviewWorkflowOutcome | null;
+  continuityObservation?: ReviewWorkflowContinuityObservation | null;
 };
 export type ReviewWorkflowEntry = {
   id: string;
@@ -55,7 +70,7 @@ export type ReviewWorkflowSnapshot = {
 type IssueInput = { issueId: string; expectedIssueRevision: number; requestId: string; confirm: true };
 type ChapterInput = { chapterId: string; expectedChapterRevision: number; expectedContentSha256: string };
 export type ReviewWorkflowStartInput = IssueInput & ChapterInput & { assigneeLabel?: string; reason: string };
-export type ReviewWorkflowReviewInput = IssueInput & ChapterInput & { cycleNo: number; outcome: ReviewWorkflowOutcome; conclusion: string };
+export type ReviewWorkflowReviewInput = IssueInput & ChapterInput & { cycleNo: number; outcome: ReviewWorkflowOutcome; conclusion: string; observationId?: string | null };
 export type ReviewWorkflowReopenInput = IssueInput & { assigneeLabel?: string; reason: string };
 export type ReviewWorkflowActionResult = {
   issueId: string;

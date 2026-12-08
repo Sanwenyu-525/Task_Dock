@@ -603,4 +603,4 @@ TXT 导出 `novel export create` 可在原确认载荷中可选传入 `chapterId
 | CLI | `taskdock novel review-issue workflow --project-id ID --issue-id ID`，`taskdock novel continuity-finding observations --project-id ID --finding-id ID [--limit N] [--offset N]`，`taskdock novel continuity-finding observation --project-id ID --observation-id ID` |
 | MCP | `taskdock_novel_get_review_workflow`、`taskdock_novel_list_continuity_observations`、`taskdock_novel_get_continuity_observation`，参数使用 snake_case |
 
-桌面写入要求明确确认和 `requestId`，并验证 `expectedIssueRevision`。开始与复核还需实际章节 ID、`expectedChapterRevision`、`expectedContentSha256`。人工复核明确提交当前周期、通过或未通过，以及核对依据。复查分页按序号倒序，默认每页 20 条、起点为 0，返回 `total` 和 `hasMore`。原 Finding 结果可附带 `latestObservation` 摘要。旧状态和删除接口保留，兼容变更。
+桌面写入要求明确确认和 `requestId`，并验证 `expectedIssueRevision`。开始与复核还需实际章节 ID、`expectedChapterRevision`、`expectedContentSha256`。人工复核明确提交当前周期、通过或未通过，以及核对依据。桌面人工复核可选传 `input.observationId`。选择历史记录时，在保存事务内核验其结构规则来源；再次使用同一请求 ID 改选凭证会被拒绝。工作流历史通过可选 `context.continuityObservation` 返回当时引用。CLI/MCP 延用只读权限。旧调用及历史记录兼容（Breaking Change: No）。复查分页按序号倒序，默认每页 20 条、起点为 0，返回 `total` 和 `hasMore`。原 Finding 结果可附带 `latestObservation` 摘要。旧状态和删除接口保留，兼容变更。

@@ -227,6 +227,7 @@ pub(super) struct Change {
     pub before: Option<ReviewWorkflowEvidenceRef>,
     pub after: Option<ReviewWorkflowEvidenceRef>,
     pub outcome: Option<String>,
+    pub continuity_observation: Option<ReviewWorkflowContinuityObservationRef>,
 }
 pub(super) fn record(
     conn: &Connection,
@@ -269,6 +270,7 @@ pub(super) fn record(
             before: change.before,
             after: change.after,
             outcome: change.outcome,
+            continuity_observation: change.continuity_observation,
             issue_revision_after: revision,
             request_actor: request.actor,
             request_id: request.id,

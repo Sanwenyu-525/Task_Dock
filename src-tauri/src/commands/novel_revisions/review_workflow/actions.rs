@@ -80,6 +80,7 @@ pub(super) fn start(
             before: Some(before),
             after: None,
             outcome: None,
+            continuity_observation: None,
         },
     )
 }
@@ -141,6 +142,8 @@ pub(super) fn review(
         &input.expected_content_sha256,
     )?;
     evidence::require_before(conn, project, &before, &current.view.chapter_id)?;
+    let continuity_observation =
+        observation::capture(conn, project, &issue.id, input.observation_id.as_deref())?;
     let after = evidence::capture(conn, project, current, "作者人工复核所见的修后版本", actor)?;
     let (kind, to) = if outcome == "passed" {
         ("manual_review_passed", "fixed")
@@ -162,6 +165,7 @@ pub(super) fn review(
             before: Some(before),
             after: Some(after),
             outcome: Some(outcome),
+            continuity_observation,
         },
     )
 }
@@ -210,6 +214,7 @@ pub(super) fn reopen(
             before: None,
             after: None,
             outcome: None,
+            continuity_observation: None,
         },
     )
 }

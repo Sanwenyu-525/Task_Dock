@@ -34,10 +34,30 @@ pub struct ReviewWorkflowContext {
     pub before: Option<ReviewWorkflowEvidenceRef>,
     pub after: Option<ReviewWorkflowEvidenceRef>,
     pub outcome: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuity_observation: Option<ReviewWorkflowContinuityObservationRef>,
     pub issue_revision_after: i64,
     pub request_actor: String,
     pub request_id: String,
     pub request_fingerprint: String,
+}
+
+/// 作者明确引用的当次规则结果；不表示当前规则结论，也不替代人工复核。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewWorkflowContinuityObservationRef {
+    pub observation_id: String,
+    pub finding_id: String,
+    pub run_id: String,
+    pub baseline_id: String,
+    pub sequence: i64,
+    pub outcome: String,
+    pub coverage: String,
+    pub rule_id: String,
+    pub rule_version: i64,
+    pub rule_title: String,
+    pub created_at: String,
+    pub created_by: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -98,6 +118,8 @@ pub struct ReviewWorkflowReviewInput {
     pub expected_content_sha256: String,
     pub outcome: String,
     pub conclusion: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation_id: Option<String>,
     pub request_id: String,
     pub confirm: bool,
 }

@@ -1306,7 +1306,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     workflow={<ReviewIssueWorkflow projectId={projectId} issue={selectedIssue} archived={archived}
                       blocked={recordBusy || roundEditing || loading || Boolean(loadError)} navigateTo={navigateTo}
                       onActivityChange={setWorkflowActivity} onChanged={workflowChanged}
-                      onOpenManuscript={openIssueManuscript} manuscriptChapterId={manuscriptChapter?.id ?? null}
+                      onOpenManuscript={openIssueManuscript} manuscriptChapterId={manuscriptChapter?.id ?? null} navigationBlocked={busy}
                       manuscriptLabel={navigateTo ? "打开关联正文" : "前往正文"} />}
                   />
                 ) : (

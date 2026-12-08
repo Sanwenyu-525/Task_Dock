@@ -43,6 +43,7 @@ fn human_review_cycle_legible_after_full_and_quick_restore() {
             expected_content_sha256: after.content_sha256,
             outcome: "passed".into(),
             conclusion: "按原证据逐项核对通过".into(),
+            observation_id: None,
             request_id: "review-backup-pass".into(),
             confirm: true,
         },

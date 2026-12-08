@@ -10,8 +10,16 @@ import {
   filterFindings,
   visibleContinuityFilters,
   locationLabel,
+  stampText,
   type NovelContinuityFinding,
 } from "./continuity";
+
+it("规则检查和人工复核按本地日期时间展示同一时刻", () => {
+  const local = new Date(2026, 11, 9, 3, 12);
+  expect(stampText(local.toISOString())).toBe("2026-12-09 03:12");
+  expect(stampText("2026-12-08T19:12:00Z")).toBe(stampText("2026-12-09T03:12:00+08:00"));
+  expect(stampText("")).toBe("—");
+});
 
 function finding(overrides: Partial<NovelContinuityFinding> = {}): NovelContinuityFinding {
   return {

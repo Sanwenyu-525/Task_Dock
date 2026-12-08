@@ -3,15 +3,19 @@ import { Dialog, Select } from "../../../components/ui";
 import { Field } from "./shared";
 import type { ReviewWorkflowOutcome } from "./reviewWorkflowIpc";
 import type { ReviewWorkflowForm } from "./useReviewWorkflow";
+import { ReviewWorkflowObservationPicker } from "./ReviewWorkflowObservationPicker";
 
-export function ReviewWorkflowDialog({ form, busy, checking, blocked, outdated, error, onChange, onClose, onRefresh, onSubmit }: {
+export function ReviewWorkflowDialog({ projectId, issueId, hasContinuitySourceMarker, form, busy, checking, blocked, outdated, error, onChange, onClose, onRefresh, onSubmit }: {
+  projectId: string;
+  issueId: string;
+  hasContinuitySourceMarker: boolean;
   form: ReviewWorkflowForm;
   busy: boolean;
   checking: boolean;
   blocked: boolean;
   outdated: boolean;
   error: string;
-  onChange: (values: Partial<Pick<ReviewWorkflowForm, "reason" | "conclusion" | "outcome" | "assigneeLabel">>) => void;
+  onChange: (values: Partial<Pick<ReviewWorkflowForm, "reason" | "conclusion" | "outcome" | "assigneeLabel" | "observationId">>) => void;
   onClose: () => void;
   onRefresh: () => void;
   onSubmit: () => void;
@@ -35,6 +39,8 @@ export function ReviewWorkflowDialog({ form, busy, checking, blocked, outdated, 
       {form.kind === "start" && <p className="novel-meta">本次先保留修订前版本，再进入修改中；正文入口仍指向当前正式章节。</p>}
       {form.kind === "reopen" && <p className="novel-meta">保留之前的结论和版本记录，重新打开后需要开始新的修订周期。</p>}
       {review ? <>
+        <ReviewWorkflowObservationPicker projectId={projectId} issueId={issueId} hasSourceMarker={hasContinuitySourceMarker}
+          value={form.observationId} disabled={busy || checking || blocked} onChange={observationId => onChange({ observationId })} />
         <Field label="复核结果" htmlFor={`${id}-outcome`}>
           <Select<ReviewWorkflowOutcome> id={`${id}-outcome`} ariaLabel="复核结果" value={form.outcome} block disabled={busy || checking || blocked}
             options={[{ value: "passed", label: "通过并关闭问题" }, { value: "failed", label: "未通过，继续修订" }]}

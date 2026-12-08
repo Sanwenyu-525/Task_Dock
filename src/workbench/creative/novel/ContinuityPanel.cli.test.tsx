@@ -49,13 +49,16 @@ it("外部删除后继续显示可复制原因，禁止向不存在的 Finding �
   await waitFor(() => expect(screen.queryByLabelText(/处理原因/)).toBeNull());
 });
 
-it("外部进入已修复终态时原因草稿仍可复制和主动放弃", async () => {
+it("外部标记修复后可复制或放弃旧原因，保留重新打开的入口", async () => {
   render(<ContinuityPanel {...props()} />); await reason(); typeReason("尚未提交的原因");
   api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding({ revision: 3, status: "fixed", explanation: "终态证据更新" })], 9)); publish("finding-fixed");
   await screen.findByText("终态证据更新");
   expect((await reason()).value).toBe("尚未提交的原因");
   fireEvent.click(screen.getByRole("button", { name: "放弃原因草稿" }));
-  await waitFor(() => expect(screen.queryByLabelText(/处理原因/)).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "放弃原因草稿" })).toBeNull());
+  expect((await reason()).value).toBe("");
+  expect(screen.getByRole("button", { name: "重新打开" })).toBeTruthy();
+  expect(api.novelContinuityFindingUpdate).not.toHaveBeenCalled();
 });
 
 it("删除确认使用打开时的版本，外部刷新不能替换确认基线", async () => {

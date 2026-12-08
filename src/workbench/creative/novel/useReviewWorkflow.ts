@@ -15,6 +15,7 @@ export type ReviewWorkflowForm = {
   reason: string;
   conclusion: string;
   outcome: ReviewWorkflowOutcome | "";
+  observationId: string;
   requestId: string;
 };
 type Options = {
@@ -99,9 +100,9 @@ export function useReviewWorkflow(options: Options) {
   function open(kind: ReviewWorkflowAction) {
     if (!isCurrent() || !snapshot || latest.current.archived || latest.current.blocked || loading || readError || locked.current || committed || !workflowAllows(snapshot, kind)) return;
     setActionError(""); setOutdated(false);
-    setForm({ kind, snapshot, assigneeLabel: snapshot.assigneeLabel ?? "", reason: "", conclusion: "", outcome: "", requestId: crypto.randomUUID() });
+    setForm({ kind, snapshot, assigneeLabel: snapshot.assigneeLabel ?? "", reason: "", conclusion: "", outcome: "", observationId: "", requestId: crypto.randomUUID() });
   }
-  function update(values: Partial<Pick<ReviewWorkflowForm, "assigneeLabel" | "reason" | "conclusion" | "outcome">>) {
+  function update(values: Partial<Pick<ReviewWorkflowForm, "assigneeLabel" | "reason" | "conclusion" | "outcome" | "observationId">>) {
     if (!isCurrent() || locked.current) return;
     setForm(current => current && { ...current, ...values, requestId: crypto.randomUUID() });
     setActionError("");
@@ -136,7 +137,7 @@ export function useReviewWorkflow(options: Options) {
     });
     if (!current.outcome || base.activeCycleNo === null) throw new Error("请选择复核结果，并确认当前修订周期");
     return novelReviewWorkflowReview(projectId, { ...common, ...chapter, cycleNo: base.activeCycleNo,
-      outcome: current.outcome, conclusion: current.conclusion.trim() });
+      outcome: current.outcome, conclusion: current.conclusion.trim(), ...(current.observationId ? { observationId: current.observationId } : {}) });
   }
   async function submit() {
     const current = formRef.current;

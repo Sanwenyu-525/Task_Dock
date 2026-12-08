@@ -154,6 +154,25 @@ fn observations(f: &Fixture, db: &Db) -> serde_json::Value {
     .unwrap()
 }
 
+fn assert_original_evidence(f: &Fixture, evidence: &serde_json::Value) {
+    let rows = evidence.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "原摘录和自动目标证据都必须完整保留");
+    // 证据按时间和 UUID 读取，没有“第一条必为用户摘录”的顺序契约。
+    let by_role = |role: &str| {
+        rows.iter()
+            .filter(|row| {
+                row["refType"] == "chapter" && row["refId"] == f.chapter && row["role"] == role
+            })
+            .collect::<Vec<_>>()
+    };
+    let context = by_role("context");
+    assert_eq!(context.len(), 1, "必须能按原引用身份找回唯一摘录");
+    assert_eq!(context[0]["excerpt"], EXCERPT, "缩进与 emoji 必须逐字保持");
+    let target = by_role("target");
+    assert_eq!(target.len(), 1);
+    assert_eq!(target[0]["excerpt"], "");
+}
+
 fn assert_restored(f: &Fixture, db: &Db, expected: &serde_json::Value, raw_snapshot: &str) {
     let restored = source(f, db);
     assert_eq!(serde_json::to_value(&restored).unwrap(), *expected);
@@ -181,11 +200,7 @@ fn assert_restored(f: &Fixture, db: &Db, expected: &serde_json::Value, raw_snaps
     assert_eq!(revision.revision.content_sha256, baseline.content_sha256);
     let frozen = &restored.snapshot.finding;
     assert_eq!(frozen["status"], "accepted");
-    assert!(frozen["evidence"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|e| e["excerpt"] == EXCERPT));
+    assert_original_evidence(f, &frozen["evidence"]);
     assert!(frozen["history"]
         .as_array()
         .unwrap()
@@ -260,9 +275,9 @@ fn continuity_review_source_roundtrips_full_and_quick_after_origin_deletion() {
     let expected_observations = observations(&f, &f.db);
     assert_eq!(expected_observations["total"], 1);
     assert_eq!(expected_observations["items"][0]["findingAvailable"], false);
-    assert_eq!(
-        expected_observations["items"][0]["snapshot"]["evidence"][0]["excerpt"],
-        EXCERPT
+    assert_original_evidence(
+        &f,
+        &expected_observations["items"][0]["snapshot"]["evidence"],
     );
     assert_restored(&f, &f.db, &expected, &raw_snapshot);
     let root = Scratch(temp_dir("v152-continuity-review"));
@@ -308,4 +323,5 @@ fn continuity_review_source_roundtrips_full_and_quick_after_origin_deletion() {
     }
 }
 
+mod rule_workflow;
 mod workflow;

@@ -4,6 +4,7 @@ use crate::agent_access::{Identity, Principal};
 
 mod actions;
 mod evidence;
+mod observation;
 mod reads;
 mod service;
 mod store;

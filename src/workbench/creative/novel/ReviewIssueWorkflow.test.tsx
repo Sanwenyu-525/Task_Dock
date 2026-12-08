@@ -49,6 +49,19 @@ async function outcome(dialog: ReturnType<typeof within>, value: string) {
   fireEvent.click(await screen.findByRole("option", { name: value }));
 }
 
+it("页面仍有操作在收尾时正文入口禁用，结束后一次点击进入正确章节", async () => {
+  const p = props();
+  const view = render(<ReviewIssueWorkflow {...p} navigationBlocked />);
+  const button = await screen.findByRole<HTMLButtonElement>("button", { name: "打开关联正文" });
+  expect(button.disabled).toBe(true);
+  fireEvent.click(button);
+  expect(p.onOpenManuscript).not.toHaveBeenCalled();
+  view.rerender(<ReviewIssueWorkflow {...p} navigationBlocked={false} />);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  expect(p.onOpenManuscript).toHaveBeenCalledExactlyOnceWith("ch1");
+});
+
 it("明确确认开始修订，捕获当前章节基线，项目内处理人和真实操作记录分开呈现", async () => {
   const p = props(); render(<ReviewIssueWorkflow {...p} />);
   const dialog = await open("开始修订", "开始这条问题的修订");

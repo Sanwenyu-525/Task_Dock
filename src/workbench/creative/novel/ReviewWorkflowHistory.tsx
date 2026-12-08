@@ -27,6 +27,13 @@ export function ReviewWorkflowHistory({ issueId, entries, navigateTo, blocked }:
         <p className="novel-meta">实际操作记录：{context.actorLabel}（{context.actorKind}）</p>
         {before && <p>修订前：{before.chapterTitle} · 第 {before.revisionNo} 版{!entry.beforeAvailable && "（快照已不可用）"}</p>}
         {after && <p>复核时：{after.chapterTitle} · 第 {after.revisionNo} 版{!entry.afterAvailable ? "（快照已不可用）" : !entry.afterMatchesCurrent ? "（当前正文已变化）" : "（与当前正文一致）"}</p>}
+        {context.continuityObservation && <section aria-label="本次人工结论引用的规则复查">
+          <h5>引用的连续性规则复查</h5>
+          <p>第 {context.continuityObservation.sequence} 次 · {context.continuityObservation.outcome === "not_matched" ? "未再发现" : "发现问题"} · {stampText(context.continuityObservation.createdAt)}</p>
+          <p className="novel-meta">{context.continuityObservation.ruleTitle} v{context.continuityObservation.ruleVersion} · 结构规则检查</p>
+          <p className="novel-meta">运行：{context.continuityObservation.runId} · 记录：{context.continuityObservation.observationId}</p>
+          <p className="novel-meta">这是当次规则结果，不代表当前正文，也不替代本条人工结论。后续检查不会改写此引用。</p>
+        </section>}
         {comparable && navigateTo ? <button type="button" className="novel-btn" disabled={blocked}
           onClick={() => navigateTo({ moduleId: "revisions", chapterId: before.chapterId,
             comparison: { beforeId: before.revisionId, afterId: after.revisionId }, returnTo: { moduleId: "review", issueId } })}>

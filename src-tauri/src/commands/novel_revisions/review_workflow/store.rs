@@ -59,6 +59,22 @@ fn validate(row: &ReviewWorkflowEntry) -> AppResult<()> {
         _ => false,
     };
     let manual = row.kind.starts_with("manual_review_");
+    let valid_observation = ctx.continuity_observation.as_ref().is_none_or(|reference| {
+        manual
+            && reference.coverage == "structured_rules"
+            && matches!(reference.outcome.as_str(), "matched" | "not_matched")
+            && reference.sequence > 0
+            && reference.rule_version > 0
+            && [
+                &reference.observation_id,
+                &reference.finding_id,
+                &reference.run_id,
+                &reference.baseline_id,
+                &reference.rule_id,
+            ]
+            .iter()
+            .all(|id| !id.trim().is_empty())
+    });
     if ctx.version != 1
         || ctx.cycle_no < 1
         || ctx.request_id.is_empty()
@@ -66,6 +82,7 @@ fn validate(row: &ReviewWorkflowEntry) -> AppResult<()> {
         || (manual && (ctx.actor_kind != "human" || ctx.request_actor != "local"))
         || !valid_transition
         || !valid_action
+        || !valid_observation
     {
         return Err(AppError::Validation(
             "修订复核历史上下文无效，不能作为复核通过证据".into(),
