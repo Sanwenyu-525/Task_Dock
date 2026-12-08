@@ -6,6 +6,10 @@ use crate::error::{AppError, AppResult};
 use super::super::gate::ensure_root_exists;
 use super::super::types::NovelImportPlan;
 use super::{CachedFile, CachedSection, ChapterRow, ProvenanceRow};
+
+mod duplicates;
+pub(super) use duplicates::load_content_matches;
+
 pub(super) fn verify_plan_against_db(
     conn: &rusqlite::Connection,
     project_id: &str,
@@ -76,10 +80,11 @@ pub(super) fn verify_plan_against_db(
                 ensure_source_sync_allowed(conn, project_id, chapter_id)?;
                 let chapter = conn
                     .query_row(
-                        "SELECT content_sha256 FROM novel_chapters
+                        "SELECT content_sha256, CASE WHEN content_sha256 IS NULL THEN content END
+                         FROM novel_chapters
                          WHERE id = ?1 AND project_id = ?2",
                         params![item.chapter_id, project_id],
-                        |row| row.get::<_, String>(0),
+                        |row| chapter_hash(row, 0, 1),
                     )
                     .optional()?;
                 let expected = item.local_hash.as_deref().unwrap_or_default();
@@ -125,10 +130,11 @@ pub(super) fn verify_plan_against_db(
             "conflict" => {
                 let chapter_hash = if let Some(chapter_id) = item.chapter_id.as_deref() {
                     conn.query_row(
-                        "SELECT content_sha256 FROM novel_chapters
+                        "SELECT content_sha256, CASE WHEN content_sha256 IS NULL THEN content END
+                         FROM novel_chapters
                          WHERE id = ?1 AND project_id = ?2",
                         params![chapter_id, project_id],
-                        |row| row.get::<_, String>(0),
+                        |row| chapter_hash(row, 0, 1),
                     )
                     .optional()?
                 } else {
@@ -278,7 +284,9 @@ fn ensure_source_sync_allowed(
     chapter_id: &str,
 ) -> AppResult<()> {
     if !super::source_sync_allowed(conn, project_id, chapter_id)? {
-        return Err(AppError::Conflict("合章已暂停原文件同步，请保留现稿".into()));
+        return Err(AppError::Conflict(
+            "合章已暂停原文件同步，请保留现稿".into(),
+        ));
     }
     Ok(())
 }
@@ -298,7 +306,9 @@ pub(super) fn merged_source_sections(
                WHERE f.id=p.source_file_id AND f.project_id=p.project_id
            )))",
     )?;
-    let sections = statement.query_map(params![project_id, file_id, relative_path], |row| row.get(0))?;
+    let sections = statement.query_map(params![project_id, file_id, relative_path], |row| {
+        row.get(0)
+    })?;
     Ok(sections.collect::<Result<_, _>>()?)
 }
 
@@ -307,7 +317,8 @@ pub(super) fn load_chapters(
     project_id: &str,
 ) -> AppResult<Vec<ChapterRow>> {
     let mut stmt = conn.prepare(
-        "SELECT id, title, content_sha256, updated_at, volume_id FROM novel_active_chapters
+        "SELECT id, title, content_sha256, updated_at, volume_id,
+                CASE WHEN content_sha256 IS NULL THEN content END FROM novel_active_chapters
          WHERE project_id = ?1 ORDER BY sort_order ASC, created_at ASC",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {
@@ -315,11 +326,24 @@ pub(super) fn load_chapters(
             id: row.get(0)?,
             volume_id: row.get(4)?,
             title: row.get(1)?,
-            content_hash: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            content_hash: chapter_hash(row, 2, 5)?,
             updated_at: row.get(3)?,
         })
     })?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn chapter_hash(
+    row: &rusqlite::Row<'_>,
+    hash: usize,
+    legacy_content: usize,
+) -> rusqlite::Result<String> {
+    match row.get::<_, Option<String>>(hash)? {
+        Some(hash) => Ok(hash),
+        None => Ok(crate::commands::project_workspace::content_sha256(
+            &row.get::<_, String>(legacy_content)?,
+        )),
+    }
 }
 
 pub(super) fn load_provenance(

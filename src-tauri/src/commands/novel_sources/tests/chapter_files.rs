@@ -98,18 +98,20 @@ fn files_with_shared_document_heading_keep_full_text_and_numeric_order() {
     let project = novel_project(&db);
     let volume = named_volume(&db, &project, "第一卷");
     let folder = TempDir::new();
-    let body = "# 共用书名\r\n\r\n## 卷名\r\n### 章标题\r\n\r\n正文🙂\r\n";
     let titles = [
         "第一卷第2章 雨夜",
         "第一卷第十章 暗河",
         "第一卷第十一章 岩洞",
     ];
-    for title in titles.into_iter().rev() {
+    let bodies = titles.map(|title| {
+        format!("# 共用书名\r\n\r\n## 卷名\r\n### 章标题\r\n\r\n{title}独有正文🙂\r\n")
+    });
+    for (title, body) in titles.into_iter().zip(&bodies).rev() {
         folder.write(&format!("{title}.md"), body.as_bytes());
     }
     let root = add_root(&db, &project, folder.path());
     let scan = run_scan(&db, &project, &root, "full");
-    assert_eq!(scan.files_duplicate, 2);
+    assert_eq!(scan.files_duplicate, 0);
     let plan = file_plan(&db, &project, &root, &volume);
     assert_eq!(plan.summary.create, 3);
     assert_eq!(
@@ -129,7 +131,7 @@ fn files_with_shared_document_heading_keep_full_text_and_numeric_order() {
             .collect::<Vec<_>>(),
         titles
     );
-    for chapter in chapters {
+    for (chapter, body) in chapters.into_iter().zip(bodies) {
         assert_eq!(chapter.volume_id.as_deref(), Some(volume.as_str()));
         assert_eq!(
             novel_chapter_get_impl(&db, &chapter.id).unwrap().content,

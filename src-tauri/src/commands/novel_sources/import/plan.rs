@@ -93,12 +93,14 @@ pub(super) fn build_import_plan_in_conn(
         .map(|(key, row)| (key, row))
         .collect();
     let stale_provenance = store::load_stale_provenance(conn, project_id)?;
+    let content_matches = store::load_content_matches(conn, project_id)?;
 
     let mut cached_files = HashMap::new();
     let mut items = Vec::new();
     let mut plan_files = Vec::new();
     let mut claimed_chapters: HashSet<String> = HashSet::new();
     let mut claimed_titles: HashSet<String> = HashSet::new();
+    let mut claimed_content: HashMap<String, String> = HashMap::new();
     let mut total_selected_sections = 0usize;
 
     let total_bytes: u64 = records
@@ -248,6 +250,26 @@ pub(super) fn build_import_plan_in_conn(
                     &claimed_titles,
                 )
             };
+            let mut duplicate_title = None;
+            if (matched.action == "create" || matched.match_kind == "duplicate_source_title")
+                && section.char_count > 0
+            {
+                if let Some((chapter, origin)) = content_matches.get(&section.content_hash) {
+                    matched.action = "skip";
+                    matched.match_kind = "duplicate_content";
+                    matched.reason = Some(format!(
+                        "内容与章节「{}」的{origin}一致，保留现稿与原来源，跳过重复导入",
+                        chapter.title
+                    ));
+                    matched.chapter = Some(chapter.clone());
+                } else if let Some(title) = claimed_content.get(&section.content_hash) {
+                    matched.action = "skip";
+                    matched.match_kind = "duplicate_source_content";
+                    matched.reason =
+                        Some(format!("与本批次已选章节「{title}」内容一致，跳过重复导入"));
+                    duplicate_title = Some(title.clone());
+                }
+            }
             if matched.action == "link" {
                 if let Some(chapter) = matched.chapter.as_ref() {
                     if !source_sync_allowed(conn, project_id, &chapter.id)? {
@@ -275,11 +297,18 @@ pub(super) fn build_import_plan_in_conn(
                 matched.base_local,
             );
 
-            if let Some(chapter) = chapter.as_ref() {
-                claimed_chapters.insert(chapter.id.clone());
+            if match_kind != "duplicate_content" {
+                if let Some(chapter) = chapter.as_ref() {
+                    claimed_chapters.insert(chapter.id.clone());
+                }
             }
             if action == "create" {
                 claimed_titles.insert(normalize_title(&section.title));
+            }
+            if section.char_count > 0 && matches!(action.as_str(), "create" | "update" | "link") {
+                claimed_content
+                    .entry(section.content_hash.clone())
+                    .or_insert_with(|| section.title.clone());
             }
             let key = format!("{}::{}", file.id, section.key);
             items.push(NovelImportPlanItem {
@@ -292,7 +321,10 @@ pub(super) fn build_import_plan_in_conn(
                 action,
                 match_kind,
                 chapter_id: chapter.as_ref().map(|row| row.id.clone()),
-                chapter_title: chapter.as_ref().map(|row| row.title.clone()),
+                chapter_title: chapter
+                    .as_ref()
+                    .map(|row| row.title.clone())
+                    .or(duplicate_title),
                 source_hash: section.content_hash.clone(),
                 local_hash: chapter.as_ref().map(|row| row.content_hash.clone()),
                 base_source_hash: base_source,
@@ -313,6 +345,7 @@ pub(super) fn build_import_plan_in_conn(
         cached_files.insert(file.id.clone(), cached);
     }
 
+    matching::prioritize_source_updates(&mut items);
     let summary = summarize(&items);
     let plan_id = uuid::Uuid::new_v4().to_string();
     let created_at = now_iso();
@@ -344,6 +377,5 @@ pub(super) fn build_import_plan_in_conn(
         request,
         plan,
         files: cached_files,
-        applied: None,
     })
 }

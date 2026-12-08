@@ -218,6 +218,7 @@ pub struct NovelImportPlanItem {
     /// create | update | link | skip | conflict
     pub action: String,
     /// new | existing_same | existing_diff | unchanged | both_changed | missing | invalid
+    /// duplicate_title | duplicate_source_title | duplicate_content | duplicate_source_content
     pub match_kind: String,
     pub chapter_id: Option<String>,
     pub chapter_title: Option<String>,

@@ -26,7 +26,9 @@ use super::types::{
 };
 
 const PLAN_TTL: Duration = Duration::from_secs(10 * 60);
+const RECEIPT_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_CACHED_PLANS: usize = 8;
+const MAX_CACHED_RECEIPTS: usize = 8;
 
 #[derive(Debug, Clone)]
 struct CachedSection {
@@ -57,11 +59,86 @@ struct CachedPlan {
     request: NovelImportPreviewRequest,
     plan: NovelImportPlan,
     files: HashMap<String, CachedFile>,
-    applied: Option<NovelImportResult>,
 }
 
-static PLAN_CACHE: LazyLock<Mutex<HashMap<String, CachedPlan>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+struct ImportReceipt {
+    project_id: String,
+    result: NovelImportResult,
+    expires_at: Instant,
+}
+
+#[derive(Default)]
+struct ImportPlanCache {
+    pending: HashMap<String, CachedPlan>,
+    receipts: HashMap<String, ImportReceipt>,
+}
+
+impl ImportPlanCache {
+    fn clear_expired(&mut self, now: Instant) {
+        self.pending.retain(|_, cached| cached.expires_at > now);
+        self.receipts.retain(|_, receipt| receipt.expires_at > now);
+    }
+
+    fn insert_pending(&mut self, cached: CachedPlan, now: Instant) {
+        self.clear_expired(now);
+        if self.pending.len() >= MAX_CACHED_PLANS {
+            if let Some(oldest) = self
+                .pending
+                .iter()
+                .min_by_key(|(_, cached)| cached.expires_at)
+                .map(|(id, _)| id.clone())
+            {
+                self.pending.remove(&oldest);
+            }
+        }
+        self.pending.insert(cached.plan.plan_id.clone(), cached);
+    }
+
+    fn insert_receipt(&mut self, project_id: &str, result: NovelImportResult, now: Instant) {
+        self.clear_expired(now);
+        if self.receipts.len() >= MAX_CACHED_RECEIPTS {
+            if let Some(oldest) = self
+                .receipts
+                .iter()
+                .min_by_key(|(_, receipt)| receipt.expires_at)
+                .map(|(id, _)| id.clone())
+            {
+                self.receipts.remove(&oldest);
+            }
+        }
+        self.pending.remove(&result.plan_id);
+        self.receipts.insert(
+            result.plan_id.clone(),
+            ImportReceipt {
+                project_id: project_id.into(),
+                result,
+                expires_at: now + RECEIPT_TTL,
+            },
+        );
+    }
+
+    fn replay_receipt(
+        &self,
+        project_id: &str,
+        plan_id: &str,
+        now: Instant,
+    ) -> AppResult<Option<NovelImportResult>> {
+        let Some(receipt) = self
+            .receipts
+            .get(plan_id)
+            .filter(|receipt| receipt.expires_at > now)
+        else {
+            return Ok(None);
+        };
+        if receipt.project_id != project_id {
+            return Err(AppError::NotFound("导入计划不属于当前项目".into()));
+        }
+        Ok(Some(receipt.result.clone()))
+    }
+}
+
+static PLAN_CACHE: LazyLock<Mutex<ImportPlanCache>> =
+    LazyLock::new(|| Mutex::new(ImportPlanCache::default()));
 static APPLY_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 pub(super) fn source_sync_allowed(
@@ -106,17 +183,7 @@ pub fn preview_import_impl(
     let mut cache = PLAN_CACHE
         .lock()
         .map_err(|_| AppError::Validation("import_plan_cache: 计划缓存不可用".into()))?;
-    cache.retain(|_, cached| cached.expires_at > Instant::now());
-    if cache.len() >= MAX_CACHED_PLANS {
-        if let Some(oldest) = cache
-            .iter()
-            .min_by_key(|(_, cached)| cached.expires_at)
-            .map(|(id, _)| id.clone())
-        {
-            cache.remove(&oldest);
-        }
-    }
-    cache.insert(plan.plan_id.clone(), cached);
+    cache.insert_pending(cached, Instant::now());
     Ok(plan)
 }
 

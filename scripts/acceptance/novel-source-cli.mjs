@@ -7,6 +7,7 @@ import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { verifyDuplicateImportsWithCli } from "./novel-source-duplicate-cli.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, "seed-db": { type: "string" }, help: { type: "boolean" },
@@ -377,6 +378,9 @@ try {
       await completion.catch(() => {});
     }
   });
+
+  await check("跨目录同文只建一次，过期预览拒绝重复写入并保留改稿", () =>
+    verifyDuplicateImportsWithCli({ runDir, invoke, source, query, until }));
 
   const expectedActions = ["limits", "root-list", "root-save", "root-delete", "scan-start", "scan-status", "scan-list", "scan-cancel",
     "file-list", "file-preview", "import-preview", "import-apply", "conflict-list", "conflict-resolve"];

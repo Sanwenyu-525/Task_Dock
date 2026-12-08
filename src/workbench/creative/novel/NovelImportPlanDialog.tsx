@@ -1,7 +1,8 @@
 //! 导入计划对话框：统计、逐节动作与冲突预警。
 //! 计划在 10 分钟内有效；应用前后端重算全部源文件哈希，页面停留不会导致脏写。
 
-import { AlertCircle, ArrowRight, Loader2, ShieldAlert } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { Dialog } from "../../../components/ui";
 import type { NovelImportAction, NovelImportPlan } from "../../../lib/bridge";
@@ -23,12 +24,20 @@ export function NovelImportPlanDialog({
   onClose,
   onApply,
 }: NovelImportPlanDialogProps) {
+  const [paging, setPaging] = useState({ planId: "", page: 0 });
+  const itemsRef = useRef<HTMLDivElement>(null);
   const actionable = plan ? plan.summary.create + plan.summary.update + plan.summary.link : 0;
   const conflicts = plan?.summary.conflict ?? 0;
-  const confirmLabel = actionable > 0 ? `开始导入（${actionable}）` : conflicts > 0 ? `登记冲突（${conflicts}）` : "开始导入";
-  /** 计划上限 2 万节；一次只渲染前 200 项，避免大文件把对话框拖死。 */
-  const visibleItems = plan?.items.slice(0, 200) ?? [];
-  const hiddenCount = plan ? Math.max(0, plan.items.length - visibleItems.length) : 0;
+  const hasChanges = actionable + conflicts > 0;
+  const confirmLabel = actionable > 0 ? `开始导入（${actionable}）` : `登记冲突（${conflicts}）`;
+  /** 计划上限 2 万节；每页只渲染 200 项，全部跳过原因仍可逐页查看。 */
+  const pageCount = Math.max(1, Math.ceil((plan?.items.length ?? 0) / 200));
+  const page = paging.planId === plan?.planId ? Math.min(paging.page, pageCount - 1) : 0;
+  const visibleItems = plan?.items.slice(page * 200, (page + 1) * 200) ?? [];
+  const showPage = (next: number) => {
+    setPaging({ planId: plan?.planId ?? "", page: next });
+    if (itemsRef.current) itemsRef.current.scrollTop = 0;
+  };
   return (
     <Dialog
       open={Boolean(plan)}
@@ -41,21 +50,24 @@ export function NovelImportPlanDialog({
         plan ? (
           <div className="novel-sources-foot">
             <span className="novel-sources-foot-meta">
-              导入计划在预览后 10 分钟内有效
+              {hasChanges ? "导入计划在预览后 10 分钟内有效" : "无需应用导入计划"}
             </span>
             <span className="novel-sources-foot-actions">
               <button
                 type="button"
                 className="ws-btn ws-btn-primary"
-                disabled={busy || actionable + conflicts === 0}
-                onClick={onApply}
+                disabled={busy}
+                onClick={hasChanges ? onApply : onClose}
               >
-                {busy ? <Loader2 size={12} className="ws-spin" /> : <ArrowRight size={12} />}
-                {busy ? "正在应用…" : confirmLabel}
+                {busy ? <Loader2 size={12} className="ws-spin" aria-hidden="true" />
+                  : hasChanges ? <ArrowRight size={12} aria-hidden="true" /> : <CheckCircle2 size={12} aria-hidden="true" />}
+                {busy ? "正在应用…" : hasChanges ? confirmLabel : "完成预览"}
               </button>
-              <button type="button" className="ws-btn ws-btn-quiet" disabled={busy} onClick={onClose}>
-                取消
-              </button>
+              {hasChanges && (
+                <button type="button" className="ws-btn ws-btn-quiet" disabled={busy} onClick={onClose}>
+                  取消
+                </button>
+              )}
             </span>
           </div>
         ) : null
@@ -78,35 +90,58 @@ export function NovelImportPlanDialog({
               <AlertCircle size={13} aria-hidden="true" /> {error}
             </div>
           )}
+          {!hasChanges && (
+            <div className="novel-sources-archive" role="status">
+              <CheckCircle2 size={13} aria-hidden="true" />
+              无需导入：本次没有需要应用的项目，预览尚未写入正文或来源关联。
+            </div>
+          )}
           {plan.summary.conflict > 0 && (
             <div className="novel-sources-archive" role="status">
               <ShieldAlert size={13} aria-hidden="true" />
               双方都改过的分节不会写入正文；应用后进入「冲突」，可保留本地、采用来源或解除关联。
             </div>
           )}
-          <div className="novel-import-items">
-            {visibleItems.map((item) => (
-              <div key={item.key} className={`novel-import-item is-${item.action}`}>
-                <span className={`novel-sources-badge is-${actionTone(item.action)}`}>
-                  {actionLabel(item.action)}
-                </span>
-                <span className="novel-import-item-copy">
-                  <strong title={item.title}>{item.title}</strong>
-                  <span className="ws-meta">
-                    {item.relativePath} · {item.charCount} 字
-                    {item.chapterTitle && item.chapterTitle !== item.title
-                      ? ` · 匹配「${item.chapterTitle}」`
-                      : ""}
+          <div className="novel-import-items" role="list" aria-label="逐项导入计划" ref={itemsRef}>
+            {visibleItems.map((item) => {
+              const withinBatch = item.matchKind === "duplicate_source_content";
+              const duplicate = withinBatch || item.matchKind === "duplicate_content";
+              const itemClass = duplicate ? "novel-import-item" : `novel-import-item is-${item.action}`;
+              return (
+                <div key={item.key} className={itemClass} role="listitem">
+                  <span className={`novel-sources-badge is-${actionTone(item.action)}`}>
+                    {actionLabel(item.action)}
                   </span>
-                  {item.reason && <span className="novel-import-reason">{item.reason}</span>}
-                </span>
-              </div>
-            ))}
+                  <span className="novel-import-item-copy">
+                    <strong title={item.title}>{item.title}</strong>
+                    <span className="ws-meta">
+                      {item.relativePath} · {item.charCount} 字
+                    </span>
+                    {item.chapterTitle && (
+                      <span className="novel-import-reason">
+                        {withinBatch ? "本批保留" : "已有章节"}「{item.chapterTitle}」
+                      </span>
+                    )}
+                    {item.reason && <span className="novel-import-reason">{item.reason}</span>}
+                  </span>
+                </div>
+              );
+            })}
           </div>
-          {hiddenCount > 0 && (
-            <div className="novel-import-reason" role="status">
-              还有 {hiddenCount} 项未在列表中展示；导入仍按完整计划执行。
-            </div>
+          {pageCount > 1 && (
+            <nav className="novel-sources-foot" aria-label="导入预览分页">
+              <span className="novel-sources-foot-meta" role="status">
+                第 {page + 1} / {pageCount} 页 · 正在查看 {page * 200 + 1}–{page * 200 + visibleItems.length} / {plan.items.length} 项
+              </span>
+              <span className="novel-sources-foot-actions">
+                <button type="button" className="ws-btn ws-btn-quiet" disabled={page === 0} onClick={() => showPage(page - 1)}>
+                  上一页
+                </button>
+                <button type="button" className="ws-btn ws-btn-quiet" disabled={page === pageCount - 1} onClick={() => showPage(page + 1)}>
+                  下一页
+                </button>
+              </span>
+            </nav>
           )}
         </div>
       )}

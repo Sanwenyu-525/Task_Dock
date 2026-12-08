@@ -8,6 +8,8 @@ use crate::commands::project_workspace::{
     workspace_project_set_status_impl,
 };
 
+mod cache;
+
 struct Fixture {
     db: Db,
     project: String,
@@ -124,7 +126,11 @@ impl Drop for Fixture {
 fn cli_plan_applies_without_process_cache_and_joins_callers_transaction() {
     let fixture = Fixture::new();
     let plan = fixture.preview();
-    assert!(!PLAN_CACHE.lock().unwrap().contains_key(&plan.plan_id));
+    {
+        let cache = PLAN_CACHE.lock().unwrap();
+        assert!(!cache.pending.contains_key(&plan.plan_id));
+        assert!(!cache.receipts.contains_key(&plan.plan_id));
+    }
     let prepared = fixture.prepare(&plan).unwrap();
     let rolled_back: AppResult<()> = fixture.db.with_transaction(|conn| {
         let result = prepared.apply_in_conn(conn, &fixture.project)?;

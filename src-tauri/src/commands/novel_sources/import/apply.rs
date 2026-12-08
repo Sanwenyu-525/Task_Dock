@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rusqlite::params;
 
@@ -26,16 +26,17 @@ pub(super) fn apply_import_impl(
         let cache = PLAN_CACHE
             .lock()
             .map_err(|_| AppError::Validation("import_plan_cache: 计划缓存不可用".into()))?;
+        if let Some(result) = cache.replay_receipt(project_id, plan_id, Instant::now())? {
+            return Ok(result);
+        }
         cache
+            .pending
             .get(plan_id)
             .cloned()
             .ok_or_else(|| AppError::NotFound("导入计划不存在或已过期，请重新预览".into()))?
     };
     if cached.project_id != project_id {
         return Err(AppError::NotFound("导入计划不属于当前项目".into()));
-    }
-    if let Some(result) = cached.applied.clone() {
-        return Ok(result);
     }
     if cached.expires_at <= Instant::now() {
         return Err(AppError::Validation(
@@ -45,12 +46,11 @@ pub(super) fn apply_import_impl(
 
     let result = db.with_transaction(|conn| apply_prepared_in_conn(conn, project_id, &cached))?;
 
-    if let Ok(mut cache) = PLAN_CACHE.lock() {
-        if let Some(entry) = cache.get_mut(plan_id) {
-            entry.applied = Some(result.clone());
-            entry.expires_at = Instant::now() + Duration::from_secs(24 * 60 * 60);
-        }
-    }
+    // 已提交结果必须留回执，即使事务期间新预览已挤掉原计划；回执不持有原文与来源。
+    let mut cache = PLAN_CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache.insert_receipt(project_id, result.clone(), Instant::now());
     Ok(result)
 }
 

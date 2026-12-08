@@ -143,6 +143,35 @@ pub(super) fn match_section(
     }
 }
 
+pub(super) fn prioritize_source_updates(items: &mut [NovelImportPlanItem]) {
+    // 完整计划生成后再看更新项，防止先出现的副本抢先建出同文新章。
+    let mut updates = HashMap::new();
+    for item in items.iter().filter(|item| item.action == "update") {
+        updates
+            .entry(item.source_hash.clone())
+            .or_insert_with(|| item.clone());
+    }
+    for item in items {
+        if item.char_count == 0
+            || (item.action != "create" && item.match_kind != "duplicate_source_content")
+        {
+            continue;
+        }
+        let Some(update) = updates.get(&item.source_hash) else {
+            continue;
+        };
+        let title = update.chapter_title.as_ref().unwrap_or(&update.title);
+        item.action = "skip".into();
+        item.match_kind = "duplicate_content".into();
+        item.chapter_id = update.chapter_id.clone();
+        item.chapter_title = Some(title.clone());
+        item.local_hash = update.local_hash.clone();
+        item.reason = Some(format!(
+            "与本批次原来源更新章节「{title}」的新正文一致，保留原来源并跳过重复导入"
+        ));
+    }
+}
+
 pub(super) fn summarize(items: &[NovelImportPlanItem]) -> NovelImportPlanSummary {
     let mut summary = NovelImportPlanSummary {
         total: items.len() as i64,

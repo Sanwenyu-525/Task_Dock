@@ -17,6 +17,8 @@ use crate::db::Db;
 use super::*;
 
 mod chapter_files;
+mod duplicate_content;
+mod duplicate_updates;
 mod source_identity;
 mod source_identity_sections;
 
