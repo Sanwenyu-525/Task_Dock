@@ -48,6 +48,7 @@ pub mod novel_exports_ipc;
 pub mod novel_revisions;
 pub mod novel_sources;
 pub mod novel_story_planning;
+pub mod novel_text_search;
 pub mod novel_timeline_scene;
 pub mod novel_workspace;
 pub mod novel_writing_activity;

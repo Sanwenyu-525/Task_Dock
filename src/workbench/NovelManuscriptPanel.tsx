@@ -55,7 +55,8 @@ import {
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
 import { ChapterResearchHistory, ChapterResearchPanel } from "./creative/novel/ChapterResearchPanel";
-import { chapterResearchWriter, focusResearchManuscript, type ChapterResearchAnchor } from "./creative/novel/chapterResearchManuscript";
+import { chapterResearchWriter } from "./creative/novel/chapterResearchManuscript";
+import { useManuscriptWritingFocus } from "./creative/novel/useManuscriptWritingFocus";
 import { ManuscriptChapterStepper, ManuscriptCrossModuleActions, type ManuscriptIssueReturn } from "./creative/novel/ManuscriptChapterNavigation";
 import { refChapterLabel } from "./creative/novel/chapterLabels";
 import {
@@ -287,26 +288,9 @@ export default function NovelManuscriptPanel({
   // 空白章节先显示写作引导，主动开始写作才挂载 textarea。
   const [editorEngaged, setEditorEngaged] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const resumeWritingRequested = useRef<{ anchor?: ChapterResearchAnchor } | null>(null);
-  const [resumeWritingToken, setResumeWritingToken] = useState(0);
-  const requestWritingFocus = (anchor?: ChapterResearchAnchor) => {
-    resumeWritingRequested.current = { anchor };
-    if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });
-    setEditorEngaged(true);
-    setResumeWritingToken((value) => value + 1);
-  };
-  const resumeWriting = () => requestWritingFocus();
-  useLayoutEffect(() => {
-    const requested = resumeWritingRequested.current;
-    if (!requested || (narrowLayout && inspectorOpen)) return;
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    resumeWritingRequested.current = null;
-    focusResearchManuscript(textarea, requested.anchor);
-  }, [resumeWritingToken, narrowLayout, inspectorOpen, editorEngaged]);
   const initialFocusRef = useRef(Boolean(initialChapterId));
-  const rememberPosition = useManuscriptResume(projectId, selectedId,
-    chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading && (Boolean(draft.trim()) || editorEngaged), textareaRef, initialFocusRef.current);
+  const chapterReady = chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading;
+  const rememberPosition = useManuscriptResume(projectId, selectedId, chapterReady && (Boolean(draft.trim()) || editorEngaged), textareaRef, initialFocusRef.current);
   const treeScrollRef = useRef<HTMLDivElement | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
   const previousFrameWidth = useRef<number | null>(null);
@@ -348,6 +332,18 @@ export default function NovelManuscriptPanel({
 
   selectedRef.current = selectedId;
   draftRef.current = draft;
+  const { requestWritingFocus, openTextSearchHit } = useManuscriptWritingFocus({
+    projectId, selectedId, chapterReady, drawerActive: narrowLayout && inspectorOpen,
+    textarea: textareaRef, currentProject: projectRef, currentChapter: selectedRef,
+    draft: draftRef, hash: shaRef, flush: flushRef, mounted: mountedRef,
+    selectChapter: setSelectedId, rememberPosition,
+    engageEditor: () => {
+      if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });
+      setEditorEngaged(true);
+    },
+    onChanged: () => onNoticeRef.current("error", "正文已变化，请重新搜索后再定位。"),
+  });
+  const resumeWriting = () => requestWritingFocus();
   archivedRef.current = archived;
   deleteTargetRef.current = deleteTarget;
   inspectorWidthRef.current = inspectorWidth;
@@ -2232,6 +2228,8 @@ export default function NovelManuscriptPanel({
               onToggleCollapsed={toggleTreeCollapsed}
               onNotice={onNotice}
               onImported={refreshSourceImport}
+              onOpenTextSearchHit={openTextSearchHit}
+              flushBeforeSearch={() => flushRef.current()}
             />
             <div className="manuscript-toolbar"><ChapterResearchHistory projectId={projectId} chapterId={null} onNotice={onNotice} /></div>
             {!loading && !error && hasContent && (

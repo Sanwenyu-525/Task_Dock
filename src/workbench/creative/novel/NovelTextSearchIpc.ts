@@ -1,0 +1,54 @@
+import { creativeInvoke } from "../ipc";
+
+export type NovelTextSearchScope = "all" | "manuscript" | "materials";
+export type NovelTextSearchKind = "chapter" | "note" | "document";
+
+export interface NovelTextSearchHit {
+  kind: NovelTextSearchKind;
+  id: string;
+  title: string;
+  quote: string;
+  matchText: string;
+  startScalar: number;
+  endScalar: number;
+  contentHash: string;
+  chapterId: string | null;
+  volumeId: string | null;
+  volumeTitle: string | null;
+  noteId: string | null;
+  documentId: string | null;
+  linkId: string | null;
+}
+
+export interface NovelTextSearchPage {
+  projectId: string;
+  query: string;
+  scope: NovelTextSearchScope;
+  hits: NovelTextSearchHit[];
+  hasMore: boolean;
+  nextCursor: string | null;
+  truncated: boolean;
+  indexedDocuments: number;
+  warning: string | null;
+}
+
+export interface NovelTextSearchSource {
+  projectId: string;
+  kind: "note" | "document";
+  id: string;
+  title: string;
+  content: string;
+  contentHash: string;
+}
+
+/** 创作命令沿用受控 creativeInvoke 出口；组件不直接调用 Tauri。 */
+export function novelTextSearch(projectId: string, query: string, scope: NovelTextSearchScope, cursor: string | null = null) {
+  return creativeInvoke<NovelTextSearchPage>("novel_text_search", { projectId, query, scope, cursor, limit: 30 });
+}
+
+/** 后端重新核对本书关联及内容哈希，不从搜索结果路径读取磁盘。 */
+export function novelTextSearchSource(projectId: string, hit: NovelTextSearchHit) {
+  return creativeInvoke<NovelTextSearchSource>("novel_text_search_source", {
+    projectId, kind: hit.kind, id: hit.id, contentHash: hit.contentHash,
+  });
+}

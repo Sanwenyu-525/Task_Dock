@@ -1,6 +1,7 @@
-import { FolderOpen, PanelLeftClose } from "lucide-react";
+import { FolderOpen, PanelLeftClose, Search } from "lucide-react";
 import { useState, type Ref } from "react";
 import { NovelSourcesDialog, type NovelSourcesDialogProps } from "./NovelSourcesDialog";
+import { NovelTextSearchDialog, type NovelTextSearchDialogProps } from "./NovelTextSearchDialog";
 import "./manuscriptDirectory.css";
 
 interface Props {
@@ -15,6 +16,8 @@ interface Props {
   onToggleCollapsed: () => void;
   onNotice: NovelSourcesDialogProps["onNotice"];
   onImported: () => void;
+  onOpenTextSearchHit?: NovelTextSearchDialogProps["onOpenTextSearchHit"];
+  flushBeforeSearch?: NovelTextSearchDialogProps["flushBeforeSearch"];
 }
 
 /** 卷章目录标题、统计和操作；来源窗口的开关状态只属于这个入口。 */
@@ -30,18 +33,25 @@ export function ManuscriptDirectoryHeader({
   onToggleCollapsed,
   onNotice,
   onImported,
+  onOpenTextSearchHit,
+  flushBeforeSearch,
 }: Props) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   return (
     <>
-      <div className="manuscript-tree-head">
+      <div className="manuscript-tree-head has-text-search">
         <div className="manuscript-tree-head-copy">
           <strong>卷章目录</strong>
           <span className="ws-meta">
             全书 {totalWords} 字 · {chapterCount} 章 · {volumes.length} 卷
           </span>
         </div>
+        <button type="button" className="ws-btn ws-btn-quiet" aria-label="全文搜索"
+          data-tip="搜索正文与本书资料" onClick={() => setSearchOpen(true)}>
+          <Search size={15} aria-hidden="true" />
+        </button>
         <button
           type="button"
           className="ws-btn ws-btn-quiet"
@@ -74,6 +84,8 @@ export function ManuscriptDirectoryHeader({
         onNotice={onNotice}
         onImported={onImported}
       />
+      <NovelTextSearchDialog key={`${projectId}:text-search`} open={searchOpen} projectId={projectId}
+        onClose={() => setSearchOpen(false)} onOpenTextSearchHit={onOpenTextSearchHit} flushBeforeSearch={flushBeforeSearch} />
     </>
   );
 }

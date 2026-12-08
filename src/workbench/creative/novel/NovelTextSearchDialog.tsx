@@ -1,0 +1,192 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Dialog, EmptyState, Select } from "../../../components/ui";
+import { Search } from "lucide-react";
+import { textSearchAnchor } from "./NovelTextSearchAnchor";
+import { novelTextSearch, novelTextSearchSource, type NovelTextSearchHit, type NovelTextSearchPage,
+  type NovelTextSearchScope, type NovelTextSearchSource } from "./NovelTextSearchIpc";
+import { NovelTextSearchPreview } from "./NovelTextSearchPreview";
+import { errorText } from "./shared";
+import "./NovelTextSearch.css";
+
+const SCOPES = [
+  { value: "all", label: "全部" },
+  { value: "manuscript", label: "正文" },
+  { value: "materials", label: "本书资料" },
+] as const;
+const KIND_LABEL = { chapter: "正文", note: "关联笔记", document: "知识文档" };
+
+export interface NovelTextSearchDialogProps {
+  projectId: string;
+  open: boolean;
+  onClose: () => void;
+  onOpenTextSearchHit?: (hit: NovelTextSearchHit, signal?: AbortSignal) => Promise<boolean>;
+  flushBeforeSearch?: () => Promise<boolean>;
+}
+
+/** 关闭、切书时卸载查询状态并作废异步请求，不保留旧书的命中或原文。 */
+export function NovelTextSearchDialog({ open, ...props }: NovelTextSearchDialogProps) {
+  return open ? <TextSearchDialog key={props.projectId} {...props} /> : null;
+}
+
+function TextSearchDialog({ projectId, onClose, onOpenTextSearchHit, flushBeforeSearch }: Omit<NovelTextSearchDialogProps, "open">) {
+  const queryId = useId();
+  const scopeId = useId();
+  const hintId = useId();
+  const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<NovelTextSearchScope>("all");
+  const [page, setPage] = useState<NovelTextSearchPage | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState<{ source: NovelTextSearchSource; hit: NovelTextSearchHit } | null>(null);
+  const request = useRef(0);
+  const sourceRequest = useRef(0);
+  const openingController = useRef<AbortController | null>(null);
+  const previewOrigin = useRef<HTMLButtonElement | null>(null);
+  const searchLock = useRef(false);
+  const openLock = useRef(false);
+
+  useEffect(() => () => {
+    ++request.current;
+    ++sourceRequest.current;
+    openingController.current?.abort();
+  }, []);
+
+  function resetResults() {
+    ++request.current;
+    ++sourceRequest.current;
+    openingController.current?.abort();
+    searchLock.current = false;
+    setBusy(false);
+    setOpening(false);
+    setPage(null);
+    setPreview(null);
+    setError("");
+  }
+
+  async function search(more = false) {
+    const text = query.trim();
+    if (!text || searchLock.current || (more && !page?.nextCursor)) return;
+    const generation = ++request.current;
+    searchLock.current = true;
+    setBusy(true);
+    setError("");
+    if (!more) { ++sourceRequest.current; setPreview(null); setPage(null); }
+    try {
+      if (!more && flushBeforeSearch && !await flushBeforeSearch()) {
+        throw new Error("当前正文尚未保存，请先处理保存失败或冲突，再重新搜索。");
+      }
+      if (generation !== request.current) return;
+      const result = await novelTextSearch(projectId, text, scope, more ? page!.nextCursor : null);
+      if (generation !== request.current) return;
+      if (result.projectId !== projectId || result.query !== text || result.scope !== scope) {
+        throw new Error("搜索结果与当前小说或条件不一致，请重新搜索。");
+      }
+      setPage(more ? { ...result, hits: [...page!.hits, ...result.hits] } : result);
+    } catch (cause) {
+      if (generation === request.current) setError(errorText(cause));
+    } finally {
+      if (generation === request.current) { searchLock.current = false; setBusy(false); }
+    }
+  }
+
+  async function openHit(hit: NovelTextSearchHit, origin: HTMLButtonElement) {
+    if (openLock.current) return;
+    const generation = ++sourceRequest.current;
+    const controller = new AbortController();
+    openingController.current = controller;
+    previewOrigin.current = origin;
+    openLock.current = true;
+    setOpening(true);
+    setError("");
+    setPreview(null);
+    try {
+      if (hit.kind === "chapter") {
+        if (!onOpenTextSearchHit || !await onOpenTextSearchHit(hit, controller.signal)) {
+          throw new Error("未能定位正文。请检查保存状态；正文有变化时，请重新搜索。");
+        }
+        if (generation === sourceRequest.current) onClose();
+      } else {
+        const source = await novelTextSearchSource(projectId, hit);
+        if (generation !== sourceRequest.current) return;
+        if (source.projectId !== projectId || source.kind !== hit.kind || source.id !== hit.id ||
+          !textSearchAnchor(source.content, source.contentHash, hit)) {
+          throw new Error("资料内容或关联已变化，请重新搜索后再打开原文。");
+        }
+        setPreview({ source, hit });
+      }
+    } catch (cause) {
+      if (generation === sourceRequest.current) setError(errorText(cause));
+    } finally {
+      openLock.current = false;
+      if (generation === sourceRequest.current) setOpening(false);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void search();
+  }
+
+  const anchor = preview && textSearchAnchor(preview.source.content, preview.source.contentHash, preview.hit);
+  return <Dialog open title="全文搜索" ariaLabel="小说全文搜索" size="lg" onClose={onClose}>
+    <div className="novel-text-search">
+      <p className="novel-meta" id={hintId}>搜索本书已保存的正文、关联笔记和知识文档内容。卷章目录仍按章名筛选；本机外部文件需先导入或关联为笔记。</p>
+      <form className="novel-text-search-form" role="search" aria-label="本书全文搜索" onSubmit={submit}>
+        <div className="novel-text-search-query">
+          <label htmlFor={queryId}>搜索词</label>
+          <input id={queryId} className="ws-input" type="search" value={query} autoComplete="off"
+            aria-describedby={hintId} placeholder="输入要查找的原文" data-autofocus
+            disabled={opening} onChange={(event) => { resetResults(); setQuery(event.target.value); }} />
+        </div>
+        <div className="novel-text-search-scope">
+          <label htmlFor={scopeId}>搜索范围</label>
+          <Select<NovelTextSearchScope> id={scopeId} value={scope} options={SCOPES} ariaLabel="搜索范围"
+            disabled={opening} onChange={(value) => { resetResults(); setScope(value); }} />
+        </div>
+        <button type="submit" className="ws-btn ws-btn-primary" disabled={!query.trim() || busy || opening}>
+          <Search size={14} aria-hidden="true" />{busy ? "正在搜索…" : "搜索"}
+        </button>
+      </form>
+      {error && <p role="alert" className="novel-text-search-error">{error}</p>}
+      <div className="novel-text-search-results" aria-busy={busy || opening}>
+        {busy && !page && <p className="novel-meta">正在保存正文并搜索…</p>}
+        {opening && <p className="novel-meta">正在核对并打开原文…</p>}
+        {!page && !busy && !error && <EmptyState icon={<Search size={22} aria-hidden="true" />}
+          title="从内容中找回线索" hint="输入人物提及、情节原句或资料关键词，再点击搜索。" />}
+        {page && <>
+          <p className="novel-meta" role="status">找到 {page.hits.length} 处命中{page.hasMore ? "，还有更多结果" : ""} · 已检查 {page.indexedDocuments} 份文本</p>
+          {page.warning && <p className="novel-meta">{page.warning}</p>}
+          {page.truncated && <p className="novel-meta">本次结果已达搜索上限，可增加关键词缩小范围。</p>}
+          {page.hits.length === 0 && <EmptyState icon={<Search size={22} aria-hidden="true" />}
+            title="没有找到匹配内容" hint="试试更短的原句，或把搜索范围改为全部。" />}
+          <ol className="novel-text-search-list" role="list" aria-label="全文搜索结果">
+            {page.hits.map((hit) => <li key={`${hit.kind}:${hit.id}:${hit.startScalar}:${hit.endScalar}`}>
+              <button type="button" className="novel-text-search-hit" disabled={opening}
+                aria-label={`${hit.kind === "chapter" ? "定位正文" : "查看资料原文"} ${hit.title}`}
+                onClick={(event) => void openHit(hit, event.currentTarget)}>
+                <span className="novel-text-search-path">{KIND_LABEL[hit.kind]}{hit.volumeTitle ? ` · ${hit.volumeTitle}` : ""}</span>
+                <strong>{hit.title}</strong>
+                <span className="novel-text-search-quote">{highlightQuote(hit)}</span>
+                <span className="novel-text-search-action">{hit.kind === "chapter" ? "打开章节并定位原文" : "在此查看原文"}</span>
+              </button>
+            </li>)}
+          </ol>
+          {page.hasMore && page.nextCursor && <button type="button" className="ws-btn" disabled={busy || opening}
+            onClick={() => void search(true)}>{busy ? "正在加载…" : "加载更多结果"}</button>}
+        </>}
+      </div>
+      {preview && anchor && <NovelTextSearchPreview source={preview.source} anchor={anchor} onClose={() => {
+        setPreview(null);
+        previewOrigin.current?.focus({ preventScroll: true });
+      }} />}
+    </div>
+  </Dialog>;
+}
+
+function highlightQuote(hit: NovelTextSearchHit) {
+  if (!hit.matchText) return hit.quote;
+  return hit.quote.split(hit.matchText).map((part, index) => <span key={index}>
+    {index > 0 && <mark>{hit.matchText}</mark>}{part}
+  </span>);
+}

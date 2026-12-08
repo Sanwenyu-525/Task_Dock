@@ -1,0 +1,124 @@
+.novel-text-search,
+.novel-text-search-results,
+.novel-text-search-preview {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.novel-text-search p,
+.novel-text-search-preview h2 {
+  margin: 0;
+}
+
+.novel-text-search-form {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.novel-text-search-query {
+  flex: 1;
+  min-width: 50%;
+}
+
+.novel-text-search-query,
+.novel-text-search-scope {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.novel-text-search-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+  max-block-size: calc(var(--control-height) * 10);
+  overflow-y: auto;
+}
+
+.novel-text-search-hit {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.novel-text-search-hit:hover {
+  background: var(--color-bg-hover);
+}
+
+.novel-text-search-hit:focus-visible {
+  outline: var(--space-1) solid var(--color-border-focus);
+  outline-offset: calc(var(--space-1) * -1);
+}
+
+.novel-text-search-hit:disabled {
+  cursor: wait;
+  color: var(--color-text-disabled);
+}
+
+.novel-text-search-path,
+.novel-text-search-action {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.novel-text-search-quote {
+  white-space: pre-wrap;
+}
+
+.novel-text-search-quote mark {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+}
+
+.novel-text-search-action {
+  color: var(--color-brand-text);
+}
+
+.novel-text-search-error {
+  color: var(--color-error);
+}
+
+.novel-text-search-preview {
+  border-top: 1px solid var(--color-border-default);
+  padding-top: var(--space-3);
+}
+
+.novel-text-search-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.novel-text-search-preview h2 {
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
+}
+
+.novel-text-search-original {
+  width: 100%;
+  min-block-size: calc(var(--control-height) * 8);
+  resize: vertical;
+  line-height: 1.6;
+}
+
+@container workspace-split (max-width: 820px) {
+  /* 窄档目录标题浮在工具条末端，为新增搜索和既有两个按钮共同留位。 */
+  .manuscript-root.novel-msx-root .manuscript-tree-head.has-text-search ~ .manuscript-toolbar {
+    padding-inline-end: calc(3 * var(--space-8) + 3 * var(--space-1));
+  }
+}
