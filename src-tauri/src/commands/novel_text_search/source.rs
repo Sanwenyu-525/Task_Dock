@@ -1,8 +1,10 @@
 //! Source reads share one main-database snapshot; no paths or files are opened.
-use super::{SearchDocument, SearchScope, MAX_DOCUMENTS};
+use super::{ManuscriptFilter, SearchDocument, SearchScope, MAX_DOCUMENTS};
 use crate::capability::knowledge::project_doc_visibility;
 use crate::commands::novel_workspace::ensure_novel_project;
-use crate::commands::project_workspace::content_sha256;
+use crate::commands::project_workspace::{
+    chapter_merge::ensure_active_chapter_in_conn, content_sha256, ensure_volume_belongs,
+};
 use crate::error::{AppError, AppResult};
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -19,15 +21,25 @@ pub(super) struct Source {
     pub link_id: Option<String>,
 }
 
-fn select(kind: &str, content: bool) -> AppResult<String> {
+fn select(
+    kind: &str,
+    content: bool,
+    manuscript_filter: Option<&ManuscriptFilter>,
+) -> AppResult<String> {
     let body = if content { ",s.content" } else { "" };
+    let chapter_predicate = match manuscript_filter {
+        Some(ManuscriptFilter::Volume { .. }) => "s.volume_id=?2",
+        Some(ManuscriptFilter::Unfiled) => "s.volume_id IS NULL AND ?2 IS NULL",
+        Some(ManuscriptFilter::Chapter { .. }) => "s.id=?2",
+        _ => "(?2 IS NULL OR s.id=?2)",
+    };
     let sql = match kind {
         "chapter" => format!(
             "SELECT s.id,s.title,COALESCE(s.content_sha256,'')||':'||s.updated_at,
              length(CAST(s.content AS BLOB)),s.volume_id,v.title,NULL {body}
              FROM novel_active_chapters s LEFT JOIN novel_volumes v
                ON v.id=s.volume_id AND v.project_id=s.project_id
-             WHERE s.project_id=?1 AND (?2 IS NULL OR s.id=?2)
+             WHERE s.project_id=?1 AND {chapter_predicate}
              ORDER BY s.volume_id IS NULL,v.sort_order,v.created_at,v.id,
                       s.sort_order,s.created_at,s.id LIMIT ?3"
         ),
@@ -51,8 +63,29 @@ fn select(kind: &str, content: bool) -> AppResult<String> {
     Ok(sql)
 }
 
-pub(super) fn list(conn: &Connection, project: &str, scope: SearchScope) -> AppResult<Vec<Source>> {
+pub(super) fn list(
+    conn: &Connection,
+    project: &str,
+    scope: SearchScope,
+    manuscript_filter: Option<&ManuscriptFilter>,
+) -> AppResult<Vec<Source>> {
     ensure_novel_project(conn, project, false)?;
+    let target = match manuscript_filter {
+        Some(_) if scope != SearchScope::Manuscript => {
+            return Err(AppError::Validation("卷章限制仅可用于正文搜索".into()));
+        }
+        Some(ManuscriptFilter::Volume { volume_id }) => {
+            super::validate_id(volume_id)?;
+            ensure_volume_belongs(conn, project, Some(volume_id))?;
+            Some(volume_id.as_str())
+        }
+        Some(ManuscriptFilter::Chapter { chapter_id }) => {
+            super::validate_id(chapter_id)?;
+            ensure_active_chapter_in_conn(conn, project, chapter_id)?;
+            Some(chapter_id.as_str())
+        }
+        _ => None,
+    };
     let mut sources = Vec::new();
     for kind in ["chapter", "note", "document"] {
         if (scope == SearchScope::Manuscript && kind != "chapter")
@@ -60,8 +93,8 @@ pub(super) fn list(conn: &Connection, project: &str, scope: SearchScope) -> AppR
         {
             continue;
         }
-        let mut stmt = conn.prepare(&select(kind, false)?)?;
-        let rows = stmt.query_map(params![project, None::<String>, MAX_DOCUMENTS + 1], |r| {
+        let mut stmt = conn.prepare(&select(kind, false, manuscript_filter)?)?;
+        let rows = stmt.query_map(params![project, target, MAX_DOCUMENTS + 1], |r| {
             let id: String = r.get(0)?;
             Ok(Source {
                 key: format!("{kind}:{id}"),
@@ -94,12 +127,19 @@ pub(super) fn read(
     id: &str,
 ) -> AppResult<SearchDocument> {
     ensure_novel_project(conn, project, false)?;
-    let (title, content): (String, String) = conn
-        .query_row(&select(kind, true)?, params![project, id, 1], |r| {
-            Ok((r.get(1)?, r.get(7)?))
+    let (title, content, volume_id): (String, String, Option<String>) = conn
+        .query_row(&select(kind, true, None)?, params![project, id, 1], |r| {
+            Ok((r.get(1)?, r.get(7)?, r.get(4)?))
         })
         .optional()?
-        .ok_or_else(|| AppError::NotFound("正文或资料不存在，或已解除本书关联".into()))?;
+        .ok_or_else(|| {
+            let detail = if kind == "chapter" {
+                "目标已离开现行正文，请重新搜索"
+            } else {
+                "正文或资料不存在，或已解除本书关联"
+            };
+            AppError::NotFound(detail.into())
+        })?;
     if content.len() > super::MAX_SOURCE_BYTES {
         return Err(AppError::Unavailable("全文资料超过单份 8 MiB 上限".into()));
     }
@@ -110,5 +150,6 @@ pub(super) fn read(
         title,
         content_hash: content_sha256(&content),
         content,
+        volume_id,
     })
 }

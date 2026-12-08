@@ -8,6 +8,20 @@ pub enum SearchScope {
     Materials,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+pub enum ManuscriptFilter {
+    Volume {
+        #[serde(rename = "volumeId")]
+        volume_id: String,
+    },
+    Unfiled,
+    Chapter {
+        #[serde(rename = "chapterId")]
+        chapter_id: String,
+    },
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchHit {
@@ -51,6 +65,7 @@ pub struct SearchDocument {
     pub title: String,
     pub content: String,
     pub content_hash: String,
+    pub volume_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

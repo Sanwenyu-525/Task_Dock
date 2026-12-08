@@ -11,7 +11,7 @@ pub mod ipc;
 mod source;
 mod tokens;
 mod types;
-pub use types::{SearchDocument, SearchHit, SearchPage, SearchScope};
+pub use types::{ManuscriptFilter, SearchDocument, SearchHit, SearchPage, SearchScope};
 
 #[cfg(test)]
 mod tests;
@@ -60,6 +60,7 @@ pub fn search_impl(
     scope: SearchScope,
     cursor: Option<&str>,
     limit: Option<u32>,
+    manuscript_filter: Option<&ManuscriptFilter>,
 ) -> AppResult<SearchPage> {
     validate_id(project)?;
     let query = query.trim();
@@ -85,7 +86,7 @@ pub fn search_impl(
     index::bind_source(&index_snapshot, &identity)?;
     let page = db.with_read(|conn| {
         let snapshot = conn.unchecked_transaction()?;
-        let sources = source::list(&snapshot, project, scope)?;
+        let sources = source::list(&snapshot, project, scope, manuscript_filter)?;
         let manifest: Vec<_> = sources
             .iter()
             .map(|s| {
@@ -99,8 +100,13 @@ pub fn search_impl(
                 )
             })
             .collect();
-        let fingerprint =
-            content_sha256(&serde_json::to_string(&(project, query, scope, manifest))?);
+        let fingerprint = content_sha256(&serde_json::to_string(&(
+            project,
+            query,
+            scope,
+            manuscript_filter,
+            manifest,
+        ))?);
         if cursor
             .as_ref()
             .is_some_and(|c| c.fingerprint != fingerprint)
@@ -117,7 +123,13 @@ pub fn search_impl(
                 "全文搜索分页标记失效，请重新搜索".into(),
             ));
         }
-        let stamps = index::reconcile(&index_snapshot, project, scope, &sources)?;
+        let stamps = index::reconcile(
+            &index_snapshot,
+            project,
+            scope,
+            &sources,
+            manuscript_filter.is_none(),
+        )?;
         let mut read_bytes = 0;
         for source in &sources {
             budget(started, read_bytes)?;
@@ -138,7 +150,13 @@ pub fn search_impl(
                 &document.content_hash,
             )?;
         }
-        let candidates = index::candidates(&index_snapshot, project, query, scope)?;
+        let candidates = index::candidates(
+            &index_snapshot,
+            project,
+            query,
+            scope,
+            manuscript_filter.map(|_| sources.as_slice()),
+        )?;
         let page_limit = limit.unwrap_or(50).clamp(1, 200) as usize;
         let mut hits = Vec::new();
         let mut truncated = false;

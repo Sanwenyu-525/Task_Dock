@@ -78,6 +78,7 @@ pub(super) fn reconcile(
     project: &str,
     scope: SearchScope,
     sources: &[Source],
+    complete_scope: bool,
 ) -> AppResult<HashMap<String, String>> {
     let expected: HashSet<&str> = sources.iter().map(|s| s.key.as_str()).collect();
     let mut stmt =
@@ -100,7 +101,8 @@ pub(super) fn reconcile(
         }
         if expected.contains(key.as_str()) {
             stamps.insert(key, stamp);
-        } else {
+        } else if complete_scope {
+            // A volume/chapter scan cannot establish whether other sources were removed.
             remove(conn, rowid)?;
         }
     }
@@ -144,11 +146,26 @@ pub(super) fn candidates(
     project: &str,
     query: &str,
     scope: SearchScope,
+    filtered_sources: Option<&[Source]>,
 ) -> AppResult<HashMap<String, String>> {
+    let selected_join = if let Some(sources) = filtered_sources {
+        conn.execute_batch(
+            "CREATE TEMP TABLE IF NOT EXISTS search_sources(source_key TEXT PRIMARY KEY);
+             DELETE FROM search_sources;",
+        )?;
+        let mut insert = conn.prepare("INSERT INTO search_sources(source_key) VALUES(?1)")?;
+        for source in sources {
+            insert.execute([&source.key])?;
+        }
+        "JOIN search_sources s ON s.source_key=d.source_key"
+    } else {
+        ""
+    };
     let (table, phrase, _) = tokens::route(query);
     let mut stmt = conn.prepare(&format!(
         "SELECT d.source_key,d.content_hash FROM {table} f
          JOIN documents d ON d.rowid=f.rowid
+         {selected_join}
          WHERE {table} MATCH ?1 AND d.project_id=?2
          AND (?4='all' OR (?4='manuscript' AND d.source_key LIKE 'chapter:%')
               OR (?4='materials' AND d.source_key NOT LIKE 'chapter:%')) LIMIT ?3"

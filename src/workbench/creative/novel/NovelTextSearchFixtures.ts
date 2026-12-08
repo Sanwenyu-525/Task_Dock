@@ -1,4 +1,5 @@
 import type { NovelTextSearchHit, NovelTextSearchPage, NovelTextSearchSource } from "./NovelTextSearchIpc";
+import type { NovelChapterSummary, NovelVolume } from "../../../lib/bridge";
 
 export const searchContent = "风\r\n前🌊潮\r\n后";
 export const searchHit: NovelTextSearchHit = {
@@ -18,3 +19,17 @@ export function searchPage(patch: Partial<NovelTextSearchPage> = {}): NovelTextS
   return { projectId: "book", query: "🌊潮", scope: "all", hits: [searchHit, searchNoteHit],
     hasMore: false, nextCursor: null, truncated: false, indexedDocuments: 2, warning: null, ...patch };
 }
+
+const directoryRecord = { projectId: "book", createdAt: "2026-12-08", updatedAt: "2026-12-08" };
+export const searchDirectory: { volumes: NovelVolume[]; chapters: NovelChapterSummary[] } = {
+  volumes: [
+    { ...directoryRecord, id: "volume-1", title: "第一卷", sortOrder: 0 },
+    { ...directoryRecord, id: "volume-2", title: "第二卷", sortOrder: 1 },
+  ],
+  chapters: [
+    { ...directoryRecord, id: "chapter-1", volumeId: "volume-1", title: "第十二章：渡河前夜", wordCount: 7, sortOrder: 0 },
+    { ...directoryRecord, id: "chapter-2", volumeId: "volume-2", title: "第十二章：渡河前夜", wordCount: 8, sortOrder: 0 },
+    { ...directoryRecord, id: "chapter-112", volumeId: "volume-1", title: "第一百一十二章：返航", wordCount: 9, sortOrder: 1 },
+    { ...directoryRecord, id: "chapter-unfiled", volumeId: null, title: "尾声", wordCount: 4, sortOrder: 2 },
+  ],
+};

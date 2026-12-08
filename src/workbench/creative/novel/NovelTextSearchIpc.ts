@@ -2,6 +2,10 @@ import { creativeInvoke } from "../ipc";
 
 export type NovelTextSearchScope = "all" | "manuscript" | "materials";
 export type NovelTextSearchKind = "chapter" | "note" | "document";
+export type NovelTextSearchManuscriptFilter =
+  | { kind: "volume"; volumeId: string }
+  | { kind: "unfiled" }
+  | { kind: "chapter"; chapterId: string };
 
 export interface NovelTextSearchHit {
   kind: NovelTextSearchKind;
@@ -34,16 +38,21 @@ export interface NovelTextSearchPage {
 
 export interface NovelTextSearchSource {
   projectId: string;
-  kind: "note" | "document";
+  kind: NovelTextSearchKind;
   id: string;
   title: string;
   content: string;
   contentHash: string;
+  volumeId?: string | null;
 }
 
 /** 创作命令沿用受控 creativeInvoke 出口；组件不直接调用 Tauri。 */
-export function novelTextSearch(projectId: string, query: string, scope: NovelTextSearchScope, cursor: string | null = null) {
-  return creativeInvoke<NovelTextSearchPage>("novel_text_search", { projectId, query, scope, cursor, limit: 30 });
+export function novelTextSearch(projectId: string, query: string, scope: NovelTextSearchScope,
+  cursor: string | null = null, manuscriptFilter?: NovelTextSearchManuscriptFilter) {
+  return creativeInvoke<NovelTextSearchPage>("novel_text_search", {
+    projectId, query, scope: manuscriptFilter ? "manuscript" : scope, cursor, limit: 30,
+    ...(manuscriptFilter ? { manuscriptFilter } : {}),
+  });
 }
 
 /** 后端重新核对本书关联及内容哈希，不从搜索结果路径读取磁盘。 */

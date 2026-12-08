@@ -2148,7 +2148,7 @@ export default function NovelManuscriptPanel({
               projectId={projectId}
               archived={archived}
               totalWords={totalWords}
-              chapterCount={chapters.length}
+              chapters={chapters}
               volumes={sortedVolumes}
               directoryId={directoryId}
               treeCollapsed={treeCollapsed}

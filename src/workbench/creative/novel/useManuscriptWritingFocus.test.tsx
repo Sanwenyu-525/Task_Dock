@@ -5,12 +5,15 @@ import { searchHit, searchContent } from "./NovelTextSearchFixtures";
 import { useManuscriptWritingFocus } from "./useManuscriptWritingFocus";
 
 const { readChapter } = vi.hoisted(() => ({ readChapter: vi.fn() }));
-vi.mock("../../../lib/bridge", () => ({ novelChapterGet: readChapter }));
+vi.mock("./NovelTextSearchIpc", () => ({ novelTextSearchSource: readChapter }));
+
+const chapter = {
+  projectId: "book", kind: "chapter", id: searchHit.id, volumeId: searchHit.volumeId,
+  content: searchContent, contentHash: searchHit.contentHash,
+};
 
 beforeEach(() => {
-  readChapter.mockReset().mockResolvedValue({ chapter: {
-    projectId: "book", content: searchContent, contentSha256: searchHit.contentHash,
-  } });
+  readChapter.mockReset().mockResolvedValue(chapter);
 });
 
 function fixture() {
@@ -56,9 +59,20 @@ it("discards late navigation when the search dialog closes during the chapter re
   const abort = new AbortController();
   readChapter.mockImplementationOnce(async () => {
     abort.abort();
-    return { chapter: { projectId: "book", content: searchContent, contentSha256: searchHit.contentHash } };
+    return chapter;
   });
   const { result } = renderHook(() => useManuscriptWritingFocus(scope));
   expect(await result.current.openTextSearchHit(searchHit, abort.signal)).toBe(false);
+  expect(scope.selectChapter).not.toHaveBeenCalled();
+});
+
+it("validates the current volume and rejects a retained chapter that no longer belongs to the manuscript", async () => {
+  const { scope } = fixture();
+  const { result } = renderHook(() => useManuscriptWritingFocus(scope));
+  readChapter.mockResolvedValueOnce({ ...chapter, volumeId: null });
+  expect(await result.current.openTextSearchHit(searchHit)).toBe(false);
+  readChapter.mockRejectedValueOnce(new Error("现行正文不存在，请重新搜索"));
+  await expect(result.current.openTextSearchHit(searchHit)).rejects.toThrow("重新搜索");
+  expect(readChapter).toHaveBeenLastCalledWith("book", searchHit);
   expect(scope.selectChapter).not.toHaveBeenCalled();
 });

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
-import { novelChapterGet } from "../../../lib/bridge";
 import { focusResearchManuscript, type ChapterResearchAnchor } from "./chapterResearchManuscript";
 import { textSearchAnchor } from "./NovelTextSearchAnchor";
-import type { NovelTextSearchHit } from "./NovelTextSearchIpc";
+import { novelTextSearchSource, type NovelTextSearchHit } from "./NovelTextSearchIpc";
 
 interface FocusRequest {
   projectId: string;
@@ -42,10 +41,12 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
     if (hit.kind !== "chapter" || hit.chapterId !== hit.id) return false;
     const previousId = scope.currentChapter.current;
     if (!(await scope.flush.current()) || signal?.aborted) return false;
-    const { chapter } = await novelChapterGet(hit.id);
-    const anchor = textSearchAnchor(chapter.content, chapter.contentSha256 ?? "", hit);
-    if (!anchor || signal?.aborted || chapter.projectId !== scope.projectId || scope.currentProject.current !== scope.projectId ||
-      !scope.mounted.current || scope.currentChapter.current !== previousId) return false;
+    const chapter = await novelTextSearchSource(scope.projectId, hit);
+    const anchor = textSearchAnchor(chapter.content, chapter.contentHash, hit);
+    if (!anchor || signal?.aborted || chapter.kind !== "chapter" || chapter.id !== hit.id ||
+      chapter.projectId !== scope.projectId || chapter.volumeId !== hit.volumeId ||
+      scope.currentProject.current !== scope.projectId || !scope.mounted.current ||
+      scope.currentChapter.current !== previousId) return false;
 
     if (previousId === hit.id && !textSearchAnchor(scope.draft.current, scope.hash.current ?? "", hit)) return false;
     scope.selectChapter(hit.id);

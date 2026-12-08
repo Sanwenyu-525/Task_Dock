@@ -1,5 +1,6 @@
 import { FolderOpen, PanelLeftClose, Search } from "lucide-react";
-import { useState, type Ref } from "react";
+import { useMemo, useState, type Ref } from "react";
+import type { NovelChapterSummary, NovelVolume } from "../../../lib/bridge";
 import { NovelSourcesDialog, type NovelSourcesDialogProps } from "./NovelSourcesDialog";
 import { NovelTextSearchDialog, type NovelTextSearchDialogProps } from "./NovelTextSearchDialog";
 import "./manuscriptDirectory.css";
@@ -8,8 +9,8 @@ interface Props {
   projectId: string;
   archived: boolean;
   totalWords: number;
-  chapterCount: number;
-  volumes: NovelSourcesDialogProps["volumes"];
+  chapters: readonly NovelChapterSummary[];
+  volumes: readonly NovelVolume[];
   directoryId: string;
   treeCollapsed: boolean;
   collapseButtonRef: Ref<HTMLButtonElement>;
@@ -25,7 +26,7 @@ export function ManuscriptDirectoryHeader({
   projectId,
   archived,
   totalWords,
-  chapterCount,
+  chapters,
   volumes,
   directoryId,
   treeCollapsed,
@@ -38,6 +39,7 @@ export function ManuscriptDirectoryHeader({
 }: Props) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const manuscriptDirectory = useMemo(() => ({ volumes, chapters }), [volumes, chapters]);
 
   return (
     <>
@@ -45,7 +47,7 @@ export function ManuscriptDirectoryHeader({
         <div className="manuscript-tree-head-copy">
           <strong>卷章目录</strong>
           <span className="ws-meta">
-            全书 {totalWords} 字 · {chapterCount} 章 · {volumes.length} 卷
+            全书 {totalWords} 字 · {chapters.length} 章 · {volumes.length} 卷
           </span>
         </div>
         <button type="button" className="ws-btn ws-btn-quiet" aria-label="全文搜索"
@@ -85,6 +87,7 @@ export function ManuscriptDirectoryHeader({
         onImported={onImported}
       />
       <NovelTextSearchDialog key={`${projectId}:text-search`} open={searchOpen} projectId={projectId}
+        manuscriptDirectory={manuscriptDirectory}
         onClose={() => setSearchOpen(false)} onOpenTextSearchHit={onOpenTextSearchHit} flushBeforeSearch={flushBeforeSearch} />
     </>
   );

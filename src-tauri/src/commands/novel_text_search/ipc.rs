@@ -5,9 +5,12 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
-use super::{search_document_impl, search_impl, SearchDocument, SearchPage, SearchScope};
+use super::{
+    search_document_impl, search_impl, ManuscriptFilter, SearchDocument, SearchPage, SearchScope,
+};
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn novel_text_search(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -15,10 +18,19 @@ pub async fn novel_text_search(
     scope: SearchScope,
     cursor: Option<String>,
     limit: Option<u32>,
+    manuscript_filter: Option<ManuscriptFilter>,
 ) -> AppResult<SearchPage> {
     let db = Arc::clone(db.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        search_impl(&db, &project_id, &query, scope, cursor.as_deref(), limit)
+        search_impl(
+            &db,
+            &project_id,
+            &query,
+            scope,
+            cursor.as_deref(),
+            limit,
+            manuscript_filter.as_ref(),
+        )
     })
     .await
     .map_err(|_| AppError::Validation("全文搜索未能完成，请重试".into()))?
@@ -36,7 +48,12 @@ pub async fn novel_text_search_source(
     tauri::async_runtime::spawn_blocking(move || {
         let source = search_document_impl(&db, &project_id, &kind, &id)?;
         if source.content_hash != content_hash {
-            return Err(AppError::Conflict("资料已变化，请重新搜索后再打开原文".into()));
+            let detail = if kind == "chapter" {
+                "正文已变化，请重新搜索后再定位"
+            } else {
+                "资料已变化，请重新搜索后再打开原文"
+            };
+            return Err(AppError::Conflict(detail.into()));
         }
         Ok(source)
     })

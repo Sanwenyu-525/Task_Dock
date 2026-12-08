@@ -4,6 +4,10 @@ use crate::commands::project_workspace::{
 };
 use rusqlite::{params, Connection};
 
+mod filter;
+
+static SEARCH_TEST_GATE: Mutex<()> = Mutex::new(());
+
 fn project(db: &Db, name: &str) -> String {
     workspace_project_save_impl(db, None, name.into(), "novel".into(), None, None, None)
         .unwrap()
@@ -20,6 +24,7 @@ fn chapter(db: &Db, project: &str, body: &str) -> String {
 
 #[test]
 fn body_sources_scalars_project_isolation_pagination_and_changed_cursor() {
+    let _serial = SEARCH_TEST_GATE.lock().unwrap();
     let db = Db::open_in_memory().unwrap();
     let first = project(&db, "检索第一本");
     let other = project(&db, "检索第二本");
@@ -39,7 +44,7 @@ fn body_sources_scalars_project_isolation_pagination_and_changed_cursor() {
         Ok(())
     })
     .unwrap();
-    let page = search_impl(&db, &first, "沈砚", SearchScope::All, None, Some(1)).unwrap();
+    let page = search_impl(&db, &first, "沈砚", SearchScope::All, None, Some(1), None).unwrap();
     assert_eq!(page.hits.len(), 1);
     assert_eq!(page.hits[0].id, id);
     assert_eq!((page.hits[0].start_scalar, page.hits[0].end_scalar), (4, 6));
@@ -51,6 +56,7 @@ fn body_sources_scalars_project_isolation_pagination_and_changed_cursor() {
         SearchScope::All,
         page.next_cursor.as_deref(),
         Some(1),
+        None,
     )
     .unwrap();
     assert_eq!(second.hits[0].start_scalar, 7);
@@ -61,6 +67,7 @@ fn body_sources_scalars_project_isolation_pagination_and_changed_cursor() {
         SearchScope::All,
         second.next_cursor.as_deref(),
         Some(1),
+        None,
     )
     .unwrap();
     assert_eq!(third.hits[0].kind, "note");
@@ -68,35 +75,49 @@ fn body_sources_scalars_project_isolation_pagination_and_changed_cursor() {
     let material = search_document_impl(&db, &first, "note", "search-note").unwrap();
     assert_eq!(material.content_hash, content_sha256("沈砚的笔记正文"));
     assert!(search_document_impl(&db, &other, "note", "search-note").is_err());
-    let word = search_impl(&db, &first, "AI", SearchScope::Manuscript, None, None).unwrap();
+    let word = search_impl(&db, &first, "AI", SearchScope::Manuscript, None, None, None).unwrap();
     assert_eq!(word.hits.len(), 1, "short ASCII is a whole word");
     assert_eq!(
-        search_impl(&db, &first, "沈", SearchScope::Manuscript, None, None)
+        search_impl(&db, &first, "沈", SearchScope::Manuscript, None, None, None)
             .unwrap()
             .hits
             .len(),
         2
     );
     assert_eq!(
-        search_impl(&db, &first, "😀", SearchScope::Manuscript, None, None)
+        search_impl(&db, &first, "😀", SearchScope::Manuscript, None, None, None)
             .unwrap()
             .hits
             .len(),
         2
     );
     assert_eq!(
-        search_impl(&db, &first, "沈砚😀", SearchScope::Manuscript, None, None)
-            .unwrap()
-            .hits
-            .len(),
+        search_impl(
+            &db,
+            &first,
+            "沈砚😀",
+            SearchScope::Manuscript,
+            None,
+            None,
+            None
+        )
+        .unwrap()
+        .hits
+        .len(),
         1
     );
-    assert!(
-        search_impl(&db, &first, "沈砚\" OR *", SearchScope::All, None, None)
-            .unwrap()
-            .hits
-            .is_empty()
-    );
+    assert!(search_impl(
+        &db,
+        &first,
+        "沈砚\" OR *",
+        SearchScope::All,
+        None,
+        None,
+        None
+    )
+    .unwrap()
+    .hits
+    .is_empty());
     novel_chapter_save_content_impl(&db, &id, "沈砚已经修订".into()).unwrap();
     assert!(matches!(
         search_impl(
@@ -105,7 +126,8 @@ fn body_sources_scalars_project_isolation_pagination_and_changed_cursor() {
             "沈砚",
             SearchScope::All,
             page.next_cursor.as_deref(),
-            None
+            None,
+            None,
         ),
         Err(AppError::Conflict(_))
     ));
@@ -118,12 +140,18 @@ fn body_sources_scalars_project_isolation_pagination_and_changed_cursor() {
     })
     .unwrap();
     assert!(search_document_impl(&db, &first, "note", "search-note").is_err());
-    assert!(
-        search_impl(&db, &first, "笔记正文", SearchScope::Materials, None, None)
-            .unwrap()
-            .hits
-            .is_empty()
-    );
+    assert!(search_impl(
+        &db,
+        &first,
+        "笔记正文",
+        SearchScope::Materials,
+        None,
+        None,
+        None
+    )
+    .unwrap()
+    .hits
+    .is_empty());
 }
 
 #[test]
@@ -153,7 +181,7 @@ fn contentless_index_does_not_copy_body_and_rebind_removes_old_source() {
     .unwrap();
     for query in ["林", "林深", "旧城", "😀", "林深😀", "𰻞", "_"] {
         assert_eq!(
-            index::candidates(&tx, "book", query, SearchScope::All)
+            index::candidates(&tx, "book", query, SearchScope::All, None)
                 .unwrap()
                 .len(),
             1,
@@ -168,9 +196,11 @@ fn contentless_index_does_not_copy_body_and_rebind_removes_old_source() {
         "contentless FTS must not retain source bodies"
     );
     index::bind_source(&tx, "second-profile").unwrap();
-    assert!(index::candidates(&tx, "book", "旧城", SearchScope::All)
-        .unwrap()
-        .is_empty());
+    assert!(
+        index::candidates(&tx, "book", "旧城", SearchScope::All, None)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
