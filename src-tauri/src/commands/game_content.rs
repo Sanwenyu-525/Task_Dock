@@ -135,10 +135,15 @@ pub(crate) use test_cases::{
     load_test_case as game_content_test_case_get_in_conn,
 };
 pub(crate) use test_execution::{
-    game_test_execution_get_by_request_in_conn, game_test_execution_get_in_conn,
-    game_test_execution_list_in_conn, game_test_execution_request_in_conn,
+    artifact_evidence_reason_in_conn, game_test_execution_get_by_request_in_conn,
+    game_test_execution_get_in_conn, game_test_execution_list_in_conn,
+    game_test_execution_request_in_conn, prepare_artifact_evidence, recheck_artifact_evidence,
+    require_fresh_artifact_evidence_in_conn, ArtifactCheckScope,
 };
-pub use test_execution::{game_test_execution_run_impl, GameTestExecution, GameTestExecutionInput};
+pub use test_execution::{
+    game_test_execution_run_impl, GameArtifactCheck, GameTestExecution, GameTestExecutionInput,
+};
+pub(crate) use test_facts::game_test_fact_list_impl;
 pub(crate) use test_facts::{
     game_test_fact_get_in_conn, game_test_fact_list_in_conn, passed_test_revision_in_conn,
     GameTestFactList,

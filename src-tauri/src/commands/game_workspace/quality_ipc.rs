@@ -7,7 +7,8 @@ use tauri::State;
 use crate::commands::game_content::{
     game_content_test_case_automation_set_impl, game_content_test_run_import_in_conn,
     game_test_execution_list_in_conn, game_test_execution_request_in_conn,
-    game_test_execution_run_impl, game_test_fact_list_in_conn, GameContentTestCase,
+    game_test_execution_run_impl, game_test_fact_list_impl, prepare_artifact_evidence,
+    recheck_artifact_evidence, ArtifactCheckScope, GameArtifactCheck, GameContentTestCase,
     GameContentTestRun, GameTestCaseAutomationInput, GameTestExecution, GameTestExecutionInput,
     GameTestFactList, GameTestRunImportInput,
 };
@@ -39,11 +40,14 @@ pub(crate) fn game_release_scope_get(
 }
 
 #[tauri::command]
-pub(crate) fn game_release_scope_save(
+pub(crate) async fn game_release_scope_save(
     db: State<'_, Arc<Db>>,
     input: GameReleaseScopeSaveInput,
 ) -> AppResult<GameReleaseScope> {
-    game_release_scope_save_impl(&db, input)
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || game_release_scope_save_impl(&db, input))
+        .await
+        .map_err(|error| AppError::Unavailable(format!("保存发行范围失败：{error}")))?
 }
 
 #[tauri::command]
@@ -55,6 +59,15 @@ pub(crate) async fn game_release_scope_check(
 ) -> AppResult<GameReleaseScopeGateSnapshot> {
     let db = Arc::clone(db.inner());
     tauri::async_runtime::spawn_blocking(move || {
+        let scope = db.with_read(|conn| {
+            game_release_scope_get_in_conn(conn, &project_id, &scope_id, Some(revision))
+        })?;
+        let _proof = prepare_artifact_evidence(
+            &db,
+            &project_id,
+            ArtifactCheckScope::Build(&scope.build_id),
+            false,
+        )?;
         db.with_read(|conn| {
             game_release_scope_check_in_conn(
                 conn,
@@ -70,13 +83,32 @@ pub(crate) async fn game_release_scope_check(
 }
 
 #[tauri::command]
-pub(crate) fn game_test_fact_list(
+pub(crate) async fn game_test_fact_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> AppResult<GameTestFactList> {
-    db.with_read(|conn| game_test_fact_list_in_conn(conn, &project_id, limit, offset))
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        game_test_fact_list_impl(&db, &project_id, limit, offset)
+    })
+    .await
+    .map_err(|error| AppError::Unavailable(format!("读取测试事实失败：{error}")))?
+}
+
+#[tauri::command]
+pub(crate) async fn game_test_artifact_recheck(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    run_id: String,
+) -> AppResult<GameArtifactCheck> {
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        recheck_artifact_evidence(&db, &project_id, &run_id)
+    })
+    .await
+    .map_err(|error| AppError::Unavailable(format!("复核构建产物失败：{error}")))?
 }
 
 #[tauri::command]

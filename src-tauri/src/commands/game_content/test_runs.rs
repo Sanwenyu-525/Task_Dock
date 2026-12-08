@@ -69,6 +69,7 @@ fn test_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTes
         }
     });
     Ok(GameContentTestRun {
+        artifact_check: None,
         trust: row.get(29)?,
         execution_request_id: row.get(30)?,
         executor_id: row.get(31)?,
@@ -129,8 +130,31 @@ pub fn game_content_test_run_list_impl(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> AppResult<GameContentTestRunList> {
-    db.with_read(|conn| {
+    let mut page = db.with_read(|conn| {
         game_content_test_run_list_in_conn(conn, project_id, object_id, limit, offset)
+    })?;
+    let ids: Vec<_> = page
+        .runs
+        .iter()
+        .filter(|run| run.trust == "controlled")
+        .map(|run| run.id.clone())
+        .collect();
+    let project_id = project_id.trim();
+    let _proof = super::test_execution::prepare_artifact_evidence(
+        db,
+        project_id,
+        super::test_execution::ArtifactCheckScope::Runs(&ids),
+        false,
+    )?;
+    db.with_read(|conn| {
+        for run in &mut page.runs {
+            if run.trust == "controlled" {
+                run.artifact_check = super::test_execution::artifact_evidence_check_in_conn(
+                    conn, project_id, &run.id,
+                )?;
+            }
+        }
+        Ok(page)
     })
 }
 

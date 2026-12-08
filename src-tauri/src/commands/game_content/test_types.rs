@@ -72,6 +72,8 @@ pub struct GameContentTestCaseInput {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct GameContentTestRun {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact_check: Option<super::test_execution::GameArtifactCheck>,
     pub trust: String,
     pub execution_request_id: Option<String>,
     pub executor_id: Option<String>,

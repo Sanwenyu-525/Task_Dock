@@ -31,7 +31,7 @@ export default function ContentAcceptanceDecisions({
               <div className="gc-acceptance-case-head">
                 <b>{gameAcceptanceConclusionLabel(decision.conclusion)}</b>
                 <span className="gc-acceptance-chip">
-                  门禁 {gameAcceptanceGateStatusLabel(decision.gateStatus)}
+                  历史门禁 {gameAcceptanceGateStatusLabel(decision.gateStatus)}
                 </span>
               </div>
               <p className="gc-acceptance-meta">
@@ -47,7 +47,7 @@ export default function ContentAcceptanceDecisions({
                 </ul>
               ) : null}
               <p className="gc-acceptance-meta">
-                快照：强制 {decision.gateSummary.mandatoryTotal} / 通过{" "}
+                保存时快照：强制 {decision.gateSummary.mandatoryTotal} / 通过{" "}
                 {decision.gateSummary.pass}
                 {" / "}失败 {decision.gateSummary.fail}
                 {" / "}豁免 {decision.gateSummary.waived}
@@ -76,7 +76,7 @@ export default function ContentAcceptanceDecisions({
                   type="button"
                   className="ws-btn ws-btn-quiet"
                   onClick={() => onRelease(decision.id)}
-                  disabled={busy}
+                  disabled={busy || decision.currentValid === false}
                   aria-label={`追加发布引用：${decision.id}`}
                 >
                   <Rocket size={12} /> 追加发布引用

@@ -121,6 +121,13 @@ pub(crate) fn acceptance_decision_check_in_conn(
     };
     if !current.approvable {
         reasons.extend(current.reasons.iter().cloned());
+        reasons.extend(
+            current
+                .cases
+                .iter()
+                .filter(|case| case.mandatory && !matches!(case.status.as_str(), "pass" | "waived"))
+                .map(|case| format!("{}：{}", case.title, case.reason)),
+        );
     }
     if acceptance_snapshot_fingerprint(&old)? != acceptance_snapshot_fingerprint(&current)? {
         reasons.push("对象、设计、构建或测试证据已变化，请重新验收".into());

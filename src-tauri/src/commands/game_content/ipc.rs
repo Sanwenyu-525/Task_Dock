@@ -331,14 +331,19 @@ pub fn game_content_test_case_save(
 }
 
 #[tauri::command]
-pub fn game_content_test_run_list(
+pub async fn game_content_test_run_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
     object_id: String,
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> AppResult<GameContentTestRunList> {
-    game_content_test_run_list_impl(&db, &project_id, &object_id, limit, offset)
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        game_content_test_run_list_impl(&db, &project_id, &object_id, limit, offset)
+    })
+    .await
+    .map_err(|error| AppError::Unavailable(format!("读取对象测试运行失败：{error}")))?
 }
 
 #[tauri::command]
@@ -350,22 +355,38 @@ pub fn game_content_test_run_create(
 }
 
 #[tauri::command]
-pub fn game_content_acceptance_overview(
+pub async fn game_content_acceptance_overview(
     db: State<'_, Arc<Db>>,
     project_id: String,
     object_id: String,
     design_version_id: Option<String>,
     build_id: Option<String>,
 ) -> AppResult<GameAcceptanceOverview> {
-    game_content_acceptance_overview_impl(&db, &project_id, &object_id, design_version_id, build_id)
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        game_content_acceptance_overview_impl(
+            &db,
+            &project_id,
+            &object_id,
+            design_version_id,
+            build_id,
+        )
+    })
+    .await
+    .map_err(|error| AppError::Unavailable(format!("读取对象验收失败：{error}")))?
 }
 
 #[tauri::command]
-pub fn game_content_acceptance_decision_create(
+pub async fn game_content_acceptance_decision_create(
     db: State<'_, Arc<Db>>,
     input: GameAcceptanceDecisionInput,
 ) -> AppResult<GameAcceptanceDecision> {
-    game_content_acceptance_decision_create_impl(&db, input)
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        game_content_acceptance_decision_create_impl(&db, input)
+    })
+    .await
+    .map_err(|error| AppError::Unavailable(format!("保存验收决定失败：{error}")))?
 }
 
 #[tauri::command]
@@ -385,9 +406,12 @@ pub fn game_content_acceptance_waiver_create(
 }
 
 #[tauri::command]
-pub fn game_release_ref_create(
+pub async fn game_release_ref_create(
     db: State<'_, Arc<Db>>,
     input: GameReleaseRefInput,
 ) -> AppResult<GameReleaseRef> {
-    game_release_ref_create_impl(&db, input)
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || game_release_ref_create_impl(&db, input))
+        .await
+        .map_err(|error| AppError::Unavailable(format!("保存对象发行引用失败：{error}")))?
 }

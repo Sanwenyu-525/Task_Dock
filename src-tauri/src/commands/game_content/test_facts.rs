@@ -1,5 +1,7 @@
 //! Unified read projection: project ledgers and immutable object runs remain separate facts.
-use super::test_execution::run_evidence_status_in_conn;
+use super::test_execution::{
+    artifact_evidence_check_in_conn, run_evidence_status_in_conn, GameArtifactCheck,
+};
 use super::test_runs::load_test_run;
 use crate::commands::game_workspace::{ensure_game_project, game_test_get_in_conn, GameTestRecord};
 use crate::error::AppResult;
@@ -29,6 +31,8 @@ pub struct GameTestFact {
     pub executed_at: String,
     pub environment: String,
     pub evidence_status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact_check: Option<GameArtifactCheck>,
     pub execution_request_id: Option<String>,
     pub executor_id: Option<String>,
     pub external_source: Option<String>,
@@ -52,14 +56,30 @@ pub(crate) fn game_test_fact_list_in_conn(
     offset: Option<i64>,
 ) -> AppResult<GameTestFactList> {
     ensure_game_project(conn, project_id, false)?;
-    let limit = limit.unwrap_or(100).clamp(1, 200);
-    let offset = offset.unwrap_or(0).max(0);
     let total = conn.query_row(
         "SELECT (SELECT COUNT(*) FROM game_tests WHERE project_id=?1)
         +(SELECT COUNT(*) FROM game_test_runs WHERE project_id=?1)",
         [project_id],
         |r| r.get(0),
     )?;
+    let keys = fact_keys_in_conn(conn, project_id, limit, offset)?;
+    let mut facts = Vec::with_capacity(keys.len());
+    for (kind, id) in keys {
+        if let Some(fact) = game_test_fact_get_in_conn(conn, project_id, &format!("{kind}:{id}"))? {
+            facts.push(fact);
+        }
+    }
+    Ok(GameTestFactList { facts, total })
+}
+
+fn fact_keys_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<Vec<(String, String)>> {
+    let limit = limit.unwrap_or(100).clamp(1, 200);
+    let offset = offset.unwrap_or(0).max(0);
     let mut stmt=conn.prepare("SELECT kind,id FROM (
       SELECT 'project_test' kind,id,tested_at executed_at,created_at FROM game_tests WHERE project_id=?1
       UNION ALL
@@ -70,13 +90,27 @@ pub(crate) fn game_test_fact_list_in_conn(
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut facts = Vec::with_capacity(keys.len());
-    for (kind, id) in keys {
-        if let Some(fact) = game_test_fact_get_in_conn(conn, project_id, &format!("{kind}:{id}"))? {
-            facts.push(fact);
-        }
-    }
-    Ok(GameTestFactList { facts, total })
+    Ok(keys)
+}
+
+pub(crate) fn game_test_fact_list_impl(
+    db: &crate::db::Db,
+    project: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameTestFactList> {
+    let ids: Vec<_> = db
+        .with_read(|conn| fact_keys_in_conn(conn, project, limit, offset))?
+        .into_iter()
+        .filter_map(|(kind, id)| (kind == "object_run").then_some(id))
+        .collect();
+    let _proof = super::test_execution::prepare_artifact_evidence(
+        db,
+        project,
+        super::test_execution::ArtifactCheckScope::Runs(&ids),
+        false,
+    )?;
+    db.with_read(|conn| game_test_fact_list_in_conn(conn, project, limit, offset))
 }
 
 /// Raw IDs retain their historical project-ledger meaning. Object runs require an explicit prefix.
@@ -96,6 +130,11 @@ pub(crate) fn game_test_fact_get_in_conn(
             return Ok(None);
         }
         let row = load_test_run(conn, project_id, id)?;
+        let artifact_check = artifact_evidence_check_in_conn(conn, project_id, id)?;
+        let evidence_status = match &artifact_check {
+            Some(check) => check.status.clone(),
+            None => run_evidence_status_in_conn(conn, project_id, id)?,
+        };
         return Ok(Some(GameTestFact {
             fact_id: format!("object_run:{}", row.id),
             record_kind: "object_run".into(),
@@ -115,7 +154,8 @@ pub(crate) fn game_test_fact_get_in_conn(
             trust: row.trust,
             executed_at: row.executed_at,
             environment: row.environment,
-            evidence_status: run_evidence_status_in_conn(conn, project_id, id)?,
+            evidence_status,
+            artifact_check,
             execution_request_id: row.execution_request_id,
             executor_id: row.executor_id,
             external_source: row.external_source,
@@ -165,6 +205,7 @@ pub(crate) fn game_test_fact_get_in_conn(
         executed_at: row.tested_at.clone(),
         environment: String::new(),
         evidence_status: "reported".into(),
+        artifact_check: None,
         execution_request_id: None,
         executor_id: None,
         external_source: None,

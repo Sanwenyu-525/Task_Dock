@@ -61,6 +61,8 @@ export default function ContentObjectWorkspace({
   );
   const [writes, setWrites] = useState<Record<string, boolean>>({});
   const [impactRevision, setImpactRevision] = useState(0);
+  const [evidenceRevision, setEvidenceRevision] = useState(0);
+  const refreshEvidence = useCallback(() => setEvidenceRevision((value) => value + 1), []);
   const busy = Object.values(writes).some(Boolean);
   const navigationBusy = parentBusy || busy;
   const designBusy = useCallback(
@@ -264,8 +266,8 @@ export default function ContentObjectWorkspace({
         quality={
           <>
             {resourcesNotice}
-            <GameQualitySection {...shared} />
-            <GameAcceptanceSection {...shared} />
+            <GameQualitySection {...shared} onEvidenceChanged={refreshEvidence} />
+            <GameAcceptanceSection {...shared} evidenceRevision={evidenceRevision} />
           </>
         }
         handoff={

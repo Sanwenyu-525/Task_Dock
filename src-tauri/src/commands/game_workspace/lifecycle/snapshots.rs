@@ -82,8 +82,19 @@ pub(super) fn capture(
         } else {
             None
         };
+        let mut fact = serde_json::to_value(fact)?;
+        // 当前检查时间/事件不属于历史业务依据；相同内容复核不使既有批准误失效。
+        if let Some(fields) = fact.as_object_mut() {
+            fields.remove("artifactCheck");
+        }
+        let execution = execution.map(|mut execution| {
+            if let Some(fields) = execution.as_object_mut() {
+                fields.remove("artifactCheck");
+            }
+            execution
+        });
         test_fact_snapshots.push(GameLifecycleTestFactSnapshot {
-            fact: serde_json::to_value(fact)?,
+            fact,
             run,
             execution,
         });

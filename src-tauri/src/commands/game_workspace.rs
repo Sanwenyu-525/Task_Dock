@@ -169,10 +169,11 @@ pub use facts::{
 };
 pub(crate) use lifecycle::{
     game_lifecycle_apply_in_conn, game_lifecycle_get_in_conn, game_lifecycle_history_in_conn,
-    GameLifecycleAction, GameLifecycleEvidenceKind, GameLifecycleHistoryPage, GameLifecycleState,
+    GameLifecycleAction, GameLifecycleEvidenceKind, GameLifecycleHistoryPage,
+    GameLifecycleReviewDecision, GameLifecycleState,
 };
 #[cfg(test)]
-pub(crate) use lifecycle::{GameLifecycleReviewDecision, GameLifecycleStage};
+pub(crate) use lifecycle::GameLifecycleStage;
 pub(crate) use release_scope::{
     game_release_scope_check_in_conn, game_release_scope_get_in_conn,
     game_release_scope_list_in_conn, game_release_scope_save_in_conn, GameReleaseScopeGateSnapshot,
@@ -191,6 +192,9 @@ pub fn game_release_scope_save_impl(
     db: &Db,
     input: GameReleaseScopeSaveInput,
 ) -> AppResult<GameReleaseScope> {
+    let _evidence = crate::commands::game_content::prepare_artifact_evidence(
+        db, &input.project_id, crate::commands::game_content::ArtifactCheckScope::Build(&input.build_id), false,
+    )?;
     db.with_transaction(|conn| game_release_scope_save_in_conn(conn, input, "desktop"))
 }
 
@@ -413,6 +417,16 @@ pub(crate) async fn game_lifecycle_apply(
         let Some(expectation) = scope_expectation else {
             return lifecycle::apply(&db, &project_id, expected_revision, action);
         };
+        let _incoming = match &action {
+            GameLifecycleAction::RecordEvidence { kind: GameLifecycleEvidenceKind::ReleasePlan, reference_id: Some(id), .. } =>
+                Some(crate::commands::game_content::prepare_artifact_evidence(
+                    &db, &project_id, crate::commands::game_content::ArtifactCheckScope::Build(id), false)?),
+            _ => None,
+        };
+        let _evidence = crate::commands::game_content::prepare_artifact_evidence(
+            &db, &project_id, crate::commands::game_content::ArtifactCheckScope::Lifecycle,
+            lifecycle::requires_fresh_evidence(&action),
+        )?;
         db.with_transaction(|conn| {
             let GameLifecycleAction::RecordEvidence {
                 kind: GameLifecycleEvidenceKind::ReleasePlan,

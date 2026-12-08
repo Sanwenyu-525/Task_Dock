@@ -6,7 +6,7 @@
 //! - 决定只追加、不可编辑；发布引用只能绑定 approved 决定；
 //! - 可选非阻断用例单独展示，不显示单一绿色通过百分比；归档只读。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,6 +20,7 @@ import {
 
 import Select from "../../../components/ui/Select";
 import ContentAcceptanceDecisions from "./content/ContentAcceptanceDecisions";
+import ContentAcceptanceCases from "./content/ContentAcceptanceCases";
 import { errorMessage } from "../../../lib/errors";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import {
@@ -57,6 +58,7 @@ export interface GameAcceptanceSectionProps {
   readonly: boolean;
   designVersions: GameContentDesignVersion[];
   items: WorkspaceItem[];
+  evidenceRevision?: number;
 }
 
 interface DecisionDraft {
@@ -169,15 +171,6 @@ function blockerTone(blocker: GameAcceptanceBlocker): string {
   return "minor";
 }
 
-function gateCaseTone(status: GameAcceptanceGateStatus): string {
-  if (status === "pass") return "pass";
-  if (status === "waived") return "waived";
-  if (status === "not_tested") return "unknown";
-  if (status === "stale") return "stale";
-  if (status === "blocked") return "blocked";
-  return "fail";
-}
-
 export default function GameAcceptanceSection({
   projectId,
   objectId,
@@ -185,6 +178,7 @@ export default function GameAcceptanceSection({
   readonly,
   designVersions,
   items,
+  evidenceRevision = 0,
 }: GameAcceptanceSectionProps) {
   const [overview, setOverview] = useState<GameAcceptanceOverview | null>(null);
   const [builds, setBuilds] = useState<GameBuild[]>([]);
@@ -195,6 +189,7 @@ export default function GameAcceptanceSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [busy, setBusy] = useState(false);
+  const readSequence = useRef(0);
 
   const [decisionDraft, setDecisionDraft] = useState<DecisionDraft>(() =>
     emptyDecisionDraft(false),
@@ -211,7 +206,7 @@ export default function GameAcceptanceSection({
   const [releaseDraft, setReleaseDraft] = useState<ReleaseDraft | null>(null);
   const [releaseError, setReleaseError] = useState<string | null>(null);
 
-  const canWrite = !readonly;
+  const canWrite = !readonly && !loading && !error;
   const gate = overview?.gate ?? null;
   const approvable = gate?.approvable ?? false;
 
@@ -229,6 +224,7 @@ export default function GameAcceptanceSection({
   );
 
   const load = useCallback(async () => {
+    const sequence = ++readSequence.current;
     setLoading(true);
     setError(null);
     try {
@@ -241,30 +237,20 @@ export default function GameAcceptanceSection({
           buildId: selectedBuildId || null,
         }),
       ]);
+      if (sequence !== readSequence.current) return;
       setBuilds(buildResult.builds);
       setOverview(overviewResult);
-      if (
-        overviewResult.selectedDesignVersionId &&
-        overviewResult.selectedDesignVersionId !== selectedDesignVersionId
-      ) {
-        setSelectedDesignVersionId(overviewResult.selectedDesignVersionId);
-      }
-      if (
-        overviewResult.selectedBuildId &&
-        overviewResult.selectedBuildId !== selectedBuildId
-      ) {
-        setSelectedBuildId(overviewResult.selectedBuildId);
-      }
     } catch (err) {
-      setError(errorMessage(err));
+      if (sequence === readSequence.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (sequence === readSequence.current) setLoading(false);
     }
   }, [projectId, objectId, selectedDesignVersionId, selectedBuildId]);
 
   useEffect(() => {
     void load();
-  }, [load, refreshToken]);
+    return () => { readSequence.current += 1; };
+  }, [load, refreshToken, evidenceRevision]);
 
   useEffect(() => {
     setDecisionDraft(emptyDecisionDraft(overview?.gate?.approvable ?? false));
@@ -458,6 +444,7 @@ export default function GameAcceptanceSection({
   };
 
   const submitDecision = async () => {
+    if (!canWrite) return;
     if (!gate) {
       setDecisionError("请先选择已批准设计版本与成功构建");
       return;
@@ -499,6 +486,7 @@ export default function GameAcceptanceSection({
   };
 
   const submitRelease = async () => {
+    if (!canWrite) return;
     if (!releaseDraft) return;
     if (!releaseDraft.releaseName.trim()) {
       setReleaseError("发布名称不能为空");
@@ -609,7 +597,7 @@ export default function GameAcceptanceSection({
             <div>
               <b>{gameAcceptanceGateStatusLabel(gate.status)}</b>
               <span className="gc-muted">
-                {gate.approvable ? "可批准（豁免仍不计为通过）" : "当前不可批准"}
+                {loading ? "正在核对当前证据，上次门禁仅供参考" : error ? "当前证据读取失败，不能据此批准" : gate.approvable ? "可批准（豁免仍不计为通过）" : "当前不可批准"}
               </span>
               {gate.reasons.length > 0 ? (
                 <ul className="gc-acceptance-reasons">
@@ -642,25 +630,7 @@ export default function GameAcceptanceSection({
               {mandatoryCases.length === 0 ? (
                 <p className="gc-muted">没有强制用例；无法批准。</p>
               ) : (
-                <ul className="gc-acceptance-cases">
-                  {mandatoryCases.map((row) => (
-                    <li key={row.caseId} className={`gc-acceptance-case gc-acceptance-case-${gateCaseTone(row.status)}`}>
-                      <div className="gc-acceptance-case-head">
-                        <b>{row.title}</b>
-                        <span className="gc-acceptance-chip">{gameAcceptanceGateStatusLabel(row.status)}</span>
-                      </div>
-                      <p className="gc-acceptance-meta">
-                        用例 revision {row.caseRevision}
-                        {row.runResult ? ` · 最新运行 ${row.runResult}` : " · 无运行"}
-                        {row.evidenceStatus === "missing" ? " · 证据缺失" : ""}
-                      </p>
-                      <p className="gc-acceptance-reason">{row.reason}</p>
-                      {row.waiverExpiresAt ? (
-                        <p className="gc-acceptance-waiver">豁免至 {row.waiverExpiresAt}</p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
+                <ContentAcceptanceCases cases={mandatoryCases} />
               )}
             </div>
 
@@ -1055,7 +1025,7 @@ export default function GameAcceptanceSection({
                   type="button"
                   className="ws-btn"
                   onClick={() => void submitDecision()}
-                  disabled={busy || (decisionDraft.conclusion === "approved" && !gate.approvable)}
+                  disabled={busy || !canWrite || (decisionDraft.conclusion === "approved" && !gate.approvable)}
                 >
                   保存决定
                 </button>
@@ -1118,7 +1088,7 @@ export default function GameAcceptanceSection({
                 </p>
               ) : null}
               <div className="gc-acceptance-actions">
-                <button type="button" className="ws-btn" onClick={() => void submitRelease()} disabled={busy}>
+                <button type="button" className="ws-btn" onClick={() => void submitRelease()} disabled={busy || !canWrite}>
                   保存发布引用
                 </button>
                 <button type="button" className="ws-btn ws-btn-quiet" onClick={() => setReleaseDraft(null)} disabled={busy}>
@@ -1152,17 +1122,7 @@ export default function GameAcceptanceSection({
           {optionalCases.length > 0 ? (
             <div className="gc-acceptance-panel">
               <h5>可选用例（不阻断发布）</h5>
-              <ul className="gc-acceptance-cases">
-                {optionalCases.map((row) => (
-                  <li key={row.caseId} className={`gc-acceptance-case gc-acceptance-case-${gateCaseTone(row.status)}`}>
-                    <div className="gc-acceptance-case-head">
-                      <b>{row.title}</b>
-                      <span className="gc-acceptance-chip">{gameAcceptanceGateStatusLabel(row.status)}</span>
-                    </div>
-                    <p className="gc-acceptance-reason">{row.reason}</p>
-                  </li>
-                ))}
-              </ul>
+              <ContentAcceptanceCases cases={optionalCases} />
             </div>
           ) : null}
         </>

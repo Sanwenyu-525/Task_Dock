@@ -9,9 +9,11 @@ const api = vi.hoisted(() => ({
   gameTestSave: vi.fn(), gameTestDelete: vi.fn(), workspaceItemList: vi.fn(), fsOpen: vi.fn(),
 }));
 const factsApi = vi.hoisted(() => ({ gameTestFactList: vi.fn() }));
+const checksApi = vi.hoisted(() => ({ recheckGameArtifact: vi.fn() }));
 const objectDialog = vi.hoisted(() => vi.fn());
 vi.mock("./ipc", () => api);
 vi.mock("./testFactApi", () => ({ ...factsApi, gameTestTrustLabel: { manual: "人工登记", imported: "外部导入", controlled: "受控执行", legacy_unverified: "历史来源未核实" } }));
+vi.mock("./artifactCheck", async (load) => ({ ...(await load<typeof import("./artifactCheck")>()), recheckGameArtifact: checksApi.recheckGameArtifact }));
 vi.mock("./GameContentDialog", () => ({ default: (props: unknown) => { objectDialog(props); return <div role="dialog" aria-label="对象测试与验收" />; } }));
 import GameBuildsPanel from "./GameBuildsPanel";
 const baseProps = {
@@ -54,6 +56,20 @@ afterEach(cleanup);
 async function ready() { await screen.findByText("主流程回归"); await screen.findByText("Windows"); }
 
 describe("GameBuildsPanel", () => {
+  it("统一事实消费复核DTO，保留原结果，复核后刷新当前事实页", async () => {
+    const artifactCheck = { id: "check", status: "stale" as const, reason: "构建产物摘要已改变", checkedAt: "2026-12-08T08:00:00Z",
+      source: "content_sha256", originalSha256: "a".repeat(64), currentSha256: "b".repeat(64), artifactPath: "D:\\project\\build.zip", executorId: "taskdock.artifact_sha256.v1" };
+    factsApi.gameTestFactList.mockResolvedValue({ facts: [{ ...fact, recordKind: "object_run", recordId: "run", objectId: "o1", source: "automated", trust: "controlled", projectTest: null, artifactCheck }], total: 1 });
+    checksApi.recheckGameArtifact.mockResolvedValue({ ...artifactCheck, id: "check-restored", status: "available", currentSha256: artifactCheck.originalSha256 });
+    render(<GameBuildsPanel {...baseProps} />);
+    expect(await screen.findByText("证据已失效")).toBeTruthy();
+    expect(screen.getByText("原执行：通过")).toBeTruthy();
+    const reads = factsApi.gameTestFactList.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "重新复核证据" }));
+    await waitFor(() => expect(factsApi.gameTestFactList.mock.calls.length).toBeGreaterThan(reads));
+    expect(checksApi.recheckGameArtifact).toHaveBeenCalledWith("p1", "run");
+    expect(api.gameTestSave).not.toHaveBeenCalled();
+  });
   it("展示登记边界、构建来源与统一测试事实", async () => {
     render(<GameBuildsPanel {...baseProps} />);
     await ready();

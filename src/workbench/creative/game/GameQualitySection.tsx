@@ -16,7 +16,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  XCircle,
 } from "lucide-react";
 
 import Select from "../../../components/ui/Select";
@@ -41,7 +40,8 @@ import {
   type GameTestRunSource,
 } from "./types";
 import { itemStatusLabel } from "./common";
-import ContentTestRunHistory, { runTone } from "./content/ContentTestRunHistory";
+import ContentTestRunHistory from "./content/ContentTestRunHistory";
+import ContentQualityHeader from "./content/ContentQualityHeader";
 import { importObjectTestRun } from "./testExecutionApi";
 import GameTestExecutionDialog from "./GameTestExecutionDialog";
 
@@ -53,6 +53,7 @@ export interface GameQualitySectionProps {
   designVersions: GameContentDesignVersion[];
   items: WorkspaceItem[];
   assets: GameAsset[];
+  onEvidenceChanged?: () => void;
 }
 
 interface CaseDraft {
@@ -125,14 +126,6 @@ function emptyRunDraft(caseId: string, buildId: string): RunDraft {
   };
 }
 
-function caseDesignVersionLabel(testCase: GameContentTestCase): string {
-  if (!testCase.designVersionId) return "未绑定设计版本";
-  if (testCase.designVersionNo === null) return "设计版本已失效";
-  return `设计 v${testCase.designVersionNo}${
-    testCase.designVersionStatus === "approved" ? " · 已批准" : " · 非批准"
-  }`;
-}
-
 function runTimeLabel(run: GameContentTestRun): string {
   return `${run.executedAt || "未填时间"} · ${testResultLabel(run.result)}`;
 }
@@ -149,6 +142,7 @@ function ObjectQuality({
   designVersions,
   items,
   assets,
+  onEvidenceChanged,
 }: GameQualitySectionProps) {
   const [cases, setCases] = useState<GameContentTestCase[]>([]);
   const [caseTotal, setCaseTotal] = useState(0);
@@ -608,9 +602,9 @@ function ObjectQuality({
         </div>
       ) : null}
 
-      {loading ? (
+      {loading && cases.length === 0 ? (
         <p className="gc-muted" role="status">正在加载测试用例与运行…</p>
-      ) : cases.length === 0 ? (
+      ) : cases.length === 0 ? !error && (
         <p className="gc-empty">暂无测试用例；先从当前对象的关键验收点建立用例。</p>
       ) : (
         <ul className="gc-quality-cases">
@@ -620,21 +614,7 @@ function ObjectQuality({
             const historyOpen = historyCaseId === testCase.id;
             return (
               <li key={testCase.id} data-testid={`quality-case-${testCase.id}`}>
-                <div className="gc-quality-case-head">
-                  <strong>{testCase.title}</strong>
-                  <span className={`gc-quality-chip gc-quality-chip-${testCase.mandatory ? "required" : "optional"}`}>
-                    {testCase.mandatory ? "强制" : "可选"}
-                  </span>
-                  <span className="gc-quality-chip">{caseDesignVersionLabel(testCase)}</span>
-                  {latest ? (
-                    <span className={`gc-quality-result gc-quality-result-${runTone(latest.result)}`}>
-                      {latest.result === "failed" ? <XCircle size={12} /> : <CheckCircle2 size={12} />}
-                      {testResultLabel(latest.result)}
-                    </span>
-                  ) : (
-                    <span className="gc-quality-result gc-quality-result-unknown">未运行</span>
-                  )}
-                </div>
+                <ContentQualityHeader testCase={testCase} latest={latest} />
                 <p className="gc-quality-meta">
                   {testCase.platform ? `${testCase.platform} · ` : ""}
                   revision {testCase.revision}
@@ -914,7 +894,7 @@ function ObjectQuality({
                   </div>
                 ) : null}
 
-                {historyOpen && caseRuns.length > 0 ? <ContentTestRunHistory caseTitle={testCase.title} runs={caseRuns} /> : null}
+                {historyOpen && caseRuns.length > 0 ? <ContentTestRunHistory caseTitle={testCase.title} runs={caseRuns} readonly={readonly} onChanged={() => { refresh(); onEvidenceChanged?.(); }} onExecute={() => setExecutionCaseId(testCase.id)} /> : null}
               </li>
             );
           })}
