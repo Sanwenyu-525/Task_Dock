@@ -40,6 +40,7 @@ const MAX_METADATA_BYTES: usize = 64 * 1024;
 pub mod item_deletion;
 mod items;
 mod novel;
+mod chapter_directory;
 mod projects;
 mod types;
 mod validation;
@@ -48,6 +49,7 @@ pub(crate) use item_deletion::{item_delete_in_conn, item_delete_preview_in_conn}
 pub use item_deletion::{ItemDeleteInput, ItemDeletePreview, ItemDeleteResult};
 pub use items::*;
 pub use novel::*;
+pub use chapter_directory::novel_chapter_list_page_impl;
 pub use projects::*;
 pub use types::*;
 pub use validation::*;
@@ -284,22 +286,17 @@ pub fn novel_chapter_list(
     project_id: String,
     limit: Option<u32>,
     offset: Option<u32>,
+    directory_snapshot: Option<bool>,
+    expected_page_token: Option<String>,
 ) -> AppResult<NovelChapterList> {
-    let (chapters, truncated) = if limit.is_none() && offset.is_none() {
-        novel_chapter_list_checked_impl(&db, &project_id)?
-    } else {
-        let offset = offset.unwrap_or_default();
-        let limit = limit.unwrap_or(200).clamp(1, 1000);
-        db.with_read(|conn| {
-            let (rows, total) = novel::novel_chapter_list_page_in_conn(conn, &project_id, limit, offset)?;
-            let has_more = offset.saturating_add(rows.len() as u32) < total;
-            Ok((rows, has_more))
-        })?
-    };
-    Ok(NovelChapterList {
-        chapters,
-        truncated,
-    })
+    novel_chapter_list_page_impl(
+        &db,
+        &project_id,
+        limit,
+        offset,
+        directory_snapshot.unwrap_or(false),
+        expected_page_token.as_deref(),
+    )
 }
 
 /// 概览轻量入口：按最近更新时间取章节摘要，不读正文。

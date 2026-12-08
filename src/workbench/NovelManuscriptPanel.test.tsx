@@ -38,6 +38,7 @@ vi.mock("./creative/novel/ipc", () => novelContextApi);
 vi.mock("./manuscriptStructureDeletion", async () => (await import("./manuscriptStructureDeletion.testFixtures")).manuscriptStructureDeletionFixture(api));
 
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
+import { manuscriptProjectFixture } from "./manuscriptProject.testFixtures";
 import {
   installWorkbenchCloseGuard,
   type WorkbenchCloseGuardHandle,
@@ -103,6 +104,15 @@ async function clickVolumeMenuAction(title: string, action: string) {
   fireEvent.click(screen.getByRole("button", { name: `卷「${title}」更多操作` }));
   const menu = await screen.findByRole("menu", { name: `卷「${title}」更多操作` });
   fireEvent.click(within(menu).getByRole("menuitem", { name: action }));
+}
+
+async function expectArchivedChapterMenuReadOnly() {
+  const trigger = screen.getByRole("button", { name: "章节「第一章」更多操作" });
+  expect((trigger as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(trigger);
+  const menu = await screen.findByRole("menu", { name: "章节「第一章」更多操作" });
+  expect(within(menu).getAllByRole("menuitem").map(item => item.textContent)).toEqual(["合章记录"]);
+  fireEvent.click(trigger);
 }
 
 type ImpactFixture = {
@@ -756,10 +766,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       renderPanel({ archived: true });
       await screen.findByLabelText("第一章正文");
 
-      expect(
-        (screen.getByRole("button", { name: "章节「第一章」更多操作" }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(true);
+      await expectArchivedChapterMenuReadOnly();
       expect(
         (screen.getByRole("button", { name: "卷「第一卷」更多操作" }) as HTMLButtonElement)
           .disabled,
@@ -773,21 +780,10 @@ describe("NovelManuscriptPanel · 删除安全", () => {
     it("切换项目：旧项目晚到的影响响应不回写", async () => {
       const chapterImpact = deferred<ImpactFixture>();
       api.novelChapterDeleteImpact.mockReturnValue(chapterImpact.promise);
-      api.novelChapterList.mockImplementation(async (projectId: string) => ({
-        chapters: [
-          projectId === "p2"
-            ? { ...chapter, id: "p2c1", projectId: "p2", title: "P2 第一章" }
-            : chapter,
-        ],
-      }));
-      api.novelChapterGet.mockImplementation(async (id: string) => ({
-        chapter: {
-          ...chapter,
-          id,
-          title: id === "p2c1" ? "P2 第一章" : "第一章",
-          content: id === "p2c1" ? "P2 正文" : "初稿内容",
-        },
-      }));
+      const projectFixture = manuscriptProjectFixture(volume, chapter, "初稿内容");
+      api.novelVolumeList.mockImplementation(projectFixture.volumeList);
+      api.novelChapterList.mockImplementation(projectFixture.chapterList);
+      api.novelChapterGet.mockImplementation(projectFixture.chapterGet);
 
       function ProjectHarness() {
         const [projectId, setProjectId] = useState("p1");
@@ -1037,21 +1033,10 @@ describe("NovelManuscriptPanel · 离开与卸载", () => {
       );
     }
 
-    api.novelChapterGet.mockImplementation(async (id: string) => ({
-      chapter: {
-        ...chapter,
-        id,
-        title: id === "p2c1" ? "P2 第一章" : chapter.title,
-        content: id === "p2c1" ? "P2 正文" : "P1 正文",
-      },
-    }));
-    api.novelChapterList.mockImplementation(async (projectId: string) => ({
-      chapters: [
-        projectId === "p2"
-          ? { ...chapter, id: "p2c1", projectId: "p2", title: "P2 第一章" }
-          : chapter,
-      ],
-    }));
+    const projectFixture = manuscriptProjectFixture(volume, chapter, "P1 正文");
+    api.novelVolumeList.mockImplementation(projectFixture.volumeList);
+    api.novelChapterList.mockImplementation(projectFixture.chapterList);
+    api.novelChapterGet.mockImplementation(projectFixture.chapterGet);
     const d = deferred<ReturnType<typeof saveResult>>();
     api.novelChapterSaveContent.mockReturnValue(d.promise);
 
@@ -1116,9 +1101,7 @@ describe("NovelManuscriptPanel · 归档只读", () => {
     expect((screen.getByPlaceholderText("新建卷标题") as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "新建卷" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "第一卷" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(
-      (screen.getByRole("button", { name: "章节「第一章」更多操作" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    await expectArchivedChapterMenuReadOnly();
     expect(
       (screen.getByRole("button", { name: "卷「第一卷」更多操作" }) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -1405,7 +1388,7 @@ describe("NovelManuscriptPanel · 概览最近章节精准跳转（第四轮）"
 
   it("目标章节不属于当前项目：拒绝跨项目跳转，回退第一章", async () => {
     api.novelChapterList.mockResolvedValue({
-      chapters: [chapter, { ...ch2, projectId: "p2" }],
+      chapters: [chapter],
     });
     renderPanel({ initialChapterId: "c2", onInitialChapterApplied: vi.fn() });
 

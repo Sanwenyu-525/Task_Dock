@@ -16,7 +16,7 @@
 
 ## 已核对的工程基线
 - 正文事实来源：`novel_chapters.content`，v58，定义于 `src-tauri/src/db/mod.rs`。
-- 章节列表/读取链路：`src-tauri/src/commands/project_workspace.rs`；章节列表摘要不含正文，当前最大 5000 条。
+- 章节目录由 `project_workspace/chapter_directory.rs` 分批读取摘要；正文按稳定章节 ID 单独读取。旧版无参列表保留单次 5000 条上限，完整目录使用[分页读取契约](../10-Agent与外部接口接入规范.md)。
 - 小说领域实现：`novel_workspace.rs`、`novel_story_planning.rs`、`novel_timeline_scene.rs`、`novel_arcs_threads.rs`、`novel_revisions.rs`、`novel_continuity.rs`。
 - 全局搜索：`src-tauri/src/global_search/mod.rs`，当前 11 类，不含 novel；它不是小说正文全文搜索引擎。
 - 知识库检索：`src-tauri/src/capability/knowledge.rs`，当前分块 LIKE，不可代替章节正文搜索。

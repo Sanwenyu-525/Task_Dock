@@ -3,11 +3,12 @@ import { novelChapterList, novelVolumeList, novelReviewSnapshot, novelManuscript
 import type { NovelChapterSummary } from "./types";
 import type { NovelReviewSnapshot, NovelManuscriptRevisionList, NovelRevisionDiff } from "./revisionsReview";
 import { errorText } from "./shared";
+import { readNovelDirectory } from "./readNovelDirectory";
 
 /** 修订读取按项目/章节代次失效；正文仅在选定版本后预览或计算 diff。 */
 export function useRevisionData(projectId: string) {
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [volumes, setVolumes] = useState<Array<{ id: string; title: string }>>([]);
+  const [volumes, setVolumes] = useState<Awaited<ReturnType<typeof novelVolumeList>>["volumes"]>([]);
   const [snapshot, setSnapshot] = useState<NovelReviewSnapshot | null>(null);
   const [chapterId, setChapterId] = useState("");
   const [loadedList, setList] = useState<NovelManuscriptRevisionList | null>(null);
@@ -52,20 +53,19 @@ export function useRevisionData(projectId: string) {
     if (!projectCurrent()) return;
     const token = ++initialSeq.current;
     try {
-      const [chapterResult, volumeResult, reviewResult] = await Promise.all([
-        novelChapterList(projectId), novelVolumeList(projectId), novelReviewSnapshot(projectId),
+      const [directory, reviewResult] = await Promise.all([
+        readNovelDirectory(projectId, novelChapterList, novelVolumeList, () => projectCurrent() && token === initialSeq.current),
+        novelReviewSnapshot(projectId),
       ]);
       if (!projectCurrent() || token !== initialSeq.current) return;
-      // 任一初始主数据源兑现 null/缺数组：按页面级失败分流（catch 落 loadError 与重试），
-      // 不解引用空值，也不用空数组/空对象冒充成功空态。
-      if (!Array.isArray(chapterResult?.chapters) || !Array.isArray(volumeResult?.volumes) || reviewResult == null) {
+      if (reviewResult == null) {
         throw new Error("修订初始数据返回为空");
       }
-      setChapters(chapterResult.chapters);
-      setVolumes(volumeResult.volumes.map(({ id, title }) => ({ id, title })));
+      setChapters(directory.chapters);
+      setVolumes(directory.volumes);
       setSnapshot(reviewResult);
       setInitialLoaded(true);
-      setChapterId((current) => chapterResult.chapters.some((chapter) => chapter.id === current) ? current : chapterResult.chapters[0]?.id ?? "");
+      setChapterId((current) => directory.chapters.some((chapter) => chapter.id === current) ? current : directory.chapters[0]?.id ?? "");
       setLoadError(null);
     } catch (error) {
       if (projectCurrent() && token === initialSeq.current) setLoadError(errorText(error));

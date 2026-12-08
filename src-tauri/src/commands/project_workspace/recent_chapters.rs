@@ -46,5 +46,7 @@ pub fn novel_chapter_recent_list_in_conn(
     Ok(NovelChapterList {
         truncated: total > i64::from(limit),
         chapters,
+        volumes: None,
+        page_tokens: None,
     })
 }

@@ -46,7 +46,9 @@ import type { ManuscriptChapterMergeResult } from "./creative/novel/manuscriptCh
 import type { ManuscriptChapterMoveResult } from "./creative/novel/manuscriptChapterMoveIpc";
 import type { ManuscriptVolumeReorderResult } from "./creative/novel/manuscriptVolumeReorderIpc";
 import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
-import { matchesChapterSearch, normalizeChapterSearch } from "./creative/novel/chapterTitleSearch";
+import { useManuscriptDirectory } from "./creative/novel/useManuscriptDirectory";
+import { ManuscriptDirectoryPagination } from "./creative/novel/ManuscriptDirectoryPagination";
+import { readNovelDirectory } from "./creative/novel/readNovelDirectory";
 import "./creative/novel/manuscript.css";
 import "./manuscriptEditor.css";
 import {
@@ -165,12 +167,6 @@ export interface NovelManuscriptPanelProps {
    * 不改变项目 key 与保存事务，组件不重挂。
    */
   immersiveMode?: boolean;
-}
-
-function byOrder<T extends { sortOrder: number; createdAt: string; id: string }>(a: T, b: T) {
-  if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-  if (a.createdAt !== b.createdAt) return a.createdAt.localeCompare(b.createdAt);
-  return a.id.localeCompare(b.id);
 }
 
 /** 与 Rust 侧字数口径一致：非空白字符数。 */
@@ -616,16 +612,14 @@ export default function NovelManuscriptPanel({
     if (!background) setLoading(true);
     setError(null);
     try {
-      const [volumeResult, chapterResult] = await Promise.all([
-        novelVolumeList(projectId),
-        novelChapterList(projectId),
-      ]);
+      const directory = await readNovelDirectory(projectId, novelChapterList, novelVolumeList,
+        () => mountedRef.current && token === loadTokenRef.current && projectRef.current === projectId);
       if (!mountedRef.current || token !== loadTokenRef.current || projectRef.current !== projectId) {
         return;
       }
-      setVolumes(volumeResult.volumes);
-      setChapters(chapterResult.chapters);
-      selectFromDirectory(chapterResult.chapters, selectedRef.current, setSelectedId);
+      setVolumes(directory.volumes);
+      setChapters(directory.chapters);
+      selectFromDirectory(directory.chapters, selectedRef.current, setSelectedId);
     } catch (e) {
       if (mountedRef.current && token === loadTokenRef.current) {
         setError(errorMessage(e));
@@ -1070,26 +1064,13 @@ export default function NovelManuscriptPanel({
     }
   }, [onNotice]);
 
-  const sortedVolumes = useMemo(() => [...volumes].sort(byOrder), [volumes]);
-  const unfiledChapters = useMemo(
-    () => chapters.filter((c) => !c.volumeId).sort(byOrder),
-    [chapters],
-  );
-  const chaptersOf = useCallback(
-    (volumeId: string) => chapters.filter((c) => c.volumeId === volumeId).sort(byOrder),
-    [chapters],
-  );
-  /**
-   * 全书阅读顺序（卷顺序 → 卷内章顺序 → 未分卷），只用于「上一章 / 下一章」导航与
-   * 章节序号；不改变数据排序，也不参与保存决策。找不到所属卷的孤立章节不进入导航，
-   * 与左侧可见树保持同一口径。
-   */
-  const orderedChapters = useMemo(() => {
-    const rows: NovelChapterSummary[] = [];
-    for (const volume of sortedVolumes) rows.push(...chaptersOf(volume.id));
-    rows.push(...unfiledChapters);
-    return rows;
-  }, [sortedVolumes, chaptersOf, unfiledChapters]);
+  const { sortedVolumes, unfiledChapters, chaptersOf, chapterIndexes, orderedChapters,
+    treeFiltering, treeNoResults, currentTreeTitle, currentTreeHidden,
+    pageGroups, page: directoryPage, pageCount: directoryPageCount, selectedPage: selectedDirectoryPage, setPage: setDirectoryPage,
+  } = useManuscriptDirectory(projectId, volumes, chapters, selectedId, treeQuery, collapsedVolumes);
+  useEffect(() => {
+    if (treeScrollRef.current) treeScrollRef.current.scrollTop = 0;
+  }, [directoryPage]);
   const orderedIndex = useMemo(
     () => orderedChapters.findIndex((c) => c.id === selectedId),
     [orderedChapters, selectedId],
@@ -1105,42 +1086,6 @@ export default function NovelManuscriptPanel({
   );
   /** 全书是否有任何结构；决定右侧是「开始」还是「选择/补齐」。 */
   const hasContent = sortedVolumes.length > 0 || chapters.length > 0;
-  /**
-   * 目录搜索（纯前端）：卷名命中显示整卷，章节名命中显示所属卷与匹配章节。
-   * 过滤结果不参与任何数据排序或选择状态；清除搜索即恢复完整树。
-   */
-  const normalizedTreeQuery = normalizeChapterSearch(treeQuery);
-  const treeFiltering = normalizedTreeQuery.length > 0;
-  const matchesTreeQuery = (title: string) => matchesChapterSearch(title, normalizedTreeQuery);
-  const filteredVolumes = treeFiltering
-    ? sortedVolumes
-        .map((volume) => {
-          const rows = chaptersOf(volume.id);
-          const selfMatch = matchesTreeQuery(volume.title);
-          return {
-            volume,
-            rows: selfMatch ? rows : rows.filter((row) => matchesTreeQuery(row.title)),
-            selfMatch,
-          };
-        })
-        .filter((group) => group.selfMatch || group.rows.length > 0)
-    : [];
-  const filteredUnfiled = treeFiltering
-    ? unfiledChapters.filter((row) => matchesTreeQuery(row.title))
-    : [];
-  const treeNoResults =
-    treeFiltering && filteredVolumes.length === 0 && filteredUnfiled.length === 0;
-  const currentTreeTitle =
-    selectedId !== null ? chapters.find((row) => row.id === selectedId)?.title ?? null : null;
-  /**
-   * 当前章节是否被筛选隐藏：卷名命中时该卷全部章节可见，因此必须按可见结果判断，
-   * 不能只看章节标题是否命中。隐藏时编辑器保持当前章节，只给提示与清除入口。
-   */
-  const currentTreeHidden =
-    treeFiltering &&
-    currentTreeTitle !== null &&
-    !filteredVolumes.some((group) => group.rows.some((row) => row.id === selectedId)) &&
-    !filteredUnfiled.some((row) => row.id === selectedId);
   /**
    * 未选中章节时的快捷入口：按最近更新时间取前 6 章。
    * 删除当前章后 `selectedId` 会归 null，但其余章节仍在；此时必须让用户直接
@@ -1605,7 +1550,7 @@ export default function NovelManuscriptPanel({
     const dropState =
       dropTarget?.id === item.id && !isDragging ? (dropTarget.after ? "after" : "before") : null;
     const bucketRows = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
-    const bucketIndex = bucketRows.findIndex((c) => c.id === item.id);
+    const bucketIndex = chapterIndexes.get(item.id) ?? -1;
     const canDrag = !searching && !archived && !busy && !chapterLoading;
     const chapterMenuItems = manuscriptChapterDirectoryMenu({
       archived, rows: bucketRows, index: bucketIndex, canMerge: chapters.length > 1,
@@ -1852,7 +1797,7 @@ export default function NovelManuscriptPanel({
         </header>
         {!collapsed && (
           <>
-            {!searching && visibleRows.length === 0 && (
+            {!searching && allRows.length === 0 && (
               <div className="manuscript-empty-row">本卷还没有章节</div>
             )}
             {visibleRows.map((row) => renderChapterRow(row, { searching }))}
@@ -2199,6 +2144,8 @@ export default function NovelManuscriptPanel({
                 </button>
               </div>
             )}
+            {!loading && !error && <ManuscriptDirectoryPagination page={directoryPage} pageCount={directoryPageCount}
+              selectedPage={selectedDirectoryPage} onChange={setDirectoryPage} disabled={busy || chapterLoading} />}
             <div className="manuscript-tree-scroll" ref={treeScrollRef}>
               {loading ? (
                 <WorkspaceState
@@ -2253,20 +2200,15 @@ export default function NovelManuscriptPanel({
                   />
                 ) : (
                   <>
-                    {filteredVolumes.map(({ volume, rows }) =>
+                    {pageGroups.map(({ volume, rows }) =>
                       renderVolumeBlock(volume, rows, true),
                     )}
-                    {filteredUnfiled.length > 0
-                      ? renderVolumeBlock(null, filteredUnfiled, true)
-                      : null}
                   </>
                 )
               ) : (
                 <>
-                  {sortedVolumes.map((volume) => renderVolumeBlock(volume))}
-                  {unfiledChapters.length > 0 ? (
-                    renderVolumeBlock(null)
-                  ) : sortedVolumes.length > 0 ? (
+                  {pageGroups.map(({ volume, rows }) => renderVolumeBlock(volume, rows))}
+                  {!unfiledChapters.length && sortedVolumes.length > 0 && directoryPage === directoryPageCount - 1 ? (
                     /* 保留「未分卷章节」能力，但不再展开一整块空态/大按钮：
                        一行紧凑入口，避免和卷下的「新建章节」抢注意力。 */
                     <section className="manuscript-unfiled-row" aria-label="未分卷">

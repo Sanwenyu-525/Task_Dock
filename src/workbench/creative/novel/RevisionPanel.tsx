@@ -16,8 +16,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Check,
-  ChevronRight,
-  Circle,
   FileClock,
   FileText,
   History,
@@ -28,7 +26,6 @@ import {
 import {
   ConfirmDialog,
   EmptyState,
-  SearchField,
   Select,
   Switch,
   WorkspacePanel,
@@ -52,7 +49,8 @@ import { ArchivedBanner, Field, LoadError } from "./shared";
 import { useRevisionData } from "./useRevisionData";
 import { useRevisionActions } from "./useRevisionActions";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
-import { groupRevisionChaptersByVolume, useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
+import { useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
+import { RevisionChapterDirectory } from "./RevisionChapterDirectory";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import "./revisionOverview.css";
 
@@ -134,13 +132,6 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
     return counts;
   }, [snapshot]);
 
-  const query = chapterQuery.trim().toLowerCase();
-  const filteredChapters = useMemo(
-    () => (query ? chapters.filter((chapter) => chapter.title.toLowerCase().includes(query)) : chapters),
-    [chapters, query],
-  );
-  const volumeGroups = useMemo(() => groupRevisionChaptersByVolume(filteredChapters, volumes), [filteredChapters, volumes]);
-
   /** 差异行下标（仅非 equal），用于上一处/下一处定位。 */
   const changedIndexes = useMemo(
     () => (diff?.lines ?? []).map((_, index) => index).filter((index) => diff?.lines[index].kind !== "equal"),
@@ -148,15 +139,6 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   );
   const clampedFocus = Math.min(focusIndex, Math.max(changedIndexes.length - 1, 0));
   const focusLineIndex = changedIndexes[clampedFocus];
-
-  function toggleVolume(volumeKey: string) {
-    setCollapsedVolumes((prev) => {
-      const next = new Set(prev);
-      if (next.has(volumeKey)) next.delete(volumeKey);
-      else next.add(volumeKey);
-      return next;
-    });
-  }
 
   /**
    * 重算当前对比：diff 请求由 hook 按选中版本/对比目标自动发起；这里先清空选中再在下一拍
@@ -262,94 +244,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
       )}
 
       <div className="novel-rev-grid">
-        <WorkspacePanel
-          className="novel-rev-tree"
-          title="章节列表"
-          subtitle="按卷归组；选中章节查看本章快照"
-          toolbar={
-            <SearchField
-              value={chapterQuery}
-              onChange={setChapterQuery}
-              ariaLabel="搜索章节"
-              placeholder="搜索章节标题"
-              size="compact"
-            />
-          }
-          bodyClassName="novel-rev-tree-body"
-        >
-          {volumeGroups.length === 0 ? (
-            chapters.length === 0 ? (
-              <WorkspaceState
-                kind="no-data"
-                density="inline"
-                title="还没有章节"
-                hint="先在正文写作中创建章节，快照会按章节归档。"
-              />
-            ) : (
-              <WorkspaceState
-                kind="no-results"
-                density="inline"
-                title="没有匹配的章节"
-                hint={`搜索「${chapterQuery.trim()}」未命中章节标题。`}
-                action={
-                  <button type="button" className="novel-rev-link" onClick={() => setChapterQuery("")}>
-                    清空搜索
-                  </button>
-                }
-              />
-            )
-          ) : (
-            <ul className="novel-rev-tree-list">
-              {volumeGroups.map((group) => {
-                const volumeKey = group.volumeId ?? "none";
-                const collapsed = collapsedVolumes.has(volumeKey);
-                return (
-                  <li key={volumeKey}>
-                    <button
-                      type="button"
-                      className="novel-rev-vol-row"
-                      aria-expanded={!collapsed}
-                      onClick={() => toggleVolume(volumeKey)}
-                    >
-                      <ChevronRight size={13} className="novel-rev-chev" />
-                      <span className="novel-rev-vol-title">{group.title}</span>
-                      <span className="novel-rev-count">{group.chapters.length} 章</span>
-                    </button>
-                    {!collapsed && (
-                      <ul className="novel-rev-vol-chapters">
-                        {group.chapters.map((chapter) => {
-                          const issues = openIssueCountByChapter.get(chapter.id) ?? 0;
-                          const isSelected = chapter.id === chapterId;
-                          return (
-                            <li key={chapter.id}>
-                              <button
-                                type="button"
-                                className={`novel-rev-chapter-row${isSelected ? " is-selected" : ""}`}
-                                aria-label={chapter.title}
-                                aria-current={isSelected ? "true" : undefined}
-                                onClick={() => setChapterId(chapter.id)}
-                              >
-                                <span className="novel-rev-row-icon" aria-hidden="true">
-                                  {chapter.wordCount > 0 ? <Check size={12} /> : <Circle size={12} />}
-                                </span>
-                                <span className="novel-rev-chapter-body">
-                                  <span className="novel-rev-chapter-title">{chapter.title}</span>
-                                  {issues > 0 && (
-                                    <span className="novel-rev-meta">{issues} 个问题</span>
-                                  )}
-                                </span>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </WorkspacePanel>
+        <RevisionChapterDirectory projectId={projectId} chapters={chapters} volumes={volumes} chapterId={chapterId}
+          onSelect={setChapterId} query={chapterQuery} onQuery={setChapterQuery} collapsedVolumes={collapsedVolumes}
+          setCollapsedVolumes={setCollapsedVolumes} issueCounts={openIssueCountByChapter} />
 
         <div className="novel-rev-middle">
           <WorkspacePanel

@@ -1,6 +1,7 @@
 //! 与 Tauri 后端的类型化桥接层。
 
 import { invokeCommand as invoke } from "./errors";
+import type { NovelDirectoryPage, NovelDirectoryPageRequest } from "./contracts/models/novel-directory";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AgentOperation,
@@ -2730,10 +2731,8 @@ export const novelVolumeSave = (input: {
 export const novelVolumeDelete = (id: string) =>
   invoke<{ ok: true }>("novel_volume_delete", { id });
 
-export const novelChapterList = (projectId: string) =>
-  invoke<{ chapters: NovelChapterSummary[]; truncated: boolean }>("novel_chapter_list", {
-    projectId,
-  });
+export const novelChapterList = (projectId: string, page?: NovelDirectoryPageRequest) =>
+  invoke<NovelDirectoryPage<NovelChapterSummary, NovelVolume>>("novel_chapter_list", { projectId, ...page });
 
 export const novelChapterGet = (id: string) =>
   invoke<{ chapter: NovelChapter }>("novel_chapter_get", { id });

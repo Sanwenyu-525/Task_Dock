@@ -9,6 +9,7 @@ use crate::commands::project_workspace::{
 };
 
 mod cache;
+mod large_directory;
 
 struct Fixture {
     db: Db,

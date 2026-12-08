@@ -180,10 +180,16 @@ pub struct NovelVolumeSaved {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NovelChapterList {
     pub chapters: Vec<NovelChapterSummary>,
-    /// 章节总数超过 `MAX_NOVEL_CHAPTER_ROWS` 时为 true（列表被静默截断）。
+    /// 当前窗口后仍有章节；旧无参调用最多返回 `MAX_NOVEL_CHAPTER_ROWS` 条。
     pub truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volumes: Option<Vec<NovelVolume>>,
+    /// 仅首批目录快照返回；不含首批，第 i 项对应 offset=(i+1)*limit。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_tokens: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]

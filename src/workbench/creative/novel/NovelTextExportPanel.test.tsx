@@ -174,14 +174,11 @@ it("按 ID 选同名章，按目录顺序确认并提交，成功后显示后端
   expect(await screen.findByText("试读副本 batch / 未指定反馈")).toBeTruthy();
 });
 
-it("选章导出失败保留勾选以便重试，不将截断目录称为全书", async () => {
-  const chapters = await novelChapterList("p");
-  vi.mocked(novelChapterList).mockResolvedValue({ ...chapters, truncated: true });
+it("选章导出失败保留勾选以便重试", async () => {
   vi.mocked(api.novelExportCreate).mockRejectedValueOnce(new Error("交付文件创建失败"));
   render(<NovelTextExportPanel {...props} />);
   const dialog = await openSelection();
-  expect(await within(dialog).findByText(/目录未完整加载，当前仅有 2 章可选/)).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "选择已加载章节" }));
+  fireEvent.click(await within(dialog).findByRole("button", { name: "选择全部章节" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "导出所选章节 TXT" }));
   expect((await within(dialog).findByRole("alert")).textContent).toContain("当前选择已保留");
   expect(within(dialog).getAllByRole("checkbox").every(row => (row as HTMLInputElement).checked)).toBe(true);
@@ -202,54 +199,51 @@ it("卷目录不完整时拒绝伪造顺序，读取失败可重试", async () =
   expect(api.novelExportCreate).not.toHaveBeenCalled();
 });
 
-it("增量目录按实际页长推进并去重，失败保留已选，最终能选择末页章节交付", async () => {
-  const initial = await novelChapterList("p");
-  vi.mocked(novelChapterList).mockClear();
-  const tail = { ...initial.chapters[1], id: "tail", volumeId: null, title: "末页未分卷章", sortOrder: 2 };
-  const last = { ...initial.chapters[1], id: "last", title: "末页卷内章", sortOrder: 0 };
-  vi.mocked(novelChapterList).mockResolvedValueOnce({ ...initial, truncated: true })
-    .mockRejectedValueOnce(new Error("目录页读取失败"))
-    .mockResolvedValueOnce({ chapters: [initial.chapters[0], tail], truncated: true })
-    .mockResolvedValueOnce({ chapters: [last], truncated: false });
+async function largeFirstPage() {
+  const first = (await novelChapterList("p")).chapters[0];
+  const { volumes } = await novelVolumeList("p");
+  return { chapters: Array.from({ length: 1000 }, (_, i) => ({ ...first, id: `head-${i}`, title: `目录章 ${i}`, sortOrder: i })),
+    volumes, truncated: true, pageTokens: ["second-page"] };
+}
+
+it("中途目录变化后整轮重读，能直接检索和交付末页章节", async () => {
+  const first = await largeFirstPage();
+  const firstDraft = first.chapters[0];
+  const tail = { ...firstDraft, id: "tail", title: "末页未分卷章", volumeId: null };
+  vi.mocked(novelChapterList).mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(new Error("章节目录已变化"))
+    .mockResolvedValueOnce(first).mockResolvedValueOnce({ chapters: [tail], truncated: false });
   render(<NovelTextExportPanel {...props} />);
   const dialog = await openSelection();
-  await within(dialog).findByText(/目录未完整加载/);
-  fireEvent.click(dialog.querySelector('[data-export-chapter-id="c"] input')!);
-  fireEvent.click(within(dialog).getByRole("button", { name: "加载后续章节" }));
-  expect((await within(dialog).findByRole("alert")).textContent).toContain("已选章节已保留");
-  expect((dialog.querySelector('[data-export-chapter-id="c"] input') as HTMLInputElement).checked).toBe(true);
-  expect(novelChapterList).toHaveBeenLastCalledWith("p", { limit: 500, offset: 2 });
-  fireEvent.click(within(dialog).getByRole("button", { name: "重试加载后续章节" }));
-  await within(dialog).findByText("末页未分卷章");
-  expect(dialog.querySelectorAll('[data-export-chapter-id="c2"]').length).toBe(1);
-  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(3);
-  fireEvent.click(dialog.querySelector('[data-export-chapter-id="tail"] input')!);
-  fireEvent.click(within(dialog).getByRole("button", { name: "加载后续章节" }));
-  await within(dialog).findByText("末页卷内章");
-  expect(novelChapterList).toHaveBeenLastCalledWith("p", { limit: 500, offset: 4 });
-  expect(within(dialog).queryByText(/目录未完整加载/)).toBeNull();
-  fireEvent.click(dialog.querySelector('[data-export-chapter-id="last"] input')!);
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("目录已变化");
+  expect(within(dialog).queryAllByRole("checkbox")).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole("button", { name: "重试读取目录" }));
+  const search = await within(dialog).findByRole("searchbox");
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(100);
+  fireEvent.change(search, { target: { value: tail.title } });
+  fireEvent.click(within(dialog).getByRole("checkbox"));
+  fireEvent.change(search, { target: { value: firstDraft.title } });
+  fireEvent.click(dialog.querySelector('[data-export-chapter-id="head-0"] input')!);
   fireEvent.click(within(dialog).getByRole("button", { name: "导出所选章节 TXT" }));
   await screen.findByText("已导出 1 章");
-  expect(api.novelExportCreate).toHaveBeenCalledExactlyOnceWith("p", ["last", "c", "tail"]);
+  expect(api.novelExportCreate).toHaveBeenCalledExactlyOnceWith("p", ["head-0", "tail"]);
+  expect(novelChapterList).toHaveBeenLastCalledWith("p", { limit: 1000, offset: 1000, expectedPageToken: "second-page" });
 });
 
-it("新开选择目录后丢弃上一轮增量响应，加载期间不允许提交变化中的范围", async () => {
-  const initial = await novelChapterList("p");
-  let finish!: (value: typeof initial) => void;
-  vi.mocked(novelChapterList).mockResolvedValueOnce({ ...initial, truncated: true })
-    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
-    .mockResolvedValueOnce(initial);
+it("关闭后丢弃未完成目录的后续页，不会写入新开的选择器", async () => {
+  const fresh = await novelChapterList("p");
+  const first = await largeFirstPage();
+  let finish!: (value: typeof fresh) => void;
+  vi.mocked(novelChapterList).mockResolvedValueOnce(first)
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(fresh);
   render(<NovelTextExportPanel {...props} />);
   let dialog = await openSelection();
-  await within(dialog).findByText(/目录未完整加载/);
-  fireEvent.click(dialog.querySelector('[data-export-chapter-id="c"] input')!);
-  fireEvent.click(within(dialog).getByRole("button", { name: "加载后续章节" }));
+  await waitFor(() => expect(novelChapterList).toHaveBeenLastCalledWith("p", { limit: 1000, offset: 1000, expectedPageToken: "second-page" }));
   expect((within(dialog).getByRole("button", { name: "导出所选章节 TXT" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
   dialog = await openSelection();
   await within(dialog).findByText(/空章（0 字）/);
-  await act(async () => { finish({ chapters: [{ ...initial.chapters[0], id: "expired", title: "旧响应章" }], truncated: false }); });
+  await act(async () => finish({ chapters: [{ ...fresh.chapters[0], id: "expired", title: "旧响应章" }], truncated: false }));
   expect(within(dialog).queryByText("旧响应章")).toBeNull();
   expect(within(dialog).getByText("已选 0 章")).toBeTruthy();
 });

@@ -4,6 +4,7 @@
 //! 命令名必须与 `lib.rs` `generate_handler!` 登记一致（注册由集成负责人完成）。
 
 import { creativeInvoke } from "../ipc";
+import type { NovelDirectoryPage, NovelDirectoryPageRequest } from "../../../lib/contracts/models/novel-directory";
 import type { EntityDeleteConfirmation } from "./entityIpc";
 export { novelEntityDeleteImpact } from "./entityIpc";
 import type {
@@ -282,10 +283,8 @@ export function novelEntityRefReorder(input: {
 }
 
 /** 复用 v58 既有命令：章节摘要列表（引用选择器；不含正文）。 */
-export function novelChapterList(projectId: string, page?: { limit: number; offset: number }) {
-  return creativeInvoke<{ chapters: NovelChapterSummary[]; truncated: boolean }>(
-    "novel_chapter_list", { projectId, ...page },
-  );
+export function novelChapterList(projectId: string, page?: NovelDirectoryPageRequest) {
+  return creativeInvoke<NovelDirectoryPage<NovelChapterSummary>>("novel_chapter_list", { projectId, ...page });
 }
 
 /** 概览最近编辑：按 updatedAt 取最近章节，limit 由后端 clamp 1–100。 */

@@ -29,19 +29,6 @@ pub(super) fn verify_plan_against_db(
             ));
         }
     }
-    let existing_count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
-        params![project_id],
-        |row| row.get(0),
-    )?;
-    if existing_count + plan.summary.create
-        > crate::commands::project_workspace::MAX_NOVEL_CHAPTER_ROWS
-    {
-        return Err(AppError::Conflict(format!(
-            "chapter_limit: 项目章节数将超过 {}，请先归档/清理旧章",
-            crate::commands::project_workspace::MAX_NOVEL_CHAPTER_ROWS
-        )));
-    }
     for item in &plan.items {
         match item.action.as_str() {
             "create" => {

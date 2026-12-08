@@ -5,6 +5,7 @@ import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import type { NovelScenePlan, NovelTimelineEvent } from "./timelineScene";
 import type { NovelStoryThread, NovelStoryThreadSnapshot } from "./arcsThreads";
 import { errorText } from "./shared";
+import { readNovelChapterPages } from "./readNovelDirectory";
 
 type ThreadCore = {
   threads: NovelStoryThread[];
@@ -118,7 +119,8 @@ export function useThreadData(projectId: string) {
     const seq = ++refsSeqRef.current;
     setRefsLoading(true);
     const results = await Promise.allSettled([
-      novelChapterList(targetProject),
+      readNovelChapterPages(targetProject, novelChapterList, () =>
+        mountedRef.current && seq === refsSeqRef.current && projectRef.current === targetProject),
       novelScenePlanningSnapshot(targetProject),
       novelTimelineSnapshot(targetProject),
       novelStoryPlanningSnapshot(targetProject),

@@ -159,6 +159,7 @@ v147 候选支持 `taskdock novel writing-activity get --project-id ID [--month 
 | `novel_volume_save` | `volume save --payload JSON`。已打开的桌面章节树显示独立 CLI 新建的卷，卷菜单可打开影响预览。 |
 | `novel_volume_delete` | `volume delete`。真实 CLI 与 WebView2 验证新增章节会使旧确认失效，重新预览确认后级联删除且其他章正文保留。 |
 | `novel_chapter_list` | `chapter list`；2026-12-05 新版真实 CLI 复验通过 |
+| 同一 IPC 的完整目录读取 | 正文、版本和选章导出在首批传 `{limit:1000,offset:0,directorySnapshot:true}`，同一读事务返回章节摘要、完整有序的 `volumes` 和不含首批的 `pageTokens`。续页使用相同 limit、对应 offset 和 `expectedPageToken`。页内章标识、归属、标题、排序或总数不符时报 `directory_snapshot_stale`，整轮重读。正文自动保存独立于目录位置。旧无参 IPC 保留前 5000 条与截断标志，原 CLI 分页契约兼容。Breaking Change: No。 |
 | `novel_chapter_get` | `chapter get / content`；新版真实 CLI 复验通过 |
 | `novel_chapter_save` | `chapter save --payload JSON`。独立 CLI 新建的章节显示在已打开的桌面章节树，并正确改变卷删除预览；改名、移动和排序另有真实 CLI 验证。 |
 | `novel_chapter_save_content` | `chapter update-content`；新版真实 CLI 写入、回读与旧版本拒绝通过 |

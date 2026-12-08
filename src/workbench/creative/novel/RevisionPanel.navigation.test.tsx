@@ -104,8 +104,10 @@ describe("修订跨模块导航", () => {
     ["ch2", "other-project", Date.now(), "目标章节已不存在或不属于当前项目"],
     ["ch2", "p1", 0, "章节版本定位请求已过期"],
   ] as const)("无效或过期定位安全消费，不按标题猜章节：%s / %s", async (chapterId, owner, createdAt, message) => {
-    api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "同名章节" },
-      { id: "ch2", projectId: owner, title: "同名章节" }] });
+    api.novelChapterList.mockResolvedValue({ chapters: ["ch1", ...(owner === "p1" ? ["ch2"] : [])].map((id, sortOrder) => ({
+      id, projectId: "p1", title: "同名章节", volumeId: null, sortOrder, wordCount: 4,
+      createdAt: "2026-12-06", updatedAt: "2026-12-06",
+    })) });
     const p = props();
     const onNavigationConsumed = vi.fn();
     render(<RevisionPanel {...p} onNavigationConsumed={onNavigationConsumed}

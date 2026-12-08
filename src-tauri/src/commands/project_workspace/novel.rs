@@ -236,12 +236,8 @@ pub fn novel_chapter_list_checked_impl(
     db: &Db,
     project_id: &str,
 ) -> AppResult<(Vec<NovelChapterSummary>, bool)> {
-    db.with_read(|conn| {
-        let (rows, total) =
-            novel_chapter_list_page_in_conn(conn, project_id, MAX_NOVEL_CHAPTER_ROWS as u32, 0)?;
-        let truncated = i64::from(total) > MAX_NOVEL_CHAPTER_ROWS;
-        Ok((rows, truncated))
-    })
+    let result = novel_chapter_list_page_impl(db, project_id, None, None, false, None)?;
+    Ok((result.chapters, result.truncated))
 }
 
 /// 章节分页读取（Agent 领域入口共用；调用方持有读连接，禁止再开 `db.with_read`）。

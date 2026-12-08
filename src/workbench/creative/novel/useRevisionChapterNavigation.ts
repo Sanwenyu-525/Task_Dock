@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { CreativeModuleProps, ManuscriptReturnTarget } from "../types";
-import type { NovelChapterSummary } from "./types";
 import type { RevisionData } from "./useRevisionData";
 
 type ManuscriptIssueReturnContext = {
@@ -15,32 +14,6 @@ export function useProjectManuscriptIssueReturn(projectId: string | null) {
   const [issueReturn, setIssueReturn] = useState<ManuscriptIssueReturnContext | null>(null);
   useEffect(() => { setIssueReturn(null); }, [projectId]);
   return [issueReturn, setIssueReturn] as const;
-}
-
-interface VolumeGroup {
-  volumeId: string | null;
-  title: string;
-  chapters: NovelChapterSummary[];
-}
-
-/** 章节按卷归组，卷对象缺失时落到「未分卷」。 */
-export function groupRevisionChaptersByVolume(
-  chapters: NovelChapterSummary[],
-  volumes: Array<{ id: string; title: string }>,
-): VolumeGroup[] {
-  const titleOf = new Map(volumes.map((volume) => [volume.id, volume.title]));
-  const groups = new Map<string | null, VolumeGroup>();
-  for (const chapter of chapters) {
-    const key = chapter.volumeId;
-    const existing = groups.get(key);
-    if (existing) {
-      existing.chapters.push(chapter);
-    } else {
-      const title = key ? titleOf.get(key) ?? "未分卷" : "未分卷";
-      groups.set(key, { volumeId: key, title, chapters: [chapter] });
-    }
-  }
-  return [...groups.values()];
 }
 
 type Options = Pick<CreativeModuleProps, "projectId" | "navigationRequest" | "onNavigationConsumed" | "onNotice"> & {

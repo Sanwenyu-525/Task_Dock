@@ -212,10 +212,10 @@ describe("RevisionPanel 修订总览", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
 
-    // 重试必须重新拉取 chapters / volumes / review；旧实现只调 loadVersions("") 直接返回。
+    // 重试重新读取目录与审校；首轮章节失败不补读卷，第二轮旧版完整页再补读卷。
     expect(await screen.findByRole("button", { name: "B 第一章" })).toBeTruthy();
     expect(api.novelChapterList).toHaveBeenCalledTimes(2);
-    expect(api.novelVolumeList).toHaveBeenCalledTimes(2);
+    expect(api.novelVolumeList).toHaveBeenCalledTimes(1);
     expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2);
     expect(api.novelManuscriptRevisionList).toHaveBeenCalledWith("p1", "ch1");
     expect(screen.queryByRole("alert")).toBeNull();
