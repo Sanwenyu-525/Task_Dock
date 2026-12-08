@@ -1,0 +1,17 @@
+.chapter-thread-entry {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.chapter-thread-entry + .chapter-thread-entry {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-block-start: var(--space-2);
+}
+
+.chapter-thread-link {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}

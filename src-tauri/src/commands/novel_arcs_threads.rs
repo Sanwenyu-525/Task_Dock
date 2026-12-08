@@ -690,15 +690,6 @@ pub fn novel_relation_stage_save(
 }
 
 #[tauri::command]
-pub fn novel_story_thread_snapshot(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    delete_id: Option<String>,
-) -> AppResult<serde_json::Value> {
-    story_thread_read_impl(&db, &project_id, delete_id.as_deref())
-}
-
-#[tauri::command]
 pub fn novel_story_thread_save(
     db: State<'_, Arc<Db>>,
     project_id: String,

@@ -91,6 +91,7 @@ v147 候选支持 `taskdock novel writing-activity get --project-id ID [--month 
 | `novel_relation_stage_save` | `relation-stage save`。真实 CLI 和 WebView2 验证外部新建阶段显示在所属关系下。 |
 | `novel_relation_stage_delete` | `relation-stage delete-impact/delete`。真实 WebView2 确认删除，独立 CLI 回读所属人物关系保留。 |
 | `novel_story_thread_snapshot` | `thread snapshot`。真实 CLI 与桌面验证已打开的线索列表接收外部写入，CLI 回读旧确认被拒和新确认删除的结果。 |
+| 同一快照的章节位置读取 | `thread snapshot --project-id ID --chapter-id ID` 查本章直接关联及章内场景关联。改用 `--link-id ID` 查某条关联当前所属章。两参数互斥。桌面传 `chapterId` 或 `linkId` 时返回 `{locations:[{threadId,threadTitle,threadKind,status,linkId,role,targetType,targetId,targetName,chapterId}]}`。失效链接返回空数组，章节范围须为本项目现行章。无筛选参数时仍返回原全量快照。Breaking Change: No。 |
 | `novel_story_thread_save` | `thread save`。真实 CLI 和 WebView2 验证外部新建、桌面旧草稿拒绝、采用新版后的桌面保存与 CLI 回读。 |
 | `novel_story_thread_delete` | `thread delete-impact/delete`。真实 CLI 和 WebView2 验证同一影响指纹，关联目标变化后拒绝旧确认，重新预览后删除线索并保留章节正文。 |
 | `novel_story_thread_links_set` | `thread links-set`。真实 CLI 设置一条章节关联，桌面删除预览显示该关联；完整替换和长载荷另有真实 CLI 验证。 |

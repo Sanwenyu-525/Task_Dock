@@ -1,14 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceModuleId } from "../workspace/workspaceProfiles";
-import type { CreativeNavigationRequest, CreativeNavigationTarget, ManuscriptIssueReturnTarget } from "./creative/types";
+import type { CreativeNavigationRequest, CreativeNavigationTarget, ManuscriptReturnTarget } from "./creative/types";
 
 type ProjectScope = { id: string | null };
+
+/** 从本章进入其他对象时保留可返回的来源，换章后不携带上一个对象。 */
+export function manuscriptObjectNavigation(projectId: string,
+  source: { projectId: string; chapterId: string; target: ManuscriptReturnTarget } | null,
+  navigate: (target: CreativeNavigationTarget) => void) {
+  const origin = source?.projectId === projectId ? source : null;
+  return {
+    onOpenThreadLink: (fromChapterId: string, threadLinkId: string) => navigate({ moduleId: "threads", threadLinkId, fromChapterId }),
+    onOpenRevisions: (chapterId: string) => navigate({ moduleId: "revisions", chapterId,
+      ...(origin?.chapterId === chapterId ? { returnTo: origin.target } : {}) }),
+    issueReturn: origin ? { ...origin, onReturn: () => navigate(origin.target) } : undefined,
+  };
+}
 
 /** 工作空间内的一次性对象定位请求，不写布局或全局状态。 */
 export function useWorkspaceCreativeNavigation(
   projectId: string | null,
   switchModule: (moduleId: WorkspaceModuleId, stillCurrent?: () => boolean) => Promise<boolean>,
-  openManuscriptChapter: (chapterId: string, returnTo: ManuscriptIssueReturnTarget) => void,
+  openManuscriptChapter: (chapterId: string, returnTo: ManuscriptReturnTarget) => void,
 ) {
   const [scopedRequest, setScopedRequest] = useState<{ scope: ProjectScope; request: CreativeNavigationRequest } | null>(null);
   const activeScope = useRef<ProjectScope>({ id: projectId });

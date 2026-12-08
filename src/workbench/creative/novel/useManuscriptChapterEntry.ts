@@ -1,0 +1,44 @@
+import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
+import type { CreativeNoticeKind } from "../types";
+import type { ManuscriptIssueReturn } from "./ManuscriptChapterNavigation";
+import type { NovelChapterSummary } from "./types";
+import { readManuscriptResume } from "./useManuscriptResume";
+
+interface Entry {
+  initialChapterId?: string | null;
+  onInitialChapterApplied?: () => void;
+  issueReturn?: ManuscriptIssueReturn;
+  onNotice: (kind: CreativeNoticeKind, message: string) => void;
+}
+
+/** 显式导航只消费一次；刷新目录时保留当前选择，普通进入优先恢复本机停笔章。 */
+export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
+  const latest = useRef(entry);
+  latest.current = entry;
+  const applied = useRef(false);
+  const initialFocusRef = useRef(Boolean(entry.initialChapterId));
+  const selectFromDirectory = useCallback((chapters: NovelChapterSummary[], selected: string | null,
+    setSelected: Dispatch<SetStateAction<string | null>>) => {
+    const { initialChapterId, issueReturn, onNotice, onInitialChapterApplied } = latest.current;
+    const requested = applied.current ? null : initialChapterId;
+    if (requested) {
+      applied.current = true;
+      const chapter = chapters.find(row => row.id === requested && row.projectId === projectId);
+      if (!chapter && issueReturn?.chapterId === requested && issueReturn.target.moduleId === "threads") {
+        onInitialChapterApplied?.();
+        onNotice("info", "当前目录已找不到这条伏笔关联的章节，请重新核对位置。");
+        issueReturn.onReturn();
+        return;
+      }
+      setSelected(chapter?.id ?? chapters[0]?.id ?? null);
+      onInitialChapterApplied?.();
+      return;
+    }
+    const rememberedId = readManuscriptResume(projectId)?.chapterId;
+    const remembered = chapters.find(row => row.projectId === projectId && row.id === rememberedId);
+    if (!selected && remembered) initialFocusRef.current = true;
+    setSelected(current => current && chapters.some(chapter => chapter.id === current)
+      ? current : remembered?.id ?? chapters[0]?.id ?? null);
+  }, [projectId]);
+  return { initialFocusRef, selectFromDirectory };
+}

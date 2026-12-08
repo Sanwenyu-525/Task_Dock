@@ -8,7 +8,7 @@
 //!
 //! 引用快照、备注版本和跨卸载写锁见 useChapterRefEditor；候选搜索仍按页面作用域隔离。
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   Bookmark,
   CalendarClock,
@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 
 import { LoadError, errorText } from "./shared";
-import { ChapterOutlineReference } from "./ChapterOutlineReference";
+import { ChapterContextReferences, type ChapterContextReferencesProps } from "./ChapterContextReferences";
 import { CharacterAdoptionHistory } from "./CharacterAdoptionHistory";
 import { useChapterRefEditor, type ChapterRefAddInput } from "./useChapterRefEditor";
 import {
@@ -157,18 +157,13 @@ function truncate(text: string, max = 40): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-export interface ChapterContextPanelProps {
-  projectId: string;
-  chapterId: string | null;
+export interface ChapterContextPanelProps extends ChapterContextReferencesProps {
   /** 当前章节显示名（`卷名 / 章名`），用于面板标题与跨章节反馈。 */
   chapterLabel: string;
   archived: boolean;
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   /** 把本章资料计数回传给正文头部（人物 / 地点）。 */
   onCountsChange?: (counts: ChapterRefCounts) => void;
-  active?: boolean;
-  onResumeWriting?: () => void;
-  researchSection?: ReactNode;
 }
 
 export function ChapterContextPanel({
@@ -181,6 +176,7 @@ export function ChapterContextPanel({
   active = true,
   onResumeWriting,
   researchSection,
+  onOpenThreadLink,
 }: ChapterContextPanelProps) {
   // 渲染期推进作用域，让异步回调在 effect 之前也能判断自己是否过期。
   const scopeRef = useRef<PanelScope>({
@@ -860,8 +856,8 @@ export function ChapterContextPanel({
         <p className="chapter-context-hint is-warn">项目已归档，本章资料只读；恢复为进行中后才能修改。</p>
       )}
 
-      <ChapterOutlineReference projectId={projectId} chapterId={scope.chapterId} active={active} onResumeWriting={onResumeWriting} />
-      {researchSection}
+      <ChapterContextReferences projectId={projectId} chapterId={scope.chapterId} active={active}
+        researchSection={researchSection} onResumeWriting={onResumeWriting} onOpenThreadLink={onOpenThreadLink} />
 
       {refsError && (
         <LoadError

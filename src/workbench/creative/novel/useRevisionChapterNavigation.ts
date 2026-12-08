@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { CreativeModuleProps, ManuscriptIssueReturnTarget } from "../types";
+import type { CreativeModuleProps, ManuscriptReturnTarget } from "../types";
 import type { NovelChapterSummary } from "./types";
 import type { RevisionData } from "./useRevisionData";
 
 type ManuscriptIssueReturnContext = {
   projectId: string;
   chapterId: string;
-  target: ManuscriptIssueReturnTarget;
+  target: ManuscriptReturnTarget;
   fromComparison?: boolean;
 };
 

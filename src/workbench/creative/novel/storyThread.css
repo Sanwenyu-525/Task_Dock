@@ -2,7 +2,7 @@
  *
  * - 双栏由公共 WorkspaceSplit 承担：侧栏宽度可拖拽/键盘调整并持久化，窄容器自动上下分区；
  * - 回收链路按「埋设位置 → 预期回收 → 实际回收」时序排列，节点并列对照，预期与实际不混淆；
- * - 响应式只查询正式容器 `ui-page` / `workspace-split`，不使用视口 @media 断点；
+ * - 回收链路查询卡片自身宽度；分栏继续由 `workspace-split` 响应，不使用视口断点；
  * - 颜色、间距、圆角全部使用语义 Token，不硬编码。
  */
 
@@ -55,6 +55,8 @@
 /* ── 回收链路摘要（状态 / 重要度 / 埋设 → 预期 → 实际） ─────────────── */
 
 .novel-thread-payoff {
+  container-type: inline-size;
+  container-name: novel-thread-payoff;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -80,6 +82,7 @@
 
 .novel-thread-chain {
   display: flex;
+  flex-direction: column;
   align-items: stretch;
   gap: var(--space-2);
   margin: 0;
@@ -117,10 +120,35 @@
   color: var(--color-text-muted);
 }
 
+.novel-thread-saved-location {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-thread-saved-location > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.novel-thread-saved-location > button {
+  white-space: nowrap;
+}
+
+.novel-thread-other-locations {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .novel-thread-chain-arrow {
   flex: 0 0 auto;
   align-self: center;
   color: var(--color-text-muted);
+  transform: rotate(90deg);
 }
 
 /* 辅助数据失败时的选择器降级提示（非空集合，避免误报「暂无可选」）。 */
@@ -130,14 +158,14 @@
   line-height: var(--line-height-body);
 }
 
-/* ── 窄容器：链路纵向堆叠，箭头顺势旋转（分栏上下分区由 WorkspaceSplit 承担） ── */
+/* 卡片内容区足够容纳三个位置时才横排；侧栏/右栏挤占空间也能正确降级。 */
 
-@container workspace-split (max-width: 559px) {
+@container novel-thread-payoff (min-width: 36rem) {
   .novel-thread-chain {
-    flex-direction: column;
+    flex-direction: row;
   }
 
   .novel-thread-chain-arrow {
-    transform: rotate(90deg);
+    transform: none;
   }
 }

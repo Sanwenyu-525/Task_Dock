@@ -1,12 +1,12 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { useOptionalProjectContext } from "../../ProjectContext";
-import type { ManuscriptIssueReturnTarget } from "../types";
+import type { ManuscriptReturnTarget } from "../types";
 import { BookResearchResources } from "./BookResearchResources";
 
 export interface ManuscriptIssueReturn {
   chapterId: string;
-  target: ManuscriptIssueReturnTarget;
+  target: ManuscriptReturnTarget;
   onReturn: () => void;
 }
 
@@ -52,7 +52,7 @@ export function ManuscriptCrossModuleActions({
         onMouseDown={keepEditorFocused} onClick={onOpenOutline}>按大纲写下一章</button>}
       {issueReturn && chapterId === issueReturn.chapterId && (
         <button type="button" className="ws-btn" disabled={disabled} onMouseDown={keepEditorFocused} onClick={issueReturn.onReturn}>
-          {issueReturn.target.moduleId === "review" ? "返回审校问题" : "返回连续性问题"}
+          {{ review: "返回审校问题", continuity: "返回连续性问题", threads: "返回伏笔与线索" }[issueReturn.target.moduleId]}
         </button>
       )}
       {currentBook && <BookResearchResources projectId={currentBook.id} projectName={currentBook.name}

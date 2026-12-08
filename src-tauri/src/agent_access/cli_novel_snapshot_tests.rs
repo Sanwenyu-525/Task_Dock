@@ -164,3 +164,121 @@ fn review_foreign_weak_reference_never_reads_foreign_chapter_content() {
     assert_eq!(snapshot["issues"][0]["chapterTitle"], "");
     assert_eq!(snapshot["summary"]["stale"], 1);
 }
+
+fn thread_scope(db: &Db, p: &Principal, project: &str, scope: &[&str]) -> AppResult<Value> {
+    let mut args = vec![
+        "novel".into(),
+        "thread".into(),
+        "snapshot".into(),
+        "--project-id".into(),
+        project.into(),
+    ];
+    args.extend(scope.iter().map(|value| (*value).to_string()));
+    execute_with_request(
+        db,
+        p,
+        &Cli {
+            json: true,
+            limit: 50,
+            offset: 0,
+            fields: vec![],
+        },
+        args,
+        "thread-location-read",
+        &store::NoGuard,
+    )
+    .map(|out| out.data)
+}
+
+#[test]
+fn thread_location_cli_matches_ipc_and_preserves_project_and_read_capability_boundaries() {
+    use crate::commands::novel_arcs_threads::story_thread_scoped_read_impl;
+    let (db, p) = fixture("thread-locations");
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+            VALUES('private-novel','私有','novel','active','t','t')",
+            [],
+        )?;
+        for (id, project) in [
+            ("chapter", "cli-novel"),
+            ("private-chapter", "private-novel"),
+        ] {
+            conn.execute(
+                "INSERT INTO novel_chapters(id,project_id,title,created_at,updated_at)
+                VALUES(?1,?2,?1,'t','t')",
+                rusqlite::params![id, project],
+            )?;
+        }
+        conn.execute(
+            "INSERT INTO novel_scene_plans(id,project_id,chapter_id,title,created_at,updated_at)
+            VALUES('scene','cli-novel','chapter','场景','t','t')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT INTO novel_story_threads(id,project_id,thread_kind,title,created_at,updated_at)
+            VALUES('thread','cli-novel','foreshadow','伏笔','t','t')",
+            [],
+        )?;
+        for (id, target_type, target) in [
+            ("direct", "chapter", "chapter"),
+            ("scene-link", "scene", "scene"),
+            ("foreign-link", "chapter", "private-chapter"),
+        ] {
+            conn.execute(
+                "INSERT INTO novel_story_thread_links
+                (id,project_id,thread_id,role,target_type,target_id,created_at)
+                VALUES(?1,'cli-novel','thread','setup',?2,?3,'t')",
+                rusqlite::params![id, target_type, target],
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let chapter = thread_scope(&db, &p, "cli-novel", &["--chapter-id", "chapter"]).unwrap();
+    assert_eq!(
+        chapter,
+        story_thread_scoped_read_impl(&db, "cli-novel", None, Some("chapter"), None,).unwrap()
+    );
+    assert_eq!(chapter["locations"].as_array().unwrap().len(), 2);
+    let link = thread_scope(&db, &p, "cli-novel", &["--link-id", "scene-link"]).unwrap();
+    assert_eq!(
+        link,
+        story_thread_scoped_read_impl(&db, "cli-novel", None, None, Some("scene-link"),).unwrap()
+    );
+    assert_eq!(link["locations"][0]["chapterId"], "chapter");
+    assert_eq!(
+        thread_scope(&db, &p, "cli-novel", &["--link-id", "foreign-link"]).unwrap(),
+        json!({"locations":[]})
+    );
+    assert!(thread_scope(
+        &db,
+        &p,
+        "private-novel",
+        &["--chapter-id", "private-chapter"]
+    )
+    .is_err());
+    assert!(thread_scope(&db, &p, "cli-novel", &["--chapter-id", "private-chapter"]).is_err());
+    assert!(thread_scope(
+        &db,
+        &p,
+        "cli-novel",
+        &["--chapter-id", "chapter", "--link-id", "scene-link"]
+    )
+    .is_err());
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET status='archived' WHERE id='cli-novel'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        thread_scope(&db, &p, "cli-novel", &["--chapter-id", "chapter"]).unwrap(),
+        chapter
+    );
+    crate::mcp::permissions::revoke(&db, p.agent_row_id.as_deref().unwrap(), "projects.read", "")
+        .unwrap();
+    assert!(thread_scope(&db, &p, "cli-novel", &["--link-id", "scene-link"]).is_err());
+}

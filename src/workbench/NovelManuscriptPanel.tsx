@@ -73,7 +73,8 @@ import {
 import { errorMessage } from "../lib/errors";
 import { elapsedMs, manuscriptTrace } from "./manuscriptDiagnostics";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
-import { readManuscriptResume, useManuscriptResume } from "./creative/novel/useManuscriptResume";
+import { useManuscriptResume } from "./creative/novel/useManuscriptResume";
+import { useManuscriptChapterEntry } from "./creative/novel/useManuscriptChapterEntry";
 
 const AUTOSAVE_MS = 900;
 const EXTERNAL_KINDS = ["novel.volume", "novel.chapter"];
@@ -156,6 +157,7 @@ export interface NovelManuscriptPanelProps {
   onInitialChapterApplied?: () => void;
   /** 交给壳层执行离开前落盘，并定位故事规划的大纲页。 */
   onOpenOutline?: () => void;
+  onOpenThreadLink?: (chapterId: string, linkId: string) => void;
   onOpenRevisions?: (chapterId: string) => void;
   issueReturn?: ManuscriptIssueReturn;
   /**
@@ -205,6 +207,7 @@ export default function NovelManuscriptPanel({
   initialChapterId,
   onInitialChapterApplied,
   onOpenOutline,
+  onOpenThreadLink,
   onOpenRevisions,
   issueReturn,
   immersiveMode = false,
@@ -294,7 +297,9 @@ export default function NovelManuscriptPanel({
   // 空白章节先显示写作引导，主动开始写作才挂载 textarea。
   const [editorEngaged, setEditorEngaged] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const initialFocusRef = useRef(Boolean(initialChapterId));
+  const { initialFocusRef, selectFromDirectory } = useManuscriptChapterEntry(projectId, {
+    initialChapterId, onInitialChapterApplied, issueReturn, onNotice,
+  });
   const chapterReady = chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading;
   const rememberPosition = useManuscriptResume(projectId, selectedId, chapterReady && (Boolean(draft.trim()) || editorEngaged), textareaRef, initialFocusRef.current);
   const treeScrollRef = useRef<HTMLDivElement | null>(null);
@@ -328,13 +333,6 @@ export default function NovelManuscriptPanel({
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
-  /** 概览带来的目标章节与消费回调：只在首次读树时使用，避免 effect 依赖抖动。 */
-  const initialChapterIdRef = useRef(initialChapterId ?? null);
-  initialChapterIdRef.current = initialChapterId ?? null;
-  const onInitialChapterAppliedRef = useRef(onInitialChapterApplied);
-  onInitialChapterAppliedRef.current = onInitialChapterApplied;
-  /** 一次性消费标记：同一面板实例内只按概览目标跳一次，后续刷新保持当前选择。 */
-  const initialAppliedRef = useRef(false);
 
   selectedRef.current = selectedId;
   draftRef.current = draft;
@@ -627,27 +625,7 @@ export default function NovelManuscriptPanel({
       }
       setVolumes(volumeResult.volumes);
       setChapters(chapterResult.chapters);
-      const requested = initialAppliedRef.current ? null : initialChapterIdRef.current;
-      const rememberedId = readManuscriptResume(projectId)?.chapterId;
-      const remembered = chapterResult.chapters.find((c) => c.id === rememberedId && c.projectId === projectId);
-      if (!selectedRef.current && !requested && remembered) initialFocusRef.current = true;
-      setSelectedId((current) => {
-        if (requested) {
-          // 必须同时校验章节存在且属于当前项目：不能把上一项目的 ID 当成有效目标。
-          const target = chapterResult.chapters.find(
-            (c) => c.id === requested && c.projectId === projectId,
-          );
-          // 目标已删除/不属于本项目时回退第一章，而不是停在旧选择。
-          return target?.id ?? chapterResult.chapters[0]?.id ?? null;
-        }
-        if (current && chapterResult.chapters.some((c) => c.id === current)) return current;
-        return remembered?.id ?? chapterResult.chapters[0]?.id ?? null;
-      });
-      if (requested) {
-        initialAppliedRef.current = true;
-        // 已消费（含回退场景）：父级清掉暂存 ID，下次普通进入正文不再重复跳转。
-        onInitialChapterAppliedRef.current?.();
-      }
+      selectFromDirectory(chapterResult.chapters, selectedRef.current, setSelectedId);
     } catch (e) {
       if (mountedRef.current && token === loadTokenRef.current) {
         setError(errorMessage(e));
@@ -655,7 +633,7 @@ export default function NovelManuscriptPanel({
     } finally {
       if (mountedRef.current && token === loadTokenRef.current) setLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, selectFromDirectory]);
 
   const refreshSourceImport = useCallback(() => {
     if (!mountedRef.current || projectRef.current !== projectId) return;
@@ -2633,6 +2611,7 @@ export default function NovelManuscriptPanel({
               projectId={projectId}
               chapterId={selectedId}
               chapterLabel={inspectorChapterLabel}
+              onOpenThreadLink={onOpenThreadLink}
               archived={archived}
               onNotice={onNotice}
               onCountsChange={setChapterCounts}

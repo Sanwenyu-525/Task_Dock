@@ -95,15 +95,19 @@ export type ManuscriptIssueReturnTarget =
   | { moduleId: "review"; issueId: string }
   | ContinuityFindingTarget;
 
+export type ManuscriptReturnTarget =
+  | ManuscriptIssueReturnTarget
+  | { moduleId: "threads"; threadId: string };
+
 export type CreativeNavigationTarget =
   | ManuscriptIssueReturnTarget
-  | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptIssueReturnTarget;
+  | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptReturnTarget;
       comparison?: { beforeId: string; afterId: string } }
   | { moduleId: "publish"; exportId: string; betaReadFeedbackId: string }
-  | { moduleId: "manuscript"; chapterId: string; returnTo: ManuscriptIssueReturnTarget }
+  | { moduleId: "manuscript"; chapterId: string; returnTo: ManuscriptReturnTarget }
   | ({ moduleId: "threads"; returnTo?: ContinuityFindingTarget } & (
       | { threadId: string; threadLinkId?: never }
-      | { threadId?: never; threadLinkId: string }
+      | { threadId?: never; threadLinkId: string; fromChapterId?: string }
     ))
   | ({ moduleId: "timeline"; returnTo?: ContinuityFindingTarget } & (
       | { eventId: string; relationId?: never; presentationId?: never }

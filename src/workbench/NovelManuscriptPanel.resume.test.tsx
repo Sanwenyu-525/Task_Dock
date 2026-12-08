@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ novelVolumeList: vi.fn(), novelChapterList: vi.fn(), novelChapterGet: vi.fn(),
   novelVolumeSave: vi.fn(), novelChapterSave: vi.fn(), novelChapterSaveContent: vi.fn() }));
@@ -68,4 +68,13 @@ it("外部缩短正文后选区限制在当前正文内，损坏位置记录安�
   view.unmount(); localStorage.setItem(key, "{broken");
   render(<NovelManuscriptPanel {...props} />);
   await screen.findByLabelText("第一章正文");
+});
+
+it("伏笔关联在打开正文前消失时回到原线索，不读取其他章", async () => {
+  const onReturn = vi.fn();
+  render(<NovelManuscriptPanel {...props} initialChapterId="removed"
+    issueReturn={{ chapterId: "removed", target: { moduleId: "threads", threadId: "t1" }, onReturn }} />);
+  await waitFor(() => expect(onReturn).toHaveBeenCalledTimes(1));
+  expect(api.novelChapterGet).not.toHaveBeenCalled();
+  expect(props.onNotice).toHaveBeenCalledWith("info", expect.stringContaining("找不到"));
 });

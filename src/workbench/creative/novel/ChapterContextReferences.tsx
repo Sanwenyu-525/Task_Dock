@@ -1,0 +1,24 @@
+import type { ReactNode } from "react";
+import { ChapterOutlineReference } from "./ChapterOutlineReference";
+import { ChapterThreadReferences } from "./ChapterThreadReferences";
+
+export interface ChapterContextReferencesProps {
+  projectId: string;
+  chapterId: string | null;
+  /** 资料栏隐藏时暂停大纲和伏笔读取。 */
+  active?: boolean;
+  researchSection?: ReactNode;
+  onResumeWriting?: () => void;
+  onOpenThreadLink?: (chapterId: string, linkId: string) => void;
+}
+
+export function ChapterContextReferences({ projectId, chapterId, active = true, researchSection,
+  onResumeWriting, onOpenThreadLink }: ChapterContextReferencesProps) {
+  if (!chapterId) return null;
+  return <>
+    <ChapterOutlineReference projectId={projectId} chapterId={chapterId} active={active} onResumeWriting={onResumeWriting} />
+    {researchSection}
+    {active && onOpenThreadLink && <ChapterThreadReferences key={JSON.stringify([projectId, chapterId])}
+      projectId={projectId} chapterId={chapterId} onOpen={onOpenThreadLink} />}
+  </>;
+}

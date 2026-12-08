@@ -12,10 +12,8 @@ import {
   PageHeader,
   SearchField,
   Select,
-  StatusBadge,
   WorkspaceState,
   type SelectOption,
-  type StatusTone,
 } from "../../../components/ui";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
@@ -51,6 +49,7 @@ import { useThreadData, THREAD_REF_GROUP_LABELS, type ThreadRefGroup, type Threa
 import type { ThreadRefErrors } from "./useThreadData";
 import { ThreadHistory, ThreadWarnings } from "./StoryThreadStatusRecords";
 import { StoryThreadDetailHeader } from "./StoryThreadDetailHeader";
+import { StoryThreadPayoff } from "./StoryThreadPayoff";
 import { useContinuityObjectNavigation } from "./useContinuityObjectNavigation";
 import "./storyThread.css";
 
@@ -67,16 +66,6 @@ const IMPORTANCE_OPTIONS: SelectOption<string>[] = ["1", "2", "3", "4", "5"].map
   value,
   label: `${value} 级`,
 }));
-
-/** 业务状态 → 徽标语义色；颜色只作辅助，文字标签始终可见。 */
-const STATUS_TONES: Record<ThreadStatus, StatusTone> = {
-  planned: "neutral",
-  planted: "info",
-  active: "info",
-  partially_resolved: "warning",
-  resolved: "success",
-  abandoned: "neutral",
-};
 
 /** 失败的辅助组（顺序稳定，供状态提示文案使用）。 */
 function failedThreadRefGroups(errors: ThreadRefErrors): ThreadRefGroup[] {
@@ -557,66 +546,6 @@ function ThreadLinksEditor({
   );
 }
 
-/**
- * 回收链路摘要：埋设位置 → 预期回收 → 实际回收，按业务时序横向排列；
- * 状态徽标与重要度、失效关联单独成行。未回收不会显示为已回收。
- */
-function ThreadPayoff({
-  thread,
-  data,
-}: {
-  thread: NovelStoryThread;
-  data: ThreadDataState;
-}) {
-  const links = data.links.filter((link) => link.threadId === thread.id);
-  const setup = namesForRole(links, "setup");
-  const expectedTargets = namesForRole(links, "expected_payoff");
-  const actualTargets = namesForRole(links, "actual_payoff");
-  const invalidCount = links.filter((link) => link.invalid).length;
-
-  return (
-    <section className="novel-thread-payoff" aria-label="回收状态">
-      <div className="novel-thread-payoff-head">
-        <StatusBadge tone={STATUS_TONES[thread.status]} size="sm">
-          {THREAD_STATUS_LABELS[thread.status]}
-        </StatusBadge>
-        <span className="novel-meta">重要度 {thread.importance} 级</span>
-        {invalidCount > 0 && (
-          <span className="novel-thread-payoff-invalid" role="status">
-            {invalidCount} 条关联目标已失效
-          </span>
-        )}
-      </div>
-      <ol className="novel-thread-chain" aria-label="埋设与回收链路">
-        <li className="novel-thread-chain-node">
-          <span className="novel-thread-chain-label">埋设位置</span>
-          <div className={setup ? "" : "is-empty"}>{setup || "未关联章节或场景"}</div>
-        </li>
-        <li className="novel-thread-chain-arrow" aria-hidden="true">
-          →
-        </li>
-        <li className="novel-thread-chain-node">
-          <span className="novel-thread-chain-label">预期回收</span>
-          <div className={thread.expectedPayoff || expectedTargets ? "" : "is-empty"}>
-            {thread.expectedPayoff || "未填写说明"}
-            {expectedTargets ? ` · 关联：${expectedTargets}` : ""}
-          </div>
-        </li>
-        <li className="novel-thread-chain-arrow" aria-hidden="true">
-          →
-        </li>
-        <li className="novel-thread-chain-node">
-          <span className="novel-thread-chain-label">实际回收</span>
-          <div className={thread.actualPayoff || actualTargets ? "" : "is-empty"}>
-            {thread.actualPayoff || "未填写说明"}
-            {actualTargets ? ` · 关联：${actualTargets}` : ""}
-          </div>
-        </li>
-      </ol>
-    </section>
-  );
-}
-
 export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
   const data = useThreadData(projectId);
   const [kind, setKind] = useState<ThreadKind | "all">("all");
@@ -959,7 +888,9 @@ export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, na
                 {(selected || creating) ? (
                   <>
                     <StoryThreadDetailHeader projectId={projectId} creating={creating} selected={selected}
-                      links={data.links} activeLocation={activeLocation} returnToFinding={returnToFinding} saving={saving} />
+                      links={data.links} activeLocation={activeLocation} returnToFinding={returnToFinding} saving={saving}
+                      navigateTo={navigateTo} chapters={data.chapters} scenes={data.refErrors.scenes ? [] : data.scenes}
+                      navigationBlocked={saving || editor.missing || data.loading || data.refsLoading || Boolean(data.loadError || data.refErrors.chapters)} />
                     {saveError && (
                       <div className="novel-banner novel-banner-error" role="alert">
                         {saveError}
@@ -983,7 +914,8 @@ export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, na
                         放弃草稿并读取最新
                       </button>
                     )}
-                    {selected && !creating && <ThreadPayoff thread={selected} data={data} />}
+                    {selected && !creating && <StoryThreadPayoff key={`${projectId}:${selected.id}`} thread={selected} data={data}
+                      navigateTo={navigateTo} onNotice={onNotice} navigationBlocked={saving || editor.missing} />}
                     <FormSection title="条目定义">
                       <ThreadFields
                         draft={draft}

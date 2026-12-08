@@ -199,6 +199,17 @@ pub(super) fn execute_novel(
                 parse_payload::<novel::SaveRelationInput>(args, "novel.character_relation.save")?;
             novel::save_relation(db, principal, &project, input, request_id, guard)?
         }
+        ("thread", "snapshot") => {
+            let chapter_id = take_flag(args, "--chapter-id");
+            let link_id = take_flag(args, "--link-id");
+            if chapter_id.is_some() || link_id.is_some() {
+                novel::read_thread_locations(
+                    db, principal, &project, chapter_id.as_deref(), link_id.as_deref(),
+                )?
+            } else {
+                novel::read_project_snapshot(db, principal, &project, novel::SnapshotKind::StoryThread)?
+            }
+        }
         (_, "snapshot") => {
             let kind = novel::SnapshotKind::from_cli(sub).ok_or_else(|| usage("未知小说快照"))?;
             novel::read_project_snapshot(db, principal, &project, kind)?

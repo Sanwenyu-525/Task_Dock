@@ -36,12 +36,11 @@ import OverviewPanel from "./creative/development/OverviewPanel";
 import GameOverview from "./creative/game/overview/GameOverview";
 import ItemsPanel from "./creative/development/ItemsPanel";
 import type { DevPageProps } from "./creative/development/pageProps";
-import type { CreativeModuleId, ManuscriptIssueReturnTarget } from "./creative/types";
-import SectionNavigation from "../components/ui/SectionNavigation";
-import { ConfirmDialog, WorkspaceState } from "../components/ui";
+import type { CreativeModuleId, ManuscriptReturnTarget } from "./creative/types";
+import { ConfirmDialog, SectionNavigation, WorkspaceState } from "../components/ui";
 import { activeModuleGuard, type ModuleGuardEntry } from "../lib/moduleGuard";
 import WorkspaceNavigation from "./WorkspaceNavigation";
-import { useWorkspaceCreativeNavigation } from "./useWorkspaceCreativeNavigation";
+import { manuscriptObjectNavigation, useWorkspaceCreativeNavigation } from "./useWorkspaceCreativeNavigation";
 import { useProjectManuscriptIssueReturn } from "./creative/novel/useRevisionChapterNavigation";
 import {
   workspaceModuleIcon,
@@ -716,7 +715,7 @@ export default function ProjectWorkspacePanel({
    * 切换被取消时撤回暂存，避免下次普通进入正文突然跳章。
    */
   const openManuscriptChapter = useCallback(
-    (chapterId: string | null, target?: ManuscriptIssueReturnTarget) => {
+    (chapterId: string | null, target?: ManuscriptReturnTarget) => {
       const projectId = selectedIdRef.current;
       const issueReturn = chapterId && target && projectId
         ? { projectId, chapterId, target }
@@ -1395,12 +1394,7 @@ export default function ProjectWorkspacePanel({
           initialChapterId={pendingManuscriptChapterId}
           onInitialChapterApplied={() => setPendingManuscriptChapterId(null)}
           onOpenOutline={openStoryOutline}
-          onOpenRevisions={(chapterId) => navigateToCreative({ moduleId: "revisions", chapterId,
-            ...(manuscriptIssueReturn?.projectId === project.id && manuscriptIssueReturn.chapterId === chapterId
-              ? { returnTo: manuscriptIssueReturn.target } : {}) })}
-          issueReturn={manuscriptIssueReturn?.projectId === project.id
-            ? { ...manuscriptIssueReturn, onReturn: () => navigateToCreative(manuscriptIssueReturn.target) }
-            : undefined}
+          {...manuscriptObjectNavigation(project.id, manuscriptIssueReturn, navigateToCreative)}
           immersiveMode={immersiveMode}
         />
       )}

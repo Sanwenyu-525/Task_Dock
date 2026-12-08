@@ -74,3 +74,21 @@ pub fn read_project_snapshot(
         })
     })
 }
+
+pub fn read_thread_locations(
+    db: &Db,
+    principal: &Principal,
+    project: &str,
+    chapter_id: Option<&str>,
+    link_id: Option<&str>,
+) -> AppResult<Value> {
+    read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project, DomainKind::Novel, false)?;
+        Ok(json!(
+            crate::commands::novel_arcs_threads::story_thread_locations_in_conn(
+                conn, &project, chapter_id, link_id,
+            )?
+        ))
+    })
+}
