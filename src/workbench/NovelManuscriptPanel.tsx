@@ -40,8 +40,9 @@ import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
 import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
-import { ManuscriptChapterMoveDialog } from "./creative/novel/ManuscriptChapterMoveDialog";
-import type { ManuscriptChapterMoveInput, ManuscriptChapterMoveResult } from "./creative/novel/manuscriptChapterMoveIpc";
+import { ManuscriptDirectoryActionDialog, type ManuscriptDirectoryAction } from "./creative/novel/ManuscriptDirectoryActionDialog";
+import type { ManuscriptChapterMoveResult } from "./creative/novel/manuscriptChapterMoveIpc";
+import type { ManuscriptVolumeReorderResult } from "./creative/novel/manuscriptVolumeReorderIpc";
 import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
 import { matchesChapterSearch, normalizeChapterSearch } from "./creative/novel/chapterTitleSearch";
 import "./creative/novel/manuscript.css";
@@ -218,7 +219,7 @@ export default function NovelManuscriptPanel({
   const [newVolumeTitle, setNewVolumeTitle] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
-  const [chapterMove, setChapterMove] = useState<{ projectId: string; chapter: NovelChapterSummary; input?: ManuscriptChapterMoveInput } | null>(null);
+  const [directoryAction, setDirectoryAction] = useState<ManuscriptDirectoryAction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   /** 删除前影响快照：「永久删除 / 保留但引用失效」两组计数；0 也作为可读行展示。 */
@@ -679,7 +680,7 @@ export default function NovelManuscriptPanel({
   }, [chapterLoading, loadTree, projectId]);
 
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, refreshSourceImport, draft !== savedRef.current || saveState === "saving" || saveState === "conflict" ||
-    busy || renaming !== null || deleteTarget !== null || chapterMove !== null || newVolumeTitle.trim() !== "");
+    busy || renaming !== null || deleteTarget !== null || directoryAction !== null || newVolumeTitle.trim() !== "");
 
   // 项目切换：父级 selectProject 必须先 await flush，但这里仍做最后一道异步防线。
   // 在 flush 成功前保留旧项目的唯一草稿与界面状态；失败则保留原稿并提示，绝不先清空。
@@ -711,7 +712,7 @@ export default function NovelManuscriptPanel({
       setSaveState("idle");
       setRenaming(null);
       setDeleteTarget(null);
-      setChapterMove(null);
+      setDirectoryAction(null);
       setDeleteError(null);
       void loadTree();
     })();
@@ -1381,49 +1382,32 @@ export default function NovelManuscriptPanel({
     });
   }, [renaming, renameDraft, volumes, chapters, projectId, runBusy, onNotice]);
 
-  const reorderVolumes = useCallback(
-    async (volumeId: string, delta: number) => {
-      if (archived) return;
-      const list = [...sortedVolumes];
-      const index = list.findIndex((v) => v.id === volumeId);
-      const target = index + delta;
-      if (index < 0 || target < 0 || target >= list.length) return;
-      const [moved] = list.splice(index, 1);
-      list.splice(target, 0, moved);
-      await runBusy(async () => {
-        try {
-          const updated: NovelVolume[] = [];
-          for (let i = 0; i < list.length; i += 1) {
-            const item = list[i];
-            if (item.sortOrder === i) {
-              updated.push(item);
-            } else {
-              const result = await novelVolumeSave({
-                id: item.id,
-                projectId,
-                title: item.title,
-                sortOrder: i,
-              });
-              updated.push(result.volume);
-            }
-          }
-          if (mountedRef.current) setVolumes(updated);
-        } catch (e) {
-          onNotice("error", `调整卷顺序失败：${errorMessage(e)}`);
-          await loadTree();
-        }
-      });
-    },
-    [sortedVolumes, projectId, runBusy, onNotice, loadTree, archived],
-  );
-
-  async function requestChapterMove(item: NovelChapterSummary, target?: NovelChapterSummary, after = false) {
-    if (archived || busy || chapterLoading || item.id === target?.id) return;
+  async function openDirectoryAction(action: ManuscriptDirectoryAction) {
+    if (archived || busy || chapterLoading || directoryAction) return;
     if (!await flushRef.current() || !mountedRef.current ||
         projectRef.current !== projectId || archivedRef.current) return;
-    setChapterMove({
-      projectId,
-      chapter: item,
+    setDirectoryAction(action);
+  }
+
+  function requestVolumeReorder(volume: NovelVolume, anchor?: NovelVolume, placement: "before" | "after" = "before") {
+    if (sortedVolumes.length < 2) return;
+    void openDirectoryAction({
+      kind: "volume", projectId, volume,
+      input: anchor && { volumeId: volume.id, anchorVolumeId: anchor.id, placement },
+    });
+  }
+
+  function finishVolumeReorder(result: ManuscriptVolumeReorderResult) {
+    if (!mountedRef.current || projectRef.current !== projectId) return;
+    setVolumes(result.volumes);
+    setDirectoryAction(null);
+    onNotice("ok", "已保存分卷顺序");
+  }
+
+  function requestChapterMove(item: NovelChapterSummary, target?: NovelChapterSummary, after = false) {
+    if (item.id === target?.id) return;
+    void openDirectoryAction({
+      kind: "chapter", projectId, chapter: item,
       input: target && {
         chapterId: item.id,
         destinationVolumeId: target.volumeId,
@@ -1450,7 +1434,7 @@ export default function NovelManuscriptPanel({
       next.delete(volumeId ?? "unfiled");
       return next;
     });
-    setChapterMove(null);
+    setDirectoryAction(null);
     const volumeTitle = volumeId ? volumes.find((row) => row.id === volumeId)?.title ?? "目标卷" : "未分卷";
     onNotice("ok", `已将「${result.chapter.title}」移到「${volumeTitle}」`);
     void loadTree(true);
@@ -1616,7 +1600,7 @@ export default function NovelManuscriptPanel({
   );
 
   const chapterDrag = useManuscriptChapterDrag(treeScrollRef, projectId,
-    !archived && !busy && !chapterLoading && !chapterMove && !treeCollapsed && !treeQuery.trim(),
+    !archived && !busy && !chapterLoading && !directoryAction && !treeCollapsed && !treeQuery.trim(),
     (chapterId, target) => {
       const source = chapters.find((row) => row.id === chapterId);
       const destination = chapters.find((row) => row.id === target.id);
@@ -1793,14 +1777,21 @@ export default function NovelManuscriptPanel({
             label: "上移一卷",
             icon: <ChevronUp size={13} />,
             disabled: busy || archived || index <= 0,
-            onSelect: () => void reorderVolumes(volume.id, -1),
+            onSelect: () => void requestVolumeReorder(volume, sortedVolumes[index - 1]),
           },
           {
             key: "move-down",
             label: "下移一卷",
             icon: <ChevronDown size={13} />,
             disabled: busy || archived || index < 0 || index >= sortedVolumes.length - 1,
-            onSelect: () => void reorderVolumes(volume.id, 1),
+            onSelect: () => void requestVolumeReorder(volume, sortedVolumes[index + 1], "after"),
+          },
+          {
+            key: "reorder-volume",
+            label: "调整卷顺序…",
+            icon: <ArrowRightLeft size={13} />,
+            disabled: busy || archived || sortedVolumes.length < 2,
+            onSelect: () => void requestVolumeReorder(volume),
           },
           { key: "separator", separator: true },
           {
@@ -2677,14 +2668,13 @@ export default function NovelManuscriptPanel({
         </div>
       </WorkspaceSplit>
 
-      {chapterMove?.projectId === projectId && !archived && (
-        <ManuscriptChapterMoveDialog
-          projectId={projectId}
-          chapter={chapterMove.chapter}
+      {directoryAction?.projectId === projectId && !archived && (
+        <ManuscriptDirectoryActionDialog
+          action={directoryAction}
           volumes={sortedVolumes}
-          initialInput={chapterMove.input}
-          onClose={() => setChapterMove(null)}
-          onMoved={finishChapterMove}
+          onClose={() => setDirectoryAction(null)}
+          onChapterMoved={finishChapterMove}
+          onVolumeReordered={finishVolumeReorder}
         />
       )}
 
