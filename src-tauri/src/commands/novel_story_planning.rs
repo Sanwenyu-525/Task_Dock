@@ -1213,7 +1213,6 @@ pub use plotline_writes::{
 };
 mod plotline_reads;
 pub use plotline_reads::{plotline_delete_impact_in_conn, read_plotline_in_conn};
-
 mod node_plotlines;
 use node_plotlines::replace_node_plotlines_data;
 pub use node_plotlines::{
@@ -1242,5 +1241,6 @@ pub use outline_order::{
 };
 mod outline_reads;
 pub use outline_reads::{outline_delete_impact_in_conn, outline_node_detail_in_conn};
+pub mod outline_progress;
 mod outline_chapter;
 pub use outline_chapter::*;

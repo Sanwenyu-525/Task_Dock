@@ -82,7 +82,7 @@ export function OutlineBriefBoard({
     if (!initialNodeId || saving || dirty || refsDirty || conflict) return;
     const target = nodes.find((node) => node.id === initialNodeId);
     if (target) { setQuery(""); select(target); }
-    else onNotice("error", "目标大纲节点已不存在，请重新读取企划采用记录。");
+    else onNotice("error", "目标大纲节点已不存在，请重新读取故事规划后再试。");
     onNodeOpened?.();
   }, [initialNodeId, nodes, saving, dirty, refsDirty, conflict, select, onNodeOpened, onNotice]);
 

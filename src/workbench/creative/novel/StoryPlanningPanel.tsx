@@ -1,4 +1,4 @@
-//! 小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个子视图。
+//! 小说「故事规划」模块：企划 / 大纲 / 进度对照 / 剧情线。
 //!
 //! 约束：
 //! - 只读快照来自 `novel_story_planning_snapshot`，不在前端拼跨项目数据；
@@ -8,12 +8,13 @@
 //! - 大纲与正文互不覆盖：节点只保存计划字段，不写 `novel_chapters.content`。
 
 import { useEffect, useState, type ComponentType } from "react";
-import { BookOpenText, ListTree, Route } from "lucide-react";
+import { BookOpenText, ListChecks, ListTree, Route } from "lucide-react";
 import { PageHeader, SectionTabs, WorkspaceState } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import { LoadError } from "./shared";
 import { OutlineBriefBoard } from "./OutlineBriefBoard";
 import { OutlineBriefImpact } from "./OutlineBriefImpact";
+import { OutlineProgressPanel } from "./OutlineProgressPanel";
 import { PlotlineBoard } from "./PlotlineBoard";
 import { BriefForm } from "./StoryBriefForm";
 import { useStoryPlanningData } from "./useStoryPlanningData";
@@ -21,11 +22,12 @@ import "./storyPlanning.css";
 import "./storyPlanningBrief.css";
 import "./storyPlanningOutline.css";
 
-type PlanningTab = "brief" | "outline" | "plotlines";
+export type PlanningTab = "brief" | "outline" | "plotlines" | "progress";
 
 const TABS: Array<{ id: PlanningTab; label: string; icon: ComponentType<{ size?: number }> }> = [
   { id: "brief", label: "企划", icon: BookOpenText },
   { id: "outline", label: "大纲", icon: ListTree },
+  { id: "progress", label: "进度对照", icon: ListChecks },
   { id: "plotlines", label: "剧情线", icon: Route },
 ];
 
@@ -73,16 +75,16 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
 
   return (
     <section className="novel-planning-root novel-sp-root" aria-label="故事规划">
-      <PageHeader
+      {(tab !== "progress" || !snapshot) && <PageHeader
         title="故事规划"
-        subtitle="故事企划、大纲结构与剧情线：创作定位、层级节点与叙事轨迹统一维护；大纲是创作计划，不改写正文。"
+        subtitle="在这里维护故事企划、大纲结构和剧情线。"
         testId="story-planning-header"
         primary={snapshot && tab === "brief" ? (
           <button type="button" className="novel-btn" disabled={tabsLocked || loading} onClick={openWriting}>
             <BookOpenText size={14} /> {writingLabel}
           </button>
         ) : undefined}
-      />
+      />}
 
       {archived && <StoryArchivedBanner />}
 
@@ -185,6 +187,17 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 refresh={refresh}
                 onNotice={onNotice}
               />
+            </div>
+          )}
+          {tab === "progress" && (
+            <div id="sp-panel-progress" role="tabpanel" aria-labelledby="sp-tab-progress">
+              <OutlineProgressPanel key={projectId} projectId={projectId} snapshot={snapshot}
+                blocked={tabsLocked || loading} archived={archived} refreshPlanning={refresh}
+                onOpenNode={(nodeId) => {
+                  if (tabsLocked || loading) return;
+                  setOutlineNodeId(nodeId || null); setTab("outline");
+                }}
+                openManuscriptChapter={openManuscriptChapter} />
             </div>
           )}
         </>

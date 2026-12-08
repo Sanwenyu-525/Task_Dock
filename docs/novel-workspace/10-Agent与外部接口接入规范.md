@@ -581,6 +581,10 @@ TXT 导出 `novel export create` 可在原确认载荷中可选传入 `chapterId
 
 桌面 IPC 为 `novel_continuity_review_preview`、`novel_continuity_review_convert`、`novel_continuity_review_source`。MCP 对应 `taskdock_novel_preview_continuity_review`、`taskdock_novel_convert_continuity_review` 和 `taskdock_novel_get_continuity_review_source`。MCP 参数使用 snake_case，既有请求键为 `requestId`。转换在同一事务内保存审校问题、来源，以及需要时的正文基线。目录、正文、发现状态和原证据保持原样。旧 API 继续可用。详见 [ADR-NOVEL-011](ADR-NOVEL-011-连续性检查Finding与证据模型.md#8-显式转入审校2026-12-08v152)。
 
+### 大纲计划与实际写作进度
+
+`novel_outline_progress_read(projectId)` 是新增的只读桌面 IPC。按同一项目的 SQLite 读快照返回 `projectId`、`outlineRevision`、实际卷 `volumes`、实际章摘要 `chapters` 和大纲节点 `nodes`。章条目含卷 ID、卷名、章名、正式正文字数与排序字段，按作品卷章顺序返回，未分卷章在末尾。大纲条目保留作者状态、层级和目标章 ID，以便区分有效计划和已搁置计划。归档项目可查阅。此读取不载入正文全文，无新增数据表，既有接口兼容。
+
 ### 大纲采用企划字段（v155）
 
 - `novel_outline_brief_refs_list(projectId, nodeId?, chapterId?)` 读取项目、节点或章节范围的采用关系。返回企划版本、节点采用关系版本、当时的条件与当前值。仅已采用字段的当前值与原值不同才标记待复核。单个节点读取包含尚未采用的版本 `0`。
