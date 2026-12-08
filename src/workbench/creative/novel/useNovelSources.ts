@@ -21,6 +21,7 @@ import {
 } from "../../../lib/novelSources";
 import type {
   NovelImportConflict,
+  NovelImportMode,
   NovelImportPlan,
   NovelSourceFile,
   NovelSourceFilePreview,
@@ -28,7 +29,7 @@ import type {
   NovelSourceRoot,
   NovelSourceScanRun,
 } from "../../../lib/contracts/models/novel-sources";
-import { SELECTABLE, scanLabel } from "./novelSourcesShared";
+import { canChooseSourceFile, scanLabel } from "./novelSourcesShared";
 import { useNovelSourceScan } from "./useNovelSourceScan";
 
 const SOURCE_OPERATIONS = ["novel.source_root", "novel.source_scan", "novel.chapter"] as const;
@@ -57,8 +58,14 @@ export interface NovelSourcesController {
   setStatusFilter: (value: NovelSourceParseStatus | "") => void;
   selectedFileIds: Set<string>;
   selectedFiles: NovelSourceFile[];
+  selectableFiles: NovelSourceFile[];
+  importMode: NovelImportMode;
+  setImportMode: (mode: NovelImportMode) => void;
+  targetVolumeId: string;
+  setTargetVolumeId: (id: string) => void;
   sectionSelection: SourceSectionSelection;
   toggleFile: (file: NovelSourceFile) => void;
+  toggleAllFiles: () => void;
   preview: NovelSourceFilePreview | null;
   previewBusy: boolean;
   scan: NovelSourceScanRun | null;
@@ -107,6 +114,8 @@ export function useNovelSources({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<NovelSourceParseStatus | "">("");
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
+  const [importMode, changeImportMode] = useState<NovelImportMode>("new_chapters");
+  const [targetVolumeId, setTargetVolumeId] = useState("");
   const [preview, setPreview] = useState<NovelSourceFilePreview | null>(null);
   const [previewRequest, setPreviewRequest] = useState<{ id: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -133,10 +142,9 @@ export function useNovelSources({
     () => roots.find((root) => root.id === activeRootId) ?? null,
     [roots, activeRootId],
   );
-  const selectedFiles = useMemo(
-    () => files.filter((file) => selectedFileIds.has(file.id)),
-    [files, selectedFileIds],
-  );
+  const selectableFiles = files.filter((file) => file.rootId === activeRootId && canChooseSourceFile(file.parseStatus, importMode));
+  const selectedFiles = selectableFiles.filter((file) => selectedFileIds.has(file.id));
+  const changingFiles = loadingFiles || fileQuery.trim() !== debouncedQuery;
 
   const loadRoots = useCallback(async () => {
     try {
@@ -168,8 +176,6 @@ export function useNovelSources({
         rootId: activeRootId,
         status: statusFilter || null,
         query: debouncedQuery || null,
-        limit: 300,
-        offset: 0,
       });
       if (!isCurrent()) return;
       setFiles(result.items);
@@ -178,7 +184,7 @@ export function useNovelSources({
         const next = new Set<string>();
         for (const file of result.items) {
           if (next.has(file.id)) continue;
-          if (current.has(file.id) && SELECTABLE.includes(file.parseStatus)) next.add(file.id);
+          if (current.has(file.id) && canChooseSourceFile(file.parseStatus, "chapter_files")) next.add(file.id);
         }
         return next;
       });
@@ -247,6 +253,7 @@ export function useNovelSources({
     setFileQuery("");
     setDebouncedQuery("");
     setStatusFilter("");
+    setTargetVolumeId("");
     sectionSelection.reset();
     // 只在来源根切换时重置；sectionSelection 的 reset 是稳定回调。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,8 +277,23 @@ export function useNovelSources({
     }
   };
 
+  const setImportMode = (mode: NovelImportMode) => {
+    changeImportMode(mode);
+    if (mode !== importMode) {
+      setSelectedFileIds(new Set());
+      sectionSelection.reset();
+    }
+  };
+
+  const toggleAllFiles = () => {
+    if (archived || changingFiles || selectableFiles.length === 0) return;
+    const allSelected = selectedFiles.length === selectableFiles.length;
+    setSelectedFileIds(new Set(allSelected ? [] : selectableFiles.map((file) => file.id)));
+    if (allSelected) sectionSelection.reset();
+  };
+
   const toggleFile = (file: NovelSourceFile) => {
-    if (!SELECTABLE.includes(file.parseStatus)) return;
+    if (archived || changingFiles || !canChooseSourceFile(file.parseStatus, importMode)) return;
     const wasSelected = selectedFileIds.has(file.id);
     setSelectedFileIds((current) => {
       const next = new Set(current);
@@ -284,7 +306,7 @@ export function useNovelSources({
 
   const openPreview = (file: NovelSourceFile) => setPreviewRequest({ id: file.id });
   const fileToPreview = files.find((file) => file.id === previewRequest?.id && file.rootId === activeRootId
-    && file.projectId === projectId && (SELECTABLE.includes(file.parseStatus) || file.parseStatus === "duplicate"));
+    && file.projectId === projectId && canChooseSourceFile(file.parseStatus, "chapter_files"));
   const previewId = fileToPreview?.id;
   const previewHash = fileToPreview?.contentHash;
   useEffect(() => {
@@ -304,20 +326,22 @@ export function useNovelSources({
   }, [projectId, open, previewRequest, previewId, previewHash]);
 
   const buildPlan = async () => {
-    if (selectedFiles.length === 0 || planBusy) return;
+    if (!canImport || planBusy) return;
     setPlanBusy(true);
     setError(null);
     try {
       const value = await novelImportPreview(projectId, {
+        mode: importMode,
+        targetVolumeId: targetVolumeId || null,
         selections: selectedFiles.map((file) => ({
           fileId: file.id,
-          sectionKeys: sectionSelection.keysFor(file.id) ?? null,
+          sectionKeys: importMode === "new_chapters" ? sectionSelection.keysFor(file.id) ?? null : null,
         })),
       });
       if (!openRef.current) return;
       setPlan(value);
       if (value.summary.create + value.summary.update + value.summary.link + value.summary.conflict === 0) {
-        onNotice("info", "所选分节已同步，无需导入");
+        onNotice("info", `所选${importMode === "chapter_files" ? "文件" : "分节"}未发现可导入项，请查看跳过原因`);
       }
     } catch (err) {
       if (openRef.current) setError(errorMessage(err));
@@ -392,8 +416,8 @@ export function useNovelSources({
     }
   };
 
-  const hasEmptySelection = selectedFiles.some((file) => sectionSelection.isEmpty(file.id));
-  const canImport = selectedFiles.length > 0 && !archived && !scanning && !scanBusy && !hasEmptySelection;
+  const hasEmptySelection = importMode === "new_chapters" && selectedFiles.some((file) => sectionSelection.isEmpty(file.id));
+  const canImport = selectedFiles.length > 0 && !archived && !scanning && !scanBusy && !changingFiles && !hasEmptySelection;
 
   return {
     roots,
@@ -408,8 +432,14 @@ export function useNovelSources({
     setStatusFilter,
     selectedFileIds,
     selectedFiles,
+    selectableFiles,
+    importMode,
+    setImportMode,
+    targetVolumeId,
+    setTargetVolumeId,
     sectionSelection,
     toggleFile,
+    toggleAllFiles,
     preview,
     previewBusy,
     scan,

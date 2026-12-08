@@ -5,9 +5,10 @@
 //! 再次按 `kind=novel + status=active` 门禁，前端禁用不是唯一防线。
 
 import { ArrowRight, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 
-import { ConfirmDialog, Dialog } from "../../../components/ui";
+import { ConfirmDialog, Dialog, Select, type SelectOption } from "../../../components/ui";
+import type { NovelImportMode, NovelVolume } from "../../../lib/bridge";
 import { NovelImportPlanDialog } from "./NovelImportPlanDialog";
 import { NovelSourcePreview } from "./NovelSourcePreview";
 import { NovelSourcesConflicts } from "./NovelSourcesConflicts";
@@ -17,9 +18,15 @@ import { useNovelSources, type NoticeTone } from "./useNovelSources";
 import "./novelSources.css";
 import "./novelSourcesPanels.css";
 
+const IMPORT_MODES: SelectOption<NovelImportMode>[] = [
+  { value: "new_chapters", label: "按正文分节建章" },
+  { value: "chapter_files", label: "按文件名建章", hint: "每个文件一章，保留全文" },
+];
+
 export interface NovelSourcesDialogProps {
   open: boolean;
   projectId: string;
+  volumes: ReadonlyArray<Pick<NovelVolume, "id" | "title">>;
   archived: boolean;
   onClose: () => void;
   onNotice: (tone: NoticeTone, message: string) => void;
@@ -30,6 +37,7 @@ export interface NovelSourcesDialogProps {
 export function NovelSourcesDialog({
   open,
   projectId,
+  volumes,
   archived,
   onClose,
   onNotice,
@@ -37,6 +45,9 @@ export function NovelSourcesDialog({
 }: NovelSourcesDialogProps) {
   const c = useNovelSources({ open, projectId, archived, onNotice, onImported });
   const conflictsRef = useRef<HTMLElement>(null);
+  const fieldId = useId();
+  const targetOptions = [{ value: "", label: "未分卷" }, ...volumes.map(({ id, title }) => ({ value: id, label: title }))];
+  const planVolume = volumes.find((volume) => volume.id === c.plan?.targetVolumeId);
   const previewFileId = c.preview?.file.id ?? null;
   const previewSelected = Boolean(previewFileId && c.selectedFileIds.has(previewFileId));
   const previewSectionKeys = c.preview?.sections.map((section) => section.key) ?? [];
@@ -104,10 +115,28 @@ export function NovelSourcesDialog({
             onClearError={() => c.setError(null)}
           />
 
+          <div className="novel-sources-toolbar">
+            <label className="novel-sources-root-select" htmlFor={`${fieldId}-mode`}>
+              <span className="novel-sources-label">建章方式</span>
+              <Select id={`${fieldId}-mode`} ariaLabel="建章方式" block size="sm"
+                value={c.importMode} options={IMPORT_MODES} onChange={c.setImportMode}
+                disabled={archived || c.planBusy || c.applyBusy} />
+            </label>
+            <label className="novel-sources-root-select" htmlFor={`${fieldId}-volume`}>
+              <span className="novel-sources-label">目标卷</span>
+              <Select id={`${fieldId}-volume`} ariaLabel="目标卷" block size="sm"
+                value={c.targetVolumeId} options={targetOptions} onChange={c.setTargetVolumeId}
+                disabled={archived || c.planBusy || c.applyBusy} />
+            </label>
+          </div>
+
           <div className="novel-sources-main">
             <NovelSourcesFileList
               files={c.files}
               total={c.fileTotal}
+              importMode={c.importMode}
+              selectableCount={c.selectableFiles.length}
+              selectedCount={c.selectedFiles.length}
               loading={c.loadingFiles}
               fileQuery={c.fileQuery}
               onFileQuery={c.setFileQuery}
@@ -118,12 +147,13 @@ export function NovelSourcesDialog({
               archived={archived}
               hasRoot={Boolean(c.activeRoot)}
               onToggleFile={c.toggleFile}
+              onToggleAll={c.toggleAllFiles}
               onPreview={(file) => void c.openPreview(file)}
             />
             <NovelSourcePreview
               preview={c.preview}
               busy={c.previewBusy}
-              fileSelected={previewSelected}
+              fileSelected={previewSelected && c.importMode === "new_chapters"}
               archived={archived}
               excludedCount={excludedSectionCount}
               isSectionSelected={(key) =>
@@ -151,6 +181,7 @@ export function NovelSourcesDialog({
 
       <NovelImportPlanDialog
         plan={c.plan}
+        targetVolumeTitle={c.plan?.targetVolumeId ? planVolume?.title ?? "目标卷已不可用" : "未分卷"}
         busy={c.applyBusy}
         error={c.error}
         onClose={c.closePlan}

@@ -16,6 +16,8 @@ use crate::db::Db;
 
 use super::*;
 
+mod chapter_files;
+
 struct TempDir(PathBuf);
 
 impl TempDir {

@@ -2,7 +2,7 @@
 //!
 //! 状态与后端 `parse_status` 一一对应；未知新状态由后端先行拒绝，不在前端兜底猜语义。
 
-import type { NovelSourceParseStatus, NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
+import type { NovelImportMode, NovelSourceParseStatus, NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
 
 export const ROOT_STATUS_LABEL: Record<NovelSourceRoot["status"], string> = {
   unbound: "待绑定", disabled: "已停用", ready: "可扫描", missing: "目录缺失", permission_denied: "无读取权限",
@@ -32,7 +32,9 @@ export const STATUS_TONE: Record<NovelSourceParseStatus, string> = {
   unsupported: "warn",
 };
 
-export const SELECTABLE: NovelSourceParseStatus[] = ["pending", "parsed"];
+export function canChooseSourceFile(status: NovelSourceParseStatus, mode: NovelImportMode): boolean {
+  return status === "pending" || status === "parsed" || (mode === "chapter_files" && status === "duplicate");
+}
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

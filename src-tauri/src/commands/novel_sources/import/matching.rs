@@ -3,9 +3,8 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use super::super::splitter::SectionDraft;
 use super::super::types::{NovelImportPlanFile, NovelImportPlanItem, NovelImportPlanSummary};
-use super::{CachedFile, ChapterRow, ProvenanceRow};
+use super::{CachedFile, CachedSection, ChapterRow, ProvenanceRow};
 pub(super) struct MatchResult {
     pub(super) action: &'static str,
     pub(super) match_kind: &'static str,
@@ -16,7 +15,7 @@ pub(super) struct MatchResult {
 }
 
 pub(super) fn match_section(
-    section: &SectionDraft,
+    section: &CachedSection,
     provenance: Option<&ProvenanceRow>,
     chapters: &[ChapterRow],
     title_index: &HashMap<String, Vec<ChapterRow>>,

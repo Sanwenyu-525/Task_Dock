@@ -212,13 +212,7 @@ pub(super) fn scan_inner(
                         // 同一内容只出现在一个新路径时才自动迁移溯源；多副本无法判断
                         // 哪一个是原作者，降级为 source_moved 冲突等待人工处理。
                         let rebound = rebind_moved_provenance(
-                            conn,
-                            project_id,
-                            root_id,
-                            &row.relative_path,
-                            new_path,
-                            hash,
-                            &now,
+                            conn, project_id, root_id, &row.id, new_path, hash, &now,
                         )?;
                         if !rebound {
                             create_source_conflict(

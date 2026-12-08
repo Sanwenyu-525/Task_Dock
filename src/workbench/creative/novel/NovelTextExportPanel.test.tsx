@@ -48,6 +48,27 @@ async function openSelection() {
   return screen.findByRole("dialog", { name: "选择章节导出" });
 }
 
+it("按数字章号和卷名筛选时保留其他已选章节，清单仍沿用原卷序", async () => {
+  vi.mocked(novelChapterList).mockResolvedValue({ chapters: [
+    { id: "late", projectId: "p", title: "第六十章 暗河", volumeId: "vol-2", wordCount: 8, sortOrder: 8, createdAt: "", updatedAt: "" },
+    { id: "early", projectId: "p", title: "第01章 风起", volumeId: "vol", wordCount: 6, sortOrder: 0, createdAt: "", updatedAt: "" },
+  ], truncated: false });
+  render(<NovelTextExportPanel {...props} />);
+  const dialog = await openSelection();
+  const filter = await within(dialog).findByRole("searchbox", { name: "搜索卷名或章节名" });
+  fireEvent.change(filter, { target: { value: "第60章" } });
+  expect(within(dialog).queryByText("第01章 风起")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /第六十章 暗河/ }));
+  fireEvent.change(filter, { target: { value: "春" } });
+  expect(within(dialog).queryByText("第六十章 暗河")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "选择匹配章节" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "查看待交付清单" }));
+  expect(Array.from(dialog.querySelectorAll("[data-export-chapter-id]"), row => row.getAttribute("data-export-chapter-id")))
+    .toEqual(["early", "late"]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "导出所选章节 TXT" }));
+  await waitFor(() => expect(api.novelExportCreate).toHaveBeenCalledExactlyOnceWith("p", ["early", "late"]));
+});
+
 it("一次导出展示真实路径、版本和可重开的记录，双击只提交一次", async () => {
   render(<NovelTextExportPanel {...props} />);
   const button = screen.getByRole("button", { name: "导出全书 TXT" });

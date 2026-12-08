@@ -1,14 +1,17 @@
 //! 来源文件列表：路径搜索、状态筛选、多选与预览入口。
-//! 只有 `pending / parsed` 可选；重复、缺失、超限、编码失败一律只读展示。
+//! 按文件建章可选择不同名的重复内容，读取失败等不可用文件保持只读。
 
 import { FileText, Loader2, Search } from "lucide-react";
 
-import type { NovelSourceFile, NovelSourceParseStatus } from "../../../lib/bridge";
-import { SELECTABLE, STATUS_LABEL, STATUS_TONE, formatBytes } from "./novelSourcesShared";
+import type { NovelImportMode, NovelSourceFile, NovelSourceParseStatus } from "../../../lib/bridge";
+import { canChooseSourceFile, STATUS_LABEL, STATUS_TONE, formatBytes } from "./novelSourcesShared";
 
 export interface NovelSourcesFileListProps {
   files: NovelSourceFile[];
   total: number;
+  importMode: NovelImportMode;
+  selectableCount: number;
+  selectedCount: number;
   loading: boolean;
   fileQuery: string;
   onFileQuery: (value: string) => void;
@@ -19,12 +22,16 @@ export interface NovelSourcesFileListProps {
   archived: boolean;
   hasRoot: boolean;
   onToggleFile: (file: NovelSourceFile) => void;
+  onToggleAll: () => void;
   onPreview: (file: NovelSourceFile) => void;
 }
 
 export function NovelSourcesFileList({
   files,
   total,
+  importMode,
+  selectableCount,
+  selectedCount,
   loading,
   fileQuery,
   onFileQuery,
@@ -35,13 +42,18 @@ export function NovelSourcesFileList({
   archived,
   hasRoot,
   onToggleFile,
+  onToggleAll,
   onPreview,
 }: NovelSourcesFileListProps) {
   return (
     <section className="novel-sources-files" aria-label="来源文件">
       <div className="novel-sources-panel-head">
         <strong>文件</strong>
-        <span className="ws-meta">{total} 个</span>
+        <span className="ws-meta">{files.length < total ? `显示 ${files.length} / ${total}` : total} 个</span>
+        <button type="button" className="ws-btn ws-btn-quiet"
+          disabled={archived || loading || selectableCount === 0} onClick={onToggleAll}>
+          {selectableCount > 0 && selectedCount === selectableCount ? "取消当前选择" : "全选当前列表"}
+        </button>
       </div>
       <div className="novel-sources-filters">
         <label className="novel-sources-search">
@@ -80,7 +92,7 @@ export function NovelSourcesFileList({
           </div>
         ) : (
           files.map((file) => {
-            const selectable = SELECTABLE.includes(file.parseStatus);
+            const selectable = canChooseSourceFile(file.parseStatus, importMode);
             const selected = selectedFileIds.has(file.id);
             const isPreview = previewFileId === file.id;
             return (
@@ -103,7 +115,7 @@ export function NovelSourcesFileList({
                   type="button"
                   className="novel-sources-file-main"
                   onClick={() => onPreview(file)}
-                  title={file.relativePath}
+                  data-tip={file.relativePath}
                 >
                   <FileText size={13} aria-hidden="true" />
                   <span className="novel-sources-file-copy">

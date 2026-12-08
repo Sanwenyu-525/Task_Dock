@@ -19,6 +19,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+mod chapter_files;
 pub(crate) mod conflict;
 mod decode;
 pub(crate) mod files;

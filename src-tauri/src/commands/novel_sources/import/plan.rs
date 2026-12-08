@@ -10,9 +10,10 @@ pub(super) fn build_import_plan_in_conn(
         .mode
         .clone()
         .unwrap_or_else(|| "new_chapters".into());
-    if mode != "new_chapters" {
+    let whole_files = mode == chapter_files::MODE;
+    if mode != "new_chapters" && !whole_files {
         return Err(AppError::Validation(
-            "import_mode_unsupported: Phase 1 仅支持按来源分节新建/安全更新".into(),
+            "import_mode_unsupported: 不支持的章节导入方式".into(),
         ));
     }
     if request.selections.is_empty() {
@@ -28,6 +29,11 @@ pub(super) fn build_import_plan_in_conn(
         if !seen_files.insert(selection.file_id.clone()) {
             return Err(AppError::Validation("同一文件不能重复选择".into()));
         }
+        if whole_files && selection.section_keys.is_some() {
+            return Err(AppError::Validation(
+                "按文件名建章时请直接选择文件，无需选择分节".into(),
+            ));
+        }
     }
 
     let target_volume_id = request
@@ -37,7 +43,7 @@ pub(super) fn build_import_plan_in_conn(
         .filter(|value| !value.is_empty())
         .map(str::to_string);
 
-    let (records, chapters, provenance) = {
+    let (mut records, chapters, provenance) = {
         super::super::gate::ensure_project_readable(conn, project_id)?;
         if let Some(volume_id) = target_volume_id.as_deref() {
             let exists: Option<i64> = conn
@@ -63,9 +69,20 @@ pub(super) fn build_import_plan_in_conn(
         let provenance = load_provenance(conn, project_id)?;
         (records, chapters, provenance)
     };
+    if whole_files {
+        records.sort_by_cached_key(|(_, record)| {
+            (
+                chapter_files::order(&record.file.file_name),
+                record.file.relative_path.to_lowercase(),
+            )
+        });
+    }
 
     let mut title_index: HashMap<String, Vec<ChapterRow>> = HashMap::new();
     for chapter in &chapters {
+        if whole_files && chapter.volume_id != target_volume_id {
+            continue;
+        }
         title_index
             .entry(normalize_title(&chapter.title))
             .or_default()
@@ -106,14 +123,39 @@ pub(super) fn build_import_plan_in_conn(
             )));
         }
         let content = read_file_content(&record.absolute_path, file.content_hash.as_deref())?;
-        let parsed = parse_source(&content.text)?;
+        let sections = if whole_files {
+            let scalar_count = content.text.chars().count();
+            vec![CachedSection {
+                key: chapter_files::key(&file.root_id),
+                title: matching::truncate_title(chapter_files::title(&file.file_name)),
+                ordinal: 0,
+                start_scalar: 0,
+                end_scalar: scalar_count,
+                content_hash: content.hash.clone(),
+                char_count: scalar_count as i64,
+            }]
+        } else {
+            parse_source(&content.text)?
+                .sections
+                .into_iter()
+                .map(|section| CachedSection {
+                    key: section.key,
+                    title: section.title,
+                    ordinal: section.ordinal,
+                    start_scalar: section.start_scalar,
+                    end_scalar: section.end_scalar,
+                    content_hash: section.content_hash,
+                    char_count: section.char_count as i64,
+                })
+                .collect()
+        };
         let selected_keys: Option<HashSet<&str>> = selection
             .section_keys
             .as_ref()
             .map(|keys| keys.iter().map(String::as_str).collect());
         if let Some(keys) = &selected_keys {
             for key in keys {
-                if !parsed.sections.iter().any(|section| section.key == *key) {
+                if !sections.iter().any(|section| section.key == *key) {
                     return Err(AppError::Validation(format!(
                         "section_not_found: {} 中不存在分节 {key}，请重新预览",
                         file.relative_path
@@ -130,22 +172,10 @@ pub(super) fn build_import_plan_in_conn(
             source_label: root_label,
             content_hash: content.hash.clone(),
             encoding: content.encoding.clone(),
-            sections: parsed
-                .sections
-                .iter()
-                .map(|section| CachedSection {
-                    key: section.key.clone(),
-                    title: section.title.clone(),
-                    ordinal: section.ordinal,
-                    start_scalar: section.start_scalar,
-                    end_scalar: section.end_scalar,
-                    content_hash: section.content_hash.clone(),
-                    char_count: section.char_count as i64,
-                })
-                .collect(),
+            sections,
         };
 
-        for section in &parsed.sections {
+        for section in &cached.sections {
             if selected_keys
                 .as_ref()
                 .map(|keys| !keys.contains(section.key.as_str()))
@@ -200,7 +230,7 @@ pub(super) fn build_import_plan_in_conn(
                 local_hash: chapter.as_ref().map(|row| row.content_hash.clone()),
                 base_source_hash: base_source,
                 base_local_hash: base_local,
-                char_count: section.char_count as i64,
+                char_count: section.char_count,
                 reason,
             });
         }
@@ -211,7 +241,7 @@ pub(super) fn build_import_plan_in_conn(
             file_name: file.file_name.clone(),
             content_hash: content.hash.clone(),
             encoding: content.encoding.clone(),
-            section_count: parsed.sections.len() as i64,
+            section_count: cached.sections.len() as i64,
         });
         cached_files.insert(file.id.clone(), cached);
     }

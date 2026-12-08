@@ -55,9 +55,14 @@ pub(super) fn verify_plan_against_db(
                     ));
                 }
                 let same_title: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_chapters
-                     WHERE project_id = ?1 AND title = ?2",
-                    params![project_id, item.title],
+                    "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1 AND title = ?2
+                     AND (?3 = 0 OR volume_id IS ?4)",
+                    params![
+                        project_id,
+                        item.title,
+                        plan.mode == super::chapter_files::MODE,
+                        plan.target_volume_id
+                    ],
                     |row| row.get(0),
                 )?;
                 if same_title > 0 {
@@ -234,12 +239,13 @@ pub(super) fn load_chapters(
     project_id: &str,
 ) -> AppResult<Vec<ChapterRow>> {
     let mut stmt = conn.prepare(
-        "SELECT id, title, content_sha256, updated_at FROM novel_chapters
+        "SELECT id, title, content_sha256, updated_at, volume_id FROM novel_chapters
          WHERE project_id = ?1 ORDER BY sort_order ASC, created_at ASC",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {
         Ok(ChapterRow {
             id: row.get(0)?,
+            volume_id: row.get(4)?,
             title: row.get(1)?,
             content_hash: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
             updated_at: row.get(3)?,

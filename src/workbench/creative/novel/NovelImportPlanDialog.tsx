@@ -8,6 +8,7 @@ import type { NovelImportAction, NovelImportPlan } from "../../../lib/bridge";
 
 export interface NovelImportPlanDialogProps {
   plan: NovelImportPlan | null;
+  targetVolumeTitle?: string;
   busy: boolean;
   error: string | null;
   onClose: () => void;
@@ -16,6 +17,7 @@ export interface NovelImportPlanDialogProps {
 
 export function NovelImportPlanDialog({
   plan,
+  targetVolumeTitle,
   busy,
   error,
   onClose,
@@ -61,6 +63,9 @@ export function NovelImportPlanDialog({
     >
       {plan && (
         <div className="novel-import-plan">
+          {targetVolumeTitle && (
+            <p className="ws-meta">{plan.mode === "chapter_files" ? "按文件名建章" : "按正文分节建章"} · {targetVolumeTitle}</p>
+          )}
           <div className="novel-import-summary" role="list" aria-label="导入计划统计">
             <PlanStat label="新建" value={plan.summary.create} tone="ok" />
             <PlanStat label="安全更新" value={plan.summary.update} tone="info" />

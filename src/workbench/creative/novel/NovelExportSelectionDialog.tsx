@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Checkbox, Dialog } from "../../../components/ui";
+import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import { novelChapterList, novelVolumeList } from "./ipc";
 import { errorText } from "./shared";
 import type { NovelChapterSummary } from "./types";
@@ -32,6 +33,7 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
   const [truncated, setTruncated] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [moreLoading, setMoreLoading] = useState(false);
@@ -47,7 +49,7 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
     moreLock.current = false;
     if (!open) return;
     let active = true;
-    setLoading(true); setLoadError(""); setSelected(new Set()); setPage(0); setSelectedOnly(false);
+    setLoading(true); setLoadError(""); setSelected(new Set()); setPage(0); setSearch(""); setSelectedOnly(false);
     setMoreLoading(false); setMoreError("");
     void Promise.all([novelChapterList(projectId), novelVolumeList(projectId)]).then(([chapterRows, volumeRows]) => {
       if (!active) return;
@@ -81,10 +83,13 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
 
   const chosen = chapters.filter(row => selected.has(row.id));
   const emptyCount = chosen.filter(row => !row.wordCount).length;
-  const displayed = selectedOnly ? chosen : chapters;
+  const groups = [...volumes.map(volume => ({ id: volume.id, title: volume.title })), { id: null, title: "未分卷" }];
+  const query = normalizeChapterSearch(search);
+  const matchingGroups = new Set(groups.filter(group => matchesChapterSearch(group.title, query)).map(group => group.id));
+  const matchingChapters = query ? chapters.filter(row => matchingGroups.has(row.volumeId) || matchesChapterSearch(row.title, query)) : chapters;
+  const displayed = selectedOnly ? chosen : matchingChapters;
   const currentPage = Math.min(page, Math.max(0, Math.ceil(displayed.length / PAGE_SIZE) - 1));
   const visible = displayed.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const groups = [...volumes.map(volume => ({ id: volume.id, title: volume.title })), { id: null, title: "未分卷" }];
   const disabled = busy || loading || moreLoading || Boolean(loadError);
   const toggle = (id: string, checked: boolean) => setSelected(old => {
     const next = new Set(old);
@@ -114,9 +119,17 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
             onClick={() => void loadMore()}>{moreLoading ? "正在加载后续章节…" : moreError ? "重试加载后续章节" : "加载后续章节"}</button>
           {moreError && <p role="alert">{moreError} 已选章节已保留，请重试。</p>}
         </div>}
+        {!selectedOnly && chapters.length > 0 && <label className="novel-export-selection-search">
+          <span className="novel-meta">搜索卷名或章节名</span>
+          <input type="search" className="ws-input" value={search} disabled={busy}
+            onChange={event => { setSearch(event.target.value); setPage(0); }}
+            onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} />
+        </label>}
         <div className="novel-text-export-tools">
-          <button type="button" className="novel-btn-ghost" disabled={busy || !chapters.length}
-            onClick={() => setSelected(new Set(chapters.map(row => row.id)))}>选择已加载章节</button>
+          {!selectedOnly && <button type="button" className="novel-btn-ghost" disabled={busy || !matchingChapters.length}
+            onClick={() => setSelected(old => new Set([...old, ...matchingChapters.map(row => row.id)]))}>
+            {query ? "选择匹配章节" : "选择已加载章节"}
+          </button>}
           <button type="button" className="novel-btn-ghost" disabled={busy || !chosen.length}
             onClick={() => setSelected(new Set())}>清空选择</button>
           <button type="button" className="novel-btn-ghost" disabled={busy} aria-pressed={selectedOnly}
@@ -124,6 +137,9 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
           <strong role="status">已选 {chosen.length} 章{emptyCount ? `，含 ${emptyCount} 个空章` : ""}</strong>
         </div>
         {!chapters.length && <p>还没有章节，请先到正文写作创建章节。</p>}
+        {!selectedOnly && query && matchingChapters.length === 0 && <p role="status">
+          {truncated ? "已加载章节中没有匹配项。" : "没有匹配的卷或章节。"}
+        </p>}
         {selectedOnly && <h4>待交付清单（按卷章目录顺序）</h4>}
         {selectedOnly && !chosen.length && <p>尚未选择章节，请返回章节目录勾选。</p>}
         <div className="novel-export-selection-chapters">
@@ -139,7 +155,7 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, onClo
           })}
         </div>
         {displayed.length > PAGE_SIZE && <div className="novel-text-export-tools">
-          <span>当前显示 {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, displayed.length)} / {selectedOnly ? "已选" : "已加载"} {displayed.length} 章</span>
+          <span>当前显示 {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, displayed.length)} / {selectedOnly ? "已选" : query ? "匹配" : "已加载"} {displayed.length} 章</span>
           <button type="button" className="novel-btn-ghost" disabled={busy || !currentPage} onClick={() => setPage(currentPage - 1)}>上一页章节</button>
           <button type="button" className="novel-btn-ghost" disabled={busy || (currentPage + 1) * PAGE_SIZE >= displayed.length}
             onClick={() => setPage(currentPage + 1)}>下一页章节</button>

@@ -135,10 +135,12 @@ export interface NovelImportSelection {
   sectionKeys?: string[] | null;
 }
 
+export type NovelImportMode = "new_chapters" | "chapter_files";
+
 export interface NovelImportPreviewRequest {
   selections: NovelImportSelection[];
   targetVolumeId?: string | null;
-  mode?: "new_chapters";
+  mode?: NovelImportMode;
 }
 
 export type NovelImportAction = "create" | "update" | "link" | "skip" | "conflict";

@@ -39,6 +39,7 @@ import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
 import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
+import { matchesChapterSearch, normalizeChapterSearch } from "./creative/novel/chapterTitleSearch";
 import "./creative/novel/manuscript.css";
 import "./manuscriptEditor.css";
 import {
@@ -1127,10 +1128,9 @@ export default function NovelManuscriptPanel({
    * 目录搜索（纯前端）：卷名命中显示整卷，章节名命中显示所属卷与匹配章节。
    * 过滤结果不参与任何数据排序或选择状态；清除搜索即恢复完整树。
    */
-  const normalizedTreeQuery = treeQuery.trim().toLocaleLowerCase();
+  const normalizedTreeQuery = normalizeChapterSearch(treeQuery);
   const treeFiltering = normalizedTreeQuery.length > 0;
-  const matchesTreeQuery = (title: string) =>
-    title.toLocaleLowerCase().includes(normalizedTreeQuery);
+  const matchesTreeQuery = (title: string) => matchesChapterSearch(title, normalizedTreeQuery);
   const filteredVolumes = treeFiltering
     ? sortedVolumes
         .map((volume) => {
@@ -2225,7 +2225,7 @@ export default function NovelManuscriptPanel({
               archived={archived}
               totalWords={totalWords}
               chapterCount={chapters.length}
-              volumeCount={sortedVolumes.length}
+              volumes={sortedVolumes}
               directoryId={directoryId}
               treeCollapsed={treeCollapsed}
               collapseButtonRef={directoryCollapseRef}

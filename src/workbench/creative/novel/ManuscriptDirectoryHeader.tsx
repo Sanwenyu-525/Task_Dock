@@ -7,7 +7,7 @@ interface Props {
   archived: boolean;
   totalWords: number;
   chapterCount: number;
-  volumeCount: number;
+  volumes: NovelSourcesDialogProps["volumes"];
   directoryId: string;
   treeCollapsed: boolean;
   collapseButtonRef: Ref<HTMLButtonElement>;
@@ -22,7 +22,7 @@ export function ManuscriptDirectoryHeader({
   archived,
   totalWords,
   chapterCount,
-  volumeCount,
+  volumes,
   directoryId,
   treeCollapsed,
   collapseButtonRef,
@@ -38,7 +38,7 @@ export function ManuscriptDirectoryHeader({
         <div className="manuscript-tree-head-copy">
           <strong>卷章目录</strong>
           <span className="ws-meta">
-            全书 {totalWords} 字 · {chapterCount} 章 · {volumeCount} 卷
+            全书 {totalWords} 字 · {chapterCount} 章 · {volumes.length} 卷
           </span>
         </div>
         <button
@@ -67,6 +67,7 @@ export function ManuscriptDirectoryHeader({
         key={`${projectId}:novel-sources`}
         open={sourcesOpen}
         projectId={projectId}
+        volumes={volumes}
         archived={archived}
         onClose={() => setSourcesOpen(false)}
         onNotice={onNotice}

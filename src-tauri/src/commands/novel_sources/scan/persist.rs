@@ -220,7 +220,7 @@ pub(super) fn rebind_moved_provenance(
     conn: &rusqlite::Connection,
     project_id: &str,
     root_id: &str,
-    old_relative_path: &str,
+    old_file_id: &str,
     new_relative_path: &str,
     content_hash: &str,
     now: &str,
@@ -250,14 +250,14 @@ pub(super) fn rebind_moved_provenance(
     let updated = conn.execute(
         "UPDATE novel_chapter_source_provenance
          SET relative_path = ?2, source_file_id = ?3, source_file_name = ?4, updated_at = ?5
-         WHERE project_id = ?1 AND relative_path = ?6",
+         WHERE project_id = ?1 AND source_file_id = ?6",
         params![
             project_id,
             new_relative_path,
             new_file_id,
             new_file_name,
             now,
-            old_relative_path
+            old_file_id
         ],
     )?;
     if updated == 0 {

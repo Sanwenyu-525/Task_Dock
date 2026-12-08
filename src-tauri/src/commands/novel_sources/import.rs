@@ -17,6 +17,7 @@ use crate::agents::now_iso;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+use super::chapter_files;
 use super::files::{read_file_content, read_file_record};
 use super::splitter::parse_source;
 use super::types::{
@@ -66,6 +67,7 @@ static APPLY_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 #[derive(Debug, Clone)]
 struct ChapterRow {
     id: String,
+    volume_id: Option<String>,
     title: String,
     content_hash: String,
     updated_at: String,

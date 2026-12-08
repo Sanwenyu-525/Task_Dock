@@ -249,26 +249,36 @@ fn prepare_source_content(
     let content = read_file_content(&absolute_path, expected_hash.as_deref()).map_err(|_| {
         AppError::Conflict("import_conflict_stale: 来源文件已变化，请重新扫描/预览".into())
     })?;
-    let parsed = parse_source(&content.text)?;
-    let section = parsed
-        .sections
-        .iter()
-        .find(|section| section.key == section_key)
-        .ok_or_else(|| {
-            AppError::Conflict("import_conflict_stale: 来源分节已不存在，请重新预览".into())
-        })?;
-    if let Some(source_hash) = conflict.source_hash.as_deref() {
-        if section.content_hash != source_hash {
-            return Err(AppError::Conflict(
-                "import_conflict_stale: 来源分节内容已变化，请重新预览".into(),
-            ));
-        }
+    let (start_scalar, end_scalar, content_hash) = if super::chapter_files::is_key(&section_key) {
+        (0, content.text.chars().count(), content.hash)
+    } else {
+        let section = parse_source(&content.text)?
+            .sections
+            .into_iter()
+            .find(|section| section.key == section_key)
+            .ok_or_else(|| {
+                AppError::Conflict("import_conflict_stale: 来源分节已不存在，请重新预览".into())
+            })?;
+        (
+            section.start_scalar,
+            section.end_scalar,
+            section.content_hash,
+        )
+    };
+    if conflict
+        .source_hash
+        .as_ref()
+        .is_some_and(|hash| hash != &content_hash)
+    {
+        return Err(AppError::Conflict(
+            "import_conflict_stale: 来源分节内容已变化，请重新预览".into(),
+        ));
     }
     Ok(PreparedSource {
         text: content.text,
-        start_scalar: section.start_scalar,
-        end_scalar: section.end_scalar,
-        content_hash: section.content_hash.clone(),
+        start_scalar,
+        end_scalar,
+        content_hash,
     })
 }
 
