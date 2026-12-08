@@ -18,6 +18,7 @@ import { OutlineProgressPanel } from "./OutlineProgressPanel";
 import { PlotlineBoard } from "./PlotlineBoard";
 import { BriefForm } from "./StoryBriefForm";
 import { useStoryPlanningData } from "./useStoryPlanningData";
+import { useContinuityObjectNavigation } from "./useContinuityObjectNavigation";
 import "./storyPlanning.css";
 import "./storyPlanningBrief.css";
 import "./storyPlanningOutline.css";
@@ -46,23 +47,38 @@ interface StoryPlanningPanelProps extends CreativeModuleProps {
   initialTab?: PlanningTab;
 }
 
-export function StoryPlanningPanel({ projectId, projectName, archived, onNotice, switchModule, openManuscriptChapter, initialTab = "brief" }: StoryPlanningPanelProps) {
+export function StoryPlanningPanel({ projectId, projectName, archived, onNotice, switchModule, openManuscriptChapter, initialTab = "brief",
+  navigationRequest, onNavigationConsumed }: StoryPlanningPanelProps) {
   const [plotlineDirty, setPlotlineDirty] = useState(false);
   const [briefDirty, setBriefDirty] = useState(false);
   const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>(initialTab);
   const [outlineNodeId, setOutlineNodeId] = useState<string | null>(null);
+  const [plotlineId, setPlotlineId] = useState<string | null>(null);
   const { snapshot, chapters, volumes, volumeError, firstChapter, chapterOrderError, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
   useEffect(() => {
     setTab(initialTab);
     setBriefDirty(false);
     setPlotlineDirty(false); setOutlineDirty(false);
     setOutlineNodeId(null);
+    setPlotlineId(null);
   }, [projectId, initialTab]);
 
   const firstLoadFailed = Boolean(loadError) && snapshot === null;
   const staleRefreshFailed = Boolean(loadError) && snapshot !== null;
   const tabsLocked = briefDirty || plotlineDirty || outlineDirty;
+  useContinuityObjectNavigation({ moduleId: "storyPlanning", projectId, navigationRequest, onNavigationConsumed, onNotice,
+    ready: Boolean(snapshot) && !loading && !loadError, blocked: tabsLocked, selectedId: null,
+    locate: target => {
+      if (target.outlineNodeId && snapshot?.nodes.some(row => row.id === target.outlineNodeId && row.projectId === projectId)) {
+        setOutlineNodeId(target.outlineNodeId); setTab("outline"); return target.outlineNodeId;
+      }
+      if (target.plotlineId && snapshot?.plotlines.some(row => row.id === target.plotlineId && row.projectId === projectId)) {
+        setPlotlineId(target.plotlineId); setTab("plotlines"); return target.plotlineId;
+      }
+      return null;
+    },
+  });
   const writingLabel = firstChapter && openManuscriptChapter
     ? (archived ? "查看首章" : "打开首章继续写")
     : chapters.length === 0 && !archived ? "开始写作" : "打开正文";
@@ -181,6 +197,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
               <PlotlineBoard
                 key={projectId}
                 onDirtyChange={setPlotlineDirty}
+                initialPlotlineId={plotlineId} onPlotlineOpened={() => setPlotlineId(null)}
                 projectId={projectId}
                 snapshot={snapshot}
                 archived={archived}

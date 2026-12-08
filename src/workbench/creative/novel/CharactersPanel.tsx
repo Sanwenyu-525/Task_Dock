@@ -4,7 +4,7 @@
 //! 归档态所有写入口置灰并说明原因；失败可见 + 可重试；正文保存机制不受影响。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -29,11 +29,14 @@ import {
 } from "./types";
 import { ArchivedBanner, errorText, LoadError } from "./shared";
 import { RefSection } from "./RefSection";
+import { useNovelEntityNavigation } from "./useNovelEntityNavigation";
+import { LocatedEntityNotice } from "./LocatedEntityNotice";
 import { useNovelEntityEditor } from "./useNovelEntityEditor";
 import { characterEditorAdapter } from "./entityEditorAdapters";
 import { entityDeleteText } from "./entityDeleteText";
 import { useCharacterRelations } from "./useCharacterRelations";
 import { CharacterRelationsList } from "./CharacterRelationsList";
+import { CharacterProfileNavigation } from "./CharacterProfileNavigation";
 import { CharacterProfileFields } from "./CharacterProfileFields";
 import { CharacterResearchControls } from "./CharacterResearchControls";
 import { CharacterAdoptionHistory } from "./CharacterAdoptionHistory";
@@ -49,7 +52,7 @@ const EXTERNAL_KINDS = ["novel.character"];
 
 type Props = CreativeModuleProps & { openManuscriptChapter?: (chapterId: string | null) => void };
 
-export function CharactersPanel({ projectId, archived, onNotice, openManuscriptChapter }: Props) {
+export function CharactersPanel({ projectId, archived, onNotice, openManuscriptChapter, navigationRequest, onNavigationConsumed }: Props) {
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -203,18 +206,16 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
   const editorOpen = creating || selectedId !== null;
 
   const characterDirty = editor.dirty;
+  const navigation = useNovelEntityNavigation({
+    projectId, navigationRequest, onNavigationConsumed, onNotice, selectedId, moduleId: "characters",
+    recordId: navigationRequest?.target.moduleId === "characters" ? navigationRequest.target.characterId : undefined,
+    read: characterEditorAdapter.get, select: editor.select, reveal: () => setSearch(""),
+    blocked: characterDirty || saving || creating || relationBusy || Boolean(editor.problem || deleteTarget || removal),
+  });
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
     void loadCurrentCharacters();
   }, characterDirty || saving || creating || relationBusy);
 
-  const selectedIndex = selectedId
-    ? characters.findIndex((character) => character.id === selectedId)
-    : -1;
-  const prevCharacter = selectedIndex > 0 ? characters[selectedIndex - 1] : null;
-  const nextCharacter =
-    selectedIndex >= 0 && selectedIndex < characters.length - 1
-      ? characters[selectedIndex + 1]
-      : null;
   // 首次出场：取出场记录中最早创建的一条；无记录时显示「未设置」，不编造章节。
   const firstRef = useMemo(() => {
     if (entityRefs.length === 0) return null;
@@ -424,7 +425,8 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
           </div>
         }
       >
-        <div className="novel-detail" ref={detailRef}>
+        <div className="novel-detail" ref={detailRef} data-character-id={selectedId ?? undefined}>
+        <LocatedEntityNotice noun="人物" name={editor.row?.name ?? ""} navigation={navigation} openChapter={openManuscriptChapter} />
         {!editorOpen && saveError && <p className="novel-inline-error" role="alert">{saveError}</p>}
         {/*
           右侧只负责「当前人物详情」状态。集合为空 / 搜索无结果 / 列表失败
@@ -497,28 +499,7 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
                     ))}
                   </span>
                 </div>
-                {!creating && (
-                  <div className="novel-detail-nav">
-                    <button
-                      type="button"
-                      className="novel-btn-icon"
-                      aria-label="上一个人物"
-                      disabled={!prevCharacter}
-                      onClick={() => prevCharacter && selectCharacter(prevCharacter)}
-                    >
-                      <ChevronLeft size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="novel-btn-icon"
-                      aria-label="下一个人物"
-                      disabled={!nextCharacter}
-                      onClick={() => nextCharacter && selectCharacter(nextCharacter)}
-                    >
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                )}
+                {!creating && <CharacterProfileNavigation characters={characters} selectedId={selectedId} onSelect={selectCharacter} />}
               </div>
               <blockquote className={`cp-quote${draft.intro.trim() ? "" : " is-empty"}`}>
                 <span className="cp-quote-text">{draft.intro.trim() || "暂无一句话简介"}</span>

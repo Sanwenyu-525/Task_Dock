@@ -72,6 +72,7 @@ export interface SettingDetailProps {
    */
   refs: NovelEntityRef[];
   onRefsChange: (refs: NovelEntityRef[]) => void;
+  onOpenChapter?: (chapterId: string) => void;
   projectId: string;
   /** 归档项目 = 只读：`onEdit` 不得渲染为可用按钮，写操作全部置灰。 */
   archived: boolean;

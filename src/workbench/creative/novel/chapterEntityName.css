@@ -1,0 +1,13 @@
+button.chapter-context-entity-link {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.chapter-context-entity-link:hover,
+.chapter-context-entity-link:focus-visible { text-decoration: underline; }
+.chapter-context-entity-link:disabled { color: var(--text-secondary); cursor: default; }

@@ -183,7 +183,7 @@ export function ItemDetailView(props: SettingDetailProps) {
             disabled={archived}
             onNotice={onNotice}
             title="关联章节"
-            onRefsChange={onRefsChange}
+            onRefsChange={onRefsChange} onOpenChapter={props.onOpenChapter}
           />
         </>
       }

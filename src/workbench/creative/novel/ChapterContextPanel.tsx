@@ -10,23 +10,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
-  Bookmark,
-  CalendarClock,
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Flag,
   Loader2,
-  MapPin,
-  Package,
   Plus,
   RefreshCw,
-  Sparkles,
   Trash2,
-  UserRound,
 } from "lucide-react";
 
 import { LoadError, errorText } from "./shared";
+import { ChapterEntityName, type OpenChapterEntity } from "./ChapterEntityName";
 import { ChapterContextReferences, type ChapterContextReferencesProps } from "./ChapterContextReferences";
 import { CharacterAdoptionHistory } from "./CharacterAdoptionHistory";
 import { useChapterRefEditor, type ChapterRefAddInput } from "./useChapterRefEditor";
@@ -160,6 +154,7 @@ function truncate(text: string, max = 40): string {
 export interface ChapterContextPanelProps extends ChapterContextReferencesProps {
   /** 当前章节显示名（`卷名 / 章名`），用于面板标题与跨章节反馈。 */
   chapterLabel: string;
+  onOpenEntity?: OpenChapterEntity;
   archived: boolean;
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   /** 把本章资料计数回传给正文头部（人物 / 地点）。 */
@@ -176,7 +171,7 @@ export function ChapterContextPanel({
   active = true,
   onResumeWriting,
   researchSection,
-  onOpenThreadLink,
+  onOpenEntity, onOpenThreadLink,
 }: ChapterContextPanelProps) {
   // 渲染期推进作用域，让异步回调在 effect 之前也能判断自己是否过期。
   const scopeRef = useRef<PanelScope>({
@@ -497,31 +492,14 @@ export function ChapterContextPanel({
       isCharacter && ref.appearanceType
         ? APPEARANCE_TYPE_LABELS[ref.appearanceType as AppearanceType]
         : null;
-    const kindIcon = isCharacter ? (
-      <UserRound size={12} aria-hidden="true" />
-    ) : ref.entityKind === "location" ? (
-      <MapPin size={12} aria-hidden="true" />
-    ) : ref.entityKind === "faction" ? (
-      <Flag size={12} aria-hidden="true" />
-    ) : ref.entityKind === "event" ? (
-      <CalendarClock size={12} aria-hidden="true" />
-    ) : ref.entityKind === "item" ? (
-      <Package size={12} aria-hidden="true" />
-    ) : ref.entityKind === "ability" ? (
-      <Sparkles size={12} aria-hidden="true" />
-    ) : (
-      <Bookmark size={12} aria-hidden="true" />
-    );
     const notePreview = noteValue(ref);
     return (
       <li key={ref.id} className="chapter-context-row">
         {/* 第一行只放类型图标、名称与语义标签；排序/删除等操作下沉到备注行，
             名称不再被操作按钮挤占。 */}
         <div className="chapter-context-row-head">
-          <span className="chapter-context-kind-icon">{kindIcon}</span>
-          <span className="chapter-context-name" data-tip={ref.entityName}>
-            {ref.entityName || "（已删除）"}
-          </span>
+          <ChapterEntityName reference={ref} projectId={projectId} chapterId={scope.chapterId}
+            onOpen={onOpenEntity} disabled={!active || busy || refEditor.hasDrafts || !refEditor.refsReady || Boolean(refsError)} />
           {!isCharacter && (
             <span className="novel-chip novel-chip-sm">
               {WORLDVIEW_KIND_LABELS[ref.entityKind as WorldviewKind] ?? "设定"}

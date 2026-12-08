@@ -62,7 +62,7 @@ import {
   type NovelChapterSummary,
   type NovelVolume,
 } from "../lib/bridge";
-import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
+import { ChapterContextPanel, type ChapterContextPanelProps } from "./creative/novel/ChapterContextPanel";
 import { ChapterResearchHistory, ChapterResearchPanel } from "./creative/novel/ChapterResearchPanel";
 import { chapterResearchWriter } from "./creative/novel/chapterResearchManuscript";
 import { useManuscriptWritingFocus } from "./creative/novel/useManuscriptWritingFocus";
@@ -140,7 +140,7 @@ type DeleteTarget =
   | { kind: "chapter"; chapter: NovelChapterSummary }
   | { kind: "volume"; volume: NovelVolume };
 
-export interface NovelManuscriptPanelProps {
+export interface NovelManuscriptPanelProps extends Pick<ChapterContextPanelProps, "onOpenEntity"> {
   projectId: string;
   archived: boolean;
   onNotice: (kind: NoticeKind, text: string) => void;
@@ -203,7 +203,7 @@ export default function NovelManuscriptPanel({
   initialChapterId,
   onInitialChapterApplied,
   onOpenOutline,
-  onOpenThreadLink,
+  onOpenEntity, onOpenThreadLink,
   onOpenRevisions,
   issueReturn,
   immersiveMode = false,
@@ -2553,7 +2553,7 @@ export default function NovelManuscriptPanel({
               projectId={projectId}
               chapterId={selectedId}
               chapterLabel={inspectorChapterLabel}
-              onOpenThreadLink={onOpenThreadLink}
+              onOpenEntity={onOpenEntity} onOpenThreadLink={onOpenThreadLink}
               archived={archived}
               onNotice={onNotice}
               onCountsChange={setChapterCounts}

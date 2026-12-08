@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { novelChapterList, novelStoryPlanningSnapshot, novelTimelineSnapshot } from "../ipc";
+import { novelChapterList, novelVolumeList, novelStoryPlanningSnapshot, novelTimelineSnapshot } from "../ipc";
 import { novelScenePlanningSnapshot } from "../sceneIpc";
 import { projectNarrativeProviders, type NarrativeSourceData } from "./novelGraph.providers";
 import type { GraphNode } from "./novelGraph.project";
 import { useNovelGraphSources } from "./useNovelGraphSources";
 
 vi.mock("../ipc", () => ({
-  novelChapterList: vi.fn(), novelStoryPlanningSnapshot: vi.fn(), novelTimelineSnapshot: vi.fn(),
+  novelChapterList: vi.fn(), novelVolumeList: vi.fn(), novelStoryPlanningSnapshot: vi.fn(), novelTimelineSnapshot: vi.fn(),
 }));
 vi.mock("../sceneIpc", () => ({ novelScenePlanningSnapshot: vi.fn() }));
 
@@ -64,6 +64,7 @@ describe("independent source requests", () => {
     vi.resetAllMocks();
     vi.mocked(novelScenePlanningSnapshot).mockImplementation(async (id) => scenes(id));
     vi.mocked(novelChapterList).mockResolvedValue({ chapters: [], truncated: false });
+    vi.mocked(novelVolumeList).mockResolvedValue({ volumes: [], truncated: false });
     vi.mocked(novelStoryPlanningSnapshot).mockResolvedValue({ brief: null, nodes: [], plotlines: [], nodePlotlines: [] });
     vi.mocked(novelTimelineSnapshot).mockResolvedValue({ events: [], relations: [], eventLinks: [], presentations: [] });
   });

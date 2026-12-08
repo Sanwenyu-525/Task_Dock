@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { novelChapterList, novelStoryPlanningSnapshot, novelTimelineSnapshot } from "../ipc";
+import { novelChapterList, novelVolumeList, novelStoryPlanningSnapshot, novelTimelineSnapshot } from "../ipc";
+import { readNovelDirectory } from "../readNovelDirectory";
 import { novelScenePlanningSnapshot } from "../sceneIpc";
 import { errorText } from "../shared";
 import { NARRATIVE_SOURCES, type NarrativeSource, type NarrativeSourceData } from "./novelGraph.providers";
@@ -15,9 +16,12 @@ function baseline(project: string): Scope {
     scene: { state: "idle" }, timeline: { state: "idle" }, story: { state: "idle" }, chapter: { state: "idle" },
   } };
 }
-const readers: { [K in NarrativeSource]: (projectId: string) => Promise<NarrativeSourceData[K]> } = {
+const readers: { [K in NarrativeSource]: (projectId: string, isCurrent: () => boolean) => Promise<NarrativeSourceData[K]> } = {
   scene: novelScenePlanningSnapshot, timeline: novelTimelineSnapshot,
-  story: novelStoryPlanningSnapshot, chapter: novelChapterList,
+  story: novelStoryPlanningSnapshot,
+  chapter: async (projectId, isCurrent) => ({
+    ...await readNovelDirectory(projectId, novelChapterList, novelVolumeList, isCurrent), truncated: false,
+  }),
 };
 
 function validate<K extends NarrativeSource>(key: K, input: NarrativeSourceData[K]) {
@@ -45,7 +49,7 @@ export function useNovelGraphSources(projectId: string, enabled: boolean) {
       ? { ...previous, status: { ...previous.status, [key]: { state: "loading", truncated: previous.status[key].truncated } } }
       : previous);
     try {
-      const value = validate(key, await readers[key](request.projectId));
+      const value = validate(key, await readers[key](request.projectId, current));
       if (!current()) return;
       const truncated = key === "chapter" && Boolean((value as NarrativeSourceData["chapter"]).truncated);
       setStored((previous) => current() && previous.project === request.projectId

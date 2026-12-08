@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   novelCharacterRelationList: vi.fn(),
   novelEntityRefList: vi.fn(),
   novelChapterList: vi.fn(),
+  novelVolumeList: vi.fn(),
   novelStoryPlanningSnapshot: vi.fn(),
   novelTimelineSnapshot: vi.fn(),
   novelScenePlanningSnapshot: vi.fn(),
@@ -195,6 +196,7 @@ beforeEach(() => {
   api.novelCharacterRelationList.mockResolvedValue(relationPage(RELATIONS));
   api.novelEntityRefList.mockResolvedValue(defaultRefs());
   api.novelChapterList.mockResolvedValue({chapters: [], truncated: false});
+  api.novelVolumeList.mockResolvedValue({volumes: [], truncated: false});
   api.novelStoryPlanningSnapshot.mockResolvedValue({nodes: [], plotlines: [], nodePlotlines: []});
   api.novelTimelineSnapshot.mockResolvedValue({events: [], relations: [], presentations: [], eventLinks: []});
   api.novelScenePlanningSnapshot.mockResolvedValue({scenes: [], links: []});
@@ -279,23 +281,6 @@ describe("SettingsGraphPanel", () => {
     fireEvent.click(within(detail).getByRole("button", { name: "打开对应模块" }));
     expect(switchModule).toHaveBeenCalledWith("scenePlanning");
     expect(within(detail).getByText(/不会自动定位/)).toBeTruthy();
-  });
-
-  it("已有正文导航时定位实际章节 ID，不把图谱命名空间当作业务 ID", async () => {
-    api.novelChapterList.mockResolvedValue({ chapters: [{id: "chapter-real", projectId: "p1", title: "正文真章节"}], truncated: false });
-    api.novelStoryPlanningSnapshot.mockResolvedValue({ nodes: [
-      { id: "outline-1", projectId: "p1", title: "大纲", targetChapterId: "chapter-real" },
-    ], plotlines: [], nodePlotlines: [] });
-    const jump = vi.fn();
-    const switchModule = vi.fn();
-    render(<SettingsGraphPanel {...props({ switchModule })} openManuscriptChapter={jump} />);
-    const network = await screen.findByRole("group", { name: NETWORK });
-    fireEvent.click(screen.getByRole("checkbox", { name: "加载叙事来源" }));
-    fireEvent.click(await within(network).findByRole("button", { name: /^章节 正文真章节/ }));
-    const detail = screen.getByTestId("graph-detail");
-    fireEvent.click(within(detail).getByRole("button", { name: "定位正文中的章节" }));
-    expect(jump).toHaveBeenCalledWith("chapter-real");
-    expect(switchModule).not.toHaveBeenCalled();
   });
 
   it("路径默认遵守方向，反向探索仅在明确切换后标记显示", async () => {

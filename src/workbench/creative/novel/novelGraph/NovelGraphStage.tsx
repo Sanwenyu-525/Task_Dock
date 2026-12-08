@@ -12,9 +12,10 @@ interface Props {
   onSelectEdge: (id: string) => void;
   renderKind: (node: GraphNode) => ReactNode;
   kindLabel: (node: GraphNode) => string;
+  contextById: Map<string, string>;
 }
 
-export function NovelGraphStage({ nodes, edges, selectedId, selectedEdgeId, onSelect, onSelectEdge, renderKind, kindLabel }: Props) {
+export function NovelGraphStage({ nodes, edges, selectedId, selectedEdgeId, onSelect, onSelectEdge, renderKind, kindLabel, contextById }: Props) {
   // The overview must fit hundreds of cards; document-editor zoom limits are independent.
   const minZoom = 0.04;
   const { viewport, setViewport, zoomBy } = useGraphViewport({ minZoom });
@@ -104,14 +105,15 @@ export function NovelGraphStage({ nodes, edges, selectedId, selectedEdgeId, onSe
       {nodes.map((node) => {
         const pos = layout.positions.get(node.id);
         if (!pos) return null;
+        const context = contextById.get(node.id);
         return <button key={node.id} type="button" ref={(el) => { if (el) nodeElements.current.set(node.id, el); else nodeElements.current.delete(node.id); }}
           className="novel-global-node" style={{ left: pos.x, top: pos.y }}
-          aria-label={`${kindLabel(node)} ${node.label}${node.sub ? `，${node.sub}` : ""}`}
+          aria-label={`${kindLabel(node)} ${node.label}${node.sub ? `，${node.sub}` : ""}${context ? `，${context}` : ""}`}
           aria-pressed={selectedId === node.id} title={node.label}
           onMouseEnter={() => setHovered(node.id)} onMouseLeave={() => setHovered(null)}
           onClick={() => onSelect(node.id)} onKeyDown={(event) => keyNode(event, node.id)}>
           {renderKind(node)}
-          <span><strong>{node.label}</strong><small>{node.sub}</small></span>
+          <span><strong>{node.label}</strong><small>{[node.sub, context].filter(Boolean).join(" · ")}</small></span>
         </button>;
       })}
     </GraphCanvas>

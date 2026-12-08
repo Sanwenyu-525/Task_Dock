@@ -17,7 +17,10 @@ export interface NarrativeSourceData {
   scene: NovelScenePlanningSnapshot;
   timeline: NovelTimelineSnapshot;
   story: NovelStoryPlanningSnapshot;
-  chapter: { chapters: NovelChapterSummary[]; truncated: boolean };
+  chapter: {
+    chapters: NovelChapterSummary[]; truncated: boolean;
+    volumes?: Array<{ id: string; projectId: string; title: string }>;
+  };
 }
 
 type NarrativeKind = Extract<GraphNodeKind, "scene" | "timeline_event" | "outline_node" | "plotline" | "chapter">;
@@ -68,8 +71,10 @@ export function projectNarrativeProviders(
     ...(data.timeline?.presentations ?? []).filter(belongs).map(p => p.chapterId),
     ...(data.story?.nodes ?? []).filter(belongs).map(n => n.targetChapterId),
   ]);
+  const volumeNames = new Map((data.chapter?.volumes ?? []).filter(belongs).map(v => [v.id, v.title]));
   for (const c of data.chapter?.chapters ?? []) {
-    if (linkedChapters.has(c.id)) add("chapter", c, c.title, "章节", "");
+    const context = c.volumeId === null ? "未分卷" : volumeNames.get(c.volumeId)?.trim() || "卷名暂未提供";
+    if (linkedChapters.has(c.id)) add("chapter", c, c.title, "章节", context);
   }
 
   for (const s of data.scene?.scenes ?? []) {

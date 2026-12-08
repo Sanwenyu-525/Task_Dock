@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CreativeModuleProps, CreativeNavigationTarget } from "../types";
 
-type ObjectModule = "threads" | "timeline" | "scenePlanning" | "worldview";
+type ObjectModule = "threads" | "timeline" | "scenePlanning" | "worldview" | "characters" | "storyPlanning";
 type ObjectTargets = { [Module in ObjectModule]: Extract<CreativeNavigationTarget, { moduleId: Module }> };
 type ObjectTarget<M extends ObjectModule> = ObjectTargets[M];
 
@@ -57,6 +57,6 @@ export function useContinuityObjectNavigation<M extends ObjectModule>({
   }, [moduleId, projectId, navigationRequest, onNavigationConsumed, onNotice, ready, blocked, locate]);
 
   const activeLocation = location?.projectId === projectId && location.selectionId === selectedId ? location : null;
-  const back = activeLocation?.target.returnTo;
+  const back = activeLocation && "returnTo" in activeLocation.target ? activeLocation.target.returnTo : undefined;
   return { activeLocation, returnToFinding: back && navigateTo ? () => navigateTo(back) : undefined };
 }

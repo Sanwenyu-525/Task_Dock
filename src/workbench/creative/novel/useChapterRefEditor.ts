@@ -169,7 +169,7 @@ export function useChapterRefEditor({ projectId, chapterId, chapterLabel, archiv
     load, addRef, updateRef, commitNote, removeRef, moveRef, setNote, discardNote,
     noteValue: (ref: NovelEntityRef) => notes[ref.id]?.value ?? ref.note,
     noteConflict: (ref: NovelEntityRef) => Boolean(notes[ref.id] && validRevision(snapshot?.revision) && notes[ref.id].revision !== snapshot.revision),
-    hasNoteDraft: (id: string) => Boolean(notes[id]),
+    hasNoteDraft: (id: string) => Boolean(notes[id]), hasDrafts: Object.keys(notes).length > 0,
     orphanNotes: Object.entries(notes).filter(([id]) => !refs.some((ref) => ref.id === id)),
   };
 }

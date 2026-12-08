@@ -116,6 +116,18 @@ beforeEach(() => {
   api.novelVolumeList.mockResolvedValue({ volumes: [], truncated: false });
 });
 
+it.each(["outline", "plotline"] as const)("从图谱按 ID 打开第二份同名 %s 记录", async (kind) => {
+  const nodes = ["a", "b"].map((id, index) => makeNode(id, null, index, { title: "同名节点", summary: `大纲 ${id}` }));
+  const plotlines = nodes.map(node => ({ id: node.id, projectId: "p1", name: "同名主线", kind: "main" as const,
+    coreQuestion: "", summary: `剧情线 ${node.id}`, status: "planned" as const, sortOrder: node.sortOrder, createdAt: "t", updatedAt: "t" }));
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot({ nodes, plotlines, plotlineRevision: 1 }));
+  const onNavigationConsumed = vi.fn();
+  renderPanel(true, { navigationRequest: { id: "open-b", createdAt: Date.now(), target: kind === "outline"
+    ? { moduleId: "storyPlanning", outlineNodeId: "b" } : { moduleId: "storyPlanning", plotlineId: "b" } }, onNavigationConsumed });
+  expect(await screen.findByDisplayValue(kind === "outline" ? "大纲 b" : "剧情线 b")).toBeTruthy();
+  expect(onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("open-b");
+});
+
 it("企划按分卷与卷内顺序直接打开首章，不取最近编辑或列表首项", async () => {
   const openManuscriptChapter = vi.fn();
   api.novelVolumeList.mockResolvedValue({ volumes: [{ id: "v2", sortOrder: 1 }, { id: "v1", sortOrder: 0 }] });

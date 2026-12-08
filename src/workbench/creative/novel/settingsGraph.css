@@ -660,18 +660,6 @@
   margin-bottom: var(--space-1-5);
 }
 
-.novel-graph-refs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.novel-graph-refs-item {
-  color: var(--text-secondary);
-}
-
 /* ── 窄容器降级（容器查询，不写视口断点） ───────────────────────────── */
 
 @container ui-page (max-width: 1100px) {

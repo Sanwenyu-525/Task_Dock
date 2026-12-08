@@ -18,10 +18,10 @@
 | 连续性 | `ContinuityPanel` | `ContinuityPanel.test.tsx`、`novel-continuity-flow.mjs`。未执行 |
 | 故事规划 | `StoryPlanningPanel` 的企划、大纲、主支线三个子视图 | `StoryPlanningPanel.test.tsx`、brief 和 daily 分项。未执行 |
 | 时间线 | `TimelinePanel` 列表、泳道、时间轴 | `TimelinePanel.state.test.tsx`、`timelineAxis.test.tsx`。未执行 |
-| 人物 | `CharactersPanel` | `CharactersPanel.test.tsx` 及 navigation/research。未执行 |
+| 人物 | `CharactersPanel` | 已核对同名人物、正文引用、键盘焦点及返回来源章节。见[图谱与写作位置](05-实施路线与验收标准.md#图谱与写作位置)。 |
 | 人物弧光 | `CharacterArcPanel` | `CharacterArcPanel.test.tsx`。未执行 |
-| 世界观 | `WorldviewPanel` 六类详情 | `WorldviewPanel.test.tsx`、各类型详情测试。未执行 |
-| 图谱 | `SettingsGraphPanel` 三种视图、节点与边 | `SettingsGraphPanel.test.tsx`。已识别精确定位缺陷，运行未执行 |
+| 世界观 | `WorldviewPanel` 六类详情 | 已从图谱进入六类设定并经各自引用回到正文。见[图谱与写作位置](05-实施路线与验收标准.md#图谱与写作位置)。 |
+| 图谱 | `SettingsGraphPanel` 三种视图 | 组件验证三视图的同名识别。桌面经全局关系网络打开人物、世界观和叙事对象，见[图谱与写作位置](05-实施路线与验收标准.md#图谱与写作位置)。 |
 | 伏笔 | `StoryThreadPanel` | `StoryThreadPanel.test.tsx`。未执行 |
 | 写作事项 | `GenericItemsPanel` | `GenericItemsPanel.test.tsx`。未执行 |
 | 任务关联 | `ProjectTaskLinksPanel` | `ProjectTaskLinksPanel.test.tsx`。未执行 |

@@ -1,0 +1,17 @@
+.novel-graph-refs {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-graph-refs .novel-graph-cell-link {
+  display: inline;
+  color: var(--accent);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.novel-graph-refs-item {
+  color: var(--text-secondary);
+}

@@ -10,6 +10,8 @@ export function manuscriptObjectNavigation(projectId: string,
   navigate: (target: CreativeNavigationTarget) => void) {
   const origin = source?.projectId === projectId ? source : null;
   return {
+    onOpenEntity: (fromChapterId: string, type: "character" | "worldview", id: string) => navigate(type === "character"
+      ? { moduleId: "characters", characterId: id, fromChapterId } : { moduleId: "worldview", entryId: id, fromChapterId }),
     onOpenThreadLink: (fromChapterId: string, threadLinkId: string) => navigate({ moduleId: "threads", threadLinkId, fromChapterId }),
     onOpenRevisions: (chapterId: string) => navigate({ moduleId: "revisions", chapterId,
       ...(origin?.chapterId === chapterId ? { returnTo: origin.target } : {}) }),

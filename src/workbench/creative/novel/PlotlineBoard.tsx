@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Plus, Route, Trash2 } from "lucide-react";
 import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
@@ -21,6 +22,7 @@ export function PlotlineBoard({
   refresh,
   onNotice,
   onDirtyChange,
+  initialPlotlineId, onPlotlineOpened,
 }: {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
@@ -28,6 +30,7 @@ export function PlotlineBoard({
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
   onDirtyChange?: (dirty: boolean) => void;
+  initialPlotlineId?: string | null; onPlotlineOpened?: () => void;
 }) {
   const {
     plotlines, selected, selectedId, creating, draft, setDraft, errors, saving, saveError,
@@ -36,6 +39,13 @@ export function PlotlineBoard({
   } = usePlotlineEditor({ projectId, snapshot, archived, refresh, onNotice, onDirtyChange });
   const nodeCount = (id: string) => snapshot.nodePlotlines.filter((link) => link.plotlineId === id).length;
   const blocked = archived || saving || missingVersion;
+  useEffect(() => {
+    if (!initialPlotlineId || dirty || saving || conflict) return;
+    const row = plotlines.find(item => item.id === initialPlotlineId && item.projectId === projectId);
+    if (row) select(row);
+    else onNotice("info", "当前项目已找不到这条剧情线。");
+    onPlotlineOpened?.();
+  }, [initialPlotlineId, dirty, saving, conflict, plotlines, projectId, select, onNotice, onPlotlineOpened]);
 
   return (
     <div className="novel-planning-body">

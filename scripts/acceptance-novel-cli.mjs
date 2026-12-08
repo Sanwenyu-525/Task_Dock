@@ -1,5 +1,4 @@
 /** 真实 CLI / SQLite / Tauri WebView2 联合验收。用法：node scripts/acceptance-novel-cli.mjs --help */
-import "./acceptance/isolated-desktop-entry.mjs";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -26,13 +25,14 @@ import { verifyNovelTextExports } from "./acceptance/novel-text-exports.mjs";
 import { verifyNovelNotesRetrieval } from "./acceptance/novel-notes-retrieval.mjs";
 import { verifyNovelCandidateLifecycle } from "./acceptance/novel-candidate-lifecycle.mjs";
 import { verifyDailyWriting } from "./acceptance/novel-daily-writing.mjs";
+import { runGraphLocation } from "./acceptance/novel-graph-location-run.mjs";
 
 const { values } = parseArgs({ options: {
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, "embedded-cli": { type: "boolean" },
   "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
   "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" },
-  "project-resources-only": { type: "boolean" },
+  "project-resources-only": { type: "boolean" }, "graph-location-only": { type: "boolean" },
   "writing-activity-only": { type: "boolean" },
   "file-research-only": { type: "boolean" },
   "overview-layout-only": { type: "boolean" }, "revision-flow-only": { type: "boolean" },
@@ -63,10 +63,14 @@ if (values.help) {
   console.log("--file-research-only 从正文的本书资料记下摘录和作者结论，到企划采纳并重开回查原文件。");
   console.log("--embedded-cli 使用当前 Debug 桌面程序的 --cli 无头入口；独立 CLI 程序使用 --cli <taskdock.exe>。");
   console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
+  console.log("--graph-location-only 验证图谱对象精准打开、同名双卷章节、原章返回与正常重开，允许省略 --cli。");
   process.exit(0);
 }
+await import("./acceptance/isolated-desktop-entry.mjs");
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "review-workflow-only", "continuity-flow-only", "continuity-observations-only", "continuity-review-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only", "object-research-only", "writing-activity-only", "file-research-only"];
+const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "review-workflow-only", "continuity-flow-only", "continuity-observations-only", "continuity-review-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only", "object-research-only", "writing-activity-only", "file-research-only", "graph-location-only"];
+assert(!values["graph-location-only"] || !Object.entries(values).some(([mode, enabled]) =>
+  enabled && mode.endsWith("-only") && mode !== "graph-location-only"), "--graph-location-only 必须单独选择");
 assert(!(values.cli && values["embedded-cli"]), "--cli 和 --embedded-cli 只能选一个");
 assert(values.gui && values.origin && (values.cli || values["embedded-cli"] || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；此模式还需要 CLI 入口");
 const origin = new URL(values.origin);
@@ -256,8 +260,14 @@ function cli(...args) {
 }
 
 function readDb(sql, ...bindings) {
+  return readDatabase("get", sql, bindings);
+}
+function readAll(sql, ...bindings) {
+  return readDatabase("all", sql, bindings);
+}
+function readDatabase(method, sql, bindings) {
   const db = new DatabaseSync(database, { readOnly: true });
-  try { return db.prepare(sql).get(...bindings); }
+  try { return db.prepare(sql)[method](...bindings); }
   finally { db.close(); }
 }
 
@@ -308,7 +318,7 @@ async function launchDev() {
     return (await listTargets(port).catch(() => [])).length > 0;
   }, "隔离 Dev 实例的 CDP", 60000);
   browser = await connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
-  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["review-workflow-only"] || values["continuity-flow-only"] || values["continuity-observations-only"] || values["continuity-review-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"] || values["character-adoptions-only"] || values["chapter-research-only"] || values["object-research-only"]) {
+  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["review-workflow-only"] || values["continuity-flow-only"] || values["continuity-observations-only"] || values["continuity-review-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"] || values["character-adoptions-only"] || values["chapter-research-only"] || values["object-research-only"] || values["graph-location-only"]) {
     const listen = (page) => {
       page.on("pageerror", (error) => pageLog.push({ event: "pageerror", message: String(error) }));
       page.on("console", (message) => {
@@ -333,7 +343,7 @@ async function launchDev() {
 }
 
 /** 只结束本脚本持有的隔离实例，等待真实退出，再以原数据库启动下一进程。 */
-async function restartWorkspace({ graceful = false } = {}) {
+async function restartWorkspace({ graceful = false, projectId = null } = {}) {
   const previous = gui;
   assert(previous?.pid && previous.exitCode === null && previous.signalCode === null, "重启前本轮 Dev 子进程必须仍在运行");
   if (graceful) await workspace.evaluate(() => window.__TAURI_INTERNALS__.invoke("quit_app"));
@@ -345,9 +355,9 @@ async function restartWorkspace({ graceful = false } = {}) {
   workspace = undefined;
   const next = await launchDev();
   assert.notEqual(gui.pid, previous.pid, "必须创建新进程，不能以页面 reload 冒充重启");
-  workspace = await openWorkspace(next, null);
+  workspace = await openWorkspace(next, projectId);
   const restart = { previousPid: previous.pid, pid: gui.pid, previousExitCode: previous.exitCode,
-    previousSignal: previous.signalCode, dataDir, database, restartedAt: new Date().toISOString() };
+    previousSignal: previous.signalCode, dataDir, database, projectId, restartedAt: new Date().toISOString() };
   (evidence.restarts ??= []).push(restart);
   return { workspace, ...restart };
 }
@@ -420,6 +430,9 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["graph-location-only"]) return runGraphLocation({ dev, evidence, runDir, digest, check, visible, until, button,
+    read: readAll, getWorkspace: () => workspace, openProject: async id => { workspace = await openWorkspace(dev, id); },
+    restart: () => restartWorkspace({ graceful: true, projectId: evidence.projectId }) });
   if (values["project-resources-only"]) {
     const { seedProjectResources, verifyProjectResources } = await import("./acceptance/novel-project-resources.mjs");
     const fixture = await seedProjectResources(dev.mainPage, { runDir });

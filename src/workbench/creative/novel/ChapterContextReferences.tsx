@@ -18,7 +18,7 @@ export function ChapterContextReferences({ projectId, chapterId, active = true, 
   return <>
     <ChapterOutlineReference projectId={projectId} chapterId={chapterId} active={active} onResumeWriting={onResumeWriting} />
     {researchSection}
-    {active && onOpenThreadLink && <ChapterThreadReferences key={JSON.stringify([projectId, chapterId])}
+    {active && onOpenThreadLink && <ChapterThreadReferences key={JSON.stringify(["threads", projectId, chapterId])}
       projectId={projectId} chapterId={chapterId} onOpen={onOpenThreadLink} />}
   </>;
 }

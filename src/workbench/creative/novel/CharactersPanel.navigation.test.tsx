@@ -41,6 +41,30 @@ afterEach(cleanup);
 
 const openCharacter = (name: string) => screen.findByRole("button", { name: `打开「${name}」的人物档案` });
 
+it("从正文按 ID 打开分页外的同名人物，键盘定位后可返回来源章", async () => {
+  api.novelCharacterGet.mockResolvedValue({ character: { ...charB, name: charA.name } });
+  const onNavigationConsumed = vi.fn();
+  render(<CharactersPanel {...props} onNavigationConsumed={onNavigationConsumed} navigationRequest={{
+    id: "source-request", createdAt: Date.now(), target: { moduleId: "characters", characterId: charB.id, fromChapterId: "source-chapter" },
+  }} />);
+  const back = await screen.findByRole("button", { name: "返回来源章节" });
+  expect(document.querySelector("[data-character-id]")?.getAttribute("data-character-id")).toBe(charB.id);
+  expect(document.activeElement).toBe(screen.getByRole("group", { name: "关联档案定位" }));
+  fireEvent.click(back);
+  expect(props.openManuscriptChapter).toHaveBeenCalledWith("source-chapter");
+  expect(onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("source-request");
+});
+
+it("换作品后迟到的图谱档案请求不能选中旧人物", async () => {
+  let finish!: (value: { character: typeof charB }) => void;
+  api.novelCharacterGet.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const view = render(<CharactersPanel {...props} navigationRequest={{ id: "open", createdAt: Date.now(),
+    target: { moduleId: "characters", characterId: charB.id } }} />);
+  view.rerender(<CharactersPanel {...props} projectId="p2" />);
+  await act(async () => { finish({ character: charB }); });
+  expect(screen.queryByDisplayValue(charB.name)).toBeNull();
+});
+
 async function openFirstListed() {
   fireEvent.click(await screen.findByText(charA.name));
   return openCharacter(charB.name);

@@ -35,7 +35,8 @@ import {
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
 import { RefSection } from "./RefSection";
 import { useNovelEntityEditor } from "./useNovelEntityEditor";
-import { useWorldviewContinuityNavigation } from "./useWorldviewContinuityNavigation";
+import { useNovelEntityNavigation } from "./useNovelEntityNavigation";
+import { LocatedEntityNotice } from "./LocatedEntityNotice";
 import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchControls";
 import { WorldviewEntryList, WORLDVIEW_KIND_ICONS as KIND_STAT_ICONS } from "./WorldviewEntryList";
 import { worldviewEditorAdapter } from "./entityEditorAdapters";
@@ -103,6 +104,7 @@ interface WorldviewPanelProps extends CreativeModuleProps {
    * （location 走既有三栏骨架，faction/item/ability/event 走各自 DetailView）。
    */
   kindContext?: WorldviewKind;
+  openManuscriptChapter?: (id: string) => void;
 }
 
 export function WorldviewPanel({
@@ -112,7 +114,7 @@ export function WorldviewPanel({
   navigationRequest,
   onNavigationConsumed,
   navigateTo,
-  locationContext = false,
+  openManuscriptChapter, locationContext = false,
   kindContext,
 }: WorldviewPanelProps) {
   /** 入口锁定类型：kindContext 优先，locationContext 等价于 kindContext="location"。 */
@@ -369,8 +371,10 @@ export function WorldviewPanel({
   const detailEntry = editor.row;
   const effectiveKind: KindFilter = fixedKind ?? kindFilter;
   const worldviewDirty = editor.dirty;
-  const navigation = useWorldviewContinuityNavigation({
-    projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice, selectedId, fixedKind,
+  const navigation = useNovelEntityNavigation({
+    projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice, selectedId,
+    moduleId: "worldview", recordId: navigationRequest?.target.moduleId === "worldview" ? navigationRequest.target.entryId : undefined,
+    read: worldviewEditorAdapter.get, accept: entry => !fixedKind || entry.kind === fixedKind,
     blocked: worldviewDirty || saving || creating || Boolean(editor.problem) || Boolean(deleteTarget),
     select: editor.select,
     reveal: entry => {
@@ -500,7 +504,7 @@ export function WorldviewPanel({
           relations: [],
           relationsLoaded: false,
           refs: entryRefs,
-          onRefsChange: setEntryRefs,
+          onRefsChange: setEntryRefs, onOpenChapter: openManuscriptChapter,
           projectId,
           archived,
           onNotice,
@@ -628,7 +632,7 @@ export function WorldviewPanel({
               disabled={archived}
               onNotice={onNotice}
               title="关联章节"
-              onRefsChange={setEntryRefs}
+              onRefsChange={setEntryRefs} onOpenChapter={openManuscriptChapter}
             />
           </>
         }
@@ -707,7 +711,7 @@ export function WorldviewPanel({
             disabled={archived}
             onNotice={onNotice}
             title="关联章节"
-            onRefsChange={setEntryRefs}
+            onRefsChange={setEntryRefs} onOpenChapter={openManuscriptChapter}
           />
         }
       />
@@ -998,16 +1002,7 @@ export function WorldviewPanel({
       >
         <div className="novel-detail novel-wvo-detail" ref={detailRef} data-worldview-entry-id={selectedId ?? undefined}>
         {archived && <ArchivedBanner />}
-        {navigation.activeLocation && (
-          <div className="novel-form-actions" ref={navigation.focusRef} tabIndex={-1} role="group" aria-label="连续性世界观证据">
-            <span role="status">已定位世界观条目「{detailEntry?.name}」</span>
-            {navigation.returnToFinding && (
-              <button type="button" className="novel-btn-ghost" disabled={navigation.blocked} onClick={navigation.returnToFinding}>
-                返回连续性发现
-              </button>
-            )}
-          </div>
-        )}
+        <LocatedEntityNotice noun="世界观条目" name={detailEntry?.name ?? ""} navigation={navigation} openChapter={openManuscriptChapter} />
 
         {/*
           右侧只负责「当前条目详情」状态：集合为空 / 筛选无结果 / 列表失败
@@ -1191,7 +1186,7 @@ export function WorldviewPanel({
                 disabled={archived}
                 onNotice={onNotice}
                 title="关联章节"
-                onRefsChange={setEntryRefs}
+                onRefsChange={setEntryRefs} onOpenChapter={openManuscriptChapter}
               />
             )}
           </>
