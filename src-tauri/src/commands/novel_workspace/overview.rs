@@ -26,9 +26,9 @@ pub fn novel_overview_stats_in_conn(
         Ok(conn.query_row(sql, params![project_id], |row| row.get::<_, i64>(0))?)
     };
     let volumes = count("SELECT COUNT(*) FROM novel_volumes WHERE project_id = ?1")?;
-    let chapters = count("SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1")?;
+    let chapters = count("SELECT COUNT(*) FROM novel_active_chapters WHERE project_id = ?1")?;
     let words =
-        count("SELECT COALESCE(SUM(word_count), 0) FROM novel_chapters WHERE project_id = ?1")?;
+        count("SELECT COALESCE(SUM(word_count), 0) FROM novel_active_chapters WHERE project_id = ?1")?;
     let characters = count("SELECT COUNT(*) FROM novel_characters WHERE project_id = ?1")?;
     let worldviews = count("SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1")?;
     let locations = conn.query_row(
@@ -39,7 +39,7 @@ pub fn novel_overview_stats_in_conn(
     let last_chapter: Option<NovelLastChapter> = conn
         .query_row(
             "SELECT c.id, c.title, COALESCE(v.title, ''), c.word_count, c.updated_at
-             FROM novel_chapters c
+             FROM novel_active_chapters c
              LEFT JOIN novel_volumes v ON v.id = c.volume_id AND v.project_id = c.project_id
              WHERE c.project_id = ?1
              ORDER BY c.updated_at DESC, c.id DESC
@@ -58,7 +58,7 @@ pub fn novel_overview_stats_in_conn(
         .optional()?;
     // julianday 支持带时区偏移的 ISO8601，和 updated_at 的存储格式一致。
     let (recent_chapters, recent_words): (i64, i64) = conn.query_row(
-        "SELECT COUNT(*), COALESCE(SUM(word_count), 0) FROM novel_chapters
+        "SELECT COUNT(*), COALESCE(SUM(word_count), 0) FROM novel_active_chapters
          WHERE project_id = ?1 AND julianday(updated_at) >= julianday('now', '-7 days')",
         params![project_id],
         |row| Ok((row.get(0)?, row.get(1)?)),

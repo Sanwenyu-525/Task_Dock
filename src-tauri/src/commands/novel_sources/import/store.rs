@@ -55,7 +55,7 @@ pub(super) fn verify_plan_against_db(
                     ));
                 }
                 let same_title: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1 AND title = ?2
+                    "SELECT COUNT(*) FROM novel_active_chapters WHERE project_id = ?1 AND title = ?2
                      AND (?3 = 0 OR volume_id IS ?4)",
                     params![
                         project_id,
@@ -72,6 +72,8 @@ pub(super) fn verify_plan_against_db(
                 }
             }
             "update" | "link" => {
+                let chapter_id = item.chapter_id.as_deref().unwrap_or_default();
+                ensure_source_sync_allowed(conn, project_id, chapter_id)?;
                 let chapter = conn
                     .query_row(
                         "SELECT content_sha256 FROM novel_chapters
@@ -90,7 +92,7 @@ pub(super) fn verify_plan_against_db(
                     && has_other_current_source(
                         conn,
                         project_id,
-                        item.chapter_id.as_deref().unwrap_or_default(),
+                        chapter_id,
                         &item.file_id,
                         &item.section_key,
                     )?
@@ -175,6 +177,7 @@ pub(super) fn upsert_provenance(
     section: &CachedSection,
     chapter_hash: &str,
 ) -> AppResult<()> {
+    ensure_source_sync_allowed(conn, project_id, chapter_id)?;
     let now = now_iso();
     let existing: Option<String> = conn
         .query_row(
@@ -269,12 +272,42 @@ pub(super) fn query_provenance_hashes(
     .map_err(AppError::from)
 }
 
+fn ensure_source_sync_allowed(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    chapter_id: &str,
+) -> AppResult<()> {
+    if !super::source_sync_allowed(conn, project_id, chapter_id)? {
+        return Err(AppError::Conflict("合章已暂停原文件同步，请保留现稿".into()));
+    }
+    Ok(())
+}
+
+pub(super) fn merged_source_sections(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    file_id: &str,
+    relative_path: &str,
+) -> AppResult<std::collections::HashSet<String>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT p.section_key FROM novel_chapter_source_provenance p
+         WHERE p.project_id=?1 AND p.sync_block_reason='chapter_merge'
+           AND (p.source_file_id=?2 OR (p.relative_path=?3 AND NOT EXISTS(
+               SELECT 1 FROM novel_source_files f
+               JOIN novel_source_root_settings r ON r.id=f.root_id AND r.project_id=p.project_id
+               WHERE f.id=p.source_file_id AND f.project_id=p.project_id
+           )))",
+    )?;
+    let sections = statement.query_map(params![project_id, file_id, relative_path], |row| row.get(0))?;
+    Ok(sections.collect::<Result<_, _>>()?)
+}
+
 pub(super) fn load_chapters(
     conn: &rusqlite::Connection,
     project_id: &str,
 ) -> AppResult<Vec<ChapterRow>> {
     let mut stmt = conn.prepare(
-        "SELECT id, title, content_sha256, updated_at, volume_id FROM novel_chapters
+        "SELECT id, title, content_sha256, updated_at, volume_id FROM novel_active_chapters
          WHERE project_id = ?1 ORDER BY sort_order ASC, created_at ASC",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {

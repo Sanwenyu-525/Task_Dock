@@ -1,6 +1,62 @@
 use super::*;
 use crate::commands::project_workspace::{novel_chapter_get_impl, novel_volume_save_impl};
 
+#[test]
+fn merged_chapter_source_files_are_never_reimported_after_scan_or_root_replacement() {
+    use crate::commands::project_workspace::chapter_merge::{
+        novel_chapter_merge_apply_impl, novel_chapter_merge_preview_impl, NovelChapterMergeInput,
+    };
+
+    let db = memdb();
+    let project = novel_project(&db);
+    let volume = named_volume(&db, &project, "第一卷");
+    let folder = TempDir::new();
+    folder.write("01 起航.md", b"# Start\nOriginal");
+    folder.write("02 远岸.md", b"# Port\nSource");
+    let root = add_root(&db, &project, folder.path());
+    run_scan(&db, &project, &root, "full");
+    let plan = file_plan(&db, &project, &root, &volume);
+    let imported = import::apply_import_impl(&db, &project, &plan.plan_id).unwrap();
+    let target = &imported.chapters[0].chapter_id;
+    let source = &imported.chapters[1].chapter_id;
+    let input = NovelChapterMergeInput {
+        source_chapter_id: source.clone(),
+        target_chapter_id: target.clone(),
+    };
+    let proposal = novel_chapter_merge_preview_impl(&db, &project, input.clone()).unwrap();
+    novel_chapter_merge_apply_impl(&db, &project, input, &proposal.preview_hash).unwrap();
+    assert_eq!(novel_chapter_list_impl(&db, &project).unwrap().len(), 1);
+
+    folder.write("02 远岸.md", b"# Port\nEdited outside the book");
+    run_scan(&db, &project, &root, "incremental");
+    let plan = file_plan(&db, &project, &root, &volume);
+    assert_eq!(plan.summary.skip, 2);
+    assert!(plan.items.iter().all(|item| item.reason.as_deref().unwrap_or_default().contains("合章")));
+    let split = preview(&db, &project, plan.files.iter().map(|file| (file.file_id.as_str(), None)).collect());
+    assert!(split.items.iter().all(|item| item.action == "skip"));
+    assert!(!split.items.is_empty());
+
+    fs::rename(folder.path().join("02 远岸.md"), folder.path().join("02 远岸改名.md")).unwrap();
+    let scan = run_scan(&db, &project, &root, "incremental");
+    assert_eq!(scan.status, "succeeded");
+    assert_eq!(file_plan(&db, &project, &root, &volume).summary.skip, 2);
+
+    // 备份只保留创作溯源，重设资料根需要重新建立本机文件身份。
+    db.with_transaction(|conn| {
+        conn.execute("DELETE FROM novel_source_root_settings WHERE id=?1", [&root])?;
+        Ok(())
+    }).unwrap();
+    let restored_root = add_root(&db, &project, folder.path());
+    assert_ne!(restored_root, root);
+    run_scan(&db, &project, &restored_root, "full");
+    let plan = file_plan(&db, &project, &restored_root, &volume);
+    assert_eq!(plan.summary.skip, 2);
+    let repeated = import::apply_import_impl(&db, &project, &plan.plan_id).unwrap();
+    assert_eq!((repeated.created, repeated.updated, repeated.linked), (0, 0, 0));
+    assert_eq!(novel_chapter_get_impl(&db, target).unwrap().content, "# Start\nOriginal\n\n# Port\nSource");
+    assert_eq!(novel_chapter_get_impl(&db, source).unwrap().content, "# Port\nSource");
+}
+
 fn named_volume(db: &Db, project_id: &str, title: &str) -> String {
     novel_volume_save_impl(db, None, project_id.into(), title.into(), None)
         .unwrap()

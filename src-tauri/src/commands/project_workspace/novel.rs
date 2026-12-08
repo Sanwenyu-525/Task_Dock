@@ -195,7 +195,7 @@ pub fn next_chapter_sort(
     volume_id: Option<&str>,
 ) -> AppResult<i64> {
     let max: i64 = conn.query_row(
-        "SELECT COALESCE(MAX(sort_order), -1) FROM novel_chapters
+        "SELECT COALESCE(MAX(sort_order), -1) FROM novel_active_chapters
          WHERE project_id = ?1 AND volume_id IS ?2",
         params![project_id, volume_id],
         |row| row.get(0),
@@ -255,14 +255,14 @@ pub fn novel_chapter_list_page_in_conn(
 ) -> AppResult<(Vec<NovelChapterSummary>, u32)> {
     ensure_novel_project(conn, project_id, false)?;
     let total: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+        "SELECT COUNT(*) FROM novel_active_chapters WHERE project_id = ?1",
         params![project_id],
         |r| r.get(0),
     )?;
     let mut stmt = conn.prepare(
         "SELECT id, project_id, volume_id, title, word_count, sort_order,
                 created_at, updated_at, content_sha256
-         FROM novel_chapters WHERE project_id = ?1
+         FROM novel_active_chapters WHERE project_id = ?1
          ORDER BY sort_order, created_at, id
          LIMIT ?2 OFFSET ?3",
     )?;
@@ -435,6 +435,7 @@ fn save_prepared_chapter_body(
 ) -> AppResult<(String, String)> {
     let project_id = chapter_project_id(conn, id)?;
     ensure_novel_project(conn, &project_id, true)?;
+    super::chapter_merge::ensure_active_chapter_in_conn(conn, &project_id, id)?;
     let saved_at = now_iso();
     conn.execute(
         "UPDATE novel_chapters

@@ -190,6 +190,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_source_files",
     "novel_source_file_sections",
     "novel_source_cli_requests",
+    "novel_chapter_merges",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -1209,14 +1210,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         ],
         true
     ),
-    rule!(
-        "novel_source_root_settings",
-        "core",
-        "all",
-        701,
-        &["workspace_projects"],
-        true
-    ),
+    rule!("novel_source_root_settings", "core", "all", 701, &["workspace_projects"], true),
     rule!(
         "novel_source_scan_runs",
         "core",
@@ -1241,12 +1235,18 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["novel_source_files"],
         true
     ),
+    rule!("novel_source_cli_requests", "core", "all", 705, &["workspace_projects"], true),
     rule!(
-        "novel_source_cli_requests",
+        "novel_chapter_merges",
         "core",
         "all",
-        705,
-        &["workspace_projects"],
+        706,
+        &[
+            "workspace_projects",
+            "novel_chapters",
+            "novel_manuscript_revisions",
+            "novel_chapter_source_provenance"
+        ],
         true
     ),
     rule!("game_project_facts", "core", "all", 630, &["workspace_projects"], true),

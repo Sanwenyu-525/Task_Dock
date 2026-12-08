@@ -362,6 +362,7 @@ pub fn novel_chapter_delete(
 #[cfg(test)]
 mod tests;
 
+pub mod chapter_merge;
 pub mod chapter_move;
 pub mod volume_reorder;
 mod chapter_placement;

@@ -64,6 +64,21 @@ static PLAN_CACHE: LazyLock<Mutex<HashMap<String, CachedPlan>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static APPLY_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
+pub(super) fn source_sync_allowed(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    chapter_id: &str,
+) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT NOT EXISTS(
+            SELECT 1 FROM novel_chapter_merges
+            WHERE project_id=?1 AND (source_chapter_id=?2 OR target_chapter_id=?2)
+        )",
+        params![project_id, chapter_id],
+        |row| row.get(0),
+    )?)
+}
+
 #[derive(Debug, Clone)]
 struct ChapterRow {
     id: String,

@@ -195,6 +195,7 @@ impl MigrationTable {
                 table.push((153, include_str!("../commands/novel_revisions/review_workflow/migration.sql")));
                 table.push((154, crate::commands::novel_continuity::CONTINUITY_OBSERVATIONS_SCHEMA));
                 table.push((155, crate::commands::novel_story_planning::brief_references::SCHEMA));
+                table.push((156, crate::commands::project_workspace::chapter_merge::CHAPTER_MERGE_SCHEMA));
                 table
             });
         TABLE.as_slice()

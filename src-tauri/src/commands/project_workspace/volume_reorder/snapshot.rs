@@ -19,7 +19,7 @@ pub(super) struct DirectoryFacts {
 pub(super) fn read_facts(conn: &Connection, project: &str) -> AppResult<DirectoryFacts> {
     let mut chapter_stmt = conn.prepare(
         "SELECT id,volume_id,sort_order
-         FROM novel_chapters WHERE project_id=?1 ORDER BY id",
+         FROM novel_active_chapters WHERE project_id=?1 ORDER BY id",
     )?;
     let chapters = chapter_stmt
         .query_map([project], |row| {

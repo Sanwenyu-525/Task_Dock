@@ -24,14 +24,14 @@ pub fn novel_chapter_recent_list_in_conn(
     ensure_novel_project(conn, project_id, false)?;
     let limit = limit.unwrap_or(20).clamp(1, 100);
     let total: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+        "SELECT COUNT(*) FROM novel_active_chapters WHERE project_id = ?1",
         params![project_id],
         |r| r.get(0),
     )?;
     let mut stmt = conn.prepare(
         "SELECT id, project_id, volume_id, title, word_count, sort_order,
                 created_at, updated_at, content_sha256
-         FROM novel_chapters WHERE project_id = ?1
+         FROM novel_active_chapters WHERE project_id = ?1
          ORDER BY updated_at DESC, created_at DESC, id
          LIMIT ?2",
     )?;

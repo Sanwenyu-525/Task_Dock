@@ -39,7 +39,9 @@ pub fn revision_create_in_conn(
     let note = validate_text(&draft.note, "快照备注", MAX_NOTE, true)?;
     {
         ensure_novel_project(conn, project_id, true)?;
-        ensure_chapter(conn, project_id, chapter_id)?;
+        crate::commands::project_workspace::chapter_merge::ensure_active_chapter_in_conn(
+            conn, project_id, chapter_id,
+        )?;
         let (owner, _title, content, _word_count, _updated) =
             read_chapter_state(conn, project_id, chapter_id)?;
         if owner != project_id {
@@ -131,6 +133,9 @@ pub fn revision_restore_in_conn(
             )
             .optional()?
             .ok_or_else(|| AppError::NotFound("正文快照不存在或已被删除".into()))?;
+        crate::commands::project_workspace::chapter_merge::ensure_active_chapter_in_conn(
+            conn, project_id, &chapter_id,
+        )?;
         if content_hash(&content) != hash {
             return Err(AppError::Validation(
                 "正文快照校验失败，内容可能已损坏，请从备份恢复".into(),

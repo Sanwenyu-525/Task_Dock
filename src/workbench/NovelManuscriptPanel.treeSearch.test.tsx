@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
 }));
 
 const novelContextApi = vi.hoisted(() => ({
+  creativeInvoke: vi.fn(),
   novelCharacterList: vi.fn(),
   novelWorldviewList: vi.fn(),
   novelEntityRefList: vi.fn(),
@@ -36,6 +37,7 @@ const novelContextApi = vi.hoisted(() => ({
 
 vi.mock("../lib/bridge", () => api);
 vi.mock("./creative/novel/ipc", () => novelContextApi);
+vi.mock("./creative/ipc", () => ({ creativeInvoke: novelContextApi.creativeInvoke }));
 
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 import type { NovelChapterSummary, NovelVolume } from "../lib/bridge";
@@ -103,6 +105,7 @@ const selectedTitle = "第 1 章 · 启程";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  novelContextApi.creativeInvoke.mockReset();
   api.novelVolumeList.mockResolvedValue({ volumes });
   api.novelChapterList.mockResolvedValue({ chapters });
   api.novelChapterGet.mockImplementation(async (id: string) => {
@@ -193,6 +196,36 @@ function volumeWords(label: string) {
 }
 
 describe("NovelManuscriptPanel · 卷章目录", () => {
+  it("合章成功后刷新同 ID 的正文、移除来源，且不将旧稿自动写回", async () => {
+    const [target, source] = chapters;
+    const combined = "初稿内容\n\n来源原稿";
+    novelContextApi.creativeInvoke.mockImplementation(async (command: string) => {
+      if (command === "novel_chapter_merge_preview") {
+        return { previewHash: "hash", target, source, resultWordCount: 8, separator: "\n\n" };
+      }
+      expect(command).toBe("novel_chapter_merge_apply");
+      api.novelChapterList.mockResolvedValue({ chapters: chapters.filter(({ id }) => id !== source.id) });
+      api.novelChapterGet.mockResolvedValue({ chapter: { ...target, content: combined, contentSha256: "merged" } });
+      return { targetChapterId: target.id, sourceChapterId: source.id, mergeId: "merge" };
+    });
+    renderPanel();
+    const editor = await ready() as HTMLTextAreaElement;
+    const volume = screen.getByRole("region", { name: VOLUME_TITLES[0] });
+    fireEvent.click(within(volume).getByRole("button", { name: `章节「${target.title}」更多操作` }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "合并到本章…" }));
+    const picker = await screen.findByRole("combobox", { name: "来源章" });
+    fireEvent.change(picker, { target: { value: source.title } });
+    fireEvent.click(screen.getByRole("option", { name: /雨夜.*第一卷/ }));
+    const confirm = screen.getByRole("button", { name: "确认合章" }) as HTMLButtonElement;
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(editor.value).toBe(combined);
+      expect(within(volume).queryByRole("button", { name: source.title })).toBeNull();
+    });
+    expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
+  });
+
   it("卷章操作在更多菜单中，行内只保留一致的入口", async () => {
     await renderPanel();
     await ready();
@@ -213,6 +246,8 @@ describe("NovelManuscriptPanel · 卷章目录", () => {
       "上移一位",
       "下移一位",
       "移动章节…",
+      "合并到本章…",
+      "合章记录",
       "删除章节",
     ]);
 

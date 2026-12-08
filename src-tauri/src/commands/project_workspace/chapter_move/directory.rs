@@ -8,7 +8,7 @@ pub(super) fn read_bucket(
 ) -> AppResult<Vec<NovelChapterSummary>> {
     let mut stmt = conn.prepare(
         "SELECT id,project_id,volume_id,title,word_count,sort_order,created_at,updated_at,content_sha256
-         FROM novel_chapters WHERE project_id=?1 AND volume_id IS ?2
+         FROM novel_active_chapters WHERE project_id=?1 AND volume_id IS ?2
          ORDER BY sort_order,created_at,id",
     )?;
     let rows = stmt.query_map(params![project, volume], row_to_chapter_summary)?;
@@ -88,7 +88,7 @@ pub(super) fn read_versions(
 ) -> AppResult<Vec<(String, i64, String)>> {
     let mut stmt = conn.prepare(
         "SELECT c.id,COALESCE(r.revision,0),COALESCE(r.updated_at,'')
-         FROM novel_chapters c LEFT JOIN agent_resource_revisions r
+         FROM novel_active_chapters c LEFT JOIN agent_resource_revisions r
            ON r.resource_kind='novel.chapter' AND r.resource_id=c.id
          WHERE c.project_id=?1 AND (c.volume_id IS ?2 OR c.volume_id IS ?3)
          ORDER BY c.id",

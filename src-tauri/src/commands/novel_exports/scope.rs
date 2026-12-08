@@ -82,7 +82,7 @@ pub(super) fn read_chapters(
     let (count, chapter_bytes): (i64, i64) = conn.query_row(
         "SELECT COUNT(*),COALESCE(SUM(
         length(CAST(content AS BLOB))+length(CAST(title AS BLOB))+4),0)
-        FROM novel_chapters WHERE project_id=?1
+        FROM novel_active_chapters WHERE project_id=?1
         AND (?2 IS NULL OR id IN (SELECT value FROM json_each(?2)))",
         params![project, selection],
         |r| Ok((r.get(0)?, r.get(1)?)),
@@ -98,7 +98,7 @@ pub(super) fn read_chapters(
     let volume_bytes: i64 = conn.query_row(
         "SELECT COALESCE(SUM(length(CAST(v.title AS BLOB))+2),0)
         FROM novel_volumes v WHERE v.project_id=?1 AND EXISTS (
-        SELECT 1 FROM novel_chapters c WHERE c.project_id=v.project_id AND c.volume_id=v.id
+        SELECT 1 FROM novel_active_chapters c WHERE c.project_id=v.project_id AND c.volume_id=v.id
         AND (?2 IS NULL OR c.id IN (SELECT value FROM json_each(?2))))",
         params![project, selection],
         |r| r.get(0),
@@ -107,7 +107,7 @@ pub(super) fn read_chapters(
         return Err(AppError::Validation("交付稿超出 64 MiB 导出上限".into()));
     }
     let mut stmt = conn.prepare("SELECT c.id,c.title,c.volume_id,COALESCE(v.title,''),c.content
-        FROM novel_chapters c LEFT JOIN novel_volumes v ON v.id=c.volume_id AND v.project_id=c.project_id
+        FROM novel_active_chapters c LEFT JOIN novel_volumes v ON v.id=c.volume_id AND v.project_id=c.project_id
         WHERE c.project_id=?1 AND (?2 IS NULL OR c.id IN (SELECT value FROM json_each(?2)))
         ORDER BY c.volume_id IS NULL,v.sort_order,v.created_at,v.id,c.sort_order,c.created_at,c.id")?;
     let chapters = stmt

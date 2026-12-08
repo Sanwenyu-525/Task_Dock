@@ -436,7 +436,7 @@ fn ensure_target_chapter(
     };
     let owner: Option<String> = conn
         .query_row(
-            "SELECT project_id FROM novel_chapters WHERE id = ?1",
+            "SELECT project_id FROM novel_active_chapters WHERE id = ?1",
             params![chapter_id],
             |row| row.get(0),
         )

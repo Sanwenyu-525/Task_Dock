@@ -166,6 +166,9 @@ pub(super) fn build_import_plan_in_conn(
         }
 
         let root_label = file_root_label(conn, project_id, &file.root_id)?;
+        let merged_sections =
+            store::merged_source_sections(conn, project_id, &file.id, &file.relative_path)?;
+        let whole_file_merged = merged_sections.iter().any(|key| chapter_files::is_key(key));
         let cached = CachedFile {
             file_id: file.id.clone(),
             relative_path: file.relative_path.clone(),
@@ -195,7 +198,19 @@ pub(super) fn build_import_plan_in_conn(
             let provenance = provenance_index.get(&prov_key);
             let stale =
                 stale_provenance.get(&(file.relative_path.to_lowercase(), section.key.clone()));
-            let mut matched = if let (None, Some(candidates)) = (provenance, stale) {
+            let mut matched = if whole_file_merged
+                || (whole_files && !merged_sections.is_empty())
+                || merged_sections.contains(&section.key)
+            {
+                matching::MatchResult {
+                    action: "skip",
+                    match_kind: "existing_diff",
+                    chapter: None,
+                    reason: Some("原分节已用于合章，保留现稿与历史来源".into()),
+                    base_source: None,
+                    base_local: None,
+                }
+            } else if let (None, Some(candidates)) = (provenance, stale) {
                 let chapter = if candidates.len() == 1 {
                     chapters
                         .iter()
@@ -235,7 +250,10 @@ pub(super) fn build_import_plan_in_conn(
             };
             if matched.action == "link" {
                 if let Some(chapter) = matched.chapter.as_ref() {
-                    if store::has_other_current_source(
+                    if !source_sync_allowed(conn, project_id, &chapter.id)? {
+                        matched.action = "skip";
+                        matched.reason = Some("合章已暂停原文件同步，保留现稿".into());
+                    } else if store::has_other_current_source(
                         conn,
                         project_id,
                         &chapter.id,

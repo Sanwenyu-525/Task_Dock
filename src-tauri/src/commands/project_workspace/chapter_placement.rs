@@ -109,6 +109,7 @@ fn novel_chapter_save_data_in_conn(
                 if owner != project_id {
                     return Err(AppError::Validation("章节不属于当前项目".into()));
                 }
+                super::chapter_merge::ensure_active_chapter_in_conn(conn, &project_id, &id)?;
                 let order = match sort_order {
                     Some(value) => validate_sort_order(value)?,
                     None => current_order,

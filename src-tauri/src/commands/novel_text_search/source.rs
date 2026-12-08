@@ -25,7 +25,7 @@ fn select(kind: &str, content: bool) -> AppResult<String> {
         "chapter" => format!(
             "SELECT s.id,s.title,COALESCE(s.content_sha256,'')||':'||s.updated_at,
              length(CAST(s.content AS BLOB)),s.volume_id,v.title,NULL {body}
-             FROM novel_chapters s LEFT JOIN novel_volumes v
+             FROM novel_active_chapters s LEFT JOIN novel_volumes v
                ON v.id=s.volume_id AND v.project_id=s.project_id
              WHERE s.project_id=?1 AND (?2 IS NULL OR s.id=?2)
              ORDER BY s.volume_id IS NULL,v.sort_order,v.created_at,v.id,

@@ -89,6 +89,24 @@ pub(crate) fn compute_impact_in_conn(
                                 AND p.chapter_id IN (SELECT chapter_id FROM target_chapters))";
 
         let params: &[&dyn rusqlite::ToSql] = &[&project_id, &target_id];
+        let protected = query_count(
+            conn,
+            &format!(
+                "{cte} SELECT EXISTS(SELECT 1 FROM novel_chapter_merges m
+                 WHERE m.project_id=?1 AND (
+                   m.source_chapter_id IN (SELECT chapter_id FROM target_chapters)
+                   OR m.target_chapter_id IN (SELECT chapter_id FROM target_chapters)
+                 ))"
+            ),
+            params,
+        )?;
+        if protected != 0 {
+            return Err(AppError::Conflict(if is_volume {
+                "该卷含有保留合章记录的章节，无法删除"
+            } else {
+                "该章用于回查合章前后的版本，无法删除"
+            }.into()));
+        }
 
         let (chapter_count, word_count) = query_pair(
             conn,

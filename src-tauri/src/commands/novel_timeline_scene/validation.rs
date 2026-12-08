@@ -77,7 +77,9 @@ pub(crate) fn ensure_chapter(
         |r| r.get(0),
     )?;
     if exists {
-        Ok(())
+        crate::commands::project_workspace::chapter_merge::ensure_active_chapter_in_conn(
+            conn, project_id, chapter_id,
+        )
     } else {
         Err(AppError::Validation("章节不属于当前小说项目".into()))
     }

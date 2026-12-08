@@ -99,7 +99,7 @@ fn read_chapters(
     // 不连接大纲表：多个节点关联一章时，实际章节与字数仍只出现一次。
     let mut stmt = conn.prepare(
         "SELECT c.id,c.volume_id,v.title,c.title,c.word_count,c.sort_order
-         FROM novel_chapters c LEFT JOIN novel_volumes v
+         FROM novel_active_chapters c LEFT JOIN novel_volumes v
            ON v.id=c.volume_id AND v.project_id=c.project_id
          WHERE c.project_id=?1
          ORDER BY c.volume_id IS NULL,v.sort_order,v.created_at,v.id,

@@ -99,6 +99,12 @@ pub(crate) fn resolve_conflict_in_conn(
     if current.status != "open" {
         return Err(AppError::Conflict("该冲突已处理，不能重复解决".into()));
     }
+    let sync_allowed = current.chapter_id.as_deref().map_or(Ok(true), |chapter_id| {
+        super::import::source_sync_allowed(conn, project_id, chapter_id)
+    })?;
+    if !sync_allowed && resolution != "keep_local" {
+        return Err(AppError::Conflict("章节已参与合章，此冲突只能保留现稿".into()));
+    }
 
     let chapter_hash: Option<String> = if let Some(chapter_id) = current.chapter_id.as_deref() {
         conn.query_row(
@@ -115,8 +121,8 @@ pub(crate) fn resolve_conflict_in_conn(
     let action;
     match resolution {
         "keep_local" => {
-            if let (Some(provenance_id), Some(chapter_hash)) =
-                (current.provenance_id.as_deref(), chapter_hash.as_deref())
+            if let (true, Some(provenance_id), Some(chapter_hash)) =
+                (sync_allowed, current.provenance_id.as_deref(), chapter_hash.as_deref())
             {
                 conn.execute(
                     "UPDATE novel_chapter_source_provenance

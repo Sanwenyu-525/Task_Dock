@@ -162,7 +162,7 @@ pub(crate) fn scope_matches(
 pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<ContinuityData> {
     let mut chapters = HashMap::new();
     let mut stmt =
-        conn.prepare("SELECT id, title, word_count FROM novel_chapters WHERE project_id = ?1")?;
+        conn.prepare("SELECT id, title, word_count FROM novel_active_chapters WHERE project_id = ?1")?;
     let rows = stmt.query_map(params![project_id], |row| {
         Ok((
             row.get::<_, String>(0)?,

@@ -41,6 +41,8 @@ import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
 import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
 import { ManuscriptDirectoryActionDialog, type ManuscriptDirectoryAction } from "./creative/novel/ManuscriptDirectoryActionDialog";
+import { manuscriptChapterDirectoryMenu } from "./creative/novel/manuscriptChapterDirectoryMenu";
+import type { ManuscriptChapterMergeResult } from "./creative/novel/manuscriptChapterMergeIpc";
 import type { ManuscriptChapterMoveResult } from "./creative/novel/manuscriptChapterMoveIpc";
 import type { ManuscriptVolumeReorderResult } from "./creative/novel/manuscriptVolumeReorderIpc";
 import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
@@ -1440,6 +1442,15 @@ export default function NovelManuscriptPanel({
     void loadTree(true);
   }
 
+  function finishChapterMerge(result: ManuscriptChapterMergeResult) {
+    if (!mountedRef.current || projectRef.current !== projectId) return;
+    setDirectoryAction(null);
+    setSelectedId(result.targetChapterId);
+    if (selectedRef.current === result.targetChapterId) refreshSourceImport();
+    else void loadTree(true);
+    onNotice("ok", "章节已合并，本章更多操作可查看合章记录");
+  }
+
   const toggleVolumeCollapsed = useCallback((volumeId: string) => {
     setCollapsedVolumes((previous) => {
       const next = new Set(previous);
@@ -1616,47 +1627,16 @@ export default function NovelManuscriptPanel({
     const dropState =
       dropTarget?.id === item.id && !isDragging ? (dropTarget.after ? "after" : "before") : null;
     const bucketRows = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
-    const bucketSize = bucketRows.length;
     const bucketIndex = bucketRows.findIndex((c) => c.id === item.id);
     const canDrag = !searching && !archived && !busy && !chapterLoading;
-    const chapterMenuItems: DropdownMenuItem[] = [
-      {
-        key: "rename",
-        label: "重命名",
-        icon: <Pencil size={13} />,
-        disabled: busy || archived,
-        onSelect: () => startRename(item.id, item.title),
-      },
-      {
-        key: "move-up",
-        label: "上移一位",
-        icon: <ChevronUp size={13} />,
-        disabled: busy || archived || bucketIndex <= 0,
-        onSelect: () => void requestChapterMove(item, bucketRows[bucketIndex - 1]),
-      },
-      {
-        key: "move-down",
-        label: "下移一位",
-        icon: <ChevronDown size={13} />,
-        disabled: busy || archived || bucketIndex < 0 || bucketIndex >= bucketSize - 1,
-        onSelect: () => void requestChapterMove(item, bucketRows[bucketIndex + 1], true),
-      },
-      {
-        key: "move-chapter",
-        label: "移动章节…",
-        icon: <ArrowRightLeft size={13} />,
-        onSelect: () => void requestChapterMove(item),
-      },
-      { key: "separator", separator: true },
-      {
-        key: "delete",
-        label: "删除章节",
-        icon: <Trash2 size={13} />,
-        danger: true,
-        disabled: busy || archived || chapterLoading,
-        onSelect: () => requestDeleteChapter(item),
-      },
-    ];
+    const chapterMenuItems = manuscriptChapterDirectoryMenu({
+      archived, rows: bucketRows, index: bucketIndex, canMerge: chapters.length > 1,
+      onRename: () => startRename(item.id, item.title),
+      onMove: (anchor, after) => requestChapterMove(item, anchor, after),
+      onMerge: () => void openDirectoryAction({ kind: "merge", projectId, chapter: item }),
+      onHistory: () => setDirectoryAction({ kind: "mergeHistory", projectId, chapter: item }),
+      onDelete: () => requestDeleteChapter(item),
+    });
     return (
       <div
         key={item.id}
@@ -1731,7 +1711,7 @@ export default function NovelManuscriptPanel({
                         aria-label={`章节「${item.title}」更多操作`}
                         aria-haspopup="menu"
                         aria-expanded={expanded}
-                        disabled={busy || archived || chapterLoading}
+                        disabled={busy || chapterLoading}
                         onClick={onClick}
                         onKeyDown={onKeyDown}
                       >
@@ -2668,12 +2648,14 @@ export default function NovelManuscriptPanel({
         </div>
       </WorkspaceSplit>
 
-      {directoryAction?.projectId === projectId && !archived && (
+      {directoryAction?.projectId === projectId && (!archived || directoryAction.kind === "mergeHistory") && (
         <ManuscriptDirectoryActionDialog
           action={directoryAction}
+          chapters={chapters}
           volumes={sortedVolumes}
           onClose={() => setDirectoryAction(null)}
           onChapterMoved={finishChapterMove}
+          onChapterMerged={finishChapterMerge}
           onVolumeReordered={finishVolumeReorder}
         />
       )}
