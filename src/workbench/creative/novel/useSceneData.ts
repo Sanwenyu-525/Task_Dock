@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { novelChapterList, novelCharacterList, novelScenePlanningSnapshot, novelStoryPlanningSnapshot, novelTimelineSnapshot, novelVolumeList, novelWorldviewList } from "./ipc";
+import { readNovelChapterPages } from "./readNovelDirectory";
 import type { NovelScenePlan, NovelSceneLink, NovelTimelineEvent } from "./timelineScene";
 import type { NovelChapterSummary, NovelCharacter, NovelWorldviewEntry } from "./types";
 import type { NovelPlotline, NovelOutlineNode } from "./storyPlanning";
@@ -152,7 +153,8 @@ export function useSceneData(projectId: string) {
     const seq = ++auxSeqRef.current;
     setAuxLoading(true);
     const results = await Promise.allSettled([
-      novelChapterList(targetProject),
+      readNovelChapterPages(targetProject, novelChapterList, () =>
+        mountedRef.current && seq === auxSeqRef.current && projectRef.current === targetProject),
       novelCharacterList(targetProject),
       novelWorldviewList(targetProject, null, null, { includeKindCounts: false }),
       novelStoryPlanningSnapshot(targetProject),
@@ -226,7 +228,10 @@ export function useSceneData(projectId: string) {
         timeline.status === "fulfilled" ? "时间线数据返回为空" : errorText(timeline.reason);
     }
 
-    if (volumeResult.status === "fulfilled" && Array.isArray(volumeResult.value?.volumes)) {
+    const directoryVolumes = chapterResult.status === "fulfilled" ? chapterResult.value.volumes : undefined;
+    if (directoryVolumes) {
+      setData((prev) => ({ ...prev, volumes: directoryVolumes }));
+    } else if (volumeResult.status === "fulfilled" && Array.isArray(volumeResult.value?.volumes) && !volumeResult.value.truncated) {
       setData((prev) => ({ ...prev, volumes: volumeResult.value.volumes }));
     } else {
       nextErrors.volumes =

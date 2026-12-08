@@ -97,6 +97,7 @@ export type ManuscriptIssueReturnTarget =
 
 export type ManuscriptReturnTarget =
   | ManuscriptIssueReturnTarget
+  | { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget }
   | { moduleId: "threads"; threadId: string };
 
 export type CreativeNavigationTarget =

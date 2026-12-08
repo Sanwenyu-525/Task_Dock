@@ -495,7 +495,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                     </div>
                     <div className="novel-rev-toolbar">
                       {comparisonReturn && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(comparisonReturn)}>
-                        {{ review: "返回审校问题", continuity: "返回连续性发现", threads: "返回伏笔与线索" }[comparisonReturn.moduleId]}
+                        {{ review: "返回审校问题", continuity: "返回连续性发现", threads: "返回伏笔与线索", scenePlanning: "返回场景规划" }[comparisonReturn.moduleId]}
                       </button>}
                       <span className="novel-rev-badge" data-tip={`基准快照：${revisionLabel(selected)}`}>
                         基准：{revisionLabel(selected)}

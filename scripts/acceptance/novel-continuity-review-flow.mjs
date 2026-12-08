@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 
-const targetChapter = "第二章 齿轮声";
-const roundName = "钟摆问题首轮审校";
 const ruleId = "thread.expected_position_reached";
 
 export async function verifyContinuityReviewFlow({
   workspace, check, until, visible, readDb, runDir, restartWorkspace, cli, projectId, chapterId, threadId,
+  targetChapter = "第二章 齿轮声", roundName = "钟摆问题首轮审校", openSameProject = false,
 }) {
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const detail = () => workspace.getByRole("region", { name: "连续性问题详情", exact: true });
@@ -42,7 +41,7 @@ export async function verifyContinuityReviewFlow({
     return file;
   };
 
-  await check("从第二章确定性检查查到伏笔问题，并在发现处新建审校轮次", async () => {
+  await check("从指定章的确定性检查查到伏笔问题，并在发现处新建审校轮次", async () => {
     await openContinuity();
     const skip = button("跳过引导");
     if (await skip.isVisible()) await skip.click();
@@ -116,9 +115,9 @@ export async function verifyContinuityReviewFlow({
   });
 
   await check("正常退出并重开后，从同一发现找回原审校问题、证据和版本", async () => {
-    const restart = await restartWorkspace({ graceful: true });
+    const restart = await restartWorkspace({ graceful: true, projectId: openSameProject ? projectId : null });
     workspace = restart.workspace;
-    await workspace.getByRole("region", { name: "工作空间项目" })
+    if (!openSameProject) await workspace.getByRole("region", { name: "工作空间项目" })
       .getByRole("button", { name: /钟楼线索复核验收/ }).click({ timeout: 90000 });
     await openContinuity();
     await selectFinding();
@@ -132,4 +131,5 @@ export async function verifyContinuityReviewFlow({
     assert.deepEqual({ ...body() }, { ...original });
     return { findingId, issueId, previousPid: restart.previousPid, pid: restart.pid, screenshot: await screenshot("reopened") };
   });
+  return { workspace, reviewRoundId: round().id, issueId, findingId };
 }

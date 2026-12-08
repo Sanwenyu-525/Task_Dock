@@ -36,5 +36,11 @@ export function useScenePlanningNavigation({ projectId, data, editor, navigation
     focusedRequest.current = location.requestId;
   }, [navigation.activeLocation, editor.selectedId, data.auxLoaded]);
 
-  return { ...navigation, titleRef, blocked };
+  const scene = editor.scenes.find(row => row.id === editor.selectedId && row.projectId === projectId);
+  const openChapter = scene?.chapterId && navigateTo ? () => {
+    if (blocked || data.coreLoading || data.coreError) return;
+    const returnTo = navigation.activeLocation?.target ?? { moduleId: "scenePlanning" as const, sceneId: scene.id };
+    navigateTo({ moduleId: "manuscript", chapterId: scene.chapterId, returnTo });
+  } : undefined;
+  return { ...navigation, titleRef, blocked, openChapter };
 }

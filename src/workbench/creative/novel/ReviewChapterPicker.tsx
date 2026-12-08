@@ -1,7 +1,6 @@
 import { useMemo } from "react";
-import { Combobox, type SelectOption } from "../../../components/ui";
+export { NovelChapterPicker as ReviewChapterPicker } from "./NovelChapterPicker";
 import { buildChapterOptions, type VolumeLabelSource } from "./chapterLabels";
-import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import { roundScopeText, type NovelReviewIssue, type NovelReviewRound } from "./revisionsReview";
 import type { NovelChapterSummary } from "./types";
 import type { NovelScenePlan } from "./timelineScene";
@@ -12,15 +11,8 @@ export function useReviewChapterOptions(
   volumes: readonly VolumeLabelSource[],
   issues: readonly NovelReviewIssue[],
 ) {
-  const chapterOptions = useMemo(() => {
-    const knownIds = new Set(volumes.map(volume => volume.id));
-    const missingIds = new Set(chapters.flatMap(chapter => chapter.volumeId && !knownIds.has(chapter.volumeId) ? [chapter.volumeId] : []));
-    const labelVolumes = [
-      ...volumes.map(volume => ({ ...volume, title: volume.title.trim() || "未命名卷" })),
-      ...[...missingIds].map(id => ({ id, title: "所属卷暂不可用", sortOrder: Number.MAX_SAFE_INTEGER })),
-    ];
-    return buildChapterOptions(chapters, labelVolumes).map(chapter => ({ value: chapter.id, label: chapter.label }));
-  }, [chapters, volumes]);
+  const chapterOptions = useMemo(() => buildChapterOptions(chapters, volumes)
+    .map(chapter => ({ value: chapter.id, label: chapter.label })), [chapters, volumes]);
   const chapterLabels = useMemo(() => new Map(chapterOptions.map(option => [option.value, option.label])), [chapterOptions]);
   const chapterFilterOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -39,22 +31,4 @@ export function reviewRoundScopeText(round: NovelReviewRound, chapterLabels: Rea
   const chapterId = round.scopeChapterId ?? scenes.find(scene => scene.id === round.scopeSceneId)?.chapterId;
   const label = chapterLabels.get(chapterId ?? "");
   return roundScopeText(label ? { ...round, scopeChapterTitle: label } : round);
-}
-
-export function ReviewChapterPicker({ options, emptyLabel, ...props }: {
-  value: string;
-  options: readonly SelectOption[];
-  onChange: (value: string) => void;
-  ariaLabel: string;
-  placeholder: string;
-  disabled?: boolean;
-  emptyLabel?: string;
-}) {
-  return <Combobox {...props}
-    pageSize={50}
-    options={emptyLabel ? [{ value: "", label: emptyLabel }, ...options] : options}
-    searchPlaceholder="输入卷名、章号或章节标题"
-    emptyText="没有匹配的章节"
-    filter={(option, query) => matchesChapterSearch(option.label, normalizeChapterSearch(query))}
-  />;
 }

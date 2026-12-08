@@ -71,6 +71,19 @@ describe("审校详情的试读反馈来源", () => {
     expect(screen.getByText(/作者已核对/)).toBeTruthy();
   });
 
+  it("作者修改问题描述后，仍通过独立的真实关联回到读者原反馈", async () => {
+    const description = "作者整理后的修改目标：补上人物转念前的行动。";
+    api.novelBetaReadIssueSource.mockResolvedValueOnce(source);
+    const props = detailProps({ issue: issue({ description, sourceDetail: "试读反馈：feedback-1" }) });
+    const view = render(<ReviewIssueDetail {...props} />);
+    expect(await screen.findByText("读者：读者甲")).toBeTruthy();
+    expect(view.container.querySelector(".novel-rv-detail-desc")?.textContent).toBe(description);
+    fireEvent.click(screen.getByRole("button", { name: "查看试读反馈" }));
+    expect(props.navigateTo).toHaveBeenCalledExactlyOnceWith({
+      moduleId: "publish", exportId: "export-1", betaReadFeedbackId: "feedback-1",
+    });
+  });
+
   it("全稿反馈展示整份导出，不猜测章节或正文版本", async () => {
     api.novelBetaReadIssueSource.mockResolvedValueOnce({ ...source, chapterTitle: null, revisionNo: null });
     render(<ReviewIssueDetail {...detailProps()} />);

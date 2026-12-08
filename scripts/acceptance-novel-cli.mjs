@@ -28,6 +28,7 @@ import { verifyDailyWriting } from "./acceptance/novel-daily-writing.mjs";
 import { runGraphLocation } from "./acceptance/novel-graph-location-run.mjs";
 
 const { values } = parseArgs({ options: {
+  "lifecycle-only": { type: "boolean" },
   cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, "embedded-cli": { type: "boolean" },
   "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
@@ -47,6 +48,7 @@ const { values } = parseArgs({ options: {
   "beta-read-flow-only": { type: "boolean" }, help: { type: "boolean" },
 } });
 if (values.help) {
+  console.log("--lifecycle-only 在同一隔离项目贯通企划、场景、正文、审校、试读和最终交付，需独立 --cli。");
   console.log("--project-resources-only 核对项目设置与正文的关联资料原文、续写位置、重开回查及解除关联。只使用桌面，允许省略 --cli。");
   console.log("node scripts/acceptance-novel-cli.mjs [--cli <taskdock.exe>] --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only | --overview-layout-only | --revision-flow-only | --review-flow-only | --continuity-flow-only | --beta-read-flow-only]");
   console.log("--candidate-only、--daily-writing-only、--overview-layout-only、--revision-flow-only、--review-flow-only、--continuity-flow-only 和 --beta-read-flow-only 只使用桌面，允许省略 --cli。");
@@ -430,6 +432,14 @@ function createNovelFixture(projectName) {
 
 async function verifyWorkspace() {
   const dev = await launchDev();
+  if (values["lifecycle-only"]) {
+    assert(cliBin && !cliPrefix.length && !Object.entries(values).some(([key, enabled]) => enabled && key.endsWith("-only") && key !== "lifecycle-only"));
+    const { verifyNovelLifecycle } = await import("./acceptance/novel-lifecycle.mjs");
+    const { project } = cli("project", "create", "--name", "雾河渡口全流程验收", "--kind", "novel", "--dir-mode", "metadata_only");
+    evidence.projectId = project.id;
+    workspace = await openWorkspace(dev, project.id);
+    return verifyNovelLifecycle({ workspace, check, until, visible, readDb, runDir, restartWorkspace, cli, projectId: project.id });
+  }
   if (values["graph-location-only"]) return runGraphLocation({ dev, evidence, runDir, digest, check, visible, until, button,
     read: readAll, getWorkspace: () => workspace, openProject: async id => { workspace = await openWorkspace(dev, id); },
     restart: () => restartWorkspace({ graceful: true, projectId: evidence.projectId }) });

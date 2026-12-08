@@ -12,7 +12,7 @@
 | 项目管理 | 共享 `ProjectManagementPanel` | `ProjectManagementPanel.test.tsx`。未执行 |
 | 可视化 | 公共 `VisualWorkbenchPanel` | `VisualWorkbenchPanel.test.tsx`。未执行 |
 | 正文 | `NovelManuscriptPanel`，目录/专注模式/本章资料/大纲/本书资料/外部资料 | 布局断点、搜索、停笔位置与大纲测试。已取含数据、长章、1100px 目录、编辑、退出重开证据 |
-| 场景 | `ScenePlanningPanel` | `ScenePlanningPanel.test.tsx`。未执行 |
+| 场景 | `ScenePlanningPanel` | 已验证两卷同名场景、后页选章、正文和版本往返、未保存场景保护，以及明暗主题下的卷章选择。[同一项目从企划到再次交付](05-实施路线与验收标准.md#同一项目从企划到再次交付)。 |
 | 版本 | `RevisionPanel` | 布局/导航和 `RevisionPanel.workflow.test.tsx`。本轮验证有数据、差异、恢复确认和重开 |
 | 审校 | `ReviewPanel` | 同名章、后页章、未分卷章与归档查阅均有专项验证。960 像素深色与 1440 像素浅色验证卷章全名、键盘焦点和可视区域。[长篇审校选章与差异定位](05-实施路线与验收标准.md#长篇审校选章与差异定位)。 |
 | 连续性 | `ContinuityPanel` | `ContinuityPanel.test.tsx`、`novel-continuity-flow.mjs`。未执行 |

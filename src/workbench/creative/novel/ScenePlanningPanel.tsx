@@ -58,6 +58,8 @@ import { useSceneEditor } from "./useSceneEditor";
 import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS } from "./useSceneData";
 import { ScenePlanningTree } from "./ScenePlanningTree";
 import { useScenePlanningNavigation } from "./useScenePlanningNavigation";
+import { buildChapterOptions } from "./chapterLabels";
+import { NovelChapterPicker } from "./NovelChapterPicker";
 import "./sceneBoard.css";
 
 const SCENE_STATUS_OPTIONS: SelectOption<SceneStatus>[] = SCENE_STATUSES.map((status) => ({
@@ -980,10 +982,15 @@ function ScenePlanningContent({
   const navigation = useScenePlanningNavigation({ projectId, data, editor, navigationRequest, onNavigationConsumed,
     navigateTo, onNotice, reveal: () => { setQuery(""); setTab("fields"); } });
   const chapterScenes = useMemo(() => sceneChapterScenes({ scenes: editor.scenes, links: data.links }, chapterId), [editor.scenes, data.links, chapterId]);
-  const chapterOptions = useMemo(() => data.chapters.map((item) => ({ value: item.id, label: item.title })), [data.chapters]);
+  const chapterOptions = useMemo(() => buildChapterOptions(data.chapters, data.volumes)
+    .map(item => ({ value: item.id, label: item.label })), [data.chapters, data.volumes]);
   const scenesByChapter = useMemo(() => {
     const map = new Map<string, NovelScenePlan[]>();
-    for (const row of editor.scenes) map.set(row.chapterId, [...(map.get(row.chapterId) ?? []), row]);
+    for (const row of editor.scenes) {
+      const group = map.get(row.chapterId);
+      if (group) group.push(row);
+      else map.set(row.chapterId, [row]);
+    }
     for (const rows of map.values()) rows.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     return map;
   }, [editor.scenes]);
@@ -1190,7 +1197,7 @@ function ScenePlanningContent({
                 />
               )}
               <Field label="选择章节">
-                <Select
+                <NovelChapterPicker
                   ariaLabel="场景所属章节"
                   value={chapterId}
                   options={chapterOptions}
@@ -1245,27 +1252,20 @@ function ScenePlanningContent({
                 <>
                   <div className="novel-scb-crumb">
                     <div className="novel-scb-crumb-path">
-                      <span>{chapter?.title ?? "未选择章节"}</span>
+                      <span>{chapterOptions.find(item => item.value === chapterId)?.label ?? "未选择章节"}</span>
                       <ChevronRight size={13} />
                       <strong>{draft.title.trim() || "未命名场景"}</strong>
                     </div>
                     <div className="novel-scb-crumb-nav">
-                      <button
-                        type="button"
-                        className="novel-btn novel-btn-ghost"
-                        disabled={!prevScene}
-                        aria-label="上一个场景"
-                        onClick={() => prevScene && selectScene(prevScene)}
-                      >
+                      {!creating && navigation.openChapter && <button type="button" className="novel-btn"
+                        disabled={navigation.blocked || data.coreLoading || Boolean(data.coreError)} onClick={navigation.openChapter}
+                        data-tip={navigation.blocked ? "请先保存或放弃场景草稿" : undefined}>打开本章正文</button>}
+                      <button type="button" className="novel-btn novel-btn-ghost" disabled={!prevScene}
+                        aria-label="上一个场景" onClick={() => prevScene && selectScene(prevScene)}>
                         ← 上一个场景
                       </button>
-                      <button
-                        type="button"
-                        className="novel-btn novel-btn-ghost"
-                        disabled={!nextScene}
-                        aria-label="下一个场景"
-                        onClick={() => nextScene && selectScene(nextScene)}
-                      >
+                      <button type="button" className="novel-btn novel-btn-ghost" disabled={!nextScene}
+                        aria-label="下一个场景" onClick={() => nextScene && selectScene(nextScene)}>
                         下一个场景 →
                       </button>
                     </div>

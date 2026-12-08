@@ -29,6 +29,39 @@ function props(overrides: Partial<CreativeModuleProps> = {}): CreativeModuleProp
 }
 function detail() { return screen.getByRole("region", { name: "场景详情" }); }
 
+it("从保存的场景打开所属章，返回链保留原场景与原发现；编辑期间保护草稿", async () => {
+  const initial = request();
+  const base = props({ navigationRequest: initial });
+  render(<ScenePlanningPanel {...base} />);
+  await waitFor(() => expect(detail().getAttribute("data-scene-id")).toBe(target.id));
+  const open = within(detail()).getByRole<HTMLButtonElement>("button", { name: "打开本章正文" });
+  fireEvent.click(open);
+  expect(base.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: target.chapterId, returnTo: initial.target });
+  fireEvent.change(screen.getByRole("textbox", { name: "场景标题" }), { target: { value: "未保存的修改" } });
+  expect(open.disabled).toBe(true);
+});
+
+it("后页章节按卷名和题面章号选择，并打开真实归属章", async () => {
+  const firstPage = Array.from({ length: 1000 }, (_, index) =>
+    ({ ...chapter, id: index === 0 ? chapter.id : `background-${index}`, title: index === 0 ? "第十二章 渡口" : `第${100 + index}章 行程`, sortOrder: index }));
+  const later = { ...chapter, id: target.chapterId, volumeId: "volume-2", title: "第十二章 渡口" };
+  const volumes = [{ id: "volume-1", projectId: "p1", title: "第一卷", sortOrder: 0 },
+    { id: "volume-2", projectId: "p1", title: "第二卷", sortOrder: 1 }];
+  api.novelChapterList.mockImplementation(async (_id, page) => page.offset === 0
+    ? { chapters: firstPage, volumes, truncated: true, pageTokens: ["next"] } : { chapters: [later], truncated: false });
+  const base = props({ archived: true });
+  render(<ScenePlanningPanel {...base} />);
+  const picker = await screen.findByRole<HTMLInputElement>("combobox", { name: "场景所属章节" });
+  fireEvent.focus(picker);
+  fireEvent.change(picker, { target: { value: "12" } });
+  expect(screen.getByRole("option", { name: "第一卷 / 第十二章 渡口" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("option", { name: "第二卷 / 第十二章 渡口" }));
+  await waitFor(() => expect(detail().getAttribute("data-scene-id")).toBe(target.id));
+  fireEvent.click(within(detail()).getByRole("button", { name: "打开本章正文" }));
+  expect(base.navigateTo).toHaveBeenCalledWith({ moduleId: "manuscript", chapterId: later.id,
+    returnTo: { moduleId: "scenePlanning", sceneId: target.id } });
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   current = { sceneRevision: 1, scenes: [first, target], links: [] };
@@ -58,7 +91,7 @@ it("核心数据到达前不消费请求，按稳定ID选中同名目标场景�
   expect(base.onNavigationConsumed).not.toHaveBeenCalled();
   await act(async () => resolveCore(current));
   await waitFor(() => expect(detail().getAttribute("data-scene-id")).toBe("scene-2"));
-  expect(screen.getByRole("combobox", { name: "场景所属章节" }).textContent).toContain("第二章");
+  expect(screen.getByRole<HTMLInputElement>("combobox", { name: "场景所属章节" }).value).toBe("第二卷 / 第二章");
   expect(within(detail()).getByText("第二章的目标场景", { selector: "p" })).toBeTruthy();
   expect(document.activeElement).toBe(within(detail()).getByRole("heading", { name: target.title }));
   expect(base.onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("scene-entry");

@@ -59,6 +59,31 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("反馈空值判断忽略空白，但提交和展示保留原话的缩进与首尾换行", async () => {
+  const body = "\n  第一段保留缩进。\n\n\t第二段保留制表符和尾部空格。  \n";
+  vi.mocked(api.novelBetaReadFeedbackCreate).mockImplementation(async (projectId, roundId, chapterId, title, value) => ({
+    ...original, id: "feedback-whitespace", projectId, roundId, chapterId, title, body: value,
+  }));
+  render(<NovelBetaReadPanel {...props} />);
+  await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  const title = screen.getByRole("textbox", { name: "反馈标题（必填）" });
+  const input = screen.getByRole("textbox", { name: "反馈原文（必填）" });
+  const save = screen.getByRole("button", { name: "保存原始反馈" }) as HTMLButtonElement;
+  fireEvent.change(title, { target: { value: "  保留读者原话  " } });
+  fireEvent.change(input, { target: { value: " \n\t " } });
+  expect(save.disabled).toBe(true);
+  fireEvent.click(save);
+  expect(api.novelBetaReadFeedbackCreate).not.toHaveBeenCalled();
+
+  fireEvent.change(input, { target: { value: body } });
+  expect(save.disabled).toBe(false);
+  fireEvent.click(save);
+  const detail = await screen.findByRole("region", { name: "试读反馈：保留读者原话" });
+  expect(api.novelBetaReadFeedbackCreate).toHaveBeenCalledExactlyOnceWith("p", "reader-1", null, "保留读者原话", body);
+  expect(detail.querySelector(".novel-beta-read-body")?.textContent).toBe(body);
+  expect((input as HTMLTextAreaElement).value).toBe("");
+});
+
 it("选章交付只列该批次原章和版本，整份稿件反馈不冒称全书且保存为空章关联", async () => {
   const selection: NovelExportDetail = { record: { ...edition.record, scopeKind: "selection", chapterCount: 1 },
     chapters: [{ ...edition.chapters[1], position: 0 }],

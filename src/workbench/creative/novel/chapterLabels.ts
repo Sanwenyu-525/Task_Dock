@@ -50,7 +50,7 @@ export function buildChapterOptions(
     .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
     .forEach((volume, index) => {
       volumeOrder.set(volume.id, index);
-      volumeTitle.set(volume.id, volumeLabel(volume.title));
+      volumeTitle.set(volume.id, volume.title.trim() || "未命名卷");
     });
 
   return [...chapters]
@@ -64,7 +64,7 @@ export function buildChapterOptions(
     })
     .map((chapter) => {
       const group = chapter.volumeId
-        ? (volumeTitle.get(chapter.volumeId) ?? UNFILED_VOLUME_LABEL)
+        ? (volumeTitle.get(chapter.volumeId) ?? "所属卷暂不可用")
         : UNFILED_VOLUME_LABEL;
       return {
         id: chapter.id,

@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, BookOpen, ChevronRight, FileText, Trash2 } from "lucide-react";
 import { WorkspaceState } from "../../../components/ui";
 import type { NovelChapterSummary, NovelCharacter } from "./types";
 import { SCENE_STATUS_LABELS, type NovelScenePlan } from "./timelineScene";
 import type { SceneVolume } from "./useSceneData";
+import { ManuscriptDirectoryPagination } from "./ManuscriptDirectoryPagination";
+import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
+
+const PAGE_SIZE = 100;
 
 interface VolumeGroup {
   key: string;
@@ -48,52 +52,113 @@ export function ScenePlanningTree({
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const revealedRequest = useRef("");
-  useEffect(() => {
-    if (!revealRequestId || revealedRequest.current === revealRequestId || selectedId !== revealSceneId) return;
-    const chapter = chapters.find(row => row.id === chapterId);
-    if (!chapter) return;
-    const group = volumes.some(row => row.id === chapter.volumeId) ? chapter.volumeId! : "__orphan__";
-    setCollapsed(previous => {
-      if (!previous.has(group)) return previous;
-      const next = new Set(previous); next.delete(group); return next;
-    });
-    revealedRequest.current = revealRequestId;
-  }, [revealRequestId, revealSceneId, selectedId, chapterId, chapters, volumes]);
+  const treeRef = useRef<HTMLUListElement>(null);
   const povNameById = useMemo(
     () => new Map(characters.map((item) => [item.id, item.name])),
     [characters],
   );
 
   const groups = useMemo<VolumeGroup[]>(() => {
-    const q = query.trim();
+    const q = normalizeChapterSearch(query);
     const matchChapter = (chapter: NovelChapterSummary) => {
       if (!q) return true;
-      if (chapter.title.includes(q)) return true;
-      return (scenesByChapter.get(chapter.id) ?? []).some((scene) => scene.title.includes(q));
+      if (matchesChapterSearch(chapter.title, q)) return true;
+      return (scenesByChapter.get(chapter.id) ?? []).some(scene => matchesChapterSearch(scene.title, q));
     };
     const volumeIds = new Set(volumes.map((volume) => volume.id));
+    const buckets = new Map<string, NovelChapterSummary[]>();
+    for (const chapter of chapters) {
+      const volumeId = chapter.volumeId;
+      const key = volumeId ? (volumeIds.has(volumeId) ? volumeId : "__missing__") : "__orphan__";
+      if (!matchChapter(chapter)) continue;
+      const rows = buckets.get(key) ?? [];
+      if (!buckets.has(key)) buckets.set(key, rows);
+      rows.push(chapter);
+    }
     const list: VolumeGroup[] = volumes
       .slice()
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((volume) => ({
         key: volume.id,
         title: volume.title,
-        chapters: chapters.filter(
-          (chapter) => chapter.volumeId === volume.id && matchChapter(chapter),
-        ),
+        chapters: buckets.get(volume.id) ?? [],
       }));
-    const orphans = chapters.filter(
-      (chapter) => !chapter.volumeId || !volumeIds.has(chapter.volumeId),
-    );
-    if (orphans.length > 0) {
-      list.push({
-        key: "__orphan__",
-        title: "未分卷",
-        chapters: orphans.filter(matchChapter),
-      });
+    for (const [key, title] of [["__missing__", "所属卷暂不可用"], ["__orphan__", "未分卷"]]) {
+      const members = buckets.get(key);
+      if (members) list.push({ key, title, chapters: members });
     }
-    return list;
+    // 普通目录保留空卷；搜索时仅显示命中章/场景的卷。
+    return q ? list.filter(group => group.chapters.length > 0) : list;
   }, [chapters, volumes, scenesByChapter, query]);
+
+  // 与正文目录相同，每批 100 个位置；卷头和当前章的场景也占额度。
+  const windows = useMemo(() => {
+    let offset = 0;
+    return groups.map(group => {
+      const open = Boolean(query.trim()) || !collapsed.has(group.key);
+      const start = offset++;
+      const rows = open ? group.chapters.map(chapter => {
+        const start = offset++;
+        const scenes = chapter.id === chapterId ? scenesByChapter.get(chapter.id) ?? [] : [];
+        offset += scenes.length;
+        return { chapter, scenes, start, end: offset };
+      }) : [];
+      return { ...group, open, rows, start, end: offset };
+    });
+  }, [groups, collapsed, query, chapterId, scenesByChapter]);
+  const pageCount = Math.max(1, Math.ceil((windows.at(-1)?.end ?? 0) / PAGE_SIZE));
+  const [requestedPage, setPage] = useState(0);
+  const page = Math.min(requestedPage, pageCount - 1);
+  const selectedPage = useMemo(() => {
+    for (const group of windows) {
+      const row = group.rows.find(item => item.chapter.id === chapterId);
+      if (!row) continue;
+      const sceneIndex = row.scenes.findIndex(scene => scene.id === selectedId);
+      return Math.floor((row.start + (sceneIndex < 0 ? 0 : sceneIndex + 1)) / PAGE_SIZE);
+    }
+    return null;
+  }, [windows, chapterId, selectedId]);
+  const selectionKey = JSON.stringify([chapterId, selectedId, chapters.findIndex(row => row.id === chapterId),
+    (scenesByChapter.get(chapterId) ?? []).findIndex(row => row.id === selectedId)]);
+  const expandedSelection = useRef("");
+  const appliedSelection = useRef("");
+  const revealPending = Boolean(revealRequestId && revealedRequest.current !== revealRequestId && selectedId === revealSceneId);
+  useEffect(() => {
+    if (expandedSelection.current === selectionKey && !revealPending) return;
+    const chapter = chapters.find(row => row.id === chapterId);
+    if (!chapter) return;
+    expandedSelection.current = selectionKey;
+    const group = chapter.volumeId
+      ? (volumes.some(row => row.id === chapter.volumeId) ? chapter.volumeId : "__missing__") : "__orphan__";
+    setCollapsed(previous => {
+      if (!previous.has(group)) return previous;
+      const next = new Set(previous); next.delete(group); return next;
+    });
+  }, [selectionKey, revealPending, chapterId, chapters, volumes]);
+  useEffect(() => {
+    if (selectedPage === null || (appliedSelection.current === selectionKey && !revealPending)) return;
+    setPage(selectedPage);
+    appliedSelection.current = selectionKey;
+    if (revealPending) revealedRequest.current = revealRequestId!;
+  }, [selectionKey, selectedPage, revealPending, revealRequestId]);
+  const previousQuery = useRef(query.trim());
+  useEffect(() => {
+    const next = query.trim(), previous = previousQuery.current;
+    if (previous === next) return;
+    previousQuery.current = next;
+    setPage(previous && !next ? selectedPage ?? 0 : 0);
+  }, [query, selectedPage]);
+  useLayoutEffect(() => {
+    const tree = treeRef.current;
+    const row = tree?.querySelector<HTMLElement>('[data-scene-tree-id][aria-current="true"]')
+      ?? tree?.querySelector<HTMLElement>('[data-chapter-tree-id][aria-current="true"]');
+    if (!tree || !row) return;
+    // 只滚目录自己的容器，不能将场景详情/正文拉走，也不改变编辑焦点。
+    const bounds = tree.getBoundingClientRect(), target = row.getBoundingClientRect();
+    const top = bounds.top + tree.clientTop, bottom = top + tree.clientHeight;
+    if (target.top < top) tree.scrollTop += target.top - top;
+    else if (target.bottom > bottom) tree.scrollTop += target.bottom - bottom;
+  }, [selectionKey, page, query, collapsed, revealRequestId]);
 
   function toggleGroup(key: string) {
     setCollapsed((prev) => {
@@ -122,14 +187,18 @@ export function ScenePlanningTree({
   }
 
   return (
-    <ul className="novel-scb-tree">
-      {groups.map((group) => {
-        const open = query.trim() ? true : !collapsed.has(group.key);
+    <>
+    <ManuscriptDirectoryPagination page={page} pageCount={pageCount} selectedPage={selectedPage} disabled={busy}
+      onChange={next => { setPage(next); if (treeRef.current) treeRef.current.scrollTop = 0; }} />
+    <ul className="novel-scb-tree" ref={treeRef} aria-label="章节与场景目录">
+      {windows.filter(group => group.end > page * PAGE_SIZE && group.start < (page + 1) * PAGE_SIZE).map((group) => {
+        const open = group.open;
         return (
           <li key={group.key} className="novel-scb-tree-group">
             <button
               type="button"
               className="novel-scb-tree-row"
+              aria-label={`${group.title}，${query.trim() ? "匹配 " : ""}${group.chapters.length} 章`}
               aria-expanded={open}
               onClick={() => toggleGroup(group.key)}
             >
@@ -139,14 +208,17 @@ export function ScenePlanningTree({
             </button>
             {open && (
               <div className="novel-scb-tree-children">
-                {group.chapters.map((chapter) => {
+                {group.rows.filter(row => row.end > page * PAGE_SIZE && row.start < (page + 1) * PAGE_SIZE).map((row) => {
+                  const { chapter } = row;
                   const chapterScenes = scenesByChapter.get(chapter.id) ?? [];
+                  const firstScene = Math.max(0, page * PAGE_SIZE - row.start - 1);
                   const isActive = chapterId === chapter.id;
                   return (
                     <div key={chapter.id}>
                       <button
                         type="button"
                         className={`novel-scb-tree-row${isActive ? " is-active" : ""}`}
+                        data-chapter-tree-id={chapter.id}
                         aria-current={isActive ? "true" : undefined}
                         onClick={() => onSelectChapter(chapter.id)}
                       >
@@ -155,13 +227,14 @@ export function ScenePlanningTree({
                         <span className="novel-scb-badge">{chapterScenes.length}</span>
                       </button>
                       {isActive &&
-                        chapterScenes.map((scene, index) => (
+                        row.scenes.slice(firstScene, Math.max(0, (page + 1) * PAGE_SIZE - row.start - 1)).map((scene, offset) => (
                           <div className="novel-scb-tree-children" key={scene.id}>
                             <div className="novel-scb-tree-row-wrap">
                               <button
                                 type="button"
                                 className={`novel-scb-tree-row${selectedId === scene.id ? " is-active" : ""}`}
                                 aria-label={`场景 ${scene.title}`}
+                                data-scene-tree-id={scene.id}
                                 aria-current={selectedId === scene.id ? "true" : undefined}
                                 onClick={() => onSelectScene(scene)}
                               >
@@ -187,7 +260,7 @@ export function ScenePlanningTree({
                                   className="novel-icon-btn"
                                   aria-label={`上移场景 ${scene.title}`}
                                   data-tip="上移"
-                                  disabled={archived || busy || index === 0}
+                                  disabled={archived || busy || firstScene + offset === 0}
                                   onClick={() => onMove(scene, -1)}
                                 >
                                   <ArrowUp size={12} />
@@ -197,7 +270,7 @@ export function ScenePlanningTree({
                                   className="novel-icon-btn"
                                   aria-label={`下移场景 ${scene.title}`}
                                   data-tip="下移"
-                                  disabled={archived || busy || index === chapterScenes.length - 1}
+                                  disabled={archived || busy || firstScene + offset === chapterScenes.length - 1}
                                   onClick={() => onMove(scene, 1)}
                                 >
                                   <ArrowDown size={12} />
@@ -225,5 +298,6 @@ export function ScenePlanningTree({
         );
       })}
     </ul>
+    </>
   );
 }
