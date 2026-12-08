@@ -138,7 +138,7 @@ describe("ComponentLibraryPanel V3", () => {
 
   it("按用途寻找可搜索下拉框、收起后保留选择，并能恢复跨用途搜索", () => {
     render(<ComponentLibraryPanel />);
-    const button = (name: string) => screen.getByRole("button", { name, exact: true });
+    const button = (name: string) => screen.getByRole("button", { name });
     fireEvent.click(button("选择输入"));
     expect(button("选择输入").nextElementSibling?.textContent).toContain("可输入搜索");
     fireEvent.click(screen.getByRole("checkbox", { name: "可输入搜索" }));
