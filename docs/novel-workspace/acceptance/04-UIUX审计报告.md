@@ -25,7 +25,7 @@
 | 伏笔 | `StoryThreadPanel` | `StoryThreadPanel.test.tsx`。未执行 |
 | 写作事项 | `GenericItemsPanel` | `GenericItemsPanel.test.tsx`。未执行 |
 | 任务关联 | `ProjectTaskLinksPanel` | `ProjectTaskLinksPanel.test.tsx`。未执行 |
-| 出版与交付 | `PublishOverviewPanel`，从导出历史进入 `NovelTextExportPanel`、Beta | 本轮验证目录多选、反序勾选、导出历史详情、两份文件重开回读。试读未覆盖 |
+| 出版与交付 | `PublishOverviewPanel`，从导出历史进入 `NovelTextExportPanel`、Beta | 本轮验证目录多选、反序勾选、导出历史详情、两份文件重开回读。试读反馈已实测浅色与深色、620px 内容视口的键盘聚焦与无横向溢出、交付原稿读取失败后重试，以及整书第 101 项的分页与搜索。[桌面记录与截图](05-实施路线与验收标准.md#试读原稿与审校闭环) |
 | 项目推进 | `ProjectProgressPanel` 和写作活动日历 | `ProjectProgressPanel.test.tsx`、`novel-writing-activity.mjs`。未执行 |
 | 项目设置 | `ProjectSettingsPanel`，包含项目资源 | `ProjectSettingsPanel.test.tsx`、`novel-project-resources.mjs`。未执行 |
 

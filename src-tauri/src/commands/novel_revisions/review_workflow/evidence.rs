@@ -37,7 +37,7 @@ pub(super) fn current(
     };
     let row = conn
         .query_row(
-            "SELECT title,content,updated_at FROM novel_chapters WHERE project_id=?1 AND id=?2",
+            "SELECT title,content,updated_at FROM novel_active_chapters WHERE project_id=?1 AND id=?2",
             params![project, chapter],
             |r| {
                 Ok((

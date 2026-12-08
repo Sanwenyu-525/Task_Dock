@@ -13,6 +13,7 @@ import type { NovelReviewRound, NovelReviewSnapshot } from "./revisionsReview";
 vi.mock("./betaReadIpc", () => ({
   novelBetaReadSnapshot: vi.fn(), novelBetaReadRoundCreate: vi.fn(),
   novelBetaReadFeedbackCreate: vi.fn(), novelBetaReadFeedbackConvert: vi.fn(),
+  novelBetaReadOriginalGet: vi.fn(),
 }));
 vi.mock("./reviewIpc", () => ({ novelReviewRoundSave: vi.fn(), novelReviewSnapshot: vi.fn() }));
 vi.mock("./ipc", () => ({ novelChapterList: vi.fn() }));
@@ -47,6 +48,9 @@ beforeEach(() => {
   vi.mocked(api.novelBetaReadRoundCreate).mockResolvedValue(readerRound);
   vi.mocked(api.novelBetaReadFeedbackCreate).mockResolvedValue({ ...original, id: "feedback-new" });
   vi.mocked(api.novelBetaReadFeedbackConvert).mockResolvedValue({ issueId: "issue-1", created: true });
+  vi.mocked(api.novelBetaReadOriginalGet).mockResolvedValue({ roundId: "reader-1", exportId: "export-1", chapterId: "c2",
+    chapterTitle: "同名", revisionId: "v8", revisionNo: 8, contentSha256: "hash2", chapterState: "active",
+    currentChapterTitle: "同名", mergedTargetChapterId: null, content: "当时交付的正文", readFrom: "snapshot", unavailableReason: null });
   vi.mocked(novelReviewSnapshot).mockResolvedValue(reviews());
   vi.mocked(novelChapterList).mockResolvedValue({ chapters: [
     { id: "c1", projectId: "p", volumeId: "vol-1", title: "同名", wordCount: 3, sortOrder: 0, createdAt: "", updatedAt: "" },
@@ -261,4 +265,62 @@ it("审校轮次读取失败不丢原始反馈，刷新后恢复可转换的轮�
   await waitFor(() => expect((screen.getByRole("button", { name: "转为审校问题" }) as HTMLButtonElement).disabled).toBe(false));
   expect(screen.queryByRole("alert")).toBeNull();
   expect(api.novelBetaReadFeedbackConvert).not.toHaveBeenCalled();
+});
+
+it("原章删除后从原反馈直读交付正文，转换和新建轮次仍禁用，不误导创建轮次可解锁", async () => {
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [
+    { ...original, sourceAvailable: false }, { ...original, id: "other", title: "另一条反馈", chapterId: "c1" },
+  ] });
+  vi.mocked(api.novelBetaReadOriginalGet).mockResolvedValue({ roundId: "reader-1", exportId: "export-1", chapterId: "c2",
+    chapterTitle: "同名", revisionId: "v8", revisionNo: 8, contentSha256: "hash2", chapterState: "deleted",
+    currentChapterTitle: null, mergedTargetChapterId: null, content: "删除前交付正文", readFrom: "export_file", unavailableReason: null });
+  vi.mocked(novelReviewSnapshot).mockResolvedValue(reviews([]));
+  render(<NovelBetaReadPanel {...props} initialFeedbackId="feedback-1" />);
+  const detail = await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  expect(await within(detail).findByText("删除前交付正文")).toBeTruthy();
+  expect(detail.textContent).toContain("原章已删除");
+  expect(within(detail).getByRole<HTMLButtonElement>("button", { name: "转为审校问题" }).disabled).toBe(true);
+  expect(within(detail).getByRole<HTMLButtonElement>("button", { name: "新建审校轮次" }).disabled).toBe(true);
+  expect(screen.queryByText(/创建一个轮次后，可以继续处理这条反馈/)).toBeNull();
+  expect(api.novelBetaReadOriginalGet).toHaveBeenCalledExactlyOnceWith("p", "reader-1", "c2");
+  expect(api.novelBetaReadFeedbackConvert).not.toHaveBeenCalled();
+});
+
+it("完整分批读取超五千章目录后，末章反馈仍可选择当前所属卷的审校轮次", async () => {
+  const chapters = Array.from({ length: 5001 }, (_, index) => ({ id: `c${index}`, projectId: "p",
+    volumeId: index === 5000 ? "tail-volume" : "vol-1", title: `第${index + 1}章`, wordCount: 1,
+    sortOrder: index, createdAt: "", updatedAt: "" }));
+  const volumes = [{ id: "vol-1", projectId: "p", title: "卷一", sortOrder: 0, createdAt: "", updatedAt: "" },
+    { id: "tail-volume", projectId: "p", title: "终卷", sortOrder: 1, createdAt: "", updatedAt: "" }];
+  vi.mocked(novelChapterList).mockImplementation(async (_project, page) => {
+    const offset = page?.offset ?? 0;
+    const rows = chapters.slice(offset, offset + (page?.limit ?? 5000));
+    return { chapters: rows, truncated: offset + rows.length < chapters.length,
+      ...(offset === 0 ? { volumes, pageTokens: ["page1", "page2", "page3", "page4", "page5"] } : {}) };
+  });
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [{ ...original, chapterId: "c5000" }] });
+  vi.mocked(novelReviewSnapshot).mockResolvedValue(reviews([bookRound, { ...bookRound, id: "tail-review",
+    name: "终卷复核", scopeKind: "volume", scopeVolumeId: "tail-volume" }]));
+  render(<NovelBetaReadPanel {...props} exportDetail={{ ...edition,
+    chapters: [{ ...edition.chapters[1], chapterId: "c5000", volumeId: "tail-volume", volumeTitle: "终卷" }] }} />);
+  await screen.findByRole("region", { name: "试读反馈：转折生硬" });
+  expect(novelChapterList).toHaveBeenCalledTimes(6);
+  expect(novelChapterList).toHaveBeenLastCalledWith("p", { limit: 1000, offset: 5000, expectedPageToken: "page5" });
+  fireEvent.click(screen.getByRole("combobox", { name: "目标审校轮次" }));
+  fireEvent.click(screen.getByRole("option", { name: /终卷复核/ }));
+  fireEvent.click(screen.getByRole("button", { name: "转为审校问题" }));
+  await waitFor(() => expect(api.novelBetaReadFeedbackConvert).toHaveBeenCalledWith("p", "feedback-1", "tail-review"));
+});
+
+it("离开反馈后目录旧请求停止读取后续页", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof novelChapterList>>) => void;
+  vi.mocked(novelChapterList).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const view = render(<NovelBetaReadPanel {...props} />);
+  await waitFor(() => expect(novelChapterList).toHaveBeenCalledTimes(1));
+  view.unmount();
+  finish({ chapters: Array.from({ length: 1000 }, (_, index) => ({ id: `c${index}`, projectId: "p", volumeId: null,
+    title: `${index}`, wordCount: 1, sortOrder: index, createdAt: "", updatedAt: "" })),
+    volumes: [], truncated: true, pageTokens: ["later"] });
+  await Promise.resolve();
+  expect(novelChapterList).toHaveBeenCalledTimes(1);
 });

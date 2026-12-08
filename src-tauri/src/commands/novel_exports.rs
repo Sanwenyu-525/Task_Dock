@@ -11,8 +11,8 @@ pub use create::{
     create_export_impl, create_export_in_conn, create_export_scoped_impl,
     create_export_scoped_in_conn,
 };
-pub use files::export_file_path_impl;
 pub use files::ExportFileGuard;
+pub use files::{export_file_path_impl, read_export_file};
 pub use scope::normalize_chapter_ids;
 pub use store::{get_export_impl, get_export_in_conn, list_exports_impl, list_exports_in_conn};
 pub use types::{NovelExportChapter, NovelExportDetail, NovelExportList, NovelExportRecord};

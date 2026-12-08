@@ -174,6 +174,7 @@ export interface NovelDeleteImpact {
     continuityRuns: number;
     chapterResearch?: number;
     objectResearchPreserved?: number;
+    pendingBetaFeedback?: number;
   };
   preserved: {
     timelineEvents: number;

@@ -8,6 +8,7 @@ use crate::error::AppResult;
 
 mod convert;
 mod gate;
+mod original;
 mod sources;
 mod store;
 mod types;
@@ -15,6 +16,7 @@ mod writes;
 
 pub const MIGRATION_SQL: &str = include_str!("novel_beta_read/schema.sql");
 pub use convert::feedback_convert_impl;
+pub use original::original_get_impl;
 pub use sources::issue_source_impl;
 pub use store::snapshot_impl;
 pub use types::*;
@@ -74,6 +76,21 @@ pub fn novel_beta_read_issue_source(
     issue_id: String,
 ) -> AppResult<Option<BetaReadIssueSource>> {
     issue_source_impl(&db, &project_id, &issue_id)
+}
+
+#[tauri::command]
+pub async fn novel_beta_read_original_get(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    round_id: String,
+    chapter_id: String,
+) -> AppResult<BetaReadOriginal> {
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        original_get_impl(&db, &project_id, &round_id, &chapter_id)
+    })
+    .await
+    .map_err(|_| crate::error::AppError::Validation("读取交付原稿的任务未能完成，请重试".into()))?
 }
 
 #[cfg(test)]

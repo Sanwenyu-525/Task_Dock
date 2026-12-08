@@ -145,6 +145,7 @@ fn preview_in_conn(
         json!({ "projectId": project, "target": target, "chapters": chapters, "impact": counts });
     // 私有来源只参与指纹，不随项目删除预览返回，避免绕过 notes.read。
     let mut fingerprint_input = preview.clone();
+    fingerprint_input["pendingBetaFeedbackIds"] = json!(counts.pending_beta_feedback_ids);
     fingerprint_input["chapterResearch"] =
         json!(chapter_research_fingerprint_rows(conn, project, kind, id)?);
     fingerprint_input["sceneResearch"] =

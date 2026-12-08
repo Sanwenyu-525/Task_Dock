@@ -25,6 +25,30 @@ pub(super) fn id(value: &str) -> AppResult<String> {
 }
 
 pub(super) fn ensure_export(conn: &Connection, project: &str, export: &str) -> AppResult<()> {
+    let count = export_header(conn, project, export)?;
+    let (actual, scoped): (i64, i64) = conn.query_row(
+        "SELECT COUNT(*),COALESCE(SUM(project_id=?2),0)
+         FROM novel_export_chapters WHERE export_id=?1",
+        params![export, project],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if count != actual || scoped != actual {
+        return Err(AppError::Validation(
+            "原交付批次清单不完整，不能关联试读".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn ensure_export_header(
+    conn: &Connection,
+    project: &str,
+    export: &str,
+) -> AppResult<()> {
+    export_header(conn, project, export).map(|_| ())
+}
+
+fn export_header(conn: &Connection, project: &str, export: &str) -> AppResult<i64> {
     let row: Option<(i64, String, String, String)> = conn
         .query_row(
             "SELECT chapter_count,format,encoding,content_sha256 FROM novel_exports
@@ -38,24 +62,12 @@ pub(super) fn ensure_export(conn: &Connection, project: &str, export: &str) -> A
             "原交付批次不存在或不属于当前作品".into(),
         ));
     };
-    let (actual, scoped): (i64, i64) = conn.query_row(
-        "SELECT COUNT(*),COALESCE(SUM(project_id=?2),0)
-         FROM novel_export_chapters WHERE export_id=?1",
-        params![export, project],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    if count <= 0
-        || count != actual
-        || scoped != actual
-        || format != "txt"
-        || encoding != "utf-8"
-        || !valid_hash(&hash)
-    {
+    if count <= 0 || format != "txt" || encoding != "utf-8" || !valid_hash(&hash) {
         return Err(AppError::Validation(
             "原交付批次清单不完整，不能关联试读".into(),
         ));
     }
-    Ok(())
+    Ok(count)
 }
 
 fn valid_hash(value: &str) -> bool {
@@ -106,7 +118,7 @@ pub(super) fn ensure_live_revision(
         .query_row(
             "SELECT r.content_sha256,CASE WHEN ?6 THEN r.content ELSE '' END
          FROM novel_manuscript_revisions r
-         JOIN novel_chapters c ON c.id=r.chapter_id AND c.project_id=r.project_id
+         JOIN novel_active_chapters c ON c.id=r.chapter_id AND c.project_id=r.project_id
          WHERE r.project_id=?1 AND r.chapter_id=?2 AND r.id=?3 AND r.revision_no=?4
            AND r.content_sha256=?5",
             params![
@@ -122,7 +134,7 @@ pub(super) fn ensure_live_revision(
         .optional()?;
     let Some((hash, content)) = row else {
         return Err(AppError::Validation(
-            "原章节或交付版本已失效；反馈保留，不能转为当前版本的问题".into(),
+            "原章节已删除、合章冻结或交付版本已失效；反馈保留，不能转为当前版本的问题".into(),
         ));
     };
     if verify_content && content_hash(&content) != hash {

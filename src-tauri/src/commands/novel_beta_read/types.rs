@@ -52,6 +52,27 @@ pub struct BetaReadIssueSource {
     pub reader: String,
     pub chapter_title: String,
     pub revision_no: Option<i64>,
+    pub chapter_id: Option<String>,
+    pub revision_id: Option<String>,
+    pub content_sha256: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BetaReadOriginal {
+    pub round_id: String,
+    pub export_id: String,
+    pub chapter_id: String,
+    pub chapter_title: String,
+    pub revision_id: String,
+    pub revision_no: i64,
+    pub content_sha256: String,
+    pub chapter_state: String,
+    pub current_chapter_title: Option<String>,
+    pub merged_target_chapter_id: Option<String>,
+    pub content: Option<String>,
+    pub read_from: Option<String>,
+    pub unavailable_reason: Option<String>,
 }
 
 pub(super) struct ExportChapter {

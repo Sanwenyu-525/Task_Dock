@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { CreativeModuleProps } from "../types";
 import { novelBetaReadIssueSource } from "./betaReadIpc";
+import { BetaReadOriginalReader } from "./BetaReadOriginalReader";
 import { errorText } from "./shared";
 
 type Source = Awaited<ReturnType<typeof novelBetaReadIssueSource>>;
@@ -57,6 +58,8 @@ export function ReviewIssueBetaReadSource({ projectId, issueId, hasSourceMarker,
         导出上下文：{source.chapterTitle || "整份导出"}
         {source.revisionNo != null ? ` · 导出时版本 v${source.revisionNo}` : ""}
       </p>
+      {(source.chapterId || source.revisionNo == null) && <BetaReadOriginalReader key={JSON.stringify([projectId, source.roundId, source.chapterId])}
+        projectId={projectId} roundId={source.roundId} chapterId={source.chapterId} exportId={source.exportId} />}
       {navigateTo ? (
         <button type="button" className="novel-btn" onClick={() => navigateTo({
           moduleId: "publish", exportId: source.exportId, betaReadFeedbackId: source.feedbackId,

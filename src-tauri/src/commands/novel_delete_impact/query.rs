@@ -67,19 +67,11 @@ pub(crate) fn compute_impact_in_conn(
 
         // 章节与卷共用同一条聚合模板：唯一差异是 CTE 的归属谓词。
         // 章 = 该章；卷 = volume_id 匹配的全部章节。
-        let cte = if is_volume {
-            "WITH target_chapters(project_id, chapter_id, word_count) AS (
+        let target_column = if is_volume { "volume_id" } else { "id" };
+        let cte = format!("WITH target_chapters(project_id, chapter_id, word_count) AS (
                SELECT project_id, id, word_count FROM novel_chapters
-               WHERE project_id = ?1 AND volume_id = ?2
-             )"
-            .to_string()
-        } else {
-            "WITH target_chapters(project_id, chapter_id, word_count) AS (
-               SELECT project_id, id, word_count FROM novel_chapters
-               WHERE project_id = ?1 AND id = ?2
-             )"
-            .to_string()
-        };
+               WHERE project_id = ?1 AND {target_column} = ?2
+             )");
         // 场景 / 呈现子查询片段（CTE 已按项目过滤章节）。
         let scenes = "(SELECT s.id FROM novel_scene_plans s
                        WHERE s.project_id = ?1
@@ -355,6 +347,12 @@ pub(crate) fn compute_impact_in_conn(
             params,
         )?;
 
+        let mut pending = conn.prepare(&format!(
+            "{cte} SELECT id FROM novel_beta_read_feedback WHERE project_id=?1 AND issue_id IS NULL
+             AND chapter_id IN (SELECT chapter_id FROM target_chapters) ORDER BY id"
+        ))?;
+        let pending_beta_feedback_ids = pending.query_map(params, |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
         Ok(NovelDeleteImpact {
             target_kind: target_kind.to_string(),
             chapter_count,
@@ -379,6 +377,7 @@ pub(crate) fn compute_impact_in_conn(
                 continuity_finding_scopes,
             },
             weak_invalid: NovelDeleteImpactWeakInvalid {
+                pending_beta_feedback: pending_beta_feedback_ids.len(),
                 story_thread_links,
                 story_thread_link_chapters,
                 story_thread_link_scenes,
@@ -392,6 +391,7 @@ pub(crate) fn compute_impact_in_conn(
                 timeline_events,
                 timeline_event_links,
             },
+            pending_beta_feedback_ids,
         })
     })()
 }

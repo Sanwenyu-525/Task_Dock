@@ -68,6 +68,7 @@ pub struct NovelDeleteImpactWeakInvalid {
     pub chapter_research: i64,
     /// 随受删场景保留、目标失效的对象调研历史。
     pub object_research_preserved: i64,
+    pub pending_beta_feedback: usize,
 }
 
 /// 保留不受影响的对象。
@@ -84,6 +85,9 @@ pub struct NovelDeleteImpactPreserved {
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelDeleteImpact {
+    /// 只参与确认指纹，避免同数量的反馈换了一批后仍执行旧确认。
+    #[serde(skip)]
+    pub(crate) pending_beta_feedback_ids: Vec<String>,
     /// `"chapter"` | `"volume"`。
     pub target_kind: String,
     /// 章 = 1；卷 = 卷内章节数。

@@ -3,12 +3,14 @@ import { Select, WorkspacePanel } from "../../../components/ui";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { BetaReadReviewRoundDialog } from "./BetaReadReviewRoundDialog";
+import { BetaReadOriginalReader } from "./BetaReadOriginalReader";
 import {
   novelBetaReadFeedbackConvert, novelBetaReadFeedbackCreate, novelBetaReadRoundCreate, novelBetaReadSnapshot,
   type BetaReadFeedback, type BetaReadSnapshot,
 } from "./betaReadIpc";
 import type { NovelExportDetail } from "./exportIpc";
 import { novelChapterList } from "./ipc";
+import { readNovelChapterPages } from "./readNovelDirectory";
 import { novelReviewRoundSave, novelReviewSnapshot } from "./reviewIpc";
 import { REVIEW_ISSUE_STATUS_LABELS, REVIEW_ROUND_STATUS_LABELS, type NovelReviewRound, type NovelReviewRoundDraft,
   type NovelReviewSnapshot } from "./revisionsReview";
@@ -77,7 +79,8 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     const current = ++request.current;
     setLoading(true);
     setLoadError(""); setReviewError(""); setChapterError("");
-    const results = await Promise.allSettled([novelBetaReadSnapshot(projectId), novelReviewSnapshot(projectId), novelChapterList(projectId)]);
+    const results = await Promise.allSettled([novelBetaReadSnapshot(projectId), novelReviewSnapshot(projectId),
+      readNovelChapterPages(projectId, novelChapterList, () => alive.current && current === request.current)]);
     if (!alive.current || current !== request.current) return;
     const [beta, reviews, currentChapters] = results;
     if (beta.status === "fulfilled") setSnapshot(beta.value);
@@ -216,20 +219,22 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
           <h4>{selected.title}</h4><p className="novel-meta">记录时间 {formatLocalizedDateTime(selected.createdAt)}</p>
           <p>{!selected.chapterId ? "整份交付稿反馈" : manifestChapter ? chapterLabel(manifestChapter) : "此章节不在当前导出清单中"}</p>
           <p className="novel-beta-read-body">{selected.body}</p>
+          <BetaReadOriginalReader key={selected.id} projectId={projectId} roundId={selected.roundId}
+            chapterId={selected.chapterId} chapters={exportDetail.chapters} defaultOpen={!selected.sourceAvailable} />
           {selected.issueId ? <div className="novel-beta-read-actions">
             <p>{selected.issueAvailable ? `已关联审校问题${linkedIssue ? `：${linkedIssue.title}（${REVIEW_ISSUE_STATUS_LABELS[linkedIssue.status]}）` : ""}` : "关联审校问题已不可用，原始反馈仍保留。"}</p>
             {selected.issueAvailable && onOpenIssue && <button type="button" className="novel-btn-ghost" disabled={busy}
               onClick={() => onOpenIssue(selected.issueId!)}>打开关联审校问题</button>}
           </div> : <div className="novel-beta-read-convert">
             <h4>转为审校问题</h4>
-            {!selected.sourceAvailable && <p>关联章节或版本已不可用，暂不能转换；原始反馈仍保留。</p>}
+            {!selected.sourceAvailable && <p>此反馈的原章或原版本已不能用于新审校问题。原始反馈仍保留，可在上方核对交付原稿及原章状态。</p>}
             {reviewError && <p role="alert">审校轮次读取失败：{reviewError}</p>}
             {chapterError && <p role="alert">当前章节读取失败：{chapterError}。暂不提供按卷轮次。</p>}
             <Field label="目标审校轮次"><Select ariaLabel="目标审校轮次" value={selectedReviewRoundId} block
               disabled={disabled || !selected.sourceAvailable || !eligible.length}
               options={eligible.map(row => ({ value: row.id, label: `第 ${row.roundNo} 轮 ${row.name}（${REVIEW_ROUND_STATUS_LABELS[row.status]}）` }))}
               placeholder="没有可用的审校轮次" onChange={setReviewRoundId} /></Field>
-            {!reviewError && !eligible.length && <p className="novel-meta">没有范围匹配且未结束的审校轮次。创建一个轮次后，可以继续处理这条反馈。</p>}
+            {selected.sourceAvailable && !reviewError && !eligible.length && <p className="novel-meta">没有范围匹配且未结束的审校轮次。创建一个轮次后，可以继续处理这条反馈。</p>}
             <div className="novel-beta-read-actions">
               <button type="button" className="novel-btn" disabled={disabled || !selected.sourceAvailable || !selectedReviewRoundId} onClick={convert}>转为审校问题</button>
               <button type="button" className="novel-btn-ghost" disabled={disabled || !selected.sourceAvailable || !review}

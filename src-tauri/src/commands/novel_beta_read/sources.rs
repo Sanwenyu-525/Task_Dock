@@ -18,7 +18,8 @@ pub fn issue_source_impl(
         // 不联接当前章节/快照，因此目标删除置空后仍可展示原交付版本。
         let row = conn
             .query_row(
-                "SELECT b.id,f.id,b.export_id,b.reader,COALESCE(c.chapter_title,''),c.revision_no
+                "SELECT b.id,f.id,b.export_id,b.reader,COALESCE(c.chapter_title,''),c.revision_no,
+                    f.chapter_id,c.revision_id,c.content_sha256
              FROM novel_beta_read_feedback f
              JOIN novel_beta_read_rounds b ON b.id=f.round_id AND b.project_id=f.project_id
              JOIN novel_review_issues i ON i.id=f.issue_id AND i.project_id=f.project_id
@@ -34,6 +35,9 @@ pub fn issue_source_impl(
                         reader: r.get(3)?,
                         chapter_title: r.get(4)?,
                         revision_no: r.get(5)?,
+                        chapter_id: r.get(6)?,
+                        revision_id: r.get(7)?,
+                        content_sha256: r.get(8)?,
                     })
                 },
             )

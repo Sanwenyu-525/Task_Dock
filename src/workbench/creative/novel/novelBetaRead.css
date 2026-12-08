@@ -72,3 +72,19 @@
   white-space: pre-wrap;
   user-select: text;
 }
+.novel-beta-original,
+.novel-beta-original-content {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.novel-beta-original > button {
+  justify-self: start;
+}
+.novel-beta-original-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  max-block-size: calc(var(--control-height) * 10);
+  overflow: auto;
+}

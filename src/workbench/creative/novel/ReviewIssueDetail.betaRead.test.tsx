@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { issue } from "./reviewCliFixtures";
 
-const api = vi.hoisted(() => ({ novelBetaReadIssueSource: vi.fn() }));
+const api = vi.hoisted(() => ({ novelBetaReadIssueSource: vi.fn(), novelBetaReadOriginalGet: vi.fn() }));
 vi.mock("./betaReadIpc", () => api);
 
 import { ReviewIssueDetail } from "./ReviewIssueDetail";
@@ -170,5 +170,20 @@ describe("审校详情的试读反馈来源", () => {
     expect(screen.getByText("未找到可用的关联章节，无法打开对应正文。")).toBeTruthy();
     expect(screen.getByText("当前无法定位试读反馈，请在出版与交付中查看。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "查看试读反馈" })).toBeNull();
+  });
+
+  it("已转换问题在原章合章后仍可只读原交付稿并精确返回原反馈", async () => {
+    api.novelBetaReadIssueSource.mockResolvedValueOnce({ ...source, chapterId: "old-chapter", revisionId: "old-version", contentSha256: "hash" });
+    api.novelBetaReadOriginalGet.mockResolvedValueOnce({ ...source, chapterId: "old-chapter", revisionId: "old-version",
+      contentSha256: "hash", chapterState: "merged", currentChapterTitle: "冻结原章", mergedTargetChapterId: "merge-target",
+      content: "读者当时看到的原章全文", readFrom: "export_file", unavailableReason: null });
+    const props = detailProps({ issue: issue({ chapterId: null, revisionId: null, revisionNo: null }), hasManuscriptChapter: false });
+    render(<ReviewIssueDetail {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "阅读当时交付原稿" }));
+    expect(await screen.findByText("读者当时看到的原章全文")).toBeTruthy();
+    expect(screen.getByText(/原章已合章并冻结/)).toBeTruthy();
+    expect(api.novelBetaReadOriginalGet).toHaveBeenCalledExactlyOnceWith("p1", "beta-round-1", "old-chapter");
+    fireEvent.click(screen.getByRole("button", { name: "查看试读反馈" }));
+    expect(props.navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "publish", exportId: "export-1", betaReadFeedbackId: "feedback-1" });
   });
 });

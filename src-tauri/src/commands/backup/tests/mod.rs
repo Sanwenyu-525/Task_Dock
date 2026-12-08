@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 mod common;
+mod beta_read;
 mod continuity_review;
 mod restore_order;
 mod knowledge_delete_jobs;

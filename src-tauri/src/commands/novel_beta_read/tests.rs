@@ -17,7 +17,9 @@ use crate::commands::project_workspace::{
 
 mod boundaries;
 mod conversion;
+mod deletion_preview;
 mod history;
+mod original;
 mod snapshot_deletion;
 
 struct Scratch(PathBuf);

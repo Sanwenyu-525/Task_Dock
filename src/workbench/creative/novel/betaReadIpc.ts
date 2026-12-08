@@ -33,6 +33,25 @@ export interface BetaReadIssueSource {
   reader: string;
   chapterTitle: string;
   revisionNo: number | null;
+  chapterId?: string | null;
+  revisionId?: string | null;
+  contentSha256?: string | null;
+}
+
+export interface BetaReadOriginal {
+  roundId: string;
+  exportId: string;
+  chapterId: string;
+  chapterTitle: string;
+  revisionId: string;
+  revisionNo: number;
+  contentSha256: string;
+  chapterState: "active" | "merged" | "deleted";
+  currentChapterTitle: string | null;
+  mergedTargetChapterId: string | null;
+  content: string | null;
+  readFrom: "snapshot" | "export_file" | null;
+  unavailableReason: string | null;
 }
 
 export const novelBetaReadSnapshot = (projectId: string) =>
@@ -45,3 +64,5 @@ export const novelBetaReadFeedbackConvert = (projectId: string, feedbackId: stri
   creativeInvoke<{ issueId: string; created: boolean }>("novel_beta_read_feedback_convert", { projectId, feedbackId, reviewRoundId });
 export const novelBetaReadIssueSource = (projectId: string, issueId: string) =>
   creativeInvoke<BetaReadIssueSource | null>("novel_beta_read_issue_source", { projectId, issueId });
+export const novelBetaReadOriginalGet = (projectId: string, roundId: string, chapterId: string) =>
+  creativeInvoke<BetaReadOriginal>("novel_beta_read_original_get", { projectId, roundId, chapterId });

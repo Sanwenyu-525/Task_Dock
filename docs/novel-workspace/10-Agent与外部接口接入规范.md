@@ -10,6 +10,10 @@
 
 小说 Agent 接入复用公共 Agent Access Layer，不创建第二套小说 Agent 身份、权限、会话或审计系统。领域适配器位于 `src-tauri/src/agent_access/domains/novel.rs`；MCP 定义在 `domain_mcp.rs`；导入路径在 `domain_import.rs`；底层复用 `novel_workspace.rs` 和 `project_workspace.rs` 的领域函数。
 
+### 试读历史原稿
+
+`novel_beta_read_original_get({projectId,roundId,chapterId})` 是桌面只读 IPC，归档项目可用。由试读轮次解析实际交付批次，返回 `exportId`、原章标识/章名、快照 ID、版号及摘要。`chapterState` 为 `active | merged | deleted`，可携带现章名与合章目标 ID。成功时 `readFrom` 为 `snapshot` 或 `export_file`；无法校验正文时保留元信息并返回 `content=null` 及 `unavailableReason`。原问题来源读取追加原章、快照与摘要字段。章卷删除预览的 `impact.weakInvalid.pendingBetaFeedback` 为未转章级反馈数。旧调用兼容（Breaking Change: No）。
+
 ## 2. 已观察到的 operation/tool
 
 建库时检索到：

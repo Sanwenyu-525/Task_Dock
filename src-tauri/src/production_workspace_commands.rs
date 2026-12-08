@@ -41,6 +41,7 @@ macro_rules! with_production_workspace_commands {
             commands::novel_beta_read::novel_beta_read_feedback_create,
             commands::novel_beta_read::novel_beta_read_feedback_convert,
             commands::novel_beta_read::novel_beta_read_issue_source,
+            commands::novel_beta_read::novel_beta_read_original_get,
             commands::novel_continuity::review_bridge_ipc::novel_continuity_review_preview,
             commands::novel_continuity::review_bridge_ipc::novel_continuity_review_convert,
             commands::novel_continuity::review_bridge_ipc::novel_continuity_review_source,

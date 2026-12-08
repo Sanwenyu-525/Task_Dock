@@ -9,9 +9,17 @@ use super::types::NovelExportRecord;
 
 /// 仅桌面显式操作使用：再次核对批次文件身份、字节数与正文哈希后交给 opener。
 pub fn export_file_path_impl(db: &crate::db::Db, project: &str, id: &str) -> AppResult<PathBuf> {
-    use sha2::{Digest, Sha256};
     let detail = super::store::get_export_impl(db, project, id)?;
-    let record = detail.record;
+    Ok(read_verified_file(&detail.record, false)?.0)
+}
+
+/// 返回同一受管文件句柄中完成摘要校验的字节，不重新按路径打开。
+pub fn read_export_file(record: &NovelExportRecord) -> AppResult<Vec<u8>> {
+    Ok(read_verified_file(record, true)?.1)
+}
+
+fn read_verified_file(record: &NovelExportRecord, retain: bool) -> AppResult<(PathBuf, Vec<u8>)> {
+    use sha2::{Digest, Sha256};
     if !record.file_exists || record.file_path.is_empty() {
         return Err(AppError::NotFound(
             "导出文件已移动、删除或路径不可用，历史清单仍然保留".into(),
@@ -40,6 +48,7 @@ pub fn export_file_path_impl(db: &crate::db::Db, project: &str, id: &str) -> App
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 65536];
     let mut bytes = 0;
+    let mut content = Vec::new();
     loop {
         let count = file.read(&mut buffer)?;
         if count == 0 {
@@ -50,6 +59,9 @@ pub fn export_file_path_impl(db: &crate::db::Db, project: &str, id: &str) -> App
             return Err(AppError::Conflict("导出文件已超出原交付大小".into()));
         }
         hasher.update(&buffer[..count]);
+        if retain {
+            content.extend_from_slice(&buffer[..count]);
+        }
     }
     if bytes as i64 != record.byte_count
         || format!("{:x}", hasher.finalize()) != record.content_sha256
@@ -58,7 +70,7 @@ pub fn export_file_path_impl(db: &crate::db::Db, project: &str, id: &str) -> App
             "导出文件内容已变化，历史清单仍然保留".into(),
         ));
     }
-    Ok(path)
+    Ok((path, content))
 }
 
 #[derive(Default)]

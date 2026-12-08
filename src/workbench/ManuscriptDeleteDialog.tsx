@@ -122,6 +122,9 @@ export function ManuscriptDeleteDialog({
               <li>本章正文：{impact.wordCount} 字</li>
             )}
             <li>未保存草稿：{info.dirty ? "有" : "无"}</li>
+            {(impact.weakInvalid.pendingBetaFeedback ?? 0) > 0 && (
+              <li>有 {impact.weakInvalid.pendingBetaFeedback} 条章级试读反馈尚未转为审校问题。删除后仍能查看读者原话，但无法再按原章转换。</li>
+            )}
           </ul>
 
           <section className="msx-delete-impact-group" aria-label="永久删除">
@@ -181,7 +184,7 @@ export function ManuscriptDeleteDialog({
           删除卷会级联删除该卷全部章节和正文，删除后不可通过普通撤销恢复。
         </p>
       ) : (
-        <p className="ws-novel-delete-warning">删除后正文不可恢复。</p>
+        <p className="ws-novel-delete-warning">删除会移除当前章节及其版本快照，无法撤销。</p>
       )}
       {info.dirty && (
         <p className="ws-novel-delete-warning">
