@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { BriefAdoptionHistory } from "./BriefAdoptionHistory";
+import { ChapterBriefReferences } from "./ChapterBriefReferences";
 import { novelStoryPlanningSnapshot } from "./ipc";
 import { errorText } from "./shared";
 import { OUTLINE_NODE_KIND_LABELS, OUTLINE_NODE_STATUS_LABELS, type NovelOutlineNode } from "./storyPlanning";
@@ -88,6 +89,8 @@ function ChapterOutlineReferenceContent({ projectId, chapterId, active, onResume
             <p className="chapter-outline-summary">{node.summary.trim() ? node.summary : "此节点尚未填写大纲摘要。"}</p>
           </article>
         ))}
+        {expanded && active && nodes && nodes.length > 0 &&
+          <ChapterBriefReferences projectId={projectId} chapterId={chapterId} mode="writing" />}
       </div>
     </section>
   );

@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, ShieldAlert } from "lucide-react";
 import type { CreativeModuleProps } from "../types";
+import { ChapterBriefReferences } from "./ChapterBriefReferences";
 import { ReviewIssueBetaReadSource } from "./ReviewIssueBetaReadSource";
 import { ReviewIssueContinuitySource } from "./ReviewIssueContinuitySource";
 import type {
@@ -105,6 +106,8 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasMa
           {issue.sourceDetail ? ` · ${issue.sourceDetail}` : ""}
         </span>
       </div>
+      {hasManuscriptChapter && issue.chapterId &&
+        <ChapterBriefReferences projectId={projectId} chapterId={issue.chapterId} mode="review" />}
       <ReviewIssueBetaReadSource
         key={JSON.stringify([projectId, issue.id, issue.revision, issue.sourceDetail])}
         projectId={projectId}

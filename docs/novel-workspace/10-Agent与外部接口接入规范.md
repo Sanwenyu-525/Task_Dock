@@ -581,6 +581,12 @@ TXT 导出 `novel export create` 可在原确认载荷中可选传入 `chapterId
 
 桌面 IPC 为 `novel_continuity_review_preview`、`novel_continuity_review_convert`、`novel_continuity_review_source`。MCP 对应 `taskdock_novel_preview_continuity_review`、`taskdock_novel_convert_continuity_review` 和 `taskdock_novel_get_continuity_review_source`。MCP 参数使用 snake_case，既有请求键为 `requestId`。转换在同一事务内保存审校问题、来源，以及需要时的正文基线。目录、正文、发现状态和原证据保持原样。旧 API 继续可用。详见 [ADR-NOVEL-011](ADR-NOVEL-011-连续性检查Finding与证据模型.md#8-显式转入审校2026-12-08v152)。
 
+### 大纲采用企划字段（v155）
+
+- `novel_outline_brief_refs_list(projectId, nodeId?, chapterId?)` 读取项目、节点或章节范围的采用关系。返回企划版本、节点采用关系版本、当时的条件与当前值。仅已采用字段的当前值与原值不同才标记待复核。单个节点读取包含尚未采用的版本 `0`。
+- `novel_outline_brief_refs_save(projectId, nodeId, fields, expectedBriefRevision, expectedRefsVersion)` 按已选字段完整保存。保存时重新读取同一项目的企划，将字段当前值取证为采用依据。空列表清空关系，仍保留递增的关系版本；旧窗口提交会被拒绝。归档项目可查阅，写入要求进行中。
+- 本次新增桌面 IPC，既有公开命令签名兼容。正文与审校按实际关联章节复用读取。
+
 ### 修订及复查历史（v153–v154）
 
 | 通道 | 入口及参数 |

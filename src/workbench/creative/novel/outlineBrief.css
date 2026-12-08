@@ -1,0 +1,80 @@
+.outline-brief-reference {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.outline-brief-values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.outline-brief-values dt {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.outline-brief-values dd {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.outline-brief-values .outline-brief-current {
+  color: var(--color-text-secondary);
+}
+
+.outline-brief-picker summary {
+  cursor: pointer;
+  color: var(--color-text-primary);
+  padding-block: var(--space-2);
+}
+
+.outline-brief-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--layout-hit-target);
+  padding-block: var(--space-2);
+  cursor: pointer;
+}
+
+.outline-brief-option > span {
+  min-width: 0;
+}
+
+.outline-brief-option-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.outline-brief-impact-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.outline-brief-impact-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.outline-brief-impact-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

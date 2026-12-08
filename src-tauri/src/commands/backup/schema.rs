@@ -133,10 +133,11 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_entity_refs",
     // 小说项目级设置（v97）：全书目标字数，属于用户创作目标。
     "novel_project_settings",
-    // 小说 Phase 1（v102）：企划 → 大纲节点 → 剧情线 → 节点/剧情线关联。
-    // 大纲节点自引用父链使用延迟外键，恢复顺序仍排在其依赖的章节之后。
+    // 先恢复章节，再恢复企划与大纲节点；大纲父链由延迟外键校验。
     "novel_story_briefs",
     "novel_outline_nodes",
+    "novel_outline_brief_ref_versions",
+    "novel_outline_brief_refs",
     "novel_plotlines",
     "novel_outline_node_plotlines",
     // 小说 Phase 2（v103）：场景规划 → 场景关联 → 时间线事件 → 事件关联/关系/呈现。
@@ -927,14 +928,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 小说 Phase 1（v102）：企划、大纲树、剧情线、节点关联。
     // 大纲节点父子是同一张表的延迟外键，恢复在单事务提交时统一校验；
     // 章节弱引用要求 novel_chapters 已先插入。
-    rule!(
-        "novel_story_briefs",
-        "core",
-        "all",
-        620,
-        &["workspace_projects"],
-        true
-    ),
+    rule!("novel_story_briefs", "core", "all", 620, &["workspace_projects"], true),
     rule!(
         "novel_outline_nodes",
         "core",
@@ -943,6 +937,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["workspace_projects", "novel_chapters"],
         true
     ),
+    rule!("novel_outline_brief_ref_versions", "core", "all", 1966, &["novel_outline_nodes", "novel_story_briefs"], true),
+    rule!("novel_outline_brief_refs", "core", "all", 1967, &["novel_outline_brief_ref_versions"], true),
     rule!(
         "novel_plotlines",
         "core",

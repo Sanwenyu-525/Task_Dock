@@ -22,6 +22,13 @@ const api = vi.hoisted(() => ({
 const operation = vi.hoisted(() => ({ refresh: () => {} }));
 
 vi.mock("./ipc", () => api);
+vi.mock("./outlineBriefIpc", async (load) => ({
+  ...await load<typeof import("./outlineBriefIpc")>(),
+  novelOutlineBriefRefsList: async (projectId: string, { nodeId }: { nodeId?: string } = {}) => ({
+    projectId, briefRevision: 1,
+    nodes: nodeId ? [{ nodeId, nodeTitle: "", chapterId: null, refsVersion: 0, fields: [] }] : [],
+  }),
+}));
 vi.mock("../../../hooks/useProjectOperationRefresh", () => ({
   useProjectOperationRefresh: (_id: string, _kinds: readonly string[], refresh: () => void) => {
     operation.refresh = refresh;
@@ -286,7 +293,7 @@ it("大纲搜索无结果显示 no-results 状态，清空搜索后恢复节点�
   await screen.findByText("幕一");
 
   fireEvent.change(screen.getByLabelText("搜索大纲节点"), { target: { value: "不存在的关键词" } });
-  const noResults = await screen.findByRole("status");
+  const noResults = (await screen.findByText("没有匹配的大纲节点")).closest<HTMLElement>('[role="status"]')!;
   expect(dataState(noResults)).toBe("no-results");
   expect(textOf(noResults)).toContain("没有匹配的大纲节点");
 

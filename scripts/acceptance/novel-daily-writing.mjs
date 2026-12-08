@@ -81,9 +81,11 @@ export async function verifyDailyWriting({ workspace, check, until, visible, rea
     await visible(create);
     const volume = workspace.getByRole("combobox", { name: "新章所属卷" });
     await visible(volume.getByText(firstVolume.title, { exact: true }));
+    await volume.scrollIntoViewIfNeeded();
     await volume.click();
-    await visible(workspace.getByRole("option", { name: "第二卷 · 灯火", exact: true }));
-    await workspace.getByRole("option", { name: firstVolume.title, exact: true }).click();
+    const list = workspace.getByRole("listbox", { name: "新章所属卷", exact: true });
+    await visible(list.getByRole("option", { name: "第二卷 · 灯火", exact: true }));
+    await list.getByRole("option", { name: firstVolume.title, exact: true }).click();
     await create.focus();
     const actionScreenshot = await shot("create-from-outline");
     await create.press("Enter");

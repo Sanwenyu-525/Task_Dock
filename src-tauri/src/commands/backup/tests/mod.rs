@@ -14,6 +14,7 @@ mod common;
 mod continuity_review;
 mod restore_order;
 mod knowledge_delete_jobs;
+mod outline_brief_refs;
 mod scale;
 pub(crate) use common::*;
 pub(crate) use scale::*;

@@ -1197,11 +1197,11 @@ pub use snapshots::{
 };
 mod brief;
 pub mod brief_adoptions;
+pub mod brief_references;
 pub use brief::{
     read_story_brief_in_conn, story_brief_revision_in_conn, story_brief_save_checked_impl,
     story_brief_save_impl, story_brief_save_in_conn,
 };
-
 mod plotline_versions;
 pub use plotline_versions::plotline_revision_in_conn;
 use plotline_versions::{check_plotline_expected, touch_plotlines};

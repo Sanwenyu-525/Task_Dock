@@ -20,6 +20,10 @@ Phase 1 需要 Story Brief、Outline、Plotline、Beat，同时保持“正文�
 8. **归档只读**：读取允许，任何 Brief/Outline/Plotline 写入必须校验 `kind=novel` 且 `status=active`。
 9. **不暴露 Agent 工具**：Phase 1 只做 UI/IPC 最小闭环；目标 operation 在权限、并发和测试齐备前不注册。
 
+### v155 企划采用关系
+
+2026-12-08 新增节点对企划字段的显式采用。当前企划仍由 `novel_story_briefs` 管理。采用记录只冻结选定字段的原值与当时企划版本，逐字段比较当前值生成待复核状态。字段关系以独立行保存，关系版本由节点的独立版本行维护，以便查询下游、清空后拒绝旧写入，以及按依赖恢复。企划更新不自动重写大纲或正文。章节依据按节点的当前章节关联读取，变更关联也不会改写审校的历史证据。
+
 ## 落地表结构（v102）
 
 > 迁移号已分配为 v102，落地于 `src-tauri/src/commands/novel_story_planning.rs`。以下为实际结构，与候选阶段的差异是父链改为 `(parent_id, project_id)` 复合外键，确保父子必定同项目。
