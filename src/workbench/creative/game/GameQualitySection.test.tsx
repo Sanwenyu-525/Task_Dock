@@ -283,7 +283,7 @@ describe("GameQualitySection", () => {
     fireEvent.click(await screen.findByRole("option", { name: /失败/ }));
     fireEvent.click(screen.getByText("保存运行"));
 
-    expect(await screen.findByText("失败或阻塞运行必须填写实际结果")).toBeTruthy();
+    expect(await screen.findByText("失败、阻塞或跳过的运行需填写实际结果和原因")).toBeTruthy();
     expect(api.gameContentTestRunCreate).not.toHaveBeenCalled();
   });
 

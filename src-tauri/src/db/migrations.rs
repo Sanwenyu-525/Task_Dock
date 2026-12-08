@@ -188,6 +188,9 @@ impl MigrationTable {
                     include_str!("../commands/novel_writing_activity/migration.sql"),
                 ));
                 table.push((148, crate::commands::workspace_resources::file_research::SCHEMA));
+                table.push((149, include_str!("../commands/game_workspace/release_scope/schema.sql")));
+                table.push((150, include_str!("../commands/game_content/schema_execution.sql")));
+                table.push((151, include_str!("../commands/game_content/schema_character.sql")));
                 table
             });
         TABLE.as_slice()

@@ -79,6 +79,7 @@ function props(overrides: Partial<GenericItemsPanelProps> = {}): GenericItemsPan
     stageHint: "阶段（如 api / ui）",
     emptyHint: "还没有开发事项。",
     onAddItem: vi.fn(async () => "ok" as const),
+    onSaveItem: vi.fn(async () => "ok" as const),
     onCycleItemStatus: vi.fn(async () => undefined),
     onRemoveItem: vi.fn(async () => "ok" as const),
     onOpenOverview: vi.fn(),
@@ -348,5 +349,50 @@ describe("GenericItemsPanel 小说统计与 kind 隔离", () => {
     // 总数 3：待办 / 完成 / 受阻各一；右栏总数口径不随筛选变化。
     expect(screen.getByText("3 项")).toBeTruthy();
     expect(screen.getByText("已完成").previousElementSibling?.textContent).toBe("1");
+  });
+});
+
+describe("GenericItemsPanel 游戏制作事项入口", () => {
+  it("统一页创建、编辑展示分类/负责人/进度，使用 saveItem 而非快速添加", async () => {
+    const onSaveItem = vi.fn(async () => "ok" as const);
+    const onAddItem = vi.fn(async () => "ok" as const);
+    const gameItem = { ...todoItem, revision: 2, metadataJson: '{"category":"character","owner":"小王","progress":40}' };
+    render(<GenericItemsPanel {...props({ kind: "game", itemsNoun: "制作事项", items: [gameItem], onSaveItem, onAddItem })} />);
+    expect(screen.getByText("角色 · 小王 · 40%")).toBeTruthy();
+    expect(screen.queryByLabelText("制作事项标题")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "编辑制作事项「补全第二章」" }));
+    fireEvent.change(screen.getByLabelText("事项标题"), { target: { value: "角色建模" } });
+    expect(dirtyModuleGuard()?.label()).toBe("编辑制作事项");
+    fireEvent.click(screen.getByRole("button", { name: "保存事项" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onSaveItem).toHaveBeenCalledWith(expect.objectContaining({ id: "i1", expectedRevision: 2, title: "角色建模" }));
+    fireEvent.click(screen.getByRole("button", { name: "新建制作事项" }));
+    expect(screen.getByRole("dialog", { name: "新建制作事项" })).toBeTruthy();
+    expect(onAddItem).not.toHaveBeenCalled();
+  });
+
+  it("游戏真实空态入口打开制作事项编辑器，归档后所有写入口禁用", () => {
+    const { rerender } = render(<GenericItemsPanel {...props({ kind: "game" })} />);
+    fireEvent.click(screen.getByRole("button", { name: /添加第一条/ }));
+    expect(screen.getByRole("dialog", { name: "新建制作事项" })).toBeTruthy();
+    rerender(<GenericItemsPanel {...props({ kind: "game", archived: true, items: [todoItem] })} />);
+    expect((screen.getByRole("button", { name: "新建制作事项" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "编辑制作事项「补全第二章」" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "保存事项" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("项目切换清空旧草稿，旧保存完成不关闭新项目的编辑器", async () => {
+    const pendingSave = deferred<"ok">();
+    const onSaveItem = vi.fn(() => pendingSave.promise);
+    const { rerender } = render(<GenericItemsPanel {...props({ kind: "game", onSaveItem })} />);
+    fireEvent.click(screen.getByRole("button", { name: "新建制作事项" }));
+    fireEvent.change(screen.getByLabelText("事项标题"), { target: { value: "旧项目事项" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存事项" }));
+    rerender(<GenericItemsPanel {...props({ kind: "game", projectId: "p2", onSaveItem })} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "新建制作事项" }));
+    fireEvent.change(screen.getByLabelText("事项标题"), { target: { value: "新项目草稿" } });
+    await act(async () => pendingSave.resolve("ok"));
+    expect((screen.getByLabelText("事项标题") as HTMLInputElement).value).toBe("新项目草稿");
   });
 });

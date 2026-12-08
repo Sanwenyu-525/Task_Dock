@@ -1,49 +1,28 @@
-//! 游戏线「资源」模块（G1，2026-11-16）：引擎识别 + 制作事项 + 游戏资源关联。
+//! 游戏资源：引擎事实、资源登记及制作事项关联；事项管理统一从制作事项模块进入。
 //!
 //! 边界：
-//! - 事项复用既有 `workspace_items`（分类存 `metadataJson.category`），不新建事项表；
+//! - 只读制作事项供资源关联，不在资源页重复增删改；
 //! - 资源只存路径与元数据，不复制原文件；删除登记不删除外部文件；
 //! - 归档项目只读；非 game 类型防御性降级；失败可见 + 可重试。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Link2,
-  Plus,
   RefreshCw,
-  Trash2,
 } from "lucide-react";
 
 import Select from "../../../components/ui/Select";
 import { errorMessage } from "../../../lib/errors";
-import type { WorkspaceItem, WorkspaceItemStatus } from "../../../lib/bridge";
+import type { WorkspaceItem } from "../../../lib/bridge";
 import type { CreativeModuleProps } from "../types";
 import * as api from "./ipc";
 import {
-  GAME_ITEM_CATEGORIES,
-  categoryLabel,
   engineLabel,
   type GameDetectionReport,
   type GameEngine,
   type GameProjectFact,
 } from "./types";
-import { itemCategory, itemCategoryLabel, itemStatusLabel } from "./common";
 import { GameAssetRegistry } from "./GameAssetRegistry";
-
-const ITEM_STATUS_OPTIONS: ReadonlyArray<{ value: WorkspaceItemStatus; label: string }> = [
-  { value: "todo", label: "待办" },
-  { value: "doing", label: "进行中" },
-  { value: "blocked", label: "阻塞" },
-  { value: "done", label: "完成" },
-];
-
-interface ItemForm {
-  id?: string;
-  title: string;
-  category: string;
-  status: WorkspaceItemStatus;
-  stage: string;
-}
 
 export default function GameAssetsPanel(props: CreativeModuleProps) {
   return <GameAssetsPanelContent key={props.projectId} {...props} />;
@@ -54,6 +33,7 @@ function GameAssetsPanelContent({
   kind,
   archived,
   onNotice,
+  switchModule,
 }: CreativeModuleProps) {
   const readonly = archived || kind !== "game";
 
@@ -63,15 +43,16 @@ function GameAssetsPanelContent({
   const [facts, setFacts] = useState<GameProjectFact | null>(null);
   const [items, setItems] = useState<WorkspaceItem[]>([]);
 
-  const [itemStatusFilter, setItemStatusFilter] = useState<string>("");
-  const [itemStageFilter, setItemStageFilter] = useState<string>("");
-
-  const [itemForm, setItemForm] = useState<ItemForm | null>(null);
+  const [itemsLoaded, setItemsLoaded] = useState(false);
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const [manualEngine, setManualEngine] = useState<GameEngine>("unknown");
   const [manualVersion, setManualVersion] = useState("");
   const [saving, setSaving] = useState(false);
 
   const live = useRef(true);
+  const locked = useRef(false);
+  const readonlyRef = useRef(readonly);
+  readonlyRef.current = readonly;
   const readId = useRef(0);
   const notice: CreativeModuleProps["onNotice"] = (...args) => { if (live.current) onNotice(...args); };
   useEffect(() => {
@@ -83,54 +64,29 @@ function GameAssetsPanelContent({
     const request = ++readId.current;
     setLoading(true);
     setError(null);
-    try {
-      const [det, itemRes] = await Promise.all([
-        api.gameProjectDetect(projectId),
-        api.workspaceItemList(projectId),
-      ]);
-      if (!live.current || request !== readId.current) return;
-      setDetection(det.detection);
-      setFacts(det.facts);
-      setItems(itemRes.items);
-    } catch (e) {
-      if (live.current && request === readId.current) setError(errorMessage(e));
-    } finally {
-      if (live.current && request === readId.current) setLoading(false);
-    }
+    setItemsError(null);
+    const [det, itemRes] = await Promise.allSettled([
+      api.gameProjectDetect(projectId), api.workspaceItemList(projectId),
+    ]);
+    if (!live.current || request !== readId.current) return;
+    if (det.status === "fulfilled") {
+      setDetection(det.value.detection);
+      setFacts(det.value.facts);
+    } else setError(errorMessage(det.reason));
+    if (itemRes.status === "fulfilled") {
+      setItems(itemRes.value.items);
+      setItemsLoaded(true);
+    } else setItemsError(errorMessage(itemRes.reason));
+    setLoading(false);
   }, [projectId]);
 
   useEffect(() => {
     if (kind === "game") void reload();
   }, [reload, kind]);
 
-  const filteredItems = useMemo(() => {
-    return items.filter((it) => {
-      if (itemStatusFilter && it.status !== itemStatusFilter) return false;
-      if (itemStageFilter && !it.stage.toLowerCase().includes(itemStageFilter.toLowerCase())) {
-        return false;
-      }
-      return true;
-    });
-  }, [items, itemStatusFilter, itemStageFilter]);
-
-  const groupedItems = useMemo(() => {
-    const groups = new Map<string, WorkspaceItem[]>();
-    for (const item of filteredItems) {
-      const key = itemCategory(item);
-      const list = groups.get(key) ?? [];
-      list.push(item);
-      groups.set(key, list);
-    }
-    return [...groups.entries()];
-  }, [filteredItems]);
-
-  const itemStats = useMemo(() => {
-    const total = items.length;
-    const done = items.filter((it) => it.status === "done").length;
-    return { total, done, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
-  }, [items]);
-
   async function runDetectAndPersist() {
+    if (locked.current || readonlyRef.current) return;
+    locked.current = true;
     setSaving(true);
     try {
       const det = await api.gameProjectDetect(projectId);
@@ -149,6 +105,7 @@ function GameAssetsPanelContent({
             evidence: det.detection.evidence.join("; "),
             engineVersion: det.detection.engineVersion || null,
           });
+          if (!live.current) return;
           persisted = saved.facts;
           setFacts(persisted);
         }
@@ -162,11 +119,14 @@ function GameAssetsPanelContent({
     } catch (e) {
       notice("error", errorMessage(e));
     } finally {
-      setSaving(false);
+      locked.current = false;
+      if (live.current) setSaving(false);
     }
   }
 
   async function saveManualEngine() {
+    if (locked.current || readonlyRef.current) return;
+    locked.current = true;
     setSaving(true);
     try {
       await api.gameProjectFactsSave({
@@ -181,46 +141,8 @@ function GameAssetsPanelContent({
     } catch (e) {
       notice("error", errorMessage(e));
     } finally {
-      setSaving(false);
-    }
-  }
-
-  async function saveItem() {
-    if (!itemForm) return;
-    if (!itemForm.title.trim()) {
-      notice("error", "事项标题不能为空");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api.workspaceItemSave({
-        id: itemForm.id ?? null,
-        projectId,
-        title: itemForm.title.trim(),
-        stage: itemForm.stage.trim() || null,
-        status: itemForm.status,
-        metadataJson: JSON.stringify({ category: itemForm.category }),
-      });
-      setItemForm(null);
-      notice("ok", "事项已保存");
-      if (live.current) await reload();
-    } catch (e) {
-      notice("error", errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function deleteItem(id: string) {
-    setSaving(true);
-    try {
-      await api.workspaceItemDelete(id);
-      notice("ok", "事项已删除");
-      if (live.current) await reload();
-    } catch (e) {
-      notice("error", errorMessage(e));
-    } finally {
-      setSaving(false);
+      locked.current = false;
+      if (live.current) setSaving(false);
     }
   }
 
@@ -249,7 +171,7 @@ function GameAssetsPanelContent({
         </div>
       )}
 
-      <GameAssetRegistry projectId={projectId} readonly={readonly} items={items} itemsLoaded={detection !== null} onNotice={notice} />
+      <GameAssetRegistry projectId={projectId} readonly={readonly} items={items} itemsLoaded={itemsLoaded} onNotice={notice} />
 
       {/* 引擎识别 */}
       <section className="ws-card" aria-label="引擎识别">
@@ -335,139 +257,13 @@ function GameAssetsPanelContent({
         )}
       </section>
 
-      {/* 制作事项 */}
-      <section className="ws-card" aria-label="制作事项">
-        <div className="ws-row">
-          <h3 className="ws-subhead" style={{ margin: 0 }}>
-            制作事项
-          </h3>
-          <span className="ws-meta">
-            共 {itemStats.total} 项 · 完成 {itemStats.done} · {itemStats.percent}%
-          </span>
-          <span className="ws-flex" />
-          <Select
-            ariaLabel="按状态筛选事项"
-            value={itemStatusFilter}
-            options={STATUS_FILTER_OPTIONS}
-            onChange={setItemStatusFilter}
-          />
-          <input
-            className="ws-input"
-            placeholder="按阶段筛选"
-            value={itemStageFilter}
-            onChange={(e) => setItemStageFilter(e.target.value)}
-          />
-          {!readonly && (
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              onClick={() =>
-                setItemForm({ title: "", category: "system", status: "todo", stage: "" })
-              }
-            >
-              <Plus size={13} aria-hidden="true" /> 新增事项
-            </button>
-          )}
-        </div>
-
-        {itemForm && (
-          <div className="ws-form-row">
-            <input
-              className="ws-input"
-              placeholder="事项标题"
-              value={itemForm.title}
-              onChange={(e) => setItemForm({ ...itemForm, title: e.target.value })}
-            />
-            <Select
-              ariaLabel="事项分类"
-              value={itemForm.category}
-              options={GAME_ITEM_CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
-              onChange={(v) => setItemForm({ ...itemForm, category: v })}
-            />
-            <Select
-              ariaLabel="事项状态"
-              value={itemForm.status}
-              options={ITEM_STATUS_OPTIONS}
-              onChange={(v) => setItemForm({ ...itemForm, status: v })}
-            />
-            <input
-              className="ws-input"
-              placeholder="阶段（可选）"
-              value={itemForm.stage}
-              onChange={(e) => setItemForm({ ...itemForm, stage: e.target.value })}
-            />
-            <button type="button" className="ws-btn" disabled={saving} onClick={() => void saveItem()}>
-              保存
-            </button>
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              onClick={() => setItemForm(null)}
-            >
-              取消
-            </button>
-          </div>
-        )}
-
-        {items.length === 0 ? (
-          <div className="ws-empty">暂无制作事项；新增后可在这里按分类查看进度。</div>
-        ) : (
-          groupedItems.map(([category, list]) => (
-            <div key={category}>
-              <div className="ws-meta" style={{ marginTop: 8 }}>
-                {categoryLabel(category)}（{list.length}）
-              </div>
-              {list.map((item) => (
-                <div key={item.id} className="ws-row">
-                  <span className="ws-flex">
-                    {item.title}
-                    {item.stage ? <span className="ws-meta"> · {item.stage}</span> : null}
-                  </span>
-                  <span className="ws-badge ws-badge-soft">{itemCategoryLabel(item)}</span>
-                  <span
-                    className={`ws-badge ${
-                      item.status === "done"
-                        ? "ws-badge-available"
-                        : item.status === "blocked"
-                          ? "ws-badge-unavailable"
-                          : ""
-                    }`}
-                  >
-                    {itemStatusLabel(item.status)}
-                  </span>
-                  {!readonly && (
-                    <>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet"
-                        aria-label="编辑事项"
-                        onClick={() =>
-                          setItemForm({
-                            id: item.id,
-                            title: item.title,
-                            category: itemCategory(item),
-                            status: item.status,
-                            stage: item.stage,
-                          })
-                        }
-                      >
-                        <Link2 size={13} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet ws-btn-danger"
-                        aria-label="删除事项"
-                        onClick={() => void deleteItem(item.id)}
-                      >
-                        <Trash2 size={13} aria-hidden="true" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-          ))
-        )}
+      <section className="ws-card" aria-label="资源与制作事项">
+        <h3 className="ws-subhead">资源与制作事项</h3>
+        <p className="ws-meta">资源登记中可关联制作事项。事项的创建、编辑、分类与进度统一在制作事项中维护。</p>
+        {itemsError && <div className="ws-state" role="alert" data-tone="error">制作事项读取失败：{itemsError}
+          <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void reload()}>重试读取事项</button>
+        </div>}
+        <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void switchModule("items")}>前往制作事项</button>
       </section>
 
     </div>
@@ -480,12 +276,4 @@ const GAME_ENGINE_OPTIONS = [
   { value: "godot", label: "Godot" },
   { value: "custom", label: "自定义引擎" },
   { value: "unknown", label: "未知" },
-];
-
-const STATUS_FILTER_OPTIONS = [
-  { value: "", label: "全部状态" },
-  { value: "todo", label: "待办" },
-  { value: "doing", label: "进行中" },
-  { value: "blocked", label: "阻塞" },
-  { value: "done", label: "完成" },
 ];

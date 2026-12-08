@@ -14,7 +14,7 @@ pub(crate) fn get(db: &Db, principal: &Principal, project_ref: &str, id: &str) -
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
         let detail = resource_owner_scope(game_requirement_get_in_conn(conn, &project, id))?;
-        Ok(serde_json::to_value(detail)?)
+        Ok(projection::for_agent(serde_json::to_value(detail)?))
     })
 }
 
@@ -38,7 +38,10 @@ pub(crate) fn list(
             let page = game_requirement_list_in_conn(conn, &project, window.0, window.1)?;
             (serde_json::to_value(page.requirements)?, page.total)
         };
-        Ok((rows, Page::new(limit, offset, total as u32)))
+        Ok((
+            projection::for_agent(rows),
+            Page::new(limit, offset, total as u32),
+        ))
     })
 }
 

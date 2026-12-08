@@ -1,4 +1,4 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::references::{has_failed_test, quality_blockers, reference_revision};
 use super::store::{self, Cursor};
@@ -44,6 +44,9 @@ pub(super) fn check(
         }
         .into(),
         requirements: Vec::new(),
+        release_scope: None,
+        evidence_snapshots: Vec::new(),
+        test_fact_snapshots: Vec::new(),
     };
     let mut candidate = None;
     let mut plan = None;
@@ -105,8 +108,130 @@ pub(super) fn check(
             plan = evidence;
         }
     }
+    let scope = if cursor.stage == Release {
+        match &plan {
+            Some(plan) => {
+                super::super::release_scope::scope_for_plan_in_conn(conn, project_id, &plan.id)?
+            }
+            None => None,
+        }
+    } else if cursor.stage == Beta {
+        match candidate.as_deref() {
+            Some(build_id) => super::super::release_scope::scope_for_build_in_conn(
+                conn,
+                project_id,
+                cursor.iteration,
+                build_id,
+                None,
+            )?,
+            None => None,
+        }
+    } else {
+        None
+    };
+    if cursor.stage == Release {
+        if let Some(scope) = &scope {
+            for requirement in gate
+                .requirements
+                .iter_mut()
+                .filter(|row| row.kind == "test")
+            {
+                let evidence = requirement
+                    .evidence_ids
+                    .first()
+                    .map(|id| store::evidence_get(conn, project_id, id))
+                    .transpose()?
+                    .flatten();
+                if let Some(run_id) = evidence
+                    .as_ref()
+                    .and_then(|row| row.reference_id.as_deref())
+                    .and_then(|id| id.strip_prefix("object_run:"))
+                {
+                    let object_id: Option<String> = conn
+                        .query_row(
+                            "SELECT c.object_id FROM game_test_runs r JOIN game_test_cases c
+                         ON c.project_id = r.project_id AND c.id = r.case_id
+                         WHERE r.project_id = ?1 AND r.id = ?2",
+                            rusqlite::params![project_id, run_id],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
+                    if !object_id
+                        .is_some_and(|id| scope.items.iter().any(|item| item.object_id == id))
+                    {
+                        requirement.met = false;
+                        requirement.reason = "对象测试证据须属于当前发行范围".into();
+                    }
+                }
+            }
+        }
+        let checked = scope
+            .as_ref()
+            .map(|scope| {
+                super::super::release_scope::game_release_scope_check_in_conn(
+                    conn,
+                    project_id,
+                    &scope.id,
+                    scope.revision,
+                    at,
+                )
+            })
+            .transpose()?;
+        let consistent = scope
+            .as_ref()
+            .zip(plan.as_ref())
+            .is_some_and(|(scope, plan)| {
+                Some(&scope.build_id) == plan.reference_id.as_ref()
+                    && Some(&scope.release_version) == plan.version.as_ref()
+                    && scope.iteration == cursor.iteration
+            });
+        let ready = consistent && checked.as_ref().is_some_and(|snapshot| snapshot.ready);
+        gate.requirements.push(GameLifecycleRequirement {
+            kind: "release_scope".into(),
+            label: "本次发行对象与验收".into(),
+            met: ready,
+            reason: if ready {
+                "范围对象均有当前有效的批准验收决定".into()
+            } else if !consistent && checked.is_some() {
+                "范围版本、构建或轮次与发布计划不一致，请重新登记发布计划".into()
+            } else if let Some(snapshot) = &checked {
+                snapshot
+                    .reasons
+                    .iter()
+                    .cloned()
+                    .chain(
+                        snapshot
+                            .items
+                            .iter()
+                            .filter(|row| row.required && !row.valid)
+                            .flat_map(|row| row.reasons.iter().cloned()),
+                    )
+                    .collect::<Vec<_>>()
+                    .join("；")
+            } else {
+                "请先保存发行范围，再重新登记同版本、同构建的发布计划".into()
+            },
+            evidence_ids: scope
+                .as_ref()
+                .map(|scope| vec![format!("{}:{}", scope.id, scope.revision)])
+                .unwrap_or_default(),
+            blockers: None,
+        });
+        gate.release_scope = checked;
+    }
     if matches!(cursor.stage, Alpha | Beta | Release) {
-        let blockers = quality_blockers(conn, project_id, at)?;
+        let mut blockers = quality_blockers(conn, project_id, at)?;
+        if let Some(scope) = &scope {
+            blockers.retain(|blocker| {
+                scope
+                    .items
+                    .iter()
+                    .any(|item| item.object_id == blocker.object_id)
+            });
+        } else if cursor.stage == Release {
+            // 未建立发行范围时由范围门禁阻断，不让范围外对象成为发行依据。
+            blockers.clear();
+        }
         let met = blockers.is_empty();
         gate.requirements.push(GameLifecycleRequirement {
             kind: "quality_blockers".into(),
@@ -121,6 +246,13 @@ pub(super) fn check(
             evidence_ids: Vec::new(),
             blockers: Some(blockers),
         });
+    }
+    let mut received = false;
+    if cursor.stage == Release {
+        super::snapshots::capture(conn, project_id, &mut gate)?;
+        if let Some(plan) = &plan {
+            super::snapshots::check_artifact_digest(&mut gate, plan.artifact_sha256.as_deref());
+        }
     }
     let mut approval = None;
     if cursor.stage == Release {
@@ -146,6 +278,7 @@ pub(super) fn check(
                     && row.reference_revision.as_deref()
                         == Some(review.revision.to_string().as_str())
             });
+            received = matched;
             gate.requirements.push(requirement(
                 ReleaseReceipt,
                 matched,
@@ -161,6 +294,9 @@ pub(super) fn check(
             gate.review_label = "批准发布候选".into();
         }
     }
+    if cursor.stage != Release || received {
+        super::snapshots::capture(conn, project_id, &mut gate)?;
+    }
     gate.ready = gate.next_stage.is_some() && gate.requirements.iter().all(|row| row.met);
     Ok(GateCheck {
         gate,
@@ -170,7 +306,17 @@ pub(super) fn check(
 }
 
 fn same_evidence(snapshot: &GameLifecycleGate, current: &GameLifecycleGate) -> bool {
-    snapshot.requirements.len() == current.requirements.len()
+    snapshot
+        .release_scope
+        .as_ref()
+        .map(|scope| (&scope.scope_id, scope.scope_revision, &scope.fingerprint))
+        == current
+            .release_scope
+            .as_ref()
+            .map(|scope| (&scope.scope_id, scope.scope_revision, &scope.fingerprint))
+        && snapshot.requirements.len() == current.requirements.len()
+        && snapshot.evidence_snapshots == current.evidence_snapshots
+        && snapshot.test_fact_snapshots == current.test_fact_snapshots
         && snapshot
             .requirements
             .iter()

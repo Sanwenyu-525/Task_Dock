@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-//! 游戏「资源」模块测试（G1）：识别结果展示、事项分组、资源失效提示、归档只读、非游戏降级。
+//! 游戏「资源」模块测试（G1）：识别结果展示、事项统一入口、资源失效提示、归档只读、非游戏降级。
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,7 +109,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("GameAssetsPanel", () => {
-  it("展示识别结果、事项分组与资源失效提示", async () => {
+  it("展示识别结果、资源关联与资源失效提示", async () => {
     const { container } = render(<GameAssetsPanel {...baseProps} />);
 
     await waitFor(() => {
@@ -276,34 +276,34 @@ describe("GameAssetsPanel", () => {
     await waitFor(() => expect(api.gameProjectDetect).toHaveBeenCalledTimes(3));
   });
 
-  it("保存事项时写入分类元数据并刷新", async () => {
-    const { container } = render(<GameAssetsPanel {...baseProps} />);
-    await waitFor(() => expect(container.textContent).toContain("关卡设计"));
-
-    fireEvent.click(screen.getByText("新增事项"));
-    const titleInput = screen.getByPlaceholderText("事项标题") as HTMLInputElement;
-    fireEvent.change(titleInput, { target: { value: "玩法机制" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-
-    await waitFor(() => {
-      expect(api.workspaceItemSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          projectId: "p1",
-          title: "玩法机制",
-          metadataJson: expect.stringContaining("system"),
-        }),
-      );
-    });
-    // 保存后重新拉取列表。
-    expect(api.workspaceItemList).toHaveBeenCalled();
+  it("事项管理只有跳转入口，资源页不再重复新增编辑删除", async () => {
+    render(<GameAssetsPanel {...baseProps} />);
+    await screen.findByText("玩家贴图");
+    fireEvent.click(screen.getByRole("button", { name: "前往制作事项" }));
+    expect(baseProps.switchModule).toHaveBeenCalledWith("items");
+    expect(screen.queryByRole("button", { name: /新增事项|编辑事项|删除事项/ })).toBeNull();
+    expect(api.workspaceItemSave).not.toHaveBeenCalled();
+    expect(api.workspaceItemDelete).not.toHaveBeenCalled();
   });
 
-  it("删除事项后资源登记立即标注失效关联", async () => {
-    api.gameAssetList.mockResolvedValue({ assets: [existingAsset] });
-    api.workspaceItemList.mockResolvedValueOnce({ items: [item] }).mockResolvedValue({ items: [] });
+  it("引擎检测失败仍能读取资源关联事项，不误报事项已删除", async () => {
+    api.gameProjectDetect.mockRejectedValue(new Error("引擎检测失败"));
     render(<GameAssetsPanel {...baseProps} />);
-    fireEvent.click(await screen.findByRole("button", { name: "删除事项" }));
-    await waitFor(() => expect(screen.getByText("事项（已删除）")).toBeTruthy());
+    await screen.findByText("关卡设计");
+    expect(screen.queryByText("事项（已删除）")).toBeNull();
     expect(screen.getByText("玩家贴图")).toBeTruthy();
+  });
+
+  it("旧项目引擎保存完成不通知或刷新新项目", async () => {
+    let finish!: (result: unknown) => void;
+    api.gameProjectFactsSave.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const view = render(<GameAssetsPanel {...baseProps} />);
+    await screen.findByTestId("game-engine-badge");
+    fireEvent.click(screen.getByRole("button", { name: "保存手动指定" }));
+    view.rerender(<GameAssetsPanel {...baseProps} projectId="p2" />);
+    await screen.findByTestId("game-engine-badge");
+    finish({ facts: { detectionMethod: "manual" } });
+    await waitFor(() => expect(api.gameProjectDetect).toHaveBeenCalledTimes(2));
+    expect(baseProps.onNotice).not.toHaveBeenCalled();
   });
 });

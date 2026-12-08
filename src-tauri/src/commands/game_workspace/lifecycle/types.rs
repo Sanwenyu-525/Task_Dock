@@ -141,6 +141,28 @@ pub struct GameLifecycleGate {
     pub ready: bool,
     pub review_label: String,
     pub requirements: Vec<GameLifecycleRequirement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_scope: Option<super::super::release_scope::GameReleaseScopeGateSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence_snapshots: Vec<GameLifecycleEvidenceSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_fact_snapshots: Vec<GameLifecycleTestFactSnapshot>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GameLifecycleEvidenceSnapshot {
+    pub evidence: GameLifecycleEvidence,
+    pub reference_revision: Option<String>,
+    pub build: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GameLifecycleTestFactSnapshot {
+    pub fact: serde_json::Value,
+    pub run: Option<serde_json::Value>,
+    pub execution: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -165,7 +187,7 @@ pub struct GameLifecycleQualityBlocker {
     pub severity: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GameLifecycleEvidence {
     pub id: String,

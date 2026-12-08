@@ -4,7 +4,7 @@ use super::*;
 
 pub(crate) fn openapi() -> Value {
     let mut paths = serde_json::Map::new();
-    for (method, path, summary) in ROUTES {
+    for (method, path, summary) in domain_rest::game_adapter::routes() {
         let methods = paths.entry(*path).or_insert_with(|| json!({}));
         let mut operation = json!({
             "summary": summary,

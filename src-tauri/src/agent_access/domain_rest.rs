@@ -19,6 +19,9 @@ use crate::error::{AppError, AppResult};
 use super::domains::{comic, development, game, general, manifest, novel, registry};
 use super::Principal;
 
+#[path = "domain_rest_game.rs"]
+pub(crate) mod game_adapter;
+
 #[derive(Deserialize)]
 struct ContentBody {
     content: String,
@@ -115,6 +118,9 @@ pub(crate) fn handle(
     body: &[u8],
     guard: &dyn WriteGuard,
 ) -> Option<AppResult<(Value, Option<Page>)>> {
+    if let Some(result) = game_adapter::handle(db, principal, method, rest, query, body, guard) {
+        return Some(result);
+    }
     let matched = matches!(
         (method, rest),
         ("GET", ["projects", _, "domain-manifest"])
@@ -180,41 +186,6 @@ pub(crate) fn handle(
         let limit = q_i64(query, "limit");
         let offset = q_i64(query, "offset");
         let value = match (method, rest) {
-            ("GET", ["projects", _, "game", "facts"]) => (
-                serde_json::to_value(game::get_facts(db, principal, raw_project)?)?,
-                None,
-            ),
-            ("POST", ["projects", _, "game", "facts"]) => {
-                let input = parse_sized("game.facts.confirm", body)?;
-                let facts =
-                    game::confirm_facts_with_guard(db, principal, raw_project, input, guard)?;
-                (serde_json::to_value(facts)?, None)
-            }
-            ("GET", ["projects", _, "game", "assets"]) => {
-                let (items, page) = game::list_assets(db, principal, raw_project, limit, offset)?;
-                (serde_json::to_value(items)?, Some(page))
-            }
-            ("POST", ["projects", _, "game", "assets"]) => {
-                let input = parse_sized("game.asset.save", body)?;
-                (
-                    serde_json::to_value(game::save_asset_with_guard(
-                        db,
-                        principal,
-                        raw_project,
-                        input,
-                        guard,
-                    )?)?,
-                    None,
-                )
-            }
-            ("GET", ["projects", _, "game", "builds"]) => {
-                let (items, page) = game::list_builds(db, principal, raw_project, limit, offset)?;
-                (serde_json::to_value(items)?, Some(page))
-            }
-            ("GET", ["projects", _, "game", "tests"]) => {
-                let (items, page) = game::list_tests(db, principal, raw_project, limit, offset)?;
-                (serde_json::to_value(items)?, Some(page))
-            }
             ("GET", ["projects", _, "general", "milestones"]) => {
                 let (items, page) =
                     general::list_milestones(db, principal, raw_project, limit, offset)?;
@@ -314,26 +285,7 @@ pub(crate) fn handle(
                     development::save_item_with_guard(db, principal, raw_project, input, guard)?;
                 (development::item_response(&item)?, None)
             }
-            ("POST", ["projects", _, "game", "builds"]) => (
-                serde_json::to_value(game::create_build_with_guard(
-                    db,
-                    principal,
-                    raw_project,
-                    parse_sized("game.build.create", body)?,
-                    guard,
-                )?)?,
-                None,
-            ),
-            ("POST", ["projects", _, "game", "tests"]) => (
-                serde_json::to_value(game::create_test_with_guard(
-                    db,
-                    principal,
-                    raw_project,
-                    parse_sized("game.test.create", body)?,
-                    guard,
-                )?)?,
-                None,
-            ),
+
             ("POST", ["projects", _, "general", "milestones"]) => (
                 serde_json::to_value(general::save_milestone_with_guard(
                     db,

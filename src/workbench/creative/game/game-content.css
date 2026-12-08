@@ -347,14 +347,6 @@
   gap: var(--space-2);
 }
 
-.gc-confirm {
-  margin-top: var(--space-3);
-  padding: var(--space-2-5);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-control);
-  background: var(--color-bg-surface-secondary);
-}
-
 /* W2：专属设计表单、三态与机制参数表 */
 .gc-form-title h3 {
   margin: 0;

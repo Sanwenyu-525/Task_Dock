@@ -84,6 +84,7 @@ pub(crate) fn authorize_write_replay(
     input: &serde_json::Value,
 ) -> AppResult<()> {
     let root = resolve_authorized_project(conn, principal, project, op.domain, true)?;
+    permissions::require_in_conn(conn, principal, op.permission, &root)?;
     if op.id == "development.task_link.create" {
         let task = input["task_id"].as_str().unwrap_or("").trim();
         super::development::require_project_task(conn, principal, &root, task)?;

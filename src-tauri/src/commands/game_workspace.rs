@@ -143,7 +143,9 @@ mod assets;
 mod builds;
 mod facts;
 mod lifecycle;
+pub(crate) mod quality_ipc;
 mod records;
+mod release_scope;
 pub(crate) mod requirements;
 mod validation;
 
@@ -167,8 +169,15 @@ pub use facts::{
 };
 pub(crate) use lifecycle::{
     game_lifecycle_apply_in_conn, game_lifecycle_get_in_conn, game_lifecycle_history_in_conn,
-    GameLifecycleAction, GameLifecycleHistoryPage, GameLifecycleState,
+    GameLifecycleAction, GameLifecycleEvidenceKind, GameLifecycleHistoryPage, GameLifecycleState,
 };
+#[cfg(test)]
+pub(crate) use lifecycle::{GameLifecycleReviewDecision, GameLifecycleStage};
+pub(crate) use release_scope::{
+    game_release_scope_check_in_conn, game_release_scope_get_in_conn,
+    game_release_scope_list_in_conn, game_release_scope_save_in_conn, GameReleaseScopeGateSnapshot,
+};
+pub use release_scope::{GameReleaseScope, GameReleaseScopeItem, GameReleaseScopeItemInput, GameReleaseScopeSaveInput};
 pub use records::{
     game_overview_stats_impl, game_test_delete_impl, game_test_list_impl, game_test_save_impl,
 };
@@ -177,6 +186,13 @@ pub(crate) use records::{
 };
 pub(crate) use validation::*;
 pub use requirements::*;
+
+pub fn game_release_scope_save_impl(
+    db: &Db,
+    input: GameReleaseScopeSaveInput,
+) -> AppResult<GameReleaseScope> {
+    db.with_transaction(|conn| game_release_scope_save_in_conn(conn, input, "desktop"))
+}
 
 #[cfg(test)]
 mod tests;
@@ -390,13 +406,44 @@ pub(crate) async fn game_lifecycle_apply(
     project_id: String,
     expected_revision: i64,
     action: GameLifecycleAction,
+    scope_expectation: Option<ReleaseScopeExpectation>,
 ) -> AppResult<GameLifecycleState> {
     let db = Arc::clone(&db);
     tauri::async_runtime::spawn_blocking(move || {
-        lifecycle::apply(&db, &project_id, expected_revision, action)
+        let Some(expectation) = scope_expectation else {
+            return lifecycle::apply(&db, &project_id, expected_revision, action);
+        };
+        db.with_transaction(|conn| {
+            let GameLifecycleAction::RecordEvidence {
+                kind: GameLifecycleEvidenceKind::ReleasePlan,
+                version: Some(version),
+                reference_id: Some(build_id),
+                ..
+            } = &action else {
+                return Err(AppError::Validation("范围修订只能用于发布计划".into()));
+            };
+            let scope = game_release_scope_get_in_conn(conn, &project_id, &expectation.scope_id, None)?;
+            let iteration: i64 = conn.query_row(
+                "SELECT COALESCE((SELECT iteration FROM game_lifecycle_activity
+                 WHERE project_id = ?1 ORDER BY revision DESC LIMIT 1), 1)",
+                [&project_id], |row| row.get(0),
+            )?;
+            if scope.revision != expectation.scope_revision || scope.iteration != iteration
+                || scope.release_version != version.trim() || scope.build_id != build_id.trim() {
+                return Err(AppError::Conflict("发布范围已变化，请重新选择发行版本与构建".into()));
+            }
+            game_lifecycle_apply_in_conn(conn, &project_id, expected_revision, action, "desktop")
+        })
     })
     .await
     .map_err(|err| AppError::Unavailable(format!("更新游戏生命周期失败：{err}")))?
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ReleaseScopeExpectation {
+    scope_id: String,
+    scope_revision: i64,
 }
 
 #[tauri::command]

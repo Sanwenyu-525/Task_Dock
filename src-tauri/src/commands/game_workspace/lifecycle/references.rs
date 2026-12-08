@@ -11,6 +11,9 @@ pub(in crate::commands::game_workspace) fn reference_revision(
     kind: GameLifecycleEvidenceKind,
     id: &str,
 ) -> AppResult<Option<String>> {
+    if kind == Test {
+        return crate::commands::game_content::passed_test_revision_in_conn(conn, project_id, id);
+    }
     let sql = match kind {
         Brief => "SELECT json_array(title, problem, goal, acceptance_criteria_json)
                   FROM game_requirements WHERE project_id = ?1 AND id = ?2",

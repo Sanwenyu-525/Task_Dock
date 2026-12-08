@@ -89,7 +89,11 @@ Agent 不得把人工登记的 build success 改写成“Task Dock 已成功构�
 - `game.content.asset.link`
 - `game.content.validation.report`
 
-以上是目标 operation ID，不代表当前已注册。实际落地必须更新 MCP/CLI/REST/File 对应注册、权限矩阵、schema、文档和测试。
+上述列表保留目标语义，不表示每项均已注册。当前对象 `list/get` 已开放 CLI/MCP/REST；写入使用兼容的 `game.content.object.save`，开放 CLI/MCP/REST/File，创建无 ID、修订需 ID 与当前 revision，不开放载荷直接改批准/验收状态。关系、上下文与历史等目标 operation 未因此自动开放。
+
+2026-12-07 增加 `game.test_case.list/save`、`game.test_run.list`、`game.test_fact.list`、`game.test_execution.request/list`、`game.acceptance.list`、`game.release_scope.list/get`，并将既有设计版本、需求覆盖与生命周期读取扩展到 MCP/REST。准确输入、分页与各入口路由以 [05 §3](05-接口与Agent接入契约.md#3-agent-领域操作当前基线) 为准。
+
+Agent 只提交受限测试请求，不提交自动化结果或回执，不写执行器身份、来源、运行 result、独立核验或最终审批。用例的 automationKind 只能由桌面人工授权；Agent 修订用例会重置其自动化授权，避免普通业务编辑继承执行权限。文件执行请求必须绑定可重新核验项目授权的注册 Agent。执行结果读取只显示服务端事实，绝对证据路径不作为 Agent 文件权限传递。
 
 ## 6. 写入安全
 

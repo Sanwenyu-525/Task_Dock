@@ -61,6 +61,17 @@ macro_rules! with_production_workspace_commands {
             commands::game_workspace::requirements::game_requirement_link,
             commands::game_workspace::requirements::game_requirement_unlink,
             commands::game_workspace::requirements::game_requirement_targets,
+            // 发行范围修订和受控测试回执。
+            commands::game_workspace::quality_ipc::game_release_scope_list,
+            commands::game_workspace::quality_ipc::game_release_scope_get,
+            commands::game_workspace::quality_ipc::game_release_scope_save,
+            commands::game_workspace::quality_ipc::game_release_scope_check,
+            commands::game_workspace::quality_ipc::game_test_fact_list,
+            commands::game_workspace::quality_ipc::game_test_run_import,
+            commands::game_workspace::quality_ipc::game_test_case_automation_set,
+            commands::game_workspace::quality_ipc::game_test_execution_list,
+            commands::game_workspace::quality_ipc::game_test_execution_request,
+            commands::game_workspace::quality_ipc::game_test_execution_run,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

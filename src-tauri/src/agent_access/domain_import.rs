@@ -4,6 +4,14 @@
 
 use serde_json::Value;
 
+#[path = "domain_import_game.rs"]
+mod game_adapter;
+#[path = "domain_import_payload.rs"]
+mod payload;
+use payload::{
+    read_asset_input, read_facts_input, read_material_input, read_milestone_input, read_payload,
+};
+
 use crate::agent_access::store::{self, WriteGuard};
 use crate::agent_access::{forbidden, permissions as perms, validation, Principal};
 use crate::commands::comic_workspace::{owner_project_id, read_media, validate_media_meta};
@@ -113,6 +121,10 @@ pub fn validate_envelope(envelope: &ImportEnvelope) -> AppResult<()> {
             read_material_input(envelope)?;
             return Ok(());
         }
+        "game.content.object.save" | "game.test_case.save" | "game.test_execution.request" => {
+            game_adapter::normalize(envelope)?;
+            return Ok(());
+        }
         "game.asset.save" => {
             read_asset_input(envelope)?;
             return Ok(());
@@ -150,57 +162,6 @@ pub fn validate_envelope(envelope: &ImportEnvelope) -> AppResult<()> {
     Ok(())
 }
 
-fn read_payload<T: serde::de::DeserializeOwned>(envelope: &ImportEnvelope) -> AppResult<T> {
-    registry::validate_payload_size(&envelope.kind, envelope.payload.to_string().len())?;
-    serde_json::from_value(envelope.payload.clone())
-        .map_err(|_| validation("payload 不符合该领域操作的参数契约"))
-}
-
-fn read_milestone_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMilestoneInput> {
-    let mut input: general::SaveMilestoneInput = read_payload(envelope)?;
-    input.expected_revision =
-        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
-    Ok(input)
-}
-
-fn read_material_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMaterialInput> {
-    let mut input: general::SaveMaterialInput = read_payload(envelope)?;
-    input.expected_revision =
-        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
-    Ok(input)
-}
-
-fn read_asset_input(envelope: &ImportEnvelope) -> AppResult<game::SaveAssetInput> {
-    let mut input: game::SaveAssetInput = read_payload(envelope)?;
-    input.expected_revision =
-        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
-    Ok(input)
-}
-
-fn read_facts_input(envelope: &ImportEnvelope) -> AppResult<game::ConfirmFactsInput> {
-    let mut input: game::ConfirmFactsInput = read_payload(envelope)?;
-    input.expected_revision =
-        envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
-    Ok(input)
-}
-
-fn envelope_revision(
-    envelope: &ImportEnvelope,
-    id: Option<&str>,
-    payload_revision: Option<i64>,
-) -> AppResult<Option<i64>> {
-    if payload_revision.is_some() {
-        return Err(validation("文件版本只使用信封 base_revision"));
-    }
-    match (id, envelope.base_revision) {
-        (None, None) => Ok(None),
-        (Some(id), Some(revision)) if !id.trim().is_empty() && revision >= 0 => Ok(Some(revision)),
-        _ => Err(validation(
-            "创建时省略 id 与 base_revision，更新需同时提供两者",
-        )),
-    }
-}
-
 /// 目标资源的真实项目归属（查不到返回 `None`，不猜、不读文件声明）。
 pub fn resource_project(db: &Db, kind: &str, doc: &ParsedDocument) -> AppResult<Option<String>> {
     let id = resource_id_of(doc, kind);
@@ -233,6 +194,8 @@ fn resource_table(kind: &str) -> Option<&'static str> {
         "comic.media.update" | "comic.media.adopt" => "comic_media_versions",
         "general.milestone.save" => "general_milestones",
         "general.material.save" => "general_materials",
+        "game.content.object.save" => "game_content_objects",
+        "game.test_case.save" => "game_test_cases",
         "game.asset.save" => "game_assets",
         "game.facts.confirm" => "game_project_facts",
         "game.build.create" => "game_builds",
@@ -249,6 +212,8 @@ pub fn resource_id(doc: &ParsedDocument) -> String {
 
 fn resource_id_of(doc: &ParsedDocument, kind: &str) -> String {
     let key = match kind {
+        "game.content.object.save" => "id",
+        "game.test_case.save" => "caseId",
         "novel.chapter.content.update" => "chapter_id",
         "comic.media.update" | "comic.media.adopt" => "media_id",
         "general.milestone.save"
@@ -274,6 +239,29 @@ fn resource_id_of(doc: &ParsedDocument, kind: &str) -> String {
 /// 「新更新时间 + 旧 revision」，把冲突恢复引到错误的基线上。
 pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
     match doc.envelope.kind.as_str() {
+        "game.content.object.save" => {
+            let id = field(doc, "id")?;
+            return read_snapshot(db, |conn| {
+                let project = owner_project_id(conn, "game_content_objects", &id)?;
+                Ok(
+                    crate::commands::game_content::load_object(conn, &project, &id)?
+                        .ok_or_else(super::domains::resource_access_error)?
+                        .revision,
+                )
+            });
+        }
+        "game.test_case.save" => {
+            let id = field(doc, "caseId")?;
+            return read_snapshot(db, |conn| {
+                let project = owner_project_id(conn, "game_test_cases", &id)?;
+                Ok(
+                    crate::commands::game_content::game_content_test_case_get_in_conn(
+                        conn, &project, &id,
+                    )?
+                    .revision,
+                )
+            });
+        }
         "novel.chapter.content.update" => {
             let id = field(doc, "chapter_id")?;
             read_snapshot(db, |conn| {
@@ -366,6 +354,9 @@ pub fn import_document_guarded(
     }
 
     let (message, resource_kind, resource_id, revision) = match kind {
+        "game.content.object.save" | "game.test_case.save" | "game.test_execution.request" => {
+            game_adapter::apply(db, principal, doc, project_id, guard)?
+        }
         "novel.chapter.content.update" => {
             let chapter_id = field(doc, "chapter_id")?;
             let content = content_field(doc)?;

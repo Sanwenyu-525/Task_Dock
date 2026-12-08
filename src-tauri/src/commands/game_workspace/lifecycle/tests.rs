@@ -4,6 +4,9 @@ use super::*;
 use crate::commands::project_workspace::workspace_project_save_impl;
 use rusqlite::params;
 
+#[path = "tests/release_evidence.rs"]
+mod release_evidence;
+
 fn project(db: &Db, name: &str, kind: &str) -> String {
     workspace_project_save_impl(db, None, name.into(), kind.into(), None, None, None)
         .unwrap()
@@ -76,20 +79,41 @@ fn concept_review_tracks_the_selected_requirements_content_and_project() {
     let project_id = project(&db, "港口", "game");
     let other = project(&db, "另一游戏", "game");
     let input = GameRequirementInput {
-        project_id: project_id.clone(), title: "港门提示".into(), problem: "无法判断还缺几盏灯".into(),
-        goal: "显示剩余数量".into(), acceptance_criteria: vec!["两盏时提示还差一盏".into()],
+        project_id: project_id.clone(),
+        title: "港门提示".into(),
+        problem: "无法判断还缺几盏灯".into(),
+        goal: "显示剩余数量".into(),
+        acceptance_criteria: vec!["两盏时提示还差一盏".into()],
     };
-    let record = game_requirement_create_impl(&db, input.clone()).unwrap().requirement;
+    let record = game_requirement_create_impl(&db, input.clone())
+        .unwrap()
+        .requirement;
     assert!(apply(&db, &other, 0, evidence(Brief, Some(&record.id))).is_err());
-    assert!(transition(&db, &project_id, evidence(Brief, Some(&record.id))).gate.ready);
-    game_requirement_update_impl(&db, GameRequirementUpdateInput {
-        id: record.id.clone(), project_id: project_id.clone(), expected_revision: record.revision,
-        title: input.title, goal: input.goal, problem: input.problem,
-        acceptance_criteria: vec!["收齐时提示可入港".into()],
-    }).unwrap();
+    assert!(
+        transition(&db, &project_id, evidence(Brief, Some(&record.id)))
+            .gate
+            .ready
+    );
+    game_requirement_update_impl(
+        &db,
+        GameRequirementUpdateInput {
+            id: record.id.clone(),
+            project_id: project_id.clone(),
+            expected_revision: record.revision,
+            title: input.title,
+            goal: input.goal,
+            problem: input.problem,
+            acceptance_criteria: vec!["收齐时提示可入港".into()],
+        },
+    )
+    .unwrap();
     assert!(!get(&db, &project_id).unwrap().gate.ready);
     assert!(apply(&db, &project_id, 1, approve()).is_err());
-    assert!(transition(&db, &project_id, evidence(Brief, Some(&record.id))).gate.ready);
+    assert!(
+        transition(&db, &project_id, evidence(Brief, Some(&record.id)))
+            .gate
+            .ready
+    );
 }
 
 #[test]
@@ -129,6 +153,8 @@ fn goes_from_concept_to_live_ops_and_routes_feedback_into_a_new_iteration() {
         assert_eq!(transition(&db, &id, approve()).stage, next);
     }
 
+    let _scope_fixture =
+        super::super::release_scope::tests::make_approved_scope(&db, &id, "main-build");
     transition(&db, &id, evidence(ReleasePlan, Some("main-build")));
     let candidate = transition(&db, &id, evidence(Test, Some("main-test")));
     assert!(candidate.gate.ready);
@@ -143,10 +169,11 @@ fn goes_from_concept_to_live_ops_and_routes_feedback_into_a_new_iteration() {
     assert_eq!(approved.stage, Release);
     assert_eq!(approved.activity[0].kind, "release_approved");
     assert!(!approved.gate.ready);
+    release_evidence::assert_approval_facts_remain_historical(&db, &id, &approved);
     // 旧预发审批快照没有 blockers 字段，仍可登记这个候选对应的发布回执。
     db.with_conn(|conn| {
         conn.execute(
-            "UPDATE game_lifecycle_activity SET gate_json = json_remove(gate_json, '$.requirements[2].blockers')
+            "UPDATE game_lifecycle_activity SET gate_json = json_remove(gate_json, '$.requirements[3].blockers')
              WHERE project_id = ?1 AND revision = ?2",
             params![id, approved.revision],
         )?;

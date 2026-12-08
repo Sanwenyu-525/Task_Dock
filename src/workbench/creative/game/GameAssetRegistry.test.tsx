@@ -226,4 +226,34 @@ describe("游戏资源登记与重新定位", () => {
     expect(screen.getByRole("button", { name: "刷新路径状态" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "按路径状态筛选资源" })).toBeTruthy();
   });
+
+  it("删除登记先确认，取消不写入，失败在确认框内可见并可重试", async () => {
+    api.gameAssetDelete.mockRejectedValueOnce(new Error("登记已变化"));
+    render(view());
+    fireEvent.click(await screen.findByRole("button", { name: "删除资源登记" }));
+    expect(api.gameAssetDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(api.gameAssetDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "删除资源登记" }));
+    fireEvent.click(screen.getByRole("button", { name: "删除登记" }));
+    const confirm = screen.getByRole("dialog", { name: "删除资源登记？" });
+    await within(confirm).findByText("登记已变化");
+    expect(screen.getByText("主角贴图")).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "删除登记" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.gameAssetDelete).toHaveBeenNthCalledWith(2, "a1");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "刷新路径状态" }));
+  });
+
+  it("资源列表每页最多 50 条，翻页与筛选不会残留旧页", async () => {
+    api.gameAssetList.mockResolvedValue({ assets: Array.from({ length: 51 }, (_, n) => ({ ...asset, id: `a${n}`, name: `资源${n}`, kind: n === 50 ? "audio" : "image" })) });
+    const rendered = render(view());
+    await screen.findByText("资源0");
+    expect(rendered.container.querySelectorAll("[data-asset-id]")).toHaveLength(50);
+    fireEvent.click(screen.getByRole("button", { name: "下一页资源" }));
+    expect(screen.queryByText("资源0")).toBeNull();
+    expect(screen.getByText("资源50")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "上一页资源" }));
+    expect(rendered.container.querySelectorAll("[data-asset-id]")).toHaveLength(50);
+  });
 });

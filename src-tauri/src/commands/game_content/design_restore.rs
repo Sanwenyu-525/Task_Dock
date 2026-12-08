@@ -41,6 +41,11 @@ fn fields_to_input_for_type(
             input.gates = Some(fields.gates.clone());
             input.rewards = Some(fields.rewards.clone());
         }
+        "character" => {
+            input.character_role = Some(fields.character_role.clone());
+            input.character_motivation = Some(fields.character_motivation.clone());
+            input.character_background = Some(fields.character_background.clone());
+        }
         _ => {}
     }
     input

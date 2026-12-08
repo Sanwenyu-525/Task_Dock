@@ -1,4 +1,5 @@
 import { creativeInvoke } from "../../ipc";
+import type { ReleaseScopeGate } from "./releaseScopeApi";
 
 export const evidenceLabels = {
   brief: "立项简报", design: "设计基线", build: "构建记录", test: "测试结果",
@@ -21,6 +22,7 @@ export interface Gate {
   ready: boolean;
   reviewLabel: string;
   requirements: Requirement[];
+  releaseScope?: ReleaseScopeGate;
 }
 export interface Evidence {
   id: string;
@@ -85,8 +87,9 @@ export type LifecycleAction = RecordEvidence
 
 export const getLifecycle = (projectId: string) =>
   creativeInvoke<Lifecycle>("game_lifecycle_get", { projectId });
-export const applyLifecycle = (projectId: string, expectedRevision: number, action: LifecycleAction) =>
-  creativeInvoke<Lifecycle>("game_lifecycle_apply", { projectId, expectedRevision, action });
+export const applyLifecycle = (projectId: string, expectedRevision: number, action: LifecycleAction,
+  scopeExpectation?: { scopeId: string; scopeRevision: number }) =>
+  creativeInvoke<Lifecycle>("game_lifecycle_apply", { projectId, expectedRevision, action, ...(scopeExpectation ? { scopeExpectation } : {}) });
 export interface JournalPage {
   activity: Activity[];
   evidence: Evidence[];

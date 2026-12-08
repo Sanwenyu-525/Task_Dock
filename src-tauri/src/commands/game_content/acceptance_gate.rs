@@ -1,5 +1,11 @@
 //! 基于同一数据库连接派生对象级验收门禁。
 
+mod integrity;
+pub(crate) use integrity::{
+    acceptance_build_fingerprint_in_conn, acceptance_decision_check_in_conn,
+    acceptance_snapshot_fingerprint, current_design_binding_in_conn,
+};
+
 use crate::agents::now_iso;
 use crate::error::{AppError, AppResult};
 use rusqlite::OptionalExtension;
@@ -11,7 +17,6 @@ use super::acceptance_types::{
     GameAcceptanceGateSummary, GameAcceptanceGateWaiver,
 };
 use super::design_versions::design_version_by_id;
-use super::links::asset_path_status;
 
 // ── W5b：门禁计算与验收服务 ─────────────────────────────────────────────
 
@@ -33,10 +38,9 @@ struct GateRunRow {
     executed_at: String,
     evidence_asset_id: Option<String>,
     evidence_asset_name: Option<String>,
-    evidence_path: Option<String>,
 }
 
-pub(super) fn acceptance_gate_for_conn(
+pub(crate) fn acceptance_gate_for_conn(
     conn: &Connection,
     project_id: &str,
     object_id: &str,
@@ -55,6 +59,11 @@ pub(super) fn acceptance_gate_for_conn(
             "只有已批准的设计版本可以作为验收基线".into(),
         ));
     }
+    let (object_revision, lifecycle, live_hash) =
+        integrity::current_design_binding_in_conn(conn, project_id, object_id)?;
+    let design_current = live_hash == version.content_hash
+        && !matches!(lifecycle.as_str(), "deprecated" | "archived");
+    let build_fingerprint = acceptance_build_fingerprint_in_conn(conn, project_id, build_id)?;
     let build_status: Option<String> = conn
         .query_row(
             "SELECT status FROM game_builds WHERE id = ?1 AND project_id = ?2",
@@ -105,7 +114,7 @@ pub(super) fn acceptance_gate_for_conn(
         let latest_run: Option<GateRunRow> = conn
             .query_row(
                 "SELECT r.id, r.result, r.case_revision, r.design_version_id,
-                        r.executed_at, r.evidence_asset_id, a.name, a.path
+                        r.executed_at, r.evidence_asset_id, a.name
                  FROM game_test_runs r
                  LEFT JOIN game_assets a
                    ON a.id = r.evidence_asset_id AND a.project_id = r.project_id
@@ -122,73 +131,66 @@ pub(super) fn acceptance_gate_for_conn(
                         executed_at: record.get(4)?,
                         evidence_asset_id: record.get(5)?,
                         evidence_asset_name: record.get(6)?,
-                        evidence_path: record.get(7)?,
                     })
                 },
             )
             .optional()?;
 
-        let evidence_status = latest_run
-            .as_ref()
-            .and_then(|run| {
-                if run.evidence_asset_id.is_none() {
-                    return Some("missing");
-                }
-                match run.evidence_path.as_deref() {
-                    Some(path) if asset_path_status(path) == "available" => Some("available"),
-                    Some(_) => Some("missing"),
-                    None => Some("missing"),
-                }
-            })
-            .unwrap_or("missing")
-            .to_string();
+        let evidence_status = match latest_run.as_ref() {
+            Some(run) => super::test_execution::run_evidence_status_in_conn(conn, project_id, &run.id)?,
+            None => "missing".into(),
+        };
 
-        let (mut status, mut reason) =
-            if row.design_version_id.as_deref() != Some(design_version_id) {
-                (
+        let (mut status, mut reason) = if !design_current {
+            (
+                "stale".to_string(),
+                "对象当前设计或生命周期已变化，请批准当前设计后重新验收".to_string(),
+            )
+        } else if row.design_version_id.as_deref() != Some(design_version_id) {
+            (
+                "stale".to_string(),
+                "用例绑定的设计版本与所选验收基线不一致".to_string(),
+            )
+        } else if row.design_version_status.as_deref() != Some("approved") {
+            (
+                "stale".to_string(),
+                "用例绑定的设计版本已不再批准".to_string(),
+            )
+        } else {
+            match latest_run.as_ref() {
+                None => (
+                    "not_tested".to_string(),
+                    "所选构建上没有该用例的运行记录".to_string(),
+                ),
+                Some(run) if run.case_revision != row.revision => (
                     "stale".to_string(),
-                    "用例绑定的设计版本与所选验收基线不一致".to_string(),
-                )
-            } else if row.design_version_status.as_deref() != Some("approved") {
-                (
+                    format!(
+                        "最新运行基于 revision {}，当前用例 revision {}",
+                        run.case_revision, row.revision
+                    ),
+                ),
+                Some(run) if run.design_version_id.as_deref() != Some(design_version_id) => (
                     "stale".to_string(),
-                    "用例绑定的设计版本已不再批准".to_string(),
-                )
-            } else {
-                match latest_run.as_ref() {
-                    None => (
-                        "not_tested".to_string(),
-                        "所选构建上没有该用例的运行记录".to_string(),
-                    ),
-                    Some(run) if run.case_revision != row.revision => (
+                    "最新运行使用的设计版本与所选基线不一致".to_string(),
+                ),
+                Some(run) => match run.result.as_str() {
+                    "passed" if evidence_status != "available" => (
                         "stale".to_string(),
-                        format!(
-                            "最新运行基于 revision {}，当前用例 revision {}",
-                            run.case_revision, row.revision
-                        ),
+                        "通过的运行缺少可读取的证据文件".to_string(),
                     ),
-                    Some(run) if run.design_version_id.as_deref() != Some(design_version_id) => (
-                        "stale".to_string(),
-                        "最新运行使用的设计版本与所选基线不一致".to_string(),
-                    ),
-                    Some(run) => match run.result.as_str() {
-                        "passed" if evidence_status != "available" => (
-                            "stale".to_string(),
-                            "通过的运行缺少可读取的证据文件".to_string(),
-                        ),
-                        "passed" => ("pass".to_string(), "已通过并附可读证据".to_string()),
-                        "failed" => ("fail".to_string(), "最新运行失败".to_string()),
-                        "blocked" => ("blocked".to_string(), "最新运行被阻塞".to_string()),
-                        "skipped" => ("not_tested".to_string(), "最新运行被跳过".to_string()),
-                        _ => ("not_tested".to_string(), "最新运行结果未知".to_string()),
-                    },
-                }
-            };
+                    "passed" => ("pass".to_string(), "已通过并附可读证据".to_string()),
+                    "failed" => ("fail".to_string(), "最新运行失败".to_string()),
+                    "blocked" => ("blocked".to_string(), "最新运行被阻塞".to_string()),
+                    "skipped" => ("not_tested".to_string(), "最新运行被跳过".to_string()),
+                    _ => ("not_tested".to_string(), "最新运行结果未知".to_string()),
+                },
+            }
+        };
 
         let active_waiver = waivers.iter().find(|waiver| {
             waiver.active && waiver.target_type == "test_case" && waiver.target_id == row.id
         });
-        if status != "pass" && status != "waived" {
+        if design_current && status != "pass" && status != "waived" {
             if let Some(waiver) = active_waiver {
                 status = "waived".to_string();
                 reason = format!("已豁免：{}（到期 {}）", waiver.reason, waiver.expires_at);
@@ -302,7 +304,10 @@ pub(super) fn acceptance_gate_for_conn(
     }
 
     let mut reasons = Vec::new();
-    let status = if summary.mandatory_total == 0 {
+    let status = if !design_current {
+        reasons.push("对象当前设计与所选批准版本不一致，或对象已废弃/归档".to_string());
+        "stale"
+    } else if summary.mandatory_total == 0 {
         reasons.push("没有强制用例，无法批准".to_string());
         "not_tested"
     } else if summary.p0_open > 0 {
@@ -337,7 +342,8 @@ pub(super) fn acceptance_gate_for_conn(
     }
     .to_string();
 
-    let approvable = summary.mandatory_total > 0
+    let approvable = design_current
+        && summary.mandatory_total > 0
         && summary.p0_open == 0
         && summary.p1_open == 0
         && summary.fail == 0
@@ -359,7 +365,10 @@ pub(super) fn acceptance_gate_for_conn(
         .collect();
 
     Ok(GameAcceptanceGateSnapshot {
-        schema_version: 1,
+        schema_version: 2,
+        object_revision: Some(object_revision),
+        design_content_hash: Some(version.content_hash),
+        build_fingerprint: Some(build_fingerprint),
         object_id: object_id.to_string(),
         design_version_id: design_version_id.to_string(),
         build_id: build_id.to_string(),

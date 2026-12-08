@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { AlertTriangle, Plus, RefreshCw } from "lucide-react";
 import Select from "../../../components/ui/Select";
+import { ConfirmDialog } from "../../../components/ui/Dialog";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import type { CreativeModuleProps } from "../types";
@@ -21,16 +22,30 @@ export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = fa
   const model = useGameAssetRegistry({ projectId, readonly, onNotice });
   const [kindFilter, setKindFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<GameAsset | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const refreshButton = useRef<HTMLButtonElement | null>(null);
   const editorWasOpen = useRef(false);
+  const deleteSucceeded = useRef(false);
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const abnormal = model.assets.filter((asset) => assetPathStatus(asset) !== "available").length;
   const filtered = model.assets.filter((asset) => {
     const status = assetPathStatus(asset);
     return (!kindFilter || asset.kind === kindFilter) && (!statusFilter || (statusFilter === "abnormal" ? status !== "available" : status === statusFilter));
   });
-  const blocked = model.busy || model.loading;
+  const blocked = model.busy || model.loading || pendingDelete !== null;
+  useEffect(() => { setPage(0); }, [kindFilter, statusFilter]);
+  useEffect(() => {
+    setPage((current) => Math.min(current, Math.max(0, Math.ceil(filtered.length / 50) - 1)));
+  }, [filtered.length]);
+  useEffect(() => { if (readonly) setPendingDelete(null); }, [readonly]);
+  useEffect(() => {
+    if (deleteSucceeded.current && !pendingDelete && !blocked) {
+      deleteSucceeded.current = false;
+      refreshButton.current?.focus();
+    }
+  }, [pendingDelete, blocked]);
   function edit(event: MouseEvent<HTMLButtonElement>, asset?: GameAsset, relocate = false) {
     opener.current = event.currentTarget;
     model.edit(asset, relocate);
@@ -82,9 +97,18 @@ export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = fa
         <div className="ws-empty">暂无登记资源；可贴图、模型、音频、场景等资产的路径引用。</div>
       ) : filtered.length === 0 ? <div className="ws-empty">当前筛选没有匹配的登记，可调整类型或路径状态。</div> : (
         <ul className="game-asset-list" role="list" aria-label="游戏资源登记列表">
-          {filtered.map((asset) => <GameAssetRow key={asset.id} asset={asset} linkedItem={asset.itemId ? itemById.get(asset.itemId) : undefined} itemsLoaded={itemsLoaded} readonly={readonly} busy={blocked} onEdit={(event) => edit(event, asset)} onRelocate={(event) => edit(event, asset, true)} onRemove={() => void model.remove(asset)} onOpen={() => void model.openFile(asset)} />)}
+          {filtered.slice(page * 50, (page + 1) * 50).map((asset) => <GameAssetRow key={asset.id} asset={asset} linkedItem={asset.itemId ? itemById.get(asset.itemId) : undefined} itemsLoaded={itemsLoaded} readonly={readonly} busy={blocked} onEdit={(event) => edit(event, asset)} onRelocate={(event) => edit(event, asset, true)} onRemove={() => setPendingDelete(asset)} onOpen={() => void model.openFile(asset)} />)}
         </ul>
       )}
+      {filtered.length > 50 && <nav className="game-asset-summary" aria-label="资源分页">
+        <button type="button" className="ws-btn" disabled={blocked || page === 0} onClick={() => setPage((value) => value - 1)}>上一页资源</button>
+        <span className="ws-meta">第 {page + 1} / {Math.ceil(filtered.length / 50)} 页 · 每页 50 条</span>
+        <button type="button" className="ws-btn" disabled={blocked || (page + 1) * 50 >= filtered.length} onClick={() => setPage((value) => value + 1)}>下一页资源</button>
+      </nav>}
+      <ConfirmDialog open={pendingDelete !== null && !readonly} title="删除资源登记？" danger busy={model.busy}
+        confirmLabel="删除登记" detail={<>{pendingDelete && `将删除「${pendingDelete.name}」的登记与关联，原文件会保留。`}{model.error && <span role="alert">{model.error}</span>}</>}
+        onCancel={() => { if (!model.busy) setPendingDelete(null); }}
+        onConfirm={() => { if (pendingDelete) void model.remove(pendingDelete).then((ok) => { if (ok) { deleteSucceeded.current = true; setPendingDelete(null); } }); }} />
     </section>
   );
 }

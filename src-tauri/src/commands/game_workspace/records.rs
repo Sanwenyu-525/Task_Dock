@@ -148,6 +148,11 @@ pub(crate) fn game_test_save_in_conn(
         MAX_NOTE_CHARS,
         true,
     )?;
+    if matches!(result.as_str(), "failed" | "blocked" | "skipped") && summary.is_empty() {
+        return Err(AppError::Validation(
+            "失败、阻塞或跳过的测试须在结果摘要中说明原因".into(),
+        ));
+    }
     let item_id = normalize_optional_id(item_id, "关联事项")?;
     let note = validate_text(&note.unwrap_or_default(), "备注", MAX_NOTE_CHARS, true)?;
     let defect_count = defect_count.unwrap_or(0).clamp(0, 100_000);
@@ -306,7 +311,11 @@ pub fn game_overview_stats_impl(db: &Db, project_id: &str) -> AppResult<GameOver
                     COALESCE(SUM(CASE WHEN result = 'passed' THEN 1 ELSE 0 END), 0),
                     COALESCE(SUM(CASE WHEN result = 'failed' THEN 1 ELSE 0 END), 0),
                     COALESCE(SUM(CASE WHEN result = 'blocked' THEN 1 ELSE 0 END), 0)
-             FROM game_tests WHERE project_id = ?1",
+             FROM (
+               SELECT result FROM game_tests WHERE project_id = ?1
+               UNION ALL
+               SELECT result FROM game_test_runs WHERE project_id = ?1
+             )",
             params![project_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
@@ -334,6 +343,7 @@ pub fn game_overview_stats_impl(db: &Db, project_id: &str) -> AppResult<GameOver
                  SELECT MAX(updated_at) AS updated_at FROM game_assets WHERE project_id = ?1
                  UNION ALL SELECT MAX(updated_at) FROM game_builds WHERE project_id = ?1
                  UNION ALL SELECT MAX(updated_at) FROM game_tests WHERE project_id = ?1
+                 UNION ALL SELECT MAX(created_at) FROM game_test_runs WHERE project_id = ?1
                  UNION ALL SELECT MAX(updated_at) FROM game_project_facts WHERE project_id = ?1
              )",
             params![project_id],

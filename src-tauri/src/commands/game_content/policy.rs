@@ -2,7 +2,7 @@
 
 // ── 枚举与上限 ─────────────────────────────────────────────────────────
 
-pub(super) const OBJECT_TYPES: &[&str] = &["system", "mechanic", "level"];
+pub(super) const OBJECT_TYPES: &[&str] = &["system", "mechanic", "level", "character"];
 
 pub(super) const LIFECYCLES: &[&str] = &[
     "draft",

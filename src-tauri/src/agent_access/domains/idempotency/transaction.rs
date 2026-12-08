@@ -9,6 +9,10 @@ pub(super) struct StackedGuard<'a> {
 }
 
 impl WriteGuard for StackedGuard<'_> {
+    fn request_id(&self) -> Option<&str> {
+        self.cache.request_id().or_else(|| self.outer.request_id())
+    }
+
     fn check(&self, conn: &Connection) -> AppResult<()> {
         self.cache.check(conn)?;
         self.outer.check(conn)?;

@@ -196,6 +196,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_systems",
     "game_mechanics",
     "game_levels",
+    "game_characters",
     "game_content_edges",
     // 游戏内容对象 W1（v104）：对象↔公共事项 / 已登记资源；目标删除只级联删关联。
     "game_content_item_links",
@@ -229,6 +230,11 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     "game_requirements",
     "game_requirement_links",
+    "game_release_scopes",
+    "game_release_scope_plan_bindings",
+    "game_test_run_origins",
+    "game_test_execution_requests",
+    "game_test_execution_receipts",
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
     // 排在 scenes 之后。2026-11-17 集成修复：此前 shots(161) 在 scenes(163) 之前，
@@ -1257,30 +1263,9 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["workspace_projects"],
         true
     ),
-    rule!(
-        "game_project_facts",
-        "core",
-        "all",
-        630,
-        &["workspace_projects"],
-        true
-    ),
-    rule!(
-        "game_assets",
-        "core",
-        "all",
-        632,
-        &["workspace_projects"],
-        true
-    ),
-    rule!(
-        "game_builds",
-        "core",
-        "all",
-        634,
-        &["workspace_projects"],
-        true
-    ),
+    rule!("game_project_facts", "core", "all", 630, &["workspace_projects"], true),
+    rule!("game_assets", "core", "all", 632, &["workspace_projects"], true),
+    rule!("game_builds", "core", "all", 634, &["workspace_projects"], true),
     rule!(
         "game_tests",
         "core",
@@ -1538,6 +1523,18 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("game_cli_local_requests", "cache", "none", 808, &["workspace_projects"], true),
     rule!("game_requirements", "core", "all", 825, &["workspace_projects"], true),
     rule!("game_requirement_links", "core", "all", 826, &["workspace_projects", "game_requirements"], true),
+    rule!("game_release_scopes", "core", "all", 850, &["workspace_projects"], true),
+    rule!("game_characters", "core", "all", 855, &["game_content_objects"], true),
+    rule!(
+        "game_release_scope_plan_bindings", "core", "all", 851,
+        &["game_lifecycle_evidence", "game_release_scopes"], true
+    ),
+    rule!("game_test_run_origins", "core", "all", 852, &["workspace_projects", "game_test_runs"], true),
+    rule!("game_test_execution_requests", "core", "all", 853, &["workspace_projects", "game_test_cases"], true),
+    rule!(
+        "game_test_execution_receipts", "core", "all", 854,
+        &["workspace_projects", "game_test_execution_requests", "game_test_runs"], true
+    ),
     rule!(
         "comic_episodes",
         "core",

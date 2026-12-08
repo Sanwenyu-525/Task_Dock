@@ -23,6 +23,33 @@ pub(super) fn execute_game(
             db, principal, &project, resource, &action, args, request_id, limit, offset, guard,
         );
     };
+    if game::access_operations::find(resource, &action).is_some() {
+        if operation.access == registry::OperationAccess::Write {
+            let input = parse_payload(args, operation.id)?;
+            return Ok((
+                game::access::write(db, principal, &project, operation, input, request_id, guard)?,
+                None,
+            ));
+        }
+        let mut input = json!({});
+        for (flag, field) in [
+            ("--object-id", "objectId"),
+            ("--scope-id", "scopeId"),
+            ("--design-version-id", "designVersionId"),
+            ("--build-id", "buildId"),
+        ] {
+            if let Some(value) = take_flag(args, flag) {
+                input[field] = json!(value);
+            }
+        }
+        if let Some(revision) = optional_i64_flag(args, "--revision")? {
+            input["revision"] = json!(revision);
+        }
+        if !args.is_empty() {
+            return Err(usage("读取命令包含额外参数"));
+        }
+        return game::access::read(db, principal, &project, operation.id, &input, limit, offset);
+    }
     if operation.access == registry::OperationAccess::Write {
         let input = parse_payload(args, operation.id)?;
         let value = match resource {

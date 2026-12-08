@@ -1,6 +1,9 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
 use super::types::*;
+use crate::commands::game_content::{
+    game_test_fact_get_in_conn, game_test_fact_list_in_conn, passed_test_revision_in_conn,
+};
 use crate::error::AppResult;
 
 pub(super) fn field(label: &str, value: impl ToString) -> GameRequirementTargetField {
@@ -59,6 +62,25 @@ pub(super) fn list(
     limit: i64,
     offset: i64,
 ) -> AppResult<GameRequirementTargets> {
+    if kind == GameRequirementLinkKind::Test {
+        let page = game_test_fact_list_in_conn(conn, project_id, Some(limit), Some(offset))?;
+        let targets = page
+            .facts
+            .iter()
+            .map(|fact| {
+                let id = if fact.record_kind == "project_test" {
+                    &fact.record_id
+                } else {
+                    &fact.fact_id
+                };
+                resolve(conn, project_id, kind, id)
+            })
+            .collect::<AppResult<Vec<_>>>()?;
+        return Ok(GameRequirementTargets {
+            targets,
+            total: page.total,
+        });
+    }
     let (table, condition, order) = match kind {
         GameRequirementLinkKind::DesignVersion => (
             "game_design_versions e",
@@ -66,7 +88,7 @@ pub(super) fn list(
             "e.approved_at DESC, e.id",
         ),
         GameRequirementLinkKind::WorkspaceItem => ("workspace_items e", "1", "e.sort_order, e.id"),
-        GameRequirementLinkKind::Test => ("game_tests e", "1", "e.tested_at DESC, e.id"),
+        GameRequirementLinkKind::Test => unreachable!("test targets use the fact projection"),
         GameRequirementLinkKind::ReleaseReceipt => (
             "game_lifecycle_evidence e",
             super::release::VALID_SQL,
@@ -125,6 +147,46 @@ fn item(conn: &Connection, project_id: &str, id: &str) -> AppResult<Option<GameR
 }
 
 fn test(conn: &Connection, project_id: &str, id: &str) -> AppResult<Option<GameRequirementTarget>> {
+    if id.starts_with("object_run:") {
+        let Some(fact) = game_test_fact_get_in_conn(conn, project_id, id)? else {
+            return Ok(None);
+        };
+        let mut row = target(GameRequirementLinkKind::Test, id, fact.title, fact.result);
+        row.object_id = fact.object_id;
+        row.details = vec![
+            field("测试范围", fact.scope),
+            field("执行时间", fact.executed_at),
+            field("运行环境", fact.environment),
+            field(
+                "来源",
+                match fact.trust.as_str() {
+                    "controlled" => "受控执行",
+                    "imported" => "外部导入",
+                    "manual" => "人工登记",
+                    _ => "历史来源未核实",
+                },
+            ),
+            field("构建 ID", fact.build_id.unwrap_or_default()),
+            field("设计版本 ID", fact.design_version_id.unwrap_or_default()),
+        ];
+        if let Some(executor) = fact.executor_id {
+            row.details.push(field("执行器", executor));
+        }
+        if let Some(source) = fact.external_source {
+            row.details.push(field(
+                "外部记录",
+                format!("{source} · {}", fact.external_record_id.unwrap_or_default()),
+            ));
+        }
+        if fact.trust == "legacy_unverified" {
+            invalidate(&mut row, "历史测试来源未核实，请查阅原记录或重新测试");
+        } else if row.status == "passed"
+            && passed_test_revision_in_conn(conn, project_id, id)?.is_none()
+        {
+            invalidate(&mut row, "用例、构建或通过证据已失效，请核对最新运行");
+        }
+        return Ok(Some(row));
+    }
     let sql = "SELECT t.title, COALESCE(t.result, 'unknown'), COALESCE(t.scope, ''),
         COALESCE(t.summary, ''), COALESCE(t.tested_at, ''), COALESCE(t.defect_count, 0), COALESCE(t.note, ''),
         t.build_id, b.target, b.status, b.artifact_path,

@@ -158,7 +158,11 @@ const fn cli_op(
         } else {
             Capability::ProjectsRead
         },
-        interfaces: &[Interface::Cli],
+        interfaces: if write {
+            &[Interface::Cli]
+        } else {
+            &[Interface::Cli, Interface::Mcp, Interface::Rest]
+        },
         revision_required,
         request_id_required: write,
         max_payload_bytes: if write {
@@ -323,6 +327,12 @@ pub(crate) const PROJECT_OPERATIONS: &[(&str, &str, DomainOperationDef)] = &[
         "content",
         "save",
         DomainOperationDef {
+            interfaces: &[
+                Interface::Cli,
+                Interface::Mcp,
+                Interface::Rest,
+                Interface::File,
+            ],
             max_payload_bytes: Some(1024 * 1024),
             ..cli_op(
                 "game.content.object.save",
@@ -372,4 +382,5 @@ pub(crate) fn project_operation(
         .iter()
         .find(|(name, verb, _)| *name == resource && *verb == action)
         .map(|(_, _, def)| def)
+        .or_else(|| super::access_operations::find(resource, action))
 }

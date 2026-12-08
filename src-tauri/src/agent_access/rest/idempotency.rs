@@ -296,6 +296,9 @@ pub(crate) fn rebuild_committed_response(
         "comic.shot" => comic::rebuild_committed_shot(db, principal, operation_id),
         "comic.episode" => comic::rebuild_committed_episode_script(db, principal, operation_id),
         "comic.generation_run" => comic::rebuild_committed_generation(db, principal, operation_id),
+        "game.content.object" | "game.test_case" | "game.test_execution" | "game.delivery" => {
+            game::access::recover(db, principal, operation_kind, operation_id)
+        }
         "game.build" => game::rebuild_committed(db, principal, "game.build.create", operation_id),
         "game.asset" => game::rebuild_asset_committed(db, principal, operation_id),
         "game.facts" => game::rebuild_facts_committed(db, principal, operation_id),
