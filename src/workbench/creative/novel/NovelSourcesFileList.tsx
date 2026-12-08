@@ -12,6 +12,7 @@ export interface NovelSourcesFileListProps {
   importMode: NovelImportMode;
   selectableCount: number;
   selectedCount: number;
+  selectedTotal: number;
   loading: boolean;
   fileQuery: string;
   onFileQuery: (value: string) => void;
@@ -32,6 +33,7 @@ export function NovelSourcesFileList({
   importMode,
   selectableCount,
   selectedCount,
+  selectedTotal,
   loading,
   fileQuery,
   onFileQuery,
@@ -52,8 +54,11 @@ export function NovelSourcesFileList({
         <span className="ws-meta">{files.length < total ? `显示 ${files.length} / ${total}` : total} 个</span>
         <button type="button" className="ws-btn ws-btn-quiet"
           disabled={archived || loading || selectableCount === 0} onClick={onToggleAll}>
-          {selectableCount > 0 && selectedCount === selectableCount ? "取消当前选择" : "全选当前列表"}
+          {selectableCount > 0 && selectedCount === selectableCount ? "取消当前列表选择" : "全选当前列表"}
         </button>
+      </div>
+      <div className="novel-sources-selection-summary" role="status">
+        已选总数 {selectedTotal} / 200 · 当前列表已选 {selectedCount}
       </div>
       <div className="novel-sources-filters">
         <label className="novel-sources-search">

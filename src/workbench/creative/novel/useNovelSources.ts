@@ -31,6 +31,7 @@ import type {
 } from "../../../lib/contracts/models/novel-sources";
 import { canChooseSourceFile, scanLabel } from "./novelSourcesShared";
 import { useNovelSourceScan } from "./useNovelSourceScan";
+import { useNovelSourceFileSelection } from "./useNovelSourceFileSelection";
 
 const SOURCE_OPERATIONS = ["novel.source_root", "novel.source_scan", "novel.chapter"] as const;
 import { useSourceSectionSelection, type SourceSectionSelection } from "./useSourceSectionSelection";
@@ -113,7 +114,6 @@ export function useNovelSources({
   const [fileQuery, setFileQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<NovelSourceParseStatus | "">("");
-  const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
   const [importMode, changeImportMode] = useState<NovelImportMode>("new_chapters");
   const [targetVolumeId, setTargetVolumeId] = useState("");
   const [preview, setPreview] = useState<NovelSourceFilePreview | null>(null);
@@ -130,11 +130,26 @@ export function useNovelSources({
   const [rootToDelete, setRootToDelete] = useState<NovelSourceRoot | null>(null);
   const [addBusy, setAddBusy] = useState(false);
   const openRef = useRef(open);
+  const projectRef = useRef(projectId);
+  projectRef.current = projectId;
   const fileRead = useRef(0);
-  const filesScope = JSON.stringify([projectId, activeRootId, statusFilter, debouncedQuery, open]);
+  const filesScope = JSON.stringify([projectId, activeRootId, importMode, statusFilter, debouncedQuery, open]);
   const filesScopeRef = useRef(filesScope);
   filesScopeRef.current = filesScope;
   const sectionSelection = useSourceSectionSelection();
+  const selection = useNovelSourceFileSelection(projectId, activeRootId, importMode, sectionSelection.clearFile, setError);
+  const { selectedFiles, selectedFileIds, reconcileFiles, clear: clearSelection } = selection;
+  const planScope = JSON.stringify([projectId, activeRootId, importMode, targetVolumeId, open,
+    selectedFiles.map(file => [file.id, file.contentHash, sectionSelection.keysFor(file.id)])]);
+  const planScopeRef = useRef({ key: planScope, version: 0 });
+  if (planScopeRef.current.key !== planScope) planScopeRef.current = { key: planScope, version: planScopeRef.current.version + 1 };
+  const planRequest = useRef(0);
+  const planLock = useRef(false);
+  useEffect(() => {
+    planRequest.current += 1; planLock.current = false;
+    setPlanBusy(false); setPlan(null);
+    return () => { planRequest.current += 1; planLock.current = false; };
+  }, [planScope]);
 
   openRef.current = open;
 
@@ -143,20 +158,19 @@ export function useNovelSources({
     [roots, activeRootId],
   );
   const selectableFiles = files.filter((file) => file.rootId === activeRootId && canChooseSourceFile(file.parseStatus, importMode));
-  const selectedFiles = selectableFiles.filter((file) => selectedFileIds.has(file.id));
   const changingFiles = loadingFiles || fileQuery.trim() !== debouncedQuery;
 
   const loadRoots = useCallback(async () => {
     try {
       const result = await novelSourceRootList(projectId);
-      if (!openRef.current) return;
+      if (!openRef.current || projectRef.current !== projectId) return;
       setRoots(result.items);
       setActiveRootId((current) => {
         if (current && result.items.some((root) => root.id === current)) return current;
         return result.items[0]?.id ?? null;
       });
     } catch (err) {
-      if (openRef.current) setError(errorMessage(err));
+      if (openRef.current && projectRef.current === projectId) setError(errorMessage(err));
     }
   }, [projectId]);
 
@@ -180,30 +194,23 @@ export function useNovelSources({
       if (!isCurrent()) return;
       setFiles(result.items);
       setFileTotal(result.total);
-      setSelectedFileIds((current) => {
-        const next = new Set<string>();
-        for (const file of result.items) {
-          if (next.has(file.id)) continue;
-          if (current.has(file.id) && canChooseSourceFile(file.parseStatus, "chapter_files")) next.add(file.id);
-        }
-        return next;
-      });
+      reconcileFiles(result.items, !statusFilter && !debouncedQuery && !result.truncated);
       setError(null);
     } catch (err) {
       if (isCurrent()) setError(errorMessage(err));
     } finally {
       if (isCurrent()) setLoadingFiles(false);
     }
-  }, [activeRootId, debouncedQuery, filesScope, projectId, statusFilter]);
+  }, [activeRootId, debouncedQuery, filesScope, projectId, reconcileFiles, statusFilter]);
 
   const loadConflicts = useCallback(async () => {
     try {
       const result = await novelImportConflictList(projectId, "open", 100);
-      if (!openRef.current) return;
+      if (!openRef.current || projectRef.current !== projectId) return;
       setConflicts(result.items);
       setConflictTotal(result.total);
     } catch (err) {
-      if (openRef.current) setError(errorMessage(err));
+      if (openRef.current && projectRef.current === projectId) setError(errorMessage(err));
     }
   }, [projectId]);
 
@@ -247,17 +254,18 @@ export function useNovelSources({
   }, !open);
 
   useEffect(() => {
-    setSelectedFileIds(new Set());
+    clearSelection();
     setPreviewRequest(null);
     setPlan(null);
     setFileQuery("");
     setDebouncedQuery("");
     setStatusFilter("");
     setTargetVolumeId("");
+    setPlanBusy(false);
     sectionSelection.reset();
     // 只在来源根切换时重置；sectionSelection 的 reset 是稳定回调。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeRootId]);
+  }, [activeRootId, projectId]);
 
   const addRoot = async () => {
     if (archived || addBusy) return;
@@ -280,28 +288,20 @@ export function useNovelSources({
   const setImportMode = (mode: NovelImportMode) => {
     changeImportMode(mode);
     if (mode !== importMode) {
-      setSelectedFileIds(new Set());
+      clearSelection();
+      setPlan(null); setPlanBusy(false);
       sectionSelection.reset();
     }
   };
 
   const toggleAllFiles = () => {
     if (archived || changingFiles || selectableFiles.length === 0) return;
-    const allSelected = selectedFiles.length === selectableFiles.length;
-    setSelectedFileIds(new Set(allSelected ? [] : selectableFiles.map((file) => file.id)));
-    if (allSelected) sectionSelection.reset();
+    selection.toggleAllFiles(selectableFiles);
   };
 
   const toggleFile = (file: NovelSourceFile) => {
     if (archived || changingFiles || !canChooseSourceFile(file.parseStatus, importMode)) return;
-    const wasSelected = selectedFileIds.has(file.id);
-    setSelectedFileIds((current) => {
-      const next = new Set(current);
-      if (next.has(file.id)) next.delete(file.id);
-      else next.add(file.id);
-      return next;
-    });
-    if (wasSelected) sectionSelection.clearFile(file.id);
+    selection.toggleFile(file);
   };
 
   const openPreview = (file: NovelSourceFile) => setPreviewRequest({ id: file.id });
@@ -326,27 +326,37 @@ export function useNovelSources({
   }, [projectId, open, previewRequest, previewId, previewHash]);
 
   const buildPlan = async () => {
-    if (!canImport || planBusy) return;
+    if (!canImport || planLock.current) return;
+    const request = ++planRequest.current;
+    const scope = planScopeRef.current.version;
+    const isCurrent = () => openRef.current && planScopeRef.current.version === scope && planRequest.current === request;
+    planLock.current = true;
     setPlanBusy(true);
     setError(null);
     try {
+      const currentFiles = await selection.readCurrentSelection(isCurrent);
+      if (!currentFiles || !isCurrent()) return;
+      if (currentFiles.length !== selectedFiles.length) {
+        setError("部分已选文件已不可用，已从选择中移除；请确认已选总数后重新预览。");
+        return;
+      }
       const value = await novelImportPreview(projectId, {
         mode: importMode,
         targetVolumeId: targetVolumeId || null,
-        selections: selectedFiles.map((file) => ({
+        selections: currentFiles.map((file) => ({
           fileId: file.id,
           sectionKeys: importMode === "new_chapters" ? sectionSelection.keysFor(file.id) ?? null : null,
         })),
       });
-      if (!openRef.current) return;
+      if (!isCurrent()) return;
       setPlan(value);
       if (value.summary.create + value.summary.update + value.summary.link + value.summary.conflict === 0) {
         onNotice("info", `所选${importMode === "chapter_files" ? "文件" : "分节"}未发现可导入项，请查看跳过原因`);
       }
     } catch (err) {
-      if (openRef.current) setError(errorMessage(err));
+      if (isCurrent()) setError(errorMessage(err));
     } finally {
-      if (openRef.current) setPlanBusy(false);
+      if (isCurrent()) { planLock.current = false; setPlanBusy(false); }
     }
   };
 
@@ -363,7 +373,7 @@ export function useNovelSources({
         onNotice("ok", `导入完成：新建 ${result.created}，更新 ${result.updated}，关联 ${result.linked}，冲突 ${result.conflicts}`);
       }
       setPlan(null);
-      setSelectedFileIds(new Set());
+      clearSelection();
       await loadFiles();
       await loadRoots();
       await loadConflicts();

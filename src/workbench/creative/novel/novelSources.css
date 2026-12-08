@@ -163,6 +163,13 @@
   margin-right: auto;
 }
 
+.novel-sources-selection-summary {
+  padding: var(--space-1-5) var(--space-2-5);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
 .novel-sources-filters {
   display: flex;
   gap: var(--space-1-5);

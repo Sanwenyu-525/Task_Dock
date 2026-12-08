@@ -144,7 +144,8 @@ export function NovelSourcesDialog({
               total={c.fileTotal}
               importMode={c.importMode}
               selectableCount={c.selectableFiles.length}
-              selectedCount={c.selectedFiles.length}
+              selectedCount={c.selectableFiles.filter(file => c.selectedFileIds.has(file.id)).length}
+              selectedTotal={c.selectedFiles.length}
               loading={c.loadingFiles}
               fileQuery={c.fileQuery}
               onFileQuery={c.setFileQuery}
