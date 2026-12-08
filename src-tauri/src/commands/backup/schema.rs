@@ -1240,7 +1240,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "novel_chapter_merges",
         "core",
         "all",
-        706,
+        1968,
         &[
             "workspace_projects",
             "novel_chapters",
