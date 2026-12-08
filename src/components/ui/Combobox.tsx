@@ -9,6 +9,7 @@ import type { Placement } from "@floating-ui/react";
 import Popover from "./Popover";
 import { scrollIntoViewIfNeeded } from "./overlay";
 import type { SelectOption } from "./Select";
+import useImeComposition from "../../hooks/useImeComposition";
 
 export interface ComboboxProps<T extends string = string> {
   value: T | "" | null | undefined;
@@ -35,6 +36,8 @@ export interface ComboboxProps<T extends string = string> {
   align?: "start" | "center" | "end" | "auto";
   /** 显式 placement 覆盖（含上下方向与对齐）；提供后优先于 align */
   placement?: Placement;
+  /** 可选的候选分批呈现；搜索与键盘仍覆盖全部选项，默认一次呈现全部。 */
+  pageSize?: number;
 }
 
 export default function Combobox<T extends string = string>({
@@ -54,6 +57,7 @@ export default function Combobox<T extends string = string>({
   clearLabel = "清除搜索",
   align = "start",
   placement,
+  pageSize,
 }: ComboboxProps<T>) {
   // 与 Select 共用同一套对齐规则：默认左边缘对齐，auto 由 Popover 按空间切换。
   const resolvedPlacement: Placement =
@@ -65,6 +69,7 @@ export default function Combobox<T extends string = string>({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const composition = useImeComposition();
   // 纯搜索模式：没有「选中值」，检索词是临时动作而不是状态，
   // 因此关闭时清空，避免输入框残留文字被误读成已筛选页面。
   const searchOnly = browse === false;
@@ -78,11 +83,18 @@ export default function Combobox<T extends string = string>({
     return options.filter((o) => o.label.toLowerCase().includes(q) || String(o.hint ?? "").toLowerCase().includes(q));
   }, [options, query, filter]);
 
+  const batched = pageSize !== undefined;
+  const batchSize = batched ? Math.max(1, Math.floor(pageSize)) : filtered.length || 1;
+  const highlightedIndex = batched ? Math.min(activeIndex, filtered.length - 1) : activeIndex;
+  const batchStart = batched ? Math.floor(Math.max(0, highlightedIndex) / batchSize) * batchSize : 0;
+  const batchEnd = Math.min(filtered.length, batchStart + batchSize);
+  const visible = batched ? (open ? filtered.slice(batchStart, batchEnd) : []) : filtered;
+
   useEffect(() => {
     if (!open) return;
-    const item = listRef.current?.querySelector<HTMLElement>(`#${listId}-opt-${activeIndex}`);
+    const item = listRef.current?.querySelector<HTMLElement>(`#${listId}-opt-${highlightedIndex}`);
     scrollIntoViewIfNeeded(listRef.current, item);
-  }, [open, activeIndex, listId]);
+  }, [open, highlightedIndex, listId]);
 
   function openMenu() {
     // 展开时清空检索词：用户看到的是完整列表，输入即从第一项开始筛
@@ -117,6 +129,7 @@ export default function Combobox<T extends string = string>({
   }
 
   function onKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (composition.isComposing(e)) return;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
@@ -125,7 +138,7 @@ export default function Combobox<T extends string = string>({
           if (!searchOnly) openMenu();
           return;
         }
-        setActiveIndex((i) => Math.min(filtered.length - 1, i + 1));
+        setActiveIndex(index => Math.min(filtered.length - 1, Math.min(index, filtered.length - 1) + 1));
         return;
       case "ArrowUp":
         e.preventDefault();
@@ -133,12 +146,12 @@ export default function Combobox<T extends string = string>({
           if (!searchOnly) openMenu();
           return;
         }
-        setActiveIndex((i) => Math.max(0, i - 1));
+        setActiveIndex(index => Math.max(0, Math.min(index, filtered.length - 1) - 1));
         return;
       case "Enter":
-        if (open && activeIndex >= 0) {
+        if (open && highlightedIndex >= 0) {
           e.preventDefault();
-          commit(activeIndex);
+          commit(highlightedIndex);
         }
         return;
       case "Home":
@@ -184,7 +197,7 @@ export default function Combobox<T extends string = string>({
           role="combobox"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
-          aria-activedescendant={open && activeIndex >= 0 ? `${listId}-opt-${activeIndex}` : undefined}
+          aria-activedescendant={open && highlightedIndex >= 0 ? `${listId}-opt-${highlightedIndex}` : undefined}
           aria-autocomplete="list"
           aria-label={ariaLabel}
           autoComplete="off"
@@ -207,6 +220,8 @@ export default function Combobox<T extends string = string>({
             closeMenu();
           }}
           onKeyDown={onKeyDown}
+          onCompositionStart={composition.onCompositionStart}
+          onCompositionEnd={composition.onCompositionEnd}
         />
         {searchOnly ? (
           <button
@@ -239,14 +254,16 @@ export default function Combobox<T extends string = string>({
         placement={resolvedPlacement}
         alignment={!placement && align === "auto" ? "auto" : undefined}
         widthMode="exact-match"
-        className="ui-combobox-popover"
-        role="listbox"
-        id={listId}
-        ariaLabel={ariaLabel}
+        className={batched ? "ui-combobox-popover ui-combobox-paged" : "ui-combobox-popover"}
+        role={batched ? undefined : "listbox"}
+        id={batched ? undefined : listId}
+        ariaLabel={batched ? undefined : ariaLabel}
       >
         <div className="ui-listbox" ref={listRef}>
+          <div role={batched ? "listbox" : undefined} id={batched ? listId : undefined} aria-label={batched ? ariaLabel : undefined}>
           {filtered.length === 0 && <div className="ui-listbox-empty">{emptyText}</div>}
-          {filtered.map((o, i) => {
+          {visible.map((o, index) => {
+            const i = batchStart + index;
             const isSelected = o.value === value;
             return (
               <div
@@ -255,7 +272,9 @@ export default function Combobox<T extends string = string>({
                 role="option"
                 aria-selected={isSelected}
                 aria-disabled={o.disabled || undefined}
-                className={`ui-option ${isSelected ? "is-selected" : ""} ${i === activeIndex ? "is-active" : ""} ${
+                aria-posinset={batched ? i + 1 : undefined}
+                aria-setsize={batched ? filtered.length : undefined}
+                className={`ui-option ${isSelected ? "is-selected" : ""} ${i === highlightedIndex ? "is-active" : ""} ${
                   o.disabled ? "is-disabled" : ""
                 }`}
                 title={o.hint ? `${o.label} · ${o.hint}` : o.label}
@@ -270,6 +289,14 @@ export default function Combobox<T extends string = string>({
               </div>
             );
           })}
+          </div>
+          {batched && filtered.length > batchSize && <div className="ui-listbox-empty">
+            <p role="status">第 {batchStart + 1}–{batchEnd} 项 / 共 {filtered.length} 项；前面还有 {batchStart} 项，后面还有 {filtered.length - batchEnd} 项。可继续搜索。</p>
+            <button type="button" className="btn ghost xs" tabIndex={-1} disabled={batchStart === 0}
+              onMouseDown={event => event.preventDefault()} onClick={() => setActiveIndex(Math.max(0, batchStart - batchSize))}>上一批</button>
+            <button type="button" className="btn ghost xs" tabIndex={-1} disabled={batchEnd === filtered.length}
+              onMouseDown={event => event.preventDefault()} onClick={() => setActiveIndex(batchEnd)}>下一批</button>
+          </div>}
         </div>
       </Popover>
     </>

@@ -21,7 +21,7 @@ function change(id: string, value: string) { fireEvent.change(input(id), { targe
 beforeEach(() => {
   vi.resetAllMocks(); useAgentOperationsStore.setState({ recent: [] });
   api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, issueCount: 1 }], [issue()]));
-  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", title: "B 第一章", volumeId: null }] });
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "B 第一章", volumeId: null }] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
@@ -37,7 +37,7 @@ it("章节移卷提交后显示原审校问题定位失效，保留作者状态�
   api.novelReviewSnapshot.mockResolvedValue(snapshotOf([volumeRound], [original]));
   render(<ReviewPanel {...props()} />); await loaded();
   expect(screen.queryByText("定位失效")).toBeNull();
-  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", title: "移卷章节", volumeId: "v-b" }] });
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "移卷章节", volumeId: "v-b" }] });
   api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...volumeRound, revision: 2 }], [{ ...original, locationState: "stale", revision: 2 }]));
   publish("chapter-moved", "novel.chapter");
   await screen.findByText("定位失效");

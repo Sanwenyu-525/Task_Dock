@@ -331,7 +331,7 @@ export function roundStatusTransitions(status: ReviewRoundStatus): ReviewRoundSt
 }
 
 export function canCreateIssue(round: NovelReviewRound | null): boolean {
-  return Boolean(round && round.status !== "completed" && round.status !== "cancelled");
+  return Boolean(round?.scopeValid && round.status !== "completed" && round.status !== "cancelled");
 }
 
 /** 维度输入：中文/英文逗号、分号、换行分隔；去重并限制 8 个。 */

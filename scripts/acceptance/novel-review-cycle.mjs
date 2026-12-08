@@ -74,19 +74,31 @@ export function reviewCycle({ check, until, visible, readDb, projectId, chapterI
         const priorReview = workspace.getByRole("listitem").filter({ hasText: reason, has: workspace.getByRole("button", {
           name: "查看修订前后差异", exact: true,
         }) });
-        await button(priorReview, "查看修订前后差异").click();
         const compared = workspace.getByRole("region", { name: "版本对比", exact: true });
-        await until(() => compared.evaluate(node => {
-          const top = node.getBoundingClientRect().top;
-          return node === document.activeElement && top >= 0 && top < innerHeight / 2;
-        }), "差异区进入视口并得到焦点");
         const [affectedOriginal] = original.split("\n").slice(-1);
         const [affectedRevised] = revised.split("\n").slice(-1);
-        await visible(compared.getByText(affectedOriginal, { exact: true }));
-        await visible(compared.getByText(affectedRevised, { exact: true }));
-        const screenshot = await capture(workspace, "compare", runDir);
-        await button(workspace, "返回审校问题").click();
-        return { issueId, before: started.context.before.revisionId, after: passed.context.after.revisionId, screenshot };
+        const originalViewport = await workspace.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+        const views = [];
+        for (const width of new Set([originalViewport.width, 960])) {
+          await workspace.setViewportSize({ ...originalViewport, width });
+          await button(priorReview, "查看修订前后差异").click();
+          await until(() => compared.evaluate(node => {
+            const top = node.getBoundingClientRect().top;
+            return node === document.activeElement && top >= 0 && top < innerHeight / 2;
+          }), "差异区进入视口并得到焦点");
+          await visible(compared.getByText(affectedOriginal, { exact: true }));
+          await visible(compared.getByText(affectedRevised, { exact: true }));
+          await visible(compared.getByRole("heading", { name: "第二卷 西港 / 第二章 退潮", exact: true }));
+          await visible(compared.getByText(/^第 1 版 · 手动快照 · \d+ 字$/));
+          await visible(compared.getByText(/^第 2 版 · 手动快照 · \d+ 字$/));
+          await visible(compared.getByText("作者", { exact: true }));
+          const screenshot = await capture(workspace, width === originalViewport.width ? "compare" : "compare-narrow", runDir);
+          views.push({ width, screenshot, top: await compared.evaluate(node => node.getBoundingClientRect().top) });
+          await button(workspace, "返回审校问题").click();
+          await visible(priorReview);
+        }
+        await workspace.setViewportSize(originalViewport);
+        return { issueId, before: started.context.before.revisionId, after: passed.context.after.revisionId, screenshot: views[0].screenshot, views };
       });
     },
     async reopen(page, issueId, reason, runDir) {

@@ -4,13 +4,14 @@ import type { NovelChapterSummary } from "./types";
 import type { NovelScenePlan } from "./timelineScene";
 import type { NovelReviewSnapshot } from "./revisionsReview";
 import { errorText } from "./shared";
+import { readNovelChapterPages } from "./readNovelDirectory";
 
 /** 核心和辅助读取分别降级；项目代次同步失效，刷新失败保留当前草稿依赖的数据。 */
 export function useReviewData(projectId: string) {
   const [snapshot, setSnapshot] = useState<NovelReviewSnapshot | null>(null);
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
   const [scenes, setScenes] = useState<NovelScenePlan[]>([]);
-  const [volumes, setVolumes] = useState<Array<{ id: string; title: string }>>([]);
+  const [volumes, setVolumes] = useState<Array<{ id: string; title: string; sortOrder: number }>>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [auxError, setAuxError] = useState<string | null>(null);
@@ -36,7 +37,10 @@ export function useReviewData(projectId: string) {
       novelReviewSnapshot(projectId).then(
         value => ({ ok: true as const, value }), error => ({ ok: false as const, error }),
       ),
-      Promise.allSettled([novelChapterList(projectId), novelScenePlanningSnapshot(projectId), novelVolumeList(projectId)]),
+      Promise.allSettled([
+        readNovelChapterPages(projectId, novelChapterList, () => current() && token === seq.current),
+        novelScenePlanningSnapshot(projectId), novelVolumeList(projectId),
+      ]),
     ]);
     if (!current() || token !== seq.current) return;
     // 核心快照兑现 null/undefined：按主数据失败分流，落页面级错误与重试；不停在加载态、不渲染空正文。
@@ -59,8 +63,11 @@ export function useReviewData(projectId: string) {
       failed.push("场景");
       notes.push(sceneResult.status === "fulfilled" ? "场景数据返回为空" : errorText(sceneResult.reason));
     }
-    if (volumeResult.status === "fulfilled" && Array.isArray(volumeResult.value?.volumes)) {
-      setVolumes(volumeResult.value.volumes.map(({ id, title }) => ({ id, title })));
+    const snapshotVolumes = chapterResult.status === "fulfilled" ? chapterResult.value.volumes : undefined;
+    if (snapshotVolumes) {
+      setVolumes(snapshotVolumes);
+    } else if (volumeResult.status === "fulfilled" && Array.isArray(volumeResult.value?.volumes) && !volumeResult.value.truncated) {
+      setVolumes(volumeResult.value.volumes);
     } else {
       failed.push("卷");
       notes.push(volumeResult.status === "fulfilled" ? "卷数据返回为空" : errorText(volumeResult.reason));

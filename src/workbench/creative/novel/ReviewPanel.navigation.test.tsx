@@ -147,7 +147,7 @@ describe("审校问题一次性定位", () => {
 
 describe("审校问题修稿链路", () => {
   beforeEach(() => {
-    api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", title: "B 第一章", volumeId: null }] });
+    api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "B 第一章", volumeId: null }] });
     api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue({ status: "in_progress" })]));
   });
 

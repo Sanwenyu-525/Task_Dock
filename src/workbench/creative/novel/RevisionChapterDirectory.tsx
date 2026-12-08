@@ -2,8 +2,17 @@ import { useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } 
 import { Check, ChevronRight, Circle } from "lucide-react";
 import { SearchField, WorkspacePanel, WorkspaceState } from "../../../components/ui";
 import type { NovelChapterSummary } from "./types";
+import { chapterLabel, UNFILED_VOLUME_LABEL } from "./chapterLabels";
 import { useManuscriptDirectory } from "./useManuscriptDirectory";
 import { ManuscriptDirectoryPagination } from "./ManuscriptDirectoryPagination";
+
+export function revisionChapterTitle(chapters: NovelChapterSummary[], volumes: { id: string; title: string }[], chapterId: string) {
+  const chapter = chapters.find(item => item.id === chapterId);
+  if (!chapter) return null;
+  const volume = chapter.volumeId ? volumes.find(item => item.id === chapter.volumeId) : null;
+  const group = volume ? volume.title.trim() || "未命名卷" : chapter.volumeId ? "所属卷暂不可用" : UNFILED_VOLUME_LABEL;
+  return `${group} / ${chapterLabel(chapter.title)}`;
+}
 
 /** 修订页只持有目录展示窗口；选章、版本读取、问题往返仍由原页面拥有。 */
 export function RevisionChapterDirectory<V extends { id: string; title: string; sortOrder: number; createdAt?: string }>({
@@ -28,7 +37,15 @@ export function RevisionChapterDirectory<V extends { id: string; title: string; 
   const directory = useManuscriptDirectory(projectId, populatedVolumes, chapters, chapterId, query, collapsedVolumes);
   const treeRef = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
-    treeRef.current?.querySelector<HTMLElement>(".novel-rev-chapter-row.is-selected")?.scrollIntoView?.({ block: "nearest" });
+    const tree = treeRef.current;
+    const row = tree?.querySelector<HTMLElement>(".novel-rev-chapter-row.is-selected");
+    const body = tree?.closest<HTMLElement>(".novel-rev-tree-body");
+    if (!row || !body) return;
+    // 目录自动翻到目标章时只滚自己的列表，不能把外层已定位的版本对比拉回目录。
+    const bounds = body.getBoundingClientRect(), target = row.getBoundingClientRect();
+    const top = bounds.top + body.clientTop, bottom = top + body.clientHeight;
+    if (target.top < top) body.scrollTop += target.top - top;
+    else if (target.bottom > bottom) body.scrollTop += target.bottom - bottom;
   }, [chapterId, directory.page]);
   function toggleVolume(key: string) {
     setCollapsedVolumes(previous => {

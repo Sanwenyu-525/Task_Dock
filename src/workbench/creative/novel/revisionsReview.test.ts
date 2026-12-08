@@ -302,6 +302,7 @@ describe("问题草稿、状态流转与定位文案", () => {
 
   it("完成的轮次不能新建问题", () => {
     expect(canCreateIssue(round({ status: "active" }))).toBe(true);
+    expect(canCreateIssue(round({ status: "active", scopeValid: false }))).toBe(false);
     expect(canCreateIssue(round({ status: "planned" }))).toBe(true);
     expect(canCreateIssue(round({ status: "completed" }))).toBe(false);
     expect(canCreateIssue(round({ status: "cancelled" }))).toBe(false);

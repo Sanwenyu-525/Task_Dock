@@ -1,6 +1,31 @@
 //! 审校的连接内核心，读取、版本与返回值由调用方事务统一持有。
 use super::*;
 
+fn ensure_binding_scope_valid(
+    conn: &Connection,
+    project_id: &str,
+    scope: &RoundScope,
+) -> AppResult<()> {
+    let valid = match scope.kind.as_str() {
+        "book" => true,
+        "volume" => scope.volume_id.is_some(),
+        "chapter" => scope.chapter_id.is_some(),
+        "scene" => conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM novel_scene_plans
+             WHERE project_id=?1 AND id=?2 AND chapter_id=?3)",
+            params![project_id, scope.scene_id, scope.chapter_id],
+            |row| row.get(0),
+        )?,
+        _ => false,
+    };
+    if !valid {
+        return Err(AppError::Validation(
+            "审校轮次的范围已失效，请先修复范围关联后再新建或更换问题定位".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn review_issue_save_impl(
     db: &Db,
     project_id: &str,
@@ -69,6 +94,22 @@ pub fn review_issue_save_in_conn(
         if revision_id.is_some() && chapter_id.is_none() {
             return Err(AppError::Validation("绑定正文版本前必须先选择章节".into()));
         }
+        // 原定位可保留或解除；失效的历史范围不应阻止作者补充说明、收尾旧问题。
+        let keeps_existing_bindings = before.as_ref().is_some_and(|old| {
+            old.round_id == round_id
+                && chapter_id
+                    .as_ref()
+                    .is_none_or(|id| old.chapter_id.as_ref() == Some(id))
+                && scene_id
+                    .as_ref()
+                    .is_none_or(|id| old.scene_id.as_ref() == Some(id))
+                && revision_id
+                    .as_ref()
+                    .is_none_or(|id| old.revision_id.as_ref() == Some(id))
+        });
+        if !keeps_existing_bindings {
+            ensure_binding_scope_valid(conn, project_id, &scope)?;
+        }
         if let Some(chapter) = chapter_id.as_deref() {
             ensure_chapter(conn, project_id, chapter)?;
         }
@@ -79,7 +120,7 @@ pub fn review_issue_save_in_conn(
                 params![scene, project_id],
                 |row| row.get(0),
             )?;
-            if Some(scene_chapter.as_str()) != chapter_id.as_deref() {
+            if !keeps_existing_bindings && Some(scene_chapter.as_str()) != chapter_id.as_deref() {
                 return Err(AppError::Validation("场景不属于所选章节".into()));
             }
         }
@@ -94,13 +135,15 @@ pub fn review_issue_save_in_conn(
                 return Err(AppError::Validation("正文版本不属于所选章节".into()));
             }
         }
-        ensure_issue_in_round_scope(
-            conn,
-            project_id,
-            &round_id,
-            chapter_id.as_deref(),
-            scene_id.as_deref(),
-        )?;
+        if !keeps_existing_bindings {
+            ensure_issue_in_round_scope(
+                conn,
+                project_id,
+                &round_id,
+                chapter_id.as_deref(),
+                scene_id.as_deref(),
+            )?;
+        }
         let now = now_iso();
         match id {
             None => {
@@ -301,3 +344,6 @@ pub fn review_issue_delete_in_conn(
     touch_review_round(conn, project, &before.round_id, actor)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

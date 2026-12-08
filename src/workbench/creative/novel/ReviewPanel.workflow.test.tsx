@@ -20,7 +20,7 @@ let row: NovelReviewIssue, receipt: ReviewWorkflowSnapshot;
 beforeEach(() => {
   vi.resetAllMocks(); row = issue(); receipt = workflowSnapshot();
   api.novelReviewSnapshot.mockImplementation(async () => snapshotOf([round], [row]));
-  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", title: "B 第一章", volumeId: null }] });
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "B 第一章", volumeId: null }] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
   api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });

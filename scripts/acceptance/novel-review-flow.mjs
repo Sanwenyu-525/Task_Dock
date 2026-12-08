@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { reviewCycle } from "./novel-review-cycle.mjs";
+import { chooseReviewChapter, seedReviewDirectory, verifyExpiredReviewScope } from "./novel-review-chapter-choice.mjs";
 
 const book = "雾港审校验收";
 const firstTitle = "第一章 盐灯";
 const chapterTitle = "第二章 退潮";
 const firstBody = "第一章的正文保持原样。";
+const otherVolumeBody = "东港一卷同名章保留原稿。";
+const west = "第二卷 西港";
+const east = "第一卷 东港";
 const original = "水退到石阶下面。\n晚班渡船在今日清晨离港。";
 const revised = "水退到石阶下面。\n早班渡船在今日清晨离港。";
 const roundTitle = "核对港口时间线";
@@ -16,20 +20,27 @@ const acceptReason = "按设定表核实，这趟渡船是早班。";
 const fixReason = "把班次改为早班，已和停靠时间核对。";
 
 function invoke(page, command, args) {
-  return page.evaluate(([name, payload]) => window.__TAURI_INTERNALS__.invoke(name, payload), [command, args]);
+  return page.evaluate(async ([name, payload]) => {
+    try { return await window.__TAURI_INTERNALS__.invoke(name, payload); }
+    catch (error) { throw new Error(error?.detail || error?.message || String(error)); }
+  }, [command, args]);
 }
 
 export async function seedReviewFlow(main) {
   const { project } = await invoke(main, "workspace_project_save", { name: book, kind: "novel" });
-  const make = async (title, content) => {
-    const { chapter } = await invoke(main, "novel_chapter_save", { projectId: project.id, title });
+  const makeVolume = async title => (await invoke(main, "novel_volume_save", { projectId: project.id, title })).volume.id;
+  const firstVolume = await makeVolume(east);
+  const secondVolume = await makeVolume(west);
+  const make = async (volumeId, title, content, sortOrder) => {
+    const { chapter } = await invoke(main, "novel_chapter_save", { projectId: project.id, volumeId, title, sortOrder });
     await invoke(main, "novel_chapter_save_content", { id: chapter.id, content });
     return chapter.id;
   };
-  return { projectId: project.id, firstId: await make(firstTitle, firstBody), chapterId: await make(chapterTitle, original) };
+  return { projectId: project.id, firstId: await make(firstVolume, firstTitle, firstBody),
+    otherId: await make(firstVolume, chapterTitle, otherVolumeBody), chapterId: await make(secondVolume, chapterTitle, original, 10000) };
 }
 
-export async function verifyReviewFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, projectId, firstId, chapterId,
+export async function verifyReviewFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, projectId, firstId, otherId, chapterId,
   withWorkflow = false }) {
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const detail = () => workspace.locator(".novel-rv-detail");
@@ -82,6 +93,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
   let roundId;
   const cycle = withWorkflow ? reviewCycle({ check, until, visible, readDb, workspace, projectId, chapterId, body: () => body(chapterId) }) : null;
 
+  if (withWorkflow) await check("准备跨卷同名章和五千条背景目录", () => seedReviewDirectory(runDir, projectId, otherId, chapterId));
   await check("在桌面建审校轮次，为第二章记录带证据的问题并确认", async () => {
     await openReview();
     const skip = button("跳过引导");
@@ -92,7 +104,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await visible(button(`审校轮次 ${roundTitle}`));
     await button("记录问题", workspace.locator(".novel-rv-issues")).click();
     await detail().getByRole("textbox", { name: "问题标题", exact: true }).fill(issueTitle);
-    await select("问题关联章节", chapterTitle);
+    const selection = await chooseReviewChapter(workspace, { east, west, title: chapterTitle, large: withWorkflow, runDir }, visible);
     await detail().locator("#review-issue-evidence").fill(evidence);
     await detail().locator("#review-issue-action").fill(action);
     await button("记录问题", detail()).click();
@@ -106,7 +118,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await setStatus("已确认", acceptReason);
     assert.equal(issue().status, "accepted");
     assert.equal(history(issueId, "accepted").reason, acceptReason);
-    return { issueId, roundId, chapterId, screenshot: await capture("recorded") };
+    return { issueId, roundId, chapterId, selection, screenshot: await capture("recorded") };
   });
 
   if (cycle) await cycle.start(issueId);
@@ -138,6 +150,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await visible(detail().getByText(evidence, { exact: true }));
     assert.equal(body(chapterId), revised);
     assert.equal(body(firstId), firstBody);
+    assert.equal(body(otherId), otherVolumeBody);
     assert.equal(issue().status, cycle ? "in_progress" : "accepted");
     return { issueId, chapterId, screenshot, versionsScreenshot, returnedDetail: await capture("returned") };
   });
@@ -177,6 +190,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await visible(detail().getByText(fixReason).first());
     assert.equal(issue().id, issueId);
     assert.equal(body(firstId), firstBody);
+    assert.equal(body(otherId), otherVolumeBody);
     await button("打开关联正文", detail()).click();
     const editor = workspace.getByRole("textbox", { name: chapterTitle + "正文", exact: true });
     await visible(editor);
@@ -186,4 +200,42 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     return { issueId, previousPid: restart.previousPid, pid: restart.pid, screenshot: await capture("reopened") };
   });
   if (cycle) await cycle.reopen(workspace, issueId, fixReason, runDir);
+  await check("删除空卷后拒绝把未分卷章挂到原审校轮次", async () => {
+    const result = await verifyExpiredReviewScope((name, args) => invoke(workspace, name, { projectId, ...args }), readDb, projectId);
+    await workspace.reload();
+    await openReview();
+    await button("审校轮次 核对已移除卷").click();
+    await visible(workspace.getByText(/可在「编辑轮次」重新选择范围/));
+    assert(await button("记录问题", workspace.locator(".novel-rv-issues")).isDisabled());
+    return result;
+  });
+  await check("归档后按来源和卷章找回原问题，允许读取且锁定写入", async () => {
+    const before = issue();
+    await invoke(workspace, "workspace_project_set_status", { id: projectId, status: "archived" });
+    await workspace.reload();
+    await openReview();
+    await button(`审校轮次 ${roundTitle}`).click();
+    await visible(workspace.getByText(/项目已归档/).first());
+    await button("全部", workspace.getByRole("group", { name: "问题状态筛选" })).click();
+    await select("按来源筛选", "规则检查");
+    await visible(workspace.getByText("当前筛选没有问题"));
+    await select("按来源筛选", "人工记录");
+    const filter = workspace.getByRole("combobox", { name: "按章节筛选", exact: true });
+    await filter.fill(west);
+    await workspace.getByRole("option", { name: `${west} / ${chapterTitle}`, exact: true }).click();
+    await issueRow().click();
+    await visible(detail().getByText(evidence, { exact: true }));
+    assert(await button("记录问题", workspace.locator(".novel-rv-issues")).isDisabled());
+    assert.deepEqual(issue(), before);
+    assert.equal(body(otherId), otherVolumeBody);
+    const screenshot = await capture("archived");
+    await button("打开关联正文", detail()).click();
+    const editor = workspace.getByRole("textbox", { name: chapterTitle + "正文", exact: true });
+    await visible(editor);
+    assert.equal(await editor.inputValue(), revised);
+    assert.equal(await editor.isEditable(), false);
+    await button("返回审校问题").click();
+    await verifyReturnPosition();
+    return { issueId, chapterId, screenshot };
+  });
 }

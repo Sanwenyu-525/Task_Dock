@@ -11,10 +11,10 @@ export function errorText(error: unknown): string {
 }
 
 /** 归档项目只读横幅：说明为什么写入口置灰。 */
-export function ArchivedBanner() {
+export function ArchivedBanner({ children = "项目已归档，人物与世界观只读；恢复为进行中后才能新增、编辑或解绑。" }: { children?: string }) {
   return (
     <div className="novel-banner novel-banner-archived" role="status">
-      项目已归档，人物与世界观只读；恢复为进行中后才能新增、编辑或解绑。
+      {children}
     </div>
   );
 }

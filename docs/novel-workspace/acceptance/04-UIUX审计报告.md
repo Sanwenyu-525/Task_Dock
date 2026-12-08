@@ -14,7 +14,7 @@
 | 正文 | `NovelManuscriptPanel`，目录/专注模式/本章资料/大纲/本书资料/外部资料 | 布局断点、搜索、停笔位置与大纲测试。已取含数据、长章、1100px 目录、编辑、退出重开证据 |
 | 场景 | `ScenePlanningPanel` | `ScenePlanningPanel.test.tsx`。未执行 |
 | 版本 | `RevisionPanel` | 布局/导航和 `RevisionPanel.workflow.test.tsx`。本轮验证有数据、差异、恢复确认和重开 |
-| 审校 | `ReviewPanel` | `ReviewPanel.test.tsx`、`novel-review-flow.mjs`。未执行 |
+| 审校 | `ReviewPanel` | 同名章、后页章、未分卷章与归档查阅均有专项验证。960 像素深色与 1440 像素浅色验证卷章全名、键盘焦点和可视区域。[长篇审校选章与差异定位](05-实施路线与验收标准.md#长篇审校选章与差异定位)。 |
 | 连续性 | `ContinuityPanel` | `ContinuityPanel.test.tsx`、`novel-continuity-flow.mjs`。未执行 |
 | 故事规划 | `StoryPlanningPanel` 的企划、大纲、主支线三个子视图 | `StoryPlanningPanel.test.tsx`、brief 和 daily 分项。未执行 |
 | 时间线 | `TimelinePanel` 列表、泳道、时间轴 | `TimelinePanel.state.test.tsx`、`timelineAxis.test.tsx`。未执行 |

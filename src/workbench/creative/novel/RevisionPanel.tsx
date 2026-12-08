@@ -50,7 +50,7 @@ import { useRevisionData } from "./useRevisionData";
 import { useRevisionActions } from "./useRevisionActions";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
-import { RevisionChapterDirectory } from "./RevisionChapterDirectory";
+import { RevisionChapterDirectory, revisionChapterTitle } from "./RevisionChapterDirectory";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import "./revisionOverview.css";
 
@@ -113,6 +113,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
     [list],
   );
   const selected = list?.revisions.find((revision) => revision.id === selectedId) ?? null;
+  const chapterHeading = useMemo(() => revisionChapterTitle(chapters, volumes, chapterId), [chapters, volumes, chapterId]);
   const emptyChapter = Boolean(list && list.chapter.wordCount === 0);
   const sameAsLatest = Boolean(list?.revisions[0]?.matchesCurrent);
   const canSnapshot = Boolean(chapterId && list) && !emptyChapter && !sameAsLatest;
@@ -201,7 +202,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
 
   return (
     <div className="novel-rev-shell">
-      {archived && <ArchivedBanner />}
+      {archived && <ArchivedBanner>项目已归档，仍可对比历史版本。恢复为进行中后可创建快照或恢复旧稿。</ArchivedBanner>}
 
       <header className="novel-rev-head">
         <div className="novel-rev-title-group">
@@ -487,11 +488,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                 <>
                   <header className="novel-rev-main-head">
                     <div className="novel-rev-title-group">
-                      <h3>
-                        {list?.chapter.title ??
-                          chapters.find((chapter) => chapter.id === chapterId)?.title ??
-                          "章节"}
-                      </h3>
+                      <h3>{chapterHeading ?? list?.chapter.title ?? "章节"}</h3>
                       <span className="novel-rev-pill">
                         历史快照 v{selected.revisionNo}
                       </span>
@@ -585,7 +582,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                             </span>
                           </span>
                           <span className="novel-rev-meta">
-                            {diff?.from.label ?? revisionLabel(selected)} · {diff?.from.wordCount ?? selected.wordCount} 字
+                            {revisionLabel(selected)} · {diff?.from.wordCount ?? selected.wordCount} 字
                           </span>
                         </header>
                         <div className="novel-rev-card-body">
@@ -618,7 +615,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                             </span>
                           </span>
                           <span className="novel-rev-meta">
-                            {diff?.to.label ?? "当前正文"} · {diff?.to.wordCount ?? selected.wordCount} 字
+                            {revisionOptions.find(option => option.value === (diff?.to.revisionId ?? ""))?.label ?? diff?.to.label} · {diff?.to.wordCount ?? selected.wordCount} 字
                           </span>
                         </header>
                         <div className="novel-rev-card-body">
@@ -726,7 +723,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                         </li>
                         <li>
                           <span className="novel-rev-info-label">创建人</span>
-                          <span>{selected.createdBy || "—"}</span>
+                          <span>{selected.createdBy === "author" ? "作者" : selected.createdBy || "—"}</span>
                         </li>
                         <li>
                           <span className="novel-rev-info-label">本次对比</span>

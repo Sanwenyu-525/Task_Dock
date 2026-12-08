@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CreativeModuleProps, ManuscriptReturnTarget } from "../types";
 import type { RevisionData } from "./useRevisionData";
 
@@ -18,19 +18,19 @@ export function useProjectManuscriptIssueReturn(projectId: string | null) {
 
 type Options = Pick<CreativeModuleProps, "projectId" | "navigationRequest" | "onNavigationConsumed" | "onNotice"> & {
   data: Pick<RevisionData, "initialLoaded" | "loadError" | "chapters" | "chapterId" | "list" |
-    "setChapterId" | "setSelectedId" | "setCompareId">;
+    "selectedId" | "compareId" | "diff" | "setChapterId" | "setSelectedId" | "setCompareId">;
   blocked: boolean;
 };
 
 /** 一次性章节定位与原问题往返共用作用域；主动换章后不复活旧问题。 */
 export function useRevisionChapterNavigation({ projectId, navigationRequest, onNavigationConsumed, onNotice, data, blocked }: Options) {
-  const { initialLoaded, loadError, chapters, chapterId, list, setChapterId, setSelectedId, setCompareId } = data;
+  const { initialLoaded, loadError, chapters, chapterId, list, selectedId, compareId, diff, setChapterId, setSelectedId, setCompareId } = data;
   const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(new Set());
   const [chapterQuery, setChapterQuery] = useState("");
   const [consumedNavigationId, setConsumedNavigationId] = useState<string | null>(null);
   const [manuscriptReturn, setManuscriptReturn] = useState<ManuscriptIssueReturnContext | null>(null);
   const comparisonRef = useRef<HTMLElement>(null);
-  const comparisonFocus = useRef<{ requestId: string; projectId: string; chapterId: string } | null>(null);
+  const comparisonFocus = useRef<{ requestId: string; projectId: string; chapterId: string; beforeId: string; afterId: string } | null>(null);
 
   useEffect(() => { setCollapsedVolumes(new Set()); setChapterQuery(""); }, [projectId]);
   useEffect(() => {
@@ -69,7 +69,7 @@ export function useRevisionChapterNavigation({ projectId, navigationRequest, onN
         consume(); return;
       }
       setSelectedId(comparison.beforeId); setCompareId(comparison.afterId);
-      comparisonFocus.current = { requestId: request.id, projectId, chapterId: chapter.id };
+      comparisonFocus.current = { requestId: request.id, projectId, chapterId: chapter.id, ...comparison };
     } else {
       setChapterId(chapter.id); setCompareId(null);
     }
@@ -81,15 +81,18 @@ export function useRevisionChapterNavigation({ projectId, navigationRequest, onN
   }, [navigationRequest, consumedNavigationId, initialLoaded, loadError, blocked, chapters, projectId, chapterId,
     list, setChapterId, setSelectedId, setCompareId, onNotice, onNavigationConsumed]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const pending = comparisonFocus.current;
     if (!pending || pending.requestId !== consumedNavigationId) return;
-    comparisonFocus.current = null;
+    if (pending.projectId !== projectId || pending.chapterId !== chapterId) { comparisonFocus.current = null; return; }
+    // 消费请求时版本差异仍在读取；等目标版本的内容完成布局，再进行一次滚动与对焦。
+    if (!diff || selectedId !== pending.beforeId || compareId !== pending.afterId) return;
     const section = comparisonRef.current;
-    if (!section || pending.projectId !== projectId || pending.chapterId !== chapterId) return;
-    section.scrollIntoView?.({ block: "start", inline: "nearest" });
+    if (!section) return;
+    comparisonFocus.current = null;
+    section.scrollIntoView?.({ block: "start", inline: "nearest", behavior: "instant" });
     section.focus({ preventScroll: true });
-  }, [chapterId, consumedNavigationId, projectId]);
+  }, [chapterId, consumedNavigationId, projectId, selectedId, compareId, diff]);
 
   const comparisonReturn = manuscriptReturn?.fromComparison && manuscriptReturn.projectId === projectId &&
     manuscriptReturn.chapterId === chapterId ? manuscriptReturn.target : null;

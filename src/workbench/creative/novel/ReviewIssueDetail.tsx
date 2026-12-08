@@ -53,6 +53,7 @@ type Props = {
   projectId: string;
   navigateTo?: CreativeModuleProps["navigateTo"];
   issue: NovelReviewIssue;
+  chapterLabel?: string;
   history: NovelReviewHistoryEntry[];
   hasManuscriptChapter: boolean;
   reveal: boolean;
@@ -61,7 +62,7 @@ type Props = {
 };
 
 /** 不读取数据；只在已消费的外部深链请求下滚动/对焦，不干预普通选择或保存。 */
-export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasManuscriptChapter, reveal, onRevealed, workflow }: Props) {
+export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, history, hasManuscriptChapter, reveal, onRevealed, workflow }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (!reveal) return;
@@ -98,7 +99,7 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasMa
           {REVIEW_ISSUE_STATUS_LABELS[issue.status]}
         </span>
         <span>{issueLocationLabel(issue)}</span>
-        {issue.chapterTitle && <span>{issue.chapterTitle}</span>}
+        {(chapterLabel || issue.chapterTitle) && <span>{chapterLabel || issue.chapterTitle}</span>}
         {issue.sceneTitle && <span>{issue.sceneTitle}</span>}
         <span>
           {REVIEW_ISSUE_TYPE_LABELS[issue.issueType]} ·{" "}

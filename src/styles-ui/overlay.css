@@ -116,6 +116,10 @@
   min-width: max(var(--menu-min-w, 0px), var(--popover-min-w, 0px));
   overflow-x: hidden;
 }
+.ui-combobox-paged .ui-option-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .ui-menu-popover {
   /* 无锚定宽度的独立菜单：由最长选项文本 + 图标 + 勾选标记自然撑宽；
      调用方可用 menuMinWidth 声明目标下限 */

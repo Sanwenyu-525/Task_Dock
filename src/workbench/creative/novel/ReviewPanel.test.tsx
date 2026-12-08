@@ -288,13 +288,21 @@ describe("ReviewPanel 后台刷新与项目隔离", () => {
 
 describe("ReviewPanel 归档只读", () => {
   it("归档项目：写入口置灰并展示只读原因", async () => {
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue()]));
     render(<ReviewPanel {...props({ archived: true })} />);
     await screen.findByRole("button", { name: "审校轮次 第一章连续性（验收）" });
 
-    expect(screen.getByText(/项目已归档/)).toBeTruthy();
+    expect(screen.getByText(/项目已归档，仍可筛选问题/)).toBeTruthy();
     expect((await disabledButton("新建轮次")).disabled).toBe(true);
     expect((await disabledButton("编辑轮次")).disabled).toBe(true);
     expect((await disabledButton("记录问题")).disabled).toBe(true);
+    for (const name of ["按严重度筛选", "按来源筛选", "按章节筛选"]) {
+      expect(screen.getByRole<HTMLInputElement | HTMLButtonElement>("combobox", { name }).disabled).toBe(false);
+    }
+    fireEvent.click(screen.getByRole("combobox", { name: "按来源筛选" }));
+    fireEvent.click(await screen.findByRole("option", { name: "规则检查" }));
+    expect(await screen.findByText("当前筛选没有问题")).toBeTruthy();
+    expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
   });
 });
 

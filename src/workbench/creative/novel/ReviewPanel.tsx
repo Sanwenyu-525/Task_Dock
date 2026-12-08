@@ -32,6 +32,7 @@ import { useReviewData } from "./useReviewData";
 import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
 import { ReviewIssueDetail, SeverityIcon, STATUS_TONE, stamp } from "./ReviewIssueDetail";
 import { ReviewIssueWorkflow } from "./ReviewIssueWorkflow";
+import { ReviewChapterPicker, reviewRoundScopeText, useReviewChapterOptions } from "./ReviewChapterPicker";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import type {
@@ -70,7 +71,6 @@ import {
   issueStatusTransitions,
   reviewRiskNotes,
   roundDraftFrom,
-  roundScopeText,
   roundStatusTransitions,
 } from "./revisionsReview";
 import { ArchivedBanner, Field, FormSection, LoadError, TagEditor } from "./shared";
@@ -193,15 +193,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     [snapshot?.issues, selectedRoundId],
   );
 
-  const chapterFilterOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const issue of roundIssues) {
-      if (issue.chapterId && !seen.has(issue.chapterId)) {
-        seen.set(issue.chapterId, issue.chapterTitle || "未绑定章节");
-      }
-    }
-    return [...seen].map(([value, label]) => ({ value, label }));
-  }, [roundIssues]);
+  const { chapterOptions, chapterLabels, chapterFilterOptions } = useReviewChapterOptions(chapters, volumes, roundIssues);
 
   const visibleIssues = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
@@ -260,10 +252,6 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIssue, issueEditing]);
 
-  const chapterOptions = useMemo(
-    () => chapters.map((chapter) => ({ value: chapter.id, label: chapter.title })),
-    [chapters],
-  );
   const volumeOptions = useMemo(
     () => volumes.map((volume) => ({ value: volume.id, label: volume.title })),
     [volumes],
@@ -309,10 +297,10 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
         .map((scene) => ({
           value: scene.id,
           label: `${scene.title}（${
-            chapters.find((chapter) => chapter.id === scene.chapterId)?.title ?? "未归章"
+            chapterLabels.get(scene.chapterId) ?? "未归章"
           }）`,
         })),
-    [scenes, chapters, issueDraft.chapterId, selectedRound],
+    [scenes, chapterLabels, issueDraft.chapterId, selectedRound],
   );
   const scopeSceneOptions = useMemo(
     () =>
@@ -320,8 +308,8 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
         .filter(
           (scene) => !roundDraft.scopeChapterId || scene.chapterId === roundDraft.scopeChapterId,
         )
-        .map((scene) => ({ value: scene.id, label: scene.title })),
-    [scenes, roundDraft.scopeChapterId],
+        .map((scene) => ({ value: scene.id, label: `${chapterLabels.get(scene.chapterId) ?? "所属章节暂不可用"} / ${scene.title}` })),
+    [scenes, roundDraft.scopeChapterId, chapterLabels],
   );
   const revisionOptions = useMemo(
     () =>
@@ -518,7 +506,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
 
   return (
     <section className="novel-review-shell" aria-label="修订与审校">
-      {archived && <ArchivedBanner />}
+      {archived && <ArchivedBanner>项目已归档，仍可筛选问题、查阅证据和打开正文。恢复为进行中后可继续审校。</ArchivedBanner>}
       {(roundMissing || issueMissing || parentMissing) && (roundEditing || issueEditing) && (
         <p className="novel-field-error" role="alert">编辑对象或所属轮次已删除，草稿已保留，请复制内容后取消编辑。</p>
       )}
@@ -656,7 +644,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                           <span className="novel-review-round-main">
                             <strong>{round.name}</strong>
                             <span className="novel-meta">
-                              {REVIEW_ROUND_STATUS_LABELS[round.status]} · {roundScopeText(round)}
+                              {REVIEW_ROUND_STATUS_LABELS[round.status]} · {reviewRoundScopeText(round, chapterLabels, scenes)}
                             </span>
                           </span>
                           <span className="novel-review-counts">
@@ -755,7 +743,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                       )}
                       {(roundDraft.scopeKind === "chapter" || roundDraft.scopeKind === "scene") && (
                         <Field label="审校章节">
-                          <Select
+                          <ReviewChapterPicker
                             ariaLabel="审校章节"
                             value={roundDraft.scopeChapterId ?? ""}
                             options={chapterOptions}
@@ -845,7 +833,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 {selectedRound && !roundEditing && (
                   <p className="novel-meta novel-rv-round-summary">
                     <ChevronRight size={12} aria-hidden="true" /> 当前轮次「{selectedRound.name}」：
-                    {roundScopeText(selectedRound)} · {selectedRound.dimensions.join(" / ") || "未设维度"}
+                    {reviewRoundScopeText(selectedRound, chapterLabels, scenes)} · {selectedRound.dimensions.join(" / ") || "未设维度"}
                   </p>
                 )}
               </WorkspacePanel>
@@ -887,7 +875,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                         value={severityFilter}
                         options={ISSUE_SEVERITY_OPTIONS}
                         placeholder="全部严重度"
-                        disabled={archived || busy}
+                        disabled={busy}
                         onChange={(value) => setSeverityFilter(value as ReviewIssueSeverity | "")}
                       />
                       <Select
@@ -895,15 +883,16 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                         value={sourceFilter}
                         options={ISSUE_SOURCE_OPTIONS}
                         placeholder="全部来源"
-                        disabled={archived || busy}
+                        disabled={busy}
                         onChange={(value) => setSourceFilter(value as ReviewIssueSource | "")}
                       />
-                      <Select
+                      <ReviewChapterPicker
                         ariaLabel="按章节筛选"
                         value={chapterFilter}
                         options={chapterFilterOptions}
                         placeholder="全部章节"
-                        disabled={archived || busy}
+                        emptyLabel="全部章节"
+                        disabled={busy}
                         onChange={(value) => setChapterFilter(value)}
                       />
                       <div className="novel-review-filter-chips" role="group" aria-label="问题状态筛选">
@@ -944,7 +933,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     <EmptyState
                       size="sm"
                       title="本轮暂无问题"
-                      hint="记录这一轮发现的第一条问题；记录不会改动正文。"
+                      hint={selectedRound.scopeValid ? "记录这一轮发现的第一条问题；记录不会改动正文。" : "本轮原范围已失效。可在「编辑轮次」重新选择范围后记录问题。"}
                       action={
                         canAddIssue ? (
                           <button
@@ -997,7 +986,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                             <strong>{issue.title}</strong>
                             <span className="novel-meta">
                               {REVIEW_ISSUE_TYPE_LABELS[issue.issueType]}
-                              {issue.chapterTitle ? ` · ${issue.chapterTitle}` : ""}
+                              {issue.chapterId ? ` · ${chapterLabels.get(issue.chapterId) ?? issue.chapterTitle}` : ""}
                               {issue.revisionNo ? ` · 第 ${issue.revisionNo} 版` : ""}
                             </span>
                           </span>
@@ -1152,11 +1141,12 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
 
                     <div className="novel-field-grid">
                       <Field label="关联章节">
-                        <Select
+                        <ReviewChapterPicker
                           ariaLabel="问题关联章节"
                           value={issueDraft.chapterId ?? ""}
                           options={issueChapterOptions}
                           placeholder="不关联章节"
+                          emptyLabel="不关联章节"
                           disabled={archived || busy}
                           onChange={(value) =>
                             setIssueDraft({
@@ -1299,6 +1289,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 ) : selectedIssue ? (
                   <ReviewIssueDetail projectId={projectId} navigateTo={navigateTo}
                     issue={selectedIssue}
+                    chapterLabel={chapterLabels.get(manuscriptChapterId ?? "")}
                     history={issueHistory}
                     hasManuscriptChapter={Boolean(manuscriptChapter)}
                     reveal={pendingIssueReveal === selectedIssue.id && !roundEditing}
