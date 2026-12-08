@@ -145,6 +145,15 @@ fn snapshot_json(db: &Db, project: &str) -> String {
     .unwrap()
 }
 
+fn observations(f: &Fixture, db: &Db) -> serde_json::Value {
+    db.with_read(|conn| {
+        let page =
+            continuity::list_continuity_observations_in_conn(conn, &f.project, &f.finding, 20, 0)?;
+        Ok(serde_json::to_value(page)?)
+    })
+    .unwrap()
+}
+
 fn assert_restored(f: &Fixture, db: &Db, expected: &serde_json::Value, raw_snapshot: &str) {
     let restored = source(f, db);
     assert_eq!(serde_json::to_value(&restored).unwrap(), *expected);
@@ -248,6 +257,13 @@ fn continuity_review_source_roundtrips_full_and_quick_after_origin_deletion() {
     review::review_issue_delete_impl(&f.db, &f.project, &f.issue).unwrap();
     review::review_round_delete_impl(&f.db, &f.project, &f.round).unwrap();
     let expected = serde_json::to_value(source(&f, &f.db)).unwrap();
+    let expected_observations = observations(&f, &f.db);
+    assert_eq!(expected_observations["total"], 1);
+    assert_eq!(expected_observations["items"][0]["findingAvailable"], false);
+    assert_eq!(
+        expected_observations["items"][0]["snapshot"]["evidence"][0]["excerpt"],
+        EXCERPT
+    );
     assert_restored(&f, &f.db, &expected, &raw_snapshot);
     let root = Scratch(temp_dir("v152-continuity-review"));
     for kind in [BackupKind::Full, BackupKind::Quick] {
@@ -288,5 +304,8 @@ fn continuity_review_source_roundtrips_full_and_quick_after_origin_deletion() {
         drop(target);
         let reopened = Db::open(&target_path).unwrap();
         assert_restored(&f, &reopened, &expected, &raw_snapshot);
+        assert_eq!(observations(&f, &reopened), expected_observations);
     }
 }
+
+mod workflow;

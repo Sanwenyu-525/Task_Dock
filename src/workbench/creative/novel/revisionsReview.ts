@@ -298,7 +298,7 @@ export function issueLocationLabel(issue: NovelReviewIssue): string {
   return REVIEW_ISSUE_LOCATION_LABELS[issue.locationState] ?? "定位未知";
 }
 
-export function issueIsOpen(issue: NovelReviewIssue): boolean {
+export function issueIsOpen(issue: Pick<NovelReviewIssue, "status">): boolean {
   return issue.status !== "fixed" && issue.status !== "wont_fix" && issue.status !== "false_positive";
 }
 

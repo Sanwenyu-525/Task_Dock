@@ -8,6 +8,7 @@ pub struct VersionedContinuityFinding {
     #[serde(flatten)]
     pub finding: NovelContinuityFinding,
     pub revision: i64,
+    pub latest_observation: Option<NovelContinuityObservationSummary>,
 }
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +22,7 @@ pub struct VersionedContinuitySnapshot {
 fn versioned(
     conn: &Connection,
     finding: NovelContinuityFinding,
+    latest_observation: Option<NovelContinuityObservationSummary>,
 ) -> AppResult<VersionedContinuityFinding> {
     let revision = read_revision_snapshot(
         conn,
@@ -29,7 +31,11 @@ fn versioned(
         &finding.updated_at,
     )?
     .revision;
-    Ok(VersionedContinuityFinding { finding, revision })
+    Ok(VersionedContinuityFinding {
+        finding,
+        revision,
+        latest_observation,
+    })
 }
 pub fn read_versioned_finding(
     conn: &Connection,
@@ -41,7 +47,8 @@ pub fn read_versioned_finding(
         .into_iter()
         .next()
         .ok_or_else(|| AppError::NotFound("连续性 Finding 不存在".into()))?;
-    versioned(conn, finding)
+    let mut latest = observations::latest_observation_summaries(conn, project, Some(id))?;
+    versioned(conn, finding, latest.remove(id))
 }
 pub fn continuity_versioned_snapshot_in_conn(
     conn: &Connection,
@@ -51,9 +58,13 @@ pub fn continuity_versioned_snapshot_in_conn(
     let findings = read_findings_filtered(conn, project, None)?;
     let runs = read_runs(conn, project)?;
     let summary = summary(&findings, &runs);
+    let mut latest = observations::latest_observation_summaries(conn, project, None)?;
     let findings = findings
         .into_iter()
-        .map(|finding| versioned(conn, finding))
+        .map(|finding| {
+            let observation = latest.remove(&finding.id);
+            versioned(conn, finding, observation)
+        })
         .collect::<AppResult<Vec<_>>>()?;
     Ok(VersionedContinuitySnapshot {
         revision: continuity_revision_in_conn(conn, project)?,

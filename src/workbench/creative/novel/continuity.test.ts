@@ -8,6 +8,7 @@ import {
   continuityStatusLabel,
   evidenceTypeLabel,
   filterFindings,
+  visibleContinuityFilters,
   locationLabel,
   type NovelContinuityFinding,
 } from "./continuity";
@@ -45,7 +46,7 @@ function finding(overrides: Partial<NovelContinuityFinding> = {}): NovelContinui
 }
 
 describe("continuity model", () => {
-  it("状态入口与后端流转一致，已修复是终态", () => {
+  it("状态入口与后端流转一致，已修复只允许显式重开", () => {
     expect(continuityActions("new").map((action) => action.to)).toEqual([
       "accepted",
       "dismissed",
@@ -60,7 +61,9 @@ describe("continuity model", () => {
       "dismissed",
     ]);
     expect(continuityActions("dismissed").map((action) => action.to)).toEqual(["new"]);
-    expect(continuityActions("fixed")).toEqual([]);
+    expect(continuityActions("fixed").map(action => action.to)).toEqual(["new"]);
+    expect(canTransition("fixed", "new")).toBe(true);
+    expect(canTransition("fixed", "accepted")).toBe(false);
     expect(canTransition("new", "fixed")).toBe(false);
     expect(canTransition("accepted", "fixed")).toBe(true);
     expect(canTransition("dismissed", "accepted")).toBe(false);
@@ -87,8 +90,20 @@ describe("continuity model", () => {
       "stale",
       "dismissed",
       "fixed",
+      "repeated",
       "all",
     ]);
+  });
+
+  it("再次检出独立于人工状态，仅有重复记录或选中该筛选时提供入口", () => {
+    const repeated = finding({ status: "fixed", latestObservation: { id: "o1", runId: "r1", sequence: 1,
+      outcome: "matched", coverage: "structured_rules", repeatedAfterResolution: true, createdAt: "2026-12-08" } });
+    const rows = [finding(), repeated];
+    expect(filterFindings(rows, "repeated")).toEqual([repeated]);
+    expect(filterFindings(rows, "fixed")).toEqual([repeated]);
+    expect(visibleContinuityFilters(rows, "open").some(item => item.id === "repeated")).toBe(true);
+    expect(visibleContinuityFilters([], "open").some(item => item.id === "repeated")).toBe(false);
+    expect(visibleContinuityFilters([], "repeated").some(item => item.id === "repeated")).toBe(true);
   });
 
   it("来源、严重度、状态与证据类型都有中文标签", () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreativeModuleProps } from "../types";
 import { novelReviewDeletePreview, novelReviewIssueDelete, novelReviewIssueSave, novelReviewRoundDelete, novelReviewRoundSave } from "./ipc";
 import type { ReviewDeletionKind, ReviewDeletionPreview } from "./reviewIpc";
@@ -7,6 +7,7 @@ import { hasErrors, validateIssueDraft, validateRoundDraft } from "./revisionsRe
 import { errorText } from "./shared";
 import { requireNovelRevision, useNovelWriteSession } from "./useNovelWriteSession";
 import type { useReviewData } from "./useReviewData";
+import type { ReviewWorkflowActionResult } from "./reviewWorkflowIpc";
 
 type Options = {
   projectId: string; archived: boolean; onNotice: CreativeModuleProps["onNotice"];
@@ -16,18 +17,21 @@ type Options = {
   roundDeleteTarget: ReviewDeletionConfirmation | null; issueDeleteTarget: ReviewDeletionConfirmation | null;
   onDeletePreview: (kind: ReviewDeletionKind, preview: ReviewDeletionConfirmation) => void;
   setRoundErrors: (errors: RoundFieldErrors) => void; setIssueErrors: (errors: IssueFieldErrors) => void;
-  onRoundSaved: (row: NovelReviewRound) => void; onIssueSaved: (row: NovelReviewIssue) => void;
+  onRoundSaved: (row: NovelReviewRound) => void; onIssueSaved: (row: Pick<NovelReviewIssue, "id" | "status">) => void;
   onRoundDeleted: () => void; onIssueDeleted: () => void;
 };
 export type ReviewDeletionConfirmation = ReviewDeletionPreview & { label: string };
 /** 编辑和确认打开时的 ID/版本保持不变；外部删除不能把更新降级成创建。 */
 export function useReviewActions(o: Options) {
   const [busy, setBusy] = useState(false);
+  const [workflowBusy, setWorkflowBusy] = useState(false);
+  const workflowActivity = useRef(false);
+  const setWorkflowActivity = useCallback((value: boolean) => { workflowActivity.current = value; setWorkflowBusy(value); }, []);
   const [actionError, setActionError] = useState<string | null>(null);
   const session = useNovelWriteSession(o.projectId, o.archived);
-  useEffect(() => { setBusy(false); setActionError(null); }, [o.projectId, o.data.epoch]);
+  useEffect(() => { setBusy(false); setWorkflowActivity(false); setActionError(null); }, [o.projectId, o.data.epoch, setWorkflowActivity]);
   async function write(action: () => Promise<void>) {
-    if (!o.data.current() || o.data.loading) return;
+    if (!o.data.current() || o.data.loading || workflowActivity.current) return;
     const ticket = session.begin(); if (!ticket) return;
     setBusy(true); setActionError(null);
     try { await action(); }
@@ -103,5 +107,11 @@ export function useReviewActions(o: Options) {
       if (o.data.current()) o.onNotice("ok", "审校问题已删除");
     });
   }
-  return { busy, actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue };
+  async function workflowChanged(result: ReviewWorkflowActionResult) {
+    if (!o.data.current()) return;
+    o.onIssueSaved({ id: result.issueId, status: result.toStatus });
+    await o.data.load();
+  }
+  return { busy: busy || workflowBusy, recordBusy: busy, setWorkflowActivity, workflowChanged,
+    actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue };
 }

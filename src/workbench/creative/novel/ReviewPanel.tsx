@@ -31,6 +31,7 @@ import { novelManuscriptRevisionList } from "./ipc";
 import { useReviewData } from "./useReviewData";
 import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
 import { ReviewIssueDetail, SeverityIcon, STATUS_TONE, stamp } from "./ReviewIssueDetail";
+import { ReviewIssueWorkflow } from "./ReviewIssueWorkflow";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import type {
@@ -445,15 +446,15 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     setIssueErrors({});
     setActionError(null);
   }
-  function openIssueManuscript() {
-    if (busy || loading || roundEditing || issueEditing || !data.current() || !selectedIssue || !manuscriptChapter) return;
+  function openIssueManuscript(chapterId = manuscriptChapter?.id) {
+    if (busy || loading || roundEditing || issueEditing || !data.current() || !selectedIssue || !chapterId || !chapters.some(chapter => chapter.id === chapterId)) return;
     if (navigateTo) {
-      navigateTo({ moduleId: "manuscript", chapterId: manuscriptChapter.id, returnTo: { moduleId: "review", issueId: selectedIssue.id } });
+      navigateTo({ moduleId: "manuscript", chapterId, returnTo: { moduleId: "review", issueId: selectedIssue.id } });
     } else {
       void switchModule("manuscript");
     }
   }
-  const { busy, actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue } = useReviewActions({
+  const { busy, recordBusy, setWorkflowActivity, workflowChanged, actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue } = useReviewActions({
     projectId, archived, onNotice, data, roundDraft, issueDraft, roundBase, issueBase,
     roundDeleteTarget, issueDeleteTarget, setRoundErrors, setIssueErrors,
     onRoundSaved: saved => { setSelectedRoundId(saved.id); setRoundEditing(false); setRoundBase(null); },
@@ -1024,17 +1025,10 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     : undefined
                 }
                 actions={
-                  selectedIssue && !issueEditing ? (
-                    <>
-                      <button type="button" className="novel-btn" disabled={busy || loading || roundEditing || !manuscriptChapter} onClick={openIssueManuscript}>
-                        {navigateTo ? "打开关联正文" : "前往正文"}
-                      </button>
-                      {!archived && (
-                        <button type="button" className="novel-btn" onClick={startEditIssue}>
-                          编辑问题
-                        </button>
-                      )}
-                    </>
+                  selectedIssue && !issueEditing && !archived ? (
+                    <button type="button" className="novel-btn" disabled={busy} onClick={startEditIssue}>
+                      编辑问题
+                    </button>
                   ) : undefined
                 }
                 bodyClassName="novel-rv-detail-body"
@@ -1309,6 +1303,11 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     hasManuscriptChapter={Boolean(manuscriptChapter)}
                     reveal={pendingIssueReveal === selectedIssue.id && !roundEditing}
                     onRevealed={() => setPendingIssueReveal(null)}
+                    workflow={<ReviewIssueWorkflow projectId={projectId} issue={selectedIssue} archived={archived}
+                      blocked={recordBusy || roundEditing || loading || Boolean(loadError)} navigateTo={navigateTo}
+                      onActivityChange={setWorkflowActivity} onChanged={workflowChanged}
+                      onOpenManuscript={openIssueManuscript} manuscriptChapterId={manuscriptChapter?.id ?? null}
+                      manuscriptLabel={navigateTo ? "打开关联正文" : "前往正文"} />}
                   />
                 ) : (
                   <WorkspaceState

@@ -101,7 +101,7 @@ pub(super) fn execute_novel(
     }
     if sub == "continuity-finding" || (sub == "continuity" && action != "snapshot") {
         return continuity_cli::execute(
-            db, principal, &project, sub, &action, args, request_id, guard,
+            db, principal, &project, sub, &action, args, request_id, limit, offset, guard,
         );
     }
     if let Some(kind) = novel::ReviewKind::from_cli(sub) {

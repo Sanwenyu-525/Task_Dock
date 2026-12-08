@@ -1,5 +1,5 @@
 /** 审校问题只读呈现；轮次、筛选、编辑与写入由 ReviewPanel 持有。 */
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, ShieldAlert } from "lucide-react";
 import type { CreativeModuleProps } from "../types";
 import { ReviewIssueBetaReadSource } from "./ReviewIssueBetaReadSource";
@@ -56,10 +56,11 @@ type Props = {
   hasManuscriptChapter: boolean;
   reveal: boolean;
   onRevealed: () => void;
+  workflow?: ReactNode;
 };
 
 /** 不读取数据；只在已消费的外部深链请求下滚动/对焦，不干预普通选择或保存。 */
-export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasManuscriptChapter, reveal, onRevealed }: Props) {
+export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasManuscriptChapter, reveal, onRevealed, workflow }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (!reveal) return;
@@ -137,9 +138,10 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, history, hasMa
       )}
       {issue.status === "fixed" && (
         <p className="novel-meta">
-          <CheckCircle2 size={12} aria-hidden="true" /> 已修复；正文不会被自动改写。
+          <CheckCircle2 size={12} aria-hidden="true" /> 状态已标记为已修复；正文不会被自动改写。人工复核依据见修订与复核凭证。
         </p>
       )}
+      {workflow}
       {history.length > 0 && (
         <div className="novel-review-history">
           <h4>状态历史</h4>

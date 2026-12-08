@@ -36,7 +36,8 @@ const { values } = parseArgs({ options: {
   "writing-activity-only": { type: "boolean" },
   "file-research-only": { type: "boolean" },
   "overview-layout-only": { type: "boolean" }, "revision-flow-only": { type: "boolean" },
-  "review-flow-only": { type: "boolean" }, "continuity-flow-only": { type: "boolean" },
+  "review-flow-only": { type: "boolean" }, "review-workflow-only": { type: "boolean" },
+  "continuity-flow-only": { type: "boolean" }, "continuity-observations-only": { type: "boolean" },
   "continuity-review-only": { type: "boolean" },
   "continuity-objects-only": { type: "boolean" },
   "selected-export-only": { type: "boolean" },
@@ -49,6 +50,8 @@ if (values.help) {
   console.log("--project-resources-only 核对项目设置与正文的关联资料原文、续写位置、重开回查及解除关联。只使用桌面，允许省略 --cli。");
   console.log("node scripts/acceptance-novel-cli.mjs [--cli <taskdock.exe>] --gui <Dev exe> --origin http://localhost:1422 [--authoring-only | --export-only | --export-desktop-only | --notes-only | --candidate-only | --daily-writing-only | --overview-layout-only | --revision-flow-only | --review-flow-only | --continuity-flow-only | --beta-read-flow-only]");
   console.log("--candidate-only、--daily-writing-only、--overview-layout-only、--revision-flow-only、--review-flow-only、--continuity-flow-only 和 --beta-read-flow-only 只使用桌面，允许省略 --cli。");
+  console.log("--review-workflow-only 验证审校从分配、修订、对比到人工复核和重开的实际过程。");
+  console.log("--continuity-observations-only 验证复查、再次检出、旧证据和显式重开，提供 --cli 时一并核对分页。");
   console.log("--continuity-objects-only 验证连续性证据、原记录修改和复检的桌面往返，允许省略 --cli。");
   console.log("--continuity-review-only 验证连续性发现转审校、来源往返和重开；提供 --cli 时加测预览、关系读取和幂等重放。");
   console.log("--selected-export-only 验证选章稿本、逐章版本和试读。提供 --cli 时同时验证独立 CLI 的选章与重复请求。");
@@ -63,7 +66,7 @@ if (values.help) {
   process.exit(0);
 }
 assert(process.platform === "win32", "需要 Windows Tauri Dev 与 WebView2");
-const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "continuity-flow-only", "continuity-review-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only", "object-research-only", "writing-activity-only", "file-research-only"];
+const desktopOnlyModes = ["candidate-only", "project-resources-only", "daily-writing-only", "overview-layout-only", "revision-flow-only", "review-flow-only", "review-workflow-only", "continuity-flow-only", "continuity-observations-only", "continuity-review-only", "continuity-objects-only", "selected-export-only", "beta-read-flow-only", "brief-adoptions-only", "character-adoptions-only", "chapter-research-only", "object-research-only", "writing-activity-only", "file-research-only"];
 assert(!(values.cli && values["embedded-cli"]), "--cli 和 --embedded-cli 只能选一个");
 assert(values.gui && values.origin && (values.cli || values["embedded-cli"] || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；此模式还需要 CLI 入口");
 const origin = new URL(values.origin);
@@ -129,14 +132,20 @@ if (values["revision-flow-only"]) {
     "scripts/acceptance/novel-revision-flow.mjs"];
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
 }
-if (values["review-flow-only"]) {
+if (values["review-flow-only"] || values["review-workflow-only"]) {
   const sources = ["src/workbench/ProjectWorkspacePanel.tsx", "src/workbench/NovelManuscriptPanel.tsx",
     "src/workbench/useWorkspaceCreativeNavigation.ts", "src/workbench/creative/types.ts",
     ...["ReviewPanel.tsx", "ReviewIssueDetail.tsx", "ManuscriptChapterNavigation.tsx"].map((file) => "src/workbench/creative/novel/" + file),
-    "scripts/acceptance-novel-cli.mjs", "scripts/acceptance/novel-review-flow.mjs"];
+    "scripts/acceptance-novel-cli.mjs", "scripts/acceptance/novel-review-flow.mjs",
+    "scripts/acceptance/novel-review-cycle.mjs"];
+  if (values["review-workflow-only"]) {
+    sources.push("src/workbench/creative/novel/ReviewWorkflowHistory.tsx",
+      "src/workbench/creative/novel/ReviewWorkflowDialog.tsx", "src/workbench/creative/novel/useRevisionChapterNavigation.ts",
+      "src-tauri/src/commands/novel_revisions/review_workflow/service.rs");
+  }
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
 }
-if (values["continuity-flow-only"]) {
+if (values["continuity-flow-only"] || values["continuity-observations-only"]) {
   const sources = ["src/workbench/ProjectWorkspacePanel.tsx", "src/workbench/NovelManuscriptPanel.tsx",
     "src/workbench/useWorkspaceCreativeNavigation.ts", "src/workbench/creative/types.ts",
     ...["ContinuityPanel.tsx", "ContinuityFindingDetail.tsx", "useContinuityActions.ts", "ManuscriptChapterNavigation.tsx"].map((file) => "src/workbench/creative/novel/" + file),
@@ -299,7 +308,7 @@ async function launchDev() {
     return (await listTargets(port).catch(() => [])).length > 0;
   }, "隔离 Dev 实例的 CDP", 60000);
   browser = await connectIsolatedCDP(`http://127.0.0.1:${port}`, { timeout: 20000 });
-  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["continuity-flow-only"] || values["continuity-review-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"] || values["character-adoptions-only"] || values["chapter-research-only"] || values["object-research-only"]) {
+  if (values["daily-writing-only"] || values["revision-flow-only"] || values["review-flow-only"] || values["review-workflow-only"] || values["continuity-flow-only"] || values["continuity-observations-only"] || values["continuity-review-only"] || values["continuity-objects-only"] || values["selected-export-only"] || values["beta-read-flow-only"] || values["brief-adoptions-only"] || values["character-adoptions-only"] || values["chapter-research-only"] || values["object-research-only"]) {
     const listen = (page) => {
       page.on("pageerror", (error) => pageLog.push({ event: "pageerror", message: String(error) }));
       page.on("console", (message) => {
@@ -469,11 +478,12 @@ async function verifyWorkspace() {
     workspace = await openWorkspace(dev, fixture.projectId);
     return verifyBetaReadFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
   }
-  if (values["continuity-flow-only"]) {
+  if (values["continuity-flow-only"] || values["continuity-observations-only"]) {
     const { seedContinuityFlow, verifyContinuityFlow } = await import("./acceptance/novel-continuity-flow.mjs");
     const fixture = await seedContinuityFlow(dev.mainPage);
     workspace = await openWorkspace(dev, fixture.projectId);
-    return verifyContinuityFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
+    return verifyContinuityFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace,
+      withObservations: Boolean(values["continuity-observations-only"]), cli: cliBin ? cli : undefined, ...fixture });
   }
   if (values["continuity-review-only"]) {
     const { seedContinuityFlow } = await import("./acceptance/novel-continuity-flow.mjs");
@@ -488,11 +498,12 @@ async function verifyWorkspace() {
     workspace = await openWorkspace(dev, fixture.projectId);
     return verifyContinuityObjects({ workspace, check, until, visible, readDb, runDir, ...fixture });
   }
-  if (values["review-flow-only"]) {
+  if (values["review-flow-only"] || values["review-workflow-only"]) {
     const { seedReviewFlow, verifyReviewFlow } = await import("./acceptance/novel-review-flow.mjs");
     const fixture = await seedReviewFlow(dev.mainPage);
     workspace = await openWorkspace(dev, fixture.projectId);
-    return verifyReviewFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, ...fixture });
+    return verifyReviewFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace,
+      withWorkflow: Boolean(values["review-workflow-only"]), ...fixture });
   }
   if (values["revision-flow-only"]) {
     const { seedRevisionFlow, verifyRevisionFlow } = await import("./acceptance/novel-revision-flow.mjs");

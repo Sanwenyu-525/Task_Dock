@@ -109,7 +109,7 @@ pub(crate) fn validate_status_transition(from: &str, to: &str) -> AppResult<()> 
         "accepted" => matches!(to, "fixed" | "dismissed"),
         "stale" => matches!(to, "new" | "accepted" | "dismissed"),
         "dismissed" => to == "new",
-        "fixed" => false,
+        "fixed" => to == "new",
         _ => false,
     };
     if allowed {

@@ -134,7 +134,7 @@ pub struct NovelContinuityRuleInfo {
     pub description: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelContinuityEvidence {
     pub id: String,
@@ -282,13 +282,13 @@ pub struct NovelContinuityAiCandidate {
     pub evidence: Vec<NovelContinuityEvidenceDraft>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct ChapterInfo {
     pub(crate) title: String,
     pub(crate) words: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct SceneInfo {
     pub(crate) title: String,
     pub(crate) chapter_id: String,
@@ -296,7 +296,7 @@ pub(crate) struct SceneInfo {
     pub(crate) status: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct EventInfo {
     pub(crate) title: String,
     pub(crate) time_kind: String,
@@ -306,13 +306,13 @@ pub(crate) struct EventInfo {
     pub(crate) location_id: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct ThreadInfo {
     pub(crate) title: String,
     pub(crate) status: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct LinkInfo {
     pub(crate) id: String,
     pub(crate) thread_id: String,
@@ -321,7 +321,7 @@ pub(crate) struct LinkInfo {
     pub(crate) target_id: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct RelationInfo {
     pub(crate) id: String,
     pub(crate) from_event_id: String,
@@ -330,7 +330,7 @@ pub(crate) struct RelationInfo {
     pub(crate) hard_constraint: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub(crate) struct PresentationInfo {
     pub(crate) id: String,
     pub(crate) event_id: String,
@@ -338,6 +338,7 @@ pub(crate) struct PresentationInfo {
     pub(crate) scene_id: Option<String>,
 }
 
+#[derive(Serialize)]
 pub(crate) struct ContinuityData {
     pub(crate) chapters: HashMap<String, ChapterInfo>,
     pub(crate) scenes: HashMap<String, SceneInfo>,

@@ -1,0 +1,145 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { dirtyModuleGuard } from "../../../lib/moduleGuard";
+import { issue } from "./reviewCliFixtures";
+import { ReviewIssueWorkflow } from "./ReviewIssueWorkflow";
+import { workflowAfter, workflowBefore, workflowEntry, workflowResult, workflowSnapshot } from "./reviewWorkflowFixtures";
+import type { ReviewWorkflowSnapshot } from "./reviewWorkflowIpc";
+
+const api = vi.hoisted(() => ({ novelReviewWorkflowSnapshot: vi.fn(), novelReviewWorkflowStart: vi.fn(), novelReviewWorkflowReview: vi.fn(), novelReviewWorkflowReopen: vi.fn() }));
+vi.mock("./reviewWorkflowIpc", () => api);
+let current: ReviewWorkflowSnapshot;
+const props = () => ({ projectId: "p1", issue: issue(), archived: false, blocked: false,
+  navigateTo: vi.fn(), onOpenManuscript: vi.fn(), onActivityChange: vi.fn(), onChanged: vi.fn() });
+beforeEach(() => {
+  vi.resetAllMocks(); current = workflowSnapshot();
+  api.novelReviewWorkflowSnapshot.mockImplementation(async () => current);
+  api.novelReviewWorkflowStart.mockImplementation(async () => {
+    const result = workflowResult("revision_started", current.issueRevision + 1);
+    current = { ...current, issueRevision: result.issueRevision, issueStatus: "in_progress", currentCycleNo: 1, activeCycleNo: 1,
+      verificationState: "in_progress", assigneeLabel: "作者甲", entries: [...current.entries, workflowEntry("revision_started")] };
+    return result;
+  });
+  api.novelReviewWorkflowReview.mockImplementation(async (_project, input) => {
+    const kind = input.outcome === "passed" ? "manual_review_passed" : "manual_review_failed";
+    const entry = workflowEntry(kind, { id: `review-${current.issueRevision}`, reason: input.conclusion,
+      context: { ...workflowEntry(kind).context, after: { ...workflowAfter, revisionId: `after-${current.issueRevision}` } } });
+    const result = { ...workflowResult(kind, current.issueRevision + 1), historyId: entry.id, context: entry.context };
+    current = { ...current, issueRevision: result.issueRevision, issueStatus: result.toStatus, verificationState: input.outcome,
+      entries: [...current.entries, entry] };
+    return result;
+  });
+  api.novelReviewWorkflowReopen.mockImplementation(async () => {
+    const result = workflowResult("reopened", current.issueRevision + 1);
+    current = { ...current, issueRevision: result.issueRevision, issueStatus: "open", activeCycleNo: null, verificationState: "unreviewed",
+      entries: [...current.entries, workflowEntry("reopened")] };
+    return result;
+  });
+});
+afterEach(cleanup);
+
+async function open(name: string, title: string) {
+  const button = await screen.findByRole<HTMLButtonElement>("button", { name });
+  await waitFor(() => expect(button.disabled).toBe(false)); fireEvent.click(button);
+  return within(screen.getByRole("dialog", { name: title }));
+}
+async function outcome(dialog: ReturnType<typeof within>, value: string) {
+  fireEvent.click(dialog.getByRole("combobox", { name: "复核结果" }));
+  fireEvent.click(await screen.findByRole("option", { name: value }));
+}
+
+it("明确确认开始修订，捕获当前章节基线，项目内处理人和真实操作记录分开呈现", async () => {
+  const p = props(); render(<ReviewIssueWorkflow {...p} />);
+  const dialog = await open("开始修订", "开始这条问题的修订");
+  expect(dialog.getByText(/确认时会保留当前正文为新的证据快照/)).toBeTruthy();
+  expect(dialog.getByRole<HTMLButtonElement>("button", { name: "确认开始修订" }).disabled).toBe(true);
+  fireEvent.change(dialog.getByRole("textbox", { name: "作者记录的处理人称呼（选填）" }), { target: { value: "作者甲" } });
+  fireEvent.change(dialog.getByRole("textbox", { name: "修订说明" }), { target: { value: "统一这一章的灯光与时间" } });
+  expect(api.novelReviewWorkflowStart).not.toHaveBeenCalled();
+  expect(dirtyModuleGuard()?.isDirty()).toBe(true);
+  const confirm = dialog.getByRole("button", { name: "确认开始修订" }); fireEvent.click(confirm); fireEvent.click(confirm);
+  expect(await screen.findByText("修订中，待人工复核")).toBeTruthy();
+  expect(api.novelReviewWorkflowStart).toHaveBeenCalledTimes(1);
+  expect(api.novelReviewWorkflowStart).toHaveBeenCalledWith("p1", expect.objectContaining({
+    issueId: "issue-1", expectedIssueRevision: 1, chapterId: "ch1", expectedChapterRevision: 10, expectedContentSha256: "body-a",
+    assigneeLabel: "作者甲", reason: "统一这一章的灯光与时间", confirm: true, requestId: expect.any(String),
+  }));
+  expect(screen.getByText("实际操作记录：桌面本地操作者（local）")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "打开关联正文" }));
+  expect(p.onOpenManuscript).toHaveBeenCalledWith("ch1");
+});
+
+it("未通过留痕并继续修订，随后通过关闭；两条人工结论分别比较自己的稳定前后版本", async () => {
+  current = workflowSnapshot({ issueRevision: 2, issueStatus: "in_progress", currentCycleNo: 1, activeCycleNo: 1,
+    verificationState: "in_progress", entries: [workflowEntry("revision_started")], currentEvidence: { ...workflowAfter, willCreateSnapshot: false } });
+  const p = props(); render(<ReviewIssueWorkflow {...p} />);
+  let dialog = await open("记录复核", "记录人工复核");
+  await outcome(dialog, "未通过，继续修订");
+  fireEvent.change(dialog.getByRole("textbox", { name: "人工复核结论" }), { target: { value: "时间仍有矛盾，需要继续修改" } });
+  fireEvent.click(dialog.getByRole("button", { name: "保存未通过结论" }));
+  expect(await screen.findByText("人工复核未通过")).toBeTruthy();
+  expect(current.issueStatus).toBe("in_progress");
+  current = { ...current, currentEvidence: { ...workflowAfter, chapterRevision: 12, contentSha256: "body-c", revisionId: null, revisionNo: null, willCreateSnapshot: true } };
+  fireEvent.click(screen.getByRole("button", { name: "重新读取修订记录" }));
+  dialog = await open("记录复核", "记录人工复核");
+  await outcome(dialog, "通过并关闭问题");
+  fireEvent.change(dialog.getByRole("textbox", { name: "人工复核结论" }), { target: { value: "已逐段核对，前后颜色一致" } });
+  fireEvent.click(dialog.getByRole("button", { name: "确认通过并关闭" }));
+  expect(await screen.findByText("人工复核通过")).toBeTruthy();
+  expect(current.issueStatus).toBe("fixed");
+  expect(api.novelReviewWorkflowReview).toHaveBeenLastCalledWith("p1", expect.objectContaining({
+    cycleNo: 1, expectedIssueRevision: 3, expectedChapterRevision: 12, expectedContentSha256: "body-c", outcome: "passed", conclusion: "已逐段核对，前后颜色一致", confirm: true,
+  }));
+  const rows = screen.getAllByRole("listitem");
+  const failed = within(rows.find(row => row.textContent?.includes("时间仍有矛盾，需要继续修改"))!);
+  const passed = within(rows.find(row => row.textContent?.includes("已逐段核对，前后颜色一致"))!);
+  fireEvent.click(failed.getByRole("button", { name: "查看修订前后差异" }));
+  expect(p.navigateTo).toHaveBeenLastCalledWith({ moduleId: "revisions", chapterId: "ch1", comparison: { beforeId: workflowBefore.revisionId, afterId: "after-2" }, returnTo: { moduleId: "review", issueId: "issue-1" } });
+  fireEvent.click(passed.getByRole("button", { name: "查看修订前后差异" }));
+  expect(p.navigateTo).toHaveBeenLastCalledWith({ moduleId: "revisions", chapterId: "ch1", comparison: { beforeId: workflowBefore.revisionId, afterId: "after-3" }, returnTo: { moduleId: "review", issueId: "issue-1" } });
+});
+
+it("旧手工 fixed 明确没有复核凭证，显式填写原因重开后才开始新周期", async () => {
+  current = workflowSnapshot({ issueRevision: 5, issueStatus: "fixed", verificationState: "manual_fixed" });
+  render(<ReviewIssueWorkflow {...props()} issue={issue({ revision: 5, status: "fixed" })} />);
+  expect(await screen.findByText(/这条问题没有人工复核凭证/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "记录复核" })).toBeNull();
+  const dialog = await open("重新打开问题", "重新打开这条问题");
+  fireEvent.change(dialog.getByRole("textbox", { name: "重新打开原因" }), { target: { value: "需要重新核对正文并保留人工依据" } });
+  fireEvent.click(dialog.getByRole("button", { name: "确认重新打开" }));
+  expect(await screen.findByRole("button", { name: "开始修订" })).toBeTruthy();
+  expect(api.novelReviewWorkflowReopen).toHaveBeenCalledWith("p1", expect.objectContaining({ expectedIssueRevision: 5, reason: "需要重新核对正文并保留人工依据", confirm: true }));
+});
+
+it("归档只读但保留历史差异；丢失快照时只保留结论，不给无效比较按钮", async () => {
+  current = workflowSnapshot({ issueStatus: "fixed", verificationState: "passed", entries: [workflowEntry("manual_review_passed")] });
+  const p = props(); const { rerender } = render(<ReviewIssueWorkflow {...p} archived />);
+  expect(await screen.findByText(/项目已归档，修订与复核只读/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "重新打开问题" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "查看修订前后差异" }));
+  expect(p.navigateTo).toHaveBeenCalledTimes(1);
+  current = { ...current, issueRevision: 2, entries: [workflowEntry("manual_review_passed", { beforeAvailable: false })] };
+  rerender(<ReviewIssueWorkflow {...p} archived issue={issue({ revision: 2 })} />);
+  expect(await screen.findByText("相关快照无法对比，人工结论与版本记录仍保留。")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "查看修订前后差异" })).toBeNull();
+  expect(api.novelReviewWorkflowReopen).not.toHaveBeenCalled();
+});
+
+it("没有可用章节给出绑定入口说明，不伪造修订前版本", async () => {
+  current = workflowSnapshot({ currentEvidence: null });
+  render(<ReviewIssueWorkflow {...props()} />);
+  expect(await screen.findByText(/没有可用的正文版本候选/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "开始修订" })).toBeNull();
+  expect(api.novelReviewWorkflowStart).not.toHaveBeenCalled();
+});
+
+it("重新打开后开始修订复用后端已分配的周期，界面不重复增加轮次", async () => {
+  const reopened = workflowEntry("reopened");
+  current = workflowSnapshot({ currentCycleNo: 2, entries: [workflowEntry("manual_review_passed"),
+    { ...reopened, context: { ...reopened.context, cycleNo: 2 } }] });
+  render(<ReviewIssueWorkflow {...props()} />);
+  const dialog = await open("开始修订", "开始这条问题的修订");
+  expect(dialog.getByText("第 2 轮 · 开始这条问题的修订")).toBeTruthy();
+  expect(api.novelReviewWorkflowStart).not.toHaveBeenCalled();
+});

@@ -3,10 +3,11 @@
 #[macro_use]
 mod rules;
 mod limits;
+mod legacy;
 mod lookup;
 mod settings;
 mod transient;
-pub use {limits::*, lookup::*, rules::BackupTableRule, settings::*, transient::is_local_transient_table};
+pub use {legacy::PRE_PLANNING_EXTENDED_TABLES, limits::*, lookup::*, rules::BackupTableRule, settings::*, transient::is_local_transient_table};
 
 /// 全量用户业务表（迁移新增用户数据表必须在此声明，schema 覆盖测试会强制失败）。
 pub const EXTENDED_TABLES: &[&str] = &[
@@ -178,6 +179,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_continuity_findings",
     "novel_continuity_finding_evidence",
     "novel_continuity_finding_history",
+    "novel_continuity_check_baselines",
+    "novel_continuity_observations",
     // 小说 v127：溯源与冲突随正文备份，扫描目录和缓存仅用于本机。
     "novel_chapter_source_provenance",
     "novel_import_conflicts",
@@ -354,21 +357,6 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "capability_skill_scan_runs",
     "external_mcp_confirmations",
     "capture_ingest_counter",
-];
-
-/// 引入规划中心之前的扩展表集合（v0.7 前的备份没有 registry 头时按此校验完整性，
-/// 保证旧备份在升级后的应用上仍可恢复，不因新表缺失被误判为「模块不完整」）。
-pub const PRE_PLANNING_EXTENDED_TABLES: &[&str] = &[
-    "clipboard_items",
-    "clipboard_assets",
-    "clipboard_groups",
-    "clipboard_group_items",
-    "clipboard_task_links",
-    "clipboard_paste_jobs",
-    "workspace_snapshots",
-    "workspace_snapshot_items",
-    "action_acks",
-    "clipboard_snapshot_links",
 ];
 
 pub const BACKUP_TABLES: &[BackupTableRule] = &[
@@ -1171,6 +1159,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("novel_writing_activity_cli_requests", "cache", "none", 1961, &["workspace_projects"], true),
     rule!("novel_file_research_notes", "core", "all", 1962, &["workspace_projects"], true),
     rule!("novel_continuity_review_links", "core", "all", 1963, &["workspace_projects"], true),
+    rule!("novel_continuity_check_baselines", "core", "all", 1964, &["workspace_projects"], true),
+    rule!("novel_continuity_observations", "core", "all", 1965, &["workspace_projects", "novel_continuity_check_baselines"], true),
     rule!(
         "novel_continuity_runs",
         "core",

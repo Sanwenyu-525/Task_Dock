@@ -580,3 +580,15 @@ TXT 导出 `novel export create` 可在原确认载荷中可选传入 `chapterId
 3. `taskdock novel continuity-finding review-source --project-id ID (--issue-id ID | --finding-id ID)` 按一端查回冻结来源。一端被删除后，另一端仍能读取快照；有原发现时可继续定位当前发现。
 
 桌面 IPC 为 `novel_continuity_review_preview`、`novel_continuity_review_convert`、`novel_continuity_review_source`。MCP 对应 `taskdock_novel_preview_continuity_review`、`taskdock_novel_convert_continuity_review` 和 `taskdock_novel_get_continuity_review_source`。MCP 参数使用 snake_case，既有请求键为 `requestId`。转换在同一事务内保存审校问题、来源，以及需要时的正文基线。目录、正文、发现状态和原证据保持原样。旧 API 继续可用。详见 [ADR-NOVEL-011](ADR-NOVEL-011-连续性检查Finding与证据模型.md#8-显式转入审校2026-12-08v152)。
+
+### 修订及复查历史（v153–v154）
+
+| 通道 | 入口及参数 |
+| --- | --- |
+| 桌面读取审校 | `novel_review_workflow_snapshot`、`novel_review_workflow_evidence`，均接收 `{projectId,issueId}` |
+| 桌面处理 | `novel_review_workflow_start`、`novel_review_workflow_review`、`novel_review_workflow_reopen` 接收 `{projectId,input}` |
+| 桌面读取连续性 | `novel_continuity_observations_list` 接收 `{projectId,findingId,limit?,offset?}`，`novel_continuity_observation_get` 接收 `{projectId,observationId}` |
+| CLI | `taskdock novel review-issue workflow --project-id ID --issue-id ID`，`taskdock novel continuity-finding observations --project-id ID --finding-id ID [--limit N] [--offset N]`，`taskdock novel continuity-finding observation --project-id ID --observation-id ID` |
+| MCP | `taskdock_novel_get_review_workflow`、`taskdock_novel_list_continuity_observations`、`taskdock_novel_get_continuity_observation`，参数使用 snake_case |
+
+桌面写入要求明确确认和 `requestId`，并验证 `expectedIssueRevision`。开始与复核还需实际章节 ID、`expectedChapterRevision`、`expectedContentSha256`。人工复核明确提交当前周期、通过或未通过，以及核对依据。复查分页按序号倒序，默认每页 20 条、起点为 0，返回 `total` 和 `hasMore`。原 Finding 结果可附带 `latestObservation` 摘要。旧状态和删除接口保留，兼容变更。

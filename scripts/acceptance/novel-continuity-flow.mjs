@@ -39,7 +39,8 @@ export async function seedContinuityFlow(main) {
   return { projectId, firstId, chapterId, threadId: thread.id };
 }
 
-export async function verifyContinuityFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, projectId, firstId, chapterId, threadId }) {
+export async function verifyContinuityFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, projectId, firstId, chapterId, threadId,
+  withObservations = false, cli }) {
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const detail = () => workspace.getByRole("region", { name: "连续性问题详情", exact: true });
   const filters = () => workspace.getByRole("group", { name: "Finding 筛选", exact: true });
@@ -167,5 +168,45 @@ export async function verifyContinuityFlow({ workspace, check, until, visible, r
     await button("返回连续性问题").click();
     await verifyReturned();
     return { findingId: savedFinding.id, previousPid: restart.previousPid, pid: restart.pid, screenshot: await capture("reopened") };
+  });
+
+  if (withObservations) await check("已修复问题再次检出时保留作者裁决，并能查看旧证据后明确重开", async () => {
+    const repeatedRun = await run(chapterId);
+    const readObservation = (id) => readDb(`SELECT id, finding_id, run_id, sequence, outcome,
+      repeated_after_resolution, snapshot_json FROM novel_continuity_observations
+      WHERE project_id=? AND finding_id=? AND run_id=?`, projectId, savedFinding.id, id);
+    const latest = readObservation(repeatedRun.id);
+    assert.equal(latest.outcome, "matched");
+    assert.equal(latest.repeated_after_resolution, 1);
+    assert.equal(finding().status, "fixed");
+    const historical = JSON.parse(latest.snapshot_json);
+    assert.equal(historical.status, "fixed");
+    assert(Array.isArray(historical.evidence) && historical.evidence.length > 0);
+    await button("再次检出", filters()).click();
+    await visible(title());
+    const observations = detail().getByRole("region", { name: "复查结果与历史", exact: true });
+    await visible(observations.getByRole("status").getByText("再次发现已处理的问题", { exact: true }));
+    await observations.getByText("查看历次检查与旧证据", { exact: true }).click();
+    await observations.getByText(new RegExp(`^第 ${latest.sequence} 次 · 再次发现已处理的问题`)).click();
+    await visible(observations.getByRole("heading", { name: "检查时保留的证据" }));
+    const screenshot = await capture("repeated-history");
+    if (cli) {
+      const read = (...args) => cli("novel", "continuity-finding", ...args, "--project-id", projectId);
+      const page = read("observations", "--finding-id", savedFinding.id, "--limit", "1");
+      assert.equal(page.items.length, 1);
+      assert.equal(page.items[0].id, latest.id);
+      const old = read("observations", "--finding-id", savedFinding.id, "--limit", "1", "--offset", "1");
+      assert.equal(old.items.length, 1);
+      assert(old.items[0].sequence < latest.sequence);
+      assert.deepEqual(read("observation", "--observation-id", latest.id), page.items[0]);
+    }
+    const reason = "本轮结构规则再次提示，作者决定继续核对。";
+    await detail().getByRole("textbox", { name: /^处理原因/ }).fill(reason);
+    await button("重新打开", detail()).click();
+    await until(() => finding()?.status === "new", "作者显式重开同一发现");
+    assert.equal(finding().status_reason, reason);
+    assert.equal(finding().id, savedFinding.id);
+    assert.deepEqual(JSON.parse(readObservation(repeatedRun.id).snapshot_json), historical);
+    return { findingId: savedFinding.id, observationId: latest.id, screenshot };
   });
 }

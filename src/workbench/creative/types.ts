@@ -97,7 +97,8 @@ export type ManuscriptIssueReturnTarget =
 
 export type CreativeNavigationTarget =
   | ManuscriptIssueReturnTarget
-  | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptIssueReturnTarget }
+  | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptIssueReturnTarget;
+      comparison?: { beforeId: string; afterId: string } }
   | { moduleId: "publish"; exportId: string; betaReadFeedbackId: string }
   | { moduleId: "manuscript"; chapterId: string; returnTo: ManuscriptIssueReturnTarget }
   | ({ moduleId: "threads"; returnTo?: ContinuityFindingTarget } & (

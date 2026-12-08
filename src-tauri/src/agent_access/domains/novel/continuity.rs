@@ -36,6 +36,40 @@ pub struct UpdateContinuityInput {
     pub status: String,
     pub reason: String,
 }
+
+pub fn get_continuity_observation(
+    db: &Db,
+    actor: &Principal,
+    project: &str,
+    observation: &str,
+) -> AppResult<business::NovelContinuityObservation> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, actor, project, DomainKind::Novel, false)?;
+        business::read_continuity_observation_in_conn(conn, &project, observation)
+            .map_err(hide_missing_resource)
+    })
+}
+
+pub fn list_continuity_observations(
+    db: &Db,
+    actor: &Principal,
+    project: &str,
+    finding: &str,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> AppResult<business::NovelContinuityObservationPage> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, actor, project, DomainKind::Novel, false)?;
+        business::list_continuity_observations_in_conn(
+            conn,
+            &project,
+            finding,
+            limit.unwrap_or(20),
+            offset.unwrap_or_default(),
+        )
+        .map_err(hide_missing_resource)
+    })
+}
 fn check_fields(value: &Value, fields: &[&str]) -> AppResult<()> {
     let object = value
         .as_object()

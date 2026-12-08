@@ -51,6 +51,54 @@ describe("修订跨模块导航", () => {
     expect(onNavigationConsumed).toHaveBeenCalledWith("revision-nav");
   });
 
+  it("从审校等待目标章的快照，再按原始 ID 对比修订前后版本", async () => {
+    const p = props({ navigateTo: vi.fn() });
+    const onNavigationConsumed = vi.fn();
+    let resolveChapter!: (value: ReturnType<typeof revisionListFixture>) => void;
+    api.novelManuscriptRevisionList.mockImplementation((_projectId, chapterId) => chapterId === "ch2"
+      ? new Promise(resolve => { resolveChapter = resolve; })
+      : Promise.resolve({ ...revisionListFixture(), revisions: [] }));
+    api.novelManuscriptRevisionDiff.mockResolvedValue({
+      from: {}, to: {}, stats: { equal: 0, added: 0, removed: 0, changed: 0 }, lines: [],
+    });
+    render(<RevisionPanel {...p} onNavigationConsumed={onNavigationConsumed}
+      navigationRequest={{ id: "review-comparison", createdAt: Date.now(), target: {
+        moduleId: "revisions", chapterId: "ch2", comparison: { beforeId: "before", afterId: "after" },
+        returnTo: { moduleId: "review", issueId: "issue-1" },
+      } }} />);
+    await waitFor(() => expect(api.novelManuscriptRevisionList).toHaveBeenCalledWith("p1", "ch2"));
+    expect(onNavigationConsumed).not.toHaveBeenCalled();
+    const detail = revisionListFixture();
+    resolveChapter({ ...detail, chapter: { ...detail.chapter, id: "ch2", title: "第二章" },
+      revisions: [revisionFixture({ id: "after", chapterId: "ch2", revisionNo: 4 }),
+        revisionFixture({ id: "unrelated", chapterId: "ch2", revisionNo: 3 }),
+        revisionFixture({ id: "before", chapterId: "ch2", revisionNo: 1 })] });
+    await waitFor(() => expect(api.novelManuscriptRevisionDiff).toHaveBeenLastCalledWith("p1", "ch2", "before", "after"));
+    expect(onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("review-comparison");
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "版本对比" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回审校问题" }));
+    expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "review", issueId: "issue-1" });
+  });
+
+  it("指定快照已经删除时提示原对比不可用，不从其他版本补齐", async () => {
+    const p = props();
+    const onNavigationConsumed = vi.fn();
+    api.novelManuscriptRevisionList.mockResolvedValue({
+      ...revisionListFixture(), revisions: [revisionFixture({ id: "survivor" })],
+    });
+    api.novelManuscriptRevisionDiff.mockResolvedValue({
+      from: {}, to: {}, stats: { equal: 0, added: 0, removed: 0, changed: 0 }, lines: [],
+    });
+    render(<RevisionPanel {...p} onNavigationConsumed={onNavigationConsumed}
+      navigationRequest={{ id: "missing-comparison", createdAt: Date.now(), target: {
+        moduleId: "revisions", chapterId: "ch1", comparison: { beforeId: "gone", afterId: "survivor" },
+      } }} />);
+    await waitFor(() => expect(onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("missing-comparison"));
+    expect(p.onNotice).toHaveBeenCalledWith("info", expect.stringContaining("版本已不可用"));
+    expect(api.novelManuscriptRevisionDiff).not.toHaveBeenCalledWith("p1", "ch1", "gone", "survivor");
+    expect(api.novelManuscriptRevisionDiff).not.toHaveBeenCalledWith("p1", "ch1", "survivor", "survivor");
+  });
+
   it.each([
     ["missing", "p1", Date.now(), "目标章节已不存在或不属于当前项目"],
     ["ch2", "other-project", Date.now(), "目标章节已不存在或不属于当前项目"],

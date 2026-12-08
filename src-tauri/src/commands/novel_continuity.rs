@@ -43,6 +43,15 @@ pub use finding_reads::{
     continuity_versioned_snapshot_impl, continuity_versioned_snapshot_in_conn,
     read_versioned_finding, VersionedContinuityFinding, VersionedContinuitySnapshot,
 };
+mod observations;
+pub mod observations_ipc;
+pub use observations::{
+    list_continuity_observations_in_conn, read_continuity_observation_in_conn,
+    require_current_continuity_observation_in_conn, ContinuityObservationBaseline,
+    ContinuityObservationChapterBaseline, ContinuityObservationFinding, ContinuityObservationRule,
+    NovelContinuityObservation, NovelContinuityObservationPage, NovelContinuityObservationSummary,
+    CONTINUITY_OBSERVATIONS_SCHEMA,
+};
 mod references;
 pub use references::{
     capture_continuity_references, finish_continuity_reference_changes,

@@ -5,6 +5,9 @@ use crate::commands::{
 use crate::mcp::{auth, permissions, tools::run_tool_call};
 use std::sync::{Arc, Mutex};
 
+#[path = "tests/history_reads.rs"]
+mod history_reads;
+
 const PREVIEW: &str = "taskdock_novel_preview_continuity_review";
 const CONVERT: &str = "taskdock_novel_convert_continuity_review";
 const SOURCE: &str = "taskdock_novel_get_continuity_review_source";

@@ -25,6 +25,10 @@ pub(super) const TOOLS: &[(&str, &str)] = &[
     ("novel.worldview.list", "taskdock_novel_list_worldview"),
     ("novel.ref.list", "taskdock_novel_list_entity_refs"),
     (
+        "novel.review_workflow.get",
+        "taskdock_novel_get_review_workflow",
+    ),
+    (
         "novel.continuity_review.preview",
         "taskdock_novel_preview_continuity_review",
     ),
@@ -35,6 +39,14 @@ pub(super) const TOOLS: &[(&str, &str)] = &[
     (
         "novel.continuity_review.source",
         "taskdock_novel_get_continuity_review_source",
+    ),
+    (
+        "novel.continuity_observation.list",
+        "taskdock_novel_list_continuity_observations",
+    ),
+    (
+        "novel.continuity_observation.get",
+        "taskdock_novel_get_continuity_observation",
     ),
 ];
 pub(super) fn tool_name(id: &str) -> Option<&'static str> {
@@ -77,6 +89,46 @@ pub(super) fn call(
             };
             let mut changed = None;
             let (value, id) = match op {
+                "novel.continuity_observation.get" => {
+                    let id = need(args, "observation_id")?;
+                    (
+                        json!(novel::get_continuity_observation(
+                            db,
+                            &principal,
+                            &raw_project,
+                            &id
+                        )?),
+                        id,
+                    )
+                }
+                "novel.continuity_observation.list" => {
+                    let id = need(args, "finding_id")?;
+                    let page_arg = |key| -> AppResult<Option<u32>> {
+                        args.get(key)
+                            .map(|_| {
+                                u32::try_from(need_i64(args, key)?).map_err(|_| {
+                                    AppError::Validation(format!("{key} 超出有效分页范围"))
+                                })
+                            })
+                            .transpose()
+                    };
+                    let page = novel::list_continuity_observations(
+                        db,
+                        &principal,
+                        &raw_project,
+                        &id,
+                        page_arg("limit")?,
+                        page_arg("offset")?,
+                    )?;
+                    (json!(page), id)
+                }
+                "novel.review_workflow.get" => {
+                    let id = need(args, "issue_id")?;
+                    (
+                        novel::get_review_workflow(db, &principal, &raw_project, &id)?,
+                        id,
+                    )
+                }
                 "novel.chapter.list" => {
                     let (items, page) = novel::list_chapters(
                         db,

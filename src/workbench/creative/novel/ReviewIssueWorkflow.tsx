@@ -1,0 +1,72 @@
+import type { CreativeModuleProps } from "../types";
+import type { NovelReviewIssue } from "./revisionsReview";
+import type { ReviewWorkflowActionResult, ReviewVerificationState } from "./reviewWorkflowIpc";
+import { ReviewWorkflowDialog } from "./ReviewWorkflowDialog";
+import { ReviewWorkflowHistory } from "./ReviewWorkflowHistory";
+import { useReviewWorkflow, workflowAllows } from "./useReviewWorkflow";
+
+const STATES: Record<ReviewVerificationState, { label: string; tone: string; description: string }> = {
+  unreviewed: { label: "尚未人工复核", tone: "is-muted", description: "先开始修订并保留修改前版本，再到正文修改，最后回到这条问题记录人工复核。" },
+  in_progress: { label: "修订中，待人工复核", tone: "is-accent", description: "修订前版本已保留。修改正文后，请回到这条问题记录人工核对结论。" },
+  failed: { label: "人工复核未通过", tone: "is-warn", description: "未通过结论和当时正文版本已留痕，问题仍在修改中；可以继续修改正文后再次复核。" },
+  passed: { label: "人工复核通过", tone: "is-ok", description: "问题已按人工结论关闭，修订前后版本与复核记录均已保留。" },
+  stale: { label: "正文已变化，原复核需重新核对", tone: "is-warn", description: "历史人工结论仍保留，但不能代表当前正文。可查看当时差异，或重新打开问题开展新一轮修订。" },
+  manual_fixed: { label: "手工标记已修复", tone: "is-muted", description: "这条问题没有人工复核凭证，不能视为复核通过；需要留下修订与复核证据时，请重新打开问题。" },
+};
+type Props = {
+  projectId: string;
+  issue: NovelReviewIssue;
+  archived: boolean;
+  blocked: boolean;
+  navigateTo?: CreativeModuleProps["navigateTo"];
+  onOpenManuscript?: (chapterId: string) => void;
+  manuscriptChapterId?: string | null;
+  manuscriptLabel?: string;
+  onActivityChange?: (active: boolean) => void;
+  onChanged?: (result: ReviewWorkflowActionResult) => Promise<void> | void;
+};
+
+export function ReviewIssueWorkflow(props: Props) {
+  return <ReviewIssueWorkflowContent key={`${props.projectId}:${props.issue.id}`} {...props} />;
+}
+
+function ReviewIssueWorkflowContent(props: Props) {
+  const { issue, archived, blocked, navigateTo, onOpenManuscript, manuscriptLabel = "打开关联正文" } = props;
+  const workflow = useReviewWorkflow(props);
+  const { snapshot, loading, readError, actionError, form, working, outdated, committed } = workflow;
+  const state = snapshot ? STATES[snapshot.verificationState] : null;
+  const disabled = archived || blocked || working || loading || Boolean(form || committed || readError);
+  const chapterId = props.manuscriptChapterId === undefined ? snapshot?.currentEvidence?.chapterId ?? issue.chapterId : props.manuscriptChapterId;
+  const canStart = snapshot && workflowAllows(snapshot, "start");
+  const canReview = snapshot && workflowAllows(snapshot, "manual_review");
+  const canReopen = snapshot && workflowAllows(snapshot, "reopen");
+  return <section className="novel-rv-evidence" aria-label="修订与人工复核">
+    <h4>修订与人工复核</h4>
+    {loading && !snapshot && <p className="novel-meta">正在读取修订与复核凭证…</p>}
+    {readError && <p className="novel-field-error" aria-live="polite">修订与复核记录读取失败：{readError}</p>}
+    {state && <>
+      <p><span className={`novel-rv-status ${state.tone}`}>{state.label}</span></p>
+      <p className="novel-meta">{state.description}</p>
+      {snapshot?.assigneeLabel && <p>作者记录的处理人：{snapshot.assigneeLabel}</p>}
+      {snapshot && !snapshot.currentEvidence && <p className="novel-meta">没有可用的正文版本候选。请先编辑问题并绑定可用章节；已有历史凭证仍可查看。</p>}
+    </>}
+    {committed && <p role="status">本次操作已保存，正在等待最新记录；请重新读取核验，不必重复提交。</p>}
+    {archived && <p className="novel-meta">项目已归档，修订与复核只读，历史版本和人工结论仍可查看。</p>}
+    <div className="novel-form-actions">
+      {canStart && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("start")}>开始修订</button>}
+      {onOpenManuscript && <button type="button" className="novel-btn" disabled={blocked || working || Boolean(form) || !chapterId}
+        onClick={() => { if (chapterId) onOpenManuscript(chapterId); }}>{manuscriptLabel}</button>}
+      {canReview && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("manual_review")}>记录复核</button>}
+      {canReopen && !canReview && <button type="button" className="novel-btn" disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>}
+      <button type="button" className="novel-btn-ghost" disabled={working || loading || Boolean(form)} onClick={() => void workflow.refresh()}>重新读取修订记录</button>
+    </div>
+    {canReopen && canReview && <details><summary>其他处理</summary>
+      <p className="novel-meta">需要放弃本轮并重新开始时，可以重新打开问题，原有记录不会删除。</p>
+      <button type="button" className="novel-btn" disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>
+    </details>}
+    {actionError && !form && <p className="novel-field-error" aria-live="polite">{actionError}</p>}
+    {snapshot && <ReviewWorkflowHistory issueId={issue.id} entries={snapshot.entries} navigateTo={navigateTo} blocked={blocked || working || Boolean(form)} />}
+    {form && <ReviewWorkflowDialog form={form} busy={working} checking={loading} blocked={archived || blocked} outdated={outdated}
+      error={actionError || readError} onChange={workflow.update} onClose={workflow.close} onRefresh={() => void workflow.refresh()} onSubmit={() => void workflow.submit()} />}
+  </section>;
+}

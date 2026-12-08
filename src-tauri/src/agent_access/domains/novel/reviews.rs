@@ -151,6 +151,20 @@ pub fn get_review(
         Ok(value)
     })
 }
+
+pub fn get_review_workflow(
+    db: &Db,
+    actor: &Principal,
+    project: &str,
+    issue: &str,
+) -> AppResult<Value> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, actor, project, DomainKind::Novel, false)?;
+        let snapshot = business::review_workflow_snapshot_in_conn(conn, &project, issue)
+            .map_err(hide_missing_resource)?;
+        Ok(json!(snapshot))
+    })
+}
 pub fn save_review(
     db: &Db,
     p: &Principal,

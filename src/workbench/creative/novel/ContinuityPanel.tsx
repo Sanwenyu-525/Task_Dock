@@ -34,7 +34,7 @@ import type { ContinuityFindingDeletePreview } from "./continuityIpc";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import {
-  CONTINUITY_FILTERS,
+  CONTINUITY_FILTERS as FILTERS,
   CONTINUITY_SCOPE_LABELS,
   CONTINUITY_SCOPES,
   CONTINUITY_STATUS_TONES,
@@ -42,6 +42,7 @@ import {
   continuitySourceLabel,
   continuityStatusLabel,
   filterFindings,
+  visibleContinuityFilters,
   groupFindings,
   locationLabel,
   stampText,
@@ -62,8 +63,6 @@ const SCOPE_OPTIONS: SelectOption<ContinuityScope>[] = CONTINUITY_SCOPES.map((sc
   value: scope,
   label: CONTINUITY_SCOPE_LABELS[scope],
 }));
-
-const FILTERS = CONTINUITY_FILTERS.filter((item) => item.id !== "new");
 
 const SEVERITY_TONE: Record<ContinuitySeverity, string> = {
   high: "is-danger",
@@ -125,7 +124,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
 
   useEffect(() => {
     if (reasonView) return;
-    if (liveSelected && !filtered.some(finding => finding.id === liveSelected.id)) {
+    if (liveSelected && !filtered.some(finding => finding.id === liveSelected.id) && filter !== "repeated") {
       setFilter("all");
       return;
     }
@@ -136,7 +135,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
     if (!filtered.some((finding) => finding.id === selectedId)) {
       setSelectedId(filtered[0].id);
     }
-  }, [filtered, selectedId, reasonView, liveSelected]);
+  }, [filtered, selectedId, reasonView, liveSelected, filter]);
 
   const scopeOptions: SelectOption<string>[] = useMemo(() =>
     scopeKind === "chapter"
@@ -427,9 +426,9 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   : "尚未运行"
               }
               toolbar={
-                snapshot.findings.length > 0 && !running ? (
+                (snapshot.findings.length > 0 || filter === "repeated") && !running ? (
                   <div className="novel-review-filters" role="group" aria-label="Finding 筛选">
-                    {FILTERS.map((item) => (
+                    {visibleContinuityFilters(snapshot.findings, filter).map((item) => (
                       <button
                         key={item.id}
                         type="button"

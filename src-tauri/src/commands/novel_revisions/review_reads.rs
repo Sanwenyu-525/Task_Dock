@@ -1,6 +1,22 @@
 //! 审校的连接内核心，读取、版本与返回值由调用方事务统一持有。
 use super::*;
 
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelReviewHistoryEntry {
+    pub id: String,
+    pub project_id: String,
+    pub issue_id: String,
+    pub from_status: String,
+    pub to_status: String,
+    pub reason: String,
+    pub changed_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow_context: Option<ReviewWorkflowContext>,
+}
+
 pub fn read_rounds(
     conn: &Connection,
     project_id: &str,
@@ -174,12 +190,25 @@ pub fn read_issue_history(
     issue_filter: Option<&str>,
 ) -> AppResult<Vec<NovelReviewHistoryEntry>> {
     let mut stmt = conn.prepare(
-        "SELECT h.id,h.project_id,h.issue_id,h.from_status,h.to_status,h.reason,h.changed_at
+        "SELECT h.id,h.project_id,h.issue_id,h.from_status,h.to_status,h.reason,h.changed_at,
+                h.workflow_kind,h.workflow_context_json
          FROM novel_review_issue_history h JOIN novel_review_issues i ON i.id=h.issue_id AND i.project_id=h.project_id
          WHERE h.project_id=?1 AND (?2 IS NULL OR i.round_id=?2) AND (?3 IS NULL OR i.id=?3)
          ORDER BY h.changed_at,h.rowid",
     )?;
     let rows = stmt.query_map(params![project_id, round_filter, issue_filter], |row| {
+        let raw: Option<String> = row.get(8)?;
+        let workflow_context = raw
+            .as_deref()
+            .map(serde_json::from_str::<ReviewWorkflowContext>)
+            .transpose()
+            .map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    8,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?;
         Ok(NovelReviewHistoryEntry {
             id: row.get(0)?,
             project_id: row.get(1)?,
@@ -188,6 +217,8 @@ pub fn read_issue_history(
             to_status: row.get(4)?,
             reason: row.get(5)?,
             changed_at: row.get(6)?,
+            workflow_kind: row.get(7)?,
+            workflow_context,
         })
     })?;
     let mut out = Vec::new();

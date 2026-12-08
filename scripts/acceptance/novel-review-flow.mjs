@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { reviewCycle } from "./novel-review-cycle.mjs";
 
 const book = "雾港审校验收";
 const firstTitle = "第一章 盐灯";
@@ -28,7 +29,8 @@ export async function seedReviewFlow(main) {
   return { projectId: project.id, firstId: await make(firstTitle, firstBody), chapterId: await make(chapterTitle, original) };
 }
 
-export async function verifyReviewFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, projectId, firstId, chapterId }) {
+export async function verifyReviewFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace, projectId, firstId, chapterId,
+  withWorkflow = false }) {
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const detail = () => workspace.locator(".novel-rv-detail");
   const detailTitle = () => detail().getByRole("heading", { name: issueTitle, exact: true });
@@ -78,6 +80,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
   };
   let issueId;
   let roundId;
+  const cycle = withWorkflow ? reviewCycle({ check, until, visible, readDb, workspace, projectId, chapterId, body: () => body(chapterId) }) : null;
 
   await check("在桌面建审校轮次，为第二章记录带证据的问题并确认", async () => {
     await openReview();
@@ -106,6 +109,8 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     return { issueId, roundId, chapterId, screenshot: await capture("recorded") };
   });
 
+  if (cycle) await cycle.start(issueId);
+
   await check("从问题打开第二章并查看本章版本，回正文改稿后仍能返回原问题", async () => {
     await button("打开关联正文", detail()).click();
     const editor = workspace.getByRole("textbox", { name: chapterTitle + "正文", exact: true });
@@ -115,9 +120,11 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await visible(returnToIssue);
     const screenshot = await capture("chapter");
     await button("版本与差异").click();
-    await button("创建首个快照").click();
-    await workspace.getByRole("textbox", { name: /^快照备注/ }).fill("审校改稿前的版本");
-    await button("创建快照").click();
+    if (!cycle) {
+      await button("创建首个快照").click();
+      await workspace.getByRole("textbox", { name: /^快照备注/ }).fill("审校改稿前的版本");
+      await button("创建快照").click();
+    }
     await visible(button("第 1 版快照"));
     const versionsScreenshot = await capture("versions");
     await button("回正文").click();
@@ -131,11 +138,14 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await visible(detail().getByText(evidence, { exact: true }));
     assert.equal(body(chapterId), revised);
     assert.equal(body(firstId), firstBody);
-    assert.equal(issue().status, "accepted");
+    assert.equal(issue().status, cycle ? "in_progress" : "accepted");
     return { issueId, chapterId, screenshot, versionsScreenshot, returnedDetail: await capture("returned") };
   });
 
-  await check("标为已修复后保留原问题、证据和处理原因", async () => {
+  if (cycle) {
+    await cycle.compare(issueId, fixReason, original, revised, runDir);
+    await verifyReturnPosition();
+  } else await check("标为已修复后保留原问题、证据和处理原因", async () => {
     const filters = workspace.getByRole("group", { name: "问题状态筛选" });
     await button("未关闭", filters).click();
     assert.equal(await button("未关闭", filters).getAttribute("aria-pressed"), "true");
@@ -164,7 +174,7 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await issueRow().click();
     await visible(detail().getByText(evidence, { exact: true }));
     await visible(detail().getByText(acceptReason));
-    await visible(detail().getByText(fixReason));
+    await visible(detail().getByText(fixReason).first());
     assert.equal(issue().id, issueId);
     assert.equal(body(firstId), firstBody);
     await button("打开关联正文", detail()).click();
@@ -175,4 +185,5 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await verifyReturnPosition();
     return { issueId, previousPid: restart.previousPid, pid: restart.pid, screenshot: await capture("reopened") };
   });
+  if (cycle) await cycle.reopen(workspace, issueId, fixReason, runDir);
 }

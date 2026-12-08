@@ -12,6 +12,9 @@ pub(super) fn execute(
 ) -> AppResult<(Value, Option<Page>)> {
     let value = match action {
         "get" => novel::get_review(db, p, project, kind, &required(args, kind.id_flag())?)?,
+        "workflow" if kind == novel::ReviewKind::Issue => {
+            novel::get_review_workflow(db, p, project, &required(args, "--issue-id")?)?
+        }
         "save" => {
             let input = parse_payload::<novel::SaveReviewInput>(args, kind.operation("save"))?;
             novel::save_review(db, p, project, kind, input, request, guard)?

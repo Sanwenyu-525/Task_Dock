@@ -1,7 +1,7 @@
 //! 小说 Phase 5 前端领域模型：连续性检查运行、Finding、证据与状态流转。
 //!
 //! 边界：规则与 AI 只产生「带证据的建议」，本文件不提供任何修改正文/时间线/
-//! 设定/线索的写入口。状态流转必须作者填写原因，已修复是终态。
+//! 设定/线索的写入口。状态流转必须作者填写原因，再次检出不会自动重开。
 
 export const CONTINUITY_SCOPES = ["book", "chapter", "scene"] as const;
 export type ContinuityScope = (typeof CONTINUITY_SCOPES)[number];
@@ -121,6 +121,49 @@ export interface NovelContinuityFinding {
   updatedAt: string;
   evidence: NovelContinuityEvidence[];
   history: NovelContinuityHistoryEntry[];
+  latestObservation?: NovelContinuityObservationSummary | null;
+}
+
+export interface NovelContinuityObservationSummary {
+  id: string;
+  runId: string;
+  sequence: number;
+  outcome: "matched" | "not_matched";
+  coverage: "structured_rules" | "ai_suggestion";
+  repeatedAfterResolution: boolean;
+  createdAt: string;
+}
+
+export interface NovelContinuityObservationBaseline {
+  version: number;
+  scopeKind: ContinuityScope;
+  scopeId: string | null;
+  coverage: NovelContinuityObservationSummary["coverage"];
+  rules: Array<{ id: string; version: number }>;
+  structureSha256: string;
+  chapters: Array<{ chapterId: string; available: boolean; contentSha256: string | null; revision: number | null }>;
+}
+
+export interface NovelContinuityObservation extends Omit<NovelContinuityObservationSummary, "coverage"> {
+  projectId: string;
+  findingId: string;
+  findingRevision: number;
+  baselineId: string;
+  findingAvailable: boolean;
+  runAvailable: boolean;
+  snapshot: Pick<NovelContinuityFinding, "id" | "ruleId" | "ruleVersion" | "ruleTitle" | "source" | "severity" |
+    "confidence" | "title" | "explanation" | "targetType" | "targetId" | "targetLabel" | "scopeChapterId" |
+    "scopeSceneId" | "status" | "statusReason" | "fingerprint" | "evidence">;
+  baseline: NovelContinuityObservationBaseline;
+  createdBy: string;
+}
+
+export interface NovelContinuityObservationPage {
+  items: NovelContinuityObservation[];
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
 }
 
 export interface NovelContinuityRun {
@@ -170,7 +213,7 @@ export interface NovelContinuityRunResult {
   staleCount: number;
 }
 
-export type ContinuityFilter = "open" | "all" | ContinuityStatus;
+export type ContinuityFilter = "open" | "all" | "repeated" | ContinuityStatus;
 
 export const CONTINUITY_FILTERS: ReadonlyArray<{
   id: ContinuityFilter;
@@ -181,8 +224,14 @@ export const CONTINUITY_FILTERS: ReadonlyArray<{
   { id: "stale", label: "需复核" },
   { id: "dismissed", label: "已驳回" },
   { id: "fixed", label: "已修复" },
+  { id: "repeated", label: "再次检出" },
   { id: "all", label: "全部" },
 ];
+
+export function visibleContinuityFilters(findings: NovelContinuityFinding[], selected: ContinuityFilter) {
+  return CONTINUITY_FILTERS.filter(item => item.id !== "repeated" || selected === "repeated" ||
+    findings.some(finding => finding.latestObservation?.repeatedAfterResolution));
+}
 
 export interface ContinuityAction {
   to: ContinuityStatus;
@@ -205,7 +254,7 @@ const TRANSITIONS: Record<ContinuityStatus, ContinuityAction[]> = {
     { to: "dismissed", label: "驳回" },
   ],
   dismissed: [{ to: "new", label: "重新打开" }],
-  fixed: [],
+  fixed: [{ to: "new", label: "重新打开" }],
 };
 
 export function continuityActions(status: ContinuityStatus): ContinuityAction[] {
@@ -237,6 +286,7 @@ export function filterFindings(
   filter: ContinuityFilter,
 ): NovelContinuityFinding[] {
   if (filter === "all") return findings;
+  if (filter === "repeated") return findings.filter(finding => finding.latestObservation?.repeatedAfterResolution);
   if (filter === "open") {
     return findings.filter((finding) =>
       ["new", "accepted", "stale"].includes(finding.status),

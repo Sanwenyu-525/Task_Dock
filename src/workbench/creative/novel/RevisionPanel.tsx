@@ -36,7 +36,6 @@ import {
   type SelectOption,
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
-import type { NovelChapterSummary } from "./types";
 import type { RevisionSource, NovelReviewIssue } from "./revisionsReview";
 import {
   REVISION_SOURCES,
@@ -53,7 +52,7 @@ import { ArchivedBanner, Field, LoadError } from "./shared";
 import { useRevisionData } from "./useRevisionData";
 import { useRevisionActions } from "./useRevisionActions";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
-import { useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
+import { groupRevisionChaptersByVolume, useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import "./revisionOverview.css";
 
@@ -73,35 +72,6 @@ const DIFF_VIEW_OPTIONS: SelectOption<"diff" | "all">[] = [
 function stamp(iso: string): string {
   if (!iso) return "—";
   return iso.replace("T", " ").slice(0, 16);
-}
-
-interface VolumeGroup {
-  volumeId: string | null;
-  title: string;
-  chapters: NovelChapterSummary[];
-}
-
-/** 章节按卷归组；卷对象缺失时明确落到「未分卷」，不猜测标题。 */
-function groupByVolume(
-  chapters: NovelChapterSummary[],
-  volumes: Array<{ id: string; title: string }>,
-): VolumeGroup[] {
-  const titleOf = new Map(volumes.map((volume) => [volume.id, volume.title]));
-  const groups = new Map<string | null, VolumeGroup>();
-  for (const chapter of chapters) {
-    const key = chapter.volumeId;
-    const existing = groups.get(key);
-    if (existing) {
-      existing.chapters.push(chapter);
-    } else {
-      groups.set(key, {
-        volumeId: key,
-        title: key ? (titleOf.get(key) ?? "未分卷") : "未分卷",
-        chapters: [chapter],
-      });
-    }
-  }
-  return [...groups.values()];
 }
 
 export interface RevisionPanelProps extends CreativeModuleProps {
@@ -124,7 +94,8 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   const [highlightChanges, setHighlightChanges] = useState(true);
   const [diffView, setDiffView] = useState<"diff" | "all">("diff");
   const [focusIndex, setFocusIndex] = useState(0);
-  const { collapsedVolumes, setCollapsedVolumes, chapterQuery, setChapterQuery, consumedNavigationId, manuscriptReturn } =
+  const { collapsedVolumes, setCollapsedVolumes, chapterQuery, setChapterQuery, consumedNavigationId,
+    manuscriptReturn, comparisonReturn, comparisonRef } =
     useRevisionChapterNavigation({ projectId, navigationRequest, onNavigationConsumed, onNotice, data,
       blocked: createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || actions.busy });
   const retryTimer = useRef<number | null>(null);
@@ -168,7 +139,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
     () => (query ? chapters.filter((chapter) => chapter.title.toLowerCase().includes(query)) : chapters),
     [chapters, query],
   );
-  const volumeGroups = useMemo(() => groupByVolume(filteredChapters, volumes), [filteredChapters, volumes]);
+  const volumeGroups = useMemo(() => groupRevisionChaptersByVolume(filteredChapters, volumes), [filteredChapters, volumes]);
 
   /** 差异行下标（仅非 equal），用于上一处/下一处定位。 */
   const changedIndexes = useMemo(
@@ -516,7 +487,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
           </WorkspacePanel>
         </div>
 
-        <section className="novel-rev-main" aria-label="版本对比">
+        <section className="novel-rev-main" aria-label="版本对比" ref={comparisonRef} tabIndex={-1}>
           {writeError && <p className="novel-rev-error" role="alert">{writeError}</p>}
           {restoredRevisionNo !== null && (
             <div className="novel-rev-head">
@@ -629,6 +600,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                       </span>
                     </div>
                     <div className="novel-rev-toolbar">
+                      {comparisonReturn && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(comparisonReturn)}>
+                        {comparisonReturn.moduleId === "review" ? "返回审校问题" : "返回连续性发现"}
+                      </button>}
                       <span className="novel-rev-badge" data-tip={`基准快照：${revisionLabel(selected)}`}>
                         基准：{revisionLabel(selected)}
                       </span>

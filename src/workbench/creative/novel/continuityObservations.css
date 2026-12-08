@@ -1,0 +1,9 @@
+.novel-cnt-observations .novel-cnt-info-list {
+  padding: var(--space-2-5);
+}
+
+.novel-cnt-observations summary,
+.novel-cnt-observations p,
+.novel-cnt-observations li {
+  overflow-wrap: anywhere;
+}

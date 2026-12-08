@@ -157,6 +157,14 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
     cli_read("novel.continuity_finding.get", "novel.continuity_finding"),
     DomainOperationDef {
         interfaces: &[Interface::Cli, Interface::Mcp],
+        ..cli_read("novel.continuity_observation.list", "novel.continuity_finding")
+    },
+    DomainOperationDef {
+        interfaces: &[Interface::Cli, Interface::Mcp],
+        ..cli_read("novel.continuity_observation.get", "novel.continuity_finding")
+    },
+    DomainOperationDef {
+        interfaces: &[Interface::Cli, Interface::Mcp],
         ..cli_read("novel.continuity_review.preview", "novel.continuity_finding")
     },
     DomainOperationDef {
@@ -190,6 +198,10 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         256 * 1024,
     ),
     cli_read("novel.review_issue.get", "novel.review_issue"),
+    DomainOperationDef {
+        interfaces: &[Interface::Cli, Interface::Mcp],
+        ..cli_read("novel.review_workflow.get", "novel.review_issue")
+    },
     cli_write("novel.review_issue.save", "novel.review_issue", 256 * 1024),
     cli_read("novel.review_issue.delete_impact", "novel.review_issue"),
     cli_write(

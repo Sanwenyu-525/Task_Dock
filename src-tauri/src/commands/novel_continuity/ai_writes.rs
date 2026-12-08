@@ -32,6 +32,12 @@ pub fn ai_import_in_conn(
     expected: Option<i64>,
     actor: &Principal,
 ) -> AppResult<NovelContinuityRunResult> {
+    if conn.is_autocommit() {
+        return Err(AppError::Validation("AI 建议导入必须在写事务内执行".into()));
+    }
+    if actor.read_only {
+        return Err(AppError::Forbidden("只读主体不能导入连续性建议".into()));
+    }
     if candidates.is_empty() {
         return Err(AppError::Validation("至少提供一条 AI 建议".into()));
     }
@@ -125,6 +131,13 @@ pub fn ai_import_in_conn(
         ended_at,
         created_at: started_at,
     };
+    let matched = normalized
+        .iter()
+        .map(|row| row.fingerprint.clone())
+        .collect();
+    observations::record_check_observations(
+        conn, project_id, &run, &matched, &matched, &data, actor,
+    )?;
     touch_continuity(conn, project_id, actor)?;
     Ok(NovelContinuityRunResult {
         run,

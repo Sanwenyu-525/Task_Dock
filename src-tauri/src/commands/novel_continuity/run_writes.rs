@@ -40,6 +40,12 @@ pub fn continuity_run_in_conn(
     expected: Option<i64>,
     actor: &Principal,
 ) -> AppResult<NovelContinuityRunResult> {
+    if conn.is_autocommit() {
+        return Err(AppError::Validation("连续性检查必须在写事务内执行".into()));
+    }
+    if actor.read_only {
+        return Err(AppError::Forbidden("只读主体不能运行连续性检查".into()));
+    }
     let scope_kind = validate_enum(scope_kind, "检查范围", CONTINUITY_SCOPES)?;
     let scope_id = normalize_optional_id(scope_id.map(|value| value.to_string()));
     if scope_kind == "book" && scope_id.is_some() {
@@ -101,6 +107,7 @@ pub fn continuity_run_in_conn(
     }
 
     let mut stale_count = 0i64;
+    let mut versioned = matched.clone();
     let mut stmt = conn.prepare(
         "SELECT id, status, fingerprint, rule_id, scope_chapter_id, scope_scene_id
          FROM novel_continuity_findings WHERE project_id = ?1",
@@ -131,9 +138,9 @@ pub fn continuity_run_in_conn(
         {
             continue;
         }
-        stale_targets.push((id, status));
+        stale_targets.push((id, status, fp));
     }
-    for (finding_id, old_status) in stale_targets {
+    for (finding_id, old_status, fingerprint) in stale_targets {
         let before = finding_updated_at(conn, project_id, &finding_id)?;
         conn.execute(
             "UPDATE novel_continuity_findings
@@ -156,6 +163,7 @@ pub fn continuity_run_in_conn(
             &started_at,
         )?;
         note_finding_write(conn, &finding_id, &before, &started_at, None, actor)?;
+        versioned.insert(fingerprint);
         stale_count += 1;
     }
 
@@ -206,6 +214,9 @@ pub fn continuity_run_in_conn(
         ended_at,
         created_at: started_at,
     };
+    observations::record_check_observations(
+        conn, project_id, &run, &matched, &versioned, &data, actor,
+    )?;
     touch_continuity(conn, project_id, actor)?;
     Ok(NovelContinuityRunResult {
         run,

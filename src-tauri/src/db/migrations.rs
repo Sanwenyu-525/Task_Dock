@@ -192,6 +192,8 @@ impl MigrationTable {
                 table.push((150, include_str!("../commands/game_content/schema_execution.sql")));
                 table.push((151, include_str!("../commands/game_content/schema_character.sql")));
                 table.push((152, include_str!("../commands/novel_continuity/review_bridge/migration.sql")));
+                table.push((153, include_str!("../commands/novel_revisions/review_workflow/migration.sql")));
+                table.push((154, crate::commands::novel_continuity::CONTINUITY_OBSERVATIONS_SCHEMA));
                 table
             });
         TABLE.as_slice()

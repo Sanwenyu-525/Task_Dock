@@ -159,7 +159,8 @@ it("保存为已修复后仍展示同一问题、原因和历史，不被待处�
     { id: "h-fixed", projectId: "p1", findingId: "f1", fromStatus: "accepted", toStatus: "fixed", reason: "已经补齐实际位置", changedAt: "2026-12-06T10:00:00Z" },
   ] })], 8));
   fireEvent.click(screen.getByRole("button", { name: "标记已修复" }));
-  await screen.findByText(/已修复为终态/);
+  await screen.findByText(/已修复状态会保留；再次检出不会自动重开/);
+  expect(screen.getByRole("button", { name: "重新打开" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: finding().title })).toBeTruthy();
   expect(screen.getByRole("button", { name: "全部" }).getAttribute("aria-pressed")).toBe("true");
   expect(within(screen.getByRole("region", { name: "状态历史" })).getByText(/已经补齐实际位置/)).toBeTruthy();

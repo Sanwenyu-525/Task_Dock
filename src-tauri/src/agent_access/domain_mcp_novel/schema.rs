@@ -50,6 +50,29 @@ pub(super) fn schema_for(op_id: &str) -> Option<Value> {
             })),
             &["project_id"],
         ),
+        "novel.review_workflow.get" => (
+            json!({
+                "project_id": project_prop(),
+                "issue_id": str_prop("审校问题 ID", 128),
+            }),
+            &["project_id", "issue_id"],
+        ),
+        "novel.continuity_observation.list" => (
+            json!({
+                "project_id": project_prop(),
+                "finding_id": str_prop("连续性发现 ID", 128),
+                "limit": int_prop("每页条目，默认 20，最大 100", 1, Some(100)),
+                "offset": int_prop("分页起点，默认 0", 0, Some(i64::from(u32::MAX))),
+            }),
+            &["project_id", "finding_id"],
+        ),
+        "novel.continuity_observation.get" => (
+            json!({
+                "project_id": project_prop(),
+                "observation_id": str_prop("连续性观察 ID", 128),
+            }),
+            &["project_id", "observation_id"],
+        ),
         _ => return review_bridge::schema_for(op_id),
     };
     Some(super::super::schema(props, required))

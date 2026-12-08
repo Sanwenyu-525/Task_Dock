@@ -1,7 +1,13 @@
 import { creativeInvoke } from "../ipc";
-import type { ContinuityScope, ContinuityStatus, NovelContinuityRunResult, NovelContinuitySnapshot } from "./continuity";
+import type { ContinuityScope, ContinuityStatus, NovelContinuityObservationPage, NovelContinuityRunResult, NovelContinuitySnapshot } from "./continuity";
 export function novelContinuitySnapshot(projectId: string) {
   return creativeInvoke<NovelContinuitySnapshot>("novel_continuity_snapshot", { projectId });
+}
+
+export function novelContinuityObservationsList({ projectId, findingId, limit = 20, offset = 0 }: {
+  projectId: string; findingId: string; limit?: number; offset?: number;
+}) {
+  return creativeInvoke<NovelContinuityObservationPage>("novel_continuity_observations_list", { projectId, findingId, limit, offset });
 }
 
 export type ContinuityFindingDeletePreview = {

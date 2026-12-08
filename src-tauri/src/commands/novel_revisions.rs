@@ -423,18 +423,6 @@ fn default_issue_source() -> String {
     "human".into()
 }
 
-#[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct NovelReviewHistoryEntry {
-    pub id: String,
-    pub project_id: String,
-    pub issue_id: String,
-    pub from_status: String,
-    pub to_status: String,
-    pub reason: String,
-    pub changed_at: String,
-}
-
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelReviewSummary {
@@ -637,6 +625,9 @@ mod review_issue_writes;
 pub use review_issue_writes::*;
 mod review_references;
 pub use review_references::*;
+mod review_workflow;
+pub use review_workflow::*;
+pub mod review_workflow_ipc;
 
 // ── 审校轮次与问题 ───────────────────────────────────────────────────
 
