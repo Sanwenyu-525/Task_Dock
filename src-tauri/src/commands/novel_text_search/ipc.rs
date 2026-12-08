@@ -6,7 +6,8 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::{
-    search_document_impl, search_impl, ManuscriptFilter, SearchDocument, SearchPage, SearchScope,
+    search_document_impl, search_with_external_root_impl, ManuscriptFilter, SearchDocument,
+    SearchPage, SearchScope,
 };
 
 #[tauri::command]
@@ -19,10 +20,11 @@ pub async fn novel_text_search(
     cursor: Option<String>,
     limit: Option<u32>,
     manuscript_filter: Option<ManuscriptFilter>,
+    external_root_id: Option<String>,
 ) -> AppResult<SearchPage> {
     let db = Arc::clone(db.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        search_impl(
+        search_with_external_root_impl(
             &db,
             &project_id,
             &query,
@@ -30,6 +32,7 @@ pub async fn novel_text_search(
             cursor.as_deref(),
             limit,
             manuscript_filter.as_ref(),
+            external_root_id.as_deref(),
         )
     })
     .await

@@ -4,6 +4,7 @@ use crate::commands::project_workspace::{
 };
 use rusqlite::{params, Connection};
 
+mod external;
 mod filter;
 
 static SEARCH_TEST_GATE: Mutex<()> = Mutex::new(());
@@ -170,6 +171,9 @@ fn contentless_index_does_not_copy_body_and_rebind_removes_old_source() {
         volume_id: None,
         volume_title: None,
         link_id: None,
+        source_path: None,
+        source_root_name: None,
+        source_root_id: None,
     };
     index::put(
         &tx,

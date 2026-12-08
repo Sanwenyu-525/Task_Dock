@@ -97,8 +97,8 @@ export function useNovelSourceScan({
 
   return {
     scan, scanning, scanBusy: pending === key, refreshScan,
-    startScan: async () => {
-      if (rootId && !scanning) await run(async () => (await novelSourceScanStart(projectId, rootId, "incremental")).scan, true);
+    startScan: async (mode: "incremental" | "verify" = "incremental") => {
+      if (rootId && !scanning) await run(async () => (await novelSourceScanStart(projectId, rootId, mode)).scan, true);
     },
     cancelScan: async () => {
       if (scanId && scanning) await run(() => novelSourceScanCancel(projectId, scanId), false);

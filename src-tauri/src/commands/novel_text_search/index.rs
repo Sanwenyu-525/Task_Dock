@@ -94,7 +94,10 @@ pub(super) fn reconcile(
     let mut stamps = HashMap::new();
     for (rowid, key, stamp) in rows {
         let chapter = key.starts_with("chapter:");
-        if (scope == SearchScope::Manuscript && !chapter)
+        let external = key.starts_with("external:");
+        if (scope == SearchScope::External && !external)
+            || (scope != SearchScope::External && external)
+            || (scope == SearchScope::Manuscript && !chapter)
             || (scope == SearchScope::Materials && chapter)
         {
             continue;
@@ -167,13 +170,16 @@ pub(super) fn candidates(
          JOIN documents d ON d.rowid=f.rowid
          {selected_join}
          WHERE {table} MATCH ?1 AND d.project_id=?2
-         AND (?4='all' OR (?4='manuscript' AND d.source_key LIKE 'chapter:%')
-              OR (?4='materials' AND d.source_key NOT LIKE 'chapter:%')) LIMIT ?3"
+         AND ((?4='all' AND d.source_key NOT LIKE 'external:%')
+              OR (?4='manuscript' AND d.source_key LIKE 'chapter:%')
+              OR (?4='materials' AND (d.source_key LIKE 'note:%' OR d.source_key LIKE 'document:%'))
+              OR (?4='external' AND d.source_key LIKE 'external:%')) LIMIT ?3"
     ))?;
     let scope = match scope {
         SearchScope::All => "all",
         SearchScope::Manuscript => "manuscript",
         SearchScope::Materials => "materials",
+        SearchScope::External => "external",
     };
     let rows = stmt.query_map(
         params![phrase, project, super::MAX_DOCUMENTS + 1, scope],

@@ -27,6 +27,7 @@ it("扫描启动期间关闭后可以重开并取消同一任务", async () => {
 
   let starting!: Promise<void>;
   act(() => { starting = hook.result.current.startScan(); });
+  expect(api.novelSourceScanStart).toHaveBeenCalledExactlyOnceWith("p", rootId, "incremental");
   expect(hook.result.current.scanBusy).toBe(true);
   hook.rerender({ ...props, open: false });
   await act(async () => { accepted({ scan: running }); await starting; });
@@ -39,6 +40,15 @@ it("扫描启动期间关闭后可以重开并取消同一任务", async () => {
   expect(api.novelSourceScanCancel).toHaveBeenCalledWith("p", "scan-a");
   expect(hook.result.current.scanning).toBe(false);
   expect(props.onSettled).toHaveBeenCalledExactlyOnceWith(cancelled);
+});
+
+it("重新核验请求按文件内容重新读取当前目录", async () => {
+  const verified = { ...running, status: "succeeded" };
+  api.novelSourceScanStart.mockResolvedValueOnce({ scan: verified });
+  const hook = renderHook(useNovelSourceScan, { initialProps: props });
+  await act(() => hook.result.current.startScan("verify"));
+  expect(api.novelSourceScanStart).toHaveBeenCalledExactlyOnceWith("p", rootId, "verify");
+  expect(props.onSettled).toHaveBeenCalledExactlyOnceWith(verified);
 });
 
 it("重读可发现 CLI 扫描，切换来源时不会显示上一根的迟到结果", async () => {

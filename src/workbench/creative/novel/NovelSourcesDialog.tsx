@@ -4,7 +4,7 @@
 //! 归档项目仍可浏览与预览，但扫描/导入/冲突解决按钮全部禁用；所有写操作由后端
 //! 再次按 `kind=novel + status=active` 门禁，前端禁用不是唯一防线。
 
-import { ArrowRight, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, Loader2, Search, ShieldAlert } from "lucide-react";
 import { useId, useRef } from "react";
 
 import { ConfirmDialog, Dialog, Select, type SelectOption } from "../../../components/ui";
@@ -32,6 +32,7 @@ export interface NovelSourcesDialogProps {
   onNotice: (tone: NoticeTone, message: string) => void;
   /** 导入/冲突采用来源后，父级重读章节目录与当前正文。 */
   onImported?: () => void;
+  onSearchExternal?: () => void;
 }
 
 export function NovelSourcesDialog({
@@ -42,6 +43,7 @@ export function NovelSourcesDialog({
   onClose,
   onNotice,
   onImported,
+  onSearchExternal,
 }: NovelSourcesDialogProps) {
   const c = useNovelSources({ open, projectId, archived, onNotice, onImported });
   const conflictsRef = useRef<HTMLElement>(null);
@@ -80,6 +82,11 @@ export function NovelSourcesDialog({
               )}
             </span>
             <span className="novel-sources-foot-actions">
+              {onSearchExternal && (
+                <button type="button" className="ws-btn ws-btn-quiet" onClick={onSearchExternal}>
+                  <Search size={14} aria-hidden="true" /> 搜索原件
+                </button>
+              )}
               <button type="button" className="ws-btn ws-btn-quiet" onClick={onClose}>
                 关闭
               </button>
@@ -110,6 +117,7 @@ export function NovelSourcesDialog({
             onSelectRoot={c.setActiveRootId}
             onAddRoot={() => void c.addRoot()}
             onStartScan={() => void c.startScan()}
+            onVerify={() => void c.startScan("verify")}
             onCancelScan={() => void c.cancelScan()}
             onRequestDelete={c.setRootToDelete}
             onClearError={() => c.setError(null)}

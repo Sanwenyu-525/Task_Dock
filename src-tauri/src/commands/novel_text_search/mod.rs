@@ -1,4 +1,4 @@
-//! Project-scoped body search. Indexing is lazy and bounded; no source files are read.
+//! Project-scoped search. External originals have a separate, guarded and bounded read path.
 use crate::commands::project_workspace::content_sha256;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 mod evidence;
+mod external;
 mod index;
 pub mod ipc;
 mod source;
@@ -62,7 +63,41 @@ pub fn search_impl(
     limit: Option<u32>,
     manuscript_filter: Option<&ManuscriptFilter>,
 ) -> AppResult<SearchPage> {
+    search_with_external_root_impl(
+        db,
+        project,
+        query,
+        scope,
+        cursor,
+        limit,
+        manuscript_filter,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn search_with_external_root_impl(
+    db: &Db,
+    project: &str,
+    query: &str,
+    scope: SearchScope,
+    cursor: Option<&str>,
+    limit: Option<u32>,
+    manuscript_filter: Option<&ManuscriptFilter>,
+    external_root_id: Option<&str>,
+) -> AppResult<SearchPage> {
     validate_id(project)?;
+    if let Some(root) = external_root_id {
+        validate_id(root)?;
+        if scope != SearchScope::External {
+            return Err(AppError::Validation(
+                "来源根限制仅可用于外部原件搜索".into(),
+            ));
+        }
+    }
+    if scope == SearchScope::External && manuscript_filter.is_some() {
+        return Err(AppError::Validation("卷章限制仅可用于正文搜索".into()));
+    }
     let query = query.trim();
     if query.is_empty() || query.chars().count() > 128 || query.contains('\0') {
         return Err(AppError::Validation("搜索词须为 1 至 128 个字符".into()));
@@ -76,6 +111,9 @@ pub fn search_impl(
                 .map_err(|_| AppError::Validation("全文搜索分页标记非法".into()))
         })
         .transpose()?;
+    if scope == SearchScope::External {
+        return external::search(db, project, query, cursor, limit, external_root_id);
+    }
     let _gate = INDEX_GATE
         .try_lock()
         .map_err(|_| AppError::Overloaded("另一项全文搜索正在处理，请稍后重试".into()))?;

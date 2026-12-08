@@ -59,6 +59,7 @@ const runningScan: NovelSourceScanRun = {
 function renderToolbar(overrides: Partial<ComponentProps<typeof NovelSourcesToolbar>> = {}) {
   const onAddRoot = vi.fn();
   const onStartScan = vi.fn();
+  const onVerify = vi.fn();
   render(
     <NovelSourcesToolbar
       roots={[root]}
@@ -73,13 +74,14 @@ function renderToolbar(overrides: Partial<ComponentProps<typeof NovelSourcesTool
       onSelectRoot={vi.fn()}
       onAddRoot={onAddRoot}
       onStartScan={onStartScan}
+      onVerify={onVerify}
       onCancelScan={vi.fn()}
       onRequestDelete={vi.fn()}
       onClearError={vi.fn()}
       {...overrides}
     />,
   );
-  return { onAddRoot, onStartScan };
+  return { onAddRoot, onStartScan, onVerify };
 }
 
 function button(name: string | RegExp): HTMLButtonElement {
@@ -88,17 +90,20 @@ function button(name: string | RegExp): HTMLButtonElement {
 
 describe("NovelSourcesToolbar", () => {
   it("有待扫描目录时允许添加与扫描，并展示目录统计", () => {
-    const { onStartScan } = renderToolbar();
+    const { onStartScan, onVerify } = renderToolbar();
     expect((screen.getByLabelText("选择来源目录") as HTMLSelectElement).value).toBe("root-1");
     expect(screen.getByText(/12 个文件/)).toBeTruthy();
     expect(button(/添加目录/).disabled).toBe(false);
     fireEvent.click(button(/扫描/));
     expect(onStartScan).toHaveBeenCalledTimes(1);
+    fireEvent.click(button("重新核验"));
+    expect(onVerify).toHaveBeenCalledTimes(1);
   });
 
   it("扫描进行中禁用扫描并显示取消", () => {
     renderToolbar({ scanning: true, scanBusy: true, scan: runningScan });
     expect(button(/扫描/).disabled).toBe(true);
+    expect(button("重新核验").disabled).toBe(true);
     expect(button(/取消/).disabled).toBe(false);
     expect(screen.getByRole("status").textContent).toContain("扫描中：3 个文件");
   });
@@ -108,6 +113,7 @@ describe("NovelSourcesToolbar", () => {
     expect((screen.getByLabelText("选择来源目录") as HTMLSelectElement).disabled).toBe(false);
     expect(button(/添加目录/).disabled).toBe(true);
     expect(button(/扫描/).disabled).toBe(true);
+    expect(button("重新核验").disabled).toBe(true);
     expect(button("解除来源目录").disabled).toBe(true);
     expect(screen.getByText(/项目已归档：可以浏览目录/)).toBeTruthy();
   });

@@ -28,6 +28,7 @@ export interface NovelSourcesToolbarProps {
   onSelectRoot: (id: string | null) => void;
   onAddRoot: () => void;
   onStartScan: () => void;
+  onVerify: () => void;
   onCancelScan: () => void;
   onRequestDelete: (root: NovelSourceRoot) => void;
   onClearError: () => void;
@@ -46,6 +47,7 @@ export function NovelSourcesToolbar({
   onSelectRoot,
   onAddRoot,
   onStartScan,
+  onVerify,
   onCancelScan,
   onRequestDelete,
   onClearError,
@@ -80,6 +82,10 @@ export function NovelSourcesToolbar({
         >
           {scanning ? <Loader2 size={12} className="ws-spin" /> : <RefreshCw size={12} />}
           扫描
+        </button>
+        <button type="button" className="ws-btn" disabled={!activeRoot || archived || scanning || scanBusy}
+          data-tip="重新读取当前目录内容，查找被保留了修改时间的改动" onClick={onVerify}>
+          重新核验
         </button>
         {scanning && (
           <button type="button" className="ws-btn ws-btn-quiet" onClick={onCancelScan}>

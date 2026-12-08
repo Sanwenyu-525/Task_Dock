@@ -21,7 +21,7 @@ interface Props {
   flushBeforeSearch?: NovelTextSearchDialogProps["flushBeforeSearch"];
 }
 
-/** 卷章目录标题、统计和操作；来源窗口的开关状态只属于这个入口。 */
+/** 卷章目录标题、统计和操作。 */
 export function ManuscriptDirectoryHeader({
   projectId,
   archived,
@@ -37,8 +37,7 @@ export function ManuscriptDirectoryHeader({
   onOpenTextSearchHit,
   flushBeforeSearch,
 }: Props) {
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [dialog, setDialog] = useState<"sources" | "search" | "external-search" | null>(null);
   const manuscriptDirectory = useMemo(() => ({ volumes, chapters }), [volumes, chapters]);
 
   return (
@@ -51,7 +50,7 @@ export function ManuscriptDirectoryHeader({
           </span>
         </div>
         <button type="button" className="ws-btn ws-btn-quiet" aria-label="全文搜索"
-          data-tip="搜索正文与本书资料" onClick={() => setSearchOpen(true)}>
+          data-tip="搜索正文、本书资料和外部原件" onClick={() => setDialog("search")}>
           <Search size={15} aria-hidden="true" />
         </button>
         <button
@@ -59,7 +58,7 @@ export function ManuscriptDirectoryHeader({
           className="ws-btn ws-btn-quiet"
           aria-label="外部资料"
           data-tip="扫描并导入本机 TXT / Markdown"
-          onClick={() => setSourcesOpen(true)}
+          onClick={() => setDialog("sources")}
         >
           <FolderOpen size={15} aria-hidden="true" />
         </button>
@@ -78,17 +77,20 @@ export function ManuscriptDirectoryHeader({
       </div>
       <NovelSourcesDialog
         key={`${projectId}:novel-sources`}
-        open={sourcesOpen}
+        open={dialog === "sources"}
         projectId={projectId}
         volumes={volumes}
         archived={archived}
-        onClose={() => setSourcesOpen(false)}
+        onClose={() => setDialog(null)}
         onNotice={onNotice}
         onImported={onImported}
+        onSearchExternal={() => setDialog("external-search")}
       />
-      <NovelTextSearchDialog key={`${projectId}:text-search`} open={searchOpen} projectId={projectId}
+      <NovelTextSearchDialog key={`${projectId}:text-search`} open={dialog === "search" || dialog === "external-search"} projectId={projectId}
         manuscriptDirectory={manuscriptDirectory}
-        onClose={() => setSearchOpen(false)} onOpenTextSearchHit={onOpenTextSearchHit} flushBeforeSearch={flushBeforeSearch} />
+        initialScope={dialog === "external-search" ? "external" : "all"}
+        onOpenExternalSources={() => setDialog("sources")}
+        onClose={() => setDialog(null)} onOpenTextSearchHit={onOpenTextSearchHit} flushBeforeSearch={flushBeforeSearch} />
     </>
   );
 }

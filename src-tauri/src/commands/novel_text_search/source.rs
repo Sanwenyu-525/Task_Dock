@@ -1,4 +1,4 @@
-//! Source reads share one main-database snapshot; no paths or files are opened.
+//! 正文与资料复用主库快照；external 只走已扫描文件的授权句柄读取。
 use super::{ManuscriptFilter, SearchDocument, SearchScope, MAX_DOCUMENTS};
 use crate::capability::knowledge::project_doc_visibility;
 use crate::commands::novel_workspace::ensure_novel_project;
@@ -19,6 +19,9 @@ pub(super) struct Source {
     pub volume_id: Option<String>,
     pub volume_title: Option<String>,
     pub link_id: Option<String>,
+    pub source_path: Option<String>,
+    pub source_root_name: Option<String>,
+    pub source_root_id: Option<String>,
 }
 
 fn select(
@@ -70,6 +73,9 @@ pub(super) fn list(
     manuscript_filter: Option<&ManuscriptFilter>,
 ) -> AppResult<Vec<Source>> {
     ensure_novel_project(conn, project, false)?;
+    if scope == SearchScope::External {
+        return Err(AppError::Validation("外部原件须使用独立检索流程".into()));
+    }
     let target = match manuscript_filter {
         Some(_) if scope != SearchScope::Manuscript => {
             return Err(AppError::Validation("卷章限制仅可用于正文搜索".into()));
@@ -106,6 +112,9 @@ pub(super) fn list(
                 volume_id: r.get(4)?,
                 volume_title: r.get(5)?,
                 link_id: r.get(6)?,
+                source_path: None,
+                source_root_name: None,
+                source_root_id: None,
             })
         })?;
         for row in rows {
@@ -127,6 +136,25 @@ pub(super) fn read(
     id: &str,
 ) -> AppResult<SearchDocument> {
     ensure_novel_project(conn, project, false)?;
+    if kind == "external" {
+        let source =
+            crate::commands::novel_sources::guarded_read::read_scanned_in_conn(conn, project, id)?;
+        return Ok(SearchDocument {
+            project_id: project.into(),
+            kind: kind.into(),
+            id: id.into(),
+            title: std::path::Path::new(&source.relative_path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            content: source.content.text,
+            content_hash: source.content.hash,
+            volume_id: None,
+            source_path: Some(source.relative_path),
+            source_root_name: Some(source.root_name),
+            source_root_id: Some(source.root_id),
+        });
+    }
     let (title, content, volume_id): (String, String, Option<String>) = conn
         .query_row(&select(kind, true, None)?, params![project, id, 1], |r| {
             Ok((r.get(1)?, r.get(7)?, r.get(4)?))
@@ -151,5 +179,8 @@ pub(super) fn read(
         content_hash: content_sha256(&content),
         content,
         volume_id,
+        source_path: None,
+        source_root_name: None,
+        source_root_id: None,
     })
 }

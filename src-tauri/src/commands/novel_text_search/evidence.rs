@@ -54,5 +54,8 @@ pub(super) fn hit(source: &Source, hash: &str, query: &str, evidence: Evidence) 
         note_id: (source.kind == "note").then(|| source.id.clone()),
         document_id: (source.kind == "document").then(|| source.id.clone()),
         link_id: source.link_id.clone(),
+        source_path: source.source_path.clone(),
+        source_root_name: source.source_root_name.clone(),
+        source_root_id: source.source_root_id.clone(),
     }
 }

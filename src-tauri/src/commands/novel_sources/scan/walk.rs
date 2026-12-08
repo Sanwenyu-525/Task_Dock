@@ -82,6 +82,17 @@ pub(super) fn walk(
                 counters.files_skipped += 1;
                 continue;
             }
+            let metadata = match fs::symlink_metadata(&path) {
+                Ok(metadata) => metadata,
+                Err(_) => {
+                    counters.files_failed += 1;
+                    continue;
+                }
+            };
+            if crate::shelf::is_reparse_point(&metadata) {
+                counters.files_skipped += 1;
+                continue;
+            }
             if file_type.is_dir() {
                 if !root.recursive {
                     counters.files_skipped += 1;
@@ -110,13 +121,6 @@ pub(super) fn walk(
                 counters.files_skipped += 1;
                 continue;
             }
-            let metadata = match entry.metadata() {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    counters.files_failed += 1;
-                    continue;
-                }
-            };
             let size_bytes = metadata.len();
             if size_bytes > MAX_SOURCE_FILE_BYTES {
                 counters.files_failed += 1;
@@ -128,6 +132,7 @@ pub(super) fn walk(
                 ext,
                 size_bytes,
                 modified_ms: metadata.modified().ok().and_then(system_time_ms),
+                file_identity: None,
             });
         }
     }

@@ -85,7 +85,7 @@ export interface NovelSourcesController {
   addBusy: boolean;
   canImport: boolean;
   addRoot: () => Promise<void>;
-  startScan: () => Promise<void>;
+  startScan: (mode?: "incremental" | "verify") => Promise<void>;
   cancelScan: () => Promise<void>;
   openPreview: (file: NovelSourceFile) => void;
   buildPlan: () => Promise<void>;

@@ -76,7 +76,7 @@ pub(super) fn scan_inner(
     )> = Vec::new();
     let mut hash_seen: HashMap<String, String> = HashMap::new();
 
-    for file in walked {
+    for mut file in walked {
         cancellation.checkpoint()?;
         if counters.files_seen as usize >= MAX_SOURCE_FILES || started.elapsed() > MAX_SCAN_DURATION
         {
@@ -91,16 +91,31 @@ pub(super) fn scan_inner(
         let mut error_code: Option<String> = None;
         let mut content_hash: Option<String> = None;
 
+        // Even an incremental scan verifies the same open object. Legacy rows without
+        // an identity are re-read on the next default scan, never silently trusted.
+        let opened = super::super::guarded_read::open_source(&root_path, &file.relative_path);
+        if let Ok(opened) = &opened {
+            file.file_identity = Some(opened.identity.clone());
+            file.size_bytes = opened.size;
+            file.modified_ms = opened.modified_ms;
+        }
+
         let unchanged = previous
             .as_ref()
             .map(|row| {
                 row.size_bytes == file.size_bytes as i64
                     && row.modified_ms == file.modified_ms
                     && row.content_hash.is_some()
+                    && row.file_identity.is_some()
+                    && row.file_identity == file.file_identity
             })
             .unwrap_or(false);
 
-        if mode == "incremental" && unchanged {
+        if let Err(error) = &opened {
+            parse_status = "unreadable".into();
+            error_code = Some(error_code_for_read(error));
+            counters.files_failed += 1;
+        } else if mode == "incremental" && unchanged {
             counters.files_unchanged += 1;
             let row = previous.as_ref().unwrap();
             content_hash = row.content_hash.clone();
@@ -118,7 +133,7 @@ pub(super) fn scan_inner(
                 counters.budget_exceeded = true;
                 break;
             }
-            match read_and_hash(&file.absolute_path, cancel, &mut counters.bytes_read) {
+            match read_and_hash(opened.unwrap(), cancel, &mut counters.bytes_read) {
                 Ok((hash, _encoding)) => {
                     content_hash = Some(hash.clone());
                     if let Some(previous_hash) =

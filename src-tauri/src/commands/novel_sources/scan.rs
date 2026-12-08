@@ -44,6 +44,7 @@ struct WalkedFile {
     ext: String,
     size_bytes: u64,
     modified_ms: Option<i64>,
+    file_identity: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -54,6 +55,7 @@ struct ExistingFile {
     modified_ms: Option<i64>,
     content_hash: Option<String>,
     parse_status: String,
+    file_identity: Option<String>,
 }
 
 #[derive(Debug, Default)]

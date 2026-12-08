@@ -24,6 +24,7 @@ pub(crate) mod conflict;
 mod decode;
 pub(crate) mod files;
 mod gate;
+pub(crate) mod guarded_read;
 pub(crate) mod import;
 mod read;
 pub(crate) mod root;

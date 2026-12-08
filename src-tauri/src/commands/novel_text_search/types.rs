@@ -6,6 +6,7 @@ pub enum SearchScope {
     All,
     Manuscript,
     Materials,
+    External,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -40,6 +41,9 @@ pub struct SearchHit {
     pub note_id: Option<String>,
     pub document_id: Option<String>,
     pub link_id: Option<String>,
+    pub source_path: Option<String>,
+    pub source_root_name: Option<String>,
+    pub source_root_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -66,6 +70,9 @@ pub struct SearchDocument {
     pub content: String,
     pub content_hash: String,
     pub volume_id: Option<String>,
+    pub source_path: Option<String>,
+    pub source_root_name: Option<String>,
+    pub source_root_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

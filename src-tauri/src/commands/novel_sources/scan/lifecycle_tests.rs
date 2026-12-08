@@ -191,6 +191,7 @@ fn persistent_cancellation_stops_checkpoints_and_rolls_back_pending_rows() {
 
     let mut rows = vec![(
         WalkedFile {
+            file_identity: None,
             absolute_path: fixture.dir.join("source/late.txt"),
             relative_path: "late.txt".into(),
             file_name: "late.txt".into(),

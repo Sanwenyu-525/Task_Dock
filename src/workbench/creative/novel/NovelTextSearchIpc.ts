@@ -1,7 +1,7 @@
 import { creativeInvoke } from "../ipc";
 
-export type NovelTextSearchScope = "all" | "manuscript" | "materials";
-export type NovelTextSearchKind = "chapter" | "note" | "document";
+export type NovelTextSearchScope = "all" | "manuscript" | "materials" | "external";
+export type NovelTextSearchKind = "chapter" | "note" | "document" | "external";
 export type NovelTextSearchManuscriptFilter =
   | { kind: "volume"; volumeId: string }
   | { kind: "unfiled" }
@@ -22,6 +22,9 @@ export interface NovelTextSearchHit {
   noteId: string | null;
   documentId: string | null;
   linkId: string | null;
+  sourcePath?: string | null;
+  sourceRootName?: string | null;
+  sourceRootId?: string | null;
 }
 
 export interface NovelTextSearchPage {
@@ -44,14 +47,18 @@ export interface NovelTextSearchSource {
   content: string;
   contentHash: string;
   volumeId?: string | null;
+  sourcePath?: string | null;
+  sourceRootName?: string | null;
+  sourceRootId?: string | null;
 }
 
 /** 创作命令沿用受控 creativeInvoke 出口；组件不直接调用 Tauri。 */
 export function novelTextSearch(projectId: string, query: string, scope: NovelTextSearchScope,
-  cursor: string | null = null, manuscriptFilter?: NovelTextSearchManuscriptFilter) {
+  cursor: string | null = null, manuscriptFilter?: NovelTextSearchManuscriptFilter, externalRootId?: string) {
   return creativeInvoke<NovelTextSearchPage>("novel_text_search", {
     projectId, query, scope: manuscriptFilter ? "manuscript" : scope, cursor, limit: 30,
     ...(manuscriptFilter ? { manuscriptFilter } : {}),
+    ...(scope === "external" && !manuscriptFilter && externalRootId ? { externalRootId } : {}),
   });
 }
 
