@@ -192,7 +192,41 @@ function volumeWords(label: string) {
   return section.querySelector(".manuscript-volume-head-sub .manuscript-count")?.textContent?.trim() ?? null;
 }
 
-describe("NovelManuscriptPanel · 卷章目录搜索", () => {
+describe("NovelManuscriptPanel · 卷章目录", () => {
+  it("卷章操作在更多菜单中，行内只保留一致的入口", async () => {
+    await renderPanel();
+    await ready();
+
+    expect(screen.queryByRole("button", { name: `重命名章节「${selectedTitle}」` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `上移章节「${selectedTitle}」` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `下移章节「${selectedTitle}」` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `删除章节「${selectedTitle}」` })).toBeNull();
+
+    const chapterLabel = `章节「${selectedTitle}」更多操作`;
+    const volume = screen.getByRole("region", { name: VOLUME_TITLES[0] });
+    const chapterMenuButton = within(volume).getByRole("button", { name: chapterLabel });
+    expect(chapterMenuButton.getAttribute("aria-haspopup")).toBe("menu");
+    fireEvent.click(chapterMenuButton);
+    const chapterMenu = await screen.findByRole("menu", { name: chapterLabel });
+    expect(within(chapterMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "重命名",
+      "上移一位",
+      "下移一位",
+      "移动章节…",
+      "删除章节",
+    ]);
+
+    const volumeLabel = `卷「${VOLUME_TITLES[0]}」更多操作`;
+    fireEvent.click(screen.getByRole("button", { name: volumeLabel }));
+    const volumeMenu = await screen.findByRole("menu", { name: volumeLabel });
+    expect(within(volumeMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "重命名卷",
+      "上移一卷",
+      "下移一卷",
+      "删除卷及章节",
+    ]);
+  });
+
   it("章名命中只显示匹配章节，卷字数仍按完整卷统计 6000", async () => {
     await renderPanel();
     await ready();

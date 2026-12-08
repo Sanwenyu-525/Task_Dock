@@ -362,6 +362,7 @@ pub fn novel_chapter_delete(
 #[cfg(test)]
 mod tests;
 
+pub mod chapter_move;
 mod chapter_placement;
 pub use chapter_placement::*;
 

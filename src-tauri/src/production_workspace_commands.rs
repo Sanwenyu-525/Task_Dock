@@ -9,6 +9,8 @@ macro_rules! with_production_workspace_commands {
             commands::novel_story_planning::brief_references::novel_outline_brief_refs_list,
             commands::novel_story_planning::brief_references::novel_outline_brief_refs_save,
             commands::novel_story_planning::outline_progress::novel_outline_progress_read,
+            commands::project_workspace::chapter_move::novel_chapter_move_preview,
+            commands::project_workspace::chapter_move::novel_chapter_move_apply,
             commands::novel_sources::novel_source_limits,
             commands::novel_sources::novel_source_root_list,
             commands::novel_sources::novel_source_root_save,

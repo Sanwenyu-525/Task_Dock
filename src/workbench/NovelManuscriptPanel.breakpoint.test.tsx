@@ -6,7 +6,7 @@
 //! 目标：CSS 服从 React 的实测有效宽度，初次进入窄档默认收起；
 //! ResizeObserver 重复回调不覆盖用户手动开关；抽屉开合不卸载资料面板 / textarea。
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -342,36 +342,6 @@ describe("NovelManuscriptPanel · 统一停靠工作台交互", () => {
     expect(screen.queryByRole("button", { name: "展开卷章目录" })).toBeNull();
   });
 
-  it("章节操作统一收进更多菜单，行内不再暴露多个图标按钮", async () => {
-    renderPanel();
-    await ready();
-
-    expect(screen.queryByRole("button", { name: "重命名章节「第一章」" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "上移章节「第一章」" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "下移章节「第一章」" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "删除章节「第一章」" })).toBeNull();
-
-    const chapterMenuButton = screen.getByRole("button", { name: "章节「第一章」更多操作" });
-    expect(chapterMenuButton.getAttribute("aria-haspopup")).toBe("menu");
-    fireEvent.click(chapterMenuButton);
-    const chapterMenu = await screen.findByRole("menu", { name: "章节「第一章」更多操作" });
-    expect(within(chapterMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "重命名",
-      "上移一位",
-      "下移一位",
-      "删除章节",
-    ]);
-
-    const volumeMenuButton = screen.getByRole("button", { name: "卷「第一卷」更多操作" });
-    fireEvent.click(volumeMenuButton);
-    const volumeMenu = await screen.findByRole("menu", { name: "卷「第一卷」更多操作" });
-    expect(within(volumeMenu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "重命名卷",
-      "上移一卷",
-      "下移一卷",
-      "删除卷及章节",
-    ]);
-  });
 });
 
 describe("NovelManuscriptPanel · 专注退出状态恢复", () => {

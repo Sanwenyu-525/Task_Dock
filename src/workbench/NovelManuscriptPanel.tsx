@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import {
   AlertCircle,
   Archive,
+  ArrowRightLeft,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -39,6 +40,9 @@ import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type ManuscriptStructureDeletePreview } from "./manuscriptStructureDeletion";
 import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
+import { ManuscriptChapterMoveDialog } from "./creative/novel/ManuscriptChapterMoveDialog";
+import type { ManuscriptChapterMoveInput, ManuscriptChapterMoveResult } from "./creative/novel/manuscriptChapterMoveIpc";
+import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
 import { matchesChapterSearch, normalizeChapterSearch } from "./creative/novel/chapterTitleSearch";
 import "./creative/novel/manuscript.css";
 import "./manuscriptEditor.css";
@@ -214,6 +218,7 @@ export default function NovelManuscriptPanel({
   const [newVolumeTitle, setNewVolumeTitle] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const [chapterMove, setChapterMove] = useState<{ projectId: string; chapter: NovelChapterSummary; input?: ManuscriptChapterMoveInput } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   /** 删除前影响快照：「永久删除 / 保留但引用失效」两组计数；0 也作为可读行展示。 */
@@ -273,8 +278,6 @@ export default function NovelManuscriptPanel({
   /** 卷节点折叠只影响目录可见性，不改变章节数据与当前选中。 */
   const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(() => new Set());
   /** 拖拽中的章节与目标行：只做视觉反馈，真实排序在 drop 后一次提交。 */
-  const [draggingChapterId, setDraggingChapterId] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   /**
    * 正文列阅读宽度档位：comfort = 舒适（约 46 汉字/行），wide = 宽屏（占满编辑列）。
    * 只影响正文列最大宽度，不改变编辑器结构与保存状态机。
@@ -676,7 +679,7 @@ export default function NovelManuscriptPanel({
   }, [chapterLoading, loadTree, projectId]);
 
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, refreshSourceImport, draft !== savedRef.current || saveState === "saving" || saveState === "conflict" ||
-    busy || renaming !== null || deleteTarget !== null || newVolumeTitle.trim() !== "");
+    busy || renaming !== null || deleteTarget !== null || chapterMove !== null || newVolumeTitle.trim() !== "");
 
   // 项目切换：父级 selectProject 必须先 await flush，但这里仍做最后一道异步防线。
   // 在 flush 成功前保留旧项目的唯一草稿与界面状态；失败则保留原稿并提示，绝不先清空。
@@ -708,6 +711,7 @@ export default function NovelManuscriptPanel({
       setSaveState("idle");
       setRenaming(null);
       setDeleteTarget(null);
+      setChapterMove(null);
       setDeleteError(null);
       void loadTree();
     })();
@@ -1413,81 +1417,44 @@ export default function NovelManuscriptPanel({
     [sortedVolumes, projectId, runBusy, onNotice, loadTree, archived],
   );
 
-  /** 同一卷（或未分卷桶）内顺序落库：只在真正变化时调用，避免拖拽空提交。 */
-  const persistChapterOrder = useCallback(
-    async (rows: NovelChapterSummary[]) => {
-      await runBusy(async () => {
-        try {
-          const updated: NovelChapterSummary[] = [];
-          for (let i = 0; i < rows.length; i += 1) {
-            const row = rows[i];
-            if (row.sortOrder === i) {
-              updated.push(row);
-            } else {
-              const result = await novelChapterSave({
-                id: row.id,
-                projectId,
-                volumeId: row.volumeId,
-                title: row.title,
-                sortOrder: i,
-              });
-              updated.push({ ...row, sortOrder: result.chapter.sortOrder });
-            }
-          }
-          if (mountedRef.current) {
-            setChapters((prev) => {
-              const byId = new Map(updated.map((row) => [row.id, row]));
-              return prev.map((row) => byId.get(row.id) ?? row);
-            });
-          }
-        } catch (e) {
-          onNotice("error", `调整章节顺序失败：${errorMessage(e)}`);
-          await loadTree();
-        }
-      });
-    },
-    [projectId, runBusy, onNotice, loadTree],
-  );
+  async function requestChapterMove(item: NovelChapterSummary, target?: NovelChapterSummary, after = false) {
+    if (archived || busy || chapterLoading || item.id === target?.id) return;
+    if (!await flushRef.current() || !mountedRef.current ||
+        projectRef.current !== projectId || archivedRef.current) return;
+    setChapterMove({
+      projectId,
+      chapter: item,
+      input: target && {
+        chapterId: item.id,
+        destinationVolumeId: target.volumeId,
+        placement: { kind: after ? "after" : "before", chapterId: target.id },
+      },
+    });
+  }
 
-  const reorderChapters = useCallback(
-    async (chapterId: string, delta: number) => {
-      if (archived) return;
-      const item = chapters.find((c) => c.id === chapterId);
-      if (!item) return;
-      // 只调整同一卷（或未分卷桶）内顺序，跨卷移动不在 B1 范围。
-      const bucket = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
-      const index = bucket.findIndex((c) => c.id === chapterId);
-      const target = index + delta;
-      if (index < 0 || target < 0 || target >= bucket.length) return;
-      const rows = [...bucket];
-      const [moved] = rows.splice(index, 1);
-      rows.splice(target, 0, moved);
-      await persistChapterOrder(rows);
-    },
-    [chapters, chaptersOf, unfiledChapters, archived, persistChapterOrder],
-  );
-
-  /** 拖拽到目标行上方/下方：重组同桶数组后一次性落库，不跨卷移动。 */
-  const moveChapterTo = useCallback(
-    async (chapterId: string, targetId: string, after: boolean) => {
-      if (archived || chapterId === targetId) return;
-      const item = chapters.find((c) => c.id === chapterId);
-      const target = chapters.find((c) => c.id === targetId);
-      if (!item || !target || item.volumeId !== target.volumeId) return;
-      const bucket =
-        item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
-      const originalIndex = bucket.findIndex((row) => row.id === chapterId);
-      const targetIndex = bucket.findIndex((row) => row.id === targetId);
-      if (originalIndex < 0 || targetIndex < 0) return;
-      const remaining = bucket.filter((row) => row.id !== chapterId);
-      const insertAt = remaining.findIndex((row) => row.id === targetId) + (after ? 1 : 0);
-      const rows = [...remaining];
-      rows.splice(insertAt, 0, item);
-      if (rows.every((row, index) => row.id === bucket[index]?.id)) return;
-      await persistChapterOrder(rows);
-    },
-    [archived, chapters, chaptersOf, unfiledChapters, persistChapterOrder],
-  );
+  function finishChapterMove(result: ManuscriptChapterMoveResult) {
+    if (!mountedRef.current || projectRef.current !== projectId) return;
+    const placements = new Map(result.placements.map((row) => [row.id, row]));
+    setChapters((previous) => previous.map((row) => {
+      const placement = placements.get(row.id);
+      return placement ? { ...row, ...placement } : row;
+    }));
+    setChapter((previous) => {
+      if (!previous) return previous;
+      const placement = placements.get(previous.id);
+      return placement ? { ...previous, ...placement } : previous;
+    });
+    const volumeId = result.chapter.volumeId;
+    setCollapsedVolumes((previous) => {
+      const next = new Set(previous);
+      next.delete(volumeId ?? "unfiled");
+      return next;
+    });
+    setChapterMove(null);
+    const volumeTitle = volumeId ? volumes.find((row) => row.id === volumeId)?.title ?? "目标卷" : "未分卷";
+    onNotice("ok", `已将「${result.chapter.title}」移到「${volumeTitle}」`);
+    void loadTree(true);
+  }
 
   const toggleVolumeCollapsed = useCallback((volumeId: string) => {
     setCollapsedVolumes((previous) => {
@@ -1648,17 +1615,26 @@ export default function NovelManuscriptPanel({
     ],
   );
 
+  const chapterDrag = useManuscriptChapterDrag(treeScrollRef, projectId,
+    !archived && !busy && !chapterLoading && !chapterMove && !treeCollapsed && !treeQuery.trim(),
+    (chapterId, target) => {
+      const source = chapters.find((row) => row.id === chapterId);
+      const destination = chapters.find((row) => row.id === target.id);
+      if (source && destination) void requestChapterMove(source, destination, target.after);
+    });
+
   const renderChapterRow = (item: NovelChapterSummary, options: { searching?: boolean } = {}) => {
     const searching = options.searching ?? false;
     const isSelected = selectedId === item.id;
     const isRenaming = renaming === item.id;
-    const isDragging = draggingChapterId === item.id;
+    const isDragging = chapterDrag.view?.id === item.id;
+    const dropTarget = chapterDrag.view?.target;
     const dropState =
       dropTarget?.id === item.id && !isDragging ? (dropTarget.after ? "after" : "before") : null;
     const bucketRows = item.volumeId === null ? unfiledChapters : chaptersOf(item.volumeId);
     const bucketSize = bucketRows.length;
     const bucketIndex = bucketRows.findIndex((c) => c.id === item.id);
-    const canDrag = !searching && !archived && !busy;
+    const canDrag = !searching && !archived && !busy && !chapterLoading;
     const chapterMenuItems: DropdownMenuItem[] = [
       {
         key: "rename",
@@ -1672,14 +1648,20 @@ export default function NovelManuscriptPanel({
         label: "上移一位",
         icon: <ChevronUp size={13} />,
         disabled: busy || archived || bucketIndex <= 0,
-        onSelect: () => void reorderChapters(item.id, -1),
+        onSelect: () => void requestChapterMove(item, bucketRows[bucketIndex - 1]),
       },
       {
         key: "move-down",
         label: "下移一位",
         icon: <ChevronDown size={13} />,
         disabled: busy || archived || bucketIndex < 0 || bucketIndex >= bucketSize - 1,
-        onSelect: () => void reorderChapters(item.id, 1),
+        onSelect: () => void requestChapterMove(item, bucketRows[bucketIndex + 1], true),
+      },
+      {
+        key: "move-chapter",
+        label: "移动章节…",
+        icon: <ArrowRightLeft size={13} />,
+        onSelect: () => void requestChapterMove(item),
       },
       { key: "separator", separator: true },
       {
@@ -1694,26 +1676,10 @@ export default function NovelManuscriptPanel({
     return (
       <div
         key={item.id}
+        data-chapter-drag-id={item.id}
         className={`manuscript-chapter ${isSelected ? "is-active" : ""} ${
           searching ? "is-filtered" : ""
         } ${isDragging ? "is-dragging" : ""} ${dropState ? `is-drop-${dropState}` : ""}`}
-        onDragOver={(event) => {
-          if (!draggingChapterId || draggingChapterId === item.id) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-          const rect = event.currentTarget.getBoundingClientRect();
-          const after = event.clientY > rect.top + rect.height / 2;
-          setDropTarget({ id: item.id, after });
-        }}
-        onDrop={(event) => {
-          if (!draggingChapterId) return;
-          event.preventDefault();
-          const dragged = draggingChapterId;
-          const drop = dropTarget;
-          setDraggingChapterId(null);
-          setDropTarget(null);
-          if (drop?.id === item.id) void moveChapterTo(dragged, item.id, drop.after);
-        }}
       >
         {isRenaming ? (
           <input
@@ -1741,18 +1707,9 @@ export default function NovelManuscriptPanel({
               {canDrag && (
                 <span
                   className="manuscript-drag-handle"
-                  draggable
-                  data-tip="拖动调整同卷章节顺序"
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", item.id);
-                    setDraggingChapterId(item.id);
-                    setDropTarget(null);
-                  }}
-                  onDragEnd={() => {
-                    setDraggingChapterId(null);
-                    setDropTarget(null);
-                  }}
+                  style={{ touchAction: "none" }}
+                  data-tip="拖动到目标章节的前面或后面"
+                  onPointerDown={(event) => chapterDrag.start(event, item.id)}
                   aria-hidden="true"
                 >
                   <GripVertical size={11} />
@@ -2719,6 +2676,17 @@ export default function NovelManuscriptPanel({
         </div>
         </div>
       </WorkspaceSplit>
+
+      {chapterMove?.projectId === projectId && !archived && (
+        <ManuscriptChapterMoveDialog
+          projectId={projectId}
+          chapter={chapterMove.chapter}
+          volumes={sortedVolumes}
+          initialInput={chapterMove.input}
+          onClose={() => setChapterMove(null)}
+          onMoved={finishChapterMove}
+        />
+      )}
 
       {deleteTarget && deleteInfo && (
         <ManuscriptDeleteDialog
