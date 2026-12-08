@@ -44,8 +44,8 @@ pub(super) fn verify_plan_against_db(
                 let exists: Option<i64> = conn
                     .query_row(
                         "SELECT 1 FROM novel_chapter_source_provenance
-                         WHERE project_id = ?1 AND relative_path = ?2 AND section_key = ?3",
-                        params![project_id, item.relative_path, item.section_key],
+                         WHERE project_id = ?1 AND source_file_id = ?2 AND section_key = ?3",
+                        params![project_id, item.file_id, item.section_key],
                         |row| row.get(0),
                     )
                     .optional()?;
@@ -86,11 +86,24 @@ pub(super) fn verify_plan_against_db(
                         "import_plan_stale: 章节在预览后已被修改，请重新预览".into(),
                     ));
                 }
+                if item.action == "link"
+                    && has_other_current_source(
+                        conn,
+                        project_id,
+                        item.chapter_id.as_deref().unwrap_or_default(),
+                        &item.file_id,
+                        &item.section_key,
+                    )?
+                {
+                    return Err(AppError::Conflict(
+                        "import_plan_stale: 章节已绑定其他有效来源，请重新预览".into(),
+                    ));
+                }
                 if item.action == "update" {
                     let provenance = query_provenance_hashes(
                         conn,
                         project_id,
-                        &item.relative_path,
+                        &item.file_id,
                         &item.section_key,
                     )?;
                     let Some((base_source, base_chapter)) = provenance else {
@@ -130,6 +143,28 @@ pub(super) fn verify_plan_against_db(
         }
     }
     Ok(())
+}
+
+pub(super) fn has_other_current_source(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    chapter_id: &str,
+    file_id: &str,
+    section_key: &str,
+) -> AppResult<bool> {
+    // 临时不可读/停用不转移来源权威；只有本机身份失效后才能按同内容重新关联。
+    conn.query_row(
+        "SELECT EXISTS(
+             SELECT 1 FROM novel_chapter_source_provenance p
+             JOIN novel_source_files f ON f.id=p.source_file_id AND f.project_id=p.project_id
+             JOIN novel_source_root_settings r ON r.id=f.root_id AND r.project_id=p.project_id
+             WHERE p.project_id=?1 AND p.chapter_id=?2 AND p.sync_enabled=1
+               AND (p.source_file_id<>?3 OR p.section_key<>?4)
+         )",
+        params![project_id, chapter_id, file_id, section_key],
+        |row| row.get(0),
+    )
+    .map_err(AppError::from)
 }
 
 pub(super) fn upsert_provenance(
@@ -204,13 +239,13 @@ pub(super) fn upsert_provenance(
 pub(super) fn query_provenance_id(
     conn: &rusqlite::Connection,
     project_id: &str,
-    relative_path: &str,
+    file_id: &str,
     section_key: &str,
 ) -> AppResult<Option<String>> {
     conn.query_row(
         "SELECT id FROM novel_chapter_source_provenance
-         WHERE project_id = ?1 AND relative_path = ?2 AND section_key = ?3",
-        params![project_id, relative_path, section_key],
+         WHERE project_id = ?1 AND source_file_id = ?2 AND section_key = ?3",
+        params![project_id, file_id, section_key],
         |row| row.get(0),
     )
     .optional()
@@ -220,14 +255,14 @@ pub(super) fn query_provenance_id(
 pub(super) fn query_provenance_hashes(
     conn: &rusqlite::Connection,
     project_id: &str,
-    relative_path: &str,
+    file_id: &str,
     section_key: &str,
 ) -> AppResult<Option<(String, String)>> {
     conn.query_row(
         "SELECT last_imported_source_hash, last_synced_chapter_hash
          FROM novel_chapter_source_provenance
-         WHERE project_id = ?1 AND relative_path = ?2 AND section_key = ?3",
-        params![project_id, relative_path, section_key],
+         WHERE project_id = ?1 AND source_file_id = ?2 AND section_key = ?3",
+        params![project_id, file_id, section_key],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )
     .optional()
@@ -259,10 +294,10 @@ pub(super) fn load_provenance(
     project_id: &str,
 ) -> AppResult<Vec<((String, String), ProvenanceRow)>> {
     let mut stmt = conn.prepare(
-        "SELECT id, chapter_id, relative_path, section_key,
+        "SELECT id, chapter_id, source_file_id, section_key,
                 last_imported_source_hash, last_synced_chapter_hash
          FROM novel_chapter_source_provenance
-         WHERE project_id = ?1 AND sync_enabled = 1",
+         WHERE project_id = ?1 AND sync_enabled = 1 AND source_file_id IS NOT NULL",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {
         Ok((
@@ -278,10 +313,46 @@ pub(super) fn load_provenance(
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (relative_path, section_key, provenance) = row?;
-        out.push(((relative_path.to_lowercase(), section_key), provenance));
+        let (file_id, section_key, provenance) = row?;
+        out.push(((file_id, section_key), provenance));
     }
     Ok(out)
+}
+
+pub(super) fn load_stale_provenance(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+) -> AppResult<std::collections::HashMap<(String, String), Vec<ProvenanceRow>>> {
+    let mut stmt = conn.prepare(
+        "SELECT p.id,p.chapter_id,p.relative_path,p.section_key,
+                p.last_imported_source_hash,p.last_synced_chapter_hash
+         FROM novel_chapter_source_provenance p
+         WHERE p.project_id=?1 AND p.sync_enabled=1 AND NOT EXISTS(
+             SELECT 1 FROM novel_source_files f
+             JOIN novel_source_root_settings r ON r.id=f.root_id AND r.project_id=p.project_id
+             WHERE f.id=p.source_file_id AND f.project_id=p.project_id
+         )",
+    )?;
+    let rows = stmt.query_map([project_id], |row| {
+        Ok((
+            (
+                row.get::<_, String>(2)?.to_lowercase(),
+                row.get::<_, String>(3)?,
+            ),
+            ProvenanceRow {
+                id: row.get(0)?,
+                chapter_id: row.get(1)?,
+                base_source_hash: row.get(4)?,
+                base_chapter_hash: row.get(5)?,
+            },
+        ))
+    })?;
+    let mut result = std::collections::HashMap::<_, Vec<_>>::new();
+    for row in rows {
+        let (key, provenance) = row?;
+        result.entry(key).or_default().push(provenance);
+    }
+    Ok(result)
 }
 
 pub(super) fn ensure_root_exists_for_file(

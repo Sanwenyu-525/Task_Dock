@@ -17,6 +17,8 @@ use crate::db::Db;
 use super::*;
 
 mod chapter_files;
+mod source_identity;
+mod source_identity_sections;
 
 struct TempDir(PathBuf);
 
@@ -304,6 +306,12 @@ fn moved_file_rebinds_provenance_without_touching_chapter() {
         })
         .unwrap();
     assert_eq!(source_file_id, new_file_id);
+    let plan = preview(&db, &project_id, vec![(&new_file_id, None)]);
+    assert_eq!(plan.summary.skip, 1);
+    assert_eq!(
+        plan.summary.update + plan.summary.create + plan.summary.link,
+        0
+    );
     let chapters = novel_chapter_list_impl(&db, &project_id).unwrap();
     assert_eq!(chapters.len(), 1);
     let chapter =

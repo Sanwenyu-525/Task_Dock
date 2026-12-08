@@ -1,6 +1,7 @@
 import { FolderOpen, PanelLeftClose } from "lucide-react";
 import { useState, type Ref } from "react";
 import { NovelSourcesDialog, type NovelSourcesDialogProps } from "./NovelSourcesDialog";
+import "./manuscriptDirectory.css";
 
 interface Props {
   projectId: string;

@@ -68,7 +68,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
 | 长期研发需求管理与交付闭环 | [原始方案与范围](workspaces/development/long-term-delivery/README.md)、[当前实现与数据归属](workspaces/development/ARCHITECTURE.md)、[实际验收记录](workspaces/development/ACCEPTANCE.md)。开发项目从「研发管理 → 工作项」进入需求、功能、任务、质量与版本交付。 |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；00–20：领域模型、模块交互、接口契约、文件安全、Agent 能力、备份恢复与实施路线 |
-| 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)：00–16 + ADR-NOVEL-001/007–014；Phase 0–5 已落地并通过 Dev 验收，31 表 / 79 命令 / 18 模块；UI 与沉浸布局治理基线见 [ui-governance](novel-workspace/ui-governance/README.md)（README + 01–05，6 文件）；本地文本引擎设计见 [text-engine](novel-workspace/text-engine/README.md)（Accepted，搜索/分析待实施）；外部资料接入专题见 [source-ingestion](novel-workspace/source-ingestion/README.md)（Phase 0 冻结，Phase 1 扫描与 TXT/MD 导入已实现；小说线共 37 表 / 93 命令） |
+| 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)、[创作生命周期验收](novel-workspace/acceptance/00-整体验收报告.md)、[UI 治理](novel-workspace/ui-governance/README.md)、[本地文本引擎设计](novel-workspace/text-engine/README.md)、[外部资料接入](novel-workspace/source-ingestion/README.md) |
 | 游戏工作空间 | [工程文档索引](game-workspace/00-总览与文档索引.md)；内容对象、设计版本、试玩、用例/验收、W6 Agent 交接与 W7 准入边界（未实施） |
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |

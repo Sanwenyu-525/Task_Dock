@@ -378,12 +378,12 @@ describe("出版与交付面板", () => {
     ).toBe(false);
   });
 
-  it("版本快照：列出历史版本并标记当前版本", async () => {
+  it.each([true, false])("版本标记取决于快照是否匹配当前正文（%s）", async (matchesCurrent) => {
+    api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [{ ...revision, matchesCurrent }] });
     renderPanel();
-    await waitFor(() => {
-      expect(screen.getByText("v12 · 定稿前自检")).toBeTruthy();
-    });
-    expect(screen.getByText("当前")).toBeTruthy();
+    expect(await screen.findByText("v12 · 定稿前自检")).toBeTruthy();
+    expect(screen.queryAllByText("与当前正文一致")).toHaveLength(matchesCurrent ? 1 : 0);
+    expect(screen.queryAllByText("当前正文尚无对应快照。")).toHaveLength(matchesCurrent ? 0 : 1);
   });
 
   it("正文预览跳转：带章节 id 打开正文模块；入口未注入时退回模块切换", async () => {

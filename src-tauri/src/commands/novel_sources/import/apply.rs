@@ -203,7 +203,7 @@ pub(super) fn apply_prepared_in_conn(
             "conflict" => {
                 let file = cached.files.get(&item.file_id);
                 let provenance_id =
-                    query_provenance_id(conn, project_id, &item.relative_path, &item.section_key)?;
+                    query_provenance_id(conn, project_id, &item.file_id, &item.section_key)?;
                 conn.execute(
                     "INSERT INTO novel_import_conflicts
                      (id, project_id, provenance_id, chapter_id, source_file_id, source_hash,

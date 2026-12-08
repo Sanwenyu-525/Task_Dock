@@ -92,6 +92,7 @@ pub(super) fn build_import_plan_in_conn(
         .into_iter()
         .map(|(key, row)| (key, row))
         .collect();
+    let stale_provenance = store::load_stale_provenance(conn, project_id)?;
 
     let mut cached_files = HashMap::new();
     let mut items = Vec::new();
@@ -189,16 +190,64 @@ pub(super) fn build_import_plan_in_conn(
                     "import_section_limit: 一次最多导入 {MAX_IMPORT_SECTIONS} 个分节，请减少文件"
                 )));
             }
-            let prov_key = (file.relative_path.to_lowercase(), section.key.clone());
+            // 相同相对路径可属于不同来源根；恢复后失效的文件身份只走同内容关联。
+            let prov_key = (file.id.clone(), section.key.clone());
             let provenance = provenance_index.get(&prov_key);
-            let matched = match_section(
-                section,
-                provenance,
-                &chapters,
-                &title_index,
-                &claimed_chapters,
-                &claimed_titles,
-            );
+            let stale =
+                stale_provenance.get(&(file.relative_path.to_lowercase(), section.key.clone()));
+            let mut matched = if let (None, Some(candidates)) = (provenance, stale) {
+                let chapter = if candidates.len() == 1 {
+                    chapters
+                        .iter()
+                        .find(|row| row.id == candidates[0].chapter_id)
+                } else {
+                    None
+                };
+                let same_content = chapter.is_some_and(|row| {
+                    row.content_hash == section.content_hash && !claimed_chapters.contains(&row.id)
+                });
+                matching::MatchResult {
+                    action: if same_content { "link" } else { "skip" },
+                    match_kind: if same_content {
+                        "existing_same"
+                    } else {
+                        "existing_diff"
+                    },
+                    chapter: chapter.cloned(),
+                    reason: Some(if same_content {
+                        "原来源身份已失效，唯一旧溯源与当前正文同内容，只重新关联".into()
+                    } else {
+                        "原来源身份已失效，旧溯源不唯一、内容不同或章节已被本批次占用，未自动匹配"
+                            .into()
+                    }),
+                    base_source: None,
+                    base_local: None,
+                }
+            } else {
+                match_section(
+                    section,
+                    provenance,
+                    &chapters,
+                    &title_index,
+                    &claimed_chapters,
+                    &claimed_titles,
+                )
+            };
+            if matched.action == "link" {
+                if let Some(chapter) = matched.chapter.as_ref() {
+                    if store::has_other_current_source(
+                        conn,
+                        project_id,
+                        &chapter.id,
+                        &file.id,
+                        &section.key,
+                    )? {
+                        matched.action = "skip";
+                        matched.reason =
+                            Some("章节已绑定其他有效来源，不能用相同内容替换来源关联".into());
+                    }
+                }
+            }
             let (action, match_kind, chapter, reason, base_source, base_local) = (
                 matched.action.to_string(),
                 matched.match_kind.to_string(),

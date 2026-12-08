@@ -27,8 +27,10 @@ export function normalizeChapterSearch(text: string): string {
 
 export function matchesChapterSearch(title: string, normalizedQuery: string): boolean {
   const normalizedTitle = normalizeChapterSearch(title);
-  if (normalizedTitle.includes(normalizedQuery)) return true;
-  return /^\d+$/.test(normalizedQuery) && ["章", "回", "节"].some((kind) =>
-    normalizedTitle.includes(`第${chapterNumber(normalizedQuery)}${kind}`),
-  );
+  if (!/^\d+$/.test(normalizedQuery)) return normalizedTitle.includes(normalizedQuery);
+
+  const number = Number(normalizedQuery);
+  const chapter = /第(\d+)[章回节]/.exec(normalizedTitle)?.[1];
+  if (chapter !== undefined) return Number(chapter) === number;
+  return (normalizedTitle.match(/\d+/g) ?? []).some((digits) => Number(digits) === number);
 }

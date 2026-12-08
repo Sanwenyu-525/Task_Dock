@@ -174,7 +174,8 @@ function tree() {
 }
 
 function editorTitle() {
-  return document.querySelector(".manuscript-editor-title")?.textContent?.trim() ?? "";
+  const heading = document.querySelector(".manuscript-editor-title");
+  return heading?.getAttribute("aria-label") ?? heading?.textContent?.trim() ?? "";
 }
 
 function volumeSections() {

@@ -25,7 +25,6 @@ import {
   ChevronRight,
   Circle,
   CircleAlert,
-  FileClock,
   Layers,
   Plus,
 } from "lucide-react";
@@ -55,6 +54,7 @@ import { formatLocalizedDateTime } from "../../../i18n/format";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { NovelPublishTargets } from "./NovelPublishTargets";
 import { NovelTextExportPanel } from "./NovelTextExportPanel";
+import { PublishRevisionList } from "./PublishRevisionList";
 import "./publishOverview.css";
 
 /** 字数本地化：千分位，与概览面板同一口径。 */
@@ -935,29 +935,7 @@ export function PublishOverviewPanel({
                   hint="在修订与审校页为章节创建快照后，历史版本会在这里列出。"
                 />
               ) : (
-                <ul className="novel-pub-revisions">
-                  {revisions.map((revision, index) => {
-                    const isCurrent = revision.matchesCurrent || index === 0;
-                    return (
-                      <li key={revision.id} className="novel-pub-revision">
-                        <FileClock size={15} aria-hidden="true" />
-                        <div className="novel-pub-revision-main">
-                          <div className="novel-pub-revision-title-row">
-                            <span className="novel-pub-revision-title">
-                              v{revision.revisionNo}
-                              {revision.note ? ` · ${revision.note}` : ""}
-                            </span>
-                            {isCurrent && <span className="novel-pub-badge">当前</span>}
-                          </div>
-                          <p className="novel-pub-revision-meta novel-meta">
-                            {formatLocalizedDateTime(revision.createdAt)} ·{" "}
-                            {formatCount(revision.wordCount)} 字
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <PublishRevisionList revisions={revisions} formatCount={formatCount} />
               )}
             </WorkspacePanel>
 
