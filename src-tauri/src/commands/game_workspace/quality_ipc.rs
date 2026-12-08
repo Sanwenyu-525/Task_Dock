@@ -109,7 +109,7 @@ pub(crate) fn game_test_execution_request(
     db: State<'_, Arc<Db>>,
     input: GameTestExecutionInput,
 ) -> AppResult<GameTestExecution> {
-    db.with_transaction(|conn| game_test_execution_request_in_conn(conn, input, "desktop"))
+    db.with_transaction(|conn| game_test_execution_request_in_conn(conn, input, "local"))
 }
 
 #[tauri::command]
@@ -125,3 +125,6 @@ pub(crate) async fn game_test_execution_run(
     .await
     .map_err(|error| AppError::Unavailable(format!("无法完成本机构建产物校验：{error}")))?
 }
+
+#[cfg(test)]
+mod tests;
