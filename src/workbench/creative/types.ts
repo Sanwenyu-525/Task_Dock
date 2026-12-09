@@ -95,6 +95,7 @@ type SceneTarget = { moduleId: "scenePlanning"; sceneId: string; returnTo?: Cont
 type CharacterProfileTarget = { moduleId: "characters"; characterId: string; sceneId?: undefined; fromChapterId?: string };
 type TimelineOrigin = ContinuityFindingTarget | CharacterProfileTarget;
 type ParticipantEventTarget = { moduleId: "timeline"; eventId: string; returnTo?: TimelineOrigin };
+type ArcNodeReturnTarget = { moduleId: "characterArcs"; arcId: string; nodeId: string; fromChapterId: string };
 
 export type ManuscriptIssueReturnTarget =
   | { moduleId: "review"; issueId: string }
@@ -107,12 +108,14 @@ type PresentationReturnTarget = {
 
 export type ManuscriptReturnTarget =
   | ManuscriptIssueReturnTarget
+  | ArcNodeReturnTarget
   | PresentationReturnTarget
   | SceneTarget
   | { moduleId: "threads"; threadId: string };
 
 export type CreativeNavigationTarget =
   | ManuscriptIssueReturnTarget
+  | ArcNodeReturnTarget
   | PresentationReturnTarget
   | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptReturnTarget;
       comparison?: { beforeId: string; afterId: string } }

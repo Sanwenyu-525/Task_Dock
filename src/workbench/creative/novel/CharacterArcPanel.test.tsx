@@ -28,8 +28,6 @@ import type { NovelCharacter } from "./types";
 import { CharacterArcPanel } from "./CharacterArcPanel";
 import { arc, relation, stage } from "./arcCliFixtures";
 import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
-import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
-import type { AgentOperation } from "../../../lib/bridge";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -100,7 +98,7 @@ beforeEach(() => {
   });
   api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
   api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
-  api.novelChapterList.mockResolvedValue({ chapters: [] });
+  api.novelChapterList.mockResolvedValue({ chapters: [], volumes: [] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
   api.novelStoryPlanningSnapshot.mockResolvedValue({
     brief: null,
@@ -348,7 +346,6 @@ describe("CharacterArcPanel · 骨架契约与状态矩阵", () => {
   const nextArc = { ...arc, id: "arc-p2", projectId: "p2", title: "新项目弧光", characterName: "旁人" };
 
   beforeEach(() => {
-    useAgentOperationsStore.setState({ recent: [] });
     api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
     api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
   });
@@ -448,29 +445,6 @@ describe("CharacterArcPanel · 骨架契约与状态矩阵", () => {
     for (const fabricated of ["亲密度", "好感度", "情感指数", "成长百分比"]) {
       expect(screen.queryByText(fabricated)).toBeNull();
     }
-  });
-
-  it("后台刷新失败保留旧数据并给出 stale-error 提示，重试后恢复", async () => {
-    render(<CharacterArcPanel {...props()} />);
-    await screen.findByRole("heading", { name: "从复仇到守城" });
-
-    api.novelCharacterArcSnapshot.mockRejectedValueOnce(new Error("暂时离线"));
-    act(() => {
-      useAgentOperationsStore.setState({
-        recent: [
-          { id: "arc-op-stale", projectId: "p1", resourceKind: "novel.character_arc", status: "committed" } as AgentOperation,
-        ],
-      });
-    });
-
-    await screen.findByText("人物弧光刷新失败");
-    expect(screen.getByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
-
-    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
-    fireEvent.click(screen.getByRole("button", { name: "重试" }));
-    await waitFor(() => {
-      expect(screen.queryByText("人物弧光刷新失败")).toBeNull();
-    });
   });
 
   it("切换项目后旧项目弧光不闪现，新项目数据正常落位", async () => {

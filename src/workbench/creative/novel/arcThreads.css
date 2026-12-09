@@ -199,8 +199,16 @@
 .novel-arc-timeline-refs {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
+}
+
+.novel-arc-chapter-link {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .novel-arc-timeline-ref {

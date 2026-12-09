@@ -24,9 +24,12 @@ export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
     if (requested) {
       applied.current = true;
       const chapter = chapters.find(row => row.id === requested && row.projectId === projectId);
-      if (!chapter && issueReturn?.chapterId === requested && issueReturn.target.moduleId === "threads") {
+      if (!chapter && issueReturn?.chapterId === requested &&
+        (issueReturn.target.moduleId === "threads" || issueReturn.target.moduleId === "characterArcs")) {
         onInitialChapterApplied?.();
-        onNotice("info", "当前目录已找不到这条伏笔关联的章节，请重新核对位置。");
+        onNotice("info", issueReturn.target.moduleId === "characterArcs"
+          ? "当前目录已找不到弧光节点关联的章节，请重新核对。"
+          : "当前目录已找不到这条伏笔关联的章节，请重新核对位置。");
         issueReturn.onReturn();
         return;
       }

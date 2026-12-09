@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({ novelArcDeletePreview: vi.fn(), novelCharacterAr
   novelCharacterList: vi.fn(), novelCharacterRelationList: vi.fn(), novelScenePlanningSnapshot: vi.fn(),
   novelStoryPlanningSnapshot: vi.fn(), novelTimelineSnapshot: vi.fn() }));
 vi.mock("./ipc", () => api);
-vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
+import { getWindowHostRole, setWindowHostRole } from "../../../lib/windowHost";
 import { CharacterArcPanel } from "./CharacterArcPanel";
 const props = { projectId: "p1", projectName: "小说", kind: "novel" as const, archived: false,
   rootPath: null, rootExists: false, devProjectId: null, onNotice: vi.fn(), switchModule: vi.fn() };
@@ -22,14 +22,17 @@ function publish(kind: string) {
     resourceKind: kind, status: "committed" } as AgentOperation] }));
 }
 beforeEach(() => {
+  const previousHost = getWindowHostRole();
+  setWindowHostRole("workbench");
   vi.resetAllMocks(); operation = 0; useAgentOperationsStore.setState({ recent: [] });
   api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [node], relationStages: [stage] });
   api.novelCharacterList.mockResolvedValue({ characters: [], total: 0 });
   api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
-  api.novelChapterList.mockResolvedValue({ chapters: [] });
+  api.novelChapterList.mockResolvedValue({ chapters: [], volumes: [] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
   api.novelTimelineSnapshot.mockResolvedValue({ events: [], relations: [], presentations: [] });
   api.novelStoryPlanningSnapshot.mockResolvedValue({ nodes: [], plotlines: [] });
+  return () => setWindowHostRole(previousHost);
 });
 afterEach(cleanup);
 
@@ -230,4 +233,17 @@ it.each([
   await screen.findByText("删除版本冲突");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(api[apiName]).toHaveBeenCalledTimes(1);
+});
+
+it("后台刷新失败保留旧数据并给出 stale-error 提示，重试后恢复", async () => {
+  render(<CharacterArcPanel {...props} />);
+  await screen.findByRole("heading", { name: arc.title });
+
+  api.novelCharacterArcSnapshot.mockRejectedValueOnce(new Error("暂时离线"));
+  publish("novel.character_arc");
+  await screen.findByText("人物弧光刷新失败");
+  expect(screen.getByRole("heading", { name: arc.title })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(screen.queryByText("人物弧光刷新失败")).toBeNull());
 });

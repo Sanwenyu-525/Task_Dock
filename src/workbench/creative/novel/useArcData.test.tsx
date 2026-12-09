@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.novelCharacterArcSnapshot.mockImplementation(async (project: string) => ({ arcs: [project === "p1" ? arc : nextArc], nodes: [], relationStages: [] }));
   api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
-  api.novelChapterList.mockResolvedValue({ chapters: [] });
+  api.novelChapterList.mockResolvedValue({ chapters: [], volumes: [] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [] });
   api.novelTimelineSnapshot.mockResolvedValue({ events: [] });
   api.novelStoryPlanningSnapshot.mockResolvedValue({ plotlines: [], nodes: [] });

@@ -58,16 +58,18 @@ it("主动换章后丢弃原问题，切回原章也不恢复旧入口", async (
   expect(navigateTo).not.toHaveBeenCalled();
 });
 
-it("可从版本页返回原呈现或经原章再返回；换章后撤去呈现入口", async () => {
+it.each([
+  ["返回叙事呈现", { moduleId: "timeline", eventId: "event", presentationId: "presentation", returnTo: finding }],
+  ["返回弧光节点", { moduleId: "characterArcs", arcId: "arc", nodeId: "node", fromChapterId: "ch2" }],
+] as const)("%s：可从版本页直接返回或经原章再返回；换章后撤去入口", async (label, target) => {
   const navigateTo = vi.fn();
-  const target = { moduleId: "timeline", eventId: "event", presentationId: "presentation", returnTo: finding } as const;
   render(<RevisionPanel {...props({ navigateTo })} openManuscriptChapter={vi.fn()} navigationRequest={request(target)} />);
-  fireEvent.click(await screen.findByRole("button", { name: "返回叙事呈现" }));
+  fireEvent.click(await screen.findByRole("button", { name: label }));
   expect(navigateTo).toHaveBeenLastCalledWith(target);
   fireEvent.click(screen.getByRole("button", { name: "回正文" }));
   expect(navigateTo).toHaveBeenLastCalledWith({ moduleId: "manuscript", chapterId: "ch2", returnTo: target });
   fireEvent.click(screen.getByRole("button", { name: "第一章" }));
-  expect(screen.queryByRole("button", { name: "返回叙事呈现" })).toBeNull();
+  expect(screen.queryByRole("button", { name: label })).toBeNull();
 });
 
 it("离开修订后从普通入口重开，不沿用原问题上下文", async () => {

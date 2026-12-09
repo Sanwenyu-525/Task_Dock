@@ -213,8 +213,8 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
           {chapterId && <button type="button" className="novel-btn" onClick={gotoManuscript}>
             <BookOpen size={13} /> {openManuscriptChapter ? "回正文" : "打开正文模块"}
           </button>}
-          {sourceTarget?.moduleId === "timeline" && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(sourceTarget)}>
-            返回叙事呈现
+          {(sourceTarget?.moduleId === "timeline" || sourceTarget?.moduleId === "characterArcs") && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(sourceTarget)}>
+            {sourceTarget.moduleId === "characterArcs" ? "返回弧光节点" : "返回叙事呈现"}
           </button>}
           <span className="novel-rev-badge">
             <FileClock size={12} /> {summary?.rounds ?? 0} 轮审校
@@ -493,7 +493,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                       </span>
                     </div>
                     <div className="novel-rev-toolbar">
-                      {comparisonReturn && comparisonReturn.moduleId !== "timeline" && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(comparisonReturn)}>
+                      {comparisonReturn && comparisonReturn.moduleId !== "timeline" && comparisonReturn.moduleId !== "characterArcs" && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(comparisonReturn)}>
                         {{ review: "返回审校问题", continuity: "返回连续性发现", threads: "返回伏笔与线索", scenePlanning: "返回场景规划" }[comparisonReturn.moduleId]}
                       </button>}
                       <span className="novel-rev-badge" data-tip={`基准快照：${revisionLabel(selected)}`}>

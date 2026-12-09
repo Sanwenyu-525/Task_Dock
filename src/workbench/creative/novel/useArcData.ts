@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { novelCharacterArcSnapshot, novelCharacterRelationList, novelChapterList, novelScenePlanningSnapshot, novelTimelineSnapshot, novelStoryPlanningSnapshot } from "./ipc";
-import type { NovelCharacterArc, NovelCharacterArcNode, NovelRelationStage } from "./arcsThreads";
+import { novelCharacterArcSnapshot, novelCharacterRelationList, novelChapterList, novelVolumeList, novelScenePlanningSnapshot, novelTimelineSnapshot, novelStoryPlanningSnapshot } from "./ipc";
+import type { NovelCharacterArc, NovelCharacterArcNode, NovelCharacterArcSnapshot, NovelRelationStage } from "./arcsThreads";
 import type { NovelChapterSummary, NovelCharacterRelation } from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import type { NovelScenePlan, NovelTimelineEvent } from "./timelineScene";
+import { buildTimelineChapterOptions, type ChapterOption } from "./chapterLabels";
+import { readNovelDirectory } from "./readNovelDirectory";
 import { errorText } from "./shared";
 /** 辅助数据组：只影响各自的选择器，不参与整页成败。 */
 type ArcAuxErrors = {
@@ -30,6 +32,7 @@ type ArcData = {
   characterNames: Record<string, string>;
   relations: NovelCharacterRelation[];
   chapters: NovelChapterSummary[];
+  chapterOptions: ChapterOption[];
   scenes: NovelScenePlan[];
   events: NovelTimelineEvent[];
   plotlines: NovelPlotline[];
@@ -43,6 +46,7 @@ export type ArcDataState = ArcData & {
   refreshError: string | null;
   auxErrors: ArcAuxErrors;
   reload: () => Promise<void>;
+  readCore: (reusePending?: boolean) => Promise<NovelCharacterArcSnapshot | null>;
 };
 
 /**
@@ -56,6 +60,7 @@ const EMPTY_DATA: ArcData = {
     characterNames: {},
     relations: [],
     chapters: [],
+    chapterOptions: [],
     scenes: [],
     events: [],
     plotlines: [],
@@ -72,59 +77,61 @@ export function useArcData(projectId: string) {
   const currentProject = useRef(projectId); currentProject.current = projectId;
   const [dataProject, setDataProject] = useState(projectId);
   const mountedRef = useRef(true);
+  const coreFlight = useRef<{ projectId: string; promise: Promise<NovelCharacterArcSnapshot | null> } | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      coreFlight.current = null;
       seqRef.current += 1;
     };
   }, []);
+
+  // 初次返回节点时复用挂载中的快照。点击正文时重新读；旧请求不能回写更新的快照。
+  const readCore = useCallback((reusePending = false): Promise<NovelCharacterArcSnapshot | null> => {
+    if (!mountedRef.current || currentProject.current !== projectId) return Promise.resolve(null);
+    if (reusePending && coreFlight.current?.projectId === projectId) return coreFlight.current.promise;
+    setLoadError(null);
+    const current = () => mountedRef.current && currentProject.current === projectId && coreFlight.current?.promise === promise;
+    const promise: Promise<NovelCharacterArcSnapshot | null> = novelCharacterArcSnapshot(projectId).then(snapshot => {
+      if (!current()) return null;
+      if (!snapshot) throw new Error("弧光快照返回为空");
+      const characterNames: Record<string, string> = {};
+      for (const arc of snapshot.arcs) {
+        if (arc.characterId) characterNames[arc.characterId] = arc.characterName;
+      }
+      setCoreProject(projectId);
+      setData(prev => ({ ...prev, arcs: snapshot.arcs, nodes: snapshot.nodes, stages: snapshot.relationStages, characterNames }));
+      return snapshot;
+    }).catch(error => {
+      if (current()) setLoadError(errorText(error));
+      return null;
+    }).finally(() => {
+      if (current()) {
+        coreFlight.current = null;
+        setLoading(false);
+      }
+    });
+    coreFlight.current = { projectId, promise };
+    return promise;
+  }, [projectId]);
 
   const load = useCallback(async (showSpinner = false) => {
     if (!mountedRef.current || currentProject.current !== projectId) return;
     const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
-    setLoadError(null);
-
-    const corePromise = novelCharacterArcSnapshot(projectId);
+    const corePromise = readCore();
     const auxPromise = Promise.allSettled([
       novelCharacterRelationList(projectId),
-      novelChapterList(projectId),
+      readNovelDirectory(projectId, novelChapterList, id => novelVolumeList(id),
+        () => mountedRef.current && seq === seqRef.current && currentProject.current === projectId),
       novelScenePlanningSnapshot(projectId),
       novelTimelineSnapshot(projectId),
       novelStoryPlanningSnapshot(projectId),
     ] as const);
 
-    try {
-      const snapshot = await corePromise;
-      if (!mountedRef.current || seq !== seqRef.current || currentProject.current !== projectId) return;
-      // 核心弧光快照兑现 null/undefined：按主数据失败分流，落页面级错误与重试，不解引用空值。
-      if (snapshot == null) {
-        setLoadError("弧光快照返回为空");
-        setLoading(false);
-        return;
-      }
-      setCoreProject(projectId);
-      const characterNames: Record<string, string> = {};
-      for (const arc of snapshot.arcs) {
-        if (arc.characterId) characterNames[arc.characterId] = arc.characterName;
-      }
-      setData((prev) => ({
-        ...prev,
-        arcs: snapshot.arcs,
-        nodes: snapshot.nodes,
-        stages: snapshot.relationStages,
-        characterNames,
-      }));
-      setLoading(false);
-    } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current || currentProject.current !== projectId) return;
-      setLoadError(errorText(error));
-      setLoading(false);
-      return;
-    }
-
+    await corePromise;
     const [relations, chapters, scenes, timeline, planning] = await auxPromise;
     if (!mountedRef.current || seq !== seqRef.current || currentProject.current !== projectId) return;
     // 辅助组兑现 null/缺数组：归入该组局部错误并保留上次成功数据，不用空数组冒充成功空态。
@@ -144,13 +151,14 @@ export function useArcData(projectId: string) {
       ...prev,
       relations: relOk ? relations.value.relations : prev.relations,
       chapters: chapOk ? chapters.value.chapters : prev.chapters,
+      chapterOptions: chapOk ? buildTimelineChapterOptions(chapters.value.chapters, chapters.value.volumes) : prev.chapterOptions,
       scenes: sceneOk ? scenes.value.scenes : prev.scenes,
       events: eventOk ? timeline.value.events : prev.events,
       plotlines: planningOk ? planning.value.plotlines : prev.plotlines,
       outlineNodes: planningOk ? planning.value.nodes : prev.outlineNodes,
     }));
     setAuxErrors(nextErrors);
-  }, [projectId]);
+  }, [projectId, readCore]);
 
   useEffect(() => {
     setData(EMPTY_DATA); setAuxErrors(NO_AUX_ERRORS); setDataProject(projectId); setCoreProject(null);
@@ -161,5 +169,5 @@ export function useArcData(projectId: string) {
   const scopeReady = dataProject === projectId;
   return { ...(scopeReady ? data : EMPTY_DATA), auxErrors: scopeReady ? auxErrors : NO_AUX_ERRORS,
     loading: !scopeReady || loading, loadError: scopeReady && coreProject !== projectId ? loadError : null,
-    refreshError: scopeReady && coreProject === projectId ? loadError : null, scopeReady, reload: () => load(false) };
+    refreshError: scopeReady && coreProject === projectId ? loadError : null, scopeReady, readCore, reload: () => load(false) };
 }
