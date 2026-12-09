@@ -8,7 +8,7 @@
 //! 章节结构进度条、完成度百分比、主题/重点描写等本地无字段，统一标「暂未提供」，
 //! 不编造数字、不放假色块与进度条。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BookOpen,
   ChevronRight,
@@ -29,7 +29,8 @@ import {
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchControls";
-import { novelCharacterList, novelWorldviewList } from "./ipc";
+import { candidateCountHint, useCandidateSearch, type CandidateRow, type CandidateSource } from "./useTimelineCandidates";
+import { useSceneWorldviewLinks } from "./useSceneWorldviewLinks";
 import {
   WORLDVIEW_KIND_LABELS,
   type NovelChapterSummary,
@@ -53,7 +54,7 @@ import {
   sceneChapterScenes,
   validateSceneDraft,
 } from "./timelineScene";
-import { Field, FormSection, LoadError, errorText } from "./shared";
+import { Field, FormSection, LoadError } from "./shared";
 import { useSceneEditor } from "./useSceneEditor";
 import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS } from "./useSceneData";
 import { ScenePlanningTree } from "./ScenePlanningTree";
@@ -98,130 +99,6 @@ const PLACEHOLDER = "暂未提供";
 
 function Placeholder() {
   return <span className="novel-scb-placeholder">{PLACEHOLDER}</span>;
-}
-
-/* ── 服务端候选搜索（人物 / 世界观）───────────────────────────────────
- * 首屏快照只作为「已选对象名回显」的解析缓存，不再被当作全量候选；候选本身
- * 走服务端关键词搜索，单页 50 条，禁止一次性拉全表。快速输入时按输入代次
- * 丢弃过期响应：晚到的旧结果不得覆盖新结果。
- */
-
-const CANDIDATE_LIMIT = 50;
-const SEARCH_DEBOUNCE_MS = 300;
-
-type CandidateSource = "character" | "worldview";
-
-interface CandidateRow {
-  id: string;
-  name: string;
-  kind: WorldviewKind | null;
-  hint: string;
-}
-
-interface CandidateSearchState {
-  status: "idle" | "loading" | "ready" | "error";
-  rows: CandidateRow[];
-  total: number | null;
-  truncated: boolean;
-  error: string | null;
-}
-
-const IDLE_CANDIDATE: CandidateSearchState = {
-  status: "idle",
-  rows: [],
-  total: null,
-  truncated: false,
-  error: null,
-};
-
-function useCandidateSearch(
-  projectId: string,
-  source: CandidateSource,
-  kind: WorldviewKind | null,
-  query: string,
-  enabled: boolean,
-  retryToken: number,
-): CandidateSearchState {
-  const [state, setState] = useState<CandidateSearchState>(IDLE_CANDIDATE);
-  const seqRef = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      seqRef.current += 1;
-    };
-  }, []);
-
-  useEffect(() => {
-    const keyword = query.trim();
-    if (!enabled || !keyword) {
-      seqRef.current += 1;
-      setState(IDLE_CANDIDATE);
-      return;
-    }
-    const token = ++seqRef.current;
-    setState((prev) => ({ ...prev, status: "loading", error: null }));
-    const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          let rows: CandidateRow[];
-          let total: number | null;
-          let truncated: boolean;
-          if (source === "character") {
-            const result = await novelCharacterList(projectId, keyword, { limit: CANDIDATE_LIMIT });
-            const chars = result.characters ?? [];
-            rows = chars.map((character) => ({
-              id: character.id,
-              name: character.name,
-              kind: null,
-              hint: character.tags.join(" · "),
-            }));
-            total = typeof result.total === "number" ? result.total : null;
-            truncated = chars.length > CANDIDATE_LIMIT || result.truncated;
-          } else {
-            const result = await novelWorldviewList(projectId, kind, keyword, {
-              limit: CANDIDATE_LIMIT,
-              includeKindCounts: false,
-            });
-            const entries = result.entries ?? [];
-            rows = entries.map((entry) => ({
-              id: entry.id,
-              name: entry.name,
-              kind: entry.kind,
-              hint: entry.tags.join(" · "),
-            }));
-            total =
-              typeof result.filteredTotal === "number"
-                ? result.filteredTotal
-                : typeof result.total === "number"
-                  ? result.total
-                  : null;
-            truncated = entries.length > CANDIDATE_LIMIT || result.truncated;
-          }
-          if (!mountedRef.current || token !== seqRef.current) return;
-          setState({ status: "ready", rows, total, truncated, error: null });
-        } catch (err) {
-          if (!mountedRef.current || token !== seqRef.current) return;
-          setState({ status: "error", rows: [], total: null, truncated: false, error: errorText(err) });
-        }
-      })();
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [projectId, source, kind, query, enabled, retryToken]);
-
-  return state;
-}
-
-/** 截断 / 计数口径：total 缺失时不显示 0、也不假装全量。 */
-function candidateCountHint(state: CandidateSearchState): string | null {
-  if (state.status !== "ready") return null;
-  if (state.total == null) {
-    return state.truncated ? "结果较多，请继续输入关键词。" : null;
-  }
-  const base = `已加载 ${state.rows.length} / 共 ${state.total}`;
-  return state.truncated ? `${base}；仅显示前 ${CANDIDATE_LIMIT} 条，请继续输入关键词。` : base;
 }
 
 function candidateRowLabel(row: CandidateRow): string {
@@ -329,6 +206,12 @@ function CandidateMultiPicker({
         </div>
       )}
       {candidateCountHint(state) && <p className="novel-scb-field-hint">{candidateCountHint(state)}</p>}
+      {state.status === "ready" && state.truncated && (
+        <button type="button" className="novel-btn-ghost" disabled={disabled || state.loadingMore} onClick={state.loadMore}>
+          {state.loadingMore ? "正在加载…" : state.error ? "重试加载候选" : "加载更多候选"}
+        </button>
+      )}
+      {state.status === "ready" && state.error && <p role="alert">加载后续候选失败：{state.error}</p>}
     </div>
   );
 }
@@ -629,6 +512,7 @@ function SceneLinks({
   archived,
   saving,
   characters,
+  worldviews,
   plotlines,
   nodes,
   events,
@@ -641,6 +525,7 @@ function SceneLinks({
   archived: boolean;
   saving: boolean;
   characters: NovelCharacter[];
+  worldviews: ReturnType<typeof useSceneWorldviewLinks>;
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
   events: NovelTimelineEvent[];
@@ -691,13 +576,13 @@ function SceneLinks({
     }));
 
   if (!selected) {
-    return <p className="novel-muted">先保存场景，再关联人物、剧情线、大纲 Beat 与时间事件。</p>;
+    return <p className="novel-muted">先保存场景，再添加人物、世界观设定等关联。</p>;
   }
 
   return (
     <div className="novel-scb-card">
       <p className="novel-muted">
-        场景参与者、剧情线、大纲 Beat 与时间事件用独立关联行保存；地点在上面字段中直接选择。
+        在这里关联场景涉及的对象。主要发生地点在「场景信息」里选择，其他地点可以作为世界观设定添加。
       </p>
       <FormSection title={`${SCENE_LINK_ENTITY_LABELS.character}（${selectedCharacters.length}）`}>
         {availability.characters ? (
@@ -720,6 +605,23 @@ function SceneLinks({
             hint="人物数据读取失败；已保存的关联不会丢失，重试后恢复编辑。"
           />
         )}
+      </FormSection>
+      <FormSection title={`世界观设定（${worldviews.selected.length}）`}>
+        <CandidateMultiPicker
+          projectId={projectId}
+          source="worldview"
+          kind={null}
+          disabled={archived || saving}
+          selected={worldviews.selected}
+          onToggle={(row) => {
+            if (!isSelected("worldview", row.id)) worldviews.remember(row);
+            toggle("worldview", row.id);
+          }}
+          searchPlaceholder="输入设定名称…"
+          searchAriaLabel="搜索场景关联设定"
+          emptyHint="尚未关联世界观设定。"
+        />
+        {worldviews.error && <LoadError message={worldviews.error} onRetry={worldviews.retry} />}
       </FormSection>
       {localGroups.map((group) => (
         <FormSection key={group.type} title={`${group.label}（${group.items.length}）`}>
@@ -759,7 +661,7 @@ interface AsideLinkGroup {
   type: SceneLinkDraft["entityType"];
   label: string;
   available: boolean;
-  items: Array<{ id: string; name: string }>;
+  items: Array<{ id: string; name: string; readable?: boolean }>;
 }
 
 function SceneAside({
@@ -768,6 +670,10 @@ function SceneAside({
   events,
   chapter,
   characters,
+  linkedWorldviews,
+  savedWorldviews,
+  openWorldview,
+  navigationBlocked,
   plotlines,
   nodes,
   availability,
@@ -779,69 +685,53 @@ function SceneAside({
   events: NovelTimelineEvent[];
   chapter: NovelChapterSummary | null;
   characters: NovelCharacter[];
+  linkedWorldviews: ReturnType<typeof useSceneWorldviewLinks>["selected"];
+  savedWorldviews: ReadonlySet<string>;
+  openWorldview?: (id: string) => void;
+  navigationBlocked: boolean;
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
   availability: SceneAuxAvailability;
   sceneIndex: number;
   sceneCount: number;
 }) {
-  const nameOf = (link: SceneLinkDraft): string => {
-    switch (link.entityType) {
-      case "character":
-        return (
-          characters.find((item) => item.id === link.entityId)?.name ??
-          `人物 ${link.entityId.slice(0, 8)}`
-        );
-      case "plotline":
-        return (
-          plotlines.find((item) => item.id === link.entityId)?.name ??
-          `剧情线 ${link.entityId.slice(0, 8)}`
-        );
-      case "outline_node":
-        return (
-          nodes.find((item) => item.id === link.entityId)?.title ??
-          `大纲节点 ${link.entityId.slice(0, 8)}`
-        );
-      case "timeline_event":
-        return (
-          events.find((event) => event.id === link.entityId)?.title ??
-          `时间事件 ${link.entityId.slice(0, 8)}`
-        );
-    }
-  };
+  function itemsFor(type: SceneLinkDraft["entityType"], getName: (id: string) => string | undefined) {
+    return links.filter(link => link.entityType === type).map(({ entityId }) => ({
+      id: entityId,
+      name: getName(entityId) ?? `${SCENE_LINK_ENTITY_LABELS[type]} ${entityId.slice(0, 8)}`,
+    }));
+  }
 
   const groups: AsideLinkGroup[] = [
     {
       type: "character",
       label: SCENE_LINK_ENTITY_LABELS.character,
       available: availability.characters,
-      items: links
-        .filter((link) => link.entityType === "character")
-        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+      items: itemsFor("character", id => characters.find(item => item.id === id)?.name),
+    },
+    {
+      type: "worldview",
+      label: SCENE_LINK_ENTITY_LABELS.worldview,
+      available: true,
+      items: linkedWorldviews,
     },
     {
       type: "plotline",
       label: SCENE_LINK_ENTITY_LABELS.plotline,
       available: availability.plotlines,
-      items: links
-        .filter((link) => link.entityType === "plotline")
-        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+      items: itemsFor("plotline", id => plotlines.find(item => item.id === id)?.name),
     },
     {
       type: "outline_node",
       label: SCENE_LINK_ENTITY_LABELS.outline_node,
       available: availability.nodes,
-      items: links
-        .filter((link) => link.entityType === "outline_node")
-        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+      items: itemsFor("outline_node", id => nodes.find(item => item.id === id)?.title),
     },
     {
       type: "timeline_event",
       label: SCENE_LINK_ENTITY_LABELS.timeline_event,
       available: availability.events,
-      items: links
-        .filter((link) => link.entityType === "timeline_event")
-        .map((link) => ({ id: link.entityId, name: nameOf(link) })),
+      items: itemsFor("timeline_event", id => events.find(item => item.id === id)?.title),
     },
   ];
 
@@ -902,11 +792,19 @@ function SceneAside({
               <p className="novel-scb-aside-empty">还没有关联{group.label}。</p>
             ) : (
               <div className="novel-scb-chips">
-                {group.items.map((item) => (
-                  <span key={`${group.type}:${item.id}`} className="novel-scb-chip">
-                    {item.name}
-                  </span>
-                ))}
+                {group.items.map(item => {
+                  if (group.type === "worldview" && savedWorldviews.has(item.id) && openWorldview) {
+                    return <button key={item.id} type="button" className="novel-btn-ghost novel-scb-chip" data-worldview-entry-id={item.id}
+                      aria-label={`打开设定：${item.name}`} disabled={navigationBlocked || !item.readable}
+                      onClick={() => openWorldview(item.id)}>
+                      <span>{item.name}</span><BookOpen size={13} aria-hidden="true" />
+                    </button>;
+                  }
+                  return <span key={item.id} className="novel-scb-chip">
+                    <span>{item.name}</span>
+                    {group.type === "worldview" && !savedWorldviews.has(item.id) && <small>待保存</small>}
+                  </span>;
+                })}
               </div>
             )}
           </div>
@@ -956,6 +854,10 @@ function ScenePlanningContent({
   }, [editor.scenes]);
   const chapter = data.chapters.find((item) => item.id === chapterId) ?? null;
   const locations = data.worldviews.filter((entry) => entry.kind === "location");
+  const linkedWorldviews = useSceneWorldviewLinks(projectId, links, data.worldviews);
+  const savedWorldviews = useMemo(() => new Set(data.links.filter(link =>
+    link.projectId === projectId && link.sceneId === selectedId && link.entityType === "worldview"
+  ).map(link => link.entityId)), [data.links, projectId, selectedId]);
 
   const selectedIndex = chapterScenes.findIndex((scene) => scene.id === selectedId);
   const prevScene = selectedIndex > 0 ? chapterScenes[selectedIndex - 1] : null;
@@ -1326,6 +1228,7 @@ function ScenePlanningContent({
                         archived={archived}
                         saving={saving || linksSaving}
                         characters={data.characters}
+                        worldviews={linkedWorldviews}
                         plotlines={data.plotlines}
                         nodes={data.nodes}
                         events={data.events}
@@ -1356,6 +1259,10 @@ function ScenePlanningContent({
                 events={data.events}
                 chapter={chapter}
                 characters={data.characters}
+                linkedWorldviews={linkedWorldviews.selected}
+                savedWorldviews={savedWorldviews}
+                openWorldview={navigateTo ? id => navigateTo({ moduleId: "worldview", entryId: id }) : undefined}
+                navigationBlocked={navigation.blocked || data.coreLoading || Boolean(data.coreError)}
                 plotlines={data.plotlines}
                 nodes={data.nodes}
                 availability={availability}

@@ -469,7 +469,8 @@ Breaking Change: No。旧impl兼容，IPC增加可选版本/指纹与事件links
 
 - `novel scene snapshot --project-id ID` 返回scenes、links及sceneRevision；`scene get --scene-id ID` 返回完整目标、关联和同一项目版本revision，不读取正文。
 - `scene save` 输入 `{id?,expectedRevision,draft,links?}`，可选的 `draft.preconditions` 保存场景开始前必须成立的事实，最多 2000 个 Unicode 字符，保留内部换行。创建时省略为空，更新时省略或传 `null` 保留已有值，传 `""` 清空。详情和快照均返回字符串。Breaking Change: No。
-- `links` 省略保留、数组完整替换、空数组清空。字段和关联单次原子保存。独立 `scene links-set` 输入 `{id,expectedRevision,links}`。
+- 加 `--worldview-id ID` 可从 `scene snapshot` 反查某条设定的使用场景，支持 `--limit`（1–200）和 `--offset`。桌面同一命令传 `worldviewId` 和可选 `offset`，每页 25 条。返回 `{scenes,total}`，按卷、章及场景排序。行中 `primaryLocation` 与 `linked` 分别表示主地点和显式引用，同一场景只计一次。
+- `links` 支持 `entityType: "worldview"` 和同项目真实设定 ID。省略保留、数组完整替换、空数组清空。字段和关联单次原子保存。独立 `scene links-set` 输入 `{id,expectedRevision,links}`。
 - `scene reorder` 输入 `{chapterId,expectedRevision,orderedIds}`，要求最多300项的完整、无重复同章集合；只返回项目、章节、顺序ID与版本。
 - `scene delete-impact --scene-id ID` 返回目标、影响及previewHash；`scene delete` 输入 `{id,expectedRevision,previewHash,confirm:true}`。引用变化后必须重新预览，只删计划及关联，保留正文与历史文字。
 

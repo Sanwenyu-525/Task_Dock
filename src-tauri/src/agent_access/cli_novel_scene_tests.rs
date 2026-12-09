@@ -286,3 +286,108 @@ fn scene_delete_preview_tracks_new_references_and_ui_writes_share_revision() {
     assert!(novel::get_scene(&db, &p, "cli-novel", id).is_err());
     assert_eq!(timeline_tests::revision(&db), 3);
 }
+
+#[test]
+fn worldview_scene_links_share_identity_with_reverse_lookup_and_checked_deletion() {
+    use crate::commands::novel_workspace::{
+        entity_delete_checked_impl, entity_delete_preview_impl, NovelEntityKind,
+    };
+    let (db, p) = fixture("scene-settings");
+    let project = "cli-novel";
+    let chapter_id = chapter(&db, &p, "夜渡");
+    let location = save(
+        &db,
+        &p,
+        "worldview",
+        json!({"kind":"location","name":"渡口"}),
+        "gate",
+    )
+    .unwrap()
+    .data;
+    let rule = save(
+        &db,
+        &p,
+        "worldview",
+        json!({"kind":"ability","name":"渡口"}),
+        "rule",
+    )
+    .unwrap()
+    .data;
+    let rule_id = rule["id"].as_str().unwrap();
+    let place_id = location["id"].as_str().unwrap();
+    let mut scene = input(&chapter_id, "夜船", 0);
+    scene["draft"]["locationId"] = location["id"].clone();
+    scene["links"] = json!([
+        {"entityType":"worldview","entityId":place_id,"role":"出发地","note":""},
+        {"entityType":"worldview","entityId":rule_id,"role":"条件","note":"必须见到灯号"}
+    ]);
+    let first = save(&db, &p, "scene", scene.clone(), "scene").unwrap().data;
+    let id = first["id"].as_str().unwrap();
+    let lookup = |target: &str, offset| {
+        novel::scenes_using_worldview(&db, &p, project, target, Some(1), Some(offset)).unwrap()
+    };
+    let a = lookup(place_id, 0);
+    assert_eq!(a["total"], 1);
+    assert_eq!(a["scenes"][0]["primaryLocation"], true);
+    assert_eq!(a["scenes"][0]["linked"], true);
+    let b = lookup(rule_id, 0);
+    assert_eq!(b["scenes"][0]["primaryLocation"], false);
+    assert_eq!(b["scenes"][0]["sceneId"], id);
+    assert_eq!(b["scenes"][0]["chapterId"], chapter_id);
+    assert_eq!(b["scenes"][0]["note"], "必须见到灯号");
+    assert_eq!(lookup(rule_id, 1)["scenes"], json!([]));
+    assert!(novel::scenes_using_worldview(&db, &p, project, "missing", None, None).is_err());
+    let preview = || entity_delete_preview_impl(&db, project, "worldview", rule_id).unwrap();
+    let old = preview();
+    assert_eq!(old["impact"]["sceneLinksRemoved"], 1);
+    assert_eq!(old["impact"]["sceneLocationsDetached"], 0);
+    let link = |v: &Value| {
+        v["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["entityId"] == rule_id)
+            .unwrap()
+            .clone()
+    };
+    scene["id"] = json!(id);
+    scene["expectedRevision"] = first["revision"].clone();
+    scene["links"][1]["note"] = json!("暮色后见到灯号");
+    let updated = save(&db, &p, "scene", scene.clone(), "annotate")
+        .unwrap()
+        .data;
+    assert_eq!(link(&updated)["id"], link(&first)["id"]);
+    assert_eq!(link(&updated)["createdAt"], link(&first)["createdAt"]);
+    let delete = |pre: &Value| {
+        entity_delete_checked_impl(
+            &db,
+            NovelEntityKind::Worldview,
+            rule_id,
+            pre["target"]["revision"].as_i64(),
+            pre["previewHash"].as_str(),
+        )
+    };
+    assert!(matches!(delete(&old), Err(AppError::Conflict(_))));
+    scene["expectedRevision"] = updated["revision"].clone();
+    scene["links"][1]["entityId"] = json!("unknown");
+    assert!(save(&db, &p, "scene", scene, "bad-ref").is_err());
+    assert_eq!(get(&db, &p, id), updated);
+    db.with_transaction(|conn| {
+        let error = conn
+            .execute("DELETE FROM novel_worldview_entries WHERE id=?1", [rule_id])
+            .expect_err("旧客户端直接删除依然有场景引用的设定应被拒绝");
+        assert!(error.to_string().contains("预览场景设定关联"));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(lookup(rule_id, 0)["total"], 1);
+    delete(&preview()).unwrap();
+    let remaining = get(&db, &p, id);
+    assert_eq!(remaining["links"].as_array().unwrap().len(), 1);
+    assert_eq!(remaining["links"][0]["entityId"], place_id);
+    assert_eq!(remaining["locationId"], place_id);
+    assert_eq!(
+        remaining["revision"],
+        updated["revision"].as_i64().unwrap() + 1
+    );
+}

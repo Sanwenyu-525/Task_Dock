@@ -208,13 +208,14 @@ pub fn scene_links_set_data_in_conn(
 
     ensure_novel_project(conn, &project_id, true)?;
     ensure_scene(conn, &project_id, &scene_id)?;
-    let mut normalized = Vec::new();
+    let mut normalized = HashMap::new();
     for draft in links {
         let entity_type =
             validate_enum(&draft.entity_type, "关联对象类型", SCENE_LINK_ENTITY_TYPES)?;
         let entity_id = validate_text(&draft.entity_id, "关联对象", 120, false)?;
         match entity_type.as_str() {
             "character" => ensure_character(conn, &project_id, &entity_id)?,
+            "worldview" => ensure_worldview(conn, &project_id, &entity_id)?,
             "plotline" => ensure_plotline(conn, &project_id, &entity_id)?,
             "outline_node" => ensure_outline_node(conn, &project_id, &entity_id)?,
             "timeline_event" => ensure_timeline_event(conn, &project_id, &entity_id)?,
@@ -222,18 +223,32 @@ pub fn scene_links_set_data_in_conn(
         }
         let role = validate_text(&draft.role, "关联角色", MAX_SHORT_CHARS, true)?;
         let note = validate_text(&draft.note, "关联备注", MAX_NOTE_CHARS, true)?;
-        normalized.push((entity_type, entity_id, role, note));
+        normalized
+            .entry((entity_type, entity_id))
+            .or_insert((role, note));
     }
-    conn.execute(
-        "DELETE FROM novel_scene_links WHERE project_id = ?1 AND scene_id = ?2",
-        params![project_id, scene_id],
-    )?;
+    let existing = conn.prepare(
+        "SELECT entity_type, entity_id FROM novel_scene_links WHERE project_id=?1 AND scene_id=?2",
+    )?.query_map(params![project_id, scene_id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    for key in existing {
+        if !normalized.contains_key(&key) {
+            conn.execute(
+                "DELETE FROM novel_scene_links WHERE project_id=?1 AND scene_id=?2 AND entity_type=?3 AND entity_id=?4",
+                params![project_id, scene_id, key.0, key.1],
+            )?;
+        }
+    }
     let now = now_iso();
-    for (entity_type, entity_id, role, note) in normalized {
+    for ((entity_type, entity_id), (role, note)) in normalized {
         conn.execute(
-            "INSERT OR IGNORE INTO novel_scene_links
+            "INSERT INTO novel_scene_links
                     (id, project_id, scene_id, entity_type, entity_id, role, note, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(project_id,scene_id,entity_type,entity_id) DO UPDATE
+                    SET role=excluded.role, note=excluded.note
+                    WHERE role<>excluded.role OR note<>excluded.note",
             params![
                 uuid::Uuid::new_v4().to_string(),
                 project_id,

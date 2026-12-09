@@ -110,7 +110,7 @@ fn note_entity_reference_delete(
     use crate::commands::novel_timeline_scene as timeline;
     let (scene_sql,event_sql,ref_target)=match kind {
         NovelEntityKind::Character=>("SELECT EXISTS(SELECT 1 FROM novel_scene_plans WHERE project_id=?1 AND pov_character_id=?2) OR EXISTS(SELECT 1 FROM novel_scene_links WHERE project_id=?1 AND entity_type='character' AND entity_id=?2)","SELECT EXISTS(SELECT 1 FROM novel_timeline_event_links WHERE project_id=?1 AND entity_type='character' AND entity_id=?2)",EntityRefReferenceTarget::Character(id)),
-        NovelEntityKind::Worldview=>("SELECT EXISTS(SELECT 1 FROM novel_scene_plans WHERE project_id=?1 AND location_id=?2)","SELECT EXISTS(SELECT 1 FROM novel_timeline_events WHERE project_id=?1 AND location_id=?2) OR EXISTS(SELECT 1 FROM novel_timeline_event_links WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2)",EntityRefReferenceTarget::Worldview(id)),
+        NovelEntityKind::Worldview=>("SELECT EXISTS(SELECT 1 FROM novel_scene_plans WHERE project_id=?1 AND location_id=?2) OR EXISTS(SELECT 1 FROM novel_scene_links WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2)","SELECT EXISTS(SELECT 1 FROM novel_timeline_events WHERE project_id=?1 AND location_id=?2) OR EXISTS(SELECT 1 FROM novel_timeline_event_links WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2)",EntityRefReferenceTarget::Worldview(id)),
     };
     let scene_changed: bool = conn.query_row(scene_sql, params![project, id], |r| r.get(0))?;
     let event_changed: bool = conn.query_row(event_sql, params![project, id], |r| r.get(0))?;

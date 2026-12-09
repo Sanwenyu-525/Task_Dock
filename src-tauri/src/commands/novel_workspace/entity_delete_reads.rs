@@ -68,6 +68,7 @@ pub fn entity_delete_impact_in_conn(
         NovelEntityKind::Worldview=>&[
             ("refs",None,"SELECT * FROM novel_entity_refs WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2 ORDER BY id"),
             ("timelineLinks",None,"SELECT * FROM novel_timeline_event_links WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2 ORDER BY id"),
+            ("sceneLinks",None,"SELECT * FROM novel_scene_links WHERE project_id=?1 AND entity_type='worldview' AND entity_id=?2 ORDER BY id"),
             ("scenes",None,"SELECT * FROM novel_scene_plans WHERE project_id=?1 AND location_id=?2 ORDER BY id"),
             ("events",None,"SELECT * FROM novel_timeline_events WHERE project_id=?1 AND location_id=?2 ORDER BY id"),
             ("weakThreadLinks",None,"SELECT * FROM novel_story_thread_links WHERE project_id=?1 AND target_type='worldview' AND target_id=?2 ORDER BY id"),

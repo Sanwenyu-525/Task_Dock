@@ -8,7 +8,8 @@ const LABELS: Record<string, string> = {
   objectResearchPreserved: "保留的调研记录",
 };
 export function entityDeleteText(preview: EntityDeletePreview, noun: string): string {
-  const counts = Object.entries(LABELS).filter(([key]) => preview.impact[key] > 0)
+  const labels = preview.impact.worldviewsDeleted > 0 ? { ...LABELS, sceneLinksRemoved: "场景设定关联" } : LABELS;
+  const counts = Object.entries(labels).filter(([key]) => preview.impact[key] > 0)
     .map(([key, label]) => `${label} ${preview.impact[key]} 项`).join("；");
   return `删除“${preview.target.name}”的${noun}档案。${counts ? `影响：${counts}。` : "当前没有其他关联。"}章节与正文保留，弱引用证据保留；删除无法撤销。`;
 }

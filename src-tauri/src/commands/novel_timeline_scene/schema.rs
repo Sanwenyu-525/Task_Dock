@@ -198,7 +198,7 @@ pub const SCENE_STATUSES: &[&str] = &["planned", "drafting", "written", "revised
 pub const EVENT_LINK_ENTITY_TYPES: &[&str] =
     &["character", "worldview", "plotline", "outline_node"];
 pub const SCENE_LINK_ENTITY_TYPES: &[&str] =
-    &["character", "plotline", "outline_node", "timeline_event"];
+    &["character", "plotline", "outline_node", "timeline_event", "worldview"];
 
 pub(crate) const MAX_TITLE_CHARS: usize = 160;
 pub(crate) const MAX_SHORT_CHARS: usize = 160;

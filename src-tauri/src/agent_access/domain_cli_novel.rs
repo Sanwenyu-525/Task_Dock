@@ -199,6 +199,13 @@ pub(super) fn execute_novel(
                 parse_payload::<novel::SaveRelationInput>(args, "novel.character_relation.save")?;
             novel::save_relation(db, principal, &project, input, request_id, guard)?
         }
+        ("scene", "snapshot") => {
+            if let Some(id) = take_flag(args, "--worldview-id") {
+                novel::scenes_using_worldview(db, principal, &project, &id, limit, offset)?
+            } else {
+                novel::read_project_snapshot(db, principal, &project, novel::SnapshotKind::ScenePlanning)?
+            }
+        }
         ("thread", "snapshot") => {
             let chapter_id = take_flag(args, "--chapter-id");
             let link_id = take_flag(args, "--link-id");

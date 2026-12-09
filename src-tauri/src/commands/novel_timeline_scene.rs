@@ -240,7 +240,20 @@ pub fn novel_scene_planning_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
     scene_delete_id: Option<String>,
+    worldview_id: Option<String>,
+    offset: Option<u32>,
 ) -> AppResult<serde_json::Value> {
+    if let Some(id) = worldview_id {
+        if scene_delete_id.is_some() {
+            return Err(AppError::Validation("请分别查询场景删除预览与设定引用".into()));
+        }
+        return db.with_read(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            let value = worldview_scenes_in_conn(&tx, &project_id, &id, 25, i64::from(offset.unwrap_or(0)))?;
+            tx.commit()?;
+            Ok(value)
+        });
+    }
     scene_read_impl(&db, &project_id, scene_delete_id.as_deref())
 }
 
@@ -359,6 +372,8 @@ mod scene_parent_change;
 mod scene_reads;
 mod scene_versions;
 mod scene_writes;
+mod worldview_scenes;
+pub(crate) use worldview_scenes::worldview_scenes_in_conn;
 use scene_data::*;
 pub use scene_reads::*;
 pub use scene_versions::*;

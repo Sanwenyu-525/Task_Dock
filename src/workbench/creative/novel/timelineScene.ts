@@ -61,12 +61,7 @@ export const EVENT_LINK_ENTITY_TYPES = [
 ] as const;
 export type EventLinkEntityType = (typeof EVENT_LINK_ENTITY_TYPES)[number];
 
-export const SCENE_LINK_ENTITY_TYPES = [
-  "character",
-  "plotline",
-  "outline_node",
-  "timeline_event",
-] as const;
+export const SCENE_LINK_ENTITY_TYPES = ["character", "worldview", "plotline", "outline_node", "timeline_event"] as const;
 export type SceneLinkEntityType = (typeof SCENE_LINK_ENTITY_TYPES)[number];
 
 export const TIME_KIND_LABELS: Record<TimeKind, string> = {
@@ -138,6 +133,7 @@ export const EVENT_LINK_ENTITY_LABELS: Record<EventLinkEntityType, string> = {
 
 export const SCENE_LINK_ENTITY_LABELS: Record<SceneLinkEntityType, string> = {
   character: "人物",
+  worldview: "世界观设定",
   plotline: "剧情线",
   outline_node: "大纲节点",
   timeline_event: "时间事件",

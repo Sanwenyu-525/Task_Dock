@@ -37,6 +37,7 @@ import { RefSection } from "./RefSection";
 import { useNovelEntityEditor } from "./useNovelEntityEditor";
 import { useNovelEntityNavigation } from "./useNovelEntityNavigation";
 import { LocatedEntityNotice } from "./LocatedEntityNotice";
+import { WorldviewSceneReferences } from "./WorldviewSceneReferences";
 import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchControls";
 import { WorldviewEntryList, WORLDVIEW_KIND_ICONS as KIND_STAT_ICONS } from "./WorldviewEntryList";
 import { worldviewEditorAdapter } from "./entityEditorAdapters";
@@ -1004,11 +1005,7 @@ export function WorldviewPanel({
         {archived && <ArchivedBanner />}
         <LocatedEntityNotice noun="世界观条目" name={detailEntry?.name ?? ""} navigation={navigation} openChapter={openManuscriptChapter} />
 
-        {/*
-          右侧只负责「当前条目详情」状态：集合为空 / 筛选无结果 / 列表失败
-          统一由左侧表达；初始未创建时给一次完整创建引导，其余情况只说明详情用途，
-          不复制左侧错误 alert，也不重复创建入口。
-        */}
+        {/* 列表状态由左栏展示；详情选定后才能读取此条目的章节和场景引用。 */}
         {!editorOpen && !detailOpen && listState === "empty" && (
           <EmptyState
             className="novel-wvo-empty-create"
@@ -1066,6 +1063,8 @@ export function WorldviewPanel({
         {detailOpen && detailEntry && <ObjectResearchControls projectId={projectId} targetKind="worldview" targetId={detailEntry.id}
           targetTitle={detailEntry.name} disabled={archived || saving} onNotice={onNotice} />}
         {renderDetailBody()}
+        {detailOpen && detailEntry && <WorldviewSceneReferences projectId={projectId} worldviewId={detailEntry.id}
+          revision={detailEntry.revision} onOpenScene={navigateTo ? sceneId => navigateTo({ moduleId: "scenePlanning", sceneId }) : undefined} />}
 
         {editorOpen && (
           <>
