@@ -22,7 +22,7 @@ Skill 建议；Skill 是开发工具指导，不是产品运行时能力，也�
 |---|---|
 | 打磨工作空间 UI、审查产品体验、优化跨页流程或资源可视化 | 优先使用项目级 [taskdock-ux-review](../.agents/skills/taskdock-ux-review/SKILL.md)，从用户任务检查入口、操作结果与视觉层级 |
 | 新增页面、重新设计 UI | `frontend-design` + `ui-ux-pro-max`；设置、资源、规划等工作台页也可用 `impeccable` 作主设计 Skill |
-| 现有页面视觉精修 | `impeccable`（polish / critique）；仅在适用页面加入 `design-taste-frontend` |
+| 现有页面视觉精修 | 按[已有页面样式精修流程](../.agents/skills/taskdock-ux-review/SKILL.md#精修已有页面的样式)选择改动并对照前后图，专业判断取自 `impeccable` 或适合该页面的 `design-taste-frontend` |
 | 排版、间距、颜色、视觉层级 | `ui-ux-pro-max` + 适用的 Taste；产品 UI 可用 `impeccable` typeset / layout |
 | Tooltip、Popover、右键菜单、悬浮层 | `impeccable`；涉及动效再加入 `emil-design-eng` / `animate` |
 | 加载、切换、展开收起、过渡动画 | `animate`；审查现有动效用 `review-animations`，性能问题用 `animation-performance` |
