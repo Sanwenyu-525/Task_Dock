@@ -168,4 +168,26 @@ export async function verifyTimelineAndSceneLinks({ workspace, button, visible, 
     assert.equal(chapterNode(), body);
     return { sceneRetained: true, linkCleared: true };
   });
+
+  await check("故事日历从 CLI 事件读回闰日与跨月区间，浏览后原始时间不变", async () => {
+    const makeDate = (title, fields) => saveNovel("timeline-event", { expectedRevision: timeline().timelineRevision,
+      draft: { ...eventDraft, title, startValue: "2024-02-29", timeKind: "absolute", timePrecision: "day", ...fields } });
+    const one = makeDate("闰日验收 · 靠岸", {});
+    const span = makeDate("闰日验收 · 封航", { timeKind: "interval", endValue: "2024-03-02" });
+    const before = timeline();
+    await button("故事规划", nav).click();
+    await button("时间线").click();
+    const board = workspace.getByRole("region", { name: "时间线事件列表" });
+    await board.getByRole("textbox", { name: "搜索时间线事件" }).fill("闰日验收");
+    await board.getByRole("tab", { name: "故事日历", exact: true }).click();
+    await board.getByRole("button", { name: "2024年2月，2 个事件", exact: true }).click();
+    await board.getByRole("button", { name: "2024年2月29日，2 个事件", exact: true }).click();
+    const rows = board.getByRole("list", { name: "当日事件", exact: true });
+    await visible(rows.locator(`[data-timeline-board-event-id="${one.id}"]`));
+    await button("下一日", board).click();
+    await visible(rows.locator(`[data-timeline-board-event-id="${span.id}"]`));
+    assert.equal(await rows.getByRole("button").count(), 1);
+    assert.deepEqual(timeline(), before);
+    return { leapDayEvents: 2, nextDayEvent: span.id, revision: before.timelineRevision };
+  });
 }

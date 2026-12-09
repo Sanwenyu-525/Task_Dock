@@ -1,4 +1,4 @@
-import { CalendarClock, List, Plus, Rows3 } from "lucide-react";
+import { CalendarClock, CalendarDays, List, Plus, Rows3 } from "lucide-react";
 import {
   EmptyState,
   SearchField,
@@ -12,6 +12,7 @@ import {
   type TimelineRefErrors,
 } from "./timelineData";
 import { TimelineBoardViews } from "./TimelineBoardViews";
+import { TimelineCalendarView } from "./TimelineCalendarView";
 import { NovelChapterPicker } from "./NovelChapterPicker";
 import {
   TIMELINE_PAGE_SIZE,
@@ -80,6 +81,7 @@ export function TimelineBoard(
         <SectionTabs
           items={[
             { id: "timeline", label: "时间轴", icon: CalendarClock },
+            { id: "calendar", label: "故事日历", icon: CalendarDays },
             { id: "lanes", label: "泳道", icon: Rows3 },
             { id: "list", label: "列表", icon: List },
           ]}
@@ -326,6 +328,15 @@ export function TimelineBoard(
                     : "可直接修改关键词或撤销筛选；原始事件未改变。"
               }
             />
+          ) : board.view === "calendar" ? (
+            <TimelineCalendarView
+              key={JSON.stringify([props.projectId, board.calendarLocation])}
+              events={board.visibleEvents}
+              selectedId={selectedId}
+              locateId={board.calendarLocation?.id ?? null}
+              onSelect={onSelect}
+              anchorTitle={board.anchorTitle}
+            />
           ) : (
             <TimelineBoardViews
               view={board.view}
@@ -338,7 +349,7 @@ export function TimelineBoard(
               presentationsByEvent={board.presentationsByEvent}
             />
           )}
-          {board.visibleEvents.length > TIMELINE_PAGE_SIZE && (
+          {board.view !== "calendar" && board.visibleEvents.length > TIMELINE_PAGE_SIZE && (
             <nav
               className="novel-tlx-result-actions"
               aria-label="时间线事件分页"

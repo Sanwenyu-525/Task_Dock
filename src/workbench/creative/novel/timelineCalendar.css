@@ -1,0 +1,211 @@
+.novel-story-calendar,
+.novel-story-calendar-window,
+.novel-story-calendar-section {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.novel-story-calendar {
+  container: story-calendar / inline-size;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.novel-story-calendar-tools,
+.novel-story-calendar-heading,
+.novel-story-calendar-pages,
+.novel-story-calendar-empty-period,
+.novel-story-calendar-jump,
+.novel-story-calendar-heading nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.novel-story-calendar-tools,
+.novel-story-calendar-heading {
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.novel-story-calendar-jump .novel-input {
+  width: 8em;
+}
+
+.novel-story-calendar-heading h3 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-section-title);
+  font-weight: var(--font-weight-section-title);
+}
+
+.novel-story-calendar-bins {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.novel-story-calendar-bins.is-year {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container story-calendar (max-width: 420px) {
+  .novel-story-calendar-bins.is-year {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.novel-story-calendar-bins.is-month {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.novel-story-calendar-weekday {
+  padding-block: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.novel-story-calendar-bin {
+  min-width: 0;
+  min-height: calc(var(--space-5) * 2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.novel-story-calendar-bin strong {
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.novel-story-calendar-bin span,
+.novel-story-calendar-section h4 span,
+.novel-story-calendar-disclosure span {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-story-calendar-bin[data-populated="true"] {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+}
+
+.novel-story-calendar-bin:hover {
+  border-color: var(--color-border-focus);
+}
+
+.novel-story-calendar button:focus-visible,
+.novel-story-calendar-heading h3:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.novel-story-calendar-section,
+.novel-story-calendar-unplaced {
+  margin-top: var(--space-2);
+}
+
+.novel-story-calendar-section h4,
+.novel-story-calendar-disclosure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.novel-story-calendar p {
+  margin: 0;
+}
+
+.novel-story-calendar-section h4 span,
+.novel-story-calendar-disclosure span,
+.novel-story-calendar-events button svg,
+.novel-story-calendar-event-copy > span {
+  color: var(--color-text-secondary);
+}
+
+.novel-story-calendar-events {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-story-calendar-events button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  border-bottom: 1px solid var(--color-border-default);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.novel-story-calendar-events button:hover,
+.novel-story-calendar-disclosure:hover {
+  background: var(--color-bg-hover);
+}
+
+.novel-story-calendar-events button[aria-pressed="true"] {
+  border-inline-start-color: var(--color-brand);
+  background: var(--color-bg-selected);
+}
+
+.novel-story-calendar-event-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.novel-story-calendar-event-copy strong {
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.novel-story-calendar-event-copy > span {
+  font-size: var(--font-size-caption);
+}
+
+.novel-story-calendar-events button svg {
+  flex: none;
+}
+
+.novel-story-calendar-pages {
+  justify-content: flex-end;
+}
+
+.novel-story-calendar-disclosure {
+  align-items: center;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.novel-story-calendar-unplaced {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border-default);
+}

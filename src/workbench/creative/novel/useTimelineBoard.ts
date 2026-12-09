@@ -13,7 +13,7 @@ import {
   type VolumeLabelSource,
 } from "./chapterLabels";
 
-export type TimelineViewMode = "timeline" | "lanes" | "list";
+export type TimelineViewMode = "timeline" | "lanes" | "list" | "calendar";
 export interface TimelineLane {
   key: string;
   label: string;
@@ -59,6 +59,7 @@ export function useTimelineBoard({
   const [retry, setRetry] = useState(0);
   const boardRef = useRef<HTMLElement>(null);
   const [locateId, setLocateId] = useState<string | null>(null);
+  const [calendarLocation, setCalendarLocation] = useState<{ id: string; sequence: number } | null>(null);
   const selectedCharacterName = useRef<{ id: string; name: string } | null>(
     null,
   );
@@ -78,6 +79,7 @@ export function useTimelineBoard({
     setFilters(EMPTY_FILTERS);
     setPage(0);
     setLocateId(null);
+    setCalendarLocation(null);
   }, [projectId]);
   const characterSearch = useCandidateSearch(
     projectId,
@@ -340,6 +342,7 @@ export function useTimelineBoard({
     return [...map.values()];
   }, [pageEvents, linksByEvent, plotlineNames, characterNames]);
   function updateFilter(name: keyof typeof EMPTY_FILTERS, value: string) {
+    setCalendarLocation(null);
     if (name === "character")
       selectedCharacterName.current = value
         ? {
@@ -355,6 +358,7 @@ export function useTimelineBoard({
     setPage(0);
   }
   function clearFilters() {
+    setCalendarLocation(null);
     setFilters(EMPTY_FILTERS);
     setPage(0);
   }
@@ -366,12 +370,16 @@ export function useTimelineBoard({
       ),
     );
     setLocateId(id);
+    if (view === "calendar")
+      setCalendarLocation({ id, sequence: (calendarLocation?.sequence ?? 0) + 1 });
   }
   useEffect(() => {
     if (!navigationRequestId) return;
     setFilters(EMPTY_FILTERS);
     const index = events.findIndex((event) => event.id === selectedId);
     setPage(index >= 0 ? Math.floor(index / TIMELINE_PAGE_SIZE) : 0);
+    if (view === "calendar" && selectedId)
+      setCalendarLocation((previous) => ({ id: selectedId, sequence: (previous?.sequence ?? 0) + 1 }));
   }, [navigationRequestId]);
   const locatedSelection = useRef<string | null>(null);
   useEffect(() => {
@@ -406,7 +414,10 @@ export function useTimelineBoard({
   }));
   return {
     view,
-    setView,
+    setView: (next: TimelineViewMode) => {
+      if (view !== next) setCalendarLocation(null);
+      setView(next);
+    },
     filters,
     updateFilter,
     clearFilters,
@@ -424,6 +435,7 @@ export function useTimelineBoard({
     pageCount,
     setPage,
     locateEvent,
+    calendarLocation,
     boardRef,
     characterSearch,
     worldviewSearch,
