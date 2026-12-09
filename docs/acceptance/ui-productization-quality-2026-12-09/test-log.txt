@@ -1,0 +1,30 @@
+== vitest lifecycle ==
+[31m⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Suites 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+[41m[1m FAIL [22m[49m src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx[2m [ src/workbench/creative/development/lifecycle/LifecycleWorkspace.test.tsx ][22m
+[31m[1mError[22m: Failed to resolve import "../../../components/ui" from "src/workbench/projectManagement/PlanPhaseEditor.tsx". Does the file exist?[39m
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m13 passed[39m[22m[90m (14)[39m
+[2m      Tests [22m [1m[32m122 passed[39m[22m[90m (122)[39m
+[2m   Duration [22m 82.83s[2m (transform 3.40s, setup 219ms, collect 10.97s, tests 19.39s, environment 36.85s, prepare 2.00s)[22m
+== tsc ==
+src/workbench/projectManagement/GoalsSection.tsx(360,56): error TS2783: 'expectedRevision' is specified more than once, so this usage will be overwritten.
+src/workbench/projectManagement/GoalsSection.tsx(681,56): error TS2345: Argument of type '{ priority: string; }' is not assignable to parameter of type 'ProjectGoalPatch'.
+  Property 'expectedRevision' is missing in type '{ priority: string; }' but required in type 'ProjectGoalPatch'.
+src/workbench/projectManagement/GoalsSection.tsx(689,71): error TS2345: Argument of type '{ status: "achieved"; }' is not assignable to parameter of type 'ProjectGoalPatch'.
+  Property 'expectedRevision' is missing in type '{ status: "achieved"; }' but required in type 'ProjectGoalPatch'.
+src/workbench/projectManagement/GoalsSection.tsx(698,71): error TS2345: Argument of type '{ status: "active"; }' is not assignable to parameter of type 'ProjectGoalPatch'.
+  Property 'expectedRevision' is missing in type '{ status: "active"; }' but required in type 'ProjectGoalPatch'.
+src/workbench/projectManagement/GoalsSection.tsx(708,71): error TS2345: Argument of type '{ status: "dropped"; }' is not assignable to parameter of type 'ProjectGoalPatch'.
+  Property 'expectedRevision' is missing in type '{ status: "dropped"; }' but required in type 'ProjectGoalPatch'.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(16,43): error TS2307: Cannot find module '../../../components/ui' or its corresponding type declarations.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(25,8): error TS2307: Cannot find module '../../../lib/bridge' or its corresponding type declarations.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(26,30): error TS2307: Cannot find module '../../../lib/errors' or its corresponding type declarations.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(126,28): error TS7006: Parameter 'startDate' implicitly has an 'any' type.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(135,28): error TS7006: Parameter 'targetDate' implicitly has an 'any' type.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(360,28): error TS7006: Parameter 'startDate' implicitly has an 'any' type.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(369,28): error TS7006: Parameter 'targetDate' implicitly has an 'any' type.
+src/workbench/projectManagement/PlanPhaseEditor.tsx(463,28): error TS7006: Parameter 'targetDate' implicitly has an 'any' type.
+src/workbench/ProjectManagementPanel.test.tsx(107,7): error TS2740: Type '{ id: string; parentId: null; title: string; note: string; kind: string; metric: string; targetValue: number; unit: string; status: string; source: string; sortOrder: number; revision: number; }' is missing the following properties from type 'ProjectHubGoal': priority, targetDate, currentValue, lifecycleStageKey, and 3 more.
+tsc exit=2
+== styles ==
+
+[styles-guard] 1 个样式文件：未新增字面值，通过。

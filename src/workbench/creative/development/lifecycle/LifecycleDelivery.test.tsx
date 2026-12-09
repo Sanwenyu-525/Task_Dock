@@ -17,6 +17,7 @@ import LifecycleRoadmapView from "./LifecycleRoadmapView";
 import LifecycleQualityPanel from "./LifecycleQualityPanel";
 import LifecycleQualityView from "./LifecycleQualityView";
 import LifecycleReleasesView from "./LifecycleReleasesView";
+import { LifecycleToolbar, type LifecycleFilters } from "./LifecycleViews";
 
 beforeEach(() => { vi.resetAllMocks(); api.queryLifecycleItems.mockResolvedValue(lifecyclePage()); });
 afterEach(cleanup);
@@ -161,5 +162,133 @@ describe("真实排期、人工验收与版本事实", () => {
     rerender(<LifecycleReleasesView {...props} targetReleaseId="old-release" />);
     await screen.findByRole("heading", { name: "0.1.0 · 草稿" });
     expect(api.queryLifecycleReleases).toHaveBeenLastCalledWith("root-a", { releaseId: "old-release" });
+  });
+});
+
+/** 质量待办夹具：原生状态与人工验收状态互相独立，避免把完成状态当成验收通过。 */
+function qualityQueueRow(id: string, qualityState: "unrecorded" | "current" | "stale", native = "review") {
+  return { ref: { workspaceProjectId: "root-a", kind: "feature" as const, id, planningProjectId: "plan-a" },
+    title: `功能 ${id}`, nativeStatus: { namespace: "feature", value: native, label: native === "review" ? "评审中" : "已完成" },
+    qualityState, lastAt: "2026-12-04T09:00:00Z" };
+}
+const qualityViewProps = { selected: null, active: true, revision: 0, readOnly: false, onSelect: vi.fn(), onFeature: vi.fn(),
+  onEvidence: vi.fn(), onPlans: vi.fn(), onChanged: vi.fn() };
+
+describe("质量与验收页面的产品化契约", () => {
+  it("质量概览只展示可计算指标，并标明样本、范围与截断", async () => {
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 12, truncated: true,
+      features: [qualityQueueRow("feature-a", "current"), qualityQueueRow("feature-b", "unrecorded", "completed")],
+      statistics: { averageDeliveryHours: 26.4, deliverySample: 2, reworkCount: 1, reworkSample: 2 } });
+    render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps} />);
+    expect(await screen.findByText("26.4 小时")).toBeTruthy();
+    expect(screen.getByText(/样本 2 \/ 2 项/)).toBeTruthy();
+    expect(screen.getByText("1 次")).toBeTruthy();
+    expect(screen.getByText(/未登记 1 · 待复验 0 · 已有记录 1/)).toBeTruthy();
+    expect(screen.getByText(/只读取到 2 \/ 12 项功能/)).toBeTruthy();
+    expect(screen.getByText(/不代表全项目/)).toBeTruthy();
+    // 数据不足的指标只列出未统计原因，不以 0 值或图表冒充。
+    expect(screen.getByText(/尚未核实完整数据范围，本页不展示这些指标/)).toBeTruthy();
+  });
+
+  it("样本不足时给出 — 与原因，不伪造平均值", async () => {
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 1, truncated: false,
+      features: [qualityQueueRow("feature-a", "unrecorded", "completed")],
+      statistics: { averageDeliveryHours: null, deliverySample: 0, reworkCount: null, reworkSample: 0 } });
+    render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps} />);
+    await screen.findByText(/功能 feature-a/);
+    expect(screen.getAllByText("—")).toHaveLength(2);
+    expect(screen.getByText(/样本不足，暂不给出均值/)).toBeTruthy();
+  });
+
+  it("空项目与筛选无结果分别给出不同空态，完成状态不会被显示成验收通过", async () => {
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 0, truncated: false, features: [] });
+    const { rerender } = render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps} />);
+    expect(await screen.findByText("当前范围内没有可验收的功能")).toBeTruthy();
+    expect(screen.queryByText("当前筛选没有匹配的功能")).toBeNull();
+    expect(screen.getByRole("button", { name: "前往规划创建功能与标准" })).toBeTruthy();
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 1, truncated: false,
+      features: [qualityQueueRow("feature-a", "current", "completed")] });
+    rerender(<LifecycleQualityView request={{ workspaceProjectId: "root-a", planScope: "history" }} {...qualityViewProps} />);
+    const title = await screen.findByText("功能 feature-a");
+    const rowText = title.closest("li")?.textContent ?? "";
+    expect(rowText).toContain("已完成");
+    expect(rowText).toContain("对应当前读取快照");
+    expect(rowText).not.toContain("通过");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox", { name: "人工验收状态筛选" }));
+    await user.click(screen.getByRole("option", { name: "未登记人工验收" }));
+    expect(await screen.findByText("当前筛选没有匹配的功能")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "前往规划创建功能与标准" })).toBeNull();
+    await user.click(screen.getAllByRole("button", { name: "清除质量筛选" })[0]);
+    expect(await screen.findByText("功能 feature-a")).toBeTruthy();
+  });
+
+  it("首屏加载、读取失败与刷新失败各有独立状态，失败保留真实错误与重试", async () => {
+    const queue = { total: 1, truncated: false, features: [qualityQueueRow("feature-a", "unrecorded")] };
+    let attempt = 0;
+    api.queryLifecycleQualityQueue.mockImplementation(async () => {
+      attempt += 1;
+      if (attempt === 1) throw new Error("数据库读取超时");
+      return queue;
+    });
+    render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps} />);
+    expect(await screen.findByText("质量与验收读取失败")).toBeTruthy();
+    expect(screen.getByText(/数据库读取超时/)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("功能 feature-a")).toBeTruthy();
+    api.queryLifecycleQualityQueue.mockRejectedValue(new Error("范围刷新失败"));
+    screen.getByRole("button", { name: "刷新" }).click();
+    expect(await screen.findByText("刷新失败，正在显示上次读取结果")).toBeTruthy();
+    expect(screen.getByText(/范围刷新失败/)).toBeTruthy();
+    expect(screen.getByText("功能 feature-a")).toBeTruthy();
+  });
+
+  it("质量视图只留原生状态与人工验收两个筛选，工具栏不再重复对象、状态与优先级", async () => {
+    const filters: LifecycleFilters = { type: "feature", status: "all", priority: "all", query: "", planScope: "project" };
+    const { unmount } = render(<LifecycleToolbar filters={filters} onFiltersChange={vi.fn()} plans={[]}
+      statusOptions={[{ value: "review", label: "评审中" }]} priorityOptions={[{ value: "P1", label: "P1" }]} typeLocked />);
+    expect(screen.queryByRole("combobox", { name: "工作项类型" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "工作项状态" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "工作项优先级" })).toBeNull();
+    unmount();
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 1, truncated: false, features: [qualityQueueRow("feature-a", "current")] });
+    render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps} />);
+    await screen.findByText("功能 feature-a");
+    expect(screen.getByRole("combobox", { name: "原生状态筛选" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "人工验收状态筛选" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "验收待办筛选" })).toBeNull();
+    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+  });
+
+  it("功能详情先给结论与标准，再给证据、登记与历史，且只保留一个登记入口", async () => {
+    const quality = lifecycleQuality();
+    quality.truncated = true;
+    api.queryLifecycleQuality.mockResolvedValue(quality);
+    render(<LifecycleQualityPanel workspaceProjectId="root-a" featureId="feature-a" readOnly={false}
+      onClose={vi.fn()} onFeature={vi.fn()} onEvidence={vi.fn()} onChanged={vi.fn()} />);
+    const criteria = await screen.findByRole("region", { name: "验收标准" });
+    expect(within(criteria).getByText("切换后保留选择")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "可追溯证据" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "人工验收操作" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "人工验收历史" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "登记人工验收" })).toHaveLength(1);
+    expect(screen.getByText("证据已截断，仅展示当前读取范围，不能据此认定全功能已通过。")).toBeTruthy();
+    expect(screen.getAllByText("未登记人工验收").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "返回验收待办" })).toBeTruthy();
+    // 当前结论在正文之前：标题、状态徽标与下一步说明先于标准与证据。
+    const heading = screen.getByRole("heading", { level: 3, name: "预览功能" });
+    expect(heading.compareDocumentPosition(criteria) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("切换项目后不显示上一个项目的质量数据", async () => {
+    api.queryLifecycleQualityQueue.mockImplementation(async (request: { workspaceProjectId: string }) =>
+      request.workspaceProjectId === "root-a"
+        ? { total: 1, truncated: false, features: [qualityQueueRow("feature-a", "current")] }
+        : new Promise(() => {}));
+    const { rerender } = render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps} />);
+    expect(await screen.findByText("功能 feature-a")).toBeTruthy();
+    rerender(<LifecycleQualityView request={{ workspaceProjectId: "root-b" }} {...qualityViewProps} />);
+    expect(screen.queryByText("功能 feature-a")).toBeNull();
+    expect(screen.getByText("正在读取功能与人工验收记录")).toBeTruthy();
   });
 });

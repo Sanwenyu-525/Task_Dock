@@ -81,6 +81,8 @@ export function LifecycleWorkspace({ workspaceProjectId, active, archived, onPla
     priorityFilter: filters.priority === "all" ? undefined : filters.priority,
   };
   const list = useLifecycleItems(request, visible, refresh);
+  const [qualityDetail, setQualityDetail] = useState(false);
+  useEffect(() => { setQualityDetail(false); }, [workspaceProjectId]);
   const selected = visible && selection?.workspaceProjectId === workspaceProjectId ? selection : null;
   const detail = useLifecycleObject(selected, refresh);
   const data = list.data;
@@ -262,10 +264,10 @@ export function LifecycleWorkspace({ workspaceProjectId, active, archived, onPla
   }}>
     <div className="dwl-view-bar">
       <SectionTabs idPrefix={radioId} items={MODES} activeId={mode} onChange={changeMode} aria-label="工作项视图" size="sm" />
-      {mode !== "releases" && <button type="button" className="btn ghost small dwl-refresh" aria-label="刷新工作项"
+      {mode !== "releases" && mode !== "quality" && <button type="button" className="btn ghost small dwl-refresh" aria-label="刷新工作项"
         data-tip="刷新工作项" onClick={reload} disabled={list.busy}><RefreshCw size={15} aria-hidden="true" /></button>}
     </div>
-    {mode !== "releases" && <LifecycleToolbar key={mode} preferenceKey={`${modeKey}:${mode}:disclosure`}
+    {mode !== "releases" && !(mode === "quality" && qualityDetail) && <LifecycleToolbar key={mode} preferenceKey={`${modeKey}:${mode}:disclosure`}
       filters={filters} onFiltersChange={updateFilters} plans={plans} typeLocked={mode === "quality"}
       statusOptions={options.statusOptions} priorityOptions={options.priorityOptions}
       onClear={hasFilters ? () => { setQuery(""); updateFilters(filtersFor(mode, DEFAULT_FILTERS)); } : undefined}
@@ -314,7 +316,8 @@ export function LifecycleWorkspace({ workspaceProjectId, active, archived, onPla
           onSelect={select} onOpen={open} onPlans={onPlans} />}
         {mode === "quality" && <LifecycleQualityView
           request={{ ...request, typeFilter: "feature" }} selected={selected} active={visible} revision={refresh} readOnly={readOnly}
-          onSelect={select} onFeature={onOpenFeature} onEvidence={onEvidence ?? (() => onPlans())} onPlans={() => onPlans()} onChanged={reload} />}
+          onSelect={select} onFeature={onOpenFeature} onEvidence={onEvidence ?? (() => onPlans())} onPlans={() => onPlans()} onChanged={reload}
+          onDetailChange={setQualityDetail} />}
         {mode === "releases" && <LifecycleReleasesView root={workspaceProjectId} items={items} plans={plans} active={visible}
           revision={refresh} readOnly={readOnly} onSelect={select} onChanged={reload} targetReleaseId={versionTarget} />}
       </Suspense>

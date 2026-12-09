@@ -47,6 +47,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 前端加载、UI 与样式约束 | [前端架构](architecture/FRONTEND_ARCHITECTURE.md) 对应章节，UI 规则见 §5；响应式验收口径见 [布局规范 §7](ui-responsive-layout.md#7-验证方式) |
 | 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)：先读 [16 总览](ui-themes/16-style-and-component-inventory.md)，当前工程实现规范为 17–22；01/08/09/14/15 为设计意图、历史 API 与辅助规范，历史版本见目录索引的归档段 |
 | 组件库可视化与管理 | [专题索引](component-library/README.md)：README + 01–15（产品需求、现状审计与目标架构、数据模型与契约、UI 规范、安全与预览隔离、路线图与验收、Agent 只读检索、交互式预览、资产自动发现、工作台交互、V3 验收、V3.1 纠偏、V3.1.1 修复、V3.1.2 隔离与生命周期治理）；Active；P1 已实施、V3 资产工作台已实施、V3.1.2 定向修复已实施；Props 事实表仍以 [ui-themes/19](ui-themes/19-ui-component-library.md) 为准 |
+| 页面产品化治理 | [全局页面普查与整改顺序](ui-governance/GLOBAL_PAGE_AUDIT.md)、[页面 UI 验收清单](ui-governance/PAGE_UI_CHECKLIST.md)；首个样板为开发空间「工作项 → 质量与验收」 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
 | 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)、[测试](testing/files-workspace.md)、[Windows 系统能力集成规范](files-workspace/windows-integration/README.md)、[Windows 原生操作体验专项](files-workspace/windows-native-operations/README.md)、[2026-12-01 专项修复记录](files-workspace/remediation-2026-12-01/README.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |

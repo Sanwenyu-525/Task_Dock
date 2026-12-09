@@ -48,6 +48,9 @@
 }
 
 .dwl-search { flex: 1 1 var(--layout-card-min); min-width: 0; max-width: 100%; }
+/* 质量模式只保留「范围」：与搜索并排平铺，窄窗口也不会被折叠到看不见。 */
+.dwl-toolbar.is-locked .dwl-search { flex: 0 1 20rem; }
+.dwl-toolbar.is-locked .dwl-filter { flex: 0 1 12rem; }
 .dwl-list-scroll { container-type: inline-size; container-name: dwl-list; }
 .dwl-list-scroll, .dwl-board-scroll {
   overflow: auto;

@@ -126,31 +126,34 @@ export function LifecycleToolbar({
   });
   const activeCount = [filters.planScope !== "project", filters.type !== "all" && !typeLocked,
     filters.status !== "all", filters.priority !== "all"].filter(Boolean).length;
+  const scopeField = <label className="dwl-filter">
+    <span>范围</span>
+    <Select value={filters.planScope} ariaLabel="工作项范围" disabled={disabled}
+      options={[
+        { value: "project", label: "本项目非归档计划" },
+        { value: "current", label: "当前计划" },
+        { value: "history", label: "历史计划（含归档）" },
+      ]}
+      onChange={(planScope) => update({ planScope, planningProjectId: undefined })} />
+  </label>;
   return (
     <div className="dwl-filter-container">
-    <div className="dwl-toolbar" role="group" aria-label="工作项筛选">
+    <div className={`dwl-toolbar${typeLocked ? " is-locked" : ""}`} role="group" aria-label="工作项筛选">
       <div className="dwl-search">
         <SearchField value={filters.query} onChange={(query) => update({ query })}
           ariaLabel="搜索工作项" placeholder="搜索工作项标题" disabled={disabled} />
       </div>
-      <button type="button" className="btn small dwl-filter-toggle" aria-expanded={expanded} aria-controls={fieldsId}
+      {/* 质量模式只有「范围」一个有效筛选，直接平铺在工具栏里，不再折叠成第二行。 */}
+      {typeLocked && scopeField}
+      {!typeLocked && <button type="button" className="btn small dwl-filter-toggle" aria-expanded={expanded} aria-controls={fieldsId}
         onClick={() => {
           setExpanded(!expanded);
           if (preferenceKey) saveViewPreference(preferenceKey, expanded ? "collapsed" : "expanded");
-        }}><SlidersHorizontal size={14} aria-hidden="true" />{expanded ? "收起筛选" : activeCount ? `筛选（${activeCount}）` : "筛选"}</button>
+        }}><SlidersHorizontal size={14} aria-hidden="true" />{expanded ? "收起筛选" : activeCount ? `筛选（${activeCount}）` : "筛选"}</button>}
       {onClear && <button type="button" className="btn ghost small" onClick={onClear}>清除筛选</button>}
       {actions && <div className="dwl-create-actions" role="group" aria-label="新建与导入">{actions}</div>}
-      <div id={fieldsId} className={`dwl-filter-fields${expanded ? " is-expanded" : ""}`}>
-      <label className="dwl-filter">
-        <span>范围</span>
-        <Select value={filters.planScope} ariaLabel="工作项范围" disabled={disabled}
-          options={[
-            { value: "project", label: "本项目非归档计划" },
-            { value: "current", label: "当前计划" },
-            { value: "history", label: "历史计划（含归档）" },
-          ]}
-          onChange={(planScope) => update({ planScope, planningProjectId: undefined })} />
-      </label>
+      {!typeLocked && <div id={fieldsId} className={`dwl-filter-fields${expanded ? " is-expanded" : ""}`}>
+      {scopeField}
       {filters.planScope === "history" ? (
         <label className="dwl-filter">
           <span>历史计划</span>
