@@ -5,6 +5,7 @@ export function validateSceneDraft(draft: ScenePlanDraft): TimelineFieldErrors {
   if (!draft.title.trim()) errors.title = "场景标题不能为空";
   if (Array.from(draft.title.trim()).length > 160) errors.title = "场景标题最多 160 字符";
   if (Array.from(draft.summary.trim()).length > 4000) errors.summary = "场景摘要最多 4000 字符";
+  if (Array.from(draft.preconditions.trim()).length > 2000) errors.preconditions = "前置条件最多 2000 字符";
   for (const [label, text, limit] of [
     ["场景目的", draft.sceneGoal, 2000], ["冲突", draft.conflict, 2000], ["结果", draft.outcome, 2000],
     ["故事时间说明", draft.storyTimeRef, 160], ["起始情绪", draft.emotionalStart, 160], ["结束情绪", draft.emotionalEnd, 160],

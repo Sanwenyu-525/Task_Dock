@@ -468,7 +468,8 @@ Breaking Change: No。旧impl兼容，IPC增加可选版本/指纹与事件links
 新增CLI-only `novel.scene.get/save/delete_impact/delete/reorder/links_set`，覆盖四项既有场景业务；累计 **73/79，剩余6项**：人物/设定删除2项、出场引用增改删及排序4项。运行时小说Operation定义105项，与业务基准分开计数；原生和联合验收仍未完成。
 
 - `novel scene snapshot --project-id ID` 返回scenes、links及sceneRevision；`scene get --scene-id ID` 返回完整目标、关联和同一项目版本revision，不读取正文。
-- `scene save` 输入 `{id?,expectedRevision,draft,links?}`，draft沿用完整场景字段；links省略保留、数组完整替换、空数组清空。字段和关联单次原子保存。独立 `scene links-set` 输入 `{id,expectedRevision,links}`。
+- `scene save` 输入 `{id?,expectedRevision,draft,links?}`，可选的 `draft.preconditions` 保存场景开始前必须成立的事实，最多 2000 个 Unicode 字符，保留内部换行。创建时省略为空，更新时省略或传 `null` 保留已有值，传 `""` 清空。详情和快照均返回字符串。Breaking Change: No。
+- `links` 省略保留、数组完整替换、空数组清空。字段和关联单次原子保存。独立 `scene links-set` 输入 `{id,expectedRevision,links}`。
 - `scene reorder` 输入 `{chapterId,expectedRevision,orderedIds}`，要求最多300项的完整、无重复同章集合；只返回项目、章节、顺序ID与版本。
 - `scene delete-impact --scene-id ID` 返回目标、影响及previewHash；`scene delete` 输入 `{id,expectedRevision,previewHash,confirm:true}`。引用变化后必须重新预览，只删计划及关联，保留正文与历史文字。
 

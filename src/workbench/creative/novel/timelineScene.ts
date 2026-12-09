@@ -245,23 +245,11 @@ export interface NovelTimelineSnapshot {
   eventLinks: NovelEventLink[];
 }
 
-export interface NovelScenePlan {
+export interface NovelScenePlan extends Omit<ScenePlanDraft, "preconditions"> {
   id: string;
   projectId: string;
-  chapterId: string;
-  title: string;
-  summary: string;
-  sortOrder: number;
-  sceneGoal: string;
-  conflict: string;
-  outcome: string;
-  povCharacterId: string | null;
-  locationId: string | null;
-  storyTimeRef: string;
-  targetWordCount: number;
-  emotionalStart: string;
-  emotionalEnd: string;
-  status: SceneStatus;
+  /** 旧场景快照可能没有前置条件。 */
+  preconditions?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -271,6 +259,7 @@ export interface ScenePlanDraft {
   title: string;
   summary: string;
   sortOrder: number;
+  preconditions: string;
   sceneGoal: string;
   conflict: string;
   outcome: string;
@@ -311,6 +300,7 @@ export type TimelineFieldErrors = Partial<
   Record<
     | "title"
     | "summary"
+    | "preconditions"
     | "calendarRef"
     | "note"
     | "startValue"
@@ -350,6 +340,7 @@ export function emptySceneDraft(chapterId: string, sortOrder = 0): ScenePlanDraf
     title: "",
     summary: "",
     sortOrder,
+    preconditions: "",
     sceneGoal: "",
     conflict: "",
     outcome: "",
@@ -385,6 +376,7 @@ export function sceneDraftFrom(scene: NovelScenePlan): ScenePlanDraft {
     title: scene.title,
     summary: scene.summary,
     sortOrder: scene.sortOrder,
+    preconditions: scene.preconditions ?? "",
     sceneGoal: scene.sceneGoal,
     conflict: scene.conflict,
     outcome: scene.outcome,

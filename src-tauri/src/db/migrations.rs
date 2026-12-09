@@ -201,6 +201,7 @@ impl MigrationTable {
                 table.push((159, include_str!("../commands/novel_manuscript_recovery/migration.sql")));
                 table.push((160, include_str!("migrations/novel_faction_membership.sql")));
                 table.push((161, include_str!("../commands/game_content/test_execution/schema_case_history.sql")));
+                table.push((162, include_str!("migrations/novel_scene_preconditions.sql")));
                 table
             });
         TABLE.as_slice()

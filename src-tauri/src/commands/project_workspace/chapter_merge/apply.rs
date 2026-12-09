@@ -56,6 +56,7 @@ fn move_current_planning(
                 summary: scene.summary,
                 sort_order: prepared.next_scene_order + index as i64,
                 scene_goal: scene.scene_goal,
+                preconditions: None,
                 conflict: scene.conflict,
                 outcome: scene.outcome,
                 pov_character_id: scene.pov_character_id,

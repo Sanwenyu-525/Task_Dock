@@ -133,13 +133,12 @@ fn scene_draft(chapter_id: &str, title: &str, sort: i64) -> NovelScenePlanDraft 
         scene_goal: "让主角拿到线索".into(),
         conflict: "守卫盘问".into(),
         outcome: "线索被烧掉一半".into(),
-        pov_character_id: None,
-        location_id: None,
         story_time_ref: "第三纪元 302 年".into(),
         target_word_count: 1200,
         emotional_start: "警惕".into(),
         emotional_end: "愤怒".into(),
         status: "planned".into(),
+        ..Default::default()
     }
 }
 

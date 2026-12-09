@@ -57,11 +57,15 @@ it("保存冲突后可以显式重读，草稿保持原基线，放弃才采用�
   api.novelSceneSave.mockRejectedValueOnce(new Error("场景版本冲突"));
   render(<ScenePlanningPanel {...props} />); await screen.findByRole("heading", { name: "原场景" });
   fireEvent.change(screen.getByLabelText("场景标题"), { target: { value: "我的草稿" } });
+  const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "前置条件" });
+  fireEvent.change(field, { target: { value: "我记录的入城条件" } });
   fireEvent.click(screen.getByRole("button", { name: "保存场景" })); await screen.findByText("场景版本冲突");
-  current = { sceneRevision: 2, scenes: [{ ...row, title: "外部版本" }], links: [] };
+  current = { sceneRevision: 2, scenes: [{ ...row, title: "外部版本", preconditions: "外部记录的条件" }], links: [] };
   fireEvent.click(screen.getByRole("button", { name: "重新读取场景" }));
   await screen.findByRole("button", { name: "放弃草稿并读取当前场景" });
   expect((screen.getByLabelText("场景标题") as HTMLInputElement).value).toBe("我的草稿");
+  expect(field.value).toBe("我记录的入城条件");
   fireEvent.click(screen.getByRole("button", { name: "放弃草稿并读取当前场景" }));
   await waitFor(() => expect((screen.getByLabelText("场景标题") as HTMLInputElement).value).toBe("外部版本"));
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "前置条件" }).value).toBe("外部记录的条件");
 });

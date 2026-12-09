@@ -134,6 +134,7 @@ pub struct NovelScenePlan {
     pub summary: String,
     pub sort_order: i64,
     pub scene_goal: String,
+    pub preconditions: String,
     pub conflict: String,
     pub outcome: String,
     pub pov_character_id: Option<String>,
@@ -149,12 +150,15 @@ pub struct NovelScenePlan {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(Default))]
 pub struct NovelScenePlanDraft {
     pub chapter_id: String,
     pub title: String,
     pub summary: String,
     pub sort_order: i64,
     pub scene_goal: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preconditions: Option<String>,
     pub conflict: String,
     pub outcome: String,
     pub pov_character_id: Option<String>,

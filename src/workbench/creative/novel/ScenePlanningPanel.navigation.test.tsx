@@ -83,6 +83,49 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("旧场景补写前置条件，按正文返回目标准确回读，再单独清除此字段", async () => {
+  const legacy = { ...target, sceneGoal: "进入北门", conflict: "城门落锁", outcome: "改走水路" };
+  delete legacy.preconditions;
+  current.scenes = [first, legacy];
+  const navigateTo = vi.fn<NonNullable<CreativeModuleProps["navigateTo"]>>();
+  const base = props({ navigationRequest: request(), navigateTo });
+  const view = render(<ScenePlanningPanel {...base} />);
+  await waitFor(() => expect(detail().getAttribute("data-scene-id")).toBe(target.id));
+  const field = () => within(detail()).getByRole<HTMLTextAreaElement>("textbox", { name: "前置条件" });
+  const save = () => within(detail()).getByRole("button", { name: "保存场景" });
+  const open = within(detail()).getByRole<HTMLButtonElement>("button", { name: "打开本章正文" });
+  expect(field().value).toBe("");
+  fireEvent.change(field(), { target: { value: "🌊".repeat(2001) } });
+  expect(field().getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(field().getAttribute("aria-describedby")!)?.textContent).toBe("前置条件最多 2000 字符");
+  fireEvent.click(save());
+  expect(api.novelSceneSave).not.toHaveBeenCalled();
+
+  const preconditions = "北门守卫已换班\n巡船已离港";
+  fireEvent.change(field(), { target: { value: preconditions } });
+  expect(field().getAttribute("aria-invalid")).toBe("false");
+  expect(dirtyModuleGuard()?.label()).toBe("场景编辑");
+  expect(open.disabled).toBe(true);
+  fireEvent.click(save());
+  await waitFor(() => expect(open.disabled).toBe(false));
+  expect(api.novelSceneSave).toHaveBeenCalledExactlyOnceWith("p1", expect.objectContaining({
+    preconditions, sceneGoal: legacy.sceneGoal, conflict: legacy.conflict, outcome: legacy.outcome, summary: legacy.summary,
+  }), target.id, 1, []);
+  fireEvent.click(open);
+  const destination = navigateTo.mock.calls[0]?.[0];
+  if (destination?.moduleId !== "manuscript") throw new Error("未打开所属章");
+  expect(destination.chapterId).toBe(target.chapterId);
+  view.unmount();
+  render(<ScenePlanningPanel {...base} navigationRequest={{ id: "return-from-chapter", createdAt: Date.now(), target: destination.returnTo }} />);
+  await waitFor(() => expect(detail().getAttribute("data-scene-id")).toBe(target.id));
+  expect(field().value).toBe(preconditions);
+  fireEvent.change(field(), { target: { value: "" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(api.novelSceneSave).toHaveBeenLastCalledWith("p1", expect.objectContaining({
+    preconditions: "", sceneGoal: legacy.sceneGoal, conflict: legacy.conflict, outcome: legacy.outcome,
+  }), target.id, 2, []));
+});
+
 it("核心数据到达前不消费请求，按稳定ID选中同名目标场景并一次性对焦", async () => {
   let resolveCore!: (snapshot: NovelScenePlanningSnapshot) => void;
   api.novelScenePlanningSnapshot.mockReturnValueOnce(new Promise<NovelScenePlanningSnapshot>(resolve => { resolveCore = resolve; }));
@@ -163,11 +206,15 @@ it("已有脏稿时不处理新的目标场景请求，保留文本与原选择"
 });
 
 it("归档项目仍可定位和返回，场景字段保持只读", async () => {
+  current.scenes = [first, { ...target, preconditions: "渡船已到岸" }];
   const base = props({ archived: true, navigationRequest: request() });
   render(<ScenePlanningPanel {...base} />);
   const back = await screen.findByRole("button", { name: "返回连续性发现" });
   expect(detail().getAttribute("data-scene-id")).toBe("scene-2");
   expect((screen.getByRole("textbox", { name: "场景标题" }) as HTMLInputElement).disabled).toBe(true);
+  const preconditions = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "前置条件" });
+  expect(preconditions.value).toBe("渡船已到岸");
+  expect(preconditions.disabled).toBe(true);
   expect((screen.getByRole("button", { name: "保存场景" }) as HTMLButtonElement).disabled).toBe(true);
   expect((back as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(back);

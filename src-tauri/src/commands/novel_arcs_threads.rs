@@ -823,17 +823,8 @@ mod tests {
                 chapter_id: chapter_id.into(),
                 title: title.into(),
                 summary: "场景计划".into(),
-                sort_order: 0,
-                scene_goal: String::new(),
-                conflict: String::new(),
-                outcome: String::new(),
-                pov_character_id: None,
-                location_id: None,
-                story_time_ref: String::new(),
-                target_word_count: 0,
-                emotional_start: String::new(),
-                emotional_end: String::new(),
                 status: "planned".into(),
+                ..Default::default()
             },
         )
         .unwrap()

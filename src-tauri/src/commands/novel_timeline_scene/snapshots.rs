@@ -83,7 +83,7 @@ pub fn scene_planning_snapshot_in_conn(
         "SELECT id, project_id, chapter_id, title, summary, sort_order, scene_goal,
                 conflict, outcome, pov_character_id, location_id, story_time_ref,
                 target_word_count, emotional_start, emotional_end, status,
-                created_at, updated_at
+                created_at, updated_at, preconditions
          FROM novel_scene_plans WHERE project_id = ?1
          ORDER BY chapter_id, sort_order, created_at, id",
     )?;

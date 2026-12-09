@@ -13,6 +13,7 @@ pub(crate) fn map_scene(r: &Row<'_>) -> rusqlite::Result<NovelScenePlan> {
         summary: r.get(4)?,
         sort_order: r.get(5)?,
         scene_goal: r.get(6)?,
+        preconditions: r.get("preconditions")?,
         conflict: r.get(7)?,
         outcome: r.get(8)?,
         pov_character_id: r.get(9)?,
@@ -36,7 +37,7 @@ pub(crate) fn read_scene(
         "SELECT id, project_id, chapter_id, title, summary, sort_order, scene_goal,
                 conflict, outcome, pov_character_id, location_id, story_time_ref,
                 target_word_count, emotional_start, emotional_end, status,
-                created_at, updated_at
+                created_at, updated_at, preconditions
          FROM novel_scene_plans WHERE id = ?1 AND project_id = ?2",
         params![id, project_id],
         map_scene,

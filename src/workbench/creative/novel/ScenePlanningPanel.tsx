@@ -57,6 +57,7 @@ import { Field, FormSection, LoadError, errorText } from "./shared";
 import { useSceneEditor } from "./useSceneEditor";
 import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS } from "./useSceneData";
 import { ScenePlanningTree } from "./ScenePlanningTree";
+import { SceneContentFields } from "./SceneContentFields";
 import { useScenePlanningNavigation } from "./useScenePlanningNavigation";
 import { buildChapterOptions } from "./chapterLabels";
 import { NovelChapterPicker } from "./NovelChapterPicker";
@@ -608,53 +609,12 @@ function SceneFields({
         </div>
       </section>
 
-      <section className="novel-scb-card" aria-label="场景内容">
-        <header className="novel-scb-card-head">
-          <h3 className="novel-scb-card-title">
-            <FileText size={14} /> 场景内容
-          </h3>
-        </header>
-        <Field label="场景目的" htmlFor="scene-goal">
-          <textarea
-            id="scene-goal"
-            className="novel-textarea"
-            rows={2}
-            value={draft.sceneGoal}
-            disabled={archived || saving}
-            onChange={(event) => setDraft({ ...draft, sceneGoal: event.target.value })}
-          />
-        </Field>
-        <Field label="冲突" htmlFor="scene-conflict">
-          <textarea
-            id="scene-conflict"
-            className="novel-textarea"
-            rows={2}
-            value={draft.conflict}
-            disabled={archived || saving}
-            onChange={(event) => setDraft({ ...draft, conflict: event.target.value })}
-          />
-        </Field>
-        <Field label="结果 / 局势变化" htmlFor="scene-outcome">
-          <textarea
-            id="scene-outcome"
-            className="novel-textarea"
-            rows={2}
-            value={draft.outcome}
-            disabled={archived || saving}
-            onChange={(event) => setDraft({ ...draft, outcome: event.target.value })}
-          />
-        </Field>
-        <Field label="场景摘要" htmlFor="scene-summary" hint="计划摘要，不复制正文">
-          <textarea
-            id="scene-summary"
-            className="novel-textarea"
-            rows={3}
-            value={draft.summary}
-            disabled={archived || saving}
-            onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
-          />
-        </Field>
-      </section>
+      <SceneContentFields
+        draft={draft}
+        setDraft={setDraft}
+        disabled={archived || saving}
+        preconditionsError={errors.preconditions}
+      />
     </div>
   );
 }

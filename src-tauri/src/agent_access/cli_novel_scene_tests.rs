@@ -42,6 +42,48 @@ pub(super) fn deletion(db: &Db, p: &Principal, id: &str) -> Value {
     let preview = novel::preview_scene_deletion(db, p, "cli-novel", id).unwrap();
     json!({"id":id,"expectedRevision":preview["target"]["revision"],"previewHash":preview["previewHash"],"confirm":true})
 }
+
+#[test]
+fn scene_preconditions_roundtrip_preserves_legacy_updates_and_checks_unicode_limit() {
+    let (db, p) = fixture("scene-preconditions");
+    let ch = chapter(&db, &p, "夜渡");
+    let original = create(&db, &p, &ch, "渡口");
+    assert_eq!(original["preconditions"], "");
+    let id = original["id"].as_str().unwrap();
+    let update = |rev, value: Option<&str>, request| {
+        let mut payload = input(&ch, "渡口", rev);
+        payload["id"] = json!(id);
+        if let Some(value) = value {
+            payload["draft"]["preconditions"] = json!(value);
+        }
+        save(&db, &p, "scene", payload, request)
+    };
+    let conditions = format!("潮落\n{}", "🌊".repeat(1997));
+    assert_eq!(conditions.chars().count(), 2000);
+    assert_eq!(
+        update(1, Some(&conditions), "set").unwrap().data["preconditions"],
+        conditions
+    );
+    assert_eq!(
+        update(2, None, "legacy").unwrap().data["preconditions"],
+        conditions
+    );
+    assert!(matches!(
+        update(2, Some(""), "stale"),
+        Err(AppError::Conflict(_))
+    ));
+    assert!(matches!(
+        update(3, Some(&(conditions.clone() + "舟")), "long"),
+        Err(AppError::Validation(_))
+    ));
+    let snap = business::scene_planning_snapshot_impl(&db, "cli-novel").unwrap();
+    assert_eq!(snap.scene_revision, 3);
+    assert_eq!(snap.scenes[0].preconditions, conditions);
+    let cleared = update(3, Some(""), "clear").unwrap().data;
+    assert_eq!(cleared["revision"], 4);
+    assert_eq!(get(&db, &p, id)["preconditions"], "");
+}
+
 #[test]
 fn scene_combined_links_save_preserve_and_frozen_replay() {
     let (db, p) = fixture("scene-combined");

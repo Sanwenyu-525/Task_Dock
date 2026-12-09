@@ -251,17 +251,16 @@ fn novel_workspace_project_roundtrips_in_full_and_quick_backup() {
             chapter_id: chapter.id.clone(),
             title: "北门夜战".into(),
             summary: "守军溃散".into(),
-            sort_order: 0,
             scene_goal: "让主角失去退路".into(),
+            preconditions: Some("北门关闭\n援军未到".into()),
             conflict: "守门与逃生".into(),
             outcome: "城门失守".into(),
-            pov_character_id: None,
-            location_id: None,
             story_time_ref: "第一年冬".into(),
             target_word_count: 1500,
             emotional_start: "紧张".into(),
             emotional_end: "绝望".into(),
             status: "drafting".into(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -277,13 +276,12 @@ fn novel_workspace_project_roundtrips_in_full_and_quick_backup() {
             scene_goal: "埋下归乡动机".into(),
             conflict: "去与留".into(),
             outcome: "决定南下".into(),
-            pov_character_id: None,
-            location_id: None,
             story_time_ref: "城破三天后".into(),
             target_word_count: 1200,
             emotional_start: "麻木".into(),
             emotional_end: "决意".into(),
             status: "planned".into(),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -740,6 +738,7 @@ fn novel_workspace_project_roundtrips_in_full_and_quick_backup() {
             .expect("恢复后场景丢失");
         assert_eq!(restored_scene.sort_order, 0);
         assert_eq!(restored_scene.target_word_count, 1500);
+        assert_eq!(restored_scene.preconditions, "北门关闭\n援军未到");
         assert_eq!(
             restored_scene.chapter_id.as_str(),
             restored_chapters[0].id.as_str(),

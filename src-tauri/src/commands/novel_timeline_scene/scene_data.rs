@@ -19,6 +19,11 @@ pub fn scene_save_data_in_conn(
         let title = validate_text(&draft.title, "场景标题", MAX_TITLE_CHARS, false)?;
         let summary = validate_text(&draft.summary, "场景摘要", MAX_SUMMARY_CHARS, true)?;
         let scene_goal = validate_text(&draft.scene_goal, "场景目的", MAX_LONG_TEXT_CHARS, true)?;
+        let preconditions = draft
+            .preconditions
+            .as_deref()
+            .map(|value| validate_text(value, "前置条件", MAX_LONG_TEXT_CHARS, true))
+            .transpose()?;
         let conflict = validate_text(&draft.conflict, "冲突", MAX_LONG_TEXT_CHARS, true)?;
         let outcome = validate_text(&draft.outcome, "结果", MAX_LONG_TEXT_CHARS, true)?;
         let story_time_ref =
@@ -69,7 +74,7 @@ pub fn scene_save_data_in_conn(
                     sort_order = ?4, scene_goal = ?5, conflict = ?6, outcome = ?7,
                     pov_character_id = ?8, location_id = ?9, story_time_ref = ?10,
                     target_word_count = ?11, emotional_start = ?12, emotional_end = ?13,
-                    status = ?14, updated_at = ?15
+                    status = ?14, updated_at = ?15, preconditions = COALESCE(?18, preconditions)
                  WHERE id = ?16 AND project_id = ?17",
                 params![
                     chapter_id,
@@ -88,7 +93,8 @@ pub fn scene_save_data_in_conn(
                     status,
                     now,
                     existing,
-                    project_id
+                    project_id,
+                    preconditions
                 ],
             )?;
             if changed == 0 {
@@ -102,8 +108,8 @@ pub fn scene_save_data_in_conn(
                     (id, project_id, chapter_id, title, summary, sort_order, scene_goal,
                      conflict, outcome, pov_character_id, location_id, story_time_ref,
                      target_word_count, emotional_start, emotional_end, status,
-                     created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17)",
+                     created_at, updated_at, preconditions)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17, ?18)",
                 params![
                     new_id,
                     project_id,
@@ -121,7 +127,8 @@ pub fn scene_save_data_in_conn(
                     emotional_start,
                     emotional_end,
                     status,
-                    now
+                    now,
+                    preconditions.unwrap_or_default()
                 ],
             )?;
             Ok(new_id)
@@ -173,7 +180,7 @@ pub fn scene_reorder_data_in_conn(
         "SELECT id, project_id, chapter_id, title, summary, sort_order, scene_goal,
                     conflict, outcome, pov_character_id, location_id, story_time_ref,
                     target_word_count, emotional_start, emotional_end, status,
-                    created_at, updated_at
+                    created_at, updated_at, preconditions
              FROM novel_scene_plans WHERE project_id = ?1 AND chapter_id = ?2
              ORDER BY sort_order, created_at, id",
     )?;
