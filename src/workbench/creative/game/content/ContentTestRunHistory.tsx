@@ -7,6 +7,7 @@ import {
 } from "../types";
 import { itemStatusLabel } from "../common";
 import { gameTestTrustLabel } from "../testFactApi";
+import ArtifactEvidence from "../ArtifactEvidence";
 
 export function runTone(
   result: GameTestResult,
@@ -19,9 +20,15 @@ export function runTone(
 export default function ContentTestRunHistory({
   caseTitle,
   runs,
+  readonly = true,
+  onChanged,
+  onExecute,
 }: {
   caseTitle: string;
   runs: GameContentTestRun[];
+  readonly?: boolean;
+  onChanged?: () => void;
+  onExecute?: () => void;
 }) {
   return (
     <ul className="gc-quality-run-history" aria-label={`${caseTitle} 运行历史`}>
@@ -36,7 +43,7 @@ export default function ContentTestRunHistory({
               ) : (
                 <CheckCircle2 size={12} />
               )}
-              {testResultLabel(run.result)}
+              {run.artifactCheck || run.trust === "controlled" ? "原执行：" : ""}{testResultLabel(run.result)}
             </span>
             <span>{run.executedAt || "未填时间"}</span>
             <span>revision {run.caseRevision}</span>
@@ -85,6 +92,9 @@ export default function ContentTestRunHistory({
           {run.note ? (
             <p className="gc-quality-copy gc-muted">{run.note}</p>
           ) : null}
+          {(run.artifactCheck || run.trust === "controlled") && <ArtifactEvidence key={run.id}
+            projectId={run.projectId} runId={run.id} check={run.artifactCheck} readonly={readonly}
+            onChanged={onChanged} onExecute={onExecute} />}
         </li>
       ))}
     </ul>

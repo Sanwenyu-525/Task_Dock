@@ -1,5 +1,6 @@
 //! 对象测试与验收契约：只包含事实模型、枚举和显示标签，原 types.ts 保留兼容出口。
 import type { GameContentDesignVersionStatus, GameTestResult } from "./types";
+import type { GameArtifactCheck, GameArtifactStatus } from "./artifactCheck";
 
 /** W5a 对象测试用例：绑定对象与可选已批准设计版本；运行只追加。 */
 export type GameContentTestCaseStatus = "active" | "archived";
@@ -48,6 +49,7 @@ export interface GameContentTestCaseInput {
 export type GameTestRunSource = "manual" | "automated" | "imported";
 
 export interface GameContentTestRun {
+  artifactCheck?: GameArtifactCheck | null;
   trust?: "manual" | "imported" | "controlled" | "legacy_unverified";
   executionRequestId?: string | null;
   executorId?: string | null;
@@ -148,7 +150,7 @@ export interface GameAcceptanceGateCase {
   runExecutedAt: string | null;
   evidenceAssetId: string | null;
   evidenceAssetName: string | null;
-  evidenceStatus: "available" | "missing";
+  evidenceStatus: GameArtifactStatus;
   waiverId: string | null;
   waiverExpiresAt: string | null;
 }

@@ -117,6 +117,10 @@ REST 写入必须有 Bearer token 和 `Idempotency-Key`；请求体直接为 inp
 
 新增回归源码：`agent_access/tests_domain/game_quality.rs`（MCP 调用、真实 HTTP、CLI 映射、文件扫描与拒绝路径）、`tests/game_agent_quality.rs`（真实 CLI/MCP stdio 子进程）。本节记录接口实现；测试结果以本轮实际执行输出为准。
 
+### 构建产物证据复核
+
+桌面 `game_test_artifact_recheck({projectId,runId})` 对可写游戏项目中已有通过回执的受控运行启动本机复核。返回 `artifactCheck`，含五态 `status`、实际检查 `checkedAt`、来源 `source`、`originalSha256`、可用时的 `currentSha256`、原始 `artifactPath`、`executorId` 和可用的独立观察 `id`。桌面测试事实及对象运行列表可附同一结构。原运行结果与首次回执字段保留；无法读取或尚未复核时没有当前摘要。已有输入保持兼容，Agent 无新增复核 operation，其序列化投影继续过滤本机路径。
+
 ## 4. Agent 写入安全规则
 
 1. 只能操作当前授权项目，不能通过 payload 指定项目绕过授权。

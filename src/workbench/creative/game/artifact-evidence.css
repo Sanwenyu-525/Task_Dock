@@ -1,0 +1,39 @@
+.game-artifact-evidence {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.game-artifact-heading,
+.game-artifact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.game-artifact-evidence p,
+.game-artifact-evidence dl,
+.game-artifact-evidence dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.game-artifact-evidence dl {
+  display: grid;
+  gap: var(--space-1);
+}
+.game-artifact-evidence dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+.game-artifact-evidence dt,
+.game-artifact-history-note {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+.game-artifact-digest {
+  font-family: var(--font-mono);
+  user-select: text;
+}

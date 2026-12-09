@@ -12,6 +12,7 @@ import * as api from "./ipc";
 import { gameTestFactList, gameTestTrustLabel, type GameTestFact } from "./testFactApi";
 import { buildSourceLabel, buildStatusLabel, testResultLabel, type GameBuild } from "./types";
 import { BuildEditor, TestEditor, buildDraft, testDraft, type BuildDraft, type TestDraft } from "./game-builds-forms";
+import ArtifactEvidence from "./ArtifactEvidence";
 import "./game-builds-panel.css";
 
 const PAGE_SIZE = 50;
@@ -19,7 +20,7 @@ type ReadState = { loading: boolean; loaded: boolean; error: string | null };
 const initialRead: ReadState = { loading: true, loaded: false, error: null };
 type DeleteTarget = { kind: "build" | "test"; id: string; title: string };
 const sourceLabel = (source: string) => source === "manual" ? "人工登记" : source === "imported" ? "外部导入" : source === "automated" ? "自动化来源" : source;
-const evidenceLabels: Record<string, string> = { reported: "人工声明", available: "当前有效", missing: "证据缺失", stale: "证据已过期", untrusted: "来源未核实" };
+const evidenceLabels: Record<string, string> = { reported: "人工声明", available: "当前有效", missing: "证据缺失", stale: "证据已过期", untrusted: "来源未核实", blocked: "复核受阻" };
 
 export default function GameBuildsPanel(props: CreativeModuleProps) {
   if (props.kind !== "game") return <WorkspaceState kind="unavailable" title="构建与测试模块仅对游戏项目开放。" />;
@@ -217,9 +218,10 @@ function ProjectBuildsPanel({ projectId, archived, onNotice }: CreativeModulePro
       {testRead.loaded && <ul className="game-build-list" role="list" aria-label="测试事实列表">{facts.map((fact) => {
         const record = fact.projectTest;
         return <li key={fact.factId} className="game-build-record" data-test-id={fact.recordId}>
-          <div><strong>{fact.title}</strong>{fact.scope && <p className="ws-meta">{fact.scope}</p>}<div className="game-build-meta"><span className="ws-badge ws-badge-soft">{testResultLabel(fact.result)}</span><span className="ws-meta">{fact.recordKind === "object_run" ? "对象用例运行" : "项目测试"} · {sourceLabel(fact.source)} · {gameTestTrustLabel[fact.trust]}</span><time className="ws-meta">{formatLocalizedDateTime(fact.executedAt)}</time></div>
+          <div><strong>{fact.title}</strong>{fact.scope && <p className="ws-meta">{fact.scope}</p>}<div className="game-build-meta"><span className="ws-badge ws-badge-soft">{fact.artifactCheck || fact.trust === "controlled" ? "原执行：" : ""}{testResultLabel(fact.result)}</span><span className="ws-meta">{fact.recordKind === "object_run" ? "对象用例运行" : "项目测试"} · {sourceLabel(fact.source)} · {gameTestTrustLabel[fact.trust]}</span><time className="ws-meta">{formatLocalizedDateTime(fact.executedAt)}</time></div>
             {record?.summary && <p className="ws-meta">{record.summary}</p>}{fact.environment && <p className="ws-meta">环境：{fact.environment}</p>}
-            {fact.evidenceStatus && <p className="ws-meta">证据：{evidenceLabels[fact.evidenceStatus] ?? "待核对"}</p>}
+            {fact.evidenceStatus && !fact.artifactCheck && <p className="ws-meta">证据：{evidenceLabels[fact.evidenceStatus] ?? "待核对"}</p>}
+            {fact.recordKind === "object_run" && (fact.artifactCheck || fact.trust === "controlled") && <ArtifactEvidence key={fact.recordId} projectId={projectId} runId={fact.recordId} check={fact.artifactCheck} readonly={archived} onChanged={() => void reloadTests()} onExecute={fact.objectId ? () => void openObject(fact.objectId!) : undefined} executeLabel="前往对象重新执行" />}
             {fact.executorId && <p className="ws-meta">执行器：{fact.executorId}</p>}
             {fact.registeredBy?.startsWith("agent:") && <p className="ws-meta">Agent 登记 · {fact.registeredBy.slice(6)}{fact.registrationSource ? ` · ${fact.registrationSource.toUpperCase()}` : ""}</p>}
             {fact.externalSource && <p className="ws-meta">导入来源：{fact.externalSource}{fact.externalRecordId ? ` · ${fact.externalRecordId}` : ""}</p>}

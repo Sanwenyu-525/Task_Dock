@@ -46,12 +46,15 @@ pub fn game_test_execution_run_impl(
         env!("CARGO_PKG_VERSION")
     );
     // Authorization and all request baselines are checked again after the unlocked filesystem work.
-    db.with_transaction(|conn| {
+    let result = db.with_transaction(|conn| {
         let latest=load_execution(conn,project_id,request_id)?;
         if latest.status=="completed" {return Ok(latest);}
         validate_request_context(conn,&latest)?;
         let (current_root,current_path)=paths(conn,&latest)?;
         if current_root!=root || current_path!=path {return Err(AppError::Conflict("项目根目录或构建产物登记已变化".into()));}
+        if let Ok(observed) = &observation {
+            observed.ensure_current(&root, &path).map_err(|failure| failure.error)?;
+        }
         let (result,reason)=match &observation {
             Ok(observed) if observed.sha256==latest.expected_sha256 =>
                 ("passed","产物 SHA-256 与请求预期一致".to_owned()),
@@ -77,5 +80,9 @@ pub fn game_test_execution_run_impl(
         conn.execute("UPDATE game_test_execution_requests SET status='completed' WHERE id=?1 AND project_id=?2 AND status='requested'",
             params![latest.id,project_id])?;
         load_execution(conn,project_id,request_id)
-    })
+    })?;
+    if let Ok(observed) = &observation {
+        super::evidence_cache::remember_execution(observed, &completed_at);
+    }
+    Ok(result)
 }

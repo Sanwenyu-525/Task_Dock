@@ -1,7 +1,9 @@
 import { invokeCommand } from "../../../lib/errors";
 import type { GameTestRecord } from "./types";
+import type { GameArtifactCheck } from "./artifactCheck";
 
 export interface GameTestFact {
+  artifactCheck?: GameArtifactCheck | null;
   factId: string;
   recordKind: "project_test" | "object_run";
   recordId: string;

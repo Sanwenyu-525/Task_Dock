@@ -472,3 +472,6 @@ fn beta_and_release_use_the_declared_scope_and_revisions_invalidate_prior_approv
         .filter_map(|gate| gate.release_scope.as_ref())
         .any(|scope| scope.scope_revision == 1));
 }
+
+#[path = "tests/evidence_propagation.rs"]
+mod evidence_propagation;

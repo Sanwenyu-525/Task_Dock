@@ -3,14 +3,19 @@
 use serde_json::{json, Value};
 
 use crate::agent_access::Identity;
+use crate::commands::game_content::{prepare_artifact_evidence, ArtifactCheckScope};
 use crate::commands::game_workspace::{
     game_lifecycle_apply_in_conn, game_lifecycle_get_in_conn, game_lifecycle_history_in_conn,
-    GameLifecycleAction,
+    GameLifecycleAction, GameLifecycleEvidenceKind, GameLifecycleReviewDecision,
 };
 
 use super::*;
 
 pub(crate) fn get(db: &Db, principal: &Principal, project_ref: &str) -> AppResult<Value> {
+    let project = read_snapshot(db, |conn| {
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)
+    })?;
+    let _evidence = prepare_artifact_evidence(db, &project, ArtifactCheckScope::Lifecycle, false)?;
     read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
@@ -69,6 +74,66 @@ pub(crate) fn apply(
     let action: GameLifecycleAction = serde_json::from_value(Value::Object(fields))
         .map_err(|_| AppError::Validation("载荷不符合该生命周期操作的参数契约".into()))?;
     let fingerprint_payload = json!({"projectId": project_ref, "input": input});
+    // 本机空请求 ID 仍由原回放入口拒绝；其余请求先授权，再在事务外复核文件。
+    let evidence_project =
+        if principal.identity == Identity::LocalHuman && request_id.trim().is_empty() {
+            None
+        } else {
+            Some(read_snapshot(db, |conn| {
+                guard.check(conn)?;
+                resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)
+            })?)
+        };
+    let _incoming = match (&action, evidence_project.as_deref()) {
+        (
+            GameLifecycleAction::RecordEvidence {
+                kind: GameLifecycleEvidenceKind::Test,
+                reference_id: Some(id),
+                ..
+            },
+            Some(project),
+        ) if id.starts_with("object_run:") => Some(prepare_artifact_evidence(
+            db,
+            project,
+            ArtifactCheckScope::Run(id.strip_prefix("object_run:").expect("已匹配对象运行前缀")),
+            false,
+        )?),
+        (
+            GameLifecycleAction::RecordEvidence {
+                kind: GameLifecycleEvidenceKind::Build | GameLifecycleEvidenceKind::ReleasePlan,
+                reference_id: Some(id),
+                ..
+            },
+            Some(project),
+        ) => Some(prepare_artifact_evidence(
+            db,
+            project,
+            ArtifactCheckScope::Build(id),
+            false,
+        )?),
+        _ => None,
+    };
+    // 持有共享守卫直到原幂等写事务结束，保留本次进程的最终确认凭证。
+    let _evidence = evidence_project
+        .as_deref()
+        .map(|project| {
+            prepare_artifact_evidence(
+                db,
+                project,
+                ArtifactCheckScope::Lifecycle,
+                matches!(
+                    &action,
+                    GameLifecycleAction::ReviewStage {
+                        decision: GameLifecycleReviewDecision::Approve,
+                        ..
+                    } | GameLifecycleAction::RecordEvidence {
+                        kind: GameLifecycleEvidenceKind::ReleaseReceipt,
+                        ..
+                    }
+                ),
+            )
+        })
+        .transpose()?;
     super::local_replay::execute(
         db,
         principal,

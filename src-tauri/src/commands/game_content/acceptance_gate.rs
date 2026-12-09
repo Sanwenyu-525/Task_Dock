@@ -119,7 +119,7 @@ pub(crate) fn acceptance_gate_for_conn(
                  LEFT JOIN game_assets a
                    ON a.id = r.evidence_asset_id AND a.project_id = r.project_id
                  WHERE r.project_id = ?1 AND r.case_id = ?2 AND r.build_id = ?3
-                 ORDER BY r.executed_at DESC, r.created_at DESC, r.id DESC
+                 ORDER BY COALESCE(julianday(r.executed_at), 0) DESC, r.created_at DESC, r.id DESC
                  LIMIT 1",
                 params![project_id, row.id, build_id],
                 |record| {
@@ -137,10 +137,18 @@ pub(crate) fn acceptance_gate_for_conn(
             .optional()?;
 
         let evidence_status = match latest_run.as_ref() {
-            Some(run) => super::test_execution::run_evidence_status_in_conn(conn, project_id, &run.id)?,
+            Some(run) => {
+                super::test_execution::run_evidence_status_in_conn(conn, project_id, &run.id)?
+            }
             None => "missing".into(),
         };
 
+        let evidence_reason = match latest_run.as_ref() {
+            Some(run) if evidence_status != "available" => {
+                super::artifact_evidence_reason_in_conn(conn, project_id, &run.id)?
+            }
+            _ => None,
+        };
         let (mut status, mut reason) = if !design_current {
             (
                 "stale".to_string(),
@@ -176,7 +184,7 @@ pub(crate) fn acceptance_gate_for_conn(
                 Some(run) => match run.result.as_str() {
                     "passed" if evidence_status != "available" => (
                         "stale".to_string(),
-                        "通过的运行缺少可读取的证据文件".to_string(),
+                        evidence_reason.unwrap_or_else(|| "通过的运行缺少可读取的证据文件".into()),
                     ),
                     "passed" => ("pass".to_string(), "已通过并附可读证据".to_string()),
                     "failed" => ("fail".to_string(), "最新运行失败".to_string()),

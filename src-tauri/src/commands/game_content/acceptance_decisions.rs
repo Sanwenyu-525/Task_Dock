@@ -26,6 +26,9 @@ use super::policy::{
     MAX_RELEASE_URL_CHARS,
 };
 use super::validation::{clean_enum, clean_text};
+use super::{
+    prepare_artifact_evidence, require_fresh_artifact_evidence_in_conn, ArtifactCheckScope,
+};
 
 pub fn game_content_acceptance_overview_impl(
     db: &Db,
@@ -34,6 +37,8 @@ pub fn game_content_acceptance_overview_impl(
     design_version_id: Option<String>,
     build_id: Option<String>,
 ) -> AppResult<GameAcceptanceOverview> {
+    let _evidence =
+        prepare_artifact_evidence(db, project_id, ArtifactCheckScope::Object(object_id), false)?;
     db.with_read(|conn| {
         game_content_acceptance_overview_in_conn(
             conn,
@@ -190,6 +195,12 @@ pub fn game_content_acceptance_decision_create_impl(
         }
     };
 
+    let _evidence = prepare_artifact_evidence(
+        db,
+        &project_id,
+        ArtifactCheckScope::Object(&object_id),
+        conclusion == "approved",
+    )?;
     db.with_transaction(|conn| {
         ensure_game_project(conn, &project_id, true)?;
         ensure_object_linkable(conn, &project_id, &object_id)?;
@@ -204,6 +215,18 @@ pub fn game_content_acceptance_decision_create_impl(
             return Err(AppError::Validation(format!(
                 "门禁未通过，不能批准：{reasons}"
             )));
+        }
+        if conclusion == "approved" {
+            let runs: Vec<_> = gate
+                .cases
+                .iter()
+                .filter_map(|case| case.run_id.clone())
+                .collect();
+            require_fresh_artifact_evidence_in_conn(
+                conn,
+                &project_id,
+                ArtifactCheckScope::Runs(&runs),
+            )?;
         }
         let snapshot_json = serde_json::to_string(&gate)?;
         if snapshot_json.len() > MAX_ACCEPTANCE_SNAPSHOT_BYTES {
@@ -262,6 +285,12 @@ pub fn game_release_ref_create_impl(
     let url = clean_text(Some(input.url), "发布地址", MAX_RELEASE_URL_CHARS, false)?;
     let note = clean_text(Some(input.note), "发布备注", MAX_RELEASE_NOTE_CHARS, false)?;
 
+    let _evidence = prepare_artifact_evidence(
+        db,
+        &project_id,
+        ArtifactCheckScope::Object(&object_id),
+        true,
+    )?;
     db.with_transaction(|conn| {
         ensure_game_project(conn, &project_id, true)?;
         ensure_object_linkable(conn, &project_id, &object_id)?;
@@ -275,7 +304,7 @@ pub fn game_release_ref_create_impl(
                 "只有已批准的验收决定可以追加发布引用".into(),
             ));
         }
-        let (_, invalid_reasons) = acceptance_decision_check_in_conn(
+        let (gate, invalid_reasons) = acceptance_decision_check_in_conn(
             conn,
             &project_id,
             &object_id,
@@ -284,6 +313,18 @@ pub fn game_release_ref_create_impl(
         )?;
         if !invalid_reasons.is_empty() {
             return Err(AppError::Validation(invalid_reasons.join("；")));
+        }
+        if let Some(gate) = gate {
+            let runs: Vec<_> = gate
+                .cases
+                .iter()
+                .filter_map(|case| case.run_id.clone())
+                .collect();
+            require_fresh_artifact_evidence_in_conn(
+                conn,
+                &project_id,
+                ArtifactCheckScope::Runs(&runs),
+            )?;
         }
         let id = uuid::Uuid::new_v4().to_string();
         let now = now_iso();

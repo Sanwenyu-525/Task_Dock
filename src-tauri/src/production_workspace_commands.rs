@@ -90,6 +90,7 @@ macro_rules! with_production_workspace_commands {
             commands::game_workspace::quality_ipc::game_release_scope_save,
             commands::game_workspace::quality_ipc::game_release_scope_check,
             commands::game_workspace::quality_ipc::game_test_fact_list,
+            commands::game_workspace::quality_ipc::game_test_artifact_recheck,
             commands::game_workspace::quality_ipc::game_test_run_import,
             commands::game_workspace::quality_ipc::game_test_case_automation_set,
             commands::game_workspace::quality_ipc::game_test_execution_list,

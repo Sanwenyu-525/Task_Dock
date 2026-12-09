@@ -234,6 +234,10 @@ fn wrong_checksum_fails_and_missing_artifact_blocks_with_a_reason() {
         .unwrap();
     assert_eq!(receipt.result, "failed");
     assert!(receipt.actual_sha256.is_some());
+    assert!(matches!(
+        recheck_artifact_evidence(&f.db, &f.project, &receipt.run_id),
+        Err(AppError::Conflict(_))
+    ));
     f.request("missing");
     std::fs::remove_file(f.root.join("candidate.bin")).unwrap();
     let receipt = game_test_execution_run_impl(&f.db, &f.project, "missing")
@@ -243,6 +247,10 @@ fn wrong_checksum_fails_and_missing_artifact_blocks_with_a_reason() {
     assert_eq!(receipt.result, "blocked");
     assert!(!receipt.reason.is_empty());
     assert!(receipt.actual_sha256.is_none());
+    assert!(matches!(
+        recheck_artifact_evidence(&f.db, &f.project, &receipt.run_id),
+        Err(AppError::Conflict(_))
+    ));
 }
 
 #[test]
@@ -299,18 +307,32 @@ fn idempotency_is_content_bound_and_authorization_changes_prevent_completion() {
 #[test]
 fn changing_build_or_observed_file_invalidates_controlled_evidence() {
     let f = Fixture::new();
+    let candidate = f.root.join("candidate.bin");
+    let original = std::fs::read(&candidate).unwrap();
     f.request("proof");
     let run = game_test_execution_run_impl(&f.db, &f.project, "proof")
         .unwrap()
         .receipt
         .unwrap()
         .run_id;
-    std::fs::write(f.root.join("candidate.bin"), b"mutated artifact").unwrap();
+    std::fs::write(&candidate, b"mutated artifact").unwrap();
+    f.db.with_read(|c| {
+        assert_eq!(run_evidence_status_in_conn(c, &f.project, &run)?, "blocked");
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        recheck_artifact_evidence(&f.db, &f.project, &run)
+            .unwrap()
+            .status,
+        "stale"
+    );
     f.db.with_read(|c| {
         assert_eq!(run_evidence_status_in_conn(c, &f.project, &run)?, "stale");
         Ok(())
     })
     .unwrap();
+    std::fs::write(&candidate, original).unwrap();
     f.db.with_conn(|c| {
         c.execute(
             "UPDATE game_builds SET config='changed' WHERE id=?1",
@@ -319,11 +341,74 @@ fn changing_build_or_observed_file_invalidates_controlled_evidence() {
         Ok(())
     })
     .unwrap();
-    f.db.with_read(|c| {
-        assert_eq!(run_evidence_status_in_conn(c, &f.project, &run)?, "stale");
+    let changed = recheck_artifact_evidence(&f.db, &f.project, &run).unwrap();
+    assert_eq!(changed.status, "stale");
+    assert_eq!(
+        changed.current_sha256.as_deref(),
+        Some(changed.original_sha256.as_str())
+    );
+    assert!(changed.reason.contains("登记已变化"));
+}
+
+#[test]
+fn moving_or_restricting_a_registered_candidate_updates_the_evidence_without_touching_the_receipt()
+{
+    let f = Fixture::new();
+    f.request("candidate-status");
+    let completed = game_test_execution_run_impl(&f.db, &f.project, "candidate-status").unwrap();
+    let run = &completed.receipt.as_ref().unwrap().run_id;
+    let candidate = f.root.join("candidate.bin");
+    let moved = f.root.join("renamed.bin");
+    std::fs::rename(&candidate, &moved).unwrap();
+    let missing = recheck_artifact_evidence(&f.db, &f.project, run).unwrap();
+    assert_eq!(missing.status, "missing");
+    assert!(missing.checked_at.is_some());
+    assert!(missing.current_sha256.is_none());
+
+    std::fs::rename(moved, &candidate).unwrap();
+    let recovered = recheck_artifact_evidence(&f.db, &f.project, run).unwrap();
+    assert_eq!(recovered.status, "available");
+    assert_ne!(missing.id, recovered.id);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let _writer = std::fs::OpenOptions::new()
+            .write(true)
+            .share_mode(0)
+            .open(&candidate)
+            .unwrap();
+        assert_eq!(
+            recheck_artifact_evidence(&f.db, &f.project, run)
+                .unwrap()
+                .status,
+            "blocked"
+        );
+    }
+
+    let narrower_root = f.root.join("narrow-root");
+    std::fs::create_dir(&narrower_root).unwrap();
+    f.db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET root_path=?1 WHERE id=?2",
+            params![narrower_root.to_string_lossy(), f.project],
+        )?;
         Ok(())
     })
     .unwrap();
+    let outside = recheck_artifact_evidence(&f.db, &f.project, run).unwrap();
+    assert_eq!(outside.status, "untrusted");
+    assert_eq!(
+        outside.artifact_path,
+        completed.receipt.as_ref().unwrap().artifact_path
+    );
+    assert_eq!(
+        serde_json::to_value(
+            game_test_execution_run_impl(&f.db, &f.project, "candidate-status").unwrap()
+        )
+        .unwrap(),
+        serde_json::to_value(completed).unwrap(),
+    );
 }
 
 #[test]

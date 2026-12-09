@@ -1,11 +1,22 @@
 //! Fixed local artifact integrity executor. Requests never execute caller-supplied commands.
 mod evidence;
+mod evidence_cache;
+mod evidence_history;
+mod evidence_refresh;
+mod file_identity;
 mod files;
 mod requests;
 mod runner;
 mod types;
 
-pub(crate) use evidence::run_evidence_status_in_conn;
+pub use evidence::GameArtifactCheck;
+pub(crate) use evidence::{
+    artifact_evidence_check_in_conn, artifact_evidence_reason_in_conn, run_evidence_status_in_conn,
+};
+pub(crate) use evidence_refresh::{
+    prepare_artifact_evidence, recheck_artifact_evidence, require_fresh_artifact_evidence_in_conn,
+    ArtifactCheckScope,
+};
 pub(crate) use requests::load_execution as game_test_execution_get_by_request_in_conn;
 pub(crate) use requests::{
     game_test_execution_get_in_conn, game_test_execution_list_in_conn,

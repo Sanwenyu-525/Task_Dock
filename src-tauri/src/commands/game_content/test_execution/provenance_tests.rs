@@ -8,6 +8,11 @@ use crate::error::AppError;
 use rusqlite::params;
 use sha2::{Digest, Sha256};
 
+#[path = "provenance_tests/case_history.rs"]
+mod case_history;
+#[path = "provenance_tests/integrity_restore.rs"]
+mod integrity_restore;
+
 #[test]
 fn complete_and_quick_backup_restore_the_run_and_fixed_executor_receipt() {
     let f = Fixture::new();
