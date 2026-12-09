@@ -470,6 +470,7 @@ Breaking Change: No。旧impl兼容，IPC增加可选版本/指纹与事件links
 - `novel scene snapshot --project-id ID` 返回scenes、links及sceneRevision；`scene get --scene-id ID` 返回完整目标、关联和同一项目版本revision，不读取正文。
 - `scene save` 输入 `{id?,expectedRevision,draft,links?}`，可选的 `draft.preconditions` 保存场景开始前必须成立的事实，最多 2000 个 Unicode 字符，保留内部换行。创建时省略为空，更新时省略或传 `null` 保留已有值，传 `""` 清空。详情和快照均返回字符串。Breaking Change: No。
 - 加 `--worldview-id ID` 可从 `scene snapshot` 反查某条设定的使用场景，支持 `--limit`（1–200）和 `--offset`。桌面同一命令传 `worldviewId` 和可选 `offset`，每页 25 条。返回 `{scenes,total}`，按卷、章及场景排序。行中 `primaryLocation` 与 `linked` 分别表示主地点和显式引用，同一场景只计一次。
+- 大纲节点使用 `novel scene snapshot --project-id ID --outline-node-id NODE_ID`，通过 `--limit` 与 `--offset` 翻页。桌面 `novel_scene_planning_snapshot` 传 `projectId`、`outlineNodeId` 和可选 `offset`，每页 25 条。响应 `{outlineNodeId,scenes,total}` 回显已核对的节点，仅列直接关联，含卷章、角色与备注。设定与大纲筛选互斥。Breaking Change: No。
 - `links` 支持 `entityType: "worldview"` 和同项目真实设定 ID。省略保留、数组完整替换、空数组清空。字段和关联单次原子保存。独立 `scene links-set` 输入 `{id,expectedRevision,links}`。
 - 移动已有场景至另一章末尾时，`scene save` 传原 `id`、`expectedRevision` 和目标 `draft.chapterId`，并设 `draft.appendToChapter: true`。省略 `links` 保留原关联。后端在同一事务内确定末位，目标章已满 300 个场景或提交版本过期时拒绝。旧格式继续使用显式 `draft.sortOrder`。旧程序识别不了新增字段时会拒绝该请求。Breaking Change: No。
 - `scene reorder` 输入 `{chapterId,expectedRevision,orderedIds}`，要求最多300项的完整、无重复同章集合；只返回项目、章节、顺序ID与版本。

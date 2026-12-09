@@ -296,7 +296,7 @@ pub use continuity_review::{convert_continuity_review, preview_continuity_review
 pub use reviews::{get_review, get_review_workflow, save_review, ReviewKind, SaveReviewInput};
 mod review_deletion;
 pub use review_deletion::{delete_review, preview_review_deletion};
-pub use snapshots::{read_project_snapshot, read_thread_locations, scenes_using_worldview, SnapshotKind};
+pub use snapshots::{read_project_snapshot, read_thread_locations, scenes_using_outline_node, scenes_using_worldview, SnapshotKind};
 mod relations;
 pub use relations::{get_relation, list_relations, save_relation, SaveRelationInput};
 mod relation_deletion;

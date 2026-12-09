@@ -151,3 +151,90 @@ fn plotline_delete_invalidates_outline_associations_and_read_preview_never_write
     assert_eq!(revision(&db), 2);
     assert_eq!(get(&db, &p, id)["plotlineIds"], json!([]));
 }
+
+#[test]
+fn outline_scene_lookup_uses_direct_links_and_preserves_worldview_location_semantics() {
+    use super::scene_tests;
+    let (db, principal) = fixture("outline-scenes");
+    let project = "cli-novel";
+    let parent = create(&db, &principal, "进城", None, "plan");
+    let node = parent["id"].as_str().unwrap();
+    let child = create(&db, &principal, "进城", Some(node), "child");
+    let chapter = scene_tests::chapter(&db, &principal, "北门");
+    // 同一字符串可在不同类型的表中出现；主地点与子节点都不能算作本节点的场景。
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO novel_worldview_entries(id,project_id,kind,name,created_at,updated_at)
+                      VALUES(?1,?2,'location','城门','t','t')",
+            rusqlite::params![node, project],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let mut location = scene_tests::input(&chapter, "同名场景", 0);
+    location["draft"]["locationId"] = json!(node);
+    let place = save(&db, &principal, "scene", location, "place-only")
+        .unwrap()
+        .data;
+    let mut sub = scene_tests::input(&chapter, "同名场景", 1);
+    sub["links"] =
+        json!([{"entityType":"outline_node","entityId":child["id"],"role":"准备","note":"子节点"}]);
+    save(&db, &principal, "scene", sub, "child-only").unwrap();
+    let linked = |offset| {
+        novel::scenes_using_outline_node(&db, &principal, project, node, Some(1), Some(offset))
+            .unwrap()
+    };
+    assert_eq!(
+        linked(0),
+        json!({"outlineNodeId":node,"total":0,"scenes":[]})
+    );
+    let mut first = scene_tests::input(&chapter, "同名场景", 2);
+    first["draft"]["sortOrder"] = json!(2);
+    first["links"] =
+        json!([{"entityType":"outline_node","entityId":node,"role":"转折","note":"北门触发"}]);
+    let first = save(&db, &principal, "scene", first, "turn").unwrap().data;
+    let mut second = scene_tests::input(&chapter, "同名场景", 3);
+    second["draft"]["sortOrder"] = json!(10);
+    second["links"] = json!([{"entityType":"outline_node","entityId":node,"role":"","note":""}]);
+    let second = save(&db, &principal, "scene", second, "after")
+        .unwrap()
+        .data;
+    let page = linked(0);
+    assert_eq!(page["total"], 2);
+    let row = &page["scenes"][0];
+    assert_eq!(row["sceneId"], first["id"]);
+    assert_eq!(row["chapterId"], chapter);
+    assert_eq!(row["role"], "转折");
+    assert_eq!(row["note"], "北门触发");
+    assert_eq!(row["primaryLocation"], false);
+    assert_eq!(row["linked"], true);
+    assert_eq!(linked(1)["scenes"][0]["sceneId"], second["id"]);
+    assert_eq!(linked(2)["scenes"], json!([]));
+    let places = novel::scenes_using_worldview(&db, &principal, project, node, None, None).unwrap();
+    assert_eq!(places["total"], 1);
+    assert_eq!(places["scenes"][0]["sceneId"], place["id"]);
+    assert!(places.get("outlineNodeId").is_none());
+    assert!(
+        novel::scenes_using_outline_node(&db, &principal, project, "missing", None, None).is_err()
+    );
+    assert!(
+        novel::scenes_using_outline_node(&db, &principal, project, node, Some(0), None).is_err()
+    );
+    assert!(
+        novel::scenes_using_outline_node(&db, &principal, "another-project", node, None, None)
+            .is_err()
+    );
+    command(
+        &db,
+        &principal,
+        "delete",
+        deletion(&db, &principal, node),
+        "delete-plan",
+    )
+    .unwrap();
+    assert!(novel::scenes_using_outline_node(&db, &principal, project, node, None, None).is_err());
+    assert_eq!(
+        scene_tests::get(&db, &principal, first["id"].as_str().unwrap())["links"],
+        json!([])
+    );
+}

@@ -221,3 +221,32 @@ it("归档项目仍可定位和返回，场景字段保持只读", async () => {
   expect(base.navigateTo).toHaveBeenCalledExactlyOnceWith(returnTo);
   expect(api.novelSceneSave).not.toHaveBeenCalled();
 });
+
+it("返回原大纲节点；正式关联通过各自的节点 ID 打开，草稿关联须保存后才能跳转", async () => {
+  const source = { moduleId: "storyPlanning" as const, outlineNodeId: "node-b" };
+  const nodes = ["a", "b", "c"].map(key => ({ id: `node-${key}`, projectId: "p1", title: key === "c" ? "待勾选节点" : "同名节点" }));
+  api.novelStoryPlanningSnapshot.mockResolvedValue({ nodes, plotlines: [] });
+  current.links = nodes.slice(0, 2).map(node => ({ id: `link-${node.id}`, projectId: "p1", sceneId: target.id,
+    entityType: "outline_node", entityId: node.id, role: "转折", note: "", createdAt: "t" }));
+  const base = props({ navigationRequest: { id: "from-outline", createdAt: Date.now(),
+    target: { moduleId: "scenePlanning", sceneId: target.id, returnTo: source } } });
+  render(<ScenePlanningPanel {...base} />);
+  const back = await screen.findByRole<HTMLButtonElement>("button", { name: "返回大纲节点" });
+  expect(screen.queryByRole("button", { name: "返回连续性发现" })).toBeNull();
+  fireEvent.click(within(detail()).getByRole("button", { name: "打开本章正文" }));
+  expect(base.navigateTo).toHaveBeenLastCalledWith({ moduleId: "manuscript", chapterId: target.chapterId,
+    returnTo: { moduleId: "scenePlanning", sceneId: target.id, returnTo: source } });
+  fireEvent.click(back);
+  expect(base.navigateTo).toHaveBeenLastCalledWith(source);
+  const aside = within(screen.getByRole("region", { name: "场景关联" }));
+  const buttons = await aside.findAllByRole<HTMLButtonElement>("button", { name: "打开大纲节点：同名节点" });
+  const sibling = buttons.find(button => button.dataset.outlineNodeId === "node-a")!;
+  fireEvent.click(sibling);
+  expect(base.navigateTo).toHaveBeenLastCalledWith({ moduleId: "storyPlanning", outlineNodeId: "node-a" });
+  fireEvent.click(screen.getByRole("tab", { name: "关联" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "待勾选节点" }));
+  expect(aside.getByText("待保存")).toBeTruthy();
+  expect(aside.queryByRole("button", { name: /打开大纲节点：待勾选节点/ })).toBeNull();
+  expect(back.disabled).toBe(true);
+  expect(sibling.disabled).toBe(true);
+});

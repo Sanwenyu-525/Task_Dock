@@ -241,20 +241,21 @@ pub fn novel_scene_planning_snapshot(
     project_id: String,
     scene_delete_id: Option<String>,
     worldview_id: Option<String>,
+    outline_node_id: Option<String>,
     offset: Option<u32>,
 ) -> AppResult<serde_json::Value> {
-    if let Some(id) = worldview_id {
-        if scene_delete_id.is_some() {
-            return Err(AppError::Validation("请分别查询场景删除预览与设定引用".into()));
-        }
-        return db.with_read(|conn| {
-            let tx = conn.unchecked_transaction()?;
-            let value = worldview_scenes_in_conn(&tx, &project_id, &id, 25, i64::from(offset.unwrap_or(0)))?;
-            tx.commit()?;
-            Ok(value)
-        });
-    }
-    scene_read_impl(&db, &project_id, scene_delete_id.as_deref())
+    let target = match (scene_delete_id.as_deref(), worldview_id.as_deref(), outline_node_id.as_deref()) {
+        (delete_id, None, None) => return scene_read_impl(&db, &project_id, delete_id),
+        (None, Some(id), None) => SceneReferenceTarget::Worldview(id),
+        (None, None, Some(id)) => SceneReferenceTarget::OutlineNode(id),
+        _ => return Err(AppError::Validation("一次只能查询一个场景引用来源或删除预览".into())),
+    };
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let value = referenced_scenes_in_conn(&tx, &project_id, target, 25, i64::from(offset.unwrap_or(0)))?;
+        tx.commit()?;
+        Ok(value)
+    })
 }
 
 #[tauri::command]
@@ -372,8 +373,8 @@ mod scene_parent_change;
 mod scene_reads;
 mod scene_versions;
 mod scene_writes;
-mod worldview_scenes;
-pub(crate) use worldview_scenes::worldview_scenes_in_conn;
+mod scene_references;
+pub(crate) use scene_references::{referenced_scenes_in_conn, SceneReferenceTarget};
 use scene_data::*;
 pub use scene_reads::*;
 pub use scene_versions::*;

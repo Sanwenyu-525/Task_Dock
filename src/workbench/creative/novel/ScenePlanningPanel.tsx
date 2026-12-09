@@ -39,6 +39,7 @@ import {
 } from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import type {
+  NovelSceneLink,
   NovelScenePlan,
   NovelTimelineEvent,
   SceneLinkDraft,
@@ -59,6 +60,7 @@ import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS } from "./useSce
 import { ScenePlanningTree } from "./ScenePlanningTree";
 import { SceneContentFields } from "./SceneContentFields";
 import { useScenePlanningNavigation } from "./useScenePlanningNavigation";
+import { SceneLinkedObjectGroup, type AsideLinkGroup } from "./SceneLinkedObjectGroup";
 import { buildTimelineChapterOptions } from "./chapterLabels";
 import { SceneDetailLocation } from "./SceneDetailLocation";
 import { NovelChapterPicker } from "./NovelChapterPicker";
@@ -657,13 +659,6 @@ function SceneLinks({
 
 /* ── 右栏：场景上下文（章节 / 顺序 / 已有关联） ──────────────────────── */
 
-interface AsideLinkGroup {
-  type: SceneLinkDraft["entityType"];
-  label: string;
-  available: boolean;
-  items: Array<{ id: string; name: string; readable?: boolean }>;
-}
-
 function SceneAside({
   selected,
   links,
@@ -671,8 +666,8 @@ function SceneAside({
   chapter,
   characters,
   linkedWorldviews,
-  savedWorldviews,
-  openWorldview,
+  savedLinks,
+  navigateTo,
   navigationBlocked,
   plotlines,
   nodes,
@@ -686,8 +681,8 @@ function SceneAside({
   chapter: NovelChapterSummary | null;
   characters: NovelCharacter[];
   linkedWorldviews: ReturnType<typeof useSceneWorldviewLinks>["selected"];
-  savedWorldviews: ReadonlySet<string>;
-  openWorldview?: (id: string) => void;
+  savedLinks: NovelSceneLink[];
+  navigateTo?: CreativeModuleProps["navigateTo"];
   navigationBlocked: boolean;
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
@@ -696,10 +691,10 @@ function SceneAside({
   sceneCount: number;
 }) {
   function itemsFor(type: SceneLinkDraft["entityType"], getName: (id: string) => string | undefined) {
-    return links.filter(link => link.entityType === type).map(({ entityId }) => ({
-      id: entityId,
-      name: getName(entityId) ?? `${SCENE_LINK_ENTITY_LABELS[type]} ${entityId.slice(0, 8)}`,
-    }));
+    return links.filter(link => link.entityType === type).map(({ entityId }) => {
+      const name = getName(entityId);
+      return { id: entityId, name: name ?? `${SCENE_LINK_ENTITY_LABELS[type]} ${entityId.slice(0, 8)}`, readable: name !== undefined };
+    });
   }
 
   const groups: AsideLinkGroup[] = [
@@ -725,7 +720,7 @@ function SceneAside({
       type: "outline_node",
       label: SCENE_LINK_ENTITY_LABELS.outline_node,
       available: availability.nodes,
-      items: itemsFor("outline_node", id => nodes.find(item => item.id === id)?.title),
+      items: itemsFor("outline_node", id => nodes.find(item => item.id === id && item.projectId === selected?.projectId)?.title),
     },
     {
       type: "timeline_event",
@@ -775,40 +770,8 @@ function SceneAside({
             <Link2 size={14} /> 关联
           </h3>
         </header>
-        {groups.map((group) => (
-          <div key={group.type} className="novel-scb-aside-group">
-            <div className="novel-scb-aside-group-head">
-              <span className="novel-scb-aside-group-label">{group.label}</span>
-              <span className="novel-scb-badge">{group.items.length}</span>
-            </div>
-            {!group.available ? (
-              <WorkspaceState
-                kind="unavailable"
-                density="inline"
-                title={`${group.label}暂不可用`}
-                hint="辅助数据读取失败；已保存关联不会丢失，重试后恢复。"
-              />
-            ) : group.items.length === 0 ? (
-              <p className="novel-scb-aside-empty">还没有关联{group.label}。</p>
-            ) : (
-              <div className="novel-scb-chips">
-                {group.items.map(item => {
-                  if (group.type === "worldview" && savedWorldviews.has(item.id) && openWorldview) {
-                    return <button key={item.id} type="button" className="novel-btn-ghost novel-scb-chip" data-worldview-entry-id={item.id}
-                      aria-label={`打开设定：${item.name}`} disabled={navigationBlocked || !item.readable}
-                      onClick={() => openWorldview(item.id)}>
-                      <span>{item.name}</span><BookOpen size={13} aria-hidden="true" />
-                    </button>;
-                  }
-                  return <span key={item.id} className="novel-scb-chip">
-                    <span>{item.name}</span>
-                    {group.type === "worldview" && !savedWorldviews.has(item.id) && <small>待保存</small>}
-                  </span>;
-                })}
-              </div>
-            )}
-          </div>
-        ))}
+        {groups.map(group => <SceneLinkedObjectGroup key={group.type} group={group} savedLinks={savedLinks}
+          navigateTo={navigateTo} navigationBlocked={navigationBlocked} />)}
       </section>
     </div>
   );
@@ -855,9 +818,10 @@ function ScenePlanningContent({
   const chapter = data.chapters.find((item) => item.id === chapterId) ?? null;
   const locations = data.worldviews.filter((entry) => entry.kind === "location");
   const linkedWorldviews = useSceneWorldviewLinks(projectId, links, data.worldviews);
-  const savedWorldviews = useMemo(() => new Set(data.links.filter(link =>
-    link.projectId === projectId && link.sceneId === selectedId && link.entityType === "worldview"
-  ).map(link => link.entityId)), [data.links, projectId, selectedId]);
+  const savedLinks = useMemo(() => data.links.filter(link =>
+    link.projectId === projectId && link.sceneId === selectedId), [data.links, projectId, selectedId]);
+  const returnToSource = navigation.returnToOutline ?? navigation.returnToFinding;
+  const sourceLabel = navigation.returnToOutline ? "大纲节点" : "连续性发现";
 
   const selectedIndex = chapterScenes.findIndex((scene) => scene.id === selectedId);
   const prevScene = selectedIndex > 0 ? chapterScenes[selectedIndex - 1] : null;
@@ -897,9 +861,9 @@ function ScenePlanningContent({
   return (
     <div className="novel-scb-root">
       {archived && <ArchivedSceneBanner />}
-      {navigation.returnToFinding && <div className="novel-scb-actions">
-        <button type="button" className="novel-btn-ghost" disabled={navigation.blocked} onClick={navigation.returnToFinding}>返回连续性发现</button>
-        {navigation.blocked && <p className="novel-muted">先保存或放弃当前场景草稿，再返回连续性发现。</p>}
+      {returnToSource && <div className="novel-scb-actions">
+        <button type="button" className="novel-btn-ghost" disabled={navigation.blocked} onClick={returnToSource}>返回{sourceLabel}</button>
+        {navigation.blocked && <p className="novel-muted">先保存或放弃当前场景草稿，再返回{sourceLabel}。</p>}
       </div>}
       {data.coreLoaded && (editor.conflict || editor.missingVersion) && <div className="novel-banner novel-banner-error" role="alert">
         {editor.missingVersion ? "未取得场景版本，请重新加载后编辑。" : "场景或关联已变化，草稿已保留；请复制所需内容，重新读取后再保存。"}
@@ -1242,8 +1206,8 @@ function ScenePlanningContent({
                 chapter={chapter}
                 characters={data.characters}
                 linkedWorldviews={linkedWorldviews.selected}
-                savedWorldviews={savedWorldviews}
-                openWorldview={navigateTo ? id => navigateTo({ moduleId: "worldview", entryId: id }) : undefined}
+                savedLinks={savedLinks}
+                navigateTo={navigateTo}
                 navigationBlocked={navigation.blocked || data.coreLoading || Boolean(data.coreError)}
                 plotlines={data.plotlines}
                 nodes={data.nodes}

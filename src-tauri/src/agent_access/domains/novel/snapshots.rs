@@ -4,6 +4,7 @@ use super::super::{
     registry::DomainKind,
 };
 use crate::agent_access::Principal;
+use crate::commands::novel_timeline_scene::{referenced_scenes_in_conn, SceneReferenceTarget};
 use crate::db::Db;
 use crate::error::AppResult;
 use serde_json::{json, Value};
@@ -96,10 +97,21 @@ pub fn read_thread_locations(
 pub fn scenes_using_worldview(
     db: &Db, principal: &Principal, project: &str, id: &str, limit: Option<i64>, offset: Option<i64>,
 ) -> AppResult<Value> {
+    scenes_using_reference(db, principal, project, SceneReferenceTarget::Worldview(id), limit, offset)
+}
+
+pub fn scenes_using_outline_node(
+    db: &Db, principal: &Principal, project: &str, id: &str, limit: Option<i64>, offset: Option<i64>,
+) -> AppResult<Value> {
+    scenes_using_reference(db, principal, project, SceneReferenceTarget::OutlineNode(id), limit, offset)
+}
+
+fn scenes_using_reference(
+    db: &Db, principal: &Principal, project: &str, target: SceneReferenceTarget<'_>,
+    limit: Option<i64>, offset: Option<i64>,
+) -> AppResult<Value> {
     read_snapshot(db, |conn| {
         let project = resolve_authorized_project(conn, principal, project, DomainKind::Novel, false)?;
-        crate::commands::novel_timeline_scene::worldview_scenes_in_conn(
-            conn, &project, id, limit.unwrap_or(25), offset.unwrap_or(0),
-        )
+        referenced_scenes_in_conn(conn, &project, target, limit.unwrap_or(25), offset.unwrap_or(0))
     })
 }

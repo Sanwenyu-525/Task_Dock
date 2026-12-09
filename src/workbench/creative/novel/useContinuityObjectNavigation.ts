@@ -30,7 +30,7 @@ export function useContinuityObjectNavigation<M extends ObjectModule>({
   useEffect(() => {
     const request = navigationRequest;
     if (!request || request.target.moduleId !== moduleId || consumed.current === request.id) return;
-    const fromFinding = "returnTo" in request.target && request.target.returnTo;
+    const fromFinding = "returnTo" in request.target && request.target.returnTo?.moduleId === "continuity";
     const consume = () => {
       consumed.current = request.id;
       onNavigationConsumed?.(request.id);
@@ -58,5 +58,9 @@ export function useContinuityObjectNavigation<M extends ObjectModule>({
 
   const activeLocation = location?.projectId === projectId && location.selectionId === selectedId ? location : null;
   const back = activeLocation && "returnTo" in activeLocation.target ? activeLocation.target.returnTo : undefined;
-  return { activeLocation, returnToFinding: back && navigateTo ? () => navigateTo(back) : undefined };
+  return {
+    activeLocation,
+    returnToFinding: back?.moduleId === "continuity" && navigateTo ? () => navigateTo(back) : undefined,
+    returnToOutline: back?.moduleId === "storyPlanning" && navigateTo ? () => navigateTo(back) : undefined,
+  };
 }

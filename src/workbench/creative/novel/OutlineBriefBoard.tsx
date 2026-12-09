@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ListTree, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog, DataCard, EmptyState, SearchField, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
@@ -10,6 +10,7 @@ import { useOutlineEditor } from "./useOutlineEditor";
 import { OutlineChapterAction } from "./OutlineChapterAction";
 import { OutlineBriefTree } from "./OutlineBriefTree";
 import { OutlineBriefEditor } from "./OutlineBriefEditor";
+import { OutlineSceneReferences } from "./WorldviewSceneReferences";
 
 const KIND_OPTIONS: SelectOption<OutlineNodeKind>[] = OUTLINE_NODE_KINDS.map((value) => ({
   value,
@@ -50,6 +51,8 @@ export function OutlineBriefBoard({
   onGoPlotlines,
   onDirtyChange,
   openManuscriptChapter,
+  onOpenScene,
+  refreshing,
   initialNodeId,
   onNodeOpened,
 }: {
@@ -64,6 +67,8 @@ export function OutlineBriefBoard({
   onGoPlotlines: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   openManuscriptChapter?: (chapterId: string | null) => void;
+  onOpenScene?: (sceneId: string, nodeId: string) => void;
+  refreshing?: boolean;
   initialNodeId?: string | null;
   onNodeOpened?: () => void;
 }) {
@@ -77,14 +82,18 @@ export function OutlineBriefBoard({
   const formBlocked = archived || saving || refsDirty;
   const plotlines = snapshot.plotlines;
   const [query, setQuery] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { onDirtyChange?.(dirty || saving || refsDirty); }, [dirty, saving, refsDirty, onDirtyChange]);
   useEffect(() => {
     if (!initialNodeId || saving || dirty || refsDirty || conflict) return;
     const target = nodes.find((node) => node.id === initialNodeId);
-    if (target) { setQuery(""); select(target); }
-    else onNotice("error", "目标大纲节点已不存在，请重新读取故事规划后再试。");
+    if (target) {
+      setQuery("");
+      if (selectedId !== target.id) { select(target); return; }
+      heading.current?.focus();
+    } else onNotice("error", "目标大纲节点已不存在，请重新读取故事规划后再试。");
     onNodeOpened?.();
-  }, [initialNodeId, nodes, saving, dirty, refsDirty, conflict, select, onNodeOpened, onNotice]);
+  }, [initialNodeId, nodes, saving, dirty, refsDirty, conflict, selectedId, select, onNodeOpened, onNotice]);
 
   // 章节汇总：章节数 / 总字数由 novel_chapter_list 真实求和；未归入大纲 = 章节未被任何节点的 targetChapterId 引用。
   const totalWords = useMemo(
@@ -251,9 +260,10 @@ export function OutlineBriefBoard({
               )}
             </div>
             {hasEditor && draft && (
-              <div className="novel-outline-editor">
+              <div className="novel-outline-editor" data-outline-node-id={creating ? undefined : selectedId}>
                 <div className="novel-section-head">
-                  <h3 className="novel-section-title">{creating ? "新建节点" : "编辑节点"}</h3>
+                  <h3 className="novel-section-title" ref={heading} tabIndex={-1}
+                    aria-label={!creating && selected ? `大纲节点：${selected.title}` : undefined}>{creating ? "新建节点" : "编辑节点"}</h3>
                 </div>
                 <Field label="标题" htmlFor="outline-title">
                   <input
@@ -320,6 +330,10 @@ export function OutlineBriefBoard({
                 {!creating && <OutlineChapterAction node={selected} projectId={projectId} chapters={chapters} volumes={volumes} volumeError={volumeError}
                   archived={archived} blocked={saving || dirty || conflict || missingVersion || refsDirty}
                   dirty={dirty} saving={saving} onCreate={createChapter} onOpen={openManuscriptChapter} />}
+                {!creating && selected && <OutlineSceneReferences projectId={projectId} outlineNodeId={selected.id} revision={snapshot.outlineRevision}
+                  blockedReason={saving || dirty || refsDirty || deleteTarget ? "请先完成当前修改，再打开场景。"
+                    : conflict || refreshing ? "请先重新读取大纲，再打开场景。" : undefined}
+                  onOpenScene={onOpenScene ? sceneId => onOpenScene(sceneId, selected.id) : undefined} />}
                 {creating ? <p className="novel-meta">保存节点后，可选择此节点采用的企划字段。</p> : selected && (
                   <OutlineBriefEditor key={selected.id} projectId={projectId} node={selected} snapshot={snapshot} archived={archived}
                     blockedReason={saving ? "正在保存大纲节点，请稍候。" : dirty ? "请先保存或放弃节点修改，再更改企划采用。" : conflict || missingVersion ? "请先重新读取大纲并处理版本冲突，再更改企划采用。" : null}

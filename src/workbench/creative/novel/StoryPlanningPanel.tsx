@@ -48,7 +48,7 @@ interface StoryPlanningPanelProps extends CreativeModuleProps {
 }
 
 export function StoryPlanningPanel({ projectId, projectName, archived, onNotice, switchModule, openManuscriptChapter, initialTab = "brief",
-  navigationRequest, onNavigationConsumed }: StoryPlanningPanelProps) {
+  navigationRequest, onNavigationConsumed, navigateTo }: StoryPlanningPanelProps) {
   const [plotlineDirty, setPlotlineDirty] = useState(false);
   const [briefDirty, setBriefDirty] = useState(false);
   const [outlineDirty, setOutlineDirty] = useState(false);
@@ -187,6 +187,10 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 onNotice={onNotice}
                 onGoPlotlines={() => setTab("plotlines")}
                 openManuscriptChapter={openManuscriptChapter}
+                onOpenScene={navigateTo ? (sceneId, nodeId) => navigateTo({
+                  moduleId: "scenePlanning", sceneId, returnTo: { moduleId: "storyPlanning", outlineNodeId: nodeId },
+                }) : undefined}
+                refreshing={loading || Boolean(loadError)}
                 initialNodeId={outlineNodeId}
                 onNodeOpened={() => setOutlineNodeId(null)}
               />

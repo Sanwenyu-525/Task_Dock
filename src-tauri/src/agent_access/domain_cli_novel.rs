@@ -200,10 +200,13 @@ pub(super) fn execute_novel(
             novel::save_relation(db, principal, &project, input, request_id, guard)?
         }
         ("scene", "snapshot") => {
-            if let Some(id) = take_flag(args, "--worldview-id") {
-                novel::scenes_using_worldview(db, principal, &project, &id, limit, offset)?
-            } else {
-                novel::read_project_snapshot(db, principal, &project, novel::SnapshotKind::ScenePlanning)?
+            let worldview = take_flag(args, "--worldview-id");
+            let outline = take_flag(args, "--outline-node-id");
+            match (worldview, outline) {
+                (None, None) => novel::read_project_snapshot(db, principal, &project, novel::SnapshotKind::ScenePlanning)?,
+                (Some(id), None) => novel::scenes_using_worldview(db, principal, &project, &id, limit, offset)?,
+                (None, Some(id)) => novel::scenes_using_outline_node(db, principal, &project, &id, limit, offset)?,
+                (Some(_), Some(_)) => return Err(usage("场景反查一次只能指定一种引用来源")),
             }
         }
         ("thread", "snapshot") => {
