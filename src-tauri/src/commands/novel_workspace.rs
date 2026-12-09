@@ -26,6 +26,7 @@ mod chapters;
 pub mod character_adoptions;
 mod character_text;
 mod characters;
+mod faction_membership;
 mod gate;
 mod overview;
 mod relations;
@@ -35,6 +36,7 @@ mod worldview;
 
 pub use chapters::*;
 pub use characters::*;
+pub(crate) use faction_membership::unique_legacy_faction_entry;
 pub use gate::*;
 pub use overview::*;
 pub use relations::*;

@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 
 mod common;
 mod beta_read;
+mod faction_membership;
+mod knowledge_pages;
+mod migration_158_159;
 mod continuity_review;
 mod restore_order;
 mod knowledge_delete_jobs;

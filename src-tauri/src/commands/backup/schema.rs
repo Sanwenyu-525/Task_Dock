@@ -127,9 +127,9 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_volumes",
     "novel_chapters",
     // 小说 B2（v59）：人物档案、人物关系、世界观设定、实体→章节引用。
+    "novel_worldview_entries",
     "novel_characters",
     "novel_character_relations",
-    "novel_worldview_entries",
     "novel_entity_refs",
     // 小说项目级设置（v97）：全书目标字数，属于用户创作目标。
     "novel_project_settings",
@@ -156,6 +156,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_story_thread_links",
     "novel_story_thread_status_history",
     // 小说 Phase 4（v107）：正文快照；审校轮次 → 问题 → 问题状态历史。
+    "novel_manuscript_recovery_drafts",
     "novel_manuscript_revisions",
     "novel_review_rounds",
     "novel_review_issues",
@@ -278,6 +279,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // 知识与 AI 能力中心（v72）：知识库 → 文档 → 分块/关联，Skill，外部 MCP，
     // 上下文与配方（依赖顺序：父表在前）。
     "knowledge_bases",
+    "knowledge_pages",
     "knowledge_documents",
     "knowledge_chunks",
     "knowledge_links",
@@ -886,7 +888,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "core",
         "all",
         610,
-        &["workspace_projects"],
+        &["workspace_projects", "novel_worldview_entries"],
         true
     ),
     rule!(
@@ -901,7 +903,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "novel_worldview_entries",
         "core",
         "all",
-        614,
+        609,
         &["workspace_projects"],
         true
     ),
@@ -1154,6 +1156,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("novel_writing_activity_settings", "core", "all", 1959, &["workspace_projects"], true),
     rule!("novel_writing_activity_events", "core", "all", 1960, &["workspace_projects"], true),
     rule!("novel_writing_activity_cli_requests", "cache", "none", 1961, &["workspace_projects"], true),
+    rule!("novel_manuscript_recovery_drafts", "cache", "none", 1969, &["workspace_projects", "novel_chapters"], true),
     rule!("novel_file_research_notes", "core", "all", 1962, &["workspace_projects"], true),
     rule!("novel_continuity_review_links", "core", "all", 1963, &["workspace_projects"], true),
     rule!("novel_continuity_check_baselines", "core", "all", 1964, &["workspace_projects"], true),
@@ -1668,6 +1671,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         720,
         &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "knowledge_pages",
+        "core",
+        "all",
+        721,
+        &["knowledge_bases"],
         true
     ),
     rule!(

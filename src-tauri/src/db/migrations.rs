@@ -196,6 +196,10 @@ impl MigrationTable {
                 table.push((154, crate::commands::novel_continuity::CONTINUITY_OBSERVATIONS_SCHEMA));
                 table.push((155, crate::commands::novel_story_planning::brief_references::SCHEMA));
                 table.push((156, crate::commands::project_workspace::chapter_merge::CHAPTER_MERGE_SCHEMA));
+                table.push((157, include_str!("migrations/knowledge_pages.sql")));
+                table.push((158, include_str!("../commands/project_workspace/novel_chapter_goal/migration.sql")));
+                table.push((159, include_str!("../commands/novel_manuscript_recovery/migration.sql")));
+                table.push((160, include_str!("migrations/novel_faction_membership.sql")));
                 table
             });
         TABLE.as_slice()

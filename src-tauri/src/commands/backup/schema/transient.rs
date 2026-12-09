@@ -11,6 +11,7 @@ pub fn is_local_transient_table(table: &str) -> bool {
     matches!(
         table,
         "game_cli_local_requests"
+            | "novel_manuscript_recovery_drafts"
             | "novel_writing_activity_cli_requests"
             | "knowledge_managed_delete_jobs"
             | "shelf_file_ops"
