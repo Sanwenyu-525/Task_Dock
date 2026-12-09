@@ -13,6 +13,9 @@ pub fn scene_save_in_conn(
 ) -> AppResult<NovelScenePlan> {
     ensure_novel_project(conn, project, true)?;
     check_scene_expected(conn, project, expected)?;
+    if draft.append_to_chapter == Some(true) && expected.is_none() {
+        return Err(AppError::Validation("请重新读取场景版本后再移章".into()));
+    }
     let id = strict_timeline_id(id)?;
     let before = id
         .as_deref()

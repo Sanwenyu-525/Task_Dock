@@ -55,16 +55,34 @@ pub fn scene_save_data_in_conn(
             .as_deref()
             .map(|existing| read_scene(conn, &project_id, existing).map(|s| s.chapter_id))
             .transpose()?;
+        let append = draft.append_to_chapter == Some(true);
+        if append
+            && (previous_chapter.is_none() || previous_chapter.as_deref() == Some(&chapter_id))
+        {
+            return Err(AppError::Validation(
+                "请选择其他章节来移动已保存的场景".into(),
+            ));
+        }
+        let mut sort_order = draft.sort_order;
         if previous_chapter.as_deref() != Some(&chapter_id) {
-            let count: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1 AND chapter_id = ?2",
+            let (count, last): (i64, i64) = conn.query_row(
+                "SELECT COUNT(*), COALESCE(MAX(sort_order), -1) FROM novel_scene_plans
+                 WHERE project_id = ?1 AND chapter_id = ?2",
                 params![project_id, chapter_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             if count >= MAX_SCENES_PER_CHAPTER as i64 {
                 return Err(AppError::Validation(format!(
                     "单章场景规划最多 {MAX_SCENES_PER_CHAPTER} 个"
                 )));
+            }
+            if append {
+                sort_order = if last < MAX_SORT_ORDER {
+                    last + 1
+                } else {
+                    compact_chapter_scene_order(conn, &project_id, &chapter_id)?;
+                    count
+                };
             }
         }
         let now = now_iso();
@@ -80,7 +98,7 @@ pub fn scene_save_data_in_conn(
                     chapter_id,
                     title,
                     summary,
-                    draft.sort_order,
+                    sort_order,
                     scene_goal,
                     conflict,
                     outcome,
@@ -116,7 +134,7 @@ pub fn scene_save_data_in_conn(
                     chapter_id,
                     title,
                     summary,
-                    draft.sort_order,
+                    sort_order,
                     scene_goal,
                     conflict,
                     outcome,
@@ -136,6 +154,20 @@ pub fn scene_save_data_in_conn(
     })();
     let saved_id = saved_id?;
     read_scene(conn, &project_id, &saved_id)
+}
+
+/// 历史手工排序可能已用到上限。按目录的完整顺序压紧目标章，再追加移入的场景。
+fn compact_chapter_scene_order(conn: &Connection, project: &str, chapter: &str) -> AppResult<()> {
+    conn.execute(
+        "WITH ranked AS MATERIALIZED (
+            SELECT id, row_number() OVER (ORDER BY sort_order, created_at, id) - 1 AS position
+            FROM novel_scene_plans WHERE project_id=?1 AND chapter_id=?2
+         )
+         UPDATE novel_scene_plans AS s SET sort_order=ranked.position, updated_at=?3
+         FROM ranked WHERE s.id=ranked.id AND s.sort_order<>ranked.position",
+        params![project, chapter, now_iso()],
+    )?;
+    Ok(())
 }
 
 pub fn scene_reorder_data_in_conn(

@@ -52,6 +52,7 @@ fn move_current_planning(
             Some(id.clone()),
             scenes::NovelScenePlanDraft {
                 chapter_id: target.clone(),
+                append_to_chapter: None,
                 title: scene.title,
                 summary: scene.summary,
                 sort_order: prepared.next_scene_order + index as i64,

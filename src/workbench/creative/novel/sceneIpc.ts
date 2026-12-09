@@ -11,8 +11,11 @@ export function novelScenePlanningSnapshot(projectId: string) {
 export function novelSceneDeleteImpact(projectId: string, sceneDeleteId: string) {
   return creativeInvoke<SceneDeleteImpact>("novel_scene_planning_snapshot", { projectId, sceneDeleteId });
 }
-export function novelSceneSave(projectId: string, draft: ScenePlanDraft, id?: string | null, expectedRevision?: number, links?: SceneLinkDraft[]) {
-  return creativeInvoke<SavedScene>("novel_scene_save", { projectId, id: id ?? null, draft, expectedRevision, links });
+export function novelSceneSave(projectId: string, draft: ScenePlanDraft, id?: string | null, expectedRevision?: number, links?: SceneLinkDraft[], appendToChapter?: true) {
+  return creativeInvoke<SavedScene>("novel_scene_save", {
+    projectId, id: id ?? null, draft: appendToChapter ? { ...draft, appendToChapter } : draft,
+    expectedRevision, ...(links !== undefined ? { links } : {}),
+  });
 }
 export function novelSceneDelete(projectId: string, id: string, expectedRevision?: number, previewHash?: string) {
   return creativeInvoke<{ ok: true }>("novel_scene_delete", { projectId, id, expectedRevision, previewHash });

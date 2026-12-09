@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useModuleGuard } from "../../../lib/moduleGuard";
+import { normalizeError } from "../../../lib/errors";
 import type { CreativeModuleProps } from "../types";
 import type { SceneData } from "./useSceneData";
 import { novelSceneDelete, novelSceneDeleteImpact, novelSceneReorder, novelSceneSave } from "./ipc";
-import type { SceneDeleteImpact } from "./sceneIpc";
+import type { SavedScene, SceneDeleteImpact } from "./sceneIpc";
 import { emptySceneDraft, sceneDraftFrom, validateSceneDraft, type NovelScenePlan, type SceneLinkDraft, type ScenePlanDraft } from "./timelineScene";
 import { errorText } from "./shared";
 
@@ -22,9 +23,9 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
   const [session, setSession] = useState<Session | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [movingSceneId, setMovingSceneId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SceneDeleteImpact | null>(null);
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
-  const scenes = useMemo(() => data.scenes.filter((row) => !deletedIds.has(row.id)), [data.scenes, deletedIds]);
   const pending = useRef(false);
   const writtenRevision = useRef(0);
   const scope = useRef({ projectId, active: true });
@@ -34,12 +35,19 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
   const dirty = Boolean(session && signature(session.draft, session.links) !== session.baseline);
   const latest = useRef({ session, dirty }); latest.current = { session, dirty };
   const behind = writtenRevision.current > (revision ?? 0);
+  const committed = behind ? session?.row : null;
+  const scenes = useMemo(() => {
+    const rows = data.scenes.filter(row => !deletedIds.has(row.id));
+    return committed ? rows.map(row => row.id === committed.id ? committed : row) : rows;
+  }, [data.scenes, deletedIds, committed]);
   const conflict = behind || Boolean(session && session.revision !== revision);
   const missingVersion = !Number.isSafeInteger(revision) || revision! < 0;
   const blocked = archived || saving || missingVersion || conflict;
   const selected = (behind ? session?.row : scenes.find((row) => row.id === session?.id)) ?? session?.row ?? null;
+  const movingChapter = !archived && movingSceneId !== null && movingSceneId === session?.id;
   // 同版本回读会重建数组；仅业务版本或作用域变化使确认失效，引用影响仍由提交指纹复核。
   useEffect(() => { setDeleteTarget(null); }, [projectId, archived, revision]);
+  useEffect(() => { setMovingSceneId(null); }, [session?.id, projectId, archived]);
   useEffect(() => {
     if (pending.current || latest.current.dirty || latest.current.session?.creating || writtenRevision.current > (revision ?? 0)) return;
     const current = latest.current.session;
@@ -79,6 +87,16 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
     try { await task(valid); } catch (error) { if (valid()) setSaveError(errorText(error)); }
     finally { if (valid()) { pending.current = false; setSaving(false); } }
   }
+  function acceptSaved(saved: SavedScene, expected: number, chapter: string, sceneId: string | null) {
+    writtenRevision.current = expected + 1;
+    if (!saved || saved.projectId !== projectId || (sceneId && saved.id !== sceneId) || saved.chapterId !== chapter
+      || !Number.isSafeInteger(saved.revision) || saved.revision < writtenRevision.current || !Array.isArray(saved.links)) {
+      throw new Error("未取得保存后的完整场景版本，请重新读取");
+    }
+    writtenRevision.current = saved.revision;
+    setChapterId(saved.chapterId);
+    setSession(sessionFor(saved, { ...data, links: saved.links, sceneRevision: saved.revision }));
+  }
   async function saveScene() {
     if (blocked || !session) return;
     const errors = validateSceneDraft(session.draft);
@@ -86,10 +104,36 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
     await run(async (valid) => {
       const saved = await novelSceneSave(projectId, session.draft, session.id, session.revision, session.links);
       if (!valid()) return;
-      writtenRevision.current = session.revision! + 1;
-      if (!saved || !Number.isSafeInteger(saved.revision) || !Array.isArray(saved.links)) throw new Error("未取得保存后的完整场景版本，请重新读取");
-      setChapterId(saved.chapterId); setSession(sessionFor(saved, { ...data, links: saved.links, sceneRevision: saved.revision }));
+      acceptSaved(saved, session.revision!, session.draft.chapterId, session.id);
       onNotice("ok", session.creating ? "场景与关联已创建" : "场景与关联已保存"); await refresh();
+    });
+  }
+  function openChapterMove() {
+    if (blocked || dirty || !session?.id || !session.row || deleteTarget) return;
+    setSaveError(null);
+    setMovingSceneId(session.id);
+  }
+  async function moveToChapter(destination: { value: string; label: string }, expected: number, onMoved: () => void) {
+    if (!movingChapter || blocked || dirty || !session?.row || !session.id || session.revision !== expected
+      || session.row.projectId !== projectId || session.row.chapterId === destination.value
+      || !data.chapters.some(row => row.id === destination.value && row.projectId === projectId)) return;
+    const draft = { ...session.draft, chapterId: destination.value };
+    const sceneId = session.id;
+    await run(async valid => {
+      let saved: SavedScene;
+      try {
+        saved = await novelSceneSave(projectId, draft, sceneId, expected, undefined, true);
+      } catch (cause) {
+        const { code } = normalizeError(cause);
+        if (valid() && (code === "CONFLICT" || code === "NOT_FOUND")) await refresh();
+        throw cause;
+      }
+      if (!valid()) return;
+      acceptSaved(saved, expected, destination.value, sceneId);
+      setMovingSceneId(null);
+      onMoved();
+      onNotice("ok", `场景「${saved.title}」已移至「${destination.label}」末尾`);
+      await refresh();
     });
   }
   async function moveScene(row: NovelScenePlan, direction: -1 | 1) {
@@ -133,6 +177,7 @@ export function useSceneEditor({ projectId, data, archived, refresh, onNotice }:
   const setDraft: Dispatch<SetStateAction<ScenePlanDraft>> = (value) => setSession((s) => s ? { ...s, draft: typeof value === "function" ? value(s.draft) : value } : null);
   const setLinks: Dispatch<SetStateAction<SceneLinkDraft[]>> = (value) => setSession((s) => s ? { ...s, links: typeof value === "function" ? value(s.links) : value } : null);
   return { chapterId, selected, selectedId: session?.id ?? null, creating: session?.creating ?? false, draft: session?.draft ?? emptySceneDraft(chapterId, 0), links: session?.links ?? [], setDraft, setLinks,
+    movingChapter, openChapterMove, closeChapterMove: () => { if (!pending.current) setMovingSceneId(null); }, moveToChapter,
     saving, saveError, deleteTarget, askDelete, cancelDelete: () => { if (!pending.current) setDeleteTarget(null); }, deleteScene,
     selectScene, selectChapter, startCreate, saveScene, saveSceneLinks: saveScene, moveScene, dirty, conflict, missingVersion, blocked, discard, scenes };
 }

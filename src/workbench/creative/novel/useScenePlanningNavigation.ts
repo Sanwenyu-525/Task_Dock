@@ -14,7 +14,7 @@ export function useScenePlanningNavigation({ projectId, data, editor, navigation
 } & Pick<CreativeModuleProps, "navigationRequest" | "onNavigationConsumed" | "navigateTo" | "onNotice">) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusedRequest = useRef("");
-  const blocked = editor.dirty || editor.creating || editor.saving || editor.conflict || Boolean(editor.deleteTarget);
+  const blocked = editor.dirty || editor.creating || editor.saving || editor.conflict || editor.movingChapter || Boolean(editor.deleteTarget);
   const navigation = useContinuityObjectNavigation({
     moduleId: "scenePlanning", projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice,
     ready: data.coreLoaded && !data.coreLoading && data.coreError === null,

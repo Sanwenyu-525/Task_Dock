@@ -11,7 +11,6 @@
 import { useMemo, useState } from "react";
 import {
   BookOpen,
-  ChevronRight,
   FileText,
   Link2,
   PenLine,
@@ -60,7 +59,8 @@ import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS } from "./useSce
 import { ScenePlanningTree } from "./ScenePlanningTree";
 import { SceneContentFields } from "./SceneContentFields";
 import { useScenePlanningNavigation } from "./useScenePlanningNavigation";
-import { buildChapterOptions } from "./chapterLabels";
+import { buildTimelineChapterOptions } from "./chapterLabels";
+import { SceneDetailLocation } from "./SceneDetailLocation";
 import { NovelChapterPicker } from "./NovelChapterPicker";
 import "./sceneBoard.css";
 
@@ -840,7 +840,7 @@ function ScenePlanningContent({
   const navigation = useScenePlanningNavigation({ projectId, data, editor, navigationRequest, onNavigationConsumed,
     navigateTo, onNotice, reveal: () => { setQuery(""); setTab("fields"); } });
   const chapterScenes = useMemo(() => sceneChapterScenes({ scenes: editor.scenes, links: data.links }, chapterId), [editor.scenes, data.links, chapterId]);
-  const chapterOptions = useMemo(() => buildChapterOptions(data.chapters, data.volumes)
+  const chapterOptions = useMemo(() => buildTimelineChapterOptions(data.chapters, data.volumes)
     .map(item => ({ value: item.id, label: item.label })), [data.chapters, data.volumes]);
   const scenesByChapter = useMemo(() => {
     const map = new Map<string, NovelScenePlan[]>();
@@ -1112,26 +1112,8 @@ function ScenePlanningContent({
                 />
               ) : (
                 <>
-                  <div className="novel-scb-crumb">
-                    <div className="novel-scb-crumb-path">
-                      <span>{chapterOptions.find(item => item.value === chapterId)?.label ?? "未选择章节"}</span>
-                      <ChevronRight size={13} />
-                      <strong>{draft.title.trim() || "未命名场景"}</strong>
-                    </div>
-                    <div className="novel-scb-crumb-nav">
-                      {!creating && navigation.openChapter && <button type="button" className="novel-btn"
-                        disabled={navigation.blocked || data.coreLoading || Boolean(data.coreError)} onClick={navigation.openChapter}
-                        data-tip={navigation.blocked ? "请先保存或放弃场景草稿" : undefined}>打开本章正文</button>}
-                      <button type="button" className="novel-btn novel-btn-ghost" disabled={!prevScene}
-                        aria-label="上一个场景" onClick={() => prevScene && selectScene(prevScene)}>
-                        ← 上一个场景
-                      </button>
-                      <button type="button" className="novel-btn novel-btn-ghost" disabled={!nextScene}
-                        aria-label="下一个场景" onClick={() => nextScene && selectScene(nextScene)}>
-                        下一个场景 →
-                      </button>
-                    </div>
-                  </div>
+                  <SceneDetailLocation editor={editor} data={data} navigation={navigation} chapterOptions={chapterOptions}
+                    prevScene={prevScene} nextScene={nextScene} onMoved={() => setQuery("")} />
 
                   <section className="novel-scb-hero">
                     <div className="novel-scb-hero-main">

@@ -153,6 +153,8 @@ pub struct NovelScenePlan {
 #[cfg_attr(test, derive(Default))]
 pub struct NovelScenePlanDraft {
     pub chapter_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub append_to_chapter: Option<bool>,
     pub title: String,
     pub summary: String,
     pub sort_order: i64,

@@ -62,6 +62,7 @@ fn scene_move_follows_presentations_and_plans_preserves_review_and_continuity_hi
         .unwrap();
     let mut v = input(&new, "移章后", 1);
     v["id"] = json!(id);
+    v["draft"]["appendToChapter"] = json!(true);
     assert!(command_guard(
         &db,
         &p,
