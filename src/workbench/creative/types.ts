@@ -95,13 +95,20 @@ export type ManuscriptIssueReturnTarget =
   | { moduleId: "review"; issueId: string }
   | ContinuityFindingTarget;
 
+/** 从正文回到具体的叙事呈现，连同原事件一起核对归属。 */
+type PresentationReturnTarget = {
+  moduleId: "timeline"; eventId: string; presentationId: string; relationId?: never; returnTo?: ContinuityFindingTarget;
+};
+
 export type ManuscriptReturnTarget =
   | ManuscriptIssueReturnTarget
+  | PresentationReturnTarget
   | { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget }
   | { moduleId: "threads"; threadId: string };
 
 export type CreativeNavigationTarget =
   | ManuscriptIssueReturnTarget
+  | PresentationReturnTarget
   | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptReturnTarget;
       comparison?: { beforeId: string; afterId: string } }
   | { moduleId: "publish"; exportId: string; betaReadFeedbackId: string }

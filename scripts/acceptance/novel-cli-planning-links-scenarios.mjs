@@ -128,6 +128,13 @@ export async function verifyTimelineAndSceneLinks({ workspace, button, visible, 
       presentationMode: "flashback", disclosureLevel: "partial", note: "单独删除的叙事呈现",
     } });
     const presentationRow = detail.getByRole("listitem").filter({ hasText: presentation.note });
+    await presentationRow.getByRole("button", { name: /打开.*正文/ }).click();
+    const manuscript = workspace.getByRole("textbox", { name: chapter.title + "正文", exact: true });
+    await visible(manuscript);
+    assert.equal(await manuscript.inputValue(), body);
+    await button("返回叙事呈现").click();
+    await until(async () => await presentationRow.getAttribute("data-timeline-presentation-id") === presentation.id
+      && await presentationRow.getAttribute("aria-current") === "true", "从正文回到原叙事呈现");
     await button("删除叙事呈现", presentationRow).click();
     const presentationDialog = workspace.getByRole("dialog", { name: "删除叙事呈现？" });
     await visible(presentationDialog.getByText(/0 个事件、0 条关系、1 条呈现/));

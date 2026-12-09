@@ -30,3 +30,54 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+.novel-timeline-presentations .novel-timeline-presentation-list > li {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
+}
+
+.novel-timeline-presentation-copy {
+  display: grid;
+  flex: 1 1 28ch;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.novel-timeline-presentation-copy > strong {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.novel-timeline-presentation-facts,
+.novel-timeline-presentation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.novel-timeline-presentation-facts,
+.novel-timeline-presentation-location {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.novel-timeline-presentation-location,
+.novel-timeline-presentation-actions .novel-timeline-open-chapter {
+  color: var(--color-brand-text);
+}
+
+.novel-timeline-open-chapter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.novel-timeline-presentations [data-timeline-presentation-id][aria-current="true"] {
+  border-color: var(--color-border-focus);
+  scroll-margin-block: var(--space-3);
+}

@@ -21,6 +21,7 @@ function detail() { return screen.getByRole("complementary", { name: "时间线�
 function selectedTab(name: string) { return within(detail()).getByRole("tab", { name }); }
 function relationRow(id = "r2") { return document.querySelector<HTMLElement>(`[data-timeline-relation-id="${id}"]`)!; }
 function presentationRow(id = "present-2") { return document.querySelector<HTMLElement>(`[data-timeline-presentation-id="${id}"]`)!; }
+function openChapterButton() { return within(presentationRow()).getByRole<HTMLButtonElement>("button", { name: /^打开正文/ }); }
 async function choose(label: string, option: string) { fireEvent.click(screen.getByLabelText(label)); fireEvent.click(await screen.findByRole("option", { name: option })); }
 async function refresh() { await act(async () => operation.refresh()); }
 
@@ -35,7 +36,7 @@ beforeEach(() => {
     { id: "present-2", projectId: "p1", eventId: "c", chapterId: "chapter", sceneId: "scene", presentationOrder: 7, presentationMode: "flashback", disclosureLevel: "partial", note: "目标呈现备注", createdAt: "t", updatedAt: "t" },
   ], eventLinks: [] };
   api.novelTimelineSnapshot.mockImplementation(async () => current);
-  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "chapter", title: "唯一章节" }] });
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "chapter", projectId: "p1", title: "唯一章节" }] });
   api.novelCharacterList.mockResolvedValue({ characters: [], total: 0 });
   api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
   api.novelStoryPlanningSnapshot.mockResolvedValue({ nodes: [], plotlines: [], nodePlotlines: [] });
@@ -132,8 +133,88 @@ it("归档项目允许精确查看和返回，同时禁止原记录编辑", asyn
   await waitFor(() => expect(presentationRow()?.textContent).toContain("连续性定位"));
   expect((within(presentationRow()).getByRole("button", { name: "编辑事件呈现" }) as HTMLButtonElement).disabled).toBe(true);
   expect((within(presentationRow()).getByRole("button", { name: "删除叙事呈现" }) as HTMLButtonElement).disabled).toBe(true);
+  await waitFor(() => expect(openChapterButton().disabled).toBe(false));
+  fireEvent.click(openChapterButton());
+  await waitFor(() => expect(props.navigateTo).toHaveBeenCalledWith({
+    moduleId: "manuscript", chapterId: "chapter", returnTo: { moduleId: "timeline", eventId: "c", presentationId: "present-2", returnTo: back },
+  }));
   fireEvent.click(screen.getByRole("button", { name: "返回连续性发现" }));
   expect(props.navigateTo).toHaveBeenCalledWith(back);
+});
+
+it("从两卷同名章的第二条呈现打开实际章节，并按事件与呈现 ID 返回原行", async () => {
+  current.presentations = current.presentations.map((row, index) => ({ ...row, eventId: "c", chapterId: index ? "west" : "east" }));
+  api.novelChapterList.mockResolvedValue({ chapters: ["east", "west"].map(id => ({
+    id, projectId: "p1", volumeId: id, title: "第十二章", sortOrder: 0,
+  })), volumes: [{ id: "east", title: "东岸卷", sortOrder: 0 }, { id: "west", title: "西岸卷", sortOrder: 1 }] });
+  const view = render(<TimelinePanel {...props} navigationRequest={request({ moduleId: "timeline", eventId: "c" })} />);
+  await waitFor(() => expect(detail().getAttribute("data-timeline-event-id")).toBe("c"));
+  fireEvent.click(selectedTab("叙事呈现"));
+  await waitFor(() => expect(openChapterButton().disabled).toBe(false));
+  expect(openChapterButton().getAttribute("aria-label")).toBe("打开正文：西岸卷 / 第十二章");
+  fireEvent.click(openChapterButton());
+  const returnTo = { moduleId: "timeline" as const, eventId: "c", presentationId: "present-2" };
+  await waitFor(() => expect(props.navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "manuscript", chapterId: "west", returnTo }));
+  view.unmount();
+  render(<TimelinePanel {...props} navigationRequest={request(returnTo, "back-to-row")} />);
+  await waitFor(() => expect(document.activeElement).toBe(presentationRow()));
+  expect(presentationRow().textContent).toContain("已返回此呈现");
+  expect(presentationRow("present-1").hasAttribute("aria-current")).toBe(false);
+  expect(screen.queryByRole("button", { name: "返回连续性发现" })).toBeNull();
+});
+
+it.each(["不同事件", "其他项目", "已删除"])("返回时拒绝定位%s的呈现", async (reason) => {
+  const row = current.presentations[1];
+  if (reason === "已删除") current.presentations.pop();
+  else if (reason === "其他项目") row.projectId = "other";
+  else row.eventId = "b";
+  render(<TimelinePanel {...props} navigationRequest={request({ moduleId: "timeline", eventId: "c", presentationId: row.id, returnTo: back })} />);
+  await waitFor(() => expect(props.onNotice).toHaveBeenCalledWith("info", "当前项目已找不到这条关联记录。"));
+  expect(detail().getAttribute("data-timeline-event-id")).toBe("a");
+  expect(screen.queryByRole("button", { name: "返回连续性发现" })).toBeNull();
+});
+
+it("所属章节仅在另一个项目出现时，保留呈现并禁用正文入口", async () => {
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "chapter", projectId: "other", title: "同名章节" }] });
+  render(<TimelinePanel {...props} navigationRequest={request({ moduleId: "timeline", presentationId: "present-2" })} />);
+  await waitFor(() => expect(presentationRow()?.textContent).toContain("暂不可用"));
+  expect(openChapterButton().disabled).toBe(true);
+  fireEvent.click(openChapterButton());
+  expect(props.navigateTo).not.toHaveBeenCalled();
+});
+
+it("打开前发现外部改绑会刷新原呈现，读者可以确认后再打开新章", async () => {
+  const dest = { id: "other", projectId: "p1", title: "新归属", sortOrder: 1, createdAt: "t" };
+  api.novelChapterList.mockResolvedValue({ chapters: [{ ...dest, id: "chapter", title: "原归属", sortOrder: 0 }, dest] });
+  render(<TimelinePanel {...props} navigationRequest={request({ moduleId: "timeline", presentationId: "present-2" })} />);
+  await waitFor(() => expect(openChapterButton().disabled).toBe(false));
+  current = { ...current, timelineRevision: 2, presentations: current.presentations.map(row =>
+    row.id === "present-2" ? { ...row, chapterId: "other" } : row) };
+  fireEvent.click(openChapterButton());
+  await waitFor(() => expect(openChapterButton().getAttribute("aria-label")).toContain("新归属"));
+  expect(props.navigateTo).not.toHaveBeenCalled();
+  expect(props.onNotice).toHaveBeenCalledWith("info", expect.stringContaining("归属已变化"));
+  await waitFor(() => expect(openChapterButton().disabled).toBe(false));
+  fireEvent.click(openChapterButton());
+  await waitFor(() => expect(props.navigateTo).toHaveBeenCalledWith(expect.objectContaining({ chapterId: "other" })));
+});
+
+it("呈现核对期间开始编辑或发生版本冲突，晚到的读取不会带走草稿", async () => {
+  render(<TimelinePanel {...props} navigationRequest={request({ moduleId: "timeline", presentationId: "present-2" })} />);
+  await waitFor(() => expect(openChapterButton().disabled).toBe(false));
+  let resolveRead!: (snapshot: NovelTimelineSnapshot) => void;
+  api.novelTimelineSnapshot.mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
+  fireEvent.click(openChapterButton());
+  expect(openChapterButton().disabled).toBe(true);
+  fireEvent.click(within(presentationRow()).getByRole("button", { name: "编辑事件呈现" }));
+  fireEvent.change(await screen.findByDisplayValue("目标呈现备注"), { target: { value: "保留我的草稿" } });
+  await act(async () => resolveRead(current));
+  expect(props.navigateTo).not.toHaveBeenCalled();
+  current = { ...current, timelineRevision: 2 };
+  await refresh();
+  expect(openChapterButton().disabled).toBe(true);
+  expect(screen.getByDisplayValue("保留我的草稿")).toBeTruthy();
+  expect(api.novelEventPresentationSave).not.toHaveBeenCalled();
 });
 
 it("原关系编辑遇到外部版本更新保留输入并禁写，取消不修改原记录", async () => {

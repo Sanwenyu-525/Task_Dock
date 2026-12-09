@@ -93,7 +93,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   const [diffView, setDiffView] = useState<"diff" | "all">("diff");
   const [focusIndex, setFocusIndex] = useState(0);
   const { collapsedVolumes, setCollapsedVolumes, chapterQuery, setChapterQuery, consumedNavigationId,
-    manuscriptReturn, comparisonReturn, comparisonRef } =
+    sourceTarget, comparisonReturn, comparisonRef } =
     useRevisionChapterNavigation({ projectId, navigationRequest, onNavigationConsumed, onNotice, data,
       blocked: createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || actions.busy });
   const retryTimer = useRef<number | null>(null);
@@ -167,16 +167,14 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
       onNotice("info", "所选章节已不存在，请刷新后重新选择。");
       return;
     }
-    if (navigateTo && manuscriptReturn?.projectId === projectId && manuscriptReturn.chapterId === chapterId) {
-      navigateTo({ moduleId: "manuscript", chapterId, returnTo: manuscriptReturn.target });
-      return;
-    }
-    if (openManuscriptChapter) {
+    if (navigateTo && sourceTarget) {
+      navigateTo({ moduleId: "manuscript", chapterId, returnTo: sourceTarget });
+    } else if (openManuscriptChapter) {
       openManuscriptChapter(chapterId || null);
-      return;
+    } else {
+      if (chapterId) onNotice("info", "当前入口只能打开正文模块，请在目录中选择当前修订的章节。");
+      void switchModule("manuscript");
     }
-    if (chapterId) onNotice("info", "当前入口只能打开正文模块，请在目录中选择当前修订的章节。");
-    void switchModule("manuscript");
   }
 
   if (loadError && !chapters.length) {
@@ -212,11 +210,12 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
           </p>
         </div>
         <div className="novel-rev-head-badges">
-          {chapterId && (
-            <button type="button" className="novel-btn" onClick={gotoManuscript}>
-              <BookOpen size={13} /> {openManuscriptChapter ? "回正文" : "打开正文模块"}
-            </button>
-          )}
+          {chapterId && <button type="button" className="novel-btn" onClick={gotoManuscript}>
+            <BookOpen size={13} /> {openManuscriptChapter ? "回正文" : "打开正文模块"}
+          </button>}
+          {sourceTarget?.moduleId === "timeline" && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(sourceTarget)}>
+            返回叙事呈现
+          </button>}
           <span className="novel-rev-badge">
             <FileClock size={12} /> {summary?.rounds ?? 0} 轮审校
           </span>
@@ -494,7 +493,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                       </span>
                     </div>
                     <div className="novel-rev-toolbar">
-                      {comparisonReturn && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(comparisonReturn)}>
+                      {comparisonReturn && comparisonReturn.moduleId !== "timeline" && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(comparisonReturn)}>
                         {{ review: "返回审校问题", continuity: "返回连续性发现", threads: "返回伏笔与线索", scenePlanning: "返回场景规划" }[comparisonReturn.moduleId]}
                       </button>}
                       <span className="novel-rev-badge" data-tip={`基准快照：${revisionLabel(selected)}`}>

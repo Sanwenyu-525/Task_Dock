@@ -94,8 +94,9 @@ export function useRevisionChapterNavigation({ projectId, navigationRequest, onN
     section.focus({ preventScroll: true });
   }, [chapterId, consumedNavigationId, projectId, selectedId, compareId, diff]);
 
-  const comparisonReturn = manuscriptReturn?.fromComparison && manuscriptReturn.projectId === projectId &&
-    manuscriptReturn.chapterId === chapterId ? manuscriptReturn.target : null;
+  const sourceTarget = manuscriptReturn?.projectId === projectId && manuscriptReturn.chapterId === chapterId
+    ? manuscriptReturn.target : null;
+  const comparisonReturn = manuscriptReturn?.fromComparison ? sourceTarget : null;
   return { collapsedVolumes, setCollapsedVolumes, chapterQuery, setChapterQuery,
-    consumedNavigationId, manuscriptReturn, comparisonReturn, comparisonRef };
+    consumedNavigationId, sourceTarget, comparisonReturn, comparisonRef };
 }

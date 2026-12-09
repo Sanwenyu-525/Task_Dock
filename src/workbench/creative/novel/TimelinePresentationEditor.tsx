@@ -7,7 +7,7 @@ import { TimelineFormNotice } from "./TimelineFormNotice";
 import { TimelineDeleteConfirm } from "./TimelineDeleteConfirm";
 import { requireTimelinePreview } from "./timelinePreview";
 import type { TimelineDeleteImpact } from "./timelineIpc";
-import type { TimelineContinuityLocation } from "./useTimelineContinuityNavigation";
+import { usePresentationChapterNavigation, type TimelineContinuityLocation } from "./useTimelineContinuityNavigation";
 import { novelTimelineDeleteImpact, novelEventPresentationSave, novelEventPresentationDelete } from "./ipc";
 import { PRESENTATION_MODES, PRESENTATION_MODE_LABELS, DISCLOSURE_LEVELS, DISCLOSURE_LEVEL_LABELS, validatePresentationDraft, type NovelTimelineEvent, type NovelEventPresentation, type NovelScenePlan, type PresentationMode, type DisclosureLevel, type TimelineFieldErrors } from "./timelineScene";
 import type { NovelChapterSummary } from "./types";
@@ -31,6 +31,8 @@ export function TimelinePresentations({
   revision,
   onGuardChange,
   location,
+  navigateTo,
+  chapterReadBlocked = false,
 }: {
   projectId: string;
   selected: NovelTimelineEvent | null;
@@ -45,6 +47,8 @@ export function TimelinePresentations({
   revision: number | undefined;
   onGuardChange: (guard: TimelineGuardState | null) => void;
   location: TimelineContinuityLocation;
+  navigateTo?: CreativeModuleProps["navigateTo"];
+  chapterReadBlocked?: boolean;
 }) {
   const [editingRow, setEditingRow] = useState<NovelEventPresentation | null>(null);
   const editing = incomingRows.find((row) => row.id === editingRow?.id) ?? editingRow;
@@ -70,9 +74,13 @@ export function TimelinePresentations({
   const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
   const revisionRef = useRef(revision); revisionRef.current = revision;
   useEffect(() => { setDeleteTarget(null); }, [revision]);
-  const chapterOptions = useMemo(() => buildTimelineChapterOptions(chapters, volumes)
-    .map(chapter => ({ value: chapter.id, label: chapter.label })), [chapters, volumes]);
+  const chapterOptions = useMemo(() => buildTimelineChapterOptions(chapters.filter(chapter => chapter.projectId === projectId), volumes)
+    .map(chapter => ({ value: chapter.id, label: chapter.label })), [chapters, volumes, projectId]);
   const chapterLabels = useMemo(() => new Map(chapterOptions.map(option => [option.value, option.label])), [chapterOptions]);
+  const readBlocked = chapterReadBlocked || saving || localSaving || form.dirty || form.conflict || form.missingVersion || Boolean(deleteTarget);
+  const { openChapter, openingId } = usePresentationChapterNavigation({
+    projectId, eventId: selected?.id, location, blocked: readBlocked, navigateTo, onNotice, refresh,
+  });
   const sceneOptions: SelectOption<string>[] = [{ value: "", label: "章节级呈现，不指定场景" }, ...scenes
     .filter((scene) => scene.chapterId === chapterId)
     .map((scene) => ({ value: scene.id, label: scene.title }))];
@@ -118,6 +126,8 @@ export function TimelinePresentations({
       <FormSection title="已有呈现">
         <TimelinePresentationList presentations={presentations} chapterLabels={chapterLabels} scenes={scenes}
           locatedId={location?.target.presentationId} requestId={location?.requestId}
+          locatedLabel={location?.target.eventId ? "已返回此呈现" : location?.target.returnTo ? "连续性定位" : "已定位到此呈现"}
+          openChapter={openChapter} openDisabled={readBlocked} openingId={openingId}
           disabled={archived || saving || localSaving || form.dirty || form.conflict || form.missingVersion}
           onEdit={(id) => { if (!form.dirty && !localSaving) { setEditingRow(presentations.find((row) => row.id === id) ?? null); setErrors({}); } }}
           onDelete={(id) => void removePresentation(id)} />

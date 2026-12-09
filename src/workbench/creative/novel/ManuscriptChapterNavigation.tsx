@@ -52,7 +52,7 @@ export function ManuscriptCrossModuleActions({
         onMouseDown={keepEditorFocused} onClick={onOpenOutline}>按大纲写下一章</button>}
       {issueReturn && chapterId === issueReturn.chapterId && (
         <button type="button" className="ws-btn" disabled={disabled} onMouseDown={keepEditorFocused} onClick={issueReturn.onReturn}>
-          {{ review: "返回审校问题", continuity: "返回连续性问题", threads: "返回伏笔与线索", scenePlanning: "返回场景规划" }[issueReturn.target.moduleId]}
+          {{ review: "返回审校问题", continuity: "返回连续性问题", threads: "返回伏笔与线索", scenePlanning: "返回场景规划", timeline: "返回叙事呈现" }[issueReturn.target.moduleId]}
         </button>
       )}
       {currentBook && <BookResearchResources projectId={currentBook.id} projectName={currentBook.name}

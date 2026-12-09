@@ -45,11 +45,9 @@ import type {
   TimelineFieldErrors,
 } from "./timelineScene";
 import {
-  DISCLOSURE_LEVEL_LABELS,
   EVENT_LINK_ENTITY_LABELS,
   EVENT_STATUSES,
   EVENT_STATUS_LABELS,
-  PRESENTATION_MODE_LABELS,
   RELATION_TYPE_LABELS,
   TIME_KINDS,
   TIME_KIND_LABELS,
@@ -74,6 +72,7 @@ import { TimelineFormNotice } from "./TimelineFormNotice";
 import { TimelineDeleteConfirm } from "./TimelineDeleteConfirm";
 import { TimelineRelations } from "./TimelineRelationEditor";
 import { TimelinePresentations } from "./TimelinePresentationEditor";
+import { TimelinePresentationSummary } from "./TimelineExistingRecords";
 import { TimelineContinuityReturn, useTimelineContinuityDetail, useTimelineContinuityNavigation, type TimelineContinuityLocation, type TimelineDetailTab } from "./useTimelineContinuityNavigation";
 import {
   TIMELINE_REF_GROUP_LABELS,
@@ -88,7 +87,7 @@ import {
 } from "./timelineData";
 import { TimelineBoard } from "./TimelineBoard";
 import { useCandidateSearch, candidateCountHint, type CandidateRow, type CandidateSource } from "./useTimelineCandidates";
-import { buildTimelineChapterOptions, type VolumeLabelSource } from "./chapterLabels";
+import type { VolumeLabelSource } from "./chapterLabels";
 import "./timelineAxis.css";
 import "./timelineCards.css";
 import "./timeline.css";
@@ -136,11 +135,6 @@ type TlxIcon = ComponentType<{
 
 /** SectionTabs 页签图标类型：与公共组件 icon 属性签名对齐。 */
 type TabIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
-
-function sceneLabel(scenes: NovelScenePlan[], id: string | null): string {
-  if (!id) return "章节级（无场景）";
-  return scenes.find((scene) => scene.id === id)?.title ?? `场景 ${id.slice(0, 8)}`;
-}
 
 /* ── 服务端候选搜索（人物 / 世界观）───────────────────────────────────
  * 首屏快照只作为「已选对象名回显」的解析缓存，不再被当作全量候选；候选本身
@@ -716,9 +710,6 @@ function TimelineDetailRail({
   scenes: NovelScenePlan[];
   onJump: (tab: DetailTab) => void;
 }) {
-  const chapterNames = useMemo(() => new Map(
-    buildTimelineChapterOptions(chapters, volumes).map(item => [item.id, item.label]),
-  ), [chapters, volumes]);
   const peerEvent = (relation: NovelTimelineRelation) => {
     const peerId =
       relation.fromEventId === selected.id ? relation.toEventId : relation.fromEventId;
@@ -876,33 +867,8 @@ function TimelineDetailRail({
         )}
       </section>
 
-      <section className="novel-tlx-rail-card" aria-label="出场记录摘要">
-        <header className="novel-tlx-rail-head">
-          <span className="novel-tlx-rail-title">
-            <BookOpenText size={14} aria-hidden /> 出场记录（叙事呈现）
-          </span>
-          <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("presentations")}>
-            查看全部 <ChevronRight size={12} aria-hidden />
-          </button>
-        </header>
-        {presentations.length === 0 ? (
-          <p className="novel-tlx-rail-empty">尚未记录读者在哪个章节获知该事件。</p>
-        ) : (
-          presentations.map((presentation) => (
-            <div key={presentation.id} className="novel-tlx-rail-row">
-              <BookOpenText size={15} className="novel-tlx-rail-row-icon" aria-hidden />
-              <span className="novel-tlx-rail-row-main">
-                <strong>{chapterNames.get(presentation.chapterId) ?? `章节 ${presentation.chapterId.slice(0, 8)}（名称未加载）`}</strong>
-                <span>
-                  {sceneLabel(scenes, presentation.sceneId)} ·{" "}
-                  {PRESENTATION_MODE_LABELS[presentation.presentationMode]} ·{" "}
-                  {DISCLOSURE_LEVEL_LABELS[presentation.disclosureLevel]}
-                </span>
-              </span>
-            </div>
-          ))
-        )}
-      </section>
+      <TimelinePresentationSummary presentations={presentations} chapters={chapters} volumes={volumes}
+        scenes={scenes} onShowAll={() => onJump("presentations")} />
     </div>
   );
 }
@@ -935,6 +901,8 @@ function TimelineDetail({
   editState,
   onGuardChange,
   location,
+  navigateTo,
+  chapterReadBlocked,
 }: {
   projectId: string;
   selected: NovelTimelineEvent | null;
@@ -962,6 +930,8 @@ function TimelineDetail({
   editState: Pick<ReturnType<typeof useTimelineEditor>, "eventDirty" | "navigationLocked" | "conflict" | "missingVersion" | "behind" | "discardEventEdits">;
   onGuardChange: TimelineGuardChange;
   location: TimelineContinuityLocation;
+  navigateTo: CreativeModuleProps["navigateTo"];
+  chapterReadBlocked: boolean;
 }) {
   const [tab, setTab] = useState<DetailTab>("fields");
   const linksGuard = useCallback((guard: TimelineGuardState | null) => onGuardChange("links", guard), [onGuardChange]);
@@ -983,7 +953,7 @@ function TimelineDetail({
       )
     : [];
   const selectedPresentations = selected
-    ? snapshot.presentations.filter((presentation) => presentation.eventId === selected.id)
+    ? snapshot.presentations.filter((presentation) => presentation.eventId === selected.id && presentation.projectId === projectId)
     : [];
 
   async function saveLinks() {
@@ -1149,6 +1119,8 @@ function TimelineDetail({
           <TimelinePresentations
             key={selected?.id ?? "new"}
             location={location}
+            navigateTo={navigateTo}
+            chapterReadBlocked={chapterReadBlocked || editState.navigationLocked || editState.conflict}
             revision={snapshot.timelineRevision}
             onGuardChange={presentationGuard}
             projectId={projectId}
@@ -1346,6 +1318,8 @@ function TimelinePanelSession(props: CreativeModuleProps) {
             {(selected || creating) && (
               <TimelineDetail
                 location={navigation.activeLocation}
+                navigateTo={props.navigateTo}
+                chapterReadBlocked={Boolean(data.loadError || data.refsLoading || !data.refsLoaded || refErrors.chapters || deleteTarget)}
                 key={projectId}
                 editState={editor}
                 onGuardChange={editor.onGuardChange}
