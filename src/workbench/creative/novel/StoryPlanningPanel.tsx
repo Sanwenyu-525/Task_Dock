@@ -55,13 +55,15 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const [tab, setTab] = useState<PlanningTab>(initialTab);
   const [outlineNodeId, setOutlineNodeId] = useState<string | null>(null);
   const [plotlineId, setPlotlineId] = useState<string | null>(null);
-  const { snapshot, chapters, volumes, volumeError, firstChapter, chapterOrderError, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
+  const [sourcePlotline, setSourcePlotline] = useState<{ nodeId: string; plotlineId: string } | null>(null);
+  const { snapshot, chapters, volumes, volumeError, firstChapter, chapterOrderError, loading, loadError, load, refresh, readForNavigation } = useStoryPlanningData(projectId, onNotice);
   useEffect(() => {
     setTab(initialTab);
     setBriefDirty(false);
     setPlotlineDirty(false); setOutlineDirty(false);
     setOutlineNodeId(null);
     setPlotlineId(null);
+    setSourcePlotline(null);
   }, [projectId, initialTab]);
 
   const firstLoadFailed = Boolean(loadError) && snapshot === null;
@@ -70,6 +72,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   useContinuityObjectNavigation({ moduleId: "storyPlanning", projectId, navigationRequest, onNavigationConsumed, onNotice,
     ready: Boolean(snapshot) && !loading && !loadError, blocked: tabsLocked, selectedId: null,
     locate: target => {
+      setSourcePlotline(null);
       if (target.outlineNodeId && snapshot?.nodes.some(row => row.id === target.outlineNodeId && row.projectId === projectId)) {
         setOutlineNodeId(target.outlineNodeId); setTab("outline"); return target.outlineNodeId;
       }
@@ -79,6 +82,23 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
       return null;
     },
   });
+  async function openPlanningLink(nodeId: string, plotlineId: string, destination: "outline" | "plotlines",
+    isCurrent: () => boolean, returning = false) {
+    if (tabsLocked || !isCurrent()) return;
+    const latest = await readForNavigation();
+    if (!latest || !isCurrent()) return;
+    if (!latest.plotlines.some(row => row.projectId === projectId && row.id === plotlineId)) {
+      onNotice("info", "这条剧情线已不存在。"); return;
+    }
+    if (!returning && (!latest.nodes.some(row => row.projectId === projectId && row.id === nodeId) ||
+      !latest.nodePlotlines.some(link => link.projectId === projectId && link.nodeId === nodeId && link.plotlineId === plotlineId))) {
+      onNotice("info", "节点或关联已变化，请查看更新后的记录。"); return;
+    }
+    setSourcePlotline(destination === "outline" ? { plotlineId, nodeId } : null);
+    if (destination === "outline") setOutlineNodeId(nodeId);
+    else setPlotlineId(plotlineId);
+    setTab(destination);
+  }
   const writingLabel = firstChapter && openManuscriptChapter
     ? (archived ? "查看首章" : "打开首章继续写")
     : chapters.length === 0 && !archived ? "开始写作" : "打开正文";
@@ -135,7 +155,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
               disabled: tabsLocked && item.id !== tab,
             }))}
             activeId={tab}
-            onChange={(id) => setTab(id as PlanningTab)}
+            onChange={(id) => { setSourcePlotline(null); setTab(id as PlanningTab); }}
             aria-label="故事规划子视图"
             idPrefix="sp"
           />
@@ -186,6 +206,8 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 refresh={refresh}
                 onNotice={onNotice}
                 onGoPlotlines={() => setTab("plotlines")}
+                sourcePlotline={sourcePlotline}
+                onOpenPlotline={(nodeId, lineId, current, returning) => void openPlanningLink(nodeId, lineId, "plotlines", current, returning)}
                 openManuscriptChapter={openManuscriptChapter}
                 onOpenScene={navigateTo ? (sceneId, nodeId) => navigateTo({
                   moduleId: "scenePlanning", sceneId, returnTo: { moduleId: "storyPlanning", outlineNodeId: nodeId },
@@ -202,6 +224,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 key={projectId}
                 onDirtyChange={setPlotlineDirty}
                 initialPlotlineId={plotlineId} onPlotlineOpened={() => setPlotlineId(null)}
+                onOpenOutlineNode={(nodeId, lineId, current) => void openPlanningLink(nodeId, lineId, "outline", current)}
                 projectId={projectId}
                 snapshot={snapshot}
                 archived={archived}

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Plus, Route, Trash2 } from "lucide-react";
 import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
@@ -6,6 +6,9 @@ import { PLOTLINE_KINDS, PLOTLINE_KIND_LABELS, PLOTLINE_STATUSES, PLOTLINE_STATU
 import { Field } from "./shared";
 import { usePlotlineEditor } from "./usePlotlineEditor";
 import { planningReferencesRemoved } from "./planningReferenceImpact";
+import { collectPlotlineNodes, PlotlineLinkedNodes } from "./PlotlineLinkedNodes";
+import { usePlanningLinkGuard } from "./usePlanningLinkGuard";
+import { plotlineChoiceLabels } from "./plotlineLabels";
 
 const PLOTLINE_KIND_OPTIONS: SelectOption<PlotlineKind>[] = PLOTLINE_KINDS.map((value) => ({
   value,
@@ -22,7 +25,7 @@ export function PlotlineBoard({
   refresh,
   onNotice,
   onDirtyChange,
-  initialPlotlineId, onPlotlineOpened,
+  initialPlotlineId, onPlotlineOpened, onOpenOutlineNode,
 }: {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
@@ -31,21 +34,34 @@ export function PlotlineBoard({
   onNotice: CreativeModuleProps["onNotice"];
   onDirtyChange?: (dirty: boolean) => void;
   initialPlotlineId?: string | null; onPlotlineOpened?: () => void;
+  onOpenOutlineNode?: (nodeId: string, plotlineId: string, isCurrent: () => boolean) => void;
 }) {
+  const projectPlotlines = useMemo(() => snapshot.plotlines.filter(row => row.projectId === projectId), [projectId, snapshot.plotlines]);
+  const lineLabels = useMemo(() => plotlineChoiceLabels(projectPlotlines), [projectPlotlines]);
   const {
     plotlines, selected, selectedId, creating, draft, setDraft, errors, saving, saveError,
     deleteTarget, cancelDelete, select, startNew, save, confirmDelete, movePlotline,
     askDelete, discardPlotlineEdits, dirty, conflict, missingVersion,
-  } = usePlotlineEditor({ projectId, snapshot, archived, refresh, onNotice, onDirtyChange });
-  const nodeCount = (id: string) => snapshot.nodePlotlines.filter((link) => link.plotlineId === id).length;
+  } = usePlotlineEditor({ projectId, snapshot: { ...snapshot, plotlines: projectPlotlines }, archived, refresh, onNotice, onDirtyChange });
+  const linkedNodes = useMemo(() => collectPlotlineNodes(projectId, snapshot.nodes, snapshot.nodePlotlines),
+    [projectId, snapshot.nodes, snapshot.nodePlotlines]);
   const blocked = archived || saving || missingVersion;
+  const navigationBlocked = dirty || creating || saving || Boolean(deleteTarget) || conflict;
+  const guard = usePlanningLinkGuard(selectedId, navigationBlocked);
+  const heading = useRef<HTMLHeadingElement>(null);
+  function openLinkedNode(nodeId: string) {
+    if (!selected || navigationBlocked || !onOpenOutlineNode) return;
+    onOpenOutlineNode(nodeId, selected.id, guard());
+  }
   useEffect(() => {
     if (!initialPlotlineId || dirty || saving || conflict) return;
     const row = plotlines.find(item => item.id === initialPlotlineId && item.projectId === projectId);
-    if (row) select(row);
-    else onNotice("info", "当前项目已找不到这条剧情线。");
+    if (row) {
+      if (row.id !== selectedId) { select(row); return; }
+      heading.current?.focus();
+    } else onNotice("info", "当前项目已找不到这条剧情线。");
     onPlotlineOpened?.();
-  }, [initialPlotlineId, dirty, saving, conflict, plotlines, projectId, select, onNotice, onPlotlineOpened]);
+  }, [initialPlotlineId, dirty, saving, conflict, plotlines, projectId, selectedId, select, onNotice, onPlotlineOpened]);
 
   return (
     <div className="novel-planning-body">
@@ -89,19 +105,20 @@ export function PlotlineBoard({
                   <li key={plotline.id}>
                     <button
                       type="button"
+                      data-plotline-id={plotline.id}
                       className={`novel-planning-list-row${plotline.id === selectedId ? " is-active" : ""}`}
                       disabled={saving || dirty || conflict}
                       onClick={() => select(plotline)}
                     >
                       <span className="novel-row-main">
                         <span className="novel-row-line">
-                          <span className="novel-row-name">{plotline.name}</span>
+                          <span className="novel-row-name">{lineLabels.get(plotline.id)}</span>
                           <span className="novel-row-status" data-status={plotline.status}>
                             {PLOTLINE_STATUS_LABELS[plotline.status]}
                           </span>
                         </span>
                         <span className="novel-row-meta">
-                          {PLOTLINE_KIND_LABELS[plotline.kind]} · {nodeCount(plotline.id)} 个节点
+                          {PLOTLINE_KIND_LABELS[plotline.kind]} · {linkedNodes.get(plotline.id)?.length ?? 0} 个节点
                         </span>
                       </span>
                     </button>
@@ -113,7 +130,9 @@ export function PlotlineBoard({
           {draft && (
             <div className="novel-outline-editor">
               <div className="novel-section-head">
-                <h3 className="novel-section-title">{creating ? "新建剧情线" : "编辑剧情线"}</h3>
+                <h3 className="novel-section-title" ref={heading} tabIndex={-1}>
+                  {creating ? "新建剧情线" : archived ? "查看剧情线" : "编辑剧情线"}
+                </h3>
               </div>
               <Field label="名称" htmlFor="plotline-name">
                 <input
@@ -198,6 +217,11 @@ export function PlotlineBoard({
                   </>
                 )}
               </div>
+              {!creating && selected && (
+                <PlotlineLinkedNodes key={selected.id} rows={linkedNodes.get(selected.id) ?? []}
+                  dirty={dirty} navigationBlocked={navigationBlocked}
+                  onOpen={onOpenOutlineNode && openLinkedNode} />
+              )}
             </div>
           )}
         </div>

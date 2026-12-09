@@ -5,7 +5,7 @@ const api = vi.hoisted(() => ({ novelPlotlineSave: vi.fn(), novelPlotlineReorder
 vi.mock("./ipc", () => api);
 import { PlotlineBoard } from "./PlotlineBoard";
 import { activeModuleGuard } from "../../../lib/moduleGuard";
-import type { NovelPlotline, NovelStoryPlanningSnapshot } from "./storyPlanning";
+import type { NovelOutlineNode, NovelPlotline, NovelStoryPlanningSnapshot } from "./storyPlanning";
 const a: NovelPlotline = { id: "a", projectId: "p1", name: "主线", kind: "main", status: "planned", summary: "", coreQuestion: "", sortOrder: 0, createdAt: "t", updatedAt: "t" };
 const b: NovelPlotline = { ...a, id: "b", name: "支线", kind: "sub", sortOrder: 1 };
 const snapshot: NovelStoryPlanningSnapshot = { brief: null, plotlineRevision: 1, nodes: [], plotlines: [a, b], nodePlotlines: [] };
@@ -111,4 +111,85 @@ it("旧后端只返回普通快照时拒绝删除，保留当前对象", async (
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(api.novelPlotlineDelete).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue("主线")).toBeTruthy();
+});
+
+function node(id: string, title: string, parentId: string | null = null, sortOrder = 0): NovelOutlineNode {
+  return { id, title, parentId, sortOrder, projectId: "p1", nodeKind: "beat", status: "planned",
+    summary: "", targetChapterId: null, createdAt: "t", updatedAt: "t" };
+}
+function link(nodeId: string, plotlineId = "a", projectId = "p1") {
+  return { id: `${projectId}:${plotlineId}:${nodeId}`, nodeId, plotlineId, projectId, createdAt: "t" };
+}
+
+it("按真实关联和大纲顺序展示本项目节点，同名节点以层级位置区分，归档仍可查看", () => {
+  const onOpen = vi.fn();
+  const linked = {
+    ...snapshot, plotlines: [{ ...a, id: "foreign", projectId: "p2", name: "别书剧情线" }, a, b],
+    nodes: [node("z", "交锋", "act2"), node("act2", "追击", null, 1), node("y", "交锋", "act1", 1),
+      node("only-b", "旁观"), node("act1", "启程"), node("x", "交锋", "act1"),
+      { ...node("foreign-node", "别书节点"), projectId: "p2" }],
+    nodePlotlines: [link("z"), link("y"), link("x"), link("x"), link("missing"), link("foreign-node"),
+      link("only-b", "a", "p2"), link("only-b", "b"), link("z", "b")],
+  };
+  render(<PlotlineBoard {...props} snapshot={linked} archived onOpenOutlineNode={onOpen} />);
+  expect(screen.queryByText("别书剧情线")).toBeNull();
+  expect(screen.getByRole("button", { name: /主线.*3 个节点/ })).toBeTruthy();
+  const section = within(screen.getByRole("region", { name: "关联大纲节点" }));
+  const buttons = section.getAllByRole("button", { name: /打开大纲节点/ });
+  expect(buttons.map(row => row.getAttribute("data-outline-node-id"))).toEqual(["x", "y", "z"]);
+  expect(buttons.map(row => row.textContent)).toEqual([
+    expect.stringContaining("1.1 · 启程"), expect.stringContaining("1.2 · 启程"), expect.stringContaining("3.1 · 追击"),
+  ]);
+  fireEvent.click(buttons[1]);
+  expect(onOpen).toHaveBeenLastCalledWith("y", "a", expect.any(Function));
+  expect((screen.getByRole("button", { name: "保存剧情线" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /支线.*2 个节点/ }));
+  fireEvent.click(screen.getByRole("button", { name: /打开大纲节点：交锋/ }));
+  expect(onOpen).toHaveBeenLastCalledWith("z", "b", expect.any(Function));
+});
+
+it("长清单能展开和检索全部位置，清除搜索和变更剧情线后恢复相应清单", () => {
+  const parent = node("parent", "尾声", null, 99);
+  const nodes = Array.from({ length: 25 }, (_, i) => node(`n${i}`, `证词 ${i}`, i === 24 ? parent.id : null, i));
+  const linked = { ...snapshot, nodes: [...nodes, parent], nodePlotlines: nodes.map(row => link(row.id)) };
+  const onOpen = vi.fn();
+  render(<PlotlineBoard {...props} snapshot={linked} onOpenOutlineNode={onOpen} />);
+  const section = () => within(screen.getByRole("region", { name: "关联大纲节点" }));
+  expect(section().getAllByRole("button", { name: /打开大纲节点/ })).toHaveLength(20);
+  fireEvent.click(section().getByRole("button", { name: /显示更多节点/ }));
+  expect(section().getAllByRole("button", { name: /打开大纲节点/ })).toHaveLength(25);
+  const search = section().getByRole("textbox", { name: "搜索关联大纲节点" });
+  fireEvent.change(search, { target: { value: "不存在" } });
+  expect(section().getByRole("status").textContent).toBe("没有匹配的大纲节点。");
+  fireEvent.change(search, { target: { value: "尾声" } });
+  expect(section().getByRole("status").textContent).toBe("找到 1 个，共 25 个");
+  fireEvent.click(section().getByRole("button", { name: /打开大纲节点：证词 24/ }));
+  expect(onOpen).toHaveBeenLastCalledWith("n24", "a", expect.any(Function));
+  fireEvent.click(section().getByRole("button", { name: "清除搜索" }));
+  expect(section().getAllByRole("button", { name: /打开大纲节点/ })).toHaveLength(20);
+  fireEvent.change(search, { target: { value: "证词 1" } });
+  fireEvent.click(screen.getByRole("button", { name: /支线.*0 个节点/ }));
+  expect(section().getByText("尚未关联大纲节点。")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /主线.*25 个节点/ }));
+  expect(section().getByRole<HTMLInputElement>("textbox").value).toBe("");
+});
+
+it("草稿阻止节点跳转并取消先前的定位请求，新建剧情线不会带出之前的节点", () => {
+  const linked = { ...snapshot, nodes: [node("n", "重逢")], nodePlotlines: [link("n")] };
+  const onOpen = vi.fn();
+  render(<PlotlineBoard {...props} snapshot={linked} onOpenOutlineNode={onOpen} />);
+  const open = screen.getByRole<HTMLButtonElement>("button", { name: /打开大纲节点：重逢/ });
+  fireEvent.click(open);
+  const isCurrent = onOpen.mock.calls[0][2];
+  expect(isCurrent()).toBe(true);
+  fireEvent.change(screen.getByLabelText("名称"), { target: { value: "未保存的新线名" } });
+  expect(isCurrent()).toBe(false);
+  expect(open.disabled).toBe(true);
+  fireEvent.click(open);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(screen.getByDisplayValue("未保存的新线名")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
+  expect(open.disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "新建剧情线" }));
+  expect(screen.queryByRole("region", { name: "关联大纲节点" })).toBeNull();
 });

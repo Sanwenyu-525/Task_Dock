@@ -56,6 +56,7 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
           : !Array.isArray(volumeResult.value?.volumes) ? "未取得分卷列表，请重新读取。" : null),
         firstChapter: chapterOrderError ? null : firstPublicationChapter(chapters.chapters, volumeResult.value!.volumes),
       });
+      return snapshot;
     } catch (error) {
       if (valid()) {
         setLoadError(errorText(error));
@@ -66,7 +67,7 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
     }
   }
   const load = () => read(false);
-  const refresh = () => read(true);
+  const refresh = async () => { await read(true); };
   useEffect(() => {
     scope.active = true;
     setData(null);
@@ -81,6 +82,6 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
     snapshot: current?.snapshot ?? null, chapters: current?.chapters ?? [],
     volumes: current?.volumes ?? [], volumeError: current?.volumeError ?? null,
     firstChapter: current?.firstChapter ?? null, chapterOrderError: current?.chapterOrderError ?? null,
-    loading, loadError, load, refresh,
+    loading, loadError, load, refresh, readForNavigation: () => read(true),
   };
 }

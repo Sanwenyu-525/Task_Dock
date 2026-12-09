@@ -187,6 +187,13 @@
 
 /* ── 窄内容区降级 ────────────────────────────────────────────────────── */
 
+.novel-plotline-nodes .novel-row-meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
 @container ui-page (max-width: 900px) {
   .novel-planning-grid {
     grid-template-columns: minmax(0, 1fr);

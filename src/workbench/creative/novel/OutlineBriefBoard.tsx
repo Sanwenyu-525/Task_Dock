@@ -7,6 +7,8 @@ import { planningReferencesRemoved } from "./planningReferenceImpact";
 import { OUTLINE_NODE_KINDS, OUTLINE_NODE_KIND_LABELS, OUTLINE_NODE_STATUSES, OUTLINE_NODE_STATUS_LABELS, PLOTLINE_KIND_LABELS, buildOutlineTree, type NovelOutlineNode, type NovelStoryPlanningSnapshot, type OutlineNodeKind, type OutlineNodeStatus } from "./storyPlanning";
 import { Field } from "./shared";
 import { useOutlineEditor } from "./useOutlineEditor";
+import { usePlanningLinkGuard } from "./usePlanningLinkGuard";
+import { plotlineChoiceLabels } from "./plotlineLabels";
 import { OutlineChapterAction } from "./OutlineChapterAction";
 import { OutlineBriefTree } from "./OutlineBriefTree";
 import { OutlineBriefEditor } from "./OutlineBriefEditor";
@@ -49,6 +51,8 @@ export function OutlineBriefBoard({
   refresh,
   onNotice,
   onGoPlotlines,
+  sourcePlotline,
+  onOpenPlotline,
   onDirtyChange,
   openManuscriptChapter,
   onOpenScene,
@@ -65,6 +69,8 @@ export function OutlineBriefBoard({
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
   onGoPlotlines: () => void;
+  sourcePlotline?: { nodeId: string; plotlineId: string } | null;
+  onOpenPlotline?: (nodeId: string, plotlineId: string, isCurrent: () => boolean, returning?: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
   openManuscriptChapter?: (chapterId: string | null) => void;
   onOpenScene?: (sceneId: string, nodeId: string) => void;
@@ -80,7 +86,14 @@ export function OutlineBriefBoard({
   const blocked = archived || saving || missingVersion || refsDirty;
   const actionBlocked = blocked || dirty || conflict;
   const formBlocked = archived || saving || refsDirty;
-  const plotlines = snapshot.plotlines;
+  const jumpBlocked = creating || saving || dirty || conflict || refsDirty || Boolean(deleteTarget);
+  const guard = usePlanningLinkGuard(selectedId, jumpBlocked);
+  const origin = selected && sourcePlotline?.nodeId === selected.id ? sourcePlotline : null;
+  const savedLines = useMemo(() => new Set(snapshot.nodePlotlines
+    .filter(link => link.projectId === projectId && link.nodeId === selectedId)
+    .map(link => link.plotlineId)), [projectId, selectedId, snapshot.nodePlotlines]);
+  const plotlines = useMemo(() => snapshot.plotlines.filter(row => row.projectId === projectId), [snapshot.plotlines, projectId]);
+  const lineLabels = useMemo(() => plotlineChoiceLabels(plotlines), [plotlines]);
   const [query, setQuery] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { onDirtyChange?.(dirty || saving || refsDirty); }, [dirty, saving, refsDirty, onDirtyChange]);
@@ -264,6 +277,10 @@ export function OutlineBriefBoard({
                 <div className="novel-section-head">
                   <h3 className="novel-section-title" ref={heading} tabIndex={-1}
                     aria-label={!creating && selected ? `大纲节点：${selected.title}` : undefined}>{creating ? "新建节点" : "编辑节点"}</h3>
+                  {origin && onOpenPlotline && (lineLabels.has(origin.plotlineId)
+                    ? <button type="button" className="novel-btn-ghost" disabled={jumpBlocked}
+                        onClick={() => onOpenPlotline(origin.nodeId, origin.plotlineId, guard(), true)}>返回来源剧情线</button>
+                    : <span className="novel-meta" role="status">来源剧情线已删除。</span>)}
                 </div>
                 <Field label="标题" htmlFor="outline-title">
                   <input
@@ -343,22 +360,28 @@ export function OutlineBriefBoard({
                   <fieldset className="novel-outline-plotlines">
                     <legend>关联剧情线</legend>
                     {plotlines.map((plotline) => (
-                      <label key={plotline.id} className="novel-check-row">
-                        <input
-                          type="checkbox"
-                          checked={plotlineIds.includes(plotline.id)}
-                          disabled={formBlocked}
-                          onChange={(event) => {
-                            setPlotlineIds((current) =>
-                              event.target.checked
-                                ? [...current, plotline.id]
-                                : current.filter((id) => id !== plotline.id),
-                            );
-                          }}
-                        />
-                        <span>{plotline.name}</span>
-                        <span className="novel-chip">{PLOTLINE_KIND_LABELS[plotline.kind]}</span>
-                      </label>
+                      <div key={plotline.id} className="novel-form-actions">
+                        <label className="novel-check-row">
+                          <input
+                            type="checkbox"
+                            checked={plotlineIds.includes(plotline.id)}
+                            disabled={formBlocked}
+                            onChange={(event) => {
+                              setPlotlineIds((current) =>
+                                event.target.checked
+                                  ? [...current, plotline.id]
+                                  : current.filter((id) => id !== plotline.id),
+                              );
+                            }}
+                          />
+                          <span>{lineLabels.get(plotline.id)}</span>
+                          <span className="novel-chip">{PLOTLINE_KIND_LABELS[plotline.kind]}</span>
+                        </label>
+                        {selected && !creating && onOpenPlotline && plotline.id !== origin?.plotlineId && savedLines.has(plotline.id) &&
+                          <button type="button" className="novel-btn-ghost" data-plotline-id={plotline.id}
+                            aria-label={`查看剧情线：${lineLabels.get(plotline.id)}`} disabled={jumpBlocked}
+                            onClick={() => onOpenPlotline(selected.id, plotline.id, guard())}>查看剧情线</button>}
+                      </div>
                     ))}
                   </fieldset>
                 ) : (

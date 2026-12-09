@@ -128,6 +128,45 @@ it.each(["outline", "plotline"] as const)("从图谱按 ID 打开第二份同名
   expect(onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("open-b");
 });
 
+it("支线按持久 ID 打开同名节点，节点可以返回来源或打开另一条已保存主线", async () => {
+  const nodes = [makeNode("n1", null, 0, { title: "港口" }), makeNode("n2", null, 1, { title: "港口" })];
+  const plotlines = ["one", "two"].map((id, index) => ({
+    id, projectId: "p1", kind: "sub" as const, name: "回信", summary: `作者记号 ${id}`,
+    status: "planned" as const, coreQuestion: "", sortOrder: index, createdAt: "t", updatedAt: "t",
+  }));
+  const nodePlotlines = plotlines.map(line => ({ projectId: "p1", id: line.id + "-link", nodeId: "n2", plotlineId: line.id, createdAt: "t" }));
+  api.novelStoryPlanningSnapshot.mockResolvedValue(makeSnapshot({ nodes, plotlines, plotlineRevision: 2, nodePlotlines }));
+  renderPanel(true, { initialTab: "plotlines" });
+  await screen.findByDisplayValue("作者记号 one");
+  const pick = document.querySelector<HTMLButtonElement>('button[data-plotline-id="two"]')!;
+  fireEvent.click(pick);
+  const open = () => fireEvent.click(screen.getByRole("button", { name: /打开大纲节点：港口/ }));
+  open();
+  const back = await screen.findByRole("button", { name: "返回来源剧情线" });
+  expect(back.closest("[data-outline-node-id]")?.getAttribute("data-outline-node-id")).toBe("n2");
+  fireEvent.click(back);
+  await screen.findByDisplayValue("作者记号 two");
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: /查看剧情线：回信.*作者记号 one/ }));
+  expect(await screen.findByDisplayValue("作者记号 one")).toBeTruthy();
+});
+
+it("点击后重读已被解除的关联，留在原剧情线并更新清单", async () => {
+  const node = makeNode("n", null, 0, { title: "码头" });
+  const line = { id: "line", projectId: "p1", kind: "sub" as const, status: "planned" as const, name: "归航",
+    coreQuestion: "", summary: "", sortOrder: 0, createdAt: "t", updatedAt: "t" };
+  const snapshot = makeSnapshot({ nodes: [node], plotlines: [line], plotlineRevision: 1 });
+  api.novelStoryPlanningSnapshot.mockResolvedValueOnce({ ...snapshot, nodePlotlines: [
+    { id: "link", projectId: "p1", nodeId: node.id, plotlineId: line.id, createdAt: "t" },
+  ] }).mockResolvedValue(snapshot);
+  const onNotice = vi.fn();
+  renderPanel(false, { initialTab: "plotlines", onNotice });
+  fireEvent.click(await screen.findByRole("button", { name: /打开大纲节点：码头/ }));
+  expect(await screen.findByText("尚未关联大纲节点。")).toBeTruthy();
+  expect(onNotice).toHaveBeenCalledWith("info", "节点或关联已变化，请查看更新后的记录。");
+  expect(screen.queryByLabelText("大纲节点：码头")).toBeNull();
+});
+
 it("企划按分卷与卷内顺序直接打开首章，不取最近编辑或列表首项", async () => {
   const openManuscriptChapter = vi.fn();
   api.novelVolumeList.mockResolvedValue({ volumes: [{ id: "v2", sortOrder: 1 }, { id: "v1", sortOrder: 0 }] });
