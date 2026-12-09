@@ -54,6 +54,61 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const characterOrigin = { moduleId: "characters" as const, characterId: "author" };
+const participant = { id: "participant", projectId: "p1", eventId: "c", entityType: "character" as const,
+  entityId: characterOrigin.characterId, role: "见证人", note: "", createdAt: "t" };
+
+it("从人物进入已关联事件，归档仍可从呈现读正文、返回原呈现，再返回原人物", async () => {
+  current.eventLinks = [participant];
+  const target = { moduleId: "timeline" as const, eventId: "c", returnTo: characterOrigin };
+  const view = render(<TimelinePanel {...props} archived navigationRequest={request({ ...target, characterLinkId: participant.id })} />);
+  await waitFor(() => expect(detail().getAttribute("data-timeline-event-id")).toBe("c"));
+  fireEvent.click(selectedTab("叙事呈现"));
+  await waitFor(() => expect(openChapterButton().disabled).toBe(false));
+  fireEvent.click(openChapterButton());
+  const returnTo = { ...target, presentationId: "present-2" };
+  await waitFor(() => expect(props.navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "manuscript", chapterId: "chapter", returnTo }));
+  view.unmount();
+  render(<TimelinePanel {...props} archived navigationRequest={request(returnTo, "return-to-presentation")} />);
+  await waitFor(() => expect(document.activeElement).toBe(presentationRow()));
+  fireEvent.click(screen.getByRole("button", { name: "返回人物档案" }));
+  expect(props.navigateTo).toHaveBeenLastCalledWith(characterOrigin);
+});
+
+it("参与方摘要打开同名人物的实际链接，草稿锁定返回与打开操作", async () => {
+  const second = { ...participant, id: "link-2", entityId: "namesake" };
+  current.eventLinks = [participant, second];
+  api.novelCharacterList.mockResolvedValue({ total: 2, characters: [participant, second].map(link => ({
+    id: link.entityId, projectId: "p1", name: "黎安", tags: [], aliases: link.id === participant.id ? "渡口守望人" : "城中抄录员", faction: "",
+  })) });
+  render(<TimelinePanel {...props} navigationRequest={request({ moduleId: "timeline", eventId: "c", returnTo: characterOrigin })} />);
+  await waitFor(() => expect(detail().getAttribute("data-timeline-event-id")).toBe("c"));
+  const rail = within(detail()).getByRole("region", { name: "参与方摘要" });
+  const open = await waitFor(() => {
+    const button = rail.querySelector<HTMLButtonElement>('[data-character-id="namesake"]');
+    expect(button?.textContent).toBe("黎安（城中抄录员 · 见证人）");
+    return button!;
+  });
+  fireEvent.click(open);
+  expect(props.navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "characters", characterId: second.entityId,
+    returnTo: { moduleId: "timeline", eventId: "c", returnTo: characterOrigin } });
+  fireEvent.click(rail.querySelector<HTMLButtonElement>('[data-character-id="author"]')!);
+  expect(props.navigateTo).toHaveBeenLastCalledWith(characterOrigin);
+  fireEvent.change(await screen.findByDisplayValue("第三事件"), { target: { value: "未保存的事件标题" } });
+  expect(open.disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "返回人物档案" }).disabled).toBe(true);
+});
+
+it.each(["解除关联", "重新绑定", "人物改变", "跨项目", "已删除"])("人物入口遇到%s不会定位到同名或无关事件", async reason => {
+  current.eventLinks = reason === "解除关联" ? [] : [{ ...participant, entityId: reason === "人物改变" ? "other" : participant.entityId,
+    projectId: reason === "跨项目" ? "other" : "p1", id: reason === "重新绑定" ? "recreated-link" : participant.id }];
+  if (reason === "已删除") current.events = current.events.filter(event => event.id !== "c");
+  render(<TimelinePanel {...props} navigationRequest={request({ moduleId: "timeline", eventId: "c", characterLinkId: participant.id, returnTo: characterOrigin })} />);
+  await waitFor(() => expect(props.onNotice).toHaveBeenCalledWith("info", "当前项目已找不到这条关联记录。"));
+  expect(screen.queryByRole("button", { name: "返回人物档案" })).toBeNull();
+  expect(document.querySelector('[aria-label="时间线事件详情"][data-timeline-event-id="c"]')).toBeNull();
+});
+
 it("按事件 ID 定位同名记录，清除筛选，并返回原发现", async () => {
   const view = render(<TimelinePanel {...props} />);
   await screen.findByDisplayValue("首条事件");

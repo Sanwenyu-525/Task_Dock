@@ -21,6 +21,7 @@ pub(crate) use std::collections::HashMap;
 pub(crate) use std::sync::Arc;
 pub(crate) use tauri::State;
 
+mod character_events;
 mod events;
 mod read;
 mod scene_delete;
@@ -30,6 +31,7 @@ mod snapshots;
 mod types;
 mod validation;
 
+pub use character_events::character_events_in_conn;
 pub use events::*;
 pub(crate) use read::*;
 pub use scene_delete::{scene_delete_impl, scene_delete_in_conn};
@@ -60,7 +62,20 @@ pub fn novel_timeline_snapshot(
     project_id: String,
     delete_kind: Option<String>,
     delete_id: Option<String>,
+    character_id: Option<String>,
+    offset: Option<u32>,
 ) -> AppResult<serde_json::Value> {
+    if let Some(character) = character_id {
+        if delete_kind.is_some() || delete_id.is_some() {
+            return Err(AppError::Validation("人物事件与删除预览不能同时查询".into()));
+        }
+        return db.with_read(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            let page = character_events_in_conn(&tx, &project_id, &character, 25, offset.unwrap_or(0).into())?;
+            tx.commit()?;
+            Ok(page)
+        });
+    }
     timeline_read_impl(
         &db,
         &project_id,

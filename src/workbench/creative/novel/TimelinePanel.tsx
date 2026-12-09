@@ -11,14 +11,9 @@ import { useCallback, useEffect, useMemo, useState, type ComponentType } from "r
 import {
   CalendarClock,
   BookOpenText,
-  ChevronRight,
-  List,
-  MapPin,
-  Route,
   Trash2,
   Anchor,
   Users,
-  UsersRound,
 } from "lucide-react";
 import {
   PageHeader,
@@ -34,11 +29,8 @@ import { ObjectResearchControls, ObjectResearchHistory } from "./ObjectResearchC
 import type {
   EventLinkDraft,
   EventStatus,
-  NovelEventLink,
-  NovelEventPresentation,
   NovelScenePlan,
   NovelTimelineEvent,
-  NovelTimelineRelation,
   TimeKind,
   TimePrecision,
   TimelineEventDraft,
@@ -48,13 +40,11 @@ import {
   EVENT_LINK_ENTITY_LABELS,
   EVENT_STATUSES,
   EVENT_STATUS_LABELS,
-  RELATION_TYPE_LABELS,
   TIME_KINDS,
   TIME_KIND_LABELS,
   TIME_PRECISIONS,
   TIME_PRECISION_LABELS,
   anchorChain,
-  eventTimeLabel,
   validateTimelineEventDraft,
 } from "./timelineScene";
 import {
@@ -72,7 +62,7 @@ import { TimelineFormNotice } from "./TimelineFormNotice";
 import { TimelineDeleteConfirm } from "./TimelineDeleteConfirm";
 import { TimelineRelations } from "./TimelineRelationEditor";
 import { TimelinePresentations } from "./TimelinePresentationEditor";
-import { TimelinePresentationSummary } from "./TimelineExistingRecords";
+import { TimelineDetailRail } from "./TimelineDetailRail";
 import { TimelineContinuityReturn, useTimelineContinuityDetail, useTimelineContinuityNavigation, type TimelineContinuityLocation, type TimelineDetailTab } from "./useTimelineContinuityNavigation";
 import {
   TIMELINE_REF_GROUP_LABELS,
@@ -126,12 +116,6 @@ function statusTone(status: EventStatus): string {
       return "";
   }
 }
-
-type TlxIcon = ComponentType<{
-  size?: number | string;
-  "aria-hidden"?: boolean;
-  className?: string;
-}>;
 
 /** SectionTabs 页签图标类型：与公共组件 icon 属性签名对齐。 */
 type TabIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
@@ -680,199 +664,6 @@ function TimelineLinks({
   );
 }
 
-/** 详情页只读摘要轨：时间关系 / 参与方 / 出场记录，全部派生自已加载快照；编辑跳对应页签。 */
-function TimelineDetailRail({
-  selected,
-  relations,
-  presentations,
-  links,
-  events,
-  characters,
-  plotlines,
-  worldviews,
-  nodes,
-  chapters,
-  volumes,
-  scenes,
-  onJump,
-}: {
-  selected: NovelTimelineEvent;
-  relations: NovelTimelineRelation[];
-  presentations: NovelEventPresentation[];
-  links: NovelEventLink[];
-  events: NovelTimelineEvent[];
-  characters: NovelCharacter[];
-  plotlines: NovelPlotline[];
-  worldviews: NovelWorldviewEntry[];
-  nodes: NovelOutlineNode[];
-  chapters: NovelChapterSummary[];
-  volumes: VolumeLabelSource[];
-  scenes: NovelScenePlan[];
-  onJump: (tab: DetailTab) => void;
-}) {
-  const peerEvent = (relation: NovelTimelineRelation) => {
-    const peerId =
-      relation.fromEventId === selected.id ? relation.toEventId : relation.fromEventId;
-    return events.find((event) => event.id === peerId) ?? null;
-  };
-
-  function relationTag(relation: NovelTimelineRelation): { cls: string; label: string } {
-    const out = relation.fromEventId === selected.id;
-    switch (relation.relationType) {
-      case "before":
-        return out ? { cls: "is-after", label: "后续事件" } : { cls: "is-before", label: "前置事件" };
-      case "after":
-        return out ? { cls: "is-before", label: "前置事件" } : { cls: "is-after", label: "后续事件" };
-      case "causes":
-        return { cls: "is-other", label: out ? "导致" : "被导致" };
-      case "caused_by":
-        return { cls: "is-other", label: out ? "由…导致" : "导致" };
-      default:
-        return { cls: "is-other", label: RELATION_TYPE_LABELS[relation.relationType] };
-    }
-  }
-
-  const linkGroups: Array<{
-    key: string;
-    label: string;
-    icon: TlxIcon;
-    items: Array<{ id: string; name: string }>;
-  }> = [
-    {
-      key: "character",
-      label: "人物",
-      icon: Users,
-      items: links
-        .filter((link) => link.entityType === "character")
-        .map((link) => ({
-          id: link.entityId,
-          name: characters.find((item) => item.id === link.entityId)?.name ?? "未知人物",
-        })),
-    },
-    {
-      key: "faction",
-      label: "组织",
-      icon: UsersRound,
-      items: links
-        .filter((link) => link.entityType === "worldview")
-        .map((link) => worldviews.find((item) => item.id === link.entityId))
-        .filter((entry) => entry?.kind === "faction")
-        .map((entry) => ({ id: entry!.id, name: entry!.name })),
-    },
-    {
-      key: "location",
-      label: "地点",
-      icon: MapPin,
-      items: links
-        .filter((link) => link.entityType === "worldview")
-        .map((link) => worldviews.find((item) => item.id === link.entityId))
-        .filter((entry) => entry?.kind === "location")
-        .map((entry) => ({ id: entry!.id, name: entry!.name })),
-    },
-    {
-      key: "plotline",
-      label: "剧情线",
-      icon: Route,
-      items: links
-        .filter((link) => link.entityType === "plotline")
-        .map((link) => ({
-          id: link.entityId,
-          name: plotlines.find((item) => item.id === link.entityId)?.name ?? "未知剧情线",
-        })),
-    },
-    {
-      key: "outline_node",
-      label: "大纲节点",
-      icon: List,
-      items: links
-        .filter((link) => link.entityType === "outline_node")
-        .map((link) => ({
-          id: link.entityId,
-          name: nodes.find((item) => item.id === link.entityId)?.title ?? "未知节点",
-        })),
-    },
-  ];
-
-  const summary = (names: string[]) =>
-    names.length === 0 ? "暂无关联" : names.slice(0, 3).join("、") + (names.length > 3 ? "…" : "");
-  // 已关联但类型不在摘要组内（如世界观条目）也会让 links 非空；这里只按摘要组统计，
-  // 全部组为空时才给「去关联」引导，避免有数据却提示没有参与方。
-  const linkedCount = linkGroups.reduce((sum, group) => sum + group.items.length, 0);
-
-  return (
-    <div className="novel-tlx-rail">
-      <section className="novel-tlx-rail-card" aria-label="时间关系摘要">
-        <header className="novel-tlx-rail-head">
-          <span className="novel-tlx-rail-title">
-            <Anchor size={14} aria-hidden /> 时间关系
-          </span>
-          <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("relations")}>
-            管理 <ChevronRight size={12} aria-hidden />
-          </button>
-        </header>
-        {relations.length === 0 ? (
-          <p className="novel-tlx-rail-empty">尚未建立早于 / 晚于 / 因果等关系。</p>
-        ) : (
-          relations.map((relation) => {
-            const peer = peerEvent(relation);
-            const tag = relationTag(relation);
-            return (
-              <div key={relation.id} className="novel-tlx-rail-row">
-                <span className={`novel-tlx-chain-tag ${tag.cls}`}>{tag.label}</span>
-                <span className="novel-tlx-rail-row-main">
-                  <strong>{peer?.title ?? "未知事件"}</strong>
-                  <span>{peer ? eventTimeLabel(peer, null) : "—"}</span>
-                </span>
-              </div>
-            );
-          })
-        )}
-      </section>
-
-      <section className="novel-tlx-rail-card" aria-label="参与方摘要">
-        <header className="novel-tlx-rail-head">
-          <span className="novel-tlx-rail-title">
-            <Users size={14} aria-hidden /> 参与方
-          </span>
-          <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("links")}>
-            管理 <ChevronRight size={12} aria-hidden />
-          </button>
-        </header>
-        {linkedCount === 0 ? (
-          <WorkspaceState
-            kind="no-data"
-            density="inline"
-            title="该事件还没有参与方或关联"
-            hint="可关联人物、组织、地点、剧情线与大纲节点；关联后再保存。"
-            action={
-              <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("links")}>
-                去关联 <ChevronRight size={12} aria-hidden />
-              </button>
-            }
-          />
-        ) : (
-          linkGroups.map((group) => {
-            const Icon = group.icon;
-            return (
-              <div key={group.key} className="novel-tlx-rail-row">
-                <Icon size={15} className="novel-tlx-rail-row-icon" aria-hidden />
-                <span className="novel-tlx-rail-row-main">
-                  <strong>{group.label}</strong>
-                  <span>{summary(group.items.map((item) => item.name))}</span>
-                </span>
-                <span className="novel-tlx-rail-count">{group.items.length}</span>
-              </div>
-            );
-          })
-        )}
-      </section>
-
-      <TimelinePresentationSummary presentations={presentations} chapters={chapters} volumes={volumes}
-        scenes={scenes} onShowAll={() => onJump("presentations")} />
-    </div>
-  );
-}
-
 /** 详情编辑：事件详情 / 时间关系 / 参与方 / 叙事呈现四个页签；关联等依赖已保存事件。 */
 function TimelineDetail({
   projectId,
@@ -902,6 +693,7 @@ function TimelineDetail({
   onGuardChange,
   location,
   navigateTo,
+  eventReadBlocked,
   chapterReadBlocked,
 }: {
   projectId: string;
@@ -931,6 +723,7 @@ function TimelineDetail({
   onGuardChange: TimelineGuardChange;
   location: TimelineContinuityLocation;
   navigateTo: CreativeModuleProps["navigateTo"];
+  eventReadBlocked: boolean;
   chapterReadBlocked: boolean;
 }) {
   const [tab, setTab] = useState<DetailTab>("fields");
@@ -1142,7 +935,15 @@ function TimelineDetail({
             selected={selected}
             relations={selectedRelations}
             presentations={selectedPresentations}
-            links={snapshot.eventLinks.filter((link) => link.eventId === selected.id)}
+            links={snapshot.eventLinks.filter((link) => link.eventId === selected.id && link.projectId === projectId)}
+            onOpenCharacter={navigateTo && (characterId => {
+              const origin = location?.target.returnTo;
+              if (origin?.moduleId === "characters" && origin.characterId === characterId) navigateTo(origin);
+              else navigateTo({ moduleId: "characters", characterId, returnTo: {
+                moduleId: "timeline", eventId: selected.id, ...(origin && { returnTo: origin }),
+              } });
+            })}
+            characterReadBlocked={editState.navigationLocked || editState.conflict || saving || eventReadBlocked}
             events={events}
             characters={characters}
             plotlines={plotlines}
@@ -1216,7 +1017,8 @@ function TimelinePanelSession(props: CreativeModuleProps) {
         testId="timeline-header"
       />
       {archived && <ArchivedTimelineBanner />}
-      <TimelineContinuityReturn onReturn={navigation.returnToFinding} blocked={editor.navigationLocked || editor.conflict || editor.creating} />
+      <TimelineContinuityReturn origin={navigation.activeLocation?.target.returnTo} navigateTo={props.navigateTo}
+        blocked={editor.navigationLocked || editor.conflict || editor.creating || Boolean(deleteTarget)} />
       {phase === "loading" && (
         <WorkspaceState
           kind="loading"
@@ -1319,6 +1121,7 @@ function TimelinePanelSession(props: CreativeModuleProps) {
               <TimelineDetail
                 location={navigation.activeLocation}
                 navigateTo={props.navigateTo}
+                eventReadBlocked={Boolean(data.loadError || deleteTarget)}
                 chapterReadBlocked={Boolean(data.loadError || data.refsLoading || !data.refsLoaded || refErrors.chapters || deleteTarget)}
                 key={projectId}
                 editState={editor}

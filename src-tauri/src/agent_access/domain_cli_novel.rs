@@ -199,6 +199,10 @@ pub(super) fn execute_novel(
                 parse_payload::<novel::SaveRelationInput>(args, "novel.character_relation.save")?;
             novel::save_relation(db, principal, &project, input, request_id, guard)?
         }
+        ("timeline", "snapshot") => match take_flag(args, "--character-id") {
+            Some(id) => novel::read_character_events(db, principal, &project, &id, limit, offset)?,
+            None => novel::read_project_snapshot(db, principal, &project, novel::SnapshotKind::Timeline)?,
+        },
         ("scene", "snapshot") => {
             let worldview = take_flag(args, "--worldview-id");
             let outline = take_flag(args, "--outline-node-id");

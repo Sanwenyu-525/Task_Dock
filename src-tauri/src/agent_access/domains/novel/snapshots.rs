@@ -76,6 +76,18 @@ pub fn read_project_snapshot(
     })
 }
 
+pub fn read_character_events(
+    db: &Db, principal: &Principal, project: &str, character: &str,
+    limit: Option<i64>, offset: Option<i64>,
+) -> AppResult<Value> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project, DomainKind::Novel, false)?;
+        crate::commands::novel_timeline_scene::character_events_in_conn(
+            conn, &project, character, limit.unwrap_or(25), offset.unwrap_or(0),
+        )
+    })
+}
+
 pub fn read_thread_locations(
     db: &Db,
     principal: &Principal,

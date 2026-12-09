@@ -29,6 +29,7 @@ import {
 } from "./types";
 import { ArchivedBanner, errorText, LoadError } from "./shared";
 import { RefSection } from "./RefSection";
+import { CharacterTimelineEvents } from "./CharacterTimelineEvents";
 import { useNovelEntityNavigation } from "./useNovelEntityNavigation";
 import { LocatedEntityNotice } from "./LocatedEntityNotice";
 import { useNovelEntityEditor } from "./useNovelEntityEditor";
@@ -52,7 +53,7 @@ const EXTERNAL_KINDS = ["novel.character"];
 
 type Props = CreativeModuleProps & { openManuscriptChapter?: (chapterId: string | null) => void };
 
-export function CharactersPanel({ projectId, archived, onNotice, openManuscriptChapter, navigationRequest, onNavigationConsumed }: Props) {
+export function CharactersPanel({ projectId, archived, onNotice, openManuscriptChapter, navigateTo, navigationRequest, onNavigationConsumed }: Props) {
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -71,6 +72,7 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
   const { selectedId, creating, draft, setDraft, busy: saving, error: saveError, deleteTarget } = editor;
 
   const [entityRefs, setEntityRefs] = useState<NovelEntityRef[]>([]);
+  const [referencePending, setReferencePending] = useState(false);
   const relationCharacterId = editor.row?.id ?? null;
   const { relations, relationError, relationLoading, relationTarget, setRelationTarget,
     relationType, setRelationType, relationDesc, setRelationDesc, relationBusy,
@@ -206,11 +208,12 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
   const editorOpen = creating || selectedId !== null;
 
   const characterDirty = editor.dirty;
+  const relationInput = Boolean(relationTarget || relationDesc || relationType !== "friend");
   const navigation = useNovelEntityNavigation({
-    projectId, navigationRequest, onNavigationConsumed, onNotice, selectedId, moduleId: "characters",
+    projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice, selectedId, moduleId: "characters",
     recordId: navigationRequest?.target.moduleId === "characters" ? navigationRequest.target.characterId : undefined,
     read: characterEditorAdapter.get, select: editor.select, reveal: () => setSearch(""),
-    blocked: characterDirty || saving || creating || relationBusy || Boolean(editor.problem || deleteTarget || removal),
+    blocked: characterDirty || saving || creating || referencePending || relationInput || relationBusy || Boolean(editor.problem || deleteTarget || removal),
   });
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
     void loadCurrentCharacters();
@@ -617,20 +620,17 @@ export function CharactersPanel({ projectId, archived, onNotice, openManuscriptC
                   >
                     {relationBusy ? "保存中…" : "添加关系"}
                   </button>
+                  {relationInput && <button type="button" className="novel-btn-ghost" disabled={relationWriteBlocked}
+                    onClick={() => { setRelationTarget(""); setRelationDesc(""); setRelationType("friend"); }}>取消关系输入</button>}
                 </div>
               )}
                 </section>
 
-                <RefSection
-                  projectId={projectId}
-                  entityType="character"
-                  entityId={selectedId}
-                  disabled={archived}
-                  onNotice={onNotice}
-                  title="出场章节"
-                  onRefsChange={setEntityRefs}
-                  onOpenChapter={openManuscriptChapter}
-                />
+                <CharacterTimelineEvents key={`${projectId}:${selectedId}`} projectId={projectId} characterId={selectedId}
+                  navigateTo={navigateTo} blocked={navigation.blocked} />
+                <RefSection projectId={projectId} entityType="character" entityId={selectedId}
+                  disabled={archived} onNotice={onNotice} title="出场章节"
+                  onRefsChange={setEntityRefs} onOpenChapter={openManuscriptChapter} onEditPendingChange={setReferencePending} />
               </aside>
               )}
             </div>

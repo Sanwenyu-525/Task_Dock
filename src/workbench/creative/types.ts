@@ -92,6 +92,9 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
 export type ContinuityFindingTarget = { moduleId: "continuity"; findingId: string };
 type OutlineNodeTarget = { moduleId: "storyPlanning"; outlineNodeId: string; plotlineId?: never };
 type SceneTarget = { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget | OutlineNodeTarget };
+type CharacterProfileTarget = { moduleId: "characters"; characterId: string; sceneId?: undefined; fromChapterId?: string };
+type TimelineOrigin = ContinuityFindingTarget | CharacterProfileTarget;
+type ParticipantEventTarget = { moduleId: "timeline"; eventId: string; returnTo?: TimelineOrigin };
 
 export type ManuscriptIssueReturnTarget =
   | { moduleId: "review"; issueId: string }
@@ -99,7 +102,7 @@ export type ManuscriptIssueReturnTarget =
 
 /** 从正文回到具体的叙事呈现，连同原事件一起核对归属。 */
 type PresentationReturnTarget = {
-  moduleId: "timeline"; eventId: string; presentationId: string; relationId?: never; returnTo?: ContinuityFindingTarget;
+  moduleId: "timeline"; eventId: string; presentationId: string; relationId?: never; returnTo?: TimelineOrigin;
 };
 
 export type ManuscriptReturnTarget =
@@ -119,8 +122,8 @@ export type CreativeNavigationTarget =
       | { threadId: string; threadLinkId?: never }
       | { threadId?: never; threadLinkId: string; fromChapterId?: string }
     ))
-  | ({ moduleId: "timeline"; returnTo?: ContinuityFindingTarget } & (
-      | { eventId: string; relationId?: never; presentationId?: never }
+  | ({ moduleId: "timeline"; returnTo?: TimelineOrigin } & (
+      | { eventId: string; characterLinkId?: string; relationId?: never; presentationId?: never }
       | { eventId?: never; relationId: string; presentationId?: never }
       | { eventId?: never; relationId?: never; presentationId: string }
     ))
@@ -130,7 +133,7 @@ export type CreativeNavigationTarget =
   | { moduleId: "storyPlanning"; plotlineId: string; outlineNodeId?: never }
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
-  | { moduleId: "characters"; characterId: string; sceneId?: undefined; fromChapterId?: string }
+  | (CharacterProfileTarget & { returnTo?: ParticipantEventTarget })
   | { moduleId: "characters"; sceneId: string; characterId?: undefined }
   | { moduleId: "assets"; shotId?: string | null; assetId?: string | null }
   | {

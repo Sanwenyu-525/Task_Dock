@@ -76,7 +76,7 @@ export function useCharacterRelations({ projectId, characterId, archived, onNoti
       await action(current);
       if (!current() || !success) return;
       notice.current("ok", success);
-      if (clearDraft) { setRelationTarget(""); setRelationDesc(""); }
+      if (clearDraft) { setRelationTarget(""); setRelationDesc(""); setRelationType("friend"); }
       await loadRelations();
     } catch (cause) {
       if (!current()) return;

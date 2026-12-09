@@ -62,5 +62,6 @@ export function useContinuityObjectNavigation<M extends ObjectModule>({
     activeLocation,
     returnToFinding: back?.moduleId === "continuity" && navigateTo ? () => navigateTo(back) : undefined,
     returnToOutline: back?.moduleId === "storyPlanning" && navigateTo ? () => navigateTo(back) : undefined,
+    returnToEvent: back?.moduleId === "timeline" && navigateTo ? () => navigateTo(back) : undefined,
   };
 }

@@ -18,7 +18,13 @@ export function timelineTargetEventId(target: TimelineTarget, snapshot: Timeline
     const row = snapshot.presentations.find((presentation) => presentation.id === target.presentationId && presentation.projectId === projectId);
     return row && events.has(row.eventId) && (target.eventId === undefined || target.eventId === row.eventId) ? row.eventId : null;
   }
-  if (target.eventId) return events.has(target.eventId) ? target.eventId : null;
+  if (target.eventId) {
+    const origin = target.returnTo;
+    if (target.characterLinkId !== undefined && (origin?.moduleId !== "characters" || !snapshot.eventLinks.some(link =>
+      link.id === target.characterLinkId && link.projectId === projectId && link.eventId === target.eventId
+      && link.entityType === "character" && link.entityId === origin.characterId))) return null;
+    return events.has(target.eventId) ? target.eventId : null;
+  }
   if (target.relationId) {
     const relation = snapshot.relations.find((row) => row.id === target.relationId && row.projectId === projectId);
     if (!relation) return null;
@@ -60,9 +66,9 @@ export function usePresentationChapterNavigation({ projectId, eventId, location,
       // 外部修改可能尚未通知页面。核对点击时看到的归属，避免旧行打开另一章。
       const latest = await novelTimelineSnapshot(projectId);
       if (generation.current !== request) return;
-      const finding = location?.target.returnTo;
+      const origin = location?.target.returnTo;
       const target = { moduleId: "timeline" as const, eventId: row.eventId, presentationId: row.id,
-        ...(finding && { returnTo: finding }) };
+        ...(origin && { returnTo: origin }) };
       if (!latest || !timelineTargetEventId(target, latest, projectId)
         || !latest.presentations.some(current => current.id === row.id && current.chapterId === row.chapterId && current.projectId === projectId)) {
         onNotice("info", "这条呈现已删除或归属已变化，请核对刷新后的记录。");
@@ -98,9 +104,13 @@ export function useTimelineContinuityDetail(location: TimelineContinuityLocation
   return detailRef;
 }
 
-export function TimelineContinuityReturn({ onReturn, blocked }: { onReturn?: () => void; blocked: boolean }) {
-  if (!onReturn) return null;
+export function TimelineContinuityReturn({ origin, navigateTo, blocked }: {
+  origin: TimelineTarget["returnTo"]; navigateTo: CreativeModuleProps["navigateTo"]; blocked: boolean;
+}) {
+  if (!origin || !navigateTo) return null;
   return <div className="novel-form-actions">
-    <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={onReturn}>返回连续性发现</button>
+    <button type="button" className="novel-btn-ghost" disabled={blocked} onClick={() => navigateTo(origin)}>
+      {origin.moduleId === "characters" ? "返回人物档案" : "返回连续性发现"}
+    </button>
   </div>;
 }

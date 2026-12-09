@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { charA, charB, relation } from "./characterRelationFixtures";
 import type { NovelEntityRef } from "./types";
+import { emptyEventDraft } from "./timelineScene";
 
 const api = vi.hoisted(() => ({
   novelCharacterList: vi.fn(), novelCharacterGet: vi.fn(), novelCharacterRelationList: vi.fn(),
@@ -10,6 +11,8 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", async (original) => ({ ...await original<typeof import("./ipc")>(), ...api }));
+const eventPage = vi.hoisted(() => vi.fn());
+vi.mock("./characterTimelineIpc", async (original) => ({ ...await original<typeof import("./characterTimelineIpc")>(), readCharacterTimelinePage: eventPage }));
 vi.mock("../../../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: () => {} }));
 import { CharactersPanel } from "./CharactersPanel";
 
@@ -40,6 +43,48 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const openCharacter = (name: string) => screen.findByRole("button", { name: `打开「${name}」的人物档案` });
+
+it("已保存且归档的人物可阅读参与事件，返回时按原人物 ID 重读改名的档案", async () => {
+  const navigateTo = vi.fn();
+  eventPage.mockResolvedValue({ characterId: charA.id, total: 1, events: [{
+    event: { ...emptyEventDraft(), id: "original-event", projectId: "p1", title: "归来" }, linkId: "link", role: "证人", note: "", anchorTitle: null,
+  }] });
+  const view = render(<CharactersPanel {...props} archived navigateTo={navigateTo} />);
+  fireEvent.click(await screen.findByText(charA.name));
+  expect(eventPage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "参与的事件" }));
+  fireEvent.click(await screen.findByRole("button", { name: "打开事件：归来" }));
+  const origin = { moduleId: "characters" as const, characterId: charA.id };
+  expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "timeline", eventId: "original-event", characterLinkId: "link", returnTo: origin });
+  view.unmount();
+  api.novelCharacterGet.mockResolvedValue({ character: { ...charA, name: "改名后的证人", revision: 2 } });
+  render(<CharactersPanel {...props} archived navigationRequest={{ id: "return", createdAt: Date.now(), target: origin }} />);
+  expect(await screen.findByDisplayValue("改名后的证人")).toBeTruthy();
+  expect(api.novelCharacterGet).toHaveBeenCalledWith(charA.id);
+  expect(document.querySelector("[data-character-id]")?.getAttribute("data-character-id")).toBe(charA.id);
+});
+
+it("从事件查看另一位同名参与者，保留来源事件与起始人物；人物草稿阻止返回", async () => {
+  api.novelCharacterGet.mockResolvedValue({ character: { ...charB, name: charA.name } });
+  const navigateTo = vi.fn();
+  const returnTo = { moduleId: "timeline" as const, eventId: "exact-event", returnTo: { moduleId: "characters" as const, characterId: charA.id } };
+  render(<CharactersPanel {...props} navigateTo={navigateTo} navigationRequest={{ id: "participant", createdAt: Date.now(),
+    target: { moduleId: "characters", characterId: charB.id, returnTo } }} />);
+  const back = await screen.findByRole<HTMLButtonElement>("button", { name: "返回来源事件" });
+  expect(document.querySelector("[data-character-id]")?.getAttribute("data-character-id")).toBe(charB.id);
+  fireEvent.click(back);
+  expect(navigateTo).toHaveBeenCalledExactlyOnceWith(returnTo);
+  fireEvent.change(screen.getByLabelText("关系描述"), { target: { value: "未提交的关系" } });
+  expect(back.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "取消关系输入" }));
+  expect(back.disabled).toBe(false);
+  fireEvent.change(screen.getByLabelText("引用备注"), { target: { value: "未提交的出场" } });
+  expect(back.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "取消引用输入" }));
+  expect(back.disabled).toBe(false);
+  fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "待保存的人物" } });
+  expect(back.disabled).toBe(true);
+});
 
 it("从正文按 ID 打开分页外的同名人物，键盘定位后可返回来源章", async () => {
   api.novelCharacterGet.mockResolvedValue({ character: { ...charB, name: charA.name } });

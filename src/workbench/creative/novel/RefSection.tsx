@@ -42,6 +42,7 @@ interface RefSectionProps {
   onRefsChange?: (refs: NovelEntityRef[]) => void;
   /** 从真实引用打开正文；查看章节不受归档只读限制。 */
   onOpenChapter?: (chapterId: string) => void;
+  onEditPendingChange?: (pending: boolean) => void;
 }
 
 const APPEARANCE_OPTIONS: SelectOption<AppearanceType>[] = APPEARANCE_TYPE_ORDER.map(
@@ -58,6 +59,7 @@ export function RefSection({
   title,
   onRefsChange,
   onOpenChapter,
+  onEditPendingChange,
 }: RefSectionProps) {
   const [refs, setRefs] = useState<NovelEntityRef[]>([]);
   const [refsRevision, setRefsRevision] = useState<number>();
@@ -73,6 +75,9 @@ export function RefSection({
   const [appearance, setAppearance] = useState<AppearanceType>("on_stage");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const hasInput = Boolean(selectedChapterId || note || appearance !== "on_stage");
+  useEffect(() => { onEditPendingChange?.(busy || hasInput); }, [busy, hasInput, onEditPendingChange]);
+  useEffect(() => () => onEditPendingChange?.(false), [onEditPendingChange]);
   const writingRef = useRef(false);
 
   const mountedRef = useRef(true);
@@ -340,6 +345,8 @@ export function RefSection({
           >
             {busy ? "保存中…" : "关联章节"}
           </button>
+          {onEditPendingChange && hasInput && <button type="button" className="novel-btn-ghost" disabled={busy}
+            onClick={() => { setSelectedChapterId(""); setNote(""); setAppearance("on_stage"); }}>取消引用输入</button>}
         </div>
       )}
 

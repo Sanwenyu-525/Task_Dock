@@ -449,6 +449,7 @@ Breaking Change: No。旧impl保持兼容，IPC增加可选版本/指纹参数�
 
 新增CLI-only `novel.timeline_event.get/save/links_set/delete_impact/delete`、`novel.timeline_relation.get/save/delete_impact/delete`、`novel.event_presentation.get/save/delete_impact/delete`。共13个Operation定义，覆盖七项既有写业务；累计 **69/79，仍有10项待接通**。运行时 `domain ops` 小说定义共99项，与79业务基准分开统计，不默认扩展MCP/REST/import。
 
+- `novel timeline snapshot --project-id ID --character-id ID [--limit 1-200] [--offset N]` 按已保存的参与关系返回 `{characterId,total,events}`。每行包含事件、参与关联 ID、角色、备注及相对时间锚点标题。按事件更新时间、创建时间降序及 ID 排序。桌面 `novel_timeline_snapshot` 提供可选 `characterId` 和 `offset`，每页 25 条，与删除预览互斥。Breaking Change: No。
 - `novel timeline snapshot --project-id ID` 增加项目级 `timelineRevision`；`novel timeline-event get --project-id ID --event-id ID` 返回单事件、完整links与同一 `revision`。关系get使用 `timeline-relation --relation-id`，呈现get使用 `event-presentation --presentation-id`，均为定向读取。
 - `novel timeline-event save --project-id ID --payload JSON` 输入 `{id?,expectedRevision,draft,links?}`。draft为现有完整时间事件字段；省略links保留原集合，数组完整替换，空数组清空。节点内容与角色/备注关联同事务，最多50条关联，不出现两次保存的半成功。
 - `novel timeline-relation save`、`novel event-presentation save` 输入 `{id?,expectedRevision,draft}`，字段沿用各自模型；前者更新时排除被替换的旧边再做硬环检测，后者验证同项目章节/场景归属，不改写事件世界时间。

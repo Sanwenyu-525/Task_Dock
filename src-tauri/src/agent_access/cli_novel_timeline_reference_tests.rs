@@ -9,6 +9,46 @@ use crate::{
     },
     commands::novel_timeline_scene as business,
 };
+
+#[test]
+fn character_events_filter_by_saved_id_and_keep_stable_pages() {
+    let (db, p) = fixture("character-event-pages");
+    let person = |request| save(&db, &p, "character", json!({"name":"同名人物"}), request).unwrap().data;
+    let a = person("first-person");
+    let b = person("other-person");
+    let a_id = a["id"].as_str().unwrap();
+    let page = |id: &str, skip| novel::read_character_events(&db, &p, "cli-novel", id, Some(1), Some(skip)).unwrap();
+    let anchor = create(&db, &p, "未参与的锚点", "character-event-anchor");
+    for (index, character) in [&a, &a, &b].iter().enumerate() {
+        let mut value = super::timeline_tests::input("同名事件", revision(&db));
+        value["draft"]["timeKind"] = json!("relative");
+        value["draft"]["timePrecision"] = json!("day");
+        value["draft"]["relativeAnchorEventId"] = anchor["id"].clone();
+        value["draft"]["relativeOffset"] = json!("一日后");
+        value["links"] = json!([{"entityType":"character","entityId":character["id"],"role":"目击者","note":"在场"}]);
+        save(&db, &p, "timeline-event", value, &format!("character-event-{index}")).unwrap();
+    }
+    let first = page(a_id, 0);
+    let second = page(a_id, 1);
+    assert_eq!(first["characterId"], a["id"]);
+    assert_eq!(first["total"], 2);
+    assert_eq!(first["events"][0]["anchorTitle"], anchor["title"]);
+    assert_eq!(first["events"][0]["role"], "目击者");
+    assert_eq!(first["events"][0]["note"], "在场");
+    let row = &first["events"][0];
+    let other = &second["events"][0];
+    assert_ne!(row["event"]["id"], other["event"]["id"]);
+    assert_ne!(row["linkId"], other["linkId"]);
+    assert_eq!(page(a_id, 2)["events"], json!([]));
+    assert_eq!(page(b["id"].as_str().unwrap(), 0)["total"], 1);
+    command(&db, &p, "timeline-event", "links-set",
+        json!({"id":row["event"]["id"],"expectedRevision":revision(&db),"links":[]}), "remove-participant").unwrap();
+    assert_eq!(page(a_id, 0)["events"], second["events"]);
+    assert!(novel::read_character_events(&db, &p, "cli-novel", "missing", None, None).is_err());
+    assert!(novel::read_character_events(&db, &p, "cli-novel", a_id, Some(0), None).is_err());
+    assert!(novel::read_character_events(&db, &p, "cli-novel", a_id, None, Some(-1)).is_err());
+}
+
 fn node(db: &Db, p: &Principal, arc: &str, event: &str, request: &str) -> Value {
     save(db,p,"arc-node",json!({"arcId":arc,"draft":{"title":"节点","description":"保留成长文字","timelineEventId":event}}),request).unwrap().data
 }
