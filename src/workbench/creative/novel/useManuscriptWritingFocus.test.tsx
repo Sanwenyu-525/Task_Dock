@@ -3,8 +3,11 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { searchHit, searchContent } from "./NovelTextSearchFixtures";
 import { useManuscriptWritingFocus } from "./useManuscriptWritingFocus";
+import type { ChapterResearchRecord } from "./chapterResearchIpc";
 
 const { readChapter } = vi.hoisted(() => ({ readChapter: vi.fn() }));
+const { getManuscript } = vi.hoisted(() => ({ getManuscript: vi.fn() }));
+vi.mock("../../../lib/bridge", () => ({ novelChapterGet: getManuscript }));
 vi.mock("./NovelTextSearchIpc", () => ({ novelTextSearchSource: readChapter }));
 
 const chapter = {
@@ -14,6 +17,7 @@ const chapter = {
 
 beforeEach(() => {
   readChapter.mockReset().mockResolvedValue(chapter);
+  getManuscript.mockReset();
 });
 
 function fixture() {
@@ -28,6 +32,64 @@ function fixture() {
   };
   return { input, scope };
 }
+
+const entry: ChapterResearchRecord = {
+  id: "research", chapterId: "target", chapterTitle: "渡口", chapterAvailable: true, locationCurrent: true,
+  contentSha256: "saved", anchor: { start: 4, end: 7, text: "🌊潮" }, noteId: "note", linkId: "link",
+  noteTitle: "笔记", noteRevision: 1, sourceExcerpts: ["潮位"], appliedText: "退潮", sourceAvailable: true, createdAt: "",
+};
+const manuscript = { id: entry.chapterId, projectId: "book", content: "🌊潮\r\n🌊潮", contentSha256: "saved" };
+
+it("从全书调研记录定位后一个同文选段，按 textarea 的 UTF-16 和换行核对", async () => {
+  const { scope, input } = fixture();
+  getManuscript.mockResolvedValue({ chapter: manuscript });
+  const { result, rerender } = renderHook(state => useManuscriptWritingFocus(state), { initialProps: scope });
+  await act(async () => {
+    expect(await result.current.openResearchRecord(entry)).toBe(true);
+    rerender({ ...scope, selectedId: entry.chapterId, chapterReady: false });
+  });
+  expect(scope.rememberPosition).not.toHaveBeenCalled();
+  scope.hash.current = manuscript.contentSha256;
+  input.value = manuscript.content;
+  rerender({ ...scope, selectedId: entry.chapterId });
+  expect([input.selectionStart, input.selectionEnd]).toEqual([4, 7]);
+  expect(scope.rememberPosition).toHaveBeenCalledWith(input);
+});
+
+it("切换项目、编辑旧章、取消打开或当前章保存失败时保留原章", async () => {
+  const { scope } = fixture();
+  const { result } = renderHook(() => useManuscriptWritingFocus(scope));
+  scope.flush.current.mockResolvedValueOnce(false);
+  expect(await result.current.openResearchRecord(entry)).toBe(false);
+  expect(getManuscript).not.toHaveBeenCalled();
+  const cancel = new AbortController();
+  for (const interrupt of [
+    () => { scope.draft.current += "待存文字"; },
+    () => { cancel.abort(); },
+    () => { scope.currentProject.current = "elsewhere"; },
+  ]) {
+    getManuscript.mockImplementationOnce(() => { interrupt(); return { chapter: manuscript }; });
+    expect(await result.current.openResearchRecord(entry, cancel.signal.aborted ? undefined : cancel.signal)).toBe(false);
+  }
+  expect(scope.selectChapter).not.toHaveBeenCalled();
+});
+
+it("同名外书章节和刚失效的位置均拒绝跳转，已明确失效的记录仍能阅读当前正文", async () => {
+  const { scope, input } = fixture();
+  const { result, rerender } = renderHook(state => useManuscriptWritingFocus(state), { initialProps: scope });
+  getManuscript.mockResolvedValueOnce({ chapter: { ...manuscript, projectId: "other" } })
+    .mockResolvedValue({ chapter: { ...manuscript, contentSha256: "changed" } });
+  await expect(result.current.openResearchRecord(entry)).rejects.toThrow("当前作品");
+  await expect(result.current.openResearchRecord(entry)).rejects.toThrow("正文已变化");
+  expect(scope.selectChapter).not.toHaveBeenCalled();
+  await act(async () => {
+    expect(await result.current.openResearchRecord({ ...entry, locationCurrent: false })).toBe(true);
+    input.value = manuscript.content;
+    input.setSelectionRange(1, 1);
+    rerender({ ...scope, selectedId: entry.chapterId });
+  });
+  expect([input.selectionStart, input.selectionEnd]).toEqual([1, 1]);
+});
 
 it("keeps the current draft if the write fails or the result does not point to the current chapter version", async () => {
   const { scope } = fixture();

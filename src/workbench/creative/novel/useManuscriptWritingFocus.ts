@@ -1,4 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
+import { novelChapterGet } from "../../../lib/bridge";
+import type { ChapterResearchRecord } from "./chapterResearchIpc";
 import { focusResearchManuscript, type ChapterResearchAnchor } from "./chapterResearchManuscript";
 import { textSearchAnchor } from "./NovelTextSearchAnchor";
 import { novelTextSearchSource, type NovelTextSearchHit } from "./NovelTextSearchIpc";
@@ -8,6 +10,7 @@ interface FocusRequest {
   chapterId: string;
   anchor?: ChapterResearchAnchor;
   hit?: NovelTextSearchHit;
+  researchHash?: string;
 }
 
 interface WritingFocusScope {
@@ -25,7 +28,7 @@ interface WritingFocusScope {
   selectChapter: (id: string) => void;
   engageEditor: () => void;
   rememberPosition: (textarea: HTMLTextAreaElement) => void;
-  onChanged: () => void;
+  onChanged: (message?: string) => void;
 }
 
 export function useManuscriptWritingFocus(scope: WritingFocusScope) {
@@ -55,6 +58,32 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
     return true;
   }
 
+  async function openResearchRecord(record: ChapterResearchRecord, signal?: AbortSignal): Promise<boolean> {
+    const origin = scope.currentChapter.current;
+    const active = () => !signal?.aborted && scope.mounted.current && scope.currentProject.current === scope.projectId
+      && scope.currentChapter.current === origin;
+    if (!record.chapterAvailable || !active() || !await scope.flush.current() || !active()) return false;
+    const previousDraft = scope.draft.current;
+    const { chapter } = await novelChapterGet(record.chapterId);
+    if (!active() || scope.draft.current !== previousDraft) return false;
+    if (chapter.id !== record.chapterId || chapter.projectId !== scope.projectId) {
+      throw new Error("当前作品中找不到登记的章节。");
+    }
+    const anchor = record.locationCurrent ? record.anchor : null;
+    if (anchor && (chapter.contentSha256 !== record.contentSha256 ||
+      chapter.content.replace(/\r\n?/g, "\n").slice(anchor.start, anchor.end) !== anchor.text)) {
+      throw new Error("登记后正文已变化，请重新打开调研记录，查看当前正文。");
+    }
+    if (chapter.id === origin && scope.draft.current !== chapter.content) {
+      throw new Error("当前编辑器与已保存正文不一致，请先核对正文。");
+    }
+    scope.selectChapter(chapter.id);
+    scope.engageEditor();
+    setRequest({ projectId: scope.projectId, chapterId: chapter.id,
+      ...(anchor && { anchor, researchHash: record.contentSha256 }) });
+    return true;
+  }
+
   useLayoutEffect(() => {
     if (!request) return;
     if (request.projectId !== scope.projectId || request.chapterId !== scope.selectedId) {
@@ -64,6 +93,11 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
     const input = scope.textarea.current;
     if (!scope.chapterReady || scope.drawerActive || !input) return;
     setRequest(null);
+    if (request.anchor && request.researchHash && (scope.hash.current !== request.researchHash ||
+      input.value.slice(request.anchor.start, request.anchor.end) !== request.anchor.text)) {
+      scope.onChanged("正文已变化，原调研选段无法定位。");
+      return;
+    }
     const anchor = request.hit
       ? textSearchAnchor(scope.draft.current, scope.hash.current ?? "", request.hit)
       : request.anchor;
@@ -75,5 +109,5 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
     scope.rememberPosition(input);
   }, [request, scope]);
 
-  return { requestWritingFocus, openTextSearchHit };
+  return { requestWritingFocus, openTextSearchHit, openResearchRecord };
 }

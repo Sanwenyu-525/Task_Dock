@@ -332,7 +332,7 @@ export default function NovelManuscriptPanel({
 
   selectedRef.current = selectedId;
   draftRef.current = draft;
-  const { requestWritingFocus, openTextSearchHit } = useManuscriptWritingFocus({
+  const { requestWritingFocus, openTextSearchHit, openResearchRecord } = useManuscriptWritingFocus({
     projectId, selectedId, chapterReady, drawerActive: narrowLayout && inspectorOpen,
     textarea: textareaRef, currentProject: projectRef, currentChapter: selectedRef,
     draft: draftRef, hash: shaRef, flush: flushRef, mounted: mountedRef,
@@ -341,7 +341,7 @@ export default function NovelManuscriptPanel({
       if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });
       setEditorEngaged(true);
     },
-    onChanged: () => onNoticeRef.current("error", "正文已变化，请重新搜索后再定位。"),
+    onChanged: (message) => onNoticeRef.current("error", message ?? "正文已变化，请重新搜索后再定位。"),
   });
   const resumeWriting = () => requestWritingFocus();
   archivedRef.current = archived;
@@ -2082,7 +2082,7 @@ export default function NovelManuscriptPanel({
               onOpenTextSearchHit={openTextSearchHit}
               flushBeforeSearch={() => flushRef.current()}
             />
-            <div className="manuscript-toolbar"><ChapterResearchHistory projectId={projectId} chapterId={null} onNotice={onNotice} /></div>
+            <div className="manuscript-toolbar"><ChapterResearchHistory projectId={projectId} chapterId={null} chapters={chapters} volumes={volumes} onNotice={onNotice} onOpenChapter={openResearchRecord} /></div>
             {!loading && !error && hasContent && (
               <div className="manuscript-toolbar">
                 <input
