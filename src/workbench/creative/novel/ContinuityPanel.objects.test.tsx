@@ -55,6 +55,39 @@ it.each([
   else expect(api.novelWorldviewGet).not.toHaveBeenCalled();
 });
 
+it("倒置区间按起止角色展示登记原值，整份详情只有一个入口返回对应事件", async () => {
+  const item = { ...finding().evidence[0], refType: "timeline_event", refId: "ev1", label: "当时的事件名称" };
+  const start = "2026-06-12T00:30:00+08:00";
+  const end = "2026-06-11T14:30:00Z";
+  const original = finding({ ruleId: "timeline.interval_end_before_start", ruleVersion: 2, targetType: item.refType, targetId: item.refId,
+    evidence: [{ ...item, id: "end", role: "interval_end", excerpt: end }, { ...item, id: "start", role: "interval_start", excerpt: start }] });
+  api.novelContinuitySnapshot.mockResolvedValue(snapshot([original]));
+  const p = props({ navigateTo: vi.fn() });
+  render(<ContinuityPanel {...p} />);
+  const card = within(await screen.findByRole("article", { name: `证据 ${item.label}` }));
+  expect(card.getAllByRole("group").map(row => row.getAttribute("aria-label"))).toEqual(["开始时间", "结束时间"]);
+  expect(within(card.getByRole("group", { name: "开始时间" })).getByText(start)).toBeTruthy();
+  expect(within(card.getByRole("group", { name: "结束时间" })).getByText(end)).toBeTruthy();
+  const button = await card.findByRole("button", { name: "打开时间线事件" });
+  expect(screen.getAllByRole("button", { name: "打开时间线事件" })).toEqual([button]);
+  fireEvent.click(button);
+  expect(p.navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "timeline", eventId: item.refId, returnTo: { moduleId: "continuity", findingId: original.id } });
+});
+
+it("残缺区间保留已有起点和无角色摘录，事件被删除时仍能核对", async () => {
+  const item = { ...finding().evidence[0], refType: "timeline_event", refId: "deleted-event", label: "已删除事件" };
+  const original = finding({ ruleId: "timeline.interval_end_before_start", ruleVersion: 2, targetType: item.refType, targetId: item.refId,
+    evidence: [{ ...item, id: "start", role: "interval_start", excerpt: "2026-09" }, { ...item, id: "unknown", role: "", excerpt: "旧摘录 原样 → 保留" }] });
+  api.novelContinuitySnapshot.mockResolvedValue(snapshot([original]));
+  render(<ContinuityPanel {...props({ navigateTo: vi.fn() })} />);
+  const card = within(await screen.findByRole("article", { name: `证据 ${item.label}` }));
+  expect(within(card.getByRole("group", { name: "开始时间" })).getByText("2026-09")).toBeTruthy();
+  expect(within(card.getByRole("group", { name: "原始摘录" })).getByText("旧摘录 原样 → 保留")).toBeTruthy();
+  expect(card.queryByRole("group", { name: "结束时间" })).toBeNull();
+  await card.findByText("原对象已不存在或不属于当前项目。");
+  expect(screen.queryByRole("button", { name: "打开时间线事件" })).toBeNull();
+});
+
 it("只开放仍在本项目的地点，外部删除后保留旧证据并撤下入口", async () => {
   const item = finding().evidence[0];
   const original = finding({ evidence: [

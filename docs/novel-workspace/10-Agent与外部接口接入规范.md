@@ -356,6 +356,7 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 
 新增六项 CLI-only 操作 `novel.continuity.run/ai_import` 与 `novel.continuity_finding.get/update/delete_impact/delete`，源码定义共72项小说操作。补齐四项既有业务，累计 **53/79，仍有26项待接通**；详情和删除预览不额外计数。旧读取入口补充复验、通用项目/事项/关联/设置联合验收与原生桌面联动仍须完成，不据此宣称完整链路全部打通。
 
+- 区间倒置规则 ID 沿用 `timeline.interval_end_before_start`。v2 将同一事件的原文分别放入 `role=interval_start` 和 `role=interval_end` 的两条 `timeline_event` 证据；v1 冻结观察仍保留原合并摘录。重检时同一问题沿用 Finding ID。规则的精度与历法口径见[故事连续性与逻辑检查](target-v1.1/12-故事连续性与逻辑检查.md#时间区间倒置)。IPC/CLI 命令及数据模型兼容，Breaking Change: No。
 - `novel continuity snapshot --project-id ID` 保留，新增聚合 `revision` 和各 Finding 的 `revision`；一致读取规则、结果、证据/历史和最近运行。`novel continuity-finding get --project-id ID --finding-id ID` 定向读取单条，不读取其他 Finding 或章节正文。
 - `novel continuity run --project-id ID --payload JSON` 使用 `{expectedRevision,scopeKind,scopeId?,ruleIds?}`，版本取快照顶层 `revision`。全书 `book` 不接受非空 scopeId，章/场景必须提供本项目有效 ID；空 ruleIds 表示全部现有规则。运行只产生 Finding，不改正文、人物、设定或时间线。
 - `novel continuity ai-import --project-id ID --payload JSON` 使用 `{expectedRevision,candidates:[...]}`，版本同样取快照顶层。候选沿用既有 title/explanation/severity/confidence/targetType/targetId 与可选范围/evidence 字段，拒绝未知字段及跨项目目标/证据；来源由服务端固定为 ai_suggestion，不接受伪造来源或状态，不调用模型。

@@ -25,6 +25,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 mod data;
+mod interval_time;
 mod rules;
 mod schema;
 mod service;

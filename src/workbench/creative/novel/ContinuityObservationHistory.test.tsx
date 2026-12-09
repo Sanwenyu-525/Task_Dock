@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ContinuityObservationHistory } from "./ContinuityObservationHistory";
 import { finding } from "./continuityCliFixtures";
@@ -30,6 +30,25 @@ it("首屏只展示复查摘要，展开后才读取当次证据、范围和历�
   expect(screen.getByText("检查范围：章节 · ch-old")).toBeTruthy();
   expect(screen.getByText(/当时修订号 7/)).toBeTruthy();
   expect(screen.getByText(/不代表当前正文/)).toBeTruthy();
+});
+
+it.each(["matched", "not_matched"] as const)("复查历史保留旧合并摘录，并区分实际复查版本：%s", async outcome => {
+  const ruleId = "timeline.interval_end_before_start";
+  const evidence = { ...finding().evidence[0], refType: "timeline_event", refId: "ev1", label: "旧事件名称",
+    role: "target", excerpt: "第五日 → 口述校对 → 第三日" };
+  const original = observation({ outcome, baseline: { ...observation().baseline,
+    rules: [{ id: ruleId, version: outcome === "matched" ? 1 : 2 }] }, snapshot: { ...observation().snapshot, ruleId, ruleVersion: 1,
+    targetType: evidence.refType, targetId: evidence.refId, evidence: [evidence] } });
+  list.mockResolvedValue(observationPage([original]));
+  render(<ContinuityObservationHistory finding={finding({ ruleId, ruleVersion: 2 })} />);
+  expand();
+  expand((await screen.findByText(/第 2 次/)).textContent!);
+  const card = within(screen.getByRole("article", { name: "证据 旧事件名称" }));
+  expect(card.getByText(evidence.excerpt)).toBeTruthy();
+  expect(Boolean(screen.queryByText(/本轮按 v2 检查，未再检出/))).toBe(outcome === "not_matched");
+  expect(card.queryByText("开始时间")).toBeNull();
+  expect(card.queryByText("结束时间")).toBeNull();
+  expect(card.queryByRole("button", { name: "打开时间线事件" })).toBeNull();
 });
 
 it("更早记录读取失败保留已加载证据，并使用同一偏移重试", async () => {

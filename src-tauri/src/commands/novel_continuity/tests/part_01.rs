@@ -169,6 +169,10 @@ fn timeline_rules_report_interval_and_hard_order_conflicts() {
         None,
     );
     insert_relation(&db, &project.id, &later, &earlier, "before", true);
+    db.with_conn(|conn| {
+        conn.execute("UPDATE novel_timeline_events SET time_precision='day' WHERE id=?1", [&interval])?;
+        Ok(())
+    }).unwrap();
     insert_presentation(&db, &project.id, &earlier, &chapter, None);
     let rules = vec![
         "timeline.interval_end_before_start".to_string(),
@@ -181,7 +185,10 @@ fn timeline_rules_report_interval_and_hard_order_conflicts() {
     assert_eq!(interval_finding.status, "new");
     assert_eq!(interval_finding.severity, "high");
     assert!(interval_finding.explanation.contains("2026-02-10"));
-    assert_eq!(interval_finding.evidence.len(), 1);
+    assert_eq!(interval_finding.rule_version, 2);
+    assert_eq!(interval_finding.evidence.len(), 2);
+    assert!(interval_finding.evidence.iter().any(|e| e.role == "interval_start" && e.excerpt == "2026-02-10"));
+    assert!(interval_finding.evidence.iter().any(|e| e.role == "interval_end" && e.excerpt == "2026-02-01"));
     let order = find_by_rule(&snapshot, "timeline.hard_order_violation");
     assert_eq!(order.status, "new");
     assert!(order.explanation.contains("城门开战"));

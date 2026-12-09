@@ -73,12 +73,12 @@ pub(crate) const RULE_DEFS: &[RuleDef] = &[
     },
     RuleDef {
         id: "timeline.interval_end_before_start",
-        version: 1,
+        version: 2,
         title: "时间区间结束早于开始",
         source: "deterministic",
         severity: "high",
         confidence: 0.95,
-        description: "可解析的区间时间 end_value 早于 start_value。",
+        description: "按登记精度比较公历起止时间。只有结束确定早于开始才报告；带偏移的时刻换算后比较。",
     },
     RuleDef {
         id: "timeline.hard_order_violation",
@@ -298,6 +298,10 @@ pub(crate) struct SceneInfo {
 
 #[derive(Serialize, Clone, Debug)]
 pub(crate) struct EventInfo {
+    #[serde(skip_serializing)]
+    pub(crate) time_precision: String,
+    #[serde(skip_serializing)]
+    pub(crate) calendar_ref: String,
     pub(crate) title: String,
     pub(crate) time_kind: String,
     pub(crate) start_value: String,

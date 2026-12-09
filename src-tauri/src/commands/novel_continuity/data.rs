@@ -201,7 +201,7 @@ pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<Contin
     let mut events = HashMap::new();
     let mut stmt = conn.prepare(
         "SELECT id, title, time_kind, start_value, end_value, relative_anchor_event_id,
-                location_id
+                location_id, time_precision, calendar_ref
          FROM novel_timeline_events WHERE project_id = ?1",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {
@@ -214,6 +214,8 @@ pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<Contin
                 end_value: row.get(4)?,
                 relative_anchor_event_id: row.get(5)?,
                 location_id: row.get(6)?,
+                time_precision: row.get(7)?,
+                calendar_ref: row.get(8)?,
             },
         ))
     })?;

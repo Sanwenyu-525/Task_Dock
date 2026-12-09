@@ -54,7 +54,7 @@ pub fn read_continuity_observation_in_conn(
         || !baseline
             .rules
             .iter()
-            .any(|rule| rule.id == snapshot.rule_id && rule.version == snapshot.rule_version)
+            .any(|rule| rule.covers_evidence(&snapshot.rule_id, snapshot.rule_version, stored.outcome == "not_matched"))
     {
         return Err(AppError::Validation("连续性观察来源身份不一致".into()));
     }

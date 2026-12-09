@@ -50,7 +50,7 @@ pub(in super::super) fn record_check_observations(
         .into_iter()
         .filter(|row| {
             row.scope_valid && data.target_exists(&row.target_type, &row.target_id)
-                && rules.iter().any(|rule| rule.id == row.rule_id && rule.version == row.rule_version)
+                && rules.iter().any(|rule| rule.covers_evidence(&row.rule_id, row.rule_version, !matched.contains(&row.fingerprint)))
                 && scope_matches(&run.scope_kind, run.scope_id.as_deref(),
                     row.scope_chapter_id.as_deref(), row.scope_scene_id.as_deref())
                 // 未出现在 AI 导入载荷中的 Finding 不代表已经检查过。
@@ -64,8 +64,8 @@ pub(in super::super) fn record_check_observations(
         scope_kind: run.scope_kind.clone(),
         scope_id: run.scope_id.clone(),
         coverage: coverage.into(),
+        structure_sha256: baseline::structure_hash(data, &rules)?,
         rules,
-        structure_sha256: baseline::structure_hash(data)?,
         chapters: baseline::chapter_baselines(conn, project, &chapter_ids)?,
     };
     let baseline_id = uuid::Uuid::new_v4().to_string();

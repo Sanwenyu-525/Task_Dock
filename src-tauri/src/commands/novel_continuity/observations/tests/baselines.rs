@@ -103,10 +103,42 @@ fn normalized_structure_hash_keeps_scene_event_pairs_direction() {
             .scene_event_links
             .insert(("event-b".into(), "scene-a".into()));
         assert_ne!(
-            baseline::structure_hash(&first)?,
-            baseline::structure_hash(&reversed)?
+            baseline::structure_hash(&first, &[])?,
+            baseline::structure_hash(&reversed, &[])?
         );
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn interval_precision_and_calendar_change_only_the_relevant_rule_baseline() {
+    let f = Fixture::new();
+    f.db.with_read(|conn| {
+        let mut data = load_data(conn, &f.project)?;
+        data.events.insert("interval".into(), EventInfo {
+            title: "钟声".into(), time_kind: "interval".into(), start_value: "2026-03-01 12:00".into(),
+            end_value: "2026-03-01 10:00".into(), relative_anchor_event_id: None, location_id: None,
+            time_precision: "minute".into(), calendar_ref: "".into(),
+        });
+        let rules = [ContinuityObservationRule { id: interval_time::RULE.into(), version: 2 }];
+        let original = baseline::structure_hash(&data, &rules)?;
+        let unrelated = baseline::structure_hash(&data, &[])?;
+        data.events.get_mut("interval").unwrap().time_precision = "day".into();
+        let coarse = baseline::structure_hash(&data, &rules)?;
+        assert_ne!(original, coarse);
+        data.events.get_mut("interval").unwrap().calendar_ref = "星历".into();
+        assert_ne!(coarse, baseline::structure_hash(&data, &rules)?);
+        assert_eq!(unrelated, baseline::structure_hash(&data, &[])?);
+        Ok(())
+    }).unwrap();
+}
+
+#[test]
+fn interval_upgrade_allows_prior_evidence_only_for_a_non_match() {
+    let v2 = ContinuityObservationRule { id: interval_time::RULE.into(), version: 2 };
+    assert!(v2.covers_evidence(interval_time::RULE, 1, true));
+    assert!(!v2.covers_evidence(interval_time::RULE, 1, false));
+    assert!(!v2.covers_evidence(interval_time::RULE, 3, true));
+    assert!(!v2.covers_evidence("timeline.hard_order_violation", 1, true));
 }

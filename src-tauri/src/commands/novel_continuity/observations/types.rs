@@ -7,6 +7,14 @@ pub struct ContinuityObservationRule {
     pub version: i64,
 }
 
+impl ContinuityObservationRule {
+    /// 未命中时冻结的是上次命中的原证据，实际执行的版本单独保存在 baseline.rules。
+    pub(super) fn covers_evidence(&self, id: &str, version: i64, not_matched: bool) -> bool {
+        self.id == id && (self.version == version ||
+            (not_matched && id == interval_time::RULE && self.version == 2 && version == 1))
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinuityObservationChapterBaseline {

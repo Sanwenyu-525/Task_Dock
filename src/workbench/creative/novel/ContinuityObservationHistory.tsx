@@ -4,6 +4,7 @@ import { CONTINUITY_SCOPE_LABELS, continuitySourceLabel, continuityStatusLabel, 
   type NovelContinuityObservationSummary } from "./continuity";
 import { novelContinuityObservationsList } from "./continuityIpc";
 import { errorText } from "./shared";
+import { ContinuityIntervalEvidence, partitionIntervalEvidence } from "./ContinuityIntervalEvidence";
 import "./continuityObservations.css";
 
 function resultText(item: Pick<NovelContinuityObservationSummary, "outcome" | "repeatedAfterResolution">) {
@@ -15,10 +16,14 @@ function coverageText(coverage: NovelContinuityObservationSummary["coverage"]) {
 
 function ObservationEntry({ item }: { item: NovelContinuityObservation }) {
   const { snapshot, baseline } = item;
+  const { interval, other } = partitionIntervalEvidence(snapshot);
+  const checkedRule = baseline.rules.find(rule => rule.id === snapshot.ruleId);
   return <details className="novel-revision-preview">
     <summary>第 {item.sequence} 次 · {resultText(item)} · {stampText(item.createdAt)}</summary>
     <div className="novel-cnt-info-list">
       <p><strong>{snapshot.title}</strong></p>
+      {item.outcome === "not_matched" && checkedRule && checkedRule.version !== snapshot.ruleVersion &&
+        <p className="novel-meta">本轮按 v{checkedRule.version} 检查，未再检出。下方保留上次命中时的 v{snapshot.ruleVersion} 证据。</p>}
       <p>{snapshot.explanation}</p>
       <p className="novel-meta">{continuitySourceLabel(snapshot.source)} · {coverageText(baseline.coverage)} · {snapshot.ruleTitle} v{snapshot.ruleVersion}</p>
       <p className="novel-meta">检查范围：{CONTINUITY_SCOPE_LABELS[baseline.scopeKind] ?? baseline.scopeKind}{baseline.scopeId ? ` · ${baseline.scopeId}` : ""}</p>
@@ -28,7 +33,8 @@ function ObservationEntry({ item }: { item: NovelContinuityObservation }) {
       {!item.findingAvailable && <p className="novel-meta">原问题已删除，当次证据仍保留。</p>}
       {item.outcome === "not_matched" && <p className="novel-meta">本轮未再次匹配规则；下面保留的问题和证据供历史对照。</p>}
       <h5>检查时保留的证据</h5>
-      {snapshot.evidence.length ? snapshot.evidence.map(evidence => <article className="novel-cnt-evidence-card" key={evidence.id}>
+      {interval.length > 0 && <ContinuityIntervalEvidence finding={snapshot} items={interval} />}
+      {snapshot.evidence.length ? other.map(evidence => <article className="novel-cnt-evidence-card" key={evidence.id}>
         <header><span className="novel-badge">{evidenceTypeLabel(evidence.refType)}</span><span>{evidence.label || evidence.refId}</span></header>
         <p>{evidence.excerpt || "当次未保存摘录。"}</p>
       </article>) : <p className="novel-meta">当次没有保存证据条目。</p>}

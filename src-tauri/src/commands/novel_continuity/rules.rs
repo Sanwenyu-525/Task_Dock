@@ -210,19 +210,13 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
         }
     }
 
-    if selected_ids.contains("timeline.interval_end_before_start") {
-        let rule = rule_def("timeline.interval_end_before_start").unwrap();
+    if selected_ids.contains(interval_time::RULE) {
+        let rule = rule_def(interval_time::RULE).unwrap();
         for (event_id, event) in &data.events {
             if event.time_kind != "interval" {
                 continue;
             }
-            let Some(start) = parse_time_key(&event.start_value) else {
-                continue;
-            };
-            let Some(end) = parse_time_key(&event.end_value) else {
-                continue;
-            };
-            if end >= start {
+            if !interval_time::is_reversed(&event.start_value, &event.end_value, &event.time_precision, &event.calendar_ref) {
                 continue;
             }
             out.push(candidate(
@@ -238,13 +232,10 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
                 data.chapter_scope_for_event(event_id),
                 None,
                 "",
-                vec![evidence(
-                    "timeline_event",
-                    event_id,
-                    "target",
-                    &event.title,
-                    &format!("{} → {}", event.start_value, event.end_value),
-                )],
+                vec![
+                    evidence("timeline_event", event_id, "interval_start", &event.title, &event.start_value),
+                    evidence("timeline_event", event_id, "interval_end", &event.title, &event.end_value),
+                ],
             ));
         }
     }
