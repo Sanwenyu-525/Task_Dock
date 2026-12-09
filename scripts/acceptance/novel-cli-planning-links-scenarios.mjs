@@ -94,6 +94,19 @@ export async function verifyTimelineAndSceneLinks({ workspace, button, visible, 
     write("timeline-event", "links-set", { id: event.id, expectedRevision: timeline().timelineRevision, links });
     const unlink = button(`移除「${hero.name}」`, detail);
     await visible(unlink);
+    const board = workspace.getByRole("region", { name: "时间线事件列表" });
+    const search = board.getByRole("textbox", { name: "搜索时间线事件" });
+    await board.getByRole("tab", { name: "列表", exact: true }).click();
+    await search.fill(hero.name);
+    const rows = board.locator("tbody tr");
+    await until(async () => await rows.count() === 1 && (await rows.first().textContent()).includes(event.title),
+      "按人物姓名找到刚关联的唯一事件");
+    await search.fill("无匹配事件验收词");
+    await visible(board.getByText("没有匹配筛选条件的事件", { exact: true }));
+    await search.fill(companion.title);
+    await until(async () => await rows.count() === 1 && (await rows.first().textContent()).includes(companion.title),
+      "从零结果直接修改搜索词并找回另一事件");
+    await search.fill("");
     await unlink.click();
     await button("保存关联", detail).click();
     await until(() => !timeline().eventLinks.some((row) => row.eventId === event.id), "CLI 回读删除参与方后的时间线关联");

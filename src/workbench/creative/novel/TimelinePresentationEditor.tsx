@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Select, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import { Field, FormSection } from "./shared";
@@ -11,6 +11,8 @@ import type { TimelineContinuityLocation } from "./useTimelineContinuityNavigati
 import { novelTimelineDeleteImpact, novelEventPresentationSave, novelEventPresentationDelete } from "./ipc";
 import { PRESENTATION_MODES, PRESENTATION_MODE_LABELS, DISCLOSURE_LEVELS, DISCLOSURE_LEVEL_LABELS, validatePresentationDraft, type NovelTimelineEvent, type NovelEventPresentation, type NovelScenePlan, type PresentationMode, type DisclosureLevel, type TimelineFieldErrors } from "./timelineScene";
 import type { NovelChapterSummary } from "./types";
+import { buildTimelineChapterOptions, type VolumeLabelSource } from "./chapterLabels";
+import { NovelChapterPicker } from "./NovelChapterPicker";
 import { TimelinePresentationList } from "./TimelineExistingRecords";
 const PRESENTATION_MODE_OPTIONS: SelectOption<PresentationMode>[] = PRESENTATION_MODES.map((mode) => ({ value: mode, label: PRESENTATION_MODE_LABELS[mode] }));
 const DISCLOSURE_OPTIONS: SelectOption<DisclosureLevel>[] = DISCLOSURE_LEVELS.map((level) => ({ value: level, label: DISCLOSURE_LEVEL_LABELS[level] }));
@@ -20,6 +22,7 @@ export function TimelinePresentations({
   selected,
   presentations: incomingRows,
   chapters,
+  volumes,
   scenes,
   archived,
   saving,
@@ -33,6 +36,7 @@ export function TimelinePresentations({
   selected: NovelTimelineEvent | null;
   presentations: NovelEventPresentation[];
   chapters: NovelChapterSummary[];
+  volumes: readonly VolumeLabelSource[];
   scenes: NovelScenePlan[];
   archived: boolean;
   saving: boolean;
@@ -53,7 +57,6 @@ export function TimelinePresentations({
     field?.focus(); field?.scrollIntoView?.({ block: "nearest" });
   }, [editingRow?.id]);
   const { chapterId, sceneId, order, mode, disclosure, note } = form.draft;
-  const setChapterId = (chapterId: string) => form.setDraft((s) => ({ ...s, chapterId }));
   const setSceneId = (sceneId: string) => form.setDraft((s) => ({ ...s, sceneId }));
   const setOrder = (order: number) => form.setDraft((s) => ({ ...s, order }));
   const setMode = (mode: PresentationMode) => form.setDraft((s) => ({ ...s, mode }));
@@ -67,10 +70,9 @@ export function TimelinePresentations({
   const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
   const revisionRef = useRef(revision); revisionRef.current = revision;
   useEffect(() => { setDeleteTarget(null); }, [revision]);
-  const chapterOptions: SelectOption<string>[] = chapters.map((chapter) => ({
-    value: chapter.id,
-    label: chapter.title,
-  }));
+  const chapterOptions = useMemo(() => buildTimelineChapterOptions(chapters, volumes)
+    .map(chapter => ({ value: chapter.id, label: chapter.label })), [chapters, volumes]);
+  const chapterLabels = useMemo(() => new Map(chapterOptions.map(option => [option.value, option.label])), [chapterOptions]);
   const sceneOptions: SelectOption<string>[] = [{ value: "", label: "章节级呈现，不指定场景" }, ...scenes
     .filter((scene) => scene.chapterId === chapterId)
     .map((scene) => ({ value: scene.id, label: scene.title }))];
@@ -114,7 +116,7 @@ export function TimelinePresentations({
       </p>
       {error && <div className="novel-banner novel-banner-error" role="alert">{error}</div>}
       <FormSection title="已有呈现">
-        <TimelinePresentationList presentations={presentations} chapters={chapters} scenes={scenes}
+        <TimelinePresentationList presentations={presentations} chapterLabels={chapterLabels} scenes={scenes}
           locatedId={location?.target.presentationId} requestId={location?.requestId}
           disabled={archived || saving || localSaving || form.dirty || form.conflict || form.missingVersion}
           onEdit={(id) => { if (!form.dirty && !localSaving) { setEditingRow(presentations.find((row) => row.id === id) ?? null); setErrors({}); } }}
@@ -123,16 +125,13 @@ export function TimelinePresentations({
       <FormSection title={editing ? "编辑事件呈现" : "新增呈现"}>
         <div className="novel-field-grid">
           <Field label="章节">
-            <Select
+            <NovelChapterPicker
               ariaLabel="呈现章节"
               value={chapterId}
               options={chapterOptions}
               placeholder="选择章节"
               disabled={archived || saving || localSaving || chapters.length === 0}
-              onChange={(id) => {
-                setChapterId(id);
-                setSceneId("");
-              }}
+              onChange={(id) => form.setDraft(current => ({ ...current, chapterId: id, sceneId: "" }))}
             />
             {errors.chapter && <span className="novel-field-error">{errors.chapter}</span>}
           </Field>

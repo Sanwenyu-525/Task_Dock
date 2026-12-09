@@ -3,7 +3,7 @@
  */
 //! 故事时间线 · 时间轴视图回归：
 //! 1) 事件按真实关联（剧情线 / 人物 / 未关联）分组铺卡，图例来自真实 timeKind；
-//! 2) 搜索只匹配标题 / 摘要 / 时间标签，不伪造日期刻度或阶段名；
+//! 2) 标题 / 摘要 / 时间标签搜索保持有效，不伪造日期刻度或阶段名；
 //! 3) 归档态新建入口禁用。
 //! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
 
@@ -213,7 +213,7 @@ describe("故事时间线 · 时间轴视图", () => {
     expect(within(linked).getByText("江城一中")).toBeTruthy();
   });
 
-  it("搜索只匹配标题 / 摘要 / 时间标签，命中卡片外的其余卡片隐藏", async () => {
+  it("按标题关键词搜索时，命中卡片外的其余卡片隐藏", async () => {
     render(<TimelinePanel {...baseProps()} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText("入学与相识");
@@ -259,7 +259,8 @@ describe("故事时间线 · 事件详情视图", () => {
 
     // 切换到「球队重组」后，出场记录显示真实章节与呈现方式
     fireEvent.click(screen.getByRole("button", { name: /球队重组/ }));
-    await screen.findByText("第 3 章 · 失利的代价");
+    const appearances = within(screen.getByRole("region", { name: "出场记录摘要" }));
+    expect(await appearances.findByText("未分卷 / 第 3 章 · 失利的代价")).toBeTruthy();
   });
 
   it("摘要轨「管理」跳转到对应编辑页签", async () => {

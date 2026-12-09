@@ -14,6 +14,7 @@ export function useTimelineDraft<T>({ scopeKey, initialDraft, revision, archived
   const [baseline, setBaseline] = useState(() => JSON.stringify(initialDraft));
   const [baseRevision, setBaseRevision] = useState(revision);
   const [saving, setSaving] = useState(false);
+  const [writeConfirmed, setWriteConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
   const written = useRef(0);
@@ -25,7 +26,7 @@ export function useTimelineDraft<T>({ scopeKey, initialDraft, revision, archived
   const initialKey = JSON.stringify(initialDraft);
   useEffect(() => {
     const scope = scopeRef.current; scope.active = true; pending.current = false; written.current = 0;
-    setDraft(initial.current.draft); setBaseline(JSON.stringify(initial.current.draft)); setBaseRevision(initial.current.revision); setSaving(false); setError(null);
+    setDraft(initial.current.draft); setBaseline(JSON.stringify(initial.current.draft)); setBaseRevision(initial.current.revision); setSaving(false); setWriteConfirmed(false); setError(null);
     return () => { scope.active = false; };
   }, [scopeKey]);
   useEffect(() => {
@@ -41,17 +42,19 @@ export function useTimelineDraft<T>({ scopeKey, initialDraft, revision, archived
   }
   function acceptDraft(value: T, acceptedRevision = written.current) {
     setDraft(value); setBaseline(JSON.stringify(value)); setBaseRevision(acceptedRevision);
+    // 调用方已校验写入响应；后续刷新仍保持 busy，但不再把已落库的 clean 草稿当作未保存。
+    setWriteConfirmed(true);
   }
   latest.current = { dirty, discard };
   useEffect(() => {
-    onGuardChange?.({ dirty, pending: saving, waiting: behind, discard: () => latest.current.discard() });
-  }, [dirty, saving, behind, onGuardChange]);
+    onGuardChange?.({ dirty, pending: saving && !writeConfirmed, waiting: behind, discard: () => latest.current.discard() });
+  }, [dirty, saving, writeConfirmed, behind, onGuardChange]);
   useEffect(() => () => onGuardChange?.(null), [onGuardChange]);
   async function run<R>(call: (expected: number) => Promise<R>, success: (value: R, acceptedRevision: number) => void | Promise<void>, committed = true) {
     const scope = scopeRef.current;
     if (archived || missingVersion || conflict || pending.current || !scope.active) return;
     const valid = () => scopeRef.current === scope && scope.active;
-    pending.current = true; setSaving(true); setError(null);
+    pending.current = true; setSaving(true); setWriteConfirmed(false); setError(null);
     try {
       const value = await call(baseRevision!);
       if (!valid()) return;

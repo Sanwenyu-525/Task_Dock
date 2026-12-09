@@ -1,6 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
-import type { NovelChapterSummary } from "./types";
 import { DISCLOSURE_LEVEL_LABELS, PRESENTATION_MODE_LABELS, RELATION_TYPE_LABELS, type NovelEventPresentation, type NovelScenePlan, type NovelTimelineEvent, type NovelTimelineRelation } from "./timelineScene";
 
 function LocatedRecord({ id, kind, requestId, children }: { id: string; kind: "relation" | "presentation"; requestId?: string; children: ReactNode }) {
@@ -38,12 +37,16 @@ export function TimelineRelationList({ relations, events, selectedId, disabled, 
   </ul>;
 }
 
-export function TimelinePresentationList({ presentations, chapters, scenes, disabled, onDelete, onEdit, locatedId, requestId }: RecordActions & { presentations: NovelEventPresentation[]; chapters: NovelChapterSummary[]; scenes: NovelScenePlan[] }) {
+export function TimelinePresentationList({ presentations, chapterLabels, scenes, disabled, onDelete, onEdit, locatedId, requestId }: RecordActions & {
+  presentations: NovelEventPresentation[];
+  chapterLabels: ReadonlyMap<string, string>;
+  scenes: NovelScenePlan[];
+}) {
   if (presentations.length === 0) return <p className="novel-muted">尚未记录叙事呈现；事件仍可单独存在。</p>;
   return <ul className="novel-timeline-presentation-list">
     {presentations.map((presentation) => <LocatedRecord key={presentation.id} id={presentation.id} kind="presentation" requestId={locatedId === presentation.id ? requestId : undefined}>
       <span className="novel-timeline-presentation-main">
-        <strong>{chapters.find((chapter) => chapter.id === presentation.chapterId)?.title ?? `章节 ${presentation.chapterId.slice(0, 8)}`}</strong>
+        <strong>{chapterLabels.get(presentation.chapterId) ?? `章节 ${presentation.chapterId.slice(0, 8)}`}</strong>
         <span>{presentation.sceneId ? scenes.find((scene) => scene.id === presentation.sceneId)?.title ?? `场景 ${presentation.sceneId.slice(0, 8)}` : "章节级（无场景）"}</span>
         <span>顺序 {presentation.presentationOrder}</span>
         <span>{PRESENTATION_MODE_LABELS[presentation.presentationMode]}</span>

@@ -94,3 +94,29 @@ it("双提交只有一次写，卸载晚到响应不通知或刷新", async () =
   const h = renderHook(() => useTimelineEditor(props)); act(() => { void h.result.current.saveEvent(); void h.result.current.saveEvent(); }); expect(api.novelTimelineEventSave).toHaveBeenCalledTimes(1);
   h.unmount(); await act(async () => resolve({ ...a, revision: 2, links: [] })); expect(props.refresh).not.toHaveBeenCalled(); expect(props.onNotice).not.toHaveBeenCalled();
 });
+
+it("主事件接受写入后读回不阻止干净离开，期间新草稿仍受保护且不被刷新覆盖", async () => {
+  let finishWrite!: (value: unknown) => void;
+  let finishRead!: () => void;
+  api.novelTimelineEventSave.mockImplementationOnce(() => new Promise(resolve => { finishWrite = resolve; }));
+  props.refresh.mockImplementationOnce(() => new Promise<void>(resolve => { finishRead = resolve; }));
+  const h = renderHook((p) => useTimelineEditor(p), { initialProps: props });
+  act(() => h.result.current.setDraft({ ...h.result.current.draft, title: "已提交事件" }));
+  act(() => { void h.result.current.saveEvent(); });
+  expect(activeModuleGuard()?.isDirty()).toBe(true);
+
+  const saved = { ...a, title: "已提交事件", revision: 2, links: [] };
+  await act(async () => finishWrite(saved));
+  expect(h.result.current.saving).toBe(true);
+  expect(h.result.current.eventDirty).toBe(false);
+  expect(h.result.current.conflict).toBe(true);
+  expect(activeModuleGuard()?.isDirty()).toBe(false);
+
+  act(() => h.result.current.setDraft({ ...h.result.current.draft, title: "后续未保存事件" }));
+  expect(activeModuleGuard()?.isDirty()).toBe(true);
+  h.rerender({ ...props, snapshot: { ...snapshot, timelineRevision: 2, events: [saved, b] } });
+  await act(async () => finishRead());
+  expect(h.result.current.draft.title).toBe("后续未保存事件");
+  expect(h.result.current.eventDirty).toBe(true);
+  expect(activeModuleGuard()?.isDirty()).toBe(true);
+});

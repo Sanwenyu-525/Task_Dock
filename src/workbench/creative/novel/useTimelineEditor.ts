@@ -21,6 +21,7 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
   const revision = snapshot.timelineRevision;
   const [session, setSession] = useState(() => sessionFor(snapshot.events[0], revision));
   const [saving, setSaving] = useState(false);
+  const [writeConfirmed, setWriteConfirmed] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
   const [guards, setGuards] = useState<Partial<Record<"links" | "relation" | "presentation", TimelineGuardState>>>({});
@@ -49,7 +50,7 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
   const selected = snapshot.events.find((e) => e.id === selectedId) ?? session?.row ?? null;
   const creating = session?.creating ?? false;
   const draft = session?.draft ?? emptyEventDraft();
-  const navigationLocked = eventDirty || childDirty || saving || childPending;
+  const navigationLocked = eventDirty || childDirty || (saving && !writeConfirmed) || childPending;
   const blocked = archived || missingVersion || pending.current || childPending || conflict;
   function selectEvent(id: string) {
     if (navigationLocked || conflict) { setSaveError("请先保存或放弃当前修改，重新读取最新版本后再切换事件"); return; }
@@ -67,7 +68,7 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
   useModuleGuard({ id: `novel-timeline:${projectId}`, label: "时间线编辑", dirty: navigationLocked, discard: discardEventEdits });
   async function run(task: (valid: () => boolean) => Promise<void>) {
     if (pending.current || !active.current) return;
-    pending.current = true; setSaving(true); setSaveError(null);
+    pending.current = true; setSaving(true); setWriteConfirmed(false); setSaveError(null);
     const epoch = generation.current;
     const valid = () => active.current && generation.current === epoch;
     try {
@@ -91,7 +92,8 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
       const saved: SavedTimelineEvent = await novelTimelineEventSave(projectId, draft, selectedId, session.revision);
       if (!valid()) return; written.current = session.revision! + 1;
       if (saved.revision !== written.current || !Array.isArray(saved.links)) throw new Error("未取得保存后的时间线版本，请重新读取");
-      setSession(sessionFor(saved, saved.revision)); onNotice("ok", creating ? "时间线事件已创建" : "时间线事件已保存"); await refresh();
+      setSession(sessionFor(saved, saved.revision)); setWriteConfirmed(true);
+      onNotice("ok", creating ? "时间线事件已创建" : "时间线事件已保存"); await refresh();
     });
   }
   async function askDelete() {
@@ -109,7 +111,7 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
     await run(async (valid) => {
       await novelTimelineEventDelete(projectId, target.target.id, target.target.revision, target.previewHash);
       if (!valid()) return; written.current = target.target.revision + 1;
-      setDeleted((before) => new Set([...before, target.target.id])); setSession(null);
+      setDeleted((before) => new Set([...before, target.target.id])); setSession(null); setWriteConfirmed(true);
       onNotice("ok", "事件已删除；章节正文与引用文字保留"); await refresh();
     });
   }

@@ -47,6 +47,8 @@ import type {
 } from "./timelineScene";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { errorText } from "./shared";
+import { readNovelChapterPages } from "./readNovelDirectory";
+import type { VolumeLabelSource } from "./chapterLabels";
 const TIMELINE_OPERATION_KINDS = ["novel.timeline", "novel.chapter", "novel.volume", "novel.scene", "novel.character", "novel.worldview", "novel.outline", "novel.plotlines", "novel.character_arc", "novel.character_arc_node", "novel.relation_stage", "novel.character_relation", "novel.story_thread"] as const;
 
 /** 看板与详情共用的事件快照（只读）。 */
@@ -184,6 +186,7 @@ const TIMELINE_REF_GROUPS: readonly TimelineRefGroup[] = [
 export interface TimelineDataResult {
   snapshot: TimelineSnapshot;
   chapters: NovelChapterSummary[];
+  chapterVolumes: VolumeLabelSource[];
   characters: NovelCharacter[];
   worldviews: NovelWorldviewEntry[];
   characterTotal: number | null;
@@ -219,6 +222,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
     buildEmptyTimelineSnapshot(),
   );
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
+  const [chapterVolumes, setChapterVolumes] = useState<VolumeLabelSource[]>([]);
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
   const [worldviews, setWorldviews] = useState<NovelWorldviewEntry[]>([]);
   // 首屏只是部分缓存：total 用于「已加载 N / 共 M」口径，truncated 表示仍有未加载条目。
@@ -305,8 +309,16 @@ export function useTimelineData(projectId: string): TimelineDataResult {
     if (!mountedRef.current || projectRef.current !== targetProject) return;
     const seq = ++refsSeqRef.current;
     setRefsLoading(true);
+    async function loadChapters() {
+      const first = await novelChapterList(targetProject, { limit: 1000, offset: 0, directorySnapshot: true });
+      if (!first?.truncated) return first;
+      // 分页指纹由既有目录读取器校验；只读取摘要，不为时间线加载正文。
+      return readNovelChapterPages(targetProject, (id, page) =>
+        page.offset === 0 ? Promise.resolve(first) : novelChapterList(id, page), () =>
+        mountedRef.current && seq === refsSeqRef.current && projectRef.current === targetProject);
+    }
     const results = await Promise.allSettled([
-      novelChapterList(targetProject),
+      loadChapters(),
       novelCharacterList(targetProject),
       novelWorldviewList(targetProject, null, null, { includeKindCounts: false }),
       novelStoryPlanningSnapshot(targetProject),
@@ -322,6 +334,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
     // 辅助组兑现 null/缺数组：归入该组局部错误，保留上次成功数据，不用空数组冒充成功空态。
     if (chapterResult.status === "fulfilled" && Array.isArray(chapterResult.value?.chapters)) {
       setChapters(chapterResult.value.chapters);
+      setChapterVolumes(chapterResult.value.volumes ?? []);
     } else {
       nextErrors.chapters =
         chapterResult.status === "fulfilled" ? "章节数据返回为空" : errorText(chapterResult.reason);
@@ -384,6 +397,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
     setLoaded(false);
     setSnapshot(buildEmptyTimelineSnapshot());
     setChapters([]);
+    setChapterVolumes([]);
     setCharacters([]);
     setCharacterTotal(null);
     setCharacterTruncated(false);
@@ -407,6 +421,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
   return {
     snapshot,
     chapters,
+    chapterVolumes,
     characters,
     worldviews,
     characterTotal,

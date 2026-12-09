@@ -74,6 +74,17 @@ export function buildChapterOptions(
     });
 }
 
+/** 时间线的筛选、呈现绑定和记录回显共用卷章名，同卷重名时补充书内位置。 */
+export function buildTimelineChapterOptions(chapters: readonly NovelChapterSummary[], volumes: readonly VolumeLabelSource[]) {
+  const options = buildChapterOptions(chapters, volumes);
+  const counts = new Map<string, number>();
+  for (const { label } of options) counts.set(label, (counts.get(label) ?? 0) + 1);
+
+  return options.map((option, index) => counts.get(option.label) === 1 ? option : {
+    ...option, label: `${option.label}（目录第 ${index + 1} 项）`,
+  });
+}
+
 /** 单条引用的章节标签（引用行已带卷名，无需再查卷表）。 */
 export function refChapterLabel(ref: {
   volumeTitle: string;

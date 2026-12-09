@@ -17,7 +17,7 @@
 | 审校 | `ReviewPanel` | 同名章、后页章、未分卷章与归档查阅均有专项验证。960 像素深色与 1440 像素浅色验证卷章全名、键盘焦点和可视区域。[长篇审校选章与差异定位](05-实施路线与验收标准.md#长篇审校选章与差异定位)。 |
 | 连续性 | `ContinuityPanel` | `ContinuityPanel.test.tsx`、`novel-continuity-flow.mjs`。未执行 |
 | 故事规划 | `StoryPlanningPanel` 的企划、大纲、主支线三个子视图 | `StoryPlanningPanel.test.tsx`、brief 和 daily 分项。未执行 |
-| 时间线 | `TimelinePanel` 列表、泳道、时间轴 | `TimelinePanel.state.test.tsx`、`timelineAxis.test.tsx`。未执行 |
+| 时间线 | 事件列表、泳道、时间轴 | Windows Dev 已复验按关联找事件、在零结果直接改词、区分同名呈现章及翻回原事件。[长篇时间线检索与交付复验](05-实施路线与验收标准.md#长篇时间线检索与交付复验)。 |
 | 人物 | `CharactersPanel` | 已核对同名人物、正文引用、键盘焦点及返回来源章节。见[图谱与写作位置](05-实施路线与验收标准.md#图谱与写作位置)。 |
 | 人物弧光 | `CharacterArcPanel` | `CharacterArcPanel.test.tsx`。未执行 |
 | 世界观 | `WorldviewPanel` 六类详情 | 已从图谱进入六类设定并经各自引用回到正文。见[图谱与写作位置](05-实施路线与验收标准.md#图谱与写作位置)。 |

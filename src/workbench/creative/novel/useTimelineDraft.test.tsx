@@ -58,3 +58,36 @@ it("外部版本冲突立即补读并保留关系、呈现或关联的本地草�
   expect(h.result.current.conflict).toBe(true);
   expect(h.result.current.draft).toEqual({ text: "未提交的文字", links: ["a"] });
 });
+
+it("接受写入基线后只等刷新时 pending 守卫解除，新输入仍受保护且不被读回覆盖", async () => {
+  let finishWrite!: (value: { revision: number }) => void;
+  let finishRead!: () => void;
+  const write = new Promise<{ revision: number }>(resolve => { finishWrite = resolve; });
+  const read = new Promise<void>(resolve => { finishRead = resolve; });
+  const guard = vi.fn();
+  const h = renderHook((p) => useTimelineDraft(p), { initialProps: { ...props, onGuardChange: guard } });
+  act(() => h.result.current.setDraft({ text: "本次提交", links: [] }));
+  act(() => { void h.result.current.run(() => write, async (_saved, revision) => {
+    h.result.current.acceptDraft({ text: "本次提交", links: [] }, revision);
+    await read;
+  }); });
+  expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true, pending: true }));
+
+  await act(async () => finishWrite({ revision: 2 }));
+  expect(h.result.current.saving).toBe(true);
+  expect(h.result.current.dirty).toBe(false);
+  expect(h.result.current.conflict).toBe(true);
+  expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: false, pending: false, waiting: true }));
+  const duplicate = vi.fn();
+  await act(async () => h.result.current.run(duplicate, () => {}));
+  expect(duplicate).not.toHaveBeenCalled();
+
+  act(() => h.result.current.setDraft({ text: "保存后的新输入", links: ["new"] }));
+  expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true, pending: false }));
+  h.rerender({ ...props, revision: 2, initialDraft: { text: "本次提交", links: [] }, onGuardChange: guard });
+  await act(async () => finishRead());
+  expect(h.result.current.saving).toBe(false);
+  expect(h.result.current.draft).toEqual({ text: "保存后的新输入", links: ["new"] });
+  expect(h.result.current.dirty).toBe(true);
+  expect(guard).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true, pending: false, waiting: false }));
+});
