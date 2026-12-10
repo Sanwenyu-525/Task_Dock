@@ -73,7 +73,7 @@ pub fn collab_issue_create(
     input: IssueInput,
 ) -> AppResult<IssueCreateResult> {
     let actor = Actor::ui();
-    ui_write(&db, |core| core.create_issue(&actor, &project_id, &input))
+    ui_write(&db, |core| core.create_issue_from_collab_desktop(&actor, &project_id, &input))
 }
 
 #[tauri::command]

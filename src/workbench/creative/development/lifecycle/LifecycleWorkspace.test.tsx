@@ -6,8 +6,8 @@ import type { Issue, IssueDetail } from "../../../../lib/collab";
 import type { EntityRef, LifecycleDetail, LifecyclePage, WorkItem } from "../../../../lib/developmentLifecycle";
 
 const api = vi.hoisted(() => ({
-  queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), createLifecycleIssue: vi.fn(),
   projectHubGetProject: vi.fn(), writeLifecycleIssue: vi.fn(), writeLifecyclePlan: vi.fn(), collabIssueGet: vi.fn(), collabPlanGet: vi.fn(),
+  queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), createLifecycleIssue: vi.fn(), previewLifecycleIssue: vi.fn(),
 }));
 
 vi.mock("../../../../lib/developmentLifecycle", async (importOriginal) => ({
@@ -15,6 +15,7 @@ vi.mock("../../../../lib/developmentLifecycle", async (importOriginal) => ({
   queryLifecycleItems: api.queryLifecycleItems,
   queryLifecycleObject: api.queryLifecycleObject,
   createLifecycleIssue: api.createLifecycleIssue,
+  previewLifecycleIssue: api.previewLifecycleIssue,
   writeLifecycleIssue: api.writeLifecycleIssue,
   writeLifecyclePlan: api.writeLifecyclePlan,
 }));
@@ -86,6 +87,11 @@ function workspace(root = "root-a", archived = false, onNotice = vi.fn()) {
 beforeEach(() => {
   localStorage.clear();
   vi.resetAllMocks();
+  api.previewLifecycleIssue.mockImplementation(async (root, plan, input) => ({
+    previewId: "scoped-preview", workspaceProjectId: root, planningProjectId: plan,
+    inputSummary: { kind: input.kind, title: input.title, priority: input.priority },
+    duplicateCandidates: [], previewedAt: STAMP, truncated: false,
+  }));
   api.projectHubGetProject.mockImplementation(async (id: string): Promise<ProjectHubSnapshot> => ({
     project: { id, name: "研发项目", kind: "development", status: "active", description: "", goal: "", targetDate: null,
       activePlanId: "plan-root-a", createdAt: STAMP, updatedAt: STAMP, revision: 1, phaseCount: 0, taskCount: 0,
@@ -235,15 +241,46 @@ describe("研发工作项真实工作区用户路径", () => {
     await user.click(within(create).getByRole("combobox", { name: "所属计划" }));
     await user.click(screen.getByRole("option", { name: "第二研发计划" }));
     await user.type(within(create).getByRole("textbox", { name: "标题" }), created.title);
-    await user.click(within(create).getByRole("button", { name: "保存" }));
+    await user.click(within(create).getByRole("button", { name: "检查相似需求" }));
+    const confirm = await within(create).findByRole("button", { name: "仍然创建新需求" });
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+    await user.click(confirm);
 
     await waitFor(() => expect(api.createLifecycleIssue).toHaveBeenCalledWith("root-a", "plan-second",
-      expect.objectContaining({ title: created.title, kind: "feature", clientRequestId: expect.any(String) })));
+      expect.objectContaining({ title: created.title, kind: "feature" }),
+      { clientRequestId: expect.any(String), previewId: "scoped-preview", confirmed: true }));
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(api.queryLifecycleObject).toHaveBeenCalledWith(created.ref));
     const opened = await screen.findByRole("dialog", { name: created.title });
     expect(within(opened).getByText("刚保存的需求说明")).toBeTruthy();
     expect(onNotice).toHaveBeenCalledWith("ok", "工作项已创建");
+  });
+
+  it("打开真实候选详情再关闭，保留创建预览与草稿，并且不写入", async () => {
+    const user = userEvent.setup();
+    const candidate = item("root-a", { title: "已有相似需求" });
+    api.queryLifecycleObject.mockResolvedValue(detail(candidate, "已有需求的真实详情"));
+    api.collabIssueGet.mockResolvedValue(issueDetail(issue(candidate.ref, candidate.title)));
+    api.previewLifecycleIssue.mockImplementationOnce(async (root, plan, input) => ({
+      previewId: "with-candidate", workspaceProjectId: root, planningProjectId: plan,
+      inputSummary: { kind: input.kind, title: input.title }, previewedAt: STAMP, truncated: false,
+      duplicateCandidates: [{ id: candidate.ref.id, title: candidate.title, kind: "feature",
+        status: "open", priority: "p1", score: 0.92, reason: "标题一致", revision: 2 }],
+    }));
+    render(workspace("root-a", false, vi.fn()));
+    await user.click(await screen.findByRole("button", { name: "新建需求" }));
+    const create = screen.getByRole("dialog", { name: "新建需求" });
+    await user.type(within(create).getByRole("textbox", { name: "标题" }), "我正在填写的原始草稿");
+    await user.click(within(create).getByRole("button", { name: "检查相似需求" }));
+    await user.click(await within(create).findByRole("button", { name: "查看候选详情：已有相似需求" }));
+    const opened = await screen.findByRole("dialog", { name: "已有相似需求" });
+    expect(within(opened).getByText("已有需求的真实详情")).toBeTruthy();
+    expect(api.queryLifecycleObject).toHaveBeenCalledWith(candidate.ref);
+    await user.click(within(opened).getByRole("button", { name: "关闭" }));
+    await user.click(within(create).getByRole("button", { name: "返回编辑" }));
+    expect((within(create).getByRole("textbox", { name: "标题" }) as HTMLInputElement).value)
+      .toBe("我正在填写的原始草稿");
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
   });
 
   it("两个项目有同名需求时按引用打开，在途保存不能把旧项目的弹窗带回来", async () => {
@@ -261,7 +298,8 @@ describe("研发工作项真实工作区用户路径", () => {
     fireEvent.click(await screen.findByRole("button", { name: "新建需求" }));
     const create = screen.getByRole("dialog", { name: "新建需求" });
     fireEvent.change(within(create).getByRole("textbox", { name: "标题" }), { target: { value: saved.title } });
-    fireEvent.click(within(create).getByRole("button", { name: "保存" }));
+    fireEvent.click(within(create).getByRole("button", { name: "检查相似需求" }));
+    fireEvent.click(await within(create).findByRole("button", { name: "仍然创建新需求" }));
     await waitFor(() => expect(api.createLifecycleIssue).toHaveBeenCalledTimes(1));
 
     for (const value of [b, a]) {

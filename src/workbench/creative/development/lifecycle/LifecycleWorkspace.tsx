@@ -333,12 +333,13 @@ export function LifecycleWorkspace({ workspaceProjectId, active, archived, onPla
     </footer>}
     {visible && create && canCreate && <LifecycleIssueDialog workspaceProjectId={workspaceProjectId} plans={selectedPlan ? [selectedPlan] : plans}
       preferredPlanId={filters.planningProjectId} bug={create === "bug"} onClose={() => setCreate(null)}
-      onCreated={(ref, duplicates) => {
+      onOpenCandidate={(ref) => open(ref, document.activeElement instanceof HTMLElement ? document.activeElement : undefined)}
+      onCreated={(ref) => {
         setCreate(null);
         select(ref);
         setFullDetail(true);
         reload();
-        onNotice(duplicates ? "info" : "ok", duplicates ? `工作项已创建，发现 ${duplicates} 条相似记录` : "工作项已创建");
+        onNotice("ok", "工作项已创建");
       }} />}
     <Suspense fallback={<p role="status">正在加载清单预览…</p>}>
       {visible && importing && canCreate && <LifecycleImportDialog workspaceProjectId={workspaceProjectId}

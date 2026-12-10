@@ -19,6 +19,7 @@ fn app() -> tauri::App<MockRuntime> {
             development_lifecycle::quality::development_lifecycle_accept,
             development_lifecycle::releases::development_lifecycle_releases,
             development_lifecycle::releases::development_lifecycle_write_release,
+            development_lifecycle_actions::development_lifecycle_preview_issue,
             development_lifecycle_actions::development_lifecycle_create_issue,
             development_lifecycle_actions::development_lifecycle_write_issue,
             project_hub::commands::project_hub_goal_create,
@@ -60,18 +61,49 @@ fn invoke(
 #[test]
 fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
     let app = app();
-    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+    let window = tauri::WebviewWindowBuilder::new(&app, "workspace", Default::default())
         .build()
         .unwrap();
-    let result = invoke(
+    let title = "IPC manual intake smoke";
+    let input = json!({"kind":"feature","title":title});
+    let preview = invoke(
         &window,
-        "development_lifecycle_create_issue",
+        "development_lifecycle_preview_issue",
         json!({
-            "workspaceProjectId":"a", "planningProjectId":"current",
-            "input":{"kind":"feature","title":"IPC 创建的需求"}
+            "workspaceProjectId":"a","planningProjectId":"current","input":input
         }),
     )
     .unwrap();
+    assert_eq!(preview["workspaceProjectId"], "a");
+    assert_eq!(preview["planningProjectId"], "current");
+    let preview_id = preview["previewId"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .expect("preview returns an ID");
+    let create = |preview_id: &str, confirmed: bool| {
+        invoke(
+            &window,
+            "development_lifecycle_create_issue",
+            json!({
+                "workspaceProjectId":"a","planningProjectId":"current","input":input,
+                "clientRequestId":"ipc-manual-intake","previewId":preview_id,"confirmed":confirmed
+            }),
+        )
+    };
+    let unconfirmed = create(preview_id, false).unwrap_err();
+    assert_eq!(unconfirmed["code"], "VALIDATION_ERROR");
+    let unknown_id = uuid::Uuid::new_v4().to_string();
+    let wrong_preview = create(&unknown_id, true).unwrap_err();
+    assert_eq!(wrong_preview["code"], "CONFLICT");
+    let before_confirmation = invoke(
+        &window,
+        "development_lifecycle_items",
+        json!({"request":{"workspaceProjectId":"a","query":title}}),
+    )
+    .unwrap();
+    assert!(before_confirmation["items"].as_array().unwrap().is_empty());
+
+    let result = create(preview_id, true).unwrap();
     let id = result["issue"]["id"].as_str().unwrap();
     let target =
         json!({"workspaceProjectId":"a","planningProjectId":"current","kind":"issue","id":id});
@@ -79,7 +111,7 @@ fn ipc_issue_create_read_write_preserves_scope_and_revision_errors() {
         &window,
         "development_lifecycle_items",
         json!({
-            "request":{"workspaceProjectId":"a","query":"IPC 创建的需求"}
+            "request":{"workspaceProjectId":"a","query":title}
         }),
     )
     .unwrap();

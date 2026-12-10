@@ -1,5 +1,5 @@
 import { invokeCommand } from "./errors";
-import type { Issue, IssueCreateResult, IssueInput, Plan, TaskDraft } from "./collab";
+import type { DuplicateCandidate, Issue, IssueCreateResult, IssueInput, Plan, TaskDraft } from "./collab";
 
 export type LifecyclePlanScope = "project" | "current" | "history";
 export type LifecycleTypeFilter = "requirement" | "bug" | "feature" | "task" | "collab_plan";
@@ -96,8 +96,27 @@ export const queryLifecycleItems = (request: LifecycleRequest) =>
 export const queryLifecycleObject = (ref: EntityRef) =>
   invokeCommand<LifecycleDetail>("development_lifecycle_object", { request: { ref } });
 
-export const createLifecycleIssue = (workspaceProjectId: string, planningProjectId: string, input: IssueInput) =>
-  invokeCommand<IssueCreateResult>("development_lifecycle_create_issue", { workspaceProjectId, planningProjectId, input });
+export interface LifecycleIssuePreview {
+  previewId: string;
+  inputSummary: { kind: string; title: string; priority?: string | null };
+  workspaceProjectId: string;
+  planningProjectId: string;
+  duplicateCandidates: Array<DuplicateCandidate & { revision: number; priority: string }>;
+  previewedAt: string;
+  truncated: boolean;
+}
+
+export const previewLifecycleIssue = (workspaceProjectId: string, planningProjectId: string, input: IssueInput) =>
+  invokeCommand<LifecycleIssuePreview>("development_lifecycle_preview_issue", { workspaceProjectId, planningProjectId, input });
+
+export const createLifecycleIssue = (
+  workspaceProjectId: string,
+  planningProjectId: string,
+  input: IssueInput,
+  confirmation: { clientRequestId: string; previewId: string; confirmed: true },
+) => invokeCommand<IssueCreateResult>("development_lifecycle_create_issue", {
+  workspaceProjectId, planningProjectId, input, ...confirmation,
+});
 
 export type LifecycleIssueAction =
   | { kind: "edit"; patch: Partial<Omit<IssueInput, "kind" | "clientRequestId">> }

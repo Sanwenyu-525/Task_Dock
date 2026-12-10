@@ -113,26 +113,116 @@ fn require_current_object(
     Ok(())
 }
 
+mod issue_preview;
+pub use issue_preview::{LifecycleIssuePreview, LifecycleIssuePreviews};
+
+fn ui_issue_previews() -> &'static LifecycleIssuePreviews {
+    static PREVIEWS: std::sync::OnceLock<LifecycleIssuePreviews> = std::sync::OnceLock::new();
+    PREVIEWS.get_or_init(LifecycleIssuePreviews::default)
+}
+
+fn require_manual_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> AppResult<()> {
+    if !matches!(window.label(), "main" | "workspace") {
+        return Err(AppError::Forbidden("手工登记只允许本机工作台".into()));
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub fn development_lifecycle_create_issue(
+pub async fn development_lifecycle_preview_issue<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     db: State<'_, Arc<Db>>,
     workspace_project_id: String,
     planning_project_id: String,
     input: IssueInput,
-) -> AppResult<IssueCreateResult> {
-    create_issue_for_lifecycle(&db, &workspace_project_id, &planning_project_id, &input)
+) -> AppResult<LifecycleIssuePreview> {
+    require_manual_window(&window)?;
+    let origin = window.label().to_owned();
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        issue_preview::preview(
+            &db,
+            ui_issue_previews(),
+            &Actor::ui(),
+            &origin,
+            &workspace_project_id,
+            &planning_project_id,
+            &input,
+        )
+    })
+    .await
+    .map_err(|err| AppError::Unavailable(format!("查重预览失败：{err}")))?
 }
 
-pub fn create_issue_for_lifecycle(
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn development_lifecycle_create_issue<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    planning_project_id: String,
+    input: IssueInput,
+    client_request_id: String,
+    preview_id: String,
+    confirmed: bool,
+) -> AppResult<IssueCreateResult> {
+    require_manual_window(&window)?;
+    let origin = window.label().to_owned();
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        issue_preview::create(
+            &db,
+            ui_issue_previews(),
+            &Actor::ui(),
+            &origin,
+            &workspace_project_id,
+            &planning_project_id,
+            &input,
+            &client_request_id,
+            &preview_id,
+            confirmed,
+        )
+    })
+    .await
+    .map_err(|err| AppError::Unavailable(format!("登记失败：{err}")))?
+}
+
+/// In-process manual adapter for integration tests with isolated preview stores.
+/// Not an IPC/Agent endpoint.
+pub fn preview_issue_for_lifecycle(
     db: &Db,
+    previews: &LifecycleIssuePreviews,
     root: &str,
     plan: &str,
     input: &IssueInput,
+) -> AppResult<LifecycleIssuePreview> {
+    issue_preview::preview(db, previews, &Actor::ui(), "workspace", root, plan, input)
+}
+
+/// In-process manual adapter with the same proof checks as the registered IPC.
+#[allow(clippy::too_many_arguments)]
+pub fn create_issue_for_lifecycle(
+    db: &Db,
+    previews: &LifecycleIssuePreviews,
+    root: &str,
+    plan: &str,
+    input: &IssueInput,
+    client_request_id: &str,
+    preview_id: &str,
+    confirmed: bool,
 ) -> AppResult<IssueCreateResult> {
-    db.with_transaction(|conn| {
-        require_writable_plan(conn, root, plan)?;
-        Core::new(conn).create_issue(&Actor::ui(), plan, input)
-    })
+    issue_preview::create(
+        db,
+        previews,
+        &Actor::ui(),
+        "workspace",
+        root,
+        plan,
+        input,
+        client_request_id,
+        preview_id,
+        confirmed,
+    )
 }
 
 #[tauri::command(rename_all = "camelCase")]

@@ -6,7 +6,8 @@ use task_dock_lib::collab::{
     model::{IssueInput, IssuePatch},
 };
 use task_dock_lib::commands::development_lifecycle_actions::{
-    create_issue_for_lifecycle, write_issue_for_lifecycle, LifecycleIssueAction, LifecycleWriteRef,
+    create_issue_for_lifecycle, preview_issue_for_lifecycle, write_issue_for_lifecycle,
+    LifecycleIssueAction, LifecycleIssuePreviews, LifecycleWriteRef,
 };
 use task_dock_lib::commands::project_workspace::{
     workspace_task_link_add_impl, workspace_task_unlink_impl,
@@ -17,6 +18,263 @@ fn target(id: &str, plan: &str) -> LifecycleWriteRef {
         "workspaceProjectId": "a", "planningProjectId": plan, "kind": "issue", "id": id,
     }))
     .unwrap()
+}
+
+fn issue_input(title: &str) -> IssueInput {
+    IssueInput {
+        kind: "feature".into(),
+        title: title.into(),
+        description: "正文草稿".into(),
+        ..Default::default()
+    }
+}
+
+fn issue_and_audit_counts(db: &Db) -> (i64, i64) {
+    db.with_conn(|conn| {
+        Ok(conn.query_row(
+            "SELECT (SELECT count(*) FROM collab_issues), (SELECT count(*) FROM collab_audit)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    })
+    .unwrap()
+}
+
+#[test]
+fn issue_preview_is_read_only_and_confirmation_is_bound_to_scope_and_draft() {
+    let db = setup();
+    let previews = LifecycleIssuePreviews::new(std::time::Duration::from_secs(120));
+    let input = issue_input("预览 100%_test");
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE collab_issues SET title=?1, kind=?2 WHERE id IN ('iforeign','b1','iarch')", [&input.title, &input.kind])?;
+        conn.execute("INSERT INTO collab_issues(id, project_id, workspace_project_id, kind, title, created_at, updated_at)
+          VALUES ('owner-mismatch', 'current', 'b', ?1, ?2, '2026-12-05', '2026-12-05')", [&input.kind, &input.title])?;
+        Ok(())
+    }).unwrap();
+    let before = issue_and_audit_counts(&db);
+    let preview = preview_issue_for_lifecycle(&db, &previews, "a", "current", &input).unwrap();
+    assert!(!preview.preview_id.is_empty());
+    assert_eq!(preview.workspace_project_id, "a");
+    assert_eq!(preview.planning_project_id, "current");
+    assert_eq!(
+        preview
+            .duplicate_candidates
+            .iter()
+            .map(|candidate| (candidate.candidate.id.as_str(), candidate.revision))
+            .collect::<Vec<_>>(),
+        vec![("i1", 1)]
+    );
+    assert_eq!(issue_and_audit_counts(&db), before);
+    assert!(matches!(
+        preview_issue_for_lifecycle(&db, &previews, "a", "foreign", &input),
+        Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+        preview_issue_for_lifecycle(&db, &previews, "a", "arch", &input),
+        Err(AppError::Forbidden(_))
+    ));
+
+    let changed = IssueInput {
+        description: "不同的提交正文".into(),
+        ..input.clone()
+    };
+    for (root, plan, draft, confirmed) in [
+        ("a", "current", &input, false),
+        ("a", "current", &changed, true),
+        ("a", "old", &input, true),
+        ("b", "foreign", &input, true),
+    ] {
+        let error = create_issue_for_lifecycle(
+            &db,
+            &previews,
+            root,
+            plan,
+            draft,
+            "scope-draft",
+            &preview.preview_id,
+            confirmed,
+        )
+        .unwrap_err();
+        if confirmed {
+            assert!(matches!(error, AppError::Conflict(_)));
+        } else {
+            assert!(matches!(error, AppError::Validation(_)));
+        }
+        assert_eq!(issue_and_audit_counts(&db), before);
+    }
+
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE planning_projects SET archived=1 WHERE id='current'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(matches!(
+        create_issue_for_lifecycle(
+            &db,
+            &previews,
+            "a",
+            "current",
+            &input,
+            "scope-draft",
+            &preview.preview_id,
+            true
+        ),
+        Err(AppError::Forbidden(_))
+    ));
+    assert_eq!(issue_and_audit_counts(&db), before);
+}
+
+#[test]
+fn expired_issue_preview_cannot_create_an_issue_or_write_audit() {
+    let db = setup();
+    let previews = LifecycleIssuePreviews::new(std::time::Duration::ZERO);
+    let input = issue_input("已过期的预览");
+    let before = issue_and_audit_counts(&db);
+    let preview = preview_issue_for_lifecycle(&db, &previews, "a", "current", &input).unwrap();
+    assert!(matches!(
+        create_issue_for_lifecycle(
+            &db,
+            &previews,
+            "a",
+            "current",
+            &input,
+            "expired",
+            &preview.preview_id,
+            true
+        ),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(issue_and_audit_counts(&db), before);
+}
+
+#[test]
+fn issue_preview_requires_reconfirmation_after_candidate_revision_or_id_changes() {
+    let db = setup();
+    let previews = LifecycleIssuePreviews::new(std::time::Duration::from_secs(120));
+    let input = issue_input("预览 100%_test");
+    let preview = || preview_issue_for_lifecycle(&db, &previews, "a", "current", &input).unwrap();
+    let confirm = |preview_id: &str| {
+        create_issue_for_lifecycle(
+            &db,
+            &previews,
+            "a",
+            "current",
+            &input,
+            "candidate-changed",
+            preview_id,
+            true,
+        )
+    };
+    let original = preview();
+    // 仅版本号改变，状态、标题、相似度均保持不变。
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE collab_issues SET revision=2 WHERE id='i1'", [])?;
+        Ok(())
+    })
+    .unwrap();
+    let after_revision = issue_and_audit_counts(&db);
+    assert!(matches!(
+        confirm(&original.preview_id),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(issue_and_audit_counts(&db), after_revision);
+
+    let refreshed = preview();
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO collab_issues(id, project_id, kind, title, created_at, updated_at)
+            VALUES ('new-candidate', 'current', ?1, ?2, '2026-12-05', '2026-12-05')",
+            [&input.kind, &input.title],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let after_candidate = issue_and_audit_counts(&db);
+    assert!(matches!(
+        confirm(&refreshed.preview_id),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(issue_and_audit_counts(&db), after_candidate);
+
+    let ready = preview();
+    let created = confirm(&ready.preview_id).unwrap().issue;
+    assert_ne!(created.id, "i1");
+    assert_ne!(created.id, "new-candidate");
+    assert_eq!(created.description, input.description);
+    db.with_conn(|conn| {
+        let existing = load_issue(conn, "i1")?;
+        assert_eq!(
+            (existing.revision, existing.description.as_str()),
+            (2, "需求正文")
+        );
+        let second_candidate = load_issue(conn, "new-candidate")?;
+        assert_eq!(
+            (
+                second_candidate.revision,
+                second_candidate.description.as_str()
+            ),
+            (1, "")
+        );
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        issue_and_audit_counts(&db),
+        (after_candidate.0 + 1, after_candidate.1 + 1)
+    );
+}
+
+#[test]
+fn issue_confirmation_serializes_concurrent_creates_and_durably_replays_the_winner() {
+    use std::sync::Barrier;
+    let db = setup();
+    let previews = LifecycleIssuePreviews::new(std::time::Duration::from_secs(120));
+    let input = issue_input("并发确认回归场景");
+    let before = issue_and_audit_counts(&db);
+    let a = preview_issue_for_lifecycle(&db, &previews, "a", "current", &input).unwrap();
+    let b = preview_issue_for_lifecycle(&db, &previews, "a", "current", &input).unwrap();
+    let barrier = Barrier::new(2);
+    let confirm = |id: &str, preview_id: &str| {
+        barrier.wait();
+        create_issue_for_lifecycle(&db, &previews, "a", "current", &input, id, preview_id, true)
+    };
+    let (a_result, b_result) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| confirm("concurrent-a", &a.preview_id));
+        let second = scope.spawn(|| confirm("concurrent-b", &b.preview_id));
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    let (id, preview_id, winning_issue) = match (a_result, b_result) {
+        (Ok(result), Err(AppError::Conflict(_))) => {
+            ("concurrent-a", &a.preview_id, result.issue.id)
+        }
+        (Err(AppError::Conflict(_)), Ok(result)) => {
+            ("concurrent-b", &b.preview_id, result.issue.id)
+        }
+        other => panic!("必须只有首笔确认建立需求，实际结果：{other:?}"),
+    };
+    assert_eq!(issue_and_audit_counts(&db), (before.0 + 1, before.1 + 1));
+
+    // 换一个全新的内存预览仓库，模拟预览令牌已丢失、但原提交实际已落库。
+    let restarted = LifecycleIssuePreviews::new(std::time::Duration::ZERO);
+    let replayed = create_issue_for_lifecycle(
+        &db, &restarted, "a", "current", &input, id, preview_id, true,
+    )
+    .unwrap();
+    assert_eq!(replayed.issue.id, winning_issue);
+    assert!(replayed.idempotent_replay);
+    assert_eq!(issue_and_audit_counts(&db), (before.0 + 1, before.1 + 1));
+    let changed = IssueInput {
+        description: "不是幂等重试".into(),
+        ..input.clone()
+    };
+    assert!(matches!(
+        create_issue_for_lifecycle(&db, &restarted, "a", "current", &changed, id, preview_id, true),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(issue_and_audit_counts(&db), (before.0 + 1, before.1 + 1));
 }
 
 #[test]
@@ -83,17 +341,18 @@ fn issue_task_unlink_blockers_have_a_stable_code_and_exact_scoped_history_refs()
 #[test]
 fn archive_and_mismatched_compatibility_owner_block_writes() {
     let db = setup();
+    let previews = LifecycleIssuePreviews::new(std::time::Duration::from_secs(120));
     let source = IssueInput {
         title: "归档写入测试".into(),
         kind: "feature".into(),
         ..Default::default()
     };
     assert!(matches!(
-        create_issue_for_lifecycle(&db, "a", "arch", &source),
+        create_issue_for_lifecycle(&db, &previews, "a", "arch", &source, "arch-create", "invalid-preview", true),
         Err(AppError::Forbidden(_))
     ));
     assert!(matches!(
-        create_issue_for_lifecycle(&db, "a", "foreign", &source),
+        create_issue_for_lifecycle(&db, &previews, "a", "foreign", &source, "foreign-create", "invalid-preview", true),
         Err(AppError::NotFound(_))
     ));
     assert!(matches!(
@@ -164,7 +423,9 @@ fn verification_requires_real_evidence_for_this_bug() {
         kind: "bug".into(),
         ..Default::default()
     };
-    let bug = create_issue_for_lifecycle(&db, "a", "old", &input)
+    let previews = LifecycleIssuePreviews::new(std::time::Duration::from_secs(120));
+    let preview = preview_issue_for_lifecycle(&db, &previews, "a", "old", &input).unwrap();
+    let bug = create_issue_for_lifecycle(&db, &previews, "a", "old", &input, "verify-existing-flow", &preview.preview_id, true)
         .unwrap()
         .issue;
     let target = target(&bug.id, "old");

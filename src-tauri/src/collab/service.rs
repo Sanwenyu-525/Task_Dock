@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 use serde_json::Value;
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 use super::actor::{self, Actor, Capability};
 use super::ai;
@@ -63,6 +63,32 @@ impl<'a> Core<'a> {
         input: &IssueInput,
     ) -> AppResult<IssueCreateResult> {
         issue::create_issue(self.conn, actor, project_id, input)
+    }
+
+    /// Legacy desktop form is still available to independent Collab plans,
+    /// but is not an alternate unchecked entry to development-workspace issues.
+    pub fn create_issue_from_collab_desktop(
+        &self,
+        actor: &Actor,
+        project_id: &str,
+        input: &IssueInput,
+    ) -> AppResult<IssueCreateResult> {
+        actor.require(Capability::IssuesWrite)?;
+        if actor.kind != actor::ActorKind::Ui {
+            return Err(AppError::Forbidden("此入口仅适用于本机协作中心".into()));
+        }
+        let lifecycle: bool = self.conn.query_row(
+            "SELECT EXISTS(
+                 SELECT 1 FROM planning_projects p JOIN workspace_projects w ON w.id=p.workspace_project_id
+                 WHERE p.id=?1 AND w.kind='development'
+             )",
+            rusqlite::params![project_id],
+            |row| row.get(0),
+        )?;
+        if lifecycle {
+            return Err(AppError::Forbidden("请从开发工作空间查重并确认后登记需求或 Bug".into()));
+        }
+        self.create_issue(actor, project_id, input)
     }
 
     pub fn update_issue(

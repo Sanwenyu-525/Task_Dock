@@ -2221,6 +2221,7 @@ pub fn run() {
             development_lifecycle::releases::development_lifecycle_releases,
             development_lifecycle::release_candidates::development_lifecycle_release_candidates,
             development_lifecycle::releases::development_lifecycle_write_release,
+            commands::development_lifecycle_actions::development_lifecycle_preview_issue,
             commands::development_lifecycle_actions::development_lifecycle_create_issue,
             commands::development_lifecycle_actions::development_lifecycle_write_issue,
             commands::development_lifecycle_actions::development_lifecycle_write_plan,

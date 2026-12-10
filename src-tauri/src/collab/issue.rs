@@ -113,6 +113,41 @@ fn validate_input(
     ))
 }
 
+/// Canonicalize all editable manual fields using the same validation as persistence.
+pub(crate) fn normalize_manual_input(input: &IssueInput) -> AppResult<IssueInput> {
+    let (
+        kind,
+        title,
+        description,
+        impact,
+        priority,
+        acceptance,
+        repro_steps,
+        expected_result,
+        actual_result,
+        environment,
+        related_files,
+    ) = validate_input(input)?;
+    Ok(IssueInput {
+        kind,
+        title,
+        description,
+        impact,
+        priority: Some(priority),
+        acceptance,
+        repro_steps,
+        expected_result,
+        actual_result,
+        environment,
+        related_files,
+        assignee: validate_text(&input.assignee, "指派对象", 120, false)?,
+        // Manual local IPC must not attest to an Agent session; transport idempotency
+        // is also carried separately from the editable input.
+        source_session: None,
+        client_request_id: None,
+    })
+}
+
 fn normalize_opt(value: Option<&str>, field: &str) -> AppResult<Option<String>> {
     match value {
         Some(v) if !v.trim().is_empty() => {
@@ -765,6 +800,83 @@ fn similarity(a: &str, b: &str) -> f64 {
     }
 }
 
+const DUPLICATE_SCAN_LIMIT: usize = 40;
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScopedDuplicateCandidate {
+    #[serde(flatten)]
+    pub candidate: DuplicateCandidate,
+    pub revision: i64,
+    pub priority: String,
+}
+
+pub(crate) fn scoped_duplicate_snapshot(
+    conn: &Connection,
+    root: Option<&str>,
+    project_id: &str,
+    kind: &str,
+    title: &str,
+    description: &str,
+) -> AppResult<(Vec<ScopedDuplicateCandidate>, bool)> {
+    if title.trim().chars().count() < 2 {
+        return Ok((Vec::new(), false));
+    }
+    let mut stmt = conn.prepare(
+        "SELECT id, title, status, kind, description, revision, priority FROM collab_issues
+         WHERE project_id=?1 AND kind=?2 AND status<>'archived'
+           AND (?3 IS NULL OR workspace_project_id='' OR workspace_project_id=?3)
+         ORDER BY updated_at DESC, id ASC LIMIT ?4",
+    )?;
+    let rows = stmt.query_map(
+        rusqlite::params![project_id, kind, root, (DUPLICATE_SCAN_LIMIT + 1) as i64],
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, String>(6)?,
+            ))
+        },
+    )?;
+    let incoming = format!("{title} {description}");
+    let mut candidates = Vec::new();
+    let mut truncated = false;
+    for (index, row) in rows.enumerate() {
+        if index == DUPLICATE_SCAN_LIMIT {
+            truncated = true;
+            break;
+        }
+        let (id, other_title, status, other_kind, other_desc, revision, priority) = row?;
+        let score = similarity(&incoming, &format!("{other_title} {other_desc}"));
+        if score >= 0.25 {
+            let reason = if score >= 0.6 {
+                "标题/描述高度相似"
+            } else {
+                "标题/描述部分重合"
+            };
+            candidates.push(ScopedDuplicateCandidate {
+                candidate: DuplicateCandidate {
+                    id,
+                    title: other_title,
+                    status,
+                    kind: other_kind,
+                    score: (score * 100.0).round() / 100.0,
+                    reason: reason.to_string(),
+                },
+                revision,
+                priority,
+            });
+        }
+    }
+    // Stable sort preserves the deterministic updated_at/id order for equally ranked rows.
+    candidates.sort_by(|a, b| b.candidate.score.total_cmp(&a.candidate.score));
+    Ok((candidates, truncated))
+}
+
 pub fn detect_duplicates_conn(
     conn: &Connection,
     project_id: &str,
@@ -773,53 +885,14 @@ pub fn detect_duplicates_conn(
     description: &str,
     limit: usize,
 ) -> AppResult<Vec<DuplicateCandidate>> {
-    if title.trim().chars().count() < 2 {
-        return Ok(Vec::new());
-    }
-    let mut stmt = conn.prepare(
-        "SELECT id, title, status, kind, description FROM collab_issues
-         WHERE project_id=?1 AND kind=?2 AND status<>'archived'
-         ORDER BY updated_at DESC LIMIT 40",
-    )?;
-    let rows = stmt.query_map(rusqlite::params![project_id, kind], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, String>(4)?,
-        ))
-    })?;
-    let mut candidates = Vec::new();
-    for row in rows {
-        let (id, other_title, status, other_kind, other_desc) = row?;
-        let score = similarity(
-            &format!("{title} {description}"),
-            &format!("{other_title} {other_desc}"),
-        );
-        if score >= 0.25 {
-            let reason = if score >= 0.6 {
-                "标题/描述高度相似"
-            } else {
-                "标题/描述部分重合"
-            };
-            candidates.push(DuplicateCandidate {
-                id,
-                title: other_title,
-                status,
-                kind: other_kind,
-                score: (score * 100.0).round() / 100.0,
-                reason: reason.to_string(),
-            });
-        }
-    }
-    candidates.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    candidates.truncate(limit);
-    Ok(candidates)
+    Ok(
+        scoped_duplicate_snapshot(conn, None, project_id, kind, title, description)?
+            .0
+            .into_iter()
+            .take(limit)
+            .map(|row| row.candidate)
+            .collect(),
+    )
 }
 
 pub fn detect_duplicates(
