@@ -28,7 +28,7 @@ beforeEach(() => {
   api.novelChapterList.mockResolvedValue({ chapters: [] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
-  api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
+  api.novelManuscriptRevisionList.mockImplementation(async (_, id) => ({ chapter: { id }, revisions: [] }));
 });
 afterEach(cleanup);
 

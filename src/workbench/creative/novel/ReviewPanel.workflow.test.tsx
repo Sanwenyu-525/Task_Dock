@@ -23,7 +23,7 @@ beforeEach(() => {
   api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "B 第一章", volumeId: null }] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
-  api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
+  api.novelManuscriptRevisionList.mockImplementation(async (_, id) => ({ chapter: { id }, revisions: [] }));
   workflow.novelReviewWorkflowSnapshot.mockImplementation(async () => receipt);
   workflow.novelReviewWorkflowStart.mockImplementation(async (_project, input) => {
     row = { ...row, revision: 2, status: "in_progress" };

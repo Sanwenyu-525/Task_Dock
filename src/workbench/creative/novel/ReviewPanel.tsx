@@ -8,7 +8,7 @@
 //! 详情。核心数据（审校快照）失败给整页错误与重试；章节/场景/卷只是辅助
 //! 选择器，读取失败时局部降级，不拖垮轮次与问题。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ChevronRight,
@@ -27,7 +27,7 @@ import {
 } from "../../../components/ui";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
-import { novelManuscriptRevisionList } from "./ipc";
+import { ReviewIssueRevisionPicker } from "./ReviewIssueRevisionPicker";
 import { useReviewNavigation } from "./useReviewNavigation";
 import { useReviewData } from "./useReviewData";
 import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
@@ -38,7 +38,6 @@ import { useModuleGuard } from "../../../lib/moduleGuard";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import type {
   IssueFieldErrors,
-  NovelManuscriptRevision,
   NovelReviewIssue,
   NovelReviewIssueDraft,
   NovelReviewRound,
@@ -141,20 +140,16 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   const [issueEditing, setIssueEditing] = useState(false);
   const [issueErrors, setIssueErrors] = useState<IssueFieldErrors>({});
   const [issueDeleteTarget, setIssueDeleteTarget] = useState<ReviewDeletionConfirmation | null>(null);
-  const [issueRevisions, setIssueRevisions] = useState<NovelManuscriptRevision[]>([]);
-  const [revisionListError, setRevisionListError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [pendingIssueReveal, setPendingIssueReveal] = useState<string | null>(null);
 
-  const revSeqRef = useRef(0);
   useEffect(() => {
-    revSeqRef.current += 1;
     setSelectedRoundId(null); setSelectedIssueId(null);
     setRoundEditing(false); setIssueEditing(false);
     setRoundBase(null); setIssueBase(null);
     setRoundDraft(emptyRoundDraft()); setIssueDraft(emptyIssueDraft(""));
     setRoundDeleteTarget(null); setIssueDeleteTarget(null);
-    setRoundErrors({}); setIssueErrors({}); setIssueRevisions([]); setRevisionListError(false);
+    setRoundErrors({}); setIssueErrors({});
     setIssueFilter("open"); setKeyword(""); setSeverityFilter(""); setSourceFilter(""); setChapterFilter("");
     setPendingIssueReveal(null);
   }, [projectId, data.epoch]);
@@ -311,41 +306,6 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
         .map((scene) => ({ value: scene.id, label: `${chapterLabels.get(scene.chapterId) ?? "所属章节暂不可用"} / ${scene.title}` })),
     [scenes, roundDraft.scopeChapterId, chapterLabels],
   );
-  const revisionOptions = useMemo(
-    () =>
-      issueRevisions.map((revision) => ({
-        value: revision.id,
-        label: `第 ${revision.revisionNo} 版 · ${revision.matchesCurrent ? "与当前正文一致" : "历史正文"}`,
-      })),
-    [issueRevisions],
-  );
-
-  useEffect(() => {
-    if (!issueEditing || !issueDraft.chapterId) {
-      setIssueRevisions([]);
-      setRevisionListError(false);
-      return;
-    }
-    let cancelled = false;
-    const seq = ++revSeqRef.current;
-    novelManuscriptRevisionList(projectId, issueDraft.chapterId)
-      .then((list) => {
-        if (!cancelled && data.current() && seq === revSeqRef.current) {
-          setIssueRevisions(list.revisions);
-          setRevisionListError(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled && data.current() && seq === revSeqRef.current) {
-          setIssueRevisions([]);
-          setRevisionListError(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, data.epoch, data.current, issueEditing, issueDraft.chapterId]);
-
   /** 后台刷新包装：保留旧数据可见，期间给刷新中指示；失败由数据层保留旧快照。 */
   const reload = useCallback(
     async (showSpinner = false) => {
@@ -1130,14 +1090,11 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                           placeholder="不关联章节"
                           emptyLabel="不关联章节"
                           disabled={archived || busy}
-                          onChange={(value) =>
-                            setIssueDraft({
-                              ...issueDraft,
-                              chapterId: value || null,
-                              sceneId: null,
-                              revisionId: null,
-                            })
-                          }
+                          onChange={(value) => {
+                            if (value !== (issueDraft.chapterId ?? "")) {
+                              setIssueDraft({ ...issueDraft, chapterId: value || null, sceneId: null, revisionId: null });
+                            }
+                          }}
                         />
                       </Field>
                       <Field label="关联场景">
@@ -1153,35 +1110,20 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                               ...issueDraft,
                               sceneId: value || null,
                               chapterId: scene?.chapterId ?? issueDraft.chapterId,
-                              revisionId: null,
+                              revisionId: scene && scene.chapterId !== issueDraft.chapterId ? null : issueDraft.revisionId,
                             });
                           }}
                         />
                       </Field>
-                      <Field label="绑定正文版本">
-                        <Select
-                          ariaLabel="问题绑定正文版本"
-                          value={issueDraft.revisionId ?? ""}
-                          options={revisionOptions}
-                          placeholder={
-                            issueDraft.chapterId
-                              ? revisionOptions.length === 0
-                                ? "该章还没有历史快照"
-                                : "不绑定版本"
-                              : "先选择章节"
-                          }
-                          disabled={archived || busy || !issueDraft.chapterId}
-                          onChange={(value) =>
-                            setIssueDraft({ ...issueDraft, revisionId: value || null })
-                          }
-                        />
-                      </Field>
+                      <ReviewIssueRevisionPicker
+                        key={JSON.stringify([projectId, issueDraft.chapterId])}
+                        projectId={projectId}
+                        chapterId={issueDraft.chapterId}
+                        revisionId={issueDraft.revisionId}
+                        disabled={archived || busy}
+                        onChange={(revisionId) => setIssueDraft({ ...issueDraft, revisionId })}
+                      />
                     </div>
-                    {revisionListError && issueDraft.chapterId && (
-                      <p className="novel-field-error">
-                        该章版本列表读取失败，暂时只能不绑定版本；可稍后重新进入编辑。
-                      </p>
-                    )}
                     {issueErrors.location && (
                       <span className="novel-field-error">{issueErrors.location}</span>
                     )}

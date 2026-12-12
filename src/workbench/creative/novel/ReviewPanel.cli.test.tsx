@@ -24,7 +24,7 @@ beforeEach(() => {
   api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", projectId: "p1", title: "B 第一章", volumeId: null }] });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
-  api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
+  api.novelManuscriptRevisionList.mockImplementation(async (_, id) => ({ chapter: { id }, revisions: [] }));
   api.novelReviewRoundSave.mockResolvedValue(round);
   api.novelReviewIssueSave.mockResolvedValue(issue());
 });
@@ -74,7 +74,7 @@ it.each([false, true])("外部删除问题或其父轮次时保留问题草稿�
   render(<ReviewPanel {...props()} />); await loaded();
   fireEvent.click(await screen.findByRole("button", { name: "编辑问题" })); change("#review-issue-title", "待复制的问题");
   api.novelReviewSnapshot.mockResolvedValue(snapshotOf(parent ? [] : [round], [])); publish(`delete-issue-${parent}`);
-  await screen.findByRole("alert");
+  expect((await screen.findByText(/编辑对象或所属轮次已删除/)).getAttribute("role")).toBe("alert");
   expect(input("#review-issue-title").value).toBe("待复制的问题");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "保存问题" }).disabled).toBe(true);
   expect(api.novelReviewIssueSave).not.toHaveBeenCalled();

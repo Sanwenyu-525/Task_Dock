@@ -36,7 +36,7 @@ beforeEach(() => {
   api.novelChapterList.mockResolvedValue({ chapters, volumes, truncated: false, pageTokens: [] });
   api.novelVolumeList.mockResolvedValue({ volumes, truncated: false });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
-  api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
+  api.novelManuscriptRevisionList.mockImplementation(async (_, id) => ({ chapter: { id }, revisions: [] }));
   api.novelReviewRoundSave.mockImplementation(async (_project, draft: NovelReviewRoundDraft) => {
     currentRound = { ...currentRound, ...draft, scopeChapterTitle: chapters.find(row => row.id === draft.scopeChapterId)?.title ?? "" };
     return currentRound;
@@ -86,6 +86,54 @@ function recordNewIssue() {
   const panel = screen.getByRole("heading", { name: "记录审校问题" }).closest(".novel-form-section");
   fireEvent.click(within(panel as HTMLElement).getByRole("button", { name: "记录问题" }));
 }
+
+const versionPicker = () => screen.getByRole<HTMLButtonElement>("combobox", { name: "问题绑定正文版本" });
+const versionList = (id: string, revisionNo: number) => ({
+  chapter: { id }, revisions: [{ id: "r" + revisionNo, projectId: "p1", chapterId: id, revisionNo, matchesCurrent: true }],
+});
+
+it("已绑版本可单独解除，同章重选不重置绑定", async () => {
+  issues = [issue({ chapterId: "ch2", revisionId: "r2", revisionNo: 2 })];
+  api.novelManuscriptRevisionList.mockResolvedValue(versionList("ch2", 2));
+  render(<ReviewPanel {...props()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "编辑问题" }));
+  await screen.findByText(/第 2 版 · 与当前正文一致/);
+  fireEvent.focus(screen.getByRole("combobox", { name: "问题关联章节" }));
+  fireEvent.click(await screen.findByRole("option", { name: "第二卷 / 第十二章 归来" }));
+  expect(versionPicker().textContent).toContain("第 2 版");
+  fireEvent.click(versionPicker());
+  fireEvent.click(screen.getByRole("option", { name: "不绑定版本" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
+  await waitFor(() => expect(api.novelReviewIssueSave).toHaveBeenCalledWith("p1",
+    expect.objectContaining({ chapterId: "ch2", revisionId: null }), "issue-1", 1));
+});
+
+it("换章立即清空原章版本，拒绝不属于新章的结果，可在草稿内重试", async () => {
+  let resolve!: (list: ReturnType<typeof versionList>) => void;
+  api.novelManuscriptRevisionList.mockResolvedValueOnce(versionList("ch1", 1))
+    .mockReturnValueOnce(new Promise(done => { resolve = done; })).mockResolvedValueOnce(versionList("ch2", 2));
+  render(<ReviewPanel {...props()} />);
+  const picker = await newIssue();
+  fireEvent.focus(picker);
+  fireEvent.click(await screen.findByRole("option", { name: "第一卷 / 第十二章 归来" }));
+  await waitFor(() => expect(versionPicker().disabled).toBe(false));
+  fireEvent.click(versionPicker());
+  fireEvent.click(screen.getByRole("option", { name: /第 1 版/ }));
+  fireEvent.focus(picker);
+  fireEvent.click(await screen.findByRole("option", { name: "第二卷 / 第十二章 归来" }));
+  expect(versionPicker().disabled).toBe(true);
+  expect(versionPicker().textContent).toContain("正在读取正文版本");
+  resolve(versionList("ch1", 1));
+  await screen.findByText(/快照与当前章节不一致/);
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(versionPicker().disabled).toBe(false));
+  fireEvent.click(versionPicker());
+  expect(screen.queryByRole("option", { name: /第 1 版/ })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: /第 2 版/ }));
+  recordNewIssue();
+  await waitFor(() => expect(api.novelReviewIssueSave).toHaveBeenCalledWith("p1",
+    expect.objectContaining({ title: "核对归来时间", chapterId: "ch2", revisionId: "r2" }), null, undefined));
+});
 
 it("跨卷同名章可按题面章号搜索，键盘选择、保存及回去改都使用目标章 ID", async () => {
   const p = props({ navigateTo: vi.fn() });

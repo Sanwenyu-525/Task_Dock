@@ -95,7 +95,7 @@ beforeEach(() => {
   api.novelReviewDeletePreview.mockImplementation(async (projectId, _kind, id) => ({
     projectId, target: { id, revision: 1 }, previewHash: "review-preview", impact: { issuesDeleted: 1, historyEntriesDeleted: 1 },
   }));
-  api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
+  api.novelManuscriptRevisionList.mockImplementation(async (_, id) => ({ chapter: { id }, revisions: [] }));
 });
 
 afterEach(cleanup);
