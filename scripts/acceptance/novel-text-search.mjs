@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { verifyChapterFind } from './novel-chapter-find.mjs';
 
 function corpusPhrase(rows, target) {
   const phrases = target.content.match(/[\p{Script=Han}]{10,}/gu) ?? [];
@@ -333,4 +334,6 @@ export async function verifyNovelTextSearch({ driver, project, query, openManusc
     assert.equal(query('SELECT count(*) AS n FROM novel_chapters WHERE project_id=? AND id=?', source.id)[0].n, 1);
     return { rejectedRetiredChapter: source.id, historicalRowPreserved: true };
   }, dialog);
+  await close();
+  await verifyChapterFind({ driver, query, openManuscript, button, visible, until, target, phrase });
 }

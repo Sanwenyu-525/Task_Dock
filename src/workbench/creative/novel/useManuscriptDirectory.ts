@@ -45,6 +45,18 @@ export function useManuscriptDirectory<V extends DirectoryVolume>(
     ...sortedVolumes.flatMap(volume => chaptersOf(volume.id)), ...unfiledChapters,
   ], [sortedVolumes, chaptersOf, unfiledChapters]);
   const bookIndexes = useMemo(() => new Map(orderedChapters.map((row, index) => [row.id, index])), [orderedChapters]);
+  const orderedIndex = selectedId ? bookIndexes.get(selectedId) ?? -1 : -1;
+  // 正文顶部的章节位置始终取自完整目录，不随目录筛选或本章查找变化。
+  const chapterPosition = useMemo(() => {
+    const item = orderedChapters[orderedIndex];
+    const localIndex = item?.volumeId ? chapterIndexes.get(item.id) : undefined;
+    return {
+      volumeTitle: item?.volumeId ? volumes.find(row => row.id === item.volumeId)?.title || "未命名卷" : "",
+      unfiled: item?.volumeId === null,
+      volumeOrdinal: localIndex == null ? null : localIndex + 1,
+      bookOrdinal: orderedIndex < 0 ? null : orderedIndex + 1,
+    };
+  }, [orderedChapters, orderedIndex, chapterIndexes, volumes]);
   const normalizedQuery = normalizeChapterSearch(query);
   const treeFiltering = normalizedQuery.length > 0;
   const groups = useMemo(() => {
@@ -112,7 +124,7 @@ export function useManuscriptDirectory<V extends DirectoryVolume>(
       Math.max(0, (page + 1) * PAGE_SIZE - group.start - 1),
     ) }));
   return {
-    sortedVolumes, chaptersOf, unfiledChapters, chapterIndexes, orderedChapters, bookIndexes,
+    sortedVolumes, chaptersOf, unfiledChapters, chapterIndexes, orderedChapters, bookIndexes, orderedIndex, chapterPosition,
     treeFiltering, treeNoResults: treeFiltering && !groups.length,
     currentTreeTitle: chapters.find(row => row.id === selectedId)?.title ?? null,
     currentTreeHidden: treeFiltering && selectedId !== null && !groups.some(group => group.rows.some(row => row.id === selectedId)),

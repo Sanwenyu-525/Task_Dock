@@ -47,6 +47,7 @@ import type { ManuscriptChapterMoveResult } from "./creative/novel/manuscriptCha
 import type { ManuscriptVolumeReorderResult } from "./creative/novel/manuscriptVolumeReorderIpc";
 import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
 import { ManuscriptChapterPosition } from "./creative/novel/ManuscriptChapterPosition";
+import { ManuscriptChapterFind } from "./creative/novel/ManuscriptChapterFind";
 import { useManuscriptDirectory } from "./creative/novel/useManuscriptDirectory";
 import { ManuscriptDirectoryPagination } from "./creative/novel/ManuscriptDirectoryPagination";
 import { readNovelDirectory } from "./creative/novel/readNovelDirectory";
@@ -1067,13 +1068,12 @@ export default function NovelManuscriptPanel({
   }, [onNotice]);
 
   const { sortedVolumes, unfiledChapters, chaptersOf, chapterIndexes, orderedChapters, bookIndexes,
-    treeFiltering, treeNoResults, currentTreeTitle, currentTreeHidden,
+    orderedIndex, chapterPosition, treeFiltering, treeNoResults, currentTreeTitle, currentTreeHidden,
     pageGroups, page: directoryPage, pageCount: directoryPageCount, selectedPage: selectedDirectoryPage, setPage: setDirectoryPage,
   } = useManuscriptDirectory(projectId, volumes, chapters, selectedId, treeQuery, collapsedVolumes);
   useEffect(() => {
     if (treeScrollRef.current) treeScrollRef.current.scrollTop = 0;
   }, [directoryPage]);
-  const orderedIndex = selectedId ? bookIndexes.get(selectedId) ?? -1 : -1;
   const prevChapter = orderedIndex > 0 ? orderedChapters[orderedIndex - 1] : null;
   const nextChapter =
     orderedIndex >= 0 && orderedIndex < orderedChapters.length - 1
@@ -1098,12 +1098,6 @@ export default function NovelManuscriptPanel({
     [chapters],
   );
   const currentWordCount = chapterLoading ? (chapter?.wordCount ?? 0) : countWords(draft);
-
-  const positionedChapter = orderedChapters[orderedIndex];
-  const volumeOrdinal = positionedChapter?.volumeId ? chapterIndexes.get(positionedChapter.id) : undefined;
-  const positionVolume = useMemo(() => positionedChapter?.volumeId
-    ? volumes.find(row => row.id === positionedChapter.volumeId)?.title || "未命名卷" : "",
-  [volumes, positionedChapter?.volumeId]);
 
   // 章节显示名：与章节选择器同一口径（卷名 / 章名），未分卷显式标注。
   const inspectorChapterLabel = useMemo(() => {
@@ -2264,14 +2258,12 @@ export default function NovelManuscriptPanel({
           {selectedId && !chapterLoading && (
             <>
               <header className="manuscript-editor-head">
-                <ManuscriptChapterPosition
-                  volumeTitle={positionVolume}
-                  unfiled={positionedChapter?.volumeId === null}
-                  volumeOrdinal={volumeOrdinal == null ? null : volumeOrdinal + 1}
-                  bookOrdinal={orderedIndex < 0 ? null : orderedIndex + 1}
-                  title={chapter?.title ?? "（章节已删除）"}
-                />
+                <ManuscriptChapterPosition {...chapterPosition} title={chapter?.title ?? "（章节已删除）"} />
                 <div className="novel-msx-head-right">
+                  {chapterReady && !emptyGuide && (
+                    <ManuscriptChapterFind key={selectedId} editor={textareaRef} draft={draft}
+                      disabled={narrowLayout && inspectorOpen} />
+                  )}
                   <ManuscriptCrossModuleActions
                     chapterId={selectedId}
                     issueReturn={issueReturn}

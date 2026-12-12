@@ -18,6 +18,7 @@ it("全书和卷内位置使用完整目录，题面编号、筛选、未分卷�
   expect(ids()).toEqual(["a", "b"]);
   rerender("全书3");
   expect(ids()).toEqual(["c"]);
+  expect(result.current.chapterPosition).toEqual({ volumeTitle: "乙", unfiled: false, volumeOrdinal: 1, bookOrdinal: 2 });
   rerender("2");
   expect(ids()).toEqual(["a"]);
   rerender("卷内第 2 章");

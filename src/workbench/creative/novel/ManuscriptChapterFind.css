@@ -1,0 +1,27 @@
+/* 小说正文页局部样式。仅负责本章查找行内布局，外层换行由 manuscriptEditor.css 管理。 */
+.novel-msx-find {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.novel-msx-find > .ui-search {
+  flex: 1 1 12em;
+  inline-size: 12em;
+  min-block-size: var(--msx-tool-height);
+}
+
+.novel-msx-find > .icon-btn {
+  inline-size: var(--msx-tool-height);
+  block-size: var(--msx-tool-height);
+}
+
+.novel-msx-find-count {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  min-inline-size: 4em;
+}
