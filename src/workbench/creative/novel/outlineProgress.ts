@@ -8,6 +8,14 @@ export const OUTLINE_PROGRESS_LABELS = {
   unplanned: "正文无当前大纲关联",
 } as const;
 export type OutlineProgressKind = keyof typeof OUTLINE_PROGRESS_LABELS;
+export interface OutlineProgressView {
+  rowId: string;
+  page: number;
+  query: string;
+  kind: OutlineProgressKind | "all";
+  volume: string;
+  onlyIssues: boolean;
+}
 export interface OutlineProgressRow {
   id: string;
   kind: OutlineProgressKind;
@@ -81,9 +89,7 @@ export function deriveOutlineProgress(snapshot: OutlineProgressSnapshot) {
   };
 }
 
-export function filterOutlineProgress(rows: OutlineProgressRow[], filters: {
-  query: string; kind: OutlineProgressKind | "all"; volume: string; onlyIssues: boolean;
-}) {
+export function filterOutlineProgress(rows: OutlineProgressRow[], filters: Omit<OutlineProgressView, "rowId" | "page">) {
   const query = normalizeChapterSearch(filters.query);
   const position = CHAPTER_POSITION_QUERY.exec(query);
   return rows.filter((row) => {

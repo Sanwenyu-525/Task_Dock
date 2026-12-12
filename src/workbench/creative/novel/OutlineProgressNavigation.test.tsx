@@ -26,6 +26,27 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("查看正文携带进度行与筛选，返回后只恢复本次来源", async () => {
+  const navigateTo = vi.fn(), consumed = vi.fn();
+  const page = render(<StoryPlanningPanel {...props} initialTab="progress" navigateTo={navigateTo} />);
+  fireEvent.change(await screen.findByRole("textbox", { name: "搜索进度对照" }), { target: { value: "开端" } });
+  fireEvent.click(screen.getByRole("button", { name: "查看正文：第一章" }));
+  const target = { moduleId: "storyPlanning", progress: {
+    rowId: "node:n1", query: "开端", kind: "all", volume: "all", onlyIssues: false, page: 0,
+  } } as const;
+  expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "manuscript", chapterId: "c1", returnTo: target });
+  expect(props.openManuscriptChapter).not.toHaveBeenCalled();
+  page.unmount();
+  render(<StoryPlanningPanel {...props} onNavigationConsumed={consumed}
+    navigationRequest={{ id: "back", createdAt: Date.now(), target }} />);
+  const search = () => screen.findByRole<HTMLInputElement>("textbox", { name: "搜索进度对照" });
+  expect((await search()).value).toBe("开端");
+  expect(consumed).toHaveBeenCalledExactlyOnceWith("back");
+  fireEvent.click(screen.getByRole("tab", { name: "企划" }));
+  fireEvent.click(screen.getByRole("tab", { name: "进度对照" }));
+  expect((await search()).value).toBe("");
+});
+
 it("从故事规划进度页可定位大纲并返回对照，正文定位传递具体章 ID", async () => {
   render(<StoryPlanningPanel {...props} />);
   fireEvent.click(screen.getByRole("tab", { name: "进度对照" }));

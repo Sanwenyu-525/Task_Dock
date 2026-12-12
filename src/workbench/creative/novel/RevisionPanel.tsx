@@ -214,7 +214,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
             <BookOpen size={13} /> {openManuscriptChapter ? "回正文" : "打开正文模块"}
           </button>}
           {(sourceTarget?.moduleId === "timeline" || sourceTarget?.moduleId === "characterArcs" || sourceTarget?.moduleId === "storyPlanning") && navigateTo && <button type="button" className="novel-btn" onClick={() => navigateTo(sourceTarget)}>
-            {{ storyPlanning: "返回大纲节点", characterArcs: "返回弧光节点", timeline: "返回叙事呈现" }[sourceTarget.moduleId]}
+            {"progress" in sourceTarget ? "返回进度对照" : { storyPlanning: "返回大纲节点", characterArcs: "返回弧光节点", timeline: "返回叙事呈现" }[sourceTarget.moduleId]}
           </button>}
           <span className="novel-rev-badge">
             <FileClock size={12} /> {summary?.rounds ?? 0} 轮审校

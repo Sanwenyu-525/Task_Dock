@@ -47,3 +47,19 @@ it("最后一页清空后回退，后续刷新不会跳回原页", async () => {
   fireEvent.click(screen.getByRole("button", { name: "刷新进度对照" }));
   await screen.findByText("第 1 / 2 页");
 });
+
+it("原空章已有正文，恢复空稿筛选并回退到仍有记录的末页", async () => {
+  const after = data(101);
+  after.chapters.forEach((chapter, index) => { chapter.wordCount = index === 100 ? 12 : 0; });
+  after.nodes = after.chapters.map((chapter, index) => ({
+    id: "n" + index, title: "章纲", parentId: null, targetChapterId: chapter.id,
+    status: "drafting", nodeKind: "chapter_ref", sortOrder: index,
+  }));
+  read.mockResolvedValueOnce(after);
+  render(<OutlineProgressPanel {...props} initialView={{
+    rowId: "node:n100", query: "归港", volume: "unfiled", kind: "empty", onlyIssues: false, page: 2,
+  }} />);
+  await screen.findByText("第 2 / 2 页");
+  expect(screen.getByTestId("node:n99")).toBeTruthy();
+  expect(screen.queryByTestId("node:n100")).toBeNull();
+});

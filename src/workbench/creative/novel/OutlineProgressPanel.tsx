@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpenText, ListTree, RefreshCw } from "lucide-react";
 import { SearchField, Select, WorkspaceState } from "../../../components/ui";
 import { useFullViewVisible } from "../../../hooks/useMainUiVisible";
 import { OUTLINE_NODE_KIND_LABELS, OUTLINE_NODE_STATUS_LABELS, type NovelStoryPlanningSnapshot } from "./storyPlanning";
 import { novelOutlineProgressRead, type OutlineProgressSnapshot } from "./outlineProgressIpc";
-import { deriveOutlineProgress, filterOutlineProgress, OUTLINE_PROGRESS_LABELS, type OutlineProgressKind, type OutlineProgressRow } from "./outlineProgress";
+import { deriveOutlineProgress, filterOutlineProgress, OUTLINE_PROGRESS_LABELS, type OutlineProgressKind, type OutlineProgressView, type OutlineProgressRow } from "./outlineProgress";
 import { errorText } from "./shared";
 import "./outlineProgress.css";
 
 const PAGE_SIZE = 50;
-export function OutlineProgressPanel({ projectId, snapshot, pausedAt, blocked, archived, onOpenNode, onPlanChapter, openManuscriptChapter, refreshPlanning }: {
+export function OutlineProgressPanel({ projectId, snapshot, pausedAt, initialView, onReadChapter, blocked, archived, onOpenNode, onPlanChapter, openManuscriptChapter, refreshPlanning }: {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
   pausedAt?: string | null;
+  initialView?: OutlineProgressView;
+  onReadChapter?: (chapterId: string, view: OutlineProgressView) => void;
   blocked: boolean;
   archived: boolean;
   onOpenNode: (nodeId: string) => void;
@@ -23,13 +25,13 @@ export function OutlineProgressPanel({ projectId, snapshot, pausedAt, blocked, a
   const [data, setData] = useState<OutlineProgressSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<OutlineProgressKind | "all">("all");
-  const [volume, setVolume] = useState("all");
-  const [onlyIssues, setOnlyIssues] = useState(false);
+  const [query, setQuery] = useState(initialView?.query ?? "");
+  const [kind, setKind] = useState<OutlineProgressKind | "all">(initialView?.kind ?? "all");
+  const [volume, setVolume] = useState(initialView?.volume ?? "all");
+  const [onlyIssues, setOnlyIssues] = useState(initialView?.onlyIssues ?? false);
   const [page, setPage] = useState(0);
   const resultsRef = useRef<HTMLUListElement>(null);
-  const returnRow = useRef<string | null>(null);
+  const returnRow = useRef<{ rowId: string; page?: number } | null>(initialView ?? null);
   const request = useRef(0);
   const visible = useFullViewVisible();
   async function read() {
@@ -51,7 +53,7 @@ export function OutlineProgressPanel({ projectId, snapshot, pausedAt, blocked, a
   }
   useEffect(() => {
     if (pausedAt) {
-      returnRow.current = pausedAt;
+      returnRow.current = { rowId: pausedAt };
       setLoading(true);
     } else if (visible) void read();
     return () => { request.current += 1; };
@@ -66,20 +68,20 @@ export function OutlineProgressPanel({ projectId, snapshot, pausedAt, blocked, a
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const activePage = Math.min(page, pages - 1);
   // 补写后行 ID 由章节变为节点，按原章节找回；已不匹配筛选时留在最近的有效页。
-  useEffect(() => {
-    const origin = returnRow.current;
+  useLayoutEffect(() => {
+    const origin = returnRow.current?.rowId;
     if (!origin || pausedAt || loading || error || !progress) return;
     const index = filtered.findIndex(row => row.id === origin ||
       (row.chapter && `chapter:${row.chapter.id}` === origin) ||
       row.droppedNodes.some(node => `node:${node.id}` === origin));
-    const next = index < 0 ? activePage : Math.floor(index / PAGE_SIZE);
+    const next = index < 0 ? Math.min(returnRow.current?.page ?? activePage, pages - 1) : Math.floor(index / PAGE_SIZE);
     if (page !== next) { setPage(next); return; }
     returnRow.current = null;
     const list = resultsRef.current;
     const target = index < 0 ? list?.firstElementChild : list?.children[index % PAGE_SIZE];
     target?.scrollIntoView?.({ block: "center", inline: "nearest" });
     list?.focus({ preventScroll: true });
-  }, [pausedAt, loading, error, progress, filtered, activePage, page]);
+  }, [pausedAt, loading, error, progress, filtered, activePage, page, pages]);
   const versionMismatch = current && current.outlineRevision !== snapshot.outlineRevision;
   const jumpBlocked = blocked || loading || Boolean(error) || Boolean(versionMismatch);
   function resetFilters() { setQuery(""); setKind("all"); setVolume("all"); setOnlyIssues(false); }
@@ -131,7 +133,9 @@ export function OutlineProgressPanel({ projectId, snapshot, pausedAt, blocked, a
       {filtered.length > 0 ? <ul ref={resultsRef} className="outline-progress-list" aria-label="进度对照结果" tabIndex={-1}>
         {filtered.slice(activePage * PAGE_SIZE, (activePage + 1) * PAGE_SIZE).map((row) => <ProgressRow key={row.id} row={row}
           blocked={jumpBlocked} onOpenNode={onOpenNode} onPlanChapter={archived ? undefined : onPlanChapter}
-          openManuscriptChapter={openManuscriptChapter} />)}
+          openManuscriptChapter={onReadChapter && row.chapter
+            ? () => onReadChapter(row.chapter!.id, { rowId: row.id, query, kind, volume, onlyIssues, page: activePage })
+            : openManuscriptChapter} />)}
       </ul> : <WorkspaceState kind={progress.rows.length ? "no-results" : "no-data"} title={progress.rows.length ? "没有符合筛选条件的记录" : "还没有章节计划或正文"}
         hint={progress.rows.length ? "可清除筛选，或更换章号、标题和分卷。" : "在大纲中创建章节引用，或进入正文建立章节后，这里会显示对照。"}
         action={progress.rows.length ? <button type="button" className="novel-btn-ghost" onClick={resetFilters}>清除进度筛选</button>

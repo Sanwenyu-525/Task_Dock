@@ -90,6 +90,7 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
  * 标题猜测目标。新增对象类型需扩展本联合，不允许在模块内传任意字符串。
  */
 export type ContinuityFindingTarget = { moduleId: "continuity"; findingId: string; observationId?: string };
+type OutlineProgressTarget = { moduleId: "storyPlanning"; progress: import("./novel/outlineProgress").OutlineProgressView };
 type OutlineNodeTarget = { moduleId: "storyPlanning"; outlineNodeId: string; fromChapterId?: string; plotlineId?: never };
 type SceneTarget = { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget | OutlineNodeTarget };
 type CharacterProfileTarget = { moduleId: "characters"; characterId: string; sceneId?: undefined; fromChapterId?: string };
@@ -108,6 +109,7 @@ type PresentationReturnTarget = {
 
 export type ManuscriptReturnTarget =
   | OutlineNodeTarget
+  | OutlineProgressTarget
   | ManuscriptIssueReturnTarget
   | ArcNodeReturnTarget
   | PresentationReturnTarget
@@ -134,6 +136,7 @@ export type CreativeNavigationTarget =
   | SceneTarget
   | { moduleId: "worldview"; entryId: string; returnTo?: ContinuityFindingTarget; fromChapterId?: string }
   | OutlineNodeTarget
+  | OutlineProgressTarget
   | { moduleId: "storyPlanning"; plotlineId: string; outlineNodeId?: never }
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }

@@ -15,6 +15,7 @@ import { LoadError } from "./shared";
 import { OutlineBriefBoard } from "./OutlineBriefBoard";
 import { OutlineBriefImpact } from "./OutlineBriefImpact";
 import { OutlineProgressPanel } from "./OutlineProgressPanel";
+import type { OutlineProgressView } from "./outlineProgress";
 import { PlotlineBoard } from "./PlotlineBoard";
 import { BriefForm } from "./StoryBriefForm";
 import type { NovelChapterSummary } from "./types";
@@ -56,6 +57,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const [tab, setTab] = useState<PlanningTab>(initialTab);
   const [outlineNodeId, setOutlineNodeId] = useState<string | null>(null);
   const [progressOrigin, setProgressOrigin] = useState<string | null>(null);
+  const [progressReturn, setProgressReturn] = useState<{ id: string; view: OutlineProgressView } | null>(null);
   const [initialChapter, setInitialChapter] = useState<NovelChapterSummary | null>(null);
   const [sourceChapter, setSourceChapter] = useState<{ nodeId: string; chapterId: string } | null>(null);
   const [plotlineId, setPlotlineId] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const { snapshot, chapters, volumes, volumeError, pagingError, firstChapter, chapterOrderError, loading, loadError, load, refresh, readForNavigation } = useStoryPlanningData(projectId, onNotice);
   useEffect(() => {
     setTab(initialTab);
+    setProgressReturn(null);
     setProgressOrigin(null);
     setBriefDirty(false);
     setPlotlineDirty(false); setOutlineDirty(false);
@@ -72,6 +75,9 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
     setPlotlineId(null);
     setSourcePlotline(null);
   }, [projectId, initialTab]);
+  useEffect(() => {
+    if (tab !== "progress" && !progressOrigin) setProgressReturn(null);
+  }, [tab, progressOrigin]);
 
   const firstLoadFailed = Boolean(loadError) && snapshot === null;
   const staleRefreshFailed = Boolean(loadError) && snapshot !== null;
@@ -82,6 +88,12 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
       setProgressOrigin(null);
       setSourcePlotline(null);
       setSourceChapter(null);
+      if ("progress" in target) {
+        if (!navigationRequest) return null;
+        setProgressReturn({ id: navigationRequest.id, view: target.progress });
+        setTab("progress");
+        return target.progress.rowId;
+      }
       if (target.outlineNodeId) {
         const node = snapshot?.nodes.find(row => row.id === target.outlineNodeId && row.projectId === projectId);
         if (!node || (target.fromChapterId && node.targetChapterId !== target.fromChapterId)) return null;
@@ -255,7 +267,11 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
           )}
           {(tab === "progress" || progressOrigin) && (
             <div id="sp-panel-progress" role="tabpanel" aria-labelledby="sp-tab-progress" hidden={tab !== "progress"}>
-              <OutlineProgressPanel key={projectId} projectId={projectId} snapshot={snapshot} pausedAt={progressOrigin}
+              <OutlineProgressPanel key={progressReturn?.id ?? projectId} projectId={projectId} snapshot={snapshot} pausedAt={progressOrigin}
+                initialView={progressReturn?.view}
+                onReadChapter={navigateTo ? (chapterId, progress) => navigateTo({
+                  moduleId: "manuscript", chapterId, returnTo: { moduleId: "storyPlanning", progress },
+                }) : undefined}
                 blocked={tabsLocked || loading || staleRefreshFailed} archived={archived} refreshPlanning={refresh}
                 onPlanChapter={pagingError || archived ? undefined : chapterId => {
                   const chapter = chapters.find(row => row.id === chapterId && row.projectId === projectId);
