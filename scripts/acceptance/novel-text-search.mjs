@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { verifyChapterFind } from './novel-chapter-find.mjs';
+import { verifyReviewExcerpt } from './novel-review-excerpt.mjs';
 
 function corpusPhrase(rows, target) {
   const phrases = target.content.match(/[\p{Script=Han}]{10,}/gu) ?? [];
@@ -164,6 +165,9 @@ export async function verifyNovelTextSearch({ driver, project, query, openManusc
   async function enterManuscriptSearch() {
     await show();
     const control = scope();
+    // 刚切到窄窗时，先等弹窗和触发器完成定位，避免外层滚动收起刚打开的列表。
+    await control.scrollIntoViewIfNeeded();
+    await control.click({ trial: true });
     await control.focus();
     await control.press('ArrowDown');
     const list = page().getByRole('listbox', { name: '搜索范围', exact: true });
@@ -336,4 +340,5 @@ export async function verifyNovelTextSearch({ driver, project, query, openManusc
   }, dialog);
   await close();
   await verifyChapterFind({ driver, query, openManuscript, button, visible, until, target, phrase });
+  await verifyReviewExcerpt({ driver, query, openManuscript, button, visible, until, target, phrase });
 }

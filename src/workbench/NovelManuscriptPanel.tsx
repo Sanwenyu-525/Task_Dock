@@ -47,7 +47,7 @@ import type { ManuscriptChapterMoveResult } from "./creative/novel/manuscriptCha
 import type { ManuscriptVolumeReorderResult } from "./creative/novel/manuscriptVolumeReorderIpc";
 import { useManuscriptChapterDrag } from "./creative/novel/useManuscriptChapterDrag";
 import { ManuscriptChapterPosition } from "./creative/novel/ManuscriptChapterPosition";
-import { ManuscriptChapterFind } from "./creative/novel/ManuscriptChapterFind";
+import { ManuscriptSelectionActions } from "./creative/novel/ManuscriptSelectionActions";
 import { useManuscriptDirectory } from "./creative/novel/useManuscriptDirectory";
 import { ManuscriptDirectoryPagination } from "./creative/novel/ManuscriptDirectoryPagination";
 import { readNovelDirectory } from "./creative/novel/readNovelDirectory";
@@ -163,6 +163,7 @@ export interface NovelManuscriptPanelProps extends Pick<ChapterContextPanelProps
   onOpenOutline?: () => void;
   onOpenThreadLink?: (chapterId: string, linkId: string) => void;
   onOpenRevisions?: (chapterId: string) => void;
+  onOpenReviewIssue?: (issueId: string) => void;
   issueReturn?: ManuscriptIssueReturn;
   /**
    * 壳层沉浸模式：进入时自动收起目录与资料栏，退出时恢复进入前状态。
@@ -207,6 +208,7 @@ export default function NovelManuscriptPanel({
   onOpenOutline,
   onOpenEntity, onOpenThreadLink, onOpenOutlineNode,
   onOpenRevisions,
+  onOpenReviewIssue,
   issueReturn,
   immersiveMode = false,
 }: NovelManuscriptPanelProps) {
@@ -1100,15 +1102,9 @@ export default function NovelManuscriptPanel({
   const currentWordCount = chapterLoading ? (chapter?.wordCount ?? 0) : countWords(draft);
 
   // 章节显示名：与章节选择器同一口径（卷名 / 章名），未分卷显式标注。
-  const inspectorChapterLabel = useMemo(() => {
-    if (!selectedId) return "";
-    const item = chapters.find((c) => c.id === selectedId);
-    if (!item) return refChapterLabel({ volumeTitle: "", chapterTitle: chapter?.title ?? "" });
-    const volumeTitle = item.volumeId
-      ? (volumes.find((v) => v.id === item.volumeId)?.title ?? "")
-      : "";
-    return refChapterLabel({ volumeTitle, chapterTitle: item.title });
-  }, [selectedId, chapters, volumes, chapter]);
+  const inspectorChapterLabel = selectedId ? refChapterLabel({
+    volumeTitle: chapterPosition.volumeTitle, chapterTitle: currentTreeTitle ?? chapter?.title ?? "",
+  }) : "";
 
   // 保存状态只保留一个紧凑胶囊（页头），不再同时渲染第二份「保存状态文字」；
   // 胶囊文案由真实保存状态 / 归档 / 读取中派生，不展示未接入的目标或进度环。
@@ -2260,9 +2256,10 @@ export default function NovelManuscriptPanel({
               <header className="manuscript-editor-head">
                 <ManuscriptChapterPosition {...chapterPosition} title={chapter?.title ?? "（章节已删除）"} />
                 <div className="novel-msx-head-right">
-                  {chapterReady && !emptyGuide && (
-                    <ManuscriptChapterFind key={`${projectId}:${selectedId}`} editor={textareaRef} draft={draft} readOnly={archived}
-                      disabled={narrowLayout && inspectorOpen} />
+                  {chapterReady && chapter && !emptyGuide && (
+                    <ManuscriptSelectionActions key={`${projectId}:${selectedId}`} chapter={{ ...chapter, title: inspectorChapterLabel }}
+                      editor={textareaRef} draft={draft} readOnly={archived} disabled={narrowLayout && inspectorOpen}
+                      flush={flushRef} onNotice={onNotice} onResume={requestWritingFocus} onOpenIssue={onOpenReviewIssue} />
                   )}
                   <ManuscriptCrossModuleActions
                     chapterId={selectedId}
