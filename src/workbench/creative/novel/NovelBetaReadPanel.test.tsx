@@ -59,6 +59,33 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("失效关联独立于未关联，切换读者或跨读者打开时解除原筛选", async () => {
+  const second = { ...readerRound, id: "second", reader: "阿青" };
+  const missing = { ...original, id: "missing", title: "旧意见", issueId: "deleted" };
+  const linked = { ...original, id: "linked", roundId: second.id, issueId: "active", issueAvailable: true };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound, second], feedback: [original, missing, linked] });
+  render(<NovelBetaReadPanel {...props} />);
+  const filter = await screen.findByRole("combobox", { name: "审校关联状态" });
+  fireEvent.click(filter);
+  fireEvent.click(screen.getByRole("option", { name: "关联失效" }));
+  expect(screen.getByText(/关联审校问题已不可用/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "转为审校问题" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "跨读者查找反馈" }));
+  const cross = screen.getByRole("combobox", { name: "跨读者审校关联状态" });
+  for (const [state, title] of [["关联失效", "旧意见"], ["未关联", "小林"], ["已关联", "阿青"]]) {
+    fireEvent.click(cross);
+    fireEvent.click(screen.getByRole("option", { name: state }));
+    const result = within(screen.getByRole("list", { name: "跨读者反馈搜索结果" })).getByRole("button");
+    expect(result.textContent).toContain(title);
+    if (state === "已关联") fireEvent.click(result);
+  }
+  expect(filter.textContent).toContain("全部");
+  expect(screen.getByRole("button", { name: "打开关联审校问题" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "跨读者查找反馈" }));
+  expect(screen.getByRole("combobox", { name: "跨读者审校关联状态" }).textContent).toContain("全部");
+  expect(api.novelBetaReadFeedbackConvert).not.toHaveBeenCalled();
+});
+
 it.each([false, true])("跨读者只检索本次交付并按 ID 打开重名意见（归档 %s）", async archived => {
   const second = { ...readerRound, id: "second" };
   const other = { ...readerRound, id: "other", exportId: "other-export" };

@@ -6,6 +6,7 @@ import { revealWithinScroller } from "../../../lib/revealInScroller";
 import { BetaReadReviewRoundDialog } from "./BetaReadReviewRoundDialog";
 import { BetaReadOriginalReader } from "./BetaReadOriginalReader";
 import { BetaReadFeedbackLookup } from "./BetaReadFeedbackLookup";
+import { BetaReadFeedbackFilter, feedbackLinkState, type FeedbackFilter } from "./BetaReadFeedbackFilter";
 import {
   novelBetaReadFeedbackConvert, novelBetaReadFeedbackCreate, novelBetaReadRoundCreate, novelBetaReadSnapshot,
   type BetaReadFeedback, type BetaReadSnapshot,
@@ -24,9 +25,10 @@ type ExportChapter = NovelExportDetail["chapters"][number];
 const chapterLabel = (chapter: ExportChapter) =>
   `稿内第 ${chapter.position + 1} 项 · ${chapter.volumeTitle || "未分卷"} / ${chapter.chapterTitle} · v${chapter.revisionNo}`;
 
-function filterFeedback(rows: BetaReadFeedback[], query: string) {
+function filterFeedback(rows: BetaReadFeedback[], query: string, filter: FeedbackFilter) {
   const term = query.trim().toLowerCase();
-  return term ? rows.filter(row => row.title.toLowerCase().includes(term) || row.body.toLowerCase().includes(term)) : rows;
+  return rows.filter(row => (filter === "all" || feedbackLinkState(row) === filter) &&
+    (!term || row.title.toLowerCase().includes(term) || row.body.toLowerCase().includes(term)));
 }
 
 function eligibleRound(round: NovelReviewRound, feedback: BetaReadFeedback, chapters: NovelChapterSummary[], projectId: string) {
@@ -57,6 +59,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const [roundId, setRoundId] = useState("");
   const [feedbackId, setFeedbackId] = useState("");
   const [feedbackQuery, setFeedbackQuery] = useState("");
+  const [feedbackFilter, setFeedbackFilter] = useState<FeedbackFilter>("all");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [chapterId, setChapterId] = useState("");
@@ -80,7 +83,7 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const roundIds = new Set(rounds.map(row => row.id));
   const editionFeedback = snapshot?.feedback.filter(row => row.projectId === projectId && roundIds.has(row.roundId)) ?? [];
   const feedback = editionFeedback.filter(row => row.roundId === selectedRoundId);
-  const matches = filterFeedback(feedback, feedbackQuery);
+  const matches = filterFeedback(feedback, feedbackQuery, feedbackFilter);
   const selected = matches.find(row => row.id === feedbackId) ?? matches[0];
   const eligible = selected ? review?.rounds.filter(row => eligibleRound(row, selected, chapters, projectId)) ?? [] : [];
   const selectedReviewRoundId = eligible.some(row => row.id === reviewRoundId) ? reviewRoundId : eligible[0]?.id ?? "";
@@ -134,15 +137,17 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   useLayoutEffect(() => {
     const list = listRef.current;
     revealWithinScroller(list, list?.querySelector<HTMLElement>('[aria-pressed="true"]'));
-  }, [feedbackQuery, selected?.id, matches.length]);
+  }, [feedbackQuery, feedbackFilter, selected?.id, matches.length]);
 
   function showFeedback(id: string) {
+    setFeedbackFilter("all");
     setFeedbackQuery(""); setFeedbackId(id); setReviewRoundId(""); setFocusId(id);
   }
 
-  function searchFeedback(query: string) {
+  function searchFeedback(query: string, filter = feedbackFilter) {
+    setFeedbackFilter(filter);
     setFeedbackQuery(query);
-    const results = filterFeedback(feedback, query);
+    const results = filterFeedback(feedback, query, filter);
     const next = results.find(row => row.id === feedbackId) ?? results[0];
     if (next) setFeedbackId(next.id);
     if (next?.id !== selected?.id) setReviewRoundId("");
@@ -192,6 +197,11 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
       if (!alive.current) return;
       setSnapshot(old => old && { ...old, feedback: old.feedback.map(row => row.id === selected.id
         ? { ...row, issueId: result.issueId, issueAvailable: true } : row) });
+      if (feedbackFilter === "unlinked") {
+        setFeedbackFilter("linked");
+        setFeedbackId(selected.id);
+        setFocusId(selected.id);
+      }
       setMessage(result.created ? "已转为审校问题，原始反馈仍然保留" : "已找到此反馈关联的审校问题");
       void reload();
     });
@@ -239,11 +249,13 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
         </div>
       </form>
       <div className="novel-beta-read-saved">
-        <h4 aria-live="polite">已保存反馈（{feedbackQuery.trim() && `${matches.length} / `}{feedback.length}）</h4>
+        <h4 aria-live="polite">已保存反馈（{(feedbackQuery.trim() || feedbackFilter !== "all") && `${matches.length} / `}{feedback.length}）</h4>
+        {!!feedback.length && <BetaReadFeedbackFilter value={feedbackFilter} disabled={busy || roundDialog}
+          onChange={filter => searchFeedback(feedbackQuery, filter)} />}
         {!!feedback.length && <SearchField value={feedbackQuery} onChange={searchFeedback} disabled={busy || roundDialog}
           ariaLabel="搜索反馈标题或原文" placeholder="搜索反馈标题或原文" clearLabel="清空反馈搜索" />}
         {!feedback.length && <p>还没有记录这位读者的反馈。</p>}
-        {!!feedback.length && !matches.length && <p>没有匹配的反馈，请更换关键词或清空搜索。</p>}
+        {!!feedback.length && !matches.length && <p>没有匹配的反馈，请调整审校关联状态或搜索词。</p>}
         {!!matches.length && <ul ref={listRef} className="novel-beta-read-list" aria-label="已保存的试读反馈">{matches.map(row => <li key={row.id}>
           <button type="button" className="novel-beta-read-item" aria-pressed={selected?.id === row.id} disabled={busy}
             onClick={() => { setFeedbackId(row.id); setReviewRoundId(""); setFocusId(row.id); }}>

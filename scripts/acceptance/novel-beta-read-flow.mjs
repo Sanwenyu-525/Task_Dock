@@ -233,6 +233,8 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
   });
 
   await check("作者只转换选中的反馈，审校问题绑定原发出 v1，重复请求沿用原问题", async () => {
+    await select("审校关联状态", /^未关联$/);
+    await betaRead().getByLabel("搜索反馈标题或原文", { exact: true }).fill("尚未看到铜钟");
     await button("转为审校问题", detail()).click();
     issueId = await until(() => feedback()?.issue_id, "原始反馈与审校问题关联已提交");
     const linked = issue(issueId);
@@ -245,7 +247,27 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     assert.equal(feedback(deferredTitle).issue_id, null);
     assert.deepEqual(await invoke(workspace, "novel_beta_read_feedback_convert", { projectId, feedbackId, reviewRoundId }), { issueId, created: false });
     await visible(button("打开关联审校问题", detail()));
+    assert((await betaRead().getByRole("combobox", { name: "审校关联状态", exact: true }).textContent()).includes("已关联"));
+    assert.equal(await betaRead().getByLabel("搜索反馈标题或原文", { exact: true }).inputValue(), "尚未看到铜钟");
     return { issueId, revisionId: oldRevisionId, screenshot: await capture("converted") };
+  });
+
+  await check("按审校关联状态区分两位读者的同名反馈", async () => {
+    const results = await lookup("");
+    await select("跨读者审校关联状态", /^未关联$/);
+    assert.equal(await results.getByRole("button").count(), 10);
+    await betaRead().getByLabel("搜索读者、反馈标题或原文").fill(feedbackTitle);
+    assert.equal(await results.getByRole("button").count(), 1);
+    await visible(results.getByRole("button", { name: new RegExp(secondReader) }));
+    await select("跨读者审校关联状态", /^关联失效$/);
+    assert.equal(await results.count(), 0);
+    await select("跨读者审校关联状态", /^已关联$/);
+    const linked = results.getByRole("button", { name: new RegExp(readerName) });
+    await visible(linked);
+    const screenshot = await capture("linked");
+    await linked.click();
+    await visible(button("打开关联审校问题", detail()));
+    return { feedbackId, issueId, screenshot };
   });
 
   await check("从反馈打开同一审校问题，能看原版本并返回同一原始反馈", async () => {
@@ -268,6 +290,8 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await projects.getByRole("button", { name: new RegExp(projectName) }).click({ timeout: 90000 });
     await openOldExport();
     const results = await lookup(readerName);
+    await select("跨读者审校关联状态", /^已关联$/);
+    assert.equal(await results.getByRole("button").count(), 1);
     await results.getByRole("button", { name: new RegExp(feedbackTitle) }).click();
     await visible(detail().getByText(originalFeedback, { exact: true }));
     await visible(betaRead().getByRole("button", { name: new RegExp(deferredTitle) }));
