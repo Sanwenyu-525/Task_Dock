@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { SearchField, Select, WorkspacePanel } from "../../../components/ui";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Combobox, SearchField, Select, WorkspacePanel, type SelectOption } from "../../../components/ui";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import { revealWithinScroller } from "../../../lib/revealInScroller";
@@ -12,6 +12,7 @@ import {
   novelBetaReadFeedbackConvert, novelBetaReadFeedbackCreate, novelBetaReadRoundCreate, novelBetaReadSnapshot,
   type BetaReadFeedback, type BetaReadSnapshot,
 } from "./betaReadIpc";
+import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import type { NovelExportDetail } from "./exportIpc";
 import { novelChapterList } from "./ipc";
 import { readNovelChapterPages } from "./readNovelDirectory";
@@ -23,8 +24,19 @@ import type { NovelChapterSummary } from "./types";
 import "./novelBetaRead.css";
 
 type ExportChapter = NovelExportDetail["chapters"][number];
+const CHAPTER_PAGE_SIZE = 50;
 const chapterLabel = (chapter: ExportChapter) =>
   `稿内第 ${chapter.position + 1} 项 · ${chapter.volumeTitle || "未分卷"} / ${chapter.chapterTitle} · v${chapter.revisionNo}`;
+
+function matchesFeedbackChapter({ chapter, label }: SelectOption & { chapter?: ExportChapter }, search: string) {
+  const query = normalizeChapterSearch(search);
+  if (!chapter) return label.includes(query);
+  const position = /^稿内\s*第\s*(\d+)\s*项$/.exec(query);
+  if (position) return chapter.position + 1 === Number(position[1]);
+  return (/^\d+$/.test(query) && chapter.position + 1 === Number(query))
+    || matchesChapterSearch(chapter.chapterTitle, query)
+    || matchesChapterSearch(chapter.volumeTitle || "未分卷", query);
+}
 
 function filterFeedback(rows: BetaReadFeedback[], query: string, filter: FeedbackFilter) {
   const term = query.trim().toLowerCase();
@@ -67,6 +79,10 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [chapterId, setChapterId] = useState("");
+  const chapterOptions = useMemo(() => [
+    { value: "", label: "整份交付稿反馈，不绑定章节" },
+    ...exportDetail.chapters.map(chapter => ({ value: chapter.chapterId, label: chapterLabel(chapter), chapter })),
+  ], [exportDetail.chapters]);
   const [reviewRoundId, setReviewRoundId] = useState("");
   const [roundDialog, setRoundDialog] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -267,9 +283,14 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
           onChange={event => setTitle(event.target.value)} /></Field>
         <Field label="反馈原文（必填）"><textarea className="novel-textarea" value={body} disabled={disabled} rows={4}
           onChange={event => setBody(event.target.value)} /></Field>
-        <Field label="反馈章节（选填）"><Select ariaLabel="反馈章节" value={chapterId} disabled={disabled} block
-          options={[{ value: "", label: "整份交付稿反馈，不绑定章节" }, ...exportDetail.chapters.map(chapter => ({ value: chapter.chapterId, label: chapterLabel(chapter) }))]}
-          onChange={setChapterId} /></Field>
+        <Field label="反馈章节（选填）">
+          {chapterOptions.length > CHAPTER_PAGE_SIZE
+            ? <Combobox ariaLabel="反馈章节" value={chapterId} disabled={disabled} options={chapterOptions}
+              onChange={setChapterId} pageSize={CHAPTER_PAGE_SIZE} filter={matchesFeedbackChapter}
+              searchPlaceholder="输入卷名、章号、章名或稿内序号" emptyText="没有匹配的交付章节" />
+            : <Select ariaLabel="反馈章节" value={chapterId} disabled={disabled} block
+              options={chapterOptions} onChange={setChapterId} />}
+        </Field>
         <p className="novel-meta">章节和版本来自这次导出，保存后保留原始内容；后续处理记录在审校问题中。</p>
         <div className="novel-beta-read-actions">
           <button type="submit" className="novel-btn" disabled={disabled || !title.trim() || !body.trim()}>保存原始反馈</button>
