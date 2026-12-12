@@ -4,6 +4,7 @@ import { formatLocalizedDateTime } from "../../../i18n/format";
 import type { CreativeModuleProps } from "../types";
 import { novelExportCreate, novelExportGet, novelExportList, novelExportOpen } from "./exportIpc";
 import type { NovelExportDetail } from "./exportIpc";
+import { ExportComparison } from "./ExportComparison";
 import { ExportChapterManifest } from "./ExportChapterManifest";
 import { NovelBetaReadPanel } from "./NovelBetaReadPanel";
 import { NovelExportSelectionDialog } from "./NovelExportSelectionDialog";
@@ -129,6 +130,8 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   }
 
   const record = detail?.record;
+  const recordIndex = history?.items.findIndex(item => item.id === record?.id) ?? -1;
+  const ordinal = history && recordIndex >= 0 ? history.total - offset - recordIndex : undefined;
   const betaReadOpen = Boolean(record && betaReadEntry?.exportId === record.id);
   return (
     <WorkspacePanel title="文本导出" subtitle="按卷章目录导出全书或所选章节的已保存正文，并记录每章版本。"
@@ -171,6 +174,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
           <button type="button" className="novel-btn-ghost" disabled={busy || !history || offset + PAGE_SIZE >= history.total}
             onClick={() => void page(offset + PAGE_SIZE)}>下一页</button>
         </div>}
+        <ExportComparison key={projectId} detail={detail} ordinal={ordinal} />
         {readingId && <p role="status">正在读取章节版本…</p>}
         {record && detail && <section aria-label="导出详情" className="novel-text-export-detail">
           <h4>{record.fileName}</h4>

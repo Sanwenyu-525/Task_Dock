@@ -32,16 +32,21 @@ export async function seedBetaReadFlow(main) {
   assert(exported);
   assert.equal(exported.revisionNo, 1);
   assert.equal(latest.chapters.find((chapter) => chapter.chapterId === chapterId).revisionNo, 2);
+  const sample = await invoke(main, "novel_export_create", { projectId, chapterIds: [chapterId] });
   const { items } = await invoke(main, "novel_export_list", { projectId });
-  const oldIndex = items.findIndex((item) => item.id === old.record.id);
-  assert.notEqual(oldIndex, -1);
+  const ordinal = record => {
+    const index = items.findIndex(item => item.id === record.id);
+    assert.notEqual(index, -1);
+    return items.length - index;
+  };
   const review = await invoke(main, "novel_review_snapshot", { projectId });
   assert.deepEqual(review.rounds, [], "默认场景必须由用户界面创建首个审校轮次");
-  return { projectId, otherChapterId, chapterId, oldExportId: old.record.id, oldRevisionId: exported.revisionId, oldOrdinal: items.length - oldIndex };
+  return { projectId, otherChapterId, chapterId, oldExportId: old.record.id, oldRevisionId: exported.revisionId,
+    oldOrdinal: ordinal(old.record), latestOrdinal: ordinal(latest.record), sampleOrdinal: ordinal(sample.record) };
 }
 
 export async function verifyBetaReadFlow({ workspace, check, until, visible, readDb, runDir, restartWorkspace,
-  projectId, otherChapterId, chapterId, oldExportId, oldRevisionId, oldOrdinal }) {
+  projectId, otherChapterId, chapterId, oldExportId, oldRevisionId, oldOrdinal, latestOrdinal, sampleOrdinal }) {
   const button = (name, scope = workspace) => scope.getByRole("button", { name, exact: true });
   const exportPanel = () => workspace.getByTestId("novel-text-export");
   const betaRead = () => workspace.getByTestId("novel-beta-read");
@@ -55,6 +60,11 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await workspace.screenshot({ path: path.join(runDir, screenshot), animations: "disabled" });
     return screenshot;
   };
+  const chooseExport = async ordinal => {
+    const list = exportPanel().getByRole("list", { name: "已导出的文件", exact: true });
+    await list.getByRole("button", { name: new RegExp(`第 ${ordinal} 次`) }).click();
+    await visible(button("试读反馈", exportPanel()));
+  };
   const openOldExport = async () => {
     const nav = workspace.getByRole("navigation", { name: "工作空间模块", exact: true });
     await nav.waitFor({ timeout: 90000 });
@@ -63,9 +73,7 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     if (await skip.isVisible()) await skip.click();
     const exportRecords = exportPanel().getByRole("button", { name: /^导出记录/ });
     await exportRecords.click();
-    const list = exportPanel().getByRole("list", { name: "已导出的文件", exact: true });
-    await list.getByRole("button", { name: new RegExp(`第 ${oldOrdinal} 次`) }).click();
-    await button("试读反馈", exportPanel()).click();
+    await chooseExport(oldOrdinal);
   };
   const previewOldRevisionDeletion = async () => {
     await button("修订与审校", workspace.getByRole("navigation", { name: "工作空间模块", exact: true })).click();
@@ -97,8 +105,40 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
   let issueId;
   let reviewRoundId;
 
-  await check("从旧导出登记试读并保存两条独立反馈，同名章节按卷和历史版本区分", async () => {
+  await check("对比两次全书交付和一份选章稿，区分同名章正文改动与交付范围", async () => {
     await openOldExport();
+    await button("设为对比基准", exportPanel()).click();
+    await chooseExport(latestOrdinal);
+    const changes = exportPanel().getByRole("list", { name: "交付差异", exact: true });
+    await visible(changes);
+    assert.equal(await changes.getByRole("listitem").count(), 1);
+    const text = await changes.innerText();
+    assert.match(text, /第二卷/);
+    assert.doesNotMatch(text, /第一卷/);
+    assert.match(text, /正文改动/);
+    assert.match(text, /v1/);
+    assert.match(text, /v2/);
+    await chooseExport(sampleOrdinal);
+    await visible(changes);
+    assert.equal(await changes.getByRole("listitem").count(), 2);
+    assert.match(await changes.innerText(), /仅基准稿/);
+    assert.doesNotMatch(await changes.innerText(), /顺序变化/);
+    const panel = exportPanel().getByRole("region", { name: "交付稿对比" });
+    assert.match(await panel.innerText(), /基准稿.*全书 2 章/);
+    assert.match(await panel.innerText(), /选中稿.*选章 1 章/);
+    assert(await changes.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    }), "切换交付稿后应能直接看到差异");
+    const screenshot = await capture("export-comparison");
+    await button("结束对比", exportPanel()).click();
+    assert.equal(await changes.count(), 0);
+    await chooseExport(oldOrdinal);
+    return { oldOrdinal, latestOrdinal, sampleOrdinal, screenshot };
+  });
+
+  await check("从旧导出登记试读并保存两条独立反馈，同名章节按卷和历史版本区分", async () => {
+    await button("试读反馈", exportPanel()).click();
     const form = betaRead().getByRole("form", { name: "登记试读副本", exact: true });
     await form.getByRole("textbox", { name: /^试读读者/ }).fill(readerName);
     await button("登记试读副本", form).click();
@@ -393,6 +433,7 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     const projects = workspace.getByRole("region", { name: "工作空间项目" });
     await projects.getByRole("button", { name: new RegExp(projectName) }).click({ timeout: 90000 });
     await openOldExport();
+    await button("试读反馈", exportPanel()).click();
     const results = await lookup(readerName);
     assert.equal(manuscript(chapterId), wholeRevision);
     assert.equal(feedback(deferredTitle).chapter_id, null);
