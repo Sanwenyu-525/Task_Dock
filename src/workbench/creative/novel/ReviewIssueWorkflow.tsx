@@ -23,6 +23,7 @@ type Props = {
   navigateTo?: CreativeModuleProps["navigateTo"];
   onOpenManuscript?: (chapterId: string) => void;
   manuscriptChapterId?: string | null;
+  manuscriptHash?: string;
   manuscriptLabel?: string;
   onActivityChange?: (active: boolean) => void;
   onChanged?: (result: ReviewWorkflowActionResult) => Promise<void> | void;
@@ -84,7 +85,8 @@ function ReviewIssueWorkflowContent(props: Props) {
       {approved && <button type="button" className="novel-btn" disabled={navigationDisabled}
         onClick={() => compareCurrent(approved.chapterId, approved.revisionId)}>查看复核通过后的改动</button>}
       {canReview && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("manual_review")}>记录复核</button>}
-      {canReopen && !canReview && <button type="button" className="novel-btn" disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>}
+      {canReopen && !canReview && <button type="button" className={props.manuscriptHash ? "novel-btn-ghost" : "novel-btn"}
+        disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>}
       <button type="button" className="novel-btn-ghost" disabled={working || loading || Boolean(form)} onClick={() => void workflow.refresh()}>重新读取修订记录</button>
     </div>
     {canReopen && canReview && <details><summary>其他处理</summary>
@@ -92,7 +94,8 @@ function ReviewIssueWorkflowContent(props: Props) {
       <button type="button" className="novel-btn" disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>
     </details>}
     {actionError && !form && <p className="novel-field-error" aria-live="polite">{actionError}</p>}
-    {snapshot && <ReviewWorkflowHistory issueId={issue.id} entries={snapshot.entries} navigateTo={navigateTo} blocked={blocked || working || Boolean(form)} />}
+    {snapshot && <ReviewWorkflowHistory issueId={issue.id} entries={snapshot.entries} inManuscript={!!props.manuscriptHash}
+      navigateTo={navigateTo} blocked={blocked || working || Boolean(form)} />}
     {form && <ReviewWorkflowDialog projectId={props.projectId} issueId={issue.id} hasContinuitySourceMarker={issue.sourceDetail.startsWith("连续性发现：")}
       form={form} busy={working} checking={loading} blocked={archived || blocked} outdated={outdated}
       error={actionError || readError} onChange={workflow.update} onClose={workflow.close} onRefresh={() => void workflow.refresh()} onSubmit={() => void workflow.submit()} />}

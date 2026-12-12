@@ -21,6 +21,7 @@ export type ReviewWorkflowForm = {
 type Options = {
   projectId: string;
   issue: NovelReviewIssue;
+  manuscriptHash?: string;
   archived: boolean;
   blocked: boolean;
   onActivityChange?: (active: boolean) => void;
@@ -66,6 +67,14 @@ export function useReviewWorkflow(options: Options) {
       if (!current()) return null;
       if (!value || value.projectId !== projectId || value.issueId !== issue.id) throw new Error("未取得当前问题的修订与复核记录");
       const currentRevision = latest.current.issue.revision;
+      // 从正文进入时，只能复核作者刚刚在编辑器中核对过的稿件和问题。
+      const { manuscriptHash } = latest.current;
+      if (manuscriptHash && (value.currentEvidence?.chapterId !== latest.current.issue.chapterId ||
+          value.currentEvidence?.contentSha256 !== manuscriptHash ||
+          value.issueRevision !== (committedRef.current?.issueRevision ?? currentRevision))) {
+        if (formRef.current) setOutdated(true);
+        throw new Error("正文或问题已变化，请返回本章重新核对后再打开。");
+      }
       if (currentRevision !== undefined && value.issueRevision < currentRevision) {
         throw new Error("当前问题已更新，修订与复核记录尚未刷新，请重新读取");
       }

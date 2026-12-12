@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+
+/** 隔离长篇副本。只用 IPC 准备问题，修订、复核、换条和回查均从正文界面操作。 */
+export async function verifyManuscriptReview({ driver, query, openManuscript, button, visible, until, target }) {
+  const page = () => driver.page;
+  const call = (command, args) => driver.rpc(page(), command, { projectId: driver.evidence.projectId, ...args });
+  const dialog = name => page().getByRole('dialog', { name, exact: true });
+  const editor = () => page().getByRole('textbox', { name: target.title + '正文', exact: true });
+  const list = () => dialog('本章问题');
+  const review = () => dialog('本章修订与复核');
+  const bar = () => page().getByRole('group', { name: '本章逐条核对' });
+  const history = () => review().getByRole('region', { name: '修订与人工复核记录' });
+  const chapter = () => query('SELECT content FROM novel_chapters WHERE project_id=? AND id=?', target.id)[0].content;
+  const original = chapter();
+  const scope = '航海日志核对';
+  const title = scope + ' · 钟点';
+  const nextTitle = scope + ' · 灯色';
+  const quote = '值夜簿把钟声记成了五更。';
+  const nextQuote = '瞭望台挂着青色灯。';
+  const before = original + '\n' + quote + '\n' + nextQuote;
+  const failed = before.replace(quote, '值夜簿的钟点已模糊。');
+  const passed = before.replace(quote, '值夜簿写着四更，和船长的口述一致。');
+  const rejectedReason = '没有写清时辰，还不能通过。';
+  const acceptedReason = '已对照船长口述，四更的钟声前后一致。';
+  let issue, next;
+  const state = id => query('SELECT status FROM novel_review_issues WHERE project_id=? AND id=?', id)[0].status;
+  const events = () => query(`SELECT workflow_kind AS kind,workflow_context_json AS detail,reason
+    FROM novel_review_issue_history WHERE project_id=? AND issue_id=? AND workflow_kind IS NOT NULL ORDER BY rowid`, issue.id);
+  function verifyVersion(evidence, expected) {
+    assert.equal(evidence.chapterId, target.id);
+    assert.equal(evidence.contentSha256, createHash('sha256').update(expected).digest('hex'));
+    const row = query('SELECT content,revision_no FROM novel_manuscript_revisions WHERE project_id=? AND chapter_id=? AND id=?',
+      target.id, evidence.revisionId)[0];
+    assert.equal(row.content, expected);
+    assert.equal(row.revision_no, evidence.revisionNo);
+    return row.revision_no;
+  }
+  const selectIssues = async () => {
+    await button(page(), '本章问题').click();
+    await list().getByRole('textbox', { name: '搜索本章问题' }).fill(scope);
+  };
+  await driver.step('从正文开始修订，取消不留痕，确认后保留当前稿和原选区', async () => {
+    await page().setViewportSize({ width: 960, height: 780 });
+    const round = await call('novel_review_round_save', { draft: { name: scope } });
+    const add = (title, evidence, severity) => call('novel_review_issue_save', {
+      draft: { roundId: round.id, chapterId: target.id, title, evidence, severity },
+    });
+    issue = await add(title, quote, 'critical');
+    next = await add(nextTitle, nextQuote, 'medium');
+    await editor().fill(before);
+    await selectIssues();
+    await button(list(), '定位原文 ' + title + ' · ' + scope).click();
+    await button(bar(), '修订与复核').click();
+    await visible(review().getByText(title, { exact: true }));
+    const start = dialog('开始这条问题的修订');
+    await button(review(), '开始修订').click();
+    assert(await button(start, '确认开始修订').isDisabled());
+    await button(start, '取消').click();
+    assert.equal(state(issue.id), 'open');
+    assert.equal(events().length, 0);
+    await button(review(), '开始修订').click();
+    await start.getByRole('textbox', { name: '修订说明' }).fill('核对船长口述和钟点。');
+    await button(start, '确认开始修订').click();
+    await visible(history().getByText('核对船长口述和钟点。', { exact: true }));
+    assert.equal(state(issue.id), 'in_progress');
+    const version = verifyVersion(JSON.parse(events()[0].detail).before, before);
+    await button(review(), '返回正文').click();
+    await until(() => editor().evaluate((el, text) => document.activeElement === el &&
+      el.value.slice(el.selectionStart, el.selectionEnd) === text, quote), '修订前选区仍在');
+    return { issueId: issue.id, version, cancelledWithoutWrite: true, selectionRetained: true };
+  });
+
+  async function conclude(body, pass, reason) {
+    await editor().fill(body);
+    await button(bar(), '修订与复核').click();
+    await button(review(), '记录复核').click();
+    const form = dialog('记录人工复核');
+    await form.getByRole('combobox', { name: '复核结果' }).click();
+    await page().getByRole('option', { name: pass ? '通过并关闭问题' : '未通过，继续修订', exact: true }).click();
+    await form.getByRole('textbox', { name: '人工复核结论' }).fill(reason);
+    await button(form, pass ? '确认通过并关闭' : '保存未通过结论').click();
+    await visible(history().getByText(reason, { exact: true }));
+    assert.equal(chapter(), body);
+    const last = events().at(-1);
+    assert.equal(last.reason, reason);
+    const detail = JSON.parse(last.detail);
+    assert.equal(detail.outcome, pass ? 'passed' : 'failed');
+    return { before: verifyVersion(detail.before, before), after: verifyVersion(detail.after, body) };
+  }
+
+  await driver.step('未通过继续修订，人工通过后按原筛选进入下一条，核对三份原稿', async () => {
+    const rejected = await conclude(failed, false, rejectedReason);
+    assert.equal(state(issue.id), 'in_progress');
+    assert.equal(await button(review(), '继续下一条').count(), 0);
+    await button(review(), '返回正文').click();
+    const accepted = await conclude(passed, true, acceptedReason);
+    assert.equal(state(issue.id), 'fixed');
+    assert.equal(rejected.before, accepted.before);
+    assert.equal(new Set([accepted.before, rejected.after, accepted.after]).size, 3);
+    assert(await review().evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page().screenshot({ path: path.join(driver.runDir, 'manuscript-review-960.png') });
+    await button(review(), '继续下一条').click();
+    await until(() => editor().evaluate((el, text) => document.activeElement === el &&
+      el.value.slice(el.selectionStart, el.selectionEnd) === text, nextQuote), '定位原来的下一条问题');
+    assert.equal(state(next.id), 'open');
+    assert((await button(bar(), '本章问题').textContent()).includes('1/1'));
+    return { rejected, accepted, nextIssue: next.id, nextStatus: state(next.id) };
+  });
+
+  await driver.step('重启后从本章问题回查已关闭项，原结论、版本及正文均保留', async () => {
+    const restart = await driver.restart();
+    await openManuscript();
+    await visible(editor());
+    assert.equal(await editor().inputValue(), passed);
+    await selectIssues();
+    assert.equal(await list().getByRole('button', { name: /^打开问题 / }).count(), 1);
+    await list().getByRole('button', { name: /^全部 \d+$/ }).click();
+    await button(list(), '修订与复核 ' + title + ' · ' + scope).click();
+    await visible(history().getByText(rejectedReason, { exact: true }));
+    await visible(history().getByText(acceptedReason, { exact: true }));
+    assert.equal(events().length, 3);
+    assert.equal(state(issue.id), 'fixed');
+    await review().screenshot({ path: path.join(driver.runDir, 'manuscript-review-reopened.png') });
+    await button(review(), '返回问题列表').click();
+    assert.equal(await list().getByRole('textbox', { name: '搜索本章问题' }).inputValue(), scope);
+    assert.equal(await list().getByRole('button', { name: /^打开问题 / }).count(), 2);
+    await button(list(), '返回正文').click();
+    assert.equal(chapter(), passed);
+    return { ...restart, retained: events().length, status: state(issue.id), manuscriptVerified: true };
+  });
+}

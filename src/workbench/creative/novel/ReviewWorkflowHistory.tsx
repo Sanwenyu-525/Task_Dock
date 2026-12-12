@@ -5,16 +5,18 @@ import type { ReviewWorkflowEntry } from "./reviewWorkflowIpc";
 
 const KIND_LABELS = { revision_started: "开始修订", manual_review_passed: "人工复核", manual_review_failed: "人工复核", reopened: "重新打开" };
 
-export function ReviewWorkflowHistory({ issueId, entries, navigateTo, blocked }: {
+export function ReviewWorkflowHistory({ issueId, entries, navigateTo, blocked, inManuscript }: {
   issueId: string;
   entries: ReviewWorkflowEntry[];
   navigateTo?: CreativeModuleProps["navigateTo"];
   blocked: boolean;
+  inManuscript?: boolean;
 }) {
   if (!entries.length) return null;
+  const rows = inManuscript ? [...entries].reverse() : entries;
   return <section className="novel-review-history" aria-label="修订与人工复核记录">
-    <h5>修订与人工复核记录（{entries.length}）</h5>
-    <ol>{entries.map(entry => {
+    <h5>修订与人工复核记录（{entries.length}）{inManuscript && entries.length > 1 && " · 最新在前"}</h5>
+    <ol>{rows.map(entry => {
       const { context } = entry;
       const before = context.before;
       const after = context.after;
@@ -38,7 +40,8 @@ export function ReviewWorkflowHistory({ issueId, entries, navigateTo, blocked }:
           onClick={() => navigateTo({ moduleId: "revisions", chapterId: before.chapterId,
             comparison: { beforeId: before.revisionId, afterId: after.revisionId }, returnTo: { moduleId: "review", issueId } })}>
           查看修订前后差异
-        </button> : before && after ? <p className="novel-meta">{comparable ? "当前无法打开版本对比，历史结论仍保留。" : "相关快照无法对比，人工结论与版本记录仍保留。"}</p> : null}
+        </button> : before && after ? <p className="novel-meta">{!comparable ? "相关快照无法对比，人工结论与版本记录仍保留。"
+          : inManuscript ? "可在审校问题详情中查看修订前后差异。" : "当前无法打开版本对比，历史结论仍保留。"}</p> : null}
       </li>;
     })}</ol>
   </section>;

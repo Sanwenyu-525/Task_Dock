@@ -20,7 +20,7 @@ export function chapterIssueResults(issues: NovelReviewIssue[], { onlyOpen, quer
 }
 
 export function ManuscriptIssuesDialog({
-  chapterTitle, issues, loading, error, onRetry, onClose, onOpen, onLocate, lookup, opening, readOnly, resume,
+  chapterTitle, issues, loading, error, onRetry, onClose, onOpen, onLocate, onWorkflow, lookup, opening, readOnly, resume,
 }: {
   chapterTitle: string;
   issues: NovelReviewIssue[];
@@ -30,6 +30,7 @@ export function ManuscriptIssuesDialog({
   onClose: () => void;
   onOpen: (issueId: string) => void;
   onLocate?: (issue: NovelReviewIssue, filter: IssueFilter) => void;
+  onWorkflow?: (issue: NovelReviewIssue, filter: IssueFilter) => void;
   resume?: { id: string; filter: IssueFilter } | null;
   lookup?: ReactNode;
   opening: boolean;
@@ -108,6 +109,12 @@ export function ManuscriptIssuesDialog({
                 ref={button => focusRow(button, issue.id)}
                 disabled={opening} onClick={() => { restoreFocus.current = issue.id; onLocate(issue, { onlyOpen, query }); }}>
                 定位原文
+              </button>}
+              {onWorkflow && <button type="button" className="btn sm novel-manuscript-issues-workflow"
+                aria-label={`修订与复核 ${issue.title} · ${issue.roundName}`}
+                data-tip={`修订与复核 · ${issue.title} · ${issue.roundName}`}
+                disabled={opening} onClick={() => onWorkflow(issue, { onlyOpen, query })}>
+                修订与复核
               </button>}
             </li>)}
           </ul>}

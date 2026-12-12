@@ -40,7 +40,7 @@
 
 .novel-manuscript-issues-list {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   max-block-size: 54vh;
   overflow-y: auto;
   list-style: none;
@@ -66,6 +66,37 @@
 
 .novel-manuscript-issues-locate {
   margin-inline: var(--space-2);
+}
+
+.novel-manuscript-issues-workflow {
+  grid-column: 3;
+  margin-inline-end: var(--space-2);
+}
+
+.novel-ms-review :is(h4, h5, p) {
+  margin: 0;
+}
+
+.novel-ms-review .novel-rv-evidence {
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.novel-ms-review .novel-review-history ol {
+  max-block-size: 26vh;
+  overflow-y: auto;
+  padding-inline-start: 0;
+}
+
+.novel-ms-review .novel-review-history li,
+.novel-ms-review .novel-review-history h5 {
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.novel-ms-review .novel-review-history li + li {
+  border-block-start: 1px solid var(--color-border-subtle);
+  padding-block-start: var(--space-2);
 }
 
 .novel-manuscript-issues-list li + li {

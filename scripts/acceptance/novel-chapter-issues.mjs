@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { verifyManuscriptReview } from './novel-manuscript-review.mjs';
 
 /** 仅在隔离副本上追加跨轮次、跨章和已关闭记录。找回问题及往返均走正文界面。 */
 export async function verifyChapterIssues({ driver, query, openManuscript, button, visible, until, target,
@@ -237,4 +238,5 @@ export async function verifyChapterIssues({ driver, query, openManuscript, butto
     await until(() => chapter() === original, '恢复隔离副本的测试原稿');
     return { last: edited.lastIndexOf(repeated), unchangedStatuses: statuses.length, filtersCleared: true };
   });
+  await verifyManuscriptReview({ driver, query, openManuscript, button, visible, until, target });
 }

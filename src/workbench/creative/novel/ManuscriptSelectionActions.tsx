@@ -7,6 +7,7 @@ import type { ChapterResearchAnchor } from "./chapterResearchManuscript";
 import { ManuscriptChapterFind } from "./ManuscriptChapterFind";
 import { chapterIssueResults, ManuscriptIssuesDialog, type IssueFilter } from "./ManuscriptIssuesDialog";
 import { IssueStepButtons, ManuscriptIssueStepper } from "./ManuscriptIssueStepper";
+import { ManuscriptIssueReview } from "./ManuscriptIssueReview";
 import { ManuscriptReviewDialog } from "./ManuscriptReviewDialog";
 import { ReviewEvidenceMatches } from "./ReviewEvidenceLookup";
 import { findReviewEvidence, type ReviewEvidenceMatch } from "./reviewEvidenceLocation";
@@ -34,6 +35,7 @@ interface Props {
 }
 
 type Selection = { anchor: ChapterResearchAnchor; manuscript: string; chapter: Chapter };
+type IssuePosition = { id: string; filter: IssueFilter };
 
 export function ManuscriptSelectionActions(props: Props) {
   const { chapter, editor, draft, disabled, readOnly, emptyGuide, onNotice, onResume, onOpenIssue } = props;
@@ -84,7 +86,12 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(false);
   const [showing, setShowing] = useState(true);
-  const [cursor, setCursor] = useState<{ id: string; filter: IssueFilter } | null>(null);
+  const [cursor, setCursor] = useState<IssuePosition | null>(null);
+  const [review, setReview] = useState<{
+    issue: NovelReviewIssue; filter: IssueFilter; next?: NovelReviewIssue;
+  } | null>(null);
+  const [listPosition, setListPosition] = useState<IssuePosition | null>(null);
+  const pendingNext = useRef<IssuePosition | null>(null);
   const [lookup, setLookup] = useState<{
     issue: NovelReviewIssue; text: string; filter: IssueFilter; found: ReturnType<typeof findReviewEvidence>;
   } | null>(null);
@@ -94,12 +101,12 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
   const index = useMemo(() => sequence.findIndex(row => row.id === current), [sequence, current]);
   const active = useRef(false);
   const refresh = () => setAttempt(n => n + 1);
-  useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, refresh, loading || opening);
+  useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, refresh, loading || opening || !!review);
 
   // 外部关闭、移章或删除问题后，不能用原序号指向另一条，也不应再后台读取。
   useEffect(() => {
-    if (!showing && !loading && (index < 0 || !onLocateIssue)) onEnd();
-  }, [showing, loading, index, onLocateIssue, onEnd]);
+    if (!review && !showing && !loading && (index < 0 || !onLocateIssue)) onEnd();
+  }, [review, showing, loading, index, onLocateIssue, onEnd]);
 
   useEffect(() => {
     let current = true;
@@ -145,6 +152,7 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
     }
     onLocateIssue(id, issue.id);
     setLookup(null);
+    setListPosition(null);
     setCursor({ id: issue.id, filter });
     setShowing(false);
     onResume({ start: match.start, end: match.end, text: text.slice(match.start, match.end) });
@@ -167,22 +175,58 @@ function ChapterIssues({ chapter, readOnly, disabled, flush, editor, draft, onLo
   }
 
   function close(end = false) {
+    pendingNext.current = null;
+    setListPosition(null);
     if (end || !cursor) onEnd();
     else { setShowing(false); setLookup(null); setError(""); }
     if (editor.current) onResume();
   }
 
+  function openReview(issue: NovelReviewIssue, filter: IssueFilter) {
+    if (loading || opening || disabled) return;
+    const rows = chapterIssueResults(issues, filter).results;
+    const at = rows.findIndex(row => row.id === issue.id);
+    if (at < 0) return;
+    setReview({ issue, filter, next: onLocateIssue ? rows[at + 1] : undefined });
+  }
+
+  // 关闭问题后列表会重排。先按原筛选重读，只定位作者点“继续”时指定的下一条。
+  useEffect(() => {
+    const target = pendingNext.current;
+    if (!target || loading) return;
+    pendingNext.current = null;
+    if (error) return;
+    const next = chapterIssueResults(issues, target.filter).results.find(row => row.id === target.id);
+    if (next && onLocateIssue && !disabled) find(next, target.filter);
+    else setError("下一条已不在当前结果中，请重新选择。");
+  });
+
+  if (review) return <ManuscriptIssueReview issue={review.issue} chapterTitle={chapter.title} draft={draft}
+    flush={flush} archived={readOnly} next={review.next} onClose={destination => {
+      setReview(null);
+      setLoading(true);
+      refresh();
+      if (destination === "editor") { close(); return; }
+      const next = destination === "next" && review.next;
+      const position = { id: next ? next.id : review.issue.id, filter: review.filter };
+      pendingNext.current = next ? position : null;
+      setListPosition(position);
+      setShowing(true);
+    }} />;
+
   if (!showing) {
     const show = () => { setLoading(true); setShowing(true); refresh(); };
-    if (index < 0 || !onLocateIssue) return null;
+    if (index < 0 || !onLocateIssue || !cursor) return null;
     return <ManuscriptIssueStepper current={sequence[index]} index={index} total={sequence.length}
       previous={sequence[index - 1] ?? null} next={sequence[index + 1] ?? null}
-      disabled={disabled || loading} onSelect={step} onShow={show} onEnd={() => close(true)} />;
+      disabled={disabled || loading || opening} onSelect={step} onShow={show} onEnd={() => close(true)}
+      onWorkflow={() => openReview(sequence[index], cursor.filter)} />;
   }
 
   return <ManuscriptIssuesDialog chapterTitle={chapter.title} issues={issues} readOnly={readOnly}
     loading={loading} error={error} onRetry={refresh} onClose={() => close()} onOpen={open} opening={opening}
-    resume={lookup ? { id: lookup.issue.id, filter: lookup.filter } : cursor}
+    resume={lookup ? { id: lookup.issue.id, filter: lookup.filter } : listPosition ?? cursor}
+    onWorkflow={openReview}
     onLocate={onLocateIssue ? find : undefined}
     lookup={lookup && <div className="novel-review-reference-content">
       <strong className="novel-manuscript-issues-text">{lookup.issue.title} · {lookup.issue.roundName}</strong>

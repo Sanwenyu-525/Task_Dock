@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, FilePenLine, X } from "lucide-react";
 import type { NovelReviewIssue } from "./revisionsReview";
 import "./reviewReferenceList.css";
 
@@ -11,6 +11,7 @@ interface Props {
   disabled: boolean;
   onSelect: (id: string) => void;
   onShow: () => void;
+  onWorkflow?: () => void;
   onEnd: () => void;
 }
 
@@ -33,7 +34,7 @@ export function IssueStepButtons({ previous, next, disabled, onSelect, showLabel
 }
 
 export function ManuscriptIssueStepper({
-  current, previous, next, index, total, disabled, onSelect, onShow, onEnd,
+  current, previous, next, index, total, disabled, onSelect, onShow, onWorkflow, onEnd,
 }: Props) {
   const progress = `${index + 1}/${total}`;
   const description = `${progress} · ${current.title} · 审校轮次 ${current.roundName}`;
@@ -45,6 +46,11 @@ export function ManuscriptIssueStepper({
         <span className="novel-manuscript-issue-title">{current.title}</span>
       </button>
       <IssueStepButtons previous={previous} next={next} disabled={disabled} onSelect={onSelect} />
+      {onWorkflow && <button type="button" className="icon-btn" aria-label="修订与复核"
+        data-tip={`修订与复核 · ${current.title} · ${current.roundName}`}
+        disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={onWorkflow}>
+        <FilePenLine size={15} aria-hidden="true" />
+      </button>}
       <button type="button" className="icon-btn" aria-label="结束本章核对" data-tip="结束本章核对"
         disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={onEnd}>
         <X size={15} aria-hidden="true" />
