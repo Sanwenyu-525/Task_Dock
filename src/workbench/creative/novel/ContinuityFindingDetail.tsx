@@ -165,6 +165,12 @@ export function ContinuityFindingDetail({ finding, filtered, archived, busy, onS
       <p className="novel-cnt-explanation">{finding.explanation}</p>
       <ContinuityObservationHistory key={`${finding.projectId}:${finding.id}`} finding={finding}
         revealObservationId={reveal?.observationId}
+        onCompare={!busy && !writeBlocked && !navigationUnavailable && navigateTo
+          ? (chapterId, observationId, revisionId) => navigateTo({
+              moduleId: "revisions", chapterId, comparison: { beforeId: revisionId, afterId: null },
+              returnTo: { moduleId: "continuity", findingId: finding.id, observationId },
+            })
+          : undefined}
         onOpenCurrentChapter={busy || writeBlocked || navigationUnavailable ? undefined : onOpenChapter}
         chapters={navigationUnavailable ? undefined : chapters} scenes={navigationUnavailable ? undefined : scenes} />
 

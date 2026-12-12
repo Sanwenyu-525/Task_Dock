@@ -80,6 +80,23 @@ describe("修订跨模块导航", () => {
     expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "review", issueId: "issue-1" });
   });
 
+  it("从连续性复查指定旧快照，与当前正文对比后返回同一次观察", async () => {
+    const p = props({ navigateTo: vi.fn() });
+    const returnTo = { moduleId: "continuity" as const, findingId: "finding", observationId: "old-observation" };
+    api.novelManuscriptRevisionList.mockResolvedValue({
+      ...revisionListFixture(), revisions: [revisionFixture({ id: "latest" }), revisionFixture({ id: "checked" })],
+    });
+    api.novelManuscriptRevisionDiff.mockResolvedValue({
+      from: {}, to: {}, stats: { equal: 0, added: 0, removed: 0, changed: 0 }, lines: [],
+    });
+    render(<RevisionPanel {...p} navigationRequest={{ id: "history-compare", createdAt: Date.now(), target: {
+      moduleId: "revisions", chapterId: "ch1", comparison: { beforeId: "checked", afterId: null }, returnTo,
+    } }} />);
+    await waitFor(() => expect(api.novelManuscriptRevisionDiff).toHaveBeenLastCalledWith("p1", "ch1", "checked", null));
+    fireEvent.click(await screen.findByRole("button", { name: "返回连续性发现" }));
+    expect(p.navigateTo).toHaveBeenCalledWith(returnTo);
+  });
+
   it("指定快照已经删除时提示原对比不可用，不从其他版本补齐", async () => {
     const p = props();
     const onNavigationConsumed = vi.fn();

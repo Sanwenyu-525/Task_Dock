@@ -13,10 +13,10 @@ function diff(value="新差异"):NovelRevisionDiff {
 }
 beforeEach(()=>{
   vi.resetAllMocks();
-  api.novelChapterList.mockImplementation((project:string)=>Promise.resolve({chapters:[{id:`c-${project}`,projectId:project,title:project}]}));
+  api.novelChapterList.mockImplementation((project:string)=>Promise.resolve({chapters:[{id:`c-${project}`,projectId:project,title:project,volumeId:null,sortOrder:0,createdAt:"2026-12-06"}]}));
   api.novelVolumeList.mockResolvedValue({volumes:[]});api.novelReviewSnapshot.mockResolvedValue({rounds:[],issues:[],history:[],summary:{}});
-  api.novelManuscriptRevisionList.mockImplementation((_:string,chapter:string)=>Promise.resolve({
-    chapter:{...revisionListFixture().chapter,id:chapter},revisions:[revisionFixture({id:`r-${chapter}`,chapterId:chapter})],
+  api.novelManuscriptRevisionList.mockImplementation((projectId:string,chapter:string)=>Promise.resolve({
+    chapter:{...revisionListFixture().chapter,id:chapter},revisions:[revisionFixture({id:`r-${chapter}`,chapterId:chapter,projectId})],
   }));
   api.novelManuscriptRevisionDiff.mockResolvedValue(diff());
 });afterEach(cleanup);

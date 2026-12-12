@@ -118,7 +118,7 @@ export type CreativeNavigationTarget =
   | ArcNodeReturnTarget
   | PresentationReturnTarget
   | { moduleId: "revisions"; chapterId: string; returnTo?: ManuscriptReturnTarget;
-      comparison?: { beforeId: string; afterId: string } }
+      comparison?: { beforeId: string; afterId: string | null } }
   | { moduleId: "publish"; exportId: string; betaReadFeedbackId: string }
   | { moduleId: "manuscript"; chapterId: string; returnTo: ManuscriptReturnTarget }
   | ({ moduleId: "threads"; returnTo?: ContinuityFindingTarget } & (

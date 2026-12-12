@@ -30,7 +30,7 @@ export function useRevisionChapterNavigation({ projectId, navigationRequest, onN
   const [consumedNavigationId, setConsumedNavigationId] = useState<string | null>(null);
   const [manuscriptReturn, setManuscriptReturn] = useState<ManuscriptIssueReturnContext | null>(null);
   const comparisonRef = useRef<HTMLElement>(null);
-  const comparisonFocus = useRef<{ requestId: string; projectId: string; chapterId: string; beforeId: string; afterId: string } | null>(null);
+  const comparisonFocus = useRef<{ requestId: string; projectId: string; chapterId: string; beforeId: string; afterId: string | null } | null>(null);
 
   useEffect(() => { setCollapsedVolumes(new Set()); setChapterQuery(""); }, [projectId]);
   useEffect(() => {
@@ -64,7 +64,7 @@ export function useRevisionChapterNavigation({ projectId, navigationRequest, onN
       if (!list) return;
       const hasVersion = (id: string) => list.revisions.some(row => row.id === id &&
         row.projectId === projectId && row.chapterId === chapter.id);
-      if (!hasVersion(comparison.beforeId) || !hasVersion(comparison.afterId)) {
+      if (!hasVersion(comparison.beforeId) || (comparison.afterId !== null && !hasVersion(comparison.afterId))) {
         onNotice("info", "复核记录中的版本已不可用，无法打开原对比。");
         consume(); return;
       }
