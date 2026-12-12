@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreativeNavigationRequest } from "../types";
 import { issue, props, round, snapshotOf } from "./reviewCliFixtures";
@@ -15,6 +16,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { ReviewPanel } from "./ReviewPanel";
+import { ReviewRiskSummary } from "./ReviewRiskSummary";
 
 function request(issueId = "issue-2", createdAt = Date.now()): CreativeNavigationRequest {
   return { id: "review-nav-1", createdAt, target: { moduleId: "review", issueId } };
@@ -34,6 +36,39 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("审校问题一次性定位", () => {
+  it("关闭中间项后按原下一条的身份继续，遇到插队、草稿或目标消失不误跳", () => {
+    const second = { ...round, id: "r2", roundNo: 2 };
+    const first = issue({ id: "first", severity: "critical" });
+    const current = issue({ id: "current" });
+    const next = issue({ id: "next", roundId: second.id, severity: "low", title: "校对地名" });
+    const inserted = issue({ id: "inserted", severity: "medium" });
+    const closed = { ...current, status: "fixed" as const };
+    const locate = vi.fn();
+    function Panel({ items, blocked = false }: { items: typeof first[]; blocked?: boolean }) {
+      const [selected, select] = useState(first.id);
+      return <ReviewRiskSummary snapshot={snapshotOf([round, second], items)} projectId="p1"
+        selectedIssueId={selected} blocked={blocked}
+        onLocate={(item, parent) => { select(item.id); locate(item, parent); }} />;
+    }
+    const original = [first, current, next];
+    const view = render(<Panel items={original} />);
+    fireEvent.click(screen.getByRole("button", { name: "查看未关闭问题" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一条未关闭问题" }));
+    const saved = [first, closed, inserted, next];
+    view.rerender(<Panel items={saved} blocked />);
+    const resume = () => screen.getByRole<HTMLButtonElement>("button", { name: "继续处理下一条" });
+    expect(resume().disabled).toBe(true);
+    expect(locate).toHaveBeenCalledTimes(2);
+    view.rerender(<Panel items={saved} />);
+    expect(resume().getAttribute("data-tip")).toContain(next.title);
+    fireEvent.click(resume());
+    expect(locate).toHaveBeenLastCalledWith(next, second);
+    fireEvent.click(screen.getByRole("button", { name: "上一条未关闭问题" }));
+    view.rerender(<Panel items={[first, closed, { ...inserted, status: "false_positive" }]} />);
+    expect(screen.queryByRole("button", { name: "继续处理下一条" })).toBeNull();
+    expect(screen.getByRole("button", { name: "查看未关闭问题" })).toBeTruthy();
+  });
+
   it("跨轮次逐项查看未关闭问题，按严重程度覆盖普通和低风险，跳过已关闭项", async () => {
     const second = { ...round, id: "r2", roundNo: 2, name: "第二轮" };
     api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round, second], [
