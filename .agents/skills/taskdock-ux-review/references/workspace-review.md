@@ -35,6 +35,23 @@
 | 表单、菜单与弹层 | 比较同一控件的悬停、键盘焦点、选中和禁用状态。打开嵌套菜单后逐次按 Esc，看每次关闭哪一层、焦点回到哪里。用隔离样例核对重复提交、连续反馈和实际变更的对象。 |
 | 空间受限 | 保持外窗大小，展开侧栏与检查器，再换成长名称。看按钮、选中项、警告和键盘焦点在内容区收窄后是否仍可见。检查横向滚动发生在哪一层。 |
 
+## 局部遮挡检查
+
+视口变窄、切换侧栏或展开操作后，比较同排操作的相邻边缘。检查长列表时，分别看开头、中段和末段的完整条目，核对标题、说明、图标与操作的实际位置。发现差异时，找出从哪一项或哪种布局开始发生。
+
+在项目 Playwright 脚本中，把同一操作组的按钮或同一条目中应分开的文字块交给[只读测量函数](../scripts/measure-overlaps.mjs)。以下示例以仓库根为工作目录，`toolbar` 和 `row` 是已定位的操作组和条目。选择器按实际 DOM 调整。
+
+```js
+import { pathToFileURL } from "node:url";
+
+const probe = pathToFileURL(".agents/skills/taskdock-ux-review/scripts/measure-overlaps.mjs");
+const { measureOverlaps } = await import(probe.href);
+const actions = await toolbar.getByRole("button").evaluateAll(measureOverlaps);
+const labels = await row.locator("h3, p").evaluateAll(measureOverlaps);
+```
+
+先核对参与测量的元素数量。交集用原定位结果的下标和 CSS 像素标记。回到截图核实文字是否被压住，控件再检查命中位置与实际输入结果。留意边框共用、刻意叠放、滚动裁切和过渡中的临时位置。只生成了截图或测了外框的区域，注明局部仍待核查。
+
 ## 从画面选择样式改动
 
 先看整页，再看局部。指出用户第一眼会被什么吸引、沿哪条对齐线找到下一项、哪些元素打断了这条阅读路径。把视觉建议落在可观察的效果上，注明依据来自项目约定、同类页面还是设计判断。
