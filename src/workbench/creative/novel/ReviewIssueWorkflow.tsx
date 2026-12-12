@@ -1,6 +1,7 @@
 import type { CreativeModuleProps } from "../types";
 import type { NovelReviewIssue } from "./revisionsReview";
 import type { ReviewWorkflowActionResult, ReviewVerificationState } from "./reviewWorkflowIpc";
+import { activeRevisionBaseline } from "./reviewWorkflowComparison";
 import { ReviewWorkflowDialog } from "./ReviewWorkflowDialog";
 import { ReviewWorkflowHistory } from "./ReviewWorkflowHistory";
 import { useReviewWorkflow, workflowAllows } from "./useReviewWorkflow";
@@ -44,6 +45,13 @@ function ReviewIssueWorkflowContent(props: Props) {
   const hasBinding = issue.projectId === props.projectId && !!availableChapterId
     && availableChapterId === issue.chapterId && !!beforeId && beforeId.trim() !== "";
   const hasVersion = issue.revisionNo != null && Number.isInteger(issue.revisionNo) && issue.revisionNo > 0;
+  const baseline = navigateTo && issue.projectId === props.projectId && !readError && !committed
+    ? activeRevisionBaseline(snapshot, issue, availableChapterId) : null;
+  const sameBinding = baseline !== null && baseline.revisionId === beforeId;
+  const compareCurrent = (chapterId: string, beforeId: string) => navigateTo?.({
+    moduleId: "revisions", chapterId, comparison: { beforeId, afterId: null },
+    returnTo: { moduleId: "review", issueId: issue.id },
+  });
   const canStart = snapshot && workflowAllows(snapshot, "start");
   const canReview = snapshot && workflowAllows(snapshot, "manual_review");
   const canReopen = snapshot && workflowAllows(snapshot, "reopen");
@@ -59,16 +67,18 @@ function ReviewIssueWorkflowContent(props: Props) {
     </>}
     {committed && <p role="status">本次操作已保存，正在等待最新记录；请重新读取核验，不必重复提交。</p>}
     {archived && <p className="novel-meta">项目已归档，修订与复核只读，历史版本和人工结论仍可查看。</p>}
-    {navigateTo && hasBinding && !hasVersion && <p className="novel-meta">绑定版本信息缺失，无法与当前正文对比。</p>}
+    {baseline && <p className="novel-meta">第 {snapshot?.activeCycleNo} 轮修订基准为第 {baseline.revisionNo} 版{sameBinding && "（也是问题绑定版）"}，可与当前正文对比。</p>}
+    {navigateTo && hasBinding && !sameBinding && !hasVersion && <p className="novel-meta">绑定版本信息缺失，无法与当前正文对比。</p>}
     <div className="novel-form-actions">
       {canStart && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("start")}>开始修订</button>}
       {onOpenManuscript && <button type="button" className="novel-btn" disabled={navigationDisabled || !chapterId}
         onClick={() => { if (chapterId) onOpenManuscript(chapterId); }}>{manuscriptLabel}</button>}
-      {navigateTo && hasBinding && hasVersion && <button type="button" className="novel-btn-ghost" disabled={navigationDisabled}
-        onClick={() => navigateTo({ moduleId: "revisions", chapterId: availableChapterId,
-          comparison: { beforeId, afterId: null }, returnTo: { moduleId: "review", issueId: issue.id } })}>
+      {navigateTo && hasBinding && !sameBinding && hasVersion && <button type="button" className="novel-btn-ghost" disabled={navigationDisabled}
+        onClick={() => compareCurrent(availableChapterId, beforeId)}>
         对比第 {issue.revisionNo} 版与当前正文
       </button>}
+      {baseline && <button type="button" className="novel-btn" disabled={navigationDisabled}
+        onClick={() => compareCurrent(baseline.chapterId, baseline.revisionId)}>查看本轮修订差异</button>}
       {canReview && <button type="button" className="novel-btn novel-btn-primary" disabled={disabled} onClick={() => workflow.open("manual_review")}>记录复核</button>}
       {canReopen && !canReview && <button type="button" className="novel-btn" disabled={disabled} onClick={() => workflow.open("reopen")}>重新打开问题</button>}
       <button type="button" className="novel-btn-ghost" disabled={working || loading || Boolean(form)} onClick={() => void workflow.refresh()}>重新读取修订记录</button>

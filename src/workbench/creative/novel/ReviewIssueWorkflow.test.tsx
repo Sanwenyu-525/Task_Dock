@@ -63,6 +63,34 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("重新修订只取活动轮次的开始记录，基准与绑定版相同时只展示一个对比入口", async () => {
+  const start = workflowEntry("revision_started");
+  const before = { ...workflowBefore, revisionId: "second-start", revisionNo: 4 };
+  current = workflowSnapshot({ issueStatus: "in_progress", activeCycleNo: 2, currentCycleNo: 2,
+    verificationState: "failed", entries: [start,
+      { ...start, id: "start-2", context: { ...start.context, cycleNo: 2, before } },
+      workflowEntry("manual_review_failed", { context: { ...workflowEntry("manual_review_failed").context, cycleNo: 2, before } }),
+    ] });
+  const p = { ...props(), archived: true, issue: issue({ status: "in_progress", revisionId: before.revisionId, revisionNo: 4 }) };
+  render(<ReviewIssueWorkflow {...p} />);
+  const compare = await screen.findByRole("button", { name: "查看本轮修订差异" });
+  expect(screen.getByText(/第 2 轮修订基准为第 4 版（也是问题绑定版）/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "对比第 4 版与当前正文" })).toBeNull();
+  fireEvent.click(compare);
+  expect(p.navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "revisions", chapterId: "ch1",
+    comparison: { beforeId: "second-start", afterId: null }, returnTo: { moduleId: "review", issueId: p.issue.id } });
+});
+
+it.each(["快照失效", "章节改绑", "问题已更新", "没有本轮开始记录"])("%s 时不回退到其他基准", async reason => {
+  current = workflowSnapshot({ issueStatus: "in_progress", activeCycleNo: 1, currentCycleNo: 1,
+    issueRevision: reason === "问题已更新" ? 2 : 1, verificationState: "in_progress",
+    entries: reason === "没有本轮开始记录" ? [] : [workflowEntry("revision_started", { beforeAvailable: reason !== "快照失效" })] });
+  render(<ReviewIssueWorkflow {...props()} issue={issue({ status: "in_progress" })}
+    manuscriptChapterId={reason === "章节改绑" ? "other" : "ch1"} />);
+  await screen.findByText("修订中，待人工复核");
+  expect(screen.queryByRole("button", { name: "查看本轮修订差异" })).toBeNull();
+});
+
 it("正在填写修订记录时不能从绑定版本离开", async () => {
   const p = props();
   render(<ReviewIssueWorkflow {...p} manuscriptChapterId="ch1" issue={issue({ revisionId: "r1", revisionNo: 1 })} />);

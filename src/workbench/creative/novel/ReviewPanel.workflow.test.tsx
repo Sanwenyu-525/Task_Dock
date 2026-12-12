@@ -64,6 +64,10 @@ it("实际问题页开始修订、精确正文回跳、人工通过后保留筛�
   render(<ReviewPanel {...p} navigationRequest={{ id: "return-issue", createdAt: Date.now(), target: { moduleId: "review", issueId: "issue-1" } }} />);
   const review = await screen.findByRole<HTMLButtonElement>("button", { name: "记录复核" });
   await waitFor(() => expect(review.disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "查看本轮修订差异" }));
+  expect(p.navigateTo).toHaveBeenLastCalledWith({ moduleId: "revisions", chapterId: "ch1",
+    comparison: { beforeId: "before-1", afterId: null }, returnTo: { moduleId: "review", issueId: "issue-1" } });
+  expect(workflow.novelReviewWorkflowReview).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("搜索问题标题、描述或证据"), { target: { value: "灯的颜色" } });
   fireEvent.click(review);
   dialog = within(screen.getByRole("dialog", { name: "记录人工复核" }));
@@ -77,6 +81,7 @@ it("实际问题页开始修订、精确正文回跳、人工通过后保留筛�
   expect(within(screen.getByRole("group", { name: "问题状态筛选" })).getByRole("button", { name: "全部" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByLabelText<HTMLInputElement>("搜索问题标题、描述或证据").value).toBe("灯的颜色");
   const history = within(screen.getByRole("region", { name: "修订与人工复核记录" }));
+  expect(screen.queryByRole("button", { name: "查看本轮修订差异" })).toBeNull();
   const entry = within(history.getByText(conclusion).closest("li")!);
   fireEvent.click(entry.getByRole("button", { name: "查看修订前后差异" }));
   expect(p.navigateTo).toHaveBeenLastCalledWith({ moduleId: "revisions", chapterId: "ch1", comparison: { beforeId: "before-1", afterId: "after-2" }, returnTo: { moduleId: "review", issueId: "issue-1" } });
