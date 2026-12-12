@@ -27,6 +27,7 @@ import {
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import { ReviewIssueRevisionPicker } from "./ReviewIssueRevisionPicker";
+import { ReviewIssueActions } from "./ReviewIssueActions";
 import { ReviewRiskSummary } from "./ReviewRiskSummary";
 import { useReviewNavigation } from "./useReviewNavigation";
 import { useReviewData } from "./useReviewData";
@@ -950,10 +951,8 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     : undefined
                 }
                 actions={
-                  selectedIssue && !issueEditing && !archived ? (
-                    <button type="button" className="novel-btn" disabled={busy} onClick={startEditIssue}>
-                      编辑问题
-                    </button>
+                  selectedIssue && !issueEditing ? (
+                    <ReviewIssueActions archived={archived} busy={busy} onEdit={startEditIssue} />
                   ) : undefined
                 }
                 bodyClassName="novel-rv-detail-body"

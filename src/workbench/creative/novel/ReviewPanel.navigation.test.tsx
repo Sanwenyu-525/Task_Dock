@@ -36,6 +36,44 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("审校问题一次性定位", () => {
+  it.each([false, true])("从详情返回原问题行，保留筛选与阅读位置（归档 %s）", async archived => {
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [
+      issue(), issue({ id: "other", title: "灯的颜色不一致", severity: "medium" }),
+    ]));
+    render(<ReviewPanel {...props({ archived })} />);
+    const search = await screen.findByLabelText<HTMLInputElement>("搜索问题标题、描述或证据");
+    fireEvent.change(search, { target: { value: "灯的颜色" } });
+    const rows = screen.getAllByRole("button", { name: "审校问题 灯的颜色不一致" });
+    fireEvent.click(rows[1]);
+    const list = document.querySelector<HTMLElement>(".novel-rv-list-body")!;
+    const column = document.querySelector<HTMLElement>(".novel-rv-issue-column")!;
+    for (const area of [list, column]) {
+      area.style.overflowY = "auto";
+      Object.defineProperties(area, { clientHeight: { value: 200 }, scrollHeight: { value: 900 } });
+    }
+    column.scrollTop = 400;
+    vi.spyOn(column, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 200));
+    vi.spyOn(list, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 100 - column.scrollTop, 300, 200));
+    vi.spyOn(rows[1], "getBoundingClientRect").mockImplementation(() =>
+      new DOMRect(0, 600 - column.scrollTop - list.scrollTop, 300, 60));
+    const detail = document.querySelector<HTMLElement>(".novel-rv-detail-body")!;
+    detail.scrollTop = 123;
+    const back = screen.getByRole("button", { name: "返回问题列表" });
+    back.focus();
+    fireEvent.click(back);
+    expect(document.activeElement).toBe(rows[1]);
+    expect(list.scrollTop).toBe(360);
+    expect(column.scrollTop).toBe(140);
+    expect(rows[1].getAttribute("aria-current")).toBe("true");
+    expect(search.value).toBe("灯的颜色");
+    expect(detail.scrollTop).toBe(123);
+    expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+    if (!archived) {
+      fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
+      expect(screen.queryByRole("button", { name: "返回问题列表" })).toBeNull();
+    }
+  });
+
   it("关闭中间项后按原下一条的身份继续，遇到插队、草稿或目标消失不误跳", () => {
     const second = { ...round, id: "r2", roundNo: 2 };
     const first = issue({ id: "first", severity: "critical" });
