@@ -1,13 +1,15 @@
 import { MessageSquarePlus } from "lucide-react";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { novelChapterGet, type NovelChapter } from "../../../lib/bridge";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { ChapterResearchAnchor } from "./chapterResearchManuscript";
 import { ManuscriptChapterFind } from "./ManuscriptChapterFind";
+import { ManuscriptIssuesDialog } from "./ManuscriptIssuesDialog";
 import { ManuscriptReviewDialog } from "./ManuscriptReviewDialog";
 import { novelReviewIssueSave, novelReviewRoundSave, novelReviewSnapshot } from "./reviewIpc";
 import {
-  canCreateIssue, type NovelReviewIssue, type NovelReviewIssueDraft,
+  canCreateIssue, compareReviewIssues, REVIEW_OPERATION_KINDS, type NovelReviewIssue, type NovelReviewIssueDraft,
   type NovelReviewRound, type NovelReviewRoundDraft,
 } from "./revisionsReview";
 import { errorText } from "./shared";
@@ -20,6 +22,7 @@ interface Props {
   draft: string;
   disabled: boolean;
   readOnly: boolean;
+  emptyGuide?: boolean;
   flush: RefObject<() => Promise<boolean>>;
   onNotice: (kind: "error" | "info", message: string) => void;
   onResume: (anchor?: ChapterResearchAnchor) => void;
@@ -29,8 +32,9 @@ interface Props {
 type Selection = { anchor: ChapterResearchAnchor; manuscript: string; chapter: Chapter };
 
 export function ManuscriptSelectionActions(props: Props) {
-  const { chapter, editor, draft, disabled, readOnly, onNotice, onResume } = props;
+  const { chapter, editor, draft, disabled, readOnly, emptyGuide, onNotice, onResume, onOpenIssue } = props;
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [showIssues, setShowIssues] = useState(false);
 
   function capture() {
     const input = editor.current;
@@ -47,16 +51,73 @@ export function ManuscriptSelectionActions(props: Props) {
   }
 
   return <>
-    <ManuscriptChapterFind editor={editor} draft={draft} disabled={disabled} readOnly={readOnly} />
-    {!readOnly && <button type="button" className="ws-btn" aria-label="记为审校问题" disabled={disabled}
+    {!emptyGuide && <ManuscriptChapterFind editor={editor} draft={draft} disabled={disabled} readOnly={readOnly} />}
+    {!emptyGuide && !readOnly && <button type="button" className="ws-btn" aria-label="记为审校问题" disabled={disabled}
       data-tip="把选中的正文记为审校问题" onMouseDown={event => event.preventDefault()} onClick={capture}>
       <MessageSquarePlus size={13} aria-hidden="true" />记问题
     </button>}
+    {onOpenIssue && <button type="button" className="ws-btn" disabled={disabled}
+      data-tip="查看各轮次关联到本章的审校问题" onClick={() => setShowIssues(true)}>本章问题</button>}
+    {showIssues && onOpenIssue && <ChapterIssues chapter={chapter} readOnly={readOnly}
+      flush={props.flush} onOpenIssue={onOpenIssue} onClose={() => {
+        setShowIssues(false);
+        if (editor.current) onResume();
+      }} />}
     {selection && <ReviewSelection {...props} selection={selection} onClose={() => {
       setSelection(null);
       onResume(editor.current?.value === selection.manuscript ? selection.anchor : undefined);
     }} />}
   </>;
+}
+
+/** 只在作者打开列表时读取。切书、换章或关窗都会卸载列表，废弃在途请求。 */
+function ChapterIssues({ chapter, readOnly, flush, onOpenIssue, onClose }: Pick<Props, "chapter" | "readOnly" | "flush"> & {
+  onOpenIssue: (id: string) => void; onClose: () => void;
+}) {
+  const { projectId, id } = chapter;
+  const [issues, setIssues] = useState<NovelReviewIssue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState("");
+  const [opening, setOpening] = useState(false);
+  const active = useRef(false);
+  const refresh = () => setAttempt(n => n + 1);
+  useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, refresh, loading || opening);
+
+  useEffect(() => {
+    let current = true;
+    active.current = true;
+    setLoading(true);
+    setError("");
+    void novelReviewSnapshot(projectId).then(snapshot => {
+      if (!current) return;
+      const rounds = new Set(snapshot.rounds.filter(row => row.projectId === projectId).map(row => row.id));
+      setIssues(snapshot.issues.filter(row => row.projectId === projectId && row.chapterId === id &&
+        rounds.has(row.roundId)).sort(compareReviewIssues));
+    }).catch(cause => {
+      if (current) { setIssues([]); setError(errorText(cause)); }
+    }).finally(() => { if (current) setLoading(false); });
+    return () => { current = false; active.current = false; };
+  }, [projectId, id, attempt]);
+
+  async function open(issueId: string) {
+    if (opening || loading || !issues.some(row => row.id === issueId)) return;
+    setError("");
+    setOpening(true);
+    try {
+      const saved = await flush.current();
+      if (!active.current) return;
+      if (saved) onOpenIssue(issueId);
+      else setError("正文尚未保存，请返回正文处理保存失败或冲突。");
+    } catch (cause) {
+      if (active.current) setError(errorText(cause));
+    } finally {
+      if (active.current) setOpening(false);
+    }
+  }
+
+  return <ManuscriptIssuesDialog chapterTitle={chapter.title} issues={issues} readOnly={readOnly}
+    loading={loading} error={error} onRetry={refresh} onClose={onClose} onOpen={open} opening={opening} />;
 }
 
 function eligible(round: NovelReviewRound, chapter: Chapter) {

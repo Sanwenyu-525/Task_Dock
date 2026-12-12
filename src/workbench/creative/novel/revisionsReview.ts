@@ -302,6 +302,22 @@ export function issueIsOpen(issue: Pick<NovelReviewIssue, "status">): boolean {
   return issue.status !== "fixed" && issue.status !== "wont_fix" && issue.status !== "false_positive";
 }
 
+/** 本章问题与审校页共用同一顺序：未关闭优先，再按严重度和最近更新排序。 */
+export function compareReviewIssues(a: NovelReviewIssue, b: NovelReviewIssue) {
+  return Number(issueIsOpen(b)) - Number(issueIsOpen(a)) ||
+    REVIEW_ISSUE_SEVERITIES.indexOf(b.severity) - REVIEW_ISSUE_SEVERITIES.indexOf(a.severity) ||
+    b.updatedAt.localeCompare(a.updatedAt);
+}
+
+export const REVIEW_OPERATION_KINDS = [
+  "novel.review_round",
+  "novel.review_issue",
+  "novel.manuscript_revision",
+  "novel.chapter",
+  "novel.volume",
+  "novel.scene",
+] as const;
+
 export function issueStatusTransitions(status: ReviewIssueStatus): ReviewIssueStatus[] {
   switch (status) {
     case "open":

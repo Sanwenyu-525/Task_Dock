@@ -17,3 +17,75 @@
   overflow-y: auto;
   white-space: pre-wrap;
 }
+
+.novel-manuscript-issues .ui-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.novel-manuscript-issues-tools {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: var(--space-1-5);
+}
+
+.novel-manuscript-issues-tools [role="status"] {
+  align-self: center;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.novel-manuscript-issues-list {
+  max-block-size: 54vh;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.novel-manuscript-issues-list li + li {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.novel-manuscript-issues-list .novel-review-issue-row {
+  border-color: transparent;
+  border-inline-start-width: 1px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  outline-offset: calc(-1 * var(--space-1));
+}
+
+.novel-manuscript-issues-list .ui-status-badge {
+  min-inline-size: 3.6em;
+  justify-content: center;
+}
+
+.novel-manuscript-issues .novel-manuscript-issues-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  flex-shrink: 0;
+}
+
+.novel-manuscript-issues strong.novel-manuscript-issues-text {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+}
+
+.novel-manuscript-issues-stale {
+  color: var(--color-warning);
+}
+
+.novel-manuscript-issues-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}

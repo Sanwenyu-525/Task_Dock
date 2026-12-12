@@ -2256,8 +2256,8 @@ export default function NovelManuscriptPanel({
               <header className="manuscript-editor-head">
                 <ManuscriptChapterPosition {...chapterPosition} title={chapter?.title ?? "（章节已删除）"} />
                 <div className="novel-msx-head-right">
-                  {chapterReady && chapter && !emptyGuide && (
-                    <ManuscriptSelectionActions key={`${projectId}:${selectedId}`} chapter={{ ...chapter, title: inspectorChapterLabel }}
+                  {chapterReady && chapter && (
+                    <ManuscriptSelectionActions emptyGuide={emptyGuide} key={`${projectId}:${selectedId}`} chapter={{ ...chapter, title: inspectorChapterLabel }}
                       editor={textareaRef} draft={draft} readOnly={archived} disabled={narrowLayout && inspectorOpen}
                       flush={flushRef} onNotice={onNotice} onResume={requestWritingFocus} onOpenIssue={onOpenReviewIssue} />
                   )}

@@ -18,11 +18,11 @@ vi.mock("./reviewIpc", () => ({
 const chapter = { id: "ch1", projectId: "p1", title: "第二卷 / 第一章", volumeId: "v2" };
 const quote = "雨夜𠮷舟\n返航";
 const content = "🌊" + quote + "。";
-function Writer({ draft = content, readOnly = false, id = chapter.id }) {
+function Writer({ draft = content, readOnly = false, id = chapter.id, emptyGuide = false }) {
   const editor = useRef<HTMLTextAreaElement>(null);
   return <>
     <ManuscriptSelectionActions key={id} chapter={{ ...chapter, id }} editor={editor} draft={draft}
-      disabled={false} readOnly={readOnly} flush={{ current: api.flush }} onNotice={api.notify}
+      disabled={false} readOnly={readOnly} emptyGuide={emptyGuide} flush={{ current: api.flush }} onNotice={api.notify}
       onResume={api.resume} onOpenIssue={api.open} />
     <textarea aria-label="正文" ref={editor} defaultValue={draft} readOnly={readOnly} />
   </>;
@@ -166,4 +166,74 @@ it("只读稿不提供登记，已开表单遇到归档不允许提交", async (
   expect(button("登记问题")).toHaveProperty("disabled", true);
   expect(button("新建审校轮次")).toHaveProperty("disabled", true);
   expect(api.save).not.toHaveBeenCalled();
+});
+
+it("按需汇总各轮本章问题，排除他书、同名他章和失效轮次，按风险排序并按 ID 打开", async () => {
+  const second = { ...round, id: "r2", name: "全书二校", scopeKind: "book" };
+  api.load.mockResolvedValueOnce({ rounds: [round, second], issues: [
+    issue({ status: "accepted" }),
+    issue({ id: "other", chapterId: "ch2" }),
+    issue({ id: "outside", projectId: "p2" }),
+    issue({ id: "lost", roundId: "deleted" }),
+    issue({ id: "closed", title: "旧稿问题", status: "fixed", severity: "critical" }),
+    issue({ id: "urgent", roundId: second.id, roundName: second.name, severity: "critical",
+      evidence: "甲板的灯", status: "in_progress" }),
+  ] });
+  render(<Writer />);
+  expect(api.load).not.toHaveBeenCalled();
+  fireEvent.click(button("本章问题"));
+  await screen.findByText("未关闭 2");
+  expect(api.load).toHaveBeenCalledWith("p1");
+  const ids = () => screen.queryAllByRole("button", { name: /^打开问题 / }).map(el => el.getAttribute("data-issue-id"));
+  expect(ids()).toEqual(["urgent", "issue-1"]);
+  const search = screen.getByLabelText("搜索本章问题");
+  fireEvent.change(search, { target: { value: " 甲板 " } });
+  expect(ids()).toEqual(["urgent"]);
+  fireEvent.change(search, { target: { value: "旧稿" } });
+  expect(screen.getByText("没有匹配的问题")).toBeTruthy();
+  fireEvent.click(button("全部 3"));
+  expect(ids()).toEqual(["closed"]);
+  fireEvent.change(search, { target: { value: "" } });
+  expect(ids()).toEqual(["urgent", "issue-1", "closed"]);
+  fireEvent.click(button("打开问题 灯的颜色不一致 · 全书二校"));
+  await waitFor(() => expect(api.open).toHaveBeenCalledWith("urgent"));
+  expect(api.flush).toHaveBeenCalledOnce();
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it("空白稿和只读稿可查阅，读取失败可重试，全部已关闭时能查看历史", async () => {
+  api.load.mockRejectedValueOnce(new Error("读取失败"))
+    .mockResolvedValueOnce({ rounds: [], issues: [] })
+    .mockResolvedValueOnce({ rounds: [round], issues: [issue({ status: "wont_fix" })] });
+  render(<Writer draft="" emptyGuide readOnly />);
+  expect(screen.queryByRole("button", { name: "记为审校问题" })).toBeNull();
+  fireEvent.click(button("本章问题"));
+  await screen.findByText("读取失败");
+  fireEvent.click(button("重试"));
+  await screen.findByText("本章暂无审校问题");
+  expect(screen.queryByText(/选中文字/)).toBeNull();
+  fireEvent.click(button("刷新"));
+  await screen.findByText("本章问题已全部关闭");
+  fireEvent.click(button("查看全部"));
+  expect(screen.getByText("灯的颜色不一致")).toBeTruthy();
+  fireEvent.click(button("返回正文"));
+  expect(api.flush).not.toHaveBeenCalled();
+  expect(api.resume).toHaveBeenCalledOnce();
+});
+
+it("保存冲突留在本章，换章后迟到的保存成功不得跳回上一章问题", async () => {
+  let finish!: (saved: boolean) => void;
+  api.load.mockResolvedValue({ rounds: [round], issues: [issue()] });
+  api.flush.mockResolvedValueOnce(false).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const view = render(<Writer />);
+  fireEvent.click(button("本章问题"));
+  fireEvent.click(await screen.findByText("灯的颜色不一致"));
+  await screen.findByText(/正文尚未保存/);
+  expect(api.open).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("灯的颜色不一致"));
+  expect(button("返回正文")).toHaveProperty("disabled", true);
+  view.rerender(<Writer id="ch2" />);
+  await act(async () => finish(true));
+  expect(api.open).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

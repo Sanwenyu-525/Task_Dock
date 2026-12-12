@@ -59,11 +59,13 @@ import {
   REVIEW_ISSUE_STATUS_LABELS,
   REVIEW_ISSUE_TYPES,
   REVIEW_ISSUE_TYPE_LABELS,
+  REVIEW_OPERATION_KINDS,
   REVIEW_ROUND_SCOPES,
   REVIEW_ROUND_SCOPE_LABELS,
   REVIEW_ROUND_STATUSES,
   REVIEW_ROUND_STATUS_LABELS,
   canCreateIssue,
+  compareReviewIssues,
   emptyIssueDraft,
   emptyRoundDraft,
   issueDraftFrom,
@@ -94,23 +96,6 @@ const ISSUE_SOURCE_OPTIONS: SelectOption<ReviewIssueSource>[] = REVIEW_ISSUE_SOU
 );
 
 type IssueFilter = "all" | "open" | "fixed";
-
-/** 严重度排序权重：严重 → 高 → 中 → 低；同一状态内先看风险再看更新时间。 */
-const SEVERITY_RANK: Record<ReviewIssueSeverity, number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-};
-
-const REVIEW_OPERATION_KINDS = [
-  "novel.review_round",
-  "novel.review_issue",
-  "novel.manuscript_revision",
-  "novel.chapter",
-  "novel.volume",
-  "novel.scene",
-] as const;
 
 /** 稳定的空轮次数组：首屏 snapshot 未到时不能每次渲染都新建引用。 */
 const EMPTY_ROUNDS: NovelReviewRound[] = [];
@@ -178,13 +163,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     () =>
       (snapshot?.issues ?? [])
         .filter((issue) => issue.roundId === selectedRoundId)
-        .sort((a, b) => {
-          const openDelta = Number(issueIsOpen(b)) - Number(issueIsOpen(a));
-          if (openDelta !== 0) return openDelta;
-          const severityDelta = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
-          if (severityDelta !== 0) return severityDelta;
-          return b.updatedAt.localeCompare(a.updatedAt);
-        }),
+        .sort(compareReviewIssues),
     [snapshot?.issues, selectedRoundId],
   );
 

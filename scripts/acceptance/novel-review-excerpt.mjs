@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { verifyChapterIssues } from './novel-chapter-issues.mjs';
 
 /** 仅在隔离副本上执行。登记与导航走 UI，独立读取数据库核对证据和正文。 */
 export async function verifyReviewExcerpt({ driver, query, openManuscript, button, visible, until, target, phrase }) {
@@ -217,4 +218,5 @@ export async function verifyReviewExcerpt({ driver, query, openManuscript, butto
     assert.equal(query('SELECT count(*) AS n FROM novel_review_issues WHERE project_id=? AND round_id=(SELECT round_id FROM novel_review_issues WHERE id=?)', issueId)[0].n, 2);
     return { ...restart, reusedRound: true, selectionRestored: true };
   });
+  await verifyChapterIssues({ driver, query, openManuscript, button, visible, until, target, issueId, issueName, roundName, quote });
 }
