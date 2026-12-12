@@ -118,7 +118,13 @@ export async function verifyReviewFlow({ workspace, check, until, visible, readD
     await setStatus("已确认", acceptReason);
     assert.equal(issue().status, "accepted");
     assert.equal(history(issueId, "accepted").reason, acceptReason);
-    return { issueId, roundId, chapterId, selection, screenshot: await capture("recorded") };
+    const layout = await issueRow().evaluate(row => ({
+      listHeight: row.closest(".novel-rv-list-body").clientHeight,
+      rowHeight: row.getBoundingClientRect().height,
+    }));
+    assert(layout.rowHeight > 0 && layout.listHeight + 1 >= layout.rowHeight,
+      `审校问题列表高度 ${layout.listHeight}px 无法显示完整问题行 ${layout.rowHeight}px`);
+    return { issueId, roundId, chapterId, selection, layout, screenshot: await capture("recorded") };
   });
 
   if (cycle) await cycle.start(issueId);

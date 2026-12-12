@@ -57,6 +57,7 @@
   gap: var(--space-4);
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
   flex: 1 1 auto;
 }
 
@@ -94,14 +95,17 @@
   flex-wrap: wrap;
 }
 
-.novel-rv-issues {
-  flex: 0 1 42%;
-  min-height: 0;
-}
+/* 宽屏也可能较矮；为双行筛选和一条完整问题留空间，详情放不下时滚动主列。 */
+@container ui-page (width > 980px) {
+  .novel-rv-issues {
+    flex: 0 0 auto;
+    max-height: max(42%, 17rem);
+  }
 
-.novel-rv-detail {
-  flex: 1 1 58%;
-  min-height: 0;
+  .novel-rv-detail:not(.is-placeholder) {
+    flex: 1 1 auto;
+    min-height: 10rem;
+  }
 }
 
 .novel-rv-issues.is-placeholder,
@@ -196,7 +200,7 @@
 }
 
 .novel-review-filters .search-box {
-  flex: 1 1 var(--layout-card-min);
+  flex: 1 1 min(45%, var(--layout-card-min));
   min-width: 0;
 }
 
@@ -453,11 +457,7 @@
     gap: var(--space-1-5);
   }
 
-  .novel-rv-issue-column {
-    overflow-y: auto;
-  }
-
-  /* 筛选控件换行时保留问题列表的完整高度，由主列承担滚动。 */
+  .novel-rv-list-body { padding-block: var(--space-2); }
   .novel-rv-issues,
   .novel-rv-detail {
     flex: 0 0 auto;
