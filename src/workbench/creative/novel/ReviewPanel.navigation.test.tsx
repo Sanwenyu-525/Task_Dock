@@ -228,7 +228,35 @@ describe("审校问题一次性定位", () => {
     expect(focus).toHaveBeenCalledTimes(1);
   });
 
-  it("普通列表点击不抢焦点，也不重置作者已滚动的详情位置", async () => {
+  it.each([390, 650])("点击问题后标题从 %i 开始，被主列部分或完全裁切时只滚动内部", async (top) => {
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [
+      issue(), issue({ id: "other", title: "港区标识", severity: "medium" }),
+    ]));
+    render(<div data-testid="outer"><ReviewPanel {...props()} /></div>);
+    const heading = await screen.findByRole("heading", { name: "灯的颜色不一致" });
+    const row = screen.getByRole("button", { name: "审校问题 港区标识" });
+    const column = document.querySelector<HTMLElement>(".novel-rv-issue-column")!;
+    const header = document.querySelector<HTMLElement>(".novel-rv-detail > .workspace-panel__head")!;
+    const outer = screen.getByTestId("outer");
+    for (const scroller of [column, outer]) {
+      scroller.style.overflowY = "auto";
+      Object.defineProperties(scroller, { clientHeight: { value: 300 }, scrollHeight: { value: 1200 } });
+    }
+    outer.scrollTop = 40;
+    vi.spyOn(column, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 500, 300));
+    vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top - 80 - column.scrollTop, 500, 60));
+    vi.spyOn(heading, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top - column.scrollTop, 300, 24));
+    row.focus();
+    fireEvent.click(row);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "港区标识" }));
+    expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(400);
+    expect(outer.scrollTop).toBe(40);
+  });
+
+  it("切换问题从头阅读，重复点击同一项时不抢焦点也不重置阅读位置", async () => {
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [
+      issue(), issue({ id: "other", title: "港区标识", severity: "medium" }),
+    ]));
     render(<ReviewPanel {...props()} />);
     const row = await screen.findByRole("button", { name: "审校问题 灯的颜色不一致" });
     const column = document.querySelector<HTMLElement>(".novel-rv-issue-column")!;
@@ -239,6 +267,12 @@ describe("审校问题一次性定位", () => {
     expect(document.activeElement).toBe(row);
     expect(column.scrollTop).toBe(70);
     expect(body.scrollTop).toBe(135);
+    const other = screen.getByRole("button", { name: "审校问题 港区标识" });
+    other.focus();
+    fireEvent.click(other);
+    expect(document.activeElement).toBe(other);
+    expect(column.scrollTop).toBe(70);
+    expect(body.scrollTop).toBe(0);
   });
 
   it("目标被删除时提示并消费请求，不按标题或首条猜测目标", async () => {

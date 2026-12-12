@@ -56,12 +56,12 @@ type Props = {
   chapterLabel?: string;
   history: NovelReviewHistoryEntry[];
   hasManuscriptChapter: boolean;
-  reveal: boolean;
+  reveal: boolean | "select" | "repeat";
   onRevealed: () => void;
   workflow?: ReactNode;
 };
 
-/** 不读取数据；只在已消费的外部深链请求下滚动/对焦，不干预普通选择或保存。 */
+/** 深链始终定位；手动选择只在审校内部滚动区裁切标题时定位。 */
 export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, history, hasManuscriptChapter, reveal, onRevealed, workflow }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -69,7 +69,25 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, 
     const title = titleRef.current;
     const shell = title?.closest(".novel-review-shell");
     if (!title || !shell) return;
-    const round = shell.querySelector<HTMLElement>(".novel-review-round-row[aria-current=true]");
+    const body = title.closest<HTMLElement>(".novel-rv-detail-body");
+    const header = title.closest(".novel-rv-detail")?.querySelector<HTMLElement>(".workspace-panel__head");
+    if (!header) return;
+    const scrollers: HTMLElement[] = [];
+    for (let parent = header.parentElement; parent && parent !== shell; parent = parent.parentElement) {
+      if (/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight) scrollers.push(parent);
+    }
+    if (reveal !== true) {
+      if (reveal === "select" && body) body.scrollTop = 0;
+      // 按正文开头的标题位置判断，避免把作者在详情内的阅读进度误判为主列裁切。
+      const rect = title.getBoundingClientRect();
+      const offset = body?.scrollTop ?? 0;
+      const clipped = scrollers.some(scroller => {
+        const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+        return rect.top + offset < top || rect.bottom + offset > top + scroller.clientHeight;
+      });
+      if (!clipped) return onRevealed();
+    }
+    const round = reveal === true && shell.querySelector<HTMLElement>(".novel-review-round-row[aria-current=true]");
     if (round) {
       for (let parent = round.parentElement; parent && parent !== shell; parent = parent.parentElement) {
         if (!/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY) || parent.scrollHeight <= parent.clientHeight) continue;
@@ -80,13 +98,9 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, 
         break;
       }
     }
-    const body = title.closest<HTMLElement>(".novel-rv-detail-body");
     if (body) body.scrollTop = 0;
-    const header = title.closest(".novel-rv-detail")?.querySelector<HTMLElement>(".workspace-panel__head");
-    if (!header) return;
     // 只对齐审校内部的实际滚动区；栏头在顶端时，操作与其下方的同一问题标题一起可见。
-    for (let scroller = header.parentElement; scroller && scroller !== shell; scroller = scroller.parentElement) {
-      if (!/^(auto|scroll|overlay)$/.test(getComputedStyle(scroller).overflowY) || scroller.scrollHeight <= scroller.clientHeight) continue;
+    for (const scroller of scrollers) {
       scroller.scrollTop += header.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop;
     }
     title.focus({ preventScroll: true });

@@ -140,7 +140,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   const [issueErrors, setIssueErrors] = useState<IssueFieldErrors>({});
   const [issueDeleteTarget, setIssueDeleteTarget] = useState<ReviewDeletionConfirmation | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [pendingIssueReveal, setPendingIssueReveal] = useState<string | null>(null);
+  const [pendingIssueReveal, setPendingIssueReveal] = useState<{ id: string; mode: true | "select" | "repeat" } | null>(null);
 
   useEffect(() => {
     setSelectedRoundId(null); setSelectedIssueId(null);
@@ -373,11 +373,11 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   }
 
   /** 选中问题只查看详情；进入编辑必须显式点「编辑问题」，避免列表点击丢详情。 */
-  function selectIssue(issue: NovelReviewIssue) {
+  function selectIssue(issue: NovelReviewIssue, forceReveal = false) {
     if (busy || !data.current()) return;
     if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     setSelectedIssueId(issue.id);
-    setIssueEditing(false);
+    setPendingIssueReveal({ id: issue.id, mode: forceReveal || (issue.id === selectedIssueId ? "repeat" : "select") });
     setIssueDraft(issueDraftFrom(issue));
     setIssueErrors({});
     setActionError(null);
@@ -427,8 +427,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     clearIssueFilters();
     setSelectedRoundId(round.id);
     setRoundDraft(roundDraftFrom(round));
-    selectIssue(issue);
-    setPendingIssueReveal(issue.id);
+    selectIssue(issue, true);
   }
 
   const navigationBlocked = roundEditing || issueEditing || busy;
@@ -1211,7 +1210,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     chapterLabel={chapterLabels.get(manuscriptChapterId ?? "")}
                     history={issueHistory}
                     hasManuscriptChapter={Boolean(manuscriptChapter)}
-                    reveal={pendingIssueReveal === selectedIssue.id && !roundEditing}
+                    reveal={pendingIssueReveal?.id === selectedIssue.id && !roundEditing && pendingIssueReveal.mode}
                     onRevealed={() => setPendingIssueReveal(null)}
                     workflow={<ReviewIssueWorkflow projectId={projectId} issue={selectedIssue} archived={archived}
                       blocked={recordBusy || roundEditing || loading || Boolean(loadError)} navigateTo={navigateTo}
