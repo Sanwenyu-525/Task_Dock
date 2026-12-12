@@ -1,7 +1,9 @@
 import { useEffect, useState, type RefObject } from "react";
 import { Dialog } from "../../../components/ui";
 import { novelChapterGet } from "../../../lib/bridge";
+import { ManuscriptReviewDiff } from "./ManuscriptReviewDiff";
 import { ReviewIssueWorkflow } from "./ReviewIssueWorkflow";
+import type { ReviewComparison } from "./reviewWorkflowComparison";
 import type { ReviewWorkflowActionResult } from "./reviewWorkflowIpc";
 import type { NovelReviewIssue } from "./revisionsReview";
 import { errorText } from "./shared";
@@ -32,6 +34,7 @@ export function ManuscriptIssueReview({ issue, chapterTitle, draft, flush, archi
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<ReviewWorkflowActionResult | null>(null);
+  const [comparison, setComparison] = useState<ReviewComparison | null>(null);
   const changed = body !== draft.replace(/\r\n?/g, "\n");
   const { projectId, chapterId } = issue;
   useEffect(() => {
@@ -55,7 +58,7 @@ export function ManuscriptIssueReview({ issue, chapterTitle, draft, flush, archi
   }, [archived, body, chapterId, projectId, flush]);
 
   return <Dialog open title="本章修订与复核" size="lg" panelClassName="novel-ms-review"
-    dismissOnScrim={!busy} onClose={() => { if (!busy) onClose("editor"); }}
+    dismissOnScrim={!busy && !comparison} onClose={() => { if (!busy && !comparison) onClose("editor"); }}
     footer={<>
       <button type="button" className="btn" disabled={busy} onClick={() => onClose("list")}>返回问题列表</button>
       <button type="button" className="btn" disabled={busy} onClick={() => onClose("editor")}>返回正文</button>
@@ -76,7 +79,10 @@ export function ManuscriptIssueReview({ issue, chapterTitle, draft, flush, archi
       {hash && <ReviewIssueWorkflow projectId={projectId}
         issue={saved ? { ...issue, revision: saved.issueRevision, status: saved.toStatus } : issue}
         archived={archived} blocked={changed || Boolean(error)} manuscriptHash={hash}
-        onActivityChange={setBusy} onChanged={setSaved} />}
+        onActivityChange={setBusy} onChanged={setSaved} onCompare={setComparison} />}
     </div>
+    {comparison && chapterId && <ManuscriptReviewDiff projectId={projectId} chapterId={chapterId}
+      chapterTitle={chapterTitle} issueTitle={issue.title} comparison={comparison}
+      currentHash={changed ? null : hash} onClose={() => setComparison(null)} />}
   </Dialog>;
 }

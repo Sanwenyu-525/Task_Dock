@@ -1,26 +1,26 @@
-import type { CreativeModuleProps } from "../types";
+import type { ReviewComparison } from "./reviewWorkflowComparison";
 import { stampText } from "./continuity";
 import { REVIEW_ISSUE_STATUS_LABELS } from "./revisionsReview";
 import type { ReviewWorkflowEntry } from "./reviewWorkflowIpc";
 
 const KIND_LABELS = { revision_started: "开始修订", manual_review_passed: "人工复核", manual_review_failed: "人工复核", reopened: "重新打开" };
 
-export function ReviewWorkflowHistory({ issueId, entries, navigateTo, blocked, inManuscript }: {
-  issueId: string;
+export function ReviewWorkflowHistory({ entries, onCompare, blocked, manuscriptChapter }: {
   entries: ReviewWorkflowEntry[];
-  navigateTo?: CreativeModuleProps["navigateTo"];
+  onCompare?: (target: ReviewComparison) => void;
   blocked: boolean;
-  inManuscript?: boolean;
+  manuscriptChapter?: string | null;
 }) {
   if (!entries.length) return null;
-  const rows = inManuscript ? [...entries].reverse() : entries;
+  const rows = manuscriptChapter ? [...entries].reverse() : entries;
   return <section className="novel-review-history" aria-label="修订与人工复核记录">
-    <h5>修订与人工复核记录（{entries.length}）{inManuscript && entries.length > 1 && " · 最新在前"}</h5>
+    <h5>修订与人工复核记录（{entries.length}）{manuscriptChapter && entries.length > 1 && " · 最新在前"}</h5>
     <ol>{rows.map(entry => {
       const { context } = entry;
       const before = context.before;
       const after = context.after;
-      const comparable = before && after && before.chapterId === after.chapterId && entry.beforeAvailable && entry.afterAvailable;
+      const comparable = before && after && before.chapterId === after.chapterId &&
+        (!manuscriptChapter || before.chapterId === manuscriptChapter) && entry.beforeAvailable && entry.afterAvailable;
       return <li key={entry.id}>
         <h5>第 {context.cycleNo} 轮 · {KIND_LABELS[entry.kind]}{context.outcome ? context.outcome === "passed" ? "：通过" : "：未通过" : ""}</h5>
         <p className="novel-rv-detail-desc">{entry.reason}</p>
@@ -36,12 +36,11 @@ export function ReviewWorkflowHistory({ issueId, entries, navigateTo, blocked, i
           <p className="novel-meta">运行：{context.continuityObservation.runId} · 记录：{context.continuityObservation.observationId}</p>
           <p className="novel-meta">这是当次规则结果，不代表当前正文，也不替代本条人工结论。后续检查不会改写此引用。</p>
         </section>}
-        {comparable && navigateTo ? <button type="button" className="novel-btn" disabled={blocked}
-          onClick={() => navigateTo({ moduleId: "revisions", chapterId: before.chapterId,
-            comparison: { beforeId: before.revisionId, afterId: after.revisionId }, returnTo: { moduleId: "review", issueId } })}>
+        {comparable && onCompare ? <button type="button" className="novel-btn" disabled={blocked}
+          onClick={() => onCompare({ kind: "history", before, after })}>
           查看修订前后差异
         </button> : before && after ? <p className="novel-meta">{!comparable ? "相关快照无法对比，人工结论与版本记录仍保留。"
-          : inManuscript ? "可在审校问题详情中查看修订前后差异。" : "当前无法打开版本对比，历史结论仍保留。"}</p> : null}
+          : "当前无法打开版本对比，历史结论仍保留。"}</p> : null}
       </li>;
     })}</ol>
   </section>;

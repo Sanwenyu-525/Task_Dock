@@ -1,6 +1,11 @@
 import type { ReviewWorkflowEvidence, ReviewWorkflowSnapshot } from "./reviewWorkflowIpc";
 import type { NovelReviewIssue } from "./revisionsReview";
 
+export type ReviewComparison =
+  | { kind: "binding"; before: Pick<ReviewWorkflowEvidence, "chapterId" | "revisionId" | "revisionNo">; after: null }
+  | { kind: "active" | "approved"; before: ReviewWorkflowEvidence; after: null }
+  | { kind: "history"; before: ReviewWorkflowEvidence; after: ReviewWorkflowEvidence };
+
 function matchesIssue(snapshot: ReviewWorkflowSnapshot, issue: NovelReviewIssue, chapterId: string) {
   return snapshot.projectId === issue.projectId && snapshot.issueId === issue.id &&
     snapshot.issueRevision === issue.revision && snapshot.issueStatus === issue.status &&

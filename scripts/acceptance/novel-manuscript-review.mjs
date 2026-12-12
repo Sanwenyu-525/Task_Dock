@@ -12,6 +12,9 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
   const review = () => dialog('本章修订与复核');
   const bar = () => page().getByRole('group', { name: '本章逐条核对' });
   const history = () => review().getByRole('region', { name: '修订与人工复核记录' });
+  const diff = () => dialog('修订差异');
+  const changes = () => diff().getByRole('list', { name: '正文差异' });
+  const versionCount = () => query('SELECT count(*) AS n FROM novel_manuscript_revisions WHERE project_id=? AND chapter_id=?', target.id)[0].n;
   const chapter = () => query('SELECT content FROM novel_chapters WHERE project_id=? AND id=?', target.id)[0].content;
   const original = chapter();
   const scope = '航海日志核对';
@@ -41,6 +44,27 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
     await button(page(), '本章问题').click();
     await list().getByRole('textbox', { name: '搜索本章问题' }).fill(scope);
   };
+  async function closeDiff(trigger) {
+    await button(diff(), '返回复核').click();
+    await diff().waitFor({ state: 'hidden' });
+    await until(() => trigger.evaluate(el => el === document.activeElement), '差异关闭后回到原复核按钮');
+  }
+  async function verifyChange(trigger, direction, body) {
+    const count = versionCount();
+    await trigger.click();
+    await visible(diff().getByText(direction, { exact: true }));
+    const entries = changes().getByRole('listitem');
+    assert.equal(await entries.count(), 1);
+    const text = await entries.first().textContent();
+    assert(text.includes(quote) && text.includes(body.split('\n').at(-2)));
+    assert(!text.includes(nextQuote));
+    if (body === passed) {
+      const file = direction.includes('当前') ? 'review-diff-current.png' : 'review-diff-history.png';
+      await page().screenshot({ path: path.join(driver.runDir, file) });
+    }
+    await closeDiff(trigger);
+    assert.equal(versionCount(), count);
+  }
   await driver.step('从正文开始修订，取消不留痕，确认后保留当前稿和原选区', async () => {
     await page().setViewportSize({ width: 960, height: 780 });
     const round = await call('novel_review_round_save', { draft: { name: scope } });
@@ -66,6 +90,12 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
     await visible(history().getByText('核对船长口述和钟点。', { exact: true }));
     assert.equal(state(issue.id), 'in_progress');
     const version = verifyVersion(JSON.parse(events()[0].detail).before, before);
+    const compare = button(review(), '查看本轮修订差异');
+    await compare.click();
+    await visible(diff().getByText('内容一致', { exact: true }));
+    await page().keyboard.press('Escape');
+    await diff().waitFor({ state: 'hidden' });
+    await visible(review());
     await button(review(), '返回正文').click();
     await until(() => editor().evaluate((el, text) => document.activeElement === el &&
       el.value.slice(el.selectionStart, el.selectionEnd) === text, quote), '修订前选区仍在');
@@ -75,6 +105,9 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
   async function conclude(body, pass, reason) {
     await editor().fill(body);
     await button(bar(), '修订与复核').click();
+    const baseline = JSON.parse(events()[0].detail).before;
+    await verifyChange(button(review(), '查看本轮修订差异'),
+      '本轮修订前 · 第 ' + baseline.revisionNo + ' 版 → 当前已保存正文', body);
     await button(review(), '记录复核').click();
     const form = dialog('记录人工复核');
     await form.getByRole('combobox', { name: '复核结果' }).click();
@@ -129,5 +162,47 @@ export async function verifyManuscriptReview({ driver, query, openManuscript, bu
     await button(list(), '返回正文').click();
     assert.equal(chapter(), passed);
     return { ...restart, retained: events().length, status: state(issue.id), manuscriptVerified: true };
+  });
+
+  await driver.step('通过后续写再回查，两次复核使用各自的修后快照，最新改动按页显示', async () => {
+    const records = events();
+    const count = versionCount();
+    const extra = Array.from({ length: 21 }, (_, i) => '第' + (i + 1) + '条航海日志。' + (i ? '' : '雾灯'.repeat(180)));
+    const current = passed + '\n' + extra.join('\n');
+    await page().setViewportSize({ width: 960, height: 780 });
+    await editor().fill(current);
+    await selectIssues();
+    await list().getByRole('button', { name: /^全部 \d+$/ }).click();
+    await button(list(), '修订与复核 ' + title + ' · ' + scope).click();
+    const versions = [];
+    for (const [reason, body] of [[rejectedReason, failed], [acceptedReason, passed]]) {
+      const { before: from, after: to } = JSON.parse(records.find(row => row.reason === reason).detail);
+      const row = history().getByRole('listitem').filter({ hasText: reason });
+      await verifyChange(button(row, '查看修订前后差异'),
+        '修订前 · 第 ' + from.revisionNo + ' 版 → 复核时 · 第 ' + to.revisionNo + ' 版', body);
+      versions.push([from.revisionNo, to.revisionNo]);
+    }
+    const since = button(review(), '查看复核通过后的改动');
+    await since.click();
+    await visible(diff().getByText('复核通过时 · 第 ' + versions[1][1] + ' 版 → 当前已保存正文', { exact: true }));
+    assert.equal(await changes().getByRole('listitem').count(), 20);
+    assert((await changes().getByRole('listitem').first().textContent()).includes(extra[0]));
+    assert(await changes().evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth + 1));
+    await page().screenshot({ path: path.join(driver.runDir, 'review-diff-pages-960.png') });
+    await button(diff(), '正文差异下一页').click();
+    assert.equal(await changes().getByRole('listitem').count(), 1);
+    assert((await changes().textContent()).includes(extra[20]));
+    assert(await button(diff(), '正文差异下一页').isDisabled());
+    await closeDiff(since);
+    await button(review(), '返回正文').click();
+    await visible(editor());
+    assert.equal(await editor().inputValue(), current);
+    assert.equal(chapter(), current);
+    assert.equal(versionCount(), count);
+    assert.deepEqual(events(), records);
+    assert.equal(state(issue.id), 'fixed');
+    await editor().fill(passed);
+    await until(() => chapter() === passed, '还原测试副本通过时的正文');
+    return { versions, changes: extra.length, readOnly: true, restored: true };
   });
 }
