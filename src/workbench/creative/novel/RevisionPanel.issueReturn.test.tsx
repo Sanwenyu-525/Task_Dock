@@ -61,6 +61,7 @@ it("主动换章后丢弃原问题，切回原章也不恢复旧入口", async (
 it.each([
   ["返回叙事呈现", { moduleId: "timeline", eventId: "event", presentationId: "presentation", returnTo: finding }],
   ["返回弧光节点", { moduleId: "characterArcs", arcId: "arc", nodeId: "node", fromChapterId: "ch2" }],
+  ["返回大纲节点", { moduleId: "storyPlanning", outlineNodeId: "outline-2" }],
 ] as const)("%s：可从版本页直接返回或经原章再返回；换章后撤去入口", async (label, target) => {
   const navigateTo = vi.fn();
   render(<RevisionPanel {...props({ navigateTo })} openManuscriptChapter={vi.fn()} navigationRequest={request(target)} />);

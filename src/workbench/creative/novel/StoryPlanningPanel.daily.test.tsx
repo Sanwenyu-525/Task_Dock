@@ -34,6 +34,36 @@ it("正文入口指定大纲页；从保存章纲创建后刷新关联并精确�
   expect(props.onNotice).toHaveBeenCalledWith("ok", expect.stringContaining(node.title));
 });
 
+it("建章成功后携带来源节点进入正文，不重复调用旧导航", async () => {
+  const navigateTo = vi.fn(() => expect(dirtyModuleGuard()).toBeNull());
+  render(<StoryPlanningPanel {...props} navigateTo={navigateTo} />);
+  fireEvent.click(await screen.findByRole("button", { name: "创建章节并写作" }));
+  await waitFor(() => expect(navigateTo).toHaveBeenCalledExactlyOnceWith({
+    moduleId: "manuscript", chapterId: chapter.id, returnTo: { moduleId: "storyPlanning", outlineNodeId: node.id },
+  }));
+  expect(props.openManuscriptChapter).not.toHaveBeenCalled();
+});
+
+it("多个节点引用同章时，查看正文并返回后定位实际来源子节点", async () => {
+  const navigateTo = vi.fn();
+  const parent = { ...node, id: "parent", title: "初遇", targetChapterId: chapter.id };
+  const child = { ...node, parentId: parent.id, targetChapterId: chapter.id };
+  api.novelStoryPlanningSnapshot.mockResolvedValue({ ...snapshot, nodes: [parent, child] });
+  api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
+  const view = render(<StoryPlanningPanel {...props} archived navigateTo={navigateTo} openManuscriptChapter={undefined} />);
+  fireEvent.click(await screen.findByRole("button", { name: /第二章 初次交锋/ }));
+  fireEvent.click(screen.getByRole("button", { name: "查看关联正文" }));
+  const source = { moduleId: "storyPlanning" as const, outlineNodeId: child.id };
+  expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "manuscript", chapterId: chapter.id, returnTo: source });
+  expect(create).not.toHaveBeenCalled();
+  view.unmount();
+  render(<StoryPlanningPanel {...props} archived initialTab="brief"
+    navigationRequest={{ id: "return-to-outline", createdAt: Date.now(), target: source }} />);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: `大纲节点：${child.title}` })));
+  expect(screen.getByRole("button", { name: /第二章 初次交锋/ }).closest(".is-active")).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("标题").disabled).toBe(true);
+});
+
 it("章纲有未保存修改时禁止建章并说明原因", async () => {
   render(<StoryPlanningPanel {...props} />);
   const title = await screen.findByLabelText("标题");

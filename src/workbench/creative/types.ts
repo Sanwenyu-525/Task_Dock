@@ -107,6 +107,7 @@ type PresentationReturnTarget = {
 };
 
 export type ManuscriptReturnTarget =
+  | OutlineNodeTarget
   | ManuscriptIssueReturnTarget
   | ArcNodeReturnTarget
   | PresentationReturnTarget

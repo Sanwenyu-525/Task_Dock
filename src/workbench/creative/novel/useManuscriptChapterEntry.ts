@@ -24,6 +24,12 @@ export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
     if (requested) {
       applied.current = true;
       const chapter = chapters.find(row => row.id === requested && row.projectId === projectId);
+      if (!chapter && issueReturn?.chapterId === requested && issueReturn.target.moduleId === "storyPlanning") {
+        onInitialChapterApplied?.();
+        onNotice("info", "当前目录已找不到大纲关联的章节，已返回来源节点。");
+        issueReturn.onReturn();
+        return;
+      }
       if (!chapter && issueReturn?.chapterId === requested &&
         (issueReturn.target.moduleId === "threads" || issueReturn.target.moduleId === "characterArcs")) {
         onInitialChapterApplied?.();

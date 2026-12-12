@@ -17,7 +17,7 @@ export function OutlineChapterAction({ node, projectId, chapters, volumes, volum
   dirty: boolean;
   saving: boolean;
   onCreate: (open: (chapterId: string) => void, volumeId: string | null) => Promise<void>;
-  onOpen?: (chapterId: string | null) => void;
+  onOpen?: (chapterId: string) => void;
 }) {
   const [volumeId, setVolumeId] = useState(() => {
     const resumeId = readManuscriptResume(projectId)?.chapterId;

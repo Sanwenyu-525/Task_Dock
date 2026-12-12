@@ -209,6 +209,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 sourcePlotline={sourcePlotline}
                 onOpenPlotline={(nodeId, lineId, current, returning) => void openPlanningLink(nodeId, lineId, "plotlines", current, returning)}
                 openManuscriptChapter={openManuscriptChapter}
+                navigateTo={navigateTo}
                 onOpenScene={navigateTo ? (sceneId, nodeId) => navigateTo({
                   moduleId: "scenePlanning", sceneId, returnTo: { moduleId: "storyPlanning", outlineNodeId: nodeId },
                 }) : undefined}

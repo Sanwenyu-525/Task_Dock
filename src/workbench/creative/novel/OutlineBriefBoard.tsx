@@ -55,6 +55,7 @@ export function OutlineBriefBoard({
   onOpenPlotline,
   onDirtyChange,
   openManuscriptChapter,
+  navigateTo,
   onOpenScene,
   refreshing,
   initialNodeId,
@@ -73,6 +74,7 @@ export function OutlineBriefBoard({
   onOpenPlotline?: (nodeId: string, plotlineId: string, isCurrent: () => boolean, returning?: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
   openManuscriptChapter?: (chapterId: string | null) => void;
+  navigateTo?: CreativeModuleProps["navigateTo"];
   onOpenScene?: (sceneId: string, nodeId: string) => void;
   refreshing?: boolean;
   initialNodeId?: string | null;
@@ -96,6 +98,7 @@ export function OutlineBriefBoard({
   const lineLabels = useMemo(() => plotlineChoiceLabels(plotlines), [plotlines]);
   const [query, setQuery] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const treePane = useRef<HTMLDivElement>(null);
   useEffect(() => { onDirtyChange?.(dirty || saving || refsDirty); }, [dirty, saving, refsDirty, onDirtyChange]);
   useEffect(() => {
     if (!initialNodeId || saving || dirty || refsDirty || conflict) return;
@@ -103,6 +106,7 @@ export function OutlineBriefBoard({
     if (target) {
       setQuery("");
       if (selectedId !== target.id) { select(target); return; }
+      treePane.current?.querySelector(".novel-planning-node.is-active")?.scrollIntoView?.({ block: "nearest" });
       heading.current?.focus();
     } else onNotice("error", "目标大纲节点已不存在，请重新读取故事规划后再试。");
     onNodeOpened?.();
@@ -250,7 +254,7 @@ export function OutlineBriefBoard({
             </div>
           )}
           <div className="novel-planning-grid">
-            <div className="novel-outline-pane" aria-label="大纲树">
+            <div className="novel-outline-pane" aria-label="大纲树" ref={treePane}>
               {nodes.length === 0 ? (
                 <p className="novel-muted">正在编辑新节点…</p>
               ) : visibleNodes.length === 0 ? (
@@ -346,7 +350,10 @@ export function OutlineBriefBoard({
                 </Field>
                 {!creating && <OutlineChapterAction node={selected} projectId={projectId} chapters={chapters} volumes={volumes} volumeError={volumeError}
                   archived={archived} blocked={saving || dirty || conflict || missingVersion || refsDirty}
-                  dirty={dirty} saving={saving} onCreate={createChapter} onOpen={openManuscriptChapter} />}
+                  dirty={dirty} saving={saving} onCreate={createChapter}
+                  onOpen={navigateTo && selected ? chapterId => navigateTo({
+                    moduleId: "manuscript", chapterId, returnTo: { moduleId: "storyPlanning", outlineNodeId: selected.id },
+                  }) : openManuscriptChapter} />}
                 {!creating && selected && <OutlineSceneReferences projectId={projectId} outlineNodeId={selected.id} revision={snapshot.outlineRevision}
                   blockedReason={saving || dirty || refsDirty || deleteTarget ? "请先完成当前修改，再打开场景。"
                     : conflict || refreshing ? "请先重新读取大纲，再打开场景。" : undefined}
