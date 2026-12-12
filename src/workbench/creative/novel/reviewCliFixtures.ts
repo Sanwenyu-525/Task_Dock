@@ -85,7 +85,7 @@ export function snapshotOf(rounds: NovelReviewRound[], issues: NovelReviewIssue[
       unresolved: issues.filter((item) => item.status !== "fixed").length,
       fixed: issues.filter((item) => item.status === "fixed").length,
       high: issues.filter((item) => item.severity === "high").length,
-      stale: 0,
+      stale: issues.filter(item => item.locationState === "stale").length,
     },
   };
 }

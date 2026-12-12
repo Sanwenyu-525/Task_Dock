@@ -69,6 +69,17 @@ export function ReviewIssueDetail({ projectId, navigateTo, issue, chapterLabel, 
     const title = titleRef.current;
     const shell = title?.closest(".novel-review-shell");
     if (!title || !shell) return;
+    const round = shell.querySelector<HTMLElement>(".novel-review-round-row[aria-current=true]");
+    if (round) {
+      for (let parent = round.parentElement; parent && parent !== shell; parent = parent.parentElement) {
+        if (!/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY) || parent.scrollHeight <= parent.clientHeight) continue;
+        const row = round.getBoundingClientRect();
+        const box = parent.getBoundingClientRect();
+        if (row.top < box.top) parent.scrollTop += row.top - box.top;
+        else if (row.bottom > box.bottom) parent.scrollTop += row.bottom - box.bottom;
+        break;
+      }
+    }
     const body = title.closest<HTMLElement>(".novel-rv-detail-body");
     if (body) body.scrollTop = 0;
     const header = title.closest(".novel-rv-detail")?.querySelector<HTMLElement>(".workspace-panel__head");

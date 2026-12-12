@@ -33,6 +33,43 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("审校问题一次性定位", () => {
+  it("按轮次跨越状态与搜索筛选定位失效项，聚焦原问题并保留已修复状态", async () => {
+    const second = { ...round, id: "r2", roundNo: 2, name: "第二次校对" };
+    const third = { ...round, id: "r3", roundNo: 3, name: "第三次校对" };
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round, second, third], [
+      issue(), issue({ id: "b", roundId: third.id, title: "同名问题", status: "fixed", locationState: "stale" }),
+      issue({ id: "a", roundId: second.id, title: "同名问题", locationState: "stale" }),
+    ]));
+    render(<ReviewPanel {...props({ archived: true })} />);
+    const jump = await screen.findByRole("button", { name: "查看失效定位" });
+    const search = screen.getByLabelText<HTMLInputElement>("搜索问题标题、描述或证据");
+    fireEvent.change(search, { target: { value: "不匹配" } });
+    fireEvent.click(jump);
+    expect(search.value).toBe("");
+    expect(screen.getByText("失效定位 1 / 2 · 第 2 轮")).toBeTruthy();
+    const previous = screen.getByRole<HTMLButtonElement>("button", { name: "上一条失效定位" });
+    const next = screen.getByRole<HTMLButtonElement>("button", { name: "下一条失效定位" });
+    expect(previous.disabled).toBe(true);
+    fireEvent.click(next);
+    expect(screen.getByRole("button", { name: "审校轮次 第三次校对" }).getAttribute("aria-current")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "同名问题" }));
+    expect(next.disabled).toBe(true);
+    fireEvent.click(previous);
+    expect(screen.getByRole("button", { name: "审校轮次 第二次校对" }).getAttribute("aria-current")).toBe("true");
+    expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+  });
+
+  it("只有一条定位失效时仍能聚焦，编辑草稿期间不能跳转", async () => {
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue({ locationState: "stale" })]));
+    render(<ReviewPanel {...props()} />);
+    const jump = await screen.findByRole<HTMLButtonElement>("button", { name: "查看失效定位" });
+    fireEvent.click(jump);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "灯的颜色不一致" }));
+    fireEvent.click(screen.getByRole("button", { name: "编辑问题" }));
+    expect(jump.disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>("问题标题").value).toBe("灯的颜色不一致");
+  });
+
   it("等待快照后选中指定轮次的问题，并显示默认筛选隐藏的已修复问题", async () => {
     let resolve!: (value: NovelReviewSnapshot) => void;
     const snapshot = await api.novelReviewSnapshot();

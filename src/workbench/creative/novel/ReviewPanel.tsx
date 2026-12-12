@@ -10,7 +10,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   ChevronRight,
   Plus,
   Trash2,
@@ -28,6 +27,7 @@ import {
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import { ReviewIssueRevisionPicker } from "./ReviewIssueRevisionPicker";
+import { ReviewRiskSummary } from "./ReviewRiskSummary";
 import { useReviewNavigation } from "./useReviewNavigation";
 import { useReviewData } from "./useReviewData";
 import { useReviewActions, type ReviewDeletionConfirmation } from "./useReviewActions";
@@ -69,7 +69,6 @@ import {
   issueIsOpen,
   issueLocationLabel,
   issueStatusTransitions,
-  reviewRiskNotes,
   roundDraftFrom,
   roundStatusTransitions,
 } from "./revisionsReview";
@@ -424,23 +423,21 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   const issueMissing = Boolean(issueBase && !snapshot?.issues.some(row => row.id === issueBase.id));
   const parentMissing = issueEditing && !rounds.some(row => row.id === issueDraft.roundId);
 
+  function locateIssue(issue: NovelReviewIssue, round: NovelReviewRound) {
+    clearIssueFilters();
+    setSelectedRoundId(round.id);
+    setRoundDraft(roundDraftFrom(round));
+    selectIssue(issue);
+    setPendingIssueReveal(issue.id);
+  }
+
+  const navigationBlocked = roundEditing || issueEditing || busy;
   useReviewNavigation({
     projectId, archived, navigationRequest, onNavigationConsumed, onNotice, snapshot, chapters, chapterLabels,
-    ready: !loading && !loadError && data.current(), blocked: roundEditing || issueEditing || busy,
-    onNewRound: startNewRound,
-    onIssue: (issue, round) => {
-      clearIssueFilters();
-      setSelectedRoundId(round.id);
-      setRoundDraft(roundDraftFrom(round));
-      setSelectedIssueId(issue.id);
-      setIssueDraft(issueDraftFrom(issue));
-      setActionError(null);
-      setPendingIssueReveal(issue.id);
-    },
+    ready: !loading && !loadError && data.current(), blocked: navigationBlocked,
+    onNewRound: startNewRound, onIssue: locateIssue,
   });
 
-  const summary = snapshot?.summary;
-  const risks = summary ? reviewRiskNotes(summary) : [];
   const canAddIssue = Boolean(selectedRound && canCreateIssue(selectedRound));
 
   return (
@@ -456,11 +453,9 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
         testId="review-header"
       />
 
-      {risks.length > 0 && (
-        <div className="novel-review-risks" role="status">
-          <AlertTriangle size={14} aria-hidden="true" /> {risks.join(" · ")}
-        </div>
-      )}
+      {snapshot?.summary && <ReviewRiskSummary snapshot={snapshot} projectId={projectId}
+        selectedIssueId={selectedIssueId} onLocate={locateIssue}
+        blocked={navigationBlocked || loading || refreshing || Boolean(loadError)} />}
 
       {loading && !snapshot ? (
         <WorkspaceState
