@@ -250,6 +250,20 @@ it("分卷顺序读取失败不阻断企划编辑，正文入口诚实降级", a
   expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith(null);
 });
 
+it("按分页指纹读取末页，使用同一快照的分卷确定首章", async () => {
+  const openManuscriptChapter = vi.fn();
+  api.novelChapterList.mockResolvedValueOnce({
+    chapters: Array.from({ length: 1000 }, (_, i) => ({ ...chapters[0], id: `extra-${i}` })),
+    volumes: [{ id: "v", projectId: "p1", title: "第一卷", sortOrder: 0 }],
+    truncated: true, pageTokens: ["page-2"],
+  }).mockResolvedValueOnce({ chapters: [{ ...chapters[1], volumeId: "v" }], truncated: false });
+  renderPanel(false, { openManuscriptChapter });
+  fireEvent.click(await screen.findByRole("button", { name: "打开首章继续写" }));
+  expect(api.novelChapterList).toHaveBeenNthCalledWith(2, "p1", { limit: 1000, offset: 1000, expectedPageToken: "page-2" });
+  expect(api.novelVolumeList).not.toHaveBeenCalled();
+  expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith("c2");
+});
+
 it("章节截断时不把不完整列表误判为出版首章", async () => {
   const openManuscriptChapter = vi.fn();
   api.novelChapterList.mockResolvedValue({ chapters, truncated: true });
@@ -257,6 +271,9 @@ it("章节截断时不把不完整列表误判为出版首章", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "打开正文" }));
   expect(openManuscriptChapter).toHaveBeenCalledExactlyOnceWith(null);
   expect(screen.getByText(/章节或分卷列表未完整读取/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "大纲" }));
+  expect(screen.getByRole("alert").textContent).toContain("更新桌面版本");
+  expect(screen.queryByRole("combobox", { name: "目标章节" })).toBeNull();
 });
 
 it("首次加载显示加载态，不渲染空态或 0 条统计", async () => {

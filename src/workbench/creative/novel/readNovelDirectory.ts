@@ -1,6 +1,7 @@
 import type { NovelDirectoryPage, NovelDirectoryPageRequest } from "../../../lib/contracts/models/novel-directory";
 
 const PAGE_SIZE = 1000;
+export class UnsupportedChapterPagingError extends Error {}
 type ProjectRow = { id: string; projectId: string };
 type ChapterRow = ProjectRow & { volumeId: string | null; sortOrder: number; createdAt: string };
 
@@ -20,7 +21,7 @@ export async function readNovelChapterPages<C extends ChapterRow, V extends Proj
   const volumes = first.volumes;
   const tokens = first.pageTokens;
   if (first.truncated && (!tokens?.length || !volumes)) {
-    throw new Error("当前桌面版本无法核对后续章节，请更新后重新读取目录。");
+    throw new UnsupportedChapterPagingError("当前桌面版本无法核对后续章节，请更新后重新读取目录。");
   }
   const seen = new Set<string>();
   const chapters: C[] = [];

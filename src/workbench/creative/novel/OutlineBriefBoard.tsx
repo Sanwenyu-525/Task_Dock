@@ -10,6 +10,7 @@ import { useOutlineEditor } from "./useOutlineEditor";
 import { usePlanningLinkGuard } from "./usePlanningLinkGuard";
 import { plotlineChoiceLabels } from "./plotlineLabels";
 import { OutlineChapterAction } from "./OutlineChapterAction";
+import { OutlineTargetChapter } from "./OutlineTargetChapter";
 import { OutlineBriefTree } from "./OutlineBriefTree";
 import { OutlineBriefEditor } from "./OutlineBriefEditor";
 import { OutlineSceneReferences } from "./WorldviewSceneReferences";
@@ -153,17 +154,6 @@ export function OutlineBriefBoard({
     }
     return options;
   }, [nodes, selectedId]);
-
-  const chapterOptions: SelectOption<string>[] = useMemo(
-    () => [
-      { value: "", label: "未关联章节" },
-      ...chapters.map((chapter) => ({
-        value: chapter.id,
-        label: `${chapter.title}（${chapter.wordCount} 字）`,
-      })),
-    ],
-    [chapters],
-  );
 
   const hasEditor = Boolean(draft);
 
@@ -336,15 +326,9 @@ export function OutlineBriefBoard({
                     }}
                   />
                 </Field>
-                <Field label="目标章节" hint="弱引用；章节删除后这里会自动变为未关联">
-                  <Select
-                    ariaLabel="目标章节"
-                    value={draft.targetChapterId ?? ""}
-                    options={chapterOptions}
-                    disabled={formBlocked}
-                    onChange={(value) => setDraft({ ...draft, targetChapterId: value || null })}
-                  />
-                </Field>
+                <OutlineTargetChapter projectId={projectId} volumes={volumes} chapters={chapters} volumeError={volumeError}
+                  value={draft.targetChapterId} disabled={formBlocked}
+                  onChange={(targetChapterId) => setDraft({ ...draft, targetChapterId })} />
                 <Field label="摘要" htmlFor="outline-summary">
                   <textarea
                     id="outline-summary"

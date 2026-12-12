@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import type { CreativeModuleProps } from "../types";
 import { novelChapterList, novelStoryPlanningSnapshot, novelVolumeList } from "./ipc";
+import { readNovelChapterPages, UnsupportedChapterPagingError } from "./readNovelDirectory";
 import { firstPublicationChapter } from "./firstPublicationChapter";
 import type { NovelStoryPlanningSnapshot } from "./storyPlanning";
 import type { NovelChapterSummary } from "./types";
@@ -16,7 +17,30 @@ type Data = {
   volumeError: string | null;
   firstChapter: NovelChapterSummary | null;
   chapterOrderError: string | null;
+  pagingError: string | null;
 };
+
+async function planningDirectory(projectId: string, valid: () => boolean) {
+  const directory = await readNovelChapterPages(projectId, novelChapterList, valid).catch((error: unknown) => {
+    if (error instanceof UnsupportedChapterPagingError) return null;
+    throw error;
+  });
+  if (!directory) {
+    // 老宿主无法验证后续页，企划仍可查看，不能拿截断目录编辑大纲。
+    return { chapters: [], volumes: [], volumeError: null, pagingError: "章节或分卷列表未完整读取，请更新桌面版本后重新读取。" };
+  }
+  const { chapters, volumes } = directory;
+  if (volumes) return { chapters, volumes, volumeError: null, pagingError: null };
+  try {
+    const legacy = await novelVolumeList(projectId);
+    const volumeError = legacy?.truncated ? "分卷列表未完整读取，请重新读取。"
+      : !Array.isArray(legacy?.volumes) ? "未取得分卷列表，请重新读取。" : null;
+    return { chapters, volumes: legacy?.volumes ?? [], volumeError, pagingError: null };
+  } catch (error) {
+    return { chapters, volumes: [], volumeError: errorText(error), pagingError: null };
+  }
+}
+
 export function useStoryPlanningData(projectId: string, onNotice: CreativeModuleProps["onNotice"]) {
   const scopeRef = useRef({ projectId, epoch: 0, seq: 0, active: true });
   if (scopeRef.current.projectId !== projectId) scopeRef.current = { projectId, epoch: 0, seq: 0, active: true };
@@ -32,29 +56,15 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
     setLoading(true);
     setLoadError(null);
     try {
-      const [snapshot, chapters, volumeResult] = await Promise.all([
-        novelStoryPlanningSnapshot(projectId), novelChapterList(projectId),
-        novelVolumeList(projectId).then(
-          (value) => ({ value, error: null }),
-          (error: unknown) => ({ value: null, error: errorText(error) }),
-        ),
+      const [snapshot, directory] = await Promise.all([
+        novelStoryPlanningSnapshot(projectId), planningDirectory(projectId, valid),
       ]);
       if (!valid()) return;
-      // 主快照兑现 null，或章节辅助列表缺数组：按页面级失败分流（catch 落 loadError 与重试），
-      // 不解引用空值，也不用空数组冒充成功空态。
-      if (snapshot == null || !Array.isArray(chapters?.chapters)) {
-        throw new Error("故事规划快照返回为空");
-      }
-      const chapterOrderError = chapters.truncated || volumeResult.value?.truncated
-        ? "章节或分卷列表未完整读取，请到正文目录选择章节。"
-        : volumeResult.error || (!Array.isArray(volumeResult.value?.volumes)
-          ? "未取得分卷顺序，请到正文目录选择章节。" : null);
+      if (snapshot == null) throw new Error("故事规划快照返回为空");
+      const chapterOrderError = directory.pagingError || directory.volumeError;
       setData({
-        projectId, snapshot, chapters: chapters.chapters, chapterOrderError,
-        volumes: volumeResult.value?.volumes ?? [],
-        volumeError: volumeResult.error || (volumeResult.value?.truncated ? "分卷列表未完整读取，请重新读取。"
-          : !Array.isArray(volumeResult.value?.volumes) ? "未取得分卷列表，请重新读取。" : null),
-        firstChapter: chapterOrderError ? null : firstPublicationChapter(chapters.chapters, volumeResult.value!.volumes),
+        projectId, snapshot, ...directory, chapterOrderError,
+        firstChapter: chapterOrderError ? null : firstPublicationChapter(directory.chapters, directory.volumes),
       });
       return snapshot;
     } catch (error) {
@@ -82,6 +92,6 @@ export function useStoryPlanningData(projectId: string, onNotice: CreativeModule
     snapshot: current?.snapshot ?? null, chapters: current?.chapters ?? [],
     volumes: current?.volumes ?? [], volumeError: current?.volumeError ?? null,
     firstChapter: current?.firstChapter ?? null, chapterOrderError: current?.chapterOrderError ?? null,
-    loading, loadError, load, refresh, readForNavigation: () => read(true),
+    pagingError: current?.pagingError ?? null, loading, loadError, load, refresh, readForNavigation: () => read(true),
   };
 }

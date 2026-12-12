@@ -57,7 +57,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const [sourceChapter, setSourceChapter] = useState<{ nodeId: string; chapterId: string } | null>(null);
   const [plotlineId, setPlotlineId] = useState<string | null>(null);
   const [sourcePlotline, setSourcePlotline] = useState<{ nodeId: string; plotlineId: string } | null>(null);
-  const { snapshot, chapters, volumes, volumeError, firstChapter, chapterOrderError, loading, loadError, load, refresh, readForNavigation } = useStoryPlanningData(projectId, onNotice);
+  const { snapshot, chapters, volumes, volumeError, pagingError, firstChapter, chapterOrderError, loading, loadError, load, refresh, readForNavigation } = useStoryPlanningData(projectId, onNotice);
   useEffect(() => {
     setTab(initialTab);
     setBriefDirty(false);
@@ -107,7 +107,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   }
   const writingLabel = firstChapter && openManuscriptChapter
     ? (archived ? "查看首章" : "打开首章继续写")
-    : chapters.length === 0 && !archived ? "开始写作" : "打开正文";
+    : !pagingError && chapters.length === 0 && !archived ? "开始写作" : "打开正文";
 
   function openWriting() {
     if (tabsLocked || loading) return;
@@ -174,7 +174,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
           >
             <p className="novel-meta">
               {tabsLocked ? "请先保存或取消未保存的故事规划修改，再进入正文。" :
-                chapters.length === 0
+                !pagingError && chapters.length === 0
                   ? (archived ? "当前还没有章节；项目已归档，恢复为进行中后可在正文创建第一章。" : "当前还没有章节；进入正文后，在章节目录中新建第一章。")
                   : chapterOrderError
                     ? `暂时无法确定首章：${chapterOrderError}`
@@ -200,7 +200,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
           </div>
           {tab === "outline" && (
             <div id="sp-panel-outline" role="tabpanel" aria-labelledby="sp-tab-outline">
-              <OutlineBriefBoard
+              {pagingError ? <p role="alert" className="novel-inline-error">{pagingError}</p> : <OutlineBriefBoard
                 key={projectId}
                 onDirtyChange={setOutlineDirty}
                 projectId={projectId}
@@ -223,7 +223,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 refreshing={loading || Boolean(loadError)}
                 initialNodeId={outlineNodeId}
                 onNodeOpened={() => setOutlineNodeId(null)}
-              />
+              />}
             </div>
           )}
           {tab === "plotlines" && (
