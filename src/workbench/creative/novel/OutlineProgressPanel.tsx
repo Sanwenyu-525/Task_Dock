@@ -9,9 +9,10 @@ import { errorText } from "./shared";
 import "./outlineProgress.css";
 
 const PAGE_SIZE = 50;
-export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, onOpenNode, onPlanChapter, openManuscriptChapter, refreshPlanning }: {
+export function OutlineProgressPanel({ projectId, snapshot, pausedAt, blocked, archived, onOpenNode, onPlanChapter, openManuscriptChapter, refreshPlanning }: {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
+  pausedAt?: string | null;
   blocked: boolean;
   archived: boolean;
   onOpenNode: (nodeId: string) => void;
@@ -28,6 +29,7 @@ export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, o
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [page, setPage] = useState(0);
   const resultsRef = useRef<HTMLUListElement>(null);
+  const returnRow = useRef<string | null>(null);
   const request = useRef(0);
   const visible = useFullViewVisible();
   async function read() {
@@ -48,11 +50,14 @@ export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, o
     }
   }
   useEffect(() => {
-    if (visible) void read();
+    if (pausedAt) {
+      returnRow.current = pausedAt;
+      setLoading(true);
+    } else if (visible) void read();
     return () => { request.current += 1; };
     // 父页已订阅大纲/正文/卷的外部提交，快照更新时补读同一事务的对照事实。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, snapshot, visible]);
+  }, [projectId, snapshot, visible, pausedAt]);
   useEffect(() => { setPage(0); }, [projectId, query, kind, volume, onlyIssues]);
   const current = data?.projectId === projectId ? data : null;
   const progress = useMemo(() => current ? deriveOutlineProgress(current) : null, [current]);
@@ -60,6 +65,21 @@ export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, o
     [progress, query, kind, volume, onlyIssues]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const activePage = Math.min(page, pages - 1);
+  // 补写后行 ID 由章节变为节点，按原章节找回；已不匹配筛选时留在最近的有效页。
+  useEffect(() => {
+    const origin = returnRow.current;
+    if (!origin || pausedAt || loading || error || !progress) return;
+    const index = filtered.findIndex(row => row.id === origin ||
+      (row.chapter && `chapter:${row.chapter.id}` === origin) ||
+      row.droppedNodes.some(node => `node:${node.id}` === origin));
+    const next = index < 0 ? activePage : Math.floor(index / PAGE_SIZE);
+    if (page !== next) { setPage(next); return; }
+    returnRow.current = null;
+    const list = resultsRef.current;
+    const target = index < 0 ? list?.firstElementChild : list?.children[index % PAGE_SIZE];
+    target?.scrollIntoView?.({ block: "center", inline: "nearest" });
+    list?.focus({ preventScroll: true });
+  }, [pausedAt, loading, error, progress, filtered, activePage, page]);
   const versionMismatch = current && current.outlineRevision !== snapshot.outlineRevision;
   const jumpBlocked = blocked || loading || Boolean(error) || Boolean(versionMismatch);
   function resetFilters() { setQuery(""); setKind("all"); setVolume("all"); setOnlyIssues(false); }
@@ -68,6 +88,7 @@ export function OutlineProgressPanel({ projectId, snapshot, blocked, archived, o
     resultsRef.current?.scrollIntoView?.({ block: "start", inline: "nearest" });
     resultsRef.current?.focus({ preventScroll: true });
   }
+  if (pausedAt) return null;
   const volumeOptions = [
     { value: "all", label: "全部分卷与未绑定计划" },
     ...(current?.volumes ?? []).map((item) => ({ value: `volume:${item.id}`, label: item.title })),

@@ -52,6 +52,7 @@ export function OutlineBriefBoard({
   refresh,
   onNotice,
   onGoPlotlines,
+  onReturnToProgress,
   sourcePlotline,
   sourceChapter,
   onOpenPlotline,
@@ -73,6 +74,7 @@ export function OutlineBriefBoard({
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
   onGoPlotlines: () => void;
+  onReturnToProgress?: () => void;
   sourcePlotline?: { nodeId: string; plotlineId: string } | null;
   sourceChapter?: { nodeId: string; chapterId: string } | null;
   onOpenPlotline?: (nodeId: string, plotlineId: string, isCurrent: () => boolean, returning?: boolean) => void;
@@ -182,9 +184,15 @@ export function OutlineBriefBoard({
         >
           <Plus size={14} /> 添加节点
         </button>
+        {onReturnToProgress && (
+          <button type="button" className="novel-btn-ghost" disabled={jumpBlocked || refreshing}
+            onClick={onReturnToProgress}>返回进度对照</button>
+        )}
       </div>
       <p className="novel-spo-lead">
-        一个项目一棵大纲树；拖到另一节点上调整同级顺序，层级用右侧父级选择。大纲不改写正文。
+        {onReturnToProgress && (creating || dirty || refsDirty || conflict)
+          ? "请先保存或放弃修改，再返回进度对照。"
+          : "一个项目一棵大纲树；拖到另一节点上调整同级顺序，层级用右侧父级选择。大纲不改写正文。"}
       </p>
       {(tree.orphanIds.length > 0 || tree.cycleIds.length > 0) && (
         <div className="novel-banner novel-banner-warning" role="status">

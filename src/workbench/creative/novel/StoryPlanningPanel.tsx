@@ -55,6 +55,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>(initialTab);
   const [outlineNodeId, setOutlineNodeId] = useState<string | null>(null);
+  const [progressOrigin, setProgressOrigin] = useState<string | null>(null);
   const [initialChapter, setInitialChapter] = useState<NovelChapterSummary | null>(null);
   const [sourceChapter, setSourceChapter] = useState<{ nodeId: string; chapterId: string } | null>(null);
   const [plotlineId, setPlotlineId] = useState<string | null>(null);
@@ -62,6 +63,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   const { snapshot, chapters, volumes, volumeError, pagingError, firstChapter, chapterOrderError, loading, loadError, load, refresh, readForNavigation } = useStoryPlanningData(projectId, onNotice);
   useEffect(() => {
     setTab(initialTab);
+    setProgressOrigin(null);
     setBriefDirty(false);
     setPlotlineDirty(false); setOutlineDirty(false);
     setOutlineNodeId(null);
@@ -77,6 +79,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   useContinuityObjectNavigation({ moduleId: "storyPlanning", projectId, navigationRequest, onNavigationConsumed, onNotice,
     ready: Boolean(snapshot) && !loading && !loadError, blocked: tabsLocked, selectedId: null,
     locate: target => {
+      setProgressOrigin(null);
       setSourcePlotline(null);
       setSourceChapter(null);
       if (target.outlineNodeId) {
@@ -106,6 +109,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
     setSourcePlotline(destination === "outline" ? { plotlineId, nodeId } : null);
     if (destination === "outline") setOutlineNodeId(nodeId);
     else setPlotlineId(plotlineId);
+    setProgressOrigin(null);
     setTab(destination);
   }
   const writingLabel = firstChapter && openManuscriptChapter
@@ -164,7 +168,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
               disabled: tabsLocked && item.id !== tab,
             }))}
             activeId={tab}
-            onChange={(id) => { setSourcePlotline(null); setSourceChapter(null); setTab(id as PlanningTab); }}
+            onChange={(id) => { setSourcePlotline(null); setSourceChapter(null); setProgressOrigin(null); setTab(id as PlanningTab); }}
             aria-label="故事规划子视图"
             idPrefix="sp"
           />
@@ -214,7 +218,11 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                 archived={archived}
                 refresh={refresh}
                 onNotice={onNotice}
-                onGoPlotlines={() => setTab("plotlines")}
+                onGoPlotlines={() => { setProgressOrigin(null); setTab("plotlines"); }}
+                onReturnToProgress={progressOrigin ? () => {
+                  if (tabsLocked || loading) return;
+                  setProgressOrigin(null); setTab("progress");
+                } : undefined}
                 sourcePlotline={sourcePlotline}
                 sourceChapter={sourceChapter}
                 onOpenPlotline={(nodeId, lineId, current, returning) => void openPlanningLink(nodeId, lineId, "plotlines", current, returning)}
@@ -245,9 +253,9 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
               />
             </div>
           )}
-          {tab === "progress" && (
-            <div id="sp-panel-progress" role="tabpanel" aria-labelledby="sp-tab-progress">
-              <OutlineProgressPanel key={projectId} projectId={projectId} snapshot={snapshot}
+          {(tab === "progress" || progressOrigin) && (
+            <div id="sp-panel-progress" role="tabpanel" aria-labelledby="sp-tab-progress" hidden={tab !== "progress"}>
+              <OutlineProgressPanel key={projectId} projectId={projectId} snapshot={snapshot} pausedAt={progressOrigin}
                 blocked={tabsLocked || loading || staleRefreshFailed} archived={archived} refreshPlanning={refresh}
                 onPlanChapter={pagingError || archived ? undefined : chapterId => {
                   const chapter = chapters.find(row => row.id === chapterId && row.projectId === projectId);
@@ -255,10 +263,12 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                     onNotice("info", "章节或大纲关联已变化，请刷新进度对照。");
                     return;
                   }
+                  setProgressOrigin(`chapter:${chapterId}`);
                   setOutlineNodeId(null); setInitialChapter(chapter); setTab("outline");
                 }}
                 onOpenNode={(nodeId) => {
                   if (tabsLocked || loading) return;
+                  setProgressOrigin(`node:${nodeId}`);
                   setOutlineNodeId(nodeId || null); setTab("outline");
                 }}
                 openManuscriptChapter={openManuscriptChapter} />
