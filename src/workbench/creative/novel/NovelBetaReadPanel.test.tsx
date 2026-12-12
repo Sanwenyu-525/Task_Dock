@@ -59,6 +59,34 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it.each([false, true])("跨读者只检索本次交付并按 ID 打开重名意见（归档 %s）", async archived => {
+  const second = { ...readerRound, id: "second" };
+  const other = { ...readerRound, id: "other", exportId: "other-export" };
+  const target = { ...original, id: "target", roundId: second.id, body: "这里的 Dock 是什么？" };
+  vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({
+    rounds: [readerRound, second, other],
+    feedback: [original, target, { ...target, id: "past", roundId: other.id }, { ...target, projectId: "foreign", id: "foreign" }],
+  });
+  render(<NovelBetaReadPanel {...props} archived={archived} />);
+  const local = await screen.findByLabelText<HTMLInputElement>("搜索反馈标题或原文");
+  fireEvent.change(local, { target: { value: "铺垫" } });
+  fireEvent.click(screen.getByRole("button", { name: "跨读者查找反馈" }));
+  const search = screen.getByLabelText("搜索读者、反馈标题或原文");
+  fireEvent.change(search, { target: { value: readerRound.reader } });
+  const results = () => within(screen.getByRole("list", { name: "跨读者反馈搜索结果" }));
+  expect(results().getAllByRole("button")).toHaveLength(2);
+  fireEvent.change(search, { target: { value: " dock " } });
+  expect(screen.getByText(/希望补充铺垫/)).toBeTruthy();
+  fireEvent.click(results().getByRole("button"));
+  expect(local.value).toBe("");
+  expect(screen.queryByLabelText("搜索读者、反馈标题或原文")).toBeNull();
+  expect(screen.getByText(target.body)).toBeTruthy();
+  if (!archived) {
+    fireEvent.click(screen.getByRole("button", { name: "转为审校问题" }));
+    await waitFor(() => expect(api.novelBetaReadFeedbackConvert).toHaveBeenCalledWith("p", target.id, bookRound.id));
+  }
+});
+
 it("搜索同名反馈原文只转换命中的记录，空结果不保留旧详情或丢失草稿", async () => {
   const second = { ...original, id: "other", body: "港口时刻有误" };
   vi.mocked(api.novelBetaReadSnapshot).mockResolvedValue({ rounds: [readerRound], feedback: [original, second] });
@@ -99,6 +127,10 @@ it("切换读者时清空搜索，结果只来自当前登记", async () => {
   const search = await screen.findByLabelText<HTMLInputElement>("搜索反馈标题或原文");
   fireEvent.change(search, { target: { value: "人物太多" } });
   expect(screen.queryByRole("region", { name: /^试读反馈：/ })).toBeNull();
+  const draft = screen.getByRole("textbox", { name: "反馈标题（必填）" });
+  fireEvent.change(draft, { target: { value: "未保存" } });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "跨读者查找反馈" }).disabled).toBe(true);
+  fireEvent.change(draft, { target: { value: "" } });
   fireEvent.click(screen.getByRole("combobox", { name: "试读读者" }));
   fireEvent.click(screen.getByRole("option", { name: /阿青/ }));
   expect(search.value).toBe("");

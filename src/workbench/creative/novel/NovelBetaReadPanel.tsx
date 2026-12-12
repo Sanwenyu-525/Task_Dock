@@ -5,6 +5,7 @@ import { useModuleGuard } from "../../../lib/moduleGuard";
 import { revealWithinScroller } from "../../../lib/revealInScroller";
 import { BetaReadReviewRoundDialog } from "./BetaReadReviewRoundDialog";
 import { BetaReadOriginalReader } from "./BetaReadOriginalReader";
+import { BetaReadFeedbackLookup } from "./BetaReadFeedbackLookup";
 import {
   novelBetaReadFeedbackConvert, novelBetaReadFeedbackCreate, novelBetaReadRoundCreate, novelBetaReadSnapshot,
   type BetaReadFeedback, type BetaReadSnapshot,
@@ -76,7 +77,9 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
   const dirty = Boolean(reader || draftDirty || roundDialog);
   const rounds = snapshot?.rounds.filter(row => row.projectId === projectId && row.exportId === exportId) ?? [];
   const selectedRoundId = rounds.some(row => row.id === roundId) ? roundId : rounds[0]?.id ?? "";
-  const feedback = snapshot?.feedback.filter(row => row.projectId === projectId && row.roundId === selectedRoundId) ?? [];
+  const roundIds = new Set(rounds.map(row => row.id));
+  const editionFeedback = snapshot?.feedback.filter(row => row.projectId === projectId && roundIds.has(row.roundId)) ?? [];
+  const feedback = editionFeedback.filter(row => row.roundId === selectedRoundId);
   const matches = filterFeedback(feedback, feedbackQuery);
   const selected = matches.find(row => row.id === feedbackId) ?? matches[0];
   const eligible = selected ? review?.rounds.filter(row => eligibleRound(row, selected, chapters, projectId)) ?? [] : [];
@@ -214,6 +217,9 @@ export function NovelBetaReadPanel({ projectId, exportDetail, archived, initialF
     </form>
     {snapshot && !rounds.length && <p>这一版还没有试读登记。登记读者后，可以逐条记录反馈。</p>}
     {!!rounds.length && <>
+      {rounds.length > 1 && <BetaReadFeedbackLookup rounds={rounds} feedback={editionFeedback}
+        disabled={busy || dirty || loading || Boolean(loadError)}
+        onOpen={(id, target) => { setRoundId(id); showFeedback(target); }} />}
       <Field label="试读读者"><Select ariaLabel="试读读者" value={selectedRoundId} disabled={busy || draftDirty}
         options={rounds.map(row => ({ value: row.id, label: `${row.reader} · 登记时间 ${formatLocalizedDateTime(row.createdAt)}` }))}
         onChange={id => { setRoundId(id); showFeedback(""); }} block /></Field>

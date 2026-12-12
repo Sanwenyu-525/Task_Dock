@@ -53,6 +53,11 @@
 .novel-beta-read-item span {
   color: var(--color-text-secondary);
 }
+.novel-beta-read-results .novel-beta-read-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
 .novel-beta-read-item:hover,
 .novel-beta-read-item[aria-pressed="true"] {
   background: var(--color-bg-hover);

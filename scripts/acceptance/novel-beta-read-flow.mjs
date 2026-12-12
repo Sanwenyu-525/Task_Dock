@@ -46,7 +46,9 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
   const exportPanel = () => workspace.getByTestId("novel-text-export");
   const betaRead = () => workspace.getByTestId("novel-beta-read");
   const detail = () => betaRead().getByRole("region", { name: `试读反馈：${feedbackTitle}`, exact: true });
-  const feedback = (title = feedbackTitle) => readDb("SELECT id,round_id,chapter_id,body,issue_id FROM novel_beta_read_feedback WHERE project_id=? AND title=?", projectId, title);
+  const feedback = (title = feedbackTitle, reader = readerName) => readDb(
+    "SELECT f.id,f.round_id,f.chapter_id,f.body,f.issue_id FROM novel_beta_read_feedback f JOIN novel_beta_read_rounds r ON r.id=f.round_id WHERE f.project_id=? AND r.export_id=? AND f.title=? AND r.reader=?",
+    projectId, oldExportId, title, reader);
   const issue = (id) => readDb("SELECT id,round_id,chapter_id,revision_id,status FROM novel_review_issues WHERE project_id=? AND id=?", projectId, id);
   const capture = async (label) => {
     const screenshot = `beta-read-${label}.png`;
@@ -82,13 +84,13 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     await trigger.click();
     await workspace.getByRole("listbox", { name, exact: true }).getByRole("option", { name: expected }).click();
   };
-  const saveFeedback = async (title, body, chapter) => {
+  const saveFeedback = async (title, body, chapter, reader = readerName) => {
     const form = betaRead().getByRole("form", { name: "记录原始试读反馈", exact: true });
     await form.getByRole("textbox", { name: /^反馈标题/ }).fill(title);
     await form.getByRole("textbox", { name: /^反馈原文/ }).fill(body);
     if (chapter) await select("反馈章节", chapter);
     await button("保存原始反馈", form).click();
-    await until(() => feedback(title), `原始反馈「${title}」已保存`);
+    await until(() => feedback(title, reader), `原始反馈「${title}」已保存`);
     await visible(betaRead().getByRole("region", { name: `试读反馈：${title}`, exact: true }));
   };
   let feedbackId;
@@ -207,10 +209,34 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
       screenshots: [formScreenshot, await capture("created-review-round")] };
   });
 
+  const secondReader = "试读读者乙";
+  const lookup = async query => {
+    await button("跨读者查找反馈", betaRead()).click();
+    await betaRead().getByLabel("搜索读者、反馈标题或原文", { exact: true }).fill(query);
+    return betaRead().getByRole("list", { name: "跨读者反馈搜索结果" });
+  };
+  await check("两位读者留下同名意见，跨读者按原话回到甲的原版反馈", async () => {
+    const form = betaRead().getByRole("form", { name: "登记试读副本" });
+    await form.getByRole("textbox", { name: /^试读读者/ }).fill(secondReader);
+    await button("登记试读副本", form).click();
+    const reader = betaRead().getByRole("combobox", { name: "试读读者", exact: true });
+    await until(async () => (await reader.textContent()).includes(secondReader), "已切换读者乙");
+    await saveFeedback(feedbackTitle, "钟声来自哪个方向？", null, secondReader);
+    const results = await lookup(feedbackTitle);
+    assert.equal(await results.getByRole("button").count(), 2);
+    const screenshot = await capture("lookup");
+    await betaRead().getByLabel("搜索读者、反馈标题或原文").fill("尚未看到铜钟");
+    await results.getByRole("button", { name: new RegExp(readerName) }).click();
+    await visible(detail().getByText(originalFeedback, { exact: true }));
+    assert((await reader.textContent()).includes(readerName));
+    return { feedbackId, otherFeedbackId: feedback(feedbackTitle, secondReader).id, screenshot };
+  });
+
   await check("作者只转换选中的反馈，审校问题绑定原发出 v1，重复请求沿用原问题", async () => {
     await button("转为审校问题", detail()).click();
     issueId = await until(() => feedback()?.issue_id, "原始反馈与审校问题关联已提交");
     const linked = issue(issueId);
+    assert.equal(feedback(feedbackTitle, secondReader).issue_id, null);
     assert.equal(linked.chapter_id, chapterId);
     assert.equal(linked.revision_id, oldRevisionId);
     assert.equal(linked.round_id, reviewRoundId);
@@ -241,7 +267,8 @@ export async function verifyBetaReadFlow({ workspace, check, until, visible, rea
     const projects = workspace.getByRole("region", { name: "工作空间项目" });
     await projects.getByRole("button", { name: new RegExp(projectName) }).click({ timeout: 90000 });
     await openOldExport();
-    await betaRead().getByRole("button", { name: new RegExp(feedbackTitle) }).click();
+    const results = await lookup(readerName);
+    await results.getByRole("button", { name: new RegExp(feedbackTitle) }).click();
     await visible(detail().getByText(originalFeedback, { exact: true }));
     await visible(betaRead().getByRole("button", { name: new RegExp(deferredTitle) }));
     assert.equal(feedback().id, feedbackId);
